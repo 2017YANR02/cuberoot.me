@@ -1,3 +1,4 @@
+import { waitanyuan } from './space-bund-waitanyuan';
 import * as THREE from 'three';
 import { CityGeometry, type MaterialFactory, type ShanghaiPolygon } from './space-shanghai-geometry';
 import { buildingFrame, centre, edges, frontShell, bundStone, roofMetal, wallLedge, windowBay, windowBays, type FrontOpening } from './space-shanghai-facades';
@@ -154,6 +155,17 @@ export function createBundBuildings(polygons: ShanghaiPolygon[], material: Mater
     g.group.userData.groundBayPitch = width / (b.groundBays ?? b.bays);
     g.group.userData.groundOpeningWidth = Math.min(2.5, g.group.userData.groundBayPitch * .53);
     g.group.userData.reconstruction = `Individual facade and roof from ${b.number === 15.1 ? 'Wenhui completed-building photograph (2019 report)' : 'Asisbiz onsite photographs'}; OSM plan, estimated vertical dimensions; not a surveyed replica`;
+    if (b.number === 33) {
+      const lots = new Map(polygons.map(p=>[p.id,p]));
+      const estate = waitanyuan(lots, material);
+      Object.assign(estate.userData, {
+        bundNumber: b.number,
+        spaceBundSite: 'waitanyuan',
+        osmIds: [b.id, CONSULATE_RESIDENCE].filter(id=>lots.has(id)),
+      });
+      root.add(estate);
+      continue;
+    }
     if (b.number === 6) {
       commercialBank(g, plan, width, material);
       root.add(frame.place(g.finish()));
@@ -355,18 +367,6 @@ export function createBundBuildings(polygons: ShanghaiPolygon[], material: Mater
       pediment(g,0,b.top+4,-.45,width*.55,1.9,trim);
     } else if (b.number === 29) {
       pediment(g,0,b.top+.35,-.3,width*.43,3.3,trim);
-    } else if (b.number === 33) {
-      // Main building is the southern house; the smaller residence is north.
-      hipRoof(g,centrePlan[0],centrePlan[1],width + 15,Math.min(36,depth),b.top,4.5,slate);
-      pediment(g,0,b.top,-.5,width*.5,3.5,trim);
-      for (let i=0;i<5;i++) g.box([1.2,4.3,1.4],[centrePlan[0]+(i-2)*5.8,b.top+3.4,centrePlan[1]+(i%2?6:-6)],stone.grey);
-      const residence = polygons.find(p=>p.id===CONSULATE_RESIDENCE);
-      if (residence) {
-        const p=frame.plan(residence), c=centre(p); g.extrude(p,-.65,11.5,stone.grey);
-        windowBays(g,p,[2.8,8],3.7,glass,trim);
-        hipRoof(g,c[0],c[1],Math.max(...p.points.map(v=>v[0]))-Math.min(...p.points.map(v=>v[0])),Math.max(...p.points.map(v=>v[1]))-Math.min(...p.points.map(v=>v[1])),10.85,4.3,slate);
-        g.group.userData.osmIds.push(residence.id);
-      }
     }
     root.add(frame.place(g.finish()));
   }

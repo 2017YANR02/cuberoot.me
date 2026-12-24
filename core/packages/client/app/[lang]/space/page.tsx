@@ -1,11 +1,11 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { ClientLoadStatus } from '@/components/StartupStatus';
+import { SpaceLoading } from './ShanghaiLoading';
 
-const SpacePage = dynamic(() => import('./SpacePage'), {
+const SpacePage = dynamic(() => import('./SpacePage').then(module => module.LinkedSpacePage), {
   ssr: false,
-  loading: () => <ClientLoadStatus label={{ zh: '正在打开魔方空间…', en: 'Opening Cube space…' }} />,
+  loading: SpaceLoading,
 });
 
 export default function Page() { return <SpacePage />; }

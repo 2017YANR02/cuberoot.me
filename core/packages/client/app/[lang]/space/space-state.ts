@@ -21,6 +21,14 @@ export const ROOMS = {
 export type RoomStyle = keyof typeof ROOMS;
 export const ENVIRONMENTS = { original: { zh: '原有环境', en: 'Original setting' }, island: { zh: '孤岛大海', en: 'Ocean island' }, shanghai: { zh: '上海黄浦江', en: 'Shanghai Huangpu' } } as const;
 export type Environment = keyof typeof ENVIRONMENTS;
+// Linear RGB at the lower and upper chords of Waibaidu Bridge.
+export const BRIDGE_LIGHTS = {
+  amber: { zh: '琥珀暖白', en: 'Amber and warm white', lower: [1,.393,.096], upper: [1,.697,.362] },
+  blue: { zh: '湛蓝', en: 'Deep blue', lower: [.021,.076,1], upper: [.009,.39,1] },
+  red: { zh: '节日红', en: 'Festive red', lower: [1,.007,.012], upper: [1,.057,.018] },
+} as const;
+export type BridgeLight = keyof typeof BRIDGE_LIGHTS;
+export const DEFAULT_BRIDGE_LIGHT: BridgeLight = 'amber';
 export const RIVER_COLORS = {
   huangpu: { zh: '黄浦江原色', en: 'Huangpu natural', color: 0x4d5746 },
   yellow: { zh: '黄褐色', en: 'Yellow brown', color: 0x997438 },
@@ -132,7 +140,7 @@ export type SpaceObject = {
   level?: Level;
   moves?: string[];
 };
-export type Layout = { version: 1; room?: RoomStyle; environment?: Environment; weather?: Weather; weatherMotion?: boolean; timeOfDay?: string; riverColor?: RiverColor; objects: SpaceObject[] };
+export type Layout = { version: 1; room?: RoomStyle; environment?: Environment; weather?: Weather; weatherMotion?: boolean; timeOfDay?: string; riverColor?: RiverColor; bridgeLight?: BridgeLight; objects: SpaceObject[] };
 export type History = { past: Layout[]; current: Layout; future: Layout[] };
 
 export function validSceneTime(value: unknown): value is string {
@@ -221,6 +229,7 @@ export function parseLayout(text: string): Layout {
   if ('room' in data && (typeof data.room !== 'string' || !Object.hasOwn(ROOMS, data.room))) throw new Error('room');
   if ('environment' in data && (typeof data.environment !== 'string' || !Object.hasOwn(ENVIRONMENTS, data.environment))) throw new Error('environment');
   if ('weather' in data && (typeof data.weather !== 'string' || !Object.hasOwn(WEATHER, data.weather))) throw new Error('weather');
+  if ('bridgeLight' in data && (typeof data.bridgeLight !== 'string' || !Object.hasOwn(BRIDGE_LIGHTS, data.bridgeLight))) throw new Error('bridgeLight');
   if ('riverColor' in data && (typeof data.riverColor !== 'string' || !Object.hasOwn(RIVER_COLORS, data.riverColor))) throw new Error('riverColor');
   if ('weatherMotion' in data && typeof data.weatherMotion !== 'boolean') throw new Error('weatherMotion');
   if ('timeOfDay' in data && !validSceneTime(data.timeOfDay)) throw new Error('timeOfDay');
@@ -245,7 +254,7 @@ export function parseLayout(text: string): Layout {
     ids.add(v.id);
     return { id: v.id, kind: v.kind, position: [...v.position] as [number, number], rotation: [...v.rotation] as Vec3, scale: v.scale, ...('level' in v ? { level: v.level as Level } : {}), ...('moves' in v ? { moves: [...v.moves as string[]] } : {}) };
   });
-  return { version: 1, ...('environment' in data ? { environment: data.environment as Environment } : {}), ...('room' in data ? { room: data.room as RoomStyle } : {}), ...('weather' in data ? { weather: data.weather as Weather } : {}), ...('weatherMotion' in data ? { weatherMotion: data.weatherMotion as boolean } : {}), ...('timeOfDay' in data ? { timeOfDay: data.timeOfDay as string } : {}), ...('riverColor' in data ? { riverColor: data.riverColor as RiverColor } : {}), objects };
+  return { version: 1, ...('environment' in data ? { environment: data.environment as Environment } : {}), ...('room' in data ? { room: data.room as RoomStyle } : {}), ...('weather' in data ? { weather: data.weather as Weather } : {}), ...('weatherMotion' in data ? { weatherMotion: data.weatherMotion as boolean } : {}), ...('timeOfDay' in data ? { timeOfDay: data.timeOfDay as string } : {}), ...('bridgeLight' in data ? { bridgeLight: data.bridgeLight as BridgeLight } : {}), ...('riverColor' in data ? { riverColor: data.riverColor as RiverColor } : {}), objects };
 }
 
 export function commitLayout(history: History, next: Layout): History {

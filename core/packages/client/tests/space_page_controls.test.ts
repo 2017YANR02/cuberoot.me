@@ -16,7 +16,7 @@ type Callbacks = {
 };
 type World = { canvas: HTMLCanvasElement; callbacks: Callbacks; retryAssets: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn> };
 const runtime = vi.hoisted(() => ({ worlds: [] as World[] }));
-vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));
+vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en, useLang: () => 'en' }));
 vi.mock('@/components/BackHome', () => ({ default: () => null }));
 vi.mock('@/components/AppLink', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => createElement('a', { href }, children) }));
 vi.mock('@/components/PuzzlePicker/PuzzlePicker', () => ({ default: () => null }));
@@ -28,6 +28,7 @@ vi.mock('@/app/[lang]/space/space-scene', () => ({
     canvas = document.createElement('canvas');
     navigation = 'orbit';
     sync = vi.fn(); cancel = vi.fn(); view = vi.fn(); focus = vi.fn();
+    setDroneSpeed = vi.fn(); dress = vi.fn();
     retryAssets = vi.fn(() => this.callbacks.roomState('loading'));
     setNavigation = vi.fn((value: string) => { this.navigation = value; this.callbacks.navigation(value); });
     constructor(host: HTMLElement, readonly callbacks: Callbacks) {
@@ -120,10 +121,10 @@ it('keeps editing disabled through download and preparation, including a room st
     world.callbacks.assetProgress('room', { phase: 'download', loaded: 10_000_000, total: 50_000_000 });
     world.callbacks.assetProgress('city', { phase: 'download', loaded: 300_000_000, total: 600_000_000 });
   });
-  expect(host.querySelector('.space-load-status')?.textContent).toContain('Downloading city model 50% 300.0 / 600.0 MB');
+  expect(host.querySelector('.space-load-status')?.textContent).toContain('Loading local city model 50% 300.0 / 600.0 MB');
   expect(button('Place a cube').disabled).toBe(true);
   await act(async () => world.callbacks.assetProgress('city', { phase: 'prepare', loaded: 600_000_000, total: 600_000_000 }));
-  expect(host.querySelector('.space-load-status')?.textContent).toContain('Downloading room model 20%');
+  expect(host.querySelector('.space-load-status')?.textContent).toContain('Loading local room model 20%');
   await act(async () => world.callbacks.assetProgress('room', { phase: 'prepare', loaded: 50_000_000, total: 50_000_000 }));
   expect(host.querySelector('.space-load-status')?.textContent).toContain('Preparing the scene');
   expect(button('Place a cube').disabled).toBe(true);

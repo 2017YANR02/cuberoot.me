@@ -134,6 +134,7 @@ core/packages/client/public/sim/hands/smplx/
 /design/space/scripts/__pycache__/
 /core/packages/client/public/assets/space/blender-v1/*.glb
 /core/packages/client/public/assets/space/blender-v1/textures/
+/core/packages/client/public/assets/space/shanghai-stream/
 # Local administrator-only interview material; never publish with source code.
 core/packages/client/.private/
 

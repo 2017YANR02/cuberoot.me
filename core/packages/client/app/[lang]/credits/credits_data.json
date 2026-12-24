@@ -295,6 +295,206 @@
     "section": "space-lighting"
   },
   {
+    "name": "上海市虹口区政府 / The Grand Halls",
+    "space": true,
+    "url": "https://www.shhk.gov.cn/xwzx/002003/20261026/4c85d184-bc7e-4c51-a0b3-930525c5ad50.html",
+    "zh": "参考世界会客厅沿江轮廓、坡屋顶与庭园，按照片估算细部。查阅于 2026-12-24",
+    "en": "The waterfront profiles, pitched roofs and gardens of the Grand Halls are estimated from photographs. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "世界会客厅 / Building 1",
+    "space": true,
+    "url": "https://www.thegrandhalls.com/building1.html?id=0",
+    "zh": "依据场馆说明制作一号楼迎宾厅。山水玉兰屏按照片重新设计。查阅于 2026-12-24",
+    "en": "The venue description informed the proportions of the entrance hall. The magnolia screen is an original interpretation. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "工业建筑 / North Bund Red House",
+    "space": true,
+    "url": "https://castjournals.cast.org.cn/joweb/gyjz/CN/1276896800413974600",
+    "zh": "参考红楼改造资料，重建券廊和滨江台阶。查阅于 2026-12-24",
+    "en": "The renovation study informed the arcades and river steps. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "中国证券博物馆 / Peacock Hall",
+    "space": true,
+    "url": "https://csm.sse.com.cn/exhibitions/c/5413259.shtml",
+    "zh": "参考孔雀厅展陈。吊灯、彩色玻璃、交易席与展品按图像推算。查阅于 2026-12-24",
+    "en": "Museum views informed the chandeliers, stained glass, trading stations and exhibits in Peacock Hall. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "上海市水务局 / Suzhou Creek tidal gate",
+    "space": true,
+    "url": "https://swj.sh.gov.cn/shsdfbzssglc-tpxw/20220812/6d901149299e4c529e1ef115ff84fbaf.html",
+    "zh": "参考苏州河口水闸外观。台风天气的升闸为示意效果。查阅于 2026-12-24",
+    "en": "Images informed the gate at the mouth of Suzhou Creek. Its raised position in the typhoon setting is illustrative. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "罗曼照明 / Waibaidu Bridge lighting",
+    "space": true,
+    "url": "https://www.shluoman.cn/api/cases_des.html?id=12&si=0",
+    "zh": "参考外白渡桥上下弦照明位置。网页提供三种配色。查阅于 2026-12-24",
+    "en": "The project reference informed the lighting along both truss chords. The viewer offers three colour schemes. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "上海黄浦 / South Suzhou Road garden",
+    "space": true,
+    "url": "https://m.thepaper.cn/baijiahao_14571847",
+    "zh": "参考南苏州路滨河花园的花境、汀步与座椅。查阅于 2026-12-24",
+    "en": "Images informed the flower borders, stepping stones and seats along South Suzhou Road. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "人民网 / Union Church",
+    "space": true,
+    "url": "https://sh.people.com.cn/n2/2026/1021/c350122-41728799.html",
+    "zh": "参考新天安堂现状与不止空间的使用情况。钟楼、窗棂与厅内布置按公开影像推算。查阅于 2026-12-24",
+    "en": "The present use of Union Church informed the reconstruction. The tower, tracery and auditorium furnishings are estimates. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "虹宿优选 / Regent Shanghai on the Bund",
+    "space": true,
+    "url": "https://www.thepaper.cn/newsDetail_forward_33144571",
+    "zh": "参考 2026 年临江视角，核对海鸥丽晶酒店的阳台、屋顶和露台层次。立面尺寸与亮窗分布按照片估算，网页只使用本地模型和材质。查阅于 2026-12-24",
+    "en": "The 2026 riverfront view informed the balcony lines, roof and terraces. Dimensions and lit windows are estimates. The scene uses local geometry and materials. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "飞客 / Huangpu Road to the Regent",
+    "space": true,
+    "url": "https://www.flyert.com.cn/forum.php?mod=viewthread&tid=4831702",
+    "zh": "参考 2026 年从外白渡桥步行到丽晶的照片，重建斜向阳台、圆角窗、雨篷及水景铭牌。查阅于 2026-12-24",
+    "en": "Photographs from the walk to the hotel informed the angled balconies, rounded windows, arrival canopy and sign beside the water feature. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "CCD / Regent Shanghai on the Bund",
+    "space": true,
+    "url": "https://www.ccd.com.hk/projectsInfo-35.html",
+    "zh": "参考设计方摄影，核对花厅、旋梯、餐厅、客房内的比例和用材。查阅于 2026-12-24",
+    "en": "The design studio’s photographs informed the lobby, curved stair, dining spaces and guest room finishes. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "IHG / 上海海鸥丽晶酒店客房与套房",
+    "space": true,
+    "url": "https://www.ihg.com/regent/hotels/cn/zh/shanghai/shabn/hoteldetail/rooms",
+    "zh": "参考房型与设施，制作两间样板客房和一套总统套房。家具位置、布艺和灯光按可见照片推算。查阅于 2026-12-24",
+    "en": "Room descriptions informed two sample guest rooms and a presidential suite. Furniture placement, textiles and lighting are estimates. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "墅城会 / Regent suite plans",
+    "space": true,
+    "url": "https://www.sohu.com/a/808801714_696292",
+    "zh": "参考套房平面图和摄影，核对会客厅、主卧、临江起居区和浴室的相对位置。查阅于 2026-12-24",
+    "en": "Plans and photographs informed the arrangement of the reception room, primary bedroom, riverside lounge and bathroom. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "飞客 / October 2026 stay at the Regent",
+    "space": true,
+    "url": "https://www.flyert.com.cn/a-531287-1.html",
+    "zh": "用 2026 年 10 月的实拍比对大堂花艺、水晶柜、窗边浴缸和双镜盥洗台。查阅于 2026-12-24",
+    "en": "Guest photographs informed the lobby flowers and crystal case, the tub by the window and the twin vanity mirrors. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "丽晶绣餐厅 / Harmonia breakfast",
+    "space": true,
+    "url": "https://www.ji9.org/2026/12/blog-post_03.html",
+    "zh": "参考 2026 年 12 月的早餐记录，核对绣餐厅所在楼层与自助餐台布置。菜品按场景示意。查阅于 2026-12-24",
+    "en": "A December 2026 account informed the restaurant level and buffet layout. The dishes are illustrative. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "上海市城建档案馆 / Broadway Mansions",
+    "space": true,
+    "url": "https://ghzyj.sh.gov.cn/gzdt/20240517/cbd52398e2ba44379a76ba12e813e8dc.html",
+    "zh": "参考上海大厦历史图像和建筑资料，核对退台、塔冠和底层入口。内部空间和楼顶设备仍有估算。查阅于 2026-12-24",
+    "en": "Archive material informed the stepped facade, crown and entrance. The interiors and rooftop equipment include estimates. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "上海文旅 / Broadway Mansions terrace",
+    "space": true,
+    "url": "https://www.meet-in-shanghai.net/cn/guide/a-mustgo-appointment-in-spring-bookmark-this-guide-to-afternoon-tea-on-the-north-bund-909154/",
+    "zh": "参考瞰江楼下午茶照片，核对露台家具、餐具和沿江视角。查阅于 2026-12-24",
+    "en": "Afternoon tea photographs informed the terrace seating, tableware and river view. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "中国证券博物馆 / China Securities Museum",
+    "space": true,
+    "url": "https://csm.sse.com.cn/",
+    "zh": "参考浦江饭店旧址现用门头及建筑影像。沿街石材、柱式和红色雨篷按照片重建。查阅于 2026-12-24",
+    "en": "The museum entrance and photographs informed the former Astor House Hotel’s stonework, columns, entrance sign and red canopies. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "虹口区政府 / Waibaidu Bridge",
+    "space": true,
+    "url": "https://www.shhk.gov.cn/zjhk/001003/001003002/20140902/a423fff6-23fd-48a8-bf5d-ba5bf6a06a0e.html",
+    "zh": "参考双跨钢桁架与桥头构造，桥面净空、铆钉和栏杆局部细节按图像推算。查阅于 2026-12-24",
+    "en": "Reference for the two steel spans and bridgeheads. Frame clearances, rivets and railings are approximate. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "上观新闻 / Russian Consulate in Shanghai",
+    "space": true,
+    "url": "https://finance.sina.com.cn/jjxw/2026-06-05/doc-iniakfhk2711005.shtml",
+    "zh": "参考 2026 年刊发的滨江摄影，核对总领事馆的屋顶、山花、老虎窗和海湾大厦的相对位置。查阅于 2026-12-24",
+    "en": "Riverfront photographs published in 2026 informed the consulate roof, gable, dormers and its position relative to the Panorama tower. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "虹口区政府 / The Panorama Shanghai",
+    "space": true,
+    "url": "https://www.shhk.gov.cn/003/003007/003007001/20110513/e4226c6c-82cf-4b85-997b-338197b004a6.html",
+    "zh": "参考海湾大厦楼宇资料，核对主楼与裙房的体量。玻璃弧顶、入口及窗墙细部按实拍估算。查阅于 2026-12-24",
+    "en": "Building information informed the tower and podium proportions. The arched glass crown, entrance and window modules are photo-based estimates. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "上海市人民英雄纪念塔 / Memorial on the Bund",
+    "space": true,
+    "url": "https://finance.sina.com.cn/jjxw/2026-09-30/doc-initrmyr6758569.shtml",
+    "zh": "参考 2026 年 9 月现场摄影，核对纪念塔、题名屏与广场花坛。浮雕人物采用简化造型。查阅于 2026-12-24",
+    "en": "September 2026 photographs informed the monument, inscription wall and flower beds. The relief figures are simplified. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "上海黄浦 / Memorial reliefs",
+    "space": true,
+    "url": "https://sghexport.shobserver.com/html/baijiahao/2021/10/27/570909.html",
+    "zh": "参考下沉广场弧形浮雕的分组和构图，按浅浮雕方式重建。查阅于 2026-12-24",
+    "en": "Photographs informed the arrangement and composition of the curved reliefs below the plaza. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "上海建工二建 / Bund No. 1 restoration",
+    "space": true,
+    "url": "https://sh2j.scg.com.cn/scg_ej_xwzx_jtxw/2025-09-15/Detail_239086.htm",
+    "zh": "参考修缮影像，核对原英国总领事馆、官邸、木百叶和连廊。查阅于 2026-12-24",
+    "en": "Restoration photographs informed the former British Consulate, residence, timber shutters and covered walkway. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
+    "name": "OnSiteClub / Waitanyuan No. 1",
+    "space": true,
+    "url": "https://www.onsiteclub.com/case/A-Lange-Soehne-Chronograph-Exhibition-Shanghai-2026-10-31",
+    "zh": "参考 2026 年 10 月展览实景，核对外滩源一号的立面、拱廊和草坪朝向。模型保留日常建筑外观。查阅于 2026-12-24",
+    "en": "October 2026 photographs informed the facade, arcade and lawn. The model omits temporary exhibition fixtures. Accessed 2026-12-24",
+    "section": "space-bund"
+  },
+  {
     "name": "文汇报：外滩 15-1 号 / Wenhui: Bund 15-1",
     "space": true,
     "url": "https://wenhui.whb.cn/third/yidian/201911/15/303082.html",

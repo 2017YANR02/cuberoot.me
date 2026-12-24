@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CityGeometry, type MaterialFactory } from './space-shanghai-geometry';
 import { isShanghaiWalkway, shanghaiRoadWidth, shanghaiStreetMaterial } from './space-shanghai-streets';
+import { waibaiduDeck, waibaiduLevel } from './space-bund-waibaidu-grade';
 import type { Vec3 } from './space-state';
 
 type Point = [number, number];
@@ -12,7 +13,7 @@ type RoadNode = { p: Point; edges: Map<string, number>; deck?: number; ground: b
 export const SHANGHAI_BRIDGES = {
   nanpu: { name: 'Nanpu Bridge', x: 173.7, z: 5106.4, angle: 1.166, length: 846, span: 423, width: 30.35, deck: 48.4, tower: 150 },
   lupu: { name: 'Lupu Bridge', x: -2159.6, z: 6927.8, angle: .328, length: 750, span: 550, width: 40, deck: 48.4, rise: 100 },
-  waibaidu: { name: 'Waibaidu Bridge', x: -1271.75, z: 900.15, angle: -.267, length: 107, span: 53.5, width: 18, deck: 6.2 },
+  waibaidu: { name: 'Waibaidu Bridge', x: -1271.75, z: 900.15, angle: -.267, length: 107, span: 53.5, width: 18, deck: waibaiduDeck },
 } as const;
 type Bridge = typeof SHANGHAI_BRIDGES[keyof typeof SHANGHAI_BRIDGES];
 
@@ -33,6 +34,12 @@ function roadBridgeAt(road: ShanghaiRoad, point: Point) {
 // Preserve the actual OSM spiral and shared junctions. Interpolate height by distance
 // along the connected elevated road network, never by XY distance across stacked loops.
 export function shanghaiRoadElevations(roads: ShanghaiRoad[]): number[][] {
+  return roadLevels(roads, true);
+}
+
+// Only the original captured flat batches are used to find pre-existing
+// pavement faces. The authored ramps above them carry the traffic.
+function roadLevels(roads: ShanghaiRoad[], includeApproaches: boolean): number[][] {
   const key = (p: Point) => `${p[0]},${p[1]}`;
   const ground = new Set(roads.filter(r => !r.bridge).flatMap(r => [key(r.points[0]), key(r.points[r.points.length - 1])]));
   const nodes = new Map<string, RoadNode>();
@@ -58,6 +65,8 @@ export function shanghaiRoadElevations(roads: ShanghaiRoad[]): number[][] {
   };
   const fromDeck = distances(n => n.deck !== undefined), fromGround = distances(n => n.ground && n.deck === undefined);
   return roads.map(r => r.points.map(p => {
+    const level = includeApproaches ? waibaiduLevel(r, p) : undefined;
+    if (level !== undefined) return level;
     if (!r.bridge) return -.64;
     const k = key(p), n = nodes.get(k)!, top = fromDeck.get(k), bottom = fromGround.get(k);
     if (n.deck !== undefined) return n.deck;
@@ -192,7 +201,7 @@ export function createShanghaiBridges(material: MaterialFactory) {
 
 export function createShanghaiRoads(roads: ShanghaiRoad[], material: MaterialFactory,
   modelledSurfaces = new Set<number>(), replacementOnly = false) {
-  const g = new CityGeometry(), elevations = shanghaiRoadElevations(roads);
+  const g = new CityGeometry(), elevations = roadLevels(roads, false);
   g.group.name = 'Shanghai roads and graded approaches';
   const asphalt = shanghaiStreetMaterial(material, false, true), concrete = material(0xafafa3, 0, .82), steel = material(0xb3b8b0, .25, .6);
   const paving = shanghaiStreetMaterial(material, true);

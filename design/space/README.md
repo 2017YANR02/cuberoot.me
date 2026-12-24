@@ -8,15 +8,21 @@ Blender 是静态场景的编辑源，Three.js 是网页运行引擎。住宅、
 
 | 内容 | 位置 | Git |
 | --- | --- | --- |
-| 25 份可编辑原工程 | `design/space/scenes/*.blend` | 维护者的 Mac mini 上是指向 Expansion Y 的文件链接，见下文 |
+| 25 份可编辑原工程 | `design/space/scenes/*.blend` | 维护者在 MacBook Pro 内置盘保存实体文件，Git 忽略 |
 | 首次导入清单 | `design/space/scenes/*.import.json` | 跟踪首次导入，不代表后续编辑状态 |
 | 网页模型、共享纹理 | `core/packages/client/public/assets/space/blender-v1/` | GLB 和纹理单独打包，JSON 清单入库 |
 | Blender 软件 | `blender`（从 `PATH` 查找，可用 `CUBEROOT_BLENDER` 指定） | 仓库外 |
-| 首次捕获和历史导出 | 维护者 Mac mini 的 `/Volumes/Expansion Y/CubeRoot-Assets/space/` | 历史档案，原入口保留目录链接 |
+| 首次捕获和历史导出 | `/Volumes/Expansion Y/CubeRoot-Assets/space/` | 仅作历史参考 |
 | 新导出中间文件 | 系统临时目录 `cuberoot-space-export-*` | 完成或失败后自动清理 |
 | 检查截图、导出日志 | `.tmp/png/space-blender/` | 临时文件 |
 
-在维护者 Mac mini 编辑时先挂载 **Expansion Y**。从 `/Volumes/Expansion Y/CubeRoot-Assets/cuberoot.me/design/space/scenes/` 打开并保存原工程，避免另存时覆盖仓库内的链接。导出命令仍在当前仓库运行，JSON 清单只写可移植的项目相对路径。网页现有的 GLB 和纹理留在内置盘，可在外置盘离线时继续使用。其他电脑可直接在项目原路径放置工程。
+**维护者工作位置（2026-12-24）**　25 份正式工程只在 MacBook Pro 内置盘的 `~/Developer/cuberoot.me/design/space/scenes/` 编辑、保存和导出。上海城市使用 `shanghai.blend`。这项约定取代 12 月 19 日的外置盘编辑流程。Mini 的旧链接已失效，Expansion Y 上的制作快照、展示包和 Pro 文稿中的四塔试验版均不作正式源。双机交接和 Syncthing 均不复制工作工程。
+
+开始前核对主机、工程的真实路径和挂载卷。若在 Mini，按电脑连接指南转到 Pro 执行。发现链接、路径缺失或工程位于外置盘时，先停止写入并排查。网页运行资源也从 Pro 当前仓库读取，JSON 清单保留仓库相对路径。Pro 安装的 Blender 5.3.1 可在当前终端用以下命令指定：
+
+```sh
+export CUBEROOT_BLENDER="$HOME/Applications/Blender 5.3.1.app/Contents/MacOS/Blender"
+```
 
 资产名由 8 种风格 `modern / minimal / cyberpunk / vintage / italian / penthouse / japanese / company` 和 3 种环境 `original / island / shanghai` 组成，例如 `italian-island`。另有一份独立的 `shanghai.blend` 城市工程，共 25 份。住宅的 `*-shanghai.blend` 与城市分别加载。
 
@@ -40,6 +46,34 @@ Blender 是静态场景的编辑源，Three.js 是网页运行引擎。住宅、
 5. 检查外观、室内视角、反射、魔方放置，上海还需检查白天、夜景、交通和水面。文件能导出不代表画面已经合格。
 
 普通网格的移动、缩放、拓扑和 PBR 材质能随导出传入网页。网页专用反射、地形、玻璃和夜景着色由原有 Three.js 材质逻辑接回，Blender 任意节点材质不会自动成为网页 Shader。
+
+### 上海光照和天气
+
+在正式 `shanghai.blend` 的 3D 视图按 `Z` 选择「渲染」，用场景灯光和世界环境预览。实体模式只显示工作室光照。实时天气和时间在魔方空间网页选择「上海黄浦江」后展开「场景设置」调整。旧四塔试验版的「上海」天气面板随专用启动器加载，正式工程没有这个面板。
+
+### 外白渡桥和上海海鸥丽晶酒店
+
+在[本地魔方空间](http://localhost:3000/zh/space)选择「上海黄浦江」，点「外白渡桥北岸」。左右箭头依次看 121 个机位，点当前机位名复位。「黄浦江沿岸」可按楼名、房间或中英文别名搜索。「场景设置」沿用同一个城市模型，切换天气或时间时保留步行、乘车和无人机状态。
+
+| 本机入口 | 操作 |
+| --- | --- |
+| [走进丽晶](http://localhost:3000/zh/space?shanghai=regentDoor&travel=visit) | 从落客门廊穿过玻璃门，绕过花台沿旋梯到二层。点「自己走」、按空格、移动或拖动视角可接管。系统开启减弱动态效果时从大堂静止起步 |
+| [从丽晶江景房走到阳台](http://localhost:3000/zh/space?shanghai=regentRoom&travel=visit) | 「步行导览」也可选[孔雀厅](http://localhost:3000/zh/space?shanghai=astorGate&travel=visit)、[红楼券廊](http://localhost:3000/zh/space?shanghai=redHallSteps&travel=visit)、[世界会客厅](http://localhost:3000/zh/space?shanghai=receptionEntry&travel=visit)、[过桥去黄浦公园](http://localhost:3000/zh/space?shanghai=creekBridge&travel=visit)或[从江边到丽晶](http://localhost:3000/zh/space?shanghai=suzhouQuay&travel=visit) |
+| [南苏州路滨河花园](http://localhost:3000/zh/space?shanghai=creekGarden&travel=walk) | 沿水边向西到过街处，可进入[新天安堂北门](http://localhost:3000/zh/space?shanghai=unionGate&travel=walk)。也能从[音乐厅](http://localhost:3000/zh/space?shanghai=unionHall&travel=walk)起步 |
+| [客房内步行](http://localhost:3000/zh/space?shanghai=regentRoom&travel=walk) | 按 WASD 或方向键行走，拖动环顾，低头看身体。「步行起点」切换样板房、套房、餐厅、上海大厦、桥面和纪念塔等。不同客房和楼层从起点菜单进入 |
+| [在黄浦路骑车](http://localhost:3000/zh/space?shanghai=regentDoor&travel=bike) | W 蹬车，S 制动，A、D 在车道内偏移，空格切换自动骑行。拖动或用方向键看两侧 |
+| [从外白渡桥乘车](http://localhost:3000/zh/space?shanghai=waibaiduNorth&travel=car) | 前排右侧乘客视角，车辆自动沿既有道路行驶。空格停车或出发，C 回正，T 掉头，E 下车。在「途经地点」切换停靠位置。约 1.4 公里单程，回程沿另一侧道路 |
+| [无人机](http://localhost:3000/zh/space?shanghai=regentSky&travel=drone)和[低空航拍](http://localhost:3000/zh/space?shanghai=regentSky&travel=flyby) | WASD 平移，E 或 R 上升，Q 或 F 下降，拖动或用方向键转镜头，滚轮变焦。空格启动或暂停低空航线。默认速度下约 71 秒，从纪念塔绕过外白渡桥，经过俄罗斯总领事馆，最后升到丽晶上空。「环飞北岸」从高处环绕河口。V 俯瞰，C 平视，H 恢复此次起飞点、朝向和焦距 |
+
+按 I 进入沉浸模式。在桌面浏览器里按 M 或点「鼠标环顾」后，移动鼠标即可转向。M 或 Esc 释放鼠标。浏览器未允许锁定指针时，仍可拖动环顾。U 隐藏或显示操作，P 在本机保存带地图署名的 PNG。Esc 依次关闭设置、恢复操作和退出当前模式。
+
+「场景设置」在普通和沉浸模式下均可用。入夜后，切换「外白渡桥夜灯」可看不同配色。可选清晨、白天、黄昏和夜景，也能手动输入时间、切换天气和江水颜色。「我的外套」和「戴眼镜」保存在本浏览器的 `cuberoot.space.outfit.v1`，独立于住宅布局。可从[丽晶双镜盥洗台](http://localhost:3000/zh/space?shanghai=regentVanity&travel=walk)看镜中角色，或从[江景阳台](http://localhost:3000/zh/space?shanghai=regentView&travel=walk)看陆家嘴。
+
+链接只指定初始视角及游览方式，保留浏览器里原有住宅和魔方布局。网页使用本机 GLB 和贴图，首次读入会显示字节进度。
+
+这一版的本地实录在 `.local-data/space/bund-riverside-20261224/review/regent-room.mp4`。上一版的离线图册位于仓库根目录下的 `.local-data/space/bund-north-20261224/gallery/index.html`。直接用浏览器打开可看 128 张截图、漫游实录和三种光线下的航拍。图册与同目录的图片、视频应一起保留。要直接控制场景，请先启动本地网站，再点图册里的本机入口。
+
+模型范围和照片依据见[丽晶外观](references/bund-regent.md)、[丽晶室内](references/bund-regent-interiors.md)、[海湾大厦](references/bund-panorama.md)、[上海大厦](references/bund-broadway.md)、[俄罗斯总领事馆](references/bund-consulate.md)、[浦江饭店与外白渡桥](references/bund-astor.md)、[纪念塔](references/bund-heroes.md)、[苏州河口和滨河花园](references/bund-riverside.md)、[北外滩红楼](references/bund-red-hall.md)、[世界会客厅](references/bund-reception.md)、[新天安堂](references/bund-union.md)及[外滩源一号](references/bund-waitanyuan.md)。客房、亮灯和家具按公开资料推算。室外步行和行车沿选定道路及桥面，手动飞行可越过建筑。人物使用通用造型。
 
 ## 后台工作，不占用桌面
 
@@ -95,9 +129,26 @@ cd core && pnpm space:batch --asset shanghai --preview-camera jinmaoBase
 
 2026-09-09 用户确定后续资产版本管理使用 Git LFS，但暂不配置或上传。`.blend` 和必要原始贴图通过 LFS 保存版本，脚本、文档和清单继续普通 Git；`.blend1`、缓存和临时渲染不入库。网页 GLB 和运行贴图按资源发布流程提供，不能把 LFS 当成网页资源地址。恢复资产入库时同步配置 `.gitattributes` 与精确忽略例外，核对 LFS 指针、用量预算及干净检出；不要用 `git add -f` 将大文件塞进普通 Git。
 
-源工程和网页 GLB/纹理被 Git 忽略，提交代码不会备份这些重资产。若另行安排版本备份，需同时包含 `design/space/scenes` 与 `client/public/assets/space/blender-v1`。2026-11-03 已按维护者要求删除旧 `.blend1`、`backups/` 和操作前快照；历史记录中的 Windows 备份路径已失效，当前维护者的正式源位于 Expansion Y，运行资源保留在 Mac 内置盘。
+源工程和网页 GLB/纹理被 Git 忽略，提交代码不会备份这些重资产。若另行安排版本备份，需同时包含 `design/space/scenes` 与 `client/public/assets/space/blender-v1`。2026-11-03 已按维护者要求删除旧 `.blend1`、`backups/` 和操作前快照；历史记录中的 Windows 备份路径已失效，当前正式源与运行资源均在 Pro 内置盘，详见[文件在哪里](#文件在哪里)。
 
-本地开发默认加载 Blender 产物。生产默认仍走已有场景生成逻辑；需要先在构建/部署环境提供完整模型、纹理和对应 JSON 清单，核对哈希和资源可达，再在构建时设置 `NEXT_PUBLIC_SPACE_BLENDER=1`。代码提交和 push 不包含被忽略的重资产。上海模型当前为 1,427,111,344 字节（约 1.43 GB，2026-12-19 陆家嘴沿岸导出），正式发布前仍需分区加载、压缩与移动设备验证。
+### 上海网页加载和增量发布
+
+生产默认在同域加载地图、天际线和 164 组建筑景观的远景数据。进入近景后由 Web Worker 按镜头位置生成细节。外白渡桥等常用机位加载时显示对应的日景预览图，交互以三维场景就绪为准。步行需要完整的碰撞面。保留 `NEXT_PUBLIC_SPACE_BLENDER` 和 `NEXT_PUBLIC_SPACE_STREAMING` 未设置即可沿用默认生产方式。提交并推送网页代码、`shanghai-v1` 的小型公开资源和来源记录，生产构建成功后可以看到这批代码实现的建筑。仅在 Blender 内手改的几何或贴图仍需另行发布。
+
+修改 `lujiazuiSites` 的生成器、底图或标牌字库后，在仓库根运行 `node design/space/scripts/shanghai-preview.mjs` 更新远景。发布新版本时同步修改文件名的日期和加载路径，保留旧页面引用的版本。检查对应机位的昼夜、远近切换和室内步行。生成器只读公开地图和程序化模型，不能覆盖 Blender 工程。
+
+本机开发优先使用与当前 `shanghai.json` 匹配的 Blender 分片。2026-12-24 导出 GLB 为 1,680,441,656 字节，首批城市资源含贴图与清单为 109,624,383 字节，完整分片共 447,583,528 字节，另有房间和通用环境资源。导出新版后在仓库根按顺序运行以下命令。
+
+```sh
+node design/space/scripts/shanghai-stream.mjs build
+node design/space/scripts/shanghai-stream.mjs plan
+node design/space/scripts/shanghai-stream.mjs sync
+node design/space/scripts/shanghai-stream.mjs verify
+```
+
+`build` 从当前导出生成 `.local-data/space/shanghai-stream/`，逐网格复核完整几何。外滩、浦东、室内等 220 组细节按需加载。先用 `plan` 核对差量，`sync` 只补齐或修复内容变化的对象，最后原子替换本机 `public/assets/space/shanghai-stream/index.json`。旧对象保留给已打开的页面。分片缺失或版本不符时本地回退到完整导出。用 `NEXT_PUBLIC_SPACE_STREAMING=0` 可直接复核整份 GLB。
+
+`node design/space/scripts/shanghai-stream.mjs delta <上次的index.json>` 只列出差异，不联网。将来单独发布分片时先提供清单列出的哈希文件，核验后再发布对应 `blender-v1/shanghai.json` 与最后的分片索引。确保 `.glb.gz` 按原始压缩字节传输，避免服务端自动解压。确认同域资源可用后再为生产构建启用 `NEXT_PUBLIC_SPACE_STREAMING=1`。如需切换所有房间到 Blender，须另行提供房间 GLB、贴图和清单后再设置 `NEXT_PUBLIC_SPACE_BLENDER=1`。本次不启用外部存储、CDN 或 LFS。
 
 Blender 和 glTF 插件来源已加入网页的“来源与致谢”，统一数据在 `credits_data.json`；建筑及天气等既有资料见 [来源记录](../../docs/design/space/space-sources.md)，迁移状态见 [跟踪文档](../../docs/design/space/space-blender-tracker.md)。
 

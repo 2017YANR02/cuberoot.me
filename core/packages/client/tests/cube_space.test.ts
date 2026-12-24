@@ -18,7 +18,7 @@ import { OceanMesh } from '@/app/[lang]/space/abyssal/ocean/OceanMesh.js';
 import { Lightning } from '@/app/[lang]/space/abyssal/weather/Lightning.js';
 import { Weather as AbyssalWeather } from '@/app/[lang]/space/abyssal/weather/Weather.js';
 import { ISLAND, islandHeight } from '@/app/[lang]/space/space-island';
-import { RIVER_COLORS, WEATHER, VILLA_ROOMS, layoutTime, validSceneTime, type Weather } from '@/app/[lang]/space/space-state';
+import { BRIDGE_LIGHTS, RIVER_COLORS, WEATHER, VILLA_ROOMS, layoutTime, validSceneTime, type Weather } from '@/app/[lang]/space/space-state';
 import { commitLayout, ENVIRONMENTS, type Environment, INITIAL_LAYOUT, MAX_OBJECTS, MAX_OBJECT_MOVES, MAX_LAYOUT_BYTES, movePosition, parseLayout, ROOMS, travelHistory, validSpaceMove, walkFloor, walkStep, type Vec3, type History, type PuzzleKind, type RoomStyle } from '@/app/[lang]/space/space-state';
 
 describe('Shanghai first draw preparation', () => {
@@ -305,6 +305,15 @@ describe('cube space saved layouts', () => {
     for (const riverColor of ['', 'toString', 'unknown', null, 3, {}]) {
       expect(() => parseLayout(JSON.stringify({ ...INITIAL_LAYOUT, riverColor }))).toThrow('riverColor');
     }
+  });
+  it('round-trips the optional Waibaidu palette and rejects unknown lighting keys', () => {
+    expect(parseLayout(JSON.stringify(INITIAL_LAYOUT)).bridgeLight).toBeUndefined();
+    for (const bridgeLight of Object.keys(BRIDGE_LIGHTS)) {
+      const layout = { ...INITIAL_LAYOUT, bridgeLight };
+      expect(parseLayout(JSON.stringify(layout))).toEqual(layout);
+    }
+    for (const bridgeLight of ['', 'toString', null, ['red'], { color: 'red' }])
+      expect(() => parseLayout(JSON.stringify({ ...INITIAL_LAYOUT, bridgeLight }))).toThrow('bridgeLight');
   });
   it('round-trips all 1440 minutes with undo and preserves legacy layouts and cube states', () => {
     const original = { ...INITIAL_LAYOUT, room: 'modern' as const, weather: 'typhoon' as const };

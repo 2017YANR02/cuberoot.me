@@ -37,6 +37,7 @@ vi.mock('@/app/[lang]/space/space-shanghai', async () => {
     ready = new Promise<void>((resolve, reject) => { this.resolve = resolve; this.reject = reject; });
     dispose = vi.fn();
     setWeather = vi.fn();
+    setBridgeLight = vi.fn();
     update = vi.fn();
     constructor(_narrow: boolean, _changed: () => void, _source?: string, readonly progress?: (progress: SpaceAssetProgress) => void) { assets.cities.push(this); }
   } };

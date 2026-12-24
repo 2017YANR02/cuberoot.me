@@ -1,0 +1,178 @@
+// Shanghai exporter contract: indexed triangles in independent, tightly packed
+// accessors. Keep animation, materials, transforms and semantic attributes on
+// the base scene. Detail GLBs only replace geometry on existing objects.
+import assert from 'node:assert/strict';
+
+export function readGLB(file) {
+  assert.equal(file.toString('ascii',0,4), 'glTF');
+  assert.equal(file.readUInt32LE(4), 2);
+  assert.equal(file.readUInt32LE(8), file.length);
+  const end = 20 + file.readUInt32LE(12);
+  const json = JSON.parse(file.toString('utf8',20,end));
+  assert.equal(file.readUInt32LE(end+4), 0x004e4942);
+  assert.equal(json.buffers.length, 1);
+  const bin = file.subarray(end+8);
+  assert.equal(bin.length,file.readUInt32LE(end));
+  return {json,bin};
+}
+
+const padded = n => Math.ceil(n/4)*4;
+function encode(json, blocks) {
+  let length=0;
+  for (const [i,block] of blocks.entries()) {
+    Object.assign(json.bufferViews[i], {byteOffset:length,byteLength:block.length});
+    length+=padded(block.length);
+  }
+  json.buffers=[{byteLength:length}];
+  const data=Buffer.from(JSON.stringify(json));
+  const header=padded(data.length);
+  const result=Buffer.alloc(28+header+length);
+  [0x46546c67,2,result.length,header,0x4e4f534a].forEach((v,i)=>result.writeUInt32LE(v,i*4));
+  data.copy(result,20);
+  result.fill(32,20+data.length,20+header);
+  result.writeUInt32LE(length,20+header);
+  result.writeUInt32LE(0x004e4942,24+header);
+  for (const [i,block] of blocks.entries()) block.copy(result,28+header+json.bufferViews[i].byteOffset);
+  return result;
+}
+
+function ranges(array) {
+  const min=[Infinity,Infinity,Infinity], max=[-Infinity,-Infinity,-Infinity];
+  for(let j=0;j<array.length;j+=3) for(let d=0;d<3;d++) {
+    const value=array[j+d];
+    if (value<min[d]) min[d]=value;
+    if (value>max[d]) max[d]=value;
+  }
+  return {min,max};
+}
+
+// Weld positions only for the far silhouette. Keep the original UV and
+// normal at each retained corner so hard edges do not become smooth.
+function simplify(pos, indices, grid) {
+  const cells=new Map(), first=new Uint32Array(pos.length/3);
+  for(let i=0;i<first.length;i++) {
+    const x=Math.round(pos[3*i]/grid), y=Math.round(pos[3*i+1]/grid), z=Math.round(pos[3*i+2]/grid);
+    const key=x+65536*(y+65536*z);
+    assert(Math.max(Math.abs(x),Math.abs(y),Math.abs(z))<32768);
+    if (!cells.has(key)) cells.set(key,i);
+    first[i]=cells.get(key);
+  }
+  const retained=[], vertices=[], remap=new Uint32Array(first.length);
+  for(let i=0;i<indices.length;i+=3) {
+    const a=first[indices[i]], b=first[indices[i+1]], c=first[indices[i+2]];
+    if(a===b||b===c||a===c) continue;
+    for(let j=0;j<3;j++) {
+      const old=indices[i+j];
+      if (!remap[old]) remap[old]=vertices.push(old);
+      retained.push(remap[old]-1);
+    }
+  }
+  if (!retained.length) {
+    // Some batches consist only of small fixtures. Retain one *real* face
+    // to preserve the mesh identity and material through glTF import.
+    for(const i of indices.subarray(0,3)){ first[i]=i; vertices.push(i); }
+    retained.push(0,1,2);
+  }
+  if (retained.length>indices.length*.84) return;
+  return {vertices,retained,first};
+}
+
+export function splitCity({json,bin}, emit) {
+  const {nodes,meshes,accessors,bufferViews}=json;
+  assert.equal(nodes.filter(n=>n.mesh!==undefined).length,meshes.length);
+  assert.equal(new Set(nodes.map(n=>n.extras.spaceId)).size,nodes.length);
+  const blocks=bufferViews.map(v=>bin.subarray(v.byteOffset??0,(v.byteOffset??0)+v.byteLength));
+  const refs=new Set(), modified=new Set(), groups=new Map();
+  const parents=new Map(nodes.flatMap(o=>(o.children??[]).map(k=>[k,o])));
+  for(const [i,n] of nodes.entries()) {
+    if(n.mesh===undefined) continue;
+    assert.equal(meshes[n.mesh].primitives.length,1);
+    const p=meshes[n.mesh].primitives[0];
+    assert.equal(p.mode??4,4);
+    for(const id of [p.indices,...Object.values(p.attributes)]) {
+      if(refs.has(id)) modified.add(id);
+      refs.add(id);
+    }
+    if(n.extensions || p.extensions || p.targets || !p.attributes || n.children?.length) continue;
+    const layout=Object.keys(p.attributes).sort().join();
+    if(layout!=='NORMAL,POSITION,TEXCOORD_0' && layout!=='NORMAL,POSITION,TEXCOORD_0,_BUNDBUILDINGID,_BUNDLIGHTTOP') continue;
+    if(accessors[p.indices].count<384) continue;
+    const shader=json.materials[p.material]?.extras?.spaceShaderKey??'';
+    if(/mirror|vanity|spa-v1|traffic|horizon|skyline|water/.test(shader)) continue;
+    const parent=parents.get(i);
+    if(!parent) continue;
+    const id=parent.extras.spaceId;
+    if(!/^authored\/(bund\/|pudong\/|alibaba-)|^root\/(132|147)\//.test(id) ||
+       id==='authored/pudong/skyline'||id==='root/132/1'||/^(swfc-|.*Customs.*hand)/i.test(n.extras.spaceId)) continue;
+    if(!groups.has(id))groups.set(id,{site:parent.extras.spaceBundSite,entries:[]});
+    groups.get(id).entries.push({n,p});
+  }
+  const shared=new Set(), used=new Set();
+  for (const a of accessors) {
+    if(used.has(a.bufferView)) shared.add(a.bufferView);
+    used.add(a.bufferView);
+  }
+  const tiles=[];
+  for(const [id,{site,entries}] of groups) {
+    const detail={asset:{version:'2.0'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],accessors:[],bufferViews:[]};
+    const chunks=[];
+    const ids=[];
+    let full=0, far=0;
+    const indoor=id==='authored/bund/regentInteriors'||id==='authored/pudong/jinmaoGallery';
+    for(const {n,p} of entries) {
+      const attr={...p.attributes,indices:p.indices};
+      if(Object.values(attr).some(k=>modified.has(k)||shared.has(accessors[k].bufferView)))continue;
+      const data={};
+      for(const [semantic,index] of Object.entries(attr)) {
+        const a=accessors[index], v=bufferViews[a.bufferView], b=blocks[a.bufferView];
+        assert(!v.byteStride&&!a.byteOffset&&!a.sparse&&!a.normalized&&v.buffer===0);
+        const type=({5126:Float32Array,5125:Uint32Array,5123:Uint16Array})[a.componentType];
+        const width=({SCALAR:1,VEC2:2,VEC3:3})[a.type];
+        assert(type && width && b.length===a.count*width*type.BYTES_PER_ELEMENT);
+        data[semantic]=new type(b.buffer,b.byteOffset,a.count*width);
+      }
+      const grid=indoor?2.25:site?1.04:1.85;
+      const coarse=simplify(data.POSITION,data.indices,grid);
+      if (!coarse) continue;
+      const {retained,vertices,first}=coarse;
+      const primitive={attributes:{}};
+      for(const [semantic,index] of Object.entries(attr)) {
+        const a=accessors[index], v=bufferViews[a.bufferView], field=data[semantic];
+        const k=chunks.length;
+        chunks.push(blocks[a.bufferView]);
+        detail.bufferViews.push({...v});
+        detail.accessors.push({...a,bufferView:k});
+        let replacement;
+        if(semantic==='indices') {
+          primitive.indices=k;
+          replacement=new field.constructor(retained);
+          if(a.min)a.min=[0];
+          if(a.max)a.max=[vertices.length-1];
+          a.count=retained.length;
+        } else {
+          primitive.attributes[semantic]=k;
+          assert.equal(field.length/({SCALAR:1,VEC2:2,VEC3:3})[a.type],first.length);
+          const width=field.length/first.length;
+          replacement=new field.constructor(vertices.length*width);
+          for(let i=0;i<vertices.length;i++) {
+            const j=semantic==='POSITION'?first[vertices[i]]:vertices[i];
+            for(let l=0;l<width;l++)replacement[i*width+l]=field[j*width+l];
+          }
+          if(semantic==='POSITION') Object.assign(a,ranges(replacement));
+          else { delete a.min; delete a.max; }
+          a.count=vertices.length;
+        }
+        blocks[a.bufferView]=Buffer.from(replacement.buffer);
+      }
+      const spaceId=n.extras.spaceId;
+      ids.push(spaceId);
+      full+=data.indices.length/3;
+      far+=retained.length/3;
+      detail.scenes[0].nodes.push(detail.nodes.length);
+      detail.nodes.push({extras:{spaceId},mesh:detail.meshes.length});
+      detail.meshes.push({primitives:[primitive]});
+    }
+    if(ids.length)tiles.push({id,site,indoor,ids,full,far,...emit(encode(detail,chunks))});
+  }
+  return {base:emit(encode(json,blocks)),tiles};
+}

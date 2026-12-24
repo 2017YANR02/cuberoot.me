@@ -15,11 +15,13 @@ const { outputFiles } = buildSync({
     contents: `
       export { skylinePart } from './app/[lang]/space/space-shanghai-horizon';
       export { shanghaiShape } from './app/[lang]/space/space-shanghai-geometry';
-      export { MeshStandardMaterial, ShapeGeometry } from 'three';
+      export { MeshStandardMaterial, ShapeGeometry, DoubleSide } from 'three';
       export { FontLoader } from 'three/addons/loaders/FontLoader.js';
+      export { createShanghaiQuays } from './app/[lang]/space/space-shanghai-streets';
       export { createShanghaiRoads } from './app/[lang]/space/space-shanghai-bridges';
       export { cityGround } from './app/[lang]/space/space-shanghai-ground';
       export { parkSeeds } from './app/[lang]/space/space-shanghai-planting';
+      export { waitanyuan } from './app/[lang]/space/space-bund-waitanyuan';
       export { lujiazuiSites } from './app/[lang]/space/space-shanghai-lujiazui';
       export { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
       export { jinMao } from './app/[lang]/space/space-shanghai-jinmao';
@@ -54,7 +56,7 @@ function part(mesh) {
   const m = mesh.material;
   if (!uv || !normal || uv.count !== position.count || normal.count !== position.count) throw Error(mesh.name);
   return {
-    name: mesh.name, color: m.color.toArray(), metal: m.metalness, rough: m.roughness,
+    name: mesh.name, doubleSided: m.side === lib.DoubleSide, color: m.color.toArray(), metal: m.metalness, rough: m.roughness,
     illumination: m.userData.spaceIllumination, shader: m.userData.spaceShaderKey ?? m.customProgramCacheKey(),
     position: binary(position.array), normal: binary(normal.array), uv: binary(uv.array),
     indices: binary(Uint32Array.from(geometry.index.array)),
@@ -108,9 +110,26 @@ if (!requested.length) {
       const group = lib.tomsonTower(lib.TOMSON[tower], material);
       return { ...authoredSite(group, key), replace: 'root/147/' + tower };
     }
+    if (key === 'waitanyuan') {
+      const ids = ['way/160152535','way/160152533'];
+      const lots = new Map(polygons.filter(p=>ids.includes(p.id)).map(p=>[p.id,p]));
+      if (lots.size !== ids.length) throw Error('Former consulate footprint changed');
+      const group = lib.waitanyuan(lots,material);
+      // The existing parent carries this yaw. Children stay in local coordinates.
+      if (Math.abs(group.rotation.y + Math.atan2(18.8,7.6)) > .0001) throw Error('Check original Bund 33 transform');
+      group.rotation.y = 0;
+      const {frontage,groundBayPitch,groundOpeningWidth,facadeLighting,reconstruction} = group.userData;
+      return { ...authoredSite(group, key, ids), district:'bund', replace:'root/147/8/20',
+        facade:{frontage,groundBayPitch,groundOpeningWidth,facadeLighting,reconstruction} };
+    }
     const site = sites.find(s => s.key === key);
     if (!site) throw Error('Missing Lujiazui site: ' + key);
-    const data = authoredSite(site.create(material, font), key, site.ids);
+    const data = { ...authoredSite(site.create(material, font), key, site.ids), district: site.district };
+    if (key === 'suzhouQuay') {
+      const barriers = lib.createShanghaiQuays(polygons, material, 'retired-channel');
+      if (barriers.userData.segments !== 2 || barriers.children.length !== 2) throw Error('Review the Suzhou Creek boundaries');
+      data.channel = barriers.children.map(mesh => ({ position: binary(mesh.geometry.attributes.position.array) }));
+    }
     if (site.replanted.length) {
       data.canopies = lib.parkSeeds(polygons, 2800).filter(p => site.replanted.includes(p.id)).map(p => p.position);
     }

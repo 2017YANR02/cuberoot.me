@@ -35,7 +35,7 @@ def z_up(values):
     return np.column_stack((values[:, 0], -values[:, 2], values[:, 1]))
 
 
-def add_part(part, parent, collection):
+def add_part(part, parent, collection, *, revision=REVISION):
     name = part['name']
     positions = z_up(unpack(part, 'position', 3))
     normals = z_up(unpack(part, 'normal', 3))
@@ -57,10 +57,10 @@ def add_part(part, parent, collection):
     obj = bpy.data.objects.new(name, data)
     collection.objects.link(obj)
     obj.parent = parent
-    obj['spaceId'] = REVISION + '/' + parent['spaceId'] + '/' + name
+    obj['spaceId'] = revision + '/' + parent['spaceId'] + '/' + name
     obj['spaceName'] = name
     obj['space_export'] = obj['spaceVisible'] = True
-    glazed = part['shader'] in ('pudong-glass-structural-v1', 'pudong-pontoon-guides-v1', 'pudong-glass-tower-skin-v1', 'pudong-outline-light-v1', 'pudong-glass-pleat-v1')
+    glazed = part['shader'] in ('bund-regent-clear-v1', 'pudong-glass-structural-v1', 'pudong-pontoon-guides-v1', 'pudong-glass-tower-skin-v1', 'pudong-outline-light-v1', 'pudong-glass-pleat-v1')
     obj['spaceCastShadow'] = not glazed
     obj['spaceReceiveShadow'] = True
     if part['shader'] == 'pudong-branches-v1':
@@ -73,7 +73,7 @@ def add_part(part, parent, collection):
     else:
         mat = bpy.data.materials.new(name)
     mat.use_nodes = True
-    mat.use_backface_culling = part['shader'] != 'pudong-branches-v1'
+    mat.use_backface_culling = not part.get('doubleSided', False) and part['shader'] != 'pudong-branches-v1'
     mat['spaceMaterialId'] = obj['spaceId']
     mat['spaceShaderKey'] = part['shader']
     mat['spaceIllumination'] = part['illumination']

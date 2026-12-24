@@ -25,12 +25,20 @@ import roomCameras from './space-room-cameras.json';
 import { pickTurn, turnBusy, turnPuzzle } from './space-turn';
 import { validSpaceMove, layoutTime, MAX_OBJECT_MOVES, type Weather } from './space-state';
 import { SpaceWeather } from './space-weather';
+import { BundDrone, type FlightAction, type FlightPlan } from './space-bund-drone';
+import { BundJourney, BundPromenade, type Vehicle, type RideAction, type RideInfo } from './space-bund-journey';
+import { spacePhoto } from './space-photo';
+import { BundVisit } from './space-bund-visit';
+import { isTourStart } from './space-bund-trails';
+import { Traveller } from './space-bund-traveller';
+import { defaultOutfit, type Outfit } from './space-bund-outfit';
+import { BundWalk, hotelAtView, walkingSites } from './space-bund-walk';
 import { ShanghaiScene, SHANGHAI_VIEWS, type ShanghaiView } from './space-shanghai';
 
 type Entry = { root: THREE.Group; model: Cube | Sq1Cube | PyraCube | MegaminxCube | SkewbCube; proxy: THREE.Mesh; data: SpaceObject; appliedMoves: string; turning?: boolean; materials: Map<THREE.Material, THREE.MeshPhysicalMaterial>; originals: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
 export type View = Destination | ShanghaiView | 'island' | 'shore' | 'home' | 'front' | 'side' | 'top';
 export type Mode = 'translate' | 'rotate' | 'twist';
-export type Navigation = 'orbit' | 'walk' | 'drone';
+export type Navigation = 'orbit' | 'walk' | 'drone' | Vehicle;
 export const DRONE_DEFAULT_SPEED = 500;
 export const DRONE_SPEEDS = [2, 10, 50, 200, DRONE_DEFAULT_SPEED] as const;
 export const DRONE_MIN_SPEED = 0.1;
@@ -141,12 +149,28 @@ export class SpaceScene {
   private turnDrag: { id: number; x: number; y: number; entry: Entry; resolve: (dx: number, dy: number) => string | null; fired: boolean } | null = null;
   navigation: Navigation = 'orbit';
   private freeCamera = false;
+  private hotelWalk?: BundWalk;
+  private pendingWalk?: { guide: boolean };
+  private promenade?: BundPromenade;
+  private traveller?: Traveller;
+  private outfit = defaultOutfit;
+  private visit?: BundVisit;
+  private journey?: BundJourney;
+  private drone?: BundDrone;
   private droneSpeed = DRONE_DEFAULT_SPEED;
   private altitude = NaN;
   get navigating() { return this.navigation !== 'orbit'; }
   get droneMinHeight() { return this.room?.environment === 'island' ? -5 : 1; }
   private walkKeys = new Map<string, string>();
   private walkTime = 0;
+  private travelResolution?: number;
+  private lastMotion = -Infinity;
+  private cameraMoved = false;
+  private cameraRender() {
+    if (!this.city) { this.render(); return; }
+    this.cameraMoved = true;
+    this.scheduleRender();
+  }
   private walkLook: { id: number; x: number; y: number } | null = null;
 
   constructor(private host: HTMLDivElement, private callbacks: {
@@ -156,7 +180,12 @@ export class SpaceScene {
     unavailable: () => void;
     navigation: (mode: Navigation) => void;
     altitude: (height: number) => void;
+    ride?: (info: RideInfo | null) => void;
+    visiting?: (active:boolean) => void;
+    flightPlan?: (plan: FlightPlan) => void;
     weatherError: () => void;
+    landing?: () => ShanghaiView | null | undefined;
+    walkState?: (state: 'loading' | 'error' | null) => void;
     cityState: (state: 'loading' | 'ready' | 'error' | null) => void;
     roomState?: (state: 'loading' | 'ready' | 'error') => void;
     assetProgress?: (asset: 'room' | 'city', progress: SpaceAssetProgress | null) => void;
@@ -308,6 +337,11 @@ export class SpaceScene {
       this.setZoom(this.zoomValue - pixels * .05);
     }, { passive: false, signal: this.events.signal });
     canvas.addEventListener('pointermove', this.move, options);
+    canvas.addEventListener('mousemove', event => {
+      if (!this.navigating || document.pointerLockElement !== canvas) return;
+      this.look(-event.movementX * .0025, -event.movementY * .0025);
+      this.scheduleRender();
+    }, { signal: this.events.signal });
     canvas.addEventListener('pointerleave', () => { this.drop.visible = false; this.render(); }, { signal: this.events.signal });
     canvas.addEventListener('pointerup', event => this.up(event), options);
     canvas.addEventListener('pointercancel', e => { this.touches.delete(e.pointerId); this.consumedTouch = null; this.cancel(); }, options);
@@ -319,7 +353,30 @@ export class SpaceScene {
     canvas.addEventListener('blur', () => { this.walkKeys.clear(); this.walkTime = 0; }, { signal: this.events.signal });
     canvas.addEventListener('keydown', event => {
       if (!this.navigating || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
-      const direction = (this.navigation === 'drone' && look[event.code]) || movement[event.code];
+      if (this.visit && event.code === 'Space') {
+        event.preventDefault();
+        if (!event.repeat) this.takeOver();
+        return;
+      }
+      if (this.journey && ['Space','KeyC','KeyT','KeyE'].includes(event.code)) {
+        event.preventDefault();
+        if (!event.repeat) {
+          if (event.code === 'KeyE') this.setNavigation('walk');
+          else this.rideAction(event.code === 'Space' ? 'auto' : event.code === 'KeyT' ? 'turn' : 'centre');
+        }
+        return;
+      }
+      if (this.drone && this.city && event.code === 'Space') {
+        event.preventDefault();
+        if (!event.repeat) this.flightAction(this.drone.plan==='circle' ? 'circle' : 'flyby');
+        return;
+      }
+      if (this.drone && ['KeyH','KeyC','KeyV'].includes(event.code)) {
+        event.preventDefault();
+        if (!event.repeat) this.flightAction(event.code === 'KeyH' ? 'home' : event.code === 'KeyV' ? 'down' : 'horizon');
+        return;
+      }
+      const direction = ((this.navigation === 'drone' || this.journey) && look[event.code]) || movement[event.code];
       if (direction) { event.preventDefault(); this.navigationInput(direction, true, event.code); }
     }, { signal: this.events.signal });
     window.addEventListener('keyup', event => { const direction = movement[event.code]; if (direction) this.navigationInput(direction, false, event.code); }, { signal: this.events.signal });
@@ -392,12 +449,53 @@ export class SpaceScene {
     } else this.render();
   }
 
+  // Render the full-density still once the camera rests. Bound the moving
+  // colour and bloom buffers on Retina screens without changing the canvas
+  // dimensions, CSS input coordinates or the projection used for picking.
+  private adjustTravelResolution(time:number, moving:boolean) {
+    if (!this.travelResolution && !(this.city && moving)) return;
+    if (moving) this.lastMotion=time;
+    const full=this.renderer.getPixelRatio();
+    const {clientWidth:w,clientHeight:h}=this.host;
+    const active=this.city && time-this.lastMotion<220;
+    const scale=active ? Math.min(full,Math.max(.8,Math.sqrt(1_350_000/Math.max(1,w*h)))) : full;
+    if (scale !== (this.travelResolution ?? full)) {
+      this.composer.setPixelRatio(scale);
+      this.travelResolution=scale===full ? undefined:scale;
+      if (!this.travelResolution) this.ao.setSize(Math.ceil(w*.75),Math.ceil(h*.75));
+    }
+    if (this.travelResolution && !moving) this.scheduleRender();
+    if (moving && this.city) this.scheduleRender();
+  }
+
   private scheduleRender() {
     if (this.disposed || this.contextLost || this.preparingCity || this.frame || document.hidden || !this.inViewport) return;
     this.frame = requestAnimationFrame(time => {
       this.frame = 0;
       if (this.disposed || this.contextLost || this.preparingCity || document.hidden || !this.inViewport) return;
-      if (this.navigating && this.walkKeys.size && this.room) {
+      let stride = 0;
+      let moving = this.walkKeys.size>0 || !!this.drone?.automatic;
+      if (this.visit) {
+        const dt=this.walkTime ? THREE.MathUtils.clamp((time-this.walkTime)/1000,0,.1) : 0;
+        this.walkTime=time;
+        const step=this.visit.tick(dt,this.camera,this.orbit.target);
+        stride=step.stride;
+        moving=!step.done;
+        if (step.done) this.takeOver();
+        this.scheduleRender();
+      } else if (this.journey || this.drone?.automatic) {
+        const dt = this.walkTime ? THREE.MathUtils.clamp((time-this.walkTime)/1000, 0, .1) : 0;
+        this.walkTime = time;
+        if (this.journey) {
+          moving = this.updateJourney(dt);
+          if (moving) this.scheduleRender();
+          else this.walkTime = 0;
+        } else {
+          this.drone?.tick(dt, this.droneSpeed);
+          if (!this.drone?.automatic) this.callbacks.flightPlan?.(null);
+          this.scheduleRender();
+        }
+      } else if (this.navigating && this.walkKeys.size && this.room) {
         const dt = this.walkTime ? Math.min(0.05, (time - this.walkTime) / 1000) : 0;
         this.walkTime = time;
         const keys = new Set(this.walkKeys.values());
@@ -407,9 +505,14 @@ export class SpaceScene {
         );
         const movement = droneMovement(this.camera.getWorldDirection(new THREE.Vector3()), keys, this.navigation === 'drone' ? this.droneSpeed : 2.2, dt);
         const p = this.camera.position, foot = p.y - 1.65;
-        const next = this.navigation === 'drone' ? [p.x + movement.x, THREE.MathUtils.clamp(p.y + movement.y, this.droneMinHeight, DRONE_MAX_HEIGHT) - 1.65, p.z + movement.z] : walkStep([p.x, foot, p.z], movement.x, movement.z, this.room.style, this.room.obstacles);
+        const next = this.navigation === 'drone' ? [p.x + movement.x, THREE.MathUtils.clamp(p.y + movement.y, this.droneMinHeight, DRONE_MAX_HEIGHT) - 1.65, p.z + movement.z]
+          : this.promenade?.move(movement.x, movement.z)
+            ?? this.hotelWalk?.move([p.x, foot, p.z], movement.x, movement.z)
+            ?? walkStep([p.x, foot, p.z], movement.x, movement.z, this.room.style, this.room.obstacles);
         const delta = new THREE.Vector3(next[0] - p.x, next[1] - foot, next[2] - p.z);
-        this.camera.position.add(delta); this.orbit.target.add(delta); this.render();
+        this.camera.position.add(delta); this.orbit.target.add(delta);
+        stride = delta.length();
+        this.scheduleRender();
       } else this.walkTime = 0;
       if (this.flight) {
         const t = Math.min(1, (time - this.flight.start) / 450);
@@ -418,7 +521,7 @@ export class SpaceScene {
         this.orbit.target.lerpVectors(this.flight.fromTarget, this.flight.target, eased);
         this.camera.lookAt(this.orbit.target);
         if (t === 1) { this.flight = null; this.orbit.update(); }
-        else this.render();
+        else this.scheduleRender();
       }
       const entry = this.selected && this.entries.get(this.selected);
       if (entry) this.outline.box.setFromObject(entry.proxy);
@@ -427,10 +530,18 @@ export class SpaceScene {
         else if (e.turning) { e.turning = false; this.apply(e, e.data); }
       }
       this.room?.update(this.camera, !this.freeCamera && ['home', 'front', 'side', 'top'].includes(this.currentView));
-      if (this.city?.update(time, this.weatherMotion && !this.reducedMotion.matches, this.camera, this.orbit.target)) this.shadowDirty = true;
+      if (this.navigation === 'walk') this.traveller?.walk(this.camera, stride, this.reducedMotion.matches);
+      // Only a rendered camera should request detail. Shader warmup uses a
+      // temporary camera and a jump between two presets crosses many blocks.
+      if (this.city?.stream?.update(this.camera, this.flight)) this.shadowDirty = true;
+      moving ||= this.cameraMoved || !!this.flight || !!this.city?.cruising;
+      this.cameraMoved = false;
+      const streetEye = this.journey?.base ?? (this.promenade ? this.camera.position : undefined);
+      if (this.city?.update(time, this.weatherMotion && !this.reducedMotion.matches, this.camera, this.orbit.target, streetEye, moving)) this.shadowDirty = true;
       this.reportZoom();
       this.reportAltitude();
-      if ((this.city?.cruising || this.navigation === 'drone') && this.sun.target.position.distanceToSquared(this.orbit.target) > 250000) {
+      if ((this.city?.cruising || this.navigation === 'drone' || streetEye || this.hotelWalk) &&
+        this.sun.target.position.distanceToSquared(this.orbit.target) > (this.hotelWalk ? 9**2 : streetEye ? 32**2 : this.drone ? 105**2 : 250000)) {
         this.sun.target.position.copy(this.orbit.target);
         this.positionSun();
         this.shadowDirty = true;
@@ -443,6 +554,8 @@ export class SpaceScene {
       if (this.city && this.scene.fog instanceof THREE.FogExp2) {
         this.scene.fog.density = this.weather.cityFogDensity(this.camera.position.y);
       }
+      if (this.journey) this.traveller?.displays?.update(time,this.journey,this.renderer,this.scene);
+      this.adjustTravelResolution(time,moving);
       this.composer.render();
       clearTimeout(this.weatherTimer);
       if (animateWeather || this.city?.cruising || this.city?.lightingTransitioning) this.weatherTimer = window.setTimeout(() => this.scheduleRender(), Math.max(0, 33 - (performance.now() - time)));
@@ -484,6 +597,9 @@ export class SpaceScene {
       // CubeUV layout also changes after its initial texture bake.
       await Promise.all([city?.ready, room.ready, this.weather.engine.ready, this.cityCompilation?.catch(() => {})]);
       if (!current() || !city) return;
+      // Start with the linked camera, including lens shift and mobile offsets.
+      // A temporary North Bund camera would evict already prepared districts.
+      if (this.callbacks.landing?.()) city.stream?.update(this.camera,this.flight);
       city.root.visible = true;
       room.root.visible = true;
       city.setWeather(this.currentWeather, 1 - this.weather.daylight.day, this.weather.daylight.direction, this.riverColor);
@@ -658,6 +774,7 @@ export class SpaceScene {
     const environmentChanged = this.room?.environment !== environment;
     const roomChanged = this.room?.style !== style || environmentChanged || reloadAssets;
     if (environmentChanged || reloadAssets) {
+      this.setNavigation('orbit');
       this.cruise(false); this.retireScene(this.city); this.city = null;
       this.weatherPatchedCity = null;
       this.callbacks.assetProgress?.('city', null);
@@ -665,7 +782,8 @@ export class SpaceScene {
         this.callbacks.cityState('loading');
         const city = new ShanghaiScene(this.host.clientWidth < 600, () => { this.callbacks.cruising(city.cruising); this.render(); }, undefined, progress => {
           if (!this.disposed && !this.contextLost && this.city === city) this.callbacks.assetProgress?.('city', progress);
-        });
+        }, process.env.NEXT_PUBLIC_SPACE_STREAMING === '1' ||
+          (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_SPACE_STREAMING !== '0'), true, this.callbacks.landing?.());
         this.city = city; this.scene.add(city.root);
       } else this.callbacks.cityState(null);
     }
@@ -726,7 +844,9 @@ export class SpaceScene {
       this.pedestalMaterial.roughness = 0.22;
       // The room owns terrain and paving; the legacy plane would cover them.
       this.surfaces.forEach((surface, i) => { surface.visible = style !== 'company' && i > 0; });
-      if (!reloadAssets) this.view(openingAtrium ? 'exterior' : environmentChanged ? environment === 'shanghai' ? 'northBund' : environment === 'island' ? 'island' : 'exterior' : style === 'company' ? 'interior' : this.currentView);
+      const landing = environment === 'shanghai' && this.callbacks.landing?.();
+      if (!reloadAssets && landing) this.view(landing,true);
+      else if (!reloadAssets) this.view(openingAtrium ? 'exterior' : environmentChanged ? environment === 'shanghai' ? 'northBund' : environment === 'island' ? 'island' : 'exterior' : style === 'company' ? 'interior' : this.currentView);
     }
     this.weatherMotion = layout.weatherMotion ?? true;
     const weather = layout.weather ?? 'sunny', weatherKey = `${style}:${environment}:${weather}`;
@@ -758,6 +878,7 @@ export class SpaceScene {
       this.fill.intensity = THREE.MathUtils.lerp(city ? .025 : .035, city ? .22 : .12, city ? daylight.day ** 2 : daylight.day) * light.ambient;
       this.positionSun();
     }
+    this.city?.setBridgeLight(layout.bridgeLight);
     this.city?.setWeather(weather, 1 - this.weather.daylight.day, this.weather.daylight.direction, this.riverColor, timeOfDay);
     for (const [id, entry] of this.entries) {
       if (!layout.objects.some(o => o.id === id && o.kind === entry.data.kind)) {
@@ -814,7 +935,7 @@ export class SpaceScene {
       this.camera.lookAt(this.orbit.target);
     }
     this.reportZoom();
-    this.render();
+    this.cameraRender();
   };
 
   private cameraRoomBounds() {
@@ -854,7 +975,7 @@ export class SpaceScene {
     if (this.navigating) {
       // Free flight zooms the lens without changing position, altitude or heading.
       this.camera.fov = 90 - THREE.MathUtils.clamp(value, 0, 100) * .75;
-      this.camera.updateProjectionMatrix(); this.reportZoom(); this.render();
+      this.camera.updateProjectionMatrix(); this.reportZoom(); this.cameraRender();
       return;
     }
     const { min, max } = this.zoomLimits();
@@ -862,7 +983,7 @@ export class SpaceScene {
     const distance = max * (min / max) ** (THREE.MathUtils.clamp(value, 0, 100) / 100);
     const offset = this.camera.position.clone().sub(this.orbit.target).setLength(distance);
     this.camera.position.copy(this.orbit.target).add(offset);
-    this.orbit.update(); this.reportZoom(); this.render();
+    this.orbit.update(); this.reportZoom(); this.cameraRender();
   }
 
   private positionSun() {
@@ -879,7 +1000,7 @@ export class SpaceScene {
     return inside ? (width < 600 ? 76 : this.room?.style === 'company' ? 65 : 58) : width < 600 ? 60 : 46;
   }
 
-  view(view: View) {
+  view(view: View, immediate = false) {
     this.cruise(false);
     this.setNavigation('orbit');
     this.cancel();
@@ -948,11 +1069,11 @@ export class SpaceScene {
     this.interiorLight.penumbra = view === 'garage' ? 0.25 : 1;
     this.interiorLight.color.setHex(this.room?.style === 'company' ? 0xf1f4ef : this.room?.style === 'cyberpunk' ? 0x5bb9ff : 0xffe2bb);
     if (lighting[view]) { this.interiorLight.position.set(...lighting[view][0]); this.interiorLight.target.position.set(...lighting[view][1]); }
-    this.fly(position, target);
+    this.fly(position, target, immediate);
   }
 
-  private fly(to: THREE.Vector3, target: THREE.Vector3) {
-    if (!this.room || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  private fly(to: THREE.Vector3, target: THREE.Vector3, immediate = false) {
+    if (immediate || !this.room || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.flight = null;
       this.camera.position.copy(to);
       this.orbit.target.copy(target);
@@ -980,16 +1101,182 @@ export class SpaceScene {
     this.ray.setFromCamera(this.pointer, this.camera);
   }
 
+  captureCity() {
+    if (!this.city || this.disposed || this.contextLost || this.preparingCity) throw new Error('City is not ready');
+    // No preserveDrawingBuffer penalty on normal frames. Draw once at
+    // screen resolution on request, even during a moving Retina view.
+    if (this.travelResolution) {
+      this.composer.setPixelRatio(this.renderer.getPixelRatio());
+      this.travelResolution=undefined;
+    }
+    this.composer.render(0);
+    return spacePhoto(this.renderer.domElement);
+  }
+
+  startVisit() {
+    if (this.pendingWalk) { this.pendingWalk.guide = true; return; }
+    if (this.navigation!=='walk' || !isTourStart(this.currentView) || !this.hotelWalk) return;
+    this.visit=new BundVisit(this.hotelWalk,this.camera,this.currentView);
+    this.walkTime=0;
+    this.callbacks.visiting?.(true);
+    this.scheduleRender();
+  }
+
+  takeOver() {
+    if (!this.visit) return;
+    this.visit=undefined;
+    this.walkTime=0;
+    this.callbacks.visiting?.(false);
+  }
+
+  private updateJourney(dt:number) {
+    const ride = this.journey!;
+    const {info, pedal, steer, moving} = ride.tick(dt, new Set(this.walkKeys.values()), this.reducedMotion.matches);
+    this.camera.position.copy(ride.eye);
+    this.camera.quaternion.copy(ride.gaze);
+    this.orbit.target.set(0,0,-6).applyQuaternion(ride.gaze).add(ride.eye);
+    this.traveller?.ride(ride, pedal, steer);
+    if (info) this.callbacks.ride?.(info);
+    return moving;
+  }
+
+  rideAction(action:RideAction) {
+    if (!this.journey) return;
+    this.journey.action(action);
+    this.renderer.domElement.focus({preventScroll:true});
+    this.scheduleRender();
+  }
+
+  private stopFlightPlan() {
+    if (!this.drone?.plan) return;
+    this.drone.plan = null;
+    this.callbacks.flightPlan?.(null);
+    this.walkTime = 0;
+  }
+
+  flightAction(action:FlightAction) {
+    if (!this.drone) return;
+    this.walkKeys.clear();
+    this.walkTime=0;
+    this.drone.action(action);
+    this.callbacks.flightPlan?.(this.drone.plan);
+    this.renderer.domElement.focus({preventScroll:true});
+    this.reportAltitude();
+    this.reportZoom();
+    this.render();
+  }
+
+  private streetCamera(fov:number, span:number) {
+    this.freeCamera = true;
+    this.ao.enabled = false;
+    this.camera.clearViewOffset();
+    this.camera.near = span > 120 ? .08 : .026;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+    this.orbit.minDistance = .18;
+    this.orbit.maxPolarAngle = Math.PI - .025;
+    this.sun.target.position.copy(this.orbit.target);
+    Object.assign(this.sun.shadow.camera, { left:-span, right:span, top:span, bottom:-span, near:.5, far:11000 });
+    this.sun.shadow.normalBias = .055;
+    this.sun.shadow.bias = -.000008;
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.positionSun();
+  }
+
   setNavigation(mode: Navigation) {
-    if (!['orbit', 'walk', 'drone'].includes(mode) || mode === this.navigation) return;
+    if (!['orbit', 'walk', 'drone', 'bike', 'car'].includes(mode)) return;
+    this.pendingWalk = undefined;
+    this.callbacks.walkState?.(null);
+    if (mode !== 'walk') this.city?.stream?.releaseWalk();
+    if (mode === this.navigation) return;
+    this.enterNavigation(mode);
+  }
+
+  private enterNavigation(mode: Navigation, prepared = false) {
+    // The footway ends at the drop-off. A passenger getting out at the
+    // hotel starts on the court side of the name stone, facing the open doors.
+    if (mode==='walk' && this.journey?.byEntrance) this.view('regentDoor');
+    const vehicle = mode === 'car' || mode === 'bike';
+    const streets = this.city?.streets;
+    if (vehicle && !streets) return;
     const active = mode !== 'orbit';
     if (active && !this.room) return;
     this.cancel();
-    if (mode === 'walk' && (this.freeCamera || !['interior', 'study', 'bedroom', 'bathroom', 'courtyard', 'garage', 'cinema', 'gym'].includes(this.currentView))) this.view('interior');
-    if (mode === 'walk' && this.flight) {
+    const preset = this.city && Object.hasOwn(SHANGHAI_VIEWS, this.currentView)
+      ? SHANGHAI_VIEWS[this.currentView as ShanghaiView] : undefined;
+    const inStreet = this.journey || this.promenade || this.drone;
+    const hotel = mode === 'walk' && !inStreet && preset && hotelAtView(this.currentView, !!preset.inside);
+    if (!prepared && hotel && preset && this.city?.stream) {
+      const city = this.city;
+      const pending = this.pendingWalk = { guide: false };
+      this.callbacks.walkState?.('loading');
+      void this.city.stream.prepareWalk(walkingSites(hotel, preset.camera[1])).then(ok => {
+        if (this.disposed || this.contextLost || this.city !== city || this.pendingWalk !== pending) return;
+        this.pendingWalk = undefined;
+        this.callbacks.walkState?.(ok ? null : 'error');
+        if (!ok) { city.stream?.releaseWalk(); return; }
+        this.enterNavigation('walk', true);
+        if (pending.guide) this.startVisit();
+      });
+      return;
+    }
+    const street = mode === 'walk' && !hotel && streets && (preset || inStreet);
+    if (mode === 'walk' && !hotel && !street && (this.freeCamera || !['interior', 'study', 'bedroom', 'bathroom', 'courtyard', 'garage', 'cinema', 'gym'].includes(this.currentView))) this.view('interior');
+    if (active && this.flight) {
       this.camera.position.copy(this.flight.to); this.orbit.target.copy(this.flight.target); this.camera.lookAt(this.orbit.target); this.flight = null;
     }
-    if (mode === 'walk') {
+    this.takeOver();
+    this.hotelWalk = undefined;
+    this.promenade = undefined;
+    this.stopFlightPlan();
+    this.drone = undefined;
+    this.traveller?.dispose();
+    this.traveller = undefined;
+    if (!vehicle && this.journey) {
+      this.journey = undefined;
+      this.callbacks.ride?.(null);
+    }
+    if (vehicle && streets) {
+      if (this.journey) this.journey.change(mode);
+      else this.journey = new BundJourney(streets, mode, this.camera.position);
+      this.updateJourney(0);
+      this.streetCamera(mode === 'bike' ? 69 : 65, 91);
+    } else if (street && streets) {
+      const view = this.camera.getWorldDirection(new THREE.Vector3());
+      this.promenade = new BundPromenade(streets, this.camera.position, view);
+      if (Math.abs(view.y)>.46 || this.camera.position.y>16) view.set(0,0,1);
+      this.camera.position.copy(this.promenade.at());
+      this.camera.position.y += 1.65;
+      view.y=THREE.MathUtils.clamp(view.y,-.23,.28);
+      this.orbit.target.copy(this.camera.position).addScaledVector(view.normalize(), 3);
+      this.camera.lookAt(this.orbit.target);
+      this.streetCamera(66,76);
+    } else if (hotel && this.city && preset) {
+      const eye = this.camera.position;
+      const anchor = new THREE.Vector3(...preset.camera);
+      // Start on actual room geometry, even if the user entered via an
+      // overhead view or orbited into furniture before switching modes.
+      const walk = new BundWalk(this.city.root, hotel, anchor.y);
+      const fallback = this.currentView === 'regentOverhead' ? SHANGHAI_VIEWS.regentLanding : preset;
+      const view = this.camera.getWorldDirection(new THREE.Vector3());
+      if (Math.abs(view.y)>.67) view.set(...fallback.target).sub(new THREE.Vector3(...fallback.camera)).normalize();
+      const standing = walk.stand(eye,view) ?? walk.stand(new THREE.Vector3(...fallback.camera),view);
+      if (!standing) {
+        this.setNavigation('orbit');
+        return;
+      }
+      this.hotelWalk = walk;
+      eye.set(standing[0],standing[1]+1.65,standing[2]);
+      this.orbit.target.copy(eye).addScaledVector(view, 1.52);
+      this.camera.lookAt(this.orbit.target);
+      this.camera.clearViewOffset();
+      this.camera.near = .034;
+      this.camera.fov = 65;
+      this.camera.updateProjectionMatrix();
+      this.orbit.minDistance = .2;
+      this.orbit.maxPolarAngle = Math.PI - .025;
+      this.freeCamera = true;
+    } else if (mode === 'walk') {
       const p = this.camera.position;
       const floor = walkFloor(p.x, p.z, p.y > 5 ? 5 : 0, this.room!.style);
       if (floor === null) return;
@@ -999,9 +1286,29 @@ export class SpaceScene {
       this.flight = null;
       this.freeCamera = true;
       this.camera.clearViewOffset();
+      if (this.city) {
+        if (preset?.inside && !inStreet) {
+          const outside = this.currentView.startsWith('broadway') ? SHANGHAI_VIEWS.bundNorthEnd : SHANGHAI_VIEWS.regentSky;
+          this.camera.position.set(...outside.camera);
+          this.orbit.target.set(...outside.target);
+          this.camera.lookAt(this.orbit.target);
+        } else if (this.camera.position.y<19) {
+          // Clear the steel crossframes even when launching from mid-deck.
+          const raise=19-this.camera.position.y;
+          this.camera.position.y+=raise;
+          this.orbit.target.y+=raise*.85;
+          this.camera.lookAt(this.orbit.target);
+        }
+        this.streetCamera(54, 208);
+      }
+      this.drone = new BundDrone(this.camera,this.orbit.target);
       // Let orbiting resume at the flown-to location, without snapping back to
       // the old room boundary, target radius or downward-only viewing angle.
       this.orbit.maxPolarAngle = Math.PI - .025;
+    }
+    if (mode === 'walk' || vehicle) {
+      this.traveller = new Traveller(mode, this.outfit);
+      this.scene.add(this.traveller.root);
     }
     if (active) {
       this.transform.detach(); this.outline.visible = false;
@@ -1015,11 +1322,23 @@ export class SpaceScene {
   }
 
   navigationInput(direction: string, pressed: boolean, source = direction) {
-    if (!pressed) { this.walkKeys.delete(source); if (!this.walkKeys.size) this.walkTime = 0; return; }
-    if (!this.navigating || !['forward', 'back', 'left', 'right', ...(this.navigation === 'drone' ? ['up', 'down', 'look-up', 'look-down', 'look-left', 'look-right'] : [])].includes(direction)) return;
+    if (!pressed) {
+      if (this.walkKeys.delete(source) && !this.walkKeys.size && !this.journey) this.walkTime = 0;
+      return;
+    }
+    if (!this.navigating || !['forward', 'back', 'left', 'right', ...(this.navigation === 'drone' ? ['up','down'] : []), ...(this.navigation === 'drone' || this.journey ? ['look-up', 'look-down', 'look-left', 'look-right'] : [])].includes(direction)) return;
     this.flight = null; this.cruise(false);
+    this.takeOver();
+    this.stopFlightPlan();
+    if (this.walkKeys.get(source) === direction) return;
     this.walkKeys.set(source, direction);
     this.render();
+  }
+
+  dress(outfit: Outfit) {
+    this.outfit = outfit;
+    this.traveller?.dress(outfit);
+    if (this.traveller) this.scheduleRender();
   }
 
   setDroneSpeed(speed: number) {
@@ -1028,9 +1347,12 @@ export class SpaceScene {
 
   private look(yaw: number, pitch: number) {
     if (!yaw && !pitch) return;
+    this.takeOver();
+    if (this.journey) { this.journey.look(yaw,pitch); return; }
+    this.stopFlightPlan();
     const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
     euler.y += yaw;
-    euler.x = THREE.MathUtils.clamp(euler.x + pitch, -1.3, 1.3);
+    euler.x = THREE.MathUtils.clamp(euler.x + pitch, this.drone ? -Math.PI/2+.0005 : -1.568, 1.3);
     const distance = this.orbit.getDistance();
     this.camera.quaternion.setFromEuler(euler);
     this.orbit.target.copy(this.camera.position).addScaledVector(this.camera.getWorldDirection(new THREE.Vector3()), distance);
@@ -1038,6 +1360,7 @@ export class SpaceScene {
 
   setDroneHeight(height: number) {
     if (this.navigation !== 'drone' || !Number.isFinite(height)) return;
+    this.stopFlightPlan();
     const delta = THREE.MathUtils.clamp(height, this.droneMinHeight, DRONE_MAX_HEIGHT) - this.camera.position.y;
     this.camera.position.y += delta; this.orbit.target.y += delta;
     this.reportAltitude(); this.render();
@@ -1062,7 +1385,7 @@ export class SpaceScene {
     this.cruise(false);
     if (this.forwarding) return;
     if (this.navigating) {
-      if (event.button === 0 && !this.walkLook) {
+      if (event.button === 0 && !this.walkLook && document.pointerLockElement !== this.renderer.domElement) {
         this.renderer.domElement.focus({ preventScroll: true });
         this.walkLook = { id: event.pointerId, x: event.clientX, y: event.clientY };
         this.renderer.domElement.setPointerCapture(event.pointerId);
@@ -1130,7 +1453,7 @@ export class SpaceScene {
     if (this.navigating) {
       if (this.walkLook?.id === event.pointerId) {
         this.look(-(event.clientX - this.walkLook.x) * 0.003, -(event.clientY - this.walkLook.y) * 0.003);
-        this.walkLook.x = event.clientX; this.walkLook.y = event.clientY; this.render();
+        this.walkLook.x = event.clientX; this.walkLook.y = event.clientY; this.scheduleRender();
       }
       event.stopImmediatePropagation(); return;
     }
@@ -1254,6 +1577,7 @@ export class SpaceScene {
 
   dispose() {
     this.disposed = true;
+    this.traveller?.dispose();
     this.flight = null;
     this.cancel();
     this.events.abort();

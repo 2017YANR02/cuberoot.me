@@ -57,7 +57,8 @@ export function shanghaiStreetMaterial(material: MaterialFactory, paving: boolea
   return m;
 }
 
-export function createShanghaiQuays(polygons: ShanghaiPolygon[], material: MaterialFactory) {
+export function createShanghaiQuays(polygons: ShanghaiPolygon[], material: MaterialFactory,
+  selection: 'bank' | 'retired-channel' = 'bank') {
   const g = new CityGeometry(); g.group.name = 'Central Huangpu illuminated quays';
   // Only the acquired Huangpu ring, inside the photographed central waterfront.
   // Exclude cut edges outside this reach; never illuminate ponds or draw a line
@@ -65,6 +66,14 @@ export function createShanghaiQuays(polygons: ShanghaiPolygon[], material: Mater
   const river = polygons.find(p => p.id === 'way/71118583' && p.kind === 'water');
   const within = ([x, z]: Point) => x > -1500 && x < 450 && z > 700 && z < 2600;
   if (!river) return g.group;
+  // Suzhou Creek shares two edges with the Huangpu. They delimit map
+  // polygons, not land. Match full edges in either direction, so real
+  // corners shared only at an endpoint still receive their quay.
+  const waterEdges = new Set<string>();
+  const edgeKey = (a: Point, b: Point) => [a.join(','), b.join(',')].sort().join('|');
+  for (const p of polygons) if (p.kind === 'water' && p !== river) {
+    p.points.forEach((v, i, ring) => waterEdges.add(edgeKey(v, ring[(i + 1) % ring.length])));
+  }
   // Clear the landing stairs and the six southern gangways in both the
   // granite and the light channel. Distances start at the OSM node, in
   // metres. Two Dongchang ramps cross multiple short bends in the shore.
@@ -77,6 +86,7 @@ export function createShanghaiQuays(polygons: ShanghaiPolygon[], material: Mater
     const start = river.points[(i + river.points.length - 1) % river.points.length];
     const span = Math.hypot(end[0] - start[0], end[1] - start[1]);
     const lo = gaps.get(i-1) ?? 0, hi = span - (gaps.get(i) ?? 0);
+    if (waterEdges.has(edgeKey(start, end)) !== (selection === 'retired-channel')) return [];
     if (!within(start) || !within(end) || hi-lo <= .01 || span >= 120 ||
         (i>=140 && i<=141) || (i>=143 && i<=144)) return [];
     const at = (s:number):Point => [start[0]+(end[0]-start[0])*s/span, start[1]+(end[1]-start[1])*s/span];

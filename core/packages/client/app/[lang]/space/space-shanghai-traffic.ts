@@ -55,6 +55,7 @@ export class ShanghaiTraffic {
   private visibility: THREE.InstancedBufferAttribute;
   private wet = { value: 0 };
   private night = { value: 0 };
+  private lastViewer?: THREE.Vector3;
   private lastTime: number | null = null;
   private transform = new THREE.Object3D();
   private direction = new THREE.Vector3();
@@ -176,10 +177,11 @@ export class ShanghaiTraffic {
 
   setWeather(night:number, wet:number) { this.night.value=night; this.wet.value=wet; }
 
-  update(elapsed:number) {
+  update(elapsed:number, viewer?:THREE.Vector3) {
     // A paused scene can still redraw for camera/light changes. Retain the
     // existing instance buffers instead of resampling and uploading every car.
-    if (elapsed === this.lastTime) return;
+    if (elapsed === this.lastTime && (viewer ? this.lastViewer?.equals(viewer) : !this.lastViewer)) return;
+    this.lastViewer = viewer ? (this.lastViewer ?? new THREE.Vector3()).copy(viewer) : undefined;
     const dt=this.lastTime === null ? 0 : Math.min(.1,Math.max(0,elapsed-this.lastTime)); this.lastTime=elapsed;
     for(let i=0;i<this.cars.length;i++) {
       const car=this.cars[i]; let track=this.tracks[car.track]; car.distance+=dt*car.speed;
@@ -192,7 +194,9 @@ export class ShanghaiTraffic {
       sampleShanghaiTraffic(track,car.distance,this.transform.position,this.direction);
       this.transform.rotation.set(-Math.asin(this.direction.y),Math.atan2(this.direction.x,this.direction.z),0,'YXZ');
       this.transform.updateMatrix(); this.matrices.set(this.transform.matrix.elements,i*16);
-      this.visibility.setX(i,Math.min(1,car.fadeIn?car.distance/8:1,track.next.length?1:(track.length-car.distance)/8));
+      // Keep a clear forward view on the street, even when traffic is frozen.
+      const visibility = viewer ? THREE.MathUtils.smoothstep(viewer.distanceTo(this.transform.position),4.6,10.9) : 1;
+      this.visibility.setX(i,Math.min(visibility,car.fadeIn?car.distance/8:1,track.next.length?1:(track.length-car.distance)/8));
     }
     this.matrices.needsUpdate=true; this.visibility.needsUpdate=true;
   }

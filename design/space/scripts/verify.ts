@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { verifyNorthBund } from './verify-north-bund';
 import { SpaceRoom } from '../../../core/packages/client/app/[lang]/space/space-room';
 import { ROOMS, type RoomStyle, type Environment } from '../../../core/packages/client/app/[lang]/space/space-state';
 import { ShanghaiScene } from '../../../core/packages/client/app/[lang]/space/space-shanghai';
@@ -62,6 +63,7 @@ try {
       }
       const roots = new Map<string, THREE.Object3D>();
       city.root.traverse(o => { if (o.userData.spaceId) roots.set(o.userData.spaceId, o); });
+      const northBund = verifyNorthBund(roots);
       const revision = 'shanghai-landmarks-20260908';
       const financial = roots.get('root/132/1'), tower = roots.get('root/132/2');
       if (!financial || !tower) throw new Error('Supertall runtime roots lost');
@@ -572,7 +574,7 @@ try {
         probe('smooth dome', [0, cy + 10, 40.5], [0, -1, 0], 'dome', 10 - 8.3 * Math.sqrt(1 - ((40.5 - 37.9) / 5.312) ** 2));
         authoredHsbcDrum = {revision, surfaceRays: surfaceChecks.length, surfaceChecks, retainedDomeId: 'root/147/6/5', runtimeLightingVerified: false, estimatedDimensions: true};
       }
-      results.push({key, source: city.root.userData.spaceSource, meshes, shaderMaterials, buildingAttributes, clocks: clocks.length, traffic: internal.traffic.root.userData.cars, boats: internal.boats.count, authoredJinMao, authoredLandmarks, authoredEntrances, authoredGalleries, authoredWindows, authoredHeroDetails, authoredFrontages, authoredPeaceRiverfront, authoredCustomsRoof, authoredPeaceCrown, authoredCustomsJunctions, authoredHsbcDrum});
+      results.push({key, source: city.root.userData.spaceSource, meshes, shaderMaterials, buildingAttributes, clocks: clocks.length, traffic: internal.traffic.root.userData.cars, boats: internal.boats.count, northBund, authoredJinMao, authoredLandmarks, authoredEntrances, authoredGalleries, authoredWindows, authoredHeroDetails, authoredFrontages, authoredPeaceRiverfront, authoredCustomsRoof, authoredPeaceCrown, authoredCustomsJunctions, authoredHsbcDrum});
       city.dispose(); continue;
     }
     const [style, env] = key.split('-') as [RoomStyle, Environment];

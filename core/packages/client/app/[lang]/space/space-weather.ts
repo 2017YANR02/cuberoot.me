@@ -1,3 +1,4 @@
+import { bundRoof, bundRoofShader } from './space-bund-shelter';
 import * as THREE from 'three';
 import { WEATHER_NOISE_GLSL as noiseShader, precipitationGeometry, debrisFlowSample } from '@/lib/three-weather';
 import { WeatherSystem } from './abyssal/WeatherSystem.js';
@@ -35,6 +36,7 @@ const presets = {
 } satisfies Record<Weather, number[]>;
 
 export function weatherRoof(x: number, z: number, style: RoomStyle, atrium = false) {
+  if (x < -1050 && x > -1328 && z > 770 && z < 877) return bundRoof(x,z);
   if (style === 'company') return x >= -26.2 && x <= 0.9 && z >= -5.9 && z <= 13.1 ? 3.8 : -120;
   if (atrium) return rubikAtriumRoofHeight(x, z);
   return Object.values(VILLA_ROOMS).reduce((height, r) => Math.abs(x - r.x) <= r.width / 2 + .35 && Math.abs(z - r.z) <= r.depth / 2 + .35
@@ -43,6 +45,7 @@ export function weatherRoof(x: number, z: number, style: RoomStyle, atrium = fal
 const roofShader = `
 uniform float uCompany, uAtrium;
 float roofAt(vec2 p) {
+  ${bundRoofShader}
   if(uCompany > 0.5) return p.x >= -26.2 && p.x <= 0.9 && p.y >= -5.9 && p.y <= 13.1 ? 3.8 : -120.;
   float h = -120.;
   if(uAtrium > 0.5) {

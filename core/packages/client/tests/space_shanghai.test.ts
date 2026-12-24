@@ -1,3 +1,7 @@
+import { BundDrone } from '@/app/[lang]/space/space-bund-drone';
+import { BundJourney, BundPromenade, bundRoads } from '@/app/[lang]/space/space-bund-journey';
+import { shanghaiDistantGlass } from '@/app/[lang]/space/space-shanghai-distant-glass';
+import { bundRoof } from '@/app/[lang]/space/space-bund-shelter';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
@@ -625,10 +629,13 @@ describe('Shanghai geographic asset and river cruise', () => {
 
   it('keeps illuminated quays on the acquired central Huangpu banks, leaving the navigation channel open', () => {
     const root = createShanghaiQuays(data.polygons, () => new THREE.MeshStandardMaterial());
-    expect(root.userData.segments).toBe(254);
+    expect(root.userData.segments).toBe(252);
     expect(root.children).toHaveLength(2);
     root.updateMatrixWorld(true);
-    for (const [x, z] of data.river.filter(p => p[1] > 700 && p[1] < 2600)) {
+    // The two former lit barriers crossed the tributary, away from
+    // the main channel's centreline. Probe both spans as well.
+    const mouths = [[-1193.45, 954.35], [-1175.3, 908.55]];
+    for (const [x, z] of [...mouths, ...data.river.filter(p => p[1] > 700 && p[1] < 2600)]) {
       expect(new THREE.Raycaster(new THREE.Vector3(x, 10, z), new THREE.Vector3(0, -1, 0)).intersectObject(root, true)).toHaveLength(0);
     }
     const bounds = new THREE.Box3().setFromObject(root);
@@ -803,6 +810,132 @@ describe('Shanghai geographic asset and river cruise', () => {
     }
   });
 
+  it('follows both carriageways, keeps the gaze independent and dismounts on the timber deck', () => {
+    const roads=bundRoads(data.roads)!;
+    expect(roads).toHaveLength(2);
+    expect(bundRoads([])).toBeUndefined();
+    for(const line of roads) {
+      expect(line.length).toBeGreaterThan(1380);
+      expect(line.length).toBeLessThan(1410);
+      const arrival=line.sample(line.stops.regent,'car',0);
+      expect(Math.hypot(arrival.p.x+1109.4,arrival.p.z-819.5)).toBeLessThan(2);
+      expect(line.sample(line.stops.bridge,'car',0).p.y).toBeCloseTo(6.2,3);
+      const centre = line.nearest(-1271.75,900.15);
+      const sample = line.sample(centre,'bike',0);
+      expect(sample.p.y).toBeCloseTo(6.2,3);
+      expect(sample.half-sample.offset).toBeGreaterThan(1.1);
+      expect(sample.offset).toBeGreaterThan(line.sample(centre,'car',0).offset);
+    }
+    const rider=new BundJourney(roads,'bike',new THREE.Vector3(-1271.75,8,900.15));
+    const none=new Set<string>();
+    expect(rider.tick(0,none,false).info).toMatchObject({auto:false,speed:0,stop:'bridge'});
+    const first=rider.base.clone();
+    const heading=rider.rotation.clone();
+    const nearWindow=rider.gaze.clone();
+    rider.look(1.28,.05);
+    rider.tick(.04,none,false);
+    expect(rider.base.equals(first)).toBe(true);
+    expect(rider.rotation.equals(heading)).toBe(true);
+    expect(rider.gaze.angleTo(nearWindow)).toBeGreaterThan(1);
+    const promenade=new BundPromenade(roads,rider.eye,new THREE.Vector3(0,0,1));
+    const before=promenade.at();
+    expect(before.y).toBeCloseTo(6.523,3);
+    expect(before.distanceTo(first)).toBeGreaterThan(3);
+    expect(promenade.move(0,.1)[2]).toBeGreaterThan(before.z);
+    for(let i=0;i<70;i++)rider.tick(.05,new Set(['forward','left']),false);
+    expect(rider.base.distanceTo(first)).toBeGreaterThan(10);
+    rider.action('pause');
+    expect(rider.tick(.05,none,false).speed).toBe(0);
+    rider.change('car');
+    expect(rider.tick(.05,none,false).info?.auto).toBe(true);
+    rider.action('turn');
+    expect(rider.tick(.05,none,false).info?.reverse).toBe(true);
+    expect(rider.base.x).toBeGreaterThan(first.x-2);
+    rider.action('auto');
+    expect(rider.tick(.04,none,false).moving).toBe(false);
+  });
+
+  it('returns the drone to its saved position, bearing and lens from a circle or a nadir shot',()=>{
+    const camera=new THREE.PerspectiveCamera(54);
+    const origin=new THREE.Vector3(-1269,19,860), focus=new THREE.Vector3(-1111,18,855);
+    const target=focus.clone();
+    camera.position.copy(origin);
+    camera.lookAt(target);
+    const flight=new BundDrone(camera,target);
+    flight.action('circle');
+    flight.tick(1,10);
+    expect(camera.position.distanceTo(origin)).toBeGreaterThan(100);
+    flight.action('down');
+    expect(flight.automatic).toBe(false);
+    expect(camera.getWorldDirection(new THREE.Vector3()).y).toBeLessThan(-.9999);
+    flight.action('horizon');
+    expect(camera.getWorldDirection(new THREE.Vector3()).y).toBeCloseTo(0);
+    flight.action('home');
+    expect(camera.position.equals(origin)).toBe(true);
+    expect(target.equals(focus)).toBe(true);
+    expect(camera.fov).toBe(54);
+    flight.action('flyby');
+    flight.tick(2,10);
+    const hover=camera.position.clone();
+    flight.action('flyby');
+    flight.tick(10,10);
+    expect(camera.position.equals(hover)).toBe(true);
+    flight.action('flyby');
+    for (let i=0; i<780 && flight.automatic; i++) {
+      const start=camera.position.clone();
+      flight.tick(.1,10);
+      expect(start.distanceTo(camera.position)).toBeLessThan(1.08);
+      expect(camera.position.distanceTo(target)).toBeGreaterThan(20);
+    }
+    expect(flight.plan).toBeNull();
+    expect(camera.position.distanceTo(new THREE.Vector3(-1037,54,904))).toBeLessThan(.001);
+    flight.action('home');
+    expect(camera.position.equals(origin)).toBe(true);
+  });
+
+  it('restores near glass and keeps rain off the Regent beds and the lobby',()=>{
+    const refractive=new THREE.MeshPhysicalMaterial({transmission:.97});
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(),refractive);
+    const owned=new Set<THREE.Material>([refractive]);
+    const update=shanghaiDistantGlass(mesh,owned);
+    update(new THREE.Vector3(0,0,800));
+    expect(mesh.material.transmission).toEqual(0);
+    expect(refractive.transmission).toEqual(.97);
+    update(new THREE.Vector3(0,0,418));
+    expect(mesh.material.transmission).toEqual(0);
+    update(new THREE.Vector3(0,0,291));
+    expect(mesh.material).toBe(refractive);
+    mesh.geometry.dispose();
+    owned.forEach(m=>m.dispose());
+    for(const key of ['regentRoom','regentLobby','regentSuite','regentBallroom','regentBreakfast','broadwayHall'] as const) {
+      const [x,y,z]=SHANGHAI_VIEWS[key].camera;
+      expect(bundRoof(x,z),key).toBeGreaterThan(y);
+    }
+    for(const key of ['regentCafe','broadwayTea','waibaiduWalk'] as const) {
+      const [x,y,z]=SHANGHAI_VIEWS[key].camera;
+      expect(bundRoof(x,z),key).toBeLessThan(y);
+    }
+  });
+
+  it('carries both directions of traffic over the Waibaidu steel deck and down the approach roads', () => {
+    const levels = shanghaiRoadElevations(data.roads);
+    const bridge = data.roads.findIndex(r => r.id === 27498117);
+    expect(levels[bridge]).toEqual([6.2, 6.2]);
+    for (const id of [144968539, 144960887]) {
+      const i = data.roads.findIndex(r => r.id === id);
+      expect(Math.max(...levels[i])).toBe(6.2);
+      expect(Math.min(...levels[i])).toBeGreaterThan(2);
+      const [a, b] = data.roads[i].points;
+      expect(Math.abs(levels[i][0]-levels[i][1]) / Math.hypot(a[0]-b[0], a[1]-b[1])).toBeLessThan(.16);
+    }
+    const crossing = shanghaiTrafficTracks(data.roads).filter(track => track.road === bridge);
+    expect(crossing).toHaveLength(2);
+    for (const track of crossing) {
+      expect(track.next.length).toBeGreaterThan(0);
+      expect(track.points.every(p => p.y === 6.2)).toBe(true);
+    }
+  });
+
   it('grounds an isolated approach gradually and preserves separate stacked crossings', () => {
     const roads: ShanghaiRoad[] = [
       { points: [[0, 1990], [0, 2000]], width: 8, bridge: false },
@@ -905,8 +1038,17 @@ describe('Shanghai geographic asset and river cruise', () => {
       expect((o.material as THREE.MeshStandardMaterial).map).toBe(null);
       materials.add(o.material as THREE.Material); o.geometry.dispose();
     });
-    // No. 6 now has four window orders, an openwork annex and five dormers.
-    expect(meshes).toBe(105); expect(triangles).toBe(706297);
+    // Keep the 20 other buildings fixed as the former consulate is refined.
+    const estate=root.children.find(o=>o.userData.bundNumber===33)!;
+    const estateFaces=estate.children.reduce((n,m)=>{
+      const {geometry:g}=m as THREE.Mesh;
+      return n+(g.index?.count??g.getAttribute('position').count)/3;
+    },0);
+    expect(estate.userData.spaceBundSite).toBe('waitanyuan');
+    expect(estate.children.length).toBeGreaterThan(15);
+    expect(estateFaces).toBeGreaterThan(50000);
+    expect(meshes-estate.children.length).toBe(100);
+    expect(triangles-estateFaces).toBe(690448);
     for (const m of materials) m.dispose();
   });
 

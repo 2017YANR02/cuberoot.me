@@ -1,3 +1,16 @@
+import { unionChurch } from './space-bund-union';
+import { creekMouth } from './space-bund-creek-mouth';
+import { receptionHall } from './space-bund-reception';
+import { redHall } from './space-bund-red-hall';
+import { heroes } from './space-bund-heroes';
+import { panorama } from './space-bund-panorama';
+import { consulate } from './space-bund-consulate';
+import { suzhouQuay } from './space-bund-quay';
+import { waibaiduDetails } from './space-bund-waibaidu';
+import { broadway } from './space-bund-broadway';
+import { regentInteriors } from './space-bund-regent-interiors';
+import { regent } from './space-bund-regent';
+import { astorHouse } from './space-bund-astor';
 import shimaoGarden from './space-shanghai-shimao-garden-plan.json';
 import { shimaoSites } from './space-shanghai-shimao';
 import { liangyou } from './space-shanghai-liangyou';
@@ -112,10 +125,31 @@ import { aurora, citigroup } from './space-shanghai-waterfront';
 // fallback. In particular, an absent tower must not erase its neighbours.
 type Site = {
   key: string; ways: (number | string)[];
+  // A separately editable interior needs the same lot check as its
+  // exterior. Only the exterior owns the old footprint faces.
+  requires?: number[];
   walks?: number[]; openings?: Plan[]; replanted?: string[]; greens?: string[];
   build(lots: Lot, material: MaterialFactory, font: Font, roads: ShanghaiRoad[]): ReturnType<typeof aurora>;
 };
+const regentWays = [293504479, 446933512, 405326599];
+const northBund: Site[] = [
+  { key: 'regent', ways: regentWays, build: regent },
+  { key: 'regentInteriors', ways: [], requires: regentWays, build: regentInteriors },
+  { key: 'broadway', ways: [488961017, 744512992], build: broadway },
+  { key: 'astor', ways: [293504494], build: astorHouse },
+  { key: 'heroes', ways: [524424597, 524424600, 524424604], build: heroes },
+  { key: 'panorama', ways: [446943992, 293504473], build: panorama },
+  { key: 'consulate', ways: [24476069], build: consulate },
+  { key: 'unionChurch', ways: [11636804,177928803], build: unionChurch },
+  { key: 'waibaiduDetails', ways: [], requires: [293504494], build: waibaiduDetails },
+  { key: 'creekMouth', ways: [178564468], build: creekMouth },
+  { key: 'redHall', ways: [446933532, 446933542, 446933529, 446933510], build: redHall },
+  { key: 'receptionHall', ways: [446933498, 446933515, 446933516, 446933519, 446933527, 446933539, 446933540, 446933543], build: receptionHall },
+  { key: 'suzhouQuay', ways: [], requires: [24476069, 293504494], build: suzhouQuay },
+];
+
 const sites: Site[] = [
+  ...northBund,
   { key:'pingAn', ways:[164958064,164958063,164958065,164958066,165170316,520990201], build:pingAn },
   { key:'bos', ways:[166602811,166602829,'relation/12980923'], walks:[965004770,965004771], build:bankShanghai },
   { key:'bea', ways:[446935274,525374010,525374011,964446750], build:bea },
@@ -220,9 +254,17 @@ const sites: Site[] = [
 
 export function lujiazuiSites(polygons: ShanghaiPolygon[], roads: ShanghaiRoad[]) {
   const lots = new Map(polygons.filter(p => p.kind === 'building').map(p => [p.id, p]));
-  return sites.flatMap(({ key, ways, walks = [], openings = [], replanted = [], greens = [], build }) => {
+  return sites.flatMap(site => {
+    const { key, ways, walks = [], openings = [], replanted = [], greens = [], build } = site;
+    const district = northBund.includes(site) ? 'bund' : 'pudong';
+    if (site.requires && !site.requires.every(id => lots.has('way/' + id))) return [];
     const ids = ways.map(way => typeof way === 'number' ? 'way/' + way : way);
     if (!ids.every(id => lots.has(id))) return [];
-    return [{ key, ids, walks, openings, replanted, greens, create: (material: MaterialFactory, font: Font) => build(lots, material, font, roads) }];
+    const create = (material: MaterialFactory, font: Font) => {
+      const group = build(lots, material, font, roads);
+      if (district === 'bund') group.userData.spaceBundSite = key;
+      return group;
+    };
+    return [{ key, district, ids, walks, openings, replanted, greens, create }];
   });
 }

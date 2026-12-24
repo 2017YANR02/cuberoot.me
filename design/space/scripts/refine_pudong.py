@@ -1,4 +1,4 @@
-"""Author selected Pudong sites once in the current, edited Shanghai scene.
+"""Author selected Shanghai sites once in the current, edited Shanghai scene.
 
 Run in background Blender with -- <site keys>. After reviewing the geometry,
 use --save-reviewed with the same keys. Existing authored sites are immutable
@@ -33,7 +33,7 @@ def building_seed(osm_id):
     return value
 
 
-def fallback_faces(scene, ids, archive):
+def fallback_faces(scene, ids, archive, district='pudong'):
     """Match the captured footprint, including buried caps, never a bounding box."""
     polygons = [p for p in json.loads(MAP.read_text())['polygons'] if p['kind'] == 'building' and p['id'] in ids]
     if {p['id'] for p in polygons} != set(ids) or len(set(ids)) != len(ids):
@@ -82,7 +82,7 @@ def fallback_faces(scene, ids, archive):
         # in other districts use the same material batch.
         if not any(o.get('archivedSpaceId') == obj['spaceId'] for o in archive.objects):
             archive_mesh(obj, archive)
-            archive.objects[-1].name = 'Pudong before | ' + obj.name
+            archive.objects[-1].name = district.title() + ' before | ' + obj.name
         original = len(data.polygons)
         mesh = bmesh.new()
         try:
@@ -176,6 +176,13 @@ def replace_paving(scene, sources, archive, *, driving=False, lawn=False):
     mesh = original.data
     if not lawn and not mesh.materials[0].get('spaceShaderKey', '').endswith(suffix):
         raise RuntimeError('Unexpected street material on ' + path)
+    return remove_exact_faces(original, sources, archive)
+
+
+def remove_exact_faces(original, sources, archive):
+    # Remove only triangles from the former capture. Unrelated hand edits
+    # remain intact and any moved or missing source triangle stops the import.
+    mesh = original.data
     data = np.empty((len(mesh.vertices), 3), dtype=np.float32)
     mesh.vertices.foreach_get('co', data.ravel())
 
@@ -252,8 +259,10 @@ def prepare(scene, sites, cameras):
             or scene.get(KEY) != REVISION):
         raise RuntimeError('Open the current Shanghai source with the Oriental Pearl revision')
     original = {o: o.get('spaceId') for o in scene.objects if o.get('space_export')}
-    roots = {'authored/pudong/' + key for key in sites}
-    if roots.intersection(original.values()) or len(roots) != len(sites):
+    # One authoring key must never be applied twice, even if its district
+    # label changes in a later catalogue.
+    roots = {f'authored/{area}/{key}' for key in sites for area in ('bund', 'pudong')}
+    if roots.intersection(original.values()) or len(set(sites)) != len(sites):
         raise RuntimeError('This site is already authored. Edit it in Blender.')
     start = source_fingerprint()
     rigs = export_snapshot(scene)
@@ -261,16 +270,27 @@ def prepare(scene, sites, cameras):
     source = json.loads(subprocess.check_output(['node', str(HERE / 'lujiazui_parts.mjs'), *sites]))
     if [s['key'] for s in source] != sites:
         raise RuntimeError('Authoring input mismatch')
-    label = 'ARCHIVE | Pudong district batches (not exported)'
+    districts = {item.get('district', 'pudong') for item in source}
+    if len(districts) != 1 or not districts.issubset({'bund', 'pudong'}):
+        raise RuntimeError('Author one known district per pass')
+    district = districts.pop()
+    bund = district == 'bund'
+    revision = 'north-bund-20261224' if bund else REVISION
+    label = f'ARCHIVE | {district.title()} district batches (not exported)'
     archive = scene.collection.children.get(label)
     if archive is None:
         archive = bpy.data.collections.new(label)
         scene.collection.children.link(archive)
         archive.hide_viewport = archive.hide_render = True
-    removed = fallback_faces(scene, [key for site in source for key in site['ids']], archive)
+    removed = fallback_faces(scene, [key for site in source if 'replace' not in site for key in site['ids']], archive, district)
     lawns = [lawn for s in source for lawn in s.get('lawns', [])]
     if lawns:
         removed['lawn triangles'] = replace_paving(scene, lawns, archive, lawn=True)
+    for site in source:
+        if 'channel' in site:
+            for i, batch in enumerate(site['channel']):
+                obj, = [o for o in scene.objects if o.get('spaceId') == f'root/4/{i}']
+                removed[f'channel {i} triangles'] = remove_exact_faces(obj, [batch], archive)
     walks = [s['walks'] for s in source if 'walks' in s]
     if walks:
         removed['footway triangles'] = replace_paving(scene, walks, archive)
@@ -295,7 +315,14 @@ def prepare(scene, sites, cameras):
             parent, = [o for o, key in original.items() if key == path]
             children = list(parent.children)
             expected = {f'{path}/{i}' for i in range(len(children))}
-            if path == 'root/132/2':
+            if path == 'root/147/8/20':
+                # No. 33 already has its own local frame and a fitted window
+                # pass. Keep that frame and archive precisely its six meshes.
+                expected = {f'{path}/{i}' for i in range(5)}
+                expected.add('shanghai-landmarks-20260908/' + path + '/Former British Consulate fitted window muntins')
+                if not bund or parent.get('spaceBundSite') or site['key'] != 'waitanyuan':
+                    raise RuntimeError('Expected unmodified Bund 33')
+            elif path == 'root/132/2':
                 expected = {f'{path}/{i}' for i in range(4)}
                 expected.update('shanghai-landmarks-20260908/' + path + '/Shanghai Tower ' + suffix for suffix in
                                 ('crown inner skin', 'physical floor and vertical grid', 'recessed crown structure'))
@@ -335,17 +362,32 @@ def prepare(scene, sites, cameras):
             parent = bpy.data.objects.new(site['name'], None)
             collection.objects.link(parent)
             parent.parent = city
-            parent['spaceId'] = 'authored/pudong/' + site['key']
+            parent['spaceId'] = f'authored/{district}/' + site['key']
             parent['spaceName'] = site['name']
             parent['space_export'] = parent['spaceVisible'] = True
             new.append(parent)
         parent.location = z_up(np.array([site['anchor']]))[0]
-        parent['spacePudongSite'] = site['key']
+        parent['spaceBundSite' if bund else 'spacePudongSite'] = site['key']
         parent['spaceFootprints'] = ','.join(site['ids'])
         if 'walksAndDrives' in site:
             parent['spaceFootways'] = ','.join(map(str, site['walksAndDrives']))
-        parent[KEY] = REVISION
-        parts = [add_part(part, parent, collection) for part in site['parts']]
+        parent['spaceNorthBundRevision' if bund else KEY] = revision
+        parts = [add_part(part, parent, collection, revision=revision) for part in site['parts']]
+        if site['key'] == 'waitanyuan':
+            # Bund 33 has new modeled joinery and custom arch and brick
+            # materials. The 2026-09 counts cover only the old fitted inserts
+            # and UV-mapped stone. Keep those counts with the retired meshes.
+            if parent.get('spaceFacadeRig') or parent.get('bundNumber') != 33:
+                raise RuntimeError('Unexpected Bund 33 identity or hand-aimed lighting rig')
+            archive['bund33PreviousDetail'] = parent['spaceFacadeDetail'].to_dict()
+            for field in ('frontage', 'groundBayPitch', 'groundOpeningWidth', 'facadeLighting', 'reconstruction'):
+                parent[field] = site['facade'][field]
+            shaders = [material['spaceShaderKey'] for part in parts for material in part.data.materials]
+            if not all(f'bund-waitanyuan-{key}-v1' in shaders for key in ('arch', 'brick', 'pane', 'tile', 'blind')):
+                raise RuntimeError('Former consulate arch, brick, glazing, roof or shutters missing')
+            parent['spaceFacadeDetail'] = dict(bundNumber='33', fittedWindows=0,
+                stoneMeshes=sum('bund-stone' in shader for shader in shaders),
+                galleryBays=5, modeledJoinery=True, estimated=['bay depths', 'lighting', 'landscaping'])
         new.extend(parts)
         report.append(dict(site=site['key'], meshes=len(parts),
                            triangles=sum(len(obj.data.polygons) for obj in parts)))
@@ -358,7 +400,7 @@ def prepare(scene, sites, cameras):
             or export_snapshot(scene) != rigs):
         raise RuntimeError('Unexpected identity or facade light changes')
     assert_source_unchanged(start)
-    return start, dict(sites=report, removed=removed, objects=len(final), rigs=list(rigs))
+    return start, dict(district=district, revision=revision, sites=report, removed=removed, objects=len(final), rigs=list(rigs))
 
 
 def main():
@@ -368,7 +410,7 @@ def main():
     parser.add_argument('--save-reviewed', action='store_true')
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
     start, report = prepare(bpy.context.scene, args.sites, args.camera)
-    print('PUDONG ' + json.dumps(report), flush=True)
+    print(report['district'].upper() + ' ' + json.dumps(report), flush=True)
     if args.save_reviewed:
         assert_source_unchanged(start)
         bpy.context.preferences.filepaths.save_version = 0

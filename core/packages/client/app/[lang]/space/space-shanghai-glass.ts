@@ -3,9 +3,9 @@ import { cityReflectionUniforms, skylineShader } from './space-shanghai-reflecti
 
 // Clear self-supporting glass and shallow reflecting pools share the
 // neighbouring skyline lookup, without an extra planar reflection pass.
-function reflectedSurface(m: THREE.Material, water: boolean) {
+function reflectedSurface(m: THREE.Material, water: boolean, room = false) {
   const compile=m.onBeforeCompile;
-  const key=water?'pudong-glass-pool-v1':'pudong-glass-structural-v1';
+  const key=water?'pudong-glass-pool-v1':room?'bund-regent-clear-v1':'pudong-glass-structural-v1';
   m.userData.spaceShaderKey=key;
   if(!water){
     m.side=THREE.DoubleSide;
@@ -39,11 +39,19 @@ function reflectedSurface(m: THREE.Material, water: boolean) {
       `:''}
       vec3 paneRay=reflect(-paneEye,paneN);
       vec3 paneCity=pdBuildings(paneRay);
+      // The distant skyline lookup sees through a hotel wall behind the
+      // viewer. Fade it out when looking through nearby clear glass, while
+      // retaining the sky, Fresnel highlights and long-range river view.
+      ${room?`
+        float outside=smoothstep(8.,31.,distance(cameraPosition,pdPoint));
+        paneCity.z*=outside;
+      `:''}
       float paneFresnel=pow(1.-clamp(abs(dot(paneN,paneEye)),0.,1.),3.1);
       float highSky=smoothstep(-.14,.38,paneRay.y);
       float paneShade=mix(.71+highSky*.51,paneCity.x,paneCity.z);
       diffuseColor.rgb*=.44+.56*paneShade;
       ${water?'':'diffuseColor.a=clamp(.155+.19*paneCity.z+.511*paneFresnel,.16,.84);'}
+      ${room?'diffuseColor.a=mix(.079+.377*paneFresnel,diffuseColor.a,outside);':''}
     `).replace('#include <opaque_fragment>',`
       float sheen=.124+.23*paneFresnel;
       vec3 daySky=mix(vec3(.34,.35,.32),vec3(.38,.63,.84),highSky);
@@ -63,4 +71,5 @@ function reflectedSurface(m: THREE.Material, water: boolean) {
 }
 
 export const architecturalGlass=(m:THREE.Material)=>reflectedSurface(m,false);
+export const regentGlass=(m:THREE.Material)=>reflectedSurface(m,false,true);
 export const reflectivePool=(m:THREE.Material)=>reflectedSurface(m,true);
