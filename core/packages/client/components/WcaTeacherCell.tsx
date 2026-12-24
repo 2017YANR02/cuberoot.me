@@ -1599,8 +1599,11 @@ export function WcaTeacherCell({ studentWcaId, eventIds, editableEventIds = even
       )}
       {teacherDataReady && !canOpenEditor && !directory.canSelfAssign && !directory.isAdmin
         && (!managedTeacherWcaId || !directory.userWcaId || managedTeacherWcaId === directory.userWcaId) && (
-        <button type="button" className="wca-teacher-action" onClick={() => requireMembership()}>
-          {tr({ zh: '登记师生关系', en: 'Add teacher relation' })}
+        <button type="button" className="wca-teacher-action wca-teacher-edit-action"
+          title={tr({ zh: '登记师生关系', en: 'Add teacher relation' })}
+          aria-label={tr({ zh: '登记师生关系', en: 'Add teacher relation' })}
+          onClick={() => requireMembership()}>
+          <Pencil size={14} aria-hidden="true" />
         </button>
       )}
       {editorOnly && canOpenEditor ? (
