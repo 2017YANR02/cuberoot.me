@@ -38,7 +38,10 @@ export function createSceneRenderer(ctx: SceneContext) {
     frame = requestAnimationFrame(draw);
     if (now < due - 1) return;
     const idle = (now - lastInput) / 1000;
-    const active = idle <= 1.5 || config?.demo || ('driven' in surface && surface.driven);
+    // Ambient rain keeps moving between taps. Keep GPU water at the same
+    // cadence and retain the idle budget for software rendering and tiles.
+    const gpuWater = config?.scene === 'tide' && 'water' in ctx;
+    const active = gpuWater || idle <= 1.5 || config?.demo || ('driven' in surface && surface.driven);
     const period = 1000 / (active ? 60 : 30);
     // Keep the display cadence when a vsync arrives a little late. Never
     // queue catch-up paints after a stall or a tab switch.

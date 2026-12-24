@@ -4,12 +4,12 @@ import { createDropSound } from './home-water-sound';
 import type { WaterSource } from './home-water';
 import { createSceneRenderer, type SceneEvent, type SceneMessage } from './home-scene-renderer';
 import { tilePalette } from './home-tiles';
+import { competitionWaterPages, waterGesture, waterGestureEvent, type WaterGesture } from './water-gesture';
 
 // React can reconnect effects on the same DOM node after hydration or
 // navigation. Terminating its worker does not make a canvas transferable again.
 const transferred = new WeakSet<HTMLCanvasElement>();
-const holdMs = 500;
-const dragThreshold = 10;
+const { holdMs, dragThreshold } = waterGesture;
 const sourceRadius = 20;
 const touchSourceRadius = 28;
 
@@ -39,8 +39,8 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
     if (retry && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
       && typeof canvas.transferControlToOffscreen === 'function') {
       try {
-        // Turbopack loads the worker chunks using importScripts.
-        const thread = new Worker(new URL('./home-scene.worker.ts', import.meta.url));
+        // Vite serves the worker's imports as ES modules in installed previews.
+        const thread = new Worker(new URL('./home-scene.worker.ts', import.meta.url), { type: 'module' });
         worker = thread;
         thread.onmessage = event => {
           if (event.data === 'software') canvas.dataset.rendering = 'software';
@@ -118,11 +118,16 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
     cancelPress();
     const target = e.target;
     if (!e.isTrusted || !e.isPrimary || e.defaultPrevented || !(target instanceof Element)) return;
-    if (demo ? target !== canvas : !target.closest('.landing-page, .app-shell--appearance, .app-shell--account') || target.closest('.water-sound')) return;
-    // Foreground controls get the drop, but retain their own long-press and drag behavior.
-    soundOnly = !demo && !!target.closest(
-      'a,button,input,textarea,select,label,summary,video,audio,[contenteditable],[role="button"],[role="dialog"],[role="menu"],.card,.landing-card,.appearance-menu',
-    );
+    if (demo) {
+      if (target !== canvas) return;
+    } else {
+      const page = target.closest(waterGesture.pages + ',.app-shell--appearance,.app-shell--account');
+      if (!page || target.closest('.water-sound')) return;
+      // Keep home control sounds, but leave results and selectable competition text alone.
+      soundOnly = !!target.closest(waterGesture.controls);
+      if (page.matches(competitionWaterPages) && (soundOnly ||
+        Array.from(target.childNodes).some(node => node.nodeType === 3 && node.textContent?.trim()))) return;
+    }
     const x = e.clientX - bounds.left;
     const y = e.clientY - bounds.top;
     if (x < 0 || x > bounds.width || y < 0 || y > bounds.height) return;
@@ -135,12 +140,16 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
       down = undefined;
       hold = undefined;
       if (touchHold) heldAt = performance.now();
-      const u = x / bounds.width;
-      const v = y / bounds.height;
-      sources.push({ u, v });
-      send?.({ type: 'sources', sources });
-      if (readDropSound()) sound?.play(u, v);
+      addSource(x, y, bounds);
     }, holdMs);
+  }
+
+  function addSource(x: number, y: number, bounds: DOMRect) {
+    const u = x / bounds.width;
+    const v = y / bounds.height;
+    sources.push({ u, v });
+    send?.({ type: 'sources', sources });
+    if (readDropSound()) sound?.play(u, v);
   }
 
   function pointer(e: PointerEvent) {
@@ -163,18 +172,34 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
   function finishTap(e: PointerEvent | MouseEvent, start: PointerEvent) {
     if (!rect || paused || !e.isTrusted || e.defaultPrevented ||
         e.button !== 0 || Math.hypot(start.clientX - e.clientX, start.clientY - e.clientY) > dragThreshold) return;
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    drop(e.clientX, e.clientY, start.pointerType, start.pointerId, e.timeStamp, soundOnly);
+  }
+
+  function drop(clientX: number, clientY: number, pointerType: string, id: number, time: number, onlySound: boolean) {
+    if (!rect || paused) return;
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
     if (x < 0 || x > rect.width || y < 0 || y > rect.height) return;
     if (readDropSound()) sound?.play(x / rect.width, y / rect.height);
-    if (soundOnly) return;
-    const index = sourceAt(x, y, rect, start.pointerType);
+    if (onlySound) return;
+    const index = sourceAt(x, y, rect, pointerType);
     if (index >= 0) {
       sources.splice(index, 1);
       send?.({ type: 'sources', sources });
       return;
     }
-    send?.({ type: 'pointer', x, y, tap: true, id: start.pointerId, time: e.timeStamp });
+    send?.({ type: 'pointer', x, y, tap: true, id, time });
+  }
+
+  function embeddedGesture(event: Event) {
+    if (!rect || paused) return;
+    const { clientX, clientY, pointerType, hold } = (event as CustomEvent<WaterGesture>).detail;
+    if (!hold) return drop(clientX, clientY, pointerType, -1, event.timeStamp, false);
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    if (x >= 0 && x <= rect.width && y >= 0 && y <= rect.height && sourceAt(x, y, rect, pointerType) < 0) {
+      addSource(x, y, rect);
+    }
   }
 
   function pointerUp(e: PointerEvent) {
@@ -224,6 +249,7 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
   window.addEventListener('pointermove', pointer, { passive: true });
   window.addEventListener('pointerdown', pointer, { passive: true, capture: !!sound });
   if (sound) {
+    if (!demo) canvas.addEventListener(waterGestureEvent, embeddedGesture);
     window.addEventListener('pointerup', pointerUp, true);
     window.addEventListener('blur', cancelPress);
     window.addEventListener('scroll', cancelPress, { capture: true, passive: true });
@@ -235,9 +261,10 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
   return () => {
     cancelPress();
     sound?.dispose();
+    canvas.removeEventListener(waterGestureEvent, embeddedGesture);
     if (worker) {
       worker.onmessage = null;
-      // A pending importScripts failure can arrive after unmount.
+      // A pending worker load failure can arrive after unmount.
       worker.onerror = event => event.preventDefault();
       worker.terminate();
     } else send?.({ type: 'pause' });

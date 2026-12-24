@@ -163,6 +163,70 @@ function applyInit(data, origin) {
 // An older website can announce navigation before WebKit's isolated script
 // world sees the new URL. Reuse the last trusted layout when the route commits.
 if (surface === 'tools') {
+  // Pointer events do not bubble out of a cross-origin iframe. Send only
+  // completed gestures on open water, never the raw touch stream.
+  let press;
+  let holdTimer;
+  let blankPage;
+  const cancelWater = () => {
+    if (!press) return;
+    window.clearTimeout(holdTimer);
+    blankPage?.removeAttribute('data-home-blank-press');
+    blankPage = undefined;
+    press = undefined;
+  };
+  const moved = event => Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY)
+    > press.dragThreshold;
+  const sendWater = (event, hold) => {
+    if (!shellOrigin || !lastInit?.hostBackdrop || !lastInit.waterGesture?.enabled || document.hidden
+      || searchExpanded || press.path !== framePath() || !press.page.isConnected) return;
+    window.parent.postMessage({
+      type: 'cuberoot:mobile:water-gesture', hold, pointerType: event.pointerType,
+      u: event.clientX / window.innerWidth, v: event.clientY / window.innerHeight,
+    }, shellOrigin);
+  };
+  const passiveCapture = { capture: true, passive: true };
+  window.addEventListener('pointerdown', event => {
+    cancelWater();
+    const rules = lastInit?.waterGesture;
+    if (!rules?.pages || !lastInit.hostBackdrop || searchExpanded
+      || !event.isTrusted || !event.isPrimary || event.button !== 0 || event.ctrlKey || event.defaultPrevented) return;
+    const page = event.target.closest?.(rules.pages);
+    if (!page || event.target.closest('.water-sound,' + rules.controls)) return;
+    if (event.pointerType !== 'mouse') {
+      if (Array.from(event.target.childNodes).some(node => node.nodeType === 3 && node.textContent.trim())) return;
+      blankPage = page;
+      blankPage.setAttribute('data-home-blank-press', '');
+    }
+    // Blank space must not select neighbouring text, even with a static background.
+    const { clientX, clientY, pointerId } = event;
+    press = { clientX, clientY, pointerId, page, path: framePath(), dragThreshold: rules.dragThreshold };
+    holdTimer = undefined;
+    if (!rules.enabled || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    holdTimer = window.setTimeout(() => {
+      // Keep the selection guard until release, even after the source starts.
+      holdTimer = undefined;
+      sendWater(event, true);
+    }, rules.holdMs);
+  }, passiveCapture);
+  const guardBlankSelection = event => {
+    if (blankPage) event.preventDefault();
+  };
+  window.addEventListener('selectstart', guardBlankSelection, true);
+  window.addEventListener('contextmenu', guardBlankSelection, true);
+  window.addEventListener('pointermove', event => {
+    if (press && press.pointerId === event.pointerId && moved(event)) cancelWater();
+  }, passiveCapture);
+  window.addEventListener('pointerup', event => {
+    if (!press || press.pointerId !== event.pointerId) return;
+    if (holdTimer !== undefined && event.isTrusted && !event.defaultPrevented
+      && event.button === 0 && !moved(event)) sendWater(event, false);
+    cancelWater();
+  }, passiveCapture);
+  for (const type of ['pointercancel', 'scroll', 'pagehide', 'blur', 'resize']) {
+    window.addEventListener(type, cancelWater, { capture: type === 'scroll', passive: true });
+  }
+
   const refreshRoute = () => {
     if (lastInit && framePath() !== appliedPath) applyInit(lastInit, shellOrigin);
   };

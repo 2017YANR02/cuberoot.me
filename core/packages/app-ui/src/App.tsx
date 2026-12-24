@@ -3,6 +3,7 @@ import { BrowserBleBridgeSettings } from './BrowserBleBridgeSettings';
 import { isTimerCustomCube, timerEventNxnSize } from '@cuberoot/shared/timer';
 import { isBluetoothSelectionCancelled } from '@cuberoot/shared/user-error';
 import { AppearanceBackground, AppAppearanceSettings, runViewTransition, applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences } from './appearance';
+import { forwardWaterGesture, waterGesture, waterGestureEvent } from './scenes/water-gesture';
 import { resolveAppearanceScheme, type AppearancePreferences } from '@cuberoot/shared/appearance';
 import { cubingAnnouncementLink } from '@cuberoot/shared/notification-push';
 import { NotificationOpenQueue, resolveInboxHomework } from './notification-navigation';
@@ -2152,9 +2153,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const [webSessionGuard] = useState(() => createWebSessionGuard(MOBILE_EMBED_WEB_SESSION_ACK_TIMEOUT_MS));
   const [toolsAuthStatus, setToolsAuthStatus] = useState<{ requestId: string; status: 'loading' | 'error' } | null>(null);
   const toolsTimerInspectionSec = store?.settings.inspectionSec;
+  const backdropWater = appearance?.homeScene === 'tide'
+    && (effectiveDark ? appearance.darkBackground : appearance.lightBackground) === 'transparent';
   const postWebSurfaceInit = useCallback((surface: WebSurface) => {
     webFrameRefs.current[surface]?.contentWindow?.postMessage(
-      mobileEmbedInitMessage(bridgeSurface(surface), {
+      { ...mobileEmbedInitMessage(bridgeSurface(surface), {
         authProviders: MOBILE_AUTH_PROVIDERS,
         toolsUid: surface !== 'account' && (toolsUid === null || view === surface) ? toolsUid : undefined,
         accountManagement: true,
@@ -2173,9 +2176,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         bluetooth: surface === 'tools' && Boolean(host.createBleTransport),
         timerInspectionSec: surface === 'tools' ? toolsTimerInspectionSec : undefined,
         chrome: embeddedChromeRef.current,
-      }), webSurfaceOrigin(surface),
+      }), waterGesture: bridgeSurface(surface) === 'tools' ? { ...waterGesture, enabled: backdropWater } : undefined }, webSurfaceOrigin(surface),
     );
-  }, [host.accountPreviewOrigin, host.appleMembership, host.googleMembership, host.webMembership, host.createBleTransport, toolsTimerInspectionSec, toolsUid, view, webSurfaceOrigin]);
+  }, [host.accountPreviewOrigin, host.appleMembership, host.googleMembership, host.webMembership, host.createBleTransport, toolsTimerInspectionSec, toolsUid, backdropWater, view, webSurfaceOrigin]);
 
   // A background competition lookup can change its URL mid-handoff in Tools.
   // Broadcast updated capabilities without cancelling an unrelated request.
@@ -2851,6 +2854,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const parkedAccountSource = event.origin === accountWebOrigin && parkedAccountSessionRef.current?.document.frame === event.source;
       const toolsSource = event.origin === SITE_ORIGIN && Boolean(toolsFrame && event.source === toolsFrame);
       if (!accountSource && !parkedAccountSource && !toolsSource) return;
+      if (event.data?.type === waterGestureEvent) {
+        const frame = webFrameRefs.current[publicTab];
+        if (toolsSource && viewRef.current === publicTab && frame) {
+          forwardWaterGesture(frame, event.data);
+        }
+        return;
+      }
       if ((toolsSource && viewRef.current === publicTab) || (accountSource && viewRef.current === 'account')) {
         if (receivePdfExport(event, host.exportPdf)) return;
       }

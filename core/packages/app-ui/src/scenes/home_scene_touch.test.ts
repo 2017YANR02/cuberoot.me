@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { URL as NodeURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forwardWaterGesture, waterGesture, waterGestureEvent } from './water-gesture';
 import type { SceneEvent } from './home-scene-renderer';
 
 const received: SceneEvent[] = [];
@@ -172,6 +176,110 @@ describe('mountHomeScene touch long-press and tap interactions', () => {
     received.length = 0;
     return { page, canvas, card };
   }
+
+  it.each([
+    ['tools', '/zh', 'landing-page'],
+    ['competition', '/en/wca/comp', 'calendar-page'],
+    ['competition', '/zh/wca/comp/LishuiOpen2026?view=podium', 'comp-detail-page'],
+  ])('maps %s taps on %s to the host canvas and ignores controls, drags and hidden frames', (tab, path, pageClass) => {
+    const { page, card } = setupLanding();
+    page.className = 'app-shell app-shell--' + tab;
+    const content = document.createElement('div');
+    content.className = pageClass;
+    page.append(content);
+    content.append(card);
+    const frame = document.createElement('iframe');
+    frame.getBoundingClientRect = () => new DOMRect(20, 60, 360, 720);
+    page.append(frame);
+    const origin = 'capacitor://localhost';
+    const parent = { postMessage(data: { type: string }, destination: string) {
+      if (data.type === waterGestureEvent && destination === origin) forwardWaterGesture(frame, data);
+    } };
+    const handlers: Record<string, (event: unknown) => void> = {};
+    const script = readFileSync(new NodeURL('../embedded-layout.js', import.meta.url), 'utf8');
+    const embedded = document.implementation.createHTMLDocument();
+    Object.defineProperty(embedded, 'hidden', { value: false });
+    runInNewContext(`(() => { ${script} })()`, {
+      location: new URL(path, 'https://cuberoot.me'), URL, styles: '', parentOrigins: [origin],
+      document: embedded, MutationObserver,
+      window: { name: 'cuberoot-mobile-tools', parent, innerWidth: 720, innerHeight: 1440,
+        setTimeout, clearTimeout, addEventListener(type: string, fn: (event: unknown) => void) { handlers[type] = fn; } },
+    });
+    const init = (enabled: boolean) => handlers.message({ source: parent, origin, data: {
+      type: 'cuberoot:mobile:init', surface: 'tools', hostBackdrop: true, waterGesture: { ...waterGesture, enabled },
+    } });
+    init(true);
+    const touch = { target: content, isTrusted: true, isPrimary: true, pointerType: 'touch', pointerId: 3, button: 0, clientX: 180, clientY: 360 };
+    const prevented = (type: 'selectstart' | 'contextmenu') => {
+      const event = new Event(type, { cancelable: true });
+      handlers[type](event);
+      return event.defaultPrevented;
+    };
+    handlers.pointerdown(touch);
+    handlers.pointerup(touch);
+    expect(received).toEqual([expect.objectContaining({ type: 'pointer', tap: true, x: 110, y: 240 })]);
+    handlers.pointerdown({ ...touch, target: card });
+    expect(prevented('contextmenu')).toBe(false);
+    expect(prevented('selectstart')).toBe(false);
+    handlers.pointerup(touch);
+    const heading = document.createElement('h2');
+    heading.textContent = 'Recent competitions';
+    content.append(heading);
+    handlers.pointerdown({ ...touch, target: heading });
+    expect(prevented('selectstart')).toBe(false);
+    handlers.pointerup(touch);
+    const table = document.createElement('table');
+    content.append(table);
+    handlers.pointerdown({ ...touch, target: table.insertRow().insertCell() });
+    expect(prevented('selectstart')).toBe(false);
+    handlers.pointerup(touch);
+    handlers.pointerdown(touch);
+    handlers.pointermove({ ...touch, clientX: 210 });
+    handlers.pointerup(touch);
+    handlers.pointerdown(touch);
+    handlers.scroll({});
+    expect(prevented('selectstart')).toBe(false);
+    expect(content.hasAttribute('data-home-blank-press')).toBe(false);
+    handlers.pointerup(touch);
+    frame.hidden = true;
+    handlers.pointerdown(touch);
+    handlers.pointerup(touch);
+    expect(received).toHaveLength(1);
+    frame.hidden = false;
+    handlers.pointerdown(touch);
+    expect(content.hasAttribute('data-home-blank-press')).toBe(true);
+    expect(prevented('selectstart')).toBe(true);
+    vi.advanceTimersByTime(waterGesture.holdMs);
+    expect(prevented('contextmenu')).toBe(true);
+    expect(prevented('selectstart')).toBe(true);
+    handlers.pointerup(touch);
+    expect(content.hasAttribute('data-home-blank-press')).toBe(false);
+    expect(prevented('selectstart')).toBe(false);
+    expect(received[1]).toEqual({ type: 'sources', sources: [{ u: 110 / 400, v: 240 / 800 }] });
+    init(false);
+    handlers.pointerdown(touch);
+    vi.advanceTimersByTime(waterGesture.holdMs);
+    expect(prevented('selectstart')).toBe(true);
+    handlers.pointercancel(touch);
+    expect(prevented('selectstart')).toBe(false);
+    expect(received).toHaveLength(2);
+  });
+
+  it('only drops on open water on the standalone competition page', () => {
+    const { page } = setupLanding();
+    page.className = 'comp-detail-page';
+    const table = document.createElement('table');
+    const heading = document.createElement('h2');
+    heading.textContent = 'Podium';
+    page.append(table, heading);
+    const point = { clientX: 240, clientY: 300 };
+    for (const target of [table.insertRow().insertCell(), heading, page]) {
+      target.dispatchEvent(pointerEvent('pointerdown', point));
+      target.dispatchEvent(pointerEvent('pointerup', point));
+    }
+    expect(playSound).toHaveBeenCalledTimes(1);
+    expect(received).toEqual([expect.objectContaining({ type: 'pointer', tap: true, x: 240, y: 300 })]);
+  });
 
   it('creates a persistent wave source on touch long-press and survives release', () => {
     const { page } = setupLanding();
