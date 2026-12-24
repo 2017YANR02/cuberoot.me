@@ -1,5 +1,6 @@
 """Add stable web behavior tags to a baseline without replacing edited geometry."""
 import json
+import os
 from pathlib import Path
 import bpy
 
@@ -7,10 +8,20 @@ scene = bpy.context.scene
 key = scene.get('space_asset')
 if not key or scene.get('space_schema') != 1:
     raise RuntimeError('Expected a Space source project')
-report = json.loads((Path('E:/CubeRoot-Assets/space/bootstrap') / (key + '.json')).read_text(encoding='utf-8'))
-if report['schemaVersion'] != 2:
-    raise RuntimeError('Capture schema 2 metadata first')
+if scene.get('space_contract') is not None:
+    raise RuntimeError('Only unversioned source projects can be upgraded')
+cache = os.environ.get('SPACE_CACHE')
+if not cache:
+    raise RuntimeError('Set SPACE_CACHE to the verified bootstrap metadata directory')
+report = json.loads((Path(cache) / (key + '.json')).read_text(encoding='utf-8'))
+if report['schemaVersion'] != 2 or report['key'] != key or report.get('errors'):
+    raise RuntimeError('Expected a matching schema 2 capture without errors')
 metadata = {node['id']: node['extras'] for node in report['nodes']}
+if not metadata or len(metadata) != len(report['nodes']) or not report['materialMetadata']:
+    raise RuntimeError('Incomplete capture or duplicate object IDs')
+if (metadata.keys() - {obj.get('spaceId') for obj in scene.objects}
+        or report['materialMetadata'].keys() - {mat.get('spaceMaterialId') for mat in bpy.data.materials}):
+    raise RuntimeError('Capture references objects or materials missing from this scene')
 updated = 0
 for obj in scene.objects:
     props = metadata.get(obj.get('spaceId'))
