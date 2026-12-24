@@ -114,15 +114,15 @@ export function BundTour({ current, disabled, onChange }: TourProps) {
   const next = tour[(i + 1) % tour.length];
   const title = tr(SHANGHAI_VIEWS[tour[i]]);
   return <div className="space-tour" role="group" aria-label={tr(SHANGHAI_VIEWS[tour[0]])}>
-    <button type="button" disabled={disabled} title={tr(SHANGHAI_VIEWS[previous])}
+    <button type="button" className="space-tour-button" disabled={disabled} title={tr(SHANGHAI_VIEWS[previous])}
       aria-label={tr({ zh: '上一个机位', en: 'Previous camera' })} onClick={() => onChange(previous)}>
       <ChevronLeft size={17} aria-hidden="true" />
     </button>
-    <button type="button" className="space-tour-current" disabled={disabled} onClick={() => onChange(tour[i])}
+    <button type="button" className="space-tour-button space-tour-current" disabled={disabled} onClick={() => onChange(tour[i])}
       title={tr({ zh: '回到这个机位', en: 'Return to this camera' })}>
       <span aria-live="polite">{title}</span><span>{i + 1} / {tour.length}</span>
     </button>
-    <button type="button" disabled={disabled} title={tr(SHANGHAI_VIEWS[next])}
+    <button type="button" className="space-tour-button" disabled={disabled} title={tr(SHANGHAI_VIEWS[next])}
       aria-label={tr({ zh: '下一个机位', en: 'Next camera' })} onClick={() => onChange(next)}>
       <ChevronRight size={17} aria-hidden="true" />
     </button>

@@ -16,8 +16,8 @@
 .space-settings-controls.space-row { gap: 8px 16px; padding: 4px 0 8px; }
 .space-time-choices { display: inline-flex; align-items: center; gap: 2px; flex-wrap: wrap; }
 .space-settings .space-person { gap: 12px; }
-.space-settings .space-time-choices button { border-radius: 22px; min-height: 34px; padding-inline: 12px; }
-.space-time-choices button[aria-pressed="true"] { background: var(--accent); color: var(--accent-foreground); }
+.space-settings .space-time-choices .space-control { border-radius: 22px; min-height: 34px; padding-inline: 12px; }
+.space-time-choices .space-control[aria-pressed="true"] { background: var(--accent); color: var(--accent-foreground); }
 .space-destinations { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; margin: 0 24px 10px; }
 .space-heading .compact-select, .space-settings .compact-select, .space-destinations .compact-select { max-width: 100%; }
 .space-heading .compact-select-trigger, .space-settings .compact-select-trigger, .space-destinations .compact-select-trigger { max-width: 100%; min-height: 40px; font-size: 12px; }
@@ -25,13 +25,13 @@
 .space-destination:hover { color: var(--accent); }
 .space-destination[aria-pressed="true"] { color: var(--accent); }
 .space-destination:disabled { opacity: .4; cursor: default; }
-.space-tour-start, .space-tour, .space-tour button { display: inline-flex; align-items: center; }
+.space-tour-start, .space-tour, .space-tour .space-tour-button { display: inline-flex; align-items: center; }
 .space-tour-start { min-height: 40px; gap: 6px; }
 .space-tour { min-width: 0; max-width: 100%; padding: 2px; background: color-mix(in srgb, var(--foreground) 6%, transparent); border-radius: 999px; }
-.space-tour button { flex: none; justify-content: center; background: transparent; color: var(--foreground); border-radius: 999px; border: none; min-width: 36px; min-height: 36px; padding: 0; font: inherit; cursor: pointer; }
-.space-tour button:hover { color: var(--accent); }
-.space-tour button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.space-tour button:disabled { opacity: .4; cursor: default; }
+.space-tour .space-tour-button { flex: none; justify-content: center; background: transparent; color: var(--foreground); border-radius: 999px; border: none; min-width: 36px; min-height: 36px; padding: 0; font: inherit; cursor: pointer; }
+.space-tour .space-tour-button:hover { color: var(--accent); }
+.space-tour .space-tour-button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.space-tour .space-tour-button:disabled { opacity: .4; cursor: default; }
 .space-tour .space-tour-current { flex: 1 1 auto; min-width: 0; gap: 10px; padding-inline: 4px; white-space: nowrap; font-size: 12px; }
 .space-tour-current span:first-child { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .space-tour-current span:last-child { font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted-foreground); }
