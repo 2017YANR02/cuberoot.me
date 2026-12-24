@@ -268,7 +268,7 @@
   let serial = 0, revision = 0, previous, header, viewport, session, epoch = 0;
   let controls = new Map();
   let activeDrawer;
-  function describe(el) {
+  function describe(el, { drawer = false } = {}) {
     if (!el?.getClientRects().length || el.closest('[hidden], [inert]')) return null;
     const label = el.getAttribute('aria-label') || el.querySelector('.landing-card-name')?.textContent.trim() || el.title || el.textContent.trim();
     if (!label) return null;
@@ -279,7 +279,8 @@
     const icon = el.matches('.home-navigation-toggle') ? 'menu' : svg?.dataset.homeIcon
       ?? Array.from(svg?.classList ?? []).find(c => c.startsWith('lucide-'))?.slice(7);
     const image = el.querySelector('img');
-    const color = svg && getComputedStyle(svg).color;
+    // Toolbar symbols inherit the system contrast over the scrolling content.
+    const color = drawer && svg ? getComputedStyle(svg).color : undefined;
     return { id, label, icon: icon ?? (el.classList.contains('is-avatar') ? 'user' : undefined),
       image: image?.currentSrc || image?.src, avatar: el.classList.contains('is-avatar'),
       selected: el.hasAttribute('aria-current'), disabled: el.matches(':disabled,[aria-disabled=true]'),
@@ -332,12 +333,12 @@
     grid.prepend(item);
   }
   function describeDrawer(panel) {
-    const close = describe(panel.querySelector('.home-navigation-drawer-toggle'));
+    const close = describe(panel.querySelector('.home-navigation-drawer-toggle'), { drawer: true });
     if (!close) return null;
     const rows = [];
     const candidates = '.home-navigation-submenu-toggle,.home-navigation-submenu-links :is(button,a),.home-navigation-drawer-actions :is(a,button,[role="link"])';
     for (const el of panel.querySelectorAll(candidates)) {
-      const row = describe(el);
+      const row = describe(el, { drawer: true });
       if (!row) continue;
       if (el.hasAttribute('aria-expanded')) row.expanded = el.getAttribute('aria-expanded') === 'true';
       row.child = Boolean(el.closest('.home-navigation-submenu-links'));
@@ -391,7 +392,7 @@
         if (item) items.push({ ...item, section: Boolean(el.closest('.home-navigation-desktop')),
           leading: el.classList.contains('home-navigation-brand') });
       }
-      if (items.length) state = { items, floating: header.hasAttribute('data-floating'),
+      if (items.length) state = { items,
         dark: usesDarkAppearance(headerStyle),
         x: viewport.x + rect.x, y: viewport.y + top, width: rect.width, height: rect.height, viewportHeight: viewport.height };
     }
@@ -440,7 +441,7 @@
     } else el.click();
   };
   const schedule = observe(update, ['class', 'style', 'inert', 'open', 'aria-modal', 'hidden', 'disabled',
-    'aria-label', 'aria-expanded', 'aria-current', 'aria-disabled', 'data-drawer-closing', 'data-flyout-section', 'src', 'data-floating', 'data-theme',
+    'aria-label', 'aria-expanded', 'aria-current', 'aria-disabled', 'data-drawer-closing', 'data-flyout-section', 'src', 'data-theme',
     ...(webSegments ? segmentAttributes : [])]);
   window.addEventListener('message', event => {
     if (event.source !== window.parent || event.data?.type !== geometry) return;

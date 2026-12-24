@@ -25,10 +25,9 @@ API_AVAILABLE(macos(11.0), ios(15.0))
 @property(nonatomic) BOOL canRestoreToolbar;
 #if TARGET_OS_OSX
 @property(nonatomic, copy) NSDictionary<NSString *, NSImage *> *icons;
-@property(nonatomic, strong) NSView *surface;
-@property(nonatomic, strong) NSStackView *bar;
+@property(nonatomic, strong) NSView *bar;
+@property(nonatomic, strong) NSStackView *buttons;
 #else
-@property(nonatomic, strong) UIVisualEffectView *surface;
 @property(nonatomic, strong) UIToolbar *bar;
 #if TARGET_OS_IOS
 @property(nonatomic, copy) NSDictionary<NSString *, CRSegmentRow *> *segmentRows;
@@ -339,29 +338,26 @@ static char CRScrollContext;
                        inContentWorld:WKContentWorld.defaultClientWorld completionHandler:nil];
 }
 
-- (void)installSurface {
+- (void)installToolbar {
 #if TARGET_OS_OSX
+    self.buttons = [NSStackView new];
+    self.buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    self.buttons.spacing = 0;
+    self.buttons.alignment = NSLayoutAttributeCenterY;
+    self.bar = self.buttons;
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
-    if (@available(macOS 26.0, *)) self.surface = [NSGlassEffectView new];
+    if (@available(macOS 26.0, *)) {
+        // AppKit merges adjacent glass buttons while the flexible space stays clear.
+        NSGlassEffectContainerView *container = [NSGlassEffectContainerView new];
+        container.spacing = 6;
+        container.contentView = self.buttons;
+        self.bar = container;
+    }
 #endif
-    if (!self.surface) self.surface = [NSVisualEffectView new];
-    self.bar = [NSStackView new];
-    self.bar.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    self.bar.spacing = 0;
-    self.bar.alignment = NSLayoutAttributeCenterY;
-    // Buttons stay opaque when the scroll-dependent material is hidden.
-    [self.webView.superview addSubview:self.surface];
     [self.webView.superview addSubview:self.bar];
 #else
-    self.surface = [[UIVisualEffectView alloc] initWithEffect:nil];
-    self.surface.userInteractionEnabled = NO;
-    self.surface.clipsToBounds = YES;
+    // Let UIKit group the items around the flexible space and own their material.
     self.bar = [UIToolbar new];
-    UIToolbarAppearance *appearance = [UIToolbarAppearance new];
-    [appearance configureWithTransparentBackground];
-    self.bar.standardAppearance = appearance;
-    self.bar.scrollEdgeAppearance = appearance;
-    [self.webView addSubview:self.surface];
     [self.webView addSubview:self.bar];
 #endif
 }
@@ -427,11 +423,10 @@ static char CRScrollContext;
 }
 
 - (void)applyItems:(NSArray *)items {
-#if !TARGET_OS_OSX
-    NSMutableArray *buttons = [NSMutableArray array];
-#endif
 #if TARGET_OS_OSX
-    for (NSView *child in self.bar.arrangedSubviews.copy) [child removeFromSuperview];
+    for (NSView *child in self.buttons.arrangedSubviews.copy) [child removeFromSuperview];
+#else
+    NSMutableArray *buttons = [NSMutableArray array];
 #endif
     for (NSDictionary *spec in items) {
         NSString *label = spec[@"label"];
@@ -447,38 +442,32 @@ static char CRScrollContext;
             item = section;
         }
         item.identifier = spec[@"id"];
-        item.bordered = NO;
+        item.bezelStyle = NSBezelStyleToolbar;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
+        if (@available(macOS 26.0, *)) item.bezelStyle = NSBezelStyleGlass;
+#endif
         item.toolTip = label;
         [item setAccessibilityLabel:label];
         item.image = image;
         if (item.image || spec[@"image"]) item.imagePosition = NSImageOnly;
-        [self.bar addArrangedSubview:item];
+        [self.buttons addArrangedSubview:item];
         [item.widthAnchor constraintGreaterThanOrEqualToConstant:32].active = YES;
         if ([spec[@"leading"] boolValue]) {
             NSView *space = [NSView new];
             [space setContentHuggingPriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
-            [self.bar addArrangedSubview:space];
+            [self.buttons addArrangedSubview:space];
         }
 #else
         CRItem *item = [[UIBarButtonItem alloc] initWithImage:image style:UIBarButtonItemStylePlain target:self action:@selector(select:)];
         if (!image && !spec[@"image"]) item.title = label;
         item.accessibilityIdentifier = spec[@"id"];
         item.accessibilityLabel = label;
-        if (@available(iOS 26.0, *)) item.hidesSharedBackground = YES;
         [buttons addObject:item];
         if ([spec[@"leading"] boolValue]) {
             [buttons addObject:[UIBarButtonItem flexibleSpaceItem]];
         }
 #endif
         item.enabled = ![spec[@"disabled"] boolValue];
-        CRColor *color = CRHomeTint(spec[@"tint"]);
-        if (color) {
-#if TARGET_OS_OSX
-            item.contentTintColor = color;
-#else
-            item.tintColor = color;
-#endif
-        }
         if (spec[@"image"]) [self loadArtwork:spec[@"image"] forItem:item avatar:[spec[@"avatar"] boolValue]];
     }
 #if !TARGET_OS_OSX
@@ -509,7 +498,7 @@ static char CRScrollContext;
             [self.menu dismiss];
             self.menu = nil;
         } else if (![state[@"reuse"] boolValue]) self.canRestoreToolbar = NO;
-        self.surface.hidden = self.bar.hidden = !self.toolsVisible || !self.canRestoreToolbar;
+        self.bar.hidden = !self.toolsVisible || !self.canRestoreToolbar;
 #if TARGET_OS_IOS
         if (!self.toolsVisible && [state[@"segments"] isKindOfClass:NSArray.class]) {
             BOOL mounted = [self showSegments:state inFrame:frame];
@@ -528,7 +517,7 @@ static char CRScrollContext;
         [self.menu dismiss];
         self.menu = nil;
         self.canRestoreToolbar = NO;
-        self.bar.hidden = self.surface.hidden = YES;
+        self.bar.hidden = YES;
         BOOL mounted = [self showSegments:state inFrame:frame];
         if (!mounted) [self hideSegments];
         reply(@(mounted), nil);
@@ -547,7 +536,7 @@ static char CRScrollContext;
     if ([state[@"menu"] isKindOfClass:NSDictionary.class]) {
         self.source = frame;
         self.canRestoreToolbar = NO;
-        self.bar.hidden = self.surface.hidden = YES;
+        self.bar.hidden = YES;
         if (!self.menu) {
             __weak CRHomeToolbar *weakSelf = self;
             self.menu = [[CRHomeMenu alloc] initWithSelection:^(NSString *key) {
@@ -562,7 +551,6 @@ static char CRScrollContext;
     [self.menu dismiss];
     self.menu = nil;
     if ([state[@"clear"] boolValue]) {
-        self.surface.hidden = YES;
         self.bar.hidden = YES;
         self.source = nil;
         self.canRestoreToolbar = NO;
@@ -573,31 +561,18 @@ static char CRScrollContext;
     WKWebView *webView = message.webView;
     CGRect rect = CGRectMake([state[@"x"] doubleValue], [state[@"y"] doubleValue], [state[@"width"] doubleValue], [state[@"height"] doubleValue]);
     if (!webView || CGRectIsEmpty(rect) || !webView.superview) { reply(@NO, nil); return; }
-    if (!self.bar) [self installSurface];
+    if (!self.bar) [self installToolbar];
     self.source = frame;
-    BOOL dark = [state[@"dark"] boolValue], floating = [state[@"floating"] boolValue];
+    BOOL dark = [state[@"dark"] boolValue];
 #if TARGET_OS_OSX
     if (!CRNavigationFrame(webView, [state[@"viewportHeight"] doubleValue], state, &rect)) { reply(@NO, nil); return; }
     self.bar.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
-    self.surface.appearance = self.bar.appearance;
-    self.surface.wantsLayer = YES;
-    self.surface.layer.cornerRadius = rect.size.height/2;
-    self.surface.layer.masksToBounds = YES;
-#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
-    if (@available(macOS 26.0, *)) ((NSGlassEffectView *)self.surface).cornerRadius = rect.size.height/2;
-#endif
-    self.surface.alphaValue = floating ? 1 : 0;
 #else
-    self.surface.layer.cornerRadius = rect.size.height/2;
-    self.surface.overrideUserInterfaceStyle = self.bar.overrideUserInterfaceStyle = dark ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
-    if (floating && !self.surface.effect) {
-        if (@available(iOS 26.0, *)) self.surface.effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
-        else self.surface.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
-    } else if (!floating) self.surface.effect = nil;
+    self.bar.overrideUserInterfaceStyle = dark ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
 #endif
-    self.surface.frame = self.bar.frame = rect;
+    self.bar.frame = rect;
     self.canRestoreToolbar = YES;
-    self.bar.hidden = self.surface.hidden = NO;
+    self.bar.hidden = NO;
     if (![self.items isEqual:state[@"items"]]) {
         self.items = state[@"items"];
         [self applyItems:self.items];
