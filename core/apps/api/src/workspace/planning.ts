@@ -22,7 +22,7 @@ export const scheduleInput = boardInput.extend({
     id: uuid, group: z.string().trim().min(1).max(60), name: z.string().trim().min(1).max(120),
     owner: z.string().trim().max(60), start: date, end: date,
     kind: z.enum(['task', 'milestone']), progress: z.number().int().min(0).max(100),
-  }).refine(task => task.start <= task.end && (task.kind !== 'milestone' || task.start === task.end), 'Invalid task dates')).max(150),
+  }).refine(task => task.start <= task.end && (task.kind !== 'milestone' || task.start === task.end), 'Invalid task dates')),
 }).refine(value => new Set(value.tasks.map(task => task.id)).size === value.tasks.length, 'Duplicate task ID')
   .refine(value => (scheduleRange(value.tasks)?.days ?? 0) <= 732, 'Schedule exceeds two years');
 
