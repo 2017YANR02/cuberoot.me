@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_TIMER_BACKUP_BYTES, eventInfo, TIMER_EVENT_PICKER_GROUPS, summarizeTimerDatabase, type TimerDatabase, type EventId } from '@cuberoot/shared/timer';
 import { planTimerImport, previewTimerMigration, type TimerImportSession, type TimerImportPlan } from '@cuberoot/shared/timer/import-timer';
 import { parseCstimerExport } from '@cuberoot/shared/timer/import-cstimer';
+import { CheckCircle2, FileUp, Globe, Smartphone, Tablet } from 'lucide-react';
 import MoreToggle from './MoreToggle';
 import { TimerPuzzlePicker } from './TimerPuzzlePicker';
 
@@ -15,10 +16,11 @@ export interface TimerImportSettingsProps {
   web?: boolean;
   onIncomingRead?(): void;
   importBackup(text: string, canCommit: () => boolean): Promise<boolean>;
-  importSessions(sessions: TimerImportPlan['sessions'], canCommit: () => boolean): Promise<void>;
+  importSessions(sessions: TimerImportPlan['sessions'], canCommit: () => boolean): Promise<TimerDatabase>;
+  onViewGroup(id: string, event: EventId): Promise<void>;
 }
 
-export function TimerImportSettings({ language, database, web, disabled = false, importBackup, importSessions, incoming, onIncomingRead }: TimerImportSettingsProps) {
+export function TimerImportSettings({ language, database, web, disabled = false, importBackup, importSessions, incoming, onIncomingRead, onViewGroup }: TimerImportSettingsProps) {
   const tr = <T,>(text: { en: T; zh: T }) => text[language];
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef(false);
@@ -33,8 +35,13 @@ export function TimerImportSettings({ language, database, web, disabled = false,
   const [sessions, setSessions] = useState<TimerImportSession[]>([]);
   const [source, setSource] = useState('');
   const [targets, setTargets] = useState<Record<string, EventId>>({});
+  const [receipt, setResult] = useState<{ text: string; group: { id: string; event?: EventId } }>();
   const [message, setMessage] = useState('');
-  const plan = useMemo(() => planTimerImport(sessions, targets), [sessions,targets]);
+  const [includeEmpty, setIncludeEmpty] = useState(false);
+  const populated = useMemo(() => sessions.filter(session => session.solves.length > 0), [sessions]);
+  const emptyCount = sessions.length - populated.length;
+  const selected = includeEmpty ? sessions : populated;
+  const plan = useMemo(() => planTimerImport(selected, targets), [selected,targets]);
   const preview = useMemo(() => previewTimerMigration(plan, sessions.length ? database : undefined), [plan,database,sessions]);
   const skipped = sessions.reduce((sum, item) => sum + (item.skipped ?? 0), 0);
   const date = (ts: number) => new Date(ts).toLocaleDateString(language);
@@ -49,7 +56,7 @@ export function TimerImportSettings({ language, database, web, disabled = false,
     finally { pending.current = false; setBusy(false); }
   };
   const read = async (file: File | null) => {
-    setSessions([]); setTargets({});
+    setResult(undefined); setSessions([]); setTargets({}); setIncludeEmpty(false);
     if (!file || !file.size) throw new Error('Missing file');
     if (file.size > MAX_TIMER_BACKUP_BYTES) {
       setMessage(tr({ en: 'Choose a file up to 128 MiB.', zh: '请选择不超过 128 MiB 的文件。' }));
@@ -63,11 +70,11 @@ export function TimerImportSettings({ language, database, web, disabled = false,
       if (!alive.current) return;
       const parsed = await parseDctimerExport(bytes);
       if (!parsed.length) throw new Error('Invalid DCTimer file');
-      setSource('DCTimer'); setSessions(parsed); return;
+      setSource('DCTimer'); showGroups(parsed); return;
     }
     const text = new TextDecoder().decode(bytes);
     const parsed = parseCstimerExport(text);
-    if (parsed.length) { setSource('csTimer'); setSessions(parsed); return; }
+    if (parsed.length) { setSource('csTimer'); showGroups(parsed); return; }
     if (await importBackup(text, () => alive.current)) setMessage(tr({ en: 'Backup restored', zh: '已恢复备份' }));
   };
   useEffect(() => {
@@ -76,44 +83,83 @@ export function TimerImportSettings({ language, database, web, disabled = false,
     void run(() => read(incoming)).finally(() => { if (alive.current) onIncomingRead?.(); });
   }, [incoming, blocked]);
 
+  const showGroups = (groups: TimerImportSession[]) => {
+    setIncludeEmpty(groups.every(group => !group.solves.length));
+    setSessions(groups);
+  };
+
   const commit = async () => {
     if (!preview.sessions.length || plan.unresolvedSessionIds.length) return;
-    await importSessions(preview.sessions, () => alive.current);
+    const saved = await importSessions(preview.sessions, () => alive.current);
     if (web && navigator.storage?.persisted) void navigator.storage.persisted().then(setPersistent).catch(() => {});
+    // Appended groups retain source order. Use the committed ID even when names collide.
+    const first = preview.sessions.findIndex(item => item.solves.length > 0);
+    const group = saved.sessions[saved.sessions.length - preview.sessions.length + Math.max(0, first)];
+    setResult({
+      group: { id: group.id, event: first >= 0 ? group.event : undefined },
+      text: tr({
+        zh: `已从 ${source} 导入 ${preview.added} 条成绩，新增 ${preview.sessions.length} 个分组。`,
+        en: `Imported from ${source}. New solves: ${preview.added}. New groups: ${preview.sessions.length}.`,
+      }),
+    });
     setSessions([]);
-    setMessage(tr({ en: `Added ${preview.sessions.length} groups and ${preview.added} solves. Your original groups are unchanged.`, zh: `已新增 ${preview.sessions.length} 个分组、${preview.added} 条成绩，原有分组已保留。` }));
   };
-  return <div className="timer-migration">
-    <div className="migration-actions">
-      <strong>{tr({ en: 'Migrate solves', zh: '迁移历史成绩' })}</strong>
+  // An undo or restore removes the just-created group and its success screen.
+  const result = receipt && database?.sessions.some(item => item.id === receipt.group.id) ? receipt : undefined;
+  const target = result?.group;
+  const targetEvent = target?.event;
+  const picking = !sessions.length && !result;
+  const choose = <button type="button" className={picking ? 'migration-primary' : undefined}
+    data-setting-id="settings.data.import-file" disabled={blocked} aria-busy={busy} onClick={() => input.current?.click()}>
+    {picking && <FileUp size={17} aria-hidden />}
+    {busy ? tr({ en: 'Processing…', zh: '正在处理…' }) : picking ? tr({ en: 'Choose file', zh: '选择文件' })
+      : result ? tr({ en: 'Import more', zh: '继续导入' }) : tr({ en: 'Change file', zh: '换个文件' })}
+  </button>;
+  return <div className="timer-migration migration-flow">
       <input ref={input} hidden type="file" accept=".json,.txt,.db,.sqlite,.sqlite3,text/plain,application/json,application/vnd.sqlite3,application/x-sqlite3,application/octet-stream" onChange={event => {
         const file = event.target.files?.[0]; event.target.value = ''; if (file) void run(() => read(file));
       }} />
-      <button type="button" className="migration-primary" data-setting-id="settings.data.import-file" disabled={blocked} aria-busy={busy} onClick={() => input.current?.click()}>
-        {busy ? tr({ en: 'Processing…', zh: '正在处理…' }) : tr({ en: 'Choose file', zh: '选择文件' })}
-      </button>
+    <div className="migration-actions">
+      <strong>{result ? tr({ zh: '迁移完成', en: 'Migration complete' }) : sessions.length
+        ? tr({ zh: `核对 ${source} 成绩`, en: `Review ${source} solves` })
+        : tr({ zh: '迁移历史成绩', en: 'Migrate solves' })}</strong>
+      {!result && choose}
     </div>
-    <p>{tr({ en: `${count} solves on this device. Files are read locally.`, zh: `本机已有 ${count} 条成绩，所选文件在本机读取。` })}</p>
-    {persistent !== undefined && <p>{persistent ? tr({zh:'浏览器已允许持久存储。清除网站数据仍会删除成绩。', en:'Persistent storage granted. Clearing site data still deletes solves.'}) :
-      tr({zh:'浏览器可能在空间不足时清理数据，请定期导出备份。',en:'Storage may be cleared when space is low. Export backups regularly.'})}</p>}
-    {!sessions.length && <div className="migration-help">
+    {message && <p role="status">{message}</p>}
+    {result && <>
+      <p className="migration-feedback" role="status"><CheckCircle2 aria-hidden size={20} />{result.text}</p>
+      <div className="migration-actions">
+        {choose}
+        {targetEvent && target && <button type="button" className="migration-primary" disabled={blocked} onClick={async () => {
+          setBusy(true);
+          try { await onViewGroup(target.id, targetEvent); }
+          catch { setMessage(tr({ zh: '成绩已保存，请从分组列表中查看。', en: 'Solves saved. Open the group list to view them.' })); }
+          finally { setBusy(false); }
+        }}>{tr({ zh: '查看成绩', en: 'View solves' })}</button>}
+      </div>
+    </>}
+    {picking && <>
+      <div className="migration-help">
+        <Globe size={19} aria-hidden />
+        <div><strong>csTimer</strong>
+          <p>{tr({ zh: '点左上角的向上箭头，选「导出到文件」，保存 .txt 文件。', en: 'Tap the up arrow at the top left, choose “Export to file” and save the .txt file.' })}</p></div>
+        <Smartphone size={19} aria-hidden />
+        <div><strong>{tr({ zh: 'DCTimer 安卓版', en: 'DCTimer on Android' })}</strong>
+          <p>{tr({ zh: '左上角菜单 → 导入导出数据库 → 导出 → 确定。文件名是 database.db。', en: 'Open the top-left menu → Import/export database → Export → OK. Look for database.db.' })}</p></div>
+        <Tablet size={19} aria-hidden />
+        <div><strong>DCTimer (iPhone / iPad)</strong>
+          <p>{tr({ zh: '连接电脑，在访达的「文件」或 iTunes 的「文件共享」里找到 DCTimer²，保存 spdcube.sqlite。', en: 'Connect to a computer. In Finder or iTunes, open your device’s file sharing and save spdcube.sqlite from DCTimer².' })}</p></div>
+      </div>
+      <p className="migration-next">{tr({ zh: '回到这里选文件，核对后点「确认迁移」。原有成绩会保留。', en: 'Choose your file here, check the preview, then tap “Confirm migration”. Existing solves are kept.' })}</p>
       <details>
-        <MoreToggle as="summary">csTimer</MoreToggle>
-        <p>{tr({ en: 'Export all data to a file in csTimer. Choose the downloaded .txt or .json file here.', zh: '在 csTimer 中将全部数据导出到文件，然后选择下载的 .txt 或 .json 文件。' })}</p>
+        <MoreToggle as="summary">{tr({zh:'找不到文件？', en:'Can’t find the file?'})}</MoreToggle>
+        <p>{tr({zh:'csTimer 文件通常在「下载」里。安卓在内部存储的 DCTimer 文件夹里找。如果保存失败，先新建这个文件夹再导出。Mac 上请在访达里点设备名称，再点「文件」。用手机导入时，先把电脑上的文件传到手机。',en:'Check Downloads for csTimer. On Android, look in the DCTimer folder in internal storage. Create that folder if saving fails, then export again. On Mac, select your device in Finder and open Files. For mobile import, transfer the file to your phone first.'})}</p>
       </details>
-      <details>
-        <MoreToggle as="summary">DCTimer</MoreToggle>
-        <p>{tr({ en: 'On Android, export the database from the DCTimer menu and select the .db file. On iPhone or iPad, look in Files for DCTimer² and choose spdcube.sqlite.', zh: '安卓在 DCTimer 菜单中导出数据库，选择 .db 文件。iPhone 或 iPad 在「文件」中找到 DCTimer²，选择 spdcube.sqlite。' })}</p>
-      </details>
-      <details>
-        <MoreToggle as="summary">{tr({ en: 'CubeRoot backup', zh: '魔方根备份' })}</MoreToggle>
-        <p>{tr({ en: 'Choose a CubeRoot JSON backup. Restoring it replaces all groups after confirmation.', zh: '选择魔方根 JSON 备份，确认恢复后将替换全部分组。' })}</p>
-      </details>
-    </div>}
+    </>}
     {!!sessions.length && <>
-      <strong>{source}　{tr({ en: `${sessions.length} groups, ${plan.solveCount} solves`, zh: `${sessions.length} 个分组，${plan.solveCount} 条成绩` })}</strong>
-      {Number.isFinite(preview.first) && <p>{date(preview.first)} – {date(preview.last)}</p>}
-      <div className="cstimer-import-list">{sessions.map((session,index) => <div className="cstimer-import-row" key={session.sessionId}>
+      <p className="migration-next">{tr({ en: `Groups: ${selected.length}. Solves: ${plan.solveCount}.`, zh: `${selected.length} 个分组，${plan.solveCount} 条成绩` })}
+        {Number.isFinite(preview.first) && <small>{date(preview.first)}{date(preview.last) !== date(preview.first) && ` – ${date(preview.last)}`}</small>}</p>
+      <div className="cstimer-import-list">{selected.map((session,index) => <div className="cstimer-import-row" key={session.sessionId}>
         <span className="cstimer-import-info"><strong>{session.name}</strong>
           {plan.sessions[index].event && <small>{tr({ en:eventInfo(plan.sessions[index].event!).nameEn,zh:eventInfo(plan.sessions[index].event!).nameZh })}</small>}
           <small>{tr({ en: `${preview.groups[index].solves.length} new of ${session.solves.length}`, zh: `共 ${session.solves.length} 条，新增 ${preview.groups[index].solves.length} 条` })}</small>
@@ -122,15 +168,24 @@ export function TimerImportSettings({ language, database, web, disabled = false,
           puzzleLabel={tr({ en: 'Choose event', zh: '选择项目' })} dataNoTimer onSelect={id => setTargets(current => ({ ...current, [session.sessionId]: id as EventId }))}
           groups={TIMER_EVENT_PICKER_GROUPS.map(group => ({ id: group.id, label: tr({ en: group.nameEn, zh: group.nameZh }), items: group.items.map(item => ({ id: item.id, label: tr({ en: item.nameEn, zh: item.nameZh }), iconClass: item.iconClass, textLabel: item.textLabel })) }))} /></div>
       </div>)}</div>
+      {!!emptyCount && !!populated.length && <label className="migration-empty">
+        <input type="checkbox" checked={includeEmpty} disabled={blocked} onChange={e => setIncludeEmpty(e.target.checked)} />
+        {tr({ zh: `同时导入 ${emptyCount} 个空分组`, en: `Also import ${emptyCount} empty groups` })}
+      </label>}
       {!!skipped && <p role="alert">{tr({ en: `${skipped} invalid records will be skipped.`, zh: `将跳过 ${skipped} 条无法读取的记录。` })}</p>}
-      <p role="status">{plan.unresolvedSessionIds.length ? tr({en:'Choose an event for each unrecognized group.',zh:'请选择未识别分组的项目。'}) :
-        tr({en:`${preview.added} new solves, ${preview.duplicates} duplicates skipped. Existing groups are kept.`,zh:`新增 ${preview.added} 条，跳过重复成绩 ${preview.duplicates} 条，保留原有分组。`})}</p>
+      <p role="status">{!preview.sessions.length && preview.duplicates
+        ? tr({ zh: '这些成绩已经导入过了，无需重复迁移。', en: 'These solves are already on this device.' })
+        : plan.unresolvedSessionIds.length ? tr({en:'Choose an event for each unrecognized group.',zh:'请选择未识别分组的项目。'}) :
+        preview.duplicates ? tr({en:`Skipping ${preview.duplicates} duplicates. Existing solves are kept.`,zh:`将跳过 ${preview.duplicates} 条重复成绩，保留原有成绩。`}) :
+        tr({ zh:'会建新分组，原有成绩会保留。', en:'New groups will be added. Existing solves are kept.' })}</p>
       <div className="migration-actions">
         <button type="button" disabled={blocked} onClick={() => setSessions([])}>{tr({ en: 'Cancel', zh: '取消' })}</button>
         <button type="button" className="migration-primary" data-setting-id="settings.data.import-complete" disabled={blocked || !preview.sessions.length || !!plan.unresolvedSessionIds.length} onClick={() => void run(commit)}>{tr({ en: 'Confirm migration', zh: '确认迁移' })}</button>
       </div>
     </>}
-    {message && <p role="status">{message}</p>}
+    {!sessions.length && <p>{tr({ en: `Solves on this device: ${count}. Files are read locally.`, zh: `本机已有 ${count} 条成绩。文件只在本机读取。` })}</p>}
+    {persistent !== undefined && !sessions.length && <p>{persistent ? tr({zh:'浏览器已允许持久存储。清除网站数据仍会删除成绩。', en:'Persistent storage granted. Clearing site data still deletes solves.'}) :
+      tr({zh:'浏览器可能在空间不足时清理数据，请定期导出备份。',en:'Storage may be cleared when space is low. Export backups regularly.'})}</p>}
   </div>;
 }
 

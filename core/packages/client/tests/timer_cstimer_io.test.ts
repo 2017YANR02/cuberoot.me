@@ -624,3 +624,15 @@ describe('Sphere Cube csTimer compatibility', () => {
     expect(parseCstimerExport(text).map(({ event }) => event)).toEqual(['333', '222']);
   });
 });
+
+it('recognizes numeric csTimer default groups without assuming a project for an unknown type', () => {
+  const solve = [[0, 1343], 'R U', '', 1798102518];
+  const groups = parseCstimerExport(JSON.stringify({
+    session1: [solve], session2: [solve],
+    properties: { sessionData: JSON.stringify({
+      1: { name: 1, opt: {}, rank: 1 }, 2: { name: 2, opt: { scrType: 'unknown-puzzle' }, rank: 2 },
+    }) },
+  }));
+  expect(groups[0]).toMatchObject({ name: '1', event: '333', matched: true, solves: [{ timeMs: 1343 }] });
+  expect(groups[1].matched).toBe(false);
+});

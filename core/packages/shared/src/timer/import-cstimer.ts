@@ -16,7 +16,7 @@ const newId = () => globalThis.crypto.randomUUID();
 import type { TimerImportSession } from './import-timer';
 
 interface CstimerSessionMeta {
-  name?: string;
+  name?: string | number;
   cuberootEvent?: string;
   opt?: { scrType?: string };
   rank?: number;
@@ -351,7 +351,11 @@ export function parseCstimerExport(jsonText: string, createId: () => string = ne
 
     const meta = sessionMeta[sid];
     const scrType = meta?.opt?.scrType ?? meta?.scrType;
-    let { event, matched } = normalizeEventKey(scrType);
+    // csTimer's default 3x3 sessions use numeric names and omit scrType in opt.
+    // Older exports without options and custom names still need explicit mapping.
+    const default333 = scrType === undefined && meta?.opt != null && typeof meta.name === 'number'
+      && Number.isInteger(meta.name) && meta.name > 0;
+    let { event, matched } = normalizeEventKey(default333 ? '333' : scrType);
     const original = meta?.cuberootEvent;
     if (scrType === 'input' && isTimerCustomCube(original)) {
       event = original;
@@ -429,7 +433,7 @@ export function parseCstimerExport(jsonText: string, createId: () => string = ne
 
     out.push({
       sessionId: sid,
-      name: typeof meta?.name === 'string' && meta.name ? meta.name : `Session ${sid}`,
+      name: typeof meta?.name === 'number' ? String(meta.name) : typeof meta?.name === 'string' && meta.name ? meta.name : `Session ${sid}`,
       event,
       matched,
       solves,

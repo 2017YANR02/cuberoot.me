@@ -7216,33 +7216,18 @@ children: <>
             {settingsCategory === 'advanced' && <TimerKeymapSettings value={store!.settings.keymap} onChange={update => updateSettings(current => ({ keymap: update(current.keymap) }))} localize={value => value[language]} />}
             {settingsCategory === 'data' && <>
             <div className="settings-section">
-              <h2>{copy.data}</h2>
-              <p>{solves.length} {copy.dataCount}</p>
-              <div className="action-row">
-                {canUndoImport && (
-                  <button className="secondary-action" onClick={undoImport} type="button">{copy.undoImport}</button>
-                )}
-              </div>
-              <TimerBackupSettings language={language} every={store!.settings.autoBackupEvery} onEveryChange={autoBackupEvery => updateSettings({ autoBackupEvery })}
-                disabled={!sourceControlsEnabled} uid={activeAuthSession?.user.uid} owner={activeAuthSession?.token ?? null} login={() => { if (selectPrimaryView('account')) navigateAccount('sign-in'); }}
-                local={{ create: () => repository.createBackup(), list: () => repository.listBackups(), restore: (key, canCommit) => restoreDatabaseBackup(() => repository.restoreBackup(key, () => canCommit() && canCommitSettingsData())) }}
-                cloud={{ meta: () => backupClient.meta(), upload: async () => {
-                  const token = activeAuthSession?.token;
-                  const data = await repository.load();
-                  if (!token || token !== backupTokenRef.current) throw new Error('Account changed');
-                  return backupClient.upload(JSON.stringify(data.database));
-                }, restore: async canCommit => {
-                  const token = activeAuthSession?.token;
-                  const data = await backupClient.download();
-                  if (!token || token !== backupTokenRef.current) throw new Error('Account changed');
-                  if (!data) return false;
-                  await restoreDatabaseBackup(() => repository.importJson(data.blob, () => canCommit() && canCommitSettingsData() && token === backupTokenRef.current));
-                  return true;
-                } }} />
               <TimerImportSettings language={language} database={store!.database} incoming={incomingFile}
                 onIncomingRead={() => setIncomingFile(undefined)} disabled={!sourceControlsEnabled} importSessions={async (sessions, canCommit) => {
-                await commitSessionMutation(() => repository.importSessions(sessions, () => canCommit() && canCommitSettingsData()));
+                const saved = repository.importSessions(sessions, () => canCommit() && canCommitSettingsData());
+                await commitSessionMutation(() => saved);
                 setCanUndoImport(true);
+                return (await saved).database;
+              }} onViewGroup={async id => {
+                if (!canCommitSettingsData()) throw new Error('Timer busy');
+                await commitSessionMutation(() => repository.activateSession(id, { followGroupEvent: true }));
+                setHistoryQuery('');
+                setHistoryTab('history');
+                setView('history');
               }} importBackup={async (text, canCommit) => {
                 const preview = await repository.previewImport(text);
                 if (!await confirmControllerRef.current.confirm({
@@ -7260,6 +7245,23 @@ children: <>
                   return true;
                 } finally { endTimerContextMutation(); }
               }} />
+              {canUndoImport && <button className="hint-btn" onClick={undoImport} type="button">{copy.undoImport}</button>}
+              <TimerBackupSettings language={language} every={store!.settings.autoBackupEvery} onEveryChange={autoBackupEvery => updateSettings({ autoBackupEvery })}
+                disabled={!sourceControlsEnabled} uid={activeAuthSession?.user.uid} owner={activeAuthSession?.token ?? null} login={() => { if (selectPrimaryView('account')) navigateAccount('sign-in'); }}
+                local={{ create: () => repository.createBackup(), list: () => repository.listBackups(), restore: (key, canCommit) => restoreDatabaseBackup(() => repository.restoreBackup(key, () => canCommit() && canCommitSettingsData())) }}
+                cloud={{ meta: () => backupClient.meta(), upload: async () => {
+                  const token = activeAuthSession?.token;
+                  const data = await repository.load();
+                  if (!token || token !== backupTokenRef.current) throw new Error('Account changed');
+                  return backupClient.upload(JSON.stringify(data.database));
+                }, restore: async canCommit => {
+                  const token = activeAuthSession?.token;
+                  const data = await backupClient.download();
+                  if (!token || token !== backupTokenRef.current) throw new Error('Account changed');
+                  if (!data) return false;
+                  await restoreDatabaseBackup(() => repository.importJson(data.blob, () => canCommit() && canCommitSettingsData() && token === backupTokenRef.current));
+                  return true;
+                } }} />
               <TimerReanalyzeSettings language={language} disabled={!sourceControlsEnabled} run={async () => {
                 const revision = storeSnapshotGateRef.current.beginMutation();
                 const result = await repository.reanalyze(store!.database.activeSessionId);

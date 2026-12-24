@@ -197,7 +197,7 @@ import { localizeCompName } from '@/lib/comp-localize';
 import { compSourceLine } from '@/lib/comp-schedule';
 import { useTimerSync, mergeTimerEntries } from '@cuberoot/timer-ui';
 import { exchangeTimerEntries } from '../_lib/storage/cloud';
-import { currentTimerDatabase, flushTimerWrites, mergeSyncedTimerData } from '../_lib/storage/db';
+import { setActiveSession, currentTimerDatabase, flushTimerWrites, mergeSyncedTimerData } from '../_lib/storage/db';
 import { useIsAdmin, useAuthUser, getAuthUser } from '@/lib/auth-store';
 import HomeworkProgressLink from './HomeworkProgressLink';
 import { cloudOptimalScramble } from '@/lib/cloud-optimal-scramble';
@@ -4147,6 +4147,15 @@ children: <>
         hideableRegions={hasLiveCubePreview ? ['sourceGap'] : ['sourceGap', 'cubeGap']}
         onDone={finishLayoutEditing} />}
       {settingsOpen && <SettingsPanel migrate={migrating} assessment={guided}
+        onViewGroup={async (id, importedEvent) => {
+          setActiveSession(id);
+          await flushTimerWrites();
+          reloadActiveSession();
+          if (event !== importedEvent) void setEvent(importedEvent);
+          setHistoryQuery('');
+          closeSettings();
+          openResultsTab('times');
+        }}
         layoutAction={{
           disabled: timer.phase !== 'idle' && timer.phase !== 'stopped',
           onSelect: () => { layoutEditingRef.current = true; setLayoutEditing(true); },

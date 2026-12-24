@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { TimerReplayImportModal, TimerImportSettings } from '@cuberoot/timer-ui';
 import { encodeReplayPayload } from '@cuberoot/shared/timer/replay-encode';
 import { readTimerReplay } from '@cuberoot/shared/timer/replay-client';
-import type { Solve } from '@cuberoot/shared/timer';
+import { createTimerDatabase, type Solve } from '@cuberoot/shared/timer';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | undefined;
@@ -41,11 +41,40 @@ it('does not import a file that finishes reading after its settings panel unmoun
   let resolve!: (value: ArrayBuffer) => void;
   const importBackup = vi.fn(); const importSessions = vi.fn();
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
-  await act(async () => root!.render(createElement(TimerImportSettings,{language:'en',importBackup,importSessions})));
+  await act(async () => root!.render(createElement(TimerImportSettings,{language:'en',importBackup,importSessions,onViewGroup:vi.fn()})));
   const input = container.querySelector('input')!;
   Object.defineProperty(input,'files',{value:[{size:10,arrayBuffer:()=>new Promise<ArrayBuffer>(done=>{resolve=done;})}]});
   await act(async () => input.dispatchEvent(new Event('change',{bubbles:true})));
   await act(async () => root!.unmount()); root=undefined;
   await act(async () => resolve(new TextEncoder().encode('{}').buffer));
   expect(importBackup).not.toHaveBeenCalled(); expect(importSessions).not.toHaveBeenCalled();
+});
+
+it('skips spare empty groups, opens the committed ID and drops the success screen after undo', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  const original = createTimerDatabase(1, 'old', 'zh');
+  const committed = { ...original, sessions: [...original.sessions, { id: 'fresh', name: '1', event: '333' as const, createdTs: 2 }],
+    dataBySession: { ...original.dataBySession, fresh: { '333': [solve] } } };
+  const onViewGroup = vi.fn();
+  const importSessions = vi.fn(async () => committed);
+  const render = (database: typeof original) => root!.render(createElement(TimerImportSettings, {
+    language: 'zh', database, importBackup: vi.fn(), importSessions, onViewGroup,
+  }));
+  await act(async () => render(original));
+  const input = container.querySelector('input[type=file]')!;
+  const file = JSON.stringify({ session1: [[[0,1343], 'R', '', 1798102518]], session2: [],
+    properties: { sessionData: JSON.stringify({ 1: { name: 1, opt: {} }, 2: { name: 2, opt: {} } }) } });
+  Object.defineProperty(input, 'files', { value: [{ size: file.length, arrayBuffer: async () => new TextEncoder().encode(file).buffer }] });
+  await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(container.querySelectorAll('.cstimer-import-row')).toHaveLength(1);
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-setting-id="settings.data.import-complete"]')!.click());
+  expect(importSessions).toHaveBeenCalledWith([expect.objectContaining({name:'1', event:'333'})], expect.any(Function));
+  await act(async () => render(committed));
+  await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent === '查看成绩')!.click());
+  expect(onViewGroup).toHaveBeenCalledWith('fresh', '333');
+  await act(async () => render(original));
+  expect(container.textContent).not.toContain('迁移完成');
+  expect(container.textContent).toContain('选择文件');
 });

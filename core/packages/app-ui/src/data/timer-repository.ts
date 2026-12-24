@@ -182,13 +182,14 @@ export class TimerRepository {
     data: TimerStoreData,
     mutation: TimerSessionMutationResult,
     selectedSessionId: string | null = null,
+    followGroupEvent = data.settings.autoEventForSession,
   ): Promise<TimerStoreData> {
     if (mutation.failure) throw new TimerSessionRepositoryError(mutation.failure);
     const effectiveEvent = timerSessionSelectedEvent(
       mutation.database,
       selectedSessionId,
       data.settings.event,
-      data.settings.autoEventForSession,
+      followGroupEvent,
     );
     const settingsChanged = effectiveEvent !== data.settings.event;
     if (!mutation.changed && !settingsChanged) return data;
@@ -405,7 +406,7 @@ export class TimerRepository {
     });
   }
 
-  activateSession(sessionId: string): Promise<TimerStoreData> {
+  activateSession(sessionId: string, options?: { followGroupEvent: boolean }): Promise<TimerStoreData> {
     return this.run(async () => {
       const data = await this.currentSnapshot();
       const mutation = activateTimerSession(data.database, sessionId);
@@ -413,6 +414,7 @@ export class TimerRepository {
         data,
         mutation,
         mutation.sessionId,
+        options?.followGroupEvent,
       );
     });
   }

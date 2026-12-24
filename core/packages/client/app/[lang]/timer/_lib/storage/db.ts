@@ -452,6 +452,7 @@ export async function migrateSessions(sources: readonly NamedSessionImport[], ca
   void navigator.storage?.persist?.().catch(() => false);
   const next = appendTimerImportSessions(loadRaw(), [...sources], { createId: genSessionId, now: Date.now, defaultName: defaultSessionName() });
   await replaceTimerData(next, canCommit);
+  return next;
 }
 
 export function importNamedSessions(
