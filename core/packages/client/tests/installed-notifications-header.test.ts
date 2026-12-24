@@ -156,3 +156,49 @@ it('opens the competition subscription directly without fetching or marking the 
     vi.unstubAllGlobals();
   }
 });
+
+it('retries the addressed alert after a delayed handoff and refreshes without changing the incident', async () => {
+  vi.clearAllMocks();
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('parent', { postMessage: vi.fn() });
+  const previous = location.href;
+  const name = window.name;
+  window.name = 'cuberoot-mobile-account';
+  window.history.replaceState(null, '', '/zh/notifications?open=42');
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const recover = vi.fn();
+  window.addEventListener('cuberoot:embedded-account-handoff-missing', recover);
+  const incident = { end: Date.parse('2026-12-24T17:10Z'), sources: [{ source: 'www', requests: 2255 }], vercel: {} };
+  const row = { id: 42, kind: 'monitor_alert', title: 'CubeRoot 流量巡检异常', excerpt: '原始提醒', link: '/notifications',
+    traffic: { incident, latest: null }, read: false };
+  fetchNotifications.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([{ ...row, traffic: { incident, latest: { ...incident, end: incident.end + 300000 } } }]);
+  try {
+    await act(async () => root.render(createElement(NotificationsPage)));
+    await act(async () => vi.advanceTimersByTime(12000));
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(fetchNotifications).not.toHaveBeenCalled();
+    await act(async () => setInstalledAccountHandoff({ uid: user.uid, replaceEntry: replace, openExternal: vi.fn() }));
+    expect(markNotificationsRead).not.toHaveBeenCalled();
+    await act(async () => host.querySelector<HTMLButtonElement>('.ntf-error button')!.click());
+    expect(host.textContent).toContain('原始提醒');
+    expect(host.textContent).toContain('01:05–01:10');
+    await act(async () => host.querySelector<HTMLButtonElement>('.ntf-traffic button')!.click());
+    expect(host.textContent).toContain('01:10–01:15');
+    expect(host.textContent).toContain('01:05–01:10');
+    expect(fetchNotifications.mock.calls.map(call => call[1].id)).toEqual([42, 42, 42]);
+    expect(markNotificationsRead).toHaveBeenCalledExactlyOnceWith([42]);
+    expect(replace).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    window.removeEventListener('cuberoot:embedded-account-handoff-missing', recover);
+    setInstalledAccountHandoff(null);
+    host.remove();
+    window.name = name;
+    window.history.replaceState(null, '', previous);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});

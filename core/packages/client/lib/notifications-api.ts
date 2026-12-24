@@ -35,7 +35,18 @@ export type NotificationKind =
   | 'teaching_message'
   | 'friend_request' | 'friend_accepted' | 'friend_message';
 
+export interface TrafficSample {
+  end: number;
+  sources: Array<{
+    source: 'www' | 'next' | 'api' | 'static' | 'contests';
+    requests: number | null; denied: number | null; limited: number | null; errors: number | null;
+    coreDenied: number | null; platformDenied: number | null; burstDenied: number | null; distributedData: number | null;
+  }>;
+  vercel: { denied: number | null; challenges: number | null };
+}
+
 export interface SiteNotification {
+  traffic?: { incident: TrafficSample; latest: TrafficSample | null };
   id: number;
   kind: NotificationKind;
   actorKey: string;
@@ -56,7 +67,10 @@ export async function fetchNotifications(
 ): Promise<SiteNotification[]> {
   const params = new URLSearchParams({ limit: String(limit) });
   if (search?.homework) params.set('homework', '1');
-  if (search?.id !== undefined) params.set('id', String(search.id));
+  if (search?.id !== undefined) {
+    params.set('id', String(search.id));
+    params.set('v', '2');
+  }
   if (search?.unreadOnly) params.set('unread', '1');
   if (search?.categoryKinds?.length) params.set('categoryKinds', search.categoryKinds.join(','));
   if (search?.q) {
@@ -68,6 +82,7 @@ export async function fetchNotifications(
   const r = await sessionFetch(apiUrl(`/v1/notifications?${params}`), {
     headers: authHeaders(false),
     cache: 'no-store',
+    signal: search?.id ? AbortSignal.timeout(12_000) : undefined,
   });
   if (search?.q) {
     const result = await handleApi<{ items: SiteNotification[] }>(r);

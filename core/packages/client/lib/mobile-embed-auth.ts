@@ -8,6 +8,7 @@ import {
 } from '@cuberoot/shared/mobile-embed';
 
 // Document-local signal. Only the initialized bridge knows the trusted parent origin.
+export const EMBEDDED_ACCOUNT_HANDOFF_MISSING = 'cuberoot:embedded-account-handoff-missing';
 export const EMBEDDED_ACCOUNT_UNAUTHORIZED = 'cuberoot:embedded-account-unauthorized';
 
 export function mobileEmbedSupportsApple(init: MobileEmbedInitMessage | null, managingAccount = false): boolean {

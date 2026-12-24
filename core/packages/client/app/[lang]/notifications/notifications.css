@@ -288,3 +288,14 @@
   line-height: 1.5;
   white-space: pre-line;
 }
+
+.ntf-traffic section { margin: 20px 0; }
+.ntf-traffic h3 { margin: 0; font-size: 17px; }
+.ntf-traffic small { display: block; line-height: 1.5; }
+.ntf-traffic table { width: 100%; margin: 10px 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.ntf-traffic :is(td, th) { padding: 4px 1px; text-align: right; }
+.ntf-traffic th:first-child { text-align: left; }
+.ntf-traffic p { margin: 8px 0; }
+.ntf-traffic button { margin-top: 14px; }
+.ntf-detail-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+button.ntf-item { text-align: left; background: transparent; border: 0; font: inherit; cursor: pointer; }

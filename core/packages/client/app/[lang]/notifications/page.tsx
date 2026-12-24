@@ -29,6 +29,8 @@ import {
 } from '@/lib/notifications-api';
 import { refreshNotificationsUnread } from '@/lib/notifications-unread';
 import './notifications.css';
+import TrafficAlert from './_TrafficAlert';
+import { EMBEDDED_ACCOUNT_HANDOFF_MISSING } from '@/lib/mobile-embed-auth';
 import RecordPreferences from './_RecordPreferences';
 import CompetitionPreferences from './_CompetitionPreferences';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
@@ -113,13 +115,31 @@ function formatWhen(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+// A resumed account frame can have a cached profile but no confirmed session.
+// Request the host's existing single recovery, never read from that cached account.
+function WaitingForAccount() {
+  const t = useT();
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSlow(true);
+      window.dispatchEvent(new Event(EMBEDDED_ACCOUNT_HANDOFF_MISSING));
+    }, 10_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return <div className="ntf-page" role="status">
+    {slow ? t('账号连接尚未完成。请返回消息列表，重新打开这条提醒。', 'Still connecting. Go back and reopen this alert in Notifications.')
+      : t('正在连接账号…', 'Connecting to your account…')}
+  </div>;
+}
+
 export default function NotificationsPage() {
   const user = useAuthUser();
   const handoff = useInstalledAccountHandoff();
   // A cached profile can belong to the same UID while the App is replacing
   // its session. Mount all protected reads only after this frame's handoff.
   if (installedWebsiteSurface() === 'account' && (!handoff || handoff.uid !== user?.uid)) {
-    return <div className="ntf-page" />;
+    return <WaitingForAccount />;
   }
   return <NotificationsContent key={user?.uid ?? user?.wcaId ?? 'guest'} handoff={handoff} />;
 }
@@ -134,8 +154,11 @@ function notificationTarget(link: string) {
   return path;
 }
 
-function OpenedNotification({ item, handoff }: { item: SiteNotification; handoff: AccountHandoff }) {
-  const target = notificationTarget(item.link);
+function OpenedNotification({ item, handoff, refresh, refreshing }: {
+  item: SiteNotification; handoff: AccountHandoff | null; refresh: () => void; refreshing: boolean;
+}) {
+  const traffic = item.kind === 'monitor_alert' && item.title === 'CubeRoot 流量巡检异常';
+  const target = handoff && !traffic ? notificationTarget(item.link) : null;
   const restricted = useInstalledCommunityDisabled(Boolean(target && isInstalledCommunityHref(target)));
   const handled = useRef(false);
   const redirected = useRef(false);
@@ -144,7 +167,7 @@ function OpenedNotification({ item, handoff }: { item: SiteNotification; handoff
       handled.current = true;
       void markNotificationsRead([item.id]).then(refreshNotificationsUnread).catch(() => undefined);
     }
-    if (restricted || redirected.current) return;
+    if (!handoff || restricted || redirected.current || traffic) return;
     if (!target) {
       if (item.kind === 'monitor_alert' && (/^https:\/\/live\.worldcubeassociation\.org\/competitions\/\d+\/rounds\/\d+$/.test(item.link)
         || /^https:\/\/cubing\.com\/competition\/[\w-]+\/live\?eventId=[\w-]+&roundNumber=\d+$/.test(item.link))) {
@@ -156,17 +179,17 @@ function OpenedNotification({ item, handoff }: { item: SiteNotification; handoff
     redirected.current = true;
     const locale = window.location.pathname.match(/^\/(?:en|zh)(?=\/)/)?.[0] ?? '';
     handoff.replaceEntry(locale + target);
-  }, [item, handoff, restricted, target]);
+  }, [item, handoff, restricted, target, traffic]);
 
   if (target && !restricted) return <ContentSkeleton variant="list" />;
   const run = item.kind === 'monitor_alert'
     ? /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/.exec(item.excerpt) : null;
   return (
     <article className="ntf-detail">
-      <time className="ntf-when" dateTime={item.createdAt}>{formatWhen(item.createdAt)}</time>
+      {!traffic && <time className="ntf-when" dateTime={item.createdAt}>{formatWhen(item.createdAt)}</time>}
       <h2>{item.title}</h2>
       {item.actorName && <strong>{item.actorName}</strong>}
-      <p>{run ? <>{item.excerpt.slice(0, run.index)}<a href={run[0]} target="_blank" rel="noopener noreferrer">{run[0]}</a></> : item.excerpt}</p>
+      {traffic ? <TrafficAlert item={item} refresh={refresh} refreshing={refreshing} /> : <p>{run ? <>{item.excerpt.slice(0, run.index)}<a href={run[0]} target="_blank" rel="noopener noreferrer">{run[0]}</a></> : item.excerpt}</p>}
     </article>
   );
 }
@@ -187,6 +210,9 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
   const [statusFilter, setStatusFilter] = useState<'all' | 'unread'>('all');
   const [category, setCategory] = useState<NotificationCategory>('all');
   const [reloadSeq, setReloadSeq] = useState(0);
+  const [selected, setSelected] = useState<SiteNotification | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [missing, setMissing] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
 
   useEffect(() => {
@@ -264,21 +290,31 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
   );
   const categoryKey = activeCategoryKinds.join(',');
 
+  const loadFailure = t('暂时无法读取这条消息，请重试。', 'Could not load this notification. Try again.');
   useEffect(() => {
-    if (typeof mode !== 'number' || !handoff || handoff.uid !== user?.uid) return;
+    if (typeof mode !== 'number' || !user?.uid) return;
+    if (installedWebsiteSurface() === 'account' && handoff?.uid !== user.uid) return;
+    // The page-level gate verified the frame. A manual selection in the
+    // browser uses the same owner-scoped lookup without a native redirect.
     let active = true;
     setErr(null);
+    setRefreshing(true);
     // An older API may ignore id. Never open or mark the first unrelated row.
     void fetchNotifications(50, { id: mode }).then(rows => {
       if (!active) return;
       const item = rows.find(row => row.id === mode);
-      if (item) setItems([item]);
-      else setMode('inbox');
-    }).catch(error => {
-      if (active) setErr(error instanceof Error ? error.message : String(error));
-    });
+      if (item) setSelected(item);
+      else {
+        setSelected(null);
+        setItems(null);
+        setMissing(true);
+        setMode('inbox');
+      }
+    }).catch(() => {
+      if (active) setErr(loadFailure);
+    }).finally(() => { if (active) setRefreshing(false); });
     return () => { active = false; };
-  }, [user?.uid, mode, handoff, reloadSeq]);
+  }, [user?.uid, mode, handoff, reloadSeq, loadFailure]);
 
   useEffect(() => {
     if (!user || mode !== 'inbox') return;
@@ -391,17 +427,26 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
   }
 
   if (!mounted) return <div className="ntf-page" />;
-  if (typeof mode === 'number') return (
-    <div className="ntf-page" data-app-inbox="">
+  if (typeof mode === 'number' && user) {
+    const refresh = () => setReloadSeq(n => n + 1);
+    const item = selected?.id === mode ? selected : null;
+    return <div className="ntf-page" data-app-inbox="">
+      {item && <OpenedNotification key={item.id} item={item} handoff={handoff} refresh={refresh} refreshing={refreshing} />}
       {err ? <div className="ntf-error" role="alert">
         <span>{err}</span>
-        <button type="button" className="ntf-login-btn" onClick={() => setReloadSeq(n => n + 1)}>
-          {t('重试', 'Retry')}
-        </button>
-      </div> : items?.[0] && handoff && handoff.uid === user?.uid
-        ? <OpenedNotification item={items[0]} handoff={handoff} /> : <ContentSkeleton variant="list" />}
-    </div>
-  );
+        <button type="button" className="btn-secondary" onClick={refresh}>{t('重试', 'Retry')}</button>
+      </div> : !item && <ContentSkeleton variant="list" />}
+      <div className="ntf-detail-actions">
+        <button type="button" className="btn-secondary" onClick={() => {
+          setMode('inbox');
+          setBefore(undefined);
+          setItems(null);
+          setSelected(null);
+          setErr(null);
+        }}>{t('查看消息列表', 'View inbox')}</button>
+      </div>
+    </div>;
+  }
 
   const settingsButton = user && !competitionOnly && <Tooltip content={t('消息设置', 'Notification settings')}>
     {(tip) => <button {...tip} type="button" className="ntf-settings-button"
@@ -523,6 +568,7 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
             </div>
           )}
 
+          {missing && <p role="status">{t('当前账号已找不到这条提醒。', 'This alert is unavailable in this account.')}</p>}
           <div className="ntf-list">
             {visibleItems?.map((n) => {
               const Icon = KIND_ICON[n.kind] ?? MessageSquare;
@@ -536,30 +582,39 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
                 `${courseReview[1]}${courseReview[3]}`, `${courseReview[2]} review ${courseReview[4].toLowerCase()}`,
               ) : null;
               const toggleLabel = n.read ? t('标为未读', 'Mark as unread') : t('标为已读', 'Mark as read');
+              const content = <>
+                <span className="ntf-icon"><Icon size={15} /></span>
+                <span className="ntf-main">
+                  {headline ? <strong className="ntf-review-headline">{headline}</strong> : <>
+                    <span className="ntf-line">
+                      <span className="ntf-action" data-kind={n.kind}>
+                        {homework ? t('新作业', 'New homework') : studentInvite ? t('学员绑定邀请', 'Student profile invitation') : kindText(n.kind)}
+                      </span>
+                      {n.actorName && <strong className="ntf-actor">{n.actorName}</strong>}
+                    </span>
+                    <span className="ntf-target">{n.title}</span>
+                  </>}
+                  {n.excerpt && <span className="ntf-excerpt">{n.excerpt}</span>}
+                  {homework && <span className="ntf-homework-open">{t('打开作业', 'Open homework')}</span>}
+                </span>
+                <span className="ntf-when">{formatWhen(n.createdAt)}</span>
+              </>;
               return (
                 <div key={n.id} className={`ntf-row${n.read ? '' : ' is-new'}`}>
-                  <AppLink
-                    href={n.link}
-                    className="ntf-item"
-                    prefetch={false}
-                    onClick={() => { if (!n.read) void setReadState(n.id, true); }}
-                  >
-                    <span className="ntf-icon"><Icon size={15} /></span>
-                    <span className="ntf-main">
-                      {headline ? <strong className="ntf-review-headline">{headline}</strong> : <>
-                        <span className="ntf-line">
-                          <span className="ntf-action" data-kind={n.kind}>
-                            {homework ? t('新作业', 'New homework') : studentInvite ? t('学员绑定邀请', 'Student profile invitation') : kindText(n.kind)}
-                          </span>
-                          {n.actorName && <strong className="ntf-actor">{n.actorName}</strong>}
-                        </span>
-                        <span className="ntf-target">{n.title}</span>
-                      </>}
-                      {n.excerpt && <span className="ntf-excerpt">{n.excerpt}</span>}
-                      {homework && <span className="ntf-homework-open">{t('打开作业', 'Open homework')}</span>}
-                    </span>
-                    <span className="ntf-when">{formatWhen(n.createdAt)}</span>
-                  </AppLink>
+                  {n.kind === 'monitor_alert' && n.link === '/notifications' ? (
+                    <button type="button" className="ntf-item" onClick={() => {
+                      setMissing(false);
+                      setErr(null);
+                      setSelected(n);
+                      setMode(n.id);
+                      window.scrollTo(0, 0);
+                    }}>{content}</button>
+                  ) : (
+                    <AppLink href={n.link} className="ntf-item" prefetch={false}
+                      onClick={() => { if (!n.read) void setReadState(n.id, true); }}>
+                      {content}
+                    </AppLink>
+                  )}
                   <Tooltip content={toggleLabel}>
                     {(tip) => (
                       <button
