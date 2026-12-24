@@ -119,16 +119,19 @@ function formatWhen(iso: string): string {
 // Request the host's existing single recovery, never read from that cached account.
 function WaitingForAccount() {
   const t = useT();
-  const [slow, setSlow] = useState(false);
+  const [state, setState] = useState<'initial' | 'waiting' | 'slow'>('initial');
   useEffect(() => {
+    setState('waiting');
     const timer = window.setTimeout(() => {
-      setSlow(true);
+      setState('slow');
       window.dispatchEvent(new Event(EMBEDDED_ACCOUNT_HANDOFF_MISSING));
     }, 10_000);
     return () => window.clearTimeout(timer);
   }, []);
+  // Match NotificationsContent's server shell until hydration completes.
+  if (state === 'initial') return <div className="ntf-page" />;
   return <div className="ntf-page" role="status">
-    {slow ? t('账号连接尚未完成。请返回消息列表，重新打开这条提醒。', 'Still connecting. Go back and reopen this alert in Notifications.')
+    {state === 'slow' ? t('账号连接尚未完成。请返回消息列表，重新打开这条提醒。', 'Still connecting. Go back and reopen this alert in Notifications.')
       : t('正在连接账号…', 'Connecting to your account…')}
   </div>;
 }
