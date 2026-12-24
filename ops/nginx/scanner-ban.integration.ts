@@ -95,6 +95,8 @@ try {
     }
     await expectStatus('/v1/wca/persons/Test', ip, 403, 'api.cuberoot.me', headers);
     await expectStatus('/v1/cubing-live-stream/Event', ip, 403, 'api.cuberoot.me', headers);
+    await expectStatus('/api/default/cuberoot?view=person&id=17', ip, 403, 'contests.cuberoot.me', headers);
+    await expectStatus('/api/default/cuberoot?view=person&id=17', ip, 200, 'contests.cuberoot.me', { 'User-Agent': 'Googlebot/2.1' });
     await expectStatus('/stats/comp/Event.json', ip, 403, 'static.cuberoot.me', headers);
     await expectStatus('/v1/competition-access/check', ip, 200, 'api.cuberoot.me', headers);
     await expectStatus('/zh/timer', ip, 200, 'www.cuberoot.me', headers);
@@ -133,7 +135,8 @@ try {
       i === 4 ? 429 : 200, api, { ...proof, 'User-Agent': linux.replace('158', String(140+i)) });
     if (i === 4) assert.equal(blocked.headers['x-cuberoot-crawl'], 'wave');
   }
-  for (const path of ['/v1/alg/sets/333/pll', '/v1/recon/13', '/v1/cubing-live/Event']) {
+  for (const path of ['/v1/alg/sets/333/pll', '/v1/recon/13', '/v1/cubing-live/Event',
+    '/v1/contests?view=person&id=17', '/v1/wca/sum-of-ranks?page=2', '/v1/wca/teams?persons=2026TEST01']) {
     await expectStatus(path, '198.18.0.1', 429, api, proof);
     await expectStatus(path, '198.18.0.1', 200, api, { ...proof, Referer: 'https://www.cuberoot.me/' });
     await expectStatus(path, '198.18.0.1', 200, api, { 'User-Agent': linux + ' GPTBot/1.0' });

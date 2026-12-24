@@ -92,8 +92,9 @@ const edgeDetail = detailPages.replace('[a-zA-Z0-9_-]', '[\\w-]');
 // The same public data can be requested via the Next.js /v1 rewrite.
 // Include it in the high read budget only. Live result polling must never
 // trigger a document challenge or the small direct-navigation allowance.
-const dataRoutes = 'stats/comp/|v1/(wca/(comp/|person-)|alg/sets/|recon/\\d|competition-info/|cubing-live)';
-const detailOrData = edgeDetail + '|^/(api/comp/(?!access/?$)[\\w-]+/?$|' + dataRoutes + ')';
+const targets = '(zh/|en/)?((wca|contests)/(persons|comp)|alg|recon)/|api/comp/(?!access/?$)';
+const dataRoutes = 'stats/comp/|v1/(wca/(?!scr|person-av)|contests$|alg/sets/|recon/\\d|competition-info/|cubing-live)';
+const detailOrData = '^/(' + targets + '|' + dataRoutes + ')';
 export const CEILINGS = [
   {
     name: 'Crawl guard - document ceiling', active: true,
@@ -119,7 +120,6 @@ export const CEILINGS = [
 // to its desktop profile and scraped routes. Keep named readers independent.
 const pool = { type: 'ip_address', op: 'inc', value: ['39.101.88.0/24', '39.101.92.0/22'] };
 const desktop = agent(String.raw`^Mozilla/5\.0 \((Windows NT [\d.; Winx]+|X11; Linux x86_64)\) AppleWebKit/[\d.]+ \(KHTML, like Gecko\) Chrome/[\d.]+ Safari/[\d.]+$`);
-const targets = '(zh/|en/)?((wca|contests)/(persons|comp)|alg|recon)/|api/comp/(?!access/?$)';
 export const WAVE_RULES = [{
   name: 'Pool reads', active: true,
   conditionGroup: [{ conditions: [read, pool, { type: 'path', op: 're', value: '^/(' + targets + '|((_origin/)?_next/static|deskpet|icons)/|' + dataRoutes + ')' }, desktop] }],

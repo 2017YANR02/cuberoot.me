@@ -118,11 +118,11 @@ test('hard limits precede the challenge and survive cookies, source rotation and
  const dataPath = new RegExp(reads.conditionGroup[0].conditions.find(c => c.type === 'path').value);
  for (const path of ['/v1/wca/person-page','/v1/wca/comp/Event/schedule','/v1/competition-info/Event',
    '/v1/cubing-live-stream/Event','/v1/cubing-live/Event/round/333/1','/stats/comp/Event.json',
-   '/v1/alg/sets/333/pll','/v1/recon/123']) {
+   '/v1/alg/sets/333/pll','/v1/recon/123','/v1/contests','/v1/wca/sum-of-ranks','/v1/wca/teachers']) {
    assert.ok(poolPath.test(path) && dataPath.test(path),path);
    assert.ok(!new RegExp(detailPages).test(path));
  }
- for (const path of ['/v1/timer','/v1/auth/me','/v1/competition-access/check','/v1/wca/scrambles','/v1/recon/video']) {
+ for (const path of ['/v1/timer','/v1/auth/me','/v1/competition-access/check','/v1/wca/scrambles','/v1/wca/person-avatar','/v1/recon/video']) {
    assert.ok(!poolPath.test(path) && !dataPath.test(path),path);
  }
  const matches = (rule, path, headers = {}, method = 'GET') => rule.conditionGroup.some(group =>

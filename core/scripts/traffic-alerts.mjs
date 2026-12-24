@@ -18,7 +18,7 @@ const state =
   !args.includes('--test') && fs.existsSync(stateFile)
     ? JSON.parse(fs.readFileSync(stateFile, 'utf8'))
     : { history: [], cooldowns: {} };
-const labels = { www: '阿里云主站', next: '阿里云直连', api: '数据接口', static: '静态比赛数据' };
+const labels = { www: '阿里云主站', next: '阿里云直连', api: '数据接口', static: '静态比赛数据', contests: '非官方比赛接口' };
 // Mirror the recognized user-agent families in ops/vercel-ban-relay/relay.ts.
 const allowed =
   /\b(?:Googlebot|Google-InspectionTool|GoogleOther|AdsBot-Google|Mediapartners-Google|Google-Read-Aloud|Google-Extended|bingbot|BingPreview|adidxbot|msnbot|MicrosoftPreview|Applebot|Amazonbot|DuckDuckBot|DuckAssistBot|PetalBot|YandexBot)\b|\b(?:GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-User|Claude-SearchBot|Claude-Web|anthropic-ai|PerplexityBot|Perplexity-User|meta-webindexer|meta-externalagent|meta-externalfetcher|FacebookBot|facebookexternalhit|Facebot|WhatsApp)\b|\b(?:Bytespider|TikTokSpider|Baiduspider|BaiduSpiderRender|BaiduSpiderGPT|Sogou web spider|Sogou inst spider|TencentTraveler|TencentBot|QQBot|AlibabaBot|AliyunBot|YisouSpider|QwenBot|QuarkSpider|DingTalkBot|WeChatBot|WeixinBot)\b|\b(?:Twitterbot|Slackbot|Discordbot|LinkedInBot|TelegramBot|SkypeUriPreview|UptimeRobot|StatusCake|Pingdom|BetterStack|GoogleAssociationService|Chrome Privacy Preserving Prefetch Proxy)\b/i;
@@ -66,9 +66,27 @@ function dataKey(path, raw) {
   const comp = /^\/(?:api\/comp\/(?!access\/?$)|v1\/(?:wca\/comp|competition-info|cubing-live(?:-stream)?)\/)([\w-]+)(?:\/|$)/.exec(path)
     || /^\/stats\/comp\/([\w-]+)\.json$/.exec(path);
   if (comp) return 'comp:' + comp[1].toLowerCase();
-  if (/^\/v1\/wca\/(?:person-(?!avatar)|sum-of-ranks\/|kinch$)/.test(path)) {
-    const id = new URLSearchParams(raw.split('?')[1]).get('wcaId')?.trim().toUpperCase();
+  if (path === '/v1/contests' || path === '/api/default/cuberoot') {
+    const args = new URLSearchParams(raw.split('?')[1]);
+    const view = args.get('view'), id = args.get('id') || '';
+    if (/^[\w-]{1,120}$/.test(id)) {
+      if (view === 'contest') return 'comp:' + id.toLowerCase();
+      if (view === 'person' || view === 'person-bests') return 'person:' + id.toUpperCase();
+    }
+    if (['persons', 'competitions', 'rankings'].includes(view)) return 'contests:' + view + ':' + (Number(args.get('offset')) || 0);
+  }
+  if (path.startsWith('/v1/wca/')) {
+    const args = new URLSearchParams(raw.split('?')[1]);
+    let id;
+    if (/^\/v1\/wca\/(?:person-(?!avatar)|sum-of-ranks\/|kinch$)/.test(path)) id = args.get('wcaId');
+    else if (/^\/v1\/wca\/(?:teams|teachers|training-institutions)$/.test(path)) {
+      id = ['persons', 'students', 'teachers'].map(k => args.get(k)).join('');
+      if (id.includes(',')) return 'batch:' + id;
+    }
+    id = id?.trim().toUpperCase();
     if (/^\d{4}[A-Z]{4}\d{2}$/.test(id)) return 'person:' + id;
+    if (/^\/v1\/wca\/(?:historical-ranks|sum-of-ranks|persons-directory)$/.test(path)
+        || (path === '/v1/wca/teams' && args.get('directory') === '1')) return path + ':' + (Number(args.get('page')) || 1);
   }
   const recon = /^\/v1\/recon\/(\d+)(?:\/?|\/same-scramble)$/.exec(path);
   if (recon) return 'recon:' + recon[1];
@@ -151,6 +169,7 @@ async function scan(host, start, end) {
         p = s.path.split('?')[0],
         status = s.status;
       if (host === 'static' && !p.startsWith('/stats/comp/')) continue;
+      if (host === 'contests' && p !== '/api/default/cuberoot') continue;
       g.total++;
       g.bytes += Number(line.match(/" \d{3} (\d+) /)?.[1] || 0);
       if (status >= 500 && !(s.maintenance && status === 503)) g.errors++;
@@ -174,7 +193,7 @@ async function scan(host, start, end) {
         if (pool.test(s.clientAddress) && desktop.test(ua)) {
           if (data) g.poolReads++;
           else if (page) g.poolPages++;
-          else if (detail.test(p) || /^\/(api\/comp\/(?!access\/?$)|v1\/(wca|contests|competition-info|cubing-live(-stream)?|recon|alg|comp)(\/|$))/.test(p)) g.poolOther++;
+          else if (detail.test(p) || p === '/api/default/cuberoot' || /^\/(api\/comp\/(?!access\/?$)|v1\/(wca|contests|competition-info|cubing-live(-stream)?|recon|alg|comp)(\/|$))/.test(p)) g.poolOther++;
         }
       }
       if (crawler.test(ua) || allowed.test(ua)) continue;
@@ -220,7 +239,7 @@ function validProtection(x) {
       if (pos <= last || (idx >= 0 && pos >= idx)) return false;
       if (name === 'Pool reads' || name === 'Crawl guard - detail read ceiling') {
         if (!r.conditionGroup?.some(group => group.conditions.some(c =>
-          c.type === 'path' && c.op === 're' && !c.neg && ['stats/comp', 'wca/', 'person-', 'competition-info',
+          c.type === 'path' && c.op === 're' && !c.neg && ['stats/comp', 'wca/', 'contests$', 'competition-info',
             'cubing-live', 'recon/', 'alg/sets'].every(token => String(c.value).includes(token))))) return false;
       }
       if (name === 'Crawl guard - bulk indexers' && !r.conditionGroup?.some(g => g.conditions.some(c =>
@@ -379,6 +398,10 @@ if (args.includes('--test')) {
   summarize(g, groups);
   assert.equal(g.clusters, 1);
   const testData = new Map();
+  assert.equal(dataKey('/v1/contests', '/v1/contests?view=person&id=123&offset=100'), 'person:123');
+  assert.equal(dataKey('/api/default/cuberoot', '/api/default/cuberoot?view=person-bests&id=123'), 'person:123');
+  assert.equal(dataKey('/v1/wca/teams', '/v1/wca/teams?persons=2026TEST01'), 'person:2026TEST01');
+  assert.equal(dataKey('/v1/wca/sum-of-ranks', '/v1/wca/sum-of-ranks?page=2'), '/v1/wca/sum-of-ranks:2');
   for (const path of ['/v1/wca/comp/Event/schedule', '/api/comp/Event', '/v1/competition-info/Event',
     '/v1/cubing-live-stream/Event', '/v1/cubing-live/Event/round/333/1', '/stats/comp/Event.json']) {
     assert.equal(dataKey(path, path), 'comp:event');
