@@ -119,6 +119,16 @@ export const REGISTRY: Record<string, () => Promise<Record<string, unknown>>> = 
   'top10_history': () => import('../statistics/top10_history.js'),
   // NOTE: 趣味:历史 PR 中成绩 M.DD 等于比赛日期 M月DD日
   'date_match_pr': () => import('../statistics/date_match_pr.js'),
+  // NOTE: 荣誉徽章配套榜单（2026-12）
+  'most_attended_competitions': () => import('../statistics/most_attended_competitions.js'),
+  'longest_streak_of_years_competed': () => import('../statistics/longest_streak_of_years_competed.js'),
+  'longest_comeback_gap': () => import('../statistics/longest_comeback_gap.js'),
+  'longest_wait_to_break_pr': () => import('../statistics/longest_wait_to_break_pr.js'),
+  'podiums_in_most_events': () => import('../statistics/podiums_in_most_events.js'),
+  'wins_in_most_events': () => import('../statistics/wins_in_most_events.js'),
+  'longest_world_championship_win_streak': () => import('../statistics/longest_world_championship_win_streak.js'),
+  'best_perfect_mbld': () => import('../statistics/best_perfect_mbld.js'),
+  'most_debut_event_wins': () => import('../statistics/most_debut_event_wins.js'),
 };
 
 async function main() {

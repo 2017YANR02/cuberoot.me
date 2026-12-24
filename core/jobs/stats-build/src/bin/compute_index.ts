@@ -63,6 +63,15 @@ const TITLE_ZH_OVERRIDES: Record<string, string> = {
   world_records_by_country: '各国世界纪录数',
   world_records_by_person: '选手世界纪录数',
   date_match_pr: '日期匹配 PR',
+  most_attended_competitions: '参加比赛次数最多',
+  longest_streak_of_years_competed: '连续参赛年数最多',
+  longest_comeback_gap: '间隔最久回归参赛',
+  longest_wait_to_break_pr: '破个人纪录间隔最久',
+  podiums_in_most_events: '登上领奖台项目数最多',
+  wins_in_most_events: '夺冠项目数最多',
+  longest_world_championship_win_streak: '世锦赛同项目最长连冠',
+  best_perfect_mbld: '零失误多盲最佳成绩',
+  most_debut_event_wins: '首次参赛即夺冠项目数最多',
 };
 
 // NOTE: 数字填充排序——确保 "Ao5" 排在 "Ao12" 前面

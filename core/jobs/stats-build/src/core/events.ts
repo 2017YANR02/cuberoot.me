@@ -193,6 +193,8 @@ export const HEADER_ZH: Record<string, string> = {
   'Moving average': '移动平均',
   'Diff': '差值',
   'Winned weeks': '登顶周数',
+  'Previous': '原纪录',
+  'New': '新纪录',
 };
 
 export function eventZh(name: string): string {
