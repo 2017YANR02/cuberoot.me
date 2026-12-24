@@ -44,7 +44,8 @@ function classify(label, g, base) {
   if (g.coreDenied >= 3 || (unexplained >= 8 && unexplained >= g.browser * 0.08))
     issues.push([
       'browser',
-      n + '有 ' + unexplained + ' 次浏览器请求被拒，核心页 ' + g.coreDenied + ' 次，需检查是否误拦',
+      n + '有 ' + unexplained + ' 次浏览器请求被拒，核心页 ' + g.coreDenied + ' 次'
+        + (g.competition403 ? '，其中比赛资料拒绝 ' + g.competition403 + ' 次，可能需要验证' : '') + '，需检查是否误拦',
     ]);
   if (g.platform429 >= 4)
     issues.push(['platform', n + '主流平台标识出现 ' + g.platform429 + ' 次 403/429，需核查']);
@@ -54,8 +55,10 @@ function classify(label, g, base) {
   if (g.successfulBulk >= 3) issues.push(['leak', n + '已限制的采集标识仍有 ' + g.successfulBulk + ' 次请求成功返回内容']);
   if (g.clusters > 0)
     issues.push(['cluster', n + '疑似批量访问，单组成功打开 ' + g.maxPages + ' 个详情网页，网页响应不能证明已拿到资料']);
-  if (g.maxData > 48)
-    issues.push(['data', n + '疑似批量读取，单组成功请求了 ' + g.maxData + ' 份不同资料']);
+  if (g.distributedData > 48)
+    issues.push(['data', n + '多个来源集中读取，单组成功请求了 ' + g.distributedData + ' 份不同资料']);
+  if (g.singleData > 180)
+    issues.push(['single', n + '单个来源成功请求了 ' + g.singleData + ' 份不同资料，需核对是否为站点构建或批量采集']);
   if (g.total === 0 && base >= 100) issues.push(['stale', n + '过去五分钟未记录任何请求，需检查服务和日志']);
   if (g.total >= 1500 && ((base > 0 && g.total > base * 3 && g.total - base > 1500) || g.total > 18000))
     issues.push(['volume', n + '请求量升至 ' + g.total + ' 次，平时约 ' + (base || '待建立') + (g.burstDenied ? '，其中疑似批量抓取已拦截 ' + g.burstDenied + ' 次详情请求' : '')]);
@@ -100,17 +103,25 @@ function recordRead(groups, s, path, data) {
   const agent = data && direct && desktop.test(s.userAgent)
     ? s.userAgent.replace(/\b\d+\.\d+\.\d+\.\d+\b/g, '#') : s.userAgent;
   const key = (data ? 'data:' : 'page:') + agent;
-  if (!groups.has(key)) groups.set(key, { data: !!data, ips: new Set(), items: new Set() });
+  if (!groups.has(key)) groups.set(key, { data: !!data, ips: new Map(), items: new Set() });
   const group = groups.get(key);
-  group.ips.add(s.clientAddress);
+  if (!group.ips.has(s.clientAddress)) group.ips.set(s.clientAddress, new Set());
+  if (data) group.ips.get(s.clientAddress).add(data);
   group.items.add(data || path);
 }
 
 function summarize(g, groups) {
   for (const b of groups.values()) {
-    if (b.ips.size < 5) continue;
-    if (b.data) g.maxData = Math.max(g.maxData, b.items.size);
-    else {
+    if (b.data) {
+      // Build-time fetches share a generic client name with unrelated servers.
+      // Four incidental requests must not turn a single reader into a swarm.
+      let largest = 0;
+      for (const items of b.ips.values()) largest = Math.max(largest, items.size);
+      g.singleData = Math.max(g.singleData, largest);
+      g.maxData = Math.max(g.maxData, b.items.size);
+      if (b.ips.size >= 5 && largest < b.items.size * 0.9)
+        g.distributedData = Math.max(g.distributedData, b.items.size);
+    } else if (b.ips.size >= 5) {
       g.maxPages = Math.max(g.maxPages, b.items.size);
       if (b.items.size > 48) g.clusters++;
     }
@@ -125,6 +136,7 @@ function recordBrowser(g, s, isCore) {
   // A coincident burst alone cannot explain an unrelated access failure.
   // Keep ambiguous limits and in-site navigation visible for review.
   else if (s.crawl === 'pool' || (s.crawl === 'wave' && (!s.referrer || s.referrer === '-'))) g.burstDenied++;
+  else if (s.status === 403 && /^\/(?:api\/comp\/|stats\/comp\/|v1\/cubing-live(?:-stream)?\/)/.test(s.path)) g.competition403++;
 }
 
 async function scan(host, start, end) {
@@ -140,6 +152,7 @@ async function scan(host, start, end) {
       browser: 0,
       bDenied: 0,
       burstDenied: 0,
+      competition403: 0,
       coreDenied: 0,
       platform429: 0,
       successfulBulk: 0,
@@ -147,6 +160,8 @@ async function scan(host, start, end) {
       poolPages: 0,
       poolOther: 0,
       maxData: 0,
+      singleData: 0,
+      distributedData: 0,
       clusters: 0,
       maxPages: 0,
     },
@@ -415,8 +430,17 @@ if (args.includes('--test')) {
       method: i > 55 ? 'HEAD' : 'GET', clientAddress: String(i%8) };
     recordRead(testData, s, path, dataKey(path, raw));
   }
-  summarize(g, testData);
-  assert.equal(g.maxData, 49);
+  const readers = { maxData: 0, singleData: 0, distributedData: 0 };
+  const mixed = new Map();
+  for (let i = 0; i < 90; i++) {
+    const path = '/v1/alg/sets/333/case' + (i % 86);
+    recordRead(mixed, { userAgent: 'node', clientAddress: String(Math.max(0, i - 85)),
+      status: 200, method: 'GET', path }, path, dataKey(path, path));
+  }
+  summarize(readers, mixed);
+  assert.deepEqual(readers, { maxData: 86, singleData: 86, distributedData: 0 });
+  summarize(readers, testData);
+  assert.equal(readers.distributedData, 49);
   assert.equal(expiryAlert(now + 8 * 86400000, now), null);
   assert.equal(expiryAlert(now + 7 * 86400000, now)[0], 'tokenDue');
   assert.equal(expiryAlert(now, now)[0], 'tokenExpired');
@@ -437,7 +461,8 @@ if (args.includes('--test')) {
     ['platform429', 4, 'platform'],
     ['poolReads', 1, 'pool'],
     ['poolPages', 1, 'pool'],
-    ['maxData', 49, 'data'],
+    ['distributedData', 49, 'data'],
+    ['singleData', 181, 'single'],
     ['successfulBulk', 3, 'leak'],
     ['clusters', 1, 'cluster'],
     ['total', 5000, 'volume'],
