@@ -78,15 +78,17 @@ function sharedLimit(action: 'challenge' | 'rate_limit', limit: number, window: 
 }
 // Two independent ceilings, evaluated before the challenge. A solved challenge,
 // a session cookie or a different IP must never reset either counter.
-const detailOrData = detailPages + '|' + details;
+// The WAF mirrors rule conditions into size-limited project metadata.
+const edgeDetail = detailPages.replace('[a-zA-Z0-9_-]', '[\\w-]');
+const detailOrData = edgeDetail + '|' + details.replace('[A-Za-z0-9_-]', '[\\w-]');
 export const CEILINGS = [
   {
     name: 'Crawl guard - document ceiling', active: true,
     conditionGroup: [{ conditions: [
-      read, { type: 'path', op: 're', value: detailPages },
+      read, { type: 'path', op: 're', value: edgeDetail },
       { type: 'header', key: 'rsc', op: 'nex' },
       { type: 'header', key: 'next-router-prefetch', op: 'nex' },
-      agent(nonPlatform + '.*$'),
+      agent(nonPlatform),
     ] }],
     action: sharedLimit('rate_limit', 48, 300),
   },
@@ -95,7 +97,7 @@ export const CEILINGS = [
     // These headers change the allowance, never disable rate limiting.
     name: 'Crawl guard - detail read ceiling', active: true,
     conditionGroup: [{ conditions: [
-      read, { type: 'path', op: 're', value: detailOrData }, agent(nonPlatform + '.*$'),
+      read, { type: 'path', op: 're', value: detailOrData }, agent(nonPlatform),
     ] }],
     action: sharedLimit('rate_limit', 180, 300),
   },
@@ -132,10 +134,10 @@ export const DISTRIBUTED_RULES = [
   {
     name: 'Crawl guard - detail pages', active: true,
     conditionGroup: [{ conditions: [
-      { type: 'method', op: 'eq', value: 'GET' }, { type: 'path', op: 're', value: detailPages },
+      { type: 'method', op: 'eq', value: 'GET' }, { type: 'path', op: 're', value: edgeDetail },
       { type: 'header', key: 'rsc', op: 'nex' }, { type: 'header', key: 'cookie', op: 'nex' },
       { type: 'header', key: 'next-router-prefetch', op: 'nex' },
-      agent('^Mozilla/(?!.*(?i:bot|spider|crawler|Google|Bing|meta-|Claude|anthropic|Perplexity|ChatGPT|Facebook|WhatsApp|Baidu|Tencent|Yisou|Amazon|Applebot|Qwen)).*(?:Chrome|Firefox|Safari|Edg)/'),
+      agent('^Mozilla/(?!.*(?i:bot|spider|crawler|Google|Bing|meta-|Claude|anthropic|Perplexity|ChatGPT|Facebook|WhatsApp|Baidu|Tencent|Yisou|Amazon|Qwen)).*(Chrome|Firefox|Safari|Edg)/'),
     ] }],
     action: sharedLimit('challenge', 24, 300),
   },

@@ -94,15 +94,21 @@ test('deny the observed pool and keep a separate cross-network budget for direct
  assert.deepEqual(direct.action.mitigate.rateLimit,{keys:['ja4'],action:'rate_limit',limit:12,window:60,algo:'fixed_window'});
 });
 test('enabled limits stay within the measured production metadata budget', () => {
- // Keep the previous 4300 byte guard. The two new branches share the space
- // reclaimed from legacy pattern expansion, verified against WAF v421.
+ // 5293 bytes failed publication despite fitting the old 5300 byte cap.
+ // Bound the six guards to the configuration verified on WAF v437.
  const core = DISTRIBUTED_RULES.map(rule=>({...rule,conditionGroup:rule.conditionGroup.slice(0,1)}));
  assert.ok(Buffer.byteLength(JSON.stringify(core)) <= 4300);
  const bytes = Buffer.byteLength(JSON.stringify([...DISTRIBUTED_RULES,...WAVE_RULES]));
- assert.ok(bytes <= 5300, String(bytes));
+ assert.ok(bytes <= 5248, String(bytes));
 });
 test('hard limits precede the challenge and survive cookies, source rotation and alternate data reads', () => {
  const [, , documents, reads, challenge] = DISTRIBUTED_RULES;
+ for (const path of ['/wca/comp/Winter_Open-2026','/zh/alg/case-2','/recon/3','/timer','/api/comp/access']) {
+   for (const r of [documents, challenge]) {
+     assert.equal(new RegExp(r.conditionGroup[0].conditions.find(c=>c.type==='path').value).test(path),
+       new RegExp(detailPages).test(path));
+   }
+ }
  assert.match(challenge.name, /detail pages/);
  const matches = (rule, path, headers = {}, method = 'GET') => rule.conditionGroup.some(group =>
    group.conditions.every(c => {
