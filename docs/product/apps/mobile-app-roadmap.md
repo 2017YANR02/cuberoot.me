@@ -2,6 +2,10 @@
 
 状态：`ACTIVE`。2026-11-15 按当前源码整理入口；构建、设备、审核与部署仍分别记账。
 
+2026-12-24（洛杉矶时间），上海魔方根科技有限公司 CubeRoot `0ee020931d` 的 [iOS 1.0.10（17，含 Watch）](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/2531d51a-3925-431f-bd50-ec45ec128ccc) 和 [macOS 0.1.6（13）](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/783e2d36-20a3-4bb1-a1eb-269e4dfa7a8f) 已送审，沿用原地区。两端送审预检零阻塞，均已确认 `AFTER_APPROVAL`。待回读审核结果，通过后核验中美公开商店。上版 iOS 1.0.9 与 macOS 0.1.5 均可分发，iOS 中美商店已核实 1.0.9。
+
+[Android 官网和 Google Play 正式轨道](https://github.com/2017YANR02/cuberoot.me/actions/runs/51622244405)已启动，自管式发布关闭。待核对官网签名包、Play 送审、审核和上线。工作台首次保存未确认，需在新版 API 部署后回读补齐。
+
 2026-12-21 19:24（洛杉矶时间），上海魔方根科技有限公司 CubeRoot iOS 1.0.9（构建 16，含 Apple Watch）已提交。[审核单](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/3b86b51e-bac4-4b56-a519-14776c6dad8f)和版本均为 `WAITING_FOR_REVIEW`，发布方式为 `AFTER_APPROVAL`。保留含中国大陆、美国在内的 148 个地区。工作台版本 179 已回读送审节点，排期已达 150 项上限。
 
 - 构建基于 `aecc360594` 和当时本地改动。Apple 云签、字体检查、Mobile 类型检查通过，Apple 处理为 `VALID`，IPA SHA-256 为 `bb4d7a3bb3012d97345890d9a3c2c19c790365a1f531179e3681fe73b490dd71`。送审预检零阻塞，两款订阅缺推广图，关键词与副标题有重复。未安装到真机或通过 TestFlight 验收。
