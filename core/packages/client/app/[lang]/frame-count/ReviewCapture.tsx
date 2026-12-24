@@ -100,8 +100,8 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
   const [warning, setWarning] = useState('');
   const [pendingMark, setPendingMark] = useState<'review-clear' | 'review-unknown'>('review-clear');
   const [attemptMeta, setAttemptMeta] = useState<{ row: ReviewAttempt; competition?: AttemptCompetition } | null>(null);
-  const [selection, setSelection] = useState<ReviewSelection>({ date: '', state: 'pending', issues: [], a6cPenalty: undefined });
-  const [initialSelection, setInitialSelection] = useState<ReviewSelection>({ date: '', state: 'pending', issues: [], a6cPenalty: undefined });
+  const [selection, setSelection] = useState<ReviewSelection>({ date: '', state: 'clear', issues: [], a6cPenalty: undefined });
+  const [initialSelection, setInitialSelection] = useState<ReviewSelection>({ date: '', state: 'clear', issues: [], a6cPenalty: undefined });
   useEffect(() => {
     const rawAttempt = window.frameElement?.getAttribute('data-review-attempt');
     if (rawAttempt) {
@@ -121,11 +121,12 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
       const validIssues = Array.isArray(parsed.issues)
         ? REVIEW_ISSUES.filter(issue => parsed.issues!.includes(issue))
         : [];
-      const validState = parsed.state && REVIEW_STATES.includes(parsed.state) ? parsed.state : 'pending';
+      const validState = parsed.state && REVIEW_STATES.includes(parsed.state) ? parsed.state : 'clear';
       const validA6c = parsed.a6cPenalty === '+2' || parsed.a6cPenalty === 'DNF' ? parsed.a6cPenalty : undefined;
+      const normalizedState = !validIssues.length && validState === 'pending' ? 'clear' : validState;
       const loaded = {
         date: typeof parsed.date === 'string' ? parsed.date : '',
-        state: validState,
+        state: normalizedState,
         issues: validIssues,
         a6cPenalty: validA6c,
       };

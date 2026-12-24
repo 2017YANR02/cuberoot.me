@@ -41,7 +41,7 @@ export default function Overview({ person, records, edit, competitionName, compe
         {tr(states[s])} {records.filter(r => r.state === s).length}</button>)}
     </div>
     <div className="trv-bar">
-      <input type="search" placeholder={t('比赛、日期、条款或备注', 'Competition, date, rule or notes')} value={search} onChange={e => setSearch(e.target.value)} />
+      <input type="search" placeholder={t('比赛、日期、规则或备注', 'Competition, date, rule or notes')} value={search} onChange={e => setSearch(e.target.value)} />
       <select aria-label={t('项目', 'Event')} value={event} onChange={e => setEvent(e.target.value)}>
         <option value="">{t('所有项目', 'All events')}</option>
         {[...new Set(records.map(r => r.eventId))].map(e => <option key={e} value={e}>{eventName(e)}</option>)}

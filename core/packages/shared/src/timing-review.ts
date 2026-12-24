@@ -123,12 +123,14 @@ export interface PhotoSharingStatus {
   viewers: PhotoSharingViewer[];
 }
 // Recipient projection excludes account IDs, original file names, notes and review IDs.
+export type CaptureGroup = 'frames' | 'pages';
 export type GrantedPhoto = ReviewAttempt & {
   subject: string;
   shareId: string;
   size: number;
   mime: Extract<ReviewFile['mime'], `image/${string}`>;
+  captureKind?: CaptureGroup;
 };
 
-export type GrantedMedia = Pick<ReviewFile, 'mime' | 'size'> & { grantId: string; fileId: string };
+export type GrantedMedia = Pick<ReviewFile, 'mime' | 'size'> & { grantId: string; fileId: string; captureKind?: CaptureGroup };
 export type GrantedReview = ReviewAttempt & { subject: string; notes: string; files: GrantedMedia[] };

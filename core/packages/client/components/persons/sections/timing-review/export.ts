@@ -5,8 +5,8 @@ import { type CompetitionName, states, readFile } from './review';
 
 const both = (pair: {zh: string; en: string}) => pair.zh + ' / ' + pair.en;
 const columns = ['WCA ID','日期 / Date','比赛 / Competition','比赛 ID / Competition ID','项目 / Event','轮次 / Round','把次 / Attempt','成绩 / Result',
-  '数帧状态 / Status','判罚项目 / Issues','条款 / Rules','建议判罚 / Suggested penalty','起表帧 / Start','拍表帧 / Stop',
-  'FPS','输入秒数 / Seconds','方法 / Method','观察记录 / Observations'];
+  '数帧状态 / Status','判罚项目 / Issues','规则 / Rules','建议判罚 / Suggested penalty','起表帧 / Start','拍表帧 / Stop',
+  'FPS','输入秒数 / Seconds','方法 / Method','备注 / Notes'];
 export async function exportReviews(format: 'md' | 'xlsx' | 'pdf', person: string, rows: TimingReview[], signal: AbortSignal, competitionName: CompetitionName) {
   const withOutcome = rows.some(r => r.outcome);
   const headers = [...columns, ...(withOutcome ? ['官方结果及来源 / Official outcome and source'] : []), '附件 / Files'];

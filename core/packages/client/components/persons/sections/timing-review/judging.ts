@@ -1,5 +1,6 @@
 import { REVIEW_ISSUES, type A6cPenalty, type ReportFacts, type TimingReview } from '@cuberoot/shared/timing-review';
 import type { Msg } from '@/i18n/tr';
+import { resolveRegulationHref } from '@/lib/regulation-links';
 
 type Issue = TimingReview['issues'][number];
 const phaseByIssue = {
@@ -20,15 +21,12 @@ type Selection = Pick<ReportFacts, 'date' | 'issues' | 'a6cPenalty'>;
 export type ReviewSelection = Selection & { state: TimingReview['state'] };
 
 export function toggleReviewOutcome(row: ReviewSelection, outcome: 'clear' | 'inconclusive'): ReviewSelection {
-  if (row.state === outcome && !row.issues.length) {
-    return { date: row.date, state: 'pending', issues: [], a6cPenalty: undefined };
-  }
   return { date: row.date, state: outcome, issues: [], a6cPenalty: undefined };
 }
 
 export function toggleReviewIssue(row: ReviewSelection, issue: Issue, choice?: A6cPenalty): ReviewSelection {
   const next = toggleIssue(row, issue, choice);
-  return { ...next, state: next.issues.length ? 'suspected' : 'pending' };
+  return { ...next, state: next.issues.length ? 'suspected' : 'clear' };
 }
 
 export const issues = {
@@ -119,6 +117,15 @@ export function toggleIssue(row: Selection, issue: Issue, choice?: A6cPenalty): 
     issues: remove ? issues.filter(i => i !== issue) : active ? issues : [...issues, issue],
     a6cPenalty: issue === 'earlyStop' ? (remove ? undefined : next) : a6cPenalty,
   };
+}
+
+export function ruleHref(code: string, lang: string): string | null {
+  return code ? resolveRegulationHref(`https://www.worldcubeassociation.org/regulations/#${code}`, lang) : null;
+}
+
+export function ruleCodes({ date, issues }: Pick<ReportFacts, 'date' | 'issues'>): string[] {
+  const table = rulesFor(date);
+  return REVIEW_ISSUES.filter(key => issues.includes(key)).map(key => table[key].code).filter(Boolean);
 }
 
 export function summarizeIssues({ date, issues, a6cPenalty }: Selection) {

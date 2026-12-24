@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { isWcaIdFormat } from '@cuberoot/shared/account';
-import { reviewKey, type GrantedMedia, type GrantedPhoto, type ReviewAttempt, type ShareRecipient, type PhotoSharingStatus, type PhotoSharingViewer } from '@cuberoot/shared/timing-review';
+import { reviewKey, type CaptureGroup, type GrantedMedia, type GrantedPhoto, type ReviewAttempt, type ShareRecipient, type PhotoSharingStatus, type PhotoSharingViewer } from '@cuberoot/shared/timing-review';
 import AppLink from '@/components/AppLink';
 import SettingsDialog from '@/components/SettingsDialog';
 import { useFlagData } from '@/hooks/useFlagData';
@@ -12,6 +12,7 @@ import { getRolePreview, useAuthUser } from '@/lib/auth-store';
 import { localizeCompName } from '@/lib/comp-localize';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import SharedFrame from './SharedFrame';
+import CaptureSelect from './CaptureSelect';
 import RecipientPicker from './RecipientPicker';
 import { changePhotoSharing, label, photoSharing, receivedContent, searchRecipients, ReviewError, type CompetitionName } from './review';
 import './review.css';
@@ -197,12 +198,26 @@ function groups(content?: Awaited<ReturnType<typeof receivedContent>>): Group[] 
 
 function SharedContent({ group }: { group: Group }) {
   const t = useT();
+  const [kind, setKind] = useState<CaptureGroup>('frames');
+  const frames = group.files.filter(f => f.captureKind === 'frames');
+  const pages = group.files.filter(f => f.captureKind === 'pages');
+  const others = group.files.filter(f => !f.captureKind);
+  const active: CaptureGroup = kind === 'pages' && pages.length ? 'pages' : frames.length ? 'frames' : 'pages';
+  const shown = active === 'frames' ? frames : pages;
+  const renderFile = (file: GrantedMedia | GrantedPhoto, i: number) => (
+    <div key={'shareId' in file ? file.shareId : file.grantId + file.fileId} className="trv-file">
+      <SharedFrame source={file} alt={(file.mime.startsWith('video/') ? t('视频', 'Video') : t('图片', 'Image')) + ' ' + (i + 1)} />
+    </div>
+  );
   return <>
     {group.notes && <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{group.notes}</div>}
-    {!!group.files.length && <div className="trv-grid">{group.files.map((file, i) =>
-      <div key={'shareId' in file ? file.shareId : file.grantId + file.fileId} className="trv-file">
-        <SharedFrame source={file} alt={(file.mime.startsWith('video/') ? t('视频', 'Video') : t('图片', 'Image')) + ' ' + (i + 1)} />
-      </div>)}</div>}
+    {(frames.length > 0 || pages.length > 0) && (
+      <div className="trv">
+        <CaptureSelect value={active} hasFrames={frames.length > 0} hasPages={pages.length > 0} onChange={setKind} />
+        <div className="trv-grid">{shown.map(renderFile)}</div>
+      </div>
+    )}
+    {!!others.length && <div className="trv-grid">{others.map(renderFile)}</div>}
   </>;
 }
 

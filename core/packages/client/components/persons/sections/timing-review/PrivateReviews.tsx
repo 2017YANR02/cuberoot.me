@@ -1,12 +1,12 @@
 'use client';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { reviewKey, type CountedAttempt, type ReportLine, type TimingReview } from '@cuberoot/shared/timing-review';
 import type { WcaCompetition } from '@/lib/wca-person-api';
 import { localizeCompName } from '@/lib/comp-localize';
 import { useFlagData } from '@/hooks/useFlagData';
 import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
-import { ReviewContext, type ReviewMarker } from './context';
+import { ReviewContext, type ResolvedAttempt, type ReviewMarker } from './context';
 import { summarizeIssues } from './judging';
 import { newEntry, load, loadReport, ReviewImages, type CompetitionName } from './review';
 import ReviewAccess from './ReviewAccess';
@@ -79,43 +79,48 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
     }
     return labels;
   }, [counted.attempts, records, report, needReport, t]);
-  const context = useMemo(() => ({
-    markers,
-    person,
-    canEdit,
-    open: async (attempt: Parameters<typeof newEntry>[0], signal: AbortSignal) => {
-      const key = reviewKey(attempt);
-      const summary = markers.get(key)?.counted;
-      if (!canEdit) {
-        if (summary) view(summary);
-        return;
-      }
-      const rows = records ?? await load(person, signal).catch(error => {
-        if (!summary) throw error;
-        return null;
-      });
-      if (signal.aborted) return;
-      if (!rows) {
-        if (summary) view(summary);
-        return;
-      }
-      if (!records) setRecords(rows);
-      const existing = rows.find(row => reviewKey(row) === key);
-      if (existing) edit(existing);
-      else if (summary) view(summary);
-      else count(newEntry(attempt));
-    },
-  }), [person, records, markers, canEdit]);
-  function update(r: TimingReview, deleted = false) {
+  const update = useCallback((r: TimingReview, deleted = false) => {
     setRevision(n => n + 1);
-    const previous = editor ?? frame;
+    const previous = records?.find(o => reviewKey(o) === reviewKey(r)) ?? editor ?? frame;
     for (const f of previous?.files ?? []) {
       if (deleted || !r.files.some(next => next.id === f.id)) images.forget(f.id);
     }
     setRecords(old => [...(deleted ? [] : [r]), ...(old ?? []).filter(o => reviewKey(o) !== reviewKey(r))]);
     edit(null);
     count(null);
-  }
+  }, [records, editor, frame, images]);
+  const competitionFor = useCallback((compId: string) => compsById.get(compId), [compsById]);
+  const context = useMemo(() => ({
+    markers,
+    person,
+    canEdit,
+    images,
+    competitionFor,
+    update,
+    startFrameCount: (row: TimingReview) => count(row),
+    resolveAttempt: async (attempt: Parameters<typeof newEntry>[0], signal: AbortSignal): Promise<ResolvedAttempt> => {
+      const key = reviewKey(attempt);
+      const summary = markers.get(key)?.counted;
+      if (!canEdit) {
+        if (summary) return { kind: 'details', row: summary };
+        return { kind: 'new' };
+      }
+      const rows = records ?? await load(person, signal).catch(error => {
+        if (!summary) throw error;
+        return null;
+      });
+      if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+      if (!rows) {
+        if (summary) return { kind: 'details', row: summary };
+        return { kind: 'new' };
+      }
+      if (!records) setRecords(rows);
+      const existing = rows.find(row => reviewKey(row) === key);
+      if (existing) return { kind: 'editor', row: existing };
+      if (summary) return { kind: 'details', row: summary };
+      return { kind: 'new' };
+    },
+  }), [person, records, markers, canEdit, images, competitionFor, update]);
   const feedback = failed ? <>
     <span role="alert">{t('无法读取数帧记录，请检查登录状态和服务连接', 'Frame counts unavailable. Check your session and connection.')}</span>
     <button type="button" className="btn-secondary" onClick={() => setRetry(n => n + 1)}>{t('重试', 'Retry')}</button>

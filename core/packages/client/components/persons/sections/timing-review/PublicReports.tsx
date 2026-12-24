@@ -1,14 +1,38 @@
 'use client';
 import { useEffect, useState } from 'react';
-import type { CountedAttempt, PublicReport } from '@cuberoot/shared/timing-review';
+import type { CaptureGroup, CountedAttempt, PublicReport, ScreenshotSlot } from '@cuberoot/shared/timing-review';
 import AppLink from '@/components/AppLink';
 import { apiUrl } from '@/lib/api-base';
 import { getRolePreview, useAuthUser } from '@/lib/auth-store';
 import ReviewAccess, { useReviewAccount } from './ReviewAccess';
 import { readShared } from './review';
 import { useT } from '@/hooks/useT';
+import CaptureSelect from './CaptureSelect';
 import { Judgment, Measurement } from './ReviewResult';
 import './review.css';
+
+function ReportScreenshots({ id, slots }: { id: string; slots: ScreenshotSlot[] }) {
+  const t = useT();
+  const [kind, setKind] = useState<CaptureGroup>('frames');
+  const frames = slots.filter(slot => !slot.startsWith('page-'));
+  const pages = slots.filter(slot => slot.startsWith('page-'));
+  const active: CaptureGroup = kind === 'pages' && pages.length ? 'pages' : frames.length ? 'frames' : 'pages';
+  const shown = active === 'frames' ? frames : pages;
+  return (
+    <div className="trv">
+      <CaptureSelect value={active} hasFrames={frames.length > 0} hasPages={pages.length > 0} onChange={setKind} />
+      <div className="trv-grid">
+        {shown.map(slot => {
+          const src = apiUrl('/v1/timing-reports/image/' + id + '/' + slot);
+          const alt = slot.endsWith('start') ? t('起表帧', 'Start frame') : t('拍表帧', 'Stop frame');
+          return <div className="trv-file" key={slot}>
+            <a href={src} target="_blank" rel="noreferrer"><img src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" /></a>
+          </div>;
+        })}
+      </div>
+    </div>
+  );
+}
 
 export default function PublicReports({ path }: { path: string }) {
   const user = useReviewAccount();
@@ -37,15 +61,7 @@ export function SharedReports({ path, initial }: { path: string; initial?: Count
     {reports.map((row, i) => <div key={i} className="trv">
       <Measurement row={row} />
       {row.reporter && <div>{t('举报人', 'Reporter')} <AppLink href={'/wca/persons/' + row.reporter}>{row.reporter}</AppLink></div>}
-      {row.screenshots && <div className="trv-grid">
-        {row.screenshots.slots.map(slot => {
-          const src = apiUrl('/v1/timing-reports/image/' + row.screenshots!.id + '/' + slot);
-          const alt = slot.endsWith('start') ? t('起表帧', 'Start frame') : t('拍表帧', 'Stop frame');
-          return <div className="trv-file" key={slot}>
-            <a href={src} target="_blank" rel="noreferrer"><img src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" /></a>
-          </div>;
-        })}
-      </div>}
+      {row.screenshots && <ReportScreenshots id={row.screenshots.id} slots={row.screenshots.slots} />}
       {!!row.issues?.length && <Judgment row={row} />}
     </div>)}
   </section>;

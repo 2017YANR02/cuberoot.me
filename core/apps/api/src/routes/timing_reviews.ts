@@ -213,18 +213,28 @@ timingReviewRoutes.get('/timing-photos/inbox', async c => {
   if (scoped && (!person.safeParse(subject).success || !key || !/^[a-zA-Z0-9_-]{1,100}(?:[|][a-zA-Z0-9_-]{1,100}){2}[|](?:[1-9][0-9]?|100)$/.test(key))) {
     return c.json({ error: 'Invalid attempt' }, 400);
   }
+  const captureKindSql = `CASE
+    WHEN ((f->>'name') ~ '^(video-)?(start|stop)-[0-9]+\\.png$' AND (f->>'mime') = 'image/png')
+      OR (NULLIF(f->>'captureId', '') IS NOT NULL AND (
+        ((f->>'name') ~ '^(video-)?(start|stop)-[0-9]+\\.jpg$' AND (f->>'mime') = 'image/jpeg')
+        OR ((f->>'name') ~ '^(video-)?(start|stop)-[0-9]+\\.webp$' AND (f->>'mime') = 'image/webp')
+      ))
+    THEN CASE WHEN (f->>'name') LIKE 'video-%' THEN 'frames' ELSE 'pages' END
+    ELSE NULL
+  END`;
   const filter = scoped ? 'AND r.subject_id=? AND r.attempt_key=?' : '';
   const params = scoped ? [c.get('reviewOwner'), subject!, key!] : [c.get('reviewOwner')];
-  const photos = await query<GrantedPhoto>(`SELECT s.id AS "shareId", r.subject_id AS subject,
+  const photoRows = await query<GrantedPhoto & { captureKind?: 'frames' | 'pages' | null }>(`SELECT s.id AS "shareId", r.subject_id AS subject,
     r.entry->>'compId' AS "compId", r.entry->>'eventId' AS "eventId", r.entry->>'round' AS round,
     (r.entry->>'attempt')::int AS attempt, (r.entry->>'value')::int AS value, r.entry->>'date' AS date,
-    (f->>'size')::int AS size, f->>'mime' AS mime
+    (f->>'size')::int AS size, f->>'mime' AS mime, ${captureKindSql} AS "captureKind"
     FROM timing_photo_shares s
     JOIN timing_review_chunks c ON (c.owner_user_id,c.file_id,c.part)=(s.owner_user_id,s.file_id,0)
     JOIN timing_reviews r ON r.id=c.review_id AND r.owner_user_id=s.owner_user_id
     CROSS JOIN LATERAL jsonb_array_elements(r.entry->'files') WITH ORDINALITY AS files(f,idx)
     WHERE s.viewer_user_id=? AND (f->>'id')::uuid=s.file_id AND f->>'mime' IN ('image/png','image/jpeg','image/webp')
     ${filter} ORDER BY date DESC, subject, r.attempt_key, idx`, params);
+  const photos: GrantedPhoto[] = photoRows.map(({ captureKind, ...row }) => captureKind ? { ...row, captureKind } : row);
   if (c.req.query('ongoing') !== '1') return c.json(photos);
   // Resolve current records at read time, including notes-only reviews. Never send
   // the owner, recipient list, original names, or the rest of the private entry.
@@ -232,8 +242,8 @@ timingReviewRoutes.get('/timing-photos/inbox', async c => {
     r.entry->>'compId' AS "compId", r.entry->>'eventId' AS "eventId", r.entry->>'round' AS round,
     (r.entry->>'attempt')::int AS attempt, (r.entry->>'value')::int AS value, r.entry->>'date' AS date,
     r.entry->>'notes' AS notes,
-    COALESCE((SELECT jsonb_agg(jsonb_build_object('grantId', s.id, 'fileId', f->>'id',
-      'size', f->'size', 'mime', f->>'mime') ORDER BY idx)
+    COALESCE((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('grantId', s.id, 'fileId', f->>'id',
+      'size', f->'size', 'mime', f->>'mime', 'captureKind', ${captureKindSql})) ORDER BY idx)
       FROM jsonb_array_elements(r.entry->'files') WITH ORDINALITY AS files(f,idx)), '[]'::jsonb) AS files
     FROM timing_review_shares s JOIN timing_reviews r ON r.owner_user_id=s.owner_user_id
     WHERE s.viewer_user_id=? AND (jsonb_array_length(r.entry->'files')>0 OR trim(r.entry->>'notes')<>'')

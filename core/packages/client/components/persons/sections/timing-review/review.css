@@ -15,6 +15,21 @@
 .trv-grid:empty { display:none; }
 .wp-tab-body > .trv-bar { margin:0 0 14px; font-size:13px; color:var(--muted-foreground); }
 .trv-bar strong { margin-inline-end:auto; }
+.trv-capture-bar { justify-content:space-between; }
+.trv-capture-select { align-self:center; }
+.trv-capture-select .compact-select-trigger {
+  min-height:36px;
+  padding:6px 14px;
+  border:0;
+  border-radius:999px;
+  background:color-mix(in srgb, var(--foreground) 12%, transparent);
+  color:var(--foreground);
+  font-weight:600;
+}
+.trv-capture-select .compact-select-trigger:hover:not(:disabled) {
+  background:color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+.trv-capture-select .compact-select-arrow { color:currentColor; opacity:.8; }
 .trv-counted > .trv-attempt-meta { margin-inline-end:auto; }
 .trv-open > .trv-attempt-meta { margin-inline-end:auto; }
 .trv-bar > .btn-primary { margin-inline-start:auto; }
@@ -31,12 +46,48 @@
 .trv-remove,.trv [role=alert] { color:var(--destructive); }
 .trv-remove { background:none; border:none; padding:4px 0; }
 .trv-grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); align-items:center; }
+.trv-inline {
+  border-top:1px solid var(--border-default);
+  padding:10px 9px 6px;
+  margin-top:2px;
+}
+.trv-inline-empty {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+.trv-inline .trv-grid {
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:8px;
+}
+.trv-inline .trv-editor-head { justify-content:flex-start; }
 .settings-dialog:has(.trv-editor) { width:min(100%,740px); }
 .settings-dialog:has(.trv-my-reviews) { width:min(100%,960px); }
 .settings-dialog:has(.trv-viewer-dialog) { width:min(100%,440px); }
 .settings-dialog:has(.trv-large) { width:min(100%,1500px); }
 .trv-large img,.trv-file :is(img,video) { display:block; width:100%; border-radius:8px; }
 .trv-thumbnail { padding:0; background:none; border:0; cursor:zoom-in; }
+.trv-file { position:relative; }
+.trv-file .clear-btn.trv-file-remove {
+  top:6px;
+  right:6px;
+  transform:none;
+  width:22px;
+  height:22px;
+  z-index:2;
+  background:color-mix(in srgb, black 62%, transparent);
+  color:white;
+  box-shadow:0 1px 4px color-mix(in srgb, black 35%, transparent);
+  transition:opacity 140ms ease-out, background 140ms ease-out;
+}
+.trv-file .clear-btn.trv-file-remove:hover {
+  background:color-mix(in srgb, black 80%, transparent);
+}
+@media (hover: hover) {
+  .trv-file .clear-btn.trv-file-remove { opacity:0; pointer-events:none; }
+  .trv-file:is(:hover, :focus-within) .clear-btn.trv-file-remove { opacity:1; pointer-events:auto; }
+}
 .trv-file .trv-bar { justify-content:space-between; font-size:12px; }
 .trv-loading { display:flex; align-items:center; gap:8px; min-height:44px; font-variant-numeric:tabular-nums; }
 .trv-loading progress { flex:1; min-width:0; height:6px; }
@@ -75,18 +126,39 @@
 .trv-verdict { flex:1 1 240px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px 16px; font-size:13px; }
 .trv-verdict span,.trv-guide { color:var(--muted-foreground); }
 .trv-verdict strong { margin-inline-start:6px; font-size:14px; color:var(--foreground); overflow-wrap:anywhere; }
+.trv-editor-head { display:inline-flex; flex-wrap:wrap; align-items:center; gap:10px 12px; min-width:0; }
+.trv-verdict-badge {
+  display:inline-flex;
+  align-items:baseline;
+  gap:6px;
+  padding:5px 14px;
+  border-radius:999px;
+  background:var(--muted);
+  color:var(--foreground);
+  font-size:13px;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.trv-verdict-badge strong { margin-inline-end:0; font-size:16px; font-weight:700; }
+.trv-verdict-badge[data-severity=penalty] {
+  background:var(--accent-soft);
+  color:var(--accent);
+  box-shadow:inset 0 0 0 1px var(--accent);
+}
+.trv-verdict-badge[data-severity=dnf] {
+  background:color-mix(in srgb, var(--destructive) 16%, transparent);
+  color:var(--destructive);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--destructive) 55%, transparent);
+}
 .trv-guide { font-size:13px; line-height:1.55; }
 .trv-guide summary { width:fit-content; }
 .trv-guide div { display:grid; gap:8px; padding-top:8px; }
 .trv-guide section { display:grid; gap:6px; }
 .trv-guide p { margin:0; }
 .trv-guide strong { color:var(--foreground); margin-inline-end:4px; }
-.trv-file .trv-bar > a.btn-secondary { margin-inline-start:auto; padding:5px 12px; text-decoration:none; }
 .trv fieldset > small { color:var(--muted-foreground); }
 .trv-publish { gap:8px; }
 .trv-publish small,.trv-report small { color:var(--muted-foreground); font-size:13px; }
-.trv-submit-report { margin-inline-start:auto; }
-.trv-report { margin-bottom:16px; }
 .trv-report-actions { display:flex; justify-content:flex-start; }
 .trv-report pre { max-height:44vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; font:inherit; font-variant-numeric:tabular-nums; }
 .trv-preview-heading { display:flex; align-items:center; justify-content:space-between; flex:1 1 auto; min-width:0; gap:12px; }
@@ -99,7 +171,7 @@
 .trv-access { padding-block:18px; justify-items:start; }
 .trv-access > strong,.trv-report .trv-bar > strong { font-size:18px; }
 .trv-access .btn-primary { margin-inline-start:0; }
-.trv-report { gap:10px; border-bottom:1px solid var(--border-default); padding-bottom:18px; margin-block:18px; }
+.trv-report { gap:10px; border-bottom:1px solid var(--border-default); padding-bottom:18px; margin:0 0 18px; }
 .trv-report-scroll { overflow:auto; max-height:48vh; }
 .trv-item.trv-counted { padding-block:11px; flex-wrap:wrap; gap:6px 14px; font-variant-numeric:tabular-nums; }
 .trv-counted > :last-child { min-width:6em; text-align:center; }
@@ -110,6 +182,17 @@
 .trv-report tbody th { background:var(--muted); }
 .trv-report tbody td { border-bottom:1px solid var(--border-default); }
 .trv-report td strong { color:var(--accent); }
+.trv-rule-link {
+  color:inherit;
+  font-weight:700;
+  text-decoration:underline;
+  text-decoration-color:color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset:3px;
+}
+.trv-rule-link:is(:hover, :focus-visible) {
+  color:var(--accent);
+  text-decoration-color:currentColor;
+}
 .trv-report time { margin-inline-start:auto; }
 .trv-report summary { width:fit-content; font-size:13px; }
 .trv-report pre { padding-block-start:12px; }

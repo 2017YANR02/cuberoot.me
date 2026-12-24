@@ -5,9 +5,91 @@
   gap: 8px 12px;
 }
 
+.trv-penalty-picker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.trv-penalty-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 6px 10px 6px 14px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.trv-penalty-chip-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trv-penalty-chip-code {
+  opacity: .85;
+}
+
+.trv-penalty-chip-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 2px;
+}
+
+.trv-penalty-chip-link:is(:hover, :focus-visible) {
+  opacity: 1;
+  text-decoration-color: currentColor;
+}
+
+.trv-penalty-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  padding: 3px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: currentColor;
+  opacity: .72;
+  cursor: pointer;
+}
+
+.trv-penalty-chip-remove:hover:not(:disabled),
+.trv-penalty-chip-remove:focus-visible {
+  background: transparent;
+  opacity: 1;
+}
+
+.trv-penalty-chip-remove:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
 .trv-penalty-select {
   max-width: 100%;
   align-self: center;
+}
+
+.trv-penalty-row > .trv-verdict {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  justify-content: flex-end;
 }
 
 .trv-penalty-select .compact-select-trigger {
@@ -31,14 +113,20 @@
   cursor: not-allowed;
 }
 
-.trv-penalty-select.has-selection .compact-select-trigger {
-  background: var(--accent-soft);
-  color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+.trv-penalty-select.is-add .compact-select-trigger {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
 }
 
-.trv-penalty-select.has-selection .compact-select-trigger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+.trv-penalty-select.is-add .compact-select-current {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .trv-penalty-select.is-clear .compact-select-trigger {

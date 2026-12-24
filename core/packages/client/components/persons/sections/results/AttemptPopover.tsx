@@ -167,6 +167,7 @@ const videoAddBtnStyle: CSSProperties = {
 };
 
 const PublicReports = lazy(() => import('../timing-review/PublicReports'));
+const InlineAttemptReview = lazy(() => import('../timing-review/InlineReview'));
 
 interface AttemptPopoverProps {
   reviewTarget?: Omit<ReviewAttempt, 'eventId' | 'value'> & { personId: string; marker?: ReviewMarker };
@@ -255,21 +256,15 @@ function AttemptPopoverBody({
   const review = useContext(ReviewContext);
   const reportPath = reviewTarget && [reviewTarget.personId, reviewTarget.compId, eventId, reviewTarget.round, reviewTarget.attempt]
     .map(encodeURIComponent).join('/');
-  const reviewRequest = useRef<AbortController | null>(null);
-  const [reviewState, setReviewState] = useState<'idle' | 'loading' | 'failed'>('idle');
-  useEffect(() => () => reviewRequest.current?.abort(), []);
-  async function openReview() {
-    if (!reviewTarget || !review?.open || review.person !== reviewTarget.personId || reviewState === 'loading') return;
-    const { compId, round, attempt, date } = reviewTarget;
-    const { signal } = reviewRequest.current = new AbortController();
-    setReviewState('loading');
-    try {
-      await review.open({ compId, eventId, round, attempt, date, value }, signal);
-      if (!signal.aborted) onClose();
-    } catch {
-      if (!signal.aborted) setReviewState('failed');
-    }
-  }
+  const reviewDirtyRef = useRef(false);
+  const reviewZoomRef = useRef(false);
+  const setReviewDirty = useCallback((d: boolean) => { reviewDirtyRef.current = d; }, []);
+  const setReviewZoom = useCallback((z: boolean) => { reviewZoomRef.current = z; }, []);
+  const requestClose = useCallback(() => {
+    if (reviewZoomRef.current) return;
+    if (reviewDirtyRef.current && !window.confirm(tr({ zh: '放弃未保存的更改？', en: 'Discard unsaved changes?' }))) return;
+    onClose();
+  }, [onClose]);
   const communityDisabled = useInstalledCommunityDisabled();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const playerRef = useRef<any>(null);
@@ -318,10 +313,10 @@ function AttemptPopoverBody({
   }, [reconId]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') requestClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [requestClose]);
 
   const addVideo = async () => {
     const u = vidInput.trim();
@@ -367,10 +362,10 @@ function AttemptPopoverBody({
 
   return createPortal(
     <>
-      <div style={backdropStyle} onClick={onClose} />
+      <div style={backdropStyle} onClick={requestClose} />
       <div data-site-surface="popover" data-af-glass-optics="frosted" style={boxStyle} role="dialog" onClick={(e) => e.stopPropagation()}>
         <div data-site-surface="heading" style={closeBarStyle}>
-          <button type="button" style={closeBtnStyle} onClick={onClose} aria-label={tr({ zh: '关闭', en: 'Close' })}>
+          <button type="button" style={closeBtnStyle} onClick={requestClose} aria-label={tr({ zh: '关闭', en: 'Close' })}>
             <X size={16} />
           </button>
         </div>
@@ -540,19 +535,20 @@ function AttemptPopoverBody({
           </button>
         )}
         {reviewTarget && review && (review.canEdit || reviewTarget.marker?.counted) && review.person === reviewTarget.personId && (
-          <button type="button" className="wp-att-menu-action" style={actionStyle}
-            disabled={busy || reviewState === 'loading'} onClick={openReview}>
-            <span>{reviewState === 'loading' ? tr({ zh: '正在读取数帧记录…', en: 'Loading frame count…' })
-              : reviewState === 'failed' ? tr({ zh: '数帧记录读取失败，点击重试', en: 'Could not load frame count. Retry' })
-              : tr({ zh: '数帧', en: 'Count frames' })}</span>
-            {reviewTarget.marker && <small className="trv-marker-label">
-              {reviewTarget.marker.clear && <span className="trv-clear-label">{reviewTarget.marker.clear}</span>}
-              {reviewTarget.marker.unknown && <span className="trv-unknown">? {reviewTarget.marker.unknown}</span>}
-              {reviewTarget.marker.issue ?? (reviewTarget.marker.counted && !reviewTarget.marker.clear && !reviewTarget.marker.unknown
-                ? tr({ zh: '已数帧', en: 'Counted' }) : null)}
-            </small>}
-            <ChevronRight size={15} style={{ flexShrink: 0, opacity: 0.55 }} />
-          </button>
+          <Suspense fallback={
+            <section className="trv trv-inline" aria-label={tr({ zh: '数帧', en: 'Frame count' })}>
+              <small role="status">{tr({ zh: '正在读取数帧记录…', en: 'Loading frame count…' })}</small>
+            </section>
+          }>
+            <InlineAttemptReview
+              attempt={{ compId: reviewTarget.compId, eventId, round: reviewTarget.round, attempt: reviewTarget.attempt, date: reviewTarget.date, value }}
+              marker={reviewTarget.marker}
+              reportPath={reportPath ?? ''}
+              close={onClose}
+              onDirtyChange={setReviewDirty}
+              onZoomChange={setReviewZoom}
+            />
+          </Suspense>
         )}
       </div>
     </>,

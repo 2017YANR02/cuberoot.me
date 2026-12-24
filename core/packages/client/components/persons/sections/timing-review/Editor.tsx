@@ -8,7 +8,8 @@ import type { WcaCompetition } from '@/lib/wca-person-api';
 import { AttemptHeading, Measurement, Judgment } from './ReviewResult';
 import { summarizeIssues } from './judging';
 import BoolToggle from '@/components/BoolToggle';
-import { compressImage } from '@/lib/image-compression';
+import { ClearButton } from '@/components/ClearButton';
+import CaptureSelect from './CaptureSelect';
 import { useT } from '@/hooks/useT';
 import { type ReviewImages, readFile, save, remove, ReviewError } from './review';
 
@@ -23,13 +24,12 @@ function mediaGroup(file: Media) {
   return 'mime' in file && isReviewCapture(file) ? 'pages' : 'pictures';
 }
 
-function Preview({ imageCache, file, discard, enlarge, register, phone }: {
-  imageCache: ReviewImages; file: Media; register: (file: Media, url: string) => void; discard: () => void; enlarge: () => void; phone: boolean;
+function Preview({ imageCache, file, discard, enlarge, register }: {
+  imageCache: ReviewImages; file: Media; register: (file: Media, url: string) => void; discard: () => void; enlarge: () => void;
 }) {
   const t = useT();
   const [blob, setBlob] = useState<Blob | null>(null);
-  const [preview, setPreview] = useState<{ url: string; phone: boolean }>();
-  const url = preview?.phone === phone ? preview.url : '';
+  const [url, setUrl] = useState('');
   const [percent, progress] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -53,38 +53,38 @@ function Preview({ imageCache, file, discard, enlarge, register, phone }: {
   }, [file, show, clean, image, imageCache, attempt]);
   useEffect(() => {
     if (!blob) return;
-    let active = true;
-    let href = '';
     setFailed(false);
-    setPreview(undefined);
-    const source = phone ? compressImage(blob, { maxEdge: 1280, quality: 0.72, format: 'image/jpeg' }) : Promise.resolve(blob);
-    source.then(data => {
-      if (!active) return;
-      href = URL.createObjectURL(data);
-      setPreview({ url: href, phone });
-      if (image) register(file, href);
-    }).catch(() => { if (active) setFailed(true); });
+    const href = URL.createObjectURL(blob);
+    setUrl(href);
+    if (image) register(file, href);
     return () => {
-      active = false;
-      if (href) URL.revokeObjectURL(href);
+      URL.revokeObjectURL(href);
+      setUrl('');
       if (image) register(file, '');
     };
-  }, [blob, file, image, phone, register]);
+  }, [blob, file, image, register]);
   return <div className="trv-file">
     {url ? image ? <button type="button" className="trv-thumbnail" onClick={enlarge} aria-label={t('查看大图', 'Enlarge image')}>
       <img src={url} alt={caption} /></button> : <video controls preload="metadata" src={url} />
       : !show ? <button className="btn-secondary" type="button" onClick={() => setShow(true)}>{t('查看视频', 'Load video')}</button>
         : <MediaProgress percent={percent} label={caption} failed={failed}
           retry={() => { setBlob(null); setFailed(false); progress(0); setAttempt(n => n + 1); }} />}
-    <div className="trv-bar"><span>{caption}</span>
-      {clean && url && frame && <a href={url} download={frame[2] + (phone ? '.jpg' : '.' + frame[4])} className="btn-secondary">
-        {t('下载纯画面', 'Download frame')}</a>}
-      <button className="trv-remove" type="button" onClick={discard}>{t('移除', 'Remove')}</button></div>
+    <ClearButton className="trv-file-remove touch-target" ariaLabel={t('移除', 'Remove')} onClick={discard} />
+    {!frame && <div className="trv-bar"><span>{caption}</span></div>}
   </div>;
 }
 
-export default function Editor({ imageCache, person, initial, close, update, count, competition }: {
-  imageCache: ReviewImages; competition?: Pick<WcaCompetition, 'name' | 'country_iso2' | 'start_date'>; person: string; initial: TimingReview; close: () => void; update: (r: TimingReview, deleted?: boolean) => void; count: () => void;
+export default function Editor({ imageCache, person, initial, close, update, count, competition, inline = false, onDirtyChange, onZoomChange }: {
+  imageCache: ReviewImages;
+  competition?: Pick<WcaCompetition, 'name' | 'country_iso2' | 'start_date'>;
+  person: string;
+  initial: TimingReview;
+  close: () => void;
+  update: (r: TimingReview, deleted?: boolean) => void;
+  count: () => void;
+  inline?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
+  onZoomChange?: (zoomed: boolean) => void;
 }) {
   const t = useT();
   const [row, set] = useState(initial);
@@ -101,17 +101,10 @@ export default function Editor({ imageCache, person, initial, close, update, cou
   const changed = named !== !!initial.publication?.reporter || screenshots !== !!initial.publication?.screenshots;
   const dirty = changed || initial !== row || !!files.length;
   const saveHintId = useId();
-  const saveHint = deleting ? t('请先取消删除，再保存', 'Cancel deletion before saving.')
-    : !initial.version || dirty ? ''
-    : row.issues.length || row.state === 'clear' || row.state === 'inconclusive' ? t('已保存，暂无更改', 'Saved. No changes to save.')
-    : t('暂无更改。选择上方判罚或修改观察记录后可保存。', 'No changes. Select a penalty above or edit your observations to save.');
-  const publishHint = !row.value ? t('缺少成绩', 'Missing result')
-    : row.state === 'clear' ? t('已标记正常，无法举报', 'Marked normal')
-    : row.start == null || row.end == null ? t('请先数帧', 'Set start and stop frames')
-    : !row.issues.length ? t('请先在上方选择至少一项判罚', 'Select at least one penalty above') : '';
-  async function submit(deletion = false, report = false) {
-    const publicationAction: PublicationAction | undefined = report ? { action: 'publish', named, screenshots }
-      : !changed ? undefined : named || screenshots ? { action: 'visibility', named, screenshots } : { action: 'withdraw' };
+  const saveHint = deleting ? t('请先取消删除，再保存', 'Cancel deletion before saving.') : '';
+  async function submit(deletion = false) {
+    const publicationAction: PublicationAction | undefined = !changed ? undefined
+      : named || screenshots ? { action: 'visibility', named, screenshots } : { action: 'withdraw' };
     if (saving) return;
     setError('');
     setSaving(true);
@@ -130,11 +123,23 @@ export default function Editor({ imageCache, person, initial, close, update, cou
     }
   }
   const [zoom, setZoom] = useState<Media | null>(null);
-  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => { onDirtyChange?.(false); };
+  }, [dirty, onDirtyChange]);
+  useEffect(() => {
+    onZoomChange?.(!!zoom);
+    return () => { onZoomChange?.(false); };
+  }, [zoom, onZoomChange]);
+  const [captureKind, setCaptureKind] = useState<'frames' | 'pages'>('frames');
   const clean = row.files.filter(isVideoFrame);
   const media: Media[] = [...row.files, ...files];
+  const pages = media.filter(file => mediaGroup(file) === 'pages');
+  const activeCapture: 'frames' | 'pages' = captureKind === 'pages' && pages.length
+    ? 'pages'
+    : clean.length ? 'frames' : 'pages';
+  const activeCaptures = activeCapture === 'frames' ? clean : pages;
   const headings = {
-    pages: t('整页截图和附件', 'Page captures and attachments'),
     pictures: t('补充图片', 'Additional images'),
     videos: t('视频', 'Videos'),
   };
@@ -152,22 +157,29 @@ export default function Editor({ imageCache, person, initial, close, update, cou
     });
   }, []);
   const preview = (f: Media) => <Preview key={'id' in f ? f.id : files.indexOf(f) + f.name}
-    imageCache={imageCache} file={f} phone={isVideoFrame(f) && phone} register={register} enlarge={() => setZoom(f)} discard={() => {
+    imageCache={imageCache} file={f} register={register} enlarge={() => setZoom(f)} discard={() => {
       if ('id' in f && isReviewCapture(f)) setScreenshots(false);
       if ('id' in f) set({ ...row, files: row.files.filter(item => item !== f) });
       else setFiles(files.filter(item => item !== f));
     }} />;
   const title = t('数帧', 'Frame count');
-  return <SettingsDialog label={zoom ? zoom.name : title}
-    heading={zoom ? true : <button className="btn-secondary" type="button" disabled={dirty || saving} onClick={count}>
-      {t('开始数帧', 'Count frames')}
-    </button>}
-    panelClassName={zoom ? 'trv-large' : 'trv-editor'} dismissDisabled={saving} onClose={close}
-    onBeforeClose={() => {
-      if (zoom) { setZoom(null); return false; }
-      return !saving && (!dirty || window.confirm(t('放弃未保存的更改？', 'Discard unsaved changes?')));
-    }}>
-    {zoom && <div className="trv">
+  const recommendation = row.issues.length ? (row.recommendation || summarizeIssues(row).recommendation) : '';
+  const editorHead = (
+    <div className="trv-editor-head">
+      <button className="btn-secondary" type="button" disabled={dirty || saving} onClick={count}>
+        {t('开始数帧', 'Count frames')}
+      </button>
+      {row.issues.length > 0 && (
+        <div className="trv-verdict-badge" role="status" aria-atomic="true"
+          data-severity={recommendation === 'DNF' ? 'dnf' : recommendation ? 'penalty' : 'tbd'}>
+          <span>{t('建议判罚', 'Suggested penalty')}</span>
+          <strong>{recommendation || t('待定', 'TBD')}</strong>
+        </div>
+      )}
+    </div>
+  );
+  const zoomContent = zoom && (
+    <div className="trv">
       <div className="trv-bar">
         <button type="button" className="btn-secondary" onClick={() => setZoom(null)}>{t('返回记录', 'Back to review')}</button>
         <strong>{index + 1} / {images.length}</strong>
@@ -175,21 +187,30 @@ export default function Editor({ imageCache, person, initial, close, update, cou
         <button type="button" className="btn-secondary" disabled={!urls.has(images[index+1])} onClick={() => setZoom(images[index+1])}>{t('下一张', 'Next')}</button>
       </div>
       {largeUrl && <img src={largeUrl} alt={zoom.name} />}
-    </div>}
-    <div hidden={!!zoom}>
-    <form className="trv" autoComplete="off" onSubmit={e => { e.preventDefault(); if (!saveHint) void submit(); }}>
+    </div>
+  );
+  const formContent = (
+    <form className="trv" autoComplete="off" onSubmit={e => {
+      e.preventDefault();
+      if (saveHint) return;
+      if (initial.version > 0 && !dirty) { close(); return; }
+      void submit();
+    }}>
       <fieldset disabled={saving}>
-        <AttemptHeading row={row} competition={competition} />
+        {!inline && <AttemptHeading row={row} competition={competition} />}
         <Measurement row={row} showState={false} />
-        {!!clean.length && <>
-          <div className="trv-bar">
-            <strong>{t('纯画面', 'Video frames')}</strong>
-            <span>{phone ? t('JPEG 长边最多 1280 像素', 'JPEG up to 1280 px') : clean[0].mime === 'image/webp' ? 'WebP' : clean[0].mime === 'image/jpeg' ? 'JPEG' : 'PNG'}</span>
-            <BoolToggle label={t('手机画质', 'Phone quality')} value={phone} onChange={setPhone} />
+        {(clean.length > 0 || pages.length > 0) && (
+          <div className="trv">
+            <CaptureSelect
+              value={activeCapture}
+              hasFrames={clean.length > 0}
+              hasPages={pages.length > 0}
+              onChange={setCaptureKind}
+            />
+            <div className="trv-grid">{activeCaptures.map(preview)}</div>
           </div>
-          <div className="trv-grid">{clean.map(preview)}</div>
-        </>}
-        {(['pages', 'pictures', 'videos'] as const).map(kind => {
+        )}
+        {(['pictures', 'videos'] as const).map(kind => {
           const items = media.filter(file => mediaGroup(file) === kind);
           return items.length > 0 && <div className="trv" key={kind}>
             <strong>{headings[kind]}</strong>
@@ -212,21 +233,19 @@ export default function Editor({ imageCache, person, initial, close, update, cou
               setError('');
             }
           }} /></label>
-        <Judgment row={row} onChange={selection => {
-          set({ ...row, ...selection, ...summarizeIssues(selection) });
-        }} />
-        <label>{t('观察记录', 'Observations')}
+        <label>{t('备注', 'Notes')}
           <textarea rows={3} maxLength={10000} value={row.notes} onChange={e => {
             set({ ...row, notes: e.target.value });
           }} />
         </label>
-        <section className="trv trv-publish" aria-label={t('举报', 'Report')}>
+        <Judgment row={row} onChange={selection => {
+          set({ ...row, ...selection, ...summarizeIssues(selection) });
+        }} />
+        <section className="trv trv-publish" aria-label={t('公开设置', 'Visibility')}>
           <div className="trv-bar">
             <BoolToggle label={t('公开我的信息', 'Show my info')} value={named} onChange={setNamed} />
             <BoolToggle label={t('公开视频截图', 'Show video screenshots')} value={screenshots}
               disabled={!hasScreenshots} onChange={setScreenshots} />
-            {!publishHint && <button type="button" className="btn-secondary trv-submit-report" disabled={deleting}
-              onClick={() => void submit(false, true)}>{t('提交举报', 'Submit report')}</button>}
           </div>
         </section>
         {error && <span role="alert">{error}</span>}
@@ -241,6 +260,30 @@ export default function Editor({ imageCache, person, initial, close, update, cou
         </div>
       </fieldset>
     </form>
-    </div>
-  </SettingsDialog>;
+  );
+  if (inline) {
+    return (
+      <section className="trv trv-inline" aria-label={title}>
+        {editorHead}
+        {formContent}
+        {zoom && (
+          <SettingsDialog label={zoom.name} heading panelClassName="trv-large" onClose={() => setZoom(null)}>
+            {zoomContent}
+          </SettingsDialog>
+        )}
+      </section>
+    );
+  }
+  return (
+    <SettingsDialog label={zoom ? zoom.name : title}
+      heading={zoom ? true : editorHead}
+      panelClassName={zoom ? 'trv-large' : 'trv-editor'} dismissDisabled={saving} onClose={close}
+      onBeforeClose={() => {
+        if (zoom) { setZoom(null); return false; }
+        return !saving && (!dirty || window.confirm(t('放弃未保存的更改？', 'Discard unsaved changes?')));
+      }}>
+      {zoomContent}
+      <div hidden={!!zoom}>{formContent}</div>
+    </SettingsDialog>
+  );
 }

@@ -90,7 +90,7 @@ export default function MyReviewsPanel() {
       <div className="trv-bar">
         <input
           type="search"
-          placeholder={t('选手、比赛、日期、条款或备注', 'Competitor, competition, date, rule or notes')}
+          placeholder={t('选手、比赛、日期、规则或备注', 'Competitor, competition, date, rule or notes')}
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
