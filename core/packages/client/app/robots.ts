@@ -59,6 +59,7 @@ const BULK_CRAWLERS = [
   'ScrapyBot', 'MauiBot', 'magpie-crawler', 'ia_archiver', 'ZoominfoBot',
   'MegaIndex', 'SeobilityBot', 'SiteCheckerBot', 'SEOdiver', 'SISTRIX',
   'serpstatbot', 'LinkpadBot', 'TurnitinBot', 'webdatacommons',
+  'archive.org_bot', 'IrisBot', 'Reflectionbot',
 ];
 
 // Served at /robots.txt.

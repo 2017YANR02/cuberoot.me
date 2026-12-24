@@ -23,7 +23,7 @@ const labels = { www: '阿里云主站', next: '阿里云直连', api: '数据�
 const allowed =
   /\b(?:Googlebot|Google-InspectionTool|GoogleOther|AdsBot-Google|Mediapartners-Google|Google-Read-Aloud|Google-Extended|bingbot|BingPreview|adidxbot|msnbot|MicrosoftPreview|Applebot|Amazonbot|DuckDuckBot|DuckAssistBot|PetalBot|YandexBot)\b|\b(?:GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-User|Claude-SearchBot|Claude-Web|anthropic-ai|PerplexityBot|Perplexity-User|meta-webindexer|meta-externalagent|meta-externalfetcher|FacebookBot|facebookexternalhit|Facebot|WhatsApp)\b|\b(?:Bytespider|TikTokSpider|Baiduspider|BaiduSpiderRender|BaiduSpiderGPT|Sogou web spider|Sogou inst spider|TencentTraveler|TencentBot|QQBot|AlibabaBot|AliyunBot|YisouSpider|QwenBot|QuarkSpider|DingTalkBot|WeChatBot|WeixinBot)\b|\b(?:Twitterbot|Slackbot|Discordbot|LinkedInBot|TelegramBot|SkypeUriPreview|UptimeRobot|StatusCake|Pingdom|BetterStack|GoogleAssociationService|Chrome Privacy Preserving Prefetch Proxy)\b/i;
 const blocked =
-  /\b(?:ExaSearchBot|Exabot|ExaCrawler|CCBot|Diffbot|ImagesiftBot|Omgilibot|Timpibot|ShapBot|BrightBot|Barkrowler|SERankingBacklinksBot|seranking-backlinks|AhrefsBot|AhrefsSiteAudit|SemrushBot|SiteAuditBot|MJ12bot|DotBot|DataForSeoBot|BLEXBot|SeekportBot|FirecrawlAgent|CrawlingAgent|Webzio-Extended|ScrapyBot|MauiBot|magpie-crawler|ia_archiver|ZoominfoBot|MegaIndex|SeobilityBot|SiteCheckerBot|SEOdiver|SISTRIX|serpstatbot|LinkpadBot|TurnitinBot|webdatacommons)\b/i;
+  /\b(?:ExaSearchBot|Exabot|ExaCrawler|CCBot|Diffbot|ImagesiftBot|Omgilibot|Timpibot|ShapBot|BrightBot|Barkrowler|SERankingBacklinksBot|seranking-backlinks|AhrefsBot|AhrefsSiteAudit|SemrushBot|SiteAuditBot|MJ12bot|DotBot|DataForSeoBot|BLEXBot|SeekportBot|FirecrawlAgent|CrawlingAgent|Webzio-Extended|ScrapyBot|MauiBot|magpie-crawler|ia_archiver|ZoominfoBot|MegaIndex|SeobilityBot|SiteCheckerBot|SEOdiver|SISTRIX|serpstatbot|LinkpadBot|TurnitinBot|webdatacommons|archive\.org_bot|IrisBot|Reflectionbot)\b/i;
 const browser = /^Mozilla\/.*(?:Chrome|Safari|Firefox|Edg)\//i;
 const crawler =
   /bot\b|spider|crawler|scraper|webindexer|ChatGPT|Claude|meta-|facebookexternalhit|anthropic|Google|Bing|Perplexity/i;
@@ -46,6 +46,7 @@ function classify(label, g, base) {
     ]);
   if (g.platform429 >= 4)
     issues.push(['platform', n + '主流平台标识出现 ' + g.platform429 + ' 次 403/429，需核查']);
+  if (g.poolReads > 0) issues.push(['pool', n + '已限制的分布式来源仍成功读取 ' + g.poolReads + ' 次详情数据']);
   if (g.successfulBulk >= 3) issues.push(['leak', n + '已限制的采集标识仍有 ' + g.successfulBulk + ' 次成功读取']);
   if (g.clusters > 0)
     issues.push(['cluster', n + '疑似批量抓取，单组成功访问 ' + g.maxPages + ' 个详情页，已排除网页预加载']);
@@ -71,7 +72,7 @@ function recordRead(groups, s, path) {
   const burst = group.bursts.get(stamp);
   burst.ips.add(s.clientAddress);
   burst.pages.add(path);
-  if (s.status === 429 && browser.test(key)) burst.denied++;
+  if ((s.status === 429 || s.status === 403) && browser.test(key)) burst.denied++;
 }
 
 function summarize(g, groups) {
@@ -101,6 +102,7 @@ async function scan(host, start, end) {
       coreDenied: 0,
       platform429: 0,
       successfulBulk: 0,
+      poolReads: 0,
       clusters: 0,
       maxPages: 0,
     },
@@ -139,6 +141,9 @@ async function scan(host, start, end) {
       )
         g.platform429++;
       if (status >= 200 && status < 300 && p !== '/robots.txt' && blocked.test(ua)) g.successfulBulk++;
+      if (status >= 200 && status < 300 && /^39\.101\.(88|9[2-5])\./.test(s.clientAddress)
+          && /^Mozilla\/5\.0 \((Windows NT [\d.; Winx]+|X11; Linux x86_64)\) AppleWebKit\/[\d.]+ \(KHTML, like Gecko\) Chrome\/[\d.]+ Safari\/[\d.]+$/.test(ua)
+          && (detail.test(p) || /^\/(api\/comp\/(?!access\/?$)|v1\/(wca|contests|competition-info|recon|alg|comp)(\/|$))/.test(p))) g.poolReads++;
       if (host === 'api') {
         if (
           /^\/v1\/(?:timer|nav|alg|wca)(?:\/|$)/.test(p) &&
@@ -187,6 +192,49 @@ async function scan(host, start, end) {
 // Alternate verified Vercel edge/anycast IPs across distinct prefixes.
 // Avoid lookup('vercel.com'): Aliyun DNS can route it to a proxy that resets SNI=api.vercel.com.
 const vercelFallbackHosts = ['64.29.17.1', '216.198.79.1', '64.239.109.1'];
+
+function validProtection(x) {
+  const idx = x.rules.findIndex((r) => r.active && r.action?.mitigate?.action === 'bypass');
+  const names = ['Pool reads', 'Crawl guard - bulk indexers', 'Crawl guard - other readers',
+    'Crawl guard - document ceiling', 'Crawl guard - detail read ceiling', 'Crawl guard - detail pages'];
+  const limits = [null, null, 12, 48, 180, 24];
+  let last = -1;
+  return !!x.firewallEnabled &&
+    names.every((name, i) => {
+      const pos = x.rules.findIndex((r) => r.name === name);
+      const r = x.rules[pos],
+        m = r?.action?.mitigate;
+      if (pos <= last || (idx >= 0 && pos >= idx)) return false;
+      if (name === 'Crawl guard - bulk indexers' && !r.conditionGroup?.some(g => g.conditions.some(c =>
+          c.type === 'user_agent' && c.op === 're' && !c.neg &&
+          ['IrisBot', 'Reflectionbot', 'archive\\.org_bot'].every(t => String(c.value).includes(t))))) return false;
+      if (name === 'Crawl guard - other readers' && !r.conditionGroup?.some(g => ['referer', 'rsc'].every(key =>
+          g.conditions.some(c => c.type === 'header' && c.key === key && c.op === 'nex' && !c.neg))
+          && g.conditions.some(c => c.type === 'path' && c.op === 're' && !c.neg && c.value.includes('persons'))
+          && g.conditions.some(c => c.type === 'user_agent' && c.op === 're' && !c.neg && c.value.includes('Chrome'))
+          && !g.conditions.some(c => c.type === 'ip_address'))) return false;
+      if (name === 'Pool reads') {
+        const expected = ['39.101.88.0/24', '39.101.92.0/22'];
+        const pool = r.conditionGroup?.find(g => g.conditions.some(c => c.type === 'ip_address'
+          && c.op === 'inc' && !c.neg && c.value?.length === expected.length && expected.every(net => c.value.includes(net))));
+        if (!pool?.conditions.some(c => c.type === 'user_agent' && c.op === 're' && !c.neg)
+          || !pool.conditions.some(c => c.type === 'path' && c.op === 're' && !c.neg
+            && String(c.value).includes('persons') && String(c.value).includes('_next/static'))) return false;
+      }
+      last = pos;
+      return (
+        r.valid !== false &&
+        r.active &&
+        (limits[i] === null
+          ? m?.action === 'deny'
+          : m?.action === 'rate_limit' &&
+            m?.rateLimit?.limit === limits[i] &&
+            m.rateLimit.window === (name === 'Crawl guard - other readers' ? 60 : 300) &&
+            m?.rateLimit?.action === (name === 'Crawl guard - detail pages' ? 'challenge' : 'rate_limit') &&
+            m?.rateLimit?.keys?.includes('ja4'))
+      );
+    });
+}
 
 async function edge(start, end) {
   const cfg = JSON.parse(fs.readFileSync('/etc/cuberoot-vercel-bans.json', 'utf8'));
@@ -253,38 +301,8 @@ async function edge(start, end) {
   if (errors.length) out.error = [...new Set(errors)].join(',');
   if (results[0].status === 'fulfilled') {
     const x = results[0].value;
-    const idx = x.rules.findIndex((r) => r.active && r.action?.mitigate?.action === 'bypass');
-    const names = ['bulk indexers', 'other readers', 'document ceiling', 'detail read ceiling', 'detail pages', 'Pool assets'];
-    const limits = [null, 20, 48, 180, 24, 320];
     out.version = x.version;
-    let last = -1;
-    out.valid =
-      !!x.firewallEnabled &&
-      names.every((name, i) => {
-        const pos = x.rules.findIndex((r) => r.name === (i === 5 ? name : 'Crawl guard - ' + name));
-        const r = x.rules[pos],
-          m = r?.action?.mitigate;
-        if (pos <= last || (idx >= 0 && pos >= idx)) return false;
-        if (i === 1 || i === 5) {
-          const expected = ['39.101.88.0/24', '39.101.92.0/22'];
-          const pool = r.conditionGroup?.find(g => g.conditions.some(c => c.type === 'ip_address'
-            && c.op === 'inc' && !c.neg && c.value?.length === expected.length && expected.every(net => c.value.includes(net))));
-          if (!pool?.conditions.some(c => c.type === 'user_agent' && c.op === 're' && !c.neg)
-            || !pool.conditions.some(c => c.type === 'path' && c.op === 're' && !c.neg
-              && String(c.value).includes(i === 1 ? 'persons' : '_next/static'))) return false;
-        }
-        last = pos;
-        return (
-          r.valid !== false &&
-          r.active &&
-          (!i
-            ? m?.action === 'deny'
-            : m?.rateLimit?.window === (i === 1 || i === 5 ? 60 : 300) &&
-              m?.rateLimit?.limit === limits[i] &&
-              m?.rateLimit?.action === (i === 4 ? 'challenge' : 'rate_limit') &&
-              m?.rateLimit?.keys?.includes('ja4'))
-        );
-      });
+    out.valid = validProtection(x);
   }
   if (results[1].status === 'fulfilled') {
     const events = results[1].value;
@@ -318,6 +336,11 @@ function save() {
   fs.renameSync(stateFile + '.new', stateFile);
 }
 if (args.includes('--test')) {
+  const { DISTRIBUTED_RULES, WAVE_RULES } = await import('../../ops/vercel-ban-relay/relay.ts');
+  const rules = [...WAVE_RULES, ...DISTRIBUTED_RULES];
+  assert.equal(validProtection({ firewallEnabled: true, rules }), true);
+  assert.equal(validProtection({ firewallEnabled: true, rules: rules.slice(1) }), false);
+  assert.equal(validProtection({ firewallEnabled: true, rules: [...DISTRIBUTED_RULES, ...WAVE_RULES] }), false);
   const g = { clusters: 0, maxPages: 0 }, groups = new Map();
   const add = (n, status, suffix = '') => {
     const path = '/alg/' + n;
@@ -344,12 +367,13 @@ if (args.includes('--test')) {
     ['bDenied', 50, 'browser'],
     ['coreDenied', 3, 'browser'],
     ['platform429', 4, 'platform'],
+    ['poolReads', 1, 'pool'],
     ['successfulBulk', 3, 'leak'],
     ['clusters', 1, 'cluster'],
     ['total', 5000, 'volume'],
   ])
     assert(classify('www', { ...good, [field]: n }, 900).some(([k]) => k === kind));
-  console.log('PASS: alerts for nine conditions, expected blocking stays quiet');
+  console.log('PASS: alerts for ten conditions, expected blocking stays quiet');
   process.exit(0);
 }
 

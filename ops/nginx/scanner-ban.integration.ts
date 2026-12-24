@@ -82,6 +82,31 @@ try {
   assert(ready, `isolated nginx did not start; see ${dir}/error.log`);
   await expectStatus('/.env', '198.51.100.249', 200, 'cuberoot.me', { 'x-test-open': '1' });
   await expectStatus('/healthy', '198.51.100.249', 200);
+  const desktop = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
+  const headers = { 'User-Agent': desktop, Cookie: 'session=test' };
+  for (const ip of ['39.101.88.1', '39.101.95.254']) {
+    for (const path of ['/wca/comp/Event', '/zh/wca/persons/Test', '/_next/static/chunks/x.js', '/api/comp/Event']) {
+      const denied = await expectStatus(path, ip, 403, 'www.cuberoot.me', headers);
+      assert.equal(denied.headers['x-cuberoot-crawl'], 'pool');
+    }
+    await expectStatus('/v1/wca/persons/Test', ip, 403, 'api.cuberoot.me', headers);
+    await expectStatus('/zh/timer', ip, 200, 'www.cuberoot.me', headers);
+    await expectStatus('/wca/comp/Test', ip, 200, 'www.cuberoot.me', { 'User-Agent': desktop + ' Googlebot/2.1' });
+  }
+  for (const name of ['archive.org_bot', 'IrisBot', 'reflectionbot']) {
+    await expectStatus('/alg/abc', '192.0.2.70', 403, 'www.cuberoot.me', {'User-Agent':name});
+    await expectStatus('/robots.txt', '192.0.2.70', 200, 'www.cuberoot.me', {'User-Agent':name});
+  }
+  for (let i = 0; i < 6; i++) {
+    const ip = '192.' + i + '.2.12';
+    const rotated = { ...headers, 'User-Agent': desktop.replace('158', String(145+i)) };
+    await expectStatus('/wca/comp/Shared', ip, 200, 'www.cuberoot.me', {...rotated, Referer:'https://www.cuberoot.me/'});
+    await expectStatus('/wca/comp/Direct'+i, ip, i===5?429:200, 'www.cuberoot.me', rotated);
+  }
+  await expectStatus('/wca/comp/Next', '192.10.2.70', 429, 'www.cuberoot.me', headers);
+  await expectStatus('/wca/comp/Next', '192.10.2.70', 200, 'www.cuberoot.me', {...headers, RSC:'1'});
+  await expectStatus('/wca/comp/Next', '192.10.2.70', 200, 'www.cuberoot.me', {...headers, Referer:'https://www.cuberoot.me/'});
+  await expectStatus('/timer', '192.10.2.70', 200, 'www.cuberoot.me', headers);
   for (const ip of ['113.250.213.167', '198.51.100.248']) {
     const path = '/_origin/_next/static/chunks/bundle.js';
     const headers = { 'x-test-open': '1' };

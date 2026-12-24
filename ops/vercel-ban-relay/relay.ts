@@ -49,6 +49,7 @@ export const BULK_CRAWLERS = [
   'ScrapyBot', 'MauiBot', 'magpie-crawler', 'ia_archiver', 'ZoominfoBot',
   'MegaIndex', 'SeobilityBot', 'SiteCheckerBot', 'SEOdiver', 'SISTRIX',
   'serpstatbot', 'LinkpadBot', 'TurnitinBot', 'webdatacommons',
+  'archive.org_bot', 'IrisBot', 'Reflectionbot',
 ];
 // Only exclusions from the new crawl controls. They do not grant access to
 // private data, skip authentication or bypass the existing per-IP limits.
@@ -59,11 +60,11 @@ export const NORMAL_AGENTS = [
   String.raw`\b(?:Twitterbot|Slackbot|Discordbot|LinkedInBot|TelegramBot|SkypeUriPreview|UptimeRobot|StatusCake|Pingdom|BetterStack|GoogleAssociationService|Chrome Privacy Preserving Prefetch Proxy)\b`,
 ];
 export const crawlerFamily = String.raw`\b([a-zA-Z0-9_-]{0,48}(?:bot|spider|crawler|scraper|webindexer)|ExaUser|MistralAI-User|Sogou web spider)\b`;
-export const detailPages = '^/(?:(?:zh|en)/)?(?:(?:wca|contests)/(?:comp|persons)|alg|recon)/[a-zA-Z0-9_-]+(?:/[^.]*)?$';
+export const detailPages = '^/(zh/|en/)?((wca|contests)/(comp|persons)|alg|recon)/[a-zA-Z0-9_-]+(/[^.]*)?$';
 // Scoped PCRE modifiers also work in the Node 24 contract tests. Keep a single
 // spelling of each token so the active rules fit Vercel's metadata mirror.
 const agent = (value: string) => ({ type: 'user_agent', op: 're', value });
-const bulkPattern = '\\b(?i:' + BULK_CRAWLERS.join('|') + ')\\b';
+const bulkPattern = '\\b(?i:' + BULK_CRAWLERS.map(name => name.replaceAll('.', '\\.')).join('|') + ')\\b';
 // Match crawler product families at token boundaries. AppleWebKit, for
 // example, is used by ordinary browsers and must not match Applebot.
 const platform = 'Google|Bing|msnbot|adidx|MicrosoftPreview|Applebot|Amazon|Duck|Petal|Yandex|GPTBot|OAI-|ChatGPT|Claude|anthropic|Perplexity|meta-|Facebook|Facebot|WhatsApp|Bytespider|TikTok|Baidu|Sogou|Tencent|QQBot|Alibaba|Aliyun|Yisou|Qwen|Quark|DingTalk|WeChat|Weixin|Twitter|Slack|Discord|LinkedIn|Telegram|Skype|Uptime|StatusCake|Pingdom|BetterStack|Chrome Privacy';
@@ -99,14 +100,15 @@ export const CEILINGS = [
     action: sharedLimit('rate_limit', 180, 300),
   },
 ];
-// A short shared budget for the five rotating /24s. Match conventional
-// desktop Chrome signatures, excluding named crawlers and preview clients.
+// The confirmed pool rotates addresses and Chrome builds. Scope the denial
+// to its desktop profile and scraped routes. Keep named readers independent.
 const pool = { type: 'ip_address', op: 'inc', value: ['39.101.88.0/24', '39.101.92.0/22'] };
-const desktop = agent('^Mozilla/5\\.0 \\((Windows NT [\\d.; Winx]+|X11; Linux x86_64)\\) AppleWebKit/[\\d.]+ \\(KHTML, like Gecko\\) Chrome/[\\d.]+ Safari/[\\d.]+$');
+const desktop = agent(String.raw`^Mozilla/5\.0 \((Windows NT [\d.; Winx]+|X11; Linux x86_64)\) AppleWebKit/[\d.]+ \(KHTML, like Gecko\) Chrome/[\d.]+ Safari/[\d.]+$`);
+const targets = '^/((zh/|en/)?((wca|contests)/(persons|comp)|alg|recon)/|api/comp/(?!access/?$))';
 export const WAVE_RULES = [{
-  name: 'Pool assets', active: true,
-  conditionGroup: [{ conditions: [pool, { type: 'path', op: 're', value: '^/((_origin/)?_next/static|deskpet|icons)/' }, desktop] }],
-  action: sharedLimit('rate_limit', 320, 60),
+  name: 'Pool reads', active: true,
+  conditionGroup: [{ conditions: [read, pool, { type: 'path', op: 're', value: targets + '|^/((_origin/)?_next/static|deskpet|icons)/' }, desktop] }],
+  action: { mitigate: { action: 'deny', actionDuration: null } },
 }];
 
 export const DISTRIBUTED_RULES = [
@@ -119,9 +121,12 @@ export const DISTRIBUTED_RULES = [
     name: 'Crawl guard - other readers', active: true,
     conditionGroup: [
       { conditions: [read, content, agent(otherBots)] },
-      { conditions: [read, pool, { type: 'path', op: 're', value: '^/((zh/|en/)?((wca|contests)/(persons|comp)|alg|recon)/|api/comp/(?!access))' }, desktop] },
+      // Direct desktop reads share a TLS fingerprint budget across networks.
+      // A session or a solved challenge cannot reset it.
+      { conditions: [read, { type: 'path', op: 're', value: targets }, desktop,
+        { type: 'header', key: 'referer', op: 'nex' }, { type: 'header', key: 'rsc', op: 'nex' }] },
     ],
-    action: sharedLimit('rate_limit', 20, 60),
+    action: sharedLimit('rate_limit', 12, 60),
   },
   ...CEILINGS,
   {
@@ -130,7 +135,7 @@ export const DISTRIBUTED_RULES = [
       { type: 'method', op: 'eq', value: 'GET' }, { type: 'path', op: 're', value: detailPages },
       { type: 'header', key: 'rsc', op: 'nex' }, { type: 'header', key: 'cookie', op: 'nex' },
       { type: 'header', key: 'next-router-prefetch', op: 'nex' },
-      agent('^Mozilla/(?!.*(?:[Bb]ot|[Ss]pider|[Cc]rawler|Google|Bing|[Mm]eta-|[Cc]laude|[Aa]nthropic|[Pp]erplexity|ChatGPT|Facebook|WhatsApp|Baidu|Tencent|Yisou|Amazon|Applebot|Qwen)).*(?:Chrome|Firefox|Safari|Edg)/'),
+      agent('^Mozilla/(?!.*(?i:bot|spider|crawler|Google|Bing|meta-|Claude|anthropic|Perplexity|ChatGPT|Facebook|WhatsApp|Baidu|Tencent|Yisou|Amazon|Applebot|Qwen)).*(?:Chrome|Firefox|Safari|Edg)/'),
     ] }],
     action: sharedLimit('challenge', 24, 300),
   },
@@ -142,8 +147,13 @@ export function incidentRuleLayout(rules: readonly { id: string; name?: string }
   // These owner-approved denies stay ahead of the bypasses in either mode.
   // The rolling ledger may only manage its own rules below the bypasses.
   while (/^Permanent competition history \d{2}$/.test(rules[chinaIndex]?.name ?? '')) chinaIndex++;
-  for (const rule of [...DISTRIBUTED_RULES, ...WAVE_RULES, ...CRAWL_RULES]) {
-    if (rules[chinaIndex]?.name === rule.name) chinaIndex++;
+  // Migrate the former asset limiter in place, then promote its denial
+  // ahead of shared budgets. Accept both positions while the WAF rolls out.
+  const promoted = rules[chinaIndex]?.name === WAVE_RULES[0].name;
+  const guards = promoted ? [...WAVE_RULES, ...DISTRIBUTED_RULES] : [...DISTRIBUTED_RULES, ...WAVE_RULES];
+  for (const rule of [...guards, ...CRAWL_RULES]) {
+    if (rules[chinaIndex]?.name === rule.name ||
+        (rule.name === 'Pool reads' && rules[chinaIndex]?.name === 'Pool assets')) chinaIndex++;
   }
   const openModeIndex = lightpandaIndex === -1 ? -1 : chinaIndex + 1;
   if (lightpandaIndex > 0 || rules[chinaIndex]?.id !== CHINA_EXEMPTION_RULE_ID

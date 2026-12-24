@@ -28,7 +28,7 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
  const { default: robots } = await import('../../core/packages/client/app/robots.ts');
  const nginx = readFileSync(new URL('../nginx/02-scanner-ban.conf', import.meta.url), 'utf8');
  assert.deepEqual(robots().rules.find(rule => rule.disallow === '/').userAgent, BULK_CRAWLERS);
- for (const pattern of ['\\b(?:' + BULK_CRAWLERS.join('|') + ')\\b', ...NORMAL_AGENTS, crawlerFamily, detailPages]) {
+ for (const pattern of ['\\b(?:' + BULK_CRAWLERS.map(name => name.replaceAll('.', '\\.')).join('|') + ')\\b', ...NORMAL_AGENTS, crawlerFamily, detailPages]) {
    assert.ok(nginx.includes('[[' + pattern + ']]'), pattern);
  }
  const [bulk, other, documents, reads, detail] = DISTRIBUTED_RULES;
@@ -45,6 +45,8 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
    for (const rule of [...DISTRIBUTED_RULES, ...WAVE_RULES]) assert.equal(agentMatches(rule, ua), false, name + ' ' + rule.name);
  }
  assert.ok(agentMatches(bulk, 'Mozilla/5.0 (compatible; ExaSearchBot/1.0; +https://crawler.exa.ai/)'));
+ assert.equal(agentMatches(bulk, 'archiveXorg_bot'), false);
+ for (const name of ['archive.org_bot','IrisBot','Reflectionbot']) assert.ok(agentMatches(bulk, name));
  assert.ok(agentMatches(other, 'ExampleCrawler/3.0'));
  // AppleWebKit is a common browser token, not a signal that Apple runs the crawler.
  assert.ok(agentMatches(other, 'Mozilla/5.0 AppleWebKit/537.36 (compatible; ExampleCrawler/3.0)'));
@@ -65,21 +67,31 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
    assert.equal(new RegExp(detailPages).test(path), false);
  }
 });
-test('wave limits use independent fingerprint budgets ahead of bypasses', () => {
+test('deny the observed pool and keep a separate cross-network budget for direct reads', () => {
  const cn = {id:'rule_china_mainland_traffic_exemption_aOC64j'};
  const rules = [...DISTRIBUTED_RULES,...WAVE_RULES,...CRAWL_RULES];
  assert.equal(incidentRuleLayout([...rules,cn]).chinaIndex,9);
+ assert.equal(incidentRuleLayout([...WAVE_RULES,...DISTRIBUTED_RULES,...CRAWL_RULES,cn]).chinaIndex,9);
+ assert.equal(incidentRuleLayout([...DISTRIBUTED_RULES,{name:'Pool assets'},...CRAWL_RULES,cn]).chinaIndex,9);
  const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
- for (const [i,r] of [DISTRIBUTED_RULES[1],WAVE_RULES[0]].entries()) {
+ const direct = DISTRIBUTED_RULES[1], pool = WAVE_RULES[0];
+ for (const r of [direct, pool]) {
    const conditions = r.conditionGroup.at(-1).conditions;
-   const pattern = new RegExp(conditions.find(c => c.type === 'path').value);
-   assert.equal(pattern.test('/_origin/_next/static/chunks/x.js'),i===1);
-   assert.equal(pattern.test('/wca/comp/Event'),i===0);
-   assert.equal(pattern.test('/timer'),false);
-   assert.ok(new RegExp(conditions.find(c => c.type === 'user_agent').value).test(ua));
-   assert.deepEqual(conditions.find(c=>c.type==='ip_address').value,['39.101.88.0/24','39.101.92.0/22']);
-   assert.deepEqual(r.action.mitigate.rateLimit,{keys:['ja4'],action:'rate_limit',limit:i===0?20:320,window:60,algo:'fixed_window'});
+   const path = new RegExp(conditions.find(c => c.type === 'path').value);
+   assert.equal(path.test('/_origin/_next/static/chunks/x.js'),r===pool);
+   for (const p of ['/wca/comp/Event','/zh/contests/persons/A','/alg/Test','/api/comp/Test']) assert.ok(path.test(p));
+   for (const p of ['/timer','/account','/api/comp/access','/robots.txt']) assert.equal(path.test(p), false);
+   const browser = new RegExp(conditions.find(c => c.type === 'user_agent').value);
+   assert.ok(browser.test(ua));
+   assert.ok(browser.test(ua.replace('158','163').replace('Windows NT 10.0; Win64; x64','X11; Linux x86_64')));
+   assert.equal(browser.test(ua+' Googlebot/2.1'),false);
  }
+ assert.deepEqual(pool.conditionGroup[0].conditions.find(c=>c.type==='ip_address').value,['39.101.88.0/24','39.101.92.0/22']);
+ assert.equal(pool.action.mitigate.action,'deny');
+ const filters=direct.conditionGroup[1].conditions;
+ assert.equal(filters.some(c=>c.type==='ip_address'||c.key==='cookie'),false);
+ assert.deepEqual(filters.filter(c=>c.type==='header' && c.op==='nex').map(c=>c.key),['referer','rsc']);
+ assert.deepEqual(direct.action.mitigate.rateLimit,{keys:['ja4'],action:'rate_limit',limit:12,window:60,algo:'fixed_window'});
 });
 test('enabled limits stay within the measured production metadata budget', () => {
  // Keep the previous 4300 byte guard. The two new branches share the space
