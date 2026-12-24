@@ -93,6 +93,9 @@ const edgeDetail = detailPages.replace('[a-zA-Z0-9_-]', '[\\w-]');
 // Include it in the high read budget only. Live result polling must never
 // trigger a document challenge or the small direct-navigation allowance.
 const targets = '(zh/|en/)?((wca|contests)/(persons|comp)|alg|recon)/|api/comp/(?!access/?$)';
+// The public contest app also serves /contests?view=contest&id=...
+// Block its shell only for the confirmed network and browser combination.
+const poolTargets = '(zh/|en/)?((wca/(persons|comp)|alg|recon)/|contests(/|$))|api/comp/(?!access/?$)';
 const dataRoutes = 'stats/comp/|v1/(wca/(?!scr|person-av)|contests$|alg/sets/|recon/\\d|competition-info/|cubing-live)';
 const detailOrData = '^/(' + targets + '|' + dataRoutes + ')';
 export const CEILINGS = [
@@ -122,7 +125,7 @@ const pool = { type: 'ip_address', op: 'inc', value: ['39.101.88.0/24', '39.101.
 const desktop = agent(String.raw`^Mozilla/5\.0 \((Windows NT [\d.; Winx]+|X11; Linux x86_64)\) AppleWebKit/[\d.]+ \(KHTML, like Gecko\) Chrome/[\d.]+ Safari/[\d.]+$`);
 export const WAVE_RULES = [{
   name: 'Pool reads', active: true,
-  conditionGroup: [{ conditions: [read, pool, { type: 'path', op: 're', value: '^/(' + targets + '|((_origin/)?_next/static|deskpet|icons)/|' + dataRoutes + ')' }, desktop] }],
+  conditionGroup: [{ conditions: [read, pool, { type: 'path', op: 're', value: '^/(' + poolTargets + '|((_origin/)?_next/static|deskpet|icons)/|' + dataRoutes + ')' }, desktop] }],
   action: { mitigate: { action: 'deny', actionDuration: null } },
 }];
 

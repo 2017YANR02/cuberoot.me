@@ -96,9 +96,9 @@ function dataKey(path, raw) {
   const alg = /^\/v1\/alg\/sets\/([\w-]+\/[\w-]+)\/?$/.exec(path);
   return alg ? 'alg:' + alg[1] : null;
 }
-function recordRead(groups, s, path, data) {
+function recordRead(groups, s, path, data, pageKey) {
   if (s.method !== 'GET' || ![200, 206].includes(s.status)) return;
-  if (!data && (!detail.test(path) || /[?&]_rsc(?:=|&|$)/.test(s.path))) return;
+  if (!data && ((!pageKey && !detail.test(path)) || /[?&]_rsc(?:=|&|$)/.test(s.path))) return;
   const direct = !s.referrer || s.referrer === '-';
   const agent = data && direct && desktop.test(s.userAgent)
     ? s.userAgent.replace(/\b\d+\.\d+\.\d+\.\d+\b/g, '#') : s.userAgent;
@@ -107,7 +107,7 @@ function recordRead(groups, s, path, data) {
   const group = groups.get(key);
   if (!group.ips.has(s.clientAddress)) group.ips.set(s.clientAddress, new Set());
   if (data) group.ips.get(s.clientAddress).add(data);
-  group.items.add(data || path);
+  group.items.add(data || pageKey || path);
 }
 
 function summarize(g, groups) {
@@ -196,11 +196,12 @@ async function scan(host, start, end) {
       }
       if (!['GET', 'HEAD'].includes(s.method)) continue;
       const data = dataKey(p, s.path);
-      const page = detail.test(p) && !/[?&]_rsc(?:=|&|$)/.test(s.path);
+      const contestPage = /^\/(?:(?:zh|en)\/)?contests\/?$/.test(p);
+      const page = (detail.test(p) || contestPage) && !/[?&]_rsc(?:=|&|$)/.test(s.path);
       if (
         (status === 429 || status === 403) &&
         allowed.test(ua) &&
-        (data || detail.test(p) || core.test(p) || isPageCandidate({ ...s, status: 200 }))
+        (data || contestPage || detail.test(p) || core.test(p) || isPageCandidate({ ...s, status: 200 }))
       )
         g.platform429++;
       if (s.method === 'GET' && [200, 206].includes(status) && p !== '/robots.txt') {
@@ -214,9 +215,12 @@ async function scan(host, start, end) {
       if (crawler.test(ua) || allowed.test(ua)) continue;
       const monitored = data || (host === 'api'
         ? /^\/v1\/(?:timer|nav|alg|wca)(?:\/|$)/.test(p)
-        : !p.startsWith('/api/') && (core.test(p) || detail.test(p) || isPageCandidate({ ...s, status: 200 })));
+        : !p.startsWith('/api/') && (core.test(p) || contestPage || detail.test(p) || isPageCandidate({ ...s, status: 200 })));
       if (monitored && browser.test(ua)) recordBrowser(g, s, core.test(p));
-      if (page || data) recordRead(groups, s, p, data);
+      if (contestPage && page) {
+        const item = dataKey('/v1/contests', s.path);
+        if (item) recordRead(groups, s, p, null, item);
+      } else if (page || data) recordRead(groups, s, p, data);
     }
   };
   await consume(fs.createReadStream(path, { start: from }));

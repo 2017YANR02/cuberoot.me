@@ -89,7 +89,8 @@ try {
   const desktop = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
   const headers = { 'User-Agent': desktop, Cookie: 'session=test' };
   for (const ip of ['39.101.88.1', '39.101.95.254']) {
-    for (const path of ['/wca/comp/Event', '/zh/wca/persons/Test', '/_next/static/chunks/x.js', '/api/comp/Event']) {
+    for (const path of ['/wca/comp/Event', '/zh/wca/persons/Test', '/_next/static/chunks/x.js', '/api/comp/Event',
+      '/zh/contests?view=contest&id=Example']) {
       const denied = await expectStatus(path, ip, 403, 'www.cuberoot.me', headers);
       assert.equal(denied.headers['x-cuberoot-crawl'], 'pool');
     }
@@ -101,6 +102,7 @@ try {
     await expectStatus('/v1/competition-access/check', ip, 200, 'api.cuberoot.me', headers);
     await expectStatus('/zh/timer', ip, 200, 'www.cuberoot.me', headers);
     await expectStatus('/wca/comp/Test', ip, 200, 'www.cuberoot.me', { 'User-Agent': desktop + ' Googlebot/2.1' });
+    await expectStatus('/zh/contests?view=contest&id=Example', ip, 200, 'www.cuberoot.me', { 'User-Agent': 'bingbot/2.0' });
   }
   for (const name of ['archive.org_bot', 'IrisBot', 'reflectionbot']) {
     await expectStatus('/alg/abc', '192.0.2.70', 403, 'www.cuberoot.me', {'User-Agent':name});

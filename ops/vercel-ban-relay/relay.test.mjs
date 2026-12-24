@@ -115,6 +115,7 @@ test('hard limits precede the challenge and survive cookies, source rotation and
  }
  assert.match(challenge.name, /detail pages/);
  const poolPath = new RegExp(WAVE_RULES[0].conditionGroup[0].conditions.find(c => c.type === 'path').value);
+ for (const shell of ['/zh/contests', '/contests', '/en/contests/']) assert.ok(poolPath.test(shell));
  const dataPath = new RegExp(reads.conditionGroup[0].conditions.find(c => c.type === 'path').value);
  for (const path of ['/v1/wca/person-page','/v1/wca/comp/Event/schedule','/v1/competition-info/Event',
    '/v1/cubing-live-stream/Event','/v1/cubing-live/Event/round/333/1','/stats/comp/Event.json',
