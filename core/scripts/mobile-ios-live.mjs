@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { ensurePreviewInstalled, previewReceiptPath } from './mobile-preview-install.mjs';
 import { lockPreviewResource } from './mobile-preview-resource.mjs';
 import { startNativeWatch, watchNativePreview } from './mobile-preview-watch.mjs';
-import { previewStage } from './mobile-preview-setup.mjs';
+import { previewStage, setupError } from './mobile-preview-setup.mjs';
 import { harmonySdkVersion, harmonyPreviewPid, controlHarmonySimulator, launchHarmony, listHarmonyTargets } from './mobile-harmony-live.mjs';
 import { androidSdkVersion, androidPreviewPid, controlAndroidSimulator, launchAndroid, listAndroidTargets } from './mobile-android-live.mjs';
 import { appleBuildEnvironment, buildAppleSimulator, devicePreviewDerivedData } from './mobile-ios-preview-cache.mjs';
@@ -401,6 +401,33 @@ function appQuery(udid, id) {
     '--filter', `bundleIdentifier == '${id}'`, '--quiet', '--json-output', '-'];
 }
 
+// The CLI may report only a generic launch failure on stderr. Inspect the
+// structured cause in memory without recording arguments or the device report.
+async function openInstalledApp(args, id, udid) {
+  const launch = spawnSync('xcrun', ['devicectl', ...args, id], { encoding: 'utf8' });
+  if (launch.error) throw launch.error;
+  if (launch.status !== 0) {
+    const report = (launch.stderr || '') + (launch.stdout || '');
+    if (/0xe8008026|provisioning profile requires online authorization/i.test(report)) {
+      throw setupError('appleAuthorization', 'Apple 开发版联网验证失败（0xe8008026）。请换一个能访问 ppq.apple.com 的网络后重试。');
+    }
+    if (/NSPOSIXErrorDomain error 85\b|Launchd job spawn failed|CoreDeviceError error 10004\b/.test(report)) {
+      throw setupError('appleLaunchExit', '开发版已安装，但启动时退出。请检查设备联网验证和系统日志。');
+    }
+    throw new Error(launch.stderr?.trim() || '无法启动设备上的开发版。');
+  }
+  const pid = JSON.parse(launch.stdout).result?.process?.processIdentifier;
+  if (!Number.isSafeInteger(pid) || pid <= 0) throw setupError('appleLaunchExit', '未取得开发版进程编号。');
+  // CoreDevice can return a PID before the system finishes authorizing the app.
+  await delay(1200);
+  const { result } = JSON.parse(device('device', 'info', 'processes', '--device', udid, '--timeout', '10',
+    '--filter', `processIdentifier == ${pid}`, '--quiet', '--json-output', '-'));
+  if (!result.runningProcesses.some(row => row.processIdentifier === pid)) {
+    throw setupError('appleLaunchExit', '开发版已安装，但进程在启动后立即退出。');
+  }
+  return pid;
+}
+
 function physicalInstallIdentity(output) {
   const { result } = JSON.parse(output);
   const installed = result.apps[0];
@@ -496,13 +523,21 @@ async function launchPairedDevice(selected) {
   }
   if (!live) args.push('--terminate-existing');
   previewStage(live ? 'resume' : 'launch');
-  const { result } = JSON.parse(device(...args, id));
-  const appPid = result.process.processIdentifier;
+  const appPid = watch
+    ? JSON.parse(device(...args, id)).result.process.processIdentifier
+    : await openInstalledApp(args, id, udid).catch(error => {
+        // The phone may only retry Apple's online check at installation. Let
+        // the next explicit attempt re-install in place after changing networks.
+        if (error.previewReason === 'appleAuthorization' || (installed && error.previewReason === 'appleLaunchExit')) {
+          rmSync(previewReceiptPath(cache, platform, udid), { force: true });
+        }
+        throw error;
+      });
   if (live && live.appPid === appPid) return { mode: '--device', platform, target: udid, pid: live.pid };
   // Keep a CoreDevice session for this app's lifetime. Otherwise the idle
   // pairing tunnel can disappear while WebKit still uses its forwarded ports.
   const lifetime = await startDetached('xcrun', ['devicectl', 'device', 'process', 'awaitTermination',
-    '--device', udid, '--pid', String(result.process.processIdentifier), '--quiet'], join(cache, 'duo-device.log'));
+    '--device', udid, '--pid', String(appPid), '--quiet'], join(cache, 'duo-device.log'));
   if (key) writeFileSync(path, JSON.stringify({ key, pid: lifetime.pid, appPid }));
   console.log('CubeRoot Dev 已在 ' + target.name + ' 上打开。');
   return { mode: '--device', platform, target: udid, pid: lifetime.pid };

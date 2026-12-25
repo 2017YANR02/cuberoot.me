@@ -25,6 +25,10 @@ const labels = {
   timeout: t('启动未就绪，请检查本地服务日志', 'Startup timed out. Check the local server log.'),
   starting: t('正在启动…', 'Starting…'), opened: t('启动成功', 'Opened successfully'),
   failed: t('启动失败', 'Launch failed'), interrupted: t('启动已中断', 'Launch interrupted'),
+  appleAuthorization: t('未通过 Apple 联网验证。请让设备连接可访问 ppq.apple.com 的网络，再重试。',
+    'Apple verification failed. Connect the device to a network that can reach ppq.apple.com and try again.'),
+  appleLaunchExit: t('已安装，但启动时退出。请先确认设备能联网完成 Apple 验证。若仍失败，请查看启动记录。',
+    'Installed, but quit on launch. Check that the device can reach Apple for verification. If it still fails, check the launch history.'),
   prepare: t('正在检查环境…', 'Checking environment…'), boot: t('正在启动设备…', 'Starting device…'),
   check: t('正在核对开发版…', 'Checking installed app…'),
   sync: t('正在同步应用资源…', 'Syncing app assets…'),
@@ -186,7 +190,10 @@ async function followLaunch(device, active) {
     try {
       const job = await request(path, 'GET', AbortSignal.timeout(5000));
       if (job.state !== 'opening') {
-        if (job.state === 'failed') notice.textContent = device.name + ' ' + labels.failed;
+        if (job.state === 'failed') {
+          const key = ['appleAuthorization', 'appleLaunchExit'].includes(job.reason) ? job.reason : 'failed';
+          notice.textContent = device.name + ' ' + labels[key];
+        }
         return;
       }
       if (job.cancelFailed && active.stopping) notice.textContent = t('未能停止，请重试。', 'Could not stop. Try again.');
