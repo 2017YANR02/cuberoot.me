@@ -5,8 +5,14 @@
 ## 实现与验收
 
 - 新功能先搜索并复用已有组件、数据、工具、资源和契约；可共用内嵌逻辑先抽到职责合适的公共模块，禁止复制改名或增加无必要的层/package。
-- 先定位根因再做最小实现；性能、502、OOM 先取证。无实证不宣称修好，未证实标为假设；本地验证、提交、推送、部署和真机验收分别报告。
+- 排障或修复 bug 时先定位根因再做最小实现；性能、502、OOM 先取证。涉及故障修复、复杂回归或跨端差异时，无实证不宣称修好，未证实标为假设；本地验证、提交、推送、部署和真机验收分别报告。简单、可逆的小改动按下方测试原则直接审阅差异，不强行补测。
 - 新建或调整源码归属、依赖及 upstream/fork 前读[架构边界](architecture.md)；创建、移动或清理本地产物前读[本地文件生命周期](../data/artifacts/local-artifact-lifecycle.md)。
+
+## macOS Dev.app 原生优先
+
+维护者要求（2026-12-17）：开发 CubeRoot Dev 和 MiraFans Dev 时，能用苹果原生就优先用 SwiftUI 或 AppKit。窗口、工具栏、分段选择、搜索、菜单、表单、弹窗、列表、图表、按钮和进度等优先用系统控件。玻璃材质交给系统，兼顾旧版 macOS、键盘、辅助功能和深浅外观。不要在 Mac 宿主里用网页或 CSS 仿制已有原生控件。共享网站业务、需要 WebKit 的编辑器、交互终端或非 Mac 回退可保留 Web 实现，宿主导航和操作仍优先原生。沿用已有数据和任务接口，保持授权边界，避免重复入口。共享组件改动同步核对两个宿主。
+
+两个 Dev.app 的设备页统一使用 App Foundation 的 `tools/desktop-workspace/WorkspaceDevices.swift`。搜索、筛选、分类卡片、设备列表和操作按钮只在该组件维护。各宿主提供设备数据和允许的操作。改完在 app-foundation 仓运行 `python3 scripts/sync-workspace-devices.py`，再加 `--check` 核对两边的安装器、版本和校验值。按需重新构建两款 Dev.app，保留正在运行的任务与网站。
 
 ## 常用工作流
 
@@ -36,7 +42,7 @@ Mac mini 复用既有常驻 FRP；MacBook Pro 的 preview runner 管理独立 SS
 
 使用 pnpm 12.6.0；运行 core 命令前核实 CWD，在仓库根时先进入 `core/`；`ERR_PNPM_NO_PKG_MANIFEST` 时先检查执行目录。
 Cargo 命令在所属模块目录执行。
-改 `core/packages/shared/src/**` 后完成前必须在 `core/` 运行 `pnpm --filter @cuberoot/shared build` 刷新 `dist`;“不用检查”只跳过测试/校验,不跳过该构建。
+改 `core/packages/shared/src/**` 且影响 `package.json` 中导出到 `./dist/*` 的子路径时，完成前在 `core/` 运行 `pnpm --filter @cuberoot/shared build` 刷新 `dist`（纯 `./src/*.ts` 导出不读 `dist`，无需为此全量重建）；“不用检查”只跳过测试/校验，不跳过必要构建。
 
 - shell 路径相对 `core/` 写(`packages/...`),禁加 `core/` 前缀(会变 `core/core/`)。含 `[lang]` 等方括号的路径一律单引号,必要时 `git add ':(literal)packages/.../[lang]/x.tsx'`。
 - **禁止使用工作树（维护者要求，2026-11-11）**：所有项目均不创建、不使用 Git worktree，也不自动切换到已有工作树。直接在现有本地 checkout 开发和验证，提交与推送也使用同一目录。存在其他任务的未提交修改或远端同步冲突时，先备份并限定本次改动范围，在当前目录合并、恢复和核对其他修改；不以隔离需求作为创建工作树的理由，不覆盖、丢弃或夹带他人修改。
@@ -91,6 +97,16 @@ pnpm --filter @cuberoot/client lint
 - CI `.github/workflows/test.yml`(PR + push main:typecheck + test)。
 - 前端业务筛选先以影子模式对照完整测试；Turbo 依赖构建缓存、筛选证据与网页发布门槛以 [CI 实现说明](../../core/scripts/ci/README.md) 为准。未完成真实 CI 对照前，不把候选清单直接用于跳过测试。
 
+### 设备测试入口
+
+- **iOS / iPadOS 模拟器默认后台操作，勿抢 Mac 鼠标、键盘或窗口焦点。** 保留 Device Hub 供查看，用 XCTest / WebDriverAgent 在模拟器内按控件点击、滑动和输入，用 `simctl` 截图。禁止激活或移动宿主窗口、模拟 Mac 键鼠或先移动指针再复位。坐标操作无效时按[模拟器后台验收](#模拟器后台验收)改用元素操作。若仍需占用桌面，先暂停该步并说明，得到用户明确同意后再操作。
+- **智能魔方蓝牙调试**（维护者要求，2026-12-19）网页用 Google Chrome 测试。连接日志和排查回复保留所选设备的完整名称、设备 ID 和 MAC 地址。按[智能魔方连接与日志](#智能魔方连接与日志)核对每次配对、读取地址、握手、数据和断开原因。
+- **网页测试默认用 Playwright 无头模式**。移动端先刷新 CubeRoot Dev → 设备，只用目标平台最新机型。核对 Playwright 的 `devices`，没有对应预设就用清单里的目标模拟器或真机，不能拿旧款代替。
+- **设备测试从 CubeRoot Dev → 设备选机**。移动网页和 App 都要核对设备名、系统及真机或模拟器标记，分清 iPhone Duo 模拟器和同名真机。跳过维护者指定不能使用的设备，不自行换用清单外的机型。
+- **已运行就复用，需要启动时优先点该行的启动按钮**。找不到目标或启动失败时，先刷新并查看「本机设备启动记录」，仍不可用就说明缺口。启动器可能构建、安装或重启开发版，纯网页验收避免不必要的安装和重启，在所选设备的浏览器中打开目标网址。
+- **设备界面验收**：维护者已打开 Xcode Device Hub，或要检查 Apple 设备的 Safari、外屏、折叠态或横屏时，优先在 Device Hub 核对对应设备和姿态。不可用时先说明，由维护者决定是否换方式。真实音视频和系统权限用真机验收。浏览器模拟、模拟器和真机结果分开报告。
+- **iPhone / iPad 真机测试**：每次测试 iPhone 或 iPad 真机，先用 iPhone Use 连接本次目标设备，在当前 Codex 对话中打开或复用「iPhone 屏幕」标签页，确认显示该设备的实时画面后再操作，测试期间保持标签页可见。若显示「未连接」，先检查设备和服务连接。
+
 ### 智能魔方连接与日志
 
 维护者要求（2026-12-19），智能魔方网页联调使用 Google Chrome。真机配对用 Chrome 原生设备选择器。浏览器不支持直接选择时才显示本机蓝牙桥选择器，显式指定 `?ble=local` 可单独验证桥接。选择器只出现一次，用户取消后结束本次尝试。自动读取 MAC 优先使用已验证的记录或设备广播，localhost 的本机服务可在浏览器无法读到地址时辅助读取同名设备的广播，连接仍由 Chrome 建立。macOS 上的 GAN 魔方在连接后可能停止广播。若还没有地址，[本机蓝牙服务](../../core/scripts/local-ble-bridge.mts) 的 `connectedCubeMac` 从系统当前已连接的设备中查找同名魔方，只接受唯一且与后缀相符的完整地址。短后缀仅供比对，不能据此补全 MAC。
@@ -102,7 +118,7 @@ pnpm --filter @cuberoot/client lint
 
 ### 模拟器后台验收
 
-维护者要求（2026-12-18），在 Mac 上检查 iOS / iPadOS 模拟器时保留用户当前的鼠标、键盘和前台窗口。Device Hub 可以继续显示画面。测试会改变目标模拟器内的界面，先确认目标没有被他人操作。真机另按[根 AGENTS 的设备测试入口](../../AGENTS.md#设备测试入口)使用 iPhone Use。
+维护者要求（2026-12-18），在 Mac 上检查 iOS / iPadOS 模拟器时保留用户当前的鼠标、键盘和前台窗口。Device Hub 可以继续显示画面。测试会改变目标模拟器内的界面，先确认目标没有被他人操作。真机另按[设备测试入口](#设备测试入口)使用 iPhone Use。
 
 1. 从 CubeRoot Dev 的设备清单核对机型、系统、模拟器标记和 UDID。在 `core/` 可用 `node scripts/mobile-ios-live.mjs --list-preview-targets` 读取清单。复用已启动的目标，以下命令均指定该 UDID。
 2. 优先用 XCTest 的元素查询、`tap()` 和 `swipeUp()`。已有 WebDriverAgent（WDA）时，确认 runner 对应目标模拟器，控制端口限本机，关闭不需要的画面流并检查监听地址。没有可复用的 runner 时，可用匹配当前 Xcode 和模拟器 SDK 的测试产物启动。不要写死其他电脑的路径、端口或设备号。

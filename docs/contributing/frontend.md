@@ -20,7 +20,7 @@
 
 - 新增或复刻前全仓查组件、数据、工具、交互及资源。同职责复用，内嵌逻辑按职责抽取并保留原行为。优先改旧文件，跨端只加必要适配。禁复制、依赖原业务入口或擅加功能。
 - 权限、回收站按根 AGENTS，保留他人改动。可读 Git 状态、差异及历史。typecheck 见[开发与验证](development.md)。先找根因、最小修复，禁症状补丁及多余抽象。日志、EXPLAIN、运行或浏览器证据支持结论，未证实标假设。性能、502、OOM 先 profile。
-- 网页测试和移动端选机按 [AGENTS.md 的设备测试入口](../../AGENTS.md#设备测试入口) 执行，fixtures 查全集。新路由查重，改名或合并不加旧路由 redirect。
+- 网页测试和移动端选机按 [development.md 的设备测试入口](development.md#设备测试入口) 执行，fixtures 查全集。新路由查重，改名或合并不加旧路由 redirect。
 - 浏览器源码禁正则后行断言，用捕获边界或前字符判断（Hook + CI）。`browserslist` 跟随 Next 官方基线，旧 WebView 和开发工具走启动失败提示。顶层 `ssr:false` 用 `ClientLoadStatus`（`browser-support-policy.test.ts`、`timer-bootstrap.test.ts`）。
 - 整页等待客户端初始化或首批数据时，直接渲染 `@/components/StartupStatus` 的 `ClientLoadStatus`。它与路由加载共用 CubeRoot Logo 流光，内含读屏提示和超时重试。
 - 可复用组件或 hook 登记到 `/dev` 的 `_catalog.tsx`（`dev-catalog-sync`、`dev-tokens-drift`）。
