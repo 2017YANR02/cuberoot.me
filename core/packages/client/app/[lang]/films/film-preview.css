@@ -1,0 +1,68 @@
+.films-home { container-type: inline-size; }
+.films-latest { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.films-latest article {
+  flex: 1 0 min(270px, 82%);
+  scroll-snap-align: start;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #100b10;
+  color: white;
+  text-align: start;
+  display: flex;
+  align-items: start;
+  justify-content: end;
+  flex-direction: column;
+  padding: 20px;
+  min-height: 210px;
+}
+.films-latest a { color: inherit; text-decoration: none; }
+.films-preview-link { width: 100%; }
+.films-preview-link::after { content: ''; position: absolute; inset: 0; }
+.films-latest img {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 84% center;
+  mask-image: linear-gradient(black 38%, transparent);
+  transition: transform .45s ease;
+}
+.films-preview-link:is(:hover,:focus-visible) img { transform: scale(1.035); }
+.films-latest strong { display: block; font-size: 22px; line-height: 1.2; letter-spacing: -.035em; }
+.films-preview-play {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px;
+  margin: 0 0 -10px -10px;
+  font-size: smaller;
+  font-weight: 600;
+}
+.films-latest .films-preview-play:is(:hover,:focus-visible),
+.films-preview-link:focus-visible strong { color: var(--accent); }
+.films-latest span { display: none; }
+.films-latest article:only-child {
+  padding: 5%;
+  justify-content: center;
+  min-height: clamp(158px, 30cqw, 330px);
+}
+.films-latest article:only-child img {
+  left: auto;
+  width: 86%;
+  object-position: 84% 53%;
+  mask-image: linear-gradient(90deg, transparent, black 50%);
+}
+.films-latest article:only-child strong { font-size: clamp(18px, 3.6cqw, 40px); max-width: 40%; }
+@container (min-width: 620px) {
+  .films-latest article:only-child img { width: 66%; }
+  .films-latest article:only-child span { display: block; margin-top: 10px; font-size: clamp(14px, 1.65cqw, 18px); }
+  .films-latest article:only-child .films-preview-play { margin-top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .films-latest img { transition: none; }
+}

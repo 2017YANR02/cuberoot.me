@@ -89,14 +89,11 @@ import './recon_detail.css';
 import '@/components/wca-results/attempts-grid.css';
 import { AvgDec } from '@/components/wca-results/AvgDec';
 import { tr } from '@/i18n/tr';
+import { videoPlatformLogos, videoPlatformOrder } from '@/lib/video-platform';
 import { loadIpCountry } from '@/lib/ip-country';
 import { CompactSelect } from '@/components/CompactSelect';
 import { buildSimQuery, simPuzzleForReconEvent } from '@/lib/sim-recon-link';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
-
-const YOUTUBE_LOGO = '/assets/youtube_logo.svg';
-const BILIBILI_LOGO = '/assets/bilibili_logo.svg';
-const DOUYIN_LOGO = '/assets/douyin_logo.svg';
 
 function personLinkForSolve(solve: ReconSolve, isZh: boolean): string {
   const search = isZh ? '?lang=zh' : '';
@@ -694,9 +691,9 @@ function VideoSourceGroup({ urls }: { urls: string[] }) {
     return () => { alive = false; };
   }, [sourceKey]);
   const sources = [
-    ...ytUrls.map(url => ({ url, platform: 'youtube', label: 'YouTube', logo: YOUTUBE_LOGO })),
-    ...biliUrls.map(url => ({ url, platform: 'bilibili', label: tr({ zh: 'B 站', en: 'Bilibili' }), logo: BILIBILI_LOGO })),
-    ...douyinUrls.map(url => ({ url, platform: 'douyin', label: tr({ zh: '抖音', en: 'Douyin' }), logo: DOUYIN_LOGO })),
+    ...ytUrls.map(url => ({ url, platform: 'youtube', label: 'YouTube', logo: videoPlatformLogos.youtube })),
+    ...biliUrls.map(url => ({ url, platform: 'bilibili', label: tr({ zh: 'B 站', en: 'Bilibili' }), logo: videoPlatformLogos.bilibili })),
+    ...douyinUrls.map(url => ({ url, platform: 'douyin', label: tr({ zh: '抖音', en: 'Douyin' }), logo: videoPlatformLogos.douyin })),
     ...otherUrls.map(url => ({ url, platform: 'other', label: tr({ zh: '视频链接', en: 'Video link' }), logo: '' })),
   ].filter(source => source.url);
   const hasChoice = sources.length > 1;
@@ -707,7 +704,7 @@ function VideoSourceGroup({ urls }: { urls: string[] }) {
     return () => { cancelled = true; };
   }, [hasChoice]);
 
-  const priority = country === 'cn' ? ['bilibili', 'douyin', 'youtube', 'other'] : ['youtube', 'bilibili', 'douyin', 'other'];
+  const priority = videoPlatformOrder(country);
   const preferred = sources.find(source => source.platform === priority.find(platform => sources.some(item => item.platform === platform)));
   // A manual selection wins over a late regional preference response.
   const active = sources.find(source => source.url === selectedUrl)
