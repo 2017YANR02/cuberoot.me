@@ -13,6 +13,7 @@ import { timerScrambleClickEffect, timerSettingFieldContract, TIMER_SETTING_CATE
 import { timerHidesRunningUi } from '@cuberoot/shared/timer/display-settings';
 import { TIMER_RADIAL_POINTER_PROFILES, timerShouldStopFromExternalPointer } from '@cuberoot/shared/timer/input-contract';
 import { TIMER_STATS_DATE_RANGES } from '@cuberoot/shared/timer/stats-buckets';
+import { timerSoloStatRailSessionLabel } from '@cuberoot/shared/timer/persistence';
 import { isNativeTimerStatisticsTab, NATIVE_TIMER_STATISTICS_COMPACT_WIDTH, nativeTimerStatistics,
   type NativeTimerStatisticsOptions } from './native-timer-statistics';
 import { moveSoloRegions, type SoloMoveBox, DEFAULT_SOLO_LAYOUT, TIMER_SOLO_LAYOUT_COPY, TIMER_SOLO_LAYOUT_REGIONS, timerSoloDragValue, timerSoloRegionPatch, timerSoloRegionValue, timerSoloStatRailRows,
@@ -1443,7 +1444,7 @@ function refresh(page: NativePage, history = false) {
       trainingGoal: t.settings.dailySolveGoal === null ? null : localizeTimerGoalProgress(timerGoalProgress(t.records, t.settings.dailySolveGoal), tr),
       trainingRound: timerRoundProgress(t.trainingRoundSolves, t.settings.round, targetMs, t.event, t.settings.precision, tr),
       sessions: t.sessions.sessions, sessionIndex: t.sessions.sessions.findIndex(s => s.id === t.sessions.activeSessionId),
-      activeSessionName: t.sessions.sessions.find(s => s.id === t.sessions.activeSessionId)?.name ?? '',
+      activeSessionName: timerSoloStatRailSessionLabel(t.sessions.sessions.find(s => s.id === t.sessions.activeSessionId)?.name),
       ...(page.sheet === 'settings' ? nativeSettingsData(page, t, language) : {}) } : {}),
   });
   if (page.localBattle) {

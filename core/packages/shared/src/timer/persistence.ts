@@ -158,6 +158,12 @@ export function timerDefaultSessionName(language: 'en' | 'zh'): string {
   return language === 'zh' ? '默认' : 'Default';
 }
 
+export function timerSoloStatRailSessionLabel(sessionName?: string): string {
+  const trimmed = sessionName?.trim() || '';
+  if (trimmed === timerDefaultSessionName('zh') || trimmed === timerDefaultSessionName('en')) return '';
+  return trimmed;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

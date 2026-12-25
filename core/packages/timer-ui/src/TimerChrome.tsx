@@ -1,6 +1,7 @@
 'use client';
 
 import { TIMER_RESULTS_TABS_COPY, toggleTimerResultsPanel } from '@cuberoot/shared/timer/history';
+import { timerSoloStatRailSessionLabel } from '@cuberoot/shared/timer/persistence';
 import { TIMER_SOLO_STAT_RAIL_KEYS, timerSoloStatRailRows } from '@cuberoot/shared/timer/solo-layout';
 import { Bluetooth, ChartColumn, Mic } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
@@ -171,7 +172,7 @@ export function TimerStatRail({
 }: TimerStatRailProps) {
   const copy = STAT_RAIL_COPY[language];
   const items = timerSoloStatRailRows(summary);
-  const trimmedSession = sessionName?.trim() || '';
+  const trimmedSession = timerSoloStatRailSessionLabel(sessionName);
   const timesOpen = ariaExpanded && !panelActions?.statsOpen;
   const rail = (
     <button
