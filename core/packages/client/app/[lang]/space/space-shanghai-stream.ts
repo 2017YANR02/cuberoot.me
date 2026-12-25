@@ -163,9 +163,22 @@ export class ShanghaiStream {
 
   private wantsWalk(t: Tile) { return !!t.part.site && this.pinned.has(t.part.site); }
 
+  private detailRange(t: Tile) {
+    if (t.part.indoor) return 35;
+    const key=t.part.site;
+    // The three flower banks each hold tens of thousands of individual
+    // flowers. Their colour remains in the turf once the petals are smaller
+    // than a pixel. The high overview still resolves all three banks.
+    if (key==='westBundMeadowBulbs' || key==='westBundMeadowSilver') return this.narrow ? 30 : 43;
+    if (key?.startsWith('westBundMeadow')) return this.narrow ? 126 : 154;
+    if (key?.startsWith('westBund') && /Road|AirLane|Cars|QuayBeds|Grove/.test(key))
+      return this.narrow ? 125 : 165;
+    return this.narrow ? 185 : 290;
+  }
+
   private wanted(t: Tile) {
     if (this.wantsWalk(t)) return true;
-    const range = t.part.indoor ? 35 : this.narrow ? 185 : 290;
+    const range = this.detailRange(t);
     return t.distance <= range && (t.distance < 50 || this.frustum.intersectsBox(t.bounds));
   }
 
@@ -221,8 +234,10 @@ export class ShanghaiStream {
       this.frustum.setFromProjectionMatrix(this.matrix);
       for (const t of this.tiles) {
         t.distance = t.bounds.distanceToPoint(this.eye);
-        if (t.pending && !this.wantsWalk(t) && t.distance > 390) t.controller?.abort();
-        if (t.close && !this.wantsWalk(t) && t.distance > (t.part.indoor ? 65 : this.narrow ? 250 : 390)) {
+        if ((!t.close&&!t.pending) || this.wantsWalk(t)) continue;
+        const retention=this.detailRange(t)+(t.part.indoor?30:this.narrow?65:100);
+        if (t.pending && t.distance>retention) t.controller?.abort();
+        if (t.close && t.distance>retention) {
           for (const { mesh, far } of t.meshes.values()) {
             mesh.geometry.dispose();
             mesh.geometry = far;

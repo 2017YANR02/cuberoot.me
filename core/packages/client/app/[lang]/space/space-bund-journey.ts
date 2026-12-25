@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { shanghaiRoadElevations, type ShanghaiRoad } from './space-shanghai-bridges';
 import { shanghaiRoadWidth } from './space-shanghai-streets';
+import { longteng, streetRise, bedRise } from './space-xuhui-avenue';
+import { local, onWestBund, world } from './space-xuhui-survey';
 
 // A sightseeing route inside the model. No directions service or location
 // permission: both carriageways retrace the shipped Huangpu street graph.
 export type Vehicle = 'bike' | 'car';
-export const stops = {
+const northStops = {
   regent: { zh: '丽晶酒店', en: 'Regent' },
   astor: { zh: '浦江饭店', en: 'Astor House' },
   bridge: { zh: '外白渡桥', en: 'Waibaidu Bridge' },
@@ -14,15 +16,27 @@ export const stops = {
   customs: { zh: '海关大楼', en: 'Customs House' },
   bund: { zh: '外滩南段', en: 'South Bund' },
 };
+const westStops = {
+  airfield: { zh:'龙华机场', en:'Longhua Airfield' },
+  alibaba: { zh:'阿里滨江园区', en:'Alibaba campus' },
+  tanks: { zh:'油罐艺术中心', en:'Tank Shanghai' },
+  dome: { zh:'西岸穹顶', en:'West Bund Dome' },
+  dream: { zh:'西岸梦中心', en:'Gate M' },
+};
+export const stops = {...northStops,...westStops};
 export type RoadStop = keyof typeof stops;
+export function localStops(stop:RoadStop) {
+  return Object.keys(Object.hasOwn(westStops,stop) ? westStops : northStops) as RoadStop[];
+}
 export type RideInfo = {
   speed: number; auto: boolean; reverse: boolean; stop: RoadStop; metres: number; end: boolean;
 };
 export type RideAction = 'pause' | 'turn' | 'centre' | 'auto' | RoadStop;
-const ordered = Object.keys(stops) as RoadStop[];
 // Each destination is projected onto the outbound or return lane, so
 // changing direction never sends a rider against a one-way carriageway.
 const waypoints:Record<RoadStop,[number,number]>={
+  airfield:world(-22,-170), alibaba:world(-56,-27), tanks:world(-45,65),
+  dome:world(5,210), dream:world(65,352),
   regent:[-1109.4,819.5], astor:[-1192,830.8], bridge:[-1267.4,884.1],
   park:[-1291.3,982], peace:[-1286,1367], customs:[-1254,1644], bund:[-1151,1954],
 };
@@ -41,7 +55,9 @@ class StreetLine {
   readonly nodes:Node[]=[];
   readonly length:number;
   readonly stops:Record<RoadStop,number>;
-  constructor(ids:number[], roads:Map<number,{r:ShanghaiRoad; heights:number[]}>) {
+  readonly names:RoadStop[];
+  constructor(ids:readonly number[], roads:Map<number,{r:ShanghaiRoad; heights:number[]}>, readonly west=false, readonly cycle=false) {
+    this.names=localStops(west ? 'tanks' : 'regent');
     for (const id of ids) {
       const item=roads.get(Math.abs(id));
       if (!item) throw new Error('Incomplete Huangpu route');
@@ -64,7 +80,7 @@ class StreetLine {
       }
     }
     this.length=this.nodes.at(-1)!.s;
-    this.stops=Object.fromEntries(ordered.map(name=>[name,this.nearest(...waypoints[name])])) as Record<RoadStop,number>;
+    this.stops=Object.fromEntries(this.names.map(name=>[name,this.nearest(...waypoints[name])])) as Record<RoadStop,number>;
   }
 
   nearest(x:number,z:number) {
@@ -108,16 +124,17 @@ class StreetLine {
     // The painted edge narrows at both sets of bridgehead planters.
     const clearance=(half:number)=>half>4.5 ? 1.638 : .729;
     const lane=(n:Node) => kind==='bike'?n.half-clearance(n.half):n.divided?Math.min(1.139,n.half*.33):n.half*.492;
-    const offset=clamp(mix(lane(a),lane(b),corner)+shift,.52,half-(kind==='bike'?clearance(half)-.27:1.146));
+    const offset=this.cycle ? clamp(shift,-.48,.48) : clamp(mix(lane(a),lane(b),corner)+shift,.52,half-(kind==='bike'?clearance(half)-.27:1.146));
     const p=this.centre(s);
     const tangent=this.centre(s+2.4).sub(this.centre(s-2.4)).normalize();
     const right=roadRight(tangent);
     p.addScaledVector(right,offset);
+    if (this.west) p.y+=streetRise(local(p.x,p.z)[1],this.cycle);
     return {p,half,offset,right,yaw:Math.atan2(-tangent.x,-tangent.z),pitch:Math.asin(tangent.y)};
   }
 
   stopAt(s:number) {
-    return ordered.reduce((best,name)=>
+    return this.names.reduce((best,name)=>
       Math.abs(this.stops[best]-s)<Math.abs(this.stops[name]-s)?best:name);
   }
 }
@@ -127,7 +144,12 @@ export function bundRoads(roads:ShanghaiRoad[]) {
   const index=new Map<number,{r:ShanghaiRoad;heights:number[]}>();
   roads.forEach((r,i)=>{if(r.id!==undefined)index.set(r.id,{r,heights:heights[i]});});
   if([...outbound,...inbound].some(id=>!index.has(Math.abs(id))))return;
-  return [new StreetLine(outbound,index),new StreetLine(inbound,index)] as const;
+  const bund=[new StreetLine(outbound,index),new StreetLine(inbound,index)] as const;
+  // Longteng Avenue has separate northbound and southbound bicycle paths.
+  // Do not approximate the latter by offsetting the centre of a car lane.
+  if (longteng.flat().some(id=>!index.has(id))) return {bund};
+  const [south,north,bikeSouth,bikeNorth]=longteng.map((ids,i)=>new StreetLine(ids,index,true,i>=2));
+  return {bund,west:{car:[south,north],bike:[bikeSouth,bikeNorth]}} as const;
 }
 export type BundRoads = NonNullable<ReturnType<typeof bundRoads>>;
 
@@ -149,18 +171,33 @@ export class BundJourney {
   readonly rotation=new THREE.Euler(0,0,0,'YXZ');
   readonly eye=new THREE.Vector3();
   readonly gaze=new THREE.Quaternion();
-  private get route(){return this.roads[this.reverse?1:0];}
+  private readonly west:boolean;
+  private get route(){
+    const lines=this.west && this.roads.west ? this.roads.west[this.kind] : this.roads.bund;
+    return lines[this.reverse?1:0];
+  }
   constructor(private roads:BundRoads,public kind:Vehicle,eye:THREE.Vector3) {
+    this.west=!!roads.west && onWestBund(eye);
+    if(this.west && roads.west) {
+      // Board on the side facing the current attraction. A rider in the
+      // garden starts on the river side, looking towards the airport.
+      const distances=roads.west[kind].map(r=>{
+        const {p}=r.sample(r.nearest(eye.x,eye.z),kind,0);
+        return Math.hypot(p.x-eye.x,p.z-eye.z);
+      });
+      this.reverse=distances[1]<=distances[0];
+    }
     const nearest=this.route.nearest(eye.x,eye.z);
     const origin=this.route.sample(nearest,kind,0).p;
-    this.s=Math.hypot(eye.x-origin.x,eye.z-origin.z)<185 ? nearest:this.route.stops.regent;
-    if (this.s<8 || Math.abs(this.s-this.route.stops.regent)<38) this.s=this.route.stops.regent;
+    this.s=nearest;
+    if (!this.west && (Math.hypot(eye.x-origin.x,eye.z-origin.z)>=185 || this.s<8 ||
+      Math.abs(this.s-this.route.stops.regent)<38)) this.s=this.route.stops.regent;
     if (this.s>this.route.length-50) this.action('turn');
     this.auto=kind==='car';
     this.centre();
   }
 
-  get byEntrance() { return Math.abs(this.s-this.route.stops.regent)<14; }
+  get byEntrance() { return !this.west && Math.abs(this.s-this.route.stops.regent)<14; }
 
   get instruments() {
     return {path:this.route.nodes, speed:Math.round(this.speed*3.6), metres:Math.round(this.route.length-this.s)};
@@ -172,7 +209,9 @@ export class BundJourney {
     this.pitch=clamp(this.pitch+pitch,-1.127,.983);
   }
   change(kind:Vehicle) {
+    const {p}=this.route.sample(this.s,this.kind,0);
     this.kind=kind;
+    if(this.west) this.s=this.route.nearest(p.x,p.z);
     this.shift=0;
     this.speed=0;
     this.auto=kind==='car';
@@ -193,6 +232,7 @@ export class BundJourney {
       this.reverse=!this.reverse;
       this.s=this.route.nearest(here.x,here.z);
     } else {
+      if(!this.route.names.includes(which)) return;
       this.s=this.route.stops[which];
       if(this.s>this.route.length-19)this.action('turn');
     }
@@ -246,7 +286,8 @@ export class BundPromenade {
   private lateral=0;
   private frame:ReturnType<BundPromenade['frameAt']>;
   constructor(roads:BundRoads, eye:THREE.Vector3, heading:THREE.Vector3) {
-    const sides=roads.map(road=>{
+    const lanes=roads.west && onWestBund(eye) ? roads.west.bike : roads.bund;
+    const sides=lanes.map(road=>{
       const s=road.nearest(eye.x,eye.z);
       const pose=road.sample(s,'bike',0);
       const delta=pose.p.clone().sub(eye).setY(0);
@@ -255,11 +296,16 @@ export class BundPromenade {
     });
     const choice=sides[0].cost<sides[1].cost ? sides[0]:sides[1];
     this.route=choice.road;
-    this.s=choice.cost>145 ? this.route.stops.regent:choice.s;
+    this.s=!this.route.west && choice.cost>145 ? this.route.stops.regent:choice.s;
     this.frame=this.frameAt(this.s);
   }
   private frameAt(s:number) {
     const {p,right,half,offset}=this.route.sample(s,'bike',0);
+    if(this.route.west) {
+      p.addScaledVector(right,2.19);
+      p.y+=.121*bedRise(local(p.x,p.z)[1]);
+      return {p,right,limit:.705};
+    }
     const deck=THREE.MathUtils.smoothstep(p.y,2.95,5.85);
     const approach=THREE.MathUtils.smoothstep(p.y,-.5,1.66);
     const edge=mix(half-.42,half+.81,approach);

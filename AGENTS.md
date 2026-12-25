@@ -46,7 +46,7 @@
 | URL/路由、SSR/SSG、标题/metadata/SEO、API 地址/缓存、nuqs | [网址与渲染](docs/contributing/routing.md) |
 | 中英文文案、魔方术语（双向先查本站 /wiki 词典）、WCA 翻译/规则引用、违禁词 | [多语言与翻译](docs/contributing/localization.md) |
 | 战队导入、WCA 统计、登录同步、指法、论坛视频 | [业务专项](docs/contributing/domains.md) |
-| 魔方空间 Blender（维护者仅在 MacBook Pro 内置盘编辑和导出） | [业务专项](docs/contributing/domains.md#space--blender)及[正式工程位置](design/space/README.md#文件在哪里) |
+| 魔方空间 Blender、影片或其他作品中的上海景观（复用 `/space`，维护者仅在 MacBook Pro 内置盘编辑和导出） | [上海取景与建模规则](docs/contributing/domains.md#space--blender)及[正式工程位置](design/space/README.md#文件在哪里) |
 | 模拟器手模、指法画面、Humanoit 人物与皮肤纹理 | [手模与人物接手指南](core/packages/client/app/[lang]/sim/engine/hands/README.md)及其中的操作记录 |
 | 实体魔方型号、原厂开箱、机械结构与调校 | [模拟器硬件接手指南](docs/design/sim-hardware-handoff.md)，配合 `cube-mechanics` skill |
 | 根号兽桌宠、图鉴、插画、分镜、动画与三维建模 | [根号兽形象与动作规范](docs/design/rootbeast-character.md)，先看图鉴「待机」原画，再设计动作 |

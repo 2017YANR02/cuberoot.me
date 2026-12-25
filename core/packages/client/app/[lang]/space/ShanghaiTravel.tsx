@@ -1,34 +1,49 @@
-import { ArrowDown, Bike, CarFront, Drone, Footprints, House, Pause, Play, RotateCcw, ScanEye } from '@app-foundation/icons/lucide';
+import { ArrowDown, Bike, Compass, CarFront, Drone, Footprints, House, Pause, Play, RotateCcw, ScanEye } from '@app-foundation/icons/lucide';
 import { useCallback, useEffect, useState, type RefObject } from 'react';
+import { GlassTabBar } from '@cuberoot/app-ui/appearance';
+import { useMediaQuery } from '@/hooks/useIsMobile';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
+import { district } from './space-shanghai-places';
+import { Shortcut } from './SpaceChrome';
 import { CompactSelect } from '@/components/CompactSelect';
 import { tr } from '@/i18n/tr';
-import { SHANGHAI_VIEWS, type ShanghaiView } from './space-shanghai';
+import type { ShanghaiView } from './space-shanghai';
 import type { Navigation } from './space-scene';
 import { walkTours, type TourStart } from './space-bund-trails';
 import type { FlightAction, FlightPlan } from './space-bund-drone';
-import { stops, type RideInfo, type RideAction, type RoadStop } from './space-bund-journey';
+import { localStops, stops, type RideInfo, type RideAction } from './space-bund-journey';
 
 export const travelModes = ['walk','bike','car','drone'] as const;
 export type TravelMode = typeof travelModes[number];
 
-export function TravelChoices({mode, disabled, select}: {
-  mode:Navigation; disabled:boolean; select:(mode:Navigation)=>void;
+export function TravelChoices({ mode, city, select }: {
+  mode:Navigation; city:boolean; select:(mode:Navigation)=>void;
 }) {
+  const compact = useMediaQuery('(max-width: 391px), (max-height: 465px)');
   const options = [
-    {key:'walk', icon:Footprints, label:tr({zh:'第一人称',en:'Walk'})},
-    {key:'bike', icon:Bike, label:tr({zh:'骑车',en:'Bike'})},
-    {key:'car', icon:CarFront, label:tr({zh:'乘车',en:'Passenger'})},
-    {key:'drone', icon:Drone, label:tr({zh:'无人机',en:'Drone'})},
+    {value:'orbit', icon:<Compass/>, label:tr({zh:'环绕',en:'Orbit'})},
+    {value:'walk', icon:<Footprints/>, label:tr({zh:'步行',en:'Walk'})},
+    ...(city ? [
+      {value:'bike', icon:<Bike/>, label:tr({zh:'骑车',en:'Bike'})},
+      {value:'car', icon:<CarFront/>, label:tr({zh:'乘车',en:'Ride'})},
+    ] as const : []),
+    {value:'drone', icon:<Drone/>, label:tr({zh:'无人机',en:'Drone'})},
   ] as const;
-  return <div className="space-travel-choices" role="group" aria-label={tr({zh:'上海出行方式',en:'Explore Shanghai'})}>
-    {options.map(({key,icon:Icon,label})=><button className="space-control" type="button" key={key}
-      data-travel={key} disabled={disabled} aria-pressed={mode===key} onClick={()=>select(key===mode?'orbit':key)}>
-      <Icon size={16}/>{label}
-    </button>)}
-  </div>;
+  const label=city ? tr({zh:'上海出行方式',en:'Explore Shanghai'}) : tr({zh:'镜头控制模式',en:'Camera controls'});
+  return <nav className="space-travel-choices" aria-label={label}>
+    {compact ? <LiquidGlassChips ariaLabel={label} value={mode} onChange={select}
+      items={options.map(({value,label})=>({value,label}))}/> :
+      <GlassTabBar data-corner-shape="native" aria-label={label} items={[...options]} value={mode}
+        onValueChange={key=>{const item=options.find(item=>item.value===key); if (item) select(item.value);}}/>}
+  </nav>;
 }
 
-const entrances = [
+export const walkStarts = [
+  'tankMeadow', 'tankPoppies', 'tankPortholes', 'tankGrasses', 'tankWater', 'tankSquare', 'tankMist', 'tankStands', 'tankStage', 'tankProject',
+  'westBundRun','westBundSkywalk','westBundPromenade','westBundApronWalk','westBundDomeWalk','westBundDomeEntry',
+  'westBundTheatreEntry','westBundGate1Entry','westBundGate2Entry','westBundGate3Entry','westBundGate4Entry','westBundDreamWalk','westBundWaves','westBundDockEntry',
+  'westBundAICourt','westBundAIShade','westBundAILobby','westBundAIHotel','westBundLuminaDoor','westBundLuminaLink','westBundMediaSteps',
+  'westBundMediaLobby','westBundMediaNobu','westBundMediaSpiral',
   'regentDoor', 'regentLobby', 'regentStair', 'regentLounge', 'regentLanding', 'regentBreakfast',
   'regentBallroom', 'regentTerrace', 'regentCafe', 'regentBar',
   'regentRoom', 'regentBath', 'regentVanity', 'regentView', 'regentRose',
@@ -87,22 +102,22 @@ export function MouseLookButton({host}: {host:RefObject<HTMLElement | null>}) {
   </button>;
 }
 
-export function WalkTours({select, disabled}: {select:(key:TourStart)=>void; disabled:boolean}) {
-  const label=tr({zh:'步行导览',en:'Guided walks'});
-  return <CompactSelect showArrow label={<span className="space-weather-label"><Footprints size={15}/>{label}</span>}
-    ariaLabel={label} disabled={disabled} onChange={select}
-    items={walkTours.map(item=>({value:item.key,label:tr(item)}))}/>;
-}
-
-export function WalkEntrances({move, visiting, takeOver}: {move:(view:ShanghaiView)=>void; visiting:boolean; takeOver:()=>void}) {
-  const label=tr({zh:'步行起点',en:'Start walking at'});
-  return <div className="space-flight-settings space-row">
-    {visiting && <button className="space-control" type="button" onClick={takeOver} aria-keyshortcuts="Space">
-      <Footprints size={15}/>{tr({zh:'自己走',en:'Walk freely'})}
-    </button>}
-    <CompactSelect variant="plain" showArrow label={<span className="space-weather-label"><Footprints size={16}/>{label}</span>}
-      ariaLabel={label} onChange={move} items={entrances.map(value=>({value,label:tr(SHANGHAI_VIEWS[value])}))}/>
-  </div>;
+export function WalkTours({current, select, disabled}: {
+  current?:ShanghaiView|null; select:(key:TourStart)=>void; disabled:boolean;
+}) {
+  const [area,setArea]=useState<'west'|'bund'>(current && district(current)==='west'?'west':'bund');
+  return <section className="space-group space-walks">
+    <LiquidGlassChips<'west'|'bund'> value={area} onChange={setArea}
+      ariaLabel={tr({zh:'步行导览',en:'Guided walks'})} items={[
+        {value:'west',label:tr({zh:'徐汇滨江',en:'Xuhui'})},
+        {value:'bund',label:tr({zh:'外滩',en:'The Bund'})},
+      ]}/>
+    {walkTours.filter(t=>district(t.key)===area).map(item=>
+      <Shortcut key={item.key} disabled={disabled} label={tr(item)}
+        icon={<img className="space-thumb" loading="lazy" alt="" width="64" height="44"
+          src={'/assets/space/shanghai-v1/places/'+item.key+'.webp'}/>}
+        hint={<Play aria-hidden="true"/>} onClick={()=>select(item.key)}/>)}
+  </section>;
 }
 
 export function RideControls({ride, bike, action, dismount}: {
@@ -116,7 +131,7 @@ export function RideControls({ride, bike, action, dismount}: {
   return <div className="space-flight-settings space-ride space-row">
     <CompactSelect variant="plain" value={stop} label={tr(stops[stop])} showArrow
       ariaLabel={tr({zh:'途经地点',en:'Route stops'})} valueText={tr(stops[stop])}
-      items={(Object.keys(stops) as RoadStop[]).map(value=>({value,label:tr(stops[value])}))}
+      items={localStops(stop).map(value=>({value,label:tr(stops[value])}))}
       onChange={action} />
     <span className="space-trip-meter">{speed} km/h</span>
     <span className="space-trip-distance">{tr(reverse ? {zh:'往北',en:'North'} : {zh:'往南',en:'South'})} {remaining}</span>
@@ -139,7 +154,7 @@ export function FlightControls({city, plan, action}: {
       {cruising ? tr({zh:'悬停',en:'Hover'}) : plan==='paused' ? tr({zh:'继续航拍',en:'Resume flyby'}) : tr({zh:'低空航拍',en:'Low flyby'})}
     </button>}
     {city && <button className="space-control" aria-pressed={circling} onClick={()=>action('circle')}>
-      {circling ? <Pause size={14}/> : <RotateCcw size={14}/>}{circling ? tr({zh:'悬停',en:'Hover'}) : tr({zh:'环飞北岸',en:'Circle the Bund'})}
+      {circling ? <Pause size={14}/> : <RotateCcw size={14}/>}{circling ? tr({zh:'悬停',en:'Hover'}) : tr({zh:'环绕航拍',en:'Orbit landmark'})}
     </button>}
     <button className="space-control" onClick={()=>action('down')}><ArrowDown size={14}/>{tr({zh:'俯瞰',en:'Look down'})}</button>
     <button className="space-control" onClick={()=>action('horizon')}><ScanEye size={14}/>{tr({zh:'平视',en:'Level'})}</button>

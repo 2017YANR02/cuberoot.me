@@ -55,6 +55,7 @@ export class SpaceRoom {
   private textures = new Map<string, THREE.Texture>();
   private models = new Map<string, Promise<THREE.Group | null>>();
   private carsLoaded = false;
+  private distantMeshes?: THREE.Mesh[];
   private residenceFinishesCache: ResidenceFinishes | null = null;
   private plantingGeometry: THREE.SphereGeometry | null = null;
   private disposed = false;
@@ -1397,6 +1398,29 @@ export class SpaceRoom {
 
   update(camera: THREE.Camera, cutaway: boolean) {
     if (this.disposed) return;
+    // While touring the opposite end of Shanghai the entire residence
+    // falls below the skyline. Skip its furniture and plants, retaining
+    // light slots so a flight back never changes the shader light count.
+    if (this.environment==='shanghai') {
+      const limit=(this.distantMeshes?2800:3200)*Math.max(1,camera.projectionMatrix.elements[5]*.44);
+      if (camera.position.lengthSq()>limit*limit) {
+        if (!this.distantMeshes) {
+          const hidden:THREE.Mesh[]=[];
+          this.root.traverse(o=>{
+            if (o instanceof THREE.Mesh && o.layers.isEnabled(0)) {
+              o.layers.disable(0);
+              hidden.push(o);
+            }
+          });
+          this.distantMeshes=hidden;
+        }
+        return;
+      }
+      if (this.distantMeshes) {
+        for (const mesh of this.distantMeshes) mesh.layers.enable(0);
+        this.distantMeshes=undefined;
+      }
+    }
     // Load the detailed cars only when their wing is approached.
     const nearGarage = camera.position.distanceToSquared(new THREE.Vector3(21, 1, -10)) < 24 * 24;
     if (this.style !== 'company' && !this.carsLoaded && nearGarage) {

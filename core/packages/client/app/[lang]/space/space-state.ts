@@ -1,6 +1,6 @@
 import { applySq1Move, isSlashValid, parseSq1Scramble, solvedSq1 } from '@cuberoot/puzzle-render-core/engine/sq1/sq1State';
 
-export const SPACE_KEY = 'cuberoot.space.v1';
+export { SPACE_KEY } from './space-storage';
 export const MAX_OBJECTS = 64;
 export const MAX_OBJECT_MOVES = 2000;
 // Includes the indented export of 64 puzzles with their complete turn histories.

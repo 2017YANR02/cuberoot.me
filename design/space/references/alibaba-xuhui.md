@@ -110,3 +110,33 @@
 Blender 预设相机：`Alibaba whole campus`、`Alibaba X Art Tower`、`Alibaba campus`、`Alibaba courtyard`、`Alibaba Z campus`、`Alibaba Z courtyard`。网页对应“阿里园区全景”“X 区艺岛”“Y 区主楼”“Y 区中庭”“Z 区方案”“Z 区中庭”。实际保存、导出和网页审查结果以 [迁移跟踪](../../../docs/design/space/space-blender-tracker.md) 最新记录为准。
 
 剩余精度项：X 的测绘高度和准确折线、Z 的竣工状态与现场照片、完整下沉庭院和地下楼梯、真实室内、招牌字体、灯具实测配光、现场贴图、道路与植物细节。当前覆盖三个地块及公共空间，但这些构件仍有估算，不标记测绘 1:1 或电影级完成。
+
+## 2026-12-25 滨江室外增量
+
+在现有三座地块上增补南入口字牌、银色景观石、台阶、花池、树阵、长椅和路灯。龙腾大道两侧沿原道路折线种植。油罐艺术中心按五个圆形轮廓定位，连同四个附属轮廓共移除 356 个旧占位三角面，改为白色罐壁、环箍、检修梯、顶盖、入口外立面、草坡和步道。罐体高度、顶盖开口、花带及设施为示意。未改任何室内空间，未将照片作为贴图。
+
+- [MLA+ | Alibaba Shanghai Xuhui Riverside](https://mlaplus.com/projects/alibaba-shanghai-xuhui-riverside/) 园区景观设计资料用于参考树阵、庭院和露台绿化。二期景观的开放年份不能单独证明 Z 区楼体按方案竣工。
+- [上海徐汇 | 徐汇滨江](https://www.thepaper.cn/newsDetail_forward_28696747) 航拍用于核对园区、龙腾大道和油罐之间的位置关系。
+- [华建集团 | 阿里巴巴徐汇滨江园区](https://m.thepaper.cn/newsDetail_forward_29083342) 园区实拍用于参考入口标识、台阶和绿化。
+- [OPEN Architecture | Tank Shanghai](https://www.archdaily.com/935196/tank-shanghai-open-architecture) 用于参考五座油罐、草坡和入口。外部构件尺寸由照片估算。
+
+已写入当前工程的修订为 `xuhui-waterfront-20261225`。首次增量工具 `refine_xuhui.py` 只接受指定的原始指纹。此后直接编辑现有工程。新增两个父级、29 个网格，原有七组灯保持不变。网页视角为 `alibabaRiverside`、`alibabaGate`、`alibabaTanks`。轻量网页 X/Y/Z 采用独立简化外壳，保留倾斜塔楼和主楼开口，精细版读取本机的 Blender 分片。
+
+## 2026-12-25 油罐花园与西岸建筑群
+
+油罐艺术中心已从前一阶段的简化外壳更新为五个可单独编辑的罐体、覆土花园、两侧广场和滨江设施。本次仅做室外。入口玻璃后的遮挡、亮灯与深色窗面服务于外观。Z 区仍按方案呈现。现有道路、楼高、曲面、植株分布和灯光含估算值，不能用于测量或证明竣工状态。
+
+### 取景与结构
+
+- 以二号罐中心为本地原点，平面相对城市坐标旋转约 -7.85°。按 [OPEN 的设计图和剖面](https://www.gooood.cn/tank-shanghai-china-by-open-architecture.htm)、[西岸发布的罐体资料](https://www.westbund.com/cn/index/NEWS-CENTER/_-178.html)及 [SFAP 现场摄影](https://www.sfap.com.cn/4697.html)校准。前三座直径按 24 米，后两座按 28 米。罐壁分缝、圆形与长圆舷窗、楼梯、二号罐螺旋天台、三号罐天窗、四号罐平台及五号罐草坪分别处理。旧泵房、看台、树阵、水院和 6 圈共 84 个雾喷点由同一场地坐标定位。雾、风、水面动态和倒影在网页运行时计算。
+- 花带参考[春季花期记录](https://www.shanghai.gov.cn/nw17239/20250328/efdbc5102f4848a99aba03c2feb2c35a.html)、[五月近景](https://news.xinmin.cn/2024/05/17/32651522.html)和 [2026 年蓝紫色花海记录](https://www.xuhui.gov.cn/xwzx_bmlf/20260514/573091.html)。郁金香、喜林草、虞美人、马鞭草和芒草在同一版模型中组合展示，花期不必然重合。近看有弯曲的花茎、分层花瓣、叶脉和草穗。两组近景植物共 137,688 个三角面，按距离加载，远景保留色带。
+- 沿龙腾大道到旧机场和江岸栈道，继续到穹顶、大剧院及梦中心一至四号楼。参考[龙华机场](https://www.westbund.com/cn/index/NEWS-CENTER/20250416.html)、[穹顶](https://www.shl.dk/en/work/west-bund-dome-art-centre)、[大剧院](https://www.shl.dk/en/work/west-bund-grand-theatre)、[一号楼和三号楼](https://www.archdaily.com/1033606/west-bund-dream-center-bldg1-plus-bldg3-hcch-studio)、[梦中心北区](https://www.gooood.cn/en/gate-m-dream-center-west-bund-northern-area-by-atelier-deshaus.htm)及[公共景观](https://mooool.com/gate-m-west-bund-dream-center-by-tianhua-landscape.html)。看台、楼梯、船坞舞台和滨江步道按外部可见形态建模。
+- 园区向西补充[智塔与凤巢](https://www.nikken.co.jp/cn/projects/mixed_use/shanghai_west_bund_international_ai_tower_and_plaza.html)的曲面裙房、酒店落客区与雨棚，[星扬西岸中心](https://www.gensler.com/projects/lumina-shanghai)的连桥和屋顶花园，以及[传媒港](https://www.westbund.com/cn/index/POPULAR-VENUES/detail_696Ea.html)的腾讯滨江大厦、诺布中心、阶梯与沿街平台。外部照片仅供参照。几何和新增植物图集由本项目生成。分项来源见网页「更多操作」下的「建模说明与来源」。
+
+### 保存与后续编辑
+
+- 当前源为 Pro 内置盘的 `design/space/scenes/shanghai.blend`。本次两阶段增量工具 `design/space/scripts/refine_xuhui_tanks.py` 已执行完毕，`spaceWestBundRevision=west-bund-skyline-20261225`。后续直接改现有集合。脚本的 `--verify` 只读校验本次交付时的结构，添加新对象后要按实际变化更新边界。保留各对象的 `spaceId`、场地根的 `spaceBundSite` 和 `spaceXuhuiSite`。
+- 西岸本批 52 组、1,115 个导出网格、2,807,108 个三角面，95 个植物网格共用一张已打包图集。70 个西岸审查机位独立于网页导出。正式工程重开后通过西岸和船厂两组核对，七组原有灯光绑定均保留。网页穹顶南门单独放宽取景角，方便宽屏看全中英文门头。
+- 本次保存后上海工程 SHA-256 为 `85709c40a7bd4a5c79bc9a2b92b3fa78bed76b151ed5bf7899d589a712be459a`，GLB 为 `0140a8e6b6751ded74bbe708e29530fd9791b555e4fcc3b8d497bd51bc36f1a1`。这两个指纹只描述这一版。分片和后续导出步骤见[本机加载流程](../README.md#上海网页加载和增量发布)。本次仅更新本机资源。
+- 场地和取景分别见 `space-xuhui-survey.ts`、`space-shanghai-cameras.json`。程序化构件位于 `core/packages/client/app/[lang]/space/space-xuhui-*.ts`。植物图集和场地遮蔽、灯光贴图分别由 `design/space/scripts/xuhui-botany.mjs` 和 `design/space/scripts/xuhui-lightmap.mjs` 生成。如果改动网格影响占地、花带或灯具，应一起校准预览生成器和贴图。预览生成器不会自动读入后来在 Blender 里的手工修改。
+- 网页有 10 条西岸步行导览。步行使用精细碰撞面，骑车和乘车沿设定道路，无人机可自由飞行或按预设航线移动。离线图册和本地互动入口见[徐汇滨江和油罐艺术中心](../README.md#徐汇滨江和油罐艺术中心)。

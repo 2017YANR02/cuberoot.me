@@ -1,3 +1,7 @@
+import { riverVisibility } from './space-shanghai-river-visibility';
+import { skylineDetail } from './space-shanghai-distance';
+import { westBundExposure } from './space-xuhui-exposure';
+import { WestBundRuntime } from './space-xuhui-runtime';
 import { attachDistricts, fetchDistricts } from './space-shanghai-districts';
 import { ShanghaiStream, streamedCity } from './space-shanghai-stream';
 import { waitanyuanFinish, waitanyuanRole } from './space-bund-waitanyuan-finish';
@@ -129,13 +133,19 @@ export class ShanghaiScene {
   private homeWindows = shanghaiWindowTexture(false);
   private materials = new Set<THREE.Material>();
   private facadeLighting: ShanghaiFacadeLighting;
+  private westBund: WestBundRuntime;
+  private skylineDetail?: ReturnType<typeof skylineDetail>;
 
   constructor(private narrow: boolean, private changed: () => void, private source: 'blender' | 'bootstrap' = SPACE_ASSET_SOURCE, private progress?: (progress: SpaceAssetProgress) => void, private streaming = false, private progressive = false, private landing?:ShanghaiView | null) {
     this.root.name = 'Shanghai Huangpu River';
     this.facadeLighting = new ShanghaiFacadeLighting(narrow);
+    this.westBund = new WestBundRuntime(narrow,changed,this.root);
     this.root.add(this.facadeLighting.root);
     this.textures.add(this.officeWindows); this.textures.add(this.homeWindows);
-    this.ready = this.load();
+    this.ready = this.load().then(()=>{
+      if (this.disposed) return;
+      this.skylineDetail=skylineDetail(this.root);
+    });
   }
 
   private material(color: number, metalness = 0, roughness = .8, illumination = 0, target?: THREE.MeshStandardMaterial) {
@@ -152,7 +162,7 @@ export class ShanghaiScene {
     // strengths share GLSL instead of compiling a program for every constant.
     m.userData.spaceIllumination = illumination;
     if (illumination) {
-      const strength = { value: Number(illumination.toFixed(3)) };
+      const strength = { value: Number(westBundExposure(m.name, illumination).toFixed(3)) };
       m.onBeforeCompile = shader => {
         shader.uniforms.cityNight = this.night;
         shader.uniforms.cityIllumination = strength;
@@ -216,7 +226,7 @@ export class ShanghaiScene {
         early && this.progressive && typeof Worker !== 'undefined' ? fetchDistricts(signal).catch(error=>{
           if (!this.disposed) console.warn('Shanghai preview unavailable',error);
         }) : undefined,
-        early ? fetch('/assets/space/shanghai-v1/sign-font.json?v=20261224-2',{signal}) : undefined,
+        early ? fetch('/assets/space/shanghai-v1/sign-font.json?v=20261225-2',{signal}) : undefined,
       ]);
       if (!response.ok) throw new Error(`Shanghai map HTTP ${response.status}`);
       const data: unknown = await response.json(); validateShanghaiData(data);
@@ -235,7 +245,7 @@ export class ShanghaiScene {
       const horizon = skyline ?? await loadSkyline(signal);
       if (this.disposed) return;
       const sites = lujiazuiSites(data.polygons, data.roads);
-      const fontResponse = signs ?? await fetch('/assets/space/shanghai-v1/sign-font.json?v=20261224-2', { signal: this.abort.signal });
+      const fontResponse = signs ?? await fetch('/assets/space/shanghai-v1/sign-font.json?v=20261225-2', { signal: this.abort.signal });
       if (!fontResponse.ok) throw new Error(`Bund sign font HTTP ${fontResponse.status}`);
       const fontData = await fontResponse.json();
       if (this.disposed) return;
@@ -316,7 +326,16 @@ export class ShanghaiScene {
       this.facadeLighting.register(architecture);
       addShanghaiSigns(architecture, font, this.material.bind(this));
       if (!this.stream) {
-        for (const site of sites) this.root.add(site.create(this.material.bind(this), font));
+        for (const site of sites) {
+          const group=site.create(this.material.bind(this),font);
+          if(site.district==='xuhui')for(const child of group.children){
+            if(!(child instanceof THREE.Mesh))continue;
+            const material=child.material;
+            const key=material.userData.spaceShaderKey;
+            if(key?.startsWith('xuhui-'))this.westBund.bind(material,key);
+          }
+          this.root.add(group);
+        }
       }
       let leaves: THREE.Texture | undefined;
       for (const m of this.materials) if (m instanceof THREE.MeshStandardMaterial && m.userData.spaceShaderKey === LEAF_KEY) {
@@ -437,6 +456,9 @@ export class ShanghaiScene {
     if (key === HORIZON+'glass' || key === HORIZON+'wall') {
       this.facade(m.color.getHex(), key === HORIZON+'glass', false, m, true);
     }
+    // Retain the shipyard's native glTF PBR, including its baked emission.
+    else if (key === 'mifa-1862') factory(m.color.getHex(),m.metalness,m.roughness);
+    else if (key.startsWith('xuhui-')) this.westBund.bind(factory(m.color.getHex(),m.metalness,m.roughness,m.userData.spaceIllumination),key);
     else if (key.startsWith(HORIZON)) factory(m.color.getHex(),m.metalness,m.roughness,m.userData.spaceIllumination);
     else if (system) curtain(factory(m.color.getHex(), m.metalness, m.roughness, .001), system);
     else if (key === EYE_JADE || key === EYE_BRASS) eyeMaterial(factory(m.color.getHex(),m.metalness,m.roughness,.001),key === EYE_JADE);
@@ -554,14 +576,19 @@ export class ShanghaiScene {
     // after a turn or jump. A short dolly can reuse the world projection
     // across several frames. Refresh at rest even with weather motion off.
     const origin = new THREE.Vector3(), orientation = new THREE.Quaternion();
+    const visible=riverVisibility(geometry);
     let stamp = -Infinity, lens = NaN;
     this.water.onBeforeRender = (...args) => {
       if (args[2].userData.spaceRearView) return;
       const camera = args[2], eye:THREE.Vector3 = m.uniforms.eye.value;
       eye.setFromMatrixPosition(camera.matrixWorld);
       const zoom = camera.projectionMatrix.elements[5];
-      if (this.travelling && this.lastTime-stamp<96 && Math.abs(lens/zoom-1)<.1 &&
-          eye.distanceToSquared(origin)<Math.max(2.25,eye.y*eye.y*.2) && Math.abs(orientation.dot(camera.quaternion))>.9984) return;
+      const river=visible(camera,this.water!,eye);
+      if (river==='outside') return;
+      const far=river==='distant';
+      if (this.travelling && this.lastTime-stamp<(far?320:124) && Math.abs(lens/zoom-1)<.12 &&
+          eye.distanceToSquared(origin)<Math.max(far?360:2.25,eye.y*eye.y*.2) &&
+          Math.abs(orientation.dot(camera.quaternion))>(far?.989:.9984)) return;
       stamp = this.lastTime;
       origin.copy(eye);
       orientation.copy(camera.quaternion);
@@ -667,6 +694,7 @@ export class ShanghaiScene {
     if (!this.water) return;
     const storm = ['typhoon', 'thunderstorm', 'downpour'].includes(weather);
     const rippled = ['windy', 'rain', 'drizzle'].includes(weather);
+    this.westBund.weather(storm,rippled,weather,night);
     this.water.material.uniforms.riverSlope.value = storm ? .9 : rippled ? .65 : .4;
     this.water.material.uniforms.distortionScale.value = storm ? 8 : rippled ? 4 : 1.8;
     const tint = this.water.material.uniforms.waterColor.value as THREE.Color;
@@ -687,8 +715,10 @@ export class ShanghaiScene {
     const dt = this.lastTime ? Math.min(.1, (time - this.lastTime) / 1000) : 0; this.lastTime = time;
     if (motion) this.elapsed += dt;
     if (this.water) this.water.material.uniforms.time.value = this.elapsed * .65;
+    this.westBund.update(camera,time,this.elapsed,travelling);
+    this.skylineDetail?.(camera);
     this.distantGlass?.(camera.position);
-    this.traffic?.update(this.elapsed, traveller);
+    this.traffic?.update(this.elapsed, traveller, camera.position);
     const shadowChanged = this.facadeLighting?.update(camera, this.night.value, dt) ?? false;
     this.regentMirror?.update(camera);
     this.museumMirror?.update(camera);
@@ -727,6 +757,7 @@ export class ShanghaiScene {
     // Reflector owns the reflection framebuffer as well as its color texture.
     this.water?.dispose();
     this.facadeLighting.dispose();
+    this.westBund.dispose();
     this.materials.forEach(m => m.dispose()); this.textures.forEach(t => t.dispose()); this.root.clear();
   }
 }

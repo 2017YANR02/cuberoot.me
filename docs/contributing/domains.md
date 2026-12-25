@@ -29,6 +29,8 @@
 
 ## Space / Blender
 
+维护者要求（2026-12-25），短片、动画及其他作品里的上海景观统一从 `/space`「上海黄浦江」取景，包括窗外、屏幕和倒影。先查看已有机位和模型，复用正式的 `shanghai.blend` 或它导出的同源资产。景观缺失或精度不足时，按[正式工程流程](../../design/space/README.md#文件在哪里)对照实景资料在 Blender 中补建、改进，并保留位置、尺度和来源依据。不要为单个作品另搭一套上海，也不要用虚构楼群代替实景。
+
 Space 的 `.blend` 源工程及必要原始贴图纳入版本管理时必须使用 Git LFS，禁普通 Git 强制加入；`.blend1`、缓存和临时渲染不入库；当前暂缓 LFS 配置与资产上传，后续编辑先读 `design/space/README.md` 和 `docs/design/space/space-blender-tracker.md`。
 
 ## 论坛视频时长

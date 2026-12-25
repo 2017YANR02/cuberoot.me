@@ -1,13 +1,18 @@
 'use client';
 
 import LiquidGlassChips from '@/components/LiquidGlassChips';
-import BackHome from '@/components/BackHome';
+import { GlassButton, GlassSlider } from '@cuberoot/app-ui/appearance';
+import { MoreTools, Shortcut, SpaceCorners, SpaceHeader, SpacePanel, useSpacePanels, type Panel, type Photo } from './SpaceChrome';
+import { SettingSwitch, SpaceWeather } from './SpaceWeather';
 import MoreToggle from '@/components/MoreToggle';
 import { useQueryState, parseAsStringEnum } from 'nuqs';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, Bike, Camera, CarFront, CloudSun, Copy, Crosshair, Drone, Eye, EyeOff, Footprints, Maximize, Maximize2, Minimize2, Move, Plus, Redo2, RotateCcw, RotateCw, Trash2, Undo2 } from '@app-foundation/icons/lucide';
+import {
+  ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, Bike, CarFront, ChevronRight,
+  Compass, Copy, Crosshair, Drone, Expand, Footprints, House, MapPin, Minus, Move, Pause, Play, Plus, Redo2,
+  RotateCcw, RotateCw, Ship, Trash2, Undo2, Waves,
+} from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
-import BoolToggle from '@/components/BoolToggle';
 import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import { CompactSelect } from '@/components/CompactSelect';
 import { ClearButton } from '@/components/ClearButton';
@@ -16,17 +21,22 @@ import { Tooltip } from '@/components/Tooltip';
 import { persistItem } from '@/lib/safe-storage';
 import { tr, useLang } from '@/i18n/tr';
 import { DRONE_MAX_HEIGHT, DRONE_MIN_SPEED, DRONE_MAX_SPEED, DRONE_DEFAULT_SPEED, DRONE_SPEEDS, SpaceScene, type Mode, type Navigation, type View } from './space-scene';
-import { BRIDGE_LIGHTS, type BridgeLight, DEFAULT_BRIDGE_LIGHT, commitLayout, DESTINATIONS, ENVIRONMENTS, type Environment, INITIAL_LAYOUT, isPuzzleKind, layoutTime, validSceneTime, MAX_OBJECTS, MAX_OBJECT_MOVES, MAX_LAYOUT_BYTES, movePosition, parseLayout, PUZZLES, RIVER_COLORS, type RiverColor, ROOMS, SPACE_KEY, travelHistory, WEATHER, type Weather, type Destination, type History, type PuzzleKind, type RoomStyle, type SpaceObject } from './space-state';
+import {
+  commitLayout, DESTINATIONS, ENVIRONMENTS, type Environment, INITIAL_LAYOUT, isPuzzleKind, layoutTime, validSceneTime,
+  MAX_OBJECTS, MAX_OBJECT_MOVES, MAX_LAYOUT_BYTES, movePosition, parseLayout, PUZZLES, ROOMS, SPACE_KEY, travelHistory,
+  type Destination, type History, type PuzzleKind, type RoomStyle, type SpaceObject,
+} from './space-state';
 import './space.css';
 import { turnButtons } from './space-turn';
 import { saveSpaceFile } from './space-photo';
-import { jackets, loadOutfit, OUTFIT_KEY, type Outfit } from './space-bund-outfit';
+import { loadOutfit, OUTFIT_KEY, type Outfit } from './space-bund-outfit';
 import type { FlightPlan } from './space-bund-drone';
 import { isTourStart, type TourStart } from './space-bund-trails';
-import { FlightControls, MouseLookButton, RideControls, RideHelp, TravelChoices, WalkEntrances, WalkTours, travelModes, type TravelMode } from './ShanghaiTravel';
-import type { RideInfo } from './space-bund-journey';
+import { FlightControls, MouseLookButton, RideControls, RideHelp, TravelChoices, WalkTours, travelModes, walkStarts, type TravelMode } from './ShanghaiTravel';
+import { stops, type RideInfo } from './space-bund-journey';
 import { ShanghaiPoster } from './ShanghaiLoading';
-import ShanghaiViews, { BundTour } from './ShanghaiViews';
+import { useIsMobile, useMediaQuery } from '@/hooks/useIsMobile';
+import ShanghaiViews, { BundTour, inTour } from './ShanghaiViews';
 import { SHANGHAI_VIEWS, type ShanghaiView } from './space-shanghai';
 import CREDITS from '../credits/credits_data.json';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -35,7 +45,7 @@ import type { SpaceAssetProgress } from './space-blender';
 const SPACE_CREDITS = CREDITS.filter(credit => 'space' in credit && credit.space);
 
 // Altitude and road distance change while moving. Only a locale change
-// should rebuild the hundreds of attribution links below the viewport.
+// should rebuild the long list of attribution links in this panel.
 const SpaceSources = memo(function SpaceSources() {
   const lang = useLang();
   return <details className="space-sources" open>
@@ -50,12 +60,6 @@ const SpaceSources = memo(function SpaceSources() {
   </details>;
 });
 
-const SHANGHAI_TIMES = [
-  { time: '06:25', zh: '清晨', en: 'Dawn' },
-  { time: '10:45', zh: '白天', en: 'Day' },
-  { time: '17:45', zh: '黄昏', en: 'Dusk' },
-  { time: '19:25', zh: '夜景', en: 'Night' },
-] as const;
 const DIRECTION_BUTTONS = [
   { move: 'forward', look: 'look-up', key: 'W', arrow: '↑', icon: ArrowUp, label: { zh: '向前', en: 'Move forward' }, lookLabel: { zh: '镜头上仰', en: 'Tilt camera up' } },
   { move: 'left', look: 'look-left', key: 'A', arrow: '←', icon: ArrowLeft, label: { zh: '向左', en: 'Move left' }, lookLabel: { zh: '镜头左转', en: 'Turn camera left' } },
@@ -86,8 +90,9 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
   const host = useRef<HTMLDivElement>(null);
   const landing = useRef(camera);
   const firstView = useRef(true);
-  useEffect(() => { landing.current = camera; }, [camera]);
-  const settings = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { landing.current = camera; }, [camera, motion]);
+  const { panel, toggle, setPanel, dismiss } = useSpacePanels();
+  const [localView, setLocalView] = useState<View | null>(null);
   const scene = useRef<SpaceScene | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const pending = useRef<PuzzleKind | null>(null);
@@ -105,7 +110,7 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
   const [altitude, setAltitude] = useState(0);
   const [visiting, setVisiting] = useState(false);
   const [hiddenControls, setHiddenControls] = useState(false);
-  const [photo, setPhoto] = useState<'saving'|'ready'|'error'|null>(null);
+  const [photo, setPhoto] = useState<Photo>(null);
   const [ride, setRide] = useState<RideInfo | null>(null);
   const [flightPlan, setFlightPlan] = useState<FlightPlan>(null);
   const [immersive, setImmersive] = useState(false);
@@ -128,8 +133,7 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
   const environment = displayLayout.environment ?? 'original';
   const weather = history.current.weather ?? 'sunny';
   const droneSpeed = customSpeed ?? (environment === 'shanghai' ? 10 : DRONE_DEFAULT_SPEED);
-  const bridgeLight = history.current.bridgeLight ?? DEFAULT_BRIDGE_LIGHT;
-  const riverColor = history.current.riverColor ?? 'huangpu';
+  const city = environment === 'shanghai';
   const active = objects.find(o => o.id === selected);
   const assetError = roomState === 'error' || (environment === 'shanghai' && cityState === 'error');
   const sceneReady = ready && roomState === 'ready' && (environment !== 'shanghai' || cityState === 'ready') && !unavailable;
@@ -158,11 +162,14 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
     setPlacing(false);
   }
   function navigate(next: Navigation) {
+    setPanel(null);
     if (next !== 'orbit') { pending.current = null; setPlacing(false); setSelected(null); }
     scene.current?.setDroneSpeed(droneSpeed);
     scene.current?.setNavigation(next);
   }
   function walkAt(key:ShanghaiView, guide=false) {
+    setPanel(null);
+    setLocalView(null);
     const start=guide ? 'visit' : 'walk';
     if (selectCamera && (camera !== key || motion !== start)) {
       cancel();
@@ -177,9 +184,9 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
     const still=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     walkAt(still && key==='regentDoor' ? 'regentLobby' : key,!still);
   }
-  function enterRegent() { guidedWalk('regentDoor'); }
   function toggleImmersive() {
     if (!sceneReady) return;
+    setPanel(null);
     setHiddenControls(false);
     setImmersive(current=>!current);
     host.current?.querySelector('canvas')?.focus({preventScroll:true});
@@ -191,20 +198,15 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
   function setSceneTime(timeOfDay: string) {
     if (validSceneTime(timeOfDay)) setHistory(h => commitLayout(h, { ...h.current, timeOfDay }));
   }
-  function closeImmersiveSettings() {
-    if (immersive && settings.current?.open) {
-      settings.current.open = false;
-      host.current?.querySelector('canvas')?.focus({ preventScroll: true });
-    }
-  }
   function toggleControls() {
-    closeImmersiveSettings();
+    setPanel(null);
     setHiddenControls(current=>!current);
     host.current?.querySelector('canvas')?.focus({preventScroll:true});
   }
   async function capturePhoto() {
     if (photo==='saving' || !sceneReady || !scene.current || environment!=='shanghai') return;
     host.current?.querySelector('canvas')?.focus({preventScroll:true});
+    setPanel(null);
     setPhoto('saving');
     try {
       const image = await scene.current.captureCity();
@@ -234,12 +236,43 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
     setHistory(h => travelHistory(h, direction));
   }
   function goToView(view: View) {
+    setPanel(null);
+    // Choosing a room supersedes the launch camera. Loading that room
+    // must not replay a linked city walk or move the user back outdoors.
+    const inCity=Object.hasOwn(SHANGHAI_VIEWS,view);
+    landing.current=inCity ? view as ShanghaiView : null;
+    setLocalView(inCity ? null : view);
     cancel();
     scene.current?.view(view);
   }
   function chooseCityCamera(key: ShanghaiView) {
-    if (!selectCamera || key === camera) goToView(key);
-    else { cancel(); selectCamera(key); }
+    landing.current=key;
+    setPanel(null);
+    setLocalView(null);
+    cancel();
+    if (!selectCamera || (key === camera && !motion)) scene.current?.view(key);
+    else selectCamera(key);
+  }
+  function resetView() {
+    if (city) chooseCityCamera('huangpu');
+    else goToView(environment === 'island' ? 'island' : 'home');
+  }
+  function switchScene(next: Environment) {
+    cancel();
+    setPanel(null);
+    setLocalView(null);
+    if (camera) selectCamera?.(null);
+    setHistory(h => commitLayout(h, { ...h.current, environment:next }));
+  }
+  function showEditor(id:string|null) {
+    setSelected(id);
+    if (id) setPanel('editor');
+    else setPanel(p=>p==='editor'?null:p);
+  }
+  function startCruise() {
+    setPanel(null);
+    cancel();
+    scene.current?.cruise(!cruising);
   }
   function retryAssets() {
     pending.current = null;
@@ -279,19 +312,22 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
     let world: SpaceScene;
     try {
       world = new SpaceScene(host.current, {
-        select: setSelected,
+        select: showEditor,
         change,
         place: (position, level, scale) => {
           const puzzle = pending.current;
           if (!puzzle) return;
           const object: SpaceObject = { id: crypto.randomUUID(), kind: puzzle, position, level, rotation: [0, 0, 0], scale };
           setHistory(h => h.current.objects.length >= MAX_OBJECTS ? h : commitLayout(h, { ...h.current, objects: [...h.current.objects, object] }));
-          setSelected(object.id);
+          showEditor(object.id);
           pending.current = null;
           setPlacing(false);
         },
         unavailable: () => setUnavailable(true),
-        navigation: setNavigation,
+        navigation: next => {
+          setNavigation(next);
+          if (next==='orbit') setPanel(p=>p==='travel'||p==='walkStart'?null:p);
+        },
         ride: setRide,
         visiting: setVisiting,
         flightPlan: setFlightPlan,
@@ -318,7 +354,8 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
     if (!sceneReady) { firstView.current = true; return; }
     const instant=firstView.current;
     firstView.current=false;
-    if (!camera) return;
+    if (!camera || !landing.current) return;
+    setLocalView(null);
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const start = motion==='visit' && !isTourStart(camera) ? 'regentDoor' : camera;
     scene.current?.view(still && motion==='visit' && start==='regentDoor' ? 'regentLobby' : start, instant);
@@ -342,8 +379,8 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
         if (document.pointerLockElement && document.pointerLockElement === host.current?.querySelector('canvas')) {
           document.exitPointerLock(); return;
         }
-        if (immersive && settings.current?.open) closeImmersiveSettings();
-        else if (immersive && hiddenControls) toggleControls();
+        if (panel) return;
+        if (immersive && hiddenControls) toggleControls();
         else if (immersive) toggleImmersive();
         else cancel();
         return;
@@ -372,17 +409,6 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
-  const navigationModes = [
-    { value: 'orbit' as const, label: tr({ zh: '环绕', en: 'Orbit' }), icon: Move },
-    { value: 'walk' as const, label: tr({ zh: '漫游', en: 'Walk' }), icon: Footprints },
-    ...(environment === 'shanghai' ? [
-      { value: 'bike' as const, label: tr({ zh: '骑车', en: 'Bike' }), icon: Bike },
-      { value: 'car' as const, label: tr({ zh: '乘车', en: 'Passenger' }), icon: CarFront },
-    ] : []),
-    { value: 'drone' as const, label: tr({ zh: '无人机', en: 'Drone' }), icon: Drone },
-  ];
-  const navigationMode = navigationModes.find(item => item.value === navigation) ?? navigationModes[0];
-  const NavigationIcon = navigationMode.icon;
   const views: { value: View; label: string }[] = [
     { value: 'home', label: tr({ zh: '全景', en: 'Overview' }) },
     { value: 'interior', label: tr({ zh: '室内', en: 'Interior' }) },
@@ -400,112 +426,120 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
     ]
     : (Object.keys(DESTINATIONS) as Destination[]).map(value => ({ value, label: tr(DESTINATIONS[value]) }));
 
-  const sceneSettings = <details className="space-settings" ref={settings} onToggle={e=>{
-    if (!e.currentTarget.open && navigating && e.currentTarget.contains(document.activeElement))
-      host.current?.querySelector('canvas')?.focus({preventScroll:true});
-  }}>
-    <MoreToggle as="summary"><CloudSun size={16} /><span>{tr({ zh: '场景设置', en: 'Scene settings' })}</span><span className="space-settings-current">{tr(WEATHER[weather])}&ensp;{layoutTime(history.current)}</span></MoreToggle>
-    <div className="space-settings-controls space-row">
-      <CompactSelect label={<span className="space-weather-label"><CloudSun size={16} />{tr(WEATHER[weather])}</span>} ariaLabel={tr({ zh: '切换天气', en: 'Change weather' })} value={weather} valueText={tr(WEATHER[weather])} items={(Object.keys(WEATHER) as Weather[]).map(value => ({ value, label: tr(WEATHER[value]) }))} onChange={weather => { if (placing) cancel(); setHistory(h => commitLayout(h, { ...h.current, weather })); }} />
-      <label className="space-time">{tr({ zh: '时间', en: 'Time' })}<input className="space-time-input" type="time" aria-label={tr({ zh: '场景时间', en: 'Scene time' })} min="00:00" max="23:59" step={60} required value={layoutTime(history.current)} onChange={e => setSceneTime(e.currentTarget.value)} /></label>
-      {environment === 'shanghai' && <div className="space-time-choices" role="group" aria-label={tr({ zh: '快捷时段', en: 'Time presets' })}>
-        {SHANGHAI_TIMES.map(preset => <button className="space-control" type="button" key={preset.time}
-          title={preset.time} aria-pressed={layoutTime(history.current) === preset.time} onClick={() => setSceneTime(preset.time)}>
-          {tr(preset)}
-        </button>)}
-      </div>}
-      {environment === 'shanghai' && <CompactSelect label={<>{tr({ zh: '水色', en: 'Water' })}: {tr(RIVER_COLORS[riverColor])}</>} ariaLabel={tr({ zh: '江水颜色', en: 'River color' })} value={riverColor} valueText={tr(RIVER_COLORS[riverColor])} items={(Object.keys(RIVER_COLORS) as RiverColor[]).map(value => ({ value, label: tr(RIVER_COLORS[value]) }))} onChange={riverColor => setHistory(h => commitLayout(h, { ...h.current, riverColor }))} />}
-      {environment === 'shanghai' && <CompactSelect
-        label={<>{tr({ zh: '外白渡桥夜灯', en: 'Waibaidu at night' })}&ensp;{tr(BRIDGE_LIGHTS[bridgeLight])}</>}
-        ariaLabel={tr({ zh: '外白渡桥夜灯', en: 'Waibaidu at night' })} value={bridgeLight} valueText={tr(BRIDGE_LIGHTS[bridgeLight])}
-        items={(Object.keys(BRIDGE_LIGHTS) as BridgeLight[]).map(value => ({ value, label: tr(BRIDGE_LIGHTS[value]) }))}
-        onChange={bridgeLight => setHistory(h => commitLayout(h, { ...h.current, bridgeLight }))} />}
-      {(weather !== 'sunny' || environment !== 'original') && <BoolToggle value={history.current.weatherMotion ?? true} onChange={weatherMotion => setHistory(h => commitLayout(h, { ...h.current, weatherMotion }))} label={tr({ zh: '动态天气', en: 'Animate weather' })} />}
-      {environment === 'shanghai' && <div className="space-person space-row">
-        <CompactSelect label={<>{tr({zh:'我的外套',en:'My jacket'})}&ensp;{tr(jackets[outfit.jacket])}</>} value={outfit.jacket}
-          ariaLabel={tr({zh:'我的外套',en:'My jacket'})} valueText={tr(jackets[outfit.jacket])}
-          items={(Object.keys(jackets) as Outfit['jacket'][]).map(value => ({value,label:tr(jackets[value])}))}
-          onChange={jacket => dress({...outfit,jacket})} />
-        <BoolToggle label={tr({zh:'戴眼镜',en:'Glasses'})} value={outfit.glasses} onChange={glasses => dress({...outfit,glasses})} />
-      </div>}
-    </div>
-  </details>;
-
-  return (
-    <main className="cube-space" data-immersive={immersive || undefined} data-hide-controls={immersive && hiddenControls || undefined}>
-      <header className="space-header">
-        <div className="space-heading"><BackHome /><h1>{tr({ zh: '魔方空间', en: 'Cube space' })}</h1><CompactSelect label={tr(ROOMS[room])} ariaLabel={tr({ zh: '选择房间风格', en: 'Choose room style' })} value={room} valueText={tr(ROOMS[room])} items={(Object.keys(ROOMS) as RoomStyle[]).map(value => ({ value, label: tr(ROOMS[value]) }))} onChange={room => { cancel(); setHistory(h => commitLayout(h, { ...h.current, timeOfDay: layoutTime(h.current), room })); }} />
-          <CompactSelect label={tr(ENVIRONMENTS[environment])} ariaLabel={tr({ zh: '选择环境', en: 'Choose environment' })} value={environment} valueText={tr(ENVIRONMENTS[environment])} items={(Object.keys(ENVIRONMENTS) as Environment[]).map(value => ({ value, label: tr(ENVIRONMENTS[value]) }))} onChange={environment => { cancel(); if (camera) selectCamera?.(null); setHistory(h => commitLayout(h, { ...h.current, environment })); }} />
+  const compact = useIsMobile(768);
+  const touch = useMediaQuery('(pointer: coarse)');
+  const travelPanel = navigation==='walk' ? 'walkStart' : 'travel';
+  const label = tr({zh:'前往地点',en:'Places'});
+  const current = localView ? null : camera;
+  const selectedPlace = localView ? [...destinations,...views].find(v=>v.value===localView)?.label : undefined;
+  const place = ride ? tr(stops[ride.stop]) : current && SHANGHAI_VIEWS[current] ? tr(SHANGHAI_VIEWS[current]) : selectedPlace ?? label;
+  const title = {
+    space:tr({zh:'切换空间',en:'Change space'}), places:label,
+    walkStart:tr({zh:'步行起点',en:'Start walking at'}),
+    weather:tr({zh:'场景设置',en:'Scene settings'}), more:tr({zh:'更多操作',en:'More options'}),
+    editor:tr({zh:'摆放魔方',en:'Edit cubes'}), guide:tr({zh:'导览',en:'Tours'}),
+    lens:tr({zh:'视角',en:'View'}), help:tr({zh:'操作与快捷键',en:'Controls and shortcuts'}),
+    sources:tr({zh:'建模说明与来源',en:'Modeling notes and credits'}),
+    travel:ride ? (navigation==='bike'?tr({zh:'骑车',en:'Bike'}):tr({zh:'乘车',en:'Ride'})) :
+      navigation==='walk' ? tr({zh:'步行',en:'Walk'}) : tr({zh:'无人机',en:'Drone'}),
+  } satisfies Record<Panel,string>;
+  const tour = city && current && inTour(current) && !navigating && !immersive && (
+    <BundTour current={current} disabled={!sceneReady} onChange={key=>chooseCityCamera(key)}
+      search={compact?undefined:()=>toggle('places')} expanded={compact?undefined:panel==='places'}/>
+  );
+  const header = <SpaceHeader tour={!compact && tour} panel={panel} toggle={toggle} ready={sceneReady} city={city}
+    scene={environment==='original'?tr(ROOMS[room]):tr(ENVIRONMENTS[environment])} place={place}
+    time={layoutTime(history.current)} weather={weather} photo={photo} capture={()=>void capturePhoto()}
+    immersive={immersive} toggleImmersive={toggleImmersive} hidden={immersive && hiddenControls} toggleControls={toggleControls}/>;
+  const saveStatus = <span role="status">{storage === 'saved' ? tr({ zh: '布局已保存在此浏览器', en: 'Layout saved in this browser' }) : storage === 'blocked' ? tr({ zh: '原有存档未覆盖；请导出当前布局保存', en: 'Existing save preserved; export to save this layout' }) : tr({ zh: '自动保存失败，请导出布局', en: 'Autosave failed; export your layout' })}</span>;
+  const rooms = <section className="space-group">
+    <h3>{tr({zh:'前往房间',en:'Go to a room'})}</h3>
+    <div className="space-room-list">{destinations.map(item=><Shortcut key={item.value} label={item.label}
+      onClick={()=>goToView(item.value)} disabled={!sceneReady}/>)}</div>
+  </section>;
+  const shortcuts = <span id="space-instructions">{ride ? <RideHelp bike={navigation==='bike'} /> : navigation === 'drone' ? <>{environment==='shanghai' && tr({zh:'空格开始低空航拍或悬停。',en:'Space starts the flyby or hovers. '})}{tr({ zh: 'WASD 平移，E 上升，Q 下降。拖动或用方向键转镜头，滚轮缩放。V 俯瞰，C 平视，H 返航，Esc 退出。', en: 'WASD moves, E ascends and Q descends. Drag or use arrow keys to look, scroll to zoom. V looks down, C levels the camera, H returns to launch and Esc exits.' })}</> : navigation === 'walk' ? tr({ zh: 'WASD、方向键或按住箭头行走；拖动画面环顾、滚轮缩放，Esc 退出漫游。', en: 'Walk with WASD, arrow keys or hold the arrows. Drag to look, scroll to zoom; Esc exits walking.' }) : mode === 'twist' ? tr({ zh: '拖动魔方表面转层，也可点击转动按钮；拖动空白处环绕，双指或滚轮缩放。', en: 'Drag a puzzle face or use the move buttons to turn a layer. Drag empty space to orbit; pinch or scroll to zoom.' }) : tr({ zh: '选中后拖动魔方；拖动空白处环绕，双指或滚轮缩放。方向键也可移动。', en: 'Select, then drag a cube. Drag empty space to orbit; pinch or scroll to zoom. Arrow keys move the selected cube.' })}</span>;
+  const panelContent = () => {
+    switch(panel) {
+      case 'space':return <>
+        <section className="space-group">
+          <h3>{tr({zh:'选择环境',en:'Choose environment'})}</h3>
+          {(['shanghai','island','original'] as const).map(key=><Shortcut key={key} selected={environment===key}
+            label={tr(ENVIRONMENTS[key])} icon={key==='island'?<Waves/>:key==='shanghai'?<MapPin/>:<House/>}
+            onClick={()=>switchScene(key)}/>)}
+        </section>
+        <section className="space-group">
+          <h3>{tr({zh:'选择房间风格',en:'Choose room style'})}</h3>
+          <div className="space-room-list">{(Object.keys(ROOMS) as RoomStyle[]).map(key=>
+            <Shortcut key={key} label={tr(ROOMS[key])} selected={room===key} onClick={()=>{
+              goToView(key==='company' ? 'interior' : 'home');
+              setHistory(h=>commitLayout(h,{...h.current,timeOfDay:layoutTime(h.current),room:key}));
+            }}/>)}</div>
+        </section>
+        {city && rooms}
+      </>;
+      case 'walkStart':return <ShanghaiViews current={current} choose={walkAt} starts={walkStarts}/>;
+      case 'places':return city ? <ShanghaiViews current={current} choose={key=>chooseCityCamera(key)}/> : <>
+        {environment==='island' && <section className="space-group">
+          <h3>{tr({zh:'海岛视角',en:'Island views'})}</h3>
+          <Shortcut label={tr({zh:'全岛鸟瞰',en:'Island overview'})} icon={<Compass/>} onClick={()=>goToView('island')}/>
+          <Shortcut label={tr({zh:'海边观浪',en:'Watch the waves'})} icon={<Waves/>} onClick={()=>goToView('shore')}/>
+        </section>}
+        {rooms}
+      </>;
+      case 'weather':return <SpaceWeather layout={displayLayout} outfit={outfit} dress={dress} setTime={setSceneTime}
+        update={patch=>{
+          if(placing) cancel();
+          setHistory(h=>commitLayout(h,{...h.current,...patch}));
+        }}/>;
+      case 'guide':return <>
+        <section className="space-group">
+          <Shortcut icon={cruising?<Pause/>:<Ship/>} label={cruising ? tr({zh:'暂停巡游',en:'Pause cruise'}) :
+            tr({zh:'沿江巡游',en:'Cruise the river'})} onClick={startCruise}/>
+        </section>
+        <WalkTours current={current} select={guidedWalk} disabled={!sceneReady}/>
+      </>;
+      case 'lens':return <>
+        <div className="space-zoom">
+          <button className="space-icon" disabled={zoom<=0} aria-label={tr({zh:'缩小',en:'Zoom out'})}
+            onClick={()=>scene.current?.setZoom(Math.max(0,zoom-8))}><Minus size={18}/></button>
+          <GlassSlider min={0} max={100} step={.1} value={zoom} aria-label={tr({zh:'画面缩放',en:'Scene zoom'})}
+            onValueChange={value=>scene.current?.setZoom(value)}/>
+          <button className="space-icon" disabled={zoom>=100} aria-label={tr({zh:'放大',en:'Zoom in'})}
+            onClick={()=>scene.current?.setZoom(Math.min(100,zoom+8))}><Plus size={18}/></button>
         </div>
-        <div className="space-header-actions">
-          <button className="space-control" aria-label={tr({ zh: '导入布局', en: 'Import layout' })} disabled={!ready} onClick={() => file.current?.click()}><ArrowUpFromLine size={16} />{tr({ zh: '导入', en: 'Import' })}</button>
-          <button className="space-control" aria-label={tr({ zh: '导出布局', en: 'Export layout' })} disabled={!ready} onClick={exportLayout}><ArrowDownToLine size={16} />{tr({ zh: '导出', en: 'Export' })}</button>
-          <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => void importLayout(e.target.files?.[0])} />
-          <AppLink href="/sim">{tr({ zh: '模拟器', en: 'Simulator' })}</AppLink>
-        </div>
-      </header>
-      {!immersive && sceneSettings}
-      <nav className="space-destinations" aria-label={tr({ zh: '前往地点', en: 'Go to a location' })}>
-        <CompactSelect label={tr({ zh: '前往房间', en: 'Go to a room' })} ariaLabel={tr({ zh: '前往房间', en: 'Go to a room' })} showArrow disabled={!ready || unavailable} items={destinations} onChange={goToView} />
-        {environment === 'island' && <>
-          <CompactSelect label={tr({ zh: '海岛视角', en: 'Island views' })} ariaLabel={tr({ zh: '海岛视角', en: 'Island views' })} showArrow disabled={!ready || unavailable} items={[
-            { value: 'island' as const, label: tr({ zh: '全岛鸟瞰', en: 'Island overview' }) },
-            { value: 'shore' as const, label: tr({ zh: '海边观浪', en: 'Watch the waves' }) },
-          ]} onChange={goToView} />
-        </>}
-        {environment === 'shanghai' && <>
-          <ShanghaiViews disabled={cityState !== 'ready' || unavailable} onChange={chooseCityCamera} />
-          <BundTour current={camera} disabled={!sceneReady} onChange={chooseCityCamera} />
-          <TravelChoices mode={navigation} disabled={!sceneReady} select={navigate} />
-          <WalkTours select={guidedWalk} disabled={!sceneReady} />
-          <button className="space-destination" onClick={enterRegent} disabled={!sceneReady}>{tr({zh:'走进丽晶',en:'Enter the Regent'})}</button>
-          <button className="space-destination" aria-pressed={cruising} disabled={cityState !== 'ready' || unavailable} onClick={() => { cancel(); scene.current?.cruise(!cruising); }}>{cruising ? tr({ zh: '暂停巡游', en: 'Pause cruise' }) : tr({ zh: '沿江巡游', en: 'Cruise the river' })}</button>
-        </>}
-      </nav>
-      {sceneReady && walkState && <div className="space-load-status" role={walkState === 'error' ? 'alert' : 'status'}>
-        {walkState === 'loading' ? <LoadingIndicator>{tr({zh:'正在加载步行区域…',en:'Loading the walking area…'})}</LoadingIndicator>
-          : tr({zh:'步行区域加载失败，请重新选择步行起点。',en:'The walking area failed to load. Select a starting point to retry.'})}
-      </div>}
-      {!unavailable && !sceneReady && <div className="space-load-status" role={assetError ? 'alert' : 'status'}>
-        {assetError ? <>
-          <span>{tr({ zh: '场景加载失败，布局已保留。', en: 'The scene failed to load. Your layout is preserved.' })}</span>
-          <button className="space-control" onClick={retryAssets}><RotateCw size={16} />{tr({ zh: '重试加载', en: 'Retry loading' })}</button>
-        </> : <LoadingIndicator>{downloading ? `${downloadLabel} ${Math.floor(downloading.loaded / downloading.total * 100)}% ${(downloading.loaded / 1_000_000).toFixed(1)} / ${(downloading.total / 1_000_000).toFixed(1)} MB` : preparing ? tr({ zh: '正在准备场景…', en: 'Preparing the scene…' }) : environment === 'shanghai' ? tr({ zh: '正在载入黄浦江两岸…', en: 'Loading both banks of the Huangpu…' }) : tr({ zh: '正在载入房间模型…', en: 'Loading the room model…' })}</LoadingIndicator>}
-      </div>}
-      {message && <p className="space-message" role="alert">{message === 'weather' ? tr({ zh: '天气加载失败，请刷新重试。已保存的空间布局仍然保留。', en: 'Weather failed to load. Refresh to retry. Your saved layout is preserved.' }) : message === 'time' ? tr({ zh: '无法导入：时间必须为 00:00 至 23:59，格式为 HH:mm。当前布局未更改。', en: 'Import failed. Time must be HH:mm from 00:00 to 23:59. Your layout has not changed.' }) : message === 'size' ? tr({ zh: `文件超过 ${MAX_LAYOUT_BYTES / 1_000_000} MB，当前布局未更改。`, en: `The file exceeds ${MAX_LAYOUT_BYTES / 1_000_000} MB. Your layout has not changed.` }) : message === 'import' ? tr({ zh: '无法导入：请使用有效的魔方空间 JSON，最多 64 个物件。当前布局未更改。', en: 'Import failed. Use a valid Cube space JSON with up to 64 objects. Your layout has not changed.' }) : tr({ zh: '空间最多容纳 64 个魔方。', en: 'The space holds up to 64 cubes.' })}<ClearButton variant="standalone" onClick={() => setMessage(null)} ariaLabel={tr({ zh: '关闭提示', en: 'Dismiss message' })} /></p>}
-      <div className="space-workspace">
-        <div ref={host} className="space-canvas" onPointerDownCapture={closeImmersiveSettings} role="region" aria-label={tr({ zh: '三维魔方空间', en: '3D cube space' })} />
-        {camera && !sceneReady && !assetError && !unavailable &&
-          <div style={{position:'absolute',inset:'0 0 auto',height:'var(--space-canvas-height)',pointerEvents:'none'}}>
-            <ShanghaiPoster camera={camera} />
-          </div>}
-        {environment === 'shanghai' && sceneReady && <div className="space-immersive-buttons space-row">
-          {immersive && <>
-            {sceneSettings}
-            <TravelChoices mode={navigation} disabled={false} select={navigate} />
-            {navigating && <MouseLookButton host={host} />}
-            <WalkTours select={guidedWalk} disabled={!sceneReady} />
-            <button className="space-control" onClick={enterRegent}>{tr({zh:'走进丽晶',en:'Enter the Regent'})}</button>
-          </>}
-          <button type="button" className="space-control" disabled={photo==='saving'} onClick={()=>void capturePhoto()} aria-keyshortcuts="P"
-            title={tr({zh:'保存当前画面为 PNG (P)',en:'Save this view as PNG (P)'})}>
-            <Camera size={15}/><span aria-live="polite">{photo==='ready' ? tr({zh:'已拍照',en:'Captured'}) : photo==='error' ? tr({zh:'重试拍照',en:'Try again'}) : tr({zh:'拍照',en:'Photo'})}</span>
-          </button>
-          {immersive && <button type="button" className="space-control space-show-controls" onClick={toggleControls} aria-keyshortcuts="U"
-            title={tr({zh:'切换操作栏 (U)',en:'Toggle controls (U)'})}>
-            {hiddenControls ? <Eye size={15}/> : <EyeOff size={15}/>}
-            {hiddenControls ? tr({zh:'显示操作',en:'Show controls'}) : tr({zh:'隐藏操作',en:'Hide controls'})}
-          </button>}
-          <button type="button" className="space-control space-immersive-button" onClick={toggleImmersive} aria-pressed={immersive} aria-keyshortcuts="I">
-            {immersive ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}
-            {immersive ? tr({zh:'退出沉浸',en:'Exit immersive view'}) : tr({zh:'沉浸',en:'Immersive view'})}
-          </button>
-        </div>}
-        {immersive && <a className="space-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>}
+        <Shortcut icon={<Expand/>} label={tr({zh:'回到全景',en:'Reset view'})} onClick={resetView}/>
+        {current && <Shortcut icon={<Crosshair/>} label={tr({zh:'回到这个机位',en:'Return to this camera'})}
+          onClick={()=>chooseCityCamera(current)}/>}
+        <section className="space-group">
+          <h3>{tr({zh:'房间视角',en:'Room views'})}</h3>
+          <div className="space-room-list">{views.map(({value,label})=>
+            <Shortcut key={value} label={label} onClick={()=>goToView(value)}/>)}</div>
+        </section>
+      </>;
+      case 'more':return <>
+        <MoreTools toggle={toggle} ready={ready} canEdit={sceneReady} city={city} immerse={toggleImmersive} takePhoto={()=>void capturePhoto()}
+          undo={history.past.length?()=>travel('undo'):undefined} redo={history.future.length?()=>travel('redo'):undefined}
+          save={exportLayout} load={()=>{setPanel(null);file.current?.click();}}/>
+        <p className="space-note">{saveStatus}</p>
+      </>;
+      case 'help':return <div className="space-help">
+        <p>{shortcuts}</p>
+        {city && <dl>{[
+          ['I',tr({zh:'切换沉浸模式',en:'Toggle immersive view'})],
+          ['U',tr({zh:'沉浸时隐藏或显示操作',en:'Hide or show immersive controls'})],
+          ['P',tr({zh:'保存当前画面',en:'Save the current view'})],
+          ['M',tr({zh:'沉浸漫游时用鼠标环顾',en:'Mouse look in immersive travel'})],
+        ].map(([key,hint])=><div key={key}><dt>{hint}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>}
+      </div>;
+      case 'sources':return <>
+        {city && <p className="space-note">{tr({zh:'部分建筑和桥梁已单独重建，尺寸含估算值。其余区域多为简化模型。',en:'Selected buildings and bridges have individual reconstructions with estimated dimensions. Much of the city remains simplified.'})}</p>}
+        <SpaceSources/>
+      </>;
+      case 'editor':return <>
         <div className="space-top-tools">
           <div className="space-row">
             <PuzzlePicker selectedEvent={kind} onSelect={id => { if (isPuzzleKind(id)) setKind(id); }} groups={[{ id: 'space', label: tr({ zh: '选择项目', en: 'Choose a puzzle' }), items: Object.entries(PUZZLES).map(([id, p]) => ({ id, label: tr(p), iconClass: p.icon })) }]} />
-            <button className="space-control space-add" disabled={!sceneReady || objects.length >= MAX_OBJECTS} onClick={() => { cancel(); pending.current = kind; setPlacing(true); setSelected(null); setMessage(null); }}><Plus size={16} />{tr({ zh: '放入空间', en: 'Place a cube' })}</button>
+            <button className="btn-primary space-add" disabled={!sceneReady || objects.length >= MAX_OBJECTS} onClick={() => { cancel(); setPanel(null); pending.current = kind; setPlacing(true); setSelected(null); setMessage(null); }}><Plus size={16} />{tr({ zh: '放入空间', en: 'Place a cube' })}</button>
           </div>
           <div className="space-row">
             <Tooltip content={tr({ zh: '撤销（⌘ / Ctrl + Z）', en: 'Undo (⌘ / Ctrl + Z)' })}>{tip => <button {...tip} className="space-control" aria-label={tr({ zh: '撤销', en: 'Undo' })} disabled={!history.past.length} onClick={() => travel('undo')}><Undo2 size={18} /></button>}</Tooltip>
@@ -513,7 +547,7 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
           </div>
         </div>
         <aside className="space-inspector" aria-label={tr({ zh: '摆放工具', en: 'Placement tools' })}>
-          <CompactSelect label={name || tr({ zh: '选择物件', en: 'Select object' })} ariaLabel={tr({ zh: '空间中的魔方', en: 'Cubes in the space' })} value={active?.id ?? ''} valueText={name || tr({ zh: '选择物件', en: 'Select object' })} items={objects.map((o, i) => ({ value: o.id, label: `${tr(PUZZLES[o.kind])} ${i + 1}` }))} onChange={id => { cancel(); setSelected(id); }} />
+          <CompactSelect label={name || tr({ zh: '选择物件', en: 'Select object' })} ariaLabel={tr({ zh: '空间中的魔方', en: 'Cubes in the space' })} value={active?.id ?? ''} valueText={name || tr({ zh: '选择物件', en: 'Select object' })} disabled={!objects.length} items={objects.map((o, i) => ({ value: o.id, label: `${tr(PUZZLES[o.kind])} ${i + 1}` }))} onChange={id => { cancel(); setSelected(id); }} />
           {active ? <>
             <LiquidGlassChips ariaLabel={tr({ zh: '操作模式', en: 'Interaction mode' })}
               items={[
@@ -536,21 +570,12 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
               <button className="space-control" aria-label={tr({ zh: '向右旋转 15°', en: 'Rotate right 15°' })} onClick={() => change({ ...active, rotation: [active.rotation[0], (active.rotation[1] + Math.PI / 12) % (Math.PI * 2), active.rotation[2]] })}><RotateCw size={17} /></button>
               <button className="space-control" aria-label={tr({ zh: '聚焦魔方', en: 'Focus cube' })} onClick={() => scene.current?.focus()}><Crosshair size={17} /></button>
             </div>
-            <div className="space-row"><button className="space-control" onClick={duplicate} disabled={objects.length >= MAX_OBJECTS}><Copy size={16} />{tr({ zh: '复制', en: 'Duplicate' })}</button><button className="space-control" onClick={remove}><Trash2 size={16} />{tr({ zh: '删除', en: 'Delete' })}</button></div>
+            <div className="space-row"><button className="space-control" onClick={duplicate} disabled={objects.length >= MAX_OBJECTS}><Copy size={16} />{tr({ zh: '复制', en: 'Duplicate' })}</button><button className="space-control space-delete" onClick={remove}><Trash2 size={16} />{tr({ zh: '删除', en: 'Delete' })}</button></div>
           </> : null}
-          <BoolToggle value={snap} onChange={setSnap} label={tr({ zh: '网格吸附', en: 'Snap to grid' })} />
+          <SettingSwitch value={snap} onChange={setSnap} label={tr({ zh: '网格吸附', en: 'Snap to grid' })} />
         </aside>
-        <div className="space-view-tools space-row">
-          <label className="space-zoom">{tr({ zh: '缩放', en: 'Zoom' })}<span aria-hidden="true">−</span><input className="space-zoom-input" type="range" min={0} max={100} step={0.1} value={zoom} disabled={!ready || unavailable} aria-label={tr({ zh: '画面缩放', en: 'Scene zoom' })} title={tr({ zh: '也可将鼠标移到画面上，滚动滚轮缩放', en: 'You can also scroll over the scene to zoom' })} onChange={e => scene.current?.setZoom(Number(e.currentTarget.value))} /><span aria-hidden="true">+</span></label>
-          <CompactSelect label={<span className="space-weather-label"><NavigationIcon size={17} />{navigationMode.label}</span>} ariaLabel={tr({ zh: '镜头控制模式', en: 'Camera controls' })} value={navigation} disabled={!sceneReady} items={navigationModes} onChange={navigate} />
-          <CompactSelect label={tr({ zh: '视角', en: 'View' })} ariaLabel={tr({ zh: '切换视角', en: 'Change view' })} disabled={!ready || unavailable} items={views} onChange={goToView} />
-          <Tooltip content={tr({ zh: '回到全景', en: 'Reset view' })}>{tip => <button {...tip} className="space-control" aria-label={tr({ zh: '回到全景', en: 'Reset view' })} disabled={!ready || unavailable} onClick={() => goToView(environment === 'shanghai' ? 'huangpu' : environment === 'island' ? 'island' : 'home')}><Maximize size={17} /></button>}</Tooltip>
-        </div>
-        {navigating && !unavailable && <div className="space-navigation" aria-label={tr({ zh: '镜头操作', en: 'Camera navigation' })}>
-          {navigation === 'walk' && environment==='shanghai' && <WalkEntrances move={walkAt} visiting={visiting} takeOver={()=>{
-            scene.current?.takeOver();
-            host.current?.querySelector('canvas')?.focus({preventScroll:true});
-          }}/>}
+      </>;
+      case 'travel':return <>
           {ride && <RideControls ride={ride} bike={navigation==='bike'} action={value=>scene.current?.rideAction(value)} dismount={()=>navigate('walk')} />}
           {navigation === 'drone' && <div className="space-flight-settings space-row">
             <FlightControls city={environment==='shanghai'} plan={flightPlan} action={value=>scene.current?.flightAction(value)} />
@@ -560,9 +585,62 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
               <CompactSelect variant="plain" label="m/s" value={droneSpeed} valueText={`${droneSpeed} m/s`} ariaLabel={tr({ zh: '快捷飞行速度', en: 'Preset flight speed' })} items={DRONE_SPEEDS.map(value => ({ value, label: `${value} m/s` }))} onChange={changeDroneSpeed} />
             </div>
           </div>}
+      </>;
+    }
+  };
+
+  return (
+    <main className="cube-space" data-immersive={immersive || undefined} data-hide-controls={immersive && hiddenControls || undefined}
+      data-navigating={navigating||undefined} data-open={panel??undefined} data-glisse-refraction="off">
+      <input ref={file} type="file" accept=".json,application/json" hidden onChange={e=>void importLayout(e.target.files?.[0])}/>
+      {header}
+      <div className="space-feedback">
+      {sceneReady && walkState && <div className="space-load-status" role={walkState === 'error' ? 'alert' : 'status'}>
+        {walkState === 'loading' ? <LoadingIndicator>{tr({zh:'正在加载步行区域…',en:'Loading the walking area…'})}</LoadingIndicator>
+          : tr({zh:'步行区域加载失败，请重新选择步行起点。',en:'The walking area failed to load. Select a starting point to retry.'})}
+      </div>}
+      {!unavailable && !sceneReady && <div className="space-load-status" role={assetError ? 'alert' : 'status'}>
+        {assetError ? <>
+          <span>{tr({ zh: '场景加载失败，布局已保留。', en: 'The scene failed to load. Your layout is preserved.' })}</span>
+          <button className="space-control" onClick={retryAssets}><RotateCw size={16} />{tr({ zh: '重试加载', en: 'Retry loading' })}</button>
+        </> : <LoadingIndicator>{downloading ? `${downloadLabel} ${Math.floor(downloading.loaded / downloading.total * 100)}% ${(downloading.loaded / 1_000_000).toFixed(1)} / ${(downloading.total / 1_000_000).toFixed(1)} MB` : preparing ? tr({ zh: '正在准备场景…', en: 'Preparing the scene…' }) : environment === 'shanghai' ? tr({ zh: '正在载入黄浦江两岸…', en: 'Loading both banks of the Huangpu…' }) : tr({ zh: '正在载入房间模型…', en: 'Loading the room model…' })}</LoadingIndicator>}
+      </div>}
+      {message && <p className="space-message" role="alert">{message === 'weather' ? tr({ zh: '天气加载失败，请刷新重试。已保存的空间布局仍然保留。', en: 'Weather failed to load. Refresh to retry. Your saved layout is preserved.' }) : message === 'time' ? tr({ zh: '无法导入：时间必须为 00:00 至 23:59，格式为 HH:mm。当前布局未更改。', en: 'Import failed. Time must be HH:mm from 00:00 to 23:59. Your layout has not changed.' }) : message === 'size' ? tr({ zh: `文件超过 ${MAX_LAYOUT_BYTES / 1_000_000} MB，当前布局未更改。`, en: `The file exceeds ${MAX_LAYOUT_BYTES / 1_000_000} MB. Your layout has not changed.` }) : message === 'import' ? tr({ zh: '无法导入：请使用有效的魔方空间 JSON，最多 64 个物件。当前布局未更改。', en: 'Import failed. Use a valid Cube space JSON with up to 64 objects. Your layout has not changed.' }) : tr({ zh: '空间最多容纳 64 个魔方。', en: 'The space holds up to 64 cubes.' })}<ClearButton variant="standalone" onClick={() => setMessage(null)} ariaLabel={tr({ zh: '关闭提示', en: 'Dismiss message' })} /></p>}
+
+        {storage!=='saved' && panel!=='more' && <div className="space-message" role="alert">{saveStatus}</div>}
+        {photo && <div className="space-load-status" role="status">{photo==='saving'?tr({zh:'正在保存…',en:'Saving…'}):
+          photo==='ready'?tr({zh:'已拍照',en:'Captured'}):tr({zh:'拍照失败，请重试',en:'Could not save photo. Try again.'})}</div>}
+      </div>
+      <div className="space-workspace">
+        <div ref={host} data-glisse-backdrop="" className="space-canvas" onPointerDownCapture={()=>{
+          if (panel!=='editor'||!active) setPanel(null);
+        }} role="region" aria-label={tr({zh:'三维魔方空间',en:'3D cube space'})}/>
+        {city && !localView && !sceneReady && !assetError && !unavailable && <ShanghaiPoster camera={camera??'northBund'}/>}
+        {sceneReady && !placing && <>
+          {!immersive && <SpaceCorners panel={panel} toggle={toggle} city={city} disabled={!sceneReady} zoom={zoom}
+            setZoom={value=>scene.current?.setZoom(value)} reset={resetView} cruising={cruising} stopCruise={startCruise}/>}
+          <TravelChoices mode={navigation} city={city} select={navigate}/>
+          {navigating && <div className="space-travel-status">
+            {visiting && <GlassButton icon={<Footprints/>} size="lg" className="touch-target"
+              onClick={()=>{scene.current?.takeOver();host.current?.querySelector('canvas')?.focus({preventScroll:true});}}>
+              {tr({zh:'自己走',en:'Walk freely'})}
+            </GlassButton>}
+            {ride && <GlassButton size="lg" className="touch-target" icon={ride.auto||ride.speed>0?<Pause/>:<Play/>}
+              onClick={()=>scene.current?.rideAction(ride.auto||ride.speed>0?'pause':'auto')}
+              aria-label={ride.auto||ride.speed>0?tr({zh:'停车',en:'Stop'}):tr({zh:'出发',en:'Go'})}/>}
+            {(city || navigation==='drone') && <GlassButton size="lg" icon={navigation==='bike'?<Bike/>:ride?<CarFront/>:navigation==='drone'?<Drone/>:<Footprints/>}
+              className="touch-target" aria-expanded={panel===travelPanel} onClick={()=>toggle(travelPanel)} data-space-panel={travelPanel}>
+              {ride ? ride.speed+' km/h' : navigation==='drone' ? altitude+' m' : tr({zh:'步行起点',en:'Start walking at'})}
+              <ChevronRight/>
+            </GlassButton>}
+            {immersive && <MouseLookButton host={host}/>}
+          </div>}
+          {compact && tour}
+        </>}
+        {navigating && !unavailable && <div className="space-navigation" aria-label={tr({ zh:'镜头操作',en:'Camera navigation'})}>
           <div className="space-direction-pad" data-navigation={navigation}>
             {[
-              ...DIRECTION_BUTTONS.map(direction => ({
+              ...(navigation==='drone' && touch ? [] : DIRECTION_BUTTONS).map(direction => ({
                 id: navigation === 'drone' ? direction.look : direction.move,
                 icon: direction.icon,
                 label: navigation === 'drone' ? direction.lookLabel : ride
@@ -574,7 +652,7 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
               ...(navigation === 'drone' ? [
                 { id: 'up', icon: ArrowUpFromLine, label: { zh: '上升', en: 'Ascend' }, shortcut: 'R / E' },
                 { id: 'down', icon: ArrowDownToLine, label: { zh: '下降', en: 'Descend' }, shortcut: 'F / Q' },
-                ...DIRECTION_BUTTONS.map(direction => ({ id: direction.move, icon: null, label: direction.label, shortcut: direction.key })),
+                ...DIRECTION_BUTTONS.map(direction => ({ id: direction.move, icon: touch ? direction.icon : null, label: direction.label, shortcut: direction.key })),
               ] : []),
             ].map(({ id, icon: Icon, label, shortcut }) => <button className="space-control space-direction" data-direction={id} key={id} aria-label={tr(label)} title={`${tr(label)} (${shortcut})`}
               onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); scene.current?.navigationInput(id, true, `pointer:${e.pointerId}`); }}
@@ -590,13 +668,10 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
         {placing && <div className="space-placement" role="status"><span>{tr({ zh: '点击地面、展台或桌面；桌上自动使用手持大小', en: 'Click a floor, plinth or tabletop. Tables use a handheld cube size.' })}</span><ClearButton variant="standalone" onClick={cancel} ariaLabel={tr({ zh: '取消摆放', en: 'Cancel placement' })} /></div>}
         {unavailable && <div className="space-unavailable" role="alert"><p>{tr({ zh: '3D 画面暂时不可用。可先导出布局，再刷新页面重试。', en: 'The 3D view is unavailable. Export your layout, then reload the page to retry.' })}</p><button className="space-control" onClick={exportLayout}><ArrowDownToLine size={16} />{tr({ zh: '导出布局', en: 'Export layout' })}</button><button className="space-control" onClick={() => window.location.reload()}><RotateCw size={16} />{tr({ zh: '刷新页面', en: 'Reload page' })}</button></div>}
       </div>
-      <footer className="space-footer">
-        {environment === 'shanghai' && <span>{tr({ zh: '部分建筑和桥梁已单独重建，仍有估算尺寸；其余多为简化底模。', en: 'Selected buildings and bridges have individual reconstructions with estimated dimensions; much of the city remains simplified.' })} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></span>}
-        <span id="space-instructions">{ride ? <RideHelp bike={navigation==='bike'} /> : navigation === 'drone' ? <>{environment==='shanghai' && tr({zh:'空格开始低空航拍或悬停。',en:'Space starts the flyby or hovers. '})}{tr({ zh: 'WASD 平移，E 上升，Q 下降。拖动或用方向键转镜头，滚轮缩放。V 俯瞰，C 平视，H 返航，Esc 退出。', en: 'WASD moves, E ascends and Q descends. Drag or use arrow keys to look, scroll to zoom. V looks down, C levels the camera, H returns to launch and Esc exits.' })}</> : navigation === 'walk' ? tr({ zh: 'WASD、方向键或按住箭头行走；拖动画面环顾、滚轮缩放，Esc 退出漫游。', en: 'Walk with WASD, arrow keys or hold the arrows. Drag to look, scroll to zoom; Esc exits walking.' }) : mode === 'twist' ? tr({ zh: '拖动魔方表面转层，也可点击转动按钮；拖动空白处环绕，双指或滚轮缩放。', en: 'Drag a puzzle face or use the move buttons to turn a layer. Drag empty space to orbit; pinch or scroll to zoom.' }) : tr({ zh: '选中后拖动魔方；拖动空白处环绕，双指或滚轮缩放。方向键也可移动。', en: 'Select, then drag a cube. Drag empty space to orbit; pinch or scroll to zoom. Arrow keys move the selected cube.' })}</span>
-        {weather === 'rainbow' && <span>{tr({ zh: '彩虹出现在太阳的相反方向，清晨或傍晚更容易看到；夜间不显示。', en: 'Look away from the sun for the rainbow, best seen in the morning or late afternoon. It is hidden at night.' })}</span>}
-        <span role="status">{storage === 'saved' ? tr({ zh: '布局已保存在此浏览器', en: 'Layout saved in this browser' }) : storage === 'blocked' ? tr({ zh: '原有存档未覆盖；请导出当前布局保存', en: 'Existing save preserved; export to save this layout' }) : tr({ zh: '自动保存失败，请导出布局', en: 'Autosave failed; export your layout' })}</span>
-      </footer>
-      <SpaceSources />
+
+      {panel && <SpacePanel key={panel} name={panel} title={title[panel]} close={dismiss}>{panelContent()}</SpacePanel>}
+      {panel!=='help' && <div className="sr-only">{shortcuts}</div>}
+      {city && <a className="space-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>}
     </main>
   );
 }
