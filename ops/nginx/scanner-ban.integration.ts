@@ -2,15 +2,28 @@
 // never sends probe paths to the production app or changes production state.
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const source = resolve(process.argv[2] || 'ops/nginx/02-scanner-ban.conf');
+// deploy_nginx stages the relay next to this fixture and appends .new to configs.
+const staged = source.endsWith('.new');
+const { BULK_CRAWLERS } = await import(staged ? './relay.ts' : '../vercel-ban-relay/relay.ts');
+const sites = new Set<string>();
+for (const file of readdirSync(dirname(source)).filter(f => f.endsWith(staged ? '.conf.new' : '.conf'))) {
+  const config = readFileSync(join(dirname(source), file), 'utf8');
+  for (const [, names] of config.matchAll(/^\s*server_name\s+([^;]+);/gm)) {
+    for (const name of names.split(/\s+/)) {
+      if (name !== 'mira.cuberoot.me' && /^(?:[\w-]+\.)*cuberoot\.me$/.test(name)) sites.add(name);
+    }
+  }
+}
+assert.ok(sites.has('cuberoot.me') && sites.has('contests.cuberoot.me'), 'production vhosts missing');
 const dir = mkdtempSync(join(tmpdir(), 'cuberoot-scanner-check-'));
 chmodSync(dir, 0o755);
 mkdirSync(join(dir, 'logs'));
@@ -22,6 +35,9 @@ const policy = readFileSync(source, 'utf8').replaceAll('/var/lib/cuberoot-scanne
   .replace('local now = ngx.time()', 'local now = tonumber(ngx.var.http_x_test_second) or ngx.time()');
 const logging = readFileSync(source.replace('02-scanner-ban.conf', '00-maintenance.conf'), 'utf8')
   .split('# Preserve combined-log')[1].split('# Self-contained HTML')[0];
+const namedTools = readFileSync(source.replace('02-scanner-ban.conf', '01-traffic-limits.conf'), 'utf8')
+  .match(/map \$http_user_agent \$cuberoot_lightpanda_denied \{[\s\S]*?^\}/m)?.[0];
+assert.ok(namedTools, 'missing sitewide crawler map');
 const reservation = createServer();
 reservation.listen(0, '127.0.0.1');
 await once(reservation, 'listening');
@@ -41,6 +57,7 @@ events { worker_connections 128; }
 http {
   lua_package_path "/www/server/nginx/lib/lua/?.lua;;";
   map $host $cuberoot_maintenance_enabled { default 0; }
+  ${namedTools}
   # Preserve combined-log${logging}
   access_log ${dir}/traffic.log cuberoot_traffic;
   set_real_ip_from 127.0.0.1;
@@ -105,10 +122,42 @@ try {
     await expectStatus('/wca/comp/Test', ip, 200, 'www.cuberoot.me', { 'User-Agent': desktop + ' Googlebot/2.1' });
     await expectStatus('/zh/contests?view=contest&id=Example', ip, 200, 'www.cuberoot.me', { 'User-Agent': 'bingbot/2.0' });
   }
-  for (const name of ['archive.org_bot', 'IrisBot', 'reflectionbot']) {
+  for (const name of ['archive.org_bot', 'IrisBot', 'ExaSearchBot']) {
     await expectStatus('/alg/abc', '192.0.2.70', 403, 'www.cuberoot.me', {'User-Agent':name});
     await expectStatus('/robots.txt', '192.0.2.70', 200, 'www.cuberoot.me', {'User-Agent':name});
   }
+  // Use the real policy on independent sites as well as the main web and API routes.
+  const contests = 'contests.cuberoot.me';
+  const routes = [...sites].map(host => [host, '/']);
+  routes.push([contests, '/default/rankings/333'], [contests, '/default/competitions/Test'],
+    [contests, '/default/video-based-results'], [contests, '/api/default/cuberoot?view=rankings'],
+    ['static.cuberoot.me', '/stats/comp/Test.json'], ['api.cuberoot.me', '/v1/traffic-defense'],
+    ['api.cuberoot.me', '/v1/wca/person-page?wcaId=2026TEST01']);
+  const firefox = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
+  for (const [host, path] of routes) {
+    for (const name of ['lightPANDA', ...BULK_CRAWLERS]) {
+      const response = await expectStatus(path, '113.250.213.167', 403, host, {
+        'User-Agent': 'Mozilla/5.0 (compatible; ' + name + '/1.0)', 'X-Test-Open': '1', Cookie: 'proof=verified',
+      });
+      assert.equal(response.headers['x-cuberoot-crawl'], 'bulk');
+      assert.equal(response.headers['cache-control'], 'private, no-store');
+    }
+    for (const name of [firefox, 'Googlebot/2.1', 'bingbot/2.0', 'GPTBot', 'ClaudeBot', 'meta-externalagent']) {
+      await expectStatus(path, '192.0.2.70', 200, host, {'User-Agent': name});
+    }
+  }
+  // Switching between the contest site and the main domain does not reset the allowance.
+  for (let i = 0; i <= 20; i++) {
+    await expectStatus('/', '192.0.2.' + (i + 1), i === 20 ? 429 : 200, i % 2 ? 'cuberoot.me' : contests,
+      { 'User-Agent': 'AnotherCrawler/1.0' });
+  }
+  await expectStatus('/', '192.0.2.70', 200, 'mira.cuberoot.me', {'User-Agent': 'ExaSearchBot'});
+  // A tool on shared Wi-Fi must not get the entire address banned as unverified.
+  for (let i = 0; i < 12; i++) {
+    const denied = await expectStatus('/v1/comp/test', '192.0.2.71', 403, 'api.cuberoot.me', {'User-Agent': 'ReflectionBot'});
+    assert.equal(denied.headers['x-cuberoot-crawl'], 'bulk');
+  }
+  await expectStatus('/healthy', '192.0.2.71', 200, 'api.cuberoot.me', {'User-Agent': firefox});
   for (let i = 0; i < 6; i++) {
     const ip = '192.' + i + '.2.12';
     const rotated = { ...headers, 'User-Agent': desktop.replace('158', String(145+i)) };
@@ -183,6 +232,7 @@ try {
       ip, i < 17 ? 200 : 429, api, { ...opts, ...ref });
   }
   const traffic = readFileSync(join(dir, 'traffic.log'), 'utf8');
+  assert.match(traffic, / 403 .*SERankingBacklinksBot.* cn_exempt=1 crawl=bulk$/m);
   assert.match(traffic, / 403 .* cn_exempt=0 crawl=pool$/m);
   assert.match(traffic, / 429 .* cn_exempt=0 crawl=wave$/m);
   assert.doesNotMatch(traffic, / 200 .* cn_exempt=0 crawl=/m);

@@ -92,8 +92,19 @@ for (const [agent, ip, status] of [
   ['Mozilla/4.5 (compatible; HTTrack 3.0x; Windows 98)', '198.51.100.6', 403],
   ['Mozilla/5.0 (X11; Linux x86_64) SearchScrapy/1.0', '198.51.100.6', 200],
   ['Lightpanda/1.0', '34.22.85.1', 403],
+  ['LIGHTPANDA/1.0', '198.51.100.6', 403],
+  ['ReflectionBot/1.0', '198.51.100.6', 403],
+  ['SERankingBacklinksBot/1.0', '113.250.213.167', 403],
+  ['NotReflectionBot/1.0', '198.51.100.6', 200],
 ] as const) {
   assert.equal((await get('/robots.txt', { 'User-Agent': agent, 'X-Test-IP': ip })).status, status, agent);
+}
+for (const method of ['GET','HEAD','POST']) {
+  for (const agent of ['Lightpanda','REFLECTIONBOT','serankingbacklinksbot','seranking-backlinks']) {
+    const result = await get('/default/rankings/333', { host: 'contests.cuberoot.me', 'User-Agent': agent }, method);
+    assert.equal(result.status, 403, method + ' ' + agent);
+    assert.equal(result.headers['x-cuberoot-crawl'], 'bulk', agent);
+  }
 }
 for(const path of ['/tools/cstimer/','/tools/blddb/index.html','/tools/blddb','/blog/hello','/blog-test/hello.html']){
  const denied=await get(path+'?a=1&b=2');assert.equal(denied.status,307,path);assert.equal(denied.headers['x-cuberoot-verification-required'],'1');assert.equal(new URL(denied.headers.location,'https://cuberoot.me').searchParams.get('returnTo'),path+'?a=1&b=2');

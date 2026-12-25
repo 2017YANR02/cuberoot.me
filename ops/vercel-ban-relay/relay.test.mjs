@@ -308,7 +308,21 @@ test('remove only the desktop OS branch while preserving bot and exact-source de
     conditionGroup: [bot, linux, listed] };
   const next = publicBrowserRule(primary);
   assert.deepEqual(next.conditionGroup.slice(0, -1), [bot, listed]);
-  const tool = new RegExp(next.conditionGroup.at(-1).conditions[0].value);
+  const [named] = next.conditionGroup.at(-1).conditions;
+  assert.deepEqual(next.conditionGroup.at(-1).conditions, [condition('user_agent', 're', named.value)]);
+  const tool = new RegExp(named.value);
+  for (const product of ['Lightpanda', 'ReflectionBot', 'SERankingBacklinksBot', 'seranking-backlinks']) {
+    for (const name of [product, product.toUpperCase(), product.toLowerCase()]) {
+      assert.ok(tool.test('Mozilla/5.0 (compatible; ' + name + '/1.0)'), name);
+    }
+  }
+  for (const pattern of NORMAL_AGENTS) {
+    for (const name of pattern.slice(5, -3).split('|')) assert.ok(!tool.test(name + '/1.0'), name);
+  }
+  // Upgrading the existing policy must replace its old tool branch in place.
+  const previous = String.raw`\b(?:[Ss][Cc][Rr][Aa][Pp][Yy]|[Hh][Tt][Tt][Rr][Aa][Cc][Kk])(?:/|\s+[0-9])|\b[Ss][Ii][Tt][Ee][Ss][Uu][Cc][Kk][Ee][Rr]\b`;
+  const oldTools = { conditions: [condition('user_agent', 're', previous)] };
+  assert.deepEqual(publicBrowserRule({ ...primary, conditionGroup: [bot, listed, oldTools] }), next);
   for (const agent of ['SiteSucker for macOS/5.4.6', 'sitesucker/5', 'Scrapy/2.13', 'Mozilla/4.5 (compatible; HTTrack 3.0x; Windows 98)']) assert.ok(tool.test(agent));
   for (const agent of ['NotSiteSucker/5', 'UnexpectedScrapy/2', 'Linux; Android', 'Googlebot/2.1', 'Google-InspectionTool/1.0']) assert.ok(!tool.test(agent));
   assert.equal(publicBrowserRule({ ...primary, ...next }), null);
