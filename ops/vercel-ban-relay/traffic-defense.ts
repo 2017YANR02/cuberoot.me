@@ -33,7 +33,7 @@ const siteSuckerToolUA = previousToolUA + String.raw`|\b[Ss][Ii][Tt][Ee][Ss][Uu]
 
 // The bulk rule only covers public GET/HEAD content. These named clients
 // must also be denied on robots.txt and other methods, in either mode.
-const scrapingToolUA = siteSuckerToolUA + String.raw`|(?i:Lightpanda|\b(?:ReflectionBot|SERankingBacklinksBot|seranking-backlinks)\b)`;
+const scrapingToolUA = String.raw`(?i:Lightpanda|\b(?:SiteSucker|ReflectionBot|SERankingBacklinksBot|seranking-backlinks)\b|\b(?:Scrapy|HTTrack)(?:/|\s+[0-9]))`;
 
 /** The top rule also holds exact competition bans. Preserve every unrelated OR branch. */
 export function publicBrowserRule(rule: FirewallRule) {
@@ -63,8 +63,8 @@ export function publicBrowserRule(rule: FirewallRule) {
   if (!toolsPresent) currentGroups.push({ conditions: [{ type: 'user_agent', op: 're', value: scrapingToolUA }] });
   return {
     ...ruleValue(rule, true), conditionGroup: currentGroups,
-    name: 'Deny named scraping tools and listed competition sources',
-    description: 'Block Lightpanda, ReflectionBot, SERankingBacklinksBot, Scrapy, HTTrack and SiteSucker globally. Keep exact source denials.',
+    name: 'Deny scraping tools and listed sources',
+    description: 'Site-wide tools and exact source denials.',
   };
 }
 
