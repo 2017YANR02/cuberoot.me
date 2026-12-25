@@ -38,3 +38,4 @@
 按需追溯决策、失败及验收限制；旧待办、状态和授权只适用于记录时点。
 
 - [/timer 设置审计（2026-10-16）](history/timer-settings-audit-2026-10-16.md)
+- [智能魔方 Sprint 1–60 进度归档（2026-07 至 2026-11）](history/smart-cube-progress-2026-07-to-11.md)
