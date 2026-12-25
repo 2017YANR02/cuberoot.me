@@ -35,8 +35,12 @@ const policy = readFileSync(source, 'utf8').replaceAll('/var/lib/cuberoot-scanne
   .replace('local now = ngx.time()', 'local now = tonumber(ngx.var.http_x_test_second) or ngx.time()');
 const logging = readFileSync(source.replace('02-scanner-ban.conf', '00-maintenance.conf'), 'utf8')
   .split('# Preserve combined-log')[1].split('# Self-contained HTML')[0];
-const namedTools = readFileSync(source.replace('02-scanner-ban.conf', '01-traffic-limits.conf'), 'utf8')
-  .match(/map \$http_user_agent \$cuberoot_lightpanda_denied \{[\s\S]*?^\}/m)?.[0];
+const limits = readFileSync(source.replace('02-scanner-ban.conf', '01-traffic-limits.conf'), 'utf8');
+const namedTools = limits.match(/map \$http_user_agent \$cuberoot_lightpanda_denied \{[\s\S]*?^\}/m)?.[0];
+const sources = limits.match(/map \$remote_addr \$cuberoot_crawl_source \{[\s\S]*?^\}/m)?.[0];
+assert.ok(sources, 'missing incident address map');
+mkdirSync(join(dir, 'sources'));
+writeFileSync(join(dir, 'sources', 'example.conf'), '198.51.100.201 1;\n');
 assert.ok(namedTools, 'missing sitewide crawler map');
 const reservation = createServer();
 reservation.listen(0, '127.0.0.1');
@@ -58,6 +62,7 @@ http {
   lua_package_path "/www/server/nginx/lib/lua/?.lua;;";
   map $host $cuberoot_maintenance_enabled { default 0; }
   ${namedTools}
+  ${sources.replace('/etc/nginx/cuberoot-blocked-sources/', dir + '/sources/')}
   # Preserve combined-log${logging}
   access_log ${dir}/traffic.log cuberoot_traffic;
   set_real_ip_from 127.0.0.1;
@@ -105,6 +110,13 @@ try {
   await expectStatus('/.env', '198.51.100.249', 200, 'cuberoot.me', { 'x-test-open': '1' });
   await expectStatus('/healthy', '198.51.100.249', 200);
   const desktop = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
+  for (const [host, path] of [['cuberoot.me', '/_origin/_next/static/a.js'], ['next.cuberoot.me', '/_next/static/a.css'],
+    ['static.cuberoot.me', '/fonts/a.woff2'], ['api.cuberoot.me', '/v1/recon/3'], ['contests.cuberoot.me', '/default/rankings']]) {
+    const hit = await expectStatus(path, '198.51.100.201', 403, host,
+      { 'User-Agent': desktop, 'X-Forwarded-For': '192.0.2.2', 'X-Test-Open': '1', Cookie: 'verified=1' });
+    assert.equal(hit.headers['x-cuberoot-crawl'], 'pool');
+    await expectStatus(path, '198.51.100.202', 200, host, { 'X-Forwarded-For': '198.51.100.201' });
+  }
   const headers = { 'User-Agent': desktop, Cookie: 'session=test' };
   for (const ip of ['39.101.88.1', '39.101.95.254']) {
     for (const path of ['/wca/comp/Event', '/zh/wca/persons/Test', '/_next/static/chunks/x.js', '/api/comp/Event',
@@ -171,6 +183,31 @@ try {
   const linux = desktop.replace('Windows NT 10.0; Win64; x64', 'X11; Linux x86_64');
   const api = 'api.cuberoot.me';
   const proof = { 'User-Agent': linux, Cookie: 'proof=verified' };
+  const switched = { ...proof, Referer: 'https://www.cuberoot.me/zh/recon/123' };
+  // Six coordinated readers, rotating tools across a 30s boundary. A prior
+  // reader, bystander, platform crawler and the shared origin stay unaffected.
+  for (let i = 0; i < 3; i++) {
+    await expectStatus('/v1/recon/' + i, '203.0.113.170', 200, api, { 'X-Test-Second': '1800000000' });
+  }
+  for (let i = 0; i < 24; i++) {
+    await expectStatus('/v1/recon/' + (9000 + i), '203.0.113.' + (181 + i % 6), i === 23 ? 429 : 200, api, {
+      'User-Agent': 'reader-' + i, 'X-Test-Second': i < 12 ? '1800000059' : '1800000060', Cookie: 'proof=verified',
+    });
+  }
+  for (const path of ['/_origin/_next/static/a.js', '/_next/static/b.css', '/fonts/c.woff2', '/images/a.webp',
+    '/_next/image?url=/logo.png', '/zh/recon/123']) {
+    const hit = await expectStatus(path, '203.0.113.181', 429, 'www.cuberoot.me', switched);
+    assert.equal(hit.headers['x-cuberoot-crawl'], 'wave');
+    assert.ok(Number(hit.headers['retry-after']) > 3500);
+    await expectStatus(path, '203.0.113.170', 200, 'www.cuberoot.me', switched);
+    await expectStatus(path, '203.0.113.180', 200, 'www.cuberoot.me', switched);
+    await expectStatus(path, '203.0.113.181', 200, 'next.cuberoot.me', switched);
+  }
+  await expectStatus('/fonts/abc.woff2', '203.0.113.182', 429, 'static.cuberoot.me', switched);
+  await expectStatus('/v1/recon/1', '203.0.113.183', 429, api, switched);
+  for (let i = 0; i < 6; i++) {
+    await expectStatus('/v1/recon/' + i, '203.0.113.188', 200, api, { 'User-Agent': 'Googlebot/2.1' });
+  }
   // Different endpoints, rounds and languages for one event are one item.
   for (const [i,path] of ['/v1/cubing-live/Event', '/v1/competition-info/Event',
     '/v1/cubing-live-stream/Event', '/v1/wca/comp/Event/schedule', '/v1/cubing-live/Event/round/333/1',
