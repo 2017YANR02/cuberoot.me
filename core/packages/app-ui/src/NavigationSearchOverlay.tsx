@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AppearancePreferences } from '@cuberoot/shared/appearance';
-import { decodeMobileEmbedExternal, decodeMobileEmbedNavigation, MOBILE_EMBED_FRAME_NAMES,
+import { decodeMobileEmbedExternal, decodeMobileEmbedNavigation, MOBILE_EMBED_APPLE_STORE_FRAME_NAMES, MOBILE_EMBED_FRAME_NAMES,
   MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES, mobileEmbedInitMessage } from '@cuberoot/shared/mobile-embed';
 import { startWebSurfaceHandshake } from './web-surface-handshake';
 
@@ -12,6 +12,7 @@ interface Props {
   exportPdf?: InstalledAppHost['exportPdf'];
   url: string;
   restricted: boolean;
+  communityRestricted?: boolean;
   appearance?: AppearancePreferences;
   label: string;
   loading: string;
@@ -38,15 +39,15 @@ export function NavigationSearchOverlay(props: Props) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const latest = useRef(props);
   const origin = new URL(props.url).origin;
-  const prevUrlRef = useRef(`${props.url}|${props.restricted}`);
+  const prevUrlRef = useRef(`${props.url}|${props.restricted}|${Boolean(props.communityRestricted)}`);
   useEffect(() => {
-    const sig = `${props.url}|${props.restricted}`;
+    const sig = `${props.url}|${props.restricted}|${Boolean(props.communityRestricted)}`;
     if (prevUrlRef.current === sig) return;
     prevUrlRef.current = sig;
     setHydrated(false);
     setStatus('loading');
     setAttempt(n => n + 1);
-  }, [props.url, props.restricted]);
+  }, [props.url, props.restricted, props.communityRestricted]);
   const postInit = () => {
     const { appearance, keyboard } = latest.current;
     frame.current?.contentWindow?.postMessage(mobileEmbedInitMessage('tools', {
@@ -126,7 +127,7 @@ export function NavigationSearchOverlay(props: Props) {
         }}>{props.retry}</button></>}
       </div>}
       <iframe key={attempt} ref={frame} src={src.href} title={props.label}
-        name={(props.restricted ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES).tools}
+        name={(props.restricted ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : props.communityRestricted ? MOBILE_EMBED_APPLE_STORE_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES).tools}
         allow="clipboard-write; microphone; focus-without-user-activation https://cuberoot.me"
         data-ready={open && status === 'ready' && (props.nativeQuery === null || Boolean(pageQuery) && hydrated) || undefined} onLoad={postInit}
         onError={() => setStatus('error')} />

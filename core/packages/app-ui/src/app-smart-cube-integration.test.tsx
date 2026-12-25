@@ -310,7 +310,7 @@ describe('installed App GAN lifecycle integration', () => {
     expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Timer');
     const tabs = [...container.querySelectorAll<HTMLButtonElement>('.primary-nav button[data-destination]')];
     expect(tabs.map(tab => [tab.dataset.destination, tab.getAttribute('aria-label'), tab.textContent])).toEqual([
-      ['timer', 'Timer', ''], ['tools', 'Tools', ''], ['competition', 'Competitions', ''], ['account', 'Me', ''],
+      ['timer', 'Timer', ''], ['tools', 'Tools', ''], ['chat', 'Assistant', ''], ['competition', 'Competitions', ''], ['account', 'Me', ''],
     ]);
     const select = async (name: string) => {
       const button = [...container.querySelectorAll<HTMLButtonElement>('.primary-nav button')]

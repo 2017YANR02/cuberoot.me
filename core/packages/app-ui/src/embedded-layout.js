@@ -1,7 +1,7 @@
 // Runs at document start in the two installed App frames. This keeps the
 // bundled shell compatible with site builds that predate the chrome bridge.
 if (window.parent === window || location.origin !== 'https://cuberoot.me') return;
-const surface = /^cuberoot-mobile-(account|tools)(?:-no-generative-ai)?$/.exec(window.name)?.[1];
+const surface = /^cuberoot-mobile-(account|tools)(?:-no-generative-ai|-apple-store)?$/.exec(window.name)?.[1];
 if (!surface) return;
 
 const style = document.createElement('style');
@@ -99,6 +99,7 @@ function applyInit(data, origin) {
   appliedPath = pathname;
   shellOrigin = origin;
   root.toggleAttribute('data-installed-embed', true);
+  root.toggleAttribute('data-installed-chat-tab', surface === 'tools' && pathname === '/chat');
   root.toggleAttribute('data-host-backdrop', data.hostBackdrop === true);
   if (surface === 'tools' && new URL(location.href).searchParams.get('navigationSearch') === '1') {
     root.setAttribute('data-search-overlay-origin', origin);

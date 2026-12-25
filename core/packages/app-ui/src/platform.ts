@@ -121,7 +121,7 @@ export interface InstalledAppNetBattle {
   sessions: InstalledAppNetBattleSessionStore;
 }
 
-type PrimaryNavigationId = 'timer' | 'tools' | 'account' | 'competition';
+type PrimaryNavigationId = 'timer' | 'tools' | 'chat' | 'account' | 'competition';
 type PrimaryNavigationFrame = { x: number; y: number; width: number; height: number };
 
 interface PrimaryNavigationState {
@@ -176,7 +176,7 @@ export interface InstalledAppHost {
   addNotificationOpenListener?(listener: (value: import('@cuberoot/shared/notification-push').NotificationOpen) => void): Promise<InstalledAppListener>;
   uuRemote?: import('./uu-remote').UURemoteClient;
   watchTimer?: import('./watch-timer').WatchTimerPort;
-  listenDesktopNavigation?(language: SupportedLanguage, listener: (command: 'timer' | 'tools' | 'account' | 'competition' | 'back' | 'refresh' | 'search') => void): Promise<InstalledAppListener>;
+  listenDesktopNavigation?(language: SupportedLanguage, listener: (command: 'timer' | 'tools' | 'chat' | 'account' | 'competition' | 'back' | 'refresh' | 'search') => void): Promise<InstalledAppListener>;
   addDockedKeyboardListener?(listener: (top: number | null) => void): Promise<InstalledAppListener>;
   manualEntrySheet?: import('./NativeTimerManualEntry').ManualEntrySheetHost;
   floatingNavigation?: boolean | 'labeled' | 'draggable';
@@ -211,6 +211,7 @@ export interface InstalledAppHost {
   useTimerEffects(phase: TimerPhase): void;
   version: string;
   icpFilingNumber?: string;
+  communityRestricted?: boolean;
   generativeAiDisabled?: boolean;
   toolsPetChat?: boolean;
   /** Native version/channel; absent on hosts without an Android update channel. */

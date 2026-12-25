@@ -6,6 +6,7 @@ import AppLink from '@/components/AppLink';
 import { CompactSelect } from '@/components/CompactSelect';
 import { useSignOutConfirmation } from '@cuberoot/app-ui/account-forms';
 import { useAuthUser, authActions } from '@/lib/auth-store';
+import { openInstalledAccount, openInstalledAppearance, useInstalledShellNavigation } from '@/lib/installed-shell-navigation';
 import { notifyMiniProgramLogout } from '@/lib/miniprogram-bridge';
 import { useT } from '@/hooks/useT';
 import './chat-account-menu.css';
@@ -31,8 +32,9 @@ export default function ChatAccountMenu({
 }: ChatAccountMenuProps = {}) {
   const t = useT();
   const user = useAuthUser();
+  const shellNavigation = useInstalledShellNavigation();
   const [open, setOpen] = useState(false);
-  const focusSettings = useCallback((node: HTMLAnchorElement | null) => { node?.focus(); }, []);
+  const focusSettings = useCallback((node: HTMLElement | null) => { node?.focus(); }, []);
   const displayName = user?.name || user?.wcaId || t('账号与更多', 'Account & more');
   const avatar = user?.avatar ? <img src={user.avatar} alt="" /> : <UserRound size={20} aria-hidden="true" />;
   const hasSecondaryItems = Boolean(onOpenPetSettings || onOpenFeedback || onOpenDonate);
@@ -55,7 +57,11 @@ export default function ChatAccountMenu({
       {user && <div className="chat-account-identity">
         {user.avatar && <img src={user.avatar} alt="" />}<strong>{user.name || user.wcaId}</strong>
       </div>}
-      <AppLink className="chat-account-menu-item" ref={focusSettings} href="/chat?settings=general" prefetch={false} onClick={() => setOpen(false)}><Settings size={18} aria-hidden="true"/>{t('设置', 'Settings')}</AppLink>
+      {shellNavigation ? <button className="chat-account-menu-item" ref={focusSettings} type="button" onClick={() => {
+        setOpen(false);
+        openInstalledAppearance();
+      }}><Settings size={18} aria-hidden="true"/>{t('设置', 'Settings')}</button>
+        : <AppLink className="chat-account-menu-item" ref={focusSettings} href="/chat?settings=general" prefetch={false} onClick={() => setOpen(false)}><Settings size={18} aria-hidden="true"/>{t('设置', 'Settings')}</AppLink>}
       {onOpenPetSettings && <button className="chat-account-menu-item" type="button" onClick={() => {
         setOpen(false);
         onOpenPetSettings();
@@ -73,7 +79,10 @@ export default function ChatAccountMenu({
       {hasSecondaryItems && <div className="chat-account-menu-divider" role="separator" />}
       {user ? <button className="chat-account-menu-item" type="button" onClick={() => {
         setOpen(false); requestSignOut();
-      }}><LogOut size={18}/>{t('退出登录', 'Log out')}</button> :
+      }}><LogOut size={18}/>{t('退出登录', 'Log out')}</button> : shellNavigation ? <button className="chat-account-menu-item" type="button" onClick={() => {
+        setOpen(false);
+        openInstalledAccount();
+      }}><UserRound size={18}/>{t('登录', 'Sign in')}</button> :
         <AppLink className="chat-account-menu-item" href="/chat?settings=account" prefetch={false} onClick={() => setOpen(false)}><UserRound size={18}/>{t('登录', 'Sign in')}</AppLink>}
     </>} /></>;
 }

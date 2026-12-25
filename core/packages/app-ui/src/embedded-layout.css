@@ -482,7 +482,14 @@ html:root .landing-page.landing-page--navigation {
 
 /* Keep the Agent workspace and its pinned composer above the floating tabs. */
 :root[data-embedded-bottom-nav] .deskpet-search-workspace {
+  max-height: calc(100% - var(--embedded-nav-clearance));
   max-height: calc(100dvh - var(--embedded-nav-clearance));
+}
+:root[data-embedded-bottom-nav] :is(.deskpet-detail-column, .deskpet-sidebar-backdrop) {
+  bottom: var(--embedded-nav-clearance);
+}
+:root[data-embedded-bottom-nav] .site-assistant-embedded .site-assistant-compose {
+  padding-bottom: 8px;
 }
 :root[data-embedded-bottom-nav] .site-assistant-backdrop {
   bottom: var(--embedded-nav-clearance);
@@ -493,6 +500,26 @@ html:root .landing-page.landing-page--navigation {
 :root[data-embedded-bottom-nav] .site-assistant-dialog.is-expanded {
   bottom: var(--embedded-nav-clearance);
   height: auto;
+}
+
+/* When /chat owns its dedicated installed tab, hide window-close and home links
+   so users stay inside the Assistant tab instead of escaping back to Tools. */
+:root[data-installed-chat-tab] .deskpet-search-workspace:not([role="dialog"]) :is(
+  .deskpet-mobile-control--back,
+  .deskpet-navigation-header > .deskpet-mobile-control:first-child,
+  .deskpet-workspace-close,
+  .deskpet-home-logo
+) {
+  display: none;
+}
+@media (min-width: 768px) {
+  :root[data-installed-chat-tab] .deskpet-search-workspace:not([role="dialog"]) .deskpet-conversation-title {
+    left: 56px;
+    right: 12px;
+  }
+  :root[data-installed-chat-tab] .deskpet-search-workspace:not([role="dialog"]) .deskpet-navigation[data-sidebar-open='true'] .deskpet-conversation-title {
+    left: var(--af-nav-panel-width);
+  }
 }
 
 /* The App detail screen provides its own title and back action. */

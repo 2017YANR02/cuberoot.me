@@ -32,6 +32,8 @@ const ALLOWLIST = new Set<string>([
   'core/assets/brand/icon-maskable-512.png',
   // The standalone local workbench serves this branded icon from its own loopback server.
   'core/scripts/dev-workbench/icon.png',
+  // Shared 3D RootBeast center-tab icon bundled by @cuberoot/app-ui and macOS desktop navigation.
+  'core/packages/app-ui/src/chat-navigation.png',
 ]);
 
 // Preserve the owner's withheld originals outside public; only this versioned

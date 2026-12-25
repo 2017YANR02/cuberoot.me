@@ -143,8 +143,7 @@ export const capacitorHost: InstalledAppHost = {
   useTimerEffects: useNativeTimerEffects,
   version: packageInfo.version,
   icpFilingNumber: isIos ? '沪ICP备2025130431号-2A' : undefined,
-  generativeAiDisabled: isIos,
-  toolsPetChat: isIos && (window as Window & { cubeRootSimulatorChat?: boolean }).cubeRootSimulatorChat === true,
+  communityRestricted: isIos,
   get checkStoreUpdate() {
     return isIos ? checkIosStoreUpdate : platform === 'android' && !usesAppGalleryUpdates() ? checkGooglePlayUpdate : undefined;
   },

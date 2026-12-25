@@ -1,7 +1,7 @@
 // Shared by the website and the document-start adapter for older website builds.
 // Only the first content row needs the narrower status-bar guide.
 (() => {
-  if (typeof window === 'undefined' || window.parent === window || !/^cuberoot-mobile-tools(?:-no-generative-ai)?$/.test(window.name)) return;
+  if (typeof window === 'undefined' || window.parent === window || !/^cuberoot-mobile-tools(?:-no-generative-ai|-apple-store)?$/.test(window.name)) return;
   const start = () => {
     const root = document.documentElement;
     // The page and WKUserScript can run in different JS worlds in the same DOM.

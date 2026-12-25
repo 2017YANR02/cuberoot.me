@@ -2,7 +2,7 @@
 // Both use the parent origin recorded by their validated navigation handshake.
 (() => {
   if (typeof window === 'undefined' || window.parent === window
-    || !/^cuberoot-mobile-tools(?:-no-generative-ai)?$/.test(window.name)) return;
+    || !/^cuberoot-mobile-tools(?:-no-generative-ai|-apple-store)?$/.test(window.name)) return;
   const start = () => {
     const root = document.documentElement;
     if (root.hasAttribute('data-search-overlay-listening')) return;

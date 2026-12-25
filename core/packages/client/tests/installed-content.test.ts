@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installedContentUnavailable } from '@cuberoot/shared/installed-content';
-import { MOBILE_EMBED_FRAME_NAMES, MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES, mobileEmbedSurfaceFromFrameName } from '@cuberoot/shared/mobile-embed';
+import { MOBILE_EMBED_APPLE_STORE_FRAME_NAMES, MOBILE_EMBED_FRAME_NAMES, MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES, mobileEmbedSurfaceFromFrameName } from '@cuberoot/shared/mobile-embed';
 import { resolveAccountAvatar } from '@/lib/account-avatar';
 import { installedCommunityDisabled, installedGenerativeAiDisabled, installedPetAvailable, isInstalledCommunityHref } from '@/lib/installed-content';
 import { GET as installedForumRegion } from '@/app/api/installed-forum/route';
@@ -60,6 +60,9 @@ describe('regional community availability on Apple App Store clients', () => {
     expect(installedCommunityDisabled()).toBe(false);
     vi.stubGlobal('window', { parent: {}, name: MOBILE_EMBED_FRAME_NAMES.tools });
     expect(installedCommunityDisabled()).toBe(false);
+    vi.stubGlobal('window', { parent: {}, name: MOBILE_EMBED_APPLE_STORE_FRAME_NAMES.tools });
+    expect(installedCommunityDisabled()).toBe(true);
+    expect(installedGenerativeAiDisabled()).toBe(false);
     vi.stubGlobal('window', { parent: {}, name: MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES.tools });
     expect(installedCommunityDisabled()).toBe(true);
   });

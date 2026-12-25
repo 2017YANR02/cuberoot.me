@@ -3,6 +3,7 @@ import { assistantAuthContinuation, assistantReturnPath, canUseAssistant } from 
 import { currentEntryHref, readEntryNavigationBack } from '@/lib/entry-navigation';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { installedGenerativeAiDisabled, installedPetAvailable, useInstalledGenerativeAiDisabled } from '@/lib/installed-content';
+import { openInstalledChat } from '@/lib/installed-shell-navigation';
 
 // Clawd web desk pet — ported interaction engine from clawd-on-desk renderer.js.
 // Root Beast tracks the pointer with its live B2 rig. Clawd uses the inline SVG.
@@ -372,6 +373,7 @@ export default function DeskPet() {
   const setSearchOpen = useCallback((open: boolean, draft?: string) => {
     const prefix = pathname?.startsWith('/zh') ? '/zh' : '';
     if (open) {
+      if (!searchOpen && draft === undefined && openInstalledChat()) return;
       if (!searchOpen && (homeRoute || draft !== undefined)) {
         assistantConversations.create(owner, crypto.randomUUID(), draft);
       }

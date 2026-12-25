@@ -18,6 +18,11 @@ export const MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES = {
   tools: 'cuberoot-mobile-tools-no-generative-ai',
 } as const;
 
+export const MOBILE_EMBED_APPLE_STORE_FRAME_NAMES = {
+  account: 'cuberoot-mobile-account-apple-store',
+  tools: 'cuberoot-mobile-tools-apple-store',
+} as const;
+
 export type MobileEmbedSurface = keyof typeof MOBILE_EMBED_FRAME_NAMES;
 
 export interface MobileEmbedChrome {
@@ -71,7 +76,7 @@ export function decodeMobileEmbedAppearance(value: unknown): MobileEmbedAppearan
 export interface MobileEmbedSelectTabMessage {
   surface: MobileEmbedSurface;
   type: 'cuberoot:mobile:select-tab';
-  tab: 'timer' | 'tools' | 'account';
+  tab: 'timer' | 'tools' | 'chat' | 'account';
 }
 
 export interface MobileEmbedOpenSettingsMessage {
@@ -93,7 +98,7 @@ export function decodeMobileEmbedSelectTab(value: unknown): MobileEmbedSelectTab
   const candidate = value as Partial<MobileEmbedSelectTabMessage>;
   if (candidate.type !== 'cuberoot:mobile:select-tab'
     || (candidate.surface !== 'tools' && candidate.surface !== 'account')
-    || (candidate.tab !== 'timer' && candidate.tab !== 'tools' && candidate.tab !== 'account')) return null;
+    || (candidate.tab !== 'timer' && candidate.tab !== 'tools' && candidate.tab !== 'chat' && candidate.tab !== 'account')) return null;
   return mobileEmbedSelectTabMessage(candidate.surface, candidate.tab);
 }
 
@@ -192,14 +197,24 @@ export interface MobileEmbedScrollTopMessage {
 }
 
 export function mobileEmbedSurfaceFromFrameName(value: string): MobileEmbedSurface | null {
-  if (value === MOBILE_EMBED_FRAME_NAMES.tools || value === MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES.tools) return 'tools';
-  if (value === MOBILE_EMBED_FRAME_NAMES.account || value === MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES.account) return 'account';
+  if (value === MOBILE_EMBED_FRAME_NAMES.tools
+    || value === MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES.tools
+    || value === MOBILE_EMBED_APPLE_STORE_FRAME_NAMES.tools) return 'tools';
+  if (value === MOBILE_EMBED_FRAME_NAMES.account
+    || value === MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES.account
+    || value === MOBILE_EMBED_APPLE_STORE_FRAME_NAMES.account) return 'account';
   return null;
 }
 
 export function mobileEmbedDisablesGenerativeAi(value: string): boolean {
   return value === MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES.tools
     || value === MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES.account;
+}
+
+export function mobileEmbedRestrictsCommunity(value: string): boolean {
+  return mobileEmbedDisablesGenerativeAi(value)
+    || value === MOBILE_EMBED_APPLE_STORE_FRAME_NAMES.tools
+    || value === MOBILE_EMBED_APPLE_STORE_FRAME_NAMES.account;
 }
 
 export function mobileEmbedNavigationMessage(

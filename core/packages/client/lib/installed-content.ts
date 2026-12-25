@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { mobileEmbedDisablesGenerativeAi, mobileEmbedSurfaceFromFrameName } from '@cuberoot/shared/mobile-embed';
+import { mobileEmbedDisablesGenerativeAi, mobileEmbedRestrictsCommunity, mobileEmbedSurfaceFromFrameName } from '@cuberoot/shared/mobile-embed';
 import { fetchInstalledCommunityAvailability, INSTALLED_COMMUNITY_POLICY_PATH, isInstalledCommunityHref as restrictedCommunityHref } from '@cuberoot/shared/installed-content';
 export function installedWebsiteSurface() {
   return typeof window !== 'undefined' && window.parent !== window ? mobileEmbedSurfaceFromFrameName(window.name) : null;
@@ -71,8 +71,13 @@ async function refreshForumAvailability() {
   }
 }
 
+function installedCommunityRestricted(): boolean {
+  return typeof window !== 'undefined' && window.parent !== window
+    && mobileEmbedRestrictsCommunity(window.name);
+}
+
 function subscribeInstalledForum(listener: () => void) {
-  if (!installedGenerativeAiDisabled()) return () => {};
+  if (!installedCommunityRestricted()) return () => {};
   forumListeners.add(listener);
   if (!regionCheckStarted) {
     regionCheckStarted = true;
@@ -97,8 +102,7 @@ function subscribeInstalledForum(listener: () => void) {
 }
 
 export function installedCommunityDisabled(): boolean {
-  // Current Apple Store builds identify their web surfaces by the no-AI frame names.
-  return installedGenerativeAiDisabled() && !forumAvailable;
+  return installedCommunityRestricted() && !forumAvailable;
 }
 
 export function useInstalledCommunityDisabled(relevant = true): boolean {

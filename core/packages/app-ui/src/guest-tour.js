@@ -1,7 +1,7 @@
 // Injected at document start in an isolated WebKit world on iOS and macOS.
 // WebKit only retains the cross-site frame’s guest marker for this session.
 if (window.parent === window || location.origin !== 'https://cuberoot.me'
-  || !/^cuberoot-mobile-tools(?:-no-generative-ai)?$/.test(window.name)) return;
+  || !/^cuberoot-mobile-tools(?:-no-generative-ai|-apple-store)?$/.test(window.name)) return;
 const key = 'cuberoot_guided';
 try {
   if (seen) {

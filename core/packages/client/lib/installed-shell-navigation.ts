@@ -5,6 +5,7 @@ import type { MobileEmbedSurface } from '@cuberoot/shared/mobile-embed';
 
 let openAppearance: (() => void) | null = null;
 let openAccount: (() => void) | null = null;
+let openChat: (() => void) | null = null;
 let surface: MobileEmbedSurface | null = null;
 let inlineAccountSettings = false;
 let accountDetailNavigation = false;
@@ -36,7 +37,14 @@ export function useInstalledAccountHandoff() {
 }
 
 /** Set only after MobileEmbedBridge validates the parent init and capability. */
-export function setInstalledShellNavigation(open: (() => void) | null, nextSurface: MobileEmbedSurface | null = null, inlineSettings = false, detailNavigation = false, accountAction: (() => void) | null = null): void {
+export function setInstalledShellNavigation(
+  open: (() => void) | null,
+  nextSurface: MobileEmbedSurface | null = null,
+  inlineSettings = false,
+  detailNavigation = false,
+  accountAction: (() => void) | null = null,
+  chatAction: (() => void) | null = null,
+): void {
   const wasAvailable = snapshot();
   const previousSurface = surface;
   const previousInlineSettings = inlineAccountSettings;
@@ -44,6 +52,7 @@ export function setInstalledShellNavigation(open: (() => void) | null, nextSurfa
   openAppearance = open;
   surface = open ? nextSurface : null;
   openAccount = surface === 'tools' ? accountAction : null;
+  openChat = surface === 'tools' ? chatAction : null;
   inlineAccountSettings = surface === 'account' && inlineSettings;
   accountDetailNavigation = surface === 'account' && detailNavigation;
   if (wasAvailable !== snapshot() || previousSurface !== surface || previousInlineSettings !== inlineAccountSettings
@@ -63,6 +72,12 @@ export function useInstalledShellNavigation(): boolean {
 export function openInstalledAccount(): boolean {
   if (!openAccount) return false;
   openAccount();
+  return true;
+}
+
+export function openInstalledChat(): boolean {
+  if (!openChat) return false;
+  openChat();
   return true;
 }
 
