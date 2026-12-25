@@ -31,8 +31,7 @@ const previousToolUA = String.raw`\b(?:[Ss][Cc][Rr][Aa][Pp][Yy]|[Hh][Tt][Tt][Rr]
 
 const siteSuckerToolUA = previousToolUA + String.raw`|\b[Ss][Ii][Tt][Ee][Ss][Uu][Cc][Kk][Ee][Rr]\b`;
 
-// The bulk rule only covers public GET/HEAD content. These named clients
-// must also be denied on robots.txt and other methods, in either mode.
+// These named tools are denied even on robots.txt, in either mode.
 const scrapingToolUA = String.raw`(?i:Lightpanda|\b(?:SiteSucker|ReflectionBot|SERankingBacklinksBot|seranking-backlinks)\b|\b(?:Scrapy|HTTrack)(?:/|\s+[0-9]))`;
 
 /** The top rule also holds exact competition bans. Preserve every unrelated OR branch. */

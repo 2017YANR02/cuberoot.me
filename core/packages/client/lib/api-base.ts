@@ -4,6 +4,10 @@
 
 import { COMPETITION_WRITE_GATEWAY, isCompetitionWritePath } from '@cuberoot/shared/competition-write';
 
+// Server-rendered requests identify the site's own reader. This label is
+// public. Authentication and rate limits still apply to every request.
+export const SITE_READER_HEADERS = { 'User-Agent': 'CubeRoot/1.0' } as const;
+
 const lanOrigin = process.env.NODE_ENV === 'development' ? process.env.NEXT_PUBLIC_CUBEROOT_LAN_ORIGIN : undefined;
 const lanBrowserOrigin = lanOrigin && typeof window !== 'undefined' && window.location?.origin === lanOrigin
   ? lanOrigin : undefined;

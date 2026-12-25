@@ -25,9 +25,11 @@
 // path we rewrite to — neither needs Pattern-B-specific changes.
 
 import { NextResponse } from 'next/server';
+import { crawlerSourceDenial } from '@cuberoot/shared/googlebot';
 import type { NextRequest } from 'next/server';
 import { fillPlatformParams, matchPlatformRoute } from './lib/platform-routes';
 import { competitionGate } from './lib/competition-gate';
+import { walkRetryAfter } from './lib/traffic-defense';
 import { competitionWorkspaceHref } from './lib/competition-links';
 import { isRetiredAlgTrainer, retiredAlgTrainerHref } from './lib/timer-training-catalog';
 import { canonicalTimerPracticeSearch } from './lib/timer-practice-url';
@@ -164,6 +166,23 @@ export async function proxy(req: NextRequest) {
     if (host !== '127.0.0.1:3040' || (forwarded && forwarded !== host) || req.headers.has('forwarded') ||
       (origin && origin !== 'http://127.0.0.1:3040')) return new NextResponse(null, {status:403});
   }
+  // Both trusted ingresses overwrite their connection IP. Do not use a
+  // client-supplied forwarding chain, cookie or regional exemption here.
+  if (process.env.NODE_ENV === 'production') {
+    const status = await crawlerSourceDenial(req.headers.get('user-agent'),
+      req.headers.get(process.env.VERCEL === '1' ? 'x-vercel-forwarded-for' : 'x-real-ip'));
+    if (status) return new NextResponse(null, {
+      status, headers: { 'Cache-Control': 'private, no-store',
+        ...(status === 503 ? { 'Retry-After': '60' } : { 'X-CubeRoot-Crawl': 'bulk' }) },
+    });
+  }
+  const retry = await walkRetryAfter(req);
+  if (retry) return new NextResponse(null, {
+    status: 429,
+    headers: { 'Cache-Control': 'private, no-store', 'Retry-After': String(retry), 'X-CubeRoot-Crawl': 'wave' },
+  });
+  // These rewrites used to skip the language and competition page gates.
+  if (req.nextUrl.pathname.startsWith('/v1/')) return NextResponse.next();
   const challenge = await competitionGate(req);
   if (challenge) return challenge;
   const adminPreview = isAdminPreviewPath(req.nextUrl.pathname);
@@ -292,8 +311,15 @@ function routeLanguage(req: NextRequest) {
 }
 
 export const config = {
-  // Skip Next internals, API rewrites, worker chunks, and static assets.
+  // Only inspect data rewrites that can return a record alongside the page.
   matcher: [
+    '/v1/wca/:path*',
+    '/v1/contests',
+    '/v1/recon/:path*',
+    '/v1/alg/sets/:path*',
+    '/v1/competition-info/:path*',
+    '/v1/cubing-live/:path*',
+    '/v1/cubing-live-stream/:path*',
     '/((?!_origin/_next/static|_next/static|_next/image|favicon\\.ico|icons/|fonts/|cubing-chunks/|v1/).*)',
   ],
 };

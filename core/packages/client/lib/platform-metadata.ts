@@ -1,7 +1,7 @@
 import { teacherWidgetSource, withTeacherIdentity, withoutDuplicateTeacherAbout } from '@cuberoot/shared/platform';
 import type { Metadata } from 'next';
 import { applyTeacherPageDefaults } from './teacher-bento-layout';
-import { apiUrl } from './api-base';
+import { apiUrl, SITE_READER_HEADERS } from './api-base';
 import { platformDisplayText } from './platform-types';
 import { metadataFromEntry } from './page-meta';
 import { fillPlatformParams, matchPlatformRoute } from './platform-routes';
@@ -84,7 +84,7 @@ async function detailMetadata(id: string, resourceId: string | undefined) {
   try {
     const course = resources[id] === 'courses';
     const version = course ? 6 : 3;
-    const response = await fetch(apiUrl('/v1/platform/' + resources[id] + '/' + encodeURIComponent(resourceId) + '?v=' + version), { ...(course ? { cache: 'no-store' as const } : { next: { revalidate: 60 } }), signal: AbortSignal.timeout(4000) });
+    const response = await fetch(apiUrl('/v1/platform/' + resources[id] + '/' + encodeURIComponent(resourceId) + '?v=' + version), { headers: SITE_READER_HEADERS, ...(course ? { cache: 'no-store' as const } : { next: { revalidate: 60 } }), signal: AbortSignal.timeout(4000) });
     if (!response.ok) return null;
     const payload = await response.json() as Record<string, unknown>;
     const record = (payload.course ?? payload.path ?? payload.event ?? payload.article ?? payload.product ?? payload.item ?? payload) as Record<string, unknown>;
