@@ -193,7 +193,6 @@ export type {
   TimerWcaScrambleProgressLabels,
   TimerWcaScrambleProgressProps,
 } from './TimerWcaScrambleProgress';
-export { TimerPrintDocument } from './TimerPrintDocument';
 export type { TimerPrintDocumentProps } from './TimerPrintDocument';
 export { RoomQrModal } from './RoomQrModal';
 export type { RoomQrModalLabels, RoomQrModalProps } from './RoomQrModal';
@@ -357,11 +356,8 @@ export * from './TimerBattleSourceSettings';
 export { TimerBattlePracticeControls, type TimerBattlePracticeControlsProps } from './TimerBattlePracticeControls';
 export * from './TimerBattleAppearanceSettings';
 
-export * from './workspace';
-import './workspace/workspace.css';
-
-export { TimerHistoryWorkspace, type TimerHistoryWorkspaceProps, type TimerHistoryWorkspaceHandle } from './TimerHistoryWorkspace';
-export { TimerStatisticsWorkspace, type TimerStatisticsWorkspaceProps } from './TimerStatisticsWorkspace';
+export type { TimerHistoryWorkspaceProps, TimerHistoryWorkspaceHandle } from './TimerHistoryWorkspace';
+export type { TimerStatisticsWorkspaceProps } from './TimerStatisticsWorkspace';
 export { timerStatsPanelLabels } from './workspace/stats-labels';
 
 export * from './TimerReplayImportModal';

@@ -24,6 +24,7 @@ const result = await build({
   entryPoints: [entry],
   format: 'esm',
   legalComments: 'eof',
+  minify: true,
   outfile: outFile,
   platform: 'browser',
   target: 'es2022',

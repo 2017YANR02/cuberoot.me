@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { Solve } from '@cuberoot/shared/timer';
-import { TimerPracticeHeatmap } from '@cuberoot/timer-ui';
+import { TimerPracticeHeatmap } from '@cuberoot/timer-ui/workspace';
 
 it('keeps inactive dates transparent and maps activity to four contribution levels', () => {
   const solves: Solve[] = [1, 6, 16, 51].flatMap((count, day) =>

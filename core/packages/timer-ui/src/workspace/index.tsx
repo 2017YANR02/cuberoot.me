@@ -1,3 +1,4 @@
+import './workspace.css';
 import { TimerWorkspaceLanguage } from './localization';
 import StatsModal from './StatsModal';
 import DailyStatsPanel from './DailyStatsPanel';

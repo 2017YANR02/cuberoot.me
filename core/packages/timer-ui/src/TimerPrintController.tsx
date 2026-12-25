@@ -17,14 +17,15 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-import { TimerPrintDocument } from './TimerPrintDocument';
+import type { TimerPrintDocument as TimerPrintDocumentComponent } from './TimerPrintDocument';
 
 export interface TimerPrintControllerHandle {
   print(): void;
 }
 
 export interface TimerPrintControllerProps {
-  currentResult: string;
+  /** Resolve the displayed time when print is requested so running ticks need not re-render callers. */
+  currentResult: string | (() => string);
   currentScramble: string;
   /** Resolve localized metadata when print is requested, then freeze it. */
   currentScrambleSource?: string | (() => string);
@@ -36,7 +37,9 @@ export interface TimerPrintControllerProps {
   transport: (title: string) => Promise<void> | void;
 }
 
-interface TimerPrintSnapshot extends TimerPrintControllerProps {
+interface TimerPrintSnapshot extends Omit<TimerPrintControllerProps, 'currentResult' | 'currentScrambleSource'> {
+  Document: typeof TimerPrintDocumentComponent;
+  currentResult: string;
   currentScrambleSource?: string;
   generatedAt: number;
   solves: Solve[];
@@ -56,22 +59,43 @@ export const TimerPrintController = forwardRef<
   TimerPrintControllerProps
 >(function TimerPrintController(props, ref): ReactPortal | null {
   const latestRef = useRef(props);
+  const mountedRef = useRef(false);
   const printingRef = useRef(false);
   const [snapshot, setSnapshot] = useState<TimerPrintSnapshot | null>(null);
   useLayoutEffect(() => { latestRef.current = props; });
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      printingRef.current = false;
+    };
+  }, []);
 
   useImperativeHandle(ref, () => ({
     print() {
       if (printingRef.current) return;
       const latest = latestRef.current;
+      const result = latest.currentResult;
+      const currentResult = typeof result === 'function' ? result() : result;
       const source = latest.currentScrambleSource;
       const currentScrambleSource = typeof source === 'function' ? source() : source;
+      const generatedAt = Date.now();
+      const solves = latest.solves.map((solve) => ({ ...solve }));
       printingRef.current = true;
-      setSnapshot({
-        ...latest,
-        currentScrambleSource,
-        generatedAt: Date.now(),
-        solves: latest.solves.map((solve) => ({ ...solve })),
+      void import('./TimerPrintDocument').then(({ TimerPrintDocument }) => {
+        if (!mountedRef.current) return;
+        setSnapshot({
+          ...latest,
+          Document: TimerPrintDocument,
+          currentResult,
+          currentScrambleSource,
+          generatedAt,
+          solves,
+        });
+      }).catch(() => {
+        printingRef.current = false;
+        if (!mountedRef.current) return;
+        latest.onError?.();
       });
     },
   }), []);
@@ -110,9 +134,10 @@ export const TimerPrintController = forwardRef<
   }, [snapshot]);
 
   if (!snapshot || typeof document === 'undefined') return null;
+  const PrintDocument = snapshot.Document;
   return createPortal(
     <div className="timer-print-portal">
-      <TimerPrintDocument
+      <PrintDocument
         currentResult={snapshot.currentResult}
         currentScramble={snapshot.currentScramble}
         currentScrambleSource={snapshot.currentScrambleSource}
