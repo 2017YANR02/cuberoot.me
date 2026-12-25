@@ -16,8 +16,8 @@ const FOUNDERS = [
     portraitCrop: 'close',
     href: CREATOR_PROFILE.href,
     bio: {
-      zh: '颜瑞民创办了魔方根，长期开发魔方求解、计时和复盘工具，并设计速拧课程、建设公式库。他拥有乔治华盛顿大学数学硕士学位，自 2017 年起参加 WCA 比赛，著有《超脑思维：魔方游戏技巧从入门到精通》。',
-      en: 'Ruimin Yan founded CubeRoot. He builds tools for solving, timing, and reconstructing solves, designs speedcubing courses, and develops algorithm libraries. He holds a master’s degree in mathematics from the George Washington University, has competed in WCA events since 2017, and wrote Superbrain Thinking: Rubik’s Cube Skills from Beginner to Mastery.',
+      zh: '颜瑞民创办了魔方根，长期开发魔方求解、计时和复盘工具，并设计速拧课程、建设公式库。他本科毕业于南开大学，获数学与物理学双学位，后获乔治华盛顿大学数学硕士学位。他自 2017 年起参加 WCA 比赛，著有《超脑思维：魔方游戏技巧从入门到精通》。',
+      en: 'Ruimin Yan founded CubeRoot. He builds tools for solving, timing, and reconstructing solves, designs speedcubing courses, and develops algorithm libraries. He earned dual bachelor’s degrees in mathematics and physics from Nankai University and a master’s degree in mathematics from the George Washington University. He has competed in WCA events since 2017 and wrote Superbrain Thinking: Rubik’s Cube Skills from Beginner to Mastery.',
     },
   },
   {
