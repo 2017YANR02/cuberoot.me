@@ -1,6 +1,6 @@
 ---
 name: import-alg-docx
-description: Use when importing, migrating, or synchronizing curated 3x3 algorithm DOCX tables, especially OLL-style tables with diagrams, colored annotations, formula-type icons, or left-hand formulas. Preserve order, notation, classifications, tags, links, metrics, and right-hand derivations.
+description: Use when importing or synchronizing curated 3x3 algorithm DOCX tables (e.g. OLL tables with diagrams, tags, annotations, or left-hand formulas).
 ---
 
 # Import algorithm DOCX

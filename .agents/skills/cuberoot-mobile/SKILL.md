@@ -1,6 +1,6 @@
 ---
 name: cuberoot-mobile
-description: "Use for CubeRoot installed-client work across Android, iOS, HarmonyOS NEXT, Windows, and macOS: shared React App architecture, Capacitor/Harmony/Tauri hosts, native adapters, device testing, signing, stores, or deciding whether a website/App change requires a client release. Do not use for ordinary responsive web work or unrelated computer setup."
+description: "Use for CubeRoot installed-client work (Android, iOS, HarmonyOS NEXT, Windows, macOS): shared app-ui, Capacitor/Harmony/Tauri hosts, native adapters, signing, and store releases."
 ---
 
 # CubeRoot 五端已安装客户端开发与发布

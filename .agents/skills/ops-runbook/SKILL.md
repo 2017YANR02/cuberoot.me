@@ -1,6 +1,6 @@
 ---
 name: ops-runbook
-description: "Use when adding / editing 运维命令 or AI 提示词模板 to /dev/ops page (db/build/deploy/backup/prompt 5 类). DB-backed:走 X-Admin-Key 端点 (`api.cuberoot.me/v1/ops/commands`),非源码改动。Triggers: \"加运维命令\", \"ops command\", \"runbook 加一条\", \"/dev/ops\", \"加到运维页\", \"OpsPage\", \"加提示词\", \"prompt 模板\", \"ops_commands\"."
+description: "Use when adding or editing ops commands or prompt templates on `/dev/ops` via `api.cuberoot.me/v1/ops/commands` (`X-Admin-Key`, DB-backed)."
 ---
 
 # Ops Runbook (DB-backed)

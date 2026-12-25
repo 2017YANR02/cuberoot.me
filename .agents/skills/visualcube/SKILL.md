@@ -1,6 +1,6 @@
 ---
 name: visualcube
-description: "Use when rendering NxN cube state image. Single entry: `<VisualCube>` / `cubeSVG()` from `@cuberoot/visualcube`. 手写 `<rect>` SVG = bug. Triggers: \"魔方图片\", \"cube image\", \"VisualCube\", \"MiniCube\", \"JcubeThumb\", \"F2L 图\", \"OLL 图\", \"PLL 图\", \"ZBLL 图\", \"立方体预览\", \"facelets\", \"NxN cube\", \"2x2 / 4x4 / 5x5 thumbnail\"."
+description: "Use when rendering NxN cube state images (F2L/OLL/PLL/ZBLL thumbnails, facelets). Always use `<VisualCube>` or `cubeSVG()` from `@cuberoot/visualcube`."
 ---
 
 ## 入口

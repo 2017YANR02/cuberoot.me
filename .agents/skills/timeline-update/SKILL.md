@@ -1,6 +1,6 @@
 ---
 name: timeline-update
-description: "Use when updating /dev/architecture history, commit calendar, TIMELINE or the interactive Three.js history scroll, its skiing game, video export or homepage features; cover every recorded date with bilingual facts and a unique carefully crafted 3D scene. Triggers: 山河滑行, 滑雪特效, 时间线, 历史画卷, 日期模型, 画卷视频下载, 首页画卷推荐, 补日历, 补 timeline, /timeline-update, update commit calendar."
+description: "Use when updating /dev/architecture history, commit calendar, TIMELINE, the interactive Three.js history scroll (山河滑行/历史画卷), its skiing game, or video export."
 ---
 
 # /timeline-update — 补 /dev/architecture 日历 + 列表

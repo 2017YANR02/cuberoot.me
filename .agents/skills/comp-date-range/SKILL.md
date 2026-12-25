@@ -1,6 +1,6 @@
 ---
 name: comp-date-range
-description: "Use when rendering WCA competition dates anywhere in UI (popups, cards, modal headers, day list, bin-panel). All dates must be ISO yyyy-mm-dd; cross-day ranges use compact form (2026-06-06~07) — never locale month names (May 1–3). Triggers: \"比赛日期\", \"日期区间\", \"date range\", \"start_date end_date\", \"2026-06-06~07\"."
+description: "Use when rendering WCA competition dates or ranges in UI. Always use ISO `yyyy-mm-dd` and compact cross-day ranges (`2026-06-06~07`)."
 ---
 
 # 比赛日期格式
