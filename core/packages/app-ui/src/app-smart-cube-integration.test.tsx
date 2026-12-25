@@ -670,9 +670,14 @@ describe('installed App GAN lifecycle integration', () => {
     }
     const issueWebSessionTicket = vi.fn(async () => ({ ticket: 'a'.repeat(43), expiresIn: 90 }));
     let tap: Parameters<NonNullable<InstalledAppHost['addNotificationOpenListener']>>[0] | undefined;
+    let nativeSelect: Parameters<NonNullable<InstalledAppHost['primaryNavigation']>['addSelectListener']>[0] | undefined;
     const siteOrigin = 'https://cuberoot.me';
     const accountOrigin = preview ? 'http://127.0.0.1:3000' : siteOrigin;
     const accountHost: InstalledAppHost = { ...host, getNetworkStatus: async () => true,
+      primaryNavigation: label === 'System notification' ? {
+        render: async () => true,
+        addSelectListener: async listener => { nativeSelect = listener; return { remove: async () => {} }; },
+      } : undefined,
       accountPreviewOrigin: preview ? accountOrigin : undefined,
       addNotificationOpenListener: async listener => { tap = listener; return { remove: async () => {} }; },
       useAuth: () => ({ ...host.useAuth('en'), issueWebSessionTicket,
@@ -690,6 +695,9 @@ describe('installed App GAN lifecycle integration', () => {
       expect(container.querySelector('.installed-account-detail-header strong')?.textContent).toBe(route === '/en/membership' ? 'Pro' : label);
     } else {
       await act(async () => tap!({ kind: 'inbox', link: '/notifications', notificationId: '42', recipientUid: '7' }));
+      // An older UIKit host may echo the programmatic selection before auth.
+      await act(async () => nativeSelect!('account'));
+      expect(container.querySelector('.web-surface--account:not([hidden]) iframe')).not.toBeNull();
     }
     const frame = container.querySelector<HTMLIFrameElement>('.web-surface--account iframe')!;
     expect(frame.src).toBe(accountOrigin + route);
@@ -717,6 +725,21 @@ describe('installed App GAN lifecycle integration', () => {
       expect(second.src).toBe(accountOrigin + '/en/notifications?open=43');
       await act(async () => tap!(next));
       expect(container.querySelector('.web-surface--account iframe')).toBe(second);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const waitForTimeout = async (entry: HTMLIFrameElement) => {
+          await act(async () => window.dispatchEvent(new MessageEvent('message', {
+            origin: accountOrigin, source: entry.contentWindow, data: { ...navigation, href: entry.src },
+          })));
+          await act(async () => vi.advanceTimersByTimeAsync(15_100));
+          return container.querySelector<HTMLIFrameElement>('.web-surface--account:not([hidden]) iframe')!;
+        };
+        const retry = await waitForTimeout(second);
+        expect(retry).not.toBe(second);
+        expect(retry.src).toBe(second.src);
+        expect(await waitForTimeout(retry)).toBe(retry);
+        expect(issueWebSessionTicket).toHaveBeenCalledTimes(3);
+      } finally { vi.useRealTimers(); }
       await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Back to My account"]')!.click());
       await act(async () => [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
         .find(button => button.textContent?.trim() === 'Notifications')!.click());
@@ -847,10 +870,14 @@ describe('installed App GAN lifecycle integration', () => {
   it('opens notification destinations in the real Tools surface after auth, reuses the shell and ignores duplicate/foreign taps', async () => {
     let loading = true;
     let accountReadError = true;
+    let nativeSelect!: Parameters<NonNullable<InstalledAppHost['primaryNavigation']>['addSelectListener']>[0];
     let receive!: (value: import('@cuberoot/shared/notification-push').NotificationOpen) => void;
     const tap = { kind: 'comp_announcement' as const, notificationId: '42', recipientUid: '7', link: '/zh/wca/comp/Test2026' };
     const external = vi.fn(async () => undefined);
     const notificationHost: InstalledAppHost = { ...host, openExternal: external,
+      getNetworkStatus: async () => true, deferToolsUntilOpened: true,
+      primaryNavigation: { render: async () => true,
+        addSelectListener: async listener => { nativeSelect = listener; return { remove: async () => {} }; } },
       useAuth: () => ({ ...host.useAuth('en'), loading, accountReadError, session: { token: 'local-fixture', user: {
         uid: 7, wcaId: null, name: 'Test', avatar: '', avatarSource: 'auto', avatarPreset: null, isAdmin: false,
       } } }),
@@ -867,6 +894,9 @@ describe('installed App GAN lifecycle integration', () => {
     accountReadError = false;
     await act(async () => root.render(<App host={notificationHost} />));
     const first = container.querySelector<HTMLIFrameElement>('iframe')!;
+    expect(new URL(first.src).pathname).toBe('/en/wca/comp/Test2026');
+    await act(async () => nativeSelect('tools'));
+    expect(container.querySelector('iframe')).toBe(first);
     expect(new URL(first.src).pathname).toBe('/en/wca/comp/Test2026');
     expect(first.closest<HTMLElement>('.web-surface')?.hidden).toBe(false);
     await act(async () => receive(tap));

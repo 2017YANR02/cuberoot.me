@@ -2577,11 +2577,15 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     accountSyncTimeoutRef.current = window.setTimeout(() => {
       if (accountSyncInFlightRef.current?.requestId !== requestId) return;
       accountSyncTimeoutRef.current = null;
+      if (viewRef.current === 'account' && accountPageRef.current === 'notifications'
+        && inboxEntry.startsWith('/notifications?open=') && authSessionRef.current?.token === token
+        && recoverAccountHandoff()) return;
       setWebSurfaceStatus(current => ({ ...current, account: 'error' }));
       announce(copy.authError);
     }, MOBILE_EMBED_WEB_SESSION_ACK_TIMEOUT_MS);
     frame.postMessage(mobileEmbedWebSessionMessage(pending.ticket, requestId), accountWebOrigin);
-  }, [accountWebOrigin, announce, auth.issueWebSessionTicket, auth.session?.token, clearAccountSyncTimeout, connection, copy.authError]);
+  }, [accountWebOrigin, announce, auth.issueWebSessionTicket, auth.session?.token, clearAccountSyncTimeout, connection, copy.authError,
+    inboxEntry, recoverAccountHandoff]);
 
   useEffect(() => {
     if (toolsAuthStatus?.status !== 'loading') return;
@@ -5593,7 +5597,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     if (!navigationInteractive) return;
     // Older UIKit hosts echo programmatic tab changes while the target is loading.
     // Treating this as a second tap would immediately discard the requested route.
-    if (id === primaryDestination && view === 'tools' && toolsEntryRoute && webSurfaceStatus.tools === 'loading') return;
+    // Protect the destination regardless of the push kind. Account documents
+    // also need a confirmed session before a native reselect can pop them.
+    if (id === primaryDestination && view === id && id !== 'timer' && connection !== 'offline') {
+      const pending = id === 'account'
+        ? isAccountDetailsPage(accountPage) && (!accountDetailsReady || accountSyncedTokenRef.current !== auth.session?.token)
+        : webSurfaceStatus[id] === 'loading';
+      if (pending && webSurfaceStatus[id] !== 'error') return;
+    }
     if (id === 'search') activateSiteSearch(true);
     else selectPrimaryView(id);
   });
