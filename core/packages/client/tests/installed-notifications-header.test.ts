@@ -157,6 +157,30 @@ it('opens the competition subscription directly without fetching or marking the 
   }
 });
 
+it('previews only the requested monitor alert in a browser without marking it or navigating', async () => {
+  vi.clearAllMocks();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const previous = location.href;
+  window.history.replaceState(null, '', '/zh/notifications?open=42');
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const row = { id: 42, kind: 'monitor_alert', title: 'CubeRoot 流量巡检异常', excerpt: '原始提醒', link: '/notifications', read: false };
+  fetchNotifications.mockResolvedValueOnce([{ ...row, id: 43, excerpt: '其他提醒' }, row]);
+  try {
+    await act(async () => root.render(createElement(NotificationsPage)));
+    expect(fetchNotifications).toHaveBeenCalledExactlyOnceWith(50, { id: 42 });
+    expect(host.textContent).toContain('原始提醒');
+    expect(host.textContent).not.toContain('其他提醒');
+    expect(markNotificationsRead).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    window.history.replaceState(null, '', previous);
+    vi.unstubAllGlobals();
+  }
+});
+
 it('retries the addressed alert after a delayed handoff and refreshes without changing the incident', async () => {
   vi.clearAllMocks();
   vi.useFakeTimers();
@@ -178,6 +202,8 @@ it('retries the addressed alert after a delayed handoff and refreshes without ch
   try {
     await act(async () => root.render(createElement(NotificationsPage)));
     await act(async () => vi.advanceTimersByTime(12000));
+    expect(window.parent.postMessage).toHaveBeenCalledTimes(2);
+    expect(window.parent.postMessage).toHaveBeenCalledWith({ type: 'cuberoot:mobile:request-init', surface: 'account' }, '*');
     expect(recover).toHaveBeenCalledTimes(1);
     expect(fetchNotifications).not.toHaveBeenCalled();
     await act(async () => setInstalledAccountHandoff({ uid: user.uid, replaceEntry: replace, openExternal: vi.fn() }));

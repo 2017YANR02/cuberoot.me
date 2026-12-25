@@ -122,11 +122,19 @@ function WaitingForAccount() {
   const [state, setState] = useState<'initial' | 'waiting' | 'slow'>('initial');
   useEffect(() => {
     setState('waiting');
+    // A notification can be opened while the native shell resumes. Repeat
+    // only the public handshake, never a ticket or the notification id.
+    const prompts = [1000, 3000].map(delay => window.setTimeout(() => {
+      window.parent.postMessage({ type: 'cuberoot:mobile:request-init', surface: 'account' }, '*');
+    }, delay));
     const timer = window.setTimeout(() => {
       setState('slow');
       window.dispatchEvent(new Event(EMBEDDED_ACCOUNT_HANDOFF_MISSING));
     }, 10_000);
-    return () => window.clearTimeout(timer);
+    return () => {
+      prompts.forEach(id => window.clearTimeout(id));
+      window.clearTimeout(timer);
+    };
   }, []);
   // Match NotificationsContent's server shell until hydration completes.
   if (state === 'initial') return <div className="ntf-page" />;
@@ -157,7 +165,8 @@ function notificationTarget(link: string) {
   return path;
 }
 
-function OpenedNotification({ item, handoff, refresh, refreshing }: {
+function OpenedNotification({ item, handoff, refresh, refreshing, preview }: {
+  preview: boolean;
   item: SiteNotification; handoff: AccountHandoff | null; refresh: () => void; refreshing: boolean;
 }) {
   const traffic = item.kind === 'monitor_alert' && item.title === 'CubeRoot 流量巡检异常';
@@ -166,6 +175,7 @@ function OpenedNotification({ item, handoff, refresh, refreshing }: {
   const handled = useRef(false);
   const redirected = useRef(false);
   useEffect(() => {
+    if (preview) return;
     if (!handled.current && !item.read) {
       handled.current = true;
       void markNotificationsRead([item.id]).then(refreshNotificationsUnread).catch(() => undefined);
@@ -182,7 +192,7 @@ function OpenedNotification({ item, handoff, refresh, refreshing }: {
     redirected.current = true;
     const locale = window.location.pathname.match(/^\/(?:en|zh)(?=\/)/)?.[0] ?? '';
     handoff.replaceEntry(locale + target);
-  }, [item, handoff, restricted, target, traffic]);
+  }, [item, handoff, restricted, target, traffic, preview]);
 
   if (target && !restricted) return <ContentSkeleton variant="list" />;
   const run = item.kind === 'monitor_alert'
@@ -214,6 +224,7 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
   const [category, setCategory] = useState<NotificationCategory>('all');
   const [reloadSeq, setReloadSeq] = useState(0);
   const [selected, setSelected] = useState<SiteNotification | null>(null);
+  const [preview, setPreview] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [missing, setMissing] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
@@ -221,7 +232,11 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const open = params.get('open');
-    if (open && /^[1-9]\d*$/.test(open) && Number.isSafeInteger(Number(open)) && installedWebsiteSurface() === 'account') {
+    if (open && /^[1-9]\d*$/.test(open) && Number.isSafeInteger(Number(open))
+      && (installedWebsiteSurface() === 'account' || window.parent === window)) {
+      // A browser URL can come from outside the site. Only preview an owned
+      // alert, without marking it read or following an embedded destination.
+      setPreview(window.parent === window);
       setMode(Number(open));
     } else {
       setMode(params.get('settings') === 'competition' ? 'competition' : 'inbox');
@@ -305,7 +320,7 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
     // An older API may ignore id. Never open or mark the first unrelated row.
     void fetchNotifications(50, { id: mode }).then(rows => {
       if (!active) return;
-      const item = rows.find(row => row.id === mode);
+      const item = rows.find(row => row.id === mode && (!preview || row.kind === 'monitor_alert'));
       if (item) setSelected(item);
       else {
         setSelected(null);
@@ -317,7 +332,7 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
       if (active) setErr(loadFailure);
     }).finally(() => { if (active) setRefreshing(false); });
     return () => { active = false; };
-  }, [user?.uid, mode, handoff, reloadSeq, loadFailure]);
+  }, [user?.uid, mode, handoff, reloadSeq, loadFailure, preview]);
 
   useEffect(() => {
     if (!user || mode !== 'inbox') return;
@@ -434,7 +449,7 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
     const refresh = () => setReloadSeq(n => n + 1);
     const item = selected?.id === mode ? selected : null;
     return <div className="ntf-page" data-app-inbox="">
-      {item && <OpenedNotification key={item.id} item={item} handoff={handoff} refresh={refresh} refreshing={refreshing} />}
+      {item && <OpenedNotification key={item.id} item={item} handoff={handoff} refresh={refresh} refreshing={refreshing} preview={preview} />}
       {err ? <div className="ntf-error" role="alert">
         <span>{err}</span>
         <button type="button" className="btn-secondary" onClick={refresh}>{t('重试', 'Retry')}</button>
@@ -608,6 +623,7 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
                     <button type="button" className="ntf-item" onClick={() => {
                       setMissing(false);
                       setErr(null);
+                      setPreview(false);
                       setSelected(n);
                       setMode(n.id);
                       window.scrollTo(0, 0);
