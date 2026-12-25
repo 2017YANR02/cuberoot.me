@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkAdapter, checkPayload, checkSync } from './check-release.mts';
+import { checkAdapter, checkPayload, checkSync, StaleImport } from './check-release.mts';
 
 test('a published fork with the previous adapter is insufficient', () => {
   const views = ['catalog', 'competitions', 'contest', 'rankings', 'records', 'persons', 'person', 'person-bests', 'fun-stats'];
@@ -20,8 +20,10 @@ test('only a recent, complete import matches a release, even when the upstream s
   checkSync(marker, undefined, now);
   assert.throws(() => checkSync(marker, '2026-12-13T03:18:00Z', now), /this run/);
   assert.throws(() => checkSync({ ...marker, imported: 1216 }, started, now), /count mismatch/);
-  for (const invalid of ['invalid', '2026-12-11T15:59:59Z', '2026-12-14T00:00:00Z']) {
-    assert.throws(() => checkSync({ ...marker, started: invalid }, undefined, now), /stale/);
+  checkSync({ ...marker, started: '2026-12-11T16:00:00Z' }, undefined, now);
+  assert.throws(() => checkSync({ ...marker, started: '2026-12-11T15:59:59Z' }, undefined, now), StaleImport);
+  for (const invalid of ['invalid', '2026-12-14T00:00:00Z']) {
+    assert.throws(() => checkSync({ ...marker, started: invalid }, undefined, now), /invalid/);
   }
 });
 

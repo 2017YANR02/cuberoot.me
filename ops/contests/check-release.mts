@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -39,10 +39,14 @@ function checkPin(sha: string, checkout?: string) {
 }
 
 type Marker = { started: string, public_contests: number, imported: number };
+export class StaleImport extends Error {}
+
 export function checkSync(marker: Marker, expected?: string, now = Date.now()) {
   const started = Date.parse(marker.started);
-  if (!Number.isFinite(started) || started > now + 300_000 || now - started > 36 * 3600_000)
-    throw Error(`Missing, invalid or stale contest sync (36h limit): ${marker.started}`);
+  if (!Number.isFinite(started) || started > now + 300_000)
+    throw Error(`Missing or invalid contest sync: ${marker.started}`);
+  if (now - started > 36 * 3600_000)
+    throw new StaleImport(`Last contest sync exceeded the 36h limit: ${marker.started}`);
   if (expected && started !== Date.parse(expected)) throw Error('Database does not contain this run’s import marker');
   if (!Number.isSafeInteger(marker.imported) || marker.imported < 1 || marker.imported !== marker.public_contests)
     throw Error(`Contest count mismatch: ${marker.imported} imported, ${marker.public_contests} expected`);
@@ -107,6 +111,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } else if (command === 'public') checkPublic();
     else throw Error('Expected pin, sync or public');
   } catch (error) {
+    if (error instanceof StaleImport && process.env.GITHUB_OUTPUT)
+      appendFileSync(process.env.GITHUB_OUTPUT, 'stale=true\n');
     if (command === 'pin') console.error(`Cannot verify ${fork} at ${arg}. Publish the fork first and check the pin and network.`);
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

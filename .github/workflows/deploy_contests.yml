@@ -38,7 +38,39 @@ jobs:
           restore-keys: |
             cc-data-v1-${{ hashFiles('ops/contests/prepare-live-data.py') }}-
       - name: Prepare complete public contest data
-        run: ops/contests/prepare-public-bundle.sh "$RUNNER_TEMP/cc-cache" "$RUNNER_TEMP/cc-public.zip"
+        id: upstream
+        run: |
+          ops/contests/prepare-public-bundle.sh "$RUNNER_TEMP/cc-cache" "$RUNNER_TEMP/cc-public.zip" || {
+            status=$?
+            # Only an unavailable base is recoverable. Never bypass live collection or import checks.
+            [[ "$status" == 75 ]] || exit "$status"
+            echo 'recover=true' >> "$GITHUB_OUTPUT"
+          }
+      - name: Read the last imported public bundle from Aliyun
+        if: steps.upstream.outputs.recover == 'true'
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.ALERT_KNOWN_HOSTS }}
+          ALERT_TARGET: ${{ secrets.ALERT_SSH_TARGET }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          known=$(mktemp)
+          trap 'rm -f "$key" "$known"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$known"
+          # Alerts and imports run on the same host. Reuse its pinned identity.
+          ssh -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known" -o HostKeyAlias="${ALERT_TARGET##*@}" \
+            "$DEPLOY_USER@$DEPLOY_HOST" 'cat /www/wwwroot/contests-next/upstream-export.zip' \
+            > "$RUNNER_TEMP/cc-recovery.zip"
+      - name: Rebuild from the verified base and current public data
+        if: steps.upstream.outputs.recover == 'true'
+        run: |
+          ops/contests/prepare-public-bundle.sh "$RUNNER_TEMP/cc-cache" "$RUNNER_TEMP/cc-public.zip" "$RUNNER_TEMP/cc-recovery.zip"
       - name: Read expected import marker
         id: marker
         run: |
@@ -87,6 +119,12 @@ jobs:
             exit 1
           }
           CONTESTS_UPSTREAM_EXPORT_FILE="$1" "$importer"
+          # Rotate only after the import transaction commits. Never expose a partial archive.
+          backup=/www/wwwroot/contests-next/upstream-export.zip
+          tmp=$(mktemp "$backup.XXXXXX")
+          trap 'rm -f -- "$1" "$tmp"' EXIT
+          cp "$1" "$tmp"
+          mv -f "$tmp" "$backup"
           REMOTE
 
   deploy:

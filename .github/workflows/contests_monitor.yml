@@ -88,7 +88,7 @@ jobs:
       - name: Notify CubeRoot admins and Bark
         if: failure()
         env:
-          STAGE: ${{ inputs.failed_stage || steps.database.outcome == 'failure' && 'database' || steps.public.outcome == 'failure' && 'public' || 'monitor' }}
+          STAGE: ${{ inputs.failed_stage || steps.database.outputs.stale == 'true' && 'stale' || steps.database.outcome == 'failure' && 'database' || steps.public.outcome == 'failure' && 'public' || 'monitor' }}
           ALERT_SSH_KEY: ${{ secrets.ALERT_SSH_KEY }}
           ALERT_KNOWN_HOSTS: ${{ secrets.ALERT_KNOWN_HOSTS }}
           ALERT_SSH_TARGET: ${{ secrets.ALERT_SSH_TARGET }}
@@ -98,7 +98,8 @@ jobs:
             prepare) reason="公开比赛数据准备失败" ;;
             sync) reason="每日数据导入失败" ;;
             deploy) reason="RecordRanks 构建或部署失败" ;;
-            database) reason="数据库检查失败，请核对同步时间（36 小时内）和比赛数量" ;;
+            stale) reason="已超过 36 小时没有成功同步非官方比赛，最近的比赛或成绩可能尚未显示" ;;
+            database) reason="无法确认本次同步记录或比赛数量，请检查数据库连接及导入结果" ;;
             public) reason="比赛页面、个人排名或趣味统计验收失败" ;;
             *) reason="未能完成比赛监控检查" ;;
           esac
