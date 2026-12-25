@@ -50,25 +50,30 @@ const ALLOW = [
 ];
 
 // Keep in sync with the two edge filters via relay.test.mjs.
-const BULK_CRAWLERS = [
-  'ExaSearchBot', 'Exabot', 'ExaCrawler', 'CCBot', 'Diffbot',
-  'ImagesiftBot', 'Omgilibot', 'Timpibot', 'ShapBot', 'BrightBot',
-  'Barkrowler', 'SERankingBacklinksBot', 'seranking-backlinks', 'AhrefsBot', 'AhrefsSiteAudit',
-  'SemrushBot', 'SiteAuditBot', 'MJ12bot', 'DotBot', 'DataForSeoBot',
-  'BLEXBot', 'SeekportBot', 'FirecrawlAgent', 'CrawlingAgent', 'Webzio-Extended',
-  'ScrapyBot', 'MauiBot', 'magpie-crawler', 'ia_archiver', 'ZoominfoBot',
-  'MegaIndex', 'SeobilityBot', 'SiteCheckerBot', 'SEOdiver', 'SISTRIX',
-  'serpstatbot', 'LinkpadBot', 'TurnitinBot', 'webdatacommons',
-  'archive.org_bot', 'IrisBot', 'Reflectionbot',
+const APPROVED_PRODUCTS = [
+  'Googlebot', 'Googlebot-Image', 'Googlebot-Video', 'Googlebot-News', 'Google-InspectionTool',
+  'GoogleOther', 'AdsBot-Google', 'AdsBot-Google-Mobile', 'AdsBot-Google-Mobile-Apps',
+  'Mediapartners-Google', 'Google-Read-Aloud', 'Google-Extended', 'bingbot',
+  'BingPreview', 'adidxbot', 'msnbot', 'MicrosoftPreview', 'Applebot', 'Applebot-Extended',
+  'Amazonbot', 'DuckDuckBot', 'DuckAssistBot', 'PetalBot', 'YandexBot',
+  'GPTBot', 'OAI-SearchBot', 'OAI-AdsBot', 'ChatGPT-User', 'ClaudeBot',
+  'Claude-User', 'Claude-SearchBot', 'Claude-Web', 'anthropic-ai', 'PerplexityBot',
+  'Perplexity-User', 'meta-webindexer', 'meta-externalagent', 'meta-externalfetcher',
+  'FacebookBot', 'facebookexternalhit', 'Facebot', 'WhatsApp',
+  'Bytespider', 'TikTokSpider', 'Baiduspider', 'Baiduspider-image', 'Baiduspider-video',
+  'Baiduspider-render', 'BaiduSpiderRender', 'BaiduSpiderGPT', 'Sogou inst spider',
+  'TencentTraveler', 'TencentBot', 'QQBot', 'AlibabaBot', 'AliyunBot', 'YisouSpider',
+  'QwenBot', 'QuarkSpider', 'DingTalkBot', 'WeChatBot', 'WeixinBot',
+  'Twitterbot', 'Slackbot', 'Slackbot-LinkExpanding', 'Discordbot', 'LinkedInBot',
+  'TelegramBot', 'SkypeUriPreview', 'UptimeRobot', 'StatusCake', 'Pingdom',
+  'BetterStack', 'GoogleAssociationService', 'Chrome Privacy Preserving Prefetch Proxy',
 ];
 
 // Served at /robots.txt.
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      // Everyone (real search engines + citation bots) — full site minus the
-      // expensive trees.
-      { userAgent: '*', allow: ALLOW, disallow: DISALLOWED_PATHS },
+      { userAgent: APPROVED_PRODUCTS, allow: ALLOW, disallow: DISALLOWED_PATHS },
 
       // Sogou renders JS but caches NOTHING: 1,228 pages crawled cost 38,713
       // requests (~32 per page, every shared chunk re-downloaded at 200, never
@@ -78,7 +83,7 @@ export default function robots(): MetadataRoute.Robots {
       // the one knob Sogou documents.
       { userAgent: 'Sogou web spider', allow: ALLOW, disallow: DISALLOWED_PATHS, crawlDelay: 5 },
 
-      { userAgent: BULK_CRAWLERS, disallow: '/' },
+      { userAgent: '*', disallow: '/' },
     ],
     sitemap: [
       'https://cuberoot.me/sitemap.xml',

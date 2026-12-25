@@ -13,7 +13,7 @@
 // This server block is aria-hidden SEO markup, not the user-visible chrome.
 
 import type { ReconSolve } from '@cuberoot/shared';
-import { apiUrl } from './api-base';
+import { apiUrl, SITE_READER_HEADERS } from './api-base';
 import { displayCuberName } from './cuber-name-display';
 import { localizeCompName, createCompNameEnResolver, type LocalizeCompOpts } from '@cuberoot/shared/comp-localize';
 import { statsUrl } from './stats-base';
@@ -97,6 +97,7 @@ export function reconTimeText(solve: ReconSolve): string {
 export async function fetchReconForSeo(id: string): Promise<ReconSolve | 'private' | null> {
   try {
     const res = await fetch(apiUrl(`/v1/recon/${encodeURIComponent(id)}`), {
+      headers: SITE_READER_HEADERS,
       next: { revalidate: REVALIDATE, tags: [reconCacheTag(id)] },
     });
     if (res.status === 403) {
@@ -116,6 +117,7 @@ export async function fetchReconForSeo(id: string): Promise<ReconSolve | 'privat
 export async function fetchSameScrambleForSeo(id: string): Promise<ReconSolve[]> {
   try {
     const res = await fetch(apiUrl(`/v1/recon/${encodeURIComponent(id)}/same-scramble?v=2`), {
+      headers: SITE_READER_HEADERS,
       next: { revalidate: REVALIDATE, tags: [reconCacheTag(id), RECON_SAME_SCRAMBLE_TAG] },
     });
     if (!res.ok) return [];
@@ -130,6 +132,7 @@ export async function fetchSameScrambleForSeo(id: string): Promise<ReconSolve[]>
 export async function fetchCompNamesForSeo(): Promise<LocalizeCompOpts> {
   try {
     const response = await fetch(statsUrl('/stats/comp_names_zh.json'), {
+      headers: SITE_READER_HEADERS,
       next: { revalidate: REVALIDATE },
     });
     if (!response.ok) return {};

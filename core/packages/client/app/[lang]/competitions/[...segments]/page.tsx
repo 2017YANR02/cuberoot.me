@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { OnlineCompetitions } from '@/components/competitions/OnlineCompetitions';
 import { CompetitionPublicHeader } from '@/components/competitions/CompetitionPublicDetail';
 import { COMPETITIONS_PATH, COMPETITION_WORKSPACES, competitionWorkspaceHref, isCompetitionTestSlug, matchCompetitionRoute } from '@/lib/competition-links';
-import { apiUrl } from '@/lib/api-base';
+import { apiUrl, SITE_READER_HEADERS } from '@/lib/api-base';
 import { metadataFromEntry, pageMetadata } from '@/lib/page-meta';
 import { CompetitionHeader } from '../_components/CompetitionHeader';
 
@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: RouteParams) {
     const key = match.id;
     // Shared test links use the reserved slug. Verify UUID aliases anonymously before indexing.
     const isUuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key);
-    const listed = !isUuid || await fetch(apiUrl(`/v1/platform/competitions/${key}`), { method: 'HEAD', signal: AbortSignal.timeout(3000) })
+    const listed = !isUuid || await fetch(apiUrl(`/v1/platform/competitions/${key}`), { headers: SITE_READER_HEADERS, method: 'HEAD', signal: AbortSignal.timeout(3000) })
       .then(response => response.ok, () => false);
     return isCompetitionTestSlug(key) || !listed ? { ...metadata, robots: { index: false, follow: false } } : metadata;
   }

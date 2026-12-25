@@ -6,7 +6,7 @@ import { Hono } from 'hono';
 import { contestsRoutes } from './routes/contests.js';
 import { RateLimitError } from './utils/rate_limit.js';
 import { bodyLimit } from 'hono/body-limit';
-import { checkCompetitionAccess, requireCompetitionAccess } from './utils/competition_access.js';
+import { checkCompetitionAccess, requireCompetitionAccess, verifyWalkSample } from './utils/competition_access.js';
 import { issueCompetitionCaptcha, submitCompetitionCaptcha, VERIFICATION_BODY_LIMIT } from './utils/competition_captcha.js';
 import { startRecordPushSweep } from './utils/record_push.js';
 import { startRecordNotificationSweep } from './utils/record_notifications.js';
@@ -181,6 +181,7 @@ const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
 // Phase 4 (2026-05-27): 主域全员切 Next; vite.cuberoot.me 已下线。
 // *.vercel.app 用 function 形式兜底,Vercel preview 每 PR 一个新 URL 全开。
 app.use('*', apiCors);
+app.get('/_internal/verify-walk', verifyWalkSample);
 app.get('/v1/competition-access/check', checkCompetitionAccess);
 app.get('/v1/competition-access/challenge', issueCompetitionCaptcha);
 app.post('/v1/competition-access/verify', bodyLimit({ maxSize: VERIFICATION_BODY_LIMIT }), submitCompetitionCaptcha);

@@ -38,8 +38,8 @@ export const CRAWL_RULES = [
   crawlRule('Global crawl protection - data reads', 240, 'rate_limit', [{ path: details }, { path: publicPages, rsc: 'ex' }]),
 ];
 
-// Keep this list in sync with nginx and the robots policy. CI compares all
-// three. The relay runs standalone on the server without the Next.js tree.
+// Regression corpus. Only the products with no generic automation marker
+// cost additional firewall metadata. Keep the standalone edge copies in sync.
 export const BULK_CRAWLERS = [
   'ExaSearchBot', 'Exabot', 'ExaCrawler', 'CCBot', 'Diffbot',
   'ImagesiftBot', 'Omgilibot', 'Timpibot', 'ShapBot', 'BrightBot',
@@ -53,34 +53,61 @@ export const BULK_CRAWLERS = [
 ];
 // Only exclusions from the new crawl controls. They do not grant access to
 // private data, skip authentication or bypass the existing per-IP limits.
-export const NORMAL_AGENTS = [
-  String.raw`\b(?:Googlebot|Google-InspectionTool|GoogleOther|AdsBot-Google|Mediapartners-Google|Google-Read-Aloud|Google-Extended|bingbot|BingPreview|adidxbot|msnbot|MicrosoftPreview|Applebot|Amazonbot|DuckDuckBot|DuckAssistBot|PetalBot|YandexBot)\b`,
-  String.raw`\b(?:GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-User|Claude-SearchBot|Claude-Web|anthropic-ai|PerplexityBot|Perplexity-User|meta-webindexer|meta-externalagent|meta-externalfetcher|FacebookBot|facebookexternalhit|Facebot|WhatsApp)\b`,
-  String.raw`\b(?:Bytespider|TikTokSpider|Baiduspider|BaiduSpiderRender|BaiduSpiderGPT|Sogou web spider|Sogou inst spider|TencentTraveler|TencentBot|QQBot|AlibabaBot|AliyunBot|YisouSpider|QwenBot|QuarkSpider|DingTalkBot|WeChatBot|WeixinBot)\b`,
-  String.raw`\b(?:Twitterbot|Slackbot|Discordbot|LinkedInBot|TelegramBot|SkypeUriPreview|UptimeRobot|StatusCake|Pingdom|BetterStack|GoogleAssociationService|Chrome Privacy Preserving Prefetch Proxy)\b`,
+const productGroups = [
+  'Googlebot|Googlebot-Image|Googlebot-Video|Googlebot-News|Google-InspectionTool|GoogleOther|AdsBot-Google|AdsBot-Google-Mobile|AdsBot-Google-Mobile-Apps|Mediapartners-Google|Google-Read-Aloud|Google-Extended|bingbot|BingPreview|adidxbot|msnbot|MicrosoftPreview|Applebot|Applebot-Extended|Amazonbot|DuckDuckBot|DuckAssistBot|PetalBot|YandexBot',
+  'GPTBot|OAI-SearchBot|OAI-AdsBot|ChatGPT-User|ClaudeBot|Claude-User|Claude-SearchBot|Claude-Web|anthropic-ai|PerplexityBot|Perplexity-User|meta-webindexer|meta-externalagent|meta-externalfetcher|FacebookBot|facebookexternalhit|Facebot|WhatsApp',
+  'Bytespider|TikTokSpider|Baiduspider|Baiduspider-image|Baiduspider-video|Baiduspider-render|BaiduSpiderRender|BaiduSpiderGPT|Sogou web spider|Sogou inst spider|TencentTraveler|TencentBot|QQBot|AlibabaBot|AliyunBot|YisouSpider|QwenBot|QuarkSpider|DingTalkBot|WeChatBot|WeixinBot',
+  'Twitterbot|Slackbot|Slackbot-LinkExpanding|Discordbot|LinkedInBot|TelegramBot|SkypeUriPreview|UptimeRobot|StatusCake|Pingdom|BetterStack|GoogleAssociationService|Chrome Privacy Preserving Prefetch Proxy',
 ];
-export const crawlerFamily = String.raw`\b([a-zA-Z0-9_-]{0,48}(?:bot|spider|crawler|scraper|webindexer)|ExaUser|MistralAI-User|Sogou web spider)\b`;
+export const APPROVED_PRODUCTS = productGroups.flatMap(group => group.split('|'));
+export const NORMAL_AGENTS = productGroups.map(group => String.raw`\b(?:${group})\b`);
 export const detailPages = '^/(zh/|en/)?((wca|contests)/(comp|persons)|alg|recon)/[a-zA-Z0-9_-]+(/[^.]*)?$';
 // Scoped PCRE modifiers also work in the Node 24 contract tests. Keep a single
 // spelling of each token so the active rules fit Vercel's metadata mirror.
 const agent = (value: string) => ({ type: 'user_agent', op: 're', value });
-const bulkPattern = '\\b(?i:' + BULK_CRAWLERS.map(name => name.replaceAll('.', '\\.')).join('|') + ')\\b';
-// Match crawler product families at token boundaries. AppleWebKit, for
-// example, is used by ordinary browsers and must not match Applebot.
-const platform = 'Google|Bing|msnbot|adidx|MicrosoftP|Applebot|Amazon|Duck|Petal|Yandex|GPTBot|OAI-|ChatGPT|Claude|anthropic|Perplex|meta-|Faceb|WhatsApp|Bytesp|TikTok|Baidu|Sogou|Tencent|QQBot|Alibaba|Aliyun|Yisou|Qwen|Quark|DingTalk|WeChat|Weixin|Twitter|Slack|Discord|LinkedIn|Telegram|Skype|Uptime|StatusC|Pingdom|BetterSt|Chrome Priv';
-const nonPlatform = '^(?!.*\\b(?i:' + platform + '))';
-// Only products that match the positive bot predicate need an exclusion here.
-// Keep the complete platform list on the independent, general read ceilings.
-const botToken = 'bot|spider|crawler|scraper|webindexer|ExaUser|MistralAI-User';
-const botSuffix = new RegExp('(?:' + botToken + ')\\b', 'i');
-const botProducts = NORMAL_AGENTS.flatMap(pattern => pattern.slice(5, -3).split('|'))
-  // ChatGPT-User also includes an identification URL ending in /bot.
-  .filter(name => botSuffix.test(name) || name === 'ChatGPT-User');
-const botPlatforms = platform.split('|').filter(prefix =>
-  botProducts.some(name => name.toLowerCase().startsWith(prefix.toLowerCase())));
-const otherBots = '^(?!.*\\b(?i:' + botPlatforms.join('|') + ')).*(?i:' + botToken + ')\\b';
+// Only approved bot/spider products reach the additional JA4 ceilings.
+// Keep the exemption compact for the WAF metadata budget. It cannot
+// override a denial and is never used to authorize a request.
+const platform = 'Googl|BingP|Micros|ChatG|Claud|anthr|Perpl|meta-|Faceb|Whats|TencentT|Skyp|StatusC|Pingd|BetterS|Chrome P';
+const nonPlatform = '^(?!.*(?i:bot\\b|spider|\\b(' + platform + ')))';
+// Match individual product tokens. A second, unapproved crawler in the
+// same UA must still be denied. Ignore contact URLs such as openai.com/bot.
+// The two multi-word Sogou products end in a standalone "spider".
+const automation = String.raw`[\w.-]*(bot|spider|crawler|scraper|webindexer|archiver|fetcher|harvester|[-_](user|agent))(\d+|[-_][\w.-]+)?|HeadlessChrome|PhantomJS|Playwright|Puppeteer|Selenium|Slurp|ExaUser`;
+const generic = new RegExp('^(?:' + automation + ')$', 'i');
+// Factor common suffixes once to fit the edge metadata budget.
+function compactProducts(names: string[]) {
+  const suffixes = ['bot', 'spider', '-user'];
+  const variants = names.filter(name => names.some(p => name.startsWith(p + '-')));
+  const parts = names.filter(name => !variants.includes(name) && !suffixes.some(s => name.toLowerCase().endsWith(s)));
+  for (const base of names.filter(name => !variants.includes(name))) {
+    const tails = variants.filter(name => name.startsWith(base + '-')).map(name => name.slice(base.length + 1));
+    if (tails.length) parts.push(base + '-' + (tails.length === 1 ? tails[0] : '(' + tails.join('|') + ')'));
+  }
+  for (const suffix of suffixes) {
+    const group = names.filter(name => !variants.includes(name) && name.toLowerCase().endsWith(suffix));
+    // Node 24's scoped /i misses mixed-case suffixes after this alternation.
+    const ending = suffix === 'bot' ? '[Bb][Oo][Tt]' : suffix;
+    if (group.length) parts.push('(' + group.map(name => name.slice(0, -suffix.length)).join('|') + ')' + ending);
+  }
+  return parts.join('|');
+}
+const exceptions = compactProducts(APPROVED_PRODUCTS.filter(name => generic.test(name)));
+const namedOnly = BULK_CRAWLERS.filter(name => !generic.test(name)).map(name => name.replaceAll('.', '\\.'));
+const endProduct = String.raw`(?![\w.-])`;
+// Anything without a recognized client or platform identity is rejected.
+// A generic crawler marker only qualifies when the second clause also
+// accepts that exact product. Keep contact URLs out of the product list.
+const clients = String.raw`Mozilla/.+(Gecko|WebKit|Chrome|Safari|Firefox|Trident)|CubeRoot\b|okhttp/|Dalvik/|AppleCoreMedia/|.*CFNetwork/`;
+const otherProducts = APPROVED_PRODUCTS.filter(name => !generic.test(name) && !/spider$/i.test(name));
+const googleProducts = otherProducts.filter(name => name.startsWith('Google'));
+const standalone = otherProducts.filter(name => !name.startsWith('Google'));
+standalone.push('Google(' + googleProducts.map(name => name.slice('Google'.length)).join('|') + ')');
+const declared = String.raw`(^|[^\w./-])`;
+const unidentified = String.raw`^(?!${clients}|.*${declared}([\w.-]*((bot|spider)(-[\w-]+)?|webindexer|fetcher|-user)|${standalone.join('|')})${endProduct})`;
+const unapproved = String.raw`${declared}(?!(?<=Sogou web |Sogou inst )spider\b)(?!(?<=; )CUBOT )(?!(${exceptions})${endProduct})(${automation}|${namedOnly.join('|')})${endProduct}`;
+export const crawlerFamily = '(?i:' + unidentified + '|' + unapproved + ')';
 const read = { type: 'method', op: 'inc', value: ['GET', 'HEAD'] };
-const content = { type: 'path', op: 'neq', value: '/robots.txt' };
 function sharedLimit(action: 'challenge' | 'rate_limit', limit: number, window: number) {
   return { mitigate: { action: 'rate_limit', actionDuration: null,
     rateLimit: { action, algo: 'fixed_window', keys: ['ja4'], limit, window } } };
@@ -132,13 +159,15 @@ export const WAVE_RULES = [{
 export const DISTRIBUTED_RULES = [
   {
     name: 'Crawl guard - bulk indexers', active: true,
-    conditionGroup: [{ conditions: [read, content, agent(bulkPattern)] }],
+    conditionGroup: [
+      { conditions: [agent(crawlerFamily)] },
+      { conditions: [{ type: 'header', key: 'user-agent', op: 'nex' }] },
+    ],
     action: { mitigate: { action: 'deny', actionDuration: null } },
   },
   {
     name: 'Crawl guard - other readers', active: true,
     conditionGroup: [
-      { conditions: [read, content, agent(otherBots)] },
       // Direct desktop reads share a TLS fingerprint budget across networks.
       // A session or a solved challenge cannot reset it.
       { conditions: [read, { type: 'path', op: 're', value: '^/(' + targets + ')' }, desktop,
@@ -153,7 +182,7 @@ export const DISTRIBUTED_RULES = [
       { type: 'method', op: 'eq', value: 'GET' }, { type: 'path', op: 're', value: edgeDetail },
       { type: 'header', key: 'rsc', op: 'nex' }, { type: 'header', key: 'cookie', op: 'nex' },
       { type: 'header', key: 'next-router-prefetch', op: 'nex' },
-      agent('^Mozilla/(?!.*(?i:bot|spider|crawler|Google|Bing|meta-|Claude|anthropic|Perplex|ChatGPT|Faceb|WhatsApp|Baidu|Tencent|Yisou|Amazon|Qwen)).*(Chrome|Firefox|Safari|Edg)/'),
+      agent('^Mozilla/(?!.*(?i:bot|spider|Googl|Bing|meta-|Claud|anthr|Perpl|ChatG|Faceb|Whats|TencentT)).*(Chrome|Firefox|Safari|Edg)/'),
     ] }],
     action: sharedLimit('challenge', 24, 300),
   },

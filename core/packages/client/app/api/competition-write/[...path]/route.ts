@@ -2,7 +2,7 @@ import {
   COMPETITION_WRITE_GATEWAY, COMPETITION_WRITE_HEADER, COMPETITION_WRITE_LIMIT,
   competitionWriteKey, isCompetitionWritePath, signCompetitionWrite,
 } from '@cuberoot/shared/competition-write';
-import { apiUrl } from '@/lib/api-base';
+import { apiUrl, SITE_READER_HEADERS } from '@/lib/api-base';
 import { competitionWebOrigin, hasCompetitionSessionSeal } from '@/lib/competition-write-session';
 import { readSessionJson, SessionRequestBodyError } from '@/lib/session-request-body';
 import { browserAccessClaim, isSameOriginSessionRequest, PRIVATE_SESSION_HEADERS, readSessionCookie, sessionCookieName } from '@/lib/web-session-server';
@@ -46,7 +46,7 @@ export async function POST(request: Request): Promise<Response> {
     });
     const response = await fetch(apiUrl(target), {
       method: 'POST',
-      headers: { Authorization: `Bearer ${stored.token}`, 'Content-Type': 'application/json',
+      headers: { ...SITE_READER_HEADERS, Authorization: `Bearer ${stored.token}`, 'Content-Type': 'application/json',
         'Idempotency-Key': key, [COMPETITION_WRITE_HEADER]: proof },
       body, cache: 'no-store', redirect: 'error',
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]),

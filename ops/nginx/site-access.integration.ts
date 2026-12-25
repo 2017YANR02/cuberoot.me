@@ -76,7 +76,7 @@ writeFileSync(dir+'/nginx.conf',`daemon off; master_process off; pid ${dir}/ngin
   location / { content_by_lua_block { ngx.say('mock page') } } } }`);
 execFileSync('nginx',['-t','-p',dir+'/','-c',dir+'/nginx.conf']);const child=spawn('nginx',['-p',dir+'/','-c',dir+'/nginx.conf']);
 const nginxExited = once(child, 'exit');
-async function get(path,headers={},method='GET'){return new Promise((resolve,reject)=> {const req=request({method,host:'127.0.0.1',port,path,headers:{host:'cuberoot.me',...headers}},res=>{res.resume();res.on('end',()=>resolve({status:res.statusCode,headers:res.headers}));});req.on('error',err=>reject(new Error(path + ' ' + String(headers['user-agent'] || '') + ': ' + err.message)));req.end();});}
+async function get(path,headers={},method='GET'){return new Promise((resolve,reject)=> {const req=request({method,host:'127.0.0.1',port,path,headers:{host:'cuberoot.me','user-agent':'Mozilla/5.0 Test Firefox/140.0',...headers}},res=>{res.resume();res.on('end',()=>resolve({status:res.statusCode,headers:res.headers}));});req.on('error',err=>reject(new Error(path + ' ' + String(headers['user-agent'] || '') + ': ' + err.message)));req.end();});}
 try {
 for(let n=0;n<40;n++){try{await get('/ready');break;}catch{await new Promise(r=>setTimeout(r,50));}}
 for (const [agent, ip, status] of [
@@ -88,15 +88,15 @@ for (const [agent, ip, status] of [
   ['Mozilla/5.0 (Windows NT 10.0) Chrome/155.0.0.0', '198.51.100.6', 200],
   ['SiteSucker for macOS/5.4.6', '198.51.100.6', 403],
   ['sitesucker/5', '113.250.213.167', 403],
-  ['NotSiteSucker/5', '198.51.100.6', 200],
+  ['NotSiteSucker/5', '198.51.100.6', 403],
   ['Scrapy/2.13 (+https://scrapy.org)', '198.51.100.6', 403],
   ['Mozilla/4.5 (compatible; HTTrack 3.0x; Windows 98)', '198.51.100.6', 403],
-  ['Mozilla/5.0 (X11; Linux x86_64) SearchScrapy/1.0', '198.51.100.6', 200],
+  ['Mozilla/5.0 (X11; Linux x86_64) SearchScrapy/1.0', '198.51.100.6', 403],
   ['Lightpanda/1.0', '34.22.85.1', 403],
   ['LIGHTPANDA/1.0', '198.51.100.6', 403],
   ['ReflectionBot/1.0', '198.51.100.6', 403],
   ['SERankingBacklinksBot/1.0', '113.250.213.167', 403],
-  ['NotReflectionBot/1.0', '198.51.100.6', 200],
+  ['NotReflectionBot/1.0', '198.51.100.6', 403],
 ] as const) {
   assert.equal((await get('/robots.txt', { 'User-Agent': agent, 'X-Test-IP': ip })).status, status, agent);
 }
@@ -225,17 +225,19 @@ const client = (n, ua = 'Mozilla/5.0 Chrome/158.0.0.0 Safari/537.36') => ({
   ...scoped, 'x-test-ip': '192.0.2.' + (n % 6 + 1), 'x-test-cn': String(n % 2), 'user-agent': ua,
 });
 for (const ua of ['ExaSearchBot', 'exasearchbot', 'SEMrushBot', 'CCBot', 'AhrefsBot']) {
-  assert.equal((await get('/robots.txt', client(0, ua))).status, 200);
+  assert.equal((await get('/robots.txt', client(0, ua))).status, 403);
   for (const n of [0,1]) assert.equal((await get('/zh', client(n, ua + '/1.0'))).status, 403, ua);
 }
 for (const ua of ["Googlebot","bingbot","GPTBot","OAI-SearchBot","ChatGPT-User","ClaudeBot","Claude-SearchBot","Claude-User","anthropic-ai","Claude-Web","meta-webindexer","meta-externalagent","meta-externalfetcher","FacebookBot","Applebot","Amazonbot","Bytespider","Baiduspider","TencentBot","AliyunBot","QwenBot","PerplexityBot","Perplexity-User","Slackbot","Twitterbot","Discordbot","DuckDuckBot","UptimeRobot"]) {
   for (let n=0; n<23; n++) assert.equal((await get('/zh/wca/persons/P' + n, { ...client(n, ua + '/1.0'), 'x-test-ip': '198.51.100.' + (n + 30) })).status, 200, ua);
 }
-for (let n=0; n<20; n++) assert.equal((await get('/wiki', client(n, 'AnotherBot/1.0'))).status, 200);
-assert.equal((await get('/wiki', client(21, 'AnotherBot/1.0'))).status, 429);
+for (const n of [0, 1, 2]) {
+  assert.equal((await get('/wiki', client(n, 'AnotherBot/1.0'))).status, 403);
+  assert.equal((await get('/wiki', client(n))).status, 200);
+}
 for (let n=0; n<60; n++) {
-  assert.equal((await get('/wca/comp/Hot', client(n, 'Many visitors'))).status, 200);
-  assert.equal((await get('/wca/persons/P' + n, client(1, 'One reader'))).status, 200);
+  assert.equal((await get('/wca/comp/Hot', client(n, 'Mozilla/5.0 Firefox/140.0 Many visitors'))).status, 200);
+  assert.equal((await get('/wca/persons/P' + n, client(1, 'Mozilla/5.0 Firefox/140.0 One reader'))).status, 200);
 }
 for (let n=0; n<17; n++) assert.equal((await get('/zh/contests/persons/P' + n, client(n))).status, 200);
 assert.equal((await get('/wca/comp/Final', client(18))).status, 307);
@@ -263,9 +265,9 @@ for (const method of ['GET','HEAD']) {
 assert.equal(verifierReads,beforeHard);
 assert.equal((await get('/wca/persons/Over',{...verified(49),'x-test-elapsed':'290'})).status,200);
 assert.equal((await get('/zh/timer',verified(50))).status,200);
-assert.equal((await get('/wca/persons/Over',client(3,'Unrelated browser'))).status,200);
+assert.equal((await get('/wca/persons/Over',client(3,'Mozilla/5.0 Firefox/140.0 Unrelated browser'))).status,200);
 for (let n=0; n<181; n++) {
-  const h={...verified(n), 'user-agent':'Second browser', 'x-test-ip':'203.0.113.'+(n%12+1)};
+  const h={...verified(n), 'user-agent':'Mozilla/5.0 Firefox/140.0 Second browser', 'x-test-ip':'203.0.113.'+(n%12+1)};
   const path = n%3 === 0 ? '/api/comp/Event'+n : '/alg/3x3/'+n;
   if (n%3 === 1) h.rsc='1';
   if (n%3 === 2) h['next-router-prefetch']='1';
@@ -280,7 +282,7 @@ const wave = (n, extra = {}) => ({
   'x-test-ip': '203.0.113.' + n, ...extra,
 });
 for (let n=1; n<=12; n++) {
-  assert.equal((await get('/wca/comp/Popular',wave(n,{'user-agent':'Mozilla/5.0 AnotherBrowser'}))).status,200);
+  assert.equal((await get('/wca/comp/Popular',wave(n,{'user-agent':'Mozilla/5.0 Firefox/140.0 Mozilla/5.0 AnotherBrowser'}))).status,200);
   assert.equal((await get('/alg/Case'+n+'?_rsc=1',wave(n,{rsc:'1'}))).status,200);
 }
 for (let n=1; n<=9; n++) {
@@ -298,7 +300,7 @@ console.log('PASS: coordinated waves, scoped assets and independent networks');
 // Reuse one connection across the per-IP threshold with alternating proof
 // states. A short happy-path check missed a worker exit on repeated captures.
 for (let n=0; n<340; n++) {
-  const h = { ...client(1, 'Proof browser'), 'x-test-ip': '192.0.2.' + (100 + n % 2) };
+  const h = { ...client(1, 'Mozilla/5.0 Proof Firefox/140.0'), 'x-test-ip': '192.0.2.' + (100 + n % 2) };
   if (n % 2) h.cookie = '__Secure-cuberoot_comp_manual=verified';
   assert.equal((await get('/wca/persons/H' + n, h)).status, n < 240 || n % 2 ? 200 : 307);
 }
