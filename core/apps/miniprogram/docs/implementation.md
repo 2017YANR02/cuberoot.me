@@ -162,6 +162,7 @@
 | [x] | WCA | `wca-stats` | `/wca` | 网页白名单 |
 | [x] | 训练 | `alg-training` | `/timer?content=oll&source=cases&view=select` | 网页白名单 |
 | [x] | 训练 | `cross-training` | `/timer?training=%2Falg%2F3x3%2Fcross` | 网页白名单 |
+| [x] | 训练 | `f2l-orientation` | `/f2l-orientation` | 网页白名单 |
 | [x] | 训练 | `recognize` | `/timer?content=pll&source=cases&method=recognition` | 网页白名单 |
 | [x] | 训练 | `predict` | `/predict` | 网页白名单 |
 | [x] | 训练 | `comp-sim` | `/comp-sim` | 网页白名单 |
@@ -219,7 +220,7 @@
 | [x] | 关于 | `support` | `/support` | 网页白名单，与“我的”页复用同一路由 |
 | [x] | 关于 | `github` | 外部仓库 | 复制链接，不把任意外域交给 `web-view` |
 
-共 67 项：网站首页直接渲染它们，工具 tab 通过一个固定白名单路由复用整个首页。单项受控网页路由仍供计时、账号和小程序深链复用；测试继续锁定八组目录、67 个唯一 ID、白名单真实页面和首页 tab 分享路径。协作文档统一收纳文档与表格；原内部与半成品入口（商业计划书、面试、录播课脚本、直播话术、图库、山河滑行）已收归管理后台，原 `achievements`、`creator`、`logo` 归入「关于」体系并保留旧分享键兼容。
+共 68 项：网站首页直接渲染它们，工具 tab 通过一个固定白名单路由复用整个首页。单项受控网页路由仍供计时、账号和小程序深链复用；测试继续锁定八组目录、68 个唯一 ID、白名单真实页面和首页 tab 分享路径。协作文档统一收纳文档与表格；原内部与半成品入口（商业计划书、面试、录播课脚本、直播话术、图库、山河滑行）已收归管理后台，原 `achievements`、`creator`、`logo` 归入「关于」体系并保留旧分享键兼容。
 
 `wca-records` 保留为旧分享链接的兼容入口，转到 `/wca/results?tab=records`；首页只展示合并后的 `wca-results`，搜索“纪录 / Records”仍可找到它。
 

@@ -332,6 +332,7 @@ export default function MobileEmbedBridge() {
       }
       postNavigation();
     };
+    // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Keep native shell Back stack depth synced with browser popstate.
     window.addEventListener('popstate', onPopState);
 
     const delegateAccountInteraction = (event: MouseEvent | KeyboardEvent): boolean => {

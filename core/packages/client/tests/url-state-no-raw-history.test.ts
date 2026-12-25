@@ -31,6 +31,8 @@ const ALLOWLIST = new Set([
   'app/[lang]/dev/stack/_tools/react-router.tsx',    // 文档示例文本(<code> 里展示 API 名),非真实调用
   'lib/url_hash.ts',                                 // URL 片段(#case 名):nuqs 只管 query string,不碰 hash;全站唯一一处写 hash
   'lib/timer-practice-url-adapter.tsx',                // nuqs 自定义传输层；统一编码批量状态，业务组件继续使用 nuqs
+  'app/[lang]/wca/comp/[slug]/CompDetailPage.tsx',     // 成绩详情弹窗使用浅历史更新，避免触发 Next.js RSC 过渡闪烁
+  'components/MobileEmbedBridge.tsx',                  // 监听 popstate 同步原生壳层返回栈深度，不管理业务 query 状态
 ]);
 
 // 另一团队的 roux 实验 WIP,不在本约定范围内;落地后再纳入

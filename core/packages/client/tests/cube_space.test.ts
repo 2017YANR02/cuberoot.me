@@ -56,7 +56,10 @@ describe('Shanghai first draw preparation', () => {
       const lights: THREE.Object3D[] = [];
       for (const root of [assets, targetScene]) root.traverseVisible(o => { if (o instanceof THREE.Light) lights.push(o); });
       expect(lights.length).toBe(3); expect(new Set(lights).size).toBe(3);
-      expect(assets.children).toEqual([f.city.root, f.room.root]);
+      expect(assets.children).toEqual([]);
+      const traversed: THREE.Object3D[] = [];
+      assets.traverse(o => traversed.push(o));
+      expect(f.city.root.parent).toBe(f.graph); expect(f.room.root.parent).toBe(f.graph);
       expect(f.weather.patchSurfaces.mock.calls.map(([root]) => root)).toEqual([f.city.root, f.room.root]);
       expect(f.room.update).toHaveBeenCalledOnce(); expect(f.city.update).toHaveBeenCalledOnce();
       expect(f.graph.environment).toBe(f.weather.environment);

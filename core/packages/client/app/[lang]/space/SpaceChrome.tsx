@@ -2,10 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Glass, GlassButton, GlassToolbar } from '@cuberoot/app-ui/appearance';
 import {
   ArrowDownToLine, ArrowUpFromLine, Box, Camera, Check, ChevronDown, ChevronRight, CircleHelp, Ellipsis, Expand,
-  Eye, EyeOff, Info, Maximize2, Minimize2, Minus, PanelTop, Plus, Redo2, Route, Search, Undo2, X,
+  Eye, EyeOff, Info, Maximize2, Minimize2, Minus, PanelTop, Plus, Redo2, Route, Search, Undo2,
 } from '@app-foundation/icons/lucide';
 import BackHome from '@/components/BackHome';
 import AppLink from '@/components/AppLink';
+import { ClearButton } from '@/components/ClearButton';
 import { useIsMobile, useMediaQuery } from '@/hooks/useIsMobile';
 import { tr } from '@/i18n/tr';
 import { WEATHER, type Weather } from './space-state';
@@ -89,8 +90,8 @@ export function SpacePanel({ name, title, close, children }: {
     role="dialog" aria-labelledby="space-panel-title" id="space-panel">
     <header className="space-panel-heading">
       <h2 ref={heading} id="space-panel-title" tabIndex={-1}>{title}</h2>
-      <button type="button" className="space-icon touch-target" onClick={close}
-        aria-label={tr({ zh: '关闭面板', en: 'Close panel' })}><X size={18}/></button>
+      <ClearButton variant="standalone" className="space-icon touch-target" onClick={close}
+        ariaLabel={tr({ zh: '关闭面板', en: 'Close panel' })} />
     </header>
     <div className="space-panel-body" key={name}>{children}</div>
   </section>;

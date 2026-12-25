@@ -90,7 +90,8 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
 .space-current-place { max-width: min(22vw, 246px); }
 .space-weather-trigger { font-variant-numeric: tabular-nums; }
 .space-weather-trigger time { white-space: nowrap; }
-.space-header button[aria-expanded=true], .space-header button:focus-visible { color: var(--accent); }
+.space-header :is(.space-switch, .space-places-trigger, .space-weather-trigger, .space-show-controls, .touch-target)[aria-expanded=true],
+.space-header :is(.space-switch, .space-places-trigger, .space-weather-trigger, .space-show-controls, .touch-target):focus-visible { color: var(--accent); }
 .space-show-controls { margin-inline-start: auto; opacity: .48; }
 .space-show-controls:is(:hover, :focus-visible) { opacity: 1; }
 .cube-space[data-hide-controls] :is(.space-navigation,.space-travel-choices,.space-travel-status) { display: none; }

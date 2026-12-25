@@ -91,9 +91,9 @@ function Lightbox({ shots, start, dismiss }: { shots: Film['stills']; start: num
       <img src={shots[index].src} alt={tr(shots[index].alt)} />
       <ClearButton className="films-close" variant="standalone" ariaLabel={t('关闭', 'Close')} onClick={close} />
       {shots.length > 1 && <div className="films-tools">
-        <button type="button" aria-label={t('上一张', 'Previous still')} onClick={() => step(-1)}><ChevronLeft /></button>
+        <button className="films-tool" type="button" aria-label={t('上一张', 'Previous still')} onClick={() => step(-1)}><ChevronLeft /></button>
         <span aria-live="polite">{index + 1} / {shots.length}</span>
-        <button type="button" aria-label={t('下一张', 'Next still')} onClick={() => step(1)}><ChevronRight /></button>
+        <button className="films-tool" type="button" aria-label={t('下一张', 'Next still')} onClick={() => step(1)}><ChevronRight /></button>
       </div>}
     </div>
   </dialog>;
@@ -122,7 +122,7 @@ function Stills({ shots }: { shots: Film['stills'] }) {
       </>}
     </div>
     <div className="films-rail" ref={rail}>
-      {shots.map(({ src, alt }, i) => <button key={src} type="button" onClick={() => setOpen(i)} aria-haspopup="dialog">
+      {shots.map(({ src, alt }, i) => <button className="films-still" key={src} type="button" onClick={() => setOpen(i)} aria-haspopup="dialog">
         <img src={src} loading="lazy" alt={tr(alt)} />
       </button>)}
     </div>
@@ -145,7 +145,7 @@ export default function FilmsPage() {
           <a href={item.sources[filmPlatform(item, preferred)]} target="_blank" rel="noopener noreferrer">
             <img src={tr(item.poster)} alt={tr(item.title)} loading="lazy" />
           </a>
-          <button type="button" aria-pressed={item === film}
+          <button className="films-shelf-title" type="button" aria-pressed={item === film}
             onClick={() => { setFilm(item); window.scrollTo({ top: 0 }); }}>
             <strong>{tr(item.title)}</strong>
           </button>

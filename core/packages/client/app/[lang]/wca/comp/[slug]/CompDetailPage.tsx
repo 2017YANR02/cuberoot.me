@@ -796,6 +796,7 @@ export default function CompDetailPage() {
     syncResultPath();
   }, [pathname, syncResultPath]);
   useEffect(() => {
+    // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Sync shallow modal route on browser Back/forward.
     window.addEventListener('popstate', syncResultPath);
     return () => window.removeEventListener('popstate', syncResultPath);
   }, [syncResultPath]);
@@ -937,9 +938,11 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
       // Shallow history updates keep the sentinel route mounted without triggering
       // a Next.js RSC transition / loading.tsx flash.
       if (resultPath) {
+        // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Avoid RSC transition / loading.tsx flash on result modal.
         window.history.replaceState(window.history.state, '', href);
       } else {
         openedResult.current = true;
+        // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Avoid RSC transition / loading.tsx flash on result modal.
         window.history.pushState(window.history.state, '', href);
       }
       onResultPathChange(parseCompResultPath(href));
@@ -955,6 +958,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         } else {
           const roundNum = String(roundTypeIdToNum(data, resultPath.eventId, resultPath.roundId));
           const href = localHref(compHref(slug, { view: 'result', event: resultPath.eventId, round: roundNum }));
+          // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Exit result modal path without RSC navigation flash.
           window.history.replaceState(window.history.state, '', href);
           void setExplicitView('result', { history: 'replace' });
           void setEventParam(resultPath.eventId, { history: 'replace' });
@@ -969,6 +973,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     const target = resolveCompRecord(data, eventParam, recordParam);
     if (target) {
       const href = `${isZh ? '/zh' : ''}${compResultHref(slug, target, data.users[String(target.number)])}`;
+      // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Canonicalize record deep link without RSC navigation flash.
       window.history.replaceState(window.history.state, '', href);
       onResultPathChange(parseCompResultPath(href));
     }

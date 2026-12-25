@@ -715,7 +715,7 @@ export class ShanghaiScene {
     const dt = this.lastTime ? Math.min(.1, (time - this.lastTime) / 1000) : 0; this.lastTime = time;
     if (motion) this.elapsed += dt;
     if (this.water) this.water.material.uniforms.time.value = this.elapsed * .65;
-    this.westBund.update(camera,time,this.elapsed,travelling);
+    this.westBund?.update(camera,time,this.elapsed,travelling);
     this.skylineDetail?.(camera);
     this.distantGlass?.(camera.position);
     this.traffic?.update(this.elapsed, traveller, camera.position);
