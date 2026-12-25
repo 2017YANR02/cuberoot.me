@@ -266,4 +266,34 @@ describe('mobile timer controller source invalidation', () => {
 
     expect(onStart).toHaveBeenCalledWith(8_000, undefined);
   });
+
+  it('does not re-render its host component on animation frames while running or inspecting', async () => {
+    let renders = 0;
+    function CountingProbe() {
+      renders += 1;
+      controller = useTimerController({
+        canStart: true,
+        enabled: true,
+        holdMs: 10,
+        inspectionSec: 15,
+        onComplete: () => undefined,
+      });
+      return null;
+    }
+    await act(async () => { root.render(<CountingProbe />); });
+    await act(async () => { controller.pressDown(); });
+    expect(controller.machine.phase).toBe('inspecting');
+    const rendersDuringInspectionStart = renders;
+    await act(async () => { vi.advanceTimersByTime(500); });
+    expect(renders).toBe(rendersDuringInspectionStart);
+
+    await act(async () => { controller.pressDown(); });
+    await act(async () => { vi.advanceTimersByTime(10); });
+    await act(async () => { controller.pressUp(); });
+    expect(controller.machine.phase).toBe('running');
+    const rendersDuringRunStart = renders;
+    await act(async () => { vi.advanceTimersByTime(1_000); });
+    expect(renders).toBe(rendersDuringRunStart);
+    expect(controller.getElapsedMs()).toBeGreaterThanOrEqual(1_000);
+  });
 });

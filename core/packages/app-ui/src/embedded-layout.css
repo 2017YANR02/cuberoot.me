@@ -380,6 +380,7 @@ html:root .landing-page.landing-page--navigation {
   --tools-top-offset: var(--installed-chrome-offset, var(--native-embed-offset, 0px));
   --tools-top-left: max(16px, var(--installed-chrome-left, var(--native-embed-left, 0px)));
   --tools-top-right: max(16px, var(--installed-chrome-right, var(--native-embed-right, 0px)));
+  --tools-safe-top: calc(var(--tools-top-offset) + var(--installed-chrome-depth, var(--native-embed-depth, 44px)));
 }
 
 :root:is([data-installed-top-bar], [data-native-embed-top]) .page-notice-wrap[data-home] {
@@ -425,6 +426,75 @@ html:root .landing-page.landing-page--navigation {
   min-height: 44px;
   margin-top: var(--tools-top-offset);
   flex-wrap: wrap;
+}
+
+/* Keep fixed modal backdrops full-bleed behind the status bar while keeping
+   tall dialog cards clear of the clock and signal capsule. */
+:root:is([data-installed-top-bar], [data-native-embed-top], [data-installed-subpage-top], [data-native-subpage-top]) :is(
+  .comp-modal-backdrop,
+  .cs-record-modal-backdrop,
+  .ct-backdrop,
+  .site-assistant-backdrop,
+  .deskpet-pet-overlay,
+  .fb-overlay,
+  .donate-overlay,
+  .wp-rce-overlay,
+  .wp-avatar-preview,
+  .ri-backdrop,
+  .collab-share-backdrop,
+  .photo-camera-backdrop,
+  .admin-users-modal-backdrop,
+  .timer-modal-overlay,
+  .calendar-page .modal-overlay,
+  .cal-modal-backdrop,
+  .bld-modal-backdrop,
+  .bld-db-video-backdrop,
+  .wiki-modal-backdrop,
+  .sim-keymap-modal-backdrop,
+  .sim-picture-backdrop,
+  .globe-page .bin-panel-overlay,
+  .platform-filter-backdrop
+) {
+  box-sizing: border-box;
+  padding-top: max(16px, var(--tools-safe-top));
+}
+:root:is([data-installed-top-bar], [data-native-embed-top], [data-installed-subpage-top], [data-native-subpage-top]) :is(
+  .comp-modal-backdrop > :is(.comp-modal, .comp-round-modal),
+  .site-assistant-backdrop > .site-assistant-dialog,
+  .deskpet-pet-overlay > .deskpet-pet-modal,
+  .fb-overlay > .fb-modal,
+  .wp-avatar-preview > img
+) {
+  max-height: 100%;
+}
+:root:is([data-installed-top-bar], [data-native-embed-top], [data-installed-subpage-top], [data-native-subpage-top]) :is(
+  .site-assistant-dialog.is-expanded,
+  .deskpet-search-workspace
+) {
+  box-sizing: border-box;
+  padding-top: var(--tools-safe-top);
+}
+:root:is([data-installed-top-bar], [data-native-embed-top], [data-installed-subpage-top], [data-native-subpage-top]) :is(
+  .deskpet-detail-column,
+  .deskpet-sidebar-backdrop
+) {
+  top: calc(var(--tools-safe-top) + var(--af-nav-header-height));
+}
+:root:is([data-installed-top-bar], [data-native-embed-top], [data-installed-subpage-top], [data-native-subpage-top]) :is(
+  .competition-report-dialog,
+  .lesson-video-shortcuts
+)[open] {
+  max-height: calc(100vh - 2 * max(16px, var(--tools-safe-top)));
+  max-height: calc(100dvh - 2 * max(16px, var(--tools-safe-top)));
+}
+:root:is([data-installed-top-bar], [data-native-embed-top], [data-installed-subpage-top], [data-native-subpage-top]) :is(.workspace-dialog, .timer-confirm-dialog) {
+  max-height: calc(100vh - 2 * max(16px, var(--tools-safe-top)));
+  max-height: calc(100dvh - 2 * max(16px, var(--tools-safe-top)));
+}
+/* The right-hand drawer spans the full height, so its own header clears the status bar. */
+:root:is([data-installed-top-bar], [data-native-embed-top], [data-installed-subpage-top], [data-native-subpage-top]) .sim-drawer {
+  box-sizing: border-box;
+  padding-top: var(--tools-safe-top);
 }
 
 /* Reuse the home search and its upward results menu when the shell reveals it. */
@@ -483,6 +553,7 @@ html:root .landing-page.landing-page--navigation {
 /* Keep the Agent workspace and its pinned composer above the floating tabs. */
 :root[data-embedded-bottom-nav] .deskpet-search-workspace {
   max-height: calc(100% - var(--embedded-nav-clearance));
+  max-height: calc(100vh - var(--embedded-nav-clearance));
   max-height: calc(100dvh - var(--embedded-nav-clearance));
 }
 :root[data-embedded-bottom-nav] :is(.deskpet-detail-column, .deskpet-sidebar-backdrop) {
@@ -501,6 +572,61 @@ html:root .landing-page.landing-page--navigation {
   bottom: var(--embedded-nav-clearance);
   height: auto;
 }
+
+:root[data-embedded-bottom-nav] :is(
+  .comp-modal-backdrop,
+  .cs-record-modal-backdrop,
+  .deskpet-pet-overlay,
+  .fb-overlay,
+  .donate-overlay,
+  .wp-rce-overlay,
+  .wp-avatar-preview,
+  .ri-backdrop,
+  .collab-share-backdrop,
+  .photo-camera-backdrop,
+  .admin-users-modal-backdrop,
+  .timer-modal-overlay,
+  .calendar-page .modal-overlay,
+  .cal-modal-backdrop,
+  .bld-modal-backdrop,
+  .bld-db-video-backdrop,
+  .wiki-modal-backdrop,
+  .sim-keymap-modal-backdrop,
+  .sim-picture-backdrop,
+  .globe-page .bin-panel-overlay,
+  .sim-drawer
+) {
+  box-sizing: border-box;
+  padding-bottom: max(16px, var(--embedded-nav-clearance, 0px));
+}
+/* The Tools frame ends under the floating tabs; keep page tails scrollable above them. */
+:root[data-embedded-bottom-nav] :is(.mem-page, .ntf-page) {
+  box-sizing: border-box;
+  padding-bottom: calc(64px + var(--embedded-nav-clearance, 0px));
+}
+@media (max-width: 600px) {
+  :root[data-embedded-bottom-nav] .platform-filter-panel {
+    box-sizing: border-box;
+    padding-bottom: max(16px, var(--embedded-nav-clearance, 0px));
+  }
+}
+/* Fixed floating controls would otherwise sit underneath the tabs. */
+:root[data-embedded-bottom-nav] .cal-fab { bottom: calc(22px + var(--embedded-nav-clearance, 0px)); }
+@media (max-width: 900px) {
+  :root[data-embedded-bottom-nav] .cal-fab { bottom: calc(16px + var(--embedded-nav-clearance, 0px)); }
+}
+:root[data-embedded-bottom-nav] .cal-toast { bottom: calc(26px + var(--embedded-nav-clearance, 0px)); }
+:root[data-embedded-bottom-nav] .wiki-fab { bottom: calc(20px + var(--embedded-nav-clearance, 0px)); }
+:root[data-embedded-bottom-nav] .reg-fab { bottom: calc(26px + var(--embedded-nav-clearance, 0px)); }
+:root[data-embedded-bottom-nav] .ch-comparison-bar {
+  bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + var(--embedded-nav-clearance, 0px));
+}
+@media (max-width: 700px) {
+  :root[data-embedded-bottom-nav] .ch-comparison-bar {
+    bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + var(--embedded-nav-clearance, 0px));
+  }
+}
+:root[data-embedded-bottom-nav] .globe-page .globe-statusbar { bottom: var(--embedded-nav-clearance, 0px); }
 
 /* When /chat owns its dedicated installed tab, hide window-close and home links
    so users stay inside the Assistant tab instead of escaping back to Tools. */
@@ -569,6 +695,7 @@ html[data-search-overlay-origin][data-embedded-search-open] .landing-page > .lan
 /* The iframe already excludes the search bar and keyboard. Use its remaining
    height when browsing results with the native keyboard dismissed. */
 html[data-native-search-input][data-embedded-search-open]:not([data-embedded-search-keyboard]) .landing-page > .landing-search .landing-search-panel {
+  max-height: calc(100vh - 20px);
   max-height: calc(100dvh - 20px);
   overflow-y: auto;
 }
@@ -598,7 +725,7 @@ html[data-host-backdrop] .landing-page:has(> .installed-page-preview) > :not(.in
 }
 :root:is([data-installed-surface="true"], [data-installed-embed]) .installed-pull-refresh {
   position: fixed;
-  top: calc(var(--sat, 0px) + var(--tools-top-offset, 0px) + 6px);
+  top: calc(var(--tools-safe-top, max(var(--sat, 0px), 48px)) + 6px);
   left: 50%;
   z-index: 1100;
   display: grid;

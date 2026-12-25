@@ -361,6 +361,7 @@
   }
 
   .pllTrainer .image > div {
+    width: min(100%, calc(100vh - 80px));
     width: min(100%, calc(100dvh - 80px));
     aspect-ratio: 1;
   }

@@ -83,7 +83,12 @@
     flex-shrink: 0;
   }
   /* Wrap progress with its count, and the two settings actions together. */
-  .timer-training-workspace__toolbar .timer-training-workspace__context,
+  .timer-training-workspace__toolbar .timer-training-workspace__context {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
   .timer-training-workspace__toolbar .timer-training-workspace__settings:has(.trainer-layout-toggle) {
     display: inline-flex;
     align-items: center;
@@ -156,10 +161,14 @@
   padding: 8px 16px;
   display: flex;
   flex-direction: column;
-  --trainer-figure-height: min(140px, 23dvh);
+  --trainer-figure-height: min(140px, 23vh);
 }
 .trainer-root--fixed.trainer-root--multi {
-  --trainer-figure-height: min(100px, 12dvh);
+  --trainer-figure-height: min(100px, 12vh);
+}
+@supports (height: 100dvh) {
+  .trainer-root.trainer-root--fixed { --trainer-figure-height: min(140px, 23dvh); }
+  .trainer-root--fixed.trainer-root--multi { --trainer-figure-height: min(100px, 12dvh); }
 }
 .trainer-root--fixed > .trainer-topbar {
   order: 2;
@@ -198,6 +207,7 @@
   max-width: var(--trainer-figure-height);
 }
 .trainer-root--fixed .trainer-stage .trainer-scramble-text {
+  font-size: calc(clamp(16px, 3.4vh, 28px) * var(--trainer-scramble-scale, 1));
   font-size: calc(clamp(16px, 3.4dvh, 28px) * var(--trainer-scramble-scale, 1));
   margin-block: 8px;
 }
@@ -283,6 +293,7 @@
 .trainer-root--fixed .trainer-timer:has(.timer-colon) { font-size: min(6rem, 16cqw); }
 
 .trainer-root--fixed.trainer-root--multi .trainer-stage .trainer-scramble-text {
+  font-size: calc(clamp(14px, 2.5vh, 22px) * var(--trainer-scramble-scale, 1));
   font-size: calc(clamp(14px, 2.5dvh, 22px) * var(--trainer-scramble-scale, 1));
   margin-block: 4px;
 }

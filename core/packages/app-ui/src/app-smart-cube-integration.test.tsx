@@ -220,12 +220,14 @@ describe('installed App GAN lifecycle integration', () => {
     };
 
     await act(async () => camera.click());
+    await vi.waitFor(() => expect(pendingPicks.length).toBeGreaterThanOrEqual(1));
     await settle();
     expectLayout('inactive');
     await act(async () => pendingPicks[0]());
     expectLayout(undefined);
 
     await act(async () => camera.click());
+    await vi.waitFor(() => expect(pendingPicks.length).toBeGreaterThanOrEqual(2));
     await settle();
     expectLayout('inactive');
     await act(async () => pendingPicks[1]({ id: 'clip', url: 'capacitor://localhost/clip.mov', duration: 4, fps: 30, width: 640, height: 360 }));
@@ -867,7 +869,7 @@ describe('installed App GAN lifecycle integration', () => {
     expect(container.querySelector('.installed-account input[type=email]')).not.toBeNull();
   });
 
-  it('opens notification destinations in the real Tools surface after auth, reuses the shell and ignores duplicate/foreign taps', async () => {
+  it('opens competition notifications directly in the Competitions surface after auth and ignores duplicate/foreign taps', async () => {
     let loading = true;
     let accountReadError = true;
     let nativeSelect!: Parameters<NonNullable<InstalledAppHost['primaryNavigation']>['addSelectListener']>[0];
@@ -895,7 +897,11 @@ describe('installed App GAN lifecycle integration', () => {
     await act(async () => root.render(<App host={notificationHost} />));
     const first = container.querySelector<HTMLIFrameElement>('iframe')!;
     expect(new URL(first.src).pathname).toBe('/en/wca/comp/Test2026');
-    await act(async () => nativeSelect('tools'));
+    expect(first.closest<HTMLElement>('.web-surface')?.getAttribute('aria-label')).toBe('Competitions');
+    expect(first.closest<HTMLElement>('.web-surface')?.hidden).toBe(false);
+    expect(container.querySelector('main.app-shell--competition')).not.toBeNull();
+    expect(container.querySelector('main.app-shell--tools')).toBeNull();
+    await act(async () => nativeSelect('competition'));
     expect(container.querySelector('iframe')).toBe(first);
     expect(new URL(first.src).pathname).toBe('/en/wca/comp/Test2026');
     expect(first.closest<HTMLElement>('.web-surface')?.hidden).toBe(false);
@@ -904,6 +910,7 @@ describe('installed App GAN lifecycle integration', () => {
     await act(async () => receive({ ...tap, notificationId: '43', link: '/wca/comp/Next2026' }));
     const second = container.querySelector<HTMLIFrameElement>('iframe')!;
     expect(new URL(second.src).pathname).toBe('/en/wca/comp/Next2026');
+    expect(second.closest<HTMLElement>('.web-surface')?.getAttribute('aria-label')).toBe('Competitions');
     expect(second).not.toBe(first);
     await act(async () => receive({ ...tap, notificationId: '44', recipientUid: '8' }));
     expect(container.querySelector('iframe')).toBe(second);
@@ -1663,9 +1670,13 @@ it('blocks cube starts in full statistics and Back closes the dialog before hist
   await act(async () => container.querySelector<HTMLButtonElement>('.shell-stat-rail')!.click());
   const view = [...container.querySelectorAll<HTMLButtonElement>('.shell-panel-tabs [role="radio"]')].find(button => button.textContent === 'Stats')!;
   await act(async () => view.click());
-  const full=[...container.querySelectorAll<HTMLButtonElement>('button')].find(button=>button.textContent==='Full stats')!;
+  const full = await vi.waitFor(() => {
+    const btn = [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Full stats');
+    expect(btn).toBeDefined();
+    return btn!;
+  });
   await act(async () => full.click());
-  expect(document.querySelector('.stats-modal')).not.toBeNull();
+  await vi.waitFor(() => expect(document.querySelector('.stats-modal')).not.toBeNull());
   await act(async () => move('R',1_100));
   await act(async () => move('U',2_000));
   expect(phase).not.toBe('running');

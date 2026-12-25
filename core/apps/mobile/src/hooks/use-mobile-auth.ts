@@ -12,15 +12,16 @@ import {
 } from '@cuberoot/app-ui';
 
 import { nativeMobileAuth } from '../mobile-auth';
+import { addAppUrlOpenListener, getAppLaunchUrl } from '../native/app-url-open';
 import { recordPush } from '../native/record-push';
 
 const mobileAuthPort: InstalledAuthPort = {
   client: nativeMobileAuth,
   async getLaunchUrls() {
-    const launch = await CapacitorApp.getLaunchUrl();
-    return launch?.url ? [launch.url] : [];
+    const launch = await getAppLaunchUrl();
+    return launch ? [launch] : [];
   },
-  listen: (listener) => CapacitorApp.addListener('appUrlOpen', ({ url }) => listener(url)),
+  listen: (listener) => addAppUrlOpenListener('auth', listener),
 };
 
 const onResume = (sync: () => void) => CapacitorApp.addListener('appStateChange', ({ isActive }) => { if (isActive) sync(); });

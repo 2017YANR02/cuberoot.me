@@ -170,6 +170,8 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
             button.overrideUserInterfaceStyle = call.getBool("dark") == true ? .dark : .light
             button.frame = CGRect(x: call.getDouble("x") ?? 0, y: call.getDouble("y") ?? 0,
                                   width: call.getDouble("width") ?? 1, height: call.getDouble("height") ?? 1)
+            // UIKit declines to present a menu from an anchor outside the web view.
+            guard button.frame.intersects(web.bounds) else { call.resolve(); return }
             button.didClose = { [weak self, weak button] in
                 button?.removeFromSuperview()
                 self?.activeButton = nil
@@ -177,7 +179,13 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             web.addSubview(button)
             self.activeButton = button
+            button.displayed = false
             button.performPrimaryAction()
+            // UIKit can decline to present. Without this the stale anchor blocks every later menu.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self, weak button] in
+                guard let self, let button, self.activeButton === button, !button.displayed else { return }
+                button.finish()
+            }
         }
     }
 
@@ -205,6 +213,7 @@ private final class TimerMenuButton: UIButton {
     var didClose: (() -> Void)?
     var afterDismissal: [() -> Void] = []
     var supply: (([UIMenuElement]) -> Void)?
+    var displayed = false
 
     func finish() {
         supply?([])
@@ -215,6 +224,13 @@ private final class TimerMenuButton: UIButton {
         let waiting = afterDismissal
         afterDismissal.removeAll()
         waiting.forEach { $0() }
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                         willDisplayMenuFor configuration: UIContextMenuConfiguration,
+                                         animator: UIContextMenuInteractionAnimating?) {
+        super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
+        displayed = true
     }
 
     override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,

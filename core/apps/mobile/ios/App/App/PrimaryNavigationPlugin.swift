@@ -122,7 +122,11 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                 searchGeometry = (webView.convert(CGRect(x: x, y: y, width: width, height: height), to: parent.view),
                                   label, search["expanded"] as? Bool == true)
             }
-            if #available(iOS 26, *), !vertical {
+            // A half-folded Duo constrains the web pane to one side of the hinge. UIKit's
+            // bottom tabs are laid out against the full window, so use the authoritative
+            // pane flag from HostViewportLayout rather than inferring from shifted X offsets.
+            let paneConstrained = state["constrainedPane"] as? Bool == true
+            if #available(iOS 26, *), !vertical, !paneConstrained {
                 let controller: StandardNavigationTabs
                 if let existing = self.standardTabs as? StandardNavigationTabs {
                     controller = existing
@@ -136,14 +140,20 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                     controller.host.translatesAutoresizingMaskIntoConstraints = false
                     controller.host.clipsToBounds = true
                     parent.view.addSubview(controller.host)
-                    // Only the bottom controls belong to UIKit. Pin to the bottom
-                    // so opening the keyboard in Chat never lifts the tab bar over the composer.
+                    // Only the bottom controls belong to UIKit. The host rests on the bottom edge so
+                    // keyboards of web inputs (Chat composer, forms) never lift the tab bar. Only the
+                    // native search follows the keyboard (see syncKeyboardAvoidance).
+                    let keyboard = parent.view.keyboardLayoutGuide
+                    // The tab controller already accounts for the home indicator.
+                    keyboard.usesBottomSafeArea = false
+                    controller.restingBottom = controller.host.bottomAnchor.constraint(equalTo: parent.view.bottomAnchor)
+                    controller.keyboardBottom = controller.host.bottomAnchor.constraint(equalTo: keyboard.topAnchor)
                     NSLayoutConstraint.activate([
                         controller.host.leadingAnchor.constraint(equalTo: parent.view.leadingAnchor),
                         controller.host.trailingAnchor.constraint(equalTo: parent.view.trailingAnchor),
-                        controller.host.bottomAnchor.constraint(equalTo: parent.view.bottomAnchor),
                         controller.hostHeight
                     ])
+                    controller.syncKeyboardAvoidance()
                     controller.view.frame = controller.host.bounds
                     controller.host.content = controller.view
                     controller.host.addSubview(controller.view)
@@ -152,6 +162,7 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 controller.overrideUserInterfaceStyle = style
                 self.applyPresentation(presentation, to: controller.host)
+                if presentation == "covered" { controller.endSearch() }
                 // Allow 8 extra points per destination in the compact, icon-only layout.
                 let capsuleWidth = target.width + CGFloat(items.count) * 8
                 let searchWidth = searchGeometry.map { $0.frame.width + 8 } ?? 0
@@ -271,7 +282,10 @@ private final class NavigationHostView: UIView {
     weak var content: UIView?
     // UIKit adds its own outer margins around the pill and search button.
     var compactWidth: CGFloat = 0 { didSet { if oldValue != compactWidth { setNeedsLayout() } } }
-    var searching = false { didSet { if oldValue != searching { setNeedsLayout() } } }
+    var onSearchingChange: (() -> Void)?
+    var searching = false {
+        didSet { if oldValue != searching { setNeedsLayout(); onSearchingChange?() } }
+    }
 
     // Both native search bars share this responder chain. Login fields live in the sibling WebView.
     override func buildMenu(with builder: UIMenuBuilder) {
@@ -304,6 +318,8 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
     lazy var hostHeight = host.heightAnchor.constraint(equalToConstant: 0)
     var onSelect: ((String) -> Void)?
     var onSearch: ((String?) -> Void)?
+    var restingBottom: NSLayoutConstraint?
+    var keyboardBottom: NSLayoutConstraint?
     private let field = UISearchController(searchResultsController: nil)
     private lazy var padSearchBar: UISearchBar = {
         let bar = UISearchBar()
@@ -321,7 +337,7 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
     }()
     private var destinations = [String: UITab]()
     private var competitionStyle: UIUserInterfaceStyle?
-    private var activeSearch = false
+    private var activeSearch = false { didSet { if oldValue != activeSearch { syncKeyboardAvoidance() } } }
     private var hostExpanded = false
     private var hostSelection = ""
     private lazy var search = UISearchTab { [weak self] _ in
@@ -332,9 +348,22 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
         return navigation
     }
 
+    /// The host rests on the bottom edge and rides the keyboard only while native search is active.
+    func syncKeyboardAvoidance() {
+        guard let resting = restingBottom, let keyboard = keyboardBottom else { return }
+        if activeSearch || host.searching {
+            resting.isActive = false
+            keyboard.isActive = true
+        } else {
+            keyboard.isActive = false
+            resting.isActive = true
+        }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         delegate = self
+        host.onSearchingChange = { [weak self] in self?.syncKeyboardAvoidance() }
         mode = .tabBar
         traitOverrides.horizontalSizeClass = .compact
         view.backgroundColor = .clear

@@ -16,6 +16,7 @@
   margin-bottom: 16px;
 }
 .installed-account-header h1 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
+/* Progressive enhancement: browsers without :has() (Chrome 103) keep the plain header above, which is still usable. */
 .installed-account-header:has(.installed-account-back) {
   min-height: 52px;
   margin: -14px -16px 16px;

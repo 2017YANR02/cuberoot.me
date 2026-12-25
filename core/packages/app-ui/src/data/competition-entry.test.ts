@@ -7,7 +7,14 @@ const previous = event('Previous', '2026-12-06');
 const current = event('Current', '2026-12-20');
 const next = event('Next', '2026-12-27');
 
-it('opens the registered competition on its local date and prefers actual results on overlap', () => {
+it('opens a registered competition two days before start on its schedule, preferring an ongoing event', () => {
+  const soon = event('Soon', '2026-12-22'); // 2 days after 2026-12-20 in China
+  const later = event('Later', '2026-12-23'); // 3 days away
+  expect(competitionEntry(now, [previous], ['Soon'], [soon])).toEqual({
+    path: '/wca/comp/Soon?view=schedule', currentId: 'Soon', fallbackView: 'schedule',
+  });
+  expect(competitionEntry(now, [previous], ['Later'], [later]).path).toBe('/wca/comp/Previous?view=podium');
+  expect(competitionEntry(now, [previous], ['Current', 'Soon'], [current, soon]).path).toBe('/wca/comp/Current?view=result');
   const weekend = event('Weekend', '2026-12-19', '2026-12-20');
   expect(competitionEntry(now, [previous], ['Current'], [next, current]).path).toBe('/wca/comp/Current?view=result');
   expect(competitionEntry(now, [event('Weekend', '2026-12-19')], ['Current'], [current, weekend]).path)
@@ -46,15 +53,16 @@ it('follows the Dongguan schedule through the finals and opens the podium during
   expect(open('10:05')).toEqual({ path: '/wca/comp/DongguanDecade2026?view=podium', changeAt: Infinity });
 });
 
-it('ignores breaks and invalid slots, follows simultaneous stages and resumes the longer round', () => {
+it('ignores breaks and invalid slots, opens schedule before round one, and resumes the longer round', () => {
   const schedule = [
     slot('other-lunch', '05:00', '06:00'), slot('555-r1', '05:40', '05:30'),
     slot('333-r2-g1', '06:00', '06:40'), slot('333bf-r1-a2', '06:10', '06:20'),
   ];
   const open = (time: string) => scheduledEntry(at(time), 'Test', schedule);
-  expect(open('05:15')).toEqual({ path: '/wca/comp/Test?view=result', changeAt: at('06:00') });
+  expect(open('05:15')).toEqual({ path: '/wca/comp/Test?view=schedule', changeAt: at('06:00') });
   expect(open('06:05').changeAt).toBe(at('06:10'));
   expect(open('06:10').path).toBe('/wca/comp/Test?view=result&event=333bf&round=1');
   expect(open('06:20').path).toBe('/wca/comp/Test?view=result&event=333&round=2');
   expect(scheduledEntry(now, 'Test', [])).toEqual({ path: '/wca/comp/Test?view=result', changeAt: Infinity });
+  expect(scheduledEntry(now, 'Test', [], 'schedule')).toEqual({ path: '/wca/comp/Test?view=schedule', changeAt: Infinity });
 });

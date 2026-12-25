@@ -1,6 +1,7 @@
 .timer-modal-overlay {
   position: fixed;
   inset: 0;
+  background: rgba(0, 0, 0, 0.55);
   background: color-mix(in srgb, var(--foreground) 70%, transparent);
   display: flex;
   align-items: center;
@@ -63,7 +64,7 @@
 }
 .timer-modal .modal-actions .modal-action-btn:hover { background: var(--shell-hover); }
 .timer-modal .modal-actions .modal-action-btn.danger { color: var(--destructive); background: transparent; }
-.timer-modal .modal-actions .modal-action-btn.danger:hover { background: color-mix(in srgb, var(--destructive) 14%, transparent); }
+.timer-modal .modal-actions .modal-action-btn.danger:hover { background: var(--muted); background: color-mix(in srgb, var(--destructive) 14%, transparent); }
 .timer-modal .modal-actions .danger + .modal-action-btn:last-child,
 .timer-modal .modal-actions .modal-action-btn.primary { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
 .timer-modal .modal-actions .modal-action-btn.primary:hover { background: var(--primary); opacity: .84; }
@@ -126,7 +127,9 @@
   background: var(--shell-hover);
 }
 .bluetooth-modal .bt-warn {
+  background: var(--muted);
   background: color-mix(in srgb, var(--signal-warning) 8%, transparent);
+  border: 1px solid var(--signal-warning);
   border: 1px solid color-mix(in srgb, var(--signal-warning) 30%, transparent);
   border-radius: 6px;
   padding: 12px 14px;
@@ -157,7 +160,7 @@
   cursor: pointer;
   font-size: 13px;
 }
-.bluetooth-modal .bt-retry-btn:hover { background: color-mix(in srgb, var(--foreground) 12%, transparent); }
+.bluetooth-modal .bt-retry-btn:hover { background: var(--muted); background: color-mix(in srgb, var(--foreground) 12%, transparent); }
 .bluetooth-modal .bt-retry-btn:disabled { opacity: 0.55; cursor: default; }
 .bluetooth-modal .bt-retry-hint {
   margin: 6px 0 0;
@@ -166,7 +169,9 @@
   color: var(--muted-foreground);
 }
 .bluetooth-modal .bt-tip {
+  background: var(--muted);
   background: color-mix(in srgb, var(--signal-info) 6%, transparent);
+  border: 1px solid var(--signal-info);
   border: 1px solid color-mix(in srgb, var(--signal-info) 20%, transparent);
   border-radius: 6px;
   padding: 10px 14px;

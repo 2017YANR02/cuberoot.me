@@ -5,13 +5,20 @@
 
 .tc-heatmap {
   --heatmap-color: #579c70;
-  --heatmap-level-1: color-mix(in srgb, var(--heatmap-color) 28%, transparent);
-  --heatmap-level-2: color-mix(in srgb, var(--heatmap-color) 48%, transparent);
-  --heatmap-level-3: color-mix(in srgb, var(--heatmap-color) 72%, transparent);
+  --heatmap-level-1: rgba(87, 156, 112, 0.28);
+  --heatmap-level-2: rgba(87, 156, 112, 0.48);
+  --heatmap-level-3: rgba(87, 156, 112, 0.72);
   --heatmap-level-4: var(--heatmap-color);
   background: transparent;
   font-family: inherit;
   color: var(--muted-foreground);
+}
+@supports (color: color-mix(in srgb, black, white)) {
+  .tc-heatmap {
+    --heatmap-level-1: color-mix(in srgb, var(--heatmap-color) 28%, transparent);
+    --heatmap-level-2: color-mix(in srgb, var(--heatmap-color) 48%, transparent);
+    --heatmap-level-3: color-mix(in srgb, var(--heatmap-color) 72%, transparent);
+  }
 }
 
 .tc-heatmap-header {
@@ -43,9 +50,9 @@
   line-height: 1;
   padding: 2px 6px;
   border-radius: 9999px;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--signal-warning);
   border: 1px solid color-mix(in srgb, var(--signal-warning) 45%, transparent);
-  background: var(--accent-soft);
+  background: var(--muted);
   background: color-mix(in srgb, var(--signal-warning) 14%, transparent);
   color: var(--signal-warning);
   font-variant-numeric: tabular-nums;
@@ -76,7 +83,7 @@
 }
 
 .tc-heatmap-year-btn:hover:not(:disabled) {
-  background: var(--accent-soft);
+  background: var(--muted);
   background: color-mix(in srgb, var(--signal-info) 18%, transparent);
   border-color: var(--signal-info);
   color: var(--foreground);
@@ -136,6 +143,7 @@
 }
 
 .tc-heatmap-cell {
+  stroke: var(--border-default);
   stroke: color-mix(in srgb, var(--foreground) 12%, transparent);
   stroke-width: 1;
   transition: stroke 0.12s;
@@ -164,7 +172,7 @@
 }
 
 .tc-heatmap-expand-btn:hover {
-  background: var(--accent-soft);
+  background: var(--muted);
   background: color-mix(in srgb, var(--signal-info) 18%, transparent);
   border-color: var(--signal-info);
   color: var(--foreground);

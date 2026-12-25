@@ -15,7 +15,7 @@
 
     function firstRow(container) {
       for (const child of container.children) {
-        if (!(child instanceof HTMLElement) || child.hidden || child.inert || child.matches('script, style, link, template, [role="dialog"], [aria-hidden="true"]')) continue;
+        if (!(child instanceof HTMLElement) || child.hidden || child.matches('script, style, link, template, [role="dialog"], [aria-hidden="true"]')) continue;
         const style = getComputedStyle(child);
         if (style.display === 'none' || style.visibility === 'hidden') continue;
         if (style.display !== 'contents' && !child.getClientRects().length) continue;
@@ -31,6 +31,12 @@
     }
     function fit() {
       frame = 0;
+      if (/^\/(?:en\/?|zh\/?)?$/.test(location.pathname)) {
+        // Tools Home owns its own top layout; never tag or acknowledge a row there.
+        row?.removeAttribute('data-embedded-top-row');
+        row = undefined;
+        return;
+      }
       const page = document.querySelector('[data-installed-route]') || document.body;
       const next = page && firstRow(page);
       if (row !== next) {
@@ -38,11 +44,10 @@
         next?.setAttribute('data-embedded-top-row', '');
         row = next;
       }
-      // Fixed dialogs need the full safe rectangle for e.g. a top-right close
-      // button. Restore the page row when the dialog is dismissed.
-      const dialogOpen = Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]'))
-        .some(dialog => dialog.getClientRects().length && getComputedStyle(dialog).visibility !== 'hidden');
-      const ready = Boolean(row) && !dialogOpen;
+      // Keep the frame full-bleed while dialogs are open so the background page
+      // does not shift down and expose a blank strip behind the status capsule.
+      // Dialog overlays keep their cards clear via --tools-safe-top.
+      const ready = Boolean(row);
       if (ready !== acknowledged) {
         window.parent.postMessage({ type: 'cuberoot:mobile:embedded-top-ready', surface: 'tools', top: ready, search: false }, parentOrigin);
         acknowledged = ready;
@@ -59,7 +64,7 @@
       acknowledged = undefined;
       if (parentOrigin) {
         fit();
-        content.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open', 'aria-modal', 'data-installed-reviewed'] });
+        content.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-installed-reviewed'] });
         window.addEventListener('resize', schedule);
       } else {
         window.removeEventListener('resize', schedule);

@@ -23,6 +23,14 @@ export interface TimerRoomDialogProps {
   children: ReactNode;
 }
 
+// Chrome 103-113 WebViews lack the Popover API; fall back to a plain fixed overlay there.
+function popoverSupported() {
+  return typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function';
+}
+function supportsPopover(el: HTMLElement) {
+  return typeof el.showPopover === 'function';
+}
+
 export function TimerRoomDialog({ title, headerTitle, className, glassOptics, surface = 'panel', overlayClassName, headerControls, hideHeader = false, topLayer = false, language, canClose, onClose: onClosed, children }: TimerRoomDialogProps) {
   const { motionRef, close: animateClose } = useDialogMotion(onClosed);
   const onClose = () => { if (canClose?.() !== false) animateClose(); };
@@ -33,9 +41,11 @@ export function TimerRoomDialog({ title, headerTitle, className, glassOptics, su
   const titleId = useId();
   useEffect(() => {
     const overlay = motionRef.current;
-    if (!topLayer || !overlay) return;
+    if (!topLayer || !overlay || !supportsPopover(overlay)) return;
     overlay.showPopover();
-    return () => { if (overlay.matches(':popover-open')) overlay.hidePopover(); };
+    return () => {
+      try { if (typeof overlay.hidePopover === 'function' && overlay.matches(':popover-open')) overlay.hidePopover(); } catch { /* popover already closed */ }
+    };
   }, [topLayer, motionRef]);
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -54,7 +64,7 @@ export function TimerRoomDialog({ title, headerTitle, className, glassOptics, su
   }, []);
   if (typeof document === 'undefined') return null;
   const close = { en: 'Close', zh: '关闭' }[language];
-  return createPortal(<div ref={motionRef} popover={topLayer ? 'manual' : undefined} className={['timer-room-overlay timer-no-selection', overlayClassName].filter(Boolean).join(' ')} data-no-timer {...backdrop}>
+  return createPortal(<div ref={motionRef} popover={topLayer && popoverSupported() ? 'manual' : undefined} className={['timer-room-overlay timer-no-selection', overlayClassName].filter(Boolean).join(' ')} data-no-timer {...backdrop}>
     <div className={`timer-room-dialog${className ? ` ${className}` : ''}`} data-site-surface={surface} data-af-glass-optics={surface === 'solid' ? undefined : glassOptics ?? 'frosted'} role="dialog" aria-modal="true"
       aria-labelledby={headerTitle == null ? titleId : undefined} aria-label={headerTitle == null ? undefined : title}
       ref={ref} tabIndex={-1} onKeyUp={(event) => event.stopPropagation()} onKeyDown={(event) => {

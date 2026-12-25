@@ -695,7 +695,7 @@ a.ct-code:hover {
 /* Standalone installed-app planner */
 .ct-backdrop {
   position: fixed; inset: 0; z-index: 100030; display: flex; align-items: center; justify-content: center;
-  padding: max(12px,var(--sat)) max(12px,var(--sar)) max(12px,var(--sab),var(--installed-chrome-bottom,0px)) max(12px,var(--sal));
+  padding: max(12px,var(--sat)) max(12px,var(--sar)) max(12px,var(--sab),var(--embedded-nav-clearance,var(--installed-chrome-bottom,0px))) max(12px,var(--sal));
   background: color-mix(in srgb, var(--classic-dark-background) 40%, transparent);
 }
 .ct-dialog {
@@ -797,7 +797,7 @@ a.ct-code:hover {
 .ct-message { font-size: 14px; text-align: center; color: var(--muted-foreground); margin: 52px 0; }
 @media (max-width: 600px) {
   .ct-backdrop { align-items: flex-end; padding-inline: var(--sal) var(--sar); padding-bottom: 0; }
-  .ct-dialog { --ct-pad: 16px; border-radius: 20px 20px 0 0; padding-bottom: max(var(--sab),var(--installed-chrome-bottom,0px)); }
+  .ct-dialog { --ct-pad: 16px; border-radius: 20px 20px 0 0; padding-bottom: max(var(--sab),var(--embedded-nav-clearance,var(--installed-chrome-bottom,0px))); }
 }
 
 /* Root Beast Express. The illustrated livery stays the same in every theme. */

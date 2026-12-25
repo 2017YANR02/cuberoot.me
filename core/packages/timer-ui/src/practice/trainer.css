@@ -92,7 +92,9 @@
 ) { font-size: var(--page-heading-font-size); }
 /* CompactSelect menus are mounted under body, outside the training toolbar. */
 .trainer-root.trainer-select,
-.trainer-root.trainer-select :is(button, a, input, label, span, b, strong, h2, p),
+.trainer-root.trainer-select :is(button, a, input, label, span, b, strong, h2, p) {
+  font-weight: 300;
+}
 .timer-training-workspace:has(.trainer-select) .timer-training-workspace__toolbar :is(button, span, .pp-group-title),
 body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(button, span) {
   font-weight: 300;
@@ -236,8 +238,13 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
      最大值,所以两张图的顶边天然在同一条线上 —— 不用估行数、不用钉像素。
      侧栏放着不止一张卡片时(三条一屏的「上三个」)对不齐也无意义,不接。 */
   .trainer-run .trainer-stage,
-  .trainer-run .trainer-sidebar.is-left:has(> .trainer-solve-card:only-child),
   .trainer-run .trainer-sidebar > .trainer-solve-card:only-child {
+    display: grid;
+    grid-template-rows: subgrid;
+    row-gap: var(--tr-row-gap);
+    align-self: stretch;
+  }
+  .trainer-run .trainer-sidebar.is-left:has(> .trainer-solve-card:only-child) {
     display: grid;
     grid-template-rows: subgrid;
     row-gap: var(--tr-row-gap);
@@ -776,9 +783,9 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
 .trainer-stats-card.trainer-results-card { display: flex; flex-direction: column; min-height: 0; max-height: 100%; overflow: hidden; }
 .trainer-results-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
 .trainer-results-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; appearance: none; border: 0; background: transparent; color: var(--foreground); font: inherit; font-weight: 600; cursor: pointer; }
-.trainer-results-scroll { min-height: 0; max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; margin-top: 12px; }
+.trainer-results-scroll { min-height: 0; max-height: 60vh; max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; margin-top: 12px; }
 @media (min-width: 901px) {
-  .trainer-stats-card.trainer-results-card { max-height: max(160px, calc(100dvh - var(--results-top, 68px) - 24px)); }
+  .trainer-stats-card.trainer-results-card { max-height: max(160px, calc(100vh - var(--results-top, 68px) - 24px)); max-height: max(160px, calc(100dvh - var(--results-top, 68px) - 24px)); }
   .trainer-results-card .trainer-results-scroll { max-height: none; }
 }
 /* 「上一个」卡片不套框:各列共用行高(见 .trainer-run 的 subgrid),框一画就得被拉到

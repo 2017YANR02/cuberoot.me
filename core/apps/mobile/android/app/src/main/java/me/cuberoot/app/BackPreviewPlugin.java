@@ -67,6 +67,8 @@ public class BackPreviewPlugin extends Plugin {
 
     void scheduleCapture() {
         main.removeCallbacks(captureRestingPage);
+        // Non-cacheable pages (and a solve in progress, when the host says so) never need a frame.
+        if (!cacheable) return;
         main.postDelayed(captureRestingPage, 300);
     }
 

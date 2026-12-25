@@ -558,6 +558,12 @@ body[data-site-scenery] :is([data-site-surface="dialog"], [data-af-glass-optics=
   }
 }
 
+/* Keep WebKit from allocating a stale backdrop layer before fixed menus receive coordinates. */
+body[data-site-scenery] .compact-select-popup:not(.compact-select-sheet, [data-popover-placed]) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active), print {
   :root, body, [data-af-glass-theme] { --af-glass-frost: none; }
 }

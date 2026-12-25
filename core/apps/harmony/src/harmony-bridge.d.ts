@@ -13,6 +13,7 @@ interface CubeRootHarmonyBridge {
   bleUnsubscribe(deviceId: string, service: string, characteristic: string): Promise<string>;
   bleWrite(deviceId: string, service: string, characteristic: string, value: string): Promise<string>;
   exitApp(): Promise<string>;
+  printDocument(title: string): Promise<string>;
   getNetworkStatus(): Promise<string>;
   checkStoreUpdate(): Promise<string>;
   wechatLogin(appId: string, state: string): Promise<string>;

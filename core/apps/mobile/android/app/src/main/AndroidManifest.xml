@@ -87,6 +87,15 @@
             android:launchMode="singleTask"
             android:exported="false" />
 
+        <!-- Capacitor's WebChromeClient hands camera captures to the system camera through this provider. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
+
         <service android:name=".RecordPushService" android:exported="false" android:process=":pushservice" />
         <service android:name=".RecordPushIntentService" android:exported="false" />
     </application>

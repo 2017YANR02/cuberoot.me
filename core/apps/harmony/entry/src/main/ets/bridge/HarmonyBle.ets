@@ -4,8 +4,10 @@ import { BusinessError } from '@kit.BasicServicesKit';
 const SCAN_TIMEOUT_MS = 8_000;
 const CONNECT_TIMEOUT_MS = 12_000;
 const DEFAULT_ATT_MTU = 23;
+const REQUESTED_ATT_MTU = 517;
+const ATT_WRITE_OVERHEAD = 3;
 // Native bridge security boundary; services from shared smart-cube protocol and external-timer protocols.
-const SUPPORTED_SERVICES: string[] = ["0000fd50-0000-1000-8000-00805f9b34fb","6e400001-b5a3-f393-e0a9-e50e24dc4179","8653000a-43e6-47b7-9cb0-5fc21d4ae340","00000010-0000-fff7-fff6-fff5fff4fff0","0783b03e-7735-b5a0-1760-a305d2795cb0","0000fff0-0000-1000-8000-00805f9b34fb","0000aadb-0000-1000-8000-00805f9b34fb","0000aaaa-0000-1000-8000-00805f9b34fb","6e400001-b5a3-f393-e0a9-e50e24dcca9e","00001000-0000-1000-8000-00805f9b34fb"];
+const SUPPORTED_SERVICES: string[] = ["0000fd50-0000-1000-8000-00805f9b34fb","6e400001-b5a3-f393-e0a9-e50e24dc4179","8653000a-43e6-47b7-9cb0-5fc21d4ae340","00000010-0000-fff7-fff6-fff5fff4fff0","0783b03e-7735-b5a0-1760-a305d2795cb0","0000fff0-0000-1000-8000-00805f9b34fb","0000aadb-0000-1000-8000-00805f9b34fb","0000aaaa-0000-1000-8000-00805f9b34fb","6e400001-b5a3-f393-e0a9-e50e24dcca9e","00001000-0000-1000-8000-00805f9b34fb","0000180a-0000-1000-8000-00805f9b34fb"];
 
 interface CharacteristicProperties { read: boolean; write: boolean; writeWithoutResponse: boolean; notify: boolean; indicate: boolean; }
 interface CharacteristicInfo { uuid: string; properties: CharacteristicProperties; }
@@ -58,6 +60,7 @@ interface GattSession {
   gatt: ble.GattClientDevice;
   connected: boolean;
   services: ble.GattService[];
+  mtu: number;
   cancel?: (error: Error) => void;
 }
 
@@ -111,7 +114,8 @@ export class HarmonyBle {
 
   startScan(scanId: string, prefixes: string[], services: string[], onDevices: (devices: SelectedBleDevice[]) => void): void {
     if (this.scanCleanup) throw new Error('Bluetooth scan already active');
-    if (services.some((uuid: string): boolean => !SUPPORTED_SERVICES.includes(uuid))) {
+    const wantedServices: string[] = services.map((uuid: string): string => uuid.toLowerCase());
+    if (wantedServices.some((uuid: string): boolean => !SUPPORTED_SERVICES.includes(uuid))) {
       throw new Error('Unsupported scan service');
     }
     this.discoveredIds.clear();
@@ -121,7 +125,7 @@ export class HarmonyBle {
       for (const result of results) {
         const name = result.deviceName || '';
         const matchesName = prefixes.some((prefix: string): boolean => name.startsWith(prefix));
-        const matchesService = result.serviceUuids?.some((uuid: string): boolean => services.includes(uuid.toLowerCase()));
+        const matchesService = result.serviceUuids?.some((uuid: string): boolean => wantedServices.includes(uuid.toLowerCase()));
         if (!matchesName && !matchesService) continue;
         const manufacturerData: ManufacturerDataEntry[] = [];
         result.manufacturerDataMap?.forEach((value: Uint8Array, companyId: number) => {
@@ -184,7 +188,7 @@ export class HarmonyBle {
     } catch (error) {
       throw error as Error;
     }
-    const session: GattSession = { connectionId, gatt, connected: false, services: [] };
+    const session: GattSession = { connectionId, gatt, connected: false, services: [], mtu: DEFAULT_ATT_MTU };
     this.sessions.set(deviceId, session);
     try {
       gatt.on('BLECharacteristicChange', (value: ble.BLECharacteristic) => {
@@ -198,12 +202,26 @@ export class HarmonyBle {
         };
         this.eventSink?.('cuberoot:ble-value', event);
       });
+      let onMtuSettled: (() => void) | undefined;
+      gatt.on('BLEMtuChange', (mtu: number) => {
+        if (this.sessions.get(deviceId) !== session || !Number.isInteger(mtu) || mtu < DEFAULT_ATT_MTU) return;
+        session.mtu = mtu;
+        const done = onMtuSettled;
+        onMtuSettled = undefined;
+        done?.();
+      });
       await new Promise<void>((resolve, reject) => {
         let settled = false;
+        let mtuTimer: number = -1;
         const finish = (error?: Error): void => {
           if (settled) return;
           settled = true;
           clearTimeout(timeout);
+          if (mtuTimer !== -1) {
+            clearTimeout(mtuTimer);
+            mtuTimer = -1;
+          }
+          onMtuSettled = undefined;
           session.cancel = undefined;
           if (error) reject(error);
           else resolve();
@@ -217,7 +235,14 @@ export class HarmonyBle {
               if (settled || this.sessions.get(deviceId) !== session) return;
               session.services = services;
               session.connected = true;
-              finish();
+              // Wait briefly for ATT MTU exchange before resolving so post-connect writes see the final MTU.
+              onMtuSettled = () => finish();
+              mtuTimer = setTimeout(() => finish(), 1000);
+              try {
+                gatt.setBLEMtuSize(REQUESTED_ATT_MTU);
+              } catch (_) {
+                finish();
+              }
             }).catch((error: BusinessError) => {
               finish(error as Error);
             });
@@ -264,6 +289,10 @@ export class HarmonyBle {
       gatt.off('BLECharacteristicChange');
     } catch (_) {
     }
+    try {
+      gatt.off('BLEMtuChange');
+    } catch (_) {
+    }
     if (shouldDisconnect) {
       try {
         gatt.disconnect();
@@ -303,7 +332,8 @@ export class HarmonyBle {
   }
 
   getMtu(deviceId: string): number | null {
-    return this.sessions.get(deviceId)?.connected ? DEFAULT_ATT_MTU : null;
+    const session = this.sessions.get(deviceId);
+    return session?.connected ? session.mtu : null;
   }
 
   async read(deviceId: string, service: string, characteristic: string): Promise<number[]> {
@@ -319,7 +349,7 @@ export class HarmonyBle {
 
   async write(deviceId: string, service: string, characteristic: string, value: number[]): Promise<void> {
     const session = this.requireSession(deviceId);
-    if (value.length < 1 || value.length > DEFAULT_ATT_MTU - 3) throw new Error('Bluetooth write value too large');
+    if (value.length < 1 || value.length > session.mtu - ATT_WRITE_OVERHEAD) throw new Error('Bluetooth write value too large');
     const target = this.findCharacteristic(session, service, characteristic);
     const outbound: ble.BLECharacteristic = {
       serviceUuid: target.serviceUuid,
@@ -348,12 +378,15 @@ export class HarmonyBle {
   ): Promise<void> {
     const session = this.requireSession(deviceId);
     const target = this.findCharacteristic(session, service, characteristic);
+    const indicateOnly = !!target.properties?.indicate && !target.properties?.notify;
     await new Promise<void>((resolve, reject) => {
       try {
-        session.gatt.setCharacteristicChangeNotification(target, enabled, (error: BusinessError) => {
+        const done = (error: BusinessError): void => {
           if (error) reject(error);
           else resolve();
-        });
+        };
+        if (indicateOnly) session.gatt.setCharacteristicChangeIndication(target, enabled, done);
+        else session.gatt.setCharacteristicChangeNotification(target, enabled, done);
       } catch (error) {
         reject(error as Error);
       }

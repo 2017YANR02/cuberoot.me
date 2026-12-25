@@ -158,16 +158,20 @@
 .shell-stackmat-connect {
   width: 40px;
   padding: 7px 10px 7px 8px;
+  border-left: 1px solid var(--border-default);
   border-left: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .shell-device-actions:hover {
   border-color: var(--accent);
+  background: var(--accent-soft);
   background: color-mix(in srgb, var(--accent) 16%, var(--background));
 }
 
 .shell-device-actions.is-active {
+  border-color: var(--signal-success);
   border-color: color-mix(in srgb, var(--signal-success) 45%, transparent);
+  background: var(--muted);
   background: color-mix(in srgb, var(--signal-success) 12%, var(--background));
   color: var(--signal-success);
 }
@@ -192,7 +196,9 @@
 }
 
 .shell-device-center.is-active {
+  border-color: var(--signal-success);
   border-color: color-mix(in srgb, var(--signal-success) 45%, transparent);
+  background: var(--muted);
   background: color-mix(in srgb, var(--signal-success) 12%, var(--background));
   color: var(--signal-success);
 }
@@ -217,6 +223,7 @@
 }
 
 .shell-device-center-trigger:hover {
+  background: var(--muted);
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
 
@@ -293,6 +300,7 @@
 
 .shell-device-connect:hover,
 .shell-stackmat-connect:hover {
+  background: var(--muted);
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
 

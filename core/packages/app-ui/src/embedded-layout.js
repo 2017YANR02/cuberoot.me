@@ -22,7 +22,7 @@ function membershipContentReady(storeExpected) {
     if (!store || store.querySelector(':scope > button.mem-store-secondary')) return false;
     return Boolean(store.querySelector('.mem-store-catalog-status, .mem-store-actions button, :scope > p[role="status"]:not(.mem-store-message)'));
   }
-  return Boolean(page.querySelector('.mem-plan-sections, .mem-empty'));
+  return Boolean(page.querySelector('.mem-plan-sections, .mem-lifetime-benefits, .mem-empty'));
 }
 
 function watchAccountContent(origin, storeExpected = false) {
@@ -90,6 +90,7 @@ function framePath() {
   return location.pathname.replace(/^\/(?:en|zh)(?=\/|$)/, '').replace(/\/$/, '') || '/';
 }
 
+let clearPullRefresh;
 let lastInit;
 let appliedPath;
 function applyInit(data, origin) {
@@ -149,6 +150,8 @@ function applyInit(data, origin) {
     root.removeAttribute('data-native-subpage-top');
   }
   root.style.setProperty('--native-embed-offset', usesTop && isInset(top.offset) ? top.offset + 'px' : '0px');
+  if (usesTop && isInset(top.depth)) root.style.setProperty('--native-embed-depth', top.depth + 'px');
+  else root.style.removeProperty('--native-embed-depth');
   root.style.setProperty('--native-embed-left', usesTop ? top.left + 'px' : '0px');
   root.style.setProperty('--native-embed-right', usesTop ? top.right + 'px' : '0px');
   const accountDetail = surface === 'account' && (supportedPage || pathname === '/membership')
@@ -273,6 +276,11 @@ window.addEventListener('message', ({ source, origin, data }) => {
     document.querySelector('.site-search-page .landing-search-field')?.focus();
     return;
   }
+  if (data.type === 'cuberoot:mobile:pull-refresh-done') {
+    // The shell had nothing to reload (for example offline): stop the spinner now.
+    clearPullRefresh?.();
+    return;
+  }
   if (data.type === 'cuberoot:mobile:scroll-top') {
     const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const behavior = reduced ? 'auto' : 'smooth';
@@ -325,6 +333,11 @@ if (typeof document.addEventListener === 'function' && typeof window.getComputed
     const isAtScrollTop = (target) => {
       const docTop = document.scrollingElement?.scrollTop ?? window.scrollY ?? 0;
       if (docTop > 1) return false;
+      // Pages that scroll inside a fixed panel instead of the document.
+      for (const selector of ['.settings-panel-page > .settings-panel-content', '.cal-main']) {
+        const scroller = document.querySelector(selector);
+        if (scroller && scroller.scrollTop > 1) return false;
+      }
       let node = target instanceof Element ? target : null;
       while (node && node !== document.body && node !== root) {
         const overflowY = getComputedStyle(node).overflowY;
@@ -337,28 +350,72 @@ if (typeof document.addEventListener === 'function' && typeof window.getComputed
       return true;
     };
 
+    // Chrome 103 and older WebKit throw on selectors they do not know.
+    const popoverOpen = window.CSS?.supports?.('selector(:popover-open)') ? ', [popover]:popover-open' : '';
+    const excluded = 'input, textarea, select, [contenteditable="true"], [role="dialog"], [aria-modal="true"], dialog[open], canvas, .sim-page, .landing-search, [data-no-pull-refresh], '
+      + 'twisty-player, .maplibregl-map, .globe-page, .wiki-alpha-bar, .fc-timeline, .cal-modal-backdrop, .modal-overlay, .sim-drawer' + popoverOpen;
+    // An ancestor that owns touch gestures (maps, sliders, horizontal pagers) must keep them.
+    const ownsTouch = (target) => {
+      for (let node = target; node && node !== root; node = node.parentElement) {
+        const action = getComputedStyle(node).touchAction;
+        if (action === 'none' || action === 'pan-x') return true;
+      }
+      return false;
+    };
+
+    // The cancellable listener exists only for an eligible gesture, so ordinary
+    // scrolling never waits on a non-passive document handler.
+    const moveOptions = { capture: true, passive: false };
+    let moveAttached = false;
+    const detachMove = () => {
+      if (!moveAttached) return;
+      moveAttached = false;
+      document.removeEventListener('touchmove', onTouchMove, moveOptions);
+    };
+    const abortPull = () => {
+      if (pullState || indicator?.hasAttribute('data-pulling')) {
+        pullState = null;
+        if (!indicator?.hasAttribute('data-refreshing')) clearIndicator();
+      }
+      detachMove();
+    };
+
+    clearPullRefresh = () => {
+      pullState = null;
+      detachMove();
+      clearIndicator();
+    };
+
     document.addEventListener('touchstart', event => {
-      if (!shellOrigin || event.touches.length !== 1 || root.hasAttribute('data-search-overlay-origin')) return;
+      if (event.touches.length !== 1) { abortPull(); return; }
+      detachMove();
+      pullState = null;
+      if (!shellOrigin || root.hasAttribute('data-search-overlay-origin')) return;
       if (indicator?.hasAttribute('data-refreshing')) return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [aria-modal="true"], dialog[open], canvas, .sim-page, .landing-search, [data-no-pull-refresh]')) return;
+      if (target?.closest(excluded)) return;
+      if (target && ownsTouch(target)) return;
       if (!isAtScrollTop(target)) return;
       const touch = event.touches[0];
       pullState = { startX: touch.clientX, startY: touch.clientY, active: false, ready: false };
+      moveAttached = true;
+      document.addEventListener('touchmove', onTouchMove, moveOptions);
     }, { capture: true, passive: true });
 
-    document.addEventListener('touchmove', event => {
-      if (!pullState || event.touches.length !== 1) return;
+    function onTouchMove(event) {
+      if (event.touches.length !== 1) { abortPull(); return; }
+      if (!pullState) { detachMove(); return; }
       const touch = event.touches[0];
       const dx = touch.clientX - pullState.startX;
       const dy = touch.clientY - pullState.startY;
       if (!pullState.active) {
         if (dy < 10) {
-          if (dy < -6 || Math.abs(dx) > 12) pullState = null;
+          if (dy < -6 || Math.abs(dx) > 12) { pullState = null; detachMove(); }
           return;
         }
         if (dy <= Math.abs(dx) * 1.4 || !isAtScrollTop(event.target)) {
           pullState = null;
+          detachMove();
           return;
         }
         pullState.active = true;
@@ -366,6 +423,7 @@ if (typeof document.addEventListener === 'function' && typeof window.getComputed
       if (dy <= 0) {
         clearIndicator();
         pullState = null;
+        detachMove();
         return;
       }
       if (event.cancelable) event.preventDefault();
@@ -384,11 +442,12 @@ if (typeof document.addEventListener === 'function' && typeof window.getComputed
       el.style.setProperty('--pull-y', `${pull}px`);
       el.style.setProperty('--pull-progress', progress.toFixed(3));
       el.style.setProperty('--pull-rotate', `${Math.round(progress * 270)}deg`);
-    }, { capture: true, passive: false });
+    }
 
     const endPull = (cancelled) => {
       const state = pullState;
       pullState = null;
+      detachMove();
       if (!state?.active) return;
       if (!cancelled && state.ready && shellOrigin) {
         const el = ensureIndicator();
@@ -406,6 +465,6 @@ if (typeof document.addEventListener === 'function' && typeof window.getComputed
 
     document.addEventListener('touchend', () => endPull(false), { capture: true, passive: true });
     document.addEventListener('touchcancel', () => endPull(true), { capture: true, passive: true });
-    window.addEventListener('pagehide', clearIndicator);
+    window.addEventListener('pagehide', () => { pullState = null; detachMove(); clearIndicator(); });
   }
 }

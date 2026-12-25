@@ -39,6 +39,7 @@ dialog.wall-editor {
   position: fixed;
   inset: 0;
   width: 100vw;
+  height: 100vh;
   height: 100dvh;
   max-width: none;
   max-height: none;
@@ -102,6 +103,7 @@ dialog.wall-editor {
   box-sizing: border-box;
   padding: 12px 18px 6px;
   border-radius: 22px;
+  max-height: calc(100vh - 94px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   max-height: calc(100dvh - 94px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow: auto;
 }

@@ -143,6 +143,7 @@ import {
   type WcaPersonLite,
 } from '@cuberoot/shared/wca-person';
 import { useTimerController } from './hooks/use-timer-controller';
+import { LiveTimerDigits } from './TimerLiveReadout';
 import type { InstalledAppNetBattle, InstalledAppSmartCube } from './platform';
 
 type BattleCopy = (typeof COPY)[SupportedLanguage];
@@ -1650,26 +1651,11 @@ export function NetBattleMode({
   }
 
   const currentResult = myResult;
-  const displayMs = timer.machine.phase === 'running'
-    ? Math.max(0, timer.nowMs - (timer.machine.startedAtMs ?? timer.nowMs))
-    : timer.machine.lastMs ?? currentResult?.t ?? 0;
-  const timerText = countdown !== null
+  const overrideTimerText = countdown !== null
     ? String(countdown)
     : currentResult
       ? netResultText(currentResult.t, currentResult.p, precision)
-      : formatTimerTimingDisplay({
-        displayMs,
-        hideTime,
-        inspectionDisplayMs: timer.machine.phase === 'inspecting'
-          ? Math.max(0, timer.nowMs - (timer.machine.inspectionStartedAtMs ?? timer.nowMs))
-          : 0,
-        inspectionLimitSec: timer.machine.inspectionSec ?? inspectionSec,
-        lastPenalty: null,
-        phase: timer.machine.phase,
-        precision,
-        runningPrecision,
-        timingEnabled: true,
-      });
+      : null;
   const colorClass = currentResult?.p === 'dnf' ? 'dnf' : timer.machine.phase;
   const amAdmin = isNetAdmin(room, credentials.playerId);
   const ownLiveCubeSlot = (cubeConnected || cubeAttemptRef.current) && lastCubeFaceletsRef.current ? (
@@ -1801,7 +1787,19 @@ export function NetBattleMode({
               visualization={scramblePreviewSettings.prefer3D ? '3D' : '2D'}
             />
           ) : undefined),
-          digits: <SegmentTime text={timerText} />,
+          digits: (
+            <LiveTimerDigits
+              fallbackLastMs={currentResult?.t ?? 0}
+              hideTime={hideTime}
+              inspectionLimitSec={timer.machine.inspectionSec ?? inspectionSec}
+              lastPenalty={null}
+              machine={timer.machine}
+              overrideText={overrideTimerText}
+              precision={precision}
+              runningPrecision={runningPrecision}
+              timingEnabled
+            />
+          ),
           interactive: Boolean(!overlayOpen && scramble && !currentResult && inRoundRoster && (
             gate.gated || canManuallyStart || timerPhase === 'running'
           )),

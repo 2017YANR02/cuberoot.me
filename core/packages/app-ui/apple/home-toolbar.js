@@ -241,7 +241,10 @@
       ...(timer ? segmentAttributes : [])]);
     // Switch with the shell commit, ahead of the next geometry measurement.
     new MutationObserver(records => {
-      if (records.some(({ target }) => target.matches?.('.app-shell, .web-surface'))) measure();
+      // Only a web surface commit needs the synchronous pass. Shell class changes such as
+      // `is-solving` toggle on every solve and can wait for the frame-throttled measurement.
+      if (records.some(({ target }) => target.matches?.('.web-surface'))) measure();
+      else if (records.some(({ target }) => target.matches?.('.app-shell'))) schedule();
     }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
     document.addEventListener('load', event => {
       const frame = event.target;

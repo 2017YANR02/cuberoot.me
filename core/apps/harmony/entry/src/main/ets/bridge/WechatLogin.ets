@@ -8,6 +8,8 @@ export class WechatLogin implements WXApiEventHandler {
   private api: WXApi;
   private state: string;
   private timer: number = -1;
+  private grace: number = -1;
+  private wentToWechat: boolean = false;
   private complete: (result: WechatResult | null) => void;
 
   private constructor(context: common.UIAbilityContext, appId: string, state: string,
@@ -36,9 +38,32 @@ export class WechatLogin implements WXApiEventHandler {
     } catch (_) { this.finish(null); }
   }
 
+  /** The app left the foreground while WeChat authorizes. */
+  static noteBackground(): void {
+    const login = WechatLogin.current;
+    if (!login) return;
+    login.wentToWechat = true;
+    if (login.grace !== -1) {
+      clearTimeout(login.grace);
+      login.grace = -1;
+    }
+  }
+
+  // WeChat may return without calling back (user pressed back). Give a real
+  // response Want a moment to arrive, then treat the return as a cancel.
+  static noteForeground(): void {
+    const login = WechatLogin.current;
+    if (!login || !login.wentToWechat || login.grace !== -1) return;
+    login.grace = setTimeout(() => login.finish({ cancelled: true }), 1200);
+  }
+
   static accept(want: Want): boolean {
     const login = WechatLogin.current;
     if (!login) return false;
+    if (login.grace !== -1) {
+      clearTimeout(login.grace);
+      login.grace = -1;
+    }
     try { return login.api.handleWant(want, login); } catch (_) { return false; }
   }
 
@@ -53,6 +78,8 @@ export class WechatLogin implements WXApiEventHandler {
     if (WechatLogin.current !== this) return;
     WechatLogin.current = undefined;
     clearTimeout(this.timer);
+    if (this.grace !== -1) clearTimeout(this.grace);
+    this.grace = -1;
     this.complete(result);
   }
 }

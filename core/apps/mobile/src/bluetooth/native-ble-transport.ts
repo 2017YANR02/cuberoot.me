@@ -124,6 +124,12 @@ export class NativeBleTransport implements BleTransport {
     activeDevicePickers.add(this.client);
     try {
       return await this.pickDevice(options);
+    } catch (error) {
+      // After a permission or location-service failure, the next attempt must run initialize()
+      // again instead of reusing the earlier successful result.
+      const code = (error as { code?: unknown } | null)?.code;
+      if (code === 'BLUETOOTH_PERMISSION_DENIED' || code === 'LOCATION_DISABLED') clientInitialization.delete(this.client);
+      throw error;
     } finally {
       activeDevicePickers.delete(this.client);
     }

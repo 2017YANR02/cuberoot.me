@@ -49,6 +49,7 @@
   justify-content: center;
   padding: max(16px, var(--sat, env(safe-area-inset-top))) max(16px, env(safe-area-inset-right))
     max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: rgba(0, 0, 0, 0.4);
   background: color-mix(in srgb, var(--background) 55%, transparent);
   backdrop-filter: var(--timer-overlay-filter, var(--glass-filter));
 }
@@ -56,6 +57,7 @@
 .timer-history-compare-modal {
   width: min(100%, 640px);
   min-width: 0;
+  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   padding: 20px;
   overflow-x: hidden;
@@ -65,6 +67,7 @@
   border-radius: 10px;
   background: var(--popover);
   color: var(--foreground);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
   box-shadow: 0 12px 40px color-mix(in srgb, var(--foreground) 28%, transparent);
 }
 
@@ -169,6 +172,7 @@
   }
 
   .timer-history-compare-modal {
+    max-height: calc(100vh - 16px);
     max-height: calc(100dvh - 16px);
     padding: 16px 14px;
   }

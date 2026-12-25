@@ -16,10 +16,18 @@ interface Competition {
 }
 
 export const COMPETITION_CENTER = '/wca/comp';
+const PREVIEW_DAYS = 2;
 
 type Activity = Pick<ScheduleActivity, 'activityCode' | 'startTime' | 'endTime'>;
-type Destination = { path: string; currentId?: string };
+type EntryView = 'result' | 'schedule';
+type Destination = { path: string; currentId?: string; fallbackView?: EntryView };
 const eventIds = new Set<string>(WCA_EVENT_ORDER);
+
+function shiftIsoDate(date: string, days: number): string {
+  const probe = new Date(Date.parse(date + 'T00:00:00Z'));
+  probe.setUTCDate(probe.getUTCDate() + days);
+  return probe.toISOString().slice(0, 10);
+}
 
 export function competitionEntry(
   now: number, attended: Competition[], registrations: string[], catalog: Competition[],
@@ -31,6 +39,7 @@ export function competitionEntry(
   for (const c of catalog) if (wanted.has(c.id)) matches.set(c.id, c);
 
   let current: Competition | undefined;
+  let upcoming: Competition | undefined;
   let previous: Competition | undefined;
   let next: Competition | undefined;
   for (const c of matches.values()) {
@@ -40,26 +49,35 @@ export function competitionEntry(
     if (!isValidIsoDate(end) || end < c.start_date) continue;
     if (c.start_date > today) {
       if (!registrations.includes(c.id)) continue;
-      if (!next || next.start_date > c.start_date) next = c;
+      if (shiftIsoDate(c.start_date, -PREVIEW_DAYS) <= today) {
+        if (!upcoming || upcoming.start_date > c.start_date) upcoming = c;
+      } else if (!next || next.start_date > c.start_date) {
+        next = c;
+      }
     } else if (end >= today) {
       if (!current || (attendedIds.has(c.id) && !attendedIds.has(current.id))) current = c;
     } else if (attendedIds.has(c.id) && (!previous || end > (previous.end_date || previous.start_date))) {
       previous = c;
     }
   }
-  const target = current ?? previous ?? next;
+  const active = current ?? upcoming;
+  const target = active ?? previous ?? next;
   if (!target) return { path: COMPETITION_CENTER };
   const path = COMPETITION_CENTER + '/' + target.id;
-  if (current) return { path: path + '?view=result', currentId: current.id };
+  if (active) {
+    const view: EntryView = current ? 'result' : 'schedule';
+    return { path: path + '?view=' + view, currentId: active.id, fallbackView: view };
+  }
   return { path: previous ? path + '?view=podium' : path };
 }
 
 // WCIF times are absolute instants. At a handoff the starting round wins.
 // For parallel stages prefer the most recent start, then the published order.
-export function scheduledEntry(now: number, id: string, activities: Activity[]) {
+export function scheduledEntry(now: number, id: string, activities: Activity[], fallbackView: EntryView = 'result') {
   const path = COMPETITION_CENTER + '/' + id;
   let active: { start: number; end: number; eventId: string; roundNumber: number } | undefined;
   let changeAt = Infinity;
+  let firstStart = Infinity;
   let lastEnd = 0;
   for (const activity of activities) {
     if (typeof activity?.activityCode !== 'string') continue;
@@ -68,6 +86,7 @@ export function scheduledEntry(now: number, id: string, activities: Activity[]) 
     const start = Date.parse(activity.startTime);
     const end = Date.parse(activity.endTime);
     if (!(start < end)) continue;
+    firstStart = Math.min(firstStart, start);
     lastEnd = Math.max(lastEnd, end);
     if (start > now) changeAt = Math.min(changeAt, start);
     else if (now < end && (!active || start > active.start)) {
@@ -75,9 +94,10 @@ export function scheduledEntry(now: number, id: string, activities: Activity[]) 
     }
   }
   if (lastEnd && now >= lastEnd) return { path: path + '?view=podium', changeAt };
+  if (firstStart < Infinity && now < firstStart) return { path: path + '?view=schedule', changeAt };
   if (active) changeAt = Math.min(changeAt, active.end);
   const round = active ? '&event=' + active.eventId + '&round=' + active.roundNumber : '';
-  return { path: path + '?view=result' + round, changeAt };
+  return { path: path + '?view=' + (firstStart === Infinity ? fallbackView : 'result') + round, changeAt };
 }
 
 async function loadActivities(id: string, signal: AbortSignal): Promise<Activity[]> {
@@ -123,11 +143,17 @@ async function resolveEntry(id: string, signal: AbortSignal) {
   // No periodic requests for accounts with no upcoming competition.
   let changeAt = Infinity;
   for (const event of events) {
-    const today = compLocalDate(now, event.longitude_degrees, event.country);
+    if (!isValidIsoDate(event.start_date)) continue;
+    const country = event.country_iso2 || event.country;
+    const today = compLocalDate(now, event.longitude_degrees, country);
     const end = event.end_date || event.start_date;
     if (end < today || event.cancelled_at) continue;
-    const started = event.start_date <= today;
-    const at = compDayBoundary(started ? end : event.start_date, started, event.longitude_degrees, event.country);
+    const previewDate = shiftIsoDate(event.start_date, -PREVIEW_DAYS);
+    const at = today < previewDate
+      ? compDayBoundary(previewDate, false, event.longitude_degrees, country)
+      : today < event.start_date
+        ? compDayBoundary(event.start_date, false, event.longitude_degrees, country)
+        : compDayBoundary(end, true, event.longitude_degrees, country);
     if (at > now) changeAt = Math.min(changeAt, at);
   }
   return { ...entry, changeAt };
@@ -145,7 +171,7 @@ export function useCompetitionEntry(
 ) {
   const [saved, setSaved] = useState<{
     owner: string; path: string | null; checkedAt: number; changeAt: number; retry: number;
-    schedule?: { id: string; activities: Activity[] };
+    schedule?: { id: string; activities: Activity[]; fallbackView?: EntryView };
   }>();
   const [roundTime, setRoundTime] = useState(0);
   const known = saved?.owner === owner ? saved : undefined;
@@ -172,7 +198,11 @@ export function useCompetitionEntry(
         const activities = await loadActivities(result.currentId, pending.signal);
         window.clearTimeout(deadline);
         if (stopped) return;
-        if (activities.length || schedule?.id !== result.currentId) schedule = { id: result.currentId, activities };
+        if (activities.length || schedule?.id !== result.currentId) {
+          schedule = { id: result.currentId, activities, fallbackView: result.fallbackView };
+        } else if (schedule) {
+          schedule = { ...schedule, fallbackView: result.fallbackView };
+        }
       } else if (result) schedule = undefined;
       pending = undefined;
       setSaved({
@@ -196,7 +226,7 @@ export function useCompetitionEntry(
   }, [enabled, owner, id, known, retry]);
   // Advance locally at round boundaries without polling or refreshing the roster.
   const round = useMemo(() => known?.schedule && scheduledEntry(
-    Math.max(known.checkedAt, roundTime), known.schedule.id, known.schedule.activities,
+    Math.max(known.checkedAt, roundTime), known.schedule.id, known.schedule.activities, known.schedule.fallbackView,
   ), [known, roundTime]);
   const boundary = round?.changeAt ?? Infinity;
   useEffect(() => {

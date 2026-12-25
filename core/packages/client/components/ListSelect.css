@@ -117,7 +117,7 @@ img.list-select-flag { object-fit: cover; }
   font-family: inherit;
   outline: none;
 }
-.list-select-search-row { display: flex; align-items: center; gap: 4px; }
+.list-select-search-row { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .list-select-search-row .list-select-search { min-width: 0; }
 .list-select-search-row > svg { flex-shrink: 0; color: var(--muted-foreground); margin-inline-start: 10px; }
 .list-select-item-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

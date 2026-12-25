@@ -26,7 +26,7 @@ final class ReviewMovieWriter {
     private final AssetManager assets;
     private final ReviewEngine.Preparation preparation;
     private final Executor worker;
-    private final int rotation;
+    private volatile int rotation;
     private MediaMuxer muxer;
     private MediaCodec video, audio;
     private AudioRecord microphone;
@@ -78,6 +78,13 @@ final class ReviewMovieWriter {
         } catch (IOException | RuntimeException e) { release(); throw e; }
     }
     Surface input() { return input; }
+
+    /** The display turned before recording started. The muxer takes the hint until it starts. */
+    synchronized void setRotation(int value) {
+        if (muxer == null || muxing || videoTrack >= 0) return;
+        try { muxer.setOrientationHint(value); rotation = value; }
+        catch (IllegalStateException | IllegalArgumentException ignored) { }
+    }
 
     @SuppressLint("MissingPermission") // The caller has checked the microphone grant.
     private void prepareAudio() throws IOException {

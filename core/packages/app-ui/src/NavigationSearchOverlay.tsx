@@ -37,6 +37,7 @@ export function NavigationSearchOverlay(props: Props) {
   const [hydrated, setHydrated] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const needsResetRef = useRef(false);
   const latest = useRef(props);
   const origin = new URL(props.url).origin;
   const prevUrlRef = useRef(`${props.url}|${props.restricted}|${Boolean(props.communityRestricted)}`);
@@ -56,9 +57,10 @@ export function NavigationSearchOverlay(props: Props) {
   };
   useLayoutEffect(() => { latest.current = props; });
   useEffect(() => {
-    if (status === 'error' || (status === 'ready' && hydrated)) return;
+    // A closed overlay must not spin the 12s handshake and reload loop.
+    if (!open || status === 'error' || (status === 'ready' && hydrated)) return;
     return startWebSurfaceHandshake(postInit, 400, 30, () => setStatus('error'));
-  }, [attempt, origin, status, hydrated]);
+  }, [attempt, origin, status, hydrated, open]);
   useEffect(() => {
     if (status === 'ready') postInit();
   }, [open, props.keyboard, props.appearance, status]);
@@ -70,6 +72,14 @@ export function NavigationSearchOverlay(props: Props) {
       : { surface: 'tools', type: 'cuberoot:mobile:native-search-input', query: props.nativeQuery };
     frame.current?.contentWindow?.postMessage(message, origin);
   }, [open, status, hydrated, origin, props.nativeQuery]);
+  useEffect(() => {
+    if (open && needsResetRef.current) {
+      needsResetRef.current = false;
+      setHydrated(false);
+      setStatus('loading');
+      setAttempt(n => n + 1);
+    }
+  }, [open]);
   useEffect(() => {
     if (!open && status === 'error') {
       setHydrated(false);
@@ -100,6 +110,8 @@ export function NavigationSearchOverlay(props: Props) {
         }
         onDismiss();
         onNavigate(target.href);
+        // Defer reloading the overlay until it is reopened so it never competes with the chosen page.
+        needsResetRef.current = true;
       }
     };
     const escape = (event: KeyboardEvent) => {

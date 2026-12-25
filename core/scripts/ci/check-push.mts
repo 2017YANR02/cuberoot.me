@@ -154,6 +154,8 @@ export function buildPushCheckPlan(
   const touchesClient = all || affected(files, 'client');
   const touchesServer = all || affected(files, 'server');
   const touchesMini = affected(files, 'miniprogram');
+  const touchesMobile = hasPrefix(['core/apps/mobile/']);
+  const touchesHarmony = hasPrefix(['core/apps/harmony/']);
   const touchesAppUi = hasPrefix(['core/packages/app-ui/', 'core/packages/timer-ui/', 'core/packages/shared/']);
   const touchesGuardsScope = touchesClient || touchesServer || touchesMini ||
     hasPrefix(['.github/workflows/', '.codex/', 'core/knip.json']) ||
@@ -244,6 +246,20 @@ export function buildPushCheckPlan(
       if (targets.length) tasks.push({ id: 'app-ui-contracts', label: 'Shared app UI source contracts',
         command: pnpm, args: ['--filter', '@cuberoot/app-ui', 'exec', 'vitest', 'run', ...targets], cwd: CORE_ROOT });
     }
+  }
+
+  if (touchesMobile) {
+    if (!options.noTypecheck) tasks.push({ id: 'mobile-typecheck', label: 'Mobile host typecheck',
+      command: pnpm, args: ['--filter', '@cuberoot/mobile', 'typecheck'], cwd: CORE_ROOT });
+    tasks.push({ id: 'mobile-tests', label: 'Mobile host tests',
+      command: pnpm, args: ['--filter', '@cuberoot/mobile', 'test'], cwd: CORE_ROOT });
+  }
+
+  if (touchesHarmony) {
+    tasks.push({ id: 'harmony-native-config', label: 'HarmonyOS native config check',
+      command: process.execPath, args: ['apps/harmony/scripts/check-native-config.mjs'], cwd: CORE_ROOT });
+    if (!options.noTypecheck) tasks.push({ id: 'harmony-typecheck', label: 'HarmonyOS host typecheck',
+      command: pnpm, args: ['--filter', '@cuberoot/harmony', 'typecheck'], cwd: CORE_ROOT });
   }
 
   if (!options.noRelated) {

@@ -24,6 +24,15 @@ function positionNavigationLens(nav: HTMLElement, travel: number) {
   nav.style.setProperty('--app-nav-lens-travel', `${travel}px`);
 }
 
+// Overshooting the capsule padding or edge still selects the first or last slot.
+function clampPointerX(nav: HTMLElement, buttons: HTMLButtonElement[], clientX: number) {
+  const enabled = buttons.filter(item => !item.disabled);
+  const bounds = enabled.length
+    ? { left: enabled[0].getBoundingClientRect().left, right: enabled[enabled.length - 1].getBoundingClientRect().right }
+    : nav.getBoundingClientRect();
+  return Math.min(Math.max(clientX, bounds.left), bounds.right - 0.01);
+}
+
 function clearNavigationDrag({ nav, pointerId, holdTimer }: NavigationDrag) {
   window.clearTimeout(holdTimer);
   nav.removeAttribute('data-lens-pressed');
@@ -59,10 +68,14 @@ export function useDraggablePrimaryNavigation(
     const dragging = nav.hasAttribute('data-lens-dragging');
     clearNavigationDrag(active);
     if (event.type !== 'pointerup') return;
+    const buttons = dragging
+      ? Array.from(nav.querySelectorAll<HTMLButtonElement>(':scope > button[data-destination]'))
+      : [];
+    const pointerX = dragging ? clampPointerX(nav, buttons, event.clientX) : event.clientX;
     const button = dragging
-      ? Array.from(nav.querySelectorAll<HTMLButtonElement>(':scope > button[data-destination]')).find(item => {
+      ? buttons.find(item => {
         const { left, right } = item.getBoundingClientRect();
-        return event.clientX >= left && event.clientX < right;
+        return pointerX >= left && pointerX < right;
       })
       : document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLButtonElement>('button[data-destination]');
     if (!button || button.parentElement !== nav || button.disabled) return;
@@ -111,9 +124,11 @@ export function useDraggablePrimaryNavigation(
       }
       const travel = Math.max(0, Math.min(active.maxTravel, active.travel + delta));
       positionNavigationLens(active.nav, travel);
-      const hovered = Array.from(active.nav.querySelectorAll<HTMLButtonElement>(':scope > button[data-destination]')).find(item => {
+      const buttons = Array.from(active.nav.querySelectorAll<HTMLButtonElement>(':scope > button[data-destination]'));
+      const pointerX = clampPointerX(active.nav, buttons, event.clientX);
+      const hovered = buttons.find(item => {
         const { left, right } = item.getBoundingClientRect();
-        return event.clientX >= left && event.clientX < right;
+        return pointerX >= left && pointerX < right;
       });
       const nextDestination = hovered && !hovered.disabled ? (hovered.dataset.destination ?? null) : null;
       if (nextDestination && nextDestination !== active.hoveredDestination) {
@@ -179,22 +194,33 @@ export function useTimerNavigationAvoidance(nav: RefObject<HTMLElement | null>, 
     };
 
     const resize = new ResizeObserver(update);
+    const observed = new Set<Element>();
+    // Only touch the ResizeObserver when the set of observed elements changes.
     const observe = () => {
-      resize.disconnect();
-      for (const element of [shell, capsule, footer, ...footer.children, ...footer.querySelectorAll(obstaclesSelector)]) {
-        resize.observe(element);
+      const next = new Set<Element>([shell, capsule, footer, ...footer.children, ...footer.querySelectorAll(obstaclesSelector)]);
+      for (const element of observed) {
+        if (!next.has(element)) { resize.unobserve(element); observed.delete(element); }
+      }
+      for (const element of next) {
+        if (!observed.has(element)) { resize.observe(element); observed.add(element); }
       }
       update();
     };
     const mutations = new MutationObserver(observe);
     mutations.observe(footer, { childList: true, subtree: true });
-    shell.addEventListener('scroll', update, { capture: true, passive: true });
+    let scrollFrame = 0;
+    const onScroll = () => {
+      if (scrollFrame) return;
+      scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; update(); });
+    };
+    shell.addEventListener('scroll', onScroll, { capture: true, passive: true });
     window.addEventListener('resize', update);
     observe();
     return () => {
+      cancelAnimationFrame(scrollFrame);
       resize.disconnect();
       mutations.disconnect();
-      shell.removeEventListener('scroll', update, true);
+      shell.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', update);
       footer.removeAttribute('data-nav-clearance');
     };
@@ -281,6 +307,7 @@ export function usePrimaryNavigation(
           })),
           selected,
           vertical,
+          constrainedPane: Boolean(viewport?.constrainedPane),
           dark,
         };
       }

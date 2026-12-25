@@ -58,6 +58,7 @@
   --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --sal: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
   --sar: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
   font-family: var(--font-sans);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -279,8 +280,16 @@ button {
 .app-shell[data-surface-top-bar] .installed-account-detail-header { margin-top: var(--surface-bar-offset); }
 .app-shell[data-surface-top-bar] :is(.installed-account-header, .installed-account-detail-header) {
   min-height: var(--surface-bar-depth);
+}
+.app-shell[data-surface-top-bar] .installed-account-detail-header {
   margin-left: var(--surface-bar-left);
   margin-right: var(--surface-bar-right);
+}
+/* The Account page already pads its content by 16px on each side. */
+.app-shell[data-surface-top-bar] .installed-account-header {
+  margin-top: 0;
+  margin-left: max(0px, calc(var(--surface-bar-left) - 16px));
+  margin-right: max(0px, calc(var(--surface-bar-right) - 16px));
 }
 
 .web-surface-state {
@@ -334,6 +343,9 @@ button {
 }
 .web-surface--account > .web-surface-offline-banner {
   top: 60px;
+}
+.app-shell[data-surface-top-bar] .web-surface-offline-banner {
+  top: calc(var(--surface-bar-offset) + var(--surface-bar-depth) + 8px);
 }
 @supports (color: color-mix(in srgb, black, white)) and ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .web-surface-offline-banner {
@@ -1448,6 +1460,9 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
 .app-shell[data-floating-navigation] :is(.timer-solo-main, .mobile-timer-stage, .timer-workspace-panel-body, .app-appearance-settings-scroll) {
   scroll-padding-bottom: var(--app-nav-clearance, 8px);
 }
+.app-shell[data-floating-navigation] .app-appearance-settings-scroll {
+  padding-bottom: calc(24px + var(--app-nav-clearance, 0px));
+}
 :root[data-ios-standard-tabs] .app-shell[data-floating-navigation][data-navigation-layout]:not([data-side-navigation]) .timer-solo-main > .timer-stage-footer,
 .app-shell[data-floating-navigation] .timer-stage-footer[data-nav-clearance] {
   margin-block-end: var(--app-nav-clearance, 0px);
@@ -1496,6 +1511,7 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
   display: grid;
 }
 .installed-video-review.is-trimming > .timer-video-review:has(+ .review-stop-slot) {
+  margin-bottom: calc((1 - var(--review-stop-y)) * 100vh + 22px);
   margin-bottom: calc((1 - var(--review-stop-y)) * 100dvh + 22px);
 }
 .installed-video-review.is-trimming [data-timer-trimming] > .video-recon-setup {

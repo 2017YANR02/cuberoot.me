@@ -123,6 +123,7 @@ input[type='search']:has(~ .clear-btn)::-webkit-search-cancel-button {
   visibility: hidden;
   z-index: 300;
   width: min(292px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
   max-height: calc(100dvh - 16px);
   overflow-y: auto;
   padding: 10px;
@@ -268,12 +269,16 @@ input[type='search']:has(~ .clear-btn)::-webkit-search-cancel-button {
   color: var(--muted-foreground);
 }
 
-.date-range-input__field + .date-range-input__separator,
+.date-range-input__field + .date-range-input__separator {
+  margin-bottom: 10px;
+}
 .date-range-input__separator:has(+ .date-range-input__field) {
   margin-bottom: 10px;
 }
 
-.date-range-input--compact .date-range-input__field + .date-range-input__separator,
+.date-range-input--compact .date-range-input__field + .date-range-input__separator {
+  margin-bottom: 7px;
+}
 .date-range-input--compact .date-range-input__separator:has(+ .date-range-input__field) {
   margin-bottom: 7px;
 }

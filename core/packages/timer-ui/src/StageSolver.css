@@ -9,8 +9,11 @@
   --sv-border: #e5e5e5;
   --sv-border-strong: #d4d4d4;
   --sv-accent: var(--accent);
-  --sv-accent-soft: color-mix(in srgb, var(--accent) 8%, transparent);
+  --sv-accent-soft: var(--accent-soft);
   font-variant-numeric: tabular-nums;
+}
+@supports (color: color-mix(in srgb, black, white)) {
+  .stsv { --sv-accent-soft: color-mix(in srgb, var(--accent) 8%, transparent); }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -19,10 +22,17 @@
     --sv-text: #ededed;
     --sv-text-sub: #a3a3a3;
     --sv-text-mute: #737373;
-    --sv-border: color-mix(in srgb, #f0ebe3 10%, transparent);
-    --sv-border-strong: color-mix(in srgb, #f0ebe3 20%, transparent);
+    --sv-border: rgba(240, 235, 227, 0.1);
+    --sv-border-strong: rgba(240, 235, 227, 0.2);
     --sv-accent: var(--accent);
-    --sv-accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+    --sv-accent-soft: var(--accent-soft);
+  }
+  @supports (color: color-mix(in srgb, black, white)) {
+    html:not([data-theme='light']) .stsv {
+      --sv-border: color-mix(in srgb, #f0ebe3 10%, transparent);
+      --sv-border-strong: color-mix(in srgb, #f0ebe3 20%, transparent);
+      --sv-accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+    }
   }
 }
 html[data-theme='dark'] .stsv {
@@ -30,10 +40,17 @@ html[data-theme='dark'] .stsv {
   --sv-text: #ededed;
   --sv-text-sub: #a3a3a3;
   --sv-text-mute: #737373;
-  --sv-border: color-mix(in srgb, #f0ebe3 10%, transparent);
-  --sv-border-strong: color-mix(in srgb, #f0ebe3 20%, transparent);
+  --sv-border: rgba(240, 235, 227, 0.1);
+  --sv-border-strong: rgba(240, 235, 227, 0.2);
   --sv-accent: var(--accent);
-  --sv-accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --sv-accent-soft: var(--accent-soft);
+}
+@supports (color: color-mix(in srgb, black, white)) {
+  html[data-theme='dark'] .stsv {
+    --sv-border: color-mix(in srgb, #f0ebe3 10%, transparent);
+    --sv-border-strong: color-mix(in srgb, #f0ebe3 20%, transparent);
+    --sv-accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
 }
 
 /* ── status ── */
@@ -423,6 +440,7 @@ body:not([data-site-scenery]) .stsv-modal[data-site-surface='panel'] {
   padding: 0;
   background: var(--face-bg, var(--sv-surface));
   /* 边框 = 自身色压暗一档,白格也有清晰边缘 */
+  border: 1px solid var(--sv-border);
   border: 1px solid color-mix(in srgb, var(--face-bg, var(--sv-border)) 72%, black);
   border-radius: 8px;
   cursor: pointer;
@@ -495,13 +513,17 @@ body:not([data-site-scenery]) .stsv-modal[data-site-surface='panel'] {
   --sv-accent-soft: var(--accent-soft);
 }
 /* 每条解法保持单行，菜单按最长公式和步数列的完整宽度布局。 */
-.compact-select-popup.stsv-solution-menu { overflow-x: auto; }
+.compact-select-popup.stsv-solution-menu { overflow: hidden; }
 .stsv-solution-menu .compact-select-options {
   display: grid;
   grid-template-columns: max-content max-content minmax(max-content, 1fr) max-content;
   column-gap: 8px;
   width: max-content;
   min-width: 100%;
+  max-width: 100%;
+}
+.compact-select-popup.compact-select-popup--options.stsv-solution-menu > .compact-select-options {
+  overflow-x: auto;
 }
 .stsv-solution-menu .compact-select-option,
 .stsv-solution-menu .stsv-sol-option {
@@ -544,7 +566,7 @@ body:not([data-site-scenery]) .stsv-modal[data-site-surface='panel'] {
   background: transparent;
   color: var(--sv-accent);
 }
-.stsv-sol-yrot:hover { background: color-mix(in srgb, var(--sv-accent) 20%, transparent); }
+.stsv-sol-yrot:hover { background: var(--accent-soft); background: color-mix(in srgb, var(--sv-accent) 20%, transparent); }
 
 /* 播放器独立显示时居中，嵌入解法列表时与解法行对齐。 */
 .stsv-player {

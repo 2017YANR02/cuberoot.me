@@ -48,6 +48,7 @@ body[data-site-scenery] .timer-modal.settings-modal {
 /* Direct-painted dialog surfaces use the standard blur. Lens menus and
    surfaces with their own optical layer keep their respective renderers. */
 body[data-site-scenery] :is([data-af-glass-optics='frosted'], [data-site-surface='dialog']):not(.af-glass-surface) {
+  isolation: isolate;
   --af-glass-border-image: none;
   --af-glass-border-clip: padding-box;
   --af-glass-border-color: var(--border-default);
@@ -72,9 +73,20 @@ body[data-site-scenery] :is([data-af-glass-optics='frosted'], [data-site-surface
 .timer-room-overlay:has(> .installed-video-review.is-viewfinder) {
   padding: 0;
 }
-.settings-dialog:has(.timer-video-dialog [data-viewfinder]),
-.settings-dialog:has(.timer-video-dialog [data-viewfinder]) > .settings-dialog-panel.timer-video-dialog,
 .timer-room-dialog.installed-video-review.is-viewfinder {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+.settings-dialog:has(.timer-video-dialog [data-viewfinder]),
+.settings-dialog:has(.timer-video-dialog [data-viewfinder]) > .settings-dialog-panel.timer-video-dialog {
   box-sizing: border-box;
   width: 100%;
   height: 100%;
@@ -120,10 +132,16 @@ body[data-site-scenery] :is([data-af-glass-optics='frosted'], [data-site-surface
 }
 
 /* File reconstruction is a full-page, scrollable workspace, including on a phone. */
-.settings-dialog-backdrop:has(:is([data-timer-trimming], [data-review-results])), .timer-room-overlay.review-workspace-overlay { padding: 0; }
-.settings-dialog:has(.timer-video-dialog :is([data-timer-trimming], [data-review-results])),
-.settings-dialog:has(:is([data-timer-trimming], [data-review-results])) > .settings-dialog-panel.timer-video-dialog,
+.timer-room-overlay.review-workspace-overlay { padding: 0; }
+.settings-dialog-backdrop:has(:is([data-timer-trimming], [data-review-results])) { padding: 0; }
 .review-workspace-overlay > .timer-room-dialog.installed-video-review {
+  box-sizing: border-box;
+  width: 100%; max-width: none; height: 100%; max-height: none;
+  margin: 0; border-radius: 0; overflow: auto;
+  background: var(--background); color: var(--foreground);
+}
+.settings-dialog:has(.timer-video-dialog :is([data-timer-trimming], [data-review-results])),
+.settings-dialog:has(:is([data-timer-trimming], [data-review-results])) > .settings-dialog-panel.timer-video-dialog {
   box-sizing: border-box;
   width: 100%; max-width: none; height: 100%; max-height: none;
   margin: 0; border-radius: 0; overflow: auto;
@@ -148,6 +166,6 @@ body[data-site-scenery] :is([data-af-glass-optics='frosted'], [data-site-surface
   padding-right: max(0px, calc(var(--host-top-bar-right) - max(16px, var(--host-safe-right))));
 }
 .review-workspace-overlay > .installed-video-review::before,
-.review-workspace-overlay > .installed-video-review::after,
+.review-workspace-overlay > .installed-video-review::after { display: none; }
 .timer-video-glass:has(:is([data-timer-trimming], [data-review-results]))::before,
 .timer-video-glass:has(:is([data-timer-trimming], [data-review-results]))::after { display: none; }

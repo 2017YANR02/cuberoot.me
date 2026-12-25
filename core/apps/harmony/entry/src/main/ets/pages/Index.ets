@@ -7,7 +7,7 @@ import { display, window as appWindow } from '@kit.ArkUI';
 
 import { DeepLinkInbox } from '../bridge/DeepLinkInbox';
 import { HarmonyBridge } from '../bridge/HarmonyBridge';
-import { RawfileResponder } from '../web/RawfileResponder';
+import { RawfileResponder, readAppRawfileText } from '../web/RawfileResponder';
 
 function isLiveProduct(productName: string): boolean {
   return BuildProfile.DEBUG && productName === 'live';
@@ -17,6 +17,30 @@ const LIVE = isLiveProduct(BuildProfile.PRODUCT_NAME);
 const LOCAL_ORIGIN = LIVE ? 'http://127.0.0.1:1420' : 'https://localhost';
 const LOCAL_PREFIX = LIVE ? LOCAL_ORIGIN + '/' : LOCAL_ORIGIN + '/app/';
 const LOCAL_ENTRY = LOCAL_PREFIX + 'index.html';
+
+const MAX_RENDER_RESTARTS = 3;
+const RENDER_RESTART_WINDOW_MS = 30000;
+const MAX_MULTI_SELECT = 9;
+
+// Best-effort map from <input accept> to the system document picker's suffix filters.
+function pickerFilters(accept: string[]): string[] {
+  const filters: string[] = [];
+  const add = (filter: string): void => {
+    if (!filters.includes(filter)) filters.push(filter);
+  };
+  for (const raw of accept) {
+    const type = raw.trim().toLowerCase();
+    if (type === 'image/*') add('Images|.jpg,.jpeg,.png,.gif,.webp,.heic,.bmp');
+    else if (type === 'video/*') add('Videos|.mp4,.mov,.m4v,.webm,.3gp');
+    else if (type === 'audio/*') add('Audio|.mp3,.m4a,.wav,.aac,.flac');
+    else if (type === 'application/pdf') add('.pdf');
+    else if (type === 'application/json') add('.json');
+    else if (type === 'text/plain') add('.txt');
+    else if (type === 'text/csv') add('.csv');
+    else if (/^\.[a-z0-9]{1,8}$/.test(type)) add(type);
+  }
+  return filters.length > 0 && filters.length <= 8 ? filters : [];
+}
 
 interface UrlPermission {
   scheme: string;
@@ -56,6 +80,14 @@ struct Index {
   private netConnection: connection.NetConnection | undefined = undefined;
   private rawfiles: RawfileResponder | undefined = undefined;
   private webReady: boolean = false;
+  private renderExits: number[] = [];
+  @State insetTop: number = 0;
+  @State insetBottom: number = 0;
+  @State insetLeft: number = 0;
+  @State insetRight: number = 0;
+  @State shellColor: ResourceColor = $r('app.color.start_window_background');
+  @State documentStartScripts: Array<ScriptItem> = [];
+  @State scriptsReady: boolean = false;
   private readonly updateFold = (): void => {
     if (!this.webReady) return;
     const frame: FoldFrame = { width: 0, height: 0, expanded: false };
@@ -135,24 +167,59 @@ struct Index {
   };
 
   private mainWindow: appWindow.Window | undefined = undefined;
+  // The native frame excludes the system bars, so the shared fold math and CSS see only usable pixels.
   private readonly updateSafeArea = (): void => {
-    if (!this.webReady || !this.mainWindow) return;
+    const main = this.mainWindow;
+    if (!main) return;
     try {
-      const system = this.mainWindow.getWindowAvoidArea(appWindow.AvoidAreaType.TYPE_SYSTEM);
-      const nav = this.mainWindow.getWindowAvoidArea(appWindow.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-      const top = Math.round(px2vp(system.topRect.height));
-      const bottom = Math.round(px2vp(Math.max(system.bottomRect.height, nav.bottomRect.height)));
-      const left = Math.round(px2vp(system.leftRect.width));
-      const right = Math.round(px2vp(system.rightRect.width));
-      const script =
-        `(() => { const s = document.documentElement.style;` +
-        `s.setProperty('--safe-area-inset-top', '${top}px');` +
-        `s.setProperty('--safe-area-inset-bottom', '${bottom}px');` +
-        `s.setProperty('--safe-area-inset-left', '${left}px');` +
-        `s.setProperty('--safe-area-inset-right', '${right}px'); })();`;
-      this.controller.runJavaScript(script).catch(() => undefined);
+      const system = main.getWindowAvoidArea(appWindow.AvoidAreaType.TYPE_SYSTEM);
+      const cutout = main.getWindowAvoidArea(appWindow.AvoidAreaType.TYPE_CUTOUT);
+      const nav = main.getWindowAvoidArea(appWindow.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+      const keyboard = main.getWindowAvoidArea(appWindow.AvoidAreaType.TYPE_KEYBOARD);
+      const ui = this.getUIContext();
+      const top = Math.max(system.topRect.height, cutout.topRect.height, nav.topRect.height);
+      // The keyboard covers the indicator. Web content resizes for it instead.
+      const bottom = keyboard.bottomRect.height > 0 ? 0
+        : Math.max(system.bottomRect.height, cutout.bottomRect.height, nav.bottomRect.height);
+      const left = Math.max(system.leftRect.width, cutout.leftRect.width, nav.leftRect.width);
+      const right = Math.max(system.rightRect.width, cutout.rightRect.width, nav.rightRect.width);
+      this.insetTop = Math.round(ui.px2vp(top));
+      this.insetBottom = Math.round(ui.px2vp(bottom));
+      this.insetLeft = Math.round(ui.px2vp(left));
+      this.insetRight = Math.round(ui.px2vp(right));
     } catch (_) {}
   };
+  // Rotation, folding and split-screen change both the insets and the crease position.
+  private readonly refreshGeometry = (): void => {
+    this.updateSafeArea();
+    this.updateFold();
+  };
+
+  private async loadDocumentStartScripts(context: common.UIAbilityContext): Promise<void> {
+    try {
+      const script = await readAppRawfileText(context, 'embedded-layout.js');
+      if (script.length > 0) this.documentStartScripts = [{ script, scriptRules: ['https://cuberoot.me'] }];
+    } catch (_) {
+      // Missing in live builds that load the app from a dev server.
+    }
+    this.scriptsReady = true;
+  }
+
+  private enableCookies(): void {
+    try {
+      webview.WebCookieManager.putAcceptCookieEnabled(true);
+      webview.WebCookieManager.putAcceptThirdPartyCookieEnabled(true);
+    } catch (_) {}
+  }
+
+  private restartRenderer(): void {
+    const now = Date.now();
+    this.renderExits = this.renderExits.filter((time: number): boolean => now - time < RENDER_RESTART_WINDOW_MS);
+    if (this.renderExits.length >= MAX_RENDER_RESTARTS) return;
+    this.renderExits.push(now);
+    this.webReady = false;
+    try { this.controller.loadUrl(LOCAL_ENTRY); } catch (_) {}
+  }
 
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -166,15 +233,20 @@ struct Index {
         navigationBarColor: '#00000000',
       }).catch(() => undefined);
       main.on('avoidAreaChange', this.updateSafeArea);
+      main.on('windowSizeChange', this.refreshGeometry);
       if (display.isFoldable()) {
         main.setPreferredOrientation(appWindow.Orientation.AUTO_ROTATION_RESTRICTED).catch(() => undefined);
       }
     } catch (_) {}
     // Some clamshell devices report isFoldable() as false even with an inner crease.
+    try { display.on('change', this.refreshGeometry); } catch (_) {}
     try { display.on('foldStatusChange', this.updateFold); } catch (_) {}
     try { display.on('foldDisplayModeChange', this.updateFold); } catch (_) {}
     this.rawfiles = new RawfileResponder(context);
-    this.bridge.bind(context, () => this.hasInternet(), (name: string, detail: Object) => this.dispatch(name, detail));
+    this.bridge.bind(context, () => this.hasInternet(), (name: string, detail: Object) => this.dispatch(name, detail),
+      this.controller, (background: string) => { this.shellColor = background; });
+    void this.loadDocumentStartScripts(context);
+    this.updateSafeArea();
     DeepLinkInbox.shared().setListener((url: string) => {
       if (url.startsWith('me.cuberoot.app://notification/')) this.dispatch('cuberoot:notification-open', true);
       else this.dispatch('cuberoot:launch-url', true);
@@ -185,7 +257,9 @@ struct Index {
   aboutToDisappear(): void {
     this.webReady = false;
     try { this.mainWindow?.off('avoidAreaChange', this.updateSafeArea); } catch (_) {}
+    try { this.mainWindow?.off('windowSizeChange', this.refreshGeometry); } catch (_) {}
     this.mainWindow = undefined;
+    try { display.off('change', this.refreshGeometry); } catch (_) {}
     try { display.off('foldStatusChange', this.updateFold); } catch (_) {}
     try { display.off('foldDisplayModeChange', this.updateFold); } catch (_) {}
     this.mediaEpoch++;
@@ -241,7 +315,9 @@ struct Index {
   private async requestMedia(request: PermissionRequest): Promise<void> {
     const epoch = this.mediaEpoch;
     const resources = request.getAccessibleResource();
-    if (![LOCAL_ORIGIN, 'https://cuberoot.me'].includes(request.getOrigin()) || resources.length === 0 ||
+    // Chromium reports the origin with a trailing slash on some engine versions.
+    const origin = request.getOrigin().replace(/\/+$/, '');
+    if (![LOCAL_ORIGIN, 'https://cuberoot.me'].includes(origin) || resources.length === 0 ||
       resources.some((resource: string) => resource !== 'TYPE_VIDEO_CAPTURE' && resource !== 'TYPE_AUDIO_CAPTURE')) {
       request.deny();
       return;
@@ -265,86 +341,107 @@ struct Index {
 
   build() {
     Column() {
-      Web({ src: LOCAL_ENTRY, controller: this.controller })
-        .id('cubeRootWeb')
-        .onAreaChange(this.updateFold)
-        .width('100%')
-        .height('100%')
-        .javaScriptAccess(true)
-        .onPermissionRequest((event) => { if (event) void this.requestMedia(event.request); })
-        .domStorageAccess(true)
-        .onShowFileSelector((event: OnShowFileSelectorEvent) => {
-          const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-          const options = new picker.DocumentSelectOptions();
-          options.maxSelectNumber = 1;
-          new picker.DocumentViewPicker(context).select(options)
-            .then((uris: string[]) => event.result.handleFileList(uris))
-            .catch(() => event.result.handleFileList([]));
-          return true;
-        })
-        .fileAccess(false)
-        .imageAccess(true)
-        .onlineImageAccess(true)
-        .javaScriptProxy({
-          object: this.bridge,
-          name: 'cubeRootHarmony',
-          // Return each native Promise to ArkWeb so callers can await its result.
-          methodList: [
-            'timerRecords',
-            'secureGet',
-            'secureSet',
-            'secureRemove',
-            'takeLaunchUrls',
-            'takeNotificationOpen',
-            'pushStart',
-            'pushStatus',
-            'pushStop',
-            'wechatLogin',
-            'openExternal',
-            'checkStoreUpdate',
-            'exportFile',
-            'exitApp',
-            'getNetworkStatus',
-            'setBackHandlerReady',
-            'setKeepScreenOn',
-            'syncSystemAppearance',
-            'triggerHaptic',
-            'bleInitialize',
-            'bleRequestDevice',
-            'bleStartScan',
-            'bleStopScan',
-            'bleConnect',
-            'bleDisconnect',
-            'bleGetMtu',
-            'bleGetServices',
-            'bleRead',
-            'bleWrite',
-            'bleSubscribe',
-            'bleUnsubscribe'
-          ],
-          controller: this.controller,
-          permission: JSON.stringify(this.bridgePermission)
-        })
-        .onLoadIntercept((event) => {
-          if (!event.data.isMainFrame()) return false;
-          const url = event.data.getRequestUrl();
-          if (url.startsWith(LOCAL_PREFIX)) return false;
-          void this.bridge.openExternal(url);
-          return true;
-        })
-        .onInterceptRequest((event) => {
-          if (!event || !this.rawfiles) return null;
-          return this.rawfiles.intercept(event.request.getRequestUrl());
-        })
-        .onPageEnd(() => {
-          this.webReady = true;
-          this.updateSafeArea();
-          this.updateFold();
-          this.dispatch('cuberoot:launch-url', true);
-          this.emitNetwork();
-        })
+      if (this.scriptsReady) {
+        Web({ src: LOCAL_ENTRY, controller: this.controller })
+          .id('cubeRootWeb')
+          .onAreaChange(this.updateFold)
+          .onControllerAttached(() => this.enableCookies())
+          .width('100%')
+          .height('100%')
+          .backgroundColor(this.shellColor)
+          .darkMode(WebDarkMode.Auto)
+          .javaScriptAccess(true)
+          .javaScriptOnDocumentStart(this.documentStartScripts)
+          .multiWindowAccess(true)
+          .onWindowNew((event: OnWindowNewEvent) => {
+            // target=_blank and window.open leave the app; never host a second web view.
+            const target = event.targetUrl;
+            if (event.isUserTrigger && !event.isAlert && target && !target.startsWith(LOCAL_PREFIX)) {
+              void this.bridge.openExternal(target);
+            }
+            event.handler.setWebController(null);
+          })
+          .onRenderExited(() => this.restartRenderer())
+          .onPermissionRequest((event) => { if (event) void this.requestMedia(event.request); })
+          .domStorageAccess(true)
+          .onShowFileSelector((event: OnShowFileSelectorEvent) => {
+            const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+            const options = new picker.DocumentSelectOptions();
+            const multiple = event.fileSelector.getMode() === FileSelectorMode.FileOpenMultipleMode;
+            options.maxSelectNumber = multiple ? MAX_MULTI_SELECT : 1;
+            const filters = pickerFilters(event.fileSelector.getAcceptType());
+            if (filters.length > 0) options.fileSuffixFilters = filters;
+            new picker.DocumentViewPicker(context).select(options)
+              .then((uris: string[]) => event.result.handleFileList(uris))
+              .catch(() => event.result.handleFileList([]));
+            return true;
+          })
+          .fileAccess(false)
+          .imageAccess(true)
+          .onlineImageAccess(true)
+          .javaScriptProxy({
+            object: this.bridge,
+            name: 'cubeRootHarmony',
+            // Return each native Promise to ArkWeb so callers can await its result.
+            methodList: [
+              'timerRecords',
+              'secureGet',
+              'secureSet',
+              'secureRemove',
+              'takeLaunchUrls',
+              'takeNotificationOpen',
+              'pushStart',
+              'pushStatus',
+              'pushStop',
+              'wechatLogin',
+              'openExternal',
+              'checkStoreUpdate',
+              'exportFile',
+              'exitApp',
+            'printDocument',
+              'getNetworkStatus',
+              'setBackHandlerReady',
+              'setKeepScreenOn',
+              'syncSystemAppearance',
+              'triggerHaptic',
+              'bleInitialize',
+              'bleRequestDevice',
+              'bleStartScan',
+              'bleStopScan',
+              'bleConnect',
+              'bleDisconnect',
+              'bleGetMtu',
+              'bleGetServices',
+              'bleRead',
+              'bleWrite',
+              'bleSubscribe',
+              'bleUnsubscribe'
+            ],
+            controller: this.controller,
+            permission: JSON.stringify(this.bridgePermission)
+          })
+          .onLoadIntercept((event) => {
+            if (!event.data.isMainFrame()) return false;
+            const url = event.data.getRequestUrl();
+            if (url.startsWith(LOCAL_PREFIX)) return false;
+            void this.bridge.openExternal(url);
+            return true;
+          })
+          .onInterceptRequest((event) => {
+            if (!event || !this.rawfiles) return null;
+            return this.rawfiles.intercept(event.request.getRequestUrl());
+          })
+          .onPageEnd(() => {
+            this.webReady = true;
+            this.refreshGeometry();
+            this.dispatch('cuberoot:launch-url', true);
+            this.emitNetwork();
+          })
+      }
     }
     .width('100%')
     .height('100%')
+    .backgroundColor(this.shellColor)
+    .padding({ top: this.insetTop, bottom: this.insetBottom, left: this.insetLeft, right: this.insetRight })
   }
 }

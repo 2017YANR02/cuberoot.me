@@ -7,6 +7,7 @@
 .timer-recorded-video {
   display: block;
   width: 100%;
+  max-height: max(8rem, calc(var(--review-available-height, 90vh) - 7rem));
   max-height: max(8rem, calc(var(--review-available-height, 90dvh) - 7rem));
   object-fit: contain;
 }
@@ -87,6 +88,7 @@
   color: var(--foreground);
   border: 0;
   box-shadow: none;
+  max-height: calc(100vh - var(--review-top) - var(--review-bottom));
   max-height: calc(100dvh - var(--review-top) - var(--review-bottom));
 }
 .timer-video-review[data-source] .video-recon-actions .btn-secondary {
@@ -142,14 +144,17 @@
   display: grid;
   gap: 12px;
   grid-template-columns: minmax(0, 1fr);
-  --video-stage-height: clamp(9rem, 42dvh, 26rem);
+  --video-stage-height: clamp(9rem, 42vh, 26rem);
+}
+@supports (height: 100dvh) {
+  .timer-video-review [data-timer-trimming] { --video-stage-height: clamp(9rem, 42dvh, 26rem); }
 }
 .timer-video-review [data-timer-trimming] > .video-recon-actions { justify-content: center; }
 
 /* The inner document in the App has its own viewport, enlarged by the host
    when the camera connects. Measure that viewport instead of the cover screen. */
 .timer-video-review:has([data-viewfinder]),
-.timer-video-embedded:has([data-viewfinder]) { height: 100dvh; }
+.timer-video-embedded:has([data-viewfinder]) { height: 100vh; height: 100dvh; }
 .timer-video-review .video-recon-page[data-viewfinder] {
   container: timer-viewfinder / size;
   display: block;

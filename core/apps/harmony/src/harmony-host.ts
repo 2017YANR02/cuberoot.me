@@ -70,6 +70,23 @@ const inboxPush = createInstalledInboxPush({
   stop: () => bridgeCall<void>(nativeBridge().pushStop()),
 });
 
+// Several effects can register a back listener at once. Only the 0 to 1 and 1 to 0
+// transitions change native state, and calls run strictly in order. Each call sends
+// the count as it is when it runs, so a stale "false" can never follow a newer "true".
+let backListenerCount = 0;
+let backReadySent: boolean | undefined;
+let backReadyTail: Promise<void> = Promise.resolve();
+function syncBackHandlerReady(): Promise<void> {
+  const operation = backReadyTail.then(async () => {
+    const ready = backListenerCount > 0;
+    if (ready === backReadySent) return;
+    await bridgeCall<void>(nativeBridge().setBackHandlerReady(String(ready)));
+    backReadySent = ready;
+  });
+  backReadyTail = operation.catch(() => undefined);
+  return operation;
+}
+
 const requestHarmonyScreenWakeLock = createNativeScreenWakeLock(
   (enabled) => bridgeCall<void>(nativeBridge().setKeepScreenOn(String(enabled))),
 );
@@ -111,11 +128,22 @@ export const harmonyHost: InstalledAppHost = {
   createStackmatSource: createStackmatMicSource,
   async addBackButtonListener(listener) {
     const remove = addBackEventListener(listener);
-    await bridgeCall<void>(nativeBridge().setBackHandlerReady('true'));
+    backListenerCount++;
+    try {
+      await syncBackHandlerReady();
+    } catch (error) {
+      backListenerCount--;
+      remove();
+      throw error;
+    }
+    let removed = false;
     return {
       async remove() {
+        if (removed) return;
+        removed = true;
         remove();
-        await bridgeCall<void>(nativeBridge().setBackHandlerReady('false'));
+        backListenerCount--;
+        await syncBackHandlerReady();
       },
     };
   },
@@ -143,7 +171,14 @@ export const harmonyHost: InstalledAppHost = {
   },
   checkStoreUpdate: () => bridgeCall<{ versionName: string; url: string } | null>(nativeBridge().checkStoreUpdate()),
   openExternal: (url) => bridgeCall<void>(nativeBridge().openExternal(url)),
-  print: browserPrintTransport,
+  // Do not attach webMembership until HarmonyOS checkout has its own platform channel
+  // and AppGallery compliance decision (webMembership currently tags orders android-direct).
+  async print(title) {
+    const bridge = window.cubeRootHarmony;
+    // Older native shells lack the ArkWeb print adapter.
+    if (!bridge?.printDocument) return browserPrintTransport(title);
+    await bridgeCall<void>(bridge.printDocument(title));
+  },
   async exportFile(text, filename) {
     if (!await bridgeCall<boolean>(nativeBridge().exportFile(text, filename))) throw new DOMException('Export cancelled', 'AbortError');
   },

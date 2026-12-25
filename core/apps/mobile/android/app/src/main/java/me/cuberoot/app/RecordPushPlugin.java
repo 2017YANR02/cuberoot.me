@@ -43,11 +43,14 @@ public class RecordPushPlugin extends Plugin {
 
     private void requestConsent(PluginCall call) {
         if (!configured()) { resolveStatus(call); return; }
-        // The shared controller calls authorize only when guest notifications are enabled
-        // or an account is active. A stop must survive process death until then.
+        // Launch-time authorization respects "Later". An explicit opt-in (the JS side marks a
+        // user-driven authorize, and start() only follows a passed authorize) clears it and prompts.
+        boolean explicit = "start".equals(call.getMethodName()) || Boolean.TRUE.equals(call.getBoolean("explicit", false));
+        if (explicit) MainActivity.deferred = false;
+        else if (MainActivity.deferred && !consented()) { resolveStatus(call); return; }
+        // Only clear a persisted stop after confirming this request is not deferred.
         var prefs = getContext().getSharedPreferences("record_push", 0);
         if (prefs.getBoolean("stopped", false)) prefs.edit().remove("stopped").apply();
-        if (MainActivity.deferred && !consented()) { resolveStatus(call); return; }
         requested = true;
         if (consented()) { completeConsent(call); return; }
         getActivity().runOnUiThread(() -> MainActivity.prompt(getActivity(), () -> {

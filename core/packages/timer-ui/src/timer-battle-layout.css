@@ -144,7 +144,11 @@
 .timer-battle-toolbar .timer-room-actions > button { white-space: nowrap; min-width: 32px; min-height: 32px; padding: 0 6px; }
 .timer-battle-toolbar > .middle-logo { grid-column: 1; grid-row: 1; }
 @media (max-width: 480px) {
-  .shell-topbar.timer-battle-toolbar,
+  .shell-topbar.timer-battle-toolbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 2px;
+    padding-inline: 6px;
+  }
   .shell-topbar.timer-battle-toolbar:has(.shell-topbar-home) {
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 2px;

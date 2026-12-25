@@ -31,7 +31,8 @@ API_AVAILABLE(macos(11.0), ios(15.0))
 @property(nonatomic, strong) UIToolbar *bar;
 #if TARGET_OS_IOS
 @property(nonatomic, copy) NSDictionary<NSString *, CRSegmentRow *> *segmentRows;
-@property(nonatomic, weak) UIScrollView *segmentScroll;
+// Strong so the observed scroll view cannot be freed while this object still observes it.
+@property(nonatomic, strong) UIScrollView *segmentScroll;
 @property(nonatomic, strong) UIView *segmentClip;
 @property(nonatomic, strong) WKFrameInfo *segmentSource;
 - (void)changeSegment:(UISegmentedControl *)sender;
@@ -219,6 +220,10 @@ API_AVAILABLE(macos(11.0), ios(15.0))
 @implementation CRHomeToolbar
 #if TARGET_OS_IOS
 static char CRScrollContext;
+- (void)dealloc {
+    [self.segmentScroll removeObserver:self forKeyPath:@"contentOffset" context:&CRScrollContext];
+}
+
 - (void)hideSegments {
     [self.segmentScroll removeObserver:self forKeyPath:@"contentOffset" context:&CRScrollContext];
     self.segmentScroll = nil;
@@ -583,7 +588,9 @@ static char CRScrollContext;
 
 static CRHomeToolbar *CRInstallHomeToolbar(WKWebView *view, NSString *script) API_AVAILABLE(macos(11.0), ios(15.0)) {
 #if TARGET_OS_IOS
-    script = [@"globalThis.cubeRootSegmentScope = 'competitions+timer';\n" stringByAppendingString:script];
+    // Keep competition views on the web Glisse segmented control so modals
+    // dim and dismiss without swapping between HTML and a UIKit overlay.
+    script = [@"globalThis.cubeRootSegmentScope = 'timer';\n" stringByAppendingString:script];
 #endif
     WKContentWorld *world = WKContentWorld.defaultClientWorld;
     CRHomeToolbar *handler = [CRHomeToolbar new];

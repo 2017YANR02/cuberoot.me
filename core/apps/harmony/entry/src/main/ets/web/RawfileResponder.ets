@@ -1,5 +1,6 @@
 import zlib from '@ohos.zlib';
 import { common } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
 
 const APP_PREFIX = 'https://localhost/app/';
 const CUBING_WORKER_PREFIX = 'https://localhost/cubing-chunks/';
@@ -23,6 +24,18 @@ function mimeType(path: string): string {
   if (extension === 'woff2') return 'font/woff2';
   if (extension === 'ttf') return 'font/ttf';
   return 'application/octet-stream';
+}
+
+// Binary payloads (wasm, images, fonts) must not be re-decoded as UTF-8 text by the engine.
+function isTextMime(mime: string): boolean {
+  return mime === 'text/html' || mime === 'text/css' || mime === 'text/plain' || mime === 'application/javascript' ||
+    mime === 'application/json' || mime === 'image/svg+xml' || mime === 'application/xml' || mime === 'text/xml';
+}
+
+// Vite names bundle files app/assets/<name>-<8 char hash>.<ext>; their content can never change under that URL.
+function cacheControl(path: string): string {
+  return /^app\/assets\/.+-[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+$/.test(path)
+    ? 'public, max-age=31536000, immutable' : 'no-cache';
 }
 
 function rawfilePath(url: string): string | null {
@@ -71,6 +84,13 @@ async function decodeResource(content: Uint8Array): Promise<ArrayBuffer> {
   return result;
 }
 
+/** Reads a text file that sync-web-assets copied into the app rawfiles, for example embedded-layout.js. */
+export async function readAppRawfileText(context: common.UIAbilityContext, relativePath: string): Promise<string> {
+  const content = await context.resourceManager.getRawFileContent(`app/${relativePath}`);
+  const bytes = await decodeResource(content);
+  return util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(bytes));
+}
+
 function finishError(response: WebResourceResponse): void {
   response.setResponseData('Not Found');
   response.setResponseEncoding('utf-8');
@@ -99,11 +119,12 @@ export class RawfileResponder {
     }
     this.context.resourceManager.getRawFileContent(path).then(decodeResource).then((content: ArrayBuffer) => {
       response.setResponseData(content);
-      response.setResponseEncoding('utf-8');
-      response.setResponseMimeType(mimeType(path));
+      const mime = mimeType(path);
+      if (isTextMime(mime)) response.setResponseEncoding('utf-8');
+      response.setResponseMimeType(mime);
       response.setResponseHeader([
         { headerKey: 'Access-Control-Allow-Origin', headerValue: 'https://localhost' },
-        { headerKey: 'Cache-Control', headerValue: 'no-cache' }
+        { headerKey: 'Cache-Control', headerValue: cacheControl(path) }
       ]);
       response.setResponseCode(200);
       response.setReasonMessage('OK');

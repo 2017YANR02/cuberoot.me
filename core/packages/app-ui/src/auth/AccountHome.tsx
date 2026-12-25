@@ -1,6 +1,6 @@
 import { sessionAvatarUrl } from '@cuberoot/shared/account-avatar';
 import { useTimerHaptic } from '@cuberoot/timer-ui';
-import { Bell, ChevronLeft, ChevronRight, LogOut, Settings, Shield, UserRound } from 'lucide-react';
+import { Bell, ChevronRight, LogOut, Settings, Shield, UserRound } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { COPY, type SupportedLanguage } from '../copy';
 import { mobileApiUrl } from '../data/api-url';
@@ -12,14 +12,8 @@ import { InstalledSignIn } from './InstalledSignIn';
 import './credential-forms.css';
 import './account-home.css';
 
-type LocalAccountPage = 'home' | 'sign-in' | 'recover-password' | 'guest-competition-announcements';
-export type AccountPage = LocalAccountPage | 'profile' | 'security' | 'membership' | 'notifications' | 'competition-announcements';
-
-export function AccountBack({ language, onBack, label }: { language: SupportedLanguage; label?: string; onBack: () => void }) {
-  const haptic = useTimerHaptic();
-  return <button className="installed-account-back" aria-label={label ?? { zh: '返回「我的」', en: 'Back to My account' }[language]}
-    type="button" onClick={() => { haptic('selection'); onBack(); }}><ChevronLeft aria-hidden="true" size={22} /></button>;
-}
+import { AccountBack, type AccountPage, type LocalAccountPage } from './account-back';
+export { AccountBack, type AccountPage } from './account-back';
 
 export function AccountHome({ auth, language, page, onNavigate, onSettings, onLogout, openPolicy, nativePlatform, nativeAuth }: {
   auth: InstalledAppAuth;

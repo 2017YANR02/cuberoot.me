@@ -32,6 +32,7 @@
   position: absolute;
   top: 0;
   height: 100%;
+  background: rgba(0, 0, 0, 0.6);
   background: color-mix(in srgb, black 60%, transparent);
   pointer-events: none;
   z-index: 2;
@@ -75,6 +76,7 @@
   width: 2px;
   height: calc(100% + 4px);
   background: var(--accent-foreground);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.6);
   box-shadow: 0 0 4px color-mix(in srgb, black 60%, transparent);
   z-index: 6;
   pointer-events: none;
@@ -87,6 +89,7 @@
   bottom: calc(100% + 6px);
   left: 50%;
   transform: translateX(-50%);
+  background: var(--popover);
   background: color-mix(in srgb, var(--popover) 92%, transparent);
   color: var(--foreground);
   font-size: 0.72rem;

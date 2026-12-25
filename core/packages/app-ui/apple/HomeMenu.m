@@ -141,7 +141,12 @@ void CubeRootSetHomeMenuAction(WKWebView *view, UIAction *action) {
 }
 
 - (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController {
-    [self close];
+    // A swipe dismissal ends the presentation. Drop the stale controllers so the menu can present again.
+    NSString *key = self.menu[@"close"][@"id"];
+    self.navigation = nil;
+    self.table = nil;
+    self.menu = nil;
+    if (key) self.select(key);
 }
 
 - (BOOL)show:(NSDictionary *)menu inWebView:(WKWebView *)webView dark:(BOOL)dark {

@@ -8,6 +8,8 @@ import { updateManager } from '@kit.AppGalleryKit';
 import { pushService } from '@kit.PushKit';
 import { vibrator } from '@kit.SensorServiceKit';
 import { window } from '@kit.ArkUI';
+import { webview } from '@kit.ArkWeb';
+import { print } from '@kit.BasicServicesKit';
 
 import { WechatLogin } from './WechatLogin';
 import { DeepLinkInbox } from './DeepLinkInbox';
@@ -94,6 +96,19 @@ function isExternalUrl(url: string): boolean {
   return url.startsWith('https://') || url.startsWith('http://');
 }
 
+// Only a bare mailto: target. Whitespace and control characters could smuggle headers or a second URL.
+function isMailtoUrl(url: string): boolean {
+  return url.length <= 2048 && /^mailto:[^\s\x00-\x1f\x7f]+$/i.test(url);
+}
+
+const PRINT_WAIT_MS = 300000;
+
+function printJobName(title: string): string {
+  const cleaned = (typeof title === 'string' ? title : '').replace(/[\\\/:*?"<>|]/g, ' ').trim().slice(0, 80);
+  const base = cleaned.length > 0 ? cleaned : 'CubeRoot';
+  return base.toLowerCase().endsWith('.pdf') ? base : base + '.pdf';
+}
+
 interface HarmonyPushStatus {
   enabled: boolean;
   clientId: string | null;
@@ -111,9 +126,17 @@ export class HarmonyBridge {
   private pushIssued: boolean | undefined = undefined;
   private readonly bluetooth: HarmonyBle = new HarmonyBle();
   private readonly storage: SecureAuthStore = new SecureAuthStore();
+  private controller: webview.WebviewController | undefined = undefined;
+  private appearanceSink: ((background: string) => void) | undefined = undefined;
+  private timerDb: Promise<relationalStore.RdbStore> | undefined = undefined;
+  private timerTail: Promise<void> = Promise.resolve();
 
-  bind(context: common.UIAbilityContext, getNetworkStatus: () => boolean, eventSink: BleEventSink): void {
+  bind(context: common.UIAbilityContext, getNetworkStatus: () => boolean, eventSink: BleEventSink,
+    controller?: webview.WebviewController, appearanceSink?: (background: string) => void): void {
     this.context = context;
+    this.controller = controller;
+    this.appearanceSink = appearanceSink;
+    this.timerDb = undefined;
     this.getNetworkStatusValue = getNetworkStatus;
     this.eventSink = eventSink;
     this.bluetooth.setEventSink(eventSink);
@@ -121,16 +144,41 @@ export class HarmonyBridge {
 
   async release(): Promise<void> {
     this.eventSink = undefined;
+    this.appearanceSink = undefined;
+    this.controller = undefined;
     await this.bluetooth.release();
     await this.setKeepScreenOn('false');
   }
 
-  async timerRecords(patch: string): Promise<string> {
+  // Open the store and create the table once. A failed open is retried by the next call.
+  private openTimerDb(context: common.UIAbilityContext): Promise<relationalStore.RdbStore> {
+    if (this.timerDb) return this.timerDb;
+    const opening = this.createTimerDb(context);
+    this.timerDb = opening;
+    opening.catch(() => {
+      if (this.timerDb === opening) this.timerDb = undefined;
+    });
+    return opening;
+  }
+
+  private async createTimerDb(context: common.UIAbilityContext): Promise<relationalStore.RdbStore> {
+    const config: relationalStore.StoreConfig = { name: 'timer.db', securityLevel: relationalStore.SecurityLevel.S1 };
+    const db = await relationalStore.getRdbStore(context, config);
+    await db.executeSql('CREATE TABLE IF NOT EXISTS timer(k TEXT PRIMARY KEY,v TEXT NOT NULL)');
+    return db;
+  }
+
+  // Reads, patches and their transactions must never interleave on the shared store.
+  timerRecords(patch: string): Promise<string> {
+    const operation = this.timerTail.then(() => this.timerRecordsOnce(patch));
+    this.timerTail = operation.then(() => undefined, () => undefined);
+    return operation;
+  }
+
+  private async timerRecordsOnce(patch: string): Promise<string> {
     if (!this.context) return failure();
     try {
-      const config: relationalStore.StoreConfig = { name: 'timer.db', securityLevel: relationalStore.SecurityLevel.S1 };
-      const db = await relationalStore.getRdbStore(this.context, config);
-      await db.executeSql('CREATE TABLE IF NOT EXISTS timer(k TEXT PRIMARY KEY,v TEXT NOT NULL)');
+      const db = await this.openTimerDb(this.context);
       if (patch === 'read:deflate') return await readTimerSnapshot(db);
       if (!patch) {
         const result = await db.querySql('SELECT k,v FROM timer');
@@ -281,12 +329,72 @@ export class HarmonyBridge {
       if (url === APP_GALLERY_DETAIL) {
         await this.context.startAbility({ action: 'ohos.want.action.appdetail', uri: APP_GALLERY_DETAIL });
       } else {
-        if (!isExternalUrl(url)) return failure();
-        await this.context.openLink(url, { appLinkingOnly: false });
+        if (isMailtoUrl(url)) {
+          try {
+            await this.context.openLink(url, { appLinkingOnly: false });
+          } catch (_) {
+            await this.context.startAbility({ action: 'ohos.want.action.sendToData', uri: url });
+          }
+        } else {
+          if (!isExternalUrl(url)) return failure();
+          await this.context.openLink(url, { appLinkingOnly: false });
+        }
       }
       return success();
     } catch (_) {
       return failure();
+    }
+  }
+
+  // Resolves when the system print UI is done, so the shared snapshot stays mounted until then.
+  async printDocument(title: string): Promise<string> {
+    const controller = this.controller;
+    const context = this.context;
+    if (!controller || !context) return failure();
+    try {
+      const jobName = printJobName(title);
+      const adapter = controller.createWebPrintDocumentAdapter(jobName);
+      const attributes: print.PrintAttributes = {};
+      const task = await print.print(jobName, adapter, attributes, context);
+      const ok = await new Promise<boolean>((resolve) => {
+        let done = false;
+        const onSucceed = (): void => finish(true);
+        const onCancel = (): void => finish(true);
+        const onFail = (): void => finish(false);
+        const cleanup = (): void => {
+          try { task.off('succeed', onSucceed); } catch (_) {}
+          try { task.off('cancel', onCancel); } catch (_) {}
+          try { task.off('fail', onFail); } catch (_) {}
+        };
+        const finish = (result: boolean): void => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          cleanup();
+          resolve(result);
+        };
+        const timer = setTimeout(() => finish(true), PRINT_WAIT_MS);
+        try {
+          task.on('succeed', onSucceed);
+          task.on('cancel', onCancel);
+          task.on('fail', onFail);
+        } catch (_) {
+          finish(true);
+        }
+      });
+      return ok ? success() : failure();
+    } catch (_) {
+      return failure();
+    }
+  }
+
+  private async mainWindow(): Promise<window.Window> {
+    const context = this.context;
+    if (!context) throw new Error('Bridge unavailable');
+    try {
+      return context.windowStage.getMainWindowSync();
+    } catch (_) {
+      return await window.getLastWindow(context);
     }
   }
 
@@ -313,7 +421,7 @@ export class HarmonyBridge {
   async setKeepScreenOn(enabled: string): Promise<string> {
     if (!this.context || (enabled !== 'true' && enabled !== 'false')) return failure();
     try {
-      const mainWindow = await window.getLastWindow(this.context);
+      const mainWindow = await this.mainWindow();
       await mainWindow.setWindowKeepScreenOn(enabled === 'true');
       return success();
     } catch (_) {
@@ -328,8 +436,9 @@ export class HarmonyBridge {
       const dark = parsed.dark === true;
       const bg = typeof parsed.background === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.background)
         ? parsed.background : (dark ? '#000000' : '#fafafa');
-      const mainWindow = await window.getLastWindow(this.context);
-      await mainWindow.setWindowBackgroundColor(bg);
+      const mainWindow = await this.mainWindow();
+      this.appearanceSink?.(bg);
+      try { mainWindow.setWindowBackgroundColor(bg); } catch (_) {}
       await mainWindow.setWindowSystemBarProperties({
         statusBarColor: '#00000000',
         navigationBarColor: '#00000000',

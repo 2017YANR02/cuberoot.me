@@ -113,9 +113,14 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
       void processing.release(session).catch(() => {});
     };
   }, [session, processing]);
+  const confirmExitRef = useRef(confirmExit);
+  confirmExitRef.current = confirmExit;
   const canClose = useCallback(() => {
     if (phase !== 'processing') return true;
-    setConfirmExit(true);
+    // A second Back dismisses the open confirmation.
+    const next = !confirmExitRef.current;
+    confirmExitRef.current = next;
+    setConfirmExit(next);
     return false;
   }, [phase]);
   useEffect(() => {

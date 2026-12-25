@@ -132,6 +132,7 @@ interface PrimaryNavigationState {
   items: { id: PrimaryNavigationId; label: string; disabled: boolean }[];
   selected: PrimaryNavigationId;
   vertical: boolean;
+  constrainedPane?: boolean;
   dark: boolean;
 }
 
