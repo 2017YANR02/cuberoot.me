@@ -9,7 +9,7 @@
 | UI / URL / 文案 | [前端](frontend.md)、[路由与渲染](routing.md)、[多语言](localization.md)及适用 skill |
 | 数据及业务专项 | [业务入口](domains.md) |
 | 求解、建表、长期计算 | [计算保护](compute.md)，运行前全文读取 |
-| 同事预览与两台 Mac | [预览接入](dev-preview-onboarding.md)、[双机流程](multi-machine.md) |
+| 同事入职、离职与预览 | [成员与权限](team-access.md)、[预览接入](dev-preview-onboarding.md)、[双机流程](multi-machine.md) |
 | commit / push / CI / 部署 | [发布契约](release.md) |
 | 新增、合并、移动文档 | [文档维护](documentation.md) |
 

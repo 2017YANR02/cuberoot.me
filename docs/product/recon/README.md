@@ -15,3 +15,4 @@
 - [Reconstruction cache invalidation](recon-cache.md)
 - [智能魔方视频采集与 AI 读取](recon-capture-workflow.md)
 - [智能魔方复盘收录与 AI 处理（第一版）](recon-intake-workflow.md)
+- [智能魔方复盘与多方法动作重建](smart-cube-recon-notes.md)
