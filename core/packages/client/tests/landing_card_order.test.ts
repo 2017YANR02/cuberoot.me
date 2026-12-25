@@ -102,6 +102,7 @@ describe('homepage card order', () => {
     expect(trainingCards?.filter((card) => !card.secondary).map(({ id }) => id)).toEqual([
       'alg-training',
       'cross-training',
+      'f2l-orientation',
       'recognize',
       'predict',
       'comp-sim',

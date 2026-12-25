@@ -39,6 +39,8 @@ const WCA_RULES: Rule[] = [
 ];
 
 const RULES: Rule[] = [
+  // 教程和训练文案引出实际应用时的句首用语。保留引文及描述实体魔方操作的其他用法。
+  { term: 'in practice', ban: /(?:(?:\bt\(|\bzh\s*[:=])\s*['"`]|[。！？>])实拧时[，,]/, fix: '实战中' },
   ...WCA_RULES,
   // FM 词头用于独立标签，正文可以用普通英语解释步数下界。
   { term: 'FM', ban: /['"](?:minimum moves|fewest move)['"]/i, fix: 'Fewest Moves' },

@@ -274,6 +274,8 @@ function renderVisual(cardId: string) {
       return <Cube view="pll-iso" motion={{ kind: 'orbit', yaw: 82, tilt: 10 }} duration={680} algorithm="R U R' U' R' F R2 U' R' U' R U R' F'" />;
     case 'predict':
       return <Cube setup="R U R'" outlinedFacelets={[8, 9, 20]} motion={{ kind: 'apply', moves: "U F R'" }} duration={1100} />;
+    case 'f2l-orientation':
+      return <Cube setup="x2 R U R'" outlinedFacelets={[7, 19]} motion={{ kind: 'apply', moves: "y y'", returnsToStart: true }} duration={920} />;
     case 'lsll-training':
       return <Cube view="f2l" algorithm="R U' R'" motion={{ kind: 'solve' }} duration={880} />;
     case 'mirror-cross':

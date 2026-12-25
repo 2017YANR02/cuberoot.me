@@ -149,6 +149,11 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
       en: 'Selected original work built for CubeRoot from zero: puzzle solvers, the LSLL state space, scramble statistics, reconstructions, 3D simulation and WCA data products.',
     },
   },
+  'films': {
+    title: { zh: '魔方根出品', en: 'CubeRoot Originals' },
+    fullTitle: true,
+    description: { zh: '观看魔方根原创短片，浏览根号兽的电影剧照。', en: 'Watch original short films from CubeRoot and explore the world of Root Beast in film stills.' },
+  },
   'pets': { title: { zh: '领养宠物', en: 'Adopt a companion' }, description: { zh: '领养根号兽、螃蟹、三花猫或云宝。喂食、互动，点亮星星、月亮与太阳，一起长大。', en: 'Adopt a Root Beast, Clawd, Calico, or Cloud. Feed, play, and grow a friendship from little stars to suns.' } },
   'pets/gallery': { title: { zh: '宠物图鉴', en: 'Companion gallery' }, description: { zh: '探索 CubeRoot 小伙伴的动作与表情，播放喜欢的片段，分享给朋友。', en: 'Explore CubeRoot companion animations and expressions. Play your favorite moments and share them with friends.' } },
   'account': { title: { zh: '账号', en: 'Account' } },
@@ -778,6 +783,13 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     description: {
       zh: '用会转的魔方练十字、半槽、F2L 和基础 OLL。先猜再拧，逐步复盘 2.93 秒解法，老师可布置练习、检查错题。',
       en: 'Plan a cross, save a slot, practise F2L and recognise OLL on an interactive cube. Explore a 2.93-second solve and review practice with a teacher.',
+    },
+  },
+  'f2l-orientation': {
+    title: { zh: 'F2L 色向', en: 'F2L Orientation' },
+    description: {
+      zh: '看图判断顶层和中层的 F2L 棱与黄棱色向，练习预判 y 转体后的变化，减少不必要的转体。',
+      en: 'Learn to read F2L and yellow edges in the top and middle layers, predict how y rotations affect orientation and practise with visual drills.',
     },
   },
   'predict': {

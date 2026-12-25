@@ -36,6 +36,7 @@ export const SITE_DIRECTORY_TEXTS = {
   contests: { en: 'Unofficial Contests', zh: '非官方比赛' },
   onlineCompetitions: { en: 'Online competitions', zh: '线上比赛' },
   timer: { en: 'Timer', zh: '计时' },
+  f2lOrientation: { en: 'F2L Orientation', zh: 'F2L 色向' },
   predict: { en: 'Lookahead Drill', zh: '预判训练' },
   mirrorCross: { en: 'Mirror Cube Practice', zh: '镜面训练' },
   colorTest: { en: 'Colour Tests', zh: '颜色测试' },
@@ -193,6 +194,7 @@ export const SITE_DIRECTORY_GROUPS = [
     entries: [
       { id: 'alg-training', href: '/timer?content=oll&source=cases&view=select', internal: true, tier: 'medium', nameKey: 'algTraining' },
       { id: 'cross-training', href: '/timer?training=%2Falg%2F3x3%2Fcross', internal: true, tier: 'medium', nameKey: 'crossTraining' },
+      { id: 'f2l-orientation', href: '/f2l-orientation', internal: true, tier: 'standard', nameKey: 'f2lOrientation' },
       { id: 'recognize', href: '/timer?content=pll&source=cases&method=recognition', internal: true, tier: 'medium', nameKey: 'recognizeTraining' },
       { id: 'predict', href: '/predict', internal: true, tier: 'medium', nameKey: 'predict' },
       { id: 'comp-sim', href: '/comp-sim', internal: true, tier: 'medium', nameKey: 'compSim' },
