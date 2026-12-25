@@ -19,7 +19,7 @@
 ### 复用与验证
 
 - 新增或复刻前全仓查组件、数据、工具、交互及资源。同职责复用，内嵌逻辑按职责抽取并保留原行为。优先改旧文件，跨端只加必要适配。禁复制、依赖原业务入口或擅加功能。
-- 权限、回收站按根 AGENTS，保留他人改动。可读 Git 状态、差异及历史。typecheck 见[开发与验证](development.md)。先找根因、最小修复，禁症状补丁及多余抽象。日志、EXPLAIN、运行或浏览器证据支持结论，未证实标假设。性能、502、OOM 先 profile。
+- 保留他人改动；可读 Git 状态、差异及历史；typecheck 见[开发与验证](development.md)。排障或修复 bug 时先找根因、做最小修复，禁症状补丁及多余抽象；性能、502、OOM 先 profile，未证实标假设。简单可逆改动按[开发与验证](development.md#测试)直接审阅差异，不强行补测。
 - 网页测试和移动端选机按 [development.md 的设备测试入口](development.md#设备测试入口) 执行，fixtures 查全集。新路由查重，改名或合并不加旧路由 redirect。
 - 浏览器源码禁正则后行断言，用捕获边界或前字符判断（Hook + CI）。`browserslist` 跟随 Next 官方基线，旧 WebView 和开发工具走启动失败提示。顶层 `ssr:false` 用 `ClientLoadStatus`（`browser-support-policy.test.ts`、`timer-bootstrap.test.ts`）。
 - 整页等待客户端初始化或首批数据时，直接渲染 `@/components/StartupStatus` 的 `ClientLoadStatus`。它与路由加载共用 CubeRoot Logo 流光，内含读屏提示和超时重试。
@@ -45,7 +45,7 @@
 - **滚动容器（维护者要求，2026-12-03）** 页面、弹窗、侧栏和设置面板仅在内容超出可视区域时滚动。相邻条目优先用 `gap` 或相邻选择器控制间距，末项不再追加条目间距，底部安全区只计一次。
   - 调整滚动区域或其外层板块的尺寸后，在实际滚动容器上按受影响的方向验收。内容刚好放下时，横向应满足 `scrollWidth === clientWidth`，纵向应满足 `scrollHeight === clientHeight`。缩窄或缩矮窗口至内容确实溢出时，应能滚到并操作最后一列或最后一项。
   - **触摸方向锁定**。页面负责纵滚，宽表在自己的容器内横滚。复用 `.sticky-scroll` 或 `.sticky-scroll-mobile`，自定义单轴表格容器用 `data-table-scroll`。网页与 App 共用 [手势实现](../../core/packages/app-ui/src/embedded-layout.table-scroll.js) 和 [滚动样式](../../core/packages/app-ui/src/embedded-layout.css)，阈值在共享实现维护。单指起拖方向不明确时优先纵滚，明确横拖后仅移动当前表格，抬手或取消后重新判向。保留点击、选词、双指缩放和系统纵向惯性。地图、画布等自由平移区域独立处理。
-  - 验收要覆盖超过手机断点的触屏平板。竖拖带轻微横偏时，页面和表格横坐标保持不变。横拖带轻微竖偏时，页面纵坐标与其他表格保持不变，能到达最后一列。再从最后一列竖拖，列位置保持不变。
+  - 修改上述滚动或触摸锁定时，验收须覆盖超过手机断点的触屏平板。竖拖带轻微横偏时，页面和表格横坐标保持不变。横拖带轻微竖偏时，页面纵坐标与其他表格保持不变，能到达最后一列。再从最后一列竖拖，列位置保持不变。
   - 表头与数据行等元素需要同宽时，优先由 CSS 共用列宽；确需测量并回写时，保留 `getBoundingClientRect()` 返回的小数 CSS 像素。纵向滚动条占位后也要按容器实际可用宽度核对。即使只多出 1px，也要查末项外边距、容器内边距和尺寸取整，避免用隐藏滚动条或裁切内容掩盖问题。
 - **并排面板（2026-11-25）**独立两栏必须可拖动调宽。复用 `@app-foundation/navigation-ui/resize-divider` 的 `ResizeDivider` 和 `resize-divider.css`，保留计时器热区及左右键。页面设栏宽上下限，窄屏单栏隐藏分隔线。表格列线和装饰线除外。见[计时器](../../core/packages/timer-ui/src/TimerWorkspace.tsx)、[API 目录](../../core/packages/client/app/[lang]/dev/_shared/ReferenceCatalog.tsx)。
 - **学习空间（2026-12-19）**。Platform 各页面不再新增点击后向下撑开正文的选项或表单。常用操作直接显示，详细设置、完整列表和历史记录优先使用共享弹窗，关闭后恢复焦点与阅读位置。页头菜单和独立侧栏按各自的导航规范处理。

@@ -2,8 +2,6 @@
 
 本文件承接根 [AGENTS.md](../../AGENTS.md) 中的对应细则（2026-11-05 整理），是当前维护规则，不是历史归档。涉及本主题时先读；当次用户指令优先。代码路径除明确标注外均相对仓库根目录，core 命令在 `core/` 执行。发布授权统一见[发布规则](release.md)。
 
-This file provides guidance to Codex (Codex.ai/code) when working with code in this repository.
-
 ## 系统地图（先读）
 
 仓库 `2017YANR02/cuberoot.me` 的活跃应用、共享能力和生成任务在同一个仓库管理，不等于同一个运行时或部署单元。

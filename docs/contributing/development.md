@@ -141,9 +141,3 @@ pnpm --filter @cuberoot/client lint
 
 5. 用 `xcrun simctl io "$UDID" enumerate` 核对屏幕，再用 `xcrun simctl io "$UDID" screenshot --display="$DISPLAY_ID" "$PNG_PATH"` 截取对应画面。用前后截图、选中值、滚动位置或内容变化确认结果。iPhone Duo 的展开屏实测中，绝对坐标拖动曾返回成功但页面未动，按 WebView 元素滑动有效。不要仅凭接口成功判定通过，也不要以滑动正文代替从特定控件起手的测试。
 6. 只结束自己创建的测试会话和 runner。禁止用 `CGEvent.post`、`CGWarpMouseCursorPosition`、系统级键盘模拟或激活窗口补点。若目标姿态或手势无法在后台完成，保留现场并说明未验证项，待用户明确同意再使用宿主桌面。
-
-## Skill 路由
-
-Skill 路径按 catalog 的 root alias 展开,禁猜路径。
-
-主题命中 trigger 时主动调对应 skill,不凭记忆(描述已由 harness 加载,不在此列索引)。
