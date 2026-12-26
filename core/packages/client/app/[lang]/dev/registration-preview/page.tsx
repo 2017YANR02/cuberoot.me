@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { accountChoiceCopy } from '@cuberoot/app-ui/account-forms';
 import { notFound } from 'next/navigation';
 import AppLink from '@/components/AppLink';
 import RegistrationConsent from '@/components/account/RegistrationConsent';
@@ -22,9 +23,9 @@ export default function RegistrationPreview() {
       <button className="auth-textbtn" onClick={() => setCreated(false)}>{t('重新预览', 'Restart preview')}</button>
     </> : <>
       <h2 className="auth-title">{t('你有 CubeRoot 账号吗？', 'Do you have a CubeRoot account?')}</h2>
-      <p className="auth-hint">{t('保留原账号的会员和资料。', 'Keep your existing membership and profile.')}</p>
-      <AppLink className="auth-primary" href="/account">{t('登录已有账号', 'Sign in to an existing account')}</AppLink>
+      <p className="auth-hint">{accountChoiceCopy('email', t).keepAccount}</p>
       <RegistrationConsent busy={false} onCreate={() => setCreated(true)} />
+      <AppLink className="auth-textbtn" href="/account">{t('登录已有账号', 'Sign in to an existing account')}</AppLink>
       <AppLink className="auth-textbtn" href="/account">{t('取消', 'Cancel')}</AppLink>
     </>}
   </div></main>

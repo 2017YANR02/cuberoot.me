@@ -2,7 +2,7 @@
 
 import { embeddedSessionHeader } from './embedded-session-scope';
 import { useSyncExternalStore } from 'react';
-import { decodeIdentityChoicePending, IDENTITY_CHOICE_PROVIDERS, type PendingIdentity } from '@cuberoot/shared/auth/web-session';
+import { decodeIdentityChoicePending, IDENTITY_CHOICE_PROVIDERS, isMobileAuthProvider, type PendingIdentity } from '@cuberoot/shared/auth/web-session';
 
 export type { PendingIdentity } from '@cuberoot/shared/auth/web-session';
 
@@ -121,7 +121,11 @@ export function identityChoiceEntryPath(): string {
   // OAuth callbacks themselves are language-neutral. Keep the initiating page's
   // language across the choice and second-provider authentication screens.
   const original = new URL(getIdentityChoice()?.returnPath ?? window.location.href, window.location.href);
-  return original.pathname === '/zh' || original.pathname.startsWith('/zh/') || original.searchParams.get('lang') === 'zh'
+  const path = original.pathname === '/zh' || original.pathname.startsWith('/zh/') || original.searchParams.get('lang') === 'zh'
     ? '/zh/account' : '/account';
+  const provider = original.searchParams.get('link_provider');
+  const uid = original.searchParams.get('expected_uid');
+  if (!isMobileAuthProvider(provider) || !uid || !/^[1-9]\d*$/.test(uid)) return path;
+  return path + '?' + new URLSearchParams({ view: 'signin', link_provider: provider, expected_uid: uid });
 }
 export const existingAccountRequired = () => getIdentityChoice()?.stage === 'authenticate';

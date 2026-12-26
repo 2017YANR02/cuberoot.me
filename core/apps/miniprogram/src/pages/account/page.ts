@@ -89,7 +89,7 @@ function createAccountCopy() {
     }),
     createAccountLabel: tr({ en: 'Create a new account', zh: '创建新账号' }),
     accountChoiceTitle: tr({ en: 'Do you have a CubeRoot account?', zh: '你有 CubeRoot 账号吗？' }),
-    accountChoiceNote: tr({ en: 'Keep your existing membership and profile.', zh: '保留原账号的会员和资料。' }),
+    accountChoiceNote: tr({ en: 'This sign-in method is not linked yet. Sign in to keep your membership and profile.', zh: '这个登录方式还未绑定账号。登录已有账号可保留会员和资料。' }),
     phoneTitle: tr({ en: 'Use your existing account', zh: '使用原来的账号' }),
     phoneHint: tr({ en: 'Authorize your phone number to find your account. Nothing is linked or created without your confirmation.', zh: '授权手机号查找原账号。未经确认，不会绑定或创建账号。' }),
     phoneAuthorize: tr({ en: 'Authorize phone number', zh: '授权手机号' }),
@@ -99,6 +99,7 @@ function createAccountCopy() {
     phoneFoundTitle: tr({ en: 'Your existing account', zh: '找到原账号' }),
     phoneFoundHint: tr({ en: 'This phone number belongs to the account below. Confirm to link WeChat and sign in, keeping your membership and data.', zh: '此手机号已绑定下方账号。确认后绑定微信并登录，保留原会员和数据。' }),
     cancelLabel: tr({ en: 'Cancel', zh: '取消' }),
+    backToChoiceLabel: tr({ en: 'Back to account choice', zh: '返回上一步' }),
     clearCodeLabel: tr({ en: 'Clear sign-in code', zh: '清除登录码' }),
     linkCodeLabel: tr({ en: 'Enter 6-digit sign-in code', zh: '输入 6 位登录码' }),
     linkCodeHint: tr({ en: 'Verify your existing account to get a six-digit sign-in code, then enter it here.', zh: '验证原账号后获取 6 位登录码，然后在这里输入。' }),
@@ -844,7 +845,12 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
 
   cancelIdentityChoice() {
     if (this.data.loginBusy) return;
-    clearPendingIdentity(this as unknown as AccountPageInstance);
+    const page = this as unknown as AccountPageInstance;
+    if (this.data.accountLinkCodeMode) {
+      if (currentPendingIdentity(page)) this.setData({ ...EMPTY_LINK_CODE, accountLinkCodeMode: false, loginError: '' });
+      return;
+    }
+    clearPendingIdentity(page);
     this.setData({ loginError: '' });
   },
 

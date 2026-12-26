@@ -10,7 +10,7 @@ import { AccountChoiceRequired, clearIdentityChoice, getIdentityChoice, remember
 const mocks = vi.hoisted(() => ({ loginWca: vi.fn(), linkWca: vi.fn(), getSessionToken: vi.fn(), applySession: vi.fn(), markPostLoginRedirect: vi.fn(), replace: vi.fn() }));
 vi.mock('@/lib/account-api', () => ({ loginWca: mocks.loginWca, linkWca: mocks.linkWca }));
 vi.mock('@/lib/auth-store', () => ({ applySession: mocks.applySession, getAuthUser: () => ({ uid: 42 }), getRolePreview: () => null, getSessionToken: mocks.getSessionToken, markPostLoginRedirect: mocks.markPostLoginRedirect }));
-vi.mock('@/components/AppLink', () => ({ default: ({ children }: { children: React.ReactNode }) => createElement('a', { href: '/account' }, children) }));
+vi.mock('@/components/AppLink', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => createElement('a', { href }, children) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));
 let root: Root; let host: HTMLDivElement;
@@ -65,6 +65,18 @@ describe('WCA canonical-only first identity callback', () => {
       expect(host.textContent).toContain('Link failed: No WCA ID');
       expect(host.querySelector('a')?.getAttribute('href')).toBe('/account');
     } else expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/account?auth=mobile&next=original', undefined);
+  });
+
+  it.each(['csrf', 'other'])('offers a return to the original App link only on matching cancellation (%s)', async state => {
+    sessionStorage.setItem('wca_oauth_intent', 'link');
+    sessionStorage.setItem('wca_link_uid', '42');
+    sessionStorage.setItem('wca_return_url', '/zh/account?view=signin&link_provider=wca&expected_uid=42');
+    window.history.replaceState({}, '', '/auth/callback#error=access_denied&state=' + state);
+    await render();
+    expect(host.querySelector('a')?.getAttribute('href')).toBe(state === 'csrf'
+      ? '/account?view=signin&link_provider=wca&expected_uid=42' : '/account');
+    expect(mocks.linkWca).not.toHaveBeenCalled();
+    expect(mocks.applySession).not.toHaveBeenCalled();
   });
 
   it('rejects a WCA binding after switching the browser account', async () => {

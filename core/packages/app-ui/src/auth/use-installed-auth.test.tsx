@@ -176,6 +176,7 @@ describe('useInstalledAuth', () => {
     function Harness() {
       const auth = useInstalledAuth('en', port);
       return <AccountHome auth={auth} language="en" page="home" onNavigate={() => {}}
+        choiceBack={{ current: null }} onLinkWca={async () => {}}
         onSettings={() => {}} onLogout={() => {}} openPolicy={() => {}} />;
     }
     await act(async () => root.render(<Harness />));

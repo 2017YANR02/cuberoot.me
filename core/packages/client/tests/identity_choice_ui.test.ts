@@ -135,11 +135,36 @@ describe('one canonical first-identity choice UI', () => {
   ] as const)('shows the two concise choices in %s without an automatic mutation', async (language, title, existing, create) => {
     mocks.language = language; await render();
     expect(host.querySelector('h2')?.textContent).toBe(title);
-    expect(button(existing)).toBeDefined(); expect(button(create)).toBeDefined();
+    expect(button(create).classList.contains('auth-primary')).toBe(true);
+    expect(button(existing).classList.contains('auth-textbtn')).toBe(true);
+    expect(button(create).compareDocumentPosition(button(existing)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(mocks.completeIdentityChoice).not.toHaveBeenCalled();
+  });
+  it('keeps the original account prominent when returning from an app linking request', async () => {
+    clearIdentityChoice();
+    await rememberIdentityChoice(new AccountChoiceRequired({ ticket, provider: 'email', expiresInSeconds: 900 }),
+      '/zh/account?view=signin&link_provider=wca&expected_uid=42');
+    await render();
+    expect(button('Sign in to an existing account').classList.contains('auth-primary')).toBe(true);
+    expect(host.textContent).not.toContain('Create a new account');
+    await act(async () => button('Sign in to an existing account').click());
+    expect(getIdentityChoice()).toBeNull();
+    expect(mocks.completeIdentityChoice).not.toHaveBeenCalled();
+  });
+  it('goes back without renewing verification, then lets the user cancel the original choice', async () => {
+    await render();
+    const original = getIdentityChoice()!;
+    await act(async () => button('Sign in to an existing account').click());
+    await act(async () => button('Back to account choice').click());
+    expect(getIdentityChoice()).toMatchObject({ stage: 'choose', ticket: original.ticket, expiresAt: original.expiresAt });
+    expect(button('Create a new account').classList.contains('auth-primary')).toBe(true);
+    await act(async () => button('Cancel').click());
+    expect(getIdentityChoice()).toBeNull();
     expect(mocks.completeIdentityChoice).not.toHaveBeenCalled();
   });
   it('requires two explicit clicks even when a browser account is already signed in', async () => {
     mocks.user = { uid: 42, name: 'Existing' }; await render();
+    expect(button('Sign in to an existing account').classList.contains('auth-primary')).toBe(true);
     await act(async () => button('Sign in to an existing account').click());
     expect(host.textContent).toContain('Existing ID 42');
     expect(mocks.completeIdentityChoice).not.toHaveBeenCalled();

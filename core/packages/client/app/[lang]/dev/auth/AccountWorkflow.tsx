@@ -13,14 +13,14 @@ export default function AccountWorkflow() {
       ],
       branches: [
         { icon: CircleUserRound, title: t('已有对应账号', 'Recognized identity'), description: t('直接进入原账号，继续使用已有资料。', 'Sign in to the existing account and keep using its data.') },
-        { icon: UserPlus, title: t('首次使用这个登录方式', 'New sign-in method'), description: t('先确认是否已有 CubeRoot 账号，再验证并绑定旧账号，或同意协议后创建新账号。', 'Confirm whether you already have a CubeRoot account. Verify and link the existing one, or agree to the policies to create an account.') },
+        { icon: UserPlus, title: t('首次使用这个登录方式', 'New sign-in method'), description: t('同意协议后创建新账号，或登录已有账号再确认绑定。选错时可返回上一步。', 'Accept the policies and create an account, or sign in to an existing one and confirm linking. You can go back if you chose the wrong option.') },
       ] as const,
     },
     {
       id: 'linking', icon: Link2, label: t('绑定与解绑', 'Link & unlink'),
       title: t('同一个账号可以有多个登录方式', 'One account can have several sign-in methods'),
       steps: [
-        { icon: CircleUserRound, title: t('打开账号与安全', 'Open Account & security'), description: t('先登录要继续使用的账号。', 'Sign in to the account you want to keep using.') },
+        { icon: CircleUserRound, title: t('打开账号与安全', 'Open Account & security'), description: t('登录要保留的账号。绑定 WCA 也可以从「我的」直接进入。', 'Sign in to the account you want to keep. You can also link WCA directly from My account.') },
         { icon: KeyRound, title: t('验证新的登录方式', 'Verify the new method'), description: t('核验邮箱、手机或第三方身份的归属。', 'Verify control of the email address, phone number, or provider identity.') },
         { icon: Link2, title: t('绑定到当前账号', 'Link to this account'), description: t('绑定成功后，可以用新方式登录并访问原有数据。', 'The new method signs in to the same account and its existing data.') },
       ],

@@ -13,7 +13,7 @@ function PolicyLinks() {
   </>;
 }
 
-export default function RegistrationConsent({ busy, onCreate }: { busy: boolean; onCreate: (accepted: true) => void }) {
+export default function RegistrationConsent({ busy, onCreate, secondary }: { busy: boolean; onCreate: (accepted: true) => void; secondary?: boolean }) {
   const t = useT();
-  return <SharedRegistrationConsent busy={busy} onCreate={onCreate} links={<PolicyLinks />} t={t} />;
+  return <SharedRegistrationConsent busy={busy} onCreate={onCreate} secondary={secondary} links={<PolicyLinks />} t={t} />;
 }

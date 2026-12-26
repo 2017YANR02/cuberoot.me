@@ -7,7 +7,7 @@ export function accountChoiceCopy(provider: PendingIdentity['provider'], t: Acco
   const name = provider === 'email' ? t('邮箱', 'email')
     : provider === 'phone' ? t('手机号', 'phone number') : t(label.zh, label.en);
   return {
-    keepAccount: t('保留原账号的 Pro 和资料。', 'Keep your existing Pro access and profile.'),
+    keepAccount: t('这个登录方式还未绑定账号。登录已有账号可保留 Pro 和资料。', 'This sign-in method is not linked yet. Sign in to keep your Pro access and profile.'),
     verify: t(`请用原来的登录方式验证账号，再绑定${name}。不会创建新账号。`,
       `Sign in with a method already linked to your account, then link ${name}. No new account will be created.`),
     title: t(`绑定 ${name}`, `Link ${name}`),

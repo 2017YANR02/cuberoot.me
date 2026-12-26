@@ -15,5 +15,20 @@ export const ACCOUNT_LOCATION_CHANGED = 'cuberoot:account-location-changed';
 export async function fetchAccountRegions(countryIso2: string, signal?: AbortSignal): Promise<AccountRegion[]> {
   const response = await fetch(`/account-locations/${countryIso2}.json?v=6`, { cache: 'force-cache', signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
+  // A missing static file can return a successful JSON fallback. Keep a bad
+  // catalog in the location field's error state, away from the account editor.
+  const regions: unknown = await response.json();
+  if (!Array.isArray(regions) || !regions.every(isAccountRegion)) throw new Error('Invalid account regions');
+  return regions;
+}
+
+function isAccountRegion(value: unknown): value is AccountRegion {
+  if (!value || typeof value !== 'object') return false;
+  const region = value as Partial<AccountRegion>;
+  return typeof region.code === 'string' && typeof region.name === 'string'
+    && (region.nameZh === undefined || typeof region.nameZh === 'string')
+    && Array.isArray(region.cities) && region.cities.every(city => typeof city === 'string')
+    && [region.cityNamesZh, region.legacyCityNamesZh].every(labels => labels === undefined
+      || (labels !== null && typeof labels === 'object' && !Array.isArray(labels)
+        && Object.values(labels).every(label => typeof label === 'string')));
 }

@@ -45,7 +45,7 @@
     <button wx:if="{{wechatPhoneSupported}}" class="primary-button account-primary-button" open-type="getRealtimePhoneNumber" bindtap="beginPhoneAuthorization" bindgetrealtimephonenumber="authorizePhone" disabled="{{loginBusy}}" aria-busy="{{loginBusy}}" hover-class="press-feedback">{{loginBusy ? copy.signingInLabel : copy.phoneAuthorize}}</button>
     <button class="text-button account-create-button" disabled="{{loginBusy}}" hover-class="press-feedback" bindtap="linkExistingAccount">{{copy.phoneOtherLogin}}</button>
     <button class="text-button account-create-button" disabled="{{loginBusy}}" hover-class="press-feedback" bindtap="openPolicy">{{copy.privacyLabel}}</button>
-    <button class="text-button account-create-button" disabled="{{loginBusy}}" hover-class="press-feedback" bindtap="cancelIdentityChoice">{{copy.cancelLabel}}</button>
+    <button class="text-button account-create-button" disabled="{{loginBusy}}" hover-class="press-feedback" bindtap="cancelIdentityChoice">{{accountLinkCodeMode ? copy.backToChoiceLabel : copy.cancelLabel}}</button>
   </view>
   <button
     wx:elif="{{!loginStorageUnavailable && !accountLinkRequired}}"
@@ -80,22 +80,24 @@
         <button class="primary-button account-primary-button account-link-continue-button" disabled="{{loginBusy || !accountLinkCode}}" aria-busy="{{loginBusy}}" hover-class="press-feedback" bindtap="previewLinkCode">{{copy.previewLinkCodeLabel}}</button>
       </block>
     </block>
-    <button wx:else
-      class="primary-button account-primary-button"
-      aria-label="{{copy.linkExistingAccountLabel}}"
-      disabled="{{loginBusy || (requiresAgreement && !agreementAccepted)}}"
-      hover-class="press-feedback"
-      bindtap="linkExistingAccount"
-    >{{copy.linkExistingAccountLabel}}</button>
-    <button
-      wx:if="{{accountCanCreate && !accountLinkCodeMode && !phoneAccountFound && !existingOnly}}"
-      class="text-button account-create-button"
-      aria-label="{{copy.createAccountLabel}}"
-      disabled="{{loginBusy || (requiresAgreement && !agreementAccepted)}}"
-      hover-class="press-feedback"
-      bindtap="createAccount"
-    >{{copy.createAccountLabel}}</button>
-    <button class="text-button account-create-button" disabled="{{loginBusy}}" hover-class="press-feedback" bindtap="cancelIdentityChoice">{{copy.cancelLabel}}</button>
+    <block wx:else>
+      <button
+        wx:if="{{accountCanCreate && !existingOnly}}"
+        class="primary-button account-primary-button"
+        aria-label="{{copy.createAccountLabel}}"
+        disabled="{{loginBusy || (requiresAgreement && !agreementAccepted)}}"
+        hover-class="press-feedback"
+        bindtap="createAccount"
+      >{{copy.createAccountLabel}}</button>
+      <button
+        class="{{accountCanCreate && !existingOnly ? 'text-button account-create-button' : 'primary-button account-primary-button'}}"
+        aria-label="{{copy.linkExistingAccountLabel}}"
+        disabled="{{loginBusy || (requiresAgreement && !agreementAccepted)}}"
+        hover-class="press-feedback"
+        bindtap="linkExistingAccount"
+      >{{copy.linkExistingAccountLabel}}</button>
+    </block>
+    <button class="text-button account-create-button" disabled="{{loginBusy}}" hover-class="press-feedback" bindtap="cancelIdentityChoice">{{accountLinkCodeMode ? copy.backToChoiceLabel : copy.cancelLabel}}</button>
   </view>
   <button
     wx:elif="{{loginStorageUnavailable}}"

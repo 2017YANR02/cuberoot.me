@@ -8,6 +8,7 @@
 // guard-registry: tracked at /dev/guards (app/[lang]/dev/guards/_guards.ts)
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { fetchAccountRegions } from '@/lib/account-locations';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { workspaceFixturePath } from './workspace-fixture-path';
@@ -215,5 +216,21 @@ describe('markWcaLinkPrompt / takeWcaLinkPrompt', () => {
     g.sessionStorage = makeThrowingSessionStorage();
     expect(() => markWcaLinkPrompt()).not.toThrow();
     expect(takeWcaLinkPrompt()).toBe(false);
+  });
+});
+
+describe('WCA profile location data after linking', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('keeps malformed catalogs out of the account editor', async () => {
+    const catalog = vi.fn();
+    vi.stubGlobal('fetch', catalog);
+    for (const data of [{}, [null], [{ code: 'SH', name: 'Shanghai', cities: {} }]]) {
+      catalog.mockResolvedValueOnce(Response.json(data));
+      await expect(fetchAccountRegions('CN')).rejects.toThrow('Invalid account regions');
+    }
+    const regions = JSON.parse(readFileSync(join(CLIENT, 'public/account-locations/CN.json'), 'utf8'));
+    catalog.mockResolvedValueOnce(Response.json(regions));
+    await expect(fetchAccountRegions('CN')).resolves.toEqual(regions);
   });
 });

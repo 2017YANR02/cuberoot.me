@@ -882,10 +882,10 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
    * 一遍会很烦,用 WCA 注册的人本来就有。问不问都不拦路:引导那步随时可跳过。
    */
   const settle = useCallback((info?: SignedIn) => {
-    if (mobileAuth || assistantAuthContinuation.matches(next.current)) { leave(); return; }
+    if (linkProvider || assistantAuthContinuation.matches(next.current)) { leave(); return; }
     if (info?.isNew && !info.hasWca) { setMode('onboard'); return; }
     leave();
-  }, [leave, mobileAuth]);
+  }, [leave, linkProvider]);
 
   // 只在挂载时判一次。**不能**改成盯着 user 变化自动跳:忘记密码流在验证码通过时就已经登录,
   // 但人还得留在表单里设新密码 —— 一盯 user 就会把那一步抽走。何时算完成由表单的 onDone 说了算。
@@ -920,7 +920,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
         takeWcaLinkPrompt();
         leave(); return;
       }
-      if (takeWcaLinkPrompt() && !u.wcaId) {
+      if (takeWcaLinkPrompt() && !u.wcaId && !linkProvider) {
         setMode('onboard');
         return;
       }
@@ -963,7 +963,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
     ] : [
       {
         key: 'link-wca',
-        href: accountHref('signin'),
+        ...(accountFrame ? { href: accountHref('signin') } : { onClick: () => setMode('onboard') }),
         icon: <img src="/icons/wca.svg" alt="" width={22} height={22} className="account-card-icon" />,
         title: tr({ zh: '绑定 WCA 账号', en: 'Link your WCA account' }),
         desc: tr({ zh: '把比赛成绩、个人纪录和复盘接进来', en: 'Bring your results, records and reconstructions here' }),
@@ -1048,12 +1048,13 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
         if (/^\/(zh\/)?account$/.test(original.pathname) || (/^\/(zh\/)?chat$/.test(original.pathname) && original.searchParams.get('settings') === 'account')) {
           next.current = safeNext(new URLSearchParams(original.hash.slice(1)).get('next')) ?? safeNext(original.searchParams.get('next'));
         } else next.current = returnPath;
-        if (original.searchParams.get('auth') === 'mobile') { leave(); return; }
+        // The browser can also be the App's registration surface. Keep the
+        // original mobile continuation for both Skip and the WCA callback.
         settle(info);
       }} /> : mode === 'login' ? (
         <div data-mobile-auth-entry>
-          {linkProvider ? <p>{t('请先在浏览器中登录与 App 相同的账号，再选择要绑定的登录方式。', 'Sign in to the same account as your app in this browser, then choose the sign-in method to link.')}</p> : null}
-          <LoginForm firstPartyOnly={mobileAuth && !mobileAuthProvider}
+          {linkProvider ? <p>{t('请用 App 中已有的登录方式登录同一账号，再确认绑定。', 'Use an existing sign-in method for your app account, then confirm linking.')}</p> : null}
+          <LoginForm existingOnly={!!linkProvider} firstPartyOnly={mobileAuth && !mobileAuthProvider}
             autoStartProvider={mobileAuth && !linkProvider ? mobileAuthProvider : null}
             onDone={settle} />
         </div>
@@ -1092,7 +1093,17 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
             {view !== 'signin' && <PetAccountCard />}
           </div>
 
-          {view === 'signin' ? (
+          {view === 'signin' && linkProvider ? (
+            <section className="account-creds">
+              <AccountPanel key={user?.uid} expectedLinkUid={expectedLinkUid} requestedProvider={linkProvider} />
+              {expectedLinkUid && expectedLinkUid !== user?.uid ? <>
+                {signOutDialog}
+                <button type="button" className="account-logout" onClick={requestSignOut}>
+                  <LogOut size={14} />{t('退出并更换账号', 'Sign out and switch accounts')}
+                </button>
+              </> : null}
+            </section>
+          ) : view === 'signin' ? (
             <div className="account-settings-layout">
               <div className="account-settings-profile">
                 <AccountProfileSections />
@@ -1111,10 +1122,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
               </div>
               <section className="account-creds">
               <h2 className="account-creds-title">{t('登录方式', 'Sign-in methods')}</h2>
-              <AccountPanel
-                expectedLinkUid={linkProvider ? expectedLinkUid : undefined} requestedProvider={linkProvider}
-                miniProgramLogin={miniProgramAction === 'login'}
-              />
+              <AccountPanel miniProgramLogin={miniProgramAction === 'login'} />
               {/* 清掉 ?view= —— 否则重新登录后会莫名其妙落在登录方式视图 */}
               {signOutDialog}
               <button type="button" className="account-logout" onClick={requestSignOut}>

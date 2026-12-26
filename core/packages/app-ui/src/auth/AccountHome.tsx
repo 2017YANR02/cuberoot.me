@@ -1,7 +1,7 @@
 import { sessionAvatarUrl } from '@cuberoot/shared/account-avatar';
 import { useTimerHaptic } from '@cuberoot/timer-ui';
 import { Bell, ChevronLeft, ChevronRight, LogOut, Settings, Shield, UserRound } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { COPY, type SupportedLanguage } from '../copy';
 import { mobileApiUrl } from '../data/api-url';
 import type { InstalledAppAuth, InstalledNativeAuth, InstalledNativePlatform } from '../platform';
@@ -9,6 +9,8 @@ import { AccountMembershipLabel, type AccountMembership } from './AccountMembers
 import type { AccountTranslate } from './credential-forms';
 import { GuestCompetitionPreferences } from './GuestCompetitionPreferences';
 import { InstalledSignIn } from './InstalledSignIn';
+import { providerGlyphs } from './provider-glyphs';
+import { WcaLinkOffer } from './WcaLinkOffer';
 import './credential-forms.css';
 import './account-home.css';
 
@@ -21,11 +23,13 @@ export function AccountBack({ language, onBack, label }: { language: SupportedLa
     type="button" onClick={() => { haptic('selection'); onBack(); }}><ChevronLeft aria-hidden="true" size={22} /></button>;
 }
 
-export function AccountHome({ auth, language, page, onNavigate, onSettings, onLogout, openPolicy, nativePlatform, nativeAuth }: {
+export function AccountHome({ auth, language, page, onNavigate, choiceBack, onLinkWca, onSettings, onLogout, openPolicy, nativePlatform, nativeAuth }: {
   auth: InstalledAppAuth;
   language: SupportedLanguage;
   page: LocalAccountPage;
   onNavigate: (page: AccountPage) => void;
+  choiceBack: RefObject<(() => void) | null>;
+  onLinkWca: (uid: number) => Promise<void>;
   onSettings: () => void;
   onLogout: () => void;
   openPolicy: (policy: 'terms' | 'privacy') => void;
@@ -36,6 +40,41 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
   const haptic = useTimerHaptic();
   const session = auth.session;
   const user = session?.user;
+  const [welcomeUid, setWelcomeUid] = useState<number>();
+  const [link, setLink] = useState<{ uid: number; status: 'opening' | 'waiting' | 'error' }>();
+  const unlinkedUid = !user?.wcaId ? user?.uid : undefined;
+  const offer = !!unlinkedUid && welcomeUid === unlinkedUid;
+  const linkStatus = link && link.uid === unlinkedUid ? link.status : undefined;
+  useEffect(() => {
+    if (welcomeUid && welcomeUid !== unlinkedUid) setWelcomeUid(undefined);
+    if (link && link.uid !== unlinkedUid) setLink(undefined);
+  }, [link, welcomeUid, unlinkedUid]);
+  useEffect(() => {
+    if (linkStatus !== 'waiting') return;
+    const refresh = () => {
+      if (!document.hidden) void auth.refreshAccountSession().catch(() => undefined);
+    };
+    window.addEventListener('focus', refresh);
+    window.addEventListener('pageshow', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('pageshow', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [auth.refreshAccountSession, linkStatus, unlinkedUid]);
+  const linkWca = async () => {
+    if (!unlinkedUid || linkStatus === 'opening') return;
+    const uid = unlinkedUid;
+    setLink({ uid, status: 'opening' });
+    try {
+      await onLinkWca(uid);
+      setWelcomeUid(undefined);
+      setLink({ uid, status: 'waiting' });
+    } catch {
+      setLink({ uid, status: 'error' });
+    }
+  };
   const avatarUrl = sessionAvatarUrl(user, 'https://cuberoot.me', false);
   const settingsAction = <AccountAction icon={<Settings />} label={t('设置', 'Settings')} onClick={onSettings} />;
   const announcementsAction = <AccountAction icon={<Bell />} label={COPY[language].competitionAnnouncements}
@@ -48,11 +87,15 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
     return <section className="installed-account" aria-label={title}>
       <div className="installed-account-content">
         <header className="installed-account-header">
-          <AccountBack language={language} label={recovering ? t('返回登录', 'Back to sign-in') : undefined} onBack={() => onNavigate(recovering ? 'sign-in' : 'home')} />
+          <AccountBack language={language} label={recovering ? t('返回登录', 'Back to sign-in') : undefined} onBack={() => {
+            if (page === 'sign-in' && choiceBack.current) choiceBack.current();
+            else onNavigate(recovering ? 'sign-in' : 'home');
+          }} />
           <h1>{title}</h1>
         </header>
         {guestAnnouncements ? <GuestCompetitionPreferences language={language} />
-          : <InstalledSignIn recovering={recovering} onRecoveryChange={open => onNavigate(open ? 'recover-password' : 'sign-in')} auth={auth} language={language} onClose={() => onNavigate('home')} openPolicy={openPolicy} nativePlatform={nativePlatform} nativeAuth={nativeAuth} />}
+          : <InstalledSignIn recovering={recovering} onRecoveryChange={open => onNavigate(open ? 'recover-password' : 'sign-in')} auth={auth} language={language} choiceBack={choiceBack}
+            onClose={uid => { setWelcomeUid(uid); onNavigate('home'); }} openPolicy={openPolicy} nativePlatform={nativePlatform} nativeAuth={nativeAuth} />}
       </div>
     </section>;
   }
@@ -95,9 +138,21 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
               </button>
             </div>
           )}
+        {offer && <div className="installed-account-status-card" data-site-surface="panel">
+          <WcaLinkOffer t={t} onLink={linkWca} onSkip={() => { setWelcomeUid(undefined); setLink(undefined); }} busy={linkStatus === 'opening'} />
+        </div>}
+        {linkStatus === 'error' && <p className="auth-error" role="alert">{t('无法打开浏览器，请重试。', 'Could not open your browser. Please try again.')}</p>}
+        {linkStatus === 'waiting' && <p className="auth-hint" role="status">
+          {t('请在浏览器中完成绑定。', 'Finish linking in your browser.')}
+          <button className="auth-textbtn" type="button" onClick={() => void auth.refreshAccountSession().catch(() => undefined)}>
+            {t('刷新绑定状态', 'Refresh link status')}
+          </button>
+        </p>}
         <div className="installed-account-actions" data-site-surface="panel">
           {user && <>
             <AccountAction icon={<UserRound />} label={t('我的空间', 'My space')} onClick={() => onNavigate('profile')} />
+            {unlinkedUid && !offer && <AccountAction icon={<providerGlyphs.wca size={20} />} label={t('绑定 WCA 账号', 'Link WCA account')}
+              onClick={linkWca} disabled={auth.busy || linkStatus === 'opening'} />}
             <AccountAction icon={<Shield />} label={t('账号与安全', 'Account & security')} onClick={() => onNavigate('security')} />
             <AccountAction icon={<Bell />} label={t('消息', 'Notifications')} onClick={() => onNavigate('notifications')} />
           </>}

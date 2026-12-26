@@ -91,14 +91,15 @@ export default function AuthFlowPage() {
       <AccountChapter id="signin" title={t('登录与注册', 'Sign in and register')} summary={t('复用已有账号，或确认后创建新账号。', 'Reuse your existing account or confirm that you want a new one.')}>
         <ol>
           <li>{t('选择当前平台提供的登录方式，完成验证码、密码或第三方授权。', 'Choose an available sign-in method and complete code, password, or provider verification.')}</li>
-          <li id="existing-account">{t('首次使用这个登录方式时，如果你已有 CubeRoot 账号，选择已有账号并验证原身份，再确认绑定。', 'If this is your first time using the method and you already have a CubeRoot account, choose the existing-account option, verify it, then confirm linking.')}</li>
+          <li id="existing-account">{t('首次使用这个登录方式时，如果你已有 CubeRoot 账号，选择「登录已有账号」并验证原身份，再确认绑定。误选时，在验证原账号前点「返回上一步」即可重新选择。', 'If this is your first time using the method and you already have a CubeRoot account, choose the existing-account option, verify it, then confirm linking. To change your choice, go back before verifying that account.')}</li>
           <li>{t('需要新账号时，阅读并同意用户协议与隐私政策，再确认创建。', 'To create an account, read and agree to the User Agreement and Privacy Policy, then confirm creation.')}</li>
         </ol>
+        <p>{t('在网站或 App 注册后，如果已有 WCA ID，可以按提示绑定。也可以先跳过，以后在「我的」选择「绑定 WCA 账号」。', 'After signing up on the website or in the app, you can link your WCA ID or skip this step. To link later, open My account and select Link WCA account.')}</p>
         <p>{t('忘记密码时，选择「忘记密码」，用已绑定的邮箱或手机号验证后设置新密码。', 'If you forget your password, select Forgot password and verify a linked email address or phone number before setting a new one.')}</p>
       </AccountChapter>
 
       <AccountChapter id="linking" title={t('绑定与解绑', 'Link and unlink')} summary={t('给当前账号增减登录方式。', 'Add or remove sign-in methods on your current account.')}>
-        <p>{t('在「账号与安全」打开「登录方式」，选择需要绑定的方式。若打开浏览器，请先确认登录的账号与 App 一致，再点击绑定。验证完成后，新方式和原有方式都会登录到同一个账号。', 'In Account & security, open Sign-in methods and choose a method to link. If a browser opens, sign in to the same account as in the app and select Link. After verification, the new and existing methods sign in to the same account.')}</p>
+        <p>{t('在「账号与安全」打开「登录方式」，选择需要绑定的方式。若打开浏览器，请登录与 App 相同的账号，核对后确认绑定。看到「WCA 已绑定」后返回 App，若尚未显示 WCA ID，可点「刷新绑定状态」。验证完成后，新方式和原有方式都会登录到同一个账号。', 'In Account & security, open Sign-in methods and choose a method to link. If a browser opens, sign in to the same account as in the app and confirm linking. When you see “WCA linked”, return to the app. If your WCA ID is missing, select Refresh link status. After verification, the new and existing methods sign in to the same account.')}</p>
         <ul>
           <li>{t('只剩一个登录方式时，先添加其他方式，再解绑旧方式。', 'If only one sign-in method remains, add another before removing it.')}</li>
           <li>{t('如果新身份已属于另一个账号，请先确认两个账号都归你使用，再查看合并条件。', 'If the identity already belongs to another account, verify that both accounts are yours before considering a merge.')}</li>

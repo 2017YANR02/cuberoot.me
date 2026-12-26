@@ -105,6 +105,7 @@ import {
   MOBILE_EMBED_FRAME_NAMES,
   MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES,
   mobileEmbedAuthClearMessage,
+  mobileEmbedAccountManageMessage,
   mobileEmbedAccountManageResultMessage,
   mobileEmbedBackMessage,
   mobileEmbedInitMessage,
@@ -604,6 +605,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   // Online drills reuse the authenticated website transport. The timer owns their tab and return stack.
   const view = pageView === 'timer' && onlineExercise ? 'tools' : pageView;
   const [accountPage, setAccountPage] = useState<AccountPage>('home');
+  const accountChoiceBackRef = useRef<(() => void) | null>(null);
   const accountPageRef = useRef<AccountPage>('home');
   const [accountFramePage, setAccountFramePage] = useState<AccountDetailPage>('profile');
   const [inboxEntry, setInboxEntry] = useState('/notifications');
@@ -982,6 +984,18 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const activeAuthSession = wcaAutoMarkLiveSession(auth.session, auth.busy);
   const authSessionRef = useRef(auth.session);
   authSessionRef.current = activeAuthSession;
+  const openAccountLink = useCallback(async (request: Parameters<typeof openInstalledAccountManagement>[0]) => {
+    if (accountManagementRequestRef.current) throw new Error('account management busy');
+    accountManagementRequestRef.current = request.requestId;
+    try {
+      await openInstalledAccountManagement(request, accountUrl(accountEntryLocale), {
+        currentSession: () => authSessionRef.current,
+        openExternal: href => host.openExternal(href),
+      });
+    } finally {
+      accountManagementRequestRef.current = null;
+    }
+  }, [accountEntryLocale, host]);
   const logoutEverywhereRef = useRef(auth.logout);
   const setBattleSmartCubeHandlers = useCallback((handlers: BattleSmartCubeHandlers | null) => {
     battleSmartCubeHandlersRef.current = handlers;
@@ -3041,14 +3055,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         const reply = (ok: boolean) => accountFrame?.contentWindow?.postMessage(
           mobileEmbedAccountManageResultMessage(ok, management.requestId), accountWebOrigin,
         );
-        if (accountManagementRequestRef.current) { reply(false); return; }
-        accountManagementRequestRef.current = management.requestId;
-        void openInstalledAccountManagement(management, accountUrl(accountEntryLocale), {
-          currentSession: () => authSessionRef.current,
-          openExternal: (href) => host.openExternal(href),
-        }).then(() => reply(true)).catch(() => reply(false)).finally(() => {
-          accountManagementRequestRef.current = null;
-        });
+        void openAccountLink(management).then(() => reply(true)).catch(() => reply(false));
         return;
       }
 
@@ -3273,7 +3280,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     openedWebViews.tools,
     openedWebViews.competition,
     clearWebSurfaceHandshake,
-    accountEntryLocale,
+    openAccountLink,
     accountEntryUrl,
     accountWebOrigin,
     auth.login,
@@ -3373,6 +3380,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (toolsBlePickerRef.current) { toolsBlePickerRef.current.cancel(); return; }
       const current = viewRef.current;
       if (current === 'account' && accountPageRef.current !== 'home' && webDepthRef.current.account === 0) {
+        if (accountPageRef.current === 'sign-in' && accountChoiceBackRef.current) {
+          accountChoiceBackRef.current();
+          return;
+        }
         navigateAccount(accountPageRef.current === 'recover-password' ? 'sign-in' : 'home');
         return;
       }
@@ -6921,6 +6932,8 @@ children: <>
         {view === 'account' && !isAccountDetailsPage(accountPage) && (
           <div style={{ '--account-nav-clearance': `${embeddedBottom}px` } as CSSProperties}>
             <AccountHome auth={auth} language={language} page={accountPage} onNavigate={navigateAccount}
+              choiceBack={accountChoiceBackRef}
+              onLinkWca={uid => openAccountLink(mobileEmbedAccountManageMessage(uid, 'account-home-wca', 'wca'))}
               onSettings={openAppAppearance} onLogout={requestSignOut}
               nativePlatform={host.nativePlatform} nativeAuth={host.nativeAuth}
               openPolicy={(policy) => void host.openExternal(siteRouteUrl(language, `/${policy}`)).catch(() => announce(copy.actionFailed))} />

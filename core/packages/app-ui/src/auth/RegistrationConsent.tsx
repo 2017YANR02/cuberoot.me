@@ -2,9 +2,10 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { useModalBackdrop } from '@cuberoot/timer-ui/modal-dismiss';
 import type { AccountTranslate } from './credential-forms';
 
-export function RegistrationConsent({ busy, onCreate, links, t }: {
+export function RegistrationConsent({ busy, onCreate, links, t, secondary = false }: {
   busy: boolean; onCreate: (accepted: true) => void; links: ReactNode;
   t: AccountTranslate;
+  secondary?: boolean;
 }) {
   const [accepted, setAccepted] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -21,7 +22,7 @@ export function RegistrationConsent({ busy, onCreate, links, t }: {
       </label>
       <span>{links}</span>
     </div>
-    <button type="button" className="auth-textbtn" disabled={busy}
+    <button type="button" className={secondary ? 'auth-textbtn' : 'auth-primary'} disabled={busy}
       onClick={() => accepted ? onCreate(accepted) : dialog.current?.showModal()}>
       {t('创建新账号', 'Create a new account')}
     </button>

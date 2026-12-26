@@ -13,7 +13,7 @@ import '@cuberoot/timer-ui/compact-select.css';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { Copy, Loader2, Mail, Smartphone, KeyRound, Merge } from '@app-foundation/icons/lucide';
-import { providerGlyphs } from '@cuberoot/app-ui/account-forms';
+import { providerGlyphs, WcaLinkOffer } from '@cuberoot/app-ui/account-forms';
 import { primaryHandle, visibleAccountIdentities, ACCOUNT_PROVIDER_LABELS as PROVIDER_LABEL } from '@cuberoot/shared/account';
 import type { MobileAuthProvider } from '@cuberoot/shared/auth/web-session';
 import AppLink from '@/components/AppLink';
@@ -229,7 +229,7 @@ function RemovePasswordForm({ username, needCurrent, onDone, onCancel }: {
  * 登录 / 注册表单。`onDone(info)` 在拿到会话后触发 —— 账户设置用它决定去哪:新注册且没绑 WCA
  * 的先做一步引导,否则回跳 ?next=。
  */
-export function LoginForm(props: { firstPartyOnly?: boolean; autoStartProvider?: MobileAuthProvider | null; onDone: OnSignedIn }) {
+export function LoginForm(props: { existingOnly?: boolean; firstPartyOnly?: boolean; autoStartProvider?: MobileAuthProvider | null; onDone: OnSignedIn }) {
   const pending = useIdentityChoice();
   return pending ? <IdentityChoicePanel pending={pending} firstPartyOnly={props.firstPartyOnly} onDone={props.onDone} /> : <LoginFormFields {...props} />;
 }
@@ -246,8 +246,14 @@ export function IdentityChoicePanel({ pending, firstPartyOnly = false, onDone, o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const request = useRef<AbortController | null>(null);
+  const canReturn = pending.stage === 'authenticate' && !user?.uid;
   const cancel = () => {
     request.current?.abort();
+    if (canReturn) {
+      setError('');
+      updateIdentityChoice(pending.ticket, { stage: 'choose', expectedUid: undefined, otherIdentityRejected: false });
+      return;
+    }
     clearIdentityChoice(pending.ticket);
     onCancel?.();
   };
@@ -286,12 +292,24 @@ export function IdentityChoicePanel({ pending, firstPartyOnly = false, onDone, o
   };
   const matches = !!pending.expectedUid && user?.uid === pending.expectedUid;
   const choiceCopy = accountChoiceCopy(pending.provider, t);
+  // The original URL survives OAuth redirects. An App linking request already
+  // has an account to keep, even when this browser has no session yet.
+  const params = new URL(pending.returnPath, 'https://account.invalid').searchParams;
+  const appLink = params.has('link_provider') && params.has('expected_uid');
+  if (appLink) return <div className="auth-flow">
+    <p role="alert" className="auth-error">{t('这个登录方式未绑定原账号，请使用 App 中已绑定的方式登录。', 'This sign-in method is not linked to your app account. Use one already linked to it.')}</p>
+    <button type="button" className="auth-primary" onClick={cancel}>{t('登录已有账号', 'Sign in to an existing account')}</button>
+  </div>;
+  const existingFirst = !!user?.uid;
+  const registration = <RegistrationConsent key={pending.ticket} busy={busy} secondary={existingFirst}
+    onCreate={accepted => void complete('create', accepted)} />;
   return <div className="auth-flow">
     {pending.stage === 'choose' ? <>
       <h2 className="auth-title">{t('你有 CubeRoot 账号吗？', 'Do you have a CubeRoot account?')}</h2>
       <p className="auth-hint">{choiceCopy.keepAccount}</p>
-      <button type="button" className="auth-primary" disabled={busy} onClick={() => user?.uid ? authenticated() : updateIdentityChoice(pending.ticket, { stage: 'authenticate' })}>{t('登录已有账号', 'Sign in to an existing account')}</button>
-      <RegistrationConsent key={pending.ticket} busy={busy} onCreate={accepted => void complete('create', accepted)} />
+      {!existingFirst && registration}
+      <button type="button" className={existingFirst ? 'auth-primary' : 'auth-textbtn'} disabled={busy} onClick={() => user?.uid ? authenticated() : updateIdentityChoice(pending.ticket, { stage: 'authenticate' })}>{t('登录已有账号', 'Sign in to an existing account')}</button>
+      {existingFirst && registration}
     </> : pending.stage === 'authenticate' ? <>
       <p className="auth-hint">{choiceCopy.verify}</p>
       {pending.otherIdentityRejected && <p className="auth-error" role="alert">{t('这个登录方式尚未绑定账号，请使用原来绑定的方式。', 'This sign-in method is not linked to an account. Use one already linked to your account.')}</p>}
@@ -303,7 +321,9 @@ export function IdentityChoicePanel({ pending, firstPartyOnly = false, onDone, o
       <button type="button" className="auth-textbtn" disabled={busy} onClick={() => updateIdentityChoice(pending.ticket, { stage: 'authenticate', expectedUid: undefined })}>{t('使用其他账号', 'Use another account')}</button>
     </>}
     {error && <p className="auth-error" role="alert">{error}</p>}
-    <button type="button" className="auth-textbtn" disabled={busy} onClick={cancel}>{t('取消', 'Cancel')}</button>
+    <button type="button" className="auth-textbtn" disabled={busy} onClick={cancel}>
+      {canReturn ? t('返回上一步', 'Back to account choice') : t('取消', 'Cancel')}
+    </button>
   </div>;
 }
 
@@ -558,32 +578,12 @@ function startWcaLink(onStorageError: () => void, returnTo?: string): void {
  * 直接问一个术语,他答不上来。
  */
 export function WcaLinkPrompt({ returnTo, onSkip }: { returnTo?: string | null; onSkip: () => void }) {
-  const lang = useLang();
-  const t = (zh: string, en: string) => (lang === 'zh' ? zh : en);
+  const t = useT();
   const [storageError, setStorageError] = useState(false);
-  return (
-    <>
-      <h2 className="auth-title">{t('您是否参加过 WCA 比赛？', 'Have you competed in a WCA competition?')}</h2>
-      <div className="auth-flow">
-        <p className="auth-lead">
-          {t('WCA ID 是参加过 WCA 官方比赛后拿到的编号,形如 ', 'A WCA ID is the number you get after competing in an official WCA competition, like ')}
-          <span className="auth-sample">2016ABCD01</span>
-          {t('。绑定后,你的成绩、个人纪录、比赛历史和复盘会直接出现在这里。', '. Link it and your results, personal records, competition history and reconstructions all show up here.')}
-        </p>
-        <div className="auth-sso-list">
-          <SsoButton
-            icon={<providerGlyphs.wca size={ICON} />}
-            label={t('有,绑定我的 WCA 账号', 'Yes, link my WCA account')}
-            onClick={() => startWcaLink(() => setStorageError(true), returnTo ?? undefined)}
-          />
-        </div>
-        {storageError && <p role="alert" className="auth-error">{authErrorText('session storage failed', t)}</p>}
-        <button type="button" className="auth-textbtn" onClick={onSkip}>
-          {t('我还没有 WCA ID', "I don't have one yet")}
-        </button>
-      </div>
-    </>
-  );
+  return <>
+    <WcaLinkOffer t={t} onSkip={onSkip} onLink={() => startWcaLink(() => setStorageError(true), returnTo ?? undefined)} />
+    {storageError && <p role="alert" className="auth-error">{authErrorText('session storage failed', t)}</p>}
+  </>;
 }
 
 /** Only an authenticated account may issue this short-lived proof; it is never an account lookup. */
@@ -843,6 +843,51 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
       setMergeBusy(false);
     }
   };
+
+  // Browser handoff: read the authenticated account before offering a single explicit action.
+  if (requestedProvider) {
+    if (!expectedLinkUid || linkAccountMismatch) return <p className="auth-error" role="alert">
+      {expectedLinkUid
+        ? t('浏览器账号与 App 不一致，请退出后登录 App 中的同一账号再绑定。', 'This browser account differs from the app. Sign out and sign in to the same account before linking.')
+        : t('绑定请求无效，请返回 App 重新发起。', 'Invalid link request. Start again in the app.')}
+    </p>;
+    if (identityLoadFailed) return <div role="alert">
+      <p className="auth-error">{t('无法读取账号信息，请重试或重新登录。', 'Could not load account details. Retry or sign in again.')}</p>
+      <button type="button" className="auth-textbtn" onClick={() => void reload()}>{t('重试', 'Retry')}</button>
+    </div>;
+    if (!identities) return <div className="auth-loading" role="status"><Loader2 size={ICON} className="auth-spin" /></div>;
+    const label = PROVIDER_LABEL[requestedProvider];
+    const name = t(label.zh, label.en);
+    const linked = identities.find(i => i.provider === requestedProvider);
+    if (linked) return <div className="auth-flow" role="status">
+      <h2 className="auth-title">{t(`${name} 已绑定`, `${name} linked`)}</h2>
+      {requestedProvider === 'wca' && <strong>{linked.providerUid}</strong>}
+      <p className="auth-hint">{t('请返回 CubeRoot App 查看绑定结果。', 'Return to the CubeRoot app to see your linked account.')}</p>
+    </div>;
+    const available = requestedProvider === 'wca' ? avail.wca : requestedProvider === 'google' ? googleOn
+      : availableSocials.some(s => s.key === requestedProvider);
+    const confirm = () => {
+      if (getAuthUser()?.uid !== expectedLinkUid) {
+        setError(t('当前账号已更改，请重新确认。', 'Your account changed. Confirm the account again.'));
+        return;
+      }
+      if (requestedProvider === 'wca') linkWcaStart();
+      else if (requestedProvider === 'google') void linkGoogleStart();
+      else void linkSocialStart(requestedProvider);
+    };
+    return <div className="auth-flow">
+      <p className="auth-hint">{t(`已核对 App 账号。确认后，将为上方账号绑定 ${name}。`, `This account matches your app. Confirm to link ${name} to the account above.`)}</p>
+      {available ? <button type="button" className="auth-primary" data-mobile-account-link={requestedProvider}
+        disabled={linkingGoogle || !!linkingSocial} onClick={confirm}>
+        {t(`确认绑定 ${name}`, `Confirm linking ${name}`)}
+      </button> : providers && <p role="alert" className="auth-error">{t(`${name} 绑定暂不可用，请稍后重试。`, `${name} linking is temporarily unavailable. Try again later.`)}</p>}
+      {error && <p role="alert" className="auth-error">{error}</p>}
+      {linkBrowserUrl && requestedProvider === 'alipay' && <a className="auth-textbtn" href={linkBrowserUrl}>
+        {t('未打开支付宝？使用网页授权', 'Alipay did not open? Continue in the browser')}
+      </a>}
+      {linkingSocial && <button type="button" className="auth-textbtn" onClick={socialRedirect.cancel}>{t('取消等待', 'Cancel waiting')}</button>}
+    </div>;
+  }
 
   return (
     <>

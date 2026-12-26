@@ -183,6 +183,26 @@ describe('canonical Apple login and identity UI', () => {
     expect(mocks.startSocialLogin).not.toHaveBeenCalled();
   });
 
+  it('only shows the requested method and uses the returned identity for link success', async () => {
+    mocks.fetchAuthProviders.mockResolvedValue({ ...providers, wca: true });
+    const show = async (expectedLinkUid: number, key: string) => {
+      await act(async () => root.render(createElement(AccountPanel, { key, requestedProvider: 'wca', expectedLinkUid })));
+    };
+    await show(7, 'mismatch');
+    expect(host.textContent).toContain('differs from the app');
+    expect(host.querySelector('[data-mobile-account-link]')).toBeNull();
+    await show(42, 'match');
+    expect(host.querySelectorAll('[data-mobile-account-link]')).toHaveLength(1);
+    expect(host.querySelector('[data-mobile-account-link="wca"]')).not.toBeNull();
+    expect(host.textContent).not.toContain('Return to the CubeRoot app');
+    mocks.fetchIdentities.mockResolvedValue({ identities: [{ provider: 'wca', providerUid: '2020TEST01' }] });
+    await show(42, 'callback');
+    expect(host.querySelector('[data-mobile-account-link]')).toBeNull();
+    expect(host.textContent).toContain('2020TEST01');
+    expect(host.textContent).toContain('Return to the CubeRoot app');
+    expect(mocks.startSocialLogin).not.toHaveBeenCalled();
+  });
+
   it('requires a real user click after independently authenticating the matching browser account', async () => {
     await act(async () => root.render(createElement(AccountPanel, { expectedLinkUid: 42 })));
     expect(mocks.startSocialLogin).not.toHaveBeenCalled();

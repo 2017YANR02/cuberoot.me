@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { MobileAuthProvider, PendingIdentity, WebSession } from '@cuberoot/shared/auth/web-session';
 import type { SupportedLanguage } from '../copy';
 import type { InstalledAppAuth, InstalledNativeAuth, InstalledNativePlatform } from '../platform';
@@ -41,12 +41,13 @@ const PROVIDER_NAMES = {
 type AccountChoice = PendingIdentity & { stage: 'choose' | 'authenticate' | 'confirm'; expiresAt: number };
 type Providers = Awaited<ReturnType<typeof installedAuthProviders>>;
 
-export function InstalledSignIn({ auth, language, onClose, openPolicy, recovering, onRecoveryChange, nativePlatform, nativeAuth }: {
+export function InstalledSignIn({ auth, language, onClose, openPolicy, recovering, onRecoveryChange, nativePlatform, nativeAuth, choiceBack }: {
   recovering: boolean;
   onRecoveryChange: (open: boolean) => void;
   auth: InstalledAppAuth;
   language: SupportedLanguage;
-  onClose: () => void;
+  onClose: (newAccountUid?: number) => void;
+  choiceBack?: RefObject<(() => void) | null>;
   openPolicy: (policy: 'terms' | 'privacy') => void;
   nativePlatform?: InstalledNativePlatform;
   nativeAuth?: InstalledNativeAuth;
@@ -60,6 +61,7 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
   const [nativeBusy, setNativeBusy] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const candidate = useRef<WebSession | null>(null);
+  const createdUid = useRef<number | undefined>(undefined);
   const active = useRef(true);
   const completion = useRef<AbortController | null>(null);
   const nativeRequest = useRef<AbortController | null>(null);
@@ -151,13 +153,14 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
         if (choice.expiresAt <= Date.now()) throw new Error('identity ticket expired or already used');
         const existing = action === 'link' ? session : null;
         if (action === 'link' && !existing) throw new Error('invalid account session');
-        const { token, user } = await credentialSession('/identity/complete', language, {
+        const { token, user, isNew } = await credentialSession('/identity/complete', language, {
           ticket: choice.ticket, action,
           ...(existing ? { expectedUid: existing.user.uid } : { acceptedPolicies: true }),
         }, controller.signal, existing?.token);
         session = { token, user };
         if (existing && session.user.uid !== existing.user.uid) throw new Error('account changed; sign in again');
         if (!current()) return;
+        createdUid.current = action === 'create' && isNew && !user.wcaId ? user.uid : undefined;
         candidate.current = session;
         setChoice(null);
       }
@@ -165,7 +168,7 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
         if (current()) throw new Error('session storage failed');
         return;
       }
-      if (current()) onClose();
+      if (current()) onClose(createdUid.current);
     } catch (cause) {
       if (!current()) return;
       if (cause instanceof Error && cause.message === 'session storage failed') {
@@ -188,14 +191,25 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
     }
     void saveSession();
   };
+  const canReturn = choice?.stage === 'authenticate' && !auth.session && !candidate.current;
   const clearChoice = () => {
+    nativeRequest.current?.abort();
     if (recovering) onRecoveryChange(false);
     externalChoice.current = false;
-    setChoice(null);
     setError('');
+    if (canReturn) {
+      setChoice({ ...choice, stage: 'choose' });
+      return;
+    }
+    setChoice(null);
     if (choice?.stage === 'confirm' && candidate.current) void saveSession();
     else candidate.current = null;
   };
+  useLayoutEffect(() => {
+    if (!choiceBack || !canReturn || recovering || saving) return;
+    choiceBack.current = clearChoice;
+    return () => { choiceBack.current = null; };
+  });
   const signInWithProvider = (provider: MobileAuthProvider) => {
     if (nativeBusy || auth.busy || saving) return;
     const platform = nativeAuth?.socialPlatform;
@@ -345,14 +359,14 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
           <div className="installed-account-signin-card auth-flow">
             <h2 className="auth-title">{t('你有 CubeRoot 账号吗？', 'Do you have a CubeRoot account?')}</h2>
             <p className="auth-hint">{choiceCopy?.keepAccount}</p>
-            <button className="auth-primary" type="button" onClick={() => setChoice({ ...choice, stage: 'authenticate' })}>
-              {t('登录已有账号', 'Sign in to an existing account')}
-            </button>
             <RegistrationConsent busy={saving} onCreate={() => void saveSession('create')} t={t} links={<>
               <button className="auth-textbtn" type="button" onClick={() => openPolicy('terms')}>{t('用户协议', 'User Agreement')}</button>
               {t('及', ' and ')}
               <button className="auth-textbtn" type="button" onClick={() => openPolicy('privacy')}>{t('隐私政策', 'Privacy Policy')}</button>
             </>} />
+            <button className="auth-textbtn" type="button" onClick={() => setChoice({ ...choice, stage: 'authenticate' })}>
+              {t('登录已有账号', 'Sign in to an existing account')}
+            </button>
           </div>
         ) : choice?.stage === 'confirm' ? (
           <div className="installed-account-signin-card auth-flow">
@@ -368,7 +382,9 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
         ) : (
           forms
         )}
-      {choice && !saving && <button className="auth-textbtn installed-account-cancel" type="button" onClick={clearChoice}>{t('取消', 'Cancel')}</button>}
+      {choice && !saving && <button className="auth-textbtn installed-account-cancel" type="button" onClick={clearChoice}>
+        {canReturn ? t('返回上一步', 'Back to account choice') : t('取消', 'Cancel')}
+      </button>}
       {(error || auth.error) && (
         <p className="auth-error installed-account-signin-error" role="alert">
           {error || t('无法打开登录页面，请稍后重试。', 'Could not open the sign-in page. Please try again.')}

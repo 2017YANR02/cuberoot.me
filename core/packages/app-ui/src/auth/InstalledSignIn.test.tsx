@@ -190,8 +190,9 @@ describe('bundled Account sign-in', () => {
     expect(request).toHaveBeenLastCalledWith('/v1/auth/phone/send', { phone: '13000000000', purpose: 'password_reset' });
   });
 
-  it('requires an explicit account choice before registering a new identifier', async () => {
-    const { auth, request } = await render(path => Response.json(path.endsWith('/send') ? { ok: true } : {
+  it.each([true, false])('retains verification on back and offers WCA only for a new account (isNew: %s)', async isNew => {
+    const { auth, request, onClose } = await render(path => path.endsWith('/identity/complete')
+      ? Response.json({ ...session, isNew }) : Response.json(path.endsWith('/send') ? { ok: true } : {
       code: 'ACCOUNT_CHOICE_REQUIRED',
       pending: { provider: 'email', ticket: 'A'.repeat(43), expiresInSeconds: 900 },
     }, { status: path.endsWith('/send') ? 200 : 409 }));
@@ -199,9 +200,21 @@ describe('bundled Account sign-in', () => {
     await act(async () => { button('Send code').click(); });
     await act(async () => { enter('input[autocomplete=one-time-code]', '123456'); });
     expect(container.textContent).toContain('Do you have a CubeRoot account?');
-    expect(button('Create a new account')).toBeTruthy();
+    const create = button('Create a new account');
+    const existing = button('Sign in to an existing account');
+    expect(create.classList.contains('auth-primary')).toBe(true);
+    expect(existing.classList.contains('auth-textbtn')).toBe(true);
+    expect(create.compareDocumentPosition(existing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await act(async () => existing.click());
+    await act(async () => button('Back to account choice').click());
     expect(request).toHaveBeenCalledTimes(2);
     expect(auth.installCredentialSession).not.toHaveBeenCalled();
+    await act(async () => container.querySelector<HTMLInputElement>('.auth-agreement input')!.click());
+    await act(async () => button('Create a new account').click());
+    expect(request).toHaveBeenLastCalledWith('/v1/auth/identity/complete', {
+      ticket: 'A'.repeat(43), action: 'create', acceptedPolicies: true,
+    });
+    expect(onClose).toHaveBeenCalledExactlyOnceWith(isNew ? session.user.uid : undefined);
   });
 
   it.each([false, true])('confirms the intended existing account (recover password: %s)', async (recoverPassword) => {

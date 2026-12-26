@@ -518,6 +518,16 @@ describe('mini program account page', () => {
     expect(page.data.loginRequired).toBe(false);
   });
 
+  it('clears the link target on back without losing the verified phone', async () => {
+    const { page, authorize, request, ticket } = await wechatPhoneFixture();
+    await authorize(); page.linkExistingAccount();
+    page.onLinkCodeInput({ detail: { value: '123456' } }); await page.previewLinkCode();
+    page.cancelIdentityChoice();
+    expect(page.data).toMatchObject({ accountLinkCodeMode: false, accountLinkRequired: true, accountLinkCode: '', accountLinkTargetId: null });
+    await page.createAccount();
+    expect(request.mock.calls[3][0].data).toEqual({ ticket, action: 'create' });
+  });
+
   it('reuses linking-code preview and confirmation for an unknown phone instead of dropping the verified identity', async () => {
     const { page, authorize, request, navigateTo, ticket } = await wechatPhoneFixture();
     await authorize(); page.linkExistingAccount();

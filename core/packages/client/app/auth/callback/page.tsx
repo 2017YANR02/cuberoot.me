@@ -24,6 +24,7 @@ import { AccountChoiceRequired, getIdentityChoice, identityChoiceEntryPath, iden
 export default function AuthCallbackPage() {
   const router = useRouter();
   const [errorMsg, setErrorMsg] = useState('');
+  const [retryLinkUid, setRetryLinkUid] = useState<number>();
   const [successMsg, setSuccessMsg] = useState('');
   const request = useRef<AbortController | null>(null);
   const mounted = useRef(false);
@@ -74,6 +75,13 @@ export default function AuthCallbackPage() {
       return;
     }
 
+    // Only reconstruct the requested action from a matching OAuth attempt.
+    // The browser still has to verify the account and confirm linking again.
+    if (intent === 'link' && savedState && savedState === state && expectedUid && returnUrl) {
+      const target = new URL(identityReturnPath(returnUrl), window.location.origin);
+      if (target.searchParams.get('link_provider') === 'wca'
+        && target.searchParams.get('expected_uid') === String(expectedUid)) setRetryLinkUid(expectedUid);
+    }
     if (error) {
       setErrorMsg(tr({ zh: '授权已取消或被拒绝，请返回账号设置重试。', en: 'Authorization was canceled or denied. Return to account settings to try again.' }));
       return;
@@ -172,7 +180,9 @@ export default function AuthCallbackPage() {
       error={errorMsg}
       success={successMsg}
     >
-      <AppLink href="/account" prefetch={false}>{tr({ zh: '账号设置', en: 'Account settings' })}</AppLink>
+      {retryLinkUid
+        ? <AppLink href={`/account?view=signin&link_provider=wca&expected_uid=${retryLinkUid}`} prefetch={false}>{tr({ zh: '返回绑定确认', en: 'Back to link confirmation' })}</AppLink>
+        : <AppLink href="/account" prefetch={false}>{tr({ zh: '账号设置', en: 'Account settings' })}</AppLink>}
     </AuthCallbackStatus>
   );
 }
