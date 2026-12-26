@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ResizeDivider } from "@app-foundation/navigation-ui/resize-divider";
 import "@app-foundation/navigation-ui/resize-divider.css";
 import { ArrowUpRight, Bookmark, Check, ChevronLeft, ChevronRight, Copy, PenLine } from "@app-foundation/icons/lucide";
@@ -14,7 +14,6 @@ import LiquidGlassChips from "@/components/LiquidGlassChips";
 import { RecordBadge } from "@/components/RecordBadge/RecordBadge";
 import SearchInput from "@/components/SearchInput";
 import { Tooltip } from "@/components/Tooltip";
-import { VisualCube } from "@/components/VisualCube";
 import { WcaPersonIdentity } from "@/components/WcaPersonIdentity";
 import { persistItem } from "@/lib/safe-storage";
 import styles from "./desk.module.css";
@@ -31,10 +30,29 @@ export type Story = {
   id: string; title: string; summary: string; date?: string; category: string;
   performance?: Performance;
   reason?: string; tag?: string; sources: Source[]; rank?: number; featured?: boolean;
-  replies?: number; minutes?: number; opensAt?: string;
+  replies?: number; minutes?: number; opensAt?: string; score?: string;
 };
-export type Upcoming = { id: string; title: string; url: string; iso2: string; dates: string; city: string; opensAt: string };
-export type Pulse = { id: string; value: number; label: string; view?: string; filter?: string; href?: string };
+export type Upcoming = {
+  id: string; title: string; url: string; iso2: string; dates: string; city: string;
+  opensAt: string; openDate?: string; limit?: number;
+};
+export type LiveStatus = {
+  count: number;
+  featured?: { id: string; title: string; url: string; iso2: string };
+};
+export type AnnouncedDigest = {
+  count: number;
+  latestAt?: string;
+  sample: Upcoming[];
+};
+export type WireEntry = {
+  id: string; prefix: string; body: string; meta?: string; date?: string;
+  breaking: boolean;
+  recordTag?: string;
+  recordIso2?: string;
+  story?: Story;
+  action?: { view: string; filter?: string };
+};
 type Channel = { id: string; label: string };
 type Translate = (zh: string, en: string) => string;
 type Props = {
@@ -43,7 +61,14 @@ type Props = {
   storageKey: string; t: Translate; now: number | null;
   sourceLink: (source: Source, label: ReactNode) => ReactNode;
   rankTitle: string; rankNote: string;
-  pulse: Pulse[]; upcoming: Upcoming[]; hot: Story[];
+  live: LiveStatus;
+  spotlight?: Story;
+  heroLead?: Story;
+  freshStrip: Story[];
+  announced: AnnouncedDigest;
+  wire: WireEntry[];
+  upcoming: Upcoming[];
+  hot: Story[];
 };
 
 /** Current time, refreshed in an effect so the server render never depends on it. */
@@ -59,14 +84,7 @@ export function useNow(step = 30_000) {
 }
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-const TIMELINE_VIEWS = new Set(["today", "reading", "all", "saved"]);
-// Classic cube patterns for the lead story's cover; the story ID picks one.
-const PATTERNS = [
-  "R2 L2 U2 D2 F2 B2",
-  "U D' R L' F B' U D'",
-  "F L F U' R U F2 L2 U' L' B D' B' L2 U",
-  "U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2",
-];
+const TIMELINE_VIEWS = new Set(["reading", "all", "saved"]);
 
 function day(date: string) {
   return DATE_ONLY.test(date) ? date : toLocalIsoDate(new Date(date));
@@ -74,17 +92,13 @@ function day(date: string) {
 function byDate(a: Story, b: Story) {
   return (b.date ? Date.parse(b.date) : 0) - (a.date ? Date.parse(a.date) : 0);
 }
-function pattern(id: string) {
-  let hash = 0;
-  for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return PATTERNS[hash % PATTERNS.length];
-}
 
 export function Desk({ brand, headline, channels, items, pending, warning, storageKey, t, now,
-  sourceLink, rankTitle, rankNote, pulse, upcoming, hot }: Props) {
+  sourceLink, rankTitle, rankNote, live, spotlight, heroLead, freshStrip, announced, wire, upcoming, hot }: Props) {
   const [view, setView] = useState("today");
   const [filter, setFilter] = useState("");
   const [query, setQuery] = useState("");
+  const [wireScope, setWireScope] = useState("all");
   const [picked, setPicked] = useState<Story[]>([]);
   const ids = picked.map(item => item.id);
   const [saved, setSaved] = useState<string[]>([]);
@@ -97,16 +111,18 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
   const modal = useRef<HTMLDialogElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   const [limit, setLimit] = useState(12);
+
   useEffect(() => {
     const timer = setTimeout(() => {
-    try {
-      const data: unknown = JSON.parse(localStorage.getItem(storageKey) || "[]");
-      if (Array.isArray(data)) setSaved(data.filter(id => typeof id === "string"));
-      setCompact(localStorage.getItem(storageKey + ".compact") === "true");
-    } catch { /* Private browsing can disable storage. */ }
+      try {
+        const data: unknown = JSON.parse(localStorage.getItem(storageKey) || "[]");
+        if (Array.isArray(data)) setSaved(data.filter(id => typeof id === "string"));
+        setCompact(localStorage.getItem(storageKey + ".compact") === "true");
+      } catch { /* Private browsing can disable storage. */ }
     }, 0);
     return () => clearTimeout(timer);
   }, [storageKey]);
+
   // Feeds refresh every five minutes. Flag stories that arrive after the first full load.
   useEffect(() => {
     if (pending) return;
@@ -132,8 +148,8 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
     setSaved(next);
     remember(storageKey, next);
   }
-  function navigate(id: string) {
-    setView(id); setQuery(""); setFilter(""); setLimit(12); setMessage("");
+  function navigate(id: string, topic = "") {
+    setView(id); setQuery(""); setFilter(topic); setLimit(12); setMessage("");
     modal.current?.close();
     window.scrollTo(0, 0);
   }
@@ -143,6 +159,7 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
   const dayLabel = (key: string) => key === today ? t("今天", "Today") : key === yesterday ? t("昨天", "Yesterday") : key;
   const clock = (date: string) => DATE_ONLY.test(date) ? "" : toLocalIsoDateTime(Date.parse(date)).slice(11, 16);
   const fullStamp = (date: string) => DATE_ONLY.test(date) ? date : toLocalIsoDateTime(Date.parse(date)).slice(0, 16);
+
   function ago(date: string) {
     if (!now || DATE_ONLY.test(date)) return dayLabel(day(date));
     const minutes = Math.floor((now - Date.parse(date)) / 60_000);
@@ -150,6 +167,14 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
     if (minutes < 60) return t(minutes + " 分钟前", minutes + " min ago");
     if (minutes < 1440) return t(Math.floor(minutes / 60) + " 小时前", Math.floor(minutes / 60) + " hr ago");
     return dayLabel(day(date));
+  }
+  function wireStamp(date?: string) {
+    if (!date) return t("实时", "Live");
+    const d = day(date);
+    const time = clock(date);
+    if (d === today && time) return time;
+    if (d === yesterday) return time ? t("昨天 " + time, "Yesterday " + time) : t("昨天", "Yesterday");
+    return d;
   }
   function until(at: string) {
     const ms = Date.parse(at) - (now ?? Infinity);
@@ -170,6 +195,10 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
     { value: "all", label: t("全部", "All") },
     { value: "daily", label: t("简报", "Digest") },
   ];
+  const wireTabs = [
+    { value: "all", label: t("全部", "All") },
+    { value: "breaking", label: t("重磅", "Major") },
+  ];
   const savedTitle = t("我的收藏", "Bookmarks");
   const studioTitle = t("创作中心", "Studio");
   const studio = view === "studio";
@@ -180,20 +209,29 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
     ...channels.filter(c => view !== "reading" || !["comp","record"].includes(c.id))
       .map(c => ({ value: c.id, label: c.label })),
   ];
-  const base = view === "rank" ? ranked : view === "saved" ? items.filter(i => saved.includes(i.id))
-    : view === "reading" ? items.filter(i => i.category !== "comp" && i.category !== "record")
-    : view === "today" ? topStories.filter(i => i.category !== "record") : items;
+
   const term = query.trim().toLowerCase();
+  const heroOn = view === "today" && !term && !filter && (!!spotlight || !!heroLead);
+  const showFresh = heroOn && freshStrip.length >= 2;
+  const stageIds = new Set<string>(
+    heroOn ? [spotlight?.id, heroLead?.id, ...(showFresh ? freshStrip.map(s => s.id) : [])].filter((x): x is string => !!x) : [],
+  );
+
+  // On the front page, keep the reading column focused on editorial reports (competitions are batched).
+  const base = view === "rank" ? ranked
+    : view === "saved" ? items.filter(i => saved.includes(i.id))
+    : view === "reading" ? items.filter(i => i.category !== "comp" && i.category !== "record")
+    : view === "today" ? (heroOn
+        ? items.filter(i => i.category !== "record" && i.category !== "comp" && !stageIds.has(i.id))
+        : topStories.filter(i => i.category !== "record"))
+    : items;
   const digest = topStories.slice(0, 8);
   const matches = (view === "daily" ? digest : base).filter(i => !term || [i.title, i.summary, i.reason, i.tag,
     i.performance?.person, i.performance?.event, i.performance?.result, label(i.category),
     ...i.sources.map(s => s.name + " " + s.title)].join(" ").toLowerCase().includes(term));
   const visible = matches.filter(i => !filter || i.category === filter);
-  const heroOn = view === "today" && !term && !filter && visible.length > 3;
-  const hero = heroOn ? visible.slice(0, 3) : [];
   const timeline = TIMELINE_VIEWS.has(view);
-  const rest = (heroOn ? visible.slice(3) : visible);
-  const list = timeline ? [...rest].sort(byDate) : rest;
+  const list = timeline ? [...visible].sort(byDate) : visible;
   const shown = list.slice(0, limit);
   const groups: { key: string; items: Story[] }[] = [];
   for (const item of shown) {
@@ -202,7 +240,7 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
     if (last && last.key === key) last.items.push(item);
     else groups.push({ key, items: [item] });
   }
-  const flash = ranked.slice(0, 16);
+  const visibleWire = wireScope === "breaking" ? wire.filter(w => w.breaking) : wire;
 
   function select(id: string) {
     setMessage("");
@@ -226,8 +264,8 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
     return <WcaPersonIdentity linked={false} showTeam={false}
       flag={score.iso2 ? <Flag iso2={score.iso2.toLowerCase()} /> : undefined}>{score.person}</WcaPersonIdentity>;
   }
-  function badge(score: Performance) {
-    return score.tag ? <RecordBadge record={score.tag} variant="inline" iso2={score.iso2?.toLowerCase()} /> : null;
+  function badge(score: Performance, variant: "standalone" | "inline" = "standalone") {
+    return score.tag ? <RecordBadge record={score.tag} variant={variant} iso2={score.iso2?.toLowerCase()} /> : null;
   }
   function title(item: Story) {
     const score = item.performance;
@@ -249,7 +287,6 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
   }
   function meta(item: Story, check = false, grouped = false) {
     const opens = item.opensAt ? until(item.opensAt) : "";
-    // Grouped rows already sit under a day heading; only show the time while it is recent.
     const when = item.date ? ago(item.date) : "";
     const showWhen = when && !(grouped && when === dayLabel(day(item.date!)));
     return <div className={styles.meta}>
@@ -270,7 +307,7 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
     return <button className={styles.record} onClick={() => show(item)}>
       <span className={styles.result}>{score.result}</span>
       <span className={styles.who}>
-        <span>{person(score)} {badge(score)}</span>
+        <span className={styles.whoTop}>{person(score)}{badge(score)}</span>
         <small>{score.event}{item.summary && " " + item.summary}</small>
       </span>
       {score.previous && <small className={styles.gain}>{improvement(score)}</small>}
@@ -285,6 +322,9 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
         {item.performance ? recordLine(item, item.performance) : <>
           <h3><button className={styles.storyTitle} onClick={() => show(item)}>{item.title}</button></h3>
           {(!compact || view === "daily") && item.summary && <p>{item.summary}</p>}
+          {item.sources.length > 1 && <div className={styles.sourceTrail}>
+            {item.sources.map(src => <span key={src.id} className={styles.srcChip}>{sourceLink(src, src.name)}</span>)}
+          </div>}
         </>}
       </div>
     </article>;
@@ -295,46 +335,63 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
     {term ? t("用 Google 搜索", "Search Google") : t("Google 搜魔方", "Google Search")} <ArrowUpRight />
   </a>;
   const back = <button className={styles.icon} aria-label={t("返回精选","Back to top stories")} onClick={() => navigate("today")}><ChevronLeft /></button>;
-  const filters = view !== "rank" && view !== "daily" && <CompactSelect ariaLabel={t("资讯分类","Topic")}
+  const filters = view !== "rank" && view !== "daily" && !studio && <CompactSelect ariaLabel={t("资讯分类","Topic")}
     label={filter ? label(filter) : topics[0].label} items={topics} value={filter} variant="plain" showArrow align="end"
     keyboardListNavigation onChange={value => { setFilter(value); setLimit(12); }} />;
-  const lead = hero[0];
+
+  const activeTab = tabs.some(tab => tab.value === view) ? view : "";
+  const spotScore = spotlight?.performance;
+
   return <div className={styles.desk}>
     <header className={styles.bar}>
-      {brand}
-      <h1>{t("魔方资讯","Cubing news")}</h1>
+      <div className={styles.brandGroup}>
+        {brand}
+        <h1>{t("魔方资讯","Cubing news")}</h1>
+      </div>
+      <div className={styles.navChips}>
+        <LiquidGlassChips ariaLabel={t("资讯视图","News view")} items={tabs} value={activeTab} onChange={v => navigate(v)} />
+      </div>
       <SearchInput className={styles.search} inputClassName={styles.searchField} withSearchIcon type="search" value={query} ariaLabel={headline}
         placeholder={headline} onChange={value => {
           if (studio || (view === "today" && !filter && value.trim())) setView("all");
           setQuery(value); setLimit(12); setMessage("");
         }} />
-      <Tooltip content={savedTitle}>{tip =>
-        <button {...tip} className={styles.icon} aria-label={savedTitle} aria-pressed={view === "saved"}
-          onClick={() => navigate(view === "saved" ? "today" : "saved")}><Bookmark /></button>}
-      </Tooltip>
-      <Tooltip content={studioTitle}>{tip =>
-        <button {...tip} className={styles.icon} aria-label={studioTitle} aria-pressed={studio}
-          onClick={() => navigate(studio ? "today" : "studio")}><PenLine /></button>}
-      </Tooltip>
-      <HeaderToggles appearanceContent={<BoolToggle label={t("精简模式", "Compact mode")} value={compact}
-        onChange={value => { setCompact(value); remember(storageKey + ".compact", value); }} />} />
+      <div className={styles.barActions}>
+        <Tooltip content={savedTitle}>{tip =>
+          <button {...tip} className={styles.icon} aria-label={savedTitle} aria-pressed={view === "saved"}
+            onClick={() => navigate(view === "saved" ? "today" : "saved")}><Bookmark /></button>}
+        </Tooltip>
+        <Tooltip content={studioTitle}>{tip =>
+          <button {...tip} className={styles.icon} aria-label={studioTitle} aria-pressed={studio}
+            onClick={() => navigate(studio ? "today" : "studio")}><PenLine /></button>}
+        </Tooltip>
+        <HeaderToggles appearanceContent={<BoolToggle label={t("精简模式", "Compact mode")} value={compact}
+          onChange={value => { setCompact(value); remember(storageKey + ".compact", value); }} />} />
+      </div>
     </header>
 
-    {flash.length > 0 && !studio && view !== "rank" && <div className={styles.ticker}>
-      <button className={styles.tickerLabel} onClick={() => navigate("rank")}>{rankTitle}<ChevronRight /></button>
-      <div className={styles.tickerViewport}>
-        <div className={styles.tickerTrack} data-moving={flash.length >= 5 || undefined}
-          style={{ "--ticker-duration": flash.length * 6 + "s" } as CSSProperties}>
-          {[0, 1].map(copyIndex => <ul key={copyIndex} className={styles.tickerList} aria-hidden={copyIndex === 1 || undefined}>
-            {flash.map(item => <li key={item.id}>
-              <button className={styles.tickerItem} tabIndex={copyIndex === 1 ? -1 : undefined} onClick={() => show(item)}>
-                {item.performance ? <>{person(item.performance)}<span>{item.performance.event}</span>
-                  <strong>{item.performance.result}</strong>{badge(item.performance)}</> : item.title}
-                {item.date && <time dateTime={item.date}>{ago(item.date)}</time>}
-              </button>
-            </li>)}
-          </ul>)}
+    {!studio && <div className={styles.statusBar}>
+      {section ? <div className={styles.sectionTitle}>{back}<h2>{section}</h2></div>
+        : live.count > 0 ? <div className={styles.liveWrap} data-site-surface="panel">
+          {sourceLink(
+            { id: "live-comps", name: "WCA", title: "WCA", url: live.featured?.url ?? "/wca/comp" },
+            <span className={styles.liveInner}>
+              <span className={styles.pulseDot} aria-hidden="true" />
+              <span className={styles.liveCount}>{t("全球正在进行 " + live.count + " 场 WCA 比赛", live.count + " WCA competitions live")}</span>
+              {live.featured && <span className={styles.liveFeatured}>{live.featured.title}</span>}
+              <ChevronRight className={styles.liveArrow} />
+            </span>,
+          )}
         </div>
+        : ranked.length > 0 ? <button className={styles.liveButton} data-site-surface="panel" onClick={() => navigate("rank")}>
+          <span className={styles.pulseDot} aria-hidden="true" />
+          <span>{t("近 10 天共 " + ranked.length + " 项新纪录", ranked.length + " records in 10 days")}</span>
+          <ChevronRight className={styles.liveArrow} />
+        </button>
+        : <span />}
+      <div className={styles.statusRight}>
+        {today && <time className={styles.todayDate} dateTime={today}>{today}</time>}
+        <div className={styles.topics}>{filters}</div>
       </div>
     </div>}
 
@@ -350,102 +407,240 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
         {picked.length > 0 && <button className="btn-secondary" onClick={copy}><Copy size={15} />{t("复制素材","Copy sources")}</button>}
         {picked.length > 0 && <Draft key={picked.map(i => i.id).join(",")} picks={picked} t={t} />}
       </section>
-      {!studio && <div className={view === "rank" ? styles.full : styles.columns}>
-        <section aria-label={section || tabs.find(tab => tab.value === view)?.label} className={styles.list} data-view={view}>
-          <div className={styles.toolbar}>
-            {section ? <div className={styles.sectionTitle}>{back}<h2>{section}</h2></div> :
-              <LiquidGlassChips ariaLabel={t("资讯视图","News view")} items={tabs} value={view} onChange={navigate} />}
-            <div className={styles.topics}>{filters}</div>
-          </div>
-          {unread > 0 && <button className={styles.unread} onClick={() => { setUnread(0); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-            {t("有 " + unread + " 条新资讯", unread === 1 ? "1 new story" : unread + " new stories")}
-          </button>}
-          {warning && <p role="status" className={styles.note}>{warning}</p>}
-          {view === "rank" && <p className={styles.note}>{rankNote}</p>}
-          {view === "saved" && <p className={styles.note}>{t("仅显示本浏览器收藏且仍可读取的资讯。","Available stories saved in this browser.")}</p>}
-          {view === "all" && <div className={styles.selection}>
-            <span>{t("已选","Selected")} {picked.length}/5</span>
-            {picked.length > 0 && <button className={styles.remove} onClick={() => setPicked([])}>{t("清空","Clear")}</button>}
-            <button className="btn-secondary" disabled={!picked.length} onClick={() => navigate("studio")}>{t("合并创作","Create draft")}</button>
-          </div>}
 
-          {lead && <div className={styles.hero}>
-            <article className={styles.lead}>
-              <div className={styles.cover} aria-hidden="true">
-                <VisualCube view="iso" setup={pattern(lead.id)} size={150} local alt="" />
-              </div>
-              <div className={styles.leadBody}>
-                {meta(lead)}
-                <h2><button className={styles.storyTitle} onClick={() => show(lead)}>{title(lead)}</button></h2>
-                {!compact && lead.summary && <p>{lead.summary}</p>}
-              </div>
-            </article>
-            <div className={styles.subleads}>
-              {hero.slice(1).map(item => <article key={item.id} className={styles.sublead}>
-                {meta(item)}
-                <h3><button className={styles.storyTitle} onClick={() => show(item)}>{title(item)}</button></h3>
-              </article>)}
+      {!studio && <>
+        {unread > 0 && <button className={styles.unread} onClick={() => { setUnread(0); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+          {t("有 " + unread + " 条新资讯", unread === 1 ? "1 new story" : unread + " new stories")}
+        </button>}
+
+        {/* Front-page Editorial Stage (Direction B spotlight + Direction A serif lead) */}
+        {heroOn && <section className={spotlight && heroLead ? styles.stage : styles.stageSolo} aria-label={t("头版焦点", "Top spotlight")}>
+          {spotlight && spotScore && <button className={styles.spotlight} onClick={() => show(spotlight)}>
+            <div className={styles.spotTop}>
+              <span className={styles.spotBadge}>
+                {badge(spotScore)}
+                <span>{t("赛场重磅", "Top record")}</span>
+              </span>
+              <span className={styles.spotTime}>
+                WCA Live{spotlight.date ? " " + ago(spotlight.date) : ""}
+              </span>
             </div>
-          </div>}
+            <div className={styles.spotCenter}>
+              <div className={styles.spotNumRow}>
+                <span className={styles.spotNum}>{spotScore.result}</span>
+                {spotScore.gain && <span className={styles.spotGain}>{t("快 " + spotScore.gain + " 秒", spotScore.gain + "s faster")}</span>}
+              </div>
+              <h2 className={styles.spotTitle}>
+                <WcaPersonIdentity linked={false} showTeam={false}
+                  flag={spotScore.iso2 ? <Flag iso2={spotScore.iso2.toLowerCase()} /> : undefined}>
+                  {spotScore.person}
+                </WcaPersonIdentity>
+                <span>{spotScore.event}</span>
+              </h2>
+            </div>
+            <div className={styles.spotFoot}>
+              <span className={styles.spotComp}>
+                {spotlight.summary}
+                {spotScore.previous ? " " + t("原纪录 " + spotScore.previous, "Prev " + spotScore.previous) : ""}
+              </span>
+              <span className={styles.spotAction}>{t("核对成绩", "Inspect")} <ArrowUpRight /></span>
+            </div>
+          </button>}
 
-          {heroOn && pulse.some(p => p.value > 0) && <div className={styles.pulse}>
-            {pulse.filter(p => p.value > 0).map(p => {
-              const inner = <><b>{p.value}</b><span>{p.label}</span></>;
-              return p.href ? <span key={p.id} className={styles.stat}>{sourceLink({ id: p.id, name: p.label, title: p.label, url: p.href }, inner)}</span>
-                : <button key={p.id} className={styles.stat} onClick={() => {
-                  navigate(p.view ?? "all");
-                  if (p.filter) setFilter(p.filter);
-                }}>{inner}</button>;
-            })}
-          </div>}
+          {heroLead && <article className={styles.feature} data-site-surface="panel">
+            <div>
+              <div className={styles.featureEyebrow}>
+                <span className={styles.eyebrowCat}>{label(heroLead.category)}</span>
+                {heroLead.date && <time dateTime={heroLead.date}>{ago(heroLead.date)}</time>}
+                {heroLead.minutes ? <span>{t("约 " + heroLead.minutes + " 分钟读完", heroLead.minutes + " min read")}</span> : null}
+                {bookmark(heroLead)}
+              </div>
+              <h2 className={styles.featureTitle}>
+                <button className={styles.storyTitle} onClick={() => show(heroLead)}>{heroLead.title}</button>
+              </h2>
+              {!compact && heroLead.summary && <p className={styles.featureSummary}>{heroLead.summary}</p>}
+            </div>
+            <div className={styles.featureFoot}>
+              <div className={styles.sourceTrail}>
+                {heroLead.sources.map(src => <span key={src.id} className={styles.srcChip}>{sourceLink(src, src.name)}</span>)}
+              </div>
+              <span className={styles.srcCount}>
+                {heroLead.sources.length > 1
+                  ? t(heroLead.sources.length + " 家媒体报道", heroLead.sources.length + " sources")
+                  : t("阅读原文", "Source")}
+              </span>
+            </div>
+          </article>}
+        </section>}
 
-          {heroOn && <h2 className={styles.latest}>{t("最新动态", "Latest")}</h2>}
-          {!visible.length && <p className={styles.blank} role="status">{pending ? t("正在获取资讯…","Fetching stories…") :
-            view === "saved" ? t("没有匹配的收藏","No matching bookmarks") : t("当前范围暂无资讯","No stories in this view")}</p>}
-          {groups.map((group, index) => <div key={group.key + index} className={styles.group}>
-            {timeline && group.key && <h3 className={styles.day}>{dayLabel(group.key)}</h3>}
-            {group.items.map(row)}
-          </div>)}
-          {list.length > limit && <button className="btn-secondary" onClick={() => setLimit(n => n + 12)}>{t("加载更多","Show more")}</button>}
-        </section>
-        {view !== "rank" && <>
-          <ResizeDivider className={styles.divider} label={t("调整侧栏宽度","Resize sidebar")} direction={-1}
-            aria-controls="news-sidebar" getSize={() => sidebar.current?.getBoundingClientRect().width ?? 0}
-            onResize={(handle, requested) => {
-              handle.parentElement?.style.setProperty("--sidebar", requested + "px");
-              return sidebar.current?.getBoundingClientRect().width;
-            }} />
-          <aside id="news-sidebar" className={styles.sidebar} ref={sidebar}>
-            {upcoming.length > 0 && <section className={styles.panel}>
-              <h2>{t("即将开放报名", "Registration opening soon")}</h2>
-              {upcoming.map(c => <div key={c.id} className={styles.side}>
-                {sourceLink({ id: c.id, name: c.title, title: c.title, url: c.url }, <>
-                  <span className={styles.sideTitle}><span className={styles.sideFlag}><Flag iso2={c.iso2.toLowerCase()} /></span>{c.title}</span>
-                  <small><span>{c.dates}</span><span>{c.city}</span></small>
-                </>)}
-                <span className={styles.countdown}>{until(c.opensAt)}</span>
-              </div>)}
-            </section>}
-            {hot.length > 0 && <section className={styles.panel}>
-              <h2>{t("社区热议", "Popular discussions")}</h2>
-              {hot.map(s => <div key={s.id} className={styles.side}>
-                {sourceLink(s.sources[0], <>
-                  <span className={styles.sideTitle}>{s.title}</span>
-                  <small><span>{s.sources[0].name}</span>{s.date && <span>{ago(s.date)}</span>}</small>
-                </>)}
-                {s.replies ? <span className={styles.countdown}>{t(s.replies + " 回复", s.replies === 1 ? "1 reply" : s.replies + " replies")}</span> : null}
-              </div>)}
-            </section>}
-            <nav className={styles.web} aria-label={t("站外搜索和社群","Web search and communities")}>
-              {google}
-              <a href="https://www.speedsolving.com/forums/" target="_blank" rel="noopener noreferrer">SpeedSolving <ArrowUpRight /></a>
-              <a href="https://www.facebook.com/groups/cyoubxfriends/" target="_blank" rel="noopener noreferrer">Cyoubx's Friends <ArrowUpRight /></a>
-            </nav>
-          </aside>
-        </>}
-      </div>}
+        {/* Static 3-card Fresh Strip (replaces scrolling marquee) */}
+        {heroOn && freshStrip.length >= 2 && <section className={styles.freshGrid} aria-label={t("刚刚发生", "Just in")}>
+          {freshStrip.map(item => {
+            const sc = item.performance;
+            return <button key={item.id} className={styles.miniCard} data-site-surface="panel" onClick={() => show(item)}>
+              <div className={styles.miniHead}>
+                <span className={styles.miniCat}>
+                  {sc ? badge(sc) : null}
+                  <span>{sc ? label(item.category) : (item.tag === t("复盘", "Reconstruction") ? t("今日复盘", "Reconstruction") : label(item.category))}</span>
+                </span>
+                {item.date && <time dateTime={item.date}>{ago(item.date)}</time>}
+              </div>
+              <div className={styles.miniRow}>
+                {sc ? <h3 className={styles.miniRecordTitle}>
+                  {person(sc)}
+                  <span>{sc.event}</span>
+                </h3> : <h3 className={styles.miniTitle}>{item.title}</h3>}
+                {(sc?.result || item.score) && <span className={styles.miniScore}>{sc?.result ?? item.score}</span>}
+              </div>
+              <div className={styles.miniMeta}>
+                <span>{sc ? item.summary : item.sources[0].name}</span>
+                {item.minutes ? <span>{t("约 " + item.minutes + " 分钟读完", item.minutes + " min read")}</span> : null}
+                {item.replies ? <span>{t(item.replies + " 条回复", item.replies + " replies")}</span> : null}
+              </div>
+            </button>;
+          })}
+        </section>}
+
+        <div className={view === "rank" ? styles.full : styles.columns}>
+          <section aria-label={section || tabs.find(tab => tab.value === view)?.label} className={styles.list} data-view={view}>
+            {heroOn && <div className={styles.secHeader}>
+              <h2>{t("精选阅读", "Featured reading")}</h2>
+              <span>{t("按内容价值整理，不含零碎公示", "Curated stories, competition notices grouped")}</span>
+            </div>}
+            {warning && <p role="status" className={styles.note}>{warning}</p>}
+            {view === "rank" && <p className={styles.note}>{rankNote}</p>}
+            {view === "saved" && <p className={styles.note}>{t("仅显示本浏览器收藏且仍可读取的资讯。","Available stories saved in this browser.")}</p>}
+            {view === "all" && <div className={styles.selection}>
+              <span>{t("已选","Selected")} {picked.length}/5</span>
+              {picked.length > 0 && <button className={styles.remove} onClick={() => setPicked([])}>{t("清空","Clear")}</button>}
+              <button className="btn-secondary" disabled={!picked.length} onClick={() => navigate("studio")}>{t("合并创作","Create draft")}</button>
+            </div>}
+
+            {heroOn && announced.count > 0 && <div className={styles.digestBand}>
+              <div className={styles.digestTop}>
+                <span className={styles.kind}>{t("赛事公示", "Competitions")}</span>
+                <span>WCA</span>
+                {announced.latestAt && <time dateTime={announced.latestAt}>{ago(announced.latestAt)}</time>}
+              </div>
+              <div className={styles.digestHeadline}>
+                <h3>{t("近 48 小时全球新公示 " + announced.count + " 场 WCA 比赛", announced.count + " WCA competitions announced in 48 hours")}</h3>
+                <button className={styles.digestMore} onClick={() => navigate("all", "comp")}>
+                  {t("查看全部", "View all")} <ChevronRight />
+                </button>
+              </div>
+              <div className={styles.digestSamples}>
+                {announced.sample.map(c => <div key={c.id} className={styles.digestRow}>
+                  {sourceLink({ id: c.id, name: c.title, title: c.title, url: c.url }, <>
+                    <span className={styles.sideFlag}><Flag iso2={c.iso2.toLowerCase()} /></span>
+                    <span className={styles.digestName}>{c.title}</span>
+                  </>)}
+                  <span className={styles.digestMeta}>
+                    <span>{c.city}</span>
+                    <span>{c.dates}</span>
+                    {c.limit ? <span>{t("限额 " + c.limit + " 人", "Limit " + c.limit)}</span> : null}
+                  </span>
+                </div>)}
+              </div>
+            </div>}
+
+            {!visible.length && (!heroOn || announced.count === 0) && <p className={styles.blank} role="status">{pending ? t("正在获取资讯…","Fetching stories…") :
+              view === "saved" ? t("没有匹配的收藏","No matching bookmarks") : t("当前范围暂无资讯","No stories in this view")}</p>}
+
+            {groups.map((group, index) => <div key={group.key + index} className={styles.group}>
+              {timeline && group.key && <h3 className={styles.day}>{dayLabel(group.key)}</h3>}
+              {group.items.map(row)}
+            </div>)}
+            {list.length > limit && <div className={styles.moreWrap}>
+              <button className="btn-secondary" onClick={() => setLimit(n => n + 12)}>{t("加载更多","Show more")}</button>
+            </div>}
+          </section>
+
+          {view !== "rank" && <>
+            <ResizeDivider className={styles.divider} label={t("调整侧栏宽度","Resize sidebar")} direction={-1}
+              aria-controls="news-sidebar" getSize={() => sidebar.current?.getBoundingClientRect().width ?? 0}
+              onResize={(handle, requested) => {
+                handle.parentElement?.style.setProperty("--sidebar", requested + "px");
+                return sidebar.current?.getBoundingClientRect().width;
+              }} />
+            <aside id="news-sidebar" className={styles.sidebar} ref={sidebar}>
+              {wire.length > 0 && <section className={styles.wireSection} aria-label={t("魔方电报", "Live wire")}>
+                <div className={styles.wireHead}>
+                  <h2><span className={styles.wireDot} aria-hidden="true" />{t("魔方电报", "Live wire")}</h2>
+                  <LiquidGlassChips ariaLabel={t("电报范围", "Wire filter")} items={wireTabs} value={wireScope} onChange={setWireScope} />
+                </div>
+                <ol className={styles.wireList}>
+                  {visibleWire.map(entry => <li key={entry.id} className={entry.breaking ? styles.wireBreaking : styles.wireItem}>
+                    <button className={styles.wireBtn} onClick={() => {
+                      if (entry.story) show(entry.story);
+                      else if (entry.action) navigate(entry.action.view, entry.action.filter ?? "");
+                    }}>
+                      <span className={styles.wireTime}>
+                        <time dateTime={entry.date}>{wireStamp(entry.date)}</time>
+                        {entry.breaking && <span className={styles.wireHot}>{t("重磅", "Major")}</span>}
+                      </span>
+                      <span className={styles.wireText}>
+                        <strong>{t("【" + entry.prefix + "】", entry.prefix + " — ")}</strong>
+                        {entry.body}
+                        {entry.recordTag && <> <RecordBadge record={entry.recordTag} variant="inline" iso2={entry.recordIso2?.toLowerCase()} /></>}
+                      </span>
+                      {entry.meta && <small className={styles.wireMeta}>{entry.meta}</small>}
+                    </button>
+                  </li>)}
+                </ol>
+                <div className={styles.wireFoot}>
+                  <button className={styles.wireLink} onClick={() => navigate("all")}>{t("全部动态", "All updates")} <ChevronRight /></button>
+                  <button className={styles.wireLink} onClick={() => navigate("rank")}>{t("全部纪录", "All records")} <ChevronRight /></button>
+                </div>
+              </section>}
+
+              {upcoming.length > 0 && <section className={styles.panel}>
+                <div className={styles.panelHead}>
+                  <h2>{t("即将开放报名", "Registration opening soon")}</h2>
+                  <span>{t("近 30 天", "Next 30 days")}</span>
+                </div>
+                {upcoming.map(c => <div key={c.id} className={styles.side}>
+                  {c.openDate && <span className={styles.dateBox}>{c.openDate.slice(5)}</span>}
+                  <div className={styles.sideMain}>
+                    {sourceLink({ id: c.id, name: c.title, title: c.title, url: c.url }, <>
+                      <span className={styles.sideTitle}>
+                        <span className={styles.sideFlag}><Flag iso2={c.iso2.toLowerCase()} /></span>
+                        {c.title}
+                      </span>
+                      <small><span>{c.city}</span><span>{c.dates}</span></small>
+                    </>)}
+                  </div>
+                  <span className={styles.countdown}>{until(c.opensAt)}</span>
+                </div>)}
+              </section>}
+
+              {hot.length > 0 && <section className={styles.panel}>
+                <div className={styles.panelHead}>
+                  <h2>{t("社区热议", "Popular discussions")}</h2>
+                  <span>{t("近 30 天", "30 days")}</span>
+                </div>
+                {hot.map(s => <div key={s.id} className={styles.side}>
+                  <div className={styles.sideMain}>
+                    {sourceLink(s.sources[0], <>
+                      <span className={styles.sideTitle}>{s.title}</span>
+                      <small><span>{s.sources[0].name}</span>{s.date && <span>{ago(s.date)}</span>}</small>
+                    </>)}
+                  </div>
+                  {s.replies ? <span className={styles.countdown}>{t(s.replies + " 回复", s.replies === 1 ? "1 reply" : s.replies + " replies")}</span> : null}
+                </div>)}
+              </section>}
+
+              <nav className={styles.web} aria-label={t("站外搜索和社群","Web search and communities")}>
+                {google}
+                <a href="https://www.speedsolving.com/forums/" target="_blank" rel="noopener noreferrer">SpeedSolving <ArrowUpRight /></a>
+                <a href="https://www.facebook.com/groups/cyoubxfriends/" target="_blank" rel="noopener noreferrer">Cyoubx's Friends <ArrowUpRight /></a>
+              </nav>
+            </aside>
+          </>}
+        </div>
+      </>}
       {message && <p role="status" className={styles.note}><Check size={16} /> {message}</p>}
     </main>
+
     <dialog ref={modal} className={styles.detail} aria-label={t("资讯详情","Story details")}
       onClick={event => { if (event.target === event.currentTarget) modal.current?.close(); }}>
       {detail && <div className={styles.paper}>

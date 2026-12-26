@@ -1,13 +1,13 @@
 'use client';
 
-import { reconLocation, reconMethod } from '@/lib/recon-labels';
 import { useEffect, useState } from 'react';
-import { formatDateRangeIso, toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
+import { compLocalDate, formatDateRangeIso, toLocalIsoDate, toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import CubeRootLogo from '@/components/CubeRootLogo';
 import Link from '@/components/AppLink';
 import { useRecentRecords, type RecentRecord } from '@/components/RecentRecords';
 import type { AnnouncedComp } from '@/components/AnnouncedComps';
+import { useFlagData } from '@/hooks/useFlagData';
 import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
 import { apiUrl } from '@/lib/api-base';
@@ -22,7 +22,7 @@ import { getTodayRecons } from '@/lib/recon-api';
 import { reconPathSeg } from '@/lib/recon-seo';
 import { fetchLatestThreads, type LatestThread } from '@/lib/forum-api';
 import { mergeDiscoveries, publicStories, reportsFromChina, type Discovery, type Headline } from './coverage';
-import { Desk, useNow, type Pulse, type Story, type Upcoming } from './Desk';
+import { Desk, useNow, type AnnouncedDigest, type LiveStatus, type Story, type Upcoming, type WireEntry } from './Desk';
 
 type Archive = { id: string; title: { zh: string; en: string }; date: string };
 type Announcement = { title: string; href: string; publishedAt: string; text: string };
@@ -85,17 +85,28 @@ function threadCategory(th: LatestThread) {
 }
 
 const UNTIMED_EVENTS = new Set(['333fm', '333mbf']);
+const WORLD_TAGS = new Set(['WR', 'FWR', 'NWR']);
+const FLAG_EMOJI = /[\u{1F1E6}-\u{1F1FF}]{2}/gu;
+
+function recordLevelText(tag: string, t: Translate) {
+  if (tag === 'WR') return t('世界纪录', 'World record');
+  if (tag === 'FWR') return t('女子世界纪录', 'Female WR');
+  if (tag === 'NWR') return t('新人世界纪录', 'Newcomer WR');
+  if (tag === 'NR') return t('国家/地区纪录', 'National record');
+  return t('洲际纪录', 'Continental record');
+}
 
 function recordStory(r: RecentRecord, rank: number, t: Translate, zh: boolean): Story {
   const formatted = stripRecordNewsPrefix(t(r.formattedCn, r.formattedEn));
-  const [headline, competition] = formatted.split('|');
+  const [headline, rawCompetition] = formatted.split('|');
+  const competition = rawCompetition?.replace(FLAG_EMOJI, '').trim();
   const kind = r.type === 'average' ? 'average' : 'single';
   const eventId = toWcaEventId(r.eventId);
   const result = formatWcaResult(r.attemptResult, eventId, kind);
   const person = displayCuberName(r.personName, zh);
   const event = [eventDisplayName(r.eventId, zh), kind === 'average' ? t('平均', 'average') : t('单次', 'single')].join(' ');
   const fallback = [person, event, result, r.tag].join(' ');
-  const base = story('record-' + r.id, headline.trim() || fallback, competition?.trim() || r.competitionId,
+  const base = story('record-' + r.id, headline.trim() || fallback, competition || r.competitionId,
     'record', 'WCA Live', compRecordHref(r), r.recordedAt);
   const previous = r.previousResult && r.previousResult > r.attemptResult ? r.previousResult : undefined;
   const delta = previous ? previous - r.attemptResult : 0;
@@ -113,6 +124,7 @@ export default function NewsClient({ archive }: { archive: Archive[] }) {
   const lang = useLang();
   const zh = lang === 'zh';
   const now = useNow();
+  useFlagData('names');
   const { filled, records } = useRecentRecords(zh);
   const comps = useFeed(competitions);
   const calendar = useFeed(loadLandingComps);
@@ -134,14 +146,19 @@ export default function NewsClient({ archive }: { archive: Archive[] }) {
     { id: 'community', label: t('社区', 'Community') },
     { id: 'official', label: t('WCA 公告', 'WCA news') },
   ];
-  const priority = (r: RecentRecord) => ["WR", "FWR", "NWR"].includes(r.tag) ? 0 : r.tag === 'NR' ? 2 : 1;
+
+  const priority = (r: RecentRecord) => r.tag === 'WR' ? 0 : WORLD_TAGS.has(r.tag) ? 1 : r.tag === 'NR' ? 3 : 2;
   const results = [...filled].sort((a,b) => priority(a) - priority(b)
     || (b.recordedAt ?? '').localeCompare(a.recordedAt ?? ''))
     .map((r, i) => recordStory(r, i + 1, t, zh));
+
   const reports: Story[] = [];
-  for (const [index, comp] of (comps.value ?? []).entries()) {
-    const name = t(comp.name_zh || comp.name, comp.name);
-    const summary = [formatDateRangeIso(comp.start_date, comp.end_date), comp.city, comp.country.toUpperCase(),
+  const announcedItems: AnnouncedComp[] = comps.value ?? [];
+  for (const [index, comp] of announcedItems.entries()) {
+    const dates = formatDateRangeIso(comp.start_date, comp.end_date);
+    const name = localizeCompName(comp.id, comp.name, zh, { explicitNameZh: comp.name_zh, date: comp.start_date });
+    const city = comp.city ? compactCityLabel(comp.city, zh, comp.country) : '';
+    const summary = [dates, city || comp.country.toUpperCase(),
       t(comp.events.length + ' 个项目', comp.events.length + ' events'),
       comp.competitor_limit && t('限额 ' + comp.competitor_limit + ' 人', 'Limit ' + comp.competitor_limit)].filter(Boolean).join(' / ');
     const opens = comp.registration_open && Number.isFinite(Date.parse(comp.registration_open)) ? comp.registration_open : undefined;
@@ -149,6 +166,7 @@ export default function NewsClient({ archive }: { archive: Archive[] }) {
       tag: t('新公示', 'Announced'), featured: index < 3, opensAt: opens,
       reason: opens ? t('开放报名 ', 'Registration opens ') + toLocalIsoDateTime(Date.parse(opens)).slice(0, 16) : undefined });
   }
+
   const latest = posts.value?.items;
   const announcements = latest?.length ? latest : archive.map(p => ({
     href: 'https://www.worldcubeassociation.org/posts/' + p.id, title: p.title.en, publishedAt: p.date, text: '',
@@ -160,25 +178,37 @@ export default function NewsClient({ archive }: { archive: Archive[] }) {
     reports.push({ ...story('wca-' + id, title, post.text, 'official', 'WCA', post.href, post.publishedAt),
       featured: i === 0, tag: t('官方公告', 'Official') });
   }
+
+  const reconStories: Story[] = [];
   const publicRecons = (recons.value ?? []).filter(s => s.recordType !== 'timing' && (!s.visibility || s.visibility === 'public'));
   for (const [i, solve] of publicRecons.entries()) {
-    const title = [solve.person, solve.event, solve.value || solve.rawTime, t('还原复盘', 'reconstruction')].filter(Boolean).join(' ');
-    const summary = [reconLocation(solve, zh), reconMethod(solve.method, zh), solve.reconer].filter(Boolean).join(' / ');
+    const person = solve.person ? displayCuberName(solve.person, zh) : '';
+    const event = solve.event ? eventDisplayName(solve.event, zh) : '';
+    const rawScore = solve.value || solve.rawTime;
+    const score = rawScore ? String(rawScore) : '';
+    const title = [person, event, score, t('还原复盘', 'reconstruction')].filter(Boolean).join(' ');
+    const summary = [solve.comp, solve.method, solve.reconer].filter(Boolean).join(' / ');
     const date = solve.createdAt ? new Date(solve.createdAt * 1000).toISOString() : solve.reconDate || solve.date;
-    reports.push({ ...story('solve-' + solve.id, title, summary, 'person', 'CubeRoot', '/recon/' + reconPathSeg(solve), date),
-      tag: t('复盘', 'Reconstruction'), featured: i < 2 });
+    const item: Story = {
+      ...story('solve-' + solve.id, title, summary, 'person', 'CubeRoot', '/recon/' + reconPathSeg(solve), date),
+      tag: t('复盘', 'Reconstruction'), featured: i < 2, score: score || undefined,
+    };
+    reconStories.push(item);
+    reports.push(item);
   }
+
   const featuredTopics = new Set<string>();
-  const topics: Story[] = [];
+  const forumStories: Story[] = [];
   for (const th of forum.value ?? []) {
     const category = threadCategory(th);
     const section = t(th.forumNameZh, th.forumNameEn);
-    topics.push({ ...story('forum-' + th.id, th.title, section + ' / ' + th.authorName, category,
+    forumStories.push({ ...story('forum-' + th.id, th.title, section + ' / ' + th.authorName, category,
       t('魔方根论坛', 'CubeRoot Forum'), '/forum/t/' + th.id, th.createdAt),
       replies: th.replyCount, featured: !featuredTopics.has(category) });
     featuredTopics.add(category);
   }
-  reports.push(...topics);
+  reports.push(...forumStories);
+
   const domestic = reportsFromChina(t, china.value?.items ?? []);
   const threadsAbroad = publicStories(discussions.value?.items ?? [], true, t);
   const features = publicStories(articles.value?.items ?? [], false, t);
@@ -186,10 +216,12 @@ export default function NewsClient({ archive }: { archive: Archive[] }) {
   const discovered = mergeDiscoveries(reports, discoveries.value?.items ?? [], t);
   reports.push(...discovered);
   reports.sort((a,b) => (b.date ?? '').localeCompare(a.date ?? ''));
+
   // A single publisher can be unreachable for long periods (SpeedSolving blocks our server).
   // Its stories are simply left out; only warn when the main sources are all down.
   const warning = [china, articles, discoveries, forum].every(feed => feed.failed)
     ? t('资讯来源暂时无法更新，稍后会自动重试。', 'News sources are temporarily unavailable. The page will retry automatically.') : '';
+
   // Keep a mix of news, discussions and guides in front of the live results.
   const newestReport = Math.max(...reports.map(s => Date.parse(s.date ?? '') || 0));
   const lead = [
@@ -202,6 +234,133 @@ export default function NewsClient({ archive }: { archive: Archive[] }) {
   const items = [...top.map(s => ({ ...s, featured: true })), ...results.slice(0, 5),
     ...reports.filter(s => !top.includes(s)), ...results.slice(5)];
 
+  // Live WCA competitions happening right now (using each competition's local date).
+  const ongoing = now ? (calendar.value ?? []).filter(c => {
+    const localDay = compLocalDate(now, c.longitude_degrees, c.country);
+    return c.start_date <= localDay && (c.end_date || c.start_date) >= localDay;
+  }) : [];
+  ongoing.sort((a, b) => {
+    const cnA = zh && a.country.toLowerCase() === 'cn' ? 1 : 0;
+    const cnB = zh && b.country.toLowerCase() === 'cn' ? 1 : 0;
+    return cnB - cnA || (b.competitor_limit ?? 0) - (a.competitor_limit ?? 0) || a.id.localeCompare(b.id);
+  });
+  const live: LiveStatus = {
+    count: ongoing.length,
+    featured: ongoing[0] ? {
+      id: ongoing[0].id,
+      title: localizeCompName(ongoing[0].id, ongoing[0].name, zh, { explicitNameZh: ongoing[0].name_zh, date: null }),
+      url: compHref(ongoing[0].id),
+      iso2: ongoing[0].country,
+    } : undefined,
+  };
+
+  // Spotlight record & 3-card fresh strip below the hero.
+  const spotlight = results[0];
+  const heroLead = top[0] ?? reports.find(s => s.category !== 'comp' && s.category !== 'record');
+  const freshStrip: Story[] = [];
+  const used = new Set<string>([spotlight?.id, heroLead?.id].filter((x): x is string => !!x));
+  const pickFresh = (candidate?: Story) => {
+    if (!candidate || used.has(candidate.id) || freshStrip.length >= 3) return;
+    used.add(candidate.id);
+    freshStrip.push(candidate);
+  };
+  pickFresh(results[1]);
+  pickFresh(reconStories[0]);
+  for (const s of [...reports.filter(r => r.category !== 'comp' && r.category !== 'record'), ...top, ...results.slice(2)]) pickFresh(s);
+
+  // Announced competitions digest band for the main reading column.
+  const announced: AnnouncedDigest = {
+    count: announcedItems.length,
+    latestAt: announcedItems[0]?.announced_at,
+    sample: announcedItems.slice(0, 2).map(c => ({
+      id: c.id,
+      url: compHref(c.id),
+      iso2: c.country,
+      title: localizeCompName(c.id, c.name, zh, { explicitNameZh: c.name_zh, date: c.start_date }),
+      dates: formatDateRangeIso(c.start_date, c.end_date),
+      city: c.city ? compactCityLabel(c.city, zh, c.country) : c.country.toUpperCase(),
+      opensAt: c.registration_open ?? '',
+      limit: c.competitor_limit ?? undefined,
+    })),
+  };
+
+  // Real-time chronological wire for the right column.
+  const wire: WireEntry[] = [];
+  for (const r of results.slice(0, 6)) {
+    const score = r.performance;
+    if (!score) continue;
+    const breaking = WORLD_TAGS.has(score.tag ?? '') || score.tag !== 'NR';
+    wire.push({
+      id: 'wire-' + r.id,
+      prefix: recordLevelText(score.tag ?? '', t),
+      body: [score.person, score.event, score.result].filter(Boolean).join(' '),
+      recordTag: score.tag,
+      recordIso2: score.iso2,
+      meta: [r.summary, score.previous ? t('原纪录 ' + score.previous, 'prev ' + score.previous) : ''].filter(Boolean).join(' / '),
+      date: r.date,
+      breaking,
+      story: r,
+    });
+  }
+  if (announced.count > 0) {
+    const names = announced.sample.map(c => c.title).join(t('、', ', '));
+    wire.push({
+      id: 'wire-comps',
+      prefix: t('赛事公示', 'Competitions'),
+      body: t(
+        '近 48 小时新公示 ' + announced.count + ' 场 WCA 比赛' + (names ? '，含 ' + names : ''),
+        announced.count + ' WCA competitions announced in 48h' + (names ? ', including ' + names : ''),
+      ),
+      meta: 'WCA',
+      date: announced.latestAt,
+      breaking: false,
+      action: { view: 'all', filter: 'comp' },
+    });
+  }
+  for (const solve of reconStories.slice(0, 2)) {
+    wire.push({
+      id: 'wire-' + solve.id,
+      prefix: t('还原复盘', 'Reconstruction'),
+      body: solve.title,
+      meta: solve.summary,
+      date: solve.date,
+      breaking: false,
+      story: solve,
+    });
+  }
+  for (const s of [...features.slice(0, 2), ...domestic.slice(0, 1)]) {
+    wire.push({
+      id: 'wire-' + s.id,
+      prefix: channels.find(c => c.id === s.category)?.label ?? t('资讯', 'News'),
+      body: s.title,
+      meta: s.sources[0].name,
+      date: s.date,
+      breaking: false,
+      story: s,
+    });
+  }
+  const hot = now ? forumStories
+    .filter(s => (s.replies ?? 0) > 0 && now - Date.parse(s.date ?? '') < 30 * 86_400_000)
+    .sort((a, b) => (b.replies ?? 0) - (a.replies ?? 0))
+    .slice(0, 4) : [];
+  if (hot[0]) {
+    wire.push({
+      id: 'wire-' + hot[0].id,
+      prefix: t('社区热议', 'Forum'),
+      body: hot[0].title,
+      meta: t((hot[0].replies ?? 0) + ' 条回复', (hot[0].replies ?? 0) + ' replies'),
+      date: hot[0].date,
+      breaking: false,
+      story: hot[0],
+    });
+  }
+  // Breaking records without server-side recordedAt stay at top until backend deploys.
+  wire.sort((a, b) => {
+    const ta = a.date ? Date.parse(a.date) : (a.breaking ? Number.MAX_SAFE_INTEGER : 0);
+    const tb = b.date ? Date.parse(b.date) : (b.breaking ? Number.MAX_SAFE_INTEGER : 0);
+    return tb - ta;
+  });
+
   const upcoming: Upcoming[] = now ? (calendar.value ?? [])
     .flatMap(c => {
       const opens = c.registration_open ? Date.parse(c.registration_open) : NaN;
@@ -211,30 +370,17 @@ export default function NewsClient({ archive }: { archive: Archive[] }) {
     .map(({ c }) => ({
       id: c.id, url: compHref(c.id), iso2: c.country, opensAt: c.registration_open!,
       title: localizeCompName(c.id, c.name, zh, { explicitNameZh: c.name_zh, date: c.start_date }),
-      dates: formatDateRangeIso(c.start_date, c.end_date), city: c.city ? compactCityLabel(c.city, zh, c.country) : '',
+      dates: formatDateRangeIso(c.start_date, c.end_date),
+      city: c.city ? compactCityLabel(c.city, zh, c.country) : '',
+      openDate: toLocalIsoDate(new Date(c.registration_open!)),
     })) : [];
-  const hot = now ? topics.filter(s => (s.replies ?? 0) > 0 && now - Date.parse(s.date ?? '') < 30 * 86_400_000)
-    .sort((a, b) => (b.replies ?? 0) - (a.replies ?? 0)).slice(0, 5) : [];
-  // /forum/latest samples approved threads by last activity, not creation time.
-  const sampleSize = topics.length;
-  const newThreads = now ? topics.filter(th => {
-    const age = now - Date.parse(th.date ?? '');
-    return age >= 0 && age < 86_400_000;
-  }).length : 0;
-  const pulse: Pulse[] = [
-    { id: 'records', value: filled.length, label: t('项纪录（近 10 天）', 'records in 10 days'), view: 'rank' },
-    { id: 'comps', value: comps.value?.length ?? 0, label: t('场新公示比赛', 'new competitions'), view: 'all', filter: 'comp' },
-    { id: 'recons', value: publicRecons.length, label: t('篇今日复盘', 'reconstructions today'), href: '/recon' },
-    { id: 'forum', value: newThreads, href: '/forum',
-      label: sampleSize === 1 ? t('个论坛新主题（过去 24 小时）', 'new forum thread in the last 24 hours')
-        : t(`个论坛新主题（过去 24 小时，限最近活跃的 ${sampleSize} 个主题）`,
-          `of the ${sampleSize} most recently active forum threads started in the last 24 hours`) },
-  ];
-  return <Desk brand={<CubeRootLogo height={32} />} channels={channels} items={items} now={now}
+
+  return <Desk brand={<CubeRootLogo height={30} />} channels={channels} items={items} now={now}
     pending={records == null || [comps, posts, forum, recons, discussions, articles, china, discoveries].some(r => r.pending)}
     warning={warning} t={t} storageKey="cuberoot.news.saved"
     headline={t('搜索魔方资讯', 'Search cubing news')}
-    pulse={pulse} upcoming={upcoming} hot={hot}
+    live={live} spotlight={spotlight} heroLead={heroLead} freshStrip={freshStrip}
+    announced={announced} wire={wire.slice(0, 9)} upcoming={upcoming} hot={hot}
     rankTitle={t('纪录快讯', 'Record news')}
     rankNote={t('按世界、洲际、国家或地区纪录排序。现场成绩以 WCA 最终公布为准。', 'World, continental, then national records. WCA results are final once published.')}
     sourceLink={(s, label) => s.url.startsWith('/') ? <Link href={s.url} prefetch={false}>{label}</Link>
