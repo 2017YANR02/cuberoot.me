@@ -2,7 +2,7 @@ import { timerSupportsSmartCubeAutoTiming } from '@cuberoot/shared/timer/event-c
 import { timerSmartCubeTrainingOrientation } from '@cuberoot/shared/timer/pre-scramble';
 import type { CnMode, TrainingStartMode } from '@cuberoot/shared/timer';
 import { timerSupportsTrainingTiming } from '@cuberoot/shared/timer/training-settings';
-import { unfoldedGrid, WCA_COLORS, CUBE_FACE_LETTERS, STROKE_W } from '@cuberoot/shared/cube-unfolded-svg';
+import { nativeScramblePreview } from '@cuberoot/timer-ui/native-scramble-preview';
 import { GanV4CubeConnection, type GanV4CubeCallbacks } from './smart-cube/gan-v4-cube';
 import { GanCubeConnection, type GanCubeStatus } from './smart-cube/gan-cube';
 import { Moyu32CubeConnection, type Moyu32CubeStatus } from './smart-cube/moyu32-cube';
@@ -17,6 +17,8 @@ import { DEFAULT_MAX_CUBE_BACKDATE_MS, initialTimerMachineState, transitionTimer
 import type { EventId } from '@cuberoot/shared/timer';
 import { SmartCubeAttemptProducer } from '@cuberoot/shared/timer/smart-cube-attempt';
 import type { Quat } from '@cuberoot/shared/smart-cube/orientation';
+
+export { WATCH_LOCAL_EVENTS } from './watch-events';
 
 /** JSON-only watch host boundary. Protocol, clock, state and timing are the iOS implementations. */
 export function createWatchCubeBridge() {
@@ -33,6 +35,9 @@ export function createWatchCubeBridge() {
   const cubeTiming = () => connected && timerSupportsSmartCubeAutoTiming(event);
   let startMode: TrainingStartMode = 'first-turn';
   let machine = initialTimerMachineState();
+  // Only a manual press owns a deadline. A cube-armed ready state must
+  // never be released or cancelled by the watch touch surface.
+  let readyAt: number | null = null;
   let resetting = false;
   let quaternion: { w: number; x: number; y: number; z: number } | null = null;
   let reference: Quat | null = null, deviceName = '', startedAt = 0;
@@ -63,6 +68,7 @@ export function createWatchCubeBridge() {
     const previous = machine;
     const result = transitionTimer(machine, value, { inspectionSec, trainingStartMode: cubeTiming() && timerSupportsTrainingTiming(event) ? startMode : undefined });
     machine = result.state;
+    if (machine.phase !== 'holding' && machine.phase !== 'ready') readyAt = null;
     if (result.effects.includes('inspection-started') || machine.phase === 'ready') reference = quaternion ? { ...quaternion } : null;
     if (result.effects.includes('run-started')) {
       startedAt = machine.startedAtMs ?? now;
@@ -71,7 +77,7 @@ export function createWatchCubeBridge() {
     }
     const recorded = result.solve ? recording.finish() : undefined;
     if (machine !== previous) emit({ kind: 'timer', contextId, ...machine,
-      nowMs: now, solve: result.solve, effects: result.effects, recording: recorded });
+      cubeArmed: cubeTiming() && machine.phase === 'inspecting', nowMs: now, solve: result.solve, effects: result.effects, recording: recorded });
     return result.accepted !== false && machine !== previous;
   };
   const solo = new SmartCubeSoloTimerController({
@@ -201,7 +207,24 @@ export function createWatchCubeBridge() {
     supportsDevice, normalizeMac,
     dispatch(input: Record<string, unknown>) {
       if (typeof input.now === 'number') now = input.now;
-      if (input.kind === 'connect') void connect(input.device as Parameters<typeof connect>[0]);
+      if (input.kind === 'clock') {
+        if (readyAt !== null && now >= readyAt && machine.phase === 'holding') action({ type: 'hold-ready' });
+      } else if (input.kind === 'press-down') {
+        if (resetting || cubeTiming() || readyAt !== null || (!enabled && machine.phase !== 'running')) return;
+        action({ type: 'press-down', nowMs: now });
+        if (machine.phase === 'holding') {
+          readyAt = now + Math.max(0, Number(input.holdMs) || 0);
+          if (readyAt === now) action({ type: 'hold-ready' });
+        }
+        solo.setRunning(machine.phase === 'running');
+      } else if (input.kind === 'press-up' || input.kind === 'cancel-press') {
+        if (readyAt === null) return;
+        const release = input.kind === 'press-up' && enabled && !resetting && !cubeTiming();
+        if (release && now >= readyAt && machine.phase === 'holding') action({ type: 'hold-ready' });
+        readyAt = null;
+        action(release ? { type: 'press-up', nowMs: now } : { type: 'cancel-press' });
+        solo.setRunning(machine.phase === 'running');
+      } else if (input.kind === 'connect') void connect(input.device as Parameters<typeof connect>[0]);
       else if (input.kind === 'disconnect') void disconnect();
       else if (input.kind === 'reset') void resetCube();
       else if (input.kind === 'disconnected') disconnected?.();
@@ -217,7 +240,7 @@ export function createWatchCubeBridge() {
         inspectionSec = Number(input.inspectionSec) || 0;
         enabled = input.enabled === true;
         const nextId = String(input.id ?? '');
-        if (contextId !== nextId) { solo.setRunning(false); recording.reset(); reference = null; machine = initialTimerMachineState(); contextId = nextId; }
+        if (contextId !== nextId) { readyAt = null; solo.setRunning(false); recording.reset(); reference = null; machine = initialTimerMachineState(); contextId = nextId; }
         const scramble = String(input.scramble ?? '');
         event = input.event as EventId;
         startMode = input.trainingStartMode === 'manual' || input.trainingStartMode === 'scrambled' ? input.trainingStartMode : 'first-turn';
@@ -227,8 +250,12 @@ export function createWatchCubeBridge() {
         const facelets = session.getFacelets(); if (facelets && !resetting) solo.syncFacelets(facelets);
       } else if (input.kind === 'cancel') {
         action({ type: 'cancel-arm' });
-      } else if (input.kind === 'tap') {
-        if (resetting) return;
+      } else if (input.kind === 'inspect') {
+        if (enabled && !resetting && !cubeTiming() && inspectionSec > 0 && machine.phase === 'idle') {
+          action({ type: 'press-down', nowMs: now });
+        }
+      } else if (input.kind === 'tap' || input.kind === 'cube-tap') {
+        if (resetting || (input.kind === 'cube-tap' && !cubeTiming())) return;
         if (cubeTiming()) {
           if (enabled && timerSupportsTrainingTiming(event) && startMode === 'manual') {
             action({ type: 'arm-from-cube', nowMs: now });
@@ -244,16 +271,8 @@ export function createWatchCubeBridge() {
         solo.setRunning(machine.phase === 'running');
       }
     },
-    scramblePreview(facelets: string) {
-      if (!/^[URFDLB]{54}$/.test(facelets)) return 'null';
-      const grid = unfoldedGrid(3);
-      const cells = CUBE_FACE_LETTERS.flatMap((face, f) => Array.from({ length: 9 }, (_, i) => {
-        const color = WCA_COLORS[CUBE_FACE_LETTERS.indexOf(facelets['URFDLB'.indexOf(face) * 9 + i] as typeof face)];
-        const rgb = parseInt(color.slice(1), 16);
-        return { x: grid.faces[f][0] + i % 3, y: grid.faces[f][1] + Math.floor(i / 3),
-          color: [(rgb >> 16 & 255) / 255, (rgb >> 8 & 255) / 255, (rgb & 255) / 255] };
-      }));
-      return JSON.stringify({ width: grid.width, height: grid.height, stroke: STROKE_W, cells });
+    scramblePreview(facelets: string, event = '333', scramble = '') {
+      return JSON.stringify(nativeScramblePreview(event, scramble, facelets));
     },
     drain() { const result = output; output = []; return JSON.stringify(result); },
   };

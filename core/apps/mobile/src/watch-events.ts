@@ -1,4 +1,7 @@
+import { WATCH_LOCAL_EVENTS } from '@cuberoot/app-ui/watch-cube';
 import { EVENTS } from '@cuberoot/shared/timer/types';
 
-export const watchEvents = EVENTS.filter(event => ['222', '333', '444', 'pyra', 'skewb', 'cross', 'oll', 'pll'].includes(event.id))
-  .map(({ id, nameEn, nameZh }) => ({ id, en: nameEn, zh: nameZh, training: ['cross', 'oll', 'pll'].includes(id) }));
+export const watchEvents = EVENTS.filter(event => WATCH_LOCAL_EVENTS.includes(event.id))
+  .map(({ id, nameEn, nameZh, group }) => ({
+    id, en: nameEn, zh: id === 'll' ? '顶层' : nameZh, training: group === 'cfop' || group === 'll',
+  }));

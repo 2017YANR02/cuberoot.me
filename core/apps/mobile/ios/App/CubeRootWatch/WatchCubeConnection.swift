@@ -177,13 +177,18 @@ final class WatchCubeConnection: NSObject, ObservableObject, CBCentralManagerDel
         return rows
     }
     struct ScramblePreview: Decodable {
-        struct Cell: Decodable { let x: Double; let y: Double; let color: [Double] }
+        struct Cell: Decodable {
+            let x: Double?
+            let y: Double?
+            let points: [[Double]]?
+            let color: [Double]
+        }
         let width: Double; let height: Double; let stroke: Double; let cells: [Cell]
     }
-    func scramblePreview(_ facelets: String) -> ScramblePreview? {
+    func scramblePreview(_ slot: WatchTimerSlot) -> ScramblePreview? {
         do {
-            let encoded = try JSONSerialization.data(withJSONObject: [facelets])
-            let json = try evaluate("WatchCube.scramblePreview(\(String(decoding: encoded, as: UTF8.self))[0])")
+            let encoded = try JSONSerialization.data(withJSONObject: [slot.localFacelets ?? "", slot.event, slot.scramble])
+            let json = try evaluate("WatchCube.scramblePreview(...\(String(decoding: encoded, as: UTF8.self)))")
             let preview = try JSONDecoder().decode(ScramblePreview.self, from: Data(json.utf8))
             if let url = try? WatchTimerDisk.url("watch-scramble-preview-status.json"),
                let data = try? JSONSerialization.data(withJSONObject: ["cells": preview.cells.count,
@@ -198,6 +203,17 @@ final class WatchCubeConnection: NSObject, ObservableObject, CBCentralManagerDel
             return nil
         }
     }
+    func pressDown(holdMs: Double) {
+        send(["kind": "press-down", "holdMs": holdMs])
+        // Refresh at the deadline rather than waiting up to another 100 ms
+        // for the BLE ticker. The bridge checks the current press and clock.
+        if holdMs > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + holdMs / 1000) { [weak self] in self?.tick() }
+        }
+    }
+    func endPress(cancelled: Bool) { send(["kind": cancelled ? "cancel-press" : "press-up"]) }
+    func tapCube() { send(["kind": "cube-tap"]) }
+    func beginInspection() { send(["kind": "inspect"]) }
     func tap() { send(["kind": "tap"]) }
     func resetCube() {
         guard canReset, phase == "connected", resetPhase != "pending" else { return }

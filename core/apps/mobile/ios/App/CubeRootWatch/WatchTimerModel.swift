@@ -97,6 +97,7 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
     private let clock = ContinuousClock()
     private var started: ContinuousClock.Instant?
     private var inspecting: ContinuousClock.Instant?
+    private var trainingLeadIn = false
     private var warned = Set<Int>()
     private var startOffsetMs = 0.0
     private var ticker: AnyCancellable?
@@ -145,6 +146,10 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         state = next; phase = next.draft == nil ? "idle" : "stopped"
         diskFailed = false; errorKey = nil
         if next.draft != nil { saveAndNext() }
+        // Retire only the local picker selection. Recorded OH solves keep their event.
+        if state.selectedEvent == "333oh", let three = cube.events.first(where: { $0.id == "333" }) {
+            selectEvent(three)
+        }
     }
     private var localTemplate: WatchTimerSlot? {
         guard !state.unsupported else { return nil }
@@ -177,11 +182,15 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         generationFailed = false
         if option == nil { requestBatch() } else { replenishLocalScrambles() }
     }
+    // Keep the selected session visible while its next slot is being generated.
+    // Timing still requires a real current slot.
+    var displaySlot: WatchTimerSlot? { state.current ?? (generating ? localTemplate : nil) }
+
     func retryGeneration() { generationFailed = false; replenishLocalScrambles() }
     private func replenishLocalScrambles() {
         guard active, !reviewing, phase == "idle", !diskFailed, !generating, !generationFailed,
-              state.draft == nil, state.outbox.count < 1000, state.queue.isEmpty,
-              let template = localTemplate else { return }
+              state.draft == nil, state.outbox.count < 1000, let template = localTemplate,
+              state.queue.count < (["333", "cross"].contains(template.event) ? 3 : 1) else { return }
         generating = true
         let cursor = state.batchCursor
         scrambleQueue.async { [weak self] in
@@ -226,6 +235,7 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         }
         if let inspecting, phase != "running" {
             let ms = elapsed(inspecting)
+            if trainingLeadIn { return WatchTimerRules.format(ms) }
             let p = WatchTimerRules.penalty(ms, limit: state.current?.inspectionSec ?? 0)
             return p == "ok" ? String(Int(ms / 1000)) : p
         }
@@ -255,7 +265,7 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         if phase == "running", let started { displayMs = elapsed(started) + startOffsetMs }
         if let inspecting, phase != "running" {
             displayMs = elapsed(inspecting)
-            for second in [8, 12] where displayMs >= Double(second * 1000) && !warned.contains(second) {
+            for second in [8, 12] where !trainingLeadIn && displayMs >= Double(second * 1000) && !warned.contains(second) {
                 warned.insert(second)
                 WKInterfaceDevice.current().play(.notification)
             }
@@ -264,15 +274,49 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         if ticks % 200 == 0 { flush(); replenishLocalScrambles() }
     }
     var cubeSupportsCurrentEvent: Bool {
-        guard let event = state.current?.event else { return false }
+        guard let event = displaySlot?.event else { return false }
         return cube.smartCubeEvents.contains(event)
     }
+    @Published private(set) var cubeArmed = false
+    private enum Touch { case manual, inspection, cube, cancelled }
+    private var touch: Touch?
+
+    func timerTouch(moved: Bool) {
+        if moved {
+            if touch == .manual { cube.endPress(cancelled: true) }
+            touch = .cancelled
+            return
+        }
+        guard touch == nil else { return }
+        guard active, let slot = state.current else { touch = .cancelled; return }
+        // Wait for a real tap before entering inspection or arming manual
+        // cube training. A scroll must not trigger either action.
+        if cube.phase == "connected" && cubeSupportsCurrentEvent {
+            touch = .cube
+        } else if phase == "idle" && slot.inspectionSec > 0 {
+            touch = .inspection
+        } else {
+            touch = .manual
+            syncCubeContext()
+            cube.pressDown(holdMs: slot.holdMs)
+        }
+    }
+
+    func finishTimerTouch(cancelled: Bool) {
+        defer { touch = nil }
+        if touch == .manual { cube.endPress(cancelled: cancelled) }
+        guard !cancelled, active else { return }
+        if touch == .cube { cube.tapCube() }
+        if touch == .inspection && phase == "idle" { cube.beginInspection() }
+    }
+
     func tapTimer() {
         syncCubeContext()
         cube.tap()
     }
     private func receiveTimer(_ event: [String: Any]) {
         guard event["contextId"] as? String == state.current?.id else { return }
+        cubeArmed = event["cubeArmed"] as? Bool == true
         let effects = event["effects"] as? [String] ?? []
         if effects.contains("run-started") {
             guard var slot = state.current, state.draft == nil, state.outbox.count < 1000 else { return }
@@ -306,8 +350,12 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
             stop(solve["timeMs"] as? Double ?? 0)
         } else {
             phase = event["phase"] as? String ?? "idle"
-            if effects.contains("inspection-started") { inspecting = clock.now; warned.removeAll(); displayMs = 0 }
-            if phase == "ready" { WKInterfaceDevice.current().play(.notification) }
+            if effects.contains("inspection-started") {
+                // Training includes this time in the solve, without WCA inspection penalties.
+                trainingLeadIn = event["trainingStartMode"] is String
+                inspecting = clock.now; warned.removeAll(); displayMs = 0
+            }
+            if phase == "ready" { displayMs = 0; WKInterfaceDevice.current().play(.notification) }
             if effects.contains("arm-cancelled") { inspecting = nil; displayMs = 0; phase = "idle" }
         }
     }
@@ -319,7 +367,6 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         // Keep the exact stop instant even if disk is temporarily full.
         state = next; phase = "stopped"; displayMs = ms; started = nil
         if commit(next) { saveAndNext() }
-        WKInterfaceDevice.current().play(.stop)
     }
     func saveAndNext() {
         guard var draft = state.draft, state.outbox.count < 1000 else { return }
@@ -362,6 +409,7 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
     }
     func sceneActive(_ value: Bool, state sceneState: String) {
         active = value
+        if !value { finishTimerTouch(cancelled: true) }
         if sceneState == "background" {
             scrambleQueue.async { [scrambleWorker] in scrambleWorker.releaseTables() }
         }

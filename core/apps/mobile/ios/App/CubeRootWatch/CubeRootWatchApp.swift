@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 @main
 struct CubeRootWatchApp: App {
@@ -47,50 +48,45 @@ private struct WatchScenePreview: View {
 }
 #endif
 
+// A rectangular scroll viewport extends beyond the usable width at the
+// rounded corners. Keep custom content inset and let native List manage its own margins.
+private extension View {
+    func watchContentInsets() -> some View {
+        padding(.horizontal, 12)
+            .padding(.bottom, 12)
+    }
+}
+
+// Keep the current event readable while the timer locks switching.
+private struct EventPickerStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.65 : 1)
+    }
+}
+
 struct WatchTimerView: View {
     @ObservedObject var model: WatchTimerModel
+    @ScaledMetric(relativeTo: .footnote) private var scrambleHeight: CGFloat = 50
+    @ScaledMetric(relativeTo: .footnote) private var wideMoveSize: CGFloat = 11
+    private var usesWideMoves: Bool { model.displaySlot?.usesWideMoves == true }
+    @GestureState private var touching = false
+    private var timerPress: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($touching) { _, down, _ in down = true }
+            .onChanged { value in
+                model.timerTouch(moved: hypot(value.translation.width, value.translation.height) > 10)
+            }
+            .onEnded { value in
+                model.finishTimerTouch(cancelled: hypot(value.translation.width, value.translation.height) > 10)
+            }
+    }
     @State private var showsEvents = false
     @State private var showsCube = false
     @State private var stats: [WatchCubeConnection.StatRow] = []
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
-                VStack(spacing: 8) {
-                    if model.phase != "running" {
-                        let event = model.state.current?.event ?? model.state.selectedEvent ?? "333"
-                        let name = model.cube.events.first { $0.id == event }?.name(model.state.language)
-                        Button { showsEvents = true } label: {
-                            HStack(spacing: 4) {
-                                Image("event-\(model.cube.events.first { $0.id == event }?.training == true ? "333" : event)").resizable().scaledToFit().frame(width: 15, height: 15)
-                                Text(name ?? model.state.current?.eventName ?? event)
-                                Image(systemName: "chevron.down").font(.caption2)
-                            }.padding(.vertical, 3)
-                        }.buttonStyle(.plain).disabled(model.phase != "idle" || model.state.draft != nil)
-                        .font(.caption2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    // One tap surface covers the full content viewport, including whitespace.
-                    // Controls are siblings so opening the device picker cannot start a solve.
-                    VStack(spacing: 3) {
-                        if model.phase != "running", let slot = model.state.current {
-                            WatchScrambleText(scramble: slot.scramble, slotID: slot.id, cube: model.cube)
-                                .font(.system(.caption, design: .monospaced))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        Text(model.display)
-                            .font(.system(size: model.phase == "running" ? 42 : 36, weight: .semibold, design: .rounded))
-                            .monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
-                            .padding(.vertical, 2)
-                        WatchPreviewWithStats(model: model, cube: model.cube, stats: stats)
-                        if model.state.current == nil {
-                            Text(model.text(model.generating ? "generating" : model.generationFailed ? "generationFailed" : model.state.unsupported ? "unsupported" : "empty")).font(.footnote)
-                        }
-                    }
-                    .padding(.horizontal, 4)
-                    .frame(maxWidth: .infinity, minHeight: model.phase == "running" ? geometry.size.height : 0)
-                    .contentShape(Rectangle())
-                    .onTapGesture { model.tapTimer() }
-                    .accessibilityAction { model.tapTimer() }
+                VStack(spacing: 3) {
                     if model.generationFailed {
                         Button(model.text("retryGeneration")) { model.retryGeneration() }
                     }
@@ -98,29 +94,107 @@ struct WatchTimerView: View {
                         Text(model.text(error)).font(.footnote)
                         if error == "storageError" { Button(model.text("retry")) { model.retryStorage() } }
                     }
+                    if model.state.outbox.count >= 1000 { Text(model.text("full")).font(.footnote) }
+                    // One tap surface covers the full content viewport, including whitespace.
+                    // Controls are siblings so opening the device picker cannot start a solve.
+                    VStack(spacing: 3) {
+                        if model.phase != "running" {
+                            Group {
+                                if let slot = model.state.current {
+                                    WatchScrambleText(scramble: slot.scramble, slotID: slot.id, cube: model.cube)
+                                } else if model.generating {
+                                    HStack(spacing: 6) {
+                                        ProgressView().controlSize(.small).frame(width: 20, height: 20)
+                                        Text(model.text("generating")).font(.footnote)
+                                    }
+                                } else {
+                                    Text(model.text(model.generationFailed ? "generationFailed" : model.state.unsupported ? "unsupported" : "empty"))
+                                        .font(.footnote)
+                                }
+                            }
+                            .font(usesWideMoves ? .system(size: wideMoveSize, design: .monospaced)
+                                         : .system(.footnote, design: .monospaced))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(minHeight: model.displaySlot?.event == "333" ? scrambleHeight : nil)
+                        }
+                        Text(model.display)
+                            .foregroundStyle(model.phase == "holding" ? Color.red :
+                                (model.phase == "ready" || model.cubeArmed ? Color.green : Color.primary))
+                            .font(.system(size: model.phase == "running" ? 42 : (usesWideMoves ? 31 : 36), weight: .semibold, design: .rounded))
+                            .monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
+                        if model.phase != "running" {
+                            Spacer(minLength: 0)
+                        }
+                        WatchPreviewWithStats(model: model, cube: model.cube, stats: stats,
+                                              width: geometry.size.width, height: geometry.size.height)
+                    }
+                    // Fill short pages down to the safe edge. Keep actions below the rounded corners.
+                    .padding(.bottom, model.phase == "running" ? 0 : min(22, geometry.safeAreaInsets.bottom))
+                    .frame(maxWidth: .infinity,
+                           minHeight: geometry.size.height + (model.phase == "running" ? 0 : geometry.safeAreaInsets.bottom),
+                           alignment: model.phase == "running" ? .center : .top)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(timerPress)
+                    .onChange(of: touching) { _, down in
+                        if !down { model.finishTimerTouch(cancelled: true) }
+                    }
+                    .onDisappear { model.finishTimerTouch(cancelled: true) }
+                    .accessibilityAction { model.tapTimer() }
+                    if model.phase != "running" {
+                        WatchTimerReset(model: model, cube: model.cube)
+                    }
                     if model.phase == "inspecting" {
                         Button(model.text("cancel")) { model.cancelInspection() }
                     }
-                    if model.state.outbox.count >= 1000 { Text(model.text("full")).font(.footnote) }
-                    if model.phase != "running" {
-                        HStack(spacing: 8) {
-                            if model.state.lastSolve?.moves?.isEmpty == false {
-                                Button { model.reviewing = true } label: {
-                                    Text(model.text("replay")).frame(maxWidth: .infinity)
-                                }
-                            }
-                            Button { showsCube = true } label: {
-                                Text(model.text("cube")).frame(maxWidth: .infinity)
-                            }
+                    if model.phase != "running", model.state.lastSolve?.moves?.isEmpty == false {
+                        Button { model.reviewing = true } label: {
+                            Text(model.text("replay")).frame(maxWidth: .infinity)
                         }
                         .font(.caption2)
                     }
                 }
+                .padding(.horizontal, model.phase == "running" ? 0 : 12)
             }
             .scrollDisabled(model.phase == "running")
         }
-        .task(id: [model.state.current?.id, model.state.lastSolve?.id]) {
-            guard let slot = model.state.current else { stats = []; return }
+        .toolbar {
+            if model.phase != "running" {
+                ToolbarItem(placement: .topBarLeading) {
+                    let event = model.displaySlot?.event ?? model.state.selectedEvent ?? "333"
+                    let option = model.cube.events.first { $0.id == event }
+                    // watchOS hides the clock if leading items grow too wide.
+                    let eventWidth = min(76, max(44, WKInterfaceDevice.current().screenBounds.width - 124))
+                    HStack(spacing: 5) {
+                        Button { showsEvents = true } label: {
+                            HStack(spacing: 4) {
+                                Image("event-\(option?.training == true ? "333" : event)")
+                                    .resizable().scaledToFit().frame(width: 15, height: 15)
+                                Text(option?.name(model.state.language) ?? model.state.current?.eventName ?? event)
+                                    .lineLimit(1).minimumScaleFactor(0.75)
+                                Image(systemName: "chevron.down")
+                            }
+                            .font(.caption2)
+                            .frame(maxWidth: eventWidth, minHeight: 36, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(EventPickerStyle())
+                        .disabled(model.phase != "idle" || model.state.draft != nil)
+                        Button { showsCube = true } label: {
+                            Image("bluetooth")
+                                .resizable().scaledToFit().frame(width: 21, height: 21)
+                                .frame(width: 36, height: 36)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(model.text("cube"))
+                        .layoutPriority(1)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .task(id: [model.displaySlot?.sessionId, model.displaySlot?.event, model.state.lastSolve?.id]) {
+            guard let slot = model.displaySlot else { stats = []; return }
             var records = model.state.history ?? model.state.outbox
             if let last = model.state.lastSolve, !records.contains(where: { $0.id == last.id }) { records.append(last) }
             stats = model.cube.timerStats(records, slot: slot)
@@ -173,6 +247,10 @@ struct WatchTimerView: View {
 /// SwiftUI's equivalent of the report's inline wrapping. All notation and grouping
 /// arrive from StepMoveList's shared projection; this only measures native views.
 private struct WatchReportFlow: Layout {
+    private func proposal(for subview: LayoutSubview, width: CGFloat) -> ProposedViewSize {
+        ProposedViewSize(width: min(width, subview.sizeThatFits(.unspecified).width), height: nil)
+    }
+
     private func arrange(_ subviews: Subviews, width: CGFloat) -> (CGSize, [CGPoint]) {
         var points: [CGPoint] = []
         var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
@@ -182,7 +260,7 @@ private struct WatchReportFlow: Layout {
             row.removeAll(keepingCapacity: true)
         }
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = subview.sizeThatFits(proposal(for: subview, width: width))
             if x > 0 && x + size.width > width { alignRow(); x = 0; y += rowHeight + 4; rowHeight = 0 }
             row.append((points.count, size.height))
             points.append(CGPoint(x: x, y: y))
@@ -200,7 +278,7 @@ private struct WatchReportFlow: Layout {
         let (_, points) = arrange(subviews, width: bounds.width)
         for (index, subview) in subviews.enumerated() {
             subview.place(at: CGPoint(x: bounds.minX + points[index].x, y: bounds.minY + points[index].y),
-                          proposal: ProposedViewSize(subview.sizeThatFits(.unspecified)))
+                          proposal: self.proposal(for: subview, width: bounds.width))
         }
     }
 }
@@ -312,7 +390,8 @@ private struct WatchReportNodeView: View {
                 if !presented { dispatch(ReportAction(type: "dialog")) }
             })) {
                 ScrollView {
-                    ForEach(node.children ?? []) { child($0) }
+                    VStack(alignment: .leading, spacing: 8) { ForEach(node.children ?? []) { child($0) } }
+                        .watchContentInsets()
                 }.navigationTitle(node.text ?? "")
             })
         case "table":
@@ -389,6 +468,7 @@ private struct WatchReplayView: View {
                                     replaySharingAvailable: replaySharingAvailable) { action in
                     display.command(["kind":"replay-action", "action":action.object])
                 }
+                .watchContentInsets()
             } else { ProgressView() }
         }
         .task(id: scenePhase) {
@@ -471,39 +551,61 @@ private struct WatchScrambleText: View {
     var body: some View { Text(content) }
 }
 
+private extension WatchTimerSlot {
+    var usesWideMoves: Bool { ["444", "555", "666", "777"].contains(event) }
+    var hasNativeNet: Bool {
+        localFacelets != nil || usesWideMoves || ["222", "pyra", "skewb"].contains(event)
+    }
+}
+
 private struct WatchPreviewWithStats: View {
     @ObservedObject var model: WatchTimerModel
     @ObservedObject var cube: WatchCubeConnection
     let stats: [WatchCubeConnection.StatRow]
+    let width: CGFloat
+    let height: CGFloat
+    @ScaledMetric(relativeTo: .footnote) private var statSize: CGFloat = 12
+    private func stat(_ row: WatchCubeConnection.StatRow) -> some View {
+        HStack(spacing: 3) {
+            if !row.label.isEmpty { Text(row.label).fontWeight(.light) }
+            Text(row.value).monospacedDigit()
+        }
+        .font(.system(size: statSize))
+    }
     private var statRail: some View {
         VStack(alignment: .leading, spacing: 1) {
-            ForEach(stats, id: \.label) { row in
-                HStack(spacing: 3) {
-                    if !row.label.isEmpty { Text(row.label).fontWeight(.light) }
-                    Text(row.value).monospacedDigit()
-                }
-            }
+            ForEach(stats, id: \.label) { stat($0) }
         }
-        .font(.caption2)
-        .fixedSize()
-        .padding(.leading, 16)
     }
     var body: some View {
+        let previewWidth = min(84, width * 0.38)
+        let preview = WatchCubePreview(model: model, cube: cube, previewWidth: previewWidth,
+                                       liveHeight: min(150, height * (model.phase == "running" ? 0.65 : 0.46)))
         if model.phase == "running" || (cube.phase == "connected" && model.cubeSupportsCurrentEvent) {
-            WatchCubePreview(model: model, cube: cube)
-        } else {
+            preview
+        } else if model.displaySlot?.hasNativeNet != true && model.displaySlot?.previewPng == nil
+                    && !(model.state.current == nil && model.displaySlot?.event == "333") {
+            // With no diagram, use both columns so longer scrambles leave room for averages.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    statRail
-                    Spacer(minLength: 0)
-                    WatchCubePreview(model: model, cube: cube)
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 1) {
+                    ForEach(Array(stride(from: 0, to: stats.count, by: 2)), id: \.self) { i in
+                        GridRow {
+                            stat(stats[i])
+                            if i + 1 < stats.count { stat(stats[i + 1]) }
+                        }
+                    }
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    statRail
-                    WatchCubePreview(model: model, cube: cube)
-                }
+                statRail
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(spacing: 8) {
+                statRail
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
+                    .frame(width: max(0, min(74, width - previewWidth - 32)), alignment: .leading)
+                preview
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 }
@@ -511,42 +613,69 @@ private struct WatchPreviewWithStats: View {
 private struct WatchCubePreview: View {
     @ObservedObject var model: WatchTimerModel
     @ObservedObject var cube: WatchCubeConnection
+    let previewWidth: CGFloat
+    let liveHeight: CGFloat
     var body: some View {
         if cube.phase == "connected" && model.cubeSupportsCurrentEvent {
-            WatchLiveCubeView(display: cube.display, language: model.state.language)
+            WatchLiveCubeView(display: cube.display, language: model.state.language, height: liveHeight)
             if cube.timingLate { Text(model.text("timingLate")).font(.footnote) }
-            if model.phase != "running" { if cube.canReset { WatchCubeResetControl(model: model, cube: cube) } }
-        } else if model.phase != "running", let facelets = model.state.current?.localFacelets {
-            WatchLocalScramblePreview(facelets: facelets, label: model.text("preview"), cube: cube)
+        } else if model.phase != "running", let slot = model.displaySlot, slot.previewPng == nil, slot.hasNativeNet {
+            WatchLocalScramblePreview(slot: slot, label: model.text("preview"), cube: cube, width: previewWidth)
+                .opacity(model.state.current == nil ? 0.35 : 1)
+                .accessibilityHidden(model.state.current == nil)
+        } else if model.state.current == nil && model.displaySlot?.event == "333" {
+            Color.clear.frame(width: previewWidth, height: previewWidth * 0.75)
         } else if model.phase != "running", let png = model.state.current?.previewPng,
                   let data = Data(base64Encoded: png), let preview = UIImage(data: data) {
             Image(uiImage: preview).resizable().scaledToFit()
-                .frame(maxWidth: 96, maxHeight: 74)
+                .frame(maxWidth: previewWidth, maxHeight: previewWidth * 0.75)
                 .accessibilityLabel(model.text("preview"))
         }
     }
 }
 
 private struct WatchLocalScramblePreview: View {
-    let facelets: String
+    let slot: WatchTimerSlot
     let label: String
     let cube: WatchCubeConnection
+    let width: CGFloat
     @State private var preview: WatchCubeConnection.ScramblePreview?
     var body: some View {
-        Canvas { context, size in
+        Canvas { [preview] context, size in
             guard let preview else { return }
-            let scale = size.width / preview.width
+            let scale = min(size.width / preview.width, size.height / preview.height)
+            context.translateBy(x: (size.width - preview.width * scale) / 2,
+                                y: (size.height - preview.height * scale) / 2)
             for cell in preview.cells {
-                let path = Path(CGRect(x: cell.x * scale, y: cell.y * scale, width: scale, height: scale))
+                var path = Path()
+                if let points = cell.points {
+                    for (i, point) in points.enumerated() {
+                        let p = CGPoint(x: point[0] * scale, y: point[1] * scale)
+                        if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                    }
+                    path.closeSubpath()
+                } else if let x = cell.x, let y = cell.y {
+                    path.addRect(CGRect(x: x * scale, y: y * scale, width: scale, height: scale))
+                }
                 context.fill(path, with: .color(Color(red: cell.color[0], green: cell.color[1], blue: cell.color[2])))
-                context.stroke(path, with: .color(.black), lineWidth: preview.stroke * scale)
+                context.stroke(path, with: .color(.black), lineWidth: max(0.5, preview.stroke * scale))
             }
         }
         // Keep a real, sized view mounted while loading. An initially empty
         // Group has no child whose onAppear can initialize the preview.
-        .frame(width: 96, height: preview.map { 96 * $0.height / $0.width } ?? 74)
+        .frame(width: width, height: width * 0.75)
         .accessibilityLabel(label)
-        .task(id: facelets) { preview = cube.scramblePreview(facelets) }
+        .task(id: slot.id) { preview = slot.scramble.isEmpty ? nil : cube.scramblePreview(slot) }
+    }
+}
+
+private struct WatchTimerReset: View {
+    @ObservedObject var model: WatchTimerModel
+    @ObservedObject var cube: WatchCubeConnection
+    var body: some View {
+        if cube.phase == "connected" && model.cubeSupportsCurrentEvent && cube.canReset {
+            WatchCubeResetControl(model: model, cube: cube)
+        }
     }
 }
 
@@ -598,6 +727,7 @@ struct WatchCubePicker: View {
                     }
                 }
             }
+            .watchContentInsets()
         }
         .navigationTitle(model.text("cube"))
         .onAppear { if cube.phase != "connected" && cube.phase != "connecting" { cube.scan() } }

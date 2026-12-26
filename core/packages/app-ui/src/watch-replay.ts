@@ -80,7 +80,7 @@ export function createWatchReplay(scene: ReturnType<typeof createNativeCubeScene
   function seek(next: number, atMs?: number) {
     ({ index, timeMs } = playbackSeek(moves, lastTs, next, atMs));
     scene.resetOrientation(null);
-    scene.replaySetup([record.slot.scramble, track.rebuilt ? prepared.view.rotation : '', ...moves.slice(0,index).map(m => m.m)].filter(Boolean).join(' '));
+    scene.replaySetup([solve.scramble, track.rebuilt ? prepared.view.rotation : '', ...moves.slice(0,index).map(m => m.m)].filter(Boolean).join(' '));
   }
   function refresh() {
     notationPrepared=prepareReportNotation(analysis.text,method,ui.simplified);

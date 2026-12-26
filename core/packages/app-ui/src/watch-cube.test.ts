@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createGanV4Cipher } from '@cuberoot/shared/smart-cube/gan-v4';
+import { watchTimerSolve } from './watch-timer';
 import { createWatchCubeBridge } from './watch-cube';
 import { GAN_V4_FIXTURE } from './smart-cube/gan-v4.fixture';
 import { decodeGyroTrack } from '@cuberoot/shared/smart-cube/gyro-track';
@@ -126,6 +127,8 @@ it('reuses GAN frames, clock and timer with host storage lock and disconnect han
   await feed({ kind: 'tap', now: 100000 }); // connected idle cannot start by touch
   for (const [i, move] of GAN_V4_FIXTURE.moves.entries()) {
     await frame(move, 100000 + i * 250);
+    await feed({ kind: 'press-down', now: 100000 + i * 250, holdMs: 0 });
+    await feed({ kind: 'press-up', now: 100000 + i * 250 });
     await feed({ kind: 'tap', now: 100000 + i * 250 }); // neither ready nor running can start/stop by touch
   }
   await frame(GAN_V4_FIXTURE.moves[3], 100800);
@@ -265,34 +268,91 @@ it('publishes scramble steps for Watch coloring and clears them on disconnect', 
   expect(guidance()).toMatchObject({ matched: null, hint: null });
 });
 
-it('finishes Watch Cross training with the upper layer still turned', async () => {
-  const bridge = createWatchCubeBridge();
-  const events: Record<string, any>[] = [];
-  async function feed(message: Record<string, unknown>) {
-    bridge.dispatch(message);
-    for (let i = 0; i < 40; i++) {
-      await Promise.resolve();
-      for (const event of JSON.parse(bridge.drain())) {
-        if (event.kind === 'native') bridge.dispatch({ kind: 'reply', id: event.id });
-        else events.push(event);
+const trainings = ['cross', 'oll', 'coll', 'cmll', 'll', 'pll', 'zbll'] as const;
+it.each(trainings.flatMap(event => ['first-turn', 'scrambled', 'manual'].map(mode => ({ event, mode }))))(
+  'guides and times Watch $event in $mode mode', async ({ event, mode }) => {
+    const bridge = createWatchCubeBridge();
+    const events: Record<string, any>[] = [];
+    async function feed(message: Record<string, unknown>) {
+      bridge.dispatch(message);
+      for (let i = 0; i < 40; i++) {
+        await Promise.resolve();
+        for (const event of JSON.parse(bridge.drain())) {
+          if (event.kind === 'native') bridge.dispatch({ kind: 'reply', id: event.id });
+          else events.push(event);
+        }
       }
     }
-  }
-  const cipher = createGanV4Cipher(Uint8Array.of(0xab, 0xcd, 0xef, 1, 0x23, 0x45));
-  const notify = (bytes: Uint8Array, now: number) => feed({
-    kind: 'notification', bytes: [...cipher.encrypt(bytes)], now,
+    const cipher = createGanV4Cipher(Uint8Array.of(0xab, 0xcd, 0xef, 1, 0x23, 0x45));
+    const notify = (bytes: Uint8Array, now: number) => feed({
+      kind: 'notification', bytes: [...cipher.encrypt(bytes)], now,
+    });
+    await feed({ kind: 'context', id: event, event, scramble: 'U R', enabled: true,
+      inspectionSec: 15, trainingStartMode: mode });
+    await feed({ kind: 'connect', device: { id: 'AB:CD:EF:01:23:45', name: 'GAN16ui' } });
+    await notify(Uint8Array.from(GAN_V4_FIXTURE.seed), 100000);
+    let counter = 0;
+    async function turn(move: number) {
+      const bytes = Uint8Array.from(GAN_V4_FIXTURE.moves[0]);
+      bytes[6] = 41 + counter;
+      bytes[8] = move;
+      new DataView(bytes.buffer).setUint32(2, 1000 + counter * 250, true);
+      await notify(bytes, 100000 + counter++ * 250);
+    }
+    await turn(2); // U
+    await turn(32); // R
+    expect(events.some(e => e.kind === 'guidance' && e.matched)).toBe(true);
+    const timers = () => events.filter(e => e.kind === 'timer');
+    if (mode === 'manual') {
+      expect(timers().some(e => e.phase === 'ready' || e.phase === 'inspecting')).toBe(false);
+      await feed({ kind: 'cube-tap', now: 100350 });
+    }
+    expect(timers().at(-1)).toMatchObject({
+      phase: mode === 'first-turn' ? 'ready' : 'inspecting', trainingStartMode: mode,
+    });
+    await turn(96); // R' leaves the U layer offset.
+    const full = ['ll', 'pll', 'zbll'].includes(event);
+    if (full) {
+      expect(timers().at(-1)?.phase).toBe('running');
+      await turn(66); // U'
+    }
+    const stopped = timers().at(-1);
+    expect(stopped?.solve).toMatchObject({ trainingStartMode: mode, autoPenalty: 'ok', inspectionMs: 0 });
+    expect(stopped?.recording.moves.map((move: { m: string }) => move.m)).toEqual(full ? ["R'", "U'"] : ["R'"]);
   });
-  await feed({ kind: 'context', id: 'cross', event: 'cross', scramble: 'U R', enabled: true });
-  await feed({ kind: 'connect', device: { id: 'AB:CD:EF:01:23:45', name: 'GAN16ui' } });
-  await notify(Uint8Array.from(GAN_V4_FIXTURE.seed), 100000);
-  for (const [i, move] of [2, 32, 96].entries()) { // U R completes the scramble, R' solves the cross.
-    const bytes = Uint8Array.from(GAN_V4_FIXTURE.moves[0]);
-    bytes[6] = 41 + i;
-    bytes[8] = move;
-    new DataView(bytes.buffer).setUint32(2, 1000 + i * 250, true);
-    await notify(bytes, 100000 + i * 250);
-  }
-  const stopped = events.find(event => event.solve);
-  expect(stopped?.solve.trainingStartMode).toBe('first-turn');
-  expect(stopped?.recording.moves.map((move: { m: string }) => move.m)).toEqual(["R'"]);
+
+it('replays smart training in the device frame without rotating a manual retry', () => {
+  const slot = { id: 's', event: 'zbll' as const, eventName: 'ZBLL', caseId: 'case',
+    sessionId: 'watch-local-zbll', sessionName: 'Watch', scramble: 'U R', preScrT: 'z2', inspectionSec: 0, holdMs: 300 };
+  const record = { version: 1 as const, id: 'r', slot, timeMs: 1000, inspectionMs: 0, ts: 1, penalty: 'ok' as const };
+  expect(watchTimerSolve({ ...record, moves: [{ m: "L'", ts: 0 }] })).toMatchObject({ scramble: 'D L', caseId: 'case' });
+  expect(watchTimerSolve(record).scramble).toBe('U R');
+});
+
+it('readies a manual watch press at the threshold, cancels on scroll and times from release to contact', () => {
+  const bridge = createWatchCubeBridge();
+  const send = (kind: string, now: number, holdMs = 300) => {
+    bridge.dispatch({ kind, now, holdMs });
+    return (JSON.parse(bridge.drain()) as Record<string, unknown>[]).filter(e => e.kind === 'timer');
+  };
+  bridge.dispatch({ kind: 'context', id: 'manual', event: '333', enabled: true });
+  expect(send('press-down', 1000)[0].phase).toBe('holding');
+  expect(send('press-up', 1299)[0].phase).toBe('idle');
+  expect(send('clock', 1300)).toEqual([]);
+  send('press-down', 2000);
+  expect(send('clock', 2300)[0].phase).toBe('ready');
+  expect(send('cancel-press', 2400)[0].phase).toBe('idle');
+  expect(send('press-up', 2500)).toEqual([]);
+  expect(send('press-down', 3000, 0).at(-1)?.phase).toBe('ready');
+  expect(send('press-up', 3400)[0].phase).toBe('running');
+  expect(send('press-down', 4678)[0].solve).toMatchObject({ timeMs: 1278 });
+  expect(send('press-up', 4700)).toEqual([]);
+
+  bridge.dispatch({ kind: 'context', id: 'inspection', event: '333', inspectionSec: 15, enabled: true });
+  expect(send('cube-tap', 4800)).toEqual([]);
+  expect(send('inspect', 5000)[0].phase).toBe('inspecting');
+  send('press-down', 5200);
+  expect(send('cancel-press', 5300)[0].phase).toBe('inspecting');
+  send('press-down', 6000);
+  expect(send('press-up', 6300).map(e => e.phase)).toEqual(['ready', 'running']);
 });

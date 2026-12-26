@@ -1,9 +1,11 @@
+import { timerSmartCubeAttemptScramble } from '@cuberoot/shared/timer/pre-scramble';
+import { WATCH_LOCAL_EVENTS } from './watch-events';
 import type { CnMode, TimerStoreData } from '@cuberoot/shared/timer';
 import { EVENTS, type EventId, type Solve } from '@cuberoot/shared/timer/types';
 import { stageSegmentsFor } from '@cuberoot/shared/timer/reconstruct/stage-segments';
 
 /** v1 intentionally supports ordinary random, single-puzzle timed attempts. */
-export const WATCH_TIMER_EVENTS: readonly EventId[] = ['222', '333', '444', '555', '666', '777', '333oh', 'clock', 'mega', 'pyra', 'skewb', 'sq1', 'cross', 'oll', 'pll'];
+export const WATCH_TIMER_EVENTS: readonly EventId[] = [...WATCH_LOCAL_EVENTS, '333oh', 'clock', 'mega', 'sq1'];
 export interface WatchTimerSlot {
   id: string; sessionId: string; sessionName: string; event: EventId; eventName: string;
   scramble: string; inspectionSec: number; holdMs: number;
@@ -60,7 +62,11 @@ export function decodeWatchTimerRecord(raw: unknown): WatchTimerRecord | null {
 }
 export function watchTimerSolve(record: WatchTimerRecord): Solve {
   const solve: Solve = { id: `watch-${record.id}`, event: record.slot.event, ts: record.ts,
-    timeMs: record.timeMs, penalty: record.penalty, scramble: record.slot.scramble,
+    timeMs: record.timeMs, penalty: record.penalty,
+    // BLE moves are in the device frame. Keep the slot in the user's grip for retries.
+    scramble: record.moves?.length
+      ? timerSmartCubeAttemptScramble(record.slot.event, record.slot.scramble, record.slot.preScrT)
+      : record.slot.scramble,
     inspectionMs: record.inspectionMs,
     scrambleSource: { kind: 'random', identity: JSON.stringify(['watch', 1, record.slot.event, record.slot.id]) } };
   if (record.slot.caseId) solve.caseId = record.slot.caseId;
