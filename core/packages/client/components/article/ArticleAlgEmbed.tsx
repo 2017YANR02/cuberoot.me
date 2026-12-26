@@ -18,8 +18,8 @@ export default function ArticleAlgEmbed({ alg, puzzle = '3x3x3' }: { alg: string
   if (!trimmed || !ALG_RE.test(trimmed)) return null;
 
   return (
-    <span className="article-alg-embed">
+    <div className="article-alg-embed">
       <TwistySection puzzle={puzzle} scramble="" alg={trimmed} />
-    </span>
+    </div>
   );
 }

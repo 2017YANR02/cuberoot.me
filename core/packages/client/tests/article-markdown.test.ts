@@ -94,12 +94,26 @@ describe('article-markdown directives → whitelisted elements', () => {
     // ArticleAlgEmbed is a next/dynamic({ssr:false}) leaf — it renders nothing during SSR/SSG
     // and mounts client-side. The pipeline must not throw and must not emit any raw markup.
     const html = render(":alg[R U R']{puzzle=3x3x3}");
-    // The directive maps to ArticleAlgEmbed (wrapper span.article-alg-embed). The raw sentinel
+    // The directive maps to ArticleAlgEmbed (wrapper div.article-alg-embed). The raw sentinel
     // custom element and its data-* attrs must NOT leak to the DOM; the player mounts client-side.
     expect(html).not.toContain('<alg-embed');
     expect(html).not.toContain('data-alg=');
-    expect(html).toContain('article-alg-embed');
-    expect(typeof html).toBe('string');
+    expect(html).toMatch(/^<div class="article-alg-embed">[\s\S]*<\/div>$/);
+  });
+
+  it('keeps players outside paragraphs and formatting without losing surrounding text', () => {
+    const html = render("Start **here :alg[R U] next** and finish.\n\n:alg[F] :alg[L]");
+    expect(html).toMatch(/^<p>Start <strong>here <\/strong><\/p>\s*<div class="article-alg-embed">/);
+    expect(html).toMatch(/<\/div>\s*<p><strong> next<\/strong> and finish\.<\/p>/);
+    expect(html.match(/class="article-alg-embed"/g)).toHaveLength(3);
+    expect(html.match(/<p>/g)).toHaveLength(2);
+  });
+
+  it('keeps block players in their quote and leaves literal directive text alone', () => {
+    const html = render('> :alg[R U]\n\n::alg[F2]\n\n`:alg[L]`');
+    expect(html).toMatch(/<blockquote>\s*<div class="article-alg-embed">/);
+    expect(html.match(/class="article-alg-embed"/g)).toHaveLength(2);
+    expect(html).toContain('<p><code>:alg[L]</code></p>');
   });
 
   it('bare CubeRoot /sim URL becomes a preview; inline and foreign links stay links', () => {

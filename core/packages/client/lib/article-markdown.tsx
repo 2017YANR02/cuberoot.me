@@ -20,7 +20,7 @@ import Markdown, { type AllowElement, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkDirective from 'remark-directive';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
-import { visit } from 'unist-util-visit';
+import { SKIP, visit } from 'unist-util-visit';
 import ArticleAlgEmbed from '@/components/article/ArticleAlgEmbed';
 import ArticleCubeEmbed from '@/components/article/ArticleCubeEmbed';
 import ForumSimEmbed from '@/components/forum/ForumSimEmbed';
@@ -63,8 +63,44 @@ function setHast(node: HastNode, hName: string, hProperties: Record<string, unkn
   data.hProperties = hProperties;
 }
 
+interface MarkdownNode extends HastNode {
+  type: string;
+  value?: string;
+  children?: MarkdownNode[];
+}
+
+interface MarkdownRoot extends MarkdownNode {
+  type: 'root';
+  children: MarkdownNode[];
+}
+
+// TwistySection mounts a block. Split enclosing emphasis, links and paragraphs
+// around it so the player is never inside a text-only wrapper or a click target.
+function splitAroundPlayers(node: MarkdownNode): MarkdownNode[] {
+  if (!node.children?.length) return [node];
+  const children = node.children.flatMap(splitAroundPlayers);
+  const parts: MarkdownNode[] = [];
+  let start = 0;
+  const keepText = (end: number) => {
+    const run = children.slice(start, end);
+    if (run.some(child => child.type !== 'text' || child.value?.trim())) {
+      parts.push({ ...node, children: run });
+    }
+  };
+  for (const [index, child] of children.entries()) {
+    if (child.data?.hName !== 'alg-embed') continue;
+    keepText(index);
+    parts.push(child);
+    start = index + 1;
+  }
+  if (!start) return [node];
+  keepText(children.length);
+  return parts;
+}
+
 function articleDirectives() {
   return (tree: UnistTree) => {
+    let hasInlinePlayer = false;
     visit(tree, (node: unknown) => {
       const n = node as DirectiveNode;
       if (
@@ -108,6 +144,7 @@ function articleDirectives() {
         // :alg[R U R']{puzzle=3x3x3} — interactive cubing.js player leaf.
         // The label text is the alg; sentinel <alg-embed data-alg data-puzzle>.
         case 'alg': {
+          if (n.type === 'textDirective') hasInlinePlayer = true;
           const alg = directiveLabel(n);
           const puzzle = typeof attrs.puzzle === 'string' ? attrs.puzzle : '3x3x3';
           // Children are the label nodes; drop them so only the sentinel + data-* survives.
@@ -174,6 +211,16 @@ function articleDirectives() {
       paragraph.children = [];
       setHast(paragraph, 'sim-embed', { dataHref: sim.href });
     });
+
+    if (hasInlinePlayer) {
+      visit(tree as MarkdownRoot, ['paragraph', 'heading'], (node, index, parent) => {
+        if (!parent || index === undefined) return;
+        const parts = splitAroundPlayers(node);
+        if (parts[0] === node) return;
+        parent.children.splice(index, 1, ...parts);
+        return [SKIP, index + parts.length];
+      });
+    }
   };
 }
 
