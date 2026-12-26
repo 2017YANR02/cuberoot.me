@@ -206,3 +206,4 @@ core/packages/client/public/maplibre/
 
 # Locally verified desktop release artifacts are distributed separately from source.
 /core/packages/client/public/downloads/frame-count/*.dmg
+/core/packages/client/public/downloads/macos/

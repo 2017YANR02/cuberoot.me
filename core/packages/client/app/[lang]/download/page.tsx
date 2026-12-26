@@ -12,7 +12,7 @@ import BackHome from '@/components/BackHome';
 import AppLink from '@/components/AppLink';
 import { Tooltip } from '@/components/Tooltip';
 import { tr, useLang } from '@/i18n/tr';
-import { FRAME_COUNT_MAC_DMG, FRAME_COUNT_WINDOWS_ZIP, ANDROID_APK_URL, IOS_APP_STORE_URL, GOOGLE_PLAY_URL, MAC_APP_STORE_NATIVE_URL, MAC_APP_STORE_WEB_URL, trackDownload } from '@/lib/app-downloads';
+import { fetchMacRelease, type MacRelease, FRAME_COUNT_MAC_DMG, FRAME_COUNT_WINDOWS_ZIP, ANDROID_APK_URL, IOS_APP_STORE_URL, GOOGLE_PLAY_URL, MAC_APP_STORE_NATIVE_URL, MAC_APP_STORE_WEB_URL, trackDownload } from '@/lib/app-downloads';
 import { useIsAdmin } from '@/lib/auth-store';
 import DownloadCards from './DownloadCards';
 import './download.css';
@@ -41,6 +41,7 @@ export default function DownloadPage() {
     }
   }, [deviceOS]);
   const [release, setRelease] = useState<AndroidRelease | null>(null);
+  const [mac, setMac] = useState<MacRelease | null>(null);
   const [windows, setWindows] = useState<WindowsRelease | null>(null);
   const [appleVersions, setAppleVersions] = useState<{ ios: string | null; macos: string | null }>({ ios: null, macos: null });
   const [windowsFailed, setWindowsFailed] = useState(false);
@@ -58,6 +59,7 @@ export default function DownloadPage() {
         }
       }),
       fetchAndroidRelease(controller.signal).then(value => { if (active) setRelease(value); }),
+      fetchMacRelease(controller.signal).then(value => { if (active) setMac(value); }),
       fetchWindowsRelease(controller.signal).then(value => { if (active) setWindows(value); })
         .catch(() => { if (active) setWindowsFailed(true); }),
     ]).finally(() => clearTimeout(timeout));
@@ -92,11 +94,24 @@ export default function DownloadPage() {
               alt={tr({ zh: `在 ${store} 下载`, en: `Download on the ${store}` })} />
           </a>
         </div>
+        {id === 'macos' && mac && (
+          <div className="download-mac-direct">
+            <a className="download-button" href={mac.url}>
+              <Download size={18} aria-hidden="true" />
+              {tr({ zh: '直接下载 DMG', en: 'Download DMG' })}
+            </a>
+            <span className="download-version">{mac.version} ({(mac.size / 1_000_000).toFixed(1)} MB)</span>
+            <p className="download-requirement">{tr({
+              zh: '支持 Apple 芯片和 Intel Mac，需 macOS 12 或以上。打开 DMG，将 CubeRoot Direct 拖入「应用程序」。',
+              en: 'For Apple silicon and Intel Macs running macOS 12 or later. Open the DMG and drag CubeRoot Direct into Applications.',
+            })}</p>
+          </div>
+        )}
         <div className="download-alternative">
           {id === 'macos' && deviceOS === 'macos' && <a className="download-text-link" href={MAC_APP_STORE_WEB_URL}>
             {tr({ zh: 'App Store（Web）', en: 'App Store (Web)' })}
           </a>}
-          {version && <span className="download-version">{tr({ zh: '版本', en: 'Version' })} {version}</span>}
+          {version && <span className="download-version">{tr({ zh: '商店版本', en: 'Store version' })} {version}</span>}
         </div>
       </section>
     )),

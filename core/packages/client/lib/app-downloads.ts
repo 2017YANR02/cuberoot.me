@@ -13,6 +13,25 @@ export const MAC_APP_STORE_NATIVE_URL = MAC_STORE_NATIVE_URL;
 export const GOOGLE_PLAY_URL = GOOGLE_PLAY_APP_URL;
 export const ANDROID_APK_URL: string | null = 'https://static.cuberoot.me/downloads/android/latest.apk';
 
+const macDownloadBase = 'https://static.cuberoot.me/downloads/macos/';
+export type MacRelease = { version: string; url: string; size: number };
+
+export async function fetchMacRelease(signal: AbortSignal): Promise<MacRelease | null> {
+  const options = { cache: 'no-store', credentials: 'omit', signal } as const;
+  const preview = process.env.NODE_ENV === 'development'
+    ? await fetch('/downloads/macos/latest.json', options).catch(() => null)
+    : null;
+  const response = preview?.ok ? preview : await fetch(macDownloadBase + 'latest.json', options);
+  if (!response.ok) return null;
+  const data = await response.json();
+  if (data?.platform !== 'macos' || data.arch !== 'universal' || data.notarized !== true
+    || typeof data.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(data.version)
+    || !Number.isSafeInteger(data.size) || data.size <= 0 || !/^[a-f0-9]{64}$/.test(data.sha256)) return null;
+  const filename = `CubeRoot-${data.version}-universal.dmg`;
+  if (data.url !== macDownloadBase + filename) return null;
+  return { version: data.version, url: preview?.ok ? '/downloads/macos/' + filename : data.url, size: data.size };
+}
+
 /** Best-effort click counts; the ordinary link remains independent of this request. */
 export function trackDownload(channel: 'play' | 'apk' | 'windows-installer' | 'windows-portable', language: 'en' | 'zh'): void {
   try {

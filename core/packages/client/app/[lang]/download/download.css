@@ -133,3 +133,13 @@
   .download-card-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 480px; }
   .download-card-actions .download-card-action { flex: 1 0 auto; }
 }
+
+.download-mac-direct {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.download-mac-direct .download-button { border-radius: 999px; background: var(--muted); }
+.download-mac-direct .download-requirement { flex-basis: 100%; }
