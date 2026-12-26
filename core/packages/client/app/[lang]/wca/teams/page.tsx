@@ -32,6 +32,13 @@ import './teams.css';
 const AddTeamMemberForm = dynamic(() => import('./AddTeamMemberForm'));
 
 interface Team { id: number; name: string; count: number }
+
+function brandLabel(name: string) {
+  if (name === '奇艺') return tr({ zh: '奇艺', en: 'QiYi' });
+  if (name === '魔域') return tr({ zh: '魔域', en: 'MoYu' });
+  return name;
+}
+
 interface Directory {
   teams: Team[];
   members: Array<{
@@ -99,7 +106,7 @@ function TeamsDirectory() {
   }
   const sortedGroups = [...groups]
     .filter(([, teams]) => teams.length > 0)
-    .map(([brand, teams]) => ({ brand, teams, count: teams.reduce((sum, item) => sum + item.count, 0), isBrand: WCA_TEAM_BRANDS.some(item => item.name === brand) }))
+    .map(([brand, teams]) => ({ brand, label: brandLabel(brand), teams, count: teams.reduce((sum, item) => sum + item.count, 0), isBrand: WCA_TEAM_BRANDS.some(item => item.name === brand) }))
     .sort((a, b) => b.count - a.count);
   const selectedTeam = data?.teams.find(item => String(item.id) === team);
   const assignableTeams = isAdmin ? data?.teams.filter(item => item.name !== '魔域' && item.name !== 'GAN') : undefined;
@@ -117,22 +124,22 @@ function TeamsDirectory() {
       <AppLink href="/wca/results" prefetch={false}>{tr({ zh: '排名', en: 'Rankings' })}</AppLink>
     </header>
     <div className="wca-team-groups">
-      {sortedGroups.map(({ brand, teams, isBrand }) => <section key={brand} className="wca-team-group" aria-label={brand}>
+      {sortedGroups.map(({ brand, label, teams, isBrand }) => <section key={brand} className="wca-team-group" aria-label={label}>
         {isBrand && teams.length > 1 ? <CompactSelect className="wca-team-brand-menu" unstyledTrigger
           triggerClassName={`wca-team-choice wca-team-brand-trigger${teams.some(item => team === String(item.id)) ? ' is-selected' : ''}`}
-          popupClassName="wca-team-menu" label={renderChoiceContent(brand)}
-          ariaLabel={tr({ zh: `${brand} 旗下战队`, en: `${brand} teams` })}
+          popupClassName="wca-team-menu" label={renderChoiceContent(label)}
+          ariaLabel={tr({ zh: `${label} 旗下战队`, en: `${label} teams` })}
           value={team} onChange={value => chooseTeam(team === value ? '' : value)}
           open={openBrand === brand} onOpenChange={open => setOpenBrand(open ? brand : null)}
           items={[...teams].sort((a, b) => {
             const order: readonly string[] = WCA_TEAM_BRANDS.find(item => item.name === brand)?.teams ?? [];
             return order.indexOf(a.name) - order.indexOf(b.name);
           }).map(item => ({ value: String(item.id), label: renderChoiceContent(item.name) }))}
-        /> : renderTeamChoice(brand, String(teams[0].id))}
+        /> : renderTeamChoice(label, String(teams[0].id))}
       </section>)}
     </div>
     <div className="wca-teams-toolbar"><SearchInput value={draft} onChange={setDraft} placeholder={tr({ zh: '姓名或 WCA ID', en: 'Name or WCA ID' })} />
-      {data && <span className="wca-teams-total">{tr({ zh: `${data.total} 人`, en: `${data.total} members` })}</span>}
+      {data && <span className="wca-teams-total">{tr({ zh: `${data.total} 人`, en: data.total === 1 ? '1 member' : `${data.total} members` })}</span>}
       {assignableTeams?.length && !addingMember ? <button type="button" className="btn-secondary wca-team-add-trigger"
         aria-label={tr({ zh: '添加成员', en: 'Add member' })}
         onClick={() => { setMemberSaved(false); setAddingMember(true); }}><Plus size={18} aria-hidden="true" /></button> : null}

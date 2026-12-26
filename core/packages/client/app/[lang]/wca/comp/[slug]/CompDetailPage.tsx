@@ -1794,8 +1794,7 @@ function Competition({ rawSlug, pathname, resultPath }: {
     { value: 'females', labelZh: '女选手', labelEn: 'Females'
     },
     ...(!isCubing ? [{ value: 'children', labelZh: '儿童组', labelEn: 'Children' }] : []),
-    { value: 'newcomers', labelZh: '新人组', labelEn: 'New Comers'
-    },
+    { value: 'newcomers', labelZh: '新人组', labelEn: 'Newcomers' },
   ];
 
   const showSourceToggle = isAdmin && data.availableSources && data.availableSources.length > 1;
@@ -2108,8 +2107,8 @@ function Competition({ rawSlug, pathname, resultPath }: {
               <SearchInput
                 value={resultSearch}
                 onChange={value => void setResultSearch(value)}
-                placeholder={tr({ zh: '搜索选手 / WCA ID', en: 'Search person / WCA ID' })}
-                ariaLabel={tr({ zh: '搜索选手 / WCA ID', en: 'Search person / WCA ID' })}
+                placeholder={tr({ zh: '搜索选手 / WCA ID', en: 'Name or WCA ID' })}
+                ariaLabel={tr({ zh: '搜索选手 / WCA ID', en: 'Search by name or WCA ID' })}
               />
               {!isWca && <select
                 className="comp-select comp-filter-select"

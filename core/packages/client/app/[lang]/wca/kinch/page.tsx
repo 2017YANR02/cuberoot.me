@@ -218,7 +218,7 @@ function KinchPageInner() {
       {leaderboard && !loading && (
         <WcaStatsTableSection>
           <div className="wse-result-meta">
-            {tr({ zh: `共 ${leaderboard.total.toLocaleString()} 人`, en: `${leaderboard.total.toLocaleString()} cubers` })}
+            {tr({ zh: `共 ${leaderboard.total.toLocaleString()} 人`, en: leaderboard.total === 1 ? '1 cuber' : `${leaderboard.total.toLocaleString()} cubers` })}
           </div>
           <WcaStatsTable>
             <thead>
