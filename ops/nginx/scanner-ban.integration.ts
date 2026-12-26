@@ -349,6 +349,39 @@ try {
     await expectStatus('/v1/wca/person-page?wcaId=2026WIDE' + String(i).padStart(2,'0'), '192.0.2.'+(i+1), 200, api, origin(t));
     await expectStatus('/v1/alg/sets/3x3/set'+i, '192.0.2.246', 200, api, origin(t));
   }
+  // A sparse rotation spans only two providers, alternates competitions and
+  // people and changes IP for each object. The edge and origin see six each.
+  const mixed = 1_080_000 + 3300;
+  for (let i = 0; i < 12; i++) {
+    const ip = '10.' + (81 + i % 2) + '.' + (i + 1) + '.7';
+    const time = mixed + 55 * i;
+    if (i % 2 === 0) {
+      await expectStatus(walk, '192.0.2.10', 204, api, fromEdge(ip, '2026PAIR' + String(i).padStart(2, '0'), time));
+    } else {
+      const status = i === 11 ? 429 : 200;
+      await expectStatus('/v1/competition-info/Open' + i, ip, status, api, origin(time));
+      await expectStatus('/v1/wca/comp/Open' + i + '/schedule', ip, status, api, origin(time + 1));
+    }
+  }
+  const next = mixed + 660;
+  await expectStatus(walk, '192.0.2.10', 429, api, fromEdge('10.81.20.8', '2026PAIR12', next));
+  await expectStatus('/v1/wca/person-page?wcaId=2026PAIR12', '10.81.20.8', 429, api, origin(next + 1));
+  await expectStatus('/v1/wca/person-page?wcaId=2026PAIR12', '10.82.20.9', 429, api, origin(next + 2));
+  await expectStatus('/v1/wca/person-page?wcaId=2026PAIR12', '10.81.20.8', 200, api, origin(next + 121));
+  await expectStatus('/v1/wca/person-page?wcaId=2026PAIR02', '10.81.21.9', 200, api, origin(next + 3));
+  await expectStatus('/v1/wca/person-page?wcaId=2026PAIR13', '10.81.1.7', 200, api, origin(next + 4));
+  await expectStatus('/v1/wca/person-page?wcaId=2026PAIR14', '10.90.20.8', 200, api, origin(next + 5));
+  await expectStatus('/v1/wca/person-page?wcaId=2026PAIR15', '10.81.20.8', 200, api, { 'User-Agent': 'Googlebot' });
+  for (let i = 0; i < 16; i++) {
+    // A single campus spread across subnets, or ordinary multi-page visitors.
+    const clock = origin(mixed + 7200 + 35 * i);
+    const id = '2026REAL' + String(i).padStart(2, '0');
+    await expectStatus('/v1/wca/person-page?wcaId=' + id, '10.80.' + i + '.1', 200, api, clock);
+    const returning = '10.' + (81 + i % 2) + '.' + i + '.2';
+    const visit = origin(mixed + 14400 + 35 * i);
+    await expectStatus('/v1/wca/person-page?wcaId=' + id, returning, 200, api, visit);
+    await expectStatus('/v1/competition-info/Real' + i, returning, 200, api, visit);
+  }
   const traffic = readFileSync(join(dir, 'traffic.log'), 'utf8');
   assert.match(traffic, / 403 .*SERankingBacklinksBot.* cn_exempt=1 crawl=bulk$/m);
   assert.match(traffic, / 403 .* cn_exempt=0 crawl=pool$/m);
