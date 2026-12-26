@@ -115,6 +115,7 @@ const TABLES: Table[] = [
   { name: 'record_notification_preferences', domain: 'account', origin: '0238', purpose: { zh: '账号共享的纪录订阅筛选；本人纪录自动纳入', en: 'Account-wide record subscriptions; own records are always included' } },
   { name: 'record_notification_snapshots', domain: 'comp', origin: '0238', purpose: { zh: '首次成绩同步静默基线', en: 'Quiet baseline for first competition synchronization' } },
   { name: 'record_notification_events', domain: 'comp', origin: '0238', purpose: { zh: '跨成绩来源去重的纪录事件及待投递状态', en: 'Source-independent record event deduplication and pending delivery' } },
+  { name: 'auth_app_links', domain: 'account', origin: '0441', purpose: { zh: 'App 绑定请求有效期 10 分钟，分开核验浏览器授权和 App 确认，仅暂存已验证资料与必要的加密凭据', en: 'Ten-minute App binding requests separate browser proof from App confirmation and hold only verified profile fields and required encrypted credentials' } },
   { name: 'auth_identity_pending', domain: 'account', origin: '0232', purpose: { zh: '首次身份认证的 15 分钟尝试；票据只存摘要，另存已验证身份资料及必要加密凭据，明确创建或绑定后单次核销，不提前创建账号', en: '15-minute first-time identity attempts; tickets are hashed, with verified identity data and required encrypted credentials stored separately; consumed once after explicit creation or linking without creating an account in advance' } },
   { name: 'platform_organizer_applications', domain: 'platform', origin: '0229', purpose: { zh: '主办方申请、关联组织与平台审批记录', en: 'Organizer applications, linked organizations and platform reviews' } },
   { name: 'weekly_arena_seasons', domain: 'platform', origin: '0372', naturalKey: true, purpose: { zh: 'UTC ISO 周的赛期和封榜状态', en: 'UTC ISO week windows and finalization' } },
@@ -702,6 +703,7 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 441, slug: 'app_identity_links', desc: { zh: '增加 App 绑定临时表，由发起账号单次确认第三方身份。', en: 'Store temporary third-party authorization for one-time confirmation by the initiating App account.' } },
   { n: 400, slug: 'restore_approved_platform_video_lessons', desc: { zh: '补发已上线课程中通过审核的历史视频课时，沿用原观看权限和顺序。', en: 'Restore first publication for approved video lessons in live courses, preserving viewing permissions and order.' } },
   { n: 401, slug: 'platform_course_visibility', desc: { zh: '整门课程的学员访问开关，独立于审核状态。', en: 'Course-wide learner visibility independent of publication review.' } },
   { n: 398, slug: 'platform_course_working_drafts', desc: { zh: '保留已发布课程的编辑草稿，撤回归档课程遗留的待审项。', en: 'Keep working drafts for published courses and withdraw stranded reviews for archived courses.' } },

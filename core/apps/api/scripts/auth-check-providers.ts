@@ -20,6 +20,7 @@ export function testProviders() {
     ALIPAY_LOGIN_ENABLED: '1', ALIPAY_APP_ID: 'fixture', ALIPAY_PRIVATE_KEY:
       generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
     DOUYIN_LOGIN_CLIENT_KEY: 'website', DOUYIN_LOGIN_CLIENT_SECRET: random(),
+    QQ_APP_ID: 'qqfixture', QQ_APP_KEY: random(),
     WECHAT_LOGIN_APP_ID: 'wxwebsite', WECHAT_LOGIN_APP_SECRET: random(),
   });
   for (const provider of ['DOUYIN', 'WECHAT']) {
@@ -68,6 +69,12 @@ export function testProviders() {
           const id = consume('wca', request.headers.get('authorization')?.slice(7) ?? null).subject;
           return Response.json({ me: { id: 100 + Number(id.slice(-2)), wca_id: id || null, name: 'Fixture', avatar: { url: '' } } });
         }
+        case 'graph.qq.com/oauth2.0/token':
+          return Response.json({ access_token: consume('qq', url.searchParams.get('code')).subject });
+        case 'graph.qq.com/oauth2.0/me':
+          return Response.json({ openid: url.searchParams.get('access_token') });
+        case 'graph.qq.com/user/get_user_info':
+          return Response.json({ ret: 0, nickname: 'Fixture' });
         case 'openapi.alipay.com/gateway.do': {
           const id = consume('alipay', (await form()).get('code')).subject;
           return Response.json({ alipay_system_oauth_token_response: { user_id: id } });

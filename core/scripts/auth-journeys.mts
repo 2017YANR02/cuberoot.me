@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { device, miniChoice, phoneToMiniAndApp } from './auth-clients.mts';
 import { miniRuntime, checkHandoff } from './auth-native.mts';
 import { address, phone, pin, type Scenario, type Session } from './auth-scenario.mts';
@@ -600,4 +601,103 @@ test('one-account-many-devices', '同一账号跨手机号、微信、Google、A
   }
   assert.deepEqual(await s.owners(uid),['apple','google','phone','wechat']);
   assert.deepEqual(await s.fixture.users(),[uid]);
+});
+
+for (const provider of ['wca','apple','wechat','douyin','alipay','google','qq'] as const) {
+  test('app-link-' + provider, 'App 授权 ' + provider + ' → 浏览器有其他账号 → 原 App 确认 → 两种方式重登', async s => {
+    const a = await s.create('email'), b = await s.create('phone');
+    await s.marker(a);
+    const expectedUid = a.user.uid;
+    const { browser, claim } = await s.request('app-link/start', { provider, expectedUid, returnScheme: 'me.cuberoot.app.huawei' }, a);
+    const codeVerifier = pin();
+    const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
+    const { state, url } = await s.request('app-link/open', { browser, codeChallenge });
+    if (url) assert.equal(new URL(url).searchParams.get('state'), state);
+    await s.request('app-link/open', { browser, codeChallenge }, undefined, 400);
+    const target = await s.request('app-link/target', { state, browser }, b);
+    assert.equal(target.uid, expectedUid);
+    assert.equal(target.provider, provider);
+    assert.equal(target.returnScheme, 'me.cuberoot.app.huawei');
+    const body = provider === 'wca' ? { accessToken: s.provider.code('wca', '2020TEST01') }
+      : provider === 'apple' ? { code: s.provider.apple('apple-1', state.split('.')[0], false).code, codeVerifier }
+      : provider === 'google' ? { assertion: s.provider.google('google-1', address) }
+      : { code: s.provider.code(provider, provider + '-1', 'group-1') };
+    const proof = { state, ...body, browser: ['wca','google','apple'].includes(provider) ? browser : undefined };
+    s.step('浏览器只提交授权，拒绝替换目标和重复使用，原账号暂不写入');
+    if (proof.browser) await s.request('app-link/verify', { ...proof, browser: pin() }, undefined, 400);
+    const receipt = await s.request('app-link/verify', proof, b);
+    assert.deepEqual(receipt, { ok: true });
+    await s.request('app-link/verify', proof, undefined, 400);
+    assert.deepEqual(await s.owners(expectedUid), ['email']);
+    assert.deepEqual(await s.owners(b.user.uid), ['phone']);
+    await s.request('app-link/confirm', { claim, expectedUid }, b, 409);
+    await s.request('app-link/confirm', { claim, expectedUid: b.user.uid }, b, 401);
+    await s.request('app-link/confirm', { claim: browser, expectedUid }, a, 401);
+    const ready = await s.request('app-link/status', { claim, expectedUid }, a);
+    assert.equal(ready.ready, true);
+    if (provider === 'wca') assert.equal(ready.label, '2020TEST01');
+    await s.request('app-link/confirm', { claim, expectedUid }, undefined, 401);
+    assert.deepEqual(await s.request('app-link/confirm', { claim, expectedUid }, a), { ok: true });
+    await s.request('app-link/confirm', { claim, expectedUid }, a, 401);
+    const refreshed = await s.request('me', undefined, a);
+    await s.verifyMarker({ ...a, user: refreshed.user });
+    assert.deepEqual(await s.owners(expectedUid), ['email', provider].sort());
+    await s.fixture.advanceCooldown();
+    if (provider !== 'qq') await s.verifyMarker(await s.login(provider, expectedUid));
+    else {
+      const { url } = await s.request('social/authorize?provider=qq&intent=login');
+      await s.same(await s.request('social/qq', { state: new URL(url).searchParams.get('state'),
+        code: s.provider.code('qq', 'qq-1') }), expectedUid);
+    }
+    await s.verifyMarker(await s.login('email', expectedUid));
+    assert.deepEqual(await s.fixture.users(), [expectedUid, b.user.uid]);
+  });
+}
+
+test('app-link-safety', 'App 绑定取消、过期、无 WCA ID 及已被占用时保护双方已有数据', async s => {
+  const a = await s.create('email'), b = await s.create('wca');
+  await s.marker(a);
+  const expectedUid = a.user.uid;
+  const start = async () => {
+    const { browser, claim } = await s.request('app-link/start', { provider: 'wca', expectedUid }, a);
+    const { state } = await s.request('app-link/open', { browser });
+    return { body: { browser, state, accessToken: s.provider.code('wca','2020TEST01') }, app: { claim, expectedUid } };
+  };
+  const cancelled = await start();
+  await s.request('app-link/cancel', cancelled.app, a);
+  await s.request('app-link/verify', cancelled.body, undefined, 400);
+  const declined = await start();
+  await s.request('app-link/decline', { state: declined.body.state, browser: declined.body.browser });
+  assert.equal((await s.request('app-link/status', declined.app, a)).declined, true);
+  await s.request('app-link/verify', declined.body, undefined, 400);
+  const expired = await start();
+  await s.sql`UPDATE auth_app_links SET expires_at = NOW() - INTERVAL '1 minute'`;
+  await s.request('app-link/verify', expired.body, undefined, 400);
+  const conflict = await start();
+  const missing = await s.request('app-link/verify', { ...conflict.body, accessToken: s.provider.code('wca','') }, undefined, 400);
+  assert.equal(missing.code, 'WCA_ID_REQUIRED');
+  await s.request('app-link/verify', conflict.body);
+  await s.request('app-link/confirm', conflict.app, a, 409);
+  await s.verifyMarker(a);
+  await s.login('wca', b.user.uid);
+  assert.deepEqual(await s.owners(expectedUid), ['email']);
+});
+
+test('app-link-native', 'App 原生授权只绑定当前账号，原登录方式和数据仍可用', async s => {
+  const a = await s.create('email'), b = await s.create('phone');
+  await s.marker(a);
+  for (const provider of ['apple','google','wechat','douyin'] as const) {
+    const body = provider === 'apple' ? s.provider.apple('apple-1', pin(), true)
+      : provider === 'google' ? { assertion: s.provider.google('google-1',address) }
+      : { platform: 'ios', code: s.provider.code(provider, provider + '-1', 'group-1') };
+    const path = 'link/' + (provider === 'apple' ? 'apple/native' : provider === 'google' ? 'google' : 'native-social/' + provider);
+    await s.request(path, { ...body, expectedUid: a.user.uid }, b, 409);
+    const result = await s.request(path, { ...body, expectedUid: a.user.uid }, a);
+    assert.ok(result.ok && !result.token && !result.pending);
+    await s.verifyMarker(await s.login(provider, a.user.uid));
+  }
+  await s.fixture.advanceCooldown();
+  await s.verifyMarker(await s.login('email', a.user.uid));
+  assert.deepEqual(await s.owners(b.user.uid), ['phone']);
+  assert.deepEqual(await s.fixture.users(), [a.user.uid, b.user.uid]);
 });

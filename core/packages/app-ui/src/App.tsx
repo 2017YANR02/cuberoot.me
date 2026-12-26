@@ -115,6 +115,8 @@ import {
   type MobileEmbedChrome,
 } from '@cuberoot/shared/mobile-embed';
 import { MOBILE_AUTH_PROVIDERS } from '@cuberoot/shared/auth/web-session';
+import { PROVIDER_NAMES } from './auth/native-authorization';
+import { authErrorText } from './auth/account-errors';
 import { openInstalledAccountManagement } from './auth/account-management';
 import { sessionAvatarUrl } from '@cuberoot/shared/account-avatar';
 import { useSignOutConfirmation } from './auth/useSignOutConfirmation';
@@ -830,7 +832,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     tools: false,
     competition: false,
   });
-  const accountManagementRequestRef = useRef<string | null>(null);
+  const accountManagementRequestRef = useRef<AbortController | null>(null);
+  const [linkWaiting, setLinkWaiting] = useState(false);
+  const cancelAccountLink = useCallback(() => accountManagementRequestRef.current?.abort(), []);
   const accountDocumentRef = useRef<AccountDocument | null>(null);
   const parkedAccountSessionRef = useRef<{ document: AccountDocument; token: string; href: string; inlineSettings: boolean } | null>(null);
   const restoredAccountUrlRef = useRef<string | null>(null);
@@ -984,18 +988,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const activeAuthSession = wcaAutoMarkLiveSession(auth.session, auth.busy);
   const authSessionRef = useRef(auth.session);
   authSessionRef.current = activeAuthSession;
-  const openAccountLink = useCallback(async (request: Parameters<typeof openInstalledAccountManagement>[0]) => {
-    if (accountManagementRequestRef.current) throw new Error('account management busy');
-    accountManagementRequestRef.current = request.requestId;
-    try {
-      await openInstalledAccountManagement(request, accountUrl(accountEntryLocale), {
-        currentSession: () => authSessionRef.current,
-        openExternal: href => host.openExternal(href),
-      });
-    } finally {
-      accountManagementRequestRef.current = null;
-    }
-  }, [accountEntryLocale, host]);
+  useEffect(() => () => cancelAccountLink(), [activeAuthSession?.token, cancelAccountLink]);
   const logoutEverywhereRef = useRef(auth.logout);
   const setBattleSmartCubeHandlers = useCallback((handlers: BattleSmartCubeHandlers | null) => {
     battleSmartCubeHandlersRef.current = handlers;
@@ -2292,6 +2285,51 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setAccountDetailsReady(false);
     setOpenedWebViews(current => ({ ...current, account: true }));
   }, []);
+
+  const openAccountLink = useCallback(async (request: Parameters<typeof openInstalledAccountManagement>[0]) => {
+    const session = authSessionRef.current;
+    if (!session || session.user.uid !== request.expectedUid || accountManagementRequestRef.current) {
+      throw new Error('account management unavailable');
+    }
+    const controller = new AbortController();
+    accountManagementRequestRef.current = controller;
+    const t = (zh: string, en: string) => ({ zh, en })[accountEntryLocale];
+    const name = t(...PROVIDER_NAMES[request.provider]);
+    const current = () => !controller.signal.aborted && session.token === authSessionRef.current?.token;
+    // Acknowledge acceptance immediately. Native sheets and browser consent can outlive the iframe timeout.
+    void openInstalledAccountManagement(request, accountUrl(accountEntryLocale), {
+      currentSession: () => authSessionRef.current,
+      openExternal: href => host.openExternal(href),
+      language: accountEntryLocale, nativeAuth: host.nativeAuth, signal: controller.signal, appScheme: auth.appScheme,
+      waiting: () => setLinkWaiting(true),
+      confirm: label => {
+        const source = label ? name + ' (' + label + ')' : name;
+        const target = session.user.name + ' (ID ' + session.user.uid + ')';
+        return confirmControllerRef.current.confirm({
+          message: t(`将 ${source} 绑定到 ${target}？`, `Link ${source} to ${target}?`),
+          confirmLabel: t('确认绑定', 'Confirm link'),
+        });
+      },
+    }).then(async linked => {
+      if (!linked || !current()) return;
+      setLinkWaiting(false);
+      announce(t(`${name} 已绑定`, `${name} linked`));
+      setParkedAccountFrame(null);
+      parkedAccountSessionRef.current = null;
+      if (accountPageRef.current === 'security') loadAccountDetails('security');
+      await auth.refreshAccountSession().catch(() => undefined);
+    }).catch(error => {
+      if (!current()) return;
+      const reason = error instanceof Error ? error.message : '';
+      announce(/already linked|data_conflict/.test(reason) ? authErrorText(reason, t)
+        : t('绑定未完成，请检查账号状态后重试。', 'Linking did not finish. Check your account and try again.'));
+    }).finally(() => {
+      if (accountManagementRequestRef.current === controller) {
+        accountManagementRequestRef.current = null;
+        setLinkWaiting(false);
+      }
+    });
+  }, [accountEntryLocale, announce, auth.appScheme, auth.refreshAccountSession, host, loadAccountDetails]);
 
   const navigateAccount = useCallback((page: AccountPage, notificationRoute?: string) => {
     const previousPage = accountPageRef.current;
@@ -6933,6 +6971,7 @@ children: <>
           <div style={{ '--account-nav-clearance': `${embeddedBottom}px` } as CSSProperties}>
             <AccountHome auth={auth} language={language} page={accountPage} onNavigate={navigateAccount}
               choiceBack={accountChoiceBackRef}
+              linkWaiting={linkWaiting} cancelLink={cancelAccountLink}
               onLinkWca={uid => openAccountLink(mobileEmbedAccountManageMessage(uid, 'account-home-wca', 'wca'))}
               onSettings={openAppAppearance} onLogout={requestSignOut}
               nativePlatform={host.nativePlatform} nativeAuth={host.nativeAuth}
@@ -6978,6 +7017,9 @@ children: <>
                     : accountPage === 'competition-announcements' ? copy.competitionAnnouncements
                     : accountPage === 'membership' ? ({ zh: 'Pro 中心', en: 'Pro' })[language]
                       : ({ zh: '我的空间', en: 'My space' })[language]}</strong>
+                  {linkWaiting && accountPage === 'security' && <button type="button" className="auth-textbtn" onClick={cancelAccountLink}>
+                    {{ zh: '取消绑定请求', en: 'Cancel request' }[language]}
+                  </button>}
                 </header>
               )}
               {showOfflineBanner && view === surface && (

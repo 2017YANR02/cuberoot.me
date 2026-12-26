@@ -99,7 +99,7 @@ export default function AuthFlowPage() {
       </AccountChapter>
 
       <AccountChapter id="linking" title={t('绑定与解绑', 'Link and unlink')} summary={t('给当前账号增减登录方式。', 'Add or remove sign-in methods on your current account.')}>
-        <p>{t('在「账号与安全」打开「登录方式」，选择需要绑定的方式。若打开浏览器，请登录与 App 相同的账号，核对后确认绑定。看到「WCA 已绑定」后返回 App，若尚未显示 WCA ID，可点「刷新绑定状态」。验证完成后，新方式和原有方式都会登录到同一个账号。', 'In Account & security, open Sign-in methods and choose a method to link. If a browser opens, sign in to the same account as in the app and confirm linking. When you see “WCA linked”, return to the app. If your WCA ID is missing, select Refresh link status. After verification, the new and existing methods sign in to the same account.')}</p>
+        <p>{t('在「账号与安全」打开「登录方式」，选择需要绑定的方式。App 优先使用原生授权。若打开浏览器，只需授权第三方账号，核对目标账号后点「继续」，返回 App 确认绑定。无需在浏览器再次登录 CubeRoot。绑定后，新旧登录方式都能进入原账号。', 'In Account & security, open Sign-in methods and choose a method to link. The app uses native authorization when available. If a browser opens, authorize the provider, check the target account, select Continue and return to the app to confirm. You can keep your website session as it is. Both sign-in methods will open the original account.')}</p>
         <ul>
           <li>{t('只剩一个登录方式时，先添加其他方式，再解绑旧方式。', 'If only one sign-in method remains, add another before removing it.')}</li>
           <li>{t('如果新身份已属于另一个账号，请先确认两个账号都归你使用，再查看合并条件。', 'If the identity already belongs to another account, verify that both accounts are yours before considering a merge.')}</li>

@@ -17,7 +17,7 @@ import { JWT_SECRET } from './session.js';
 import { getDouyinAlliedId } from './douyin_allied_id.js';
 
 export type SocialProvider = 'wechat' | 'qq' | 'alipay' | 'douyin';
-export type SocialIntent = 'login' | 'link';
+export type SocialIntent = 'login' | 'link' | 'app_link';
 export const SOCIAL_PROVIDERS: readonly SocialProvider[] = ['wechat', 'qq', 'alipay', 'douyin'];
 export function isSocialProvider(x: string): x is SocialProvider {
   return (SOCIAL_PROVIDERS as readonly string[]).includes(x);
@@ -96,7 +96,7 @@ export function signSocialState(provider: SocialProvider | 'apple', intent: Soci
   if (provider === 'apple' && intent === 'link' && accountId) nonce += `~${accountId}`;
   const exp = Math.floor(Date.now() / 1000) + STATE_TTL_SEC;
   const payload = `${nonce}.${provider}.${intent}.${exp}`;
-  const linkAccountId = provider !== 'apple' && intent === 'link' ? accountId : undefined;
+  const linkAccountId = provider !== 'apple' && intent !== 'login' ? accountId : undefined;
   return `${payload}.${stateSig(payload, linkAccountId)}`;
 }
 /** 验签 state。国内三方的绑定还要求当前会话属于发起绑定的账号。 */
@@ -105,8 +105,8 @@ export function verifySocialState(state: string, expectProvider: SocialProvider 
   const parts = state.split('.');
   if (parts.length !== 5) return null;
   const [nonce, p, i, expStr, sig] = parts;
-  if (p !== expectProvider || (i !== 'login' && i !== 'link')) return null;
-  const accountBound = p !== 'apple' && i === 'link';
+  if (p !== expectProvider || (i !== 'login' && i !== 'link' && i !== 'app_link')) return null;
+  const accountBound = p !== 'apple' && i !== 'login';
   if (accountBound && linkAccountId === undefined) return null;
   const expected = stateSig(`${nonce}.${p}.${i}.${expStr}`, accountBound ? linkAccountId : undefined);
   const a = Buffer.from(sig);
@@ -119,7 +119,7 @@ export function verifySocialState(state: string, expectProvider: SocialProvider 
 
 /** 服务端下发的授权页 URL(内部生成签名 state,redirect_uri 与各平台后台配置逐字一致)。未配返 null。 */
 export function socialAuthorizeUrl(provider: SocialProvider, intent: SocialIntent, accountId?: number, handoff?: string): string | null {
-  if (!socialLoginConfigured(provider) || (intent === 'link' && accountId === undefined)) return null;
+  if (!socialLoginConfigured(provider) || (intent !== 'login' && accountId === undefined)) return null;
   const redirect = encodeURIComponent(provider === 'douyin' ? DOUYIN_REDIRECT : SOCIAL_REDIRECT);
   const st = encodeURIComponent(signSocialState(provider, intent, undefined, accountId, handoff));
   if (provider === 'wechat') {

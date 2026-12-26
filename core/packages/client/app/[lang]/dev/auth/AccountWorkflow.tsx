@@ -21,8 +21,8 @@ export default function AccountWorkflow() {
       title: t('同一个账号可以有多个登录方式', 'One account can have several sign-in methods'),
       steps: [
         { icon: CircleUserRound, title: t('打开账号与安全', 'Open Account & security'), description: t('登录要保留的账号。绑定 WCA 也可以从「我的」直接进入。', 'Sign in to the account you want to keep. You can also link WCA directly from My account.') },
-        { icon: KeyRound, title: t('验证新的登录方式', 'Verify the new method'), description: t('核验邮箱、手机或第三方身份的归属。', 'Verify control of the email address, phone number, or provider identity.') },
-        { icon: Link2, title: t('绑定到当前账号', 'Link to this account'), description: t('绑定成功后，可以用新方式登录并访问原有数据。', 'The new method signs in to the same account and its existing data.') },
+        { icon: KeyRound, title: t('验证新的登录方式', 'Verify the new method'), description: t('核验邮箱、手机或第三方身份。App 优先使用原生授权。若跳转浏览器，无需再次登录 CubeRoot。', 'Verify the email, phone or provider identity. The app prefers native authorization. Browser authorization skips CubeRoot sign-in.') },
+        { icon: Link2, title: t('绑定到当前账号', 'Link to this account'), description: t('浏览器授权后，核对账号名和 ID，返回 App 确认。新登录方式保留原有数据。', 'After browser authorization, check the name and ID, then return to the app to confirm. The new method opens the same account and data.') },
       ],
       note: t('身份已归属另一个账号时会停止绑定。只剩一个登录方式时无法解绑。', 'Linking stops if the identity belongs to another account. The last remaining sign-in method cannot be removed.'),
     },

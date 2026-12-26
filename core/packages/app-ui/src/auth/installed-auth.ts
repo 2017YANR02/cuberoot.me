@@ -1,4 +1,5 @@
 import {
+  appLinkReturnHref,
   createAuthCodeChallenge,
   decodeMobileAuthCallback,
   decodeWebSession,
@@ -242,14 +243,18 @@ export class InstalledAuthClient {
     return operation;
   }
 
+  async appScheme(): Promise<string> {
+    const appId = await this.runtime.getAppId();
+    if (!isMobileAuthCallbackUrl(`${appId}://auth/callback`)) throw new Error('unsupported app identity');
+    return appId;
+  }
+
   private async startOnce(
     language: SupportedLanguage,
     provider: MobileAuthProvider | null,
   ): Promise<void> {
     const revision = this.sessionRevision;
-    const appId = await this.runtime.getAppId();
-    const callbackUrl = `${appId}://auth/callback`;
-    if (!isMobileAuthCallbackUrl(callbackUrl)) throw new Error('unsupported app identity');
+    const callbackUrl = `${await this.appScheme()}://auth/callback`;
 
     await this.storageWrites;
     let pending = decodePending(await this.runtime.storage.getItem(PENDING_KEY));
@@ -315,6 +320,13 @@ export class InstalledAuthClient {
   }
 
   finish(callbackUrl: string): Promise<WebSession | null> {
+    if (callbackUrl.endsWith('://auth/callback?app_link=return')) {
+      // Closing the system browser cannot sign in or confirm a pending link.
+      return this.runtime.getAppId().then(async id => {
+        if (appLinkReturnHref(id) === callbackUrl) await this.runtime.closeBrowser();
+        return null;
+      }).catch(() => null);
+    }
     if (!decodeMobileAuthCallback(callbackUrl) || this.completedCallback === callbackUrl) return Promise.resolve(null);
     if (this.finishing?.url === callbackUrl) return this.finishing.promise;
     const revision = this.sessionRevision;

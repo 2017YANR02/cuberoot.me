@@ -16,12 +16,14 @@ import {
   markPostLoginRedirect,
 } from '@/lib/auth-store';
 import { tr } from '@/i18n/tr';
+import { InstalledLinkCallback } from '../_components/InstalledLinkCallback';
 import { AuthCallbackStatus, callbackVerificationError } from '../_components/AuthCallbackStatus';
 import { loginWca, linkWca } from '@/lib/account-api';
 import AppLink from '@/components/AppLink';
 import { AccountChoiceRequired, getIdentityChoice, identityChoiceEntryPath, identityReturnPath, rememberIdentityChoice, updateIdentityChoice } from '@/lib/identity-choice';
 
 export default function AuthCallbackPage() {
+  const [appLink, setAppLink] = useState<URLSearchParams>();
   const router = useRouter();
   const [errorMsg, setErrorMsg] = useState('');
   const [retryLinkUid, setRetryLinkUid] = useState<number>();
@@ -48,6 +50,11 @@ export default function AuthCallbackPage() {
     const accessToken = params.get('access_token');
     const state = params.get('state');
     const error = params.get('error');
+    if (params.has('app_link') || state?.startsWith('app_link_')) {
+      history.replaceState(history.state, '', window.location.pathname);
+      setAppLink(params);
+      return;
+    }
 
     // 一次性读取并清空所有 OAuth 会话标记 —— 无论走哪条早退分支(error / 无 token / state
     // 不匹配)都不残留脏 intent。否则一次中断的绑定会把 intent='link' 卡在 sessionStorage,
@@ -174,6 +181,7 @@ export default function AuthCallbackPage() {
     }
   }
 
+  if (appLink) return <InstalledLinkCallback params={appLink} />;
   return (
     <AuthCallbackStatus
       pendingLabel={tr({ zh: '正在登录 WCA...', en: 'Signing in to WCA...' })}

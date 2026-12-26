@@ -85,6 +85,10 @@ async function recordInvalidLinkCodeAttempt(tx: TransactionSql, ticket: string) 
 
 /** An abandoned attempt expires, not an existing account or the provider's grant. */
 export async function cleanupIdentityChoices(): Promise<void> {
+  await sql`DELETE FROM auth_app_links WHERE claim_hash IN (
+    SELECT claim_hash FROM auth_app_links WHERE expires_at <= NOW()
+    ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED
+  )`;
   await sql`DELETE FROM auth_identity_pending WHERE ticket_hash IN (
     SELECT ticket_hash FROM auth_identity_pending WHERE expires_at <= NOW()
     ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED

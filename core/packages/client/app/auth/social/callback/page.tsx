@@ -11,10 +11,12 @@ import { loginSocial, linkSocial, REDIRECT_AUTH_PROVIDERS, type RedirectAuthProv
 import { alipayReturnPath, consumeAppleState, takeSocialReturnUrl, socialCallbackReturnPath } from '@/lib/social-auth';
 import { tr } from '@/i18n/tr';
 import { authErrorText } from '@cuberoot/app-ui/account-forms';
+import { InstalledLinkCallback } from '../../_components/InstalledLinkCallback';
 import { AuthCallbackStatus, callbackVerificationError } from '../../_components/AuthCallbackStatus';
 import { AccountChoiceRequired, getIdentityChoice, identityChoiceEntryPath, rememberIdentityChoice, updateIdentityChoice } from '@/lib/identity-choice';
 
 export default function SocialCallbackPage() {
+  const [appLink, setAppLink] = useState<URLSearchParams>();
   const router = useRouter();
   const [errorMsg, setErrorMsg] = useState('');
   const [returnPath, setReturnPath] = useState('/account?view=signin');
@@ -47,6 +49,11 @@ export default function SocialCallbackPage() {
     const parts = state.split('.');
     const provider = parts[1] as RedirectAuthProvider | undefined;
     const intent = parts[2];
+    if (intent === 'app_link') {
+      history.replaceState(history.state, '', window.location.pathname);
+      setAppLink(params);
+      return;
+    }
     // sessionStorage 优先；OAuth App 把回调送回新的 tab 时用同源 localStorage 兜底。
     const returnUrl = takeSocialReturnUrl();
     const target = (provider === 'alipay' && intent === 'login' ? alipayReturnPath(state) : null)
@@ -111,6 +118,7 @@ export default function SocialCallbackPage() {
     }));
   }
 
+  if (appLink) return <InstalledLinkCallback params={appLink} />;
   return (
     <AuthCallbackStatus
       pendingLabel={tr({ zh: '正在登录...', en: 'Signing in...' })}

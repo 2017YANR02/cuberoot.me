@@ -8,12 +8,15 @@ import * as session from '../app/api/web-session/route';
 import * as account from '../app/api/web-session/account/[...path]/route';
 import * as choice from '../app/api/identity-choice/route';
 
+import { Scenario } from '../../../scripts/auth-scenario.mts';
+import type { Fixture } from '../../../scripts/auth-clients.mts';
+
 const accountPrefix = '/api/web-session/account/';
 async function dispatch(request: Request, localFetch: typeof fetch): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
   const { method } = request;
-  if (method === 'GET' && (['/account', '/zh/account'].includes(path) || path.startsWith('/_next/static/'))) {
+  if (method === 'GET' && (['/account', '/zh/account', '/auth/callback'].includes(path) || path.startsWith('/_next/static/'))) {
     const workspace = process.env.AUTH_TEST_WEB_PORT === '3040';
     const origin = workspace ? 'http://127.0.0.1:3040' : 'http://127.0.0.1:3000';
     const pagePath = workspace && path === '/account' ? '/en/account' : path;
@@ -39,12 +42,6 @@ async function dispatch(request: Request, localFetch: typeof fetch): Promise<Res
     return Response.json({});
   }
   return response;
-}
-
-interface Fixture {
-  code(target: string): string;
-  advanceCooldown(): Promise<void>;
-  users(): Promise<number[]>;
 }
 
 export async function journey(fixture: Fixture, localFetch: typeof fetch, continueOnDevices: (phone: string, uid: number) => Promise<void>) {
@@ -260,6 +257,36 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch, contin
       await continueOnDevices(phone, second);
       step('微信和 App 完成操作后，再次核对原浏览器的会话');
       await reloadAccount(second);
+      step('App 邮箱账号发起绑定，浏览器保留另一个手机号账号，只授权 WCA');
+      const scenario = new Scenario(fixture);
+      const app = await scenario.request('email/password', { email, password });
+      assert.equal(app.user.uid, id);
+      const grant = await scenario.request('app-link/start', { expectedUid: id, provider: 'wca',
+        returnScheme: 'me.cuberoot.app' }, app);
+      // Drive the actual callback pages. Only the provider's consent and token are simulated.
+      const linkPage = await context.newPage();
+      await linkPage.route('https://www.worldcubeassociation.org/oauth/authorize**', async route => {
+        const params = new URL(route.request().url()).searchParams;
+        assert.equal(params.get('redirect_uri'), site + '/auth/callback');
+        const hash = new URLSearchParams({ state: params.get('state')!, access_token: scenario.provider.code('wca', '2020TEST01') });
+        await route.fulfill({ contentType: 'text/html',
+          body: '<script>location.replace(' + JSON.stringify(site + '/auth/callback#' + hash) + ')</script>' });
+      });
+      await linkPage.goto(site + '/auth/callback#app_link=' + grant.browser, { waitUntil: 'domcontentloaded' });
+      await linkPage.locator('.auth-callback-status__continue').waitFor({ timeout: 15000 });
+      assert.ok((await linkPage.locator('.auth-callback-status bdi').innerText()).includes('ID ' + id));
+      assert.equal(new URL(linkPage.url()).hash, '');
+      await linkPage.locator('.auth-callback-status__continue').click();
+      await linkPage.locator('.auth-callback-status__success').waitFor({ timeout: 10000 });
+      assert.equal(await linkPage.locator('.auth-callback-status__continue').count(), 1);
+      const confirmation = { expectedUid: id, claim: grant.claim };
+      assert.equal((await scenario.request('app-link/status', confirmation, app)).label, '2020TEST01');
+      assert.deepEqual(await scenario.owners(id), ['email']);
+      await scenario.request('app-link/confirm', confirmation, app);
+      assert.deepEqual(await scenario.owners(id), ['email','wca']);
+      await linkPage.close();
+      await reloadAccount(second);
+      assert.deepEqual(await fixture.users(), [id, second]);
       assert.deepEqual(errors, []);
     } catch (error) {
       metric('emailVerifications', counts.get('POST /v1/auth/email/verify') ?? 0);

@@ -129,8 +129,8 @@ export default function MobileEmbedBridge() {
     let pendingManagement: { requestId: string; timeout: number } | null = null;
 
     const managementFailed = () => showNoticeRef.current(tr({
-      zh: '未能打开系统浏览器，请确认 App 仍登录当前账号后重试。',
-      en: 'Could not open the system browser. Check that the app is still signed in to this account and retry.',
+      zh: '无法发起绑定，请检查当前账号或先完成上一次授权。',
+      en: 'Could not start linking. Check the current account or finish the previous request.',
     }));
     const upgradeRequired = () => showNoticeRef.current(tr({
       zh: '请先更新 CubeRoot App，再使用此登录或绑定方式。',

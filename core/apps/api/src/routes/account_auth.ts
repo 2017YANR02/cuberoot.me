@@ -20,7 +20,7 @@ import { getAccountAvatarPreset, isClawdAvatarPreset } from '@cuberoot/shared/ac
 import { ADMIN_WCA_IDS, isAdminWcaId } from '@cuberoot/shared/admin';
 import {
   decodeMobileAuthRequest, MOBILE_AUTH_CALLBACK_SCHEMES,
-  isMobileAuthCodeChallenge,
+  isMobileAuthCodeChallenge, isMobileAuthProvider,
   webSessionError,
   type WebSession,
 } from '@cuberoot/shared/auth/web-session';
@@ -31,6 +31,7 @@ import { checkRateLimit, requireAdmin } from '../utils/recon_helpers.js';
 import { RateLimitError } from '../utils/rate_limit.js';
 import { signSession, verifySession, hasFreshEmailGrant, hasFreshPhonePasswordResetGrant } from '../utils/session.js';
 import { beginIdentityLogin, beginWechatPhoneIdentityLogin, resolveDouyinIdentity, completeIdentityChoice, IdentityChoiceError, issueIdentityLinkCode, previewIdentityLinkCode } from '../utils/identity_choice.js';
+import { startAppLink, openAppLink, appLinkTarget, declineAppLink, verifyAppLink, manageAppLink, MissingWcaId } from '../utils/app_link.js';
 import { captureAccountDevice } from '../utils/account_device.js';
 import {
   issueCode, withVerifiedCode, loginWithIdentity, IdentityNotFoundError, addIdentity, removeIdentity, replaceCredentialIdentity,
@@ -226,28 +227,38 @@ async function completeAppleLogin(c: Context, intent: 'login' | 'link'): Promise
 }
 accountAuthRoutes.post('/auth/apple', bodyLimit({ maxSize: 4096 }), (c) => completeAppleLogin(c, 'login'));
 accountAuthRoutes.post('/auth/link/apple', bodyLimit({ maxSize: 4096 }), (c) => completeAppleLogin(c, 'link'));
-accountAuthRoutes.post('/auth/apple/native', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
+accountAuthRoutes.post('/auth/apple/native', bodyLimit({ maxSize: 16 * 1024 }), c => completeNativeApple(c, null));
+accountAuthRoutes.post('/auth/link/apple/native', bodyLimit({ maxSize: 16 * 1024 }), async c =>
+  completeNativeApple(c, await requireAppUserId(c)));
+
+async function completeNativeApple(c: Context, uid: number | null) {
   c.header('Cache-Control', 'no-store');
   const rateLimited = authRateLimitResponse(c, { bucket: 'apple-exchange', max: 30 });
   if (rateLimited) return rateLimited;
   if (!appleConfigured()) return c.json({ error: 'apple not configured' }, 503);
-  const body = await c.req.json<{ code?: unknown; identityToken?: unknown; nonce?: unknown }>().catch((error: unknown) => {
+  const body = await c.req.json<{ code?: unknown; identityToken?: unknown; nonce?: unknown; expectedUid?: unknown }>().catch((error: unknown) => {
     if (!(error instanceof SyntaxError)) throw error;
-    return {} as { code?: unknown; identityToken?: unknown; nonce?: unknown };
+    return {} as { code?: unknown; identityToken?: unknown; nonce?: unknown; expectedUid?: unknown };
   });
   if (!body || typeof body.code !== 'string' || typeof body.identityToken !== 'string' || typeof body.nonce !== 'string') {
     return c.json({ error: 'code, identityToken and nonce required' }, 400);
   }
+  if (uid !== null && body.expectedUid !== uid) return c.json({ error: 'account changed' }, 409);
   let identity;
   try { identity = await exchangeAppleNativeCode(body.code, body.identityToken, body.nonce); }
   catch (error) { return appleErrorResponse(c, error); }
+  if (uid !== null) {
+    const result = await addIdentity(uid, 'apple', identity.sub, undefined, undefined, undefined, undefined, identity);
+    if (result !== 'ok') return c.json({ error: 'apple account already linked to another account' }, 409);
+    return c.json({ ok: true });
+  }
   const result = await beginIdentityLogin({ provider: 'apple', providerUid: identity.sub, profile: { name: '' }, appleCredential: identity });
   if ('pending' in result) return c.json(result, 409);
   const { user, isNew } = result;
   await captureAccountDevice(user.id, c.req.header('User-Agent'));
   const token = signSession({ uid: user.id, wcaId: user.wca_id, name: user.display_name });
   return c.json({ token, user: publicUser(user), isNew });
-});
+}
 
 function identityChoiceErrorResponse(c: Context, error: unknown) {
   if (error instanceof OwnerDataConflictError) return c.json({ error: 'data_conflict' }, 409);
@@ -258,6 +269,49 @@ function identityChoiceErrorResponse(c: Context, error: unknown) {
   return c.json({ code: error.code, error: error.message }, error.code === 'INVALID_IDENTITY_TICKET' ? 401
     : error.code === 'INVALID_IDENTITY_LINK_CODE' ? 400 : 409);
 }
+
+// The browser side never reads or updates a website session. Only the initiating
+// App can confirm a verified identity, using its original account and private claim.
+accountAuthRoutes.post('/auth/app-link/:action', bodyLimit({ maxSize: 16 * 1024 }), async c => {
+  c.header('Cache-Control', 'no-store');
+  const action = c.req.param('action');
+  const body = await c.req.json<Record<string, unknown>>().catch(() => null);
+  if (!body || typeof body !== 'object') return c.json({ error: 'invalid request' }, 400);
+  const field = (key: string) => typeof body[key] === 'string' ? body[key] : '';
+  if (action === 'open' || action === 'target' || action === 'decline' || action === 'verify') {
+    const limited = authRateLimitResponse(c, { bucket: 'app-link-browser', max: 90 });
+    if (limited) return limited;
+    try {
+      const browser = field('browser');
+      if (action === 'open') return c.json(await openAppLink(browser, field('codeChallenge')));
+      if (action === 'target') return c.json(await appLinkTarget(field('state'), browser));
+      if (action === 'decline') {
+        await declineAppLink(field('state'), browser);
+        return c.json({ ok: true });
+      }
+      await verifyAppLink(browser, { state: field('state'), code: field('code'), codeVerifier: field('codeVerifier'),
+        accessToken: field('accessToken'), assertion: field('assertion') });
+      return c.json({ ok: true });
+    } catch (error) {
+      if (error instanceof MissingWcaId) return c.json(webSessionError('WCA_ID_REQUIRED', 'WCA ID required'), 400);
+      return c.json({ error: 'invalid or expired authorization' }, 400);
+    }
+  }
+  const applicant = await ticketApplicant(c);
+  if ('response' in applicant) return applicant.response;
+  const { uid } = applicant;
+  if (body.expectedUid !== uid) return c.json({ error: 'account changed' }, 409);
+  const limited = authRateLimitResponse(c, { bucket: 'app-link-' + (action === 'status' ? 'status' : 'manage'),
+    max: action === 'status' ? 300 : 60 }, String(uid));
+  if (limited) return limited;
+  try {
+    if (action === 'start' && isMobileAuthProvider(body.provider)) return c.json(await startAppLink(uid, body.provider, field('returnScheme')));
+    if (action === 'status' || action === 'confirm' || action === 'cancel') {
+      return c.json(await manageAppLink(uid, field('claim'), action));
+    }
+    return c.json({ error: 'invalid request' }, 400);
+  } catch (error) { return identityChoiceErrorResponse(c, error); }
+});
 
 accountAuthRoutes.post('/auth/identity/link-code', bodyLimit({ maxSize: 4096 }), async (c) => {
   c.header('Cache-Control', 'no-store');
@@ -388,23 +442,29 @@ accountAuthRoutes.post('/auth/social/:provider', async (c) => {
   return finishSocialLogin(c, provider, g);
 });
 
-accountAuthRoutes.post('/auth/native-social/:provider', bodyLimit({ maxSize: 4096 }), async (c) => {
+accountAuthRoutes.post('/auth/native-social/:provider', bodyLimit({ maxSize: 4096 }), c => completeNativeSocial(c, null));
+accountAuthRoutes.post('/auth/link/native-social/:provider', bodyLimit({ maxSize: 4096 }), async c =>
+  completeNativeSocial(c, await requireAppUserId(c)));
+
+async function completeNativeSocial(c: Context, uid: number | null) {
   c.header('Cache-Control', 'no-store');
   const limited = authRateLimitResponse(c);
   if (limited) return limited;
   const provider = c.req.param('provider');
   if (provider !== 'wechat' && provider !== 'douyin') return c.json({ error: 'invalid provider' }, 400);
-  const body = await c.req.json<{ platform?: unknown; code?: unknown }>().catch(() => null);
+  const body = await c.req.json<{ platform?: unknown; code?: unknown; expectedUid?: unknown }>().catch(() => null);
   if (!body || typeof body.platform !== 'string' || typeof body.code !== 'string' || !body.code || body.code.length > 1024) {
     return c.json({ error: 'invalid request' }, 400);
   }
+  if (uid !== null && body.expectedUid !== uid) return c.json({ error: 'account changed' }, 409);
   if (!socialLoginConfigured(provider) || !nativeSocialClient(provider, body.platform)) {
     return c.json({ error: 'native client unavailable' }, 503);
   }
   const user = await exchangeNativeSocialCode(provider, body.platform, body.code).catch(() => null);
   if (!user) return c.json({ error: 'invalid ' + provider + ' code' }, 401);
+  if (uid !== null) return linkSocialIdentity(c, uid, provider, user);
   return finishSocialLogin(c, provider, user);
-});
+}
 
 async function finishSocialLogin(c: Context, provider: SocialProvider, g: SocialUser) {
   const profile = { name: g.name || '', avatar: g.avatar ?? null };
@@ -726,6 +786,10 @@ accountAuthRoutes.post('/auth/link/social/:provider', async (c) => {
   } catch {
     return c.json({ error: `invalid ${provider} code` }, 401);
   }
+  return linkSocialIdentity(c, uid, provider, g);
+});
+
+async function linkSocialIdentity(c: Context, uid: number, provider: SocialProvider, g: SocialUser) {
   if (provider === 'douyin') {
     const keys = g.alliedId ? [g.sub, g.alliedId] : [g.sub];
     try {
@@ -738,7 +802,7 @@ accountAuthRoutes.post('/auth/link/social/:provider', async (c) => {
     if (r === 'conflict') return c.json({ error: `${provider} account already linked to another account` }, 409);
   }
   return c.json({ ok: true, identities: await getIdentities(uid) });
-});
+}
 
 // ── 发码(登录/注册)──
 accountAuthRoutes.post('/auth/email/send', async (c) => {

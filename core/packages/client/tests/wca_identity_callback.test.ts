@@ -158,3 +158,38 @@ describe('WCA canonical-only first identity callback', () => {
     expect(mocks.applySession).not.toHaveBeenCalled(); expect(mocks.replace).not.toHaveBeenCalled();
   });
 });
+
+describe('installed App WCA request', () => {
+  it('confirms the App account without touching another website session or its pending sign-in', async () => {
+    const state = 'app_link_test';
+    sessionStorage.setItem('cuberoot.app-link.' + state, JSON.stringify({ browser: 'opaque' }));
+    window.history.replaceState({}, '', '/auth/callback#access_token=wca-proof&state=' + state);
+    mocks.getSessionToken.mockReturnValue('other-account');
+    const requests = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(init?.credentials).toBe('omit');
+      expect(new Headers(init?.headers).has('Authorization')).toBe(false);
+      return Response.json(String(input).endsWith('/target') ? { uid: 7, provider: 'wca', displayName: 'App account' } : { ok: true });
+    });
+    stubIdentityRequests(requests);
+    await render();
+    expect(host.textContent).toContain('App account (ID 7)');
+    expect(window.location.hash).toBe('');
+    expect(requests).toHaveBeenCalledTimes(1);
+    await act(async () => host.querySelector('button')!.click());
+    expect(host.textContent).toContain('Return to the CubeRoot app to confirm');
+    expect(requests).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(requests.mock.calls[1][1]?.body))).toEqual({ state, accessToken: 'wca-proof', browser: 'opaque', code: null });
+    expect(sessionStorage.getItem('wca_oauth_state')).toBe('csrf');
+    expect(mocks.applySession).not.toHaveBeenCalled();
+    expect(mocks.loginWca).not.toHaveBeenCalled();
+    expect(mocks.linkWca).not.toHaveBeenCalled();
+  });
+
+  it('does not turn a lost App grant into a web sign-in', async () => {
+    window.history.replaceState({}, '', '/auth/callback#access_token=wca-proof&state=app_link_missing');
+    await render();
+    expect(host.textContent).toContain('Return to the CubeRoot app');
+    expect(mocks.loginWca).not.toHaveBeenCalled();
+    expect(mocks.linkWca).not.toHaveBeenCalled();
+  });
+});

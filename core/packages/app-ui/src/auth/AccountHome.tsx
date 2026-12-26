@@ -23,12 +23,14 @@ export function AccountBack({ language, onBack, label }: { language: SupportedLa
     type="button" onClick={() => { haptic('selection'); onBack(); }}><ChevronLeft aria-hidden="true" size={22} /></button>;
 }
 
-export function AccountHome({ auth, language, page, onNavigate, choiceBack, onLinkWca, onSettings, onLogout, openPolicy, nativePlatform, nativeAuth }: {
+export function AccountHome({ auth, language, page, onNavigate, choiceBack, onLinkWca, linkWaiting, cancelLink, onSettings, onLogout, openPolicy, nativePlatform, nativeAuth }: {
   auth: InstalledAppAuth;
   language: SupportedLanguage;
   page: LocalAccountPage;
   onNavigate: (page: AccountPage) => void;
   choiceBack: RefObject<(() => void) | null>;
+  linkWaiting?: boolean;
+  cancelLink?: () => void;
   onLinkWca: (uid: number) => Promise<void>;
   onSettings: () => void;
   onLogout: () => void;
@@ -41,38 +43,21 @@ export function AccountHome({ auth, language, page, onNavigate, choiceBack, onLi
   const session = auth.session;
   const user = session?.user;
   const [welcomeUid, setWelcomeUid] = useState<number>();
-  const [link, setLink] = useState<{ uid: number; status: 'opening' | 'waiting' | 'error' }>();
+  const [linkError, setLinkError] = useState<number>();
   const unlinkedUid = !user?.wcaId ? user?.uid : undefined;
   const offer = !!unlinkedUid && welcomeUid === unlinkedUid;
-  const linkStatus = link && link.uid === unlinkedUid ? link.status : undefined;
   useEffect(() => {
     if (welcomeUid && welcomeUid !== unlinkedUid) setWelcomeUid(undefined);
-    if (link && link.uid !== unlinkedUid) setLink(undefined);
-  }, [link, welcomeUid, unlinkedUid]);
-  useEffect(() => {
-    if (linkStatus !== 'waiting') return;
-    const refresh = () => {
-      if (!document.hidden) void auth.refreshAccountSession().catch(() => undefined);
-    };
-    window.addEventListener('focus', refresh);
-    window.addEventListener('pageshow', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      window.removeEventListener('focus', refresh);
-      window.removeEventListener('pageshow', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-    };
-  }, [auth.refreshAccountSession, linkStatus, unlinkedUid]);
+    if (linkError && linkError !== unlinkedUid) setLinkError(undefined);
+  }, [linkError, welcomeUid, unlinkedUid]);
   const linkWca = async () => {
-    if (!unlinkedUid || linkStatus === 'opening') return;
-    const uid = unlinkedUid;
-    setLink({ uid, status: 'opening' });
+    if (!unlinkedUid || linkWaiting) return;
+    setLinkError(undefined);
     try {
-      await onLinkWca(uid);
+      await onLinkWca(unlinkedUid);
       setWelcomeUid(undefined);
-      setLink({ uid, status: 'waiting' });
     } catch {
-      setLink({ uid, status: 'error' });
+      setLinkError(unlinkedUid);
     }
   };
   const avatarUrl = sessionAvatarUrl(user, 'https://cuberoot.me', false);
@@ -139,20 +124,20 @@ export function AccountHome({ auth, language, page, onNavigate, choiceBack, onLi
             </div>
           )}
         {offer && <div className="installed-account-status-card" data-site-surface="panel">
-          <WcaLinkOffer t={t} onLink={linkWca} onSkip={() => { setWelcomeUid(undefined); setLink(undefined); }} busy={linkStatus === 'opening'} />
+          <WcaLinkOffer t={t} onLink={linkWca} onSkip={() => { setWelcomeUid(undefined); setLinkError(undefined); }} busy={!!linkWaiting} />
         </div>}
-        {linkStatus === 'error' && <p className="auth-error" role="alert">{t('无法打开浏览器，请重试。', 'Could not open your browser. Please try again.')}</p>}
-        {linkStatus === 'waiting' && <p className="auth-hint" role="status">
-          {t('请在浏览器中完成绑定。', 'Finish linking in your browser.')}
-          <button className="auth-textbtn" type="button" onClick={() => void auth.refreshAccountSession().catch(() => undefined)}>
-            {t('刷新绑定状态', 'Refresh link status')}
+        {linkError && linkError === unlinkedUid && <p className="auth-error" role="alert">{t('暂时无法发起绑定，请重试。', 'Could not start linking. Please retry.')}</p>}
+        {linkWaiting && <p className="auth-hint" role="status">
+          {t('请在浏览器中授权，再返回这里确认绑定。', 'Authorize in the browser, then return here to confirm.')}
+          <button className="auth-textbtn" type="button" onClick={cancelLink}>
+            {t('取消绑定请求', 'Cancel request')}
           </button>
         </p>}
         <div className="installed-account-actions" data-site-surface="panel">
           {user && <>
             <AccountAction icon={<UserRound />} label={t('我的空间', 'My space')} onClick={() => onNavigate('profile')} />
             {unlinkedUid && !offer && <AccountAction icon={<providerGlyphs.wca size={20} />} label={t('绑定 WCA 账号', 'Link WCA account')}
-              onClick={linkWca} disabled={auth.busy || linkStatus === 'opening'} />}
+              onClick={linkWca} disabled={auth.busy || linkWaiting} />}
             <AccountAction icon={<Shield />} label={t('账号与安全', 'Account & security')} onClick={() => onNavigate('security')} />
             <AccountAction icon={<Bell />} label={t('消息', 'Notifications')} onClick={() => onNavigate('notifications')} />
           </>}

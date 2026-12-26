@@ -2,7 +2,7 @@
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { startCluster } from './auth-pg.mts';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, statSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -14,7 +14,7 @@ const suites: Record<string, [string, string[]]> = {
     'account_delete account-session-render auth-hydration auth-render-imports auth-store-quota auth_request_recovery identity_choice_ui',
     'web-session web-session-server chat-account-settings wca_link_onboarding apple_auth apple_login_ui google_calendar_auth',
     'auth_next_redirect safe_next auth_callback_canonical_session apple_auth_callback account_link_safety_ui wca_identity_callback',
-    'mobile_auth_handoff mobile_embed_auth miniprogram_auth_handoff miniprogram_auth_hydration miniprogram_auth_retry timer-miniprogram-session social_auth social_auth_return',
+    'mobile_auth_handoff mobile_embed_auth mobile_embed_apple_bridge miniprogram_auth_handoff miniprogram_auth_hydration miniprogram_auth_retry timer-miniprogram-session social_auth social_auth_return',
   ].join(' '))],
   '认证 API 与第三方协议': ['apps/api', tests([
     'browser-access account_password_reset phone_code_auth identity_choice_routes wca_identity_choice_auth apple_auth_routes',
@@ -48,6 +48,16 @@ const targets = {
 };
 const args = process.argv.slice(2);
 const options = ['quick', 'web', 'native', 'mac', 'postgres', ...Object.keys(targets)];
+// Next consumes source, while Node workers and the Dev App catalog import the compiled contract.
+// Refresh before the catalog or any worker imports it, including on a clean checkout.
+if (!args.includes('--help')) {
+  const js = statSync('packages/shared/dist/auth/web_session.js', { throwIfNoEntry: false });
+  if (!js || js.mtimeMs < statSync('packages/shared/src/auth/web_session.ts').mtimeMs) {
+    const cwd = resolve('packages/shared');
+    const tsc = createRequire(join(cwd, 'package.json')).resolve('typescript/bin/tsc');
+    execFileSync(process.execPath, [tsc, '-b'], { cwd, timeout: 120000, stdio: ['ignore', 2, 2] });
+  }
+}
 // The native workbench reads the same definitions as the test worker, without starting a database.
 if (args.length === 1 && args[0] === '--list') {
   const { tsImport } = await import('tsx/esm/api');

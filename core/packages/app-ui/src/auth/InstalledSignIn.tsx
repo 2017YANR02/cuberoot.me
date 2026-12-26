@@ -7,36 +7,10 @@ import {
   type CredentialFormPort,
 } from './account-forms';
 import {
-  accountRequest, credentialSession, exchangeGoogleIdTokenForAssertion, installedAuthProviders, InstalledAccountChoiceRequired,
+  accountRequest, credentialSession, installedAuthProviders, InstalledAccountChoiceRequired,
 } from './credential-api';
 
-async function generateHashedNonce(): Promise<string> {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  const raw = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  if (crypto.subtle?.digest) {
-    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
-    return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
-  }
-  return raw;
-}
-
-function isNativeUnavailable(cause: unknown): boolean {
-  if (!cause || typeof cause !== 'object') return false;
-  const code = 'code' in cause ? String((cause as { code?: unknown }).code) : '';
-  const message = cause instanceof Error ? cause.message : '';
-  return code === 'UNAVAILABLE' || code === 'UNIMPLEMENTED' || message === 'UNAVAILABLE';
-}
-
-const PROVIDER_NAMES = {
-  apple: ['Apple', 'Apple'],
-  wca: ['WCA', 'WCA'],
-  google: ['Google', 'Google'],
-  wechat: ['微信', 'WeChat'],
-  qq: ['QQ', 'QQ'],
-  alipay: ['支付宝', 'Alipay'],
-  douyin: ['抖音', 'Douyin'],
-} satisfies Record<MobileAuthProvider, [string, string]>;
+import { nativeAuthorization, isNativeUnavailable, PROVIDER_NAMES } from './native-authorization';
 
 type AccountChoice = PendingIdentity & { stage: 'choose' | 'authenticate' | 'confirm'; expiresAt: number };
 type Providers = Awaited<ReturnType<typeof installedAuthProviders>>;
@@ -212,41 +186,11 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
   });
   const signInWithProvider = (provider: MobileAuthProvider) => {
     if (nativeBusy || auth.busy || saving) return;
-    const platform = nativeAuth?.socialPlatform;
-    const appId = platform && providers.nativeSocial?.[platform]?.[provider];
-    if ((provider === 'wechat' || provider === 'douyin') && nativeAuth?.signInWithSocial
-      && typeof appId === 'string' && /^[a-zA-Z0-9_-]{6,128}$/.test(appId)) {
+    const authorize = nativeAuthorization(provider, nativeAuth, providers);
+    if (authorize) {
       void runNativeProvider(provider, async signal => {
-        const state = (await generateHashedNonce()).slice(0, 32);
-        const result = await nativeAuth.signInWithSocial!({ provider, appId, state });
-        if ('cancelled' in result) return null;
-        if (!result.code || result.state !== state) throw new Error('invalid authorization state');
-        return credentialSession('/native-social/' + provider, language, { code: result.code, platform }, signal);
-      });
-      return;
-    }
-    if (provider === 'apple' && nativeAuth?.signInWithApple) {
-      void runNativeProvider('apple', async (signal) => {
-        const nonce = await generateHashedNonce();
-        const credential = await nativeAuth.signInWithApple!(nonce);
-        if ('cancelled' in credential) return null;
-        return credentialSession('/apple/native', language, {
-          code: credential.authorizationCode,
-          identityToken: credential.identityToken,
-          nonce,
-        }, signal);
-      });
-      return;
-    }
-    if (provider === 'google' && nativeAuth?.signInWithGoogle && providers.googleClientId && providers.googleRelayUrl) {
-      const serverClientId = providers.googleClientId;
-      const relayUrl = providers.googleRelayUrl;
-      void runNativeProvider('google', async (signal) => {
-        const nonce = await generateHashedNonce();
-        const credential = await nativeAuth.signInWithGoogle!({ serverClientId, nonce });
-        if ('cancelled' in credential) return null;
-        const assertion = await exchangeGoogleIdTokenForAssertion(relayUrl, credential.idToken, nonce, signal);
-        return credentialSession('/google', language, { assertion }, signal);
+        const proof = await authorize(signal);
+        return proof ? credentialSession(proof.path, language, proof.body, signal) : null;
       });
       return;
     }
@@ -255,7 +199,7 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
   };
 
   const runNativeProvider = async (
-    provider: 'apple' | 'google' | 'wechat' | 'douyin',
+    provider: MobileAuthProvider,
     authenticate: (signal: AbortSignal) => Promise<WebSession | null>,
   ) => {
     if (nativeRequest.current) return;

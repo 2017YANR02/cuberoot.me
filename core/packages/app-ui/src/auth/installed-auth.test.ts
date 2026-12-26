@@ -72,6 +72,17 @@ function setup(fetcher = vi.fn<typeof fetch>()) {
 }
 
 describe('mobile auth', () => {
+  it('accepts a binding return only to dismiss this App browser and never exchange a session', async () => {
+    const { client, closeBrowser, fetcher, storage } = setup();
+    await client.finish('me.cuberoot.app.huawei://auth/callback?app_link=return');
+    await client.finish('https://example.org/auth/callback?app_link=return');
+    expect(closeBrowser).not.toHaveBeenCalled();
+    expect(await client.finish('me.cuberoot.app://auth/callback?app_link=return')).toBeNull();
+    expect(closeBrowser).toHaveBeenCalledOnce();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(storage.values.size).toBe(0);
+  });
+
   it('installs a first-party API session in secure storage without opening Browser', async () => {
     const { client, fetcher, openBrowser, storage } = setup();
     await client.start('en', 'apple');

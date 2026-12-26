@@ -282,7 +282,7 @@ describe('Apple installed iframe bridge', () => {
     button('<button data-mobile-account-link="apple">Link</button>').click();
     send(mobileEmbedAccountManageResultMessage(true, 'different-request'));
     act(() => { vi.advanceTimersByTime(15_000); });
-    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Could not open the system browser');
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Could not start linking');
     expect(mocks.alert).not.toHaveBeenCalled();
   });
 });

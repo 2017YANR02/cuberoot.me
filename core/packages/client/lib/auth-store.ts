@@ -6,6 +6,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
+import { wcaAuthorizationUrl } from './wca-authorization';
 import { ADMIN_WCA_IDS, isAdminWcaId } from '@cuberoot/shared/admin';
 import { ownerKey as computeOwnerKey } from '@cuberoot/shared/account';
 import type { AvatarSource, ClawdAvatarPresetId } from '@cuberoot/shared/account-avatar';
@@ -53,9 +54,6 @@ interface AuthActions {
   logout: () => void;
   refresh: () => void;
 }
-
-const WCA_CLIENT_ID = 'mPeg5FiAn7l0CcyQ9CdiSEn3XlBrcA7IMw6Vd9AOsz4';
-const WCA_AUTHORIZE_URL = 'https://www.worldcubeassociation.org/oauth/authorize';
 
 const SESSION_KEY = 'wca_user';
 const STATE_KEY = 'wca_oauth_state';
@@ -246,16 +244,7 @@ export const useAuthStore = create<AuthState & AuthActions>()((set) => ({
     sessionStorage.setItem(STATE_KEY, state);
     sessionStorage.setItem(RETURN_URL_KEY, returnTo || window.location.href);
 
-    const redirectUri = window.location.origin + '/auth/callback';
-    const params = [
-      `client_id=${encodeURIComponent(WCA_CLIENT_ID)}`,
-      `redirect_uri=${encodeURIComponent(redirectUri)}`,
-      'response_type=token',
-      'scope=public',
-      `state=${encodeURIComponent(state)}`,
-    ].join('&');
-
-    window.location.href = `${WCA_AUTHORIZE_URL}?${params}`;
+    window.location.href = wcaAuthorizationUrl(state);
   },
 
   logout: () => {

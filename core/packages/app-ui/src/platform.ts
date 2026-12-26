@@ -49,6 +49,7 @@ export interface InstalledAppAuth {
   busy: boolean;
   error: boolean;
   accountReadError: boolean;
+  appScheme?(): Promise<string>;
   issueWebSessionTicket(): Promise<WebSessionTicketEnvelope>;
   installCredentialSession(session: WebSession, isCurrent: () => boolean): Promise<boolean>;
   loading: boolean;

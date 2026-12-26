@@ -16,7 +16,7 @@ Object.assign(process.env, {
 const localFetch = globalThis.fetch;
 const target = process.argv[2];
 const scenario = target === 'matrix' || target === 'random';
-const fixture = await startFixture(scenario);
+const fixture = await startFixture(scenario || ['chromium', 'webkit', 'firefox'].includes(target));
 try {
   if (scenario) {
     const { runScenarios } = await import('./auth-matrix.mts');

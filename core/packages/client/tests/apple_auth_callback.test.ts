@@ -201,3 +201,24 @@ describe('Apple uses the canonical callback and session', () => {
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 });
+
+it.each(['apple', 'wechat', 'qq', 'alipay', 'douyin'])('isolates the %s App binding from website login and linking', async provider => {
+  const state = 'nonce.' + provider + '.app_link.9999999999.signature';
+  if (provider === 'apple') sessionStorage.setItem('cuberoot.app-link.' + state, JSON.stringify({ browser: 'app', codeVerifier }));
+  const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    expect(init?.credentials).toBe('omit');
+    return Response.json(String(input).endsWith('/target') ? { uid: 7, provider, displayName: 'App account' } : { ok: true });
+  });
+  stubIdentityRequests(request);
+  await callback(state);
+  expect(host.textContent).toContain('App account (ID 7)');
+  expect(window.location.search).toBe('');
+  await act(async () => host.querySelector('button')!.click());
+  expect(request).toHaveBeenCalledTimes(2);
+  const body = JSON.parse(String(request.mock.calls[1][1]?.body));
+  expect(body.code).toBe('short-code');
+  if (provider === 'apple') expect(body.codeVerifier).toBe(codeVerifier);
+  expect(mocks.loginSocial).not.toHaveBeenCalled();
+  expect(mocks.linkSocial).not.toHaveBeenCalled();
+  expect(mocks.applySession).not.toHaveBeenCalled();
+});

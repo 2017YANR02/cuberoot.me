@@ -27,6 +27,7 @@ type MergeUser = {
 const MERGE_OWNED_DIRECT_TABLES = new Set([
   'auth_identities',
   'account_last_devices',
+  'auth_app_links',
   'auth_web_session_tickets',
   'user_pets',
   'timer_replay_shares',
@@ -131,6 +132,7 @@ export async function mergeAccounts(sourceUserId: number, targetUserId: number, 
 
       await tx('UPDATE timer_replay_shares SET user_id = ? WHERE user_id = ?', [targetUserId, sourceUserId]);
       await tx('DELETE FROM account_last_devices WHERE user_id = ?', [sourceUserId]);
+      await tx('DELETE FROM auth_app_links WHERE user_id IN (?, ?)', [sourceUserId, targetUserId]);
       await tx('DELETE FROM auth_web_session_tickets WHERE user_id = ?', [sourceUserId]);
       await tx('UPDATE auth_identities SET user_id = ? WHERE user_id = ?', [targetUserId, sourceUserId]);
       // Preserve every original Apple token so renewals and restored transactions

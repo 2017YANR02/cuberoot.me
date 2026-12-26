@@ -274,6 +274,12 @@ export function decodeMobileAuthRequest(search: string): MobileAuthRequest | nul
   return { codeChallenge, state, callbackUrl, language, provider };
 }
 
+// Launch hint only. Never accepted by the session-ticket decoder.
+export function appLinkReturnHref(scheme: unknown): string | null {
+  const allowed = MOBILE_AUTH_CALLBACK_SCHEMES.find(item => item === scheme);
+  return allowed ? allowed + '://auth/callback?app_link=return' : null;
+}
+
 export function decodeMobileAuthCallback(value: string): MobileAuthCallback | null {
   try {
     const url = new URL(value);

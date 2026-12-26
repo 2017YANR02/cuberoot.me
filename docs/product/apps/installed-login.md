@@ -2,6 +2,12 @@
 
 2026-12-22 本地接入。网站应用与原生移动应用使用各自的授权配置。已有网站凭据、小程序凭据、微信支付和支付宝支付配置原样保留。以下项目先核对现有应用，缺少时再创建。本文不记录密钥。
 
+## 已登录 App 绑定第三方账号
+
+从「我的」绑定 WCA，或在「账号与安全」选择第三方账号。原生授权和登录共用平台能力，绑定接口只向当前账号添加已验证身份。用户取消后停止，设备没有相应能力时才打开浏览器。
+
+浏览器只验证所选的第三方身份。核对目标 CubeRoot 账号名和 ID 后点「继续」，点「返回 CubeRoot」或手动切回 App，再确认绑定。网页已有的 CubeRoot 登录状态保持不变。浏览器收到的凭据不能创建账号、登录或完成绑定。App 私有确认凭据只保留在内存，10 分钟内单次有效。App 被系统回收、切换账号或请求失效时，从 App 重新发起。
+
 ## 开放平台待办
 
 | 平台 | 要办理的事项 | 配置完成的标志 |
@@ -41,9 +47,9 @@
 
 ## 最少验收项目
 
-- 浏览器已有 A，App 选择 WCA 或其他 B。可确认使用 A，或明确退出网页账号后换号。确认前、授权中和返回时切换账号，错误账号不得获得 App 会话或完成绑定。
+- 浏览器已有 A，App 发起第三方登录时选择 WCA 或其他 B。可确认使用 A，或明确退出网页账号后换号。确认前、授权中和返回时切换账号，错误账号不得获得 App 会话或完成绑定。
 - 已绑定、未知身份验证旧号、明确创建、冲突拒绝、取消、重试、过期、重复回调、切换登录方式后旧回调、冷启动与后台恢复分别检查。原生 SDK 请求在进程被回收后需要重新发起。
-- 同一账号分别从手机、桌面、网站、小程序登录，检查 UID、会员和已有数据。微信未安装、缺少 Google 服务、支付宝未安装和支付宝跨浏览器回调均需单测。浏览器绑定须在同一账号下主动确认。
+- 同一账号分别从手机、桌面、网站、小程序登录，检查 UID、会员和已有数据。微信未安装、缺少 Google 服务、支付宝未安装和支付宝跨浏览器回调均需单测。检查浏览器未登录和已登录其他账号两种情况。绑定必须由发起请求的 App 账号确认，浏览器会话不能被替换。
 - 检查短信和邮箱验证码建议、密码管理器保存和再次填入、退出和重启。系统是否显示建议取决于系统权限、平台和用户设置。
 
 参考 [Google iOS 接入](https://developers.google.com/identity/sign-in/ios/start-integrating)、[抖音 Android 授权](https://developer.open-douyin.com/docs/resource/zh-CN/dop/develop/sdk/mobile-app/permission/android/permission-develop-guide)、[抖音 iOS 授权](https://developer.open-douyin.com/docs/resource/zh-CN/dop/develop/sdk/mobile-app/permission/ios/permission-develop-guide)、[抖音同主体识别](https://developer.open-douyin.com/forum/bulletin/post/66cc335a35b300bc8853e910)和 [Apple 对 Developer ID 的说明](https://developer.apple.com/forums/thread/793244)。

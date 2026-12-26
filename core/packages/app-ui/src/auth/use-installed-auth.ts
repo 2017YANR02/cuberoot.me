@@ -120,6 +120,7 @@ export function useInstalledAuth(
     }
   }, [port]);
 
+  const appScheme = useCallback(() => port.client.appScheme(), [port]);
   const issueWebSessionTicket = useCallback(
     () => port.client.issueWebSessionTicket(),
     [port],
@@ -139,6 +140,7 @@ export function useInstalledAuth(
 
   return {
     ...state,
+    appScheme,
     issueWebSessionTicket,
     installCredentialSession,
     login,
