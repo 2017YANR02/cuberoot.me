@@ -100,7 +100,7 @@ export default function AutoRenewModal({ price, period, planSlug, priceCents, on
             onChange={(event) => setAgreed(event.target.checked)}
           />
           <span>
-            <label htmlFor="mem-autorenew-consent">{tr({ zh: '我已阅读并同意', en: 'I have read and agree to ' })}</label>
+            <label htmlFor="mem-autorenew-consent">{tr({ zh: '我已阅读并同意', en: 'I have read and agree to the ' })}</label>
             <AppLink href="/membership/renewal-terms" target="_blank" rel="noopener" prefetch={false}>{tr(MEMBERSHIP_COPY.agreement)}</AppLink>
           </span>
         </div>

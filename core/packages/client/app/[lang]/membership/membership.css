@@ -376,12 +376,13 @@
 .mem-pay-price { font-size: 24px; font-weight: 700; color: var(--accent); margin-bottom: 18px; }
 .mem-pay-hint { font-size: 14px; color: var(--muted-foreground); margin: 0 0 14px; }
 .mem-pay-channels {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 .mem-pay-ch {
   display: inline-flex;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
   gap: 8px;
@@ -397,13 +398,12 @@
   color: #fff;
   cursor: pointer;
 }
-.mem-pay-ch:only-child { grid-column: 1 / -1; }
 .mem-pay-ch > svg { flex-shrink: 0; }
 .mem-pay-ch:disabled { opacity: 0.6; cursor: default; }
 /* 支付宝 / 微信 品牌色(同打赏弹窗,固定品牌识别色) */
 .mem-pay-ch-alipay { background: #1677ff; }
 .mem-pay-ch-wechat { background: #07c160; }
-.mem-pay-ch-card { background: var(--primary); color: var(--primary-foreground); }
+.mem-pay-ch-card { flex-basis: 100%; background: var(--primary); color: var(--primary-foreground); }
 
 .mem-pay-err {
   margin-top: 12px;
@@ -678,7 +678,7 @@
 .mem-admin-empty { font-size: 13px; color: var(--faint-foreground); }
 
 @media (max-width: 480px) {
-  .mem-pay-channels { grid-template-columns: 1fr; }
+  .mem-pay-ch { flex-basis: 100%; }
   .mem-page { padding: 24px 14px 64px; }
   .mem-title { font-size: 22px; }
   .mem-plans { grid-template-columns: 1fr; }

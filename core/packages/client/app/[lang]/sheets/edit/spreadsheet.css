@@ -1,6 +1,16 @@
 @import "@app-foundation/collaborative-documents/spreadsheet.css";
 @reference "../../../../components/glass-utilities.css";
 
+/* Size each select to its longest localized option. */
+.sheet-workspace .sheet-toolbar .sheet-tool-select {
+  width: auto;
+}
+
+/* Keep the submit button clear of the assistant in the bottom right. */
+.sheet-comments .collab-comment-composer .collab-button {
+  justify-self: start;
+}
+
 /* Site scenery: preserve the original surface when scenery is disabled. */
 @media screen {
   body[data-site-scenery] .sheet-workspace {

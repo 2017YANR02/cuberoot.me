@@ -39,6 +39,9 @@
   grid-area: topbar;
   display: flex;
   align-items: center;
+  white-space: nowrap;
+  overflow-x: auto;
+  touch-action: pan-x;
   gap: 6px;
   padding: max(6px, var(--sat)) max(10px, var(--sar)) 6px max(10px, var(--sal));
   border-bottom: 1px solid var(--border);
@@ -60,6 +63,9 @@
   display: flex;
   align-items: center;
   gap: 2px;
+}
+.paint-topbar > :not(.paint-doc-status) {
+  flex-shrink: 0;
 }
 .paint-divider {
   width: 1px;
@@ -1026,6 +1032,42 @@
   display: inline;
 }
 
+/* Reserve space for the active drawing and its save state before controls collide. */
+@media (min-width: 769px) and (max-width: 1239px) {
+  .paint-topbar {
+    gap: 3px;
+  }
+  .paint-topbar .paint-divider {
+    margin-inline: 2px;
+  }
+  .paint-topbar .paint-btn {
+    padding-inline: 4px;
+  }
+}
+
+@media (max-width: 1119px) {
+  .paint-topbar .paint-doc-status {
+    min-width: 124px;
+  }
+  .paint-save-badge .paint-hide-narrow,
+  .paint-paper-label {
+    display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .paint-hide-narrow {
+    display: none;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 839px) {
+  .paint-topbar-title,
+  .paint-topbar .paint-divider {
+    display: none;
+  }
+}
+
 /* ---- responsive: tablet — inspector to bottom sheet, fatter touch targets ---- */
 @media (max-width: 768px) {
   .paint-page {
@@ -1035,15 +1077,7 @@
       'topbar topbar'
       'toolbar canvas';
   }
-
-  /* compact, scrollable topbar: drop the secondary text labels + spacer */
-  .paint-hide-narrow {
-    display: none;
-  }
   .paint-topbar {
-    overflow-x: auto;
-    /* re-enable one-finger horizontal scroll under the ancestor touch-action:none */
-    touch-action: pan-x;
     scrollbar-width: none;
   }
   .paint-topbar::-webkit-scrollbar {
@@ -1056,11 +1090,11 @@
   .paint-topbar-spacer {
     display: none;
   }
-  .paint-topbar > * {
+  .paint-topbar .paint-doc-status {
     flex-shrink: 0;
   }
-  .paint-doc-title,
-  .paint-doc-title-input {
+  .paint-topbar .paint-doc-title,
+  .paint-topbar .paint-doc-title-input {
     max-width: 130px;
   }
   .paint-doc-title-input {
@@ -1206,13 +1240,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
+  min-width: 180px;
 }
 .paint-doc-title,
 .paint-doc-title-input {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--fg);
+  min-width: 0;
   max-width: 200px;
   border-radius: 6px;
 }

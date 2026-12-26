@@ -158,7 +158,7 @@ export default function AppearancePage() {
       <p className="ac-lead">
         {tr({
           zh: '给整站换一套中国传统色。「经典」是默认的赭陶配色;其余取自中国色,点任意一张即整站淡入预览,随时可换回经典。',
-          en: 'Dress the whole site in a Chinese traditional-color palette. "Classic" is the default terracotta; the rest are drawn from 中国色 — tap any card to fade the whole site into it, switch back to Classic anytime.'
+          en: 'Choose a palette inspired by traditional Chinese colors from Zhongguose. Select Classic to restore the default terracotta theme.'
         })}
       </p>
 
@@ -186,7 +186,7 @@ export default function AppearancePage() {
         <span className="ac-soften-hint">
           {tr({
             zh: '整站降低对比度,配色和明暗照旧,长时间看更省眼。',
-            en: 'Lowers contrast site-wide — same palette, same light/dark, easier on the eyes for long sessions.',
+            en: 'Reduce contrast without changing your colors or switching between light and dark mode.',
           })}
         </span>
       </div>
@@ -220,7 +220,7 @@ export default function AppearancePage() {
                 <span className="ac-preview contrast-scope" data-af-glass-theme>
                   <span className="ac-pv-top">
                     <span className="ac-pv-dot" />
-                    <span className="ac-pv-title">小根根</span>
+                    <span className="ac-pv-title">{tr({ zh: '小根根', en: 'Alex' })}</span>
                     <span className="ac-pv-faint">Ao5 12.34</span>
                   </span>
                   <span className="ac-pv-sub">Solve. Train. Analyze.</span>
