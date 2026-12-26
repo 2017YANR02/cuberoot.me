@@ -107,9 +107,9 @@ enum WatchTimerRules {
     }
     // Mirrors shared/timer/inspection.ts; boundary fixtures exercise both implementations.
     static func penalty(_ ms: Double, limit: Double) -> String {
-        if limit <= 0 { return "ok" }
-        if ms > (limit + 2) * 1000 { return "DNF" }
-        if ms > limit * 1000 { return "+2" }
+        if !ms.isFinite || limit <= 0 { return "ok" }
+        if ms >= (limit + 2) * 1000 { return "DNF" }
+        if ms >= limit * 1000 { return "+2" }
         return "ok"
     }
     static func format(_ ms: Double) -> String {

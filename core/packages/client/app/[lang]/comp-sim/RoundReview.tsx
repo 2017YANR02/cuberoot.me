@@ -1,7 +1,7 @@
 import { CUBING_TERMS } from '@cuberoot/shared/site-directory';
 import MoreToggle from '@/components/MoreToggle';
 import { Target } from '@app-foundation/icons/lucide';
-import { roundResult, formatMs } from '@cuberoot/shared/timer';
+import { roundResult, formatMs, inspectionPenalty } from '@cuberoot/shared/timer';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import {
   PRACTICE_ISSUES,
@@ -56,7 +56,7 @@ export function RoundReview({
   const count = (issue: PracticeIssue) => record.issues.filter((item) => item === issue).length;
   const mainIssue = issues.toSorted((a, b) => count(b) - count(a))[0];
   const penalties = record.solves.filter((solve) => solve.penalty !== 'ok').length;
-  const overInspection = record.solves.filter((solve) => (solve.inspectionMs ?? 0) > 15000).length;
+  const overInspection = record.solves.filter((solve) => inspectionPenalty(solve.inspectionMs ?? 0, 15) !== 'ok').length;
   function focus() {
     if (overInspection)
       return t(

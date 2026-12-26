@@ -191,7 +191,7 @@ export default function SolvedStateChapter() {
               {t('加 2 秒', 'Two-second penalty')}
             </div>
             <ul className="reg-pen-list">
-              <li>{t('检查超过 15 秒,但未超过 17 秒', 'Inspection over 15 s but not over 17 s')}</li>
+              <li>{t('观察用时达到 15 秒但不足 17 秒', 'Inspection lasts at least 15 seconds but less than 17')}</li>
               <li>{t('结束时恰好一处相邻层错位超过限度(差一步还原)', 'Exactly one pair of adjacent layers misaligned past the limit (one move from solved)')}</li>
               <li>{t('与开始计时相关的轻微违规(裁判/代表裁量)', 'Minor faults around starting the timer (judge/Delegate discretion)')}</li>
             </ul>
@@ -203,7 +203,7 @@ export default function SolvedStateChapter() {
               {t('DNF 该把无效', 'DNF attempt void')}
             </div>
             <ul className="reg-pen-list">
-              <li>{t('检查超过 17 秒', 'Inspection over 17 s')}</li>
+              <li>{t('观察用时达到或超过 17 秒', 'Inspection lasts 17 seconds or more')}</li>
               <li>{t('结束时超过一步未还原,或根本没有还原', 'More than one move from solved, or simply not solved')}</li>
               <li>{t('计时停止后又转动了魔方', 'Applying a move after the timer has stopped')}</li>
               <li>{t('比赛中掉块/解体且无法在不增加步数的前提下复原', 'A pop that cannot be fixed without adding a move')}</li>

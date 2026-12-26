@@ -295,21 +295,21 @@ DNS (Did Not Start) is treated identically to DNF for averaging purposes but ind
 
 ### The +2 Penalty
 
-The +2 penalty is applied for various technical infractions. The most common is finishing a solve with one or more cubies "misaligned" — turned within one move of solved but not fully solved. If a face is misaligned by 45 degrees or less when the timer stops, the result receives a +2 added to the time; if misaligned by more than 45 degrees, the solve is a DNF.
+For a 3x3x3, a layer up to 45 degrees out of alignment is within the allowed tolerance. If the puzzle needs exactly one move to be solved after accounting for that tolerance, the judge adds two seconds. If it needs more than one move, the result is DNF.
 
-Other +2 penalties include: exceeding the 15-second inspection time but stopping within 17 seconds (+2; over 17 is DNF), starting the timer before the cube is placed on the timing mat (+2), bumping the timing mat during solve (+2). The penalties are designed to provide a graceful degradation between "small mistake" and "complete failure" rather than punishing minor errors with a full DNF.
+Starting the solve too late can also result in a penalty.
 
 ### Inspection Time
 
-The 15-second inspection is the standard preparation phase for a speedsolving attempt. The competitor begins inspection when the judge calls "Go" or similar, picks up the cube, examines it freely (turning faces is not allowed during inspection, but rotating the entire cube is), and begins the solve by pressing the timer's start button. Inspection time begins when the competitor first looks at the cube and ends when the timer starts.
+Once the competitor confirms they are ready, the judge uncovers the puzzle and starts timing inspection. The competitor may pick up and rotate the cube to plan the solve. The judge calls out "8 seconds" and "12 seconds".
 
-Exceeding 15 seconds of inspection results in a +2 if the timer is started within 17 seconds. Exceeding 17 seconds results in a DNF. The +2 buffer between 15 and 17 seconds is a safety margin to account for human reaction time; cubers who hit "start" at 14.8 seconds occasionally see the timer register as starting at 15.1 seconds, and the buffer prevents these near-misses from being penalized.
+The competitor puts the puzzle back on the mat and places both hands on the timer. Inspection ends when the competitor lifts both hands to start the timer.
 
-The judge is responsible for calling out timing milestones during inspection: typically "8 seconds" at 8 seconds elapsed and "12 seconds" at 12 seconds elapsed, giving the competitor verbal cues about their remaining time. The judge does not call "15 seconds" because by that point the competitor should be starting their solve; instead the timer's automatic detection takes over.
+Start before 15.00 seconds to avoid an inspection penalty. Starting at 15.00 seconds or later but before 17.00 seconds adds two seconds. Starting at 17.00 seconds or later results in a DNF.
 
 ### The Solve Flow
 
-The standard solve flow at a competition is: (1) Judge calls the competitor's name. (2) Competitor approaches the timing table and sits down or stands behind the cube. (3) Judge places the cube on the mat with the orientation determined by the scramble protocol. (4) Judge says "Go" or signals the competitor to begin. (5) Competitor begins inspection. (6) Competitor releases the timer with both hands on the start pads, then lifts hands to begin solving. (7) Competitor solves the cube and presses both pads simultaneously to stop the timer. (8) Judge checks the cube for solved status, applies any penalties, and records the result.
+After inspection, the competitor solves the puzzle, releases it and stops the timer with both hands. The judge checks the puzzle, applies any penalties and records the result.
 
 Variations exist for the blindfolded events (where the timer flow includes the blindfold), the FMC events (where there is no clock-based timer; the round simply ends after one hour), and the MBLD events (where the hour-long countdown is the timer). The fundamental structure of competitor-judge interaction is the same.
 

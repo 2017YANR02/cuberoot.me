@@ -27,8 +27,8 @@ export default function SpeedSolvingChapter() {
   const START_STEPS: { zh: string; en: string; zhDesc: string; enDesc: string }[] = [
     {
       zh: '魔方落桌', en: 'Puzzle on the mat',
-      zhDesc: '观察结束后,把魔方以任意朝向完全放在桌垫上,不得压住计时器。启动计时器时不能接触魔方;开始计时后可以拿起魔方还原,并非要求全程放在桌垫上(A3d / A4b1)。',
-      enDesc: 'After inspection, place the whole puzzle on the mat in any orientation, without resting it on the timer. Do not touch the puzzle while starting the timer. Once timing starts, you may pick it up to solve; it need not stay on the mat throughout the solve (A3d / A4b1).',
+      zhDesc: '准备起表时，把魔方以任意朝向完全放在桌垫上，不得压住计时器。起表时不能接触魔方，起表后就可以拿起来还原（A3d / A4b1）。',
+      enDesc: 'Before starting the timer, place the puzzle entirely on the mat in any orientation, clear of the timer. Keep your hands off the puzzle until the timer starts (A3d / A4b1).',
     },
     {
       zh: '手指放上计时器,掌心向下', en: 'Fingers on the timer, palms down',
@@ -37,8 +37,8 @@ export default function SpeedSolvingChapter() {
     },
     {
       zh: '抬手即开始', en: 'Lift off — and you are solving',
-      zhDesc: '把手从计时器抬起的那一刻,计时器启动,还原正式开始。在此之前,手必须一直按在计时器上,直到检查时间走完。',
-      enDesc: 'The instant your hands leave the timer it starts and the solve is officially under way. Until then your hands must stay on the timer right up to the moment inspection time runs out.',
+      zhDesc: '等计时器就绪，抬起双手即可开始还原。起表的瞬间观察结束。要避免观察超时，必须在 15.00 秒之前起表。',
+      enDesc: 'Once the timer is ready, lift both hands to start the solve. Inspection ends at that instant. Start before 15.00 seconds to avoid an inspection penalty.',
     },
   ];
 
@@ -66,15 +66,15 @@ export default function SpeedSolvingChapter() {
       {/* ── 1. The 15-second inspection ─────────────────────────── */}
       <RegSection
         eyebrow={t('开赛之前', 'Before the clock runs')}
-        title={t('15 秒检查,过线就罚', '15 seconds to inspect, then it costs you')}
+        title={t('观察用时与判罚', 'Inspection time and penalties')}
         lede={t(
-          '选手先把已复原的魔方交给打乱员,打乱后接过盖着的魔方。准备好后,裁判掀开遮盖、按下检查秒表 —— 从这一刻起,你最多有 15 秒(不含 15 秒)去观察并开始还原。',
-          'The competitor hands a solved puzzle to the scrambler and receives the scrambled puzzle back, covered. When ready, the judge lifts the cover and starts the inspection clock — from that moment you have up to (but not including) 15 seconds to inspect and begin your solve.'
+          '选手确认准备好后，裁判揭开魔方罩并开始计时。选手可以拿起魔方观察，必须在 15.00 秒之前起表才不会因观察超时受罚。',
+          'When you confirm you’re ready, the judge uncovers the puzzle and starts timing inspection. You can pick up the puzzle to plan your solve. Start the timer before 15.00 seconds to avoid a penalty.'
         )}
       >
         <InspectionTimeline
           legend={[
-            { tone: 'ok', label: t('0–15 秒 正常检查', '0–15 s — normal inspection') },
+            { tone: 'ok', label: t('不足 15.00 秒，无罚时', '< 15.00 s — no inspection penalty') },
             { tone: 'tick', label: t('8 / 12 秒 裁判报时提醒', '8 / 12 s — judge calls the time') },
             { tone: 'warn', label: t('达到 15.00 秒但不到 17.00 秒 → +2 罚秒', '≥ 15.00 s but < 17.00 s → +2 penalty') },
             { tone: 'bad', label: t('达到或超过 17.00 秒 → DNF', '≥ 17.00 s → DNF') },
@@ -83,7 +83,7 @@ export default function SpeedSolvingChapter() {
 
         <Callout tone="info" label={t('开始之前', 'Before you start')} icon={<Hand size={17} />}>
           {t(
-            '开计时器时,双手手指触在计时器的感应区上、掌心主体朝下,放在计时器靠近自己的一侧;魔方摆在桌面/桌垫上,不攥在手里。把手从计时器抬起的那一刻,还原才正式开始。检查阶段你可以拿起魔方、翻转端详,但绝不能转动任何一层。',
+            '开计时器时,双手手指触在计时器的感应区上、掌心主体朝下,放在计时器靠近自己的一侧;魔方摆在桌面/桌垫上,不攥在手里。把手从计时器抬起的那一刻,还原才正式开始。观察阶段你可以拿起魔方、翻转端详,但绝不能转动任何一层。',
             'When you start the timer, your fingers rest on its sensor pads with palms predominantly downward, both hands on the side of the timer nearer you; the puzzle sits on the mat, not in your hands. The solve only begins the moment your hands leave the timer. During inspection you may pick the puzzle up and rotate it to look around — but you may never turn a single layer.'
           )}
         </Callout>
@@ -154,7 +154,7 @@ export default function SpeedSolvingChapter() {
         eyebrow={t('算账', 'Adding it up')}
         title={t('罚时一览', 'Penalties at a glance')}
         lede={t(
-          '速拧的罚则只有两档:加罚 2 秒(+2)和不计成绩(DNF)。下面把检查、开始、停止三处最常见的判罚归到一起。',
+          '速拧的罚则只有两档:加罚 2 秒(+2)和不计成绩(DNF)。下面把观察、开始、停止三处最常见的判罚归到一起。',
           'Speed solving has just two penalty tiers: a two-second addition (+2) and a did-not-finish (DNF). Here are the most common calls across inspection, starting and stopping, gathered in one place.'
         )}
       >
@@ -166,7 +166,7 @@ export default function SpeedSolvingChapter() {
               <span className="reg-pen-badge">+2</span>
             </div>
             <ul className="reg-pen-list">
-              <li>{t('检查时间达到或超过 15.00 秒,但不到 17.00 秒。', 'Inspection reached 15.00 seconds or more, but was under 17.00 seconds.')}</li>
+              <li>{t('观察时间达到或超过 15.00 秒,但不到 17.00 秒。', 'Inspection reached 15.00 seconds or more, but was under 17.00 seconds.')}</li>
               <li>{t('开计时器时手指没触到计时器感应区,或掌心不是主体朝下、双手不在计时器靠自己一侧。', 'Starting the timer with fingers off the sensor pads, palms not predominantly down, or hands not on the side of the timer nearer you.')}</li>
               <li>{t('停表时还攥着魔方,或停表动作不规范。', 'Stopping with the puzzle still in hand, or with a faulty stopping motion.')}</li>
               <li>{t('魔方离还原只差一步:某一层的错位超出了对齐限度(错位不超过限度则视为已还原、不罚)。', 'The puzzle is one move from solved: a layer is misaligned beyond the alignment limit (misalignment within the limit counts as solved, with no penalty).')}</li>
@@ -180,9 +180,8 @@ export default function SpeedSolvingChapter() {
               <span className="reg-pen-badge ss-dnf-badge">DNF</span>
             </div>
             <ul className="reg-pen-list">
-              <li>{t('检查时间达到或超过 17.00 秒。', 'Inspection reached 17.00 seconds or more.')}</li>
-              <li>{t('在检查阶段转动了魔方的任何一层,或有意改变错位程度。', 'A layer was turned during inspection, or misalignment was deliberately altered.')}</li>
-              <li>{t('检查时间走完前就开始还原(提前抬手开表)。', 'The solve began before inspection ended (hands lifted too early).')}</li>
+              <li>{t('观察时间达到或超过 17.00 秒。', 'Inspection reached 17.00 seconds or more.')}</li>
+              <li>{t('在观察阶段转动了魔方的任何一层,或有意改变错位程度。', 'A layer was turned during inspection, or misalignment was deliberately altered.')}</li>
               <li>{t('停表时魔方离完成还差不止一步。', 'At the stop the puzzle was more than one move from solved.')}</li>
             </ul>
           </div>

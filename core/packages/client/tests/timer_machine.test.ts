@@ -149,10 +149,10 @@ describe('shared timer machine', () => {
       return apply(state, { type: 'press-up', nowMs: startAt }, inspection).state;
     };
 
-    expect(apply(begin(16_000), { type: 'press-down', nowMs: 17_000 }, inspection).solve?.autoPenalty).toBe('ok');
-    expect(apply(begin(16_001), { type: 'press-down', nowMs: 17_001 }, inspection).solve?.autoPenalty).toBe('+2');
-    expect(apply(begin(18_000), { type: 'press-down', nowMs: 19_000 }, inspection).solve?.autoPenalty).toBe('+2');
-    expect(apply(begin(18_001), { type: 'press-down', nowMs: 19_001 }, inspection).solve?.autoPenalty).toBe('DNF');
+    expect(apply(begin(15_999), { type: 'press-down', nowMs: 16_999 }, inspection).solve?.autoPenalty).toBe('ok');
+    expect(apply(begin(16_000), { type: 'press-down', nowMs: 17_001 }, inspection).solve?.autoPenalty).toBe('+2');
+    expect(apply(begin(17_999), { type: 'press-down', nowMs: 19_000 }, inspection).solve?.autoPenalty).toBe('+2');
+    expect(apply(begin(18_000), { type: 'press-down', nowMs: 19_001 }, inspection).solve?.autoPenalty).toBe('DNF');
   });
 
   it('keeps the start-time inspection penalty after settings change mid-run', () => {

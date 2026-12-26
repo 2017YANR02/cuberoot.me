@@ -641,7 +641,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
           </Section>
 
           <Section id="inspection" titleZh="Inspection 运筹 — 15 秒怎么用" titleEn="Inspection — How to Spend 15 Seconds" isZh={isZh}>
-            <p>{<T zh={<><strong>WCA A3</strong>: inspection 上限 15 秒,16-17 秒 +2,≥ 17 秒 DNF。顶级选手流程:</>} en={<><strong>WCA A3</strong>: 15s cap, 16-17s +2, ≥17s DNF. Elite flow:</>} />}</p>
+            <p>{<T zh={<><strong>WCA A4d1 和 A4d2</strong> 规定，起表时观察用时达到 15 秒但不足 17 秒加罚 2 秒，达到 17 秒记 DNF。以下是顶尖选手的观察流程。</>} en={<><strong>WCA A4d1 and A4d2</strong> give you less than 15 seconds to start. Starting at 15.00 seconds or later but before 17.00 seconds incurs a +2. At 17.00 seconds or later, the result is a DNF. Here’s how top cubers use inspection.</>} />}</p>
             <ol>
               <li>{<T zh={<><strong>0-5 秒</strong>: 扫色中性,锁定最优 cross 颜色。</>} en={<><strong>0-5 s</strong>: CN scan, lock best cross color.</>} />}</li>
               <li>{<T zh={<><strong>5-11 秒</strong>: 规划完整 cross 序列 (6-8 步,ergo-optimal)。</>} en={<><strong>5-11 s</strong>: plan full cross (6-8 moves, ergo-optimal).</>} />}</li>
