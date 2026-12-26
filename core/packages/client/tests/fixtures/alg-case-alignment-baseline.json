@@ -184,7 +184,10 @@
   "3x3/eo4a": {
     "total": 43,
     "adjusted": 2,
-    "unmatched": []
+    "unmatched": [
+      "3816:0:4",
+      "3820:0:4"
+    ]
   },
   "3x3/f2l": {
     "total": 786,

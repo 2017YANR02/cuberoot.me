@@ -20,6 +20,14 @@ const F2L_CASE: AlgCase = {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('F2L trainer scramble features', () => {
+  it('uses the same AUF for EO4A with legacy F2L diagrams in single and mixed practice', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.3);
+    const c = { ...F2L_CASE, setup: 'M U M' };
+    const opts = { preAuf: true, postAuf: true };
+    expect(generateScramble(c, '3x3', 'inv', { ...opts, orientationSet: 'eo4a' })).toBe('U M U M U');
+    expect(generateScramble({ ...c, srcSet: 'eo4a' }, '3x3', 'inv', opts)).toBe('U M U M U');
+  });
+
   it('enumerates every enabled AUF × slot combination exactly once', () => {
     const both = f2lFinalAdjustmentVariants(true, F2L_SLOTS);
     expect(both).toHaveLength(16);

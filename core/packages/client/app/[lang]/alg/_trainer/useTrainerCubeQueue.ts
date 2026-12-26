@@ -146,7 +146,7 @@ export function useTrainerCubeQueue(pool: Pool, options: {
     const outcome = queue.move(id, event);
     if (outcome?.guidanceCompleted && getSettings().autoCalibrateGyro) options.calibrate();
     if (outcome?.recorded && active?.id === id && !options.external && event.facelets
-      && trainerStepComplete(options.step, event.facelets, options.orientation)) {
+      && trainerStepComplete(options.step, event.facelets, options.orientation, active.context?.targetFacelets)) {
       const cube = pool.handlesRef.current.get(id);
       store().stopTimer(performance.timeOrigin + event.timestamp,
         cube?.status.deviceId ? `${options.virtual ? 'virtual' : 'manual'}:${cube.status.deviceId}` : 'unknown');

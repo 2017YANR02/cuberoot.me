@@ -26,13 +26,15 @@
  */
 
 import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
-import { stepSolved, stepSolvedInFrame, type CubeStep } from '@cuberoot/shared/timer/reconstruct/steps';
-import { applyMoves, solved, toFaceletString } from '@cuberoot/shared/timer/reconstruct/state';
+import { pseudoSlotTargetsHome, stepSolved, stepSolvedInFrame, trainingF2LProgress, type CubeStep } from '@cuberoot/shared/timer/reconstruct/steps';
+import { applyMoves, fromFaceletString, solved, toFaceletString } from '@cuberoot/shared/timer/reconstruct/state';
 import { parseScrambleStrict } from '@cuberoot/puzzle-solvers/cube-moves';
 import { ALG_SET_TRAINING_STEPS } from '@cuberoot/shared/timer/smart-cube-training';
 import { DEFAULT_ALG_CUBE_ORIENTATION } from '@cuberoot/puzzle-render-core/alg-thumb-plan';
 import { orientCubeFacelets } from '@cuberoot/shared/timer';
 import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
+import { invertAlg } from '@cuberoot/shared/alg-transform';
+import { pickPreparedPsf2lSlotScramble, PSF2L_SLOT_PAIRS } from './psf2l-extra-scramble';
 import { purifyScramble } from './trainer-scramble';
 
 /** Default for diagram-only callers. Live practice passes the timer’s training orientation. */
@@ -42,8 +44,12 @@ export function trainerPhysicalScramble(scramble: string, orientation = TRAINER_
   return normalizeWcaScramble(`${orientation} ${purifyScramble('3x3', scramble)}`);
 }
 
-export function trainerStepComplete(step: CubeStep, physicalFacelets: string, orientation = TRAINER_CUBE_ORIENTATION): boolean {
-  return stepSolvedInFrame(step, orientCubeFacelets(physicalFacelets, orientation));
+export function trainerStepComplete(
+  step: CubeStep, physicalFacelets: string, orientation = TRAINER_CUBE_ORIENTATION, target?: string | null,
+): boolean {
+  const end = orientCubeFacelets(physicalFacelets, orientation);
+  if (!stepSolvedInFrame(step, end)) return false;
+  return step !== 'psf2l-extra' || (!!target && pseudoSlotTargetsHome(orientCubeFacelets(target, orientation), end));
 }
 
 /** Does this puzzle have smart cubes at all? */
@@ -124,11 +130,14 @@ export function autoStopStep(
   let step = caseStep(puzzle, sessionSet, c);
   if (!step || targetFacelets?.length !== 54) return null;
   const set = c?.srcSet ?? sessionSet;
+  // A standard pseudo slot starts with two pairs and two single pieces home.
+  // With one additional piece displaced the intended insertion leaves one piece out.
+  if (set === 'psf2l' && trainingF2LProgress(targetFacelets).pieces === 5) step = 'psf2l-extra';
   const first = set === '2-look-oll' ? 'eoll' : set === '2-look-pll' ? 'cpll'
     : set === '2-look-cmll' ? 'roux-ocll' : null;
   if (first && !stepSolvedInFrame(first, targetFacelets)) step = first;
-  // Roux drills must use the same block axis at setup and at completion.
-  const inFrame = step === 'eo4a' || step === 'lse-eolr' || step === 'roux-ocll' || step === 'cmll';
+  // Check the same slot or block axis at setup and at completion.
+  const inFrame = step === 'f2l-3slots' || step === 'psf2l-extra' || step === 'eo4a' || step === 'lse-eolr' || step === 'roux-ocll' || step === 'cmll';
   if ((inFrame ? stepSolvedInFrame : stepSolved)(step, targetFacelets)) return null;
   return step;
 }
@@ -136,4 +145,44 @@ export function autoStopStep(
 /** For the UI: which 3x3 sets can auto-stop, for a "why not here?" explanation. */
 export function setsWithAutoStop(): string[] {
   return Object.keys(ALG_SET_TRAINING_STEPS);
+}
+
+export function hasScrambleSolution(set: string): boolean {
+  return ['adv-f2l', 'psf2l', 'fruf', 'eo4a', 'zbll'].includes(set);
+}
+
+/** Check the light bulb answer against the same state and goal as live practice. */
+export function scrambleSolution(set: string, item: AlgCase, scramble: string): string {
+  const target = caseTargetFacelets(scramble);
+  const step = autoStopStep('3x3', set, item, target);
+  const start = target && fromFaceletString(target);
+  if (!step || !start) return '';
+  const verify = (candidate: string) => {
+    const alg = purifyScramble('3x3', candidate.trim());
+    const { moves, bad } = parseScrambleStrict(alg);
+    if (bad.length || !moves.length) return '';
+    const end = toFaceletString(applyMoves(start, 3, moves));
+    return trainerStepComplete(step, end, '', target) ? alg : '';
+  };
+
+  if (set === 'psf2l') {
+    // Undo the selected pair's insertion only. Inverting the entire scramble
+    // would undo the extra displacement and give away the next pair too.
+    for (const pair of PSF2L_SLOT_PAIRS) {
+      const base = pickPreparedPsf2lSlotScramble(item.setup, [pair]);
+      const turns = base && normalizeWcaScramble(base);
+      const answer = turns && verify(invertAlg(turns));
+      if (answer) return answer;
+    }
+  }
+  const auf = ['', 'U', "U'", 'U2'];
+  const angles = set === 'adv-f2l' ? ['', 'y', "y'", 'y2'] : [''];
+  const endings = step === 'solved' ? auf : [''];
+  for (const entry of item.algs[0]) {
+    for (const angle of angles) for (const before of auf) for (const after of endings) {
+      const answer = verify([angle, before, entry.alg, after].filter(Boolean).join(' '));
+      if (answer) return answer;
+    }
+  }
+  return '';
 }

@@ -49,9 +49,11 @@
  * to the plain solved check. Easy to mistake for an oracle.) When we need a pair
  * COUNT for live phase splits, it goes in as the sum, the way upstream does it.
  */
+import { CORNER_FACELET, EDGE_FACELET } from '@cuberoot/puzzle-solvers/kociemba/cube';
+
 export type CubeStep =
   | 'cross'
-  | 'f2l'
+  | 'f2l' | 'f2l-3slots' | 'psf2l-extra'
   | 'oll' | 'ocll' | 'eoll' | 'cpll' | 'cll'
   | 'fb' | 'sb' | 'cmll' | 'roux-ocll' | 'eo4a' | 'lse-eolr'
   | 'solved';
@@ -63,11 +65,16 @@ interface StepSpec {
   mask: string;
   /** How many of the 24 orientations to try. 6 = one per axis. */
   axes: 6 | 24;
+  /** Additional constraints evaluated only after the mask matches. */
+  check?: (facelets: string) => boolean;
 }
 
 const SECOND_BLOCK = '------------RRRRRR---F-FF-FD-DD-DD-D---LLLLLL---B-BB-B';
+const CROSS = '----U--------R--R-----F--F--D-DDD-D-----L--L-----B--B-';
 const STEPS: Record<CubeStep, StepSpec> = {
-  cross: { mask: '----U--------R--R-----F--F--D-DDD-D-----L--L-----B--B-', axes: 6 },
+  cross: { mask: CROSS, axes: 6 },
+  'f2l-3slots': { mask: CROSS, axes: 6, check: f => trainingF2LProgress(f).pairs >= 3 },
+  'psf2l-extra': { mask: CROSS, axes: 6, check: f => trainingF2LProgress(f).pieces >= 7 },
   f2l:   { mask: '----U-------RRRRRR---FFFFFFDDDDDDDDD---LLLLLL---BBBBBB', axes: 6 },
   oll:   { mask: 'UUUUUUUUU---RRRRRR---FFFFFFDDDDDDDDD---LLLLLL---BBBBBB', axes: 6 },
   // Ours, not upstream's: F2L plus last-layer CORNERS oriented, edges free.
@@ -81,8 +88,8 @@ const STEPS: Record<CubeStep, StepSpec> = {
   fb:    { mask: '---------------------F--F--D--D--D-----LLLLLL-----B--B', axes: 24 },
   sb:    { mask: SECOND_BLOCK, axes: 24 },
   'roux-ocll': { mask: 'U-U---U-U' + SECOND_BLOCK.slice(9), axes: 24 },
-  eo4a: { mask: SECOND_BLOCK, axes: 24 },
-  'lse-eolr': { mask: SECOND_BLOCK, axes: 24 },
+  eo4a: { mask: SECOND_BLOCK, axes: 24, check: f => rouxEdgesComplete('eo4a', f) },
+  'lse-eolr': { mask: SECOND_BLOCK, axes: 24, check: f => rouxEdgesComplete('lse-eolr', f) },
   cmll:  { mask: 'U-U---U-Ur-rRRRRRRf-fF-FF-FD-DD-DD-Dl-lLLLLLLb-bB-BB-B', axes: 24 },
   // Fully solved needs no rotation sweep: "every face uniform" is the same
   // statement however you hold it.
@@ -293,6 +300,41 @@ export function rouxBlockStatus(facelets: string, aligned: string) {
   };
 }
 
+// DFR, DLF, DBL, DRB with their matching middle-layer edges.
+export const TRAINING_F2L_SLOTS = [8, 9, 10, 11].map((edge, index) =>
+  [...CORNER_FACELET[index + 4], ...EDGE_FACELET[edge]]);
+
+export function trainingStickersHome(state: string, stickers: readonly number[]): boolean {
+  return stickers.every(i => state[i] === state[9 * Math.floor(i / 9) + 4]);
+}
+
+const SLOT_PARTS = TRAINING_F2L_SLOTS.map(slot => [slot.slice(0, 3), slot.slice(3)]);
+
+export function trainingF2LProgress(facelets: string) {
+  let pairs = 0, pieces = 0;
+  for (const [corner, edge] of SLOT_PARTS) {
+    const cornerHome = trainingStickersHome(facelets, corner);
+    const edgeHome = trainingStickersHome(facelets, edge);
+    if (cornerHome && edgeHome) pairs++;
+    pieces += Number(cornerHome) + Number(edgeHome);
+  }
+  return { pairs, pieces };
+}
+
+/**
+ * Of the two unfinished slots, one was emptied by the extra scramble.
+ * The only piece allowed to stay out is the one displaced from that slot:
+ * a corner if the other slot has only an edge, or an edge if it has only a corner.
+ */
+export function pseudoSlotTargetsHome(start: string, end: string): boolean {
+  const empty = SLOT_PARTS.find(parts => parts.every(part => !trainingStickersHome(start, part)));
+  const partial = SLOT_PARTS.find(([corner, edge]) =>
+    trainingStickersHome(start, corner) !== trainingStickersHome(start, edge));
+  if (!empty || !partial) return false;
+  const extra = trainingStickersHome(start, partial[0]) ? empty[1] : empty[0];
+  return SLOT_PARTS.every(parts => parts.every(part => part === extra || trainingStickersHome(end, part)));
+}
+
 // M turns move four centres. Use the two fixed blocks as the colour reference.
 // Match the EOLR pruner's projection (EO and the unordered DF/DB pair).
 function rouxEdgesComplete(step: 'eo4a' | 'lse-eolr', f: string): boolean {
@@ -311,7 +353,7 @@ function rouxEdgesComplete(step: 'eo4a' | 'lse-eolr', f: string): boolean {
 export function stepSolvedInFrame(step: CubeStep, facelets: string): boolean {
   if (facelets.length !== 54 || !EQUIVALENCES[step].every(group =>
     group.every(index => facelets[index] === facelets[group[0]]))) return false;
-  return step === 'eo4a' || step === 'lse-eolr' ? rouxEdgesComplete(step, facelets) : true;
+  return STEPS[step].check?.(facelets) ?? true;
 }
 
 /**
@@ -325,11 +367,10 @@ export function stepSolvedInFrame(step: CubeStep, facelets: string): boolean {
 export function stepSolved(step: CubeStep, facelets: string): boolean {
   if (facelets.length !== 54) return false;
   const groups = EQUIVALENCES[step];
-  const axes = STEPS[step].axes;
+  const { axes, check } = STEPS[step];
   for (let a = 0; a < axes; a++) {
     if (!maskHolds(facelets, groups, ORIENTATIONS[a])) continue;
-    if (step !== 'eo4a' && step !== 'lse-eolr') return true;
-    if (rouxEdgesComplete(step, ORIENTATIONS[a].map(i => facelets[i]).join(''))) return true;
+    if (!check || check(ORIENTATIONS[a].map(i => facelets[i]).join(''))) return true;
   }
   return false;
 }

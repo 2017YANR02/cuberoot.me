@@ -10,6 +10,7 @@ import {
   trainerSetScrambleFeatures, type F2LFinalAdjustment,
   type F2LSlot, type ScrambleKind,
 } from './trainer-scramble';
+import { psf2lExtraReady } from './psf2l-extra-scramble';
 import { loadDoubleZbll, doubleZbllTrainingPair, doubleZbllSupports, doubleZbllPllCases, isDoubleZbllPllCase } from './double-zbll';
 import { lsllCasesFromStoredKeys } from './lsll/trainer-set';
 import { sampleChain, targetOf } from './lsll/chain';
@@ -504,8 +505,6 @@ interface TrainerState {
   setRandomInitialD: (v: boolean) => void;
   setPsf2lExtraScramble: (v: boolean) => void;
   setPsf2lSlots: (slots: readonly F2LSlot[]) => void;
-  /** 后台候选池到位后,让当前 PSF2L 打乱立即改用槽位 / 增强候选。 */
-  refreshPsf2lExtraScrambles: () => void;
   setRandomFinalAuf: (v: boolean) => void;
   setF2LSlots: (slots: readonly F2LSlot[]) => void;
   /** 改某个朝向组的相位偏好。`offs` 为空 / 覆盖全部 = 该组不限制(存成空数组)。 */
@@ -699,10 +698,19 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
   // 按本场的 case 对象去重,不要只按 key:离开旧会话时尚未结束的任务可能与新会话同 key,
   // 若共用一条 Promise,新页面会永远等旧页面的 resolver,甚至被旧结果串场。
   let resolving = new WeakMap<AlgCase, Promise<void>>();
+  // Prepare only the current and prefetched pseudo slots. Never replace a visible draw.
+  const preparePseudoSlot: CaseResolver = async c => {
+    const { preparePseudoSlots } = await import('./practice-loader');
+    await preparePseudoSlots([c]);
+    return { setup: c.setup };
+  };
   const fillCase = (c: AlgCase): Promise<void> => {
     if (!sessionActive) return Promise.resolve();
-    const resolver = get().caseResolver;
-    if (!resolver || c.setup.trim()) return Promise.resolve();
+    const { caseResolver: resolver, psf2lExtraScramble, mode } = get();
+    if (!resolver) return Promise.resolve();
+    if (resolver === preparePseudoSlot) {
+      if (mode === 'memo' || !psf2lExtraScramble || psf2lExtraReady(c.setup)) return Promise.resolve();
+    } else if (c.setup.trim()) return Promise.resolve();
     const k = caseKey(c);
     const hit = resolving.get(c);
     if (hit) return hit;
@@ -848,13 +856,15 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     if (!sessionActive || !get().caseResolver) return;
     const epoch = sessionEpoch;
     const st = get();
+    if (st.caseResolver === preparePseudoSlot && (!st.psf2lExtraScramble || st.mode === 'memo')) return;
     const keys = [st.currentKey, st.peek?.key, st.peek2?.key].filter((k): k is string => !!k);
     for (const key of new Set(keys)) {
       const c = findCaseByKey(st.cases, key);
       if (!c) continue;
       void fillCase(c).then(() => {
         if (!ownsSession(epoch)) return;
-        patchScramble(key); cstimerize();
+        patchScramble(key);
+        if (!st.currentScramble && get().currentKey === key) cstimerize();
       });
     }
   };
@@ -955,7 +965,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     let cursor = st;
     while (following.length <= offset) {
       const tail = following.at(-1);
-      if (!tail || st.room || st.caseResolver) return null;
+      if (!tail || st.room || (st.caseResolver && (st.caseResolver !== preparePseudoSlot || st.psf2lExtraScramble))) return null;
       const next = reserved.get(tail) ?? draw(cursor);
       if (!next) return null;
       reserved.set(tail, next);
@@ -1464,7 +1474,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       scope: null,
       randomPairKeys: null,
       replaySlot: undefined,
-      caseResolver: opts?.caseResolver ?? null,
+      caseResolver: opts?.caseResolver ?? (puzzle === '3x3' && sessionId === 'psf2l' ? preparePseudoSlot : null),
       caseResolveErrors: {},
       noAufDefault: !!opts?.noAufDefault,
       roundEndPromptRequired: !!opts?.roundEndPromptRequired,
@@ -1702,10 +1712,6 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       set({ psf2lSlots: next });
       persistPrefs(prefsOf(get()));
       regenCurrent(true);
-    },
-    refreshPsf2lExtraScrambles: () => {
-      const st = get();
-      if (st.puzzle === '3x3' && st.set === 'psf2l') regenCurrent();
     },
     setRandomFinalAuf: (v) => {
       resetF2LAdjustmentBag();

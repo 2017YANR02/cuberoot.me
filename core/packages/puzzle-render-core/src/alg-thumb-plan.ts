@@ -112,6 +112,10 @@ export function cubeThumbParams(
   if (usesSvThumbStyle(puzzle, set)) {
     return { view: 'pll', mask: 'wv', hideGreySides: true, puzzleSize };
   }
+  // Legacy EO4A entries use F2L sticker data, which hides the very edges to orient.
+  if (puzzle === '3x3' && set === 'eo4a') {
+    return { view: 'iso', mask: 'lse', renderLocally: true, puzzleSize };
+  }
   if (puzzle === '3x3' && set === 'adv-f2l') {
     return { view: 'f2l', mask: 'af2l', renderLocally: true, puzzleSize };
   }

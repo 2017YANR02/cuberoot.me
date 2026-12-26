@@ -312,6 +312,11 @@ export async function buildPsf2lExtraSuffixPool(
   return promise;
 }
 
+export function psf2lExtraReady(base: string): boolean {
+  const variants = readySlotBases.get(clean(base));
+  return !!variants && [...variants.values()].every(variant => readyPools.has(variant));
+}
+
 /** Precompute all original / D / D2 / D' variants without blocking first paint. */
 export async function preparePsf2lExtraScrambles(
   psf2lCases: readonly AlgCase[],

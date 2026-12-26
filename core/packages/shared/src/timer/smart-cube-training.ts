@@ -11,14 +11,14 @@ import { isCnEligible, timerColorNeutralOrientations, type CnMode } from './colo
  * These are 3x3 rules; callers retain their own puzzle and event eligibility.
  * This table does not choose the grip, AUF handling or when to arm the timer.
  *
- * Deliberately absent, because there is no honest answer:
- *   - `anti-pll`, `fruf` — upstream sets whose finishing state we have not
- *               established. Guessing `solved` would silently never stop.
+ * Anti PLL uses the default full-solve finish.
  */
 export const ALG_SET_TRAINING_STEPS: Readonly<Record<string, CubeStep>> = {
   // Cross → F2L
   'f2l': 'f2l',
-  'adv-f2l': 'f2l',
+  'adv-f2l': 'f2l-3slots',
+  'psf2l': 'f2l',
+  'fruf': 'f2l',
   'sbls': 'sb',            // Roux second block's last slot
   // Last slot + something about the last layer
   'zbls': 'eoll',          // …+ edge orientation

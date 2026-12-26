@@ -11,6 +11,8 @@ import {
   replaceOuterDAdjustment,
   trainerSetScrambleFeatures,
 } from '@/lib/trainer-scramble';
+import { caseTargetFacelets, scrambleSolution } from '@/app/[lang]/alg/_trainer/smartcube';
+import { stepSolvedInFrame } from '@/app/[lang]/timer/_lib/cube/steps';
 import { normalizeScramble } from '@/lib/cross-solver';
 import {
   buildPsf2lExtraSuffixPool,
@@ -263,6 +265,11 @@ describe('PSF2L trainer D adjustment', () => {
         psf2lFaceTurnsOnly: true,
       });
       expect(scramble).toMatch(/^(?:[URFDLB](?:2|')?)(?: [URFDLB](?:2|')?)*$/);
+
+      const answer = scrambleSolution('psf2l', REAL_PSF2L_CASE, scramble);
+      const end = caseTargetFacelets(scramble + ' ' + answer)!;
+      expect(stepSolvedInFrame('psf2l-extra', end)).toBe(true);
+      expect(stepSolvedInFrame('f2l', end)).toBe(false);
 
       const pattern = kpuzzle.defaultPattern().applyAlg(scramble);
       const status = f2lStatus(pattern);

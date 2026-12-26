@@ -41,8 +41,15 @@ it('uses the recognition mask for the current exercise, including mixed sources 
   for (const mask of [Masking.OELL, Masking.OCLL]) {
     expect(trainingCubeMask('mix', { srcSet: '2-look-oll', sticker: { ...FACE, mask } })).toBe(mask);
   }
-  expect(trainingCubeMask('eo4a', { sticker: { ...FACE, mask: 'eo_orbit' } })).toBe(Masking.EO_ORBIT);
-  expect(trainingCubeMask('eo4a', { sticker: { kind: 'f2l', fl: '' } })).toBe(Masking.F2L);
+  expect(trainingCubeMask('eo4a', { sticker: { ...FACE, mask: 'eo_orbit' } })).toBe(Masking.LSE);
+  expect(trainingCubeMask('eo4a', { sticker: { kind: 'f2l', fl: '' } })).toBe(Masking.LSE);
+});
+
+it('shows all six LSE edges, even when the source uses an F2L diagram', () => {
+  const mask = makeMasking(Masking.LSE, 3);
+  expect(Object.values(mask).flat().filter(Boolean)).toHaveLength(12);
+  for (const index of [1, 3, 5, 7]) expect(mask[Face.U][index]).toBe(true);
+  for (const index of [1, 7]) expect(mask[Face.D][index]).toBe(true);
 });
 
 function input(puzzle: AlgPuzzle, set = 'shape'): CaseThumbPlanInput {

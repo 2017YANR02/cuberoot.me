@@ -511,6 +511,7 @@ export function mergeAdjacentMoves(s: string): string {
   if (junk.length) throw new Error(`认不出来的记号:${junk.join(' ')}`);
   const out: ParsedMove[] = [];
   for (const m of moves) {
+    if (m.amount % 4 === 0) continue;
     const prev = out[out.length - 1];
     if (prev && prev.family === m.family && (prev.layer ?? '') === (m.layer ?? '')) {
       const amount = ((prev.amount + m.amount) % 4 + 4) % 4;

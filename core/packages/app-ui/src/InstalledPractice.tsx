@@ -213,7 +213,7 @@ function useInstalledCube(opts: UseTrainerCubeOpts) {
         return;
       }
       store.recordChainTurn(move, at, orientation);
-      if (!trainerStepComplete(stopStep ?? 'solved', next, orientation)) {
+      if (!trainerStepComplete(stopStep ?? 'solved', next, orientation, target)) {
         sync(next, [...moves, move], true);
         return;
       }

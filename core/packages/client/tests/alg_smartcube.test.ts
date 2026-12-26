@@ -38,6 +38,7 @@ import {
   caseTargetFacelets,
   puzzleHasSmartCube,
   setsWithAutoStop,
+  trainerStepComplete,
 } from '@/app/[lang]/alg/_trainer/smartcube';
 import { EOLR_GOAL_ALGS } from '@cuberoot/timer-ui/practice/roux/eolr-goal';
 import { stepSolved, stepSolvedInFrame, type CubeStep } from '@/app/[lang]/timer/_lib/cube/steps';
@@ -226,9 +227,7 @@ describe('the set → step table', () => {
   });
 
   it('declines the sets whose finish we cannot state', () => {
-    for (const slug of ['anti-pll', 'fruf']) {
-      expect(algSetStep('3x3', slug), slug).toBeNull();
-    }
+    expect(algSetStep('3x3', 'anti-pll')).toBeNull();
     expect(algSetStep('3x3', 'oh-cmll')).toBe('cmll');
     expect(algSetStep('3x3', 'no-such-set')).toBeNull();
     expect(algSetStep('3x3', '')).toBeNull();
@@ -392,6 +391,26 @@ describe('autoStopStep', () => {
     expect(autoStopStep('3x3', 'pll', null, start)).toBe('solved');
   });
 
+  it.each([
+    ['adv-f2l', "S R S'", "R U' R' y R U' R' y'", 'f2l-3slots'],
+    ['fruf', "L' U' L U' F", "F R' F' R F'", 'f2l'],
+    ['psf2l', "D R U R' U' D'", "D U R U' R' D'", 'f2l'],
+    ['psf2l', "D R U R' U' D' U' L F' L' F U", "D U R U' R' D'", 'psf2l-extra'],
+  ] as const)('checks the actual %s insertion for %s', (slug, setup, answer, expected) => {
+    const start = caseTargetFacelets(setup)!;
+    expect(autoStopStep('3x3', 'mix', { srcSet: slug }, start)).toBe(expected);
+    expect(stepSolvedInFrame(expected, start)).toBe(false);
+    const end = turn(start, answer)!;
+    expect(trainerStepComplete(expected, end, '', start)).toBe(true);
+    if (expected === 'psf2l-extra') {
+      // Seven pieces are home in both states, but only one has the intended pair.
+      const wrong = turn(end, 'y')!;
+      expect(stepSolvedInFrame(expected, wrong)).toBe(true);
+      expect(trainerStepComplete(expected, wrong, '', start)).toBe(false);
+    }
+    if (expected !== 'f2l') expect(stepSolvedInFrame('f2l', end)).toBe(false);
+  });
+
   it('refuses a case that starts where it should finish', () => {
     // Would otherwise stop the clock on the first turn, forever, and look like a
     // broken timer rather than bad case data.
@@ -408,6 +427,11 @@ describe('autoStopStep', () => {
 });
 
 describe('caseTargetFacelets', () => {
+  it('treats full rotations in ZBLL notation as identity and still rejects bad tokens', () => {
+    expect(parseScrambleStrict("R4' L4 r4 M4 x4 ?")).toEqual({ moves: [], bad: ['?'] });
+    expect(purifyScramble('3x3', "U R4' U L4")).toBe('U2');
+  });
+
   it('is the state the trainer draws its picture from', () => {
     // Same convention as the case thumbnail: setup applied to a solved cube.
     const scr = "R U R' U' R' F R2 U' R' U' R U R' F'";

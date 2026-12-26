@@ -48,13 +48,9 @@ import { alignCaseEntry, caseAlgIssue } from './alg_case_alignment';
 import { primaryCaseName, displayZbllToken } from '@cuberoot/shared/recon/alg-case-display';
 import {
   availableKinds, purifyScramble, SCRAMBLE_KINDS, trainerSetScrambleFeatures,
-  psf2lSlotPairsForSlots, replaceOuterDAdjustment,
+  psf2lSlotPairsForSlots, usesF2LSetup,
   type F2LSlot, type ScrambleKind,
 } from './trainer-scramble';
-import {
-  preparePsf2lExtraScrambles,
-  preparePsf2lSlotScrambles,
-} from './psf2l-extra-scramble';
 import { timerPracticeContents } from '@cuberoot/shared/timer/practice-navigation';
 import { pocketTrainingPreset } from '@cuberoot/shared/timer/scramble-222';
 import { MIX_SLUG, MIX_MIN_SETS, parseMixSets, mixTitle, mixHref, loadMixCases, setLabel } from './alg-mix';
@@ -75,7 +71,7 @@ import MixSetPicker from './MixSetPicker';
 import LiquidGlassChips from '@cuberoot/timer-ui/liquid-glass-chips';
 import OrientationPicker from './OrientationPicker';
 import TrainerSplitScreen from './TrainerSplitScreen';
-import { puzzleHasSmartCube } from './smartcube';
+import { hasScrambleSolution, puzzleHasSmartCube, scrambleSolution } from './smartcube';
 import { resolveAlgPuzzle } from '@cuberoot/shared/timer/training-events';
 import { useAlgSrs, autoMarkFromSrs } from './alg-srs-store';
 import { useAlgSweep } from './alg-sweep-store';
@@ -98,6 +94,7 @@ function PracticeAnswer({ puzzle, set, item, scramble }: {
   useEffect(() => {
     let active = true;
     async function resolve() {
+      if (puzzle === '3x3') return scrambleSolution(set, item, scramble);
       for (const entry of item.algs[0]) {
         if (scramble === item.setup) return entry.alg;
         const aligned = await alignCaseEntry(puzzle, set, { ...item, setup: scramble }, entry);
@@ -460,7 +457,6 @@ export function StandardTrainer<C extends PracticeCube>({
   const setPsf2lExtraScramble = useTrainerStore(s => s.setPsf2lExtraScramble);
   const psf2lSlots = useTrainerStore(s => s.psf2lSlots);
   const setPsf2lSlots = useTrainerStore(s => s.setPsf2lSlots);
-  const refreshPsf2lExtraScrambles = useTrainerStore(s => s.refreshPsf2lExtraScrambles);
   const randomFinalAuf = useTrainerStore(s => s.randomFinalAuf);
   const setRandomFinalAuf = useTrainerStore(s => s.setRandomFinalAuf);
   const f2lSlots = useTrainerStore(s => s.f2lSlots);
@@ -607,11 +603,7 @@ export function StandardTrainer<C extends PracticeCube>({
       return () => { active = false; };
     }
     loadAlg(puzzle, setSlug)
-      .then(async d => {
-        if (!active) return;
-        if (puzzle === '3x3' && setSlug === 'psf2l') {
-          await preparePsf2lSlotScrambles(d.cases, replaceOuterDAdjustment);
-        }
+      .then(d => {
         // A timer-hosted direct run is the former one-click entry from the
         // homepage: it starts with the whole set. The dedicated selector keeps
         // its explicit selection flow, while a standalone run still respects
@@ -636,21 +628,6 @@ export function StandardTrainer<C extends PracticeCube>({
     } catch { /* storage disabled: remain in the explicitly selected mode */ }
     return () => { active = false; };
   }, [storePuzzle, storeSet, puzzle, setSlug, cases, doubleZbll, roomParam, caseIdsParam, !!trainingHost, modeParam]);
-
-  // 双槽位基态在 loadSession 前已准备；增强 PSF2L 的后缀还要按真实魔方状态筛选,
-  // 放到后台继续准备。候选到位后立即重出当前题。
-  useEffect(() => {
-    if (puzzle !== '3x3' || setSlug !== 'psf2l' || isMix) return;
-    if (storePuzzle !== puzzle || storeSet !== setSlug || cases.length === 0) return;
-    let cancelled = false;
-    loadAlg('3x3', 'f2l')
-      .then(f2l => preparePsf2lExtraScrambles(cases, f2l.cases, replaceOuterDAdjustment))
-      .then(() => {
-        if (!cancelled) refreshPsf2lExtraScrambles();
-      })
-      .catch(e => console.error('[trainer] prepare PSF2L extra scrambles failed', e));
-    return () => { cancelled = true; };
-  }, [puzzle, setSlug, isMix, storePuzzle, storeSet, cases, refreshPsf2lExtraScrambles]);
 
   // 分享链接 ?room=CODE:本集 session 载好后按房间码自动加入一次；同页换邀请可加入新房间。
   // joinRoom 要求 store 已 loadSession 到对应 puzzle/set,故等 cases 到位再试；失败保留邀请，
@@ -1514,12 +1491,13 @@ export function StandardTrainer<C extends PracticeCube>({
   const multi = multiScramble && !timing;
   // 虚拟集的打乱异步补齐。单条等 current;三条一屏等屏上的三条全到,
   // 期间所有前进入口都被上面的 gate 拦住,这里给用户一个明确、稳定的状态。
-  const scramblePending = !!virtual && (
+  const asyncScramble = !!virtual || (puzzle === '3x3' && setSlug === 'psf2l');
+  const scramblePending = asyncScramble && (
     !currentKey || !currentScramble
     || (multi && (!!nextEntry?.key && !nextEntry.scramble))
     || (multi && (!!next2Entry?.key && !next2Entry.scramble))
   );
-  const failedScreenCases = virtual
+  const failedScreenCases = asyncScramble
     ? [currentCase, ...(multi ? [nextCase, next2Case] : [])]
         .filter((c): c is AlgCase => !!c && !!caseResolveErrors[caseKey(c)])
     : [];
@@ -1611,7 +1589,7 @@ export function StandardTrainer<C extends PracticeCube>({
   // LSLL 曾单独关掉 post-AUF(怕对子转离展示相位),2026-07-28 放开:图从实际打乱渲染、
   // 跟着一起转,而收尾 AUF 恰恰是 LSLL 真解里要先补的那一下。
   const aufSupported = !virtual && (puzzle === '3x3' || puzzle === '2x2') && !isMemo && !doubleZbll
-    && !cases.some(c => c.sticker.kind === 'f2l');
+    && !cases.some(c => usesF2LSetup(c, setSlug));
   // F2L 系的随机 D / 末尾调整由公式集显式声明,不拿 sticker.kind 猜 —— 其它同样使用
   // f2l 贴纸模板的集不会因此凭空多开关。合练也不继承单集的特化设置。
   const setScrambleFeatures = trainerSetScrambleFeatures(puzzle, isMix ? null : setSlug);
@@ -1653,6 +1631,7 @@ export function StandardTrainer<C extends PracticeCube>({
   const solutionTrigger = !isMemo && !splitActive && !multi && !doubleZbll && currentCase && currentScramble
     ? <SolverLightTrigger label={tr({ zh: '解法', en: 'Solution' })} expanded={!!solution || metaCase === currentCase}
         disabled={timerState !== TimerState.NOT_RUNNING} onClick={() => puzzle === '3x3'
+          && !hasScrambleSolution(currentCase.srcSet ?? setSlug)
           ? setMetaCase(currentCase) : setSolution({ item: currentCase, scramble: currentScramble })} />
     : null;
   const resultCase = resultSolve && findCaseByKey(cases, resultSolve.caseKey);

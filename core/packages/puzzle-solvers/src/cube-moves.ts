@@ -41,19 +41,19 @@ const ROTATION_TO_FACE: Record<string, Face> = {
 
 /**
  * Parse one token like "R", "R'", "R2", "Rw", "Rw'", "3Rw", "3Rw2", "x", "M".
- * Returns null for empty/comment tokens. Throws on truly malformed tokens.
+ * Empty arrays are valid full turns. Null identifies unsupported tokens.
  *
  * For slice (M E S): we don't return a slice move — instead we return a
  * "wide-2 minus outer-1" pair. To keep this function returning a single
  * move, we model slice as a special pair handled by parseScramble below.
  */
-function parseToken(raw: string): ParsedMove[] {
+function parseToken(raw: string): ParsedMove[] | null {
   const tok = raw.trim();
   if (!tok) return [];
-  if (tok.startsWith('//') || tok.startsWith('#')) return [];
+  if (tok.startsWith('//') || tok.startsWith('#')) return null;
 
   // Megaminx tokens (R++, D--, U) — we ignore here; megaminx has its own parser.
-  if (/[+-]{2}/.test(tok)) return [];
+  if (/[+-]{2}/.test(tok)) return null;
 
   // Match the WCA NxN form: optional leading digit (slice depth), face letter,
   // optional 'w', optional amount (digits and/or apostrophe).
@@ -66,16 +66,16 @@ function parseToken(raw: string): ParsedMove[] {
     if (lm) {
       const face = lm[1].toUpperCase() as Face;
       const amount = parseAmount(lm[2], lm[3]);
-      return [{ face, amount, layers: 2, isRotation: false }];
+      return amount === 0 ? [] : [{ face, amount, layers: 2, isRotation: false }];
     }
-    // Pyraminx tip lowercase letters — treated as no-op for cube parser.
-    return [];
+    return null;
   }
 
   const sliceDepth = m[1] ? parseInt(m[1], 10) : undefined;
   const letter = m[2];
   const wide = !!m[3];
   const amount = parseAmount(m[4], m[5]);
+  if (amount === 0) return [];
 
   // x y z rotations
   if (letter === 'x' || letter === 'y' || letter === 'z') {
@@ -107,13 +107,13 @@ function parseToken(raw: string): ParsedMove[] {
   return [{ face, amount, layers, isRotation: false }];
 }
 
-function parseAmount(digits: string | undefined, prime: string | undefined): ParsedMove['amount'] {
+function parseAmount(digits: string | undefined, prime: string | undefined): ParsedMove['amount'] | 0 {
   const n = digits ? parseInt(digits, 10) : 1;
   const sign = prime === "'" ? -1 : 1;
   if (n === 2) return (sign === 1 ? 2 : -2);
   // n === 1 (default), or 3 → ccw, or large multiples reduced mod 4.
   const reduced = ((n * sign) % 4 + 4) % 4;
-  if (reduced === 0) return 2; // shouldn't happen but safe — treat as 180 no-op overshoot
+  if (reduced === 0) return 0;
   if (reduced === 1) return 1;
   if (reduced === 2) return 2;
   return -1; // 3
@@ -131,7 +131,7 @@ export function parseScramble(scramble: string): ParsedMove[] {
   const tokens = scramble.split(/[\s,]+/).filter(Boolean);
   const out: ParsedMove[] = [];
   for (const t of tokens) {
-    out.push(...parseToken(t));
+    out.push(...(parseToken(t) ?? []));
   }
   return out;
 }
@@ -157,7 +157,7 @@ export function parseScrambleStrict(scramble: string): { moves: ParsedMove[]; ba
     const code = stripTrailingLineComment(line);
     for (const t of code.split(/[\s,]+/).filter(Boolean)) {
       const parsed = parseToken(t);
-      if (parsed.length === 0) { bad.push(t); continue; }
+      if (!parsed) { bad.push(t); continue; }
       moves.push(...parsed);
     }
   }

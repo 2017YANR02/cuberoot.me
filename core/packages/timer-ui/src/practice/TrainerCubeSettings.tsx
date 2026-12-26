@@ -18,6 +18,8 @@ function stepLabel(step: CubeStep): string {
     case 'eoll': return tr({ zh: '顶层棱块朝上', en: 'the last-layer edges oriented' });
     case 'cpll': return tr({ zh: '顶层角块归位', en: 'the last-layer corners placed' });
     case 'f2l': return tr({ zh: '前两层完成', en: 'the first two layers' });
+    case 'f2l-3slots': return tr({ zh: '十字和至少三组 F2L 完成', en: 'the cross and at least three F2L pairs' });
+    case 'psf2l-extra': return tr({ zh: '十字保留且伪槽目标角和棱归位', en: 'the cross and target pseudo-slot pieces solved' });
     case 'cross': return tr({ zh: '十字完成', en: 'the cross' });
     case 'fb': return tr({ zh: '第一块完成', en: 'the first block' });
     case 'sb': return tr({ zh: '第二块完成', en: 'the second block' });

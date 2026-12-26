@@ -30,7 +30,7 @@ export type AlgGoal =
   | 'oll'          // F2L + 顶层全部翻色 —— 排列自由(OLL)
   | 'll-corners'   // F2L + 顶层角全好(位 + 向)+ 顶棱已翻色 —— 顶棱排列自由(COLL / OLLCP)
   | 'roux-blocks'  // Roux 左右两块 —— M 层与整个顶层自由(SBLS)
-  | 'roux-blocks+eo' // Roux 左右两块 + M 层四棱(UF/UB/DF/DB)已翻色,位置自由(EO4A)
+  | 'roux-blocks+eo' // Roux 左右两块 + 剩余六棱已翻色,位置自由(EO4A)
   | 'roux-blocks+eolr' // EOLR:两块保留,EO 完成且 UL/UR 已配成可用 M2 插入的目标态
   | 'cmll'         // Roux 左右两块 + 顶层角全好 —— M 层与顶棱自由
   | 'co'           // 角块全翻色,排列自由(二阶 Ortega OLL / SQ1 CO)
@@ -96,7 +96,7 @@ export const SET_GOAL: Record<string, AlgGoal> = {
   '3x3/vls': 'f2l+co',
   '3x3/cls': 'f2l+co',
   '3x3/zbls': 'f2l+eo',
-  // EO4A 是**桥式**的 EO 步:两块做完,再把 M 层四棱翻色(位置自由)。公式满地纯 `M`,
+  // EO4A 是**桥式**的 EO 步:两块做完,再把剩余六棱翻色(位置自由)。公式满地纯 `M`,
   // 拿 CFOP 的 F2L+EO 判据去卡,29 条全红。
   '3x3/eo4a': 'roux-blocks+eo',
   '3x3/lse-eolr': 'roux-blocks+eolr',
@@ -197,8 +197,8 @@ const CROSS_EDGES = [4, 5, 6, 7];
 const F2L_SLOTS = [[4, 8], [5, 9], [6, 11], [7, 10]] as const;
 /** Roux 左右两块:角 DFR/DFL/DBL/DBR 全要,棱只要 DR/DL/FR/FL/BR/BL(M 层的 UF/UB/DF/DB 自由) */
 const ROUX_EDGES = [5, 7, 8, 9, 10, 11];
-/** M 层四棱 UF/UB/DF/DB —— 桥式 EO 只管它们翻色,不管在哪 */
-const M_EDGES = [0, 2, 4, 6];
+/** Both blocks leave UF, UR, UB, UL, DF and DB free. */
+const LSE_EDGES = [...U_EDGES, 4, 6];
 /** 4x4 顶层的 8 个 wing 槽 */
 const U_WINGS_4 = [0, 1, 2, 3, 4, 8, 12, 16];
 /** 五魔方 U 面一圈；由 cubing.js 的 U move 实测得到。 */
@@ -413,7 +413,7 @@ function reaches(p: KPattern, kp: KPuzzle, puzzle: string, goal: AlgGoal): boole
     case 'oll':          return f2lDone && orientedAt(c, U_CORNERS) && orientedAt(e, U_EDGES);
     case 'll-corners':   return f2lDone && solvedAt(c, U_CORNERS) && orientedAt(e, U_EDGES);
     case 'roux-blocks':  return rouxBlocks;
-    case 'roux-blocks+eo': return rouxBlocks && orientedAt(e, M_EDGES);
+    case 'roux-blocks+eo': return rouxBlocks && orientedAt(e, LSE_EDGES);
     // Compare the pruner's reduced state, not the full cube: the two UL/UR
     // edges may still need their final M2 insertion and U corners are free.
     case 'roux-blocks+eolr': return eolrGoalKeys(kp).has(eolrProjection(p));

@@ -129,6 +129,7 @@ export enum Masking {
   XXXCROSS = 'xxxcross',              // cross + 3 pairs, FR slot open (PHP tec_fr)
   PAIR = 'pair',
   // EO / orbit
+  LSE = 'lse',
   EO_ORBIT = 'eo_orbit',
   EO_OUTER_ORBIT = 'eo_outer_orbit',
   // EOLR variants (EO + LR pair) — PHP suffix is bandage-style

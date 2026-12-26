@@ -1,6 +1,7 @@
 import { CORNER_FACELET, EDGE_FACELET } from '@cuberoot/puzzle-solvers/kociemba/cube';
 import { smartCubeTargetFacelets } from '../smart_cube/cubie';
-import { stepSolvedInFrame } from './reconstruct/steps';
+import { stepSolvedInFrame, TRAINING_F2L_SLOTS, trainingStickersHome } from './reconstruct/steps';
+export { TRAINING_F2L_SLOTS, trainingStickersHome } from './reconstruct/steps';
 import { timerSmartCubeTrainingComplete, trainingCornerPermutationSolved } from './smart-cube-training';
 
 /** Candidate provider keys; filtering is shared by random and seeded workers. */
@@ -12,14 +13,6 @@ export const TIMER_TRAINING_STATE_KEYS = {
 export type TimerTrainingStateEvent = keyof typeof TIMER_TRAINING_STATE_KEYS;
 export function isTimerTrainingStateEvent(event: string): event is TimerTrainingStateEvent {
   return Object.prototype.hasOwnProperty.call(TIMER_TRAINING_STATE_KEYS, event);
-}
-
-// DFR, DLF, DBL, DRB with their matching middle-layer edges.
-export const TRAINING_F2L_SLOTS = [8, 9, 10, 11].map((edge, index) =>
-  [...CORNER_FACELET[index + 4], ...EDGE_FACELET[edge]]);
-
-export function trainingStickersHome(state: string, stickers: readonly number[]): boolean {
-  return stickers.every(i => state[i] === state[9 * Math.floor(i / 9) + 4]);
 }
 
 function onlyAufLeft(state: string): boolean {

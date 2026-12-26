@@ -101,6 +101,10 @@ export async function trainerSheetFromCases(o: TrainerSheetOptions): Promise<Tra
   const random = o.random ?? Math.random;
   const questions = trainerQuestions(o, random).slice(0, o.set === 'lsll' ? 100 : undefined);
   const resolve = o.set === 'lsll' ? (await import('@/lib/lsll/trainer-set')).resolveChain : null;
+  if (o.puzzle === '3x3' && o.set === 'psf2l' && o.scrambleOpts.psf2lExtraScramble) {
+    const { preparePseudoSlots } = await import('@/lib/alg_case_alignment');
+    await preparePseudoSlots(questions);
+  }
   const nextF2LAdjustment = f2lAdjustmentPicker(o, random);
   const out: AlgPdfCase[] = [];
 

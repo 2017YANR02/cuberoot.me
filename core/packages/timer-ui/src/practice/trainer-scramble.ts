@@ -367,6 +367,11 @@ function normalizePyraTurns(text: string): string {
   return text.replace(/\b([ULRBulrb])2(')?(?=\s|$)/g, (_, face, prime) => prime ? face : face + "'");
 }
 
+// Nine legacy EO4A rows have F2L diagrams. Their U layer is still free to turn.
+export function usesF2LSetup(c: AlgCase, set?: string | null): boolean {
+  return c.sticker.kind === 'f2l' && (c.srcSet ?? set) !== 'eo4a';
+}
+
 export function generateScramble(
   c: AlgCase,
   puzzle: AlgPuzzle,
@@ -386,7 +391,7 @@ export function generateScramble(
   const pre = opts?.preAuf ? pick(AUF) : '';
 
   if (puzzle === '3x3') {
-    if (c.sticker.kind === 'f2l') {
+    if (usesF2LSetup(c, opts?.orientationSet)) {
       const finish = (scramble: string): string => {
         if (!opts?.psf2lFaceTurnsOnly) return scramble;
         const normalized = normalizeScramble(scramble);
@@ -401,7 +406,8 @@ export function generateScramble(
         : base);
       if (opts?.psf2lExtraScramble) {
         const enhanced = pickPreparedPsf2lExtraScramble(adjustedBase);
-        if (enhanced) return finish(enhanced);
+        // Leave the draw pending until its requested variant is ready.
+        return enhanced ? finish(enhanced) : '';
       }
       const finalAuf = opts?.f2lFinalAdjustment?.auf ?? (opts?.randomFinalAuf ? pick(AUF) : '');
       const finalY = opts?.f2lFinalAdjustment?.y ?? pickF2LSlotY(opts?.f2lSlots);
