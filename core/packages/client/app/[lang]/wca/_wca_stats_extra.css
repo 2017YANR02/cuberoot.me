@@ -8,6 +8,11 @@
   background: var(--card);
   min-height: 100vh;
 }
+/* 视口宽度不超过页宽时，裁掉超出屏幕边缘的装饰溢出（如 Liquid Glass 透镜负边距），
+   使用 overflow-x: clip 而非 hidden，避免破坏 sticky 表头与垂直下拉弹层。 */
+@media (max-width: 1180px) {
+  .wse-page { overflow-x: clip; }
+}
 
 .wse-header { margin-bottom: 24px; }
 .wse-title-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }

@@ -13,6 +13,7 @@ import { localizeCompName } from '@/lib/comp-localize';
 import { localizeCity } from '@/lib/city-localize';
 import { compLinkProps } from '@/lib/comp-link';
 import { RecordBadge } from '@/components/RecordBadge';
+import { tr } from '@/i18n/tr';
 import { useDayMatches, type DayMatch } from './use_calendar_data';
 import './on_this_day.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -26,12 +27,10 @@ function shiftDay(d: Date, deltaDays: number): Date {
   return next;
 }
 
-function formatDate(d: Date, isZh: boolean): string {
-  const m = d.getMonth() + 1;
-  const day = d.getDate();
-  if (isZh) return `${m} 月 ${day} 日`;
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return `${months[m - 1]} ${day}`;
+function formatMonthDayIso(d: Date): string {
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${m}-${day}`;
 }
 
 interface Props {
@@ -41,8 +40,6 @@ interface Props {
 }
 
 export default function OnThisDayModal({ date: initialDate, isZh, onClose }: Props) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
-
   const [date, setDate] = useState<Date>(initialDate);
   useEffect(() => { setDate(initialDate); }, [initialDate]);
 
@@ -75,13 +72,13 @@ export default function OnThisDayModal({ date: initialDate, isZh, onClose }: Pro
 
   const grouped = useMemo(() => {
     if (!filteredMatches) return null;
-    const byYearsAgo = new Map<number, DayMatch[]>();
+    const byYear = new Map<number, DayMatch[]>();
     for (const m of filteredMatches) {
-      const arr = byYearsAgo.get(m.yearsAgo) ?? [];
+      const arr = byYear.get(m.occurrenceYear) ?? [];
       arr.push(m);
-      byYearsAgo.set(m.yearsAgo, arr);
+      byYear.set(m.occurrenceYear, arr);
     }
-    return [...byYearsAgo.entries()].sort((a, b) => a[0] - b[0]);
+    return [...byYear.entries()].sort((a, b) => b[0] - a[0]);
   }, [filteredMatches]);
 
   useEffect(() => {
@@ -90,7 +87,7 @@ export default function OnThisDayModal({ date: initialDate, isZh, onClose }: Pro
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const dateLabel = formatDate(date, isZh);
+  const dateLabel = formatMonthDayIso(date);
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -102,19 +99,19 @@ export default function OnThisDayModal({ date: initialDate, isZh, onClose }: Pro
             type="button"
             className="otd-step"
             onClick={() => setDate((d) => shiftDay(d, -1))}
-            aria-label="prev day"
+            aria-label={tr({ zh: '前一天', en: 'Previous day' })}
           >
             <ChevronLeft size={16} />
           </button>
           <h2 className="otd-title">
-            <span className="otd-title-main">{t('魔方上的此日', 'On This Day')}</span>
+            <span className="otd-title-main">{tr({ zh: '魔方上的此日', en: 'On This Day' })}</span>
             <span className="otd-title-date">{dateLabel}</span>
           </h2>
           <button
             type="button"
             className="otd-step"
             onClick={() => setDate((d) => shiftDay(d, 1))}
-            aria-label="next day"
+            aria-label={tr({ zh: '后一天', en: 'Next day' })}
           >
             <ChevronRight size={16} />
           </button>
@@ -122,7 +119,7 @@ export default function OnThisDayModal({ date: initialDate, isZh, onClose }: Pro
 
         <div className="otd-body">
           {matches && matches.length > 0 && (
-            <div className="otd-filters" role="group" aria-label={t('记录筛选', 'record filter')}>
+            <div className="otd-filters" role="group" aria-label={tr({ zh: '记录筛选', en: 'Record filter' })}>
               {TIER_KEYS.map((k) => {
                 const active = activeTiers.has(k);
                 return (
@@ -142,50 +139,66 @@ export default function OnThisDayModal({ date: initialDate, isZh, onClose }: Pro
           )}
 
           {error && (
-            <div className="otd-error">
-              {t('数据加载失败:', 'Failed to load data:')} {error}
+            <div className="otd-error" role="alert">
+              {tr({ zh: '数据加载失败：', en: 'Failed to load data: ' })}{error}
             </div>
           )}
 
           {!matches && !error && (
-            <div className="otd-loading"><LoadingIndicator>{t('加载中…', 'Loading…')}</LoadingIndicator></div>
+            <div className="otd-loading"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>
           )}
 
           {matches && matches.length === 0 && (
             <div className="otd-empty">
-              {t(`历年 ${dateLabel} 没有 WCA 比赛举行`,
-                 `No WCA competitions on record for ${dateLabel}`)}
+              {tr({
+                zh: `历年 ${dateLabel} 没有 WCA 比赛举行`,
+                en: `No WCA competitions on record for ${dateLabel}`,
+              })}
             </div>
           )}
 
           {matches && matches.length > 0 && filteredMatches && filteredMatches.length === 0 && (
             <div className="otd-empty">
-              {t('当前筛选下没有比赛', 'No competitions match the current filter')}
+              {tr({ zh: '当前筛选下没有比赛', en: 'No competitions match the current filter' })}
             </div>
           )}
 
           {grouped && grouped.length > 0 && (
             <div className="otd-summary">
               {filteredMatches!.length === matches!.length
-                ? t(`共 ${matches!.length} 场 WCA 比赛在历年的此日举行`,
-                    `${matches!.length} WCA competitions across the years`)
-                : t(`筛选出 ${filteredMatches!.length} / ${matches!.length} 场`,
-                    `${filteredMatches!.length} of ${matches!.length} comps`)}
+                ? tr({
+                    zh: `共 ${matches!.length} 场 WCA 比赛在历年的此日举行`,
+                    en: `${matches!.length} WCA competitions across the years`,
+                  })
+                : tr({
+                    zh: `筛选出 ${filteredMatches!.length} / ${matches!.length} 场`,
+                    en: `${filteredMatches!.length} of ${matches!.length} comps`,
+                  })}
             </div>
           )}
 
-          {grouped && grouped.map(([yearsAgo, ms]) => {
-            const year = ms[0].comp.start_date.slice(0, 4);
+          {grouped && grouped.map(([occurrenceYear, ms]) => {
+            const first = ms[0];
+            const yearLabel = String(occurrenceYear);
+            const relLabel = first.isToday
+              ? tr({ zh: '今天', en: 'Today' })
+              : first.yearsAgo === 0
+                ? tr({ zh: '今年', en: 'This year' })
+                : tr({
+                    zh: `${first.yearsAgo} 年前`,
+                    en: `${first.yearsAgo} ${first.yearsAgo === 1 ? 'year' : 'years'} ago`,
+                  });
             return (
-              <section key={year} className="otd-year-block">
+              <section key={yearLabel} className="otd-year-block">
                 <header className="otd-year-header">
-                  <span className="otd-year">{year}</span>
-                  <span className="otd-year-meta">
-                    {yearsAgo === 0
-                      ? t('今天', 'Today')
-                      : t(`${yearsAgo} 年前`, `${yearsAgo} ${yearsAgo === 1 ? 'year' : 'years'} ago`)}
+                  <span className="otd-year">{yearLabel}</span>
+                  <span className="otd-year-meta">{relLabel}</span>
+                  <span className="otd-year-count">
+                    {tr({
+                      zh: `${ms.length} 场比赛`,
+                      en: `${ms.length} ${ms.length === 1 ? 'comp' : 'comps'}`,
+                    })}
                   </span>
-                  <span className="otd-year-count">{ms.length} {t('场比赛', ms.length === 1 ? 'comp' : 'comps')}</span>
                 </header>
                 <ul className="otd-list">
                   {ms.map((m) => (
@@ -196,7 +209,7 @@ export default function OnThisDayModal({ date: initialDate, isZh, onClose }: Pro
                         {...compLinkProps(m.comp.id)}
                       >
                         {/* 分组标题就是年份 —— 比赛名里的年号是重复信息,剥掉 */}
-                        {localizeCompName(m.comp.id, m.comp.name, isZh, { date: m.comp.start_date })}
+                        {localizeCompName(m.comp.id, m.comp.name, isZh, { date: String(m.occurrenceYear) })}
                       </Link>
                       <span className="otd-meta">
                         <MapPin size={12} className="otd-icon" />

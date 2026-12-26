@@ -9,6 +9,7 @@ import { WcaStatsPageHeader } from '@/components/wca-stats/WcaStatsPageHeader';
 import Paginator from '@/components/wca-stats/Paginator';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import { Flag } from '@/components/Flag';
+import { countryName } from '@/lib/country-name';
 import { apiUrl } from '@/lib/api-base';
 import { userErrorMessage } from '@/lib/user-error';
 import RegionCountrySelect from '@/components/wca-stats/RegionCountrySelect';
@@ -46,11 +47,14 @@ function SuccessRatePageInner() {
     },
     { history: 'replace', scroll: false },
   );
-  const event = q.event ?? '333bf';
+  const event = EVENTS_SET.has(q.event ?? '') ? (q.event as string) : '333bf';
   const country = q.country ?? '';
-  const minAttempted = parseInt(q.minAttempted ?? '3', 10);
-  const page = parseInt(q.page ?? '1', 10);
-  const size = parseInt(q.size ?? '100', 10);
+  const parsedMin = parseInt(q.minAttempted ?? '3', 10);
+  const minAttempted = Number.isFinite(parsedMin) && parsedMin >= 1 ? parsedMin : 3;
+  const parsedPage = parseInt(q.page ?? '1', 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+  const parsedSize = parseInt(q.size ?? '100', 10);
+  const size = PAGE_SIZE_OPTIONS.includes(parsedSize) ? parsedSize : 100;
 
   const update = (k: string, v: string, resetPage = true) => {
     setQ({ [k]: v || null, ...(resetPage ? { page: null } : {}) } as Parameters<typeof setQ>[0]);
@@ -110,7 +114,7 @@ function SuccessRatePageInner() {
         {error && <div className="wse-state wse-state-error">Error: {error}</div>}
         {data && !loading && (
           <>
-            <div className="wse-result-meta">{isZh ? `共 ${data.total.toLocaleString()} 人` : `${data.total.toLocaleString()} cubers`}</div>
+            <div className="wse-result-meta">{tr({ zh: `共 ${data.total.toLocaleString()} 人`, en: `${data.total.toLocaleString()} cubers` })}</div>
             <WcaStatsTable>
               <thead>
                 <tr>
@@ -138,7 +142,7 @@ function SuccessRatePageInner() {
                     <td className="wse-value-col">{r.attempted}</td>
                     <td>
                       {r.iso2 && <Flag iso2={r.iso2} spanClassName="country-flag" imgClassName="country-flag-ct" />}{' '}
-                      <span>{r.countryId}</span>
+                      <span>{r.iso2 ? countryName(r.iso2, isZh) : r.countryId}</span>
                     </td>
                   </tr>
                 ))}

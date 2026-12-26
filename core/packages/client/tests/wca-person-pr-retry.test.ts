@@ -1,0 +1,139 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WcaPersonProfile } from '@/lib/wca-person-api';
+
+const mocks = vi.hoisted(() => ({
+  fetchPersonBestRanks: vi.fn(),
+  fetchPlayerBest: vi.fn(),
+  fetchPersonSor: vi.fn(),
+  fetchPersonSubset: vi.fn(),
+}));
+
+vi.mock('@/lib/wca-person-api', () => ({
+  fetchPersonBestRanks: mocks.fetchPersonBestRanks,
+  fetchPlayerBest: mocks.fetchPlayerBest,
+  fetchPersonSor: mocks.fetchPersonSor,
+  fetchPersonSubset: mocks.fetchPersonSubset,
+}));
+vi.mock('@/components/WcaTeacherCell', () => ({
+  WcaTeacherCell: () => createElement('span'),
+  WcaTeacherColumnHeader: () => createElement('th'),
+  useWcaTeachers: () => ({ ready: true, failed: false, isAdmin: false, teachers: [], assignments: [], retry: vi.fn(), save: vi.fn() }),
+}));
+vi.mock('@/components/WcaRelationColumnHeader', () => ({
+  useTeacherTableFilter: () => ({
+    filter: { value: '', onChange: vi.fn(), items: [] },
+    matches: () => true,
+  }),
+}));
+vi.mock('@/components/EventIcon/EventIcon', () => ({
+  EventIcon: ({ event }: { event: string }) => createElement('span', { 'data-event': event }),
+}));
+vi.mock('@/components/ClearButton', () => ({
+  ClearButton: () => createElement('button', { type: 'button' }, 'x'),
+}));
+vi.mock('@/components/UnofficialMark', () => ({
+  UnofficialMark: () => createElement('span'),
+}));
+vi.mock('@/components/LoadingIndicator', () => ({
+  LoadingIndicator: ({ children }: { children?: unknown }) => createElement('span', {}, String(children ?? '')),
+}));
+vi.mock('@/i18n/tr', () => ({
+  tr: (text: { en: string }) => text.en,
+}));
+
+import PersonPRTable from '@/components/persons/sections/PersonPRTable';
+
+const PROFILE: WcaPersonProfile = {
+  person: {
+    id: '2017TEST01',
+    wca_id: '2017TEST01',
+    name: 'Test Cuber',
+    country_iso2: 'CN',
+    gender: 'm',
+    url: 'https://www.worldcubeassociation.org/persons/2017TEST01',
+  },
+  competition_count: 10,
+  personal_records: {
+    '333': {
+      single: { event_id: '333', best: 650, world_rank: 500, continent_rank: 100, country_rank: 50 },
+      average: { event_id: '333', best: 750, world_rank: 400, continent_rank: 80, country_rank: 40 },
+    },
+  },
+  medals: { gold: 1, silver: 0, bronze: 0, total: 1 },
+  records: { world: 0, continental: 0, national: 0, total: 0 },
+};
+
+beforeEach(() => {
+  mocks.fetchPersonBestRanks.mockReset();
+  mocks.fetchPlayerBest.mockReset().mockResolvedValue(null);
+  mocks.fetchPersonSor.mockReset().mockResolvedValue(null);
+  mocks.fetchPersonSubset.mockReset().mockResolvedValue(null);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('PersonPRTable historical ranks error guard', () => {
+  it('fetches once on failure without looping infinitely and retries cleanly when clicking Retry', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    mocks.fetchPersonBestRanks
+      .mockRejectedValueOnce(new Error('HTTP 503'))
+      .mockResolvedValueOnce({
+        wcaId: '2017TEST01',
+        events: {
+          '333': {
+            single: {
+              world: { rank: 120, date: '2024-01-01', value: 650 },
+              continent: { rank: 30, date: '2024-01-01', value: 650 },
+              country: { rank: 10, date: '2024-01-01', value: 650 },
+            },
+          },
+        },
+      });
+
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(createElement(PersonPRTable, {
+          profile: PROFILE,
+          results: [],
+          isZh: false,
+          inclCancelled: false,
+          mode: 'historical',
+        }));
+      });
+      // Drain several microtask/macrotask cycles to verify no infinite retry loop occurs.
+      for (let i = 0; i < 5; i++) {
+        await act(async () => {
+          await new Promise(resolve => setTimeout(resolve, 10));
+        });
+      }
+
+      expect(mocks.fetchPersonBestRanks).toHaveBeenCalledTimes(1);
+      const alert = host.querySelector('[role="alert"]');
+      expect(alert).not.toBeNull();
+      const retryBtn = host.querySelector<HTMLButtonElement>('.wp-retry-btn');
+      expect(retryBtn).not.toBeNull();
+
+      await act(async () => {
+        retryBtn!.click();
+      });
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      });
+
+      expect(mocks.fetchPersonBestRanks).toHaveBeenCalledTimes(2);
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      expect(host.textContent).toContain('120');
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
+});

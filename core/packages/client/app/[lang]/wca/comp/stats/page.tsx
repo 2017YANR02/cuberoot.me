@@ -22,6 +22,8 @@ import { formatDateRangeIso } from '@/lib/wca-date';
 import { eventDisplayName, toWcaEventId } from '@/lib/wca-events';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { RecordPlaceRankings } from './RecordPlaceRankings';
+import { filterValidGeoComps, type GeoComp } from './_geo';
+import { userErrorMessage } from '@/lib/user-error';
 import '../../_wca_stats_extra.css';
 import './calendar_stats.css';
 import { tr } from '@/i18n/tr';
@@ -62,12 +64,26 @@ function CompetitionDistributions() {
   const router = useRouter();
   const navigate = (to: string) => router.push(to);
   const [comps, setComps] = useState<Comp[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [country, setCountry] = useState('');
   const [event, setEvent] = useState('');
   const [granularity, setGranularity] = useState<'month' | 'year'>('month');
   const [view, setView] = useState({ start: 0, end: 1 });
 
-  useEffect(() => { loadComps().then(setComps); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    setLoadError(null);
+    setComps(null);
+    loadComps()
+      .then((data) => { if (!cancelled) setComps(data); })
+      .catch((e) => {
+        if (!cancelled) {
+          setLoadError(userErrorMessage(e, { zh: '比赛数据加载失败，请重试。', en: 'Could not load competition data.' }));
+        }
+      });
+    return () => { cancelled = true; };
+  }, [reloadKey]);
 
   const filtered = useMemo(() => {
     if (!comps) return [];
@@ -178,6 +194,10 @@ function CompetitionDistributions() {
   }, [filtered, eventScope]);
 
   const totalComps = filtered.length;
+  const uniqueCountryCount = useMemo(
+    () => new Set(filtered.map(c => c.country).filter(Boolean)).size,
+    [filtered],
+  );
 
   const scopeLabelOf = useCallback((scope: ReturnType<typeof computeScope>) => {
     if (!scope || scope.isFull) return tr({ zh: '全部时间', en: 'All time'
@@ -199,6 +219,16 @@ function CompetitionDistributions() {
   const countryByCount = byCountry.length > 0 ? byCountry[0][1] : 1;
   const eventByCount = byEvent.length > 0 ? byEvent[0][1] : 1;
 
+  if (loadError) {
+    return (
+      <div className="wse-state wse-state-error" role="alert">
+        <p>{loadError}</p>
+        <button type="button" className="btn-secondary" onClick={() => setReloadKey(k => k + 1)}>
+          {tr({ zh: '重试', en: 'Retry' })}
+        </button>
+      </div>
+    );
+  }
   if (!comps) return <ContentSkeleton variant="table" />;
 
   return (
@@ -220,9 +250,10 @@ function CompetitionDistributions() {
         })}
         />
         <div className="cs-summary">
-          {(isZh
-                              ? `共 ${totalComps.toLocaleString()} 场比赛 ${years.length} 年 ${byCountry.length >= 15 ? '15+' : byCountry.length} 个国家`
-                              : `${totalComps.toLocaleString()} comps ${years.length} yrs ${byCountry.length >= 15 ? '15+' : byCountry.length} countries`)}
+          {tr({
+            zh: `共 ${totalComps.toLocaleString()} 场比赛 ${years.length} 年 ${uniqueCountryCount.toLocaleString()} 个国家`,
+            en: `${totalComps.toLocaleString()} comps ${years.length} yrs ${uniqueCountryCount.toLocaleString()} countries`,
+          })}
         </div>
       </div>
 
@@ -391,8 +422,6 @@ function CompetitionDistributions() {
 
 // ── 地理之最(issue #35):最北/南/东/西、海拔最高/最低、最孤独(最近邻距离最大) ──
 
-type GeoComp = Comp & { latitude_degrees: number; longitude_degrees: number };
-
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const toRad = Math.PI / 180;
   const dLat = (lat2 - lat1) * toRad;
@@ -439,10 +468,7 @@ function fmtLng(deg: number): string {
 }
 
 function GeoExtremesSection({ comps, isZh }: { comps: Comp[]; isZh: boolean }) {
-  const geo = useMemo(
-    () => comps.filter((c): c is GeoComp => c.latitude_degrees != null && c.longitude_degrees != null),
-    [comps],
-  );
+  const geo = useMemo(() => filterValidGeoComps(comps), [comps]);
   const rows = useMemo(() => {
     if (geo.length === 0) return [];
     const pick = (cmp: (a: GeoComp, b: GeoComp) => GeoComp) => geo.reduce(cmp);

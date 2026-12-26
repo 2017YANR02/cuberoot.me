@@ -17,6 +17,25 @@ export function CompetitionHostCreateButton() {
   </AppLink>;
 }
 
+export function formatMinorCurrency(
+  amount: string | null,
+  currency: Intl.NumberFormat,
+  pendingLabel: string,
+): string {
+  if (amount === null) return pendingLabel;
+  const minor = BigInt(amount);
+  const negative = minor < 0n;
+  const abs = negative ? -minor : minor;
+  const whole = abs / 100n;
+  const fraction = String(abs % 100n).padStart(2, '0');
+  const sample = negative ? (whole === 0n ? -0.1 : -whole) : whole;
+  return currency.formatToParts(sample as number | bigint).map(part => {
+    if (part.type === 'integer' && whole === 0n && negative) return '0';
+    if (part.type === 'fraction') return fraction;
+    return part.value;
+  }).join('');
+}
+
 export function CompetitionHostOverview() {
   const t = useT();
   const [request, setRequest] = useState(0);
@@ -40,12 +59,8 @@ export function CompetitionHostOverview() {
   const locale = t('zh-CN', 'en');
   const integer = new Intl.NumberFormat(locale);
   const currency = new Intl.NumberFormat(locale, { style: 'currency', currency: overview.currency });
-  const money = (amount: string | null) => {
-    if (amount === null) return t('待确认', 'Pending');
-    const minor = BigInt(amount);
-    const fraction = String(minor % 100n).padStart(2, '0');
-    return currency.formatToParts(minor / 100n).map(part => part.type === 'fraction' ? fraction : part.value).join('');
-  };
+  const pendingLabel = t('待确认', 'Pending');
+  const money = (amount: string | null) => formatMinorCurrency(amount, currency, pendingLabel);
   const totals = overview.totals;
   const statuses: Record<string, string> = {
     draft: t('草稿', 'Draft'), pending_approval: t('待平台审核', 'Pending review'),

@@ -7,16 +7,20 @@ import '@cuberoot/timer-ui/compact-select.css';
  * Ported from packages/client-vite/src/pages/wca_stats/GrandSlamPage.tsx.
  */
 import { Suspense, useEffect, useState } from 'react';
+import AppLink from '@/components/AppLink';
 import PersonLink from '@/components/PersonLink';
 import { useQueryStates, parseAsString } from 'nuqs';
 import { useTranslation } from 'react-i18next';
 import { userErrorMessage } from '@/lib/user-error';
 import { WcaStatsPageHeader } from '@/components/wca-stats/WcaStatsPageHeader';
 import WcaEventSelector from '@/components/WcaEventSelector';
+import { EventIcon } from '@/components/EventIcon';
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { Flag } from '@/components/Flag';
 import { useFlagData } from '@/hooks/useFlagData';
+import { compLinkProps } from '@/lib/comp-link';
+import { eventDisplayName } from '@/lib/wca-events';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { apiUrl } from '@/lib/api-base';
 import '../_wca_stats_extra.css';
@@ -67,6 +71,7 @@ function GrandSlamPageInner() {
   useFlagData('competitions');
 
   useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
     setError(null);
     const qs = new URLSearchParams();
@@ -74,11 +79,16 @@ function GrandSlamPageInner() {
     if (onlyFirst) qs.set('onlyFirst', '1');
     if (hasWr) qs.set('hasWr', '1');
     const url = apiUrl(`/v1/wca/grand-slam${qs.toString() ? `?${qs.toString()}` : ''}`);
-    fetch(url)
+    fetch(url, { signal: controller.signal })
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then((j: { rows: GsRow[] }) => setRows(j.rows))
-      .catch(e => setError(userErrorMessage(e, { zh: '数据加载失败，请重试。', en: 'Could not load data.' })))
-      .finally(() => setLoading(false));
+      .then((j: { rows: GsRow[] }) => { if (!controller.signal.aborted) setRows(j.rows); })
+      .catch(e => {
+        if (!controller.signal.aborted) {
+          setError(userErrorMessage(e, { zh: '数据加载失败，请重试。', en: 'Could not load data.' }));
+        }
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, [event, onlyFirst, hasWr]);
 
   return (
@@ -132,7 +142,7 @@ function GrandSlamPageInner() {
         {!loading && !error && (
           <>
             <div className="wse-result-meta">
-              {(isZh ? `共 ${rows.length} 项达成` : `${rows.length} achievements`)}
+              {tr({ zh: `共 ${rows.length} 项达成`, en: `${rows.length} achievements` })}
             </div>
             <table className="wse-table sticky-thead">
               <thead>
@@ -161,7 +171,7 @@ function GrandSlamPageInner() {
                     <td>
                       <PersonLink flag={<>{r.iso2 && <Flag iso2={r.iso2} spanClassName="country-flag" imgClassName="country-flag-ct" />}{' '}</>} wcaId={r.wcaId} name={r.name} isZh={isZh} />
                     </td>
-                    <td>{r.eventId}</td>
+                    <td><EventIcon event={r.eventId} />{' '}{eventDisplayName(r.eventId, isZh)}</td>
                     <td className="wse-value-col">{r.single != null ? formatWcaResult(r.single, r.eventId, 'single') : '—'}</td>
                     <td className="wse-value-col">{r.average != null ? formatWcaResult(r.average, r.eventId, 'average') : '—'}</td>
                     <td>{r.hasWr ? <RecordBadge record="WR" /> : ''}</td>
@@ -184,7 +194,7 @@ function champCell(c: { compId: string; name: string | null; pos: number | null 
   const medal = c.pos === 1 ? '🥇' : c.pos === 2 ? '🥈' : c.pos === 3 ? '🥉' : '';
   return (
     // 表里没有日期列,年号是这格唯一的时间信息 —— 保留(date={null})。
-    <span><CompCell compId={c.compId} compName={c.name} isZh={isZh} date={null} /> {medal}</span>
+    <span><AppLink {...compLinkProps(c.compId)}><CompCell compId={c.compId} compName={c.name} isZh={isZh} date={null} /></AppLink> {medal}</span>
   );
 }
 

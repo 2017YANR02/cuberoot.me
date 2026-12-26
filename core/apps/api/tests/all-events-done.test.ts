@@ -35,3 +35,38 @@ it.each(['', 'desc;DROP TABLE wca_all_events_done'])('defaults missing or unreco
   expect(mocks.query.mock.calls[0][0]).toContain('ORDER BY aed.days_to_complete ASC NULLS LAST, aed.wca_id ASC');
   expect(mocks.query.mock.calls[0][0]).not.toContain('DROP');
 });
+
+it.each(['_Asia', '_Europe', '_Africa'])('filters by continent %s in both rows and count queries', async continent => {
+  mocks.query
+    .mockResolvedValueOnce([
+      {
+        wca_id: '2017TEST01',
+        country_id: 'China',
+        iso2: 'CN',
+        done_count: 17,
+        is_done: true,
+        first_comp_id: 'FirstComp2017',
+        first_comp_date: '2017-01-01',
+        achievement_comp_id: 'DoneComp2019',
+        achievement_comp_date: '2019-06-01',
+        achievement_comp_name: 'Done Comp 2019',
+        days_to_complete: 881,
+        total_comp_count: 25,
+        person_name: 'Test Cuber',
+      },
+    ])
+    .mockResolvedValueOnce([{ n: '42' }]);
+
+  const response = await wcaStatsExtraRoutes.request(`/wca/all-events-done?country=${encodeURIComponent(continent)}&onlyDone=1&page=1&size=50`);
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body).toMatchObject({ country: continent, onlyDone: true, total: 42 });
+  expect(body.rows).toHaveLength(1);
+  expect(body.rows[0]).toMatchObject({ wcaId: '2017TEST01', countryId: 'China', iso2: 'CN' });
+
+  const [[sql, params], [countSql, countParams]] = mocks.query.mock.calls;
+  expect(sql).toContain('aed.country_id IN (SELECT id FROM wca_countries WHERE continent_id = ?)');
+  expect(countSql).toContain('aed.country_id IN (SELECT id FROM wca_countries WHERE continent_id = ?)');
+  expect(params).toEqual([continent, 50, 0]);
+  expect(countParams).toEqual([continent]);
+});

@@ -564,6 +564,10 @@ function CalendarPageInner() {
   );
   // NOTE: 月份锚点。优先读 URL `?year=YYYY&month=M`（来自 /calendar/stats 热力图深链），
   //       否则用 now（首次加载后若有 upcoming 会跳到最近一场比赛的月份）。
+  const initialUrlMonthRef = useRef<boolean | null>(null);
+  if (initialUrlMonthRef.current === null) {
+    initialUrlMonthRef.current = readMonthFromUrl() !== null;
+  }
   const [viewDate, setViewDate] = useState<Date>(() => readMonthFromUrl() ?? new Date());
   const [selectedComp, setSelectedComp] = useState<Competition | null>(null);
   const [dayListDate, setDayListDate] = useState<Date | null>(null);
@@ -714,11 +718,13 @@ function CalendarPageInner() {
       .catch(() => setCnRegistrations({}));
   }, []);
 
-  // NOTE: viewDate 变化时同步 URL（?year= ?month=），方便复制分享当前月份链接
+  // NOTE: viewDate 变化时同步 URL（?year= ?month=），方便复制分享当前月份链接。
+  // 无初始 URL 年月时，等 upcoming_comps 决定默认跳月后再写入，避免抢先把当前月写入 URL 阻断自动跳月。
   useEffect(() => {
     if (viewMode === 'globe') return; // 地球视图把 URL 让给 globe 自己的参数(wcaId 等)
+    if (!initialUrlMonthRef.current && !data) return;
     setUrlState({ year: viewDate.getFullYear(), month: viewDate.getMonth() + 1 });
-  }, [viewDate, viewMode, setUrlState]);
+  }, [viewDate, viewMode, data, setUrlState]);
 
   // 视图切换 / 后退由上面的 useQueryState(nuqs)自动管理,无需手写 changeView / popstate。
 
@@ -730,8 +736,8 @@ function CalendarPageInner() {
       })
       .then((d: UpcomingData) => {
         setData(d);
-        // NOTE: URL 已指定年月时不自动跳——尊重深链（如 /calendar/stats 热力图来的）
-        if (readMonthFromUrl()) return;
+        // NOTE: URL 初始已指定年月时不自动跳——尊重深链（如 /calendar/stats 热力图来的）
+        if (initialUrlMonthRef.current) return;
         // NOTE: 默认跳到包含最近一场比赛的月份（如果今天之后有比赛的话）
         const now = new Date();
         const upcoming = d.competitions
@@ -1738,7 +1744,12 @@ function CalendarPageInner() {
                       onClick={() => setSelectedComp(bar.comp)}
                       onMouseEnter={prefetchRounds}
                       onFocus={prefetchRounds}
-                      title={`${displayName} — ${bar.comp.top_cubers.length} cubers`}
+                      title={bar.comp.top_cubers.length > 0
+                        ? tr({
+                            zh: `${displayName} — ${bar.comp.top_cubers.length} 位顶尖选手`,
+                            en: `${displayName} — ${bar.comp.top_cubers.length} top cubers`,
+                          })
+                        : displayName}
                     >
                       {(() => {
                         const top = getCompRecordTop(bar.comp.id);
@@ -1805,10 +1816,15 @@ function CalendarPageInner() {
                         tile.allCancelled ? 'is-cancelled' : '',
                       ].filter(Boolean).join(' ');
                       const prefetchRounds = c.rounds ? undefined : () => { void fetchCompRounds(c.id); };
+                      const compDisplayName = localizeName(c, isZh, c.start_date);
                       const titleText = tile.count > 1
-                        ? `${countryName(c.country, isZh)} — ${tile.count}${tr({ zh: ' 场', en: ' comps'
-                        })}`
-                        : `${localizeName(c, isZh, c.start_date)} — ${c.top_cubers.length} cubers`;
+                        ? `${countryName(c.country, isZh)} — ${tile.count}${tr({ zh: ' 场', en: ' comps' })}`
+                        : c.top_cubers.length > 0
+                          ? tr({
+                              zh: `${compDisplayName} — ${c.top_cubers.length} 位顶尖选手`,
+                              en: `${compDisplayName} — ${c.top_cubers.length} top cubers`,
+                            })
+                          : compDisplayName;
                       return (
                         <button
                           key={`${c.country.toLowerCase()}-${c.id}`}

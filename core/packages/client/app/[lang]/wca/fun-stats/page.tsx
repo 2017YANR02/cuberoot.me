@@ -14,13 +14,24 @@ import { RegionPicker } from '@/components/RegionPicker';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import Paginator from '@/components/wca-stats/Paginator';
 import { useCountries } from '@/components/wca-stats/useCountries';
+import AppLink from '@/components/AppLink';
+import { CompCell } from '@/components/CompCell/CompCell';
 import { EventIcon } from '@/components/EventIcon';
 import { Flag } from '@/components/Flag';
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
+import { compLinkProps } from '@/lib/comp-link';
 import { countryName } from '@/lib/country-name';
-import { localizeCompName } from '@/lib/comp-localize';
 import { useFlagData } from '@/hooks/useFlagData';
 import { formatWcaResult } from '@/lib/wca-format-result';
+import {
+  FUN_STATS_ACTIVE_EVENTS as ACTIVE_EVENTS,
+  FUN_STATS_BEST_TYPE_EVENTS as BEST_TYPE_EVENTS,
+  FUN_STATS_NO_AVERAGE_EVENTS as NO_AVERAGE,
+  availableEventsForFunStat,
+  coerceFunStatEvent,
+  formatBestPodiumFinisher,
+  computeMbldPodiumPoints,
+} from './_helpers';
 import { apiUrl } from '@/lib/api-base';
 import { loadAnnualParticipationOptions, type AnnualOptions } from '@/lib/wca-annual-options';
 import './fun_stats.css';
@@ -28,14 +39,6 @@ import { tr } from '@/i18n/tr';
 import { useT } from "@/hooks/useT";
 import { ContentSkeleton } from '@/components/ContentSkeleton';
 
-const ACTIVE_EVENTS = [
-  '333', '222', '444', '555', '666', '777',
-  '333bf', '333fm', '333oh',
-  'minx', 'pyram', 'clock', 'skewb', 'sq1',
-  '444bf', '555bf', '333mbf',
-];
-const BEST_TYPE_EVENTS = new Set(['333fm', '333bf', '444bf', '555bf', '333mbf']);
-const NO_AVERAGE = new Set(['444bf', '555bf', '333mbf']);
 const PAGE_SIZE_OPTIONS = [50, 100, 200];
 
 type FamKey = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
@@ -156,9 +159,14 @@ function FunStatsInner() {
     page: parseAsInteger.withDefault(1),
   }, { history: 'replace', scroll: false });
   const { region, year, sort } = filters;
-  const event = filters.event || (stat.needsYear ? '' : '333');
   const page = Math.max(1, filters.page);
   const [annualOptions, setAnnualOptions] = useState<AnnualOptions | null>(null);
+  // F 平均变体排除无平均的项目(444bf/555bf/333mbf)
+  const availableEvents = useMemo(
+    () => availableEventsForFunStat(stat, annualOptions?.events),
+    [stat, annualOptions],
+  );
+  const event = coerceFunStatEvent(stat, filters.event, availableEvents);
   const years = useMemo(() => [...new Set(annualOptions?.options
     ? annualOptions.options.filter(option => !event || option.event === event).map(option => option.year)
     : annualOptions?.years ?? [])].sort((a, b) => b - a), [annualOptions, event]);
@@ -170,19 +178,19 @@ function FunStatsInner() {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  // 加载比赛中文名映射(comp_names_zh.json + cn-comp-names 兜底),完成后重渲染应用 zh 名
-  useFlagData('names');
+  // 加载比赛中文名与举办国兜底映射,完成后重渲染应用 zh 名与国旗
+  useFlagData('competitions');
 
   const countries = useCountries();
   const restrictTo = useMemo(() => countries.map(c => c.iso2).filter((x): x is string => !!x), [countries]);
 
-
-  // F 平均变体排除无平均的项目(444bf/555bf/333mbf)
-  const availableEvents = useMemo(() => {
-    if (stat.needsYear) return new Set(annualOptions?.events ?? [...ACTIVE_EVENTS, '333ft', 'magic', 'mmagic', '333mbo']);
-    const base = ACTIVE_EVENTS.filter(e => !(stat.fixed?.type === 'average' && NO_AVERAGE.has(e)));
-    return new Set(base);
-  }, [stat.fixed?.type, stat.needsYear, annualOptions]);
+  // URL 里的 event 不适用于当前榜时同步回退,避免地址栏残留无效 event
+  useEffect(() => {
+    if (stat.eventMode !== 'select') return;
+    if (filters.event && filters.event !== event) {
+      void setFilters({ event: event || null, page: 1 });
+    }
+  }, [stat.eventMode, filters.event, event, setFilters]);
 
   // 切榜重置分页 + 默认类型 + 清多选(避免上一个榜的子集泄漏到新榜)
   useEffect(() => { setSelEvents(new Set()); }, [statId]);
@@ -201,6 +209,8 @@ function FunStatsInner() {
     return () => controller.abort();
   }, [stat.needsYear, region]);
 
+  const effectiveTypeAvg = stat.typeToggle && !NO_AVERAGE.has(event) && typeAvg;
+
   // 主查询
   useEffect(() => {
     let alive = true;
@@ -213,7 +223,7 @@ function FunStatsInner() {
       const sel = [...selEvents].filter(e => availableEvents.has(e));
       if (sel.length > 0 && sel.length < availableEvents.size) qs.set('events', sel.join(','));
     }
-    if (stat.typeToggle) qs.set('type', typeAvg ? 'average' : 'single');
+    if (stat.typeToggle) qs.set('type', effectiveTypeAvg ? 'average' : 'single');
     if (stat.needsYear && year) qs.set('year', String(year));
     if (stat.needsYear) qs.set('sort', sort);
     qs.set('page', String(page));
@@ -226,17 +236,25 @@ function FunStatsInner() {
       .catch(e => { if (alive) { setErr(String(e.message ?? e)); setResp(null); } })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; controller.abort(); };
-  }, [stat, region, event, typeAvg, year, sort, page, size, selEvents, availableEvents]);
+  }, [stat, region, event, effectiveTypeAvg, year, sort, page, size, selEvents, availableEvents]);
 
   const selectStat = (id: string) => {
-    void setFilters({ page: 1 });
+    const nextStat = STAT_BY_ID.get(id) ?? FUN_STATS[0];
+    const nextAvailable = availableEventsForFunStat(nextStat, null);
+    const nextEvent = nextStat.eventMode === 'select'
+      ? coerceFunStatEvent(nextStat, filters.event, nextAvailable)
+      : null;
+    void setFilters({
+      page: 1,
+      event: nextStat.eventMode === 'select' ? (nextEvent || null) : null,
+    });
     void setStatParam(id);
   };
 
   const rows = resp?.rows ?? [];
   const total = resp?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / size));
-  const kind = typeAvg ? 'average' : 'single';
+  const kind = effectiveTypeAvg ? 'average' : 'single';
 
   return (
     <div className="fun-stats">
@@ -347,12 +365,20 @@ function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
         flag={<><Flag iso2={r.iso2 ?? ''} spanClassName="country-flag" imgClassName="country-flag-ct" />{' '}</>} />
     </span>
   );
-  const compCell = (r: any) => (
-    <span className="fun-cell-comp">
-      <Flag iso2={r.iso2 ?? r.compIso2 ?? ''} spanClassName="country-flag" imgClassName="country-flag-ct" />
-      <span>{localizeCompName(r.compId, r.compName ?? '', isZh)}</span>
-    </span>
-  );
+  const compCell = (r: any, opts?: { date?: string | null; country?: string | null }) => {
+    if (!r.compId) return '—';
+    return (
+      <AppLink {...compLinkProps(r.compId)} className="fun-cell-comp">
+        <CompCell
+          compId={r.compId}
+          compName={r.compName ?? r.compId}
+          isZh={isZh}
+          country={opts?.country}
+          date={opts?.date ?? null}
+        />
+      </AppLink>
+    );
+  };
   const regionCell = (r: any) => (
     <span className="fun-cell-region">
       <Flag iso2={r.iso2 ?? ''} spanClassName="country-flag" imgClassName="country-flag-ct" />
@@ -401,13 +427,13 @@ function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
   }
 
   // 通用表头 + 行
-  type Col = { h: string; cell: (r: any) => ReactNode; cls?: string };
+  type Col = { h: string; cell: (r: any) => ReactNode; cls?: string; thCls?: string };
   let cols: Col[] = [];
   switch (stat.shape) {
     case 'medals':
       cols = [
         { h: '#', cell: r => r.rank },
-        { h: t('选手', 'Cuber'), cell: personCell },
+        { h: t('选手', 'Cuber'), cell: personCell, thCls: 'wca-person-column' },
         { h: t('金', 'Gold'), cell: r => r.gold },
         { h: t('银', 'Silver'), cell: r => r.silver },
         { h: t('铜', 'Bronze'), cell: r => r.bronze },
@@ -417,21 +443,21 @@ function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
     case 'countPerson':
       cols = [
         { h: '#', cell: r => r.rank },
-        { h: t('选手', 'Cuber'), cell: personCell },
+        { h: t('选手', 'Cuber'), cell: personCell, thCls: 'wca-person-column' },
         { h: t(stat.countLabelZh ?? '次数', stat.countLabelEn ?? 'Count'), cell: r => r.count, cls: 'fun-cell-strong' },
       ];
       break;
     case 'countComp':
       cols = [
         { h: '#', cell: r => r.rank },
-        { h: t('比赛', 'Competition'), cell: compCell },
+        { h: t('比赛', 'Competition'), cell: r => compCell(r, { country: r.iso2 }) },
         { h: t(stat.countLabelZh ?? '人数', stat.countLabelEn ?? 'Count'), cell: r => r.count, cls: 'fun-cell-strong' },
       ];
       break;
     case 'misser':
       cols = [
         { h: t('名次', 'Rank'), cell: r => r.rank },
-        { h: t('选手', 'Cuber'), cell: personCell },
+        { h: t('选手', 'Cuber'), cell: personCell, thCls: 'wca-person-column' },
         { h: t('地区', 'Region'), cell: regionCell },
         { h: t('个人纪录', 'Personal Record'), cell: r => formatWcaResult(r.value, event, kind), cls: 'fun-cell-strong' },
       ];
@@ -439,7 +465,7 @@ function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
     case 'recordsPerson':
       cols = [
         { h: '#', cell: r => r.rank },
-        { h: t('选手', 'Cuber'), cell: personCell },
+        { h: t('选手', 'Cuber'), cell: personCell, thCls: 'wca-person-column' },
         { h: t('分数', 'Score'), cell: r => r.score, cls: 'fun-cell-strong' },
         { h: 'WR', cell: r => r.wr }, { h: 'CR', cell: r => r.cr }, { h: 'NR', cell: r => r.nr },
       ];
@@ -447,7 +473,7 @@ function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
     case 'recordsComp':
       cols = [
         { h: '#', cell: r => r.rank },
-        { h: t('比赛', 'Competition'), cell: compCell },
+        { h: t('比赛', 'Competition'), cell: r => compCell(r, { date: r.startDate ?? null, country: r.iso2 }) },
         { h: t('日期', 'Date'), cell: r => r.startDate },
         { h: t('分数', 'Score'), cell: r => r.score, cls: 'fun-cell-strong' },
         { h: 'WR', cell: r => r.wr }, { h: 'CR', cell: r => r.cr }, { h: 'NR', cell: r => r.nr },
@@ -455,19 +481,19 @@ function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
       break;
     case 'oldestRecords':
       cols = [
-        { h: t('选手', 'Cuber'), cell: personCell },
+        { h: t('选手', 'Cuber'), cell: personCell, thCls: 'wca-person-column' },
         { h: t('天数', 'Days'), cell: r => r.standingDays, cls: 'fun-cell-strong' },
         { h: t('项目', 'Event'), cell: r => <span className="fun-cell-evt"><EventIcon event={r.eventId} className="fun-evt-icon" /></span> },
         { h: t('类型', 'Type'), cell: r => r.type === 'average' ? t('平均', 'Average') : t('单次', 'Single') },
         { h: t('成绩', 'Result'), cell: r => formatWcaResult(r.value, r.eventId, r.type) },
-        { h: t('纪录', 'Record'), cell: r => <RecordBadge record={r.record} variant="inline" /> },
-        { h: t('比赛', 'Competition'), cell: r => r.compName ? localizeCompName(r.compId, r.compName, isZh) : '—' },
+        { h: t('纪录', 'Record'), cell: r => <RecordBadge record={r.record} iso2={r.iso2 ?? ''} variant="inline" /> },
+        { h: t('比赛', 'Competition'), cell: r => compCell(r, { country: r.compIso2 }) },
       ];
       break;
     case 'solvesPerson':
       cols = [
         { h: t('名次', 'Rank'), cell: r => r.rank },
-        { h: t('选手', 'Cuber'), cell: personCell },
+        { h: t('选手', 'Cuber'), cell: personCell, thCls: 'wca-person-column' },
         ...(stat.needsYear ? [
           { h: t('复原', 'Solves'), cell: (r: any) => r.solve.toLocaleString(), cls: sort === 'solve' ? 'fun-cell-strong' : undefined },
           { h: t('尝试', 'Attempts'), cell: (r: any) => r.attempt.toLocaleString(), cls: sort === 'attempt' ? 'fun-cell-strong' : undefined },
@@ -478,15 +504,15 @@ function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
     case 'solvesPersonComp':
       cols = [
         { h: t('名次', 'Rank'), cell: r => r.rank },
-        { h: t('选手', 'Cuber'), cell: personCell },
+        { h: t('选手', 'Cuber'), cell: personCell, thCls: 'wca-person-column' },
         { h: t('复原 / 尝试', 'Solves / Attempts'), cell: solveCell, cls: 'fun-cell-strong' },
-        { h: t('比赛', 'Competition'), cell: compCell },
+        { h: t('比赛', 'Competition'), cell: r => compCell(r, { country: r.compIso2 }) },
       ];
       break;
     case 'solvesComp':
       cols = [
         { h: t('名次', 'Rank'), cell: r => r.rank },
-        { h: t('比赛', 'Competition'), cell: compCell },
+        { h: t('比赛', 'Competition'), cell: r => compCell(r, { country: r.iso2 }) },
         { h: t('复原 / 尝试', 'Solves / Attempts'), cell: solveCell, cls: 'fun-cell-strong' },
       ];
       break;
@@ -495,7 +521,7 @@ function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
       const top100Kind: 'single' | 'average' = stat.fixed?.type === 'average' ? 'average' : 'single';
       cols = [
         { h: t('名次', 'Rank'), cell: r => r.rank },
-        { h: t('选手', 'Cuber'), cell: personCell },
+        { h: t('选手', 'Cuber'), cell: personCell, thCls: 'wca-person-column' },
         { h: t('占席数', 'Appearances'), cell: r => r.appearances, cls: 'fun-cell-strong' },
         { h: t('最佳成绩', 'Best Result'), cell: r => formatWcaResult(r.bestValue, event, top100Kind) },
       ];
@@ -506,17 +532,22 @@ function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
   // B7 领奖台:特殊(含三人 + 合计)
   if (stat.shape === 'bestPodiums') {
     const bestType = BEST_TYPE_EVENTS.has(event);
-    const fmtBP = (v: number) => {
-      if (!v || v <= 0) return '—';
-      if (event === '333fm') return (v / 100).toFixed(v % 100 === 0 ? 0 : 2);
-      if (event === '333mbf') return String(v);
-      return formatWcaResult(v, event, bestType ? 'single' : 'average');
+    const fmtSum = (r: any) => {
+      if (event === '333mbf') {
+        const pts = computeMbldPodiumPoints(r.podium);
+        return pts ? tr({ zh: `${pts.sum} 分`, en: `${pts.sum} pts` }) : '—';
+      }
+      return formatBestPodiumFinisher(r.sumValue, event);
     };
-    // 平均列 = 领奖台三人成绩均值(SPEC B7.6)。333fm 合计为厘步×3 → /300;mbf 编码值不可线性平均。
-    const fmtAvg = (v: number) => {
+    // 平均列 = 领奖台三人成绩均值(SPEC B7.6)。333fm 合计为厘步×3 → /300;mbf 按有效领奖台得分均值展示。
+    const fmtAvg = (r: any) => {
+      if (event === '333mbf') {
+        const pts = computeMbldPodiumPoints(r.podium);
+        return pts ? tr({ zh: `${(pts.sum / pts.count).toFixed(2)} 分`, en: `${(pts.sum / pts.count).toFixed(2)} pts` }) : '—';
+      }
+      const v = r.sumValue;
       if (!v || v <= 0) return '—';
       if (event === '333fm') return (v / 300).toFixed(2);
-      if (event === '333mbf') return '—';
       return formatWcaResult(Math.round(v / 3), event, bestType ? 'single' : 'average');
     };
     return (
@@ -532,14 +563,14 @@ function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
             {rows.map((r: any, i: number) => (
               <tr key={`${r.compId ?? ''}-${i}`}>
                 <td>{r.rank}</td>
-                <td>{compCell(r)}</td>
+                <td>{compCell(r, { date: r.compDate ?? null, country: r.compIso2 })}</td>
                 <td>{r.compDate}</td>
-                <td className="fun-cell-strong">{fmtBP(r.sumValue)}</td>
-                <td>{fmtAvg(r.sumValue)}</td>
+                <td className="fun-cell-strong">{fmtSum(r)}</td>
+                <td>{fmtAvg(r)}</td>
                 {r.podium?.map((p: any) => (
                   <td key={p.pos}>
                     {p.wcaId ? <PersonLink wcaId={p.wcaId} name={p.name ?? ''} isZh={isZh} /> : '—'}
-                    {p.wcaId && <span className="fun-cell-sub"> {fmtBP(p.value)}</span>}
+                    {p.wcaId && <span className="fun-cell-sub"> {formatBestPodiumFinisher(p.value, event)}</span>}
                   </td>
                 ))}
               </tr>
@@ -554,7 +585,7 @@ function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
   return (
     <div className="fun-stats-table-scroll sticky-scroll">
       <table className="fun-stats-table sticky-thead">
-        <thead><tr>{cols.map((c, i) => <th key={i}>{c.h}</th>)}</tr></thead>
+        <thead><tr>{cols.map((c, i) => <th key={i} className={c.thCls}>{c.h}</th>)}</tr></thead>
         <tbody>
           {rows.map((r: any, ri: number) => (
             <tr key={`${rowKey(r)}-${ri}`}>{cols.map((c, i) => <td key={i} className={c.cls}>{c.cell(r)}</td>)}</tr>

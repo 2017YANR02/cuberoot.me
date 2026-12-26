@@ -43,7 +43,7 @@ export default function ContestProfile() {
   const catalog = useData<ContestCatalog>({ view: 'catalog' });
   const career = useData<ContestPersonDetail>(id ? { view: 'person', id } : null, getContestCareer);
   const profile = career.data;
-  const attended = useData<ContestSummary[]>(id ? { view: 'competitions' } : null);
+  const attended = useData<ContestSummary[]>(id && profileSection === 'contests' ? { view: 'competitions' } : null);
   const events = catalog.data?.events ?? [];
   const eventId = params.event;
   const groups = [...new Set(events.map(e => e.category.categoryId))];

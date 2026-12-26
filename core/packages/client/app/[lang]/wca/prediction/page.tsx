@@ -15,6 +15,13 @@ import PageHeading from '@/components/PageHeading';
 import { useEffect, useState } from 'react';
 import Link from '@/components/AppLink';
 
+import { Flag } from '@/components/Flag';
+import { EventIcon } from '@/components/EventIcon';
+import { countryToIso2 } from '@/lib/country-flags';
+import { countryName } from '@/lib/country-name';
+import { displayCuberName } from '@/lib/cuber-name-display';
+import { eventDisplayName } from '@/lib/wca-events';
+import { formatWcaResult } from '@/lib/wca-format-result';
 import { statsUrl } from '@/lib/stats-base';
 import { Menu, X as XIcon, HelpCircle } from '@app-foundation/icons/lucide';
 import { LineChart, type Series } from './_components/charts';
@@ -677,6 +684,7 @@ function TheoreticalSection({ isZh }: { isZh: boolean }) {
         {tr({ zh: '「解长度 × TPS + 识别」的第一性原理分解,给出速拧时间下界。三大输入分别有不同来源 — 解长度受 God\'s number 约束,TPS 受手指 / 击鼓生物力学约束,识别 + 切换是高阶认知噪声。', en: 'First-principles "STM × TPS + recognition" decomposition gives the time floor. Three inputs from different sources — STM bounded by God\'s number, TPS bounded by finger/drum biomech, recognition+switching is higher-order cognitive noise.'
         })}
       </p>
+      <div className="pred-method-table-wrap sticky-scroll">
       <table className="pred-limits">
         <thead>
           <tr>
@@ -718,10 +726,11 @@ function TheoreticalSection({ isZh }: { isZh: boolean }) {
             <td><strong>1.5 s</strong></td>
             <td><strong>3.6 s</strong></td>
             <td><strong>5.3 s</strong></td>
-            <td>{isZh ? 'M/TPS + R' : 'M/TPS + R'}</td>
+            <td>M/TPS + R</td>
           </tr>
         </tbody>
       </table>
+      </div>
       <p>
         {(isZh ? (
                         <>
@@ -787,7 +796,7 @@ function RegionalSection({ eventSummaries, isZh }: { eventSummaries: any[]; isZh
         {tr({ zh: '当前 16 项 WR 单次持有者的国籍分布:', en: 'National breakdown of current WR-single holders across 16 events:'
         })}
       </p>
-      <div className="pred-method-table-wrap">
+      <div className="pred-method-table-wrap sticky-scroll">
         <table className="pred-forecast">
           <thead>
             <tr>
@@ -800,13 +809,25 @@ function RegionalSection({ eventSummaries, isZh }: { eventSummaries: any[]; isZh
             </tr>
           </thead>
           <tbody>
-            {sortedCountries.slice(0, 12).map(([c, evs]) => (
-              <tr key={c}>
-                <td><strong>{c}</strong></td>
-                <td className="pred-num">{evs.length}</td>
-                <td className="pred-event-list">{evs.join(' ')}</td>
-              </tr>
-            ))}
+            {sortedCountries.slice(0, 12).map(([c, evs]) => {
+              const iso2 = countryToIso2(c) || c;
+              return (
+                <tr key={c}>
+                  <td>
+                    <Flag iso2={c} spanClassName="country-flag" imgClassName="country-flag-ct" />{' '}
+                    <strong>{countryName(iso2, isZh)}</strong>
+                  </td>
+                  <td className="pred-num">{evs.length}</td>
+                  <td className="pred-event-list">
+                    {evs.map((evId) => (
+                      <span key={evId} className="pred-event-chip">
+                        <EventIcon event={evId} title={eventDisplayName(evId, isZh)} />
+                      </span>
+                    ))}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -827,7 +848,7 @@ function RegionalSection({ eventSummaries, isZh }: { eventSummaries: any[]; isZh
         <>
           <h3>{tr({ zh: '3x3 单次 WR 最近 15 次改写', en: '3x3 Single WR — Last 15 Drops'
         })}</h3>
-          <div className="pred-method-table-wrap">
+          <div className="pred-method-table-wrap sticky-scroll">
             <table className="pred-forecast">
               <thead>
                 <tr>
@@ -841,14 +862,20 @@ function RegionalSection({ eventSummaries, isZh }: { eventSummaries: any[]; isZh
                 </tr>
               </thead>
               <tbody>
-                {recent333WR.map((w: any, i: number) => (
-                  <tr key={i}>
-                    <td>{w.date}</td>
-                    <td className="pred-num"><strong>{(w.value / 100).toFixed(2)} s</strong></td>
-                    <td>{w.person_name.replace(/\s*\(.*?\)\s*$/, '')}</td>
-                    <td>{w.country_id}</td>
-                  </tr>
-                ))}
+                {recent333WR.map((w: any, i: number) => {
+                  const iso2 = countryToIso2(w.country_id) || w.country_id;
+                  return (
+                    <tr key={i}>
+                      <td>{w.date}</td>
+                      <td className="pred-num"><strong>{formatWcaResult(w.value, '333', 'single')}</strong></td>
+                      <td>{displayCuberName(w.person_name, isZh)}</td>
+                      <td>
+                        <Flag iso2={w.country_id} spanClassName="country-flag" imgClassName="country-flag-ct" />{' '}
+                        {countryName(iso2, isZh)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

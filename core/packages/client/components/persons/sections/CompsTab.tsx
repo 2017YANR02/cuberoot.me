@@ -10,6 +10,9 @@ import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { compLinkProps } from '@/lib/comp-link';
+import { localizeCompName } from '@/lib/comp-localize';
+import { eventDisplayName } from '@/lib/wca-events';
+import { useFlagData } from '@/hooks/useFlagData';
 import { SortArrow } from '@/components/SortArrow';
 import type { WcaPersonProfile, WcaResultRow, WcaCompetition } from '@/lib/wca-person-api';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
@@ -41,15 +44,22 @@ export default function CompsTab({ profile, results, comps, isZh }: Props) {
     return m;
   }, [results]);
 
+  const flagVersion = useFlagData('names');
+
   const sorted = useMemo(() => {
     if (!comps) return null;
     const arr = comps.slice();
+    const collator = new Intl.Collator(isZh ? 'zh-Hans-CN' : 'en', { sensitivity: 'base' });
     arr.sort((a, b) => {
-      if (sortBy === 'name') return a.name.localeCompare(b.name) * (dir === 'asc' ? 1 : -1);
+      if (sortBy === 'name') {
+        const na = localizeCompName(a.id, a.name, isZh, { date: a.start_date });
+        const nb = localizeCompName(b.id, b.name, isZh, { date: b.start_date });
+        return collator.compare(na, nb) * (dir === 'asc' ? 1 : -1);
+      }
       return a.start_date.localeCompare(b.start_date) * (dir === 'asc' ? 1 : -1);
     });
     return arr;
-  }, [comps, sortBy, dir]);
+  }, [comps, sortBy, dir, isZh, flagVersion]);
 
   // 序号 = 选手第几场比赛(按日期,最早=1,最新=total),与当前排序方向无关
   const chronoRank = useMemo(() => {
@@ -75,11 +85,15 @@ export default function CompsTab({ profile, results, comps, isZh }: Props) {
         <thead>
           <tr>
             <th className="wp-th-narrow">{t('序号', '#')}</th>
-            <th className="wp-th-sortable" onClick={() => toggleSort('date')}>
-              {t('时间', 'Date')} <SortArrow active={sortBy === 'date'} dir={dir} />
+            <th className="wp-th-sortable" aria-sort={sortBy === 'date' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+              <button type="button" className="wp-th-sort-btn" onClick={() => toggleSort('date')}>
+                {t('时间', 'Date')} <SortArrow active={sortBy === 'date'} dir={dir} />
+              </button>
             </th>
-            <th className="wp-th-sortable" onClick={() => toggleSort('name')}>
-              {t('比赛名称', 'Competition')} <SortArrow active={sortBy === 'name'} dir={dir} />
+            <th className="wp-th-sortable" aria-sort={sortBy === 'name' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+              <button type="button" className="wp-th-sort-btn" onClick={() => toggleSort('name')}>
+                {t('比赛名称', 'Competition')} <SortArrow active={sortBy === 'name'} dir={dir} />
+              </button>
             </th>
             <th>{t('项目', 'Events')}</th>
           </tr>
@@ -102,7 +116,7 @@ export default function CompsTab({ profile, results, comps, isZh }: Props) {
                   <span className="wp-event-strip">
                     {ALL_EVENT_IDS.map((eid) =>
                       entered.has(eid)
-                        ? <EventIcon key={eid} event={eid} className="wp-event-icon-sm" title={eid} />
+                        ? <EventIcon key={eid} event={eid} className="wp-event-icon-sm" title={eventDisplayName(eid, isZh)} />
                         : null,
                     )}
                   </span>

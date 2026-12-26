@@ -1107,9 +1107,8 @@ wcaStatsExtraRoutes.get('/wca/rank-for', async (c) => {
   if (type !== 'single' && type !== 'average') {
     return c.json({ error: 'Invalid type' }, 400);
   }
-  // 333mbf 无 average;333fm 的 average 是「平均步数」非时间,这里只支持 single
-  // (徽章对 333fm/333mbf 用 single).拒掉这些项目的 average 查询.
-  if (type === 'average' && (event === '333mbf' || event === '333fm')) {
+  // 333mbf 无官方 average; 333fm 的 average 以 moves * 100 整数存入 wca_results_flat, 支持查询。
+  if (type === 'average' && event === '333mbf') {
     return c.json({ error: 'No average for this event' }, 400);
   }
   const centis = Number(centisRaw);
@@ -1192,7 +1191,7 @@ wcaStatsExtraRoutes.post('/wca/rank-for-batch', async (c) => {
     const countryInput = (it?.country ? String(it.country) : '').trim();
     if (!(ACTIVE_EVENTS as readonly string[]).includes(event)) return null;
     if (type !== 'single' && type !== 'average') return null;
-    if (type === 'average' && (event === '333mbf' || event === '333fm')) return null;
+    if (type === 'average' && event === '333mbf') return null;
     if (!Number.isInteger(value) || value <= 0) return null;
 
     const isAvg = type === 'average';
@@ -1366,7 +1365,13 @@ wcaStatsExtraRoutes.get('/wca/all-events-done', async (c) => {
   const where: string[] = [];
   const params: unknown[] = [];
   if (onlyDone) where.push(`aed.is_done = TRUE`);
-  if (cn.id) { where.push(`aed.country_id = ?`); params.push(cn.id); }
+  if (cn.continentId) {
+    where.push(`aed.country_id IN (SELECT id FROM wca_countries WHERE continent_id = ?)`);
+    params.push(cn.continentId);
+  } else if (cn.id) {
+    where.push(`aed.country_id = ?`);
+    params.push(cn.id);
+  }
   const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
   // Sort the entire filtered set before pagination; unfinished rows stay last.
   const daysOrder = `aed.days_to_complete ${order === 'desc' ? 'DESC' : 'ASC'} NULLS LAST, aed.wca_id ASC`;
@@ -1414,7 +1419,7 @@ wcaStatsExtraRoutes.get('/wca/all-events-done', async (c) => {
 
   c.header('Cache-Control', CACHE_HEADER);
   return c.json({
-    country: cn.id, onlyDone, order, page, size, total,
+    country: cn.continentId ?? cn.id, onlyDone, order, page, size, total,
     rows: rows.map(r => ({
       wcaId: r.wca_id, name: r.person_name,
       countryId: r.country_id, iso2: r.iso2,

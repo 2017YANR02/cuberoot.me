@@ -1,5 +1,11 @@
 // 单个项目的分析章节: 标题 + 概述文字 + WR 历史图 + Top-N 图 + 拟合表 + 预测表 + Sub-X 增长图
 import MoreToggle from '@/components/MoreToggle';
+import { Flag } from '@/components/Flag';
+import { EventIcon } from '@/components/EventIcon';
+import { countryToIso2 } from '@/lib/country-flags';
+import { countryName } from '@/lib/country-name';
+import { displayCuberName } from '@/lib/cuber-name-display';
+import { formatWcaResult } from '@/lib/wca-format-result';
 import { LineChart, type Series } from './charts';
 import { formatVal, milestonePredictions, toDisplay, toDisplayAvg, type EventMeta } from './events';
 import { fitExpFloor, fitExp, fitPower, type DataPoint } from './models';
@@ -30,10 +36,6 @@ const COLORS = {
 };
 
 const SUB_COLOR = ['var(--muted-foreground)', '#8c5ad1', '#0a8a6b', '#2f6fd8', '#c2410c', '#b3248a', '#d13636', '#e8b97a', '#0891b2'];
-
-function stripParen(name: string): string {
-  return name.replace(/\s*\(.*?\)\s*$/, '').trim();
-}
 
 /** 把 "每年最佳" 转成 "每年累积 WR (running min)" — WR 按定义只能不增 */
 function runningMin(arr: Array<number | null>): Array<number | null> {
@@ -168,13 +170,19 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
                 {chapterNum.toString().padStart(2, '0')}{chapterTotal ? ` / ${chapterTotal}` : ''}
               </span>
             )}
+            <EventIcon event={event.id} />
             <span className="pred-event-title-zh">{isZh ? event.name_zh : event.name_en}</span>
             <span className="pred-event-title-id">{event.id}</span>
           </h2>
           <div className="pred-event-summary-meta">
             <span>{tr({ zh: 'WR 单次', en: 'WR Single'
             })} <strong>{dispVal(lastWR?.value ?? null)}</strong></span>
-            {lastWR && <span>{stripParen(lastWR.person_name)} ({lastWR.country_id})</span>}
+            {lastWR && (
+              <span>
+                <Flag iso2={lastWR.country_id} spanClassName="country-flag" imgClassName="country-flag-ct" />{' '}
+                {displayCuberName(lastWR.person_name, isZh)}
+              </span>
+            )}
             {fitSingle && <span>L = <strong>{formatVal(fitSingle.L, event.scale)}</strong></span>}
             <span className="pred-event-summary-hint">{tr({ zh: '展开详情', en: 'click to expand'
             })}</span>
@@ -205,7 +213,12 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
         })}</div>
           <div className="pred-card-value">{dispVal(lastWR?.value ?? null)}</div>
           <div className="pred-card-sub">
-            {lastWR ? `${stripParen(lastWR.person_name)} ${lastWR.country_id} ${lastWR.date}` : '–'}
+            {lastWR ? (
+              <>
+                <Flag iso2={lastWR.country_id} spanClassName="country-flag" imgClassName="country-flag-ct" />{' '}
+                {displayCuberName(lastWR.person_name, isZh)} {lastWR.date}
+              </>
+            ) : '–'}
           </div>
         </div>
         <div className="pred-card">
@@ -318,6 +331,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
         <>
           <h3>{tr({ zh: '最近 5 次 WR 单次', en: 'Last 5 WR Singles'
         })}</h3>
+          <div className="pred-method-table-wrap sticky-scroll">
           <table className="pred-forecast">
             <thead>
               <tr>
@@ -331,16 +345,23 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
               </tr>
             </thead>
             <tbody>
-              {last5WR.map((w) => (
-                <tr key={w.date + w.value}>
-                  <td>{w.date}</td>
-                  <td><strong>{formatVal(toDisplay(w.value, event.scale)!, event.scale)}</strong></td>
-                  <td>{stripParen(w.person_name)}</td>
-                  <td>{w.country_id}</td>
-                </tr>
-              ))}
+              {last5WR.map((w) => {
+                const iso2 = countryToIso2(w.country_id) || w.country_id;
+                return (
+                  <tr key={w.date + w.value}>
+                    <td>{w.date}</td>
+                    <td><strong>{formatWcaResult(w.value, event.id, 'single')}</strong></td>
+                    <td>{displayCuberName(w.person_name, isZh)}</td>
+                    <td>
+                      <Flag iso2={w.country_id} spanClassName="country-flag" imgClassName="country-flag-ct" />{' '}
+                      {countryName(iso2, isZh)}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+          </div>
         </>
       )}
 
@@ -349,6 +370,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
         <>
           <h3>{tr({ zh: '模型拟合对比', en: 'Model Fit Comparison'
         })}</h3>
+          <div className="pred-method-table-wrap sticky-scroll">
           <table className="pred-fit-table">
             <thead>
               <tr>
@@ -398,6 +420,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
               )}
             </tbody>
           </table>
+          </div>
         </>
       )}
 
@@ -406,6 +429,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
         <>
           <h3>{tr({ zh: 'Sub-X 里程碑预测 (基于指数+下限模型)', en: 'Sub-X Milestones (exp+floor model)'
         })}</h3>
+          <div className="pred-method-table-wrap sticky-scroll">
           <table className="pred-forecast">
             <thead>
               <tr>
@@ -436,6 +460,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
               })}
             </tbody>
           </table>
+          </div>
         </>
       )}
 

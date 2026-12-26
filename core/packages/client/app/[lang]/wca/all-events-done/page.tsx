@@ -3,6 +3,7 @@
 // Ported from packages/client-vite/src/pages/wca_stats/AllEventsDonePage.tsx.
 import { Suspense, useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp } from '@app-foundation/icons/lucide';
+import AppLink from '@/components/AppLink';
 import PersonLink from '@/components/PersonLink';
 import { useQueryStates, parseAsString } from 'nuqs';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +11,8 @@ import { WcaStatsPageHeader } from '@/components/wca-stats/WcaStatsPageHeader';
 import Paginator from '@/components/wca-stats/Paginator';
 import { useFlagData } from '@/hooks/useFlagData';
 import { CompCell } from '@/components/CompCell/CompCell';
+import { compLinkProps } from '@/lib/comp-link';
+import { countryName } from '@/lib/country-name';
 import { userErrorMessage } from '@/lib/user-error';
 import { Flag } from '@/components/Flag';
 import { apiUrl } from '@/lib/api-base';
@@ -48,8 +51,10 @@ function AllEventsDonePageInner() {
   const country = q.country ?? '';
   const onlyDone = q.onlyDone !== '0';
   const order = q.order === 'desc' ? 'desc' : 'asc';
-  const page = parseInt(q.page ?? '1', 10);
-  const size = parseInt(q.size ?? '100', 10);
+  const parsedPage = parseInt(q.page ?? '1', 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+  const parsedSize = parseInt(q.size ?? '100', 10);
+  const size = PAGE_SIZE_OPTIONS.includes(parsedSize) ? parsedSize : 100;
 
   const update = (k: string, v: string, resetPage = true) => {
     setQ({ [k]: v || null, ...(resetPage ? { page: null } : {}) } as Parameters<typeof setQ>[0]);
@@ -107,7 +112,7 @@ function AllEventsDonePageInner() {
         {error && <div className="wse-state wse-state-error">Error: {error}</div>}
         {data && !loading && (
           <>
-            <div className="wse-result-meta">{isZh ? `共 ${data.total.toLocaleString()} 人` : `${data.total.toLocaleString()} cubers`}</div>
+            <div className="wse-result-meta">{tr({ zh: `共 ${data.total.toLocaleString()} 人`, en: `${data.total.toLocaleString()} cubers` })}</div>
             <WcaStatsTable>
               <thead>
                 <tr>
@@ -152,12 +157,12 @@ function AllEventsDonePageInner() {
                           : '—'
                     }</td>
                     {/* 无日期列,年号是这格唯一的时间信息 —— 保留(date={null}) */}
-                    <td>{r.achievementCompId ? <CompCell compId={r.achievementCompId} compName={r.achievementCompName} isZh={isZh} date={null} /> : ''}</td>
+                    <td>{r.achievementCompId ? <AppLink {...compLinkProps(r.achievementCompId)}><CompCell compId={r.achievementCompId} compName={r.achievementCompName} isZh={isZh} date={null} /></AppLink> : ''}</td>
                     <td className="wse-value-col">{r.totalCompCount}</td>
                     {!onlyDone && <td className="wse-value-col">{r.doneCount}/17</td>}
                     <td>
                       {r.iso2 && <Flag iso2={r.iso2} spanClassName="country-flag" imgClassName="country-flag-ct" />}{' '}
-                      <span>{r.countryId}</span>
+                      <span>{r.iso2 ? countryName(r.iso2, isZh) : r.countryId}</span>
                     </td>
                   </tr>
                 ))}

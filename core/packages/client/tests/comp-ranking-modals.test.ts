@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildDualRows,
+  computeOverallAdvancers,
+  computePlaces,
+  computePsychTieRanks,
+  computeRoundPlaceForCompetitor,
+  isAvgRankedFormat,
+  makeEffRank,
+  rankComparator,
+  resolveEffectiveRoundValues,
+  safeDecodeURIComponent,
+  shouldShowRoundAverage,
+  type CompRankResult,
+  type CompRankUser,
+} from '@/app/[lang]/wca/comp/[slug]/comp-ranking';
+import { personRoundChangeKey, type ResultChange } from '@/lib/result-watch-api';
+
+function res(overrides: Partial<CompRankResult> & { n: number }): CompRankResult {
+  return {
+    e: '333',
+    r: '1',
+    f: 'a',
+    b: 0,
+    a: 0,
+    v: [0, 0, 0, 0, 0],
+    ...overrides,
+  };
+}
+
+function approvedChange(partial: Partial<ResultChange>): ResultChange {
+  return {
+    id: 1,
+    wcaId: '2020TEST01',
+    personName: 'Test Cuber',
+    personIso2: 'CN',
+    resultId: 100,
+    competitionId: 'TestComp2026',
+    compName: 'Test Comp 2026',
+    compStartDate: '2026-06-01',
+    compIso2: 'CN',
+    eventId: '333',
+    roundTypeId: '1',
+    changeType: 'modified',
+    fields: [],
+    before: null,
+    after: null,
+    detectedAt: '2026-06-01T00:00:00Z',
+    note: null,
+    effectiveAt: '2026-06-01T01:00:00Z',
+    source: 'auto',
+    createdBy: null,
+    editedAt: null,
+    status: 'approved',
+    ...partial,
+  };
+}
+
+describe('comp-ranking single source of truth', () => {
+  it('ranks 333bf (format 5/3) and 444bf (format 3) by single while keeping average column visible', () => {
+    expect(isAvgRankedFormat('5')).toBe(false);
+    expect(isAvgRankedFormat('3')).toBe(false);
+    expect(isAvgRankedFormat('a')).toBe(true);
+    expect(isAvgRankedFormat('m')).toBe(true);
+
+    expect(shouldShowRoundAverage('333bf', '5')).toBe(true);
+    expect(shouldShowRoundAverage('333bf', '3')).toBe(true);
+    expect(shouldShowRoundAverage('444bf', '3')).toBe(true);
+    expect(shouldShowRoundAverage('333mbf', '3')).toBe(true);
+    expect(shouldShowRoundAverage('333mbf', '2')).toBe(false);
+
+    // Competitor 1 has faster single (15.00) with DNF mean; competitor 2 has slower single (20.00) with valid 22.00 mean.
+    // Per WCA Reg 9f6/9f8, best-of-3 / best-of-5 BLD rounds MUST rank by single -> competitor 1 is 1st!
+    const round: CompRankResult[] = [
+      res({ n: 2, e: '333bf', r: 'f', f: '5', b: 2000, a: 2200, v: [2000, 2200, 2400, 2200, 2200] }),
+      res({ n: 1, e: '333bf', r: 'f', f: '5', b: 1500, a: -1, v: [1500, -1, -1, 1600, -1] }),
+    ];
+    const users: Record<string, CompRankUser> = {
+      '1': { number: 1, wcaid: '2020FAST01' },
+      '2': { number: 2, wcaid: '2020MEAN01' },
+    };
+
+    const byAvg = isAvgRankedFormat('5');
+    const sorted = round.slice().sort(rankComparator(byAvg));
+    expect(sorted.map(r => r.n)).toEqual([1, 2]);
+    expect(computePlaces(sorted, byAvg)).toEqual([1, 2]);
+    expect(computeRoundPlaceForCompetitor(round, 1, '5', users)).toBe(1);
+    expect(computeRoundPlaceForCompetitor(round, 2, '5', users)).toBe(2);
+  });
+
+  it('applies approved changeMap corrections to effective values and modal places while ignoring pending changes', () => {
+    const users: Record<string, CompRankUser> = {
+      '1': { number: 1, wcaid: '2020ALIC01' },
+      '2': { number: 2, wcaid: '2020BOBB01' },
+    };
+    const r1 = res({ n: 1, e: '333', r: 'f', f: 'a', b: 900, a: 1000, v: [900, 1000, 1000, 1000, 1100] });
+    const r2 = res({ n: 2, e: '333', r: 'f', f: 'a', b: 850, a: 950, v: [850, 950, 950, 950, 1050] });
+    const changeMap = new Map<string, ResultChange[]>([
+      [
+        personRoundChangeKey('2020ALIC01', '333', 'f'),
+        [
+          approvedChange({
+            id: 1,
+            wcaId: '2020ALIC01',
+            roundTypeId: 'f',
+            fields: [
+              { field: 'average', old: 1000, new: 900 },
+              { field: 'best', old: 900, new: 800 },
+            ],
+          }),
+          approvedChange({
+            id: 3,
+            wcaId: '2020ALIC01',
+            roundTypeId: 'f',
+            status: 'pending',
+            fields: [{ field: 'average', old: 900, new: 500 }],
+          }),
+        ],
+      ],
+    ]);
+
+    const resolved = resolveEffectiveRoundValues(r1, '2020ALIC01', changeMap);
+    expect(resolved.best).toBe(800);
+    expect(resolved.average).toBe(900); // pending 500 ignored
+
+    // After correction, Alice (9.00 avg) overtakes Bob (9.50 avg) to 1st place.
+    expect(computeRoundPlaceForCompetitor([r1, r2], 1, 'a', users, changeMap)).toBe(1);
+    expect(computeRoundPlaceForCompetitor([r1, r2], 2, 'a', users, changeMap)).toBe(2);
+  });
+
+  it('applies changeMap inside buildDualRows so corrected round wins and dual places update', () => {
+    const users: Record<string, CompRankUser> = {
+      '1': { number: 1, wcaid: '2020ALIC01' },
+      '2': { number: 2, wcaid: '2020BOBB01' },
+    };
+    const r1 = [
+      res({ n: 1, e: '333', r: '1', f: 'a', b: 950, a: 1050, v: [950, 1050, 1050, 1050, 1150] }),
+      res({ n: 2, e: '333', r: '1', f: 'a', b: 900, a: 960, v: [900, 960, 960, 960, 1000] }),
+    ];
+    const r2 = [
+      res({ n: 1, e: '333', r: '2', f: 'a', b: 940, a: 1020, v: [940, 1020, 1020, 1020, 1100] }),
+    ];
+    const changeMap = new Map<string, ResultChange[]>([
+      [
+        personRoundChangeKey('2020ALIC01', '333', '2'),
+        [approvedChange({
+          id: 10,
+          wcaId: '2020ALIC01',
+          roundTypeId: '2',
+          fields: [{ field: 'average', old: 1020, new: 910 }],
+        })],
+      ],
+    ]);
+    const eff = makeEffRank(users, changeMap);
+    const dual = buildDualRows(r1, r2, true, eff);
+    expect(dual.map(row => ({ n: row.n, place: row.place, betterRound: row.betterRound }))).toEqual([
+      { n: 1, place: 1, betterRound: 2 },
+      { n: 2, place: 2, betterRound: 1 },
+    ]);
+  });
+
+  it('computes overall round advancers consistently regardless of subgroup filters (including cutoff ties)', () => {
+    const allSorted = [
+      res({ n: 1, b: 800, a: 900 }),
+      res({ n: 2, b: 850, a: 950 }),
+      res({ n: 3, b: 850, a: 950 }),
+      res({ n: 4, b: 900, a: 1000 }),
+    ];
+    // Top 2 with tie at 2nd/3rd -> all three advance!
+    const advancers = computeOverallAdvancers(allSorted, 'a', new Set(), false, 2);
+    expect([...advancers].sort()).toEqual([1, 2, 3]);
+
+    // When next round entrants exist, those entrants define advancers.
+    const fromNext = computeOverallAdvancers(allSorted, 'a', new Set([1, 4]), false, 2);
+    expect([...fromNext].sort()).toEqual([1, 4]);
+  });
+
+  it('assigns true competition tie ranks to tied PBs and no-PB newcomers in psych sheet', () => {
+    const ranks = computePsychTieRanks(
+      [
+        { n: 10, average: 800, single: 700 },
+        { n: 11, average: 900, single: 750 },
+        { n: 12, average: 900, single: 750 },
+        { n: 13, average: 950, single: 800 },
+        { n: 14 }, // newcomer without PB
+        { n: 15 }, // newcomer without PB
+      ],
+      false,
+    );
+    expect(ranks.get(10)).toBe(1);
+    expect(ranks.get(11)).toBe(2);
+    expect(ranks.get(12)).toBe(2);
+    expect(ranks.get(13)).toBe(4);
+    expect(ranks.get(14)).toBe(5);
+    expect(ranks.get(15)).toBe(5);
+  });
+
+  it('safely decodes valid URL segments and never throws URIError on malformed percent sequences', () => {
+    expect(safeDecodeURIComponent('WCA%20Open%202026')).toBe('WCA Open 2026');
+    expect(safeDecodeURIComponent('bad%E0%A4%Aslug')).toBe('bad%E0%A4%Aslug');
+    expect(safeDecodeURIComponent('%')).toBe('%');
+  });
+});

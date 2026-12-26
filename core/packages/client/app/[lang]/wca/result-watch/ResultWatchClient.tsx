@@ -9,11 +9,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryState, parseAsString, parseAsStringEnum } from 'nuqs';
 import Link from '@/components/AppLink';
+import { CompCell } from '@/components/CompCell/CompCell';
 import PersonLink from '@/components/PersonLink';
 import { Flag } from '@/components/Flag';
 import { EventIcon } from '@/components/EventIcon';
+import { RecordBadge } from '@/components/RecordBadge';
+import { useFlagData } from '@/hooks/useFlagData';
 import { displayCuberName } from '@/lib/cuber-name-display';
-import { localizeCompName } from '@/lib/comp-localize';
 import { eventDisplayName } from '@/lib/wca-events';
 import { useT } from '@/hooks/useT';
 import { useAuthUser } from '@/lib/auth-store';
@@ -52,6 +54,7 @@ export default function ResultWatchClient() {
   const [changes, setChanges] = useState<ResultChange[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  useFlagData('competitions');
 
   useEffect(() => {
     const ac = new AbortController();
@@ -86,6 +89,12 @@ export default function ResultWatchClient() {
     );
     return ps;
   }, [status, isZh]);
+
+  const visibleChanges = useMemo(() => {
+    if (!changes) return null;
+    if (view === 'pending' && wcaId) return changes.filter((c) => c.wcaId === wcaId);
+    return changes;
+  }, [changes, view, wcaId]);
 
   const lastChecked = status?.lastCheckedAt ? relTime(status.lastCheckedAt, t) : null;
   const watchedCount = status?.persons.length ?? 0;
@@ -176,9 +185,9 @@ export default function ResultWatchClient() {
         </div>
       )}
 
-      {changes === null && <ContentSkeleton variant="list" />}
+      {visibleChanges === null && <ContentSkeleton variant="list" />}
 
-      {changes !== null && changes.length === 0 && !err && (
+      {visibleChanges !== null && visibleChanges.length === 0 && !err && (
         <div className="rw-empty">
           <BellRing size={26} strokeWidth={1.25} />
           <p className="rw-empty-title">{t('暂无成绩变更', 'No result changes yet')}</p>
@@ -189,9 +198,9 @@ export default function ResultWatchClient() {
         </div>
       )}
 
-      {changes !== null && changes.length > 0 && (
+      {visibleChanges !== null && visibleChanges.length > 0 && (
         <div className="rw-feed">
-          {changes.map((c) => (
+          {visibleChanges.map((c) => (
             <ChangeCard key={c.id} change={c} isZh={isZh} t={t} admin={admin} onModerated={() => setReloadKey((k) => k + 1)} />
           ))}
         </div>
@@ -208,14 +217,16 @@ function ChangeCard({ change: c, isZh, t, admin, onModerated }: {
   onModerated: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [modError, setModError] = useState<string | null>(null);
   const isPending = c.status === 'pending';
   const moderate = async (action: 'approve' | 'reject') => {
     setBusy(true);
+    setModError(null);
     try {
       await (action === 'approve' ? approveResultChange : rejectResultChange)(c.id);
       onModerated();
     } catch (e) {
-      window.alert((e as Error).message);
+      setModError(e instanceof Error ? e.message : String(e));
       setBusy(false);
     }
   };
@@ -230,7 +241,6 @@ function ChangeCard({ change: c, isZh, t, admin, onModerated }: {
             : (c.roundTypeId || '');
 
   const personName = displayCuberName(c.personName ?? c.wcaId, isZh);
-  const compLabel = c.compName ? localizeCompName(c.competitionId ?? '', c.compName, isZh) : (c.competitionId ?? '');
 
   return (
     <article className={`rw-card rw-card-${c.changeType}`}>
@@ -253,14 +263,21 @@ function ChangeCard({ change: c, isZh, t, admin, onModerated }: {
       </div>
 
       <div className="rw-card-context">
-        <EventIcon event={eventId} className="rw-evt-icon" />
-        <span className="rw-ctx-event">{eventDisplayName(eventId, isZh)}</span>
-        {roundText && <><span className="rw-ctx-dot" />{roundText}</>}
+        <span className="rw-ctx-item">
+          <EventIcon event={eventId} className="rw-evt-icon" />
+          <span className="rw-ctx-event">{eventDisplayName(eventId, isZh)}</span>
+        </span>
+        {roundText && <span className="rw-ctx-round">{roundText}</span>}
         {c.competitionId && (
-          <>
-            <span className="rw-ctx-dot" />
-            <Link prefetch={false} href={`/wca/comp/${c.competitionId}`} className="rw-comp-link">{compLabel}</Link>
-          </>
+          <Link prefetch={false} href={`/wca/comp/${c.competitionId}`} className="rw-comp-link">
+            <CompCell
+              compId={c.competitionId}
+              compName={c.compName}
+              isZh={isZh}
+              country={c.compIso2}
+              date={c.compStartDate ?? null}
+            />
+          </Link>
         )}
         {c.compStartDate && <span className="rw-ctx-date">{c.compStartDate}</span>}
       </div>
@@ -278,19 +295,44 @@ function ChangeCard({ change: c, isZh, t, admin, onModerated }: {
           </div>
         ) : (
           <ul className="rw-diff-list">
-            {orderedFields(c.fields).map((f, i) => (
-              <li key={i} className="rw-diff-row">
-                <span className="rw-diff-label">{fieldLabel(f.field, t)}</span>
-                <span className="rw-diff-old">{formatChangeFieldValue(f.field, f.old, eventId)}</span>
-                <span className="rw-diff-arrow">→</span>
-                <span className="rw-diff-new">{formatChangeFieldValue(f.field, f.new, eventId)}</span>
-              </li>
-            ))}
+            {orderedFields(c.fields).map((f, i) => {
+              const isRecordField = f.field === 'regional_single_record' || f.field === 'regional_average_record';
+              if (isRecordField) {
+                const oldRec = typeof f.old === 'string' && f.old.trim() ? f.old.trim() : null;
+                const newRec = typeof f.new === 'string' && f.new.trim() ? f.new.trim() : null;
+                return (
+                  <li key={i} className="rw-diff-row">
+                    <span className="rw-diff-label">{fieldLabel(f.field, t)}</span>
+                    <span className="rw-diff-rec">
+                      {oldRec ? <RecordBadge record={oldRec} iso2={c.personIso2} variant="standalone" /> : '—'}
+                    </span>
+                    <span className="rw-diff-arrow">→</span>
+                    <span className="rw-diff-rec">
+                      {newRec
+                        ? <RecordBadge record={newRec} iso2={c.personIso2} variant="standalone" />
+                        : oldRec
+                          ? <RecordBadge record={`${oldRec} cancelled`} iso2={c.personIso2} variant="standalone" />
+                          : '—'}
+                    </span>
+                  </li>
+                );
+              }
+              return (
+                <li key={i} className="rw-diff-row">
+                  <span className="rw-diff-label">{fieldLabel(f.field, t)}</span>
+                  <span className="rw-diff-old">{formatChangeFieldValue(f.field, f.old, eventId)}</span>
+                  <span className="rw-diff-arrow">→</span>
+                  <span className="rw-diff-new">{formatChangeFieldValue(f.field, f.new, eventId)}</span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
 
       {!isPending && <ResultPlacementReason change={c} isZh={isZh} className="rw-card-diff" linkClassName="rw-comp-link" />}
+
+      {modError && <div className="rw-error rw-mod-error" role="alert">{modError}</div>}
 
       {isPending && (
         <div className="rw-card-actions">

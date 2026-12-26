@@ -75,7 +75,25 @@ import type { CompPersonalRecordSlot } from '@cuberoot/shared';
 import { EventIcon, eventIconClass } from '@/components/EventIcon/EventIcon';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { summarizeAoxr } from '@/lib/wca-aoxr';
-import { isMbldEvent, computeMbfMo3 } from '@/lib/mbf-average';
+import { isMbldEvent } from '@/lib/mbf-average';
+import {
+  safeDecodeURIComponent,
+  isBlindAvgEvent,
+  isAvgRankedFormat,
+  shouldShowRoundAverage,
+  effectiveAvg,
+  resolveEffectiveRoundValues,
+  makeEffRank,
+  rankComparator,
+  computePlaces,
+  computeRoundPlaceForCompetitor,
+  compareDualResults,
+  buildDualRows,
+  computeOverallAdvancers,
+  computePsychTieRanks,
+  type EffRank,
+  type DualRow,
+} from './comp-ranking';
 import { UnofficialMark } from '@/components/UnofficialMark';
 import { useLiveStream, applyResultPatch, mergeLiveRoundRows, type LivePatch, type WsStatus } from '@/hooks/useLiveStream';
 import { useWcaLiveStream, normalizeLiveRound, type WcaLiveRoundUpdate } from '@/hooks/useWcaLiveStream';
@@ -292,112 +310,9 @@ function ResultRecordBadge({ tag, keatoned, iso2, fallback, eventId, isAvg }: {
   return null;
 }
 
-// 盲拧项目:上游不计算平均,需从 attempts 现算并展示 (3BLD 今年起 bo5 → 展示 ao5;4/5BLD 仍 bo3 → 展示 mo3).
-// 三者都按单次排名,平均只作附加列.
-const BLIND_AVG_EVENTS = new Set(['333bf', '444bf', '555bf']);
-function isBlindAvgEvent(eventId: string): boolean { return BLIND_AVG_EVENTS.has(eventId); }
-
-// 按平均排名的赛制:ao5 ('a')、mo3 ('m')、未知 ('').盲拧 bo5/bo3 ('5'/'3') 仍按单次排名.
-function isAvgRankedFormat(f: string): boolean {
-  return f === 'a' || f === 'm' || f === '';
-}
-
-// WCA 平均/均值取整:≥10 分钟取到整秒,否则取到百分秒.
-function roundWcaAvg(cs: number): number {
-  if (cs >= 60000) return Math.round(cs / 100) * 100;
-  return Math.round(cs);
-}
-
-// 从一轮 attempts 算 WCA 平均:5 次有效 → ao5 (去掉最好+最差);3 次 → mo3 (直接均值).
-// 失败次数过多 → DNF (-1);非 3/5 次 → 0.
-function computeWcaAverage(attempts: number[]): number {
-  const counted = attempts.filter(v => v !== 0);
-  const n = counted.length;
-  if (n !== 3 && n !== 5) return 0;
-  const fails = counted.filter(v => v < 0).length;
-  if (n === 5) {
-    if (fails >= 2) return -1;
-    const sorted = [...counted].sort((a, b) => (a < 0 ? Infinity : a) - (b < 0 ? Infinity : b));
-    const mid = sorted.slice(1, 4);
-    return roundWcaAvg(mid.reduce((s, v) => s + v, 0) / mid.length);
-  }
-  if (fails >= 1) return -1;
-  return roundWcaAvg(counted.reduce((s, v) => s + v, 0) / n);
-}
-
-// 展示/排名用的平均值:上游有值用上游,否则现算.
-// 盲拧项目上游本就不给平均,全程现算(百分秒同尺度).
-// 其他平均赛制(如 FMC mo3)若某次 DNF,上游平均给 0 而非 -1 → 漏判,
-// 此时现算只用来补 DNF(-1);正值不回填(避免 FMC 等异尺度误差),仍以上游为准.
-function effectiveAvg(r: LiveResult): number {
-  if (r.a && r.a !== 0) return r.a;
-  if (isMbldEvent(r.e)) return computeMbfMo3(r.v); // 多盲非官方 Mo3
-  if (isBlindAvgEvent(r.e)) return computeWcaAverage(r.v);
-  const computed = computeWcaAverage(r.v);
-  return computed < 0 ? computed : r.a;
-}
-
 function roundKey(e: string, r: string): string { return `${e}:${r}`; }
 
 interface PodiumGroup { ev: EventMeta; rd: RoundMeta; rows: LiveResult[]; }
-
-// 排名/名次用的「有效值」:把已批准的成绩变更覆盖层 (best/average) 叠加到 live 值上,
-// 使名次按订正后的成绩排序。否则订正后变慢的成绩仍挂旧名次 (显示 4.87 却排在 4.78 前)。
-// 按「订正后的值」重排,而非套用变更里的 pos 字段 —— pos 仅对被关注选手存在,按值排才全局自洽。
-type EffRank = (r: LiveResult) => { b: number; a: number };
-function makeEffRank(
-  users: Record<string, User>,
-  changeMap?: Map<string, ResultChange[]>,
-): EffRank {
-  return (r) => {
-    const wcaid = users[String(r.n)]?.wcaid;
-    const { approved } = splitChainByStatus(
-      wcaid ? changeMap?.get(personRoundChangeKey(wcaid, r.e, r.r)) : undefined,
-    );
-    return {
-      b: effectiveFieldValue(approved, 'best', r.b),
-      a: effectiveFieldValue(approved, 'average', effectiveAvg(r)),
-    };
-  };
-}
-
-// WCA 名次比较 (Reg 9f13/9f14):先比排名成绩 (平均赛制按平均、否则按单次),平均并列再比
-// 更好的单次;两者全等才返回 0 (= 并列同名次,Reg 9f15)。live 表 / 领奖台 / 名次计算共用同一口径。
-// eff 给定时按「成绩变更覆盖层」订正后的值排名 (best/average),否则用 live 原值。
-function rankComparator(byAvg: boolean, eff?: EffRank): (x: LiveResult, y: LiveResult) => number {
-  const rankKey = (v: number) => (v > 0 ? v : Infinity);
-  const cmp = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0);
-  const bOf = (r: LiveResult) => (eff ? eff(r).b : r.b);
-  const aOf = (r: LiveResult) => (eff ? eff(r).a : effectiveAvg(r));
-  const att = (r: LiveResult) => (trimEmptyAttempts(r.v).length > 0 ? 1 : 0);
-  return (x, y) => {
-    const primary = byAvg
-      ? cmp(rankKey(aOf(x)), rankKey(aOf(y)))
-      : cmp(rankKey(bOf(x)), rankKey(bOf(y)));
-    if (primary !== 0) return primary;
-    const secondary = cmp(rankKey(bOf(x)), rankKey(bOf(y)));
-    if (secondary !== 0) return secondary;
-    // 都无有效成绩时:全 DNF 的行仍排在一把没打的空行之前(否则靠源顺序,空行会插到 DNF 中间)。
-    return att(y) - att(x);
-  };
-}
-
-// 已排序结果 → 每行竞赛名次 (并列同名次、跳号,Reg 9f15);无成绩 (b===0) → null (显示 '-')。
-function computePlaces(results: LiveResult[], byAvg: boolean, eff?: EffRank): (number | null)[] {
-  const cmpRank = rankComparator(byAvg, eff);
-  const places: (number | null)[] = [];
-  let prevPlace = 0;
-  results.forEach((r, idx) => {
-    if (r.b === 0) { places.push(null); return; }
-    if (idx > 0 && results[idx - 1].b !== 0 && cmpRank(results[idx - 1], r) === 0) {
-      places.push(prevPlace);
-    } else {
-      prevPlace = idx + 1;
-      places.push(prevPlace);
-    }
-  });
-  return places;
-}
 
 // 各项目决赛前三名 — 仅当该项目「决赛已结束」时才出领奖台。
 // 决赛 = 结构上的最后一轮 (ev.rs 末项);只有它 s===1(已结束)才算数,避免:
@@ -428,7 +343,7 @@ function computePodiumGroups(
       const byAvg = isAvgRankedFormat(dp.r1.f);
       const r1res = data.resultsByRound[roundKey(ev.i, dp.r1.i)] || [];
       const r2res = data.resultsByRound[roundKey(ev.i, dp.r2.i)] || [];
-      const dualRows = buildDualRows(r1res, r2res, byAvg).filter(r => r.hasResult);
+      const dualRows = buildDualRows(r1res, r2res, byAvg, eff).filter(r => r.hasResult);
       if (dualRows.length === 0) continue;
       let cut = Math.min(3, dualRows.length);
       while (cut < dualRows.length && dualRows[cut].place === dualRows[cut - 1].place) cut++;
@@ -593,78 +508,14 @@ function dualPairFor(
   return null;
 }
 
-// 两个成绩按赛制比较:返回 <0 表示 a 更好。avg 赛制比平均 (并列比单次),否则比单次。
-function compareDualResults(a: LiveResult, b: LiveResult, byAvg: boolean): number {
-  const k = (v: number) => (v > 0 ? v : Infinity);
-  const pa = byAvg ? k(effectiveAvg(a)) : k(a.b);
-  const pb = byAvg ? k(effectiveAvg(b)) : k(b.b);
-  if (pa !== pb) return pa - pb;
-  const sa = k(a.b); const sb = k(b.b);
-  if (sa === sb) return 0; // 单次相同 / 两边都无效 (避免 Infinity-Infinity=NaN 破坏排序)
-  return sa - sb; // 平均并列 → 看更好那轮的单次
-}
-
-interface DualRow {
-  n: number;
-  r1: LiveResult | null;
-  r2: LiveResult | null;
-  better: LiveResult;
-  betterRound: 1 | 2;
-  place: number;      // 竞赛名次 (并列同名次)
-  hasResult: boolean; // 至少一轮有有效成绩
-  attempted: boolean; // 至少动过一把 (含 DNF);全空 = 报了名没出场,排在 DNF 行之后
-}
-
-// 两轮成绩按选手合并 → 取更好的排名,算竞赛名次 (并列同名次,跳号)。
-function buildDualRows(r1res: LiveResult[], r2res: LiveResult[], byAvg: boolean): DualRow[] {
-  const byNum = new Map<number, { r1: LiveResult | null; r2: LiveResult | null }>();
-  for (const r of r1res) {
-    const e = byNum.get(r.n) || { r1: null, r2: null };
-    e.r1 = r; byNum.set(r.n, e);
-  }
-  for (const r of r2res) {
-    const e = byNum.get(r.n) || { r1: null, r2: null };
-    e.r2 = r; byNum.set(r.n, e);
-  }
-  const ranked: Omit<DualRow, 'place'>[] = [];
-  for (const [n, pair] of byNum) {
-    const { r1, r2 } = pair;
-    let better: LiveResult; let betterRound: 1 | 2;
-    if (r1 && r2) {
-      if (compareDualResults(r1, r2, byAvg) <= 0) { better = r1; betterRound = 1; }
-      else { better = r2; betterRound = 2; }
-    } else if (r1) { better = r1; betterRound = 1; }
-    else { better = r2 as LiveResult; betterRound = 2; }
-    const hasResult = better.b > 0 || effectiveAvg(better) > 0;
-    const attempted = trimEmptyAttempts(r1?.v ?? []).length > 0 || trimEmptyAttempts(r2?.v ?? []).length > 0;
-    ranked.push({ n, r1, r2, better, betterRound, hasResult, attempted });
-  }
-  ranked.sort((a, b) => {
-    const c = compareDualResults(a.better, b.better, byAvg);
-    if (c !== 0) return c;
-    // 无有效成绩的行彼此都"相等",此时全 DNF 的行仍排在一把没打的空行之前。
-    if (a.attempted !== b.attempted) return a.attempted ? -1 : 1;
-    return a.n - b.n;
-  });
-  const out: DualRow[] = [];
-  let prev: LiveResult | null = null;
-  let prevPlace = 0;
-  ranked.forEach((row, i) => {
-    let place: number;
-    if (prev && compareDualResults(prev, row.better, byAvg) === 0) place = prevPlace;
-    else { place = i + 1; prevPlace = place; prev = row.better; }
-    out.push({ ...row, place });
-  });
-  return out;
-}
-
 // 双轮后晋级集合:下一轮 (rs[2]) 已出成绩 → 用其选手;否则取合并榜 top-N
 // (并列带入);无下一轮 (双轮即末轮) → 颁奖前 3。
 function dualAdvancers(
   ev: EventMeta,
-  rows: DualRow[],
+  rows: DualRow<LiveResult>[],
   resultsByRound: Record<string, LiveResult[]>,
   byAvg: boolean,
+  eff?: EffRank<LiveResult>,
 ): Set<number> {
   const valid = rows.filter(r => r.hasResult);
   const topN = (n: number): Set<number> => {
@@ -674,7 +525,7 @@ function dualAdvancers(
     const cutoff = valid[limit - 1].better;
     for (let i = 0; i < valid.length; i++) {
       if (i < limit) out.add(valid[i].n);
-      else if (compareDualResults(valid[i].better, cutoff, byAvg) === 0) out.add(valid[i].n);
+      else if (compareDualResults(valid[i].better, cutoff, byAvg, eff) === 0) out.add(valid[i].n);
       else break;
     }
     return out;
@@ -789,7 +640,7 @@ export default function CompDetailPage() {
   const [resultPath, setResultPath] = useState<ReturnType<typeof parseCompResultPath>>(null);
   useEffect(() => {
     const m = window.location.pathname.match(/\/comp\/([^/?#]+)/);
-    setRawSlug(m ? decodeURIComponent(m[1]) : '');
+    setRawSlug(m ? safeDecodeURIComponent(m[1]) : '');
     setResultPath(parseCompResultPath(window.location.pathname));
   }, [pathname]);
   if (!rawSlug) return <ClientLoadStatus />;
@@ -1570,54 +1421,44 @@ function Competition({ rawSlug, pathname, resultPath }: {
     return rd ? { ev, rd } : null;
   }, [data, eventParam, roundParam]);
 
-  const filteredResults = useMemo(() => {
+  const allRoundResults = useMemo(() => {
     if (!data || !currentRound) return [];
     const key = roundKey(currentRound.ev.i, currentRound.rd.i);
     const all = data.resultsByRound[key] || [];
-    let arr = all;
+    return all.slice().sort(rankComparator(isAvgRankedFormat(currentRound.rd.f), makeEffRank(data.users, changeMap)));
+  }, [data, currentRound, changeMap]);
+
+  const filteredResults = useMemo(() => {
+    if (!data || !currentRound) return [];
     if (filterParam !== 'all') {
       const members = data.membersByFilter?.[filterParam as keyof MembersByFilter];
       if (members) {
         const set = new Set(members);
-        arr = all.filter(r => set.has(r.n));
+        return allRoundResults.filter(r => set.has(r.n));
       }
     }
-    return arr.slice().sort(rankComparator(isAvgRankedFormat(currentRound.rd.f), makeEffRank(data.users, changeMap)));
-  }, [data, currentRound, filterParam, changeMap]);
+    return allRoundResults;
+  }, [data, currentRound, filterParam, allRoundResults]);
 
   const advancers = useMemo(() => {
     if (!data || !currentRound) return new Set<number>();
     const rs = currentRound.ev.rs;
     const idx = rs.findIndex(r => r.i === currentRound.rd.i);
     if (idx < 0) return new Set<number>();
-    const f = currentRound.rd.f;
-    const byAvg = isAvgRankedFormat(f);
-    const keyOf = (r: LiveResult) => byAvg ? `${effectiveAvg(r)}|${r.b}` : `${r.b}`;
-    const topN = (n: number): Set<number> => {
-      const out = new Set<number>();
-      const valid = filteredResults.filter(r => r.b > 0);
-      if (valid.length === 0) return out;
-      const limit = Math.min(n, valid.length);
-      const cutoffKey = keyOf(valid[limit - 1]);
-      for (let i = 0; i < valid.length; i++) {
-        if (i < limit) out.add(valid[i].n);
-        else if (keyOf(valid[i]) === cutoffKey) out.add(valid[i].n);
-        else break;
-      }
-      return out;
-    };
-    if (idx >= rs.length - 1) return topN(3);
-    const set = new Set<number>();
+    const nextEntrants = new Set<number>();
     for (let i = idx + 1; i < rs.length; i++) {
       const key = roundKey(currentRound.ev.i, rs[i].i);
-      for (const r of data.resultsByRound[key] || []) set.add(r.n);
+      for (const r of data.resultsByRound[key] || []) nextEntrants.add(r.n);
     }
-    if (set.size > 0) return set;
-    // n is this round's advancement quota, not the next round's entrant count.
-    const advanceCount = currentRound.rd.n ?? 0;
-    if (advanceCount > 0) return topN(advanceCount);
-    return set;
-  }, [data, currentRound, filteredResults]);
+    return computeOverallAdvancers(
+      allRoundResults,
+      currentRound.rd.f,
+      nextEntrants,
+      idx >= rs.length - 1,
+      currentRound.rd.n ?? 0,
+      makeEffRank(data.users, changeMap),
+    );
+  }, [data, currentRound, allRoundResults, changeMap]);
 
   // 双轮赛制:当前项目的双轮对 (前两轮) + 当前轮是否属于双轮 + 合并开关。
   // 上游会为尚未开始的第二轮预建全 0 选手行,这些行不算已有成绩。
@@ -1929,7 +1770,7 @@ function Competition({ rawSlug, pathname, resultPath }: {
     // 双轮 + 合并视图:第一轮和第二轮渲染同一张合并表 → 合为一个循环档(用第一轮代表),
     // 且整个事件的轮次都进循环(含尚无成绩的决赛),让点图标能从合并视图直达决赛,
     // 而不是在两张相同的合并表之间空转。非双轮 / 未合并时维持原行为(只循环有成绩的轮)。
-    const dp = showCombined ? dualPairFor(ev, data.resultsByRound, compYear) : null;
+    const dp = showCombined ? dualPairFor(ev, data.resultsByRound, compYear, authoritativeDual ?? undefined) : null;
     let cycleRounds: RoundMeta[];
     if (dp) {
       cycleRounds = ev.rs.filter(rd => rd.i !== dp.r2.i);
@@ -2263,36 +2104,34 @@ function Competition({ rawSlug, pathname, resultPath }: {
                 en: 'This link cannot uniquely identify a competitor. Select a competitor from the results.',
               })}</p>
             )}
-            {(!isWca || hasMyResults || !showCombined) && (
-              <div className="comp-selectors comp-result-controls">
-                {!showCombined && <SearchInput
-                  value={resultSearch}
-                  onChange={value => void setResultSearch(value)}
-                  placeholder={tr({ zh: '搜索选手 / WCA ID', en: 'Search person / WCA ID' })}
-                  ariaLabel={tr({ zh: '搜索选手 / WCA ID', en: 'Search person / WCA ID' })}
-                />}
-                {!isWca && <select
-                  className="comp-select comp-filter-select"
-                  value={filterParam}
-                  onChange={e => onChangeFilter(e.target.value)}
+            <div className="comp-selectors comp-result-controls">
+              <SearchInput
+                value={resultSearch}
+                onChange={value => void setResultSearch(value)}
+                placeholder={tr({ zh: '搜索选手 / WCA ID', en: 'Search person / WCA ID' })}
+                ariaLabel={tr({ zh: '搜索选手 / WCA ID', en: 'Search person / WCA ID' })}
+              />
+              {!isWca && <select
+                className="comp-select comp-filter-select"
+                value={filterParam}
+                onChange={e => onChangeFilter(e.target.value)}
+              >
+                {filterOptions.map(f => (
+                  <option key={f.value} value={f.value}>{(isZh ? f.labelZh : f.labelEn)}</option>
+                ))}
+              </select>}
+              {hasMyResults && (
+                <button
+                  type="button"
+                  className="comp-select"
+                  onClick={() => setModal({ kind: 'mine' })}
+                  aria-haspopup="dialog"
+                  aria-label={tr({ zh: '我的成绩', en: 'My results' })}
                 >
-                  {filterOptions.map(f => (
-                    <option key={f.value} value={f.value}>{(isZh ? f.labelZh : f.labelEn)}</option>
-                  ))}
-                </select>}
-                {hasMyResults && (
-                  <button
-                    type="button"
-                    className="comp-select"
-                    onClick={() => setModal({ kind: 'mine' })}
-                    aria-haspopup="dialog"
-                    aria-label={tr({ zh: '我的成绩', en: 'My results' })}
-                  >
-                    {tr({ zh: '我', en: 'Me' })}
-                  </button>
-                )}
-              </div>
-            )}
+                  {tr({ zh: '我', en: 'Me' })}
+                </button>
+              )}
+            </div>
 
             {showCombined && dualPair && currentRound ? (
               <CombinedDualRoundsTable
@@ -2300,9 +2139,11 @@ function Competition({ rawSlug, pathname, resultPath }: {
                 ev={currentRound.ev}
                 r1={dualPair.r1}
                 r2={dualPair.r2}
+                search={resultSearch}
                 isZh={isZh}
                 pbMap={pbMap}
                 compIso2={compFlagIso2(slug)}
+                changeMap={changeMap}
                 memberSet={filterMemberSet}
                 onClickCuber={n => setModal({ kind: 'all', number: n })}
               />
@@ -3395,28 +3236,42 @@ interface CombinedDualRoundsTableProps {
   ev: EventMeta;
   r1: RoundMeta;
   r2: RoundMeta;
+  search?: string;
   isZh: boolean;
   pbMap: Record<string, PbByEvent | null>;
   compIso2?: string;
+  changeMap?: Map<string, ResultChange[]>;
   memberSet: Set<number> | null;
   onClickCuber: (number: number) => void;
 }
 
 // 双轮合并榜:每位选手两行 (按轮次顺序),名次按两轮更好的成绩 (Reg 9v4),更好那轮高亮、
 // 另一轮淡灰。复用 ResultsTable 的列结构/记录标志/成绩格式化。
-function CombinedDualRoundsTable({ data, ev, r1, r2, isZh, pbMap, compIso2, memberSet, onClickCuber }: CombinedDualRoundsTableProps) {
+function CombinedDualRoundsTable({ data, ev, r1, r2, search = '', isZh, pbMap, compIso2, changeMap, memberSet, onClickCuber }: CombinedDualRoundsTableProps) {
   const byAvg = isAvgRankedFormat(r1.f);
-  const showAvg = byAvg || isBlindAvgEvent(ev.i);
+  const showAvg = shouldShowRoundAverage(ev.i, r1.f);
   const singleFirst = !byAvg;
   const r1res = data.resultsByRound[roundKey(ev.i, r1.i)] || [];
   const r2res = data.resultsByRound[roundKey(ev.i, r2.i)] || [];
+  const eff = useMemo(() => makeEffRank<User, LiveResult>(data.users, changeMap), [data.users, changeMap]);
+  const allRows = useMemo(
+    () => buildDualRows(r1res, r2res, byAvg, eff),
+    [r1res, r2res, byAvg, eff],
+  );
   const rows = useMemo(() => {
-    const filt = (arr: LiveResult[]) => (memberSet ? arr.filter(r => memberSet.has(r.n)) : arr);
-    return buildDualRows(filt(r1res), filt(r2res), byAvg);
-  }, [r1res, r2res, byAvg, memberSet]);
+    const base = memberSet
+      ? buildDualRows(r1res.filter(r => memberSet.has(r.n)), r2res.filter(r => memberSet.has(r.n)), byAvg, eff)
+      : allRows;
+    const query = search.trim().toLowerCase();
+    if (!query) return base;
+    return base.filter(row => {
+      const user = data.users[String(row.n)];
+      return `${user?.name ?? ''} ${user?.wcaid ?? ''} ${row.n}`.toLowerCase().includes(query);
+    });
+  }, [allRows, r1res, r2res, byAvg, eff, memberSet, search, data.users]);
   const advancers = useMemo(
-    () => dualAdvancers(ev, rows, data.resultsByRound, byAvg),
-    [ev, rows, data.resultsByRound, byAvg],
+    () => dualAdvancers(ev, allRows, data.resultsByRound, byAvg, eff),
+    [ev, allRows, data.resultsByRound, byAvg, eff],
   );
 
   const formatAttempts = formatAttemptCount(r1.f);
@@ -3461,10 +3316,12 @@ function CombinedDualRoundsTable({ data, ev, r1, r2, isZh, pbMap, compIso2, memb
             const pb = pbMap[u.wcaid];
             return subRows.map((sr, si) => {
               const isBetter = sr.roundNo === row.betterRound;
-              const { singleRank, averageRank } = classifyPr(sr.res, pb);
+              const { chain, best: effBest, average: effAvg, attempts: effAttemptsFull } =
+                resolveEffectiveRoundValues(sr.res, u.wcaid, changeMap);
+              const { singleRank, averageRank } = classifyPr({ ...sr.res, b: effBest, a: effAvg }, pb);
               const singleBadge = prBadgeFor(singleRank);
               const averageBadge = prBadgeFor(averageRank);
-              const atts = trimEmptyAttempts(sr.res.v);
+              const atts = trimEmptyAttempts(effAttemptsFull);
               const trCls = [
                 advanced ? 'row-advanced' : '',
                 idx % 2 === 1 ? 'row-odd' : '',
@@ -3474,7 +3331,8 @@ function CombinedDualRoundsTable({ data, ev, r1, r2, isZh, pbMap, compIso2, memb
               const avgCell = showAvg ? (
                 <td key="avg" className={`td-avg${!singleFirst ? ' is-rank-col' : ''}`}>
                   <span className="record-num-cell">
-                    {formatLive(effectiveAvg(sr.res), ev.i, true)}
+                    <ResultChangeChain oldValues={changeChainOldValues(chain, 'average')} eventId={ev.i} kind="average" note={chain[chain.length - 1]?.note} />
+                    {formatLive(effAvg, ev.i, true)}
                     <ResultRecordBadge tag={String(sr.res.ar || '')} keatoned={sr.res.ak} iso2={regionToIso2(u.region)} fallback={averageBadge} eventId={ev.i} isAvg />
 
                   </span>
@@ -3483,7 +3341,8 @@ function CombinedDualRoundsTable({ data, ev, r1, r2, isZh, pbMap, compIso2, memb
               const bestCell = (
                 <td key="best" className={`td-best${singleFirst ? ' is-rank-col' : ''}`}>
                   <span className="record-num-cell">
-                    {formatLive(sr.res.b, ev.i, false)}
+                    <ResultChangeChain oldValues={changeChainOldValues(chain, 'best')} eventId={ev.i} kind="single" note={chain[chain.length - 1]?.note} />
+                    {formatLive(effBest, ev.i, false)}
                     <ResultRecordBadge tag={sr.res.sr} keatoned={sr.res.sk} iso2={regionToIso2(u.region)} fallback={singleBadge} eventId={ev.i} isAvg={false} />
 
                   </span>
@@ -3519,8 +3378,9 @@ function CombinedDualRoundsTable({ data, ev, r1, r2, isZh, pbMap, compIso2, memb
             });
           })}
           {rows.length === 0 && (
-            <tr><td colSpan={fixedCols + attemptCount} className="comp-empty">{tr({ zh: '此轮暂无成绩', en: 'No results yet'
-            })}</td></tr>
+            <tr><td colSpan={fixedCols + attemptCount} className="comp-empty">{search.trim()
+              ? tr({ zh: '没有匹配的选手', en: 'No matching competitors' })
+              : tr({ zh: '此轮暂无成绩', en: 'No results yet' })}</td></tr>
           )}
         </tbody>
       </table>
@@ -3536,8 +3396,10 @@ function CuberNameLink({ u, isZh }: { u: User; isZh: boolean }) {
     flag={<><Flag iso2={regionToIso2(u.region)} spanClassName="country-flag" imgClassName="country-flag-ct" />{' '}</>} />;
 }
 
-// 单项目预排名顺序 → 每个选手在该项目里的名次 (1-based) + 参赛人数. 名次和复用此函数:
-// 排序口径与单项预排名一致 (盲拧/bo 看单次, 否则看平均), 无成绩的报名选手仍按 Infinity 落到末尾.
+const PSYCH_WINDOW_SIZE = 40;
+
+// 单项目预排名顺序 → 每个选手在该项目里的名次 (1-based, 并列/无PB同享竞技名次) + 参赛人数.
+// 名次和复用此函数:排序口径与单项预排名一致 (盲拧/bo 看单次, 否则看平均), 无成绩的报名选手按 Infinity 并列末尾.
 function rankEventPsych(
   data: CompData,
   eventId: string,
@@ -3555,23 +3417,12 @@ function rankEventPsych(
   const ev = data.events.find(e => e.i === eventId);
   const fmt = ev?.rs[ev.rs.length - 1]?.f ?? '';
   const singleRanked = isBlindAvgEvent(eventId) || !isAvgRankedFormat(fmt);
-  const rankKey = (v: number | undefined) => (v && v > 0 ? v : Infinity);
-  const cmp = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0);
   const arr = [...numbers].map(n => {
     const u = data.users[String(n)];
     const pb = u?.wcaid ? pbMap[u.wcaid] : null;
     return { n, single: pb?.[eventId]?.single?.best, average: pb?.[eventId]?.average?.best };
   });
-  arr.sort((x, y) => {
-    if (singleRanked) {
-      const s = cmp(rankKey(x.single), rankKey(y.single));
-      return s !== 0 ? s : cmp(rankKey(x.average), rankKey(y.average));
-    }
-    const a = cmp(rankKey(x.average), rankKey(y.average));
-    return a !== 0 ? a : cmp(rankKey(x.single), rankKey(y.single));
-  });
-  const rankOf = new Map<number, number>();
-  arr.forEach((x, i) => rankOf.set(x.n, i + 1));
+  const rankOf = computePsychTieRanks(arr, singleRanked);
   return { rankOf, participants: arr.length };
 }
 
@@ -3727,6 +3578,42 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
   }, [psychRows, sort]);
 
   if (eventIds.length >= 2) {
+    let prevSorPos = 0;
+    const positionedSor = sorRows.map((row, idx) => {
+      const position = idx > 0 && row.total === sorRows[idx - 1].total ? prevSorPos : idx + 1;
+      prevSorPos = position;
+      return { ...row, position };
+    }).filter(row => matchesTeam(row.u));
+    const sorCols = eventIds.length + 3;
+    const sorWindowed = positionedSor.length > 80;
+    const renderSorRows = (start: number, end: number) => positionedSor.slice(start, end).map((row, offset) => {
+      const idx = start + offset;
+      return (
+        <tr
+          key={row.n}
+          className={`${idx % 2 === 1 ? 'row-odd' : ''} comp-row-clickable`}
+          onClick={() => onRowClick(row.u)}
+        >
+          <td className="td-place">{row.position}</td>
+          <td className="td-person">
+            <CuberNameLink u={row.u} isZh={isZh} />
+          </td>
+          {row.ranks.map((r, j) => (
+            <td
+              key={eventIds[j]}
+              className={`comp-sor-evcell${r.missing ? ' is-missing' : r.rank <= 3 ? ` podium-${r.rank}` : ''}`}
+              title={r.missing
+                ? tr({
+                    zh: `未报名 ${eventDisplayName(eventIds[j]!, true)}，按「参赛人数+1」= ${r.rank} 计入`,
+                    en: `Not registered for ${eventDisplayName(eventIds[j]!, false)} — counted as participants+1 = ${r.rank}`,
+                  })
+                : undefined}
+            >{r.missing ? `(${r.rank})` : r.rank}</td>
+          ))}
+          <td className="comp-sor-total-col">{row.total}</td>
+        </tr>
+      );
+    });
     return (
       <>
       <div className="comp-selectors">{teamSelector}</div>
@@ -3738,53 +3625,111 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
               <th className="th-person wca-person-column">{tr({ zh: '选手', en: 'Person'
             })}</th>
               {eventIds.map(e => (
-                <th key={e} className="comp-sor-evcol"><EventIcon event={e} className="comp-sor-evicon" /></th>
+                <th key={e} className="comp-sor-evcol"><EventIcon event={e} className="comp-sor-evicon" title={eventDisplayName(e, isZh)} /></th>
               ))}
               <th className="comp-sor-total-col">
                 {tr({ zh: '名次和', en: 'Total' })}
                 <InfoTooltip
-                  content={tr({ zh: '把所选项目的预排名名次相加(数字越小越靠前)。\n灰色斜体的「(数字)」表示该选手没报这项,按该项「参赛人数+1」(比最后一名再差一名)计入。', en: 'Psych-sheet positions across the selected events added up (lower is better).\nA grey italic "(n)" means the cuber isn’t registered for that event, counted as that event’s "participants + 1" (one worse than last).'
+                  content={tr({ zh: '把所选项目的预排名名次相加(数字越小越靠前)。\n灰色斜体的「(数字)」表示该选手没报这项,按该项「参赛人数+1」(比最后一名再差一名)计入。', en: 'Psych-sheet positions across the selected events added up (lower is better).\nA grey italic "(n)" means the cuber isn\'t registered for that event, counted as that event\'s "participants + 1" (one worse than last).'
                 })}
                 />
               </th>
             </tr>
           </thead>
-          <tbody>
-            {sorRows.map((row, idx) => ({ ...row, position: idx + 1 })).filter(row => matchesTeam(row.u)).map((row, idx) => (
-              <tr
-                key={row.n}
-                className={`${idx % 2 === 1 ? 'row-odd' : ''} comp-row-clickable`}
-                onClick={() => onRowClick(row.u)}
-              >
-                <td className="td-place">{row.position}</td>
-                <td className="td-person">
-                  <CuberNameLink u={row.u} isZh={isZh} />
-                </td>
-                {row.ranks.map((r, j) => (
-                  <td
-                    key={eventIds[j]}
-                    className={`comp-sor-evcell${r.missing ? ' is-missing' : r.rank <= 3 ? ` podium-${r.rank}` : ''}`}
-                    title={r.missing
-                      ? ((isZh ? `未报名 ${eventDisplayName(eventIds[j]!, true)},按「参赛人数+1」= ${r.rank} 计入` : `Not registered for ${eventDisplayName(eventIds[j]!, false)} — counted as participants+1 = ${r.rank}`))
-                      : undefined}
-                  >{r.missing ? `(${r.rank})` : r.rank}</td>
-                ))}
-                <td className="comp-sor-total-col">{row.total}</td>
-              </tr>
-            ))}
-            {!sorRows.some(row => matchesTeam(row.u)) && (
-              <tr><td colSpan={eventIds.length + 3} className="comp-empty">{tr({ zh: '暂无数据', en: 'No data'
-            })}</td></tr>
-            )}
-          </tbody>
+          {sorWindowed ? Array.from({ length: Math.ceil(positionedSor.length / PSYCH_WINDOW_SIZE) }, (_, group) => {
+            const start = group * PSYCH_WINDOW_SIZE;
+            return (
+              <ResultsTableWindow
+                key={`sor|${eventIds.join(',')}|${teamFilter}|${group}`}
+                count={Math.min(PSYCH_WINDOW_SIZE, positionedSor.length - start)}
+                columns={sorCols}
+                initial={group < 2}
+                renderRows={() => renderSorRows(start, start + PSYCH_WINDOW_SIZE)}
+              />
+            );
+          }) : (
+            <tbody>
+              {renderSorRows(0, positionedSor.length)}
+              {positionedSor.length === 0 && (
+                <tr><td colSpan={sorCols} className="comp-empty">{tr({ zh: '暂无数据', en: 'No data'
+              })}</td></tr>
+              )}
+            </tbody>
+          )}
         </table>
       </div>
       </>
     );
   }
 
-  // 预排名名次按选手号索引:点列头排序打散后,名次列仍显示预排名位次(而非当前行号)。
-  const rankByN = new Map<number, number>(psychRows.map((r, i) => [r.n, i + 1]));
+  // 预排名名次按选手号索引(含并列与无 PB 新人同享名次):点列头排序打散后,名次列仍显示预排名位次。
+  const rankByN = computePsychTieRanks(psychRows, singleRanked);
+  const filteredPsychRows = displayRows.filter(row => matchesTeam(row.u));
+  const psychWindowed = filteredPsychRows.length > 80;
+  const renderPsychRows = (start: number, end: number) => filteredPsychRows.slice(start, end).map((row, offset) => {
+    const idx = start + offset;
+    const isOdd = idx % 2 === 1;
+    return (
+      <tr
+        key={row.n}
+        className={`${isOdd ? 'row-odd' : ''} comp-row-clickable`}
+        onClick={() => onRowClick(row.u)}
+      >
+        <td className="td-place">{rankByN.get(row.n) ?? idx + 1}</td>
+        <td className="td-person">
+          <CuberNameLink u={row.u} isZh={isZh} />
+        </td>
+        {(() => {
+          const avgCell = (
+            <td key="avg" className={`td-avg${!singleRanked ? ' is-rank-col' : ''}`}>
+              {row.average ? (
+                <span className="record-num-cell">
+                  {formatWcaResult(row.average, eventId, 'average')}
+                  <RecordBadge record={row.averageTag || 'PR'} variant="inline" iso2={regionToIso2(row.u.region)} />
+                </span>
+              ) : '—'}
+            </td>
+          );
+          const singleCell = (
+            <td key="single" className={`td-best${singleRanked ? ' is-rank-col' : ''}`}>
+              {row.single ? (
+                <span className="record-num-cell">
+                  {formatWcaResult(row.single, eventId, 'single')}
+                  <RecordBadge record={row.singleTag || 'PR'} variant="inline" iso2={regionToIso2(row.u.region)} />
+                </span>
+              ) : '—'}
+            </td>
+          );
+          return singleRanked ? [singleCell, avgCell] : [avgCell, singleCell];
+        })()}
+      </tr>
+    );
+  });
+
+  const filteredRosterRows = rosterRows.filter(matchesTeam);
+  const rosterWindowed = filteredRosterRows.length > 80;
+  const renderRosterRows = (start: number, end: number) => filteredRosterRows.slice(start, end).map((u, offset) => {
+    const idx = start + offset;
+    const isOdd = idx % 2 === 1;
+    const evs = userEvents.get(u.number) ?? [];
+    return (
+      <tr
+        key={u.number}
+        className={`${isOdd ? 'row-odd' : ''} comp-row-clickable`}
+        onClick={() => onRowClick(u)}
+      >
+        <td className="td-place">{idx + 1}</td>
+        <td className="td-person">
+          <CuberNameLink u={u} isZh={isZh} />
+        </td>
+        <td className="comp-roster-events">
+          {evs.map(e => (
+            <EventIcon key={e} event={e} className="comp-roster-event" title={eventDisplayName(e, isZh)} />
+          ))}
+        </td>
+      </tr>
+    );
+  });
 
   return (
     <>
@@ -3813,50 +3758,26 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
                 })()}
               </tr>
             </thead>
-            <tbody>
-              {displayRows.filter(row => matchesTeam(row.u)).map((row, idx) => {
-                const isOdd = idx % 2 === 1;
-                return (
-                  <tr
-                    key={row.n}
-                    className={`${isOdd ? 'row-odd' : ''} comp-row-clickable`}
-                    onClick={() => onRowClick(row.u)}
-                  >
-                    <td className="td-place">{rankByN.get(row.n) ?? idx + 1}</td>
-                    <td className="td-person">
-                      <CuberNameLink u={row.u} isZh={isZh} />
-                    </td>
-                    {(() => {
-                      const avgCell = (
-                        <td key="avg" className={`td-avg${!singleRanked ? ' is-rank-col' : ''}`}>
-                          {row.average ? (
-                            <span className="record-num-cell">
-                              {formatWcaResult(row.average, eventId, 'average')}
-                              <RecordBadge record={row.averageTag || 'PR'} variant="inline" iso2={regionToIso2(row.u.region)} />
-                            </span>
-                          ) : '—'}
-                        </td>
-                      );
-                      const singleCell = (
-                        <td key="single" className={`td-best${singleRanked ? ' is-rank-col' : ''}`}>
-                          {row.single ? (
-                            <span className="record-num-cell">
-                              {formatWcaResult(row.single, eventId, 'single')}
-                              <RecordBadge record={row.singleTag || 'PR'} variant="inline" iso2={regionToIso2(row.u.region)} />
-                            </span>
-                          ) : '—'}
-                        </td>
-                      );
-                      return singleRanked ? [singleCell, avgCell] : [avgCell, singleCell];
-                    })()}
-                  </tr>
-                );
-              })}
-              {!psychRows.some(row => matchesTeam(row.u)) && (
-                <tr><td colSpan={4} className="comp-empty">{tr({ zh: '暂无数据', en: 'No data'
-                })}</td></tr>
-              )}
-            </tbody>
+            {psychWindowed ? Array.from({ length: Math.ceil(filteredPsychRows.length / PSYCH_WINDOW_SIZE) }, (_, group) => {
+              const start = group * PSYCH_WINDOW_SIZE;
+              return (
+                <ResultsTableWindow
+                  key={`psych|${eventId}|${teamFilter}|${sort.key}|${sort.dir}|${group}`}
+                  count={Math.min(PSYCH_WINDOW_SIZE, filteredPsychRows.length - start)}
+                  columns={4}
+                  initial={group < 2}
+                  renderRows={() => renderPsychRows(start, start + PSYCH_WINDOW_SIZE)}
+                />
+              );
+            }) : (
+              <tbody>
+                {renderPsychRows(0, filteredPsychRows.length)}
+                {filteredPsychRows.length === 0 && (
+                  <tr><td colSpan={4} className="comp-empty">{tr({ zh: '暂无数据', en: 'No data'
+                  })}</td></tr>
+                )}
+              </tbody>
+            )}
           </>
         ) : (
           <>
@@ -3869,33 +3790,26 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
                 })}</th>
               </tr>
             </thead>
-            <tbody>
-              {rosterRows.filter(matchesTeam).map((u, idx) => {
-                const isOdd = idx % 2 === 1;
-                const evs = userEvents.get(u.number) ?? [];
-                return (
-                  <tr
-                    key={u.number}
-                    className={`${isOdd ? 'row-odd' : ''} comp-row-clickable`}
-                    onClick={() => onRowClick(u)}
-                  >
-                    <td className="td-place">{idx + 1}</td>
-                    <td className="td-person">
-                      <CuberNameLink u={u} isZh={isZh} />
-                    </td>
-                    <td className="comp-roster-events">
-                      {evs.map(e => (
-                        <EventIcon key={e} event={e} className="comp-roster-event" title={e} />
-                      ))}
-                    </td>
-                  </tr>
-                );
-              })}
-              {!rosterRows.some(matchesTeam) && (
-                <tr><td colSpan={3} className="comp-empty">{tr({ zh: '暂无数据', en: 'No data'
-                })}</td></tr>
-              )}
-            </tbody>
+            {rosterWindowed ? Array.from({ length: Math.ceil(filteredRosterRows.length / PSYCH_WINDOW_SIZE) }, (_, group) => {
+              const start = group * PSYCH_WINDOW_SIZE;
+              return (
+                <ResultsTableWindow
+                  key={`roster|${teamFilter}|${group}`}
+                  count={Math.min(PSYCH_WINDOW_SIZE, filteredRosterRows.length - start)}
+                  columns={3}
+                  initial={group < 2}
+                  renderRows={() => renderRosterRows(start, start + PSYCH_WINDOW_SIZE)}
+                />
+              );
+            }) : (
+              <tbody>
+                {renderRosterRows(0, filteredRosterRows.length)}
+                {filteredRosterRows.length === 0 && (
+                  <tr><td colSpan={3} className="comp-empty">{tr({ zh: '暂无数据', en: 'No data'
+                  })}</td></tr>
+                )}
+              </tbody>
+            )}
           </>
         )}
       </table>
@@ -4096,20 +4010,14 @@ function CuberModal({ number, data, isZh, pbMap, changeMap, personal = false, lo
                   <tbody>
                     {g.entries.map(en => {
                       const { result } = en;
-                      const isAverageFormat = isAvgRankedFormat(en.rd.f) || isBlindAvgEvent(en.ev.i);
-                      const showAvg = isAverageFormat || (isMbldEvent(en.ev.i) && en.rd.f === '3'); // 多盲 Bo3 非官方 Mo3
+                      const showAvg = shouldShowRoundAverage(en.ev.i, en.rd.f);
                       const { singleRank, averageRank } = classifyPr(result, pb);
                       const singleBadge = prBadgeFor(singleRank);
                       const averageBadge = prBadgeFor(averageRank);
                       const arr = data.resultsByRound[roundKey(en.ev.i, en.rd.i)] || [];
-                      // 名次与成绩表同口径:按成绩变更覆盖层订正后的值重排再取竞赛名次。
-                      const rankEff = makeEffRank(data.users, changeMap);
-                      const rankedArr = arr.slice().sort(rankComparator(isAverageFormat, rankEff));
+                      // 名次与成绩表同口径:按赛制(盲拧 bo3/bo5 按单次)及成绩变更覆盖层订正后的值重排再取竞赛名次。
                       const atts = trimEmptyAttempts(result.v);
-                      const rIdx = rankedArr.findIndex(rr => rr.n === number);
-                      const place = rIdx >= 0 && result.b !== 0
-                        ? (computePlaces(rankedArr, isAverageFormat, rankEff)[rIdx] ?? '-')
-                        : '-';
+                      const place = computeRoundPlaceForCompetitor(arr, number, en.rd.f, data.users, changeMap) ?? '-';
                       return (
                         <tr
                           key={`${en.ev.i}:${en.rd.i}`}
@@ -4199,8 +4107,9 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
     const result = arr.find(rr => rr.n === number);
     if (!u || !ev || !rd || !result) return;
 
+    const { best: effBest, average: effAvg } = resolveEffectiveRoundValues(result, u.wcaid, changeMap);
     const pb = pbMap[u.wcaid];
-    const { singleRank, averageRank } = classifyPr(result, pb);
+    const { singleRank, averageRank } = classifyPr({ ...result, b: effBest, a: effAvg }, pb);
     const singleTagForCopy = result.sr ? String(result.sr) : (singleRank ? 'PR' : '');
     const avgTagForCopy = result.ar ? String(result.ar) : (averageRank ? 'PR' : '');
 
@@ -4212,19 +4121,19 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
     const events: Array<Record<string, unknown>> = [];
     const newcomerSource = (type: 'single' | 'average') => data.newcomerRecords?.find(record =>
       record.eventId === eventId && record.roundId === roundId && record.personNumber === number
-      && record.type === type && record.value === (type === 'single' ? result.b : result.a))?.source;
-    if (singleTagForCopy && result.b > 0) {
+      && record.type === type && record.value === (type === 'single' ? effBest : effAvg))?.source;
+    if (singleTagForCopy && effBest > 0) {
       events.push({
-        tag: singleTagForCopy, rec_type: 'single', attempt_result: result.b,
+        tag: singleTagForCopy, rec_type: 'single', attempt_result: effBest,
         newcomer_source: singleTagForCopy === 'NWR' ? newcomerSource('single') : undefined,
         event_id: result.e, person_name: u.name, person_iso2: personIso2,
         comp_name: compNameZh, comp_name_en: compNameEn, comp_iso2: compIso2,
         url, previous_pr: pb?.[result.e]?.single?.best ?? null, pr_rank: singleRank,
       });
     }
-    if (avgTagForCopy && result.a > 0) {
+    if (avgTagForCopy && effAvg > 0) {
       events.push({
-        tag: avgTagForCopy, rec_type: 'average', attempt_result: result.a,
+        tag: avgTagForCopy, rec_type: 'average', attempt_result: effAvg,
         newcomer_source: avgTagForCopy === 'NWR' ? newcomerSource('average') : undefined,
         event_id: result.e, person_name: u.name, person_iso2: personIso2,
         comp_name: compNameZh, comp_name_en: compNameEn, comp_iso2: compIso2,
@@ -4249,7 +4158,7 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
         return json.error ? null : json;
       })
       .catch(() => null);
-  }, [data, number, eventId, roundId, pbMap]);
+  }, [data, number, eventId, roundId, pbMap, changeMap]);
 
   useEffect(() => {
     const u = data.users[String(number)];
@@ -4258,27 +4167,27 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
     const arr = data.resultsByRound[roundKey(eventId, roundId)] || [];
     const result = arr.find(rr => rr.n === number);
     if (!u || !ev || !rd || !result) return;
+    const { best: effBest, average: effAvg } = resolveEffectiveRoundValues(result, u.wcaid, changeMap);
     const pb = pbMap[u.wcaid];
-    const { singleRank, averageRank } = classifyPr(result, pb);
+    const { singleRank, averageRank } = classifyPr({ ...result, b: effBest, a: effAvg }, pb);
     const country = regionToIso2(u.region).toUpperCase();
-    const isAvgFmt = isAvgRankedFormat(rd.f) || isBlindAvgEvent(eventId);
-    const avgVal = effectiveAvg(result);
+    const hasOfficialAvgRank = isAvgRankedFormat(rd.f) || isBlindAvgEvent(eventId);
     // PR(rank 1)或带地区纪录标签(sr/ar)都要世界名次:前者显示 PR/WRn,后者显示 记录/WRn。
-    const wantSingle = (singleRank === 1 || !!result.sr) && result.b > 0;
-    const wantAvg = (averageRank === 1 || !!result.ar) && isAvgFmt && avgVal > 0;
+    const wantSingle = (singleRank === 1 || !!result.sr) && effBest > 0;
+    const wantAvg = (averageRank === 1 || !!result.ar) && hasOfficialAvgRank && effAvg > 0;
     // 只在缓存未命中(undefined)时才单查;本场与跨场新成绩均由服务端统一去重。
     const tasks: Promise<unknown>[] = [];
-    if (wantSingle && getCachedRankForWca(result.e, result.b, 'single', country) === undefined) {
-      tasks.push(fetchRankForWca(result.e, result.b, 'single', country));
+    if (wantSingle && getCachedRankForWca(result.e, effBest, 'single', country) === undefined) {
+      tasks.push(fetchRankForWca(result.e, effBest, 'single', country));
     }
-    if (wantAvg && getCachedRankForWca(result.e, avgVal, 'average', country) === undefined) {
-      tasks.push(fetchRankForWca(result.e, avgVal, 'average', country));
+    if (wantAvg && getCachedRankForWca(result.e, effAvg, 'average', country) === undefined) {
+      tasks.push(fetchRankForWca(result.e, effAvg, 'average', country));
     }
     if (tasks.length === 0) return;
     let cancelled = false;
     Promise.all(tasks).then(() => { if (!cancelled) setRankTick(t => t + 1); });
     return () => { cancelled = true; };
-  }, [data, number, eventId, roundId, pbMap]);
+  }, [data, number, eventId, roundId, pbMap, changeMap]);
 
   const u = data.users[String(number)];
   const ev = data.events.find(e => e.i === eventId);
@@ -4288,35 +4197,30 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
 
   if (!u || !ev || !rd || !result) return null;
 
+  const { chain, best: effBest, average: effAvg, attempts: effAttemptsFull } =
+    resolveEffectiveRoundValues(result, u.wcaid, changeMap);
   const pb = pbMap[u.wcaid];
-  const { singleRank, averageRank } = classifyPr(result, pb);
+  const { singleRank, averageRank } = classifyPr({ ...result, b: effBest, a: effAvg }, pb);
   const singleBadge = prBadgeFor(singleRank);
   const averageBadge = prBadgeFor(averageRank);
-  const isAverageFormat = isAvgRankedFormat(rd.f) || isBlindAvgEvent(eventId);
-  // 多盲 Bo3 也展示非官方 Mo3(不参与排名,仅附加显示)
-  const showAvgSection = isAverageFormat || (isMbldEvent(eventId) && rd.f === '3');
-  // 名次与成绩表同口径:按成绩变更覆盖层订正后的值重排再取竞赛名次(并列同名次)。
-  const rankEff = makeEffRank(data.users, changeMap);
-  const rankedArr = arr.slice().sort(rankComparator(isAverageFormat, rankEff));
-  const rankedPlaces = computePlaces(rankedArr, isAverageFormat, rankEff);
-  const rIdx = rankedArr.findIndex(rr => rr.n === number);
-  const place = rIdx >= 0 && result.b !== 0 ? rankedPlaces[rIdx] : null;
+  const showAvgSection = shouldShowRoundAverage(eventId, rd.f);
+  // 名次与成绩表同口径:按赛制(盲拧 bo3/bo5 按单次)及成绩变更覆盖层订正后的值重排再取竞赛名次(并列同名次)。
+  const place = computeRoundPlaceForCompetitor(arr, number, rd.f, data.users, changeMap);
   const iso2 = regionToIso2(u.region);
-  const { approved: chain } = splitChainByStatus(u.wcaid ? changeMap?.get(personRoundChangeKey(u.wcaid, result.e, result.r)) : undefined);
-  const attempts = trimEmptyAttempts(effectiveAttempts(chain, result.v));
+  const attempts = trimEmptyAttempts(effAttemptsFull);
   const penalties = effectiveAttemptPenalties(chain);
   const penaltyNote = effectiveAttemptPenaltyNote(chain);
 
   const singleTagForCopy = result.sr ? String(result.sr) : (singleRank ? 'PR' : '');
   const avgTagForCopy = result.ar ? String(result.ar) : (averageRank ? 'PR' : '');
-  const canCopy = (singleTagForCopy && result.b > 0) || (avgTagForCopy && result.a > 0);
+  const canCopy = (singleTagForCopy && effBest > 0) || (avgTagForCopy && effAvg > 0);
 
   // 渲染期同步读名次缓存(命中则秒出;未命中=undefined,上面的 effect 会单查后 bump 重渲染)。
   const country = iso2.toUpperCase();
   // 当前排名由服务端合并官方快照与近期成绩后按选手去重。
   // pbMap 是赛前 PB,不能据此再次补人数:已入库的新 PB 会被重复计入。
-  const singleRankInfo = getCachedRankForWca(result.e, result.b, 'single', country);
-  const avgRankInfo = getCachedRankForWca(result.e, effectiveAvg(result), 'average', country);
+  const singleRankInfo = getCachedRankForWca(result.e, effBest, 'single', country);
+  const avgRankInfo = getCachedRankForWca(result.e, effAvg, 'average', country);
 
   // 破 PR:把 PR 框 + NR/WR 名次拼成一个右上角标组「PR/NR3/WR3」(只 PR 带框,名次纯文本,/ 分割).
   const renderPrMark = (info: RankResult | null | undefined) => (
@@ -4349,7 +4253,7 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
   // 级别跟 badge 同一套写法(CR 按选手所在洲展开成 AsR/ER/…),否则两处对不上。
   // 压过它的常常就是本人同日更靠后的一轮(一天只可能在一场比赛),这时链去本场没意义,直接点破。
   const renderKeatonedNote = (k: KeatonedInfo, isAvg: boolean) => {
-    const who = displayCuberName(k.byPerson, tr({ zh: true, en: false }));
+    const who = displayCuberName(k.byPerson, isZh);
     const v = formatLive(k.byValue, result.e, isAvg);
     const level = (iso2 ? expandContinentRecord(k.level, iso2) : k.level) || k.level;
     const prefix = tr({
@@ -4364,11 +4268,16 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
         </div>
       );
     }
+    const byCompIso2 = compFlagIso2(k.byComp);
+    const byCompLabel = localizeCompName(k.byComp, decodeEntities(k.byCompName), isZh, { date: compStartDate || null });
     return (
       <div className="comp-keatoned-note">
         {prefix}
         {tr({ zh: '同一天 ', en: '' })}
-        <Link href={`/wca/comp/${k.byComp}?view=result&event=${result.e}`}>{k.byCompName}</Link>
+        <Link href={`/wca/comp/${k.byComp}?view=result&event=${result.e}`}>
+          {byCompIso2 && <><Flag iso2={byCompIso2} className="comp-flag" />{' '}</>}
+          {byCompLabel}
+        </Link>
         {tr({ zh: ` 的 ${who} 打出了 ${v}。`, en: ` saw ${who} get ${v} that same day.` })}
       </div>
     );
@@ -4488,20 +4397,20 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
               {isMbldEvent(eventId) && rd.f === '3' && <UnofficialMark />}
             </div>
             <div className="comp-round-modal-value">
-              {showAvgSection && effectiveAvg(result) !== 0 ? (
+              {showAvgSection && effAvg !== 0 ? (
                 (!result.ar && !result.ak && averageBadge === 'PR') ? (
                   <span className="comp-pr-value">
-                    {formatLive(effectiveAvg(result), result.e, true)}
+                    {formatLive(effAvg, result.e, true)}
                     {renderPrMark(avgRankInfo)}
                   </span>
                 ) : (result.ar || result.ak) ? (
                   <span className="comp-pr-value">
-                    {formatLive(effectiveAvg(result), result.e, true)}
+                    {formatLive(effAvg, result.e, true)}
                     {renderRecordMark(String(result.ar || ''), avgRankInfo, result.ak, true)}
                   </span>
                 ) : (
                   <span className="record-num-cell">
-                    {formatLive(effectiveAvg(result), result.e, true)}
+                    {formatLive(effAvg, result.e, true)}
                     {averageBadge ? <RecordBadge record={averageBadge} variant="inline" /> : null}
                   </span>
                 )
@@ -4513,26 +4422,26 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
             <div className="comp-round-modal-label">{tr({ zh: '单次', en: 'Best'
             })}</div>
             <div className="comp-round-modal-value">
-              {result.b !== 0 ? (
+              {effBest !== 0 ? (
                 (!result.sr && !result.sk && singleBadge === 'PR') ? (
                   <span className="comp-pr-value">
-                    {formatLive(result.b, result.e, false)}
+                    {formatLive(effBest, result.e, false)}
                     {renderPrMark(singleRankInfo)}
                   </span>
                 ) : (result.sr || result.sk) ? (
                   <span className="comp-pr-value">
-                    {formatLive(result.b, result.e, false)}
+                    {formatLive(effBest, result.e, false)}
                     {renderRecordMark(String(result.sr || ''), singleRankInfo, result.sk, false)}
                   </span>
                 ) : (
                   <span className="record-num-cell">
-                    {formatLive(result.b, result.e, false)}
+                    {formatLive(effBest, result.e, false)}
                     {singleBadge ? <RecordBadge record={singleBadge} variant="inline" /> : null}
                   </span>
                 )
               ) : '—'}
             </div>
-            {result.b !== 0 && result.sk && renderKeatonedNote(result.sk, false)}
+            {effBest !== 0 && result.sk && renderKeatonedNote(result.sk, false)}
           </section>
         </div>
         <footer className="comp-modal-footer comp-round-modal-footer">

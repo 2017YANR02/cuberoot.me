@@ -229,15 +229,19 @@ function AllResultsPageInner() {
   // 默认显示「选手」(每选手年末累积最佳),而非「成绩」(每条成绩);仅显式 show=results 才回成绩视图。
   const show: ShowMode = (query.show === 'results') ? 'results' : 'persons';
   const currentYear = new Date().getUTCFullYear();
-  const yearRaw = parseInt(query.year ?? '0', 10);
+  const parsedYear = parseInt(query.year ?? '0', 10);
+  const yearRaw = Number.isFinite(parsedYear) && parsedYear >= 0 ? parsedYear : 0;
   const year = show === 'persons' && yearRaw === 0 ? currentYear : yearRaw;
-  const month = parseInt(query.month ?? '0', 10);
+  const parsedMonth = parseInt(query.month ?? '0', 10);
+  const month = Number.isFinite(parsedMonth) && parsedMonth >= 0 && parsedMonth <= 12 ? parsedMonth : 0;
   const qFromUrl = query.q ?? '';
   const qMode = ['first', 'last', 'exact'].includes(query.qmode ?? '') ? query.qmode! : 'any';
   const teamFilter = query.team ?? '';
   const teacherFilter = query.teacherFilter ?? '';
-  const page = parseInt(query.page ?? '1', 10);
-  const size = parseInt(query.size ?? '100', 10);
+  const parsedPage = parseInt(query.page ?? '1', 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+  const parsedSize = parseInt(query.size ?? '100', 10);
+  const size = PAGE_SIZE_OPTIONS.includes(parsedSize) ? parsedSize : 100;
   const hidePodium = query.hidePodium === '1';
   // 名次和表头排序(服务端分页 → 排序也走服务端;default total / asc)。
   // ssort 除 'total'/'best' 外还接受单个项目 id(RANK_EVENT_SET 白名单)→ 按该项目名次列排.
@@ -346,10 +350,18 @@ function AllResultsPageInner() {
 
   const [data, setData] = useState<SingleData | null>(null);
   const [nameStats, setNameStats] = useState<NameStatsPayload | null>(null);
+  const [nameStatsLoading, setNameStatsLoading] = useState(false);
+  const [nameStatsError, setNameStatsError] = useState<string | null>(null);
   const [dirData, setDirData] = useState<{ rows: DirRow[]; total: number } | null>(null);
+  const [dirLoading, setDirLoading] = useState(false);
+  const [dirError, setDirError] = useState<string | null>(null);
   const [sorData, setSorData] = useState<{ rows: SorRow[]; total: number; events: string[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const singleAttemptCols = useMemo(
+    () => data ? Math.min(5, data.rows.reduce((m, r) => Math.max(m, r.attempts?.length ?? 0), 0)) : 0,
+    [data],
+  );
   useFlagData('competitions');
   const countries = useCountries();
   // bar race「按国家」:选中国家 id → iso2(拆分文件名 key)+ 本地化显示名
@@ -401,22 +413,31 @@ function AllResultsPageInner() {
     return () => controller.abort();
   }, [view, mode, show, basis, singleEvent, effType, country, gender, year, month, qFromUrl, qMode, page, size, teamFilter, teacherFilter]);
 
-  // 空态「分布」:姓名统计(静态 JSON,缓存一次)
+  // 空态「分布」:姓名统计(静态 JSON,缓存一次;独立 loading/error 避免与名录请求竞态)
   useEffect(() => {
     if (view !== 'rank' || mode !== 'empty' || nameStats) return;
-    setLoading(true); setError(null);
+    const controller = new AbortController();
+    setNameStatsLoading(true);
+    setNameStatsError(null);
     // v=2:name_stats 加了 全名/本地名/含曾用名 面板(shape 变),bump 破浏览器 + CDN 缓存
-    fetch(statsUrl('/stats/name_stats.json?v=2'))
+    fetch(statsUrl('/stats/name_stats.json?v=2'), { signal: controller.signal })
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then((j: NameStatsPayload) => setNameStats(j))
-      .catch(e => setError(userErrorMessage(e, { zh: '成绩加载失败，请重试。', en: 'Could not load results.' }))).finally(() => setLoading(false));
+      .then((j: NameStatsPayload) => { if (!controller.signal.aborted) setNameStats(j); })
+      .catch(e => {
+        if (!controller.signal.aborted) {
+          setNameStatsError(userErrorMessage(e, { zh: '成绩加载失败，请重试。', en: 'Could not load results.' }));
+        }
+      })
+      .finally(() => { if (!controller.signal.aborted) setNameStatsLoading(false); });
+    return () => controller.abort();
   }, [view, mode, nameStats]);
 
-  // 空态「名录」:全选手 A-Z(按 首字母 / 名字长度 排序,可叠加国家)
+  // 空态「名录」:全选手 A-Z(按 首字母 / 名字长度 排序,可叠加国家;独立 loading/error)
   useEffect(() => {
     if (view !== 'rank' || mode !== 'empty') return;
     const controller = new AbortController();
-    setLoading(true); setError(null);
+    setDirLoading(true);
+    setDirError(null);
     const qs = new URLSearchParams();
     qs.set('sort', psort); qs.set('dir', pdir); qs.set('name', pname);
     if (plmin) qs.set('lmin', plmin);
@@ -431,8 +452,8 @@ function AllResultsPageInner() {
         if ((j.team ?? '') !== teamFilter) throw new Error('Team filter response mismatch');
         if (!controller.signal.aborted) setDirData({ rows: j.rows, total: j.total });
       })
-      .catch(e => { if (!controller.signal.aborted) { setDirData(null); setError(userErrorMessage(e, { zh: '地区列表加载失败，请重试。', en: 'Could not load regions.' })); } })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+      .catch(e => { if (!controller.signal.aborted) { setDirData(null); setDirError(userErrorMessage(e, { zh: '地区列表加载失败，请重试。', en: 'Could not load regions.' })); } })
+      .finally(() => { if (!controller.signal.aborted) setDirLoading(false); });
     return () => controller.abort();
   }, [view, mode, psort, pdir, pname, plmin, plmax, country, gender, page, size, teamFilter]);
 
@@ -779,8 +800,8 @@ function AllResultsPageInner() {
           {/* ── 姓名分布 ── */}
           {!teamFilter && <><h2 className="wse-section-title">{tr({ zh: '姓名分布', en: 'Name distribution' })}</h2>
           <div className="wse-table-wrapper">
-            {loading && !nameStats && <ContentSkeleton variant="table" />}
-            {error && !nameStats && <div className="wse-state wse-state-error">Error: {error}</div>}
+            {nameStatsLoading && !nameStats && <ContentSkeleton variant="table" />}
+            {nameStatsError && !nameStats && <div className="wse-state wse-state-error">Error: {nameStatsError}</div>}
             {nameStats && (
               <>
                 {(nameStats.note || nameStats.noteZh) && (
@@ -833,8 +854,8 @@ function AllResultsPageInner() {
             </div>
           </div>
           <div className="wse-table-wrapper sticky-scroll">
-            {loading && !dirData && <ContentSkeleton variant="table" />}
-            {error && !dirData && <div className="wse-state wse-state-error">Error: {error}</div>}
+            {dirLoading && !dirData && <ContentSkeleton variant="table" />}
+            {dirError && !dirData && <div className="wse-state wse-state-error">Error: {dirError}</div>}
             {dirData && (
               <>
                 <div className="wse-result-meta">{tr({ zh: `共 ${dirData.total.toLocaleString()} 人`, en: `${dirData.total.toLocaleString()} cubers` })}</div>
@@ -906,10 +927,10 @@ function AllResultsPageInner() {
                       <th className="wse-rank-col">#</th>
                       <th className="wca-person-column">{tr({ zh: '选手', en: 'Person' })}</th>
                       <WcaTeacherColumnHeader filter={teacherColumnFilter} />
-                      <th className="wse-value-col">{isZh ? (effType === 'single' ? '单次' : '平均') : (effType === 'single' ? 'Single' : 'Average')}{isMbldAvg && effType === 'average' && <UnofficialMark />}</th>
+                      <th className="wse-value-col">{effType === 'single' ? tr({ zh: '单次', en: 'Single' }) : tr({ zh: '平均', en: 'Average' })}{isMbldAvg && effType === 'average' && <UnofficialMark />}</th>
                       <th>{tr({ zh: '日期', en: 'Date' })}</th>
                       <th>{tr({ zh: '比赛', en: 'Competition' })}</th>
-                      <AttemptHeaderCells count={Math.min(5, data.rows.reduce((m, r) => Math.max(m, r.attempts?.length ?? 0), 0))} />
+                      <AttemptHeaderCells count={singleAttemptCols} />
                     </tr>
                   </thead>
                   <tbody>
@@ -929,7 +950,7 @@ function AllResultsPageInner() {
                         </td>
                         <td className="wse-detail-cell">{r.compDate ?? ''}</td>
                         <td><Link {...compLinkProps(r.compId)}><CompCell compId={r.compId} compName={r.compName} isZh={isZh} date={r.compDate ?? null} /></Link></td>
-                        <AttemptCells attempts={r.attempts} eventId={singleEvent} count={Math.min(5, data.rows.reduce((m, r) => Math.max(m, r.attempts?.length ?? 0), 0))} />
+                        <AttemptCells attempts={r.attempts} eventId={singleEvent} count={singleAttemptCols} />
                       </tr>
                     ))}
                   </tbody>
@@ -947,10 +968,10 @@ function AllResultsPageInner() {
                       <th className="wse-rank-col">#</th>
                       <th className="wca-person-column">{tr({ zh: '选手', en: 'Person' })}</th>
                       <WcaTeacherColumnHeader filter={teacherColumnFilter} />
-                      <th className="wse-value-col">{isZh ? (effType === 'single' ? '单次' : '平均') : (effType === 'single' ? 'Single' : 'Average')}{isMbldAvg && effType === 'average' && <UnofficialMark />}</th>
+                      <th className="wse-value-col">{effType === 'single' ? tr({ zh: '单次', en: 'Single' }) : tr({ zh: '平均', en: 'Average' })}{isMbldAvg && effType === 'average' && <UnofficialMark />}</th>
                       <th>{tr({ zh: '日期', en: 'Date' })}</th>
                       <th>{tr({ zh: '比赛', en: 'Competition' })}</th>
-                      <AttemptHeaderCells count={Math.min(5, data.rows.reduce((m, r) => Math.max(m, r.attempts?.length ?? 0), 0))} />
+                      <AttemptHeaderCells count={singleAttemptCols} />
                     </tr>
                   </thead>
                   <tbody>
@@ -965,7 +986,7 @@ function AllResultsPageInner() {
                         <td className="wse-value-col">{r.value != null ? formatWcaResult(r.value, singleEvent, effType) : '—'}</td>
                         <td className="wse-detail-cell">{r.compDate ?? ''}</td>
                         <td>{r.compId ? <Link {...compLinkProps(r.compId)}><CompCell compId={r.compId} compName={r.compName} isZh={isZh} date={r.compDate ?? null} /></Link> : ''}</td>
-                        <AttemptCells attempts={r.value != null ? r.attempts : []} eventId={singleEvent} count={Math.min(5, data.rows.reduce((m, r) => Math.max(m, r.attempts?.length ?? 0), 0))} />
+                        <AttemptCells attempts={r.value != null ? r.attempts : []} eventId={singleEvent} count={singleAttemptCols} />
                       </tr>
                     ))}
                   </tbody>

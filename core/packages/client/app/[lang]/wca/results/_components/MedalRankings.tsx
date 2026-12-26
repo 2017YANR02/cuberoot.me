@@ -97,7 +97,7 @@ export default function MedalRankings({ medal, eventId, country, countries, isZh
     {failed && <div className="wse-state wse-state-error" role="alert">{tr({ zh: '奖牌排行加载失败', en: 'Could not load medal rankings' })}</div>}
     {!current && !failed && <ContentSkeleton variant="table" />}
     {current && <>
-      <div className="t10h-stage medal-rankings-chart" role="img" aria-label={label}>
+      {current.leaders.length > 0 && <div className="t10h-stage medal-rankings-chart" role="img" aria-label={label}>
         <h2 className="wse-section-title">{label}</h2>
         <BarRaceChart axisMax={axis.max} ticks={axis.ticks} tickLabel={String} rowH={44}
           showN={current.leaders.length} barFrac={75}
@@ -109,7 +109,7 @@ export default function MedalRankings({ medal, eventId, country, countries, isZh
               <span className="t10h-bar-name">{displayCuberName(row.name, isZh)}</span>
             </WcaPersonIdentity>,
           }))} />
-      </div>
+      </div>}
       <div className="wse-table-wrapper sticky-scroll" aria-live="polite">
         <table className="wse-table sticky-thead medal-rankings-table">
           <thead><tr><th className="wse-rank-col">#</th>

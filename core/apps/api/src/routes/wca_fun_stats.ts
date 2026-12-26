@@ -517,12 +517,14 @@ wcaFunStatsRoutes.get('/wca/fun/oldest-records', async (c) => {
   c.header('Cache-Control', CACHE_HEADER);
   const scopeKind = scope.kind === 'world' ? 'W' : scope.kind === 'continent' ? 'K' : 'N';
   const scopeId = scope.kind === 'continent' ? scope.continentId : scope.kind === 'country' ? scope.countryId : '';
-  const rows = await query<{ event_id: string; is_avg: boolean; wca_id: string; country_id: string; value: number; set_comp_id: string; set_date: string | null; world_rank: number | null; continent_rank: number | null; country_rank: number | null; person_name: string; iso2: string | null; comp_name: string | null; standing_days: number | null }>(
+  const rows = await query<{ event_id: string; is_avg: boolean; wca_id: string; country_id: string; value: number; set_comp_id: string; set_date: string | null; world_rank: number | null; continent_rank: number | null; country_rank: number | null; person_name: string; iso2: string | null; continent_id: string | null; comp_name: string | null; comp_iso2: string | null; standing_days: number | null }>(
     `SELECT cr.event_id, cr.is_avg, cr.wca_id, cr.country_id, cr.value, cr.set_comp_id, cr.set_date,
-       cr.world_rank, cr.continent_rank, cr.country_rank, p.name AS person_name, co.iso2, c.name AS comp_name,
+       cr.world_rank, cr.continent_rank, cr.country_rank, p.name AS person_name, co.iso2, co.continent_id, c.name AS comp_name, cco.iso2 AS comp_iso2,
        (CURRENT_DATE - cr.set_date) AS standing_days
      FROM wca_fs_current_records cr JOIN wca_persons p ON p.wca_id = cr.wca_id
-     LEFT JOIN wca_countries co ON co.id = cr.country_id LEFT JOIN wca_competitions c ON c.id = cr.set_comp_id
+     LEFT JOIN wca_countries co ON co.id = cr.country_id
+     LEFT JOIN wca_competitions c ON c.id = cr.set_comp_id
+     LEFT JOIN wca_countries cco ON cco.id = c.country_id
      WHERE cr.scope_kind = ? AND cr.scope_id = ?
      ORDER BY cr.set_date ASC NULLS LAST, cr.wca_id ASC LIMIT ? OFFSET ?`,
     [scopeKind, scopeId, size, offset]);
@@ -533,8 +535,8 @@ wcaFunStatsRoutes.get('/wca/fun/oldest-records', async (c) => {
     scope: scopeInput(c), page, size, total,
     rows: rows.map((r, i) => ({
       rank: offset + i + 1, eventId: r.event_id, type: r.is_avg ? 'average' : 'single', wcaId: r.wca_id, name: r.person_name,
-      countryId: r.country_id, iso2: r.iso2, value: r.value, standingDays: r.standing_days, setDate: r.set_date,
-      compId: r.set_comp_id || null, compName: r.comp_name,
+      countryId: r.country_id, iso2: r.iso2, continentId: r.continent_id, value: r.value, standingDays: r.standing_days, setDate: r.set_date,
+      compId: r.set_comp_id || null, compName: r.comp_name, compIso2: r.comp_iso2,
       record: scopeKind === 'W' ? 'WR' : scopeKind === 'K' ? 'CR' : 'NR',
       worldRank: r.world_rank, continentRank: r.continent_rank, countryRank: r.country_rank,
     })),
@@ -591,15 +593,16 @@ wcaFunStatsRoutes.get('/wca/fun/most-solves-person-comp', async (c) => {
   const reg = regionWhere(scope, 't.country_id', 'rco');
   const regJoin = scope.kind === 'continent' ? ` JOIN wca_countries rco ON rco.id = t.country_id` : '';
   c.header('Cache-Control', CACHE_HEADER);
-  const rows = await query<{ wca_id: string; country_id: string; comp_id: string; solve: number; attempt: number; name: string; iso2: string | null; comp_name: string; start_date: string; end_date: string }>(
+  const rows = await query<{ wca_id: string; country_id: string; comp_id: string; solve: number; attempt: number; name: string; iso2: string | null; comp_name: string; comp_iso2: string | null; start_date: string; end_date: string }>(
     `WITH best AS (
        SELECT DISTINCT ON (t.wca_id) t.wca_id, t.country_id, t.comp_id, t.solve, t.attempt
        FROM wca_fs_person_comp_solves t${regJoin} WHERE 1 = 1${reg.where}
        ORDER BY t.wca_id, t.solve DESC, t.attempt ASC, t.comp_id ASC
      )
-     SELECT b.wca_id, b.country_id, b.comp_id, b.solve, b.attempt, p.name, co.iso2, c.name AS comp_name, c.start_date, c.end_date
+     SELECT b.wca_id, b.country_id, b.comp_id, b.solve, b.attempt, p.name, co.iso2, c.name AS comp_name, cco.iso2 AS comp_iso2, c.start_date, c.end_date
      FROM best b JOIN wca_persons p ON p.wca_id = b.wca_id LEFT JOIN wca_countries co ON co.id = b.country_id
      LEFT JOIN wca_competitions c ON c.id = b.comp_id
+     LEFT JOIN wca_countries cco ON cco.id = c.country_id
      ORDER BY b.solve DESC, b.attempt ASC, b.wca_id ASC LIMIT ? OFFSET ?`,
     [...reg.params, size, offset]);
   const tot = await query<{ n: string }>(
@@ -607,7 +610,7 @@ wcaFunStatsRoutes.get('/wca/fun/most-solves-person-comp', async (c) => {
   const total = tot[0] ? parseInt(tot[0].n, 10) : 0;
   return c.json({
     scope: scopeInput(c), page, size, total,
-    rows: rows.map((r, i) => ({ rank: offset + i + 1, wcaId: r.wca_id, name: r.name, countryId: r.country_id, iso2: r.iso2, compId: r.comp_id, compName: r.comp_name, startDate: r.start_date, endDate: r.end_date, solve: r.solve, attempt: r.attempt })),
+    rows: rows.map((r, i) => ({ rank: offset + i + 1, wcaId: r.wca_id, name: r.name, countryId: r.country_id, iso2: r.iso2, compId: r.comp_id, compName: r.comp_name, compIso2: r.comp_iso2, startDate: r.start_date, endDate: r.end_date, solve: r.solve, attempt: r.attempt })),
   });
 });
 

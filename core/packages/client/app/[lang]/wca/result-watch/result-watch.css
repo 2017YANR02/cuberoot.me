@@ -201,28 +201,24 @@
 .rw-person-link { color: var(--foreground); text-decoration: none; }
 .rw-person-link:hover { color: var(--accent); }
 
-/* context: event · round · comp · date */
+/* context: event, round, comp, date */
 .rw-card-context {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 6px 12px;
   margin-top: 6px;
   font-size: 0.85rem;
   color: var(--muted-foreground);
 }
+.rw-ctx-item { display: inline-flex; align-items: center; gap: 5px; }
 .rw-evt-icon { font-size: 1.05em; color: var(--muted-foreground); flex: none; }
 .rw-ctx-event { color: var(--foreground); font-weight: 550; }
-.rw-ctx-dot {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--faint-foreground);
-  flex: none;
-}
 .rw-comp-link { color: var(--muted-foreground); text-decoration: none; }
 .rw-comp-link:hover { color: var(--accent); text-decoration: underline; }
 .rw-ctx-date { color: var(--faint-foreground); font-variant-numeric: tabular-nums; }
+.rw-diff-rec { display: inline-flex; align-items: center; }
+.rw-mod-error { margin-top: 8px; }
 
 /* diff */
 .rw-card-diff { margin-top: 11px; }

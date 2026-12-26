@@ -17,6 +17,7 @@ import { isMbldEvent, computeMbfMo3 } from '@/lib/mbf-average';
 import { UnofficialMark } from '@/components/UnofficialMark';
 import { WcaTeacherCell, WcaTeacherColumnHeader, useWcaTeachers } from '@/components/WcaTeacherCell';
 import { useTeacherTableFilter } from '@/components/WcaRelationColumnHeader';
+import { tr } from '@/i18n/tr';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 // WCA 大洲 id(continentId,带前缀 _)→ 本地化短名,供 SoCR 的 scope 标签用.
@@ -43,6 +44,7 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
   const [hist, setHist] = useState<PersonBestRanksResponse | null>(null);
   const [histLoading, setHistLoading] = useState(false);
   const [histError, setHistError] = useState<string | null>(null);
+  const [histRetry, setHistRetry] = useState(0);
   // 自选组合:点击项目行多选,组合三指标落在底部 Σ 块的「自选」行(仅当前模式).
   // 默认选中该选手的「最优项目组合」(单次最优的第一个组合,无单次用平均;player-best 现成接口,
   // 与下方组合卡同 URL 共享浏览器 HTTP 缓存);用户动过选择后不再覆盖.
@@ -71,15 +73,41 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
     });
   };
 
-  // lazy load 历史最佳排名 数据
+  const activeHist = hist && hist.wcaId === profile.person.wca_id ? hist : null;
+
   useEffect(() => {
-    if (mode !== 'historical' || hist || histLoading) return;
+    setHist(null);
+    setHistError(null);
+    setHistLoading(false);
+  }, [profile.person.wca_id]);
+
+  // lazy load 历史最佳排名 数据 (omit histLoading/histError from deps so loading doesn't cancel the in-flight request and errors never loop infinitely; use activeHist so person switches don't fire duplicate requests)
+  useEffect(() => {
+    if (mode !== 'historical') {
+      setHistLoading(false);
+      return;
+    }
+    if (activeHist) return;
+    let cancelled = false;
     setHistLoading(true);
+    setHistError(null);
     fetchPersonBestRanks(profile.person.wca_id)
-      .then((j) => { setHist(j); setHistError(null); })
-      .catch((e) => setHistError(userErrorMessage(e, { zh: '历史排名加载失败，请重试。', en: 'Could not load historical ranks.' })))
-      .finally(() => setHistLoading(false));
-  }, [mode, hist, histLoading, profile.person.wca_id]);
+      .then((j) => {
+        if (!cancelled) {
+          setHist(j);
+          setHistError(null);
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          setHistError(userErrorMessage(e, { zh: '历史排名加载失败，请重试。', en: 'Could not load historical ranks.' }));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setHistLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [mode, activeHist, histRetry, profile.person.wca_id]);
 
   const podium = useMemo(() => results ? countPodiumByEvent(results) : new Map(), [results]);
   const showPodium = mode === 'current'; // 历史最佳排名 模式不显示领奖台
@@ -102,11 +130,11 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
     for (const eid of ALL_EVENT_IDS) {
       if (profile.personal_records[eid]) set.add(eid);
     }
-    if (mode === 'historical' && hist) {
-      for (const eid of Object.keys(hist.events)) set.add(eid);
+    if (mode === 'historical' && activeHist) {
+      for (const eid of Object.keys(activeHist.events)) set.add(eid);
     }
     return ALL_EVENT_IDS.filter((eid) => set.has(eid));
-  }, [profile, hist, mode]);
+  }, [profile, activeHist, mode]);
   const teacherStudentIds = useMemo(() => [profile.person.wca_id], [profile.person.wca_id]);
   const teacherDirectory = useWcaTeachers(teacherStudentIds, eventIds);
   const teacherFilter = useTeacherTableFilter(teacherDirectory, isZh);
@@ -125,7 +153,12 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
         <div className="wp-loading-inline"><LoadingIndicator>{t('加载历史排名…', 'Loading historical ranks…')}</LoadingIndicator></div>
       )}
       {mode === 'historical' && histError && (
-        <div className="wp-error-inline">{t('历史排名加载失败', 'Failed to load historical ranks')}: {histError}</div>
+        <div className="wp-error-inline" role="alert">
+          <span>{histError}</span>{' '}
+          <button type="button" className="wp-retry-btn" onClick={() => setHistRetry(n => n + 1)}>
+            {tr({ zh: '重试', en: 'Retry' })}
+          </button>
+        </div>
       )}
 
       <div className="wp-table-scroll wp-rankings-scroll">
@@ -151,7 +184,7 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
           <tbody>
             {eventIds.filter(eid => teacherFilter.matches(profile.person.wca_id, [eid])).map((eid) => {
               const cur = profile.personal_records[eid];
-              const histEv = hist?.events[eid];
+              const histEv = activeHist?.events[eid];
               const showHist = mode === 'historical';
 
               const sRank = showHist

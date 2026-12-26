@@ -1,10 +1,12 @@
 'use client';
 
 import { ClientLoadStatus } from '@/components/StartupStatus';
-import { redirect, usePathname, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useData, External, PersonLink, ResultTable, CompetitionList, Pagination } from './ContestViews';
+import { formatContestScheduleTime } from './_helpers';
 import MoreToggle from '@/components/MoreToggle';
-import { useMemo, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { parseAsInteger, parseAsString, parseAsStringEnum, useQueryStates } from 'nuqs';
 import Markdown from 'react-markdown';
@@ -32,15 +34,10 @@ type Activity = { id: number; activityCode: string; name?: string; startTime: st
 type Schedule = { venues?: { id: number; name: string; timezone: string; rooms: { id: number; name: string; activities: Activity[] }[] }[] };
 function ScheduleView({ schedule, events, isZh }: { schedule: Schedule; events: ContestEvent[]; isZh: boolean }) {
   const t = useT();
-  function time(value: string, zone: string) {
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value));
-    const p = Object.fromEntries(parts.map(part => [part.type, part.value]));
-    return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
-  }
   function activities(items: Activity[], zone: string): ReactNode {
     return <ul>{items.map(a => {
       const event = events.find(e => a.activityCode.startsWith(`${e.eventId}-r`));
-      return <li key={a.id}><span className="contests-date">{time(a.startTime, zone)} – {time(a.endTime, zone)}</span>{' '}
+      return <li key={a.id}><span className="contests-date">{formatContestScheduleTime(a.startTime, zone)} – {formatContestScheduleTime(a.endTime, zone)}</span>{' '}
         {event ? `${contestEventName(event, isZh)} ${a.activityCode.slice(event.eventId.length + 1)}` : a.name ?? a.activityCode}
         {a.childActivities?.length ? activities(a.childActivities, zone) : null}</li>;
     })}</ul>;
@@ -52,13 +49,26 @@ function ScheduleView({ schedule, events, isZh }: { schedule: Schedule; events: 
   </details>;
 }
 
-export default function ContestsPage() {
+function ContestsPageInner() {
   const search = useSearchParams();
   const pathname = usePathname();
-  if (search.get('view') === 'person' && search.get('id')) {
-    redirect((pathname?.match(/^\/(zh|en)(?=\/)/)?.[0] ?? '') + contestsHref(Object.fromEntries(search.entries())));
-  }
+  const router = useRouter();
+  const legacyPersonRedirect = search.get('view') === 'person' && search.get('id')
+    ? (pathname?.match(/^\/(zh|en)(?=\/)/)?.[0] ?? '') + contestsHref(Object.fromEntries(search.entries()))
+    : null;
+  useEffect(() => {
+    if (legacyPersonRedirect) router.replace(legacyPersonRedirect);
+  }, [legacyPersonRedirect, router]);
+  if (legacyPersonRedirect) return <ClientLoadStatus />;
   return <ContestDirectory />;
+}
+
+export default function ContestsPage() {
+  return (
+    <Suspense fallback={<ClientLoadStatus />}>
+      <ContestsPageInner />
+    </Suspense>
+  );
 }
 
 function ContestDirectory() {
@@ -158,7 +168,23 @@ function ContestDirectory() {
           : <Pagination offset={params.offset} size={50} more={params.offset + 50 < competitionRows.length} change={offset => update({ offset })} />}</>}
       {view === 'rankings' && <><p className="contests-note">{t('每名选手的最佳成绩，最多展示前 100 名；团队项目按原始成员顺序展示。', 'Best results per competitor, up to the top 100. Team members retain their source order.')}</p>
         <ResultTable rows={response.data as ContestResult[]} events={events} isZh={isZh} rankings /></>}
-      {view === 'records' && <ResultTable rows={response.data as ContestResult[]} events={events} isZh={isZh} records />}
+      {view === 'records' && (() => {
+        const allRecords = response.data as ContestResult[];
+        const paginateRecords = params.history === 'all';
+        const recordPageSize = 100;
+        const recordOffset = paginateRecords
+          ? Math.min(Math.max(0, params.offset), Math.floor(Math.max(0, allRecords.length - 1) / recordPageSize) * recordPageSize)
+          : 0;
+        const visibleRecords = paginateRecords
+          ? allRecords.slice(recordOffset, recordOffset + recordPageSize)
+          : allRecords;
+        return <>
+          <ResultTable rows={visibleRecords} events={events} isZh={isZh} records />
+          {paginateRecords && (
+            <Pagination offset={recordOffset} size={recordPageSize} more={recordOffset + recordPageSize < allRecords.length} change={offset => update({ offset })} />
+          )}
+        </>;
+      })()}
       {view === 'persons' && <><div className="contests-person-list">{(response.data as ContestPerson[]).slice(0, 50).map(p => <div key={p.id}>
         <PersonLink person={p} isZh={isZh} /> <small>{p.wcaId}</small></div>)}</div>
         {!(response.data as ContestPerson[]).length && <p className="contests-empty">{t('未找到选手。', 'No competitors found.')}</p>}

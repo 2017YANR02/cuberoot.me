@@ -503,7 +503,20 @@
 }
 .pred-achieved { color: var(--signal-success); font-weight: 600; }
 .pred-never { color: var(--faint-foreground); font-style: italic; }
-.pred-event-list { font-size: 12px; color: var(--muted-foreground); }
+.pred-event-list {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.pred-event-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 15px;
+  color: var(--foreground);
+}
 
 /* ── Cross-event overview grid ────────────────────────── */
 .pred-overview-grid {
@@ -809,6 +822,7 @@
 
 /* ── Method/Milestone tables (wider, scroll on mobile) ─ */
 .pred-method-table-wrap {
+  max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   margin: 0 0 16px;
@@ -875,7 +889,7 @@
 /* ── Mobile ───────────────────────────────────────────── */
 @media (max-width: 920px) {
   .pred-page-multi .pred-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .pred-toc-btn { display: inline-flex; }
   .pred-sidebar {

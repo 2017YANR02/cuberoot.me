@@ -8,6 +8,7 @@ import { useQueryStates, parseAsString } from 'nuqs';
 import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
+import { eventDisplayName } from '@/lib/wca-events';
 import AppLink from '@/components/AppLink';
 import BoolToggle from '@/components/BoolToggle';
 import { tr } from '@/i18n/tr';
@@ -113,7 +114,8 @@ export default function ResultsTab({ profile, results, comps, liveResults, liveC
                 type="button"
                 className={`wp-event-tab ${eid === activeEvent ? 'is-active' : ''}`}
                 onClick={() => setEvent(eid)}
-                title={eid}
+                title={eventDisplayName(eid, isZh)}
+                aria-label={eventDisplayName(eid, isZh)}
               >
                 <EventIcon event={eid} className="wp-event-icon-md" />
               </button>

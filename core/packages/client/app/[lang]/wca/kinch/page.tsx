@@ -6,6 +6,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { parseAsString, useQueryStates } from 'nuqs';
 import type { WcaPersonLite } from '@/lib/wca-api';
 import { apiUrl } from '@/lib/api-base';
+import { countryName } from '@/lib/country-name';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { eventDisplayName } from '@/lib/wca-events';
 import { formatWcaResult } from '@/lib/wca-format-result';
@@ -243,7 +244,7 @@ function KinchPageInner() {
                   </td>
                   <td>
                     {row.iso2 && <Flag iso2={row.iso2} spanClassName="country-flag" imgClassName="country-flag-ct" />}{' '}
-                    {row.countryId}
+                    {row.iso2 ? countryName(row.iso2, isZh) : row.countryId}
                   </td>
                   <td className="wse-value-col">{row.score.toFixed(2)}</td>
                 </tr>

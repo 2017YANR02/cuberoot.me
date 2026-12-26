@@ -16,6 +16,10 @@ import { ArrowLeft, ArrowRight as ArrowRightIcon, Menu, X as XIcon } from '@app-
 const ActiveSectionContext = createContext<string>('tldr');
 import { LineChart, type Series, type Band, type RefLine } from './charts';
 import { VisualCube } from '@/components/VisualCube';
+import { Flag } from '@/components/Flag';
+import { countryName } from '@/lib/country-name';
+import { displayCuberName } from '@/lib/cuber-name-display';
+import { formatWcaResult } from '@/lib/wca-format-result';
 import {
   WR_SINGLE_HISTORY,
   WR_AO5_HISTORY,
@@ -36,6 +40,11 @@ import './prediction.css';
 import './prediction333.css';
 import { tr, T, useLang } from '@/i18n/tr';
 import { SECTIONS } from '../_data/sections';
+
+function isoYearMonthFraction(isoDate: string): number {
+  const [y = 0, m = 1] = isoDate.split('-').map(Number);
+  return y + (m - 1) / 12;
+}
 
 export default function Prediction333View({ sectionId }: { sectionId?: string }) {
   const isZh = useLang() === 'zh';
@@ -73,7 +82,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
     name: tr({ zh: 'WR 单次实测', en: 'WR Single (actual)'
     }),
     color: '#c2410c',
-    data: WR_SINGLE_HISTORY.map((w) => ({ x: new Date(w.date).getFullYear() + (new Date(w.date).getMonth() / 12), y: w.time })),
+    data: WR_SINGLE_HISTORY.map((w) => ({ x: isoYearMonthFraction(w.date), y: w.time })),
   }];
 
   const forecastYears = Array.from({ length: 30 }, (_, i) => 2026 + i);
@@ -111,7 +120,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
     name: tr({ zh: 'WR Ao5 实测', en: 'WR Ao5 (actual)'
     }),
     color: '#2f6fd8',
-    data: WR_AO5_HISTORY.map((w) => ({ x: new Date(w.date).getFullYear() + (new Date(w.date).getMonth() / 12), y: w.time })),
+    data: WR_AO5_HISTORY.map((w) => ({ x: isoYearMonthFraction(w.date), y: w.time })),
   }];
 
   const ao5Band: Band = {
@@ -268,8 +277,11 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
                   {WR_SINGLE_HISTORY.map((w, i) => (
                     <tr key={i}>
                       <td className="pred-num">{w.date}</td>
-                      <td className="pred-num"><strong>{w.time.toFixed(2)}</strong></td>
-                      <td>{w.holder} ({w.country})</td>
+                      <td className="pred-num"><strong>{formatWcaResult(Math.round(w.time * 100), '333', 'single')}</strong></td>
+                      <td>
+                        <Flag iso2={w.country} spanClassName="country-flag" imgClassName="country-flag-ct" />{' '}
+                        {displayCuberName(w.holder, isZh)}
+                      </td>
                       <td className="pred-num-small">{w.comp}</td>
                       <td className="pred-num-small">{w.method ?? '–'}</td>
                       <td className="pred-num-small">{w.hardware ?? '–'}</td>
@@ -310,11 +322,14 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
                   {WR_AO5_HISTORY.map((w, i) => (
                     <tr key={i}>
                       <td className="pred-num">{w.date}</td>
-                      <td className="pred-num"><strong>{w.time.toFixed(2)}</strong></td>
-                      <td>{w.holder} ({w.country})</td>
+                      <td className="pred-num"><strong>{formatWcaResult(Math.round(w.time * 100), '333', 'average')}</strong></td>
+                      <td>
+                        <Flag iso2={w.country} spanClassName="country-flag" imgClassName="country-flag-ct" />{' '}
+                        {displayCuberName(w.holder, isZh)}
+                      </td>
                       <td className="pred-num-small">{w.comp}</td>
                       <td className="pred-num-small">{w.method ?? '–'}</td>
-                      <td className="pred-num-small">{w.solves ? w.solves.map((s) => s.toFixed(2)).join(', ') : '–'}</td>
+                      <td className="pred-num-small">{w.solves ? w.solves.map((s) => formatWcaResult(Math.round(s * 100), '333', 'single')).join(', ') : '–'}</td>
                       <td className="pred-num-small">{w.feature ?? ''}</td>
                     </tr>
                   ))}
@@ -1107,8 +1122,11 @@ function CuberCard({
   return (
     <div className="pred-cuber-card">
       <div className="pred-cuber-head">
-        <span className="pred-cuber-name">{name}</span>
-        <span className="pred-cuber-meta">{nation}&ensp;{tr({ zh: '生', en: 'b.' })} {born}</span>
+        <span className="pred-cuber-name">
+          <Flag iso2={nation} spanClassName="country-flag" imgClassName="country-flag-ct" />{' '}
+          {displayCuberName(name, isZh)}
+        </span>
+        <span className="pred-cuber-meta">{countryName(nation, isZh)}&ensp;{tr({ zh: '生', en: 'b.' })} {born}</span>
       </div>
       <div className="pred-cuber-row"><strong>{tr({ zh: '成就', en: 'Accolades' })}:</strong> {(isZh ? accolades_zh : accolades_en)}</div>
       <div className="pred-cuber-row"><strong>{tr({ zh: '方法', en: 'Method' })}:</strong> {(isZh ? method_zh : method_en)}</div>

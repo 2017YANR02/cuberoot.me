@@ -9,6 +9,7 @@ import { WcaStatsPageHeader } from '@/components/wca-stats/WcaStatsPageHeader';
 import Paginator from '@/components/wca-stats/Paginator';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import { Flag } from '@/components/Flag';
+import { countryName } from '@/lib/country-name';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { userErrorMessage } from '@/lib/user-error';
 import { apiUrl } from '@/lib/api-base';
@@ -50,22 +51,31 @@ function CohortRanksPageInner() {
     { history: 'replace', scroll: false },
   );
   const currentYear = new Date().getUTCFullYear();
-  const cohort = parseInt(q.cohort ?? String(currentYear), 10);
-  const event = q.event ?? '333';
-  const type = (q.type ?? 'single') as 'single' | 'average';
+  const parsedCohort = parseInt(q.cohort ?? String(currentYear), 10);
+  const cohort = Number.isFinite(parsedCohort) && parsedCohort >= 1982 && parsedCohort <= currentYear + 1 ? parsedCohort : currentYear;
+  const event = EVENTS_SET.has(q.event ?? '') ? (q.event as string) : '333';
+  const allowAvg = event !== '333mbf';
+  const type: 'single' | 'average' = allowAvg && q.type === 'average' ? 'average' : 'single';
   const country = q.country ?? '';
-  const page = parseInt(q.page ?? '1', 10);
-  const size = parseInt(q.size ?? '100', 10);
+  const parsedPage = parseInt(q.page ?? '1', 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+  const parsedSize = parseInt(q.size ?? '100', 10);
+  const size = PAGE_SIZE_OPTIONS.includes(parsedSize) ? parsedSize : 100;
 
   const update = (k: string, v: string, resetPage = true) => {
     setQ({ [k]: v || null, ...(resetPage ? { page: null } : {}) } as Parameters<typeof setQ>[0]);
   };
 
+  useEffect(() => {
+    if (!allowAvg && q.type === 'average') {
+      void setQ({ type: 'single' });
+    }
+  }, [allowAvg, q.type, setQ]);
+
   const [data, setData] = useState<{ rows: Row[]; total: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const countries = useCountries();
-  const allowAvg = event !== '333mbf';
 
   useEffect(() => {
     let active = true;
@@ -105,7 +115,7 @@ function CohortRanksPageInner() {
         <WcaEventSelector
           availableEvents={EVENTS_SET}
           selectedEvent={event}
-          onSelect={v => update('event', v)}
+          onSelect={v => setQ({ event: v || null, page: null, ...(v === '333mbf' ? { type: 'single' } : {}) })}
           isZh={isZh}
         />
         <div className="wse-filter">
@@ -141,7 +151,7 @@ function CohortRanksPageInner() {
                   <th className="wse-rank-col">#</th>
                   <th className="wca-person-column">{tr({ zh: '选手', en: 'Person'
                 })}</th>
-                  <th className="wse-value-col">{(isZh ? (type === 'single' ? '单次' : '平均') : (type === 'single' ? 'Single' : 'Average'))}</th>
+                  <th className="wse-value-col">{type === 'single' ? tr({ zh: '单次', en: 'Single' }) : tr({ zh: '平均', en: 'Average' })}</th>
                   {(!country || country.startsWith('_')) && <th>{tr({ zh: '国家', en: 'Country'
                 })}</th>}
                 </tr>
@@ -157,7 +167,7 @@ function CohortRanksPageInner() {
                     {(!country || country.startsWith('_')) && (
                       <td>
                         {r.iso2 && <Flag iso2={r.iso2} spanClassName="country-flag" imgClassName="country-flag-ct" />}{' '}
-                        <span>{r.countryId}</span>
+                        <span>{r.iso2 ? countryName(r.iso2, isZh) : r.countryId}</span>
                       </td>
                     )}
                   </tr>

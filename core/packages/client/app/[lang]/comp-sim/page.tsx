@@ -467,7 +467,13 @@ export default function CompSimPage() {
   };
   const sourceName = (record: { competition: PracticeSession['competition'] }) =>
     record.competition ? (
-      <CompCell compId={record.competition.id} compName={record.competition.name} isZh={isZh} date={null} />
+      <CompCell
+        compId={record.competition.id}
+        compName={record.competition.name}
+        isZh={isZh}
+        country={record.competition.country}
+        date={null}
+      />
     ) : (
       tr({ zh: '自主练习', en: 'Personal practice' })
     );
@@ -1027,7 +1033,7 @@ export default function CompSimPage() {
                 <button type="button" className="practice-history-button" onClick={() => setReview(record)}>
                   <span>
                     <strong>{eventDisplayName(record.eventId, isZh)}</strong>&ensp;
-                    {record.competition?.name ?? t('自主练习', 'Personal practice')}
+                    {sourceName(record)}
                     <small>
                       {new Date(record.at).toLocaleString(isZh ? 'zh-CN' : 'en-US')}{' '}
                       {record.competition

@@ -131,7 +131,7 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
   }, [manifest, genderManifest, gender, isZh, i18n.language]);
 
   useEffect(() => {
-    if (sorScope) return;
+    if (sorScope || derived) return;
     const controller = new AbortController();
     setLoading(true);
     setError(null);
@@ -145,7 +145,7 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
       .catch(err => { if (!controller.signal.aborted) setError(userErrorMessage(err, { zh: '纪录加载失败，请重试。', en: 'Could not load records. Please try again.' })); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [region, gender, sorScope]);
+  }, [region, gender, sorScope, derived]);
 
   // 选中地区在新性别下没有纪录时,回到世界;等待 manifest 加载后再判断深链.
   useEffect(() => {
@@ -164,10 +164,10 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
   }, [bundle, event, gender, metric, derived, sorScope]);
 
   const availableEvents = useMemo(() => {
-    if (sorScope) return new Set(ALL_EVENT_IDS);
+    if (sorScope || derived) return new Set(ALL_EVENT_IDS);
     if (!bundle) return new Set<string>();
     return new Set(bundle.rows.map(r => r.e));
-  }, [bundle, sorScope]);
+  }, [bundle, sorScope, derived]);
 
   // A single event/type has nothing to interleave. Single + average still has
   // two groups, even when only one event is selected.
@@ -333,12 +333,12 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
                     <span>{eventDisplayName(g.event, isZh)}</span>
                   </h2>
                 )}
-                <WcaRecordRowsTable rows={g.rows} isZh={isZh} showEvent={false} teacherDirectory={teacherDirectory} />
+                <WcaRecordRowsTable rows={g.rows} initialLimit={100} isZh={isZh} showEvent={false} teacherDirectory={teacherDirectory} />
               </section>
             ))}
 
             {show === 'mixed' && filteredRows.length > 0 && (
-              <WcaRecordRowsTable rows={filteredRows} isZh={isZh} showEvent={!event} teacherDirectory={teacherDirectory} />
+              <WcaRecordRowsTable rows={filteredRows} initialLimit={100} isZh={isZh} showEvent={!event} teacherDirectory={teacherDirectory} />
             )}
           </>
         )}
