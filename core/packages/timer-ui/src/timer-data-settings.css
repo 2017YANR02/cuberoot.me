@@ -147,6 +147,55 @@
 }
 .migration-flow .migration-help svg { margin-top: 2px; color: var(--muted-foreground); }
 .migration-flow .migration-help strong { display: block; margin-bottom: 2px; }
+.migration-flow .migration-guide-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-bottom: 4px;
+}
+.migration-flow .migration-guide-heading button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: var(--secondary);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.migration-flow .migration-guide-heading button svg { margin: 0; color: inherit; }
+.migration-flow dialog.migration-guide {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--popover);
+  color: var(--foreground);
+  max-width: 94vw;
+  max-height: 94dvh;
+}
+.migration-guide::backdrop { background: color-mix(in srgb, black 60%, transparent); }
+.migration-guide .migration-guide-heading { justify-content: space-between; margin: 0; padding: 10px 12px; }
+.migration-flow .migration-guide .migration-guide-heading button { padding: 8px; }
+/* Keep native controls below the captions burned into both silent guides. */
+.migration-guide video {
+  --guide-ratio: calc(1400 / 1080);
+  --guide-width: min(94vw, 960px, (94dvh - 136px) * var(--guide-ratio));
+  display: block;
+  margin: auto;
+  width: var(--guide-width);
+  height: calc(var(--guide-width) / var(--guide-ratio) + 68px);
+  object-fit: contain;
+  object-position: top;
+  background: black;
+}
+.migration-guide video[data-source="dcTimer"] { --guide-ratio: calc(9 / 16); }
+.migration-guide p { padding: 12px 16px 20px; }
 .migration-flow summary { cursor: pointer; font-size: 14px; color: var(--muted-foreground); }
 .migration-flow details[open] summary { margin-bottom: 6px; }
 .migration-flow .migration-next, .migration-flow .migration-feedback {

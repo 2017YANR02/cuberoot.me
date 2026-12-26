@@ -50,6 +50,47 @@ it('does not import a file that finishes reading after its settings panel unmoun
   expect(importBackup).not.toHaveBeenCalled(); expect(importSessions).not.toHaveBeenCalled();
 });
 
+it('loads only the requested guide from the website in installed clients', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root!.render(createElement(TimerImportSettings, {
+    language: 'en', importBackup: vi.fn(), importSessions: vi.fn(), onViewGroup: vi.fn(),
+  })));
+  expect(container.querySelector('video')).toBeNull();
+  const buttons = container.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+  expect(buttons).toHaveLength(2);
+  for (const [index, file] of ['cstimer-v2.mp4', 'dctimer-android-v1.mp4'].entries()) {
+    const dialog = container.querySelectorAll('dialog')[index]!;
+    dialog.showModal = () => { dialog.open = true; };
+    await act(async () => buttons[index]!.click());
+    expect(container.querySelectorAll('video')).toHaveLength(1);
+    expect(dialog.querySelector('video')?.src).toBe(`https://cuberoot.me/videos/timer-import/${file}`);
+    await act(async () => { dialog.dispatchEvent(new Event('close')); });
+    expect(container.querySelector('video')).toBeNull();
+  }
+});
+
+it('lets Android users reselect an empty database without attempting backup restore', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  const importBackup = vi.fn();
+  const importSessions = vi.fn();
+  await act(async () => root!.render(createElement(TimerImportSettings, {
+    language: 'zh', importBackup, importSessions, onViewGroup: vi.fn(),
+  })));
+  const input = container.querySelector('input')!;
+  const file = { name: 'database.db', size: 0, arrayBuffer: async () => new ArrayBuffer(0) };
+  Object.defineProperty(input, 'files', { value: [file] });
+  await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(container.querySelector('[role="status"]')?.textContent).toContain('0 字节');
+  expect(container.querySelector('[role="status"]')?.textContent).toContain('手机名称');
+  expect(container.querySelector<HTMLButtonElement>('[data-setting-id="settings.data.import-file"]')!.disabled).toBe(false);
+  expect(importBackup).not.toHaveBeenCalled();
+  expect(importSessions).not.toHaveBeenCalled();
+});
+
 it('skips spare empty groups, opens the committed ID and drops the success screen after undo', async () => {
   const container = document.createElement('div');
   document.body.append(container);
