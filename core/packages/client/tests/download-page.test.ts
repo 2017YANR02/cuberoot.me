@@ -27,7 +27,7 @@ describe('download availability', () => {
   ] as const)('routes a printed QR scan on %s (%s, %i touch points)', async (userAgent, platform, maxTouchPoints, target) => {
     const replace = vi.fn();
     vi.stubGlobal('window', Object.create(window, {
-      location: { value: { search: '?qr=1', hash: '', replace } },
+      location: { value: { origin: 'https://cuberoot.me', pathname: '/zh/download', search: '?qr=1', hash: '', replace } },
     }));
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
@@ -41,10 +41,22 @@ describe('download availability', () => {
       if (target === 'ios') expect(replace).toHaveBeenCalledWith('https://apps.apple.com/cn/app/cuberoot/id6816632957');
       else expect(replace).not.toHaveBeenCalled();
       expect(host.querySelectorAll('.download-scan section')).toHaveLength(target ? 1 : 0);
-      if (target === 'android') {
+      if (target === 'android' && userAgent.includes('MicroMessenger')) {
+        expect(host.querySelector('section a')).toBeNull();
+        expect(host.textContent).toContain('在浏览器中打开');
+        const copy = host.querySelector<HTMLButtonElement>('.download-wechat button')!;
+        await act(async () => copy.click());
+        const pageUrl = 'https://cuberoot.me/zh/download?qr=1';
+        expect(host.querySelector('[role="status"]')?.textContent).toContain(pageUrl);
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
+        await act(async () => copy.click());
+        expect(writeText).toHaveBeenCalledWith(pageUrl);
+        expect(host.querySelector('[role="status"]')?.textContent).toContain('已复制');
+      } else if (target === 'android') {
         expect(host.querySelector('.download-primary-action a')?.getAttribute('href')).toBe(ANDROID_APK_URL);
-        expect(host.querySelector('.download-alternative a')?.getAttribute('href')).toBe('https://play.google.com/store/apps/details?id=me.cuberoot.app');
-        expect(host.textContent?.includes('微信')).toBe(userAgent.includes('MicroMessenger'));
+        expect(host.querySelector('.download-alternative a')).toBeNull();
+        expect(host.textContent).not.toContain('微信');
       }
     } finally {
       await act(async () => root.unmount());
