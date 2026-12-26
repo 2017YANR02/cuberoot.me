@@ -54,7 +54,13 @@
   align-items: start;
   gap: 12px 20px;
 }
-.trainer-picker-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.trainer-picker-column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  container: case-column / inline-size;
+}
 .trainer-picker-column > .trainer-subgroup {
   min-width: 0;
   margin: 0;
@@ -236,6 +242,18 @@
   font-size: 0.83em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* Stack the count under the label before the thumbnail and controls squeeze long words. */
+@container case-column (width < 18em) {
+  .trainer-group-expand {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+  .trainer-group-expand > :first-child:not(.trainer-group-name) { grid-area: 1 / 1 / 3; }
+  .trainer-group-name { grid-area: 1 / 2; align-self: end; }
+  .trainer-group-count { grid-area: 2 / 2; align-self: start; }
+  .trainer-group-expand > .more-toggle-chevron { grid-area: 1 / 3 / 3; }
 }
 .trainer-select .trainer-case-cell-name { max-width: 100%; overflow-wrap: anywhere; }
 .trainer-root.trainer-select .trainer-checkbox::after { border-color: var(--accent-foreground); }

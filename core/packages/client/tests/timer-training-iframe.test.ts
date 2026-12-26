@@ -36,6 +36,7 @@ it('keeps legacy trainer links hosted without changing upstream files, and relea
     children: createElement(IframePage, { src: '/tools/cross_trainer/', title: 'Cross', syncDocumentTitle: false }),
   })));
   const frame = container.querySelector('iframe')!;
+  expect(frame.getAttribute('src')).toBe('/tools/cross_trainer/?lang=en');
   const doc = frame.contentDocument!;
   doc.open();
   doc.write('<a id="training" href="/xcross_trainer/">XCross</a><a id="solver" href="/solver/">Solver</a><a id="local" href="/tools/cross_trainer/help.html">Help</a>');

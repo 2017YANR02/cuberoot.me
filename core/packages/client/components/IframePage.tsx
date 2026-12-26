@@ -16,6 +16,16 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { T, useLang, type Msg } from '@/i18n/tr';
 import { TrainingManualPractice } from '@/components/TrainingStatsPanel';
 
+// Only these entry pages use tools/i18n/i18n.js. Its fallback reads the
+// previous tool's locale or the browser language, independently of the host.
+const localizedTools = new Set([
+  '/tools/algTrainer/', '/tools/alg_trainers/', '/tools/solver/',
+  '/tools/documentation/', '/tools/jsonEditor/',
+  '/tools/cross_trainer/', '/tools/xcross_trainer/', '/tools/xxcross_trainer/',
+  '/tools/eocross_trainer/', '/tools/pseudo_xcross_trainer/',
+  '/tools/pairing_trainer/', '/tools/xcross_pairing_trainer/', '/tools/pseudo_pairing_trainer/',
+]);
+
 interface IframePageProps {
   /** iframe 加载的 URL（如 /tools/solver/ 或独立应用 origin） */
   src: string;
@@ -92,7 +102,7 @@ export default function IframePage({
 
       {/* NOTE: iframe 全屏填满剩余空间 */}
       <iframe
-        src={src === '/tools/algTrainer/' ? `${src}?lang=${lang}` : src}
+        src={localizedTools.has(src) ? `${src}?lang=${lang}` : src}
         title={title}
         style={{
           flex: 1,
