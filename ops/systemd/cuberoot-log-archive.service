@@ -1,0 +1,21 @@
+[Unit]
+Description=Keep 184 days of compressed production logs on the CubeRoot host
+After=cuberoot-log-compression.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock --wait 300 /run/lock/cuberoot-logrotate.lock /usr/bin/python3 -I /usr/local/lib/cuberoot/maintenance/archive-logs.py
+StateDirectory=cuberoot-log-archive
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/run/lock
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=15min
+Restart=on-failure
+RestartSec=1h

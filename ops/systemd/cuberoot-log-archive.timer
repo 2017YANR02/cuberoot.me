@@ -1,0 +1,9 @@
+[Unit]
+Description=Archive CubeRoot production logs after daily rotation
+
+[Timer]
+OnCalendar=*-*-* 06:20:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

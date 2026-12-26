@@ -68,3 +68,24 @@ Regression coverage lives in `core/packages/client/tests/server-maintenance.test
 and `workflow-path-contract.test.ts`, including real fixture deletion, symlink
 boundaries, rollback/process protection, observed capacity failure, growth,
 workflow ordering and CI path coverage.
+
+## Local production log archive
+
+The independent `cuberoot-log-archive.timer` runs daily at 06:20 UTC (14:20
+Beijing). The normal seven-day rotation and hourly compression still run.
+The archive service takes the same lock, validates each new gzip and stores
+a separate root-only copy in `/var/lib/cuberoot-log-archive`. It covers the
+production CubeRoot nginx hosts listed in `archive-logs.py` and core-api PM2
+stdout/stderr. Development, Mira and general system logs are excluded.
+Only managed filenames older than 184 days by UTC rotation date are pruned.
+There is no off-host copy. Re-running the service picks up missed compressed
+files while they remain in the source directories.
+
+Install `archive-logs.py` in `/usr/local/lib/cuberoot/maintenance/` and the two
+`ops/systemd/cuberoot-log-archive.*` units in `/etc/systemd/system/` on a new host.
+Run `systemctl daemon-reload`, then `systemctl start cuberoot-log-archive.service`
+and `systemctl enable --now cuberoot-log-archive.timer`. Inspect
+`journalctl -u cuberoot-log-archive.service` and check the latest archive dates.
+Below 9 GiB free the service logs a warning locally. A copy that would leave
+less than 2 GiB free fails and triggers hourly retries. Expand disk space
+before the rolling source files expire.
