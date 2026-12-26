@@ -316,12 +316,12 @@ describe('mountHomeScene touch long-press and tap interactions', () => {
     page.dispatchEvent(pointerEvent('pointerup', { clientX: 144, clientY: 200, pointerType: 'touch', pointerId: 2 }));
 
     expect(received).toEqual([{ type: 'sources', sources: [] }]);
-    expect(playSound).toHaveBeenCalledTimes(1);
+    expect(playSound).not.toHaveBeenCalled();
 
     // A trailing compatibility click must not double-trigger a drop.
     page.dispatchEvent(clickEvent(144, 200));
     expect(received).toHaveLength(1);
-    expect(playSound).toHaveBeenCalledTimes(1);
+    expect(playSound).not.toHaveBeenCalled();
   });
 
   it('prevents browser contextmenu from aborting a touch long-press on open water', () => {
@@ -357,6 +357,26 @@ describe('mountHomeScene touch long-press and tap interactions', () => {
     page.dispatchEvent(pointerEvent('pointerdown', { clientX: 200, clientY: 200, pointerType: 'touch', pointerId: 3, isPrimary: false }));
     vi.advanceTimersByTime(600);
     expect(received.filter(e => e.type === 'sources')).toHaveLength(0);
+  });
+
+  it.each(['touch', 'mouse'])('keeps %s taps on homepage controls silent without triggering waves', pointerType => {
+    const { page, card } = setupLanding();
+    card.removeAttribute('href');
+    page.insertAdjacentHTML('beforeend', '<a><span>Link</span></a><button>Go</button><form role="search"><input></form>');
+    const point = { clientX: 80, clientY: 120, pointerType };
+    for (const target of page.querySelectorAll('.landing-card, a span, button, form, input')) {
+      target.dispatchEvent(pointerEvent('pointerdown', point));
+      target.dispatchEvent(pointerEvent('pointerup', point));
+      target.dispatchEvent(clickEvent(80, 120));
+    }
+    expect(received).toHaveLength(0);
+    expect(playSound).not.toHaveBeenCalled();
+
+    page.dispatchEvent(pointerEvent('pointerdown', point));
+    page.dispatchEvent(pointerEvent('pointerup', point));
+    page.dispatchEvent(clickEvent(80, 120));
+    expect(received).toEqual([expect.objectContaining({ type: 'pointer', tap: true })]);
+    expect(playSound).toHaveBeenCalledTimes(1);
   });
 
   it('preserves native long-press and contextmenu on foreground cards', () => {

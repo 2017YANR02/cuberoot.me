@@ -1,6 +1,8 @@
 'use client';
 
 import { lazy, Suspense, type ReactNode } from 'react';
+import BoolToggle from '@cuberoot/timer-ui/bool-toggle';
+import { useDropSound } from './drop-sound';
 import { Check } from 'lucide-react';
 import type { HomeScene, HomeBackgroundChoice } from '@cuberoot/shared/appearance';
 
@@ -15,6 +17,7 @@ export function SceneOptions({ language, theme, scene, choice, onSelect, onPrevi
   language: 'zh' | 'en'; theme: 'light' | 'dark'; scene: HomeScene; choice: HomeBackgroundChoice;
   onSelect: (id: HomeScene) => void; onPreview?: (id: HomeScene | null) => void; children: ReactNode;
 }) {
+  const [sound, setSound] = useDropSound();
   return <>
     <div className="site-background-category site-background-dynamic">
       <strong>{{ zh: '动态', en: 'Dynamic' }[language]}</strong>
@@ -32,5 +35,7 @@ export function SceneOptions({ language, theme, scene, choice, onSelect, onPrevi
           <span className="site-background-check">{selected && <Check size={13} />}</span></span>
       </button>;
     })}
+    <BoolToggle className="water-sound" value={sound} onChange={setSound}
+      label={{ zh: '水波音效', en: 'Ripple sounds' }[language]} />
   </>;
 }

@@ -14,7 +14,6 @@ import type { HomeBackgroundChoice } from '@/lib/home-backgrounds';
 import { tr, useLang } from '@/i18n/tr';
 import { useEffectiveTheme } from '@/lib/theme';
 import AppLink from './AppLink';
-import WaterSoundButton from './WaterSoundButton';
 import './site-background.css';
 
 const BACKGROUND_PREVIEW_EVENT = 'site-background-preview';
@@ -80,7 +79,6 @@ export function DynamicBackgroundOptions() {
   return <SceneOptions language={language} theme={theme} scene={scene} choice={choice}
     onSelect={selectScene} onPreview={id => previewBackground(id ? { theme, scene: id, choice: 'transparent' } : null)}>
     <AppLink href="/water" onClick={endBackgroundPreview}>{tr({ zh: '双源干涉', en: 'Wave interference' })}</AppLink>
-    <WaterSoundButton />
   </SceneOptions>;
 }
 

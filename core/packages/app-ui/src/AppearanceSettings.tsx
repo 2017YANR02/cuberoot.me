@@ -5,8 +5,7 @@ import { publicBackgroundAsset } from './background-asset';
 import { WallpaperPicker } from './WallpaperPicker';
 import { useWallpaperId } from './wallpaper';
 import { SceneOptions } from './scenes/SceneOptions';
-import { useDropSound } from './scenes/drop-sound';
-import { Check, Monitor, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
+import { Check, Monitor, Moon, Sun } from 'lucide-react';
 import { HexColorPicker } from 'react-colorful';
 import { CompactSelect } from '@cuberoot/timer-ui/compact-select';
 import BoolToggle from '@cuberoot/timer-ui/bool-toggle';
@@ -154,8 +153,6 @@ export function AppearanceSettings({ value, effectiveTheme, onChange, onPreview,
   const backgroundKey = effectiveTheme === 'dark' ? 'darkBackground' : 'lightBackground';
   const choice = value[backgroundKey];
   const enabled = choice !== 'none';
-  const [sound, toggleSound] = useDropSound();
-  const SoundIcon = sound ? Volume2 : VolumeX;
   return <div className="appearance-settings-body">
     <div className="appearance-setting-rows">
       <AppearanceThemeControl language={value.locale} theme={value.theme} palette={value.palette} onChange={onChange} onPreview={onPreview} />
@@ -173,8 +170,6 @@ export function AppearanceSettings({ value, effectiveTheme, onChange, onPreview,
         {onOpenWater && <button type="button" className="scene-demo-link" onClick={onOpenWater}>
           {{ zh: '双源干涉', en: 'Wave interference' }[value.locale]}
         </button>}
-        <button type="button" className="water-sound" aria-label={{ zh: '水滴声', en: 'Water drop sounds' }[value.locale]}
-          aria-pressed={sound} onClick={toggleSound}><SoundIcon size={18} aria-hidden /></button>
       </SceneOptions>}
       onChange={choice => onChange({ [backgroundKey]: choice })}
       onPreview={choice => onPreview?.(choice === null ? null : { [backgroundKey]: choice })} />}

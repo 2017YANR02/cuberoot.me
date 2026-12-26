@@ -5,7 +5,7 @@ export const waterGesture = {
   holdMs: 500,
   dragThreshold: 10,
   pages: '.landing-page,' + competitionWaterPages,
-  controls: 'a,button,input,textarea,select,label,summary,video,audio,table,canvas,[contenteditable],[role="button"],[role="dialog"],[role="menu"],[role="tablist"],.card,.landing-card,.comp-card,.appearance-menu,.maplibregl-map',
+  controls: 'a,button,input,textarea,select,label,summary,video,audio,table,canvas,[contenteditable],[role="button"],[role="link"],[role="search"],[role="textbox"],[role="combobox"],.landing-page [data-site-surface="panel"],[role="dialog"],[role="menu"],[role="tablist"],.card,.landing-card,.comp-card,.appearance-menu,.maplibregl-map',
 };
 
 export const waterGestureEvent = 'cuberoot:mobile:water-gesture';

@@ -84,17 +84,11 @@ body[data-site-scenery]:not([data-site-scenery='transparent']) .landing-page .ho
   min-height: 32px;
 }
 .site-background-dynamic :is(a, .scene-demo-link) { font-size: .8rem; color: var(--foreground); }
-.site-background-dynamic .water-sound {
-  display: grid;
-  place-items: center;
-  min-width: 32px;
-  min-height: 32px;
-  border: 0;
-  background: transparent;
-  color: var(--muted-foreground);
-  cursor: pointer;
+.site-background-grid .water-sound {
+  grid-column: 1 / span 2;
+  padding-inline: 4px;
+  min-height: 44px;
 }
-.site-background-dynamic .water-sound:is(:hover, :focus-visible) { color: var(--foreground); }
 
 .site-background-option .home-scene-thumbnail {
   display: block;
