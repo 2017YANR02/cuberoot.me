@@ -50,8 +50,8 @@ export async function generateMetadata({ params }: {
   const canonical = reconCanonical(id, lang, reconPathSeg(solve));
   const names = await fetchCompNamesForSeo();
   const title = buildReconTitle(solve, isZh, names);
-  const shareTitle = `CubeRoot — ${title}`;
   const description = buildReconDescription(solve, isZh, names);
+  const share = { title: `CubeRoot — ${title}`, description, images: ['/icons/CubeRoot.png?v=r21'] };
   // 不公开列出(unlisted)= 有链接可看但不进搜索 → noindex;否则非 WCA / 练习是薄内容也 noindex;
   // 公开的 WCA 复盘才索引。
   const robots = (solve.visibility === 'unlisted' || solve.official !== 'wca')
@@ -63,10 +63,9 @@ export async function generateMetadata({ params }: {
     description,
     alternates: { canonical },
     robots,
-    // Next replaces the parent openGraph per segment, so re-include an image or
-    // this page's share card loses the site-wide default thumbnail (→ text-only
-    // on WeChat). Reuse the brand mark; a per-solve image can replace it later.
-    openGraph: { title: shareTitle, description, url: canonical, type: 'article', images: ['/icons/CubeRoot.png?v=r21'] },
+    // Override both cards so neither inherits the reconstruction list's description.
+    openGraph: { ...share, url: canonical, type: 'article' },
+    twitter: { ...share, card: 'summary' },
   };
 }
 

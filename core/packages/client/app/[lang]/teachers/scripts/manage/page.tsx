@@ -8,10 +8,9 @@ import AppLink from '@/components/AppLink';
 import PageBackLink from '@/components/PageBackLink';
 import { nextQuery, useAuthUser } from '@/lib/auth-store';
 import { tr } from '@/i18n/tr';
+import { scriptAuthor, presentScript, scriptTitle } from '../script-presentation';
 import { fetchMyTeacherDirectory, type TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
 import { deleteTeacherLiveScript, fetchMyTeacherLiveScripts, type TeacherLiveScript } from '@/lib/teacher-live-scripts-api';
-
-const local = (zh: string, en: string) => tr({ zh, en });
 
 export default function Page() {
   const pathname = usePathname();
@@ -32,7 +31,11 @@ export default function Page() {
     return map;
   }, [scripts]);
   const remove = async (script: TeacherLiveScript) => {
-    if (!window.confirm(tr({ zh: `确定删除《${local(script.titleZh, script.titleEn)}》吗？`, en: `Delete “${local(script.titleZh, script.titleEn)}”?` }))) return;
+    const title = scriptTitle(script);
+    const prompt = title
+      ? tr({ zh: `确定删除《${title}》吗？`, en: `Delete “${title}”?` })
+      : tr({ zh: `确定删除话术 #${script.id} 吗？`, en: `Delete script #${script.id}?` });
+    if (!window.confirm(prompt)) return;
     try { await deleteTeacherLiveScript(script.id); setScripts((items) => items.filter((item) => item.id !== script.id)); }
     catch { setError(tr({ zh: '删除失败，请稍后重试。', en: 'Delete failed. Please try again.' })); }
   };
@@ -43,8 +46,18 @@ export default function Page() {
     {user && loading && <ClientLoadStatus />}
     {user && error && <p className="scripts-empty">{error}</p>}
     {user && !loading && entries.length === 0 && <section className="scripts-empty"><p>{tr({ zh: '请先建立一个老师或机构主页，再为它创建话术。', en: 'Create a teacher or school profile before adding a script.' })}</p><AppLink href="/teachers/edit" prefetch={false} className="script-text-action">{tr({ zh: '建立教学主页', en: 'Build a profile' })}</AppLink></section>}
-    {entries.map((entry) => <section className="manage-profile-group" key={entry.id}><header className="manage-profile-head"><h2>{local(entry.nameZh, entry.nameEn)}</h2><span>{entry.isVisible ? tr({ zh: '主页公开', en: 'Public profile' }) : <><EyeOff size={13} /> {tr({ zh: '主页仅自己可见', en: 'Private profile' })}</>}</span><AppLink href={`/teachers/scripts/edit?teacher=${entry.id}`} prefetch={false} className="script-text-action"><Plus size={14} />{tr({ zh: '为此主页新建', en: 'New for this profile' })}</AppLink></header>
-      {(scriptsByEntry.get(entry.id) ?? []).length === 0 ? <p className="scripts-empty">{tr({ zh: '还没有话术。', en: 'No scripts yet.' })}</p> : (scriptsByEntry.get(entry.id) ?? []).map((script) => <div className="manage-script-row" key={script.id}><div><h3>{local(script.titleZh, script.titleEn)}</h3><p>{script.isVisible ? tr({ zh: '话术设为公开', en: 'Script is public' }) : tr({ zh: '话术仅自己可见', en: 'Script is private' })}　{tr({ zh: `${script.content.sections.length} 个章节`, en: `${script.content.sections.length} sections` })}</p></div><div className="manage-script-actions"><AppLink href={`/teachers/scripts/${script.id}`} prefetch={false} className="script-text-action">{tr({ zh: '预览', en: 'Preview' })}</AppLink><AppLink href={`/teachers/scripts/edit?id=${script.id}`} prefetch={false} className="script-text-action">{tr({ zh: '编辑', en: 'Edit' })}</AppLink><button type="button" className="manage-delete-button" onClick={() => { void remove(script); }}>{tr({ zh: '删除', en: 'Delete' })}</button></div></div>)}
+    {entries.map((entry) => <section className="manage-profile-group" key={entry.id}><header className="manage-profile-head"><h2>{scriptAuthor(entry)}</h2><span>{entry.isVisible ? tr({ zh: '主页公开', en: 'Public profile' }) : <><EyeOff size={13} /> {tr({ zh: '主页仅自己可见', en: 'Private profile' })}</>}</span><AppLink href={`/teachers/scripts/edit?teacher=${entry.id}`} prefetch={false} className="script-text-action"><Plus size={14} />{tr({ zh: '为此主页新建', en: 'New for this profile' })}</AppLink></header>
+      {(scriptsByEntry.get(entry.id) ?? []).length === 0 ? <p className="scripts-empty">{tr({ zh: '还没有话术。', en: 'No scripts yet.' })}</p> : (scriptsByEntry.get(entry.id) ?? []).map((script) => {
+        const { title, languageNote, sectionCount } = presentScript(script);
+        return <div className="manage-script-row" key={script.id}>
+          <div>
+            <h3>{title}</h3>
+            {languageNote && <p>{languageNote}</p>}
+            <p>{script.isVisible ? tr({ zh: '话术设为公开', en: 'Script is public' }) : tr({ zh: '话术仅自己可见', en: 'Script is private' })}　{sectionCount}</p>
+          </div>
+          <div className="manage-script-actions"><AppLink href={`/teachers/scripts/${script.id}`} prefetch={false} className="script-text-action">{tr({ zh: '预览', en: 'Preview' })}</AppLink><AppLink href={`/teachers/scripts/edit?id=${script.id}`} prefetch={false} className="script-text-action">{tr({ zh: '编辑', en: 'Edit' })}</AppLink><button type="button" className="manage-delete-button" onClick={() => { void remove(script); }}>{tr({ zh: '删除', en: 'Delete' })}</button></div>
+        </div>;
+      })}
     </section>)}
   </main>;
 }

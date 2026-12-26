@@ -251,6 +251,7 @@ notificationRoutes.put('/notifications/competitions', async (c) => {
 interface NotificationRow {
   id: number;
   kind: string;
+  membership_grant: { lifetime: boolean; nameEn: string } | null;
   actor_key: string;
   actor_name: string;
   title: string;
@@ -344,7 +345,13 @@ notificationRoutes.get('/notifications', async (c) => {
   }
   const order = term ? 'id DESC' : 'created_at DESC, id DESC';
   const rows = await query<NotificationRow>(
-    `SELECT id, kind, actor_key, actor_name, title, excerpt, link, created_at, read_at
+    `SELECT id, kind, actor_key, actor_name, title, excerpt, link, created_at, read_at,
+            CASE WHEN kind = 'membership_granted' AND dedupe_key LIKE 'membership:grant:%' THEN (
+              SELECT json_build_object('lifetime', p.period = 'lifetime', 'nameEn', p.name_en)
+              FROM membership_orders o JOIN membership_plans p ON p.slug = o.plan_slug
+              WHERE o.out_trade_no = split_part(notifications.dedupe_key, ':', 3)
+                AND o.wca_id = notifications.user_key AND o.provider = 'manual'
+            ) END AS membership_grant
        FROM notifications WHERE user_key = ?${filter} ORDER BY ${order} LIMIT ?`,
     [...params, limit],
   );
@@ -355,6 +362,7 @@ notificationRoutes.get('/notifications', async (c) => {
     ? await readTrafficDetail(tapped.excerpt, tapped.created_at) : undefined;
   const items = rows.map((r) => ({
     ...(traffic ? { traffic } : {}),
+    ...(r.membership_grant ? { membershipGrant: r.membership_grant } : {}),
     id: Number(r.id),
     kind: r.kind,
     actorKey: r.actor_key,

@@ -957,6 +957,11 @@
     margin: 0 0 12px;
 }
 
+/* 给右上角的关闭按钮留出空间。 */
+.calc-page .info-modal-body p:first-child {
+    padding-inline-end: 22px;
+}
+
 .calc-page .info-modal-body p:last-child {
     margin-bottom: 0;
 }

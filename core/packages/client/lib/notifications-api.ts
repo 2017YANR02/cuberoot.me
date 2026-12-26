@@ -46,6 +46,7 @@ export interface TrafficSample {
 }
 
 export interface SiteNotification {
+  membershipGrant?: { lifetime: boolean; nameEn: string };
   traffic?: { incident: TrafficSample; latest: TrafficSample | null };
   id: number;
   kind: NotificationKind;

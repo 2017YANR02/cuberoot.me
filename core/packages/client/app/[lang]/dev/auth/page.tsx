@@ -108,7 +108,7 @@ export default function AuthFlowPage() {
       <AccountChapter id="merge" title={t('合并账号', 'Merge accounts')} summary={t('验证两个账号，将可迁移的数据并入要保留的账号。', 'Verify both accounts and move supported data into the account you keep.')}>
         <ol>
           <li>{t('登录要保留的账号 A，在「合并账号」选择「保留当前账号」，生成合并码。', 'Sign in to account A, the one you want to keep. Under Merge accounts, choose Keep this account and generate a merge code.')}</li>
-          <li>{t('登录要并入的账号 B，选择「合并当前账号」，输入合并码。确认方向是 B → A 后再提交。', 'Sign in to account B, choose Merge this account, and enter the merge code. Confirm B → A before submitting.')}</li>
+          <li>{t('登录要并入的账号 B，选择「保留另一个账号」，输入合并码。确认方向是 B → A 后再提交。', 'Sign in to account B, choose Keep the other account, and enter the merge code. Confirm B → A before submitting.')}</li>
         </ol>
         <p>{t('合并码有效期为 10 分钟，只能使用一次，请勿分享。合并完成后无法撤销。登录方式或会员关系有冲突时，页面会提示处理方式；两份会员时长不会自动相加。', 'The code expires in 10 minutes and works once. Keep it to yourself. A completed merge cannot be undone. The page explains any sign-in or membership conflicts. Two membership periods do not automatically add together.')}</p>
       </AccountChapter>

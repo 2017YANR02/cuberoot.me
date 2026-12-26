@@ -20,6 +20,14 @@ export function CalcTable() {
 
   // NOTE: 指标行定义 — key 对应 ComputeResult 的属性; 随语言变化, useMemo 稳定引用
   const metrics = useMemo(() => {
+    const variance = {
+      key: 'variance',
+      label: isMove
+        ? tr({ zh: '方差 (步²)', en: 'Variance (moves²)' })
+        : isMbf
+          ? tr({ zh: '方差 (分²)', en: 'Variance (points²)' })
+          : tr({ zh: '方差 (s²)', en: 'Variance (s²)' }),
+    };
     const AO5_METRICS = [
       { key: 'best', label: tr({ zh: '最好', en: 'Best' }) },
       { key: 'worst', label: tr({ zh: '最差', en: 'Worst' }) },
@@ -38,7 +46,7 @@ export function CalcTable() {
     }) },
       { key: 'worstC', label: tr({ zh: '最差计入成绩', en: 'Worst Counting'
     }) },
-      { key: 'variance', label: tr({ zh: '方差 (s²)', en: 'Variance (s²)' }) },
+      variance,
       { key: 'bestAvgRatio', label: tr({ zh: '最好/平均', en: 'Best/Avg' }) },
     ];
     const MO3_METRICS = [
@@ -47,11 +55,11 @@ export function CalcTable() {
       { key: 'avg', label: tr({ zh: '均值', en: 'Mean' }) },
       { key: 'mo3', label: 'Mo3' },
       { key: 'mo2', label: tr({ zh: '最好 Mo2', en: 'Best Mo2' }) },
-      { key: 'variance', label: tr({ zh: '方差 (s²)', en: 'Variance (s²)' }) },
+      variance,
       { key: 'bestAvgRatio', label: tr({ zh: '最好/平均', en: 'Best/Avg' }) },
     ];
     return mo3 ? MO3_METRICS : AO5_METRICS;
-  }, [isZh, mo3]);
+  }, [isZh, mo3, isMove, isMbf]);
 
   // NOTE: 计算两个选手的指标
   const results = [0, 1].map(p => {

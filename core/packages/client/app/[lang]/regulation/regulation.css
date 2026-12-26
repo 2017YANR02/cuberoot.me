@@ -441,11 +441,20 @@
 }
 .reg-pn-title { font-size: 16px; font-weight: 600; }
 
-/* ── Floating "back to overview" on long chapters ───────────────── */
+/* Keep the chapter action clear of the pet without changing its saved position. */
+body:has(.reg-fab) {
+  --reg-fab-bottom: 26px;
+  --reg-fab-size: 46px;
+}
+@media (width > 720px) {
+  body:has(.reg-fab) :is(.clawd-deskpet:not(.dragging,[data-bottom-peek-phase]), .deskpet-compact) {
+    --deskpet-min-bottom: calc(var(--reg-fab-bottom) + var(--reg-fab-size) + 12px);
+  }
+}
 .reg-fab {
-  position: fixed; bottom: 26px;
+  position: fixed; bottom: var(--reg-fab-bottom);
   right: max(16px, calc((100vw - 880px) / 2));
-  width: 46px; height: 46px; border-radius: 50%;
+  width: var(--reg-fab-size); height: var(--reg-fab-size); border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   background: var(--blue); color: var(--accent-foreground); z-index: 30;
   box-shadow: 0 8px 24px -8px color-mix(in srgb, var(--blue) 70%, transparent);

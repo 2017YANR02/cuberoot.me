@@ -10,13 +10,12 @@
 'use client';
 
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import LangToggle from '@/components/LangToggle';
 import PageHeading from '@/components/PageHeading';
 import { useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import Link from '@/components/AppLink';
 
 import { statsUrl } from '@/lib/stats-base';
-import { persistItem } from '@/lib/safe-storage';
 import { Menu, X as XIcon, HelpCircle } from '@app-foundation/icons/lucide';
 import { LineChart, type Series } from './_components/charts';
 import { fitExpFloor, type DataPoint } from './_components/models';
@@ -32,7 +31,7 @@ import { MilestoneTableSection } from './_components/components/MilestoneTable';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
 import '@/components/hash-highlight.css';
 import './_components/prediction.css';
-import { tr } from '@/i18n/tr';
+import { tr, useLang } from '@/i18n/tr';
 
 /** 取最后一行 (物理下界单次) 的 T 值 — 优先用显式 t_phys_single, 其次 decomp 末行计算 */
 function physicalFloorSingle(eventId: string): number | null {
@@ -81,8 +80,7 @@ const SECTIONS = [
 ];
 
 export default function PredictionPage() {
-  const { i18n } = useTranslation();
-  const lang: 'en' | 'zh' = (i18n.language.startsWith('zh') ? 'zh' : 'en');
+  const lang = useLang();
   const isZh = lang === 'zh';
 
   const [data, setData] = useState<AllEvents | null>(null);
@@ -133,12 +131,6 @@ export default function PredictionPage() {
 
   if (err) return <div className="pred-loading">Failed to load: {err}</div>;
   if (!data) return <ClientLoadStatus />;
-
-  const toggleLang = () => {
-    const n = isZh ? 'en' : 'zh';
-    i18n.changeLanguage(n);
-    persistItem('trainer-lang', n);
-  };
 
   const currentYear = new Date().getFullYear();
   const eventSummaries = EVENTS.map((ev) => {
@@ -191,7 +183,6 @@ export default function PredictionPage() {
   return (
     <div className="pred-page pred-page-multi">
       <header className="pred-header">
-
         <button
           className="pred-toc-btn"
           onClick={() => setTocOpen(!tocOpen)}
@@ -201,9 +192,7 @@ export default function PredictionPage() {
         >
           {tocOpen ? <XIcon size={16} /> : <Menu size={16} />}
         </button>
-        <button className="pred-lang" onClick={toggleLang}>
-          {isZh ? 'EN' : '中文'}
-        </button>
+        <LangToggle showLabel />
       </header>
 
       <div className="pred-layout">

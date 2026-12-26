@@ -214,12 +214,20 @@ export default function NewsClient({ archive }: { archive: Archive[] }) {
     })) : [];
   const hot = now ? topics.filter(s => (s.replies ?? 0) > 0 && now - Date.parse(s.date ?? '') < 30 * 86_400_000)
     .sort((a, b) => (b.replies ?? 0) - (a.replies ?? 0)).slice(0, 5) : [];
+  // /forum/latest samples approved threads by last activity, not creation time.
+  const sampleSize = topics.length;
+  const newThreads = now ? topics.filter(th => {
+    const age = now - Date.parse(th.date ?? '');
+    return age >= 0 && age < 86_400_000;
+  }).length : 0;
   const pulse: Pulse[] = [
     { id: 'records', value: filled.length, label: t('项纪录（近 10 天）', 'records in 10 days'), view: 'rank' },
     { id: 'comps', value: comps.value?.length ?? 0, label: t('场新公示比赛', 'new competitions'), view: 'all', filter: 'comp' },
     { id: 'recons', value: publicRecons.length, label: t('篇今日复盘', 'reconstructions today'), href: '/recon' },
-    { id: 'forum', value: now ? (forum.value ?? []).filter(th => now - Date.parse(th.createdAt) < 86_400_000).length : 0,
-      label: t('条今日论坛新帖', 'forum posts today'), href: '/forum' },
+    { id: 'forum', value: newThreads, href: '/forum',
+      label: sampleSize === 1 ? t('个论坛新主题（过去 24 小时）', 'new forum thread in the last 24 hours')
+        : t(`个论坛新主题（过去 24 小时，限最近活跃的 ${sampleSize} 个主题）`,
+          `of the ${sampleSize} most recently active forum threads started in the last 24 hours`) },
   ];
   return <Desk brand={<CubeRootLogo height={32} />} channels={channels} items={items} now={now}
     pending={records == null || [comps, posts, forum, recons, discussions, articles, china, discoveries].some(r => r.pending)}

@@ -82,11 +82,12 @@ describe('membership in the WeChat browser', () => {
       expect(toggle.getAttribute('aria-checked')).toBe('false');
       expect(host.querySelector('.mem-plan-amount')?.textContent).toBe('¥39.99');
       expect(host.textContent).toContain('单次购买，无后续扣款');
-      expect(host.querySelector('.mem-plan-cta')?.textContent).toBe('立即开通');
+      expect(host.querySelector('.mem-plan-cta')?.textContent).toBe('立即购买');
       await act(async () => (host.querySelector('.mem-plan-cta') as HTMLButtonElement).click());
       expect(mocks.login).toHaveBeenCalledTimes(2);
       await act(async () => toggle.click());
       expect(toggle.getAttribute('aria-checked')).toBe('true');
+      expect(host.querySelector('.mem-plan-cta')?.textContent).toBe('立即开通');
       expect(host.querySelector('.mem-plan-amount')?.textContent).toBe('¥29.99');
     }
   });

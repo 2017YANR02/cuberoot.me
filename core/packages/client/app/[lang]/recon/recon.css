@@ -61,10 +61,6 @@
   margin-bottom: 0;
 }
 
-.recon-page-header > div:first-child {
-  flex-shrink: 0;
-}
-
 /* 返回链接独占一行(块级),否则会和后面 inline-flex 的 h1 撞在一起 */
 .recon-back-link {
   display: flex;

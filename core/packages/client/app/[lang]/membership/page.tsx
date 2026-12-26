@@ -301,7 +301,7 @@ export default function MembershipPage() {
         if (renewal) setSelectedAutoRenewPlan(selected);
         else setBuyPlan(selected);
       }} submitLabel={!eligible ? tr({ zh: '仅限已认证企业', en: 'Verified enterprises only' })
-        : !available ? tr({ zh: '暂不可购买', en: 'Currently unavailable' }) : tr(MEMBERSHIP_COPY.subscribe)} />
+        : !available ? tr({ zh: '暂不可购买', en: 'Currently unavailable' }) : tr(renewal ? MEMBERSHIP_COPY.subscribe : MEMBERSHIP_COPY.buy)} />
       {!renewal && <p className="mem-payment-note">{tr({ zh: '单次购买，无后续扣款。', en: 'One-time purchase. No recurring charges.' })}</p>}
     </>;
   }

@@ -1,4 +1,4 @@
-import { chunkedTimerRows, indexedTimerRows, TimerRecordStore, type TimerRows } from '@cuberoot/timer-ui/timer-storage';
+import { chunkedTimerRows, indexedTimerRows, TimerRecordStore, timerRecoveryAction, type TimerRecoveryAction, type TimerRows } from '@cuberoot/timer-ui/timer-storage';
 import { decodeWatchTimerRecord, watchTimerSolve, type WatchTimerRecord } from '../watch-timer';
 import { consumeTimerSeed, type TimerSeedTicket } from '@cuberoot/shared/timer/sync-seed';
 import { advanceTimerAutoBackupCadence, TIMER_BACKUP_KEEP, type TimerLocalBackupEntry } from '@cuberoot/shared/timer/backup-client';
@@ -43,9 +43,10 @@ export interface TimerStoreDriver {
   /** Last successful read or commit. Consumers must use immutable updates. */
   lastValidated?(): TimerStoreData | undefined;
   readRecovery(): Promise<unknown | undefined>;
+  recoveryAction?(): TimerRecoveryAction;
   hasReceipt?(id: string): Promise<boolean>;
   write(data: TimerStoreData, canCommit?: () => boolean, receipt?: string): Promise<void>;
-  writeWithRecovery(data: TimerStoreData, recovery: unknown, canCommit?: () => boolean): Promise<void>;
+  writeWithRecovery(data: TimerStoreData, recovery: unknown, canCommit?: () => boolean, action?: 'restore' | 'import'): Promise<void>;
 }
 
 /** Functional updates merge nested preferences against the latest queued snapshot. */
@@ -554,7 +555,7 @@ export class TimerRepository {
       if (!canCommit()) throw new Error('Import cancelled');
       const next = decodeTimerStoreData({ ...data, database });
       if (!next) throw new CorruptTimerStoreError();
-      await this.driver.writeWithRecovery(next, data, canCommit);
+      await this.driver.writeWithRecovery(next, data, canCommit, 'import');
       return next;
     });
   }
@@ -642,13 +643,20 @@ export class TimerRepository {
       const parsed = parseTimerStoreJson(text, current.settings, this.migrationEnvironment());
       if (!parsed) throw new CorruptTimerStoreError();
       if (!canCommit()) throw new Error('Import cancelled');
-      await this.driver.writeWithRecovery(parsed, raw, canCommit);
+      await this.driver.writeWithRecovery(parsed, raw, canCommit, 'restore');
       return parsed;
     });
   }
 
-  hasImportRecovery(): Promise<boolean> {
-    return this.run(async () => decodeTimerStoreData(await this.driver.readRecovery()) !== null);
+  importRecoveryAction(): Promise<TimerRecoveryAction | null> {
+    return this.run(async () => {
+      if (!decodeTimerStoreData(await this.driver.readRecovery())) return null;
+      return this.driver.recoveryAction?.() ?? 'unknown';
+    });
+  }
+
+  async hasImportRecovery(): Promise<boolean> {
+    return (await this.importRecoveryAction()) !== null;
   }
 
   restoreImportRecovery(): Promise<TimerStoreData> {
@@ -707,7 +715,7 @@ export class IndexedDbTimerStoreDriver implements TimerStoreDriver {
     return this.records ??= new TimerRecordStore(installedRows
       ? chunkedTimerRows(installedRows) : indexedTimerRows('cuberoot-installed-timer'));
   }
-  private async commit(data: TimerStoreData, extras: Record<string, string>, canCommit?: () => boolean) {
+  private async commit(data: TimerStoreData, extras: Record<string, string | undefined>, canCommit?: () => boolean) {
     try {
       await this.current.save(data, extras, canCommit);
       this.committed = data;
@@ -788,8 +796,12 @@ export class IndexedDbTimerStoreDriver implements TimerStoreDriver {
     return copy === undefined ? this.legacy(RECOVERY_KEY) : JSON.parse(copy) ?? undefined;
   }
 
-  async writeWithRecovery(data: TimerStoreData, recovery: unknown, canCommit?: () => boolean): Promise<void> {
-    await this.commit(data, { [RECOVERY_KEY]: JSON.stringify(recovery ?? null) }, canCommit);
+  recoveryAction() {
+    return timerRecoveryAction(this.current.get('recoveryAction'));
+  }
+
+  async writeWithRecovery(data: TimerStoreData, recovery: unknown, canCommit?: () => boolean, action?: 'restore' | 'import'): Promise<void> {
+    await this.commit(data, { [RECOVERY_KEY]: JSON.stringify(recovery ?? null), recoveryAction: action }, canCommit);
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('timer-saved'));
   }
 }

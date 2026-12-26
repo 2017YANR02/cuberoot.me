@@ -9,4 +9,5 @@ export const MEMBERSHIP_COPY = {
   manage: { zh: '管理自动续费', en: 'Manage auto-renewal' },
   agreement: { zh: '自动续费服务协议', en: 'Auto-renewal Agreement' },
   subscribe: { zh: '立即开通', en: 'Subscribe now' },
+  buy: { zh: '立即购买', en: 'Buy now' },
 } as const;

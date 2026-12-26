@@ -157,9 +157,26 @@ function notificationTarget(link: string) {
   return path;
 }
 
+function notificationCopy(item: SiteNotification, t: ReturnType<typeof useT>) {
+  if (item.kind !== 'membership_granted') return item;
+  // Older servers only provide the original system-generated title and excerpt.
+  const lifetime = item.membershipGrant?.lifetime ?? (item.title === '你已获赠 Pro 个人永久会员（永久免费）');
+  if (lifetime) return {
+    title: t(item.title, "You've received lifetime CubeRoot Pro"),
+    excerpt: t(item.excerpt, 'Enjoy all personal Pro benefits for life. No payment or renewal is required.'),
+  };
+  const plan = item.membershipGrant?.nameEn.trim()
+    || /^你的账号已开通 .+（([^（）]+)），点击查看会员有效期与权益。$/.exec(item.excerpt)?.[1];
+  return {
+    title: t(item.title, plan ? `Your ${plan} plan is active` : 'Your CubeRoot Pro membership is active'),
+    excerpt: t(item.excerpt, 'View your benefits and expiration date.'),
+  };
+}
+
 function OpenedNotification({ item, handoff, refresh, refreshing }: {
   item: SiteNotification; handoff: AccountHandoff | null; refresh: () => void; refreshing: boolean;
 }) {
+  const copy = notificationCopy(item, useT());
   const traffic = item.kind === 'monitor_alert' && item.title === 'CubeRoot 流量巡检异常';
   const target = handoff && !traffic ? notificationTarget(item.link) : null;
   const restricted = useInstalledCommunityDisabled(Boolean(target && isInstalledCommunityHref(target)));
@@ -190,9 +207,9 @@ function OpenedNotification({ item, handoff, refresh, refreshing }: {
   return (
     <article className="ntf-detail">
       {!traffic && <time className="ntf-when" dateTime={item.createdAt}>{formatWhen(item.createdAt)}</time>}
-      <h2>{item.title}</h2>
+      <h2>{copy.title}</h2>
       {item.actorName && <strong>{item.actorName}</strong>}
-      {traffic ? <TrafficAlert item={item} refresh={refresh} refreshing={refreshing} /> : <p>{run ? <>{item.excerpt.slice(0, run.index)}<a href={run[0]} target="_blank" rel="noopener noreferrer">{run[0]}</a></> : item.excerpt}</p>}
+      {traffic ? <TrafficAlert item={item} refresh={refresh} refreshing={refreshing} /> : <p>{run ? <>{item.excerpt.slice(0, run.index)}<a href={run[0]} target="_blank" rel="noopener noreferrer">{run[0]}</a></> : copy.excerpt}</p>}
     </article>
   );
 }
@@ -574,6 +591,7 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
           {missing && <p role="status">{t('当前账号已找不到这条提醒。', 'This alert is unavailable in this account.')}</p>}
           <div className="ntf-list">
             {visibleItems?.map((n) => {
+              const copy = notificationCopy(n, t);
               const Icon = KIND_ICON[n.kind] ?? MessageSquare;
               const application = n.kind === 'instructor_approved' || n.kind === 'instructor_rejected';
               const homework = n.kind === 'teaching_message' && /^\/training\/[a-z0-9-]+\?start=[a-f0-9-]{36}$/i.test(n.link);
@@ -595,9 +613,9 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
                       </span>
                       {n.actorName && <strong className="ntf-actor">{n.actorName}</strong>}
                     </span>
-                    <span className="ntf-target">{n.title}</span>
+                    <span className="ntf-target">{copy.title}</span>
                   </>}
-                  {n.excerpt && <span className="ntf-excerpt">{n.excerpt}</span>}
+                  {copy.excerpt && <span className="ntf-excerpt">{copy.excerpt}</span>}
                   {homework && <span className="ntf-homework-open">{t('打开作业', 'Open homework')}</span>}
                 </span>
                 <span className="ntf-when">{formatWhen(n.createdAt)}</span>

@@ -6,11 +6,10 @@
  */
 'use client';
 
+import LangToggle from '@/components/LangToggle';
 import PageHeading from '@/components/PageHeading';
 import { useEffect, useState, useContext, createContext } from 'react';
-import { useTranslation } from 'react-i18next';
 import Link from '@/components/AppLink';
-import { persistItem } from '@/lib/safe-storage';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { ArrowLeft, ArrowRight as ArrowRightIcon, Menu, X as XIcon } from '@app-foundation/icons/lucide';
 
@@ -33,15 +32,13 @@ import {
 } from './data/method_dna';
 import { OPTIMAL_HTM_DISTRIBUTION, GODS_NUMBER_HISTORY } from './theory_data';
 import { Longform } from './components/Longform';
-import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import './prediction.css';
 import './prediction333.css';
-import { tr, T } from '@/i18n/tr';
+import { tr, T, useLang } from '@/i18n/tr';
 import { SECTIONS } from '../_data/sections';
 
 export default function Prediction333View({ sectionId }: { sectionId?: string }) {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language.startsWith('zh');
+  const isZh = useLang() === 'zh';
   const [tocOpen, setTocOpen] = useState(false);
   const router = useRouter();
   const requested = sectionId ?? 'tldr';
@@ -49,11 +46,6 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
   const activeId = SECTIONS[activeIdx].id;
   const prevSection = activeIdx > 0 ? SECTIONS[activeIdx - 1] : null;
   const nextSection = activeIdx < SECTIONS.length - 1 ? SECTIONS[activeIdx + 1] : null;
-  const section333Title = sectionId
-    ? ((isZh ? SECTIONS[activeIdx].labelZh : SECTIONS[activeIdx].labelEn))
-    : tr({ zh: '三阶预测', en: '3×3 Prediction'
-          });
-  useDocumentTitle(section333Title, section333Title);
   const sectionHref = (id: string) => {
     const search = typeof window !== 'undefined' ? window.location.search : '';
     return `/wca/prediction/333/${id}${search}`;
@@ -75,12 +67,6 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [prevSection, nextSection, router]);
-
-  const toggleLang = () => {
-    const n = (i18n.language.startsWith('zh') ? 'en' : 'zh');
-    i18n.changeLanguage(n);
-    persistItem('trainer-lang', n);
-  };
 
   // ── WR 时间序列 ─────────────────────
   const singleSeries: Series[] = [{
@@ -154,11 +140,10 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
   return (
     <div className="pred-page pred-page-multi pred-333">
       <header className="pred-header">
-
         <button className="pred-toc-btn" onClick={() => setTocOpen(!tocOpen)} aria-label={tocOpen ? tr({ zh: '关闭目录', en: 'Close table of contents' }) : tr({ zh: '打开目录', en: 'Open table of contents' })} aria-expanded={tocOpen}>
           {tocOpen ? <XIcon size={16} /> : <Menu size={16} />}
         </button>
-        <button className="pred-lang" onClick={toggleLang}>{(i18n.language.startsWith('zh') ? 'EN' : '中文')}</button>
+        <LangToggle showLabel />
       </header>
 
       <div className="pred-layout">
@@ -611,7 +596,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
             <div className="pred-method-table-wrap">
               <table className="pred-fit-table">
                 <thead><tr><th>{tr({ zh: '子集', en: 'COLL' })}</th><th>{tr({ zh: 'case 数', en: 'cases'
-                })}</th><th>{(i18n.language.startsWith('zh') ? 'STM' : 'STM')}</th><th>{tr({ zh: '说明', en: 'Description'
+                })}</th><th>STM</th><th>{tr({ zh: '说明', en: 'Description'
                 })}</th></tr></thead>
                 <tbody>
                   {ZBLL_GROUPS.map((g) => (
@@ -1013,7 +998,7 @@ T_min ≈ 4.5 × exp(−0.12 × √(2 × 16.12))
               <table className="pred-fit-table pred-method-table">
                 <thead><tr><th>{tr({ zh: '场景', en: 'Scenario'
                 })}</th><th>{tr({ zh: '触发', en: 'Trigger'
-                })}</th><th>{(i18n.language.startsWith('zh') ? 'Single 2030' : '2030 Single')}</th><th>{(i18n.language.startsWith('zh') ? 'Ao5 2030' : '2030 Ao5')}</th><th>{tr({ zh: '说明', en: 'Note'
+                })}</th><th>{tr({ zh: 'Single 2030', en: '2030 Single' })}</th><th>{tr({ zh: 'Ao5 2030', en: '2030 Ao5' })}</th><th>{tr({ zh: '说明', en: 'Note'
                 })}</th></tr></thead>
                 <tbody>
                   <tr><td><strong>{tr({ zh: '基线', en: 'Baseline'

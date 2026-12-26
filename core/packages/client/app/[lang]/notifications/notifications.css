@@ -243,6 +243,12 @@
   white-space: nowrap;
 }
 
+.ntf-main:has([data-kind="membership_granted"]) :is(.ntf-target, .ntf-excerpt) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: unset;
+}
+
 .ntf-excerpt {
   color: var(--foreground);
   font-size: 13px;

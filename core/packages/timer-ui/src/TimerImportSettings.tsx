@@ -7,6 +7,23 @@ import { parseCstimerExport } from '@cuberoot/shared/timer/import-cstimer';
 import { CheckCircle2, FileUp, Globe, Smartphone, Tablet } from 'lucide-react';
 import MoreToggle from './MoreToggle';
 import { TimerPuzzlePicker } from './TimerPuzzlePicker';
+import type { TimerRecoveryAction } from './timer-storage';
+
+export function timerUndoCopy(action: TimerRecoveryAction, language: 'en' | 'zh') {
+  const tr = <T,>(text: { en: T; zh: T }) => text[language];
+  if (action === 'restore') return {
+    label: tr({ en: 'Undo restore', zh: '撤销上次恢复' }),
+    message: tr({ en: 'Go back to the data saved just before the restore? Any solves or edits made since then will be lost.', zh: '回到恢复备份前的状态？之后新增的成绩和修改都会丢失。' }),
+  };
+  if (action === 'import') return {
+    label: tr({ en: 'Undo last import', zh: '撤销上次导入' }),
+    message: tr({ en: 'Go back to the data saved just before the last import? Any solves or edits made since then will be lost.', zh: '回到上次导入前的状态？之后新增的成绩和修改都会丢失。' }),
+  };
+  return {
+    label: tr({ en: 'Restore previous data', zh: '恢复之前的数据' }),
+    message: tr({ en: 'Go back to the data saved before your last import or restore? Any solves or edits made since then will be lost.', zh: '回到上次导入或恢复备份前的状态？之后新增的成绩和修改都会丢失。' }),
+  };
+}
 
 export interface TimerImportSettingsProps {
   language: 'en' | 'zh';
@@ -150,7 +167,7 @@ export function TimerImportSettings({ language, database, web, disabled = false,
         <div><strong>DCTimer (iPhone / iPad)</strong>
           <p>{tr({ zh: '连接电脑，在访达的「文件」或 iTunes 的「文件共享」里找到 DCTimer²，保存 spdcube.sqlite。', en: 'Connect to a computer. In Finder or iTunes, open your device’s file sharing and save spdcube.sqlite from DCTimer².' })}</p></div>
       </div>
-      <p className="migration-next">{tr({ zh: '回到这里选文件，核对后点「确认迁移」。原有成绩会保留。', en: 'Choose your file here, check the preview, then tap “Confirm migration”. Existing solves are kept.' })}</p>
+      <p className="migration-next">{tr({ zh: '选择 csTimer 或 DCTimer 文件，核对后点「确认迁移」，原有成绩会保留。恢复 CubeRoot 备份会替换本机已有的全部成绩。', en: 'Choose a csTimer or DCTimer file, check the preview, then tap “Confirm migration”. These imports keep your existing solves. Restoring a CubeRoot backup replaces all solves on this device.' })}</p>
       <details>
         <MoreToggle as="summary">{tr({zh:'找不到文件？', en:'Can’t find the file?'})}</MoreToggle>
         <p>{tr({zh:'csTimer 文件通常在「下载」里。安卓在内部存储的 DCTimer 文件夹里找。如果保存失败，先新建这个文件夹再导出。Mac 上请在访达里点设备名称，再点「文件」。用手机导入时，先把电脑上的文件传到手机。',en:'Check Downloads for csTimer. On Android, look in the DCTimer folder in internal storage. Create that folder if saving fails, then export again. On Mac, select your device in Finder and open Files. For mobile import, transfer the file to your phone first.'})}</p>

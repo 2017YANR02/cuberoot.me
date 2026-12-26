@@ -1,4 +1,4 @@
-import { TimerRecordStore, indexedTimerRows, webTimerDatabaseName } from '@cuberoot/timer-ui/timer-storage';
+import { TimerRecordStore, indexedTimerRows, timerRecoveryAction, webTimerDatabaseName } from '@cuberoot/timer-ui/timer-storage';
 import { appendTimerImportSessions } from '@cuberoot/shared/timer/import-timer';
 import { createNetOutboxStorage } from '@cuberoot/timer-ui';
 import { uploadNetRecordedAttempt, decodeNetBattleSession } from '@cuberoot/shared/timer';
@@ -112,7 +112,10 @@ export async function mergeSyncedTimerData(update: (current: DbShapeV3) => DbSha
   await enqueue(next, {}, () => valid() && volatileDatabase?.dataBySession === original);
   return true;
 }
-export function canUndoTimerImport() { return !!records?.get('recovery'); }
+export function timerUndoAction() {
+  return records?.get('recovery') ? timerRecoveryAction(records.get('recoveryAction')) : null;
+}
+export function canUndoTimerImport() { return timerUndoAction() !== null; }
 
 export function openTimerDatabase() {
   return opening ??= (async () => {
@@ -164,16 +167,19 @@ function enqueue(db: DbShapeV3, extra?: Record<string,string|undefined>, canComm
   return task;
 }
 
-export async function replaceTimerData(db: DbShapeV3, canCommit: () => boolean, undo = false) {
+export async function replaceTimerData(db: DbShapeV3, canCommit: () => boolean, action: 'import' | 'restore' | 'undo' = 'restore') {
   if (!records || !canCommit()) throw new Error('Timer not ready');
   const original = volatileDatabase;
   const current = loadRaw();
-  await enqueue(db, { recovery: undo ? undefined : JSON.stringify(current) }, () => canCommit() && original === volatileDatabase);
+  await enqueue(db, {
+    recovery: action === 'undo' ? undefined : JSON.stringify(current),
+    recoveryAction: action === 'undo' ? undefined : action,
+  }, () => canCommit() && original === volatileDatabase);
 }
 export async function undoTimerImport() {
   const db = parseImportedDb(records?.get('recovery') ?? '');
   if (!db) throw new Error('No recovery');
-  await replaceTimerData(db, () => true, true);
+  await replaceTimerData(db, () => true, 'undo');
 }
 
 let volatileDatabase: DbShapeV3 | null = null;
@@ -451,7 +457,7 @@ export interface NamedSessionImportResult {
 export async function migrateSessions(sources: readonly NamedSessionImport[], canCommit: () => boolean) {
   void navigator.storage?.persist?.().catch(() => false);
   const next = appendTimerImportSessions(loadRaw(), [...sources], { createId: genSessionId, now: Date.now, defaultName: defaultSessionName() });
-  await replaceTimerData(next, canCommit);
+  await replaceTimerData(next, canCommit, 'import');
   return next;
 }
 

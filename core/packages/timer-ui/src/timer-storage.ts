@@ -1,5 +1,11 @@
 import type { TimerDatabase, TimerStoreData, EventId, Solve } from '@cuberoot/shared/timer';
 
+/** Older recovery snapshots don't identify which operation created them. */
+export type TimerRecoveryAction = 'import' | 'restore' | 'unknown';
+export function timerRecoveryAction(value: string | undefined): TimerRecoveryAction {
+  return value === 'import' || value === 'restore' ? value : 'unknown';
+}
+
 export type TimerPatch = { expected: string; revision: string; put: [string, string][]; remove: string[] };
 export interface TimerRows {
   read(): Promise<[string, string][]>;

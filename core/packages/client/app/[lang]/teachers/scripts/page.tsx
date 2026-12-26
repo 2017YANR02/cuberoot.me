@@ -9,9 +9,8 @@ import PageBackLink from '@/components/PageBackLink';
 import SearchInput from '@/components/SearchInput';
 import { useAuthUser } from '@/lib/auth-store';
 import { tr } from '@/i18n/tr';
+import { scriptAuthor, presentScript } from './script-presentation';
 import { fetchTeacherLiveScripts, type TeacherLiveScript } from '@/lib/teacher-live-scripts-api';
-
-const local = (zh: string, en: string) => tr({ zh, en });
 
 function ScriptLibrary() {
   const user = useAuthUser();
@@ -37,7 +36,22 @@ function ScriptLibrary() {
       {loading && <ClientLoadStatus label={{ zh: '正在加载话术…', en: 'Loading scripts…' }} />}
       {!loading && error && <p className="scripts-empty">{error}</p>}
       {!loading && !error && filtered.length === 0 && <p className="scripts-empty">{tr({ zh: '暂时没有符合条件的公开话术。', en: 'There are no matching public scripts yet.' })}</p>}
-      {filtered.map((script) => <AppLink key={script.id} href={`/teachers/scripts/${script.id}`} prefetch={false} className="script-list-row"><div><h2>{local(script.titleZh, script.titleEn)}</h2>{local(script.summaryZh, script.summaryEn) && <p className="script-list-summary">{local(script.summaryZh, script.summaryEn)}</p>}<p className="script-list-meta"><span>{local(script.teacher.nameZh, script.teacher.nameEn)}</span><span><Clock3 size={14} />{tr({ zh: `${script.durationMinutes} 分钟`, en: `${script.durationMinutes} min` })}</span><span>{tr({ zh: `${script.content.sections.length} 个章节`, en: `${script.content.sections.length} sections` })}</span></p></div><ArrowRight className="script-list-arrow" size={20} /></AppLink>)}
+      {filtered.map((script) => {
+        const { title, summary, languageNote, sectionCount } = presentScript(script);
+        return <AppLink key={script.id} href={`/teachers/scripts/${script.id}`} prefetch={false} className="script-list-row">
+          <div>
+            <h2>{title}</h2>
+            {summary && <p className="script-list-summary">{summary}</p>}
+            <p className="script-list-meta">
+              <span>{scriptAuthor(script.teacher)}</span>
+              {languageNote && <span>{languageNote}</span>}
+              <span><Clock3 size={14} />{tr({ zh: `${script.durationMinutes} 分钟`, en: `${script.durationMinutes} min` })}</span>
+              <span>{sectionCount}</span>
+            </p>
+          </div>
+          <ArrowRight className="script-list-arrow" size={20} />
+        </AppLink>;
+      })}
     </section>
   </main>;
 }

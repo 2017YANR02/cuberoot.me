@@ -39,16 +39,12 @@
   color: var(--muted-foreground);
   align-items: center;
 }
-.pred-lang {
-  border: 1px solid var(--border-default);
-  background: var(--card);
-  border-radius: 5px;
-  padding: 4px 12px;
-  font-size: 12px;
-  cursor: pointer;
-  color: var(--muted-foreground);
+
+.pred-header .lang-toggle {
+  min-height: 32px;
+  gap: 6px;
+  font-size: 13px;
 }
-.pred-lang:hover { color: var(--accent); border-color: var(--accent); }
 
 .pred-loading {
   padding: 80px;
@@ -1026,7 +1022,6 @@
 
   /* Nested content uses a tint without another backdrop filter. */
   body[data-site-scenery] .pred-toc-btn,
-  body[data-site-scenery] .pred-lang,
   body[data-site-scenery] .pred-tldr-block,
   body[data-site-scenery] .pred-tlimit-table th,
   body[data-site-scenery] .pred-fit-table th,

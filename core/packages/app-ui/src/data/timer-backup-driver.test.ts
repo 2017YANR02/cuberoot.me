@@ -183,7 +183,12 @@ it('copies legacy app data once, reopens via the injected driver and rolls back 
   await repo.importSessions([{ name: 'B', event: '333', solves: [{ ...solve, id: 'other' }] }]);
   const reopened = open();
   expect((await reopened.load()).database.sessions).toHaveLength(2);
+  expect(await reopened.importRecoveryAction()).toBe('import');
   expect((await reopened.restoreImportRecovery()).database).toEqual(before.database);
+  expect(await reopened.importRecoveryAction()).toBeNull();
+  await reopened.importJson(JSON.stringify(original.database));
+  expect(await open().importRecoveryAction()).toBe('restore');
+  expect((await open().restoreImportRecovery()).database).toEqual(before.database);
   expect((await open().load()).database).toEqual(before.database);
   const raw = legacy.transaction('app-state').objectStore('app-state').get('timer');
   await new Promise<void>((resolve, reject) => {

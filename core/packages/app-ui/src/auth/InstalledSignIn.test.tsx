@@ -167,7 +167,7 @@ describe('bundled Account sign-in', () => {
     await act(async () => { button('Sign in with a password').click(); });
     expect(container.querySelector('.auth-label-row .auth-inline-link')?.textContent).toBe('Forgot your password?');
     expect(container.querySelectorAll('.auth-footer-action')).toHaveLength(1);
-    expect(container.querySelector('.auth-footer-action')?.textContent).toBe('Email me a code instead');
+    expect(container.querySelector('.auth-footer-action')?.textContent).toBe('Sign in with a code');
 
     // Phone state keeps the top switcher and places the region note under the input with no stray footer buttons
     await act(async () => { button('Phone').click(); });

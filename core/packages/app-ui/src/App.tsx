@@ -36,7 +36,7 @@ import { timerRankHost, getWcaPerson } from './data/timer-rank';
 import { resetTimerSyncSeed, timerSeedTicket, mergeTimerSeedProgress } from '@cuberoot/shared/timer/sync-seed';
 import type { TimerSeedRequest } from '@cuberoot/shared/timer/seeded/generate';
 import { nextSeededScramble } from './data/sync-seed';
-import { useTimerSync, mergeTimerEntries, TimerTrainerSubsetModal, TimerSyncSeedSettings, TimerRankSettings, TimerBackupSettings, TimerImportSettings, TimerReanalyzeSettings, TimerReplayImportModal } from '@cuberoot/timer-ui';
+import { useTimerSync, mergeTimerEntries, TimerTrainerSubsetModal, TimerSyncSeedSettings, TimerRankSettings, TimerBackupSettings, TimerImportSettings, timerUndoCopy, TimerReanalyzeSettings, TimerReplayImportModal } from '@cuberoot/timer-ui';
 import { readTimerReplay, createTimerReplayShare } from '@cuberoot/shared/timer/replay-client';
 import { TimerStatisticsWorkspace, timerStatsPanelLabels } from '@cuberoot/timer-ui';
 import { TimerHistoryWorkspace, TimerStatsModal, type TimerHistoryWorkspaceHandle } from '@cuberoot/timer-ui';
@@ -62,6 +62,7 @@ import { timerMetronomeActive } from '@cuberoot/shared/timer/metronome-settings'
 import { applyOrientationPrefix, preScrambleFor, timerSmartCubeTrainingOrientation, timerSmartCubeAttemptScramble } from '@cuberoot/shared/timer';
 import { timerHidesRunningUi } from '@cuberoot/shared/timer';
 import { startWatchTimerSync } from './watch-timer-sync';
+import type { TimerRecoveryAction } from '@cuberoot/timer-ui/timer-storage';
 import type { TimerSettingsUpdate } from './data/timer-repository';
 import { TimerKeymapSettings, useTimerRound, TimerGoalSettings, TimerRoundSettings, TimerGoalProgress, TimerRoundPanel, TimerTargetTime, useTimerTargetFeedback } from '@cuberoot/timer-ui';
 import { normalizeTimerTrainingSettings, timerSupportsTrainingTiming } from '@cuberoot/shared/timer';
@@ -783,7 +784,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const historyModalOpenRef = useRef(false); historyModalOpenRef.current = historyModalOpen;
   const statsOpenRef = useRef(false); statsOpenRef.current = statsOpen;
   const [timerContextMutationBusy, setTimerContextMutationBusy] = useState(false);
-  const [canUndoImport, setCanUndoImport] = useState(false);
+  const [undoAction, setUndoAction] = useState<TimerRecoveryAction | null>(null);
   const webFrameRefs = useRef<Record<WebSurface, HTMLIFrameElement | null>>({
     account: null,
     tools: null,
@@ -890,6 +891,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const fallbackLanguage = preferredLanguage();
   const language = appearance?.locale ?? store?.settings.language ?? fallbackLanguage;
   const copy = COPY[language];
+  const undoCopy = undoAction && timerUndoCopy(undoAction, language);
   const triggerHaptic = useCallback((kind: 'selection' | 'impact' | 'warning') => {
     host.triggerHaptic?.(kind);
   }, [host]);
@@ -3492,8 +3494,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     void repository.load().then((data) => {
       if (!active) return;
       applyStoreSnapshot(data);
-      void repository.hasImportRecovery().then((available) => {
-        if (active) setCanUndoImport(available);
+      void repository.importRecoveryAction().then((available) => {
+        if (active) setUndoAction(available);
       });
     }).catch((error: unknown) => {
       if (active) setLoadError(error instanceof Error ? error : new Error('load failed'));
@@ -4842,7 +4844,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     try {
       const data = await load();
       commitImportedStore(revision, data);
-      setCanUndoImport(await repository.hasImportRecovery());
+      setUndoAction(await repository.importRecoveryAction());
     } finally { endTimerContextMutation(); }
   };
 
@@ -5136,7 +5138,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (!await confirmControllerRef.current.confirm({
         message: copy.importConfirm(preview.incoming.solveCount, preview.current.solveCount),
         destructive: true,
-        confirmLabel: { zh: '导入', en: 'Import' }[language],
+        confirmLabel: { zh: '恢复', en: 'Restore' }[language],
       })) return;
       if (timer.machine.phase === 'running') {
         announce(copy.finishAttemptFirst);
@@ -5149,7 +5151,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const data = await repository.importJson(text);
       commitImportedStore(revision, data);
       setLoadError(null);
-      setCanUndoImport(await repository.hasImportRecovery());
+      setUndoAction(await repository.importRecoveryAction());
       announce(COPY[data.settings.language].importSuccess);
     })().catch(async () => {
       if (revision) await recoverLatestStoreSnapshot(revision).catch(() => undefined);
@@ -5160,11 +5162,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [announce, beginTimerContextMutation, commitImportedStore, copy.actionFailed, copy.finishAttemptFirst, copy.importConfirm, copy.importTooLarge, endTimerContextMutation, language, recoverLatestStoreSnapshot, timer.cancelArm, timer.machine.phase]);
 
   const undoImport = useCallback(() => {
+    if (!undoCopy) return;
     void (async () => {
       if (!await confirmControllerRef.current.confirm({
-        message: copy.undoImportConfirm,
+        message: undoCopy.message,
         destructive: true,
-        confirmLabel: { zh: '恢复', en: 'Restore' }[language],
+        confirmLabel: undoCopy.label,
       })) return;
       if (timer.machine.phase === 'running') {
         announce(copy.finishAttemptFirst);
@@ -5176,7 +5179,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       try {
         const data = await repository.restoreImportRecovery();
         commitImportedStore(revision, data);
-        setCanUndoImport(false);
+        setUndoAction(null);
         announce(COPY[data.settings.language].undoImportSuccess);
       } catch {
         await recoverLatestStoreSnapshot(revision).catch(() => undefined);
@@ -5185,7 +5188,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         endTimerContextMutation();
       }
     })();
-  }, [announce, beginTimerContextMutation, commitImportedStore, copy.actionFailed, copy.finishAttemptFirst, copy.undoImportConfirm, endTimerContextMutation, language, recoverLatestStoreSnapshot, timer.cancelArm, timer.machine.phase]);
+  }, [announce, beginTimerContextMutation, commitImportedStore, copy.actionFailed, copy.finishAttemptFirst, undoCopy, endTimerContextMutation, language, recoverLatestStoreSnapshot, timer.cancelArm, timer.machine.phase]);
 
   const openExternal = useCallback((event: ReactMouseEvent<HTMLAnchorElement>) => {
     if (!host.isInstalled()) return;
@@ -7221,7 +7224,7 @@ children: <>
                 onIncomingRead={() => setIncomingFile(undefined)} disabled={!sourceControlsEnabled} importSessions={async (sessions, canCommit) => {
                 const saved = repository.importSessions(sessions, () => canCommit() && canCommitSettingsData());
                 await commitSessionMutation(() => saved);
-                setCanUndoImport(true);
+                setUndoAction('import');
                 return (await saved).database;
               }} onViewGroup={async id => {
                 if (!canCommitSettingsData()) throw new Error('Timer busy');
@@ -7234,7 +7237,7 @@ children: <>
                 if (!await confirmControllerRef.current.confirm({
                   message: copy.importConfirm(preview.incoming.solveCount, preview.current.solveCount),
                   destructive: true,
-                  confirmLabel: { zh: '导入', en: 'Import' }[language],
+                  confirmLabel: { zh: '恢复', en: 'Restore' }[language],
                 })) return false;
                 if (!beginTimerContextMutation()) throw new Error('Timer busy');
                 timer.cancelArm();
@@ -7242,11 +7245,11 @@ children: <>
                 try {
                   const data = await repository.importJson(text, () => canCommit() && canCommitSettingsData());
                   commitImportedStore(revision, data);
-                  setCanUndoImport(await repository.hasImportRecovery());
+                  setUndoAction(await repository.importRecoveryAction());
                   return true;
                 } finally { endTimerContextMutation(); }
               }} />
-              {canUndoImport && <button className="hint-btn" onClick={undoImport} type="button">{copy.undoImport}</button>}
+              {undoCopy && <button className="hint-btn" onClick={undoImport} type="button">{undoCopy.label}</button>}
               <TimerBackupSettings language={language} every={store!.settings.autoBackupEvery} onEveryChange={autoBackupEvery => updateSettings({ autoBackupEvery })}
                 disabled={!sourceControlsEnabled} uid={activeAuthSession?.user.uid} owner={activeAuthSession?.token ?? null} login={() => { if (selectPrimaryView('account')) navigateAccount('sign-in'); }}
                 local={{ create: () => repository.createBackup(), list: () => repository.listBackups(), restore: (key, canCommit) => restoreDatabaseBackup(() => repository.restoreBackup(key, () => canCommit() && canCommitSettingsData())) }}

@@ -283,7 +283,7 @@ const CSS = `
   .clawd-deskpet[data-size=m]{--pet-base:186px;}
   .clawd-deskpet[data-size=l]{--pet-base:240px;}
 }
-.deskpet-compact{position:fixed;right:max(16px,var(--sar,0px),calc((100vw - 1200px)/2));bottom:max(20px,var(--sab,0px));z-index:100000;}
+.deskpet-compact{position:fixed;right:max(16px,var(--sar,0px),calc((100vw - 1200px)/2));bottom:max(20px,var(--sab,0px),var(--deskpet-min-bottom,0px));z-index:100000;}
 .deskpet-compact-bar{position:relative;isolation:isolate;display:flex;align-items:center;padding:5px;border:1px solid var(--border-strong);border-radius:999px;
   box-shadow:inset 0 1px 2px color-mix(in srgb,var(--foreground) 12%,transparent),0 6px 18px color-mix(in srgb,var(--foreground) 12%,transparent);}
 .deskpet-compact-surface{position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;background:var(--popover);}
@@ -302,7 +302,6 @@ const CSS = `
     :is(.clawd-deskpet:not(.dragging,[data-bottom-peek-phase]),.deskpet-compact){
       --deskpet-min-bottom:calc(7rem + max(var(--sab,0px),var(--installed-chrome-bottom,0px)));
   }
-  .deskpet-compact{bottom:var(--deskpet-min-bottom,max(20px,var(--sab,0px)));}
 }
 /* Short landscape screens put the shortcut grid directly behind the pet.
    Keep its transparent SVG margin at the edge, without moving a saved anchor. */

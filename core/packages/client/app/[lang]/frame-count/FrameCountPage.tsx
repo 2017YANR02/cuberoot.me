@@ -2745,7 +2745,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                         title={t('frameCount.start.jumpFps', { frame: startFramePreview.byFps })}
                       >
                         <span className="fc-suggest-formula">
-                          frames = ⌈(⌊{solveTimeNum.toFixed(2)}⌋₂+.009)×{videoFps.toFixed(2)}⌉ = <b>{startFramePreview.framesBack}f</b>
+                          frames = ⌈({startFramePreview.truncatedTime.toFixed(2)} + 0.009)×{videoFps.toFixed(2)}⌉ = <b>{startFramePreview.framesBack}f</b>
                         </span>
                         <span className="fc-suggest-formula-sub">
                           start = {startFramePreview.endFrame} − {startFramePreview.framesBack}f = <b>{startFramePreview.byFps}f</b>
@@ -2765,12 +2765,12 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                         {startFramePreview.endSampleTs !== null && startFramePreview.targetTs !== null ? (
                           <>
                             <span className="fc-suggest-formula">
-                              target = {startFramePreview.endSampleTs.toFixed(3)} − (⌊{solveTimeNum.toFixed(2)}⌋₂+.009) = <b>{startFramePreview.targetTs.toFixed(3)}s</b>
+                              {tr({ zh: '目标', en: 'Target' })} = {startFramePreview.endSampleTs.toFixed(3)} − ({startFramePreview.truncatedTime.toFixed(2)} + 0.009) = <b>{startFramePreview.targetTs.toFixed(3)}s</b>
                             </span>
                             <span className="fc-suggest-formula-sub">
-                              floor sample #<b>{startFramePreview.byTs ?? '—'}</b>
+                              {tr({ zh: '起表帧', en: 'Start frame' })} <b>{startFramePreview.byTs ?? '—'}</b>
                               {startFramePreview.byTsSampleTs !== null && (
-                                <> (ts={startFramePreview.byTsSampleTs.toFixed(3)}s ≤ target)</>
+                                <> ({startFramePreview.byTsSampleTs.toFixed(3)}s)</>
                               )}
                             </span>
                           </>

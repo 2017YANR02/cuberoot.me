@@ -639,6 +639,13 @@ export function AccountPanel(props: { expectedLinkUid?: number | null; requested
   return <WebCredentialForms><AccountSecurity {...props} /></WebCredentialForms>;
 }
 
+// Only the ID prefix is shown in the review. The server verifies the code on submission.
+function mergeTargetUid(code: string): number | null {
+  const match = /^([1-9]\d*)-[0-9]{6}$/.exec(code);
+  const uid = Number(match?.[1]);
+  return Number.isSafeInteger(uid) ? uid : null;
+}
+
 function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin = false }: { expectedLinkUid?: number | null; requestedProvider?: MobileAuthProvider | null; miniProgramLogin?: boolean }) {
   const lang = useLang();
   const currentUid = useAuthUser()?.uid;
@@ -674,6 +681,7 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
   const [mergeCodeExpiresAt, setMergeCodeExpiresAt] = useState(0);
   const [mergeBusy, setMergeBusy] = useState(false);
   const [confirmMerge, setConfirmMerge] = useState(false);
+  const targetUid = confirmMerge ? mergeTargetUid(mergeCode.trim()) : null;
   const mergeRequest = useRef(false);
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -793,7 +801,7 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
     try {
       const issued = await issueAccountMergeCode(currentUid);
       if (!mounted.current || getAuthUser()?.uid !== currentUid) return;
-      if (!new RegExp(`^${currentUid}-[0-9]{6}$`).test(issued.code)) {
+      if (mergeTargetUid(issued.code) !== currentUid) {
         setGeneratedMergeCode('');
         throw new Error('account changed; sign in again');
       }
@@ -1079,7 +1087,7 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
             className="native-select"
           >
             <option value="true">{t('保留当前账号', 'Keep this account')}</option>
-            <option value="false">{t('合并当前账号', 'Merge this account')}</option>
+            <option value="false">{t('保留另一个账号', 'Keep the other account')}</option>
           </select>
           {mergeMode === 'keep' ? (
             <>
@@ -1098,7 +1106,9 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
                   {mergeCode && !mergeBusy && <ClearButton variant="standalone" onClick={() => { setMergeCode(''); setConfirmMerge(false); }} />}
                 </div>
               {confirmMerge ? <>
-                <p className="auth-error" role="alert">{t(`当前账号 ID ${currentUid ?? ''} 将并入合并码指定的账号。确认后不可撤销。`, `Account ID ${currentUid ?? ''} will be merged into the account specified by the merge code. This cannot be undone.`)}</p>
+                <p className="auth-error" role="alert">{targetUid !== null
+                  ? t(`当前账号 ID ${currentUid ?? ''} 将并入账号 ID ${targetUid}。确认后不可撤销。`, `Account ID ${currentUid ?? ''} will be merged into account ID ${targetUid}. This cannot be undone.`)
+                  : t(`当前账号 ID ${currentUid ?? ''} 将并入合并码指定的账号。确认后不可撤销。`, `Account ID ${currentUid ?? ''} will be merged into the account specified by the merge code. This cannot be undone.`)}</p>
                 <button type="button" className="auth-primary" disabled={mergeBusy || !mergeCode.trim()} onClick={() => void submitMerge()}>{mergeBusy ? <Loader2 size={ICON} className="auth-spin" /> : t('确认不可撤销的合并', 'Confirm irreversible merge')}</button>
                 <button type="button" className="auth-textbtn" disabled={mergeBusy} onClick={() => setConfirmMerge(false)}>{t('取消', 'Cancel')}</button>
               </> : <button type="button" className="auth-primary" disabled={mergeBusy || !mergeCode.trim()} onClick={() => setConfirmMerge(true)}>{t('检查合并方向', 'Review merge direction')}</button>}

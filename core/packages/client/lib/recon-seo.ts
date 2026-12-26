@@ -13,6 +13,7 @@
 // This server block is aria-hidden SEO markup, not the user-visible chrome.
 
 import type { ReconSolve } from '@cuberoot/shared';
+import { getReconScramble } from '@cuberoot/shared/recon-completion';
 import { apiUrl } from './api-base';
 import { displayCuberName } from './cuber-name-display';
 import { localizeCompName, createCompNameEnResolver, type LocalizeCompOpts } from '@cuberoot/shared/comp-localize';
@@ -154,10 +155,18 @@ export function reconTitleParts(solve: ReconSolve, isZh: boolean, names?: Locali
   };
 }
 
-const DESC_TAIL: Bi = {
-  en: '— step-by-step reconstruction with scramble, solution and stats.',
-  zh: '的逐步还原复盘（打乱、解法、统计）。',
-};
+// Mirror the detail view: timing records hide notation, even if a scramble is stored.
+function reconContents(solve: ReconSolve): Bi | undefined {
+  if (solve.recordType === 'timing') {
+    return { en: 'Pickup and putdown times for this solve.', zh: '查看本次还原的起表和拍表用时。' };
+  }
+  const scramble = getReconScramble(solve).trim();
+  const solution = (solve.solution || solve.recon || '').trim();
+  if (scramble && solution) return { en: 'See the scramble and step-by-step solution.', zh: '查看打乱和逐步解法。' };
+  if (solution) return { en: 'See the step-by-step solution.', zh: '查看逐步解法。' };
+  if (scramble) return { en: 'See the scramble.', zh: '查看打乱。' };
+}
+
 const DESC_DE: Bi = { en: ' ', zh: ' 的 ' };
 
 /** Page <title>. zh: "选手 项目 成绩 比赛 复盘"; en: "Person event time reconstruction — comp". */
@@ -179,18 +188,19 @@ export function buildReconTitle(solve: ReconSolve, isZh: boolean, names?: Locali
 /** One-line meta description: method, time, comp, date. */
 export function buildReconDescription(solve: ReconSolve, isZh: boolean, names?: LocalizeCompOpts): string {
   const { person, event, time, comp } = reconTitleParts(solve, isZh, names);
+  const contents = reconContents(solve);
   const method = solve.method ?? '';
   const date = solve.date ? solve.date.slice(0, 10) : '';
   if (!isZh) {
-    const subject = [person, event].filter(Boolean).join(' ');
+    const subject = [person && `${person}'s`, event].filter(Boolean).join(' ');
     const bits = [
       subject ? `${subject} solve` : 'Solve',
       time ? `in ${time}` : '',
       method ? `using ${method}` : '',
       comp ? `at ${comp}` : '',
-      date,
+      date && `on ${date}`,
     ].filter(Boolean);
-    return `${bits.join(', ')} ${s(DESC_TAIL, false)}`;
+    return [`${bits.join(' ')}.`, contents?.en].filter(Boolean).join(' ');
   }
   const de = s(DESC_DE, true);
   const scoreWord = seoLabel('time', true);
@@ -202,7 +212,7 @@ export function buildReconDescription(solve: ReconSolve, isZh: boolean, names?: 
     comp,
     date,
   ].filter(Boolean);
-  return `${bits.join('，')} ${s(DESC_TAIL, true)}`;
+  return [bits.length && `${bits.join('，')}。`, contents?.zh].filter(Boolean).join('');
 }
 
 /** Extract the numeric recon id from a route segment that may carry a cosmetic

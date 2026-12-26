@@ -334,7 +334,7 @@ function EmailCodeFlow({ email, setEmail, onDone, toPassword, reset }: {
           {reset ? t('继续', 'Continue') : t('登录', 'Sign in')}
         </button>
         <button type="button" className="auth-textbtn auth-footer-action" disabled={busy} onClick={() => { setStep('input'); setCode(''); setError(null); }}>
-          {t('换邮箱 / 重新发送', 'Change email / resend')}
+          {t('返回填写邮箱', 'Back to email entry')}
         </button>
       </div>
     );
@@ -468,7 +468,7 @@ function EmailPasswordFlow({ email, setEmail, onDone, toCode, onForgot, username
       </button>
       {toCode && (
         <button type="button" className="auth-textbtn auth-footer-action" onClick={toCode}>
-          {t('用邮箱验证码登录', 'Email me a code instead')}
+          {t('用邮箱验证码登录', 'Sign in with a code')}
         </button>
       )}
     </form>

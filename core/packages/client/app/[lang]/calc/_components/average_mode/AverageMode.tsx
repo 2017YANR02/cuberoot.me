@@ -5,7 +5,7 @@
 'use client';
 
 import { useMemo, useState, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useT } from '@/hooks/useT';
 import { Trash2, ClipboardCheck } from '@app-foundation/icons/lucide';
 import { parseTimeList, summarize, rollingStats, DNF } from '@cuberoot/shared/timer/average-calculator';
 import { formatWcaResult } from '@/lib/wca-format-result';
@@ -39,9 +39,7 @@ DNF
 26`;
 
 export default function AverageMode({ event }: Props) {
-  const { i18n } = useTranslation();
-  const lang: 'zh' | 'en' = (i18n.language.startsWith('zh') ? 'zh' : 'en');
-  const t = (zh: string, en: string) => (lang === 'zh' ? zh : en);
+  const t = useT();
   const isFmc = event === '333fm';
 
   const [raw, setRaw] = useState('');
@@ -98,7 +96,7 @@ export default function AverageMode({ event }: Props) {
           <div className="avg-input-toolbar">
             <span className="avg-input-label">
               {isFmc
-                ? t('每行一个步数（按空格换行），32 / DNF / DNS', 'One move per line (space to wrap); 32 / DNF / DNS')
+                ? t('每行输入一次还原的总步数（如 32）、DNF 或 DNS，按空格换行。', 'Enter one move count (e.g. 32), DNF or DNS per line. Press Space for a new line.')
                 : t('每行一个成绩（输完自动换行），12.34 或 1234（=12.34）/ 1:23.45 / DNF / DNS', 'One time per line (auto-wrap on complete); 12.34 or 1234 (=12.34) / 1:23.45 / DNF / DNS')}
             </span>
             <div className="avg-input-actions">
@@ -133,6 +131,8 @@ export default function AverageMode({ event }: Props) {
               // 空格 / 逗号 / 分号 → 自动换行,免按 Enter
               if (e.key === ' ' || e.key === ',' || e.key === ';') {
                 e.preventDefault();
+                // 简易版用空格换行，不触发对比版的全局秒表快捷键。
+                e.stopPropagation();
                 const ta = e.currentTarget;
                 const start = ta.selectionStart;
                 const end = ta.selectionEnd;
@@ -151,8 +151,8 @@ export default function AverageMode({ event }: Props) {
           />
           <div className="avg-input-meta">
             {values.length === 0
-              ? t('未识别到成绩', 'No times yet')
-              : t(`已识别 ${values.length} 条`, `${values.length} time${values.length > 1 ? 's' : ''}`)}
+              ? t('未识别到成绩', 'No results yet')
+              : t(`已识别 ${values.length} 条`, `${values.length} result${values.length > 1 ? 's' : ''}`)}
           </div>
         </section>
 
@@ -175,7 +175,7 @@ export default function AverageMode({ event }: Props) {
                 <thead>
                   <tr>
                     <th className="avg-th-num">#</th>
-                    <th>{t('成绩', 'Time')}</th>
+                    <th>{isFmc ? t('步数', 'Moves') : t('成绩', 'Time')}</th>
                     <th>Mo3</th>
                     <th>Ao5</th>
                     <th>Ao12</th>

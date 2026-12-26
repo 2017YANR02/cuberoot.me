@@ -3,7 +3,7 @@
 import './onboarding-guide.css';
 import { useT } from '@/hooks/useT';
 import { useMediaQuery } from '@/hooks/useIsMobile';
-import { TEXTS } from '@/lib/landing-sections';
+import { SECTIONS, TEXTS } from '@/lib/landing-sections';
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   Blocks, Box, ChevronLeft, ChevronRight, Film, Menu, Search, Timer, X, type LucideIcon,
@@ -19,6 +19,8 @@ interface Step {
 }
 
 const navigation = { zh: '网站导航', en: 'Site navigation' };
+const training = SECTIONS.find(section => section.id === 'train')?.title;
+const knowledge = SECTIONS.find(section => section.id === 'learn')?.title;
 const steps: Step[] = [
   { selector: '.home-navigation-desktop', Icon: Menu, title: navigation,
     body: { zh: '点击顶部栏目，查看该栏目的所有功能。', en: 'Tap a section at the top to see all its features.' },
@@ -26,7 +28,10 @@ const steps: Step[] = [
   { selector: ':root[data-embedded-search-button] .home-navigation-toggle', Icon: Menu, title: navigation,
     body: { zh: '在「工具」页打开菜单查找功能，从底部切换到「计时」或「我的」。', en: 'Open the menu in Tools to browse features. Use the bottom bar to switch to Timer or Account.' } },
   { selector: ':root:not([data-embedded-search-button]) .home-navigation-toggle', Icon: Menu, title: navigation,
-    body: { zh: '打开菜单，按训练、学习等栏目查找功能。', en: 'Open the menu to find features by section, such as Training or Learn.' } },
+    body: training && knowledge ? {
+      zh: `打开菜单，按「${training.zh}」「${knowledge.zh}」等栏目查找功能。`,
+      en: `Open the menu and choose a section such as ${training.en} or ${knowledge.en}.`,
+    } : { zh: '打开菜单，按栏目查找功能。', en: 'Open the menu to browse features by section.' } },
   { selector: '.landing-page > .landing-search .landing-search-controls', Icon: Search, title: { zh: '全站搜索', en: 'Site search' },
     body: { zh: '搜索功能、选手或比赛，直接打开对应结果。', en: 'Search for a tool, competitor or competition and open it from the results.' } },
   { selector: '.hero-grids a#card-timer', Icon: Timer, title: TEXTS.timer,

@@ -230,7 +230,7 @@ export default function BldGuidePage(): JSX.Element {
       bodyZh: (
         <>
           <p>
-            输入奇偶带翻编码(第一位为奇偶码,第二位为翻色码),生成相同数量的随机打乱,所有输入的奇偶带翻情况均会出现 1 次。
+            至少输入 5 组编码，每行两个字母。第一个字母是奇偶码，第二个字母是翻色码。训练器会为每组编码生成一条随机打乱。
           </p>
           <p>
             「打乱棱块」控制棱块是否被打乱,不勾选则棱块状态为 UF-UR 互换;「打乱其他角块」控制角块状态,不勾选则角块直接处于可使用奇偶带翻的状态。
@@ -240,7 +240,7 @@ export default function BldGuidePage(): JSX.Element {
       bodyEn: (
         <>
           <p>
-            Enter parity-twist codes (first digit = parity code, second = twist code); it generates the same number of random scrambles, with every input parity-twist case appearing exactly once.
+            Enter at least five letter pairs, one per line. The first letter specifies the parity case and the second specifies the twist. The trainer generates one random scramble for each pair.
           </p>
           <p>
             &ldquo;Scramble edges&rdquo; controls whether edges get scrambled — off leaves edges in a UF-UR swap. &ldquo;Scramble other corners&rdquo; controls corner state — off puts corners directly into a usable parity-twist state.
@@ -257,7 +257,7 @@ export default function BldGuidePage(): JSX.Element {
       bodyZh: (
         <>
           <p>
-            输入奇偶编码(第一位为棱块,第二位为角块),生成相同数量的随机打乱,所有输入的奇偶情况均会出现 1 次。
+            至少输入 5 组编码，每行两个字母。第一个字母代表棱块，第二个字母代表角块。训练器会为每组编码生成一条随机打乱。
           </p>
           <p>
             「打乱其他棱块」控制棱块状态,不勾选则为缓冲和输入码互换;「打乱其他角块」控制角块状态,不勾选则为缓冲和输入码互换。
@@ -267,7 +267,7 @@ export default function BldGuidePage(): JSX.Element {
       bodyEn: (
         <>
           <p>
-            Enter parity codes (first digit = edge, second = corner); it generates the same number of random scrambles, with every input parity case appearing exactly once.
+            Enter at least five letter pairs, one per line. The first letter identifies the edge and the second identifies the corner. The trainer generates one random scramble for each pair.
           </p>
           <p>
             &ldquo;Scramble other edges&rdquo; controls edge state — off leaves a buffer-and-input-code swap. &ldquo;Scramble other corners&rdquo; controls corner state — off leaves a buffer-and-input-code swap.

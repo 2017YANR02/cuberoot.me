@@ -31,10 +31,26 @@ it('migrates without touching the previous DB, persists changes, restores across
   await next.openTimerDatabase();
   expect(next.listSessions()).toHaveLength(2);
   expect(next.canUndoTimerImport()).toBe(true);
+  expect(next.timerUndoAction()).toBe('import');
   await next.undoTimerImport();
+  expect(next.timerUndoAction()).toBeNull();
   expect(next.listSessions()).toHaveLength(1);
   expect(next.loadAll()['333']).toHaveLength(2);
   expect(localStorage.getItem(key)).toEqual(JSON.stringify(legacy()));
+});
+
+it('replaces the import undo point with the pre-restore snapshot, including after reload', async () => {
+  const db = await import('@/app/[lang]/timer/_lib/storage/db');
+  await db.openTimerDatabase();
+  await db.migrateSessions([{name:'Import',event:'333',solves:[first]}],()=>true);
+  expect(await db.restoreTimerJson(JSON.stringify(legacy()), () => true)).toBe(true);
+  vi.resetModules();
+  const reopened = await import('@/app/[lang]/timer/_lib/storage/db');
+  await reopened.openTimerDatabase();
+  expect(reopened.timerUndoAction()).toBe('restore');
+  await reopened.undoTimerImport();
+  expect(reopened.listSessions()).toHaveLength(2);
+  expect(reopened.timerUndoAction()).toBeNull();
 });
 
 it('refuses to overwrite a damaged migration source',async () => {

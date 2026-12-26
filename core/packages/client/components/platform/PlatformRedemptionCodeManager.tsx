@@ -232,7 +232,7 @@ export function PlatformRedemptionCodeManager({ definition, entities = [], busy,
             ],
           }}
         />
-        <p className="platform-domain-note">{t('每个码限 1 人使用，开放整门课程，可登记订单和退款撤销。', 'Each code unlocks the full course for one learner and supports order references and refund revocation.')}</p>
+        <p className="platform-domain-note">{t('每个码限 1 人使用，开放整门课程，可登记订单和退款撤销。', 'Each code unlocks the full course for one learner. You can link a code to an order. After a refund, you can revoke the code and any access it granted.')}</p>
       </details> : null}
       <section className="platform-invite-records">
       <h2>{t('已有兑换码', 'Existing codes')}</h2>
@@ -286,10 +286,10 @@ export function PlatformRedemptionCodeManager({ definition, entities = [], busy,
               fields: [field('externalOrderReference', '订单号（留空可解除）', 'Order reference (clear to unbind)', { maxLength: 240 })],
             }} /> : null}
             {!revoked ? <DomainForm definition={definition} resourceId={entity.id} busy={busy} runAction={runAction} spec={{
-              title: text('售后撤销', 'After-sales revocation'),
+              title: text('售后撤销', 'Revoke a code'),
               action: 'admin-invite-revoke',
               fields: [field('reason', '撤销原因', 'Revocation reason', { kind: 'textarea', rows: 3, required: true, maxLength: 500 })],
-              submit: text('撤销兑换码并收回对应权益', 'Revoke code and reverse its entitlement'),
+              submit: text('撤销兑换码并收回对应权益', 'Revoke code and access'),
             }} /> : <p className="platform-domain-note">{t(`撤销原因：${String(entity.data?.revokedReason ?? '')}`, `Revocation reason: ${String(entity.data?.revokedReason ?? '')}`)}</p>}
             </>}
             </details>

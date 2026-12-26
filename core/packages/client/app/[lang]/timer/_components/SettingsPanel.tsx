@@ -7,7 +7,7 @@ import TimerReadout from './TimerReadout';
 import TimerDisplayModeSetting from './TimerDisplayModeSetting';
 import MoreToggle from '@/components/MoreToggle';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
-import { TimerSyncSeedSettings, TimerRankSettings, TimerBackupSettings, TimerImportSettings, TimerSoloAppearanceSections, TimerSoloResultSettings, TimerSoundSettings, TimerMetronomeSettings } from '@cuberoot/timer-ui';
+import { TimerSyncSeedSettings, TimerRankSettings, TimerBackupSettings, TimerImportSettings, timerUndoCopy, TimerSoloAppearanceSections, TimerSoloResultSettings, TimerSoundSettings, TimerMetronomeSettings } from '@cuberoot/timer-ui';
 
 /**
  * Settings panel — modal launched from the topbar gear button.
@@ -22,7 +22,7 @@ import { TimerKeymapSettings, TimerGoalSettings, TimerRoundSettings, TimerSettin
 import { warmupSound, play, playInspectionBeep } from '../_lib/sound';
 import { isVoiceAvailable } from '../_lib/sound/voice';
 import { resetTimerSyncSeed } from '@cuberoot/shared/timer/sync-seed';
-import { exportJson, exportSpeedstacks, restoreTimerJson, inspectImportJson, listBackups, migrateSessions, currentTimerDatabase, canUndoTimerImport, undoTimerImport, loadAll, pushBackup, restoreBackup } from '../_lib/storage/db';
+import { exportJson, exportSpeedstacks, restoreTimerJson, inspectImportJson, listBackups, migrateSessions, currentTimerDatabase, timerUndoAction, undoTimerImport, loadAll, pushBackup, restoreBackup } from '../_lib/storage/db';
 
 
 
@@ -111,8 +111,14 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
   const optimalUser = useAuthUser();
   const metro = useMetronome();
   const [activeCategory, setActiveCategory] = useState<TimerSettingCategoryId>(migrate ? 'data' : 'timer');
-  const [canUndo, setCanUndo] = useState(canUndoTimerImport);
+  const [undoAction, setUndoAction] = useState(timerUndoAction);
+  const undo = undoAction && timerUndoCopy(undoAction, tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh');
   const [undoFailed, setUndoFailed] = useState(false);
+  const dataReplaced = () => {
+    setUndoAction(timerUndoAction());
+    setUndoFailed(false);
+    onDataReplaced?.();
+  };
   // Keep draft in sync when the active seed changes externally (e.g. settings reset).
 
   // WCA 真题沿用各项目既有的同态最优能力；随机状态只接三阶云端最优表。
@@ -361,31 +367,29 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
         >
           <TimerImportSettings web onViewGroup={onViewGroup} database={activeCategory === 'data' ? currentTimerDatabase() : undefined} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} importSessions={async (sessions, canCommit) => {
             const saved = await migrateSessions(sessions, canCommit);
-            setCanUndo(true);
-            onDataReplaced?.();
+            dataReplaced();
             return saved;
           }} importBackup={async (text, canCommit) => {
             const preview = inspectImportJson(text);
             if (!preview) throw new Error('Invalid backup');
             if (!await confirmDialog({
-              message: tr({ en: 'Importing replaces all current solves. Continue?', zh: '导入会覆盖当前全部成绩，是否继续？' }),
-              destructive: true,
-              confirmLabel: tr({ zh: '导入', en: 'Import' }),
-            })) return false;
-            if (!await restoreTimerJson(text, canCommit)) throw new Error('Import failed');
-            setCanUndo(true);
-            onDataReplaced?.();
-            return true;
-          }} />
-          {canUndo && <button className="hint-btn" type="button" onClick={async () => {
-            if (!await confirmDialog({
-              message: tr({zh:'恢复到上次导入前？之后的成绩和修改会被替换。', en:'Restore the state before the last import? This replaces later solves and edits.'}),
+              message: tr({ en: 'Restore this CubeRoot backup and replace all solves on this device?', zh: '恢复这个 CubeRoot 备份并替换本机已有的全部成绩？' }),
               destructive: true,
               confirmLabel: tr({ zh: '恢复', en: 'Restore' }),
+            })) return false;
+            if (!await restoreTimerJson(text, canCommit)) throw new Error('Import failed');
+            dataReplaced();
+            return true;
+          }} />
+          {undo && <button className="hint-btn" type="button" onClick={async () => {
+            if (!await confirmDialog({
+              message: undo.message,
+              destructive: true,
+              confirmLabel: undo.label,
             })) return;
-            try { await undoTimerImport(); setCanUndo(false); setUndoFailed(false); onDataReplaced?.(); }
+            try { await undoTimerImport(); dataReplaced(); }
             catch { setUndoFailed(true); }
-          }}>{tr({ zh:'撤销上次导入',en:'Undo last import' })}</button>}
+          }}>{undo.label}</button>}
           {undoFailed && <p role="alert">{tr({zh:'撤销失败，已保留原记录。',en:'Undo failed. Your data was kept.'})}</p>}
           <TimerExportSettings localize={tr} onExport={format => {
             if (format === 'cuberoot') onCubeRootExport();
@@ -399,11 +403,11 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
         </SettingsSection>
         {activeCategory === 'data' && <TimerBackupSettings language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} every={s.autoBackupEvery} onEveryChange={autoBackupEvery => updateSettings({ autoBackupEvery })}
           uid={user?.uid} owner={getSessionToken()} login={login} local={{ create: pushBackup, list: listBackups, restore: async (key, canCommit) => {
-            if (!await restoreBackup(key, canCommit)) throw new Error('Restore failed'); setCanUndo(true); onDataReplaced?.();
+            if (!await restoreBackup(key, canCommit)) throw new Error('Restore failed'); dataReplaced();
           } }} cloud={{ meta: fetchBackupMeta, upload: uploadBackup, restore: async canCommit => {
             const result = await restoreFromCloud(canCommit);
             if (result === 'invalid') throw new Error('Invalid backup');
-            if (result === 'ok') { setCanUndo(true); onDataReplaced?.(); }
+            if (result === 'ok') { dataReplaced(); }
             return result === 'ok';
           } }} />}
 

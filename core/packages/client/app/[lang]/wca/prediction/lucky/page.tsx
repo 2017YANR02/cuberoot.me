@@ -26,12 +26,11 @@
 'use client';
 
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import LangToggle from '@/components/LangToggle';
 import PageHeading from '@/components/PageHeading';
 import { Suspense, useState, useMemo, useCallback, useEffect } from 'react';
 import { useQueryState, parseAsInteger } from 'nuqs';
-import { useTranslation } from 'react-i18next';
 
-import { persistItem } from '@/lib/safe-storage';
 import { EVENTS, formatVal } from '../_components/events';
 import {
   LUCKY_EVENTS,
@@ -49,7 +48,7 @@ import {
 import { LineChart, type Series } from '../_components/charts';
 import '../_components/prediction.css';
 import '../_components/lucky.css';
-import { tr, T } from '@/i18n/tr';
+import { tr, T, useLang } from '@/i18n/tr';
 
 interface Row {
   ev: typeof EVENTS[number];
@@ -100,8 +99,7 @@ function nToApproxYear(N: number): number {
 }
 
 function LuckyLimitPageInner() {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language.startsWith('zh');
+  const isZh = useLang() === 'zh';
 
   // ?year= 走 nuqs(replace,不堆历史)。原 raw history.replaceState 已替换。
   const [yearParam, setYearParam] = useQueryState(
@@ -126,12 +124,6 @@ function LuckyLimitPageInner() {
   useEffect(() => {
     void setYearParam(Math.round(year));
   }, [year, setYearParam]);
-
-  const toggleLang = () => {
-    const n = (i18n.language.startsWith('zh') ? 'en' : 'zh');
-    i18n.changeLanguage(n);
-    persistItem('trainer-lang', n);
-  };
 
   // Per-event rows
   const rows: Row[] = useMemo(() => {
@@ -228,10 +220,7 @@ function LuckyLimitPageInner() {
   return (
     <div className="pred-page">
       <header className="pred-header">
-
-        <button className="pred-lang" onClick={toggleLang}>
-          {(i18n.language.startsWith('zh') ? 'EN' : '中文')}
-        </button>
+        <LangToggle showLabel />
       </header>
 
       <article className="pred-article" style={{ maxWidth: 1080, margin: '0 auto', padding: '32px 28px 80px' }}>

@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowRight, Box, GitBranch, ListChecks, ScanLine } from '@app-foundation/icons/lucide';
+import Link from '@/components/AppLink';
 import MoreToggle from '@/components/MoreToggle';
 import PageHeading from '@/components/PageHeading';
 import { VisualCube } from '@/components/VisualCube';
@@ -19,13 +20,15 @@ export default function VideoReconGuide({ upstream }: { upstream?: { name: strin
     { Icon: GitBranch, title: t('动作搜索', 'Move search'), method: t('正向与逆向搜索', 'Forward and reverse search'),
       output: t('用贴纸颜色和帧间转角筛选步序。打乱留空时，从清晰的还原末态找回动作。', 'Use sticker colors and motion to rank moves. With no scramble, trace the moves backward from a clear solved state.') },
     { Icon: ListChecks, title: t('转体换算与分段', 'Notation and stages'), method: 'x / y / z',
-      output: t('按选手朝向改写记号，标出十字、F2L 等阶段与末层案例。', 'Remap moves to the solver’s grip and identify stages and last-layer cases.') },
+      output: t('按选手朝向改写记号，标出十字、F2L 等阶段与末层案例。', 'Adjust the notation for cube rotations and identify stages and last-layer cases.') },
   ];
   return <main className="report-page">
     <header className="report-header">
       <PageHeading backHref="/frame-count?mode=detector">{t('视频复盘说明', 'Video Reconstruction Guide')}</PageHeading>
-      <p>{t('导入三阶视频，或在「视频复盘」中选择「摄像头录像」。区间要包含第一步前的清晰画面。打乱留空时，结尾也需要拍清已还原的魔方。',
-        'Import a 3×3 video or choose Camera recording in Video reconstruction. Include a clear view before the first move. If you leave the scramble blank, also show the solved cube at the end.')}</p>
+      <p><T
+        zh={<><Link href="/frame-count?mode=detector">导入三阶还原视频</Link>，或<Link href="/frame-count?mode=record">用摄像头录制还原过程</Link>。区间要包含第一步前的清晰画面。打乱留空时，结尾也需要拍清已还原的魔方。</>}
+        en={<><Link href="/frame-count?mode=detector">Choose a 3×3 solve video</Link> or <Link href="/frame-count?mode=record">record a solve with your camera</Link>. Show the cube clearly before the first move. If you leave the scramble blank, also show the solved cube at the end.</>} />
+      </p>
     </header>
 
     <h2 id="video-recon-flow-heading">{t('从画面到复盘', 'From footage to notation')}</h2>
@@ -41,14 +44,14 @@ export default function VideoReconGuide({ upstream }: { upstream?: { name: strin
       </li>)}
     </ol>
 
-    <h3>{t('整方转体如何改变记号', 'How a regrip changes notation')}</h3>
+    <h3>{t('整方转体如何改变记号', 'How a cube rotation changes notation')}</h3>
     <figure className="video-recon-guide-example">
       <div className="video-recon-guide-views">
         <div className="video-recon-guide-view">
           <span>{t('转体前', 'Before')}</span>
           <div className="video-recon-guide-cube">
             <VisualCube local view="plan" scheme="wrgyob" setup="" size={96}
-              alt={t('转体前的俯视图，红色面在右侧。', 'Top view before the regrip. The red face is on the right.')} />
+              alt={t('转体前的俯视图，红色面在右侧。', 'Top view before the rotation. The red face is on the right.')} />
             <code>R</code>
           </div>
         </div>
@@ -61,7 +64,7 @@ export default function VideoReconGuide({ upstream }: { upstream?: { name: strin
           <div className="video-recon-guide-cube">
             <code>L</code>
             <VisualCube local view="plan" scheme="wrgyob" setup="y2" size={96}
-              alt={t('转体后的俯视图，红色面在左侧。', 'Top view after the regrip. The red face is on the left.')} />
+              alt={t('转体后的俯视图，红色面在左侧。', 'Top view after the rotation. The red face is on the left.')} />
           </div>
         </div>
       </div>

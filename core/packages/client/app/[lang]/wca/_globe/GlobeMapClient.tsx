@@ -3449,6 +3449,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
                             }) : tr({ zh: '已保存的路径', en: 'Saved path'
                                 })));
 
+        const clearAllPointsLabel = tr({ zh: '清除当前所有点', en: 'Clear all points' });
         const closeAction = drawing ? cancelDrawing : () => setSavedShapes([]);
 
         return (
@@ -3474,9 +3475,8 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
                     className="draw-card-icon-btn"
                     onClick={() => setDrawPoints([])}
                     disabled={drawPoints.length === 0}
-                    title={tr({ zh: '清除当前所有点', en: 'Restart'
-                    })}
-                    aria-label="Restart"
+                    title={clearAllPointsLabel}
+                    aria-label={clearAllPointsLabel}
                   ><RotateCw size={14} strokeWidth={1.75} /></button>
                   <button
                     className="draw-card-icon-btn"
