@@ -7,10 +7,10 @@ vi.mock('next/navigation', () => ({ usePathname: () => route.path }));
 import { deskPetQuietPage, registerDeskPetExit, useDeskPetVisible } from '@/hooks/useDeskPetVisible';
 
 it('hides timing and training routes without hiding catalogs or unrelated pages', () => {
-  for (const path of ['/timer', '/zh/training/demo', '/learn', '/zh/learn/demo/students/student', '/zh/timer', '/en/timer/', '/cross_trainer', '/algTrainer', '/alg-trainers', '/alg/3x3/pll/run', '/alg/roux', '/alg/skewb-trainer', '/alg/sq1/train', '/zh/recon', '/en/wca/results', '/wca/comp', '/wca/records', '/mosaic', '/frame-count', '/calc', '/paint', '/wb', '/notation', '/scramble/solver', '/scramble/analyzer', '/recognize/pll', '/alg/3bld/lookup']) {
+  for (const path of ['/admin/disk', '/zh/tutorial-legacy/cfop-tutorial', '/tutorial-legacy/speffz-letter-scheme', '/timer', '/zh/training/demo', '/learn', '/zh/learn/demo/students/student', '/zh/timer', '/en/timer/', '/cross_trainer', '/algTrainer', '/alg-trainers', '/alg/3x3/pll/run', '/alg/roux', '/alg/skewb-trainer', '/alg/sq1/train', '/zh/recon', '/en/wca/results', '/wca/comp', '/wca/records', '/mosaic', '/frame-count', '/calc', '/paint', '/wb', '/notation', '/scramble/solver', '/scramble/analyzer', '/recognize/pll', '/alg/3bld/lookup']) {
     expect(deskPetQuietPage(path), path).not.toBeNull();
   }
-  for (const path of ['/', '/zh/alg/3x3/pll', '/alg/3x3/pll/select', '/timer-help', '/account', '/recognize/pll/guide', '/calc-about']) {
+  for (const path of ['/', '/zh/alg/3x3/pll', '/alg/3x3/pll/select', '/tutorial-legacy', '/tutorial-legacy/c/3BLD', '/timer-help', '/account', '/recognize/pll/guide', '/calc-about']) {
     expect(deskPetQuietPage(path), path).toBeNull();
   }
 });

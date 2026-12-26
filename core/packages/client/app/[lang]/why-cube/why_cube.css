@@ -58,8 +58,13 @@
 
 /* ── Trust / stat strip ─────────────────────────── */
 .wc-trust {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
+  display: grid; grid-template-columns: 1.8fr 1fr 1fr; gap: 14px;
   margin: 40px 0 8px;
+}
+.wc-trust:not(.wc-trust-tight) > .wc-stat:first-child { container-type: inline-size; }
+.wc-trust:not(.wc-trust-tight) > .wc-stat:first-child .wc-stat-value {
+  /* Keep all 26 monospace characters together, including the grouping commas. */
+  font-size: min(24px, 6.25cqi);
 }
 .wc-trust-tight { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin: 28px 0 8px; }
 .wc-stat {
@@ -288,6 +293,10 @@
 .wc-sizes .wc-fig-cap { font-family: var(--font-mono); font-weight: 700; color: var(--acc); }
 
 /* ── Responsive ─────────────────────────────────── */
+@media (600px < width <= 860px) {
+  .wc-trust:not(.wc-trust-tight) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wc-trust:not(.wc-trust-tight) > .wc-stat:first-child { grid-column: 1 / -1; }
+}
 @media (max-width: 860px) {
   .wc-hero { grid-template-columns: 1fr; gap: 24px; }
   .wc-hero-cube { order: -1; max-width: 340px; margin: 0 auto; }

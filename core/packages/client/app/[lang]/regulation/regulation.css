@@ -4,6 +4,7 @@
  * ────────────────────────────────────────────────────── */
 
 .reg-page {
+  --reg-reading-width: 880px;
   --bg: var(--background);
   --ink: var(--foreground);
   --ink-dim: var(--muted-foreground);
@@ -25,7 +26,7 @@
   -webkit-font-smoothing: antialiased;
 }
 
-.reg-wrap { max-width: 880px; margin: 0 auto; }
+.reg-wrap { max-width: var(--reg-reading-width); margin: 0 auto; }
 
 /* ── Hero ───────────────────────────────────────── */
 .reg-hero { margin-bottom: 8px; }
@@ -447,13 +448,17 @@ body:has(.reg-fab) {
   --reg-fab-size: 46px;
 }
 @media (width > 720px) {
+  /* Keep the whole control in the gutter even before the reading column reaches its maximum. */
+  .reg-page:has(.reg-fab) {
+    padding-inline: calc(var(--reg-fab-size) + 24px);
+  }
   body:has(.reg-fab) :is(.clawd-deskpet:not(.dragging,[data-bottom-peek-phase]), .deskpet-compact) {
     --deskpet-min-bottom: calc(var(--reg-fab-bottom) + var(--reg-fab-size) + 12px);
   }
 }
 .reg-fab {
   position: fixed; bottom: var(--reg-fab-bottom);
-  right: max(16px, calc((100vw - 880px) / 2));
+  right: max(calc(12px + var(--sar, 0px)), calc((100% - var(--reg-reading-width)) / 2 - var(--reg-fab-size) - 12px));
   width: var(--reg-fab-size); height: var(--reg-fab-size); border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   background: var(--blue); color: var(--accent-foreground); z-index: 30;

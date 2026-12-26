@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from '@app-foundation/icons/lucide';
 import Fuse from 'fuse.js';
-import { useTutorialCatalog, type CatalogEntry, type Lang } from './_lib/useTutorialCatalog';
+import { catalogSummary, useTutorialCatalog, type CatalogEntry, type Lang } from './_lib/useTutorialCatalog';
 import { CATEGORY_CARDS, type Tier } from './_data/categories';
 import { TutorialCard } from './_components/TutorialCard';
 import './tutorial.css';
@@ -65,7 +65,6 @@ function CategoryIcon({ cat, size }: { cat: string; size: number }) {
 function TutorialIndexPageInner() {
   const { catalog, loading, error } = useTutorialCatalog();
   const { i18n } = useTranslation();
-  const isZh = i18n.language.startsWith('zh');
   const pageLang: Lang = (i18n.language.startsWith('zh') ? 'zh' : 'en');
   const [show] = useQueryState(
     'show',
@@ -120,9 +119,7 @@ function TutorialIndexPageInner() {
             {tr({ zh: '公式教程', en: 'Algorithms' })}
           </h1>
           <p className="tutorial-index-subtitle">
-            {(isZh
-                                    ? `${visible.length} 个教程与公式库`
-                                    : `${visible.length} tutorials & algorithm sets`)}
+            {catalogSummary(visible)}
           </p>
         </div>
         <div className="tutorial-search-box">
@@ -168,9 +165,10 @@ function TutorialIndexPageInner() {
       {!loading && !error && searchResults !== null && (
         <>
           <div className="tutorial-search-meta">
-            {(isZh
-                                    ? `找到 ${searchResults.length} 个结果`
-                                    : `${searchResults.length} result${searchResults.length === 1 ? '' : 's'}`)}
+            {tr({
+              zh: `找到 ${searchResults.length} 个结果`,
+              en: `${searchResults.length} result${searchResults.length === 1 ? '' : 's'}`,
+            })}
             {' '}
             <button className="tutorial-link-btn tutorial-btn" onClick={() => setQuery('')}>
               {tr({ zh: '清空搜索', en: 'clear search'

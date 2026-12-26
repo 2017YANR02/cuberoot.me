@@ -149,8 +149,8 @@
 }
 .four-reduction-chapter-states .four-reduction-overview-cube { width: min(100%, 200px, 48cqh); }
 .four-reduction-overview-copy { display: grid; align-self: start; justify-self: stretch; gap: 3px; }
-.four-reduction-overview-copy strong { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.four-reduction-overview-copy strong svg { flex: none; color: var(--accent); }
+.four-reduction-overview-copy strong { display: flex; align-items: start; justify-content: space-between; gap: 4px; text-wrap: balance; }
+.four-reduction-overview-copy strong svg { flex: none; margin-top: calc((1lh - 16px) / 2); color: var(--accent); }
 .four-reduction-overview-copy > span { color: var(--muted-foreground); font-size: .9rem; line-height: 1.4; }
 
 .four-reduction-overview-actions {
@@ -446,6 +446,23 @@
   .four-reduction-overview-copy { align-self: start; }
   .four-reduction-overview-copy > span { line-height: 1.25; }
   .four-reduction-overview-actions { margin-block-start: 6px; }
+}
+
+/* In a multi-column overview, share the diagram, heading and note rows. */
+@supports (grid-template-rows: subgrid) {
+  @container course-reading (width > 520px) or ((min-width: 440px) and (max-height: 345px)) {
+    .four-reduction-overview-grid > li,
+    .four-reduction-overview-grid .four-reduction-button {
+      display: grid;
+      grid-row: span 3;
+      grid-template-rows: subgrid;
+    }
+    .four-reduction-overview-copy {
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      align-self: stretch;
+    }
+  }
 }
 
 @container course-reading (max-height: 235px) and (min-width: 440px) {

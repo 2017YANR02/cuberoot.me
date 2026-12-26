@@ -16,7 +16,8 @@
   top: -6%;
   left: 50%;
   transform: translateX(-50%);
-  width: 116%;
+  /* Keep the glow inside the page's minimum 18px inline padding. */
+  width: min(116%, calc(100% + 36px));
   aspect-ratio: 1 / 1;
   pointer-events: none;
   z-index: 0;

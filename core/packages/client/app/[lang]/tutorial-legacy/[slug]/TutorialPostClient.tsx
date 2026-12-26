@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
+import { categoryLabel, subcategoryLabel } from '../_data/categories';
 import { usePostContent, type Lang } from '../_lib/useTutorialCatalog';
 import { TutorialArticleView } from '../_components/TutorialArticleView';
 import { CfopTutorialView } from '../_components/CfopTutorialView';
@@ -58,11 +59,11 @@ export default function TutorialPostClient() {
         <div className="tutorial-breadcrumb">
           <PageBackLink fallback="/tutorial-legacy" className="tutorial-breadcrumb-back" />
           <span className="tutorial-breadcrumb-sep">/</span>
-          <span>{post.category}</span>
+          <span>{tr(categoryLabel(post.category))}</span>
           {post.subcategory && (
             <>
               <span className="tutorial-breadcrumb-sep">/</span>
-              <span>{post.subcategory}</span>
+              <span>{tr(subcategoryLabel(post.subcategory))}</span>
             </>
           )}
           <span className="tutorial-breadcrumb-sep">/</span>

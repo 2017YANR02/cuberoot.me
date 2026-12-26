@@ -1065,7 +1065,7 @@ html[data-theme=dark] .gt-page { --accent: var(--user-accent, #D97082); --accent
   margin: 0;
 }
 .gt-refs li { margin-bottom: 12px; padding-left: 4px; }
-.gt-refs a { word-break: break-all; }
+.gt-refs a { overflow-wrap: anywhere; }
 .gt-ref-cite {
   font-style: italic;
 }

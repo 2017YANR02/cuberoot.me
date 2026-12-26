@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { tr } from '@/i18n/tr';
 import { statsUrl } from '@/lib/stats-base';
 import { CATALOG_URL } from '@/lib/tutorial-seo';
 
@@ -8,6 +9,15 @@ import { CATALOG_URL } from '@/lib/tutorial-seo';
 // Component, while this one is not.
 export type { TutorialLang as Lang, TutorialView as PostView, CatalogEntry } from '@/lib/tutorial-seo';
 import type { TutorialLang as Lang, CatalogEntry } from '@/lib/tutorial-seo';
+
+export function catalogSummary(entries: readonly CatalogEntry[]): string {
+  const sets = entries.filter(entry => entry.view === 'algset').length;
+  const tutorials = entries.length - sets;
+  const counts = [];
+  if (tutorials) counts.push(`${tutorials} ${tutorials === 1 ? 'tutorial' : 'tutorials'}`);
+  if (sets) counts.push(`${sets} ${sets === 1 ? 'algorithm set' : 'algorithm sets'}`);
+  return tr({ zh: `${entries.length} 个教程与公式库`, en: counts.join(' and ') || '0 tutorials and algorithm sets' });
+}
 
 export interface CaseAlg {
   alg: string;

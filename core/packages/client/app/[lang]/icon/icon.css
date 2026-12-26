@@ -95,7 +95,8 @@
 
 .icon-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  /* Fit Comboctahedron plus the cell's padding and border. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
   gap: 10px;
 }
 
@@ -137,7 +138,8 @@
   line-height: 1.2;
   text-align: center;
   color: var(--foreground);
-  overflow-wrap: anywhere;
+  text-wrap: balance;
+  overflow-wrap: break-word;
 }
 
 .icon-empty {
@@ -151,7 +153,6 @@
     padding: 12px 14px 48px;
   }
   .icon-grid {
-    grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
     gap: 8px;
   }
   .icon-cell-glyph {

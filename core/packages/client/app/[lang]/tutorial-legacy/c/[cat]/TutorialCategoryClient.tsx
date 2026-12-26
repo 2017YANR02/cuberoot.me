@@ -7,7 +7,8 @@ import { useParams } from 'next/navigation';
 import { useQueryState, parseAsStringEnum } from 'nuqs';
 import { Search as SearchIcon } from '@app-foundation/icons/lucide';
 import Fuse from 'fuse.js';
-import { useTutorialCatalog, type CatalogEntry, type Lang } from '../../_lib/useTutorialCatalog';
+import { catalogSummary, useTutorialCatalog, type CatalogEntry, type Lang } from '../../_lib/useTutorialCatalog';
+import { categoryLabel, subcategoryLabel } from '../../_data/categories';
 import { TutorialCard } from '../../_components/TutorialCard';
 import '../../tutorial.css';
 import { tr } from '@/i18n/tr';
@@ -15,7 +16,6 @@ import { tr } from '@/i18n/tr';
 function TutorialCategoryPageInner() {
   const { catalog, loading, error } = useTutorialCatalog();
   const { i18n } = useTranslation();
-  const isZh = i18n.language.startsWith('zh');
   const pageLang: Lang = (i18n.language.startsWith('zh') ? 'zh' : 'en');
   const params = useParams<{ cat: string | string[] }>();
   const rawCategory = Array.isArray(params?.cat) ? params.cat[0] : params?.cat;
@@ -77,11 +77,9 @@ function TutorialCategoryPageInner() {
     <div className="tutorial-root">
       <div className="tutorial-index-header">
         <div>
-          <h1 className="tutorial-index-title">{category}</h1>
+          <h1 className="tutorial-index-title">{tr(categoryLabel(category))}</h1>
           <p className="tutorial-index-subtitle">
-            {(isZh
-                                    ? `${inCategory.length} 个教程与公式库`
-                                    : `${inCategory.length} tutorials & algorithm sets`)}
+            {catalogSummary(inCategory)}
           </p>
         </div>
         <div className="tutorial-search-box">
@@ -113,8 +111,7 @@ function TutorialCategoryPageInner() {
               className={'tutorial-category-chip tutorial-btn' + (activeSub === sc ? ' is-active' : '')}
               onClick={() => setActiveSub(sc)}
             >
-              {sc || tr({ zh: '未分类', en: 'Uncategorized'
-                              })}
+              {sc ? tr(subcategoryLabel(sc)) : tr({ zh: '未分类', en: 'Uncategorized' })}
               <span className="tutorial-category-chip-count">{count}</span>
             </button>
           ))}

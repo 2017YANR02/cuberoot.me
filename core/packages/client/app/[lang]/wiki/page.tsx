@@ -298,7 +298,7 @@ export default function WikiPage() {
         <div className="wiki-search-meta">
           {q
             ? tr({ zh: `匹配 ${matchedEntries} 条`, en: `${matchedEntries} match${matchedEntries === 1 ? '' : 'es'}` })
-            : tr({ zh: `${totalEntries} 条术语`, en: `${totalEntries} terms` })}
+            : tr({ zh: `${totalEntries} 条术语`, en: `${totalEntries} term${totalEntries === 1 ? '' : 's'}` })}
         </div>
 
         {!q && indexGroups.length > 0 && <WikiAlphabet groups={indexGroups} />}

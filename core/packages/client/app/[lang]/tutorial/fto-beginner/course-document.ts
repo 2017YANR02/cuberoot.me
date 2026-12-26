@@ -29,7 +29,7 @@ export const ftoDocument: StudioDocument = {
   title: PAGE_META['tutorial/fto-beginner'].title,
   chapters: [
     { id: 'intro', title: t('引言', 'Introduction'), sections: [sectionFromDemo('overview', {
-      title: t('第一次复原转面八面体（FTO）', 'Your first Face-Turning Octahedron solve'),
+      title: t('第一次复原转面八面体（FTO）', 'Your first FTO solve'),
       intro: t(
         '从认识三种块开始，按 Tingman 的六步演示学 Ben 法。每节都从对应的示范状态开始，可以播放或单步跟转。',
         'Identify the three piece types, then work through the six Bencisco stages demonstrated by Tingman. Play or step through each example from its starting state.',

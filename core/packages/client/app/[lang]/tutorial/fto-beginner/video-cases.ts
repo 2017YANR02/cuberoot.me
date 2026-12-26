@@ -89,7 +89,7 @@ const whiteTriples: Chapter = {
 };
 
 const sideCenters: Chapter = {
-  id: 'side-centers', title: words('拼灰、橙、绿中心', 'Build gray, orange, and green centers'), lessons: [
+  id: 'side-centers', title: words('拼灰、橙、绿中心', 'Build the side centers'), lessons: [
     example('side-centers', 464, [
       phase("F'", '找灰色大梯形，借空槽开层', 'Find the large gray trapezoid and open a working layer',
         '白、灰、橙、绿的三角块在同一组位置之间移动。灰色大梯形要检查灰蓝、灰红两条棱的顺序。先从白角空槽一侧把工作层打开。',

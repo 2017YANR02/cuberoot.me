@@ -65,6 +65,16 @@
   .course-overview-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 4cqw, 32px); }
   .course-overview-steps:is([data-step-count='2'], [data-step-count='4']) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .course-overview-steps li { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; text-align: center; }
+  @supports (grid-template-rows: subgrid) {
+    .course-overview-steps li { grid-row: span 3; grid-template-rows: subgrid; }
+    .course-overview-steps .course-overview-diagram + div {
+      display: grid;
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      align-self: stretch;
+      row-gap: 0;
+    }
+  }
   .course-overview-diagram { margin-inline: auto; width: min(100%, 176px, max(70px, 43cqh)); }
 }
 @container course-reading (min-width: 680px) or ((min-width: 520px) and (max-height: 330px)) {

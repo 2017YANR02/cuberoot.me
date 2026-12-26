@@ -342,7 +342,7 @@
   line-height: 1.5;
   color: var(--sq1-text-sub);
 }
-.sq1-refs a { color: var(--sq1-accent); text-decoration: none; word-break: break-all; }
+.sq1-refs a { color: var(--sq1-accent); text-decoration: none; overflow-wrap: anywhere; }
 .sq1-refs a:hover { text-decoration: underline; }
 
 /* ─── mobile ────────────────────────────────────────────────────────── */

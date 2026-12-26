@@ -51,6 +51,16 @@ export const CATEGORY_CARDS: CategoryConfig[] = [
   { cat: 'Theory', tier: 'utility', label: { en: 'Theory', zh: '理论' } },
 ];
 
+// Keep source keys unchanged for filtering, URLs and saved selections.
+const SUBCATEGORY_EN = new Map([
+  ['最核心文档', 'Essentials'],
+  ['模版', 'Templates'],
+]);
+
+export function subcategoryLabel(name: string) {
+  return { en: SUBCATEGORY_EN.get(name) ?? name, zh: name };
+}
+
 const BY_CAT = new Map(CATEGORY_CARDS.map((c) => [c.cat, c]));
 
 /** Bilingual label for a category, or the raw catalog name for the handful of
