@@ -21,7 +21,7 @@ function crawlRule(name: string, limit: number, action: 'challenge' | 'rate_limi
   routes: { path: string; rsc?: 'ex' | 'nex' }[]) {
   return {
     name, active: true,
-    description: 'All regions, per IP per minute. Short window only. Keep ahead of regional and open-mode bypasses.',
+    description: 'IP/min',
     conditionGroup: routes.map(({ path, rsc }) => ({ conditions: [
       { type: 'method', op: 'eq', value: 'GET' },
       { type: 'path', op: 're', value: path },
@@ -117,6 +117,13 @@ const unidentified = String.raw`^(?!${clients}|.*${declared}([\w.-]*((bot|spider
 // Keep scanning the rest of the same header for non-approved products.
 const unapproved = String.raw`${declared}(?!(?<=Sogou web |Sogou inst )spider\b|(?<=; )CUBOT |(?<=Bytespider; )spider-feedback@)(?!(${exceptions})${endProduct})(${automation}|${namedOnly.join('|')})${endProduct}`;
 export const crawlerFamily = '(?i:' + unidentified + '|' + unapproved + ')';
+// The WAF evaluates groups as OR. Remove the native icon clients only from
+// the unidentified check, then deny them outside these paths and methods.
+// The explicit crawler-token check must still run on every request.
+export const iconReader = String.raw`^(NetworkingExtension/|com\.huawei\.hmos\.browser[ /])`;
+export const iconPath = String.raw`^/(favicon\.ico|apple-touch-icon(-precomposed)?\.png|icons/(apple-touch-icon|CubeRoot(-dark)?)\.png)$`;
+const iconClient = agent('(?i:' + iconReader + ')');
+const edgeFamily = crawlerFamily.replace('Mozilla/', iconReader.slice(1) + '|Mozilla/');
 const read = { type: 'method', op: 'inc', value: ['GET', 'HEAD'] };
 function sharedLimit(action: 'challenge' | 'rate_limit', limit: number, window: number) {
   return { mitigate: { action: 'rate_limit', actionDuration: null,
@@ -170,8 +177,10 @@ export const DISTRIBUTED_RULES = [
   {
     name: 'Crawl guard - bulk indexers', active: true,
     conditionGroup: [
-      { conditions: [agent(crawlerFamily)] },
+      { conditions: [agent(edgeFamily)] },
       { conditions: [{ type: 'header', key: 'user-agent', op: 'nex' }] },
+      { conditions: [iconClient, { type: 'path', op: 're', value: iconPath, neg: true }] },
+      { conditions: [iconClient, { ...read, neg: true }] },
     ],
     action: { mitigate: { action: 'deny', actionDuration: null } },
   },
@@ -236,7 +245,7 @@ export function absorb(state: Ledger, events: BanEvent[], now: number) {
 export function managedRule(ips: string[], index = 0) {
   if (ips.length > 1875) throw new Error('30-day IP list exceeds 1875 per rule: preserve existing rule; operator review required');
   return {
-    name: index === 0 ? MANAGED_NAME : `${MANAGED_NAME} ${index + 1}`, description: 'Server-managed 30-day exact-IP bans from sensitive-file and incident scraper rules. CN exempt. Do not edit manually.',
+    name: index === 0 ? MANAGED_NAME : `${MANAGED_NAME} ${index + 1}`,
     active: ips.length > 0,
     conditionGroup: Array.from({ length: Math.max(1, Math.ceil(ips.length / 75)) }, (_, i) => ({ conditions: [{ type: 'ip_address', op: 'inc', value: ips.length ? ips.slice(i * 75, (i + 1) * 75) : ['192.0.2.1'] }, { type: 'geo_country', op: 'neq', value: 'CN' }] })),
     action: { mitigate: { action: 'deny', actionDuration: null } },

@@ -26,6 +26,11 @@ const deniedProductPattern = String.raw`(?i:^(?!Mozilla/.+(Gecko|WebKit|Chrome|S
 // Node 24 miscompiles scoped case folding on grouped suffixes such as GPT + Bot.
 // Apply the same case-insensitive flag to the entire expression explicitly.
 const blocked = new RegExp(deniedProductPattern, 'i');
+const iconReader = String.raw`^(NetworkingExtension/|com\.huawei\.hmos\.browser[ /])`;
+const iconPath = String.raw`^/(favicon\.ico|apple-touch-icon(-precomposed)?\.png|icons/(apple-touch-icon|CubeRoot(-dark)?)\.png)$`;
+const iconAgent = new RegExp(iconReader, 'i');
+const iconRoute = new RegExp(iconPath);
+const edgeFamily = deniedProductPattern.replace('Mozilla/', iconReader.slice(1) + '|Mozilla/');
 const browser = /^Mozilla\/.*(?:Chrome|Safari|Firefox|Edg)\//i;
 const crawler =
   /bot\b|spider|crawler|scraper|webindexer|ChatGPT|Claude|meta-|facebookexternalhit|anthropic|Google|Bing|Perplexity/i;
@@ -199,7 +204,8 @@ async function scan(host, start, end) {
       if (!['GET', 'HEAD'].includes(s.method)) continue;
       const machine = (host === 'api' && (ua === 'node' && /^\/v1\/(?:traffic-defense(?:\/walk)?|auth\/[^?]+|nav\/home-locks|competition-access\/(?:check|verify)|cubing-live\/[^/]+|shared-html\/[^/]+|scramble\/555-rs(?:\/ready)?)$/.test(p) || p === '/v1/health' && ua.startsWith('curl/'))) ||
         p.startsWith('/.well-known/');
-      const unexpected = !machine && blocked.test(ua);
+      const icon = iconRoute.test(p) && iconAgent.test(ua);
+      const unexpected = !machine && blocked.test(icon ? 'CubeRoot/1.0 ' + ua : ua);
       const data = dataKey(p, s.path);
       const contestPage = /^\/(?:(?:zh|en)\/)?contests\/?$/.test(p);
       const page = (detail.test(p) || contestPage) && !/[?&]_rsc(?:=|&|$)/.test(s.path);
@@ -266,11 +272,16 @@ function validProtection(x) {
           c.type === 'path' && c.op === 're' && !c.neg && ['stats/comp', 'wca/', 'contests$', 'competition-info',
             'cubing-live', 'recon/', 'alg/sets'].every(token => String(c.value).includes(token))))) return false;
       }
-      // No regional, path, method or cookie exceptions on either denial.
+      // Never exempt arbitrary files, unlisted clients or write methods.
       if (name === 'Crawl guard - bulk indexers') {
         const gates = r.conditionGroup?.filter(g => g.conditions?.length === 1).map(g => g.conditions[0]);
-        if (!gates?.some(c => c.type === 'user_agent' && c.op === 're' && !c.neg && c.value === deniedProductPattern) ||
+        if (!gates?.some(c => c.type === 'user_agent' && c.op === 're' && !c.neg && c.value === edgeFamily) ||
             !gates.some(c => c.type === 'header' && c.key === 'user-agent' && c.op === 'nex' && !c.neg)) return false;
+        const scoped = r.conditionGroup.filter(g => g.conditions.length === 2 && g.conditions.some(c =>
+          c.type === 'user_agent' && c.op === 're' && !c.neg && c.value === '(?i:' + iconReader + ')'));
+        if (!scoped.some(g => g.conditions.some(c => c.type === 'path' && c.op === 're' && c.neg && c.value === iconPath)) ||
+            !scoped.some(g => g.conditions.some(c => c.type === 'method' && c.op === 'inc' && c.neg &&
+              c.value?.length === 2 && c.value.includes('GET') && c.value.includes('HEAD')))) return false;
       }
       if (name === 'Crawl guard - other readers' && !r.conditionGroup?.some(g => ['referer', 'rsc'].every(key =>
           g.conditions.some(c => c.type === 'header' && c.key === key && c.op === 'nex' && !c.neg))
@@ -409,6 +420,11 @@ if (args.includes('--test')) {
   const legacy = structuredClone(rules);
   legacy[1].conditionGroup[0].conditions.find(c => c.type === 'user_agent').value = 'IrisBot|Reflectionbot|archive\\.org_bot';
   assert.equal(validProtection({ firewallEnabled: true, rules: legacy }), false);
+  for (const index of [2, 3]) {
+    const unscoped = structuredClone(rules);
+    unscoped[1].conditionGroup.splice(index, 1);
+    assert.equal(validProtection({ firewallEnabled: true, rules: unscoped }), false);
+  }
   assert.ok(blocked.test('AwarioBot/1.0') && !blocked.test('Googlebot/2.1') && !blocked.test('GPTBot/1.0'));
   const stale = structuredClone(rules);
   stale.find(r => r.name === 'Crawl guard - detail read ceiling').conditionGroup[0].conditions

@@ -349,6 +349,19 @@ try {
     await expectStatus('/v1/wca/person-page?wcaId=2026WIDE' + String(i).padStart(2,'0'), '192.0.2.'+(i+1), 200, api, origin(t));
     await expectStatus('/v1/alg/sets/3x3/set'+i, '192.0.2.246', 200, api, origin(t));
   }
+  for (const ua of ['NetworkingExtension/8625.2.8.10.7 Network/6681', 'com.huawei.hmos.browser (phone;OpenHarmony-7.0)']) {
+    const ip = '192.0.2.170', headers = { 'User-Agent': ua };
+    for (const path of ['/icons/CubeRoot.png', '/icons/CubeRoot-dark.png', '/favicon.ico',
+      '/apple-touch-icon-precomposed.png', '/icons/apple-touch-icon.png', '/apple-touch-icon.png']) {
+      await expectStatus(path, ip, 200, 'cuberoot.me', headers);
+    }
+    for (const path of ['/icons/private.png','/icons/CubeRoot.png/extra','/v1/contests','/zh','/_next/static/a.js']) {
+      await expectStatus(path, ip, 403, 'cuberoot.me', headers);
+    }
+    assert.equal((await get('/favicon.ico', ip, 'cuberoot.me', headers, 'POST')).status, 403);
+    await expectStatus('/favicon.ico', ip, 403, 'cuberoot.me', { 'User-Agent': ua + ' UnknownBot' });
+    await expectStatus('/favicon.ico', ip, 403, 'cuberoot.me', { 'User-Agent': 'UnknownBot' });
+  }
   // A sparse rotation spans only two providers, alternates competitions and
   // people and changes IP for each object. The edge and origin see six each.
   const mixed = 1_080_000 + 3300;

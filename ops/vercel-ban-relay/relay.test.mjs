@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publicBrowserRule } from './traffic-defense.ts';
+import { iconPath, iconReader } from './relay.ts';
 import { APPROVED_PRODUCTS, BULK_CRAWLERS, WAVE_RULES, DISTRIBUTED_RULES, NORMAL_AGENTS, crawlerFamily, detailPages, CRAWL_RULES, absorb, collectEvents, incidentRuleLayout, LIGHTPANDA_DENY_RULE_ID, managedRule, OPEN_MODE_BYPASS_RULE_ID, SOURCES } from './relay.ts';
 const now = Date.parse('2026-09-26T07:00:00Z');
 const event = { startTime: '2026-09-26 06:55:00.000', public_ip: '198.51.100.1', ruleId: [...SOURCES][0], action: 'deny' };
@@ -33,7 +34,7 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
  const rules = robots().rules;
  assert.deepEqual(rules.filter(r => r.userAgent === '*'), [{ userAgent: '*', disallow: '/' }]);
  assert.deepEqual(rules.filter(r => r.userAgent !== '*').flatMap(r => r.userAgent).sort(), [...APPROVED_PRODUCTS].sort());
- for (const pattern of [...NORMAL_AGENTS, crawlerFamily, detailPages]) {
+ for (const pattern of [...NORMAL_AGENTS, crawlerFamily, detailPages, iconPath, iconReader]) {
    assert.ok(nginx.includes('[[' + pattern + ']]'), pattern);
  }
  const [bulk, other, documents, reads, detail] = DISTRIBUTED_RULES;
@@ -51,9 +52,29 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
  }
  assert.equal(bulk.action.mitigate.action, 'deny');
  assert.deepEqual(bulk.conditionGroup, [
-   { conditions: [{ type: 'user_agent', op: 're', value: crawlerFamily }] },
+   { conditions: [{ type: 'user_agent', op: 're', value: crawlerFamily.replace('Mozilla/', iconReader.slice(1) + '|Mozilla/') }] },
    { conditions: [{ type: 'header', key: 'user-agent', op: 'nex' }] },
+   ...[{ type: 'path', op: 're', value: iconPath, neg: true },
+     { type: 'method', op: 'inc', value: ['GET','HEAD'], neg: true }].map(c => ({ conditions: [
+       { type: 'user_agent', op: 're', value: '(?i:' + iconReader + ')' }, c,
+     ] })),
  ]);
+ const denied = (ua, path, method = 'GET') => bulk.conditionGroup.some(group => group.conditions.every(c => {
+   if (c.type === 'header') return !ua;
+   const match = c.type === 'method' ? c.value.includes(method) : new RegExp(c.value).test(c.type === 'path' ? path : ua);
+   return Boolean(match) !== Boolean(c.neg);
+ }));
+ for (const ua of ['NetworkingExtension/8625 Network/6681', 'com.huawei.hmos.browser (phone;OpenHarmony-7.0)']) {
+   for (const icon of ['/icons/CubeRoot.png','/icons/CubeRoot-dark.png','/icons/apple-touch-icon.png',
+     '/apple-touch-icon.png','/apple-touch-icon-precomposed.png','/favicon.ico']) {
+     assert.ok(!denied(ua, icon) && !denied(ua, icon, 'HEAD'));
+     assert.ok(denied(ua, icon, 'POST') && denied(ua + ' UnknownBot', icon));
+     assert.ok(denied('UnknownBot', icon) && denied('node', icon) && denied('', icon));
+   }
+   for (const path of ['/icons/other.png','/icons/CubeRoot.png/other','/zh','/v1/contests','/_next/static/x.js']) {
+     assert.ok(denied(ua, path) && denied(ua.toUpperCase(), path));
+   }
+ }
  assert.equal(other.conditionGroup.length, 1);
  for (const name of APPROVED_PRODUCTS) {
    const ua = 'Mozilla/5.0 (compatible; ' + name + '/1.0)';
@@ -129,16 +150,20 @@ test('deny the observed pool and keep a separate cross-network budget for direct
  assert.deepEqual(direct.action.mitigate.rateLimit,{keys:['ja4'],action:'rate_limit',limit:12,window:60,algo:'fixed_window'});
 });
 test('enabled limits stay within the measured production metadata budget', () => {
- // 5293 bytes failed publication despite fitting the old 5300 byte cap.
- // Bound the six guards to the configuration verified on WAF v437.
+ // Include the actual description bytes in the same metadata budget.
+ // v452 also stored 31+97+97 bytes on the per-IP rules and 3 x 116 on
+ // the managed slots. Reuse that space without changing any IP limits.
+ const descriptions = [...CRAWL_RULES, ...[0,1,2].map(i => managedRule([], i))]
+   .reduce((n, rule) => n + Buffer.byteLength(rule.description ?? ''), 0);
+ const previousDescriptions = 31 + 97 + 97 + 3 * 116;
  // The direct desktop branch was excluded from this subtotal before
  // migrating the old reader allowance. It now occupies its own rule.
  const core = DISTRIBUTED_RULES.map(rule => ({
    ...rule, conditionGroup: rule.conditionGroup.filter(group => !group.conditions.some(c => c.key === 'referer')),
  }));
- assert.ok(Buffer.byteLength(JSON.stringify(core)) <= 4300);
+ assert.ok(Buffer.byteLength(JSON.stringify(core)) + descriptions <= 4300 + previousDescriptions);
  const bytes = Buffer.byteLength(JSON.stringify([...DISTRIBUTED_RULES,...WAVE_RULES]));
- assert.ok(bytes <= 5248, String(bytes));
+ assert.ok(bytes + descriptions <= 5248 + previousDescriptions, String(bytes + descriptions));
 });
 test('hard limits precede the challenge and survive cookies, source rotation and alternate data reads', () => {
  const [, , documents, reads, challenge] = DISTRIBUTED_RULES;
