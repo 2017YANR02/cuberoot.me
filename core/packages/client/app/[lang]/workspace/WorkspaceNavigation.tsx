@@ -49,9 +49,9 @@ function Navigation({ children }: { children: ReactNode }) {
   const teamSection = hubChild ? 'hub' : workspaceSection(section, view);
   const teamItems = [
     { id: 'hub', label: t(...WORKSPACE_SECTION_LABELS.hub), Icon: LayoutDashboard },
-    { id: 'sop', label: t(...WORKSPACE_SECTION_LABELS.sop), Icon: Workflow },
+    { id: 'sop', label: t('规范', WORKSPACE_SECTION_LABELS.sop[1]), Icon: Workflow },
     { id: 'mine', label: t(...WORKSPACE_SECTION_LABELS.mine), Icon: UserRound },
-    { id: 'meetings', label: t(...WORKSPACE_SECTION_LABELS.meetings), Icon: BookOpen },
+    { id: 'meetings', label: t('会议', WORKSPACE_SECTION_LABELS.meetings[1]), Icon: BookOpen },
     { id: 'communication', label: t(...WORKSPACE_SECTION_LABELS.communication), Icon: MessagesSquare },
     { id: 'contracts', label: t(...WORKSPACE_SECTION_LABELS.contracts), Icon: FileText },
   ].map(({ id, label, Icon }) => ({ id, label, href: `/admin/team?section=${id}`, icon: <Icon size={18} aria-hidden />, active: !inAdmin && teamSection === id }));
@@ -84,7 +84,7 @@ function Navigation({ children }: { children: ReactNode }) {
   };
   return <div onClickCapture={onGroupClick}><WorkspaceNavigationShell className="staff-workspace cuberoot-workspace-navigation" mainClassName={`staff-main${inAdmin ? ' admin-navigation__content' : ''}`} contentAs="div"
     items={[]} groups={[
-      { id: 'team', label: t('团队协作', 'Team collaboration'), icon: <Users size={18} aria-hidden />, items: teamItems, defaultOpen: !inAdmin },
+      { id: 'team', label: t('团队', 'Team collaboration'), icon: <Users size={18} aria-hidden />, items: teamItems, defaultOpen: !inAdmin },
       ...(admin ? [{ id: 'admin', label: t('网站管理', 'Site management'), icon: <ShieldCheck size={18} aria-hidden />, items: adminItems, defaultOpen: inAdmin }] : []),
     ]}
     labels={{ navigation: t('工作台导航', 'Workspace navigation'), show: t('显示侧边栏', 'Show sidebar'), hide: t('隐藏侧边栏', 'Hide sidebar'), openMobile: t('打开导航', 'Open navigation'), closeMobile: t('关闭导航', 'Close navigation') }}
