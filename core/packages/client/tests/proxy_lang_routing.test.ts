@@ -124,7 +124,7 @@ describe('retired algorithm trainers', () => {
     '/alg/3bld/parity', '/alg/3bld/flip', '/alg/3bld/twist', '/alg/3bld/ltct',
     '/alg/3bld/memo', '/alg/3bld/timer', '/alg/3bld/helper',
     '/alg/sq1/algorithm-trainer', '/alg/sq1/train', '/alg/sq1/parity-game',
-    '/alg/lsll', '/alg/lsll/ap', '/alg/lsll/case?k=123', '/alg/lsll/route', '/alg/time-attack',
+    '/alg/time-attack',
   ])('keeps the old %s entrance usable in the timer', async path => {
     const res = await request(`http://localhost:3000${path}`, { cookie: 'lang=en' });
     const url = new URL(res.headers.get('location')!);
@@ -132,8 +132,6 @@ describe('retired algorithm trainers', () => {
     const canonicalCases: Record<string, string> = {
       '/alg/3x3/pll/select': 'content=pll&source=cases&view=select',
       '/alg/2x2/mix/run?sets=eg1,eg2': 'event=222&content=mix&source=cases&sets=eg1%2Ceg2',
-      '/alg/lsll': 'content=lsll&source=cases&view=select',
-      '/alg/lsll/ap': 'content=lsll&source=cases&view=select&group=ap',
     };
     if (canonicalCases[path]) expect(url.searchParams.toString()).toBe(canonicalCases[path]);
     else expect(url.searchParams.get('training')).toBe(path.split('?')[0]);
@@ -150,7 +148,7 @@ describe('retired algorithm trainers', () => {
     expect(url.searchParams.has('train.lang')).toBe(false);
   });
 
-  it.each(['/alg', '/alg/3x3', '/alg/3x3/oll', '/alg/3x3/oll/ocll', '/alg/3bld',
+  it.each(['/alg/lsll', '/alg/lsll/ap', '/alg/lsll/case?k=123', '/alg/lsll/route', '/alg', '/alg/3x3', '/alg/3x3/oll', '/alg/3x3/oll/ocll', '/alg/3bld',
     '/alg/3bld/lookup', '/alg/3bld/comm', '/alg/sq1/inspect', '/alg/progress', '/alg/commutator',
     '/alg/double-zbll-about', '/alg-trainers', '/tools/alg_trainers/',
   ])('retains the library, reference or upstream page %s', async path => {
