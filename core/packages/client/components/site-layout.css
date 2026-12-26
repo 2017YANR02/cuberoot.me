@@ -31,6 +31,16 @@
 .layout-guide--standard { max-width: var(--layout-max-standard); }
 .layout-guide--wide { max-width: var(--layout-max-wide); }
 
+/* Keep English headings balanced. Respect explicit nowrap, truncation and
+   component overrides. A long token still has an emergency break. */
+@layer base {
+  :where(h1, h2, h3, h4, h5, h6):lang(en) {
+    text-wrap-style: balance;
+    word-break: normal;
+    overflow-wrap: break-word;
+  }
+}
+
 /* Site-wide safe-area foundation on body. When safe-area insets are 0px
    (standard desktop browsers), all four paddings resolve to 0px. */
 body {

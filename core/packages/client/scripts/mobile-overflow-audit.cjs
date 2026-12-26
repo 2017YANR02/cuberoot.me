@@ -28,7 +28,12 @@
  *   node packages/client/scripts/mobile-overflow-audit.cjs --base http://127.0.0.1:3000 --width 360
  *   pnpm -F @cuberoot/client audit:overflow                               # via package script
  *
+ *   pnpm -F @cuberoot/client audit:overflow --english --no-popup
+ *   node packages/client/scripts/mobile-overflow-audit.cjs --english /alg/3x3 /dev
+ *
  * FLAGS
+ *   --english      English routes at 1024 and 1366px, with per-word line checks.
+ *                  Explicit paths and --width override these defaults.
  *   --base <url>   dev origin           (default http://127.0.0.1:3000)
  *   --width <px>   viewport width       (default 390 — common small phone)
  *   --wait <ms>    settle per page      (default 700)
@@ -49,11 +54,13 @@ try { pw = require('@playwright/test'); }
 catch { pw = require('playwright'); }
 const { chromium } = pw;
 
-let disableWebRTC = async () => {};
+let disableWebRTC = async (ctx) => ctx.addInitScript(() => {
+  window.RTCPeerConnection = window.webkitRTCPeerConnection = undefined;
+});
 try {
   ({ disableWebRTC } = require(path.join(os.homedir(), '.codex', 'bin', 'pw-no-webrtc.cjs')));
 } catch {
-  console.warn('[warn] pw-no-webrtc helper not found; WebRTC not disabled (dev-only harness).');
+  console.warn('[warn] pw-no-webrtc helper not found; using the in-page WebRTC fallback.');
 }
 
 function flag(name, def) {
@@ -62,7 +69,8 @@ function flag(name, def) {
 }
 
 const BASE = flag('base', 'http://127.0.0.1:3000').replace(/\/$/, '');
-const WIDTH = Number(flag('width', '390'));
+const ENGLISH = process.argv.includes('--english');
+const WIDTHS = ENGLISH && !process.argv.includes('--width') ? [1024, 1366] : [Number(flag('width', '390'))];
 const WAIT = Number(flag('wait', '700'));
 const POPUP = !process.argv.includes('--no-popup');
 
@@ -76,10 +84,10 @@ const DEFAULT_ROUTES = [
   '/zh/wca/results?show=persons', '/zh/wca/records', '/zh/wca/fun-stats', '/zh/wca/comp',
   // 地球视图是 /wca/comp 的一个 view,没有 /wca/globe 路由 —— 那个路径会落进
   // /wca/[statId] 拉不存在的 globe.json,审的是错误页。
-  '/zh/wca/viz', '/zh/wca/comp?view=globe', '/zh/wca/prediction', '/zh/wca/sor',
+  '/zh/wca/persons/2016KOLA02', '/zh/wca/comp?view=globe', '/zh/wca/prediction', '/zh/wca/results?tab=rank&events=all',
   '/zh/scramble/gen', '/zh/scramble/stats', '/zh/scramble/solver', '/zh/scramble/analyzer',
   // /zh/alg 已 redirect 到默认魔方页,直接审目的地
-  '/zh/timer', '/zh/battle', '/zh/calc', '/zh/recon', '/zh/alg/3x3',
+  '/zh/timer', '/zh/timer?players=2', '/zh/calc', '/zh/recon', '/zh/alg/3x3',
   '/zh/membership', '/zh/support', '/zh/mosaic', '/zh/frame-count', '/zh/paint',
   '/zh/sim',
   '/zh/site', '/zh/site?q=MCC',   // 搜索态行更长,曾因裸 1fr 把整页撑宽
@@ -87,7 +95,42 @@ const DEFAULT_ROUTES = [
   '/zh/recognize/pll', '/zh/regulation', '/zh/regulation/events', '/zh/nemesizer',
   '/zh/why-cube', '/zh/tutorial',
 ];
-const ROUTES = cliRoutes.length ? cliRoutes : DEFAULT_ROUTES;
+const ENGLISH_ROUTES = [
+  ...DEFAULT_ROUTES.map(route => route.replace(/^\/zh/, '') || '/'),
+  '/timer?content=f2l&source=cases&view=select', '/alg/sq1/import', '/icon', '/cube-history',
+  '/dev/components', '/dev/language/c', '/dev/language/javascript', '/dev/language/powershell',
+  '/regulation/incidents', '/scramble/pattern', '/wca/prediction/333', '/tutorial/fto-beginner',
+];
+const ROUTES = cliRoutes.length ? cliRoutes : ENGLISH ? ENGLISH_ROUTES : DEFAULT_ROUTES;
+
+// A word can span lines inside a perfectly fitting card. Measure the glyphs
+// themselves after fonts load. Explicit <wbr> boundaries split text nodes and
+// remain legal, as do breaks in URLs, code examples and hyphenated compounds.
+const SPLIT_WORDS = () => {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  const hits = new Map();
+  for (let node = walker.nextNode(); node && hits.size < 12; node = walker.nextNode()) {
+    const el = node.parentElement;
+    if (!/[a-z]{3}/i.test(node.data) || !el.matches(':lang(en)') ||
+        el.closest('pre,code,script,style,svg,textarea,[inert],[aria-hidden="true"],nextjs-portal') ||
+        !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    range.selectNodeContents(node);
+    if (range.getClientRects().length < 2) continue;
+    for (const match of node.data.matchAll(/https?:\/\/\S+|[a-z]{3,}/gi)) {
+      const word = match[0];
+      if (word.includes('://')) continue;
+      range.setStart(node, match.index);
+      range.setEnd(node, match.index + word.length);
+      const rects = Array.from(range.getClientRects()).filter(r => r.width > 0 && r.height > 0);
+      if (rects.length < 2 || !rects.some(r => Math.abs(r.top - rects[0].top) > rects[0].height / 2)) continue;
+      const selector = el.localName + (el.classList.length ? '.' + el.classList[0] : '');
+      hits.set(selector, { selector, word: word.slice(0, 60), width: Math.round(el.getBoundingClientRect().width) });
+      break;
+    }
+  }
+  return [...hits.values()];
+};
 
 // Runs in-page: reports doc-level scroll + static boxes poking out of a non-scrolling parent.
 // Skips display:contents / zero-width parents (degenerate boxes → false positives) and
@@ -113,7 +156,10 @@ const DETECTOR = () => {
     if (inScroll(el)) return;
     const r = el.getBoundingClientRect(), pr = parent.getBoundingClientRect();
     if (r.width === 0 || pr.width < 1) return;   // degenerate parent → skip
-    const over = r.right - pr.right;
+    // Segmented controls extend their paint area with equal negative
+    // margins and padding. Their labels must still stay inside the track.
+    const bleed = Math.min(parseFloat(cs.paddingRight), Math.max(0, -parseFloat(cs.marginRight)));
+    const over = r.right - pr.right - bleed;
     if (over > 3) off.push({
       cls: (el.className?.toString?.() || '').trim().slice(0, 55), tag: el.tagName.toLowerCase(),
       w: Math.round(r.width), over: Math.round(over),
@@ -207,37 +253,44 @@ async function popupPass(page, url) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: true });
-  const ctx = await browser.newContext({ viewport: { width: WIDTH, height: 800 } });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH });
+  const ctx = await browser.newContext({ locale: ENGLISH ? 'en-US' : undefined });
   await disableWebRTC(ctx);
   const page = await ctx.newPage();
   page.on('pageerror', () => {});
 
   const flagged = [];
-  console.log(`sweep @${WIDTH}px  base=${BASE}  routes=${ROUTES.length}  popupPass=${POPUP}\n`);
-  for (const route of ROUTES) {
-    let r;
-    try {
-      await page.goto(BASE + route, { waitUntil: 'networkidle', timeout: 25000 }).catch(() => {});
-      await page.waitForTimeout(WAIT);
-      r = await page.evaluate(DETECTOR);
-      r.popupOverflow = POPUP ? await popupPass(page, BASE + route) : [];
-    } catch (e) {
-      flagged.push({ route, error: String(e).slice(0, 120) });
-      console.log(`  ERR  ${route}  ${String(e).slice(0, 80)}`);
-      continue;
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: ENGLISH ? (width <= 1024 ? 720 : 840) : 800 });
+    console.log(`sweep @${width}px  base=${BASE}  routes=${ROUTES.length}  popupPass=${POPUP}\n`);
+    for (const route of ROUTES) {
+      let r;
+      try {
+        const response = await page.goto(BASE + route, { waitUntil: ENGLISH ? 'domcontentloaded' : 'networkidle', timeout: 30000 });
+        if (!response?.ok()) throw new Error(`HTTP ${response?.status()}`);
+        await page.waitForTimeout(WAIT);
+        await page.evaluate(() => document.fonts.ready.then(() => true));
+        if (ENGLISH && !await page.locator('html:lang(en)').count()) throw new Error('Expected an English page');
+        r = await page.evaluate(DETECTOR);
+        r.splitWords = ENGLISH ? await page.evaluate(SPLIT_WORDS) : [];
+        r.popupOverflow = POPUP ? await popupPass(page, BASE + route) : [];
+      } catch (e) {
+        flagged.push({ width, route, error: String(e).slice(0, 120) });
+        console.log(`  ERR  ${route}  ${String(e).slice(0, 80)}`);
+        continue;
+      }
+      const bad = r.docOverflow > 2 || r.boxOverflow.length > 0 || r.popupOverflow.length > 0 || r.splitWords.length > 0;
+      console.log(`  ${bad ? 'FLAG' : ' ok '} ${route}  docOverflow=${r.docOverflow}px  boxes=${r.boxOverflow.length}  popups=${r.popupOverflow.length} splitWords=${r.splitWords.length}`);
+      if (bad) flagged.push({ width, route, ...r });
     }
-    const bad = r.docOverflow > 2 || r.boxOverflow.length > 0 || r.popupOverflow.length > 0;
-    console.log(`  ${bad ? 'FLAG' : ' ok '} ${route}  docOverflow=${r.docOverflow}px  boxes=${r.boxOverflow.length}  popups=${r.popupOverflow.length}`);
-    if (bad) flagged.push({ route, ...r });
   }
   await browser.close();
 
   if (flagged.length) {
     console.log(`\n=== ${flagged.length} FLAGGED ===`);
     console.log(JSON.stringify(flagged, null, 1));
-    console.log('\nNote: a flag with docOverflow<=0 and only zero-width-parent boxes is usually a false positive; confirm visually.');
+    console.log('\nConfirm flagged boxes and split words visually at the reported width.');
     process.exit(1);
   }
-  console.log(`\nAll ${ROUTES.length} routes clean @${WIDTH}px.`);
+  console.log(`\nAll ${ROUTES.length} routes clean @${WIDTHS.join(', ')}px.`);
 })().catch((e) => { console.error('HARNESS ERROR', e); process.exit(1); });
