@@ -3,19 +3,23 @@ import { CompactSelect } from './CompactSelect';
 import './compact-select.css';
 
 import { useEffect, useState } from 'react';
-import { formatTargetTime, parseTargetTime, parseDailySolveGoal, timerSettingFieldContract,
+import { hasTrainingSolution, TRAINING_GOALS, formatTargetTime, parseTargetTime, parseDailySolveGoal, timerSettingFieldContract,
   TRAINING_START_MODES, TRAINING_START_MODE_COPY, timerSupportsTrainingTiming,
   TIMER_TRAINING_COPY, timerRoundFormatChoices, timerTrainingTargetPatch,
   type EventId, type RoundConfig, type RoundFormat, type TimerSettingCopy, type TimerSettingFieldId, type TimerTrainingSettings } from '@cuberoot/shared/timer';
 import { TimerSettingRow, TimerSettingsSection } from './TimerTimingSettingsSections';
 
-export function TimerTrainingTimingStatus({ mode, phase, matched, language }: {
+export function TimerTrainingTimingStatus({ event, mode, phase, matched, language }: {
+  event?: EventId;
   mode?: TimerTrainingSettings['trainingStartMode']; phase: string; matched: boolean; language: 'en' | 'zh';
 }) {
   const copy = mode && phase === 'inspecting'
     ? { zh: '观察中，起手后自动记录分段', en: 'Observing, turn to record the attempt' }
     : mode === 'manual' && (phase === 'idle' || phase === 'stopped') && matched
       ? { zh: '按空格或点击计时区开始观察', en: 'Press Space or tap the timer to start observation' } : null;
+  if (!copy && event && hasTrainingSolution(event) && (phase === 'idle' || phase === 'stopped')) {
+    return <div className="timer-training-goal">{TRAINING_GOALS[event][language]}</div>;
+  }
   return copy ? <div className="timer-live-tps">{copy[language]}</div> : null;
 }
 

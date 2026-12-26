@@ -23,6 +23,29 @@
 .solver-trigger-slot { display: inline-flex; align-items: center; }
 .timer-solo-practice-selectors { display: contents; }
 
+.timer-training-goal {
+  margin-block: 10px 14px;
+  padding-inline: 12px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
+}
+.timer-room-dialog.timer-training-solution { width: min(100%, 480px); }
+.timer-training-solution .timer-training-goal { margin: 0 0 16px; padding: 0; text-align: start; }
+.timer-training-solution-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  font: 500 17px/1.65 var(--font-mono);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.timer-training-solution-row + .timer-training-solution-row { margin-top: 12px; }
+.timer-training-solution-row strong { font-size: 13px; color: var(--muted-foreground); min-width: 2ch; }
+.timer-training-solution-row span { min-width: 0; text-wrap: pretty; }
+
 /* Give every training control the same gap, including the optional method. */
 .shell-topbar.timer-solo-topbar .shell-topbar-left[data-practice-toolbar] {
   --timer-topbar-control-size: 32px;

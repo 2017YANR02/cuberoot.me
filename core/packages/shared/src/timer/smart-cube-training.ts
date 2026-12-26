@@ -80,7 +80,10 @@ export function timerSmartCubeTrainingComplete(event: EventId, facelets: string,
   if (step === null || facelets.length !== 54) return false;
   const oriented = orientCubeFacelets(facelets, orientation);
   if (step !== 'eocp') return stepSolvedInFrame(step, oriented);
-  if (!stepSolvedInFrame('eoll', oriented)) return false;
+  return stepSolvedInFrame('eoll', oriented) && trainingCornerPermutationSolved(oriented);
+}
+
+export function trainingCornerPermutationSolved(oriented: string): boolean {
   // EOCP fixes corner permutation modulo AUF, but corner twists remain free.
   const corners = CORNER_FACELET.slice(0, 4);
   const sides = [13, 22, 40, 49];

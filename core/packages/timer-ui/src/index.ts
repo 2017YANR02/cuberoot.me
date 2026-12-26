@@ -330,6 +330,7 @@ export { TimerWorkspace, useTimerWideLayout, TIMER_WIDE_QUERY } from './TimerWor
 
 export { TimerSettingsPanel } from './TimerSettingsPanel';
 
+export { TimerTrainingSolution } from './TimerTrainingSolution';
 export { TimerGoalSettings, TimerRoundSettings, TimerTrainingTimingStatus, TIMER_TRAINING_SETTING_FIELD_IDS } from './TimerTrainingSettings';
 export { TimerGoalProgress } from './TimerGoalProgress';
 export { TimerRoundPanel, type RoundPanelProps } from './TimerRoundPanel';

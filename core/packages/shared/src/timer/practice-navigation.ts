@@ -103,7 +103,7 @@ export function timerPracticeContents(event: string, capabilities: { pllChain?: 
     if (formula && timer.event === 'f2l') {
       formula.title = { zh: '单组 F2L', en: 'Single F2L pair' };
       if (formula.runPath) formula.randomPairPath = formula.runPath + '?mode=train&randomPair=1';
-      formulas.splice(formulas.indexOf(formula), 0, { id, title, timer });
+      formulas.splice(formulas.indexOf(formula), 0, { id, title: { zh: '四组 F2L', en: 'All four F2L pairs' }, timer });
     } else if (formula) {
       formula.timer = timer;
       if (formula.runPath && set !== 'lsll') formula.fullPoolPath = formula.runPath + '?mode=train&pool=all';

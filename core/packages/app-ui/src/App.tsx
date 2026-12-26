@@ -1,6 +1,6 @@
 import { StartupUpdateNotice } from './StartupUpdateNotice';
 import { BrowserBleBridgeSettings } from './BrowserBleBridgeSettings';
-import { isTimerCustomCube, timerSupportsStageSolver } from '@cuberoot/shared/timer';
+import { isTimerCustomCube, hasTrainingSolution, timerSupportsStageSolver } from '@cuberoot/shared/timer';
 import { isBluetoothSelectionCancelled } from '@cuberoot/shared/user-error';
 import { AppearanceBackground, AppAppearanceSettings, runViewTransition, applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences } from './appearance';
 import { forwardWaterGesture, waterGesture, waterGestureEvent } from './scenes/water-gesture';
@@ -13,7 +13,7 @@ import { buildSmartCubeReconSubmitPath } from '@cuberoot/timer-ui/reconstruct/re
 import { useTimerLiveShare, useTimerSessionHistory, TimerLiveShareSettings, TimerLiveShareStatus } from '@cuberoot/timer-ui/live-share';
 import { captureTimerLiveAttempt, timerLiveCompletedAttempt, timerLiveSolveDetail, type TimerLiveCompletion } from '@cuberoot/shared/timer/live-share';
 import { applyOrientation } from '@cuberoot/shared/smart-cube/orientation';
-import { timerTrainingSummaries, useTimerPracticeChoices } from '@cuberoot/timer-ui';
+import { TimerTrainingSolution, timerTrainingSummaries, useTimerPracticeChoices } from '@cuberoot/timer-ui';
 import { createPortal } from 'react-dom';
 import { useTimerWcaCompetitionFilters, TimerPracticeContentPicker, TimerPracticeMethodPicker, TimerResultsBody, TimerResultsTabs, TimerSoloLayoutEditor } from '@cuberoot/timer-ui';
 import { practiceDestination, trainingEventForTarget, type PracticeDestination, timerBattleTrainingQuery, timerPracticeContents, selectedTimerPracticeContent, type TimerPracticeContent } from '@cuberoot/shared/timer';
@@ -5975,7 +5975,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const shellBottom = searchKeyboardVisible ? dockedKeyboardTop : viewportHeight;
   const shellHeight = contentRect ? Math.max(1, Math.min(contentRect.y + contentRect.height, shellBottom) - shellTop) : Math.max(1, shellBottom);
   const shellViewport = mobileShellViewportLayout(shellHeight);
-  const solverHintPanel = hasStageSolver ? <Suspense fallback={loading}>
+  const solverHintPanel = hasTrainingSolution(activeEvent)
+    ? <TimerTrainingSolution key={JSON.stringify([activeEvent, scramble, store?.settings.cnMode])}
+        event={activeEvent} scramble={scramble} mode={store?.settings.cnMode ?? 'none'} language={language}
+        onBlockingChange={setSolverBlocking} onDismissChange={registerSolverDismiss} />
+    : hasStageSolver ? <Suspense fallback={loading}>
     <StageSolverDialog renderLink={(path, label, content) => renderToolsLink(path, content, { 'aria-label': label })}
       official={scrambleSource === 'wca' ? currentReal : null} suppressRail={timer.machine.phase === 'running' && !idleSolverWide.current && !foldPaneVisible} dockSelection={foldPaneVisible ? {
         open: foldSolverOpen,
@@ -6703,7 +6707,7 @@ scrambleSlot: (training || scrambleSource !== 'manual' || fullscreen || smartCub
 surfaceRef: surfaceRef,
 cubeFooter: timer.machine.phase === 'running' && liveSolve && <div ref={setLiveStageTarget} className="timer-live-stage" data-no-timer />,
 children: <>
-                <TimerTrainingTimingStatus mode={trainingTimingMode()} phase={timer.machine.phase}
+                <TimerTrainingTimingStatus event={activeEvent} mode={trainingTimingMode()} phase={timer.machine.phase}
                   matched={smartCubeGuidance.match === true} language={language} />
                 <span aria-live="polite" className="sr-only">{timerInstruction}</span>
                 {timer.machine.phase === 'running' && <TimerTargetTime targetMs={targetMs} displayMs={displayMs} localize={value => value[language]} />}

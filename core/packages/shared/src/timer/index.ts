@@ -77,6 +77,7 @@ export * from './cube-orientation';
 export * from './pre-scramble';
 export * from './smart-cube-training';
 export * from './training-state-scramble';
+export * from './training-solution';
 export * from './color-neutral';
 export * from './sound-settings';
 export * from './metronome-settings';

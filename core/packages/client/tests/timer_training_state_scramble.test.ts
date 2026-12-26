@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import { generateTimerScramble, generateTimerTrainingStateScramble, TIMER_TRAINING_STATE_KEYS,
-  timerSmartCubeTrainingComplete, type TimerTrainingStateEvent } from '@cuberoot/shared/timer';
+  timerSmartCubeTrainingComplete, timerTrainingStartValid, timerTrainingSolution, hasTrainingSolution,
+  applyColorNeutral, type TimerTrainingStateEvent } from '@cuberoot/shared/timer';
 import { stepSolvedInFrame } from '@cuberoot/shared/timer/reconstruct/steps';
 import { exportTimerCstimerJson } from '@cuberoot/shared/timer';
 import { parseCstimerExport } from '@cuberoot/shared/timer/import-cstimer';
@@ -74,6 +75,26 @@ describe('shared training state generators', () => {
       for (const scramble of scrambles) {
         const facelets = smartCubeTargetFacelets(scramble)!;
         expect(facelets).toHaveLength(54);
+        expect(timerTrainingStartValid(event, facelets), scramble).toBe(true);
+        if (hasTrainingSolution(event)) {
+          const rotated = event !== 'lse' && event !== 'l10p' && scramble === scrambles[1];
+          const question = rotated ? applyColorNeutral(scramble, 'six', () => 0.65) : scramble;
+          const lines = timerTrainingSolution(event, question, rotated ? 'six' : 'none');
+          expect(lines, question).toBeTruthy();
+          const alg = lines!.map(line => line.moves).join(' ');
+          const end = displayed(question + ' ' + alg);
+          if (event === 'cll' || event === 'eocp' || event === 'f2l') {
+            expect(timerSmartCubeTrainingComplete(event, end, ''), alg).toBe(true);
+            const before = displayed(question + ' ' + alg.split(' ').slice(0, -1).join(' '));
+            expect(timerSmartCubeTrainingComplete(event, before, ''), alg).toBe(false);
+          } else expect(stepSolvedInFrame('solved', end), alg).toBe(true);
+          if (event === '2gll' && !rotated) expect(alg).toMatch(/^[RU2' ]+$/);
+          if (event === 'lse') expect(alg).toMatch(/^[MU2' ]+$/);
+          if (event === 'l10p') {
+            expect(lines![0].stage).toBe('CMLL');
+            expect(stepSolvedInFrame('cmll', displayed(question + ' ' + lines![0].moves))).toBe(true);
+          }
+        }
         expect(stepSolvedInFrame('solved', facelets)).toBe(false);
         expect(timerSmartCubeTrainingComplete(event, facelets, '')).toBe(false);
         if (event === 'lse' || event === 'l10p') {
@@ -99,6 +120,13 @@ describe('shared training state generators', () => {
     expect(result).toBe(candidate);
     expect(calls).toEqual(['zbls', 'zbls']);
     expect(timerSmartCubeTrainingComplete('zbls', smartCubeTargetFacelets(result)!, '')).toBe(false);
+  });
+  it('rejects skipped stages, broken prerequisites and AUF-only questions', () => {
+    for (const [event, alg] of [
+      ['f2l', "R U R'"], ['l10p', 'M2 U2 M2 U2'], ['lse', "R U R' U R U2 R'"],
+      ['cll', 'R'], ['eocp', "R U R' U R U2 R'"], ['zzll', 'U2'], ['2gll', "U'"],
+      ['2gll', "R U R' U' R' F R2 U' R' U' R U R' F'"], ['zzll', "R U' R U R U R U' R' U' R2"],
+    ] as const) expect(timerTrainingStartValid(event, displayed(alg)), event).toBe(false);
   });
   it('fails boundedly when a generator only returns a finished state', () => {
     expect(() => generateTimerTrainingStateScramble('cll', () => 'U')).toThrow('unfinished case');

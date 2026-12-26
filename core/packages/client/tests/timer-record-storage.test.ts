@@ -18,6 +18,29 @@ beforeEach(() => {
   vi.stubGlobal('indexedDB',new IDBFactory());
 });
 
+it('keeps the active drills and pending writes through development hot reloads', async () => {
+  vi.stubEnv('NODE_ENV', 'development');
+  try {
+    const db = await import('@/app/[lang]/timer/_lib/storage/db');
+    await db.openTimerDatabase();
+    const solve = { ...first, id: '2g', event: '2gll' as const };
+    db.saveAll({ ...db.loadAll(), '2gll': [solve] });
+    vi.resetModules();
+    const refreshed = await import('@/app/[lang]/timer/_lib/storage/db');
+    expect(refreshed.loadAll()['2gll']).toEqual([solve]);
+    refreshed.saveAll({ ...refreshed.loadAll(), lse: [{ ...first, id: 'six', event: 'lse' }] });
+    await refreshed.flushTimerWrites();
+    vi.stubGlobal('window', new EventTarget());
+    vi.resetModules();
+    const reopened = await import('@/app/[lang]/timer/_lib/storage/db');
+    await reopened.openTimerDatabase();
+    expect(reopened.loadAll()['2gll']).toEqual([solve]);
+    expect(reopened.loadAll().lse).toHaveLength(1);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it('migrates without touching the previous DB, persists changes, restores across reloads', async () => {
   const db = await import('@/app/[lang]/timer/_lib/storage/db');
   await db.openTimerDatabase();

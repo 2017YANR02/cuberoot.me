@@ -1,6 +1,6 @@
 'use client';
 import { canRequestPageFullscreen, fullscreenElement, observeFullscreen, togglePageFullscreen } from '@/lib/page-fullscreen';
-import { timerSupportsStageSolver, timerManualEntryCopy } from '@cuberoot/shared/timer';
+import { hasTrainingSolution, timerSupportsStageSolver, timerManualEntryCopy } from '@cuberoot/shared/timer';
 import { useTimerLiveShare, useTimerSessionHistory, TimerLiveShareSettings, TimerLiveShareStatus } from '@cuberoot/timer-ui/live-share';
 import { useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { captureTimerLiveAttempt, timerLiveCompletedAttempt, timerLiveSolveDetail, type TimerLiveCompletion } from '@cuberoot/shared/timer/live-share';
@@ -20,7 +20,7 @@ import { trackFeatureUse } from '@/lib/analytics-signal';
 import { TimerManualInput, TimerResultsBody, TimerResultsTabs } from '@cuberoot/timer-ui';
 import { useLiveSmartCubeAttempt, TimerLiveMoveMetrics, TimerLiveSolutionPanel, TimerTrainingTimingStatus } from '@cuberoot/timer-ui';
 
-import { timerTrainingSummaries, useTimerPracticeChoices } from '@cuberoot/timer-ui';
+import { TimerTrainingSolution, timerTrainingSummaries, useTimerPracticeChoices } from '@cuberoot/timer-ui';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { TimerSoloPage, timerSoloModalState, useTimerSoloCompactLayout } from '@cuberoot/timer-ui/TimerSoloPage';
 import SoloLayoutEditor from '../_components/SoloLayoutEditor';
@@ -1823,6 +1823,16 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       if (await mergeSyncedTimerData(db => mergeTimerEntries(db,entries),valid)) reloadActiveSession();
     },
   });
+  // A stopped result belongs to the event that produced it. The history
+  // already switches by event, so reset the readout on menu and URL changes.
+  const previousEvent = useRef(event);
+  useLayoutEffect(() => {
+    if (previousEvent.current === event) return;
+    previousEvent.current = event;
+    if (guided || timer.snapshot().phase === 'running') return;
+    timer.reset();
+    setLastPenalty(null);
+  }, [event, guided, timer.reset, timer.snapshot]);
   const phaseSnapshotRef = useRef(timer.phase);
   useEffect(() => { phaseSnapshotRef.current = timer.phase; }, [timer.phase]);
   useLayoutEffect(() => {
@@ -3379,7 +3389,11 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
 
   // 解法提示(仅 333)。同一个组件在两处挂点里二选一:桌面进左侧 .shell-rail(展开成竖栏),
   // 手机进顶栏那一组控件的末尾(点开 = 全屏浮层)。写成一个变量,免得两处各写一遍 props。
-  const solverHintPanel = !guided && !douyin && timerSupportsStageSolver(event)
+  const solverHintPanel = !guided && !douyin && hasTrainingSolution(event)
+    ? <TimerTrainingSolution key={JSON.stringify([event, scramble, settings.cnMode])}
+        event={event} scramble={scramble} mode={settings.cnMode} language={isZh ? 'zh' : 'en'}
+        onBlockingChange={setSolverBlocking} onOpen={isDesktop ? undefined : closeResultsPanel} />
+    : !guided && !douyin && timerSupportsStageSolver(event)
     ? (
         <SolverHintPanel
           scramble={scramble}
@@ -3962,7 +3976,7 @@ children: <>
           {isPllChain && cubeConnected && (timer.phase === 'idle' || timer.phase === 'stopped' || timer.phase === 'ready') && <div className="timer-live-tps">
             {timer.phase === 'ready' ? tr({ zh: '首转开始', en: 'Turn to start' }) : tr({ zh: '按空格或点击计时区准备', en: 'Press Space or tap the timer to get ready' })}
           </div>}
-          <TimerTrainingTimingStatus mode={!isPllChain && trainingTimingActive ? settings.trainingStartMode : undefined}
+          <TimerTrainingTimingStatus event={guided ? undefined : event} mode={!isPllChain && trainingTimingActive ? settings.trainingStartMode : undefined}
             phase={timer.phase} matched={(multiEnabled ? activeTrainingCube?.guidance.match : scrambleGuidance.match) === true} language={isZh ? 'zh' : 'en'} />
           {timer.phase === 'running' && <TimerTargetTime targetMs={targetMs} displayMs={timer.displayMs} localize={tr} />}
           {!trainingTimingActive && timer.phase === 'inspecting' && inspectionIllegalCount > 0 && (

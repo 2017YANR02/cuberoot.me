@@ -35,7 +35,7 @@ describe('timer practice content navigation', () => {
   it('keeps full F2L timing separate from single-pair case selection and practice', () => {
     for (const entries of [timerPracticeContents('333'), sharedPracticeContents('f2l')]) {
       const stage = selectedTimerPracticeContent(entries, 'f2l', null, null);
-      expect(stage).toMatchObject({ id: 'timer:f2l', title: { zh: 'F2L' }, group: { id: 'cfop' } });
+      expect(stage).toMatchObject({ id: 'timer:f2l', title: { zh: '四组 F2L' }, group: { id: 'cfop' } });
       expect(stage?.selectPath).toBeUndefined();
       expect(stage?.runPath).toBeUndefined();
       const pair = entries.find(entry => entry.set === 'f2l');

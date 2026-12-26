@@ -91,32 +91,46 @@ function emptyDb(): DbShapeV3 {
 }
 
 
-let records: TimerRecordStore | undefined;
-let opening: Promise<void> | undefined;
-let writes = Promise.resolve();
-let pendingWrites = 0;
-let persistRequested = false;
-let writeFailure = false;
-export function timerWriteFailed() { return writeFailure; }
-export function flushTimerWrites() { return writes; }
+function createRecordRuntime() {
+  return {
+    records: undefined as TimerRecordStore | undefined,
+    opening: undefined as Promise<void> | undefined,
+    volatileDatabase: null as DbShapeV3 | null,
+    writes: Promise.resolve(),
+    pendingWrites: 0,
+    persistRequested: false,
+    writeFailure: false,
+  };
+}
+
+// Fast Refresh may replace this module while TimerBootstrap stays mounted.
+// Keep the hydrated store, snapshot and pending writes together for this tab.
+// A new page still opens IndexedDB normally. Never share state across SSR requests.
+type DevelopmentWindow = Window & { __timerRecordRuntime?: ReturnType<typeof createRecordRuntime> };
+const runtime = process.env.NODE_ENV === 'development' && typeof window !== 'undefined'
+  ? ((window as DevelopmentWindow).__timerRecordRuntime ??= createRecordRuntime())
+  : createRecordRuntime();
+
+export function timerWriteFailed() { return runtime.writeFailure; }
+export function flushTimerWrites() { return runtime.writes; }
 export function currentTimerDatabase() { return loadRaw(); }
 export async function mergeSyncedTimerData(update: (current: DbShapeV3) => DbShapeV3, valid: () => boolean) {
-  await writes;
+  await runtime.writes;
   if (!valid()) return false;
   const current = loadRaw();
-  const original = volatileDatabase?.dataBySession;
+  const original = runtime.volatileDatabase?.dataBySession;
   const next = update(current);
   if (next === current) return false;
-  await enqueue(next, {}, () => valid() && volatileDatabase?.dataBySession === original);
+  await enqueue(next, {}, () => valid() && runtime.volatileDatabase?.dataBySession === original);
   return true;
 }
 export function timerUndoAction() {
-  return records?.get('recovery') ? timerRecoveryAction(records.get('recoveryAction')) : null;
+  return runtime.records?.get('recovery') ? timerRecoveryAction(runtime.records.get('recoveryAction')) : null;
 }
 export function canUndoTimerImport() { return timerUndoAction() !== null; }
 
 export function openTimerDatabase() {
-  return opening ??= (async () => {
+  return runtime.opening ??= (async () => {
     const store = new TimerRecordStore(indexedTimerRows(webTimerDatabaseName));
     const current = await store.load();
     const raw = current ? null :
@@ -125,71 +139,70 @@ export function openTimerDatabase() {
       : raw === null ? emptyDb() : parseTimerDatabaseJson(raw, databaseEnvironment());
     if (!database) throw new Error('Unreadable timer data');
     if (!current) await store.save({ database });
-    records = store;
+    runtime.records = store;
     if (database.sessions.some(session => Object.values(database.dataBySession[session.id]).some(list => list?.length))) {
-      persistRequested = true;
+      runtime.persistRequested = true;
       void navigator.storage?.persist?.().catch(() => false);
     }
     rememberDatabase(database);
     window.addEventListener('beforeunload', event => {
-      if (pendingWrites || writeFailure) { event.preventDefault(); event.returnValue = true; }
+      if (runtime.pendingWrites || runtime.writeFailure) { event.preventDefault(); event.returnValue = true; }
     });
-  })().catch(error => { opening = undefined; throw error; });
+  })().catch(error => { runtime.opening = undefined; throw error; });
 }
 
 function enqueue(db: DbShapeV3, extra?: Record<string,string|undefined>, canCommit?: () => boolean) {
-  const store = records!;
-  const previous = volatileDatabase;
+  const store = runtime.records!;
+  const previous = runtime.volatileDatabase;
   if (!extra) rememberDatabase(db);
-  pendingWrites++;
-  const task = writes.catch(() => undefined).then(async () => {
+  runtime.pendingWrites++;
+  const task = runtime.writes.catch(() => undefined).then(async () => {
     await store.save({ database: db }, extra, canCommit);
     // A local solve can be queued between the IDB revision check and completion.
     // Leave the remote cursor untouched so the next exchange replays this page.
-    if (extra && volatileDatabase !== previous) throw new Error('Concurrent timer edit');
+    if (extra && runtime.volatileDatabase !== previous) throw new Error('Concurrent timer edit');
     if (extra) rememberDatabase(db);
   });
   // A cancelled import has a caller that handles its error. It must not block
   // subsequent sync attempts when all ordinary local changes were persisted.
-  writes = extra ? task.catch(error => { if (writeFailure) throw error; }) : task;
-  if (extra) void writes.catch(() => undefined);
+  runtime.writes = extra ? task.catch(error => { if (runtime.writeFailure) throw error; }) : task;
+  if (extra) void runtime.writes.catch(() => undefined);
   void task.then(() => {
-    pendingWrites--;
-    writeFailure = false;
+    runtime.pendingWrites--;
+    runtime.writeFailure = false;
     window.dispatchEvent(new Event('timer-saved'));
   }, () => {
-    pendingWrites--;
-    if (!extra) writeFailure = true;
+    runtime.pendingWrites--;
+    if (!extra) runtime.writeFailure = true;
     window.dispatchEvent(new Event('timer-save-error'));
   });
   return task;
 }
 
 export async function replaceTimerData(db: DbShapeV3, canCommit: () => boolean, action: 'import' | 'restore' | 'undo' = 'restore') {
-  if (!records || !canCommit()) throw new Error('Timer not ready');
-  const original = volatileDatabase;
+  if (!runtime.records || !canCommit()) throw new Error('Timer not ready');
+  const original = runtime.volatileDatabase;
   const current = loadRaw();
   await enqueue(db, {
     recovery: action === 'undo' ? undefined : JSON.stringify(current),
     recoveryAction: action === 'undo' ? undefined : action,
-  }, () => canCommit() && original === volatileDatabase);
+  }, () => canCommit() && original === runtime.volatileDatabase);
 }
 export async function undoTimerImport() {
-  const db = parseImportedDb(records?.get('recovery') ?? '');
+  const db = parseImportedDb(runtime.records?.get('recovery') ?? '');
   if (!db) throw new Error('No recovery');
   await replaceTimerData(db, () => true, 'undo');
 }
 
-let volatileDatabase: DbShapeV3 | null = null;
 
 function rememberDatabase(database: DbShapeV3): DbShapeV3 {
-  volatileDatabase = database;
+  runtime.volatileDatabase = database;
   return database;
 }
 
 function loadRaw(): DbShapeV3 {
-  if (records && volatileDatabase) {
-    const db = volatileDatabase;
+  if (runtime.records && runtime.volatileDatabase) {
+    const db = runtime.volatileDatabase;
     return { ...db, sessions: db.sessions.slice(), dataBySession: Object.fromEntries(
       Object.entries(db.dataBySession).map(([id, events]) => [id, { ...events }]),
     ) };
@@ -201,7 +214,7 @@ function loadRaw(): DbShapeV3 {
       if (parsed) return rememberDatabase(parsed);
       // An unreadable current database is not a fresh install. In particular,
       // do not replace it with an empty database or a stale legacy migration.
-      return volatileDatabase ?? rememberDatabase(emptyDb());
+      return runtime.volatileDatabase ?? rememberDatabase(emptyDb());
     }
     // Migrate forward: v2 first, then v1.
     const v2 = localStorage.getItem(LEGACY_V2_KEY);
@@ -220,18 +233,18 @@ function loadRaw(): DbShapeV3 {
         return rememberDatabase(migrated);
       }
     }
-    if (volatileDatabase) return volatileDatabase;
+    if (runtime.volatileDatabase) return runtime.volatileDatabase;
     const created = emptyDb();
-    if (!saveRaw(created)) volatileDatabase = created;
+    if (!saveRaw(created)) runtime.volatileDatabase = created;
     return created;
   } catch {
-    if (volatileDatabase) return volatileDatabase;
+    if (runtime.volatileDatabase) return runtime.volatileDatabase;
     return rememberDatabase(emptyDb());
   }
 }
 
 function saveRaw(db: DbShapeV3): boolean {
-  if (records) { void enqueue(db); return true; }
+  if (runtime.records) { void enqueue(db); return true; }
   try {
     const current = localStorage.getItem(KEY);
     if (current && !parseTimerDatabaseJson(current, databaseEnvironment())) {
@@ -255,7 +268,7 @@ function saveRaw(db: DbShapeV3): boolean {
   }
   // 活库写入:配额满时 persistItem 会先驱逐可再生缓存再重试,尽量保住真实数据。
   const saved = persistItem(KEY, JSON.stringify(db));
-  if (saved) volatileDatabase = db;
+  if (saved) runtime.volatileDatabase = db;
   return saved;
 }
 
@@ -320,14 +333,14 @@ export function saveAll(byEvent: Record<string, Solve[]>): void {
   const db = loadRaw();
   db.dataBySession[db.activeSessionId] = byEvent as ByEvent;
   if (!saveRaw(db)) return;
-  if (records && !persistRequested) {
-    persistRequested = true;
+  if (runtime.records && !runtime.persistRequested) {
+    runtime.persistRequested = true;
     void navigator.storage?.persist?.().catch(() => false);
   }
   const n = bumpSaveCounter();
   const every = getSettings().autoBackupEvery | 0;
   if (every > 0 && n > 0 && n % every === 0) {
-    void writes.then(() => pushBackup()).catch(() => {}); // fire-and-forget:备份失败不影响保存本体
+    void runtime.writes.then(() => pushBackup()).catch(() => {}); // fire-and-forget:备份失败不影响保存本体
   }
 }
 
@@ -625,7 +638,7 @@ export function inspectImportJson(json: string): NativeImportPreview | null {
 export async function restoreTimerJson(json: string, canCommit: () => boolean) {
   const db = parseImportedDb(json);
   if (!db) return false;
-  if (!records) return canCommit() && saveRaw(db);
+  if (!runtime.records) return canCommit() && saveRaw(db);
   await replaceTimerData(db, canCommit);
   return true;
 }
