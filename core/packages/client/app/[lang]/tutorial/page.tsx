@@ -383,6 +383,11 @@ function TutorialContent() {
             alt={tr({ zh: 'F2L 三步基态 A+，顶层角棱对等待放入右前槽', en: 'F2L case A+ with a pair on top ready for the front-right slot' })} />}
           title={<T zh="F2L" en="F2L" />}
           sub={<T zh="从四种三步基态开始" en="Start with four three-move cases" />} />
+        <AlgCard href="/f2l-orientation" prefetch={false}
+          thumb={<VisualCube view="iso" faceletColors={['dddddrddd', 'dgddgdddd', 'ddddrdddd', 'ddddddddd', 'ddddbdddd', 'ddddodddd'].join('')}
+            size={112} local alt={tr({ zh: '顶层红绿棱的红格与红色中心', en: 'The red top sticker and the red front center' })} />}
+          title={<T zh="F2L 色向" en="F2L Orientation" />}
+          sub={<T zh="跟着一条棱，学会判断色向和预判转体" en="Follow an edge and predict how rotations change its orientation" />} />
         <AlgCard href="/f2l-lookahead" prefetch={false}
           thumb={<VisualCube setup="z2 R U R' L' U2 L" view="iso"
             stickerColors={stageStickerColors(3, resolveStageMaskFn(3, 'F2L', 'z2'))} size={112} local

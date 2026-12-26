@@ -34,6 +34,7 @@
   position: fixed;
   top: 8px;
   right: 2px;
+  height: calc(100vh - 16px);
   height: calc(100dvh - 16px);
   z-index: 2000;
 }

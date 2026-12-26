@@ -152,6 +152,7 @@
 
 .vc-camera-preview-screen {
   aspect-ratio: 16 / 9;
+  max-height: 62vh;
   max-height: 62dvh;
   background: var(--muted);
 }

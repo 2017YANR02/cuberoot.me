@@ -7,6 +7,8 @@ const config: CapacitorConfig = {
   plugins: {
     SystemBars: {
       initialViewportFitValueHint: 'cover',
+      // ViewportLayoutPlugin owns every window inset; the plugin must not apply its own.
+      insetsHandling: 'disable',
     },
   },
 };

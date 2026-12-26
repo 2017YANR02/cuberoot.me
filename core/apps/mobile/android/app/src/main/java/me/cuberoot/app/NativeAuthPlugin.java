@@ -1,6 +1,8 @@
 package me.cuberoot.app;
 
 import android.app.Activity;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
@@ -35,6 +37,52 @@ public class NativeAuthPlugin extends Plugin {
             return;
         }
         activity.runOnUiThread(() -> SocialCallback.start(activity, call));
+    }
+
+    private static final long CANCEL_GRACE_MS = 1200;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private Runnable pendingCancel;
+    private boolean leftForSocial;
+
+    private void clearPendingCancel() {
+        if (pendingCancel != null) {
+            main.removeCallbacks(pendingCancel);
+            pendingCancel = null;
+        }
+    }
+
+    @Override protected void handleOnPause() {
+        clearPendingCancel();
+        if (SocialCallback.pendingCall() != null) leftForSocial = true;
+        super.handleOnPause();
+    }
+
+    @Override protected void handleOnDestroy() {
+        clearPendingCancel();
+        leftForSocial = false;
+        super.handleOnDestroy();
+    }
+
+    /**
+     * Back or Recents from WeChat/Douyin delivers no callback, which would leave the request
+     * pending for two minutes and answer BUSY to retries. Only arm the grace timer after this
+     * activity actually paused for the social app, and cancel it immediately if paused again.
+     */
+    @Override protected void handleOnResume() {
+        super.handleOnResume();
+        clearPendingCancel();
+        PluginCall waiting = SocialCallback.pendingCall();
+        if (!leftForSocial || waiting == null) {
+            leftForSocial = false;
+            return;
+        }
+        leftForSocial = false;
+        Runnable cancel = () -> {
+            pendingCancel = null;
+            SocialCallback.cancelIfPending(waiting);
+        };
+        pendingCancel = cancel;
+        main.postDelayed(cancel, CANCEL_GRACE_MS);
     }
 
     private static final String TAG = "NativeAuth";

@@ -24,10 +24,12 @@ describe('native record push lifecycle', () => {
     const { controller, port, storage } = setup();
     port.authorize = vi.fn(async () => false);
     await controller.prepareLaunch();
-    expect(port.authorize).toHaveBeenCalledOnce();
+    expect(port.authorize).toHaveBeenCalledWith(false);
     expect(port.request).not.toHaveBeenCalled();
     await controller.sync(null);
-    await controller.sync(null);
+    expect(port.authorize).toHaveBeenLastCalledWith(false);
+    await controller.sync(null, true);
+    expect(port.authorize).toHaveBeenLastCalledWith(true);
     expect(port.request).not.toHaveBeenCalled();
     expect(port.start).not.toHaveBeenCalled();
     expect(storage.size).toBe(0);

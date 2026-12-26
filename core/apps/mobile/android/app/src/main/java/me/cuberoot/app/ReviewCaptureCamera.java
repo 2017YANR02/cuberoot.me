@@ -18,6 +18,10 @@ import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.params.MeteringRectangle;
 import android.media.MediaCodec;
 import android.media.MediaCodecList;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import android.widget.PopupMenu;
 import android.widget.LinearLayout;
 import android.widget.Switch;
@@ -189,6 +193,15 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         zoomCover.setVisibility(View.GONE);
         root.addView(zoomCover, new FrameLayout.LayoutParams(-1, -1));
         root.addView(focus, new FrameLayout.LayoutParams(-1, -1));
+        // The preview stays edge-to-edge; only the controls move inside the system bars and cutout.
+        FrameLayout controls = new FrameLayout(activity);
+        root.addView(controls, new FrameLayout.LayoutParams(-1, -1));
+        ViewCompat.setOnApplyWindowInsetsListener(controls, (target, windowInsets) -> {
+            Insets safe = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            target.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            refreshDisplayRotation();
+            return windowInsets;
+        });
         shutter = new ImageButton(activity);
         shutter.setBackgroundResource(R.drawable.review_shutter_glass);
         shutter.setImageTintList(null);
@@ -215,18 +228,18 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         int pad = dp(20);
         FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(dp(80), dp(80), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         bottom.bottomMargin = pad;
-        root.addView(shutter, bottom);
+        controls.addView(shutter, bottom);
         Button cancel = new Button(activity);
         cancel.setText(android.R.string.cancel);
         cancel.setOnClickListener(v -> cancel());
         FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         top.topMargin = pad; top.setMarginStart(pad);
-        root.addView(cancel, top);
+        controls.addView(cancel, top);
         formatButton = new Button(activity);
         formatButton.setVisibility(View.GONE);
         FrameLayout.LayoutParams formatPosition = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         formatPosition.topMargin = pad;
-        root.addView(formatButton, formatPosition);
+        controls.addView(formatButton, formatPosition);
         scrambleControl = new LinearLayout(activity);
         scrambleControl.setGravity(Gravity.CENTER);
         android.widget.TextView caption = new android.widget.TextView(activity);
@@ -243,25 +256,24 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         scrambleSwitch.setChecked(useScramble && scrambleAvailable);
         scrambleSwitch.setEnabled(scrambleAvailable);
         scrambleSwitch.setOnCheckedChangeListener((button, checked) -> useScramble = checked);
-        root.addView(scrambleControl);
+        controls.addView(scrambleControl);
         library = new Button(activity);
         library.setText(labels == null ? "" : labels.optString("library"));
         library.setOnClickListener(button -> { openLibrary = true; cancel(); });
-        root.addView(library);
+        controls.addView(library);
         zooms = new LinearLayout(activity);
         zooms.setGravity(Gravity.CENTER);
-        root.addView(zooms);
-        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
-            boolean sizeChanged = r-l != or-ol || b-t != ob-ot;
-            int currentDisplay = currentDisplayRotation();
-            if (!sizeChanged && currentDisplay == displayRotation) return;
+        controls.addView(zooms);
+        controls.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
             refreshDisplayRotation();
-            if (!sizeChanged) return;
-            boolean side = r-l > b-t;
+            if (r-l == or-ol && b-t == ob-ot) return;
+            int usableWidth = r - l - controls.getPaddingLeft() - controls.getPaddingRight();
+            int usableHeight = b - t - controls.getPaddingTop() - controls.getPaddingBottom();
+            boolean side = usableWidth > usableHeight;
             FrameLayout.LayoutParams shutterLayout = new FrameLayout.LayoutParams(dp(80), dp(80),
                 side ? Gravity.RIGHT | Gravity.CENTER_VERTICAL : Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             int rightInset = dp(12);
-            int available = side ? dp(76) : (r - l - dp(80)) / 2 - rightInset - dp(8);
+            int available = side ? dp(76) : (usableWidth - dp(80)) / 2 - rightInset - dp(8);
             int labelWidth = (int) Math.ceil(caption.getPaint().measureText(caption.getText().toString()));
             boolean stacked = labelWidth + scrambleSwitch.getMeasuredWidth() + dp(8) > available;
             scrambleControl.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
@@ -301,7 +313,13 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         dialog.setContentView(root);
         dialog.setOnCancelListener(d -> cancel());
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        WindowCompat.setDecorFitsSystemWindows(dialog.getWindow(), false);
+        if (Build.VERSION.SDK_INT >= 28) {
+            dialog.getWindow().getAttributes().layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
         dialog.show();
+        ViewCompat.requestApplyInsets(controls);
         dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     }
 

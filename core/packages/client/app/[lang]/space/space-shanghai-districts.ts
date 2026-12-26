@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { westBundExposure } from './space-xuhui-exposure';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
 import type { ShanghaiData } from './space-shanghai';
 import type { Result } from './space-shanghai-detail.worker';
+import { silhouetteFile, decodeSilhouette } from './space-shanghai-silhouettes';
 import { ShanghaiStream, type ProceduralPart } from './space-shanghai-stream';
 
 type FaceBatch = {
@@ -13,13 +15,16 @@ type FaceBatch = {
 type District = { key:string; name:string; position:number[]; parts:FaceBatch[] };
 
 export async function fetchDistricts(signal:AbortSignal):Promise<District[]> {
-  const response = await fetch('/assets/space/shanghai-v1/districts-261224.json.gz',{signal});
+  const response = await fetch('/assets/space/shanghai-v1/'+silhouetteFile,{signal});
   if (!response.ok) throw Error('District HTTP ' + response.status);
   const bytes = await response.arrayBuffer();
   if (bytes.byteLength > 32*1024*1024) throw Error('District size');
   const raw = new Response(bytes);
-  return (new Uint8Array(bytes)[0] === 31
+  const file:{version:number; districts:District[]}=await (new Uint8Array(bytes)[0] === 31
     ? new Response(raw.body!.pipeThrough(new DecompressionStream('gzip'))) : raw).json();
+  if (file.version!==2 || !Array.isArray(file.districts)) throw Error('Unexpected district format');
+  for (const district of file.districts) for (const part of district.parts) decodeSilhouette(part);
+  return file.districts;
 }
 
 // One job at a time so the next district can always follow the newest camera.
@@ -85,6 +90,7 @@ export function attachDistricts(districts:District[], root:THREE.Group, map:Shan
     const ids=parts.map((part,i)=>{
       const id=key+'/'+i;
       const material=new THREE.MeshStandardMaterial({color:part.color,metalness:part.metal,roughness:part.rough,side:part.side});
+      material.name=part.name;
       material.userData.spaceShaderKey=part.key;
       material.userData.spaceIllumination=part.light;
       restore(material);
@@ -118,9 +124,10 @@ export function attachDistricts(districts:District[], root:THREE.Group, map:Shan
         const g=mesh.geometry.clone().applyMatrix4(new THREE.Matrix4().fromArray(parts[i].transform));
         const count=g.attributes.position.count;
         const colors=new Float32Array(count*3);
-        for(let j=0;j<count;j++)(mesh.material as THREE.MeshStandardMaterial).color.toArray(colors,j*3);
+        const color=parts[i].key==='xuhui-tree-v1'?new THREE.Color(0x628546):(mesh.material as THREE.MeshStandardMaterial).color;
+        for(let j=0;j<count;j++)color.toArray(colors,j*3);
         g.setAttribute('color',new THREE.BufferAttribute(colors,3));
-        g.setAttribute('districtLight',new THREE.BufferAttribute(new Float32Array(count).fill(parts[i].light??0),1));
+        g.setAttribute('districtLight',new THREE.BufferAttribute(new Float32Array(count).fill(westBundExposure(parts[i].name,parts[i].light??0)),1));
         return [g];
       });
       if (batches.length) {

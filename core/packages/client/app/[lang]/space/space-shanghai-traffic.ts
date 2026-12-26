@@ -56,6 +56,9 @@ export class ShanghaiTraffic {
   private wet = { value: 0 };
   private night = { value: 0 };
   private lastViewer?: THREE.Vector3;
+  private lastEye?: THREE.Vector3;
+  private paints?: THREE.InstancedBufferAttribute;
+  private readonly palette=[0xe0ddd2,0x1e2934,0x829398,0xb9c4cd,0x342f35,0x527b83,0x754039].map(hex=>new THREE.Color(hex));
   private lastTime: number | null = null;
   private transform = new THREE.Object3D();
   private direction = new THREE.Vector3();
@@ -97,8 +100,7 @@ export class ShanghaiTraffic {
       this.instance(mesh.geometry,m);
     }
     const paint=this.meshes.find(m=>m.material===body)!;
-    const palette=[0xe0ddd2,0x1e2934,0x829398,0xb9c4cd,0x342f35,0x527b83,0x754039];
-    this.cars.forEach((car,i)=>paint.setColorAt(i,new THREE.Color(palette[car.seed%palette.length])));
+    this.paints=paint.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(this.cars.length*3),3).setUsage(THREE.DynamicDrawUsage);
     // Light projected onto the road is an analytic approximation. It is confined
     // to each car's lane and changes with rain; it is not a second mirror plane.
     const lightGeometry=beam?.geometry ?? new THREE.PlaneGeometry(3.1,12);
@@ -177,10 +179,13 @@ export class ShanghaiTraffic {
 
   setWeather(night:number, wet:number) { this.night.value=night; this.wet.value=wet; }
 
-  update(elapsed:number, viewer?:THREE.Vector3) {
+  update(elapsed:number, viewer?:THREE.Vector3, eye?:THREE.Vector3) {
     // A paused scene can still redraw for camera/light changes. Retain the
     // existing instance buffers instead of resampling and uploading every car.
-    if (elapsed === this.lastTime && (viewer ? this.lastViewer?.equals(viewer) : !this.lastViewer)) return;
+    if (elapsed === this.lastTime && (viewer ? this.lastViewer?.equals(viewer) : !this.lastViewer)
+        && (eye ? this.lastEye && this.lastEye.distanceToSquared(eye)<16 : !this.lastEye)) return;
+    this.lastEye = eye ? (this.lastEye ?? new THREE.Vector3()).copy(eye) : undefined;
+    let count=0;
     this.lastViewer = viewer ? (this.lastViewer ?? new THREE.Vector3()).copy(viewer) : undefined;
     const dt=this.lastTime === null ? 0 : Math.min(.1,Math.max(0,elapsed-this.lastTime)); this.lastTime=elapsed;
     for(let i=0;i<this.cars.length;i++) {
@@ -192,12 +197,21 @@ export class ShanghaiTraffic {
         track=this.tracks[car.track];
       }
       sampleShanghaiTraffic(track,car.distance,this.transform.position,this.direction);
+      // Continue every trajectory, but compact the seven draw buffers in
+      // lockstep. Keep colours attached to cars when their indices change.
+      const d=eye ? eye.distanceToSquared(this.transform.position) : 0;
+      if(d>=2480**2)continue;
+      const fade=1-THREE.MathUtils.smoothstep(d,1710**2,2480**2);
+      const slot=count++,rgb=this.palette[car.seed%this.palette.length];
+      this.paints?.setXYZ(slot,rgb.r,rgb.g,rgb.b);
       this.transform.rotation.set(-Math.asin(this.direction.y),Math.atan2(this.direction.x,this.direction.z),0,'YXZ');
-      this.transform.updateMatrix(); this.matrices.set(this.transform.matrix.elements,i*16);
+      this.transform.updateMatrix(); this.matrices.set(this.transform.matrix.elements,slot*16);
       // Keep a clear forward view on the street, even when traffic is frozen.
       const visibility = viewer ? THREE.MathUtils.smoothstep(viewer.distanceTo(this.transform.position),4.6,10.9) : 1;
-      this.visibility.setX(i,Math.min(visibility,car.fadeIn?car.distance/8:1,track.next.length?1:(track.length-car.distance)/8));
+      this.visibility.setX(slot,Math.min(fade,visibility,car.fadeIn?car.distance/8:1,track.next.length?1:(track.length-car.distance)/8));
     }
+    for(const mesh of this.meshes)mesh.count=count;
+    if(this.paints)this.paints.needsUpdate=true;
     this.matrices.needsUpdate=true; this.visibility.needsUpdate=true;
   }
 }

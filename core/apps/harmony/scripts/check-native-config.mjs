@@ -29,3 +29,14 @@ if (!rawfileResponder.includes("const CUBING_WORKER_PREFIX = 'https://localhost/
   || !rawfileResponder.includes('path = `cubing-chunks/${url.substring(CUBING_WORKER_PREFIX.length)}`')) {
   throw new Error('Harmony must map the shared cubing worker root URL into app rawfiles');
 }
+const index = readFileSync(new URL('../entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
+if (!index.includes('readAppRawfileText(context, \'embedded-layout.js\')')) {
+  throw new Error('Harmony must inject the shared embedded layout script into cuberoot.me frames');
+}
+const viteConfig = readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8');
+if (!viteConfig.includes("target: 'chrome103'") || !viteConfig.includes("cssTarget: ['chrome103', 'safari15', 'ios15']")) {
+  throw new Error('Harmony Vite config must keep chrome103/safari15/ios15 build targets');
+}
+if (!viteConfig.includes("'@cuberoot/timer-ui/typography-system.css'")) {
+  throw new Error('Harmony Vite config must alias typography.css to system fonts to avoid bundling PingFang/SF fonts');
+}

@@ -9,9 +9,16 @@ import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanRecord;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
+import android.Manifest;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.location.LocationManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+
+import androidx.core.content.ContextCompat;
+import androidx.core.location.LocationManagerCompat;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -73,6 +80,13 @@ public class SmartCubePickerPlugin extends Plugin {
         }
         if (prefixes.isEmpty()) {
             call.reject("At least one smart cube name prefix is required");
+            return;
+        }
+
+        String blocked = scanBlockedReason();
+        if (blocked != null) {
+            call.reject(blocked.equals("BLUETOOTH_PERMISSION_DENIED")
+                ? "Bluetooth permission is required" : "Location services must be on to scan for Bluetooth devices", blocked);
             return;
         }
 
@@ -245,6 +259,36 @@ public class SmartCubePickerPlugin extends Plugin {
         devicesByAddress.clear();
         normalizedPrefixes = Collections.emptyList();
         return call;
+    }
+
+    private boolean granted(String permission) {
+        return ContextCompat.checkSelfPermission(getContext(), permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Null when a scan can start; otherwise the rejection code. Android 12 split the permissions. */
+    private String scanBlockedReason() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            return granted(Manifest.permission.BLUETOOTH_SCAN) && granted(Manifest.permission.BLUETOOTH_CONNECT)
+                ? null : "BLUETOOTH_PERMISSION_DENIED";
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) return "BLUETOOTH_PERMISSION_DENIED";
+        } else if (!granted(Manifest.permission.ACCESS_FINE_LOCATION) && !granted(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            return "BLUETOOTH_PERMISSION_DENIED";
+        }
+        // Scan results are withheld while the location switch is off on Android 8 to 11.
+        LocationManager location = (LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE);
+        return location != null && !LocationManagerCompat.isLocationEnabled(location) ? "LOCATION_DISABLED" : null;
+    }
+
+    @Override
+    protected void handleOnStop() {
+        // A scan must not outlive the visible picker. Show the same state as the scan timeout.
+        if (scanning) {
+            if (pendingCall != null && scanTimeout != null) scanTimeout.run();
+            else stopScan();
+        }
+        super.handleOnStop();
     }
 
     @SuppressLint("MissingPermission")

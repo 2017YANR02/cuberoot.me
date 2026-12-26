@@ -38,6 +38,7 @@
   box-sizing: border-box;
   width: max-content;
   max-width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 16px);
   max-height: calc(100dvh - 16px);
   overflow-y: auto;
   font-size: 0.85rem;
@@ -212,6 +213,7 @@
 .pp-popup--search-only .pp-discovery .search-input { flex: 0 1 auto; width: min(18rem, calc(100vw - 48px)); }
 .pp-search-results {
   min-height: 0;
+  max-height: min(360px, 50vh);
   max-height: min(360px, 50dvh);
   overflow-y: auto;
   overscroll-behavior: contain;

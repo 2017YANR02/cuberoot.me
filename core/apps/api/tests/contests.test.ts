@@ -12,7 +12,7 @@ describe('Contests read-only gateway', () => {
     expect(result.status).toBe(200);
     const [url, options] = fetcher.mock.calls[0];
     expect(String(url)).toBe('https://contests.cuberoot.me/api/default/cuberoot?view=rankings&event=fto&region=CN');
-    expect(options.headers).toEqual({ Accept: 'application/json' });
+    expect(options.headers).toEqual({ 'User-Agent': 'CubeRoot/1.0', Accept: 'application/json' });
     expect(options.redirect).toBe('error');
     expect(result.headers.get('cache-control')).toBe('public, max-age=300, s-maxage=300');
   });

@@ -121,7 +121,7 @@
 - [24 栋日景总览](../../../.tmp/png/space-landmarks/refined-day-bund.png)：用于逐栋比较屋面、立面与窗格；模型移到临时检查舞台，未改变城市中的实际位置。
 - [汇丰夜间近景](../../../.tmp/png/space-landmarks/refined-night-12-bund.png)：修正首次构图与穹顶欠曝后重渲染，使用检查用投光；不是网页夜景或现场灯位复原。
 
-上述临时图片不入 Git。导出后实际资源加载、两侧开口射线、石材贴图/UV、时钟、船与交通绑定检查通过，完整数值和剩余项见[迁移跟踪](../../../docs/design/space/space-blender-tracker.md#2026-09-08-三件套与外滩-24-栋-blender-细部)。
+上述临时图片不入 Git。导出后实际资源加载、两侧开口射线、石材贴图/UV、时钟、船与交通绑定检查通过，完整数值和剩余项见[迁移跟踪](../../../docs/design/space/history/space-blender-log-2026-09-to-11.md#2026-09-08-三件套与外滩-24-栋-blender-细部)。
 
 ## 第二批：亚细亚与上海总会屋顶和入口
 
@@ -137,7 +137,7 @@
 - [上海总会第三轮日景](../../../.tmp/png/space-bund12/round3-day-2-bund.png)
 - [保存后上海总会夜间检查](../../../.tmp/png/space-bund12/final-night-2-bund.png)
 
-夜间图使用检查灯光，不能作为现场配光或网页光照验收。新圆窗、阁楼窗、山花、相邻窗和雨棚两侧共 11 条实际导出射线检查通过。当前源工程 93,515,600 字节，GLB 285,677,784 字节，修订为 `bund-entrances-20260908`；完整哈希和验证范围见[迁移跟踪](../../../docs/design/space/space-blender-tracker.md#2026-09-08-亚细亚与上海总会屋顶入口)。
+夜间图使用检查灯光，不能作为现场配光或网页光照验收。新圆窗、阁楼窗、山花、相邻窗和雨棚两侧共 11 条实际导出射线检查通过。当前源工程 93,515,600 字节，GLB 285,677,784 字节，修订为 `bund-entrances-20260908`；完整哈希和验证范围见[迁移跟踪](../../../docs/design/space/history/space-blender-log-2026-09-to-11.md#2026-09-08-亚细亚与上海总会屋顶入口)。
 
 ## 第三批：亚细亚凹廊与上海总会双亭
 
@@ -156,7 +156,7 @@
 - [保存后亚细亚夜间检查](../../../.tmp/png/space-bund-details/final-night-1-bund.png)
 - [保存后上海总会夜间检查](../../../.tmp/png/space-bund-details/final-night-2-bund.png)
 
-修订 `bund-galleries-20260909` 已保存；本批 1:1、现场灯位和电影级画质仍未通过。导出数值、射线检查及网页验证边界见[迁移跟踪](../../../docs/design/space/space-blender-tracker.md#2026-09-09-凹廊与双亭增量精修)。
+修订 `bund-galleries-20260909` 已保存；本批 1:1、现场灯位和电影级画质仍未通过。导出数值、射线检查及网页验证边界见[迁移跟踪](../../../docs/design/space/history/space-blender-log-2026-09-to-11.md#2026-09-09-凹廊与双亭增量精修)。
 
 ## 第四批：上海总会窗组与檐口
 

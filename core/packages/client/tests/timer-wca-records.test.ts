@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { compareTimerWcaRecord, hasTimerWcaRecords, selectTimerWcaRecords, toWcaSpelling, type EventId, type Solve } from '@cuberoot/shared/timer';
 import { parseWcaRecordsBundle, WCA_WORLD_RECORDS_PATH, type WcaRecordRow } from '@cuberoot/shared/wca-records';
 import { statsUrl } from '@cuberoot/shared/stats-base';
-import { TimerRecordsOverlay } from '@cuberoot/timer-ui';
+import { TimerRecordsOverlay } from '@cuberoot/timer-ui/workspace';
 
 const row = (patch: Partial<WcaRecordRow> = {}): WcaRecordRow => ({
   e: '333', t: 's', v: 400, l: 'WR', p: '2020TEST01', pn: 'Test Person (测试选手)',

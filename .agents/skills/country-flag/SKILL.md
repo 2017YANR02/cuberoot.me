@@ -1,6 +1,6 @@
 ---
 name: country-flag
-description: "Use when rendering country flags anywhere in Web or Mobile UI (JSX or popup innerHTML). Canonical entry: @cuberoot/timer-ui/country-flag; the Web Flag file is only a compatibility re-export. The offline WCA Chinese Taipei special case is handled there—never hand-write or direct-link it. Triggers: \"国旗\", \"flag\", \"flag-icons\", \"ChineseTaipei\", \"台湾国旗\"."
+description: "Use when rendering country flags (国旗 / flag-icons / Chinese Taipei) in Web or Mobile UI. Canonical entry: @cuberoot/timer-ui/country-flag."
 ---
 
 # 国旗渲染

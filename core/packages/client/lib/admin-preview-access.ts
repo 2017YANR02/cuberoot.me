@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { decodeWebSessionUserEnvelope } from '@cuberoot/shared/auth/web-session';
 import { PAGE_SESSION_COOKIE } from './home-card-access';
+import { SITE_READER_HEADERS } from './api-base';
 import { pageAccessApiUrl } from './page-access-api';
 
 export const ADMIN_PREVIEW_HEADERS = {
@@ -19,7 +20,7 @@ export async function adminPreviewAccessDenied(request: NextRequest): Promise<Ne
   if (token && token.length <= 8192 && !/[\r\n]/.test(token)) {
     try {
       const response = await fetch(pageAccessApiUrl('session'), {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { ...SITE_READER_HEADERS, Authorization: `Bearer ${token}` },
         cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000),
       });
       if (response.ok && decodeWebSessionUserEnvelope(await response.json())?.user.isAdmin === true) return null;

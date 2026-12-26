@@ -281,22 +281,39 @@ private final class DifficultyEditor: UIViewController {
             }, for: .touchUpInside)
             row.addArrangedSubview(tile)
         }
-        let size = panel.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+        let fitted = panel.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+        // A short popover cannot show every swatch row. Scroll the panel inside the overlay instead of clipping it.
+        let maxHeight = max(0, overlay.bounds.height - 4)
+        let size = CGSize(width: fitted.width, height: min(fitted.height, maxHeight))
+        let container: UIView
+        if fitted.height > maxHeight {
+            let scroll = UIScrollView()
+            scroll.layer.cornerRadius = panel.layer.cornerRadius
+            scroll.clipsToBounds = true
+            scroll.showsHorizontalScrollIndicator = false
+            scroll.contentSize = fitted
+            panel.frame = CGRect(origin: .zero, size: fitted)
+            scroll.addSubview(panel)
+            overlay.addSubview(scroll)
+            container = scroll
+        } else {
+            container = panel
+        }
         let point = anchor.convert(anchor.bounds, to: overlay)
-        panel.frame = CGRect(x: max(4, min(point.minX, overlay.bounds.width-size.width-4)),
-                             y: max(2, min(point.maxY+4, overlay.bounds.height-size.height-2)),
-                             width: size.width, height: size.height)
+        container.frame = CGRect(x: max(4, min(point.minX, overlay.bounds.width-size.width-4)),
+                                 y: max(2, min(point.maxY+4, overlay.bounds.height-size.height-2)),
+                                 width: size.width, height: size.height)
         let frost = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
-        frost.frame = panel.frame
+        frost.frame = container.frame
         frost.layer.cornerRadius = panel.layer.cornerRadius
         frost.clipsToBounds = true
         frost.isUserInteractionEnabled = false
-        overlay.insertSubview(frost, belowSubview: panel)
-        overlay.panel = panel
+        overlay.insertSubview(frost, belowSubview: container)
+        overlay.panel = container
         overlay.underlay = stack.superview
         overlay.setNeedsLayout()
-        panel.accessibilityViewIsModal = true
-        UIAccessibility.post(notification: .layoutChanged, argument: panel)
+        container.accessibilityViewIsModal = true
+        UIAccessibility.post(notification: .layoutChanged, argument: container)
     }
 
 }

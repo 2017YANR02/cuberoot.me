@@ -1,6 +1,6 @@
 ---
 name: alg-admin-api
-description: "Use when AI/脚本管理 alg DB (create/update/del/reorder/batch-validate/dedup) 免 OAuth。X-Admin-Key 通道 + 4 个 admin endpoints + 直 SQL playbook。Triggers: \"alg admin\", \"X-Admin-Key\", \"reorder cases\", \"del alg case\", \"alg dup\", \"批量校验 alg\", \"AdminCaseEditor\", \"alg_cases SQL\"."
+description: "Use when managing the alg DB via scripts or AI (`X-Admin-Key`, create/update/delete/reorder/dedup cases, or `alg_cases` SQL)."
 ---
 
 # Alg DB admin operations

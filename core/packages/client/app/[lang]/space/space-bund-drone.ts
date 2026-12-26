@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { onWestBund, world3 } from './space-xuhui-survey';
 
 export type FlightPlan = 'circle' | 'flyby' | 'paused' | null;
 export type FlightAction = 'home' | 'down' | 'horizon' | 'circle' | 'flyby';
@@ -23,10 +24,68 @@ const stations = [
   [-1072,34,899, -1115,22,850],
   [-1037,54,904, -1137,20,852],
 ] as const;
-const track = new THREE.CatmullRomCurve3(stations.map(([x,y,z])=>new THREE.Vector3(x,y,z)));
-// Keep arc interpolation below a single frame's travel at the tighter bends.
-track.arcLengthDivisions = 2048;
-const sight = new THREE.CatmullRomCurve3(stations.map(([,,,x,y,z])=>new THREE.Vector3(x,y,z)));
+// Follow the runway to the planted roof, then cross the old pump house
+// and the courtyard between the dome and the theatre. Positions and aim
+// are in the same surveyed axes as the park paths.
+const westStations = [
+  [256,82,-216, 65,15,-84],
+  [158,48,-164, 32,6,-66],
+  [92,33,-93, 15,5,-11],
+  [45,27,-52, 11,12,-6],
+  [17,26,-25, 4,13,-4],
+  [21,23,1, 5,12,0],
+  [26,20,27, 43,10,2],
+  [52,14,49, 92,10,16],
+  [75,18,38, 106,13,19],
+  [106,28,30, 120,10,50],
+  [134,20,30, 155,5,46],
+  [172,12,24, 193,3,27],
+  [213,16,31, 177,5,51],
+  [226,26,65, 130,9,82],
+  [188,37,110, 96,14,180],
+  [145,49,156, 90,23,203],
+  [160,45,245, 116,19,226],
+  [212,62,291, 143,16,315],
+  [282,79,328, 143,19,364],
+  [302,96,455, 120,19,279],
+] as const;
+// Climb out of AI Plaza along the gap between both towers, fly past
+// the hotel canopy, then turn south to the red stair and the skybridge.
+// Heights and sight lines are in the same world frame as the footpaths.
+const towerStations = [
+  [-94,140,259, -346,111,172],
+  [-117,101,175, -329,66,141],
+  [-155,71,134, -309,32,77],
+  [-209,46,106, -295,14,79],
+  [-265,29,92, -327,12,90],
+  [-337,29,92, -398,20,103],
+  [-396,47,108, -433,37,157],
+  [-450,65,143, -506,21,196],
+  [-446,91,198, -495,65,279],
+  [-429,133,254, -347,81,318],
+  [-395,151,338, -284,89,364],
+  [-392,181,427, -249,102,416],
+  [-366,179,490, -207,78,444],
+  [-296,156,539, -213,61,446],
+  [-224,116,540, -164,25,479],
+  [-146,67,515, -140,8,465],
+  [-107,49,460, -161,13,405],
+  [-107,65,388, -173,18,355],
+  [-116,99,328, -223,77,327],
+  [-98,155,240, -244,131,340],
+] as const;
+type Station=readonly [number,number,number,number,number,number];
+function flight(stations:readonly Station[], local=false) {
+  const point=(x:number,y:number,z:number)=>local ? new THREE.Vector3(...world3(x,y,z)) : new THREE.Vector3(x,y,z);
+  const track = new THREE.CatmullRomCurve3(stations.map(([x,y,z])=>point(x,y,z)));
+  // Keep arc interpolation below a single frame's travel at the tighter bends.
+  track.arcLengthDivisions = 2048;
+  const sight = new THREE.CatmullRomCurve3(stations.map(([,,,x,y,z])=>point(x,y,z)));
+  return {track,sight};
+}
+const northBank=flight(stations);
+const tankPark=flight(westStations,true);
+const towers=flight(towerStations,true);
 
 // The origin and lens are private to one flight, including while the user
 // switches between an automated shot and manual controls.
@@ -34,13 +93,23 @@ export class BundDrone {
   private readonly origin: THREE.Vector3;
   private readonly aim: THREE.Vector3;
   private readonly lens: number;
-  private readonly northBank = new THREE.Vector3(-1188,19,851);
+  private readonly centre:THREE.Vector3;
+  private readonly route:ReturnType<typeof flight>;
+  private readonly radius:number;
+  private readonly rise:number;
   private angle = -.158;
   private distance = 0;
   plan:FlightPlan = null;
   get automatic() { return this.plan==='circle'||this.plan==='flyby'; }
-  constructor(private camera:THREE.PerspectiveCamera,private target:THREE.Vector3) {
+  constructor(private camera:THREE.PerspectiveCamera,private target:THREE.Vector3, view='') {
     this.origin=camera.position.clone();
+    const west=onWestBund(this.origin);
+    const skyline=west && /^westBund(AI|Media|Lumina)/.test(view);
+    this.route=skyline ? towers : west ? tankPark : northBank;
+    this.radius=skyline ? 343 : west ? 134 : 212;
+    this.rise=skyline ? 116 : west ? 79 : 126;
+    this.centre=skyline ? new THREE.Vector3(...world3(-332,90,255)) :
+      west ? new THREE.Vector3(...world3(56,6,17)) : new THREE.Vector3(-1188,19,851);
     this.aim=target.clone();
     this.lens=camera.fov;
   }
@@ -62,7 +131,7 @@ export class BundDrone {
       if (previous!=='circle') {
         this.plan='circle';
         const p=this.camera.position;
-        this.angle=Math.atan2(p.x-this.northBank.x,p.z-this.northBank.z);
+        this.angle=Math.atan2(p.x-this.centre.x,p.z-this.centre.z);
         this.camera.fov=46;
         this.tick(0,0);
       }
@@ -82,6 +151,7 @@ export class BundDrone {
   tick(seconds:number,speed:number) {
     if (!this.automatic) return;
     if (this.plan==='flyby') {
+      const {track,sight}=this.route;
       const length=track.getLength();
       this.distance=Math.min(length,this.distance+Math.min(speed,28)*seconds);
       const t=track.getUtoTmapping(this.distance/length,this.distance);
@@ -89,10 +159,10 @@ export class BundDrone {
       sight.getPoint(t,this.target);
       if (this.distance===length) this.plan=null;
     } else {
-      const radius=212;
+      const radius=this.radius;
       this.angle+=Math.min(speed,28)*seconds/radius;
-      this.camera.position.set(Math.sin(this.angle)*radius,145-19,Math.cos(this.angle)*radius).add(this.northBank);
-      this.target.copy(this.northBank);
+      this.camera.position.set(Math.sin(this.angle)*radius,this.rise,Math.cos(this.angle)*radius).add(this.centre);
+      this.target.copy(this.centre);
     }
     this.camera.lookAt(this.target);
   }

@@ -84,6 +84,7 @@ const CARD_VISUALS: Partial<Record<SiteDirectoryEntry['id'], CardVisual>> = {
   'wca-stats': { iconImg: '/icons/wca.svg' },
   'alg-training': { Icon: Blocks },
   'cross-training': { Icon: Layers },
+  'f2l-orientation': { Icon: Compass },
   recognize: { Icon: ScanSearch },
   'lsll-training': { Icon: GitBranch },
   'time-attack': { Icon: Timer },

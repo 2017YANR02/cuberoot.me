@@ -1,9 +1,27 @@
 import { describe, expect, it, vi } from 'vitest';
-import { notificationOpenUrl, parseNotificationOpenUrl } from '@cuberoot/shared/notification-push';
+import { NOTIFICATION_PUSH_KINDS, notificationOpenUrl, parseNotificationOpenUrl, type NotificationPushKind } from '@cuberoot/shared/notification-push';
 import { NotificationOpenQueue, resolveInboxHomework } from '../src/notification-navigation';
 
 const tap = { kind: 'comp_announcement' as const, notificationId: '42', recipientUid: '7', link: '/wca/comp/Test2026?event=333' };
 describe('notification navigation', () => {
+  // Adding a push kind requires an explicit cold-start destination.
+  const destinations = {
+    inbox: ['/notifications', '/notifications?open=42'],
+    comp_announcement: ['/zh/wca/comp/Test2026', '/wca/comp/Test2026'],
+    comp_registration_open: ['/wca/comp/Open2026', '/wca/comp/Open2026'],
+    comp_registration_close: ['/wca/comp/Close2026', '/wca/comp/Close2026'],
+    wca_record: ['/zh/wca/comp/Test2026/result/333/f/2025LIAN01', '/wca/comp/Test2026/result/333/f/2025LIAN01'],
+  } satisfies Record<NotificationPushKind, [string, string]>;
+  it.each(NOTIFICATION_PUSH_KINDS)('keeps the intended destination after a duplicate cold-start %s event', kind => {
+    const [link, target] = destinations[kind];
+    const event = { ...tap, kind, link };
+    const q = new NotificationOpenQueue();
+    q.offer(event);
+    expect(q.take(undefined, false, false)).toBeNull();
+    q.offer(event);
+    expect(q.take(7, true, false)).toBe(target);
+    expect(q.take(7, true, false)).toBeNull();
+  });
   it('waits for restored auth and the current attempt, then opens only once', () => {
     const q = new NotificationOpenQueue();
     q.offer(tap);

@@ -1,6 +1,6 @@
 ---
 name: cuber-name-display
-description: "Use when rendering WCA cuber / person names anywhere in UI (tables, cards, chips, popups, badges). WCA API returns names like \"Xuanyi Geng (耿暄一)\" with parenthesized Chinese — we never keep the parens. Triggers: \"选手名\", \"cuber name\", \"displayCuberName\", \"括号中文\", 渲染 person 列、表格国旗对齐、战队 logo 间距."
+description: "Use when rendering WCA cuber names (选手名 / `displayCuberName` / 去掉括号中文) or aligning flags and team logos in tables and cards."
 ---
 
 # 选手名显示规范

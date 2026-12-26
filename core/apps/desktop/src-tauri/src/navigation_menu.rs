@@ -42,8 +42,9 @@ fn install(app: &AppHandle, chinese: bool) -> tauri::Result<()> {
     for (id, zh, en, shortcut) in [
         ("timer", "计时", "Timer", "CmdOrCtrl+1"),
         ("tools", "工具", "Tools", "CmdOrCtrl+2"),
-        ("competition", "赛事", "Competitions", "CmdOrCtrl+3"),
-        ("account", "我的", "Account", "CmdOrCtrl+4"),
+        ("chat", "助手", "Assistant", "CmdOrCtrl+3"),
+        ("competition", "赛事", "Competitions", "CmdOrCtrl+4"),
+        ("account", "我的", "Account", "CmdOrCtrl+5"),
         ("back", "返回上一页", "Go Back", back),
         (
             "refresh",

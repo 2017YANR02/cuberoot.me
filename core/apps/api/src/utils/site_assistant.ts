@@ -46,6 +46,7 @@ import {createTurnCapabilities,techniqueContext, evidenceCheck,subtractionCheck,
 import { countryName } from '@cuberoot/shared/country-name';
 import { competitionTrip } from './site_assistant_trip.js';
 import { assistantPublicReadUrl, publishedPageReader } from './site_assistant_published.js';
+import { SITE_READER_HEADERS } from './site_reader.js';
 import {resumePracticeOrCompetition} from './site_assistant_clarified_practice.js';
 import {clarifiedCompetition} from './site_assistant_catalog_request.js';
 import {helpReference} from './site_assistant_help_references.js';
@@ -602,6 +603,9 @@ export async function answerSiteQuestion(
     const sourceTimeout=/^https:\/\/www\.worldcubeassociation\.org\/api\/v0\/persons\/\d{4}[A-Z]{4}\d{2}\/(?:results(?:\?event_id=[a-z0-9]+)?|competitions)$/.test(url) ? 15000 : 8000;
     const fetchSource=(requestSignal:AbortSignal)=>withAssistantSourceSlot(new URL(url).origin,AbortSignal.any([requestSignal,AbortSignal.timeout(sourceTimeout)]),async readDeadline=>{
       const headers: Record<string,string>={Accept:url===WCA_NEWS_URL?'application/rss+xml':'application/json'};
+      if (['https://api.cuberoot.me', 'https://static.cuberoot.me', contentOrigin].includes(new URL(url).origin)) {
+        Object.assign(headers, SITE_READER_HEADERS);
+      }
       const organizer = /^https:\/\/api\.cubing\.com\/competitions\/[A-Za-z0-9-]+(?:\/registration\/availability|\/schedule)?$/.test(url);
       if (organizer) headers['User-Agent'] = 'cuberoot.me-server/1.0 (+https://cuberoot.me)';
       // Only the published site index needs the page gateway's service proof.
@@ -669,7 +673,7 @@ export async function answerSiteQuestion(
         return countries;
       },refreshPublic),readSignal);
       if (url === contentOrigin + '/assistant/pages.json') return assistantDeadline(() => (localWeb ? developmentPages : publishedPages)(async etag => {
-        const headers: Record<string,string> = { Accept: 'application/json', 'Cache-Control': 'no-cache' };
+        const headers: Record<string,string> = { ...SITE_READER_HEADERS, Accept: 'application/json', 'Cache-Control': 'no-cache' };
         if (etag) headers['If-None-Match'] = etag;
         if (process.env.COMPETITION_ACCESS_SECRET && publicTransport(url) === url)
           headers[COMPETITION_SERVICE_HEADER] = await createCompetitionProof(process.env.COMPETITION_ACCESS_SECRET,'service','/assistant/pages.json');
@@ -5150,7 +5154,7 @@ The user explicitly wants to choose before proceeding. This turn is ONLY a prefe
       await assistantStage('page',()=>withAssistantSourceSlot(contentOrigin,AbortSignal.any([signal,AbortSignal.timeout(7000)]),async readDeadline=>{
         const url=new URL(`${contentOrigin}${lang==='zh'?'/zh':''}${p.href}`);
         if(url.origin!==contentOrigin) throw new AssistantFailure('source_unavailable');
-        const headers: Record<string,string>={Accept:'text/html'};
+        const headers: Record<string,string>={...SITE_READER_HEADERS,Accept:'text/html'};
         if(process.env.COMPETITION_ACCESS_SECRET && publicTransport(url.href) === url.href) headers[COMPETITION_SERVICE_HEADER]=await createCompetitionProof(process.env.COMPETITION_ACCESS_SECRET,'service',url.pathname+url.search);
         const response=await fetcher(publicTransport(url.href),{signal:readDeadline,redirect:'manual',headers});
         checkAssistantResponse(response,'source');

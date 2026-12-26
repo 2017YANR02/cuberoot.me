@@ -22,3 +22,4 @@
 
 - [CubeOpt 内存耗尽调查与修复](history/cubeopt-memory-incident-2026-10-02.md)
 - [CubeOpt 云端求解换页阻塞（2026-09-28 UTC）](history/cubeopt-swap-incident-2026-09-28.md)
+- [本地计算历史单项授权与引擎切换记录（2026-10 至 2026-11）](history/compute-authorizations-2026-10-11.md)

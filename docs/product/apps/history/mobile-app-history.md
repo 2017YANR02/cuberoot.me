@@ -683,3 +683,339 @@ Series 8 的 11.524 秒/66 动作记录真机分析完成，无错误，七段�
 - 针对 Android「账号登录暂时不可用」反馈，最小回归确认两条共享认证缺陷：已成功消费的回跳再次到达时被当作缺少 pending 请求；启动 restore 迟到失败覆盖刚成功的登录。现在仅忽略本进程已完成的同一回跳（不重放会话，退出后也不恢复），并保留较新的回跳成功状态。
 - 修复前两个回归均失败，修复后认证 13 项、安全存储 6 项通过；app-ui/Mobile typecheck、Mobile build + Android sync、Android `assembleDebug -PmobileDistribution=direct --no-daemon --max-workers=2` 通过。共享代码同时供其它安装端使用，未运行其它平台原生构建。
 - 本轮仅本地提交，未发布 App；Android 真机未连接，不能确认截图必由上述竞态导致。待验证：冷启动直接进入“我的”；浏览器完成登录后自动回跳；浏览器登录期间切后台再返回；已登录后结束 App 进程再启动。记录错误出现阶段、App 版本和 Android/WebView 版本即可，不收集密码、验证码或回跳 URL。
+
+---
+
+## 阶段 0–10 分阶段实施检查清单（原路线图归档）
+
+### 阶段 0：身份、账号和合规底座
+
+- [x] 发布者采用组织路线；现有公司和营业执照可用于后续组织验证。
+- [x] 华为开发者联盟企业开发者实名认证已完成。（2026-09-01，所有者提供控制台“已认证 / 企业”截图；这不等于应用注册、调试签名或上架完成）
+- [x] 产品名暂定 `CubeRoot`，正式标识暂定 `me.cuberoot.app`，首发语言为英文和简体中文。
+- [x] 公开支持邮箱暂定 `yrmfxc@gmail.com`，App 内已提供邮件入口；隐私政策 URL 定为 `/privacy` 和 `/zh/privacy`。
+- [ ] 确定公开开发者名称、地址和联系电话。（需要所有者确认公开资料）
+- [x] 注册并完成 Google Play Console 组织账号验证。（2026-11-14 已验证并关联上海魔方根科技有限公司；商家收款资料未迁移，应用级交易者声明仍待审核）
+- [x] Google Play 组织核验所需的 D-U-N-S 已由邓白氏门户核验通过。（所有者提供门户结果）
+- [x] 核对 Apple Developer Program 个人会员有效期、已接受协议与 Xcode Team。（2026-09-11 门户显示个人 Team、续费日期 2027-09-11，Program License Agreement 于 9 月 10 日接受、Developer Agreement 于 9 月 3 日接受，所见页面无待处理提示；未出现字面 `Active`，不虚构该标签。Xcode 开发签名已通过；不包含 App Store Connect Paid Apps Agreement/税务/收款验收）
+- [ ] 为 App 内会员购买完成 Paid Apps Agreement、税务、收款与商品配置。（2026-09-29 所有者确认首发个人月／年自动续费订阅（覆盖此前手动续购决定）；企业、优惠、家庭共享暂不加入。商品已创建，价格 CNY 29.90/299；Paid Apps Agreement 已签署，当前 Pending User Info，银行与税务未齐，Sandbox 验收及订阅审核材料待完成）
+- [ ] 建立 Android 真机和测试者名单。（组织账号不预设个人账号的 12 人/14 天门槛；质量测试仍建议 15 到 20 人）
+- [ ] 建立发布账号 2FA、恢复方式、密码管理和签名密钥备份规则。（需要账号所有者参与）
+- [x] 完成当前构建的数据与 SDK 清单：本地计时数据、可选账号、网络状态、Browser/Network/Haptics/Secure Storage/BLE；无广告、分析或用户画像 SDK。
+- [x] 完成双语移动端隐私政策源码、App 内隐私入口、支持邮箱和版本信息。
+- [ ] 在提交商店前，把最终组织法定名称及公开地址、电话补进隐私政策，并与商店开发者资料逐字核对。（需要所有者确认公开资料）
+- [x] 当前可选登录与 BLE 已补齐数据声明、账号删除入口、权限/SDK 清单和商店问卷草稿；未来加入同步、分析、崩溃上报或付费时重新复核。
+
+### 阶段 1：技术验证
+
+- [x] Windows 上的 Android SDK、JDK、adb 和 Gradle 构建链可用。
+- [x] 已建立 `core/apps/mobile` React + Vite + Capacitor workspace，Web 资源从本地 `dist` 打包。
+- [x] Debug 使用独立 application ID `me.cuberoot.app.debug`，Release 保留 `me.cuberoot.app`。
+- [x] 已构建并在 MuMu 模拟器安装 Debug APK，验证启动、横屏布局和 Android 返回键。
+- [x] 已验证 HTTPS 网络访问；计时仍是打包进 App 的本地核心体验，工具和账号子页是底栏合同明确的在线网站 surface，不是过渡入口。
+- [x] 已用本地计时、记录和设置替换“启动即跳整站”的过渡界面；工具/我的在同一 React 底栏中直接显示网站 canonical 页面，不复制卡片、子路由或账号 UI。
+- [ ] 在实体 Android 设备完成启动、触摸、键盘、安全区、旋转、后台恢复和 adb 日志的完整矩阵。当前 OPPO Reno7 Pro 5G 已完成安装、冷启动、基本触摸计时、手动打乱 IME、点击打乱三动作与 GAN 16 UI 主链实测；旋转、后台/系统中断、大字与全弹层安全区仍未关闭。
+- [x] 用实体 Android 设备和智能魔方完成 BLE 扫描、连接、读写和通知 spike。（OPPO Reno7 Pro 5G + GAN 16 UI）
+- [x] 输出 BLE 插件能力报告和“现成插件或自有桥”架构决定。
+
+当前证据：
+
+- 基础工程提交：`b2328f45f3`。
+- Debug/Release application ID 隔离提交：`73ca6bb116`。
+- MuMu 过渡网络壳验证提交：`0c6cb4d55c`。
+- 早期移动端提交已经过 rebase，不再用会失效的旧短 SHA 作路线图证据；以下可重跑命令、产物和设备记录为准。
+- MuMu 实测完成一次 `6.93` 计时，修改为 `+2` 后显示 `8.93`，添加备注后杀进程重启，记录数和最佳成绩均保留。
+- MuMu 已实测桌面启动图标；Android 12 系统启动页已完成原生主题迁移并通过构建。录屏只能确认背景和交接过程，未把系统图标层作为已验证证据。
+- Debug APK：`core/apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk`。
+- 2026-08-30 真机已接入：OPPO Reno7 Pro 5G `PFDM00`，Android 13 / ColorOS 13.1，1080×2400、arm64；Debug APK 安装成功，冷启动约 0.9 秒，无崩溃或 ANR，登录 deep link 由系统正确解析。触摸计时由所有者实测可用。
+- 首个 BLE 验证组合已跑通：上述 Reno7 Pro + GAN 16 UI。Android 13“附近设备”授权、扫描、选择、GATT 连接、FFF5 写入、FFF6 notify、GAN v4 解密和真实 `L` / `L'` 转动解析均有 adb 证据。
+
+### 阶段 2：共享核心边界
+
+2026-09-12 微信手机号实时授权（本地实现与验证；未 push / 部署 / 上传）：
+
+- 复用 `/auth/wechat/miniprogram`、既有 `auth_identity_pending`、手机号 identity、账号绑定码和 shared 解码契约，无新账号体系或新 migration。未知微信取消旧 `create:true` 直接注册旁路，改为独立手机号实时授权或验证旧号；已绑定微信直接登录。
+- 手机号命中旧号须核对目标再确认；新手机号须明确创建或验证旧号。手机号/微信同一事务绑定，冲突、换绑竞态和错误目标失败关闭，不合并会员。仅复用既有中国大陆号码契约。
+- 微信实时组件 + 后端 OpenID/code 归属与 AppID 水印校验；普通非实时组件仍由发布扫描阻断。新增手机号能力、额度、隐私声明和真机流程独立发布确认门禁，未冒充后台已开通或已购买额度。
+- `/dev/auth`、API 清单、隐私政策与小程序说明同步。账号齿轮仅尺寸变更：18 → 28px，点击区 32 → 44px，不改五端复用的账号入口。
+- API 定向 160 项通过（含独立 PostgreSQL 16 实库 55 项；测试实例已停止），服务端 typecheck 通过；小程序全量 371 项、typecheck 及微信/抖音构建通过，后续浏览器返回与旧 API 兼容另作定向回归并重建。两位 Agent 交叉审查已修复取消/过期后回退登录、匹配目标消失、浏览器确认失败卡住、弹窗期间切号与网页返回重试问题。
+- Web 定向 69 项、typecheck 与架构守卫通过；真实本地 `/zh/dev/auth` 在 390px 无横溢出，齿轮以实际 CSS/Lucide 隔离布局在 320/390/560px 测得 44px 热区与 28px 图标。官方微信 CLI 精确关闭并重开本项目成功，但未读取 IDE 编译面板、不冒充原生授权弹窗或真机验收。
+- 复用现有 esbuild 的标识符压缩（非 watch 构建，不改属性名或预算），最终 `dist` 458245 字节（约 448 KiB，原约 540 KiB），低于 512 KiB；构建/扫描定向 49 项通过。真实上传前检查已无体积、指纹、凭据或敏感能力机器失败，仍被 11 项人工后台/隐私/真机确认和稳定基础库确认阻断。不把构建成功说成可上传或已上线。
+
+2026-09-11 防重复账号与确认安全增量（仅本地，未 push / 部署）：
+
+- 邮箱/手机普通验证码与抖音未知身份复用既有 pending 流程：已有身份直接登录，未知身份由用户明确创建或验证旧号后绑定，密码找回不注册。Web 与小程序共用 shared pending 解码契约；App 沿用 canonical 网站账号页面，不另写登录业务 UI。
+- 抖音旧号绑定使用独立 10 分钟一次性绑定码，验证后显示目标账号并再次确认；码用途与合并码隔离，pending 不进入 URL 或小程序持久化存储。微信仍保留 UnionID 与显式创建路径，手机号授权方案尚未实现。
+- 三个 agent 交叉审查发现并修复了跨标签切换账号时签发码与不可撤销合并的身份错配；服务端分别强制 `expectedUid` / `expectedSourceUid`，旧合并客户端失败关闭。合并仅加强确认，不扩展会员或数据迁移策略。
+- 隔离 PostgreSQL 16 实库 41 项通过：并发、猜码预算、原子消费、过期、冲突回滚、已删除/合并目标。此证据不是生产 PostgreSQL 13 或线上迁移验证。React 实组件隔离 API 浏览器矩阵 144 个登录场景与 32 个管理场景通过；App 登录 14 tests、Mobile 20 tests 通过。真实验证码投递、各 provider 授权、设备回跳与注销全流程仍需部署后验收，不新增发布完成勾选。
+- 最终定向 Web 120 tests、额外文档/边界/解绑注销/跨端回跳 100 tests、小程序全量 335 tests 通过；shared 构建、API bundle、Mobile Web 资源及微信/抖音构建通过。小程序普通登录晚响应覆盖新会话、预览过期后永久 busy、存储不可读时误写完成会话三个反例先失败、修复后通过。官方开发者工具 CLI 已关闭并重开本项目；未读取 IDE 编译面板，不能据此称已通过开发者工具交互验收。本轮未原生重打包、安装、上传或发布。
+
+2026-09-11 智能魔方与登录增量（本地证据，不代表发布完成）：
+
+- Web 的 `LiveCubeState`、`SimCubeView`、完整 `ReconstructReport`、`SolveRecap`、时间线与动作谱已提取到既有 `timer-ui`；几何/动画移入既有 `puzzle-render-core`，纯复盘/姿态/定锚逻辑移入 `shared`。Web 保留薄适配，App 消费相同公开入口，没有第二套 renderer 或复盘算法。
+- App 已接入实时定锚、姿态记录、还原停止事件、自动展开复盘、历史完整报告、反馈与回放分享；智能魔方四组设置与 Web 共用默认值、持久化和控件。GAN 停止转动后主动状态校验用于恢复丢失的末帧；不能把恢复时的到达时间称为原始设备计时精度。
+- 真实 App 组件集成覆盖两次连续 GAN 还原、首末手/姿态落盘、重复停止去重、自动复盘、完整详情和关闭后重新打开。四条 canonical 复盘真值全量通过；生产 Mobile bundle 经浏览器导入同四条样本，逐条渲染 WebGL、动作谱与阶段分析，390px 文档宽度均为 390，无页面异常。样本只导入隔离浏览器，不触碰用户手机数据。
+- 仍未完成：其他品牌 native driver、完整连接诊断/重置 UI、自动重连、多人独立 BLE、权限/后台/断连压力矩阵及五平台真实交互。iPhone 12 Pro Max 的旧版异常计时已人工停止并保留记录；新版本真实转动、还原停表与姿态仍待所有者实拧验收，不能打勾为“智能魔方整体完成”。
+- 登录继续复用网站唯一 `LoginForm`/`AccountPanel`：请求有时限、失败可重试、等待可取消，账号绑定加载失败不会伪装为空列表；App 旧票据在登出、换号和卸载后失效。Apple 门户配置与本地协议/安全测试不等于生产 Apple 登录 E2E；IAP 与上架门槛仍保持未完成。
+- 本轮最终本地验证：App 41 files / 295 tests、Mobile 7 files / 20 tests；Apple API 4 files / 44 tests、登录/bridge 定向 87 tests（随后新增真实 502 双语回归）；相关包类型检查、架构守卫、凭据扫描和全部四条复盘真值通过。登录真实组件另有隔离 API 的 32 格视觉验证。WebGL 故障/重试、旧连接清理误杀新连接、详情关闭事件参数和长读数布局循环均有独立审查及回归，不把这些测试计作真实 Apple 授权。
+- Xcode 开发签名构建与 `codesign --verify --deep --strict` 通过；Android `assembleDebug` 304 tasks 成功，最终 APK SHA-256 `d663e21fa9840dc17d6379054f89f0e8b534c999ef03b04304f1e856bb477c27`，本次未安装到 Android 设备。iPhone 的现有异常记录已实测打开三维回放/动作流并播放，仍保留原始 `48:13.98`，没有伪造新实体魔方成绩或修改该记录。
+- 最终前端再次 build + 双平台 sync、iOS/Android 编译后覆盖安装到 iPhone 12 Pro Max。XCTest 截图/界面树确认 428px 屏内 Timer 宽 428，连接按钮 y=781～825、44px 高，导航从 y=836 开始，不再遮挡；旧成绩仍为 1 条。完整统计可滚动的 390/428×926、844×390 浏览器布局矩阵通过，真实手机的大字/旋转/VoiceOver 仍待验。最终 `dist/index.html` 与签名 App 内文件 SHA-256 均为 `df57768fdb5f528d0ed4cf2ccd41eb3b133aae0aa731f0ded90bec85e52b5e0a`。
+
+- [x] 完成计时器、打乱、统计、存储、训练、BLE、API 和设置的依赖盘点。
+- [x] 提取计时记录模型、校验、统计和序列化，网站与 App 使用同一实现。
+  - [x] 计时记录模型、观察罚时规则和统计函数已迁入 `@cuberoot/shared/timer`，网站原路径保留兼容导出。
+  - [x] 输入校验和版本化序列化已共享；App 的 IndexedDB 仓储只接受通过统一 schema 校验的数据。
+- [x] 提取无框架依赖的三阶打乱生成核心，网站与 App 使用同一实现。
+- [x] 定义 BLE transport，并让 Web/Native transport 共用协议、设备时钟和状态跟踪层。
+- [x] 共享层回归测试和移动端 adapter contract tests 全部通过。
+  - [x] 既有共享包构建、网站 typecheck、93 个计时/统计测试和 4 个复盘真值 fixture 已通过；本轮 47 个计时、迁移、元数据和品牌资源定向测试再次通过。
+  - [x] 移动端仓储 adapter 的 contract tests 已通过，覆盖初始化、并发写、修改/删除、跨网站/App 导入导出、逐版本迁移、损坏数据、导入预览和单次撤销。
+
+当前证据：
+
+- 共享计时模型、统计和观察规则提交：`6fec2c94c3`。
+- 共享计时状态机提交：`fba563fc35`。
+- 版本化 schema、IndexedDB 仓储和 adapter contract tests 提交：`ac5a88bf39`。
+- 共享三阶打乱生成器和边界回归测试提交：`968d330692`。
+- 2026-08-30 BLE 复用边界：Mobile 只保留 Capacitor `BleTransport`；GAN v4、补帧、`MoveClock` 和 `SmartCubeStateTracker` 位于 `@cuberoot/shared`，网站旧路径只作兼容导出。移动端 28 项与网站智能魔方/时钟定向 30 项测试通过。
+- 2026-09-01 智能魔方逐步提示、匹配、偏离修正 requester、Solo 生命周期 controller 与模式 capability 已收敛到 shared；Kociemba cubie 逆运算只保留在 puzzle-solvers，Web 与五端产品层共用 `TimerScrambleStrip`，各宿主只保留 facelets/Worker/BLE 适配。最新 debug APK 已覆盖安装到 OPPO，但安装时手机锁屏，因此新版提示、故意偏离、修正完成和首个 Worker 冷启动延迟仍须解锁后用 GAN 16 UI 实测，不能沿用旧版自动计时证据冒充。
+- 2026-09-01 成绩历史的 8 类自动标签、PB/ao/MBLD 计算、OR 筛选、徽标和响应式折叠已由 Web 与五端共用 shared/timer-ui 实现。随后智能魔方动作收集、相对时钟、cube state、CFOP 检测/识别、HTM、朝向归一化和 `stageSegmentsFor` 也收敛到 runtime-neutral shared；Web Solo、Web 本地/联机与五端 App 共用同一 recorder/producer，App 新成绩会把 `moves/device/stageSegments` 一起写入，可自产跳O/跳P。写入先由仓储稳定 ID 幂等重试，持续失败则保留带原 session 的待保存成绩并给出常驻重试入口；切换或删除原 session 不会把成绩误写进当前 session。最终 8,788,904-byte Debug APK SHA-256 为 `65ea300af612de852f515fec72d29b16fb416e1a3ffd51ab867a92b28b1bb31a`，已覆盖安装并从 OPPO 回读一致；手机锁屏，所以 GAN 16 UI 实拧、标签点击和 TalkBack 仍未记为通过。
+- 2026-09-01 历史 rolling 列继续收敛：值与 strict PB 投影由 shared 一次计算，Web 与五端共用列头、picker、日期分组、逐行值/PB 和窄屏第二行布局；FMC/MBLD 与筛选后不重算语义由同一实现保证，旧 App 每行重复日期和 Web 私有 rolling 循环均已移除。Client 60 项、App 全集 232 项回归、四包 typecheck、Mobile/Next/Harmony production build、Android/iOS sync、Android APK、Xcode iOS Simulator、Harmony unsigned HAP 与 macOS Tauri bundle 均通过，三名独立 agent 最终 GO。最终 8,789,280-byte APK SHA-256 为 `a062067af322d8d71a2386896c44d8093c89c94a8603b00baf347d72e7a9d123`，已覆盖安装到 OPPO 且与设备内 `base.apk` 一致，进程 24998 无 crash/ANR；系统 Chrome 的 320/360、normal/compare、长成绩、多标签、200% 字号和 AX 审计通过。手机仍锁屏，因此真实触摸、TalkBack 与横竖屏实测仍是验收边界。
+- 2026-09-01 分组能力继续单源化：shared 统一 create+activate、项目↔分组联动、删除 selection 与默认名称，timer-ui 统一文案、44px 触点、portal/Tab trap、busy/rename/delete 焦点；Web 首次空库会持久化一个稳定 snapshot，并和五端共用同一受控弹层，旧 App 文案文件已删除。Client 9 files / 74 tests、App 全集 34 files / 233 tests、四包 typecheck、Mobile/Next/Harmony production build、Android/iOS sync、Android 304-task APK、Xcode iOS Simulator、Harmony 33-task unsigned HAP 与 macOS Tauri bundle 均通过。最终 APK 为 8,789,280 bytes / `c07470eddb3507ba956fb9e3ae7be235473880ea38a9859c9d71939190dc0cfd`，已覆盖安装到 OPPO 并从设备回读一致，进程 27880 且无 crash/ANR；真机已验证弹层、IME 不遮挡、第一次 Back 只收键盘/第二次关弹层、新建、重命名及焦点、删除取消/确认/活动回退、清空取消，临时分组删除后原“默认”7 条成绩完整。TalkBack、横屏/大字及其他平台实体设备仍待验。Harmony HAP 为 9,530,319 bytes / `4cda90930301bdc351e04e009ecfbe0aa1607599d01dfd98decf4b1303f55a78`；macOS x64 DMG 为 6,448,538 bytes / `f2b38037ad6e555f8487c5849cf6f682a5b5954885535be949c45e3b608d4bd8` 且 `hdiutil verify` 有效。
+
+### 阶段 2A：五端一次到位架构
+
+- [x] 仓库所有者确认 Android、iOS、HarmonyOS NEXT、Windows、macOS 均为正式客户端目标；PWA 不替代 Windows/macOS 客户端完成口径。
+- [x] 建立 [五端 App 单一来源合同](../cross-platform-app-contract.md)，锁定 Capacitor Mobile、Harmony ArkWeb、Tauri Desktop 与共享层的依赖方向。
+- [ ] 完成现有 Web/五端计时器迁移，使 `@cuberoot/timer-ui` 覆盖网站 `/timer` 的完整可达功能，不留宿主私有业务副本。
+- [x] 已从 Mobile 提取有真实多宿主消费者的 `@cuberoot/app-ui`；Mobile、Desktop 和 Harmony 只通过公开入口消费，无 app→app 源码或 `dist` 依赖。
+- [x] 已建立 `core/apps/desktop`，Windows 和 macOS 共用同一 Tauri 工程。
+- [ ] Desktop 两平台构建、安装、实体机功能、签名与发布验收完成。macOS 本机已有可启动 `.app` 和经 `hdiutil verify` 的未签名 DMG；Windows 当前源码的 release 可执行文件已构建，并有 Desktop 实际运行与 GAN v4 BLE 使用证据，但正式安装包、升级、签名和完整功能矩阵仍未验收。
+- [ ] `core/apps/harmony` 完成设备安装、ArkWeb/bridge 交互、BLE、签名与发布验收。已在官方手机模拟器验证离线成绩持久化，首个正式包已签名并验签；真机 BLE 和商店验收待完成。
+- [ ] BLE、安全存储、认证、文件、分享、打印、保亮和生命周期 capability contracts 与宿主 adapters 逐项完成。五端 BLE 已接共享多协议扫描、选择和连接链路及本地多人独立连接。Windows 旧版已实测单颗 GAN v4，五端同时连接多颗魔方待实体设备验收。
+- [ ] 建立五端 build/安装/真机或实体电脑/签名/发布矩阵；五端全部通过前总体状态保持 `NOT COMPLETE`。
+
+当前证据：
+
+- `@cuberoot/app-ui` 已是五端唯一 React 产品层；`@cuberoot/app-ui` typecheck 与自动化测试已本地通过。
+- Desktop 源码已共用 Tauri 宿主、系统 keyring、深链、外链和 BLEC transport；BLEC 通过 `tauri-plugin-blec` / `btleplug` 使用 Windows 与 macOS 的系统 BLE 栈，并复用 `@cuberoot/app-ui` 中的 GAN v2/v3/v4、MoYu32 和 QiYi connection。2026-09-22 当前源码执行 `tauri build --no-bundle` 成功，产出 `src-tauri/target/release/cuberoot-desktop.exe`；所有者同日确认 Windows Desktop 上 GAN v4 可以正常连接和使用。这只证明 Windows 原生编译和该型号主链，不替代正式安装包、其他协议或压力矩阵。2026-09-01 当前源码的 macOS `CubeRoot.app` 已启动；`CubeRoot_0.1.0_x64.dmg` 为 6,297,645 bytes，`hdiutil verify` 通过，SHA-256 为 `94af17fe41d3dade835ebe929a83858d6d2ea0ff2acfc386c5fea29bf3d61fea`。该包未签名、未公证，也没有 macOS 实机 BLE 证据。
+- Harmony 的本地 Web bundle、ArkWeb/ArkTS bridge、ConnectivityKit BLE bridge、安全存储与 unsigned HAP 已通过官方 Hvigor 构建。2026-09-01 在当前 Intel `x86_64` Mac 上使用 DevEco Studio `26.0.0.821` 的官方 SDK 再次执行 `assembleHap`，日志为 `BUILD SUCCESSFUL`，产物是 `entry-default-unsigned.hap`。当时 `hdc list targets` 为 `[Empty]`，仅取得编译证据，`HARMONY-01` 保持进行中。
+- 2026-11-27，`pnpm --filter @cuberoot/harmony build` 和 Hvigor `assembleApp` 均通过。`0.1.0`（`1000`）验证首个公司发布签名流程。`0.1.1`（`1001`）替换 1×1 占位图标，商店使用同一正式图案；对比了编译器缩放后的包内图标。使用上海魔方根科技有限公司发布证书及 AppGallery Profile 签署 `me.cuberoot.app`，DevEco SDK `verify-app` 分别通过 `.app` 和内置 HAP 的验签，两者的证书与 Profile 均和华为下载件一致。当前交付件为 `.local-data/harmony-release/CubeRoot-HarmonyOS-0.1.1-1001-release-signed.app`，SHA-256 为 `e67da90546a3c393988f971611ff07d72e949ba80336ac5c8073bc55d6a45985`。后续版本沿用本次发布密钥。商店进度见[备案与主体迁移汇总](../../../compliance/filing-and-identity.md)。
+- Harmony 首次 BLE 现由 `UIAbilityContext` 显式请求 `ACCESS_BLUETOOTH`，Asset Store 机密限定为 `DEVICE_UNLOCKED`，系统备份关闭，native 版本由 build guard 对齐 `package.json`；BLE connect 以 generation + GATT identity 拒绝超时连接的迟到回调，避免同设备快速重连被旧请求断开。ArkTS/HAP 目前只能在已安装的官方 CLT 上本地编译；GitHub CI 尚无官方 Harmony SDK runner，不能把 Vite build 当成 native 回归。旧工作室账号曾完成企业认证；当时自动调试签名因未连接 HarmonyOS NEXT 设备而无法生成 profile，`build-profile.json5` 的 `signingConfigs` 仍为空，Hvigor 明确跳过签名。模拟器不需要签名，真机才需要把设备写入调试 profile；不得为绕过设备门槛手填、生成或提交 `.p12`、密码或本机 profile。
+- Desktop BLE 现有 8 秒实时扫描、按地址去重、RSSI 排序、名称列表选择、连接后 service/characteristic discovery、通知、读写和写入模式选择；关闭弹层、重扫和发起连接都会停止旧扫描。2026-09-27 所有者在 Windows 持续拧动 GAN v4 / MoYu32 时复现假连接，原生日志确认 `tauri-plugin-blec 0.12.0` 的容量 1 通知队列在 `commands.rs:179` 因 `Full(..)` panic，终止 `listen_notify` 却没有断连事件。Desktop 现通过插件公开的 Rust `Handler.subscribe` 直接转发到 Tauri IPC Channel，取消该中间队列；其余扫描、连接、退订与 GATT 仍由 BLEC 管理，不复制厂商协议。IPC 转发失败通过独立错误通道使所属前端会话断开，并等待原生清理后重连；已关闭的 WebView 无法保证收到错误通知。Rust 测试覆盖 4,096 帧顺序完整性和 IPC 失败，adapter 测试覆盖清理屏障及旧订阅迟到错误，Desktop CI 同时运行原生测试。新构建的 GAN v4 / MoYu32 持续拧动及 macOS 真机验证仍待验收，不能用自动化代替实物压力测试。
+- 2026-11-29 本地多人多魔方已接入五端宿主。桌面端改用 btleplug，按设备隔离 GATT、通知与清理，并保留 Tauri IPC 直接转发。鸿蒙按设备存储 GATT 会话，桥事件携带连接标识，断开或重连只影响该设备。macOS `tauri:build --debug --no-sign --no-bundle`、桌面蓝牙桥测试与鸿蒙 `assembleHap` 已通过。Windows BLE 模块通过 `x86_64-pc-windows-msvc` 交叉检查，完整 Tauri 构建因本机缺少 `llvm-rc` 未完成。五端实体多颗魔方验收仍待完成。
+- Android 对不支持安全 main-frame message listener 的旧 WebView 启动即 fail closed，并锁定 release manifest 的 10 项权限及 legacy 权限 `maxSdkVersion=30`/扫描 `neverForLocation`。Capacitor 内部仍注册 Cookies/Http/SystemBars 辅助 JS interface；通用 plugin dispatcher 已主 frame 隔离，但远端 iframe 的 cookie 边界仍是发布前 P2 审核项，文档不得声称“所有原生接口均仅主 frame”。
+- `@cuberoot/app-ui` 已接真实 2/3/4 人 `LocalBattleMode` 与 `NetBattleMode`，三个宿主均注入同一联机 client/session contract；本地模式已有原子轮次、胜场/次数/最佳、按键冲突交换、共享一颗智能魔方轮换与打乱失败的 12 秒超时/原位重试；联机已有 WCA 身份、邀请二维码、房主转让/踢人、历史打乱及 single/ao5/mean。Web 仍有另一套 Battle/Net React 视图，完整设置/视频/每人独立 BLE/高级历史展示、staged API 部署、真实双设备和五平台交互仍未完成。
+- API CORS 与网站 embed bridge 已在本地源码加入 Tauri origins，但本轮未 push/部署；不能把本地代码写成生产 Desktop Tools/Account/登录已通。
+
+#### 四栏验收进度
+
+稳定 ID 和验收含义定义在 [mobile-three-tab-contract.md](../mobile-three-tab-contract.md)；状态和证据只在本表更新。
+
+| ID | 状态 | 当前证据/缺口 |
+| --- | --- | --- |
+| NAV-01 | 进行中 | 五端共享四栏。iPhone Duo 模拟器（iOS 27.2）已验证头像左侧单色粗饼入口与上次比赛的「纪录和领奖台」。东莞十年赛真实赛程回放验证二阶第 3 轮切至三阶第 4 轮及赛后领奖台。原有 OPPO 证据仅覆盖三栏，四栏真机及其他平台待验 |
+| NAV-02 | 进行中 | 工具、账号子页和赛事分别挂载并复用同一生命周期；本地 bridge 重试/可信 ACK 与返回协议已接线，但生产站 bridge 尚未部署，OPPO 子页系统返回仍会直接回计时；待部署后五端回归 |
+| WEB-01 | 进行中 | OPPO 已加载生产 `/zh`，62 个真实链接/卡片可枚举，360 CSS px 无横向溢出；其余四端尚无同状态实证 |
+| WEB-02 | 进行中 | OPPO 已实点“模拟”进入 `/zh/sim?puzzle=3&img_dist=6`；全卡片及页内功能矩阵未完成 |
+| WEB-03 | 进行中 | shared 导航/外链协议与宿主 back/openExternal 已在本地源码实现；生产 bridge 尚未部署，下载/分享/文件/全屏和五端实机待验 |
+| WEB-04 | 未开始 | 待建立受限页面清单、Browser 回退和明确提示 |
+| ACC-01 | 进行中 | OPPO 已实证未改写的 `/zh/account`，邮箱/密码/手机/WCA/Google/微信/支付宝全部可见且 360 CSS px 无横向溢出；其余四端尚无同状态确认 |
+| ACC-02 | 进行中 | canonical LoginForm 交互已委托系统浏览器；待生产部署、五端各 provider 真实账号与绑定/解绑验收 |
+| ACC-03 | 进行中 | Browser PKCE→secure session→带 requestId 的 web ticket→iframe 及双向 logout clear 已接线；协议兼容、并发启动和未完成 PKCE 重开复用已有单测，10 秒票据超时已实现但迟到结果/真实 provider 仍待生产 E2E |
+| IOS-01 | 进行中 | Android/iOS 共用 `@cuberoot/app-ui` 和同一 Capacitor 宿主；待 iOS 完整互动验收 |
+| IOS-LOGIN-01 | BLOCKED | 网站唯一 LoginForm/后端尚无已验证的 Apple 4.8 等价登录 |
+| QA-01 | 进行中 | OPPO 已实测 Wi-Fi/移动数据同时关闭时 Tools 保留 iframe 上下文并显示“离线”，遮罩期间 iframe 退出无障碍焦点且系统返回直接回计时；恢复网络后自动回到生产 `/zh`，全程 360/360；弱网、网站 5xx 与 frame 拒绝仍待可观测 bridge 或通用宿主能力后注入 |
+| QA-02 | 进行中 | OPPO Tools/Account 主内容为 360/360，但生产首页 DeskPet 固定层右缘仍约溢出 30 CSS px；五端全弹层/键盘/安全区/动态字号仍未关闭 |
+| XPLAT-01 | 已完成 | `@cuberoot/app-ui` 已有 Mobile、Desktop 和 Harmony 真实消费者，无 app→app import |
+| DESKTOP-01 | 进行中 | 同一 Tauri 工程与 BLEC adapter 已落地；macOS `.app` 已启动、未签名 DMG 已校验，Windows CI 定义未实际跑；签名/公证、Windows 构建安装和两端 BLE 证据未齐 |
+| HARMONY-01 | 进行中 | 官方手机模拟器安装、断网计时及重启后成绩保留已验；首个正式包已通过发布验签，待真机蓝牙验证、鸿蒙 ICP 和上架 |
+
+### 阶段 3：PWA 补强和网站兜底
+
+- [ ] 完成 manifest、图标、启动 URL 和 standalone 行为复核。
+  - [x] `manifest.json`、`start_url`、`display: standalone`、192/512/maskable 图标和 iOS touch icon 已有静态测试覆盖。
+  - [ ] Android/iPhone 添加到主屏后的独立窗口、语言入口和启动恢复仍需实体设备验证。
+- [ ] 实现明确边界的离线缓存、升级、回滚和清理策略。
+  - [x] 已确认当前 Next 站点不注册新 Service Worker，`/sw.js` 只负责清退旧 Vite 缓存，避免把整站误标成离线可用。
+  - [ ] 若以后启用 PWA 离线，仅缓存明确列出的静态壳和数据版本，不缓存登录/API 写请求。
+- [ ] 验证断网刷新、账号隔离及 COOP/COEP 特殊路由。
+
+### 阶段 4：Android 基础 MVP
+
+- [ ] 固定“计时 / 工具 / 赛事 / 我的”四栏按 [mobile-three-tab-contract.md](../mobile-three-tab-contract.md) 全部验收；基础三栏和分组主路径已落地，子页、全局返回/异常、TalkBack 与双平台真机矩阵未完成。
+- [x] 触摸计时、检查时间、`+2`、DNF、删除和备注闭环。
+- [ ] WCA 打乱、项目、session、PB、平均和基础趋势闭环。
+  - [x] 三阶 WCA 风格打乱、记录数、最佳、ao5 和 ao12 已完成。
+  - [ ] 多项目、session、PB 里程碑和趋势图尚未完成。
+- [x] 本地数据库、schema 迁移、进程重启恢复和数据导出闭环。
+  - [x] IndexedDB 仓储、版本字段、输入校验、串行写入、进程重启恢复、JSON 导入和导出已完成。
+  - [x] 网站 v1/v2/v3 与 App envelope 共用一条校验/迁移链，双向备份 fixture、10 MB 上限、导入预览、原子恢复点和单次撤销已覆盖。
+- [ ] 公式集拉取、离线缓存和训练闭环。
+- [ ] 英文/简体中文、深浅主题、保亮、震动、分享和深链闭环。
+  - [x] 英文、简体中文、系统/浅色/深色主题和 JSON 文件导入导出已完成。
+  - [x] 观察和计时阶段已接入标准屏幕保亮，停止后立即释放；ready/stop 已接入官方 Capacitor Haptics，并有状态策略测试与 Android 构建证据。
+  - [x] 计时器打印已由 Web/Android/iOS 共用同一 React 报告 DOM 和生命周期；Android/iOS 只保留薄系统打印桥，中文/英文 A4 PDF 已完成自动化与逐页渲染验收。
+  - [x] OPPO Reno7 Pro 5G 已从 App 共用 More 菜单打开 ColorOS 系统打印预览；中文报告可见，取消后返回 App 且打印 portal/body class 清理完成。
+  - [ ] iOS 原生打印面板、取消/完成回调，以及 Android/iOS 真实保存/纸张输出仍须分别实测；当前只有 Xcode 26.6 / iOS 26.5 Simulator SDK 编译与 iPhone 17 模拟器安装启动证据。
+  - [ ] 系统文件分享、保亮和震动仍需 Android 真机实测；深链尚未完成。
+- [ ] API client 的超时、认证、错误和版本头统一。
+- [ ] TalkBack、动态字号、对比度和触摸目标基础检查通过。
+- [ ] 生成并验证 Android 内部测试 AAB。
+  - [x] 本机已用临时上传密钥生成并验证签名 Release APK/AAB；CI 也使用临时密钥强制验证 release 签名、版本和完整权限白名单。
+  - [ ] Play App Signing 的真实上传密钥、internal track 安装/升级和回滚尚未验证；需要已通过验证的发布账号。
+- [x] 完成当时 Android MVP 范围的代码正确性、复用维护性和发布合规三路 agent 审计；当时范围无新增阻断，iOS Apple 4.8 等后续 P0 仍保持未完成。
+
+当前阶段 4 证据：
+
+- 本地 MVP 以本节可重跑测试、构建产物和设备记录为证据；不保留 rebase 前的失效短 SHA。
+- 移动端仓储 10 项测试、网站计时/迁移/元数据/品牌资源 47 项定向测试、共享包构建、网站与移动端 typecheck 全部通过。
+- `cap:sync`、`assembleDebug`、`assembleRelease` 和 `bundleRelease` 已通过；本地签名 AAB 经 `jarsigner` 验证。
+- JDK 21、Android API 36、Gradle 8.14.3 与硬件加速模拟器已在 macOS 命令行复核；保亮/震动增量通过移动端测试、typecheck、Capacitor Android sync 与 Debug APK 构建。Pixel API 36 模拟器实测运行时持有 App 的 `SCREEN_BRIGHT_WAKE_LOCK`，停表后释放；`dumpsys vibrator_manager` 记录到 `me.cuberoot.app.debug` 的 ready/stop 触觉事件。
+- Release 元数据实测为 `versionName 0.1.0`、`versionCode 1000`、`targetSdk 36`；当前 Debug APK 合并 manifest 已复核网络、震动、Android 12+ 附近设备，以及仅限 API 30 以下的旧版 Bluetooth/定位兼容权限。没有相机、麦克风、存储或通知权限，BLE 硬件 `required=false`。
+- MuMu 冷启动约 1.25 秒；杀进程后的记录、语言和主题仍保留，设置页可见隐私、支持和版本入口。
+- 品牌资源由网站现有图标生成，CI 会重新生成并检查差异，避免维护第二套手工图片。
+
+### 阶段 5：原生智能魔方
+
+- [ ] Android BLE 权限、可选硬件声明和权限拒绝恢复完成。
+- [ ] Native BLE transport 的扫描、连接、读写、通知、MTU 和断线事件完成。
+- [x] 至少一个真实型号端到端跑通，并建立首条设备/系统矩阵记录。（OPPO Reno7 Pro 5G + GAN 16 UI）
+- [ ] 掉通知、后台、蓝牙关闭、距离中断和最终一步恢复验证通过。
+- [ ] 脱敏诊断导出和无需实体魔方的审核 demo 模式完成。
+
+当前决策与目标设备：
+
+- 首测手机：OPPO Reno7 Pro 5G `PFDM00`（Android 13 / ColorOS 13.1）；首测魔方：GAN 16 UI（GAN v4）。
+- 原生 transport 采用 `@capacitor-community/bluetooth-le` 8.x 的薄 adapter；选择依据是 Capacitor 8 同主版本、Android/iOS central BLE、manufacturer data、读写、通知、断线和 MTU 能力齐全。智能魔方协议继续复用 `@cuberoot/shared/smart-cube` 下的 GAN v2/v3/v4、MoYu32 与 QiYi 实现，由 `@cuberoot/app-ui` 负责原生连接编排；网站保留 Web Bluetooth adapter，不复制协议、不从 client deep import。
+- Capawesome BLE 因本项目不需要其付费的 peripheral/headless/foreground 扩展而不选；Capgo Web Bluetooth shim 因设备选择语义受限且会把 Mobile 重新耦合到浏览器 GATT 对象而不选。只有社区插件真机 spike 暴露无法补齐的硬阻断时，才重开插件或自有原生桥决策。
+- 真机证据已覆盖 Android 13 附近设备授权、扫描、选择、连接、服务发现、写命令、通知、GAN v4 解密、状态帧与真实转动解析。2026-08-30 进一步实测打乱匹配后自动预备、第一手起表、复原自动停表并保存 `5.20`，统计从 `3/3` 更新为 `4/4` 后自动切换下一条比赛打乱。权限拒绝恢复、后台、蓝牙关闭、距离中断和反复重连仍是独立未完成门槛。
+- 2026-09-01 的 shared 指引/修正与 Solo lifecycle controller 已通过 Web/App 延迟 requester、同 target coalesce、新 target 续跑、协议错拒绝晚帧、同批帧、连接/切题后 authoritative state 重放、一次性完成 edge 与 43 项能力矩阵回归；Android APK 为 8,788,904 bytes、SHA-256 `5cc6b17112332c4c1e814b7495852365f761e951f0ee6b6fc8d046b3b7935ce7`，已安装到同一 OPPO 且与设备内 `base.apk` 字节一致。实体 GAN 新路径未在解锁屏幕上复验，故本阶段仍不完成。
+- 2026-09-01 的成绩对比已由 Web/五端共用 shared model 与 timer-ui modal；selection 携带 session+event context 并在 render 阶段 fail closed。四包 typecheck、32+5 定向回归、Mobile production build、Capacitor Android sync 与 `assembleDebug` 通过。最新 Debug APK SHA-256 为 `9aed714e5107dfdd424556391d0bdc8348ad2aa2aa9440eaf28818795ed258a0`，已覆盖安装到 OPPO；设备仍锁屏，故该条不作为成绩对比视觉/交互或 GAN 实拧证据。
+- 2026-09-01 的 CFOP 分段与 BLD memo 已从 Web 私有 hooks 收敛为 shared `TimerAttemptSplitRecorder`、canonical `stageSegmentsFor` 与 timer-ui status/settings。Web/五端共用键盘、44px 触摸、设置、停表落盘和 legacy migration；BLD 项目禁止智能魔方首手自动起表，避免漏掉记忆时间。当前只有类型检查与自动化证据，Android 新包及解锁后的 OPPO 分段/BLD/GAN 实测仍待本轮后续记录。
+- 2026-09-01 的基础成绩详情已收敛为 shared 派生规则与 `@cuberoot/timer-ui/TimerSolveDetailModal`；Web 和五端共用原始/生效成绩、日期、4 罚时、打乱、CFOP/BLD/MBLD、备注、移组、删除、焦点和关闭 DOM。Web 只动态注入既有重型复盘，App 只注入宿主预览；Android Back 会先触发备注失焦保存，详情按 session+event context fail closed，字段级更新和异步关闭 identity gate 防止丢更新/误关新详情。Client 3 files / 8 tests、App 3 files / 43 tests、四包 typecheck、Mobile build/sync 与 304-task `assembleDebug` 通过；两名独立 agent 最终 GO。8,788,904-byte Debug APK SHA-256 为 `34996ebbcac28b655b4ad163793e522dc29ad1af7c3cd79ad2a35f9270c32c03`，已覆盖安装到 OPPO 且设备内 `base.apk` hash 一致，进程启动无 crash/ANR。手机前台仍是 `NotificationShade`，所以详情视觉/点击没有冒充通过；该时点的非 NxN 预览缺口已由下一条关闭，完整复盘仍未共享。
+- 2026-09-01 的网站/五端打乱预览已收敛到 `@cuberoot/timer-ui/TimerCubePreview`/`TimerScramblePreview`；NxN、Clock、Pyraminx、Skewb、FTO 复用 cubing.js，SQ1/Megaminx renderer 迁入既有 `puzzle-render-core`，Web 旧路径只兼容 re-export，App 私有 `ScrambleCube` 与多余 `visualcube` 依赖删除。坏手动题 fail closed 且下一条可恢复，宿主外层继续控制 152×114/120×90/矮横屏隐藏；极端 MBLD 在 320/360px Chromium 实测无裁切或横向溢出。共享预览 5/5、App 230/230、相关 typecheck、Mobile/Desktop/Harmony production build、Android sync 与 304-task `assembleDebug` 通过，独立 agent 最终 GO。8,789,280-byte Debug APK SHA-256 `b10ac740a2de615131ec3a5700443d68d4dee7a814d94fcf45340e90cf903c61` 已覆盖安装到 OPPO 且设备回读一致；设备仍在 `NotificationShade`，所以逐项目真机视觉/交互仍待解锁后验收。
+- 2026-09-01 的基础复盘指标已收敛到 `@cuberoot/shared/timer/reconstruct/solve-metrics` 与 `@cuberoot/timer-ui/TimerReconstructMetrics`：Web 和五端共用 QTM/QTPS、首动延迟、最长停顿/次数算法与三张卡片，旧 Web 路径仅 identity re-export；Web 复用既有计算，compact 详情只在有动作时计算一次，full/report 不重复。3 files / 6 定向测试、5 files / 41 架构复用守卫、App 230/230、四包 typecheck、Mobile/Desktop/Harmony production build、Android sync 与 304-task `assembleDebug` 通过。8,789,280-byte Debug APK SHA-256 `1b465438efc0c885020641c11fdd0aa7e851a06c16417f73cc43dd08f37526fe` 已覆盖安装到 OPPO 且设备回读一致，进程 19717 无 crash/ANR。最新 iOS Simulator app 已由完整 Xcode build、安装并在 iPhone 17 启动；Harmony 34-task `assembleHap` 产出 9,522,434-byte unsigned HAP（SHA-256 `5750fc207b540085267616aacec7caa41ba06087406c9854a35beb30ae37738b`）；macOS Tauri 产出并启动 `.app`，6,446,677-byte x64 DMG（SHA-256 `2c72ab75d82621cab4ebd4a9b1cd506110536a9180f02ca7f871c73445f34d32`）通过 `hdiutil verify`。Android 仍在 `NotificationShade`，iOS 只验到计时页启动，Harmony 无设备，macOS 未进入有 moves 的详情，Windows 仍需原生机器；所以新指标卡视觉/点击与 GAN 实拧继续待设备验收，完整动作谱/时间线/回放/反馈仍未共享。
+- 2026-09-01 的打乱图显示和 2D/3D 设置已收敛到 shared schema/default/normalizer、timer-ui 设置行与唯一 `TimerCubePreview`；App 单人/联网都从独立 `TimingSurface.cornerSlot` 渲染并以 `data-no-timer` 隔离拖动，不再嵌进可点击打乱条。对抗审查进一步锁定跨目标、跨 pointer 松手反例，联网计时面现仅接受自己捕获的 pointer 完成或取消，三名独立 agent 最终 GO。App 34 files / 232 tests、Client 13 files / 91 tests、四包 typecheck、skill validator、五端共享 Web build 和当前 Mac 可运行的四类原生构建通过。最终 Debug APK 为 8,789,280 bytes、SHA-256 `8d086683393d2cc203ac6aa7c0d764eb73fb5662cd78da4983e31e465a52fc00`，已覆盖安装到 OPPO 且设备回读一致；Harmony unsigned HAP 为 9,524,322 bytes / `7dc1abfb2bd2fd0c2e37a14f53a2f2e76d70313250d42c58c219c77eccc574a6`，macOS x64 DMG 为 6,446,983 bytes / `e24c0d4ab815e3c6671f0d41afd1deb89f4ff3862b14be8f83d6db46d38234c7` 并通过 `hdiutil verify`，iOS Simulator Xcode build 成功。Android 进程 23966 仍在锁屏通知层，exit-info 未见 crash/ANR，但本次锁屏启动仍有 safe-area/Capacitor bridge 初始化错误待解锁复跑，故新增开关、3D 拖动、无遮挡和启动完全正常均未记为真机通过；Windows 仍需 Windows 原生构建。
+
+### 阶段 6：账号、同步和合规闭环
+
+2026-09-11 首次第三方身份选择的本地增量（独立于下方既有生产证据）：
+
+- 六种 Web 第三方身份共用待确认认证流程，已绑定直接登录；未知身份由 canonical `AuthPanel` 显示「登录已有账号 / 创建新账号」，不按邮箱自动合并，不复制原生账号业务 UI。产品取舍与六项官方对标依据见 `mobile-three-tab-contract.md` 的“统一登录与已有账号选择”。
+- 微信小程序保留原有明确创建/绑定入口，移除从浏览器确认页自动传 `create:true` 的旁路；验证已有账号时不显示创建入口，服务端另以票据 `existing_only` 阻止新建账号回传。小程序 `check:all`：318/318 测试、类型检查、微信和抖音构建通过；未上传小程序，不把构建写成发布。抖音独立原生登录策略不在本次六种 Web provider 改动范围内。
+- 真实 `LoginForm` / `IdentityChoicePanel` 的中英 × 深浅主题 × 320/390px × 选择/原账号验证/绑定确认/账号切换/失败/取消，共 48 格隔离浏览器检查通过，无横向溢出、截字或页面异常；创建仅在主动点击时发请求，取消不发创建/绑定请求，确认账号不匹配时按钮禁用。这里只使用虚构身份和隔离 API，不是 Apple 或其他 provider 的真人 E2E。
+- 后端本地 17 文件 / 148 项回归与 API 类型检查通过；独立审查另在新建隔离 PostgreSQL 上通过 18 项真实事务测试、23 项 Hono 鉴权/票据测试和 65 项前端选择/回调/原生交接测试，凭据扫描无泄漏。已修复并发锁顺序、Apple NULL 密钥版本约束、微信既有账号限制与迟到响应、中文回跳和第一方凭据入口限制；不把相互重叠的测试数量相加成一个“总测试数”。
+- 最终所有登录响应与身份确认统一复用 shared `decodeWebSession`，拒绝缺 UID 等异常响应并保留旧会话；移除已无生产消费者的旧 WCA 交换 helper（未删除文件）。增量 5 文件 / 65 项经独立复跑通过，client 最终类型检查、API bundle 构建与架构边界检查通过；目录登记和跟踪文档已同步。
+- 新迁移 `0232` 与后台待确认身份流程仍须以本轮最终提交的 CI、实际部署和 ledger 核对为上线证据；既有 Apple 4.8、真人绑定/解绑、原生回跳和商店提交勾选不提前关闭。
+
+2026-09-11 生产部署证据（不替代真人授权或商店发布）：
+
+- 登录与共享复盘源码已推送为 `83ef9a85d94d122cac059a2610f38fa1cf90c56a`；Deploy Core `34660153874`、Deploy Next `34660153841` 与该 SHA 的 Vercel deployment 均成功。服务器活动 API release 包含同一 SHA；健康接口为 `ok / connected`，最优求解器 warm-up 后 `ready: true`。
+- `0231_auth_apple_token.sql` 已由部署 migration runner 应用，生产 ledger 的 SHA-256 与仓库一致（`62f6c5736058a01ff68f072c094ecc3f37b347c255dcda55a98fc3161012b998`）；两列分别为 `bytea` / `smallint`。Apple 签名私钥和独立 token 加密密钥仅在服务器受控环境保存，配置文件权限 `600`，不进 Git、前端或 App。
+- 公开 `/v1/auth/providers` 已返回 `apple: true`；真实授权接口返回正确 Services ID / HTTPS callback，带有效 state 的取消回调返回 canonical 网站。隔离的未登录 Chrome 实点生产中文账号页「通过 Apple 登录」，到达 Apple 官方「Sign in to Apple Account」并显示 CubeRoot Web Login，无页面异常；未输入个人凭据、未创建或绑定账号。
+- 真实 Apple 首次/再次授权、隐藏邮箱、App 回跳、绑定/解绑、撤销及注销仍待验，以下相关勾选保持未完成。网站部署不会替换手机内已打包代码；本次不是 TestFlight 或 App Store 发布。
+- 此次干净 CI 暴露 Desktop 缺少共享依赖预构建；`18aecdfbb` 只补 `visualcube` 后，干净 CI 进一步暴露它依赖的 `shared/dist` 尚未生成。后续本地修复让 Desktop 的 dev/build/typecheck/test 共用 `puzzle-solvers → shared → visualcube → puzzle-render-core` 构建顺序。独立 `git archive` 目录与离线 frozen install、不复用原工作区 node_modules/dist：旧命令准确复现失败，修复后的 production build、typecheck 与 Desktop 2/2 测试通过；仍未证明 Windows/macOS 原生 CI 已通过。
+- 所有者确认后，本地清理了 14 个旧文件和 client 的冗余 `stack-kernel` 直接依赖。5 个 sim 二级兼容入口先改为直指公开 renderer 出口，再删除中间层，避免 Knip 对 sim 的既有排除漏报断引用；实际共享报告、CSS、NxN 引擎与 renderer 的 `stack-kernel` 依赖均保留。新增入口回归检查、删除后 Knip 和 client typecheck 已通过；清理可从 Git 恢复，不涉及用户成绩、密钥或生产数据。
+- 所有者先暂停 push，随后再次明确授权发布本轮清理与修复。删除后类型检查、Knip、全部 4 条复盘真值和定向回归通过；部署契约仍保留间接依赖 `stack-kernel` 的必要触发路径。后续以精确提交 SHA 的 CI/部署结果补记，不把本地通过写成远端全绿。
+
+- [x] 原生安全会话交接固定为系统浏览器复用网站唯一 `LoginForm`；Account iframe 的邮箱/手机/密码和全部 SSO 交互都委托该 Browser PKCE 流。provider-null 交接只显示第一方凭据，provider-tagged 交接显示 canonical SSO 列表，不另建 Mobile 表单。
+- [ ] 底栏“我的”使用未改写的 `/account` 并完整显示网站当前 provider 集；源码已移除 `auth=mobile`，待 Android 重装、iOS 和全 provider 真实账号验证。
+- [ ] Account iframe、系统浏览器与 Keychain/Keystore 安全会话的登录、退出和注销双向同步完成。源码已接 Browser PKCE→secure session→90 秒 web ticket→iframe、iframe logout/delete→native clear、App logout→iframe clear；不传长期 JWT，不建第二套表单。待部署与 Android/iOS 全 provider E2E；iframe-only 旧会话和外部 Browser 独立 logout 仍未自动衔接。
+- [ ] iOS 第三方主账号登录的 Apple 4.8 等价方式与发布证据完成。当前是 P0 `BLOCKED`；优先在网站唯一 `LoginForm`/后端同源实现 Sign in with Apple，不隐藏 provider 冒充 parity。
+- [ ] 原生安全存储、token 刷新、匿名数据合并和多设备同步全部完成。
+  - [x] Android/iOS 共用 PKCE + 一次性票据登录客户端，JWT 进入 Keychain/Keystore 保护的安全存储，并实现刷新、`/auth/me` 校验、离线保留和 401 清理。
+  - [ ] 登录前本地记录合并、outbox、冲突和多设备同步尚未实现；App 已明确提示计时记录仍只在本机。
+- [ ] outbox、幂等重试、冲突策略和旧版 API 兼容测试通过。
+- [ ] App 内账号注销和网页删除入口端到端验证通过。（App 已提供退出、网站账号管理和网站注销入口；待部署与真实账号端到端验收）
+- [ ] 三栏与完整 Account provider 数据流下的双语隐私政策、支持入口、本地数据删除、账号删除和 SDK/provider 清单重新核对完成。旧“只有邮箱/手机系统浏览器登录”草稿不再是最终构建事实。
+- [ ] 当前本地 MVP 的隐私政策补入最终组织身份并线上发布。（当前未 push，线上 URL 尚不可作为证据）
+- [ ] 服务条款、最终发布主体、服务端数据保留规则和数据请求流程完成发布验收。
+- [ ] 重新核对 `0.1.0` 的 Google Data safety、Google Play 内容表和 Apple App Privacy 草稿。`docs/compliance/mobile-store-submission.md` 已更新为三栏 Web surface、完整 provider 和冷离线失败的当前事实，但仍明确标为 `NOT SUBMISSION READY`，最终包/账号/控制台尚未复核。
+
+### 阶段 7：Google Play 封闭测试
+
+- [ ] Play internal track 的签名 AAB、升级和回滚验证通过。
+- [ ] 根据组织账号 Play Console 显示的实际要求完成测试；若账号被明确要求 closed test，再按控制台给出的测试人数和时长执行。
+- [ ] 离线、同步、BLE、后台、升级、注销和设备矩阵反馈闭环。
+- [ ] Production access 获批，商店说明、截图、图标、内容评级和隐私资料完成。
+  - [ ] 双语商店说明、版本说明、审核备注、Data safety、内容表和提交前复核清单已有草稿，但须按最终 provider、权限、archive 隐私报告和真机证据复核后才能完成。
+  - [ ] feature graphic、Android 真机截图、公开组织资料、目标受众及控制台实际问卷尚待完成。
+
+### 阶段 8：Android 正式发布
+
+- [x] Google Play 已成功上架。（2026-10-13 所有者确认；确切上线日期、线上版本及放量比例未在本轮核验）
+- [ ] 已测试的同一构建分阶段放量，监控崩溃、ANR、登录、同步、BLE 和 API。
+- [ ] 100% 放量且无已知 P0/P1，记录版本号、commit、AAB digest 和商店状态。
+- [ ] 上传密钥、恢复资料、上一版兼容和暂停发布能力验证完成。
+
+### 阶段 9：iOS 移植与 TestFlight
+
+- 2026-11-20 PST：阿里云已核实 CubeRoot iOS App 备案号 `沪ICP备2025130431号-2A`，App Store Connect 已保存。首发构建 `1.0.0 (4)`（`3b383d226`）在 iOS 内嵌工具和账号页停用生成式 AI 与公开答案分享，保留普通站内搜索，并在 App 设置中展示备案号。Client 定向检查、App UI / Mobile 类型与测试、Xcode 模拟器构建、安装和启动通过。正式归档及签名导出通过，Xcode 显示 Apple 已收包并开始处理。TestFlight 真机、App Review、大陆安全评估申报与实际商店上架仍需分别核实。
+
+- 2026-11-20 PST：App Store Connect 已将构建 `1.0.0 (4)` 标为 `VALID`，出口问卷已完成，中国大陆暂不参与首发。Mac mini 桌面会话的 `asc` 已将构建 4 关联至现有 `1.0` 草稿并回读确认。送审预检列出一项阻塞，内容版权声明待核对使用范围后填写。版本仍为 `PREPARE_FOR_SUBMISSION`。
+
+- 2026-11-20 PST：iOS `1.0`（构建 4）已通过 Mac mini 的 `asc` 提交，审核记录 `94b663ca-1fbc-42bd-9fed-0e50001a692a` 回读为 `WAITING_FOR_REVIEW`。首发选择 147 个地区，中国大陆暂缓，沿用审核通过后自动发布。维护者已在 [App 隐私](https://appstoreconnect.apple.com/apps/6816632957/distribution/privacy) 发布已填问卷。构建包含 Apple Watch 伴侣 App，已从 watchOS 模拟器捕获并用 `asc` 上传 422 × 514 的计时截图。月卡和年卡缺少审核资料，本次仅提交 App。真机 TestFlight、App Review 结论和正式上架仍待核实。
+
+2026-10-15 本地发布工具接入：Mac 已安装 asc 5.14.0；`@cuberoot/mobile ios:release` 提供离线 plan、只读 status、复用既有 Capacitor 同步的 archive/export，以及核对 IPA SHA-256 后上传并等待处理的 upload。导出后核对 IPA bundle ID、version、build number，禁用导出时自动改号。plan 与缺参数/非法参数拒绝检查通过；Xcode toolchain doctor 通过。维护者确认创建 App 管理权限 API 密钥并授权保存后，`CubeRoot` profile 已存入 System Keychain，网络认证、CubeRoot app 查询和 `ios:release status --profile CubeRoot` 均通过；私钥备份位于仓库外且权限为 600，凭据不入 Git。新入口尚未实际归档、签名或上传；不改变下列 TestFlight/审核验收状态。使用方式见 Mobile README 的 iOS release with asc。
+
+- [x] 已准备 Mac、Xcode 26.6 正式版和 iPhone 真机。（2026-09-11：Xcode 26.6 build 17F113；iPhone 15 Pro Max / iOS 26.6.1 已实际连接、安装并运行 App）
+- [x] 确认 Apple Developer Program 个人会员有效期、已接受开发者协议与 Xcode Team；证据与边界见阶段 0。App Store Connect 收款协议和付费发布条件仍独立待验。
+- [ ] iOS 工程、签名、Core Bluetooth、Keychain、Universal Links 和分享完成。
+- [x] 已在同一个 React + Vite + Capacitor 8 App 中加入并维护 iOS 工程；`@capacitor/ios` 与 Core/CLI/Android 同为 `8.5.0`，App ID 为 `me.cuberoot.app`，未另写 iOS 业务 UI。
+- [x] 已完成 mobile 测试、typecheck、production build、`cap sync ios`、无签名 iOS Simulator 编译、安装和启动验证；iOS 26.5 的 iPhone 模拟器可见并运行 CubeRoot。
+- [x] iOS App Icon 与深浅启动图复用网站 canonical SVG，经 `assets:ios` 机械生成并纳入 CI 漂移检查；Xcode asset catalog 编译通过。模拟器因系统启动快照缓存尚未留下“启动 logo 可见”的截图证据，因此这里只记录生成与编译事实。
+- [x] React 主应用保持异步加载，HTML 与 `Suspense` 两层均复用同一个 `loading-screen` 品牌壳；最终 Simulator 安装后的时间点截图显示约 1 秒仍为 iOS 缓存的原生启动快照、约 3 秒出现 `CubeRoot` 品牌壳、约 5 秒进入共用计时器，且由启动壳回归测试锁定。
+- [x] iOS 模拟器已验证真实比赛打乱在线获取、共享项目图标、共享七段计时界面和共享展开魔方图。
+- [x] 真实比赛打乱采用 50 条、固定抓取时间起算 7 天的有界缓存；缓存过期、去重以及错误项目/记号过滤由移动端测试覆盖，不把 130 万条比赛打乱打进安装包。已映射项目冷离线无缓存时明确失败，不用随机题冒充比赛真题；无映射项目才按网站契约使用同项目本地 provider。
+- [ ] 在 iOS 模拟器实际执行一次无缓存断网冷启动并保存取证。（当前只有在线模拟器画面和自动化测试证据）
+- [x] Xcode 工程保持 Automatic Signing，Debug/Release Bundle ID 均为 `me.cuberoot.app`；2026-09-11 已选择 Team，签名构建、`codesign` 校验、iPhone 覆盖安装与启动通过。此处仅证明开发签名，不证明 App Store 分发签名。
+- [x] 当前共享前端重新 build + sync 后已覆盖安装到 iPhone 15 Pro Max；自动截图证实“难度”在顶栏、“最优打乱”在设置 → 打乱，原有 1 条成绩保留。
+- [ ] iOS GAN v4 的完整实体设备验收。2026-09-11 所有者已确认 iPhone 12 Pro Max + GAN 连接，旧版仍出现无实时立体图、还原不停表；新代码已接共享实况图/复盘并修复停止状态 edge/补漏末帧，但必须用新包实拧确认扫描、连接、解密、首末手、姿态、自动起停与断线恢复，不能沿用 Android 成功记录或纯测试打勾。
+- [x] 同一移动端 Web 构建已重新同步 Android，并在本机用 JDK 21 完成既有 `assembleRelease`/`bundleRelease` 与本轮 `assembleDebug`；当前 Debug APK 为 8,788,813 bytes（SHA-256 `04553497db3a00d8b2d702d9ade9566212e263b0f9b2030cb2b4b9c6857f0fb9`），已重装到 OPPO Reno7 Pro 5G；真实 3×3 打乱、Capacitor Clipboard、Tools 断网恢复、断网时系统返回回计时和完整 Account 首屏均通过真机回归。
+- [ ] iOS 权限、后台、系统中断、安全区、动态字体和 VoiceOver 验证通过。
+- [ ] 网站唯一 `LoginForm`/后端提供满足 Apple 4.8 的等价登录（优先 Sign in with Apple），且完成全 provider、会话衔接、TestFlight 和 App Store 审核取证。（当前 P0 `BLOCKED`）
+- [x] Apple 门户已配置 Sign in with Apple primary App ID `me.cuberoot.app` 与 Services ID `me.cuberoot.web`，并取得仅本机保存的有效 SIWA 私钥。（2026-09-11，配置/密钥格式证据；不代表生产配置、令牌交换或登录 E2E）
+- [x] Release Archive 与 Apple Validate App 通过。（2026-09-28 PDT：Xcode 27.0 / iOS SDK 27.0，`me.cuberoot.app` `1.0 (1)`；App Store IPA 使用 Cloud Managed Apple Distribution，`codesign --verify --deep --strict` 通过，服务端返回 `Validated App`。）
+- [ ] 最终 Xcode Privacy Report 完成复核；本轮 IPA 可见 Capacitor/Cordova 隐私清单，但不能以 Apple 上传校验替代完整隐私声明复核。
+- [x] App Store Connect 应用条目、构建上传与 Apple 处理完成。（2026-09-28 PDT：App `6816632957` 的 `1.0 (1)` 上传返回 `Upload succeeded`，TestFlight Build Uploads 为 `Complete`；构建已关联到待提审版本，仍为 `Missing Compliance`，待明确加密出口分类及所需材料，不代表可测试或可提审。）
+- [ ] TestFlight 内部构建在 iPhone 安装、启动并完成首发核心回归。
+- [ ] Apple IAP 复用网站会员、订单和服务端权益，完成购买、恢复、续期/到期、退款/撤销及跨端会话验收；全球发行包含中国大陆，备案和地区材料须完成后才能开放对应地区。
+- [ ] App Store 审核通过，且业务逻辑未复制为 iOS 专属实现。
+
+当前 iOS 证据与阻塞：
+
+- **2026-09-29 最新状态（后面的 09-28 条目为历史）**：首发月/年自动续费商品已创建，价格 CNY 29.90/299，同组同级、非欧盟 148 地区；Paid Apps Agreement 已签但银行/税务未齐。StoreKit 原生桥、登录账号绑定、服务端 Apple 验签/当前状态核对、权益视图、恢复/通知及账号合并/注销处理已在本地实现；shared build、App UI 404 项测试和 Mobile 交易边界测试通过。新 `1.0 (2)` 已通过分发归档、Apple 校验、上传与处理，出口问卷完成，已关联版本 1.0 草稿；未提交审核，不以此关闭 Sandbox 与真机门槛。密钥已获所有者批准创建并配置；购买开关在部署验收前关闭。内容排除已覆盖 SQ1 PBL 衍生记号表，剩余 two-tool/SpeedCubeDB 等授权依据未齐，Content Rights 尚不能作肯定声明。详情见商店准备文档 9.4。
+
+- 2026-09-28 PDT 已完成首个 `1.0 (1)` 分发包：共享 App UI typecheck 与 366 项测试、Mobile typecheck 与 28 项测试、Vite build、Capacitor iOS sync 均通过；Release 归档后以 Team `R25HL7AXXK` 导出 Apple Distribution 签名 IPA。Apple Validate App 与正式上传均成功，23:12 PDT 已确认 TestFlight Build Uploads 为 `Complete`；构建 ID `8437a5b6-caa1-4d5d-85e7-9ccc09c23600`，当前 `Missing Compliance` 指向加密算法问卷。加密声明、TestFlight 安装及 App Review 仍是独立步骤。Mac 本地产物与日志位于 `~/Library/Developer/CubeRootReleases/ios-1.0-20260929/`，不纳入 Git；导出 IPA SHA-256 为 `c1bdac48bcac8ff8611cd28cde531bde809a2994af77de31b8098922ebb382c1`。本轮未提交审核、未公开发布。
+- 同轮提审准备补充：已保存普通计时、数据本机保存、在线账号/工具和可选 BLE 的审核 Notes，并将 `1.0 (1)` 关联到版本。Business 页面确认 Free Apps Agreement 为 Active，DSA trader 声明待填，Paid Apps Agreement 为 New；App Information 的大陆 ICP 备案号为空。独立审计确认实际 IPA 包含 `shared/smart_cube/gan_crypto.ts` 的 JS AES-128 与 GAN/MoYu 重叠帧编解码，不可声明为仅使用 Apple OS 加密；全球发行包含法国，分类与适用材料仍需确认。技术草稿保存在上述本机产物目录 `export-compliance-technical-draft.md`，不是已签声明或获批文档。账号页仍有数字会员购买入口，公开 membership API 启用微信/支付宝，尚无 iOS StoreKit 验收证据；首发购买方案待所有者决定。Simulator Release build、iPad Pro 13-inch (M5) 安装与进程启动通过，但 Device Hub UI 工具读取连续超时，尚未获得真实商店截图或 iPad 运行交互证据。原有第三方内容授权保留未确认；未代填 DSA 身份、备案号或法律文件。
+- 本轮 App Store Connect 已保存中英文支持网址 `/contact`、`/zh/contact`，免费价格与全部 175 个国家/地区（包含未来新增地区）；可用范围设置不证明各地区材料齐全。所有者确认隐私声明已发布；因第三方内容授权尚未确认，所有者要求内容版权声明暂留空。本轮只核对 iPad device family、四方向及 1024px 宽屏布局源码，未将其记为 iPad 真机验收。
+- `xcodebuild` 使用 Xcode 26.6、iOS Simulator SDK 26.5 完成 Debug 构建；`simctl install` 和 `simctl launch` 对 `me.cuberoot.app` 成功。
+- iOS 原生工程只承载 Capacitor 壳，计时 UI、项目图标和魔方展开图分别复用 `@cuberoot/timer-ui`、`@cuberoot/event-icon` 和 `@cuberoot/visualcube`；架构边界守卫与相关定向测试通过。
+- 小程序的计时页已确认只是指向网站 `/zh/timer` 的 WebView；移动 App 以该真实网站界面为产品事实源，但不跨 app 导入小程序源码。计时器状态正按 `docs/product/apps/mobile-timer-parity-tracker.md` 与零遗漏审计迁到 shared/timer-ui；迁移未完成，未接真实行为的控件不能用占位、外跳或隐藏冒充完成。当前仍是 `ACTIVE — NOT COMPLETE`。
+- Android/iOS 原生安全会话交接共用一个 React/Capacitor 客户端和网站唯一 `LoginForm`；服务端使用 90 秒单次 ticket、PKCE S256 与原子核销，原生会话进入 Keychain/Keystore 保护的安全存储。底栏 Account 是未改写的网站 `/account` surface并显示全部当前 provider；源码已把其所有登录入口交给 Browser，并用另一张 90 秒 web ticket 回灌 iframe，也同步 iframe/App logout。协议、错误和账号响应继续复用 shared 契约，不建第二套账号系统；生产部署、真实 OAuth 回跳、异常恢复、绑定/解绑、退出和注销仍需双平台端到端验收。
+- 2026-09-11：所有者已重新登录并在 Xcode 选中 Team；使用现有 `cap:sync:ios`（含 production build）后执行 `cap run ios --no-sync`，开发签名构建、安装和启动成功。`codesign --verify` 通过，原生包的 `public/index.html` 与 Vite `dist/index.html` SHA-256 一致；不再把先前账号登录异常写成当前已确认阻塞。
+- 本轮重打包前，`@cuberoot/app-ui` 37 files / 274 tests、`@cuberoot/mobile` 7 files / 20 tests 及两包 typecheck 通过。Appium/XCUITest 真实 iPhone 截图确认上述布局与旧成绩保留；这是局部 UI/升级数据证据，不替代完整计时、BLE、登录、隐私或五端验收。自动化入口见 [mobile-ios-automation.md](../../../../core/apps/mobile/docs/mobile-ios-automation.md)。
+- 2026-09-11 门户显示个人 Team `R25HL7AXXK`、续费日期 `2027-09-11`，两份开发者协议的接受日期如阶段 0 所记。早先 Keys 空且 SIWA key 因没有可用 identifier 禁用的阻塞已解除：所有者注册并配置 primary App ID `me.cuberoot.app`，Services ID `me.cuberoot.web` 已关联它，域名为 `cuberoot.me`、`www.cuberoot.me`、`api.cuberoot.me`，return URL 为 `https://api.cuberoot.me/v1/auth/apple/callback`；所有者 Save 后回到列表。SIWA `.p8` 已生成并下载，`openssl pkey -check -noout` 返回 `Key valid`，本机权限为 `600`；未输出内容、未入 Git，文档不保存私钥路径。生产 secret 配置、Apple 实际令牌交换和真实登录/注销 E2E 仍待验，不能以“已下载 key”关闭发布门槛。
+- 当前剩余门槛是 iOS BLE 故障验收、Apple 登录与账号删除 E2E、Apple IAP/收款协议/商品及购买生命周期、完整真机矩阵、Release archive/privacy report、全球（含中国大陆）地区材料、上传与 TestFlight。会员年费、有效期和开发签名成功不能倒推这些步骤已完成；具体准备与现有会员复用边界见 `docs/compliance/mobile-store-submission.md` 第 9 节。
+
+### 阶段 10：全球发布和长期维护
+
+- [x] 建立仓库内 `cuberoot-mobile` Codex skill，统一单代码库、双机交接、iOS 发版与签名安全流程。（结构校验、成对 eval 和独立审计通过）
+- [x] 将 skill 和路线图升级为五端单一来源合同；未来 AI 不得为 HarmonyOS、Windows 或 macOS 新建业务 UI 分叉。
+- [ ] 五端宿主、按真实消费者提取的 capability contracts、跨端 CI 和完整验收矩阵全部落地。
+- [ ] 按地区和质量指标逐步扩大可用范围。
+- [ ] 发布 runbook、版本支持矩阵、政策/证书日历和质量看板完成。
+- [ ] 建立每月发版、季度兼容测试、半年隐私复核和年度账号维护节奏。
+
+## 2026-10-14 Android 手动发布与更新入口
+
+已实现手动 GitHub workflow 构建固定提交、维护者 Mac 正式签名、官网 APK/清单原子替换及独立 Play AAB API 提交流程；普通 push 不发包。App「我的」页增加原生版本/渠道检查：direct 提示下载及安装步骤，Play 打开商店。
+
+官网 0.1.0（1005）已发布：源码 bb0e1033ff，手动构建 run 38530262256 成功；正式证书与 1004 一致，包名 me.cuberoot.app、minSdk 26、不可调试、16 KB 对齐校验通过。APK 12,182,671 字节，SHA-256 f697eea97f9b2a754945286b0e054885276b42b6d13097b1638de0a88483127f；远端与公网校验一致，版本清单 no-store、APK Range 206，官网页面显示1005及匹配链接。
+
+同源 Play AAB 已构建并验签。API 上传与设置 production 草稿成功，但 edits.validate 返回403（调用者无权限），编辑事务已撤销。随后通过所有者已登录的 Play Console 上传同一 1005 AAB，正式轨道100%发布、沿用全部目标地区、支持设备数无减少；只有去混淆文件及原生调试符号两项非阻断提醒。已点击送审并核验发布概览显示“正在审核中的更改”，快速检查通过后进入审核，自管式发布关闭；这不代表已审核通过或1005已在商店可下载。自动化服务账号的正式发布权限仍待补齐，不把这次所有者网页送审当作 API 发布已打通。
+
+随后所有者明确授权仅增加 CubeRoot 应用级正式发布权限，已在 Console 保存（Google 自动附带政策声明与深层链接管理；未授予管理员或账号级权限）。同一服务账号重新创建临时 edit，`edits.validate` 返回200，随后删除未提交 edit 返回204；原403阻断已消除。没有重新提交或替换正在审核的1005，完整 API commit 的实发证据留待下一次新版本发布。
+
+当前没有连接Android真机，未验覆盖安装、系统安装授权、实际下载与更新后业务；1004首次升级仍须手动下载。旧包GETUI_APPID为空，本次同样未启用推送，不宣称通知可达。

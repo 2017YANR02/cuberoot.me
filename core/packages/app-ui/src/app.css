@@ -280,8 +280,16 @@ button {
 .app-shell[data-surface-top-bar] .installed-account-detail-header { margin-top: var(--surface-bar-offset); }
 .app-shell[data-surface-top-bar] :is(.installed-account-header, .installed-account-detail-header) {
   min-height: var(--surface-bar-depth);
+}
+.app-shell[data-surface-top-bar] .installed-account-detail-header {
   margin-left: var(--surface-bar-left);
   margin-right: var(--surface-bar-right);
+}
+/* The Account page already pads its content by 16px on each side. */
+.app-shell[data-surface-top-bar] .installed-account-header {
+  margin-top: 0;
+  margin-left: max(0px, calc(var(--surface-bar-left) - 16px));
+  margin-right: max(0px, calc(var(--surface-bar-right) - 16px));
 }
 
 .web-surface-state {
@@ -335,6 +343,9 @@ button {
 }
 .web-surface--account > .web-surface-offline-banner {
   top: 60px;
+}
+.app-shell[data-surface-top-bar] .web-surface-offline-banner {
+  top: calc(var(--surface-bar-offset) + var(--surface-bar-depth) + 8px);
 }
 @supports (color: color-mix(in srgb, black, white)) and ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .web-surface-offline-banner {
@@ -939,7 +950,7 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
 
 .primary-nav {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
   padding: 5px max(8px, var(--sar)) max(5px, var(--sab)) max(8px, var(--sal));
   border-top: 1px solid var(--border-default);
@@ -983,6 +994,13 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
   height: 20px;
   border-radius: 50%;
   object-fit: cover;
+}
+
+.primary-nav .chat-navigation-icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  background: url('./chat-navigation.png') center / contain no-repeat;
 }
 
 .primary-nav :is(.tools-navigation-icon, .competition-navigation-icon) {
@@ -1209,14 +1227,14 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
   position: relative;
   grid-template-rows: minmax(0, 1fr);
   --app-nav-height: 56px;
-  --app-nav-width: min(224px, calc(100% - 144px));
+  --app-nav-width: min(280px, calc(100% - 32px));
   --app-nav-accessory-gap: 8px;
   --app-nav-bottom: calc(8px + var(--sab));
 }
-/* Leave room on both sides so the Tools accessory never moves the capsule. */
+/* Leave room on both sides so the centered capsule fits comfortably on desktop. */
 .app-shell[data-labeled-capsule] {
   --app-nav-height: 46px;
-  --app-nav-width: min(448px, calc(100% - 2 * (var(--app-nav-height) + var(--app-nav-accessory-gap) + 8px)));
+  --app-nav-width: min(540px, calc(100% - 32px));
   --app-nav-bottom: 12px;
 }
 .app-shell[data-labeled-capsule] > .primary-nav button {
@@ -1240,7 +1258,7 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
   padding: 0;
   border: 0;
   border-radius: 999px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   --app-nav-highlight-index: 0;
 }
 .app-shell[data-floating-navigation]:not([data-side-navigation]) > .primary-nav {
@@ -1257,14 +1275,15 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
   box-shadow: var(--glass-capsule-shadow, inset 0 0 0 1px var(--glass-edge));
 }
 .app-shell[data-floating-navigation] > .primary-nav[data-selected='tools'] { --app-nav-highlight-index: 1; }
-.app-shell[data-floating-navigation] > .primary-nav[data-selected='competition'] { --app-nav-highlight-index: 2; }
-.app-shell[data-floating-navigation] > .primary-nav[data-selected='account'] { --app-nav-highlight-index: 3; }
+.app-shell[data-floating-navigation] > .primary-nav[data-selected='chat'] { --app-nav-highlight-index: 2; }
+.app-shell[data-floating-navigation] > .primary-nav[data-selected='competition'] { --app-nav-highlight-index: 3; }
+.app-shell[data-floating-navigation] > .primary-nav[data-selected='account'] { --app-nav-highlight-index: 4; }
 .app-shell[data-floating-navigation] > .primary-nav::before {
   content: '';
   position: absolute;
   inset-block-start: 4px;
-  inset-inline-start: calc(4px + var(--app-nav-highlight-index) * 100% / 4);
-  width: calc(100% / 4 - 8px);
+  inset-inline-start: calc(4px + var(--app-nav-highlight-index) * 100% / 5);
+  width: calc(100% / 5 - 8px);
   height: calc(100% - 8px);
   border-radius: 999px;
   background: var(--shell-hover);
@@ -1287,6 +1306,10 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
 .app-shell[data-floating-navigation] :is(.primary-nav button, .tools-search-toggle) > :is(svg, .tools-navigation-icon, .competition-navigation-icon, .account-navigation-avatar) {
   width: 22px;
   height: 22px;
+}
+.app-shell[data-floating-navigation] .primary-nav button > .chat-navigation-icon {
+  width: 26px;
+  height: 26px;
 }
 
 /* Keep the shared glass behind the selection lens and its hit targets. */
@@ -1313,7 +1336,7 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
   z-index: 1;
   inset-block-start: 4px;
   inset-inline-start: 4px;
-  width: calc(100% / 4 - 8px);
+  width: calc(100% / 5 - 8px);
   height: calc(100% - 8px);
   border-radius: 999px;
   pointer-events: none;
@@ -1361,16 +1384,16 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
 .app-shell[data-floating-navigation][data-side-navigation] > .primary-nav {
   position: fixed;
   inset: auto;
-  height: 196px;
+  height: 240px;
   margin: 0;
   justify-content: center;
   gap: 0;
 }
 .app-shell[data-floating-navigation][data-side-navigation] > .primary-nav::before {
-  inset-block-start: calc(4px + var(--app-nav-highlight-index) * 100% / 4);
+  inset-block-start: calc(4px + var(--app-nav-highlight-index) * 100% / 5);
   inset-inline-start: 4px;
   width: calc(100% - 8px);
-  height: calc(100% / 4 - 8px);
+  height: calc(100% / 5 - 8px);
 }
 .app-shell[data-floating-navigation][data-side-navigation] > .primary-nav button {
   flex: 1;
@@ -1402,7 +1425,7 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
 }
 .app-shell:not([data-floating-navigation]) > .primary-nav {
   z-index: 7;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .app-shell[data-wide='true']:not([data-floating-navigation]) > .primary-nav {
   grid-template-columns: repeat(5, max-content);
@@ -1436,6 +1459,9 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
 }
 .app-shell[data-floating-navigation] :is(.timer-solo-main, .mobile-timer-stage, .timer-workspace-panel-body, .app-appearance-settings-scroll) {
   scroll-padding-bottom: var(--app-nav-clearance, 8px);
+}
+.app-shell[data-floating-navigation] .app-appearance-settings-scroll {
+  padding-bottom: calc(24px + var(--app-nav-clearance, 0px));
 }
 :root[data-ios-standard-tabs] .app-shell[data-floating-navigation][data-navigation-layout]:not([data-side-navigation]) .timer-solo-main > .timer-stage-footer,
 .app-shell[data-floating-navigation] .timer-stage-footer[data-nav-clearance] {

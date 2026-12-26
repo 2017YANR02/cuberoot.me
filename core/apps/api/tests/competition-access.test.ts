@@ -1,13 +1,15 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
 import { createCompetitionProof, COMPETITION_ACCESS_COOKIE, COMPETITION_SERVICE_HEADER } from '@cuberoot/shared/competition-access';
-import { requireCompetitionAccess, checkCompetitionAccess } from '../src/utils/competition_access';
+import { requireCompetitionAccess, checkCompetitionAccess, verifyWalkSample } from '../src/utils/competition_access';
+import { WALK_SAMPLE_HEADER, walkSampleContext } from '@cuberoot/shared/competition-access';
 import * as quota from '../src/utils/competition_result_quota';
 import { readFileSync } from 'node:fs';
 vi.mock('node:fs', () => ({ readFileSync: vi.fn(() => 'default 1;') }));
 
 const secret = 'test-only-secret-with-more-than-32-characters';
 const app = new Hono();
+app.get('/_internal/verify-walk', verifyWalkSample);
 app.get('/v1/competition-access/check', checkCompetitionAccess);
 app.use('/v1/cubing-live/*', requireCompetitionAccess);
 app.get('/v1/cubing-live/:slug', c => {
@@ -16,6 +18,26 @@ app.get('/v1/cubing-live/:slug', c => {
 });
 const env = (address: string) => ({ incoming: { socket: { remoteAddress: address } } });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.mocked(readFileSync).mockReturnValue('default 1;'); });
+
+it('only returns a bound edge observation to local nginx, independent of public verification mode', async () => {
+  vi.stubEnv('COMPETITION_ACCESS_SECRET', secret);
+  const sample = 'Linux|159|2001:db8::9|person:2026TEST01';
+  const proof = await createCompetitionProof(secret, 'service', walkSampleContext(sample));
+  const check = (value: string, signature = proof, peer = '127.0.0.1') =>
+    app.request('/_internal/verify-walk', { headers: {
+      [WALK_SAMPLE_HEADER]: value, [COMPETITION_SERVICE_HEADER]: signature,
+    } }, env(peer));
+  const valid = await check(sample);
+  expect(valid.status).toBe(204);
+  expect(valid.headers.get(WALK_SAMPLE_HEADER)).toBe(sample);
+  expect((await check(sample, proof, '192.0.2.10')).status).toBe(403);
+  expect((await check(sample.replace('TEST01', 'TEST02'))).status).toBe(403);
+  expect((await check(sample, await createCompetitionProof(secret, 'service', '/v1/traffic-defense/walk'))).status).toBe(403);
+  expect((await check(sample, await createCompetitionProof(secret, 'browser', walkSampleContext(sample)))).status).toBe(403);
+  expect((await check(sample, await createCompetitionProof(secret, 'service', walkSampleContext(sample), Date.now() - 61000))).status).toBe(403);
+  vi.stubEnv('COMPETITION_ACCESS_SECRET', '');
+  expect((await check(sample)).status).toBe(403);
+});
 
 it('opens public reads at runtime and restores verification without trusting visitor headers', async () => {
   vi.stubEnv('COMPETITION_ACCESS_ENFORCE', '1');

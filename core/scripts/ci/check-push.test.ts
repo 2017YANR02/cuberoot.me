@@ -72,6 +72,14 @@ test('buildPushCheckPlan selects the shared consumers when shared/src changes', 
   assert.ok(ids.includes('miniprogram'));
 });
 
+test('buildPushCheckPlan selects mobile and harmony checks when those hosts change', () => {
+  const mobile = buildPushCheckPlan(['core/apps/mobile/src/main.tsx'], [], {}, []);
+  assert.deepEqual(mobile.tasks.map(t => t.id), ['mobile-typecheck', 'mobile-tests']);
+
+  const harmony = buildPushCheckPlan(['core/apps/harmony/src/harmony-host.ts'], [], {}, []);
+  assert.deepEqual(harmony.tasks.map(t => t.id), ['harmony-native-config', 'harmony-typecheck']);
+});
+
 test('detects the misplaced forum directive without flagging comments or server actions', () => {
   assert.match(misplacedDirective('forum.ts', "import { save } from './storage';\n'use client';")!, /forum.ts:2/);
   for (const source of ["// header\n'use client'; import 'x'", "import 'x'\n// 'use client'",

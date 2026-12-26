@@ -84,3 +84,39 @@ it('keeps group keys separate from a retained selection with the same value', as
   expect(host.querySelectorAll('.list-select-list > .list-select-item')).toHaveLength(2);
   expect(errors.mock.calls.some(call => call.some(value => String(value).includes('same key')))).toBe(false);
 });
+
+it('keeps a searchable menu below when space suffices under a keyboard and updates on visualViewport scroll', async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const listeners = new Map<string, EventListener>();
+  const viewport = {
+    offsetTop: 0,
+    height: 560,
+    addEventListener: (type: string, fn: EventListener) => listeners.set(type, fn),
+    removeEventListener: (type: string) => listeners.delete(type),
+  };
+  vi.stubGlobal('visualViewport', viewport);
+  vi.stubGlobal('innerHeight', 1000);
+  const focus = vi.spyOn(HTMLInputElement.prototype, 'focus').mockImplementation(() => {});
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    return { x: 0, y: 280, top: 280, bottom: 320, left: 0, right: 200, width: 200, height: 40, toJSON: () => ({}) };
+  });
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(360);
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => root!.render(createElement(ListSelect, { value: '', allLabel: 'All teams', searchable: true,
+    items: [{ value: 'gfg', label: 'GFG' }, { value: 'moyu', label: 'MoYu' }], onChange: vi.fn() })));
+  await act(async () => host.querySelector<HTMLButtonElement>('.list-select-trigger')!.click());
+  const panel = host.querySelector<HTMLElement>('.list-select-popup')!;
+  // above=268, below=228: searchable keeps the menu below instead of flipping into the top bar.
+  expect(panel.style.top).toBe('calc(100% + 4px)');
+  expect(panel.style.bottom).toBe('auto');
+  expect(panel.style.maxHeight).toBe('228px');
+  // When WebKit pans the visual viewport upward, scroll handler clamps again.
+  viewport.offsetTop = 80;
+  viewport.height = 380;
+  await act(async () => listeners.get('scroll')?.(new Event('scroll')));
+  expect(panel.style.top).toBe('auto');
+  expect(panel.style.bottom).toBe('calc(100% + 4px)');
+  expect(panel.style.maxHeight).toBe('188px');
+  await act(async () => new Promise(resolve => setTimeout(resolve, 10)));
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+});

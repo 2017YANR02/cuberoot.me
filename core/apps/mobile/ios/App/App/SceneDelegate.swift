@@ -179,10 +179,6 @@ final class CubeRootBridgeViewController: CAPBridgeViewController {
         if let controller = bridge?.webView?.configuration.userContentController {
             controller.addScriptMessageHandler(ReviewCamera(self), contentWorld: .page, name: "cuberootReviewCamera")
             GuestTourPreference.install(in: controller)
-            #if DEBUG && targetEnvironment(simulator)
-            controller.addUserScript(WKUserScript(source: "window.cubeRootSimulatorChat = true",
-                                                  injectionTime: .atDocumentStart, forMainFrameOnly: true))
-            #endif
         }
         if let controller = bridge?.webView?.configuration.userContentController,
            let asset = Bundle.main.url(forResource: "embedded-layout", withExtension: "js", subdirectory: "public"),
@@ -287,7 +283,7 @@ final class ViewportLayoutPlugin: CAPPlugin, CAPBridgedPlugin {
             if edge != .unspecified {
                 let directionalEdge: NSDirectionalRectEdge = edge == .leading ? .leading : .trailing
                 let candidate = view.layoutGuide(for: .bar(onEdge: directionalEdge, extent: 52)).layoutFrame.intersection(bounds)
-                if candidate.width >= 52 && candidate.height >= 148 {
+                if candidate.width >= 52 && candidate.height >= 256 {
                     bar = candidate
                     if candidate.midX > bounds.midX {
                         content.size.width = max(0, min(content.maxX, candidate.minX) - content.minX)

@@ -1,4 +1,3 @@
-import { localizeCity } from '../city_localize';
 import { localizeCompName } from '../comp_localize';
 import { mergeCompetitionIndexes } from '../competition_index';
 import { countryToIso2 } from '../country_flag';
@@ -68,6 +67,7 @@ export function createTimerWcaCompetitionCatalog({ statsUrl, fetcher }: { statsU
   function parseCompetition(
     value: RawCompetition,
     language: 'en' | 'zh',
+    localizeCity: (city: string, isZh: boolean, iso2?: string | null) => string,
   ): TimerWcaCompetition | null {
     if (typeof value.id !== 'string' || !value.id
       || typeof value.name !== 'string' || !value.name
@@ -153,10 +153,14 @@ export function createTimerWcaCompetitionCatalog({ statsUrl, fetcher }: { statsU
   }
 
   async function load(language: 'en' | 'zh'): Promise<readonly TimerWcaCompetition[]> {
-    const [competitions] = await Promise.all([loadRawCompetitions(), names.load()]);
+    const [competitions, , { localizeCity }] = await Promise.all([
+      loadRawCompetitions(),
+      names.load(),
+      import('../city_localize'),
+    ]);
     const localized: TimerWcaCompetition[] = [];
     for (const raw of competitions.values()) {
-      const competition = parseCompetition(raw, language);
+      const competition = parseCompetition(raw, language, localizeCity);
       if (competition) localized.push(competition);
     }
     return localized;

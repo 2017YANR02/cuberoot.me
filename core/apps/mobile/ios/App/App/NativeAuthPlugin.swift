@@ -16,8 +16,21 @@ final class NativeAuthPlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationContro
 
     private var browser: ASWebAuthenticationSession?
 
+    private func anchorWindow() -> UIWindow {
+        if let window = bridge?.viewController?.view.window {
+            return window
+        }
+        for scene in UIApplication.shared.connectedScenes {
+            if let windowScene = scene as? UIWindowScene,
+               let keyWindow = windowScene.windows.first(where: { $0.isKeyWindow }) ?? windowScene.windows.first {
+                return keyWindow
+            }
+        }
+        return UIWindow()
+    }
+
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        bridge?.viewController?.view.window ?? UIWindow()
+        anchorWindow()
     }
 
     @objc func openAuthSession(_ call: CAPPluginCall) {
@@ -29,13 +42,16 @@ final class NativeAuthPlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationContro
             }
             guard self.browser == nil else { call.reject("BUSY"); return }
             let browser = ASWebAuthenticationSession(url: url, callbackURLScheme: Bundle.main.bundleIdentifier) { url, error in
-                self.browser = nil
-                if let url, url.host == "auth", url.path == "/callback" {
-                    call.resolve(["url": url.absoluteString])
-                } else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
-                    call.resolve(["cancelled": true])
-                } else {
-                    call.reject("Authorization failed")
+                // The completion handler is not guaranteed to run on the main queue.
+                DispatchQueue.main.async {
+                    self.browser = nil
+                    if let url, url.host == "auth", url.path == "/callback" {
+                        call.resolve(["url": url.absoluteString])
+                    } else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
+                        call.resolve(["cancelled": true])
+                    } else {
+                        call.reject("Authorization failed")
+                    }
                 }
             }
             browser.presentationContextProvider = self
@@ -121,48 +137,43 @@ final class NativeAuthPlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationContro
     }
 
     func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
-        if let window = bridge?.viewController?.view.window {
-            return window
-        }
-        for scene in UIApplication.shared.connectedScenes {
-            if let windowScene = scene as? UIWindowScene,
-               let keyWindow = windowScene.windows.first(where: { $0.isKeyWindow }) ?? windowScene.windows.first {
-                return keyWindow
-            }
-        }
-        return UIWindow()
+        anchorWindow()
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
-        let call = pendingCall
-        pendingCall = nil
-        activeController = nil
-        guard let call else { return }
-        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
-              let tokenData = credential.identityToken,
-              let identityToken = String(data: tokenData, encoding: .utf8),
-              let codeData = credential.authorizationCode,
-              let authorizationCode = String(data: codeData, encoding: .utf8),
-              !identityToken.isEmpty,
-              !authorizationCode.isEmpty else {
-            call.reject("Missing Apple credential", "UNAVAILABLE")
-            return
+        DispatchQueue.main.async {
+            let call = self.pendingCall
+            self.pendingCall = nil
+            self.activeController = nil
+            guard let call else { return }
+            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                  let tokenData = credential.identityToken,
+                  let identityToken = String(data: tokenData, encoding: .utf8),
+                  let codeData = credential.authorizationCode,
+                  let authorizationCode = String(data: codeData, encoding: .utf8),
+                  !identityToken.isEmpty,
+                  !authorizationCode.isEmpty else {
+                call.reject("Missing Apple credential", "UNAVAILABLE")
+                return
+            }
+            call.resolve([
+                "identityToken": identityToken,
+                "authorizationCode": authorizationCode,
+            ])
         }
-        call.resolve([
-            "identityToken": identityToken,
-            "authorizationCode": authorizationCode,
-        ])
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-        let call = pendingCall
-        pendingCall = nil
-        activeController = nil
-        guard let call else { return }
-        if let authError = error as? ASAuthorizationError, authError.code == .canceled {
-            call.resolve(["cancelled": true])
-            return
+        DispatchQueue.main.async {
+            let call = self.pendingCall
+            self.pendingCall = nil
+            self.activeController = nil
+            guard let call else { return }
+            if let authError = error as? ASAuthorizationError, authError.code == .canceled {
+                call.resolve(["cancelled": true])
+                return
+            }
+            call.reject(error.localizedDescription, "UNAVAILABLE")
         }
-        call.reject(error.localizedDescription, "UNAVAILABLE")
     }
 }

@@ -56,6 +56,7 @@
 .timer-history-compare-modal {
   width: min(100%, 640px);
   min-width: 0;
+  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   padding: 20px;
   overflow-x: hidden;
@@ -169,6 +170,7 @@
   }
 
   .timer-history-compare-modal {
+    max-height: calc(100vh - 16px);
     max-height: calc(100dvh - 16px);
     padding: 16px 14px;
   }

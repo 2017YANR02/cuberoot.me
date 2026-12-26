@@ -1,6 +1,6 @@
 ---
 name: stats-pipeline-dry-run
-description: "Use when 改 stats-build → server PG 数据流 (新 .copy.tsv / builder 输出 / stats.yml scp 清单 / load.sql)。builder ↔ scp ↔ load.sql 三处必须一致,少一处 = 服务器表静默空。Triggers: \"stats.yml\", \"historical_ranks_build\", \"wca_stats_extra_build\", \"load.sql\", \"\\\\copy\", \".copy.tsv\", \"scp historical_ranks\", \"stats workflow scp\", \"加新 stat 表\", \"新 builder 输出\"."
+description: "Use when changing the stats-build → PG pipeline (.copy.tsv, stats.yml scp list, load.sql, historical_ranks_build, or wca_stats_extra_build) to keep builder/scp/load in sync."
 ---
 
 # Stats Pipeline Dry-Run

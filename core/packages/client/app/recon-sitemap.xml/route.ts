@@ -1,5 +1,5 @@
 import type { ReconSolve } from '@cuberoot/shared';
-import { apiUrl } from '@/lib/api-base';
+import { apiUrl, SITE_READER_HEADERS } from '@/lib/api-base';
 import { reconCanonical, reconPathSeg } from '@/lib/recon-seo';
 
 // Runtime-generated recon sitemap, DECOUPLED from `next build`.
@@ -49,6 +49,7 @@ export async function GET(): Promise<Response> {
   let list: ReconSolve[];
   try {
     const res = await fetch(apiUrl('/v1/recon/list'), {
+      headers: SITE_READER_HEADERS,
       cache: 'no-store',
       signal: AbortSignal.timeout(30_000),
     });

@@ -28,7 +28,6 @@ import java.util.List;
 public final class ViewportLayoutPlugin extends Plugin {
     private WindowInfoTrackerCallbackAdapter tracker;
     private final Consumer<WindowLayoutInfo> onFold = this::updateFold;
-    private boolean unfolded;
     private final List<Rect> hinges = new ArrayList<>(2);
     private boolean hidingNavigation;
     private String lastLayout;
@@ -41,8 +40,7 @@ public final class ViewportLayoutPlugin extends Plugin {
         // env() cannot add a second inset when the taskbar or keyboard changes.
         ViewCompat.setOnApplyWindowInsetsListener(decor, (view, insets) -> {
             Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars()
-                | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime()
-                | WindowInsetsCompat.Type.mandatorySystemGestures());
+                | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
             view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
             return insets.inset(safe.left, safe.top, safe.right, safe.bottom);
         });
@@ -68,11 +66,9 @@ public final class ViewportLayoutPlugin extends Plugin {
     @Override protected void handleOnConfigurationChanged(Configuration config) { fitWindow(false); }
 
     private void updateFold(WindowLayoutInfo info) {
-        unfolded = false;
         hinges.clear();
         for (DisplayFeature feature : info.getDisplayFeatures()) {
             if (!(feature instanceof FoldingFeature fold)) continue;
-            unfolded = true;
             if (!fold.isSeparating()) continue;
             // A three-panel screen can report two zero-width separating lines.
             Rect rect = fold.getBounds();
@@ -82,7 +78,13 @@ public final class ViewportLayoutPlugin extends Plugin {
     }
 
     private boolean expanded() {
-        return unfolded || getActivity().getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        // A folding feature alone does not make a tablet: a Z Flip is a narrow phone.
+        return getActivity().getResources().getConfiguration().smallestScreenWidthDp >= 600;
+    }
+
+    /** Re-assert the navigation bar policy after something else (fullscreen video) changed the bars. */
+    void restoreBars() {
+        if (getActivity() != null && !getActivity().isDestroyed()) fitWindow(true);
     }
 
     private void fitWindow(boolean resumed) {

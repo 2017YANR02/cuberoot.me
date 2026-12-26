@@ -1,16 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({ platform: 'ios', native: vi.fn(), app: vi.fn(), pending: vi.fn(), launch: vi.fn(), remove: vi.fn() }));
-vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => m.platform }, registerPlugin: () => ({
+vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => m.platform, isNativePlatform: () => true }, registerPlugin: () => ({
   addListener: m.native, pendingNotification: m.pending,
 }) }));
 vi.mock('@capacitor/app', () => ({ App: { addListener: m.app, getLaunchUrl: m.launch } }));
-import { addNotificationOpenListener } from '../src/native/notification-open';
 import { notificationOpenUrl } from '@cuberoot/shared/notification-push';
 const tap = { kind: 'comp_announcement' as const, notificationId: '42', recipientUid: '7', link: '/wca/comp/Test2026' };
-beforeEach(() => {
+let addNotificationOpenListener: typeof import('../src/native/notification-open').addNotificationOpenListener;
+beforeEach(async () => {
   vi.clearAllMocks();
+  // The appUrlOpen owner keeps module state, so every case starts from a fresh module graph.
+  vi.resetModules();
   m.native.mockResolvedValue({ remove: m.remove }); m.app.mockResolvedValue({ remove: m.remove });
   m.pending.mockResolvedValue({ notification: tap }); m.launch.mockResolvedValue({ url: notificationOpenUrl('me.cuberoot.app', tap) });
+  ({ addNotificationOpenListener } = await import('../src/native/notification-open'));
 });
 describe('native notification handoff', () => {
   it('attaches before reading iOS cold state and forwards foreground taps without opening a browser', async () => {
@@ -31,7 +34,21 @@ describe('native notification handoff', () => {
     m.app.mock.calls[0][1]({ url: notificationOpenUrl('me.cuberoot.app.debug', { ...tap, notificationId: '43' }) });
     m.app.mock.calls[0][1]({ url: 'me.cuberoot.app://auth/callback?ticket=ignored' });
     expect(listener).toHaveBeenCalledTimes(2);
-    await handle.remove(); expect(m.remove).toHaveBeenCalledTimes(1);
+    await handle.remove(); expect(m.remove).not.toHaveBeenCalled();
+  });
+  it('replays an appUrlOpen that arrives before the consumer subscribes, once', async () => {
+    m.platform = 'android'; m.launch.mockResolvedValue({});
+    const { startAppUrlOpen, addAppUrlOpenListener } = await import('../src/native/app-url-open');
+    startAppUrlOpen(); startAppUrlOpen();
+    expect(m.app).toHaveBeenCalledOnce();
+    m.app.mock.calls[0][1]({ url: 'me.cuberoot.app://notification/open?early=1' });
+    const seen = vi.fn();
+    const first = await addAppUrlOpenListener('late', seen);
+    await Promise.resolve();
+    expect(seen.mock.calls).toEqual([['me.cuberoot.app://notification/open?early=1']]);
+    await first.remove();
+    (await addAppUrlOpenListener('late', seen)); await Promise.resolve();
+    expect(seen).toHaveBeenCalledOnce();
   });
   it('accepts Huawei Android cold and warm notifications but rejects lookalike packages', async () => {
     m.platform = 'android';
@@ -58,5 +75,24 @@ describe('native notification handoff', () => {
     expect(listener).toHaveBeenCalledWith(inbox);
     await handle.remove();
     expect(m.remove).toHaveBeenCalledTimes(2);
+  });
+  it('deduplicates cold-start launchUrl even if an early subscriber already flushed the same appUrlOpen event', async () => {
+    m.platform = 'android';
+    const coldUrl = notificationOpenUrl('me.cuberoot.app', tap);
+    let resolveLaunch!: (value: { url?: string }) => void;
+    m.launch.mockImplementationOnce(() => new Promise(resolve => { resolveLaunch = resolve; }));
+    const { startAppUrlOpen, addAppUrlOpenListener, getAppLaunchUrl } = await import('../src/native/app-url-open');
+    startAppUrlOpen();
+    const earlySeen = vi.fn();
+    await addAppUrlOpenListener('early', earlySeen);
+    m.app.mock.calls[0][1]({ url: coldUrl });
+    await Promise.resolve();
+    expect(earlySeen).toHaveBeenCalledTimes(1);
+    resolveLaunch({ url: coldUrl });
+    expect(await getAppLaunchUrl()).toBeUndefined();
+    const lateSeen = vi.fn();
+    await addAppUrlOpenListener('late', lateSeen);
+    await Promise.resolve();
+    expect(lateSeen).toHaveBeenCalledTimes(1);
   });
 });

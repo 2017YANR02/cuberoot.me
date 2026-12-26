@@ -1,6 +1,6 @@
 ---
 name: comp-data-schema
-description: "Use when touching WCA competition JSON (upcoming_comps/all_past_comps), their consumers, or any comp picker/search UI. Triggers: \"比赛 JSON\", \"upcoming_comps\", \"all_past_comps\", \"competition schema\", \"比赛数据源\", \"比赛搜索\", \"CompPicker\", \"comp picker\", \"搜比赛\"."
+description: "Use when working with WCA competition JSON (`upcoming_comps` / `all_past_comps`), competition schema, or competition search / `CompPicker` UI."
 ---
 
 # Competition 数据源（预生成 JSON）

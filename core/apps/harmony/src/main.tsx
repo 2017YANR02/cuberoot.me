@@ -13,4 +13,4 @@ void mountInstalledApp(async () => {
     commit: async patch => { await bridgeCall(bridge.timerRecords(JSON.stringify(patch))); },
   });
   return harmonyHost;
-}, <LoadingBrandMark />);
+}, <LoadingBrandMark src={`${import.meta.env.BASE_URL}startup-mark.svg`} />);

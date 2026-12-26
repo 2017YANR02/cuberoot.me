@@ -4,7 +4,7 @@
 // social card (title + first-post excerpt) instead of the generic site card.
 
 import { forumAiLabel } from './forum-ai';
-import { apiUrl } from './api-base';
+import { apiUrl, SITE_READER_HEADERS } from './api-base';
 import { excerptFromMarkdown } from '@cuberoot/shared/forum';
 
 export { excerptFromMarkdown } from '@cuberoot/shared/forum';
@@ -36,6 +36,7 @@ export function forumThreadCacheTag(id: string | number): string {
 export async function fetchThreadForSeo(id: string, isZh: boolean): Promise<ThreadSeo | null> {
   try {
     const res = await fetch(apiUrl(`/v1/forum/t/${encodeURIComponent(id)}?page=1&size=1`), {
+      headers: SITE_READER_HEADERS,
       next: { revalidate: REVALIDATE, tags: [forumThreadCacheTag(id), FORUM_CACHE_TAG] },
     });
     if (!res.ok) return null;

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { SITE_READER_HEADERS } from '../utils/site_reader.js';
 
 // Fixed read-only origin: never forward cookies, authorization or arbitrary URLs.
 // RecordRanks owns its data, result formats and ranking calculations.
@@ -29,7 +30,7 @@ contestsRoutes.get('/contests', async c => {
   for (const [key, value] of Object.entries(parsed.data)) if (value !== undefined) url.searchParams.set(key, String(value));
   active++;
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: 'error', headers: { Accept: 'application/json' } });
+    const response = await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: 'error', headers: { ...SITE_READER_HEADERS, Accept: 'application/json' } });
     if (!response.ok) return c.json({ error: 'Contests data unavailable' }, response.status === 404 ? 404 : response.status === 400 ? 400 : 502);
     if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Invalid response');
     const reader = response.body?.getReader();

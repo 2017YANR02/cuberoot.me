@@ -2,10 +2,13 @@ import { StartupUpdateNotice } from './StartupUpdateNotice';
 import { BrowserBleBridgeSettings } from './BrowserBleBridgeSettings';
 import { isTimerCustomCube, hasTrainingSolution, timerSupportsStageSolver } from '@cuberoot/shared/timer';
 import { isBluetoothSelectionCancelled } from '@cuberoot/shared/user-error';
-import { AppearanceBackground, AppAppearanceSettings, runViewTransition, applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences } from './appearance';
+import { AppearanceBackground } from './AppearanceBackground';
+import { applyAppearancePreferences } from './appearance-apply';
+import { persistAppearancePreferences, readAppearancePreferences } from './appearance-storage';
+import { runViewTransition } from './view-transition';
 import { forwardWaterGesture, waterGesture, waterGestureEvent } from './scenes/water-gesture';
 import { resolveAppearanceScheme, type AppearancePreferences } from '@cuberoot/shared/appearance';
-import { cubingAnnouncementLink } from '@cuberoot/shared/notification-push';
+import { competitionPushLink, cubingAnnouncementLink } from '@cuberoot/shared/notification-push';
 import { NotificationOpenQueue, resolveInboxHomework } from './notification-navigation';
 import { TimerResultsSessionBar } from '@cuberoot/timer-ui';
 import { AutoRecapDismissGesture } from '@cuberoot/shared/timer/reconstruct/recap';
@@ -25,7 +28,6 @@ import { encodeGyroTrack, GyroRecorder } from '@cuberoot/shared/smart-cube/gyro-
 import { capturedCubeSampler } from '@cuberoot/timer-ui/video/captured-cube-replay';
 import { identity as reviewIdentity, videoRenderRotation, multiply as composeReviewRotation } from '@cuberoot/timer-ui/video/cube-replay-motion';
 import { ReviewCubeCapture } from '@cuberoot/timer-ui/video/review-cube';
-import { InstalledTimerVideoReview } from './InstalledTimerVideoReview';
 import { InstalledWcaScrambleSource } from './InstalledWcaScrambleSource';
 import { InstalledBleHost, installedBleRequestPort } from './installed-ble-host';
 import { pickInstalledBleDevice, type InstalledBlePicker } from './installed-ble-picker';
@@ -38,8 +40,8 @@ import type { TimerSeedRequest } from '@cuberoot/shared/timer/seeded/generate';
 import { nextSeededScramble } from './data/sync-seed';
 import { useTimerSync, mergeTimerEntries, TimerTrainerSubsetModal, TimerSyncSeedSettings, TimerRankSettings, TimerBackupSettings, TimerImportSettings, timerUndoCopy, TimerReanalyzeSettings, TimerReplayImportModal } from '@cuberoot/timer-ui';
 import { readTimerReplay, createTimerReplayShare } from '@cuberoot/shared/timer/replay-client';
-import { TimerStatisticsWorkspace, timerStatsPanelLabels } from '@cuberoot/timer-ui';
-import { TimerHistoryWorkspace, TimerStatsModal, type TimerHistoryWorkspaceHandle } from '@cuberoot/timer-ui';
+import { timerStatsPanelLabels } from '@cuberoot/timer-ui';
+import type { TimerHistoryWorkspaceHandle } from '@cuberoot/timer-ui/history-workspace';
 import { createInstalledBattleScrambleProvider } from './data/local-battle-scramble';
 import { buildLocalBattleCsv } from '@cuberoot/shared/timer';
 import { TimerBattleSourceSettings } from '@cuberoot/timer-ui';
@@ -64,7 +66,7 @@ import { timerHidesRunningUi } from '@cuberoot/shared/timer';
 import { startWatchTimerSync } from './watch-timer-sync';
 import type { TimerRecoveryAction } from '@cuberoot/timer-ui/timer-storage';
 import type { TimerSettingsUpdate } from './data/timer-repository';
-import { TimerKeymapSettings, useTimerRound, TimerGoalSettings, TimerRoundSettings, TimerGoalProgress, TimerRoundPanel, TimerTargetTime, useTimerTargetFeedback } from '@cuberoot/timer-ui';
+import { TimerKeymapSettings, useTimerRound, TimerGoalSettings, TimerRoundSettings, TimerGoalProgress, TimerRoundPanel, useTimerTargetFeedback } from '@cuberoot/timer-ui';
 import { normalizeTimerTrainingSettings, timerSupportsTrainingTiming } from '@cuberoot/shared/timer';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
@@ -102,6 +104,7 @@ import {
   decodeMobileEmbedOpenSettings,
   mobileEmbedAppearanceMessage,
   decodeMobileEmbedWebSessionResult,
+  MOBILE_EMBED_APPLE_STORE_FRAME_NAMES,
   MOBILE_EMBED_FRAME_NAMES,
   MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES,
   mobileEmbedAuthClearMessage,
@@ -120,7 +123,7 @@ import { authErrorText } from './auth/account-errors';
 import { openInstalledAccountManagement } from './auth/account-management';
 import { sessionAvatarUrl } from '@cuberoot/shared/account-avatar';
 import { useSignOutConfirmation } from './auth/useSignOutConfirmation';
-import { AccountBack, AccountHome, type AccountPage } from './auth/AccountHome';
+import { AccountBack, type AccountPage } from './auth/account-back';
 import { decodeWebMembershipRequest } from '@cuberoot/shared/mobile-embed';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
@@ -282,7 +285,6 @@ import {
   useHostViewportLayout,
   TimerSoloAppearanceSections,
   TimerSoloResultSettings,
-  TimerSettingsPanel,
   TimerTimingSettingsSections,
   TimerWcaSourceConfig,
   TimerWcaDifficultyConfig,
@@ -314,7 +316,6 @@ import {
 import {
   ChevronRight,
   Video,
-  Search,
   UserRound,
   WifiOff,
   X,
@@ -385,6 +386,7 @@ import {
   mobileApiUrl,
 } from './data/wca-source-adapter';
 import { useTimerController } from './hooks/use-timer-controller';
+import { LiveTimerDigits, LiveTimerTargetTime } from './TimerLiveReadout';
 import type { BattleSmartCubeHandlers } from './BattleModes';
 import type { PracticeExternalInputHandlers } from './InstalledPractice';
 import {
@@ -432,6 +434,13 @@ function installedBackgroundAsset(name: string): string {
 }
 
 const InstalledPractice = lazy(() => import('./InstalledPractice'));
+const InstalledTimerVideoReview = lazy(() => import('./InstalledTimerVideoReview').then(m => ({ default: m.InstalledTimerVideoReview })));
+const AppAppearanceSettings = lazy(() => import('./AppAppearanceSettings').then(m => ({ default: m.AppAppearanceSettings })));
+const AccountHome = lazy(() => import('./auth/AccountHome').then(m => ({ default: m.AccountHome })));
+const TimerHistoryWorkspace = lazy(() => import('@cuberoot/timer-ui/history-workspace').then(m => ({ default: m.TimerHistoryWorkspace })));
+const TimerStatisticsWorkspace = lazy(() => import('@cuberoot/timer-ui/statistics-workspace').then(m => ({ default: m.TimerStatisticsWorkspace })));
+const TimerStatsModal = lazy(() => import('@cuberoot/timer-ui/workspace').then(m => ({ default: m.TimerStatsModal })));
+const TimerSettingsPanel = lazy(() => import('@cuberoot/timer-ui/settings-panel').then(m => ({ default: m.TimerSettingsPanel })));
 const LocalBattleMode = lazy(() => import('./InstalledLocalBattleMode').then(m => ({ default: m.InstalledLocalBattleMode })));
 const NetBattleMode = lazy(() => import('./BattleModes').then(m => ({ default: m.NetBattleMode })));
 const ReconstructModal = lazy(() => import('@cuberoot/timer-ui/reconstruct-modal'));
@@ -440,20 +449,22 @@ const ReconstructReport = lazy(() => import('@cuberoot/timer-ui/reconstruct-repo
 const InstalledReconLineDiagrams = lazy(() => import('./InstalledReconLineDiagrams'));
 const StageSolverDialog = lazy(() => import('./StageSolverDialog'));
 const SolveRecap = lazy(() => import('@cuberoot/timer-ui/solve-recap'));
-const MOBILE_EMBED_SURFACES = ['tools', 'account', 'competition'] as const;
+const MOBILE_EMBED_SURFACES = ['tools', 'chat', 'account', 'competition'] as const;
+const PUBLIC_WEB_SURFACES = ['tools', 'chat', 'competition'] as const;
 type WebSurface = typeof MOBILE_EMBED_SURFACES[number];
-function otherPublicTab(tab: 'tools' | 'competition') {
-  return tab === 'tools' ? 'competition' : 'tools';
+type PublicWebSurface = typeof PUBLIC_WEB_SURFACES[number];
+function otherPublicTabs(tab: PublicWebSurface): PublicWebSurface[] {
+  return PUBLIC_WEB_SURFACES.filter(surface => surface !== tab);
 }
-// Competitions use the existing public-page bridge, including on older sites.
+// Chat and competitions share the public-page bridge, including on older sites.
 // Identify each document by its WindowProxy, never by a claimed tab alone.
 function bridgeSurface(surface: WebSurface): MobileEmbedSurface {
-  return surface === 'competition' ? 'tools' : surface;
+  return surface === 'account' ? 'account' : 'tools';
 }
 
 function isEmbeddedHomeRoute(surface: WebSurface, pathname: string) {
   const path = pathname.replace(/^\/(?:en|zh)(?=\/|$)/, '').replace(/\/$/, '') || '/';
-  return path === (surface === 'tools' ? '/' : '/account');
+  return path === (surface === 'tools' ? '/' : surface === 'chat' ? '/chat' : '/account');
 }
 const MOBILE_EMBED_INIT_RETRY_MS = 400;
 const MOBILE_EMBED_INIT_RETRIES = 25;
@@ -485,8 +496,8 @@ function installedAppearance(value: AppearancePreferences): AppearancePreference
   };
 }
 
-type AppView = 'timer' | 'tools' | 'account' | 'competition' | 'history' | 'settings' | 'appearance';
-type PrimaryView = Extract<AppView, 'timer' | 'tools' | 'account' | 'competition'>;
+type AppView = 'timer' | 'tools' | 'chat' | 'account' | 'competition' | 'history' | 'settings' | 'appearance';
+type PrimaryView = Extract<AppView, 'timer' | 'tools' | 'chat' | 'account' | 'competition'>;
 type ConnectionState = 'checking' | 'offline' | 'online';
 type WebSurfaceStatus = 'loading' | 'ready' | 'error';
 type PublicPage = false | 'preloaded' | 'visited';
@@ -520,7 +531,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const webSurfaceOrigin = useCallback((surface: WebSurface) => (
     surface === 'account' ? accountWebOrigin : SITE_ORIGIN
   ), [accountWebOrigin]);
-  const communityAvailability = useInstalledCommunityAvailability(host.generativeAiDisabled === true, SITE_ORIGIN);
+  const communityRestricted = Boolean(host.communityRestricted || host.generativeAiDisabled);
+  const communityAvailability = useInstalledCommunityAvailability(communityRestricted, SITE_ORIGIN);
   const communityAvailable = communityAvailability === true;
   const communityAvailableRef = useRef(communityAvailable);
   communityAvailableRef.current = communityAvailable;
@@ -638,7 +650,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     ));
     return () => animations.forEach(animation => animation.cancel());
   }, [accountScreen]);
-  const activePrimaryTab: PrimaryView = selectedView === 'tools' || selectedView === 'account' || selectedView === 'competition' ? selectedView : 'timer';
+  const activePrimaryTab: PrimaryView = selectedView === 'tools' || selectedView === 'chat' || selectedView === 'account' || selectedView === 'competition' ? selectedView : 'timer';
   const [settingsCategory, setSettingsCategory] = useState<TimerSettingCategoryId>('timer');
   const [timerMode, setTimerMode] = useState<TimerPlayersValue>(1);
   useEffect(() => {
@@ -685,22 +697,35 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     battleOverlayCloseRef.current = close;
   }, []);
   const [openedWebViews, setOpenedWebViews] = useState<{
-    tools: PublicPage; competition: PublicPage; account: boolean; preloadSuspended: boolean;
-  }>({ tools: false, account: false, competition: false, preloadSuspended: false });
+    tools: PublicPage; chat: PublicPage; competition: PublicPage; account: boolean; preloadSuspended: boolean;
+  }>({ tools: false, chat: false, account: false, competition: false, preloadSuspended: false });
   const [toolsEntryRoute, setToolsEntryRoute] = useState<string | null>(null);
+  const [competitionEntryRoute, setCompetitionEntryRoute] = useState<string | null>(null);
+  const competitionEntryRouteRef = useRef(competitionEntryRoute);
+  competitionEntryRouteRef.current = competitionEntryRoute;
+  const toolsEntryRouteRef = useRef(toolsEntryRoute);
+  toolsEntryRouteRef.current = toolsEntryRoute;
+  // Set once the Tools frame left its entry page, so only a real return to home drops the entry.
+  const toolsEntrySeenRef = useRef(false);
+  const toolsEntryAdoptRef = useRef<string | null>(null);
+  // Entry URL still set as the frame's src after the entry route was dropped.
+  const toolsAdoptedSrcRef = useRef<string | null>(null);
   const [webSurfaceStatus, setWebSurfaceStatus] = useState<Record<WebSurface, WebSurfaceStatus>>({
     account: 'loading',
     tools: 'loading',
+    chat: 'loading',
     competition: 'loading',
   });
   const [webSurfaceRevision, setWebSurfaceRevision] = useState<Record<WebSurface, number>>({
     account: 0,
     tools: 0,
+    chat: 0,
     competition: 0,
   });
   const [webSurfaceReloadUrl, setWebSurfaceReloadUrl] = useState<Record<WebSurface, string | null>>({
     account: null,
     tools: null,
+    chat: null,
     competition: null,
   });
   const [viewportHeight, setViewportHeight] = useState(visibleViewportHeight);
@@ -717,18 +742,23 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     if (searchOverlayOpen) setSearchOverlayMounted(true);
   }, [searchOverlayOpen]);
   const [toolsSearchOpen, setToolsSearchOpen] = useState(false);
+  const searchOverlayOpenRef = useRef(searchOverlayOpen);
+  searchOverlayOpenRef.current = searchOverlayOpen;
+  const toolsSearchOpenRef = useRef(toolsSearchOpen);
+  toolsSearchOpenRef.current = toolsSearchOpen;
   const [dockedKeyboardTop, setDockedKeyboardTop] = useState<number | null>(null);
   const [searchViewportTop, setSearchViewportTop] = useState(0);
   const floatingNavigation = Boolean(host.floatingNavigation || host.primaryNavigation);
   const labeledCapsule = host.floatingNavigation === 'labeled';
   const showNavigationLabels = labeledCapsule || (wideLayout && !floatingNavigation && !sideNavigation);
-  const [webChrome, setWebChrome] = useState({ tools: false, account: false, competition: false });
-  const [nativeTopBars, setNativeTopBars] = useState({ tools: false, account: false, competition: false });
+  const [webChrome, setWebChrome] = useState({ tools: false, chat: false, account: false, competition: false });
+  const [nativeTopBars, setNativeTopBars] = useState({ tools: false, chat: false, account: false, competition: false });
   const nativeTopBar = hostViewport?.hinge ? undefined : hostViewport?.topBar;
   const embeddedTopBar = floatingNavigation && nativeTopBar && hostViewport && nativeTopBar.width >= 400
     && hostViewport.content.width <= 767
     ? {
       offset: nativeTopBar.y,
+      depth: Math.max(0, hostViewport.content.y - nativeTopBar.y),
       left: Math.max(0, nativeTopBar.x - hostViewport.content.x),
       right: Math.max(0, hostViewport.content.x + hostViewport.content.width - nativeTopBar.x - nativeTopBar.width),
     }
@@ -797,39 +827,44 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const webFrameRefs = useRef<Record<WebSurface, HTMLIFrameElement | null>>({
     account: null,
     tools: null,
+    chat: null,
     competition: null,
   });
   const webLastHrefRef = useRef<Record<WebSurface, string>>({
     account: accountWebOrigin,
     tools: SITE_ORIGIN,
+    chat: SITE_ORIGIN,
     competition: '',
   });
   const webHandshakeRetryRef = useRef<Record<WebSurface, (() => void) | null>>({
     account: null,
     tools: null,
+    chat: null,
     competition: null,
   });
   const webSurfaceLoadedRef = useRef<Record<WebSurface, boolean>>({
     account: false,
     tools: false,
+    chat: false,
     competition: false,
   });
   const previousConnectionRef = useRef<ConnectionState>('checking');
-  const webDepthRef = useRef<Record<WebSurface, number>>({ account: 0, tools: 0, competition: 0 });
+  const webDepthRef = useRef<Record<WebSurface, number>>({ account: 0, tools: 0, chat: 0, competition: 0 });
   // Each embedded frame owns its own depth. Use opaque visit IDs for native previews.
   const previewVisits = useRef<Record<WebSurface, Map<number, { href: string; key: string }>>>({
-    tools: new Map(), account: new Map(), competition: new Map(),
+    tools: new Map(), chat: new Map(), account: new Map(), competition: new Map(),
   });
   const nextPreviewVisit = useRef(0);
   const toolsHomeNavigation = useRef(false);
   const [webPreview, setWebPreview] = useState<Record<WebSurface, { page: string; parent: string | null } | null>>({
-    tools: null, account: null, competition: null,
+    tools: null, chat: null, account: null, competition: null,
   });
   // The site's in-document back stack starts over after a full frame refresh.
   const desktopPublicHistory = useRef<Record<'tools' | 'competition', string[]>>({ tools: [], competition: [] });
   const webBridgeReadyRef = useRef<Record<WebSurface, boolean>>({
     account: false,
     tools: false,
+    chat: false,
     competition: false,
   });
   const accountManagementRequestRef = useRef<AbortController | null>(null);
@@ -943,6 +978,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const toolsWebUrl = installedWebEntryUrl(toolsEntryRoute
     ? siteRouteUrl(language, toolsEntryRoute)
     : siteUrl(language), language);
+  const toolsWebUrlRef = useRef(toolsWebUrl);
+  toolsWebUrlRef.current = toolsWebUrl;
+  const toolsHomeWebUrl = installedWebEntryUrl(siteUrl(language), language);
+  const toolsHomeWebUrlRef = useRef(toolsHomeWebUrl);
+  toolsHomeWebUrlRef.current = toolsHomeWebUrl;
+  const chatWebUrl = installedWebEntryUrl(siteRouteUrl(language, '/chat'), language);
   const accountEntryLocale = accountFrameLocale ?? language;
   const accountEntryUrl = useCallback((page: AccountDetailPage) => {
     const route = page === 'competition-announcements' ? '/notifications?settings=competition'
@@ -957,28 +998,28 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const competitionScope = `${competitionOwner}/${language}`;
   const competitionFrameKey = `${competitionScope}/${webSurfaceRevision.competition}`;
   const competitionEntry = useCompetitionEntry(
-    view === 'competition',
+    view === 'competition' && !competitionEntryRoute,
     connection === 'online',
     competitionOwner,
     competitionWcaId,
     webSurfaceRevision.competition,
-    openedWebViews.competition && !auth.loading,
+    openedWebViews.competition && !auth.loading && !competitionEntryRoute,
   );
   const [competitionAnchor, setCompetitionAnchor] = useState<{ key: string; path: string } | null>(null);
   const anchoredCompetitionPath = competitionAnchor?.key === competitionFrameKey
     ? competitionAnchor.path
     : null;
-  const resolvedCompetitionPath = resolveCompetitionEntryPath({
+  const resolvedCompetitionPath = competitionEntryRoute || resolveCompetitionEntryPath({
     currentPath: anchoredCompetitionPath,
     nextPath: competitionEntry,
     visited: openedWebViews.competition === 'visited',
     active: view === 'competition',
   });
   useLayoutEffect(() => {
-    if (!resolvedCompetitionPath) return;
+    if (!resolvedCompetitionPath || competitionEntryRoute) return;
     if (competitionAnchor?.key === competitionFrameKey && competitionAnchor.path === resolvedCompetitionPath) return;
     setCompetitionAnchor({ key: competitionFrameKey, path: resolvedCompetitionPath });
-  }, [competitionAnchor, competitionFrameKey, resolvedCompetitionPath]);
+  }, [competitionAnchor, competitionEntryRoute, competitionFrameKey, resolvedCompetitionPath]);
   const competitionDocumentKey = competitionEntryId(resolvedCompetitionPath || COMPETITION_CENTER) ?? '';
   const competitionWebUrl = installedWebEntryUrl(
     siteRouteUrl(language, resolvedCompetitionPath || COMPETITION_CENTER),
@@ -2190,7 +2231,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     webHandshakeRetryRef.current[surface] = null;
   }, []);
 
-  const toolsUid = auth.loading || auth.busy || auth.accountReadError || (auth.session && view !== 'tools' && view !== 'competition')
+  const toolsUid = auth.loading || auth.busy || auth.accountReadError
+    || (auth.session && view !== 'tools' && view !== 'chat' && view !== 'competition')
     ? undefined : auth.session?.user.uid ?? null;
   const toolsHandoff = useRef<{ id: string; frame: Window; uid: number } | null>(null);
   const [webSessionGuard] = useState(() => createWebSessionGuard(MOBILE_EMBED_WEB_SESSION_ACK_TIMEOUT_MS));
@@ -2225,8 +2267,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   // A background competition lookup can change its URL mid-handoff in Tools.
   // Broadcast updated capabilities without cancelling an unrelated request.
-  const publicEntry = view === 'competition' ? competitionFrameKey : view === 'tools' ? toolsWebUrl : null;
-  const publicRevision = view === 'tools' || view === 'competition' ? webSurfaceRevision[view] : null;
+  const publicEntry = view === 'competition' ? competitionFrameKey : view === 'chat' ? chatWebUrl : view === 'tools' ? toolsWebUrl : null;
+  const publicRevision = view === 'tools' || view === 'chat' || view === 'competition' ? webSurfaceRevision[view] : null;
   const resetPublicHandoff = useCallback(() => {
     webSessionGuard.reset();
     toolsHandoff.current = null;
@@ -2239,8 +2281,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   useEffect(() => {
     postWebSurfaceInit('tools');
+    postWebSurfaceInit('chat');
     postWebSurfaceInit('competition');
-  }, [postWebSurfaceInit, webSurfaceRevision.tools, webSurfaceRevision.competition, toolsWebUrl, competitionFrameKey, competitionWebUrl]);
+  }, [postWebSurfaceInit, webSurfaceRevision.tools, webSurfaceRevision.chat, webSurfaceRevision.competition, toolsWebUrl, chatWebUrl, competitionFrameKey, competitionWebUrl]);
 
   const markWebSurfaceLoaded = useCallback((surface: WebSurface) => {
     webSurfaceLoadedRef.current[surface] = true;
@@ -2443,7 +2486,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       accountSyncedTokenRef.current = null;
       setAccountDetailsReady(false);
     }
-    const fallbackUrl = surface === 'competition' ? competitionWebUrl : surface === 'tools' ? toolsWebUrl : accountWebUrl;
+    const fallbackUrl = surface === 'competition' ? competitionWebUrl : surface === 'chat' ? chatWebUrl : surface === 'tools' ? toolsWebUrl : accountWebUrl;
     let nextUrl = webLastHrefRef.current[surface] || fallbackUrl;
     try {
       if (new URL(nextUrl).origin !== webSurfaceOrigin(surface)) nextUrl = fallbackUrl;
@@ -2453,7 +2496,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setWebSurfaceStatus((current) => ({ ...current, [surface]: 'loading' }));
     setWebSurfaceReloadUrl((current) => ({ ...current, [surface]: nextUrl }));
     setWebSurfaceRevision((current) => ({ ...current, [surface]: current[surface] + 1 }));
-  }, [accountWebUrl, clearAccountSyncTimeout, clearWebSurfaceHandshake, toolsWebUrl, competitionWebUrl, webSurfaceOrigin]);
+  }, [accountWebUrl, chatWebUrl, clearAccountSyncTimeout, clearWebSurfaceHandshake, toolsWebUrl, competitionWebUrl, webSurfaceOrigin]);
 
   // Retry a transient homepage load once, including failures during background preload.
   const toolsHomeRetryUsed = useRef(false);
@@ -2523,7 +2566,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (connection === 'online'
         && openedWebViews[surface]
         && webSurfaceStatus[surface] === 'loading'
-        && (surface === 'account' || !webHandshakeRetryRef.current[surface])
+        && !webHandshakeRetryRef.current[surface]
         && webFrameRefs.current[surface]) {
         beginWebSurfaceHandshake(surface);
       } else if (connection !== 'online') {
@@ -2547,11 +2590,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     connection,
     openedWebViews.account,
     openedWebViews.tools,
+    openedWebViews.chat,
     openedWebViews.competition,
     webSurfaceRevision.account,
     webSurfaceRevision.tools,
+    webSurfaceRevision.chat,
     webSurfaceStatus.account,
     webSurfaceStatus.tools,
+    webSurfaceStatus.chat,
     webSurfaceStatus.competition,
     webSurfaceRevision.competition,
   ]);
@@ -2569,6 +2615,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         beginWebSurfaceHandshake(surface);
         continue;
       }
+      setWebSurfaceReloadUrl((current) => current[surface] === undefined ? current : { ...current, [surface]: undefined });
       setWebSurfaceStatus((current) => ({ ...current, [surface]: 'loading' }));
       setWebSurfaceRevision((current) => ({ ...current, [surface]: current[surface] + 1 }));
     }
@@ -2577,6 +2624,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     connection,
     openedWebViews.account,
     openedWebViews.tools,
+    openedWebViews.chat,
     openedWebViews.competition,
   ]);
 
@@ -2611,6 +2659,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [competitionFrameKey, clearWebSurfaceHandshake]);
 
   useLayoutEffect(() => {
+    // The frame already shows Tools home. Only the stale entry route was dropped, so keep it mounted.
+    if (toolsEntryAdoptRef.current === toolsWebUrl) {
+      toolsEntryAdoptRef.current = null;
+      return;
+    }
+    toolsEntryAdoptRef.current = null;
+    toolsAdoptedSrcRef.current = null;
     clearWebSurfaceHandshake('tools');
     toolsHomeRetryUsed.current = false;
     webLastHrefRef.current.tools = toolsWebUrl;
@@ -2624,6 +2679,22 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       ? current
       : { ...current, tools: null });
   }, [clearWebSurfaceHandshake, toolsWebUrl]);
+
+  useLayoutEffect(() => {
+    clearWebSurfaceHandshake('chat');
+    webLastHrefRef.current.chat = chatWebUrl;
+    webDepthRef.current.chat = 0;
+    webBridgeReadyRef.current.chat = false;
+    webSurfaceLoadedRef.current.chat = false;
+    previewVisits.current.chat.clear();
+    setWebPreview(current => current.chat ? { ...current, chat: null } : current);
+    setWebSurfaceStatus((current) => current.chat === 'loading'
+      ? current
+      : { ...current, chat: 'loading' });
+    setWebSurfaceReloadUrl((current) => current.chat === null
+      ? current
+      : { ...current, chat: null });
+  }, [clearWebSurfaceHandshake, chatWebUrl]);
 
   useEffect(() => {
     if (restoredAccountUrlRef.current === accountWebUrl) {
@@ -2677,11 +2748,15 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     accountSyncTimeoutRef.current = window.setTimeout(() => {
       if (accountSyncInFlightRef.current?.requestId !== requestId) return;
       accountSyncTimeoutRef.current = null;
+      if (viewRef.current === 'account' && accountPageRef.current === 'notifications'
+        && inboxEntry.startsWith('/notifications?open=') && authSessionRef.current?.token === token
+        && recoverAccountHandoff()) return;
       setWebSurfaceStatus(current => ({ ...current, account: 'error' }));
       announce(copy.authError);
     }, MOBILE_EMBED_WEB_SESSION_ACK_TIMEOUT_MS);
     frame.postMessage(mobileEmbedWebSessionMessage(pending.ticket, requestId), accountWebOrigin);
-  }, [accountWebOrigin, announce, auth.issueWebSessionTicket, auth.session?.token, clearAccountSyncTimeout, connection, copy.authError]);
+  }, [accountWebOrigin, announce, auth.issueWebSessionTicket, auth.session?.token, clearAccountSyncTimeout, connection, copy.authError,
+    inboxEntry, recoverAccountHandoff]);
 
   useEffect(() => {
     if (toolsAuthStatus?.status !== 'loading') return;
@@ -2718,6 +2793,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       accountWebOrigin,
     );
     webFrameRefs.current.tools?.contentWindow?.postMessage(mobileEmbedAuthClearMessage(undefined, 'tools'), SITE_ORIGIN);
+    webFrameRefs.current.chat?.contentWindow?.postMessage(mobileEmbedAuthClearMessage(undefined, 'tools'), SITE_ORIGIN);
     webFrameRefs.current.competition?.contentWindow?.postMessage(mobileEmbedAuthClearMessage(undefined, 'tools'), SITE_ORIGIN);
     await auth.logout();
     navigateAccount('home');
@@ -2728,6 +2804,24 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   );
 
   const returnToolsToHomeRef = useRef<() => void>(() => undefined);
+
+  const returnCompetitionToHome = useCallback(() => {
+    setCompetitionEntryRoute(null);
+    webDepthRef.current.competition = 0;
+    clearWebSurfaceHandshake('competition');
+    webBridgeReadyRef.current.competition = false;
+    webSurfaceLoadedRef.current.competition = false;
+    webLastHrefRef.current.competition = '';
+    setWebSurfaceStatus(current => ({ ...current, competition: 'loading' }));
+    setWebSurfaceReloadUrl(current => ({ ...current, competition: null }));
+    setWebSurfaceRevision(current => ({ ...current, competition: current.competition + 1 }));
+  }, [clearWebSurfaceHandshake]);
+  const returnCompetitionToHomeRef = useRef(returnCompetitionToHome);
+  returnCompetitionToHomeRef.current = returnCompetitionToHome;
+  // Account switches and sign-out must not keep another owner's push entry.
+  useEffect(() => {
+    setCompetitionEntryRoute(null);
+  }, [competitionOwner]);
 
   const selectPrimaryView = useCallback((next: PrimaryView) => {
     if (practiceRunning.current || timingRunningRef.current
@@ -2744,7 +2838,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       setOnlineExercise(false);
       if (viewRef.current !== 'tools') returnToolsToHomeRef.current();
     }
-    if (next === 'tools' || next === 'competition') {
+    if (next === 'tools' || next === 'chat' || next === 'competition') {
       if (viewRef.current !== next && connection === 'online' && webSurfaceStatus[next] === 'error') {
         retryWebSurface(next);
       }
@@ -2777,8 +2871,32 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         } else {
           webFrameRefs.current.tools?.contentWindow?.postMessage(mobileEmbedScrollTopMessage('tools'), SITE_ORIGIN);
         }
+      } else if (next === 'chat') {
+        let onChatHome = false;
+        try {
+          onChatHome = isEmbeddedHomeRoute('chat', new URL(webLastHrefRef.current.chat || '/chat', SITE_ORIGIN).pathname);
+        } catch {
+          onChatHome = false;
+        }
+        if (webDepthRef.current.chat > 0 || !onChatHome) {
+          triggerHaptic('selection');
+          if (webDepthRef.current.chat === 1 && webBridgeReadyRef.current.chat) {
+            webFrameRefs.current.chat?.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
+          } else {
+            webDepthRef.current.chat = 0;
+            clearWebSurfaceHandshake('chat');
+            webBridgeReadyRef.current.chat = false;
+            webSurfaceLoadedRef.current.chat = false;
+            setWebSurfaceStatus(current => ({ ...current, chat: 'loading' }));
+            setWebSurfaceReloadUrl(current => ({ ...current, chat: null }));
+            setWebSurfaceRevision(current => ({ ...current, chat: current.chat + 1 }));
+          }
+        }
       } else if (next === 'competition') {
-        if (webDepthRef.current.competition > 0) {
+        if (competitionEntryRouteRef.current !== null) {
+          triggerHaptic('selection');
+          returnCompetitionToHome();
+        } else if (webDepthRef.current.competition > 0) {
           triggerHaptic('selection');
           if (webDepthRef.current.competition === 1 && webBridgeReadyRef.current.competition) {
             webFrameRefs.current.competition?.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
@@ -2802,8 +2920,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     triggerHaptic('selection');
     setView(next);
     return true;
-  }, [announce, clearWebSurfaceHandshake, connection, copy.finishAttemptFirst, navigateAccount, retryWebSurface, triggerHaptic,
-    webSurfaceStatus.tools, webSurfaceStatus.competition]);
+  }, [announce, clearWebSurfaceHandshake, connection, copy.finishAttemptFirst, navigateAccount, retryWebSurface, returnCompetitionToHome, triggerHaptic,
+    webSurfaceStatus.tools, webSurfaceStatus.chat, webSurfaceStatus.competition]);
 
   const openAppAppearance = useCallback(() => {
     if (timingRunningRef.current || battleModeActiveRef.current || timerContextMutationBusyRef.current) {
@@ -2836,9 +2954,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       announce(copy.actionFailed);
       return;
     }
-    if (destination.pathname.replace(/^\/(en|zh)(?=\/|$)/, '').replace(/\/$/, '') === '/timer'
-      && !destination.search && !destination.hash) {
+    const normalizedPath = destination.pathname.replace(/^\/(en|zh)(?=\/|$)/, '').replace(/\/$/, '');
+    if (normalizedPath === '/timer' && !destination.search && !destination.hash) {
       selectPrimaryView('timer');
+      return;
+    }
+    if (normalizedPath === '/chat' && !destination.search && !destination.hash) {
+      selectPrimaryView('chat');
       return;
     }
     if (exercise) {
@@ -2851,8 +2973,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const path = destination.pathname.replace(/^\/(en|zh)(?=\/|$)/, '') || '/';
     const entry = path + destination.search + destination.hash;
     const href = installedWebEntryUrl(siteRouteUrl(language, entry), language);
+    toolsEntrySeenRef.current = false;
+    toolsEntryAdoptRef.current = null;
+    const staleSrc = toolsAdoptedSrcRef.current;
+    toolsAdoptedSrcRef.current = null;
     setToolsEntryRoute(entry);
-    if (href === toolsWebUrl && webLastHrefRef.current.tools !== href) {
+    if ((href === toolsWebUrl && webLastHrefRef.current.tools !== href) || href === staleSrc) {
       webDepthRef.current.tools = 0;
       setWebSurfaceReloadUrl(current => ({ ...current, tools: null }));
       setWebSurfaceRevision(current => ({ ...current, tools: current.tools + 1 }));
@@ -2947,8 +3073,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const accountFrame = webFrameRefs.current.account;
-      const publicTab = event.source && event.source === webFrameRefs.current.competition?.contentWindow
-        ? 'competition' : 'tools';
+      const publicTab: PublicWebSurface = PUBLIC_WEB_SURFACES.find(surface =>
+        event.source && event.source === webFrameRefs.current[surface]?.contentWindow) ?? 'tools';
       const toolsFrame = webFrameRefs.current[publicTab]?.contentWindow;
       const localSurface = (wire: MobileEmbedSurface): WebSurface => wire === 'tools' ? publicTab : wire;
       const accountSource = event.origin === accountWebOrigin && Boolean(accountFrame?.contentWindow && event.source === accountFrame.contentWindow);
@@ -3168,6 +3294,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         if (!frame || event.source !== frame.contentWindow || viewRef.current !== targetSurface) return;
         if (connection !== 'online') {
           announce(copy.offline);
+          // Let the page drop its spinner instead of waiting for a reload that cannot happen.
+          (event.source as Window).postMessage({ type: 'cuberoot:mobile:pull-refresh-done', surface: pullRefresh.surface },
+            webSurfaceOrigin(targetSurface));
           return;
         }
         if (targetSurface === 'competition' && webDepthRef.current.competition === 0) {
@@ -3228,14 +3357,15 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           // Older sites in a cookie-restricted WebView can invalidate a
           // sibling during restore. Drop speculative work only. A visited tab
           // owns its navigation stack, unsaved input and scroll position.
-          const sibling = otherPublicTab(publicTab);
-          if (decision === 'recover' && openedWebViews[sibling] === 'preloaded' && webFrameRefs.current[sibling]) {
-            clearWebSurfaceHandshake(sibling);
-            webBridgeReadyRef.current[sibling] = false;
-            webSurfaceLoadedRef.current[sibling] = false;
-            setWebSurfaceStatus(current => ({ ...current, [sibling]: 'loading' }));
-            setOpenedWebViews(current => current[sibling] === 'preloaded'
-              ? { ...current, preloadSuspended: true, [sibling]: false } : current);
+          for (const sibling of otherPublicTabs(publicTab)) {
+            if (decision === 'recover' && openedWebViews[sibling] === 'preloaded' && webFrameRefs.current[sibling]) {
+              clearWebSurfaceHandshake(sibling);
+              webBridgeReadyRef.current[sibling] = false;
+              webSurfaceLoadedRef.current[sibling] = false;
+              setWebSurfaceStatus(current => ({ ...current, [sibling]: 'loading' }));
+              setOpenedWebViews(current => current[sibling] === 'preloaded'
+                ? { ...current, preloadSuspended: true, [sibling]: false } : current);
+            }
           }
           toolsHandoff.current = pending;
           setToolsAuthStatus({ requestId: pending.id, status: 'loading' });
@@ -3266,6 +3396,18 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         }
       }
       webLastHrefRef.current[navigation.surface] = navigation.href;
+      if (navigation.surface === 'tools' && toolsEntryRouteRef.current !== null) {
+        if (!isEmbeddedHomeRoute('tools', destination.pathname)) toolsEntrySeenRef.current = true;
+        else if (toolsEntrySeenRef.current && navigation.depth === 0) {
+          // The frame is back on home through history. Drop the entry without remounting it.
+          toolsEntrySeenRef.current = false;
+          toolsEntryAdoptRef.current = toolsHomeWebUrlRef.current;
+          const mountedUrl = toolsWebUrlRef.current;
+          toolsAdoptedSrcRef.current = mountedUrl;
+          setWebSurfaceReloadUrl(current => current.tools ? current : { ...current, tools: mountedUrl });
+          setToolsEntryRoute(null);
+        }
+      }
       if (navigation.surface === 'tools') toolsHomeNavigation.current = navigation.toolsHomeNavigation === true;
       if (host.listenDesktopNavigation && (navigation.surface === 'tools' || navigation.surface === 'competition')) {
         const history = desktopPublicHistory.current[navigation.surface];
@@ -3295,7 +3437,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
             : visit?.href === href ? visit.key : `web/${++nextPreviewVisit.current}`;
           visits.set(depth, { href, key });
           const parent = depth > 0 ? visits.get(depth - 1)?.key ?? null
-            : surface === 'account' ? 'account/home' : home || surface === 'competition' ? null : 'tools/home';
+            : surface === 'account' ? 'account/home' : home || surface === 'competition' || surface === 'chat' ? null : 'tools/home';
           setWebPreview(current => ({ ...current, [surface]: { page: key, parent } }));
         }
       }
@@ -3316,6 +3458,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     openToolsRoute,
     connection,
     openedWebViews.tools,
+    openedWebViews.chat,
     openedWebViews.competition,
     clearWebSurfaceHandshake,
     openAccountLink,
@@ -3392,14 +3535,16 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const timerPage = practice ? 'timer/practice' : timerMode === 1 ? 'timer' : `timer/${timerMode}`;
   const baseView = view === 'appearance' ? appearanceReturnRef.current : view;
   const basePreview = baseView === 'account' ? accountPreview : baseView === 'tools' ? toolsPreview
+    : baseView === 'chat' ? webPreview.chat ?? { page: 'chat', parent: null }
     : baseView === 'competition' ? webPreview.competition ?? { page: 'competition', parent: null }
     : baseView === 'timer' ? { page: timerPage, parent: practice ? 'timer' : timerMode === 1 || battleModeActive ? null : 'timer' }
     : { page: baseView, parent: timerPage };
   const modal = openOverlay ?? (trainerSubsetOpen || (statsOpen && 'stats') || (replayBlocking && 'replay')
-    || (manualEntryOpen && 'manual') || (historyModalOpen && 'history-dialog') || (layoutEditing && 'layout'));
+    || (manualEntryOpen && 'manual') || (historyModalOpen && 'history-dialog') || (layoutEditing && 'layout')
+    || ((searchOverlayOpen || toolsSearchOpen) && 'search'));
   const previewPage = view === 'appearance' ? 'appearance' : modal ? `${basePreview.page}/${modal}` : basePreview.page;
   const previewParent = view === 'appearance' || modal ? basePreview.page : basePreview.parent;
-  const systemPreviewParent = !modal && (((view === 'tools' || view === 'competition') && webDepthRef.current[view] === 0)
+  const systemPreviewParent = !modal && (((view === 'tools' || view === 'chat' || view === 'competition') && webDepthRef.current[view] === 0)
     || (view === 'account' && accountPage === 'home')) ? 'timer' : previewParent;
   const previewScope = String(auth.session?.user.uid ?? 'guest') + '/' + language;
   const cacheable = !(view === 'account' && (accountPage === 'sign-in' || accountPage === 'recover-password'));
@@ -3416,6 +3561,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (!active) return;
       if (confirmControllerRef.current.dismiss()) return;
       if (toolsBlePickerRef.current) { toolsBlePickerRef.current.cancel(); return; }
+      // Back closes search first; never leave to Timer or exit the app from it.
+      if (searchOverlayOpenRef.current || toolsSearchOpenRef.current) {
+        setSearchOverlayOpen(false);
+        setToolsSearchOpen(false);
+        return;
+      }
       const current = viewRef.current;
       if (current === 'account' && accountPageRef.current !== 'home' && webDepthRef.current.account === 0) {
         if (accountPageRef.current === 'sign-in' && accountChoiceBackRef.current) {
@@ -3467,7 +3618,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         overlayOpen: openOverlayRef.current !== null || solverBlockingRef.current,
         phase: timerPhaseRef.current,
         view: current,
-        webDepth: current === 'tools' || current === 'competition' || current === 'account'
+        webDepth: current === 'tools' || current === 'chat' || current === 'competition' || current === 'account'
           ? (webBridgeReadyRef.current[current] ? webDepthRef.current[current] : 0)
           : 0,
       });
@@ -3507,10 +3658,21 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         return;
       }
       if (action === 'close-subview') {
+        // Android Back from a Tools or Competition deep link returns to that tab's home before leaving to Timer.
+        if (source === undefined && current === 'tools' && !webDepthRef.current.tools
+          && !isEmbeddedHomeRoute('tools', new URL(webLastHrefRef.current.tools || '/', SITE_ORIGIN).pathname)) {
+          returnToolsToHome();
+          return;
+        }
+        if (source === undefined && current === 'competition' && !webDepthRef.current.competition
+          && competitionEntryRouteRef.current !== null) {
+          returnCompetitionToHomeRef.current();
+          return;
+        }
         setView('timer');
         return;
       }
-      if (action === 'embedded-back' && (current === 'tools' || current === 'competition' || current === 'account')) {
+      if (action === 'embedded-back' && (current === 'tools' || current === 'chat' || current === 'competition' || current === 'account')) {
         webFrameRefs.current[current]?.contentWindow?.postMessage(
           mobileEmbedBackMessage(bridgeSurface(current)),
           webSurfaceOrigin(current),
@@ -3521,6 +3683,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         // Direct links can be the first document in Tools, with no iframe history.
         if (current === 'tools' && !isEmbeddedHomeRoute('tools', new URL(webLastHrefRef.current.tools || '/', SITE_ORIGIN).pathname)) {
           returnToolsToHome();
+        } else if (current === 'competition' && competitionEntryRouteRef.current !== null) {
+          returnCompetitionToHomeRef.current();
         }
         return;
       }
@@ -3532,8 +3696,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (dialog) return dialog;
       const shell = shellRef.current;
       if (!shell) return null;
-      if (current === 'competition') {
-        return webDepthRef.current.competition ? shell.querySelector('.web-surface:not([hidden])') : null;
+      if (searchOverlayOpenRef.current) return document.querySelector('.navigation-search-overlay:not([hidden])');
+      if (toolsSearchOpenRef.current) return shell.querySelector('.web-surface:not([hidden])');
+      if (current === 'competition' || current === 'chat') {
+        return webDepthRef.current[current] ? shell.querySelector('.web-surface:not([hidden])') : null;
       }
       if (current === 'tools') {
         const path = new URL(webLastHrefRef.current.tools || '/', SITE_ORIGIN).pathname;
@@ -3698,7 +3864,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       ? { startedAt: attemptStartedAtRef.current, event: attemptRef.current.event, scramble: attemptRef.current.scramble }
       : null, store?.settings.liveSolutionAnalysis ?? true);
   const [liveStageTarget, setLiveStageTarget] = useState<HTMLDivElement | null>(null);
-  const timerDisplayMsRef = useRef(0);
   const externalOperationRef = useRef(0);
   const [externalConnectAttempt, setExternalConnectAttempt] = useState<{kind: 'smart-timer' | 'stackmat'; promise: Promise<void>} | null>(null);
   const completeSolve = useCallback((result: SolveResult) => {
@@ -3876,7 +4041,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const token = auth.session?.token;
     const route = notificationOpens.take(auth.session?.user.uid,
       !auth.loading && !auth.busy && !auth.accountReadError && store !== null,
-      !['idle', 'stopped'].includes(timer.machine.phase) || battleModeActive || timerContextMutationBusyRef.current,
+      !['idle', 'stopped'].includes(timer.machine.phase) || battleModeActive || practiceRunning.current || timerContextMutationBusyRef.current,
       token && connection !== 'offline' ? {
         resolve: id => resolveInboxHomework(id, token),
         refresh: () => refreshNotificationOpen(n => n + 1),
@@ -3893,6 +4058,22 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       // (which would reset the account stack to its home screen).
       setView('account');
       navigateAccount('notifications', route);
+      return;
+    }
+    if (competitionPushLink(route)) {
+      cancelTimerArmRef.current();
+      setOpenOverlay(null);
+      setCompetitionEntryRoute(route);
+      clearWebSurfaceHandshake('competition');
+      webBridgeReadyRef.current.competition = false;
+      webSurfaceLoadedRef.current.competition = false;
+      webDepthRef.current.competition = 0;
+      webLastHrefRef.current.competition = '';
+      setWebSurfaceStatus(current => ({ ...current, competition: 'loading' }));
+      setWebSurfaceReloadUrl(current => ({ ...current, competition: null }));
+      setWebSurfaceRevision(current => ({ ...current, competition: current.competition + 1 }));
+      setOpenedWebViews(current => current.competition === 'visited' ? current : { ...current, competition: 'visited' });
+      setView('competition');
       return;
     }
     // Reuse Tools' real website surface and its back/auth bridge, including when
@@ -4444,25 +4625,44 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       && timerMetronomeActive(timer.machine.phase, !!store?.settings.metronomeOn));
   }, [metronome, store?.settings.metronomeOn, timer.machine.phase, timerMode]);
 
-  const displayMs = timer.machine.phase === 'running'
-    ? Math.max(0, timer.nowMs - (timer.machine.startedAtMs ?? timer.nowMs))
+  // Target overshoot transitions at most once per solve instead of re-rendering the root shell at 60/120 Hz.
+  const [targetOvershot, setTargetOvershot] = useState(false);
+  useEffect(() => {
+    if (timer.machine.phase !== 'running' || targetMs === null) {
+      setTargetOvershot(false);
+      return;
+    }
+    const startedAt = timer.machine.startedAtMs ?? performance.now();
+    const remaining = targetMs - (performance.now() - startedAt);
+    if (remaining <= 0) {
+      setTargetOvershot(true);
+      return;
+    }
+    setTargetOvershot(false);
+    const handle = window.setTimeout(() => setTargetOvershot(true), Math.ceil(remaining) + 1);
+    return () => window.clearTimeout(handle);
+  }, [timer.machine.phase, timer.machine.startedAtMs, targetMs]);
+  const feedbackDisplayMs = timer.machine.phase === 'running'
+    ? (targetOvershot && targetMs !== null ? targetMs + 1 : 0)
     : timer.machine.lastMs ?? 0;
-  timerDisplayMsRef.current = displayMs;
-  const targetFeedbackClass = useTimerTargetFeedback(timer.machine.phase, displayMs, targetMs);
-  const timerText = formatTimerTimingDisplay({
-    displayMs,
-    hideTime: hideRunningTime,
-    inspectionDisplayMs: timer.machine.phase === 'inspecting'
-      ? Math.max(0, timer.nowMs - (timer.machine.inspectionStartedAtMs ?? timer.nowMs))
-      : 0,
-    inspectionLimitSec: timer.machine.inspectionSec ?? 0,
-    trainingObservation: Boolean(timer.machine.trainingStartMode),
-    lastPenalty,
-    phase: timer.machine.phase,
-    precision: resultPrecision,
-    runningPrecision,
-    timingEnabled,
-  });
+  const targetFeedbackClass = useTimerTargetFeedback(timer.machine.phase, feedbackDisplayMs, targetMs);
+  const formatCurrentTimerText = () => {
+    const now = performance.now();
+    return formatTimerTimingDisplay({
+      displayMs: timer.getElapsedMs(now),
+      hideTime: hideRunningTime,
+      inspectionDisplayMs: timer.machine.phase === 'inspecting'
+        ? Math.max(0, now - (timer.machine.inspectionStartedAtMs ?? now))
+        : 0,
+      inspectionLimitSec: timer.machine.inspectionSec ?? 0,
+      trainingObservation: Boolean(timer.machine.trainingStartMode),
+      lastPenalty,
+      phase: timer.machine.phase,
+      precision: resultPrecision,
+      runningPrecision,
+      timingEnabled,
+    });
+  };
   let timerInstruction: string = timingEnabled ? copy.holdToArm : copy.nextScramble;
   const liveShareApiUrl = mobileApiUrl;
   const liveShare = useTimerLiveShare({ apiUrl: liveShareApiUrl, websocketUrl: liveShareApiUrl('/v1/timer/live-shares/socket').replace(/^http/, 'ws') }, {
@@ -5473,10 +5673,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           timer.reset();
           return;
         case 'mark-stage':
-          attemptSplitRecorder.markStage(command.stage, timerDisplayMsRef.current);
+          attemptSplitRecorder.markStage(command.stage, timer.getElapsedMs());
           return;
         case 'mark-bld-memo':
-          attemptSplitRecorder.markMemo(timerDisplayMsRef.current);
+          attemptSplitRecorder.markMemo(timer.getElapsedMs());
           return;
         case 'delete-last':
           deleteLastSolve();
@@ -5637,18 +5837,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }
   };
   const searchKeyboardVisible = toolsSearchExpanded && dockedKeyboardTop !== null;
-  useEffect(() => {
-    if (!toolsSearchExpanded || host.addDockedKeyboardListener) return;
-    const initial = visibleViewportHeight();
-    let contracted = false;
-    return observeVisibleViewportHeight(height => {
-      if (height < initial - 80) contracted = true;
-      if (contracted && height >= initial - 8) {
-        setToolsSearchOpen(false);
-        setSearchOverlayOpen(false);
-      }
-    });
-  }, [host, toolsSearchExpanded]);
+  // iOS tracks its docked keyboard natively. Elsewhere a lowered keyboard keeps
+  // the results open so they can be read; Back or the Search button closes them.
   const [accountInputViewport, setAccountInputViewport] = useState<number | null>(null);
   useEffect(() => {
     if (!signingIn || host.addDockedKeyboardListener) return;
@@ -5674,7 +5864,20 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   // Native search owns its keyboard even when the underlying page is the sign-in form.
   const accountKeyboardVisible = signingIn && nativeSearchQuery === null && (dockedKeyboardTop !== null
     || (accountInputViewport !== null && accountInputViewport - viewportHeight > 80));
-  const navigationInLayout = canShowNavigation && (!toolsSearchExpanded || nativeSearchQuery !== null) && !accountKeyboardVisible;
+  const [chatBaseViewport, setChatBaseViewport] = useState<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    if (view !== 'chat' || host.addDockedKeyboardListener) {
+      setChatBaseViewport(null);
+      return;
+    }
+    const width = window.innerWidth;
+    setChatBaseViewport(current => (!current || Math.abs(current.width - width) > 24 || viewportHeight > current.height)
+      ? { width, height: viewportHeight } : current);
+  }, [view, viewportHeight, host.addDockedKeyboardListener]);
+  const chatKeyboardVisible = view === 'chat' && (dockedKeyboardTop !== null
+    || (chatBaseViewport !== null && Math.abs(chatBaseViewport.width - window.innerWidth) <= 24
+      && chatBaseViewport.height - viewportHeight > 120));
+  const navigationInLayout = canShowNavigation && (!toolsSearchExpanded || nativeSearchQuery !== null) && !accountKeyboardVisible && !chatKeyboardVisible;
   const navigationInteractive = navigationInLayout && !videoReviewOpen;
   useLayoutEffect(() => {
     if (!toolsSearchExpanded || !host.addDockedKeyboardListener) {
@@ -5708,6 +5911,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setSearchOverlayOpen(false);
     setToolsSearchOpen(false);
   }, [view, canShowNavigation]);
+  searchOverlayOpenRef.current = searchOverlayOpen && canShowNavigation;
   const primaryDestination = activePrimaryTab;
   const keepNavigationCentered = host.floatingNavigation === 'draggable';
   const navHorizontalOffset = useTimerNavigationAvoidance(primaryNavRef,
@@ -5726,14 +5930,21 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     viewportHeight,
     viewportTop: searchViewportTop,
     searchRef: toolsSearchRef,
-    showSearch: navigationInLayout,
+    showSearch: false,
     searchExpanded: toolsSearchExpanded,
     dark: appearance ? resolveAppearanceScheme(appearance, systemDark) === 'dark' : systemDark,
   }, id => {
     if (!navigationInteractive) return;
     // Older UIKit hosts echo programmatic tab changes while the target is loading.
     // Treating this as a second tap would immediately discard the requested route.
-    if (id === primaryDestination && view === 'tools' && toolsEntryRoute && webSurfaceStatus.tools === 'loading') return;
+    // Protect the destination regardless of the push kind. Account documents
+    // also need a confirmed session before a native reselect can pop them.
+    if (id === primaryDestination && view === id && id !== 'timer' && connection !== 'offline') {
+      const pending = id === 'account'
+        ? isAccountDetailsPage(accountPage) && (!accountDetailsReady || accountSyncedTokenRef.current !== auth.session?.token)
+        : webSurfaceStatus[id] === 'loading';
+      if (pending && webSurfaceStatus[id] !== 'error') return;
+    }
     if (id === 'search') activateSiteSearch(true);
     else selectPrimaryView(id);
   });
@@ -5748,7 +5959,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const desktopCommand = useRef<(command: string) => void>(() => {});
   useLayoutEffect(() => {
     desktopCommand.current = command => {
-      if (command === 'timer' || command === 'tools' || command === 'account' || command === 'competition') {
+      if (command === 'timer' || command === 'tools' || command === 'chat' || command === 'account' || command === 'competition') {
         if (navigationInteractive) selectPrimaryView(command);
         return;
       }
@@ -5760,6 +5971,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         setToolsSearchOpen(false);
         setSearchOverlayOpen(false);
         toolsSearchRef.current?.focus();
+        return;
+      }
+      if (view === 'chat') {
+        if (command === 'refresh') retryWebSurface(view);
+        if (command === 'back' && webDepthRef.current[view] > 0) {
+          webFrameRefs.current[view]?.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
+        }
         return;
       }
       if (view !== 'tools' && view !== 'competition') return;
@@ -5796,7 +6014,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }).catch(() => undefined);
     const onMessage = (event: MessageEvent) => {
       const tab = viewRef.current;
-      if ((tab !== 'tools' && tab !== 'competition') || event.origin !== SITE_ORIGIN
+      if ((tab !== 'tools' && tab !== 'chat' && tab !== 'competition') || event.origin !== SITE_ORIGIN
         || event.source !== webFrameRefs.current[tab]?.contentWindow) return;
       if (event.data?.type === 'cuberoot:desktop:tools-input' && ['back', 'escape'].includes(event.data.command)) {
         desktopCommand.current(event.data.command);
@@ -5806,7 +6024,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (event.key === 'Escape' && !event.defaultPrevented) desktopCommand.current('escape');
     };
     const onMouse = (event: MouseEvent) => {
-      if (event.button === 3 && (viewRef.current === 'tools' || viewRef.current === 'competition')) {
+      if (event.button === 3 && (viewRef.current === 'tools' || viewRef.current === 'chat' || viewRef.current === 'competition')) {
         event.preventDefault();
         desktopCommand.current('back');
       }
@@ -5834,7 +6052,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       insetByHost: frameInsetByHost ? true : undefined,
       toolsSearch: { expanded: inlineSearchExpanded, keyboard: searchKeyboardVisible || undefined },
       top: embeddedTopBar?.left !== undefined && embeddedTopBar.right !== undefined
-        ? { left: embeddedTopBar.left, right: embeddedTopBar.right, offset: embeddedTopBar.offset } : undefined,
+        ? {
+          left: embeddedTopBar.left,
+          right: embeddedTopBar.right,
+          offset: embeddedTopBar.offset,
+          depth: embeddedTopBar.depth,
+        } : undefined,
       bottom: embeddedBottom,
     };
     for (const surface of MOBILE_EMBED_SURFACES) {
@@ -5842,7 +6065,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         postWebSurfaceInit(surface);
       }
     }
-  }, [floatingNavigation, frameInsetByHost, embeddedTopBar?.offset, embeddedTopBar?.left, embeddedTopBar?.right, embeddedBottom, inlineSearchExpanded, searchKeyboardVisible, postWebSurfaceInit]);
+  }, [floatingNavigation, frameInsetByHost, embeddedTopBar?.offset, embeddedTopBar?.depth, embeddedTopBar?.left, embeddedTopBar?.right, embeddedBottom, inlineSearchExpanded, searchKeyboardVisible, postWebSurfaceInit]);
 
   if (!store && !loadError) {
     return <main className="loading-screen">{loadingMark ?? <strong>{copy.title}</strong>}</main>;
@@ -5995,7 +6218,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const contentRect = hostViewport?.hinge && !foldPaneVisible
     ? singlePane(hostViewport.content, hostViewport.hinge, undefined, hostViewport.secondHinge)
     : hostViewport?.content;
-  const frameUsesTopBar = view === 'account' || ((view === 'tools' || view === 'competition') && (webChrome[view] || nativeTopBars[view]));
+  const frameUsesTopBar = view === 'account' || ((view === 'tools' || view === 'chat' || view === 'competition') && (webChrome[view] || nativeTopBars[view]));
   const webTop = embeddedTopBar && frameUsesTopBar ? nativeTopBar?.y : undefined;
   const hinge = hostViewport?.hinge;
   const solverAtTop = hasStageSolver && timerVisible && timerMode === 1 && (hinge
@@ -6004,22 +6227,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const solverBar = solverAtTop ? hostViewport?.topBar : undefined;
   // The system draws its status capsule over the scrolling surface. Only the first row is inset.
   const shellTop = webTop !== undefined ? 0 : solverBar?.y ?? contentRect?.y ?? 0;
-  const searchButton = navigationInLayout && (
-    <button type="button" className="tools-search-toggle" ref={toolsSearchRef}
-      data-site-surface="popover" data-native-navigation={nativeNavigation ? '' : undefined}
-      aria-label={host.primaryNavigation?.findOnPage && !sideNavigation ? copy.searchPrompt : copy.siteSearch} aria-expanded={toolsSearchExpanded} aria-hidden={nativeNavigation || !navigationInteractive || undefined}
-      inert={nativeNavigation || !navigationInteractive} data-no-timer data-timer-hide-while-running
-      style={floatingNavigation && sideNavigation && hostViewport?.bar ? {
-        left: hostViewport.bar.x,
-        top: Math.max(hostViewport.bar.y, Math.min(hostViewport.bar.y + hostViewport.bar.height, viewportHeight) - 256),
-        width: hostViewport.bar.width,
-        height: hostViewport.bar.width,
-      } : { '--app-nav-offset-x': `${navHorizontalOffset}px` } as CSSProperties}
-      onClick={() => activateSiteSearch(true)}>
-      <Search aria-hidden="true" />
-      <X aria-hidden="true" />
-    </button>
-  );
   const trackSearchViewport = toolsSearchExpanded && (searchKeyboardVisible || searchViewportTop > 0);
   const shellBottom = searchKeyboardVisible ? dockedKeyboardTop : viewportHeight;
   const shellHeight = contentRect ? Math.max(1, Math.min(contentRect.y + contentRect.height, shellBottom) - shellTop) : Math.max(1, shellBottom);
@@ -6102,7 +6309,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         </button>
       )}
       <TimerPrintController
-        currentResult={timerText}
+        currentResult={formatCurrentTimerText}
         currentScramble={formatScrambleForEvent(activeEvent, scramble)}
         currentScrambleSource={() => timerPrintScrambleSource(
           scrambleSource,
@@ -6132,7 +6339,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
 
 
-      {videoReviewOpen && <InstalledTimerVideoReview shareTransport={communityAvailable ? { token: () => activeAuthSession?.token,
+      {videoReviewOpen && <Suspense fallback={null}><InstalledTimerVideoReview shareTransport={communityAvailable ? { token: () => activeAuthSession?.token,
         apiUrl: mobileApiUrl, fetcher: fetch, copy: text => host.writeClipboardText(text), origin: SITE_ORIGIN } : undefined} onDialogVisibilityChange={setLocalReviewDialogVisible}
         cubeComparison={reviewCube && { capture: reviewCube, solveOpening: solveMobileSmartCubeAnchor, render: solve =>
           <Suspense fallback={null}><ReconstructReport key={solve.id} solve={solve} isZh={language === 'zh'} host={reconstructionHost} hideDate hideActions /></Suspense> }}
@@ -6167,14 +6374,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           }));
         } : undefined}
         language={language} appearance={appearance} processing={host.videoReviewProcessing} scramble={activeEvent === '333' || activeEvent === '333oh' ? scramble : ''} origin={host.videoReviewOrigin ?? SITE_ORIGIN}
-        onClose={() => setOpenOverlay(null)} onDismissChange={registerToolDismiss} />}
+        onClose={() => setOpenOverlay(null)} onDismissChange={registerToolDismiss} /></Suspense>}
       <TimerWorkspace className="view-container" soloLayout={store?.settings.soloLayout} active={timerMode === 1 && timerVisible}
         portraitSolver={Boolean(hostViewport?.flatFoldPortrait && portraitSolverOpen && hasStageSolver && timerVisible && timerMode === 1)}
         data-solver-top-bar={solverBar ? '' : undefined}
         data-fold-solver={foldPaneVisible && foldSolverOpen ? '' : undefined}
         data-live-reconstruction={liveSolutionPanel ? '' : undefined}
         panelOpen={foldPaneVisible ? showFoldResults : dockHistory && !liveSolutionPanel} recap={visibleRecap}>
-        {view === 'appearance' && appearance && <AppAppearanceSettings value={appearance}
+        {view === 'appearance' && appearance && <Suspense fallback={null}><AppAppearanceSettings value={appearance}
           effectiveTheme={resolveAppearanceScheme(appearance, systemDark)} backgroundAsset={installedBackgroundAsset}
           onChange={updateAppAppearance} onClose={closeAppAppearance} onOpenWater={() => openToolsRoute('/water')}
           footer={(
@@ -6199,7 +6406,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
               )}
               <span>{copy.version} {host.version}</span>
             </div>
-          )} />}
+          )} /></Suspense>}
         {practice && <Suspense fallback={view === 'timer' ? <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>{loading}</div> : null}>
           <InstalledPractice key={practice.route + '/' + (auth.session?.user.uid ?? 'guest')}
             turn={practiceTurn} gyro={{ quatRef: smartCubeQuatRef, sensorBasis: sensorBasisForBrand(smartCube.model),
@@ -6578,8 +6785,13 @@ digits: store!.settings.manualInput ? <TimerManualInput
                   disabled={layoutEditing || !scrambleReady}
                   onOpen={openManualEntry}
                   onSubmit={addManualSolve}
-                /> : <TimerReadout
-                  text={timerText}
+                /> : <LiveTimerDigits
+                  hideTime={hideRunningTime}
+                  lastPenalty={lastPenalty}
+                  machine={timer.machine}
+                  precision={resultPrecision}
+                  runningPrecision={runningPrecision}
+                  timingEnabled={timingEnabled}
                   settings={displaySettings}
                   language={language}
                   padHost={{
@@ -6595,7 +6807,7 @@ digits: store!.settings.manualInput ? <TimerManualInput
                       && !smartCubeAttemptDeviceRef.current,
                   }}
                 />,
-interactive: !padMode && scrambleReady && !store!.settings.manualInput,
+                interactive: !padMode && scrambleReady && !store!.settings.manualInput,
 onContextMenu: (event) => event.preventDefault(),
 phase: timer.machine.phase,
 // The manual editor shows the queue, while the strip carries live cube guidance.
@@ -6759,14 +6971,14 @@ children: <>
                 <TimerTrainingTimingStatus event={activeEvent} mode={trainingTimingMode()} phase={timer.machine.phase}
                   matched={smartCubeGuidance.match === true} language={language} />
                 <span aria-live="polite" className="sr-only">{timerInstruction}</span>
-                {timer.machine.phase === 'running' && <TimerTargetTime targetMs={targetMs} displayMs={displayMs} localize={value => value[language]} />}
+                {timer.machine.phase === 'running' && <LiveTimerTargetTime machine={timer.machine} targetMs={targetMs} localize={value => value[language]} />}
                 {timer.machine.phase === 'running' && (multiStageActive || bldMemoActive) && (
                   <TimerAttemptSplitStatus
                     bldMemoActive={bldMemoActive}
                     localize={(value) => value[language]}
                     multiStageActive={multiStageActive}
-                    onMarkMemo={() => attemptSplitRecorder.markMemo(timerDisplayMsRef.current)}
-                    onMarkStage={(stage) => attemptSplitRecorder.markStage(stage, timerDisplayMsRef.current)}
+                    onMarkMemo={() => attemptSplitRecorder.markMemo(timer.getElapsedMs())}
+                    onMarkStage={(stage) => attemptSplitRecorder.markStage(stage, timer.getElapsedMs())}
                     precision={resultPrecision}
                     state={attemptSplitState}
                   />
@@ -6969,6 +7181,7 @@ children: <>
 
         {view === 'account' && !isAccountDetailsPage(accountPage) && (
           <div style={{ '--account-nav-clearance': `${embeddedBottom}px` } as CSSProperties}>
+            <Suspense fallback={null}>
             <AccountHome auth={auth} language={language} page={accountPage} onNavigate={navigateAccount}
               choiceBack={accountChoiceBackRef}
               linkWaiting={linkWaiting} cancelLink={cancelAccountLink}
@@ -6976,20 +7189,24 @@ children: <>
               onSettings={openAppAppearance} onLogout={requestSignOut}
               nativePlatform={host.nativePlatform} nativeAuth={host.nativeAuth}
               openPolicy={(policy) => void host.openExternal(siteRouteUrl(language, `/${policy}`)).catch(() => announce(copy.actionFailed))} />
+            </Suspense>
           </div>
         )}
 
         {MOBILE_EMBED_SURFACES.map((surface) => {
           if (!openedWebViews[surface]) return null;
           const inactive = view !== surface || (surface === 'account' && !accountDetails);
-          const resolving = surface === 'competition' && (auth.loading || !resolvedCompetitionPath);
+          const resolving = surface === 'competition' && !competitionEntryRoute && (auth.loading || !resolvedCompetitionPath);
           const status = resolving ? competitionEntry === null ? 'error' : 'loading'
             : (surface !== 'account' && view === surface && toolsAuthStatus?.status) || webSurfaceStatus[surface];
-          const title = surface === 'competition' ? copy.competitions : surface === 'tools' ? copy.tools : copy.my;
-          const canonicalUrl = surface === 'competition' ? competitionWebUrl : surface === 'tools' ? toolsWebUrl : accountWebUrl;
+          const title = surface === 'competition' ? copy.competitions : surface === 'chat' ? copy.chat : surface === 'tools' ? copy.tools : copy.my;
+          const canonicalUrl = surface === 'competition' ? competitionWebUrl : surface === 'chat' ? chatWebUrl : surface === 'tools' ? toolsWebUrl : accountWebUrl;
           const frameUrl = webSurfaceReloadUrl[surface] ?? canonicalUrl;
           // The website handles floating pet taps. Native navigation keeps its own search.
           const restrictAssistant = host.generativeAiDisabled && !(surface === 'tools' && host.toolsPetChat);
+          const frameNames = restrictAssistant
+            ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES
+            : communityRestricted ? MOBILE_EMBED_APPLE_STORE_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES;
           const hasLoadedContent = status === 'ready' && (surface !== 'account'
             || (accountDetailsReady && accountSyncedTokenRef.current === auth.session?.token));
           const showOfflineBanner = connection === 'offline' && hasLoadedContent;
@@ -6998,7 +7215,7 @@ children: <>
           const loading = connection !== 'offline' && status !== 'error';
           const stateLabel = connection === 'offline'
             ? copy.offline
-            : status === 'error' ? (surface === 'account' ? copy.accountPageUnavailable : surface === 'competition' ? copy.competitionUnavailable : copy.toolsPageUnavailable) : copy.checking;
+            : status === 'error' ? (surface === 'account' ? copy.accountPageUnavailable : surface === 'competition' ? copy.competitionUnavailable : surface === 'chat' ? copy.chatPageUnavailable : copy.toolsPageUnavailable) : copy.checking;
           return (
             <section
               aria-label={title}
@@ -7032,9 +7249,7 @@ children: <>
                 <div className={`web-surface-state${loading ? ' web-surface-state--loading' : ''}`} role={status === 'error' ? 'alert' : 'status'}>
                   {loading ? (
                     <>
-                      <div className="installed-page-skeleton" aria-hidden="true">
-                        {surface === 'tools' && <strong>{title}</strong>}
-                      </div>
+                      <div className="installed-page-skeleton" aria-hidden="true" />
                       <span className="sr-only">{surface === 'tools' ? copy.loadingTools : copy.checking}</span>
                     </>
                   ) : <p>{stateLabel}</p>}
@@ -7067,14 +7282,14 @@ children: <>
               ].sort((left, right) => Number(left.key.startsWith('account-pro-')) - Number(right.key.startsWith('account-pro-')))
                 .map(({ key, src, parked }) => (
                 <iframe
-                allow={surface === 'tools'
+                allow={(surface === 'tools' || surface === 'chat')
                   ? `clipboard-write; fullscreen; camera; microphone${host.listenDesktopNavigation ? '; focus-without-user-activation https://cuberoot.me' : ''}`
                   : 'clipboard-write; fullscreen'}
                 aria-hidden={parked || showState}
                 hidden={parked}
-                inert={parked || (showState && (surface === 'account' || !!toolsAuthStatus || host.generativeAiDisabled))}
+                inert={parked || (showState && (surface === 'account' || !!toolsAuthStatus || communityRestricted))}
                 key={key}
-                name={(restrictAssistant ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES)[bridgeSurface(surface)]}
+                name={frameNames[bridgeSurface(surface)]}
                 onLoad={() => {
                   if (parked) {
                     parkedAccountSessionRef.current = null;
@@ -7102,12 +7317,15 @@ children: <>
                   setWebChrome(current => current[surface] ? { ...current, [surface]: false } : current);
                   if (connection === 'offline') {
                     webSurfaceLoadedRef.current[surface] = false;
+                    // Replace the WebView's raw network-error page with the native offline screen.
+                    setWebSurfaceStatus(current => current[surface] === 'loading'
+                      ? current : { ...current, [surface]: 'loading' });
                     return;
                   }
                   // A new entry must prove it is the website. After a trusted
                   // entry, individual legacy tool documents can lack a bridge.
                   const initialEntry = !webSurfaceLoadedRef.current[surface];
-                  if (initialEntry || host.generativeAiDisabled) {
+                  if (initialEntry || communityRestricted) {
                     webSurfaceLoadedRef.current[surface] = false;
                     setWebSurfaceStatus(current => current[surface] === 'loading'
                       ? current : { ...current, [surface]: 'loading' });
@@ -7157,12 +7375,13 @@ children: <>
                   viewportBottomInset={primaryNavBottomInset}
                 />
               )}>
-            {historyTab !== 'history' && <TimerStatisticsWorkspace compact view={historyTab} language={language} event={activeEvent} solves={solves}
+            {historyTab !== 'history' && <Suspense fallback={null}><TimerStatisticsWorkspace compact view={historyTab} language={language} event={activeEvent} solves={solves}
               labels={timerStatsPanelLabels(language)} rollingColumns={store!.settings.statsRollingColumns}
               onRollingColumnsChange={statsRollingColumns => updateSettings({statsRollingColumns})}
               targetMs={targetMs} practiceChoices={practiceChoices} sessionData={statisticsSessions}
-              activeSessionId={store!.database.activeSessionId} onOpenFull={() => setStatsOpen(true)} viewportBottomInset={primaryNavBottomInset} />}
+              activeSessionId={store!.database.activeSessionId} onOpenFull={() => setStatsOpen(true)} viewportBottomInset={primaryNavBottomInset} /></Suspense>}
             <HistoryTab active={historyTab === 'history'}>
+            <Suspense fallback={null}>
             <TimerHistoryWorkspace onMigrate={openMigration} desktopCommands={Boolean(host.listenDesktopNavigation)} minimal searchQuery={historyQuery} onSearchQueryChange={setHistoryQuery} onBlockingChange={setHistoryModalOpen} quickMenuOpen={openOverlay === TIMER_OVERLAY_IDS.historyQuickMenu} onQuickMenuOpenChange={handleTimerOverlayOpenChange} ref={historyWorkspaceRef} historyContextKey={historyContext} solves={solves} isZh={language === 'zh'}
               dateRangeLabels={dateRangeLabels} rollingPickerLabels={rollingPickerLabels}
               rollingStatColumns={store!.settings.statsRollingColumns}
@@ -7178,8 +7397,9 @@ children: <>
                 catch { announce(copy.actionFailed); return false; }
               }}
             />
+            </Suspense>
             </HistoryTab>
-            {statsOpen && <TimerStatsModal key={historyContext} event={activeEvent} solves={solves} isZh={language === 'zh'} onClose={() => setStatsOpen(false)} onCopyText={text => host.writeClipboardText(text)} />}
+            {statsOpen && <Suspense fallback={null}><TimerStatsModal key={historyContext} event={activeEvent} solves={solves} isZh={language === 'zh'} onClose={() => setStatsOpen(false)} onCopyText={text => host.writeClipboardText(text)} /></Suspense>}
             </TimerResultsBody>
           </section>
         )}
@@ -7241,6 +7461,7 @@ children: <>
             )}
 
         {view === 'settings' && (
+          <Suspense fallback={null}>
           <TimerSettingsPanel language={language} activeCategory={settingsCategory}
             onCategoryChange={setSettingsCategory} onClose={() => setView('timer')}
             resetControl={<TimerResetSettings disabled={!sourceControlsEnabled} onReset={resetSettingsToDefaults} localize={value => value[language]} />}
@@ -7472,6 +7693,7 @@ children: <>
 
             </>}
           </TimerSettingsPanel>
+          </Suspense>
         )}
         {layoutEditing && store && <TimerSoloLayoutEditor surfaceRef={surfaceRef}
           contentKey={`${scramble}:${store.settings.showCubePreview}:${smartCube.phase}`}
@@ -7519,7 +7741,7 @@ children: <>
         aria-hidden={nativeNavigation || !navigationInteractive || undefined} inert={nativeNavigation || !navigationInteractive}
         style={sideNavigation && hostViewport?.bar ? { left: hostViewport.bar.x,
           width: hostViewport.bar.width, ...(floatingNavigation
-            ? { top: Math.min(hostViewport.bar.y + hostViewport.bar.height, viewportHeight) - 196 }
+            ? { top: Math.min(hostViewport.bar.y + hostViewport.bar.height, viewportHeight) - 240 }
             : { top: hostViewport.bar.y, height: Math.min(hostViewport.bar.height, Math.max(0, viewportHeight - hostViewport.bar.y)) }) }
           : { '--app-nav-offset-x': `${navHorizontalOffset}px` } as CSSProperties}>
         {glassNavigation && <>
@@ -7552,6 +7774,18 @@ children: <>
           {showNavigationLabels && <span>{copy.tools}</span>}
         </button>
         <button
+          data-destination="chat"
+          aria-label={copy.chat}
+          aria-current={primaryDestination === 'chat' ? 'page' : undefined}
+          data-no-timer
+          disabled={timer.machine.phase === 'running' || timerContextMutationBusy}
+          onClick={() => selectPrimaryView('chat')}
+          type="button"
+        >
+          <span className="chat-navigation-icon" aria-hidden="true" />
+          {showNavigationLabels && <span>{copy.chat}</span>}
+        </button>
+        <button
           data-destination="competition"
           aria-label={copy.competitions}
           aria-current={primaryDestination === 'competition' ? 'page' : undefined}
@@ -7575,14 +7809,12 @@ children: <>
           <NavigationAccountIcon key={accountAvatar} src={accountAvatar} />
           {showNavigationLabels && <span>{copy.my}</span>}
         </button>
-        {!floatingNavigation && searchButton}
       </nav>
 
-      {floatingNavigation && searchButton}
       {(searchOverlayMounted || searchOverlayOpen) && <NavigationSearchOverlay
         open={searchOverlayOpen && canShowNavigation}
         exportPdf={host.exportPdf}
-        url={installedWebEntryUrl(siteUrl(language), language)} restricted={Boolean(host.generativeAiDisabled)}
+        url={installedWebEntryUrl(siteUrl(language), language)} restricted={Boolean(host.generativeAiDisabled)} communityRestricted={communityRestricted}
         appearance={appearance ?? undefined} label={copy.siteSearch} loading={copy.checking}
         error={connection === 'offline' ? copy.offline : copy.actionFailed} retry={copy.retry}
         findLabel={copy.findOnPage} onFindOnPage={host.primaryNavigation?.findOnPage}

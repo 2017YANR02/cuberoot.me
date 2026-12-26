@@ -1,6 +1,10 @@
 /** Web gateway / independent API proof contract. Secrets stay server-side. */
 export const COMPETITION_ACCESS_COOKIE = '__Secure-cuberoot_comp_manual';
 export const COMPETITION_SERVICE_HEADER = 'x-cuberoot-comp-service';
+// The binding is deliberately not a URL. A proof for a traffic sample
+// cannot authorize a protected results request, or vice versa.
+export const WALK_SAMPLE_HEADER = 'x-cuberoot-walk-sample';
+export const walkSampleContext = (sample: string) => 'walk-v1|' + sample;
 export const COMPETITION_ACCESS_TTL = 7 * 24 * 60 * 60;
 const encoder = new TextEncoder();
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');

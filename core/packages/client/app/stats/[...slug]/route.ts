@@ -11,6 +11,7 @@ import { Readable } from 'node:stream';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { usesLocalStats, PUBLISHED_STATS_ORIGIN } from '@cuberoot/shared/stats-base';
+import { SITE_READER_HEADERS } from '@/lib/api-base';
 
 // app/stats/[...slug]/route.ts → 6 levels up = repo root, then 'stats'
 // (cuberoot.me/core/packages/client/app/stats/[...slug] → cuberoot.me/stats)
@@ -100,7 +101,7 @@ export async function GET(
     if (rel.startsWith('scramble/downloads/')) {
       try {
         // 跨境回源不通时会把 undici 默认 10s connect timeout 打满,6s 判死。
-        const upstream = await fetch(upstreamUrl, { signal: AbortSignal.timeout(6000) });
+        const upstream = await fetch(upstreamUrl, { headers: SITE_READER_HEADERS, signal: AbortSignal.timeout(6000) });
         if (!upstream.ok) return new Response('not found', { status: upstream.status });
         const buf = await upstream.arrayBuffer();
         return new Response(buf, { headers });

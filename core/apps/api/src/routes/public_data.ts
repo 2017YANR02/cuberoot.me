@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getUpcomingComps, type UpcomingComp } from '../utils/upcoming_comps_cache.js';
+import { SITE_READER_HEADERS } from '../utils/site_reader.js';
 
 export const publicDataRoutes = new Hono();
 
@@ -31,7 +32,7 @@ async function fetchTextWithFallback(
   if (local !== null) return local;
   const res = await fetch(remoteUrl, {
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    headers: { 'User-Agent': 'cuberoot.me-server/1.0 (+https://cuberoot.me)' },
+    headers: SITE_READER_HEADERS,
   });
   if (!res.ok) throw new Error(`${remoteUrl} HTTP ${res.status}`);
   return await res.text();

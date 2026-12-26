@@ -66,6 +66,8 @@ export const BENTO_CARD_SUBTITLES: Readonly<Record<string, BentoText & { descrip
     description: { zh: '观察魔方特征，练习快速识别公式情况', en: 'Recognize cases from sticker patterns' } },
   predict: { zh: '预判块的位置与朝向', en: 'Track pieces',
     description: { zh: '用随机或自选转动，预判块的位置与朝向', en: 'Track pieces through random or custom moves' } },
+  'f2l-orientation': { zh: '棱块色向与转体', en: 'Edges and rotations',
+    description: { zh: '判断 F2L 棱和黄棱的色向，预判转体后的变化', en: 'Read F2L and yellow edges before and after a rotation' } },
   'lsll-training': { zh: '练习末槽与顶层衔接', en: 'Slot to last layer',
     description: { zh: '选练末槽与顶层的衔接，计时复习', en: 'Choose and time last-slot and last-layer cases' } },
   'time-attack': { zh: '自选公式分组计时', en: 'Timed sets',
@@ -160,6 +162,7 @@ const SECTION_CARD_TIERS: Readonly<Record<BentoSectionId, Readonly<Record<string
     predict: 'train-focus',
     'comp-sim': 'train-quick',
     recognize: 'train-quick',
+    'f2l-orientation': 'train-specialty',
     'lsll-training': 'train-specialty',
     'time-attack': 'train-specialty',
     'roux-training': 'train-specialty',
@@ -369,7 +372,9 @@ function buildTrainPrimary<T extends { id: string }>(cards: readonly T[], editab
     appendEqualRow(slots, [...hero, ...focus, ...quick], 'train', 'wide', editable, 'card-');
   }
 
-  appendEqualRow(slots, specialty, 'train', 'wide', editable, 'card-');
+  // Five drills fit in two complete rows, with the last two sharing the second.
+  const rows = specialty.length === 5 ? [specialty.slice(0, 3), specialty.slice(3)] : [specialty];
+  for (const row of rows) appendEqualRow(slots, row, 'train', 'wide', editable, 'card-');
   appendEqualRow(slots, bld, 'train', 'compact', editable, 'card-', true);
   appendEqualRow(slots, extras, 'train', 'medium', editable, 'card-');
   return slots;

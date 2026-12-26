@@ -2,7 +2,7 @@
 // Listen after the site's capture handlers so native tab handoffs and blocked links win.
 (() => {
   if (typeof window === 'undefined' || window.parent === window
-    || location.origin !== 'https://cuberoot.me' || !/^cuberoot-mobile-tools(?:-no-generative-ai)?$/.test(window.name)) return;
+    || location.origin !== 'https://cuberoot.me' || !/^cuberoot-mobile-tools(?:-no-generative-ai|-apple-store)?$/.test(window.name)) return;
 
   function start() {
     const root = document.documentElement;
@@ -35,6 +35,7 @@
       }
     }
     document.addEventListener('click', event => {
+      if (event.defaultPrevented) return;
       const link = event.target.closest?.('a[href]');
       if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey
         || link.hasAttribute('download') || (link.target && link.target !== '_self')) return;

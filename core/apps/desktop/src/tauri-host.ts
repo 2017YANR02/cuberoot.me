@@ -83,7 +83,7 @@ const macPrimaryNavigation: PrimaryNavigation = {
   async addSelectListener(listener) {
     const select = (event: Event) => {
       const id: unknown = (event as CustomEvent).detail;
-      if (id === 'timer' || id === 'tools' || id === 'account' || id === 'competition' || id === 'search') listener(id);
+      if (id === 'timer' || id === 'tools' || id === 'chat' || id === 'account' || id === 'competition' || id === 'search') listener(id);
     };
     window.addEventListener('cuberoot:mac-primary-navigation', select);
     const appearance = new MutationObserver(() => {

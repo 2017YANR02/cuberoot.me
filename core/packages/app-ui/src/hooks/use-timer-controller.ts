@@ -8,6 +8,7 @@ import {
   type TimerMachineConfig,
   type TimerMachineState,
   type TimerMachineTransition,
+  type TimerPhase,
 } from '@cuberoot/shared/timer';
 import {
   useCallback,
@@ -34,8 +35,8 @@ export interface TimerController {
   abortRun(): boolean;
   armFromCube(atMs?: number, clock?: MoveClockSample): boolean;
   cancelArm(): boolean;
+  getElapsedMs(atMs?: number): number;
   machine: TimerMachineState;
-  nowMs: number;
   cancelPress(): boolean;
   pressDown(atMs?: number): boolean;
   pressUp(atMs?: number): boolean;
@@ -45,6 +46,23 @@ export interface TimerController {
   startFromCube(atMs?: number, clock?: MoveClockSample): boolean;
   stopFromCube(atMs?: number, clock?: MoveClockSample): boolean;
   stopExternal(timeMs: number, inspectionMs?: number): boolean;
+}
+
+/** Frame-rate clock scoped to leaf timer readouts so the root app shell stays idle during runs. */
+export function useLiveTimerNow(phase: TimerPhase): number {
+  const [nowMs, setNowMs] = useState(() => performance.now());
+  useEffect(() => {
+    if (phase !== 'running' && phase !== 'inspecting') return undefined;
+    let frame = 0;
+    const update = () => {
+      setNowMs(performance.now());
+      frame = window.requestAnimationFrame(update);
+    };
+    setNowMs(performance.now());
+    frame = window.requestAnimationFrame(update);
+    return () => window.cancelAnimationFrame(frame);
+  }, [phase]);
+  return nowMs;
 }
 
 export function useTimerController({
@@ -61,7 +79,6 @@ export function useTimerController({
   onTransition,
 }: TimerControllerOptions): TimerController {
   const [machine, setMachine] = useState(initialTimerMachineState);
-  const [nowMs, setNowMs] = useState(() => performance.now());
   const machineRef = useRef(machine);
   const holdTimeoutRef = useRef<number | undefined>(undefined);
   const onCompleteRef = useRef(onComplete);
@@ -100,7 +117,6 @@ export function useTimerController({
     const transition = transitionTimer(machineRef.current, action, configRef.current);
     machineRef.current = transition.state;
     setMachine(transition.state);
-    setNowMs(performance.now());
 
     if (transition.effects.includes('hold-started')) {
       clearHoldTimeout();
@@ -135,16 +151,12 @@ export function useTimerController({
     apply({ type: 'cancel-arm' });
   }, [apply, canStart, clearHoldTimeout]);
 
-  useEffect(() => {
-    if (machine.phase !== 'running' && machine.phase !== 'inspecting') return undefined;
-    let frame = 0;
-    const update = () => {
-      setNowMs(performance.now());
-      frame = window.requestAnimationFrame(update);
-    };
-    frame = window.requestAnimationFrame(update);
-    return () => window.cancelAnimationFrame(frame);
-  }, [machine.phase]);
+  const getElapsedMs = useCallback((atMs = performance.now()): number => {
+    const current = machineRef.current;
+    return current.phase === 'running'
+      ? Math.max(0, atMs - (current.startedAtMs ?? atMs))
+      : current.lastMs ?? 0;
+  }, []);
 
   const pressDown = useCallback((atMs = performance.now()): boolean => {
     if (inputBlockedRef.current?.() || !enabledRef.current) return false;
@@ -220,8 +232,8 @@ export function useTimerController({
     armFromCube,
     cancelPress,
     cancelArm,
+    getElapsedMs,
     machine,
-    nowMs,
     pressDown,
     pressUp,
     reset,

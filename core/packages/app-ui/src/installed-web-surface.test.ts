@@ -13,7 +13,7 @@ describe('installed website surfaces', () => {
   afterEach(() => vi.useRealTimers());
 
   it('uses a bundled Account home and one shared iframe lifecycle for website details and tools', () => {
-    expect(app).toContain("const MOBILE_EMBED_SURFACES = ['tools', 'account', 'competition'] as const");
+    expect(app).toContain("const MOBILE_EMBED_SURFACES = ['tools', 'chat', 'account', 'competition'] as const");
     expect(app.match(/<iframe/g)).toHaveLength(1);
     expect(app).toContain('MOBILE_EMBED_SURFACES.map((surface) =>');
     expect(app).toContain('<AccountHome auth={auth}');
@@ -159,7 +159,7 @@ describe('installed website surfaces', () => {
     expect(app).toContain("if (previous === 'online' || connection !== 'online') return");
     const frameLoad = app.match(/onLoad=\{\(\) => \{([\s\S]*?)\n\s*onError=/)?.[1];
     expect(frameLoad).toMatch(/if \(surface === 'account'\) \{[\s\S]*?return;\s*\}\s*if \(surface === 'tools'\) \{\s*void revokeToolsBle\(\);/);
-    expect(frameLoad).toMatch(/webBridgeReadyRef\.current\[surface\] = false;[\s\S]*?if \(connection === 'offline'\) \{\s*webSurfaceLoadedRef\.current\[surface\] = false;\s*return;/);
+    expect(frameLoad).toMatch(/webBridgeReadyRef\.current\[surface\] = false;[\s\S]*?if \(connection === 'offline'\) \{\s*webSurfaceLoadedRef\.current\[surface\] = false;[\s\S]*?setWebSurfaceStatus[\s\S]*?return;/);
     expect(app).toMatch(/} else if \(connection !== 'online'\) \{\s*clearWebSurfaceHandshake\(surface\);\s*webBridgeReadyRef\.current\[surface\] = false;/);
     expect(app).toContain('webBridgeReadyRef.current[current] ? webDepthRef.current[current] : 0');
     expect(app).not.toContain('{showFrame && (');

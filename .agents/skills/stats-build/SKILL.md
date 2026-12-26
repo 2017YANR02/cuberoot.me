@@ -1,6 +1,6 @@
 ---
 name: stats-build
-description: "Use when regenerating WCA statistics JSONs under `stats/` — 80+ SQL-driven stats (average_of, wr_metric, world_records_by_country, longest_streak_*, etc.). Covers compute.ts CLI, memory flags, registry, adding new stats, StatJson schema. Triggers: \"stats-build\", \"compute.ts\", \"wr_metric\", \"重跑 stats\", \"new stat\", \"Statistic 基类\"."
+description: "Use when adding or regenerating WCA statistics JSONs under `stats/` via `compute.ts`, Statistic subclasses, or the stats-build registry."
 ---
 
 # Stats Build

@@ -1,4 +1,5 @@
 'use client';
+import './workspace/workspace.css';
 import { browserClipboardTransport } from './browser-clipboard';
 import { useTimerConfirm } from './TimerConfirmDialog';
 import MoreToggle from './MoreToggle';

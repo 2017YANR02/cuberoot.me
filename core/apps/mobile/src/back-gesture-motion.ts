@@ -47,8 +47,26 @@ export function installBackGestureMotion(getSurface: () => HTMLElement | null) {
     }
   }
 
+  let pendingLegacyBack: (() => void) | undefined;
+
+  function flushLegacyBack() {
+    const run = pendingLegacyBack;
+    pendingLegacyBack = undefined;
+    legacyExit = undefined;
+    reset();
+    run?.();
+  }
+
   function commit(back: () => void) {
-    if (legacyExit) return;
+    if (legacyExit) {
+      // A second Back during the short exit is a real second request. Flush the first
+      // callback synchronously in order before invoking the second.
+      const running = legacyExit;
+      flushLegacyBack();
+      running.finish();
+      back();
+      return;
+    }
     const outgoing = surface ?? getSurface();
     if (!outgoing?.isConnected || transition || reduced.matches) {
       reset();
@@ -58,14 +76,14 @@ export function installBackGestureMotion(getSurface: () => HTMLElement | null) {
     if (!document.startViewTransition) {
       // Older WebViews have no snapshot transition. Finish the gesture on the
       // live surface while it is still mounted, then hand off to navigation.
+      pendingLegacyBack = back;
       legacyExit = outgoing.animate([
         { transform: 'translateX(0)' },
         { transform: 'translateX(' + direction * 12 + '%)' },
       ], { duration: 120, easing: 'ease-out', composite: 'add' });
       const finish = () => {
-        legacyExit = undefined;
-        reset();
-        back();
+        if (pendingLegacyBack !== back) return;
+        flushLegacyBack();
       };
       void legacyExit.finished.then(finish, finish);
       return;
@@ -96,7 +114,9 @@ export function installBackGestureMotion(getSurface: () => HTMLElement | null) {
   return { commit, remove() {
     window.removeEventListener('cuberoot:back-motion', motion);
     window.removeEventListener('pagehide', reset);
+    pendingLegacyBack = undefined;
     legacyExit?.cancel();
+    legacyExit = undefined;
     transition?.skipTransition();
     reset();
   } };

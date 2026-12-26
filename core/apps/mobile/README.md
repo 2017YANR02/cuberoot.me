@@ -136,7 +136,7 @@ On macOS, run `ios:doctor` first, use `ios:build` for a repeatable unsigned Simu
 
 For the current iPhone, iPad and Apple Watch listing, use the [store screenshot manifest](../../../docs/compliance/app-store-screenshots/README.md). The current iPad set is portrait only.
 
-For web and app device tests, follow the [device selection and launch rules](../../../AGENTS.md#设备测试入口). Start with the current **CubeRoot Dev → 设备** list. Use Device Hub to inspect the selected Apple simulator and adjust its display or orientation.
+For web and app device tests, follow the [device selection and launch rules](../../../docs/contributing/development.md#设备测试入口). Start with the current **CubeRoot Dev → 设备** list. Use Device Hub to inspect the selected Apple simulator and adjust its display or orientation.
 
 Run routine iPad layout checks on all four Device Hub models: iPad mini (A20 Pro), iPad (A16), iPad Pro 11-inch (M5), and iPad Pro 13-inch (M5). For App Store artwork, capture the 13-inch Pro in portrait and landscape. Dismiss onboarding before capturing the full Tools page.
 

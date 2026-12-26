@@ -1,7 +1,8 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { readFileSync } from 'node:fs';
 import { getConnInfo } from '@hono/node-server/conninfo';
-import { COMPETITION_SERVICE_HEADER, competitionCookie, readCompetitionProof, verifyCompetitionProof } from '@cuberoot/shared/competition-access';
+import { COMPETITION_SERVICE_HEADER, competitionCookie, readCompetitionProof, verifyCompetitionProof, WALK_SAMPLE_HEADER, walkSampleContext } from '@cuberoot/shared/competition-access';
+import { isIP } from 'node:net';
 import { admitCompetitionRead, competitionSessionRevoked, resultCompetitionId } from './competition_result_quota.js';
 import { isVerifiedGooglebot } from '@cuberoot/shared/googlebot';
 
@@ -104,6 +105,21 @@ export const requireCompetitionAccess: MiddlewareHandler = async (c, next) => {
   }
   c.header('Cache-Control', 'private, no-store');
 };
+
+/** Only a signed edge observation can contribute to the shared nginx budget. */
+export async function verifyWalkSample(c: Context) {
+  c.header('Cache-Control', 'private, no-store');
+  const sample = c.req.header(WALK_SAMPLE_HEADER) ?? '';
+  const proof = c.req.header(COMPETITION_SERVICE_HEADER) ?? '';
+  const secret = process.env.COMPETITION_ACCESS_SECRET ?? '';
+  const match = /^(Windows|Linux|Macintosh)\|\d{1,4}\|([a-fA-F0-9.:]{2,45})\|(person|comp|recon|alg):[\w/-]{1,120}$/.exec(sample);
+  if (!fromLocalNginx(c) || !match || !isIP(match[2]) || secret.length < 32 ||
+      !await verifyCompetitionProof(secret, proof, 'service', walkSampleContext(sample))) {
+    return c.body(null, 403);
+  }
+  c.header(WALK_SAMPLE_HEADER, sample);
+  return c.body(null, 204);
+}
 
 /** Used by browsers and nginx auth_request, before a cached response is served. */
 export async function checkCompetitionAccess(c: Context) {

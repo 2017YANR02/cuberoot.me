@@ -13,6 +13,10 @@
   --af-glass-border-image: none;
   --af-glass-border-color: var(--border-default);
 
+  &:not(.af-glass-surface) {
+    isolation: isolate;
+  }
+
   &:not(.af-glass-surface), &.af-glass-surface::before {
     background: var(--site-frost-tint, var(--popover));
     box-shadow: var(--site-frost-shadow);

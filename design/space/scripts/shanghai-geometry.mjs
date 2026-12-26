@@ -77,6 +77,25 @@ function simplify(pos, indices, grid) {
   return {vertices,retained,first};
 }
 
+// A leaf or a flower spray is a separate pair of triangles. Welding its
+// corners to a neighbour stretches the atlas onto the ground or across a
+// gap in the tree. Keep whole, unmodified sprays in the distant mesh.
+const thinning = new Map([
+  ['xuhui-tree-v1',4], ['xuhui-shrub-v1',9], ['xuhui-reed-v1',21], ['xuhui-flower-v1',37],
+]);
+function sparsePlanting(pos,indices,stride) {
+  if (indices.length%6) return; // preserve edited, non-paired meshes in full
+  const retained=[],vertices=[],remap=new Uint32Array(pos.length/3);
+  for (let i=0;i<indices.length;i+=6*stride) {
+    for (let j=i;j<i+6;j++) {
+      const old=indices[j];
+      if (!remap[old]) remap[old]=vertices.push(old);
+      retained.push(remap[old]-1);
+    }
+  }
+  return {retained,vertices};
+}
+
 export function splitCity({json,bin}, emit) {
   const {nodes,meshes,accessors,bufferViews}=json;
   assert.equal(nodes.filter(n=>n.mesh!==undefined).length,meshes.length);
@@ -86,13 +105,20 @@ export function splitCity({json,bin}, emit) {
   const parents=new Map(nodes.flatMap(o=>(o.children??[]).map(k=>[k,o])));
   for(const [i,n] of nodes.entries()) {
     if(n.mesh===undefined) continue;
-    assert.equal(meshes[n.mesh].primitives.length,1);
-    const p=meshes[n.mesh].primitives[0];
-    assert.equal(p.mode??4,4);
-    for(const id of [p.indices,...Object.values(p.attributes)]) {
-      if(refs.has(id)) modified.add(id);
-      refs.add(id);
+    const primitives=meshes[n.mesh].primitives;
+    assert(primitives.length);
+    for (const primitive of primitives) {
+      assert.equal(primitive.mode??4,4);
+      for(const id of [primitive.indices,...Object.values(primitive.attributes)]) {
+        if(refs.has(id)) modified.add(id);
+        refs.add(id);
+      }
     }
+    // GLTFLoader expands a multi-material node into a group. No single
+    // geometry can replace it. Keep all of its primitives in the base and
+    // protect any shared accessors from edits to other meshes.
+    if (primitives.length!==1) continue;
+    const p=primitives[0];
     if(n.extensions || p.extensions || p.targets || !p.attributes || n.children?.length) continue;
     const layout=Object.keys(p.attributes).sort().join();
     if(layout!=='NORMAL,POSITION,TEXCOORD_0' && layout!=='NORMAL,POSITION,TEXCOORD_0,_BUNDBUILDINGID,_BUNDLIGHTTOP') continue;
@@ -132,7 +158,8 @@ export function splitCity({json,bin}, emit) {
         data[semantic]=new type(b.buffer,b.byteOffset,a.count*width);
       }
       const grid=indoor?2.25:site?1.04:1.85;
-      const coarse=simplify(data.POSITION,data.indices,grid);
+      const stride=thinning.get(json.materials[p.material]?.extras?.spaceShaderKey);
+      const coarse=stride?sparsePlanting(data.POSITION,data.indices,stride):simplify(data.POSITION,data.indices,grid);
       if (!coarse) continue;
       const {retained,vertices,first}=coarse;
       const primitive={attributes:{}};
@@ -151,11 +178,11 @@ export function splitCity({json,bin}, emit) {
           a.count=retained.length;
         } else {
           primitive.attributes[semantic]=k;
-          assert.equal(field.length/({SCALAR:1,VEC2:2,VEC3:3})[a.type],first.length);
-          const width=field.length/first.length;
+          const width=({SCALAR:1,VEC2:2,VEC3:3})[a.type];
+          assert.equal(field.length/width,data.POSITION.length/3);
           replacement=new field.constructor(vertices.length*width);
           for(let i=0;i<vertices.length;i++) {
-            const j=semantic==='POSITION'?first[vertices[i]]:vertices[i];
+            const j=first&&semantic==='POSITION'?first[vertices[i]]:vertices[i];
             for(let l=0;l<width;l++)replacement[i*width+l]=field[j*width+l];
           }
           if(semantic==='POSITION') Object.assign(a,ranges(replacement));

@@ -11,13 +11,14 @@ const client=fileURLToPath(new URL('../../../core/packages/client/',import.meta.
 const require=createRequire(resolve(client,'package.json'));
 const {outputFiles}=require('esbuild').buildSync({
   stdin:{resolveDir:client,contents:`
+    export { silhouetteFile, encodeSilhouette, decodeSilhouette } from './app/[lang]/space/space-shanghai-silhouettes';
     export { FontLoader } from 'three/addons/loaders/FontLoader.js';
     export { lujiazuiSites } from './app/[lang]/space/space-shanghai-lujiazui';
     export { siteMaterial } from './app/[lang]/space/space-shanghai-site-material';
   `},
   platform:'node',bundle:true,format:'esm',write:false,
 });
-const {FontLoader,lujiazuiSites,siteMaterial}=await import('data:text/javascript;base64,'+
+const {FontLoader,lujiazuiSites,siteMaterial,silhouetteFile,encodeSilhouette,decodeSilhouette}=await import('data:text/javascript;base64,'+
   Buffer.from(outputFiles[0].contents).toString('base64'));
 const path=name=>resolve(client,'public/assets/space/shanghai-v1',name);
 const read=name=>JSON.parse(readFileSync(path(name),'utf8'));
@@ -33,7 +34,21 @@ for(const site of lujiazuiSites(polygons,roads)){
     const m=mesh.material, g=mesh.geometry;
     const key=m.userData.spaceShaderKey??m.customProgramCacheKey();
     const exact=/pudong-glass-mirror|vanity|spa-v1/.test(key);
-    const step=exact?0:site.district==='bund'?3:6;
+    const tank=site.key.startsWith('westBund');
+    const tiny=tank&&(/xuhui-(flower|shrub|reed)-v1/.test(key) || site.key.startsWith('westBundMeadow'));
+    // Six-metre clustering collapses both sides of the recessed atriums
+    // into the surrounding floor plates. Keep the original large faces
+    // at decimetre precision and omit the tiny mullion triangles instead.
+    // Preserve the continuous curved skins and signage on the western
+    // towers. Cluster tree cards as before to avoid a halo of flat shards.
+    const office=/^westBund(Twin|AIPlaza|Lumina|Media)/.test(site.key)&&key!=='xuhui-tree-v1';
+    const campus=/^xuhui[XYZ]$/.test(site.key)||office;
+    const skin=office&&/ (porcelain|curtain|sky-lobby|lobby|crown-light|shadow-pane)$/.test(mesh.name);
+    // A painted circle is only a few cm above the tarmac. Round its
+    // height upwards to keep the marking readable on the coarser surface.
+    const marking=site.key==='westBundAirfield' && / (taxiway|threshold)$/.test(mesh.name);
+    const step=exact?0:campus?.1:marking?.15:site.key==='westBundAirRotor'?.48
+      :site.key==='westBundAirTower'?.93:tank?2.45:site.district==='bund'?3:6;
     const pos=g.attributes.position.array, idx=g.index?.array;
     const size=idx?.length??pos.length/3;
     const cells=new Map(),points=[],ix=[],faces=new Set();
@@ -43,18 +58,38 @@ for(const site of lujiazuiSites(polygons,roads)){
       const id=step?Math.round(a/step)+65536*(Math.round(b/step)+65536*Math.round(c/step)):k;
       if(!cells.has(id)) {
         cells.set(id,points.length/3);
-        if(step) points.push(Math.round(a*10),Math.round(b*10),Math.round(c*10));
+        if(step) points.push(Math.round(a*10),marking?Math.ceil(b*10):Math.round(b*10),Math.round(c*10));
         else points.push(a,b,c);
       }
       return cells.get(id);
     };
-    for(let i=0;i<size;i+=3){
+    for(let i=0;!tiny && i<size;i+=3){
+      if(campus&&!skin) {
+        const a=(idx?idx[i]:i)*3,b=(idx?idx[i+1]:i+1)*3,c=(idx?idx[i+2]:i+2)*3;
+        const u=pos[b]-pos[a],v=pos[b+1]-pos[a+1],w=pos[b+2]-pos[a+2];
+        const x=pos[c]-pos[a],y=pos[c+1]-pos[a+1],z=pos[c+2]-pos[a+2];
+        if((v*z-w*y)**2+(w*x-u*z)**2+(u*y-v*x)**2<2.12**2)continue;
+      }
       const a=vertex(i),b=vertex(i+1),c=vertex(i+2);
       if(a===b||b===c||a===c)continue;
       const id=a+65536*(b+65536*c);
       if(faces.has(id))continue;
       faces.add(id);
       ix.push(a,b,c);
+    }
+    // Clustering can collapse all triangles touching a vertex. Compact
+    // only the unused points, keeping the face order and full-detail bounds.
+    if (ix.length) {
+      const live=new Uint32Array(points.length/3);
+      for (const i of ix) live[i]=1;
+      let next=0;
+      for (let i=0;i<live.length;i++) if (live[i]) {
+        live[i]=next;
+        for (let j=0;j<3;j++) points[next*3+j]=points[i*3+j];
+        next++;
+      }
+      points.length=next*3;
+      for (let i=0;i<ix.length;i++) ix[i]=live[ix[i]];
     }
     g.computeBoundingBox();
     const bounds=[...g.boundingBox.min.toArray(),...g.boundingBox.max.toArray()];
@@ -67,6 +102,15 @@ for(const site of lujiazuiSites(polygons,roads)){
   }
   preview.push({key:site.key,name:group.name,position:group.position.toArray(),parts});
 }
-const data=gzipSync(JSON.stringify(preview),{level:9});
+for (const district of preview) for (const p of district.parts) {
+  const original={points:p.points.slice(),ix:p.ix.slice()};
+  encodeSilhouette(p);
+  const copy={points:p.points.slice(),ix:p.ix.slice(),exact:p.exact};
+  decodeSilhouette(copy);
+  for(const field of ['points','ix']) {
+    assert(original[field].every((v,i)=>copy[field][i]===v),district.key+' '+p.name+' '+field);
+  }
+}
+const data=gzipSync(JSON.stringify({version:2,districts:preview}),{level:9});
 console.log({sites:preview.length,triangles,detail,bytes:data.length});
-writeFileSync(path('districts-261224.json.gz'),data);
+writeFileSync(path(silhouetteFile),data);

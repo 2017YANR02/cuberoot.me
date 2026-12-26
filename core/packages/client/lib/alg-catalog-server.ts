@@ -1,4 +1,4 @@
-import { apiUrl } from './api-base';
+import { apiUrl, SITE_READER_HEADERS } from './api-base';
 import { prepareAlgCatalog } from './alg-catalog';
 import { loadAlgSnapshotJson } from './alg-snapshot-server';
 import type { AlgCatalogSnapshot, AlgPuzzle } from '@cuberoot/shared/alg';
@@ -11,6 +11,7 @@ export async function fetchAlgCatalog(puzzle: AlgPuzzle) {
       return await prepareAlgCatalog(JSON.parse(await loadAlgSnapshotJson(puzzle, 'catalog')));
     }
     const response = await fetch(apiUrl(`/v1/alg/sets/${puzzle}/catalog?v=1`), {
+      headers: SITE_READER_HEADERS,
       next: { revalidate: 60, tags: ['alg-catalog'] },
       signal: AbortSignal.timeout(5000),
     });

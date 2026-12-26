@@ -174,6 +174,7 @@ html[data-theme=dark] { --scramble-fg: #fff; }
   flex-direction: column;
   width: max-content;
   max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
   max-height: calc(100dvh - 16px);
   overflow: hidden;
   visibility: hidden;
@@ -189,6 +190,7 @@ html[data-theme=dark] { --scramble-fg: #fff; }
 }
 .scramble-marks-list {
   min-height: 0;
+  max-height: min(220px, calc(100vh - 84px));
   max-height: min(220px, calc(100dvh - 84px));
   flex: 1 1 auto;
   margin: 0;
@@ -385,8 +387,8 @@ html[data-theme=dark] { --scramble-fg: #fff; }
 }
 
 /* Manual entry occupies the same typographic surface as the displayed scramble. */
-.scramble-strip .scramble-text:has(.scramble-manual-inline),
 .scramble-strip .scramble-manual-inline { width: 100%; }
+.scramble-strip .scramble-text:has(.scramble-manual-inline) { width: 100%; }
 .scramble-strip .scramble-manual-inline {
   box-sizing: border-box;
   padding: 6px 10px;

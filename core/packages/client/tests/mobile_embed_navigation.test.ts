@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
 import { act, createElement, Fragment, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -166,11 +169,70 @@ it.each([
   vi.runAllTimers();
   state.post.mockClear();
   const href = retiredAlgTrainerHref(trainerHref);
-  expect(click(`<a href="${href}">Training</a>`)).toHaveBeenCalledOnce();
+  const previousUrl = location.href;
+  try {
+    expect(click(`<a href="${href}">Training</a>`)).toHaveBeenCalledOnce();
+    // The website's own handler performs the navigation.
+    window.history.pushState(null, '', href);
+    vi.runAllTimers();
+    expect(state.post).toHaveBeenCalledExactlyOnceWith(
+      mobileEmbedNavigationMessage('tools', new URL(href, previousUrl).href, 1), origin,
+    );
+  } finally { window.history.replaceState(null, '', previousUrl); }
+});
+it('does not record a Back route for links the website cancels without navigating', async () => {
+  window.name = 'cuberoot-mobile-tools';
+  await act(async () => root.render(createElement(MobileEmbedBridge)));
+  send(mobileEmbedInitMessage('tools', { shellNavigation: true }));
   vi.runAllTimers();
-  expect(state.post).toHaveBeenCalledExactlyOnceWith(
-    mobileEmbedNavigationMessage('tools', new URL(href, location.href).href, 1), origin,
-  );
+  state.post.mockClear();
+  expect(click('<a href="/zh/recon">Recon</a>')).toHaveBeenCalledOnce();
+  vi.runAllTimers();
+  expect(state.post).not.toHaveBeenCalled();
+});
+it('keeps the Back depth through query-only replaceState and follows popstate without duplicates', async () => {
+  window.name = 'cuberoot-mobile-tools';
+  const previousUrl = location.href;
+  const at = (path: string) => new URL(path, previousUrl).href;
+  try {
+    await act(async () => root.render(createElement(MobileEmbedBridge)));
+    send(mobileEmbedInitMessage('tools', { shellNavigation: true }));
+    vi.runAllTimers();
+    window.history.pushState(null, '', '/zh/recon');
+    expect(state.post).toHaveBeenLastCalledWith(mobileEmbedNavigationMessage('tools', at('/zh/recon'), 1), origin);
+    window.history.replaceState(null, '', '/zh/recon?tab=2');
+    expect(state.post).toHaveBeenLastCalledWith(mobileEmbedNavigationMessage('tools', at('/zh/recon?tab=2'), 1), origin);
+    window.history.pushState(null, '', '/zh/recon?tab=3');
+    expect(state.post).toHaveBeenLastCalledWith(mobileEmbedNavigationMessage('tools', at('/zh/recon?tab=3'), 2), origin);
+    window.history.back();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(state.post).toHaveBeenLastCalledWith(mobileEmbedNavigationMessage('tools', at('/zh/recon?tab=2'), 1), origin);
+    // A pathname effect after the same navigation must not push a duplicate entry.
+    await act(async () => root.render(createElement(MobileEmbedBridge)));
+    vi.runAllTimers();
+    expect(state.post).toHaveBeenLastCalledWith(mobileEmbedNavigationMessage('tools', at('/zh/recon?tab=2'), 1), origin);
+  } finally { window.history.replaceState(null, '', previousUrl); }
+});
+it('restores the original history methods when the bridge unmounts', async () => {
+  const push = window.history.pushState; const replace = window.history.replaceState;
+  await act(async () => root.render(createElement(MobileEmbedBridge)));
+  expect(window.history.pushState).not.toBe(push);
+  await act(async () => root.render(null));
+  expect(window.history.pushState).toBe(push);
+  expect(window.history.replaceState).toBe(replace);
+});
+it('sends search overlay link clicks to the shell instead of navigating the overlay frame', async () => {
+  window.name = 'cuberoot-mobile-tools';
+  await act(async () => root.render(createElement(MobileEmbedBridge)));
+  send(mobileEmbedInitMessage('tools', { shellNavigation: true }));
+  document.documentElement.setAttribute('data-search-overlay-origin', origin);
+  state.post.mockClear();
+  try {
+    expect(click('<a href="/zh/recon">Recon</a>')).not.toHaveBeenCalled();
+    expect(state.post).toHaveBeenCalledExactlyOnceWith(
+      mobileEmbedNavigationMessage('tools', new URL('/zh/recon', location.href).href, 1), origin,
+    );
+  } finally { document.documentElement.removeAttribute('data-search-overlay-origin'); }
 });
 it.each(['old-host', 'untrusted-origin', 'wrong-source', 'standalone'])('preserves normal navigation for %s', async mode => {
   if (mode === 'standalone') Object.defineProperty(window, 'parent', { configurable: true, value: window });
@@ -463,4 +525,98 @@ it('hands library selections to a capable Timer and leaves reference links in To
     type: 'cuberoot:mobile:practice', href: new URL(href, location.href).href,
   }, origin);
   expect(click('<a href="/zh/alg/3x3/pll">PLL</a>')).toHaveBeenCalledOnce();
+});
+
+it('keeps the embedded subpage top bar ready while modal dialogs are open', async () => {
+  const html = document.documentElement;
+  const previousUrl = location.href;
+  // Tools Home never tags a top row, so exercise a real subpage.
+  window.history.replaceState(null, '', '/zh/wca/comp/RiyadhOpen2026');
+  const previousObserver = html.hasAttribute('data-embedded-row-observer');
+  const script = readFileSync(createRequire(resolve(process.cwd(), 'package.json')).resolve('@cuberoot/app-ui/embedded-top-row.js'), 'utf8');
+  const route = document.createElement('div');
+  route.setAttribute('data-installed-route', '');
+  const heading = document.createElement('h1');
+  heading.textContent = 'Riyadh Open';
+  heading.getClientRects = () => [{ width: 200, height: 32 }] as unknown as DOMRectList;
+  route.append(heading);
+  host.append(route);
+  window.name = 'cuberoot-mobile-tools';
+  html.removeAttribute('data-embedded-row-observer');
+  html.setAttribute('data-installed-subpage-top', origin);
+  const originalRaf = window.requestAnimationFrame;
+  window.requestAnimationFrame = (cb: FrameRequestCallback) => {
+    cb(0);
+    return 1;
+  };
+  try {
+    state.post.mockClear();
+    new Function(script)();
+    expect(heading.hasAttribute('data-embedded-top-row')).toBe(true);
+    expect(state.post).toHaveBeenCalledWith(
+      { type: 'cuberoot:mobile:embedded-top-ready', surface: 'tools', top: true, search: false },
+      origin,
+    );
+    state.post.mockClear();
+
+    const modal = document.createElement('div');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.getClientRects = () => [{ width: 320, height: 400 }] as unknown as DOMRectList;
+    route.append(modal);
+    const nativeDialog = document.createElement('dialog');
+    nativeDialog.setAttribute('open', '');
+    nativeDialog.getClientRects = () => [{ width: 320, height: 400 }] as unknown as DOMRectList;
+    route.append(nativeDialog);
+    await Promise.resolve();
+    expect(state.post).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'cuberoot:mobile:embedded-top-ready', top: false }),
+      origin,
+    );
+    expect(heading.hasAttribute('data-embedded-top-row')).toBe(true);
+  } finally {
+    window.requestAnimationFrame = originalRaf;
+    window.history.replaceState(null, '', previousUrl);
+    html.removeAttribute('data-installed-subpage-top');
+    if (!previousObserver) html.removeAttribute('data-embedded-row-observer');
+  }
+});
+it('keeps the embedded top row when the page becomes inert and stays idle on Tools Home', async () => {
+  const html = document.documentElement;
+  const previousUrl = location.href;
+  const previousObserver = html.hasAttribute('data-embedded-row-observer');
+  const script = readFileSync(createRequire(resolve(process.cwd(), 'package.json')).resolve('@cuberoot/app-ui/embedded-top-row.js'), 'utf8');
+  const route = document.createElement('div');
+  route.setAttribute('data-installed-route', '');
+  const heading = document.createElement('h1');
+  heading.textContent = 'Calendar';
+  heading.getClientRects = () => [{ width: 200, height: 32 }] as unknown as DOMRectList;
+  route.append(heading);
+  host.append(route);
+  window.name = 'cuberoot-mobile-tools';
+  html.removeAttribute('data-embedded-row-observer');
+  html.setAttribute('data-installed-subpage-top', origin);
+  const originalRaf = window.requestAnimationFrame;
+  window.requestAnimationFrame = (cb: FrameRequestCallback) => { cb(0); return 1; };
+  try {
+    window.history.replaceState(null, '', '/zh/calendar');
+    new Function(script)();
+    expect(heading.hasAttribute('data-embedded-top-row')).toBe(true);
+    route.inert = true;
+    heading.inert = true;
+    await Promise.resolve();
+    expect(heading.hasAttribute('data-embedded-top-row')).toBe(true);
+    state.post.mockClear();
+    window.history.replaceState(null, '', '/zh');
+    heading.setAttribute('hidden', '');
+    heading.removeAttribute('hidden');
+    await Promise.resolve();
+    expect(heading.hasAttribute('data-embedded-top-row')).toBe(false);
+    expect(state.post).not.toHaveBeenCalled();
+  } finally {
+    window.requestAnimationFrame = originalRaf;
+    window.history.replaceState(null, '', previousUrl);
+    html.removeAttribute('data-installed-subpage-top');
+    if (!previousObserver) html.removeAttribute('data-embedded-row-observer');
+  }
 });

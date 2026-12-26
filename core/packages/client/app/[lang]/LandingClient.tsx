@@ -37,6 +37,7 @@ import { isOnboardingGuided, markOnboardingGuided } from '@/lib/onboarding';
 import './home-background.css';
 import { useAuthUser, nextQuery, authActions } from '@/lib/auth-store';
 import { fmtVipId } from '@/lib/membership-format';
+import FilmPreview from './films/FilmPreview';
 import LandingSearch from '@/components/LandingSearch';
 import PersonUpcomingComps from '@/components/persons/sections/PersonUpcomingComps';
 import { useCompFollows } from '@/components/CompFollow';
@@ -1011,6 +1012,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
           </Link>
         )}
       </div>} />
+      {activeSection === 'home' && !communityDisabled && !douyin && <FilmPreview />}
       {activeSection === 'home' && <div className="landing-notice-row">
         <PageNoticeBar />
         <div className="landing-featured-notices">

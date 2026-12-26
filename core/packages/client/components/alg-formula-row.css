@@ -160,8 +160,10 @@
   pointer-events: auto;
 }
 .f2l-edit-source-row[data-grouped='true'] .alg-formula-row { --alg-formula-row-inset: 0px; }
-.compact-select-popup.alg-tag-menu { scrollbar-width: none; }
-.compact-select-popup.alg-tag-menu::-webkit-scrollbar { display: none; }
+.compact-select-popup.alg-tag-menu,
+.compact-select-popup.alg-tag-menu > .compact-select-options { scrollbar-width: none; }
+.compact-select-popup.alg-tag-menu::-webkit-scrollbar,
+.compact-select-popup.alg-tag-menu > .compact-select-options::-webkit-scrollbar { display: none; }
 
 .alg-editor-tools .alg-editor-drag-handle { cursor: grab; touch-action: none; }
 .alg-editor-tools .alg-editor-drag-handle:active { cursor: grabbing; }

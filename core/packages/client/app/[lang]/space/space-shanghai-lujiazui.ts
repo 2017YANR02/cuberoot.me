@@ -1,3 +1,15 @@
+import { artTower, campusShell } from './space-xuhui-shells';
+import { riverfrontSites } from './space-xuhui-riverfront';
+import { airfieldSites } from './space-xuhui-airfield';
+import { boulevardSites } from './space-xuhui-boulevard';
+import { gateMSites } from './space-xuhui-dome-mall';
+import { domeSites } from './space-xuhui-dome';
+import { theatreSites } from './space-xuhui-theatre';
+import { luminaSites } from './space-xuhui-lumina';
+import { twinsSites } from './space-xuhui-twins';
+import { mediaSites } from './space-xuhui-media';
+import { tankSites } from './space-xuhui-tanks';
+import { alibabaGardens } from './space-xuhui';
 import { unionChurch } from './space-bund-union';
 import { creekMouth } from './space-bund-creek-mouth';
 import { receptionHall } from './space-bund-reception';
@@ -132,6 +144,22 @@ type Site = {
   build(lots: Lot, material: MaterialFactory, font: Font, roads: ShanghaiRoad[]): ReturnType<typeof aurora>;
 };
 const regentWays = [293504479, 446933512, 405326599];
+const xuhui: Site[] = [
+  { key: 'xuhuiX', ways: [863990764], build: artTower },
+  { key: 'xuhuiY', ways: [792384120], build: campusShell(false) },
+  { key: 'xuhuiZ', ways: [745277169,745277170,745277171,792384114,792384115], build: campusShell(true) },
+  { key: 'alibabaGardens', ways: [], build: alibabaGardens },
+  ...tankSites,
+  ...boulevardSites,
+  ...riverfrontSites,
+  ...airfieldSites,
+  ...domeSites,
+  ...gateMSites,
+  ...theatreSites,
+  ...twinsSites,
+  ...luminaSites,
+  ...mediaSites,
+];
 const northBund: Site[] = [
   { key: 'regent', ways: regentWays, build: regent },
   { key: 'regentInteriors', ways: [], requires: regentWays, build: regentInteriors },
@@ -150,6 +178,7 @@ const northBund: Site[] = [
 
 const sites: Site[] = [
   ...northBund,
+  ...xuhui,
   { key:'pingAn', ways:[164958064,164958063,164958065,164958066,165170316,520990201], build:pingAn },
   { key:'bos', ways:[166602811,166602829,'relation/12980923'], walks:[965004770,965004771], build:bankShanghai },
   { key:'bea', ways:[446935274,525374010,525374011,964446750], build:bea },
@@ -256,13 +285,13 @@ export function lujiazuiSites(polygons: ShanghaiPolygon[], roads: ShanghaiRoad[]
   const lots = new Map(polygons.filter(p => p.kind === 'building').map(p => [p.id, p]));
   return sites.flatMap(site => {
     const { key, ways, walks = [], openings = [], replanted = [], greens = [], build } = site;
-    const district = northBund.includes(site) ? 'bund' : 'pudong';
+    const district = northBund.includes(site) ? 'bund' : xuhui.includes(site) ? 'xuhui' : 'pudong';
     if (site.requires && !site.requires.every(id => lots.has('way/' + id))) return [];
     const ids = ways.map(way => typeof way === 'number' ? 'way/' + way : way);
     if (!ids.every(id => lots.has(id))) return [];
     const create = (material: MaterialFactory, font: Font) => {
       const group = build(lots, material, font, roads);
-      if (district === 'bund') group.userData.spaceBundSite = key;
+      if (district === 'bund' || district === 'xuhui') group.userData.spaceBundSite = key;
       return group;
     };
     return [{ key, district, ids, walks, openings, replanted, greens, create }];

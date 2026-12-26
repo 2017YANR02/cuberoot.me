@@ -7,7 +7,7 @@ import * as THREE from 'three';
 export function shanghaiDistantGlass(scene:THREE.Object3D, owned:Set<THREE.Material>) {
   const proxies = new Map<THREE.MeshPhysicalMaterial, THREE.MeshPhysicalMaterial>();
   const panes: {
-    mesh: THREE.Mesh; bounds: THREE.Box3;
+    mesh: THREE.Mesh; bounds: THREE.Box3; range: number;
     near: THREE.MeshPhysicalMaterial; far: THREE.MeshPhysicalMaterial;
   }[] = [];
   scene.traverse(o => {
@@ -28,13 +28,17 @@ export function shanghaiDistantGlass(scene:THREE.Object3D, owned:Set<THREE.Mater
     }
     o.updateWorldMatrix(true, false);
     const bounds = new THREE.Box3().setFromObject(o);
-    panes.push({mesh:o, near, far, bounds});
+    // The campus curtain walls are visible across the whole park. At
+    // that distance a pane occupies a few pixels, but refraction still
+    // triggers a second city pass in both the river and fountain probes.
+    const campus=String(o.userData.spaceId ?? '').startsWith('authored/alibaba-xuhui-');
+    panes.push({mesh:o, near, far, bounds, range:campus?78:400});
   });
   return (eye:THREE.Vector3) => {
     for (const pane of panes) {
       const distance = pane.bounds.distanceToPoint(eye);
-      if (distance > 460) pane.mesh.material = pane.far;
-      else if (distance < 400) pane.mesh.material = pane.near;
+      if (distance > pane.range*1.15) pane.mesh.material = pane.far;
+      else if (distance < pane.range) pane.mesh.material = pane.near;
     }
   };
 }

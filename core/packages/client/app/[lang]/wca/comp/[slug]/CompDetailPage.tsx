@@ -638,20 +638,29 @@ export default function CompDetailPage() {
   const pathname = usePathname();
   const [rawSlug, setRawSlug] = useState('');
   const [resultPath, setResultPath] = useState<ReturnType<typeof parseCompResultPath>>(null);
+  const syncResultPath = useCallback(() => {
+    setResultPath(parseCompResultPath(window.location.pathname));
+  }, []);
   useEffect(() => {
     const m = window.location.pathname.match(/\/comp\/([^/?#]+)/);
     setRawSlug(m ? safeDecodeURIComponent(m[1]) : '');
-    setResultPath(parseCompResultPath(window.location.pathname));
-  }, [pathname]);
+    syncResultPath();
+  }, [pathname, syncResultPath]);
+  useEffect(() => {
+    // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Sync shallow modal route on browser Back/forward.
+    window.addEventListener('popstate', syncResultPath);
+    return () => window.removeEventListener('popstate', syncResultPath);
+  }, [syncResultPath]);
   if (!rawSlug) return <ClientLoadStatus />;
   // Reset all results, pending requests and filters tied to the previous competition.
-  return <Competition key={rawSlug} rawSlug={rawSlug} pathname={pathname} resultPath={resultPath} />;
+  return <Competition key={rawSlug} rawSlug={rawSlug} pathname={pathname} resultPath={resultPath} onResultPathChange={setResultPath} />;
 }
 
-function Competition({ rawSlug, pathname, resultPath }: {
+function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   rawSlug: string;
   pathname: string;
   resultPath: ReturnType<typeof parseCompResultPath>;
+  onResultPathChange: (next: ReturnType<typeof parseCompResultPath>) => void;
 }) {
   const { zone } = useDisplayTimeZone();
   const slug = rawSlug.replace(/-/g, '');
@@ -767,6 +776,9 @@ function Competition({ rawSlug, pathname, resultPath }: {
   const resolvedResult = resultPath && data?.slug === slug ? resolveCompResultPath(data, resultPath) : null;
   const modal = localModal ?? (resolvedResult ? { kind: 'round' as const, ...resolvedResult } : null);
   useEffect(() => { setLocalModal(null); }, [pathname]);
+  // System Back/forward can close the pushed result entry without going through setModal.
+  // Never let a stale flag make a later direct result entry close with history.back().
+  useEffect(() => { if (!resultPath) openedResult.current = false; }, [resultPath]);
   const localHref = (href: string) => `${isZh ? '/zh' : ''}${href}`;
   const setModal = (next: ModalState | null) => {
     if (next?.kind === 'round') {
@@ -774,11 +786,17 @@ function Competition({ rawSlug, pathname, resultPath }: {
       const person = data?.users[String(next.number)];
       if (!person) return;
       const href = localHref(compResultHref(slug, next, person));
-      if (resultPath) router.replace(href, { scroll: false });
-      else {
+      // Shallow history updates keep the sentinel route mounted without triggering
+      // a Next.js RSC transition / loading.tsx flash.
+      if (resultPath) {
+        // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Avoid RSC transition / loading.tsx flash on result modal.
+        window.history.replaceState(window.history.state, '', href);
+      } else {
         openedResult.current = true;
-        router.push(href, { scroll: false });
+        // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Avoid RSC transition / loading.tsx flash on result modal.
+        window.history.pushState(window.history.state, '', href);
       }
+      onResultPathChange(parseCompResultPath(href));
     } else if (next) {
       setLocalModal(next);
     } else {
@@ -786,10 +804,17 @@ function Competition({ rawSlug, pathname, resultPath }: {
       if (resultPath) {
         if (openedResult.current && window.history.length > 1) {
           openedResult.current = false;
-          router.back();
+          onResultPathChange(null);
+          window.history.back();
         } else {
-          router.replace(localHref(compHref(slug, { view: 'result', event: resultPath.eventId,
-            round: String(roundTypeIdToNum(data, resultPath.eventId, resultPath.roundId)) })), { scroll: false });
+          const roundNum = String(roundTypeIdToNum(data, resultPath.eventId, resultPath.roundId));
+          const href = localHref(compHref(slug, { view: 'result', event: resultPath.eventId, round: roundNum }));
+          // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Exit result modal path without RSC navigation flash.
+          window.history.replaceState(window.history.state, '', href);
+          void setExplicitView('result', { history: 'replace' });
+          void setEventParam(resultPath.eventId, { history: 'replace' });
+          void setRoundUrlParam(roundNum, { history: 'replace' });
+          onResultPathChange(null);
         }
       }
     }
@@ -797,8 +822,13 @@ function Competition({ rawSlug, pathname, resultPath }: {
   useEffect(() => {
     if (!recordParam || !data || data.slug !== slug || !fullLoaded) return;
     const target = resolveCompRecord(data, eventParam, recordParam);
-    if (target) router.replace(`${isZh ? '/zh' : ''}${compResultHref(slug, target, data.users[String(target.number)])}`, { scroll: false });
-  }, [recordParam, data, slug, fullLoaded, eventParam, isZh, router]);
+    if (target) {
+      const href = `${isZh ? '/zh' : ''}${compResultHref(slug, target, data.users[String(target.number)])}`;
+      // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Canonicalize record deep link without RSC navigation flash.
+      window.history.replaceState(window.history.state, '', href);
+      onResultPathChange(parseCompResultPath(href));
+    }
+  }, [recordParam, data, slug, fullLoaded, eventParam, isZh, onResultPathChange]);
   const [infoResult, setInfoResult] = useState<CompInfo | null | undefined>(() => cachedCompInfo(slug) ?? undefined);
   const compInfoSettled = infoResult !== undefined && !infoResult?.provisional;
   const compInfo = infoResult ?? null;

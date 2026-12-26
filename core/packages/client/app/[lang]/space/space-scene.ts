@@ -25,6 +25,7 @@ import roomCameras from './space-room-cameras.json';
 import { pickTurn, turnBusy, turnPuzzle } from './space-turn';
 import { validSpaceMove, layoutTime, MAX_OBJECT_MOVES, type Weather } from './space-state';
 import { SpaceWeather } from './space-weather';
+import { onWestBund } from './space-xuhui-survey';
 import { BundDrone, type FlightAction, type FlightPlan } from './space-bund-drone';
 import { BundJourney, BundPromenade, type Vehicle, type RideAction, type RideInfo } from './space-bund-journey';
 import { spacePhoto } from './space-photo';
@@ -32,7 +33,7 @@ import { BundVisit } from './space-bund-visit';
 import { isTourStart } from './space-bund-trails';
 import { Traveller } from './space-bund-traveller';
 import { defaultOutfit, type Outfit } from './space-bund-outfit';
-import { BundWalk, hotelAtView, walkingSites } from './space-bund-walk';
+import { BundWalk, hotelAtView, outdoorStart, walkingSites } from './space-bund-walk';
 import { ShanghaiScene, SHANGHAI_VIEWS, type ShanghaiView } from './space-shanghai';
 
 type Entry = { root: THREE.Group; model: Cube | Sq1Cube | PyraCube | MegaminxCube | SkewbCube; proxy: THREE.Mesh; data: SpaceObject; appliedMoves: string; turning?: boolean; materials: Map<THREE.Material, THREE.MeshPhysicalMaterial>; originals: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
@@ -613,11 +614,26 @@ export class SpaceScene {
       this.weather.update(performance.now(), this.camera, false);
       if (this.weather.environment) this.scene.environment = this.weather.environment;
 
-      // Compile the stable asset materials, with all scene lights counted once.
-      // Weather effects and editable puzzles may be replaced while awaiting the
-      // GPU, so they must not enter compileAsync's material polling set.
+      // compileAsync normally walks every child, including switched-off LODs,
+      // every interior and every district behind the viewer. Limit its
+      // material pass to the first frame. The light pass still uses the real
+      // scene, once, without temporarily reparenting either root. Editable
+      // puzzles and weather effects can be disposed while polling the GPU.
+      this.camera.updateMatrixWorld();
+      const { projectionMatrix, matrixWorldInverse, layers } = this.camera;
+      const frustum = new THREE.Frustum().setFromProjectionMatrix(
+        new THREE.Matrix4().multiplyMatrices(projectionMatrix, matrixWorldInverse),
+      );
       const assets = new THREE.Group();
-      assets.add(city.root, room.root);
+      assets.traverse = visit => {
+        for (const root of [city.root, room.root]) {
+          root.updateWorldMatrix(true, true);
+          root.traverseVisible(object => {
+            if (!(object instanceof THREE.Mesh) || !object.layers.test(layers)) return;
+            if (!object.frustumCulled || frustum.intersectsObject(object)) visit(object);
+          });
+        }
+      };
       const target = this.renderer.getRenderTarget();
       let compilation: Promise<THREE.Object3D>;
       try {
@@ -628,7 +644,6 @@ export class SpaceScene {
         this.cityCompilation = compilation;
       } finally {
         this.renderer.setRenderTarget(target);
-        this.scene.add(city.root, room.root);
       }
       try { await compilation; }
       finally { if (this.cityCompilation === compilation) this.cityCompilation = null; }
@@ -1205,7 +1220,8 @@ export class SpaceScene {
     const preset = this.city && Object.hasOwn(SHANGHAI_VIEWS, this.currentView)
       ? SHANGHAI_VIEWS[this.currentView as ShanghaiView] : undefined;
     const inStreet = this.journey || this.promenade || this.drone;
-    const hotel = mode === 'walk' && !inStreet && preset && hotelAtView(this.currentView, !!preset.inside);
+    const isWest=onWestBund(this.flight?.to ?? this.camera.position);
+    const hotel = mode === 'walk' && (!inStreet || this.drone && isWest) && preset && hotelAtView(this.currentView, !!preset.inside);
     if (!prepared && hotel && preset && this.city?.stream) {
       const city = this.city;
       const pending = this.pendingWalk = { guide: false };
@@ -1257,10 +1273,16 @@ export class SpaceScene {
       // Start on actual room geometry, even if the user entered via an
       // overhead view or orbited into furniture before switching modes.
       const walk = new BundWalk(this.city.root, hotel, anchor.y);
-      const fallback = this.currentView === 'regentOverhead' ? SHANGHAI_VIEWS.regentLanding : preset;
+      const outdoor=outdoorStart(hotel,this.currentView);
+      const fallback=outdoor ? SHANGHAI_VIEWS[outdoor] :
+        this.currentView === 'regentOverhead' ? SHANGHAI_VIEWS.regentLanding : preset;
       const view = this.camera.getWorldDirection(new THREE.Vector3());
-      if (Math.abs(view.y)>.67) view.set(...fallback.target).sub(new THREE.Vector3(...fallback.camera)).normalize();
-      const standing = walk.stand(eye,view) ?? walk.stand(new THREE.Vector3(...fallback.camera),view);
+      // An authored pedestrian shot can start above the plaza, e.g. on
+      // Lumina's raised skybridge. Only reroute actual aerial arrivals.
+      const elevated = preset.inside && eye.distanceToSquared(anchor) < 4;
+      const atGround = outdoor && eye.y>9 && !elevated ? undefined : walk.stand(eye,view);
+      if (Math.abs(view.y)>.67 || !atGround) view.set(...fallback.target).sub(new THREE.Vector3(...fallback.camera)).normalize();
+      const standing = atGround ?? walk.stand(new THREE.Vector3(...fallback.camera),view);
       if (!standing) {
         this.setNavigation('orbit');
         return;
@@ -1287,7 +1309,16 @@ export class SpaceScene {
       this.freeCamera = true;
       this.camera.clearViewOffset();
       if (this.city) {
-        if (preset?.inside && !inStreet) {
+        if (isWest) {
+          const launch = this.currentView.startsWith('alibaba') && this.currentView!=='alibabaTanks' ? 75 : 36;
+          if (this.camera.position.y<launch) {
+            const direction=this.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+            this.camera.position.y=launch;
+            this.orbit.target.copy(this.camera.position).addScaledVector(direction,launch*1.75);
+            this.orbit.target.y=7;
+            this.camera.lookAt(this.orbit.target);
+          }
+        } else if (preset?.inside && !inStreet) {
           const outside = this.currentView.startsWith('broadway') ? SHANGHAI_VIEWS.bundNorthEnd : SHANGHAI_VIEWS.regentSky;
           this.camera.position.set(...outside.camera);
           this.orbit.target.set(...outside.target);
@@ -1301,7 +1332,7 @@ export class SpaceScene {
         }
         this.streetCamera(54, 208);
       }
-      this.drone = new BundDrone(this.camera,this.orbit.target);
+      this.drone = new BundDrone(this.camera,this.orbit.target,this.currentView);
       // Let orbiting resume at the flown-to location, without snapping back to
       // the old room boundary, target radius or downward-only viewing angle.
       this.orbit.maxPolarAngle = Math.PI - .025;

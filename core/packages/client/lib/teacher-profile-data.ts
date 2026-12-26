@@ -1,5 +1,5 @@
 import { cache } from 'react';
-import { apiUrl } from './api-base';
+import { apiUrl, SITE_READER_HEADERS } from './api-base';
 import { normalizeTeacherDirectoryEntry, type TeacherDirectoryEntryWire } from './teacher-directory-api';
 import type { TeacherLiveScript } from './teacher-live-scripts-api';
 
@@ -21,7 +21,7 @@ export type TeacherProfileScript = Pick<TeacherLiveScript, 'id' | 'teacherEntryI
 
 async function fetchPublic<T>(path: string): Promise<T | null> {
   try {
-    const response = await fetch(apiUrl(path), { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    const response = await fetch(apiUrl(path), { headers: SITE_READER_HEADERS, cache: 'no-store', signal: AbortSignal.timeout(4000) });
     return response.ok ? await response.json() as T : null;
   } catch {
     return null;

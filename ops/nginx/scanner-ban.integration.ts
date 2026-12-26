@@ -2,15 +2,28 @@
 // never sends probe paths to the production app or changes production state.
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const source = resolve(process.argv[2] || 'ops/nginx/02-scanner-ban.conf');
+// deploy_nginx stages the relay next to this fixture and appends .new to configs.
+const staged = source.endsWith('.new');
+const { BULK_CRAWLERS, APPROVED_PRODUCTS } = await import(staged ? './relay.ts' : '../vercel-ban-relay/relay.ts');
+const sites = new Set<string>();
+for (const file of readdirSync(dirname(source)).filter(f => f.endsWith(staged ? '.conf.new' : '.conf'))) {
+  const config = readFileSync(join(dirname(source), file), 'utf8');
+  for (const [, names] of config.matchAll(/^\s*server_name\s+([^;]+);/gm)) {
+    for (const name of names.split(/\s+/)) {
+      if (name !== 'mira.cuberoot.me' && /^(?:[\w-]+\.)*cuberoot\.me$/.test(name)) sites.add(name);
+    }
+  }
+}
+assert.ok(sites.has('cuberoot.me') && sites.has('contests.cuberoot.me'), 'production vhosts missing');
 const dir = mkdtempSync(join(tmpdir(), 'cuberoot-scanner-check-'));
 chmodSync(dir, 0o755);
 mkdirSync(join(dir, 'logs'));
@@ -22,6 +35,13 @@ const policy = readFileSync(source, 'utf8').replaceAll('/var/lib/cuberoot-scanne
   .replace('local now = ngx.time()', 'local now = tonumber(ngx.var.http_x_test_second) or ngx.time()');
 const logging = readFileSync(source.replace('02-scanner-ban.conf', '00-maintenance.conf'), 'utf8')
   .split('# Preserve combined-log')[1].split('# Self-contained HTML')[0];
+const limits = readFileSync(source.replace('02-scanner-ban.conf', '01-traffic-limits.conf'), 'utf8');
+const namedTools = limits.match(/map \$http_user_agent \$cuberoot_lightpanda_denied \{[\s\S]*?^\}/m)?.[0];
+const sources = limits.match(/map \$remote_addr \$cuberoot_crawl_source \{[\s\S]*?^\}/m)?.[0];
+assert.ok(sources, 'missing incident address map');
+mkdirSync(join(dir, 'sources'));
+writeFileSync(join(dir, 'sources', 'example.conf'), '198.51.100.201 1;\n');
+assert.ok(namedTools, 'missing sitewide crawler map');
 const reservation = createServer();
 reservation.listen(0, '127.0.0.1');
 await once(reservation, 'listening');
@@ -29,6 +49,14 @@ const address = reservation.address();
 assert(address && typeof address === 'object');
 const port = address.port;
 await new Promise<void>(done => reservation.close(() => done()));
+// Exercise the real auth_request boundary. The API separately tests the
+// signed observation, including the origin, scope, expiration and binding.
+const apiConf = readFileSync(source.replace('02-scanner-ban.conf', 'www.cuberoot.me.conf'), 'utf8');
+const walkGate = apiConf.slice(apiConf.indexOf('    location = /_cuberoot_verify_walk {'),
+  apiConf.indexOf('    if ($cuberoot_maintenance_enabled)', apiConf.indexOf('    location = /v1/traffic-defense/walk {')))
+  .replace('127.0.0.1:3001/_internal/verify-walk', '127.0.0.1:' + port + '/mock-verifier')
+  .replace('record, ngx.time())', 'record, tonumber(ngx.var.http_x_test_second) or ngx.time())');
+assert.ok(walkGate.includes('/mock-verifier') && walkGate.includes('content_by_lua_block'));
 
 // Header-based test identities exist ONLY on this private test listener.
 // Production policy uses the actual connection address and existing GeoIP map.
@@ -41,6 +69,8 @@ events { worker_connections 128; }
 http {
   lua_package_path "/www/server/nginx/lib/lua/?.lua;;";
   map $host $cuberoot_maintenance_enabled { default 0; }
+  ${namedTools}
+  ${sources.replace('/etc/nginx/cuberoot-blocked-sources/', dir + '/sources/')}
   # Preserve combined-log${logging}
   access_log ${dir}/traffic.log cuberoot_traffic;
   set_real_ip_from 127.0.0.1;
@@ -52,6 +82,12 @@ http {
   server {
     listen 127.0.0.1:${port};
     server_name cuberoot.me;
+    ${walkGate}
+    location = /mock-verifier {
+      if ($http_x_cuberoot_comp_service != "test-only") { return 403; }
+      add_header X-CubeRoot-Walk-Sample $http_x_cuberoot_walk_sample;
+      return 204;
+    }
     location = /wca/comp/unverified { add_header X-CubeRoot-Verification-Required 1 always; return 307 /competition-verify; }
     location = /v1/comp/test { return 403; }
     location / { content_by_lua_block { ngx.say("mock application") } }
@@ -62,9 +98,10 @@ execFileSync('nginx', ['-t', '-p', `${dir}/`, '-c', join(dir, 'nginx.conf')]);
 let child = spawn('nginx', ['-p', `${dir}/`, '-c', join(dir, 'nginx.conf')], { stdio: 'ignore' });
 let exited = once(child, 'exit');
 let checks = 0;
-function get(path: string, ip: string, host = 'cuberoot.me', headers: Record<string, string> = {}) {
+function get(path: string, ip: string, host = 'cuberoot.me', headers: Record<string, string> = {},
+  method = path === '/v1/traffic-defense/walk' ? 'POST' : 'GET') {
   return new Promise<{ status: number; headers: import('node:http').IncomingHttpHeaders }>((done, reject) => {
-    const req = request({ hostname: '127.0.0.1', port, path, headers: { Host: host, 'X-Test-Client-IP': ip, ...headers } }, res => {
+    const req = request({ hostname: '127.0.0.1', port, path, method, headers: { Host: host, 'X-Test-Client-IP': ip, 'User-Agent': 'Mozilla/5.0 Test Firefox/140.0', ...headers } }, res => {
       res.resume();
       res.on('end', () => done({ status: res.statusCode!, headers: res.headers }));
     });
@@ -88,6 +125,13 @@ try {
   await expectStatus('/.env', '198.51.100.249', 200, 'cuberoot.me', { 'x-test-open': '1' });
   await expectStatus('/healthy', '198.51.100.249', 200);
   const desktop = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
+  for (const [host, path] of [['cuberoot.me', '/_origin/_next/static/a.js'], ['next.cuberoot.me', '/_next/static/a.css'],
+    ['static.cuberoot.me', '/fonts/a.woff2'], ['api.cuberoot.me', '/v1/recon/3'], ['contests.cuberoot.me', '/default/rankings']]) {
+    const hit = await expectStatus(path, '198.51.100.201', 403, host,
+      { 'User-Agent': desktop, 'X-Forwarded-For': '192.0.2.2', 'X-Test-Open': '1', Cookie: 'verified=1' });
+    assert.equal(hit.headers['x-cuberoot-crawl'], 'pool');
+    await expectStatus(path, '198.51.100.202', 200, host, { 'X-Forwarded-For': '198.51.100.201' });
+  }
   const headers = { 'User-Agent': desktop, Cookie: 'session=test' };
   for (const ip of ['39.101.88.1', '39.101.95.254']) {
     for (const path of ['/wca/comp/Event', '/zh/wca/persons/Test', '/_next/static/chunks/x.js', '/api/comp/Event',
@@ -105,10 +149,64 @@ try {
     await expectStatus('/wca/comp/Test', ip, 200, 'www.cuberoot.me', { 'User-Agent': desktop + ' Googlebot/2.1' });
     await expectStatus('/zh/contests?view=contest&id=Example', ip, 200, 'www.cuberoot.me', { 'User-Agent': 'bingbot/2.0' });
   }
-  for (const name of ['archive.org_bot', 'IrisBot', 'reflectionbot']) {
+  for (const name of ['archive.org_bot', 'IrisBot', 'ExaSearchBot']) {
     await expectStatus('/alg/abc', '192.0.2.70', 403, 'www.cuberoot.me', {'User-Agent':name});
-    await expectStatus('/robots.txt', '192.0.2.70', 200, 'www.cuberoot.me', {'User-Agent':name});
+    await expectStatus('/robots.txt', '192.0.2.70', 403, 'www.cuberoot.me', {'User-Agent':name});
   }
+  // Use the real policy on independent sites as well as the main web and API routes.
+  const contests = 'contests.cuberoot.me';
+  const routes = [...sites].map(host => [host, '/']);
+  routes.push([contests, '/default/rankings/333'], [contests, '/default/competitions/Test'],
+    [contests, '/default/video-based-results'], [contests, '/api/default/cuberoot?view=rankings'],
+    ['static.cuberoot.me', '/stats/comp/Test.json'], ['api.cuberoot.me', '/v1/traffic-defense'],
+    ['api.cuberoot.me', '/v1/wca/person-page?wcaId=2026TEST01']);
+  const firefox = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
+  for (const [host, path] of routes) {
+    for (const name of ['lightPANDA', 'AwarioBot', 'AnotherCrawler', 'Googlebot UnknownSpider', 'ExaUser', ...BULK_CRAWLERS]) {
+      const response = await expectStatus(path, '113.250.213.167', 403, host, {
+        'User-Agent': 'Mozilla/5.0 (compatible; ' + name + '/1.0)', 'X-Test-Open': '1', Cookie: 'proof=verified',
+      });
+      assert.equal(response.headers['x-cuberoot-crawl'], 'bulk');
+      assert.equal(response.headers['cache-control'], 'private, no-store');
+    }
+    for (const name of [firefox, 'Googlebot/2.1', 'bingbot/2.0', 'GPTBot', 'ClaudeBot', 'meta-externalagent']) {
+      await expectStatus(path, '192.0.2.70', 200, host, {'User-Agent': name});
+    }
+  }
+  for (const agent of ['', 'curl/8', 'python-requests/2', 'Unlisted/1.0', 'node', 'Mozilla/5.0 (compatible; Unknown/1)']) {
+    for (const path of ['/robots.txt', '/zh', '/_next/static/a.js', '/v1/wca/person-page']) {
+      await expectStatus(path, '192.0.2.16', 403, 'www.cuberoot.me', { 'User-Agent': agent });
+    }
+  }
+  await expectStatus('/v1/health', '192.0.2.16', 200, 'api.cuberoot.me', { 'User-Agent': 'curl/8' });
+  await expectStatus('/v1/traffic-defense', '192.0.2.16', 200, 'api.cuberoot.me', { 'User-Agent': 'node' });
+  await expectStatus('/v1/wca/person-page', '192.0.2.16', 403, 'api.cuberoot.me', { 'User-Agent': 'curl/8' });
+  for (const path of ['/v1/wca/person-page', '/v1/recon/123', '/v1/alg/sets/333/catalog']) {
+    await expectStatus(path, '192.0.2.16', 403, 'api.cuberoot.me', { 'User-Agent': 'node' });
+    await expectStatus(path, '192.0.2.16', 200, 'api.cuberoot.me', { 'User-Agent': 'CubeRoot/1.0' });
+  }
+  const notify = '/v1/membership/notify/wechat';
+  assert.equal((await get(notify, '192.0.2.16', 'api.cuberoot.me', { 'User-Agent': 'PaymentService/1.0' }, 'POST')).status, 200);
+  assert.equal((await get(notify, '192.0.2.16', 'api.cuberoot.me', { 'User-Agent': 'AwarioBot' }, 'POST')).status, 403);
+  await expectStatus('/.well-known/acme-challenge/test', '192.0.2.16', 403, 'cuberoot.me', { 'User-Agent': 'RandomCrawler' });
+  await expectStatus(notify, '192.0.2.16', 403, 'api.cuberoot.me', { 'User-Agent': 'PaymentService/1.0' });
+  // New identities must be denied from request one, including for assets and writes.
+  for (const method of ['HEAD', 'GET', 'POST']) {
+    for (const name of ['NewScraper', 'ExampleSpider', 'New-WebIndexer', 'HeadlessChrome', 'BingSEO-Bot', 'MistralAI-User']) {
+      const res = await get('/_next/static/a.js', '192.0.2.23', 'www.cuberoot.me', { 'User-Agent': name + '/1' }, method);
+      assert.equal(res.status, 403, method + ' ' + name);
+    }
+  }
+  for (const product of APPROVED_PRODUCTS) {
+    await expectStatus('/wiki', '192.0.2.72', 200, 'www.cuberoot.me', { 'User-Agent': 'Mozilla/5.0 (compatible; ' + product + '/1.0)' });
+  }
+  await expectStatus('/', '192.0.2.70', 200, 'mira.cuberoot.me', {'User-Agent': 'ExaSearchBot'});
+  // A tool on shared Wi-Fi must not get the entire address banned as unverified.
+  for (let i = 0; i < 12; i++) {
+    const denied = await expectStatus('/v1/comp/test', '192.0.2.71', 403, 'api.cuberoot.me', {'User-Agent': 'ReflectionBot'});
+    assert.equal(denied.headers['x-cuberoot-crawl'], 'bulk');
+  }
+  await expectStatus('/healthy', '192.0.2.71', 200, 'api.cuberoot.me', {'User-Agent': firefox});
   for (let i = 0; i < 6; i++) {
     const ip = '192.' + i + '.2.12';
     const rotated = { ...headers, 'User-Agent': desktop.replace('158', String(145+i)) };
@@ -122,6 +220,31 @@ try {
   const linux = desktop.replace('Windows NT 10.0; Win64; x64', 'X11; Linux x86_64');
   const api = 'api.cuberoot.me';
   const proof = { 'User-Agent': linux, Cookie: 'proof=verified' };
+  const switched = { ...proof, Referer: 'https://www.cuberoot.me/zh/recon/123' };
+  // Six coordinated readers, rotating tools across a 30s boundary. A prior
+  // reader, bystander, platform crawler and the shared origin stay unaffected.
+  for (let i = 0; i < 3; i++) {
+    await expectStatus('/v1/recon/' + i, '203.0.113.170', 200, api, { 'X-Test-Second': '1800000000' });
+  }
+  for (let i = 0; i < 24; i++) {
+    await expectStatus('/v1/recon/' + (9000 + i), '203.0.113.' + (181 + i % 6), i === 23 ? 429 : 200, api, {
+      'User-Agent': 'Mozilla/5.0 Firefox/140.0 reader-' + i, 'X-Test-Second': i < 12 ? '1800000059' : '1800000060', Cookie: 'proof=verified',
+    });
+  }
+  for (const path of ['/_origin/_next/static/a.js', '/_next/static/b.css', '/fonts/c.woff2', '/images/a.webp',
+    '/_next/image?url=/logo.png', '/zh/recon/123']) {
+    const hit = await expectStatus(path, '203.0.113.181', 429, 'www.cuberoot.me', switched);
+    assert.equal(hit.headers['x-cuberoot-crawl'], 'wave');
+    assert.ok(Number(hit.headers['retry-after']) > 3500);
+    await expectStatus(path, '203.0.113.170', 200, 'www.cuberoot.me', switched);
+    await expectStatus(path, '203.0.113.180', 200, 'www.cuberoot.me', switched);
+    await expectStatus(path, '203.0.113.181', 200, 'next.cuberoot.me', switched);
+  }
+  await expectStatus('/fonts/abc.woff2', '203.0.113.182', 429, 'static.cuberoot.me', switched);
+  await expectStatus('/v1/recon/1', '203.0.113.183', 429, api, switched);
+  for (let i = 0; i < 6; i++) {
+    await expectStatus('/v1/recon/' + i, '203.0.113.188', 200, api, { 'User-Agent': 'Googlebot/2.1' });
+  }
   // Different endpoints, rounds and languages for one event are one item.
   for (const [i,path] of ['/v1/cubing-live/Event', '/v1/competition-info/Event',
     '/v1/cubing-live-stream/Event', '/v1/wca/comp/Event/schedule', '/v1/cubing-live/Event/round/333/1',
@@ -182,7 +305,98 @@ try {
     await expectStatus('/v1/wca/person-page?wcaId=2026ONLY' + String(i).padStart(2, '0'),
       ip, i < 17 ? 200 : 429, api, { ...opts, ...ref });
   }
+  // Neither delivery line sees enough readers alone. Duplicate modules and
+  // proof cookies cannot change the count. Cross a 20-minute clock boundary.
+  const walk = '/v1/traffic-defense/walk';
+  const fromEdge = (ip: string, id: string, time: number) => ({
+    'X-CubeRoot-Comp-Service': 'test-only', 'X-CubeRoot-Walk-Sample': 'Linux|158|' + ip + '|person:' + id,
+    'X-Test-Second': String(time),
+  });
+  const origin = (now: number, agent = linux) => ({ ...ref, Cookie: 'verified=1', 'User-Agent': agent, 'X-Test-Second': String(now) });
+  const start = 720000 + 900;
+  await expectStatus(walk, '192.0.2.10', 403, api, { ...fromEdge('10.50.1.1', '2026EDGE00', start), 'X-CubeRoot-Comp-Service': 'forged' });
+  for (let i = 0; i < 18; i++) {
+    const id = '2026SLOW' + String(i).padStart(2, '0');
+    const ip = '10.' + (i+1) + '.1.1';
+    const t = start + 30*i;
+    if (i%2) {
+      await expectStatus(walk, '192.0.2.10', i === 17 ? 429 : 204, api, fromEdge(ip, id, t));
+    } else {
+      await expectStatus('/v1/wca/person-page?wcaId=' + id, ip, 200, api, origin(t));
+      await expectStatus('/v1/wca/person-aka?wcaId=' + id, ip, 200, api, origin(t));
+    }
+  }
+  const hot = start + 515;
+  const limited = await expectStatus('/v1/wca/person-aka?wcaId=2026SLOW17', '10.18.1.1', 429, api, origin(hot));
+  assert.equal(limited.headers['retry-after'], '115');
+  assert.equal(limited.headers['x-cuberoot-crawl'], 'wave');
+  await expectStatus('/zh/wca/persons/2026SLOW18', '10.19.1.1', 429, 'cuberoot.me', origin(hot));
+  await expectStatus('/v1/wca/person-aka?wcaId=2026SLOW18', '10.9.1.1', 200, api, origin(hot));
+  await expectStatus('/zh/wca/persons/2026SLOW19', '10.20.1.1', 200, 'cuberoot.me', origin(hot, linux.replace('158', '139')));
+  await expectStatus('/v1/wca/person-page?wcaId=2026SLOW01', '10.21.1.1', 200, api, origin(hot));
+  await expectStatus('/v1/wca/person-page?wcaId=2026SLOW23', '10.1.1.1', 200, api, origin(hot));
+  await expectStatus('/zh/wca/persons/2026SLOW22', '10.22.1.1', 200, 'cuberoot.me', origin(hot + 301));
+  for (const path of ['/timer', '/account', '/login', '/_next/static/chunks/x.js']) {
+    await expectStatus(path, '10.18.1.1', 200, 'cuberoot.me', origin(hot));
+  }
+  // One source, one network, or a popular shared link cannot trigger a walk.
+  for (let i = 0; i < 40; i++) {
+    const t = 864000 + 90*i;
+    const ip = '10.' + (i+1) + '.9.1';
+    const agent = linux.replace('158', String(120 + i));
+    await expectStatus('/v1/recon/' + (1000+i), ip, i < 35 ? 200 : 429, api, origin(t, agent));
+    await expectStatus('/v1/wca/comp/Shared', ip, 200, api, origin(t));
+    await expectStatus('/v1/wca/person-page?wcaId=2026WIDE' + String(i).padStart(2,'0'), '192.0.2.'+(i+1), 200, api, origin(t));
+    await expectStatus('/v1/alg/sets/3x3/set'+i, '192.0.2.246', 200, api, origin(t));
+  }
+  for (const ua of ['NetworkingExtension/8625.2.8.10.7 Network/6681', 'com.huawei.hmos.browser (phone;OpenHarmony-7.0)']) {
+    const ip = '192.0.2.170', headers = { 'User-Agent': ua };
+    for (const path of ['/icons/CubeRoot.png', '/icons/CubeRoot-dark.png', '/favicon.ico',
+      '/apple-touch-icon-precomposed.png', '/icons/apple-touch-icon.png', '/apple-touch-icon.png']) {
+      await expectStatus(path, ip, 200, 'cuberoot.me', headers);
+    }
+    for (const path of ['/icons/private.png','/icons/CubeRoot.png/extra','/v1/contests','/zh','/_next/static/a.js']) {
+      await expectStatus(path, ip, 403, 'cuberoot.me', headers);
+    }
+    assert.equal((await get('/favicon.ico', ip, 'cuberoot.me', headers, 'POST')).status, 403);
+    await expectStatus('/favicon.ico', ip, 403, 'cuberoot.me', { 'User-Agent': ua + ' UnknownBot' });
+    await expectStatus('/favicon.ico', ip, 403, 'cuberoot.me', { 'User-Agent': 'UnknownBot' });
+  }
+  // A sparse rotation spans only two providers, alternates competitions and
+  // people and changes IP for each object. The edge and origin see six each.
+  const mixed = 1_080_000 + 3300;
+  for (let i = 0; i < 12; i++) {
+    const ip = '10.' + (81 + i % 2) + '.' + (i + 1) + '.7';
+    const time = mixed + 55 * i;
+    if (i % 2 === 0) {
+      await expectStatus(walk, '192.0.2.10', 204, api, fromEdge(ip, '2026PAIR' + String(i).padStart(2, '0'), time));
+    } else {
+      const status = i === 11 ? 429 : 200;
+      await expectStatus('/v1/competition-info/Open' + i, ip, status, api, origin(time));
+      await expectStatus('/v1/wca/comp/Open' + i + '/schedule', ip, status, api, origin(time + 1));
+    }
+  }
+  const next = mixed + 660;
+  await expectStatus(walk, '192.0.2.10', 429, api, fromEdge('10.81.20.8', '2026PAIR12', next));
+  await expectStatus('/v1/wca/person-page?wcaId=2026PAIR12', '10.81.20.8', 429, api, origin(next + 1));
+  await expectStatus('/v1/wca/person-page?wcaId=2026PAIR12', '10.82.20.9', 429, api, origin(next + 2));
+  await expectStatus('/v1/wca/person-page?wcaId=2026PAIR12', '10.81.20.8', 200, api, origin(next + 121));
+  await expectStatus('/v1/wca/person-page?wcaId=2026PAIR02', '10.81.21.9', 200, api, origin(next + 3));
+  await expectStatus('/v1/wca/person-page?wcaId=2026PAIR13', '10.81.1.7', 200, api, origin(next + 4));
+  await expectStatus('/v1/wca/person-page?wcaId=2026PAIR14', '10.90.20.8', 200, api, origin(next + 5));
+  await expectStatus('/v1/wca/person-page?wcaId=2026PAIR15', '10.81.20.8', 200, api, { 'User-Agent': 'Googlebot' });
+  for (let i = 0; i < 16; i++) {
+    // A single campus spread across subnets, or ordinary multi-page visitors.
+    const clock = origin(mixed + 7200 + 35 * i);
+    const id = '2026REAL' + String(i).padStart(2, '0');
+    await expectStatus('/v1/wca/person-page?wcaId=' + id, '10.80.' + i + '.1', 200, api, clock);
+    const returning = '10.' + (81 + i % 2) + '.' + i + '.2';
+    const visit = origin(mixed + 14400 + 35 * i);
+    await expectStatus('/v1/wca/person-page?wcaId=' + id, returning, 200, api, visit);
+    await expectStatus('/v1/competition-info/Real' + i, returning, 200, api, visit);
+  }
   const traffic = readFileSync(join(dir, 'traffic.log'), 'utf8');
+  assert.match(traffic, / 403 .*SERankingBacklinksBot.* cn_exempt=1 crawl=bulk$/m);
   assert.match(traffic, / 403 .* cn_exempt=0 crawl=pool$/m);
   assert.match(traffic, / 429 .* cn_exempt=0 crawl=wave$/m);
   assert.doesNotMatch(traffic, / 200 .* cn_exempt=0 crawl=/m);

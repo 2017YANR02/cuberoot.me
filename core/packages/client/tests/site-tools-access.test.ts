@@ -30,7 +30,7 @@ it('keeps canonical tool redirects same-origin and refuses verification redirect
 it('does not require the signing secret for public worker assets', async () => {
   const fetcher = setup(new Response('worker')); vi.stubEnv('COMPETITION_ACCESS_SECRET', '');
   expect((await get(['cstimer', 'worker.js'])).status).toBe(200);
-  expect(fetcher.mock.calls[0][1].headers).toEqual({});
+  expect(fetcher.mock.calls[0][1].headers).toEqual({ 'User-Agent': 'CubeRoot/1.0' });
 });
 
 it.each(['alg_trainers', 'cstimer', 'blddb', 'solver'])('serves %s directories without losing their slash or query', async (directory) => {
@@ -71,6 +71,6 @@ it.each(['index.html', 'worker.js', 'style.css'])('preserves file resource paths
   if (file === 'index.html') {
     expect(await verifyCompetitionProof(secret, fetcher.mock.calls[0][1].headers[COMPETITION_SERVICE_HEADER], 'service', '/tools/alg_trainers/index.html?v=2')).toBe(true);
   } else {
-    expect(fetcher.mock.calls[0][1].headers).toEqual({});
+    expect(fetcher.mock.calls[0][1].headers).toEqual({ 'User-Agent': 'CubeRoot/1.0' });
   }
 });

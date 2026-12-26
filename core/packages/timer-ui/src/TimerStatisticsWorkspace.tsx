@@ -1,3 +1,4 @@
+import './workspace/workspace.css';
 import { Button, Select } from '@app-foundation/ui-controls/glisse';
 import { FileChartColumn } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';

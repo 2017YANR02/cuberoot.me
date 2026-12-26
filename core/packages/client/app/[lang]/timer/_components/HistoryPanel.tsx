@@ -1,5 +1,5 @@
 'use client';
-import { TimerHistoryWorkspace, type TimerHistoryWorkspaceProps } from '@cuberoot/timer-ui';
+import { TimerHistoryWorkspace, type TimerHistoryWorkspaceProps } from '@cuberoot/timer-ui/history-workspace';
 import { webDateRangeInputLabels } from '@/components/DateRangeInput';
 import { tr } from '@/i18n/tr';
 import { updateSettings } from '../_lib/settings';

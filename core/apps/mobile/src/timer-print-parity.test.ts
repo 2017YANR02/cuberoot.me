@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import type { Solve } from '@cuberoot/shared/timer';
-import { TimerPrintDocument } from '@cuberoot/timer-ui';
+import { TimerPrintDocument } from '@cuberoot/timer-ui/print-document';
 
 const solves: Solve[] = [
   {

@@ -47,6 +47,8 @@ const WCA_RULES: Rule[] = [
 ];
 
 const RULES: Rule[] = [
+  // 教程和训练文案引出实际应用时的句首用语。保留引文及描述实体魔方操作的其他用法。
+  { term: 'in practice', ban: /(?:(?:\bt\(|\bzh\s*[:=])\s*['"`]|[。！？>])实拧时[，,]/, fix: '实战中' },
   ...WCA_RULES,
   { term: 'cycle break', ban: /['"](?:Borrow order|(?:Edge|Corner) keep hue)['"]/i, fix: 'Cycle break order / preserve orientation' },
   { term: 'recognition', ban: /['"]观察['"]\s*,?\s*(?:en\s*[:=]\s*)?['"]Recognition['"]/i, fix: '识别' },

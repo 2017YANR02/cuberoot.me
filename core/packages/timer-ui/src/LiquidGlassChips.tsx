@@ -1,7 +1,7 @@
 'use client';
 
 import { SegmentedControl, TabBar } from '@app-foundation/ui-controls/glisse';
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTimerHaptic } from './timer-haptics';
 import { useNativeSegments, type SegmentChoice as Choice } from './useNativeSegments';
 import './LiquidGlassChips.css';
@@ -27,7 +27,22 @@ export default function LiquidGlassChips<T extends Key>(props: Props<T>) {
   const options: readonly Choice<T>[] = props.getLabel
     ? props.items.map(item => ({ value: item, label: props.getLabel(item) }))
     : props.items;
-  const viewport = useNativeSegments(options, props.value, props.ariaLabel, props.role);
+  const [pending, setPending] = useState<{ from: T | null | undefined; to: T } | null>(null);
+  // The hold applies only to the value it was made from, so an external change masks nothing.
+  const pendingActive = pending !== null && Object.is(props.value, pending.from)
+    && options.some(option => Object.is(option.value, pending.to) && !option.disabled);
+  const effectiveValue = pendingActive ? pending.to : props.value;
+  useEffect(() => {
+    if (pending === null) return;
+    if (!pendingActive) {
+      setPending(null);
+      return;
+    }
+    // Fall back to the parent's value if a controlled caller declines the selection.
+    const timer = window.setTimeout(() => setPending(null), 250);
+    return () => window.clearTimeout(timer);
+  }, [pending, pendingActive]);
+  const viewport = useNativeSegments(options, effectiveValue, props.ariaLabel, props.role);
   const control = useRef<HTMLDivElement>(null);
   const keys = JSON.stringify(options.map(option => option.value));
 
@@ -91,7 +106,7 @@ export default function LiquidGlassChips<T extends Key>(props: Props<T>) {
     const inset = Math.min(28, Math.max(0, (bounds.width - selected.width) / 2));
     if (selected.left < bounds.left + inset) host.scrollLeft += selected.left - bounds.left - inset;
     else if (selected.right > bounds.right - inset) host.scrollLeft += selected.right - bounds.right + inset;
-  }, [keys, props.value]);
+  }, [keys, effectiveValue]);
 
   // Glisse 1.0 accepts labels and keys. Preserve the native disabled button
   // state for choices that depend on permissions or available data.
@@ -116,11 +131,16 @@ export default function LiquidGlassChips<T extends Key>(props: Props<T>) {
           label: <span className="site-segment-label" title={title} data-disabled={disabled || undefined}
             role={iconOnly ? 'img' : undefined} aria-label={iconOnly ? title : undefined}>{label}</span>,
         }))}
-        value={props.value == null ? null : JSON.stringify(props.value)}
+        value={effectiveValue == null ? null : JSON.stringify(effectiveValue)}
         onValueChange={key => {
           const option = options.find(item => JSON.stringify(item.value) === key);
           if (option && !option.disabled && !control.current?.closest('fieldset:disabled')) {
-            if (option.value !== props.value) haptic('selection');
+            if (!Object.is(option.value, effectiveValue)) {
+              haptic('selection');
+              // Hold the target synchronously so Glisse cancels its next-rAF settle
+              // even when URL-backed callers (e.g. nuqs) commit on a later frame.
+              setPending({ from: props.value, to: option.value });
+            }
             props.onChange(option.value);
           }
         }}

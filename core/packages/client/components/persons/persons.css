@@ -345,10 +345,12 @@ html[data-theme=dark] .wp-page {
 .wp-hero-rank-controls {
     display: flex; align-items: center; gap: 8px;
 }
-.wp-result-view-popup {
+.wp-result-view-popup,
+.wp-result-view-popup > .compact-select-options {
     scrollbar-width: none;
 }
-.wp-result-view-popup::-webkit-scrollbar { display: none; }
+.wp-result-view-popup::-webkit-scrollbar,
+.wp-result-view-popup > .compact-select-options::-webkit-scrollbar { display: none; }
 .wp-hero-cell-label {
     text-transform: uppercase;
     white-space: nowrap;

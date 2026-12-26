@@ -419,12 +419,15 @@ export class HarmonyBle {
   ): Promise<void> {
     const session = this.requireSession(deviceId);
     const target = this.findCharacteristic(session, service, characteristic);
+    const indicateOnly = !!target.properties?.indicate && !target.properties?.notify;
     await new Promise<void>((resolve, reject) => {
       try {
-        session.gatt.setCharacteristicChangeNotification(target, enabled, (error: BusinessError) => {
+        const done = (error: BusinessError): void => {
           if (error) reject(error);
           else resolve();
-        });
+        };
+        if (indicateOnly) session.gatt.setCharacteristicChangeIndication(target, enabled, done);
+        else session.gatt.setCharacteristicChangeNotification(target, enabled, done);
       } catch (error) {
         reject(error as Error);
       }

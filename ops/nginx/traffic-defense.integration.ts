@@ -12,6 +12,7 @@ const reservation = createServer(); reservation.listen(0, '127.0.0.1'); await on
 const address = reservation.address(); assert(address && typeof address === 'object');
 const port = address.port; await new Promise<void>(done => reservation.close(() => done()));
 const limits = readFileSync(process.argv[2] || 'ops/nginx/01-traffic-limits.conf', 'utf8')
+  .replace('include /etc/nginx/cuberoot-blocked-sources/*.conf;', '')
   .replace('map $host $cuberoot_comp_verification_enabled', 'map $http_x_test_mode $cuberoot_comp_verification_enabled')
   .replace('include /etc/nginx/cuberoot-comp-verification-state.conf;', 'default 1; open 0;')
   .replace('include /etc/nginx/cuberoot-comp-only-until.conf;', 'default 0;')

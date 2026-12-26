@@ -1,6 +1,6 @@
 ---
 name: wechat-article
-description: Prepare CubeRoot content through WeMD and complete a WeChat Official Account draft, including title, body, abstract, and cover. Use when the user asks to write or format a 公众号/微信文章, mentions WeMD, or wants to turn a CubeRoot page into a WeChat draft; save as draft only and leave publication to the user.
+description: Format CubeRoot content via WeMD into a WeChat Official Account (公众号/微信文章) draft with title, body, abstract, and cover; save as draft only.
 ---
 
 # WeChat Article

@@ -6,7 +6,11 @@ import UserNotifications
 // existing TypeScript controller/API; no APNs credential is packaged in the App.
 final class RecordPushState {
     static let shared = RecordPushState()
-    var active = false
+    private static let activeKey = "CubeRootRecordPushActive"
+    // Persisted so a cold launch still presents foreground banners before JS calls start().
+    var active = UserDefaults.standard.bool(forKey: RecordPushState.activeKey) {
+        didSet { UserDefaults.standard.set(active, forKey: RecordPushState.activeKey) }
+    }
     var generation = 0
     var token: String?
     var pendingNotification: [String: Any]?
@@ -15,6 +19,8 @@ final class RecordPushState {
     func registered(_ data: Data) {
         guard active else { return }
         token = data.map { String(format: "%02x", $0) }.joined()
+        // Lets JS read the new client id now instead of waiting for its next poll.
+        plugin?.notifyListeners("registered", data: ["registered": true])
     }
     func recordTap(_ info: [AnyHashable: Any]) {
         guard let kind = info["kind"] as? String,
@@ -110,7 +116,10 @@ final class RecordPushPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
     // Retained through cold startup; JS deduplicates listener + pending delivery.
     @objc func pendingNotification(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            call.resolve(self.state.pendingNotification.map { ["notification": $0] } ?? [:])
+            // Deliver once. A reloaded WebView content process must not replay a stale tap.
+            let pending = self.state.pendingNotification
+            self.state.pendingNotification = nil
+            call.resolve(pending.map { ["notification": $0] } ?? [:])
         }
     }
 }

@@ -34,6 +34,8 @@ description: "Use for any new or edited user-visible React text, 中英双语、
 
 ## 魔方术语(termbase)
 
+- 改编维护者提供的教程时，沿用原文的术语和记号，例如 F2L 色向定义中的「FB轴」。补写解法或训练技巧在实际复原中的应用时，中文用「实战中」，不用「实拧时」。原文引用保持原样。
+
 - 描述整个魔方时，`cube state` 和 `position` 统一写「状态」，不用「局面」。例如「打乱状态」「复原状态」「可达状态」。单个块的 `position` 指「位置」，如「角块的位置与朝向」。
 
 - 翻译 WCA 规则、公告、意外事件记录前，先读 [`WCA 英中翻译参考`](../../../core/packages/client/public/regulation/wca-translation-reference.md)，按条款号查同目录 `wca-regulations-bilingual.md`。网页 `/regulation/translation`，公开 AI 入口 `/llms.txt`。规则语境参考该表，一般社区词汇仍查下述词典；保留版本、义务强弱与处罚范围，原译疑点单列，不能把对齐视为翻译质量认证。

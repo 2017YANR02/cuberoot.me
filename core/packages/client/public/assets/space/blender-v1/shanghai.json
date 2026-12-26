@@ -1,18 +1,21 @@
 {
   "asset": "shanghai",
   "source": "design/space/scenes/shanghai.blend",
-  "objects": 15114,
+  "objects": 16381,
   "facadeRigs": 7,
   "blender": "5.3.1",
-  "sha256": "cc3bf783187b6f39e0a3755caa3080dfb35a3920417b8bcc8987c19e8d700f67",
-  "bytes": 1680441656,
+  "sha256": "0140a8e6b6751ded74bbe708e29530fd9791b555e4fcc3b8d497bd51bc36f1a1",
+  "bytes": 1905913484,
   "textures": [
+    "textures/02ea42aed85f182bbc9e989b.png",
     "textures/05a642214fbc39bbbee426c2.png",
     "textures/2899c1338a39369d33edc02e.png",
     "textures/29967e2e492eaa2f811e5601.png",
     "textures/36042fcaaac9c7279d450f8b.png",
     "textures/3d58316f5deb1f495fa393b5.png",
     "textures/3d628930675060145e5fa229.png",
+    "textures/801c398427ff23236475ecb2.png",
+    "textures/8cd8235439c7a134bf385d9e.png",
     "textures/970853e19fb4a1b6a332ec84.png",
     "textures/a93ce54213c4a98cd01cb5c5.png",
     "textures/aeb34b5cba17e002045f40a2.png",
@@ -22,6 +25,8 @@
     "textures/d7cab03a5065f1d7303770f6.png",
     "textures/e85cfb19c4973ab1d2c10a90.png",
     "textures/edd972345e334bfe03093a9c.png",
+    "textures/ef2c3839203c1295a2327241.png",
+    "textures/ef73a99e45313a9f786d0d6d.png",
     "textures/fa4ad390f2e68b745db8f568.png"
   ],
   "schemaVersion": 2

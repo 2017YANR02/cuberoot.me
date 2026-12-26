@@ -50,6 +50,11 @@ async function mount(layout = INITIAL_LAYOUT) {
   await act(async () => root.render(createElement(SpacePage)));
   return runtime.worlds.at(-1)!;
 }
+async function openTool(name: string) {
+  const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="' + name + '"]')!;
+  await act(async () => trigger.click());
+  return host.querySelector<HTMLElement>('.space-popover')!;
+}
 const saved = () => JSON.parse(localStorage.getItem(SPACE_KEY)!) as Layout;
 const button = (text: string) => [...host.querySelectorAll('button')].find(button => button.textContent === text)!;
 async function key(target: HTMLElement, key: string, options: KeyboardEventInit = {}) {
@@ -63,13 +68,16 @@ it('keeps undo local to the space and leaves text editing, modifiers and IME com
   await act(async () => world.callbacks.change({ ...original.objects[0], position: [2, 3] }));
   const edited = saved();
   const outside = document.createElement('button'); document.body.append(outside);
+  const settings = await openTool('Scene settings');
   const editable = document.createElement('div'); editable.setAttribute('contenteditable', 'plaintext-only');
   host.querySelector('main')!.append(editable);
   try {
-    for (const target of [outside, editable, host.querySelector<HTMLInputElement>('input[type="time"]')!]) {
+    for (const target of [outside, editable, settings.querySelector<HTMLInputElement>('input[type="time"]')!]) {
       expect((await key(target, 'z', { ctrlKey: true })).defaultPrevented).toBe(false);
       expect(saved()).toEqual(edited);
     }
+    await key(settings, 'Escape');
+    expect(host.querySelector('.space-popover')).toBeNull();
     for (const modifiers of [{ ctrlKey: true, altKey: true }, { ctrlKey: true, isComposing: true }]) {
       expect((await key(world.canvas, 'z', modifiers)).defaultPrevented).toBe(false);
       expect(saved()).toEqual(edited);
@@ -83,12 +91,16 @@ it('keeps undo local to the space and leaves text editing, modifiers and IME com
       expect(saved()).toEqual(edited);
     }
     world.cancel.mockClear(); await key(outside, 'Escape'); expect(world.cancel).not.toHaveBeenCalled();
+    await key(world.canvas, 'Escape');
+    expect(host.querySelector('.space-popover')).toBeNull();
+    expect(world.cancel).not.toHaveBeenCalled();
     await key(world.canvas, 'Escape'); expect(world.cancel).toHaveBeenCalledOnce();
   } finally { outside.remove(); editable.remove(); }
 });
 
 it('retries from the visible loading error without editing or overwriting the saved layout', async () => {
   const world = await mount(), original = saved();
+  await openTool('Edit cubes');
   await act(async () => world.callbacks.roomState('error'));
   const status = host.querySelector('.space-load-status')!;
   expect(status.getAttribute('role')).toBe('alert');
@@ -116,6 +128,7 @@ it('rejects oversized imports before reading them and puts the error ahead of th
 
 it('keeps editing disabled through download and preparation, including a room still loading after the city', async () => {
   const world = await mount({ ...INITIAL_LAYOUT, environment: 'shanghai' });
+  await openTool('Edit cubes');
   await act(async () => {
     world.callbacks.roomState('loading'); world.callbacks.cityState('loading');
     world.callbacks.assetProgress('room', { phase: 'download', loaded: 10_000_000, total: 50_000_000 });

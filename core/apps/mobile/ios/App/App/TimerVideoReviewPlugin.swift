@@ -341,10 +341,26 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             notifyListeners("importState", data: ["session": session, "importing": true])
         }
         ReviewCamera.saveRecording(file, from: picker) {
-            let dismissed = DispatchGroup()
-            dismissed.enter()
-            picker.dismiss(animated: true) { dismissed.leave() }
-            self.work.async { self.keepCopy(file, nil, call: call, afterDismiss: dismissed) }
+            // UIKit deletes its temporary recording when the picker is dismissed.
+            // Copy off the main thread before dismissing so the UI never freezes.
+            let kept = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                .appendingPathExtension(file.pathExtension.isEmpty ? "mov" : file.pathExtension)
+            self.work.async {
+                var copied = false
+                do {
+                    try FileManager.default.copyItem(at: file, to: kept)
+                    copied = true
+                } catch {
+                    try? FileManager.default.removeItem(at: kept)
+                }
+                DispatchQueue.main.async { picker.dismiss(animated: true) }
+                if copied {
+                    self.keepCopy(kept, nil, call: call)
+                    try? FileManager.default.removeItem(at: kept)
+                } else {
+                    self.keepCopy(nil, CocoaError(.fileReadUnknown), call: call)
+                }
+            }
         }
     }
 

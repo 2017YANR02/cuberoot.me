@@ -27,7 +27,7 @@ import { turnSearchKey, type AssistantSearchScope, findAssistantMessages, type A
 import ChatAccountMenu from '@/components/ChatAccountMenu';
 import DonateModal from '@/components/DonateModal';
 import FeedbackModal from '@/components/FeedbackModal';
-import { useInstalledCommunityDisabled } from '@/lib/installed-content';
+import { isInstalledWebsiteSurface, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { SEARCH_CARDS, isLandingSearchCardVisible } from '@/lib/landing-sections';
 import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { useFeedbackUnread, refreshFeedbackUnread } from '@/lib/feedback-unread';
@@ -657,6 +657,7 @@ export default function DeskPetSearch({
         return;
       }
       if (e.key === 'Escape' && !document.querySelector('.deskpet-gallery-overlay, .deskpet-navigation .appearance-menu')) {
+        if (!returnTo && isInstalledWebsiteSurface()) return;
         e.preventDefault();
         e.stopPropagation();
         onClose();
@@ -729,7 +730,7 @@ export default function DeskPetSearch({
       <style>{CSS}</style>
       <div className="deskpet-navigation af-navigation" data-mobile-layout="rail" data-sidebar-open={sidebarOpen}>
         <div className="deskpet-navigation-header">
-          <button className="deskpet-mobile-control" type="button" aria-label={returnLabel ?? t('返回', 'Back')} onClick={onClose}><ArrowLeft size={21} /></button>
+          <button className="deskpet-mobile-control deskpet-mobile-control--back" type="button" aria-label={returnLabel ?? t('返回', 'Back')} onClick={onClose}><ArrowLeft size={21} /></button>
           <ClearButton variant="standalone" className="deskpet-workspace-close"
             ariaLabel={returnLabel ?? t('关闭窗口', 'Close window')} onClick={onClose} />
           <span className="deskpet-sidebar-toggle-wrap" data-navigation-panel-toggle>

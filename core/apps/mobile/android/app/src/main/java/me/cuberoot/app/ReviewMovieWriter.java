@@ -78,6 +78,13 @@ final class ReviewMovieWriter {
     }
     Surface input() { return input; }
 
+    /** The display turned before recording started. The muxer takes the hint until it starts. */
+    synchronized void setRotation(int value) {
+        if (muxer == null || muxing || videoTrack >= 0) return;
+        try { muxer.setOrientationHint(value); rotation = value; }
+        catch (IllegalStateException | IllegalArgumentException ignored) { }
+    }
+
     @SuppressLint("MissingPermission") // The caller has checked the microphone grant.
     private void prepareAudio() throws IOException {
         int min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);

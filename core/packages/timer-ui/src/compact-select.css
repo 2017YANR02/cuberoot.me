@@ -115,10 +115,12 @@ select {
   display: flex;
   width: max-content;
   max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
   max-height: calc(100dvh - 16px);
   flex-direction: column;
   align-self: flex-start;
   visibility: hidden;
+  isolation: isolate;
   overflow-x: hidden;
   overflow-y: auto;
   padding: 4px;
@@ -128,12 +130,25 @@ select {
   box-shadow: 0 8px 24px color-mix(in srgb, var(--foreground) 20%, transparent);
 }
 
+/* Keep scroll overflow off the frosted glass host to avoid WebKit backdrop layer clipping/offset. */
+.compact-select-popup--options:not(.compact-select-sheet) {
+  overflow: hidden;
+}
+
 .compact-select-options {
   display: flex;
   flex-direction: column;
   align-self: flex-start;
   width: 100%;
   gap: 2px;
+}
+
+.compact-select-popup--options:not(.compact-select-sheet) > .compact-select-options {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* Keep viewport positioning instead of the browser's centered popover defaults. */

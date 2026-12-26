@@ -25,6 +25,7 @@ export function deskPetQuietPage(pathname: string, narrow = false): string | nul
     || /^\/wca\/(results|records|comp)(\/|$)/.test(path)
     || /^\/scramble\/(solver|analyzer)(\/|$)/.test(path)
     || /^\/tutorial\/(lbl|f2l|3x3-cross)(\/|$)/.test(path)
+    || path === '/f2l-orientation'
     || path === '/speed-training'
     || /^\/(learn|training)(\/|$)/.test(path)
     || /^\/recognize\/[^/]+$/.test(path)

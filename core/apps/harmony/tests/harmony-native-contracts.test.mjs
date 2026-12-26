@@ -59,10 +59,11 @@ test('Harmony bundles embedded-layout.js with table-scroll.js and injects it at 
   assert.ok(viteConfig.includes("fileName: 'embedded-layout.js'"));
   assert.ok(viteConfig.includes("'https://localhost'"));
 
-  assert.ok(syncAssets.includes("resolve(targetDir, 'embedded-layout.js')"));
+  assert.match(syncAssets, /for \(const name of \['embedded-layout.js', 'startup-mark.svg'\]\)/);
+  assert.ok(syncAssets.includes('stat(resolve(targetDir, name))'));
   assert.ok(syncAssets.includes("file === 'embedded-layout.js'"));
 
-  assert.ok(indexSource.includes("getRawFileContentSync('app/embedded-layout.js')"));
+  assert.ok(indexSource.includes("await readAppRawfileText(context, 'embedded-layout.js')"));
   assert.ok(indexSource.includes(".javaScriptOnDocumentStart(this.documentStartScripts)"));
   assert.ok(indexSource.includes("scriptRules: ['https://cuberoot.me']"));
 });

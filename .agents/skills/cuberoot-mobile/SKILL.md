@@ -1,6 +1,6 @@
 ---
 name: cuberoot-mobile
-description: "Use for CubeRoot installed-client work across Android, iOS, HarmonyOS NEXT, Windows, and macOS: shared React App architecture, Capacitor/Harmony/Tauri hosts, native adapters, device testing, signing, stores, or deciding whether a website/App change requires a client release. Do not use for ordinary responsive web work or unrelated computer setup."
+description: "Use for CubeRoot installed-client work (Android, iOS, HarmonyOS NEXT, Windows, macOS): shared app-ui, Capacitor/Harmony/Tauri hosts, native adapters, signing, and store releases."
 ---
 
 # CubeRoot 五端已安装客户端开发与发布
@@ -11,7 +11,7 @@ description: "Use for CubeRoot installed-client work across Android, iOS, Harmon
 
 先读仓库根 `AGENTS.md`，再只加载本次需要的资料：
 
-- 日常产品实现：先读 `core/packages/app-ui/package.json` 与相关 `src/`；再按目标宿主读取 `core/apps/mobile`、`core/apps/desktop` 或 `core/apps/harmony` 的 package/config/源码。Android/iOS 任务另读 `core/apps/mobile/README.md`。
+- 日常产品实现：先读 `core/packages/app-ui/package.json` 与相关 `src/`，再对照 `docs/product/apps/mobile-adaptation-pitfalls.md` 规避三端已知坑点；再按目标宿主读取 `core/apps/mobile`、`core/apps/desktop` 或 `core/apps/harmony` 的 package/config/源码。Android/iOS 任务另读 `core/apps/mobile/README.md`。
 - 五端架构、HarmonyOS 或桌面客户端：必须完整读取 `docs/product/apps/cross-platform-app-contract.md`；进度再读 `docs/product/apps/mobile-app-roadmap.md`。共享源码、宿主源码、本机构建、安装、设备/实体电脑、签名/公证和发布是不同证据层级。
 - 修改 App `/timer`：必须完整读取 `docs/product/apps/mobile-timer-parity-tracker.md` 与
   `docs/product/apps/mobile-timer-zero-omission-audit.md`；涉及真题、随机或手动来源时再读

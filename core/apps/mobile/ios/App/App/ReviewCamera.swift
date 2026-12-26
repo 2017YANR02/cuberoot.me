@@ -906,7 +906,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
             rotationCoordinator = coordinator
             previewRotation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.new]) { [weak self] _, _ in
                 // Horizon updates follow device motion independently of the controls' layout.
-                self?.updatePreviewRotation()
+                DispatchQueue.main.async { self?.updatePreviewRotation() }
             }
         }
     }

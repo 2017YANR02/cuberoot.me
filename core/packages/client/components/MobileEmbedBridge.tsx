@@ -202,6 +202,7 @@ export default function MobileEmbedBridge() {
       const pathname = window.location.pathname.replace(/^\/(?:en|zh)(?=\/|$)/, '').replace(/\/$/, '') || '/';
       const frameHome = pathname === (surface === 'tools' ? '/' : '/account');
       if (surface === 'tools') applyToolsSearch(chrome, frameHome);
+      document.documentElement.toggleAttribute('data-installed-chat-tab', surface === 'tools' && pathname === '/chat');
       const usesTop = Boolean(chrome?.top && (surface === 'tools' || frameHome));
       document.documentElement.toggleAttribute('data-installed-top-bar', usesTop);
       if (usesTop && surface === 'tools' && !frameHome && parentOrigin) {
@@ -219,7 +220,7 @@ export default function MobileEmbedBridge() {
       // The fixed trainer needs the measured overlap even in shells without the injected layout script.
       const usesBottom = frameHome || (surface === 'tools' && pathname === '/timer');
       for (const [side, value] of Object.entries({
-        left: chrome?.top?.left, right: chrome?.top?.right, offset: chrome?.top?.offset, bottom: chrome?.bottom,
+        left: chrome?.top?.left, right: chrome?.top?.right, offset: chrome?.top?.offset, depth: chrome?.top?.depth, bottom: chrome?.bottom,
       })) {
         if ((side === 'bottom' ? usesBottom : usesTop) && value != null) rootStyle.setProperty(`--installed-chrome-${side}`, `${value}px`);
         else rootStyle.removeProperty(`--installed-chrome-${side}`);
@@ -267,6 +268,73 @@ export default function MobileEmbedBridge() {
     };
     recordRouteRef.current = recordRoute;
 
+    // Query-only nuqs updates and shallow history writes never change the pathname, so mirror
+    // every history write into the stack the host uses for its Back depth.
+    const writeHistory = (kind: 'push' | 'replace') => {
+      if (!active) return;
+      const href = window.location.href;
+      if (kind === 'replace') {
+        if (replacingEntry === href) {
+          stack.splice(0, stack.length, href);
+          index = 0;
+          replacingEntry = undefined;
+        } else stack[index] = href;
+      } else {
+        stack.splice(index + 1);
+        stack.push(href);
+        index = stack.length - 1;
+      }
+      postNavigation();
+    };
+    const originalPushState = window.history.pushState;
+    const originalReplaceState = window.history.replaceState;
+    const pushState: History['pushState'] = function (this: History, ...args) {
+      const result = originalPushState.apply(this, args);
+      writeHistory('push');
+      return result;
+    };
+    const replaceState: History['replaceState'] = function (this: History, ...args) {
+      const result = originalReplaceState.apply(this, args);
+      writeHistory('replace');
+      return result;
+    };
+    window.history.pushState = pushState;
+    window.history.replaceState = replaceState;
+    const onPopState = () => {
+      if (!active) return;
+      const href = window.location.href;
+      if (stack[index] !== href) {
+        const pathname = window.location.pathname;
+        const hash = window.location.hash;
+        let exact = -1;
+        let samePath = -1;
+        stack.forEach((entry, position) => {
+          if (entry === href) {
+            if (exact < 0 || Math.abs(position - index) < Math.abs(exact - index)) exact = position;
+          } else {
+            try {
+              const parsed = new URL(entry);
+              // Only collapse same-path query drift, never overwrite an entry when a new #hash push occurs.
+              if (parsed.pathname === pathname && parsed.hash === hash
+                && (samePath < 0 || Math.abs(position - index) < Math.abs(samePath - index))) {
+                samePath = position;
+              }
+            } catch { /* Stack entries are always absolute URLs. */ }
+          }
+        });
+        if (exact >= 0) index = exact;
+        else if (samePath >= 0) { index = samePath; stack[index] = href; }
+        else {
+          stack.splice(index + 1);
+          stack.push(href);
+          index = stack.length - 1;
+        }
+      }
+      postNavigation();
+    };
+    // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Keep native shell Back stack depth synced with browser popstate.
+    window.addEventListener('popstate', onPopState);
+
     const delegateAccountInteraction = (event: MouseEvent | KeyboardEvent): boolean => {
       if (surface !== 'account') return false;
       const linking = mobileEmbedLinkProvider(event.target);
@@ -305,11 +373,12 @@ export default function MobileEmbedBridge() {
       const anchor = target instanceof Element ? target.closest<HTMLAnchorElement>('a[href]') : null;
       if (parentOrigin && (capabilities?.shellNavigation || inlineAccount()) && event.button === 0
         && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-        let destination: 'timer' | 'account' | 'appearance' | 'timer-external' | null = target instanceof Element
+        let destination: 'timer' | 'chat' | 'account' | 'appearance' | 'timer-external' | null = target instanceof Element
           && target.closest('[data-mobile-open-settings="appearance"]') ? 'appearance' : null;
         if (!destination && anchor && !anchor.hasAttribute('download') && (!anchor.target || anchor.target === '_self')) {
           const next = new URL(anchor.href, window.location.href);
           const path = next.pathname.replace(/^\/(en|zh)(?=\/|$)/, '').replace(/\/$/, '') || '/';
+          const currentPath = window.location.pathname.replace(/^\/(en|zh)(?=\/|$)/, '').replace(/\/$/, '') || '/';
           if (next.origin === window.location.origin) {
             if (capabilities?.practiceNavigation && surface === 'tools' && practiceDestination(next)) {
               event.preventDefault();
@@ -324,6 +393,9 @@ export default function MobileEmbedBridge() {
               else if (surface !== 'tools' || (!isTimerTraining(next.searchParams)
                 && !['stage', 'practice'].includes(next.searchParams.get('assess') ?? '') && !next.searchParams.get('lessonTask')
                 && !next.searchParams.has('smartCubeTask'))) destination = 'timer-external';
+            }
+            else if (surface === 'tools' && path === '/chat' && currentPath !== '/chat' && !next.search && !next.hash) {
+              destination = 'chat';
             }
             else if (path === '/appearance' || !inlineAccount() && path === '/account'
               && ['appearance', 'general'].includes(next.searchParams.get('settings') ?? next.searchParams.get('view') ?? '')) destination = 'appearance';
@@ -358,8 +430,18 @@ export default function MobileEmbedBridge() {
         postToParent(mobileEmbedExternalMessage(surface, next.href));
         return;
       }
+      if (document.documentElement.hasAttribute('data-search-overlay-origin') && parentOrigin) {
+        // The search overlay frame is only a launcher: the shell opens the target in its own Tools frame.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        postToParent(mobileEmbedNavigationMessage('tools', next.href, 1));
+        return;
+      }
       if (next.href === window.location.href) return;
-      window.setTimeout(() => recordRoute(next.href), 0);
+      // Handlers may cancel the link or redirect it; history writes already record real navigations.
+      window.setTimeout(() => {
+        if (window.location.href === next.href && stack[index] !== next.href) recordRoute(next.href);
+      }, 0);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (surface !== 'account' || event.key === 'Tab' || event.key === 'Escape') return;
@@ -397,7 +479,8 @@ export default function MobileEmbedBridge() {
         }
         setInstalledShellNavigation(init.shellNavigation === true || inlineAccount() || init.accountDetailNavigation === true
           ? () => postToParent(mobileEmbedOpenSettingsMessage(surface)) : null, surface, inlineAccount(), init.accountDetailNavigation === true,
-          init.shellNavigation && surface === 'tools' ? () => postToParent(mobileEmbedSelectTabMessage(surface, 'account')) : null);
+          init.shellNavigation && surface === 'tools' ? () => postToParent(mobileEmbedSelectTabMessage(surface, 'account')) : null,
+          init.shellNavigation && surface === 'tools' && !generativeAiDisabled ? () => postToParent(mobileEmbedSelectTabMessage(surface, 'chat')) : null);
         if (init.appearance) applyHostAppearance(init.appearance);
         setInstalledBleBridge(surface === 'tools' && init.bluetooth === true ? event.origin : null);
         setAppleMembershipBridge(init.appleMembership === true, postToParent);
@@ -551,6 +634,7 @@ export default function MobileEmbedBridge() {
       active = false;
       delete document.documentElement.dataset.installedTimerInspection;
       document.documentElement.removeAttribute('data-installed-top-bar');
+      document.documentElement.removeAttribute('data-installed-chat-tab');
       document.documentElement.removeAttribute('data-embedded-bottom-nav');
       rootStyle.removeProperty('--embedded-nav-clearance');
       document.documentElement.removeAttribute('data-installed-subpage-top');
@@ -560,7 +644,7 @@ export default function MobileEmbedBridge() {
       }
       setInstalledHostBackdrop(null);
       if (surface === 'account') document.documentElement.removeAttribute('data-installed-account-frame');
-      for (const side of ['left', 'right', 'bottom']) rootStyle.removeProperty(`--installed-chrome-${side}`);
+      for (const side of ['left', 'right', 'offset', 'depth', 'bottom']) rootStyle.removeProperty(`--installed-chrome-${side}`);
       if (hostOwnsSafeTop) rootStyle.setProperty('--sat', previousSafeTop, previousSafeTopPriority);
       setInstalledShellNavigation(null);
       setInstalledBleBridge(null);
@@ -571,6 +655,9 @@ export default function MobileEmbedBridge() {
       recordRouteRef.current = null;
       if (pendingManagement) window.clearTimeout(pendingManagement.timeout);
       if (window.open === openWindow) window.open = originalOpen;
+      window.removeEventListener('popstate', onPopState);
+      if (window.history.pushState === pushState) window.history.pushState = originalPushState;
+      if (window.history.replaceState === replaceState) window.history.replaceState = originalReplaceState;
       document.removeEventListener('click', onClick, true);
       document.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('message', onMessage);

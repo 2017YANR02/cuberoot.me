@@ -1,0 +1,324 @@
+import * as THREE from 'three';
+import { airfieldSurface } from './space-xuhui-airfield-skin';
+import { gateSurface } from './space-xuhui-theatre-skin';
+import { domeOpal, gateMMesh } from './space-xuhui-dome-skin';
+import { groundField } from './space-xuhui-field';
+import { bearing, fountain, world } from './space-xuhui-survey';
+
+// Keep the material identity in Blender. Both load paths reattach these
+// finishes to the same metre-scale positions and developed cylinder UVs.
+const families = {
+  metal: ['enamel','lid','aluminium','glazing','clear','pool','curtain','opal','expanded'],
+  ground: ['concrete','pavers','wood','turf','verge','bark','asphalt','terracotta','gate','spray','basin','road','deck'],
+  leaves: ['tree','flower','shrub','reed'],
+  blossom: ['tepal','foliar'],
+} as const;
+export type Finish = (typeof families)[keyof typeof families][number];
+
+const vary = /* glsl */ `
+varying vec3 xhLoc, xhN, xhView;
+varying vec2 xhUV;
+`;
+const common = /* glsl */ `
+uniform float xhRole;
+float xhHash(vec2 p) {
+  vec3 q=fract(p.xyx*vec3(.1017,.1039,.1153));
+  q+=dot(q,q.yxz+31.17);
+  return fract(q.x*(q.z+q.y));
+}
+float xhNoise(vec2 p) {
+  vec2 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(xhHash(i),xhHash(i+vec2(1.,0.)),f.x),
+             mix(xhHash(i+vec2(0.,1.)),xhHash(i+1.),f.x),f.y);
+}
+float xhJoint(float p,float w) {
+  float aa=max(.00001,fwidth(p));
+  float d=abs(fract(p+.5)-.5);
+  return max(0.,min(2.*w/aa,1.-smoothstep(w-aa*.5,w+aa*.5,d)));
+}
+float xhGroove(float p,float w) {
+  float d=fract(p+.5)-.5;
+  float aa=max(fwidth(p),w);
+  return sign(d)*(1.-smoothstep(.1,1.4,abs(d)/aa))*min(1.,w/aa);
+}
+vec2 xhProjection(vec3 p,vec3 n) {
+  vec3 a=abs(n);
+  if(a.y>max(a.x,a.z))return p.xz;
+  return vec2(a.x>a.z?p.z:p.x,p.y);
+}
+`;
+
+const begin = /* glsl */ `
+#include <color_fragment>
+vec3 xn=normalize(xhN+vec3(0.,.00001,0.));
+vec3 xp=xhLoc;
+vec3 xe=normalize(xhView);
+vec2 xcoord=xhProjection(xp,xn);
+float xfade=1.-smoothstep(45.,185.,length(xhView));
+vec3 xlight=vec3(0.);
+vec2 xrelief=vec2(0.);
+float deckFilm=0.;
+`;
+const metal = /* glsl */ `
+if(xhRole>7.5) {
+  ${gateMMesh}
+} else if(xhRole>6.5) {
+  ${domeOpal}
+} else if(xhRole<.5) {
+  // White cylindrical enamel. Welds overlap alternately with each strake.
+  // Filter both fine seams analytically before the camera pulls back.
+  vec2 uv=xhUV;
+  vec2 tile=uv/vec2(5.35,1.72);
+  tile.x+=.46*mod(floor(tile.y),2.);
+  float plate=xhHash(floor(tile));
+  float weld=max(xhJoint(tile.x,.0011),xhJoint(tile.y,.0042));
+  float streak=xhNoise(uv*vec2(5.8,.193))*.38+xhNoise(uv*vec2(26.,.53))*.27
+              +xhNoise(uv*vec2(1.64,.15))*.35;
+  float base=1.-smoothstep(.02,1.18+.5*streak,uv.y);
+  float drip=smoothstep(.58,.82,streak)*(.57+.43*xfade);
+  float tide=xhNoise(uv*vec2(.27,.68));
+  diffuseColor.rgb*=vec3(.986,.994,1.)*(.985+.047*plate-.156*weld-.079*drip-.043*tide);
+  diffuseColor.rgb*=mix(vec3(1.),vec3(.69,.674,.593),base*(.5+.72*streak));
+  xrelief=vec2(xhGroove(tile.x,.0026),xhGroove(tile.y,.007))*.08
+      +vec2(.0075*sin(tile.x*6.2831),.009*cos(tile.y*6.2831));
+  float h=max(0.,uv.y-1.66);
+  float u=mod(uv.x+4.52,9.04)-4.52;
+  float spot=exp(-pow(abs(u)/(.49+.198*h),2.))*smoothstep(.01,.69,h)/(1.+.155*h);
+  xlight=diffuseColor.rgb*(vec3(.064,.074,.095)+vec3(.73,.50,.259)*(.042+.64*spot));
+} else if(xhRole<1.5) {
+  vec2 q=xp.xz;
+  float scale=xhNoise(q*1.6);
+  diffuseColor.rgb*=.932+.053*scale+.046*xhNoise(q*.28)-.058*xhJoint(q.y/2.55,.004);
+  xlight=diffuseColor.rgb*vec3(.032,.04,.057);
+} else if(xhRole<2.5) {
+  vec2 course=xcoord/vec2(1.412,2.39);
+  course.y+=.5*mod(floor(course.x),2.);
+  float edge=max(xhJoint(course.x,.0034),xhJoint(course.y,.002));
+  float chip=xhHash(floor(course));
+  float dirt=xhNoise(xcoord*vec2(9.,.16))+.55*xhNoise(xcoord*vec2(48.,.74));
+  diffuseColor.rgb*=.942+.092*chip-.032*dirt-.224*edge;
+  xrelief=vec2(xhGroove(course.x,.006),xhGroove(course.y,.004))*.12;
+  xlight=diffuseColor.rgb*vec3(.076,.067,.057);
+} else if(xhRole<4.5||xhRole>5.5) {
+  // Sky, distant skyline and tree line reflected in flush and recessed
+  // glass. The projected horizon stays level as the camera orbits.
+  vec3 ray=reflect(-xe,xn);
+  float horizon=atan(ray.x,ray.z+.00001);
+  float ridge=.023+xhNoise(vec2(horizon*33.,.3))*.063;
+  float cut=xhHash(vec2(floor(horizon*28.),.36));
+  float skyline=max(ridge,.023+.182*cut*cut);
+  float v=ray.y+(.037-.0038*xp.y);
+  vec3 trees=mix(vec3(.032,.074,.049),vec3(.145,.229,.17),xhNoise(vec2(horizon*159.,v*49.)));
+  vec3 sky=mix(vec3(.53,.71,.84),vec3(.10,.29,.52),smoothstep(.063,.91,v));
+  vec3 image=mix(trees,vec3(.135,.21,.274)*(.8+.58*cut),smoothstep(ridge-.012,ridge+.013,v));
+  image=mix(image,sky,smoothstep(skyline-.007,skyline+.008,v));
+  image=mix(vec3(.173,.181,.179),image,smoothstep(-.41,-.062,v));
+  float facing=pow(clamp(1.-abs(dot(xn,xe)),0.,1.),3.);
+  float pane=xhHash(floor(xcoord*vec2(.69,.26)));
+  float room=.41+.59*smoothstep(.29,.51,pane);
+  float band=1.-smoothstep(.032,.083,abs(fract(xp.y*.24+.028)-.52));
+  diffuseColor.rgb=mix(diffuseColor.rgb,image,.34+.46*facing);
+  xlight=image*(.18+.23*facing)*(1.-cityNight)
+       +vec3(.68,.447,.256)*room*(.11+.096*band)*(1.-facing)*cityNight;
+} else {
+  vec2 q=xp.xz;
+  float wave=xhNoise(q*vec2(6.2,29.3));
+  float shimmer=xhNoise(q*vec2(11.,4.)+wave*.35);
+  xrelief=vec2(wave-.5,shimmer-.5)*.064;
+  float f=pow(1.-abs(xe.y),3.);
+  diffuseColor.rgb=mix(vec3(.041,.076,.076),vec3(.18,.275,.326),f)*(.94+.13*wave);
+  xlight=vec3(.08,.124,.175)*f*(1.-cityNight)+vec3(.087,.062,.033)*cityNight*shimmer;
+}
+`;
+const ground = /* glsl */ `
+float mottle=xhNoise(xcoord*1.67)*.5+xhNoise(xcoord*7.09)*.28+xhNoise(xcoord*27.3)*.22;
+float detail=xfade*(xhNoise(xcoord*68.)-.5);
+if(xhRole<1.5) {
+  bool stone=xhRole>.5;
+  vec2 unit=stone?vec2(1.22,.6096):vec2(1.805,.906);
+  vec2 tile=xcoord/unit;
+  if(stone)tile.x+=.5*mod(floor(tile.y),2.);
+  float slab=xhHash(floor(tile));
+  float joint=max(xhJoint(tile.x,.0041),xhJoint(tile.y,.0065));
+  float pore=smoothstep(.72,.87,mottle+.058*detail);
+  float gloss=stone?.61:.39;
+  diffuseColor.rgb*=.892+.091*slab+.112*mottle+.132*detail-.181*pore-.328*joint;
+  diffuseColor.rgb*=mix(vec3(1.018,.99,.966),vec3(.954,.99,1.04),slab);
+  xrelief=vec2(xhGroove(tile.x,.008),xhGroove(tile.y,.012))*.164
+      +vec2(detail,mottle-.5)*gloss*.112;
+  xlight=diffuseColor.rgb*vec3(.055,.057,.069);
+  // Damp granite around the dry-deck fountain. The rings are flush with
+  // the walking surface. Leave an irregular drying edge between the jets.
+  vec2 radial=xp.xz-vec2(${fountain.x.toFixed(2)},${fountain.z.toFixed(2)});
+  float d=length(radial);
+  float runoff=xhNoise(radial*.48)*2.91+mottle*3.812+detail*.332;
+  float wet=1.-smoothstep(15.3,19.5,d+runoff);
+  wet*=.46+.54*smoothstep(2.13,6.2,d+runoff*.42);
+  float fres=pow(1.-clamp(abs(xe.y),0.,1.),3.);
+  wet*=step(xp.y,.06)*max(xn.y,0.);
+  deckFilm=wet*(.94-.74*joint);
+  diffuseColor.rgb*=1.-wet*.618;
+  diffuseColor.rgb+=wet*fres*vec3(.033,.058,.081);
+  // Grazing light from the glazed L-shaped foyer and the pool step lights.
+  float strip=min(abs(xp.z-24.)+max(0.,abs(xp.x-51.)-29.),abs(xp.x-82.)+max(0.,abs(xp.z-52.)-27.));
+  vec2 dt=vec2(xp.x-3.,xp.z-48.);
+  float pool=exp(-abs(dt.y)*.17)*exp(-abs(dt.x)*.08);
+  xlight+=vec3(.274,.161,.074)*(.43*exp(-strip*.28)+pool*.33);
+} else if(xhRole<2.5) {
+  float i=floor(xcoord.y*5.98);
+  float grain=xhNoise(xcoord*vec2(.59,63.)+i);
+  float board=xhHash(vec2(i,4.));
+  float joint=xhJoint(xcoord.y*5.98,.018);
+  diffuseColor.rgb*=.651+.277*board+.268*grain+.219*mottle-.419*joint;
+  xrelief=vec2(.008*detail,.134*xhGroove(xcoord.y*5.98,.043));
+  xlight=diffuseColor.rgb*.077;
+} else if(xhRole<4.5){
+  vec2 q=xp.xz;
+  float sunlight=xhNoise(q*.089)*.6+xhNoise(q*.243)*.4;
+  float strand=xhNoise(q*vec2(87.,34.));
+  float swathe=.5+.5*sin((q.x+.27*q.y)*1.54+mottle*.6);
+  float d=xhRole<3.5?.088:.018;
+  vec3 moss=mix(vec3(.748,.864,.682),vec3(1.124,1.066,.838),smoothstep(.12,.86,sunlight));
+  diffuseColor.rgb*=moss*(.727+.291*mottle+.222*sunlight+d*swathe+.31*detail+(strand-.5)*xfade*.19);
+  xrelief=vec2(detail,strand-.5)*.129*xfade;
+  xlight=diffuseColor.rgb*vec3(.07,.079,.042);
+} else if(xhRole<5.5){
+  float grain=xhNoise(xcoord*vec2(34.,2.63))+.61*xhNoise(xcoord*vec2(84.,3.15));
+  diffuseColor.rgb*=.629+.494*grain+.19*detail;
+  xrelief=vec2(.198*(grain-.78),.084*detail);
+  xlight=diffuseColor.rgb*.032;
+} else if(xhRole<7.5){
+  ${airfieldSurface}
+} else if(xhRole<10.5) {
+  ${gateSurface}
+} else {
+  // Rough aggregate, faded paint and tyre wear share a single program
+  // across both carriageways and the two narrower cycle paths.
+  float grain=xhHash(floor(xp.xz*128.));
+  float coarse=xhNoise(xp.xz*17.);
+  float scar=xhNoise(xp.xz*vec2(5.6,.27));
+  float paint=smoothstep(.54,.69,diffuseColor.r);
+  float wear=smoothstep(.838,.942,mottle*.47+grain*.53);
+  diffuseColor.rgb*=.699+.36*mottle+.129*scar
+    +xfade*(.263*(grain-.5)+.23*(coarse-.5)-paint*wear*.723);
+  xlight=diffuseColor.rgb*vec3(.071,.078,.083);
+  xrelief=vec2(grain-.5,coarse-.5)*.186*xfade;
+}
+`;
+// One lookup for metre-scale occlusion and baked warm light. The blue
+// channel stores receiving height. Ignore the field above the canopy,
+// on other roof decks and on the far side of a retaining wall.
+const field= /* glsl */ `
+vec2 xt=xp.xz+vec2(${groundField.ox}.,${groundField.oz}.);
+xt.x-=min(xt.x*.5,${groundField.half}.);
+xt/=vec2(${groundField.width-groundField.half}.,${groundField.height}.);
+vec3 bake=texture2D(xhField,clamp(xt,.001,.999)).rgb;
+float feather=1.-smoothstep(.488,.499,max(abs(xt.x-.5),abs(xt.y-.5)));
+float delta=xp.y-(bake.b*10.-1.);
+float ambientWeight=step(.04,bake.b)*feather*(1.-smoothstep(.14,1.16,abs(delta)))*max(.25,xn.y);
+float shadow=mix(1.,bake.r,ambientWeight);
+diffuseColor.rgb*=mix(shadow,shadow*shadow,.41);
+xlight*=.37+.63*shadow;
+xlight+=feather*exp(-abs(delta)*.836)*bake.g*bake.g*(xhRole>10.5?vec3(.29,.218,.147):vec3(.411,.238,.106));
+`;
+const FOLIAGE = /* glsl */ `
+float crown=xhNoise(xp.xz*.48+xp.y*.25);
+float side=xhNoise(xp.xz*1.73+xp.y*.68);
+float trans=clamp(.21+.49*abs(xn.y)+.19*side,0.,1.);
+float root=smoothstep(.06,.62,1.-fract(xhUV.y*4.));
+float tone=xhRole<.5?.69:xhRole>2.5?.82:.75;
+diffuseColor.rgb*=tone*(.49+.56*root);
+diffuseColor.rgb*=mix(vec3(.72,.813,.738),vec3(1.094,1.075,.989),crown)*(.85+.28*side);
+xlight=diffuseColor.rgb*(.063+.215*trans)*(1.-cityNight*.917);
+`;
+// Directional fibre and soft transmitted light keep backlit petals
+// legible against the white tanks. The UVs run from base to free edge.
+const blossom= /* glsl */ `
+float root=smoothstep(.05,.94,xhUV.y);
+float edge=smoothstep(.73,1.,abs(xhUV.x*2.-1.));
+float vein=(xhUV.x-.5)*(13.-5.*root)+.168*sin(4.46*xhUV.y);
+float fibres=xhJoint(vein,.079)+.52*xhJoint(vein*2.8,.121);
+float seed=xhNoise(xp.xz*117.+xp.y*43.)-.5;
+float scatter=1.-abs(dot(xn,xe));
+float outer=1.-smoothstep(.002,.091,1.-xhUV.y);
+float strength=xhRole<.5?.378:.156;
+if(xhRole<.5) {
+  diffuseColor.rgb*=mix(vec3(.826,.44,.21),vec3(1.065,1.121,1.26),root);
+  diffuseColor.rgb+=vec3(.086,.047,.031)*(.608*outer+.55*edge);
+} else {
+  diffuseColor.rgb*=mix(vec3(.53,.54,.41),vec3(1.021,1.18,1.014),root);
+  diffuseColor.rgb+=vec3(.067,.08,.013)*xhJoint(xhUV.x-.5,.019);
+}
+diffuseColor.rgb*=.98+.144*seed+.07*fibres;
+xlight=diffuseColor.rgb*strength*(.61+.72*root+.39*scatter)*(1.-.989*cityNight);
+xrelief.x=.079*xhGroove(vein,.079)+.028*seed;
+`;
+const relief= /* glsl */ `
+#include <normal_fragment_maps>
+vec3 xtangent=normalize(cross(abs(normal.y)>.96?vec3(0.,0.,1.):vec3(0.,1.,0.),normal));
+vec3 xbitangent=cross(normal,xtangent);
+normal=normalize(normal+xtangent*xrelief.x+xbitangent*xrelief.y);
+`;
+
+// Three uses a small number of programs across all sites. The role uniform
+// varies by finish without one program compilation per plant or facade.
+export function finishWestBund(m:THREE.MeshStandardMaterial,key:string,plants:()=>THREE.Texture,lightField:()=>THREE.Texture,wind={value:new THREE.Vector2()}) {
+  const role=key.slice('xuhui-'.length,-3) as Finish;
+  const family=(Object.keys(families) as (keyof typeof families)[]).find(k=>(families[k] as readonly string[]).includes(role));
+  if(!family)throw Error('Unknown Xuhui material '+key);
+  const foliage=family==='leaves';
+  const petals=family==='blossom';
+  if(petals)m.side=THREE.DoubleSide;
+  if(foliage){
+    m.side=THREE.DoubleSide;
+    m.alphaTest=.38;
+    m.map ??= plants();
+    m.transparent=false;
+    m.depthWrite=true;
+  }
+  if(role==='clear'||role==='curtain'){
+    m.transparent=true;
+    m.depthWrite=false;
+    m.opacity=role==='curtain'?.61:.175;
+    m.side=THREE.DoubleSide;
+  }
+  if(role==='enamel'||role==='lid'||role==='turf'||role==='verge')m.shadowSide=THREE.DoubleSide;
+  const previous=m.onBeforeCompile;
+  const [ox,oz]=world(0,0);
+  const c=Math.cos(bearing).toFixed(10),s=Math.sin(bearing).toFixed(10);
+  m.onBeforeCompile=(shader,renderer)=>{
+    previous.call(m,shader,renderer);
+    if(foliage||family==='ground')shader.uniforms.xhWind=wind;
+    if(family==='ground')shader.uniforms.xhField={value:lightField()};
+    shader.uniforms.xhRole={value:role==='deck'?1:(families[family] as readonly string[]).indexOf(role)};
+    shader.vertexShader=vary+(foliage?'uniform vec2 xhWind; uniform float xhRole;\n':'')+shader.vertexShader.replace('#include <begin_vertex>',`
+#include <begin_vertex>
+mat2 localFrame=mat2(${c},${(-Math.sin(bearing)).toFixed(10)},${s},${c});
+vec3 wp=(modelMatrix*vec4(position,1.)).xyz;
+xhLoc=wp;
+xhLoc.xz=localFrame*(wp.xz-vec2(${ox.toFixed(4)},${oz.toFixed(4)}));
+xhN=mat3(modelMatrix)*normal;
+xhN.xz=localFrame*xhN.xz;
+xhView=cameraPosition-wp;
+xhView.xz=localFrame*xhView.xz;
+xhUV=uv;
+${foliage?`
+float xhTip=pow(1.-fract(uv.y*4.),1.7);
+float xhPhase=dot(xhLoc.xz,vec2(.482,.336))+xhWind.x*1.51;
+float xhGust=sin(xhPhase)+.43*sin(2.54*xhPhase+.79*xhWind.x);
+float xhSwing=xhTip*xhWind.y*(xhRole<.5?.135:xhRole<1.5?.047:.123);
+transformed.xz+=xhSwing*vec2(xhGust,.37*cos(xhPhase+2.1));
+`:''}
+`);
+    const lit=foliage||petals||family==='metal'&&(role==='glazing'||role==='clear'||role==='pool'||role==='curtain');
+    shader.fragmentShader=vary+common+(family==='ground'?'uniform sampler2D xhField;\nuniform vec2 xhWind;\n':'')+shader.fragmentShader
+      .replace('#include <color_fragment>',begin+(foliage?FOLIAGE:petals?blossom:family==='metal'?metal:ground+field))
+      .replace('#include <normal_fragment_maps>',relief)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=xlight'+(lit?'':'*cityNight')+';');
+  };
+  const fullLight=family==='metal'&&(role==='glazing'||role==='clear'||role==='pool'||role==='curtain');
+  m.customProgramCacheKey=()=> 'xuhui-'+family+(fullLight?'-reflect':'')+'-v1';
+  m.needsUpdate=true;
+  return m;
+}

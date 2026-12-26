@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ShanghaiView } from './space-shanghai';
 import type { Vec3 } from './space-state';
 
 // A room may contain overlapping floors, a genuine stairwell, a balcony
@@ -10,8 +11,32 @@ const pitch = .65;
 const cell = (v:number) => Math.floor(v / pitch);
 const key = (x:number,z:number) => x * 65536 + z;
 const person = 1.65;
-type MeshSource = { points: THREE.BufferAttribute; index: THREE.BufferAttribute | null };
-type WalkingSite = 'regent' | 'broadway' | 'heroes';
+type MeshSource = { water: boolean; points: THREE.BufferAttribute; index: THREE.BufferAttribute | null };
+// Pin only connected areas. In particular, the individual flower clusters
+// are excluded, while retaining structural stems, fences and tree trunks.
+const outdoorAreas={
+  westBundTanks:{anchor:'tankMeadow', adjacent:['Tank1','Tank2','Tank3','Tank4','Tank5','Square','Garden','Pump','Lawn','Grove','Run','QuayBeds']},
+  westBundRun:{anchor:'westBundRun',adjacent:['Pump','Lawn','QuayBeds','Pier','PlayhousePlaza']},
+  westBundAirfield:{anchor:'westBundApronWalk',adjacent:['AirRotor','AirLane','AirTower','AirPlaza','AirCars','AirDepot']},
+  westBundDome:{anchor:'westBundDomeEntry',adjacent:['DomePlaza','DomeTower','PlayhousePlaza','Theatre','Pier']},
+  westBundTheatre:{anchor:'westBundTheatreEntry',adjacent:['Dome','DomePlaza','PlayhousePlaza','Pier','DreamSquare','Gate2']},
+  westBundAIPlaza:{anchor:'westBundAICourt',adjacent:['TwinEast','TwinWest']},
+  westBundLumina:{anchor:'westBundLuminaDoor',adjacent:['LuminaPodium','MediaNobu','MediaArcade','MediaTencent']},
+  westBundMediaNobu:{anchor:'westBundMediaSpiral',adjacent:['MediaTencent','MediaArcade','Lumina','LuminaPodium']},
+  westBundGate2:{anchor:'westBundDreamWalk',adjacent:['Theatre','PlayhousePlaza','Pier','Gate1','Gate3','Gate4','GatePlaza','DreamSquare','DreamPier','DockStage']},
+} satisfies Record<string,{anchor:ShanghaiView;adjacent:string[]}>;
+type WalkingSite = 'regent' | 'broadway' | 'heroes' | keyof typeof outdoorAreas;
+// Knee-height botanical and water-level lenses do not represent a person's
+// eye. Start on the path alongside that same bed when changing to walking.
+export function outdoorStart(site:WalkingSite, view?:string):ShanghaiView|undefined {
+  if (site==='regent'||site==='broadway'||site==='heroes') return;
+  if (view==='tankTulips'||view==='tankPerennials') return 'tankPoppies';
+  if (view==='tankPlumes') return 'tankGrasses';
+  if (view==='tankReflection') return 'tankMist';
+  if (view==='westBundMedia') return 'westBundMediaSteps';
+  if (view==='westBundMediaStair'||view==='westBundMediaGalleries') return 'westBundMediaSpiral';
+  return outdoorAreas[site].anchor;
+}
 
 // These views share a physical pavement with the Regent arrival court.
 // A bridge or aerial view still uses the nearest mapped road when walking.
@@ -22,6 +47,15 @@ const riverWalk = new Set(['suzhouQuay','quayGarden','quaySteps','quayEast','qua
 const parkWalk = new Set(['heroesGate','heroesWell','creekBridge','creekMouth','creekPark','creekWalk',
   'creekGarden','creekFlowers','creekBench','creekWest','unionGate','unionHall']);
 export function hotelAtView(view:string, inside:boolean): WalkingSite | undefined {
+  if (view.startsWith('tank') || view==='alibabaTanks') return 'westBundTanks';
+  if (/^westBund(Run|Skywalk|FromRiver|Promenade|Bend)/.test(view)) return 'westBundRun';
+  if (/^westBund(Air|Heliport|Apron)/.test(view)) return 'westBundAirfield';
+  if (view.startsWith('westBundAI')) return 'westBundAIPlaza';
+  if (view.startsWith('westBundLumina')) return 'westBundLumina';
+  if (view.startsWith('westBundMedia')) return 'westBundMediaNobu';
+  if (view.startsWith('westBundDome')) return 'westBundDome';
+  if (view.startsWith('westBundTheatre')) return 'westBundTheatre';
+  if (/^westBund(Gate|Dream|Dock|Waves)/.test(view)) return 'westBundGate2';
   if (riverWalk.has(view) || inside && (view.startsWith('astor') || view.startsWith('reception'))) return 'regent';
   if (parkWalk.has(view)) return 'heroes';
   if (view.startsWith('regent') && (inside || view==='regentDoor' || view==='regentCafe' || view==='regentTerrace')) return 'regent';
@@ -30,6 +64,9 @@ export function hotelAtView(view:string, inside:boolean): WalkingSite | undefine
 
 export function walkingSites(hotel: WalkingSite, eyeHeight: number) {
   const sites = new Set<string>([hotel]);
+  if (hotel in outdoorAreas) {
+    for (const site of outdoorAreas[hotel as keyof typeof outdoorAreas].adjacent) sites.add('westBund'+site);
+  }
   if (hotel==='heroes') {
     sites.add('creekMouth');
     sites.add('waitanyuan');
@@ -60,19 +97,24 @@ export class BundWalk {
   private readonly body = new THREE.Box3();
   private readonly normal = new THREE.Vector3();
 
+  private readonly sloped:boolean;
+
   constructor(root: THREE.Object3D, hotel: WalkingSite, eyeHeight:number) {
     const sites = walkingSites(hotel,eyeHeight);
+    this.sloped = hotel in outdoorAreas;
     root.traverse(group => {
       const id = group.userData.spaceBundSite;
       if (!sites.has(id)) return;
       group.updateWorldMatrix(true, true);
       // Runtime mirror children are intentionally absent from this set.
       for (const mesh of group.children) if (mesh instanceof THREE.Mesh)
-        this.insert(mesh, eyeHeight - 9, eyeHeight + 8);
+        this.insert(mesh, this.sloped ? -1 : eyeHeight - 9, this.sloped ? 11 : eyeHeight + 8);
     });
   }
 
   private insert(mesh:THREE.Mesh, bottom:number, top:number) {
+    const shader = Array.isArray(mesh.material) ? undefined : mesh.material.userData.spaceShaderKey;
+    if (this.sloped && /^xuhui-(tree|flower|reed|shrub|spray)-v1$/.test(shader)) return;
     const geometry:THREE.BufferGeometry = mesh.geometry;
     const position = geometry.getAttribute('position');
     if (!position) return;
@@ -85,7 +127,7 @@ export class BundWalk {
     points.applyMatrix4(mesh.matrixWorld);
     const p = points.array, index = geometry.index?.array;
     const id = this.sources.length;
-    this.sources.push({ points, index: geometry.index });
+    this.sources.push({ points, index: geometry.index, water:shader==='xuhui-pool-v1'||shader==='xuhui-basin-v1' });
     for (let i=0,n=index?.length ?? position.count;i<n;i+=3) {
       const a = index ? 3*index[i] : 3*i, b = index ? 3*index[i+1] : a+3, c = index ? 3*index[i+2] : a+6;
       const low = Math.min(p[a+1],p[b+1],p[c+1]), high = Math.max(p[a+1],p[b+1],p[c+1]);
@@ -123,7 +165,7 @@ export class BundWalk {
   }
 
   private floorAt(hits:number[],x:number,z:number,foot:number,tolerance:number) {
-    let best = -Infinity;
+    let best = -Infinity, water = -Infinity;
     for (let k=0;k<hits.length;k+=2) {
       const {a,b,c} = this.read(hits[k],hits[k+1]);
       if (Math.min(a.y,b.y,c.y)>foot+tolerance || Math.max(a.y,b.y,c.y)<foot-tolerance) continue;
@@ -134,10 +176,16 @@ export class BundWalk {
       const v = (nx*(z-a.z) - nz*(x-a.x)) / det;
       if (u<-.00001 || v<-.00001 || u+v>1.00001) continue;
       const y = a.y + (b.y-a.y)*u + (c.y-a.y)*v;
+      // The same ray can hit a bridge, a pond and its concrete liner.
+      // Check the highest dry tread after visiting all triangles, in any order.
+      if (this.sources[hits[k]].water) {
+        if (Math.abs(foot-y)<=tolerance) water = Math.max(y,water);
+        continue;
+      }
       if (Math.abs(foot-y)>tolerance || y<=best || this.face.getNormal(this.normal).y<.875) continue;
       best = y;
     }
-    return best;
+    return best > water + .08 ? best : -Infinity;
   }
 
   private support(x:number,z:number,foot:number,tolerance:number) {
@@ -176,7 +224,7 @@ export class BundWalk {
     const score = ([y,area]:[number,number]) => Math.min(area,270)/(1+(y-expected)**2*8);
     // A low lens over a banquet table or a bed must start beside it.
     // Do not climb onto furniture to save a few centimetres of searching.
-    const levels = [...this.levels].filter(([y,area])=>Math.abs(y-expected)<1.19 && y-expected<.53 && area>=17)
+    const levels = this.sloped ? [] : [...this.levels].filter(([y,area])=>Math.abs(y-expected)<1.19 && y-expected<.53 && area>=17)
       .sort((a,b)=>score(b)-score(a)).map(([y])=>y);
     const candidates = levels.filter((y,j)=>!levels.slice(0,j).some(h=>Math.abs(h-y)<.105));
     if (!candidates.length) candidates.push(expected);

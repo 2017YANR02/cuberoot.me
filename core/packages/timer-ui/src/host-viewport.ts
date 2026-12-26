@@ -61,7 +61,7 @@ function foldViewport(frame: FoldFrame, width: number, height: number): HostView
   const railTop = hinge && stacked ? hinge.y + hinge.height : content.y;
   const railHeight = (secondHinge && stacked ? secondHinge.y : content.y + content.height) - railTop;
   // On a bent phone even a top navigation row would displace the fold by its height.
-  const rail = railHeight >= 224 && (hinge || (frame.expanded && content.width >= 600));
+  const rail = railHeight >= 272 && (hinge || (frame.expanded && content.width >= 600));
   if (!rail && !hinge && content === bounds) return null;
   return {
     bounds, hinge, secondHinge, constrainedPane: content !== bounds,

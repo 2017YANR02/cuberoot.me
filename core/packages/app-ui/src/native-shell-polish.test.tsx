@@ -104,10 +104,14 @@ describe('installed app native feel polish', () => {
     expect(haptics).toContain('selection');
 
     // Open Appearance settings from Account home and verify compliance footer links are preserved
-    const settingsBtn = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
-      .find(btn => btn.textContent?.trim() === 'Settings')!;
+    const settingsBtn = await vi.waitFor(() => {
+      const btn = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
+        .find(item => item.textContent?.trim() === 'Settings');
+      expect(btn).toBeDefined();
+      return btn!;
+    });
     await act(async () => settingsBtn.click());
-    expect(container.querySelector('.app-appearance-settings-footer')?.textContent).toContain('User agreement');
+    await vi.waitFor(() => expect(container.querySelector('.app-appearance-settings-footer')?.textContent).toContain('User agreement'));
     expect(container.querySelector('.app-appearance-settings-footer')?.textContent).toContain('Privacy');
     expect(container.querySelector('.app-appearance-settings-footer')?.textContent).toContain('1.0.8');
 
@@ -116,8 +120,11 @@ describe('installed app native feel polish', () => {
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Back"]')!.click());
     await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[data-destination="timer"]')!.click());
     await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!.click());
-    const resetBtn = document.querySelector<HTMLButtonElement>('.settings-modal-head .settings-global-reset .reset-defaults-btn');
-    expect(resetBtn).not.toBeNull();
+    const resetBtn = await vi.waitFor(() => {
+      const btn = document.querySelector<HTMLButtonElement>('.settings-modal-head .settings-global-reset .reset-defaults-btn');
+      expect(btn).not.toBeNull();
+      return btn!;
+    });
     const advancedTab = [...document.querySelectorAll<HTMLButtonElement>('.settings-category-button')]
       .find(btn => btn.textContent?.includes('Advanced'))!;
     await act(async () => advancedTab.click());
@@ -249,11 +256,20 @@ describe('installed app native feel polish', () => {
 
     // Open Settings from Account home and tap Appearance -> opens mobile bottom sheet
     await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[data-destination="account"]')!.click());
-    const settingsBtn = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
-      .find(btn => btn.textContent?.trim() === 'Settings')!;
+    const settingsBtn = await vi.waitFor(() => {
+      const btn = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
+        .find(item => item.textContent?.trim() === 'Settings');
+      expect(btn).toBeDefined();
+      return btn!;
+    });
     await act(async () => settingsBtn.click());
+    const appearanceTrigger = await vi.waitFor(() => {
+      const btn = container.querySelector<HTMLButtonElement>('[aria-label="Appearance"].compact-select-trigger');
+      expect(btn).not.toBeNull();
+      return btn!;
+    });
     expect(container.querySelector('select')).toBeNull();
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Appearance"].compact-select-trigger')!.click());
+    await act(async () => appearanceTrigger.click());
     expect(document.querySelector('.compact-select-sheet-overlay')).not.toBeNull();
     expect(document.querySelector('.compact-select-sheet .timer-sheet-handle')).not.toBeNull();
 

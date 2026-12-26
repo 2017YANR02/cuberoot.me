@@ -21,9 +21,10 @@ if (!worker.isFile() || worker.size === 0) {
   throw new Error('Harmony rawfiles must include the shared cubing search worker');
 }
 
-const embeddedLayout = await stat(resolve(targetDir, 'embedded-layout.js'));
-if (!embeddedLayout.isFile() || embeddedLayout.size === 0) {
-  throw new Error('Harmony rawfiles must include embedded-layout.js');
+// Index.ets injects embedded-layout.js into cuberoot.me frames and index.html shows startup-mark.svg.
+for (const name of ['embedded-layout.js', 'startup-mark.svg']) {
+  const emitted = await stat(resolve(targetDir, name)).catch(() => null);
+  if (!emitted?.isFile() || emitted.size === 0) throw new Error(`Harmony rawfiles must include ${name}`);
 }
 
 // Keep URLs unchanged. The ArkWeb responder decodes only the marked rawfiles.

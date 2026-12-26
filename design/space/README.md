@@ -4,6 +4,8 @@ Blender 是静态场景的编辑源，Three.js 是网页运行引擎。住宅、
 
 2026-12-19 开始在已有上海工程中逐栋更新陆家嘴，保留外滩、车辆、灯组、共享纹理和原有相机。新地标也接入网页默认场景。具体改动见[跟踪记录](../../docs/design/space/space-blender-tracker.md)和[地标档案](references/shanghai-landmarks.md)。大文件保存在本地，Git LFS 配置与上传暂缓。公开资料缺少的开间、屋面设备、室内及配光按照片估计。
 
+浦东[船厂 1862 与大八酒廊西餐厅](references/shipyard-1862.md)已建在上海总工程。取景可从临江面的 104 室开始。首次建模脚本已应用，后续直接编辑现有集合。上海作品的场景复用约定见[业务专项](../../docs/contributing/domains.md#space--blender)。
+
 ## 文件在哪里
 
 | 内容 | 位置 | Git |
@@ -51,19 +53,29 @@ export CUBEROOT_BLENDER="$HOME/Applications/Blender 5.3.1.app/Contents/MacOS/Ble
 
 在正式 `shanghai.blend` 的 3D 视图按 `Z` 选择「渲染」，用场景灯光和世界环境预览。实体模式只显示工作室光照。实时天气和时间在魔方空间网页选择「上海黄浦江」后展开「场景设置」调整。旧四塔试验版的「上海」天气面板随专用启动器加载，正式工程没有这个面板。
 
+### 徐汇滨江和油罐艺术中心
+
+[俯看油罐](http://localhost:3000/zh/space?shanghai=alibabaTanks)时，左上角可以切换空间或搜地点，右上角可以改时间、天气和管理布局。地点按徐汇滨江、外滩、浦东分组。选「徐汇滨江」再点「油罐艺术中心」可以浏览 21 个机位。输入「郁金香」「舷窗」「芒草」「雾喷」可直接查找。底部切换环绕、步行、骑车、乘车和无人机。窄屏把拍照、沉浸和摆放魔方收在右上角的更多操作里。
+
+- [沿花径步行](http://localhost:3000/zh/space?shanghai=tankMeadow&travel=visit)或从左下角「导览」选步行路线。可随时接管镜头。
+- [一号罐郁金香](http://localhost:3000/zh/space?shanghai=tankTulips)、[二号罐螺旋天台](http://localhost:3000/zh/space?shanghai=tankSpiral)、[四号罐芒草穗](http://localhost:3000/zh/space?shanghai=tankPlumes)、[水院](http://localhost:3000/zh/space?shanghai=tankWater)适合近看园艺和材料。
+- [龙腾大道骑车](http://localhost:3000/zh/space?shanghai=westBundLongteng&travel=bike)、[阿里园区](http://localhost:3000/zh/space?shanghai=alibabaGate)、[沿江栈道](http://localhost:3000/zh/space?shanghai=westBundSkywalk)、[穹顶南门](http://localhost:3000/zh/space?shanghai=westBundDomeEntry)和[从智塔航拍](http://localhost:3000/zh/space?shanghai=westBundAI&travel=flyby)可检查周边衔接。
+
+本机离线图册在仓库根目录的 `.local-data/space/xuhui-tank-20261225/gallery/index.html`，与同目录下的 `views/` 和 `west-bund.mp4` 一起保留。图册含 78 个室外机位、34 张不同时刻的对照图、8 张界面图和 21 段实录。只有进入互动场景时需要启动本机网站。范围、估算部分和后续编辑见[西岸参考档案](references/alibaba-xuhui.md#2026-12-25-油罐花园与西岸建筑群)。
+
 ### 外白渡桥和上海海鸥丽晶酒店
 
-在[本地魔方空间](http://localhost:3000/zh/space)选择「上海黄浦江」，点「外白渡桥北岸」。左右箭头依次看 121 个机位，点当前机位名复位。「黄浦江沿岸」可按楼名、房间或中英文别名搜索。「场景设置」沿用同一个城市模型，切换天气或时间时保留步行、乘车和无人机状态。
+在[本地魔方空间](http://localhost:3000/zh/space)从左上角选择「上海黄浦江」，点放大镜搜「外白渡桥北岸」。可输入楼名、房间或中英文别名。左右箭头切换同组机位。宽屏点机位名可搜索，窄屏点底部机位名可复位。「场景设置」沿用同一个城市模型，切换天气或时间时保留步行、乘车和无人机状态。
 
 | 本机入口 | 操作 |
 | --- | --- |
 | [走进丽晶](http://localhost:3000/zh/space?shanghai=regentDoor&travel=visit) | 从落客门廊穿过玻璃门，绕过花台沿旋梯到二层。点「自己走」、按空格、移动或拖动视角可接管。系统开启减弱动态效果时从大堂静止起步 |
-| [从丽晶江景房走到阳台](http://localhost:3000/zh/space?shanghai=regentRoom&travel=visit) | 「步行导览」也可选[孔雀厅](http://localhost:3000/zh/space?shanghai=astorGate&travel=visit)、[红楼券廊](http://localhost:3000/zh/space?shanghai=redHallSteps&travel=visit)、[世界会客厅](http://localhost:3000/zh/space?shanghai=receptionEntry&travel=visit)、[过桥去黄浦公园](http://localhost:3000/zh/space?shanghai=creekBridge&travel=visit)或[从江边到丽晶](http://localhost:3000/zh/space?shanghai=suzhouQuay&travel=visit) |
+| [从丽晶江景房走到阳台](http://localhost:3000/zh/space?shanghai=regentRoom&travel=visit) | 「导览」也可选[孔雀厅](http://localhost:3000/zh/space?shanghai=astorGate&travel=visit)、[红楼券廊](http://localhost:3000/zh/space?shanghai=redHallSteps&travel=visit)、[世界会客厅](http://localhost:3000/zh/space?shanghai=receptionEntry&travel=visit)、[过桥去黄浦公园](http://localhost:3000/zh/space?shanghai=creekBridge&travel=visit)或[从江边到丽晶](http://localhost:3000/zh/space?shanghai=suzhouQuay&travel=visit) |
 | [南苏州路滨河花园](http://localhost:3000/zh/space?shanghai=creekGarden&travel=walk) | 沿水边向西到过街处，可进入[新天安堂北门](http://localhost:3000/zh/space?shanghai=unionGate&travel=walk)。也能从[音乐厅](http://localhost:3000/zh/space?shanghai=unionHall&travel=walk)起步 |
 | [客房内步行](http://localhost:3000/zh/space?shanghai=regentRoom&travel=walk) | 按 WASD 或方向键行走，拖动环顾，低头看身体。「步行起点」切换样板房、套房、餐厅、上海大厦、桥面和纪念塔等。不同客房和楼层从起点菜单进入 |
 | [在黄浦路骑车](http://localhost:3000/zh/space?shanghai=regentDoor&travel=bike) | W 蹬车，S 制动，A、D 在车道内偏移，空格切换自动骑行。拖动或用方向键看两侧 |
 | [从外白渡桥乘车](http://localhost:3000/zh/space?shanghai=waibaiduNorth&travel=car) | 前排右侧乘客视角，车辆自动沿既有道路行驶。空格停车或出发，C 回正，T 掉头，E 下车。在「途经地点」切换停靠位置。约 1.4 公里单程，回程沿另一侧道路 |
-| [无人机](http://localhost:3000/zh/space?shanghai=regentSky&travel=drone)和[低空航拍](http://localhost:3000/zh/space?shanghai=regentSky&travel=flyby) | WASD 平移，E 或 R 上升，Q 或 F 下降，拖动或用方向键转镜头，滚轮变焦。空格启动或暂停低空航线。默认速度下约 71 秒，从纪念塔绕过外白渡桥，经过俄罗斯总领事馆，最后升到丽晶上空。「环飞北岸」从高处环绕河口。V 俯瞰，C 平视，H 恢复此次起飞点、朝向和焦距 |
+| [无人机](http://localhost:3000/zh/space?shanghai=regentSky&travel=drone)和[低空航拍](http://localhost:3000/zh/space?shanghai=regentSky&travel=flyby) | WASD 平移，E 或 R 上升，Q 或 F 下降，拖动或用方向键转镜头，滚轮变焦。空格启动或暂停低空航线。默认速度下约 71 秒，从纪念塔绕过外白渡桥，经过俄罗斯总领事馆，最后升到丽晶上空。「环绕航拍」从高处环绕河口。V 俯瞰，C 平视，H 恢复此次起飞点、朝向和焦距 |
 
 按 I 进入沉浸模式。在桌面浏览器里按 M 或点「鼠标环顾」后，移动鼠标即可转向。M 或 Esc 释放鼠标。浏览器未允许锁定指针时，仍可拖动环顾。U 隐藏或显示操作，P 在本机保存带地图署名的 PNG。Esc 依次关闭设置、恢复操作和退出当前模式。
 
@@ -133,11 +145,11 @@ cd core && pnpm space:batch --asset shanghai --preview-camera jinmaoBase
 
 ### 上海网页加载和增量发布
 
-生产默认在同域加载地图、天际线和 164 组建筑景观的远景数据。进入近景后由 Web Worker 按镜头位置生成细节。外白渡桥等常用机位加载时显示对应的日景预览图，交互以三维场景就绪为准。步行需要完整的碰撞面。保留 `NEXT_PUBLIC_SPACE_BLENDER` 和 `NEXT_PUBLIC_SPACE_STREAMING` 未设置即可沿用默认生产方式。提交并推送网页代码、`shanghai-v1` 的小型公开资源和来源记录，生产构建成功后可以看到这批代码实现的建筑。仅在 Blender 内手改的几何或贴图仍需另行发布。
+当前代码的生产配置默认在同域加载地图、天际线和 219 组建筑景观的远景数据。进入近景后由 Web Worker 按镜头位置生成细节。外白渡桥等常用机位加载时显示对应的日景预览图，交互以三维场景就绪为准。步行需要完整的碰撞面。保留 `NEXT_PUBLIC_SPACE_BLENDER` 和 `NEXT_PUBLIC_SPACE_STREAMING` 未设置即可沿用默认生产方式。提交并推送网页代码、`shanghai-v1` 的小型公开资源和来源记录，生产构建成功后可以看到这批代码实现的建筑。仅在 Blender 内手改的几何或贴图仍需另行发布。
 
 修改 `lujiazuiSites` 的生成器、底图或标牌字库后，在仓库根运行 `node design/space/scripts/shanghai-preview.mjs` 更新远景。发布新版本时同步修改文件名的日期和加载路径，保留旧页面引用的版本。检查对应机位的昼夜、远近切换和室内步行。生成器只读公开地图和程序化模型，不能覆盖 Blender 工程。
 
-本机开发优先使用与当前 `shanghai.json` 匹配的 Blender 分片。2026-12-24 导出 GLB 为 1,680,441,656 字节，首批城市资源含贴图与清单为 109,624,383 字节，完整分片共 447,583,528 字节，另有房间和通用环境资源。导出新版后在仓库根按顺序运行以下命令。
+本机开发优先使用与当前 `shanghai.json` 匹配的 Blender 分片。2026-12-25 西岸更新后，导出 GLB 为 1,905,913,484 字节，首批城市资源含贴图与清单为 131,756,568 字节，完整分片包共 528,781,481 字节，另有房间和通用环境资源。导出新版后在仓库根按顺序运行以下命令。
 
 ```sh
 node design/space/scripts/shanghai-stream.mjs build
@@ -146,11 +158,13 @@ node design/space/scripts/shanghai-stream.mjs sync
 node design/space/scripts/shanghai-stream.mjs verify
 ```
 
-`build` 从当前导出生成 `.local-data/space/shanghai-stream/`，逐网格复核完整几何。外滩、浦东、室内等 220 组细节按需加载。先用 `plan` 核对差量，`sync` 只补齐或修复内容变化的对象，最后原子替换本机 `public/assets/space/shanghai-stream/index.json`。旧对象保留给已打开的页面。分片缺失或版本不符时本地回退到完整导出。用 `NEXT_PUBLIC_SPACE_STREAMING=0` 可直接复核整份 GLB。
+`build` 从当前导出生成 `.local-data/space/shanghai-stream/`，逐网格复核完整几何。外滩、浦东、徐汇滨江、室内等 272 组细节按需加载。先用 `plan` 核对差量，`sync` 只补齐或修复内容变化的对象，最后原子替换本机 `public/assets/space/shanghai-stream/index.json`。旧对象保留给已打开的页面。分片缺失或版本不符时本地回退到完整导出。用 `NEXT_PUBLIC_SPACE_STREAMING=0` 可直接复核整份 GLB。
 
 `node design/space/scripts/shanghai-stream.mjs delta <上次的index.json>` 只列出差异，不联网。将来单独发布分片时先提供清单列出的哈希文件，核验后再发布对应 `blender-v1/shanghai.json` 与最后的分片索引。确保 `.glb.gz` 按原始压缩字节传输，避免服务端自动解压。确认同域资源可用后再为生产构建启用 `NEXT_PUBLIC_SPACE_STREAMING=1`。如需切换所有房间到 Blender，须另行提供房间 GLB、贴图和清单后再设置 `NEXT_PUBLIC_SPACE_BLENDER=1`。本次不启用外部存储、CDN 或 LFS。
 
 Blender 和 glTF 插件来源已加入网页的“来源与致谢”，统一数据在 `credits_data.json`；建筑及天气等既有资料见 [来源记录](../../docs/design/space/space-sources.md)，迁移状态见 [跟踪文档](../../docs/design/space/space-blender-tracker.md)。
+
+2026-12-25 已完成[阿里滨江室外增量](references/alibaba-xuhui.md#2026-12-25-滨江室外增量)。新增网页和 Blender 视角“阿里滨江与油罐”“阿里园区南入口”“油罐艺术中心”。请继续编辑当前工程的 `AUTHORING | West Bund exteriors` 集合。
 
 阿里巴巴徐汇滨江 X/Y/Z 三块园区已保存 `alibaba-xuhui-y-20260912` 与 `alibaba-xz-20260912` 修订并导出到本地网页，入口为“阿里园区全景”“X 区艺岛”“Y 区主楼”“Y 区中庭”“Z 区方案”“Z 区中庭”。X/Y 对照建成照片；Z 采用 SOM 2022 年设计资料，尚未核实竣工状态，三块园区仍有估算尺寸。`refine_alibaba_campus.py`、`refine_alibaba_districts.py` 都是首次增量脚本，已有各自修订时拒绝重建；后续编辑当前 `shanghai.blend`，再运行 `batch.mts --asset shanghai`。实拍、来源和待修细部见[园区参考档案](references/alibaba-xuhui.md)。下文和平饭店与环球金融中心未保存候选仍保持候选状态；其旧源指纹已因园区保存失效，合入前必须以当前工程重新生成增量候选，禁止用旧候选整城覆盖。
 

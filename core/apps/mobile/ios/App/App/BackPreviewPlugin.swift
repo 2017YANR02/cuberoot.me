@@ -40,6 +40,8 @@ final class BackPreviewPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizerD
         NotificationCenter.default.addObserver(self, selector: #selector(clearFrames), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
     }
 
+    deinit { NotificationCenter.default.removeObserver(self) }
+
     @objc func update(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard let page = call.getString("page"), let scope = call.getString("scope") else { call.resolve(); return }
@@ -97,7 +99,10 @@ final class BackPreviewPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizerD
     }
 
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let web = bridge?.webView, bridge?.viewController?.presentedViewController == nil, !settling else { return false }
+        guard let web = bridge?.webView, bridge?.viewController?.presentedViewController == nil, !settling,
+              parent != nil,
+              // Native overlays (toolbars, segment rows, navigation) are siblings of the page content.
+              let target = touch.view, target.isDescendant(of: web.scrollView) else { return false }
         return touch.location(in: web).x <= web.bounds.minX + 20
     }
 
@@ -130,7 +135,9 @@ final class BackPreviewPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizerD
             outgoing.layer.shadowOpacity = 0.16
             stage.addSubview(frame)
             stage.addSubview(outgoing)
-            web.insertSubview(stage, aboveSubview: web.scrollView)
+            // Above the toolbar and segment rows that HomeToolbar adds to the web view. Primary
+            // navigation lives in the parent view, so it stays above this stage.
+            web.addSubview(stage)
             self.stage = stage
             front = outgoing
             preview = frame

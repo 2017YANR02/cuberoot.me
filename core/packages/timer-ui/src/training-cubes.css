@@ -125,8 +125,11 @@
   .training-cube-preview:not(:only-child) { max-width: calc((100% - 10px) / 2); }
 }
 .training-cube-preview .timer-live-cube {
-  --cube-h: min(76cqw, calc(min(160px, 18dvh) * var(--solo-cube-scale, 1)));
+  --cube-h: min(76cqw, calc(min(160px, 18vh) * var(--solo-cube-scale, 1)));
   height: var(--cube-h);
+}
+@supports (height: 100dvh) {
+  .training-cube-preview .timer-live-cube { --cube-h: min(76cqw, calc(min(160px, 18dvh) * var(--solo-cube-scale, 1))); }
 }
 .training-cube-preview .timer-live-cube svg { max-width: 100%; }
 .training-cube-caption {

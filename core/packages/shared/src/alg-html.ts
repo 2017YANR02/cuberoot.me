@@ -1,4 +1,10 @@
 import sanitizeHtml from 'sanitize-html';
+import {
+  algHtmlRunsOfSanitized, applyAlgTextEdits, canonicalizeInitialU2With, correctOllFrontFlickHtml, decodeAlgEntities, escapeAlgText,
+  type AlgHtmlRun, type AlgTextEdit,
+} from './alg-html-core';
+
+export { correctOllFrontFlickHtml, escapeAlgText, type AlgTextEdit };
 
 /** Finger annotations have identical parsing rules in the browser, SSR and API. */
 const options: sanitizeHtml.IOptions = {
@@ -10,42 +16,6 @@ const options: sanitizeHtml.IOptions = {
 
 export function sanitizeAlgHtml(html: string): string {
   return sanitizeHtml(html, options);
-}
-
-export function escapeAlgText(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-// The OLL 15 import and its OLL 16 mirror marked the last front flick as a
-// middle-finger move. Recognize the two old catalog signatures in saved links.
-const legacyOllFrontFlicks = new Map([
-  ["(R' F' M F') (r U R' F R)",
-    "<strong>(R' </strong><u><strong>F'</strong></u><strong> M F') (r U R' </strong><s><strong>F</strong></s><strong> R)</strong>"],
-  ["(L F M F) (l' U' L F' L')",
-    "<strong>(L </strong><u><strong>F</strong></u><strong> M F) (l' U' L </strong><s><strong>F'</strong></s><strong> L')</strong>"],
-]);
-
-export function correctOllFrontFlickHtml(alg: string, html: string): string {
-  const legacy = legacyOllFrontFlicks.get(alg.trim());
-  if (!legacy) return html;
-  const signature = html.trim().replace(/<\/strong><strong>/g, '').replace(/&#(?:x27|39);/gi, "'");
-  return signature === legacy ? html.replace(/<\/?s>/g, '') : html;
-}
-
-/** Catalog convention: only an initial U half-turn loses its direction mark.
- * Keep later signed half-turns and all finger annotations unchanged. */
-export function canonicalizeInitialU2<T extends { alg: string; algHtml?: string; gen?: string }>(entry: T): T {
-  if (entry.gen === 'y2') return entry;
-  const initialTurn = /^[\s(]*U2'(?=$|[\s)URFDLBMESxyzurfdlb])/;
-  const initial = initialTurn.exec(entry.alg);
-  if (!initial) return entry;
-  const index = initial[0].length - 1;
-  const alg = entry.alg.slice(0, index) + entry.alg.slice(index + 1);
-  if (!entry.algHtml) return { ...entry, alg };
-  const htmlText = algHtmlText(entry.algHtml);
-  const htmlInitial = initialTurn.exec(htmlText);
-  const algHtml = htmlInitial ? editAlgHtmlText(entry.algHtml, [{ start: htmlInitial[0].length - 1, end: htmlInitial[0].length, text: '' }]) : entry.algHtml;
-  return { ...entry, alg, algHtml };
 }
 
 /** Apply the same textual normalization to inline markup, never accept a second move sequence. */
@@ -75,18 +45,8 @@ export function consistentAlgEntry<T extends { alg: string; algHtml?: string }>(
 }
 
 /** Source offsets and allowed inline tags, shared by editors and notation renderers. */
-export function algHtmlRuns(html: string): Array<{ start: number; end: number; text: string; tags: string[] }> {
-  const runs: Array<{ start: number; end: number; text: string; tags: string[] }> = [];
-  const tags: string[] = [];
-  let offset = 0;
-  for (const part of sanitizeAlgHtml(html).split(/(<[^>]*>)/g)) {
-    if (part.startsWith('</')) { tags.pop(); continue; }
-    if (part.startsWith('<')) { tags.push(part); continue; }
-    const text = algHtmlText(part);
-    if (text) runs.push({ start: offset, end: offset + text.length, text, tags: [...tags] });
-    offset += text.length;
-  }
-  return runs;
+export function algHtmlRuns(html: string): AlgHtmlRun[] {
+  return algHtmlRunsOfSanitized(sanitizeAlgHtml(html));
 }
 
 /** A local text replacement retains marks outside the changed selection. */
@@ -101,15 +61,7 @@ export function replaceAlgHtmlText(html: string, text: string): string {
 
 /** Decode only after the HTML parser has removed all markup; return plain text. */
 export function algHtmlText(html: string): string {
-  const text = sanitizeHtml(html, { ...options, allowedTags: [], allowedAttributes: {} });
-  const entities: Record<string, string> = { amp: '&', apos: "'", quot: '"', lt: '<', gt: '>', nbsp: ' ' };
-  return text.replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (whole, entity: string) => {
-    if (entity.startsWith('#')) {
-      const code = entity[1].toLowerCase() === 'x' ? parseInt(entity.slice(2), 16) : Number(entity.slice(1));
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    }
-    return entities[entity.toLowerCase()] ?? whole;
-  });
+  return decodeAlgEntities(sanitizeHtml(html, { ...options, allowedTags: [], allowedAttributes: {} }));
 }
 
 /** Only algHtml fields are markup; preserve every algorithm and metadata value. */
@@ -122,32 +74,14 @@ export function sanitizeAlgHtmlFields(value: unknown): unknown {
   ]));
 }
 
-export interface AlgTextEdit { start: number; end: number; text: string }
-
-/** Edit move text while retaining the markup of every untouched character.
- * New merged moves have no inferred finger assignment; source markup remains
- * available on the original entry. Never carry a deleted move's finger onto
- * a different move merely because it occupied the same string position.
- */
+/** Edit move text while retaining the markup of every untouched character. */
 export function editAlgHtmlText(html: string, edits: readonly AlgTextEdit[]): string {
   if (!edits.length) return html;
-  const chars: Array<{ text: string; tags: string[] }> = [];
-  for (const run of algHtmlRuns(html)) {
-    for (const text of run.text.split('')) chars.push({ text, tags: run.tags });
-  }
-  for (const edit of [...edits].sort((a, b) => b.start - a.start)) {
-    chars.splice(edit.start, edit.end - edit.start, ...edit.text.split('').map(text => ({ text, tags: [] })));
-  }
-  let out = '';
-  let active: string[] = [];
-  const close = (tag: string) => `</${tag.match(/^<([a-z]+)/)![1]}>`;
-  for (const char of chars) {
-    let common = 0;
-    while (common < active.length && active[common] === char.tags[common]) common++;
-    out += active.slice(common).reverse().map(close).join('');
-    out += char.tags.slice(common).join('');
-    out += char.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    active = char.tags;
-  }
-  return out + active.reverse().map(close).join('');
+  return applyAlgTextEdits(algHtmlRuns(html), edits);
+}
+
+/** Catalog convention: only an initial U half-turn loses its direction mark.
+ * Keep later signed half-turns and all finger annotations unchanged. */
+export function canonicalizeInitialU2<T extends { alg: string; algHtml?: string; gen?: string }>(entry: T): T {
+  return canonicalizeInitialU2With(entry, { text: algHtmlText, edit: editAlgHtmlText });
 }

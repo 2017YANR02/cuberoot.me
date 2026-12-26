@@ -13,6 +13,7 @@
 - [Apple Watch 复盘与现有平台对照](apple-watch-replay-parity-audit.md)
 - [CubeRoot Apple Watch 计时器第一版](apple-watch-timer.md)
 - [CubeRoot 五端 App 单一来源合同](cross-platform-app-contract.md)
+- [五端 App 适配避坑与排障手册](mobile-adaptation-pitfalls.md)
 - [2026-11-15 第一轮安装端 AI 验收](mobile-ai-acceptance-2026-11-15.md)
 - [CubeRoot 五端 App 完整路线图](mobile-app-roadmap.md)
 - [CubeRoot 五端三栏产品合同](mobile-three-tab-contract.md)
@@ -27,6 +28,8 @@
 - [登录取消与计时弹层 AI 验收（2026-11-16）](history/mobile-ai-acceptance-2026-11-16.md)
 - [下载页对标与本地优化（2026-10-30）](history/download-page-benchmark.md)
 - [五端 App 迭代与决策历史](history/mobile-app-history.md)
+- [五端 App 立项规划、选型与预算（原第 1–22 节）](history/mobile-app-initial-plan.md)
+- [五端 `/timer` 完全一致历史证据与批次日志（2026）](history/mobile-timer-parity-log-2026.md)
 
 ## 模块入口
 

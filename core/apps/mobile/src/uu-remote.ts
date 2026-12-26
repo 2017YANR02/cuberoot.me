@@ -2,6 +2,7 @@ import { App } from '@capacitor/app';
 import { AppLauncher } from '@capacitor/app-launcher';
 import { Capacitor } from '@capacitor/core';
 import { UURemoteClient } from '@cuberoot/app-ui';
+import { addAppUrlOpenListener, getAppLaunchUrl } from './native/app-url-open';
 import { nativeMobileSecureStorage } from './native/secure-storage';
 
 export const uuRemote = Capacitor.isNativePlatform() ? new UURemoteClient({
@@ -22,9 +23,9 @@ let started: Promise<void> | undefined;
 export function initializeUURemote(): Promise<void> {
   if (!uuRemote) return Promise.resolve();
   return started ??= (async () => {
-    await App.addListener('appUrlOpen', ({ url }) => { void uuRemote.handleUrl(url); });
+    await addAppUrlOpenListener('uu-remote', url => { void uuRemote.handleUrl(url); });
     await uuRemote.initialize();
-    const launch = await App.getLaunchUrl();
-    if (launch?.url) await uuRemote.handleUrl(launch.url);
+    const launch = await getAppLaunchUrl();
+    if (launch) await uuRemote.handleUrl(launch);
   })();
 }

@@ -183,7 +183,13 @@ def main():
     for name in ("events", "contests", "persons", "rounds", "results"):
         with (args.export / f"export_{name}.csv").open(newline="") as src:
             reader = csv.DictReader(src)
-            tables[name] = {r["id"]: r for r in reader}
+            tables[name] = {}
+            for row in reader:
+                if not row["id"] or row["id"] in tables[name] or None in row or None in row.values():
+                    raise ValueError(f"malformed or duplicate {name} row")
+                tables[name][row["id"]] = row
+            if not tables[name]:
+                raise ValueError(f"empty export table: {name}")
             headers[name] = reader.fieldnames
     baseline = {r["competition_id"]: r for r in tables["contests"].values()}
     index = json.loads(download(API + "/competitions"))
@@ -192,6 +198,12 @@ def main():
     online_ids = {c["competitionId"] for c in index}
     last_index = args.cache / "public-index.json"
     previous_ids = set(json.loads(last_index.read_text())) if last_index.exists() else set()
+    # A restored bundle may know withdrawals that a fresh runner has never seen.
+    # Verify them again below, including when the upstream index is truncated.
+    withdrawals = args.export / "withdrawn.csv"
+    if withdrawals.exists():
+        with withdrawals.open(newline="") as src:
+            previous_ids.update(r["competition_id"] for r in csv.DictReader(src))
     withdrawn = (baseline.keys() | previous_ids) - online_ids
     for cid in withdrawn:
         # A truncated list must never erase a still-public contest.
@@ -258,7 +270,9 @@ def main():
             writer = csv.DictWriter(dst, fieldnames=headers[name], lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows.values())
-    with (args.export / "withdrawn.csv").open("w", newline="") as dst:
+    if {r["competition_id"] for r in tables["contests"].values()} != online_ids or len(tables["contests"]) != len(index):
+        raise ValueError("prepared contest list does not match the current public index")
+    with withdrawals.open("w", newline="") as dst:
         writer = csv.writer(dst)
         writer.writerow(["competition_id"])
         writer.writerows([cid] for cid in sorted(withdrawn))

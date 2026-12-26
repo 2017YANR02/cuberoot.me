@@ -12,6 +12,8 @@
  * statsUrl() 服务端口径一致)。
  */
 
+import { SITE_READER_HEADERS } from './site_reader.js';
+
 const SOURCE_URL = 'https://static.cuberoot.me/stats/all_upcoming_comps.json';
 const TTL_MS = 60 * 60 * 1000; // 1h
 const FETCH_TIMEOUT_MS = 10_000;
@@ -41,7 +43,7 @@ function fetchWithTimeout(url: string, ms: number): Promise<Response> {
   const t = setTimeout(() => ctrl.abort(), ms);
   return fetch(url, {
     signal: ctrl.signal,
-    headers: { 'User-Agent': 'cuberoot.me-server/1.0 (+https://cuberoot.me)' },
+    headers: SITE_READER_HEADERS,
   }).finally(() => clearTimeout(t));
 }
 
@@ -58,6 +60,7 @@ async function load(): Promise<UpcomingComp[]> {
 let recent: { byId: Map<string, UpcomingComp>; expiresAt: number } | undefined;
 export async function primeRecentCompetitions(): Promise<void> {
   const res = await fetch('https://static.cuberoot.me/stats/all_past_comps.json', {
+    headers: SITE_READER_HEADERS,
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error('all_past_comps.json HTTP ' + res.status);

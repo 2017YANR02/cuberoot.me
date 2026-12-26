@@ -1,4 +1,3 @@
-import { localizePlaceName } from './city_localize';
 import { COUNTRY_EN, countryName } from './country-name';
 
 const COUNTRY_ALIASES: Record<string, string> = {
@@ -16,25 +15,78 @@ const COUNTRY_ALIASES: Record<string, string> = {
 };
 
 // The catalog uses these place names without the surrounding city/country field.
-const PLACES_BY_COUNTRY: Record<string, string[]> = {
-  AU: ['Australian Capital Territory', 'New South Wales', 'Northern Territory', 'Perth', 'Queensland',
-    'South Australia', 'Sydney', 'Tasmania', 'Victoria', 'Western Australia'],
-  BY: ['Minsk'],
-  CA: ['British Columbia', 'Ontario'],
-  CN: ['Fujian', 'Guangzhou'],
-  CO: ['Bogotá'],
-  EC: ['Guayaquil'],
-  GR: ['Athens'],
-  IN: ['Bengaluru', 'Karnataka', 'Maharashtra', 'Raipur', 'Telangana'],
-  KR: ['Busan', 'Cheonan', 'Seoul', 'Suwon'],
-  RU: ['Saint Petersburg'],
-  US: ['Alabama', 'Arizona', 'Arkansas', 'Austin', 'Colorado', 'Connecticut', 'Davis',
-    'Florida', 'Georgia', 'Hawaii', 'Idaho', 'Illinois', 'Indiana', 'Iowa', 'Kansas', 'Kentucky',
-    'Long Island City', 'Los Angeles', 'Louisiana', 'Massachusetts', 'Michigan', 'Minnesota', 'Mississippi', 'Missouri',
-    'Nebraska', 'Nevada', 'New Hampshire', 'New Jersey', 'North Carolina', 'Ohio',
-    'Oklahoma', 'Oregon', 'Pennsylvania', 'Reno', 'Santa Clara', 'Texas', 'Urbandale', 'Utah', 'Virginia',
-    'Wisconsin'],
-  VN: ['Hanoi'],
+// Keep this small table self-contained instead of pulling the full world city database
+// (place_zh + cn_region, ~188 KB) into every bundle that localizes competition titles.
+const PLACE_ZH: Record<string, string> = {
+  'Australian Capital Territory': '澳大利亚首都领地',
+  'New South Wales': '新南威尔士州',
+  'Northern Territory': '北领地',
+  Perth: '珀斯',
+  Queensland: '昆士兰州',
+  'South Australia': '南澳大利亚州',
+  Sydney: '悉尼',
+  Tasmania: '塔斯马尼亚州',
+  Victoria: '维多利亚州',
+  'Western Australia': '西澳大利亚州',
+  Minsk: '明斯克市',
+  'British Columbia': '不列颠哥伦比亚省',
+  Ontario: '安大略省',
+  Fujian: '福建',
+  Guangzhou: '广州',
+  'Bogotá': '波哥大',
+  Guayaquil: '瓜亚基尔',
+  Athens: '雅典',
+  Bengaluru: '班加罗尔',
+  Karnataka: '卡纳塔克邦',
+  Maharashtra: '马哈拉施特拉邦',
+  Raipur: '赖布尔',
+  Telangana: '特伦甘纳邦',
+  Busan: '釜山广域市',
+  Cheonan: '天安市',
+  Seoul: '首尔特别市',
+  Suwon: '水原市',
+  'Saint Petersburg': '圣彼得堡',
+  Alabama: '亚拉巴马州',
+  Arizona: '亚利桑那州',
+  Arkansas: '阿肯色州',
+  Austin: '奥斯汀',
+  Colorado: '科罗拉多州',
+  Connecticut: '康涅狄格州',
+  Davis: '戴维斯',
+  Florida: '佛罗里达州',
+  Georgia: '佐治亚州',
+  Hawaii: '夏威夷州',
+  Idaho: '爱达荷州',
+  Illinois: '伊利诺伊州',
+  Indiana: '印第安纳州',
+  Iowa: '艾奥瓦州',
+  Kansas: '堪萨斯州',
+  Kentucky: '肯塔基州',
+  'Long Island City': '长岛市',
+  'Los Angeles': '洛杉矶',
+  Louisiana: '路易斯安那州',
+  Massachusetts: '马萨诸塞州',
+  Michigan: '密歇根州',
+  Minnesota: '明尼苏达州',
+  Mississippi: '密西西比州',
+  Missouri: '密苏里州',
+  Nebraska: '内布拉斯加州',
+  Nevada: '内华达州',
+  'New Hampshire': '新罕布什尔州',
+  'New Jersey': '新泽西州',
+  'North Carolina': '北卡罗来纳州',
+  Ohio: '俄亥俄州',
+  Oklahoma: '俄克拉荷马州',
+  Oregon: '俄勒冈',
+  Pennsylvania: '宾夕法尼亚州',
+  Reno: '雷诺',
+  'Santa Clara': '圣克拉拉',
+  Texas: '得克萨斯州',
+  Urbandale: '厄班代尔',
+  Utah: '犹他州',
+  Virginia: '弗吉尼亚州',
+  Wisconsin: '威斯康星州',
+  Hanoi: '河内市',
 };
 
 const PLACE_ALIASES: Record<string, string> = {
@@ -81,8 +133,8 @@ for (const [iso2, name] of Object.entries(COUNTRY_EN)) {
 for (const [name, iso2] of Object.entries(COUNTRY_ALIASES)) {
   termsZh.set(name.toLowerCase(), countryName(iso2, true));
 }
-for (const [iso2, names] of Object.entries(PLACES_BY_COUNTRY)) {
-  for (const name of names) termsZh.set(name.toLowerCase(), localizePlaceName(name, iso2));
+for (const [name, zh] of Object.entries(PLACE_ZH)) {
+  termsZh.set(name.toLowerCase(), zh);
 }
 for (const [alias, name] of Object.entries(PLACE_ALIASES)) {
   const localized = termsZh.get(name.toLowerCase());

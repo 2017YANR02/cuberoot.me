@@ -3,7 +3,7 @@
 # connections across the batch. Callers validate files only after success.
 set -euo pipefail
 for attempt in 1 2 3; do
-  if codes=$(curl -fsS --fail-early --proto '=https' --connect-timeout 5 --max-time 20 \
+  if codes=$(curl -fsS --fail-early --proto '=https' --user-agent 'CubeRoot/1.0' --connect-timeout 5 --max-time 20 \
       -w '%{http_code}\n' "$@"); then
     while read -r code; do
       if [[ "$code" != 200 ]]; then

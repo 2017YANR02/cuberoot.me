@@ -812,9 +812,9 @@ describe('Shanghai geographic asset and river cruise', () => {
 
   it('follows both carriageways, keeps the gaze independent and dismounts on the timber deck', () => {
     const roads=bundRoads(data.roads)!;
-    expect(roads).toHaveLength(2);
+    expect(roads.bund).toHaveLength(2);
     expect(bundRoads([])).toBeUndefined();
-    for(const line of roads) {
+    for(const line of roads.bund) {
       expect(line.length).toBeGreaterThan(1380);
       expect(line.length).toBeLessThan(1410);
       const arrival=line.sample(line.stops.regent,'car',0);

@@ -6,9 +6,14 @@ import { LoadingBrandMark } from '@cuberoot/app-ui/loading-brand';
 
 import { capacitorHost } from './capacitor-host';
 import { initializeDistribution } from './distribution';
+import { startAppUrlOpen } from './native/app-url-open';
 import { recordPush } from './native/record-push';
 import { initializeUURemote } from './uu-remote';
 import { initializeViewportLayout } from './viewport-layout';
+
+// Attach the single appUrlOpen listener before any async startup work, so launch and
+// notification callbacks are buffered rather than lost.
+startAppUrlOpen();
 
 // Remote callbacks must survive a cold launch even before Account is opened.
 void initializeUURemote().catch(() => { /* Remote failure must not block the timer. */ });

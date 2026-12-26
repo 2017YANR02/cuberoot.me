@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publicBrowserRule } from './traffic-defense.ts';
-import { BULK_CRAWLERS, WAVE_RULES, DISTRIBUTED_RULES, NORMAL_AGENTS, crawlerFamily, detailPages, CRAWL_RULES, absorb, collectEvents, incidentRuleLayout, LIGHTPANDA_DENY_RULE_ID, managedRule, OPEN_MODE_BYPASS_RULE_ID, SOURCES } from './relay.ts';
+import { iconPath, iconReader } from './relay.ts';
+import { APPROVED_PRODUCTS, BULK_CRAWLERS, WAVE_RULES, DISTRIBUTED_RULES, NORMAL_AGENTS, crawlerFamily, detailPages, CRAWL_RULES, absorb, collectEvents, incidentRuleLayout, LIGHTPANDA_DENY_RULE_ID, managedRule, OPEN_MODE_BYPASS_RULE_ID, SOURCES } from './relay.ts';
 const now = Date.parse('2026-09-26T07:00:00Z');
 const event = { startTime: '2026-09-26 06:55:00.000', public_ip: '198.51.100.1', ruleId: [...SOURCES][0], action: 'deny' };
 test('permanent competition denials stay outside the rolling rule range', () => {
@@ -27,12 +28,17 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
  const { readFileSync } = await import('node:fs');
  const { default: robots } = await import('../../core/packages/client/app/robots.ts');
  const nginx = readFileSync(new URL('../nginx/02-scanner-ban.conf', import.meta.url), 'utf8');
- assert.deepEqual(robots().rules.find(rule => rule.disallow === '/').userAgent, BULK_CRAWLERS);
- for (const pattern of ['\\b(?:' + BULK_CRAWLERS.map(name => name.replaceAll('.', '\\.')).join('|') + ')\\b', ...NORMAL_AGENTS, crawlerFamily, detailPages]) {
+ const monitor = readFileSync(new URL('../../core/scripts/traffic-alerts.mjs', import.meta.url), 'utf8');
+ assert.ok(monitor.includes('String.raw`' + crawlerFamily + '`'), 'alert classifier drift');
+ assert.ok(monitor.includes('/' + NORMAL_AGENTS.join('|') + '/i'), 'alert allowlist drift');
+ const rules = robots().rules;
+ assert.deepEqual(rules.filter(r => r.userAgent === '*'), [{ userAgent: '*', disallow: '/' }]);
+ assert.deepEqual(rules.filter(r => r.userAgent !== '*').flatMap(r => r.userAgent).sort(), [...APPROVED_PRODUCTS].sort());
+ for (const pattern of [...NORMAL_AGENTS, crawlerFamily, detailPages, iconPath, iconReader]) {
    assert.ok(nginx.includes('[[' + pattern + ']]'), pattern);
  }
  const [bulk, other, documents, reads, detail] = DISTRIBUTED_RULES;
- const agentMatches = (rule, ua) => rule.conditionGroup.some(g => g.conditions
+ const agentMatches = (rule, ua) => rule.conditionGroup.some(g => g.conditions.some(c => c.type === 'user_agent') && g.conditions
    .filter(c => c.type === 'user_agent').every(c => new RegExp(c.value).test(ua) !== Boolean(c.neg)));
  for (const name of BULK_CRAWLERS) {
    assert.ok(agentMatches(bulk, name + '/1.0'), name);
@@ -44,16 +50,62 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
    assert.ok(NORMAL_AGENTS.some(pattern => new RegExp(pattern, 'i').test(ua)), name);
    for (const rule of [...DISTRIBUTED_RULES, ...WAVE_RULES]) assert.equal(agentMatches(rule, ua), false, name + ' ' + rule.name);
  }
- for (const name of NORMAL_AGENTS.flatMap(s => s.slice(5, -3).split('|'))) {
-   assert.equal(agentMatches(other, 'Mozilla/5.0 (compatible; ' + name + '/1.0)'), false, name);
+ assert.equal(bulk.action.mitigate.action, 'deny');
+ assert.deepEqual(bulk.conditionGroup, [
+   { conditions: [{ type: 'user_agent', op: 're', value: crawlerFamily.replace('Mozilla/', iconReader.slice(1) + '|Mozilla/') }] },
+   { conditions: [{ type: 'header', key: 'user-agent', op: 'nex' }] },
+   ...[{ type: 'path', op: 're', value: iconPath, neg: true },
+     { type: 'method', op: 'inc', value: ['GET','HEAD'], neg: true }].map(c => ({ conditions: [
+       { type: 'user_agent', op: 're', value: '(?i:' + iconReader + ')' }, c,
+     ] })),
+ ]);
+ const denied = (ua, path, method = 'GET') => bulk.conditionGroup.some(group => group.conditions.every(c => {
+   if (c.type === 'header') return !ua;
+   const match = c.type === 'method' ? c.value.includes(method) : new RegExp(c.value).test(c.type === 'path' ? path : ua);
+   return Boolean(match) !== Boolean(c.neg);
+ }));
+ for (const ua of ['NetworkingExtension/8625 Network/6681', 'com.huawei.hmos.browser (phone;OpenHarmony-7.0)']) {
+   for (const icon of ['/icons/CubeRoot.png','/icons/CubeRoot-dark.png','/icons/apple-touch-icon.png',
+     '/apple-touch-icon.png','/apple-touch-icon-precomposed.png','/favicon.ico']) {
+     assert.ok(!denied(ua, icon) && !denied(ua, icon, 'HEAD'));
+     assert.ok(denied(ua, icon, 'POST') && denied(ua + ' UnknownBot', icon));
+     assert.ok(denied('UnknownBot', icon) && denied('node', icon) && denied('', icon));
+   }
+   for (const path of ['/icons/other.png','/icons/CubeRoot.png/other','/zh','/v1/contests','/_next/static/x.js']) {
+     assert.ok(denied(ua, path) && denied(ua.toUpperCase(), path));
+   }
  }
- assert.equal(agentMatches(other, 'Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)'), false);
- assert.ok(agentMatches(bulk, 'Mozilla/5.0 (compatible; ExaSearchBot/1.0; +https://crawler.exa.ai/)'));
- assert.equal(agentMatches(bulk, 'archiveXorg_bot'), false);
- for (const name of ['archive.org_bot','IrisBot','Reflectionbot']) assert.ok(agentMatches(bulk, name));
- assert.ok(agentMatches(other, 'ExampleCrawler/3.0'));
- // AppleWebKit is a common browser token, not a signal that Apple runs the crawler.
- assert.ok(agentMatches(other, 'Mozilla/5.0 AppleWebKit/537.36 (compatible; ExampleCrawler/3.0)'));
+ assert.equal(other.conditionGroup.length, 1);
+ for (const name of APPROVED_PRODUCTS) {
+   const ua = 'Mozilla/5.0 (compatible; ' + name + '/1.0)';
+   assert.equal(agentMatches(bulk, ua), false, name);
+   assert.equal(agentMatches(bulk, name + '/1.0'), false, name);
+   assert.equal(agentMatches(bulk, ua.toUpperCase()), false, name);
+   assert.equal(agentMatches(bulk, ua.toLowerCase()), false, name);
+ }
+ const bytespider = 'Mozilla/5.0 (compatible; Bytespider; spider-feedback@bytedance.com) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.0.0 Safari/537.36';
+ assert.ok(agentMatches(bulk, bytespider + ' OtherBot/1.0'));
+ assert.ok(agentMatches(bulk, 'Bytespider; spider-feedback/1.0'));
+ for (const ua of [bytespider, 'Google-Lens',
+   'Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)',
+   'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+   'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
+   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36',
+   'Mozilla/5.0 (Linux; Android 14; CUBOT KingKong) AppleWebKit/537.36 Chrome/159.0 Mobile Safari/537.36',
+   'Mozilla/5.0 (iPhone; CPU iPhone OS 19_1) AppleWebKit/605.1.15 Mobile/15E148 MicroMessenger/8.0',
+   'CubeRoot/42 CFNetwork/1234 Darwin/24', 'okhttp/4.9', 'Dalvik/2.1.0', 'AppleCoreMedia/1.0']) {
+   assert.equal(agentMatches(bulk, ua), false, ua);
+ }
+ for (const ua of ['', 'curl/8', 'node', 'python-requests/2.0', 'UnlistedReader/1.0', 'Mozilla/5.0 (compatible; Other/1)']) {
+   assert.ok(agentMatches(bulk, ua), ua);
+ }
+ for (const name of ['AwarioBot', 'Bravebot', 'SofyaBot', 'TPhotoBot', 'SEOJuice-SearchBot', 'KeenableBot',
+   'ExaUser', 'MistralAI-User', '360Spider', 'HeadlessChrome', 'ExampleCrawler', 'ExampleScraper',
+   'WebIndexer', 'FakeGooglebot', 'Googlebot-Private', 'BingSEO-Bot', 'ArchiveXorg_bot',
+   'Googlebot/2.1 OtherBot', 'OtherBot GPTBot', 'Sogou web BadBot', 'AppleWebKit/537.36 UnknownBot',
+   'Google-InspectionTool/1.0; ExaSearchBot', 'Mozilla/5.0 (compatible; UnlistedCrawler/1.0)']) {
+   assert.ok(agentMatches(bulk, name + '/1.0'), name);
+ }
  assert.ok(agentMatches(detail, 'Mozilla/5.0 Chrome/158.0 Safari/537.36'));
  for (const rule of [documents, reads]) {
    assert.ok(agentMatches(rule, 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36'));
@@ -92,18 +144,26 @@ test('deny the observed pool and keep a separate cross-network budget for direct
  }
  assert.deepEqual(pool.conditionGroup[0].conditions.find(c=>c.type==='ip_address').value,['39.101.88.0/24','39.101.92.0/22']);
  assert.equal(pool.action.mitigate.action,'deny');
- const filters=direct.conditionGroup[1].conditions;
+ const filters=direct.conditionGroup[0].conditions;
  assert.equal(filters.some(c=>c.type==='ip_address'||c.key==='cookie'),false);
  assert.deepEqual(filters.filter(c=>c.type==='header' && c.op==='nex').map(c=>c.key),['referer','rsc']);
  assert.deepEqual(direct.action.mitigate.rateLimit,{keys:['ja4'],action:'rate_limit',limit:12,window:60,algo:'fixed_window'});
 });
 test('enabled limits stay within the measured production metadata budget', () => {
- // 5293 bytes failed publication despite fitting the old 5300 byte cap.
- // Bound the six guards to the configuration verified on WAF v437.
- const core = DISTRIBUTED_RULES.map(rule=>({...rule,conditionGroup:rule.conditionGroup.slice(0,1)}));
- assert.ok(Buffer.byteLength(JSON.stringify(core)) <= 4300);
+ // Include the actual description bytes in the same metadata budget.
+ // v452 also stored 31+97+97 bytes on the per-IP rules and 3 x 116 on
+ // the managed slots. Reuse that space without changing any IP limits.
+ const descriptions = [...CRAWL_RULES, ...[0,1,2].map(i => managedRule([], i))]
+   .reduce((n, rule) => n + Buffer.byteLength(rule.description ?? ''), 0);
+ const previousDescriptions = 31 + 97 + 97 + 3 * 116;
+ // The direct desktop branch was excluded from this subtotal before
+ // migrating the old reader allowance. It now occupies its own rule.
+ const core = DISTRIBUTED_RULES.map(rule => ({
+   ...rule, conditionGroup: rule.conditionGroup.filter(group => !group.conditions.some(c => c.key === 'referer')),
+ }));
+ assert.ok(Buffer.byteLength(JSON.stringify(core)) + descriptions <= 4300 + previousDescriptions);
  const bytes = Buffer.byteLength(JSON.stringify([...DISTRIBUTED_RULES,...WAVE_RULES]));
- assert.ok(bytes <= 5248, String(bytes));
+ assert.ok(bytes + descriptions <= 5248 + previousDescriptions, String(bytes + descriptions));
 });
 test('hard limits precede the challenge and survive cookies, source rotation and alternate data reads', () => {
  const [, , documents, reads, challenge] = DISTRIBUTED_RULES;
@@ -308,7 +368,21 @@ test('remove only the desktop OS branch while preserving bot and exact-source de
     conditionGroup: [bot, linux, listed] };
   const next = publicBrowserRule(primary);
   assert.deepEqual(next.conditionGroup.slice(0, -1), [bot, listed]);
-  const tool = new RegExp(next.conditionGroup.at(-1).conditions[0].value);
+  const [named] = next.conditionGroup.at(-1).conditions;
+  assert.deepEqual(next.conditionGroup.at(-1).conditions, [condition('user_agent', 're', named.value)]);
+  const tool = new RegExp(named.value);
+  for (const product of ['Lightpanda', 'ReflectionBot', 'SERankingBacklinksBot', 'seranking-backlinks']) {
+    for (const name of [product, product.toUpperCase(), product.toLowerCase()]) {
+      assert.ok(tool.test('Mozilla/5.0 (compatible; ' + name + '/1.0)'), name);
+    }
+  }
+  for (const pattern of NORMAL_AGENTS) {
+    for (const name of pattern.slice(5, -3).split('|')) assert.ok(!tool.test(name + '/1.0'), name);
+  }
+  // Upgrading the existing policy must replace its old tool branch in place.
+  const previous = String.raw`\b(?:[Ss][Cc][Rr][Aa][Pp][Yy]|[Hh][Tt][Tt][Rr][Aa][Cc][Kk])(?:/|\s+[0-9])|\b[Ss][Ii][Tt][Ee][Ss][Uu][Cc][Kk][Ee][Rr]\b`;
+  const oldTools = { conditions: [condition('user_agent', 're', previous)] };
+  assert.deepEqual(publicBrowserRule({ ...primary, conditionGroup: [bot, listed, oldTools] }), next);
   for (const agent of ['SiteSucker for macOS/5.4.6', 'sitesucker/5', 'Scrapy/2.13', 'Mozilla/4.5 (compatible; HTTrack 3.0x; Windows 98)']) assert.ok(tool.test(agent));
   for (const agent of ['NotSiteSucker/5', 'UnexpectedScrapy/2', 'Linux; Android', 'Googlebot/2.1', 'Google-InspectionTool/1.0']) assert.ok(!tool.test(agent));
   assert.equal(publicBrowserRule({ ...primary, ...next }), null);

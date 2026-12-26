@@ -95,10 +95,17 @@ export function ListSelect({ portal = false, popupClassName = 'wca-relation-filt
       const rect = anchor.getBoundingClientRect();
       const viewport = window.visualViewport;
       const top = viewport?.offsetTop ?? 0;
-      const bottom = top + (viewport?.height ?? window.innerHeight);
+      const viewportBottom = top + (viewport?.height ?? window.innerHeight);
+      const navClearance = parseFloat(document.documentElement.style.getPropertyValue('--embedded-nav-clearance')) || 0;
+      const bottom = navClearance > 0 ? Math.min(viewportBottom, window.innerHeight - navClearance) : viewportBottom;
       const above = Math.max(0, rect.top - top - 12);
       const below = Math.max(0, bottom - rect.bottom - 12);
-      const upwards = below < Math.min(panel.scrollHeight, 330) && above > below;
+      // Once maxHeight shrinks .list-select-list, panel.scrollHeight no longer reflects the full menu.
+      const lists = [...panel.querySelectorAll<HTMLElement>('.list-select-list')];
+      const overflow = lists.reduce((max, list) => Math.max(max, list.scrollHeight - list.clientHeight), 0);
+      const desired = Math.min(Math.max(panel.scrollHeight, panel.offsetHeight + overflow), 330);
+      // Avoid flipping a searchable menu up into the status bar when there is usable room below the trigger.
+      const upwards = below < desired && above > below && !(searchable && below >= 180);
       panel.style.top = upwards ? 'auto' : 'calc(100% + 4px)';
       panel.style.bottom = upwards ? 'calc(100% + 4px)' : 'auto';
       panel.style.maxHeight = `${Math.max(0, upwards ? above : below)}px`;
@@ -107,12 +114,14 @@ export function ListSelect({ portal = false, popupClassName = 'wca-relation-filt
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
     window.visualViewport?.addEventListener('resize', place);
+    window.visualViewport?.addEventListener('scroll', place);
     return () => {
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
       window.visualViewport?.removeEventListener('resize', place);
+      window.visualViewport?.removeEventListener('scroll', place);
     };
-  }, [open, expandedGroups, query, portal]);
+  }, [open, expandedGroups, query, portal, searchable]);
 
   useEffect(() => {
     if (!open || portal) return;
@@ -124,10 +133,10 @@ export function ListSelect({ portal = false, popupClassName = 'wca-relation-filt
   }, [open, portal]);
 
   useEffect(() => {
-    if (open && searchable) {
-      setQuery('');
-      setTimeout(() => inputRef.current?.focus(), 0);
-    }
+    if (!open || !searchable) return;
+    setQuery('');
+    const timer = window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
+    return () => window.clearTimeout(timer);
   }, [open, searchable]);
 
   const filtered = useMemo(() => {
@@ -183,7 +192,7 @@ export function ListSelect({ portal = false, popupClassName = 'wca-relation-filt
       {items.some(item => item.description) && <Search size={20} aria-hidden="true" />}
       <input autoComplete="off" ref={inputRef} type="text" className="list-select-search" value={query} placeholder={searchPlaceholder}
         aria-label={searchPlaceholder ?? tr({ zh: '搜索', en: 'Search' })}
-        onChange={e => setQuery(e.target.value)} autoFocus />
+        onChange={e => setQuery(e.target.value)} />
       {query && <ClearButton variant="standalone" onClick={() => { setQuery(''); inputRef.current?.focus(); }} />}
     </div>}
     <div className="list-select-columns">

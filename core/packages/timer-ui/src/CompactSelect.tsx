@@ -465,9 +465,10 @@ export function CompactSelect<T extends string | number>({
       <TimerMenuPresence animate={toolbarMenu}>{open && !disabled && typeof document !== 'undefined' && createPortal(
         <Panel {...(toolbarMenu ? { anchorRef: triggerRef } : {})}
           ref={panelRef}
-          className={['compact-select-popup', toolbarMenu && 'timer-toolbar-menu', popupClassName].filter(Boolean).join(' ')}
+          className={['compact-select-popup', toolbarMenu && 'timer-toolbar-menu', !hasPanelContent && 'compact-select-popup--options', popupClassName].filter(Boolean).join(' ')}
           popover={triggerRef.current?.closest('dialog, [role="dialog"]') ? 'manual' : undefined}
           data-site-surface="popover" data-af-glass-optics="frosted"
+          data-popover-placed={panelStyle ? '' : undefined}
           role={hasPanelContent ? 'dialog' : 'listbox'}
           aria-multiselectable={!hasPanelContent && selectedValues ? true : undefined}
           aria-label={ariaLabel}

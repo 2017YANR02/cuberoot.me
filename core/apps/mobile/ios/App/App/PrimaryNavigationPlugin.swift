@@ -95,7 +95,7 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             let items = rawItems.compactMap(NavigationCapsule.Item.init)
-            guard items.count == 4, Set(items.map(\.id)).count == items.count,
+            guard items.count == 5, Set(items.map(\.id)).count == items.count,
                   items.contains(where: { $0.id == selected }) else {
                 self.overlay?.view.isHidden = true
                 self.systemCapsule?.isHidden = true
@@ -122,7 +122,11 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                 searchGeometry = (webView.convert(CGRect(x: x, y: y, width: width, height: height), to: parent.view),
                                   label, search["expanded"] as? Bool == true)
             }
-            if #available(iOS 26, *), !vertical, let search = searchGeometry {
+            // A half-folded Duo constrains the web pane to one side of the hinge. UIKit's
+            // bottom tabs are laid out against the full window, so use the authoritative
+            // pane flag from HostViewportLayout rather than inferring from shifted X offsets.
+            let paneConstrained = state["constrainedPane"] as? Bool == true
+            if #available(iOS 26, *), !vertical, !paneConstrained {
                 let controller: StandardNavigationTabs
                 if let existing = self.standardTabs as? StandardNavigationTabs {
                     controller = existing
@@ -136,17 +140,20 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                     controller.host.translatesAutoresizingMaskIntoConstraints = false
                     controller.host.clipsToBounds = true
                     parent.view.addSubview(controller.host)
-                    // Only the bottom controls belong to UIKit. A full-height tab
-                    // controller can composite an opaque column on a mirrored iPad.
+                    // Only the bottom controls belong to UIKit. The host rests on the bottom edge so
+                    // keyboards of web inputs (Chat composer, forms) never lift the tab bar. Only the
+                    // native search follows the keyboard (see syncKeyboardAvoidance).
                     let keyboard = parent.view.keyboardLayoutGuide
                     // The tab controller already accounts for the home indicator.
                     keyboard.usesBottomSafeArea = false
+                    controller.restingBottom = controller.host.bottomAnchor.constraint(equalTo: parent.view.bottomAnchor)
+                    controller.keyboardBottom = controller.host.bottomAnchor.constraint(equalTo: keyboard.topAnchor)
                     NSLayoutConstraint.activate([
                         controller.host.leadingAnchor.constraint(equalTo: parent.view.leadingAnchor),
                         controller.host.trailingAnchor.constraint(equalTo: parent.view.trailingAnchor),
-                        controller.host.bottomAnchor.constraint(equalTo: keyboard.topAnchor),
                         controller.hostHeight
                     ])
+                    controller.syncKeyboardAvoidance()
                     controller.view.frame = controller.host.bounds
                     controller.host.content = controller.view
                     controller.host.addSubview(controller.view)
@@ -155,13 +162,16 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 controller.overrideUserInterfaceStyle = style
                 self.applyPresentation(presentation, to: controller.host)
+                if presentation == "covered" { controller.endSearch() }
                 // Allow 8 extra points per destination in the compact, icon-only layout.
                 let capsuleWidth = target.width + CGFloat(items.count) * 8
-                controller.host.compactWidth = capsuleWidth + search.frame.width + 8 + 32
+                let searchWidth = searchGeometry.map { $0.frame.width + 8 } ?? 0
+                controller.host.compactWidth = capsuleWidth + searchWidth + 32
                 // Leave room for UIKit's outer padding around the floating controls.
-                controller.hostHeight.constant = max(target.height, search.frame.height,
+                controller.hostHeight.constant = max(target.height, searchGeometry?.frame.height ?? 0,
                                                      controller.tabBar.sizeThatFits(parent.view.bounds.size).height) + 16
-                controller.apply(items, selected: selected, avatar: self.model.avatar, searchLabel: search.label, expanded: search.expanded)
+                controller.apply(items, selected: selected, avatar: self.model.avatar,
+                                 searchLabel: searchGeometry?.label, expanded: searchGeometry?.expanded == true)
                 self.systemCapsule?.isHidden = true
                 self.overlay?.view.isHidden = true
                 self.searchOverlay?.view.isHidden = true
@@ -272,7 +282,10 @@ private final class NavigationHostView: UIView {
     weak var content: UIView?
     // UIKit adds its own outer margins around the pill and search button.
     var compactWidth: CGFloat = 0 { didSet { if oldValue != compactWidth { setNeedsLayout() } } }
-    var searching = false { didSet { if oldValue != searching { setNeedsLayout() } } }
+    var onSearchingChange: (() -> Void)?
+    var searching = false {
+        didSet { if oldValue != searching { setNeedsLayout(); onSearchingChange?() } }
+    }
 
     // Both native search bars share this responder chain. Login fields live in the sibling WebView.
     override func buildMenu(with builder: UIMenuBuilder) {
@@ -305,6 +318,8 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
     lazy var hostHeight = host.heightAnchor.constraint(equalToConstant: 0)
     var onSelect: ((String) -> Void)?
     var onSearch: ((String?) -> Void)?
+    var restingBottom: NSLayoutConstraint?
+    var keyboardBottom: NSLayoutConstraint?
     private let field = UISearchController(searchResultsController: nil)
     private lazy var padSearchBar: UISearchBar = {
         let bar = UISearchBar()
@@ -322,7 +337,7 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
     }()
     private var destinations = [String: UITab]()
     private var competitionStyle: UIUserInterfaceStyle?
-    private var activeSearch = false
+    private var activeSearch = false { didSet { if oldValue != activeSearch { syncKeyboardAvoidance() } } }
     private var hostExpanded = false
     private var hostSelection = ""
     private lazy var search = UISearchTab { [weak self] _ in
@@ -333,9 +348,22 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
         return navigation
     }
 
+    /// The host rests on the bottom edge and rides the keyboard only while native search is active.
+    func syncKeyboardAvoidance() {
+        guard let resting = restingBottom, let keyboard = keyboardBottom else { return }
+        if activeSearch || host.searching {
+            resting.isActive = false
+            keyboard.isActive = true
+        } else {
+            keyboard.isActive = false
+            resting.isActive = true
+        }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         delegate = self
+        host.onSearchingChange = { [weak self] in self?.syncKeyboardAvoidance() }
         mode = .tabBar
         traitOverrides.horizontalSizeClass = .compact
         view.backgroundColor = .clear
@@ -349,15 +377,17 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
         search.automaticallyActivatesSearch = true
     }
 
-    func apply(_ items: [NavigationCapsule.Item], selected: String, avatar: UIImage?, searchLabel: String, expanded: Bool) {
+    func apply(_ items: [NavigationCapsule.Item], selected: String, avatar: UIImage?, searchLabel: String?, expanded: Bool) {
         if destinations.isEmpty {
             let productTabs = items.map { item in
-                let image = item.usesAssetImage ? UIImage(named: item.symbol) : UIImage(systemName: item.symbol)
+                let image = item.id == "chat"
+                    ? UIImage(named: item.symbol)?.withRenderingMode(.alwaysOriginal)
+                    : item.usesAssetImage ? UIImage(named: item.symbol) : UIImage(systemName: item.symbol)
                 let tab = UITab(title: "", image: image, identifier: item.id) { _ in UIViewController() }
                 destinations[item.id] = tab
                 return tab
             }
-            tabs = productTabs + [search]
+            tabs = searchLabel != nil ? productTabs + [search] : productTabs
         }
         // Keep the cookie neutral even when UIKit applies its selection tint.
         if competitionStyle != overrideUserInterfaceStyle, let tab = destinations["competition"] {
@@ -370,7 +400,7 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
             destinations[item.id]?.isEnabled = !item.disabled
         }
         updateAvatar(avatar)
-        if field.searchBar.placeholder != searchLabel { field.searchBar.placeholder = searchLabel }
+        if let searchLabel, field.searchBar.placeholder != searchLabel { field.searchBar.placeholder = searchLabel }
         hostSelection = selected
         if hostExpanded && !expanded { endSearch() }
         hostExpanded = expanded
@@ -507,13 +537,16 @@ private final class SystemNavigationCapsule: UIView, UITabBarDelegate {
             ids = incomingIDs
             let configuration = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
             tabBar.setItems(items.map { item in
-                let symbol = item.usesAssetImage ? UIImage(named: item.symbol)
-                    : UIImage(systemName: item.symbol, withConfiguration: configuration)
+                let symbol = item.id == "chat"
+                    ? UIImage(named: item.symbol)?.withRenderingMode(.alwaysOriginal)
+                    : item.usesAssetImage ? UIImage(named: item.symbol)
+                        : UIImage(systemName: item.symbol, withConfiguration: configuration)
                 if item.id == "account" { accountSymbol = symbol }
                 let icon = item.id == "account" ? (accountAvatar ?? symbol) : symbol
                 let displayIcon = vertical ? icon.map(uprightSidebarImage) : icon
+                let preserveOriginal = item.id == "chat" || (item.id == "account" && accountAvatar != nil)
                 return UITabBarItem(title: nil, image: displayIcon,
-                                    selectedImage: item.id == "account" && accountAvatar != nil ? displayIcon : nil)
+                                    selectedImage: preserveOriginal ? displayIcon : nil)
             }, animated: false)
         }
         let barItems = tabBar.items ?? []
@@ -575,7 +608,7 @@ private struct NavigationCapsule: View {
         let id: String
         let label: String
         let symbol: String
-        var usesAssetImage: Bool { id == "timer" || id == "tools" || id == "competition" }
+        var usesAssetImage: Bool { id == "timer" || id == "tools" || id == "chat" || id == "competition" }
         let disabled: Bool
 
         init?(_ value: [String: Any]) {
@@ -583,6 +616,7 @@ private struct NavigationCapsule: View {
             switch id {
             case "timer": symbol = "StackmatG5"
             case "tools": symbol = "ToolsNavigation"
+            case "chat": symbol = "RootbeastNavigation3D"
             case "account": symbol = "person"
             case "competition": symbol = "CompetitionNavigation"
             default: return nil
@@ -655,6 +689,8 @@ private struct NavigationCapsule: View {
                             Group {
                                 if item.id == "account", let avatar = model.avatar {
                                     Image(uiImage: avatar).renderingMode(.original)
+                                } else if item.id == "chat" {
+                                    Image(item.symbol).renderingMode(.original)
                                 } else if item.usesAssetImage {
                                     Image(item.symbol).renderingMode(.template)
                                 } else {

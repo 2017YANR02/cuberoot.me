@@ -23,6 +23,7 @@ import com.tencent.mm.opensdk.openapi.WXAPIFactory;
 /** The two exported aliases deliver only responses for an outstanding SDK request. */
 public final class SocialCallback extends Activity implements IWXAPIEventHandler, IApiEventHandler {
     private static PluginCall pending;
+    private static boolean callbackArrived;
     private static IWXAPI wx;
     private static DouYinOpenApi dy;
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -36,6 +37,7 @@ public final class SocialCallback extends Activity implements IWXAPIEventHandler
             call.reject("Invalid login request"); return;
         }
         pending = call;
+        callbackArrived = false;
         main.postDelayed(timeout, 120000);
         try {
             if ("wechat".equals(call.getString("provider"))) {
@@ -56,12 +58,20 @@ public final class SocialCallback extends Activity implements IWXAPIEventHandler
         complete(null, null, false);
     }
 
+    static PluginCall pendingCall() { return pending; }
+
+    /** Settle as cancelled only if the same request is still outstanding and no callback arrived. */
+    static void cancelIfPending(PluginCall expected) {
+        if (expected != null && pending == expected && !callbackArrived) complete(null, null, true);
+    }
+
     private static void complete(String state, String code, boolean cancelled) {
         PluginCall call = pending;
         if (call == null) return;
         if (state != null && !state.equals(call.getString("state"))) return;
         main.removeCallbacks(timeout);
         pending = null;
+        callbackArrived = false;
         wx = null;
         dy = null;
         if (cancelled) call.resolve(new JSObject().put("cancelled", true));
@@ -71,11 +81,16 @@ public final class SocialCallback extends Activity implements IWXAPIEventHandler
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (pending != null) callbackArrived = true;
         try {
             if (wx != null) wx.handleIntent(getIntent(), this);
             else if (dy != null) dy.handleIntent(getIntent(), this);
         } catch (RuntimeException ignored) { /* ignore malformed external intents */ }
-        finally { finish(); }
+        finally {
+            // If handleIntent did not settle pending, allow a subsequent resume to recover.
+            if (pending != null) callbackArrived = false;
+            finish();
+        }
     }
 
     @Override public void onResp(com.tencent.mm.opensdk.modelbase.BaseResp resp) {
