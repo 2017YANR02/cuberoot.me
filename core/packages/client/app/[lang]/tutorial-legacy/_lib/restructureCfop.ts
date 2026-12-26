@@ -11,6 +11,8 @@
  * 产物喂给 CfopContent(沿用 chip / 图片 / 链接 的解析),原始 JSON 完全不动。
  */
 
+import { splitCfopTitle } from './tutorialTitle';
+
 export type CfopIcon =
   | 'rotate'
   | 'hand'
@@ -84,13 +86,6 @@ const LAST_LAYER_SUBS = [
 
 function txt(el: Element | null): string {
   return (el?.textContent ?? '').trim();
-}
-
-/** 在中文与拉丁字母/数字交界处补空格(排版美化)。 */
-function spaceCjkLatin(s: string): string {
-  return s
-    .replace(/([一-鿿])([A-Za-z0-9])/g, '$1 $2')
-    .replace(/([A-Za-z0-9])([一-鿿])/g, '$1 $2');
 }
 
 function matchSection(el: Element, defs: SectionDef[], started: Set<string>): SectionDef | null {
@@ -243,10 +238,7 @@ function buildHero(introNodes: HTMLElement[]): CfopHero | null {
     }
   }
 
-  // 标题切分:"三阶魔方CFOP教程3x3 CFOP Tutorial" → zh / en
-  const m = rawTitle.match(/^(.*?教程)\s*(.*)$/);
-  const titleZh = spaceCjkLatin(m ? m[1] : '三阶魔方 CFOP 教程');
-  const titleEn = (m ? m[2] : rawTitle).replace(/^3x3/i, '3×3') || '3×3 CFOP Tutorial';
+  const { zh: titleZh, en: titleEn } = splitCfopTitle(rawTitle);
 
   return {
     titleZh,

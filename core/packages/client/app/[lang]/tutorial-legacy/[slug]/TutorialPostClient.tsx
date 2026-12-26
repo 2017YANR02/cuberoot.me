@@ -8,6 +8,7 @@ import { useParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
 import { categoryLabel, subcategoryLabel } from '../_data/categories';
+import { CFOP_SLUG, splitCfopTitle } from '../_lib/tutorialTitle';
 import { usePostContent, type Lang } from '../_lib/useTutorialCatalog';
 import { TutorialArticleView } from '../_components/TutorialArticleView';
 import { CfopTutorialView } from '../_components/CfopTutorialView';
@@ -16,7 +17,6 @@ import { AlgsetView } from '../_components/AlgsetView';
 import '../tutorial.css';
 import { tr } from '@/i18n/tr';
 
-const CFOP_SLUG = 'cfop-tutorial';
 const SPEFFZ_SLUG = 'speffz-letter-scheme';
 
 export default function TutorialPostClient() {
@@ -67,8 +67,7 @@ export default function TutorialPostClient() {
             </>
           )}
           <span className="tutorial-breadcrumb-sep">/</span>
-          <strong>{isCfop ? tr({ zh: '三阶 CFOP 教程', en: '3×3 CFOP Tutorial'
-        }) : isSpeffz ? tr({ zh: 'Speffz 字母编码', en: 'Speffz Letter Scheme' }) : title}</strong>
+          <strong>{isCfop ? tr(splitCfopTitle(title)) : isSpeffz ? tr({ zh: 'Speffz 字母编码', en: 'Speffz Letter Scheme' }) : title}</strong>
         </div>
         {hasPretty ? (
           <LiquidGlassChips

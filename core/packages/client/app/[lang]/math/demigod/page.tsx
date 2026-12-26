@@ -184,7 +184,10 @@ export default function DemigodPage() {
 
           <div className="dg-definition">
             <span className="dg-def-head">{t('定义 2 / 3 — 直径与均值', 'Definitions 2 / 3 — Diameter and mean')}</span>
-            <TeXBlock src={`D \\;=\\; \\max_{u, v \\in \\binom{V}{2}} d(u, v), \\qquad \\mu \\;=\\; \\frac{1}{\\binom{|V|}{2}} \\sum_{u, v \\in \\binom{V}{2}} d(u, v).`} />
+            <div className="dg-def-equations">
+              <TeXBlock src={`D \\;=\\; \\max_{u, v \\in \\binom{V}{2}} d(u, v),`} />
+              <TeXBlock src={`\\mu \\;=\\; \\frac{1}{\\binom{|V|}{2}} \\sum_{u, v \\in \\binom{V}{2}} d(u, v).`} />
+            </div>
             <p style={{ margin: '0.5rem 0 0', fontSize: '0.9rem' }}>
               {<T zh={<>"上帝之数" = <TeX src="D" />;"半神之数"是关于 <TeX src="2\mu" /> 的概率上界。</>} en={<>"God's number" = <TeX src="D" />; the demigod's number is a high-probability upper bound on <TeX src="2\mu" />.</>} />}
             </p>

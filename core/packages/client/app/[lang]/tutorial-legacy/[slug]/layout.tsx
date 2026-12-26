@@ -2,9 +2,10 @@ import type { Metadata } from 'next';
 import { metadataFromEntry } from '@/lib/page-meta';
 import JsonLd, { articleJsonLd, SITE_URL } from '@/components/JsonLd';
 import {
-  fetchTutorialEntry, tutorialLang, tutorialTitle, hasLang,
+  fetchTutorialEntry, tutorialLang, hasLang,
   type CatalogEntry,
 } from '@/lib/tutorial-seo';
+import { catalogTitle } from '../_lib/tutorialTitle';
 import { categoryLabel } from '../_data/categories';
 
 // ~609 tutorial posts shared a single inherited title ("Cubing Tutorials") and
@@ -19,7 +20,7 @@ function describe(e: CatalogEntry, title: string): { zh: string; en: string } {
   if (e.view === 'algset' && e.algCount > 0) {
     return {
       zh: `${title}:共 ${e.algCount} 个公式,每个情况配图并给出多种解法。`,
-      en: `${title}: ${e.algCount} algorithms, each case with an image and alternative solutions.`,
+      en: `${title} includes ${e.algCount} ${e.algCount === 1 ? 'case' : 'cases'} with diagrams and alternative algorithms.`,
     };
   }
   return {
@@ -49,7 +50,7 @@ export async function generateMetadata({ params }: {
   // rather than invent one for a page that may not exist.
   if (!e) return {};
   const l = tutorialLang(lang);
-  const title = tutorialTitle(e, l);
+  const title = catalogTitle(e, l);
   const meta = metadataFromEntry(
     { title: { zh: title, en: title }, description: describe(e, title) },
     lang,
@@ -73,7 +74,7 @@ export default async function Layout({ children, params }: {
   const l = tutorialLang(lang);
   // No structured data on the pages we just told crawlers not to index.
   if (!e || !hasLang(e, l) || e.hidden) return children;
-  const title = tutorialTitle(e, l);
+  const title = catalogTitle(e, l);
   const prefix = { zh: '/zh', en: '' }[l];
   const hub = { zh: '魔方教程', en: 'Cubing Tutorials' }[l];
   return (

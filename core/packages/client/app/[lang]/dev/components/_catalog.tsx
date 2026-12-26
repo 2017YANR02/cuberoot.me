@@ -3657,10 +3657,10 @@ export const CATALOG: ComponentEntry[] = [
     import: "import { attachOrbitTap } from '@/components/sim-embed/orbitTapGesture';",
     category: 'more',
     zh: `嵌入式 3D 画布的指针手势:超过阈值(默认 6px)算拖 → 转视角,否则算点一下 → onTap(x, y, button)。给 autoRotate({ y: { quantum, commit } })就升级成 /sim 的「自动转体」:偏航每积累一个量子折成拼图真正的整体转体(金字塔 120°、斜转 90°),灯不跟着转、手感像实物;不给就是纯 orbitScene。拼图要自己吃掉这次拖动(SQ1 层转)就用 onDragBegin 返回 true 接管,再走 onDragMove / onDragEnd。返回卸载函数。`,
-    en: `The pointer gesture for an embedded 3D canvas: past the threshold (6px by default) a drag orbits the view, otherwise it is a tap → onTap(x, y, button). Pass autoRotate ({ y: { quantum, commit } }) to upgrade it to /sim's「自动转体」: every quantum of yaw folds into a real whole-puzzle turn (120° on a Pyraminx, 90° on a Skewb), so the lights stay put and it feels like turning a physical puzzle; omit it for a plain orbitScene. A puzzle that wants the drag for itself (Square-1 layer turns) returns true from onDragBegin to take over, then gets onDragMove/onDragEnd. Returns a teardown function.`,
+    en: `Handles taps and drags on an embedded 3D canvas. Drag past the threshold (6 px by default) to orbit the camera. A tap calls onTap(x, y, button). Pass autoRotate ({ y: { quantum, commit } }) to enable the simulator's "Auto rotate" mode. Each full step of horizontal rotation turns the puzzle itself (120° for Pyraminx, 90° for Skewb) while the lights stay fixed. Omit autoRotate to use orbitScene. To handle a drag directly, as for a Square-1 layer turn, return true from onDragBegin. The puzzle then receives onDragMove and onDragEnd. Returns a cleanup function.`,
     note: {
       zh: `NxN 不走这里:它的「自动转体」在 controller 的 onOrbit → 同一个 orbitSceneAutoRotate。俯仰一律钳 ±90°:折俯仰只有在偏航正好落象限时才连续,否则会跳一帧(/sim 那档要把上下拖记成一步 x,才带 x 折叠)。`,
-      en: `NxN does not use this: its「自动转体」lives on the controller's onOrbit → the same orbitSceneAutoRotate. Pitch is always clamped to ±90°: folding pitch is only seamless when the yaw sits on a quadrant, otherwise it jumps a frame (/sim keeps the x fold anyway because that mode records the drag as an x move).`,
+      en: `For NxN cubes, the controller handles "Auto rotate" in onOrbit by calling orbitSceneAutoRotate directly. Pitch is limited to ±90°. Converting a vertical drag into a puzzle rotation can cause a one-frame jump unless the yaw is a multiple of 90°. The simulator still does this to record the drag as an x move.`,
     },
   },
   {

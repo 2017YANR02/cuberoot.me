@@ -1,6 +1,7 @@
 import Link from '@/components/AppLink';
 import { FileText } from '@app-foundation/icons/lucide';
 import { tutorialMediaUrl, type CatalogEntry, type Lang } from '../_lib/useTutorialCatalog';
+import { catalogTitle } from '../_lib/tutorialTitle';
 import { tr } from '@/i18n/tr';
 
 interface TutorialCardProps {
@@ -9,10 +10,11 @@ interface TutorialCardProps {
 }
 
 export function TutorialCard({ entry, lang }: TutorialCardProps) {
-  const title =
-    entry.title[lang] ??
-    entry.title[lang === 'zh' ? 'en' : 'zh'] ??
-    entry.slug;
+  const title = catalogTitle(entry, lang);
+  const count = entry.algCount;
+  const unit = entry.view === 'algset'
+    ? tr({ zh: '个情况', en: count === 1 ? 'case' : 'cases' })
+    : tr({ zh: '个公式', en: count === 1 ? 'alg' : 'algs' });
 
   return (
     <Link prefetch={false} href={`/tutorial-legacy/${entry.slug}`} className="tutorial-card">
@@ -27,13 +29,7 @@ export function TutorialCard({ entry, lang }: TutorialCardProps) {
         <h3 className="tutorial-card-title">{title}</h3>
         <div className="tutorial-card-meta">
           <span className="tutorial-category-badge">{entry.category}</span>
-          {entry.algCount > 0 && (
-            <span className="tutorial-tutorial-count">
-              {entry.algCount} {entry.view === 'algset' ? tr({ zh: '个情况', en: 'cases'
-                                      }) : tr({ zh: '个公式', en: 'algs'
-                                          })}
-            </span>
-          )}
+          {count > 0 && <span className="tutorial-tutorial-count">{count} {unit}</span>}
         </div>
       </div>
       {entry.view === 'algset' && <span className="tutorial-corner-badge">{tr({ zh: '公共库', en: 'PUBLIC LIB'

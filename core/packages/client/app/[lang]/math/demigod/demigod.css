@@ -191,8 +191,20 @@
   margin-left: 0.5rem;
 }
 
+/* Keep the diameter and mean together when they fit, wrapping between equations. */
+.dg-def-equations {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem 2em;
+  margin: 1rem 0;
+}
+.dg-def-equations .god-tex-block { overflow-x: auto; margin: 0; }
+.dg-def-equations .katex-display { min-width: max-content; margin: 0; }
+
 .dg-formula {
-  display: flex; justify-content: center;
+  display: flex; justify-content: safe center;
   margin: 1.2rem 0; padding: 1rem;
   background: var(--dg-surface);
   border: 1px solid var(--dg-border);

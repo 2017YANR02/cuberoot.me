@@ -116,7 +116,7 @@ function TutorialIndexPageInner() {
       <div className="tutorial-index-header">
         <div>
           <h1 className="tutorial-index-title">
-            {tr({ zh: '公式教程', en: 'Algorithms' })}
+            {tr({ zh: '公式教程', en: 'Tutorials and algorithms' })}
           </h1>
           <p className="tutorial-index-subtitle">
             {catalogSummary(visible)}
