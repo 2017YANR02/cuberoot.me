@@ -54,7 +54,7 @@ export const BULK_CRAWLERS = [
 // Only exclusions from the new crawl controls. They do not grant access to
 // private data, skip authentication or bypass the existing per-IP limits.
 const productGroups = [
-  'Googlebot|Googlebot-Image|Googlebot-Video|Googlebot-News|Google-InspectionTool|GoogleOther|AdsBot-Google|AdsBot-Google-Mobile|AdsBot-Google-Mobile-Apps|Mediapartners-Google|Google-Read-Aloud|Google-Extended|bingbot|BingPreview|adidxbot|msnbot|MicrosoftPreview|Applebot|Applebot-Extended|Amazonbot|DuckDuckBot|DuckAssistBot|PetalBot|YandexBot',
+  'Googlebot|Googlebot-Image|Googlebot-Video|Googlebot-News|Google-InspectionTool|GoogleOther|AdsBot-Google|AdsBot-Google-Mobile|AdsBot-Google-Mobile-Apps|Mediapartners-Google|Google-Read-Aloud|Google-Extended|Google-Lens|bingbot|BingPreview|adidxbot|msnbot|MicrosoftPreview|Applebot|Applebot-Extended|Amazonbot|DuckDuckBot|DuckAssistBot|PetalBot|YandexBot',
   'GPTBot|OAI-SearchBot|OAI-AdsBot|ChatGPT-User|ClaudeBot|Claude-User|Claude-SearchBot|Claude-Web|anthropic-ai|PerplexityBot|Perplexity-User|meta-webindexer|meta-externalagent|meta-externalfetcher|FacebookBot|facebookexternalhit|Facebot|WhatsApp',
   'Bytespider|TikTokSpider|Baiduspider|Baiduspider-image|Baiduspider-video|Baiduspider-render|BaiduSpiderRender|BaiduSpiderGPT|Sogou web spider|Sogou inst spider|TencentTraveler|TencentBot|QQBot|AlibabaBot|AliyunBot|YisouSpider|QwenBot|QuarkSpider|DingTalkBot|WeChatBot|WeixinBot',
   'Twitterbot|Slackbot|Slackbot-LinkExpanding|Discordbot|LinkedInBot|TelegramBot|SkypeUriPreview|UptimeRobot|StatusCake|Pingdom|BetterStack|GoogleAssociationService|Chrome Privacy Preserving Prefetch Proxy',
@@ -82,6 +82,12 @@ function compactProducts(names: string[]) {
   const parts = names.filter(name => !variants.includes(name) && !suffixes.some(s => name.toLowerCase().endsWith(s)));
   for (const base of names.filter(name => !variants.includes(name))) {
     const tails = variants.filter(name => name.startsWith(base + '-')).map(name => name.slice(base.length + 1));
+    // Compact nested variants such as AdsBot-Google, -Mobile and -Mobile-Apps.
+    if (parts.includes(base) && tails.length === 2 && tails[1].startsWith(tails[0] + '-')) {
+      parts.splice(parts.indexOf(base), 1);
+      parts.push(base + '(-' + tails[0] + '(' + tails[1].slice(tails[0].length) + ')?)?');
+      continue;
+    }
     if (tails.length) parts.push(base + '-' + (tails.length === 1 ? tails[0] : '(' + tails.join('|') + ')'));
   }
   for (const suffix of suffixes) {
@@ -100,12 +106,16 @@ const endProduct = String.raw`(?![\w.-])`;
 // accepts that exact product. Keep contact URLs out of the product list.
 const clients = String.raw`Mozilla/.+(Gecko|WebKit|Chrome|Safari|Firefox|Trident)|CubeRoot\b|okhttp/|Dalvik/|AppleCoreMedia/|.*CFNetwork/`;
 const otherProducts = APPROVED_PRODUCTS.filter(name => !generic.test(name) && !/spider$/i.test(name));
-const googleProducts = otherProducts.filter(name => name.startsWith('Google'));
-const standalone = otherProducts.filter(name => !name.startsWith('Google'));
-standalone.push('Google(' + googleProducts.map(name => name.slice('Google'.length)).join('|') + ')');
+const standalone = otherProducts.filter(name => !/^(Google|BaiduSpider)/.test(name));
+for (const prefix of ['Google', 'BaiduSpider']) {
+  const family = otherProducts.filter(name => name.startsWith(prefix));
+  standalone.push(prefix + '(' + family.map(name => name.slice(prefix.length)).join('|') + ')');
+}
 const declared = String.raw`(^|[^\w./-])`;
 const unidentified = String.raw`^(?!${clients}|.*${declared}([\w.-]*((bot|spider)(-[\w-]+)?|webindexer|fetcher|-user)|${standalone.join('|')})${endProduct})`;
-const unapproved = String.raw`${declared}(?!(?<=Sogou web |Sogou inst )spider\b)(?!(?<=; )CUBOT )(?!(${exceptions})${endProduct})(${automation}|${namedOnly.join('|')})${endProduct}`;
+// The contact address after Bytespider is not a second crawler product.
+// Keep scanning the rest of the same header for non-approved products.
+const unapproved = String.raw`${declared}(?!(?<=Sogou web |Sogou inst )spider\b|(?<=; )CUBOT |(?<=Bytespider; )spider-feedback@)(?!(${exceptions})${endProduct})(${automation}|${namedOnly.join('|')})${endProduct}`;
 export const crawlerFamily = '(?i:' + unidentified + '|' + unapproved + ')';
 const read = { type: 'method', op: 'inc', value: ['GET', 'HEAD'] };
 function sharedLimit(action: 'challenge' | 'rate_limit', limit: number, window: number) {

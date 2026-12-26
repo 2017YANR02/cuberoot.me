@@ -62,7 +62,11 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
    assert.equal(agentMatches(bulk, ua.toUpperCase()), false, name);
    assert.equal(agentMatches(bulk, ua.toLowerCase()), false, name);
  }
- for (const ua of ['Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)',
+ const bytespider = 'Mozilla/5.0 (compatible; Bytespider; spider-feedback@bytedance.com) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.0.0 Safari/537.36';
+ assert.ok(agentMatches(bulk, bytespider + ' OtherBot/1.0'));
+ assert.ok(agentMatches(bulk, 'Bytespider; spider-feedback/1.0'));
+ for (const ua of [bytespider, 'Google-Lens',
+   'Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)',
    'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
    'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36',

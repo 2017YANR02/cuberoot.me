@@ -53,7 +53,7 @@ const ALLOW = [
 const APPROVED_PRODUCTS = [
   'Googlebot', 'Googlebot-Image', 'Googlebot-Video', 'Googlebot-News', 'Google-InspectionTool',
   'GoogleOther', 'AdsBot-Google', 'AdsBot-Google-Mobile', 'AdsBot-Google-Mobile-Apps',
-  'Mediapartners-Google', 'Google-Read-Aloud', 'Google-Extended', 'bingbot',
+  'Mediapartners-Google', 'Google-Read-Aloud', 'Google-Extended', 'Google-Lens', 'bingbot',
   'BingPreview', 'adidxbot', 'msnbot', 'MicrosoftPreview', 'Applebot', 'Applebot-Extended',
   'Amazonbot', 'DuckDuckBot', 'DuckAssistBot', 'PetalBot', 'YandexBot',
   'GPTBot', 'OAI-SearchBot', 'OAI-AdsBot', 'ChatGPT-User', 'ClaudeBot',
