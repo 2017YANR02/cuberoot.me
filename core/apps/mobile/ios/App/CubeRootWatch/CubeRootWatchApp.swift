@@ -294,31 +294,28 @@ private struct ReplayThumbnail: View {
                 context.scaleBy(x: size.width, y: size.height)
                 for (index, points) in Self.iso.enumerated() { tile(index, points) }
             }
-        }.frame(width: diagram.top ? 34 : 38, height: diagram.top ? 34 : 38).accessibilityHidden(true)
+        }.frame(width: diagram.top ? 23 : 26, height: diagram.top ? 23 : 26).accessibilityHidden(true)
     }
 }
 
 private struct ReplayComment: View {
     let line: WatchReplayState.Line
-    var compact = false
     var body: some View {
         HStack(spacing: 3) {
             ForEach(line.comment.indices, id: \.self) { index in
                 let part = line.comment[index]
-                if compact && part.text.hasPrefix("//") {
-                    EmptyView()
-                } else if part.fills.isEmpty {
+                if part.fills.isEmpty {
                     Text(part.text.trimmingCharacters(in: .whitespaces))
                         .foregroundStyle(part.text.hasPrefix("//") ? Color.secondary : .white)
                 } else {
                     HStack(spacing: 1) {
                         ForEach(part.fills.indices, id: \.self) { j in
-                            Rectangle().fill(replayColor(part.fills[j])).frame(width: compact ? 8 : 9, height: compact ? 10 : 11)
+                            Rectangle().fill(replayColor(part.fills[j])).frame(width: 7, height: 9)
                         }
                     }.clipShape(RoundedRectangle(cornerRadius: 2))
                 }
             }
-        }.font(.system(size: compact ? 11 : 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+        }.font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
             .accessibilityElement(children: .ignore).accessibilityLabel(line.label)
     }
 }
@@ -330,8 +327,12 @@ private struct WatchReplayView: View {
     var onUseScramble: (() -> Void)? = nil
     @Environment(\.scenePhase) private var scenePhase
 
+    // A stage starts at the previous move's end. Suppress that move until playback resumes.
+    @State private var atStageStart = false
+
     private func copy(_ key: String) -> String { WatchCopy.text(key, language: language) }
     private func send(_ type: String, _ value: Any = 0) {
+        if type == "step" || type == "play" { atStageStart = false }
         display.command(["kind": "replay-action", "action": ["type": type, "value": value]])
     }
     // Keep the last trigger together so a trailing AUF never sits on its own.
@@ -351,108 +352,126 @@ private struct WatchReplayView: View {
         return result
     }
     private func metric(_ label: String, _ value: String) -> some View {
-        VStack(spacing: 0) {
-            Text(label).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
-            Text(value).font(.system(size: 15, weight: .semibold, design: .rounded))
+        HStack(spacing: 3) {
+            Text(label).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+            Text(value).font(.system(size: 12, weight: .semibold, design: .rounded))
         }
     }
-    private func player(_ r: WatchReplayState, height: CGFloat) -> some View {
-        VStack(spacing: 2) {
-            HStack(spacing: 8) {
-                Text(WatchTimerRules.result(record)).font(.system(size: 29, weight: .bold, design: .rounded))
+
+    private func player(_ r: WatchReplayState, width: CGFloat) -> some View {
+        let side = min(66, max(48, width - 120))
+        return VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Text(WatchTimerRules.result(record)).font(.system(size: 18, weight: .bold, design: .rounded))
                 Spacer(minLength: 0)
                 metric("STM", String(r.stm))
                 metric("TPS", String(format: "%.2f", r.tps))
-            }.lineLimit(1).minimumScaleFactor(0.65).monospacedDigit()
-            ZStack {
-                WatchLiveCubeView(display: display, language: language, height: height)
-                HStack {
-                    Button { send("speed", r.speed == 1 ? 2 : r.speed == 2 ? 0.5 : 1) } label: {
-                        Text(r.speed == 0.5 ? "0.5×" : "\(Int(r.speed))×")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .frame(width: 36, height: 38).contentShape(Rectangle())
-                    }.accessibilityLabel(copy("speed")).accessibilityValue("\(r.speed)×")
-                    Spacer()
-                    if r.hasGyro {
-                        Button { send("gyro", !r.posed) } label: {
-                            Image(systemName: "gyroscope").foregroundStyle(r.posed ? Color.blue : .secondary)
-                                .frame(width: 36, height: 38).contentShape(Rectangle())
-                        }.accessibilityLabel(copy("gyro")).accessibilityAddTraits(r.posed ? .isSelected : [])
+            }.lineLimit(1).minimumScaleFactor(0.7).monospacedDigit().frame(height: 21)
+            HStack(spacing: 2) {
+                WatchLiveCubeView(display: display, language: language, height: side)
+                    .frame(width: side)
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        Text(WatchTimerRules.format(r.timeMs))
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+                        Spacer(minLength: 0)
+                        Button { send("speed", r.speed == 1 ? 2 : r.speed == 2 ? 0.5 : 1) } label: {
+                            Text(r.speed == 0.5 ? "0.5×" : "\(Int(r.speed))×")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .frame(width: 31, height: 29).contentShape(Rectangle())
+                        }.accessibilityLabel(copy("speed")).accessibilityValue("\(r.speed)×")
+                        if r.hasGyro {
+                            Button { send("gyro", !r.posed) } label: {
+                                Image(systemName: "gyroscope").foregroundStyle(r.posed ? Color.blue : .secondary)
+                                    .frame(width: 27, height: 29).contentShape(Rectangle())
+                            }.accessibilityLabel(copy("gyro")).accessibilityAddTraits(r.posed ? .isSelected : [])
+                        }
                     }
-                }.buttonStyle(.plain)
+                    GeometryReader { track in
+                        Capsule().fill(.quaternary).overlay(alignment: .leading) {
+                            Capsule().fill(.blue).frame(width: track.size.width * min(1, max(0, r.timeMs / max(1, r.totalMs))))
+                        }
+                    }.frame(height: 2)
+                    HStack(spacing: 0) {
+                        Button { send("step", -1) } label: {
+                            Image(systemName: "backward.frame.fill").frame(maxWidth: .infinity).frame(height: 34).contentShape(Rectangle())
+                        }.accessibilityLabel(copy("previousMove")).disabled(r.index == 0)
+                        Button { send("play") } label: {
+                            Image(systemName: r.playing ? "pause.fill" : "play.fill")
+                                .frame(width: 36, height: 26).background(Color.blue, in: Capsule())
+                                .frame(height: 34).contentShape(Rectangle())
+                        }.accessibilityLabel(copy(r.playing ? "pause" : "play"))
+                        Button { send("step", 1) } label: {
+                            Image(systemName: "forward.frame.fill").frame(maxWidth: .infinity).frame(height: 34).contentShape(Rectangle())
+                        }.accessibilityLabel(copy("nextMove")).disabled(r.index == r.count)
+                    }
+                }.font(.system(size: 13, weight: .semibold)).buttonStyle(.plain)
             }
-            HStack(spacing: 6) {
-                Text(WatchTimerRules.format(r.timeMs))
-                GeometryReader { track in
-                    Capsule().fill(.quaternary).overlay(alignment: .leading) {
-                        Capsule().fill(.blue).frame(width: track.size.width * min(1, max(0, r.timeMs / max(1, r.totalMs))))
-                    }
-                }.frame(height: 3)
-                Group {
-                    if let stage = r.highlight.map({ r.lines[$0.row] }) ?? r.lines.last(where: { $0.fromIdx <= r.rawIndex }) {
-                        ReplayComment(line: stage, compact: true)
-                    } else if r.analysisPending { Text(copy("analyzing")) }
-                }.frame(width: 60, alignment: .trailing)
-            }.font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(.secondary)
-            HStack(spacing: 8) {
-                Button { send("step", -1) } label: {
-                    Image(systemName: "backward.frame.fill").frame(width: 38, height: 36).contentShape(Rectangle())
-                }.accessibilityLabel(copy("previousMove")).disabled(r.index == 0)
-                Button { send("play") } label: {
-                    Image(systemName: r.playing ? "pause.fill" : "play.fill")
-                        .frame(width: 52, height: 34).background(Color.blue, in: Capsule())
-                }.accessibilityLabel(copy(r.playing ? "pause" : "play"))
-                Button { send("step", 1) } label: {
-                    Image(systemName: "forward.frame.fill").frame(width: 38, height: 36).contentShape(Rectangle())
-                }.accessibilityLabel(copy("nextMove")).disabled(r.index == r.count)
-            }.buttonStyle(.plain)
-        }
+        }.padding(.horizontal, 9)
     }
 
     var body: some View {
         GeometryReader { bounds in
             ScrollViewReader { proxy in
-                ScrollView {
+                VStack(spacing: 0) {
                     if let r = display.replay {
-                        VStack(spacing: 0) {
-                            player(r, height: max(64, min(bounds.size.width - 72, bounds.size.height - 74)))
-                                .padding(.bottom, 16).id("player")
-                            ForEach(r.lines.indices, id: \.self) { i in
-                                let line = r.lines[i]
-                                Button {
-                                    send("time", line.fromMs)
-                                    withAnimation { proxy.scrollTo("player", anchor: .top) }
-                                } label: {
-                                    HStack(alignment: .center, spacing: 8) {
-                                        VStack(spacing: 2) {
-                                            if let diagram = line.thumbnail {
-                                                ReplayThumbnail(diagram: diagram, palette: r.palette)
-                                            }
-                                            Text(line.duration).font(.system(size: 10, weight: .medium, design: .rounded))
-                                                .monospacedDigit().foregroundStyle(.secondary)
-                                                .lineLimit(1).minimumScaleFactor(0.75)
-                                        }.frame(width: 36)
-                                        let moves = Text(notation(line.moves, highlight: r.highlight?.row == i ? r.highlight : nil))
-                                            .font(.system(size: 12, weight: .medium, design: .monospaced))
-                                        let comment = ReplayComment(line: line)
-                                        ViewThatFits(in: .horizontal) {
-                                            HStack(spacing: 6) { moves; comment }.fixedSize()
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                if !line.moves.isEmpty { moves.fixedSize(horizontal: false, vertical: true) }
-                                                comment
-                                            }
-                                        }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                                    }.padding(.vertical, 7).contentShape(Rectangle())
-                                }.buttonStyle(.plain).id(i)
+                        player(r, width: bounds.size.width)
+                        ScrollView {
+                            VStack(spacing: 0) {
+                                ForEach(r.lines.indices, id: \.self) { i in
+                                    let line = r.lines[i]
+                                    Button {
+                                        atStageStart = true
+                                        send("time", line.fromMs)
+                                        proxy.scrollTo(i, anchor: .top)
+                                    } label: {
+                                        HStack(alignment: .center, spacing: 5) {
+                                            VStack(spacing: 0) {
+                                                if let diagram = line.thumbnail {
+                                                    ReplayThumbnail(diagram: diagram, palette: r.palette)
+                                                }
+                                                Text(line.duration).font(.system(size: 9, weight: .medium, design: .rounded))
+                                                    .monospacedDigit().foregroundStyle(.secondary)
+                                                    .lineLimit(1).minimumScaleFactor(0.75)
+                                            }.frame(width: 28)
+                                            let moves = Text(notation(line.moves, highlight: !atStageStart && r.highlight?.row == i ? r.highlight : nil))
+                                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                            let comment = ReplayComment(line: line)
+                                            ViewThatFits(in: .horizontal) {
+                                                HStack(spacing: 4) { moves; comment }.fixedSize()
+                                                VStack(alignment: .leading, spacing: 1) {
+                                                    if !line.moves.isEmpty { moves.fixedSize(horizontal: false, vertical: true) }
+                                                    comment
+                                                }
+                                            }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                                        }.padding(.vertical, 2).frame(minHeight: 40).contentShape(Rectangle())
+                                    }.buttonStyle(.plain).id(i)
+                                }
+                                if r.analysisPending { ProgressView().controlSize(.small) }
+                                if !r.analysisError.isEmpty { Text(copy("analysisError")).font(.caption) }
+                                if let onUseScramble {
+                                    Button(action: onUseScramble) {
+                                        Text(copy("reuseScramble")).font(.system(size: 13, weight: .semibold))
+                                            .frame(maxWidth: .infinity, minHeight: 32)
+                                            .background(.quaternary, in: Capsule())
+                                    }.buttonStyle(.plain).padding(.horizontal, 10).padding(.top, 4)
+                                }
+                            }.padding(.horizontal, 9).padding(.bottom, 28)
+                        }
+                        .mask {
+                            VStack(spacing: 0) {
+                                Color.white
+                                LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .bottom)
+                                    .frame(height: 18)
                             }
-                            if r.analysisPending { ProgressView().controlSize(.small) }
-                            if !r.analysisError.isEmpty { Text(copy("analysisError")).font(.caption) }
-                            if let onUseScramble {
-                                Button(copy("reuseScramble"), action: onUseScramble)
-                                    .font(.system(size: 15, weight: .semibold)).controlSize(.small)
-                                    .padding(.horizontal, 8).padding(.top, 6)
-                            }
-                        }.watchContentInsets().padding(.bottom, 8)
+                        }
+                        .onChange(of: r.highlight?.row) { _, row in
+                            if !atStageStart, let row { proxy.scrollTo(row, anchor: .top) }
+                        }
+                        .onChange(of: r.playing) { _, playing in
+                            if playing { proxy.scrollTo(r.highlight?.row ?? 0, anchor: .top) }
+                        }
                     } else if display.failed { Text(copy("analysisError")) }
                     else { ProgressView() }
                 }
@@ -472,6 +491,7 @@ private struct WatchReplayView: View {
                 #endif
             }
         }
+        .ignoresSafeArea(.container, edges: .bottom)
         .onAppear {
             display.setReplayVisible(true)
             display.setAwake(scenePhase == .active, foreground: scenePhase != .background)
