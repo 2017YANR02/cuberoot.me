@@ -44,7 +44,7 @@ on:
       scope:
         description: Test selection
         type: choice
-        options: [all, quick, native, web, device-check, chromium, webkit, firefox]
+        options: [all, quick, postgres, matrix, random, native, web, device-check, chromium, webkit, firefox]
         default: all
 
 permissions:
@@ -82,10 +82,10 @@ jobs:
         if: env.SCOPE != 'quick'
         run: |
           pg_bin="$(pg_config --bindir)"
-          test -x "$pg_bin/initdb" && test -x "$pg_bin/pg_ctl" || exit 1
+          test -x "$pg_bin/initdb" && test -x "$pg_bin/pg_ctl" && test -x "$pg_bin/createdb" || exit 1
           echo "$pg_bin" >> "$GITHUB_PATH"
       - name: Install browser engines
-        if: env.SCOPE != 'native' && env.SCOPE != 'quick'
+        if: contains(fromJSON('["all","web","device-check","chromium","webkit","firefox"]'), env.SCOPE)
         run: |
           case "$SCOPE" in
             all|web) engines=(chromium webkit firefox) ;;

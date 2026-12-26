@@ -62,9 +62,25 @@ pnpm --filter @cuberoot/client lint
 
 ## 测试
 
-**注册登录跨端回归** 在 `core/` 运行 [`pnpm test:auth`](../../core/scripts/auth-check.mts)。按风险选 `pnpm test:auth quick`（已有单元和组件测试）、`pnpm test:auth native`（安装端共享客户端、微信和抖音模拟运行时）或 `pnpm test:auth web`（三个浏览器内核）。单组可选 `installed`、`wechat`、`douyin`、`chromium`、`webkit`、`firefox`。默认跑 13 组，包含本机 WebKit 设备入口自测。Mac 专项与局域网设备仅按需单独启动。选中项缺失或失败时退出码非零。
+**注册登录跨端回归** 在 `core/` 运行 [`pnpm test:auth`](../../core/scripts/auth-check.mts)。默认包含以下各组及本机 WebKit 设备入口自测。Mac 专项与局域网设备仅按需单独启动。选中项缺失或失败时退出码非零，其余组继续执行。失败场景保留在报告中。
 
-- 集成测试在 macOS 或 Linux 上需要 PostgreSQL 的 `initdb`、`pg_ctl` 和项目依赖。网页复用本机 3000 端口的 Next 开发站，空闲时自动启动和关闭。首次可用 `pnpm --filter @cuberoot/client exec playwright install chromium webkit firefox` 准备浏览器。
+这套测试检查用户换设备、换登录方式后，是否仍回到同一账号，能否读到原有数据，以及操作失败时两个账号是否都保持原样。日常改登录界面先跑 `quick`，改注册、绑定、合并或数据归属先跑 `matrix`，涉及数据库事务再跑 `postgres`。发布登录相关改动前跑默认全套，涉及 Mac 登录时加跑 `mac`。
+
+遇到失败，打开终端末尾的 `report.md`，复制失败行的复跑命令。例如 `pnpm test:auth matrix wca-unlink` 只检查解绑后原账号的计时成绩、备份和会员权益，以及旧会话的访问范围。修复后先复跑该场景，再跑全套检查其他路径。
+
+| 命令 | 覆盖范围 |
+| --- | --- |
+| `pnpm test:auth quick` | 网站、API、App 和小程序单元与组件测试，包括平台能力配置、原生授权取消、不可用时回到浏览器 |
+| `pnpm test:auth postgres` | 邮件投递、核销、账号选择、并发事务、合并和计时同步归属切换，分别在独立的空数据库运行 |
+| `pnpm test:auth matrix` | [身份组合](../../core/scripts/auth-matrix.mts)与[跨端场景](../../core/scripts/auth-journeys.mts)。首种方式确认创建，第二种方式验证旧号并确认绑定，分别复登。对角线直接复登。另测小程序、浏览器回跳、换号、找回、身份冲突、历史账号、计时同步与备份、会员、合并和注销 |
+| `pnpm test:auth matrix web-mini-app` | 按报告里的场景 ID 单独重跑，一个场景内各端用独立存储和同一账号库 |
+| `pnpm test:auth random` | 两个合成账号、三个独立 App 存储。两组固定种子和一组按 UTC 日期变化的种子，各 100 步。报告记录逐步操作，失败后可按种子重跑到失败步，如 `pnpm test:auth random 19 100`，可选 1 至 500 步 |
+| `pnpm test:auth native` | 安装端共享客户端和小程序模拟运行时。单组可选 `installed`、`wechat`、`douyin`。模拟授权模块通过不能证明发行包已有入口 |
+| `pnpm test:auth web` | 真实浏览器表单注册后接续微信小程序模拟和 App 客户端，再重新加载原页面核对会话。单组可选 `chromium`、`webkit`、`firefox` |
+
+- 集成测试在 macOS 或 Linux 上需要 PostgreSQL 的 `initdb`、`pg_ctl`、`createdb` 和项目依赖。网页复用本机 3000 端口的 Next 开发站，空闲时自动启动和关闭。首次可用 `pnpm --filter @cuberoot/client exec playwright install chromium webkit firefox` 准备浏览器。
+- 3000 端口正在编译或不可用时，已有 3040 端口的独立 Next 页面服务可用 `AUTH_TEST_WEB_PORT=3040 pnpm test:auth`。该模式只读取本机的 `/en/account`、`/zh/account` 和静态资源，不代为启动或停止工作台，认证请求仍发往测试进程。该轮不验证开发站的英文裸路径重写。
+- 组合用例按登录方式计数，不能乘以 App 数当作真机覆盖率。验证码由账号服务生成并核销，在投递环节使用内存收件箱。第三方服务在隔离进程内模拟，使用一次性授权结果和临时签名密钥。账号确认、绑定、会话签发、票据兑换和数据读取走实际路由。设计新路径时明确当前账号、处理后预期 UID、其他账号不得发生的变动。场景名和步骤只能记录固定操作描述，禁止写入凭据。
 - 每组集成测试通过独立 Unix socket 使用一次性数据库，启动账号相关迁移和真实路由。开发站仅提供账号页与静态资源，验证码和平台授权使用测试替身。网页 WebKit 组还模拟密码管理器直接写入表单且不触发 React 输入事件，确认提交后登录原账号。不要接入生产凭据。
 - 结果写入仓库根目录 `.local-data/auth-check/<本轮目录>/`。排查时先看 `report.md` 和未填凭据的页面截图，再按 `report.json` 中的步骤、请求计数与告警单独复跑。耗时为开发环境采样，比较时保持机器和浏览器一致。不要上传会话、验证码或个人数据。
 

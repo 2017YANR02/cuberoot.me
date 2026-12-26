@@ -104,7 +104,8 @@ describe('Apple uses the canonical callback and session', () => {
     await callback(loginState, storedState);
     expect(mocks.loginSocial).not.toHaveBeenCalled();
     expect(mocks.applySession).not.toHaveBeenCalled();
-    expect(host.textContent).toContain('State mismatch');
+    expect(host.textContent).toContain("We couldn't verify your sign-in. Please sign in again.");
+    expect(host.textContent).toContain('Return to account and retry');
   });
 
   it('does not exchange a canceled authorization', async () => {

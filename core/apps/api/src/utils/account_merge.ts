@@ -1,7 +1,7 @@
 import { ownerKey } from '@cuberoot/shared/account';
 import type { TransactionSql } from 'postgres';
 import { transactionQuery, withTransaction, type QueryRunner } from '../db/connection.js';
-import { ANONYMIZE_TABLES, PURGE_TABLES } from './account_delete.js';
+import { moveOwnerKey, OwnerDataConflictError, quoteIdent } from './account_ownership.js';
 
 export type AccountMergeErrorCode =
   | 'not_found'
@@ -24,27 +24,16 @@ type MergeUser = {
   merged_into_user_id: number | string | null;
 };
 
-const OWNER_COLUMNS = [
-  ...PURGE_TABLES.map(([table, column]) => [table, column] as const),
-  ...ANONYMIZE_TABLES.map(({ table, idCol }) => [table, idCol] as const),
-  ['memberships', 'wca_id'] as const,
-  ['membership_orders', 'wca_id'] as const,
-];
-
 const MERGE_OWNED_DIRECT_TABLES = new Set([
   'auth_identities',
   'account_last_devices',
   'auth_web_session_tickets',
   'user_pets',
+  'timer_replay_shares',
   'apple_membership_accounts',
   'google_membership_accounts',
   'app_users',
 ]);
-
-function quoteIdent(value: string): string {
-  if (!/^[a-z_][a-z0-9_]*$/.test(value)) throw new Error('unsafe SQL identifier');
-  return `"${value}"`;
-}
 
 /** 用户看到的合并码包含保留账号 UID，方向不会靠猜。 */
 export function parseAccountMergeCode(raw: unknown): { targetUserId: number; code: string } | null {
@@ -75,16 +64,6 @@ async function rejectUnsupportedDirectData(tx: QueryRunner, sourceUserId: number
       [sourceUserId],
     );
     if (rows.length) throw new AccountMergeError('linked_data');
-  }
-}
-
-async function moveOwnerKey(tx: QueryRunner, from: string, to: string): Promise<void> {
-  if (from === to) return;
-  for (const [table, column] of OWNER_COLUMNS) {
-    await tx(
-      `UPDATE ${quoteIdent(table)} SET ${quoteIdent(column)} = ? WHERE ${quoteIdent(column)} = ?`,
-      [to, from],
-    );
   }
 }
 
@@ -145,9 +124,12 @@ export async function mergeAccounts(sourceUserId: number, targetUserId: number, 
 
       const finalWcaId = target.wca_id ?? source.wca_id;
       const finalOwnerKey = ownerKey(targetUserId, finalWcaId);
-      await moveOwnerKey(tx, ownerKey(targetUserId, target.wca_id), finalOwnerKey);
-      await moveOwnerKey(tx, ownerKey(sourceUserId, source.wca_id), finalOwnerKey);
+      // Any real WCA key is already the final key (distinct IDs were rejected).
+      // Include pre-binding rows that older versions left under either stable UID.
+      await moveOwnerKey(tx, ownerKey(targetUserId, null), finalOwnerKey);
+      await moveOwnerKey(tx, ownerKey(sourceUserId, null), finalOwnerKey);
 
+      await tx('UPDATE timer_replay_shares SET user_id = ? WHERE user_id = ?', [targetUserId, sourceUserId]);
       await tx('DELETE FROM account_last_devices WHERE user_id = ?', [sourceUserId]);
       await tx('DELETE FROM auth_web_session_tickets WHERE user_id = ?', [sourceUserId]);
       await tx('UPDATE auth_identities SET user_id = ? WHERE user_id = ?', [targetUserId, sourceUserId]);
@@ -228,7 +210,7 @@ export async function mergeAccounts(sourceUserId: number, targetUserId: number, 
     else await withTransaction(merge);
   } catch (error) {
     if (error instanceof AccountMergeError) throw error;
-    if ((error as { code?: string })?.code === '23505') throw new AccountMergeError('data_conflict');
+    if (error instanceof OwnerDataConflictError || (error as { code?: string })?.code === '23505') throw new AccountMergeError('data_conflict');
     throw error;
   }
 }

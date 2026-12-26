@@ -10,8 +10,8 @@ import type { startFixture } from '../apps/api/scripts/auth-check-fixture.ts';
 type Fixture = Awaited<ReturnType<typeof startFixture>>;
 type Mini = typeof import('../apps/miniprogram/src/lib/auth.ts');
 
-async function checkHandoff(ticket: string, id: number) {
-  console.log('STEP', '网页会话交接和一次性票据核销');
+export async function checkHandoff(ticket: string, id: number, log = true) {
+  if (log) console.log('STEP', '网页会话交接和一次性票据核销');
   const exchanged = await credentialSession('/web-session/exchange', 'zh', { ticket }, AbortSignal.timeout(5000));
   assert.equal(exchanged.user.uid, id);
   const origin = 'http://127.0.0.1';
@@ -77,7 +77,7 @@ async function installed(fixture: Fixture) {
 }
 
 // Compile the same target-specific platform branches as the two mini programs.
-async function mini(target: 'wechat' | 'douyin', fixture: Fixture) {
+export async function miniRuntime(target: 'wechat' | 'douyin') {
   const bundle = await build({
     entryPoints: ['apps/miniprogram/src/lib/auth.ts'], bundle: true, write: false,
     platform: 'browser', format: 'iife', globalName: 'mini', define: { __MINI_PROGRAM_TARGET__: JSON.stringify(target) },
@@ -101,6 +101,11 @@ async function mini(target: 'wechat' | 'douyin', fixture: Fixture) {
     runInNewContext(bundle.outputFiles[0].text, sandbox);
     return sandbox.mini as unknown as Mini;
   };
+  return load;
+}
+
+async function mini(target: 'wechat' | 'douyin', fixture: Fixture) {
+  const load = await miniRuntime(target);
   console.log('STEP', '平台授权与注册确认');
   const app = load();
   if (target === 'wechat') await assert.rejects(app.loginWithMiniProgram(), { code: 'WECHAT_PHONE_REQUIRED' });

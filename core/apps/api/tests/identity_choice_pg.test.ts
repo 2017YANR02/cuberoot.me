@@ -1,3 +1,4 @@
+import { isAuthSocket } from './auth-fixture-host.js';
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from '../src/db/connection.js';
@@ -7,7 +8,7 @@ import { approveWechatBrowserSession, issueWechatBrowserSession } from '../src/u
 
 // Explicit dedicated database only. CI/local must create this empty test database, never point at production.
 const enabled = process.env.IDENTITY_CHOICE_PG_TEST === '1'
-  && /^identity_choice_test(?:_\d+)?$/.test(process.env.DB_NAME ?? '') && process.env.DB_HOST === '127.0.0.1';
+  && /^identity_choice_test(?:_\d+)?$/.test(process.env.DB_NAME ?? '') && (process.env.DB_HOST === '127.0.0.1' || isAuthSocket());
 const credential = { encryptedToken: Buffer.alloc(48, 7), keyVersion: 1 };
 async function pending(provider: ChoiceProvider, sub: string) {
   const result = await beginIdentityLogin({ provider, providerUid: sub, profile: { name: '' },

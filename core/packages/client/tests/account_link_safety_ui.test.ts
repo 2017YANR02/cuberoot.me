@@ -118,7 +118,7 @@ describe('explicit irreversible account merge confirmation', () => {
     expect(host.textContent).toContain('Current account: ID 42');
     expect(mocks.mergeAccount).not.toHaveBeenCalled();
     await act(async () => button('Review merge direction').click());
-    expect(host.textContent).toContain('Account ID 42 will be merged into the account specified by the merge code.');
+    expect(host.textContent).toContain('Account ID 42 will be merged into account ID 99.');
     expect(host.textContent).toContain('This cannot be undone.');
     expect(mocks.mergeAccount).not.toHaveBeenCalled();
     await act(async () => button('Confirm irreversible merge').click());

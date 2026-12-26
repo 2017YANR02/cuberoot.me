@@ -17,7 +17,12 @@ const providers = {
   apple: true,
   googleClientId: 'google-client-id.apps.googleusercontent.com',
   googleRelayUrl: 'https://cuberoot-me.vercel.app/api/google-verify',
-  nativeSocial: { ios: { wechat: 'wxSynthetic', douyin: 'dySynthetic' } },
+  nativeSocial: {
+    ios: { wechat: 'wxSynthetic', douyin: 'dySynthetic' },
+    android: { wechat: 'wxAndroid', douyin: 'dyAndroid' },
+    huawei: { wechat: 'wxHuawei', douyin: 'dyHuawei' },
+    harmony: { wechat: 'wxHarmony', douyin: null },
+  },
   social: { wechat: 'wx1', alipay: 'ali1', douyin: 'dy1' },
 };
 
@@ -252,14 +257,17 @@ describe('bundled Account sign-in', () => {
     expect(tile).not.toBeNull();
   });
 
-  it.each(['wechat', 'douyin'] as const)('checks native %s state and distinguishes cancellation from unavailability', async provider => {
+  it.each([
+    ['wechat','ios'], ['wechat','android'], ['wechat','huawei'], ['wechat','harmony'],
+    ['douyin','ios'], ['douyin','android'], ['douyin','huawei'],
+  ] as const)('checks native %s state, cancellation and fallback on %s', async (provider, platform) => {
     const signInWithSocial = vi.fn()
       .mockResolvedValueOnce({ cancelled: true })
       .mockResolvedValueOnce({ code: 'wrong', state: 'other' })
       .mockRejectedValueOnce(new Error('UNAVAILABLE'))
       .mockImplementationOnce(async ({ state }) => ({ code: 'test', state }));
     const { auth, request } = await render(() => Response.json(session), {
-      nativePlatform: 'ios', nativeAuth: { socialPlatform: 'ios', signInWithSocial },
+      nativePlatform: platform === 'huawei' ? 'android' : platform, nativeAuth: { socialPlatform: platform, signInWithSocial },
     });
     await clickNative(provider, signInWithSocial, 1);
     await clickNative(provider, signInWithSocial, 2);
@@ -268,17 +276,32 @@ describe('bundled Account sign-in', () => {
     await clickNative(provider, signInWithSocial, 3);
     expect(auth.login).toHaveBeenCalledExactlyOnceWith(provider);
     await clickNative(provider, signInWithSocial, 4);
-    expect(request).toHaveBeenCalledExactlyOnceWith('/v1/auth/native-social/' + provider, { code: 'test', platform: 'ios' });
+    expect(signInWithSocial).toHaveBeenLastCalledWith(expect.objectContaining({
+      provider, appId: providers.nativeSocial[platform][provider],
+    }));
+    expect(request).toHaveBeenCalledExactlyOnceWith('/v1/auth/native-social/' + provider, { code: 'test', platform });
     expect(auth.installCredentialSession).toHaveBeenCalledOnce();
   });
 
-  it('completes native iOS Apple sign-in directly and falls back cleanly only when unavailable', async () => {
+  it.each(['ios','android','windows','macos','harmony'] as const)('uses browser handoff without an SDK on %s', async nativePlatform => {
+    const { auth, request } = await render(() => Response.json(session), { nativePlatform });
+    const methods = ['wca','apple','google','wechat','douyin','alipay'];
+    for (const provider of methods) {
+      const trigger = container.querySelector<HTMLButtonElement>(`[data-mobile-auth-provider="${provider}"]`)!;
+      await act(async () => trigger.click());
+    }
+    expect(auth.login.mock.calls).toEqual(methods.map(method => [method]));
+    expect(request).not.toHaveBeenCalled();
+    expect(auth.installCredentialSession).not.toHaveBeenCalled();
+  });
+
+  it.each(['ios','macos'] as const)('completes native Apple sign-in on %s and falls back only when unavailable', async nativePlatform => {
     const signInWithApple = vi.fn()
       .mockResolvedValueOnce({ cancelled: true as const })
       .mockResolvedValueOnce({ identityToken: 'apple-jwt', authorizationCode: 'apple-code' })
       .mockRejectedValueOnce(Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' }));
     const { auth, onClose, request } = await render(() => Response.json(session), {
-      nativePlatform: 'ios',
+      nativePlatform,
       nativeAuth: { signInWithApple },
     });
 
@@ -304,7 +327,7 @@ describe('bundled Account sign-in', () => {
     expect(auth.login).toHaveBeenCalledExactlyOnceWith('apple');
   });
 
-  it('completes native Android Google sign-in via relay assertion and falls back cleanly when unavailable', async () => {
+  it.each(['ios','android'] as const)('completes native Google sign-in on %s via relay and falls back when unavailable', async nativePlatform => {
     const signInWithGoogle = vi.fn()
       .mockResolvedValueOnce({ cancelled: true as const })
       .mockResolvedValueOnce({ idToken: 'google-id-token' })
@@ -313,7 +336,7 @@ describe('bundled Account sign-in', () => {
       if (path === '/api/google-verify') return Response.json({ assertion: 'relay-signed-assertion' });
       return Response.json(session);
     }, {
-      nativePlatform: 'android',
+      nativePlatform,
       nativeAuth: { signInWithGoogle },
     });
 

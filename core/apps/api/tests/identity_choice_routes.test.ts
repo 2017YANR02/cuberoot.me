@@ -4,11 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   begin: vi.fn(), complete: vi.fn(), verifySession: vi.fn(), requireUid: vi.fn(),
   sign: vi.fn(), capture: vi.fn(), login: vi.fn(), verifyCode: vi.fn(), findUser: vi.fn(), addIdentity: vi.fn(), douyinExchange: vi.fn(), douyinAllied: vi.fn(), socialExchange: vi.fn(),
-  migrateIdentity: vi.fn(), removeIdentity: vi.fn(), getUserById: vi.fn(), getIdentities: vi.fn(),
+  removeIdentity: vi.fn(), getUserById: vi.fn(), getIdentities: vi.fn(),
+  douyinTx: vi.fn(async () => [{ id: 42 }]),
   issueLinkCode: vi.fn(), previewLinkCode: vi.fn(), issueCode: vi.fn(), mergeAccounts: vi.fn(), transaction: { fixture: true },
   wechatPhoneBegin: vi.fn(), wechatExchange: vi.fn(), wechatPhoneExchange: vi.fn(),
 }));
-vi.mock('../src/db/connection.js', () => ({ query: vi.fn(), sql: {}, transactionQuery: () => mocks.transaction }));
+vi.mock('../src/db/connection.js', () => ({ query: vi.fn(), sql: { begin: (run: (tx: unknown) => unknown) => run(mocks.douyinTx) }, transactionQuery: () => mocks.transaction }));
 vi.mock('../src/utils/account_merge.js', async (original) => ({
   ...await original<typeof import('../src/utils/account_merge.js')>(), mergeAccounts: mocks.mergeAccounts,
 }));
@@ -20,7 +21,7 @@ vi.mock('../src/utils/identity_choice.js', async (original) => {
 vi.mock('../src/utils/account.js', async (original) => {
   const actual = await original<typeof import('../src/utils/account.js')>();
   return { ...actual, loginWithIdentity: mocks.login, verifyCode: mocks.verifyCode, issueCode: mocks.issueCode, findUserByIdentity: mocks.findUser, addIdentity: mocks.addIdentity, publicUser: (u: unknown) => u,
-    migrateIdentityProviderUid: mocks.migrateIdentity, removeIdentity: mocks.removeIdentity,
+    removeIdentity: mocks.removeIdentity,
     getUserById: mocks.getUserById, getIdentities: mocks.getIdentities,
     withVerifiedCode: async (...args: Parameters<typeof actual.withVerifiedCode>) => {
       if (!await mocks.verifyCode(...args.slice(0, 4))) return { verified: false };
@@ -81,7 +82,7 @@ beforeEach(() => {
   mocks.removeIdentity.mockResolvedValue('ok');
   mocks.getUserById.mockResolvedValue(user);
   mocks.getIdentities.mockResolvedValue([]);
-  mocks.migrateIdentity.mockResolvedValue('ok');
+  mocks.findUser.mockResolvedValue(null);
   mocks.issueLinkCode.mockResolvedValue({ linkCode: '123456', expiresInSeconds: 600 });
   mocks.previewLinkCode.mockResolvedValue({ user: { id: 42, displayName: 'Target' } });
   mocks.issueCode.mockResolvedValue({ code: '123456' });
@@ -108,8 +109,8 @@ describe('unified provider account-choice routes', () => {
     const response = await post('/auth/social/douyin', { code: 'verified-code', state: 'state' });
 
     expect(response.status).toBe(200);
-    expect(mocks.addIdentity).toHaveBeenCalledWith(42, 'douyin', 'website-unionid');
-    expect(mocks.begin).toHaveBeenCalledWith(expect.objectContaining({ providerUid: 'website-unionid' }));
+    expect(mocks.addIdentity).toHaveBeenCalledWith(42, 'douyin', 'website-unionid', undefined, undefined, undefined, undefined, undefined, mocks.douyinTx);
+    expect(mocks.begin).toHaveBeenCalledWith(expect.objectContaining({ providerUid: 'website-unionid' }), { transaction: mocks.douyinTx });
   });
 
   it('adds a cross-app alias to an existing mini-program identity on re-login', async () => {
@@ -124,7 +125,7 @@ describe('unified provider account-choice routes', () => {
     expect(mocks.douyinAllied).toHaveBeenCalledWith(
       { appId: 'ttlegacy', secret: 'legacy-secret', legacy: true }, 'mini-openid',
     );
-    expect(mocks.addIdentity).toHaveBeenCalledWith(42, 'douyin', 'allied:same-person');
+    expect(mocks.addIdentity).toHaveBeenCalledWith(42, 'douyin', 'allied:same-person', undefined, undefined, undefined, undefined, undefined, mocks.douyinTx);
   });
 
   it('uses the company credentials and resolves an existing account via the verified AlliedID', async () => {
@@ -140,9 +141,9 @@ describe('unified provider account-choice routes', () => {
     expect(mocks.douyinExchange).toHaveBeenCalledWith('verified-code', credentials);
     expect(mocks.douyinAllied).toHaveBeenCalledWith(credentials, 'mini-openid');
     const providerUid = `mini:ttcompany:${createHash('sha256').update('mini-openid').digest('hex')}`;
-    expect(mocks.findUser).toHaveBeenCalledWith('douyin', providerUid);
-    expect(mocks.addIdentity).toHaveBeenCalledWith(42, 'douyin', providerUid);
-    expect(mocks.begin).toHaveBeenCalledWith(expect.objectContaining({ providerUid }));
+    expect(mocks.findUser).toHaveBeenCalledWith('douyin', providerUid, mocks.transaction);
+    expect(mocks.addIdentity).toHaveBeenCalledWith(42, 'douyin', providerUid, undefined, undefined, undefined, undefined, undefined, mocks.douyinTx);
+    expect(mocks.begin).toHaveBeenCalledWith(expect.objectContaining({ providerUid }), { transaction: mocks.douyinTx });
   });
 
   it('rejects a Douyin AlliedID already owned by another account', async () => {
@@ -166,12 +167,12 @@ describe('unified provider account-choice routes', () => {
     const response = await post('/auth/douyin/miniprogram', { code: 'verified-code' });
 
     expect(response.status).toBe(200);
-    expect(mocks.migrateIdentity).toHaveBeenCalledWith(42, 'douyin', 'legacy-openid', 'stable-unionid');
+    expect(mocks.addIdentity).toHaveBeenCalledWith(42, 'douyin', 'stable-unionid', undefined, undefined, undefined, undefined, undefined, mocks.douyinTx);
     expect(mocks.begin).toHaveBeenCalledWith({
       provider: 'douyin',
       providerUid: 'stable-unionid',
-      profile: { name: '' },
-    });
+      profile: { name: '', douyinAliases: ['legacy-openid'] },
+    }, { transaction: mocks.douyinTx });
   });
 
   it('refuses to merge different accounts that already own the Douyin OpenID and UnionID', async () => {
@@ -184,7 +185,7 @@ describe('unified provider account-choice routes', () => {
 
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ code: 'IDENTITY_CONFLICT' });
-    expect(mocks.migrateIdentity).not.toHaveBeenCalled();
+    expect(mocks.addIdentity).not.toHaveBeenCalled();
     expect(mocks.begin).not.toHaveBeenCalled();
     expect(mocks.sign).not.toHaveBeenCalled();
   });

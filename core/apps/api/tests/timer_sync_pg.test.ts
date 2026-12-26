@@ -19,6 +19,9 @@ const isolated = process.env.DB_NAME === 'timer_sync_test' && (
 if (ciTest && !isolated) throw new Error('Expected isolated timer_sync_test database');
 describe.skipIf(!isolated)('incremental timer sync', () => {
   beforeAll(async () => {
+    await sql`CREATE TABLE app_users (id BIGINT PRIMARY KEY, wca_id TEXT, merged_into_user_id BIGINT)`;
+    await sql`INSERT INTO app_users (id) VALUES (1),(2),(3)`;
+    await sql.unsafe(readFileSync(new URL('../migrations/0020_timer_backups.sql', import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0435_timer_sync.sql', import.meta.url),'utf8'));
   });
   afterAll(() => sql.end());
@@ -34,5 +37,20 @@ describe.skipIf(!isolated)('incremental timer sync', () => {
     expect((await (await send(1,['c'],page.cursor)).json()).entries).toHaveLength(1);
     expect((await (await send(2,[])).json()).entries).toHaveLength(0);
     expect((await send(1,['other'],'0',2)).status).toBe(403);
+  });
+  it('rejects a stale in-flight upload after an ownership change, preserving the other backup', async () => {
+    // requireAuth above returns the owner observed before parsing the body.
+    await sql`UPDATE app_users SET wca_id='2020TEST03' WHERE id=3`;
+    await sql`INSERT INTO timer_backups (wca_id,blob,byte_size,updated_at) VALUES ('2020TEST03','kept',4,1)`;
+    expect((await send(3,['late'])).status).toBe(409);
+    for (const method of ['POST','DELETE','GET']) {
+      const response = await timerBackupsRoutes.request('/timer/backup', {
+        method, headers: { 'x-user':'3','content-type':'application/json' },
+        body: method === 'POST' ? JSON.stringify({ blob:'late' }) : undefined,
+      });
+      expect(response.status).toBe(409);
+    }
+    expect(await sql`SELECT solve_id FROM timer_sync WHERE solve_id='late'`).toHaveLength(0);
+    expect(await sql`SELECT wca_id,blob FROM timer_backups`).toEqual([{ wca_id:'2020TEST03',blob:'kept' }]);
   });
 });

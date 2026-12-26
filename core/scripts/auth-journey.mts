@@ -1,12 +1,8 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { startCluster } from './auth-pg.mts';
 import { randomBytes } from 'node:crypto';
 import { startFixture } from '../apps/api/scripts/auth-check-fixture.ts';
 
-const dir = mkdtempSync(resolve('../.tmp/scratch/auth-pg-'));
-const data = join(dir, 'data');
-const pg = (program: string, ...args: string[]) => execFileSync(program, ['-D', data, ...args], { stdio: ['ignore', 'ignore', 'inherit'] });
+const { data } = startCluster();
 const secret = () => randomBytes(32).toString('hex');
 Object.assign(process.env, {
   DB_HOST: data, DB_PORT: '5432', DB_USER: 'auth_fixture', DB_NAME: 'postgres', DB_PASS: '',
@@ -17,21 +13,15 @@ Object.assign(process.env, {
   ALIYUN_SMS_ACCESS_KEY_ID: 'test', ALIYUN_SMS_ACCESS_KEY_SECRET: 'test',
   ALIYUN_SMS_SIGN_NAME: 'test', ALIYUN_SMS_TEMPLATE_CODE: 'SMS_123',
 });
-let started = false;
-function cleanup() {
-  if (started) pg('pg_ctl', '-m', 'fast', '-w', 'stop');
-  rmSync(dir, { recursive: true, force: true });
-}
-process.once('exit', cleanup);
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => process.exit(1));
-pg('initdb', '--auth-local=trust', '--auth-host=reject', '-U', 'auth_fixture', '--no-locale', '--encoding=UTF8');
-pg('pg_ctl', '-l', join(dir, 'pg.log'), '-o', "-h '' -k .", '-w', 'start');
-started = true;
 const localFetch = globalThis.fetch;
-const fixture = await startFixture();
+const target = process.argv[2];
+const scenario = target === 'matrix' || target === 'random';
+const fixture = await startFixture(scenario);
 try {
-  const target = process.argv[2];
-  if (target === 'device' || target === 'device-check' || target === 'safari' || target === 'mac-app') {
+  if (scenario) {
+    const { runScenarios } = await import('./auth-matrix.mts');
+    await runScenarios(fixture, target, process.argv.slice(3));
+  } else if (target === 'device' || target === 'device-check' || target === 'safari' || target === 'mac-app') {
     const { deviceRun } = await import('./auth-device/run.mts');
     await deviceRun(fixture, target);
   } else if (target === 'installed' || target === 'wechat' || target === 'douyin') {
@@ -39,7 +29,8 @@ try {
     await nativeJourney(target, fixture);
   } else {
     const { journey } = await import('../packages/client/scripts/auth-journey.mts');
-    await journey(fixture, localFetch);
+    const { phoneToMiniAndApp } = await import('./auth-clients.mts');
+    await journey(fixture, localFetch, (phone, uid) => phoneToMiniAndApp(fixture, phone, uid));
   }
 } finally {
   await fixture.close();

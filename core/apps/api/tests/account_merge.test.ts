@@ -1,3 +1,4 @@
+import { isAuthSocket } from './auth-fixture-host.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -9,11 +10,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../src/db/connection.js', () => ({ withTransaction: mocks.withTransaction, transactionQuery: (tx: unknown) => tx }));
-vi.mock('../src/utils/account_delete.js', () => ({
-  PURGE_TABLES: [['owned_rows', 'owner_key']],
-  ANONYMIZE_TABLES: [],
-}));
-
 import { mergeAccounts, parseAccountMergeCode } from '../src/utils/account_merge.js';
 
 describe('account merge code', () => {
@@ -52,7 +48,7 @@ describe('account merge code', () => {
     expect(sourceWcaClear).toBeGreaterThanOrEqual(0);
     expect(sourceWcaClear).toBeLessThan(targetUpdate);
     expect(calls).toContainEqual([
-      expect.stringContaining('UPDATE "owned_rows" SET "owner_key"'),
+      expect.stringContaining('UPDATE "timer_sync" SET "wca_id"'),
       ['2020TEST01', 'u330'],
     ]);
     expect(calls[targetUpdate][1]).toEqual(['2020TEST01', true, true, true, 330, 655]);
@@ -81,7 +77,11 @@ describe('account merge code', () => {
 
   it.skipIf(process.env.DESKPET_TEST_PG !== '1')('merges pet ownership without losing higher growth, and rolls back with the account transaction', async () => {
     const schema = `pet_merge_${randomUUID().replaceAll('-', '')}`;
-    const sql = postgres({ host: '127.0.0.1', port: Number(process.env.DESKPET_TEST_PORT ?? 5433), user: 'postgres', password: 'dev', database: process.env.DESKPET_TEST_DB ?? 'cuberoot_db', max: 2, connection: { search_path: schema, timezone: 'UTC' } });
+    if (process.env.AUTH_ISOLATED_PG === '1' && !isAuthSocket()) throw new Error('Expected disposable auth cluster');
+    const sql = isAuthSocket() ? postgres({
+      host: process.env.DB_HOST, port: 5432, user: 'auth_fixture', database: 'account_merge_test',
+      max: 2, connection: { search_path: schema, timezone: 'UTC' },
+    }) : postgres({ host: '127.0.0.1', port: Number(process.env.DESKPET_TEST_PORT ?? 5433), user: 'postgres', password: 'dev', database: process.env.DESKPET_TEST_DB ?? 'cuberoot_db', max: 2, connection: { search_path: schema, timezone: 'UTC' } });
     try {
       await sql.unsafe(`CREATE SCHEMA "${schema}"`);
       await sql.unsafe('CREATE TABLE app_users (id BIGINT PRIMARY KEY)');
@@ -104,7 +104,7 @@ describe('account merge code', () => {
           { id: 330, wca_id: null, password_hash: null, merged_into_user_id: null },
           { id: 655, wca_id: null, password_hash: null, merged_into_user_id: null },
         ];
-        if (statement.includes('UPDATE "owned_rows"') && failAfterPets) throw new Error('later account failure');
+        if (statement.includes('UPDATE "timer_sync"') && failAfterPets) throw new Error('later account failure');
         // Execute the real migration, FK inventory, and merge SQL; other account domains
         // are outside this isolated fixture and covered by the account unit test above.
         if (statement.includes('FROM pg_constraint') || /(?:INSERT INTO|DELETE FROM) user_pets/.test(statement)) {

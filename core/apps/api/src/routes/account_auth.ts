@@ -1,3 +1,4 @@
+import { OwnerDataConflictError } from '../utils/account_ownership.js';
 import { createHash } from 'node:crypto';
 import { DEFAULT_OPEN_PETS, type DeskPetEntry } from '@cuberoot/shared/deskpet';
 import { registrationReport, membershipSummaryReport } from '../utils/admin_reports.js';
@@ -24,17 +25,16 @@ import {
   type WebSession,
 } from '@cuberoot/shared/auth/web-session';
 import { getIp } from '../utils/analytics_helpers.js';
-import { query } from '../db/connection.js';
+import { query, sql } from '../db/connection.js';
 import { AdminActivityRangeError, resolveAdminActivityRange } from '../utils/admin_activity.js';
 import { checkRateLimit, requireAdmin } from '../utils/recon_helpers.js';
 import { RateLimitError } from '../utils/rate_limit.js';
 import { signSession, verifySession, hasFreshEmailGrant, hasFreshPhonePasswordResetGrant } from '../utils/session.js';
-import { beginIdentityLogin, beginWechatPhoneIdentityLogin, completeIdentityChoice, IdentityChoiceError, issueIdentityLinkCode, previewIdentityLinkCode } from '../utils/identity_choice.js';
+import { beginIdentityLogin, beginWechatPhoneIdentityLogin, resolveDouyinIdentity, completeIdentityChoice, IdentityChoiceError, issueIdentityLinkCode, previewIdentityLinkCode } from '../utils/identity_choice.js';
 import { captureAccountDevice } from '../utils/account_device.js';
 import {
   issueCode, withVerifiedCode, loginWithIdentity, IdentityNotFoundError, addIdentity, removeIdentity, replaceCredentialIdentity,
   getIdentities, getUserById, findUserByIdentity, publicUser,
-  migrateIdentityProviderUid,
   normalizeEmail, isValidEmail, normalizePhone, isValidPhone, isValidPassword,
   normalizeDisplayName, isValidDisplayName, updateDisplayName,
   getAccountBasicProfile, updateAccountBasicProfile, normalizeWcaBasicProfile,
@@ -250,6 +250,7 @@ accountAuthRoutes.post('/auth/apple/native', bodyLimit({ maxSize: 16 * 1024 }), 
 });
 
 function identityChoiceErrorResponse(c: Context, error: unknown) {
+  if (error instanceof OwnerDataConflictError) return c.json({ error: 'data_conflict' }, 409);
   if (!(error instanceof IdentityChoiceError)) {
     console.error('[auth] identity completion failed');
     return c.json({ error: 'account service unavailable; please retry' }, 503);
@@ -355,21 +356,17 @@ accountAuthRoutes.get('/auth/social/authorize', async (c) => {
   return c.json({ url });
 });
 
-// 只在抖音平台给出同主体 AlliedID 时跨应用认作同一人；任何归属冲突都不静默合并。
-async function douyinSocialIdentityUid(identity: SocialUser): Promise<string> {
-  if (!identity.alliedId) return identity.sub;
-  const [unionUser, alliedUser] = await Promise.all([
-    findUserByIdentity('douyin', identity.sub),
-    findUserByIdentity('douyin', identity.alliedId),
-  ]);
-  if (unionUser && alliedUser && unionUser.id !== alliedUser.id) throw new IdentityChoiceError('IDENTITY_CONFLICT');
-  const owner = unionUser ?? alliedUser;
-  if (owner) {
-    for (const key of [identity.sub, identity.alliedId]) {
-      if (await addIdentity(owner.id, 'douyin', key) === 'conflict') throw new IdentityChoiceError('IDENTITY_CONFLICT');
-    }
-  }
-  return owner ? identity.sub : identity.alliedId;
+// Resolve aliases and either log in or queue the whole verified proof in one transaction.
+async function beginDouyinLogin(subject: string, allied: string | null | undefined, openid?: string,
+  profile: { name: string; avatar?: string | null } = { name: '' }) {
+  const keys = [...new Set([subject, allied, openid].filter((key): key is string => Boolean(key)))];
+  if (keys.length === 1) return beginIdentityLogin({ provider: 'douyin', providerUid: subject, profile });
+  return sql.begin(async tx => {
+    await resolveDouyinIdentity(tx, keys);
+    return beginIdentityLogin({ provider: 'douyin', providerUid: subject,
+      profile: { ...profile, douyinAliases: keys.slice(1) },
+    }, { transaction: tx });
+  });
 }
 
 // ── 国内三方登录(浏览器回调拿到 code → 此处服务端换 code → 建/取账号)──
@@ -410,16 +407,16 @@ accountAuthRoutes.post('/auth/native-social/:provider', bodyLimit({ maxSize: 409
 });
 
 async function finishSocialLogin(c: Context, provider: SocialProvider, g: SocialUser) {
-  let providerUid = g.sub;
+  const profile = { name: g.name || '', avatar: g.avatar ?? null };
+  let result;
   try {
-    if (provider === 'douyin') providerUid = await douyinSocialIdentityUid(g);
+    result = provider === 'douyin'
+      ? await beginDouyinLogin(g.sub, g.alliedId, undefined, profile)
+      : await beginIdentityLogin({ provider, providerUid: g.sub, profile });
   } catch (error) {
     if (error instanceof IdentityChoiceError) return identityChoiceErrorResponse(c, error);
     throw error;
   }
-  const result = await beginIdentityLogin({ provider, providerUid, profile: {
-    name: g.name || '', avatar: g.avatar ?? null,
-  } });
   if ('pending' in result) return c.json(result, 409);
   const { user, isNew } = result;
   await captureAccountDevice(user.id, c.req.header('User-Agent'));
@@ -604,28 +601,8 @@ accountAuthRoutes.post('/auth/douyin/miniprogram', async (c) => {
     } catch (error) {
       console.warn('[auth] douyin miniprogram allied id unavailable:', error instanceof Error ? error.message : 'unknown');
     }
-    let providerUid = openid;
-    const [openidUser, unionidUser, alliedUser] = await Promise.all([
-      findUserByIdentity('douyin', openid),
-      unionid ? findUserByIdentity('douyin', unionid) : Promise.resolve(null),
-      alliedId ? findUserByIdentity('douyin', alliedId) : Promise.resolve(null),
-    ]);
-    const owners = [openidUser, unionidUser, alliedUser].filter((owner) => owner != null);
-    if (owners.some((owner) => owner.id !== owners[0]?.id)) throw new IdentityChoiceError('IDENTITY_CONFLICT');
-    const owner = owners[0];
-    if (unionid && openidUser) {
-      const migrated = await migrateIdentityProviderUid(openidUser.id, 'douyin', openid, unionid);
-      if (migrated === 'conflict') throw new IdentityChoiceError('IDENTITY_CONFLICT');
-    }
-    if (owner) {
-      for (const key of [unionid ?? openid, alliedId].filter((key): key is string => Boolean(key))) {
-        if (await addIdentity(owner.id, 'douyin', key) === 'conflict') throw new IdentityChoiceError('IDENTITY_CONFLICT');
-      }
-      providerUid = unionid ?? openid;
-    } else {
-      providerUid = alliedId ?? unionid ?? openid;
-    }
-    const result = await beginIdentityLogin({ provider: 'douyin', providerUid, profile: { name: '' } });
+    // Keep the original, app-scoped login path usable when the provider omits the other IDs.
+    const result = await beginDouyinLogin(unionid || openid, alliedId, openid);
     if ('pending' in result) return c.json(result, 409);
     const { user, isNew } = result;
     await captureAccountDevice(user.id, c.req.header('User-Agent'));
@@ -749,13 +726,15 @@ accountAuthRoutes.post('/auth/link/social/:provider', async (c) => {
   } catch {
     return c.json({ error: `invalid ${provider} code` }, 401);
   }
-  const keys = provider === 'douyin' && g.alliedId ? [g.sub, g.alliedId] : [g.sub];
-  for (const key of keys) {
-    const owner = await findUserByIdentity(provider, key);
-    if (owner && owner.id !== uid) return c.json({ error: `${provider} account already linked to another account` }, 409);
-  }
-  for (const key of keys) {
-    const r = await addIdentity(uid, provider as SocialProvider, key);
+  if (provider === 'douyin') {
+    const keys = g.alliedId ? [g.sub, g.alliedId] : [g.sub];
+    try {
+      await sql.begin(tx => resolveDouyinIdentity(tx, keys, uid));
+    } catch (error) {
+      return identityChoiceErrorResponse(c, error);
+    }
+  } else {
+    const r = await addIdentity(uid, provider, g.sub);
     if (r === 'conflict') return c.json({ error: `${provider} account already linked to another account` }, 409);
   }
   return c.json({ ok: true, identities: await getIdentities(uid) });
@@ -1027,6 +1006,11 @@ accountAuthRoutes.post('/auth/link/phone/verify', async (c) => {
   return c.json({ ok: true, identities: await getIdentities(uid) });
 });
 
+function wcaLinkConflict(error: unknown) {
+  if (error instanceof OwnerDataConflictError) return 'data_conflict' as const;
+  throw error;
+}
+
 // ── 绑定 WCA(登录态下,用 WCA access_token 验证并把 wca 身份加到当前账号)──
 accountAuthRoutes.post('/auth/link/wca', async (c) => {
   c.header('Cache-Control', 'no-store');
@@ -1064,7 +1048,8 @@ accountAuthRoutes.post('/auth/link/wca', async (c) => {
     me.avatar?.url ?? null,
     verifiedCountryIso2,
     undefined, undefined, normalizeWcaBasicProfile(me),
-  );
+  ).catch(wcaLinkConflict);
+  if (r === 'data_conflict') return c.json({ error: r }, 409);
   if (r === 'conflict') return c.json({ error: 'WCA account already linked elsewhere' }, 409);
   // 同步 wca_users 缓存(供其它路径复用),与 /auth/exchange 一致。
   await query(
@@ -1122,7 +1107,8 @@ accountAuthRoutes.post('/auth/wechat/wca-link/complete', async (c) => {
     ? normalizeCountryIso2(me.country_iso2)
     : null;
   const verifiedCountryIso2 = countryIso2 && isValidCountryIso2(countryIso2) ? countryIso2 : null;
-  const result = await addIdentity(uid, 'wca', me.wca_id, me.wca_id, verifiedName, me.avatar?.url ?? null, verifiedCountryIso2, undefined, undefined, normalizeWcaBasicProfile(me));
+  const result = await addIdentity(uid, 'wca', me.wca_id, me.wca_id, verifiedName, me.avatar?.url ?? null, verifiedCountryIso2, undefined, undefined, normalizeWcaBasicProfile(me)).catch(wcaLinkConflict);
+  if (result === 'data_conflict') return c.json({ error: result }, 409);
   if (result === 'conflict') return c.json({ error: 'WCA account already linked elsewhere' }, 409);
   await query(
     `INSERT INTO wca_users (wca_id, name, avatar_url, access_token, token_expires_at)
@@ -1193,6 +1179,7 @@ accountAuthRoutes.post('/auth/unlink', async (c) => {
   try { r = await removeIdentity(uid, provider as Provider, provider === 'douyin' ? undefined : providerUid); }
   catch (error) {
     if (error instanceof AppleLoginError) return appleErrorResponse(c, error);
+    if (error instanceof OwnerDataConflictError) return c.json({ error: 'data_conflict' }, 409);
     throw error;
   }
   if (r === 'last') return c.json({ error: 'cannot unlink your only login method' }, 409);
@@ -1759,7 +1746,7 @@ accountAuthRoutes.post('/auth/admin/users/:userId/delete', async (c) => {
   try {
     await deleteAccount(userId, ownerKey(userId, target.wca_id));
   } catch (error) {
-    if (error instanceof AccountOwnsOrganizationError || error instanceof AccountHasMembershipContractError) {
+    if (error instanceof AccountOwnsOrganizationError || error instanceof AccountHasMembershipContractError || error instanceof OwnerDataConflictError) {
       return c.json({ error: error.message }, 409);
     }
     if (error instanceof AppleLoginError) return appleErrorResponse(c, error);
@@ -1836,7 +1823,7 @@ accountAuthRoutes.post('/auth/account/delete', async (c) => {
   try {
     await deleteAccount(uid, ownerKey(uid, user.wca_id));
   } catch (error) {
-    if (error instanceof AccountOwnsOrganizationError || error instanceof AccountHasMembershipContractError) {
+    if (error instanceof AccountOwnsOrganizationError || error instanceof AccountHasMembershipContractError || error instanceof OwnerDataConflictError) {
       return c.json({ error: error.message }, 409);
     }
     if (error instanceof AppleLoginError) return appleErrorResponse(c, error);

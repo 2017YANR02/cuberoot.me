@@ -360,7 +360,7 @@ export interface WcaUser {
   membershipPreview?: true;
 }
 
-// NOTE: 内存缓存——token → user（永不过期，与 PHP 行为一致）
+// Cache the WCA exchange only. An old token must never follow a transferred WCA ID.
 const tokenCache = new Map<string, WcaUser>();
 
 /**
@@ -387,11 +387,11 @@ export async function authenticateUser(authHeader: string | undefined): Promise<
       // Retired UID sessions and ambiguous UID-less WCA sessions cannot survive a merge.
       if (!account || (payload.uid != null && account.id !== payload.uid)) return null;
       return {
-        wcaId: ownerKey(account?.id ?? payload.uid, account?.wca_id ?? payload.wcaId),
-        name: account?.display_name ?? payload.name ?? '',
-        uid: account?.id ?? payload.uid,
-        realWcaId: account?.wca_id ?? payload.wcaId,
-        isAdmin: account?.is_admin === true || isAdminWcaId(account?.wca_id ?? payload.wcaId),
+        wcaId: ownerKey(account.id, account.wca_id),
+        name: account.display_name ?? payload.name ?? '',
+        uid: account.id,
+        realWcaId: account.wca_id ?? undefined,
+        isAdmin: account.is_admin === true || isAdminWcaId(account.wca_id),
         ...(preview?.role === 'member' ? { membershipPreview: true as const } : {}),
       };
     }
@@ -401,7 +401,10 @@ export async function authenticateUser(authHeader: string | undefined): Promise<
 
   // NOTE: 缓存命中（WCA access_token）
   const cached = tokenCache.get(token);
-  if (cached) return cached;
+  if (cached) {
+    const account = cached.uid == null ? null : await getUserById(cached.uid);
+    return account?.wca_id === cached.wcaId ? cached : null;
+  }
 
   // NOTE: 回退：调 WCA /me API 验证（WCA access_token 2 小时过期）
   try {

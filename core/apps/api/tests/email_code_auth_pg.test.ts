@@ -1,3 +1,4 @@
+import { isAuthSocket } from './auth-fixture-host.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,7 +7,7 @@ import { issueCode, verifyCode, markCodeDelivery, loginWithIdentity, findUserByI
 import { bindEmailWithCode, issueEmailCode, loginWithEmailCode } from '../src/utils/email_code_auth.js';
 
 const enabled = process.env.EMAIL_CODE_PG_TEST === '1'
-  && process.env.DB_NAME === 'email_code_test' && process.env.DB_HOST === '127.0.0.1';
+  && process.env.DB_NAME === 'email_code_test' && (process.env.DB_HOST === '127.0.0.1' || isAuthSocket());
 const send = vi.fn<typeof fetch>();
 async function pending(target: string, purpose: 'login' | 'link' = 'login') {
   const issued = await issueCode('email', target, purpose, undefined, { deliveryStatus: 'pending' });

@@ -1,8 +1,8 @@
 /**
- * 注销账号 —— 把一个 uid 从站上抹掉。清单集中在这一个文件里,因为它是**全站唯一一处**
+ * 注销账号 —— 把一个 uid 从站上抹掉。归属列与账号迁移共用 account_ownership.ts,这是全站唯一一处
  * 需要知道「用户数据都散在哪」的代码:业务表各自按归属键(ownerKey)存,没有外键串起来,
  * 漏掉一张表 = 用户以为删干净了、其实没有。新增带归属键的表时,这两张清单必须跟着加
- * (守卫:client tests/account-delete-coverage.test.ts 扫 schema 里所有归属列都被登记)。
+ * (守卫:client tests/account_delete.test.ts 扫 schema 里所有归属列都被登记)。
  *
  * 两种处置,分界线是「这条数据是不是只属于我」:
  *   purge      私有数据(计时器备份、公式标记、关注、通知、画作、反馈…)→ 硬删,不留痕。
@@ -19,75 +19,12 @@
 import { rm } from 'node:fs/promises';
 import { timerVideoDirectory } from './timer_video_files.js';
 import { sql } from '../db/connection.js';
-import { deletedOwnerKey } from '@cuberoot/shared/account';
+import { deletedOwnerKey, ownerKey } from '@cuberoot/shared/account';
 import { removeDriveAccountFiles } from './drive_storage.js';
 import { revokeAppleIdentities, type AppleRevocationIdentity } from './apple_login.js';
 import { purgeOrphanedStickers } from './chat_stickers.js';
-
-/** 私有数据:[表, 归属列]。整行删除。 */
-export const PURGE_TABLES: readonly (readonly [string, string])[] = [
-  ['comp_follows', 'wca_id'],            // 关注的比赛
-  ['alg_case_marks', 'wca_id'],          // 公式掌握标记
-  ['alg_chain_orders', 'wca_id'],        // 公式集连拧顺序
-  ['alg_preferred_algs', 'wca_id'],      // 公式记忆主公式偏好
-  ['alg_case_srs', 'wca_id'],            // 公式记忆调度
-  ['alg_set_progress', 'wca_id'],        // 「过遍」进度(轮次 + 游标 + 折叠时刻)
-  ['alg_srs_daily', 'wca_id'],           // 每日复习计数
-  ['alg_submission_reads', 'wca_id'],    // 公式提交的已读位置
-  ['scramble_marks', 'wca_id'],          // 打乱标记
-  ['timer_sync', 'wca_id'],               // 计时器增量同步
-  ['timer_backups', 'wca_id'],           // 计时器云备份
-  ['timer_replay_shares', 'user_id'],    // 计时器复盘分享
-  ['timer_sessions', 'wca_id'],          // 计时器会话
-  ['recon_videos', 'owner_wca_id'],      // 未提交的复盘视频上传
-  ['train_results', 'user_id'],          // 训练成绩
-  ['paint_drawings', 'wca_id'],          // 画板作品(仅本人可见)
-  ['pb_records', 'owner_key'],            // CubePB 个人纪录历史
-  ['pb_profiles', 'owner_key'],           // CubePB 公开设置
-  ['notifications', 'user_key'],         // 我的收件箱
-  ['feedback', 'wca_id'],                // 反馈会话(feedback_media / feedback_messages 见下)
-  ['feedback_messages', 'wca_id'],
-  ['colpi_votes', 'voter_wca_id'],       // 术语投票
-  // 日历整套都是私人行程 —— 标题 / 地点 / 参会人比多数表更敏感,一律硬删。
-  // 先删跨事件的两张(我在别人事件里的受邀行、提醒去重记录),再删事件与日历本体。
-  ['calendar_guests', 'guest_key'],      // 我被别人邀请的那些行
-  ['calendar_reminder_log', 'user_key'], // 提醒去重记录
-  ['calendar_competitions', 'owner_key'], // Competition identities and deleted-event markers
-  ['calendar_delete_undo', 'owner_key'], // 可撤销删除的日程快照
-  ['calendar_events', 'owner_key'],      // 我的日程(删日历也会级联,这里显式兜一遍)
-  ['calendars', 'owner_key'],            // 日历本体
-  ['calendar_shares', 'owner_key'],      // 对外展示设置 + 分享 token
-  ['video_meetings', 'owner_key'],      // 私人会议安排；无身份信息的预留码保留，避免旧链接指向新会议
-  // 导入批次行。事件和日历都已在上面删掉了,但批次行不会跟着走 —— 那两列是
-  // ON DELETE SET NULL,删的是被指向的一方,批次自己留了下来,还带着导入文件名。
-  ['calendar_imports', 'owner_key'],     // 一次 .ics / .zip 导入一行(source = 原文件名)
-  ['collaborative_document_subscriptions', 'user_key'], // 我的协作文档订阅与最后查看时间
-  ['collaborative_document_members', 'user_key'], // 别人文档授予我的权限
-  ['collaborative_documents', 'owner_key'],       // 我的私有协作文档(成员随文档级联删除)
-  ['platform_idempotency_requests', 'actor_key'], // Platform 短期写入防重记录
-  ['wca_users', 'wca_id'],               // WCA OAuth 缓存(含 access_token,必须销毁)
-];
-
-/** 公开内容:作者列换墓碑键,姓名快照清空(前端按墓碑键显示「已注销用户」)。 */
-export const ANONYMIZE_TABLES: readonly { table: string; idCol: string; nameCol?: string }[] = [
-  { table: 'forum_threads', idCol: 'author_id', nameCol: 'author_name' },
-  { table: 'forum_threads', idCol: 'last_post_author_id', nameCol: 'last_post_author_name' },
-  { table: 'forum_posts', idCol: 'author_id', nameCol: 'author_name' },
-  { table: 'forum_reactions', idCol: 'author_id', nameCol: 'author_name' },
-  { table: 'forum_reports', idCol: 'reporter_id', nameCol: 'reporter_name' },
-  { table: 'comments', idCol: 'author_id', nameCol: 'author_name' },
-  { table: 'alg_submissions', idCol: 'author_id', nameCol: 'author_name' },
-  { table: 'recons', idCol: 'added_by_id', nameCol: 'added_by' },
-  { table: 'notifications', idCol: 'actor_key', nameCol: 'actor_name' },
-  { table: 'wiki_terms', idCol: 'owner_wca_id', nameCol: 'owner_name' },
-  { table: 'wiki_additions', idCol: 'owner_wca_id', nameCol: 'owner_name' },
-  { table: 'article', idCol: 'owner_wca_id', nameCol: 'owner_name' },
-  { table: 'article_image', idCol: 'owner_wca_id' },
-  { table: 'article_report', idCol: 'reporter_wca_id' },
-  { table: 'teacher_directory_entries', idCol: 'owner_key', nameCol: 'owner_name' },
-  // 我给别人文档添加成员的操作痕迹不属于被邀请人,只切断操作者身份。
-  { table: 'collaborative_document_members', idCol: 'added_by' },
-];
+import { ANONYMIZE_TABLES, OwnerDataConflictError, PURGE_TABLES } from './account_ownership.js';
+export { ANONYMIZE_TABLES, PURGE_TABLES } from './account_ownership.js';
 
 /**
  * 直接引用 app_users 的 Platform 表。注销策略由 0168 的 app_users BEFORE DELETE
@@ -151,6 +88,7 @@ export const PLATFORM_ACCOUNT_DELETE_TABLES = [
  * 新表要么进清单,要么进这里,不能两边都不在(那就是漏了)。
  */
 export const NOT_USER_OWNED: Readonly<Record<string, string>> = {
+  timer_replay_shares: '复盘分享使用数字 user_id，随 app_users 外键级联删除（0248）',
   weekly_arena_entries: '周赛报名与榜单行随账号外键级联删除，单把成绩和设备记录继续随报名级联删除（0372）',
   platform_learning_stage_preferences: '私人推荐阶段通过 user_id 外键随 app_users 级联删除（0350），不保留账号偏好',
   platform_learning_skills: '按项目保存的技术档案和忽略的课程随账号外键级联删除（0419）',
@@ -332,8 +270,12 @@ export async function deleteAccount(userId: number, key: string): Promise<void> 
   await sql.begin(async (tx) => {
     // 与教学沟通写事务共用 app_users 第一把锁。账号一旦进入删除流程,新消息、参与者
     // 与已读游标都必须先等待删除完成,不能在持有 conversation 锁后再反向等待账号行。
-    const accounts = await tx`SELECT id FROM app_users WHERE id = ${userId} FOR UPDATE`;
-    if (!accounts.length) return;
+    const [account] = await tx`SELECT id, wca_id, merged_into_user_id FROM app_users WHERE id = ${userId} FOR UPDATE`;
+    if (!account) return;
+    // A concurrent unlink/merge may have changed ownership since the confirmation.
+    if (account.merged_into_user_id != null || key !== ownerKey(userId, account.wca_id)) {
+      throw new OwnerDataConflictError('account changed; please sign in again');
+    }
 
     // Contract writes lock the same account first, so creation cannot race past deletion.
     const contracts = await tx`
@@ -372,7 +314,7 @@ export async function deleteAccount(userId: number, key: string): Promise<void> 
     driveStorageKeys = storedDriveFiles.map((row) => row.storage_key);
     driveUploads = pendingDriveUploads.map((row) => ({ id: row.id, nodeId: row.node_id }));
 
-    // 表名 / 列名走字符串插值、值一律走 $n 占位符。标识符全部来自本文件顶上那两张常量清单
+    // 表名 / 列名走字符串插值、值一律走 $n 占位符。标识符全部来自两张归属列常量清单
     // (且有测试把它们钉在 schema 上),不接受任何外部输入 —— 注入面为零。
     // 不用 postgres.js 的 ${tx(name)} 标识符 helper:同一个写法在不同上下文会被猜成标识符
     // 或值列表,而这段代码删的是删不回来的东西,不给驱动留推断空间。

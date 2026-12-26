@@ -15,7 +15,7 @@ beforeEach(() => {
   mocks.begin.mockImplementation((run) => run(mocks.tx));
   mocks.tx.mockImplementation(async (parts: TemplateStringsArray) => {
     const sql = parts.join('?');
-    if (sql.includes('SELECT id FROM app_users')) return [{ id: 42 }];
+    if (/SELECT id, wca_id(, merged_into_user_id)? FROM app_users/.test(sql)) return [{ id: 42 }];
     if (sql.includes('FROM auth_identities')) return identities;
     return [];
   });

@@ -13,6 +13,8 @@ const IDENTITY_LINK_MAX_ATTEMPTS = 5;
 export type ChoiceProvider = PendingIdentity['provider'];
 type IdentityProfile = Parameters<typeof loginWithIdentity>[2] & {
   /** Server-only paired proof; never serialized into the public pending envelope. */
+  /** Other IDs verified in this same Douyin exchange. Absent on old tickets. */
+  douyinAliases?: string[];
   wechatPhone?: { phone: string; accountUid: number | null };
 };
 type VerifiedIdentity = {
@@ -98,6 +100,39 @@ export function startIdentityChoiceCleanup(): void {
   setInterval(tick, 60_000).unref();
 }
 
+// A website, app and mini program can supply overlapping subsets of the same IDs.
+// Always lock the entire verified set in a stable order before locking accounts.
+async function lockDouyinKeys(tx: TransactionSql, keys: string[]) {
+  for (const key of [...new Set(keys)].sort()) {
+    await tx`SELECT pg_advisory_xact_lock(hashtext('identity-provider-uid'), hashtext(${'douyin:' + key}))`;
+  }
+}
+
+async function addDouyinAliases(tx: TransactionSql, uid: number, keys: string[]) {
+  for (const key of keys) {
+    const status = await addIdentity(uid, 'douyin', key, undefined, undefined, undefined, undefined, undefined, tx);
+    if (status !== 'ok') throw new IdentityChoiceError('IDENTITY_CONFLICT');
+  }
+}
+
+/** Only provider-verified values may enter here. Never match using a name, avatar or client-supplied alias. */
+export async function resolveDouyinIdentity(tx: TransactionSql, keys: string[], linkTo?: number) {
+  await lockDouyinKeys(tx, keys);
+  const run = transactionQuery(tx);
+  const owners = await Promise.all(keys.map(key => findUserByIdentity('douyin', key, run)));
+  const index = owners.findIndex(Boolean);
+  const uid = linkTo ?? owners[index]?.id;
+  if (uid == null) return;
+  if (owners.some(owner => owner && owner.id !== uid)) throw new IdentityChoiceError('IDENTITY_CONFLICT');
+  const accounts = await tx`SELECT id FROM app_users WHERE id = ${uid} AND merged_into_user_id IS NULL FOR UPDATE`;
+  if (!accounts.length) throw new IdentityChoiceError('ACCOUNT_CHANGED');
+  // An unlink or merge can finish between the first lookup and the account lock.
+  if (linkTo == null && (await findUserByIdentity('douyin', keys[index], run))?.id !== uid) {
+    throw new IdentityChoiceError('ACCOUNT_CHANGED');
+  }
+  await addDouyinAliases(tx, uid, keys.filter((_, i) => !owners[i]));
+}
+
 /** Every login provider uses this gate after verifying its own credential. */
 export async function beginIdentityLogin(identity: VerifiedIdentity, options: { transaction?: TransactionSql } = {}) {
   try {
@@ -158,6 +193,8 @@ export async function completeIdentityChoice(ticket: string, action: 'create' | 
         AND attempts < ${IDENTITY_LINK_MAX_ATTEMPTS} FOR UPDATE`;
     const pending = rows[0] as PendingRow | undefined;
     if (!pending) throw new IdentityChoiceError('INVALID_IDENTITY_TICKET');
+    const aliases = pending.provider === 'douyin' ? pending.profile.douyinAliases ?? [] : [];
+    if (pending.provider === 'douyin') await lockDouyinKeys(tx, [pending.provider_uid, ...aliases]);
     const phoneProof = pending.provider === 'wechat' ? pending.profile.wechatPhone : undefined;
     if (phoneProof) {
       if (!isValidPhone(phoneProof.phone)) throw new IdentityChoiceError('INVALID_IDENTITY_TICKET');
@@ -213,6 +250,7 @@ export async function completeIdentityChoice(ticket: string, action: 'create' | 
       if (!user || user.id !== expectedUid) throw new IdentityChoiceError('ACCOUNT_CHANGED');
       result = { user, isNew: false };
     }
+    if (aliases.length) await addDouyinAliases(tx, result.user.id, aliases);
     if (phoneProof) {
       const status = await addIdentity(result.user.id, 'phone', phoneProof.phone,
         undefined, undefined, undefined, undefined, undefined, tx);

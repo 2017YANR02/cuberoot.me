@@ -14,7 +14,10 @@ async function dispatch(request: Request, localFetch: typeof fetch): Promise<Res
   const path = url.pathname;
   const { method } = request;
   if (method === 'GET' && (['/account', '/zh/account'].includes(path) || path.startsWith('/_next/static/'))) {
-    const asset = await localFetch('http://127.0.0.1:3000' + path + (url.searchParams.get('view') === 'signin' ? '?view=signin' : ''), {
+    const workspace = process.env.AUTH_TEST_WEB_PORT === '3040';
+    const origin = workspace ? 'http://127.0.0.1:3040' : 'http://127.0.0.1:3000';
+    const pagePath = workspace && path === '/account' ? '/en/account' : path;
+    const asset = await localFetch(origin + pagePath + (url.searchParams.get('view') === 'signin' ? '?view=signin' : ''), {
       headers: { 'accept-language': path.startsWith('/zh/') ? 'zh' : 'en' }, redirect: 'error',
     });
     return new Response(asset.body, { status: asset.status, headers: { 'content-type': asset.headers.get('content-type') ?? '' } });
@@ -44,7 +47,7 @@ interface Fixture {
   users(): Promise<number[]>;
 }
 
-export async function journey(fixture: Fixture, localFetch: typeof fetch) {
+export async function journey(fixture: Fixture, localFetch: typeof fetch, continueOnDevices: (phone: string, uid: number) => Promise<void>) {
   const engine = process.argv[2] as 'chromium' | 'firefox' | 'webkit';
   const runner = { chromium, firefox, webkit }[engine];
   const browser = await runner.launch({ channel: runner === chromium && !existsSync(runner.executablePath()) ? 'chrome' : undefined });
@@ -111,6 +114,20 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch) {
     const email = 'journey@example.com';
     const code = page.locator('input[autocomplete=one-time-code]');
     const uid = () => page.evaluate(() => JSON.parse(localStorage.getItem('wca_user') ?? 'null')?.uid);
+    const reloadAccount = async (expected: number) => {
+      // The dev page and chunks can take longer to reload than a normal form action.
+      const previous = counts.get('GET /api/web-session') ?? 0;
+      const [session] = await Promise.all([
+        page.waitForResponse(r => r.url() === site + '/api/web-session' && r.request().method() === 'GET', { timeout: 30000 }),
+        page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 }),
+      ]);
+      assert.equal(session.status(), 200);
+      assert.equal((await session.json()).user.uid, expected);
+      await page.locator('.account-id-row').first().waitFor();
+      assert.equal(await uid(), expected);
+      await settled();
+      assert.equal(counts.get('GET /api/web-session'), previous + 1);
+    };
     try {
       const capture = async (view: string) => {
         metric(view + 'ReadyMs', await page.evaluate(() => performance.now()));
@@ -171,13 +188,7 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch) {
       assert.ok((await context.cookies()).some(c => c.name === 'cuberoot-web-session' && c.httpOnly));
       // Let account initialization finish before testing a normal reload.
       await settled();
-      const [restored] = await Promise.all([
-        page.waitForResponse(r => r.url() === site + '/api/web-session' && r.request().method() === 'GET'),
-        page.reload({ waitUntil: 'domcontentloaded' }),
-      ]);
-      assert.equal(restored.status(), 200);
-      await page.locator('.account-id-row').first().waitFor();
-      assert.equal(await uid(), id);
+      await reloadAccount(id);
       await logout();
       assert.ok(!(await context.cookies()).some(c => c.name === 'cuberoot-web-session'));
       step('邮箱找回密码');
@@ -245,9 +256,15 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch) {
       // One reload and three navigations to account settings. Never restore twice on mount.
       assert.equal(restores, 4);
       await settled();
+      step('网页注册后在微信确认绑定，App 再登录、交接和退出');
+      await continueOnDevices(phone, second);
+      step('微信和 App 完成操作后，再次核对原浏览器的会话');
+      await reloadAccount(second);
       assert.deepEqual(errors, []);
     } catch (error) {
       metric('emailVerifications', counts.get('POST /v1/auth/email/verify') ?? 0);
+      metric('sessionRestoresAtFailure', counts.get('GET /api/web-session') ?? 0);
+      metric('hasSessionCookie', Number((await context.cookies()).some(c => c.name === 'cuberoot-web-session')));
       for (const error of errors) console.log('ISSUE', error);
       throw error;
     }

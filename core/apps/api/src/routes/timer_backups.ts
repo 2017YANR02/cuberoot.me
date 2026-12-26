@@ -4,8 +4,8 @@ import { bodyLimit } from 'hono/body-limit';
 import type { TimerSyncEntry } from '@cuberoot/shared/timer/backup-client';
 import { decodeTimerSolve } from '@cuberoot/shared/timer/persistence';
 import { isTimerEventId } from '@cuberoot/shared/timer/types';
-import { query, withTransaction } from '../db/connection.js';
-import { requireAuth, checkRateLimit } from '../utils/recon_helpers.js';
+import { type QueryRunner, withTransaction } from '../db/connection.js';
+import { requireAuth, checkRateLimit, type WcaUser } from '../utils/recon_helpers.js';
 
 /**
  * /v1/timer/backup — per-user single-snapshot cloud backup of the solo timer DB.
@@ -34,6 +34,19 @@ const backupBodyLimit = bodyLimit({
   onError: (c) => c.json({ error: 'Payload too large (max 16MB)' }, 413),
 });
 
+// Authentication can precede a slow body upload. Recheck ownership after parsing and
+// share the account lock with other readers until the operation commits. WCA changes,
+// merge and deletion take an exclusive lock, so no write can land under a retired key.
+function withTimerOwner<T>(user: WcaUser, work: (tx: QueryRunner) => Promise<T>) {
+  return withTransaction(async tx => {
+    if (user.uid == null) return null;
+    const owners = await tx(`SELECT id FROM app_users WHERE id = ? AND merged_into_user_id IS NULL
+      AND COALESCE(wca_id, 'u' || id::text) = ? FOR SHARE`, [user.uid, user.wcaId]);
+    if (!owners.length) return null;
+    return work(tx);
+  });
+}
+
 interface BackupRow {
   blob: string;
   byte_size: number;
@@ -49,10 +62,11 @@ timerBackupsRoutes.get('/timer/backup', async (c) => {
   const cols = metaOnly
     ? 'byte_size, solve_count, updated_at'
     : 'blob, byte_size, solve_count, updated_at';
-  const rows = await query<BackupRow>(
+  const rows = await withTimerOwner(authUser, tx => tx<BackupRow>(
     `SELECT ${cols} FROM timer_backups WHERE wca_id = ?`,
     [authUser.wcaId],
-  );
+  ));
+  if (rows === null) return c.json({ error: 'Account changed' }, 409);
   if (rows.length === 0) return c.json({ exists: false });
   const r = rows[0];
   const out: Record<string, unknown> = {
@@ -87,7 +101,7 @@ timerBackupsRoutes.post('/timer/backup', backupBodyLimit, async (c) => {
     ? Math.max(0, Math.floor(body.solveCount as number))
     : 0;
   const now = Math.floor(Date.now() / 1000);
-  await query(
+  const saved = await withTimerOwner(authUser, tx => tx(
     `INSERT INTO timer_backups (wca_id, blob, byte_size, solve_count, updated_at)
      VALUES (?, ?, ?, ?, ?)
      ON CONFLICT (wca_id) DO UPDATE SET
@@ -96,7 +110,8 @@ timerBackupsRoutes.post('/timer/backup', backupBodyLimit, async (c) => {
        solve_count = EXCLUDED.solve_count,
        updated_at = EXCLUDED.updated_at`,
     [authUser.wcaId, body.blob, byteSize, solveCount, now],
-  );
+  ));
+  if (saved === null) return c.json({ error: 'Account changed' }, 409);
   return c.json({ ok: true, updatedAt: now, byteSize, solveCount });
 });
 
@@ -104,7 +119,9 @@ timerBackupsRoutes.delete('/timer/backup', async (c) => {
   c.header('Cache-Control', 'no-cache, no-store, must-revalidate');
   checkRateLimit(getIp(c));
   const authUser = await requireAuth(c);
-  await query('DELETE FROM timer_backups WHERE wca_id = ?', [authUser.wcaId]);
+  const deleted = await withTimerOwner(authUser, tx =>
+    tx('DELETE FROM timer_backups WHERE wca_id = ?', [authUser.wcaId]));
+  if (deleted === null) return c.json({ error: 'Account changed' }, 409);
   return c.json({ ok: true });
 });
 
@@ -128,7 +145,7 @@ timerBackupsRoutes.post('/timer/sync', bodyLimit({ maxSize: 4 * 1024 * 1024 }), 
       || (session.event !== undefined && !isTimerEventId(session.event))) return c.json({ error:'Invalid entry' }, 400);
     entries.push({ solve, session: { id:session.id, name:session.name, event:session.event, createdTs:session.createdTs } });
   }
-  const page = await withTransaction(async tx => {
+  const page = await withTimerOwner(user, async tx => {
     // Serialize writers before nextval so cursors cannot jump over uncommitted rows.
     await tx('SELECT pg_advisory_xact_lock(hashtextextended(?, 425))', [user.wcaId]);
     if (entries.length) await tx(`INSERT INTO timer_sync(wca_id,solve_id,entry)
@@ -146,5 +163,6 @@ timerBackupsRoutes.post('/timer/sync', bodyLimit({ maxSize: 4 * 1024 * 1024 }), 
       ORDER BY sized.revision`, [user.wcaId,body.cursor]);
     return { entries: rows.map(row => row.entry), cursor: rows.at(-1)?.revision ?? body.cursor, more: rows.length > 0 };
   });
+  if (page === null) return c.json({ error: 'Account changed' }, 409);
   return c.json(page);
 });

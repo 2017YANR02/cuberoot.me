@@ -10,7 +10,8 @@ import crypto from 'node:crypto';
 import { decideCredentialClaim, decideCredentialRemoval } from '@app-foundation/account-policy';
 import { generateNumericCode, constantTimeEqualHex, remainingCooldownMs } from '@app-foundation/verification';
 import type { TransactionSql } from 'postgres';
-import type { AccountBasicProfile, AccountGender } from '@cuberoot/shared/account';
+import { moveOwnerKey } from './account_ownership.js';
+import { ownerKey, type AccountBasicProfile, type AccountGender } from '@cuberoot/shared/account';
 import type { AvatarSource, ClawdAvatarPresetId } from '@cuberoot/shared/account-avatar';
 import type { WebSessionUser } from '@cuberoot/shared/auth/web-session';
 import { isAdminWcaId } from '@cuberoot/shared/admin';
@@ -644,33 +645,12 @@ export async function addIdentity(
     currentSlot: owner?.id === userId ? 'same-candidate' : 'empty',
   });
   if (ownerDecision === 'owner-conflict') return 'conflict';
-  if (ownerDecision === 'already-bound') {
+  // A deliberate re-link may recover rows saved under this UID before a legacy
+  // WCA binding. Ordinary logins never migrate records or depend on this step.
+  const refreshWca = provider === 'wca' && ownerDecision === 'already-bound' && !!verifiedDisplayName;
+  if (ownerDecision === 'already-bound' && !refreshWca) {
     if (appleCredential) {
       await begin((tx) => updateAppleIdentityCredential(tx, userId, providerUid, appleCredential));
-    }
-    // 幂等重绑也要刷新 WCA 官方姓名,不能让旧自定义名继续留在实名账号上。
-    if (provider === 'wca' && verifiedDisplayName) {
-      await run(
-        `UPDATE app_users SET
-           wca_id = ?,
-           display_name = ?,
-           avatar_url = CASE WHEN avatar_source = 'auto' THEN ? ELSE avatar_url END,
-           region_code = CASE WHEN country_iso2 IS DISTINCT FROM ? THEN NULL ELSE region_code END,
-           city_name = CASE WHEN country_iso2 IS DISTINCT FROM ? THEN NULL ELSE city_name END,
-           country_iso2 = ?,
-           gender = COALESCE(?, gender)
-         WHERE id = ?`,
-        [
-          wcaMirror ?? providerUid,
-          verifiedDisplayName,
-          verifiedAvatarUrl ?? null,
-          verifiedCountryIso2 ?? null,
-          verifiedCountryIso2 ?? null,
-          verifiedCountryIso2 ?? null,
-          wcaBasic.gender ?? null,
-          userId,
-        ],
-      );
     }
     return 'ok';
   }
@@ -681,12 +661,17 @@ export async function addIdentity(
         const accounts = await tx`SELECT id FROM app_users WHERE id = ${userId} AND merged_into_user_id IS NULL FOR UPDATE`;
         if (!accounts.length) throw new Error('Account changed; sign in again');
       }
-      // 单账号仅允许一个 WCA(app_users 只有一列 wca_id 镜像)。先占镜像列:已有非空
-      // wca_id 时 0 行受影响 → 冲突,不插入孤儿身份(否则镜像与 auth_identities 失同步)。
+      // Only a verified re-link can refresh the exact same WCA ID. Recheck the
+      // underlying identity while holding the account lock in case of an unlink.
       if (provider === 'wca') {
+        const wcaId = wcaMirror ?? providerUid;
+        if (refreshWca) {
+          await tx`SELECT id FROM app_users WHERE id = ${userId} FOR UPDATE`;
+          if ((await findUserByIdentity(provider, providerUid, transactionQuery(tx)))?.id !== userId) return 'conflict';
+        }
         const upd = await tx`
           UPDATE app_users SET
-            wca_id = ${wcaMirror ?? providerUid},
+            wca_id = ${wcaId},
             display_name = ${verifiedDisplayName ?? ''},
             avatar_url = CASE
               WHEN avatar_source = 'auto' THEN ${verifiedAvatarUrl ?? null}
@@ -702,8 +687,11 @@ export async function addIdentity(
             END,
             country_iso2 = ${verifiedCountryIso2 ?? null},
             gender = COALESCE(${wcaBasic.gender ?? null}, gender)
-          WHERE id = ${userId} AND wca_id IS NULL`;
+          WHERE id = ${userId} AND merged_into_user_id IS NULL
+            AND (wca_id IS NULL OR (${refreshWca} AND wca_id = ${wcaId}))`;
         if (upd.count === 0) return 'conflict';
+        await moveOwnerKey(transactionQuery(tx), ownerKey(userId, null), wcaId);
+        if (refreshWca) return 'ok';
       }
       // 单账号仅允许一个邮箱 / 一个手机号。这只是先行检查,好给出准确文案;真正的保证是
       // 0078 / 0103 的偏唯一索引 —— 并发双绑会绕过这里,由索引在 catch 里兜住。
@@ -790,36 +778,6 @@ export async function replaceCredentialIdentity(
   }
 }
 
-/**
- * Provider upgrades its stable subject (for example Douyin OpenID -> UnionID).
- * The account never temporarily loses its only sign-in method, and a raced owner is never merged silently.
- */
-export async function migrateIdentityProviderUid(
-  userId: number,
-  provider: Provider,
-  oldUid: string,
-  newUid: string,
-): Promise<'ok' | 'conflict' | 'none'> {
-  if (oldUid === newUid) return 'ok';
-  return sql.begin(async (tx) => {
-    for (const uid of [oldUid, newUid].sort()) {
-      await tx`SELECT pg_advisory_xact_lock(hashtext('identity-provider-uid'), hashtext(${`${provider}:${uid}`}))`;
-    }
-    const rows = await tx`SELECT id, user_id, provider_uid FROM auth_identities
-      WHERE provider = ${provider} AND provider_uid IN (${oldUid}, ${newUid}) FOR UPDATE`;
-    const oldRow = rows.find((row) => String(row.provider_uid) === oldUid);
-    const newRow = rows.find((row) => String(row.provider_uid) === newUid);
-    if (!oldRow || Number(oldRow.user_id) !== userId) return 'none';
-    if (newRow && Number(newRow.user_id) !== userId) return 'conflict';
-    if (newRow) {
-      await tx`DELETE FROM auth_identities WHERE id = ${oldRow.id}`;
-    } else {
-      await tx`UPDATE auth_identities SET provider_uid = ${newUid}, verified_at = NOW() WHERE id = ${oldRow.id}`;
-    }
-    return 'ok';
-  });
-}
-
 export interface IdentityRow {
   provider: string;
   providerUid: string;
@@ -846,7 +804,9 @@ export async function removeIdentity(
   // 否则两个并发解绑各读到同一份 [email,phone] 各删一条 → 账号被删空、永久失联(TOCTOU)。
   return sql.begin(async (tx) => {
     // Match merge/deletion and renewal-contract writes: account before identity/contract locks.
-    await tx`SELECT id FROM app_users WHERE id = ${userId} FOR UPDATE`;
+    const [account] = await tx`SELECT id, wca_id FROM app_users
+      WHERE id = ${userId} AND merged_into_user_id IS NULL FOR UPDATE`;
+    if (!account) return 'not_found';
     const rows = await tx`
       SELECT provider, provider_uid, apple_refresh_token_encrypted, apple_token_key_version
       FROM auth_identities WHERE user_id = ${userId} FOR UPDATE`;
@@ -869,7 +829,8 @@ export async function removeIdentity(
       const wcaLeft = all.some(
         (r) => r.provider === 'wca' && !toRemove.some((t) => t.provider_uid === r.provider_uid),
       );
-      if (!wcaLeft) {
+      if (!wcaLeft && account.wca_id) {
+        await moveOwnerKey(transactionQuery(tx), account.wca_id, ownerKey(userId, null));
         await tx`
           UPDATE app_users SET
             wca_id = NULL,

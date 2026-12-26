@@ -1,14 +1,17 @@
 // Run from core/. Only whitelisted, non-secret process settings reach the test workers.
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { startCluster } from './auth-pg.mts';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
+import type { Result } from './auth-matrix.mts';
 
 const tests = (names: string) => names.split(' ').map(name => 'tests/' + name + '.test.ts');
 const suites: Record<string, [string, string[]]> = {
   '网站表单、水合、回调和会话交接': ['packages/client', tests([
-    'account-session-render auth-hydration auth-render-imports auth-store-quota auth_request_recovery identity_choice_ui',
+    'account_delete account-session-render auth-hydration auth-render-imports auth-store-quota auth_request_recovery identity_choice_ui',
     'web-session web-session-server chat-account-settings wca_link_onboarding apple_auth apple_login_ui google_calendar_auth',
     'auth_next_redirect safe_next auth_callback_canonical_session apple_auth_callback account_link_safety_ui wca_identity_callback',
     'mobile_auth_handoff mobile_embed_auth miniprogram_auth_handoff miniprogram_auth_hydration miniprogram_auth_retry timer-miniprogram-session social_auth social_auth_return',
@@ -16,6 +19,8 @@ const suites: Record<string, [string, string[]]> = {
   '认证 API 与第三方协议': ['apps/api', tests([
     'browser-access account_password_reset phone_code_auth identity_choice_routes wca_identity_choice_auth apple_auth_routes',
     'email_transport web_session_ticket auth_web_session_wire_contract wechat_miniprogram douyin_miniprogram social_login_douyin',
+    'social_link_routes douyin_allied_id account_wca_profile admin_account_delete',
+    'account_apple_atomic account_apple_revocation account_identity_errors apple_login account-delete-membership app_user_auth',
   ].join(' '))],
   '五端 App 共享表单与会话': ['packages/app-ui', [
     'src/auth/InstalledSignIn.test.tsx', 'src/auth/use-installed-auth.test.tsx',
@@ -30,25 +35,35 @@ const suites: Record<string, [string, string[]]> = {
     ].join(' '))],
 };
 const targets = {
+  matrix: '注册、绑定、换端及账号生命周期',
+  random: '多设备随机连续操作',
   'device-check': '设备入口自测（本机 WebKit）',
   device: '局域网设备浏览器（待人工确认设备型号）',
   installed: 'App 共享客户端与网页会话交接',
   wechat: '微信小程序与手机号授权模拟',
-  douyin: '抖音小程序与平台授权模拟',
+  douyin: '抖音小程序授权模块模拟（不代表发布包有入口）',
   chromium: 'Chromium', webkit: 'WebKit', firefox: 'Firefox',
   safari: 'macOS Safari 共享登录表单',
   'mac-app': 'macOS Tauri 测试窗口与系统钥匙串',
 };
 const args = process.argv.slice(2);
-const options = ['quick', 'web', 'native', 'mac', ...Object.keys(targets)];
-if (args.includes('--help') || args.length > 1 || (args.length && !options.includes(args[0]))) {
+const options = ['quick', 'web', 'native', 'mac', 'postgres', ...Object.keys(targets)];
+const extraValid = args[0] === 'matrix' ? args.length === 2 && /^[a-z0-9-]+$/.test(args[1])
+  : args[0] === 'random' && args.length <= 3 && /^\d{1,10}$/.test(args[1]) && Number(args[1]) <= 0xffffffff
+    && (args.length < 3 || (/^[1-9]\d{0,2}$/.test(args[2]) && Number(args[2]) <= 500));
+if (args.includes('--help') || (args.length > 1 && !extraValid) || (args.length && !options.includes(args[0]))) {
+  console.log('单条复现用 pnpm test:auth matrix <场景 ID> 或 pnpm test:auth random <种子> [1-500 步]');
   console.log('pnpm test:auth [' + options.join('|') + ']\n默认运行跨平台回归。mac 单独启动 Safari 和桌面测试窗口，device 单独启动局域网测试。quick 只跑 Vitest。集成测试依赖 initdb 和 pg_ctl。网页依赖本地 Next 3000 端口和 Playwright 浏览器。');
   process.exit(args.includes('--help') ? 0 : 2);
 }
 const mode = args[0];
+// Optionally read only the rendered account pages and chunks from an already
+// running isolated Next workspace. Do not start or stop the workspace itself.
+const workspacePages = process.env.AUTH_TEST_WEB_PORT === '3040';
 const env = {
   PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, LANG: 'C', LC_ALL: 'C',
   PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH, CI: 'true', NODE_ENV: 'test' as const,
+  AUTH_TEST_WEB_PORT: workspacePages ? '3040' : '3000',
 };
 const root = resolve('../.local-data/auth-check');
 const scratch = resolve('../.tmp/scratch');
@@ -65,7 +80,7 @@ const unverified = [
 ];
 interface Row {
   name: string; passed: boolean; durationMs: number; detail: string;
-  cases?: number; steps?: string[]; metrics?: Record<string, number>; issues?: string[];
+  cases?: number; steps?: string[]; metrics?: Record<string, number>; issues?: string[]; scenarios?: Result[];
 }
 const rows: Row[] = [];
 function record(row: Row) {
@@ -73,13 +88,13 @@ function record(row: Row) {
   if (!row.passed) process.exitCode = 1;
   console.log(row.passed ? '通过' : '失败', row.name, row.detail);
 }
-function unit(name: string, cwd: string, files: string[]) {
+function unit(name: string, cwd: string, files: string[], overrides: Record<string,string> = {}) {
   const start = Date.now();
   const output = join(temp, 'vitest.json');
   // Each suite uses the version installed in its own workspace, including on Windows.
   const manifest = createRequire(resolve(cwd, 'package.json')).resolve('vitest/package.json');
   const run = spawnSync(process.execPath, [join(dirname(manifest), 'vitest.mjs'), 'run', ...files, '--reporter=json', '--outputFile=' + output], {
-    cwd, env, encoding: 'utf8', timeout: 150000, maxBuffer: 8 * 1024 * 1024,
+    cwd, env: { ...env, ...overrides }, encoding: 'utf8', timeout: 150000, maxBuffer: 8 * 1024 * 1024,
   });
   if (!existsSync(output)) {
     record({ name, passed: false, durationMs: Date.now() - start, detail: '未生成 Vitest 结果，请检查 ' + cwd + ' 的依赖' });
@@ -88,11 +103,32 @@ function unit(name: string, cwd: string, files: string[]) {
   const data = JSON.parse(readFileSync(output, 'utf8'));
   rmSync(output);
   const failures = data.testResults.flatMap((suite: { name: string; status: string; assertionResults: {status: string; fullName: string}[] }) =>
-    suite.status !== 'passed' ? [suite.name.split(cwd + '/').pop(), ...suite.assertionResults.filter(t => t.status === 'failed').map(t => t.fullName)] : []);
+    suite.status !== 'passed' || suite.assertionResults.some(t => t.status !== 'passed')
+      ? [suite.name.split(cwd + '/').pop(), ...suite.assertionResults.filter(t => t.status !== 'passed').map(t => t.fullName)] : []);
   const passed = run.status === 0 && data.numPassedTests > 0 && data.numPassedTests === data.numTotalTests
     && files.every(file => data.testResults.some((result: { name: string }) => result.name.endsWith('/' + file)));
   record({ name, passed, durationMs: Date.now() - start, cases: data.numPassedTests, issues: failures,
     detail: data.numPassedTests + '/' + data.numTotalTests + ' 项通过' + (passed ? '' : '，请检查失败、跳过或缺失的测试 ' + failures.join('，')) });
+}
+
+function databaseSuites() {
+  const cluster = startCluster();
+  try {
+    for (const [test, flag, title] of [
+      ['email_code_auth_pg', 'EMAIL_CODE_PG_TEST', '邮件投递和核销'],
+      ['identity_choice_pg', 'IDENTITY_CHOICE_PG_TEST', '身份确认与事务'],
+      ['account_merge', 'DESKPET_TEST_PG', '合并事务与桌宠归属'],
+      ['timer_sync_pg', 'TIMER_SYNC_PG_TEST', '计时同步与归属切换'],
+    ]) {
+      const database = test.replace('_auth_pg', '').replace('_pg', '') + '_test';
+      execFileSync('createdb', ['-h', cluster.data, '-p', '5432', '-U', 'auth_fixture', database], { env });
+      unit('PostgreSQL ' + title, 'apps/api', tests(test), {
+        DB_HOST: cluster.data, DB_PORT: '5432', DB_USER: 'auth_fixture', DB_NAME: database,
+        AUTH_ISOLATED_PG: '1', [flag]: '1', AUTH_CODE_PEPPER: randomBytes(32).toString('hex'),
+        JWT_SECRET: randomBytes(32).toString('hex'), RESEND_API_KEY: 'fixture', MAIL_FROM: 'Test <test@example.invalid>',
+      });
+    }
+  } finally { cluster.cleanup(); }
 }
 
 function journey(target: string, name: string) {
@@ -112,7 +148,8 @@ function journey(target: string, name: string) {
       }
     }
   }
-  const run = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/auth-journey.mts', target], {
+  const matrix = target === 'matrix' || target === 'random';
+  const run = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/auth-journey.mts', target, ...args.slice(1)], {
     stdio: ['ignore', 'pipe', target === 'device' ? 'inherit' : 'pipe'],
     env: { ...env, AUTH_DEVICE_IP: process.env.AUTH_DEVICE_IP, TSX_TSCONFIG_PATH: resolve('packages/client/tsconfig.json'), AUTH_REPORT: report }, encoding: 'utf8', timeout: 150000,
   });
@@ -125,6 +162,18 @@ function journey(target: string, name: string) {
   const issues = lines.filter(l => l.startsWith('ISSUE ')).map(l => l.slice(6));
   const location = run.stderr?.match(/(?:auth-journey|auth-native|auth-check-fixture)\.[mt]+s:\d+:\d+/);
   if (location) issues.push(location[0]);
+  if (matrix) {
+    const scenarios: Result[] = lines.filter(l => l.startsWith('SCENARIO ')).map(l => JSON.parse(l.slice(9)));
+    const failures = scenarios.filter(s => s.issue);
+    const complete = scenarios.length > 0 && scenarios.length === metrics.scenarios && failures.length === metrics.failures;
+    const passed = run.status === 0 && complete && !failures.length;
+    const detail = complete ? (scenarios.length - failures.length) + '/' + scenarios.length + ' 条场景通过'
+      : '未得到完整报告，请检查场景 ID、PostgreSQL 和测试依赖';
+    record({ name, passed, durationMs: Date.now() - start, detail, metrics, issues, scenarios });
+    for (const failed of failures) console.error(failed.replay, failed.steps.at(-1), failed.issue);
+    if (!complete) console.error(run.error?.name ?? 'worker stopped', ...issues);
+    return;
+  }
   const passed = run.status === 0;
   const reason = target === 'device' ? '未收到设备有效结果或测试失败' : /initdb|pg_ctl/.test(run.stderr) ? '请检查本机 PostgreSQL 工具'
     : /executable doesn't exist|browserType.launch/i.test(run.stderr) ? '请安装 Playwright 浏览器'
@@ -142,7 +191,8 @@ function journey(target: string, name: string) {
 let next: ChildProcess | undefined;
 async function webStatus() {
   try {
-    const response = await fetch('http://127.0.0.1:3000/account', { redirect: 'manual', signal: AbortSignal.timeout(45000) });
+    const response = await fetch(workspacePages ? 'http://127.0.0.1:3040/en/account' : 'http://127.0.0.1:3000/account',
+      { redirect: 'manual', signal: AbortSignal.timeout(45000) });
     await response.body?.cancel();
     return response.status;
   } catch (err) {
@@ -151,7 +201,7 @@ async function webStatus() {
 }
 async function prepareWeb() {
   const status = await webStatus();
-  if (status !== 0) return status;
+  if (workspacePages || status !== 0) return status;
   next = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '-H', '127.0.0.1', '-p', '3000'], {
     cwd: 'packages/client', stdio: 'ignore', env: { ...env, NODE_ENV: 'development', NEXT_TELEMETRY_DISABLED: '1' },
   });
@@ -166,9 +216,14 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => 
 try {
   let status: number | undefined;
   if (!mode || mode === 'quick') for (const [name, [cwd, files]] of Object.entries(suites)) unit(name, cwd, files);
+  if (!mode || mode === 'postgres') {
+    try { databaseSuites(); }
+    catch { record({ name:'PostgreSQL', passed:false, durationMs:0, detail:'请检查 initdb、pg_ctl 和 createdb' }); }
+  }
   for (const [target, name] of Object.entries(targets)) {
     const web = ['chromium', 'webkit', 'firefox'].includes(target);
-    const group = target === 'safari' || target === 'mac-app' ? 'mac' : target.startsWith('device') ? target : web ? 'web' : 'native';
+    const group = target === 'safari' || target === 'mac-app' ? 'mac'
+      : target.startsWith('device') || target === 'matrix' || target === 'random' ? target : web ? 'web' : 'native';
     if (mode ? mode !== target && mode !== group : group === 'mac' || target === 'device') continue;
     if (web) {
       status ??= await prepareWeb();
@@ -184,16 +239,28 @@ try {
   rmSync(temp, { recursive: true, force: true });
 }
 if (!rows.some(r => r.name === targets['mac-app'] && r.passed)) unverified.push('macOS 钥匙串中的桌面会话读写');
-const data = { mode: mode ?? 'all', passed: rows.length > 0 && rows.every(r => r.passed), rows, unverified };
+const data = { mode: mode ?? 'all', pageServerPort: env.AUTH_TEST_WEB_PORT, passed: rows.length > 0 && rows.every(r => r.passed), rows, unverified };
+const scenarios = rows.flatMap(r => r.scenarios ?? []);
 if (!data.passed) process.exitCode = 1;
 writeFileSync(join(report, 'report.json'), JSON.stringify(data, null, 2) + '\n');
+const failures = scenarios.filter(s => s.issue);
 const md = [
   '# 注册登录自动化测试', '', '本轮范围 ' + data.mode + '，' + rows.filter(r => r.passed).length + '/' + rows.length + ' 组通过。',
+  ...(failures.length ? [
+    '', '## 需排查的场景', '',
+    ...failures.map(s => '- **' + s.title + '**  ' + s.issue + '。' + s.steps.at(-1) + '。复跑 \`' + s.replay + '\`'),
+  ] : []),
   '', '| 测试范围 | 结果 | 说明 |', '|---|---|---|',
   ...rows.map(r => '| ' + r.name + ' | ' + (r.passed ? '通过' : '失败') + ' | ' + r.detail.replaceAll('|', '\\|') + ' |'),
-  '', '网页耗时来自本地开发站。小程序使用模拟授权。仅 mac-app 组使用独立的系统钥匙串条目，其余组不读写系统凭据。',
+  '', '网页耗时来自本地开发站 ' + data.pageServerPort + ' 端口。小程序使用模拟授权。仅 mac-app 组使用独立的系统钥匙串条目，其余组不读写系统凭据。',
   ...rows.filter(r => r.steps?.length).map(r => '\n**' + r.name + '** ' + r.steps!.join(' → ')
     + (r.issues?.length ? '。' + r.issues.join('，') : '')),
+  ...(scenarios.length ? [
+    '', '## 隔离环境场景', '', '外部授权和送达为模拟。组合按身份方式计数，各发行包与系统授权需另验。完整步骤见 report.json。',
+    ...(scenarios.some(s => !s.issue) ? ['', '| 场景 | 结果 | 本地复跑 |', '|---|---|---|'] : []),
+    ...scenarios.filter(s => !s.issue).map(s => '| ' + s.title + ' | ' + '通过'
+      + ' | `' + s.replay + '` |'),
+  ] : []),
   '', '## 未验证', '', ...unverified.map(item => '- ' + item),
   '', '## 登录页截图', '', ...['chromium','webkit','firefox'].flatMap(engine => ['desktop','phone'].map(view => engine + '-' + view + '.png'))
     .filter(file => existsSync(join(report, file))).map(file => '- [' + file + '](' + file + ')'),

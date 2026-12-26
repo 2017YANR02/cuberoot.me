@@ -152,7 +152,7 @@ describe('teaching conversations schema and repository contract', () => {
 
   it('clears live account references before deletion while retaining conversation snapshots', async () => {
     const accountDelete = await read('../src/utils/account_delete.ts');
-    const actorLock = accountDelete.indexOf('SELECT id FROM app_users WHERE id = ${userId} FOR UPDATE');
+    const actorLock = accountDelete.indexOf('SELECT id, wca_id, merged_into_user_id FROM app_users WHERE id = ${userId} FOR UPDATE');
     const creator = accountDelete.indexOf('UPDATE teaching_conversations');
     const author = accountDelete.indexOf('UPDATE teaching_conversation_messages');
     const participant = accountDelete.indexOf('UPDATE teaching_conversation_participants');
