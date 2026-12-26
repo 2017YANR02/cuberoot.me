@@ -316,7 +316,14 @@ function ScreenContent(props: Props) {
   const route = (path: string, method: string) => {
     const url = new URL(path, 'https://cuberoot.me');
     for (const key of ['scope', 'sets', 'cases', 'draw']) if (query.has(key)) url.searchParams.set(key, query.get(key)!);
-    url.searchParams.set('mode', method === 'memo' ? 'memo' : 'recap');
+    const all = path === entry?.runPath && (query.get('pool') === 'all' || query.get('randomPair') === '1');
+    if (all) {
+      if (entry?.randomPairPath) url.searchParams.set('randomPair', '1');
+      else url.searchParams.set('pool', 'all');
+    }
+    const draw = (mode === 'memo' ? query.get('draw') : query.get('mode')) === 'train' ? 'train' : 'recap';
+    if (method === 'memo') url.searchParams.set('draw', draw);
+    url.searchParams.set('mode', method === 'memo' ? 'memo' : all ? 'train' : draw);
     if (entry?.set === 'lsll' && path === entry.selectPath) {
       const params = new URLSearchParams({ training: path });
       for (const [key, value] of url.searchParams) params.set('train.' + key, value);
@@ -365,7 +372,7 @@ function ScreenContent(props: Props) {
                 q.set('mode', next === 'memo' ? 'memo' : q.get('draw') || 'recap');
                 setQuery(q);
               } else if (next === 'recognize' && entry.recognizePath) tools(entry.recognizePath);
-              else if (entry.runPath) route(entry.runPath, next);
+              else if (entry.runPath) route(picking && select ? select : entry.runPath, next);
             }} />}
           {entry?.set === 'lsll' ? <CompactSelect align="center" variant="plain" dataNoTimer disabled={locked}
             ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)} label={randomLsll ? tr({zh:'随机',en:'Random'}) : rounds ? tr({zh:'分轮',en:'Rounds'}) : tr({zh:'选定',en:'Selected'})}
@@ -390,7 +397,7 @@ function ScreenContent(props: Props) {
             aria-label={tr({ zh: '选定情况', en: 'Selected cases' }) + ' (' + count + ')'}>{tr({ zh: '选定', en: 'Cases' })}</button>}
         </TrainerToolbar>
         <div className="timer-training-workspace__content">
-          {recognize ? <RecognizeTrainer algSetId={target.params.algSetId} guideHref={target.params.algSetId === 'sq1-shape' ? '/sq1/cs/name' : undefined} />
+          {recognize ? <RecognizeTrainer algSetId={target.params.algSetId} />
             : lsll ? <LsllSelection installed group={target.params.group} /> : picking ? <TrainerSetClient />
             : <StandardTrainer active={active && !blocked} getSettings={() => props.settings} updateSettings={props.updateSettings}
               inviteHref={'https://cuberoot.me/timer?' + encodeTimerPracticeSearch(invite)}

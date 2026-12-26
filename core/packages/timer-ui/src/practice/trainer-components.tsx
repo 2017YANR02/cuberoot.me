@@ -165,7 +165,8 @@ export function SolveCard({
 }) {
   // case 名不摆出来:训练时它就是答案的一半,而且卡片本体是「图 + 打乱」,名字只是重复。
   // 要看是哪个 case 就点图(详情弹窗 / 详情页),名字进图的 aria-label / title。
-  const name = c ? primaryCaseName(puzzle, set, c) : null;
+  const sourceSet = c?.srcSet ?? set;
+  const name = c ? primaryCaseName(puzzle, sourceSet, c) : null;
   return (
     <div className="trainer-solve-card">
       {/* 打乱排在图下方 —— 与主屏 / 记忆模式同序。head / body 两段是给 .trainer-run
@@ -193,7 +194,7 @@ export function SolveCard({
                 >
                   <CaseThumb
                     puzzle={puzzle}
-                    set={set}
+                    set={sourceSet}
                     sticker={c.sticker}
                     alg={c.algs.flat()[0]?.alg ?? c.standard ?? ''}
                     // 图从「实际打乱」渲染(含 pre/post-AUF),而非 case 规范 setup —— 否则
@@ -256,7 +257,7 @@ export function StatsList({
               {c && bottom ? <DoubleZbllThumb top={c} bottom={bottom} scramble={s.scramble} size={40} compact /> : c && (
                 <CaseThumb
                   puzzle={puzzle}
-                  set={set}
+                  set={c.srcSet ?? set}
                   sticker={c.sticker}
                   alg={c.algs.flat()[0]?.alg ?? c.standard ?? ''}
                   setup={s.scramble || c.setup}
@@ -423,7 +424,7 @@ export function HistoryList({
               {c && bottom ? <DoubleZbllThumb top={c} bottom={bottom} scramble={e.scramble} size={40} compact /> : c ? (
                 <CaseThumb
                   puzzle={puzzle}
-                  set={set}
+                  set={c.srcSet ?? set}
                   sticker={c.sticker}
                   alg={alg}
                   // 图从该条的实际打乱渲染(含 pre/post-AUF),否则与回看时主屏那张对不上

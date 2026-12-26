@@ -29,6 +29,14 @@ describe('Installed practice navigation', () => {
       }
     }
     for (const event of TIMER_EVENT_PICKER_ITEMS) for (const entry of timerPracticeContents(event.id)) {
+      if (entry.fullPoolPath) {
+        const random = route(entry.fullPoolPath)!;
+        expect(random.mode).toBe('local');
+        const decoded = route('/timer?' + encodeTimerPracticeSearch(random.params))!;
+        expect(decoded.params.get('train.pool')).toBe('all');
+        expect(selectedTimerPracticeContent(timerPracticeContents(event.id), event.id, null,
+          decoded.target, decoded.params.get('train.sets'))?.id).toBe(entry.id);
+      }
       for (const path of [entry.selectPath, entry.runPath, entry.recognizePath]) {
         if (!path) continue;
         if (path === '/alg/lsll') expect(route(path)).toBeNull();

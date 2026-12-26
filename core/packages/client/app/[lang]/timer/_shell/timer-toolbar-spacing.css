@@ -24,7 +24,10 @@
   }
 }
 @media (max-width: 767px) {
-  .timer-training-workspace__toolbar:not(:has(.timer-training-workspace__settings)) .timer-training-workspace__navigation { display: flex; }
+  .timer-training-workspace__toolbar:not(:has(.timer-training-workspace__settings)) .timer-training-workspace__navigation {
+    display: flex;
+    flex-wrap: wrap;
+  }
   .timer-training-workspace__toolbar:not(:has(.timer-training-workspace__settings)) { justify-content: flex-start; }
   .timer-training-workspace__navigation { flex: 1; }
 }

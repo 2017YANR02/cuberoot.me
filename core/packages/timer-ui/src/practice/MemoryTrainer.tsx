@@ -25,6 +25,7 @@ import { CaseThumb } from './PracticeHost';
 import { CaseMarkBar, CaseThumbAction } from './trainer-components';
 import { caseKey, findCaseByKey } from '@cuberoot/shared/practice/trainer-case-key';
 import { generateScramble, purifyScramble, type ScrambleKind } from './trainer-scramble';
+import { validateStoredAlgCase } from './alg_validation';
 import { useTrainerStore } from './trainer-store';
 import { referenceChain, type Chain } from './lsll/chain';
 import { FaceletsCube } from '../FaceletsCube';
@@ -132,7 +133,7 @@ export default function MemoryTrainer({
     setTally(emptyTally());
     setUndo(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [poolSig, newLimit, sessionLimit, fillExtra, reviewSingleCase]);
+  }, [puzzle, set, poolSig, newLimit, sessionLimit, fillExtra, reviewSingleCase]);
   const active = usePracticeActive();
   useEffect(() => { rebuild(); }, [rebuild]);
 
@@ -231,13 +232,23 @@ export default function MemoryTrainer({
       alternativeSolutions,
     });
     const s = gen();
+    let stale = false;
+    // An alternative can solve a partial goal without producing the same
+    // starting state in reverse. Check the actual answer before showing it.
+    if (puzzle !== '3x3' && alternativeSolutions.length && primary && s !== c.setup) {
+      setScramble(c.setup);
+      void validateStoredAlgCase(s, primary.alg, c.sticker, puzzle, preferenceSet,
+        { fixedOrientation: puzzle === '2x2' || puzzle === '4x4' || puzzle === '5x5' || puzzle === '6x6' })
+        .then(result => { if (!stale && result.ok) setScramble(s); })
+        .catch(() => { /* Keep the verified reference setup. */ });
+      return () => { stale = true; };
+    }
     setScramble(s);
     if (s) return;
     // 虚拟集(LSLL):打乱是现算的,这张卡还没解出来 —— 解完(setup / 公式已写回 case)再补上
-    let stale = false;
     void resolveCase(c).then(() => { if (!stale) setScramble(gen()); });
     return () => { stale = true; };
-  }, [alternativeSolutions, c, puzzle, scrambleKind, resolveCase, reload]);
+  }, [alternativeSolutions, c, pos, primary, preferenceSet, puzzle, scrambleKind, resolveCase, reload]);
 
   const shownScramble = pureScramble ? purifyScramble(puzzle, scramble) : scramble;
   const previews = useMemo(() => previewIntervals(rec, Date.now()), [rec]);

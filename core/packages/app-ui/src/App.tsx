@@ -6169,7 +6169,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
             destination={practice} language={language} active={view === 'timer'} settings={store!.settings}
             owner={String(auth.session?.user.uid ?? 'guest')} token={auth.session?.token}
             facelets={smartCube.phase === 'connected' ? smartCube.facelets : null} orientation={store!.settings.preScrT}
-            entries={practiceEntries} entry={selectedTimerPracticeContent(practiceEntries, practiceEvent, null, practice.target)}
+            entries={practiceEntries} entry={selectedTimerPracticeContent(practiceEntries, practiceEvent, null, practice.target, practice.params.get('train.sets'))}
             nativeMenu={host.nativeTimerEventMenu} back={practiceBack} running={practiceRunning}
             device={smartCubeDeviceCenter}
             externalTimer={{

@@ -1,7 +1,10 @@
 // Ported from packages/client-vite/src/utils/trainerScramble.ts
 import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
+import { invertSq1Alg } from '@cuberoot/shared/sq1-notation';
+import { invert as invertSkewb } from '@cuberoot/shared/skewb-notation';
 import { invertAlg as inverseAlg } from '@cuberoot/shared/alg-transform';
 import { flattenAlg, mergeAdjacentMoves } from '@cuberoot/shared/alg-notation';
+import { normalizeLowcubesMegaminxAlg } from './alg_normalize';
 import { equivalentPyraScramble } from './pyraminx-solver';
 import { allowedPostAuf, oriCornersOnly, type OrientationSel } from './alg_ll_orientation';
 import { tr } from './messages';
@@ -279,6 +282,14 @@ export function trainerSetScrambleFeatures(
   return NO_SET_SCRAMBLE_FEATURES;
 }
 
+function inverseSolution(puzzle: AlgPuzzle | undefined, solution: string): string {
+  if (puzzle === 'megaminx') return inverseAlg(normalizeLowcubesMegaminxAlg(solution));
+  if (puzzle === 'sq1') return invertSq1Alg(solution);
+  if (puzzle === 'skewb') return invertSkewb(solution);
+  if (puzzle === 'fto') return invertFtoEifAlgorithm(solution);
+  return inverseAlg(solution);
+}
+
 /** 选定类型下的打乱本体(没有就 null —— 调用方退回 `inv`) */
 function baseForKind(c: AlgCase, kind: ScrambleKind, puzzle?: AlgPuzzle): string | null {
   if (kind === 'coep') return c.meta?.coep?.scramble ?? null;
@@ -289,7 +300,7 @@ function baseForKind(c: AlgCase, kind: ScrambleKind, puzzle?: AlgPuzzle): string
   const baseAlg = c.algs.flat()[0]?.alg ?? c.standard ?? '';
   return (c.setup && c.setup.trim()
     ? c.setup.trim()
-    : puzzle === 'fto' ? invertFtoEifAlgorithm(baseAlg) : inverseAlg(baseAlg)) || null;
+    : inverseSolution(puzzle, baseAlg)) || null;
 }
 
 /**
@@ -352,6 +363,10 @@ export interface TrainerScrambleOpts {
   alternativeSolutions?: readonly string[];
 }
 
+function normalizePyraTurns(text: string): string {
+  return text.replace(/\b([ULRBulrb])2(')?(?=\s|$)/g, (_, face, prime) => prime ? face : face + "'");
+}
+
 export function generateScramble(
   c: AlgCase,
   puzzle: AlgPuzzle,
@@ -362,9 +377,8 @@ export function generateScramble(
   // 记忆模式指定主公式后，优先用其它解法的逆式出题，避免从熟悉的打乱形状反推答案。
   // 没有其它解法时才回到用户原先选择的打乱类型。
   const alternative = alternatives.length > 0 ? pick(alternatives) : null;
-  const base = alternative
-    ? (puzzle === 'fto' ? invertFtoEifAlgorithm(alternative) : inverseAlg(alternative))
-    : baseForKind(c, kind, puzzle) ?? baseForKind(c, 'inv', puzzle);
+  const base = (alternative && inverseSolution(puzzle, alternative))
+    || baseForKind(c, kind, puzzle) || baseForKind(c, 'inv', puzzle);
   if (!base) return '';
 
   // 起手随机 AUF(pre-AUF):打乱前先 U^k,case 不变(起手/收尾 AUF 同属一条轨道),
@@ -425,9 +439,11 @@ export function generateScramble(
    * 解不出来(状态不可达 / 记号不认识)时 `equivalentPyraScramble` 原样退回,不编假打乱。
    */
   if (puzzle === 'pyraminx') {
-    if (kind !== 'rand') return base;
+    // The detour solver understands single third-turns. In the library R2 = R' and R2' = R.
+    const turns = normalizePyraTurns(base);
+    if (kind !== 'rand' || !/^[ULRBulrb]'?(?:\s+[ULRBulrb]'?)*$/.test(turns)) return turns;
     const post = opts?.postAuf === false ? '' : pick(PYRA_AUF);
-    return equivalentPyraScramble([base, post].filter(Boolean).join(' ')) || base;
+    return equivalentPyraScramble([turns, post].filter(Boolean).join(' ')) || turns;
   }
 
   return base;
@@ -451,9 +467,10 @@ export function purifyScramble(puzzle: AlgPuzzle | undefined, s: string): string
     return parsed.invalid.length === 0 ? parsed.tokens.join(' ') : s;
   }
   try {
-    const flat = flattenAlg(s);
+    const flat = flattenAlg(puzzle === 'megaminx' ? normalizeLowcubesMegaminxAlg(s) : s);
+    if (puzzle === 'pyraminx') return normalizePyraTurns(flat);
     // 只改 `2'`(`3Rw2'` 同理),**不碰其它角度**:`U3'` = `U'`,写成 `U3` 就是另一个招式。
-    if (puzzle === 'megaminx') return flat;
+    if (puzzle === 'megaminx' || puzzle === 'skewb') return flat;
     const normalized = flat.replace(/2'/g, '2');
     // setup 原文有时已经含相邻同层转动(例如 `U2 U'`)；纯打乱要给用户可直接照做的最简序列。
     // 复用共享记号层的 token 感知合并，避免把 `Rw R`、`M m` 或不同层前缀误当成同一步。

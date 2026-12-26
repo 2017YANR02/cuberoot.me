@@ -126,7 +126,7 @@ describe('timer practice content navigation', () => {
         expect(selected.group, item.path).toEqual({ id: group.id, title: group.title });
       }
       expect(new Set(entries.map(entry => entry.id)).size).toBe(entries.length);
-      const formulas = entries.filter(entry => entry.puzzle && entry.set).map(entry => `${entry.puzzle}/${entry.set}`);
+      const formulas = entries.filter(entry => entry.puzzle && entry.set).map(entry => entry.runPath);
       expect(new Set(formulas).size).toBe(formulas.length);
     }
   });

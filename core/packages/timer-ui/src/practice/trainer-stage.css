@@ -114,6 +114,10 @@
   .timer-training-workspace__toolbar .pp-trigger-label {
     white-space: nowrap;
   }
+  /* Reserve the real tap area so the last icon cannot extend past the viewport. */
+  .timer-training-workspace__toolbar .trainer-opts-gear {
+    min-inline-size: 44px;
+  }
 }
 
 /* The training toolbar hosts the same TimerDeviceCenter as /timer's topbar.
@@ -472,6 +476,17 @@
 .trainer-root .trainer-round-modal-actions .trainer-round-modal-btn {
   background: var(--primary);
   color: var(--primary-foreground);
+}
+.trainer-practice-answer {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  text-align: center;
+}
+.trainer-practice-answer code {
+  font-size: 1.1rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
 }
 .trainer-result-actions {
   display: flex;

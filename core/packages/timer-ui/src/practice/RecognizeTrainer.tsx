@@ -161,7 +161,8 @@ export default function RecognizeTrainer({
       ? tr({ zh: '待命名的 SQ1 单层形状', en: 'Square-1 layer shape to identify' })
       : tr({ zh: '待识别的魔方题图', en: 'Puzzle case to identify' });
   const recognitionGuideHref = guideHref
-    ?? (algSetId === 'pll' || algSetId === 'oll' ? `/recognize/${algSetId}/guide` : null);
+    ?? (algSetId === 'sq1-shape' ? '/sq1/cs/name'
+      : algSetId === 'pll' || algSetId === 'oll' ? `/recognize/${algSetId}/guide` : null);
 
   useEffect(() => {
     if (!hydrated || !dataReady) return;

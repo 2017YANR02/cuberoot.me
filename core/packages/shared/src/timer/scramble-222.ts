@@ -54,6 +54,25 @@ export const SCRAMBLE_222_TYPE_CATALOG = [
 ] as const satisfies readonly Scramble222TypeCatalogItem[];
 
 export type Scramble222Type = (typeof SCRAMBLE_222_TYPE_CATALOG)[number]['id'];
+// Named two-layer pools use the same mix sessions, selections and case keys
+// as the corresponding individual formula sets.
+const POCKET_TRAINING_SETS = {
+  eg: 'cll,eg1,eg2',
+  tcll: 'tcll-minus,tcll-plus',
+  ls: 'ls1,ls2,ls3,ls4,ls5,ls6,ls7,ls8,ls9',
+} as const satisfies Partial<Record<Scramble222Type, string>>;
+
+export function pocketTrainingSets(id?: string | null): string | undefined {
+  return id && Object.hasOwn(POCKET_TRAINING_SETS, id)
+    ? POCKET_TRAINING_SETS[id as keyof typeof POCKET_TRAINING_SETS] : undefined;
+}
+
+export function pocketTrainingPreset(sets?: string | null): string | undefined {
+  if (!sets) return;
+  const members = sets.split(',').sort().join(',');
+  return Object.entries(POCKET_TRAINING_SETS).find(([, value]) => value === members)?.[0];
+}
+
 export type Scramble222WcaStateType = Exclude<Scramble222Type, 'full' | '3gen'>;
 
 export const SCRAMBLE_222_TYPES: readonly Scramble222Type[] = SCRAMBLE_222_TYPE_CATALOG.map(

@@ -2,7 +2,7 @@
 import { stageAssessmentReturn } from './platform-stage-url';
 import { ALG_CATALOG } from '../alg_catalog';
 import { TIMER_333_SCRAMBLE_TYPES, timerEventIdFromSelector } from '../timer/event-catalog';
-import { isScramble222Type } from '../timer/scramble-222';
+import { isScramble222Type, pocketTrainingPreset, pocketTrainingSets } from '../timer/scramble-222';
 import { PUZZLE_EVENT, resolveAlgPuzzle } from '../timer/training-events';
 import { canonicalZbllSubgroupSlug } from './alg_zbll_subgroups';
 
@@ -47,6 +47,10 @@ function formulaRoute(path: string) {
   return { puzzle, set, view: match[3] };
 }
 
+export function allowsRandomPracticePool(params: URLSearchParams): boolean {
+  return !params.has('room') && (!params.has('players') || params.get('players') === '1') && !params.has('trainingRoom');
+}
+
 /** Read both generations of links into the existing engine contract. No data loading. */
 export function decodeTimerPracticeSearch(search: Search): URLSearchParams {
   const params = new URLSearchParams(search.toString());
@@ -71,21 +75,22 @@ export function decodeTimerPracticeSearch(search: Search): URLSearchParams {
   // A random state uses the whole formula set. Random order within a selection
   // stays source=cases&draw=random. Bare event links retain the old timer history.
   const subtype222 = content === 'tcll-plus' ? 'tcllp' : content === 'tcll-minus' ? 'tclln' : content;
-  const fullPool = !randomLsll && source === 'random' && !method && !view && !!content && !params.has('room')
-    && (!params.has('players') || params.get('players') === '1') && !params.has('trainingRoom')
-    && (puzzle === '3x3' && content !== 'f2l' && randomContents.has(content)
-      || puzzle === '2x2' && isScramble222Type(subtype222))
-    && ALG_CATALOG[puzzle].some(item => item.slug === content);
+  const preset = puzzle === '2x2' ? pocketTrainingSets(content) : undefined;
+  const fullPool = !randomLsll && source === 'random' && (!method || method === 'recall') && !view && !!content
+    && allowsRandomPracticePool(params)
+    && !(puzzle === '3x3' && content === 'f2l')
+    && (preset || (puzzle && ALG_CATALOG[puzzle].some(item => item.slug === content)));
   if (fullPool) {
-    params.set('training', `/alg/${puzzle}/${content}/run`);
-    params.set('train.mode', 'train');
+    params.set('training', `/alg/${puzzle}/${preset ? 'mix' : content}/run`);
+    params.set('train.mode', method === 'recall' ? 'memo' : 'train');
     params.set('train.pool', 'all');
   }
   const hosted = fullPool || randomLsll || source === 'cases' || method === 'recall' || method === 'recognition';
   if (content && hosted && !randomLsll && !fullPool) {
-    const base = `/alg/${puzzle ?? event}/${content}`;
-    const path = method === 'recognition'
-      ? `/recognize/${content}${view === 'guide' ? '/guide' : ''}`
+    const base = `/alg/${puzzle ?? event}/${preset ? 'mix' : content}`;
+    const path = method === 'recognition' && content === 'sq1-shape'
+      ? view === 'guide' ? '/sq1/cs/name' : '/sq1/cs/name/train'
+      : method === 'recognition' ? `/recognize/${content}${view === 'guide' ? '/guide' : ''}`
       : content === 'lsll' && view === 'select'
         ? `/alg/lsll${params.get('group') ? `/${params.get('group')}` : ''}`
         : `${base}/${view === 'select' ? 'select' : 'run'}`;
@@ -106,8 +111,6 @@ export function decodeTimerPracticeSearch(search: Search): URLSearchParams {
         else if (round) params.set('train.scope', round === '1' ? 'zbls' : `zbls-r${round}`);
       }
     } else if (params.has('group')) params.set('train.scope', params.get('group')!);
-    for (const [engine, publicKey] of Object.entries(ALIASES)) copyKey(params, publicKey, engine);
-    if (params.get('train.drill') === 'stored') params.set('train.drill', '1');
   } else if (content && !hosted) {
     const subtype = event === '333' ? randomContents.get(content)
       : event === '222' && (content === 'eg1' || content === 'eg2') ? content : null;
@@ -118,6 +121,11 @@ export function decodeTimerPracticeSearch(search: Search): URLSearchParams {
       params.set('training', '/unsupported-practice');
       return params;
     }
+  }
+  if (hosted) {
+    for (const [engine, publicKey] of Object.entries(ALIASES)) copyKey(params, publicKey, engine);
+    if (preset) params.set('train.sets', preset);
+    if (params.get('train.drill') === 'stored') params.set('train.drill', '1');
   }
   for (const key of PUBLIC_KEYS) {
     // Manual/random source is also read by the Solo view, independently of its generator.
@@ -146,11 +154,14 @@ export function encodeTimerPracticeSearch(search: Search): URLSearchParams {
   const formula = formulaRoute(path);
   const lsllSelect = /^\/alg\/lsll(?:\/([^/]+))?$/.exec(path);
   const isLsllSelect = !!lsllSelect && !['case', 'route'].includes(lsllSelect[1]);
-  const recognition = /^\/recognize\/([^/]+)(\/guide)?$/.exec(path);
+  const shape = path === '/sq1/cs/name' || path === '/sq1/cs/name/train';
+  const recognition = shape ? [path, 'sq1-shape', path.endsWith('/train') ? '' : '/guide'] : /^\/recognize\/([^/]+)(\/guide)?$/.exec(path);
   const handled = formula || isLsllSelect || recognition;
   if (handled) {
-    const content = formula?.set ?? (isLsllSelect ? 'lsll' : recognition![1]);
-    const puzzle = formula?.puzzle ?? '3x3';
+    const preset = formula?.puzzle === '2x2' && formula.set === 'mix' ? pocketTrainingPreset(params.get('train.sets')) : undefined;
+    if (preset) params.delete('train.sets');
+    const content = preset ?? formula?.set ?? (isLsllSelect ? 'lsll' : recognition![1]);
+    const puzzle = formula?.puzzle ?? (recognition?.[1] === 'sq1-shape' ? 'sq1' : '3x3');
     const oldEvent = params.get('event') ?? '333';
     const event = puzzleForEvent(oldEvent) === puzzle && ![...randomContents.values(), 'eg1', 'eg2'].includes(oldEvent)
       ? oldEvent : timerEventIdFromSelector(PUZZLE_EVENT[puzzle]) ?? PUZZLE_EVENT[puzzle];
@@ -191,7 +202,7 @@ export function encodeTimerPracticeSearch(search: Search): URLSearchParams {
         params.set('group', category[1]);
         if (category[2]) params.set('flippedEdges', category[2]);
       }
-    } else if (formula?.view === 'run' && params.get('train.pool') === 'all' && mode === 'train' && !scope) {
+    } else if (formula?.view === 'run' && params.get('train.pool') === 'all' && (mode === 'train' || mode === 'memo') && !scope) {
       params.set('source', 'random');
       params.delete('draw');
     } else if (scope) params.set('group', canonicalZbllSubgroupSlug(content, scope.trim().toLowerCase())!);

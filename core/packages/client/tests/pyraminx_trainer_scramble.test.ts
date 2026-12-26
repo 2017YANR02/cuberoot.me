@@ -75,6 +75,12 @@ describe('pyraminx trainer scramble', () => {
     expect(long.split(/\s+/).length).toBeGreaterThanOrEqual(12);
   });
 
+  it('preserves third turns written as double moves before generating a detour', () => {
+    const original = mkCase("U' L R' L' R2 U R'");
+    const scramble = generateScramble(original, 'pyraminx', 'rand', { postAuf: false });
+    expect(pyraFaceletFromMoves(scramble)).toBe(pyraFaceletFromMoves("U' L R' L' R' U R'"));
+  });
+
   it("kind='rand':状态 = case 或 case 顶层转过一次(收尾 AUF),绝不越界", () => {
     for (const setup of SETUPS) {
       const allowed = new Set(aufStates(setup));

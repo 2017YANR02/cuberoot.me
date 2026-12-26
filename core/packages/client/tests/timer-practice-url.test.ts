@@ -1,7 +1,53 @@
+import { ALG_CATALOG } from '@cuberoot/shared/alg-catalog';
+import { PUZZLE_EVENT } from '@cuberoot/shared/timer/training-events';
+import { timerPracticeContents, selectedTimerPracticeContent } from '@cuberoot/shared/timer/practice-navigation';
+import { resolveTrainingTarget } from '@/lib/timer-training-catalog';
 import { describe, expect, it } from 'vitest';
 import { canonicalTimerPracticeSearch as canonical, decodeTimerPracticeSearch as decode, encodeTimerPracticeSearch as encode } from '@/lib/timer-practice-url';
 
 describe('public practice URL contract', () => {
+  it('round trips every catalog drill and its full recall queue', () => {
+    for (const puzzle of Object.keys(ALG_CATALOG) as Array<keyof typeof ALG_CATALOG>) {
+      const event = PUZZLE_EVENT[puzzle];
+      for (const { slug } of ALG_CATALOG[puzzle]) {
+        if (puzzle === '3x3' && slug === 'f2l') continue;
+        for (const method of ['', '&method=recall']) {
+          const state = decode(`event=${event}&content=${slug}&source=random${method}`);
+          expect(state.get('training')).toBe(`/alg/${puzzle}/${slug}/run`);
+          const restored = decode(encode(state));
+          expect(restored.get('training')).toBe(state.get('training'));
+          expect(restored.get('train.pool')).toBe('all');
+          expect(restored.get('train.mode')).toBe(method ? 'memo' : 'train');
+        }
+      }
+    }
+  });
+
+  it('keeps named 2x2 pools distinct from custom mixes', () => {
+    const entries = timerPracticeContents('222');
+    for (const id of ['eg', 'tcll', 'ls']) {
+      for (const source of ['random', 'cases&view=select']) {
+        const state = decode(`event=222&content=${id}&source=${source}`);
+        const sets = state.get('train.sets')!;
+        const target = resolveTrainingTarget(state.get('training')!);
+        expect(selectedTimerPracticeContent(entries, '222', null, target, sets)?.timer?.type222).toBe(id);
+        expect(sets.split(',').every(set => ALG_CATALOG['2x2'].some(item => item.slug === set))).toBe(true);
+        expect(encode(state).get('content')).toBe(id);
+        expect(state.has('train.pool')).toBe(source === 'random');
+      }
+    }
+    expect(decode('event=444&content=oll-parity&source=random&multi=3').get('train.multi')).toBe('3');
+    expect(encode('training=/alg/2x2/mix/run&train.sets=eg1,eg2').get('content')).toBe('mix');
+  });
+
+  it('uses the dedicated Square-1 recognition and guide paths', () => {
+    for (const path of ['/sq1/cs/name', '/sq1/cs/name/train']) {
+      const link = encode('training=' + path);
+      expect(link.get('event')).toBe('sq1');
+      expect(decode(link).get('training')).toBe(path);
+    }
+  });
+
   it('unifies homepage, library and timer entries without conflating selection with practice', () => {
     expect(canonical('training=/alg/3x3/zbll/run').toString()).toBe('content=zbll&source=cases');
     expect(canonical('training=/alg/333/zbll/select').toString()).toBe('content=zbll&source=cases&view=select');

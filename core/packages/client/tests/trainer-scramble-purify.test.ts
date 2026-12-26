@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { purifyScramble } from '@/lib/trainer-scramble';
+import type { AlgCase, AlgFile } from '@cuberoot/shared/alg';
+import { trainingFile } from '@/lib/alg_case_alignment';
+import { generateScramble, purifyScramble } from '@/lib/trainer-scramble';
 
 // 「纯打乱」开关:显示/复制那一份只留转动。原打乱不动(store / 缩略图仍吃原文)。
 describe('purifyScramble', () => {
@@ -34,6 +36,23 @@ describe('purifyScramble', () => {
 
   it('五魔方另一套文法,只剥标注不做 2 归一', () => {
     expect(purifyScramble('megaminx', "R++ D-- ↑ R2' U'")).toBe("R++ D-- R2' U'");
+  });
+
+  it('excludes solved references but keeps L4E cases missing only secondary views', () => {
+    const reference = { setup: "R R'", algs: [[{ alg: "R R'" }]] } as AlgCase;
+    const empty = { setup: '', algs: [[{ alg: '' }]] } as AlgCase;
+    const valid = { setup: "R U'", algs: [[{ alg: "U R'" }], []] } as AlgCase;
+    expect(trainingFile({ puzzle: '2x2', cases: [reference] } as AlgFile).cases).toEqual([]);
+    expect(trainingFile({ puzzle: 'sq1', cases: [empty] } as AlgFile).cases).toEqual([]);
+    expect(trainingFile({ puzzle: 'pyraminx', cases: [valid] } as AlgFile).cases).toEqual([valid]);
+  });
+
+  it('preserves repetitions, third turns and slash notation', () => {
+    expect(purifyScramble('megaminx', "(U R U' R')x2")).toBe("U R U' R' U R U' R'");
+    expect(purifyScramble('pyraminx', "R2 L2' U' U'")).toBe("R' L U' U'");
+    expect(purifyScramble('skewb', "R' R' b")).toBe("R' R' b");
+    expect(generateScramble({} as Parameters<typeof generateScramble>[0], 'sq1', 'inv',
+      { alternativeSolutions: ['(1,0)/(-3,3)'] })).toBe('(3,-3)/(-1,0)');
   });
 
   it('sq1 的括号是招式本体,原样返回', () => {

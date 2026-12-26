@@ -44,7 +44,8 @@ import { pairName } from './lsll/chain';
 import LsllReview from './LsllReview';
 import { casesInGroup, caseKey, caseKeysFromIds, findCaseByKey } from '@cuberoot/shared/practice/trainer-case-key';
 import { canonicalZbllSubgroupSlug } from '@cuberoot/shared/practice/alg_zbll_subgroups';
-import { displayZbllToken } from '@cuberoot/shared/recon/alg-case-display';
+import { alignCaseEntry, caseAlgIssue } from './alg_case_alignment';
+import { primaryCaseName, displayZbllToken } from '@cuberoot/shared/recon/alg-case-display';
 import {
   availableKinds, purifyScramble, SCRAMBLE_KINDS, trainerSetScrambleFeatures,
   psf2lSlotPairsForSlots, replaceOuterDAdjustment,
@@ -54,6 +55,8 @@ import {
   preparePsf2lExtraScrambles,
   preparePsf2lSlotScrambles,
 } from './psf2l-extra-scramble';
+import { timerPracticeContents } from '@cuberoot/shared/timer/practice-navigation';
+import { pocketTrainingPreset } from '@cuberoot/shared/timer/scramble-222';
 import { MIX_SLUG, MIX_MIN_SETS, parseMixSets, mixTitle, mixHref, loadMixCases, setLabel } from './alg-mix';
 import { virtualAlgSet } from './alg-virtual-sets';
 import { virtualTrainingSessionId } from '@cuberoot/shared/timer/training-set-metadata';
@@ -85,6 +88,33 @@ import { Spinner } from './PracticeHost';
 import { ClientLoadStatus } from './PracticeHost';
 import { SettingsPopover } from './TrainingSettings';
 
+
+// The light bulb answers the exact scramble, including randomized turns. The
+// library link still opens every alternative from its original reference state.
+function PracticeAnswer({ puzzle, set, item, scramble }: {
+  puzzle: AlgPuzzle; set: string; item: AlgCase; scramble: string;
+}) {
+  const [answer, setAnswer] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    async function resolve() {
+      for (const entry of item.algs[0]) {
+        if (scramble === item.setup) return entry.alg;
+        const aligned = await alignCaseEntry(puzzle, set, { ...item, setup: scramble }, entry);
+        if (!caseAlgIssue(aligned)) return aligned.alg;
+      }
+      return '';
+    }
+    void resolve().catch(() => '').then(alg => { if (active) setAnswer(alg); });
+    return () => { active = false; };
+  }, [item, puzzle, set, scramble]);
+  return <div className="trainer-practice-answer">
+    <CaseThumb puzzle={puzzle} set={set} sticker={item.sticker} setup={scramble}
+      alg={item.algs[0][0].alg} size={140} local />
+    {answer === undefined ? <Spinner size={24} /> : answer ? <code>{answer}</code> :
+      <span role="alert">{tr({ zh: '未找到与本题匹配的解法', en: 'No matching solution for this scramble.' })}</span>}
+  </div>;
+}
 
 /** 成绩回看复用训练卡片，生命周期与训练游标完全分离。 */
 function TrainerResultDialog({ title, onClose, onClear, children }: {
@@ -547,9 +577,9 @@ export function StandardTrainer<C extends PracticeCube>({
   // 虚拟集换范围(?scope=)= 换一整批 case,所以范围要进会话 id,否则装完一次就再也不重装
   useEffect(() => {
     if (!puzzle || !meta) return;
+    setSessionLoadError(false);
     if (storePuzzle === puzzle && storeSet === sessionId && cases.length > 0) return;
     let active = true;
-    setSessionLoadError(false);
     const failed = (error: unknown) => {
       if (active) { setSessionLoadError(true); console.error('[trainer] session load failed', error); }
     };
@@ -653,9 +683,10 @@ export function StandardTrainer<C extends PracticeCube>({
   }, [sessionReady, modeParam, setMode, trainingHost]);
 
   // scope slug → 该组全部 case key(与 AlgCategoryView 的 top/sub 两级匹配同一套约定)
-  const randomPair = ((randomPairParam === '1' && puzzle === '3x3' && setSlug === 'f2l')
-    || (poolParam === 'all' && !virtual && !isMix))
-    && modeParam === 'train' && !roomParam && !scopeSlug && caseIdsParam === null;
+  const fullPool = ((randomPairParam === '1' && puzzle === '3x3' && setSlug === 'f2l')
+    || (poolParam === 'all' && !virtual && (!isMix || (puzzle === '2x2' && !!pocketTrainingPreset(mixKey)))))
+    && !roomParam && !scopeSlug && caseIdsParam === null;
+  const randomPair = fullPool && modeParam === 'train';
 
   // The timer header can change method without replacing this session or its
   // selected cases. Standalone deep links retain their original one-shot behavior,
@@ -811,11 +842,13 @@ export function StandardTrainer<C extends PracticeCube>({
   const [qrOpen, setQrOpen] = useState(false);
   /** case 详情弹窗(卡片的图 / 名字 / 历史条目点开)。 */
   const [metaCase, setMetaCase] = useState<AlgCase | null>(null);
+  const [solution, setSolution] = useState<{ item: AlgCase; scramble: string } | null>(null);
   const [resultSolve, setResultSolve] = useState<TrainerSolve | null>(null);
   // A new pair or round can reuse the same run component. All review layers
   // belong to the previous session and must not cover the new scramble.
   useEffect(() => {
     setMetaCase(null);
+    setSolution(null);
     setResultSolve(null);
     setStatsExpanded(false);
     setHistoryOpen(false);
@@ -853,7 +886,7 @@ export function StandardTrainer<C extends PracticeCube>({
     onCancel: finishExternal,
     onConnectionLost: () => finishExternal('bluetooth'),
   });
-  const practicePaused = layoutEditing || qrOpen || metaCase != null || resultSolve != null || optsOpen || historyOpen || (trainingHost != null && statsExpanded);
+  const practicePaused = layoutEditing || qrOpen || solution != null || metaCase != null || resultSolve != null || optsOpen || historyOpen || (trainingHost != null && statsExpanded);
   // Device panels block page shortcuts, but the live cube must keep receiving moves.
   const overlayOpen = !active || devices.open || deviceOpen || practicePaused;
   const overlayOpenRef = useRef(false);
@@ -989,9 +1022,11 @@ export function StandardTrainer<C extends PracticeCube>({
   /** meta.no → case:元数据弹窗里的镜像 / 逆链接用(同 AlgCategoryView) */
   const byNo = useMemo(() => {
     const m = new Map<number, AlgCase>();
-    for (const c of cases) if (c.meta?.no != null) m.set(c.meta.no, c);
+    for (const c of cases) {
+      if (c.meta?.no != null && c.srcSet === metaCase?.srcSet) m.set(c.meta.no, c);
+    }
     return m;
-  }, [cases]);
+  }, [cases, metaCase?.srcSet]);
 
   // index: 0 next · 1 OK · 2 +2 · 3 DNF · 4 prev · 5 掌握 · 6 del · 7 copy
   // 4/5 原是「看上次/看下次」(翻成绩) —— 与 /timer 对齐改为「上一个」= 上一条打乱
@@ -1356,9 +1391,14 @@ export function StandardTrainer<C extends PracticeCube>({
     );
   }
 
-  if (sessionLoadError) return <TrainerLoadError onRetry={() => setLoadRetry(value => value + 1)}
-    timerHref={poolParam === 'all' && (puzzle === '3x3' || puzzle === '2x2')
-      ? `/timer?${puzzle === '2x2' ? 'event=222&' : ''}content=${encodeURIComponent(setSlug)}` : undefined} />;
+  if (sessionLoadError) {
+    const content = isMix ? pocketTrainingPreset(mixKey) : setSlug;
+    const event = puzzle === '2x2' ? '222' : '333';
+    const fallback = poolParam === 'all' && content && timerPracticeContents(event).some(entry =>
+      entry.puzzle === puzzle && entry.timer && (isMix ? entry.timer.type222 === content : entry.set === content));
+    return <TrainerLoadError onRetry={() => setLoadRetry(value => value + 1)}
+      timerHref={fallback ? `/timer?event=${event}&content=${encodeURIComponent(content)}` : undefined} />;
+  }
   if (storePuzzle !== puzzle || storeSet !== sessionId) return <ClientLoadStatus />;
 
   const originalSelectHref = isMix
@@ -1394,7 +1434,7 @@ export function StandardTrainer<C extends PracticeCube>({
 
   // 记忆模式按「整套(或该组)」排期 —— 用户从来没进过 select 页也该能直接开练,
   // 所以没勾选时回落到本页范围内的全部 case,而不是把人赶去选择页。
-  const memoPool = linkedCaseKeys ?? (pool.length > 0 ? pool : memoScopeKeys);
+  const memoPool = linkedCaseKeys ?? (!fullPool && pool.length > 0 ? pool : memoScopeKeys);
 
   // 打印范围与本场出题范围同源:普通训练是「勾选 ∩ scope」,记忆模式没勾选时则
   // 回落到 scope 全集。这里只固定题库的规范序;覆盖乱序 / 随机抽题在点 PDF 时才现算。
@@ -1611,8 +1651,9 @@ export function StandardTrainer<C extends PracticeCube>({
   };
 
   const solutionTrigger = !isMemo && !splitActive && !multi && !doubleZbll && currentCase && currentScramble
-    ? <SolverLightTrigger label={tr({ zh: '解法', en: 'Solution' })} expanded={metaCase === currentCase}
-        disabled={timerState !== TimerState.NOT_RUNNING} onClick={() => setMetaCase(currentCase)} />
+    ? <SolverLightTrigger label={tr({ zh: '解法', en: 'Solution' })} expanded={!!solution || metaCase === currentCase}
+        disabled={timerState !== TimerState.NOT_RUNNING} onClick={() => puzzle === '3x3'
+          ? setMetaCase(currentCase) : setSolution({ item: currentCase, scramble: currentScramble })} />
     : null;
   const resultCase = resultSolve && findCaseByKey(cases, resultSolve.caseKey);
   const retryResult = resultSolve && resultCase && !room && !doubleZbll && !resultSolve.bottomKey && resultSolve.scramble
@@ -2508,7 +2549,7 @@ export function StandardTrainer<C extends PracticeCube>({
             set={setSlug}
             c={resultCase ?? null}
             bottomCase={resultSolve.bottomKey ? findCaseByKey(cases, resultSolve.bottomKey) : undefined}
-            scramble={resultSolve.scramble}
+            scramble={shownScramble(resultSolve.scramble)}
             onShowCase={setMetaCase}
             isZh={isZh}
             localThumb
@@ -2527,13 +2568,26 @@ export function StandardTrainer<C extends PracticeCube>({
       )}
       {/* 有没有 meta 都弹:没有元数据的集(虚拟集等)弹窗里仍有图、全部公式、打乱,
           外链换成该集自己的详情页地址(算不出库内地址)。 */}
+      {solution && <TrainerResultDialog title={[
+        solution.item.srcSet && setLabel(puzzle, solution.item.srcSet),
+        primaryCaseName(puzzle, solution.item.srcSet ?? setSlug, solution.item),
+      ].filter(Boolean).join(' ')}
+        onClose={() => setSolution(null)}>
+        <PracticeAnswer puzzle={puzzle} set={solution.item.srcSet ?? setSlug} {...solution} />
+        <div className="trainer-result-actions">
+          <button type="button" className="trainer-progress-link" onClick={() => {
+            setMetaCase(solution.item);
+            setSolution(null);
+          }}>{tr({ zh: '公式详情', en: 'Algorithm details' })}</button>
+        </div>
+      </TrainerResultDialog>}
       {metaCase && virtual ? <TrainerResultDialog title="ZBLS → ZBLL" onClose={() => setMetaCase(null)}>
         <LsllReview item={metaCase} scramble={metaCase === currentCase ? currentScramble || '' : metaCase.setup} localize={tr} />
       </TrainerResultDialog> : metaCase && (
         <AlgCaseMetaModal
           caseObj={metaCase}
           puzzle={puzzle}
-          set={setSlug}
+          set={metaCase.srcSet ?? setSlug}
           byNo={byNo}
           href={virtual?.caseHref ? virtual.caseHref(metaCase) : undefined}
           onClose={() => setMetaCase(null)}

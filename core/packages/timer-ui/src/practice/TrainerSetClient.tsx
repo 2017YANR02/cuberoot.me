@@ -127,9 +127,9 @@ export default function TrainerSetClient() {
 
   useEffect(() => {
     if (!puzzle || !meta) return;
+    setSessionLoadError(false);
     if (storePuzzle === puzzle && storeSet === sessionId && cases.length > 0) return;
     let active = true;
-    setSessionLoadError(false);
     const failed = (error: unknown) => {
       if (active) { setSessionLoadError(true); console.error('[trainer] session load failed', error); }
     };

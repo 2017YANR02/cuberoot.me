@@ -1,5 +1,5 @@
 import type { AlgPuzzle } from '../alg_catalog';
-import { SCRAMBLE_222_TYPE_CATALOG, isScramble222Type, type Scramble222Type } from './scramble-222';
+import { pocketTrainingPreset, pocketTrainingSets, SCRAMBLE_222_TYPE_CATALOG, isScramble222Type, type Scramble222Type } from './scramble-222';
 import { TIMER_333_SCRAMBLE_TYPES, TIMER_333_TRAINING_GROUPS, timerEventIdFromSelector, timerFullPracticeContent } from './event-catalog';
 import { eventInfo, type EventId } from './types';
 import { resolveAlgPuzzle } from './training-events';
@@ -61,13 +61,17 @@ export function timerPracticeContents(event: string, capabilities: { pllChain?: 
     const target = resolveTrainingTarget(item.path);
     const algPuzzle = target && resolveAlgPuzzle(target.params.puzzle ?? '');
     if (!target || !algPuzzle || !target.params.set) return [];
+    const runPath = target.kind === 'alg-run' ? item.path : item.path.replace(/\/select$/, '/run');
+    const standard = !['lsll', 'mix'].includes(target.params.set)
+      && !(algPuzzle === '3x3' && target.params.set === 'f2l');
     return [{
       id: item.path,
       title: item.title,
       puzzle: algPuzzle,
       set: target.params.set,
       ...(target.kind === 'alg-select' ? { selectPath: item.path } : {}),
-      runPath: target.kind === 'alg-run' ? item.path : item.path.replace(/\/select$/, '/run'),
+      runPath,
+      ...(standard ? { fullPoolPath: runPath + '?mode=train&pool=all' } : {}),
     }];
   }));
 
@@ -106,9 +110,13 @@ export function timerPracticeContents(event: string, capabilities: { pllChain?: 
       formulas.splice(formulas.indexOf(formula), 0, { id, title: { zh: '四组 F2L', en: 'All four F2L pairs' }, timer });
     } else if (formula) {
       formula.timer = timer;
-      if (formula.runPath && set !== 'lsll') formula.fullPoolPath = formula.runPath + '?mode=train&pool=all';
+    } else {
+      const sets = algPuzzle === '2x2' && pocketTrainingSets(timer.type222);
+      if (!sets) { randomOnly.push({ id, title, timer }); return; }
+      const runPath = '/alg/2x2/mix/run?sets=' + sets;
+      randomOnly.push({ id, title, timer, puzzle: algPuzzle, set: 'mix',
+        selectPath: '/alg/2x2/mix/select?sets=' + sets, runPath, fullPoolPath: runPath + '&mode=train&pool=all' });
     }
-    else randomOnly.push({ id, title, timer });
   };
   if (puzzle === '333') {
     for (const type of TIMER_333_SCRAMBLE_TYPES) {
@@ -161,10 +169,14 @@ function matchesTarget(path: string | undefined, target: TrainingTarget): boolea
 /** Select/run/case/guide deep links select their content, independent of the current activity. */
 export function selectedTimerPracticeContent(
   entries: readonly TimerPracticeContent[], event: string, type222: string | null | undefined,
-  target: TrainingTarget | null,
+  target: TrainingTarget | null, sets?: string | null,
 ): TimerPracticeContent | undefined {
   if (target) {
     const puzzle = resolveAlgPuzzle(target.params.puzzle ?? '');
+    if (puzzle === '2x2' && target.params.set === 'mix') {
+      const preset = pocketTrainingPreset(sets);
+      if (preset) return entries.find(content => content.timer?.type222 === preset);
+    }
     if (puzzle && target.params.set) {
       return entries.find(content => content.puzzle === puzzle && content.set === target.params.set);
     }

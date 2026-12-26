@@ -33,7 +33,6 @@ const Sq1Tools = lazy(() => import('@/components/Sq1ToolsClient'));
 const Sq1Notation = lazy(() => import('../../alg/sq1/karnaukh-notation/page'));
 const Recognize = lazy(() => import('@/components/RecognizeTrainer'));
 const RecognitionGuide = lazy(() => import('../../recognize/[algSetId]/guide/RecognitionGuideClient'));
-const Sq1ShapeTraining = lazy(() => import('../../sq1/cs/name/train/Sq1ShapeNameTrainerClient'));
 const Sq1ShapeGuide = lazy(() => import('../../sq1/cs/name/Sq1ShapeGuideClient'));
 const Predict = lazy(() => import('../../predict/page'));
 const Notation = lazy(() => import('../../notation/page'));
@@ -67,9 +66,7 @@ export default function TimerSpecializedTrainingContent({ target }: { target: Tr
     case 'sq1-tool': return target.params.tool === 'karnaukh-notation'
       ? <Sq1Notation />
       : <Sq1Tools tool={target.params.tool as Sq1Tool} />;
-    case 'recognize': return target.params.algSetId === 'sq1-shape'
-      ? <Sq1ShapeTraining />
-      : <Recognize algSetId={target.params.algSetId} />;
+    case 'recognize': return <Recognize algSetId={target.params.algSetId} />;
     case 'recognize-guide': return <RecognitionGuide />;
     case 'sq1-shape-guide': return <Sq1ShapeGuide />;
     case 'predict': return <Predict />;

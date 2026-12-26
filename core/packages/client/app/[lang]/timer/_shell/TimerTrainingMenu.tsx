@@ -20,7 +20,7 @@ import { TimerState, trainerPool, mixSessionId, useTrainerStore } from '@/lib/tr
 import { primaryCaseName } from '@cuberoot/shared/recon/alg-case-display';
 import { findCaseByKey } from '@/lib/trainer-case-key';
 import { parseMixSets } from '@/lib/alg-mix';
-import { decodeTimerPracticeSearch } from '@/lib/timer-practice-url';
+import { allowsRandomPracticePool, decodeTimerPracticeSearch } from '@/lib/timer-practice-url';
 import { lastLsll, rememberLsll } from '@cuberoot/timer-ui/practice/lsll/resume';
 import { virtualTrainingSessionId } from '@/lib/training-set-metadata';
 import { useSettings, updateSettings } from '../_lib/settings';
@@ -43,7 +43,7 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
   const douyin = useDouyinToolSurface();
   const search = useSearchParams().toString();
   const queryParsers = useMemo(() => {
-    const keys = new Set(['training', 'event', 'source', 'scramble222', 'train.scope', 'train.eo', 'train.resume', 'train.mode', 'train.randomPair', 'train.pool', 'train.draw', 'train.split', 'train.room', 'train.multi']);
+    const keys = new Set(['training', 'event', 'source', 'scramble222', 'train.scope', 'train.eo', 'train.resume', 'train.mode', 'train.randomPair', 'train.pool', 'train.sets', 'train.draw', 'train.split', 'train.room', 'train.multi']);
     for (const key of new URLSearchParams(search).keys()) if (key.startsWith('train.')) keys.add(key);
     for (const group of TRAINING_DIRECTORY) for (const item of group.items) {
       for (const key of new URLSearchParams(item.path.split('?')[1]).keys()) keys.add(`train.${key}`);
@@ -69,7 +69,7 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
   const contents = useMemo(() => timerPracticeContents(event), [event]);
   const [savedType222, setType222] = use222Type();
   const type222 = assessment ? 'full' : params.get('scramble222') ?? savedType222;
-  const content = training === 'home' ? undefined : selectedTimerPracticeContent(contents, event, type222, target);
+  const content = training === 'home' ? undefined : selectedTimerPracticeContent(contents, event, type222, target, params.get('train.sets'));
   const settings = useSettings();
   const storePuzzle = useTrainerStore(s => s.puzzle);
   const storeSet = useTrainerStore(s => s.set);
@@ -175,12 +175,13 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
     settings={settingsControl}
   />;
 
+  const allowPool = allowsRandomPracticePool(params);
   const startTimer = (entry: TimerPracticeContent, sameContent = true, source?: 'random' | 'manual') => {
     if (entry.set === 'lsll' && source === 'random' && entry.runPath) {
       return navigate(entry.runPath, trainingPuzzleForEvent(event) === '333' && event !== 'cfzb' ? event : '333', false,
         { 'train.mode': 'train', 'train.scope': 'random' });
     }
-    if (entry.fullPoolPath && source === 'random') return navigate(entry.fullPoolPath, event, false);
+    if (allowPool && entry.fullPoolPath && source === 'random') return navigate(entry.fullPoolPath, event, false);
     if (!entry.timer) return;
     if (entry.timer.type222) setType222(entry.timer.type222);
     updateSettings({ ...(source ? { scrambleSource: source } : entry.id !== 'solve' ? { scrambleSource: 'random' as const } : {}) });
@@ -196,12 +197,15 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
     if (!href) return;
     // Coverage and random draws are trainer preferences, separate from timing.
     const drawMode = sameContent && (actualMode === 'train' || (actualMode === 'memo' && params.get('train.draw') === 'train')) ? 'train' : 'recap';
-    const nextMode = nextMethod === 'memo' ? 'memo' : drawMode;
+    const keepSource = sameContent && !select && nextMethod !== 'recognize';
+    const fromAll = keepSource && params.get('train.pool') === 'all';
+    const fromPair = keepSource && params.get('train.randomPair') === '1';
+    const nextMode = nextMethod === 'memo' ? 'memo' : fromAll || fromPair ? 'train' : drawMode;
     // The selected project (for example OH) belongs to the URL. The formula
     // set already identifies its engine; a scramble subtype is not a project.
     navigate(href, event, sameContent, {
       // These belong to the run surface, not its selector, guide or recognition task.
-      'train.randomPair': null, 'train.pool': null, 'train.split': null, 'train.room': null, 'train.multi': null,
+      'train.randomPair': fromPair ? '1' : null, 'train.pool': fromAll ? 'all' : null, 'train.split': null, 'train.room': null, 'train.multi': null,
       ...(nextMethod === 'recognize' ? {} : {
         'train.mode': nextMode,
         // Recall has its own queue; remember the action drill's draw preference.
@@ -221,7 +225,7 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
       return startTimer(entry, false, 'random');
     }
     if (method === 'memo' && entry.runPath) return startTraining(entry, 'memo', false);
-    if (entry.fullPoolPath) return navigate(entry.fullPoolPath, event, false);
+    if (allowPool && entry.fullPoolPath) return navigate(entry.fullPoolPath, event, false);
     if (entry.randomPairPath) return navigate(entry.randomPairPath, event, false);
     if (entry.timer && onTimerEventChange) return startTimer(entry, false);
     if (entry.runPath) return startTraining(entry, 'train', false, true);
@@ -235,7 +239,7 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
       return navigate(training, event, true, { 'train.mode': nextMethod === 'memo' ? 'memo' : draw, 'train.draw': nextMethod === 'memo' ? draw : null });
     }
     if (randomLsll && nextMethod === 'memo') return startTraining(content, nextMethod, false, true);
-    if (nextMethod === 'recognize' || nextMethod === 'memo') return startTraining(content, nextMethod, true);
+    if (nextMethod === 'recognize' || nextMethod === 'memo') return startTraining(content, nextMethod, true, target?.kind === 'alg-select');
     if (!training && content.timer) {
       startTimer(content);
     } else if (content.runPath) {
@@ -252,12 +256,12 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
   const fullPool = isRun && ((!!content?.randomPairPath && params.get('train.randomPair') === '1')
     || (!!content?.fullPoolPath && params.get('train.pool') === 'all'));
   const sourceItems = [
-    ...(content?.timer || content?.randomPairPath ? [{ value: 'random', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.randomOption) }] : []),
+    ...(content?.timer || content?.randomPairPath || (allowPool && content?.fullPoolPath) ? [{ value: 'random', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.randomOption) }] : []),
     ...(content?.selectPath ? [{ value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) }] : []),
     ...(content?.timer ? [{ value: 'manual', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.manualOption) }] : []),
   ];
 
-  const practiceSource = hasPractice && method !== 'recognize' && <span className="timer-practice-control">
+  const practiceSource = hasPractice && method !== 'recognize' && !(method === 'memo' && target?.kind === 'alg-select') && <span className="timer-practice-control">
     {lsll && content?.selectPath ? <CompactSelect align="center" variant="plain" showArrow={false} dataNoTimer
       ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)} disabled={sourceLocked}
       label={randomLsll ? tr({zh:'随机', en:'Random'}) : rounds ? tr({zh:'分轮', en:'Rounds'}) : tr({zh:'选定', en:'Selected'})}
@@ -272,8 +276,9 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
         navigate(content.selectPath!, event, false, { 'train.mode': method === 'memo' ? 'memo' : 'recap',
           'train.draw': null, 'train.scope': scope });
       }} /> : method === 'memo' && content?.selectPath ? <button type="button" className="timer-practice-settings__action"
-      disabled={sourceLocked} onClick={() => startTraining(content, method, true, true)}>
-      {tr({ zh: '选择情况', en: 'Choose cases' })}
+      disabled={sourceLocked} aria-label={tr({ zh: '选择情况', en: 'Choose cases' })}
+      onClick={() => startTraining(content, method, true, true)}>
+      {tr({ zh: '选定', en: 'Cases' })}
     </button> : <>
       {!training && sourceControl ? sourceControl(content?.selectPath
         ? () => startTraining(content, method, true, true) : undefined)

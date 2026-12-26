@@ -1,5 +1,5 @@
 import { isMergedOhCmllEntry, requires3x3AlgCaseSetup, type AlgCase, type AlgEntry, type AlgFile, type AlgPuzzle } from '@cuberoot/shared/alg';
-import { duplicateAlgKey } from '@cuberoot/shared/alg-notation';
+import { duplicateAlgKey, flattenAlg, mergeAdjacentMoves } from '@cuberoot/shared/alg-notation';
 import { adjacentUEdits, applyAlgTextEdits, displayCaseAlg, displayCaseScramble, oriAdjustSetup, playbackCaseAlg, uTurnOrder } from './alg_display';
 import { CUBE_ORIENTATIONS } from './alg_goals';
 import { orientCaseSetup, setupForCase, validateAlgCase, validateStoredAlgCase } from './alg_validation';
@@ -248,6 +248,15 @@ async function prepareFile(file: AlgFile): Promise<AlgFile> {
 
 export function trainingFile(file: AlgFile): AlgFile {
   return { ...file, cases: file.cases.map(c => ({
-    ...c, algs: c.algs.map(entries => entries.filter(entry => !caseAlgIssue(entry))),
-  })).filter(c => c.algs.every(entries => entries.length > 0)) };
+    ...c, algs: c.algs.map(entries => entries.filter(entry => entry.alg.trim() && !caseAlgIssue(entry))),
+  })).filter(c => {
+    // Training starts from the reference view. Some L4E cases have no secondary
+    // views, while solved references (including PBL's R R') need no exercise.
+    if (!c.algs[0]?.length) return false;
+    if (file.puzzle === '2x2') {
+      try { if (!mergeAdjacentMoves(flattenAlg(c.setup))) return false; }
+      catch { /* An unsupported reduction cannot invalidate a verified setup. */ }
+    }
+    return file.puzzle === 'pyraminx' || c.algs.every(entries => entries.length > 0);
+  }) };
 }

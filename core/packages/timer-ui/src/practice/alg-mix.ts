@@ -52,17 +52,12 @@ export function mixHref(puzzle: string, sets: readonly string[], leaf: 'run' | '
 
 /**
  * 装齐全部成员集的 case,按成员顺序拼成一条,并给每个 case 盖上 `srcSet`。
- * 某一套加载失败不拖垮整场(跳过它并在控制台留痕)—— 少一套还能练,整页空白不能忍。
+ * 任一成员加载失败时由训练页提供重试，避免把部分题库当作整套并覆盖已选题目。
  */
 export async function loadMixCases(puzzle: AlgPuzzle, sets: readonly string[]): Promise<AlgCase[]> {
   const loaded = await Promise.all(sets.map(async slug => {
-    try {
-      const d = await loadAlg(puzzle, slug);
-      return d.cases.map(c => ({ ...c, srcSet: slug }));
-    } catch (e) {
-      console.error('[alg-mix] loadAlg failed', puzzle, slug, e);
-      return [];
-    }
+    const d = await loadAlg(puzzle, slug);
+    return d.cases.map(c => ({ ...c, srcSet: slug }));
   }));
   return loaded.flat();
 }

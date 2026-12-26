@@ -40,7 +40,11 @@ export interface PracticeUI {
 let ui: PracticeUI;
 export function configurePracticeUI(bindings: PracticeUI) { ui = bindings; }
 export default function Link(props: PracticeLinkProps) { return <ui.Link {...props} />; }
-export function CaseThumb(props: React.ComponentProps<PracticeUI['CaseThumb']>) { return <ui.CaseThumb {...props} />; }
+export function CaseThumb(props: React.ComponentProps<PracticeUI['CaseThumb']>) {
+  // A top view hides the bottom permutation that distinguishes EG, PBL and LS cases.
+  const showBothLayers = props.puzzle === '2x2' && props.set !== 'ortega-oll';
+  return <ui.CaseThumb {...props} fullState={props.fullState ?? showBothLayers} />;
+}
 export function VisualCube(props: VisualCubeProps) { return <ui.VisualCube {...props} />; }
 export function PageBackLink(props: { fallback: string }) { return <ui.PageBackLink {...props} />; }
 export function Sq1ToolNav(props: { contained: boolean }) { return <ui.Sq1ToolNav {...props} />; }
