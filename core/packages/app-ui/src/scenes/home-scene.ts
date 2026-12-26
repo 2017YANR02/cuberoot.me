@@ -21,10 +21,10 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
   }
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const demo = canvas.hasAttribute('data-demo');
-  const soundScope = demo ? 'demo' : 'background';
   const sound = scene === 'tide' ? createDropSound() : undefined;
   const sources: WaterSource[] = [];
   let down: PointerEvent | undefined;
+  let soundOnly = false;
   let hold: number | undefined;
   let heldAt = -Infinity;
   let paused = false;
@@ -122,15 +122,17 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
       if (target !== canvas) return;
     } else {
       const page = target.closest(waterGesture.pages + ',.app-shell--appearance,.app-shell--account');
-      if (!page || target.closest('.water-sound,' + waterGesture.controls)) return;
-      if (page.matches(competitionWaterPages) &&
-        Array.from(target.childNodes).some(node => node.nodeType === 3 && node.textContent?.trim())) return;
+      if (!page || target.closest('.water-sound')) return;
+      // Keep home control sounds, but leave results and selectable competition text alone.
+      soundOnly = !!target.closest(waterGesture.controls);
+      if (page.matches(competitionWaterPages) && (soundOnly ||
+        Array.from(target.childNodes).some(node => node.nodeType === 3 && node.textContent?.trim()))) return;
     }
     const x = e.clientX - bounds.left;
     const y = e.clientY - bounds.top;
     if (x < 0 || x > bounds.width || y < 0 || y > bounds.height) return;
     down = e;
-    if (e.ctrlKey || sourceAt(x, y, bounds, e.pointerType) >= 0) return;
+    if (soundOnly || e.ctrlKey || sourceAt(x, y, bounds, e.pointerType) >= 0) return;
     hold = window.setTimeout(() => {
       // Consume the press before release generates its tap or click. The new
       // source must survive release, and its next tap turns it off.
@@ -142,17 +144,12 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
     }, holdMs);
   }
 
-  function startWave(event: Extract<SceneEvent, { type: 'pointer' | 'sources' }>, u: number, v: number) {
-    if (!send) return;
-    send(event);
-    if (readDropSound(soundScope)) sound?.play(u, v);
-  }
-
   function addSource(x: number, y: number, bounds: DOMRect) {
     const u = x / bounds.width;
     const v = y / bounds.height;
     sources.push({ u, v });
-    startWave({ type: 'sources', sources }, u, v);
+    send?.({ type: 'sources', sources });
+    if (readDropSound()) sound?.play(u, v);
   }
 
   function pointer(e: PointerEvent) {
@@ -175,27 +172,29 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
   function finishTap(e: PointerEvent | MouseEvent, start: PointerEvent) {
     if (!rect || paused || !e.isTrusted || e.defaultPrevented ||
         e.button !== 0 || Math.hypot(start.clientX - e.clientX, start.clientY - e.clientY) > dragThreshold) return;
-    drop(e.clientX, e.clientY, start.pointerType, start.pointerId, e.timeStamp);
+    drop(e.clientX, e.clientY, start.pointerType, start.pointerId, e.timeStamp, soundOnly);
   }
 
-  function drop(clientX: number, clientY: number, pointerType: string, id: number, time: number) {
+  function drop(clientX: number, clientY: number, pointerType: string, id: number, time: number, onlySound: boolean) {
     if (!rect || paused) return;
     const x = clientX - rect.left;
     const y = clientY - rect.top;
     if (x < 0 || x > rect.width || y < 0 || y > rect.height) return;
+    if (readDropSound()) sound?.play(x / rect.width, y / rect.height);
+    if (onlySound) return;
     const index = sourceAt(x, y, rect, pointerType);
     if (index >= 0) {
       sources.splice(index, 1);
       send?.({ type: 'sources', sources });
       return;
     }
-    startWave({ type: 'pointer', x, y, tap: true, id, time }, x / rect.width, y / rect.height);
+    send?.({ type: 'pointer', x, y, tap: true, id, time });
   }
 
   function embeddedGesture(event: Event) {
     if (!rect || paused) return;
     const { clientX, clientY, pointerType, hold } = (event as CustomEvent<WaterGesture>).detail;
-    if (!hold) return drop(clientX, clientY, pointerType, -1, event.timeStamp);
+    if (!hold) return drop(clientX, clientY, pointerType, -1, event.timeStamp, false);
     const x = clientX - rect.left;
     const y = clientY - rect.top;
     if (x >= 0 && x <= rect.width && y >= 0 && y <= rect.height && sourceAt(x, y, rect, pointerType) < 0) {
@@ -206,10 +205,11 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
   function pointerUp(e: PointerEvent) {
     if (down && e.pointerId !== down.pointerId) return;
     const start = down;
+    const wasSoundOnly = soundOnly;
     clearHold();
     // Touch/pen taps on non-interactive water regions may not dispatch a
     // compatibility click in iOS WebKit, so complete them on pointerup.
-    if (start && start.pointerType !== 'mouse') {
+    if (start && start.pointerType !== 'mouse' && !wasSoundOnly) {
       down = undefined;
       finishTap(e, start);
     }
@@ -218,7 +218,7 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
   function contextMenu(e: MouseEvent) {
     // Touch/pen long-press on open water places a source rather than opening a
     // browser context menu or cancelling the pending hold.
-    if ((down && down.pointerType !== 'mouse') || performance.now() - heldAt < 400) {
+    if (!soundOnly && ((down && down.pointerType !== 'mouse') || performance.now() - heldAt < 400)) {
       e.preventDefault();
       return;
     }

@@ -336,11 +336,11 @@ export const CATALOG: UtilEntry[] = [
   },
   {
     name: 'useDropSound',
-    sig: "useDropSound(scope?: 'background' | 'demo'): readonly [enabled, toggle]",
+    sig: 'useDropSound(): readonly [enabled, toggle]',
     imp: "import { useDropSound } from '@/hooks/useHomeBackgroundChoice';",
     category: 'hook',
-    zh: '水波音效默认开启，双源干涉演示单独设置。偏好在同一浏览器的标签页间同步。',
-    en: 'Ripple sounds are on by default. The wave demo has its own preference. Both sync across browser tabs.',
+    zh: '读取并切换首页水滴音效，在标签页间同步偏好。',
+    en: 'Read and toggle the homepage water sound preference across tabs.',
   },
   {
     name: 'useHomeBackgroundChoice',
