@@ -4,10 +4,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_TIMER_BACKUP_BYTES, eventInfo, TIMER_EVENT_PICKER_GROUPS, summarizeTimerDatabase, type TimerDatabase, type EventId } from '@cuberoot/shared/timer';
 import { planTimerImport, previewTimerMigration, type TimerImportSource, type TimerImportSession, type TimerImportPlan } from '@cuberoot/shared/timer/import-timer';
 import { parseCstimerExport } from '@cuberoot/shared/timer/import-cstimer';
-import { CheckCircle2, CirclePlay, FileUp, Globe, Smartphone, Tablet, X } from 'lucide-react';
+import { CheckCircle2, CirclePlay, FileUp, X } from 'lucide-react';
 import MoreToggle from './MoreToggle';
 import { TimerPuzzlePicker } from './TimerPuzzlePicker';
 import type { TimerRecoveryAction } from './timer-storage';
+
+// Official app icons from cstimer.net/cstimer512x512.png and dctimer.cn (logo.png, logo2.png).
+const importIcons = {
+  csTimer: new URL('./assets/cstimer.png', import.meta.url).href,
+  dcAndroid: new URL('./assets/dctimer-android.png', import.meta.url).href,
+  dcIos: new URL('./assets/dctimer-ios.png', import.meta.url).href,
+};
 
 // Only the website ships the videos. Installed apps stream them on demand.
 const importGuides = {
@@ -213,13 +220,13 @@ export function TimerImportSettings({ language, database, web, disabled = false,
     </>}
     {picking && <>
       <div className="migration-help">
-        <Globe size={19} aria-hidden />
+        <img src={importIcons.csTimer} alt="" width={28} height={28} />
         <div><ImportGuide source="csTimer" title="csTimer" language={language} web={web} />
           <p>{tr({ zh: '点左上角的向上箭头，选「导出到文件」，保存 .txt 文件。', en: 'Tap the up arrow at the top left, choose “Export to file” and save the .txt file.' })}</p></div>
-        <Smartphone size={19} aria-hidden />
+        <img src={importIcons.dcAndroid} alt="" width={28} height={28} />
         <div><ImportGuide source="dcTimer" title={tr({ zh: 'DCTimer 安卓版', en: 'DCTimer on Android' })} language={language} web={web} />
           <p>{tr({ zh: '左上角菜单 → 导入导出数据库 → 导出。将路径中的 DCTimer 改为 Documents，点「确定」。从手机存储的 Documents 文件夹选择 database.db。', en: 'Open the top-left menu → Import/export database → Export. Replace DCTimer in the path with Documents and tap OK. Choose database.db from Documents in phone storage.' })}</p></div>
-        <Tablet size={19} aria-hidden />
+        <img src={importIcons.dcIos} alt="" width={28} height={28} />
         <div><strong>DCTimer (iPhone / iPad)</strong>
           <p>{tr({ zh: '连接电脑，在访达的「文件」或 iTunes 的「文件共享」里找到 DCTimer²，保存 spdcube.sqlite。', en: 'Connect to a computer. In Finder or iTunes, open your device’s file sharing and save spdcube.sqlite from DCTimer².' })}</p></div>
       </div>

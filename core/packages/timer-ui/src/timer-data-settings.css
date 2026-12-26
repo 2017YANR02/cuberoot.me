@@ -138,14 +138,14 @@
 .timer-migration.migration-flow p { margin: 0; max-width: none; font-size: 14px; line-height: 1.55; }
 .migration-flow .migration-help {
   display: grid;
-  grid-template-columns: 20px minmax(0,1fr);
+  grid-template-columns: 28px minmax(0,1fr);
   gap: 14px 10px;
   align-items: start;
   line-height: 1.45;
   font-size: 15px;
   overflow-wrap: anywhere;
 }
-.migration-flow .migration-help svg { margin-top: 2px; color: var(--muted-foreground); }
+.migration-flow .migration-help > img { border-radius: 6px; }
 .migration-flow .migration-help strong { display: block; margin-bottom: 2px; }
 .migration-flow .migration-guide-heading {
   display: flex;
