@@ -599,7 +599,7 @@ export default function PowershellIntroPage() {
               /></p>
             </header>
 
-            <div className="tree-wrap">
+            <div className="tree-wrap" data-table-scroll>
               <div className="tree-grid">
                 <div className="tree-cell head">1990s</div>
                 <div className="tree-cell head">2000s</div>
@@ -974,8 +974,8 @@ export default function PowershellIntroPage() {
             <div className="footer-col">
               <h4><L zh="官方资源" en="Official" /></h4>
               <ul>
-                <li><a href="https://learn.microsoft.com/powershell/" target="_blank" rel="noopener">learn.microsoft.com/powershell</a></li>
-                <li><a href="https://github.com/PowerShell/PowerShell" target="_blank" rel="noopener">PowerShell/PowerShell (GitHub)</a></li>
+                <li><a href="https://learn.microsoft.com/powershell/" target="_blank" rel="noopener">learn.microsoft.com/<wbr />powershell</a></li>
+                <li><a href="https://github.com/PowerShell/PowerShell" target="_blank" rel="noopener">PowerShell/<wbr />PowerShell (GitHub)</a></li>
                 <li><a href="https://learn.microsoft.com/powershell/scripting/lang-spec/chapter-01" target="_blank" rel="noopener"><L zh="语言规范" en="Language Specification" /></a></li>
                 <li><a href="https://www.powershellgallery.com/" target="_blank" rel="noopener">PowerShell Gallery</a></li>
               </ul>

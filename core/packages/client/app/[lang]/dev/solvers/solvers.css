@@ -26,20 +26,28 @@
   line-height: 1.6;
 }
 .solv-herostats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 26px;
-  margin-top: 18px;
+  clear: both;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(max-content, 1fr));
+  gap: 18px;
+  padding-top: 18px;
+}
+@media (max-width: 920px) {
+  .solv-herostats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .solv-herostats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .solv-stat { display: flex; flex-direction: column; gap: 3px; padding-block-start: 6px; border-top: 2px solid var(--accent); }
 .solv-stat-num {
   font-family: var(--font-mono);
-  font-size: 24px;
+  font-size: clamp(20px, 5vw, 24px);
   font-weight: 700;
   color: var(--foreground);
 }
 .solv-stat-num small { font-size: 13px; color: var(--faint-foreground); font-weight: 500; }
 .solv-stat-label {
+  text-wrap: balance;
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -159,7 +167,7 @@
   font-size: 12.5px;
 }
 .solv-tbl-item:not(:last-child) { border-bottom: 1px solid color-mix(in srgb, var(--border-default) 30%, transparent); }
-.solv-tbl-name { flex: 1; color: var(--foreground); word-break: break-all; }
+.solv-tbl-name { flex: 1; color: var(--foreground); min-width: 0; overflow-wrap: break-word; }
 .solv-tbl-sz { color: var(--muted-foreground); white-space: nowrap; }
 .solv-tbl-item-cond .solv-tbl-name, .solv-tbl-dag { color: var(--signal-warning); }
 .solv-tbl-built { margin: 13px 0 0; font-size: 12px; color: var(--muted-foreground); line-height: 1.55; }

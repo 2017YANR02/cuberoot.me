@@ -1,5 +1,6 @@
 'use client';
 
+import { wrapIdentifier } from '../../_shared/wrapIdentifier';
 import { T } from '@/i18n/tr';
 import DevTopbar from '../../_shared/DevTopbar';
 import LanguageMark from '../_intro/LanguageMark';
@@ -684,7 +685,7 @@ export default function CIntroPage() {
                 <a key={i} className={`logo-card${p.highlight ? ' highlight' : ''}`} href={p.href} target="_blank" rel="noopener">
                   {p.svg}
                   <div className="logo-name">{lang === 'zh' ? p.zhName : p.enName}</div>
-                  <div className="logo-note">{lang === 'zh' ? p.zhNote : p.enNote}</div>
+                  <div className="logo-note">{wrapIdentifier(lang === 'zh' ? p.zhNote : p.enNote)}</div>
                 </a>
               ))}
             </div>

@@ -477,7 +477,7 @@ export default function JavaScriptIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="js-intro-root">
+      <div ref={rootRef} className="js-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">

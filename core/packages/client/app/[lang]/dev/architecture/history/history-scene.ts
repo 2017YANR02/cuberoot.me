@@ -48,6 +48,7 @@ export function mountHistoryScene(host: HTMLDivElement, nodes: (HTMLButtonElemen
   const goldGlow = new T.Color(palette.gold).lerp(new T.Color(palette.paper), .18);
   const camera = new T.OrthographicCamera(-20, 20, 14, -14, .1, 150);
   let disposed = false, frame = 0, width = 1, height = 1, previousTime = 0, labelHeight = 0;
+  let jumpLeft = Infinity, jumpTop = Infinity;
   let visible = true, motion = true, variation = 0, animationTime = 0, lastRender = 0, reportedPosition = -1;
   let gait: HistoryGait = 'walk';
   let gameMode = false;
@@ -201,7 +202,16 @@ export function mountHistoryScene(host: HTMLDivElement, nodes: (HTMLButtonElemen
       camera.updateMatrixWorld();
       // Reserve room for the longest translated annotation while keeping its dot on the road.
       // One shared height avoids a camera jump when the current day's text changes.
-      if (!labelHeight) labelHeight = capture?.labelHeight ?? Math.max(0, ...nodes.map(node => node?.offsetHeight ?? 0));
+      if (!labelHeight) {
+        labelHeight = capture?.labelHeight ?? Math.max(0, ...nodes.map(node => node?.offsetHeight ?? 0));
+        // Measure the live controls with the labels, never in the exported landscape.
+        const jump = !capture && host.parentElement?.querySelector<HTMLElement>('.journey-jump');
+        if (jump) {
+          const stage = host.getBoundingClientRect(), button = jump.getBoundingClientRect();
+          jumpLeft = button.left - stage.left;
+          jumpTop = button.top - stage.top;
+        }
+      }
       const road = new T.Vector3(x, pathY(x), pathZ(x)).project(camera);
       const overflow = (-road.y * .5 + .5) * height + labelHeight - 14 - (height - 46);
       if (!gameMode && overflow > 0) {
@@ -236,7 +246,11 @@ export function mountHistoryScene(host: HTMLDivElement, nodes: (HTMLButtonElemen
         const point = new T.Vector3(i * HISTORY_SPACING, pathY(i * HISTORY_SPACING), pathZ(i * HISTORY_SPACING)).project(camera);
         const px = (point.x * .5 + .5) * width, py = (-point.y * .5 + .5) * height;
         const half = node.offsetWidth / 2;
-        const visible = px > half + 8 && px < width - half - 8 && py > 145 && py + node.offsetHeight - 14 < height - 42;
+        const bottom = py + node.offsetHeight - 14;
+        const visible = px > half + 8 && px < width - half - 8 && py > 145 && bottom < height - 42;
+        // Keep the date on the road. Only its caption moves clear of the jump button.
+        const shift = bottom > jumpTop ? Math.max(half - px, Math.min(0, jumpLeft - px - half)) : 0;
+        node.style.setProperty('--journey-note-offset', `${shift.toFixed(2)}px`);
         node.style.transform = `translate(${px.toFixed(2)}px,${py.toFixed(2)}px) translate(-50%,-14px)`;
         node.style.visibility = visible ? 'visible' : 'hidden'; node.tabIndex = visible ? 0 : -1;
       });

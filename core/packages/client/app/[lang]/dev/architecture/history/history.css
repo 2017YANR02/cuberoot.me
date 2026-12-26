@@ -54,7 +54,7 @@ html[lang='en'] .journey-place-copy h2 { letter-spacing: .02em; }
 @keyframes journey-glimmer { 0%, 100% { opacity: .6; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.1); } }
 .journey-date-node { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 280px; max-width: calc(100% - 40px); padding: 4px 10px 8px; border: 0; background: none; color: var(--scroll-ink); cursor: pointer; will-change: transform; }
 .journey-date-node time { font: 11px/1.4 var(--mono); letter-spacing: .06em; white-space: nowrap; background: color-mix(in srgb, var(--scroll-paper) 85%, transparent); padding: 2px 5px; }
-.journey-node-note { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; text-align: center; text-wrap: balance; color: var(--scroll-label-ink, var(--scroll-ink)); }
+.journey-node-note { translate: var(--journey-note-offset, 0) 0; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; text-align: center; text-wrap: balance; color: var(--scroll-label-ink, var(--scroll-ink)); }
 .journey-node-note strong { font: 500 16px/1.5 var(--sans); }
 .journey-node-note > span { font: 12px/1.6 var(--sans); color: var(--scroll-label-ink, var(--scroll-forest)); }
 .journey-date-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--scroll-paper); box-shadow: 0 0 0 2px var(--scroll-vermilion); margin: 4px; transition: background .2s, box-shadow .2s; }

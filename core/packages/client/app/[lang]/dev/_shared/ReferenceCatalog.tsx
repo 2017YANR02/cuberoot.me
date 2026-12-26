@@ -1,5 +1,6 @@
 'use client';
 
+import { wrapIdentifier } from './wrapIdentifier';
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { parseAsInteger, parseAsString, useQueryStates } from 'nuqs';
 import { ArrowLeft, BookOpen } from '@app-foundation/icons/lucide';
@@ -137,14 +138,14 @@ export default function ReferenceCatalog<E extends ReferenceEntry>({ entries, ca
   const renderEntry = (entry: E) => <button className="dev-reference-entry" key={entry.name} type="button"
     aria-current={entry.name === selected?.name ? 'true' : undefined} aria-controls={`${prefix}-detail`}
     onClick={() => openEntry(entry)}>
-    {topics ? <><strong>{tr(entry)}</strong><code className="dev-reference-name">{entry.name}</code></>
-      : <><strong className="dev-reference-name">{entry.name}</strong><span>{tr(entry)}</span></>}
+    {topics ? <><strong>{tr(entry)}</strong><code className="dev-reference-name">{wrapIdentifier(entry.name)}</code></>
+      : <><strong className="dev-reference-name">{wrapIdentifier(entry.name)}</strong><span>{tr(entry)}</span></>}
   </button>;
   const renderDetail = (key: string, label: string, content: ReactNode, ref?: RefObject<HTMLHeadingElement | null>) =>
     <section key={key} id={`${prefix}-detail`} className="dev-reference-selected" aria-labelledby={`${prefix}-title`} tabIndex={0}>
       <header className="dev-reference-selected-heading" data-site-surface={topics ? undefined : 'heading'}>
         <button type="button" className="dev-reference-back" onClick={backToDirectory}><ArrowLeft size={18} aria-hidden />{directoryLabel}</button>
-        <h2 id={`${prefix}-title`} className={topics ? undefined : 'dev-reference-name'} ref={ref} tabIndex={topics ? -1 : undefined}>{label}</h2>
+        <h2 id={`${prefix}-title`} className={topics ? undefined : 'dev-reference-name'} ref={ref} tabIndex={topics ? -1 : undefined}>{topics ? label : wrapIdentifier(label)}</h2>
       </header>
       <div className="dev-reference-detail">{content}</div>
     </section>;
@@ -232,7 +233,7 @@ export default function ReferenceCatalog<E extends ReferenceEntry>({ entries, ca
       {selected ? renderDetail(selected.name,
         topics ? tr(selected) : selected.name,
         <>{topics
-          ? <p className="dev-reference-purpose"><code className="dev-reference-name">{selected.name}</code></p>
+          ? <p className="dev-reference-purpose"><code className="dev-reference-name">{wrapIdentifier(selected.name)}</code></p>
           : <p className="dev-reference-purpose">{tr(selected)}</p>}{children(selected)}</>,
         topics ? detailHeading : undefined,
       ) : topics && renderDetail(OVERVIEW, topics.overviewLabel, topics.overview(entry => {

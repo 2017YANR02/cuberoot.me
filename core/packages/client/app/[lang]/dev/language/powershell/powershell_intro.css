@@ -198,16 +198,16 @@ main { position: relative; z-index: 1; }
 }
 .tree-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(110px, 1fr));
+  min-width: min-content;
+  grid-template-columns: repeat(6, minmax(110px, 1fr)) minmax(14ch, 1fr);
   gap: 1px;
   background: var(--line);
   border: 1px solid var(--line);
   font-family: var(--mono);
-  min-width: 760px;
 }
 .tree-cell {
   background: var(--bg);
-  padding: 14px 16px;
+  padding: 14px 10px;
   display: flex; flex-direction: column; gap: 4px;
   position: relative;
 }

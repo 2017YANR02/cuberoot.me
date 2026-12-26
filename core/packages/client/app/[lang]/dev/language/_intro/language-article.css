@@ -23,7 +23,7 @@
 }
 
 /* Let explanations wrap without changing code indentation or copied text. */
-:is(.language-article, .js-intro-root) pre .cl-c {
+.language-article pre .cl-c {
   white-space: pre-wrap;
   overflow-wrap: normal;
 }
@@ -170,6 +170,11 @@
   background: color-mix(in srgb, var(--language-ink) 8%, var(--background));
   color: var(--language-ink);
   font: 12px/1.6 var(--font-mono);
+}
+
+/* Trade horizontal padding for text width before wrapping long package names. */
+.language-article .logo-grid-12 .logo-card {
+  padding-inline: clamp(8px, 50% - 78px, 24px);
 }
 
 .language-article > main > .section {

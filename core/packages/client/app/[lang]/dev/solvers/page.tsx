@@ -1,5 +1,6 @@
 'use client';
 
+import { wrapIdentifier } from '../_shared/wrapIdentifier';
 import { showcaseScramble, showcaseSolution } from '@/lib/solver-showcase';
 import DevTopbar from '../_shared/DevTopbar';
 /**
@@ -476,7 +477,7 @@ export default function SolversPage() {
   // ── 弹窗内容构造 ──
   const tblItem = (x: Tbl) => (
     <div className={`solv-tbl-item${x.cond ? ' solv-tbl-item-cond' : ''}`} key={x.n}>
-      <span className="solv-tbl-name">{x.n}{x.cond ? <span className="solv-tbl-dag"> †</span> : null}</span>
+      <span className="solv-tbl-name">{wrapIdentifier(x.n)}{x.cond ? <span className="solv-tbl-dag"> †</span> : null}</span>
       <span className="solv-tbl-sz">{fmtBytes(x.b)}{x.cnt ? ` ×${x.cnt}` : ''}</span>
     </div>
   );
