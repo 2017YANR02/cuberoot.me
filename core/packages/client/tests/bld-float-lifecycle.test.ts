@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FloatTrainer, BLD_TIMER_SCRAMBLES_KEY } from '@/app/[lang]/alg/3bld/_components/FloatTrainer';
 
-const mocks = vi.hoisted(() => ({ solve: vi.fn(), persist: vi.fn() }));
+const mocks = vi.hoisted(() => ({ solve: vi.fn(), persist: vi.fn(), codeTrans: vi.fn((_code: string, state: string) => state) }));
 vi.mock('@/app/[lang]/alg/3bld/_lib/m2p-bridge', () => ({ m2pSolve: mocks.solve, prewarm: vi.fn() }));
 vi.mock('@/lib/safe-storage', () => ({ persistItem: mocks.persist }));
 vi.mock('@/app/[lang]/alg/3bld/_store/bld-config-store', () => ({ useBldConfigHydrated: () => true }));
@@ -15,13 +15,15 @@ vi.mock('@/components/AppLink', () => ({ default: () => null }));
 vi.mock('@/components/BoolToggle', () => ({ default: () => null }));
 vi.mock('@/components/ClearButton', () => ({ ClearButton: () => null }));
 vi.mock('@/app/[lang]/alg/3bld/_components/BldConfigBar', () => ({ BldConfigBar: () => null }));
-vi.mock('@/app/[lang]/alg/3bld/_components/ScrambleOutput', () => ({ ScrambleOutput: () => null }));
+vi.mock('@/app/[lang]/alg/3bld/_components/ScrambleOutput', () => ({
+  ScrambleOutput: ({ info }: { info?: string }) => React.createElement('div', { 'data-testid': 'bld-info' }, info ?? ''),
+}));
 vi.mock('@/app/[lang]/alg/3bld/_lib/state-gen', () => ({
   algSetGenerator: () => [],
-  codeTrans: (_code: string, state: string) => state,
+  codeTrans: (code: string, state: string) => mocks.codeTrans(code, state),
   randomEdge: () => '', randomEdge1: () => '', randomCorner: () => '', randomCorner1: () => '',
   mergeState: () => '', shuffle: (items: unknown[]) => items,
-  posChichu: (code: string) => code.charCodeAt(0), globalState: '',
+  posChichu: (code: string) => code.charCodeAt(0) - 96, globalState: 'A'.repeat(60),
 }));
 
 let host: HTMLDivElement;
@@ -31,6 +33,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   mocks.solve.mockReset().mockResolvedValue('R U');
   mocks.persist.mockReset();
+  mocks.codeTrans.mockReset().mockImplementation((_code: string, state: string) => state);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -89,4 +92,27 @@ it('stops scheduling the remaining eject-mode solves after departure', async () 
   await act(async () => deliver('OLD'));
   expect(mocks.solve).toHaveBeenCalledTimes(1);
   expect(mocks.persist).not.toHaveBeenCalled();
+});
+
+it('rejects a 1-character floatOrder cleanly without crashing', async () => {
+  await changeInput('#bld-floatorder', 'A');
+  await click('Generate float training');
+  expect(mocks.solve).not.toHaveBeenCalled();
+  expect(host.querySelector('[data-testid="bld-info"]')?.textContent)
+    .toContain('enter 2 buffer letters');
+});
+
+it('never concatenates "undefined" when parity has no eligible otherpos', async () => {
+  // Exclude all 11 edge positions 1..11 (chars a..k map to posChichu 1..11 in mock).
+  await changeInput('#bld-floatorder', 'ab');
+  await changeInput('#bld-ejectpos', 'cdefghijk');
+  const paritySelect = host.querySelector<HTMLSelectElement>('#bld-parity')!;
+  await act(async () => {
+    paritySelect.value = '1';
+    paritySelect.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await click('Generate float training');
+  expect(mocks.solve).toHaveBeenCalledTimes(1);
+  const calledCodes = mocks.codeTrans.mock.calls.map(([code]) => String(code));
+  expect(calledCodes.every((c) => !c.includes('undefined'))).toBe(true);
 });

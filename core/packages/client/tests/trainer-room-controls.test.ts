@@ -102,6 +102,7 @@ let root: Root;
 let originalKeyboardActions: Pick<ReturnType<typeof useTrainerStore.getState>, 'getTimerReady' | 'nextScramble'>;
 const onUrlUpdate = vi.fn();
 let replaceInvite: (code: string | null) => Promise<URLSearchParams>;
+let replaceInviteMulti: (code: string | null, multi: string | null) => Promise<URLSearchParams>;
 let changePractice: (mode: string, timing: string) => Promise<URLSearchParams>;
 let changeSplit: (value: string | null) => Promise<URLSearchParams>;
 
@@ -146,11 +147,16 @@ async function renderTrainer(hosted: boolean, invite?: string, multi = false, st
   window.history.replaceState({}, '', `${navigation.pathname}?${initial}`);
   function QueryControl() {
     const [, setRoom] = useQueryState(key, parseAsString);
+    const [, setMulti] = useQueryState(trainingQueryKey('multi', hosted), parseAsString);
     const [, setSplit] = useQueryState(trainingQueryKey('split', hosted), parseAsString);
     const [, setPractice] = useQueryStates({ mode: parseAsString, timing: parseAsString }, {
       urlKeys: { mode: trainingQueryKey('mode', hosted), timing: trainingQueryKey('timing', hosted) },
     });
     replaceInvite = setRoom;
+    replaceInviteMulti = async (code, m) => {
+      await setMulti(m);
+      return await setRoom(code);
+    };
     changeSplit = setSplit;
     changePractice = (mode, timing) => setPractice({ mode, timing });
     return null;
@@ -469,4 +475,82 @@ it('keeps the shared room and split settings visible in double practice', async 
   expect(container.querySelector('input.trainer-coop-code')).not.toBeNull();
   expect(container.querySelector('.trainer-split-setting')).not.toBeNull();
   await act(async () => { useTrainerStore.setState({ doubleZbll: false }); });
+});
+
+it('keeps randomPair=1 in train mode across Split View toggles and hides room controls', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  const f2lCases: AlgCase[] = [
+    { name: 'F2L 1', subgroup: '', setup: 'R U', standard: "U' R'", algs: [[{ alg: "U' R'" }]], sticker: { kind: 'face', us: '', ub: '', uf: '', ul: '', ur: '' } },
+    { name: 'F2L 2', subgroup: '', setup: 'L U', standard: "U' L'", algs: [[{ alg: "U' L'" }]], sticker: { kind: 'face', us: '', ub: '', uf: '', ul: '', ur: '' } },
+  ];
+  const initRelease = useTrainerStore.getState().activateSessionScope();
+  useTrainerStore.getState().loadSession('3x3', 'f2l', f2lCases);
+  useTrainerStore.getState().setSelected([caseKey(f2lCases[0]!)]);
+  initRelease();
+
+  const initial = new URLSearchParams({
+    event: '333',
+    training: '/alg/3x3/f2l/run',
+    [trainingQueryKey('mode', true)]: 'train',
+    [trainingQueryKey('randomPair', true)]: '1',
+  });
+  navigation.search = initial.toString();
+  navigation.pathname = '/zh/timer';
+  window.history.replaceState({}, '', `${navigation.pathname}?${initial}`);
+  let setSplitParam!: (v: string | null) => Promise<URLSearchParams>;
+  function SplitControl() {
+    const [, setSplit] = useQueryState(trainingQueryKey('split', true), parseAsString);
+    setSplitParam = setSplit;
+    return null;
+  }
+  try {
+    await act(async () => {
+      root.render(createElement(NuqsTestingAdapter, {
+        searchParams: initial,
+        hasMemory: true,
+        onUrlUpdate,
+        children: createElement('div', null,
+          createElement(SplitControl),
+          createElement(TrainingHostProvider, {
+            value: { path: '/alg/3x3/f2l/run', params: { puzzle: '3x3', set: 'f2l' }, mapHref: href => href },
+            children: createElement(TrainerRunClient),
+          }),
+        ),
+      }));
+    });
+
+    expect(useTrainerStore.getState().set).toBe('f2l');
+    expect(useTrainerStore.getState().randomPairKeys).toEqual(f2lCases.map(caseKey));
+
+    // Room controls are hidden in randomPair mode and mode stays 'train'.
+    expect(useTrainerStore.getState().mode).toBe('train');
+    expect(container.querySelector('.trainer-room-row')).toBeNull();
+
+    // Toggling Split View ON then OFF must restore mode='train' (never corrupting to 'recap').
+    await act(async () => { await setSplitParam('1'); });
+    await act(async () => { await setSplitParam(null); });
+    expect(useTrainerStore.getState().mode).toBe('train');
+    expect(useTrainerStore.getState().randomPairKeys).toEqual(f2lCases.map(caseKey));
+  } finally {
+    // Restore the shared pll session while a scope is active so subsequent tests stay warm.
+    await act(async () => root.render(null));
+    const release = useTrainerStore.getState().activateSessionScope();
+    useTrainerStore.getState().loadSession('3x3', 'pll', cases);
+    useTrainerStore.getState().setSelected(cases.map(caseKey));
+    release();
+  }
+});
+
+it('clears manualTiming when a ?multi=1 invite arrives in-place so timing does not flip back on', async () => {
+  await renderTrainer(true);
+  // First opt into manual timing via the timing switch on the live mounted trainer.
+  const toggle = container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Timing"], [role="switch"][aria-label="计时"]')!;
+  await act(async () => toggle.click());
+  expect(useTrainerStore.getState().timing).toBe(true);
+
+  // Now apply a ?room=0123&multi=1 invite in-place on the SAME mounted instance.
+  await act(async () => { await replaceInviteMulti('0123', '1'); });
+  await vi.waitFor(() => expect(useTrainerStore.getState().room?.code).toBe('0123'));
+  expect(useTrainerStore.getState().multiScramble).toBe(true);
+  expect(useTrainerStore.getState().timing).toBe(false);
 });

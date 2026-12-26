@@ -159,6 +159,29 @@ const DEDUP_SUFFIX_RE = / \(\d+\)$/;
 /** 剥掉去重后缀,拿到基名。判「名字是不是已经对了」用它。 */
 const baseName = (n: string) => n.replace(DEDUP_SUFFIX_RE, '');
 
+/** Pure modifier keys and browser shortcut chords must not stop an active online solve. */
+export function isNetBattleIgnoredRunningKey(
+  e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>,
+): boolean {
+  return e.metaKey || e.ctrlKey || e.altKey
+    || e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta';
+}
+
+export function resolveNetBattlePressDownAction(opts: {
+  phase: string;
+  canSolve: boolean;
+  hasMyResult: boolean;
+  roundSettled: boolean;
+  startAt: number | null;
+  gated: boolean;
+}): 'stop' | 'advance' | 'toggle-ready' | 'start-or-arm' | 'ignore' {
+  if (opts.phase === 'running') return 'stop';
+  if (!opts.canSolve) return opts.hasMyResult && opts.roundSettled ? 'advance' : 'ignore';
+  if (opts.startAt !== null) return 'ignore';
+  if (opts.gated) return 'toggle-ready';
+  return 'start-or-arm';
+}
+
 /**
  * 房里挂出去的名字是 WCA 名册原名(`Ruimin Yan (颜瑞民)`),渲染按站内规范去括号 ——
  * 中文界面只留中文名,和 /wca 各页(displayCuberName)一个样。
@@ -981,19 +1004,22 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
 
   // ── 按压接线(pointer 在计时面板 + 空格全局)────────────────────
   const pressDown = useCallback(() => {
-    if (phaseRef.current === 'running') { timer.onPressDown(); return; }
-    if (!canSolveRef.current) {
-      // 已交卷时按下也视为本机进入下一轮的明确动作。
-      if (myResult && roundSettled) advance(false);
-      return;
-    }
-    // 房间要求同时起表且还没进倒计时:按压 = 切换「准备」,不直接起表
-    if (gateRef.current) { toggleReady(); return; }
-    timer.onPressDown();
+    const action = resolveNetBattlePressDownAction({
+      phase: phaseRef.current,
+      canSolve: canSolveRef.current,
+      hasMyResult: Boolean(myResult),
+      roundSettled,
+      startAt: startAtRef.current,
+      gated: gateRef.current,
+    });
+    if (action === 'stop' || action === 'start-or-arm') { timer.onPressDown(); return; }
+    if (action === 'advance') { advance(false); return; }
+    if (action === 'toggle-ready') { toggleReady(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [advance, myResult, roundSettled, toggleReady]);
   const pressDownRef = useRef(pressDown); pressDownRef.current = pressDown;
   const pressUpRef = useRef(timer.onPressUp); pressUpRef.current = timer.onPressUp;
+  const pressCancelRef = useRef(timer.cancelPress); pressCancelRef.current = timer.cancelPress;
 
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const inRoom = !!room;
@@ -1010,13 +1036,16 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
       if (overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
       pressUpRef.current();
     };
+    const cancel = () => {
+      pressCancelRef.current();
+    };
     el.addEventListener('pointerdown', down);
     el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
+    el.addEventListener('pointercancel', cancel);
     return () => {
       el.removeEventListener('pointerdown', down);
       el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', up);
+      el.removeEventListener('pointercancel', cancel);
     };
   }, [inRoom, settings.timerDisplayMode, settings.stackmatInputMode]);
 
@@ -1030,8 +1059,13 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     const kd = (e: KeyboardEvent) => {
       if (overlayOpenRef.current) return;
       if (shouldIgnoreTimerTarget(e.target)) return;
-      if (phaseRef.current === 'running') { e.preventDefault(); pressDownRef.current(); return; }
-      if (e.code === 'Space') {
+      if (phaseRef.current === 'running') {
+        if (isNetBattleIgnoredRunningKey(e)) return;
+        e.preventDefault();
+        pressDownRef.current();
+        return;
+      }
+      if (e.code === 'Space' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         if (!e.repeat) pressDownRef.current();
       }

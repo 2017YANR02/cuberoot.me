@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SCRAMBLE_222_TYPE_CATALOG, TIMER_333_SCRAMBLE_TYPES, TIMER_333_TRAINING_GROUPS, timerPracticeContents as sharedPracticeContents } from '@cuberoot/shared/timer';
+import {
+  SCRAMBLE_222_TYPE_CATALOG,
+  TIMER_333_SCRAMBLE_TYPES,
+  TIMER_333_TRAINING_GROUPS,
+  timerBattleTrainingQuery,
+  timerPracticeContents as sharedPracticeContents,
+} from '@cuberoot/shared/timer';
 import {
   TRAINING_DIRECTORY, resolveTrainingTarget, trainingEventForTarget,
 } from '@/lib/timer-training-catalog';
@@ -33,6 +39,19 @@ describe('timer practice content navigation', () => {
       for (const path of ['/alg/3x3/f2l/select', '/alg/333/f2l/run']) {
         expect(selectedTimerPracticeContent(entries, 'f2l', null, resolveTrainingTarget(path))).toBe(pair);
       }
+      // Battle practice navigation for single-pair F2L must enter random 41-case F2L directly, not case select or recap.
+      expect(Object.fromEntries(timerBattleTrainingQuery(pair!, '333')!.entries())).toEqual({
+        event: '333',
+        training: '/alg/3x3/f2l/run',
+        'train.mode': 'train',
+        'train.randomPair': '1',
+      });
+      const oll = entries.find(entry => entry.set === 'oll')!;
+      expect(Object.fromEntries(timerBattleTrainingQuery(oll, '333')!.entries())).toEqual({
+        event: '333',
+        training: '/alg/3x3/oll/select',
+        'train.mode': 'recap',
+      });
     }
   });
 

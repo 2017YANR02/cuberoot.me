@@ -2,12 +2,12 @@
    page-scope 调色板 --sv-*(镜像 analyzer --az-*,light/dark 自动翻),不依赖某页全局 token。 */
 
 .stsv {
-  --sv-surface: #ffffff;
-  --sv-text: #171717;
-  --sv-text-sub: #737373;
-  --sv-text-mute: #95938e;
-  --sv-border: #e5e5e5;
-  --sv-border-strong: #d4d4d4;
+  --sv-surface: var(--card, #ffffff);
+  --sv-text: var(--foreground, #171717);
+  --sv-text-sub: var(--muted-foreground, #737373);
+  --sv-text-mute: var(--muted-foreground, #737373);
+  --sv-border: var(--border-default, #e5e5e5);
+  --sv-border-strong: var(--border-strong, #d4d4d4);
   --sv-accent: var(--accent);
   --sv-accent-soft: color-mix(in srgb, var(--accent) 8%, transparent);
   font-variant-numeric: tabular-nums;
@@ -15,23 +15,23 @@
 
 @media (prefers-color-scheme: dark) {
   html:not([data-theme='light']) .stsv {
-    --sv-surface: #1f1f1f;
-    --sv-text: #ededed;
-    --sv-text-sub: #a3a3a3;
-    --sv-text-mute: #737373;
-    --sv-border: color-mix(in srgb, #f0ebe3 10%, transparent);
-    --sv-border-strong: color-mix(in srgb, #f0ebe3 20%, transparent);
+    --sv-surface: var(--card, #1f1f1f);
+    --sv-text: var(--foreground, #ededed);
+    --sv-text-sub: var(--muted-foreground, #a3a3a3);
+    --sv-text-mute: var(--muted-foreground, #a3a3a3);
+    --sv-border: var(--border-default);
+    --sv-border-strong: var(--border-strong);
     --sv-accent: var(--accent);
     --sv-accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   }
 }
 html[data-theme='dark'] .stsv {
-  --sv-surface: #1f1f1f;
-  --sv-text: #ededed;
-  --sv-text-sub: #a3a3a3;
-  --sv-text-mute: #737373;
-  --sv-border: color-mix(in srgb, #f0ebe3 10%, transparent);
-  --sv-border-strong: color-mix(in srgb, #f0ebe3 20%, transparent);
+  --sv-surface: var(--card, #1f1f1f);
+  --sv-text: var(--foreground, #ededed);
+  --sv-text-sub: var(--muted-foreground, #a3a3a3);
+  --sv-text-mute: var(--muted-foreground, #a3a3a3);
+  --sv-border: var(--border-default);
+  --sv-border-strong: var(--border-strong);
   --sv-accent: var(--accent);
   --sv-accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
 }

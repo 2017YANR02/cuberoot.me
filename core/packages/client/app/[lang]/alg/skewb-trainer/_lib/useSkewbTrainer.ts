@@ -317,6 +317,10 @@ export function useSkewbTrainer(): UseSkewbTrainer {
   }, [mode, algScramble]);
 
   const startTimer = useCallback(() => {
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
     setIsPB(false);
     setTimeCs(0);
     timerGroupRef.current = record;

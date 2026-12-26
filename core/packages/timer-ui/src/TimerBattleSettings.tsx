@@ -26,7 +26,7 @@ export interface TimerBattleSettingsProps {
   children?: ReactNode;
 }
 const COPY = {
-  en: { sync: 'Start together', settings: 'Settings', reset: 'Clear battle results', confirm: 'Clear all results in the current battle session? This cannot be undone. Your settings will be kept.', resetHint: 'Clears this battle session’s results, not its settings.', keys: 'Key bindings', player: 'Player', press: 'Press a key…', space: 'Space', precision: 'Precision', inspection: 'Inspection', off: 'Off', hold: 'Hold to start', preview: 'Show scramble preview', hide: 'Hide running time' },
+  en: { sync: 'Start together', settings: 'Settings', reset: 'Clear battle results', confirm: 'Clear all results in the current battle session? This cannot be undone. Your settings will be kept.', resetHint: "Clears this battle session's results, not its settings.", keys: 'Key bindings', player: 'Player', press: 'Press a key…', space: 'Space', precision: 'Precision', inspection: 'Inspection', off: 'Off', hold: 'Hold to start', preview: 'Show scramble preview', hide: 'Hide running time' },
   zh: { sync: '同时开始', settings: '设置', reset: '清空对战成绩', confirm: '清空当前对战会话的全部成绩？此操作无法撤销，设置会保留。', resetHint: '清空当前对战会话的成绩，保留设置。', keys: '按键', player: '玩家', press: '按任意键…', space: '空格', precision: '精度', inspection: '观察', off: '关闭', hold: '按住起表', preview: '显示打乱图', hide: '隐藏计时读数' },
 };
 export function TimerBattleKeyBindings({ language, keys, onChange }: { language: 'en' | 'zh'; keys: readonly string[]; onChange(playerId: number, key: string): void }) {

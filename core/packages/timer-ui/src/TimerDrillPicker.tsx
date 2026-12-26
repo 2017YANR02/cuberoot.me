@@ -22,6 +22,7 @@ import { createPortal } from 'react-dom';
 import { ClearButton } from './ClearButton';
 import { CompactSelect } from './CompactSelect';
 import { modalFocusableElements } from './modal-focus';
+import { useModalBackdrop } from './useModalDismiss';
 
 export interface TimerDrillPickerProps {
   activeCase?: TimerDrillTarget | null;
@@ -54,6 +55,7 @@ export function TimerDrillPicker({
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   onCloseRef.current = onClose;
+  const backdropProps = useModalBackdrop(() => onCloseRef.current());
 
   useEffect(() => {
     const previousBodyOverflow = document.body.style.overflow;
@@ -66,22 +68,28 @@ export function TimerDrillPicker({
       if (!dialog) return;
       (modalFocusableElements(dialog)[0] ?? dialog).focus();
     };
+    const isInsideNestedOverlay = (target: Node) =>
+      target instanceof Element
+      && target.closest('.compact-select-sheet-overlay, .compact-select-popup') !== null;
     const frame = requestAnimationFrame(focusFirst);
     const onDocumentKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelector('.compact-select-sheet-overlay, .compact-select-popup')) return;
       event.preventDefault();
       event.stopPropagation();
       onCloseRef.current();
     };
     const onFocusIn = (event: FocusEvent) => {
       const dialog = dialogRef.current;
-      if (dialog && event.target instanceof Node && !dialog.contains(event.target)) focusFirst();
+      if (!dialog || !(event.target instanceof Node)) return;
+      if (dialog.contains(event.target) || isInsideNestedOverlay(event.target)) return;
+      focusFirst();
     };
-    document.addEventListener('keydown', onDocumentKeyDown, true);
+    document.addEventListener('keydown', onDocumentKeyDown);
     document.addEventListener('focusin', onFocusIn);
     return () => {
       cancelAnimationFrame(frame);
-      document.removeEventListener('keydown', onDocumentKeyDown, true);
+      document.removeEventListener('keydown', onDocumentKeyDown);
       document.removeEventListener('focusin', onFocusIn);
       document.body.style.overflow = previousBodyOverflow;
       const previousFocus = previousFocusRef.current;
@@ -144,9 +152,7 @@ export function TimerDrillPicker({
     <div
       className="timer-drill-picker__backdrop"
       data-no-timer
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onCloseRef.current();
-      }}
+      {...backdropProps}
     >
       <div
         aria-labelledby={titleId}

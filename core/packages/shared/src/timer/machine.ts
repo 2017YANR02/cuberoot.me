@@ -276,7 +276,10 @@ export function transitionTimer(
   if (action.type === 'stop-external') {
     const timeMs = finiteNonNegative(action.timeMs);
     const inspectionMs = finiteNonNegative(action.inspectionMs ?? 0);
-    const solve: SolveResult = { timeMs, inspectionMs, autoPenalty: 'ok' };
+    const autoPenalty = state.trainingStartMode
+      ? 'ok'
+      : inspectionPenalty(inspectionMs, state.inspectionSec ?? config.inspectionSec);
+    const solve: SolveResult = { timeMs, inspectionMs, autoPenalty };
     return {
       state: {
         ...state,

@@ -117,7 +117,14 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
   const normalfloat = useCallback(async (request: number): Promise<string[]> => {
     // Upstream splits the float order to a char array and concatenates with the
     // eject string; algSetGenerator works on the resulting string verbatim.
-    const bufferList = (isEdge ? floatOrder.toLowerCase() : floatOrder.toUpperCase()).split('');
+    const bufferList = (isEdge ? floatOrder.trim().toLowerCase() : floatOrder.trim().toUpperCase()).split('');
+    if (bufferList.length < 2) {
+      setInfo(tr({
+        zh: '浮动顺序需要留空（排除模式）或输入 2 个缓冲编码。',
+        en: 'Leave Float order blank (exclude mode) or enter 2 buffer letters.',
+      }));
+      return [];
+    }
     const ejectList = (isEdge ? ejectPos.toLowerCase() : ejectPos.toUpperCase()).split('');
 
     // Both worklists start as a shuffled copy of the full alg set.
@@ -129,6 +136,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
 
     const out: string[] = [];
     let times = 0;
+    let lastFlush = performance.now();
 
     for (let i = 0; i < 10000; i++) {
       const parity = resolveParity(parityMode);
@@ -200,18 +208,16 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
 
       // ── parity-target injection ──
       if (parity === 1) {
-        if (isEdge) {
-          const allpos = Array.from({ length: 11 }, (_, k) => k + 1);
-          const otherpos = allpos.filter((item) => !pos.includes(item));
+        const allpos = Array.from({ length: isEdge ? 11 : 7 }, (_, k) => k + 1);
+        const otherpos = allpos.filter((item) => !pos.includes(item));
+        if (otherpos.length > 0) {
           const choosepos = otherpos[Math.trunc(Math.random() * otherpos.length)];
-          const paritycode = globalState[24 + choosepos * 2 + Math.trunc(Math.random() * 2)];
-          codes[Math.trunc(Math.random() * 2)] += paritycode;
-        } else {
-          const allpos = Array.from({ length: 7 }, (_, k) => k + 1);
-          const otherpos = allpos.filter((item) => !pos.includes(item));
-          const choosepos = otherpos[Math.trunc(Math.random() * otherpos.length)];
-          const paritycode = globalState[choosepos * 3 + Math.trunc(Math.random() * 3)];
-          codes[Math.trunc(Math.random() * 2)] += paritycode;
+          const paritycode = isEdge
+            ? globalState[24 + choosepos * 2 + Math.trunc(Math.random() * 2)]
+            : globalState[choosepos * 3 + Math.trunc(Math.random() * 3)];
+          if (paritycode) {
+            codes[Math.trunc(Math.random() * 2)] += paritycode;
+          }
         }
       }
 
@@ -220,23 +226,29 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
       const scr = await m2pSolve(state);
       if (request !== requestId.current) return [];
       out.push(scr);
-      setScrambles([...out]);
       times += 1;
+      const now = performance.now();
+      if (now - lastFlush >= 50) {
+        lastFlush = now;
+        setScrambles([...out]);
+      }
       if (algAllList1[0].length === 0) break;
     }
 
-    setInfo(
-      (isZh
-                ? `已生成遍历副缓冲 ${String(bufferList[1] ?? '').toUpperCase()} 全部公式的 ${times} 条打乱。`
-                : `Generated ${times} scrambles covering every alg of sub-buffer ${String(bufferList[1] ?? '').toUpperCase()}.`),
-    );
+    setScrambles([...out]);
+    const subBuffer = String(bufferList[1] ?? '').toUpperCase();
+    setInfo(tr({
+      zh: `已生成遍历副缓冲 ${subBuffer} 全部公式的 ${times} 条打乱。`,
+      en: `Generated ${times} scrambles covering every alg of sub-buffer ${subBuffer}.`,
+    }));
     return out;
-  }, [isEdge, floatOrder, ejectPos, oppScramble, parityMode, isZh]);
+  }, [isEdge, floatOrder, ejectPos, oppScramble, parityMode]);
 
   // ── ejectfloat ───────────────────────────────────────────────────────────
   const ejectfloat = useCallback(async (request: number): Promise<string[]> => {
     const ejectList = (isEdge ? ejectPos.toLowerCase() : ejectPos.toUpperCase()).split('');
     const out: string[] = [];
+    let lastFlush = performance.now();
 
     for (let i = 0; i < 500; i++) {
       const parity = resolveParity(parityMode);
@@ -259,15 +271,20 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
         out.push(await m2pSolve(state));
       }
       if (request !== requestId.current) return [];
-      setScrambles([...out]);
+      const now = performance.now();
+      if (now - lastFlush >= 50) {
+        lastFlush = now;
+        setScrambles([...out]);
+      }
     }
 
+    setScrambles([...out]);
     setInfo(
       tr({ zh: '已生成排除模式的 500 条打乱。', en: 'Generated 500 scrambles with the excluded pieces solved.'
     }),
     );
     return out;
-  }, [isEdge, ejectPos, oppScramble, parityMode, isZh]);
+  }, [isEdge, ejectPos, oppScramble, parityMode]);
 
   const generate = useCallback(async () => {
     const request = ++requestId.current;
@@ -439,7 +456,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
           {floatOrder.trim() === ''
             ? tr({ zh: '浮动顺序留空 = 排除模式（生成 500 条打乱）。', en: 'Leave Float order blank to generate 500 scrambles with the excluded pieces solved.'
                                   })
-            : tr({ zh: '浮动顺序非空 = 正常浮动（遍历副缓冲全部公式）。', en: 'With a float order, you’ll practice every algorithm for the second buffer.'
+            : tr({ zh: '浮动顺序非空 = 正常浮动（遍历副缓冲全部公式）。', en: "With a float order, you'll practice every algorithm for the second buffer."
                                   })}
         </p>
       </div>

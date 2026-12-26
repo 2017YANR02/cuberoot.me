@@ -307,7 +307,7 @@
   font-size: 0.82rem;
   min-height: 1.1em;
 }
-.bld-modal-msg.is-error { color: #e5736b; }
+.bld-modal-msg.is-error { color: var(--destructive); }
 .bld-modal-msg.is-ok { color: var(--bld-end); }
 .bld-modal-actions {
   display: flex;
@@ -865,7 +865,7 @@
   font-variant-numeric: tabular-nums;
   color: var(--foreground);
 }
-.bld-timer-display.is-awaiting { color: #e5736b; }
+.bld-timer-display.is-awaiting { color: var(--destructive); }
 .bld-timer-display.is-ready { color: var(--bld-end); }
 .bld-timer-display.is-running { color: var(--foreground); }
 .bld-timer-display.is-stopping { color: var(--foreground); }
@@ -1032,7 +1032,7 @@
   align-items: center;
 }
 .bld-memo-math-mark.is-ok { color: var(--bld-end); }
-.bld-memo-math-mark.is-bad { color: #e5736b; }
+.bld-memo-math-mark.is-bad { color: var(--destructive); }
 
 /* recall input */
 .bld-memo-recall-input {
@@ -1090,15 +1090,15 @@
   border-color: color-mix(in srgb, var(--bld-end) 40%, transparent);
 }
 .bld-memo-diff-cell.is-wrong {
-  background: color-mix(in srgb, #e5736b 16%, transparent);
-  border-color: color-mix(in srgb, #e5736b 45%, transparent);
+  background: color-mix(in srgb, var(--destructive) 16%, transparent);
+  border-color: color-mix(in srgb, var(--destructive) 45%, transparent);
 }
 .bld-memo-diff-got {
   font-size: 1.05rem;
   font-weight: 700;
   letter-spacing: 0.06em;
 }
-.bld-memo-diff-cell.is-wrong .bld-memo-diff-got { color: #e5736b; }
+.bld-memo-diff-cell.is-wrong .bld-memo-diff-got { color: var(--destructive); }
 .bld-memo-diff-exp {
   font-size: 0.74rem;
   color: var(--muted-foreground);

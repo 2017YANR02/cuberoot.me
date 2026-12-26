@@ -131,7 +131,7 @@ export const SET_GOAL: Record<string, AlgGoal> = {
   '5x5/l2e': 'solve',
   '6x6/l2c': 'centers',
   '6x6/l2e': 'solve',
-  // 其它魔方:setup 描述该阶段 case；公式完成后应整解，整体换握由 reachesGoal 容忍。
+  // 其它魔方:setup 描述该阶段 case；公式完成后应整解，整体换手由 reachesGoal 容忍。
   'megaminx/full-pll': 'solve',
   'megaminx/eo': 'mega-eo',
   'megaminx/co': 'mega-co',
@@ -447,7 +447,7 @@ const ORIENTATION_GENERATORS: Record<string, string[]> = {
 };
 const _orientationCache = new WeakMap<KPuzzle, Map<string, string[]>>();
 
-/** 非立方体的全部整体换握；从还原态按 rotation 生成，按状态去重。 */
+/** 非立方体的全部整体换手；从还原态按 rotation 生成，按状态去重。 */
 function orientationAlgs(kp: KPuzzle, puzzle: string): string[] {
   const generators = ORIENTATION_GENERATORS[puzzle];
   if (!generators) return [];

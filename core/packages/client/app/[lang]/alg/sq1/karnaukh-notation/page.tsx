@@ -65,8 +65,8 @@ export default function Sq1PblNotationPage() {
 
         <div className="alg-mnemonic-intro">
           <p>{t(
-            '公式卡片里括号标出的“原表记号”来自 Daniel’s Public PBL Doc，是为批量记忆设计的卡脑壳记号。',
-            'The “source mnemonic” in parentheses on each algorithm card comes from Daniel’s Public PBL Doc and is designed for memorising many algorithms.',
+            "公式卡片里括号标出的“原表记号”来自 Daniel's Public PBL Doc，是为批量记忆设计的卡脑壳记号。",
+            "The “source mnemonic” in parentheses on each algorithm card comes from Daniel's Public PBL Doc and is designed for memorising many algorithms.",
           )}</p>
           <p>{t(
             '卡片主行的 (a,b) / … 可直接复制、播放。复盘输入支持表中具有唯一数字展开式的记号，切层仍需写 /；M、m、未定义变体和方向标记请改用明确的数字公式。',
@@ -90,7 +90,7 @@ export default function Sq1PblNotationPage() {
             </div>
             <div>
               <dt><code>\</code></dt>
-              <dd>{t('原表所称的“下层起始切层”；它是卡脑壳记号的方向标记，不是网站标准公式输入。', 'The source’s “down starting slice”; it is a mnemonic direction marker, not site-standard algorithm input.')}</dd>
+              <dd>{t('原表所称的“下层起始切层”；它是卡脑壳记号的方向标记，不是网站标准公式输入。', "The source's “down starting slice”; it is a mnemonic direction marker, not site-standard algorithm input.")}</dd>
             </div>
             <div>
               <dt><code>//</code></dt>

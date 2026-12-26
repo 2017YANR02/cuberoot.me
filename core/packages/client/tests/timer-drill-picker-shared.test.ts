@@ -176,7 +176,19 @@ describe('shared TimerDrillPicker', () => {
     expect(document.activeElement).toBe(first);
     await act(async () => dialog.click());
     expect(onClose).not.toHaveBeenCalled();
-    await act(async () => backdrop.click());
+
+    // Dragging from inside the dialog and releasing on the backdrop must NOT close.
+    await act(async () => {
+      dialog.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+      backdrop.click();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Clean press + click directly on the backdrop closes the modal.
+    await act(async () => {
+      backdrop.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+      backdrop.click();
+    });
     expect(onClose).toHaveBeenCalledTimes(1);
     await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', {
       bubbles: true,
@@ -187,6 +199,59 @@ describe('shared TimerDrillPicker', () => {
 
     await act(async () => root.render(null));
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('allows focus inside portaled CompactSelect overlays and lets nested Escape close only the select', async () => {
+    const onClose = vi.fn();
+    await render({ onClose });
+    const first = document.querySelector<HTMLButtonElement>('[data-drill-type] .compact-select-trigger')!;
+
+    // Simulate a portaled CompactSelect sheet rendered outside dialogRef.
+    const sheet = document.createElement('div');
+    sheet.className = 'compact-select-sheet-overlay';
+    const option = document.createElement('button');
+    option.textContent = 'PLL';
+    sheet.appendChild(option);
+    document.body.appendChild(sheet);
+
+    try {
+      await act(async () => {
+        option.focus();
+        option.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      });
+      // Focus must remain inside the portaled sheet rather than being stolen back.
+      expect(document.activeElement).toBe(option);
+
+      // Escape while the nested sheet is open must NOT dismiss the drill picker.
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', {
+          bubbles: true,
+          cancelable: true,
+          key: 'Escape',
+        }));
+      });
+      expect(onClose).not.toHaveBeenCalled();
+
+      // Escape already handled by a child (defaultPrevented) must also be ignored.
+      sheet.remove();
+      const handled = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' });
+      handled.preventDefault();
+      await act(async () => { document.dispatchEvent(handled); });
+      expect(onClose).not.toHaveBeenCalled();
+
+      // Once no nested select is open and Escape is unhandled, it closes the picker.
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', {
+          bubbles: true,
+          cancelable: true,
+          key: 'Escape',
+        }));
+      });
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(first).toBeTruthy();
+    } finally {
+      sheet.remove();
+    }
   });
 
   it('keeps touch targets and the 320px dialog bounded with theme/safe-area tokens', () => {

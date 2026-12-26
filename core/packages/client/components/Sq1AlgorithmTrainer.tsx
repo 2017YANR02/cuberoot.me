@@ -4,12 +4,12 @@ import MoreToggle from '@/components/MoreToggle';
 import TrainingStatsPanel, { TrainingSelfCheck } from '@/components/TrainingStatsPanel';
 import { useTrainingStats } from '@/hooks/useTrainingStats';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from '@/components/AppLink';
 import BoolToggle from '@/components/BoolToggle';
 import { ListSelect } from '@/components/ListSelect';
 import { Sq1StateSvg } from '@/components/Sq1StateSvg';
-import { tr } from '@/i18n/tr';
+import { tr, useLang } from '@/i18n/tr';
 import {
   SQ1_ALG_TRAINER_CASES,
   SQ1_ALG_TRAINER_GROUPS,
@@ -33,12 +33,6 @@ const GROUP_LABELS: Record<Sq1AlgTrainerGroupId, { zh: string; en: string }> = {
   'lin-corner-permutation': { zh: 'Lin 角块排列', en: 'Lin corner permutation' },
   'lin-pll-plus-1': { zh: 'Lin PLL+1', en: 'Lin PLL+1' },
 };
-
-const MIDDLE_ITEMS = [
-  { value: 'random', label: tr({ zh: '随机', en: 'Random' }) },
-  { value: 'never', label: tr({ zh: '从不翻转', en: 'Never flipped' }) },
-  { value: 'always', label: tr({ zh: '总是翻转', en: 'Always flipped' }) },
-];
 
 function validStrategy(value: unknown): value is Sq1MiddleStrategy {
   return value === 'random' || value === 'never' || value === 'always';
@@ -66,6 +60,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 export default function Sq1AlgorithmTrainer() {
+  const lang = useLang();
   const [selected, setSelected] = useState<Set<string>>(() => new Set(ALL_IDS));
   const [middle, setMiddle] = useState<Sq1MiddleStrategy>('random');
   const [round, setRound] = useState<Sq1AlgTrainerRound | null>(null);
@@ -131,10 +126,15 @@ export default function Sq1AlgorithmTrainer() {
 
   const selectedCount = selected.size;
   const inspectHref = round ? `/alg/sq1/inspect?alg=${encodeURIComponent(round.scramble)}` : '/alg/sq1/inspect';
-  const selectionStatus = useMemo(() => tr({
+  const middleItems = [
+    { value: 'random', label: tr({ zh: '随机', en: 'Random' }, lang) },
+    { value: 'never', label: tr({ zh: '从不翻转', en: 'Never flipped' }, lang) },
+    { value: 'always', label: tr({ zh: '总是翻转', en: 'Always flipped' }, lang) },
+  ];
+  const selectionStatus = tr({
     zh: `已选 ${selectedCount} / ${SQ1_ALG_TRAINER_CASES.length}`,
     en: `${selectedCount} / ${SQ1_ALG_TRAINER_CASES.length} selected`,
-  }), [selectedCount]);
+  }, lang);
 
   const replaceSelection = (ids: Iterable<string>) => setSelected(new Set(ids));
   const toggleCase = (id: string) => setSelected((current) => {
@@ -199,7 +199,7 @@ export default function Sq1AlgorithmTrainer() {
         <div className={styles.middleRow}>
           <span>{tr({ zh: '中层', en: 'Middle layer' })}</span>
           <ListSelect
-            items={MIDDLE_ITEMS}
+            items={middleItems}
             value={middle}
             onChange={(value) => { if (validStrategy(value)) setMiddle(value); }}
             allLabel={tr({ zh: '随机', en: 'Random' })}

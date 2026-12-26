@@ -137,7 +137,8 @@ function StatTile({ n, label, sub, tone, href }: {
  * 每格带 title,数字本身在 tooltip 里,不在格子上(格子只有 11px)。
  */
 function Heatmap({ daily }: { daily: SrsDaily }) {
-  const now = Date.now();
+  const todayKey = dayKey(Date.now());
+  const now = useMemo(() => Date.now(), [todayKey]);
   const weeks = 53;
   const grid = useMemo(() => heatmapGrid(daily, now, weeks), [daily, now]);
   // 窄屏放不下一年 → 横向滚动。默认停在最右(本周),而不是让人先划半天才看到今天。
@@ -195,7 +196,8 @@ function Heatmap({ daily }: { daily: SrsDaily }) {
 /** 未来 14 天到期量。单系列柱状,一个轴,数值直接标在柱顶(只标非零)。 */
 function DueForecast({ recs }: { recs: Record<string, SrsRecs> }) {
   const days = 14;
-  const now = Date.now();
+  const todayKey = dayKey(Date.now());
+  const now = useMemo(() => Date.now(), [todayKey]);
   const buckets = useMemo(() => {
     const out = new Array<number>(days).fill(0);
     for (const ps in recs) {
@@ -531,8 +533,10 @@ export default function AlgProgressPage() {
 
   // 未学 = 分母已知的套里,一个状态都没标过的。虚拟集(LSLL)不进分母,否则 57 万把这个数写死
   const untouched = Math.max(0, totals.known - totals.knownMarked);
-  const streak = useMemo(() => streakDays(daily, Date.now()), [daily]);
-  const today = daily[dayKey(Date.now())]?.[0] ?? 0;
+  const todayKey = dayKey(Date.now());
+  const now = useMemo(() => Date.now(), [todayKey]);
+  const streak = useMemo(() => streakDays(daily, now), [daily, now]);
+  const today = daily[todayKey]?.[0] ?? 0;
   const ret = useMemo(() => {
     // 全部 set 合起来算保持率
     const all: SrsRecs = {};

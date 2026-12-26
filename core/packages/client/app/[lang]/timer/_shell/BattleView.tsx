@@ -4,7 +4,7 @@ import { usesStackmatPads, STACKMAT_PAD_HOLD_MS } from '@/components/stackmat-ca
 
 import TimerReadout from '../_components/TimerReadout';
 import TimerDisplayModeSetting from '../_components/TimerDisplayModeSetting';
-import { LOCAL_BATTLE_SCRAMBLE_COPY, timerSupportsLocalBattleSmartCube, type EventId, type TimerPracticeContent } from '@cuberoot/shared/timer';
+import { LOCAL_BATTLE_SCRAMBLE_COPY, formatInspectionDisplay, timerSupportsLocalBattleSmartCube, type EventId, type TimerPracticeContent } from '@cuberoot/shared/timer';
 import { useBattleCubes, type BattleCubes, type BattleCubeHandle } from '../_battle/useBattleCubes';
 import BluetoothModal from '@/components/BluetoothModal';
 import LiveCubeState from '../_components/LiveCubeState';
@@ -126,6 +126,15 @@ export function isBattleKeyboardExcludedTarget(target: EventTarget | null): bool
     || Boolean(t.closest('[data-no-timer]'));
 }
 
+const normalizeBattleKey = (key: string) => (key.length === 1 ? key.toLowerCase() : key);
+
+export function formatBattleInspection(elapsedMs: number, limitSec: number): string {
+  if (limitSec >= 9999) {
+    return String(Math.floor(Math.max(0, Number.isFinite(elapsedMs) ? elapsedMs : 0) / 1000));
+  }
+  return formatInspectionDisplay(elapsedMs, limitSec);
+}
+
 export function useKeyboardControls(suppressed: boolean, blockedPlayers: readonly boolean[] = []) {
   const keyPressedRef = useRef<Record<string, boolean>>({});
   const blockedRef = useRef(blockedPlayers);
@@ -141,6 +150,7 @@ export function useKeyboardControls(suppressed: boolean, blockedPlayers: readonl
       return;
     }
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const store = useBattleStore.getState();
       if (store.recordingKeyFor !== null) return; // 设置面板正在录键,这次按键归它处理
 
@@ -155,32 +165,49 @@ export function useKeyboardControls(suppressed: boolean, blockedPlayers: readonl
 
       e.preventDefault();
 
-      if (keyPressedRef.current[e.key]) return;
-      keyPressedRef.current[e.key] = true;
+      const keyId = normalizeBattleKey(e.key);
+      if (keyPressedRef.current[keyId]) return;
+      keyPressedRef.current[keyId] = true;
 
       store.playerDown(playerId);
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
+      const keyId = normalizeBattleKey(e.key);
+      const wasPressed = !!keyPressedRef.current[keyId];
+      keyPressedRef.current[keyId] = false;
+
       const store = useBattleStore.getState();
       if (store.recordingKeyFor !== null) return;
       const playerId = keyToPlayer(store.playerKeys, e.key);
       if (playerId === undefined) return;
       if (blockedRef.current[playerId]) return;
-      if (isBattleKeyboardExcludedTarget(e.target)) return;
+      if (!wasPressed && isBattleKeyboardExcludedTarget(e.target)) return;
+      if (store.mode === 'solo' && playerId !== 0) return;
       if (store.mode !== 'solo' && playerId >= store.playerCount) return;
 
       e.preventDefault();
-      keyPressedRef.current[e.key] = false;
-
       store.playerUp(playerId);
+    };
+
+    const handleBlur = () => {
+      keyPressedRef.current = {};
+      const store = useBattleStore.getState();
+      for (let playerId = 0; playerId < store.playerCount; playerId++) {
+        const player = store.players[playerId];
+        if (!player.isTiming && (player.isReady || player.canStart)) {
+          store.playerCancel(playerId);
+        }
+      }
     };
 
     document.addEventListener('keydown', handleKeyDown);
     document.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
     };
   }, [suppressed]);
 }
@@ -226,31 +253,41 @@ function useTimerAnimation(playerId: number, write: (html: string) => void) {
 }
 
 // Inspection uses the same display sink as the running clock.
-function useInspectionDisplay(playerId: number, write: (html: string) => void) {
+export function useInspectionDisplay(playerId: number, write: (html: string) => void) {
+  const rafRef = useRef<number | null>(null);
+
   useEffect(() => {
-    let frame = 0;
-    const update = () => {
-      const state = useBattleStore.getState();
+    const update = (state: ReturnType<typeof useBattleStore.getState>) => {
       const p = state.players[playerId];
-      if (p.isInspecting) {
-        const elapsed = (performance.now() - p.inspectionStart) / 1000;
-        const limit = p.timerState?.inspectionSec ?? state.inspectionTime;
-        if (limit < 9999) {
-          if (elapsed >= limit + 2) {
-            write('DNF');
-          } else if (elapsed >= limit) {
-            write('+2');
-          } else {
-            write(Math.floor(elapsed).toString());
+      if (p.isInspecting && !rafRef.current) {
+        const tick = () => {
+          const curr = useBattleStore.getState();
+          const cp = curr.players[playerId];
+          if (!cp.isInspecting) {
+            rafRef.current = null;
+            return;
           }
-        } else {
-          write(Math.floor(elapsed).toString());
-        }
+          const elapsedMs = performance.now() - cp.inspectionStart;
+          const limit = cp.timerState?.inspectionSec ?? curr.inspectionTime;
+          write(formatBattleInspection(elapsedMs, limit));
+          rafRef.current = requestAnimationFrame(tick);
+        };
+        rafRef.current = requestAnimationFrame(tick);
+      } else if (!p.isInspecting && rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
       }
-      frame = requestAnimationFrame(update);
     };
-    frame = requestAnimationFrame(update);
-    return () => cancelAnimationFrame(frame);
+    const unsubscribe = useBattleStore.subscribe(update);
+    update(useBattleStore.getState());
+
+    return () => {
+      unsubscribe();
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+      }
+      rafRef.current = null;
+    };
   }, [playerId, write]);
 }
 
@@ -310,7 +347,7 @@ function ScramblePanel({ ids, imgHeight, part = 'all', cube }: { ids: number[]; 
         : failed ? { kind: 'error', message: tr(LOCAL_BATTLE_SCRAMBLE_COPY.failed), onRetry: () => store.loadNewScramble(rep), retryLabel: tr({ en: 'Retry', zh: '重试' }) } : undefined}
       fallback={tr({ en: 'No scramble', zh: '暂无打乱' })} fallbackKind="custom">
       {meta && source && <TimerWcaScrambleSource competitionName={source.name} country={source.country}
-        eventId={meta.e} eventLabel={isZh ? eventInfo(event).nameZh : eventInfo(event).nameEn}
+        eventId={meta.e} eventLabel={tr({ zh: eventInfo(event).nameZh, en: eventInfo(event).nameEn })}
         groupId={meta.g} roundTypeId={meta.r} scrambleNumber={meta.n} isExtra={meta.x === 1}
         href={`${isZh ? '/zh' : ''}/scramble/gen?comp=${encodeURIComponent(meta.ci)}`}
         title={tr({ en: 'View competition scrambles', zh: '查看比赛打乱' })} />}

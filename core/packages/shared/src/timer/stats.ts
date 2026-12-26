@@ -135,10 +135,7 @@ function lowerBound(sorted: number[], value: number) {
   return lo;
 }
 
-/** Sort the first window once. Each subsequent window replaces just one time.
- * Compare raw averages so ties and the window chosen for σ stay unchanged. */
-export function scanTimerAverages(solves: readonly Solve[], n: number, visit?: (end: number, value: number) => void) {
-  if (solves.length < n || !Number.isInteger(n) || n < 1) return null;
+function scanTimerAveragesLinear(solves: readonly Solve[], n: number, visit?: (end: number, value: number) => void) {
   const sorted = solves.slice(0, n).map(effectiveMs).sort((a, b) => a - b);
   const trim = trimCount(n);
   let fmcCount = 0;
@@ -159,6 +156,145 @@ export function scanTimerAverages(solves: readonly Solve[], n: number, visit?: (
     if (visit) visit(end, n === 1 ? raw : roundAverage(raw, fmcCount === n));
   }
   return { start, value: n === 1 || start < 0 ? best : roundMeanFor(solves.slice(start, start + n), best) };
+}
+
+/** Order-statistic segment tree over coordinate-compressed finite times: O(N log N)
+ *  sliding trimmed averages with O(log N) updates and zero dropped-tail cancellation.
+ *  Compare raw averages so ties and the window chosen for σ stay unchanged. */
+export function scanTimerAverages(solves: readonly Solve[], n: number, visit?: (end: number, value: number) => void) {
+  const total = solves.length;
+  if (total < n || !Number.isInteger(n) || n < 1) return null;
+
+  if (n === 1) {
+    let best = Infinity, start = -1;
+    for (let i = 0; i < total; i++) {
+      const raw = effectiveMs(solves[i]);
+      if (raw < best) { best = raw; start = i; }
+      if (visit) visit(i, raw);
+    }
+    return { start, value: best };
+  }
+
+  if (total === n) {
+    return scanTimerAveragesLinear(solves, n, visit);
+  }
+
+  const times = new Float64Array(total);
+  let finiteCountTotal = 0;
+  for (let i = 0; i < total; i++) {
+    const t = effectiveMs(solves[i]);
+    if (Number.isNaN(t) || t === -Infinity) {
+      return scanTimerAveragesLinear(solves, n, visit);
+    }
+    times[i] = t;
+    if (t !== Infinity) finiteCountTotal++;
+  }
+
+  const trim = trimCount(n);
+  if (finiteCountTotal === 0) {
+    if (visit) {
+      for (let end = n - 1; end < total; end++) visit(end, Infinity);
+    }
+    return { start: -1, value: Infinity };
+  }
+
+  const sortedFinite = new Float64Array(finiteCountTotal);
+  for (let i = 0, j = 0; i < total; i++) {
+    const t = times[i];
+    if (t !== Infinity) sortedFinite[j++] = t;
+  }
+  sortedFinite.sort();
+
+  let uniqueLen = 0;
+  for (let i = 0; i < finiteCountTotal; i++) {
+    if (i === 0 || sortedFinite[i] !== sortedFinite[i - 1]) {
+      sortedFinite[uniqueLen++] = sortedFinite[i];
+    }
+  }
+  const unique = sortedFinite.subarray(0, uniqueLen);
+
+  const ranks = new Int32Array(total);
+  for (let i = 0; i < total; i++) {
+    const t = times[i];
+    if (t === Infinity) {
+      ranks[i] = -1;
+      continue;
+    }
+    let lo = 0, hi = uniqueLen - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (unique[mid] < t) lo = mid + 1;
+      else hi = mid;
+    }
+    ranks[i] = lo;
+  }
+
+  let size = 1;
+  while (size < uniqueLen) size <<= 1;
+  const countTree = new Int32Array(size << 1);
+  const sumTree = new Float64Array(size << 1);
+
+  let dnfCount = 0;
+  let fmcCount = 0;
+  for (let i = 0; i < n; i++) {
+    const r = ranks[i];
+    if (r < 0) dnfCount++;
+    else countTree[size + r]++;
+    if (visit && solves[i].event === '333fm') fmcCount++;
+  }
+  for (let i = 0; i < uniqueLen; i++) {
+    const c = countTree[size + i];
+    if (c > 0) sumTree[size + i] = c * unique[i];
+  }
+  for (let node = size - 1; node >= 1; node--) {
+    const left = node << 1;
+    countTree[node] = countTree[left] + countTree[left | 1];
+    sumTree[node] = sumTree[left] + sumTree[left | 1];
+  }
+
+  const update = (rank: number, delta: number) => {
+    let node = size + rank;
+    const nextCount = countTree[node] + delta;
+    countTree[node] = nextCount;
+    sumTree[node] = nextCount * unique[rank];
+    for (node >>= 1; node >= 1; node >>= 1) {
+      const left = node << 1;
+      countTree[node] = countTree[left] + countTree[left | 1];
+      sumTree[node] = sumTree[left] + sumTree[left | 1];
+    }
+  };
+
+  const rangeSum = (node: number, lo: number, hi: number): number => {
+    if (lo === 0 && hi === countTree[node]) return sumTree[node];
+    if (node >= size) return (hi - lo) * unique[node - size];
+    const left = node << 1;
+    const leftCount = countTree[left];
+    if (hi <= leftCount) return rangeSum(left, lo, hi);
+    if (lo >= leftCount) return rangeSum(left | 1, lo - leftCount, hi - leftCount);
+    return rangeSum(left, lo, leftCount) + rangeSum(left | 1, 0, hi - leftCount);
+  };
+
+  const keptEnd = n - trim;
+  const denom = n - 2 * trim;
+  let best = Infinity, start = -1;
+  for (let end = n - 1; end < total; end++) {
+    if (end >= n) {
+      const outIdx = end - n;
+      const outRank = ranks[outIdx];
+      const inRank = ranks[end];
+      if (outRank !== inRank) {
+        if (outRank < 0) dnfCount--;
+        else update(outRank, -1);
+        if (inRank < 0) dnfCount++;
+        else update(inRank, 1);
+      }
+      if (visit) fmcCount += Number(solves[end].event === '333fm') - Number(solves[outIdx].event === '333fm');
+    }
+    const raw = dnfCount > trim ? Infinity : rangeSum(1, trim, keptEnd) / denom;
+    if (raw < best) { best = raw; start = end + 1 - n; }
+    if (visit) visit(end, roundAverage(raw, fmcCount === n));
+  }
+  return { start, value: start < 0 ? best : roundMeanFor(solves.slice(start, start + n), best) };
 }
 
 /** Best avg of N across the entire solve history. */

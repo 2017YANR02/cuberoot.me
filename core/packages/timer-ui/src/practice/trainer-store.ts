@@ -357,7 +357,7 @@ interface TrainerState {
   /** 分轮次虚拟集必须停下来让用户选择进入下一轮，不受轮末提示偏好影响。 */
   roundEndPromptRequired: boolean;
   selected: string[];
-  /** Temporary full F2L pool. Never save it as the user’s case selection. */
+  /** Temporary full F2L pool. Never save it as the user's case selection. */
   randomPairKeys: string[] | null;
   /**
    * 训练范围(case key 列表)。从 subgroup 页的训练按钮进来时是该组的全部 key,
@@ -1844,7 +1844,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       if (!sessionActive) return { ok: false, error: 'cancelled' };
       const st = get();
       if (!st.puzzle || !st.set) return { ok: false, error: 'no set loaded' };
-      const pool = new Set(trainerPool(st.selected, st.scope));
+      const pool = new Set(st.randomPairKeys ?? trainerPool(st.selected, st.scope));
       const poolKeys = st.cases.map(caseKey).filter(k => pool.has(k)); // 规范序全集
       // 房间题库 = 全集(都入,total 不变);建房者已单机刷到 recapPos ⟹ 用 start=recapPos-1 让房间从
       // 第 recapPos 格派发:前 start 格记为建房者已完成、永不派发,队友接着分工,进度接着显示 recapPos/总数。
@@ -1875,6 +1875,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         if (!ownsRoomWork(epoch, roomGeneration)) return { ok: false, error: 'cancelled' };
         set({
           mode: 'recap',
+          randomPairKeys: null,
           room: { code: info.code, order: info.order, round: info.round, total: info.total },
           roomClaimed: start, recapRoundDone: false, roomBusy: false,
           hist: EMPTY_HIST, currentKey: null, currentName: null, currentScramble: null, peek: null, peek2: null, roomBuf: [],
@@ -1924,6 +1925,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
           ...(doubleRoom ? { scrambleKind: 'htm' as const } : {}),
           ...(doubleRoom !== st.doubleZbll ? { solves: loadPersisted(st.puzzle, doubleRoom ? 'zbll:double' : st.set).solves } : {}),
           mode: 'recap',
+          randomPairKeys: null,
           room: { code: info.code, order: info.order, round: info.round, total: info.total },
           roomClaimed: info.claimed, recapRoundDone: false, roomBusy: false,
           hist: EMPTY_HIST, currentKey: null, currentName: null, currentScramble: null, peek: null, peek2: null, roomBuf: [],
@@ -1952,7 +1954,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         ...(resume ?? { recapQueue: [], recapPos: 0, recapSig: '' }),
       });
       // 回本机模式:按当前选择重新出题
-      if (sessionActive && trainerPool(get().selected, get().scope).length > 0) {
+      if (sessionActive && (get().randomPairKeys ?? trainerPool(get().selected, get().scope)).length > 0) {
         pickFresh();
       }
     },

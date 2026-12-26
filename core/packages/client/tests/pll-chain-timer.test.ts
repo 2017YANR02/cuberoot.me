@@ -5,7 +5,8 @@ import { SmartCubeAttemptProducer } from '@cuberoot/shared/timer/smart-cube-atte
 import { initialTimerMachineState, transitionTimer } from '@cuberoot/shared/timer/machine';
 import { decodeTimerSolve } from '@cuberoot/shared/timer/persistence';
 import type { Solve } from '@cuberoot/shared/timer';
-import { PllChainAttempt } from '@/lib/pll-chain';
+import { PllChainAttempt, resolvePllChainOrigin } from '@/lib/pll-chain';
+import { applyScramble, solved, toFaceletString } from '@/app/[lang]/timer/_lib/cube/state';
 
 describe('PLL chain in the existing timer pipeline', () => {
   it.each([false, true])('uses the normal start, recording, stop and persistence with clock reset=%s', resetClock => {
@@ -75,5 +76,55 @@ describe('PLL chain in the existing timer pipeline', () => {
     expect(decodeTimerSolve(JSON.parse(JSON.stringify(saved)), 'pll-chain')).toEqual(saved);
     expect(decodeTimerSolve(saved, '333')).toBeNull();
     controller.dispose();
+  });
+
+  it('uses live cube facelets (not stale beforeMoveFacelets) when an external timer starts PLL chain', () => {
+    const solvedFaces = solved(3);
+    const afterPreStartTurn = applyScramble(3, 'U');
+    const preStartBefore = toFaceletString(solvedFaces);
+    const liveAtExternalStart = toFaceletString(afterPreStartTurn);
+
+    // External/keyboard start ignores stale beforeMoveFacelets from an earlier turn.
+    expect(resolvePllChainOrigin({
+      connected: true,
+      startedByCubeMove: false,
+      currentFacelets: liveAtExternalStart,
+      beforeMoveFacelets: preStartBefore,
+    })).toBe(liveAtExternalStart);
+
+    // Cube-driven first-turn start still uses beforeMoveFacelets so Move 1 verifies against pre-move state.
+    expect(resolvePllChainOrigin({
+      connected: true,
+      startedByCubeMove: true,
+      currentFacelets: liveAtExternalStart,
+      beforeMoveFacelets: preStartBefore,
+    })).toBe(preStartBefore);
+
+    // Disconnected cube returns undefined.
+    expect(resolvePllChainOrigin({
+      connected: false,
+      startedByCubeMove: false,
+      currentFacelets: liveAtExternalStart,
+      beforeMoveFacelets: preStartBefore,
+    })).toBeUndefined();
+
+    // End-to-end verification: executing Move 1 of the first PLL from liveAtExternalStart does NOT false-DNF.
+    const firstId = 'T' as keyof typeof pll;
+    const moves = pll[firstId].noAuf.split(' ');
+    const origin = resolvePllChainOrigin({
+      connected: true,
+      startedByCubeMove: false,
+      currentFacelets: liveAtExternalStart,
+      beforeMoveFacelets: preStartBefore,
+    });
+    const attempt = new PllChainAttempt([firstId], origin);
+    const seq: string[] = ['U'];
+    for (const m of moves) {
+      seq.push(m);
+      attempt.move(m, toFaceletString(applyScramble(3, seq.join(' '))));
+    }
+    expect(attempt.verified).toBe(true);
+    expect(attempt.done).toBe(true);
+    expect(attempt.completed).toBe(1);
   });
 });

@@ -297,6 +297,25 @@ describe('shared timer machine', () => {
     expect(stopped.effects).toEqual(['run-stopped']);
   });
 
+  it('evaluates inspectionPenalty on stop-external matching manual inspection boundaries', () => {
+    const running = apply(initialTimerMachineState(), {
+      type: 'start-now',
+      nowMs: 10_000,
+    }, inspection).state;
+
+    expect(apply(running, { type: 'stop-external', timeMs: 8_000, inspectionMs: 15_000 }, inspection).solve)
+      .toEqual({ timeMs: 8_000, inspectionMs: 15_000, autoPenalty: '+2' });
+    expect(apply(running, { type: 'stop-external', timeMs: 8_000, inspectionMs: 15_001 }, inspection).solve)
+      .toEqual({ timeMs: 8_000, inspectionMs: 15_001, autoPenalty: '+2' });
+    expect(apply(running, { type: 'stop-external', timeMs: 8_000, inspectionMs: 17_000 }, inspection).solve)
+      .toEqual({ timeMs: 8_000, inspectionMs: 17_000, autoPenalty: 'DNF' });
+    expect(apply(running, { type: 'stop-external', timeMs: 8_000, inspectionMs: 17_001 }, inspection).solve)
+      .toEqual({ timeMs: 8_000, inspectionMs: 17_001, autoPenalty: 'DNF' });
+    // When inspection is disabled (inspectionSec: 0), inspectionMs never adds a penalty.
+    expect(apply(running, { type: 'stop-external', timeMs: 8_000, inspectionMs: 25_000 }, noInspection).solve)
+      .toEqual({ timeMs: 8_000, inspectionMs: 25_000, autoPenalty: 'ok' });
+  });
+
   it('still records an external stop when its RUNNING notification was missed', () => {
     const stopped = apply(initialTimerMachineState(), {
       type: 'stop-external',

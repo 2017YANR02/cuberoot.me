@@ -29,9 +29,16 @@ const { useBattleStore } = await import('@/app/[lang]/timer/_battle/engine/battl
 const {
   TimerArea,
   battlePointerReleaseAction,
+  formatBattleInspection,
   isBattleKeyboardExcludedTarget,
+  useInspectionDisplay,
   useKeyboardControls,
 } = await import('@/app/[lang]/timer/_shell/BattleView');
+
+function InspectionHarness({ playerId, write }: { playerId: number; write: (text: string) => void }) {
+  useInspectionDisplay(playerId, write);
+  return null;
+}
 
 function KeyboardHarness({ suppressed, blockedPlayers }: { suppressed: boolean; blockedPlayers?: boolean[] }) {
   useKeyboardControls(suppressed, blockedPlayers);
@@ -202,5 +209,109 @@ describe('battle overlay keyboard suppression', () => {
 
     act(() => root.unmount());
     host.remove();
+  });
+
+  it('normalizes key case across Shift/CapsLock and clears held keys on window blur', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    const down = vi.spyOn(useBattleStore.getState(), 'playerDown').mockReturnValue(false);
+    down.mockClear();
+    const up = vi.spyOn(useBattleStore.getState(), 'playerUp').mockImplementation(() => {});
+    up.mockClear();
+    try {
+      act(() => root.render(createElement(KeyboardHarness, { suppressed: false })));
+
+      // Modifier shortcut chords must be ignored.
+      act(() => {
+        const ctrlQ = new KeyboardEvent('keydown', { key: 'q', ctrlKey: true, bubbles: true });
+        const metaP = new KeyboardEvent('keydown', { key: 'p', metaKey: true, bubbles: true });
+        expect(ctrlQ.ctrlKey).toBe(true);
+        expect(metaP.metaKey).toBe(true);
+        document.dispatchEvent(ctrlQ);
+        document.dispatchEvent(metaP);
+      });
+      expect(down).not.toHaveBeenCalled();
+
+      // Press lowercase 'q', release uppercase 'Q' (CapsLock / Shift toggled mid-hold): must NOT stick.
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }));
+        document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Q', bubbles: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }));
+      });
+      expect(down.mock.calls).toEqual([[2], [2]]);
+      expect(up.mock.calls).toEqual([[2]]);
+
+      // Window blur clears pressed key tracking and cancels a held player without stopping a running one.
+      const players = [...useBattleStore.getState().players];
+      players[0] = { ...players[0], isTiming: true, startTime: 10 };
+      players[2] = { ...players[2], isReady: true, isTiming: false };
+      useBattleStore.setState({ players });
+
+      act(() => { window.dispatchEvent(new Event('blur')); });
+      expect(useBattleStore.getState().players[2].isReady).toBe(false);
+      expect(useBattleStore.getState().players[0].isTiming).toBe(true);
+
+      // After blur, pressing 'q' again triggers a fresh playerDown (not stuck in keyPressedRef).
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }));
+      });
+      expect(down.mock.calls).toEqual([[2], [2], [2]]);
+    } finally {
+      act(() => root.unmount());
+      down.mockRestore();
+      up.mockRestore();
+      host.remove();
+    }
+  });
+
+  it('only schedules requestAnimationFrame while inspecting and matches shared inspection boundaries', () => {
+    expect(formatBattleInspection(15_000, 15)).toBe('+2');
+    expect(formatBattleInspection(15_001, 15)).toBe('+2');
+    expect(formatBattleInspection(17_000, 15)).toBe('DNF');
+    expect(formatBattleInspection(17_001, 15)).toBe('DNF');
+    expect(formatBattleInspection(25_000, 9999)).toBe('25');
+
+    const rafCallbacks = new Map<number, FrameRequestCallback>();
+    let nextId = 1;
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      const id = nextId++;
+      rafCallbacks.set(id, cb);
+      return id;
+    });
+    const cafSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      rafCallbacks.delete(id);
+    });
+    const write = vi.fn();
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    try {
+      act(() => root.render(createElement(InspectionHarness, { playerId: 0, write })));
+      expect(rafSpy).not.toHaveBeenCalled();
+
+      act(() => {
+        const players = [...useBattleStore.getState().players];
+        players[0] = { ...players[0], isInspecting: true, inspectionStart: performance.now() - 15_500 };
+        useBattleStore.setState({ players, inspectionTime: 15 });
+      });
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+
+      const firstCb = [...rafCallbacks.values()][0]!;
+      rafCallbacks.clear();
+      act(() => firstCb(performance.now()));
+      expect(write).toHaveBeenLastCalledWith('+2');
+
+      act(() => {
+        const players = [...useBattleStore.getState().players];
+        players[0] = { ...players[0], isInspecting: false };
+        useBattleStore.setState({ players });
+      });
+      expect(cafSpy).toHaveBeenCalled();
+      expect(rafCallbacks.size).toBe(0);
+    } finally {
+      act(() => root.unmount());
+      rafSpy.mockRestore();
+      cafSpy.mockRestore();
+    }
   });
 });

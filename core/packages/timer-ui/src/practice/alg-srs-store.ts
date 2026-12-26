@@ -76,20 +76,34 @@ const persistDaily = (daily: SrsDaily) => {
   persistItem(DAILY_KEY, JSON.stringify(kept));
 };
 
-// ── 云端同步(端点缺失即静默降级为纯本地)────────────────────────────
+// ── 云端同步(端点缺失或短暂断网时退避,恢复后继续同步)────────────────
 
-/** 云端不可用(未部署 / 离线)后不再重试,免得每次操作都打一串失败请求。 */
-let cloudDown = false;
+/** 云端单次失败后的冷却时长(避免失败风暴,同时不把整次标签页会话永久锁死在离线态)。 */
+const CLOUD_BACKOFF_MS = 30_000;
+let cloudBackoffUntil = 0;
 
-const cloudEnabled = () => !cloudDown && !!getSessionToken();
+const cloudEnabled = () => Date.now() >= cloudBackoffUntil && !!getSessionToken();
+
+function clearCloudBackoff(): void {
+  cloudBackoffUntil = 0;
+}
+
+function scheduleFlush(minDelayMs = 1200): void {
+  if (!getSessionToken()) return;
+  const waitMs = Math.max(minDelayMs, cloudBackoffUntil - Date.now());
+  if (flushTimer) clearTimeout(flushTimer);
+  flushTimer = setTimeout(() => { void flushPending(); }, waitMs);
+}
 
 async function cloudGet<T>(path: string): Promise<T | null> {
   if (!cloudEnabled()) return null;
   try {
-    return await handleApi<T>(await sessionFetch(apiUrl(path), { headers: authHeaders(false) }));
+    const data = await handleApi<T>(await sessionFetch(apiUrl(path), { headers: authHeaders(false) }));
+    cloudBackoffUntil = 0;
+    return data;
   } catch (e) {
-    cloudDown = true;
-    console.warn('[alg-srs] cloud unavailable, local only', e);
+    cloudBackoffUntil = Date.now() + CLOUD_BACKOFF_MS;
+    console.warn('[alg-srs] cloud unavailable, backing off temporarily', e);
     return null;
   }
 }
@@ -100,56 +114,88 @@ async function cloudPut(path: string, body: unknown): Promise<boolean> {
     await handleApi(await sessionFetch(apiUrl(path), {
       method: 'PUT', headers: authHeaders(), body: JSON.stringify(body),
     }));
+    cloudBackoffUntil = 0;
     return true;
   } catch (e) {
+    cloudBackoffUntil = Date.now() + CLOUD_BACKOFF_MS;
     console.warn('[alg-srs] cloud put failed, will retry later', e);
     return false;
   }
 }
 
+type SrsUploadItem = SrsPutItem & { force?: boolean };
+
 /** 防抖上传队列:key = `${puzzle}/${set}|${caseKey}`。 */
-let pending = new Map<string, { p: string; s: string; item: SrsPutItem }>();
+let pending = new Map<string, { p: string; s: string; item: SrsUploadItem }>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let dailyDirty = false;
+let onlineListenerBound = false;
+
+function ensureOnlineRecovery(): void {
+  if (onlineListenerBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+  onlineListenerBound = true;
+  window.addEventListener('online', () => {
+    clearCloudBackoff();
+    if (getSessionToken() && (pending.size > 0 || dailyDirty)) {
+      void flushPending();
+    }
+  });
+}
 
 async function flushPending(): Promise<void> {
   flushTimer = null;
   const session = getSessionToken();
+  if (!session) return;
+  if (Date.now() < cloudBackoffUntil) {
+    if (pending.size > 0 || dailyDirty) scheduleFlush(0);
+    return;
+  }
+  let anyFailed = false;
   if (dailyDirty) {
     dailyDirty = false;
     const daily = loadDaily();
     const days = Object.entries(daily).map(([d, [n, again]]) => [d, n, again]);
     const ok = !days.length || await cloudPut('/v1/alg/srs/daily', { days });
     if (getSessionToken() !== session) return;
-    if (!ok) dailyDirty = true;
-  }
-  if (pending.size === 0) return;
-  const batch = pending;
-  pending = new Map();
-  const groups = new Map<string, { p: string; s: string; items: SrsPutItem[] }>();
-  for (const [, v] of batch) {
-    const gk = `${v.p}/${v.s}`;
-    const g = groups.get(gk) ?? { p: v.p, s: v.s, items: [] };
-    g.items.push(v.item);
-    groups.set(gk, g);
-  }
-  await Promise.all([...groups.values()].map(async (g) => {
-    const ok = await cloudPut(`/v1/alg/srs/${g.p}/${g.s}`, { items: g.items });
-    // 失败塞回队列,下一次写操作连带重试(不覆盖期间产生的新版本)
-    if (session !== getSessionToken()) return;
-    if (!ok) for (const it of g.items) {
-      const key = `${g.p}/${g.s}|${it.k}`;
-      if (!pending.has(key)) pending.set(key, { p: g.p, s: g.s, item: it });
+    if (!ok) {
+      dailyDirty = true;
+      anyFailed = true;
     }
-  }));
+  }
+  if (pending.size > 0) {
+    const batch = pending;
+    pending = new Map();
+    const groups = new Map<string, { p: string; s: string; items: SrsUploadItem[] }>();
+    for (const [, v] of batch) {
+      const gk = `${v.p}/${v.s}`;
+      const g = groups.get(gk) ?? { p: v.p, s: v.s, items: [] };
+      g.items.push(v.item);
+      groups.set(gk, g);
+    }
+    await Promise.all([...groups.values()].map(async (g) => {
+      const ok = await cloudPut(`/v1/alg/srs/${g.p}/${g.s}`, { items: g.items });
+      // 失败塞回队列,冷却后或下次操作连带重试(不覆盖期间产生的新版本)
+      if (session !== getSessionToken()) return;
+      if (!ok) {
+        anyFailed = true;
+        for (const it of g.items) {
+          const key = `${g.p}/${g.s}|${it.k}`;
+          if (!pending.has(key)) pending.set(key, { p: g.p, s: g.s, item: it });
+        }
+      }
+    }));
+  }
+  if (anyFailed && getSessionToken() === session && (pending.size > 0 || dailyDirty)) {
+    scheduleFlush(CLOUD_BACKOFF_MS);
+  }
 }
 
-function queueUpload(puzzle: string, set: string, items: SrsPutItem[]) {
-  if (!cloudEnabled()) return;
+function queueUpload(puzzle: string, set: string, items: SrsUploadItem[]) {
+  if (!getSessionToken()) return;
+  ensureOnlineRecovery();
   for (const it of items) pending.set(`${puzzle}/${set}|${it.k}`, { p: puzzle, s: set, item: it });
   dailyDirty = true;
-  if (flushTimer) clearTimeout(flushTimer);
-  flushTimer = setTimeout(() => { void flushPending(); }, 1200);
+  scheduleFlush(1200);
 }
 
 /** 立即冲队列(进度总览页拉聚合前调,避免刚打的分还没上云)。 */
@@ -172,14 +218,16 @@ interface AlgSrsState {
   daily: SrsDaily;
   /** 本场已评分次数(用于「今天练了多少」的即时反馈)。 */
   sessionCount: number;
+  /** 云端合并完成版本号(每次云端数据落地递增,供 MemoryTrainer 同步未答队列)。 */
+  cloudRev: number;
   /** 进 run 页调用:装本地,登录则拉云端合并。 */
   loadSrs: (puzzle: string, set: string) => void;
   /** 合练版:一次装 N 个 set,合并成一张带前缀的表。 */
   loadSrsMulti: (puzzle: string, sets: string[]) => void;
   /** 打一次分,返回新的记录(供 UI 显示「下次 N 天后」)。 */
   grade: (key: string, g: SrsGrade) => SrsRec;
-  /** 撤销:把记录还原成传入的旧值(评错分时用)。 */
-  restore: (key: string, prev: SrsRec | undefined) => void;
+  /** 撤销:把记录还原成传入的旧值(评错分时用),可选一并回退当日复习计数。 */
+  restore: (key: string, prev: SrsRec | undefined, undone?: { grade: SrsGrade; ts: number }) => void;
   /** 重置一张卡的记忆(当新卡处理)。 */
   reset: (key: string) => void;
 }
@@ -193,12 +241,17 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
   recs: {},
   daily: {},
   sessionCount: 0,
+  cloudRev: 0,
 
   loadSrs: (puzzle, setSlug) => {
     const token = ++loadToken;
+    ensureOnlineRecovery();
+    clearCloudBackoff();
     set({ puzzle, set: setSlug, sets: null, recs: loadLocalRecs(puzzle, setSlug), daily: loadDaily() });
     if (!cloudEnabled()) return;
     void (async () => {
+      await flushSrs();
+      if (token !== loadToken) return;
       const data = await cloudGet<{ recs: SrsRecs; daily?: Array<[string, number, number]> }>(
         `/v1/alg/srs/${puzzle}/${setSlug}`,
       );
@@ -214,13 +267,15 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
         daily = mergeDaily(st.daily, cloudDaily);
         persistDaily(daily);
       }
-      set({ recs: merged, daily });
+      set({ recs: merged, daily, cloudRev: st.cloudRev + 1 });
       if (toUpload.length > 0) queueUpload(puzzle, setSlug, toUpload);
     })();
   },
 
   loadSrsMulti: (puzzle, sets) => {
     const token = ++loadToken;
+    ensureOnlineRecovery();
+    clearCloudBackoff();
     const prefixed = (slug: string, r: SrsRecs): SrsRecs => {
       const out: SrsRecs = {};
       for (const k in r) out[`${slug}:${k}`] = r[k];
@@ -231,6 +286,8 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
     set({ puzzle, set: sets.join('+'), sets: [...sets], recs: local, daily: loadDaily() });
     if (!cloudEnabled()) return;
     void (async () => {
+      await flushSrs();
+      if (token !== loadToken) return;
       // 每个成员 set 各自合并回自己那张表 —— 云端结构不变,合练不引入新表
       const results = await Promise.all(sets.map(async slug => ({
         slug,
@@ -239,10 +296,12 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
         ),
       })));
       if (token !== loadToken) return;
+      let anyHydrated = false;
       const merged: SrsRecs = { ...get().recs };
       let daily = get().daily;
       for (const { slug, data } of results) {
         if (!data) continue;
+        anyHydrated = true;
         const r = mergeSrs(loadLocalRecs(puzzle, slug), data.recs ?? {});
         persistLocalRecs(puzzle, slug, r.merged);
         Object.assign(merged, prefixed(slug, r.merged));
@@ -253,8 +312,9 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
           daily = mergeDaily(daily, cloudDaily);
         }
       }
+      if (!anyHydrated) return;
       persistDaily(daily);
-      if (token === loadToken) set({ recs: merged, daily });
+      if (token === loadToken) set({ recs: merged, daily, cloudRev: get().cloudRev + 1 });
     })();
   },
 
@@ -270,21 +330,34 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
     return rec;
   },
 
-  restore: (key, prev) => {
-    const { recs } = get();
+  restore: (key, prev, undone) => {
+    const { recs, daily } = get();
     const nextRecs = { ...recs };
     if (prev) nextRecs[key] = prev;
     else delete nextRecs[key];
-    // 撤销也要上云,否则别的设备还留着那一次误评
-    writeRec(get(), key, prev ?? blankRec(), nextRecs);
-    set({ recs: nextRecs, sessionCount: Math.max(0, get().sessionCount - 1) });
+    let nextDaily = daily;
+    if (undone) {
+      const dk = dayKey(undone.ts);
+      const cur = daily[dk];
+      if (cur) {
+        const nextN = Math.max(0, cur[0] - 1);
+        const nextAgain = Math.max(0, cur[1] - (undone.grade === 0 ? 1 : 0));
+        nextDaily = { ...daily };
+        if (nextN === 0 && nextAgain === 0) delete nextDaily[dk];
+        else nextDaily[dk] = [nextN, nextAgain];
+        persistDaily(nextDaily);
+      }
+    }
+    // 撤销强制覆写云端(force: true),避免旧 reviewed_at 被服务端 LWW 静默拒绝
+    writeRec(get(), key, prev ?? blankRec(), nextRecs, { force: true, deleteLocal: !prev });
+    set({ recs: nextRecs, daily: nextDaily, sessionCount: Math.max(0, get().sessionCount - 1) });
   },
 
   reset: (key) => {
     const { recs } = get();
     const blank = blankRec();
     const nextRecs = { ...recs, [key]: blank };
-    writeRec(get(), key, blank, nextRecs);
+    writeRec(get(), key, blank, nextRecs, { force: true });
     set({ recs: nextRecs });
   },
 }));
@@ -296,20 +369,28 @@ const blankRec = (): SrsRec => ({ d: 0, iv: 0, ef: 2.4, n: 0, l: 0, st: 0, t: Da
  * 单集:整张表照旧落当前 set。合练:按 key 前缀落到那个成员 set 自己的命名空间,
  * 存的是去掉前缀的原始 key —— 单独进那一套时读到的就是同一条排期。
  */
-function writeRec(st: AlgSrsState, key: string, rec: SrsRec, nextRecs: SrsRecs): void {
+function writeRec(
+  st: AlgSrsState,
+  key: string,
+  rec: SrsRec,
+  nextRecs: SrsRecs,
+  opts?: { force?: boolean; deleteLocal?: boolean },
+): void {
   const { puzzle, set: setSlug, sets } = st;
   if (!puzzle || !setSlug) return;
+  const uploadSuffix = opts?.force ? { force: true as const } : {};
   if (!sets) {
     persistLocalRecs(puzzle, setSlug, nextRecs);
-    queueUpload(puzzle, setSlug, [{ k: key, ...rec }]);
+    queueUpload(puzzle, setSlug, [{ k: key, ...rec, ...uploadSuffix }]);
     return;
   }
   const { set: slug, raw } = splitCaseKey(key, sets);
   if (!slug) return; // 合练里的无前缀 key = 脏数据,不猜它属于谁
   const cur = loadLocalRecs(puzzle, slug);
-  cur[raw] = rec;
+  if (opts?.deleteLocal) delete cur[raw];
+  else cur[raw] = rec;
   persistLocalRecs(puzzle, slug, cur);
-  queueUpload(puzzle, slug, [{ k: raw, ...rec }]);
+  queueUpload(puzzle, slug, [{ k: raw, ...rec, ...uploadSuffix }]);
 }
 
 // ── 记忆进展 → 学习标记的自动升降 ───────────────────────────────────
@@ -393,9 +474,8 @@ function dropPendingSrs(puzzle: string, setSlug: string): void {
  */
 export async function resetSetSrs(puzzle: string, setSlug: string): Promise<void> {
   dropPendingSrs(puzzle, setSlug);
-  // 用户显式点了重置 → 给云端一次干净的机会。cloudDown 可能是本次会话早先某个瞬时
-  // 失败留下的粘滞状态,不清掉的话 cloudPut 直接返回 false,重置会永远「失败」。
-  cloudDown = false;
+  // 用户显式点了重置 → 清除退避,立即尝试同步云端。
+  clearCloudBackoff();
   const local = loadLocalRecs(puzzle, setSlug);
   let keys = Object.keys(local);
 
@@ -479,7 +559,7 @@ export function pruneFoldedSrs(
  */
 export async function resetSrsDaily(): Promise<{ cloudCleared: boolean }> {
   let cloudCleared = true;
-  cloudDown = false;   // 同 resetSetSrs:显式操作不受早先瞬时失败的粘滞状态影响
+  clearCloudBackoff();   // 同 resetSetSrs:显式操作不受早先瞬时失败的退避影响
   if (cloudEnabled()) {
     try {
       await handleApi(await sessionFetch(apiUrl('/v1/alg/srs/daily'), {
@@ -509,6 +589,8 @@ export interface SrsDashboardData {
  * 永不抛。
  */
 export async function loadSrsDashboard(now: number): Promise<SrsDashboardData> {
+  ensureOnlineRecovery();
+  clearCloudBackoff();
   const local = scanLocalSrsOverview(now);
   const localDaily = loadDaily();
   if (!cloudEnabled()) {
@@ -546,7 +628,10 @@ export function resetAlgSrsProfile() {
   ++loadToken;
   pending.clear();
   dailyDirty = false;
-  cloudDown = false;
-  if (flushTimer) clearTimeout(flushTimer);
+  clearCloudBackoff();
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
   useAlgSrs.setState(useAlgSrs.getInitialState(), true);
 }

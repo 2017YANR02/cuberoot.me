@@ -9,6 +9,7 @@ import {
   type TimerSessionSwitcherHost,
 } from '@cuberoot/timer-ui';
 import { useCallback, useMemo, useState } from 'react';
+import { tr } from '@/i18n/tr';
 
 import {
   clearSession,
@@ -41,7 +42,7 @@ export default function SessionSwitcher({
   const [state, setState] = useState(getSessionSnapshot);
   const labels = useMemo(
     () => ({ ...timerSessionSwitcherLabels((['en', 'zh'] as const)[Number(isZh)]),
-      newSession: isZh ? '新建' : 'New' }),
+      newSession: tr({ zh: '新建', en: 'New' }) }),
     [isZh],
   );
   const refresh = useCallback(() => setState(getSessionSnapshot()), []);

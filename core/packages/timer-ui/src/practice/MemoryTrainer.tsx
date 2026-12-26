@@ -27,6 +27,7 @@ import { caseKey, findCaseByKey } from '@cuberoot/shared/practice/trainer-case-k
 import { generateScramble, purifyScramble, type ScrambleKind } from './trainer-scramble';
 import { useTrainerStore } from './trainer-store';
 import { useAlgSrs, autoMarkFromSrs } from './alg-srs-store';
+import { useTrainerMarks, markStatus, type CaseMarkStatus } from './trainer-marks';
 import {
   buildSrsQueue, previewIntervals, srsPhase,
   type SrsGrade, type SrsQueueItem, type SrsRec,
@@ -66,6 +67,9 @@ interface UndoFrame {
   key: string;
   prev: SrsRec | undefined;
   grade: SrsGrade;
+  gradedAt: number;
+  /** autoMark 实际改动过标记时记录改动前的状态(undefined = 未动过标记; null = 原先未标)。 */
+  prevMark?: CaseMarkStatus | null;
   /** 评分时插回队列的位置(撤销要把它抽掉)。 */
   requeuedAt: number | null;
   pos: number;
@@ -89,6 +93,7 @@ export default function MemoryTrainer({
   reviewSingleCase?: boolean;
 }) {
   const recs = useAlgSrs(s => s.recs);
+  const cloudRev = useAlgSrs(s => s.cloudRev);
   const gradeCase = useAlgSrs(s => s.grade);
   const restoreCase = useAlgSrs(s => s.restore);
   const resetCase = useAlgSrs(s => s.reset);
@@ -128,6 +133,68 @@ export default function MemoryTrainer({
   }, [poolSig, newLimit, sessionLimit, fillExtra, reviewSingleCase]);
   const active = usePracticeActive();
   useEffect(() => { rebuild(); }, [rebuild]);
+
+  const hasAnswered = tally[0] + tally[1] + tally[2] + tally[3] > 0;
+  const hasAnsweredRef = useRef(hasAnswered);
+  hasAnsweredRef.current = hasAnswered;
+  const queueRef = useRef(queue);
+  queueRef.current = queue;
+  const posRef = useRef(pos);
+  posRef.current = pos;
+  const revealedForHydrateRef = useRef(revealed);
+  revealedForHydrateRef.current = revealed;
+  const lastCloudRevRef = useRef(cloudRev);
+  useEffect(() => {
+    if (cloudRev === lastCloudRevRef.current) return;
+    lastCloudRevRef.current = cloudRev;
+    if (!hasAnsweredRef.current && posRef.current === 0 && !revealedForHydrateRef.current) {
+      rebuild();
+      return;
+    }
+    const prevQueue = queueRef.current;
+    const curPos = posRef.current;
+    if (prevQueue.length > 0 && curPos >= prevQueue.length) return;
+    const fresh = buildSrsQueue(pool, recsRef.current, Date.now(), {
+      newLimit, sessionLimit, fillExtra, reviewSingleCase,
+    });
+    const freshKind = new Map(fresh.map(item => [item.key, item.kind]));
+    const prefix = prevQueue.slice(0, curPos + 1).map((item, idx) => {
+      if (idx !== curPos) return item;
+      const hydratedKind = freshKind.get(item.key);
+      return hydratedKind ? { ...item, kind: hydratedKind } : item;
+    });
+    const answeredKeys = new Set(prevQueue.slice(0, curPos).map(item => item.key));
+    const requeued = prevQueue.slice(curPos + 1).filter(item => answeredKeys.has(item.key));
+    const seen = new Set(prefix.map(item => item.key));
+    // Count unique base-session cards already committed in prefix so cloud hydration
+    // never inflates the session past newLimit or sessionLimit.
+    const seenInPrefix = new Set<string>();
+    let usedTotal = 0;
+    let usedNew = 0;
+    for (const item of prefix) {
+      if (seenInPrefix.has(item.key)) continue;
+      seenInPrefix.add(item.key);
+      usedTotal += 1;
+      if (item.kind === 'new') usedNew += 1;
+    }
+    let remainingTotal = sessionLimit > 0 ? Math.max(0, sessionLimit - usedTotal) : Infinity;
+    let remainingNew = newLimit > 0 ? Math.max(0, newLimit - usedNew) : 0;
+    const hydratedTail: typeof fresh = [];
+    for (const item of fresh) {
+      if (remainingTotal <= 0) break;
+      if (seen.has(item.key)) continue;
+      if (item.kind === 'new') {
+        if (remainingNew <= 0) continue;
+        remainingNew -= 1;
+      }
+      seen.add(item.key);
+      hydratedTail.push(item);
+      remainingTotal -= 1;
+    }
+    setQueue([...prefix, ...requeued, ...hydratedTail]);
+    setPlannedTotal(usedTotal + hydratedTail.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudRev, rebuild, poolSig, newLimit, sessionLimit, fillExtra, reviewSingleCase]);
 
   const card = queue[pos] ?? null;
   const c = card ? findCaseByKey(cases, card.key) ?? null : null;
@@ -186,7 +253,13 @@ export default function MemoryTrainer({
     if (!card) return;
     const next = gradeCase(card.key, g);
     // 标记的自动升降与计时训练共用一份(lib/alg-srs-store),可在设置里关
-    if (autoMark) autoMarkFromSrs(card.key, next, g);
+    let prevMark: CaseMarkStatus | null | undefined;
+    if (autoMark) {
+      const before = markStatus(useTrainerMarks.getState().marks, card.key) ?? null;
+      autoMarkFromSrs(card.key, next, g);
+      const after = markStatus(useTrainerMarks.getState().marks, card.key) ?? null;
+      if (before !== after) prevMark = before;
+    }
     setTally(t => ({ ...t, [g]: t[g] + 1 }));
 
     // 忘了 / 新卡犹豫 → 塞回本场队列,过几张再见一次
@@ -202,14 +275,17 @@ export default function MemoryTrainer({
       });
       requeuedAt = at;
     }
-    setUndo({ key: card.key, prev: rec, grade: g, requeuedAt, pos });
+    setUndo({ key: card.key, prev: rec, grade: g, gradedAt: next.t, prevMark, requeuedAt, pos });
     setPos(p => p + 1);
     setRevealed(false);
   }, [card, gradeCase, autoMark, queue.length, pos, rec]);
 
   const doUndo = useCallback(() => {
     if (!undo) return;
-    restoreCase(undo.key, undo.prev);
+    restoreCase(undo.key, undo.prev, { grade: undo.grade, ts: undo.gradedAt });
+    if (undo.prevMark !== undefined) {
+      useTrainerMarks.getState().applyMarks([undo.key], { s: undo.prevMark });
+    }
     if (undo.requeuedAt != null) {
       setQueue(q => {
         const nq = [...q];

@@ -51,6 +51,21 @@ export function pllChainBeforeMove(facelets: string, move: string): string | und
   } catch { return undefined; }
 }
 
+/** Pick the physical cube origin for a PLL chain start: a smart-cube first turn
+ *  already advanced the cube by move 1 (step back via beforeMoveFacelets),
+ *  whereas an external-timer start begins before move 1 (use currentFacelets). */
+export function resolvePllChainOrigin(opts: {
+  connected: boolean;
+  startedByCubeMove: boolean;
+  beforeMoveFacelets?: string;
+  currentFacelets?: string | null;
+}): string | undefined {
+  if (!opts.connected) return undefined;
+  return opts.startedByCubeMove
+    ? opts.beforeMoveFacelets
+    : (opts.currentFacelets ?? undefined);
+}
+
 /** Only the recognition boundary. The existing timer owns clocks and move recording. */
 export class PllChainAttempt {
   readonly order: readonly string[];

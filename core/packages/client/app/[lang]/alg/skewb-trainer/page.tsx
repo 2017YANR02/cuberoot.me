@@ -10,7 +10,7 @@ import TrainingStatsPanel from '@/components/TrainingStatsPanel';
 // Engine logic lives in _lib; this file wires mode switch, layout, timer,
 // and the mode-aware keydown handler (Enter=generate, Space=start/stop, R=reset).
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
 import { Layers, RotateCcw, Eye, TimerReset, ArrowRight } from '@app-foundation/icons/lucide';
@@ -31,28 +31,39 @@ export default function SkewbTrainerPage() {
   const lang = (i18n.language.startsWith('zh') ? 'zh' : 'en');
 
   const t = useSkewbTrainer();
+  const trainerRef = useRef(t);
+  trainerRef.current = t;
 
-  // Mode-aware global keyboard shortcuts. Ignore when typing in an input.
+  // Mode-aware global keyboard shortcuts. Ignore repeats, modifier chords, and interactive controls.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target;
+      if (el instanceof HTMLElement && (
+        el.tagName === 'INPUT'
+        || el.tagName === 'TEXTAREA'
+        || el.tagName === 'SELECT'
+        || el.tagName === 'BUTTON'
+        || el.tagName === 'A'
+        || el.isContentEditable
+        || Boolean(el.closest('button, select, input, textarea, a, [contenteditable="true"], [role="button"], [role="switch"]'))
+      )) {
         return;
       }
       if (e.key === 'Enter') {
         e.preventDefault();
-        t.generate();
+        trainerRef.current.generate();
       } else if (e.key === ' ') {
         e.preventDefault();
-        t.toggleTimer();
+        trainerRef.current.toggleTimer();
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
-        t.resetTimer();
+        trainerRef.current.resetTimer();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [t]);
+  }, []);
 
   const modes: { key: SkewbMode; en: string; zh: string; icon: React.ReactNode
  }[] = [
@@ -80,8 +91,7 @@ export default function SkewbTrainerPage() {
         </p>
 
         <Link href={`/${lang}/alg/skewb/sarahs-advanced/select`} className="sk-altlink">
-          {tr({ zh: '练习 Sarah’s Advanced 公式集', en: "Practise Sarah’s Advanced algorithms"
-        })}
+          {tr({ zh: "练习 Sarah's Advanced 公式集", en: "Practise Sarah's Advanced algorithms" })}
           <ArrowRight size={14} />
         </Link>
 
@@ -159,11 +169,7 @@ export default function SkewbTrainerPage() {
           {t.mode === 'alg' && t.pbText ? (
             <div className={t.isPB ? 'sk-timer-pb is-new' : 'sk-timer-pb'}>
               {t.isPB ? (
-                (isZh ? (
-                                                '本案例新纪录!'
-                                              ) : (
-                                                "That's a PB!"
-                                              ))
+                tr({ zh: '本案例新纪录!', en: "That's a PB!" })
               ) : (
                 <>
                   {tr({ zh: '本案例最好:', en: 'Best for this case: ' })}

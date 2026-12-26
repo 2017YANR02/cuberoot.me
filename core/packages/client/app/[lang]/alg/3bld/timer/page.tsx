@@ -137,6 +137,7 @@ export default function BldTimerPage(): JSX.Element {
   const { onTouchStart, onTouchEnd } = useSpaceHoldTimer({
     state: timerState,
     delayMs: HOLD_MS,
+    enabled: scrambles.length > 0,
     getTimerReady,
     startTimer,
     stopTimer,

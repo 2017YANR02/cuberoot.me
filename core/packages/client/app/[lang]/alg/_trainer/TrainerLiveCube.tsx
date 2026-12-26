@@ -90,7 +90,7 @@ export default function TrainerLiveCube({
           onClick={calibrate}
           title={tr({
             zh: '把魔方当前朝向设为正面朝上的基准',
-            en: 'Set the cube’s current orientation as the upright reference',
+            en: "Set the cube's current orientation as the upright reference",
           })}
         >
           {tr({ zh: '校准朝向', en: 'Calibrate' })}

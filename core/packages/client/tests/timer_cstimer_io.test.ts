@@ -284,7 +284,7 @@ describe.each([
   { event: 'radiojewel', nameEn: 'Radio Jewel', nameZh: 'Radio Jewel' },
   { event: 'radioweb', nameEn: 'Radio Web', nameZh: 'Radio Web' },
   { event: 'radiojam', nameEn: 'Radio Jam', nameZh: 'Radio Jam' },
-  { event: 'catscradle', nameEn: 'Cat’s Cradle', nameZh: 'Cat’s Cradle' },
+  { event: 'catscradle', nameEn: "Cat's Cradle", nameZh: "Cat's Cradle" },
   { event: 'radiocanon', nameEn: 'Radio Canon', nameZh: 'Radio Canon' },
   { event: 'radiolarian3', nameEn: 'Radiolarian 3', nameZh: 'Radiolarian 3' },
   { event: 'radiostar', nameEn: 'Radio Star', nameZh: 'Radio Star' },

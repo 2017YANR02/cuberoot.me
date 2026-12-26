@@ -294,7 +294,7 @@ export const EVENTS: EventInfo[] = [
   { id: 'radiojewel', nameEn: 'Radio Jewel', nameZh: 'Radio Jewel', group: 'nonwca', icon: 'puzzle-radiojewel' },
   { id: 'radioweb', nameEn: 'Radio Web', nameZh: 'Radio Web', group: 'nonwca', icon: 'puzzle-radioweb' },
   { id: 'radiojam', nameEn: 'Radio Jam', nameZh: 'Radio Jam', group: 'nonwca', icon: 'puzzle-radiojam' },
-  { id: 'catscradle', nameEn: 'Cat’s Cradle', nameZh: 'Cat’s Cradle', group: 'nonwca', icon: 'puzzle-catscradle' },
+  { id: 'catscradle', nameEn: "Cat's Cradle", nameZh: "Cat's Cradle", group: 'nonwca', icon: 'puzzle-catscradle' },
   { id: 'radiocanon', nameEn: 'Radio Canon', nameZh: 'Radio Canon', group: 'nonwca', icon: 'puzzle-radiocanon' },
   { id: 'radiolarian3', nameEn: 'Radiolarian 3', nameZh: 'Radiolarian 3', group: 'nonwca', icon: 'puzzle-radiolarian3' },
   { id: 'radiostar', nameEn: 'Radio Star', nameZh: 'Radio Star', group: 'nonwca', icon: 'puzzle-radiostar' },

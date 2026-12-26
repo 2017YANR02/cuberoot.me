@@ -15,7 +15,7 @@ import { usesStackmatPads } from '@/components/stackmat-catalog';
 import TimerReadout from '../_components/TimerReadout';
 import { PllChainProgress } from '../_components/PllChainProgress';
 import { usePllChain } from '../_shared/usePllChain';
-import { pllChainBeforeMove } from '@/lib/pll-chain';
+import { pllChainBeforeMove, resolvePllChainOrigin } from '@/lib/pll-chain';
 import { trackFeatureUse } from '@/lib/analytics-signal';
 import { TimerManualInput, TimerResultsBody, TimerResultsTabs } from '@cuberoot/timer-ui';
 import { useLiveSmartCubeAttempt, TimerLiveMoveMetrics, TimerLiveSolutionPanel, TimerTrainingTimingStatus } from '@cuberoot/timer-ui';
@@ -602,6 +602,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const pllChain = usePllChain(isPllChain);
   const pllChainRef = useRef(pllChain); pllChainRef.current = pllChain;
   const pllChainOriginRef = useRef<string | undefined>(undefined);
+  const startingFromCubeMoveRef = useRef(false);
   // A physical 3×3 can project its corners onto an assigned 2×2 drill.
   const smartEvent = lesson?.sensor && event === '222' ? '333' : event;
   const supportsSmartCube = lesson ? !!lesson.sensor : timerSupportsSmartCubeAutoTiming(event);
@@ -1749,8 +1750,21 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       bldMemo: settings.bldMemo && isBldEvent(eventAtStartRef.current),
       multiStage: settings.multiStage && timerSupportsStageSplits(eventAtStartRef.current),
     });
-    const bt = bluetoothCubeRef.current?.status;
-    if (isPllChain) pllChainRef.current.begin(!!bt?.connected, bt?.connected ? pllChainOriginRef.current : undefined);
+    const btCube = bluetoothCubeRef.current;
+    const bt = btCube?.status;
+    if (isPllChain) {
+      const liveFaces = !startingFromCubeMoveRef.current && bt?.connected ? btCube?.getFaces() : null;
+      const currentFacelets = liveFaces ? toFaceletString(liveFaces) : btCube?.facelets;
+      pllChainRef.current.begin(
+        !!bt?.connected,
+        resolvePllChainOrigin({
+          connected: !!bt?.connected,
+          startedByCubeMove: startingFromCubeMoveRef.current,
+          beforeMoveFacelets: pllChainOriginRef.current,
+          currentFacelets,
+        }),
+      );
+    }
     gyroStartRef.current = startedAtMs;
     // begin resets both streams; later start handlers must preserve this recording.
     smartCubeAttemptProducerRef.current.begin(startedAtMs, bt?.connected
@@ -1997,10 +2011,15 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       return from && target ? fixupScramble(from, target) : null;
     },
     startFromCube: (timestamp, clock) => {
-      if (!timerHandleRef.current.startFromCube(timestamp, clock)) return false;
-      phaseSnapshotRef.current = 'running';
-      cubeStartedRef.current = true;
-      return true;
+      startingFromCubeMoveRef.current = true;
+      try {
+        if (!timerHandleRef.current.startFromCube(timestamp, clock)) return false;
+        phaseSnapshotRef.current = 'running';
+        cubeStartedRef.current = true;
+        return true;
+      } finally {
+        startingFromCubeMoveRef.current = false;
+      }
     },
     stopFromCube: (timestamp, clock) => {
       const stopped = timerHandleRef.current.stopFromCube(timestamp, clock);
@@ -4005,7 +4024,9 @@ children: <>
             return (
               <button type="button" className="trainer-subset-btn" onClick={() => setTrainerSubsetOpen(event === 'oll' ? 'oll' : 'pll')} title={tr({ zh: '选择训练子集', en: 'Pick training subset'
             })}>
-                {sel !== null ? (isZh ? `子集 (${sel}/${total})` : `Subset (${sel}/${total})`) : (isZh ? `全部 (${total})` : `All (${total})`)}
+                {sel !== null
+                  ? tr({ zh: `子集 (${sel}/${total})`, en: `Subset (${sel}/${total})` })
+                  : tr({ zh: `全部 (${total})`, en: `All (${total})` })}
               </button>
             );
           })()}

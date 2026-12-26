@@ -599,7 +599,7 @@ export default function BlddbLookupPage(): JSX.Element {
         <p className="bld-input-summary">
           {tr({
             zh: '按位置或字母查一个 case,把大家在用的写法一并列出,带换位子、起手和使用者。三阶六套 + 高阶的翼棱 / 角心 / 边心 / 中棱,数据来自 BLDDB 的人工整理集;某一位填 * 可以列出一整组。穷举生成的 Nightmare 全集在完整库里。',
-            en: 'Search by position or letters to see which algorithms cubers use, along with their commutators and starting thumb positions. Enter * in one slot to see a whole group of cases. BLDDB’s curated collection covers six 3BLD sets plus wings, X-centers, T-centers and midges. Open Full BLDDB for the complete Nightmare sets.',
+            en: "Search by position or letters to see which algorithms cubers use, along with their commutators and starting thumb positions. Enter * in one slot to see a whole group of cases. BLDDB's curated collection covers six 3BLD sets plus wings, X-centers, T-centers and midges. Open Full BLDDB for the complete Nightmare sets.",
           })}
         </p>
       </details>
@@ -691,7 +691,7 @@ export default function BlddbLookupPage(): JSX.Element {
               })
             : tr({
                 zh: '这一条没有人工整理的公式。完整库的 Nightmare 集是穷举生成的,那边多半查得到。',
-                en: 'No hand-made algorithm for this case. The full library’s exhaustive Nightmare set most likely has one.',
+                en: "No hand-made algorithm for this case. The full library's exhaustive Nightmare set most likely has one.",
               })}
         </p>
       )}

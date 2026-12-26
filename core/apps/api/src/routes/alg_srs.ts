@@ -118,7 +118,7 @@ algSrsRoutes.get('/alg/srs/:puzzle/:set', async (c) => {
   return c.json({ recs, daily: await fetchDaily(authUser.wcaId) });
 });
 
-interface PutItem { k?: unknown; d?: unknown; iv?: unknown; ef?: unknown; n?: unknown; l?: unknown; st?: unknown; t?: unknown; h?: unknown }
+interface PutItem { k?: unknown; d?: unknown; iv?: unknown; ef?: unknown; n?: unknown; l?: unknown; st?: unknown; t?: unknown; h?: unknown; force?: unknown }
 
 algSrsRoutes.put('/alg/srs/daily', async (c) => {
   c.header('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -180,7 +180,7 @@ algSrsRoutes.put('/alg/srs/:puzzle/:set', async (c) => {
   if (items.length > MAX_ITEMS_PER_PUT) return c.json({ error: 'too many items' }, 400);
 
   const now = Date.now();
-  const byKey = new Map<string, { k: string; d: number; iv: number; ef: number; n: number; l: number; st: number; t: number; h: number }>();
+  const byKey = new Map<string, { k: string; d: number; iv: number; ef: number; n: number; l: number; st: number; t: number; h: number; force: boolean }>();
   for (const it of items) {
     if (!it || typeof it !== 'object') return c.json({ error: 'invalid record' }, 400);
     if (!validCaseKey(it.k)) return c.json({ error: 'invalid case key' }, 400);
@@ -194,11 +194,17 @@ algSrsRoutes.put('/alg/srs/:puzzle/:set', async (c) => {
     if (d === null || iv === null || ef === null || n === null || l === null || st === null || h === null) {
       return c.json({ error: 'invalid record' }, 400);
     }
-    // 时间戳只在 [0, now+5min] 内可信,其余按服务器时间(防客户端时钟漂移把 LWW 卡死)
+    const force = it.force === true;
+    // 时间戳只在 [minT, now+5min] 内可信,其余按服务器时间(防客户端时钟漂移把 LWW 卡死);
+    // 撤销恢复(force=true)允许 t=0(回到未练状态)。
     const tRaw = typeof it.t === 'number' && Number.isFinite(it.t) ? it.t : now;
-    const t = Number.isSafeInteger(tRaw) && tRaw > 0 && tRaw <= now + 300_000 ? tRaw : now;
+    const t = Number.isSafeInteger(tRaw) && tRaw >= (force ? 0 : 1) && tRaw <= now + 300_000 ? tRaw : now;
     const k = normalizeCaseKeyForSet(puzzle, setSlug, it.k);
-    if (byKey.has(k) && byKey.get(k)!.t > t) continue;
+    const existing = byKey.get(k);
+    if (existing) {
+      if (existing.force && !force) continue;
+      if (existing.force === force && existing.t > t) continue;
+    }
     byKey.set(k, {
       k,
       d,
@@ -209,28 +215,51 @@ algSrsRoutes.put('/alg/srs/:puzzle/:set', async (c) => {
       st: Math.round(st),
       t,
       h: Math.round(h),
+      force,
     });
   }
   const parsed = [...byKey.values()];
+  const normal = parsed.filter(p => !p.force);
+  const forced = parsed.filter(p => p.force);
 
-  const values: unknown[] = [];
-  const placeholders = parsed.map((p) => {
-    values.push(authUser.wcaId, puzzle, setSlug, p.k, p.d, p.iv, p.ef, p.n, p.l, p.st, p.h, p.t);
-    return '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
-  });
+  const buildBatch = (rows: typeof parsed) => {
+    const values: unknown[] = [];
+    const placeholders = rows.map((p) => {
+      values.push(authUser.wcaId, puzzle, setSlug, p.k, p.d, p.iv, p.ef, p.n, p.l, p.st, p.h, p.t);
+      return '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+    });
+    return { values, placeholders };
+  };
+
   await withTransaction(async run => {
     await run("SELECT pg_advisory_xact_lock(hashtext('alg_case_srs'), hashtext(?))", [authUser.wcaId]);
-    await run(
-      `INSERT INTO alg_case_srs
-         (wca_id, puzzle, set_slug, case_key, due, ivl, ease, reps, lapses, streak, hist, reviewed_at)
-       VALUES ${placeholders.join(', ')}
-       ON CONFLICT (wca_id, puzzle, set_slug, case_key) DO UPDATE
-       SET due = EXCLUDED.due, ivl = EXCLUDED.ivl, ease = EXCLUDED.ease, reps = EXCLUDED.reps,
-           lapses = EXCLUDED.lapses, streak = EXCLUDED.streak, hist = EXCLUDED.hist,
-           reviewed_at = EXCLUDED.reviewed_at
-       WHERE alg_case_srs.reviewed_at <= EXCLUDED.reviewed_at`,
-      values,
-    );
+    if (normal.length > 0) {
+      const { values, placeholders } = buildBatch(normal);
+      await run(
+        `INSERT INTO alg_case_srs
+           (wca_id, puzzle, set_slug, case_key, due, ivl, ease, reps, lapses, streak, hist, reviewed_at)
+         VALUES ${placeholders.join(', ')}
+         ON CONFLICT (wca_id, puzzle, set_slug, case_key) DO UPDATE
+         SET due = EXCLUDED.due, ivl = EXCLUDED.ivl, ease = EXCLUDED.ease, reps = EXCLUDED.reps,
+             lapses = EXCLUDED.lapses, streak = EXCLUDED.streak, hist = EXCLUDED.hist,
+             reviewed_at = EXCLUDED.reviewed_at
+         WHERE alg_case_srs.reviewed_at <= EXCLUDED.reviewed_at`,
+        values,
+      );
+    }
+    if (forced.length > 0) {
+      const { values, placeholders } = buildBatch(forced);
+      await run(
+        `INSERT INTO alg_case_srs
+           (wca_id, puzzle, set_slug, case_key, due, ivl, ease, reps, lapses, streak, hist, reviewed_at)
+         VALUES ${placeholders.join(', ')}
+         ON CONFLICT (wca_id, puzzle, set_slug, case_key) DO UPDATE
+         SET due = EXCLUDED.due, ivl = EXCLUDED.ivl, ease = EXCLUDED.ease, reps = EXCLUDED.reps,
+             lapses = EXCLUDED.lapses, streak = EXCLUDED.streak, hist = EXCLUDED.hist,
+             reviewed_at = EXCLUDED.reviewed_at`,
+        values,
+      );
+    }
     const cnt = await run<{ n: number }>(
       'SELECT COUNT(*)::int AS n FROM alg_case_srs WHERE wca_id = ?', [authUser.wcaId],
     );

@@ -177,17 +177,16 @@ function RouxTrainer() {
     setMounted(true);
   }, []);
 
-  // On first mount, sync the reducer to the URL's mode (the URL is the source of
-  // truth — a deep link to ?m=cmll must land on cmll, not the lazy-init default).
-  const syncedRef = useRef(false);
+  // Keep the reducer synchronized with URL ?m= changes (including initial deep
+  // link and Browser Back/Forward) without reverting user selections in flight.
+  const stateModeRef = useRef(state.mode);
+  stateModeRef.current = state.mode;
   useEffect(() => {
-    if (!mounted || syncedRef.current) return;
-    syncedRef.current = true;
-    if (state.mode !== mode) {
+    if (!mounted) return;
+    if (stateModeRef.current !== mode) {
       dispatch({ type: 'mode', content: mode });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mounted]);
+  }, [mounted, mode]);
 
   const handleModeChange = (newMode: Mode) => {
     setMode(newMode);
@@ -282,7 +281,7 @@ function RouxTrainer() {
         }
       >
         <div className="roux-markdown">
-          <ReactMarkdown>{(isZh ? introTextZh : introText)}</ReactMarkdown>
+          <ReactMarkdown>{tt(introTextZh, introText)}</ReactMarkdown>
         </div>
       </Modal>
     </div>

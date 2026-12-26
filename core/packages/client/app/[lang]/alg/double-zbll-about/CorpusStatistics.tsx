@@ -76,7 +76,7 @@ export default function CorpusStatistics({ pll }: { pll: boolean }) {
       <div><dt>{t('运行记录累计用时', 'Recorded cumulative runtime')}</dt><dd>{Math.floor(minutes / 60)} {t('小时', 'h')} {minutes % 60} {t('分钟', 'min')}</dd></div>
       <div><dt>{t('最终求解引擎', 'Final solver engine')}</dt><dd>Rust Opt10 coset</dd></div>
     </dl>
-    <p className="dz-about-muted">{t('用时来自可续算任务的累计运行记录，不包含停止期间；任务期间更换过引擎、线程数，并导入过旧结果，因此不是单一配置从零求解的基准。统计按完整题库生成，训练页只选取和转换已有打乱，不重新求解。', 'Time comes from the resumable job’s cumulative runtime, excluding stopped periods. The job changed engines and thread counts and imported earlier results; this is not a from-scratch benchmark of one configuration. Training selects and transforms existing scrambles without running the solver again.')}</p>
+    <p className="dz-about-muted">{t('用时来自可续算任务的累计运行记录，不包含停止期间；任务期间更换过引擎、线程数，并导入过旧结果，因此不是单一配置从零求解的基准。统计按完整题库生成，训练页只选取和转换已有打乱，不重新求解。', "Time comes from the resumable job's cumulative runtime, excluding stopped periods. The job changed engines and thread counts and imported earlier results; this is not a from-scratch benchmark of one configuration. Training selects and transforms existing scrambles without running the solver again.")}</p>
     <p className="dz-about-muted">{t('题库版本', 'Corpus version')} <code>{statistics.version}</code>&ensp;{t('数据生成时间（UTC）', 'Data generated (UTC)')} <time dateTime={statistics.generatedAt}>{statistics.generatedAt.replace('T', ' ').slice(0, 16)}</time></p>
   </section>;
 }

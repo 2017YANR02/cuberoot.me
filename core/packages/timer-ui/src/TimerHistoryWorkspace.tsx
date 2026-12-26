@@ -452,7 +452,7 @@ export function TimerHistoryWorkspace({
   const confirmDialog = useTimerConfirm();
   const handleBulkDelete = async () => {
     if (!onBulkDelete) return;
-    const ids = Array.from(bulkSelected).filter(id => solves.some(solve => solve.id === id));
+    const ids = Array.from(bulkSelected).filter(id => idToRealIdx.has(id));
     if (ids.length === 0) return;
     const msg = (tr({zh: `确认删除选中的 ${ids.length} 条成绩？此操作无法撤销。`, en: `Delete ${ids.length} selected solve${ids.length === 1 ? '' : 's'}? This cannot be undone.`}));
     if (!await confirmDialog({ message: msg, destructive: true, confirmLabel: tr({ zh: '删除', en: 'Delete' }) })) return;
@@ -577,6 +577,7 @@ export function TimerHistoryWorkspace({
             <div ref={actionsRef} style={{ position: 'relative' }}>
               <button
                 type="button"
+                className="touch-target"
                 onClick={() => setActionsOpen(v => !v)}
                 title={tr({ zh: '更多操作', en: 'More actions' })}
                 aria-haspopup="menu"
@@ -587,9 +588,10 @@ export function TimerHistoryWorkspace({
                   border: '1px solid ' + ((visibleCompareMode || selectMode) ? 'var(--accent)' : 'var(--border-default)'),
                   color: (visibleCompareMode || selectMode) ? 'var(--accent)' : 'var(--muted-foreground)',
                   borderRadius: 4,
-                  width: 32,
-                  height: 32,
-                  minWidth: 32,
+                  width: 44,
+                  height: 44,
+                  minWidth: 44,
+                  minHeight: 44,
                   cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -628,7 +630,7 @@ export function TimerHistoryWorkspace({
                       alignItems: 'center',
                       gap: 8,
                       width: '100%',
-                      minHeight: 36,
+                      minHeight: 44,
                       background: visibleCompareMode ? 'var(--accent-soft)' : 'transparent',
                       border: 'none',
                       color: visibleCompareMode ? 'var(--accent)' : 'var(--foreground)',
@@ -653,7 +655,7 @@ export function TimerHistoryWorkspace({
                         alignItems: 'center',
                         gap: 8,
                         width: '100%',
-                        minHeight: 36,
+                        minHeight: 44,
                         background: selectMode ? 'color-mix(in srgb, var(--destructive) 14%, transparent)' : 'transparent',
                         border: 'none',
                         color: selectMode ? 'var(--destructive)' : 'var(--foreground)',
@@ -746,6 +748,7 @@ export function TimerHistoryWorkspace({
           {hasAnyFilter && (
             <button
               type="button"
+              className="touch-target"
               onClick={clearAllFilters}
               style={{
                 marginLeft: 'auto',
@@ -753,12 +756,13 @@ export function TimerHistoryWorkspace({
                 border: '1px solid var(--border-default)',
                 color: 'var(--muted-foreground)',
                 borderRadius: 4,
-                padding: '1px 6px',
+                padding: isMobile ? '10px 10px' : '1px 6px',
+                minHeight: isMobile ? 44 : undefined,
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 3,
-                fontSize: 10,
+                fontSize: isMobile ? 12 : 10,
               }}
               title={tr({ zh: '清空所有筛选', en: 'Clear all filters'
             })}
@@ -819,9 +823,13 @@ export function TimerHistoryWorkspace({
                     <button
                       key={p}
                       type="button"
+                      className="touch-target"
                       onClick={() => togglePenalty(p)}
                       aria-pressed={active}
-                      style={chipBtn(active)}
+                      style={{
+                        ...chipBtn(active),
+                        ...(isMobile ? { minHeight: 44, minWidth: 44 } : {}),
+                      }}
                     >
                       {label}
                     </button>
@@ -885,21 +893,24 @@ export function TimerHistoryWorkspace({
           </span>
           <button
             type="button"
+            className="touch-target"
             onClick={selectAllVisible}
             style={{
               background: 'transparent',
               border: '1px solid var(--border-strong)',
               color: 'var(--accent)',
               borderRadius: 4,
-              padding: '2px 8px',
+              padding: isMobile ? '10px 12px' : '2px 8px',
+              minHeight: isMobile ? 44 : undefined,
               cursor: 'pointer',
-              fontSize: 11,
+              fontSize: isMobile ? 12 : 11,
             }}
           >
             {(tr({zh: `全选可见 (${matchCount})`, en: `Select all visible (${matchCount})`}))}
           </button>
           <button
             type="button"
+            className="touch-target"
             onClick={selectNone}
             disabled={deleting || bulkSelected.size === 0}
             style={{
@@ -907,9 +918,10 @@ export function TimerHistoryWorkspace({
               border: '1px solid var(--border-strong)',
               color: bulkSelected.size === 0 ? 'var(--faint-foreground)' : 'var(--muted-foreground)',
               borderRadius: 4,
-              padding: '2px 8px',
+              padding: isMobile ? '10px 12px' : '2px 8px',
+              minHeight: isMobile ? 44 : undefined,
               cursor: bulkSelected.size === 0 ? 'not-allowed' : 'pointer',
-              fontSize: 11,
+              fontSize: isMobile ? 12 : 11,
             }}
           >
             {tr({ zh: '清空选择', en: 'Select none'
@@ -1036,13 +1048,15 @@ export function TimerHistoryWorkspace({
         >
           <button
             type="button"
+            className="touch-target"
             onClick={exitSelectMode}
             style={{
               background: 'transparent',
               border: '1px solid var(--border-strong)',
               color: 'var(--muted-foreground)',
               borderRadius: 4,
-              padding: '4px 10px',
+              padding: isMobile ? '10px 14px' : '4px 10px',
+              minHeight: isMobile ? 44 : undefined,
               fontSize: 12,
               cursor: 'pointer',
             }}
@@ -1051,6 +1065,7 @@ export function TimerHistoryWorkspace({
           </button>
           <button
             type="button"
+            className="touch-target"
             onClick={handleBulkDelete}
             disabled={deleting || bulkSelected.size === 0}
             style={{
@@ -1058,7 +1073,8 @@ export function TimerHistoryWorkspace({
               border: '1px solid ' + (bulkSelected.size > 0 ? 'var(--destructive)' : 'var(--border-default)'),
               color: bulkSelected.size > 0 ? 'var(--destructive)' : 'var(--faint-foreground)',
               borderRadius: 4,
-              padding: '4px 10px',
+              padding: isMobile ? '10px 14px' : '4px 10px',
+              minHeight: isMobile ? 44 : undefined,
               fontSize: 12,
               cursor: bulkSelected.size > 0 ? 'pointer' : 'not-allowed',
               display: 'inline-flex',

@@ -119,13 +119,13 @@ export default function AlgPanel({
             {tr({ zh: '全部', en: 'Toggle All' })}
           </button>
           <button type="button" className="sk-toggle-btn" onClick={onTogglePi}>
-            {isZh ? 'Pi' : 'Toggle Pi'}
+            {tr({ zh: 'Pi', en: 'Toggle Pi' })}
           </button>
           <button type="button" className="sk-toggle-btn" onClick={onTogglePeanut}>
-            {isZh ? 'Peanut' : 'Toggle Peanut'}
+            {tr({ zh: 'Peanut', en: 'Toggle Peanut' })}
           </button>
           <button type="button" className="sk-toggle-btn" onClick={onToggleL}>
-            {isZh ? 'L4C/L5C' : 'Toggle L4C/L5C'}
+            {tr({ zh: 'L4C/L5C', en: 'Toggle L4C/L5C' })}
           </button>
         </div>
 

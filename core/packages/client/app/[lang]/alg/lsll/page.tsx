@@ -145,7 +145,7 @@ export default function LsllHubPage() {
               then a <Link href="/alg/3x3/zbll">ZBLL</Link> case to finish. All routes = 306 × 494 =
               151,164, whichever algorithm table you use
               (<Link href="/math/lsll">why a third AUF quotient does not work →</Link>); listed here
-              are 302 × 494 = 149,188 — the missing four are the O family’s ZBLS configurations,
+              are 302 × 494 = 149,188 — the missing four are the O family's ZBLS configurations,
               where the pair is already in the slot and the first look is either absent or edge
               orientation only, leaving nothing but a last layer.</>}
           />

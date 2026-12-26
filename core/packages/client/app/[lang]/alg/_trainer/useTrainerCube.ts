@@ -96,7 +96,7 @@ export interface TrainerCubeState {
 }
 
 export interface UseTrainerCubeOpts {
-  /** Pausing the drill leaves the tab’s primary connection intact. */
+  /** Pausing the drill leaves the tab's primary connection intact. */
   enabled: boolean;
   externalTimerActive?: boolean;
   orientation?: string;

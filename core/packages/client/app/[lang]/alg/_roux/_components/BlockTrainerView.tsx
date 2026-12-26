@@ -92,7 +92,7 @@ function getHelperTextForMode(mode: Mode) {
 
 function BlockTrainerView(props: { state: AppState; dispatch: React.Dispatch<Action> }) {
   const { state, dispatch } = props;
-  const { t, isZh } = useRT();
+  const { t } = useRT();
   const cube = state.cube.state;
 
   const facelet = FaceletCube.from_cubie(cube, getMask(state));
@@ -118,7 +118,7 @@ function BlockTrainerView(props: { state: AppState; dispatch: React.Dispatch<Act
       .map((d) => d.algs.map((a) => new MoveSeq(a).remove_setup().moves.length))
       .flat()
       .reduce((a, b) => Math.min(a, b), 100);
-    return isZh ? `(最少 = ${minMove} STM)` : `(Min = ${minMove} STM)`;
+    return tr({ zh: `(最少 = ${minMove} STM)`, en: `(Min = ${minMove} STM)` });
   };
   const algText =
     state.name === 'hiding'

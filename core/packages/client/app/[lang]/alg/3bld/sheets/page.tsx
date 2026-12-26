@@ -139,7 +139,7 @@ export default function BlddbSheetsPage(): JSX.Element {
       <p className="bld-input-summary">
         {tr({
           zh: '公式查询里每个 case 都列了「谁在用」,这一页把那些人的公开公式表汇总起来,可按三盲 / 四盲成绩排。名单由上游 BLDDB 维护,要加自己的表去它的仓库提。',
-          en: 'The lookup lists who uses each algorithm; this page collects those people’s public sheets, sortable by 3BLD or 4BLD single. The list is maintained upstream at BLDDB — submit your own sheet there.',
+          en: "The lookup lists who uses each algorithm; this page collects those people's public sheets, sortable by 3BLD or 4BLD single. The list is maintained upstream at BLDDB — submit your own sheet there.",
         })}
       </p>
 

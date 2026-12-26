@@ -10,7 +10,6 @@ import PageHeading from '@/components/PageHeading';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, Play, X } from '@app-foundation/icons/lucide';
-import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import BoolToggle from '@/components/BoolToggle';
 import { BldConfigBar } from './BldConfigBar';
 import { ScrambleOutput } from './ScrambleOutput';
@@ -68,7 +67,6 @@ const SPEC = {
 export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null {
   useTranslation();
   const spec = SPEC[piece];
-  useDocumentTitle(spec.titleZh, spec.titleEn);
 
   const hydrated = useBldConfigHydrated();
   const config = useBldConfigStore((s) => s.config);

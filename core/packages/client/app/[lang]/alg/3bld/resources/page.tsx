@@ -325,8 +325,7 @@ const SECTIONS: ResSection[] = [
 ];
 
 export default function ResourcesPage(): JSX.Element {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language.startsWith('zh');
+  useTranslation();
 
   return (
     <div className="bld-trainer-root">
@@ -336,23 +335,25 @@ export default function ResourcesPage(): JSX.Element {
       </div>
 
       <p className="bld-res-intro">
-        {tr({ zh: '整合了国内外的三盲（3BLD）学习资源：视频与图文教程、换位子讲解、公式集、记忆方法以及常用工具。资源原汇总来自勺子的 bldtrainer，外链均跳转至原作者发布页。', en: 'A curated set of 3BLD learning resources: video & written tutorials, commutator explainers, algorithm sheets, memory methods, and tools. Originally compiled in Zhi Qiao’s bldtrainer; every link points to its original author.'
+        {tr({ zh: '整合了国内外的三盲（3BLD）学习资源：视频与图文教程、换位子讲解、公式集、记忆方法以及常用工具。资源原汇总来自勺子的 bldtrainer，外链均跳转至原作者发布页。', en: "A curated set of 3BLD learning resources: video & written tutorials, commutator explainers, algorithm sheets, memory methods, and tools. Originally compiled in Zhi Qiao's bldtrainer; every link points to its original author."
         })}
       </p>
 
       <div className="bld-res-sections">
-        {SECTIONS.map((sec) => (
+        {SECTIONS.map((sec) => {
+          const note = sec.noteZh || sec.noteEn ? tr({ zh: sec.noteZh ?? '', en: sec.noteEn ?? '' }) : '';
+          return (
           <section className="bld-res-section" key={sec.id}>
             <div className="bld-res-section-head">
               {sec.icon}
               <h2>{tr(sec)}</h2>
             </div>
-            {((isZh ? sec.noteZh : sec.noteEn)) && (
-              <p className="bld-res-section-note">{(isZh ? sec.noteZh : sec.noteEn)}</p>
+            {note && (
+              <p className="bld-res-section-note">{note}</p>
             )}
             <div className="bld-res-list">
               {sec.links.map((l) => {
-                const desc = (isZh ? l.descZh : l.descEn);
+                const desc = l.descZh || l.descEn ? tr({ zh: l.descZh ?? '', en: l.descEn ?? '' }) : '';
                 const title = (
                   <span className="bld-res-link-title">
                     {tr(l)}
@@ -379,7 +380,8 @@ export default function ResourcesPage(): JSX.Element {
               })}
             </div>
           </section>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

@@ -24,7 +24,7 @@ export const TIMER_DEVICE_CENTER_LABELS = {
 export const TIMER_SMART_CUBE_DEVICE_COPY = {
   en: {
     macLabel: 'Cube MAC address',
-    macHint: 'Enter the real Bluetooth MAC address shown for this cube on your Windows computer or in the manufacturer’s app. The name suffix is not a complete address.',
+    macHint: "Enter the real Bluetooth MAC address shown for this cube on your Windows computer or in the manufacturer's app. The name suffix is not a complete address.",
     macInvalid: 'Enter six colon-separated hex octets.',
     clearMac: 'Clear address',
     confirm: 'Confirm',
@@ -97,7 +97,7 @@ export const BLUETOOTH_TIMER_DIALOG_COPY = {
   title: { zh: '蓝牙智能计时器', en: 'Bluetooth smart timer' },
   instructions: {
     zh: '打开计时器蓝牙，点击搜索，然后选择 QY-Timer、QY-Adapter 或 GAN Timer。',
-    en: 'Turn on the timer’s Bluetooth, search, then choose QY-Timer, QY-Adapter, or GAN Timer in the device picker.',
+    en: "Turn on the timer's Bluetooth, search, then choose QY-Timer, QY-Adapter, or GAN Timer in the device picker.",
   },
   supported: {
     zh: '支持 GAN 智能计时器、奇艺智能计时器和奇艺转接器。停表后会自动记入当前项目。',

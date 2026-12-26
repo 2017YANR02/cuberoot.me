@@ -14,6 +14,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type JSX,
 } from 'react';
@@ -97,6 +98,7 @@ function cellsToCodes(cells: LetterCell[], lowercase: boolean): string[] {
 export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
   const { i18n } = useTranslation();
   const lang = i18n.language;
+  const genTokenRef = useRef(0);
 
   const hydrated = useBldConfigHydrated();
   const config = useBldConfigStore((s) => s.config);
@@ -123,6 +125,9 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
 
   useEffect(() => {
     prewarm();
+    return () => {
+      genTokenRef.current += 1;
+    };
   }, []);
 
   const buffer = isEdge ? config.eBuf : config.cBuf;
@@ -219,136 +224,191 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
 
   // ── ACCURATE MODE (edgeAccurateCodes / cornerAccurateCodes) ──
   const generateAccurate = useCallback(async () => {
+    const token = ++genTokenRef.current;
     setBusy(true);
     setScrambles([]);
     setInfo('');
 
-    const bufNorm = isEdge ? buffer.toLowerCase() : buffer;
-    // algSet for other-code injection (excludes the buffer piece).
-    let algSet = algSetGenerator(Array.from(bufNorm));
-    // Layered worklist: layer 0 = shuffled training codes (copy so state survives).
-    const algAllList: string[][] = [shuffle(Array.from(newCodes))];
+    try {
+      const bufNorm = isEdge ? buffer.toLowerCase() : buffer;
+      // algSet for other-code injection (excludes the buffer piece).
+      let algSet = algSetGenerator(Array.from(bufNorm));
+      // Layered worklist: layer 0 = shuffled training codes (copy so state survives).
+      const algAllList: string[][] = [shuffle(Array.from(newCodes))];
 
-    let srcNum = 0;
-    let inputCodeNum = 0;
-    let otherCodeNum = 0;
-    const out: string[] = [];
+      let srcNum = 0;
+      let inputCodeNum = 0;
+      let otherCodeNum = 0;
+      const out: string[] = [];
+      let lastFlush = Date.now();
 
-    for (let i = 0; i < 10000; i++) {
-      let state: string | string[] = oppScramble
-        ? isEdge
-          ? randomCorner(0)
-          : randomEdge(0)
-        : globalState;
+      for (let i = 0; i < 10000; i++) {
+        if (genTokenRef.current !== token) return;
+        let state: string | string[] = oppScramble
+          ? isEdge
+            ? randomCorner(0)
+            : randomEdge(0)
+          : globalState;
 
-      const pos: number[] = [posChichu(bufNorm)];
-      let codes = bufNorm;
+        const pos: number[] = [posChichu(bufNorm)];
+        let codes = bufNorm;
 
-      for (let j = 0; j < 5; j++) {
-        let breakFlag = 0;
-        for (let m = 0; m < algAllList.length; m++) {
-          for (let n = 0; n < algAllList[m].length; n++) {
-            const code = algAllList[m][n];
-            if (pos.indexOf(posChichu(code[0])) === -1 && pos.indexOf(posChichu(code[1])) === -1) {
-              pos.push(posChichu(code[0]));
-              pos.push(posChichu(code[1]));
-              codes += code;
-              if (algAllList.length === m + 1) algAllList.push([]);
-              algAllList[m + 1].push(code);
-              algAllList[m].splice(algAllList[m].indexOf(code), 1);
-              breakFlag = 1;
-              inputCodeNum += 1;
-              break;
+        for (let j = 0; j < 5; j++) {
+          let breakFlag = 0;
+          for (let m = 0; m < algAllList.length; m++) {
+            for (let n = 0; n < algAllList[m].length; n++) {
+              const code = algAllList[m][n];
+              if (pos.indexOf(posChichu(code[0])) === -1 && pos.indexOf(posChichu(code[1])) === -1) {
+                pos.push(posChichu(code[0]));
+                pos.push(posChichu(code[1]));
+                codes += code;
+                if (algAllList.length === m + 1) algAllList.push([]);
+                algAllList[m + 1].push(code);
+                algAllList[m].splice(algAllList[m].indexOf(code), 1);
+                breakFlag = 1;
+                inputCodeNum += 1;
+                break;
+              }
+            }
+            if (breakFlag === 1) break;
+          }
+
+          if (otherCodeMode) {
+            algSet = shuffle(Array.from(algSet));
+            for (let n = 0; n < algSet.length; n++) {
+              const code = algSet[n];
+              if (pos.indexOf(posChichu(String(code[0]))) === -1 && pos.indexOf(posChichu(String(code[1]))) === -1) {
+                pos.push(posChichu(String(code[0])));
+                pos.push(posChichu(String(code[1])));
+                codes += code;
+                otherCodeNum += 1;
+                break;
+              }
             }
           }
-          if (breakFlag === 1) break;
         }
 
-        if (otherCodeMode) {
-          algSet = shuffle(Array.from(algSet));
-          for (let n = 0; n < algSet.length; n++) {
-            const code = algSet[n];
-            if (pos.indexOf(posChichu(String(code[0]))) === -1 && pos.indexOf(posChichu(String(code[1]))) === -1) {
-              pos.push(posChichu(String(code[0])));
-              pos.push(posChichu(String(code[1])));
-              codes += code;
-              otherCodeNum += 1;
-              break;
-            }
-          }
+        state = codeTrans(codes, state);
+        const scr = await m2pSolve(state);
+        if (genTokenRef.current !== token) return;
+        out.push(scr);
+        srcNum += 1;
+        const now = Date.now();
+        if (now - lastFlush >= 50) {
+          lastFlush = now;
+          setScrambles([...out]);
         }
+        if (algAllList[0].length === 0) break;
       }
 
-      state = codeTrans(codes, state);
-      const scr = await m2pSolve(state);
-      out.push(scr);
-      setScrambles([...out]);
-      srcNum += 1;
-      if (algAllList[0].length === 0) break;
+      if (genTokenRef.current !== token) return;
+      setScrambles(out);
+      setInfo(
+        tr({
+          zh: `已生成遍历训练集编码的 ${srcNum} 条打乱。出现 ${inputCodeNum} 次训练集编码，${otherCodeNum} 次其他编码。`,
+          en: `Generated ${srcNum} scrambles covering all target pairs. The target pairs appear ${inputCodeNum} times and other pairs appear ${otherCodeNum} times.`,
+        }),
+      );
+    } catch {
+      if (genTokenRef.current === token) {
+        setInfo(
+          tr({
+            zh: '生成打乱失败，请稍后重试。',
+            en: 'Failed to generate scrambles. Please try again.',
+          }),
+        );
+      }
+    } finally {
+      if (genTokenRef.current === token) {
+        setBusy(false);
+      }
     }
-
-    setScrambles(out);
-    setInfo(
-      tr({
-        zh: `已生成遍历训练集编码的 ${srcNum} 条打乱。出现 ${inputCodeNum} 次训练集编码，${otherCodeNum} 次其他编码。`,
-        en: `Generated ${srcNum} scrambles covering all target pairs. The target pairs appear ${inputCodeNum} times and other pairs appear ${otherCodeNum} times.`,
-      }),
-    );
-    setBusy(false);
   }, [buffer, isEdge, newCodes, otherCodeMode, oppScramble, lang]);
 
   // ── RANDOM MODE (edgeRandomScrs / cornerRandomScrs) ──
-  const generateRandom = useCallback(() => {
+  const generateRandom = useCallback(async () => {
+    if (newCodes.length === 0) {
+      setInfo(
+        tr({
+          zh: '请先输入训练编码。',
+          en: 'Enter target letter pairs first.',
+        }),
+      );
+      return;
+    }
+
+    const token = ++genTokenRef.current;
     setBusy(true);
     setScrambles([]);
     setInfo('');
 
-    // Apply random-mode keep-hue / skip-cycle as a read-time config override.
-    const readCfg: BldConfig = {
-      ...config,
-      ...(isEdge
-        ? { keepHueE: randKeepHue, skipE: (randSkipCycle ? 1 : 0) as 0 | 1 }
-        : { keepHueC: randKeepHue, skipC: (randSkipCycle ? 1 : 0) as 0 | 1 }),
-    };
-    const read = (scr: string): string[] =>
-      isEdge ? cellsToCodes(readEdges(scr, readCfg), true) : cellsToCodes(readCorners(scr, readCfg), false);
+    try {
+      // Apply random-mode keep-hue / skip-cycle as a read-time config override.
+      const readCfg: BldConfig = {
+        ...config,
+        ...(isEdge
+          ? { keepHueE: randKeepHue, skipE: (randSkipCycle ? 1 : 0) as 0 | 1 }
+          : { keepHueC: randKeepHue, skipC: (randSkipCycle ? 1 : 0) as 0 | 1 }),
+      };
+      const read = (scr: string): string[] =>
+        isEdge ? cellsToCodes(readEdges(scr, readCfg), true) : cellsToCodes(readCorners(scr, readCfg), false);
 
-    const SCR_AMOUNT = 10000;
-    const CHOOSE = 100;
-    const candidates: { scr: string; codes: string[]; hits: number }[] = [];
+      const targetSet = new Set(newCodes);
+      const SCR_AMOUNT = 10000;
+      const CHUNK_SIZE = 500;
+      const CHOOSE = 100;
+      const candidates: { scr: string; codes: string[]; hits: number }[] = [];
 
-    for (let i = 0; i < SCR_AMOUNT; i++) {
-      const scr = getScramble();
-      const codes = read(scr);
-      let hits = 0;
-      for (const code of codes) {
-        if (newCodes.indexOf(code) > -1) hits += 1;
+      for (let i = 0; i < SCR_AMOUNT; i++) {
+        if (i > 0 && i % CHUNK_SIZE === 0) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          if (genTokenRef.current !== token) return;
+        }
+        const scr = getScramble();
+        const codes = read(scr);
+        let hits = 0;
+        for (const code of codes) {
+          if (targetSet.has(code)) hits += 1;
+        }
+        candidates.push({ scr, codes, hits });
       }
-      candidates.push({ scr, codes, hits });
+
+      if (genTokenRef.current !== token) return;
+      candidates.sort((a, b) => b.hits - a.hits);
+
+      const top = candidates.slice(0, CHOOSE);
+      const out = top.map((c) => c.scr);
+      let allHitNum = 0;
+      let allAlgNum = 0;
+      for (const c of top) {
+        allHitNum += c.hits;
+        allAlgNum += c.codes.length;
+      }
+      const perc = allAlgNum > 0 ? allHitNum / allAlgNum : 0;
+
+      setScrambles(out);
+      const pieceZh = isEdge ? '棱块' : '角块';
+      const pieceEn = isEdge ? 'edge' : 'corner';
+      setInfo(
+        tr({
+          zh: `共生成 100 条打乱，共出现${pieceZh}公式 ${allAlgNum} 条，其中训练集公式共 ${allHitNum} 条，训练集公式比例为 ${perc.toFixed(3)}。`,
+          en: `Generated 100 scrambles with ${allAlgNum} ${pieceEn} algorithms. ${allHitNum} matched your target pairs (ratio ${perc.toFixed(3)}).`,
+        }),
+      );
+    } catch {
+      if (genTokenRef.current === token) {
+        setInfo(
+          tr({
+            zh: '生成打乱失败，请稍后重试。',
+            en: 'Failed to generate scrambles. Please try again.',
+          }),
+        );
+      }
+    } finally {
+      if (genTokenRef.current === token) {
+        setBusy(false);
+      }
     }
-
-    candidates.sort((a, b) => b.hits - a.hits);
-
-    const top = candidates.slice(0, CHOOSE);
-    const out = top.map((c) => c.scr);
-    let allHitNum = 0;
-    let allAlgNum = 0;
-    for (const c of top) {
-      allHitNum += c.hits;
-      allAlgNum += c.codes.length;
-    }
-    const perc = allAlgNum > 0 ? allHitNum / allAlgNum : 0;
-
-    setScrambles(out);
-    const pieceZh = isEdge ? '棱块' : '角块';
-    const pieceEn = isEdge ? 'edge' : 'corner';
-    setInfo(
-      tr({
-        zh: `共生成 100 条打乱，共出现${pieceZh}公式 ${allAlgNum} 条，其中训练集公式共 ${allHitNum} 条，训练集公式比例为 ${perc.toFixed(3)}。`,
-        en: `Generated 100 scrambles with ${allAlgNum} ${pieceEn} algorithms. ${allHitNum} matched your target pairs (ratio ${perc.toFixed(3)}).`,
-      }),
-    );
-    setBusy(false);
   }, [config, isEdge, randKeepHue, randSkipCycle, newCodes, lang]);
 
   const generate = useCallback(() => {
@@ -360,7 +420,11 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
       }
       void generateAccurate();
     } else {
-      generateRandom();
+      if (newCodes.length === 0) {
+        setInfo(tr({ zh: '请先输入训练编码。', en: 'Enter target letter pairs first.' }));
+        return;
+      }
+      void generateRandom();
     }
   }, [mode, newCodes.length, generateAccurate, generateRandom, lang]);
 

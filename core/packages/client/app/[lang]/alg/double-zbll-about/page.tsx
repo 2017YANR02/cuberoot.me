@@ -57,7 +57,7 @@ export default function DoubleZbllAbout() {
       <h2>{t('如何理解这些结果', 'Reading these results')}</h2>
       <ul className="report-limits">
         <li>{t('最优只针对指定计步标准；缺失数据会回退逆 case，并计入统计。双底仅在已保存的 HTM 最优解中再选 QTM 和转动面数，不保证全局 QTM 最优。', 'Optimality applies to the named metric; missing data falls back to inverse case and remains in the statistics. Double ZBLL breaks ties among saved HTM-optimal solutions, without claiming global QTM optimality.')}</li>
-        <li>{t('csTimer 风格使用本站求解器，每个 case 生成一条样本，并非 csTimer 网站实测；极值只代表本次样本，失败不补填。', 'csTimer-style results use this site’s solver, one sample per case, not measurements from the csTimer website. Extremes describe this sample; failures are excluded.')}</li>
+        <li>{t('csTimer 风格使用本站求解器，每个 case 生成一条样本，并非 csTimer 网站实测；极值只代表本次样本，失败不补填。', "csTimer-style results use this site's solver, one sample per case, not measurements from the csTimer website. Extremes describe this sample; failures are excluded.")}</li>
       </ul>
     </section>
     <details className="report-details" id="dz-mode-details" ref={modeDetails}>
@@ -122,7 +122,7 @@ export default function DoubleZbllAbout() {
 
     <section className="dz-about-prose">
       <h2>{t('为什么不能直接除以八？', 'Why not simply divide by eight?')}</h2>
-      <p>{t('少数状态旋转后仍然是自己，等价组不足八个成员。Burnside 引理会把这部分修正回来：统计每一种变换固定住多少状态，再取平均。', 'Some states remain unchanged under a rotation, so their symmetry class has fewer than eight members. Burnside’s lemma accounts for these exceptions: count the states fixed by each symmetry, then take the average.')}</p>
+      <p>{t('少数状态旋转后仍然是自己，等价组不足八个成员。Burnside 引理会把这部分修正回来：统计每一种变换固定住多少状态，再取平均。', "Some states remain unchanged under a rotation, so their symmetry class has fewer than eight members. Burnside's lemma accounts for these exceptions: count the states fixed by each symmetry, then take the average.")}</p>
       <div className="dz-about-equation" data-site-surface="panel">
         <code>({number(states)}² + {quarterFixed}² + {halfFixed}² + {quarterFixed}² + 4 × {number(states)}) ÷ 8</code>
         <ArrowDown size={18} aria-hidden /><strong>{number(orbits)}</strong>
@@ -149,7 +149,7 @@ export default function DoubleZbllAbout() {
       <h2>{t('验证与离线使用', 'Verification and offline use')}</h2>
       <p>{t('完整枚举 60,403,984 个不同配对，得到 7,555,446 个等价组，与上述公式一致；另核对了 62,176 次单层旋转和 144 次 HTM 面转映射。求解完成后，导出的 243,049 条打乱逐条验证了完整魔方状态与记录编码，并用哈希校验题库完整性。', 'Enumeration of all 60,403,984 distinct pairs produced 7,555,446 symmetry classes, matching the formula. The audit also checked 62,176 single-layer rotations and 144 HTM generator mappings. After solving, all 243,049 exported scrambles were checked against their full cube states and encoded records; hashes protect corpus integrity.')}</p>
       <p>{t('出题方向优化另外验证了八种方向下全部 18 种面转的状态等价性，以及顶底交换和智能魔方目标同步。浏览器只读取题库并转换记号，不重新运行最短解求解器。', 'The orientation optimization separately verifies state equivalence for all 18 face turns in each of the eight frames, along with layer swapping and smart-cube target consistency. The browser reads the corpus and relabels moves; it does not rerun the optimal solver.')}</p>
-      <p>{t('联网进入双底模式后，会在后台自动缓存题库和训练页面，无需点击下载。缓存完成后可离线使用；题库或离线页面版本更新后会自动补齐，断网失败时在恢复联网或下次进入时重试。浏览器需支持离线存储，并保留该网站的数据。', 'Entering double ZBLL mode online automatically caches the corpus and training pages in the background. Offline use is available after caching completes. Corpus or offline-page updates are cached automatically, with failures retried on reconnection or the next visit. The browser must support offline storage and retain this site’s data.')}</p>
+      <p>{t('联网进入双底模式后，会在后台自动缓存题库和训练页面，无需点击下载。缓存完成后可离线使用；题库或离线页面版本更新后会自动补齐，断网失败时在恢复联网或下次进入时重试。浏览器需支持离线存储，并保留该网站的数据。', "Entering double ZBLL mode online automatically caches the corpus and training pages in the background. Offline use is available after caching completes. Corpus or offline-page updates are cached automatically, with failures retried on reconnection or the next visit. The browser must support offline storage and retain this site's data.")}</p>
     </section>
       </div>
     </details>

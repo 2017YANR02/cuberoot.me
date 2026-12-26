@@ -171,7 +171,7 @@ export interface TrainerSheetOptions {
 }
 
 export interface UseTrainerCubeOpts {
-  /** Pausing the drill leaves the tab’s primary connection intact. */
+  /** Pausing the drill leaves the tab's primary connection intact. */
   enabled: boolean;
   externalTimerActive?: boolean;
   orientation?: string;
@@ -632,6 +632,7 @@ export function StandardTrainer<C extends PracticeCube>({
   useEffect(() => {
     if (!sessionReady || viewApplied.current === roomParam || multiParam !== '1' || !roomParam) return;
     viewApplied.current = roomParam;
+    setManualTiming(false);
     setTiming(false);
     setMultiScramble(true);
   }, [sessionReady, multiParam, roomParam, setTiming, setMultiScramble]);
@@ -643,22 +644,25 @@ export function StandardTrainer<C extends PracticeCube>({
     setMode(modeParam);
   }, [sessionReady, modeParam, setMode, trainingHost]);
 
-  // The timer header can change method without replacing this session or its
-  // selected cases. Standalone deep links retain their original one-shot behavior.
-  // Apply only on URL changes, never fight room/split constraints or store edits.
-  const hosted = !!trainingHost;
-  useEffect(() => {
-    if (!hosted || !sessionReady || roomParam || splitEligible) return;
-    const state = useTrainerStore.getState();
-    if (state.room || state.roomBusy || state.timerState !== TimerState.NOT_RUNNING) return;
-    if ((modeParam === 'memo' || modeParam === 'train' || modeParam === 'recap') && state.mode !== modeParam) {
-      state.setMode(modeParam);
-    }
-  }, [hosted, sessionReady, modeParam, roomParam, splitEligible]);
-
   // scope slug → 该组全部 case key(与 AlgCategoryView 的 top/sub 两级匹配同一套约定)
   const randomPair = randomPairParam === '1' && puzzle === '3x3' && setSlug === 'f2l'
     && modeParam === 'train' && !roomParam && !scopeSlug && caseIdsParam === null;
+
+  // The timer header can change method without replacing this session or its
+  // selected cases. Standalone deep links retain their original one-shot behavior,
+  // except random single-pair F2L which always restores train mode after exiting split view.
+  const hosted = !!trainingHost;
+  useEffect(() => {
+    if (!sessionReady || roomParam || splitEligible) return;
+    if (!hosted && !randomPair) return;
+    const state = useTrainerStore.getState();
+    if (state.room || state.roomBusy || state.timerState !== TimerState.NOT_RUNNING) return;
+    const desired = randomPair ? 'train' : modeParam;
+    if ((desired === 'memo' || desired === 'train' || desired === 'recap') && state.mode !== desired) {
+      if (desired !== 'memo') lastTrainingMode.current = desired;
+      state.setMode(desired);
+    }
+  }, [hosted, randomPair, sessionReady, modeParam, roomParam, splitEligible]);
   const linkedCaseKeys = useMemo(() => isMix || virtual || roomParam ? null : caseKeysFromIds(cases, caseIdsParam),
     [cases, caseIdsParam, isMix, virtual, roomParam]);
   useEffect(() => {
@@ -1876,7 +1880,7 @@ export function StandardTrainer<C extends PracticeCube>({
                           disabled={!!room}
                           title={room
                             ? tr({ zh: '房间轮次由全队共享,离开房间才能重开', en: 'Room rounds are shared by the team — leave the room to restart' })
-                            : tr({ zh: '清空本轮进度,重新从第 1 个开始', en: 'Clear this round’s progress and start over from the first case' })}
+                            : tr({ zh: '清空本轮进度,重新从第 1 个开始', en: "Clear this round's progress and start over from the first case" })}
                         >
                           <RotateCcw size={13} /> {tr({ zh: '重置', en: 'Reset' })}
                         </button>
@@ -1938,7 +1942,7 @@ export function StandardTrainer<C extends PracticeCube>({
                 </>
               )}
               {/* 在线房间:后端共享队列,多设备原子领取 —— 不重不漏、动态均衡、真·合并进度 */}
-              {mode === 'recap' && !splitActive && (
+              {mode === 'recap' && !splitActive && !randomPair && (
                 <>
                   <div className="trainer-opts-row trainer-room-row">
                     {room ? (
@@ -2138,7 +2142,7 @@ export function StandardTrainer<C extends PracticeCube>({
                     />
                     <Tooltip openOnClick content={tr({
                         zh: 'DNF 记「忘了」,明显慢于本场中位数记「犹豫」,正常记「记得」,明显快记「秒答」。同一个 case 每到期一次只计一把,连做十把不会把间隔吹上天',
-                        en: 'A DNF counts as “forgot”, clearly slower than your session median as “hard”, normal as “good”, clearly faster as “easy”. Each case counts once per time it comes due, so ten reps in a row can’t inflate the interval',
+                        en: "A DNF counts as \"forgot\", clearly slower than your session median as \"hard\", normal as \"good\", clearly faster as \"easy\". Each case counts once per time it comes due, so ten reps in a row can't inflate the interval",
                       })}>
                       {tip => <button {...tip} type="button" className="trainer-opts-help-icon" data-no-timer
                         aria-label={tr({ zh: '成绩计入记忆说明', en: 'About solves feeding memory' })}><HelpCircle size={15} /></button>}
@@ -2517,7 +2521,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   })
                 : tr({
                     zh: `选中的 ${recapCur?.total ?? 0} 个 case 都过了一遍!点「继续下一轮」${recapOrder === 'shuffle' ? '重新洗牌' : '按原顺序'}再走一遍。`,
-                    en: `You’ve been through all ${recapCur?.total ?? 0} selected cases! Hit “Next round” to run them again${recapOrder === 'shuffle' ? ', reshuffled' : ' in the same order'}.`,
+                    en: `You've been through all ${recapCur?.total ?? 0} selected cases! Hit "Next round" to run them again${recapOrder === 'shuffle' ? ', reshuffled' : ' in the same order'}.`,
                   })}
             </p>
             {roomError && <p className="trainer-room-err">{roomError}</p>}
