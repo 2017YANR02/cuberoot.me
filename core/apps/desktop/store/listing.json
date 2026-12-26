@@ -56,10 +56,13 @@
         "Compatible Stackmat timer, audio cable and audio input for Stackmat timing"
       ],
       "screenshotCaptions": [
-        "Time your solves and follow the current scramble.",
-        "Review solve history and practice statistics.",
-        "Explore CubeRoot’s online cubing tools.",
-        "Manage your CubeRoot account and existing membership."
+        "Same scramble. How fast are you?",
+        "Where did those 10.35 seconds go?",
+        "74 ways to explore WCA results",
+        "An algorithm for every stage",
+        "Where will you compete next?",
+        "A lifelike speedcube in your browser",
+        "Solve your first 3×3 layer by layer"
       ]
     },
     "zh-CN": {
@@ -87,10 +90,13 @@
         "Stackmat 计时需要兼容计时器、音频线及音频输入设备"
       ],
       "screenshotCaptions": [
-        "查看当前打乱，记录还原成绩。",
-        "回顾成绩记录与练习统计。",
-        "使用 CubeRoot 在线魔方工具。",
-        "管理 CubeRoot 账号与已有会员权益。"
+        "同一条打乱，你能多快？",
+        "10.35 秒，花在哪儿？",
+        "用 74 项统计，读懂 WCA 赛场",
+        "公式库从入门到进阶",
+        "下一场比赛，去哪儿？",
+        "网页里也能玩拟真竞速魔方",
+        "从第一层到六面还原"
       ]
     }
   }

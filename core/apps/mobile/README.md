@@ -134,6 +134,8 @@ On macOS, run `ios:doctor` first, use `ios:build` for a repeatable unsigned Simu
 
 ### iPad layout checks and App Store screenshots
 
+For the current iPhone, iPad and Apple Watch listing, use the [store screenshot manifest](../../../docs/compliance/app-store-screenshots/README.md). The current iPad set is portrait only.
+
 For web and app device tests, follow the [device selection and launch rules](../../../AGENTS.md#设备测试入口). Start with the current **CubeRoot Dev → 设备** list. Use Device Hub to inspect the selected Apple simulator and adjust its display or orientation.
 
 Run routine iPad layout checks on all four Device Hub models: iPad mini (A20 Pro), iPad (A16), iPad Pro 11-inch (M5), and iPad Pro 13-inch (M5). For App Store artwork, capture the 13-inch Pro in portrait and landscape. Dismiss onboarding before capturing the full Tools page.
@@ -228,6 +230,8 @@ Each Android client identifies a package and signing certificate. These five ent
 
 ## iOS release with asc
 
+Match the candidate and existing App Store Connect screenshots against the [device and language sets](../../../docs/compliance/app-store-screenshots/README.md) before submission.
+
 Use [rorkai/App-Store-Connect-CLI](https://github.com/rorkai/App-Store-Connect-CLI) (`asc`) for CubeRoot iOS release work. Install it with `brew install asc` and check the installed command's `--help` before using release flags. Start with a read-only status check and reuse the existing CubeRoot app record, version draft, and uploaded build where applicable.
 Authenticate with `asc auth login --name CubeRoot --key-id "$ASC_KEY_ID" --issuer-id "$ASC_ISSUER_ID" --private-key "$ASC_PRIVATE_KEY_PATH" --network`.
 Use an App Store Connect API key, not the Sign in with Apple or APNs key. Store it outside the repository with mode `600`; asc uses the system Keychain by default. For an individual API key, use `--key-type individual` and omit `--issuer-id`.
@@ -260,6 +264,8 @@ The iOS upload and review commands ordinarily reuse the `CubeRoot` asc profile. 
 For a build already in App Store Connect, use `asc builds list` and `asc versions list` to resolve the exact processed iOS build and existing draft. Reconcile the draft's version string with the build, then use `asc versions attach-build --version-id "$ASC_VERSION_ID" --build-id "$ASC_BUILD_ID"` followed by `asc validate --app me.cuberoot.app --version-id "$ASC_VERSION_ID"`. Check territories and review materials. From `core/`, run `node scripts/apple-review.mjs --platform IOS --version <version> --build-number <build> --profile CubeRoot` to preview. Add `--confirm` for the authorized submission. Read back the review submission in ASC. Follow the [store release policy](../../../docs/compliance/README.md#正式-app-审核通过后自动发布) for Apple and Android. The App Store Connect account holder handles any outstanding agreements and unsupported compliance forms in Apple's console.
 
 ## Android release build
+
+For store submissions, select the [Google Play, domestic Android or Huawei Android screenshot set](../../../docs/compliance/app-store-screenshots/README.md) for the destination listing.
 
 Official website publication uses `pnpm android:release` from `core/` (or `/admin/releases`), with `--platform both` for Android and Windows. This command only dispatches and watches the protected GitHub workflow; it needs GitHub CLI authentication, not a local Android SDK, keystore or macOS Keychain. CI builds unsigned artifacts without secrets, then a separate protected job signs and verifies the existing production certificate. See [distribution operations](../../../docs/product/apps/app-downloads.md) for Play options, environment secrets and recovery. The manual Gradle instructions below are for development/recovery, not the official publication path.
 

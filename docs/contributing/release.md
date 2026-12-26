@@ -4,7 +4,7 @@
 
 双机并行开发、交接及顺序发布见[两台电脑同时开发](multi-machine.md)。
 
-商店 App 正式送审按[审核通过后自动发布规则](../compliance/README.md#正式-app-审核通过后自动发布)执行。
+商店 App 提审或发布前按[商店截图清单](../compliance/app-store-screenshots/README.md)核对当前版本的各语言和设备图组。正式送审按[审核通过后自动发布规则](../compliance/README.md#正式-app-审核通过后自动发布)执行。
 
 ## 部署
 

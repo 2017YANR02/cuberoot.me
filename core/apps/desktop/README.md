@@ -16,6 +16,8 @@ Windows 商店采用 MSIX，入口为 `pnpm --filter @cuberoot/desktop store:che
 
 ## Mac App Store
 
+Mac App Store 和 Microsoft Store 分别使用[商店截图清单](../../../docs/compliance/app-store-screenshots/README.md)中的 Mac 和 Windows 组。Windows 送审另核对原始界面与配文要求。
+
 Mac App Store 与 iOS 使用同一 App Store Connect 记录。商店构建走 `pnpm --filter @cuberoot/desktop build:mac-app-store`，使用 `me.cuberoot.app` 和 App Sandbox。本机需安装两个 macOS Rust 目标，`aarch64-apple-darwin` 和 `x86_64-apple-darwin`。官网桌面构建继续使用 `me.cuberoot.desktop`。商店首版沿用 iOS 已有的 AI 与在线内容限制，会员页使用 Apple 渠道视图。
 
 1. 用 `pnpm --filter @cuberoot/desktop build:mac-app-store` 生成通用 `.app`，打包这一步跳过本地正式签名。

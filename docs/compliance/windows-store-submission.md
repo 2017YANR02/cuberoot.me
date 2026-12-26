@@ -92,7 +92,7 @@ Android `webMembership` 桥目前会选择 H5/wap 并标记 `android-direct`，�
 
 ### 核验期间可准备的资料
 
-商店文案唯一来源为 [store/listing.json](../../core/apps/desktop/store/listing.json)，包含 `en-US`、`zh-CN` 的描述、短描述、功能、支持/隐私链接、硬件说明和四张截图的配文。这是首发草稿，`releaseNotes` 留空；不承诺所有平台成绩自动同步、全部工具离线可用或所有蓝牙型号兼容。会员价格及支付渠道是 2026-11-16 公开 API 快照，送审前必须复核。
+商店文案唯一来源为 [store/listing.json](../../core/apps/desktop/store/listing.json)，包含 `en-US`、`zh-CN` 的描述、短描述、功能、支持/隐私链接、硬件说明和七张截图的配文。这是首发草稿，`releaseNotes` 留空；不承诺所有平台成绩自动同步、全部工具离线可用或所有蓝牙型号兼容。会员价格及支付渠道是 2026-11-16 公开 API 快照，送审前必须复核。
 
 从 `core/` 运行，无需包身份、Windows 或生产凭据：
 
@@ -123,7 +123,9 @@ Partner Center CSV 的 `Field`、`ID`、`Type` 必须来自该应用导出模板
 
 英文 [reviewer-notes.md](../../core/apps/desktop/store/reviewer-notes.md) 已准备产品路径、`runFullTrust`、蓝牙、Stackmat 音频、协议回跳、第三方会员支付及客服说明。先按最终 Windows 候选包逐步实测再复制至认证备注；测试账号只填后台受限字段，不提交 Git，不要求审核员真实付款，不复用管理员或客户账号。备注中的 WebView2、共存等未完成项必须先关闭，不能靠向审核员解释代替修复。
 
-截图从最终 Windows 候选包采集，建议每种语言四张：计时、成绩/统计、在线工具、账号/会员。采用 PNG、至少 1366×768、单张不超过 50 MB；账号页用专用测试资料，避免显示真实订单、电话或凭据。不要把 macOS、浏览器预览或 iPhone 截图标作 Windows 实机；不叠加营销字样。配文已放在 JSON，对应截图变化时一起修改。商店目前至少要求一张截图；没有真机截图时资料包继续保留 `not-captured`。
+[Windows 双语素材](app-store-screenshots/README.md)每种语言七张，首图已按 16∶10 重拍。按顺序对应计时、分段分析、WCA 统计、公式库、赛历、拟真魔方和三阶教程。配文在 `listing.json` 的 `screenshotCaptions`，中文取 `zh-CN`，图片目录取 `zh-Hans`。
+
+这套图含宣传标题。按本渠道的无营销字样方案，从最终 Windows 候选包核对并采集同顺序的纯界面图，核对 Partner Center 当前素材栏规则后再选用相符的文件。沿用 PNG、至少 1366×768、单张不超过 50 MB 的准备规格。避免真实订单、电话和凭据，不用其他平台替代。离线文案导出脚本不采集或验证 MSIX 画面，收据中的 `not-captured` 仅描述该脚本的输出。
 
 包内图标继续复用 Desktop 的 `StoreLogo.png`、`Square44x44Logo.png`、`Square150x150Logo.png`。可选的商店 300×300 图标与包内尺寸不同，不把现有 50×50 StoreLogo 直接当成 300×300 素材；首轮可使用包内图标，暂不增加宣传图或预告片。
 
