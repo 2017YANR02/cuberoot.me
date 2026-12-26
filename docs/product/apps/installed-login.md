@@ -15,9 +15,14 @@
 | [微信开放平台](https://open.weixin.qq.com/) | 在已有网站应用和小程序所在的开放平台账号下，核对移动应用及微信登录权限。登记 iOS、Android 和鸿蒙信息，按平台允许的包名和签名分别处理 | 同一微信在网站、小程序、移动应用返回同一 UnionID。各端可取得移动应用 AppID 和 AppSecret |
 | [Google Auth Platform](https://console.cloud.google.com/auth/clients?project=project-f1300a56-30f8-42e7-8ca) | 在项目号 `610247022671` 内已创建 OAuth 客户端 CubeRoot iOS，Bundle ID 填 `me.cuberoot.app`，Team ID 填 `R25HL7AXXK` | 公开 Client ID 和回调 Scheme 已内置于 iOS Info.plist。保留现有 Web 客户端作为服务端受众。Android 各证书注册见 [Mobile README](../../../core/apps/mobile/README.md#android-oauth-registrations) |
 | [Apple Developer](https://developer.apple.com/account/resources/identifiers/list) | 核对 `me.cuberoot.app` 的 Sign in with Apple、Associated Domains、Mac App Store 配置和签名描述文件。保留现有网站 Services ID 与主 App 的关联 | iOS 签名包有 Apple 登录和关联域名，Mac App Store 包有 Apple 登录，旧用户在各端回到相同账号 |
-| [抖音开放平台](https://developer.open-douyin.com/) | 核对同一认证主体下的移动应用、网站和小程序。移动应用登记 iOS 与 Android，开通登录和 `user_info`，核对同主体识别 | 取得移动应用 Client Key 与 Client Secret。移动和网站使用各自的 client_token 取得相同 AlliedID |
+| [抖音移动应用](https://developer.open-douyin.com/mobileapp/awgb1xioj8gdihjx/indexpage) | 上海魔方根科技有限公司「魔方根」已登记 iOS、官网 Android 和华为 Android。基础资料已送审，未开启自动上线。移动应用的 `user_info` 和同主体识别已开通 | 核实网站应用主体与权限，用同一测试账号确认网站和移动端返回相同 AlliedID、登录后 UID 一致，再启用生产配置 |
 | [支付宝开放平台](https://open.alipay.com/) | 现有网页登录授权保持不变，仅在回调失败时检查登记地址和权限 | 回调为 `https://cuberoot.me/auth/social/callback`。允许从浏览器继续，手机唤起失败有网页入口 |
 | WCA、QQ、微软、华为账号、运营商 | WCA 沿用网站 OAuth。QQ 沿用关闭配置。没有新增微软、华为账号或本机号码一键登录 | 不需要新建客户端 |
+
+### 抖音登录交接
+
+- [开发设置](https://developer.open-douyin.com/mobileapp/awgb1xioj8gdihjx/setting/develop-info?tabType=platform)中三端共用公开 Client Key `awgb1xioj8gdihjx`。iOS 用该值配置 `DOUYIN_MOBILE_IOS_ID` 和 URL Scheme。官网 Android 和华为 Android 登记的证书 MD5 均为 `f2bf2974bb8b450305154a07df54ecd7`。Play 和调试签名未登记，继续走浏览器。
+- 网站登录使用 `aw3x3fstoo4tx97m`。创建移动应用的账号下未列出该网站应用，不能据此判断主体相同或不同。网页回调保留 `https://cuberoot.me/auth/social/callback/` 的末尾斜杠。测试时先核实网站应用的归属及同主体权限，避免把两个账号错误关联。
 
 ### 平台登记值
 
