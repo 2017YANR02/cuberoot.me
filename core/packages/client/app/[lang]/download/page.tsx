@@ -7,7 +7,7 @@ import { SiAndroid } from 'react-icons/si';
 import { useEffect, useState } from 'react';
 import { fetchAndroidRelease, fetchWindowsRelease, type AndroidRelease, type WindowsRelease } from '@cuberoot/shared/android-release';
 import { detectClientEnvironment, type ClientOS } from '@/lib/bluetooth/env';
-import MoreToggle from '@/components/MoreToggle';
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import BackHome from '@/components/BackHome';
 import AppLink from '@/components/AppLink';
 import { Tooltip } from '@/components/Tooltip';
@@ -41,6 +41,7 @@ export default function DownloadPage() {
     }
   }, [deviceOS]);
   const [release, setRelease] = useState<AndroidRelease | null>(null);
+  const [showMacHelp, setShowMacHelp] = useState(false);
   const [mac, setMac] = useState<MacRelease | null>(null);
   const [windows, setWindows] = useState<WindowsRelease | null>(null);
   const [appleVersions, setAppleVersions] = useState<{ ios: string | null; macos: string | null }>({ ios: null, macos: null });
@@ -94,25 +95,35 @@ export default function DownloadPage() {
               alt={tr({ zh: `在 ${store} 下载`, en: `Download on the ${store}` })} />
           </a>
         </div>
-        {id === 'macos' && mac && (
-          <div className="download-mac-direct">
-            <a className="download-button" href={mac.url}>
-              <Download size={18} aria-hidden="true" />
-              {tr({ zh: '直接下载 DMG', en: 'Download DMG' })}
-            </a>
-            <span className="download-version">{mac.version} ({(mac.size / 1_000_000).toFixed(1)} MB)</span>
-            <p className="download-requirement">{tr({
-              zh: '支持 Apple 芯片和 Intel Mac，需 macOS 12 或以上。打开 DMG，将 CubeRoot Direct 拖入「应用程序」。',
-              en: 'For Apple silicon and Intel Macs running macOS 12 or later. Open the DMG and drag CubeRoot Direct into Applications.',
-            })}</p>
-          </div>
-        )}
         <div className="download-alternative">
-          {id === 'macos' && deviceOS === 'macos' && <a className="download-text-link" href={MAC_APP_STORE_WEB_URL}>
+          {id === 'macos' && mac && <>
+            <a className="download-text-link" href={mac.url}>
+              <Download size={16} aria-hidden="true" />{tr({ zh: '下载 DMG', en: 'Download DMG' })}
+            </a>
+            <MoreToggle className="download-mac-help" expanded={showMacHelp}
+              aria-controls="mac-installation" onToggle={() => setShowMacHelp(open => !open)}>
+              {tr({ zh: '安装说明', en: 'How to install' })}
+            </MoreToggle>
+          </>}
+          {id === 'macos' && !mac && deviceOS === 'macos' && <a className="download-text-link" href={MAC_APP_STORE_WEB_URL}>
             {tr({ zh: 'App Store（Web）', en: 'App Store (Web)' })}
           </a>}
           {version && <span className="download-version">{tr({ zh: '商店版本', en: 'Store version' })} {version}</span>}
         </div>
+        {id === 'macos' && mac && (
+          <MoreTogglePanel id="mac-installation" expanded={showMacHelp}>
+            <div className="download-mac-instructions">
+              <span className="download-version">DMG {mac.version} ({(mac.size / 1_000_000).toFixed(1)} MB)</span>
+              <p className="download-requirement">{tr({
+                zh: '适用于 macOS 12 及以上的 Apple 芯片和 Intel Mac。打开 DMG，将 CubeRoot Direct 拖入「应用程序」。',
+                en: 'For Apple silicon and Intel Macs running macOS 12 or later. Open the DMG and drag CubeRoot Direct into Applications.',
+              })}</p>
+              {deviceOS === 'macos' && <a className="download-text-link" href={MAC_APP_STORE_WEB_URL}>
+                {tr({ zh: 'App Store（Web）', en: 'App Store (Web)' })}
+              </a>}
+            </div>
+          </MoreTogglePanel>
+        )}
       </section>
     )),
     <section key="android" className="download-platform-section" data-site-surface="panel" aria-labelledby="download-android-title">

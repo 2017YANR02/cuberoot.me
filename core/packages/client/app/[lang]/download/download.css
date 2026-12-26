@@ -134,12 +134,9 @@
   .download-card-actions .download-card-action { flex: 1 0 auto; }
 }
 
-.download-mac-direct {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-bottom: 12px;
+.download-alternative .download-mac-help {
+  color: var(--muted-foreground);
+  font-size: .85rem;
+  margin-inline-end: auto;
 }
-.download-mac-direct .download-button { border-radius: 999px; background: var(--muted); }
-.download-mac-direct .download-requirement { flex-basis: 100%; }
+.download-mac-instructions { display: grid; justify-items: start; gap: 4px; padding-top: 8px; }
