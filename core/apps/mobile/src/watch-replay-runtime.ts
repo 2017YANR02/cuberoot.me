@@ -1,3 +1,5 @@
+import { installLibraryCaseIndex, type LibraryCaseIndex } from '@cuberoot/shared/timer/reconstruct/library-correction';
+import { installZbllLabels } from '@cuberoot/shared/recon/zbll-lookup';
 import { configureAlgFileLoader, type AlgFile } from '@cuberoot/shared/alg';
 import { installOllLookup } from '@cuberoot/shared/recon/oll-lookup';
 import { installPllLookup } from '@cuberoot/shared/recon/pll-lookup';
@@ -15,12 +17,18 @@ Object.assign(globalThis, {
   setTimeout: (callback: () => void, delay = 0) => { const id = ++nextTimer; timers.set(id, { at: clock() + delay, callback }); return id; },
   clearTimeout: (id: number) => timers.delete(id),
 });
+// The notation, link and reference paths can request the same file independently.
+const loaded = new Map<string, AlgFile>();
 const requests = new Map<string, { promise: Promise<AlgFile>; resolve: (file: AlgFile) => void; reject: (error: Error) => void }>();
 (globalThis as any).WatchReplay = {
   requests: () => JSON.stringify([...requests.keys()]),
-  provideAlgorithm(key: string, file: AlgFile | null) {
+  provideAlgorithm(key: string, file: AlgFile | null, index?: LibraryCaseIndex) {
     const request = requests.get(key); requests.delete(key);
-    if (file) request?.resolve(file); else request?.reject(new Error('Offline algorithm unavailable: ' + key));
+    if (file) {
+      if (index) installLibraryCaseIndex(file, index);
+      loaded.set(key, file);
+      request?.resolve(file);
+    } else request?.reject(new Error('Offline algorithm unavailable: ' + key));
   },
   exportCache: () => JSON.stringify(exportWatchReplayCache()),
   importCache: (cache: ReturnType<typeof exportWatchReplayCache>) => importWatchReplayCache(cache),
@@ -29,11 +37,13 @@ const requests = new Map<string, { promise: Promise<AlgFile>; resolve: (file: Al
     configureAlgFileLoader((puzzle,set) => {
       const key = `${puzzle}/${set}`, existing = requests.get(key);
       if (existing) return existing.promise;
+      const cached = loaded.get(key);
+      if (cached) return Promise.resolve(cached);
       let resolve!: (file: AlgFile) => void, reject!: (error: Error) => void;
       const promise = new Promise<AlgFile>((ok, fail) => { resolve = ok; reject = fail; });
       requests.set(key,{ promise,resolve,reject }); return promise;
     });
-    if (data.lookup) { void installOllLookup(data.lookup.oll); installPllLookup(data.lookup.pll); }
+    if (data.lookup) { void installOllLookup(data.lookup.oll); installPllLookup(data.lookup.pll); installZbllLabels(data.lookup.zbll); }
   },
   create: createWatchReplay,
   tick() {

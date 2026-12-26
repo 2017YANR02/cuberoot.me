@@ -11,7 +11,7 @@ let replay: { dispatch(input: Record<string, any>): unknown; analysisPending(): 
   dispatch(input: Record<string, any>) {
     now = Math.max(now, input.now);
     (globalThis as any).WatchReplay?.tick();
-    if (input.kind === 'replay-load') { replay?.dispose(); replay = (globalThis as any).WatchReplay.create(scene, input.record, input.language === 'zh' ? 'zh' : 'en', input.method, input.history, input.capabilities); }
+    if (input.kind === 'replay-load') { replay?.dispose(); replay = (globalThis as any).WatchReplay.create(scene, input.record, input.language === 'zh' ? 'zh' : 'en'); }
     if (replay) return JSON.stringify(replay.dispatch({ ...input, now }));
     scene.advance(now);
     if (input.kind === 'snapshot') scene.reset(input.facelets);

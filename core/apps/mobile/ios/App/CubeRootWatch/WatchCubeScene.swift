@@ -25,47 +25,18 @@ private struct SceneFrame: Decodable {
     let replay: WatchReplayState?
 }
 
-enum ReportValue: Decodable {
-    case bool(Bool), number(Double), string(String)
-    init(from decoder: Decoder) throws {
-        let c = try decoder.singleValueContainer()
-        if let value = try? c.decode(Bool.self) { self = .bool(value) }
-        else if let value = try? c.decode(Double.self) { self = .number(value) }
-        else { self = .string(try c.decode(String.self)) }
-    }
-    var object: Any { switch self { case .bool(let v): return v; case .number(let v): return v; case .string(let v): return v } }
-    var number: Double { if case .number(let v) = self { return v }; return 0 }
-    var bool: Bool { if case .bool(let v) = self { return v }; return false }
-}
-struct ReportAction: Decodable {
-    let type: String; var key: String?; var value: ReportValue?; var timeMs: Double?
-    var object: [String: Any] {
-        var result: [String: Any] = ["type": type]
-        if let key { result["key"] = key }; if let value { result["value"] = value.object }; if let timeMs { result["timeMs"] = timeMs }
-        return result
-    }
-}
-struct ReportNode: Decodable, Identifiable {
-    struct Row: Decodable, Identifiable { let id: String; let label: String; var head: ReportNode?; var selected: Bool?; let cells: [ReportNode] }
-    struct Token: Decodable { let token: String; let before: ReportAction; let after: ReportAction }
-    struct BarSegment: Decodable, Identifiable { let id: String; let fraction: Double; let tone: Int; let label: String }
-    struct Option: Decodable { let value: Double; let label: String }
-    let id: String; let kind: String
-    var shortText: String?
-    var text: String?; var className: String?; var layout: String?; var title: String?; var icon: String?
-    var children: [ReportNode]?; var action: ReportAction?; var disabled: Bool?; var selected: Bool?
-    var value: ReportValue?; var options: [Option]?; var columns: [ReportNode]?; var rows: [Row]?
-    var state: String?; var href: String?; var fills: [String]?; var tokens: [Token]?; var segments: [BarSegment]?
-}
 struct WatchReplayState: Decodable {
-    struct Line: Decodable { let label: String; let moves: String; let fromIdx: Int; let toIdx: Int }
-    struct Column: Decodable { let key: String }
-    struct Stage: Decodable, Identifiable { var id: String { key }; let key: String; let label: String; let fromMs: Double; let toMs: Double; let ms: Double; let timeText: String }
-    struct Segment: Decodable, Identifiable { var id: String { key }; let key: String; let pause: Bool; let shade: Int; let fromMs: Double; let toMs: Double }
-    struct Effect: Decodable { let id: Int; let type: String; let value: Bool? }
-    var document: ReportNode?; let effect: Effect?; let clipboard: String
-    let columns: [Column]; let lines: [Line]; let timeline: [Stage]; let timelineSegments: [Segment]
-    let shareUrl: String; let timeText: String; let totalText: String
+    struct Highlight: Decodable { let row: Int; let start: Int; let end: Int }
+    let highlight: Highlight?
+    struct Comment: Decodable { let text: String; let fills: [String] }
+    struct Thumbnail: Decodable { let facelets: String; let top: Bool; let hideGreySides: Bool? }
+    let palette: [String: String]
+    struct Line: Decodable {
+        let comment: [Comment]; let thumbnail: Thumbnail?
+        let label: String; let moves: String; let fromIdx: Int; let toIdx: Int
+        let fromMs: Double; let duration: String
+    }
+    let lines: [Line]; let rawIndex: Int; let speed: Double; let posed: Bool; let hasGyro: Bool
     let timeMs: Double; let totalMs: Double; let index: Int; let count: Int; let playing: Bool
     let stm: Int; let tps: Double; let method: String; let analysisMs: Double; let revision: Int
     let analyzing: Bool; let analysisPending: Bool; let analysisError: String
@@ -122,6 +93,9 @@ private final class SceneWorker {
             let json = String(decoding: data, as: UTF8.self)
             return try JSONDecoder().decode(SceneFrame.self, from: Data(evaluate("WatchScene.dispatch(\(json))").utf8))
         }
+        // Publish the playable scene before the first slice of optional analysis.
+        if messages.contains(where: { $0["kind"] as? String == "replay-load" }),
+           frames.last?.replay?.analysisPending == true { return frames }
         // QuickJS has no host event loop. Drain analysis in bounded worker
         // slices, independent of SceneKit/AOD's display refresh frequency.
         if frames.last?.replay?.analysisPending == true {
@@ -151,7 +125,9 @@ private final class SceneWorker {
             let url = allowed.contains(set) ? Bundle.main.url(forResource: set, withExtension: "json", subdirectory: "WatchAlgorithms") : nil
             let contents = try url.map { try String(contentsOf: $0, encoding: .utf8) } ?? "null"
             let keyJSON = String(decoding: try JSONEncoder().encode(key), as: UTF8.self)
-            _ = try evaluate("WatchReplay.provideAlgorithm(\(keyJSON),\(contents))")
+            let indexURL = url?.deletingPathExtension().appendingPathExtension("index.json")
+            let index = indexURL.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "null"
+            _ = try evaluate("WatchReplay.provideAlgorithm(\(keyJSON),\(contents),\(index))")
         }
     }
 }
@@ -177,6 +153,10 @@ final class WatchCubeScene: ObservableObject {
     private var baseNow = 0.0
     private var baseInstant = ContinuousClock.now
     private var diagnosticAt = 0.0
+    private var replayStart: Double?
+    private var firstFrameMs: Double?
+    private var notationMs: Double?
+    private var completeMs: Double?
     private var renderedAt = -Double.infinity
 
     init() {
@@ -204,7 +184,7 @@ final class WatchCubeScene: ObservableObject {
     func receive(_ event: [String: Any], now: Double) {
         baseNow = now; baseInstant = .now
         if let facelets = event["facelets"] as? String { expected = facelets }
-        if event["kind"] as? String == "replay-load", let replay,
+        if event["kind"] as? String == "replay-load", replay != nil,
            let record = event["record"] as? [String: Any], let old = snapshot?["record"] as? [String: Any],
            record["id"] as? String == old["id"] as? String { return }
         var message = event; message["now"] = now
@@ -212,7 +192,11 @@ final class WatchCubeScene: ObservableObject {
         else if event["kind"] as? String == "gyro-reset" { calibration = message; gyro = nil }
         else if (event["kind"] as? String)?.hasPrefix("replay-") == true {
             pending.append(message)
-            if event["kind"] as? String == "replay-load" { snapshot = message }
+            if event["kind"] as? String == "replay-load" {
+                snapshot = message
+                replayStart = ProcessInfo.processInfo.systemUptime
+                firstFrameMs = nil; notationMs = nil; completeMs = nil
+            }
         }
         else {
             snapshot = ["kind": "snapshot", "facelets": expected, "now": now]
@@ -257,7 +241,10 @@ final class WatchCubeScene: ObservableObject {
         var messages = pending; pending = []
         if let calibration { messages.append(calibration); self.calibration = nil }
         if let gyro { messages.append(gyro); self.gyro = nil }
-        messages.append(["kind": "frame", "now": time])
+        // A replay command already returns a scene frame at the requested time.
+        if messages.last?["kind"] as? String != "replay-load" {
+            messages.append(["kind": "frame", "now": time])
+        }
         queue.async { [weak self] in
             let result = Result { (try worker.load(), try worker.render(messages)) }
             DispatchQueue.main.async {
@@ -317,9 +304,9 @@ final class WatchCubeScene: ObservableObject {
             green: CGFloat((rgb >> 8) & 255) / 255, blue: CGFloat(rgb & 255) / 255, alpha: 1)
     }
     private func apply(_ frame: SceneFrame) {
-        if var replay = frame.replay {
-            if replay.document == nil { replay.document = self.replay?.document }
-            self.replay = replay
+        if let next = frame.replay, next.revision != replay?.revision || next.timeMs != replay?.timeMs ||
+            next.playing != replay?.playing || next.speed != replay?.speed || next.index != replay?.index {
+            replay = next
         }
         SCNTransaction.begin(); SCNTransaction.animationDuration = 0
         for update in frame.updates {
@@ -342,6 +329,12 @@ final class WatchCubeScene: ObservableObject {
         }
         SCNTransaction.commit()
         if ready != frame.ready { ready = frame.ready }
+        if let start = replayStart, let replay, frame.ready {
+            let elapsed = (ProcessInfo.processInfo.systemUptime - start) * 1000
+            if firstFrameMs == nil { firstFrameMs = elapsed }
+            if notationMs == nil && !replay.analyzing { notationMs = elapsed }
+            if completeMs == nil && !replay.analysisPending && replay.analysisError.isEmpty { completeMs = elapsed }
+        }
         running = frame.active; frames += 1
         if let facelets = frame.facelets { displayed = facelets }
     }
@@ -354,8 +347,10 @@ final class WatchCubeScene: ObservableObject {
             "inFlight": inFlight, "running": running, "reportForeground": reportForeground, "now": now, "lastRender": renderedAt.isFinite ? renderedAt : -1,
             "settledMatches": !running && expected == displayed]
         if let replay { value["replayIndex"] = replay.index; value["replayCount"] = replay.count; value["playing"] = replay.playing
-            value["analysisMs"] = replay.analysisMs; value["stm"] = replay.stm; value["tps"] = replay.tps; value["columns"] = replay.columns.count; value["method"] = replay.method; value["analyzing"] = replay.analyzing
-            value["reportSections"] = replay.document?.children?.map { $0.id }; value["sharedReport"] = true
+            value["firstFrameMs"] = firstFrameMs
+            value["notationMs"] = notationMs
+            value["completeMs"] = completeMs
+            value["analysisMs"] = replay.analysisMs; value["stm"] = replay.stm; value["tps"] = replay.tps; value["method"] = replay.method; value["analyzing"] = replay.analyzing
             value["analysisError"] = replay.analysisError; value["analysisPending"] = replay.analysisPending
             value["lines"] = replay.lines.map { ["label": $0.label, "moves": $0.moves, "fromIdx": $0.fromIdx, "toIdx": $0.toIdx] as [String: Any] }
         }

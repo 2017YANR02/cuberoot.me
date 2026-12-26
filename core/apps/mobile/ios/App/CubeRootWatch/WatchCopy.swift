@@ -23,6 +23,8 @@ enum WatchCopy {
         "replay": ["en": "Reconstruction", "zh": "复盘"],
         "shareLink": ["en": "Opens the share sheet for this link", "zh": "打开此链接的分享菜单"],
         "play": ["en": "Play", "zh": "播放"],
+        "gyro": ["en": "Gyroscope", "zh": "陀螺仪"],
+        "reuseScramble": ["en": "Retry scramble", "zh": "再练一次"],
         "pause": ["en": "Pause", "zh": "暂停"],
         "previousMove": ["en": "Previous move", "zh": "上一步"],
         "nextMove": ["en": "Next move", "zh": "下一步"],
