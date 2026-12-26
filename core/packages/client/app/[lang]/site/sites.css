@@ -369,10 +369,15 @@
   color: var(--sites-text);
   overflow-wrap: anywhere;
 }
+/* The list's display: contents metadata has no box to lift above the card link. */
+.site-row-author a {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+}
 .site-row-author:where(.sites-list:not(.is-grid) *) a {
   color: inherit;
   text-decoration: none;
-  pointer-events: auto;
 }
 .site-row-author:where(.sites-list:not(.is-grid) *) a:hover { color: var(--sites-accent); }
 .site-row-desc:where(.sites-list:not(.is-grid) *) {
@@ -1180,10 +1185,6 @@ body[data-site-scenery] .site-card:where(.sites-list.is-grid *) {
 .site-card-author:where(.sites-list.is-grid *) {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.site-card-author:where(.sites-list.is-grid *) a {
-  pointer-events: auto;
 }
 
 .site-card-group:where(.sites-list.is-grid *) {

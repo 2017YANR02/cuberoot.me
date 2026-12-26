@@ -4,6 +4,7 @@ import { siteSettingEdited } from '@/lib/site-setting-change';
 import { useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import { persistItem } from '@/lib/safe-storage';
+import { useIsMobile } from '@/hooks/useIsMobile';
 
 const STORAGE_KEY = 'clawd-deskpet-visible';
 const CHANGE_EVENT = 'deskpet-visibility-change';
@@ -11,8 +12,12 @@ let visitChoice: boolean | undefined;
 const pageChoices = new Map<string, boolean>();
 
 /** Focused tools and dense data workspaces default to quiet, without changing the global preference. */
-export function deskPetQuietPage(pathname: string): string | null {
+export function deskPetQuietPage(pathname: string, narrow = false): string | null {
   const path = pathname.replace(/^\/(zh|en)(?=\/|$)/, '').replace(/\/$/, '') || '/';
+  // On phones these pages use the entire width for actions, forms or legal text.
+  // Keep the hit area out of the way until the user explicitly opens the pet here.
+  if (narrow && (/^\/(org|quiz|teachers\/scripts)(\/|$)/.test(path)
+    || path === '/account' || path === '/account/verify' || path === '/membership/renewal-terms')) return path;
   if (/^\/(calc|frame-count|mosaic|paint|wb|notation|recon)(\/|$)/.test(path)
     || path === '/sim/hand'
     || path === '/admin/disk'
@@ -127,7 +132,8 @@ export function registerDeskPetExit(request: DeskPetExitRequest) {
 /** Browser-local preference shared by the pet and appearance controls. */
 export function useDeskPetVisible() {
   const pathname = usePathname();
-  const quietPage = deskPetQuietPage(pathname ?? '/');
+  const narrow = useIsMobile();
+  const quietPage = deskPetQuietPage(pathname ?? '/', narrow);
   const visible = useSyncExternalStore(subscribe,
     () => quietPage ? pageChoices.get(quietPage) ?? false : readVisible(),
     () => !quietPage);

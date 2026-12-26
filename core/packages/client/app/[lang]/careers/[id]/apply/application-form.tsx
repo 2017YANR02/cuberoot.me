@@ -7,7 +7,6 @@ import { CAREER_WORK_ARRANGEMENTS, CAREER_WORK_ARRANGEMENT_IDS, type CareerWorkA
 import { WCA_ID_REGEX } from '@cuberoot/shared/wca-person';
 import { CONTACT_WECHAT_ID } from '@cuberoot/shared/contact';
 import { apiUrl } from '@/lib/api-base';
-import BoolToggle from '@/components/BoolToggle';
 import { tr } from '@/i18n/tr';
 import { careerLocation, type CareerPosition } from '../../positions';
 
@@ -76,25 +75,34 @@ export default function ApplicationForm({ position }: { position: CareerPosition
                 <input className="careers-field" autoCapitalize="characters" spellCheck={false} pattern={WCA_ID_REGEX.source} placeholder="2017YANR02" value={values.wcaId} onChange={event => update('wcaId', event.target.value.trim().toUpperCase())} />
               </label>
               {!values.wcaId && <label>{cubeAverageLabel}
-                <input className="careers-field" required maxLength={100} pattern={'.*\\S.*'} placeholder={tr({ zh: '例如：25 秒；未计时可填“未计时”', en: 'e.g. 25 seconds, or “not timed yet”' })} value={values.cubeAverage} onChange={event => update('cubeAverage', event.target.value)} />
+                <input className="careers-field" required maxLength={100} pattern={'.*\\S.*'} placeholder={tr({ zh: '例如 25 秒或“未计时”', en: '25 seconds or “not timed”' })} value={values.cubeAverage} onChange={event => update('cubeAverage', event.target.value)} />
               </label>}
               <label>{tr({ zh: '最高学历（选填）', en: 'Education (optional)' })}<input className="careers-field" maxLength={100} value={values.education} onChange={event => update('education', event.target.value)} /></label>
               <label>{tr({ zh: '工作经历（选填）', en: 'Experience (optional)' })}<input className="careers-field" maxLength={200} value={values.experience} onChange={event => update('experience', event.target.value)} /></label>
               <label>{tr({ zh: '招聘渠道（选填）', en: 'How you found us (optional)' })}<input className="careers-field" maxLength={100} value={values.channel} onChange={event => update('channel', event.target.value)} /></label>
             </div></section>
             <section id="career-application-links"><h2>{tr({ zh: '个人作品', en: 'Your work' })}</h2><div className="careers-form-grid">
-              <label>{tr({ zh: 'GitHub 仓库（选填）', en: 'GitHub repository (optional)' })}<input className="careers-field" type="url" maxLength={2000} placeholder="https://github.com/username/repository" value={values.github} onChange={event => update('github', event.target.value)} /></label>
+              <label>{tr({ zh: 'GitHub 仓库（选填）', en: 'GitHub repository (optional)' })}<input className="careers-field" type="url" maxLength={2000} placeholder="https://github.com/me/app" value={values.github} onChange={event => update('github', event.target.value)} /></label>
               <label>{tr({ zh: '个人网站（选填）', en: 'Personal website (optional)' })}<input className="careers-field" type="url" maxLength={2000} placeholder="https://example.com" value={values.website} onChange={event => update('website', event.target.value)} /></label>
             </div></section>
             <section id="career-application-devices"><h2>{tr({ zh: '使用设备', en: 'Your devices' })}</h2><div className="careers-form-grid">
-              <label>{tr({ zh: '电脑系统与具体型号（没有请填“无”）', en: 'Computer OS and exact model (enter “None” if unavailable)' })}<input autoComplete="off" className="careers-field" required maxLength={200} placeholder={tr({ zh: '如 Windows 11，联想小新 Pro 16 2024；macOS，MacBook Air M3 13 英寸', en: 'e.g. Windows 11, Lenovo Yoga Pro 7 14IMH9; macOS, MacBook Air M3 13-inch' })} value={values.computer} onChange={event => update('computer', event.target.value)} /></label>
-              <label>{tr({ zh: '手机系统与具体型号（没有请填“无”）', en: 'Phone OS and exact model (enter “None” if unavailable)' })}<input autoComplete="off" className="careers-field" required maxLength={200} placeholder={tr({ zh: '如 iOS，iPhone 16 Pro；Android，小米 15', en: 'e.g. iOS, iPhone 16 Pro; Android, Xiaomi 15' })} value={values.mobile} onChange={event => update('mobile', event.target.value)} /></label>
+              <label>{tr({ zh: '电脑系统与具体型号（没有请填“无”）', en: 'Computer OS and exact model (enter “None” if unavailable)' })}<input autoComplete="off" className="careers-field" required maxLength={200} placeholder={tr({ zh: '如 macOS，MacBook Air M3', en: 'macOS, MacBook Air M3' })} value={values.computer} onChange={event => update('computer', event.target.value)} /></label>
+              <label>{tr({ zh: '手机系统与具体型号（没有请填“无”）', en: 'Phone OS and exact model (enter “None” if unavailable)' })}<input autoComplete="off" className="careers-field" required maxLength={200} placeholder={tr({ zh: '如 iOS，iPhone 16 Pro', en: 'iOS, iPhone 16 Pro' })} value={values.mobile} onChange={event => update('mobile', event.target.value)} /></label>
             </div></section>
             <section id="career-application-ai"><h2>{tr({ zh: 'AI 使用情况', en: 'AI usage' })}</h2><div className="careers-form-grid">
-              <label>{tr({ zh: '使用的 AI 模型或工具（可填多个）', en: 'AI models or tools used (multiple allowed)' })}<textarea autoComplete="off" className="careers-field" required rows={3} maxLength={500} placeholder={tr({ zh: '如 Claude、Codex、ChatGPT，可用顿号或换行分隔；未使用请填“无”', en: 'e.g. Claude, Codex, ChatGPT. Separate with commas or new lines; enter “None” if unused.' })} value={values.aiTools} onChange={event => update('aiTools', event.target.value)} /></label>
-              <label>{tr({ zh: '套餐总费用（金额、币种及计费周期）', en: 'Total subscription cost (amount, currency and billing period)' })}<input autoComplete="off" className="careers-field" required maxLength={200} placeholder={tr({ zh: '填写所有套餐合计，如 300 元/月或 40 美元/月；免费使用填 0', en: 'Total across all subscriptions, e.g. CNY 300/month or USD 40/month; enter 0 for free use.' })} value={values.aiSubscriptionCost} onChange={event => update('aiSubscriptionCost', event.target.value)} /></label>
+              <label>{tr({ zh: '使用的 AI 模型或工具（未使用请填“无”）', en: 'AI models or tools (enter “None” if unused)' })}<textarea autoComplete="off" className="careers-field" required rows={3} maxLength={500} placeholder={tr({ zh: '如 Claude、Codex、ChatGPT，可用顿号或换行分隔', en: 'Separate tools with commas or line breaks.' })} value={values.aiTools} onChange={event => update('aiTools', event.target.value)} /></label>
+              <label>{tr({ zh: '套餐总费用（含币种和计费周期，免费填 0）', en: 'Total subscription cost (include currency and billing period, or enter 0 if free)' })}<input autoComplete="off" className="careers-field" required maxLength={200} placeholder={tr({ zh: '如 300 元/月', en: 'USD 40/month' })} value={values.aiSubscriptionCost} onChange={event => update('aiSubscriptionCost', event.target.value)} /></label>
             </div></section>
-            <section id="career-application-declaration"><h2>{tr({ zh: '声明', en: 'Declaration' })}</h2><BoolToggle label={tr({ zh: '本人确认以上信息真实有效，并同意为招聘评估保存和使用所提交的资料。', en: 'I confirm the information is accurate and consent to its storage and use for recruitment review.' })} value={consent} onChange={value => { setConsent(value); setConsentError(false); }} />{consentError && <p role="alert">{tr({ zh: '请先确认声明。', en: 'Please confirm the declaration.' })}</p>}</section>
+            <section id="career-application-declaration">
+              <h2>{tr({ zh: '声明', en: 'Declaration' })}</h2>
+              <label className="careers-declaration">
+                {/* allow-checkbox: consent submitted with the application */}
+                <input type="checkbox" checked={consent} aria-invalid={consentError}
+                  onChange={event => { setConsent(event.target.checked); setConsentError(false); }} />
+                <span>{tr({ zh: '本人确认以上信息真实有效，并同意为招聘评估保存和使用所提交的资料。', en: 'I confirm the information is accurate and consent to its storage and use for recruitment review.' })}</span>
+              </label>
+              {consentError && <p role="alert">{tr({ zh: '请先确认声明。', en: 'Please confirm the declaration.' })}</p>}
+            </section>
             <button className="careers-apply" type="submit">{tr({ zh: '预览申请', en: 'Preview application' })}</button>
           </form></div></> }
         </div>

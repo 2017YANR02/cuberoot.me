@@ -1495,7 +1495,9 @@ export default function LandingSearch({
             placeholder={searchOnly ? tr({ zh: '全站搜索', en: 'Site search' }) : micStatus === 'awaiting-permission' ? tr({ zh: '请允许使用麦克风…', en: 'Allow microphone access…' })
               : micStatus === 'starting' ? tr({ zh: '正在启动语音输入…', en: 'Starting voice input…' })
               : micStatus === 'stopping' ? tr({ zh: '正在等待识别结果…', en: 'Waiting for speech results…' })
-                : listening ? tr({ zh: '请说…', en: 'Listening…' }) : assistantAllowed ? rotatingPlaceholder(isZh, placeholderDay) : authPlaceholder}
+                : listening ? tr({ zh: '请说…', en: 'Listening…' })
+                : assistantAllowed ? rotatingPlaceholder(isZh, placeholderDay)
+                : persistentResults ? tr({ zh: '输入即可搜索', en: 'Type to search' }) : authPlaceholder}
             aria-label={tr({ zh: '全站搜索', en: 'Site search' })}
           />
 

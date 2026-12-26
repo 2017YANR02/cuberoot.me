@@ -201,7 +201,6 @@
   padding-block: 18px;
 }
 .school-learning .org-topics .teaching-row-main { flex: 1; }
-.school-learning .org-topics .teaching-row-meta time { display: inline-block; margin-inline-start: 10px; }
 .school-learning .org-topics svg { flex: none; color: var(--muted-foreground); }
 .school-learning .org-topics .teaching-status { max-width: 28%; white-space: normal; }
 .school-learning .teaching-conversation-entry { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 16px; }

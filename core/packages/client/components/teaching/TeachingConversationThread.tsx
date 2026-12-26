@@ -204,9 +204,9 @@ export default function TeachingConversationThread({
       </AppLink>
       {hosted && <span className="org-topic-student">{conversation.student.displayName}</span>}
       {hosted ? <h1 className="org-section-title">{conversation.subject}</h1> : <h2>{conversation.subject}</h2>}
-      <p className="teaching-help">
-        {t('发起人：', 'Started by: ')}{teachingConversationActorLabel(conversation.createdBy, t)}
-        {' / '}{teachingDateTime(conversation.createdAt)}
+      <p className="teaching-help work-facts">
+        <span>{t('发起人：', 'Started by: ')}{teachingConversationActorLabel(conversation.createdBy, t)}</span>
+        <time dateTime={conversation.createdAt}>{teachingDateTime(conversation.createdAt)}</time>
       </p>
 
       {error && <MutationMessage message={error} error />}

@@ -79,13 +79,9 @@ export default function ForumFeedPage() {
   useEffect(() => {
     if (data && data.total > 0 && safePage > totalPages) void setFilters({ page: totalPages });
   }, [data, safePage, setFilters, totalPages]);
-  const retryBoardFilter = indexError ? <button type="button" className="forum-btn-ghost" onClick={() => setIndexRetry(value => value + 1)}>
-    <T zh="重试板块筛选" en="Retry board filter" />
-  </button> : null;
-
   return (
     <div className="forum-page forum-feed-page">
-      <ForumHeader activeView="feed">{filterInMasthead ? retryBoardFilter : <>
+      <ForumHeader activeView="feed">{!filterInMasthead && <>
         <select
           value={forum}
           onChange={event => { void setFilters({ forum: event.currentTarget.value, page: 1 }); }}
@@ -105,7 +101,6 @@ export default function ForumFeedPage() {
             </optgroup>
           ))}
         </select>
-        {retryBoardFilter}
         <select
           value={sort}
           onChange={event => { void setFilters({ sort: event.currentTarget.value as ForumFeedSort, page: 1 }); }}
@@ -116,6 +111,12 @@ export default function ForumFeedPage() {
           <option value="latest">{tr({ zh: '最新发布', en: 'Newest posts' })}</option>
         </select>
       </>}</ForumHeader>
+      {indexError && <div className="forum-board-error" role="status">
+        <T zh="板块加载失败" en="Could not load boards" />
+        <button type="button" className="forum-btn-ghost" aria-label={tr({ zh: '重试板块筛选', en: 'Retry board filter' })} onClick={() => setIndexRetry(value => value + 1)}>
+          <T zh="重试" en="Retry" />
+        </button>
+      </div>}
       {inPlatform && <div className="forum-learning-entry">
         {!forum && index?.categories.some(category => category.forums.some(board => board.slug === 'help')) && <AppLink className="platform-button" href="/platform/community/circles/help" prefetch={false}><T zh="新手求助" en="Beginner questions" /></AppLink>}
         <AppLink className="platform-button" href="/platform/community/search" prefetch={false}><T zh="按关键词筛选" en="Filter by keyword" /></AppLink>

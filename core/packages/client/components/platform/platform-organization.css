@@ -260,7 +260,6 @@
   padding-block: 18px;
 }
 .org-topics .teaching-row-main { flex: 1; }
-.org-topics .teaching-row-meta time { display: inline-block; margin-inline-start: 12px; font-variant-numeric: tabular-nums; }
 .org-topics .teaching-row > svg { flex: none; color: var(--muted-foreground); }
 .org-topics .teaching-row:last-child { border-bottom: none; }
 .org-topics .teaching-row:hover { background: var(--muted); }

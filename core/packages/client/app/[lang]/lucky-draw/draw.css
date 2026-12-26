@@ -48,7 +48,8 @@
 .draw-page .draw-button:hover:not(:disabled) {
   color: var(--accent);
 }
-.draw-page .draw-button:disabled {
+.draw-page .draw-button:disabled,
+.draw-page .btn-primary:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -122,10 +123,8 @@
 .draw-import-preview {
   grid-column: 1 / -1;
 }
-.draw-page .draw-editor .draw-button.draw-apply {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border-radius: 8px;
+.draw-page .btn-primary {
+  min-height: 44px;
 }
 .draw-training-settings .draw-input {
   display: block;
@@ -288,11 +287,12 @@
   background: var(--background);
   justify-content: center;
 }
-.draw-page .draw-primary .draw-button.draw-submit {
-  background: var(--primary);
-  color: var(--primary-foreground);
+.draw-primary .draw-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   min-width: 180px;
-  border-radius: 8px;
 }
 @media (prefers-reduced-motion: reduce) {
   .draw-page * {

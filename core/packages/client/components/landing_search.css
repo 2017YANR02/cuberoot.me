@@ -589,6 +589,10 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
   .landing-search {
     margin-bottom: 1.75rem;
   }
+  .landing-search--page .landing-search-input:has(.landing-search-auth-send) {
+    gap: 6px;
+    padding-inline: 16px;
+  }
   .landing-search-grid {
     grid-template-columns: minmax(0, 1fr);
   }

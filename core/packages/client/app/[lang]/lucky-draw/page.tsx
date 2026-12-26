@@ -175,7 +175,7 @@ export default function DrawPage() {
                   </p>
                 )}
                 <div className="draw-actions">
-                  <button className="draw-button draw-apply" onClick={() => act("apply")}>
+                  <button className="btn-primary draw-apply" disabled={!v.draft.trim()} onClick={() => act("apply")}>
                     {l.apply}
                   </button>
                   <DrawIconButton icon={Eraser} label={l.clear} onClick={() => act("clear")} />
@@ -294,7 +294,7 @@ export default function DrawPage() {
               </div>
             )}
           </section>
-          <div className="draw-actions draw-primary">
+          {!v.editing && v.session.entries.length > 0 && <div className="draw-actions draw-primary">
             {v.session.training && !!v.last.length && !v.revealed && (
               <button className="draw-button" onClick={() => act("reveal")} disabled={v.busy}>
                 {l.reveal}
@@ -307,13 +307,13 @@ export default function DrawPage() {
               </>
             )}
             <button
-              className="draw-button draw-submit"
+              className="btn-primary draw-submit"
               disabled={v.busy || !v.remaining}
               onClick={() => act("draw")}
             >
               <Shuffle size={18} aria-hidden="true" />{v.busy ? l.busy : v.remaining ? l.next : l.empty}
             </button>
-          </div>
+          </div>}
           <section>
             <div className="draw-actions">
               <h2>{l.history}</h2>

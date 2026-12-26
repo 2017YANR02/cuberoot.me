@@ -218,8 +218,9 @@
 .directory-secondary-button,
 .directory-delete-button { border-radius: 999px; background: var(--muted); color: var(--foreground); padding: 10px 17px; text-decoration: none; white-space: nowrap; }
 .directory-delete-button { background: color-mix(in srgb, var(--destructive) 12%, transparent); color: var(--destructive); }
-.directory-editor-state { max-width: 680px; padding: 70px 0; }
+.directory-editor-state { max-width: 680px; padding: clamp(32px, 7vw, 70px) 0; }
 .directory-editor-state h1 { font-size: clamp(2rem, 6vw, 3.6rem); }
+.directory-editor-state > h1 + .directory-primary-button { margin-top: 16px; }
 .directory-editor-state > p:not(.directory-kicker) { margin: 20px 0; color: var(--muted-foreground); line-height: 1.7; }
 
 @media (max-width: 820px) {

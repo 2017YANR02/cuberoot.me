@@ -188,9 +188,9 @@ export default function TeachingConversationList({
               {useComposerDialog && <MessageSquare size={20} aria-hidden />}
               <div className="teaching-row-main">
                 <div className="teaching-row-title">{conversation.subject}</div>
-                <div className="teaching-row-meta">
-                  {t('发起人：', 'Started by: ')}{teachingConversationActorLabel(conversation.createdBy, t)}
-                  {useComposerDialog ? <time>{teachingDateTime(conversation.lastMessageAt)}</time> : <> / {teachingDateTime(conversation.lastMessageAt)}</>}
+                <div className="teaching-row-meta work-facts">
+                  <span>{t('发起人：', 'Started by: ')}{teachingConversationActorLabel(conversation.createdBy, t)}</span>
+                  <time dateTime={conversation.lastMessageAt}>{teachingDateTime(conversation.lastMessageAt)}</time>
                 </div>
               </div>
               {conversation.unreadCount > 0 && (

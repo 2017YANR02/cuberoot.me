@@ -294,6 +294,9 @@
 .submit-results-row > .submit-field > * + * {
   margin-top: 4px;
 }
+.submit-results-row .submit-label {
+  align-self: end;
+}
 .submit-results-row .submit-field-input {
   width: 100%;
   min-width: 0;

@@ -183,6 +183,15 @@
   font-size: 0.9rem;
 }
 .forum-error { color: var(--destructive); }
+.forum-board-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px;
+  font-size: var(--forum-type-body);
+}
+.forum-board-error .forum-btn-ghost { min-height: 44px; }
 
 /* --- breadcrumbs --- */
 

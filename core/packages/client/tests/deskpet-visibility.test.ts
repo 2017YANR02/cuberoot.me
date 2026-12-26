@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 const route = vi.hoisted(() => ({ path: '/' }));
 vi.mock('next/navigation', () => ({ usePathname: () => route.path }));
+vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => true }));
 import { deskPetQuietPage, registerDeskPetExit, useDeskPetVisible } from '@/hooks/useDeskPetVisible';
 
 it('hides timing and training routes without hiding catalogs or unrelated pages', () => {
@@ -12,6 +13,17 @@ it('hides timing and training routes without hiding catalogs or unrelated pages'
   }
   for (const path of ['/', '/zh/alg/3x3/pll', '/alg/3x3/pll/select', '/tutorial-legacy', '/tutorial-legacy/c/3BLD', '/timer-help', '/account', '/recognize/pll/guide', '/calc-about']) {
     expect(deskPetQuietPage(path), path).toBeNull();
+  }
+});
+
+it('reserves narrow workspaces without changing wide layouts or unrelated routes', () => {
+  for (const path of ['/en/org/demo/classes/1', '/org/demo/training/assignments/1', '/account', '/zh/account/verify/',
+    '/membership/renewal-terms', '/teachers/scripts', '/quiz/manage']) {
+    expect(deskPetQuietPage(path, true), path).not.toBeNull();
+    expect(deskPetQuietPage(path, false), path).toBeNull();
+  }
+  for (const path of ['/', '/account/orders', '/membership', '/teachers', '/organization']) {
+    expect(deskPetQuietPage(path, true), path).toBeNull();
   }
 });
 
@@ -36,6 +48,10 @@ it('opens quiet pages locally and saves global closing before the animation ends
   };
   try {
     expect(await render('/')).toEqual(['true', 'true']);
+    expect(await render('/en/org/demo/classes/1')).toEqual(['false', 'false']);
+    await act(async () => host.querySelector('button')!.click());
+    expect(await render('/org/demo/classes/1')).toEqual(['true', 'true']);
+    expect(await render('/org/demo/classes/2')).toEqual(['false', 'false']);
     expect(await render('/zh/timer')).toEqual(['false', 'false']);
     await act(async () => host.querySelector('button')!.click());
     expect(await render('/timer')).toEqual(['true', 'true']);

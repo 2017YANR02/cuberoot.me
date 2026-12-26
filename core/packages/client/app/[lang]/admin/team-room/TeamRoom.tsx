@@ -198,8 +198,8 @@ function TeamContent() {
   const tabs=[
     ['tasks',t('项目任务','Tasks')],
     ['chat',t('项目群聊','Chats')],
-    ['weekly',t('团队周报','Weekly reports')],
-    ['summary',t('项目总结','Summaries')],
+    ['weekly',t('团队周报','Reports')],
+    ['summary',t('项目总结','Summary')],
   ];
   const view=tabs.some(([key])=>key===selected)?selected:'tasks';
   return <main className="team-room"><header className="tr-heading page-back-heading"><PageBackLink contextOnly /><h1>{t('项目管理','Project management')}</h1></header>
