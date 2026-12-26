@@ -105,7 +105,7 @@ describe('Apple HIG Layout Step 1: safe areas and layout guides across platforms
       'src/pages/players/index.wxss',
       'src/pages/glossary/index.wxss',
     ]) {
-      const wxss = read(join(CORE, 'apps/miniprogram', rel));
+      const wxss = read(workspaceFixturePath('@cuberoot/miniprogram', rel));
       expect(wxss, `${rel} must include safe-area-inset-bottom`).toContain('env(safe-area-inset-bottom)');
       expect(wxss, `${rel} must include safe-area-inset-left`).toContain('env(safe-area-inset-left)');
       expect(wxss, `${rel} must include safe-area-inset-right`).toContain('env(safe-area-inset-right)');

@@ -955,7 +955,7 @@ it.each([true, false])('follows the account lesson in a long course before offer
     expect(agenda.querySelector('.study-stage, .study-test-options')).toBeNull();
     const merged = agenda.querySelector('.study-current .platform-home-lesson')!;
     expect(merged.getAttribute('href')).toBe(resumeHref);
-    expect(merged.textContent).toContain('继续学习');
+    expect(merged.textContent).toContain(checkpoint ? '继续学习' : '开始学习');
     expect(agenda.querySelector('.platform-home-tasks .platform-home-lesson')).toBeNull();
     expect(agenda.querySelector('.study-source')?.textContent).toBe(checkpoint ? '连续打卡 4 天' : undefined);
     if (checkpoint) expect(merged.querySelector('progress')?.value).toBe(6000);

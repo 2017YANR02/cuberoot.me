@@ -4,6 +4,7 @@
 // Apple 额外核销同浏览器 state/verifier，再交后端校验 PKCE 并换身份；国内三方保留原契约。
 // 结构镜像 WCA 的 app/auth/callback/page.tsx。
 
+import { clearCallbackCredentials } from '@/lib/url_hash';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { applySession, getSessionToken, markPostLoginRedirect, markWcaLinkPrompt } from '@/lib/auth-store';
@@ -50,7 +51,7 @@ export default function SocialCallbackPage() {
     const provider = parts[1] as RedirectAuthProvider | undefined;
     const intent = parts[2];
     if (intent === 'app_link') {
-      history.replaceState(history.state, '', window.location.pathname);
+      clearCallbackCredentials();
       setAppLink(params);
       return;
     }

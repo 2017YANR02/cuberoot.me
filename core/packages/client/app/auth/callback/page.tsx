@@ -3,6 +3,7 @@
 // WCA OAuth Implicit Grant callback — ported from packages/client-vite/src/pages/AuthCallbackPage.tsx.
 // The WCA assertion is exchanged for a canonical session before anything is persisted.
 
+import { clearCallbackCredentials } from '@/lib/url_hash';
 import { useEffect, useRef, useState } from 'react';
 import { assistantAuthContinuation } from '@/lib/assistant-auth-continuation';
 import { useRouter } from 'next/navigation';
@@ -51,7 +52,7 @@ export default function AuthCallbackPage() {
     const state = params.get('state');
     const error = params.get('error');
     if (params.has('app_link') || state?.startsWith('app_link_')) {
-      history.replaceState(history.state, '', window.location.pathname);
+      clearCallbackCredentials();
       setAppLink(params);
       return;
     }

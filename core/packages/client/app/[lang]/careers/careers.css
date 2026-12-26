@@ -66,7 +66,7 @@
 .careers-field--file { max-width: 420px; }
 .careers-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
 .careers-declaration { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; line-height: 1.5; cursor: pointer; }
-.careers-declaration input { flex: none; width: 18px; height: 18px; margin: 3px 0 0; cursor: pointer; }
+.careers-consent { flex: none; width: 18px; height: 18px; margin: 3px 0 0; cursor: pointer; }
 .careers-application-notice { color: var(--muted-foreground); line-height: 1.7; }
 .careers-application-nav { display: flex; flex-direction: column; gap: 16px; align-self: start; position: sticky; top: 32px; padding-top: 32px; }
 .careers-application-nav a { color: var(--muted-foreground); text-decoration: none; }

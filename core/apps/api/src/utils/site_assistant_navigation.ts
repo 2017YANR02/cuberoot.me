@@ -99,6 +99,7 @@ for(const path of ['learn','org','platform','tutorial-legacy','video-recon-about
   // catalog heading must neither hide the menu label nor expose its children.
   const aliases=SITE_DIRECTORY_GROUPS.flatMap(group=>group.entries.flatMap(entry=>
     entry.internal && entry.href===href ? Object.values(SITE_DIRECTORY_TEXTS[entry.nameKey]) : []));
+  if (path === 'org') aliases.push('我的企业');
   register(href,PAGE_META[path].title,aliases);
 }
 register('/jsonEditor', {zh:'JSON 编辑器', en:'JSON editor'});

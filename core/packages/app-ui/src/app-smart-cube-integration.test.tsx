@@ -376,6 +376,7 @@ describe('installed App GAN lifecycle integration', () => {
 
   it('applies Account settings through the bundled appearance screen', async () => {
     await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
+    await act(async () => vi.dynamicImportSettled());
     const settings = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
       .find(button => button.textContent?.trim() === 'Settings')!;
     await act(async () => settings.click());
@@ -936,13 +937,18 @@ describe('installed App GAN lifecycle integration', () => {
     await clickText('[role="menuitem"]', 'CFOP');
     await clickText('[role="menuitem"]', 'PLL');
     await settle();
-    expect((memory.data as TimerStoreData).settings.event).toBe('pll');
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Scramble source"]')!.click());
+    await act(async () => vi.dynamicImportSettled());
+    await vi.waitFor(async () => {
+      await settle();
+      expect(container.querySelector('.installed-practice .trainer-timer')).toBeTruthy();
+    }, { timeout: 5_000 });
+    // Full-pool training leaves the solo session unchanged.
+    expect((memory.data as TimerStoreData).settings.event).toBe('333');
     if (method === 'Recall') {
-      await clickText('[role="option"]', 'Custom scrambles');
-      await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Practice method"]')!.click());
+      await act(async () => container.querySelector<HTMLButtonElement>('.installed-practice [aria-label="Practice method"]')!.click());
       await clickText('[role="option"]', 'Recall');
     } else {
+      await act(async () => container.querySelector<HTMLButtonElement>('.installed-practice [aria-label="Scramble source"]')!.click());
       await clickText('[role="option"]', 'Selected cases');
     }
     // InstalledPractice is lazy. Finish loading it inside act before interacting

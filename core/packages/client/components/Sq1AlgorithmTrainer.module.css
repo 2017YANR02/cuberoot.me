@@ -45,7 +45,7 @@
   opacity: 0.5;
 }
 
-.toolbar > button:disabled {
+.toolbar > :disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }

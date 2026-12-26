@@ -29,7 +29,7 @@ export const SHAPE_MOD_EVENTS: ReadonlyArray<ShapeModEvent> = [
 },
   { id: 'fisher_333',       scrambleSourceId: '333', zh: '费舍尔',   en: 'Fisher Cube',     iconClass: 'unofficial-fisher'
 },
-  { id: 'axis_333',         scrambleSourceId: '333', zh: '轴魔方',       en: 'Axis Cube',       iconClass: 'puzzle-axis'
+  { id: 'axis_333',         scrambleSourceId: '333', zh: '轴',           en: 'Axis Cube',       iconClass: 'puzzle-axis'
 },
   { id: 'windmill_333',     scrambleSourceId: '333', zh: '风火轮',       en: 'Windmill',        iconClass: 'puzzle-windmill'
 },

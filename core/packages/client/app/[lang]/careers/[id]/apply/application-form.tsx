@@ -97,7 +97,7 @@ export default function ApplicationForm({ position }: { position: CareerPosition
               <h2>{tr({ zh: '声明', en: 'Declaration' })}</h2>
               <label className="careers-declaration">
                 {/* allow-checkbox: consent submitted with the application */}
-                <input type="checkbox" checked={consent} aria-invalid={consentError}
+                <input className="careers-consent" type="checkbox" checked={consent} aria-invalid={consentError}
                   onChange={event => { setConsent(event.target.checked); setConsentError(false); }} />
                 <span>{tr({ zh: '本人确认以上信息真实有效，并同意为招聘评估保存和使用所提交的资料。', en: 'I confirm the information is accurate and consent to its storage and use for recruitment review.' })}</span>
               </label>

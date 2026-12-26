@@ -121,7 +121,8 @@ describe('Mobile Timer small-puzzle hints integration', () => {
     const block = css.match(/\.mobile-solution-hints\s*\{[\s\S]*?\n\}/)?.[0] ?? '';
     expect(block).toContain('width: 100%');
     expect(block).toContain('min-width: 0');
-    expect(block).toContain('env(safe-area-inset-right)');
+    expect(block).toContain('max(16px, var(--sar))');
+    expect(block).toContain('max(16px, var(--sal))');
     expect(block).not.toMatch(/#[0-9a-f]{3,8}|rgba?\(/i);
   });
 });

@@ -161,6 +161,13 @@ function isDispatchFallback(endpoint: string, registration: ts.CallExpression): 
 function dispatchedEndpoints(endpoint: string): string[] {
   // The stateless MCP catalog documents the JSON-RPC POST operation.
   if (endpoint === 'ALL /v1/mcp' || endpoint === 'ALL /v1/mcp/teacher-profile') return [endpoint.replace(/^ALL /, 'POST ')];
+  if (endpoint === 'POST /v1/auth/app-link/:action') {
+    const routes = readFileSync(join(routesDir, 'account_auth.ts'), 'utf8');
+    const handler = routes.split("accountAuthRoutes.post('/auth/app-link/:action'")[1]?.split('\n});')[0];
+    if (!handler) throw new Error('Unrecognized app link action dispatch');
+    const actions = new Set([...handler.matchAll(/\baction === '([^']+)'/g)].map(([, action]) => action));
+    return [...actions].map(action => endpoint.replace(':action', action));
+  }
   if (endpoint === 'ALL /v1/workspace/:action') {
     const service = readFileSync(join(SERVER, 'src', 'workspace', 'service.ts'), 'utf8');
     const routes = readFileSync(join(routesDir, 'workspace.ts'), 'utf8');

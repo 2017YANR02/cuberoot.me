@@ -83,6 +83,14 @@ export function mergeOhCmll(base: AlgFile, oneHanded: AlgFile): AlgFile {
   return { ...base, cases };
 }
 
+// Two imported EO4A variants pass the old four-edge check but leave UL and UR flipped.
+// Only repair the exact historical entries, including in offline practice snapshots.
+export function correctEo4aImport(setup: string, alg: string): string {
+  if (setup === "M U M' U M U' M" && alg === "M' U' M U' M' U' M' U") return "M' U M' U' M U' M'";
+  if (setup === "M U M U2' M U' M" && alg === "M' U M U M' U M U") return "M' U M U2 M' U M";
+  return alg;
+}
+
 /**
  * 三阶公式的展示边界兜底。数据库与 API 写入会做同一规范化，这里再处理一次，
  * 避免旧缓存或外部导入数据把 `Rw` / `Fw` 带回任一公式库界面。
@@ -93,6 +101,13 @@ export function canonicalize3x3AlgFile(file: AlgFile): AlgFile {
     c.setup = canonicalize3x3WideMoves(c.setup);
     if (c.standard !== undefined) c.standard = canonicalize3x3WideMoves(c.standard);
     for (const entry of c.algs.flat()) {
+      if (file.set === 'eo4a' && entry.source === 'cubingapp' && !entry.setup && !entry.algHtml) {
+        const corrected = correctEo4aImport(c.setup, entry.alg);
+        if (corrected !== entry.alg) {
+          entry.alg = corrected;
+          entry.source = 'cuberoot';
+        }
+      }
       entry.alg = canonicalize3x3WideMoves(entry.alg);
       if (entry.setup !== undefined) entry.setup = canonicalize3x3WideMoves(entry.setup);
       if (entry.algHtml !== undefined) entry.algHtml = canonicalize3x3WideMoves(entry.algHtml);
@@ -142,6 +157,12 @@ function nodeProcessEnv(): string | undefined {
 }
 
 /** Hosts without HTTP (watchOS) supply the same versioned AlgFile data offline. */
+// Mini programs compile shared loaders without DOM declarations.
+interface PracticeFileCache {
+  put(url: string, response: Response): Promise<void>;
+  match(url: string): Promise<Response | undefined>;
+}
+
 interface AlgLoadOptions { fresh?: boolean; signal?: AbortSignal; practiceCache?: boolean }
 export type AlgFileLoader = (puzzle: AlgPuzzle, set: string, opts?: AlgLoadOptions) => Promise<AlgFile>;
 let algFileLoader: AlgFileLoader | null = null;
@@ -182,10 +203,13 @@ async function fetchAlgFile(puzzle: AlgPuzzle, set: string, opts?: AlgLoadOption
   const init: RequestInit & { cache: 'no-cache' } = { cache: 'no-cache', signal: opts?.signal };
   // Training can reuse the last successful public set when offline. Library
   // edits and explicit refreshes must always see the actual server result.
-  const offline = opts?.practiceCache && !opts.fresh && typeof window !== 'undefined';
-  let cache: Cache | undefined;
+  const offline = opts?.practiceCache && !opts.fresh && 'window' in globalThis;
+  let cache: PracticeFileCache | undefined;
   if (offline) {
-    try { cache = await globalThis.caches?.open('practice-files-v1'); }
+    try {
+      const { caches } = globalThis as { caches?: { open(name: string): Promise<PracticeFileCache> } };
+      cache = await caches?.open('practice-files-v1');
+    }
     catch { /* Storage may be blocked in a private browsing context. */ }
   }
   try {
@@ -197,7 +221,7 @@ async function fetchAlgFile(puzzle: AlgPuzzle, set: string, opts?: AlgLoadOption
     return file;
   } catch (error) {
     if (cache && !opts?.signal?.aborted) {
-      const saved = await cache.match(url).then(response => response?.json()).catch(() => undefined);
+      const saved = await cache.match(url).then(response => response?.json() as Promise<AlgFile> | undefined).catch(() => undefined);
       if (saved?.puzzle === puzzle && saved.set === set && saved.cases?.length) return saved;
     }
     throw error;

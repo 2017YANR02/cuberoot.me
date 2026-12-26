@@ -83,6 +83,7 @@ describe('Web solo attempt recording lifecycle', () => {
       smartCubeAttemptProducerRef: ref(producer),
       clearLiveSolve,
       phaseSnapshotRef: ref('ready'),
+      startingFromCubeMoveRef: ref(false),
       cubeStartedRef: ref(false),
       gyroStartRef: ref(0),
       timer: { phase: 'running' },

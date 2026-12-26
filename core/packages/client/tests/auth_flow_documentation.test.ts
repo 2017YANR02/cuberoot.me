@@ -28,7 +28,7 @@ describe('public account flow documentation', () => {
     locale.lang = lang;
     const html = renderToStaticMarkup(createElement(AuthFlowPage));
     for (const text of lang === 'zh' ? [
-      '选择已有账号并验证原身份', '忘记密码', '只剩一个登录方式时',
+      '选择「登录已有账号」并验证原身份', '忘记密码', '只剩一个登录方式时',
       'B → A', '合并完成后无法撤销', '两份会员时长不会自动相加',
       '注销立即生效', '也没有恢复期', '公开讨论和公开复盘通常会匿名保留',
       '注销 CubeRoot 账号不会替你取消外部订阅',

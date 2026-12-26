@@ -23,6 +23,10 @@ const DEV_WORKBENCH_LINK_LOGO = /^core\/scripts\/dev-workbench\/link-logos\/[^/]
 
 // 整路径豁免(跨端品牌图标的生成源,由 core/scripts/gen-brand-assets.mjs 统一维护)。
 const ALLOWLIST = new Set<string>([
+  // Imported by TimerImportSettings through new URL for both Web and installed bundles.
+  'core/packages/timer-ui/src/assets/cstimer.png',
+  'core/packages/timer-ui/src/assets/dctimer-android.png',
+  'core/packages/timer-ui/src/assets/dctimer-ios.png',
   // Shipped with the CubeRoot Dev native device map by 安装 CubeRoot Dev.command.
   'core/assets/dev/alienware-input.webp',
   'core/assets/dev/macbook-input.webp',

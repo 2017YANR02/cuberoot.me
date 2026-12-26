@@ -741,6 +741,7 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 437, slug: 'timing_reports', desc: { zh: '数帧举报快照及公开画面', en: 'Published frame count snapshots and images' } },
   { n: 438, slug: 'timing_photo_shares', desc: { zh: '数帧图片私密共享', en: 'Private frame count photo sharing' } },
   { n: 439, slug: 'timing_review_shares', desc: { zh: '数帧附件和备注持续共享', en: 'Ongoing sharing of frame count media and notes' } },
+  { n: 440, slug: 'wiki_glossary_review', desc: { zh: '校对词典中英文条目，保留用户修改', en: 'Proofread bilingual glossary entries and preserve user edits' } },
   { n: 436, slug: 'timing_reviews', desc: { zh: '超级管理员私密核对和附件', en: 'Private superadmin reviews and attachments' } },
   { n: 435, slug: 'timer_sync', desc: { zh: '按账号同步新增计时成绩', en: 'Sync new timer solves by account' } },
   { n: 424, slug: 'verified_fto_stages', desc: { zh: '更新已校验的 FTO 分阶段公式。', en: 'Update verified algorithms for FTO stages.' } },

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { persistItem } from '@/lib/safe-storage';
 import IframePage from '@/components/IframePage';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useLang, type Lang } from '@/i18n/tr';
@@ -17,7 +18,7 @@ function prepareLanguage(lang: Lang) {
     if (saved && localStorage.getItem(LAST_SITE_LANG) === lang) return '';
     document.cookie = `i18next=${locale}; path=/; SameSite=Lax`;
     if (document.cookie.split(';').some(item => item.trim() === `i18next=${locale}`)) {
-      localStorage.setItem(LAST_SITE_LANG, lang);
+      persistItem(LAST_SITE_LANG, lang);
       return '';
     }
   } catch { /* Restricted storage. Fall back to the upstream language detector. */ }

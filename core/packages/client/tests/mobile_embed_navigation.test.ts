@@ -438,7 +438,10 @@ it('preserves full timer intent URLs through the external bridge instead of drop
   window.name = 'cuberoot-mobile-tools';
   await act(async () => root.render(createElement(MobileEmbedBridge)));
   send(mobileEmbedInitMessage('tools', { shellNavigation: true }));
-  for (const path of ['/timer?content=zbll&source=random', '/en/timer?event=333', '/timer?training=f2l',
+  const training = '/timer?content=zbll&source=random';
+  // Older hosts keep recognized exercises in the frame.
+  expect(click(`<a href="${training}">Training</a>`)).toHaveBeenCalledOnce();
+  for (const path of ['/en/timer?event=333', '/timer?training=f2l',
     '/timer?share=fixture', '/timer?replay=fixture', '/zh/timer/#clock']) {
     expect(click(`<a href="${path}">Specific timer</a>`)).not.toHaveBeenCalled();
     expect(state.post).toHaveBeenLastCalledWith(mobileEmbedExternalMessage('tools', new URL(path, location.href).href), origin);
@@ -519,6 +522,11 @@ it('hands library selections to a capable Timer and leaves reference links in To
   send(mobileEmbedInitMessage('tools', { shellNavigation: true, practiceNavigation: true }));
   vi.runAllTimers();
   state.post.mockClear();
+  const timerHref = '/timer?content=zbll&source=random';
+  expect(click(`<a href="${timerHref}">ZBLL</a>`)).not.toHaveBeenCalled();
+  expect(state.post).toHaveBeenLastCalledWith({
+    type: 'cuberoot:mobile:practice', href: new URL(timerHref, location.href).href,
+  }, origin);
   const href = retiredAlgTrainerHref('/alg/3x3/pll/run?cases=4305&mode=memo');
   expect(click(`<a href="${href}">Training</a>`)).not.toHaveBeenCalled();
   expect(state.post).toHaveBeenLastCalledWith({

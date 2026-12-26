@@ -14,14 +14,14 @@ import Page from '@/app/[lang]/account/verify/page';
 let root: Root; let host: HTMLDivElement;
 const pending = { status: 'pending', enabled: true, consentVersion: 'fixture', canCheck: false, sessionChanged: true, attemptId: 'a'.repeat(32), expiresAt: null };
 const button = (text: string) => [...host.querySelectorAll('button')].find(item => item.textContent === text)!;
-beforeEach(() => { vi.clearAllMocks(); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); mocks.token = 'phone'; mocks.user = { uid: 7, wcaId: '', name: '' }; host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { vi.clearAllMocks(); mocks.fetch.mockReset(); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); mocks.token = 'phone'; mocks.user = { uid: 7, wcaId: '', name: '' }; host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 const render = async () => act(async () => root.render(createElement(Page)));
 it('explains another device and lets the owner end that exact attempt before restarting', async () => {
   mocks.fetch.mockResolvedValueOnce(Response.json(pending)).mockResolvedValueOnce(Response.json({ ...pending, status: 'failed', attemptId: null }));
   await render();
   expect(button('Check result').disabled).toBe(true);
-  expect(host.textContent).toContain('another device or session');
+  expect(host.textContent).toContain('in the browser where you started verification, or start over here');
   await act(async () => button('Restart').click());
   expect(JSON.parse(mocks.fetch.mock.calls[1][1].body)).toEqual({ action: 'cancel', attemptId: pending.attemptId });
   expect(host.textContent).toContain('Verification failed or ended');

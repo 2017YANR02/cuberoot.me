@@ -17,3 +17,10 @@ export function replaceHash(hash: string): void {
   // eslint-disable-next-line no-restricted-syntax, no-restricted-globals
   window.history.replaceState(null, '', url);
 }
+
+/** Consume one-time OAuth credentials without navigating or losing Next's history state. */
+export function clearCallbackCredentials(): void {
+  // allow-raw-history: Strip callback query and fragment synchronously before rendering.
+  // eslint-disable-next-line no-restricted-globals, no-restricted-syntax
+  window.history.replaceState(window.history.state, '', window.location.pathname);
+}

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ALG_CATALOG, mergeOhCmll, type AlgFile, type AlgSticker } from '@cuberoot/shared/alg';
+import { ALG_CATALOG, correctEo4aImport, mergeOhCmll, type AlgFile, type AlgSticker } from '@cuberoot/shared/alg';
 import { puzzles } from 'cubing/puzzles';
 import { cubeThumbParams } from '@/lib/alg_thumb_plan';
 import { displayAlg } from '@/lib/alg_display';
@@ -176,10 +176,11 @@ describe('CubingApp Roux and Pyraminx port', () => {
       for (const item of supplements) {
         const baseline = baselineByKey.get(`3x3/${set}/${item.targetName}`)!;
         for (const entry of item.algs) {
-          const bare = displayAlg(entry.alg);
+          const alg = set === 'eo4a' ? correctEo4aImport(baseline.setup, entry.alg) : entry.alg;
+          const bare = displayAlg(alg);
           const result = await validateAlgCase(baseline.setup, bare, sticker, '3x3', set);
           const completed = [bare, result.auf].filter(Boolean).join(' ');
-          if (!result.ok || completed !== entry.alg) {
+          if (!result.ok || completed !== alg) {
             failures.push(`${set}/${item.targetName}: ${entry.alg}: ${result.reason ?? `expected ${completed}`}`);
           }
         }

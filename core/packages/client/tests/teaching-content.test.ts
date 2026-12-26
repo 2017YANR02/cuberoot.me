@@ -167,7 +167,21 @@ describe('teaching course plan', () => {
         titleZh: match[3],
         titleEn: match[4],
       }));
-    expect(seeded).toEqual(ADVANCED_COURSE_FALLBACK.map(({ track, position, titleZh, titleEn }) => ({
+    // The immutable seed predates the teaching glossary review. Check the
+    // exact former titles as well as their replacements, keeping order and tracks strict.
+    const reviewed = new Map([
+      ['PLL 九格和六格观察', 'PLL 九格和六格识别'],
+      ['Cross prediction while preserving the first F2L pair', 'Cross lookahead and preserving the first F2L pair'],
+      ['XCross: keyhole and blockbuilding', 'Xcross: keyhole and blockbuilding'],
+      ['XCross：钥匙孔和筑砖', '拓展十字：钥匙孔和筑砖'],
+      ['ZZ、Petrus 与筑砖（112、122、222、223、T、P）', 'ZZ、彼得鲁斯法与筑砖（112、122、222、223、T、P）'],
+      ['Solve analysis and review', 'Solve analysis and reconstruction'],
+    ]);
+    expect(seeded.map(lesson => ({
+      ...lesson,
+      titleZh: reviewed.get(lesson.titleZh) ?? lesson.titleZh,
+      titleEn: reviewed.get(lesson.titleEn) ?? lesson.titleEn,
+    }))).toEqual(ADVANCED_COURSE_FALLBACK.map(({ track, position, titleZh, titleEn }) => ({
       track,
       position,
       titleZh,
