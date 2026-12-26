@@ -1,6 +1,9 @@
 @import "@app-foundation/collaborative-documents/document.css";
 @reference "../../../../components/glass-utilities.css";
 
+/* Size the shared document and contract toolbar to the longest font option. */
+.doc-toolbar-select.doc-font-select { max-width: none; }
+
 /* Site scenery: preserve the original surface when scenery is disabled. */
 @media screen {
   body[data-site-scenery] .doc-workspace {

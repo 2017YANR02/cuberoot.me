@@ -99,8 +99,8 @@ export default function LangToggle({ variant = 'inline', className, soft = false
           value={current}
           onChange={value => { if (value !== current) toggle(); }}
           items={[
-            { value: 'zh', label: <span lang="zh-Hans">中</span>, title: '简体中文' },
-            { value: 'en', label: <span lang="zh-Hans">英</span>, title: 'English' },
+            { value: 'zh', label: <span lang="zh-Hans">中文</span>, title: '简体中文' },
+            { value: 'en', label: <span lang="en">English</span>, title: 'English' },
           ]}
         />
       </div>

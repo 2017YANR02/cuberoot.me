@@ -288,7 +288,11 @@ export default function EventDialog(props: Props) {
     if (props.draft.id === 0) titleRef.current?.focus();
   }, [props.draft.id]);
 
+  const remindersRef = useRef<HTMLDivElement>(null);
   const readOnly = !!d.readOnly;
+  const nextReminder = d.reminders.length < 5
+    ? [1440, ...REMINDER_CHOICES].find(minutes => !d.reminders.includes(minutes))
+    : undefined;
   // Keep the series' stored time zone until the user picks a time zone explicitly.
   const clockZone = calendarClockZone(d.tz, new Date(props.draft.start));
   const zoneName = calendarZoneLabel(clockZone, isZh, new Date(d.start));
@@ -313,6 +317,12 @@ export default function EventDialog(props: Props) {
   }).format(new Date(ms));
 
   const patch = (p: Partial<DialogDraft>): void => setD((cur) => ({ ...cur, ...p }));
+
+  function addReminder(minutes: number) {
+    patch({ reminders: [...d.reminders, minutes] });
+    // The new row can land below the scrollable dialog's footer.
+    requestAnimationFrame(() => remindersRef.current?.lastElementChild?.scrollIntoView({ block: 'nearest' }));
+  }
 
   /** 改开始时间:保持时长不变往后拖尾巴(和 Google 一致)。 */
   const setStart = (ms: number): void => {
@@ -542,13 +552,13 @@ export default function EventDialog(props: Props) {
 
           <div className="cal-field cal-event-reminders">
             <Bell size={16} className="cal-field-icon" aria-hidden />
-            <div className="cal-field-main">
+            <div className="cal-field-main" ref={remindersRef}>
               {d.reminders.length === 0 && (
                 <button
                   type="button"
                   className="cal-link-btn"
                   disabled={readOnly}
-                  onClick={() => patch({ reminders: [30] })}
+                  onClick={() => addReminder(30)}
                 >
                   {tr({ zh: '添加提醒', en: 'Add reminder' })}
                 </button>
@@ -556,7 +566,9 @@ export default function EventDialog(props: Props) {
               {d.reminders.map((m, i) => (
                 <div className="cal-field-row" key={`${m}-${i}`}>
                   <ListSelect
-                    items={REMINDER_CHOICES.map((x) => ({ value: String(x), label: reminderLabel(x) }))}
+                    items={REMINDER_CHOICES
+                      .filter(x => x === m || !d.reminders.includes(x))
+                      .map(x => ({ value: String(x), label: reminderLabel(x) }))}
                     value={String(m)}
                     allLabel=""
                     clearable={false}
@@ -575,12 +587,12 @@ export default function EventDialog(props: Props) {
                   >
                     <X size={14} aria-hidden />
                   </button>
-                  {i === d.reminders.length - 1 && d.reminders.length < 5 && (
+                  {i === d.reminders.length - 1 && nextReminder !== undefined && (
                     <button
                       type="button"
                       className="cal-link-btn cal-event-add-reminder"
                       disabled={readOnly}
-                      onClick={() => patch({ reminders: [...d.reminders, 1440].filter((x, j, a) => a.indexOf(x) === j) })}
+                      onClick={() => addReminder(nextReminder)}
                     >
                       {tr({ zh: '再添加一条提醒', en: 'Add another reminder' })}
                     </button>

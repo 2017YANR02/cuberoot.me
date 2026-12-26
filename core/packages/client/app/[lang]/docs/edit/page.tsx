@@ -135,7 +135,7 @@ export default function DocumentEditorPage() {
           <div className={`doc-sync is-${status}`}><span aria-hidden="true" />
             {status === 'connected' ? <T zh="已同步" en="Synced" /> : status === 'connecting' ? <T zh="连接中" en="Connecting" /> : <T zh="离线，等待重连" en="Offline, retrying" />}
           </div>
-          {peopleOnline.length > 0 && <span className="doc-presence" title={peopleOnline.join(', ')}>{peopleOnline.length}<T zh=" 人在线" en=" online" /></span>}
+          {status === 'connected' && peopleOnline.length > 0 && <span className="doc-presence" title={peopleOnline.join(', ')}>{peopleOnline.length}<T zh=" 人在线" en=" online" /></span>}
         </>}
         <div className="doc-topbar-actions">
           {details && <button type="button" className="docs-button" onClick={() => setShareOpen(true)}><Share2 size={16} /><span><T zh="共享" en="Share" /></span></button>}

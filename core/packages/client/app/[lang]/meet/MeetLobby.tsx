@@ -8,7 +8,7 @@ import { meetingOccurrences, type MeetingPlan } from '@cuberoot/shared/meeting';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { ClearButton } from '@/components/ClearButton';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
-import MeetClock, { useMeetingTime } from './MeetClock';
+import MeetClock, { meetingZoneLabel, useMeetingTime } from './MeetClock';
 import { meetingCode } from './meetingCode';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
@@ -115,7 +115,7 @@ export default function MeetLobby({ maxParticipants, busy, error, onCreate, onJo
           <button type="button" className="meet-icon-button" aria-label={t('后 30 天', 'Next 30 days')} disabled={past && !offset}
             onClick={() => setOffset(n => past ? n - 1 : n + 1)}><ChevronRight size={18} /></button>
         </div>
-        <span>{Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll('_', ' ')}</span>
+        <span>{meetingZoneLabel(Intl.DateTimeFormat().resolvedOptions().timeZone)}</span>
       </div>}
       {loading && <p className="meet-sub" role="status"><LoadingIndicator>{tr({ zh: '加载预约中…', en: 'Loading meetings…' })}</LoadingIndicator></p>}
       {loadError && <p className="vc-err" role="alert">{tr({ zh: '无法加载预约，请刷新重试。', en: 'Could not load meetings. Please refresh.' })}</p>}
@@ -128,7 +128,7 @@ export default function MeetLobby({ maxParticipants, busy, error, onCreate, onJo
             {!past && <button type="button" className="meet-go" disabled={busy} onClick={() => onJoin(plan.code)}>{tr({ zh: '进入', en: 'Join' })}</button>}
             <button type="button" className="meet-icon-button" aria-label={tr({ zh: `复制邀请：${plan.title}`, en: `Copy invite: ${plan.title}` })} onClick={async () => {
               const invite = new URL(window.location.href); invite.search = ''; invite.searchParams.set('room', plan.code);
-              const copied = await copyClipboardText(`${plan.title}\n${date} ${clock(start)}–${clock(end)} (${Intl.DateTimeFormat().resolvedOptions().timeZone})\n${invite}`);
+              const copied = await copyClipboardText(`${plan.title}\n${date} ${clock(start)}–${clock(end)} (${meetingZoneLabel(Intl.DateTimeFormat().resolvedOptions().timeZone)})\n${invite}`);
               setActionMessage(tr(copied ? { zh: '邀请已复制', en: 'Invite copied' }
                 : { zh: '复制失败，请重试。', en: 'Could not copy. Please retry.' }));
             }}><Copy size={17} /></button>

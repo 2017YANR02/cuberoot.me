@@ -7,6 +7,7 @@ import { DateInput } from '@/components/DateInput';
 import { ClearButton } from '@/components/ClearButton';
 import { saveMeetingPlan } from '@/lib/meeting-api';
 import { tr } from '@/i18n/tr';
+import { meetingZoneLabel } from './MeetClock';
 import RepeatEditor from '../calendar/_components/RepeatEditor';
 
 export default function MeetScheduleEditor({ plan, onClose, onSaved }: {
@@ -67,7 +68,7 @@ export default function MeetScheduleEditor({ plan, onClose, onSaved }: {
             <label>{tr({ zh: '开始时间', en: 'Start time' })}<input className="meet-schedule-input" type="time" required value={time} onChange={event => setTime(event.target.value)} /></label>
           </div>
           <label>{tr({ zh: '时长（分钟）', en: 'Duration (minutes)' })}<input className="meet-schedule-input" type="number" min={5} max={1440} step={5} value={minutes} onChange={event => setMinutes(Number(event.target.value))} required /></label>
-          <p className="meet-sub">{tr({ zh: '时区', en: 'Time zone' })}：{tz}</p>
+          <p className="meet-sub">{tr({ zh: '时区：', en: 'Time zone: ' })}{meetingZoneLabel(tz)}</p>
           {Number.isFinite(start) && <RepeatEditor value={rrule} onChange={setRrule} start={start} tz={tz} />}
           {plan?.rrule && <p className="meet-sub">{tr({ zh: '修改将应用于整个周期会议。', en: 'Changes apply to the entire series.' })}</p>}
           {error && <p className="vc-err" role="alert">{error}</p>}

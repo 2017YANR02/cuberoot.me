@@ -135,6 +135,23 @@ html:root[data-theme=dark]:has(.cal-page) {
   white-space: nowrap;
 }
 
+.cal-brand .cal-share-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cal-navigation,
+.cal-navigation-buttons {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+
+.cal-navigation {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
 .cal-range-title {
   font-size: 15px;
   font-weight: 500;

@@ -17,7 +17,7 @@ import { userErrorMessage } from '@/lib/user-error';
 import MoreToggle from '@/components/MoreToggle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryState, parseAsString, parseAsStringEnum } from 'nuqs';
-import { CalendarDays, ChevronLeft, ChevronRight, Columns3, Download, ExternalLink, List, Menu, Plus, Search, Settings, Share2, Square, Undo2, Upload, X } from '@app-foundation/icons/lucide';
+import { CalendarDays, ChevronLeft, Columns3, Download, ExternalLink, List, Menu, Plus, Search, Settings, Share2, Square, Undo2, Upload, X } from '@app-foundation/icons/lucide';
 import { ContinuousInsetCorner, SidebarToggle } from '@app-foundation/navigation-ui';
 import '@app-foundation/navigation-ui/navigation.css';
 import AppLink from '@/components/AppLink';
@@ -38,6 +38,7 @@ import { useStore } from 'zustand';
 import { expandRange, parseOccurrenceKey, createCalendarStore } from '@/lib/calendar-store';
 import { exportIcs, fetchEvents, listImports, undoEventDeletion, undoImport } from '@/lib/calendar-api';
 import { importCalendarFile, type ImportProgress } from './_lib/import';
+import CalendarNavigation from './_components/CalendarNavigation';
 import CalendarGrid, { type GridHandle, type GridRange } from '@/components/calendar/CalendarGrid';
 import EventDialog, { type DialogDraft } from './_components/EventDialog';
 import ShareDialog from './_components/ShareDialog';
@@ -712,18 +713,8 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
           {tr({ zh: '日历', en: 'Calendar' })}
         </h1>
 
-        <button type="button" className="cal-btn" onClick={() => gridRef.current?.today()}>
-          {tr({ zh: '今天', en: 'Today' })}
-        </button>
-        <button type="button" className="cal-icon-btn" onClick={() => gridRef.current?.prev()} aria-label={tr({ zh: '上一页', en: 'Previous' })}>
-          <ChevronLeft size={18} aria-hidden />
-        </button>
-        <button type="button" className="cal-icon-btn" onClick={() => gridRef.current?.next()} aria-label={tr({ zh: '下一页', en: 'Next' })}>
-          <ChevronRight size={18} aria-hidden />
-        </button>
-        <span className="cal-range-title">
-          {mounted ? rangeTitle(view, range.anchor, displayTz, isZh, range.start, range.end) : ''}
-        </span>
+        <CalendarNavigation gridRef={gridRef}
+          title={mounted ? rangeTitle(view, range.anchor, displayTz, isZh, range.start, range.end) : ''} />
 
         {undoButton(false)}
         <CalendarSearch open={desktopSearch} onOpen={() => setDesktopSearch(true)} onClose={closeSearch}

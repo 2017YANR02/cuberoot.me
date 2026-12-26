@@ -99,7 +99,7 @@ export default function ForumReviewPage() {
           <p className="forum-subtitle">
             <T
               zh="命中敏感词的帖子会先审后发;举报也在这里处理。"
-              en="Posts hitting watched words are held for review; reports are handled here too."
+              en="Posts containing flagged words are held for review. You can also review reports here."
             />
           </p>
         </div>

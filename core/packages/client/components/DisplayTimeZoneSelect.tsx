@@ -50,7 +50,9 @@ export function DisplayTimeZoneSelect({ compact = false, settingsRow = false, ve
       })),
     ];
   }, [options, venueZone, compact, device, venueLabel, followsDevice, zone, opened, isZh]);
-  const label = followsDevice && !compact ? `${device} ${city}` : city;
+  const label = followsDevice && !compact
+    ? tr({ zh: `跟随设备（${city}）`, en: `Device time zone (${city})` })
+    : city;
   return <ListSelect portal={settingsRow} popupClassName="settings-typography display-time-zone-popup"
     className={settingsRow ? 'display-time-zone accent-color-select-value' : 'display-time-zone'}
     items={items} value={followsDevice ? '' : zone}

@@ -4,6 +4,10 @@ import { useEffect, useState } from 'react';
 import { useLang } from '@/i18n/tr';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 
+export function meetingZoneLabel(zone: string) {
+  return zone.replaceAll('_', ' ');
+}
+
 // Use the same local time as the agenda, including when a sleeping tab resumes.
 export function useMeetingTime() {
   const [now, setNow] = useState(0);

@@ -575,7 +575,7 @@ export const ForumMarkdownEditor = forwardRef<ForumEditorHandle, ForumMarkdownEd
         )}
         <span className="forum-editor-tool-hint">
           {onVideoChange
-            ? tt(`图片 + 最长 ${FORUM_VIDEO_MAX_DURATION_SECONDS} 秒视频，输入 @ 可提及用户`, `Images + video up to ${FORUM_VIDEO_MAX_DURATION_SECONDS}s, type @ to mention`)
+            ? tt(`图片 + 最长 ${FORUM_VIDEO_MAX_DURATION_SECONDS} 秒视频，输入 @ 可提及用户`, `Add images or a video up to ${FORUM_VIDEO_MAX_DURATION_SECONDS}s. Type @ to mention someone.`)
             : tt('支持 Markdown、指令与 @提及', 'Markdown, directives & @mentions')}
         </span>
       </div>

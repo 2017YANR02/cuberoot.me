@@ -8,7 +8,7 @@
 // token 从 window.location 读(哨兵壳,服务端拿不到路由参数)。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from '@app-foundation/icons/lucide';
+import { CalendarDays, ChevronDown } from '@app-foundation/icons/lucide';
 import PageBackLink from '@/components/PageBackLink';
 import { userErrorMessage } from '@/lib/user-error';
 import { ListSelect } from '@/components/ListSelect';
@@ -20,6 +20,7 @@ import { colorHex, readableInk } from '@/lib/calendar-colors';
 import { useEffectiveTheme } from '@/lib/theme';
 import { expandRange, readCalendarPrefs } from '@/lib/calendar-store';
 import { fetchPublicCalendar, type PublicCalendar } from '@/lib/calendar-api';
+import CalendarNavigation from '../../_components/CalendarNavigation';
 import CalendarGrid, { type GridHandle, type GridRange } from '@/components/calendar/CalendarGrid';
 import {
   EVENT_STATUS_LABELS, rangeTitle, toFcEvents, VIEW_KEYS, VIEW_LABELS, isViewKey, type ViewKey,
@@ -129,24 +130,14 @@ export default function SharedCalendarClient() {
         <PageBackLink fallback="/calendar" />
         <h1 className="cal-brand">
           <CalendarDays size={20} aria-hidden />
-          <UserContactLink userId={data?.ownerUserId}>{pageTitle || tr({ zh: '共享日历', en: 'Shared calendar' })}</UserContactLink>
+          <UserContactLink className="cal-share-title" userId={data?.ownerUserId}>{pageTitle || tr({ zh: '共享日历', en: 'Shared calendar' })}</UserContactLink>
         </h1>
         {data?.detail === 'busy' && (
           <span className="cal-badge">{tr({ zh: '仅显示时段', en: 'Time slots only' })}</span>
         )}
 
-        <button type="button" className="cal-btn" onClick={() => gridRef.current?.today()}>
-          {tr({ zh: '今天', en: 'Today' })}
-        </button>
-        <button type="button" className="cal-icon-btn" onClick={() => gridRef.current?.prev()} aria-label={tr({ zh: '上一页', en: 'Previous' })}>
-          <ChevronLeft size={18} aria-hidden />
-        </button>
-        <button type="button" className="cal-icon-btn" onClick={() => gridRef.current?.next()} aria-label={tr({ zh: '下一页', en: 'Next' })}>
-          <ChevronRight size={18} aria-hidden />
-        </button>
-        <span className="cal-range-title">
-          {mounted ? rangeTitle(view, range.anchor, displayTz, isZh, range.start, range.end) : ''}
-        </span>
+        <CalendarNavigation gridRef={gridRef}
+          title={mounted ? rangeTitle(view, range.anchor, displayTz, isZh, range.start, range.end) : ''} />
 
         <ListSelect
           className="cal-view-select"
