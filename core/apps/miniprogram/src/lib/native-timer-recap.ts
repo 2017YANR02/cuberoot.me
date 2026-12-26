@@ -57,14 +57,16 @@ export function createNativeTimerRecap(
   let renderedIndex = -1;
   let image = '';
   let setup = solve.scramble;
-  function render(position: { index: number; timeMs: number }, playing = false) {
+  function render(position: { index: number; timeMs: number }, playing = false, includeImage = true) {
     const { index, timeMs } = position;
     if (index !== renderedIndex) {
       renderedIndex = index;
       setup = [solve.scramble, ...moves.slice(0, index).map(move => move.m)].join(' ');
+      image = includeImage ? nativeTimerPreview(solve.event, setup) : '';
+    } else if (includeImage && !image) {
       image = nativeTimerPreview(solve.event, setup);
     }
-    return { index, total: moves.length, timeMs, endMs, playing, image, move: moves[index - 1]?.m ?? '', setup };
+    return { index, total: moves.length, timeMs, endMs, playing, image: includeImage ? image : '', move: moves[index - 1]?.m ?? '', setup };
   }
   return {
     id: solve.id, scramble: solve.scramble, timeMs: solve.timeMs, inspectionMs: solve.inspectionMs ?? null,
@@ -77,11 +79,11 @@ export function createNativeTimerRecap(
       if (!move) return null;
       return { token: move.m, durationTicks: playbackMoveDurationTicks(moves, index, solve.timeMs, speed)! };
     },
-    seek(index: number) { return render(playbackSeek(moves, endMs, Math.trunc(index) || 0)); },
-    seekRaw(index: number, timeMs?: number) { return render(rawPlaybackTarget(moves, raw, index, timeMs)); },
-    advance(timeMs: number) {
+    seek(index: number, includeImage = true) { return render(playbackSeek(moves, endMs, Math.trunc(index) || 0), false, includeImage); },
+    seekRaw(index: number, timeMs?: number, includeImage = true) { return render(rawPlaybackTarget(moves, raw, index, timeMs), false, includeImage); },
+    advance(timeMs: number, includeImage = true) {
       const frame = playbackFrame(moves, endMs, Math.max(0, timeMs));
-      return render(frame, frame.playing);
+      return render(frame, frame.playing, includeImage);
     },
     shareUrl() {
       const encodeBinary = typeof btoa === 'function'

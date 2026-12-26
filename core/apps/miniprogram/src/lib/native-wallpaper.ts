@@ -16,14 +16,19 @@ export function gallery(): Gallery {
   } catch { /* Native storage may be unavailable. */ }
   return { items: [] };
 }
-export function viewport(rotated = false) {
+export type Viewport = { w: number; h: number; scale: number };
+export function screenViewport(): Viewport {
   const api = miniProgramApi();
   const { windowWidth: w, windowHeight: h } = api.getWindowInfo?.() ?? api.getSystemInfoSync();
-  const scale = rotated ? Math.min(w / h, h / w) : 1;
-  return { w: rotated ? h * scale : w, h: rotated ? w * scale : h, scale };
+  return { w, h, scale: 1 };
 }
-export function pictureView(photo: Picture, scheme: Scheme, rotated = false) {
-  const { w, h, scale } = viewport(rotated);
+export function viewport(rotated = false, screen?: Viewport): Viewport {
+  const base = screen ?? screenViewport();
+  const scale = rotated ? Math.min(base.w / base.h, base.h / base.w) : 1;
+  return { w: rotated ? base.h * scale : base.w, h: rotated ? base.w * scale : base.h, scale };
+}
+export function pictureView(photo: Picture, scheme: Scheme, rotated = false, screen?: Viewport) {
+  const { w, h, scale } = viewport(rotated, screen);
   const orientation = h > w ? 'portrait' : 'landscape';
   const settings = photo[scheme];
   const crop = settings[orientation] ?? settings.portrait ?? settings.landscape ?? wallpaperCenter;
@@ -50,12 +55,13 @@ export function choosePicture(ready: (photo: Picture) => void, error: () => void
     ready({ id: String(Date.now()), path, width: info.width, height: info.height,
       light: wallpaperDefaults, dark: wallpaperDefaults });
   } });
+  const pick = (path?: string) => { if (path) read(path); else error(); };
   if (!isDouyinMiniProgram() && typeof api.chooseMedia === 'function') {
     api.chooseMedia({ count: 1, mediaType: ['image'], sourceType: ['album'], sizeType: ['compressed'],
-      success: result => read(result.tempFiles[0].tempFilePath), fail });
+      success: result => pick(result?.tempFiles?.[0]?.tempFilePath), fail });
   } else {
     api.chooseImage({ count: 1, sourceType: ['album'], sizeType: ['compressed'],
-      success: result => read(result.tempFilePaths[0]), fail });
+      success: result => pick(result?.tempFilePaths?.[0]), fail });
   }
 }
 
@@ -90,7 +96,7 @@ export function savePicture(photo: Picture, scheme: Scheme, both: boolean, commi
     if (!commit()) throw Error();
   } catch (error) {
     if (fresh) unlink(saved);
-    api.setStorageSync(storage, before);
+    try { api.setStorageSync(storage, before); } catch { /* Preserve the original save failure. */ }
     throw error;
   }
 }
@@ -108,15 +114,15 @@ export function deletePicture(photo: Picture) {
   unlink(photo);
 }
 type Point = { x: number; y: number; distance?: number };
-export function touchPoint(touches: readonly { clientX: number; clientY: number }[], rotated: boolean) {
+export function touchPoint(touches: readonly { clientX: number; clientY: number }[], rotated: boolean, screen?: Viewport) {
   const [a, b = a] = touches;
-  const { w, h } = viewport(rotated);
-  const screen = viewport();
-  return { x: (a.clientX + b.clientX - screen.w + w) / 2, y: (a.clientY + b.clientY - screen.h + h) / 2,
+  const base = screen ?? screenViewport();
+  const { w, h } = viewport(rotated, base);
+  return { x: (a.clientX + b.clientX - base.w + w) / 2, y: (a.clientY + b.clientY - base.h + h) / 2,
     distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) };
 }
-export function adjustPicture(photo: Picture, scheme: Scheme, rotated: boolean, from?: Point, to?: Point, zoom?: number) {
-  const { crop, w, h, orientation } = pictureView(photo, scheme, rotated);
+export function adjustPicture(photo: Picture, scheme: Scheme, rotated: boolean, from?: Point, to?: Point, zoom?: number, screen?: Viewport) {
+  const { crop, w, h, orientation } = pictureView(photo, scheme, rotated, screen);
   const mid = { x: w / 2, y: h / 2 };
   const factor = from?.distance && to?.distance ? to.distance / from.distance : 1;
   const next = moveWallpaper(photo, crop, w, h, from ?? mid, to ?? mid, zoom ?? crop.zoom * factor);

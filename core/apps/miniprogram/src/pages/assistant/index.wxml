@@ -3,12 +3,12 @@
 <template is="native-scenery" data="{{photo: nativeWallpaper}}" />
 <view class="page assistant" style="{{appearanceStyle}}">
   <view class="assistant-toolbar"><text class="page-title">{{copy.title}}</text><button hover-class="press-feedback" bindtap="newChat">{{copy.newChat}}</button></view>
-  <view wx:for="{{turns}}" wx:for-item="turn" wx:for-index="t" wx:key="index" class="assistant-turn">
+  <view wx:for="{{turns}}" wx:for-item="turn" wx:for-index="t" wx:key="id" class="assistant-turn">
     <text class="assistant-question" selectable="{{true}}">{{turn.question}}</text>
     <text class="assistant-answer" selectable="{{true}}">{{turn.answer}}</text>
-    <view wx:for="{{turn.groups}}" wx:for-item="group" wx:for-index="g" wx:key="index">
+    <view wx:for="{{turn.groups}}" wx:for-item="group" wx:for-index="g" wx:key="artifactIndex">
       <text class="assistant-title">{{group.title}}</text>
-      <view wx:for="{{group.cards}}" wx:for-item="card" wx:for-index="c" wx:key="index" id="card-{{t}}-{{g}}-{{c}}" class="assistant-card">
+      <view wx:for="{{group.cards}}" wx:for-item="card" wx:for-index="c" wx:key="key" id="card-{{t}}-{{g}}-{{c}}" class="assistant-card">
         <view class="assistant-card-head">
           <view wx:if="{{group.display !== 'text'}}" class="assistant-image"><image wx:if="{{card.image}}" src="{{card.image}}" mode="aspectFit" lazy-load="{{true}}" aria-label="{{card.name}}" binderror="imageError" data-t="{{t}}" data-g="{{g}}" data-c="{{c}}"/><text wx:elif="{{card.imageFailed}}">{{copy.imageFailed}}</text></view>
           <text class="assistant-title">{{card.name}}</text>

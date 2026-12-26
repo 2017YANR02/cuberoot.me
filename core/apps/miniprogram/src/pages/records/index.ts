@@ -1,4 +1,5 @@
 import { openPlayer } from '../players/selection';
+import { localizeCompName } from '@cuberoot/shared/comp-localize';
 import { WCA_ID_REGEX } from '@cuberoot/shared/wca-person';
 import { countryName } from '@cuberoot/shared/country-name';
 import { displayCuberName } from '@cuberoot/shared/cuber-name-display';
@@ -45,7 +46,7 @@ async function loadRecords(scope: Scope) {
     const { records } = await publicQuery<{ records: Recent[] }>('/wca/recent-records');
     const rows = records.map(row => ({
       ...result(row.eventId, row.type, row.attemptResult, row.personName, row.countryIso2),
-      id: row.id, wcaId: '', tag: row.tag, competition: row.competitionId,
+      id: row.id, wcaId: '', tag: row.tag, competition: localizeCompName(row.competitionId, row.competitionId, zh),
     }));
     return { rows, note: copy.provisional };
   }
@@ -58,7 +59,8 @@ async function loadRecords(scope: Scope) {
     && (scope !== 'world' || row.l === 'WR') && !(row.e === '333mbf' && row.t === 'a')));
   const rows = records.map((row, index) => ({
     ...result(row.e, row.t === 's' ? 'single' : 'average', row.v, row.pn, row.pc || ''),
-    id: String(index), wcaId: WCA_ID_REGEX.test(row.p) ? row.p : '', tag: '', competition: [row.d, row.cn].filter(Boolean).join(' '),
+    id: String(index), wcaId: WCA_ID_REGEX.test(row.p) ? row.p : '', tag: '',
+    competition: [row.d, localizeCompName(row.c, row.cn, zh, { date: row.d })].filter(Boolean).join(' '),
   }));
   return { rows, note: copy.updated + ' ' + bundle.updated };
 }

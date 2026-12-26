@@ -393,8 +393,11 @@ interface NativePage {
   nativeTimer?: NativeTimer;
   locale?: MiniProgramLocale;
   events?: ReturnType<typeof nativeTimerEvents>;
-  data: { solutionHints?: boolean; phase?: string; cubeConnected?: boolean; display?: string; soloReadoutSize?: number; soloReadoutTextSize?: number }
-    & Partial<ReturnType<typeof soloRealtimeData>>;
+  data: {
+    solutionHints?: boolean; phase?: string; cubeConnected?: boolean; display?: string;
+    soloReadoutSize?: number; soloReadoutTextSize?: number;
+    appearanceStyle?: string; appearanceScheme?: 'light' | 'dark';
+  } & Partial<ReturnType<typeof soloRealtimeData>>;
   liveShare?: ReturnType<typeof createNativeTimerLiveShare>;
   liveAnalysis?: ReturnType<typeof createNativeTimerLiveAnalysis>;
   liveAnalysisCopyTimer?: ReturnType<typeof setTimeout>;
@@ -522,9 +525,12 @@ interface NativePage {
   replaySolve?: Solve;
   recapCube?: NativeTimerCubeView;
   recapIndex?: number;
+  recapTimeMs?: number;
   recapGyro?: boolean;
   recapAnimation?: ReturnType<typeof setInterval>;
   autoRecapId?: string;
+  localBattleClocks?: Array<{ display: string; phase: string }>;
+  netBattleClock?: { display: string; phase: string };
   solverPlayback?: NativeStageSolverPlayback;
   solverFrame?: number;
   solverPausedByUser?: boolean;
@@ -925,7 +931,9 @@ function nativeStageOptions(p: NativePage, method: StageSolverMethod, stage: num
       return { ...menu, index, pickerLabels, selectedChips: halfSlotChipColors(menu.options[index]) };
     }),
     stageRestricted: restriction.restricted,
-    stageRestriction: [restrictionCells.slice(0, 6), restrictionCells.slice(6, 12), restrictionCells.slice(12)].filter(row => row.length),
+    stageRestriction: [restrictionCells.slice(0, 6), restrictionCells.slice(6, 12), restrictionCells.slice(12)]
+      .filter(row => row.length)
+      .map((cells, rowIndex) => ({ id: `row-${rowIndex}`, cells })),
     stageShowSlot: slotCount > 0 && combinations.length > 1, stageSlots: slotOptions,
     stageSlotIndex: Math.max(0, slotOptions.findIndex(item => item.value === p.stageCombo)),
     stageShowBase: stageSolverHasBase(method), stageBases: baseOptions,
@@ -988,24 +996,28 @@ async function connectExternalTimerCandidate(p: NativePage, t: NativeTimer, pick
 }
 function disposeRecapView(p: NativePage) {
   if (p.recapAnimation) clearInterval(p.recapAnimation);
-  p.recapAnimation = undefined; p.recapIndex = undefined;
+  p.recapAnimation = undefined; p.recapIndex = undefined; p.recapTimeMs = undefined;
   p.recapCube?.dispose(); p.recapCube = undefined;
   p.recap = undefined;
   p.setData({ recapCanvas: false, recapCanvasReady: false });
 }
 function showRecapFrame(p: NativePage, frame: ReturnType<NativeTimerRecap['seek']>, animate = false) {
   const report = p.recap, view = p.recapCube;
+  const previousIndex = p.recapIndex;
+  const indexChanged = frame.index !== previousIndex;
   if (report && view) {
-    if (animate && p.recapIndex !== undefined && frame.index >= p.recapIndex && frame.index - p.recapIndex <= 2) {
-      for (let index = p.recapIndex + 1; index <= frame.index; index++) {
+    if (animate && previousIndex !== undefined && frame.index >= previousIndex && frame.index - previousIndex <= 2) {
+      for (let index = previousIndex + 1; index <= frame.index; index++) {
         const move = report.moveAt(index);
         if (move) view.replayMove(move.token, move.durationTicks);
       }
-    } else if (!animate || frame.index !== p.recapIndex) view.replaySetup(frame.setup);
+    } else if (!animate || indexChanged) view.replaySetup(frame.setup);
     const pose = p.recapGyro ? report.poseAt(frame.timeMs) : null;
     if (pose) view.pose(pose);
-    p.recapIndex = frame.index;
   }
+  p.recapIndex = frame.index;
+  p.recapTimeMs = frame.timeMs;
+  if (animate && !indexChanged && frame.playing) return;
   p.setData({ recapFrame: view ? { ...frame, image: '' } : frame });
 }
 function stopLiveCube(p: NativePage) {
@@ -1080,8 +1092,30 @@ function localBattleProjects() {
 }
 function stopLocalBattle(p: NativePage) {
   p.localBattle?.dispose();
-  p.localBattle = undefined; p.battlePreviewKey = undefined;
+  p.localBattle = undefined; p.battlePreviewKey = undefined; p.localBattleClocks = undefined;
   p.battleRelease?.(); p.battleRelease = undefined;
+}
+function refreshLocalBattleClocks(p: NativePage) {
+  const clocks = p.localBattle?.clocks();
+  if (!p.active || !clocks?.active) return;
+  if (!p.localBattleClocks || p.localBattleClocks.length !== clocks.players.length) {
+    refreshLocalBattle(p);
+    return;
+  }
+  const patch: Record<string, unknown> = {};
+  for (let index = 0; index < clocks.players.length; index++) {
+    const next = clocks.players[index];
+    const previous = p.localBattleClocks[index];
+    if (next.display !== previous.display) {
+      patch[`battle.players[${index}].display`] = next.display;
+      previous.display = next.display;
+    }
+    if (next.phase !== previous.phase) {
+      patch[`battle.players[${index}].phase`] = next.phase;
+      previous.phase = next.phase;
+    }
+  }
+  if (Object.keys(patch).length) p.setData(patch);
 }
 function refreshLocalBattle(p: NativePage) {
   const snapshot = p.localBattle?.snapshot(), timer = p.nativeTimer;
@@ -1094,10 +1128,11 @@ function refreshLocalBattle(p: NativePage) {
     try { p.battlePreview = snapshot.scramble && timer.settings.showCubePreview ? nativeTimerPreview(snapshot.event, snapshot.scramble) : ''; }
     catch { p.battlePreview = ''; }
   }
+  p.localBattleClocks = snapshot.players.map(player => ({ display: player.display, phase: player.phase }));
   p.setData({
     battle: {
       ...snapshot, rounds: snapshot.rounds.slice(-50).reverse().map(round => ({
-        id: round.id, date: new Date(round.ts).toLocaleString(getMiniProgramLocale() === 'zh' ? 'zh-CN' : 'en-US'),
+        id: round.id, date: toLocalIsoDateTime(round.ts),
         times: round.attempts.map(attempt => ({
           playerId: attempt.playerId, result: formatSolveResult(attempt.solve, timer.settings.precision),
         })),
@@ -1206,6 +1241,7 @@ function refreshNetBattle(p: NativePage) {
   } else if (room && !isNetRoundParticipant(room, snapshot.playerId)) status = labels.spectator;
   else if (snapshot.gate.gated) status = snapshot.gate.ready ? labels.waiting(snapshot.gate.waiting) : labels.sync;
   const displaySettings = nativeLayoutData(timer.settings, snapshot.display);
+  p.netBattleClock = { display: snapshot.display, phase: snapshot.phase };
   p.setData({
     netCopy: copy, netEvents: projects, netEventIndex: projects.findIndex(event => event.id === lobbyEvent),
     netAccount: identity?.name || (identity ? `#${identity.uid}` : ''),
@@ -1310,10 +1346,36 @@ function refreshSoloClock(page: NativePage, t: NativeTimer) {
   if (Object.keys(patch).length) page.setData(patch);
 }
 
+function resolvedSliderColors(page: NativePage, scheme?: 'light' | 'dark') {
+  const dark = (scheme ?? page.data.appearanceScheme) === 'dark';
+  const style = typeof page.data.appearanceStyle === 'string' ? page.data.appearanceStyle : '';
+  const readHex = (token: string, fallback: string) => {
+    const match = style.match(new RegExp(`${token}\\s*:\\s*(#[0-9a-fA-F]{3,8})\\b`));
+    return match ? match[1] : fallback;
+  };
+  return {
+    settingsSliderAccent: readHex('--cr-accent', dark ? '#d47a58' : '#a94f31'),
+    settingsSliderTrack: readHex('--cr-line', dark ? '#303030' : '#e5e5e5'),
+  };
+}
+
+function ensureNativeTimer(p: NativePage) {
+  const api = miniProgramApi();
+  const timer = p.nativeTimer ??= new NativeTimer(api, undefined, createNativeWcaPool());
+  if (!p.localBackups && nativeTimerLocalBackupsAvailable(api)) {
+    p.localBackups = createNativeTimerLocalBackups(api);
+  }
+  if (p.localBackups && !timer.onPersistedSolve) {
+    timer.onPersistedSolve = () => p.localBackups?.onPersistedSolves(1, timer.settings.autoBackupEvery, () => timer.exportBackup());
+  }
+  return timer;
+}
+
 function nativeSettingsData(page: NativePage, t: NativeTimer, language: MiniProgramLocale) {
   const model = nativeTimerSettingsModel(t, nativeSettingsContext(page), language);
   const offLabel = copy(language).off;
   return {
+    ...resolvedSliderColors(page),
     settingsCategories: model.categories, settingsMenuCopy: model.copy,
     resetDefaults: model.resetDefaults ?? null, syncSeed: model.syncSeed ?? null,
     metronome: model.metronome ?? null, rollingSettings: model.rollingStats ?? null,
@@ -1493,7 +1555,7 @@ function showDetail(p: NativePage): boolean {
 function refreshNativeStatistics(page: NativePage) {
   const timer = page.nativeTimer;
   if (!timer || page.sheet !== 'statistics') return;
-  page.setData({ statistics: nativeTimerStatistics(timer.solves, timer.event, page.statisticsOptions),
+  page.setData({ statistics: nativeTimerStatistics(timer.solves, timer.event, { ...page.statisticsOptions, precision: timer.settings.precision }),
     statisticsExpanded: Boolean(page.statisticsExpanded), statisticsChartHint: null });
 }
 
@@ -1514,10 +1576,12 @@ function generate(page: NativePage, event?: string) {
 }
 export function createNativeTimerPageOptions({ solutionHints = true } = {}): WechatMiniprogram.Page.Options<Record<string, unknown>, WechatMiniprogram.Page.CustomOption> {
   return {
-    data: { inlineKeys: TIMER_QUICK_KEYS, inlineKeysOpen: false, inlineTime: '', nativeTimerPage: true, solutionHints, appearanceStyle: '', appearanceScheme: 'light', copy: copy(), display: '0.000', phase: 'idle', scramble: '', generating: true, sheet: '', settingsCategory: 'timer', settingsCategoryIndex: 0, playerCountIndex: 0, netCode: '', summary: { rows: [] } },
+    data: { inlineKeys: TIMER_QUICK_KEYS, inlineKeysOpen: false, inlineTime: '', nativeTimerPage: true, solutionHints, appearanceStyle: '', appearanceScheme: 'light', settingsSliderAccent: '#a94f31', settingsSliderTrack: '#e5e5e5', cloudError: '', copy: copy(), display: '0.000', phase: 'idle', scramble: '', generating: true, sheet: '', settingsCategory: 'timer', settingsCategoryIndex: 0, playerCountIndex: 0, netCode: '', summary: { rows: [] } },
     onLoad() {
-      const p = this as unknown as NativePage;
-      p.nativeTimer = new NativeTimer(miniProgramApi(), undefined, createNativeWcaPool());
+      ensureNativeTimer(this as unknown as NativePage);
+    },
+    refreshAppearanceSettings(scheme?: 'light' | 'dark') {
+      this.setData(resolvedSliderColors(this as unknown as NativePage, scheme));
     },
     onResize(event: { windowWidth?: number; windowHeight?: number; size?: { windowWidth: number; windowHeight?: number } }) {
       const p = this as unknown as NativePage;
@@ -1559,15 +1623,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       p.competitionSourceFlagId = undefined;
       p.soloViewport = nativeContentViewport();
       p.rankKey = ''; p.rankOfficial = undefined;
-      if (!p.nativeTimer) {
-        const api = miniProgramApi();
-        const timer = p.nativeTimer = new NativeTimer(api, undefined, createNativeWcaPool());
-        if (nativeTimerLocalBackupsAvailable(api)) {
-          p.localBackups = createNativeTimerLocalBackups(api);
-          timer.onPersistedSolve = () => p.localBackups?.onPersistedSolves(1, timer.settings.autoBackupEvery, () => timer.exportBackup());
-        }
-      }
-      const timer = p.nativeTimer;
+      const timer = ensureNativeTimer(p);
       p.liveShare ??= createNativeTimerLiveShare({
         snapshot: () => timer.liveShareSnapshot(),
         detail: (id, context) => timer.liveShareDetail(id, context),
@@ -1600,7 +1656,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
           }
         }
       };
-      p.nativeTimer.onCubeMove = (move, facelets, timestamp) => {
+      timer.onCubeMove = (move, facelets, timestamp) => {
         if (nativeLiveAnalysisActive(p, timer)) {
           p.liveAnalysis ??= createNativeTimerLiveAnalysis(view => {
             if (p.active && (!view || nativeLiveAnalysisActive(p, timer))) {
@@ -1613,13 +1669,13 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         p.liveCubeFacelets = facelets;
         p.liveCubeView.move(move, facelets, timestamp);
       };
-      p.nativeTimer.onCubePose = pose => {
+      timer.onCubePose = pose => {
         if (!p.active || !p.liveCubeView) return;
         if (pose) p.liveCubeView.pose(pose);
         else p.liveCubeView.resetOrientation(null);
       };
-      p.nativeTimer.visible = true;
-      p.nativeTimer.setAutoReadyBlocked(Boolean(p.sheet || p.netMode || p.layoutEditing || p.manualEditing));
+      timer.visible = true;
+      timer.setAutoReadyBlocked(Boolean(p.sheet || p.netMode || p.layoutEditing || p.manualEditing));
       applyNativeAppearance();
       refreshTimerLocale(p);
       this.setData({ manualText: timer.settings.manualScrambles });
@@ -1627,7 +1683,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         if (p.netBattle) p.netBattle.setVisible(true);
         else startNetBattle(p);
       } else if ((p.battleCount ?? 1) > 1) startLocalBattle(p, p.battleCount!);
-      else if (!p.nativeTimer.scramble) generate(p);
+      else if (!timer.scramble) generate(p);
       p.unsubscribe?.();
       let subscribing = true;
       p.unsubscribe = getSmartCubeSession().subscribe(s => {
@@ -1641,15 +1697,21 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         this.refreshSolverScramble();
       }
       const linkGeneration = p.generation;
-      confirmNativeTimerLink(p.nativeTimer, () => !!p.active && p.generation === linkGeneration, () => refresh(p, true),
+      confirmNativeTimerLink(timer, () => !!p.active && p.generation === linkGeneration, () => refresh(p, true),
         link => this.openTimerToolLink(link));
       if (p.ticker) clearInterval(p.ticker);
       p.ticker = setInterval(() => {
         const net = p.netBattle?.snapshot();
         if (net?.active) {
           const { display, phase } = net;
-          this.setData({ 'netBattle.display': display, 'netBattle.phase': phase });
-        } else if (p.localBattle?.snapshot().active) refreshLocalBattle(p);
+          const patch: Record<string, unknown> = {};
+          if (display !== p.netBattleClock?.display) patch['netBattle.display'] = display;
+          if (phase !== p.netBattleClock?.phase) patch['netBattle.phase'] = phase;
+          if (Object.keys(patch).length) {
+            p.netBattleClock = { display, phase };
+            this.setData(patch);
+          }
+        } else if (p.localBattle?.clocks().active) refreshLocalBattleClocks(p);
         else if (p.active && timer.busy) refreshSoloClock(p, timer);
       }, 50);
     },
@@ -1942,7 +2004,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       p.difficultyPress = undefined;
       p.draft = '';
       this.setData({ sheet: p.sheet, resultsWorkspace, orientationMenu: null, toolbarMenu: Boolean(menu), toolbarMenuLeaving: false, toolbarMenuStyle: menu ? menuPosition() : '', draft: p.draft, formError: '',
-        ...(settings ? { ...nativeSettingsData(p, timer, p.locale ?? getMiniProgramLocale()), settings: timer.settings,
+        ...(settings ? { ...nativeSettingsData(p, timer, p.locale ?? getMiniProgramLocale()), settings: timer.settings, cloudError: '',
           ...nativeLivePreviewData(p, timer.cubeConnected ? timer.facelets : null, nativeTimerLiveView(timer.settings.liveCubeView)),
           inspectionAlertsHelp: null, liveShare: p.liveShare?.snapshot() ?? null, liveShareCopy: nativeTimerLiveShareCopy(p.locale),
           liveShareQr: '', liveShareCopied: false, liveShareCopyFailed: false } : {}),
@@ -2092,7 +2154,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       }
       if (p.netBattle) {
         const room = p.netBattle;
-        p.netBattle = undefined; p.netMode = false;
+        p.netBattle = undefined; p.netMode = false; p.netBattleClock = undefined;
         p.netLeaving = room.leave().finally(() => { room.dispose(); p.netLeaving = undefined; });
         this.setData({ netBattle: null, netMode: false, netCode: '' });
         p.netCode = '';
@@ -3054,7 +3116,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         detail: { value: checked !== true && checked !== 'true' },
       } as unknown as WechatMiniprogram.SwitchChange);
     },
-    changeSetting(e: WechatMiniprogram.PickerChange | WechatMiniprogram.SwitchChange | WechatMiniprogram.Input | WechatMiniprogram.SliderChange) {
+    changeSetting(e: WechatMiniprogram.PickerChange | WechatMiniprogram.SwitchChange | WechatMiniprogram.Input | WechatMiniprogram.InputBlur | WechatMiniprogram.InputConfirm | WechatMiniprogram.SliderChange) {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || t.busy) return;
       const { setting, kind } = e.currentTarget.dataset;
@@ -3105,7 +3167,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     selectSettingsCategory(e: WechatMiniprogram.PickerChange | WechatMiniprogram.TouchEvent) {
       const index = Number(e.currentTarget?.dataset?.index ?? (e.detail as { value?: string } | undefined)?.value);
       const category = (this.data.settingsCategories as { id: string }[] | undefined)?.[index];
-      if (category && this.data.settingsCategory !== category.id) this.setData({ settingsCategory: category.id, settingsCategoryIndex: index, orientationMenu: null, inspectionAlertsHelp: null });
+      if (category && this.data.settingsCategory !== category.id) this.setData({ settingsCategory: category.id, settingsCategoryIndex: index, orientationMenu: null, inspectionAlertsHelp: null, cloudError: '' });
     },
     openScrambleOrientation() {
       const p = this as unknown as NativePage, timer = p.nativeTimer;
@@ -3186,7 +3248,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         }, 1500);
       } });
     },
-    changeRollingStatistic(e: WechatMiniprogram.PickerChange | WechatMiniprogram.Input) {
+    changeRollingStatistic(e: WechatMiniprogram.PickerChange | WechatMiniprogram.Input | WechatMiniprogram.InputBlur | WechatMiniprogram.InputConfirm) {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (p.sheet !== 'settings' || this.data.settingsCategory !== 'timer' || !t || t.busy) return;
       const context = nativeSettingsContext(p), { column, kind } = e.currentTarget.dataset;
@@ -3271,7 +3333,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         if (action === 'create' || action === 'list') p.backupsExpanded = true;
         const rows = p.backupsExpanded ? await backups.list() : [];
         if (current()) this.setData({ localBackupRows: rows.map(row => ({
-          ...row, date: new Date(row.ts).toLocaleString(getMiniProgramLocale() === 'zh' ? 'zh-CN' : 'en-US'),
+          ...row, date: toLocalIsoDateTime(row.ts),
         })) });
       } catch {
         if (current()) miniProgramApi().showToast({ icon: 'none', title: copy().dataTransferError });
@@ -3475,7 +3537,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const p = this as unknown as NativePage, timer = p.nativeTimer;
       if (p.sheet !== 'statistics' || !timer) return;
       const generation = p.sheetGeneration;
-      const report = nativeTimerStatistics(timer.solves, timer.event, { ...p.statisticsOptions, tab: 'overview', wide: false });
+      const report = nativeTimerStatistics(timer.solves, timer.event, { ...p.statisticsOptions, precision: timer.settings.precision, tab: 'overview', wide: false });
       const data = report.overview?.reportText;
       if (data) miniProgramApi().setClipboardData({ data, success: () => {
         if (p.sheet !== 'statistics' || p.sheetGeneration !== generation) return;
@@ -3606,13 +3668,20 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     async cloudBackup(e: WechatMiniprogram.TouchEvent) {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || t.busy || p.cloudBusy) return;
+      const action = e.currentTarget.dataset.action;
       const session = getStoredSessionSnapshot().session;
+      if (action === 'sign-in') {
+        if (!session) miniProgramApi().switchTab({ url: '/pages/account/index' });
+        else refresh(p, true);
+        return;
+      }
+      if (action !== 'upload' && action !== 'download') return;
       if (!session) { miniProgramApi().switchTab({ url: '/pages/account/index' }); return; }
-      const upload = e.currentTarget.dataset.action === 'upload', token = session.token;
+      const upload = action === 'upload', token = session.token;
       const snapshot = t.exportBackup(), blob = t.exportCloudBackup();
       const current = () => p.active && !t.busy && getStoredSessionSnapshot().session?.token === token && t.exportBackup() === snapshot;
       const client = createTimerBackupClient({ apiUrl: path => path, fetcher: nativeTimerFetch, headers: () => ({ Authorization: `Bearer ${token}` }) });
-      p.cloudBusy = true; this.setData({ cloudBusy: true });
+      p.cloudBusy = true; this.setData({ cloudBusy: true, cloudError: '' });
       try {
         const remote = upload ? null : await client.download();
         if (!current()) return;
@@ -3620,7 +3689,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         const confirm = await new Promise<boolean>(resolve => miniProgramApi().showModal({
           title: upload ? copy().cloudUpload : copy().cloudDownload,
           content: upload
-            ? tr({ en: 'Replace this account’s cloud backup with the current local results?', zh: '用当前本机成绩替换该账户的云备份？' })
+            ? tr({ en: "Replace this account's cloud backup with the current local results?", zh: '用当前本机成绩替换该账户的云备份？' })
             : tr({ en: `Restore ${remote!.solveCount} results and replace local groups? Current local data will be kept in a recovery copy.`, zh: `恢复 ${remote!.solveCount} 条成绩并替换本机分组？恢复前会保留本机数据副本。` }),
           success: r => resolve(r.confirm), fail: () => resolve(false),
         }));
@@ -3629,7 +3698,12 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         else if (!t.restoreBackup(remote!.blob)) throw new Error(tr({ en: 'Backup is invalid or storage is unavailable', zh: '备份无效或本机存储不可用' }));
         if (p.active && getStoredSessionSnapshot().session?.token === token) miniProgramApi().showToast({ icon: 'success', title: tr({ en: 'Completed', zh: '已完成' }) });
       } catch (error) {
-        if (p.active) t.error = error instanceof Error ? error.message : String(error);
+        if (p.active) {
+          const message = error instanceof Error ? error.message : String(error);
+          t.error = message;
+          this.setData({ cloudError: message });
+          miniProgramApi().showToast({ icon: 'none', title: message });
+        }
       } finally { p.cloudBusy = false; this.setData({ cloudBusy: false }); refresh(p, true); }
     },
     calibrateCube() {
@@ -3963,30 +4037,35 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
           if (stage.endIndex != null) boundary = Math.max(start, Math.min(report.total, stage.endIndex + 1));
           return { ...stage, result: formatMs(stage.stepMs), width: (boundary - start) * 100 / report.total };
         });
-        this.setData({ recapFrame: report.seek(0), recapRows: report.rows, recapHasGyro: report.hasGyro, recapGyro: p.recapGyro,
+        const useWebGl = timerEventNxnSize(solve.event) === 3 && Boolean(p.createSelectorQuery);
+        const initialFrame = report.seek(0, !useWebGl);
+        p.recapIndex = initialFrame.index;
+        p.recapTimeMs = initialFrame.timeMs;
+        this.setData({ recapFrame: initialFrame, recapRows: report.rows, recapHasGyro: report.hasGyro, recapGyro: p.recapGyro,
           recapCanvas: false, recapCanvasReady: false,
           recapStages, recapSegmented: boundary > 0,
           recapSummary: { time: formatMs(effectiveMs(solve)), moves: report.summary.stm, tps: report.summary.tps.toFixed(2), fluency: report.summary.fluency },
           recapScramble: report.scramble, recapAlgorithm: report.algorithm,
         });
-        if (timerEventNxnSize(solve.event) === 3 && p.createSelectorQuery) {
+        if (useWebGl) {
           p.setData({ recapCanvas: true }, () => {
             if (!current()) return;
             const unavailable = () => {
               if (!current()) return;
               p.recapCube = undefined;
               p.setData({ recapCanvas: false, recapCanvasReady: false });
-              showRecapFrame(p, report.seek(p.recapIndex ?? 0));
+              showRecapFrame(p, report.seek(p.recapIndex ?? 0, true));
             };
             void mountNativeTimerCubeView({ createSelectorQuery: p.createSelectorQuery!.bind(p) }, '#nt-recap-canvas', unavailable, {
+              deviceName: solve.device?.name,
               finish: t?.settings.liveCubeView === '3d' ? t.settings.liveCubeFinish : 'original',
             })
               .then(view => {
                 if (!current()) { view?.dispose(); return; }
                 if (!view) { unavailable(); return; }
                 p.recapCube = view;
-                const visibleIndex = Number((this.data.recapFrame as { index?: number })?.index ?? 0);
-                showRecapFrame(p, report.seek(visibleIndex));
+                const visibleIndex = p.recapIndex ?? Number((this.data.recapFrame as { index?: number })?.index ?? 0);
+                showRecapFrame(p, report.seek(visibleIndex, false));
                 p.setData({ recapCanvasReady: true });
               }, unavailable);
           });
@@ -3999,7 +4078,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       if (p.sheet !== 'recap' || !p.recap) return;
       if (p.recapAnimation) clearInterval(p.recapAnimation);
       p.recapAnimation = undefined;
-      showRecapFrame(p, p.recap.seek(e.detail.value));
+      showRecapFrame(p, p.recap.seek(e.detail.value, !p.recapCube));
       this.setData({ recapPlaying: false });
     },
     toggleRecapMoves(e: WechatMiniprogram.TouchEvent) {
@@ -4011,7 +4090,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       if (p.sheet !== 'recap' || !p.recap || !Number.isInteger(index) || index < 0 || index >= p.recap.rows.length) return;
       if (p.recapAnimation) clearInterval(p.recapAnimation);
       p.recapAnimation = undefined;
-      showRecapFrame(p, p.recap.seekRaw(index));
+      showRecapFrame(p, p.recap.seekRaw(index, undefined, !p.recapCube));
       this.setData({ recapPlaying: false, recapMovesOpen: false });
     },
     toggleRecapPlayback() {
@@ -4020,15 +4099,17 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       if (p.recapAnimation) {
         clearInterval(p.recapAnimation); p.recapAnimation = undefined; this.setData({ recapPlaying: false }); return;
       }
-      const at = Number((this.data.recapFrame as { timeMs?: number } | null)?.timeMs ?? 0);
+      const at = p.recapTimeMs ?? Number((this.data.recapFrame as { timeMs?: number } | null)?.timeMs ?? 0);
       const initial = at >= report.endMs ? 0 : at, start = Date.now();
-      showRecapFrame(p, report.advance(initial));
+      showRecapFrame(p, report.advance(initial, !p.recapCube));
       this.setData({ recapPlaying: true });
       p.recapAnimation = setInterval(() => {
-        const frame = report.advance(initial + Date.now() - start);
+        const frame = report.advance(initial + Date.now() - start, !p.recapCube);
         showRecapFrame(p, frame, true);
-        this.setData({ recapPlaying: frame.playing });
-        if (!frame.playing) { clearInterval(p.recapAnimation); p.recapAnimation = undefined; }
+        if (!frame.playing) {
+          this.setData({ recapPlaying: false });
+          clearInterval(p.recapAnimation); p.recapAnimation = undefined;
+        }
       }, 35);
     },
     toggleRecapGyro(e: WechatMiniprogram.SwitchChange) {
@@ -4037,7 +4118,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       p.recapGyro = e.detail.value;
       this.setData({ recapGyro: p.recapGyro });
       if (p.recapGyro) {
-        const at = Number((this.data.recapFrame as { timeMs?: number } | null)?.timeMs ?? 0);
+        const at = p.recapTimeMs ?? Number((this.data.recapFrame as { timeMs?: number } | null)?.timeMs ?? 0);
         const pose = p.recap.poseAt(at);
         if (pose) p.recapCube.pose(pose);
       } else p.recapCube.resetOrientation(null);
@@ -4086,7 +4167,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       if (!t) return;
       const byEvent: Partial<Record<EventId, Solve[]>> = {};
       for (const solve of t.records) (byEvent[solve.event] ??= []).push(solve);
-      const data = format === 'cstimer' ? exportTimerCstimerJson(byEvent).json : format === 'speedstacks' ? exportSpeedstacks(t.records) : exportTimerSolvesCsv(byEvent).csv;
+      const data = format === 'cstimer' ? exportTimerCstimerJson(byEvent).json : format === 'speedstacks' ? exportSpeedstacks(t.solves) : exportTimerSolvesCsv(byEvent).csv;
       miniProgramApi().setClipboardData({ data });
     },
   };

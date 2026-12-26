@@ -1102,7 +1102,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
     this.commitAppearanceSettings({ contrast: event.detail.value ? 'soft' : 'normal' });
   },
 
-  changeAppearanceHex(event: WechatMiniprogram.InputBlur) {
+  changeAppearanceHex(event: WechatMiniprogram.InputBlur | WechatMiniprogram.InputConfirm) {
     const color = findAccentColor(event.detail.value.trim());
     if (!color?.id.startsWith('#')) {
       this.setData({ accountError: ACCOUNT_COPY.hexError });

@@ -133,19 +133,36 @@ export function createNativeTimerLocalBattle(options: NativeTimerLocalBattleOpti
     return playerTimer(playerId, cancelled ? { type: 'cancel-press' } : { type: 'press-up', nowMs: now() });
   }
 
-  function snapshot() {
-    const current = now(), display = settings();
-    const players = state.players.slice(0, state.playerCount).map(player => {
-      const { phase, startedAtMs, lastMs, inspectionStartedAtMs, inspectionSec } = player.timer;
-      const lastPenalty = !player.result ? null : player.penalty === 'dnf' ? 'DNF' : player.penalty;
-      return { ...player, phase, display: formatTimerTimingDisplay({
+  function playerClock(player: typeof state.players[number], current: number, display: Settings) {
+    const { phase, startedAtMs, lastMs, inspectionStartedAtMs, inspectionSec } = player.timer;
+    const lastPenalty = !player.result ? null : player.penalty === 'dnf' ? 'DNF' : player.penalty;
+    return {
+      phase,
+      display: formatTimerTimingDisplay({
         displayMs: phase === 'running' ? Math.max(0, current - (startedAtMs ?? current)) : lastMs ?? 0,
         inspectionDisplayMs: phase === 'inspecting' ? Math.max(0, current - (inspectionStartedAtMs ?? current)) : 0,
         inspectionLimitSec: inspectionSec ?? display.inspectionSec,
         lastPenalty, phase, timingEnabled: true, hideTime: display.hideTime,
         precision: display.precision, runningPrecision: display.runningPrecision ?? display.precision,
-      }) };
-    });
+      }),
+    };
+  }
+
+  function clocks() {
+    const current = now(), display = settings();
+    const players = state.players.slice(0, state.playerCount).map(player => playerClock(player, current, display));
+    return {
+      active: players.some(player => player.phase !== 'idle' && player.phase !== 'stopped'),
+      players,
+    };
+  }
+
+  function snapshot() {
+    const current = now(), display = settings();
+    const players = state.players.slice(0, state.playerCount).map(player => ({
+      ...player,
+      ...playerClock(player, current, display),
+    }));
     return {
       playerCount: state.playerCount, event: players[0].event, scramble: players[0].scramble, scrambleRow,
       loading: !!request, scrambleFailed, storageError, completed, winners: [...winners], players,
@@ -159,6 +176,7 @@ export function createNativeTimerLocalBattle(options: NativeTimerLocalBattleOpti
   });
 
   return {
+    clocks,
     snapshot,
     down(playerId: number, touchId = playerId) {
       if (touches.has(playerId) || [...touches.values()].includes(touchId)) return false;

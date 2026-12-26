@@ -1,4 +1,6 @@
 import { fetchAnnouncedCompetitions } from './announced-competitions';
+import { localizeCity } from '@cuberoot/shared/city-localize';
+import { localizeCompName } from '@cuberoot/shared/comp-localize';
 import { displayCuberName } from '@cuberoot/shared/cuber-name-display';
 import { formatDateRangeIso } from '@cuberoot/shared/iso-date';
 import { formatWcaResult } from '@cuberoot/shared/wca-format-result';
@@ -15,7 +17,7 @@ import { mirrorAlg } from '@cuberoot/shared/recon/cube3';
 interface Row { id: string; title: string; detail: string; result?: string }
 interface PersonResponse {
   profile: { person: { name: string }; personal_records: Record<string, { single?: { best: number; world_rank: number }; average?: { best: number; world_rank: number } }> };
-  comps: { id: string; name: string; city: string; start_date: string; end_date: string }[];
+  comps: { id: string; name: string; city: string; country_iso2?: string; start_date: string; end_date: string }[];
 }
 const WCA_MODES = ['competitions', 'records', 'person'] as const;
 type ToolSection = 'wca' | 'average' | 'alg';
@@ -102,12 +104,17 @@ async function load(page: ToolPage) {
     let personName = '';
     if (mode === 'person') {
       const data = await requestJson<PersonResponse>(`/wca/person-page?wcaId=${encodeURIComponent(query)}`);
-      personName = displayCuberName(data.profile.person.name, getMiniProgramLocale() === 'zh');
+      const isZh = locale === 'zh';
+      personName = displayCuberName(data.profile.person.name, isZh);
       rows = Object.entries(data.profile.personal_records).map(([event, result]) => ({ id: event, title: eventName(event),
         detail: `${tr({ en: 'Single', zh: '单次' })} ${formatWcaResult(result.single?.best ?? 0, event, 'single')} ${tr({ en: 'Average', zh: '平均' })} ${formatWcaResult(result.average?.best ?? 0, event, 'average')}`,
         result: `WR ${result.single?.world_rank || '—'} / ${result.average?.world_rank || '—'}`,
       }));
-      rows.push(...data.comps.slice().sort((a, b) => b.start_date.localeCompare(a.start_date)).slice(0, 50).map(c => ({ id: c.id, title: c.name, detail: [formatDateRangeIso(c.start_date, c.end_date), c.city].filter(Boolean).join(' ') })));
+      rows.push(...data.comps.slice().sort((a, b) => b.start_date.localeCompare(a.start_date)).slice(0, 50).map(c => ({
+        id: c.id,
+        title: localizeCompName(c.id, c.name, isZh, { date: c.start_date }),
+        detail: [formatDateRangeIso(c.start_date, c.end_date), localizeCity(c.city, isZh, c.country_iso2)].filter(Boolean).join(' '),
+      })));
     } else if (mode === 'records') {
       const data = await requestJson<{ records: { id: string; formattedCn: string; formattedEn: string }[] }>('/wca/recent-records');
       rows = data.records.map(r => ({ id: r.id, title: tr({ en: r.formattedEn, zh: r.formattedCn }), detail: '' }));

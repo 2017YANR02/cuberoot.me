@@ -95,7 +95,7 @@ export function nativeStackmatManagement(state: NativeTimerDevicesState, languag
     reading: snapshot.signalPresent ? formatMs(snapshot.ms) : '—',
     resolution: snapshot.unit ? tr(snapshot.unit === 1 ? STACKMAT_DIALOG_COPY.ms : STACKMAT_DIALOG_COPY.cs, language) : '',
     guidance: health === 'silent' ? tr(STACKMAT_DIALOG_COPY.silent, language) : health === 'wrong-signal'
-      ? tr({ en: 'That is probably the built-in microphone. Connect the timer to the phone’s audio input.', zh: '听到的多半是内置麦克风。请把计时器接到手机的音频输入口。' }, language) : '',
+      ? tr({ en: "That is probably the built-in microphone. Connect the timer to the phone's audio input.", zh: '听到的多半是内置麦克风。请把计时器接到手机的音频输入口。' }, language) : '',
     instructions: tr(STACKMAT_DIALOG_COPY.instructions, language),
     compatibility: tr(STACKMAT_DIALOG_COPY.compatibility, language),
     start: tr(state.connecting ? STACKMAT_DIALOG_COPY.starting : STACKMAT_DIALOG_COPY.start, language),

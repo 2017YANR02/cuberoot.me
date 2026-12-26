@@ -47,10 +47,26 @@ export interface ResolvedBleMac {
   value: string;
 }
 
+export class BleMacUnavailableError extends Error {
+  readonly code = 'BLE_MAC_UNAVAILABLE';
+  constructor(message: string) {
+    super(message);
+    this.name = 'BleMacUnavailableError';
+  }
+}
+
+export function isBleMacUnavailableError(error: unknown): boolean {
+  return error instanceof BleMacUnavailableError
+    || (error instanceof Error && (error as { code?: unknown }).code === 'BLE_MAC_UNAVAILABLE');
+}
+
+export type EncryptedBleDeviceKind = 'smart-cube' | 'external-timer';
+
 export interface EncryptedBleOptions {
   api?: MiniProgramBleApi;
   adapter?: DiscoveredCubeAdapter;
   device?: DiscoveredDevice;
+  deviceKind?: EncryptedBleDeviceKind;
   signal?: BleAbortSignal;
   scanTimeoutMs?: number;
   mtu?: number;
@@ -116,7 +132,10 @@ async function findDevice(
     api.onBluetoothDeviceFound(onFound);
     offAbort = signal?.onAbort(() => finish(new BleOperationAbortedError())) ?? offAbort;
     if (settled) return;
-    timer = setTimeout(() => finish(new Error(tr({ en: 'No compatible smart cube found', zh: '未发现兼容的智能魔方' }))), timeoutMs);
+    const timerDevice = options.deviceKind === 'external-timer';
+    timer = setTimeout(() => finish(new Error(tr(timerDevice
+      ? { en: 'No compatible Bluetooth timer found', zh: '未发现兼容的蓝牙计时器' }
+      : { en: 'No compatible smart cube found', zh: '未发现兼容的智能魔方' }))), timeoutMs);
     const stop = (): Promise<unknown> => invokeBleCleanupForLease(lease, (callbacks) => api.stopBluetoothDevicesDiscovery(callbacks));
     void raceBleAbortWithLateCleanup(
       invokeBleWithLateCleanupForLease(lease, (callbacks) => api.startBluetoothDevicesDiscovery({
@@ -127,7 +146,9 @@ async function findDevice(
       stop,
     ).catch((error: unknown) => finish(error instanceof BleOperationAbortedError
       ? error
-      : new Error(tr({ en: 'Unable to search for the smart cube', zh: '无法搜索智能魔方' }), { cause: error })));
+      : new Error(tr(timerDevice
+        ? { en: 'Unable to search for the Bluetooth timer', zh: '无法搜索蓝牙计时器' }
+        : { en: 'Unable to search for the smart cube', zh: '无法搜索智能魔方' }), { cause: error })));
   });
 }
 
@@ -191,13 +212,21 @@ export async function connectEncryptedBle(options: EncryptedBleOptions): Promise
     return disconnectPromise;
   };
 
+  const timerDevice = options.deviceKind === 'external-timer';
   try {
     const closeAdapter = (): Promise<unknown> => invokeBleCleanupForLease(lease, (callbacks) => api.closeBluetoothAdapter(callbacks));
-    if (!adapterOpen) await raceBleAbortWithLateCleanup(
-      invokeBleWithLateCleanupForLease(lease, (callbacks) => api.openBluetoothAdapter(callbacks), closeAdapter),
-      options.signal,
-      closeAdapter,
-    );
+    if (!adapterOpen) {
+      try {
+        await raceBleAbortWithLateCleanup(
+          invokeBleWithLateCleanupForLease(lease, (callbacks) => api.openBluetoothAdapter(callbacks), closeAdapter),
+          options.signal,
+          closeAdapter,
+        );
+      } catch (error) {
+        if (error instanceof BleOperationAbortedError) throw error;
+        throw new Error(bluetoothAdapterErrorMessage(error), { cause: error });
+      }
+    }
     adapterOpen = true;
     const device = await findDevice(api, lease, timeoutMs, options.signal, options);
     if (options.signal?.aborted) throw new BleOperationAbortedError();
@@ -206,7 +235,11 @@ export async function connectEncryptedBle(options: EncryptedBleOptions): Promise
     diagnostic.info('mac-resolution', resolvedMac
       ? { source: resolvedMac.source, mac: resolvedMac.value }
       : { source: null, mac: null });
-    if (options.resolveMac && !resolvedMac) throw new Error(tr({ en: 'The cube address could not be read. Wake it and scan again.', zh: '未读取到魔方地址，请唤醒魔方后重新扫描' }));
+    if (options.resolveMac && !resolvedMac) {
+      throw new BleMacUnavailableError(tr(timerDevice
+        ? { en: 'The timer address could not be read. Enter its MAC address and try again.', zh: '未读取到计时器地址，请输入设备 MAC 地址后重试' }
+        : { en: 'The cube address could not be read. Wake it and scan again.', zh: '未读取到魔方地址，请唤醒魔方后重新扫描' }));
+    }
     let mac = resolvedMac?.value ?? '';
     let probeReceive: ((frame: Uint8Array) => void) | undefined;
     let negotiating = Boolean(options.negotiateMac);
@@ -236,7 +269,9 @@ export async function connectEncryptedBle(options: EncryptedBleOptions): Promise
     stateListener = (result): void => {
       if (result.deviceId === connectedDeviceId && !result.connected && !closing) {
         diagnostic.warn('gatt-disconnected', { deviceId: result.deviceId });
-        safeBleCallback(options.onDisconnect ? () => options.onDisconnect?.(tr({ en: 'Smart cube disconnected', zh: '智能魔方连接已断开' })) : undefined);
+        safeBleCallback(options.onDisconnect ? () => options.onDisconnect?.(tr(timerDevice
+          ? { en: 'Bluetooth timer disconnected', zh: '蓝牙计时器连接已断开' }
+          : { en: 'Smart cube disconnected', zh: '智能魔方连接已断开' })) : undefined);
         void disconnect();
       }
     };
@@ -244,7 +279,9 @@ export async function connectEncryptedBle(options: EncryptedBleOptions): Promise
     const services = await raceBleAbort(invokeBleForLease<{ services: BleService[] }>(lease, (callbacks) => api.getBLEDeviceServices({ ...callbacks, deviceId: device.deviceId })), options.signal);
     diagnostic.info('services', { services: services.services.map((candidate) => candidate.uuid) });
     const service = services.services.find((candidate) => normalizeBleUuid(candidate.uuid) === normalizeBleUuid(options.serviceUuid));
-    if (!service) throw new Error(tr({ en: 'Smart cube communication service is unavailable', zh: '智能魔方通信服务不可用' }));
+    if (!service) throw new Error(tr(timerDevice
+      ? { en: 'Bluetooth timer communication service is unavailable', zh: '蓝牙计时器通信服务不可用' }
+      : { en: 'Smart cube communication service is unavailable', zh: '智能魔方通信服务不可用' }));
     serviceId = service.uuid;
     const characteristics = await raceBleAbort(invokeBleForLease<{ characteristics: BleCharacteristic[] }>(lease, (callbacks) => api.getBLEDeviceCharacteristics({
       ...callbacks, deviceId: device.deviceId, serviceId: service.uuid,
@@ -266,7 +303,9 @@ export async function connectEncryptedBle(options: EncryptedBleOptions): Promise
       ? notifyCharacteristic
       : fallbackWriteCharacteristic;
     subscriptionType = notifyCharacteristic ? getBleSubscriptionType(notifyCharacteristic) ?? null : null;
-    if ((!characteristic && !options.readOnly) || !notifyCharacteristic || !subscriptionType) throw new Error(tr({ en: 'Smart cube communication characteristic is unavailable', zh: '智能魔方通信特征不可用' }));
+    if ((!characteristic && !options.readOnly) || !notifyCharacteristic || !subscriptionType) throw new Error(tr(timerDevice
+      ? { en: 'Bluetooth timer communication characteristic is unavailable', zh: '蓝牙计时器通信特征不可用' }
+      : { en: 'Smart cube communication characteristic is unavailable', zh: '智能魔方通信特征不可用' }));
     characteristicId = characteristic?.uuid ?? null;
     notifyCharacteristicId = notifyCharacteristic.uuid;
     const writeType = options.preferWriteNoResponse && characteristic?.properties?.writeNoResponse
@@ -283,7 +322,9 @@ export async function connectEncryptedBle(options: EncryptedBleOptions): Promise
     });
     let cipher = (negotiating ? undefined : options.createCipher?.(parseMac(mac))) ?? { encrypt: (frame: Uint8Array) => frame, decrypt: (frame: Uint8Array) => frame };
     const write = (value: Uint8Array, begin?: () => boolean, raw = false): Promise<void> => writeQueue.enqueue(() => {
-      if (closing || !active || !connectedDeviceId || !serviceId || !characteristicId) throw new Error(tr({ en: 'Smart cube disconnected', zh: '智能魔方连接已断开' }));
+      if (closing || !active || !connectedDeviceId || !serviceId || !characteristicId) throw new Error(tr(timerDevice
+        ? { en: 'Bluetooth timer disconnected', zh: '蓝牙计时器连接已断开' }
+        : { en: 'Smart cube disconnected', zh: '智能魔方连接已断开' }));
       if (begin && !begin()) throw new Error('Device calibration cancelled');
       const encrypted = raw ? value : cipher.encrypt(value);
       const sequence = ++writeCount;
@@ -380,10 +421,15 @@ export async function connectEncryptedBle(options: EncryptedBleOptions): Promise
       diagnostic.info('protocol-wait', { readyTimeoutMs });
       try {
         await raceBleAbort(new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error(tr({
-            en: 'The smart cube protocol did not respond. Wake the cube and try again.',
-            zh: '智能魔方协议未响应，请转动唤醒魔方后重试',
-          }))), readyTimeoutMs);
+          const timer = setTimeout(() => reject(new Error(tr(timerDevice
+            ? {
+              en: 'The Bluetooth timer protocol did not respond. Wake the timer and try again.',
+              zh: '蓝牙计时器协议未响应，请唤醒计时器后重试',
+            }
+            : {
+              en: 'The smart cube protocol did not respond. Wake the cube and try again.',
+              zh: '智能魔方协议未响应，请转动唤醒魔方后重试',
+            }))), readyTimeoutMs);
           void readyPromise.then(() => {
             clearTimeout(timer);
             resolve();

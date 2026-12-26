@@ -348,4 +348,153 @@ describe('Stackmat pending native start cleanup', () => {
       const connection = await next; await connection.disconnect(); callbacks.Stop();
     } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
   });
+
+  it('recovers from abort without native onStop after bounded stop timeout instead of permanent lockout', async () => {
+    vi.resetModules(); vi.useFakeTimers();
+    const callbacks: Record<string, (...args: any[]) => void> = {};
+    const start = vi.fn(); const stop = vi.fn(); let abort = () => {};
+    const recorder: Record<string, unknown> = { start, stop };
+    for (const name of ['Start', 'Stop', 'Error', 'Pause', 'InterruptionBegin', 'FrameRecorded'])
+      recorder['on' + name] = (callback: (...args: any[]) => void) => { callbacks[name] = callback; };
+    vi.stubGlobal('wx', { getRecorderManager: () => recorder });
+    try {
+      const { connectNativeStackmat } = await import('../src/lib/external-timer/stackmat');
+      const pending = connectNativeStackmat({
+        onEvent: vi.fn(),
+        onDisconnect: vi.fn(),
+        signal: { aborted: false, onAbort(f: () => void) { abort = f; return () => {}; } },
+      });
+      const rejected = expect(pending).rejects.toThrow('CANCELLED');
+      abort();
+      await rejected;
+      // Native host never delivers onStop(); bounded timeout must release ownership.
+      const next = connectNativeStackmat({ onEvent: vi.fn(), onDisconnect: vi.fn() });
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(start).toHaveBeenCalledTimes(2);
+      callbacks.Start();
+      const connection = await next;
+      await connection.disconnect();
+      callbacks.Stop();
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+  });
+
+  it('clears recorder ownership immediately when recorder.stop() throws synchronously', async () => {
+    vi.resetModules();
+    const callbacks: Record<string, (...args: any[]) => void> = {};
+    const start = vi.fn(() => callbacks.Start());
+    const stop = vi.fn(() => { throw new Error('recorder already stopped'); });
+    const recorder: Record<string, unknown> = { start, stop };
+    for (const name of ['Start', 'Stop', 'Error', 'Pause', 'InterruptionBegin', 'FrameRecorded'])
+      recorder['on' + name] = (callback: (...args: any[]) => void) => { callbacks[name] = callback; };
+    vi.stubGlobal('wx', { getRecorderManager: () => recorder });
+    try {
+      const { connectNativeStackmat } = await import('../src/lib/external-timer/stackmat');
+      const first = await connectNativeStackmat({ onEvent: vi.fn(), onDisconnect: vi.fn() });
+      await expect(first.disconnect()).resolves.toBeUndefined();
+      // Subsequent connect must succeed without RECORDER_STILL_STOPPING or RECORDER_ALREADY_ACTIVE.
+      const second = await connectNativeStackmat({ onEvent: vi.fn(), onDisconnect: vi.fn() });
+      expect(start).toHaveBeenCalledTimes(2);
+      await second.disconnect();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('uses external-timer wording and adapter error formatting in encrypted BLE errors', async () => {
+    const r = rig();
+    r.api.openBluetoothAdapter = (options) => {
+      options.fail?.({ errCode: 10001, errMsg: 'openBluetoothAdapter:fail not available' });
+    };
+    await expect(connectNativeTimer('gan-timer', {
+      api: r.api, device: r.device, onEvent: vi.fn(), onDisconnect: vi.fn(),
+    })).rejects.toThrow(/蓝牙|Bluetooth/);
+
+    const r2 = rig(true);
+    r2.api.getBLEDeviceServices = (options) => {
+      options.success?.({ services: [] });
+    };
+    const err = await connectNativeTimer('qiyi-timer', {
+      api: r2.api, device: r2.device, onEvent: vi.fn(), onDisconnect: vi.fn(),
+    }).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toMatch(/蓝牙计时器|Bluetooth timer/);
+    expect((err as Error).message).not.toMatch(/智能魔方|smart cube/i);
+  });
+
+  it('preserves token across login return, formats Stackmat errors, and handles iOS QiYi MAC input on external-timer page', async () => {
+    vi.resetModules();
+    let pageOptions: Record<string, any> = {};
+    let session: { token: string; user: { uid: number } } | null = null;
+    const startMock = vi.fn();
+    const disconnectMock = vi.fn(async () => {});
+    const switchTab = vi.fn();
+    const wxApi = {
+      setNavigationBarTitle: vi.fn(),
+      getStorageSync: () => null,
+      setStorageSync: vi.fn(),
+      showToast: vi.fn(),
+      switchTab,
+    };
+    vi.stubGlobal('Page', (opts: Record<string, any>) => { pageOptions = opts; });
+    vi.stubGlobal('wx', wxApi);
+    vi.doMock('../src/lib/auth', () => ({
+      getStoredSession: () => session,
+      getStoredSessionSnapshot: () => ({ session }),
+    }));
+    vi.doMock('../src/lib/appearance', () => ({ applyNativeAppearance: vi.fn() }));
+    vi.doMock('../src/lib/share', () => ({ hidePublicShareMenu: vi.fn() }));
+    vi.doMock('../src/lib/external-timer/session', () => ({
+      startExternalTimer: startMock,
+      disconnectExternalTimer: disconnectMock,
+    }));
+    try {
+      await import('../src/pages/external-timer/index');
+      const { BleMacUnavailableError } = await import('../src/lib/smart-cube/encrypted-ble');
+      const page: Record<string, any> = {
+        ...pageOptions,
+        data: structuredClone(pageOptions.data),
+        setData(patch: Record<string, unknown>) { Object.assign(this.data, patch); },
+      };
+
+      // Unauthenticated onLoad redirects to login while preserving mode and token.
+      page.onLoad({ mode: 'bluetooth-timer', token: 'relay-token-123' });
+      expect(switchTab).toHaveBeenCalledWith(expect.objectContaining({ url: '/pages/account/index' }));
+      expect(page.data.mode).toBe('bluetooth-timer');
+      expect(page.data.token).toBe('relay-token-123');
+
+      // Returning after sign-in restores session and allows connecting QiYi timer.
+      session = { token: 'auth-tok', user: { uid: 7 } };
+      page.onShow();
+      startMock.mockRejectedValueOnce(new BleMacUnavailableError('missing mac'));
+      page.connect({ currentTarget: { dataset: { kind: 'qiyi-timer' } } });
+      await vi.waitFor(() => expect(page.data.showMacInput).toBe(true));
+
+      // Invalid MAC shows validation error; valid MAC passes normalized mac to startExternalTimer.
+      page.inputQiyiMac({ detail: { value: 'invalid' } });
+      page.submitQiyiMac();
+      expect(page.data.error).toContain('AA:BB:CC:DD:EE:FF');
+      expect(startMock).toHaveBeenCalledTimes(1);
+
+      startMock.mockResolvedValueOnce(undefined);
+      page.inputQiyiMac({ detail: { value: 'ca-fe-12-ab-cd-ef' } });
+      page.submitQiyiMac();
+      await vi.waitFor(() => expect(startMock).toHaveBeenLastCalledWith(
+        'relay-token-123',
+        'qiyi-timer',
+        undefined,
+        expect.objectContaining({ mac: 'CA:FE:12:AB:CD:EF' }),
+      ));
+      expect(page.data.showMacInput).toBe(false);
+
+      // Stackmat errors are formatted with nativeStackmatError rather than raw error code.
+      startMock.mockRejectedValueOnce(new Error('RECORDER_STILL_STOPPING'));
+      page.connect({ currentTarget: { dataset: { kind: 'stackmat-mic' } } });
+      await vi.waitFor(() => expect(page.data.error).toMatch(/麦克风|microphone|正在停止|stopping/i));
+      expect(page.data.error).not.toBe('RECORDER_STILL_STOPPING');
+    } finally {
+      vi.doUnmock('../src/lib/auth');
+      vi.doUnmock('../src/lib/appearance');
+      vi.doUnmock('../src/lib/share');
+      vi.doUnmock('../src/lib/external-timer/session');
+      vi.unstubAllGlobals();
+    }
+  });
 });

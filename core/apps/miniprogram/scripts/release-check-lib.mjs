@@ -65,7 +65,16 @@ const sensitiveCapabilities = [
   ),
   sensitiveWxCapability(
     '文件、图片或媒体',
-    'chooseImage|chooseMedia|chooseVideo|chooseMessageFile|saveImageToPhotosAlbum|saveVideoToPhotosAlbum',
+    'chooseVideo|chooseMessageFile|saveImageToPhotosAlbum|saveVideoToPhotosAlbum',
+  ),
+  sensitiveWxCapability(
+    '文件、图片或媒体',
+    'chooseImage|chooseMedia',
+    null,
+    {
+      sourcePaths: ['src/lib/native-wallpaper.ts'],
+      uploadPaths: ['pages/account/index.js', 'pages/account-detail/index.js'],
+    },
   ),
   sensitiveWxCapability('录音', 'startRecord|getRecorderManager', null, { sourcePaths: ['src/lib/external-timer/stackmat.ts'], uploadPaths: ['pages/external-timer/index.js'] }),
   sensitiveWxCapability(
@@ -211,6 +220,11 @@ export const REQUIRED_RELEASE_CONFIRMATIONS = [
     key: 'privacyReviewed',
     env: 'WECHAT_MINI_PRIVACY_REVIEWED',
     failure: '后台用户隐私保护指引尚未确认与实际能力一致；复核并提交后，上传时设置 WECHAT_MINI_PRIVACY_REVIEWED=1。',
+  },
+  {
+    key: 'wallpaperAlbumReviewed',
+    env: 'WECHAT_MINI_WALLPAPER_ALBUM_REVIEWED',
+    failure: '自定义背景相册选图尚未确认在微信后台用户隐私保护指引中声明相册/选图用途及完成真机回归；完成后才能设置 WECHAT_MINI_WALLPAPER_ALBUM_REVIEWED=1。',
   },
   {
     key: 'phoneAuthorizationReviewed',

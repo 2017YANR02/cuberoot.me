@@ -8,6 +8,9 @@ import { resolveWorkspacePath } from '../../../scripts/resolve-workspace-path.mj
 
 import { BUILD_ASSETS } from '../scripts/build-assets.mjs';
 import {
+  collectDouyinSensitiveApiAudit,
+} from '../scripts/douyin-audit-lib.mjs';
+import {
   BUILD_STATE_VERSION,
   collectBuildInputFiles,
 } from '../scripts/build-state.mjs';
@@ -286,6 +289,7 @@ describe('mini program release check', () => {
       basicInfoApproved: true,
       filingCompleted: false,
       privacyReviewed: true,
+      wallpaperAlbumReviewed: false,
       phoneAuthorizationReviewed: false,
       iosRealDeviceTested: true,
       androidRealDeviceTested: false,
@@ -300,11 +304,13 @@ describe('mini program release check', () => {
       releaseConfirmations: {
         ...validInput.releaseConfirmations,
         filingCompleted: false,
+        wallpaperAlbumReviewed: false,
         androidRealDeviceTested: false,
         gan16UiTested: false,
       },
     })).toEqual(expect.arrayContaining([
       '小程序备案尚未确认完成；备案状态完成后，上传时设置 WECHAT_MINI_FILING_COMPLETED=1。',
+      '自定义背景相册选图尚未确认在微信后台用户隐私保护指引中声明相册/选图用途及完成真机回归；完成后才能设置 WECHAT_MINI_WALLPAPER_ALBUM_REVIEWED=1。',
       '本次候选版本尚未确认完成 Android 真机回归；回归通过后，上传时设置 WECHAT_MINI_ANDROID_REAL_DEVICE_TESTED=1。',
       'GAN 16 ui 尚未完成 Android 真机连接、转动同步、电量和断线重连回归；通过后，上传时设置 WECHAT_MINI_GAN16UI_TESTED=1。',
     ]));
@@ -742,6 +748,75 @@ describe('mini program release check', () => {
 
     expect(failures).toEqual([
       'src/pages/device/index.ts、pages/device/index.js 使用了蓝牙能力；先更新隐私政策、后台用户隐私保护指引和本检查器的复核边界。',
+    ]);
+  });
+
+  it('narrowly allows album photo picking only for native wallpaper and still blocks video/other pages', () => {
+    expect(collectReleaseFailures({
+      ...validInput,
+      sourceFiles: [
+        { path: 'src/lib/native-wallpaper.ts', source: 'wx.chooseMedia({});wx.chooseImage({});' },
+      ],
+      uploadFiles: [
+        { path: 'pages/account/index.js', source: 'const api=wx;api.chooseMedia({});api.chooseImage({});' },
+        { path: 'pages/account-detail/index.js', source: 'const api=wx;api.chooseMedia({});' },
+      ],
+    })).toEqual([]);
+
+    expect(collectReleaseFailures({
+      ...validInput,
+      sourceFiles: [
+        { path: 'src/lib/native-wallpaper.ts', source: 'wx.chooseVideo({});' },
+      ],
+      uploadFiles: [
+        { path: 'pages/timer/index.js', source: 'const api=wx;api.chooseImage({});' },
+      ],
+    })).toEqual([
+      'src/lib/native-wallpaper.ts 使用了文件、图片或媒体能力；先更新隐私政策、后台用户隐私保护指引和本检查器的复核边界。',
+      'pages/timer/index.js 使用了文件、图片或媒体能力；先更新隐私政策、后台用户隐私保护指引和本检查器的复核边界。',
+    ]);
+  });
+
+  it('audits Douyin sensitive APIs and reports declared album picking while blocking undeclared APIs', () => {
+    const allowed = collectDouyinSensitiveApiAudit({
+      sourceFiles: [
+        { path: 'src/lib/native-wallpaper.ts', source: 'wx.chooseImage({});wx.chooseMedia({});' },
+      ],
+      uploadFiles: [
+        { path: 'shared/chunk-WALL.js', source: 'const api=tt;api.chooseImage({});api.chooseMedia({});' },
+      ],
+      buildState: {
+        sourceFingerprint: 'src-fp',
+        outputFingerprint: 'out-fp',
+        bundleInputs: { 'shared/chunk-WALL.js': ['src/lib/native-wallpaper.ts'] },
+      },
+      currentSourceFingerprint: 'src-fp',
+      currentOutputFingerprint: 'out-fp',
+    });
+    expect(allowed.failures).toEqual([]);
+    expect(allowed.declared).toEqual([
+      expect.objectContaining({ label: '相册选图', paths: ['shared/chunk-WALL.js'] }),
+    ]);
+
+    const blocked = collectDouyinSensitiveApiAudit({
+      sourceFiles: [
+        { path: 'src/pages/records/index.ts', source: 'tt.chooseMedia({});' },
+      ],
+      uploadFiles: [
+        { path: 'pages/players/index.js', source: 'const api=tt;api.chooseImage({});api.getRecorderManager();' },
+        { path: 'shared/chunk-UNVERIFIED.js', source: 'const api=tt;api.chooseMedia({});' },
+      ],
+      buildState: {
+        sourceFingerprint: 'src-fp',
+        outputFingerprint: 'out-fp',
+        bundleInputs: { 'shared/chunk-UNVERIFIED.js': ['src/pages/records/index.ts'] },
+      },
+      currentSourceFingerprint: 'src-fp',
+      currentOutputFingerprint: 'out-fp',
+    });
+    expect(blocked.failures).toEqual([
+      'pages/players/index.js、shared/chunk-UNVERIFIED.js 使用了未在抖音查询版白名单登记的相册选图能力',
+      'pages/players/index.js 使用了未在抖音查询版白名单登记的录音能力',
     ]);
   });
 });

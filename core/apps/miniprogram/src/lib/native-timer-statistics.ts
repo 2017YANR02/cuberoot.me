@@ -1,14 +1,16 @@
 import { rollingStatBest, rollingStatCurrent, type RollingStatKey } from '@cuberoot/shared/timer/rolling-stats';
 import {
-  bestMbldSolve, bestSingle, buildTimerHistogramBuckets, eventDefaultFormat, formatEventMs, formatMs,
-  formatMbldResult, formatSolveResult, pbSingleIndex, sdOfBestAoN, sdOfLastN, subXBreakdown,
-  summarize, timerStatsCfopCases, timerStatsScatterSeries,
+  averageOfN, bestAverageOfN, bestBestOfN, bestMbldSolve, bestMeanOfN, bestOfN, bestSingle, bpa,
+  buildTimerHistogramBuckets, coefficientOfVariation, eventDefaultFormat, formatEventMs, formatMs,
+  formatMbldResult, formatPct, formatSolveResult, meanOfAll, meanOfN, pbSingleIndex, sdOfBestAoN, sdOfLastN,
+  stdDev, subXBreakdown, timerStatsCfopCases, timerStatsScatterSeries, worstSingle, wpa, type StatsSummary,
 } from '@cuberoot/shared/timer/stats';
 import {
   TIMER_STATS_DATE_RANGES, filterSolvesByStatsDateRange, longestSolveDayStreak, timerStatsDaily,
   timerStatsPeriodPairs, timerStatsPracticeTimes, type TimerBucketStats, type TimerStatsDateRange,
 } from '@cuberoot/shared/timer/stats-buckets';
 import { effectiveMs, eventInfo, type EventId, type Solve } from '@cuberoot/shared/timer/types';
+import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { getMiniProgramLocale, tr, type MiniProgramLocale } from './i18n';
 
 const tabs = {
@@ -50,17 +52,54 @@ function periodRows(solves: Solve[], format: (ms: number | null) => string, now:
   }));
 }
 
-function overview(solves: Solve[], event: EventId, name: string, now: Date, language: MiniProgramLocale) {
+type Precision = 0 | 1 | 2 | 3;
+
+function summarizeWithPrecision(solves: Solve[], event: EventId, precision: Precision): StatsSummary {
+  const f = (value: number | null) => formatEventMs(event, value, precision);
+  const bestMbld = event === '333mbld' ? bestMbldSolve(solves) : null;
+  const sd = stdDev(solves);
+  return {
+    count: solves.length,
+    solved: solves.reduce((n, s) => n + (s.penalty === 'DNF' || s.penalty === 'DNS' ? 0 : 1), 0),
+    best: event === '333mbld'
+      ? (bestMbld === null ? 'DNF' : formatMbldResult(bestMbld))
+      : f(bestSingle(solves, event)),
+    worst: f(worstSingle(solves)),
+    mean: f(meanOfAll(solves)),
+    ao5: f(averageOfN(solves, 5)),
+    ao12: f(averageOfN(solves, 12)),
+    ao50: f(averageOfN(solves, 50)),
+    ao100: f(averageOfN(solves, 100)),
+    ao1000: f(averageOfN(solves, 1000)),
+    mo3: f(meanOfN(solves, 3)),
+    bo3: f(bestOfN(solves, 3)),
+    bestAo5: f(bestAverageOfN(solves, 5)),
+    bestAo12: f(bestAverageOfN(solves, 12)),
+    bestAo50: f(bestAverageOfN(solves, 50)),
+    bestAo100: f(bestAverageOfN(solves, 100)),
+    bestAo1000: f(bestAverageOfN(solves, 1000)),
+    bestMo3: f(bestMeanOfN(solves, 3)),
+    bestBo3: f(bestBestOfN(solves, 3)),
+    sd: sd === null ? '—' : f(Math.round(sd)),
+    cv: formatPct(coefficientOfVariation(solves)),
+    bpa5: f(bpa(solves, 5)),
+    wpa5: f(wpa(solves, 5)),
+    bpa12: f(bpa(solves, 12)),
+    wpa12: f(wpa(solves, 12)),
+  };
+}
+
+function overview(solves: Solve[], event: EventId, name: string, now: Date, language: MiniProgramLocale, precision: Precision) {
   const t = (copy: { en: string; zh: string }) => tr(copy, language);
-  const f = (value: number | null) => formatEventMs(event, value);
-  const summary = summarize(solves, event);
+  const f = (value: number | null) => formatEventMs(event, value, precision);
+  const summary = summarizeWithPrecision(solves, event, precision);
   const best = bestSingle(solves, event);
   const pbIndex = pbSingleIndex(solves, event);
   const pbSolve = solves[pbIndex];
-  const pb = pbSolve ? { result: formatSolveResult(pbSolve), date: new Date(pbSolve.ts).toLocaleDateString(), scramble: pbSolve.scramble } : null;
+  const pb = pbSolve ? { result: formatSolveResult(pbSolve, precision), date: toLocalIsoDate(new Date(pbSolve.ts)), scramble: pbSolve.scramble } : null;
   const last = solves.at(-1);
   const bestMbld = event === '333mbld' ? bestMbldSolve(solves) : null;
-  const rows = [{ key: 'time', label: t({ en: 'time', zh: '单次' }), current: last ? formatSolveResult(last) : '-',
+  const rows = [{ key: 'time', label: t({ en: 'time', zh: '单次' }), current: last ? formatSolveResult(last, precision) : '-',
     best: event === '333mbld' ? bestMbld ? formatMbldResult(bestMbld) : '—' : f(best) }];
   if (event !== '333mbld') for (const key of summaryColumns) rows.push({
     key, label: key, current: f(rollingStatCurrent(solves, key)), best: f(rollingStatBest(solves, key)),
@@ -96,8 +135,8 @@ function overview(solves: Solve[], event: EventId, name: string, now: Date, lang
   return { rows, metrics, summary, pb, reportText: parts.join('\n\n') };
 }
 
-function daily(solves: Solve[], event: EventId, now: Date, total: boolean, offset: number, language: MiniProgramLocale) {
-  const f = (value: number | null) => formatEventMs(event, value);
+function daily(solves: Solve[], event: EventId, now: Date, total: boolean, offset: number, language: MiniProgramLocale, precision: Precision) {
+  const f = (value: number | null) => formatEventMs(event, value, precision);
   const view = timerStatsDaily(solves, event, total, offset);
   const { current: c, previous: p } = view;
   const row = (key: string, copy: { en: string; zh: string }, value: number | null, previous: number | null,
@@ -129,15 +168,16 @@ function percent(value: number, min: number, max: number): number {
   return max === min ? 50 : Math.max(0, Math.min(100, (value - min) * 100 / (max - min)));
 }
 
-function charts(solves: Solve[], event: EventId, language: MiniProgramLocale) {
+function charts(solves: Solve[], event: EventId, language: MiniProgramLocale, precision: Precision) {
   const t = (copy: { en: string; zh: string }) => tr(copy, language);
+  const f = (value: number | null) => formatEventMs(event, value, event === '333mbld' ? 0 : precision);
   const series = timerStatsScatterSeries(solves);
   const n = series.points.length;
   const y = (value: number) => 100 - percent(value, series.min ?? 0, series.max ?? 1);
   const points = series.points.map(({ solve, index, value, ao12 }) => ({
     index, id: solve.id, x: percent(index, 1, n), y: value === null ? 0 : y(value),
     ao12Y: ao12 === null ? null : y(ao12), ao12, isDnf: value === null, isPlus2: solve.penalty === '+2',
-    label: `#${index} ${formatSolveResult(solve)}`,
+    label: `#${index} ${formatSolveResult(solve, precision)}`,
   }));
   const trend = points.flatMap((point, index) => {
     const previous = points[index - 1];
@@ -158,27 +198,27 @@ function charts(solves: Solve[], event: EventId, language: MiniProgramLocale) {
     const pad = lo === hi ? Math.max(lo * .10, 100) : (hi - lo) * .15;
     const min = Math.max(0, lo - pad), max = hi + pad;
     return {
-      axis: { count: highest, min: formatMs(min), max: formatMs(max) },
+      axis: { count: highest, min: f(min), max: f(max) },
       bars: rows.map(row => ({ ...row, label: label(row.index), height: row.count / highest * 100,
         medianY: row.median === null ? null : 100 - percent(row.median, min, max),
-        medianText: row.median === null ? '—' : formatMs(row.median) })),
+        medianText: row.median === null ? '—' : f(row.median) })),
     };
   };
   return {
     scatter: {
       visible: n >= 2 && series.min !== null, title: t({ en: `Per-solve scatter (last ${n})`, zh: `单次散点（最近 ${n} 次）` }),
-      empty: t({ en: 'Need 2+ solves', zh: '至少 2 次成绩' }), min: formatMs(series.min), max: formatMs(series.max),
-      mid: series.min !== null && series.max !== null ? formatMs((series.min + series.max) / 2) : '',
-      best: series.best === null ? null : { value: series.best, label: formatMs(series.best), y: y(series.best) },
+      empty: t({ en: 'Need 2+ solves', zh: '至少 2 次成绩' }), min: f(series.min), max: f(series.max),
+      mid: series.min !== null && series.max !== null ? f((series.min + series.max) / 2) : '',
+      best: series.best === null ? null : { value: series.best, label: f(series.best), y: y(series.best) },
       points, trend, plotHeight, attempts: [1, Math.ceil(n / 2), n],
     },
     distribution: {
       title: t({ en: 'Time distribution', zh: '成绩分布' }),
       empty: t({ en: 'Need 5+ solves to chart distribution', zh: '至少 5 次成绩才显示分布' }),
-      min: bins.length ? formatMs(bins[0].lo) : '', max: bins.length ? formatMs(bins[bins.length - 1].hi) : '',
-      mid: bins.length ? formatMs((bins[0].lo + bins[bins.length - 1].hi) / 2) : '', peak,
+      min: bins.length ? f(bins[0].lo) : '', max: bins.length ? f(bins[bins.length - 1].hi) : '',
+      mid: bins.length ? f((bins[0].lo + bins[bins.length - 1].hi) / 2) : '', peak,
       bins: bins.map((bin, index) => ({ ...bin, index, height: bin.count / peak * 100,
-        label: `${formatMs(bin.lo)} – ${formatMs(bin.hi)}: ${bin.count}` })),
+        label: `${f(bin.lo)} – ${f(bin.hi)}: ${bin.count}` })),
     },
     practiceTimes: when.count >= 10 ? {
       title: t({ zh: '什么时候手感最好？', en: 'When are you fastest?' }),
@@ -190,11 +230,11 @@ function charts(solves: Solve[], event: EventId, language: MiniProgramLocale) {
   };
 }
 
-function cases(solves: Solve[], event: EventId, showAll: NativeTimerStatisticsOptions['showAllCases'], language: MiniProgramLocale) {
+function cases(solves: Solve[], event: EventId, showAll: NativeTimerStatisticsOptions['showAllCases'], language: MiniProgramLocale, precision: Precision) {
   const group = (stage: 'oll' | 'pll') => {
     const rows = timerStatsCfopCases(solves, stage);
     const display = (value: typeof rows[number]) => ({ id: value.id, count: value.count,
-      avg: formatMs(value.avg), best: formatMs(value.best), worst: formatMs(value.worst) });
+      avg: formatMs(value.avg, precision), best: formatMs(value.best, precision), worst: formatMs(value.worst, precision) });
     const slowest = rows.filter(row => row.count >= 3).sort((a, b) => b.avg - a.avg).slice(0, 3).map(display);
     const expanded = showAll?.[stage] ?? false;
     const remaining = Math.max(0, rows.length - 20);
@@ -219,12 +259,13 @@ export interface NativeTimerStatisticsOptions {
   showAllCases?: Partial<Record<'oll' | 'pll', boolean>>;
   now?: number;
   language?: MiniProgramLocale;
+  precision?: Precision;
 }
 
 /** Filter once and prepare only the visible sections. */
 export function nativeTimerStatistics(rawSolves: readonly Solve[], event: EventId, options: NativeTimerStatisticsOptions = {}) {
   const { tab = 'overview', wide = false, range = 'all', total = false, dayOffset = 0, showAllCases,
-    language = getMiniProgramLocale(), now = Date.now() } = options;
+    language = getMiniProgramLocale(), now = Date.now(), precision = 2 } = options;
   const solves = filterSolvesByStatsDateRange(rawSolves, range, now);
   const info = eventInfo(event);
   const name = language === 'zh' ? info.nameZh : info.nameEn;
@@ -251,9 +292,9 @@ export function nativeTimerStatistics(rawSolves: readonly Solve[], event: EventI
       slowest: t({ en: 'Top 3 slowest (drill candidates):', zh: '最慢 Top 3（建议刷）：' }),
       hideCases: t({ en: 'Collapse', zh: '收起' }), noThresholds: t({ en: 'No threshold breakdown yet', zh: '暂无阈值分布' }),
     },
-    overview: wide || tab === 'overview' ? overview(solves, event, name, new Date(now), language) : null,
-    daily: wide || tab === 'daily' ? daily(solves, event, new Date(now), total, dayOffset, language) : null,
-    charts: wide || tab === 'charts' ? charts(solves, event, language) : null,
-    cases: wide || tab === 'cases' ? cases(solves, event, showAllCases, language) : null,
+    overview: wide || tab === 'overview' ? overview(solves, event, name, new Date(now), language, precision) : null,
+    daily: wide || tab === 'daily' ? daily(solves, event, new Date(now), total, dayOffset, language, precision) : null,
+    charts: wide || tab === 'charts' ? charts(solves, event, language, precision) : null,
+    cases: wide || tab === 'cases' ? cases(solves, event, showAllCases, language, precision) : null,
   };
 }

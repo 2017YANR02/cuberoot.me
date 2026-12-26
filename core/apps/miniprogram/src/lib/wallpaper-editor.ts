@@ -1,5 +1,5 @@
 import { wallpaperCenter, wallpaperDefaults } from '@cuberoot/shared/appearance';
-import { adjustPicture, choosePicture, deletePicture, gallery, pictureView, savePicture, touchPoint, type Picture } from './native-wallpaper';
+import { adjustPicture, choosePicture, deletePicture, gallery, pictureView, savePicture, screenViewport, touchPoint, type Picture, type Viewport } from './native-wallpaper';
 import { miniProgramApi } from './platform';
 import { tr } from './i18n';
 
@@ -24,8 +24,18 @@ type Context = {
   refreshLocale(): void;
 };
 const touches = new WeakMap<Context, ReturnType<typeof touchPoint>>();
-function render(page: Context, draft: Draft) {
-  const view = pictureView(draft.photo, draft.scheme, draft.rotated);
+const screens = new WeakMap<Context, Viewport>();
+function cachedScreen(page: Context, refresh = false): Viewport {
+  if (!refresh) {
+    const existing = screens.get(page);
+    if (existing) return existing;
+  }
+  const current = screenViewport();
+  screens.set(page, current);
+  return current;
+}
+function render(page: Context, draft: Draft, screen = cachedScreen(page)) {
+  const view = pictureView(draft.photo, draft.scheme, draft.rotated, screen);
   page.setData({ wallEditor: { ...draft, view } });
 }
 export function createWallpaperMethods(host: {
@@ -35,6 +45,7 @@ export function createWallpaperMethods(host: {
 }) {
   function close(page: Context) {
     touches.delete(page);
+    screens.delete(page);
     page.setData({ wallEditor: null });
     host.refresh();
   }
@@ -51,13 +62,13 @@ export function createWallpaperMethods(host: {
   return {
     addPicture(this: Context) {
       if (this.data.isTimelineEntry || this.data.accountSection !== 'settings') return;
-      choosePicture(photo => render(this, { photo, scheme: host.scheme(), both: false, preview: false, rotated: false, saved: false }), error);
+      choosePicture(photo => render(this, { photo, scheme: host.scheme(), both: false, preview: false, rotated: false, saved: false }, cachedScreen(this, true)), error);
     },
     selectPicture(this: Context, e: WechatMiniprogram.TouchEvent) {
       const photo = gallery().items.find(item => item.id === e.currentTarget.dataset.id);
       if (!photo || this.data.accountSection !== 'settings' || this.data.isTimelineEntry) return;
       const draft = { photo, scheme: host.scheme(), both: false, rotated: false, preview: false, saved: true };
-      if (e.currentTarget.dataset.edit) render(this, draft);
+      if (e.currentTarget.dataset.edit) render(this, draft, cachedScreen(this, true));
       else commit(this, draft);
     },
     changePicture(this: Context, e: WechatMiniprogram.CustomEvent<{ value: number }>) {
@@ -67,17 +78,19 @@ export function createWallpaperMethods(host: {
       const field = e.currentTarget.dataset.field;
       const value = Number(e.detail.value);
       if (!Number.isFinite(value)) return;
-      render(this, { ...draft, photo: field === 'zoom' ? adjustPicture(photo, scheme, rotated, undefined, undefined, value / 100)
-        : { ...photo, [scheme]: { ...photo[scheme], [field]: value } } });
+      const screen = cachedScreen(this);
+      render(this, { ...draft, photo: field === 'zoom' ? adjustPicture(photo, scheme, rotated, undefined, undefined, value / 100, screen)
+        : { ...photo, [scheme]: { ...photo[scheme], [field]: value } } }, screen);
     },
     dragPicture(this: Context, e: WechatMiniprogram.TouchEvent) {
       const draft = this.data.wallEditor;
       if (!draft || !e.touches.length) { touches.delete(this); return; }
-      const next = touchPoint(e.touches, draft.rotated);
+      const screen = cachedScreen(this, e.type === 'touchstart');
+      const next = touchPoint(e.touches, draft.rotated, screen);
       const last = touches.get(this);
       touches.set(this, next);
       if (e.type === 'touchmove' && last) render(this, { ...draft,
-        photo: adjustPicture(draft.photo, draft.scheme, draft.rotated, last, next) });
+        photo: adjustPicture(draft.photo, draft.scheme, draft.rotated, last, next, undefined, screen) }, screen);
     },
     pictureAction(this: Context, e: WechatMiniprogram.TouchEvent) {
       const draft = this.data.wallEditor;
@@ -92,7 +105,7 @@ export function createWallpaperMethods(host: {
           [scheme]: { ...photo[scheme], ...wallpaperDefaults, [view.orientation]: wallpaperCenter } } }); break;
         case 'preview':
           if (draft.preview) host.refresh();
-          else this.setData({ nativeWallpaper: pictureView(photo, scheme) });
+          else this.setData({ nativeWallpaper: pictureView(photo, scheme, false, cachedScreen(this)) });
           render(this, { ...draft, preview: !draft.preview }); break;
         case 'delete':
           miniProgramApi().showModal({ title: tr({ zh: '从本机删除这张背景图片？', en: 'Delete this background?' }),
@@ -104,7 +117,7 @@ export function createWallpaperMethods(host: {
     },
     onResize(this: Context) {
       const draft = this.data.wallEditor;
-      if (draft) render(this, draft);
+      if (draft) render(this, draft, cachedScreen(this, true));
     },
   };
 }

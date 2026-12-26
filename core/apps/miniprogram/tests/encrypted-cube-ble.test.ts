@@ -191,6 +191,34 @@ describe('encrypted smart-cube mini program transport', () => {
     await cube.disconnect(); await lost;
   });
 
+  it('enables MoYu32 gyroscope during initial handshake and disables it on disconnect', async () => {
+    const cipher = createMoyu32Cipher(Uint8Array.from([1, 2, 3, 4, 5, 6]));
+    const commands: number[][] = [];
+    const rig = createApi({
+      serviceUuid: MOYU32_SERVICE_UUID,
+      notifyCharacteristicUuid: MOYU32_NOTIFY_CHARACTERISTIC_UUID,
+      writeCharacteristicUuid: MOYU32_WRITE_CHARACTERISTIC_UUID,
+      onWrite(write, emit) {
+        const request = cipher.decrypt(write.value);
+        commands.push(Array.from(request.subarray(0, 3)));
+        if (request[0] === 0xa3) emit(cipher.encrypt(solvedMoyu32StateFrame(0)));
+      },
+    });
+    const cube = await connectMoyu32({
+      api: rig.api,
+      device: {
+        deviceId: 'ios-device-uuid',
+        name: 'WCU_MY32_1234',
+        advertisData: Uint8Array.from([0, 1, 6, 5, 4, 3, 2, 1]).buffer,
+      },
+      onGyro: vi.fn(),
+    });
+    expect(commands).toContainEqual([0xac, 0x00, 0x01]);
+    commands.length = 0;
+    await cube.disconnect();
+    expect(commands).toContainEqual([0xac, 0x00, 0x00]);
+  });
+
   it('calibrates QiYi on a retained adapter and retains newer moves after SYNC', async () => {
     const cipher = createQiyiCipher(); let resets = 0; const moves: string[] = []; const states: string[] = [];
     const rig = createApi({ serviceUuid: QIYI_SERVICE_UUID,

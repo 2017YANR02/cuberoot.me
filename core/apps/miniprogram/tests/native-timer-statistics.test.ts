@@ -92,3 +92,39 @@ it('shares threshold bins and counts only recorded finite OLL or PLL observation
   expect(result.cfop[1].rows).toHaveLength(0);
   expect(nativeTimerStatistics([], '222', { tab: 'cases', language: 'zh', now }).cases?.cfop).toEqual([]);
 });
+
+it('honors 3-decimal precision throughout statistics and formats PB date in ISO yyyy-mm-dd', () => {
+  const solves = [
+    solve(0, { timeMs: 9123, scramble: 'R U' }),
+    solve(1, { timeMs: 10456 }),
+    solve(2, { timeMs: 11789 }),
+    solve(3, { timeMs: 12345 }),
+    solve(4, { timeMs: 13678 }),
+  ];
+  const result = nativeTimerStatistics(solves, '333', { wide: true, precision: 3, language: 'en', now });
+  expect(result.overview?.rows[0]).toMatchObject({ current: '13.678', best: '9.123' });
+  expect(result.overview?.pb).toMatchObject({ result: '9.123', date: '2026-11-18' });
+  expect(result.daily?.periods[0].current.best).toBe('9.123');
+  expect(result.charts?.scatter.best?.label).toBe('9.123');
+  expect(result.charts?.scatter.max).toMatch(/^\d+\.\d{3}$/);
+  expect(result.charts?.distribution.min).toMatch(/^\d+\.\d{3}$/);
+});
+
+it('formats FMC and MBLD chart axes and labels with event-aware formatting', () => {
+  const fmcSolves = [65, 68, 70, 71, 73].map((moves, index) => solve(index, { event: '333fm', timeMs: moves * 1000 }));
+  const fmcCharts = nativeTimerStatistics(fmcSolves, '333fm', { tab: 'charts', precision: 2, language: 'en', now }).charts!;
+  expect(fmcCharts.scatter.best?.label).toBe('65');
+  expect(fmcCharts.scatter.max).not.toContain(':');
+  expect(fmcCharts.scatter.points[0].label).toBe('#1 65');
+
+  const mbldSolves = [
+    solve(0, { event: '333mbld', timeMs: 1_800_000, mbld: { solved: 3, attempted: 4 } }),
+    solve(1, { event: '333mbld', timeMs: 2_400_000, mbld: { solved: 5, attempted: 6 } }),
+    solve(2, { event: '333mbld', timeMs: 2_100_000, mbld: { solved: 4, attempted: 4 } }),
+    solve(3, { event: '333mbld', timeMs: 2_500_000, mbld: { solved: 6, attempted: 7 } }),
+    solve(4, { event: '333mbld', timeMs: 1_500_000, mbld: { solved: 2, attempted: 2 } }),
+  ];
+  const mbldCharts = nativeTimerStatistics(mbldSolves, '333mbld', { tab: 'charts', precision: 3, language: 'en', now }).charts!;
+  expect(mbldCharts.scatter.points[0].label).toContain('3/4');
+  expect(mbldCharts.scatter.max).not.toMatch(/^\d+:\d{2}\.\d{3}$/);
+});

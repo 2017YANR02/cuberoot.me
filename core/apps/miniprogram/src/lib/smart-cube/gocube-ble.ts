@@ -112,7 +112,7 @@ async function findGoCube(
     offAbort = signal?.onAbort(() => finish(new BleOperationAbortedError())) ?? offAbort;
     if (settled) return;
     timer = setTimeout(() => {
-      finish(new GoCubeBleError('device-not-found', tr({ en: 'No GoCube or Rubik’s Connected found', zh: '未发现 GoCube 或 Rubik’s Connected' })));
+      finish(new GoCubeBleError('device-not-found', tr({ en: "No GoCube or Rubik's Connected found", zh: "未发现 GoCube 或 Rubik's Connected" })));
     }, timeoutMs);
 
     const stopDiscovery = (): Promise<unknown> => invokeBleCleanupForLease(

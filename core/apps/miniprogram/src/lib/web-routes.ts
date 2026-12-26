@@ -73,25 +73,27 @@ function toolActionLabel(entry: SiteDirectoryEntry, action: WebToolAction): stri
   return tr({ en: 'Open website page', zh: '打开网站页面' });
 }
 
-const DIRECTORY_TOOL_GROUPS: WebToolGroup[] = SITE_DIRECTORY_GROUPS.map((group) => ({
-  id: group.id,
-  eyebrow: tr(group.eyebrow),
-  title: tr(group.title),
-  description: tr(group.sub),
-  tools: group.entries.filter(entry => !isDouyinMiniProgram() || douyinContentAvailable(entry.href)).map((entry) => {
-    const action = toolAction(entry);
-    return {
-      action,
-      actionLabel: toolActionLabel(entry, action),
-      disabled: action === 'disabled',
-      href: entry.href,
-      id: entry.id,
-      key: directoryRouteKey(entry),
-      title: tr(SITE_DIRECTORY_TEXTS[entry.nameKey]),
-      titleEn: SITE_DIRECTORY_TEXTS[entry.nameKey].en,
-    };
-  }),
-}));
+function createDirectoryToolGroups(): WebToolGroup[] {
+  return SITE_DIRECTORY_GROUPS.map((group) => ({
+    id: group.id,
+    eyebrow: tr(group.eyebrow),
+    title: tr(group.title),
+    description: tr(group.sub),
+    tools: group.entries.filter(entry => !isDouyinMiniProgram() || douyinContentAvailable(entry.href)).map((entry) => {
+      const action = toolAction(entry);
+      return {
+        action,
+        actionLabel: toolActionLabel(entry, action),
+        disabled: action === 'disabled',
+        href: entry.href,
+        id: entry.id,
+        key: directoryRouteKey(entry),
+        title: tr(SITE_DIRECTORY_TEXTS[entry.nameKey]),
+        titleEn: SITE_DIRECTORY_TEXTS[entry.nameKey].en,
+      };
+    }),
+  }));
+}
 
 function createWebRoutes(): Record<WebRouteKey, WebRouteDefinition> {
   const discoveryRoutes = {} as Record<DiscoveryRouteKey, WebRouteDefinition>;
@@ -232,15 +234,13 @@ function createWebRoutes(): Record<WebRouteKey, WebRouteDefinition> {
 
 export const WEB_ROUTES = createWebRoutes();
 
-const DIRECTORY_TOOLS = DIRECTORY_TOOL_GROUPS.flatMap((group) => group.tools);
-
 export function listWebTools(): WebToolLink[] {
-  return [...DIRECTORY_TOOLS];
+  return createDirectoryToolGroups().flatMap((group) => group.tools);
 }
 
 export function listWebToolGroups(query = ''): WebToolGroup[] {
   const normalizedQuery = query.trim().toLocaleLowerCase();
-  return DIRECTORY_TOOL_GROUPS
+  return createDirectoryToolGroups()
     .map((group) => ({
       ...group,
       tools: normalizedQuery
@@ -254,7 +254,7 @@ export function listWebToolGroups(query = ''): WebToolGroup[] {
 
 export function resolveWebTool(id: unknown): WebToolLink | null {
   if (typeof id !== 'string') return null;
-  return DIRECTORY_TOOLS.find((tool) => tool.id === id) ?? null;
+  return listWebTools().find((tool) => tool.id === id) ?? null;
 }
 
 export function resolveToolsPageShare(): WebRouteShare {

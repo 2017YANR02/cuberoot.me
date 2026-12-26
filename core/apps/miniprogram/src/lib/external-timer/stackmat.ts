@@ -12,7 +12,7 @@ type DouyinRecorderStart = (options: Omit<WechatMiniprogram.RecorderManagerStart
 export function nativeStackmatError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   if (message === 'mic-not-supported') return tr({ en: 'Microphone capture is unavailable here.', zh: '当前环境无法使用麦克风' });
-  if (/not declared in the privacy agreement/i.test(message)) return tr({ en: 'Microphone use has yet to be declared in this mini program’s privacy agreement.', zh: '小程序还未在隐私协议中声明麦克风用途' });
+  if (/not declared in the privacy agreement/i.test(message)) return tr({ en: "Microphone use has yet to be declared in this mini program's privacy agreement.", zh: '小程序还未在隐私协议中声明麦克风用途' });
   if (/permission|auth(?:orize)? (?:deny|denied)|not authorized/i.test(message)) return tr({
     en: 'Microphone access was denied. Allow it in system or mini program permissions and retry.',
     zh: '麦克风权限被拒绝。请在系统或小程序权限设置中允许后重试。',
@@ -75,12 +75,17 @@ export function createStackmatPcmReceiver(
 let recorderInstance: WechatMiniprogram.RecorderManager | undefined;
 let recorderStopping: Promise<void> | undefined;
 let finishStopping: (() => void) | undefined;
+let recorderStopTimer: ReturnType<typeof setTimeout> | undefined;
 let recorderCallbacks: { start(): void; stop(interrupted: boolean, duration?: number): void; error(error: { errMsg: string }): void; frame(result: { frameBuffer: ArrayBuffer }): void } | undefined;
+const RECORDER_STOP_TIMEOUT_MS = 2_000;
 function getRecorder() {
   if (!recorderInstance) {
     const recorder = miniProgramApi().getRecorderManager?.();
     if (!recorder || typeof recorder.onFrameRecorded !== 'function') throw new Error('mic-not-supported');
-    recorder.onStart(() => recorderCallbacks?.start());
+    recorder.onStart(() => {
+      if (recorderCallbacks) recorderCallbacks.start();
+      else { try { recorder.stop(); } catch { /* Ignore orphan stop failures. */ } }
+    });
     recorder.onStop(result => { const stop = recorderCallbacks?.stop; clearRecorderOwner(); stop?.(false, result?.duration); });
     recorder.onError(error => { const onError = recorderCallbacks?.error; clearRecorderOwner(); onError?.(error); });
     recorder.onPause(() => recorderCallbacks?.stop(true));
@@ -92,10 +97,13 @@ function getRecorder() {
 }
 
 function clearRecorderOwner() {
+  clearTimeout(recorderStopTimer);
+  recorderStopTimer = undefined;
   recorderCallbacks = undefined;
-  finishStopping?.();
+  const finish = finishStopping;
   finishStopping = undefined;
   recorderStopping = undefined;
+  finish?.();
 }
 
 export async function connectNativeStackmat(options: {
@@ -107,7 +115,7 @@ export async function connectNativeStackmat(options: {
   const douyin = isDouyinMiniProgram();
   if (recorderStopping) {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    try { await Promise.race([recorderStopping, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('RECORDER_STILL_STOPPING')), 2000); })]); }
+    try { await Promise.race([recorderStopping, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('RECORDER_STILL_STOPPING')), RECORDER_STOP_TIMEOUT_MS + 500); })]); }
     finally { clearTimeout(timer); }
   }
   if (recorderCallbacks) throw new Error('RECORDER_ALREADY_ACTIVE');
@@ -135,10 +143,20 @@ export async function connectNativeStackmat(options: {
     clearTimeout(frameTimer);
     clearTimeout(restartTimer);
     offAbort();
-    if (!requested) recorderCallbacks = undefined;
-    if (requested) {
-      recorderStopping = new Promise<void>(resolve => { finishStopping = resolve; });
+    if (!requested) {
+      if (recorderCallbacks === callbacks) clearRecorderOwner();
+      return;
+    }
+    const stopping = new Promise<void>(resolve => { finishStopping = resolve; });
+    recorderStopping = stopping;
+    clearTimeout(recorderStopTimer);
+    recorderStopTimer = setTimeout(() => {
+      if (recorderStopping === stopping) clearRecorderOwner();
+    }, RECORDER_STOP_TIMEOUT_MS);
+    try {
       recorder.stop();
+    } catch {
+      if (recorderStopping === stopping) clearRecorderOwner();
     }
   };
   const onStop = (interrupted: boolean, duration?: number): void => {
@@ -163,7 +181,10 @@ export async function connectNativeStackmat(options: {
   };
   let resolveStart: () => void = () => {};
   const onStart = (): void => {
-    if (closed) { recorder.stop(); return; }
+    if (closed) {
+      try { recorder.stop(); } catch { if (recorderCallbacks === callbacks) clearRecorderOwner(); }
+      return;
+    }
     if (started) return;
     started = true;
     startedAt = Date.now();

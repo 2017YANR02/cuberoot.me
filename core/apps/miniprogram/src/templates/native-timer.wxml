@@ -570,8 +570,8 @@
                   <template is="nt-solver-icon" data="{{icon: solverRestrictionOpen ? 'chevron-down' : 'chevron-right'}}" />
                 </button>
                 <view wx:if="{{solverRestrictionOpen}}" class="nt-solver-restriction-grid">
-                  <view wx:for="{{stageRestriction}}" wx:for-item="moveRow" wx:key="*this" class="nt-solver-faces">
-                    <button wx:for="{{moveRow}}" wx:key="index" class="nt-control nt-stage-restriction {{item.enabled ? 'nt-tool-editing' : ''}}" aria-pressed="{{item.enabled}}" data-index="{{item.index}}" hover-class="press-feedback" bindtap="toggleStageRestriction">{{item.label}}</button>
+                  <view wx:for="{{stageRestriction}}" wx:for-item="moveRow" wx:key="id" class="nt-solver-faces">
+                    <button wx:for="{{moveRow.cells}}" wx:key="index" class="nt-control nt-stage-restriction {{item.enabled ? 'nt-tool-editing' : ''}}" aria-pressed="{{item.enabled}}" data-index="{{item.index}}" hover-class="press-feedback" bindtap="toggleStageRestriction">{{item.label}}</button>
                   </view>
                   <button wx:if="{{stageRestricted}}" class="nt-control" bindtap="resetStageRestriction" hover-class="press-feedback">{{copy.solverAllowAll}}</button>
                 </view>
@@ -675,14 +675,14 @@
             <button wx:elif="{{item.kind === 'orientation'}}" id="nt-orientation-trigger" class="nt-control nt-settings-value nt-orientation-trigger" disabled="{{item.disabled}}" bindtap="openScrambleOrientation" aria-label="{{item.label + ' ' + item.orientation.colors}}" aria-expanded="{{!!orientationMenu}}" hover-class="press-feedback">
               <view class="nt-orientation-chip" aria-hidden="true"><view style="background:{{item.orientation.top}}" /><view style="background:{{item.orientation.front}}" /></view>
             </button>
-            <input wx:elif="{{item.kind === 'integer'}}" class="nt-setting-number" type="number" value="{{item.value}}" disabled="{{item.disabled}}" data-setting="{{item.key}}" data-kind="{{item.kind}}" bindblur="changeSetting" aria-label="{{item.label}}" />
+            <input wx:elif="{{item.kind === 'integer'}}" class="nt-setting-number" type="number" value="{{item.value}}" disabled="{{item.disabled}}" data-setting="{{item.key}}" data-kind="{{item.kind}}" bindblur="changeSetting" bindconfirm="changeSetting" confirm-type="done" aria-label="{{item.label}}" />
             <view wx:elif="{{item.kind === 'text'}}" class="nt-sound-entry">
-              <input class="nt-settings-value" value="{{item.value}}" placeholder="{{item.placeholder}}" data-setting="{{item.key}}" data-kind="{{item.kind}}" bindblur="changeSetting" disabled="{{item.disabled}}" aria-label="{{item.label}}" />
+              <input class="nt-settings-value" value="{{item.value}}" placeholder="{{item.placeholder}}" data-setting="{{item.key}}" data-kind="{{item.kind}}" bindblur="changeSetting" bindconfirm="changeSetting" confirm-type="done" disabled="{{item.disabled}}" aria-label="{{item.label}}" />
               <button class="nt-settings-inline nt-sound-preview" data-kind="inspection" bindtap="previewTimerSound" disabled="{{item.previewDisabled}}" hover-class="press-feedback">{{item.previewLabel}}</button>
             </view>
             <view wx:elif="{{item.key === 'volume'}}" class="nt-setting-volume">
               <view class="nt-setting-volume-track">
-                <slider value="{{item.value * 100}}" min="{{item.min * 100}}" max="{{item.max * 100}}" step="{{item.step * 100}}" block-size="12" block-color="var(--cr-accent)" active-color="var(--cr-line)" background-color="var(--cr-line)" disabled="{{item.disabled}}" data-setting="{{item.key}}" data-kind="{{item.kind}}" bindchange="changeSetting" aria-label="{{item.label}}" />
+                <slider value="{{item.value * 100}}" min="{{item.min * 100}}" max="{{item.max * 100}}" step="{{item.step * 100}}" block-size="12" block-color="{{settingsSliderAccent}}" active-color="{{settingsSliderTrack}}" background-color="{{settingsSliderTrack}}" disabled="{{item.disabled}}" data-setting="{{item.key}}" data-kind="{{item.kind}}" bindchange="changeSetting" aria-label="{{item.label}}" />
               </view>
               <text>{{item.valueText}}</text>
               <button class="nt-settings-inline nt-sound-preview nt-sound-preview--volume {{item.previewDisabled ? 'is-disabled' : ''}}" bindtap="previewTimerSound" disabled="{{item.previewDisabled}}" aria-label="{{item.previewLabel}}" hover-class="press-feedback">♪</button>
@@ -746,7 +746,7 @@
           <view wx:for="{{rollingSettings.columns}}" wx:key="key" class="nt-setting">
             <text>{{item.label}} ({{item.key}})</text>
             <picker range="{{rollingSettings.options}}" bindchange="changeRollingStatistic" data-column="{{item.key}}" data-kind="preset" aria-label="{{item.ariaLabel}}" disabled="{{rollingSettings.disabled}}"><view class="nt-control nt-settings-value">{{rollingSettings.replace}}</view></picker>
-            <input class="nt-setting-number" type="number" bindconfirm="changeRollingStatistic" placeholder="{{rollingSettings.customPlaceholder}}" data-column="{{item.key}}" data-kind="custom" aria-label="{{rollingSettings.customSize}}" disabled="{{rollingSettings.disabled}}" />
+            <input class="nt-setting-number" type="number" bindblur="changeRollingStatistic" bindconfirm="changeRollingStatistic" confirm-type="done" placeholder="{{rollingSettings.customPlaceholder}}" data-column="{{item.key}}" data-kind="custom" aria-label="{{rollingSettings.customSize}}" disabled="{{rollingSettings.disabled}}" />
           </view>
         </view>
         <view wx:if="{{settingsCategory === 'appearance'}}" class="nt-settings-card">
@@ -757,6 +757,7 @@
         <view wx:if="{{settingsCategory === 'data'}}" class="nt-settings-card">
           <text class="nt-settings-section-title">{{settingsMenuCopy.cloud}}</text>
           <view class="nt-settings-inline-actions"><button wx:for="{{cloudCommands}}" wx:key="id" hover-class="press-feedback" class="nt-settings-inline" bindtap="cloudBackup" data-action="{{item.command}}" disabled="{{item.disabled}}">{{item.label}}</button></view>
+          <text wx:if="{{cloudError}}" class="nt-error" aria-role="alert">{{cloudError}}</text>
         </view>
         <view wx:if="{{settingsCategory === 'data'}}" class="nt-settings-card">
           <button class="nt-settings-inline" bindtap="openSheet" data-sheet="import" disabled="{{settingsData.importControl.disabled}}" hover-class="press-feedback">{{settingsData.importControl.label}}</button>

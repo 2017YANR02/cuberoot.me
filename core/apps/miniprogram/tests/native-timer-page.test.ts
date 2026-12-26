@@ -11,10 +11,23 @@ import { timer333StepNotation } from '@cuberoot/puzzle-solvers/timer-333-step';
 const clipboard = vi.hoisted(() => ({
   write: vi.fn<(options: { data: string; success?: () => void; fail?: () => void }) => void>(),
   toast: vi.fn(),
+  switchTab: vi.fn(),
+  showModal: vi.fn(),
+  requestJson: vi.fn(),
+  storage: null as null | Map<string, unknown>,
+  fs: null as null | Record<string, unknown>,
+  session: null as null | { token: string; user: { uid: number; wcaId?: string } },
+  mountCube: vi.fn(),
 }));
 
 vi.mock('../src/lib/native-timer-wca', () => ({
-  createNativeWcaPool: vi.fn(),
+  createNativeWcaPool: vi.fn(() => ({
+    dispose: vi.fn(),
+    cancelSource: vi.fn(),
+    sourceKey: () => 'wca',
+    isWcaCompUnindexed: () => false,
+    startNext: () => ({ cancel: vi.fn(), result: new Promise(() => {}) }),
+  })),
   loadNativeCompetitionCountry: vi.fn(async () => ''),
   loadNativeCompetitionScrambles: vi.fn(),
   nativeCompetitionCatalog: { load: vi.fn() },
@@ -25,11 +38,25 @@ vi.mock('../src/lib/native-timer-wca', () => ({
 }));
 vi.mock('../src/lib/platform', async importOriginal => ({
   ...await importOriginal<typeof import('../src/lib/platform')>(), miniProgramApi: () => ({
+    env: { USER_DATA_PATH: '/user-data' },
     getSystemInfoSync: () => ({ platform: 'ios' }),
-    openBluetoothAdapter: vi.fn(), setClipboardData: clipboard.write, showToast: clipboard.toast, setNavigationBarTitle: vi.fn(),
+    getStorageSync: (key: string) => clipboard.storage?.get(key),
+    setStorageSync: (key: string, value: unknown) => { clipboard.storage?.set(key, value); },
+    removeStorageSync: (key: string) => { clipboard.storage?.delete(key); },
+    ...(clipboard.storage ? { getStorageInfoSync: () => ({ keys: [...clipboard.storage!.keys()] }) } : {}),
+    ...(clipboard.fs ? { getFileSystemManager: () => clipboard.fs } : {}),
+    openBluetoothAdapter: vi.fn(), setClipboardData: clipboard.write, showToast: clipboard.toast,
+    showModal: clipboard.showModal, switchTab: clipboard.switchTab, setNavigationBarTitle: vi.fn(),
   }),
 }));
-vi.mock('../src/lib/auth', () => ({ getStoredSessionSnapshot: () => ({ session: null }), requestJson: vi.fn() }));
+vi.mock('../src/lib/auth', () => ({
+  ApiError: class ApiError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } },
+  getStoredSessionSnapshot: () => ({ session: clipboard.session }),
+  requestJson: (...args: unknown[]) => clipboard.requestJson(...args),
+}));
+vi.mock('../src/lib/native-timer-cube-view', () => ({
+  mountNativeTimerCubeView: (...args: unknown[]) => clipboard.mountCube(...args),
+}));
 vi.mock('../src/lib/appearance', () => ({ applyNativeAppearance: vi.fn() }));
 vi.mock('../src/lib/external-timer/session', () => ({ disconnectExternalTimer: vi.fn(), startExternalTimer: vi.fn() }));
 vi.mock('../src/lib/smart-cube/session', () => ({ getSmartCubeSession: () => ({
@@ -429,7 +456,7 @@ describe('native timer source sheet lifecycle', () => {
     timer.manualEntry('10.50');
     page.openSheet(event({ sheet: 'statistics' }));
     expect(page.data.statistics).toMatchObject({ tab: 'overview', range: 'all', count: 2,
-      overview: { pb: { scramble: 'F2', result: '10.50' } } });
+      overview: { pb: { scramble: 'F2', result: '10.500' } } });
     page.changeStatistics(event({ action: 'metrics' }));
     expect(page.data.statisticsExpanded).toBe(true);
     page.changeStatistics(event({ action: 'range', value: '7d' }));
@@ -457,7 +484,7 @@ describe('native timer source sheet lifecycle', () => {
     for (const value of ['10.00', '11.00', '12.00', '13.00', '14.00']) timer.manualEntry(value);
     page.openSheet(event({ sheet: 'history' }));
     const summary = () => page.data.summary as { rows: Array<{ number: number; rolling: { key: string; value: string }[] }> };
-    expect(summary().rows[0]).toMatchObject({ number: 5, rolling: expect.arrayContaining([{ key: 'ao5', value: '12.00', isPb: true }]) });
+    expect(summary().rows[0]).toMatchObject({ number: 5, rolling: expect.arrayContaining([{ key: 'ao5', value: '12.000', isPb: true }]) });
     page.searchHistory({ detail: { value: '10.00' } } as WechatMiniprogram.Input);
     expect(summary().rows.map(row => row.number)).toEqual([1]);
     page.switchResultsTab(event({ sheet: 'statistics' }));
@@ -767,5 +794,186 @@ describe('native timer source sheet lifecycle', () => {
     await flush();
     expect(page.data.sheet).toBe('settings');
     expect(page.data.formError).toBe('');
+  });
+
+  it('initializes localBackups and auto-backup wiring across real onLoad -> onShow lifecycle', async () => {
+    const writes: Record<string, string> = {};
+    clipboard.storage = new Map<string, unknown>();
+    clipboard.fs = {
+      mkdirSync: vi.fn(),
+      readdirSync: vi.fn(() => Object.keys(writes).map(p => p.split('/').pop()!)),
+      writeFile: vi.fn((opts: { filePath: string; data: string; success?: () => void }) => {
+        writes[opts.filePath] = opts.data;
+        opts.success?.();
+      }),
+      renameSync: vi.fn((from: string, to: string) => {
+        writes[to] = writes[from];
+        delete writes[from];
+      }),
+      statSync: vi.fn(() => ({ size: 128 })),
+      readFileSync: vi.fn((path: string) => writes[path] ?? ''),
+      unlinkSync: vi.fn((path: string) => { delete writes[path]; }),
+    };
+    try {
+      const options = createNativeTimerPageOptions() as Record<string, any>;
+      const page: Record<string, any> = {
+        ...options,
+        data: { ...options.data },
+        setData(patch: Record<string, unknown>) { Object.assign(this.data, patch); },
+      };
+      page.onLoad();
+      page.onShow();
+      expect(page.localBackups).toBeDefined();
+      expect(page.nativeTimer.onPersistedSolve).toBeTypeOf('function');
+      page.nativeTimer.updateSettings({ autoBackupEvery: 1 });
+      page.nativeTimer.setManualScrambles('R U');
+      page.nativeTimer.manualEntry('11.23');
+      await flush();
+      expect(Object.keys(writes).length).toBeGreaterThan(0);
+      page.onHide();
+    } finally {
+      clipboard.fs = null;
+      clipboard.storage = null;
+    }
+  });
+
+  it('exports only current event solves for History Speedstacks export', () => {
+    const { page, timer } = fixture();
+    timer.setManualScrambles('R U\nF2');
+    timer.manualEntry('12.34');
+    timer.selectEvent('222');
+    timer.setManualScrambles('R U');
+    timer.manualEntry('3.45');
+    clipboard.write.mockClear();
+    (page as unknown as { exportResults(format: 'csv' | 'cstimer' | 'speedstacks'): void }).exportResults('speedstacks');
+    const exported = clipboard.write.mock.calls[0]?.[0]?.data ?? '';
+    expect(exported).toContain('3.45');
+    expect(exported).not.toContain('12.34');
+  });
+
+  it('guards stale sign-in actions and surfaces cloudBackup errors inside Settings', async () => {
+    const { page } = fixture();
+    clipboard.session = { token: 'tok', user: { uid: 1 } };
+    clipboard.toast.mockClear();
+    clipboard.showModal.mockClear();
+    clipboard.requestJson.mockReset();
+    try {
+      page.openSheet(event({ sheet: 'settings' }));
+      await (page as unknown as { cloudBackup(e: WechatMiniprogram.TouchEvent): Promise<void> }).cloudBackup(event({ action: 'sign-in' }));
+      expect(clipboard.showModal).not.toHaveBeenCalled();
+
+      clipboard.requestJson.mockRejectedValueOnce(new Error('network down'));
+      await (page as unknown as { cloudBackup(e: WechatMiniprogram.TouchEvent): Promise<void> }).cloudBackup(event({ action: 'download' }));
+      expect(String(page.data.cloudError)).not.toBe('');
+      expect(clipboard.toast).toHaveBeenCalledWith(expect.objectContaining({ icon: 'none', title: page.data.cloudError }));
+    } finally {
+      clipboard.session = null;
+    }
+  });
+
+  it('keeps smart-cube running moves on the lightweight cube-state fast path without recomputing summary', () => {
+    const { page, timer } = fixture();
+    timer.setManualScrambles('F R U');
+    page.onShow();
+    try {
+      timer.receiveCube({ type: 'status', phase: 'connected', brand: 'gan-v4', deviceName: 'GAN16' });
+      timer.receiveCube({ type: 'state', facelets: smartCubeTargetFacelets(timer.scramble + " R'")! });
+      timer.receiveCube({ type: 'move', move: 'R', deviceTs: 1000 });
+      expect(timer.state.phase).toBe('ready');
+      timer.receiveCube({ type: 'move', move: "U'", deviceTs: 2000 });
+      expect(timer.state.phase).toBe('running');
+
+      const summarySpy = vi.spyOn(timer, 'summary');
+      timer.receiveCube({ type: 'move', move: "R'", deviceTs: 2100 });
+      expect(summarySpy).not.toHaveBeenCalled();
+    } finally {
+      (page as unknown as { onHide(): void }).onHide();
+    }
+  });
+
+  it('diffs only changed player clock fields in the 50ms local battle ticker', async () => {
+    vi.useFakeTimers();
+    try {
+      const { page } = fixture();
+      page.onShow();
+      (page as unknown as { choosePlayerCount(e: WechatMiniprogram.PickerChange): void }).choosePlayerCount({ detail: { value: '1' } } as WechatMiniprogram.PickerChange);
+      await vi.advanceTimersByTimeAsync(100);
+      const localBattle = (page as unknown as { localBattle: { clocks(): { active: boolean; players: Array<{ phase: string; display: string }> }; snapshot(): unknown } }).localBattle;
+      const setDataSpy = vi.spyOn(page, 'setData');
+      const snapshotSpy = vi.spyOn(localBattle, 'snapshot');
+      const clocksSpy = vi.spyOn(localBattle, 'clocks')
+        .mockReturnValueOnce({ active: true, players: [{ phase: 'running', display: '0.100' }, { phase: 'idle', display: '0.000' }] })
+        .mockReturnValueOnce({ active: true, players: [{ phase: 'running', display: '0.100' }, { phase: 'idle', display: '0.000' }] })
+        .mockReturnValueOnce({ active: true, players: [{ phase: 'running', display: '0.100' }, { phase: 'idle', display: '0.000' }] })
+        .mockReturnValueOnce({ active: true, players: [{ phase: 'running', display: '0.100' }, { phase: 'idle', display: '0.000' }] });
+
+      setDataSpy.mockClear();
+      snapshotSpy.mockClear();
+      vi.advanceTimersByTime(50);
+      expect(clocksSpy).toHaveBeenCalled();
+      expect(snapshotSpy).not.toHaveBeenCalled();
+      expect(setDataSpy).toHaveBeenCalledWith({
+        'battle.players[0].display': '0.100',
+        'battle.players[0].phase': 'running',
+      });
+
+      // Second tick with identical display/phase must not call setData at all.
+      setDataSpy.mockClear();
+      vi.advanceTimersByTime(50);
+      expect(setDataSpy).not.toHaveBeenCalled();
+      (page as unknown as { onHide(): void }).onHide();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('passes deviceName to 3D recap view, skips 2D SVG generation, and skips redundant ticks on unchanged index', async () => {
+    const fakeCube = {
+      replaySetup: vi.fn(),
+      replayMove: vi.fn(),
+      pose: vi.fn(),
+      resetOrientation: vi.fn(),
+      dispose: vi.fn(),
+    };
+    clipboard.mountCube.mockReset().mockResolvedValue(fakeCube);
+    const { page, timer } = fixture();
+    const setDataCalls: Array<Record<string, unknown>> = [];
+    page.setData = function (patch: Record<string, unknown>, cb?: () => void) {
+      setDataCalls.push(patch);
+      Object.assign(this.data, patch);
+      cb?.();
+    };
+    (page as unknown as { createSelectorQuery: () => unknown }).createSelectorQuery = () => ({});
+    timer.setManualScrambles('R U');
+    timer.manualEntry('1.00');
+    const solve = timer.records[0];
+    solve.device = { model: 'gan-v4', name: 'GAN16ui' };
+    solve.moves = [{ m: "U'", ts: 0 }, { m: "R'", ts: 500 }];
+    (page as unknown as { resultId: string }).resultId = solve.id;
+
+    page.openSheet(event({ sheet: 'recap' }));
+    await vi.waitFor(() => {
+      expect(clipboard.mountCube).toHaveBeenCalledWith(
+        expect.anything(),
+        '#nt-recap-canvas',
+        expect.any(Function),
+        expect.objectContaining({ deviceName: 'GAN16ui' }),
+      );
+      expect(page.data.recapCanvasReady).toBe(true);
+    });
+    expect((page.data.recapFrame as { image: string }).image).toBe('');
+
+    // Start playback: ticks between 0ms and 500ms keep the same move index -> no redundant setData.
+    vi.useFakeTimers();
+    try {
+      setDataCalls.length = 0;
+      (page as unknown as { toggleRecapPlayback(): void }).toggleRecapPlayback();
+      const callsAfterStart = setDataCalls.length;
+      vi.advanceTimersByTime(140);
+      expect(setDataCalls.length).toBe(callsAfterStart);
+      (page as unknown as { onHide(): void }).onHide();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

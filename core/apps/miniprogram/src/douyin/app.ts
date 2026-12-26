@@ -1,4 +1,4 @@
-import { refreshQueryWallpaper } from './wallpaper';
+import { refreshQueryWallpaper, syncDouyinTheme } from './wallpaper';
 import { miniProgramApi } from '../lib/platform';
 import { tr } from '../lib/i18n';
 
@@ -6,8 +6,9 @@ App({
   refreshWallpaper: refreshQueryWallpaper,
   onLaunch() {
     const api = miniProgramApi();
-    api.onWindowResize?.(refreshQueryWallpaper);
-    api.onThemeChange?.(refreshQueryWallpaper);
+    syncDouyinTheme();
+    api.onWindowResize?.(() => refreshQueryWallpaper());
+    api.onThemeChange?.((result) => refreshQueryWallpaper(result));
     const tabs = [
       tr({ zh: '公式库', en: 'Algs' }),
       tr({ zh: '选手', en: 'Players' }),

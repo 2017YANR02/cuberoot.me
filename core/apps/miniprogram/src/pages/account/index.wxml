@@ -222,7 +222,7 @@
             <text>{{appearanceSettings.accent.label}}</text>
           </view>
         </picker>
-        <input wx:if="{{appearanceSettings.custom}}" class="account-appearance-control account-appearance-hex" value="{{appearanceSettings.hex}}" maxlength="7" aria-label="{{copy.hexLabel}}" bindblur="changeAppearanceHex" />
+        <input wx:if="{{appearanceSettings.custom}}" class="account-appearance-control account-appearance-hex" value="{{appearanceSettings.hex}}" maxlength="7" aria-label="{{copy.hexLabel}}" bindblur="changeAppearanceHex" bindconfirm="changeAppearanceHex" confirm-type="done" />
       </view>
     </view>
     <view class="account-appearance-row">

@@ -315,15 +315,6 @@
 
 .account-native .account-security-row--danger { color: var(--cr-danger); }
 
-.account-native .account-native .space-name-edit, .account-name-editor .text-button { color: var(--cr-text); }
-.space-name-edit + .space-name-edit { margin-left: 24rpx; }
-.space-follows { margin-top: 40rpx; }
-.space-follows-heading, .space-comp-row { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; }
-.space-follows-heading, .space-recent-title { font-weight: 650; }
-.space-recent-title { display: block; margin-top: 32rpx; }
-.space-comp-row { padding: 12rpx 0; overflow-wrap: anywhere; }
-.space-comp-meta { display: block; color: var(--cr-muted); font-size: 24rpx; }
-.space-action { flex: none; color: var(--cr-text); font-size: 26rpx; padding: 18rpx 8rpx; }
 .account-identities {
   background: var(--cr-surface);
   border-radius: 16rpx;

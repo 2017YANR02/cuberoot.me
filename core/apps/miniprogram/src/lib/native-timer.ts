@@ -103,6 +103,7 @@ export class NativeTimer {
   private cubeDisplayReference?: Quat;
   private lastPenalty: Penalty | null = null;
   private lastSolveId = '';
+  private cubeBatchReason: 'none' | 'cube-state' | 'full' | null = null;
   private liveShareRecords?: Partial<Record<Solve['event'], Solve[]>>;
   private liveHistory: Solve[] = [];
   private liveCubeAnchor?: LiveSmartCubeAnchor;
@@ -234,15 +235,37 @@ export class NativeTimer {
   renameSession(name: string) { return this.applySession(renameTimerSession(this.store.database, this.store.database.activeSessionId, name)); }
   deleteSession() { return this.applySession(deleteTimerSession(this.store.database, this.store.database.activeSessionId), true); }
   clearSession() { return this.applySession(clearTimerSession(this.store.database, this.store.database.activeSessionId), true); }
+  private emitChange(reason?: 'cube-state') {
+    if (this.cubeBatchReason !== null) {
+      if (reason === 'cube-state') {
+        if (this.cubeBatchReason === 'none') this.cubeBatchReason = 'cube-state';
+      } else {
+        this.cubeBatchReason = 'full';
+      }
+      return;
+    }
+    this.onChange?.(reason);
+  }
+  private clearLastSolveIf(id: string) {
+    if (id !== this.lastSolveId) return;
+    this.lastSolveId = '';
+    this.lastPenalty = null;
+    if (this.state.phase === 'stopped') this.state = initialTimerMachineState();
+  }
   clearCurrentEvent(sessionId: string, event: EventId) {
     if (this.busy || !this.storageReadable || sessionId !== this.store.database.activeSessionId || event !== this.event) return false;
     const mutation = clearTimerSessionEvent(this.store.database, sessionId, event);
     if (mutation.failure || !this.commitDatabase(mutation.database)) return false;
     this.lastSolveId = '';
     this.lastPenalty = null;
+    if (this.state.phase === 'stopped') this.state = initialTimerMachineState();
     return true;
   }
-  moveResult(id: string, target: string) { return this.applySession(moveTimerSolveToSession(this.store.database, id, target)); }
+  moveResult(id: string, target: string) {
+    const moved = this.applySession(moveTimerSolveToSession(this.store.database, id, target));
+    if (moved) this.clearLastSolveIf(id);
+    return moved;
+  }
   manualEntry(input: string) {
     if (timerManualEntryKind(this.event) !== 'time') return false;
     const entry = parseTimerEntry(input);
@@ -360,7 +383,7 @@ export class NativeTimer {
       now: () => this.now(), isVisible: () => this.visible,
     });
     this.solo = new SmartCubeSoloTimerController({
-      onGuidanceChange: () => this.onChange?.(),
+      onGuidanceChange: () => this.emitChange(),
       armFromCube: (atMs, clock) => this.dispatch({ type: 'arm-from-cube', nowMs: this.now(), atMs, clock }),
       autoReadyOnScramble: () => this.settings.bluetoothAutoReady === 'scrambled',
       canStartAttempt: () => this.visible && !this.autoReadyBlocked && this.cubeKnown && Boolean(this.scramble),
@@ -379,7 +402,7 @@ export class NativeTimer {
     });
     this.cube = new SmartCubeSessionController<{ futureHistory?: boolean }>({
       now: this.now,
-      onChange: () => this.onChange?.('cube-state'),
+      onChange: () => this.emitChange('cube-state'),
       onMove: event => {
         if (!this.visible) return;
         const outcome = this.solo.move(event);
@@ -584,7 +607,7 @@ export class NativeTimer {
           penalty: s.penalty, hasComment: Boolean(s.comment),
           rolling: projection ? columns.map(key => {
             const point = projection.get(key)?.[index];
-            return { key, value: formatEventMs(this.event, point?.value ?? null), isPb: Boolean(point?.isPb) };
+            return { key, value: formatEventMs(this.event, point?.value ?? null, this.settings.precision), isPb: Boolean(point?.isPb) };
           }) : [] };
       }) };
   }
@@ -793,7 +816,12 @@ export class NativeTimer {
     if (id === this.lastSolveId) this.lastPenalty = penalty;
     this.persist();
   }
-  remove(id: string) { if (!this.busy) { this.replaceRecords([...deleteTimerHistorySolve(this.records, id).solves]); this.persist(); } }
+  remove(id: string) {
+    if (this.busy) return;
+    this.replaceRecords([...deleteTimerHistorySolve(this.records, id).solves]);
+    this.clearLastSolveIf(id);
+    this.persist();
+  }
   private cancelExternalAttempt() {
     if (!this.externalRunning) return;
     this.externalRunning = false;
@@ -817,7 +845,7 @@ export class NativeTimer {
       const value = event.event;
       this.externalState = value.state;
       if (value.state === 'STOPPED' && typeof value.solveTime === 'number' && Number.isFinite(value.solveTime)) this.externalLastTime = value.solveTime;
-      if (!this.visible || this.loading || !this.scramble || !this.timingEnabled) { this.onChange?.(); return; }
+      if (!this.visible || this.loading || !this.canUseCurrentScramble || !this.timingEnabled) { this.onChange?.(); return; }
       if (value.state === 'RUNNING' && this.externalConnected && !this.externalRunning && this.state.phase !== 'running') {
         this.externalRunning = this.dispatch({ type: 'start-now', nowMs: this.now(), elapsedMs: value.solveTime });
       } else if (value.state === 'STOPPED' && this.externalRunning && typeof value.solveTime === 'number' && Number.isFinite(value.solveTime) && value.solveTime >= 0) {
@@ -855,32 +883,50 @@ export class NativeTimer {
       this.onChange?.(); return;
     }
     if (event.type === 'status') {
-      this.cubeConnected = event.phase === 'connected';
-      this.canResetCube = !!event.canResetDevice;
-      this.calibrating = !!event.calibrating;
-      this.solo.setConnected(this.cubeConnected);
-      if (this.cubeConnected && !this.lease) this.lease = this.cube.open({ publishInitialState: false });
-      this.device = this.cubeConnected ? { model: event.brand ?? '', name: event.deviceName ?? '' } : undefined;
-      if (!this.cubeConnected) {
-        this.cubeKnown = false;
-        this.cubeQuaternion = undefined; this.cubeGripReference = undefined; this.cubeDisplayReference = undefined;
-        this.cubeFixup.release();
-        this.autoReady.sync();
-        if (this.state.phase === 'running') this.dispatch({ type: 'abort-run', nowMs: this.now() });
-        else this.dispatch({ type: 'cancel-arm' });
-        this.cube.close(); this.lease = undefined; this.recording.reset();
-        // GAN can publish its initial state during the handshake, before connected.
-        if (event.phase === 'connecting') this.lease = this.cube.open({ publishInitialState: false });
+      this.cubeBatchReason = 'full';
+      try {
+        this.cubeConnected = event.phase === 'connected';
+        this.canResetCube = !!event.canResetDevice;
+        this.calibrating = !!event.calibrating;
+        this.solo.setConnected(this.cubeConnected);
+        if (this.cubeConnected && !this.lease) this.lease = this.cube.open({ publishInitialState: false });
+        this.device = this.cubeConnected ? { model: event.brand ?? '', name: event.deviceName ?? '' } : undefined;
+        if (!this.cubeConnected) {
+          this.cubeKnown = false;
+          this.cubeQuaternion = undefined; this.cubeGripReference = undefined; this.cubeDisplayReference = undefined;
+          this.cubeFixup.release();
+          this.autoReady.sync();
+          if (this.state.phase === 'running') this.dispatch({ type: 'abort-run', nowMs: this.now() });
+          else this.dispatch({ type: 'cancel-arm' });
+          this.cube.close(); this.lease = undefined; this.recording.reset();
+          // GAN can publish its initial state during the handshake, before connected.
+          if (event.phase === 'connecting') this.lease = this.cube.open({ publishInitialState: false });
+        }
+      } finally {
+        this.cubeBatchReason = null;
+        this.onChange?.();
       }
       return;
     }
     if ((event.type !== 'state' && event.type !== 'move') || event.calibration) return;
-    if (event.type === 'state') {
-      this.cubeKnown = this.lease?.adoptFacelets(event.facelets) ?? false;
-      if (this.cubeKnown) this.solo.syncFacelets(event.facelets);
-    } else if (this.cubeKnown) {
-      this.lease?.move(event.move, event.deviceTs, { futureHistory: event.futureHistory });
+    const beforePhase = this.state.phase;
+    const beforeKnown = this.cubeKnown;
+    this.cubeBatchReason = 'none';
+    try {
+      if (event.type === 'state') {
+        this.cubeKnown = this.lease?.adoptFacelets(event.facelets) ?? false;
+        if (this.cubeKnown) this.solo.syncFacelets(event.facelets);
+      } else if (this.cubeKnown) {
+        this.lease?.move(event.move, event.deviceTs, { futureHistory: event.futureHistory });
+      }
+      if (this.state.phase !== beforePhase || this.cubeKnown !== beforeKnown) {
+        this.cubeBatchReason = 'full';
+      }
+    } finally {
+      const reason = this.cubeBatchReason as 'none' | 'cube-state' | 'full' | null;
+      this.cubeBatchReason = null;
+      if (reason === 'full') this.onChange?.();
+      else if (reason === 'cube-state') this.onChange?.('cube-state');
     }
-    this.onChange?.();
   };
 }

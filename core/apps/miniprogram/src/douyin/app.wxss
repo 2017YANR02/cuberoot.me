@@ -16,6 +16,7 @@ button::after { border: none; }
 .press-feedback { opacity: 0.62; }
 .mp-fields { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4rpx 16rpx; }
 page {
+  --cr-dark-bg: #111111;
   --cr-bg: var(--background);
   --cr-text: var(--foreground);
   --cr-surface: var(--background);

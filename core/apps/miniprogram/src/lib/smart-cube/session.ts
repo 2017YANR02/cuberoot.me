@@ -424,7 +424,7 @@ export class SmartCubeSession {
     const deviceName = kind === 'gan-v4'
       ? tr({ en: 'GAN v2, v3 or v4 device', zh: 'GAN v2、v3、v4 协议设备' })
       : kind === 'gocube'
-        ? tr({ en: 'GoCube or Rubik’s Connected', zh: 'GoCube、Rubik’s Connected' })
+        ? tr({ en: "GoCube or Rubik's Connected", zh: "GoCube、Rubik's Connected" })
         : kind === 'giiker'
           ? tr({ en: 'Giiker or Mi Smart Cube', zh: 'Giiker、米家智能魔方' })
           : kind === 'moyu'
@@ -595,7 +595,7 @@ export class SmartCubeSession {
     const driverLabel = driver === 'gan-v4'
       ? tr({ en: 'GAN', zh: 'GAN' })
       : driver === 'gocube'
-        ? tr({ en: 'GoCube / Rubik’s Connected', zh: 'GoCube / Rubik’s Connected' })
+        ? tr({ en: "GoCube / Rubik's Connected", zh: "GoCube / Rubik's Connected" })
         : driver === 'giiker'
           ? tr({ en: 'Giiker / Mi Smart Cube', zh: 'Giiker / 米家智能魔方' })
           : driver === 'moyu32'

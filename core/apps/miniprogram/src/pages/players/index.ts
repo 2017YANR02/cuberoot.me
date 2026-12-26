@@ -1,4 +1,6 @@
 import { takePlayer } from './selection';
+import { localizeCity } from '@cuberoot/shared/city-localize';
+import { localizeCompName } from '@cuberoot/shared/comp-localize';
 import { countryName } from '@cuberoot/shared/country-name';
 import { displayCuberName } from '@cuberoot/shared/cuber-name-display';
 import { formatDateRangeIso } from '@cuberoot/shared/iso-date';
@@ -17,7 +19,7 @@ interface PersonPage {
     person: { name: string; country_iso2: string };
     personal_records: Record<string, { single?: Best; average?: Best }>;
   };
-  comps: { id: string; name: string; city: string; start_date: string; end_date: string }[];
+  comps: { id: string; name: string; city: string; country_iso2?: string; start_date: string; end_date: string }[];
 }
 
 const locale = getMiniProgramLocale();
@@ -52,7 +54,11 @@ function identity(item: Match) {
   return { wcaId: item.wcaId, name: displayCuberName(item.name, zh), region: countryName(item.iso2, zh) };
 }
 function historyRow(comp: PersonPage['comps'][number]) {
-  return { id: comp.id, name: comp.name, detail: [formatDateRangeIso(comp.start_date, comp.end_date), comp.city].filter(Boolean).join(' ') };
+  return {
+    id: comp.id,
+    name: localizeCompName(comp.id, comp.name, zh, { date: comp.start_date }),
+    detail: [formatDateRangeIso(comp.start_date, comp.end_date), localizeCity(comp.city, zh, comp.country_iso2)].filter(Boolean).join(' '),
+  };
 }
 function summarize(id: string, profile: PersonPage['profile'], comps: PersonPage['comps']) {
   const bests = WCA_EVENT_ORDER.flatMap(event => {

@@ -42,10 +42,13 @@ export async function connectMoyu32(options: ConnectMoyu32Options = {}): Promise
   const api = options.api ?? (miniProgramApi() as unknown as MiniProgramBleApi);
   const state = createMoyu32DecodeState();
   let initialStateReceived = false;
+  const wantsGyro = Boolean(options.onGyro);
+  let gyroEnabled = false;
   const initialFrames = [
     createMoyu32Command(MOYU32_MESSAGE_INFO),
     createMoyu32Command(MOYU32_MESSAGE_STATE),
     createMoyu32Command(MOYU32_MESSAGE_BATTERY),
+    ...(wantsGyro ? [createMoyu32Command(MOYU32_MESSAGE_GYRO_SWITCH, 0x00, 0x01)] : []),
   ];
   let resetting = false;
   let disposed = false;
@@ -132,12 +135,21 @@ export async function connectMoyu32(options: ConnectMoyu32Options = {}): Promise
       return notification.battery;
     },
   });
+  gyroEnabled = wantsGyro;
   calibration = createDeviceStateReset({
     automaticReply: true,
     sendReset: begin => connection.write(createMoyu32ResetCommand(), begin),
     prepareSnapshot() {}, requestSnapshot: async () => {},
   });
-  return { ...connection, async resetDeviceState() {
+  let disconnecting: Promise<void> | undefined;
+  const disconnect = (): Promise<void> => disconnecting ??= (async () => {
+    if (gyroEnabled && !disposed) {
+      gyroEnabled = false;
+      await connection.write(createMoyu32Command(MOYU32_MESSAGE_GYRO_SWITCH, 0x00, 0x00)).catch(() => {});
+    }
+    await connection.disconnect();
+  })();
+  return { ...connection, disconnect, async resetDeviceState() {
     if (resetting) throw new Error('Device calibration already in progress');
     resetting = true; confirmed = null; pending = [];
     try {

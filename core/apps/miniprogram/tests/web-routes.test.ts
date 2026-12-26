@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SITE_DIRECTORY_GROUPS } from '@cuberoot/shared/site-directory';
 import { nativeWebDestination } from '../src/lib/native-web-destination';
 
@@ -19,6 +19,7 @@ import {
   resolveToolsPageShare,
   resolveWebTool,
 } from '../src/lib/web-routes';
+import { receiveNativeLocale } from '../src/lib/i18n';
 
 const TICKET = 'A'.repeat(43);
 const coreRoot = resolve(import.meta.dirname, '..', '..', '..');
@@ -247,6 +248,24 @@ describe('mini program web routes', () => {
         hasPage || hasRedirect || hasPlatformRoute,
         `${key}: ${route.path}`,
       ).toBe(true);
+    }
+  });
+
+  it('recomputes directory tool groups dynamically when the runtime locale changes', () => {
+    const store = new Map<string, unknown>();
+    vi.stubGlobal('wx', {
+      getStorageSync: (key: string) => store.get(key),
+      setStorageSync: (key: string, value: unknown) => { store.set(key, value); },
+    });
+    try {
+      const zhTitle = resolveWebTool('timer')?.title;
+      receiveNativeLocale({ type: 'cuberoot:locale', locale: 'en' });
+      expect(resolveWebTool('timer')?.title).toBe('Timer');
+      expect(listWebToolGroups('Timer')[0]?.tools.some(tool => tool.id === 'timer' && tool.title === 'Timer')).toBe(true);
+      receiveNativeLocale({ type: 'cuberoot:locale', locale: 'zh' });
+      expect(resolveWebTool('timer')?.title).toBe(zhTitle);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

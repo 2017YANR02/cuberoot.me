@@ -116,4 +116,27 @@ describe('native offline utilities', () => {
     expect(page.data.algOutput).toBe("[L', U']");
     expect(requestJson).not.toHaveBeenCalled();
   });
+
+  it('localizes personal competition names and cities without duplicating the year beside dates', async () => {
+    vi.mocked(requestJson).mockResolvedValueOnce({
+      profile: { person: { name: 'Xuanyi Geng (耿暄一)' }, personal_records: {} },
+      comps: [{
+        id: 'WC2025',
+        name: "Rubik's WCA World Championship 2025",
+        city: 'Beijing',
+        country_iso2: 'CN',
+        start_date: '2025-07-03',
+        end_date: '2025-07-06',
+      }],
+    });
+    const page = fixture();
+    page.search();
+    await flush();
+    expect(page.data.personName).toBe('耿暄一');
+    expect(page.data.rows).toContainEqual({
+      id: 'WC2025',
+      title: '鲁比克世界锦标赛',
+      detail: '2025-07-03~06 北京',
+    });
+  });
 });

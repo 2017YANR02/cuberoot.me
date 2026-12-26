@@ -76,7 +76,7 @@ export async function connectNativeTimer(kind: NativeBluetoothTimerKind, options
   onDisconnect(): void;
 }) {
   if (kind === 'gan-timer') return connectEncryptedBle({
-    ...options, diagnosticLabel: kind, serviceUuid: GAN_TIMER_SERVICE,
+    ...options, deviceKind: 'external-timer', diagnosticLabel: kind, serviceUuid: GAN_TIMER_SERVICE,
     characteristicUuid: GAN_TIMER_STATE_CHAR, readOnly: true,
     matches: device => Boolean(matchingTimerName(device, kind)),
     onFrame(frame) {
@@ -88,7 +88,7 @@ export async function connectNativeTimer(kind: NativeBluetoothTimerKind, options
   let writes = Promise.resolve();
   let protocolReady = false;
   return connectEncryptedBle({
-    ...options, diagnosticLabel: kind, serviceUuid: QIYI_TIMER_SERVICE,
+    ...options, deviceKind: 'external-timer', diagnosticLabel: kind, serviceUuid: QIYI_TIMER_SERVICE,
     characteristicUuid: QIYI_TIMER_READ_CHAR, writeCharacteristicUuid: QIYI_TIMER_WRITE_CHAR,
     matches: device => Boolean(matchingTimerName(device, kind)),
     resolveMac(device) {

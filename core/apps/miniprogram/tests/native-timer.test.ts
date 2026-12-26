@@ -395,4 +395,77 @@ describe('native timer adapter', () => {
     expect(writes).toBe(1);
     expect(timer.error).toContain('不会被覆盖');
   });
+
+  it('accepts external timer events when scramble is empty for custom or manual slots', () => {
+    const { timer } = fixture();
+    timer.selectEvent('custom');
+    expect(timer.scramble).toBe('');
+    expect(timer.canUseCurrentScramble).toBe(true);
+    timer.receiveExternal({ type: 'status', phase: 'connected', brand: 'gan-timer', deviceName: 'GAN Timer' });
+    timer.receiveExternal({ type: 'timer', event: { state: 'RUNNING', solveTime: 1000 } });
+    expect(timer.state.phase).toBe('running');
+    timer.receiveExternal({ type: 'timer', event: { state: 'STOPPED', solveTime: 5432 } });
+    expect(timer.records.map(row => row.timeMs)).toEqual([5432]);
+  });
+
+  it('clears lastSolveId, lastPenalty, and stopped display when deleting or moving the latest solve', () => {
+    const { timer, at } = fixture();
+    start(timer); at(3500); timer.down();
+    const firstId = timer.records[0].id;
+    expect(timer.lastResult?.id).toBe(firstId);
+    expect(timer.state.phase).toBe('stopped');
+    timer.updatePenalty(firstId, '+2');
+    expect(timer.display()).toBe('4.500+');
+    timer.remove(firstId);
+    expect(timer.lastResult).toBeNull();
+    expect(timer.state.phase).toBe('idle');
+    expect(timer.display()).toBe('0.000');
+
+    start(timer); at(5000); timer.down();
+    const secondId = timer.records[0].id;
+    timer.updatePenalty(secondId, '+2');
+    expect(timer.display()).toContain('+');
+    timer.createSession('Archive');
+    const archiveId = timer.sessions.activeSessionId;
+    timer.selectSession(timer.sessions.sessions[0].id);
+    expect(timer.moveResult(secondId, archiveId)).toBe(true);
+    expect(timer.lastResult).toBeNull();
+    expect(timer.state.phase).toBe('idle');
+    expect(timer.display()).toBe('0.000');
+  });
+
+  it('coalesces smart-cube running moves onto the cube-state fast path and notifies on status changes', () => {
+    const { timer, at } = fixture();
+    timer.setManualScrambles('F R U');
+    const reasons: Array<'cube-state' | undefined> = [];
+    timer.onChange = reason => reasons.push(reason);
+
+    timer.receiveCube({ type: 'status', phase: 'connected', brand: 'gan-v4', deviceName: 'GAN16' });
+    expect(reasons).toEqual([undefined]);
+
+    reasons.length = 0;
+    timer.receiveCube({ type: 'state', facelets: smartCubeTargetFacelets(timer.scramble + " R'")! });
+    expect(reasons).toHaveLength(1);
+    expect(timer.state.phase).toBe('idle');
+
+    // Final scramble turn arms ready (phase changes idle -> ready => full refresh).
+    reasons.length = 0;
+    timer.receiveCube({ type: 'move', move: 'R', deviceTs: 1000 });
+    expect(timer.state.phase).toBe('ready');
+    expect(reasons).toEqual([undefined]);
+
+    // First move starts the solve (phase changes from ready -> running => full refresh).
+    reasons.length = 0;
+    at(2000);
+    timer.receiveCube({ type: 'move', move: "U'", deviceTs: 2000 });
+    expect(timer.state.phase).toBe('running');
+    expect(reasons).toEqual([undefined]);
+
+    // Subsequent mid-solve move must emit ONLY a single lightweight cube-state notification.
+    reasons.length = 0;
+    at(2100);
+    timer.receiveCube({ type: 'move', move: "R'", deviceTs: 2100 });
+    expect(timer.state.phase).toBe('running');
+    expect(reasons).toEqual(['cube-state']);
+  });
 });

@@ -72,4 +72,15 @@ describe('native timer raw reconstruction', () => {
       expect(recap.seek(1).setup).toBe("R U U'");
     } finally { vi.unstubAllGlobals(); }
   });
+
+  it('skips 2D SVG generation when includeImage is false and computes it lazily on demand', () => {
+    const recap = createNativeTimerRecap(solve, 'en')!;
+    const frame0NoImg = recap.seek(0, false);
+    expect(frame0NoImg.image).toBe('');
+    expect(frame0NoImg.setup).toBe('R U');
+    const frame0WithImg = recap.seek(0, true);
+    expect(frame0WithImg.image).toBe(nativeTimerPreview('333', 'R U'));
+    expect(recap.advance(100, false).image).toBe('');
+    expect(recap.seekRaw(1, undefined, false).image).toBe('');
+  });
 });

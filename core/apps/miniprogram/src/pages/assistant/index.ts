@@ -12,8 +12,8 @@ import { API_ORIGIN, SITE_ORIGIN } from '../../lib/runtime-config';
 import themes from '../../theme.json';
 
 interface Turn { question:string; result:AssistantAnswer; requestId?:string }
-interface Group extends AssistantAlgorithms { artifactIndex:number; cards: Array<AssistantAlgorithms['cards'][number] & {image?:string;imageFailed?:boolean;switching?:boolean;switchFailed?:boolean}> }
-interface ViewTurn {question:string; answer:string; groups:Group[]; other:string; requestId?:string}
+interface Group extends AssistantAlgorithms { artifactIndex:number; cards: Array<AssistantAlgorithms['cards'][number] & {key:string;image?:string;imageFailed?:boolean;switching?:boolean;switchFailed?:boolean}> }
+interface ViewTurn {id:string; question:string; answer:string; groups:Group[]; other:string; requestId?:string}
 const labels = () => ({title:tr({zh:'问 CubeRoot',en:'Ask CubeRoot'}), send:tr({zh:'发送',en:'Send'}),
   stop:tr({zh:'停止',en:'Stop'}), thinking:tr({zh:'正在查询…',en:'Looking up sources…'}), copy:tr({zh:'复制公式',en:'Copy algorithm'}),
   another:tr({zh:'换一条公式',en:'Another algorithm'}), more:tr({zh:'加载更多',en:'Load more'}), clear:tr({zh:'清除',en:'Clear'}),
@@ -24,11 +24,11 @@ const labels = () => ({title:tr({zh:'问 CubeRoot',en:'Ask CubeRoot'}), send:tr(
   share:tr({zh:'分享回答',en:'Share response'}), imageFailed:tr({zh:'状态图加载失败',en:'Diagram could not be loaded'}),
   pdf:tr({zh:'导出 PDF',en:'Export PDF'}), exporting:tr({zh:'正在导出…',en:'Exporting…'}),
 });
-function view(turn:Turn):ViewTurn {
+function view(turn:Turn, index:number):ViewTurn {
   const groups = turn.result.artifacts?.flatMap((a,artifactIndex)=>isAssistantAlgorithms(a) ? [{...a,artifactIndex}] : []) ?? [];
-  return {question:turn.question, requestId:turn.requestId,
+  return {id:turn.requestId || String(index), question:turn.question, requestId:turn.requestId,
     answer:turn.result.answer.replace(/\[\[([^\]\n]+)\]\]/g, (_m,id:string)=>turn.result.sources.find(s=>s.id===id)?.title ?? ''),
-    groups:groups.map(a=>({...a,cards:a.cards.map(c=>({...c}))})),
+    groups:groups.map(a=>({...a,cards:a.cards.map((c,cardIndex)=>({...c,key:c.caseId!==undefined?`${c.caseId}-${cardIndex}`:String(cardIndex)}))})),
     other:assistantAnswerText({...turn.result, answer:'', artifacts:turn.result.artifacts?.filter(a=>a.kind!=='algorithms')},SITE_ORIGIN),
   };
 }
@@ -143,7 +143,8 @@ Page({
       if(result===turn.result)return;
       this.records=this.records.map((item,i)=>i===t ? {...item,result} : item);
       this.persist();
-      this.setData({[`turns[${t}].groups[${g}].cards[${c}]`]:{...next,...(image?{image}:{}),switching:false}});
+      const cardKey = this.data.turns[t]?.groups[g]?.cards[c]?.key ?? (next.caseId !== undefined ? `${next.caseId}-${c}` : String(c));
+      this.setData({[`turns[${t}].groups[${g}].cards[${c}]`]:{...next,key:cardKey,...(image?{image}:{}),switching:false}});
     } catch { if(current())this.setData({[`turns[${t}].groups[${g}].cards[${c}].switchFailed`]:true}); }
     finally {
       if(this.selectionEpoch===epoch) {this.switchJobs.delete(key);this.setData({changingFormula:this.switchJobs.size>0});}
