@@ -18,8 +18,8 @@ export default function CompAboutPage() {
       <thead><tr><th scope="col">{t('想看什么', 'Looking for')}</th><th scope="col">{t('在哪里', 'Where to find it')}</th></tr></thead>
       <tbody>
         <tr><th scope="row">{t('某一轮的成绩', 'Round results')}</th><td>{t('选项目和轮次，查看名次、单次与平均。', 'Select an event and round to see places, singles and averages.')}</td></tr>
-        <tr><th scope="row">{t('一个选手的整场表现', 'A competitor’s full event')}</th><td>{t('点选手姓名，查看本场各轮成绩与个人纪录的对比。', 'Select a competitor to inspect their rounds and compare their results with their personal records.')}</td></tr>
-        <tr><th scope="row">{t('赛前实力排序', 'Pre-competition seeding')}</th><td>{t('切到 Psych Sheet，查看报名选手的历史成绩排名。', 'Open the Psych Sheet for registered competitors ranked by past performance.')}</td></tr>
+        <tr><th scope="row">{t('一个选手的整场表现', 'All rounds')}</th><td>{t('点选手姓名，查看本场各轮成绩与个人纪录的对比。', 'Select a competitor to see all their rounds and compare their results with their personal records.')}</td></tr>
+        <tr><th scope="row">{t('赛前实力排序', 'Seeding')}</th><td>{t('切到 Psych Sheet，查看报名选手的历史成绩排名。', 'Open the Psych Sheet for registered competitors ranked by past performance.')}</td></tr>
       </tbody>
     </table>
     <h2>{t('PR2 不是第二名', 'PR2 is not second place')}</h2>

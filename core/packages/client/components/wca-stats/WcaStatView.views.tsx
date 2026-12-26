@@ -165,15 +165,18 @@ export function StatsTable({ header, rows, searchTerm, isZh, searchColumnKey, hi
   const shown = filtered.length > visible ? filtered.slice(0, visible) : filtered;
   const remaining = filtered.length - shown.length;
   const visibleHeaders = header.filter(h => !hiddenColumnKeys.includes(h.key) && !shouldHideCountryCol(h.key, header));
+  const eventCounts = visibleHeaders[0]?.key === 'competition' && visibleHeaders[1]?.key === 'average_event_count';
 
   return (
     <div className="wca-stats-table-wrapper sticky-scroll">
-      <table className="wca-stats-table sticky-thead">
+      <table className={`wca-stats-table sticky-thead${eventCounts ? ' wca-event-counts' : ''}`}>
         <thead>
           <tr>
             {visibleHeaders.map(h => (
               <th key={h.key} className={h.key === 'person' || h.key === 'name' ? 'wca-person-column' : undefined} style={{ textAlign: h.align }}>
-                {isZh ? h.labelZh : h.label}
+                {eventCounts && h.key === 'average_event_count'
+                  ? tr({ zh: '平均项目数', en: 'Avg. events' })
+                  : isZh ? h.labelZh : h.label}
               </th>
             ))}
           </tr>

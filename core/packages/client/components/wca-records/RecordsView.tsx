@@ -239,7 +239,7 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
           appendEvents={[{ id: 'sor', iconClass: '', textLabel: sorLabel, label: sorLabel }]}
           onSelect={v => setQ({ event: v || 'all', ...(v === 'sor'
             ? { show: 'history', ...(derived ? { metric: 'single' } : {}) } : {}) })}
-          isZh={isZh} allowAll />
+          isZh={isZh} allowAll allLabel={tr({ zh: '全部项目', en: 'All events' })} />
         <div className="records-toolbar-row wca-stats-controls">
           <div className="wse-filter">
             <select aria-label={tr({ zh: '类型', en: 'Type' })} className="wse-filter-select" value={metric} onChange={e => update('metric', e.target.value)}>

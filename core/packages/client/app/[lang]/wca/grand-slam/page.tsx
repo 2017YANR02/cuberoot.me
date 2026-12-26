@@ -99,39 +99,40 @@ function GrandSlamPageInner() {
         subtitle={{ zh: '在同一项目上打破过世界纪录，并在世锦赛、所属洲际锦标赛和本国锦标赛都登过台，即达成大满贯。每一级别取最好名次，同名次取最早的比赛。一场比赛可能兼属多个级别。', en: 'A Grand Slam requires a world record and podium finishes at world, continental and national championships in the same event. We show the best finish at each level, using the earliest result in a tie. One competition can count at more than one level.' }}
       />
 
-      <div className="wse-filters">
-        <WcaEventSelector
-          availableEvents={EVENTS_SET}
-          selectedEvent={event}
-          onSelect={v => setParam('event', v)}
-          isZh={isZh}
-          allowAll
-        />
+      <div className="wse-filters wse-slam-filters">
         <div className="wse-filter">
-          <label>{tr({ zh: '筛选', en: 'Filter'
-        })}</label>
+          <span className="wse-event-label">{tr({ zh: '项目', en: 'Event' })}</span>
+          <WcaEventSelector
+            availableEvents={EVENTS_SET}
+            selectedEvent={event}
+            onSelect={v => setParam('event', v)}
+            isZh={isZh}
+            allowAll
+            allLabel={tr({ zh: '全部项目', en: 'All events' })}
+          />
+        </div>
+        <div className="wse-filter">
+          <label htmlFor="slam-medals">{tr({ zh: '奖牌', en: 'Medals' })}</label>
           <select
+            id="slam-medals"
             value={String(onlyFirst)}
             onChange={event => { const v = event.currentTarget.value === 'true'; setParam('onlyFirst', v ? '1' : ''); }}
-            aria-label={tr({ zh: '仅金牌大满贯', en: 'Gold Medal Grand Slams only'
-            }) + ' / ' + tr({ zh: '全部', en: 'All' })}
             className="native-select"
           >
-            <option value="true">{tr({ zh: '仅金牌大满贯', en: 'Gold Medal Grand Slams only'
-            })}</option>
-            <option value="false">{tr({ zh: '全部', en: 'All' })}</option>
+            <option value="false">{tr({ zh: '不限', en: 'Any medal' })}</option>
+            <option value="true">{tr({ zh: '仅金牌', en: 'Gold only' })}</option>
           </select>
         </div>
         <div className="wse-filter">
-          <label>{tr({ zh: '破 WR', en: 'World record' })}</label>
+          <label htmlFor="slam-wr">{tr({ zh: '世界纪录', en: 'World record' })}</label>
           <select
+            id="slam-wr"
             value={String(hasWr)}
             onChange={event => { const v = event.currentTarget.value === 'true'; setParam('hasWr', v ? '1' : ''); }}
-            aria-label={tr({ zh: '是', en: 'Yes' }) + ' / ' + tr({ zh: '全部', en: 'All' })}
             className="native-select"
           >
-            <option value="true">{tr({ zh: '是', en: 'Yes' })}</option>
-            <option value="false">{tr({ zh: '全部', en: 'All' })}</option>
+            <option value="false">{tr({ zh: '不限', en: 'Any' })}</option>
+            <option value="true">{tr({ zh: '曾打破', en: 'Required' })}</option>
           </select>
         </div>
       </div>

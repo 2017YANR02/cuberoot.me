@@ -149,7 +149,12 @@ function TeamsDirectory() {
         retry(value => value + 1);
       }} />}
     {isAdmin && memberSaved && <p role="status">{tr({ zh: '成员已添加。', en: 'Member added.' })}</p>}
-    {loading ? <ContentSkeleton variant="list" /> : failed ? <button type="button" onClick={() => retry(value => value + 1)}>{tr({ zh: '加载失败，重试', en: 'Failed to load. Retry' })}</button> : null}
+    {loading ? <ContentSkeleton variant="list" /> : failed ? (
+      <div className="load-retry">
+        <span role="alert">{tr({ zh: '战队加载失败。', en: 'Could not load teams.' })}</span>
+        <button className="btn-primary" type="button" onClick={() => retry(value => value + 1)}>{tr({ zh: '重试', en: 'Retry' })}</button>
+      </div>
+    ) : null}
     <div className="wse-table-wrapper"><table className="wse-table wca-teams-table sticky-thead" aria-busy={loading}>
       <thead><tr><WcaRelationColumnHeader className="wca-person-column" label={tr({ zh: '选手', en: 'Person' })} filterLabel={tr({ zh: '战队', en: 'Team' })} resetLabel={tr({ zh: '不限战队', en: 'Any team' })} filter={{ value: team, onChange: chooseTeam, items: wcaTeamSelectItems(data?.teams ?? []), selectedLabel: selectedTeam?.name }} />
         <th>{tr({ zh: '三阶单次', en: '3×3 single' })}</th>

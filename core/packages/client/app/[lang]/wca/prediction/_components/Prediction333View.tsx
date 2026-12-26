@@ -146,17 +146,22 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
     }),
   };
 
+  const sectionCounter = (
+    <span>{tr({ zh: '章节', en: 'Section' })} <strong>{String(activeIdx + 1).padStart(2, '0')}</strong> / {SECTIONS.length}</span>
+  );
   return (
     <div className="pred-page pred-page-multi pred-333">
       <header className="pred-header">
-        <button className="pred-toc-btn" onClick={() => setTocOpen(!tocOpen)} aria-label={tocOpen ? tr({ zh: '关闭目录', en: 'Close table of contents' }) : tr({ zh: '打开目录', en: 'Open table of contents' })} aria-expanded={tocOpen}>
+        <button className="pred-toc-btn touch-target" onClick={() => setTocOpen(!tocOpen)} aria-expanded={tocOpen} aria-controls="pred-333-toc">
           {tocOpen ? <XIcon size={16} /> : <Menu size={16} />}
+          {sectionCounter}
+          <span className="sr-only">{tocOpen ? tr({ zh: '关闭目录', en: 'Close table of contents' }) : tr({ zh: '打开目录', en: 'Open table of contents' })}</span>
         </button>
         <LangToggle showLabel />
       </header>
 
       <div className="pred-layout">
-        <aside className={`pred-sidebar${tocOpen ? ' pred-sidebar-open' : ''}`}>
+        <aside id="pred-333-toc" className={`pred-sidebar${tocOpen ? ' pred-sidebar-open' : ''}`}>
           <div className="pred-toc-title">{tr({ zh: '3x3 深度', en: '3x3 Deep Dive' })}</div>
           <div className="pred-toc-group">
             {SECTIONS.map((s, i) => (
@@ -180,8 +185,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
             })}
           </p>
           <div className="pred-333-section-meta">
-            {tr({ zh: '章节', en: 'Section'
-            })} <strong>{(activeIdx + 1).toString().padStart(2, '0')}</strong> / {SECTIONS.length}
+            {sectionCounter}
             <span className="pred-333-section-meta-hint">{tr({ zh: '  ← → 切换', en: ', ← → to navigate'
             })}</span>
           </div>

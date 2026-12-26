@@ -315,6 +315,11 @@
 }
 
 /* ── Section meta & pager (per-route 3x3 deep-dive) ──── */
+.pred-333 .pred-toc-btn {
+  gap: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
 .pred-333-section-meta {
   font-size: 12px;
   color: var(--muted-foreground);
@@ -326,8 +331,12 @@
   font-size: 13px;
 }
 .pred-333-section-meta-hint {
+  display: none;
   font-size: 11.5px;
   opacity: 0.65;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pred-333-section-meta-hint { display: inline; }
 }
 
 .pred-333-pager {

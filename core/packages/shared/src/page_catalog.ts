@@ -1163,7 +1163,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   'wca/prediction': { title: { zh: '纪录预测', en: 'Record Forecast' } },
   'wca/prediction-about': { title: { zh: '速拧极限预测说明', en: 'Speedcubing Prediction Guide' } },
   'wca/prediction/333': { title: { zh: '三阶成绩预测', en: '3×3 Prediction' } },
-  'wca/prediction/lucky': { title: { zh: '幸运极限', en: 'Lucky Limit' } },
+  'wca/prediction/lucky': { title: { zh: '幸运打乱预测', en: 'Lucky-Scramble Forecast' } },
   'wca/persons/students': {
     title: { zh: '学生名单', en: 'Student Roster' },
     description: {

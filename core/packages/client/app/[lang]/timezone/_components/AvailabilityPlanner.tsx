@@ -11,7 +11,7 @@ import luxonPlugin from '@fullcalendar/luxon3';
 import zhCn from '@fullcalendar/core/locales/zh-cn';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { ArrowRight, ChevronLeft, ChevronRight, Copy, X } from '@app-foundation/icons/lucide';
-import { dateKey, isValidZone, timeKey, wallPartsIn } from '@cuberoot/shared/tz';
+import { dateKey, dayDelta, isValidZone, parseDateTime, timeKey, wallPartsIn } from '@cuberoot/shared/tz';
 import { DateInput } from '@/components/DateInput';
 import { ListSelect, type ListSelectItem } from '@/components/ListSelect';
 import { useCopy } from '@/hooks/useCopy';
@@ -90,9 +90,11 @@ function AvailabilityPlanner({ today, zoneItems }: { today: string; zoneItems: L
   const resolved = useMemo(() => ranges.map((range) => ({ range, instant: resolveRange(week, source, range) })), [ranges, week, source]);
   const invalid = resolved.some((r) => !r.instant);
   const zoneName = (tz: string) => tz === BEIJING ? tr({ zh: '北京时间', en: 'Beijing time' }) : zoneLabel(tz, isZh);
-  const dateLabel = (date: string) => new Intl.DateTimeFormat(tr({ zh: 'zh-CN', en: 'en-GB' }), {
-    timeZone: 'UTC', month: 'numeric', day: 'numeric', weekday: 'short',
-  }).format(new Date(`${date}T12:00:00Z`));
+  const weekdayFormat = useMemo(() => new Intl.DateTimeFormat(isZh ? 'zh-CN' : 'en-GB', {
+    timeZone: 'UTC', weekday: 'short',
+  }), [isZh]);
+  const weekday = (date: string) => weekdayFormat.format(new Date(`${date}T12:00:00Z`));
+  const dateLabel = (date: string) => `${weekday(date)} ${date}`;
   const instantLabel = (at: Date, tz: string) => {
     const p = wallPartsIn(tz, at);
     return `${dateLabel(dateKey(p))} ${timeKey(p)}`;
@@ -141,6 +143,7 @@ function AvailabilityPlanner({ today, zoneItems }: { today: string; zoneItems: L
   ] : []);
   const first = [week, ...visibleDates].sort()[0];
   const last = [shiftDate(week, 6), ...visibleDates].sort().at(-1)!;
+  const dayCount = dayDelta(parseDateTime(first, '00:00')!, parseDateTime(last, '00:00')!) + 1;
   const scrollHour = converted && events.length
     ? Math.max(0, wallPartsIn(zone, events[0].start).h - 1) : 7;
   const summary = resolved.map(({ range, instant }) => `${zoneName(source)} ${sourceLabel(range)}\n${zoneName(BEIJING)} ${instant ? rangeLabel(instant.start, instant.end, BEIJING) : dstError}`).join('\n\n');
@@ -174,16 +177,20 @@ function AvailabilityPlanner({ today, zoneItems }: { today: string; zoneItems: L
       </div>
       <div className="tz-planner-caption">
         <strong>{zoneName(zone)}</strong>
-        <span>{dateLabel(first)} – {dateLabel(last)}</span>
+        <span><time dateTime={first}>{dateLabel(first)}</time> – <time dateTime={last}>{dateLabel(last)}</time></span>
         {deleting && <button type="button" className="tz-window-pick tz-delete-done" onClick={() => setDeleteMode(false)}>{tr({ zh: '完成', en: 'Done' })}</button>}
         <button type="button" className="tz-window-pick" disabled={!ranges.length} onClick={() => save([])}>{tr({ zh: '清空', en: 'Clear' })}</button>
       </div>
       <div className={`tz-planner-scroll${converted ? ' is-converted' : ''}`}>
-        <div className={`tz-planner-calendar${deleting ? ' is-deleting' : ''}`}>
+        <div className={`tz-planner-calendar${deleting ? ' is-deleting' : ''}`} style={{ minWidth: `${3 + dayCount * 5.75}rem` }}>
           <FullCalendar ref={calendar} key={`${week}:${zone}:${converted}`} plugins={PLUGINS}
             initialView="timeGrid" initialDate={week} visibleRange={{ start: first, end: shiftDate(last, 1) }}
             timeZone={zone} locale={isZh ? zhCn : 'en'} headerToolbar={false} height={460}
-            allDaySlot={false} nowIndicator={false} dayHeaderFormat={{ weekday: 'short', month: 'numeric', day: 'numeric' }}
+            allDaySlot={false} nowIndicator={false}
+            dayHeaderContent={({ date }) => {
+              const localDate = dateKey(wallPartsIn(zone, date));
+              return <time dateTime={localDate}>{weekday(localDate)}<br />{localDate}</time>;
+            }}
             slotDuration="00:30:00" snapDuration="00:15:00" slotLabelInterval="01:00:00"
             slotLabelFormat={CLOCK} eventTimeFormat={CLOCK} scrollTime={`${String(scrollHour).padStart(2, '0')}:00:00`}
             selectable={!converted && !deleting} selectMirror selectMinDistance={3} selectLongPressDelay={250}

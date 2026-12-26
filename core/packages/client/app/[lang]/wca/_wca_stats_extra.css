@@ -71,7 +71,13 @@
   gap: 4px;
   min-width: 140px;
 }
-.wse-filter label {
+.wse-slam-filters .wse-filter { min-width: 0; flex: 0 0 auto; }
+.wse-slam-filters :is(.pp-trigger, .native-select) { min-height: 34px; }
+@media (pointer: coarse) {
+  .wse-slam-filters :is(.pp-trigger, .native-select) { min-height: 44px; }
+}
+.wse-filter label,
+.wse-filter .wse-event-label {
   font-size: 12px;
   color: var(--muted-foreground);
   text-transform: uppercase;

@@ -18,7 +18,7 @@ export default function PredictionAboutPage() {
       <thead><tr><th scope="col">{t('看到的数字', 'What you see')}</th><th scope="col">{t('应该怎样理解', 'How to read it')}</th></tr></thead>
       <tbody>
         <tr><th scope="row">{t('历史纪录', 'Record history')}</th><td>{t('数据快照中已发生的成绩，是模型的输入。', 'Results that occurred within the data snapshot: the model’s input.')}</td></tr>
-        <tr><th scope="row">{t('未来年份的预测', 'Future-year forecast')}</th><td>{t('历史趋势按所选模型延续后的估计，不是破纪录时间表。', 'An extrapolation of past trends under the selected model, not a record-breaking schedule.')}</td></tr>
+        <tr><th scope="row">{t('未来年份的预测', 'Forecast')}</th><td>{t('历史趋势按所选模型延续后的估计，不是破纪录时间表。', 'The selected model projects past trends into future years. It cannot predict when a record will fall.')}</td></tr>
         <tr><th scope="row">{t('「物理下界」', '“Physical floor”')}</th><td>{t('由步数、手速、识别等假设推算的参考线。改变假设，参考线也会变。', 'A reference based on assumed move counts, turning speed and recognition time. Change the assumptions and it changes too.')}</td></tr>
       </tbody>
     </table>

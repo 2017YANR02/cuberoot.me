@@ -172,6 +172,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Keep the average visible beside each competition. The other columns still scroll. */
+@media (max-width: 767px) {
+  .wca-stats-page:has(.wca-event-counts) { padding-inline: 16px; }
+  .wca-stats-table-wrapper:has(.wca-event-counts) {
+    width: 100%;
+    container-type: inline-size;
+  }
+  .wca-event-counts { --average-width: 7rem; }
+  .wca-event-counts :is(th, td) { box-sizing: border-box; padding-inline: 8px; }
+  .wca-event-counts th:first-child {
+    min-width: clamp(8rem, 100cqi - var(--average-width), 24rem);
+  }
+  .wca-event-counts th:nth-child(2) { min-width: var(--average-width); }
+  .wca-event-counts td:first-child { white-space: normal; }
+}
+
 /* 斑马纹 */
 .wca-stats-page:has(.wca-city-route) {
   width: 100%;

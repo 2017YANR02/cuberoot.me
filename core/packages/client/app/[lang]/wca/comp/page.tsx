@@ -1181,6 +1181,53 @@ function CalendarPageInner() {
     else delete next[eid];
     return next;
   });
+  const showListHeader = viewMode === 'list' && displayedComps.length > 0;
+  // 天数列表头 = 日历图标，下方每行显示该比赛天数；单击图标循环过滤 null → 1 → ... → maxDays → null。
+  const daysActive = daysFilter != null;
+  const daysChip = (
+    <button
+      type="button"
+      key="days-filter"
+      className={`event-chip days-chip ${daysActive ? 'is-active' : ''}`}
+      onClick={() => setDaysFilter((cur) => {
+        if (cur == null) return maxDays >= 1 ? 1 : null;
+        return cur + 1 <= maxDays ? cur + 1 : null;
+      })}
+      aria-pressed={daysActive}
+      title={tr({ zh: '比赛天数(单击按天数筛选)', en: 'Competition days (click to filter)'
+      })}
+    >
+      <CalendarRange size={18} strokeWidth={1.75} />
+      <span className={`event-chip-rounds${daysActive ? '' : ' is-empty'}`}>
+        {daysActive ? daysFilter : ''}
+      </span>
+    </button>
+  );
+  const chips = EVENT_ORDER.map((eid) => {
+    const current = eventFilters[eid];
+    const active = current !== undefined;
+    const max = maxRoundsByEid[eid] ?? 0;
+    const badge = typeof current === 'number' ? String(current) : '';
+    const cycleHint = max >= 1
+      ? tr({ zh: `点击切换：关 → 任意轮数 → 1 → ... → ${max} → 关`, en: `Click to cycle: off → any rounds → 1 → ... → ${max} → off` })
+      : tr({ zh: '点击切换：关 → 任意轮数 → 关', en: 'Click to cycle: off → any rounds → off' });
+    return (
+      <button
+        key={eid}
+        type="button"
+        className={`event-chip ${active ? 'is-active' : ''}`}
+        onClick={() => cycleEvent(eid)}
+        aria-pressed={active}
+        title={cycleHint}
+      >
+        <EventIcon event={eid} />
+        <span className={`event-chip-rounds${badge === '' ? ' is-empty' : ''}`}>
+          {badge}
+        </span>
+      </button>
+    );
+  });
+
   return (
     <div
       ref={pageRef}
@@ -1350,12 +1397,19 @@ function CalendarPageInner() {
       </div>
 
       <div className="month-bar">
-        <CompetitionViewToggle view={viewMode} onViewChange={next => {
-          setPickerOpen(null);
-          if (next === 'list') setMode('all');
-          if (next === 'globe') void setViewMode(next);
-          else void setViewMode(next, { history: viewMode === 'globe' ? 'push' : 'replace' });
-        }} />
+        <div className="calendar-view-controls">
+          <CompetitionViewToggle view={viewMode} onViewChange={next => {
+            setPickerOpen(null);
+            if (next === 'list') setMode('all');
+            if (next === 'globe') void setViewMode(next);
+            else void setViewMode(next, { history: viewMode === 'globe' ? 'push' : 'replace' });
+          }} />
+          {!showListHeader && (
+            <SettingsPopover label={tr({ zh: '项目与轮次筛选', en: 'Event and round filters' })} panelClassName="calendar-event-settings">
+              <div className="calendar-event-options">{daysChip}{chips}</div>
+            </SettingsPopover>
+          )}
+        </div>
         {viewMode === 'calendar' && (
           <select
             value={String(calLayout === 'country')}
@@ -1430,59 +1484,8 @@ function CalendarPageInner() {
         )}
       </div>
 
-      <div
-        className={`event-chips${viewMode === 'list' && displayedComps.length > 0 ? ' event-chips--list-header' : ''}`}
-        ref={viewMode === 'list' && displayedComps.length > 0 ? chipsHeaderRef : undefined}
-      >
-        {(() => {
-          // 天数列表头 = 日历图标，下方每行显示该比赛天数；单击图标循环过滤 null → 1 → ... → maxDays → null。
-          const daysActive = daysFilter != null;
-          const daysChip = (
-            <button
-              type="button"
-              key="days-filter"
-              className={`event-chip days-chip ${daysActive ? 'is-active' : ''}`}
-              onClick={() => setDaysFilter((cur) => {
-                if (cur == null) return maxDays >= 1 ? 1 : null;
-                return cur + 1 <= maxDays ? cur + 1 : null;
-              })}
-              aria-pressed={daysActive}
-              title={tr({ zh: '比赛天数(单击按天数筛选)', en: 'Competition days (click to filter)'
-              })}
-            >
-              <CalendarRange size={18} strokeWidth={1.75} />
-              <span className={`event-chip-rounds${daysActive ? '' : ' is-empty'}`}>
-                {daysActive ? daysFilter : ''}
-              </span>
-            </button>
-          );
-          const chips = EVENT_ORDER.map((eid) => {
-            const current = eventFilters[eid];
-            const active = current !== undefined;
-            const max = maxRoundsByEid[eid] ?? 0;
-            const badge = typeof current === 'number' ? String(current) : '';
-            const cycleHint = max >= 1
-              ? tr({ zh: `点击切换：关 → 任意轮数 → 1 → ... → ${max} → 关`, en: `Click to cycle: off → any rounds → 1 → ... → ${max} → off` })
-              : tr({ zh: '点击切换：关 → 任意轮数 → 关', en: 'Click to cycle: off → any rounds → off' });
-            return (
-              <button
-                key={eid}
-                type="button"
-                className={`event-chip ${active ? 'is-active' : ''}`}
-                onClick={() => cycleEvent(eid)}
-                aria-pressed={active}
-                title={cycleHint}
-              >
-                <EventIcon event={eid} />
-                <span className={`event-chip-rounds${badge === '' ? ' is-empty' : ''}`}>
-                  {badge}
-                </span>
-              </button>
-            );
-          });
-          // 列表模式：用 grid 把表头对齐到下方各列（年份 cell + flag/name 两个 spacer + 天数列头 + 项目 chip）。
-          if (viewMode !== 'list' || displayedComps.length === 0) return <SettingsPopover label={tr({ zh: '项目与轮次筛选', en: 'Event and round filters' })} panelClassName="calendar-event-settings"><div className="calendar-event-options">{daysChip}{chips}</div></SettingsPopover>;
-          return (
+      {showListHeader && (
+        <div className="event-chips event-chips--list-header" ref={chipsHeaderRef}>
             <div className="event-chips-grid">
               {/* 报名列头（最左）：文字「报名」+ 点击按下一个将发生的报名里程碑时刻排序（已截止/无数据沉底） */}
               {(() => {
@@ -1628,9 +1631,8 @@ function CalendarPageInner() {
               })()}
               {chips}
             </div>
-          );
-        })()}
-      </div>
+        </div>
+      )}
 
       {allLoading && mode === 'all' && viewMode !== 'globe' && <div className="mode-status" role="status">{t('upcoming.loading')}</div>}
       {allError && mode === 'all' && (

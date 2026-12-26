@@ -155,8 +155,10 @@
   align-items: center;
   gap: 10px;
 }
+.page-heading > h1.page-heading-title.pred-title { flex-wrap: nowrap; }
 .pred-title-help {
   display: inline-flex;
+  flex: none;
   align-items: center;
   color: var(--muted-foreground);
   opacity: 0.6;
@@ -164,6 +166,13 @@
   transition: opacity 0.15s, color 0.15s;
 }
 .pred-title-help:hover { opacity: 1; color: var(--accent); }
+.pred-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  padding-top: 6px;
+}
+.pred-facts span { white-space: nowrap; }
 .pred-subtitle {
   color: var(--muted-foreground);
   font-size: 14px;
@@ -910,6 +919,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .pred-toc-btn { display: inline-flex; }
+  .pred-333-section-meta { display: none; }
   .pred-sidebar {
     position: fixed;
     top: 47px;

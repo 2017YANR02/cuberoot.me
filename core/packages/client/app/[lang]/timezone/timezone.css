@@ -634,10 +634,10 @@ img.tz-card-flag { object-fit: cover; }
 .tz-planner :is(.tz-now-btn, .tz-convert-btn, .tz-window-pick, .tz-copy-btn):disabled { opacity: 0.45; cursor: default; }
 .tz-planner-caption { padding-bottom: 0.65rem; flex-wrap: wrap; font-size: 0.82rem; }
 .tz-planner-caption > span { color: var(--muted-foreground); }
+.tz-planner time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tz-planner-caption > .tz-window-pick { margin-left: auto; }
 .tz-planner-scroll { overflow-x: auto; border-radius: 10px; }
 .tz-planner-calendar {
-  min-width: 620px;
   --fc-border-color: var(--border-default);
   --fc-page-bg-color: var(--background);
   --fc-neutral-bg-color: var(--muted);
@@ -673,6 +673,8 @@ img.tz-card-flag { object-fit: cover; }
   .tz-planner-controls > .tz-field:first-child { width: 100%; }
   .tz-convert-btn { margin-left: 0; width: 100%; justify-content: center; }
   .tz-planner-heading { gap: 0.35rem; }
+  .tz-planner-caption { row-gap: 0.35rem; }
+  .tz-planner-caption > span { order: 1; flex-basis: 100%; }
   .tz-planner-results li { grid-template-columns: 1fr auto; gap: 0.6rem; }
   .tz-planner-results li > svg { display: none; }
   .tz-planner-result-cn { grid-column: 1; }

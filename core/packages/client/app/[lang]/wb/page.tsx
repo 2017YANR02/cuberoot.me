@@ -66,7 +66,7 @@ export default function WbPage() {
           <h1>{t('非官方世界纪录', 'Unofficial World Records')}</h1>
           <span className="wb-title-sub">UWR World Bests</span>
         </div>
-        <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer" className="wb-source">
+        <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer" className="wb-source touch-target">
           <ExternalLink size={14} />
           <span>{t('数据源', 'Source')}</span>
         </a>

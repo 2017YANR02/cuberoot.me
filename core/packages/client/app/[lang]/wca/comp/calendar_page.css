@@ -360,6 +360,12 @@
     gap: 0.75rem;
     margin: 0.5rem 0 0.75rem;
 }
+.calendar-page .calendar-view-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
 /* 比赛/国家布局使用统一下拉菜单，与工具栏高度对齐。 */
 .calendar-page .native-select.cal-layout-toggle {
     height: 30px;
@@ -1222,6 +1228,24 @@
 }
 /* ── 响应式 ── */
 @media (max-width: 768px) {
+    .calendar-page { padding-inline: 12px; }
+    .calendar-page .upcoming-header { margin-bottom: 0.75rem; }
+    .calendar-page .competition-search-toolbar {
+        flex-wrap: wrap;
+        padding: 0;
+    }
+    .calendar-page .competition-search-toolbar .search-box-comp {
+        flex-basis: 100%;
+        max-width: none;
+    }
+    .calendar-page .competition-search-toolbar .country-filter { flex: 1; }
+    .calendar-page .month-bar { gap: 0.5rem; }
+    .calendar-page .calendar-view-controls { flex: 1 1 100%; }
+    .calendar-page .calendar-view-controls .settings-popover { margin-left: auto; }
+    .calendar-page .month-nav { gap: 4px; margin-left: auto; }
+    .calendar-page .month-nav .nav-btn { width: 44px; height: 44px; }
+    .calendar-page .month-nav .nav-today { min-height: 44px; padding-inline: 8px; }
+    .calendar-page .month-nav .month-label { min-height: 44px; margin-left: 0; padding-inline: 2px; align-items: center; }
     .calendar-page .comp-filters-btn,
     .calendar-page .native-select.cal-layout-toggle {
         height: 44px;

@@ -12,6 +12,7 @@
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import LangToggle from '@/components/LangToggle';
 import PageHeading from '@/components/PageHeading';
+import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { useEffect, useState } from 'react';
 import Link from '@/components/AppLink';
 
@@ -313,10 +314,10 @@ export default function PredictionPage() {
               <HelpCircle size={18} strokeWidth={1.75} />
             </Link>
           </PageHeading>
-          <p className="pred-subtitle">
-            {(isZh
-                                    ? `数据 ${data.generated_at.slice(0, 10)}  1982-2050  16 项  拟合 / 物理 / 极值理论三轨预测`
-                                    : `Data ${data.generated_at.slice(0, 10)} 1982-2050 16 events curve / physics / extreme-value tri-track forecasts`)}
+          <p className="pred-subtitle pred-facts">
+            <span>{tr({ zh: '更新于', en: 'Updated' })} <time dateTime={data.generated_at}>{toLocalIsoDate(new Date(data.generated_at))}</time></span>
+            <span>{tr({ zh: '涵盖年份', en: 'Years covered' })} 1982–2050</span>
+            <span>{tr({ zh: `${totalEvents} 个项目`, en: `${totalEvents} events` })}</span>
           </p>
 
           {/* TL;DR — finding-first */}
