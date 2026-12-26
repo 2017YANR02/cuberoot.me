@@ -211,7 +211,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
                   <div className="pred-tldr-label">{tr({ zh: '物理/数学硬墙', en: 'Physical/Math Floors'
                 })}</div>
                   <ul className="pred-tldr-list">
-                    <li><span>{tr({ zh: '100 年方法可达', en: '100-yr method-reachable'
+                    <li><span>{tr({ zh: '100 年方法可达', en: 'Within 100 years'
                     })}</span><strong>~1.50 s</strong></li>
                     <li><span>{tr({ zh: '数学墙', en: 'Math wall'
                     })}</span><strong>~0.99 s</strong></li>

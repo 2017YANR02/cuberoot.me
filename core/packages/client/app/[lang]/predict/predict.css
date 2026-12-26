@@ -263,18 +263,26 @@
 }
 
 .predict-prompt p {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
   margin: 0.3rem 0;
   font-size: 0.95rem;
+  line-height: 1.6;
+  text-wrap: pretty;
 }
 
 .predict-prompt p.is-found {
   color: var(--signal-success);
 }
 
+.predict-prompt p.is-found > svg {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-end: 0.4rem;
+}
+
 .predict-color {
+  display: inline-block;
+  line-height: 1.3;
+  margin-inline: 0.1rem;
   padding: 0.05rem 0.4rem;
   border: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent);
   border-radius: 5px;
@@ -391,7 +399,7 @@
   cursor: default;
   outline: none;
 }
-.predict-pairs p { flex-wrap: wrap; gap: 0.25rem; }
+.predict-pairs p { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem; }
 .predict-slot {
   display: inline-flex;
   align-items: center;

@@ -6,13 +6,14 @@ import AppLink from '@/components/AppLink';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import { PlatformState } from '@/components/platform/PlatformState';
 import { useT } from '@/hooks/useT';
-import { competitionWorkspaceHref, competitionTitle } from '@/lib/competition-links';
+import { COMPETITION_WORKSPACES, competitionWorkspaceHref, competitionTitle } from '@/lib/competition-links';
 import { getCompetitionHostOverview, type CompetitionHostOverview as Overview } from '@/lib/online-competition-api';
 
 export function CompetitionHostCreateButton() {
   const t = useT();
+  const { title } = COMPETITION_WORKSPACES.create;
   return <AppLink href={competitionWorkspaceHref('create')} prefetch={false} className="competition-primary">
-    <Plus size={16} aria-hidden />{t('创建比赛', 'Create competition')}
+    <Plus size={16} aria-hidden />{t(title.zh, title.en)}
   </AppLink>;
 }
 

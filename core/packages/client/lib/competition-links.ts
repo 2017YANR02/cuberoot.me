@@ -7,7 +7,7 @@ export const COMPETITION_ACTIVITIES_PATH = `${COMPETITION_HOST_PATH}/activities`
 export const COMPETITION_ACTIVITIES_TITLE = { zh: '活动管理', en: 'Event management' } as const;
 export const COMPETITION_HOST_TITLE = { zh: '办赛工作台', en: 'Competition workspace' } as const;
 export const COMPETITION_WORKSPACES = {
-  create: { slug: 'create', title: { zh: '创建比赛', en: 'Create a competition' } },
+  create: { slug: 'create', title: { zh: '创建比赛', en: 'Create competition' } },
   manage: { slug: 'manage', title: { zh: '赛事管理', en: 'Competition management' }, detailTitle: { zh: '管理赛事', en: 'Manage competition' } },
   supervise: { slug: 'supervise', title: { zh: '监督场次', en: 'Supervision sessions' }, detailTitle: { zh: '监督比赛', en: 'Supervise a competition' } },
   apply: { slug: 'apply', title: { zh: '主办方申请', en: 'Organizer application' } },

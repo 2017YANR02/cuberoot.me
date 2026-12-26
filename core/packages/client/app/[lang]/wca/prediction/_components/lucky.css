@@ -236,9 +236,8 @@
 .lucky-prob-table th {
   text-align: left;
   font-weight: 600;
-  font-size: 11.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  text-wrap: balance;
   color: var(--faint-foreground);
   padding: 8px 10px;
   border-bottom: 1px solid var(--border-default);

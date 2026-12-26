@@ -161,8 +161,11 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
   const selectedMetricId = rolling ? rollingMetric : metricId;
   const controlledMetric = data?.metricPanels?.find(mp => mp.id === selectedMetricId);
   const effectiveMetric = controlledMetric ? data!.metricPanels!.indexOf(controlledMetric) : activeMetric;
+  const wrMetric = statId === 'wr_metric'
+    ? WR_METRICS.find(metric => metric.id === data?.metricPanels?.[effectiveMetric]?.id)
+    : undefined;
   const note = statId === 'wr_metric'
-    ? WR_METRICS.find(metric => metric.id === data?.metricPanels?.[effectiveMetric]?.id)?.definition
+    ? wrMetric?.definition
     : data?.note ? { zh: data.noteZh ?? data.note, en: data.note } : undefined;
   const selectedPanelId = panelId ?? (rolling ? searchParams?.get(k('type')) ?? 'ranking' : null);
   const effectivePanel = selectedPanelId
@@ -423,8 +426,8 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
               <Top10HistoryPage
                 controlledEventId={effectiveEvent || '333'}
                 controlledMetric={m}
-                controlledMetricLabelZh={mp?.labelZh}
-                controlledMetricLabelEn={mp?.labelEn}
+                controlledMetricLabelZh={wrMetric?.zh ?? mp?.labelZh}
+                controlledMetricLabelEn={wrMetric?.en ?? mp?.labelEn}
               />
             );
           })()}

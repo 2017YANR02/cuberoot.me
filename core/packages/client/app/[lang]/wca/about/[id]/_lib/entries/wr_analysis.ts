@@ -254,7 +254,7 @@ const wr_metric: AboutEntry = {
     '中位数、最差和方差同时支持 Mo3 与 Ao5；其余依赖 5 次结构的衍生指标只在 Ao5 项目出现。类型下拉会按当前项目实际有无数据过滤。',
   ],
   introEn: [
-    'Bundles metrics derived from a round\'s solves into one aggregator: official Single / Average plus BAo5 (best 3 of 5), WAo5 (worst 3 of 5), Mo5 (mean of all 5, no trim), BPA / WPA (best / worst possible average from the first 4), Median, Best / Worst Counting, Worst, Variance, and Best/Avg Ratio — 13 metrics in total.',
+    'This page brings together 13 metrics from a round: Single, Average, BAo5 (best 3 of 5), WAo5 (worst 3 of 5), Mo5 (mean of all 5), BPA and WPA (best and worst possible averages after 4 solves), Median, Best counting solve, Worst counting solve, Worst, Variance, and Best/Avg Ratio.',
     'Median, Worst, and Variance support both Mo3 and Ao5. Metrics that depend on a five-solve structure appear only for Ao5 events, and the type dropdown filters itself to data available for the current event.',
   ],
   stats: [
@@ -349,7 +349,7 @@ for (const def of METRIC_DEFS) {
   edgesEn: [
     'Median / Worst / Variance cover official **Mo3 and Ao5** events. Five-solve metrics such as BAo5 target only `EVENTS_WITH_AO5`. Multi-Blind has no official average and does not participate.',
     'BPA / WPA are order-sensitive on the first 4 attempts: ordering comes from `attempt_number`, which SQL preserves via `GROUP_CONCAT(... ORDER BY attempt_number)`.',
-    'Worst Counting tolerates at most 1 DNF (else the ao5 itself is DNF); Worst requires every solve in the Mo3 or Ao5 round to be valid.',
+    'Worst counting solve allows one DNF. A second DNF makes the Ao5 a DNF. Worst requires every solve in the Mo3 or Ao5 round to be valid.',
     'Median treats a DNF as worse than any valid result and picks the middle item; it emits no value when that middle item is still a DNF.',
   ],
   related: [

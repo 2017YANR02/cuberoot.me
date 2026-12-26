@@ -32,13 +32,13 @@ export const WR_METRICS: WrMetric[] = [
     zh: '中位数：一轮成绩从好到差排序后的中间值，支持 Mo3 与 Ao5。',
     en: 'Median: the middle result after sorting a round from best to worst; supports Mo3 and Ao5.',
   } },
-  { id: 'bestc', zh: '最佳有效', en: 'Best Counting', definition: {
+  { id: 'bestc', zh: '最佳有效', en: 'Best counting solve', definition: {
     zh: '最佳有效：Ao5 去掉最好和最差后，计入平均的 3 次成绩中的最好成绩。',
-    en: 'Best Counting: the best of the 3 results counted in an Ao5 after dropping the best and worst.',
+    en: 'Best counting solve: the best of the 3 results counted in an Ao5 after dropping the best and worst.',
   } },
-  { id: 'worstc', zh: '最差有效', en: 'Worst Counting', definition: {
+  { id: 'worstc', zh: '最差有效', en: 'Worst counting solve', definition: {
     zh: '最差有效：Ao5 去掉最好和最差后，计入平均的 3 次成绩中的最差成绩。',
-    en: 'Worst Counting: the worst of the 3 results counted in an Ao5 after dropping the best and worst.',
+    en: 'Worst counting solve: the worst of the 3 results counted in an Ao5 after dropping the best and worst.',
   } },
   { id: 'worst', zh: '最差', en: 'Worst', definition: {
     zh: '最差：一轮全部成绩有效时的最差成绩，支持 Mo3 与 Ao5。',

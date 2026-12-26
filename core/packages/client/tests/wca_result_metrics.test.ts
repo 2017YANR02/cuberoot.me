@@ -96,7 +96,8 @@ describe('WCA result metrics', () => {
   it('keeps canonical bilingual labels in the shared menu', () => {
     expect(WCA_RESULT_METRIC_OPTIONS.find(option => option.key === 'singles')).toMatchObject({ zh: '单次', en: 'Single' });
     expect(WCA_RESULT_METRIC_OPTIONS.find(option => option.key === 'median')).toMatchObject({ zh: '中位数', en: 'Median' });
-    expect(WCA_RESULT_METRIC_OPTIONS.find(option => option.key === 'bestc')).toMatchObject({ zh: '最佳有效', en: 'Best Counting' });
+    expect(WCA_RESULT_METRIC_OPTIONS.find(option => option.key === 'bestc')).toMatchObject({ zh: '最佳有效', en: 'Best counting solve' });
+    expect(WCA_RESULT_METRIC_OPTIONS.find(option => option.key === 'worstc')).toMatchObject({ zh: '最差有效', en: 'Worst counting solve' });
   });
 
   it('splits single-value and average metrics between the two result columns', () => {

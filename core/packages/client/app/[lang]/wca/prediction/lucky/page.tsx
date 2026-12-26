@@ -295,10 +295,8 @@ function LuckyLimitPageInner() {
               <thead>
                 <tr>
                   <th>{tr({ zh: '深度 K (步)', en: 'Depth K (moves)' })}</th>
-                  <th>{tr({ zh: '≤K 步可解状态数 (个)', en: '# states at d ≤ K'
-                })}</th>
-                  <th>{tr({ zh: '单次 p (无单位)', en: 'Single-scramble p'
-                })}</th>
+                  <th>{tr({ zh: '≤K 步可解状态数 (个)', en: 'States with d\u00a0≤\u00a0K' })}</th>
+                  <th>{tr({ zh: '单次 p (无单位)', en: 'p per scramble' })}</th>
                   <th>{isZh ? `P(撞上 d≤K) @ N=${formatBigN(N333)}` : `P(d≤K hit) @ N=${formatBigN(N333)}`}</th>
                   <th>{tr({ zh: 'N₅₀ (个打乱)', en: 'N₅₀ (scrambles)'
                 })}</th>

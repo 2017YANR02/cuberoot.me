@@ -513,17 +513,20 @@ function AllResultsPageInner() {
     applyMyStudents();
   };
   const teacherItems = teacherFilterItems(teacherOptions, isZh);
+  // The shareable URL keeps the WCA ID, but the visible shortcut owns the checkmark.
+  const myStudentsSelected = myTeacherId !== '' && teacherFilter === myTeacherId;
+  const myStudentsLabel = tr({ zh: '我的学生', en: 'My students' });
   const teacherColumnFilter = {
-    value: teacherFilter,
+    value: myStudentsSelected ? '__mine__' : teacherFilter,
     onChange: (value: string) => {
       if (value === '__mine__') { applyMyStudents(); return; }
       void setQuery({ teacherFilter: value || null, myStudents: null, page: null });
     },
     items: [
-      { value: '__mine__', label: tr({ zh: '我的学生', en: 'My students' }) },
+      { value: '__mine__', label: myStudentsLabel },
       ...teacherItems.map(item => ({ ...item, disabled: !teacherOptionsReady })),
     ],
-    selectedLabel: myTeacherId && teacherFilter === myTeacherId ? tr({ zh: '老师：我', en: 'Teacher: me' }) : undefined,
+    selectedLabel: myStudentsSelected ? myStudentsLabel : undefined,
   };
   const teamSelect = <WcaTeamFilterSelect teams={teamDirectory.teams} value={teamFilter}
     onChange={value => { void setQuery({ team: value || null, page: null }); }} />;

@@ -273,7 +273,10 @@ export function useWcaTeachers(studentWcaIds: string[], eventIds: string[], name
 
 export function WcaTeacherColumnHeader({ className, filter }: { className?: string; filter: WcaColumnFilter }) {
   const label = tr({ zh: '老师', en: 'Teacher' });
-  return <WcaRelationColumnHeader className={className} label={label} resetLabel={tr({ zh: '不限老师', en: 'Any teacher' })} filter={{ ...filter, selectedLabel: label }} />;
+  const selectedLabel = filter.selectedLabel ?? label;
+  return <WcaRelationColumnHeader className={className} label={label}
+    filterLabel={filter.value && typeof selectedLabel === 'string' ? selectedLabel : label}
+    resetLabel={tr({ zh: '不限老师', en: 'Any teacher' })} filter={{ ...filter, selectedLabel }} />;
 }
 
 
