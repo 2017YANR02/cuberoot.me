@@ -30,7 +30,7 @@ function WeChatAndroidGuide() {
       <li>{tr({ zh: '在浏览器里点「下载 APK」。', en: 'In your browser, tap “Download APK”.' })}</li>
     </ol>
     <p className="download-requirement">{tr({ zh: '找不到这个选项？复制链接，粘贴到手机浏览器的地址栏。', en: 'Can’t find that option? Copy the link and paste it into your browser’s address bar.' })}</p>
-    <button type="button" className="btn-secondary" onClick={async () => setCopied(await copyClipboardText(url.href))}>
+    <button type="button" className="btn-secondary download-wechat-copy" onClick={async () => setCopied(await copyClipboardText(url.href))}>
       {tr({ zh: '复制下载页链接', en: 'Copy download page link' })}
     </button>
     <div role="status">

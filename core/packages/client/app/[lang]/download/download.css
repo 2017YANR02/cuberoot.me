@@ -28,7 +28,7 @@
 .download-wechat { display: grid; gap: 12px; margin-top: 24px; line-height: 1.6; }
 .download-wechat ol { margin: 0 0 8px; padding-inline-start: 1.5em; }
 .download-wechat li + li { margin-top: 8px; }
-.download-wechat button { min-height: 44px; }
+.download-wechat-copy { min-height: 44px; }
 .download-wechat [role="status"]:empty { display: none; }
 .download-wechat span { user-select: all; overflow-wrap: anywhere; }
 .download-platforms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--download-card-gap); align-items: stretch; }
