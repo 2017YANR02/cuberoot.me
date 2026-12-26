@@ -7,6 +7,7 @@
  * 保证 cube / city / group_id 等列表精简列没带的字段也能完整复用。
  */
 
+import { reconLocation } from '@/lib/recon-labels';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { X, Search, Film } from '@app-foundation/icons/lucide';
 import { Spinner } from '@/components/Spinner/Spinner';
@@ -63,7 +64,7 @@ export default function ReconReuseModal({ wcaId, isZh, onClose, onPick }: Props)
     const s = q.trim().toLowerCase();
     if (!s) return all;
     return all.filter(r => {
-      const hay = [r.caption, r.comp, r.event, r.person, ...(r.coPersons?.map(c => c.name) ?? [])]
+      const hay = [r.caption, reconLocation(r, true), reconLocation(r, false), r.event, r.person, ...(r.coPersons?.map(c => c.name) ?? [])]
         .filter(Boolean).join(' ').toLowerCase();
       return hay.includes(s);
     });

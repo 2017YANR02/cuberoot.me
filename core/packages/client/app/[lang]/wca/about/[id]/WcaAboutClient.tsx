@@ -19,7 +19,7 @@ import { ExternalLink } from '@app-foundation/icons/lucide';
 import { ABOUT_REGISTRY } from './_lib/registry';
 import type { AboutEntry, AboutStep, AboutStat, AboutFormula, AboutCode, AboutRelated, AboutSection } from './_lib/types';
 import './wca_about.css';
-import { tr } from '@/i18n/tr';
+import { tr, trFor, useLang } from '@/i18n/tr';
 
 function pickLang<T extends string | string[] | undefined>(zh: T, en: T, isZh: boolean): T {
   return (isZh ? zh : en) as T;
@@ -51,14 +51,14 @@ function inlineFormat(s: string): string {
     .replace(/\n/g, '<br>');
 }
 
-function StatCallout({ stat, isZh }: { stat: AboutStat; isZh: boolean }) {
+function StatCallout({ stat }: { stat: AboutStat }) {
+  const translate = trFor(useLang());
+  const hint = translate({ zh: stat.hintZh, en: stat.hintEn });
   return (
     <div className="wcaa-stat">
-      <div className="wcaa-stat-value">{stat.value}</div>
-      <div className="wcaa-stat-label">{(isZh ? stat.labelZh : stat.labelEn)}</div>
-      {(isZh ? stat.hintZh : stat.hintEn) && (
-        <div className="wcaa-stat-hint">{isZh ? stat.hintZh : stat.hintEn}</div>
-      )}
+      <div className="wcaa-stat-value">{typeof stat.value === 'string' ? stat.value : translate(stat.value)}</div>
+      <div className="wcaa-stat-label">{translate({ zh: stat.labelZh, en: stat.labelEn })}</div>
+      {hint && <div className="wcaa-stat-hint">{hint}</div>}
     </div>
   );
 }
@@ -186,7 +186,7 @@ export default function WcaAboutClient() {
             <h2 className="wcaa-section-title">{tr({ zh: '数字一览', en: 'By the numbers'
             })}</h2>
             <div className="wcaa-stats-grid">
-              {entry.stats.map((s, i) => <StatCallout key={i} stat={s} isZh={isZh} />)}
+              {entry.stats.map((s, i) => <StatCallout key={i} stat={s} />)}
             </div>
           </>
         )}

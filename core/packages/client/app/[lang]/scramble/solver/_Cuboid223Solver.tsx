@@ -15,6 +15,7 @@ import PuzzleSolverPage, {
 } from './_components/PuzzleSolverPage';
 
 const CUBOID223_TOKEN_RE = /^([UD]['2]?|[RF]2)$/;
+const CUBOID223_NOTE = "U U2 U' D D2 D' R2 F2";
 
 const SPEC: SolverSpec<Cuboid223Solution> = {
   event: '223',
@@ -24,15 +25,15 @@ const SPEC: SolverSpec<Cuboid223Solution> = {
   invocation: { async: false, solve: solveCuboid223 },
   prewarm: () => { solveCuboid223(''); },
   leadText: {
-    zh: '2×2×3 在线求解:任意打乱的整解最优解(全空间 241,920 态精确表,上帝之数 14)。记号 U U2 U’ D D2 D’ R2 F2,与 cstimer 一致。',
-    en: "2×2×3 Tower online solver: the exact optimal solution for any scramble (full-space table over 241,920 states; God's number is 14). Notation U U2 U’ D D2 D’ R2 F2, matching cstimer.",
+    zh: `2×2×3 在线求解:任意打乱的整解最优解(全空间 241,920 态精确表,上帝之数 14)。记号 ${CUBOID223_NOTE},与 cstimer 一致。`,
+    en: `2×2×3 Tower online solver: the exact optimal solution for any scramble (full-space table over 241,920 states; God's number is 14). Notation ${CUBOID223_NOTE}, matching cstimer.`,
   },
   placeholder: {
     zh: '每行一条打乱,如 U R2 F2 U2 D',
     en: 'one scramble per line, e.g. U R2 F2 U2 D',
   },
   solvingText: { zh: '求解中…', en: 'Solving…' },
-  errorNotationText: { zh: '打乱记号无法识别(应为 U U2 U’ D D2 D’ R2 F2)', en: 'Unrecognized notation (expected U U2 U’ D D2 D’ R2 F2)' },
+  errorNotationText: { zh: `打乱记号无法识别(应为 ${CUBOID223_NOTE})`, en: `Unrecognized notation (expected ${CUBOID223_NOTE})` },
   metricLabel: METRIC_FIXED_OPTIMAL,
   badge: badgeGodsNumber(CUBOID223_GODS_NUMBER),
   caveatTitle: CAVEAT_TITLE_OPTIMAL,

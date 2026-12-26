@@ -21,7 +21,7 @@ const best_result_off_podium: AboutEntry = {
     },
     { value: 'pos > 3', labelZh: '过滤条件', labelEn: 'Filter', hintZh: '排除 1/2/3 名', hintEn: 'Drops 1st / 2nd / 3rd'
     },
-    { value: '决赛', labelZh: '轮次范围', labelEn: 'Round scope', hintZh: '只看 round_type c / f', hintEn: 'Only finals (c, f)'
+    { value: { zh: '决赛', en: 'Finals' }, labelZh: '轮次范围', labelEn: 'Round scope', hintZh: '只看 round_type c / f', hintEn: 'Only finals (c, f)'
     },
     { value: 'Top 10', labelZh: '每项目保留', labelEn: 'Per event', hintZh: '按主成绩升序前 10', hintEn: 'Top 10 by primary metric'
     },
@@ -117,7 +117,7 @@ const complete_competition_winners: AboutEntry = {
     },
     { value: 'HAVING = 1', labelZh: '关键 SQL', labelEn: 'SQL key', hintZh: '比赛里"第一名集合"只有 1 人', hintEn: 'Set of 1st-place people has size 1'
     },
-    { value: '决赛', labelZh: '轮次范围', labelEn: 'Round scope', hintZh: '只看 round_type c / f', hintEn: 'Finals only'
+    { value: { zh: '决赛', en: 'Finals' }, labelZh: '轮次范围', labelEn: 'Round scope', hintZh: '只看 round_type c / f', hintEn: 'Finals only'
     },
     { value: 'DESC', labelZh: '排序', labelEn: 'Sort', hintZh: '项目数多者优先', hintEn: 'More events first'
     },
@@ -525,9 +525,9 @@ const most_podiums_at_single_competition: AboutEntry = {
     },
     { value: '≥ 10', labelZh: '入选门槛', labelEn: 'Threshold', hintZh: 'HAVING podiums_count >= 10', hintEn: 'HAVING podiums_count >= 10'
     },
-    { value: '决赛', labelZh: '轮次范围', labelEn: 'Round scope', hintZh: '只看 round_type c / f', hintEn: 'Finals only (c, f)'
+    { value: { zh: '决赛', en: 'Finals' }, labelZh: '轮次范围', labelEn: 'Round scope', hintZh: '只看 round_type c / f', hintEn: 'Finals only (c, f)'
     },
-    { value: 'per (人 × 赛)', labelZh: '聚合粒度', labelEn: 'Granularity', hintZh: 'GROUP BY person × competition', hintEn: 'GROUP BY person × competition' },
+    { value: { zh: 'per (人 × 赛)', en: 'Competitor × competition' }, labelZh: '聚合粒度', labelEn: 'Granularity', hintZh: 'GROUP BY person × competition', hintEn: 'GROUP BY person × competition' },
   ],
   sourceZh: [
     '内层在 `results` 上按 `(person_id, competition_id)` 分组,过滤 `round_type_id IN (\'f\', \'c\') AND best > 0 AND pos IN (1, 2, 3)`,`COUNT(*)` 得到该选手在该场的领奖台总数。',
@@ -629,7 +629,7 @@ const most_podiums_together: AboutEntry = {
   stats: [
     { value: 'pos ≤ 3', labelZh: '入选条件', labelEn: 'Filter', hintZh: '领奖台名次', hintEn: 'Podium positions'
     },
-    { value: '决赛', labelZh: '轮次范围', labelEn: 'Round scope', hintZh: 'round_types.final = 1', hintEn: 'round_types.final = 1'
+    { value: { zh: '决赛', en: 'Finals' }, labelZh: '轮次范围', labelEn: 'Round scope', hintZh: 'round_types.final = 1', hintEn: 'round_types.final = 1'
     },
     { value: '2 / 3', labelZh: '组合大小', labelEn: 'Combo size', hintZh: '从领奖台 3 人里取 C(3, k)', hintEn: 'C(podium people, k) for k in {2, 3}'
     },
@@ -743,7 +743,7 @@ const worst_result_on_podium: AboutEntry = {
     },
     { value: 'pos ≤ 3', labelZh: '过滤条件', labelEn: 'Filter', hintZh: '只看 1 / 2 / 3 名', hintEn: 'Only 1st / 2nd / 3rd'
     },
-    { value: '排除 DNF', labelZh: '主成绩有效', labelEn: 'Primary valid', hintZh: 'isComplete() 过滤', hintEn: 'isComplete() filter'
+    { value: { zh: '排除 DNF', en: 'DNFs excluded' }, labelZh: '主成绩有效', labelEn: 'Primary valid', hintZh: 'isComplete() 过滤', hintEn: 'isComplete() filter'
     },
     { value: 'Top 10', labelZh: '每项目保留', labelEn: 'Per event', hintZh: '正序后 reverse 取 top 10', hintEn: 'Sort asc, reverse, slice 10'
     },

@@ -1,3 +1,4 @@
+import { T } from '@/i18n/tr';
 import type { StackTool } from '../_lib/stack_tool_types';
 import { k, v, s, f, p, c } from '../_lib/stack_tool_types';
 
@@ -108,7 +109,7 @@ export const MONOREPO: StackTool = {
     { name: 'Microsoft 1ES + Office', href: 'https://microsoft.com', zhNote: 'Office monorepo, 1ES Engineering 整套支撑', enNote: 'Office monorepo backed by 1ES Engineering tooling' },
     { name: 'React (facebook/react)', href: 'https://github.com/facebook/react', highlight: true, zhNote: 'React 自己就是 monorepo, packages/* 100+', enNote: 'React itself is a monorepo — packages/* counts in the 100s' },
     { name: 'Vue 3', href: 'https://github.com/vuejs/core', zhNote: 'Vue 3 + Vite + Vitest 全家桶 monorepo', enNote: 'Vue 3 + Vite + Vitest are all monorepos' },
-    { name: 'Babel (Lerna 起源)', href: 'https://github.com/babel/babel', highlight: true, zhNote: 'Lerna 诞生地, JS monorepo 第一次落地', enNote: 'Lerna was born here — the first time JS got "monorepo" as a term' },
+    { name: <T zh="Babel (Lerna 起源)" en="Babel (where Lerna began)" />, href: 'https://github.com/babel/babel', highlight: true, zhNote: 'Lerna 诞生地, JS monorepo 第一次落地', enNote: 'Lerna was born here — the first time JS got "monorepo" as a term' },
     { name: 'Next.js / Turborepo', href: 'https://github.com/vercel/next.js', zhNote: 'Vercel 自己的 monorepo, 同时也是 Turborepo 的灯塔用户', enNote: "Vercel's own monorepo and Turborepo's lighthouse user" },
     { name: 'Anthropic SDK', href: 'https://github.com/anthropics/anthropic-sdk-typescript', zhNote: 'Anthropic 官方 TS SDK 是 monorepo', enNote: "Anthropic's official TS SDK is a monorepo" },
     { name: 'Stripe SDK', href: 'https://github.com/stripe/stripe-node', zhNote: 'Stripe Node SDK / Connect / Terminal 都同仓', enNote: 'Stripe Node SDK / Connect / Terminal share one tree' },

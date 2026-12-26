@@ -7,8 +7,6 @@
  * storage and no URL state; the caller owns `config`, the round's solve slice
  * and the target. Renders nothing when the round sim is off.
  *
- *   2/5 · ao5 · in progress 9.12 · BPA 8.44 / WPA 10.31 · beat 9.50: need ≤ 9.87
- *
  * Visual language is GoalProgress's pill (same geometry: inline-flex, 3px 10px,
  * 999px radius, 12px mono, tabular-nums) with the hardcoded rgba/hex swapped
  * for theme tokens. It sits inside `.shell-undersurface` next to that pill, so
@@ -116,7 +114,7 @@ export function TimerRoundPanel({
       </span>}
       {panel.cutoff && <span style={pillStyle('muted')} title={panel.cutoff.title}>{panel.cutoff.label}</span>}
       {panel.budget && <span style={pillStyle('muted')} title={panel.budget.title}>{panel.budget.label}</span>}
-      {panel.targetLabel && <span style={pillStyle(panel.targetTone)}>{panel.targetLabel}</span>}
+      {panel.targetLabel && <span style={{ ...pillStyle(panel.targetTone), whiteSpace: 'normal', maxWidth: '100%', wordBreak: 'keep-all' }}>{panel.targetLabel}</span>}
       {panel.reset && onReset && <button type="button" onClick={onReset}
         style={{ ...pillStyle('muted'), cursor: 'pointer', color: 'var(--foreground)' }}>
         <RotateCcw size={11} aria-hidden />

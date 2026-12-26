@@ -28,7 +28,7 @@ import {
   publishTeachingTrainingAssignment,
   type TeachingStudent,
 } from '@/lib/teaching-saas-api';
-import { practiceCount, smartCubeProgress, formatTrainingGoal, speedCoverageLabel, trainingSourceLabel } from '@/lib/teaching-training';
+import { assignmentAttempts, practiceCount, smartCubeProgress, formatTrainingGoal, speedCoverageLabel, trainingSourceLabel } from '@/lib/teaching-training';
 import TrainingAssignmentForm from '../../../../_components/TrainingAssignmentForm';
 import OrgWorkspace from '../../../../_components/OrgWorkspace';
 import { entityStatusLabel, MutationMessage, TeachingPagination, teachingErrorMessage, useOperationKey, useTeachingPage } from '../../../../_components/OrgUi';
@@ -181,7 +181,7 @@ function AssignmentContent({ orgSlug, assignmentId, page, role, writable, langua
           {!titleIncludesRules(assignment.title, detail.templateVersion.toolConfig, language) && <strong>{sourceLabel}</strong>}
           <strong>{smart ? smartCubeProgress(assignment, language) : assignment.scheduleKind === 'daily'
             ? t(`每天 ${assignment.expectedCount} 次`, `${assignment.expectedCount} per day`)
-            : t(`共 ${assignment.expectedCount} 次`, `${assignment.expectedCount} attempts`)}</strong>
+            : t(`共 ${assignment.expectedCount} 次`, `${assignment.expectedCount} ${assignment.expectedCount === 1 ? 'attempt' : 'attempts'}`)}</strong>
           <span>{localPracticeTime(assignment.startsAt)} – {assignment.endsAt ? localPracticeTime(assignment.endsAt) : t('无截止时间', 'No deadline')}</span>
         </div>
         <p>{assignment.instructions}</p>
@@ -222,9 +222,8 @@ function AssignmentContent({ orgSlug, assignmentId, page, role, writable, langua
       {canManage && assignment.status === 'published' && <div className="org-form-actions practice-actions">
         <button className="btn-secondary" type="button" onClick={() => {
           const instructions = [assignment.title, smart && !titleIncludesRules(assignment.title, detail.templateVersion.toolConfig, language) && sourceLabel, assignment.instructions,
-            smart ? smartCubeProgress(assignment, language) : assignment.scheduleKind === 'daily'
-              ? t(`每天练习 ${assignment.expectedCount} 次`, `${assignment.expectedCount} attempts a day`)
-              : t(`共练习 ${assignment.expectedCount} 次`, `${assignment.expectedCount} attempts`),
+            smart ? smartCubeProgress(assignment, language)
+              : assignmentAttempts(assignment.expectedCount, assignment.scheduleKind === 'daily', language),
             ...detail.goals.map(goal => formatTrainingGoal(goal, language, detail.templateVersion.toolConfig)),
             assignment.endsAt && t(`截止时间 ${localPracticeTime(assignment.endsAt)}（老师设备时间）`, `Due ${localPracticeTime(assignment.endsAt)} (teacher’s local time)`),
           ];
@@ -285,7 +284,7 @@ function StudentProgress({ orgSlug, detail, page, language, active }: {
         <div className="org-row-meta practice-facts">
           {target.studentExternalRefSnapshot && <span>{target.studentExternalRefSnapshot}</span>}
           {smart && progress && progress.attempts > count &&
-            <span>{t(`已练 ${progress.attempts} 把`, `${progress.attempts} attempts`)}</span>}
+            <span>{t(`已练 ${progress.attempts} 把`, `${progress.attempts} ${progress.attempts === 1 ? 'attempt' : 'attempts'}`)}</span>}
           {progress && !progress.completed && count >= goal && detail.goals.length > 0 &&
             <span>{t('附加目标未达成', 'Additional goals pending')}</span>}
           {'speedTrack' in toolConfig && target.speedCoverage &&

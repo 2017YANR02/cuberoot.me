@@ -599,7 +599,7 @@ export default function BlddbLookupPage(): JSX.Element {
         <p className="bld-input-summary">
           {tr({
             zh: '按位置或字母查一个 case,把大家在用的写法一并列出,带换位子、起手和使用者。三阶六套 + 高阶的翼棱 / 角心 / 边心 / 中棱,数据来自 BLDDB 的人工整理集;某一位填 * 可以列出一整组。穷举生成的 Nightmare 全集在完整库里。',
-            en: 'Look up a case by position or letters — every writing people actually use, with its commutator, thumb position and who uses it. Covers the six 3BLD sets plus wings, X-centers, T-centers and midges, from BLDDB’s hand-curated data; put * in one slot to list a whole group. The exhaustive Nightmare sets live in the full library.',
+            en: 'Search by position or letters to see which algorithms cubers use, along with their commutators and starting thumb positions. Enter * in one slot to see a whole group of cases. BLDDB’s curated collection covers six 3BLD sets plus wings, X-centers, T-centers and midges. Open Full BLDDB for the complete Nightmare sets.',
           })}
         </p>
       </details>

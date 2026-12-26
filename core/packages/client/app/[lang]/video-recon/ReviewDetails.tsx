@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import SettingsDialog from '@/components/SettingsDialog';
 import { useT } from '@/hooks/useT';
 import { downloadBlob } from '@/lib/scramble-dist/download';
@@ -78,6 +79,7 @@ export function ReviewDetails({ view, elapsed, onSeek, lastMoveTime }: {
   view: View; elapsed?: ReviewTiming; onSeek: (time: number) => void; lastMoveTime?: string;
 }) {
   const t = useT();
+  const { t: translate } = useTranslation();
   const [open, setOpen] = useState(false);
   const issues = view.frameIssues ?? [];
   const count = issues.length;
@@ -100,8 +102,10 @@ export function ReviewDetails({ view, elapsed, onSeek, lastMoveTime }: {
           <span className="video-recon-muted">{t(`点击开始后 ${seconds(elapsed.processingMs)} 秒`, `${seconds(elapsed.processingMs)} s after starting`)}</span>
         </div>}
         {!view.cubeSolved && <ReviewFailure view={view} lastMoveTime={lastMoveTime} />}
-        {!!skipped?.length && <p>{t(`倒推时跳过了 ${skipped.length} 段共 ${skipped.reduce((n, s) => n + s.count, 0)} 帧，已用完整原片复核。`,
-          `Skipped ${skipped.reduce((n, s) => n + s.count, 0)} frames in ${skipped.length} segments. Verified against the full video.`)}</p>}
+        {!!skipped?.length && <p>{translate('frameCount.review.skipped', {
+          count: skipped.reduce((n, s) => n + s.count, 0),
+          segments: translate('frameCount.review.segments', { count: skipped.length }),
+        })}</p>}
         <h2>{label} {count}</h2>
         {count && view.sourceFile ? <IssueFrames file={view.sourceFile} issues={issues} onPick={time => { close(); onSeek(time); }} />
           : <p className="video-recon-muted">{t('本次分析没有标记出具体问题帧。', 'No individual problem frames were flagged.')}</p>}

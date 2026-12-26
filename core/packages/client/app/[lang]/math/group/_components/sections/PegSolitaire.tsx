@@ -1105,7 +1105,7 @@ export default function PegSolitaire() {
             <tr><td>{tr({ zh: '中央 → 中央', en: 'centre → centre' })}</td><td>✓</td><td className="num">18</td><td>Bergholt 1912 / Beasley 1964</td></tr>
             <tr><td>{tr({ zh: '中央 → 四端 (a4 / g4 / d1 / d7)', en: 'centre → arm-tip' })}</td><td>✓</td><td className="num">17</td><td>Beasley 1985</td></tr>
             <tr><td>{tr({ zh: '任一非中央起空 → 单子终局可达性', en: 'any non-centre start → singleton'
-            })}</td><td>{tr({ zh: '部分', en: 'partial' })}</td><td className="num">—</td><td>Bell 2007 (全分类)</td></tr>
+            })}</td><td>{tr({ zh: '部分', en: 'partial' })}</td><td className="num">—</td><td>Bell 2007 ({tr({ zh: '全分类', en: 'full classification' })})</td></tr>
             <tr><td>{tr({ zh: '欧式 37 中央 → 中央', en: 'European 37: centre → centre'
             })}</td><td>✗</td><td className="num">—</td><td>Zantema 1996</td></tr>
             <tr><td>{tr({ zh: '15 棋三角 顶点空 → 单子在顶点', en: 'Triangle 15: apex → apex'

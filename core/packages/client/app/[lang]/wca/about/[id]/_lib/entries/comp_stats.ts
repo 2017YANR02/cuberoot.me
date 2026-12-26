@@ -21,8 +21,8 @@ const average_event_count_by_competition: AboutEntry = {
     },
     { value: 'top 100', labelZh: '榜单长度', labelEn: 'Leaderboard size', hintZh: '按平均项目数降序', hintEn: 'Top 100 by mean event count'
     },
-    { value: '2 位小数', labelZh: '精度', labelEn: 'Precision', hintZh: 'toFixed(2)', hintEn: 'toFixed(2)' },
-    { value: '4 列', labelZh: '表头', labelEn: 'Columns', hintZh: '比赛 / 均值 / 选手数 / 国家', hintEn: 'Competition / mean / competitors / country'
+    { value: { zh: '2 位小数', en: '2 decimal places' }, labelZh: '精度', labelEn: 'Precision', hintZh: 'toFixed(2)', hintEn: 'toFixed(2)' },
+    { value: { zh: '4 列', en: '4 columns' }, labelZh: '表头', labelEn: 'Columns', hintZh: '比赛 / 均值 / 选手数 / 国家', hintEn: 'Competition / mean / competitors / country'
     },
   ],
   sourceZh: [
@@ -119,11 +119,11 @@ const competition_days_count_by_region: AboutEntry = {
     'Cleanly answers: where do organizers lean toward multi-day comps? Big multi-event regions almost always need >1 day; small regions or single-event meets wrap in a day.',
   ],
   stats: [
-    { value: '3 档', labelZh: '分组维度', labelEn: 'Group tiers', hintZh: 'World / Continents / Countries', hintEn: 'World / Continents / Countries'
+    { value: { zh: '3 档', en: '3 tiers' }, labelZh: '分组维度', labelEn: 'Group tiers', hintZh: 'World / Continents / Countries', hintEn: 'World / Continents / Countries'
     },
-    { value: '+1 天', labelZh: '区间口径', labelEn: 'Range convention', hintZh: '含首尾两端', hintEn: 'Inclusive of both ends'
+    { value: { zh: '+1 天', en: '+1 day' }, labelZh: '区间口径', labelEn: 'Range convention', hintZh: '含首尾两端', hintEn: 'Inclusive of both ends'
     },
-    { value: '排除虚拟', labelZh: '排除项', labelEn: 'Excludes', hintZh: '7 个 X* 虚拟国家 + 多洲', hintEn: '7 X* virtual countries + multi-continent'
+    { value: { zh: '排除虚拟', en: 'Virtual regions' }, labelZh: '排除项', labelEn: 'Excludes', hintZh: '7 个 X* 虚拟国家 + 多洲', hintEn: '7 X* virtual countries + multi-continent'
     },
     { value: 'mean ↓', labelZh: '排序', labelEn: 'Sort', hintZh: '组内按均值降序', hintEn: 'Within tier by mean DESC'
     },
@@ -217,13 +217,13 @@ const competitions_count_by_week: AboutEntry = {
     'The top weeks typically cluster around late June to early August (summer plus pre-Worlds in WC years), with occasional spikes from coordinated regional pushes.',
   ],
   stats: [
-    { value: '周一', labelZh: '周起点', labelEn: 'Week starts on', hintZh: 'ISO 8601', hintEn: 'ISO 8601'
+    { value: { zh: '周一', en: 'Monday' }, labelZh: '周起点', labelEn: 'Week starts on', hintZh: 'ISO 8601', hintEn: 'ISO 8601'
     },
     { value: 'show_at_all', labelZh: '过滤', labelEn: 'Filters', hintZh: '排除隐藏比赛', hintEn: 'Hidden comps excluded'
     },
     { value: 'cancelled IS NULL', labelZh: '过滤', labelEn: 'Filters', hintZh: '排除已取消', hintEn: 'Cancelled comps excluded'
     },
-    { value: '"List" 链接', labelZh: '末列', labelEn: 'Last column', hintZh: '深链接到 WCA 该周筛选', hintEn: 'Deep-link to WCA weekly filter'
+    { value: { zh: '"List" 链接', en: '“List” link' }, labelZh: '末列', labelEn: 'Last column', hintZh: '深链接到 WCA 该周筛选', hintEn: 'Deep-link to WCA weekly filter'
     },
   ],
   sourceZh: [
@@ -323,7 +323,7 @@ const competitions_per_year_by_country: AboutEntry = {
     },
     { value: 'CURDATE()', labelZh: '终点', labelEn: 'End date', hintZh: '取数据 dump 当天', hintEn: 'Date of dump load'
     },
-    { value: '2 位小数', labelZh: '精度', labelEn: 'Precision', hintZh: 'comps/year + years', hintEn: 'comps/year + years' },
+    { value: { zh: '2 位小数', en: '2 decimal places' }, labelZh: '精度', labelEn: 'Precision', hintZh: 'comps/year + years', hintEn: 'comps/year + years' },
   ],
   sourceZh: [
     '内层:`results` JOIN `competitions`,按 `competition.country_id` 分组。`COUNT(DISTINCT competition_id)` 算该国比赛数,`DATEDIFF(CURDATE(), MIN(start_date)) / 365.25` 算"从首场到今天"的年数。`HAVING years >= 1` 滤掉新国。',
@@ -534,9 +534,9 @@ const most_records_at_single_competition: AboutEntry = {
     'Three tiers — World / Continental / National. World counts only `WR`; Continental counts all CRs (WR auto-qualifies since WR ≥ CR); National adds `NR` on top. Filter worldwide or by continent, using the competitor’s country at the time of the result. Each region and tier gets its own Top 20 with ties; empty combinations are hidden.',
   ],
   stats: [
-    { value: '3 档', labelZh: '层级', labelEn: 'Tiers', hintZh: 'World / Continental / National', hintEn: 'World / Continental / National'
+    { value: { zh: '3 档', en: '3 tiers' }, labelZh: '层级', labelEn: 'Tiers', hintZh: 'World / Continental / National', hintEn: 'World / Continental / National'
     },
-    { value: '2 字段', labelZh: '记录列', labelEn: 'Record columns', hintZh: 'single + average 各 1 个', hintEn: 'single + average flags'
+    { value: { zh: '2 字段', en: '2 fields' }, labelZh: '记录列', labelEn: 'Record columns', hintZh: 'single + average 各 1 个', hintEn: 'single + average flags'
     },
     { value: 'top 20', labelZh: '每档', labelEn: 'Per tier', hintZh: '含并列', hintEn: 'Ties included'
     },

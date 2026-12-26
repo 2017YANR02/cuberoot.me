@@ -59,6 +59,10 @@ export default function AlgImageDownloadButton({ build, icon = false, batch = fa
   </>;
 }
 
+function imageCountEn(count: number) {
+  return `${count} ${count === 1 ? 'image' : 'images'}`;
+}
+
 function ImageDownloadDialog({ snapshot, batch, onClose }: { snapshot: CaseImageBatch; batch: boolean; onClose(): void }) {
   const [format, setFormat] = useState<'png' | 'svg'>('png');
   const [background, setBackground] = useState<'transparent' | 'white'>('transparent');
@@ -89,7 +93,7 @@ function ImageDownloadDialog({ snapshot, batch, onClose }: { snapshot: CaseImage
       });
       if (!job.signal.aborted) {
         setFailures(result.failures);
-        setMessage(tr({ zh: `已导出 ${result.downloaded} 张图片`, en: `${result.downloaded} images exported` }));
+        setMessage(tr({ zh: `已导出 ${result.downloaded} 张图片`, en: `${imageCountEn(result.downloaded)} exported` }));
       }
     } catch (error) {
       if (job.signal.aborted) setMessage(tr({ zh: '已取消', en: 'Cancelled' }));
@@ -129,7 +133,7 @@ function ImageDownloadDialog({ snapshot, batch, onClose }: { snapshot: CaseImage
         </div>
       </>}
     </fieldset>
-    <p>{tr({ zh: `${images.length} 张图片`, en: `${images.length} images` })}{zipped ? ' ZIP' : ''}</p>
+    <p>{tr({ zh: `${images.length} 张图片`, en: imageCountEn(images.length) })}{zipped ? ' ZIP' : ''}</p>
     <div className="alg-image-download-actions">
       <button className="alg-image-download-action" type="button" disabled={busy || !images.length} onClick={() => void run()}>{tr({ zh: '下载', en: 'Download' })}</button>
       {busy && <button className="alg-image-download-action" type="button" onClick={() => controller.current?.abort()}>{tr({ zh: '取消', en: 'Cancel' })}</button>}

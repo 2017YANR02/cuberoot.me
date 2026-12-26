@@ -1,4 +1,5 @@
 'use client';
+import { reconMethod } from '@/lib/recon-labels';
 import { currentEntryHref } from '@/lib/entry-navigation';
 import PageHeading from '@/components/PageHeading';
 
@@ -175,26 +176,15 @@ export default function ReconPersonClient() {
     window.open(currentEntryHref(detailUrl(s)), '_blank');
   }, [detailUrl]);
 
-  const roleBadges = (r: RoleFlags) => {
-    const out: { key: string; label: string }[] = [];
-    if (r.solver) out.push({ key: 'solver', label: tr({ zh: '选手', en: 'Solver'
-    }) });
-    if (r.reconer) out.push({ key: 'reconer', label: tr({ zh: '复盘', en: 'Recon'
-    }) });
-    if (r.adder) out.push({ key: 'adder', label: tr({ zh: '添加', en: 'Added'
-    }) });
-    return out;
-  };
-
-  // 角色下拉项;暂无条目的角色置灰不可选(全部始终可选)。不显示计数(项目规范)。
+  const roles = [
+    { key: 'solver', label: tr({ zh: '选手', en: 'Solver' }), stat: tr({ zh: '作为选手', en: 'As solver' }) },
+    { key: 'reconer', label: tr({ zh: '复盘者', en: 'Reconstructor' }), stat: tr({ zh: '作为复盘者', en: 'As reconstructor' }) },
+    { key: 'adder', label: tr({ zh: '添加者', en: 'Submitter' }), stat: tr({ zh: '作为添加者', en: 'As submitter' }) },
+  ] as const;
+  const roleBadges = (r: RoleFlags) => roles.filter(({ key }) => r[key]);
   const roleItems: ListSelectItem[] = [
     { value: 'all', label: tr({ zh: '全部', en: 'All' }) },
-    { value: 'solver', label: tr({ zh: '选手', en: 'Solver'
-    }), disabled: counts.solver === 0 },
-    { value: 'reconer', label: tr({ zh: '复盘者', en: 'Reconstructor'
-    }), disabled: counts.reconer === 0 },
-    { value: 'adder', label: tr({ zh: '添加者', en: 'Added by'
-    }), disabled: counts.adder === 0 },
+    ...roles.map(({ key, label }) => ({ value: key, label, disabled: counts[key] === 0 })),
   ];
 
   return (
@@ -213,12 +203,7 @@ export default function ReconPersonClient() {
             <PersonLink wcaId={wcaId} flag={avatarUrl && identity.country ? <Flag iso2={identity.country} className="recon-inline-flag" /> : null} className="recon-person-name-link">{displayName}</PersonLink>
           </PageHeading>
           <div className="recon-person-stats">
-            <span><b>{counts.solver}</b> {tr({ zh: '选手', en: 'solver'
-            })}</span>
-            <span><b>{counts.reconer}</b> {tr({ zh: '复盘', en: 'recon'
-            })}</span>
-            <span><b>{counts.adder}</b> {tr({ zh: '添加', en: 'added'
-            })}</span>
+            {roles.map(({ key, stat }) => <span key={key}>{stat} (<b>{counts[key]}</b>)</span>)}
           </div>
         </div>
         {isSelf && (
@@ -335,7 +320,7 @@ export default function ReconPersonClient() {
                           {s.round ? <span className="recon-person-round"> {formatRound(s.round, s.solveNum)}</span> : null}
                         </td>
                         <td className="col-date">{s.date ? s.date.slice(0, 10) : ''}</td>
-                        <td className="col-method">{s.method || ''}</td>
+                        <td className="col-method">{reconMethod(s.method, isZh)}</td>
                         <td className="col-role">
                           <Link href={`/recon/${reconPathSeg(s)}`} className="recon-role-tags">
                             {roleBadges(r).map(b => (

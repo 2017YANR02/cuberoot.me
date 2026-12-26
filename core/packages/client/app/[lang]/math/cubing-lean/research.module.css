@@ -96,7 +96,7 @@
 .section code { font-family: var(--mono); }
 .results { display: grid; gap: 12px; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; }
 .result { min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--rule); background: var(--wash); border-radius: 10px; padding: clamp(15px, 2vw, 23px); }
-.resultHead { justify-content: space-between; gap: 8px; }
+.resultHead { gap: 12px; }
 .resultHead > span { font: 650 .88rem/1 var(--mono); color: var(--accent-ink); letter-spacing: .04em; }
 .resultHead a, .sourceLinks a, .rowActions > a:not(.primary) { gap: 4px; font-size: .82rem; font-weight: 550; color: var(--subtle); }
 .resultHead a svg, .rowActions > a:not(.primary) svg, .sourceLinks a svg { width: 14px; height: 14px; }

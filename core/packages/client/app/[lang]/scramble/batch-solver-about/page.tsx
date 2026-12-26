@@ -86,7 +86,7 @@ export default function BatchSolverAboutPage() {
             <tr>
               <th scope="row" style={{ whiteSpace: 'nowrap' }}>{t('串联组合', 'Chaining')}</th>
               <td>{t('从左到右依次作用', 'Applied left to right')}</td>
-              <td><code>{"<PLL 生成元> [三条 OLL]"}</code>{t('（TUL ZBLL）', ' (TUL ZBLL)')}</td>
+              <td>{t('TUL ZBLL 示意', 'TUL ZBLL pattern')} <code>{t('<PLL 生成元> [三条 OLL 公式]', '<PLL generators> [three OLL algorithms]')}</code></td>
             </tr>
             <tr>
               <th scope="row" style={{ whiteSpace: 'nowrap' }}><code>#</code></th>

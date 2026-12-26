@@ -200,7 +200,7 @@ function BatchDestination({item, preset, requestId}: {
   const href=/^[1-9]\d{0,3}$/.test(draft) && batchScrambleHref(size,count);
   const order=(value:number)=>tr({zh:'零一二三四五六七'[value]+'阶',en:`${value}×${value}`});
   const change=(delta:number)=>setDraft(String(Math.min(BATCH_SCRAMBLE_MAX,Math.max(1,(count || preset.count)+delta))));
-  const title=tr({zh:`生成 ${count} 条${order(size)}打乱`,en:`Generate ${count} ${order(size)} scrambles`});
+  const title=tr({zh:`生成 ${count} 条${order(size)}打乱`,en:count===1 ? `Generate a ${order(size)} scramble` : `Generate ${count} ${order(size)} scrambles`});
   return <div className="assistant-batch">
     <div className="assistant-batch-settings">
       <CompactSelect<number> popupClassName="site-assistant-menu" showArrow ariaLabel={tr({zh:'打乱项目',en:'Scramble event'})} value={size}

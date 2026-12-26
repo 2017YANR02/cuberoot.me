@@ -83,7 +83,8 @@ function CourseReviewSummary({ summary }: { summary: unknown }) {
       {[...STAR_VALUES].reverse().map(star => {
         const value = distribution[star - 1] as number;
         const ratio = value / count;
-        const label = t(`${star} 星，${value} 个评分`, `${star} stars, ${value} ratings`);
+        const label = t(`${star} 星，${value} 个评分`,
+          `${star} ${star === 1 ? 'star' : 'stars'}, ${value} ${value === 1 ? 'rating' : 'ratings'}`);
         return <li key={star}>
           <span className="sr-only">{label}</span>
           <span aria-hidden="true">{t(`${star} 星`, `${star}★`)}</span>

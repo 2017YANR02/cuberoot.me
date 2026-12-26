@@ -1,5 +1,6 @@
 'use client';
 
+import { reconLocation, reconMethod } from '@/lib/recon-labels';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import ReconRankings from './ReconRankings';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
@@ -437,7 +438,7 @@ export default function ReconListPage() {
     label: c.name === '__NO_COMP__' ? '(空)' : localizeCompName('', c.name, isZh),
     hint: `(${c.count})`,
     country: c.country,
-    searchTerms: c.name === '__NO_COMP__' ? '空' : c.name,
+    searchTerms: c.name === '__NO_COMP__' ? '空' : reconLocation({ comp: c.name }, isZh),
   })), [comps, isZh, flagVer]);
 
   const methodItems = useMemo<ListSelectItem[]>(() => methods.map(m => ({
@@ -914,7 +915,7 @@ export default function ReconListPage() {
           ? <EventIcon event={solve.event} title={eventDisplayName(solve.event, isZh)} />
           : solve.event;
       case 'method':
-        return solve.method || '';
+        return reconMethod(solve.method, isZh);
       case 'id':
         return (
           <Link href={getDetailUrl(solve)} onClick={(e) => e.stopPropagation()}>

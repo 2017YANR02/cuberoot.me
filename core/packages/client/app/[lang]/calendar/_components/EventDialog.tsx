@@ -86,10 +86,11 @@ function fromInputs(date: string, time: string, tz: string, fallback: number): n
 
 function reminderLabel(min: number): string {
   if (min === 0) return tr({ zh: '开始时', en: 'At start' });
-  if (min < 60) return tr({ zh: `提前 ${min} 分钟`, en: `${min} minutes before` });
-  if (min < 1440) return tr({ zh: `提前 ${min / 60} 小时`, en: `${min / 60} hours before` });
-  if (min < 10080) return tr({ zh: `提前 ${min / 1440} 天`, en: `${min / 1440} days before` });
-  return tr({ zh: `提前 ${min / 10080} 周`, en: `${min / 10080} weeks before` });
+  const [count, zh, en] = min < 60 ? [min, '分钟', 'minute']
+    : min < 1440 ? [min / 60, '小时', 'hour']
+    : min < 10080 ? [min / 1440, '天', 'day']
+    : [min / 10080, '周', 'week'];
+  return tr({ zh: `提前 ${count} ${zh}`, en: `${count} ${en}${count === 1 ? '' : 's'} before` });
 }
 
 function twoDigits(value: number): string {

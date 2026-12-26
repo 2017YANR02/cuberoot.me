@@ -693,7 +693,9 @@
 /* ── Table ─────────────────────────────────────────────────────────── */
 
 .comp-table-wrap {
-  /* 横向滚动由共享 sticky-scroll-mobile 处理，避免宽表带动整页横移。 */
+  /* 限制外框，让 StickyScrollGuard 只对超宽成绩表启用横向滚动。 */
+  box-sizing: border-box;
+  max-width: 100%;
   /* inline-block 让 wrap 收缩到 table 实际宽度,边框严丝合缝包住 table */
   display: inline-block;
   border-radius: 6px;

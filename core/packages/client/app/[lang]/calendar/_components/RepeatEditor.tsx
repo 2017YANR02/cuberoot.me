@@ -64,22 +64,31 @@ function ordinal(n: number): string {
   return `${n}${['st', 'nd', 'rd'][n - 1] ?? 'th'}`;
 }
 
+const repeatUnits: Record<Freq, { zh: string; en: string }> = {
+  DAILY: { zh: '天', en: 'day' },
+  WEEKLY: { zh: '周', en: 'week' },
+  MONTHLY: { zh: '月', en: 'month' },
+  YEARLY: { zh: '年', en: 'year' },
+};
+
+function repeatUnit(freq: Freq, interval: number) {
+  const unit = repeatUnits[freq];
+  if (interval === 1) return unit;
+  return { zh: freq === 'MONTHLY' ? '个月' : unit.zh, en: `${unit.en}s` };
+}
+
+function occurrenceUnit(count: number) {
+  return count === 1 ? 'occurrence' : 'occurrences';
+}
+
 /** 规则 → 一句人话(下拉摘要与只读处共用)。 */
 export function describeRule(rrule: string, tz: string): string {
   const r = parseRRule(rrule);
   if (!r) return tr({ zh: '不重复', en: 'Does not repeat' });
-  const unit: Record<Freq, { zh: string; en: string }> = {
-    DAILY: { zh: '天', en: 'day' },
-    WEEKLY: { zh: '周', en: 'week' },
-    MONTHLY: { zh: '个月', en: 'month' },
-    YEARLY: { zh: '年', en: 'year' },
-  };
+  const unit = repeatUnit(r.freq, r.interval);
   // 间隔为 1 时中文说「每月」,带数量才说「每 2 个月」—— 「每个月」和预设里的「每月 1 号」不齐。
-  const oneZh: Record<Freq, string> = { DAILY: '天', WEEKLY: '周', MONTHLY: '月', YEARLY: '年' };
-  const everyZh = r.interval > 1 ? `每 ${r.interval} ${unit[r.freq].zh}` : `每${oneZh[r.freq]}`;
-  const everyEn = r.interval > 1
-    ? `Every ${r.interval} ${unit[r.freq].en}s`
-    : `Every ${unit[r.freq].en}`;
+  const everyZh = r.interval > 1 ? `每 ${r.interval} ${unit.zh}` : `每${unit.zh}`;
+  const everyEn = r.interval > 1 ? `Every ${r.interval} ${unit.en}` : `Every ${unit.en}`;
 
   // 中文两处不能直译:每周 + 周六 要缩成「每周六」(间隔 >1 时才留「每 2 周 周六」),
   // 「第 N 个周一」前面是「的」不是空格。英文照 Google 的 "Every week on Mon, Wed"。
@@ -100,7 +109,7 @@ export function describeRule(rrule: string, tz: string): string {
   const every = tr({ zh, en });
 
   let end = '';
-  if (r.count > 0) end = tr({ zh: `,共 ${r.count} 次`, en: `, ${r.count} times` });
+  if (r.count > 0) end = tr({ zh: `,共 ${r.count} 次`, en: `, ${r.count} ${occurrenceUnit(r.count)}` });
   else if (r.until > 0) {
     const key = dayKeyIn(tz, r.until);
     end = tr({ zh: `,到 ${key}`, en: `, until ${key}` });
@@ -176,12 +185,9 @@ export default function RepeatEditor({ value, onChange, start, tz }: Props) {
               onChange={(e) => patch({ interval: Math.max(1, Math.min(99, Number(e.target.value) || 1)) })}
             />
             <ListSelect
-              items={[
-                { value: 'DAILY', label: tr({ zh: '天', en: 'day' }) },
-                { value: 'WEEKLY', label: tr({ zh: '周', en: 'week' }) },
-                { value: 'MONTHLY', label: tr({ zh: '月', en: 'month' }) },
-                { value: 'YEARLY', label: tr({ zh: '年', en: 'year' }) },
-              ]}
+              items={(Object.keys(repeatUnits) as Freq[]).map(value => ({
+                value, label: tr(repeatUnit(value, rule.interval)),
+              }))}
               value={rule.freq}
               allLabel=""
               clearable={false}
@@ -257,9 +263,10 @@ export default function RepeatEditor({ value, onChange, start, tz }: Props) {
               items={[
                 { value: 'never', label: tr({ zh: '永不', en: 'Never' }) },
                 { value: 'until', label: tr({ zh: '在某天', en: 'On date' }) },
-                { value: 'count', label: tr({ zh: '若干次后', en: 'After N times' }) },
+                { value: 'count', label: tr({ zh: '若干次后', en: 'After N occurrences' }) },
               ]}
               value={endMode}
+              selectedLabel={endMode === 'count' ? tr({ zh: '共', en: 'After' }) : undefined}
               allLabel=""
               clearable={false}
               onChange={(m) => {
@@ -277,16 +284,18 @@ export default function RepeatEditor({ value, onChange, start, tz }: Props) {
                 }}
               />
             )}
-            {endMode === 'count' && (
+            {endMode === 'count' && <>
               <input
                 type="number"
                 min={1}
                 max={730}
                 className="cal-num"
+                aria-label={tr({ zh: '重复次数', en: 'Number of occurrences' })}
                 value={rule.count}
                 onChange={(e) => patch({ count: Math.max(1, Math.min(730, Number(e.target.value) || 1)), until: 0 })}
               />
-            )}
+              <span>{tr({ zh: '次', en: occurrenceUnit(rule.count) })}</span>
+            </>}
           </div>
 
           <p className="cal-repeat-summary">{describeRule(value, tz)}</p>

@@ -17,11 +17,11 @@ const best_medal_collection_from_abroad_by_country: AboutEntry = {
     'It measures away-game depth: home medals are easy for established regions; medals abroad require a real talent pool willing and able to travel.',
   ],
   stats: [
-    { value: '金 > 银 > 铜', labelZh: '排序口径', labelEn: 'Sort key', hintZh: '先金牌降序,平了看银 / 铜', hintEn: 'Golds desc, silver / bronze tiebreaker'
+    { value: { zh: '金 > 银 > 铜', en: 'Gold > silver > bronze' }, labelZh: '排序口径', labelEn: 'Sort key', hintZh: '先金牌降序,平了看银 / 铜', hintEn: 'Golds desc, silver / bronze tiebreaker'
     },
     { value: '`pos ∈ {1,2,3}`', labelZh: '领奖台判定', labelEn: 'Podium check', hintZh: '直接读 `results.pos`(WCA 已算好)', hintEn: 'Reads `results.pos` (WCA-precomputed)'
     },
-    { value: '`c / f` 轮次', labelZh: '只看决赛', labelEn: 'Final rounds only', hintZh: 'Final + Combined Final', hintEn: 'Final + Combined Final'
+    { value: { zh: '`c / f` 轮次', en: 'Rounds c and f' }, labelZh: '只看决赛', labelEn: 'Final rounds only', hintZh: 'Final + Combined Final', hintEn: 'Final + Combined Final'
     },
     { value: '`best > 0`', labelZh: '排 DNF', labelEn: 'DNF filter', hintZh: 'best ≤ 0 = DNF / DNS / 未提交', hintEn: 'best ≤ 0 = DNF / DNS / unattempted' },
   ],
@@ -115,9 +115,9 @@ const best_medal_collection_from_abroad_by_person: AboutEntry = {
     },
     { value: '`sub_id = 1`', labelZh: '只取主身份', labelEn: 'Primary identity only', hintZh: '改名 / 改国籍走副 row,忽略', hintEn: 'Renames / nationality changes go to alt rows, ignored'
     },
-    { value: '金 → 银 → 铜', labelZh: '排序优先级', labelEn: 'Tiebreaker order', hintZh: '同国家榜', hintEn: 'Same as country leaderboard'
+    { value: { zh: '金 → 银 → 铜', en: 'Gold → silver → bronze' }, labelZh: '排序优先级', labelEn: 'Tiebreaker order', hintZh: '同国家榜', hintEn: 'Same as country leaderboard'
     },
-    { value: '决赛 + 完赛', labelZh: '入榜门槛', labelEn: 'Inclusion filter', hintZh: '`round_type_id IN (c, f)` + `best > 0`', hintEn: '`round_type_id IN (c, f)` + `best > 0`'
+    { value: { zh: '决赛 + 完赛', en: 'Valid final result' }, labelZh: '入榜门槛', labelEn: 'Inclusion filter', hintZh: '`round_type_id IN (c, f)` + `best > 0`', hintEn: '`round_type_id IN (c, f)` + `best > 0`'
     },
   ],
   sourceZh: [
@@ -506,7 +506,7 @@ const longest_standing_records: AboutEntry = {
     },
     { value: 'OFFICIAL_EVENTS', labelZh: '含历史项目', labelEn: 'Historical events included', hintZh: '停办项目截止于最后一场比赛', hintEn: 'Retired events stop at their final competition'
     },
-    { value: 'today / 打破日', labelZh: '截止时间', labelEn: 'End boundary', hintZh: '尚未被破 = 今天', hintEn: 'Still active → today'
+    { value: { zh: 'today / 打破日', en: 'Today or date broken' }, labelZh: '截止时间', labelEn: 'End boundary', hintZh: '尚未被破 = 今天', hintEn: 'Still active → today'
     },
   ],
   sourceZh: [
@@ -606,11 +606,11 @@ const longest_streak_of_world_records: AboutEntry = {
   stats: [
     { value: '> 1', labelZh: '入榜门槛', labelEn: 'Inclusion floor', hintZh: '至少 2 条连续才算 streak', hintEn: 'At least 2 consecutive to qualify'
     },
-    { value: '日期 + 成绩', labelZh: '同日 tiebreak', labelEn: 'Same-day tiebreak', hintZh: '同日多 WR 按成绩降序', hintEn: 'Same date sorted by result desc'
+    { value: { zh: '日期 + 成绩', en: 'Date and result' }, labelZh: '同日 tiebreak', labelEn: 'Same-day tiebreak', hintZh: '同日多 WR 按成绩降序', hintEn: 'Same date sorted by result desc'
     },
     { value: 'Years', labelZh: '排序主键', labelEn: 'Sort key', hintZh: '末次 − 首次 WR 时长', hintEn: 'End - start span'
     },
-    { value: '停办项目', labelZh: '特殊处理', labelEn: 'Special case', hintZh: '末次 WR 截至项目最后一场', hintEn: 'Endpoint = event\'s final comp'
+    { value: { zh: '停办项目', en: 'Discontinued events' }, labelZh: '特殊处理', labelEn: 'Special case', hintZh: '末次 WR 截至项目最后一场', hintEn: 'Endpoint = event\'s final comp'
     },
   ],
   sourceZh: [
@@ -802,7 +802,7 @@ const potentially_seen_world_records: AboutEntry = {
     },
     { value: 'DISTINCT', labelZh: '人 × 比赛去重', labelEn: 'Person × comp distinct', hintZh: '同场多项目不重复', hintEn: 'Multi-event registration deduped'
     },
-    { value: 'WR/比赛 求和', labelZh: '汇总方式', labelEn: 'Aggregation', hintZh: '到场 WR 数对人累加', hintEn: 'WRs-per-comp summed per person'
+    { value: { zh: 'WR/比赛 求和', en: 'WRs summed by competition' }, labelZh: '汇总方式', labelEn: 'Aggregation', hintZh: '到场 WR 数对人累加', hintEn: 'WRs-per-comp summed per person'
     },
   ],
   sourceZh: [
@@ -898,9 +898,9 @@ const records_in_most_events: AboutEntry = {
     },
     { value: '20', labelZh: '每级条数', labelEn: 'Rows per tier', hintZh: 'Top 20', hintEn: 'Top 20'
     },
-    { value: '历史全口径', labelZh: '不限当前', labelEn: 'All-time', hintZh: '过去 WR 即使现已超越也算', hintEn: 'Old WRs count even if since broken'
+    { value: { zh: '历史全口径', en: 'Past and current WRs' }, labelZh: '不限当前', labelEn: 'All-time', hintZh: '过去 WR 即使现已超越也算', hintEn: 'Old WRs count even if since broken'
     },
-    { value: '`event.rank` 排序', labelZh: '项目列展示', labelEn: 'Events list order', hintZh: 'WCA 官方项目顺序', hintEn: 'Official WCA event order'
+    { value: { zh: '`event.rank` 排序', en: 'By event.rank' }, labelZh: '项目列展示', labelEn: 'Events list order', hintZh: 'WCA 官方项目顺序', hintEn: 'Official WCA event order'
     },
   ],
   sourceZh: [
@@ -987,13 +987,13 @@ const winned_week_count: AboutEntry = {
     '"Week king" — measures week-by-week dominance, not all-time totals. A long-standing WR holder might only have a few winned weeks (anyone else beating it for one week ends the streak), while a frequent flyer accumulates many.',
   ],
   stats: [
-    { value: 'ISO 周', labelZh: '时间粒度', labelEn: 'Time bucket', hintZh: '周一 00:00 ~ 周日 23:59', hintEn: 'Mon 00:00 - Sun 23:59'
+    { value: { zh: 'ISO 周', en: 'ISO week' }, labelZh: '时间粒度', labelEn: 'Time bucket', hintZh: '周一 00:00 ~ 周日 23:59', hintEn: 'Mon 00:00 - Sun 23:59'
     },
-    { value: '只看 single', labelZh: '指标', labelEn: 'Metric', hintZh: '`best` 列,不看 average', hintEn: '`best` only, no average'
+    { value: { zh: '只看 single', en: 'Singles only' }, labelZh: '指标', labelEn: 'Metric', hintZh: '`best` 列,不看 average', hintEn: '`best` only, no average'
     },
     { value: '20', labelZh: '每项目条数', labelEn: 'Per-event rows', hintZh: 'Top 20', hintEn: 'Top 20'
     },
-    { value: '并列计数', labelZh: '同周多人', labelEn: 'Co-winners', hintZh: '`DISTINCT (event,best,week)`', hintEn: '`DISTINCT (event,best,week)`' },
+    { value: { zh: '并列计数', en: 'Ties count' }, labelZh: '同周多人', labelEn: 'Co-winners', hintZh: '`DISTINCT (event,best,week)`', hintEn: '`DISTINCT (event,best,week)`' },
   ],
   sourceZh: [
     '内层 SQL:对每周 (`WEEKDAY` + `DATE_ADD` 算周一 / 周日) 算 `MIN(best)` —— 该周该项目的最佳单次。外层 join 回 `results`,找出 `best = week_best` 的选手 ,`GROUP BY event_id, person_id` 数 winned_weeks。',
@@ -1093,11 +1093,11 @@ const world_championship_podiums_by_country: AboutEntry = {
   stats: [
     { value: '`championship_type = world`', labelZh: '世锦赛过滤', labelEn: 'Worlds filter', hintZh: '排掉 nationals / continentals', hintEn: 'Excludes nationals / continentals'
     },
-    { value: '决赛轮', labelZh: '只看金银铜', labelEn: 'Final-round only', hintZh: '`round_type_id IN (c, f)`', hintEn: '`round_type_id IN (c, f)`'
+    { value: { zh: '决赛轮', en: 'Finals' }, labelZh: '只看金银铜', labelEn: 'Final-round only', hintZh: '`round_type_id IN (c, f)`', hintEn: '`round_type_id IN (c, f)`'
     },
     { value: '`pos ∈ {1,2,3}`', labelZh: '领奖台', labelEn: 'Podium', hintZh: 'WCA 预算 pos', hintEn: 'WCA-precomputed pos'
     },
-    { value: '金 → 银 → 铜', labelZh: '排序键', labelEn: 'Sort key', hintZh: '奥运奖牌榜风格', hintEn: 'Olympic medal-table style'
+    { value: { zh: '金 → 银 → 铜', en: 'Gold → silver → bronze' }, labelZh: '排序键', labelEn: 'Sort key', hintZh: '奥运奖牌榜风格', hintEn: 'Olympic medal-table style'
     },
   ],
   sourceZh: [
@@ -1189,9 +1189,9 @@ const world_championship_podiums_by_person: AboutEntry = {
     },
     { value: '`championship_type = world`', labelZh: '世锦赛过滤', labelEn: 'Worlds filter', hintZh: '同 by_country', hintEn: 'Same as by_country'
     },
-    { value: '金 → 银 → 铜', labelZh: '排序', labelEn: 'Sort', hintZh: '奥运奖牌榜风格', hintEn: 'Olympic medal-table style'
+    { value: { zh: '金 → 银 → 铜', en: 'Gold → silver → bronze' }, labelZh: '排序', labelEn: 'Sort', hintZh: '奥运奖牌榜风格', hintEn: 'Olympic medal-table style'
     },
-    { value: '决赛 + 完赛', labelZh: '入榜条件', labelEn: 'Inclusion', hintZh: '`round_type_id IN (c, f)` + `best > 0`', hintEn: '`round_type_id IN (c, f)` + `best > 0`'
+    { value: { zh: '决赛 + 完赛', en: 'Valid final result' }, labelZh: '入榜条件', labelEn: 'Inclusion', hintZh: '`round_type_id IN (c, f)` + `best > 0`', hintEn: '`round_type_id IN (c, f)` + `best > 0`'
     },
   ],
   sourceZh: [
@@ -1281,7 +1281,7 @@ const world_championship_records: AboutEntry = {
   stats: [
     { value: '2', labelZh: '类型', labelEn: 'Types', hintZh: 'Single + Average', hintEn: 'Single + Average'
     },
-    { value: '`SolveTime` 比较', labelZh: 'DNF 安全', labelEn: 'DNF-safe', hintZh: '不简单 MIN,要 isComplete()', hintEn: 'Not naive MIN — uses isComplete()'
+    { value: { zh: '`SolveTime` 比较', en: 'SolveTime' }, labelZh: 'DNF 安全', labelEn: 'DNF-safe comparison', hintZh: '不简单 MIN,要 isComplete()', hintEn: 'Not naive MIN — uses isComplete()'
     },
     { value: 'EVENTS_ENTRIES', labelZh: '官方项目顺序', labelEn: 'Official event order', hintZh: 'WCA event sort', hintEn: 'WCA event sort'
     },
@@ -1486,7 +1486,7 @@ const world_records_by_person: AboutEntry = {
     { value: '`HAVING > 0`', labelZh: '过滤 0', labelEn: 'Drop zeros', hintZh: '没破过 WR 的人不上榜', hintEn: 'Cubers with 0 WRs excluded'
     },
     { value: 'sub_id = 1', labelZh: '主身份', labelEn: 'Primary identity', hintZh: '同其他 person 榜', hintEn: 'Same as other person leaderboards' },
-    { value: 'name 字母序 tiebreak', labelZh: '同分排序', labelEn: 'Tied-name sort', hintZh: '相同 WR 数按字母', hintEn: 'Same count → alphabetical'
+    { value: { zh: 'name 字母序 tiebreak', en: 'Alphabetical' }, labelZh: '同分排序', labelEn: 'Tied-name sort', hintZh: '相同 WR 数按字母', hintEn: 'Same count → alphabetical'
     },
   ],
   sourceZh: [

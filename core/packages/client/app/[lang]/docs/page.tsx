@@ -37,7 +37,7 @@ export default function DocumentsPage() {
     void fetchDocumentLibrary('all').then((library) => {
       if (!cancelled) setResult({ user, ...library });
     }).catch((cause: Error) => {
-      if (!cancelled) setError(userErrorMessage(cause, { zh: '文档加载失败，请重试。', en: 'Could not load documentation.' }));
+      if (!cancelled) setError(userErrorMessage(cause, { zh: '文档加载失败，请重试。', en: 'Couldn’t load your files. Please try again.' }));
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [user]);

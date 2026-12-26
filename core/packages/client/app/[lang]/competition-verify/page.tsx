@@ -50,7 +50,7 @@ export default function CompetitionVerifyPage() {
     const seconds = Number(response.headers.get('retry-after'));
     if (Number.isFinite(seconds) && seconds > 0) {
       const minutes = Math.ceil(seconds / 60);
-      return t(`当前网络 IP 被临时限制，验证码也暂时不可用。请约 ${minutes} 分钟后重试。`, `This network IP is temporarily blocked, including verification. Try again in about ${minutes} minutes.`);
+      return t(`当前网络 IP 被临时限制，验证码也暂时不可用。请约 ${minutes} 分钟后重试。`, `Access and verification are temporarily blocked for this IP address. Try again in about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`);
     }
     return t('当前网络 IP 被临时限制，验证码也暂时不可用。请稍后重试或联系站点管理员。', 'This network IP is temporarily blocked, including verification. Try again later or contact the site administrator.');
   }
@@ -114,7 +114,7 @@ export default function CompetitionVerifyPage() {
         if (failure?.code === 'captcha_incorrect') {
           const remaining = failure.attemptsRemaining;
           throw new Error(remaining === 1 || remaining === 2
-            ? t(`验证码输入错误，还可尝试 ${remaining} 次。请核对图片，字母不区分大小写。`, `Incorrect code. ${remaining} attempts remaining. Check the image; letters are case-insensitive.`)
+            ? t(`验证码输入错误，还可尝试 ${remaining} 次。请核对图片，字母不区分大小写。`, `Incorrect code. ${remaining} ${remaining === 1 ? 'attempt' : 'attempts'} remaining. Check the image. Letters are case-insensitive.`)
             : t('验证码输入错误，请核对图片后重试，字母不区分大小写。', 'Incorrect code. Check the image and retry; letters are case-insensitive.'));
         }
         if (['captcha_expired', 'captcha_invalid', 'captcha_browser_changed', 'captcha_attempts_exhausted', 'invalid_challenge'].includes(failure?.code)) {

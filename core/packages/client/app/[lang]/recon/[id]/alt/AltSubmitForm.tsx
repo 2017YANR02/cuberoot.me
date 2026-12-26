@@ -23,7 +23,6 @@ import ReconPlayerPane from '@/components/ReconPlayerPane';
 import ReconSolutionField from '@/components/ReconSolutionField';
 import { SubmitRequiredBadge } from '../../submit/SubmitRequiredMark';
 import { syncReconPlayerCursorFromText } from '@/lib/recon-alg-utils';
-import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import '../../recon.css';
 import '../../submit/recon_submit.css';
 import '../recon_detail.css';
@@ -39,7 +38,7 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
   const isEditing = editIdx != null;
   const router = useRouter();
   const { t } = useTranslation();
-  useDocumentTitle('提交替代解', 'Submit Alternative');
+  const title = isEditing ? t('recon.editAlternative') : t('recon.addAlternative');
   const user = useAuthUser();
   const login = authActions.login;
 
@@ -115,10 +114,11 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
   if (!user) {
     return (
       <div className="recon-page">
-        <div className="recon-page-header"><PageHeading backHref={`/recon/${parentId}`}>{t('recon.addAlternative')}</PageHeading></div>
+        <div className="recon-page-header"><PageHeading backHref={`/recon/${parentId}`}>{title}</PageHeading></div>
         <div style={{ padding: 24, textAlign: 'center' }}>
-          <p style={{ marginBottom: 16 }}>{tr({ zh: '需要登录才能提交另解。', en: 'Login required to submit an alternative.'
-        })}</p>
+          <p style={{ marginBottom: 16 }}>{isEditing
+            ? tr({ zh: '请先登录再编辑另解。', en: 'Sign in to edit this alternative.' })
+            : tr({ zh: '请先登录再添加另解。', en: 'Sign in to add an alternative.' })}</p>
           <button type="button" className="recon-btn" onClick={() => login()}>
             <LogIn size={14} /> {tr({ zh: '登录', en: 'Sign in'
             })}
@@ -133,7 +133,7 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
       <div className="submit-header">
         <div className="detail-header">
 
-          <PageHeading backHref={`/recon/${parentId}`}>{isEditing ? t('recon.editAlternative') : t('recon.addAlternative')}</PageHeading>
+          <PageHeading backHref={`/recon/${parentId}`}>{title}</PageHeading>
         </div>
       </div>
 

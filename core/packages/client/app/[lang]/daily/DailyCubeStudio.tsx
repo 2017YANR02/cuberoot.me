@@ -414,6 +414,7 @@ export default function DailyCubeStudio() {
   };
 
   const stats = useMemo(() => computeDailyStats(store, todayIso), [store, todayIso]);
+  const dayUnit = (count: number) => tr({ zh: '天', en: count === 1 ? 'day' : 'days' });
 
   const handleCopyShare = () => {
     const text = buildShareText(challenge, dayRecord, stats.currentStreak, lang === 'zh');
@@ -489,7 +490,7 @@ export default function DailyCubeStudio() {
         <div className="daily-header-right">
           <div
             className={`daily-streak-pill${stats.currentStreak > 0 ? ' is-active' : ''}`}
-            aria-label={tr({ zh: `当前连胜 ${stats.currentStreak} 天`, en: `Current streak ${stats.currentStreak} days` })}
+            aria-label={tr({ zh: `当前连胜 ${stats.currentStreak} 天`, en: `Current streak ${stats.currentStreak} ${dayUnit(stats.currentStreak)}` })}
           >
             <Flame size={15} aria-hidden="true" />
             <span>{stats.currentStreak}</span>
@@ -522,12 +523,12 @@ export default function DailyCubeStudio() {
                 <Flame size={20} className="daily-stat-flame" aria-hidden="true" />
                 {stats.currentStreak}
               </strong>
-              <span className="daily-stat-sub">{tr({ zh: '天', en: 'days' })}</span>
+              <span className="daily-stat-sub">{dayUnit(stats.currentStreak)}</span>
             </div>
             <div className="daily-stat-card" data-site-surface="panel">
               <span className="daily-stat-label">{tr({ zh: '最长连胜', en: 'Best streak' })}</span>
               <strong className="daily-stat-value">{stats.bestStreak}</strong>
-              <span className="daily-stat-sub">{tr({ zh: '天', en: 'days' })}</span>
+              <span className="daily-stat-sub">{dayUnit(stats.bestStreak)}</span>
             </div>
             <div className="daily-stat-card" data-site-surface="panel">
               <span className="daily-stat-label">{tr({ zh: '完美达杆', en: 'Optimal clears' })}</span>
@@ -535,7 +536,7 @@ export default function DailyCubeStudio() {
                 <Star size={19} className="daily-stat-star" aria-hidden="true" />
                 {stats.totalOptimalClears}
               </strong>
-              <span className="daily-stat-sub">{tr({ zh: '关', en: 'stages' })}</span>
+              <span className="daily-stat-sub">{tr({ zh: '关', en: stats.totalOptimalClears === 1 ? 'stage' : 'stages' })}</span>
             </div>
             <div className="daily-stat-card" data-site-surface="panel">
               <span className="daily-stat-label">{tr({ zh: '累计通关', en: 'Total cleared' })}</span>

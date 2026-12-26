@@ -99,8 +99,8 @@ function OrganizationsAccountPage({ user }: { user: ReturnType<typeof useAuthUse
       <p className="org-lead">{t('个人老师可以用自己的名字创建工作台，开始教学无需企业认证。', 'Independent teachers can use their own name. Business verification is optional for teaching.')}</p>
 
       <section className="org-section">
-        {loading ? <ClientLoadStatus /> : loadError ? <><MutationMessage message={loadError} error /><button type="button" className="org-secondary-button" onClick={() => void load()}>{t('重新加载机构列表', 'Reload schools')}</button></> : organizations.length === 0 ? (
-          <p className="org-empty">{t('还没有机构，创建后就能添加第一位学员。', 'Create your first school to start adding students.')}</p>
+        {loading ? <ClientLoadStatus /> : loadError ? <><MutationMessage message={loadError} error /><button type="button" className="org-secondary-button" onClick={() => void load()}>{t('重新加载机构列表', 'Retry')}</button></> : organizations.length === 0 ? (
+          <p className="org-empty">{t('还没有机构，创建后就能添加第一位学员。', 'Create an organization to add your first student.')}</p>
         ) : (
           <div className="org-list">
             {organizations.map((organization) => (
@@ -116,7 +116,7 @@ function OrganizationsAccountPage({ user }: { user: ReturnType<typeof useAuthUse
       {!loading && !loadError && <section id="create-enterprise" className="org-section">
         <button type="button" className={organizations.length ? 'btn-secondary' : 'btn-primary'}
           aria-haspopup="dialog" onClick={() => setCreating(true)}>
-          <Plus size={18} aria-hidden />{organizations.length ? t('新增机构', 'Add school') : t('创建机构', 'Create school')}
+          <Plus size={18} aria-hidden />{organizations.length ? t('新增机构', 'Add organization') : t('创建机构', 'Create organization')}
         </button>
         {creating && <CreateSchoolDialog onCreated={school => {
           setOrganizations(items => [...items.filter(item => item.id !== school.id), school]);

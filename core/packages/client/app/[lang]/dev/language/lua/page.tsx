@@ -1,5 +1,6 @@
 'use client';
 
+import { T } from '@/i18n/tr';
 import DevTopbar from '../../_shared/DevTopbar';
 import LanguageMark from '../_intro/LanguageMark';
 
@@ -279,7 +280,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '◐',
     zh: { title: <>嵌入哲学 — <em>你嵌 Lua, 不是 Lua 嵌你</em></>, desc: <>Python / Node 的设计是"<strong>我管运行时, 你写脚本</strong>"; Lua 反过来——<strong>你的 C 程序是宿主, Lua 进来给你扩展力</strong>。这条哲学决定了 30 年间它<strong>住在每个游戏引擎、每个数据库、每个编辑器里面</strong>。</> },
     en: { title: <>Embedding philosophy — <em>you embed Lua, not the other way around</em></>, desc: <>Python and Node's design is "<strong>we own the runtime, you write scripts</strong>." Lua flips that — <strong>your C program is the host, Lua plugs in for extension power</strong>. This philosophy is why, for 30 years, it has lived <strong>inside every game engine, database, and editor</strong>.</> },
-    code: <><span className="cl-c">// 你的 C app</span>{'\n'}<span className="cl-c">//   ├── 业务逻辑 (C)</span>{'\n'}<span className="cl-c">//   └── lua_State (脚本钩子)</span></>,
+    code: <><span className="cl-c"><T zh="// 你的 C app" en="// Your C application" /></span>{'\n'}<span className="cl-c"><T zh="//   ├── 业务逻辑 (C)" en="//   ├── Application logic (C)" /></span>{'\n'}<span className="cl-c"><T zh="//   └── lua_State (脚本钩子)" en="//   └── lua_State (scripting hooks)" /></span></>,
   },
   {
     icon: '◑',
@@ -571,22 +572,22 @@ export default function LuaIntroPage() {
                   <span className="cl-fn">Py_Finalize</span>();{'\n\n'}
                   <span className="cl-c">// runtime: ~10-30 MB resident</span>{'\n'}
                   <span className="cl-c">// startup: hundreds of ms</span>{'\n'}
-                  <span className="cl-c">// 不适合塞进游戏 frame，路由器，MCU</span>
+                  <span className="cl-c"><T zh="// 不适合塞进游戏 frame，路由器，MCU" en="// Too heavy for a game loop, router or MCU" /></span>
                 </code></pre>
               </div>
               <div className="compare-col">
                 <div className="compare-h"><span className="dot dot-ok" /><span className="filename">embed.c</span><span className="lang-tag ts">Lua embed</span></div>
                 <pre className="code"><code>
-                  <span className="cl-c">// C side，5 行就完事</span>{'\n'}
+                  <span className="cl-c"><T zh="// C side，5 行就完事" en="// Five lines of C" /></span>{'\n'}
                   <span className="cl-c">// link liblua (~200 KB)</span>{'\n'}
-                  <span className="cl-c">// 0 外部依赖</span>{'\n\n'}
+                  <span className="cl-c"><T zh="// 0 外部依赖" en="// No external dependencies" /></span>{'\n\n'}
                   <span className="cl-type">lua_State</span> *<span className="cl-v">L</span> = <span className="cl-fn">luaL_newstate</span>();{'\n'}
                   <span className="cl-fn">luaL_openlibs</span>(<span className="cl-v">L</span>);{'\n'}
                   <span className="cl-fn">luaL_dostring</span>(<span className="cl-v">L</span>, <span className="cl-s">"print('hi')"</span>);{'\n'}
                   <span className="cl-fn">lua_close</span>(<span className="cl-v">L</span>);{'\n\n'}
                   <span className="cl-c">// runtime: ~200 KB resident</span>{'\n'}
                   <span className="cl-c">// startup: microseconds</span>{'\n'}
-                  <span className="cl-c">// WoW client，Redis，Nginx，ESP32 都靠这套</span>
+                  <span className="cl-c"><T zh="// WoW client，Redis，Nginx，ESP32 都靠这套" en="// Used in WoW, Redis, Nginx and ESP32 projects" /></span>
                 </code></pre>
               </div>
             </div>
@@ -820,8 +821,8 @@ export default function LuaIntroPage() {
                     <span className="cl-c"># client side</span>{'\n'}
                     <span className="cl-c"># EVAL "..." 1 mykey oldval newval</span>{'\n'}
                     <span className="cl-c"># → 1 (swapped) or 0 (skipped)</span>{'\n\n'}
-                    <span className="cl-c">-- 一个 EVAL = 一次原子操作</span>{'\n'}
-                    <span className="cl-c">-- 几亿 web 后端默默调过</span>
+                    <span className="cl-c"><T zh="-- 一个 EVAL = 一次原子操作" en="-- Each EVAL runs atomically" /></span>{'\n'}
+                    <span className="cl-c"><T zh="-- 几亿 web 后端默默调过" en="-- Common in web backends" /></span>
                   </code></pre>
                 </div>
               </div>
@@ -859,17 +860,17 @@ export default function LuaIntroPage() {
               <div className="embed-reverse-code">
                 <pre className="code"><code>
                   <span className="cl-c">-- ~/.config/nvim/init.lua</span>{'\n'}
-                  <span className="cl-c">-- 一个文件取代了几百行 .vimrc</span>{'\n\n'}
+                  <span className="cl-c"><T zh="-- 一个文件取代了几百行 .vimrc" en="-- One file replaces hundreds of .vimrc lines" /></span>{'\n\n'}
                   <span className="cl-k">local</span> <span className="cl-v">vim</span> = <span className="cl-v">vim</span>{'\n'}
                   <span className="cl-v">vim</span>.<span className="cl-prop">opt</span>.number = <span className="cl-k">true</span>{'\n'}
                   <span className="cl-v">vim</span>.<span className="cl-prop">opt</span>.tabstop = <span className="cl-n">4</span>{'\n\n'}
-                  <span className="cl-c">-- LSP: 一行启动 rust-analyzer</span>{'\n'}
+                  <span className="cl-c"><T zh="-- LSP: 一行启动 rust-analyzer" en="-- Start rust-analyzer with one line" /></span>{'\n'}
                   <span className="cl-fn">require</span>(<span className="cl-s">"lspconfig"</span>).<span className="cl-v">rust_analyzer</span>.<span className="cl-fn">setup</span>{'{}'}{'\n\n'}
-                  <span className="cl-c">-- 快捷键: Lua 表 + 函数</span>{'\n'}
+                  <span className="cl-c"><T zh="-- 快捷键: Lua 表 + 函数" en="-- Bind keys with Lua tables and functions" /></span>{'\n'}
                   <span className="cl-v">vim</span>.<span className="cl-prop">keymap</span>.<span className="cl-fn">set</span>(<span className="cl-s">"n"</span>, <span className="cl-s">"&lt;leader&gt;ff"</span>,{'\n'}
                   {'    '}<span className="cl-fn">require</span>(<span className="cl-s">"telescope.builtin"</span>).<span className="cl-fn">find_files</span>){'\n\n'}
-                  <span className="cl-c">-- 整个配置可以热重载</span>{'\n'}
-                  <span className="cl-c">-- 这是 VimL 30 年做不到的</span>
+                  <span className="cl-c"><T zh="-- 整个配置可以热重载" en="-- Reload the whole config without restarting" /></span>{'\n'}
+                  <span className="cl-c"><T zh="-- 这是 VimL 30 年做不到的" en="-- A long-standing limitation of VimL" /></span>
                 </code></pre>
               </div>
             </div>

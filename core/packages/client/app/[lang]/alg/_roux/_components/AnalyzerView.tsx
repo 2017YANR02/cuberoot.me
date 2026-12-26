@@ -30,6 +30,7 @@ import { useEffectiveTheme } from '@/lib/theme';
 
 import { FieldLabel } from './ui';
 import { useRT } from '../i18n';
+import { useT } from '@/hooks/useT';
 import type { AnalyzerWorker } from './analyzer.worker';
 import './AnalyzerView.css';
 
@@ -239,7 +240,8 @@ function StageSolutionListView(props: {
   setState: (newState: AnalyzerState) => void;
 }) {
   const { solutions, num_to_display, state } = props;
-  const { t, isZh } = useRT();
+  const { t } = useRT();
+  const translate = useT();
   const [isRevealed, setIsRevealed] = React.useState(!state.hide_solutions);
 
   React.useEffect(() => {
@@ -290,9 +292,10 @@ function StageSolutionListView(props: {
     return (
       <React.Fragment key={tag}>
         <div className="roux-analyzer-hint-line">
-          {isZh
-            ? `存在 ${shortest_length}-STM 的 ${tag || '解法'}：`
-            : `There exists ${shortest_length}-STM ${tag || 'solution'} in: `}
+          {translate(
+            `用以下配色可在 ${shortest_length} STM 内完成${tag || '还原'}`,
+            `${tag || 'Solution'} in ${shortest_length} STM with these colors`,
+          )}
         </div>
         <div className="roux-analyzer-hint-pairs">{colorPairs}</div>
       </React.Fragment>

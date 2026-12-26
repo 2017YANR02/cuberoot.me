@@ -152,7 +152,7 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
       ownMatch={ownMatches.find(match => match.ticketId === primaryDivision)} registrationIds={entryIds} tableView={tab === 'live' || tab === 'blocked' ? tab : undefined} />)}
     {tab === 'standings' && <div className="competition-bracket-standings">
       <h3>{competition.finalizedAt ? t('最终名次', 'Final standings') : t('暂列名次', 'Provisional standings')}</h3>
-      {!standings.length ? <p className="competition-muted">{t('暂无名次。', 'Standings are unavailable yet.')}</p> : <>
+      {!standings.length ? <p className="competition-muted">{t('暂无名次。', 'No standings yet.')}</p> : <>
         {standings[0].placement !== 'walkover' && <p className="competition-muted">{standings.every(row => row.placement === 'unranked')
           ? t('本组无人胜出，不排名。', 'No winner in this division. No ranks awarded.')
           : t('决赛结束后排名。淘汰轮次相同，依次比较胜局和最佳单次。', 'Ranks are awarded after the final. Games won and best single break ties in the same elimination round.')}</p>}

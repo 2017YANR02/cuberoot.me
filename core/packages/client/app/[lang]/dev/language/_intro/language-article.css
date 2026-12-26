@@ -22,6 +22,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Let explanations wrap without changing code indentation or copied text. */
+:is(.language-article, .js-intro-root) pre .cl-c {
+  white-space: pre-wrap;
+  overflow-wrap: normal;
+}
+
 .language-article > .nav.dev-article-nav {
   position: sticky;
   top: 0;

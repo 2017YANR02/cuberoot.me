@@ -130,7 +130,7 @@ export function CodeFlow({ channel, mode, onDone, identifier, hint }: {
   useEffect(() => () => { verification.current?.abort(); }, []);
 
   const label = channel === 'email' ? t('邮箱', 'Email') : t('手机号', 'Phone');
-  const placeholder = channel === 'email' ? undefined : t('11 位手机号', '11-digit phone');
+  const placeholder = channel === 'email' ? undefined : t('11 位手机号', '11-digit mobile number');
 
   const send = useCallback(async () => {
     setError(null);
@@ -253,7 +253,7 @@ export function CodeFlow({ channel, mode, onDone, identifier, hint }: {
             {mode === 'login' ? t('登录', 'Sign in') : mode === 'replace' ? t('更换', 'Change') : mode === 'reset' ? t('继续', 'Continue') : t('绑定', 'Link')}
           </button>
           <button className="auth-textbtn" disabled={busy} onClick={() => { setStep('input'); setCode(''); setError(null); }}>
-            {t('改用其它' + label, 'Use another ' + label.toLowerCase())}
+            {channel === 'phone' ? t('改用其他手机号', 'Use a different number') : t('改用其他邮箱', 'Use a different email address')}
           </button>
         </>
       )}

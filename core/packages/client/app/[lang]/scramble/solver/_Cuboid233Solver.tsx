@@ -17,6 +17,7 @@ import PuzzleSolverPage, {
 } from './_components/PuzzleSolverPage';
 
 const CUBOID233_TOKEN_RE = /^(U['2]?|[RLFB]2)$/;
+const CUBOID233_NOTE = "U U' U2 R2 L2 F2 B2";
 
 const SPEC: SolverSpec<Cuboid233Solution> = {
   event: '233',
@@ -25,15 +26,15 @@ const SPEC: SolverSpec<Cuboid233Solution> = {
   previewSize: 64,
   invocation: { async: false, solve: solveCuboid233 },
   leadText: {
-    zh: '2×3×3 多米诺在线求解:每条打乱用 IDA* + max(角距离, 棱距离) 可采纳启发式现场算出整解最优解(可证最短,非近似)。记号 U U’ U2 R2 L2 F2 B2,与 cstimer 一致。',
-    en: "2×3×3 Domino online solver: each scramble is solved on demand by IDA* with the admissible max(corner-distance, edge-distance) heuristic, giving the provably shortest solution (not an approximation). Notation U U’ U2 R2 L2 F2 B2, matching cstimer.",
+    zh: `2×3×3 多米诺在线求解:每条打乱用 IDA* + max(角距离, 棱距离) 可采纳启发式现场算出整解最优解(可证最短,非近似)。记号 ${CUBOID233_NOTE},与 cstimer 一致。`,
+    en: `2×3×3 Domino online solver: each scramble is solved on demand by IDA* with the admissible max(corner-distance, edge-distance) heuristic, giving the provably shortest solution (not an approximation). Notation ${CUBOID233_NOTE}, matching cstimer.`,
   },
   placeholder: {
     zh: '每行一条打乱,如 U R2 U2 F2 U',
     en: 'one scramble per line, e.g. U R2 U2 F2 U',
   },
   solvingText: { zh: '求解中…', en: 'Solving…' },
-  errorNotationText: { zh: '打乱记号无法识别(应为 U U’ U2 R2 L2 F2 B2)', en: 'Unrecognized notation (expected U U’ U2 R2 L2 F2 B2)' },
+  errorNotationText: { zh: `打乱记号无法识别(应为 ${CUBOID233_NOTE})`, en: `Unrecognized notation (expected ${CUBOID233_NOTE})` },
   metricLabel: METRIC_FIXED_OPTIMAL,
   caveatTitle: CAVEAT_TITLE_OPTIMAL,
   caveatBody: {

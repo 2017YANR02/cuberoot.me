@@ -19,6 +19,7 @@ import { statsUrl } from '@/lib/stats-base';
 import { Menu, X as XIcon, HelpCircle } from '@app-foundation/icons/lucide';
 import { LineChart, type Series } from './_components/charts';
 import { fitExpFloor, type DataPoint } from './_components/models';
+import { SECTIONS as SECTIONS_333 } from './_data/sections';
 import { EVENTS, formatVal, toDisplay, toDisplayAvg } from './_components/events';
 import { THEORETICAL_LIMITS } from './_components/theoretical_limits';
 import EventSection from './_components/EventSection';
@@ -176,7 +177,8 @@ export default function PredictionPage() {
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
   const closestCount = closenessPcts.filter((p) => p.pct >= 80).length;
-  const totalEvents = closenessPcts.length;
+  const totalEvents = eventSummaries.length;
+  const totalRecords = eventSummaries.reduce((sum, event) => sum + event.progressionCount, 0);
   const farFromWall = [...closenessPcts].sort((a, b) => a.pct - b.pct).slice(0, 3);
   const closeToWall = [...closenessPcts].sort((a, b) => b.pct - a.pct).slice(0, 3);
 
@@ -364,9 +366,10 @@ export default function PredictionPage() {
               </div>
             </div>
             <p className="pred-tldr-note">
-              {(isZh
-                                          ? `${eventSummaries.reduce((s, x) => s + x.progressionCount, 0)} 次 WR 改写  /  ${totalEvents} 项独立建模  /  拟合, 物理, GEV 三层并列互相校验`
-                                          : `${eventSummaries.reduce((s, x) => s + x.progressionCount, 0)} WR drops ${totalEvents} events modeled independently curve / physics / GEV tracks cross-checked.`)}
+              {tr({
+                zh: `共统计 ${totalEvents} 个项目的 ${totalRecords} 条单次世界纪录。每个项目单独建模，再比较曲线拟合、物理极限估算和 GEV 模型的预测结果。`,
+                en: `We analyzed ${totalRecords} single-solve world records across ${totalEvents} events. For each event, we compared fitted curves with estimates of physical limits and predictions from the GEV model.`,
+              })}
             </p>
           </section>
 
@@ -377,7 +380,9 @@ export default function PredictionPage() {
               <div className="pred-333-cta-title">{tr({ zh: '三阶魔方: 终极极限预测', en: '3x3: The Ultimate Limits Forecast'
             })}</div>
               <div className="pred-333-cta-sub">
-                {tr({ zh: '24 节,涵盖历史, 方法, 数学, 生物力学, 顶级选手, 训练, 统计, 综合预测。', en: '24 sections — history, methods, math, biomech, top cubers, training, stats, ensemble forecast.'
+                {tr({
+                  zh: `共 ${SECTIONS_333.length} 节，涵盖历史、解法、数学、生物力学、顶尖选手、训练、统计与综合预测。`,
+                  en: `${SECTIONS_333.length} sections on speedcubing history, methods, math, biomechanics, top cubers, training, statistics and forecasts.`,
                 })}
               </div>
             </div>

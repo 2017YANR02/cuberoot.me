@@ -1,3 +1,4 @@
+import { T } from '@/i18n/tr';
 import type { StackTool } from '../_lib/stack_tool_types';
 import { s, n, f, p, c } from '../_lib/stack_tool_types';
 
@@ -98,15 +99,15 @@ export const PM2: StackTool = {
     { icon: '⚐', zh: { title: <>--watch (dev)</>, desc: <>dev 阶段 <code>pm2 start --watch</code> 文件改动自动重启。和 Node 22 内建的 <code>--watch</code> 重叠, 但 pm2 这个能套整套 ecosystem.config.js。</> }, en: { title: <>--watch (dev)</>, desc: <>In dev, <code>pm2 start --watch</code> auto-restarts on file change. Overlaps with Node 22's built-in <code>--watch</code>, but pm2's variant covers the whole ecosystem.config.js.</> }, code: <>$ {f('pm2')} start ecosystem.config.js --watch</> },
   ],
   adopters: [
-    { name: 'IBM Cloud，Node 教程', href: 'https://www.ibm.com/cloud', highlight: true, zhNote: '官方 Node 部署教程默认 pm2', enNote: 'Official Node deploy tutorials default to pm2' },
-    { name: 'DigitalOcean，Node 文档', href: 'https://www.digitalocean.com', highlight: true, zhNote: 'Droplet 部署 Node 服务文档全用 pm2', enNote: 'Droplet Node deployment guides all use pm2' },
+    { name: <T zh="IBM Cloud，Node 教程" en="IBM Cloud Node.js tutorials" />, href: 'https://www.ibm.com/cloud', highlight: true, zhNote: '官方 Node 部署教程默认 pm2', enNote: 'Official Node deploy tutorials default to pm2' },
+    { name: <T zh="DigitalOcean，Node 文档" en="DigitalOcean Node.js docs" />, href: 'https://www.digitalocean.com', highlight: true, zhNote: 'Droplet 部署 Node 服务文档全用 pm2', enNote: 'Droplet Node deployment guides all use pm2' },
     { name: 'Strapi (Headless CMS)', href: 'https://strapi.io', zhNote: '自托管部署官方推荐 pm2', enNote: 'Self-hosted deploy officially recommends pm2' },
     { name: 'Ghost (publishing)', href: 'https://ghost.org', zhNote: '自托管节点用 pm2 / systemd 二选一', enNote: 'Self-hosted nodes use pm2 or systemd' },
-    { name: 'Express / Koa / Fastify 教程', zhNote: '入门到部署章节几乎一边倒选 pm2', enNote: 'Tutorials from getting-started to deploy mostly pick pm2' },
-    { name: 'Discourse 论坛迁移指引', zhNote: '非容器化 Node 部署示例', enNote: 'Reference for non-containerized Node deploys' },
+    { name: <T zh="Express / Koa / Fastify 教程" en="Express, Koa and Fastify tutorials" />, zhNote: '入门到部署章节几乎一边倒选 pm2', enNote: 'Tutorials from getting-started to deploy mostly pick pm2' },
+    { name: <T zh="Discourse 论坛迁移指引" en="Discourse migration guides" />, zhNote: '非容器化 Node 部署示例', enNote: 'Reference for non-containerized Node deploys' },
     { name: 'n8n (workflow automation)', href: 'https://n8n.io', highlight: true, zhNote: '自托管模式官方文档推 pm2', enNote: 'Self-hosted docs recommend pm2' },
     { name: 'NocoDB', href: 'https://nocodb.com', zhNote: '裸金属部署示例文档', enNote: 'Bare-metal deploy reference docs' },
-    { name: 'MeiliSearch Node 客户端服务', zhNote: '客户端中间层教程标配 pm2', enNote: 'Client middleware tutorials use pm2 by default' },
+    { name: <T zh="MeiliSearch Node 客户端服务" en="MeiliSearch Node.js client services" />, zhNote: '客户端中间层教程标配 pm2', enNote: 'Client middleware tutorials use pm2 by default' },
     { name: 'Directus', href: 'https://directus.io', zhNote: '自托管模式 prod 推荐', enNote: 'Self-hosted prod recommendation' },
     { name: 'Outline (wiki)', href: 'https://www.getoutline.com', zhNote: '非 Docker 部署路径主要靠 pm2', enNote: 'Primary non-Docker deploy uses pm2' },
     { name: 'cuberoot.me', highlight: true, zhNote: '本站 api.cuberoot.me Hono 服务 fork 模式守住', enNote: 'This site — api.cuberoot.me Hono service supervised in fork mode' },

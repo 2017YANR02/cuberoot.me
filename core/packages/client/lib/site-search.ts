@@ -3,6 +3,7 @@
 // 全站搜索匹配 — 落地页 LandingSearch 共用。
 // Ported from packages/client-vite/src/utils/site_search.ts (1:1 data layer,
 // 调整路径到 client 别名 + 不依赖 react-router)。
+import { reconLocation, reconMethod } from './recon-labels';
 import { useState, useEffect, useMemo, useDeferredValue } from 'react';
 import { loadPersonsIndex, searchLocalPersons, type IndexDiagnostic } from '@cuberoot/shared/persons-index';
 import type { WcaPerson } from '@cuberoot/shared/wca-search';
@@ -278,12 +279,12 @@ function buildReconRecord(r: ReconSolve): ReconRecord {
   };
   const hay = [
     personRaw, r.personId ?? '', valueStr, r.value ?? '', avgStr,
-    r.event, r.comp ?? '', r.compWcaId ?? '',
+    r.event, reconLocation(r, true), reconLocation(r, false), r.compWcaId ?? '',
     r.note ?? '', r.caption ?? '',
     r.reconer ?? '', r.reconerId ?? '',
     r.aoType ?? '',
     r.regionalSingleRecord ?? '', r.regionalAverageRecord ?? '', r.regionalAoxrRecord ?? '',
-    recordExpanded, r.method ?? '',
+    recordExpanded, r.method ?? '', reconMethod(r.method, false),
     r.date ?? '',
   ].join('\n').toLowerCase();
   return { hit, hay };

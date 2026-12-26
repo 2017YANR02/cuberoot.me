@@ -5,7 +5,7 @@
 
 import DevTopbar from '../_shared/DevTopbar';
 import AppLink from '@/components/AppLink';
-import { tr } from '@/i18n/tr';
+import { trFor, useLang } from '@/i18n/tr';
 import '../wcif/wcif.css';
 
 function Row({ k, type, children }: { k: string; type: string; children: React.ReactNode }) {
@@ -19,6 +19,7 @@ function Row({ k, type, children }: { k: string; type: string; children: React.R
 }
 
 function Table({ head, children }: { head?: [string, string]; children: React.ReactNode }) {
+  const tr = trFor(useLang());
   return (
     <div className="wcif-table-wrap">
       <table className="wcif-table">
@@ -38,7 +39,7 @@ function Table({ head, children }: { head?: [string, string]; children: React.Re
 }
 
 export default function WcaExportPage() {
-
+  const tr = trFor(useLang());
   return (
     <div className="wcif-page wcif-page-wide">
       <DevTopbar>
@@ -81,11 +82,11 @@ export default function WcaExportPage() {
             en: 'WCA ships two exports. The Public export has only the three core kinds — results / persons / competitions (TSV, for ranking work). The Developer export is a relational snapshot of the whole database, adding round configuration, scrambles, schedule, venues, qualifications. Fields like per-round time limit / cutoff / advancement / qualification live only in competition config, so you need the Developer export for those.'
         })}
         </p>
-        <pre className="wcif-code"><code>{`# Developer export（本页讲的这个，~完整 DB）
+        <pre className="wcif-code"><code>{`# ${tr({ zh: 'Developer export（数据库快照，MySQL）', en: 'Developer export (database snapshot, MySQL)' })}
 https://www.worldcubeassociation.org/export/developer
   → wca-developer-database-dump.zip  →  wca-developer-database-dump.sql (MySQL)
 
-# Public export（仅成绩榜用，TSV）
+# ${tr({ zh: 'Public export（用于成绩排名，TSV）', en: 'Public export (TSV for rankings)' })}
 https://www.worldcubeassociation.org/export/results`}</code></pre>
       </section>
 
@@ -187,7 +188,7 @@ competition_events.qualification
         </p>
         <pre className="wcif-code"><code>{`rounds.participation_condition  {"type":"ranking","scope":"average","value":60}
 rounds.participation_source_type  CompetitionEvent | Round | LinkedRound
-rounds.participation_source_id    -> 选手来源行的 id / id of the source row
+rounds.participation_source_id    -> ${tr({ zh: '选手来源行的 ID', en: 'ID of the source row' })}
 competition_events.qualification_condition
                                 {"type":"resultAchieved","scope":"average","value":1500}`}</code></pre>
       </section>
@@ -202,7 +203,7 @@ competition_events.qualification_condition
             en: 'WCA’s 2026 "dual rounds" format (Reg 9v): a competition’s first two rounds are linked into a pair — everyone plays both, no elimination between them, ranking takes the better result, and both results count independently toward world rankings / records. The only authoritative signal for whether an event at a comp is dual is rounds.linked_round_id in the dump — non-NULL means this round belongs to a dual pair. It is a foreign key to the linked_rounds table (not to rounds.id); the two rounds of one event sharing the same linked_round_id are the pair (in the current dump each linked_round_id maps to exactly 2 rows).'
         })}
         </p>
-        <pre className="wcif-code"><code>{`-- 一场比赛里所有双轮项目 / all dual-round events at a comp
+        <pre className="wcif-code"><code>{`-- ${tr({ zh: '列出一场比赛的所有双轮项目', en: 'List all dual-round events at a competition' })}
 SELECT DISTINCT ce.event_id
 FROM rounds r
 JOIN competition_events ce ON ce.id = r.competition_event_id

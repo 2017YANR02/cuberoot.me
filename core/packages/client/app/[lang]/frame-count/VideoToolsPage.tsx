@@ -11,6 +11,7 @@ import { LoadingIndicator } from '@/components/LoadingIndicator';
 import PageBackLink from '@/components/PageBackLink';
 import { Tooltip } from '@/components/Tooltip';
 import { useT } from '@/hooks/useT';
+import { T } from '@/i18n/tr';
 import type { VideoReconHandoff } from '../video-recon/VideoReconClient';
 import FrameCountPage from './FrameCountPage';
 
@@ -56,9 +57,11 @@ export default function VideoToolsPage({ title }: { title: string }) {
 
   const help = editing ? t('逐帧计时说明', 'Frame-by-frame timing guide') : t('视频复盘说明', 'Video reconstruction guide');
   const tabs = [
-    { value: 'frames' as const, label: t('数帧', 'framecount'), Icon: Timer },
+    { value: 'frames' as const, label: t('数帧', 'Frame count'), Icon: Timer },
     { value: 'cut' as const, label: t('裁切', 'Cut'), Icon: Scissors },
-    { value: lastReconMode, label: t('视频复盘', 'Video reconstruction'), Icon: Film },
+    { value: lastReconMode, label: <T zh="视频复盘" en={
+      <abbr aria-label="Video reconstruction">Video recon<span className="max-lg:hidden">struction</span></abbr>
+    } />, Icon: Film },
   ];
 
   return <main className={editing ? 'video-tools-page frame-count-page' : 'video-tools-page'}>

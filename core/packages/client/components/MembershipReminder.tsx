@@ -12,6 +12,7 @@ import AppLink from '@/components/AppLink';
 import { tr } from '@/i18n/tr';
 import { useMembership } from '@/hooks/useMembership';
 import { membershipExpiry } from '@/lib/membership-api';
+import { proExpiryCopy } from '@/lib/membership-copy';
 import { persistItem } from '@/lib/safe-storage';
 import { ClearButton } from './ClearButton';
 
@@ -71,9 +72,8 @@ export function useMembershipReminder() {
         <Crown size={17} className="page-notice-icon" aria-hidden />
         <span className="page-notice-body">
           {exp.expired
-            ? tr({ zh: '你的 Pro 已到期', en: 'Your Pro subscription has expired' })
-            : tr({ zh: 'Pro 还有 {n} 天到期', en: 'Your Pro subscription expires in {n} day(s)' })
-              .replace('{n}', String(Math.max(0, exp.daysLeft ?? 0)))}
+            ? tr({ zh: '你的 Pro 已到期', en: 'Your Pro access has expired' })
+            : tr(proExpiryCopy(exp.daysLeft))}
         </span>
         <span>{tr({ zh: '续费', en: 'Renew' })}</span>
       </AppLink>

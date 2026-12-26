@@ -25,6 +25,8 @@ import {
   type RenewalReadiness,
 } from '@/lib/membership-api';
 
+const subscriptionPath = '/membership/subscription';
+
 interface Props {
   plans: MembershipPlan[];
   isZh: boolean;
@@ -328,7 +330,7 @@ export default function AdminPanel({ plans, isZh, onPlanUpdated, onGranted, onVi
           <li>{tr({ zh: '按获批通知模式接通签约、扣款、入账和对账，并验证拒绝签约、支付失败、重复通知、取消及退款，再开放连续套餐。签约成功本身不发放会员权益。', en: 'Integrate authorization, debits, fulfillment, and reconciliation for the approved notification mode. Verify declined authorization, payment failures, duplicate notifications, cancellation, and refunds before offering recurring plans. Authorization alone does not grant membership.' })}</li>
         </ol>
         <p>{tr({ zh: '现有合约通知接口（签约 / 解约结果，配置前核对正式部署）：', en: 'Existing contract notification endpoint (authorization / cancellation; verify deployment before configuring): ' })}<code>https://api.cuberoot.me/v1/membership/subscriptions/wechat/notify</code></p>
-        <p>{tr({ zh: '网站退订入口：', en: 'Website cancellation page: ' })}<AppLink href="/membership/subscription" prefetch={false}>https://cuberoot.me/zh/membership/subscription</AppLink></p>
+        <p>{tr({ zh: '网站退订入口：', en: 'Website cancellation page: ' })}<AppLink href={subscriptionPath} prefetch={false}>https://cuberoot.me{tr({ zh: '/zh', en: '' })}{subscriptionPath}</AppLink></p>
         <div className="mem-service-links">
           <a href="https://pay.wechatpay.cn/doc/v2/merchant/4011986709" target="_blank" rel="noopener noreferrer">{tr({ zh: '微信官方接入流程', en: 'Official WeChat integration guide' })}</a>
           <AppLink href="/membership/renewal-terms" prefetch={false}>{tr({ zh: '核对自动续费协议', en: 'Review renewal terms' })}</AppLink>

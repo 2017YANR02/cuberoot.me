@@ -151,12 +151,15 @@ export default function RecognitionGuideClient() {
             <p>{tr(spec.reference.intro)}</p>
           </div>
           <ul>
-            {spec.reference.items.map(item => (
-              <li key={item.term}>
-                <code>{item.term}</code>
-                <span>{tr(item.label)}</span>
-              </li>
-            ))}
+            {spec.reference.items.map(item => {
+              const label = tr(item.label);
+              return (
+                <li key={item.term}>
+                  <code>{item.term}</code>
+                  {label !== item.term && <span>{label}</span>}
+                </li>
+              );
+            })}
           </ul>
         </section>
 

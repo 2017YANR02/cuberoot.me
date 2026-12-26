@@ -221,7 +221,7 @@ export function CameraRecordingControls({
       : t('实时识别未完成，正在逐帧补读原录像。', 'Live tracking was incomplete. Reading the recording frame by frame.')}</p>}
     {!review && latestStatus && <p role="status" className="video-recon-muted">{latestStatus}</p>}
     {recording && (scramble.trim()
-      ? recognizedMoves !== undefined && <p>{t(`已识别 ${recognizedMoves} 步`, `${recognizedMoves} moves recognized`)}</p>
+      ? recognizedMoves !== undefined && <p>{t(`已识别 ${recognizedMoves} 步`, `Moves recognized: ${recognizedMoves}`)}</p>
       : trackedFrames !== undefined && <p>{t(`已跟踪 ${trackedFrames} 帧`, `Frames tracked: ${trackedFrames}`)}</p>)}
     {!review && (searchError || phase === 'error') && <div className="video-recon-muted" role="alert">
       <p>{inferenceFailure === 'no_solved_end'

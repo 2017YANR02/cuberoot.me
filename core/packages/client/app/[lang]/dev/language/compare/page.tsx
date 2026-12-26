@@ -1,5 +1,6 @@
 'use client';
 
+import { T } from '@/i18n/tr';
 import DevTopbar from '../../_shared/DevTopbar';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
@@ -446,7 +447,7 @@ export default function CompareAo5Page() {
             <span className="compare-example-tag"><L zh="示例" en="Example" /></span>
             <code>[12.34, 11.22, DNF, 13.45, 10.99]</code>
             <span className="compare-arrow">→</span>
-            <code>排序: [10.99, 11.22, 12.34, 13.45, DNF]</code>
+            <code><T zh="排序" en="Sorted" /> [10.99, 11.22, 12.34, 13.45, DNF]</code>
             <span className="compare-arrow">→</span>
             <code><L zh="去头去尾,mean(11.22, 12.34, 13.45) = 12.34s" en="drop ends, mean(11.22, 12.34, 13.45) = 12.34s" /></code>
           </div>

@@ -217,11 +217,11 @@ const longest_streak_of_competitions_in_own_country: AboutEntry = {
     'Limited to in-country comps (`competition.country_id = person.country_id`), so overseas trips do not break it — captures cubers truly anchored to the local scene.',
   ],
   stats: [
-    { value: '本国', labelZh: '范围', labelEn: 'Scope', hintZh: '比赛地 = 选手注册国', hintEn: 'Comp country = person\'s registered country'
+    { value: { zh: '本国', en: 'Home country' }, labelZh: '范围', labelEn: 'Scope', hintZh: '比赛地 = 选手注册国', hintEn: 'Comp country = person\'s registered country'
     },
     { value: 'Top 100', labelZh: '榜单深度', labelEn: 'Leaderboard depth', hintZh: '按连胜降序', hintEn: 'Sorted by streak desc'
     },
-    { value: '严格全勤', labelZh: '中断条件', labelEn: 'Break condition', hintZh: '一场缺席 → 计数清零', hintEn: 'One miss → counter zero'
+    { value: { zh: '严格全勤', en: 'One absence' }, labelZh: '中断条件', labelEn: 'Break condition', hintZh: '一场缺席 → 计数清零', hintEn: 'One miss → counter zero'
     },
   ],
   sourceZh: [
@@ -309,7 +309,7 @@ const longest_streak_of_personal_records: AboutEntry = {
     },
     { value: 'Top 100', labelZh: '榜单深度', labelEn: 'Leaderboard depth', hintZh: '按连胜降序', hintEn: 'Sorted by streak desc'
     },
-    { value: '≤ 历史最佳', labelZh: '刷 PR 判定', labelEn: 'PR check', hintZh: '`val <= pb` 平 PR 也算', hintEn: '`val <= pb` — ties count' },
+    { value: { zh: '≤ 历史最佳', en: '≤ previous best' }, labelZh: '刷 PR 判定', labelEn: 'PR check', hintZh: '`val <= pb` 平 PR 也算', hintEn: '`val <= pb` — ties count' },
   ],
   sourceZh: [
     '`results` 全表 join `persons` / `competitions` / `round_types`,按 `start_date, round_type.rank` 升序。每行带 `event_id`、`best`(single)、`average`。无论几轮,只要轮内的 best/average 刷新该项目 PB,这一比赛即算"有 PR"。',
@@ -392,9 +392,9 @@ const longest_streak_of_podiums: AboutEntry = {
     '"Ignore comps that didn\'t hold the event" is the key relaxation — a comp without Square-1 doesn\'t kill a Square-1 streak.',
   ],
   stats: [
-    { value: '决赛 + 前 3', labelZh: '登台判定', labelEn: 'Podium rule', hintZh: '`is_final = 1 AND pos ≤ 3`', hintEn: '`is_final = 1 AND pos ≤ 3`'
+    { value: { zh: '决赛 + 前 3', en: 'Top 3 in final' }, labelZh: '登台判定', labelEn: 'Podium rule', hintZh: '`is_final = 1 AND pos ≤ 3`', hintEn: '`is_final = 1 AND pos ≤ 3`'
     },
-    { value: '(人 × 项目)', labelZh: 'streak 粒度', labelEn: 'Streak key', hintZh: '同人不同项目各自计数', hintEn: 'Same person, different events, separate counters'
+    { value: { zh: '(人 × 项目)', en: 'Competitor × event' }, labelZh: 'streak 粒度', labelEn: 'Streak key', hintZh: '同人不同项目各自计数', hintEn: 'Same person, different events, separate counters'
     },
     { value: 'best > 0', labelZh: '有效成绩', labelEn: 'Must complete', hintZh: '全 DNF 即便排到第 3 也不算', hintEn: 'All-DNF final doesn\'t qualify'
     },
@@ -483,7 +483,7 @@ const longest_time_to_sub_10: AboutEntry = {
   stats: [
     { value: '< 1000 cs', labelZh: 'sub-10 阈值', labelEn: 'Sub-10 cutoff', hintZh: '`average < 1000`(厘秒 = 10.00 秒)', hintEn: '`average < 1000` (centiseconds = 10.00 s)'
     },
-    { value: '事件 = 333', labelZh: '项目', labelEn: 'Event', hintZh: '仅 3x3x3', hintEn: '3x3x3 only'
+    { value: { zh: '事件 = 333', en: '3×3×3 only' }, labelZh: '项目', labelEn: 'Event', hintZh: '仅 3x3x3', hintEn: '3x3x3 only'
     },
     { value: '365.25', labelZh: '年化系数', labelEn: 'Year basis', hintZh: '日差 / 365.25', hintEn: 'Day diff / 365.25'
     },
@@ -575,7 +575,7 @@ const most_attended_competitions_in_single_month: AboutEntry = {
   stats: [
     { value: '≥ 4', labelZh: '入榜阈值', labelEn: 'Cutoff', hintZh: '`HAVING attended_within_month >= 4`', hintEn: '`HAVING attended_within_month >= 4`'
     },
-    { value: '自然月', labelZh: '窗口', labelEn: 'Window', hintZh: '1 号 ~ 月末,跨年不合并', hintEn: '1st to month-end, year-bounded'
+    { value: { zh: '自然月', en: 'Calendar month' }, labelZh: '窗口', labelEn: 'Window', hintZh: '1 号 ~ 月末,跨年不合并', hintEn: '1st to month-end, year-bounded'
     },
     { value: 'DISTINCT', labelZh: '去重', labelEn: 'Dedup', hintZh: '同场多项目 → 1 场', hintEn: 'Multi-event same comp → 1'
     },
@@ -665,7 +665,7 @@ const most_attended_competitions_in_single_week: AboutEntry = {
   stats: [
     { value: '≥ 3', labelZh: '入榜阈值', labelEn: 'Cutoff', hintZh: '`HAVING attended_within_week >= 3`', hintEn: '`HAVING attended_within_week >= 3`'
     },
-    { value: '周一 - 周日', labelZh: '周边界', labelEn: 'Week edges', hintZh: 'ISO,WEEKDAY = 0 即周一', hintEn: 'ISO, WEEKDAY=0 = Monday'
+    { value: { zh: '周一 - 周日', en: 'Monday to Sunday' }, labelZh: '周边界', labelEn: 'Week edges', hintZh: 'ISO,WEEKDAY = 0 即周一', hintEn: 'ISO, WEEKDAY=0 = Monday'
     },
     { value: 'DISTINCT', labelZh: '去重', labelEn: 'Dedup', hintZh: '同场多项目 → 1 场', hintEn: 'Multi-event same comp → 1'
     },
@@ -756,7 +756,7 @@ const most_competitions_abroad: AboutEntry = {
     },
     { value: 'Top 100', labelZh: '榜单深度', labelEn: 'Leaderboard depth', hintZh: '按海外场次降序', hintEn: 'Sorted by abroad count desc'
     },
-    { value: '排除 8 个虚拟国', labelZh: '过滤', labelEn: 'Filter', hintZh: 'XA/XE/XF/XM/XN/XO/XS/XW', hintEn: 'XA/XE/XF/XM/XN/XO/XS/XW'
+    { value: { zh: '排除 8 个虚拟国', en: '8 virtual regions' }, labelZh: '过滤', labelEn: 'Excluded', hintZh: 'XA/XE/XF/XM/XN/XO/XS/XW', hintEn: 'XA/XE/XF/XM/XN/XO/XS/XW'
     },
   ],
   sourceZh: [
@@ -941,7 +941,7 @@ const most_distinct_dates_competed_on: AboutEntry = {
     },
     { value: 'MM/DD', labelZh: '日期 key', labelEn: 'Date key', hintZh: '跨年同日合并(2020-05-01 = 2024-05-01)', hintEn: 'Same MM/DD across years merge'
     },
-    { value: '0 - 9 天', labelZh: '比赛长度上限', labelEn: 'Max comp span', hintZh: 'SQL inline `nums` 表枚举', hintEn: 'SQL inline `nums` enumeration'
+    { value: { zh: '0 - 9 天', en: '0–9 days' }, labelZh: '比赛长度上限', labelEn: 'Max comp span', hintZh: 'SQL inline `nums` 表枚举', hintEn: 'SQL inline `nums` enumeration'
     },
   ],
   sourceZh: [
@@ -1033,7 +1033,7 @@ const most_solves_before_bld_success: AboutEntry = {
   stats: [
     { value: '4', labelZh: '项目', labelEn: 'Events', hintZh: '333bf/444bf/555bf/333mbf', hintEn: '333bf/444bf/555bf/333mbf'
     },
-    { value: 'DNF 计入', labelZh: '失败定义', labelEn: 'Failure', hintZh: '`value = -1`(DNF) 算尝试,`0` 不算', hintEn: '`value = -1` (DNF) counts, `0` does not'
+    { value: { zh: 'DNF 计入', en: 'DNFs count' }, labelZh: '失败定义', labelEn: 'Failure', hintZh: '`value = -1`(DNF) 算尝试,`0` 不算', hintEn: '`value = -1` (DNF) counts, `0` does not'
     },
     { value: 'Top 20', labelZh: '每段深度', labelEn: 'Per-section depth', hintZh: '4 个项目各 top 20', hintEn: '4 events × top 20'
     },
@@ -1204,7 +1204,7 @@ const most_visited_countries: AboutEntry = {
     },
     { value: 'COUNT(DISTINCT)', labelZh: '聚合', labelEn: 'Aggregate', hintZh: '`competition.country_id` 去重数', hintEn: 'Distinct `competition.country_id`'
     },
-    { value: '排除 8 虚拟国', labelZh: '过滤', labelEn: 'Filter', hintZh: '洲际 FMC 占位国', hintEn: 'Continental-FMC placeholders'
+    { value: { zh: '排除 8 虚拟国', en: '8 virtual regions' }, labelZh: '过滤', labelEn: 'Excluded', hintZh: '洲际 FMC 占位国', hintEn: 'Continental-FMC placeholders'
     },
   ],
   sourceZh: [
@@ -1283,7 +1283,7 @@ const name_stats: AboutEntry = {
     'English-speaking names cluster at 2-3 parts; Spanish-speaking traditions often hit 4 (double given + double family); Arabic-traditional names can reach 5+. The metric doubles as a country-origin fingerprint per part count.',
   ],
   stats: [
-    { value: '空格', labelZh: '分隔符', labelEn: 'Separator', hintZh: '`name.split(\' \')`', hintEn: '`name.split(\' \')`' },
+    { value: { zh: '空格', en: 'Space' }, labelZh: '分隔符', labelEn: 'Separator', hintZh: '`name.split(\' \')`', hintEn: '`name.split(\' \')`' },
     { value: 'Top 5', labelZh: '每段国家数', labelEn: 'Top countries shown', hintZh: '每个 part-count 的 top 5 国家', hintEn: 'Per part-count, top 5 countries'
     },
     { value: '`sub_id = 1`', labelZh: '身份过滤', labelEn: 'Identity filter', hintZh: '主行,改名 / 副身份不算', hintEn: 'Primary row only'
@@ -1453,7 +1453,7 @@ const shortest_time_to_get_all_singles: AboutEntry = {
     { value: 'rank < 900', labelZh: '官方项目过滤', labelEn: 'Official filter', hintZh: '退役项目 rank ≥ 900', hintEn: 'Retired events at rank ≥ 900'
     },
     { value: 'best > 0', labelZh: '有效 single', labelEn: 'Valid single', hintZh: 'DNF 不算', hintEn: 'DNF doesn\'t count' },
-    { value: '首场 → 最后项目', labelZh: '时间口径', labelEn: 'Time span', hintZh: '不止 333 入坑那天', hintEn: 'Not just 3x3 debut'
+    { value: { zh: '首场 → 最后项目', en: 'Debut to last event' }, labelZh: '时间口径', labelEn: 'Time span', hintZh: '不止 333 入坑那天', hintEn: 'Not just 3x3 debut'
     },
   ],
   sourceZh: [
@@ -1547,7 +1547,7 @@ const shortest_time_to_get_all_singles_and_averages: AboutEntry = {
     },
     { value: 'best > 0 / average > 0', labelZh: '有效门槛', labelEn: 'Validity', hintZh: '各自最早成功日', hintEn: 'Earliest success per type'
     },
-    { value: '取最大日期', labelZh: '收尾日', labelEn: 'Closing date', hintZh: 'singles 和 averages 中最晚的', hintEn: 'Latest across both sets' },
+    { value: { zh: '取最大日期', en: 'Latest date' }, labelZh: '收尾日', labelEn: 'Closing date', hintZh: 'singles 和 averages 中最晚的', hintEn: 'Latest across both sets' },
   ],
   sourceZh: [
     '双子查询交 join:① 全 single 候选(`COUNT DISTINCT event_id = N`);② 全 average 候选(`COUNT DISTINCT event_id = N − 1`,因 MBLD 无 avg)。两条都满足 → 拉全 results 进入 TS 计算。',

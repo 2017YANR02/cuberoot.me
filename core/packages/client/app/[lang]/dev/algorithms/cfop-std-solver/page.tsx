@@ -2,16 +2,16 @@
 
 import DevTopbar from '../../_shared/DevTopbar';
 import Link from '@/components/AppLink';
-import { useTranslation } from 'react-i18next';
-import { LangCtx, L, type Lang } from '../../_lib/Lang';
+import { trFor, useLang } from '@/i18n/tr';
+import { LangCtx, L } from '../../_lib/Lang';
 import './cfop_solver.css';
 
 
 const FIG_BASE = '/images/algorithms/cfop';
 
 export default function CfopStdSolverPage() {
-  const { i18n } = useTranslation();
-  const lang: Lang = (i18n.language.startsWith('zh') ? 'zh' : 'en');
+  const lang = useLang();
+  const tr = trFor(lang);
 
   return (
     <LangCtx.Provider value={lang}>
@@ -229,9 +229,9 @@ export default function CfopStdSolverPage() {
               />
             </p>
             <pre className="algo-code">
-{`// 编号约定: 0:U 1:D 2:L 3:R 4:F 5:B; face = i / 3
-// 同面 (i/3 == prev/3) 直接禁掉 — 后一个动作会和前面合并;
-// 对面 (axis 相同) 强制 prev 编号大 — 给对面对儿排个序去重。
+{`// ${tr({ zh: '面编号', en: 'Face IDs' })} 0:U 1:D 2:L 3:R 4:F 5:B; face = i / 3
+// ${tr({ zh: '跳过同一面的连续转动，它们可以合并或抵消。', en: 'Skip consecutive turns of the same face. They combine or cancel.' })}
+// ${tr({ zh: '相对面的转动只保留面编号递增的顺序，避免重复。', en: 'For opposite faces, keep only the order with the lower face ID first.' })}
 for (int prev = 0; prev <= 18; ++prev) {
   for (int i = 0; i < 18; ++i) {
     bool bad = (prev < 18) && (
@@ -541,10 +541,10 @@ for (int prev = 0; prev <= 18; ++prev) {
             <code className="algo-eq">|S_Edge2| = 24 · 22 = 528,&nbsp;&nbsp;&nbsp;528 · 528 = 278,784 ≈ 140 KB.</code>
 
             <pre className="algo-code">
-{`constexpr int EDGE2          = 528;     // 单半组的状态空间大小
-constexpr int EDGE2_A_SOLVED = 416;     // {E8, E9}   的 Lehmer 秩 × 2² = 104×4
-constexpr int EDGE2_B_SOLVED = 520;     // {E10, E11} 的 Lehmer 秩 × 2² = 130×4
-constexpr int CROSS_SOLVED   = 187520;  // 整 Cross 已解状态的整体索引`}
+{`constexpr int EDGE2          = 528;     // ${tr({ zh: '单半组的状态空间大小', en: 'Number of states for one edge pair' })}
+constexpr int EDGE2_A_SOLVED = 416;     // ${tr({ zh: '{E8, E9}   的 Lehmer 秩 × 2² = 104×4', en: '{E8, E9}   Lehmer rank × 2² = 104×4' })}
+constexpr int EDGE2_B_SOLVED = 520;     // ${tr({ zh: '{E10, E11} 的 Lehmer 秩 × 2² = 130×4', en: '{E10, E11} Lehmer rank × 2² = 130×4' })}
+constexpr int CROSS_SOLVED   = 187520;  // ${tr({ zh: '整 Cross 已解状态的整体索引', en: 'Index of the solved cross' })}`}
             </pre>
             <p>
               <L
@@ -789,17 +789,17 @@ inline void set_prune(vector<unsigned char>& table, long long index, int value) 
             </h3>
             <pre className="algo-code">
 {`function IDA_STAR(s_root):
-  D ← h(s_root)                     // 初始深度上限
+  D ← h(s_root)                     // ${tr({ zh: '初始深度上限', en: 'Initial depth limit' })}
   while True:
     found, new_D ← DFS(s_root, 0, D)
-    if found: return D              // 找到解, 即为最优
-    if new_D = ∞: return None       // 不可达
+    if found: return D              // ${tr({ zh: '找到解, 即为最优', en: 'The first solution is optimal' })}
+    if new_D = ∞: return None       // ${tr({ zh: '不可达', en: 'Goal unreachable' })}
     D ← new_D
 
 function DFS(s, g, D):
   if g = D and s ∈ goal: return (True, _)
   f ← g + h(s)
-  if f > D: return (False, f)       // 超出深度, 记录下次的最小 f
+  if f > D: return (False, f)       // ${tr({ zh: '超出深度, 记录下次的最小 f', en: 'Return f as a candidate for the next depth limit' })}
   next_D ← ∞
   for m in valid_moves[prev]:
     s' ← move_table[s, m]
@@ -827,7 +827,7 @@ function DFS(s, g, D):
             <pre className="algo-code">
 {`struct CrossSolver {
   const int *p_mt_edge2;
-  const unsigned char *p_pt;          // Cross 剪枝表
+  const unsigned char *p_pt;          // ${tr({ zh: 'Cross 剪枝表', en: 'Cross pruning table' })}
 
   CrossSolver() {
     p_mt_edge2 = MoveTableManager::getInstance().getMTEdge2Ptr();
@@ -901,15 +901,15 @@ function DFS(s, g, D):
     auto alg = alg_rotation(base_alg, rots[i]);
     int i1 = StateSpace::EDGE2_A_SOLVED;     // 416
     int i2 = StateSpace::EDGE2_B_SOLVED;     // 520
-    for (int m : alg) {                       // 逐步施加打乱
+    for (int m : alg) {                       // ${tr({ zh: '逐步施加打乱', en: 'Apply the scramble one move at a time' })}
       i1 = p_mt_edge2[i1 * 18 + m];
       i2 = p_mt_edge2[i2 * 18 + m];
     }
     long long idx = (long long)i1 * StateSpace::EDGE2 + i2;
-    int d_min = get_prune(p_pt, idx);         // 启发式下界
-    if (d_min == 0) continue;                 // Cross 已完成
-    for (int d = d_min; d <= 8; ++d) {        // IDA* 迭代加深
-      if (search(i1 * 18, i2 * 18, d, 18)) {  // prev=18 表示无上一步
+    int d_min = get_prune(p_pt, idx);         // ${tr({ zh: '启发式下界', en: 'Heuristic lower bound' })}
+    if (d_min == 0) continue;                 // ${tr({ zh: 'Cross 已完成', en: 'Cross already solved' })}
+    for (int d = d_min; d <= 8; ++d) {        // ${tr({ zh: 'IDA* 迭代加深', en: 'Iterative deepening in IDA*' })}
+      if (search(i1 * 18, i2 * 18, d, 18)) {  // ${tr({ zh: 'prev=18 表示无上一步', en: 'prev=18 means no previous move' })}
         res[i] = d;
         break;
       }
@@ -940,10 +940,10 @@ function DFS(s, g, D):
   const int  count = valid_moves_count[prev];
   for (int k = 0; k < count; ++k) {
     int m  = moves[k];
-    int m1 = conj_moves_flat[m][s1];                 // (a) 共轭
-    int n_i1 = p_mt_edge4[i1 + m1];                  // (b) Edge4: 24-步幅
-    int n_i2 = p_mt_corn [i2 + m1];                  //     Corner: 18-步幅
-    int n_i3 = p_mt_edge [i3 + m1];                  //     Edge:   18-步幅
+    int m1 = conj_moves_flat[m][s1];                 // ${tr({ zh: '(a) 共轭', en: '(a) Conjugate the move' })}
+    int n_i1 = p_mt_edge4[i1 + m1];                  // ${tr({ zh: '(b) Edge4: 24-步幅', en: '(b) Edge4 stride = 24' })}
+    int n_i2 = p_mt_corn [i2 + m1];                  //     ${tr({ zh: 'Corner: 18-步幅', en: 'Corner stride = 18' })}
+    int n_i3 = p_mt_edge [i3 + m1];                  //     ${tr({ zh: 'Edge:   18-步幅', en: 'Edge stride = 18' })}
     long long idx = (long long)(n_i1 + n_i2) * 24 + n_i3;  // (c)
     if (get_prune(p_pt_cross_C4E0, idx) >= depth) continue;
     if (depth == 1) return true;
@@ -1033,7 +1033,7 @@ function DFS(s, g, D):
 {`sort(tasks, [](auto& a, auto& b){ return a.h < b.h; });
 int current_best = 99;
 for (auto& t : tasks) {
-  if (t.h >= current_best) break;          // (1) 下界已超过现存最优,跳过
+  if (t.h >= current_best) break;          // ${tr({ zh: '(1) 下界已达到当前最优值，停止搜索', en: '(1) No remaining task can improve the best result' })}
   int max_search = min(12, current_best - 1);
   int res = 99;
   if (t.h > 0) {
@@ -1174,7 +1174,7 @@ xc_min[r] = current_best;`}
             </p>
 
             <pre className="algo-code">
-{`// XXCross 起搜深度: 不低于前一阶段最优,也不低于自己的剪枝下界
+{`// ${tr({ zh: 'XXCross 起搜深度: 不低于前一阶段最优,也不低于自己的剪枝下界', en: 'Start XXCross at the larger of the XCross optimum and the pruning bound.' })}
 int startD = std::max(h_prune, xc_min[r]);
 for (int d = startD; d <= 14; ++d) {
   if (search_2(..., d, ...)) { res = d; break; }
@@ -1398,13 +1398,13 @@ for (int d = startD; d <= 14; ++d) {
               />
             </p>
             <pre className="algo-code">
-{`y  : F→L→B→R→F    (顶面顺时针 90°)
+{`y  : F→L→B→R→F    (${tr({ zh: '顶面顺时针 90°', en: '90° clockwise viewed from above' })})
 y2 : F↔B,  L↔R
-y' : F→R→B→L→F   (逆向)
+y' : F→R→B→L→F   ${tr({ zh: '(逆向)', en: '(inverse)' })}
 z  : U→R→D→L→U
 z2 : U↔D,  L↔R
 z' : U→L→D→R→U
-x  : U→F→D→B→U    (右侧顺时针 90°)
+x  : U→F→D→B→U    (${tr({ zh: '右侧顺时针 90°', en: '90° clockwise viewed from the right' })})
 x' : U→B→D→F→U`}
             </pre>
 

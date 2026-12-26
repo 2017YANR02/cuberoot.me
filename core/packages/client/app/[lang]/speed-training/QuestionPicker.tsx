@@ -37,7 +37,7 @@ const groups: Record<SpeedTrack, [Copy, readonly string[]][]> = {
       copy(name + ' 换方向', name + ' from every side'),
       ids.pairs.slice(0, 16).filter((_, index) => index % 4 === i),
     ]),
-    [copy('邻槽、藏棱和左后', 'Neighbours, hiding and back left'), ids.pairs.slice(16)],
+    [copy('邻槽、藏棱和左后', 'Adjacent slots, hiding an edge and the back-left slot'), ids.pairs.slice(16)],
   ],
   oll: [
     [copy('H 和 Pi', 'H and Pi'), ids.oll.slice(0, 2)],

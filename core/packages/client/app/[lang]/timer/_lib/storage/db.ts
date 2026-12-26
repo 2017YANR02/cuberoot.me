@@ -68,11 +68,9 @@ function genSessionId(): string {
 }
 
 function defaultSessionLanguage(): 'en' | 'zh' {
-  // Best-effort i18n at migration time (settings/i18n may not be loaded yet).
-  try {
-    if (typeof navigator !== 'undefined' && /^zh/i.test(navigator.language || '')) return 'zh';
-  } catch { /* ignore */ }
-  return 'en';
+  // Only supply names for new or unnamed sessions. Existing names are user data.
+  const language = typeof document !== 'undefined' && document.documentElement.lang;
+  return /^zh/i.test(language || globalThis.navigator?.language || 'en') ? 'zh' : 'en';
 }
 
 function defaultSessionName(): string {

@@ -10,6 +10,15 @@ import { EVEN, rehearsal, type Sheet } from './phrase';
 import c from '../controls.module.css';
 import s from './Echo.module.css';
 
+export function ChunkSummary({ sheet }: { sheet: Pick<Sheet, 'moves' | 'cuts'> & { hidden?: number[] } }) {
+  const t = useT();
+  const { moves, cuts, hidden } = sheet;
+  const chunks = `${cuts.length} ${cuts.length === 1 ? 'chunk' : 'chunks'}`;
+  return hidden
+    ? t(`${moves.length} 步，已藏 ${hidden.length} / ${cuts.length} 段`, `${moves.length} moves, ${hidden.length} of ${chunks} hidden`)
+    : t(`${moves.length} 步，${cuts.length} 段`, `${moves.length} moves, ${chunks}`);
+}
+
 function Item({ sheet, resume }: { sheet: Sheet; resume: () => void }) {
   const t = useT();
   const { moves, gaps, cuts, hidden } = sheet;
@@ -21,7 +30,7 @@ function Item({ sheet, resume }: { sheet: Sheet; resume: () => void }) {
     <span>
       <strong>{preview}</strong>
       <span className={c.hint}>
-        {t(`${moves.length} 步，已藏 ${hidden.length} / ${cuts.length} 段`, `${moves.length} moves, ${hidden.length} of ${cuts.length} chunks hidden`)}
+        <ChunkSummary sheet={sheet} />
         {gaps.some(gap => gap !== EVEN) && t('，我的节奏', ', my rhythm')}
       </span>
     </span>

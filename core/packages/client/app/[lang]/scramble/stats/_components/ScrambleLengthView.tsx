@@ -171,9 +171,6 @@ function summarize(counts: Record<string, number>) {
 }
 
 const eventName = (id: string, isZh: boolean) => (isZh ? EVENT_ZH[id] : EVENT_EN[id]) || id;
-const unitLabel = (unit: string, _isZh: boolean) =>
-  unit === 'twists' ? tr({ zh: '拧次', en: 'twists'
-    }) : tr({ zh: '步', en: 'moves' });
 
 export default function ScrambleLengthView({ isZh, data, event, merged, metric, avgData, avgMode, avgExtras }: {
   isZh: boolean;
@@ -236,7 +233,9 @@ export default function ScrambleLengthView({ isZh, data, event, merged, metric, 
   useEffect(() => { setSelectedBin(null); }, [metric]);
 
   // sq1 两口径都按「步」计(WCA 12c4 / slash 都是动作计数),不再显示「拧次」。
-  const curUnit = event === 'sq1' ? tr({ zh: '步', en: 'moves' }) : unitLabel(cur?.unit ?? 'moves', isZh);
+  const exampleUnit = event !== 'sq1' && cur?.unit === 'twists'
+    ? { zh: '拧次', en: 'twist' }
+    : { zh: '步', en: 'move' };
 
   const stats = useMemo(() => (activeCounts ? summarize(activeCounts) : null), [activeCounts]);
   const series = useMemo<HistSeries[]>(
@@ -388,7 +387,7 @@ export default function ScrambleLengthView({ isZh, data, event, merged, metric, 
             <div className="scramble-stats-examples-header">
             <div className="scramble-stats-panel-title">
               {selectedBin !== null
-                ? ((isZh ? `${selectedBin} ${curUnit}打乱样例` : `${selectedBin}-${curUnit} examples`))
+                ? tr({ zh: `${selectedBin} ${exampleUnit.zh}打乱样例`, en: `${selectedBin}-${exampleUnit.en} examples` })
                 : tr({ zh: '极端打乱样例', en: 'Extreme scrambles'
                                                   })}
             </div>

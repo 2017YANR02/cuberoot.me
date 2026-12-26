@@ -24,7 +24,7 @@ import { StudentSearch } from './StudentSearch';
 import { useCopy } from '@/hooks/useCopy';
 import { useLang } from '@/i18n/tr';
 import { homeworkTitle } from '@/lib/teaching/smart-cube-label';
-import { trainingSourceLabel } from '@/lib/teaching-training';
+import { assignmentAttempts, trainingSourceLabel } from '@/lib/teaching-training';
 import { useT } from '@/hooks/useT';
 import {
   createTeachingTrainingAssignment,
@@ -293,7 +293,7 @@ export default function TrainingAssignmentForm({
       return;
     }
     if (offline) {
-      const times = daily ? t(`每天练习 ${expectedCount} 次`, `${expectedCount} attempts a day`) : t(`共练习 ${expectedCount} 次`, `${expectedCount} attempts`);
+      const times = assignmentAttempts(expectedCount, daily, language);
       await copy([title, times, instructions].join('\n'));
       return;
     }

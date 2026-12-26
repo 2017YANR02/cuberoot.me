@@ -39,7 +39,7 @@ export default function PlatformOrganizationStudio({ owner, orgSlug, pathname, p
   const router = useEntryRouter();
   const base = organizationHomeHref(orgSlug);
   const active = access?.organization;
-  const switchLabel = t('我的机构', 'My schools');
+  const switchLabel = t('我的机构', 'My organizations');
   const role = active && teachingRoleLabel(active.role, t);
   const roleLabel = active?.status === 'archived' ? t(`${role}（已归档）`, `${role} (archived)`)
     : active && active.status !== 'active' ? t(`${role}（已停用）`, `${role} (suspended)`) : role;
@@ -181,7 +181,7 @@ export default function PlatformOrganizationStudio({ owner, orgSlug, pathname, p
         <p role="alert">{teachingErrorMessage(failed, t)}</p>
         <div className="org-studio-actions">
           <button type="button" className="btn-secondary" onClick={retry}>{t('重试', 'Retry')}</button>
-          <button type="button" className="btn-primary" onClick={choose}>{t('我的机构', 'My schools')}</button>
+          <button type="button" className="btn-primary" onClick={choose}>{switchLabel}</button>
         </div>
       </main>}
     {(choosing || unavailable) && <OrganizationChooser organization={active} onClose={() => setChoosing(false)}

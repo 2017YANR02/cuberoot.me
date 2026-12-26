@@ -95,7 +95,7 @@ export function ShopShell({ children }: { children: ReactNode }) {
           <AppLink href="/platform/account/wishlist" prefetch={false} onClick={() => setAccountOpen(false)}><Heart size={18} aria-hidden />{t('心愿单', 'Wishlist')}</AppLink>
           {admin && <AppLink href="/platform/admin/products" prefetch={false} onClick={() => setAccountOpen(false)}><ArrowUpRight size={18} aria-hidden />{t('店铺管理', 'Manage shop')}</AppLink>}
         </nav>} />
-        <AppLink href={`${SHOP_ROOT}/cart`} className="shop-bag-link" prefetch={false} aria-label={t(`购物车，${count} 件商品`, `Shopping bag, ${count} items`)}><ShoppingBag size={22} aria-hidden /><b>{count}</b></AppLink>
+        <AppLink href={`${SHOP_ROOT}/cart`} className="shop-bag-link" prefetch={false} aria-label={t(`购物车，${count} 件商品`, count === 1 ? 'Shopping bag, 1 item' : `Shopping bag, ${count} items`)}><ShoppingBag size={22} aria-hidden /><b>{count}</b></AppLink>
         <HeaderToggles />
       </nav>
     </header>

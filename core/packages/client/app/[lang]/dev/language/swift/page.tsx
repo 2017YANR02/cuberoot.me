@@ -1,5 +1,6 @@
 'use client';
 
+import { T } from '@/i18n/tr';
 import DevTopbar from '../../_shared/DevTopbar';
 import LanguageMark from '../_intro/LanguageMark';
 
@@ -98,7 +99,7 @@ const SWIFT_CARDS: SwCard[] = [
         <span className="cl-k">if let</span> <span className="cl-v">n</span> = <span className="cl-v">name</span> {'{'}{'\n'}
         {'  '}<span className="cl-fn">print</span>(<span className="cl-s">"Hello, "</span> + <span className="cl-v">n</span>){'\n'}
         {'} '}<span className="cl-k">else</span> {'{ '}<span className="cl-fn">print</span>(<span className="cl-s">"anon"</span>) {'}'}{'\n\n'}
-        <span className="cl-c">{'// 简写: Optional chaining'}</span>{'\n'}
+        <span className="cl-c"><T zh="// 简写: Optional chaining" en="// Shorthand with optional chaining" /></span>{'\n'}
         <span className="cl-k">let</span> <span className="cl-v">upper</span> = <span className="cl-v">name</span>?.<span className="cl-fn">uppercased</span>()
       </code>
     ),
@@ -218,7 +219,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⛯',
     zh: { title: <>SwiftUI，一份 UI 代码全平台</>, desc: <>iOS / iPadOS / macOS / watchOS / tvOS / visionOS——同一份 SwiftUI 描述，按平台特性自动适配。再也不需要"每个平台一份 UIKit"。</> },
     en: { title: <>SwiftUI — one UI codebase, every platform</>, desc: <>iOS, iPadOS, macOS, watchOS, tvOS, visionOS — one SwiftUI description, platform-specific adaptation automatic. The "one UIKit per platform" era is over.</> },
-    code: <><span className="cl-type">Text</span>(<span className="cl-s">"Hello"</span>){'\n'}{'  '}.<span className="cl-fn">font</span>(.<span className="cl-prop">title</span>){'\n'}{'  '}.<span className="cl-fn">foregroundStyle</span>(.<span className="cl-prop">orange</span>){'\n'}<span className="cl-c">{'// 同一行在 6 个平台都跑'}</span></>,
+    code: <><span className="cl-type">Text</span>(<span className="cl-s">"Hello"</span>){'\n'}{'  '}.<span className="cl-fn">font</span>(.<span className="cl-prop">title</span>){'\n'}{'  '}.<span className="cl-fn">foregroundStyle</span>(.<span className="cl-prop">orange</span>){'\n'}<span className="cl-c"><T zh="// 同一行在 6 个平台都跑" en="// Runs on all six platforms" /></span></>,
   },
   {
     icon: '⚙',
@@ -230,7 +231,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⌬',
     zh: { title: <>静态并发安全</>, desc: <>Swift 6 的 actor + <code>Sendable</code> 约束让<strong>跨线程数据竞争</strong>在编译期就被拦下——这是 Java / C++ 没做到的事。</> },
     en: { title: <>Compile-time concurrency safety</>, desc: <>Swift 6's actors + <code>Sendable</code> reject <strong>cross-thread data races</strong> at compile time — something Java and C++ never managed.</> },
-    code: <><span className="cl-k">actor</span> <span className="cl-type">Counter</span> {'{'}{'\n'}{'  '}<span className="cl-k">var</span> <span className="cl-v">n</span> = <span className="cl-n">0</span>{'\n'}{'  '}<span className="cl-k">func</span> <span className="cl-fn">inc</span>() {'{ '}<span className="cl-v">n</span> += <span className="cl-n">1</span> {'}'}{'\n'}{'}'}{'\n'}<span className="cl-c">{'// 跨线程访问? 编译器拒绝'}</span></>,
+    code: <><span className="cl-k">actor</span> <span className="cl-type">Counter</span> {'{'}{'\n'}{'  '}<span className="cl-k">var</span> <span className="cl-v">n</span> = <span className="cl-n">0</span>{'\n'}{'  '}<span className="cl-k">func</span> <span className="cl-fn">inc</span>() {'{ '}<span className="cl-v">n</span> += <span className="cl-n">1</span> {'}'}{'\n'}{'}'}{'\n'}<span className="cl-c"><T zh="// 跨线程访问? 编译器拒绝" en="// The compiler rejects unsafe access" /></span></>,
   },
   {
     icon: '⌖',
@@ -248,13 +249,13 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⏚',
     zh: { title: <>Playgrounds 即时反馈</>, desc: <>左边写代码、右边看结果——表达式逐行求值，迭代像写脚本。语言级支持，不是 IDE 插件。教学和原型都用它。</> },
     en: { title: <>Playgrounds — instant feedback</>, desc: <>Write on the left, see results on the right — every expression evaluated live. Language-level support, not an IDE add-on. Used for teaching and prototyping alike.</> },
-    code: <><span className="cl-k">let</span> <span className="cl-v">x</span> = <span className="cl-n">2</span> + <span className="cl-n">3</span>          <span className="cl-c">{'// 5'}</span>{'\n'}<span className="cl-k">let</span> <span className="cl-v">cubed</span> = <span className="cl-v">x</span> * <span className="cl-v">x</span> * <span className="cl-v">x</span>  <span className="cl-c">{'// 125'}</span>{'\n'}<span className="cl-c">{'// 每行右侧实时显示值'}</span></>,
+    code: <><span className="cl-k">let</span> <span className="cl-v">x</span> = <span className="cl-n">2</span> + <span className="cl-n">3</span>          <span className="cl-c">{'// 5'}</span>{'\n'}<span className="cl-k">let</span> <span className="cl-v">cubed</span> = <span className="cl-v">x</span> * <span className="cl-v">x</span> * <span className="cl-v">x</span>  <span className="cl-c">{'// 125'}</span>{'\n'}<span className="cl-c"><T zh="// 每行右侧实时显示值" en="// Each line shows its result as you type" /></span></>,
   },
   {
     icon: '⚐',
     zh: { title: <>开源 + 跨平台</>, desc: <>swift.org，Apache 2.0。Linux / Windows / WASM 全有官方 toolchain——再不是只能写 macOS / iOS app 的"苹果方言"。</> },
     en: { title: <>Open source + cross-platform</>, desc: <>swift.org under Apache 2.0. Official toolchains for Linux, Windows, WebAssembly — no longer "Apple's dialect."</> },
-    code: <><span className="cl-c">{'// macOS / iOS / iPadOS'}</span>{'\n'}<span className="cl-c">{'// watchOS / tvOS / visionOS'}</span>{'\n'}<span className="cl-c">{'// Linux / Windows / WASM'}</span>{'\n'}<span className="cl-c">{'// → 一份代码, 全平台编译'}</span></>,
+    code: <><span className="cl-c">{'// macOS / iOS / iPadOS'}</span>{'\n'}<span className="cl-c">{'// watchOS / tvOS / visionOS'}</span>{'\n'}<span className="cl-c">{'// Linux / Windows / WASM'}</span>{'\n'}<span className="cl-c"><T zh="// → 一份代码, 全平台编译" en="// One codebase builds for every platform" /></span></>,
   },
 ];
 
@@ -544,7 +545,7 @@ export default function SwiftIntroPage() {
                   <span className="cl-type">User</span> *<span className="cl-v">u</span> = [<span className="cl-type">User</span> <span className="cl-fn">new</span>];{'\n'}
                   <span className="cl-c"><L zh="// 拼写错了一个字母" en="// One typo" /></span>{'\n'}
                   [<span className="cl-v">u</span> <span className="cl-fn">setNaem</span>:<span className="cl-s">@"Chris"</span>];{'\n\n'}
-                  <span className="cl-c">{'// → 运行时崩溃'}</span>{'\n'}
+                  <span className="cl-c"><T zh="// → 运行时崩溃" en="// → Crashes at runtime" /></span>{'\n'}
                   <span className="cl-c">{"// '-[User setNaem:]: unrecognized"}</span>{'\n'}
                   <span className="cl-c">{"//   selector sent to instance'"}</span>{'\n'}
                   <span className="cl-c"><L zh="// 上线后才发现" en="// Caught only in production" /></span>

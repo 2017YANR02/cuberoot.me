@@ -181,7 +181,8 @@
     "allEvents": "All Events",
     "allComps": "All Competitions",
     "allRecords": "All Records",
-    "count": "{{count}} recons",
+    "count_one": "{{count}} recon",
+    "count_other": "{{count}} recons",
     "add": "Add",
     "noResults": "No reconstructions found",
     "showing": "Showing {{shown}} of {{total}}",
@@ -541,7 +542,14 @@
       "add": "Add Solve (+)",
       "remove": "Remove Solve",
       "timePlaceholder": "Time (s)",
-      "bandTip": "{{name}} — {{count}} marks"
+      "bandTip_one": "{{name}} — {{count}} mark",
+      "bandTip_other": "{{name}} — {{count}} marks"
+    },
+    "review": {
+      "segments_one": "{{count}} segment",
+      "segments_other": "{{count}} segments",
+      "skipped_one": "Skipped {{count}} frame in {{segments}}. Verified against the full video.",
+      "skipped_other": "Skipped {{count}} frames in {{segments}}. Verified against the full video."
     },
     "marks": {
       "add": "Add",
@@ -692,7 +700,7 @@
       "q1": "What is this?",
       "a1": "Artists build Rubik's-cube mosaics from hundreds or thousands of cubes. The hardest part is converting a photo into a 6-color pixelated version. This tool does that for you and produces a printable PDF assembly guide.",
       "q2": "Does it work with black stickers?",
-      "a2": "Yes. Open the Palette editor and enable black. You can add, remove, or recolor the palette however you like.",
+      "a2": "Yes. Upload an image, then open the Palette editor in Mosaic tools. Check or uncheck Black as needed. To add colors, select Advanced, then Add color.",
       "q3": "Can I use my own pixel art?",
       "a3": "Yes. Upload your image, then set the width, height and cube size on the crop screen. For example, a 60 × 90 pixel image fits a grid of 20 × 30 cubes if you use 3×3s.",
       "q4": "Why do some images work better than others?",

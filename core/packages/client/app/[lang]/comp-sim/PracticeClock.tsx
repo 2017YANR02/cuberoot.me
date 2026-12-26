@@ -115,12 +115,18 @@ export default function PracticeClock({
                     {t('目标', 'Target')} {formatMs(session.targetMs)}
                   </span>
                 )}
-                {config.cutoffMs !== null && (
+                {result.cutoffActive && config.cutoffMs !== null && (
                   <span>
                     {result.cutoffMade
-                      ? t('已过线', 'Cutoff met')
-                      : t(`前 ${config.cutoffAttempts} 把过线`, `Cutoff in ${config.cutoffAttempts}`)}{' '}
-                    {formatMs(config.cutoffMs)}
+                      ? t(`已过线（${formatMs(config.cutoffMs)}）`, `Cutoff met (${formatMs(config.cutoffMs)})`)
+                      : t(
+                        `前 ${result.cutoffPhase} 把中至少一把快于 ${formatMs(config.cutoffMs)}`,
+                        result.cutoffPhase === 1
+                          ? `Get under ${formatMs(config.cutoffMs)} on your first solve.`
+                          : result.cutoffPhase === 2
+                            ? `Get under ${formatMs(config.cutoffMs)} on either of your first two solves.`
+                            : `Get under ${formatMs(config.cutoffMs)} on at least one of your first ${result.cutoffPhase} solves.`,
+                      )}
                   </span>
                 )}
                 {config.limitMs !== null && (

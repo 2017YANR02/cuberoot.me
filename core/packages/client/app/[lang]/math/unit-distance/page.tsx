@@ -35,19 +35,19 @@ const ConstructionFlow = dynamic(() => import('./_components/ConstructionFlow'),
 const LatticeProjection = dynamic(() => import('./_components/LatticeProjection'), { ssr: false });
 const ErdosGridHero = dynamic(() => import('./_components/ErdosGridHero'), { ssr: false });
 
-const TIMELINE: ReadonlyArray<{ year: string; lo: string; hi: string; cite: string; zh: string; en: string; final?: boolean
+const TIMELINE: ReadonlyArray<{ year: string; lo: string | null; hi: string; cite: string; zh: string; en: string; final?: boolean
  }> = [
   { year: '1946', lo: 'n·c√(log n / log log n)', hi: 'O(n^3/2)', cite: 'Erdős', zh: 'Erdős 提出问题 + 提出猜想 ν(n) ≤ n^(1+C/log log n);K₂,₃-free 给上界 O(n^3/2)', en: 'Erdős states the problem + conjecture ν(n) ≤ n^(1+C/log log n); K₂,₃-free gives upper O(n^3/2)'
 },
   { year: '1984', lo: 'n·c√(log n / log log n)', hi: 'O(n^4/3)', cite: 'SST', zh: 'Spencer–Szemerédi–Trotter 把上界压到 O(n^4/3),用 incidence bound', en: 'Spencer–Szemerédi–Trotter improve upper to O(n^4/3) via incidence bound'
 },
-  { year: '1997', lo: '同上', hi: 'O(n^4/3)', cite: 'Sze', zh: 'Székely 用 crossing number 给出 O(n^4/3) 的 1-页证明', en: 'Székely\'s 1-page crossing-number proof of O(n^4/3)'
+  { year: '1997', lo: null, hi: 'O(n^4/3)', cite: 'Sze', zh: 'Székely 用 crossing number 给出 O(n^4/3) 的 1-页证明', en: 'Székely\'s 1-page crossing-number proof of O(n^4/3)'
 },
-  { year: '2011', lo: '同上', hi: 'O(n log n)', cite: 'Mat', zh: 'Matoušek 证明大多数范数下 ν 几乎线性 — 暗示 Euclidean 也"应该"如此', en: 'Matoušek: for most norms ν is near-linear — suggesting Euclidean "should" be too'
+  { year: '2011', lo: null, hi: 'O(n log n)', cite: 'Mat', zh: 'Matoušek 证明大多数范数下 ν 几乎线性 — 暗示 Euclidean 也"应该"如此', en: 'Matoušek: for most norms ν is near-linear — suggesting Euclidean "should" be too'
 },
-  { year: '2022', lo: '同上', hi: 'O(n^4/3) (constant ↓)', cite: 'ÁP', zh: 'Ágoston & Pálvölgyi 改进 n^4/3 的常数(40 年来唯一进展)', en: 'Ágoston & Pálvölgyi sharpen the constant in n^4/3 (only progress in 40 yrs)'
+  { year: '2022', lo: null, hi: 'O(n^4/3) (constant ↓)', cite: 'ÁP', zh: 'Ágoston & Pálvölgyi 改进 n^4/3 的常数(40 年来唯一进展)', en: 'Ágoston & Pálvölgyi sharpen the constant in n^4/3 (only progress in 40 yrs)'
 },
-  { year: '2025', lo: '同上', hi: 'O(n log² n) generic', cite: 'ABS / GST', zh: 'Alon–Bucić–Sauermann + Greilhuber–Schildkraut–Tidor:对几乎所有 d 维范数,ν ≤ (d/2 ± o(1)) n log² n', en: 'Alon–Bucić–Sauermann + Greilhuber–Schildkraut–Tidor: ν ≤ (d/2 ± o(1)) n log² n for nearly all d-dim norms'
+  { year: '2025', lo: null, hi: 'O(n log² n) generic', cite: 'ABS / GST', zh: 'Alon–Bucić–Sauermann + Greilhuber–Schildkraut–Tidor:对几乎所有 d 维范数,ν ≤ (d/2 ± o(1)) n log² n', en: 'Alon–Bucić–Sauermann + Greilhuber–Schildkraut–Tidor: ν ≤ (d/2 ± o(1)) n log² n for nearly all d-dim norms'
 },
   { year: '2026-05', lo: 'n^(1+δ), δ>0', hi: 'O(n^4/3)', cite: 'OpenAI', zh: 'OpenAI (Chen + 内部模型,Sellke/Sawhney 验证):反例!ν(n) ≥ n^(1+δ) 对无穷多 n — Erdős 猜想 80 年后被否定 (δ 不显式)', en: 'OpenAI (Chen + internal model, Sellke/Sawhney verifying): counterexample! ν(n) ≥ n^(1+δ) for infinitely many n — Erdős\'s 80-yr conjecture falls (δ implicit)'
 },
@@ -319,7 +319,7 @@ export default function UnitDistancePage() {
               <div key={i} className={`ud-timeline-row ${row.final ? 'is-final' : ''}`}>
                 <div className="ud-timeline-year">{row.year}</div>
                 <div className="ud-timeline-bounds">
-                  <span className="ud-timeline-lo">{row.lo}</span>
+                  <span className="ud-timeline-lo">{row.lo ?? t('同上', 'Same as above')}</span>
                   <span className="ud-timeline-le">≤ ν ≤</span>
                   <span className="ud-timeline-hi">{row.hi}</span>
                   <span className="ud-timeline-cite">{row.cite}</span>
@@ -385,7 +385,7 @@ export default function UnitDistancePage() {
               </div>
               <div className="ud-dual-row">
                 <span className="ud-compare-k">{t('上界 (例子)', 'upper (example)')}</span>
-                <span className="ud-compare-v"><TeX src="O(n / \sqrt{\log n})" /> (网格)</span>
+                <span className="ud-compare-v"><TeX src="O(n / \sqrt{\log n})" /> ({t('网格', 'grid')})</span>
               </div>
               <div className="ud-dual-row">
                 <span className="ud-compare-k">{t('Guth–Katz 2015', 'Guth–Katz 2015')}</span>
@@ -441,7 +441,7 @@ export default function UnitDistancePage() {
               <div className="ud-compare-formula"><TeX src="\mathbb{Z}[i] \subset \mathbb{C} = \mathbb{R}^2" /></div>
               <div className="ud-compare-row">
                 <span className="ud-compare-k">{t('维度', 'dim')}</span>
-                <span className="ud-compare-v">2 (固定)</span>
+                <span className="ud-compare-v">2 ({t('固定', 'fixed')})</span>
               </div>
               <div className="ud-compare-row">
                 <span className="ud-compare-k">{t('共轭', 'conjugation')}</span>

@@ -429,7 +429,7 @@ export class TimerRepository {
         id: sessionId,
         name,
         createdTs: this.environment.now(),
-        fallbackName: timerDefaultSessionName(this.environment.language()),
+        fallbackName: timerDefaultSessionName(data.settings.language),
         event,
       });
       while (created.failure === 'duplicate-session-id') {
@@ -438,7 +438,7 @@ export class TimerRepository {
           id: sessionId,
           name,
           createdTs: this.environment.now(),
-          fallbackName: timerDefaultSessionName(this.environment.language()),
+          fallbackName: timerDefaultSessionName(data.settings.language),
           event,
         });
       }
@@ -615,11 +615,11 @@ export class TimerRepository {
     };
   }
 
-  private migrationEnvironment() {
+  private migrationEnvironment(language: TimerStoreSettings['language']) {
     return {
       nowMs: this.environment.now(),
       sessionId: this.environment.createId(),
-      language: this.environment.language(),
+      language,
     };
   }
 
@@ -627,7 +627,7 @@ export class TimerRepository {
     return this.run(async () => {
       this.assertBackupSize(text);
       const { current } = await this.importContext();
-      const incoming = parseTimerStoreJson(text, current.settings, this.migrationEnvironment());
+      const incoming = parseTimerStoreJson(text, current.settings, this.migrationEnvironment(current.settings.language));
       if (!incoming) throw new CorruptTimerStoreError();
       return {
         current: summarizeTimerDatabase(current.database),
@@ -640,7 +640,7 @@ export class TimerRepository {
     return this.run(async () => {
       this.assertBackupSize(text);
       const { current, raw } = await this.importContext();
-      const parsed = parseTimerStoreJson(text, current.settings, this.migrationEnvironment());
+      const parsed = parseTimerStoreJson(text, current.settings, this.migrationEnvironment(current.settings.language));
       if (!parsed) throw new CorruptTimerStoreError();
       if (!canCommit()) throw new Error('Import cancelled');
       await this.driver.writeWithRecovery(parsed, raw, canCommit, 'restore');

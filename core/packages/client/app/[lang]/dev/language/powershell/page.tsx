@@ -1,5 +1,6 @@
 'use client';
 
+import { T } from '@/i18n/tr';
 import DevTopbar from '../../_shared/DevTopbar';
 import LanguageMark from '../_intro/LanguageMark';
 
@@ -627,7 +628,7 @@ export default function PowershellIntroPage() {
                 </div>
                 <div className="tree-cell lineage-ps">
                   <span className="tree-name">pwsh 7.0</span>
-                  <span className="tree-year">2020 合流</span>
+                  <span className="tree-year"><T zh="2020 合流" en="Merged in 2020" /></span>
                   <span className="tree-note"><L zh=".NET Core 3.1" en=".NET Core 3.1" /></span>
                 </div>
                 <div className="tree-cell lineage-ps">

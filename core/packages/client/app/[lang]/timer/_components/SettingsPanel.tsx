@@ -182,8 +182,8 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
       const dd = String(d.getDate()).padStart(2, '0');
       downloadText(json, 'application/json', `cuberoot-export-${yyyy}-${mm}-${dd}.json`);
       flashIoMsg(tr({
-        zh: `已导出 ${solveCount} 条成绩（${sessionCount} 个会话）`,
-        en: `Exported ${solveCount} solves across ${sessionCount} sessions`,
+        zh: `已导出 ${solveCount} 条成绩（${sessionCount} 个分组）`,
+        en: `Exported ${solveCount} ${solveCount === 1 ? 'solve' : 'solves'} from ${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'}`,
       }));
     } catch {
       alert(tr({ zh: '导出失败。', en: 'Export failed.'
@@ -201,7 +201,7 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
       downloadText(csv, 'text/csv;charset=utf-8', `cuberoot-solves-${yyyy}-${mm}-${dd}.csv`);
       flashIoMsg(tr({
         zh: `已导出 ${solveCount} 条成绩`,
-        en: `Exported ${solveCount} solves`,
+        en: `Exported ${solveCount} ${solveCount === 1 ? 'solve' : 'solves'}`,
       }));
     } catch {
       alert(tr({ zh: '导出失败。', en: 'Export failed.'
@@ -223,7 +223,7 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
     );
     flashIoMsg(tr({
       zh: `已导出当前项目的 ${solves.length} 条成绩`,
-      en: `Exported ${solves.length} solves from this event`,
+      en: `Exported ${solves.length} ${solves.length === 1 ? 'solve' : 'solves'} from this event`,
     }));
   }
 

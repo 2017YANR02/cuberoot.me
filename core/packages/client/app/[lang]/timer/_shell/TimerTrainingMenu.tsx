@@ -1,4 +1,5 @@
 'use client';
+import { TIMER_SCRAMBLE_SOURCE_COPY } from '@cuberoot/shared/timer/wca-source-config';
 import '@/components/training-settings.css';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { DOUYIN_BASIC_TIMER_EVENTS } from '@cuberoot/shared/douyin-content';
@@ -214,9 +215,9 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
     : linkedCaseName ? tr({ zh: `仅 ${linkedCaseName}`, en: `Only ${linkedCaseName}` }) : tr({ zh: '选定', en: 'Selected' });
   const randomPair = !!content?.randomPairPath && isRun && params.get('train.randomPair') === '1';
   const sourceItems = [
-    ...(content?.timer || content?.randomPairPath ? [{ value: 'random', label: tr({ zh: '随机状态', en: 'Random state' }) }] : []),
+    ...(content?.timer || content?.randomPairPath ? [{ value: 'random', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.randomOption) }] : []),
     ...(content?.selectPath ? [{ value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) }] : []),
-    ...(content?.timer ? [{ value: 'manual', label: tr({ zh: '手动输入', en: 'Manual input' }) }] : []),
+    ...(content?.timer ? [{ value: 'manual', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.manualOption) }] : []),
   ];
 
   const practiceSource = hasPractice && method !== 'recognize' && <span className="timer-practice-control">
@@ -228,9 +229,9 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
         ? () => startTraining(content, method, true, true) : undefined)
         : <CompactSelect align="center" variant="plain" showArrow={false} dataNoTimer
           disabled={sourceLocked || sourceItems.length === 0}
-          ariaLabel={tr({ zh: '出题来源', en: 'Question source' })}
+          ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)}
           label={training && !randomPair ? casesLabel : !randomPair && settings.scrambleSource === 'manual'
-            ? tr({ zh: '手动', en: 'Manual' }) : tr({ zh: '随机', en: 'Random' })}
+            ? tr(TIMER_SCRAMBLE_SOURCE_COPY.manual) : tr({ zh: '随机', en: 'Random' })}
           value={randomPair ? 'random' : training ? 'cases' : settings.scrambleSource === 'manual' ? 'manual' : 'random'}
           items={sourceItems}
           onChange={source => {

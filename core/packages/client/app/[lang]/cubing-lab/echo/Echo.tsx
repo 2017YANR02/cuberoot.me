@@ -17,7 +17,7 @@ import { J_ALG, LEFT, LEFT_SUNE, RIGHT, RIGHT_SUNE } from '../../tutorial/lbl/co
 import { inputTime } from '../inputTime';
 import { initial, useSheet } from './progress';
 import Rehearsal from './Rehearsal';
-import Recent from './Recent';
+import Recent, { ChunkSummary } from './Recent';
 import PlaybackOptions from './PlaybackOptions';
 import RecallField, { type Recall } from './RecallField';
 import { usePlayback } from './usePlayback';
@@ -142,7 +142,7 @@ function Edit({ sheet, recent, imported, incoming, incomingGrip, apply, cancel, 
           <option value={MAX_MOVES}>{t('整条一段', 'One chunk')}</option>
         </select>
       </label>
-      {parsed && <span className={c.hint}>{t(`${parsed.moves.length} 步，${parsed.cuts.length} 段`, `${parsed.moves.length} moves, ${parsed.cuts.length} chunks`)}</span>}
+      {parsed && <span className={c.hint}><ChunkSummary sheet={parsed} /></span>}
       {parsed && suggested && suggested.join() !== parsed.cuts.join() && <button type="button" className={c.quiet}
         onClick={() => setText(toText({ moves: parsed.moves, cuts: suggested }))}>
         {t(`按我的停顿分成 ${suggested.length} 段`, `Split at my pauses into ${suggested.length} chunks`)}
@@ -381,7 +381,7 @@ export default function Echo({ preset, turn, incoming, orientation, dismiss }: {
   return <div className={s.echo}>
     <div className={c.row}>
       <h2 className={c.title}>{!hidden.length && !recalling && lesson?.name && translate(lesson.name) + ' '}
-        {t(`${moves.length} 步，已藏 ${hidden.length} / ${cuts.length} 段`, `${moves.length} moves, ${hidden.length} of ${cuts.length} chunks hidden`)}</h2>
+        <ChunkSummary sheet={sheet} /></h2>
       <div className={c.actions}>
         {!hidden.length && !recalling && <button ref={guideButton} type="button" className={c.plain} disabled={busy}
           onClick={() => setActivity({ phase: 'guide', sheet })}>

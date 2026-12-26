@@ -142,7 +142,7 @@ export default function ForumNewThreadPage() {
   const handleSubmit = async () => {
     const t = title.trim();
     const body = content.trim();
-    if (!selected) return setError({ message: tr({ zh: '请选择版块', en: 'Pick a forum' }), needsProfile: false });
+    if (!selected) return setError({ message: tr({ zh: '请选择版块', en: 'Choose a board before posting.' }), needsProfile: false });
     if (!t) return setError({ message: tr({ zh: '标题不能为空', en: 'Title is required' }), needsProfile: false });
     if (!body && !video) return setError({ message: tr({ zh: '请填写文字或上传视频', en: 'Write something or upload a video' }), needsProfile: false });
     if (body.length > MAX_CONTENT_LEN) {
@@ -219,13 +219,13 @@ export default function ForumNewThreadPage() {
           )}
           <div className="forum-new-meta-row">
             <label className="forum-new-field">
-              <span className="forum-new-label"><T zh="版块" en="Forum" /></span>
+              <span className="forum-new-label"><T zh="版块" en="Board" /></span>
               <select
                 className="forum-sort-select"
                 value={selected}
                 onChange={e => setForumSlug(e.target.value || null)}
               >
-                <option value="" disabled>{tr({ zh: '选择版块…', en: 'Pick a forum…' })}</option>
+                <option value="" disabled>{tr({ zh: '选择版块…', en: 'Choose a board…' })}</option>
                 {categories.map(cat => (
                   <optgroup key={cat.id} label={zh ? cat.nameZh : cat.nameEn}>
                     {cat.forums.map(f => (

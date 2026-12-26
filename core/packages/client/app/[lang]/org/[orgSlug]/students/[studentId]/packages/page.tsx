@@ -28,6 +28,7 @@ import OrgWorkspace from '../../../../_components/OrgWorkspace';
 import {
   creditLedgerEntryLabel,
   entityStatusLabel,
+  packageCredits,
   MutationMessage,
   TeachingPagination,
   teachingErrorMessage,
@@ -201,7 +202,7 @@ function StudentPackagesContent({ orgSlug, studentId, page, role, readOnly }: {
                 <select className="org-form-control" name="productId" required defaultValue="">
                   <option value="" disabled>{t('请选择', 'Select one')}</option>
                   {products.filter((product) => product.status === 'active').map((product) => (
-                    <option value={product.id} key={product.id}>{product.name} ({product.totalCredits} {product.creditUnit === 'minute' ? t('分钟', 'minutes') : t('课时', 'lessons')})</option>
+                    <option value={product.id} key={product.id}>{product.name} ({packageCredits(product, t)})</option>
                   ))}
                 </select>
               </label>

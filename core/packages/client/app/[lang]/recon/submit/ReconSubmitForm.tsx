@@ -1,5 +1,6 @@
 'use client';
 
+import { RECON_HOME_KEY, RECON_HOME_LABEL, reconLocation, reconMethod } from '@/lib/recon-labels';
 import MoreToggle from '@/components/MoreToggle';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
@@ -927,6 +928,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   // ── Method / cube history for this solver + event (defaults + datalist options) ──
   const [methodCubeHistory, setMethodCubeHistory] = useState<{ methods: string[]; cubes: string[] } | null>(null);
   const [methodUserTouched, setMethodUserTouched] = useState(false);
+  const [editingMethod, setEditingMethod] = useState(false);
   const [cubeUserTouched, setCubeUserTouched] = useState(false);
   useEffect(() => {
     if (isEditing || fromId) return;
@@ -2191,7 +2193,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
         )}
 
         <div className="submit-form-pane">
-          {readOnly && <p className="submit-readonly-notice">{tr({ zh: '仅查看，只有添加者和管理员可以修改', en: 'Read only, Only the submitter and administrators can edit' })}</p>}
+          {readOnly && <p className="submit-readonly-notice">{tr({ zh: '仅查看，只有添加者和管理员可以修改', en: 'Only the submitter and administrators can edit this reconstruction.' })}</p>}
           <fieldset className="submit-form" disabled={readOnly || saving} aria-label={tr({ zh: '复盘内容', en: 'Reconstruction content' })}>
             {!isEditing && !fromId && authUser && (
               <button type="button" className="submit-reuse-btn" onClick={() => setReuseOpen(true)}>
@@ -2353,7 +2355,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                     </div>
                   ) : (
                     <CompPicker
-                      value={form.comp || ''}
+                      value={reconLocation(form, isZh)}
                       onChange={(v) => setField('comp', v)}
                       onUrlPaste={form.official === 'practice' ? undefined : (id) => setField('comp', id)}
                       onPick={applyPickedComp}
@@ -2363,7 +2365,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                       disableSuggestions={form.official !== 'wca'}
                       restrictComps={form.official === 'wca' ? personCompOptions : undefined}
                       presets={form.official === 'practice' ? [
-                        { icon: <Home size={14} />, label: tr({ zh: '家', en: 'Home' }), value: tr({ zh: '家', en: 'Home' }) },
+                        { icon: <Home size={14} />, label: tr(RECON_HOME_LABEL), value: RECON_HOME_KEY },
                       ] : undefined}
                     />
                   )}
@@ -2962,13 +2964,14 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                     className="submit-field-input"
                     type="text"
                     list="recon-method-options"
-                    value={form.method || ''}
+                    value={editingMethod ? form.method || '' : reconMethod(form.method, isZh)}
                     onFocus={() => setMethodUserTouched(true)}
-                    onChange={e => { setField('method', e.target.value); setMethodUserTouched(true); }}
+                    onChange={e => { setEditingMethod(true); setField('method', e.target.value); }}
+                    onBlur={() => setEditingMethod(false)}
                   />
                   <datalist id="recon-method-options">
-                    {(methodCubeHistory?.methods ?? []).map(m => <option key={m} value={m} />)}
-                    {METHODS.filter(m => !methodCubeHistory?.methods.includes(m)).map(m => <option key={m} value={m} />)}
+                    {[...new Set([...(methodCubeHistory?.methods ?? []), ...METHODS].map(m => reconMethod(m, isZh)))]
+                      .map(m => <option key={m} value={m} />)}
                   </datalist>
                 </label>
                 <label className={`submit-field${reusedCls('cube')}`}>

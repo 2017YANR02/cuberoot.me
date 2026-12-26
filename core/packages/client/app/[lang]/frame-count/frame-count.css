@@ -75,6 +75,9 @@ html:has(.frame-count-page) {
 }
 
 .fc-header .site-segment-label { font-weight: 600; }
+@media (max-width: 380px) {
+  .fc-header .site-segment-label > svg { display: none; }
+}
 
 /* Keep the offline link's space so the settings and mode switch never reflow. */
 .video-tools-page:not(.frame-count-page) .fc-offline-link { visibility: hidden; }

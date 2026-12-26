@@ -2,7 +2,7 @@
 
 /**
  * /scramble/sub-solver — trangium Subsolver 移植:在限定步组内枚举 3x3 一个状态的
- * 全部解,按 MCC 升序排列。复用 Batch Solver 引擎(lib/batch-solver.ts)。
+ * 深度上限内的解,按 MCC 升序排列。复用 Batch Solver 引擎(lib/batch-solver.ts)。
  */
 import PageHeading from '@/components/PageHeading';
 import { ClearButton } from '@/components/ClearButton';
@@ -159,8 +159,8 @@ export default function SubSolverPage() {
         <PageHeading backHref="/scramble">{t('子群求解', 'Subsolver')}</PageHeading>
         <p className="ssv-lead">
           {t(
-            '限定允许的步，枚举三阶单个状态的全部解并按 MCC 排序。整套公式集请用 ',
-            'Pick allowed moves to enumerate all 3x3 solutions for one state, ranked by MCC. For full algsets use ',
+            '按所选转动和深度上限查找单个三阶状态的解法，并按 MCC 排序。整套公式请用 ',
+            'Find solutions for one 3×3 state using the allowed moves and depth limit. Results are ranked by MCC. For a full algorithm set, use ',
           )}
           <AppLink href="/scramble/batch-solver">{t('批量求解', 'Batch Solver')}</AppLink>
           {t('。', '.')}
@@ -216,8 +216,8 @@ export default function SubSolverPage() {
         <ParamSliders specs={DEPTH_SLIDERS} values={depths} defaults={DEPTH_DEFAULTS} onChange={setDepths} className="ssv-depths" />
         <p className="ssv-hint">
           {t(
-            '最长可找步数 = 建表 + 搜索；步组较大时保持较小建表深度。',
-            'Longest findable solution = prune + search; keep prune depth small for large move groups.',
+            '深度上限 = 建表深度 + 搜索深度。允许的转动较多时，建议降低建表深度。',
+            'Depth limit = prune depth + search depth. Keep the prune depth low when you allow many moves.',
           )}
         </p>
 
@@ -239,8 +239,9 @@ export default function SubSolverPage() {
       {(rows.length > 0 || finished) && !error && (
         <section className="ssv-results">
           <p className="ssv-count">
-            {t(`${rows.length} 条解`, `${rows.length} solutions`)}
-            {finished && rows.length === 0 && t('：无解，可检查状态或调大深度与步组。', ' — no solution found; check the state or raise depths / moves.')}
+            {rows.length === 0
+              ? t('未找到解法。请检查打乱，尝试提高深度上限或允许更多转动。', 'No solution found. Check the scramble, increase the depth limit or allow more moves.')
+              : t(`${rows.length} 条解`, `${rows.length} ${rows.length === 1 ? 'solution' : 'solutions'}`)}
           </p>
           {rows.length > 0 && (
             <div className="ssv-table-wrap">

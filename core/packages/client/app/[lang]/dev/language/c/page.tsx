@@ -1,5 +1,6 @@
 'use client';
 
+import { T } from '@/i18n/tr';
 import DevTopbar from '../../_shared/DevTopbar';
 import LanguageMark from '../_intro/LanguageMark';
 
@@ -116,9 +117,9 @@ const C_CARDS: CCard[] = [
       <code>
         <span className="cl-type">int</span> <span className="cl-v">x</span> = <span className="cl-n">42</span>;{'\n'}
         <span className="cl-type">int</span> *<span className="cl-v">p</span> = &amp;<span className="cl-v">x</span>;{'\n'}
-        <span className="cl-c">// p 指向 x 的地址</span>{'\n\n'}
+        <span className="cl-c"><T zh="// p 指向 x 的地址" en="// p holds the address of x" /></span>{'\n\n'}
         *<span className="cl-v">p</span> = <span className="cl-n">100</span>;{'\n'}
-        <span className="cl-c">// 通过指针写入 → x 现在是 100</span>{'\n\n'}
+        <span className="cl-c"><T zh="// 通过指针写入 → x 现在是 100" en="// Write through p to set x to 100" /></span>{'\n\n'}
         <span className="cl-fn">printf</span>(<span className="cl-s">"%d\n"</span>, <span className="cl-v">x</span>);
       </code>
     ),
@@ -131,10 +132,10 @@ const C_CARDS: CCard[] = [
       <code>
         <span className="cl-type">int</span> <span className="cl-v">a</span>[<span className="cl-n">5</span>] = {'{'}<span className="cl-n">10</span>, <span className="cl-n">20</span>, <span className="cl-n">30</span>, <span className="cl-n">40</span>, <span className="cl-n">50</span>{'};'}{'\n\n'}
         <span className="cl-v">a</span>[<span className="cl-n">2</span>]      <span className="cl-c">// 30</span>{'\n'}
-        *(<span className="cl-v">a</span> + <span className="cl-n">2</span>)  <span className="cl-c">// 30 — 同义</span>{'\n'}
-        <span className="cl-n">2</span>[<span className="cl-v">a</span>]      <span className="cl-c">// 30 — 也合法 (!)</span>{'\n\n'}
+        *(<span className="cl-v">a</span> + <span className="cl-n">2</span>)  <span className="cl-c"><T zh="// 30 — 同义" en="// 30 — equivalent" /></span>{'\n'}
+        <span className="cl-n">2</span>[<span className="cl-v">a</span>]      <span className="cl-c"><T zh="// 30 — 也合法 (!)" en="// 30 — also valid" /></span>{'\n\n'}
         <span className="cl-c">// sizeof(a) = 20 (5*4)</span>{'\n'}
-        <span className="cl-c">// 但传入函数后退化为指针</span>
+        <span className="cl-c"><T zh="// 但传入函数后退化为指针" en="// A function receives a pointer to the first element" /></span>
       </code>
     ),
   },
@@ -163,7 +164,7 @@ const C_CARDS: CCard[] = [
         <span className="cl-type">int</span> <span className="cl-fn">add</span>(<span className="cl-type">int</span> <span className="cl-v">a</span>, <span className="cl-type">int</span> <span className="cl-v">b</span>) {'{ '}<span className="cl-k">return</span> <span className="cl-v">a</span>+<span className="cl-v">b</span>; {'}'}{'\n\n'}
         <span className="cl-type">int</span> (*<span className="cl-v">op</span>)(<span className="cl-type">int</span>, <span className="cl-type">int</span>) = <span className="cl-fn">add</span>;{'\n'}
         <span className="cl-fn">op</span>(<span className="cl-n">2</span>, <span className="cl-n">3</span>);  <span className="cl-c">// → 5</span>{'\n\n'}
-        <span className="cl-c">// qsort 接受比较函数指针</span>{'\n'}
+        <span className="cl-c"><T zh="// qsort 接受比较函数指针" en="// qsort takes a pointer to a comparison function" /></span>{'\n'}
         <span className="cl-fn">qsort</span>(<span className="cl-v">arr</span>, <span className="cl-v">n</span>, <span className="cl-k">sizeof</span>(<span className="cl-type">int</span>), <span className="cl-fn">cmp</span>);
       </code>
     ),
@@ -176,9 +177,9 @@ const C_CARDS: CCard[] = [
       <code>
         <span className="cl-pre">#define</span> <span className="cl-type">MAX</span>(<span className="cl-v">a</span>,<span className="cl-v">b</span>) ((<span className="cl-v">a</span>) &gt; (<span className="cl-v">b</span>) ? (<span className="cl-v">a</span>) : (<span className="cl-v">b</span>)){'\n\n'}
         <span className="cl-fn">MAX</span>(<span className="cl-n">3</span>, <span className="cl-n">7</span>)        <span className="cl-c">// → 7</span>{'\n'}
-        <span className="cl-fn">MAX</span>(<span className="cl-v">x</span>++, <span className="cl-v">y</span>++)    <span className="cl-c">// 双重副作用 ⚠</span>{'\n\n'}
+        <span className="cl-fn">MAX</span>(<span className="cl-v">x</span>++, <span className="cl-v">y</span>++)    <span className="cl-c"><T zh="// 双重副作用 ⚠" en="// One argument is evaluated twice" /></span>{'\n\n'}
         <span className="cl-pre">#ifdef</span> <span className="cl-type">__linux__</span>{'\n'}
-        {'  '}<span className="cl-c">// 仅 Linux 编译</span>{'\n'}
+        {'  '}<span className="cl-c"><T zh="// 仅 Linux 编译" en="// Compile only on Linux" /></span>{'\n'}
         <span className="cl-pre">#endif</span>
       </code>
     ),
@@ -191,9 +192,9 @@ const C_CARDS: CCard[] = [
       <code>
         <span className="cl-type">int</span> *<span className="cl-v">arr</span> = <span className="cl-fn">malloc</span>(<span className="cl-n">100</span> * <span className="cl-k">sizeof</span>(<span className="cl-type">int</span>));{'\n'}
         <span className="cl-k">if</span> (!<span className="cl-v">arr</span>) <span className="cl-k">return</span> <span className="cl-type">ENOMEM</span>;{'\n\n'}
-        <span className="cl-c">// ... 用 arr ...</span>{'\n\n'}
+        <span className="cl-c"><T zh="// ... 用 arr ..." en="// ... use arr ..." /></span>{'\n\n'}
         <span className="cl-fn">free</span>(<span className="cl-v">arr</span>);{'\n'}
-        <span className="cl-v">arr</span> = <span className="cl-k">NULL</span>;  <span className="cl-c">// 防 UAF 的好习惯</span>
+        <span className="cl-v">arr</span> = <span className="cl-k">NULL</span>;  <span className="cl-c"><T zh="// 防 UAF 的好习惯" en="// Avoid reusing this pointer after free" /></span>
       </code>
     ),
   },
@@ -208,7 +209,7 @@ const C_CARDS: CCard[] = [
         <span className="cl-k">static</span> <span className="cl-type">int</span> <span className="cl-fn">helper</span>(<span className="cl-v">x</span>) {'{ ... }'}{'\n\n'}
         <span className="cl-c">// main.c</span>{'\n'}
         <span className="cl-k">extern</span> <span className="cl-type">double</span> <span className="cl-v">G</span>;{'\n'}
-        <span className="cl-c">// helper 在这里看不见</span>
+        <span className="cl-c"><T zh="// helper 在这里看不见" en="// helper is out of scope here" /></span>
       </code>
     ),
   },
@@ -226,49 +227,49 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⚡',
     zh: { title: <>跑得快，永远地快</>, desc: <>没有运行时、没有 GC、没有虚拟机。一行 C 代码翻译出来的机器码就是你能想象到的最少指令。性能上限就是 CPU 本身。</> },
     en: { title: <>Fast, always fast</>, desc: <>No runtime, no GC, no VM. A line of C compiles to roughly the minimum machine instructions you can imagine. The ceiling is the CPU itself.</> },
-    code: <><span className="cl-c">// gcc -O3 main.c</span>{'\n'}<span className="cl-c">// → 直接出汇编，零开销</span></>,
+    code: <><span className="cl-c">// gcc -O3 main.c</span>{'\n'}<span className="cl-c"><T zh="// → 直接出汇编，零开销" en="// → Compiles directly to machine code" /></span></>,
   },
   {
     icon: '◎',
     zh: { title: <>抽象成本几乎为零</>, desc: <>C 的抽象（函数、结构体、指针）在汇编层面几乎没有"额外开销"。Bjarne 那句"零开销原则"其实是从 C 这里继承到 C++ 的。</> },
     en: { title: <>Zero-cost abstraction, literally</>, desc: <>C's abstractions — functions, structs, pointers — cost essentially nothing at the assembly level. Bjarne's "zero-overhead principle" was inherited from C.</> },
-    code: <><span className="cl-c">{'// struct Point { double x, y; };'}</span>{'\n'}<span className="cl-c">// 内存布局 = 16 字节, 对齐到 8</span>{'\n'}<span className="cl-c">// 没有 vtable, 没有 header</span></>,
+    code: <><span className="cl-c">{'// struct Point { double x, y; };'}</span>{'\n'}<span className="cl-c"><T zh="// 内存布局 = 16 字节, 对齐到 8" en="// 16 bytes, aligned to 8 bytes" /></span>{'\n'}<span className="cl-c"><T zh="// 没有 vtable, 没有 header" en="// No vtable or object header" /></span></>,
   },
   {
     icon: '⛓',
     zh: { title: <>跨平台 ABI</>, desc: <>C 的函数调用约定是<strong>所有语言的</strong>互操作语言。Python 调 NumPy、Rust 调系统 API、Go 用 cgo、Node 写 native module —— 中间都站着 C ABI。</> },
     en: { title: <>The universal ABI</>, desc: <>C's calling convention is the lingua franca every language uses to talk to every other language. Python ↔ NumPy, Rust ↔ system APIs, Go's cgo, Node native modules — all sit on top of the C ABI.</> },
-    code: <><span className="cl-c">// extern "C" — 用来对接</span>{'\n'}<span className="cl-c">// Rust / C++ / Swift / Zig</span>{'\n'}<span className="cl-c">// 都得发出 C 兼容符号</span></>,
+    code: <><span className="cl-c"><T zh={"// extern \"C\" — 用来对接"} en={"// Use extern \"C\" for interoperability"} /></span>{'\n'}<span className="cl-c">// Rust / C++ / Swift / Zig</span>{'\n'}<span className="cl-c"><T zh="// 都得发出 C 兼容符号" en="// Export C-compatible symbols" /></span></>,
   },
   {
     icon: '⚙',
     zh: { title: <>底层就是它的舞台</>, desc: <>OS 内核、设备驱动、文件系统、bootloader、microcontroller、DSP、电源管理芯片——能直接操作内存、寄存器、中断的语言不多，C 是工业标准的那一个。</> },
     en: { title: <>Made for the metal</>, desc: <>Kernels, device drivers, filesystems, bootloaders, microcontrollers, DSPs, power management chips — few languages let you touch memory, registers, and interrupts directly. C is the industrial standard.</> },
-    code: <><span className="cl-c">// volatile uint32_t *GPIO_OUT</span>{'\n'}<span className="cl-c">//   = (uint32_t*)0x4002'0014;</span>{'\n'}<span className="cl-c">// *GPIO_OUT |= 1 &lt;&lt; 5;  // LED 亮</span></>,
+    code: <><span className="cl-c">// volatile uint32_t *GPIO_OUT</span>{'\n'}<span className="cl-c">//   = (uint32_t*)0x4002'0014;</span>{'\n'}<span className="cl-c"><T zh={"// *GPIO_OUT |= 1 << 5;  // LED 亮"} en={"// *GPIO_OUT |= 1 << 5;  // Turn on the LED"} /></span></>,
   },
   {
     icon: '⌬',
     zh: { title: <>编译器无所不在</>, desc: <>从 8 位单片机到超算，每一颗能跑代码的芯片几乎都有 C 编译器。GCC + Clang 两套自由工具链支持上百种架构 —— 没有第二门语言能做到。</> },
     en: { title: <>Compilers everywhere</>, desc: <>From 8-bit MCUs to supercomputers, virtually every chip that runs code has a C compiler. GCC + Clang together cover hundreds of architectures — no other language comes close.</> },
-    code: <><span className="cl-c">// avr-gcc, arm-none-eabi-gcc</span>{'\n'}<span className="cl-c">// riscv64-gcc, xtensa-gcc...</span>{'\n'}<span className="cl-c">// 你说出芯片名, 它有 C 编译器</span></>,
+    code: <><span className="cl-c">// avr-gcc, arm-none-eabi-gcc</span>{'\n'}<span className="cl-c">// riscv64-gcc, xtensa-gcc...</span>{'\n'}<span className="cl-c"><T zh="// 你说出芯片名, 它有 C 编译器" en="// C compilers cover most chips" /></span></>,
   },
   {
     icon: '⌖',
     zh: { title: <>语言极小，可全装在脑子里</>, desc: <>K&R 那本书 272 页讲完整门语言。32 个关键字、几十个标准库函数。学 C 不是学语法，是学"机器是怎么想的"——这一课迟早要补。</> },
     en: { title: <>Small enough to fit in your head</>, desc: <>K&R covers the entire language in 272 pages. 32 keywords, a few dozen standard-library functions. Learning C isn't learning syntax — it's learning how the machine thinks. A lesson nobody in our craft can really skip.</> },
-    code: <><span className="cl-c">// 32 keywords total:</span>{'\n'}<span className="cl-c">// auto break case char const ...</span>{'\n'}<span className="cl-c">// while (没了)</span></>,
+    code: <><span className="cl-c">// 32 keywords total:</span>{'\n'}<span className="cl-c">// auto break case char const ...</span>{'\n'}<span className="cl-c"><T zh="// while (没了)" en="// while (last keyword)" /></span></>,
   },
   {
     icon: '⌗',
     zh: { title: <>Undefined Behavior 的代价与自由</>, desc: <>越界访问、空指针解引用、有符号溢出 —— C 标准都说成 "undefined behavior"。这给编译器极大优化空间，也给程序员极大尾部风险。这是这门语言<strong>最锋利的边</strong>。</> },
     en: { title: <>The blade of Undefined Behavior</>, desc: <>Out-of-bounds access, null deref, signed overflow — all "undefined behavior" per the standard. This gives compilers room to optimize aggressively and gives programmers astonishing tail risk. C's <strong>sharpest edge</strong>.</> },
-    code: <><span className="cl-c">// int x = INT_MAX + 1; // UB</span>{'\n'}<span className="cl-c">// 编译器假设永远不发生</span>{'\n'}<span className="cl-c">// 然后基于此优化, 出 bug 时</span>{'\n'}<span className="cl-c">// 行为完全不可预测</span></>,
+    code: <><span className="cl-c">// int x = INT_MAX + 1; // UB</span>{'\n'}<span className="cl-c"><T zh="// 编译器假设永远不发生" en="// The compiler assumes this cannot happen" /></span>{'\n'}<span className="cl-c"><T zh="// 然后基于此优化, 出 bug 时" en="// and optimizes accordingly." /></span>{'\n'}<span className="cl-c"><T zh="// 行为完全不可预测" en="// The result is unpredictable." /></span></>,
   },
   {
     icon: '⏚',
     zh: { title: <>53 年没断的代码遗产</>, desc: <>1973 写的 Unix 工具，今天 <code>gcc -std=c89</code> 还能编。Linux v0.01（1991）用现在的 GCC 还能跑起来。这种向后兼容是<strong>整个软件文明的地基</strong>。</> },
     en: { title: <>53 years of unbroken legacy</>, desc: <>Unix tools written in 1973 still compile today under <code>gcc -std=c89</code>. Linux v0.01 (1991) still boots under modern GCC. This kind of backward compatibility is <strong>foundational to software civilization</strong>.</> },
-    code: <><span className="cl-c">// gcc -std=c89 1973_unix_tool.c</span>{'\n'}<span className="cl-c">// → 跑得好好的</span></>,
+    code: <><span className="cl-c">// gcc -std=c89 1973_unix_tool.c</span>{'\n'}<span className="cl-c"><T zh="// → 跑得好好的" en="// → Still runs" /></span></>,
   },
   {
     icon: '⌁',
@@ -438,7 +439,7 @@ const FUTURE_CARDS: FutureCard[] = [
     en: { title: <>TIOBE: trading #1 / #2</>, body: <><p>2024-2025: Python and C swap the top two slots repeatedly on TIOBE. For a 53-year-old language this is roughly the <strong>best chart you can ask for</strong>.</p><p>Read it correctly: C isn't fading — it's so foundational it gets overlooked because "it's just running."</p></> },
   },
   {
-    tag: 'AI 反向',
+    tag: <T zh="AI 反向" en="AI and C" />,
     zh: { title: <>LLM 写 C 越来越靠谱</>, body: <><p>C 公开代码量极大（Linux + glibc + 数千开源项目），LLM 训练数据足够。再加上 C 标准很稳——给 AI 写"C89/C99 的 driver"比写小众语言准确得多。</p><p>底层 + AI 时代的组合：人类越来越少手写 C，但<strong>AI 帮你写 C</strong> 的能力反而越来越强。</p></> },
     en: { title: <>LLMs writing C, surprisingly well</>, body: <><p>C has a vast public code corpus (Linux + glibc + thousands of OSS projects); LLMs have ample training data. Plus the standard barely moves — asking AI for "a C89/C99 driver" is far more accurate than for niche languages.</p><p>The combination: humans hand-write less and less C, while <strong>AI's ability to write C for you</strong> keeps improving.</p></> },
   },
@@ -769,11 +770,11 @@ export default function CIntroPage() {
                     {'  '}<span className="cl-type">unsigned</span> <span className="cl-type">int</span> <span className="cl-prop">cpu</span>;{'\n'}
                     {'  '}<span className="cl-k">struct</span> <span className="cl-type">mm_struct</span> *<span className="cl-prop">mm</span>;{'\n'}
                     {'  '}<span className="cl-k">struct</span> <span className="cl-type">files_struct</span> *<span className="cl-prop">files</span>;{'\n'}
-                    {'  '}<span className="cl-c">// ... 数百字段 ...</span>{'\n'}
+                    {'  '}<span className="cl-c"><T zh="// ... 数百字段 ..." en="// ... hundreds of fields ..." /></span>{'\n'}
                     {'};'}{'\n\n'}
                     <span className="cl-k">static</span> <span className="cl-type">void</span> <span className="cl-fn">__schedule</span>(<span className="cl-type">bool</span> <span className="cl-v">preempt</span>) {'{'}{'\n'}
                     {'  '}<span className="cl-k">struct</span> <span className="cl-type">task_struct</span> *<span className="cl-v">prev</span>, *<span className="cl-v">next</span>;{'\n'}
-                    {'  '}<span className="cl-c">// 选下一个要跑的任务</span>{'\n'}
+                    {'  '}<span className="cl-c"><T zh="// 选下一个要跑的任务" en="// Choose the next task to run" /></span>{'\n'}
                     {'  '}<span className="cl-v">next</span> = <span className="cl-fn">pick_next_task</span>(<span className="cl-v">rq</span>, <span className="cl-v">prev</span>);{'\n'}
                     {'  '}<span className="cl-fn">context_switch</span>(<span className="cl-v">rq</span>, <span className="cl-v">prev</span>, <span className="cl-v">next</span>);{'\n'}
                     {'}'}{'\n\n'}
@@ -911,7 +912,7 @@ export default function CIntroPage() {
               <h4><L zh="官方资源" en="Official" /></h4>
               <ul>
                 <li><a href="https://www.iso.org/standard/82075.html" target="_blank" rel="noopener">ISO/IEC 9899:2024 (C23)</a></li>
-                <li><a href="https://www.open-std.org/jtc1/sc22/wg14/" target="_blank" rel="noopener">WG14 — C 标准委员会</a></li>
+                <li><a href="https://www.open-std.org/jtc1/sc22/wg14/" target="_blank" rel="noopener"><T zh="WG14 — C 标准委员会" en="WG14 — C standards committee" /></a></li>
                 <li><a href="https://gcc.gnu.org" target="_blank" rel="noopener">GCC</a></li>
                 <li><a href="https://clang.llvm.org" target="_blank" rel="noopener">Clang / LLVM</a></li>
                 <li><a href="https://en.cppreference.com/w/c" target="_blank" rel="noopener">cppreference, C</a></li>

@@ -263,7 +263,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
     }
 
     setInfo(
-      tr({ zh: '已生成排除模式的 500 条打乱。', en: 'Generated 500 eject-mode scrambles.'
+      tr({ zh: '已生成排除模式的 500 条打乱。', en: 'Generated 500 scrambles with the excluded pieces solved.'
     }),
     );
     return out;
@@ -353,7 +353,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
 
   const orderLabel = tr({ zh: '浮动顺序', en: 'Float order'
 });
-  const ejectLabel = tr({ zh: '排除位置', en: 'Eject positions' });
+  const ejectLabel = tr({ zh: '排除位置', en: 'Positions to exclude' });
 
   return (
     <div className="bld-trainer-root">
@@ -392,6 +392,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
             <input
               autoComplete="off"
               id="bld-ejectpos"
+              aria-describedby="bld-exclude-hint"
               className="bld-input"
               value={ejectPos}
               maxLength={isEdge ? 9 : 5}
@@ -404,6 +405,9 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
               <ClearButton isZh={isZh} onClick={() => setEjectPos('')} preserveFocus />
             )}
           </div>
+          <span className="bld-input-summary" id="bld-exclude-hint" style={{ margin: 0 }}>
+            {tr({ zh: '这些位置上的块保持还原。', en: 'Pieces in these positions stay solved.' })}
+          </span>
         </div>
 
         <div className="bld-field" style={{ maxWidth: 240, marginTop: 12 }}>
@@ -433,9 +437,9 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
         </div>
         <p className="bld-input-summary" style={{ marginTop: 8, marginBottom: 0 }}>
           {floatOrder.trim() === ''
-            ? tr({ zh: '浮动顺序留空 = 排除模式（生成 500 条打乱）。', en: 'Empty float order = eject mode (500 scrambles).'
+            ? tr({ zh: '浮动顺序留空 = 排除模式（生成 500 条打乱）。', en: 'Leave Float order blank to generate 500 scrambles with the excluded pieces solved.'
                                   })
-            : tr({ zh: '浮动顺序非空 = 正常浮动（遍历副缓冲全部公式）。', en: 'Non-empty float order = normal float (covers every sub-buffer alg).'
+            : tr({ zh: '浮动顺序非空 = 正常浮动（遍历副缓冲全部公式）。', en: 'With a float order, you’ll practice every algorithm for the second buffer.'
                                   })}
         </p>
       </div>

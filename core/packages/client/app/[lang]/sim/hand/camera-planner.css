@@ -156,6 +156,10 @@
 }
 .hl-shot-pick .hl-mirror-note {
   grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   color: var(--muted-foreground);
   font-size: .81rem;
 }

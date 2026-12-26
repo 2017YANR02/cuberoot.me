@@ -30,6 +30,8 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
   const slots = recent ? me?.recentAttempts ?? [] : me?.top20Attempts ?? [];
   const highlight = feedback?.result.enteredTop20 ? feedback.result.attempt.attemptId : null;
   const completed = feedback?.result;
+  const rankDelta = completed?.rankDelta ?? 0;
+  const places = Math.abs(rankDelta);
   const previous = me?.recentAttempts.find(item => item.attemptId === completed?.attempt.attemptId)
     ?? completed?.attempt ?? me?.recentAttempts[0];
   const replay = previous?.invalidated ? null : feedback?.replay;
@@ -107,9 +109,10 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
           </span>}
           {completed && !completed.attempt.reviewRequired && !completed.enteredTop20 && completed.attempt.effectiveCs != null && cutoff != null &&
             <span>{t('距门槛', 'From cutoff')} {weeklyTime(completed.attempt.effectiveCs - cutoff, project)}</span>}
-          {completed?.rankDelta != null && completed.rankDelta !== 0 && <span>{completed.rankDelta > 0
-            ? t(`上升 ${completed.rankDelta} 名`, `Up ${completed.rankDelta} places`)
-            : t(`下降 ${-completed.rankDelta} 名`, `Down ${-completed.rankDelta} places`)}</span>}
+          {rankDelta !== 0 && <span>{t(
+            `${rankDelta > 0 ? '上升' : '下降'} ${places} 名`,
+            `${rankDelta > 0 ? 'Up' : 'Down'} ${places} ${places === 1 ? 'place' : 'places'}`,
+          )}</span>}
           {(replay || previous.hasReplay) && <button type="button" className="weekly-inline-link"
             onClick={() => replay ? onShowReplay(replay, previous.attemptNumber) : onReplay(previous.attemptId, previous.attemptNumber)}>
             <Play size={13} aria-hidden />{t('查看上一把复盘', 'Replay last solve')}

@@ -451,13 +451,16 @@ function LoginFormFields({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canAutoStart, autoStartProvider, autoProviderAvailable]);
 
+  const signInTitle = existingOnly
+    ? t('登录已有账号', 'Sign in to your account')
+    : t('登录或注册', 'Sign in or sign up');
   // 手机支付宝唤起 App 后当前页留存:改成「返回本页」提示态,切回时上面的 visibilitychange 会 refresh。
   if (socialLaunched) {
     const meta = SOCIALS.find((s) => s.key === socialLaunched)!;
     const name = t(meta.name.zh, meta.name.en);
     return (
       <>
-        <h2 className="auth-title">{t('登录 / 注册', 'Sign in / up')}</h2>
+        <h2 className="auth-title">{signInTitle}</h2>
         <div className="auth-flow">
           <p className="auth-hint">{t(`请在${name}中完成授权后返回。`, `Authorize in ${name}, then return here.`)}</p>
           <button className="auth-primary" onClick={() => window.location.reload()}>{t('我已完成授权', 'I have authorized')}</button>
@@ -504,7 +507,7 @@ function LoginFormFields({
   return (
     <>
       <h2 className="auth-title" data-password-recovery={recovering ? recoveryId : undefined}>
-        {localUsernameLogin ? t('登录', 'Sign in') : recovering ? t('找回密码', 'Reset password') : t('登录 / 注册', 'Sign in / up')}
+        {localUsernameLogin ? t('登录', 'Sign in') : recovering ? t('找回密码', 'Reset password') : signInTitle}
       </h2>
 
       <WebCredentialForms><FirstPartyLogin recovering={recovering} onRecoveryChange={changeRecovery} existingOnly={existingOnly} email={avail.email} phone={avail.phone} onDone={onDone} usernameOnly={localUsernameLogin} /></WebCredentialForms>

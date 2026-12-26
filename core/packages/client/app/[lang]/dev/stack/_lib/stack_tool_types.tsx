@@ -31,7 +31,7 @@ export interface WhyCard {
 }
 
 export interface Adopter {
-  name: string;
+  name: ReactNode;
   href?: string;
   highlight?: boolean;
   zhNote: string;

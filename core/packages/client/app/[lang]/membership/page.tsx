@@ -22,7 +22,7 @@ import BoolToggle from '@/components/BoolToggle';
 import PlanPicker from './PlanPicker';
 import BenefitsEditor from './BenefitsEditor';
 import AppLink from '@/components/AppLink';
-import { MEMBERSHIP_COPY } from '@/lib/membership-copy';
+import { MEMBERSHIP_COPY, proExpiryCopy } from '@/lib/membership-copy';
 import CubeRootLogo from '@/components/CubeRootLogo';
 import DonateModal from '@/components/DonateModal';
 import MembershipSkeleton from './MembershipSkeleton';
@@ -352,8 +352,7 @@ export default function MembershipPage() {
               ? tr({ zh: 'Pro 已于 {d} 到期', en: 'Pro expired on {d}'
             }).replace('{d}', fmtDate(membership.expiresAt))
               : expiry?.expiringSoon
-              ? tr({ zh: 'Pro 还有 {n} 天到期({d})', en: 'Expires in {n} day(s) — {d}'
-            }).replace('{n}', String(Math.max(0, expiry.daysLeft ?? 0))).replace('{d}', fmtDate(membership.expiresAt))
+              ? tr(proExpiryCopy(expiry.daysLeft, fmtDate(membership.expiresAt)))
               : tr({ zh: 'Pro 有效期至 {d}', en: 'Pro active until {d}'
             }).replace('{d}', fmtDate(membership.expiresAt))}
           </span>

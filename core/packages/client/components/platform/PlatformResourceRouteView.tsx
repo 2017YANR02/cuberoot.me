@@ -698,6 +698,7 @@ export function PlatformResourceRouteView({
     && definition.id !== 'course-section-core' ? sortedItems[0] : undefined;
   const orderPage = ['orders', 'order-detail', 'admin-orders', 'admin-order'].includes(definition.id);
   const pageTotal = result?.total;
+  const courseNoun = (pageTotal ?? sortedItems.length) === 1 ? 'course' : 'courses';
   const effectivePageSize = result?.pageSize ?? pageSize;
   const showCourseReceipt = instructorCourseList && allowed && !permissionDenied && !query && !category && page === 1 && sort === 'updated';
   const pageTitle = courseCatalog ? t('全部课程', 'All courses') : definition.id === 'teacher-apply' && sortedItems[0]?.data?.instructorStatus === 'active' ? t('讲师身份', 'Instructor status') : publicDetail?.title ?? titleFor(t, definition);
@@ -808,7 +809,13 @@ export function PlatformResourceRouteView({
       </header> : heading)}
 
       {instructorCourseList && allowed && result && !error && <div className="platform-route-actions platform-instructor-course-create-actions">
-        <div className="platform-instructor-course-count"><span className="platform-instructor-course-count-icon"><BookOpen aria-hidden /></span><strong>{pageTotal === undefined ? t(`本页 ${sortedItems.length} 门课程`, `${sortedItems.length} courses on this page`) : t(query ? `找到 ${pageTotal} 门课程` : `共 ${pageTotal} 门课程`, query ? `${pageTotal} matching courses` : `${pageTotal} courses`)}</strong></div>
+        <div className="platform-instructor-course-count">
+          <span className="platform-instructor-course-count-icon"><BookOpen aria-hidden /></span>
+          <strong>{pageTotal === undefined
+            ? t(`本页 ${sortedItems.length} 门课程`, `${sortedItems.length} ${courseNoun} on this page`)
+            : query ? t(`找到 ${pageTotal} 门课程`, `${pageTotal} matching ${courseNoun}`)
+              : t(`共 ${pageTotal} 门课程`, `${pageTotal} ${courseNoun}`)}</strong>
+        </div>
         <button type="button" className="platform-button platform-button-primary" aria-haspopup="dialog" onClick={() => {
           setActionMessage(null);
           setCreatedCourse(undefined);

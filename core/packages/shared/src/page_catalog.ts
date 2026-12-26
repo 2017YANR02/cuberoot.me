@@ -205,10 +205,10 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     },
   },
   'org': {
-    title: { zh: '我的企业', en: 'My enterprises' },
+    title: { zh: '我的机构', en: 'My organizations' },
     description: {
-      zh: '登录 CubeRoot 创建企业信息，并管理机构、学员、校区、班级和训练任务。',
-      en: 'Sign in to create an enterprise profile and manage its organization, students, campuses, classes, and training assignments.',
+      zh: '登录 CubeRoot 创建机构，管理学员、校区、班级和训练任务。',
+      en: 'Sign in to CubeRoot to create an organization and manage students, campuses, classes and training assignments.',
     },
   },
   'org/[orgSlug]': { title: { zh: '机构概览', en: 'Organization Overview' } },
@@ -777,7 +777,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     title: { zh: '魔方提速课', en: 'Speedcubing Class' },
     description: {
       zh: '用会转的魔方练十字、半槽、F2L 和基础 OLL。先猜再拧，逐步复盘 2.93 秒解法，老师可布置练习、检查错题。',
-      en: 'Plan a cross, save a slot, practise F2L and recognise OLL on an interactive cube. Explore a 2.93-second solve and review practice with a teacher.',
+      en: 'Plan your cross, practise half slots and F2L, and recognise OLL cases on an interactive cube. Explore a 2.93-second solve and review practice with a teacher.',
     },
   },
   'predict': {

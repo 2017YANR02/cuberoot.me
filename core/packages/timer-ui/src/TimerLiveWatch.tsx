@@ -1,4 +1,5 @@
 'use client';
+import { TIMER_SCRAMBLE_SOURCE_COPY } from '@cuberoot/shared/timer/wca-source-config';
 import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_SOLO_LAYOUT, DEFAULT_TIMER_TYPOGRAPHY, TIMER_EVENT_PICKER_GROUPS, timerPracticeContents,
   formatTimerTimingDisplay, summarize, type Solve } from '@cuberoot/shared/timer';
@@ -119,10 +120,10 @@ export function TimerLiveWatch({ transport, credential, language, host, classNam
         <TimerPracticeContentPicker readOnly entries={contents} selectedId={content?.id} label={content ? tr(content.title) : '—'}
           language={language} onSelect={() => {}} />
         <span className="timer-practice-control"><TimerScrambleSourceSelect readOnly value={state?.controls?.source ?? 'wca'} realValue="wca"
-          triggerClassName="shell-players-select" labels={{ ariaLabel: tr({ zh: '出题来源', en: 'Question source' }),
-            real: state?.controls ? tr({ zh: '真题', en: 'Real' }) : '—', realOption: tr({ zh: 'WCA 真题', en: 'WCA real' }),
-            random: tr({ zh: '随机', en: 'Random' }), randomOption: tr({ zh: '随机', en: 'Random' }),
-            manual: tr({ zh: '手动', en: 'Manual' }), manualOption: tr({ zh: '手动输入', en: 'Manual input' }) }} onChange={() => {}} /></span>
+          triggerClassName="shell-players-select" labels={{ ariaLabel: tr(TIMER_SCRAMBLE_SOURCE_COPY.title),
+            real: state?.controls ? tr(TIMER_SCRAMBLE_SOURCE_COPY.wca) : '—', realOption: tr(TIMER_SCRAMBLE_SOURCE_COPY.wcaOption),
+            random: tr(TIMER_SCRAMBLE_SOURCE_COPY.random), randomOption: tr(TIMER_SCRAMBLE_SOURCE_COPY.randomOption),
+            manual: tr(TIMER_SCRAMBLE_SOURCE_COPY.manual), manualOption: tr(TIMER_SCRAMBLE_SOURCE_COPY.manualOption) }} onChange={() => {}} /></span>
       </>,
         liveStatus: status }}
       stage={{ statistics: <TimerStatRail language={language} sessionName={state?.sessionName} summary={stats} ariaExpanded={historyOpen} panelActions={{ openTimes: () => setHistoryOpen(true), close: () => setHistoryOpen(false) }} /> }}

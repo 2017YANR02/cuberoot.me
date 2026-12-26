@@ -10,7 +10,7 @@ import { tr, T, useLang } from '@/i18n/tr';
 import { searchForum, type SearchData } from '@/lib/forum-api';
 import { ForumBreadcrumbs } from '../_components/ForumBreadcrumbs';
 import { ThreadRowList } from '../_components/ThreadRowList';
-import { formatCount } from '@/lib/forum-format';
+import { englishThreadCount, formatCount } from '@/lib/forum-format';
 import { usePlatformSearchBinding } from '@/lib/platform-navigation-context';
 import '../forum.css';
 import './forum_search.css';
@@ -44,6 +44,7 @@ export default function ForumSearchPage() {
     return () => controller.abort();
   }, [query, page, size]);
 
+  const count = formatCount(data?.total ?? 0, lang);
   const totalPages = data ? Math.max(1, Math.ceil(data.total / size)) : 1;
 
   return (
@@ -76,7 +77,7 @@ export default function ForumSearchPage() {
       {query.length >= MIN_QUERY_LEN && data && (
         <>
           <div className="forum-search-total">
-            {tr({ zh: '找到 ', en: 'Found ' })}{formatCount(data.total, lang)}{tr({ zh: ' 个主题', en: ' threads' })}
+            {tr({ zh: `找到 ${count} 个主题`, en: `Found ${englishThreadCount(data.total, count)}` })}
           </div>
           {data.threads.length > 0
             ? <ThreadRowList threads={data.threads} />

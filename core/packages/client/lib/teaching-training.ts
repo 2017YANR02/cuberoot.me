@@ -31,6 +31,13 @@ export function trainingSourceLabel(source: TrainingEvidenceSource, language: 'z
   return language === 'zh' ? labels[source][0] : labels[source][1];
 }
 
+export function assignmentAttempts(count: number, daily: boolean, language: 'zh' | 'en') {
+  const attempts = `${count} ${count === 1 ? 'attempt' : 'attempts'}`;
+  return daily
+    ? tr({ zh: `每天练习 ${count} 次`, en: `${attempts} per day` }, language)
+    : tr({ zh: `共练习 ${count} 次`, en: attempts }, language);
+}
+
 export function practiceCount(count: number, goal: number, smart: boolean, language: 'zh' | 'en') {
   if (count > goal) {
     return smart
@@ -39,7 +46,7 @@ export function practiceCount(count: number, goal: number, smart: boolean, langu
   }
   return smart
     ? tr({ zh: `达标 ${count} / ${goal} 把`, en: `${count} / ${goal} qualified` }, language)
-    : tr({ zh: `${count} / ${goal} 次`, en: `${count} / ${goal} attempts` }, language);
+    : tr({ zh: `${count} / ${goal} 次`, en: `${count} / ${goal} ${goal === 1 ? 'attempt' : 'attempts'}` }, language);
 }
 
 export function smartCubeProgress(assignment: TeachingTrainingAssignment, language: 'zh' | 'en', count?: string | number) {

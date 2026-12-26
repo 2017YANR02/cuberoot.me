@@ -2,7 +2,7 @@
 
 import './settings-typography.css';
 
-// 桌宠「反馈」弹窗 — 需求 / Bug / 其他。登录后可提;支持 Ctrl+V / 拖拽 / 选择截图
+// 桌宠「反馈」弹窗 — 需求 / Bug / 其他。登录后可提;支持粘贴或选择截图
 // (客户端缩放转 webp)+ 一段短视频(≤15s ≤20MB,落服务端磁盘)。提交时静默捕获
 // 页面/语言/主题/视口/UA 供 admin 复现。结构镜像 DonateModal(lang prop + 本地 t)。
 
@@ -244,7 +244,7 @@ export default function FeedbackModal({ lang, onClose: onClosed, embedded = fals
                 <input type="file" accept="video/*" hidden disabled={!!video}
                   onChange={(e) => { if (e.target.files?.[0]) setVideoFile(e.target.files[0]); e.target.value = ''; }} />
               </label>
-              <span className="fb-add-note">{t('≤15秒，也可粘贴/拖拽', '≤15s paste or drag too')}</span>
+              <span className="fb-add-note">{t(`可粘贴文件，视频最长 ${VIDEO_MAX_SEC} 秒`, `Paste files here. Videos up to ${VIDEO_MAX_SEC}s.`)}</span>
             </div>
 
             {error && <p className="fb-error">{error}</p>}

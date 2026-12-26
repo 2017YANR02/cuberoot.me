@@ -7,15 +7,16 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIMER_OVERLAY_IDS, TimerScrambleSourceSelect } from '@cuberoot/timer-ui';
 import { TIMER_333_SCRAMBLE_TYPES, TIMER_333_TRAINING_GROUPS } from '@cuberoot/shared/timer';
+import { TIMER_SCRAMBLE_SOURCE_COPY as SOURCE } from '@cuberoot/shared/timer/wca-source-config';
 
 const LABELS = {
-  ariaLabel: 'Scramble source',
-  real: 'Real',
-  realOption: 'WCA real',
-  random: 'Random',
-  randomOption: 'Random state',
-  manual: 'Manual',
-  manualOption: 'Manual input',
+  ariaLabel: SOURCE.title.en,
+  real: SOURCE.wca.en,
+  realOption: SOURCE.wcaOption.en,
+  random: SOURCE.random.en,
+  randomOption: SOURCE.randomOption.en,
+  manual: SOURCE.manual.en,
+  manualOption: SOURCE.manualOption.en,
 };
 
 const WEB_SHELL_CSS = readFileSync(
@@ -105,7 +106,7 @@ describe('shared timer scramble-source select', () => {
     });
 
     const trigger = host.querySelector<HTMLButtonElement>('.timer-scramble-source-trigger');
-    expect(trigger?.textContent).toContain('Real');
+    expect(trigger?.textContent).toContain('WCA');
     expect(trigger?.getAttribute('aria-expanded')).toBe('false');
     expect(host.querySelector('.timer-scramble-source-select')?.hasAttribute('data-no-timer')).toBe(true);
 
@@ -113,7 +114,7 @@ describe('shared timer scramble-source select', () => {
     const popup = document.body.querySelector<HTMLElement>('.timer-scramble-source-popup');
     const options = [...document.body.querySelectorAll<HTMLButtonElement>('.timer-scramble-source-option')];
     expect(popup?.hasAttribute('data-no-timer')).toBe(true);
-    expect(options.map((option) => option.textContent)).toEqual(['WCA real', 'Random state', 'Manual input']);
+    expect(options.map((option) => option.textContent)).toEqual(['Past WCA scrambles', 'Random state', 'Custom scrambles']);
     expect(options[0]?.getAttribute('aria-selected')).toBe('true');
 
     act(() => options[1]?.click());
@@ -156,7 +157,7 @@ describe('shared timer scramble-source select', () => {
     expect(onChange).not.toHaveBeenCalled();
     act(() => trigger?.click());
     const options = [...document.body.querySelectorAll<HTMLButtonElement>('.timer-scramble-source-option')];
-    expect(options.map((option) => option.textContent)).toEqual(['Practice random moves', 'Manual input']);
+    expect(options.map((option) => option.textContent)).toEqual(['Practice random moves', 'Custom scrambles']);
     expect(options[0]?.getAttribute('aria-selected')).toBe('true');
     act(() => options[1]?.click());
     expect(onChange).toHaveBeenCalledExactlyOnceWith('manual');
@@ -171,11 +172,11 @@ describe('shared timer scramble-source select', () => {
         value: 'wca',
       }));
     });
-    expect(trigger?.textContent).toContain('Real');
+    expect(trigger?.textContent).toContain('WCA');
     expect(onChange).not.toHaveBeenCalled();
     act(() => trigger?.click());
     const restored = [...document.body.querySelectorAll<HTMLButtonElement>('.timer-scramble-source-option')];
-    expect(restored.map((option) => option.textContent)).toEqual(['WCA real', 'Random state', 'Manual input']);
+    expect(restored.map((option) => option.textContent)).toEqual(['Past WCA scrambles', 'Random state', 'Custom scrambles']);
     act(() => restored[0]?.click());
     expect(onChange).toHaveBeenCalledExactlyOnceWith('wca');
   });
@@ -406,7 +407,7 @@ describe('shared timer scramble-source select', () => {
     expect(trigger.textContent).toBe('Cross');
     act(() => trigger.click());
     const options = [...document.body.querySelectorAll<HTMLButtonElement>('[role="option"]')];
-    expect(options.map((item) => item.textContent)).toEqual(['WCA real', 'Random state', 'Manual input', 'CFOP']);
+    expect(options.map((item) => item.textContent)).toEqual(['Past WCA scrambles', 'Random state', 'Custom scrambles', 'CFOP']);
     expect(options.map((item) => item.getAttribute('aria-selected'))).toEqual(['false', 'false', 'false', 'true']);
     expect(document.body.style.overflow).toBe('hidden');
     act(() => options[3].click());
@@ -436,7 +437,7 @@ describe('shared timer scramble-source select', () => {
       act(() => parent.click());
       expect([...document.body.querySelectorAll<HTMLButtonElement>('.timer-scramble-source-secondary [role="option"]')].map(item => item.textContent)).toEqual(group.events);
       expect(document.activeElement?.textContent).toBe(group.events[0]);
-      expect(document.body.querySelector('.timer-scramble-source-options')?.textContent).toContain('WCA real');
+      expect(document.body.querySelector('.timer-scramble-source-options')?.textContent).toContain('Past WCA scrambles');
       act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
       expect(document.body.querySelector('.timer-scramble-source-popup')).not.toBeNull();
     }

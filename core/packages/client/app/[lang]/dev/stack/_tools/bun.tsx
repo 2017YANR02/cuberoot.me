@@ -1,3 +1,4 @@
+import { T } from '@/i18n/tr';
 import type { StackTool } from '../_lib/stack_tool_types';
 import { k, v, s, n, f, p, c, t } from '../_lib/stack_tool_types';
 
@@ -102,7 +103,7 @@ export const BUN: StackTool = {
     { icon: '⚠', zh: { title: <>但: Vite + Vitest 在这套场景已够好</>, desc: <>cuberoot 是 24 页 SPA + worker + WASM 的客户端项目。Vite 8 的 dev / build / plugin / Rolldown + Vitest 4 的 worker test fixture 用着没毛病。换 Bun 是<strong>侧移</strong>, 不是升级。</> }, en: { title: <>But: Vite + Vitest already fits</>, desc: <>cuberoot is a 24-page SPA + workers + WASM client. Vite 8's dev / build / plugin / Rolldown plus Vitest 4's worker fixtures work fine. Switching to Bun is a <strong>lateral move</strong>, not an upgrade.</> }, code: <>{c('// current: works')}{'\n'}{c('// proposed: also works')}{'\n'}{c('// delta: ~0 dev time saved')}</> },
   ],
   adopters: [
-    { name: '不在 cuberoot.me', highlight: true, zhNote: '未使用 — 当前栈是 Node 22 + pnpm 10 + Vite 8 + Vitest', enNote: 'Not in use — current stack is Node 22 + pnpm 10 + Vite 8 + Vitest' },
+    { name: <T zh="不在 cuberoot.me" en="CubeRoot (not in use)" />, highlight: true, zhNote: '未使用 — 当前栈是 Node 22 + pnpm 10 + Vite 8 + Vitest', enNote: 'Not in use — current stack is Node 22 + pnpm 10 + Vite 8 + Vitest' },
     { name: 'Hono', href: 'https://hono.dev', highlight: true, zhNote: 'cross-runtime web 框架, 在 Bun 上跑得最快', enNote: 'Cross-runtime web framework, fastest when hosted on Bun' },
     { name: 'Elysia', href: 'https://elysiajs.com', highlight: true, zhNote: 'Bun 钦定的端到端类型 web 框架', enNote: 'Bun-native end-to-end-typed web framework' },
     { name: 'Cloudflare Workers', href: 'https://workers.cloudflare.com', zhNote: 'runtime 选项之一 (除 V8 isolate 外)', enNote: 'Available as a runtime option alongside V8 isolates' },
@@ -110,8 +111,8 @@ export const BUN: StackTool = {
     { name: 'tldraw', href: 'https://tldraw.com', zhNote: 'dev 流程脚本切到 Bun', enNote: 'Some dev-process scripts run on Bun' },
     { name: 'Excalidraw', href: 'https://excalidraw.com', zhNote: 'CI / 内部工具脚本用 Bun', enNote: 'CI / internal tool scripts use Bun' },
     { name: 'Marc Lou indie SaaS', zhNote: '独立开发者一代 startup 把 Bun 当默认', enNote: 'Solo-dev SaaS startups default to Bun' },
-    { name: 'Anthropic (内部脚本)', href: 'https://www.anthropic.com', zhNote: '部分内部工具脚本跑 Bun', enNote: 'Some internal tooling scripts run on Bun' },
-    { name: 'Sentry (CLI 子集)', href: 'https://sentry.io', zhNote: '部分 CLI / dev 工具走 Bun', enNote: 'A subset of CLI / dev tooling runs on Bun' },
+    { name: <T zh="Anthropic (内部脚本)" en="Anthropic (internal scripts)" />, href: 'https://www.anthropic.com', zhNote: '部分内部工具脚本跑 Bun', enNote: 'Some internal tooling scripts run on Bun' },
+    { name: <T zh="Sentry (CLI 子集)" en="Sentry (CLI tools)" />, href: 'https://sentry.io', zhNote: '部分 CLI / dev 工具走 Bun', enNote: 'A subset of CLI / dev tooling runs on Bun' },
   ],
   outlook: [
     { tag: <>HOT 2026</>, hot: true, big: true, zh: { title: <>新建项目的默认是不是要切 Bun</>, body: <><p>2025-2026 这一两年内, "新建一个 TS API / 全栈项目, 你 npm init 还是 bun init?" 这个问题的答案明显从 npm 倒向 bun。冷启动 + 内置 TS + 内置 test + 装得快, 几条加起来确实让 day-1 体验比 Node 链好。</p><p>但<strong>这个论断对存量项目不成立</strong>。Node + pnpm 的 monorepo 治理 + native module 兼容 + pm2 工业级部署, 老项目把这些换成 Bun 是侧移, 不是升级。cuberoot 属于后者, 所以这页是 flag 不是 todo。</p></> }, en: { title: <>Are new projects defaulting to Bun</>, body: <><p>Over 2025-2026 the answer to "new TS API / full-stack project — do I npm init or bun init?" tilts visibly from npm to bun. Cold start + built-in TS + built-in test + fast install genuinely make day-1 DX better than the Node chain.</p><p><strong>That conclusion doesn't transfer to existing projects.</strong> Node + pnpm monorepo governance + native module compat + industrial pm2 deploys make a swap to Bun a lateral move, not an upgrade. cuberoot is in this camp, which is why the page is a flag, not a todo.</p></> } },

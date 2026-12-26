@@ -3,10 +3,9 @@
 import DevTopbar from '../../_shared/DevTopbar';
 import { useState } from 'react';
 import Link from '@/components/AppLink';
-import { useTranslation } from 'react-i18next';
+import { trFor, useLang } from '@/i18n/tr';
 import { LangCtx, L, type Lang } from '../../_lib/Lang';
 import './webcodecs.css';
-import { tr } from '@/i18n/tr';
 
 
 interface PipeNode { sym: string; name: { zh: string; en: string }; detail: { zh: string; en: string } }
@@ -53,9 +52,8 @@ function Pipe({ nodes, lang }: { nodes: PipeNode[]; lang: Lang }) {
 }
 
 export default function WebCodecsPage() {
-  const { i18n } = useTranslation();
-  const zhPref = i18n.language.startsWith('zh');
-  const lang: Lang = zhPref ? 'zh' : 'en';
+  const lang = useLang();
+  const tr = trFor(lang);
 
   // 选中一帧 → 高亮它依赖的解码区间 (回溯到最近的 I 帧)
   const [sel, setSel] = useState(11);
@@ -126,7 +124,7 @@ mp4File.onReady = (info) => {
     codec: v.codec,           // "avc1.640033" / "hvc1.1.6.L150" ...
     codedWidth: v.video.width,
     codedHeight: v.video.height,
-    description,              // SPS/PPS, 从 avcC / hvcC box 抠出来
+    description,              // ${tr({ zh: '从 avcC 或 hvcC 提取的解码器配置', en: 'Decoder configuration from the avcC or hvcC box' })}
   });
 };`}</code></pre>
             <p className="wc-cap"><L zh={<><code>description</code> 是 codec 的「使用说明书」(序列参数集 SPS / 图像参数集 PPS),藏在 mp4 的 <code>avcC</code> / <code>hvcC</code> box 里,不给解码器它就无从下手。</>} en={<><code>description</code> is the codec's "instruction sheet" (the SPS / PPS parameter sets), buried in the mp4's <code>avcC</code> / <code>hvcC</code> box. Without it the decoder has nothing to work from.</>} /></p>
@@ -216,14 +214,14 @@ mp4File.onReady = (info) => {
             <pre className="wc-code"><code>{`encoder.configure({ codec: 'avc1.640033', width: W, height: H, bitrate, framerate: fps });
 
 for (let f = 0; f < totalFrames; f++) {
-  draw(canvas, f);                              // 第 f 帧, 与时钟无关
+  draw(canvas, f);                              // ${tr({ zh: '第 f 帧, 与时钟无关', en: 'Draw frame f independently of the clock' })}
   const vf = new VideoFrame(canvas, {
-    timestamp: f * frameDur,                    // 自己排时间戳 → 帧率确定
+    timestamp: f * frameDur,                    // ${tr({ zh: '自己排时间戳 → 帧率确定', en: 'Set timestamps for a constant frame rate' })}
     duration: frameDur,
   });
   encoder.encode(vf, { keyFrame: f % (fps * 2) === 0 });
   vf.close();
-  while (encoder.encodeQueueSize > 4) await tick();  // 背压, 防显存堆爆
+  while (encoder.encodeQueueSize > 4) await tick();  // ${tr({ zh: '背压, 防显存堆爆', en: 'Limit the queue to cap memory use' })}
 }
 await encoder.flush();`}</code></pre>
             <p className="wc-cap"><L zh={<>关键差别就在 <code>timestamp: f × frameDur</code> —— 帧号自己决定时间,不读墙上时钟。<code>encodeQueueSize</code> 背压则保证慢机器不会一次性把几百帧全堆进显存。封装交给 <code>mp4-muxer</code>(<code>fastStart</code> 把 moov 放文件头,边下边播)。</>} en={<>The whole trick is <code>timestamp: f × frameDur</code> — the frame index decides the time, not a wall clock. The <code>encodeQueueSize</code> backpressure keeps a slow machine from piling hundreds of frames into GPU memory at once. Muxing is left to <code>mp4-muxer</code> (<code>fastStart</code> puts the moov atom up front for progressive playback).</>} /></p>

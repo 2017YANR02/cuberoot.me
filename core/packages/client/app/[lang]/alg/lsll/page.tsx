@@ -181,7 +181,7 @@ export default function LsllHubPage() {
       {result && !result.ok && (
         <div className="lsll-locate-error">
           {result.reason === 'bad-token' && <T zh={<>无法解析:{result.detail}(只支持 U R F D L B 面转)</>} en={<>Cannot parse: {result.detail} (face turns U R F D L B only)</>} />}
-          {result.reason === 'not-lsll' && <T zh={<>不是 LSLL 状态,以下块未还原:{result.detail}(需十字 + 前三槽完成,FR 为最后槽)</>} en={<>Not an LSLL state — broken pieces: {result.detail} (cross + first three slots must be solved, FR is the last slot)</>} />}
+          {result.reason === 'not-lsll' && <T zh={<>不是 LSLL 状态,以下块未还原:{result.detail}(需十字 + 前三槽完成,FR 为最后槽)</>} en={<>This isn&apos;t an LSLL case. Unsolved pieces include {result.detail}. Solve the cross and the other three slots, leaving FR for last.</>} />}
           {result.reason === 'empty' && <T zh="请输入打乱" en="Enter a scramble" />}
         </div>
       )}

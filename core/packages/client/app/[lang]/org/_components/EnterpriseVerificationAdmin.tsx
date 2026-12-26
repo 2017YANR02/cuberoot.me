@@ -65,7 +65,7 @@ function AdminContent() {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const value = (name: string) => String(data.get(name) ?? '').trim();
-    void run(async () => { await saveEnterpriseBankSettings({ enabled, accountName: value('accountName'), bankName: value('bankName'), accountNumber: value('accountNumber'), refundNotice: value('refundNotice') }); await loadSettings(); }, enabled ? t('已保存并开放认证。进入「我的企业」，选择企业后即可提交认证资料。', 'Saved and opened verification. Select your enterprise under My enterprises to submit its documents.') : t('收款设置已保存，新申请保持关闭。已有申请仍使用原收款信息，请继续处理到账及退款。', 'Settings saved. New applications are closed. Continue processing receipts and refunds for existing applications using their original receiving details.'));
+    void run(async () => { await saveEnterpriseBankSettings({ enabled, accountName: value('accountName'), bankName: value('bankName'), accountNumber: value('accountNumber'), refundNotice: value('refundNotice') }); await loadSettings(); }, enabled ? t('已保存并开放认证。进入「我的机构」，选择机构后即可提交认证资料。', 'Verification is now available. Select an organization under My organizations to submit its documents.') : t('收款设置已保存，新申请保持关闭。已有申请仍使用原收款信息，请继续处理到账及退款。', 'Settings saved. New applications are closed. Continue processing receipts and refunds for existing applications using their original receiving details.'));
   }
   return <>
     <h3>{t('先完成平台准备，再接受企业申请', 'Prepare the platform before accepting applications')}</h3>

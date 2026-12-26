@@ -900,9 +900,9 @@ describe('installed App GAN lifecycle integration', () => {
     await clickText('[role="menuitem"]', 'PLL');
     await settle();
     expect((memory.data as TimerStoreData).settings.event).toBe('pll');
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Question source"]')!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Scramble source"]')!.click());
     if (method === 'Recall') {
-      await clickText('[role="option"]', 'Manual input');
+      await clickText('[role="option"]', 'Custom scrambles');
       await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Practice method"]')!.click());
       await clickText('[role="option"]', 'Recall');
     } else {

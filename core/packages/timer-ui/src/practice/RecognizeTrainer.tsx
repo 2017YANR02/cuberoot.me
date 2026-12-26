@@ -308,7 +308,10 @@ export default function RecognizeTrainer({
             <button type="button" className="btn-secondary" onClick={() => setScopeDraft([])}>
               {tr({ zh: '清空', en: 'Clear' })}
             </button>
-            <span role="status">{tr({ zh: `已选 ${scopeDraft.length} 个方向`, en: `${scopeDraft.length} orientations selected` })}</span>
+            <span role="status">{tr({
+              zh: `已选 ${scopeDraft.length} 个方向`,
+              en: scopeDraft.length === 1 ? '1 orientation selected' : `${scopeDraft.length} orientations selected`,
+            })}</span>
           </div>
           <div className={styles.scopeGroups}>
             {recog.buttons().map(({ value: name, label }) => {

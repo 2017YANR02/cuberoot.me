@@ -23,7 +23,7 @@ const best_potential_fmc_mean: AboutEntry = {
     },
     { value: '100', labelZh: '榜单深度', labelEn: 'Rows returned', hintZh: '按 mean 升序取前 100 个 round', hintEn: 'Top 100 rounds by mean ascending'
     },
-    { value: '整数', labelZh: '步数为整数', labelEn: 'Integer values', hintZh: 'WCA dump 里 `333fm` 步数直接存,不像计时项 ×100', hintEn: 'FMC values stored as integer moves, no ×100 like timed events'
+    { value: { zh: '整数', en: 'Whole numbers' }, labelZh: '步数为整数', labelEn: 'Integer values', hintZh: 'WCA dump 里 `333fm` 步数直接存,不像计时项 ×100', hintEn: 'FMC values stored as integer moves, no ×100 like timed events'
     },
   ],
   sourceZh: [
@@ -237,11 +237,11 @@ const most_frequent_results: AboutEntry = {
   ],
   stats: [
     { value: '`> 0`', labelZh: '只算成功', labelEn: 'Successful only', hintZh: 'DNF (-1)、DNS (-2)、未提交 (0) 全跳', hintEn: 'DNF (-1), DNS (-2), unattempted (0) all skipped' },
-    { value: '21 项目', labelZh: '逐项目分桶', labelEn: 'Per-event buckets', hintZh: '不同项目厘秒分布完全不同,不混着排', hintEn: 'Different events have wildly different distributions; not pooled'
+    { value: { zh: '21 项目', en: '21 events' }, labelZh: '逐项目分桶', labelEn: 'Per-event buckets', hintZh: '不同项目厘秒分布完全不同,不混着排', hintEn: 'Different events have wildly different distributions; not pooled'
     },
     { value: 'top 10', labelZh: '榜单深度', labelEn: 'Rows per event', hintZh: '每个项目取最热门 10 个具体值', hintEn: 'Per event: the 10 most-frequent exact values'
     },
-    { value: '~M 级', labelZh: '总 attempt 量', labelEn: 'Total attempts', hintZh: 'WCA 历史所有 attempt — 数千万级', hintEn: 'Tens of millions of attempts across WCA history'
+    { value: { zh: '~M 级', en: 'Millions' }, labelZh: '总 attempt 量', labelEn: 'Total attempts', hintZh: 'WCA 历史所有 attempt — 数千万级', hintEn: 'Tens of millions of attempts across WCA history'
     },
   ],
   sourceZh: [
@@ -441,7 +441,7 @@ const smallest_diff_between_single_and_average: AboutEntry = {
     },
     { value: 'top 10', labelZh: '榜单深度', labelEn: 'Rows per event', hintZh: '按 diff 升序取前 10', hintEn: 'Top 10 by diff ascending'
     },
-    { value: '剔除 333fm', labelZh: '`333fm` 不入榜', labelEn: '`333fm` excluded', hintZh: 'FMC 整数步数,diff = 0 太常见无意义', hintEn: 'FMC integer moves — `diff = 0` is trivial and noisy'
+    { value: { zh: '剔除 333fm', en: 'FMC excluded' }, labelZh: '`333fm` 不入榜', labelEn: '`333fm` excluded', hintZh: 'FMC 整数步数,diff = 0 太常见无意义', hintEn: 'FMC integer moves — `diff = 0` is trivial and noisy'
     },
     { value: 'tiebreak', labelZh: '三键排序', labelEn: 'Three-key sort', hintZh: 'diff → avg → single,确保稳定输出', hintEn: 'diff → avg → single, deterministic ordering'
     },
@@ -553,12 +553,12 @@ const yearly_rankings: AboutEntry = {
     'This is the quickest window into "who is dominant this year": who is breaking out, who just dropped sub-X, which events are seeing record clusters. Different from `wr_current` (all-time WR) — this filter is strictly **results that happened in 2026 itself**.',
   ],
   stats: [
-    { value: '当年', labelZh: '时间窗', labelEn: 'Time window', hintZh: '`YEAR(start_date) = YEAR(CURDATE())`', hintEn: '`YEAR(start_date) = YEAR(CURDATE())`'
+    { value: { zh: '当年', en: 'Current year' }, labelZh: '时间窗', labelEn: 'Time window', hintZh: '`YEAR(start_date) = YEAR(CURDATE())`', hintEn: '`YEAR(start_date) = YEAR(CURDATE())`'
     },
     { value: '21 × 2', labelZh: '面板数', labelEn: 'Panels', hintZh: '21 项目,每项目 Single + Average', hintEn: '21 events, Single + Average each'
     },
     { value: 'top 10', labelZh: '每榜深度', labelEn: 'Per panel', hintZh: '每榜 top 10', hintEn: 'Top 10 per panel' },
-    { value: '人去重', labelZh: '每人取最佳', labelEn: 'Best per person', hintZh: '同一人多条只留最快那条', hintEn: 'Same solver, multiple rows → only the fastest is kept'
+    { value: { zh: '人去重', en: 'One per competitor' }, labelZh: '每人取最佳', labelEn: 'Best per person', hintZh: '同一人多条只留最快那条', hintEn: 'Same solver, multiple rows → only the fastest is kept'
     },
   ],
   sourceZh: [

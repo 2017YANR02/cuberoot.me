@@ -1,5 +1,6 @@
 'use client';
 
+import { T } from '@/i18n/tr';
 import DevTopbar from '../../_shared/DevTopbar';
 import LanguageMark from '../_intro/LanguageMark';
 
@@ -32,7 +33,7 @@ const HISTORY: HistoryItem[] = [
     en: { title: <>First public release — PHP Tools 1.0</>, desc: <>June 8: Lerdorf posts the source to <code>comp.infosystems.www.authoring.cgi</code>. The feature set is tiny — form variables, a guestbook, SQL embedded in HTML. <em>This is the day PHP officially exists; June 8 is the language's birthday</em>.</> },
   },
   {
-    year: <>1997<small>年夏</small></>, highlight: true,
+    year: <T zh={<>1997<small>年夏</small></>} en={<><small>Summer </small>1997</>} />, highlight: true,
     zh: { title: <>Zeev Suraski + Andi Gutmans 重写解析器 → PHP 3</>, desc: <>两位以色列理工 (Technion) 学生为了一个电商作业, 觉得 PHP/FI 2 的解析器没法扩展, <strong>从零重写</strong>。Lerdorf 同意把他们的版本作为 PHP 3 正式发布。<strong>"PHP" 的含义从此改为递归缩写 <code>PHP: Hypertext Preprocessor</code></strong>。</> },
     en: { title: <>Zeev Suraski + Andi Gutmans rewrite the parser → PHP 3</>, desc: <>Two Technion (Israeli Institute of Technology) students, working on an e-commerce class project, decide PHP/FI 2's parser is unextensible and <strong>rewrite it from scratch</strong>. Lerdorf agrees to ship their rewrite as PHP 3. From this point on <strong>"PHP" is officially a recursive acronym: <code>PHP: Hypertext Preprocessor</code></strong>.</> },
   },

@@ -15,6 +15,7 @@ import PuzzleSolverPage, {
 } from './_components/PuzzleSolverPage';
 
 const SUPERFLOPPY_TOKEN_RE = /^([RLUD]['2]?)$/;
+const SUPERFLOPPY_NOTE = "R R2 R' L L2 L' U U2 U' D D2 D'";
 
 const SPEC: SolverSpec<ReturnType<typeof solveSuperFloppy>> = {
   event: 'sfl',
@@ -24,15 +25,15 @@ const SPEC: SolverSpec<ReturnType<typeof solveSuperFloppy>> = {
   invocation: { async: false, solve: solveSuperFloppy },
   prewarm: () => { solveSuperFloppy(''); },
   leadText: {
-    zh: '超级133 在线求解:任意打乱的整解最优解(全空间 3,041,280 态精确表,上帝之数 13)。记号 R R2 R’ L L2 L’ U U2 U’ D D2 D’,与 cstimer 一致。',
-    en: "Super Floppy online solver: the exact optimal solution for any scramble (full-space table over 3,041,280 states; God's number is 13). Notation R R2 R’ L L2 L’ U U2 U’ D D2 D’, matching cstimer.",
+    zh: `超级133 在线求解:任意打乱的整解最优解(全空间 3,041,280 态精确表,上帝之数 13)。记号 ${SUPERFLOPPY_NOTE},与 cstimer 一致。`,
+    en: `Super Floppy online solver: the exact optimal solution for any scramble (full-space table over 3,041,280 states; God's number is 13). Notation ${SUPERFLOPPY_NOTE}, matching cstimer.`,
   },
   placeholder: {
     zh: '每行一条打乱,如 R U2 L D R2',
     en: 'one scramble per line, e.g. R U2 L D R2',
   },
   solvingText: { zh: '求解中…', en: 'Solving…' },
-  errorNotationText: { zh: '打乱记号无法识别(应为 R R2 R’ L L2 L’ U U2 U’ D D2 D’)', en: 'Unrecognized notation (expected R R2 R’ L L2 L’ U U2 U’ D D2 D’)' },
+  errorNotationText: { zh: `打乱记号无法识别(应为 ${SUPERFLOPPY_NOTE})`, en: `Unrecognized notation (expected ${SUPERFLOPPY_NOTE})` },
   metricLabel: METRIC_FIXED_OPTIMAL,
   badge: badgeGodsNumber(SUPERFLOPPY_GODS_NUMBER),
   caveatTitle: CAVEAT_TITLE_OPTIMAL,

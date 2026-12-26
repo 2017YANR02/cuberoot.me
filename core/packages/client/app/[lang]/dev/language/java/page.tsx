@@ -1,5 +1,6 @@
 'use client';
 
+import { T } from '@/i18n/tr';
 import DevTopbar from '../../_shared/DevTopbar';
 import LanguageMark from '../_intro/LanguageMark';
 
@@ -852,8 +853,8 @@ export default function JavaIntroPage() {
                     ts: <><code>T?</code> / <code>T</code></>,
                     sw: <L zh={<>无 — 用 zero value / <code>error</code></>} en={<>None — zero values + <code>error</code></>} /> },
                   { k: <L zh="数据类" en="Value type" />,
-                    js: <><code>record</code> 2020 起</>,
-                    ts: <><code>data class</code> 2016 起</>,
+                    js: <><code>record</code> <T zh="2020 起" en="since 2020" /></>,
+                    ts: <><code>data class</code> <T zh="2016 起" en="since 2016" /></>,
                     sw: <><code>struct</code></> },
                   { k: <L zh="并发模型" en="Concurrency" />,
                     js: <L zh={<><strong>Virtual threads</strong> 21+ M:N</>} en={<><strong>Virtual threads</strong> 21+ M:N</>} />,
@@ -861,7 +862,7 @@ export default function JavaIntroPage() {
                     sw: <L zh="goroutine + channel，M:N" en="goroutines + channels, M:N" /> },
                   { k: <L zh="模式匹配" en="Pattern matching" />,
                     js: <L zh={<><code>switch</code> 模式，17+</>} en={<>Switch patterns, 17+</>} />,
-                    ts: <><code>when</code> sealed 穷尽</>,
+                    ts: <><code>when</code> <T zh="sealed 穷尽" en="is exhaustive for sealed types" /></>,
                     sw: <L zh={<><code>switch</code> 简单形态</>} en={<><code>switch</code> simple form</>} /> },
                   { k: <L zh="泛型" en="Generics" />,
                     js: <L zh="类型擦除 (兼容代价)" en="Type erasure (compat trade-off)" />,

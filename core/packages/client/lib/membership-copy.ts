@@ -11,3 +11,11 @@ export const MEMBERSHIP_COPY = {
   subscribe: { zh: '立即开通', en: 'Subscribe now' },
   buy: { zh: '立即购买', en: 'Buy now' },
 } as const;
+
+export function proExpiryCopy(daysLeft: number | null, date?: string) {
+  const days = Math.max(0, daysLeft ?? 0);
+  return {
+    zh: `Pro 还有 ${days} 天到期${date ? `（${date}）` : ''}`,
+    en: `Your Pro access expires in ${days} ${days === 1 ? 'day' : 'days'}${date ? ` (${date})` : ''}`,
+  };
+}

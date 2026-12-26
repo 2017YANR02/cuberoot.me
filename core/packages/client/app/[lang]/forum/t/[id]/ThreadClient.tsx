@@ -421,7 +421,7 @@ export default function ThreadClient() {
             <div className="forum-thread-headmeta">
               {!editingTitle && !data.posts.some(post => post.postNo === 1) && <ForumAiNotice declared={data.thread.aiGenerated} detected={data.thread.aiDetected} />}
               <span>
-                {formatCount(data.thread.viewCount, lang)}{tr({ zh: ' 次查看', en: ' views' })}
+                {formatCount(data.thread.viewCount, lang)}{tr({ zh: ' 次查看', en: data.thread.viewCount === 1 ? ' view' : ' views' })}
               </span>
               <span className="forum-composer-spacer" />
               {(isAdmin || (isOwner && !locked)) && !editingTitle && (

@@ -97,7 +97,7 @@ export default function DoubleZbllAbout() {
 
     <section className="dz-about-prose">
       <h2>{t('第一步：相同的状态只留一次', 'Step 1: keep each distinct state once')}</h2>
-      <p>{t('每个单层 case 的前、后各有 4 种 U 层调整：不转、U、U2、U′，因此先列出 4 × 4 = 16 种。顶底独立组合，就有 16 × 16 = 256 种。这里不是只给顶、底各加一次 AUF 的 16 种。', 'Each layer has four U-layer adjustments before its setup and four after: no turn, U, U2 and U′. That gives 16 variants per layer and 256 per pair. This includes both pre- and post-adjustments, not just one AUF on each layer.')}</p>
+      <p>{t('每个单层 case 的前、后各有 4 种 U 层调整：不转、U、U2、U\'，因此先列出 4 × 4 = 16 种。顶底独立组合，就有 16 × 16 = 256 种。这里不是只给顶、底各加一次 AUF 的 16 种。', 'Each layer has four U-layer adjustments before its setup and four after: no turn, U, U2 and U\'. That gives 16 variants per layer and 256 per pair. This includes both pre- and post-adjustments, not just one AUF on each layer.')}</p>
       <p>{t('但对称 case 会重复。472 个 ZBLL 中，464 个各有 16 个不同状态，8 个 H 组 case 各有 8 个，共 7,488 个。21 个 PLL 额外提供 284 个，因此包含 PLL 时共 7,772 个单层状态。', 'Symmetric cases produce duplicates. Among the 472 ZBLL cases, 464 have 16 distinct variants and eight H cases have eight, giving 7,488 states. The 21 PLL cases add 284 states, for 7,772 single-layer states including PLL.')}</p>
       <div className="dz-about-equation" data-site-surface="panel"><code>464 × 16 + 8 × 8 = 7,488</code><code>16 × 16 + 2 × 8 + 3 × 4 = 284</code><code>7,488 + 284 = 7,772</code></div>
       <p className="dz-about-muted">{t('PLL 中 E、Z 各有 8 个变体，H、Na、Nb 各有 4 个，其余各有 16 个。不包含已还原的单层状态。', 'PLL E and Z each have eight variants; H, Na and Nb each have four; the remaining cases each have 16. The solved single-layer state is excluded.')}</p>
@@ -112,11 +112,11 @@ export default function DoubleZbllAbout() {
             {rotations.map((r, i) => <option key={i} value={i}>{r || t('原方向', 'Original orientation')}</option>)}
           </select>
         </label>
-        <div className="dz-about-turns"><code>U R2 F′</code><RotateCw size={22} aria-hidden /><code>{examples[rotation].replaceAll("'", '′')}</code></div>
+        <div className="dz-about-turns"><code>{examples[0]}</code><RotateCw size={22} aria-hidden /><code>{examples[rotation]}</code></div>
         <p>{t('这是三步记号转换示例，不是一条完整的双底解法。变换后仍是三步；翻转时 U 和 D 也会互换。', 'This is a three-move relabeling example, not a complete double ZBLL solution. It remains three moves long; a flip also exchanges U and D.')}</p>
       </div>
       <h3>{t('为什么最优性不变？', 'Why does optimality survive?')}</h3>
-      <p>{t('HTM 中，U、U′、U2 等 18 种面转都各算一步。这些对称变换把每种面转一一对应到另一种面转，不增减步数。如果转换后还有更短解，把它反向转换就能得到原状态的更短解，与原解最优矛盾。因此两者最短步数相等。', 'HTM counts each of the 18 face turns, including half turns, as one move. Each symmetry maps those turns bijectively onto themselves, preserving length. A shorter solution to the transformed state would transform back to a shorter solution to the original, contradicting its optimality.')}</p>
+      <p>{t('HTM 中，U、U\'、U2 等 18 种面转都各算一步。这些对称变换把每种面转一一对应到另一种面转，不增减步数。如果转换后还有更短解，把它反向转换就能得到原状态的更短解，与原解最优矛盾。因此两者最短步数相等。', 'HTM counts each of the 18 face turns, including half turns, as one move. Each symmetry maps those turns bijectively onto themselves, preserving length. A shorter solution to the transformed state would transform back to a shorter solution to the original, contradicting its optimality.')}</p>
       <p className="dz-about-muted">{t('这里使用的是状态的旋转共轭和面转重命名，不是在打乱两端额外加几个免费转动。任意 AUF 也不能免费省略，仍须求解它对应的准确状态。', 'This uses rotational conjugation and face relabeling, not extra free turns at the ends of a scramble. An arbitrary AUF cannot be discarded for free: its exact resulting state still has to be solved.')}</p>
     </section>
 
@@ -137,9 +137,9 @@ export default function DoubleZbllAbout() {
       <p className="dz-about-muted">{t('每个状态保留了一个 HTM 最优解，并没有枚举该状态的全部 HTM 最优解。因此 QTM 和转动面数量是在已保存的候选中选优，不宣称全局 QTM 最优。所有原始结果保留。', 'One HTM-optimal solution was retained per state; not every HTM-optimal solution of that state was enumerated. QTM and distinct-face tie-breaking therefore choose among the saved candidates, without claiming global QTM optimality. All original results are retained.')}</p>
       <p>{t('出题时再比较 y 轴转体、z2 翻转及它们的组合，共八种方向，复用 Timer 求解器的朝向评分：先让 R＋L 最多，同分时让 F−B 最大，再让 R−L 最大。U、D 不参与评分，半转计一次，完全同分保留先出现的方向。只改变面转记号，HTM、QTM 和不同转动面数量都不变，最终公式不需要额外做转体。', 'When a case is drawn, eight orientations are compared using y rotations, a z2 flip and their combinations. The same ranking as the Timer solver maximizes R+L, then F−B, then R−L. U and D are neutral, half turns count once, and exact ties keep the first orientation. Relabeling preserves HTM, QTM and the number of distinct faces; the final scramble requires no extra cube rotations.')}</p>
       <div className="dz-about-equation" data-site-surface="panel">
-        <code>F U F′</code>
+        <code>F U F&apos;</code>
         <ArrowDown size={18} aria-hidden />
-        <code>R U R′</code>
+        <code>R U R&apos;</code>
         <span>{t('转动记号示例：步数不变，把 F 换成 R', 'Face relabeling example: replace F with R without changing the move count')}</span>
       </div>
       <p>{t('z2 会交换顶底，训练图示和 case 标记会同步交换，智能魔方也按变换后的打乱识别目标状态。这不会额外减少需要求解的状态数量：z2 和前面的 x2 只是同一组八种对称的不同写法。', 'A z2 flip exchanges the top and bottom, so case labels and diagrams swap accordingly. Smart-cube training uses the transformed scramble as its target. This does not further reduce the number of states to solve: z2 and the x2 notation above describe the same eight-element symmetry group.')}</p>

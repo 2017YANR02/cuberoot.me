@@ -1,18 +1,16 @@
 import type { Metadata } from 'next';
 import { metadataFromEntry } from '@/lib/page-meta';
+import en from '@/i18n/en.json';
+import zh from '@/i18n/zh.json';
 
-// Alternative-solution list for one reconstruction.
-// The recon id is in the URL but this route prebuilds no params, and the page
-// itself is noindex anyway (it lists user submissions for a single solve) — a generic, honest title beats inheriting "Reconstructions"
-// from /recon, which is a different page.
 export async function generateMetadata({ params }: {
   params: Promise<{ lang: string }>;
 }): Promise<Metadata> {
   const { lang } = await params;
   return metadataFromEntry(
     {
-      title: { zh: '替代解', en: 'Alternative Solutions' },
-      description: { zh: '同一个打乱的其它解法:不同方法、不同路线的复盘对照。', en: 'Other solutions to the same scramble — the same solve reconstructed with different methods and routes.' },
+      title: { zh: zh.recon.addAlternative, en: en.recon.addAlternative },
+      description: { zh: '为这个打乱添加你自己的解法。', en: 'Add your own solution to this scramble.' },
     },
     lang,
   );

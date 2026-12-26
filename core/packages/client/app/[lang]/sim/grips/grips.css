@@ -54,6 +54,13 @@
 .grip-atlas-groups .grip-atlas-button, .grip-atlas-controls .grip-atlas-button { font-size: .875rem; }
 .grip-atlas-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: .35rem; margin-top: .85rem; }
 .grip-atlas-grid .grip-atlas-button { font-weight: 600; }
+/* Keep the last column of turns clear of the pet, using the outer gutter
+   once the viewport is wider than the atlas. */
+@media (min-width: 900px) {
+  body:has(.clawd-deskpet-hit, .deskpet-compact) .grip-atlas-layout {
+    padding-inline-end: clamp(0px, 46rem - 50vw, 8.5rem);
+  }
+}
 @media (max-width: 730px) {
   .grip-atlas-layout { grid-template-columns: minmax(0, 1fr); }
   .grip-atlas-canvas { height: clamp(12rem, 32svh, 20rem); }

@@ -1,3 +1,4 @@
+import { T } from '@/i18n/tr';
 import type { StackTool } from '../_lib/stack_tool_types';
 import { k, v, s, n, f, p, c, t } from '../_lib/stack_tool_types';
 
@@ -107,7 +108,7 @@ export const HONO: StackTool = {
     { name: 'cdnjs', href: 'https://cdnjs.com', zhNote: '内部 API 切到 Hono', enNote: 'Internal APIs moved to Hono' },
     { name: 'Apollo Router', href: 'https://www.apollographql.com', zhNote: '部分边缘路由走 Hono', enNote: 'Some edge routes run on Hono' },
     { name: 'Vercel Edge functions', href: 'https://vercel.com', zhNote: '官方文档 edge 示例之一', enNote: 'One of the official edge samples' },
-    { name: 'Discord 内部 API', zhNote: '社区报告若干内部 API 已迁', enNote: 'Community reports of internal API migrations' },
+    { name: <T zh="Discord 内部 API" en="Discord internal APIs" />, zhNote: '社区报告若干内部 API 已迁', enNote: 'Community reports of internal API migrations' },
     { name: 'Drizzle ORM docs', href: 'https://orm.drizzle.team', zhNote: '官方 starter 模板用 Hono', enNote: 'Starter template ships with Hono' },
     { name: 'Bun examples', href: 'https://bun.sh', zhNote: 'Bun 文档 server 示例走 Hono', enNote: 'Bun docs server examples use Hono' },
     { name: 'cuberoot.me', highlight: true, zhNote: '本站后端 22 个端点全部 Hono 4', enNote: 'This site — all 22 backend endpoints on Hono 4' },

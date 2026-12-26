@@ -378,6 +378,11 @@ function PredictPageInner({ scope }: { scope: string }) {
   /** 出题时读的是 ref 而不是 state:公式每敲一个字都在变,不能每个字换一题。 */
   const algRef = useRef(alg);
   useEffect(() => { algRef.current = alg; }, [alg]);
+  const editAlg = useCallback((text: string) => {
+    // 上次出题的校验结果已失效，输入后就显示操作提示。
+    setAlgError(text.trim() ? null : { kind: 'empty' });
+    void setAlg(text);
+  }, [setAlg]);
 
   const puzzle = getPuzzle(puzzleId);
   /** 三阶走另一套引擎(多三档方法学模式),别的都走通用引擎。 */
@@ -853,7 +858,7 @@ function PredictPageInner({ scope }: { scope: string }) {
                 // 站内那块公式键盘只有立方体记号,金字塔 / 斜转 / 枫叶用不上;
                 // 不放它就得把系统键盘放回来,否则手机上这个框根本打不了字。
                 inputMode={puzzle.cubeLike ? undefined : 'text'}
-                onChange={(text) => void setAlg(text)}
+                onChange={editAlg}
                 onKeyDown={(e) => {
                   // 回车 = 出题(而不是在单行框里换行)。组字中的回车是输入法在选词,别抢。
                   if (e.key !== 'Enter' || (e.nativeEvent as KeyboardEvent).isComposing) return;
@@ -868,13 +873,13 @@ function PredictPageInner({ scope }: { scope: string }) {
                 mobileCollapsible
                 toggleContainer={keyboardToggleContainer}
                 target={algElRef as React.RefObject<HTMLTextAreaElement | HTMLDivElement | null>}
-                onInput={() => { if (algElRef.current) void setAlg(algElRef.current.value); }}
+                onInput={() => { if (algElRef.current) editAlg(algElRef.current.value); }}
               />
             )}
             {algError?.kind !== 'empty' && <p className={algError ? 'predict-alg-error' : 'predict-hint'}>
               {algError
                 ? tr(algErrorText(algError, puzzle))
-                : tr({ zh: '回车出题;下一题 = 同一条公式换个起点。', en: 'Enter deals; Next challenge re-rolls the start position.' })}
+                : tr({ zh: '按回车出题。点「下一题」保留公式，换个起点。', en: 'Press Enter to start. Next challenge keeps the same moves and changes the starting position.' })}
             </p>}
           </div>
         )}

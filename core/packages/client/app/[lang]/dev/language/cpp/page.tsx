@@ -1,5 +1,6 @@
 'use client';
 
+import { T } from '@/i18n/tr';
 import DevTopbar from '../../_shared/DevTopbar';
 import LanguageMark from '../_intro/LanguageMark';
 
@@ -101,7 +102,7 @@ const CPP_CARDS: CppCard[] = [
         {'    '}: <span className="cl-v">f</span>(<span className="cl-fn">fopen</span>(<span className="cl-v">p</span>, <span className="cl-s">"r"</span>)) {'{}'}{'\n'}
         {'  '}~<span className="cl-fn">File</span>() {'{ '}<span className="cl-fn">fclose</span>(<span className="cl-v">f</span>); {'}'}{'\n'}
         {'};'}{'\n\n'}
-        <span className="cl-c">{'// 离开作用域 fclose 自动调用'}</span>
+        <span className="cl-c"><T zh="// 离开作用域 fclose 自动调用" en="// Calls fclose on scope exit" /></span>
       </code>
     ),
   },
@@ -128,10 +129,10 @@ const CPP_CARDS: CppCard[] = [
       <code>
         <span className="cl-k">auto</span> <span className="cl-v">p</span> ={'\n'}
         {'  '}<span className="cl-fn">std::make_unique</span>&lt;<span className="cl-type">User</span>&gt;(<span className="cl-s">"Bjarne"</span>);{'\n\n'}
-        <span className="cl-c">{'// 离开作用域自动 delete'}</span>{'\n'}
-        <span className="cl-c">{'// 不能拷贝, 只能 std::move'}</span>{'\n\n'}
+        <span className="cl-c"><T zh="// 离开作用域自动 delete" en="// Calls delete on scope exit" /></span>{'\n'}
+        <span className="cl-c"><T zh="// 不能拷贝, 只能 std::move" en="// Move with std::move. Copying is disabled." /></span>{'\n\n'}
         <span className="cl-k">auto</span> <span className="cl-v">q</span> = <span className="cl-fn">std::move</span>(<span className="cl-v">p</span>);{'\n'}
-        <span className="cl-c">{'// p 现在是 nullptr'}</span>
+        <span className="cl-c"><T zh="// p 现在是 nullptr" en="// p is now nullptr" /></span>
       </code>
     ),
   },
@@ -143,9 +144,9 @@ const CPP_CARDS: CppCard[] = [
       <code>
         <span className="cl-type">std::vector</span>&lt;<span className="cl-type">int</span>&gt; <span className="cl-v">a</span> = {'{ '}<span className="cl-n">1</span>, <span className="cl-n">2</span>, <span className="cl-n">3</span>{' };'}{'\n'}
         <span className="cl-type">std::vector</span>&lt;<span className="cl-type">int</span>&gt; <span className="cl-v">b</span> = <span className="cl-fn">std::move</span>(<span className="cl-v">a</span>);{'\n\n'}
-        <span className="cl-c">{'// b 接管底层数组'}</span>{'\n'}
-        <span className="cl-c">{'// a 变成空, 但合法'}</span>{'\n'}
-        <span className="cl-c">{'// 没有拷贝百万元素'}</span>
+        <span className="cl-c"><T zh="// b 接管底层数组" en="// b takes ownership of the array" /></span>{'\n'}
+        <span className="cl-c"><T zh="// a 变成空, 但合法" en="// a is still valid after the move" /></span>{'\n'}
+        <span className="cl-c"><T zh="// 没有拷贝百万元素" en="// No need to copy a million elements" /></span>
       </code>
     ),
   },
@@ -171,7 +172,7 @@ const CPP_CARDS: CppCard[] = [
       <code>
         <span className="cl-type">std::vector</span>&lt;<span className="cl-type">int</span>&gt; <span className="cl-v">v</span> = {'{ '}<span className="cl-n">3</span>, <span className="cl-n">1</span>, <span className="cl-n">4</span>, <span className="cl-n">1</span>, <span className="cl-n">5</span>{' };'}{'\n'}
         <span className="cl-fn">std::sort</span>(<span className="cl-v">v</span>.<span className="cl-fn">begin</span>(), <span className="cl-v">v</span>.<span className="cl-fn">end</span>());{'\n\n'}
-        <span className="cl-c">{'// C++20 ranges 风格'}</span>{'\n'}
+        <span className="cl-c"><T zh="// C++20 ranges 风格" en="// C++20 ranges" /></span>{'\n'}
         <span className="cl-fn">std::ranges::sort</span>(<span className="cl-v">v</span>);{'\n'}
         <span className="cl-k">auto</span> <span className="cl-v">it</span> = <span className="cl-fn">std::ranges::find</span>(<span className="cl-v">v</span>, <span className="cl-n">4</span>);
       </code>
@@ -208,49 +209,49 @@ const WHY_CARDS: WhyCard[] = [
     icon: '⌁',
     zh: { title: <>零开销抽象</>, desc: <>Stroustrup 立下的祖训："<strong>用不到的东西不付出代价；用得到的东西，手写汇编也不会更快</strong>。"模板、lambda、智能指针——抽象都在编译期消失，运行时 = 裸机性能。</> },
     en: { title: <>Zero-overhead abstraction</>, desc: <>Stroustrup's law: "<strong>What you don't use, you don't pay for. What you do use, you couldn't hand-code any faster.</strong>" Templates, lambdas, smart pointers — abstractions vanish at compile time; runtime equals bare metal.</> },
-    code: <><span className="cl-k">auto</span> <span className="cl-v">f</span> = []({'..'}){'{...}'};{'\n'}<span className="cl-c">{'// inline 后等同手写 C'}</span></>,
+    code: <><span className="cl-k">auto</span> <span className="cl-v">f</span> = []({'..'}){'{...}'};{'\n'}<span className="cl-c"><T zh="// inline 后等同手写 C" en="// Inlines to the same code as C" /></span></>,
   },
   {
     icon: '⎇',
     zh: { title: <>对硬件直接说话</>, desc: <>指针、内存布局、SIMD intrinsic、内联汇编——C++ 给你"低到看见 cache line"的控制力。这是为什么操作系统、编译器、数据库内核全是 C++。</> },
     en: { title: <>Speaks directly to hardware</>, desc: <>Pointers, memory layout, SIMD intrinsics, inline assembly — C++ gives you control "down to the cache line." That's why OS kernels, compilers, and database engines are all written in C++.</> },
-    code: <><span className="cl-k">alignas</span>(<span className="cl-n">64</span>) <span className="cl-type">int</span> <span className="cl-v">buf</span>[<span className="cl-n">1024</span>];{'\n'}<span className="cl-c">{'// 对齐到 cache line'}</span></>,
+    code: <><span className="cl-k">alignas</span>(<span className="cl-n">64</span>) <span className="cl-type">int</span> <span className="cl-v">buf</span>[<span className="cl-n">1024</span>];{'\n'}<span className="cl-c"><T zh="// 对齐到 cache line" en="// Align to a cache line" /></span></>,
   },
   {
     icon: '⛯',
     zh: { title: <>RAII = 没有 GC 也安全</>, desc: <>构造 / 析构成对出现，作用域结束就清理。<strong>资源泄漏 80% 不存在了</strong>，剩下 20% 用智能指针 + <code>std::unique_lock</code> 之类的 RAII 包装搞定。</> },
     en: { title: <>RAII = safety without GC</>, desc: <>Constructors and destructors pair up, cleanup happens at scope exit. <strong>80% of leaks just disappear</strong>; the remaining 20% are handled by smart pointers and RAII wrappers like <code>std::unique_lock</code>.</> },
-    code: <><span className="cl-k">{'{'}</span>{'\n'}{'  '}<span className="cl-fn">std::lock_guard</span> <span className="cl-v">lk</span>(<span className="cl-v">m</span>);{'\n'}{'  '}<span className="cl-c">{'// ... critical'}</span>{'\n'}<span className="cl-k">{'}'}</span> <span className="cl-c">{'// 自动 unlock'}</span></>,
+    code: <><span className="cl-k">{'{'}</span>{'\n'}{'  '}<span className="cl-fn">std::lock_guard</span> <span className="cl-v">lk</span>(<span className="cl-v">m</span>);{'\n'}{'  '}<span className="cl-c">{'// ... critical'}</span>{'\n'}<span className="cl-k">{'}'}</span> <span className="cl-c"><T zh="// 自动 unlock" en="// Unlocks automatically" /></span></>,
   },
   {
     icon: '⚙',
     zh: { title: <>STL — 工业级集合</>, desc: <>40 年打磨的算法库，<code>std::sort</code> 是 introsort（quicksort + heapsort 兜底），<code>unordered_map</code> 用 open addressing 还是 chaining 看实现。每个容器的复杂度在标准里<strong>白纸黑字写明</strong>。</> },
     en: { title: <>STL — battle-tested collections</>, desc: <>40 years of polish. <code>std::sort</code> is introsort (quicksort with heapsort fallback); <code>unordered_map</code> picks open addressing or chaining per implementation. Each container's complexity is <strong>guaranteed in writing</strong> by the standard.</> },
-    code: <><span className="cl-fn">std::ranges::sort</span>(<span className="cl-v">v</span>);{'\n'}<span className="cl-c">{'// O(n log n), 标准担保'}</span></>,
+    code: <><span className="cl-fn">std::ranges::sort</span>(<span className="cl-v">v</span>);{'\n'}<span className="cl-c"><T zh="// O(n log n), 标准担保" en="// The standard guarantees O(n log n)" /></span></>,
   },
   {
     icon: '⌬',
     zh: { title: <>跨平台从一始至今</>, desc: <>Linux / Windows / macOS / iOS / Android / 嵌入式 / WASM——只要有 C 编译器的地方就有 C++。GCC、Clang、MSVC 三家主力编译器一致紧跟 ISO 标准。</> },
     en: { title: <>Cross-platform since day one</>, desc: <>Linux / Windows / macOS / iOS / Android / embedded / WebAssembly — wherever a C compiler exists, C++ follows. GCC, Clang, and MSVC track the ISO standard in lockstep.</> },
-    code: <><span className="cl-c">{'// 同一份源码'}</span>{'\n'}<span className="cl-c">{'// gcc / clang / msvc'}</span>{'\n'}<span className="cl-c">{'// 全部能编'}</span></>,
+    code: <><span className="cl-c"><T zh="// 同一份源码" en="// The same source code" /></span>{'\n'}<span className="cl-c">{'// gcc / clang / msvc'}</span>{'\n'}<span className="cl-c"><T zh="// 全部能编" en="// compiles with all three" /></span></>,
   },
   {
     icon: '⌖',
     zh: { title: <>性能即正义</>, desc: <>高频交易要纳秒响应、游戏引擎要 60fps 物理模拟、AI 推理要榨干 GPU——这些场景<strong>非 C / C++ 不可</strong>。Python / Rust / Go 的性能再好，也是在 C++ 写的运行时上跑。</> },
     en: { title: <>Performance as a virtue</>, desc: <>HFT needs nanoseconds, game engines need 60fps physics, AI inference needs every GPU cycle — these scenarios are <strong>C / C++ only</strong>. Python / Rust / Go all run on top of C++-written runtimes.</> },
-    code: <><span className="cl-c">{'// HFT 报单 < 500ns'}</span>{'\n'}<span className="cl-c">{'// PyTorch tensor op'}</span>{'\n'}<span className="cl-c">{'// V8 JIT compile'}</span></>,
+    code: <><span className="cl-c"><T zh={"// HFT 报单 < 500ns"} en={"// HFT order submission in < 500 ns"} /></span>{'\n'}<span className="cl-c">{'// PyTorch tensor op'}</span>{'\n'}<span className="cl-c">{'// V8 JIT compile'}</span></>,
   },
   {
     icon: '⌗',
     zh: { title: <>编译期算一切</>, desc: <><code>constexpr</code> / <code>consteval</code> / <code>concept</code> 让你在编译期算斐波那契、解 SQL、做类型推导。运行时只剩"把结果搬出去"——这是 Rust / Zig 都还在追的特性。</> },
     en: { title: <>Computed at compile time</>, desc: <><code>constexpr</code> / <code>consteval</code> / <code>concept</code> let you compute Fibonacci, parse SQL, or do type inference all at compile time. The runtime only "moves the result out" — a feature Rust and Zig are still chasing.</> },
-    code: <><span className="cl-k">constexpr int</span> <span className="cl-v">fact</span>(<span className="cl-k">int</span> <span className="cl-v">n</span>){'\n'}{'  '}{'{ '}<span className="cl-k">return</span> <span className="cl-v">n</span> ? <span className="cl-v">n</span>*<span className="cl-fn">fact</span>(<span className="cl-v">n</span>-<span className="cl-n">1</span>) : <span className="cl-n">1</span>; {'}'}{'\n'}<span className="cl-c">{'// fact(10) 编译期算完'}</span></>,
+    code: <><span className="cl-k">constexpr int</span> <span className="cl-v">fact</span>(<span className="cl-k">int</span> <span className="cl-v">n</span>){'\n'}{'  '}{'{ '}<span className="cl-k">return</span> <span className="cl-v">n</span> ? <span className="cl-v">n</span>*<span className="cl-fn">fact</span>(<span className="cl-v">n</span>-<span className="cl-n">1</span>) : <span className="cl-n">1</span>; {'}'}{'\n'}<span className="cl-c"><T zh="// fact(10) 编译期算完" en="// Evaluates fact(10) at compile time" /></span></>,
   },
   {
     icon: '⏚',
     zh: { title: <>生态体量无人能敌</>, desc: <>40 年累积的库：Boost / Eigen / OpenCV / Qt / Unreal / TBB / GoogleTest……加上整个 C 生态可以无缝调用。<strong>其他语言"绑定"的很多东西，C++ 是原生主场</strong>。</> },
     en: { title: <>Unmatched ecosystem depth</>, desc: <>Forty years of libraries: Boost / Eigen / OpenCV / Qt / Unreal / TBB / GoogleTest — plus the entire C ecosystem callable without friction. <strong>Things other languages "bind to", C++ owns natively</strong>.</> },
-    code: <><span className="cl-c">{'// Eigen, OpenCV,'}</span>{'\n'}<span className="cl-c">{'// CUDA, MPI, Qt'}</span>{'\n'}<span className="cl-c">{'// 全部 first-party'}</span></>,
+    code: <><span className="cl-c">{'// Eigen, OpenCV,'}</span>{'\n'}<span className="cl-c">{'// CUDA, MPI, Qt'}</span>{'\n'}<span className="cl-c"><T zh="// 全部 first-party" en="// All have native C++ APIs" /></span></>,
   },
   {
     icon: '⚐',
@@ -546,7 +547,7 @@ export default function CppIntroPage() {
                   {'    '}= <span className="cl-v">v</span>-&gt;<span className="cl-fn">begin</span>(); <span className="cl-v">it</span> != <span className="cl-v">v</span>-&gt;<span className="cl-fn">end</span>(); ++<span className="cl-v">it</span>) {'{'}{'\n'}
                   {'  '}<span className="cl-fn">std::cout</span> &lt;&lt; *<span className="cl-v">it</span> &lt;&lt; <span className="cl-s">" "</span>;{'\n'}
                   {'}'}{'\n'}
-                  <span className="cl-k">delete</span> <span className="cl-v">v</span>; <span className="cl-c">{'// 忘了 = leak'}</span>
+                  <span className="cl-k">delete</span> <span className="cl-v">v</span>; <span className="cl-c"><T zh="// 忘了 = leak" en="// Skipping delete leaks memory" /></span>
                 </code></pre>
               </div>
               <div className="compare-col">
@@ -558,8 +559,8 @@ export default function CppIntroPage() {
                   <span className="cl-k">for</span> (<span className="cl-k">auto</span> <span className="cl-v">x</span> : <span className="cl-v">v</span>) {'{'}{'\n'}
                   {'  '}<span className="cl-fn">std::print</span>(<span className="cl-s">{`"{} "`}</span>, <span className="cl-v">x</span>);{'\n'}
                   {'}'}{'\n\n'}
-                  <span className="cl-c">{'// RAII 自动清理'}</span>{'\n'}
-                  <span className="cl-c">{'// 没有 new / delete'}</span>
+                  <span className="cl-c"><T zh="// RAII 自动清理" en="// RAII handles cleanup" /></span>{'\n'}
+                  <span className="cl-c"><T zh="// 没有 new / delete" en="// No explicit new or delete" /></span>
                 </code></pre>
               </div>
             </div>
@@ -798,7 +799,7 @@ export default function CppIntroPage() {
                   <span className="cl-c">{'// libtorch.so::Linear::forward (C++)'}</span>{'\n'}
                   <span className="cl-c">{'//   → ATen::mm (C++ template)'}</span>{'\n'}
                   <span className="cl-c">{'//     → cuBLAS::gemm (CUDA / C++)'}</span>{'\n'}
-                  <span className="cl-c">{'//       → tensor cores (硅片)'}</span>{'\n\n'}
+                  <span className="cl-c"><T zh="//       → tensor cores (硅片)" en="//       → tensor cores (hardware)" /></span>{'\n\n'}
                   <span className="cl-c"><L zh="// Python 占 1 行;" en="// Python: 1 line." /></span>{'\n'}
                   <span className="cl-c"><L zh="// C++ + CUDA 占其它一切。" en="// C++ + CUDA: everything else." /></span>
                 </code></pre>
@@ -890,7 +891,7 @@ export default function CppIntroPage() {
                 <li><a href="https://isocpp.org" target="_blank" rel="noopener">isocpp.org</a></li>
                 <li><a href="https://en.cppreference.com" target="_blank" rel="noopener">cppreference.com</a></li>
                 <li><a href="https://www.stroustrup.com" target="_blank" rel="noopener">Stroustrup's site</a></li>
-                <li><a href="https://www.open-std.org/jtc1/sc22/wg21/" target="_blank" rel="noopener">WG21 (ISO 委员会 / committee)</a></li>
+                <li><a href="https://www.open-std.org/jtc1/sc22/wg21/" target="_blank" rel="noopener"><T zh="WG21 (ISO 委员会)" en="WG21 (ISO C++ committee)" /></a></li>
                 <li><a href="https://godbolt.org" target="_blank" rel="noopener"><L zh="Compiler Explorer" en="Compiler Explorer" /></a></li>
               </ul>
             </div>

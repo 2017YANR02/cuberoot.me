@@ -1,5 +1,6 @@
 'use client';
 
+import { T } from '@/i18n/tr';
 import DevTopbar from '../../_shared/DevTopbar';
 import LanguageMark from '../_intro/LanguageMark';
 
@@ -246,7 +247,7 @@ const WHY_CARDS: WhyCard[] = [
     icon: '◐',
     zh: { title: <>"声明式"是优点不是缺点</>, desc: <>CSS 不告诉浏览器<em>怎么</em>排版, 只告诉它<em>想要什么</em>——剩下让排版引擎决定。看似不灵活, 实际是 30 年向后兼容、平台 portability、accessibility 的<strong>地基</strong>。<em>用过 Canvas 全手画的人最懂</em>。</> },
     en: { title: <>"Declarative" is the feature, not the flaw</>, desc: <>CSS doesn't tell the browser <em>how</em> to lay things out — only <em>what</em> the result should be, and lets the layout engine decide. It looks inflexible; in reality it's the <strong>foundation</strong> of 30 years of backward compatibility, platform portability and accessibility. <em>Anyone who has hand-drawn layout in Canvas understands</em>.</> },
-    code: <><span className="cl-c">/* 浏览器决定怎么算; you say what */</span>{'\n'}<span className="cl-sel">.row</span> {'{'}{'\n'}  <span className="cl-prop">display</span>: <span className="cl-v">flex</span>;{'\n'}  <span className="cl-prop">gap</span>: <span className="cl-n">12px</span>;{'\n'}{'}'}</>,
+    code: <><span className="cl-c"><T zh="/* 浏览器决定怎么算 */" en="/* Describe the layout. The browser computes it. */" /></span>{'\n'}<span className="cl-sel">.row</span> {'{'}{'\n'}  <span className="cl-prop">display</span>: <span className="cl-v">flex</span>;{'\n'}  <span className="cl-prop">gap</span>: <span className="cl-n">12px</span>;{'\n'}{'}'}</>,
   },
   {
     icon: '◇',
@@ -450,7 +451,7 @@ export default function CssIntroPage() {
           {'  '}<span className="cl-prop">display</span>: <span className="cl-v">table</span>;{'\n'}
           {'  '}<span className="cl-prop">clear</span>: <span className="cl-v">both</span>;{'\n'}
           {'}'}{'\n\n'}
-          <span className="cl-c">/* 真实工程里还套 zoom:1 给 IE6 */</span>
+          <span className="cl-c"><T zh="/* 真实工程里还套 zoom:1 给 IE6 */" en="/* IE6 also needed zoom: 1 */" /></span>
         </code>
       )},
       nu: { name: 'flex.css', era: '2015+', code: (

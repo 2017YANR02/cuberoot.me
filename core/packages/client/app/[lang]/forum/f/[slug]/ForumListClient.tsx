@@ -14,7 +14,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useIsAdmin } from '@/lib/auth-store';
 import { fetchForumList, type ForumListData } from '@/lib/forum-api';
 import { forumIcon } from '../../_lib/forum-icons';
-import { formatCount } from '@/lib/forum-format';
+import { englishThreadCount, formatCount } from '@/lib/forum-format';
 import { ForumBreadcrumbs } from '../../_components/ForumBreadcrumbs';
 import { ThreadRowList } from '../../_components/ThreadRowList';
 import '../../forum.css';
@@ -76,6 +76,7 @@ export default function ForumListClient() {
     data ? `${data.forum.nameEn} (Forum)` : 'Forum',
   );
 
+  const count = formatCount(data?.total ?? 0, lang);
   const totalPages = data ? Math.max(1, Math.ceil(data.total / size)) : 1;
   const Icon = data ? forumIcon(data.forum.icon) : null;
   const canPost = data ? (!data.forum.adminOnly || isAdmin) : false;
@@ -148,7 +149,7 @@ export default function ForumListClient() {
 
           <div className="forum-list-footer">
             <span className="forum-list-total">
-              {tr({ zh: '共 ', en: 'Total ' })}{formatCount(data.total, lang)}{tr({ zh: ' 个主题', en: ' threads' })}
+              {tr({ zh: `共 ${count} 个主题`, en: `${englishThreadCount(data.total, count)} in total` })}
             </span>
             {totalPages > 1 && (
               <Paginator

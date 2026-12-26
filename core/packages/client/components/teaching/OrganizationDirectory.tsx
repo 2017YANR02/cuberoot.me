@@ -33,7 +33,7 @@ function OrganizationList({ items, selected, onChoose }: {
   const filtered = items.filter(item => item.name.toLowerCase().includes(q.trim().toLowerCase()));
   return <>
     {items.length > 6 && <SearchInput withSearchIcon type="search" value={q} onChange={setQ}
-      placeholder={t('搜索机构', 'Search schools')} ariaLabel={t('搜索机构', 'Search schools')} />}
+      placeholder={t('搜索机构', 'Search organizations')} ariaLabel={t('搜索机构', 'Search organizations')} />}
     <ul className="org-school-list">
       {filtered.map(item => {
         const current = selected === item.id;
@@ -52,7 +52,7 @@ function OrganizationList({ items, selected, onChoose }: {
         </li>;
       })}
     </ul>
-    {!!q && !filtered.length && <p role="status">{t('没有匹配的机构', 'No matching schools')}</p>}
+    {!!q && !filtered.length && <p role="status">{t('没有匹配的机构', 'No matching organizations')}</p>}
   </>;
 }
 
@@ -81,7 +81,7 @@ export function CreateSchoolDialog({ onCreated, onClose }: CreationProps) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (lock.current) return;
-    if (!name.trim()) { setError(t('请填写机构名称。', 'Enter a school name.')); return; }
+    if (!name.trim()) { setError(t('请填写机构名称。', 'Enter an organization name.')); return; }
     lock.current = true;
     setSubmitting(true);
     setError('');
@@ -98,7 +98,7 @@ export function CreateSchoolDialog({ onCreated, onClose }: CreationProps) {
       setSubmitting(false);
       if (reason instanceof TeachingApiError && reason.code === 'CONFLICT') {
         generatedSlug.current = null;
-        setError(t('请先查看“我的机构”，若未创建成功，请重试。', 'Check My schools first. If the school is missing, try again.'));
+        setError(t('请先查看“我的机构”，若未创建成功，请重试。', 'Check My organizations first. If the organization is missing, try again.'));
       } else setError(teachingErrorMessage(reason, t));
     }
   }
@@ -118,13 +118,13 @@ export function CreateSchoolDialog({ onCreated, onClose }: CreationProps) {
     </button>
   </SettingsDialog>;
 
-  return <SettingsDialog key="create" heading label={t('创建机构', 'Create school')} panelClassName="org-school-dialog"
+  return <SettingsDialog key="create" heading label={t('创建机构', 'Create organization')} panelClassName="org-school-dialog"
     onBeforeClose={() => !lock.current && (!(name || timezone !== 'Asia/Shanghai')
       || window.confirm(t('放弃未保存的更改？', 'Discard unsaved changes?')))}
     dismissDisabled={submitting} onClose={onClose}>
     {close => <form className="org-school-create" onSubmit={submit}>
       <fieldset disabled={submitting}>
-        <label>{t('老师或机构名称', 'Teacher or school name')}
+        <label>{t('老师或机构名称', 'Teacher or organization name')}
           <input className="org-school-input" name="name" autoComplete="organization" maxLength={160} required value={name}
             placeholder={t('例如王老师的课堂', 'For example, Alex’s class')}
             onChange={event => setName(event.currentTarget.value)} />
@@ -138,7 +138,7 @@ export function CreateSchoolDialog({ onCreated, onClose }: CreationProps) {
         <MutationMessage message={error} error />
         <div className="org-school-buttons">
           <button type="button" className="btn-secondary" onClick={close}>{t('取消', 'Cancel')}</button>
-          <button type="submit" className="btn-primary">{submitting ? t('创建中…', 'Creating…') : t('创建机构', 'Create school')}</button>
+          <button type="submit" className="btn-primary">{submitting ? t('创建中…', 'Creating…') : t('创建机构', 'Create organization')}</button>
         </div>
       </fieldset>
     </form>}
@@ -148,7 +148,7 @@ export function CreateSchoolDialog({ onCreated, onClose }: CreationProps) {
 function AddSchoolButton({ onClick, first = false }: { onClick: () => void; first?: boolean }) {
   const t = useT();
   return <button type="button" className={first ? 'btn-primary' : 'btn-secondary'} aria-haspopup="dialog" onClick={onClick}>
-    <Plus size={17} aria-hidden />{first ? t('创建机构', 'Create school') : t('新增机构', 'Add school')}
+    <Plus size={17} aria-hidden />{first ? t('创建机构', 'Create organization') : t('新增机构', 'Add organization')}
   </button>;
 }
 
@@ -169,9 +169,9 @@ export function OrganizationChooser({ organization, onClose, canLeave, onLoaded,
     return () => { current = false; };
   }, [attempt, onLoaded]);
   const form = creating && <CreateSchoolDialog onCreated={item => { onClose(); navigate(item, inline); }} onClose={() => setCreating(false)} />;
-  const list = failed ? <div role="alert">{t('无法加载机构列表。', 'Could not load your schools.')}
+  const list = failed ? <div role="alert">{t('无法加载机构列表。', 'Could not load your organizations.')}
     <button className="btn-secondary" type="button" onClick={() => setAttempt(n => n + 1)}>{t('重试', 'Retry')}</button></div>
-    : !items ? <LoadingIndicator>{t('正在加载机构…', 'Loading schools…')}</LoadingIndicator>
+    : !items ? <LoadingIndicator>{t('正在加载机构…', 'Loading organizations…')}</LoadingIndicator>
       : <>
         <OrganizationList items={items} selected={organization?.id} onChoose={item => {
           if (item.id === organization?.id) { onClose(); return false; }
@@ -184,13 +184,13 @@ export function OrganizationChooser({ organization, onClose, canLeave, onLoaded,
         </div>
       </>;
   if (inline) return <main className="org-studio-error org-page org-entry">
-    <h1>{t('我的机构', 'My schools')}</h1>
-    <p role="alert">{t('该机构不存在，或当前账号没有访问权限。', 'This school is unavailable or your account no longer has access.')}</p>
+    <h1>{t('我的机构', 'My organizations')}</h1>
+    <p role="alert">{t('该机构不存在，或当前账号没有访问权限。', 'This organization is unavailable or your account no longer has access.')}</p>
     {list}
     {form}
   </main>;
   if (form) return form;
-  return <SettingsDialog label={t('我的机构', 'My schools')} heading panelClassName="org-school-dialog" onClose={onClose}>
+  return <SettingsDialog label={t('我的机构', 'My organizations')} heading panelClassName="org-school-dialog" onClose={onClose}>
     {list}
   </SettingsDialog>;
 }
@@ -216,14 +216,14 @@ export function OrganizationEntry({ owner, createRequested, consumeRequest }: {
   }, [target, creating, createRequested, consumeRequest, navigate]);
 
   if (!organizations || target && !creating) return <main className="org-page org-centered org-entry">
-    {failed && !organizations ? <div role="alert"><p>{t('暂时无法加载机构。', 'Your schools could not be loaded.')}</p>
+    {failed && !organizations ? <div role="alert"><p>{t('暂时无法加载机构。', 'Your organizations could not be loaded.')}</p>
       <button type="button" className="btn-secondary" onClick={retry}>{t('重试', 'Retry')}</button></div>
-      : <LoadingIndicator>{t('正在加载机构…', 'Loading schools…')}</LoadingIndicator>}
+      : <LoadingIndicator>{t('正在加载机构…', 'Loading organizations…')}</LoadingIndicator>}
   </main>;
   const first = organizations.length === 0;
   return <main className="org-page org-entry">
     <Building2 size={36} aria-hidden />
-    <h1>{first ? t('创建第一家机构', 'Create your first school') : t('我的机构', 'My schools')}</h1>
+    <h1>{first ? t('创建第一家机构', 'Create your first organization') : t('我的机构', 'My organizations')}</h1>
     {first ? <p>{t('个人老师也可以用。填个名字就能开始教学，地址自动生成，无需企业认证。',
       'Independent teachers are welcome. Enter a name to get started. We suggest an address, and business verification is optional.')}</p>
       : <OrganizationList items={organizations} onChoose={() => true} />}

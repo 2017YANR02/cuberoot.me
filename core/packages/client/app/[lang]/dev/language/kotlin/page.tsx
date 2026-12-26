@@ -1,5 +1,6 @@
 'use client';
 
+import { T } from '@/i18n/tr';
 import DevTopbar from '../../_shared/DevTopbar';
 import LanguageMark from '../_intro/LanguageMark';
 
@@ -854,7 +855,7 @@ export default function KotlinIntroPage() {
                     sw: <><code>T?</code> / <code>T</code></> },
                   { k: <L zh="数据类" en="Value class" />,
                     js: <L zh={<>Java 14 起有 <code>record</code></>} en={<>Java 14+ has <code>record</code></>} />,
-                    ts: <><code>data class</code> 2016 起</>,
+                    ts: <><code>data class</code> <T zh="2016 起" en="since 2016" /></>,
                     sw: <><code>struct</code></> },
                   { k: <L zh="协程 / async" en="Coroutines / async" />,
                     js: <L zh={<>Java 21+ <code>virtual threads</code></>} en={<>Java 21+ virtual threads</>} />,
@@ -862,7 +863,7 @@ export default function KotlinIntroPage() {
                     sw: <><code>async / await</code>&ensp;<code>Task</code></> },
                   { k: <L zh="模式匹配" en="Pattern matching" />,
                     js: <L zh={<>Java 21+ <code>switch</code> 模式</>} en={<>Java 21+ switch patterns</>} />,
-                    ts: <><code>when</code> sealed 穷尽</>,
+                    ts: <><code>when</code> <T zh="sealed 穷尽" en="is exhaustive for sealed types" /></>,
                     sw: <><code>switch</code> enum + associated</> },
                   { k: <L zh="扩展函数" en="Extension methods" />,
                     js: <L zh="无（要包装类）" en="None (need wrapper classes)" />,

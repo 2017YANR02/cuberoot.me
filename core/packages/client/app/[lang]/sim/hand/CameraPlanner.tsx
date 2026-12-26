@@ -115,9 +115,12 @@ export function ShotSelect({ planner }: { planner: Planner }) {
     {take.move !== take.mirror && <div className="hl-mirror-note">
       {take.move === take.recording
         ? t(`左右翻转即可复用，不用再拍 ${take.mirror}。`, `Flip left to right to reuse for ${take.mirror}.`)
-        : <button data-hl-button onClick={() => select(take.recording, take.trick)}>
-          {t(`镜像预览 切到 ${take.recording} 拍摄`, `Mirrored view Film ${take.recording}`)}
-        </button>}
+        : <>
+          <span>{t('镜像预览', 'Mirrored preview')}</span>
+          <button type="button" data-hl-button onClick={() => select(take.recording, take.trick)}>
+            {t(`切换到 ${take.recording}`, `Switch to ${take.recording}`)}
+          </button>
+        </>}
     </div>}
   </div>;
 }

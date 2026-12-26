@@ -1,7 +1,7 @@
 'use client';
 
 import LiquidGlassChips from '@/components/LiquidGlassChips';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   AlignStartVertical,
   AlignCenterVertical,
@@ -78,6 +78,8 @@ function common<T>(shapes: Shape[], pick: (s: Shape) => T): T | undefined {
 
 export default function Inspector() {
   const t = useT();
+  const strokeWidthId = useId();
+  const opacityId = useId();
   const selection = usePaint((s) => s.selection);
   const shapesMap = usePaint((s) => s.shapes);
   const [open, setOpen] = useState(false);
@@ -132,14 +134,16 @@ export default function Inspector() {
               onChange={(v, commit) => update({ stroke: v }, commit)}
             />
             <div className="paint-insp-row" style={{ marginTop: 7 }}>
-              <span className="paint-insp-label">{t('粗', 'W')}</span>
+              <label htmlFor={strokeWidthId} className="paint-insp-label paint-insp-label--wide">{t('宽度', 'Width')}</label>
               <NumberField
+                id={strokeWidthId}
                 value={common(sel, (s) => s.strokeWidth)}
                 min={0}
                 onChange={(v, commit) => update({ strokeWidth: Math.max(0, v) }, commit)}
               />
               <select
                 className="paint-select"
+                aria-label={t('线型', 'Stroke style')}
                 value={dashName(common(sel, (s) => s.strokeDash))}
                 onChange={(e) => update({ strokeDash: DASH_PRESETS[e.target.value] }, true)}
               >
@@ -174,8 +178,9 @@ export default function Inspector() {
           <section className="paint-insp-section">
             <div className="paint-insp-title">{t('外观', 'Appearance')}</div>
             <div className="paint-insp-row">
-              <span className="paint-insp-label">{t('明', 'O')}</span>
+              <label htmlFor={opacityId} className="paint-insp-label paint-insp-label--wide">{t('不透明度', 'Opacity')}</label>
               <input
+                id={opacityId}
                 className="paint-range"
                 type="range"
                 min={0}
@@ -793,26 +798,30 @@ function LabeledNumber({
 }
 
 function NumberField({
+  id,
   value,
   onChange,
   min,
 }: {
+  id?: string;
   value: number | undefined;
   onChange: (v: number, commit: boolean) => void;
   min?: number;
 }) {
   return (
     <div className="paint-field">
-      <NumberInput value={value} onChange={onChange} min={min} />
+      <NumberInput id={id} value={value} onChange={onChange} min={min} />
     </div>
   );
 }
 
 function NumberInput({
+  id,
   value,
   onChange,
   min,
 }: {
+  id?: string;
   value: number | undefined;
   onChange: (v: number, commit: boolean) => void;
   min?: number;
@@ -828,6 +837,7 @@ function NumberInput({
     <input
       className="paint-input"
       type="number"
+      id={id}
       value={display}
       placeholder={value === undefined ? '—' : ''}
       onFocus={(e) => {

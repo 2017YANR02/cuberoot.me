@@ -88,6 +88,8 @@
     align-items: center;
     gap: 6px;
 }
+/* 页头挂载前，正文里的比赛输入框也要占满整行。 */
+.gen-tn-controls > .gen-control-group:has(.gen-tn-comp-picker-row),
 .gen-comp-header-slot .gen-control-group {
     flex: 1;
     min-width: 0;

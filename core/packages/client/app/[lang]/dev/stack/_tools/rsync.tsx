@@ -1,3 +1,4 @@
+import { T } from '@/i18n/tr';
 import type { StackTool } from '../_lib/stack_tool_types';
 import { k, v, s, n, c } from '../_lib/stack_tool_types';
 
@@ -105,10 +106,10 @@ export const RSYNC: StackTool = {
     { name: 'BackupPC', href: 'https://backuppc.github.io/backuppc/', zhNote: '企业级备份系统, 后端就是 rsync', enNote: 'Enterprise backup system, rsync underneath' },
     { name: 'Time Machine (macOS)', zhNote: 'hardlink 增量备份的设计灵感来自 --link-dest', enNote: 'Hardlink-incremental design inspired by --link-dest' },
     { name: 'rsync.net', href: 'https://www.rsync.net', zhNote: '专门做 rsync over ssh 的离线备份托管 20 年了', enNote: 'rsync-over-ssh offsite backup hosting, running 20 years' },
-    { name: 'GitHub Actions / GitLab CI / 自托管 runner', zhNote: '"部署到机器"那一步的事实标准', enNote: 'The de-facto standard for the "deploy to a box" step' },
+    { name: <T zh="GitHub Actions / GitLab CI / 自托管 runner" en="GitHub Actions, GitLab CI and self-hosted runners" />, zhNote: '"部署到机器"那一步的事实标准', enNote: 'The de-facto standard for the "deploy to a box" step' },
     { name: 'Samba', href: 'https://www.samba.org', zhNote: '同一个 Tridgell 写的姊妹项目, 历史绑死', enNote: 'Same Tridgell, sister project, historically linked' },
-    { name: 'OpenWrt / DD-WRT 镜像', zhNote: '路由器固件镜像分发的底层', enNote: 'Underneath router-firmware mirror distribution' },
-    { name: 'restic / borg / kopia (作为对照)', zhNote: '更现代的备份工具, 但仍把 rsync 当 baseline', enNote: 'Newer backup tools, still benchmarked against rsync' },
+    { name: <T zh="OpenWrt / DD-WRT 镜像" en="OpenWrt and DD-WRT mirrors" />, zhNote: '路由器固件镜像分发的底层', enNote: 'Underneath router-firmware mirror distribution' },
+    { name: <T zh="restic / borg / kopia (作为对照)" en="restic, borg and kopia (for comparison)" />, zhNote: '更现代的备份工具, 但仍把 rsync 当 baseline', enNote: 'Newer backup tools, still benchmarked against rsync' },
     { name: 'rclone', href: 'https://rclone.org', zhNote: '"云端版 rsync"自我定位, 协议完全是致敬', enNote: '"rsync for cloud" — explicit homage in name + flags' },
     { name: 'cuberoot.me', highlight: true, zhNote: 'deploy_mirror.yml 把 SPA 同步到镜像; stats 管道 scp/rsync 把 *.copy.tsv 推到服务器', enNote: 'deploy_mirror.yml syncs the SPA to the mirror; stats pipeline scp/rsyncs *.copy.tsv to the server' },
   ],

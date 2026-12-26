@@ -181,7 +181,8 @@
     "allEvents": "全部项目",
     "allComps": "全部比赛",
     "allRecords": "全部纪录",
-    "count": "{{count}} 条",
+    "count_one": "{{count}} 条",
+    "count_other": "{{count}} 条",
     "add": "添加",
     "noResults": "没有找到匹配的复盘记录",
     "showing": "已显示 {{shown}} / {{total}}",
@@ -541,7 +542,14 @@
       "add": "添加 Solve (+)",
       "remove": "删除 Solve",
       "timePlaceholder": "成绩 (秒)",
-      "bandTip": "{{name}} — {{count}} 个 mark"
+      "bandTip_one": "{{name}} — {{count}} 个标记",
+      "bandTip_other": "{{name}} — {{count}} 个标记"
+    },
+    "review": {
+      "segments_one": "{{count}} 段",
+      "segments_other": "{{count}} 段",
+      "skipped_one": "倒推时跳过了 {{segments}}，共 {{count}} 帧，已用完整原片复核。",
+      "skipped_other": "倒推时跳过了 {{segments}}，共 {{count}} 帧，已用完整原片复核。"
     },
     "marks": {
       "add": "添加",
@@ -692,7 +700,7 @@
       "q1": "这是什么？",
       "a1": "用几百上千个魔方拼马赛克是一种视觉艺术。最难的一步是把照片转成 6 色点阵化的图案。本工具自动完成这一步，并输出可打印的 PDF 拼装指南。",
       "q2": "支持黑色贴纸吗？",
-      "a2": "支持。打开「调色板编辑」，启用黑色即可。你可以任意增删、改色。",
+      "a2": "支持。上传图片后，在「马赛克工具」中打开「调色板编辑」，勾选或取消勾选黑色（Black）。要添加新颜色，先点「高级」，再点「添加颜色」。",
       "q3": "能用自己画好的像素画吗？",
       "a3": "可以。上传图片后，在裁剪页设置宽度、高度和魔方阶数。例如，用三阶魔方拼一张 60 × 90 像素的图片，宽度设为 20 个魔方，高度设为 30 个魔方。",
       "q4": "为什么有的图效果好，有的很差？",

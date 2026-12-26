@@ -334,7 +334,7 @@ function DisplayNameField({
     setName(normalized);
     setError(null);
     if (!isValidDisplayName(normalized)) {
-      setError(t(`请输入 1–${DISPLAY_NAME_MAX_LENGTH} 个字符的用户名，不能包含换行或控制字符。`, `Enter a username of 1–${DISPLAY_NAME_MAX_LENGTH} characters without line breaks or control characters.`));
+      setError(t(`请输入 1–${DISPLAY_NAME_MAX_LENGTH} 个字符的用户名，不能包含换行或控制字符。`, `Enter a display name of 1–${DISPLAY_NAME_MAX_LENGTH} characters without line breaks or control characters.`));
       return;
     }
     if (normalized === profile.name) {
@@ -347,7 +347,7 @@ function DisplayNameField({
       await onSave(normalized);
       setEditing(false);
     } catch {
-      setError(t('用户名保存失败，请稍后重试。', 'Could not save the username. Try again later.'));
+      setError(t('用户名保存失败，请稍后重试。', 'Could not save your display name. Try again later.'));
     } finally {
       setSaving(false);
     }
@@ -357,7 +357,7 @@ function DisplayNameField({
     <>
       <div className="auth-idrow">
         <span className="auth-idicon"><UserRound size={16} /></span>
-        <span className="auth-idprov">{wcaLocked ? t('姓名', 'Name') : t('用户名', 'Username')}</span>
+        <span className="auth-idprov">{wcaLocked ? t('姓名', 'Name') : t('用户名', 'Display name')}</span>
         <span className="auth-iduid">{(wcaLocked ? displayCuberName(profile.name, isZh) : profile.name) || t('未设置', 'Not set')}</span>
         {!editing && !wcaLocked && (
           <div className="auth-idactions">
@@ -374,7 +374,7 @@ function DisplayNameField({
       )}
       {editing && !wcaLocked && (
         <form className="account-name-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-          <label className="auth-label" htmlFor="account-display-name">{t('用户名', 'Username')}</label>
+          <label className="auth-label" htmlFor="account-display-name">{t('用户名', 'Display name')}</label>
           <div className="account-name-field">
             <input
               ref={inputRef}
@@ -595,7 +595,7 @@ function BasicProfileEditor() {
         <p id="account-full-name-hint" className="auth-hint">
           {nameLocked
             ? t('取自 WCA', 'From WCA')
-            : t(`最多 ${DISPLAY_NAME_MAX_LENGTH} 个字符，不会替代公开显示的用户名。`, `Up to ${DISPLAY_NAME_MAX_LENGTH} characters. This does not replace your public username.`)}
+            : t(`最多 ${DISPLAY_NAME_MAX_LENGTH} 个字符，不会替代公开显示的用户名。`, `Up to ${DISPLAY_NAME_MAX_LENGTH} characters. This does not replace your public display name.`)}
         </p>
       </div>}
       <div className="account-profile-demographics">

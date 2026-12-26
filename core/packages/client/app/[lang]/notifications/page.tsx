@@ -5,6 +5,7 @@
  * 支持「全部 / 未读」切换、按类型筛选、单条点击自动已读、单条标回未读与一键全部已读。
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { CAREER_WORK_ARRANGEMENTS } from '@cuberoot/shared/careers';
 import { installedContentUnavailable } from '@cuberoot/shared/installed-content';
 import {
   AtSign, MessageSquare, Reply, GitBranch, LogIn, Check, CheckCheck, MessagesSquare, Flag,
@@ -158,6 +159,38 @@ function notificationTarget(link: string) {
 }
 
 function notificationCopy(item: SiteNotification, t: ReturnType<typeof useT>) {
+  // Match only system templates. User text (including slashes in names and locations) stays intact.
+  const { kind, title, excerpt } = item;
+  if (kind === 'friend_request' || kind === 'friend_accepted' || kind === 'friend_message') {
+    return { title: title === '好友 / Friends' || title === '好友聊天 / Friend chat' ? null : title, excerpt };
+  }
+  if (kind === 'career_application') {
+    const work = Object.values(CAREER_WORK_ARRANGEMENTS).find(a => excerpt === `${a.zh} / ${a.en}`);
+    return {
+      title: title === '新招聘申请 / New job application' ? null : title,
+      excerpt: work ? t(work.zh, work.en) : excerpt,
+    };
+  }
+  if (kind === 'document_change' && excerpt === '打开协作文件查看最新正文、批注、建议和修改记录。 Open the collaborative file to review its latest content, comments, suggestions, and activity.') {
+    return { title, excerpt: t('打开文件查看最近的修改、批注和建议。', 'Open the file to review recent changes, comments, and suggestions.') };
+  }
+  if (kind === 'cal_invite' || kind === 'cal_rsvp' || kind === 'cal_reminder') {
+    const eventTitle = !title || title === '(无标题)' ? t('（无标题）', 'Untitled event') : title;
+    let summary = excerpt;
+    if (kind === 'cal_rsvp') {
+      if (excerpt === '接受了邀请 / accepted') summary = t('接受了邀请', 'Accepted');
+      if (excerpt === '拒绝了邀请 / declined') summary = t('拒绝了邀请', 'Declined');
+    } else if (kind === 'cal_reminder') {
+      // Only the prefix preceding the optional " @ location" comes from the reminder scheduler.
+      summary = excerpt.replace(
+        /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2} \([^)]+\) — )(?:现在开始 \/ starting now|(\d+) 分钟后 \/ in \2 min)(?=$| @ )/,
+        (_, when, minutes) => when + (minutes ? t(`${minutes} 分钟后开始`, `Starts in ${minutes} min`) : t('现在开始', 'Starting now')),
+      );
+    } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(excerpt)) {
+      summary = formatWhen(excerpt);
+    }
+    return { title: eventTitle, excerpt: summary };
+  }
   if (item.kind !== 'membership_granted') return item;
   // Older servers only provide the original system-generated title and excerpt.
   const lifetime = item.membershipGrant?.lifetime ?? (item.title === '你已获赠 Pro 个人永久会员（永久免费）');
@@ -173,8 +206,8 @@ function notificationCopy(item: SiteNotification, t: ReturnType<typeof useT>) {
   };
 }
 
-function OpenedNotification({ item, handoff, refresh, refreshing }: {
-  item: SiteNotification; handoff: AccountHandoff | null; refresh: () => void; refreshing: boolean;
+function OpenedNotification({ item, kindLabel, handoff, refresh, refreshing }: {
+  item: SiteNotification; kindLabel: string; handoff: AccountHandoff | null; refresh: () => void; refreshing: boolean;
 }) {
   const copy = notificationCopy(item, useT());
   const traffic = item.kind === 'monitor_alert' && item.title === 'CubeRoot 流量巡检异常';
@@ -207,9 +240,9 @@ function OpenedNotification({ item, handoff, refresh, refreshing }: {
   return (
     <article className="ntf-detail">
       {!traffic && <time className="ntf-when" dateTime={item.createdAt}>{formatWhen(item.createdAt)}</time>}
-      <h2>{copy.title}</h2>
+      <h2>{copy.title ?? kindLabel}</h2>
       {item.actorName && <strong>{item.actorName}</strong>}
-      {traffic ? <TrafficAlert item={item} refresh={refresh} refreshing={refreshing} /> : <p>{run ? <>{item.excerpt.slice(0, run.index)}<a href={run[0]} target="_blank" rel="noopener noreferrer">{run[0]}</a></> : copy.excerpt}</p>}
+      {traffic ? <TrafficAlert item={item} refresh={refresh} refreshing={refreshing} /> : copy.excerpt && <p>{run ? <>{item.excerpt.slice(0, run.index)}<a href={run[0]} target="_blank" rel="noopener noreferrer">{run[0]}</a></> : copy.excerpt}</p>}
     </article>
   );
 }
@@ -451,7 +484,7 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
     const refresh = () => setReloadSeq(n => n + 1);
     const item = selected?.id === mode ? selected : null;
     return <div className="ntf-page" data-app-inbox="">
-      {item && <OpenedNotification key={item.id} item={item} handoff={handoff} refresh={refresh} refreshing={refreshing} />}
+      {item && <OpenedNotification key={item.id} item={item} kindLabel={kindText(item.kind)} handoff={handoff} refresh={refresh} refreshing={refreshing} />}
       {err ? <div className="ntf-error" role="alert">
         <span>{err}</span>
         <button type="button" className="btn-secondary" onClick={refresh}>{t('重试', 'Retry')}</button>
@@ -613,7 +646,7 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
                       </span>
                       {n.actorName && <strong className="ntf-actor">{n.actorName}</strong>}
                     </span>
-                    <span className="ntf-target">{copy.title}</span>
+                    {copy.title && <span className="ntf-target">{copy.title}</span>}
                   </>}
                   {copy.excerpt && <span className="ntf-excerpt">{copy.excerpt}</span>}
                   {homework && <span className="ntf-homework-open">{t('打开作业', 'Open homework')}</span>}

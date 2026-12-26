@@ -1,5 +1,6 @@
 'use client';
 
+import { reconLocation, reconMethod } from '@/lib/recon-labels';
 import { useEffect, useState } from 'react';
 import { formatDateRangeIso, toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import { displayCuberName } from '@/lib/cuber-name-display';
@@ -162,7 +163,7 @@ export default function NewsClient({ archive }: { archive: Archive[] }) {
   const publicRecons = (recons.value ?? []).filter(s => s.recordType !== 'timing' && (!s.visibility || s.visibility === 'public'));
   for (const [i, solve] of publicRecons.entries()) {
     const title = [solve.person, solve.event, solve.value || solve.rawTime, t('还原复盘', 'reconstruction')].filter(Boolean).join(' ');
-    const summary = [solve.comp, solve.method, solve.reconer].filter(Boolean).join(' / ');
+    const summary = [reconLocation(solve, zh), reconMethod(solve.method, zh), solve.reconer].filter(Boolean).join(' / ');
     const date = solve.createdAt ? new Date(solve.createdAt * 1000).toISOString() : solve.reconDate || solve.date;
     reports.push({ ...story('solve-' + solve.id, title, summary, 'person', 'CubeRoot', '/recon/' + reconPathSeg(solve), date),
       tag: t('复盘', 'Reconstruction'), featured: i < 2 });

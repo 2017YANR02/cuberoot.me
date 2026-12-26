@@ -21,6 +21,17 @@ function isPendingCheckout(subscription: MembershipSubscription) {
   return subscription.billingMethod === 'checkout' && subscription.billingStatus === 'submitted' && subscription.state === 'pending';
 }
 
+function SubscriptionPrice({ subscription }: { subscription: MembershipSubscription }) {
+  const t = useT();
+  const { priceCents, currency, period, periodCount } = subscription;
+  const price = fmtPrice(priceCents, currency);
+  const perYear = period === 'year';
+  return <p>{t(
+    `${price} / ${periodCount} ${perYear ? '年' : '个月'}`,
+    periodCount === 1 ? `${price} per ${period}` : `${price} every ${periodCount} ${perYear ? 'years' : 'months'}`,
+  )}</p>;
+}
+
 function CancellationConfirmation({ subscription, onClose, onConfirm }: {
   subscription: MembershipSubscription;
   onClose: () => void;
@@ -35,7 +46,7 @@ function CancellationConfirmation({ subscription, onClose, onConfirm }: {
     <dialog ref={dialog} className="mem-cancel-dialog" data-site-surface="dialog" aria-labelledby="mem-cancel-title" aria-describedby="mem-cancel-description" onCancel={onClose} {...backdrop}>
       <div className="mem-cancel-body">
       <h2 id="mem-cancel-title">{checkout ? t('关闭未付款订单？', 'Close this unpaid order?') : t('确认取消自动续费？', 'Cancel auto-renewal?')}</h2>
-      <p>{fmtPrice(subscription.priceCents, subscription.currency)} / {subscription.periodCount} {subscription.period === 'year' ? t('年', 'year(s)') : t('个月', 'month(s)')}</p>
+      <SubscriptionPrice subscription={subscription} />
       <p id="mem-cancel-description">{checkout
         ? t('微信确认关单后可重新购买。新订单可能需等几分钟。', 'You can buy again after WeChat closes the order. New orders may take a few minutes.')
         : t('微信确认后停止续费。权益保留至到期，退款需另行申请。', 'Renewal stops once WeChat confirms. Access lasts through the paid period. Refunds are handled separately.')}</p>
@@ -126,7 +137,8 @@ function SubscriptionManager({ allowCheckoutLinks = true }: { allowCheckoutLinks
       {data?.subscriptions.map((subscription) => {
         const checkout = isPendingCheckout(subscription);
         const checkoutEnded = subscription.billingMethod === 'checkout' && subscription.billingStatus === 'failed' && subscription.state === 'terminated';
-        const label = subscription.period === 'year' ? t('Pro 连续包年', 'Pro annual auto-renewal') : t('Pro 连续包月', 'Pro monthly auto-renewal');
+        const label = subscription.periodCount !== 1 ? t('Pro 自动续费', 'Pro auto-renewal')
+          : subscription.period === 'year' ? t('Pro 连续包年', 'Pro annual auto-renewal') : t('Pro 连续包月', 'Pro monthly auto-renewal');
         const status = checkoutEnded ? t('首笔付款未完成，订单已结束', 'Order ended before the first payment completed')
           : checkout ? (subscription.cancellationRequested
             ? t('正在等待微信确认关单', 'Waiting for WeChat to confirm order closure')
@@ -136,7 +148,7 @@ function SubscriptionManager({ allowCheckoutLinks = true }: { allowCheckoutLinks
                 : subscription.state === 'active' ? t('自动续费已签约', 'Auto-renewal authorized') : t('签约待确认', 'Authorization pending confirmation');
         return <section className="mem-subscription" key={subscription.id} aria-label={label}>
           <h2>{label}</h2>
-          <p>{fmtPrice(subscription.priceCents, subscription.currency)} / {subscription.periodCount} {subscription.period === 'year' ? t('年', 'year(s)') : t('个月', 'month(s)')}</p>
+          <SubscriptionPrice subscription={subscription} />
           <p role="status">{status}</p>
           {!checkout && subscription.syncStatus === 'unavailable' && <p>{t('暂未取得微信最新状态。以下为本站保留的记录，请刷新核实。', 'The latest WeChat status is unavailable. This is the record retained by the site; refresh to verify.')}</p>}
           {subscription.verifiedAt && <p>{t('最近核实日期：', 'Last verified: ')}{fmtDate(subscription.verifiedAt)}</p>}

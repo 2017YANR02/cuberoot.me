@@ -116,7 +116,7 @@ export function TimerImportSettings({ language, database, web, disabled = false,
       group: { id: group.id, event: first >= 0 ? group.event : undefined },
       text: tr({
         zh: `已从 ${source} 导入 ${preview.added} 条成绩，新增 ${preview.sessions.length} 个分组。`,
-        en: `Imported from ${source}. New solves: ${preview.added}. New groups: ${preview.sessions.length}.`,
+        en: `Imported from ${source}. New solves: ${preview.added}. New sessions: ${preview.sessions.length}.`,
       }),
     });
     setSessions([]);
@@ -150,7 +150,7 @@ export function TimerImportSettings({ language, database, web, disabled = false,
         {targetEvent && target && <button type="button" className="migration-primary" disabled={blocked} onClick={async () => {
           setBusy(true);
           try { await onViewGroup(target.id, targetEvent); }
-          catch { setMessage(tr({ zh: '成绩已保存，请从分组列表中查看。', en: 'Solves saved. Open the group list to view them.' })); }
+          catch { setMessage(tr({ zh: '成绩已保存，请从分组列表中查看。', en: 'Solves saved. Open the session list to view them.' })); }
           finally { setBusy(false); }
         }}>{tr({ zh: '查看成绩', en: 'View solves' })}</button>}
       </div>
@@ -174,7 +174,7 @@ export function TimerImportSettings({ language, database, web, disabled = false,
       </details>
     </>}
     {!!sessions.length && <>
-      <p className="migration-next">{tr({ en: `Groups: ${selected.length}. Solves: ${plan.solveCount}.`, zh: `${selected.length} 个分组，${plan.solveCount} 条成绩` })}
+      <p className="migration-next">{tr({ en: `Sessions: ${selected.length}. Solves: ${plan.solveCount}.`, zh: `${selected.length} 个分组，${plan.solveCount} 条成绩` })}
         {Number.isFinite(preview.first) && <small>{date(preview.first)}{date(preview.last) !== date(preview.first) && ` – ${date(preview.last)}`}</small>}</p>
       <div className="cstimer-import-list">{selected.map((session,index) => <div className="cstimer-import-row" key={session.sessionId}>
         <span className="cstimer-import-info"><strong>{session.name}</strong>
@@ -187,14 +187,14 @@ export function TimerImportSettings({ language, database, web, disabled = false,
       </div>)}</div>
       {!!emptyCount && !!populated.length && <label className="migration-empty">
         <input type="checkbox" checked={includeEmpty} disabled={blocked} onChange={e => setIncludeEmpty(e.target.checked)} />
-        {tr({ zh: `同时导入 ${emptyCount} 个空分组`, en: `Also import ${emptyCount} empty groups` })}
+        {tr({ zh: `同时导入 ${emptyCount} 个空分组`, en: `Also import ${emptyCount} empty ${emptyCount === 1 ? 'session' : 'sessions'}` })}
       </label>}
-      {!!skipped && <p role="alert">{tr({ en: `${skipped} invalid records will be skipped.`, zh: `将跳过 ${skipped} 条无法读取的记录。` })}</p>}
+      {!!skipped && <p role="alert">{tr({ en: `${skipped} invalid ${skipped === 1 ? 'record' : 'records'} will be skipped.`, zh: `将跳过 ${skipped} 条无法读取的记录。` })}</p>}
       <p role="status">{!preview.sessions.length && preview.duplicates
         ? tr({ zh: '这些成绩已经导入过了，无需重复迁移。', en: 'These solves are already on this device.' })
-        : plan.unresolvedSessionIds.length ? tr({en:'Choose an event for each unrecognized group.',zh:'请选择未识别分组的项目。'}) :
-        preview.duplicates ? tr({en:`Skipping ${preview.duplicates} duplicates. Existing solves are kept.`,zh:`将跳过 ${preview.duplicates} 条重复成绩，保留原有成绩。`}) :
-        tr({ zh:'会建新分组，原有成绩会保留。', en:'New groups will be added. Existing solves are kept.' })}</p>
+        : plan.unresolvedSessionIds.length ? tr({en:'Choose an event for each unrecognized session.',zh:'请选择未识别分组的项目。'}) :
+        preview.duplicates ? tr({en:`Skipping ${preview.duplicates} ${preview.duplicates === 1 ? 'duplicate' : 'duplicates'}. Existing solves are kept.`,zh:`将跳过 ${preview.duplicates} 条重复成绩，保留原有成绩。`}) :
+        tr({ zh:'会建新分组，原有成绩会保留。', en:'New sessions will be added. Existing solves are kept.' })}</p>
       <div className="migration-actions">
         <button type="button" disabled={blocked} onClick={() => setSessions([])}>{tr({ en: 'Cancel', zh: '取消' })}</button>
         <button type="button" className="migration-primary" data-setting-id="settings.data.import-complete" disabled={blocked || !preview.sessions.length || !!plan.unresolvedSessionIds.length} onClick={() => void run(commit)}>{tr({ en: 'Confirm migration', zh: '确认迁移' })}</button>

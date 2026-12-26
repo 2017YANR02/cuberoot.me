@@ -580,7 +580,7 @@ function AdditionForm(props: {
   const [err, setErr] = useState<string | null>(null);
 
   const onSubmit = async () => {
-    if (!body.trim()) { setErr('body required'); return; }
+    if (!body.trim()) { setErr(tr({ zh: '请先填写增补内容再保存。', en: 'Enter a note before saving.' })); return; }
     setSaving(true);
     setErr(null);
     try { await props.onSave(body.trim()); }

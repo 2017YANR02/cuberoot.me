@@ -20,6 +20,7 @@ import PuzzleSolverPage, {
 
 // accepts the rigid cuboid alphabet plus the cstimer " / " separator and the trailing 333 part (ignored).
 const CUBOID335_TOKEN_RE = /^(U['2]?|D['2]?|[RLFB]2|\/|[RLFBUD]['2]?)$/;
+const CUBOID335_NOTE = "U U' U2 D D' D2 R2 L2 F2 B2";
 
 // random-scramble length for the buttons (cstimer 335 cuboid part default is long; mirror a real scramble).
 const RANDOM_LEN = 40;
@@ -31,15 +32,15 @@ const SPEC: SolverSpec<Cuboid335Solution> = {
   previewSize: 64,
   invocation: { async: false, solve: solveCuboid335 },
   leadText: {
-    zh: '3×3×5 在线求解:两阶段约简(先把所有块归约进全 180° 子群,再只用 180° 转还原),任何打乱都能解出一条有界的近最优解;很浅的打乱另用可采纳启发式给出可证最优解。记号 U U’ U2 D D’ D2 R2 L2 F2 B2(物理 3×3×5 的刚体转);cstimer 的 / 333 速记无刚体实现,会被忽略。',
-    en: '3×3×5 online solver: a two-phase reduction (reduce every orbit into the all-180° subgroup, then finish with 180° turns only) returns a bounded near-optimal solution for ANY scramble; very shallow scrambles additionally get a provably optimal solution. Notation U U’ U2 D D’ D2 R2 L2 F2 B2 (the rigid 3×3×5 moves); cstimer’s “/ 333” shorthand has no rigid realisation and is ignored.',
+    zh: `3×3×5 在线求解:两阶段约简(先把所有块归约进全 180° 子群,再只用 180° 转还原),任何打乱都能解出一条有界的近最优解;很浅的打乱另用可采纳启发式给出可证最优解。记号 ${CUBOID335_NOTE}(物理 3×3×5 的刚体转);cstimer 的 / 333 速记无刚体实现,会被忽略。`,
+    en: `3×3×5 online solver: a two-phase reduction (reduce every orbit into the all-180° subgroup, then finish with 180° turns only) returns a bounded near-optimal solution for ANY scramble; very shallow scrambles additionally get a provably optimal solution. Notation ${CUBOID335_NOTE} (the rigid 3×3×5 moves); cstimer’s “/ 333” shorthand has no rigid realisation and is ignored.`,
   },
   placeholder: {
     zh: '每行一条打乱,如 U D2 R2 F2 U2',
     en: 'one scramble per line, e.g. U D2 R2 F2 U2',
   },
   solvingText: { zh: '求解中…', en: 'Solving…' },
-  errorNotationText: { zh: '打乱记号无法识别(应为 U U’ U2 D D’ D2 R2 L2 F2 B2)', en: 'Unrecognized notation (expected U U’ U2 D D’ D2 R2 L2 F2 B2)' },
+  errorNotationText: { zh: `打乱记号无法识别(应为 ${CUBOID335_NOTE})`, en: `Unrecognized notation (expected ${CUBOID335_NOTE})` },
   metricLabel: METRIC_TERNARY_OPTIMAL_NEAR,
   caveatTitle: CAVEAT_TITLE_OPTIMAL,
   caveatBody: {

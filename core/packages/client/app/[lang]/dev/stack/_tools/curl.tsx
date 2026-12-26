@@ -1,3 +1,4 @@
+import { T } from '@/i18n/tr';
 import type { StackTool } from '../_lib/stack_tool_types';
 import { k, v, f, p, c, s } from '../_lib/stack_tool_types';
 
@@ -107,11 +108,11 @@ export const CURL: StackTool = {
     { name: 'NASA Mars rovers', href: 'https://www.nasa.gov', highlight: true, zhNote: 'curl 进了 Curiosity / Perseverance 火星车软件栈, Daniel 多次公开提及', enNote: 'curl ships in Curiosity / Perseverance rover software stacks; cited publicly by Daniel' },
     { name: 'Windows 10/11', href: 'https://learn.microsoft.com', highlight: true, zhNote: '2017 起 Windows 默认带 curl.exe, 替换老的 curl alias 给 Invoke-WebRequest', enNote: 'Windows has shipped curl.exe by default since 2017, replacing the old curl alias for Invoke-WebRequest' },
     { name: 'macOS', href: 'https://www.apple.com/macos', zhNote: 'Apple 默认装 curl + libcurl, 从 OS X 10.1 (2001) 至今', enNote: 'Apple has shipped curl + libcurl by default since OS X 10.1 (2001)' },
-    { name: 'Linux 全发行版', zhNote: 'Debian / Ubuntu / Fedora / Arch / Alpine / OpenWrt 全部默认或一键 apt install', enNote: 'Debian / Ubuntu / Fedora / Arch / Alpine / OpenWrt all default or one apt install away' },
-    { name: 'Tesla / 汽车信息娱乐', zhNote: 'Tesla / 大众 / 福特 / 保时捷 等汽车信息娱乐系统嵌入 libcurl 做 OTA + telemetry', enNote: 'Tesla / VW / Ford / Porsche infotainment systems embed libcurl for OTA + telemetry' },
+    { name: <T zh="Linux 全发行版" en="All Linux distributions" />, zhNote: 'Debian / Ubuntu / Fedora / Arch / Alpine / OpenWrt 全部默认或一键 apt install', enNote: 'Debian / Ubuntu / Fedora / Arch / Alpine / OpenWrt all default or one apt install away' },
+    { name: <T zh="Tesla / 汽车信息娱乐" en="Tesla and in-car infotainment" />, zhNote: 'Tesla / 大众 / 福特 / 保时捷 等汽车信息娱乐系统嵌入 libcurl 做 OTA + telemetry', enNote: 'Tesla / VW / Ford / Porsche infotainment systems embed libcurl for OTA + telemetry' },
     { name: 'PHP', href: 'https://www.php.net/manual/en/book.curl.php', zhNote: '内置 cURL 扩展, PHP 生态默认 HTTP 客户端', enNote: 'Built-in cURL extension, the default HTTP client in PHP land' },
     { name: 'git', href: 'https://git-scm.com', zhNote: 'git HTTPS transport 默认走 libcurl', enNote: 'git\'s HTTPS transport runs on libcurl' },
-    { name: 'YouTube TV / Netflix / Spotify 客户端', zhNote: '智能电视 / 机顶盒 / 流媒体 client 大量内嵌 libcurl', enNote: 'Smart TVs, set-top boxes, and streaming clients widely embed libcurl' },
+    { name: <T zh="YouTube TV / Netflix / Spotify 客户端" en="YouTube TV, Netflix and Spotify apps" />, zhNote: '智能电视 / 机顶盒 / 流媒体 client 大量内嵌 libcurl', enNote: 'Smart TVs, set-top boxes, and streaming clients widely embed libcurl' },
     { name: 'Game consoles', zhNote: 'PlayStation / Xbox / Switch SDK 内置 libcurl', enNote: 'PlayStation / Xbox / Switch SDKs embed libcurl' },
     { name: 'Docker / Kubernetes / Helm', zhNote: '容器生态 pull image / fetch chart 默认走 libcurl 或 fork', enNote: 'Container ecosystem image pulls and chart fetches use libcurl or its forks' },
     { name: 'GitHub Actions', href: 'https://docs.github.com/actions', zhNote: '官方 ubuntu-latest / windows-latest / macos-latest runner 默认装 curl', enNote: 'Official ubuntu-latest / windows-latest / macos-latest runners ship curl by default' },

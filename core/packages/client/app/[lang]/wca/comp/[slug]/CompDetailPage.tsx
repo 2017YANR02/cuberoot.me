@@ -2938,7 +2938,7 @@ function ResultsTable({ results, search = '', users, round, isZh, pbMap, advance
   });
 
   return (
-    <div className="comp-table-wrap sticky-scroll-mobile">
+    <div className="comp-table-wrap sticky-scroll-mobile sticky-scroll">
       <table aria-rowcount={displayResults.length + 1} style={{ width: tableWidth }} className={`comp-table comp-results-table${isMbldEvent(round.e) ? ' comp-results-table-mbld' : ''}${compIso2 === 'cn' && isZh ? ' comp-table-cn' : ''}`}>
         <colgroup>
           <col style={{ width: 'var(--result-place)' }} />
@@ -3324,7 +3324,7 @@ function CompRecordsView({ groups, users, isZh, onClickCuber }: CompRecordsViewP
               <EventIcon event={g.ev.i} className="comp-podium-icon" />
               <span>{eventDisplayName(g.ev.i, isZh)}</span>
             </h3>
-            <div className="comp-table-wrap sticky-scroll-mobile">
+            <div className="comp-table-wrap sticky-scroll-mobile sticky-scroll">
               <table className="comp-table">
                 <thead>
                   <tr>
@@ -3425,7 +3425,7 @@ function CombinedDualRoundsTable({ data, ev, r1, r2, isZh, pbMap, compIso2, memb
   const fixedCols = 3 + (showAvg ? 2 : 1); // place + person + round + best (+ avg)
 
   return (
-    <div className="comp-table-wrap sticky-scroll-mobile">
+    <div className="comp-table-wrap sticky-scroll-mobile sticky-scroll">
       <table className={`comp-table comp-table-dual${compIso2 === 'cn' && isZh ? ' comp-table-cn' : ''}`}>
         <thead>
           <tr>
@@ -3730,7 +3730,7 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
     return (
       <>
       <div className="comp-selectors">{teamSelector}</div>
-      <div className="comp-table-wrap sticky-scroll-mobile">
+      <div className="comp-table-wrap sticky-scroll-mobile sticky-scroll">
         <table className="comp-table comp-sor-table">
           <thead>
             <tr>
@@ -3789,7 +3789,7 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
   return (
     <>
       <div className="comp-selectors">{teamSelector}</div>
-      <div className="comp-table-wrap sticky-scroll-mobile">
+      <div className="comp-table-wrap sticky-scroll-mobile sticky-scroll">
       <table className="comp-table">
         {eventId ? (
           <>

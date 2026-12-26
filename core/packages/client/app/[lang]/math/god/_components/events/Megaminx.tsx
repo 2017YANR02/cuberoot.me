@@ -296,9 +296,12 @@ export default function Megaminx({ isZh }: { isZh: boolean; eventId?: string }) 
           )}
         </EvCallout>
         <div className="god-formula-block">
-          <TeXBlock src={String.raw`48\;\le\;D_{\text{minx}}^{\text{HTM}}\;\le\;194\qquad(\text{真实上界估计已远低于 }194)`} />
+          <TeXBlock src={String.raw`48\;\le\;D_{\text{minx}}^{\text{HTM}}\;\le\;194`} />
           <div className="god-formula-cap">
-            {t('已证下界 48,松上界 194;两端之间隔着上百步,精确直径仍未知。', 'Proven lower bound 48, loose upper bound 194; over a hundred moves separate them, and the exact diameter is unknown.')}
+            {t(
+              '已证下界为 48 步，较宽松的上界为 194 步。较新的上界估计远低于 194 步，精确直径仍未知。',
+              'The proven lower bound is 48 moves. More recent estimates put the upper bound well below the earlier figure of 194 moves. The exact diameter is still unknown.',
+            )}
           </div>
         </div>
       </EvSection>

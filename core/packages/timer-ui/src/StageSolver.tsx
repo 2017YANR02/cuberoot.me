@@ -150,11 +150,13 @@ function complementSlot(slots: number[]): number | null {
 // 单个槽位色标:两片侧贴纸颜色左右竖分(竖线分隔),对应 F2L 槽的两片侧面。
 // 色块本身是共用的(components/CubeColorChip);这里只管「哪个槽是哪两片」和标题。
 // 定不了颜色(无视角)时退回方位文字,不留空。struck = 划掉(表示这是留到最后的未解槽)。
-function SlotChip({ viewIdx, slotIdx, struck = false }: { viewIdx: number | null; slotIdx: number; struck?: boolean }) {
+function SlotChip({ viewIdx, slotIdx, struck = false, free = false }: { viewIdx: number | null; slotIdx: number; struck?: boolean; free?: boolean }) {
   const colors = viewIdx === null ? null : stageSlotColors(viewIdx, slotIdx);
   const language = useContext(SolverLanguage);
   const base = slotTitle(viewIdx, slotIdx, language);
-  const title = struck ? `${({ zh: '留到最后(未解)', en: 'Left last (unsolved)' })[language]}: ${base}` : base;
+  const title = free
+    ? ({ zh: `基态（正在配的自由对） ${base}`, en: `Free pair (the pair being formed) — ${base}` })[language]
+    : struck ? `${({ zh: '留到最后(未解)', en: 'Left last (unsolved)' })[language]}: ${base}` : base;
   if (!colors) return <span className={`stsv-slot-fallback${struck ? ' is-struck' : ''}`} title={title}>{SLOT_LABELS[slotIdx]}</span>;
   return (
     <CubeColorChip
@@ -1014,7 +1016,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
   const renderSolSlots = (c: string) => {
     const toks = c.split(/\s+/).filter(Boolean);
     if (!hasBase(method)) return <SlotChips viewIdx={selFace} slots={labelToSlots(toks)} complement />;
-    const free = toks[0];
+    const free = labelToSlots(toks.slice(0, 1))[0];
     const fixed = toks.slice(1);
     return (
       <span className="stsv-sol-slots">
@@ -1023,9 +1025,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
             <SlotChips viewIdx={selFace} slots={labelToSlots(fixed)} />
           </span>
         )}
-        <span title={t('基态(正在配的自由对)', 'Free pair (基态)')}>
-          <SlotChips viewIdx={selFace} slots={labelToSlots([free])} />
-        </span>
+        {free !== undefined && <SlotChip viewIdx={selFace} slotIdx={free} free />}
       </span>
     );
   };

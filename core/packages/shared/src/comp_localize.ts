@@ -2,6 +2,21 @@ import { CHAMPIONSHIP_RE, localizeChampionshipNameZh } from './comp_championship
 
 const CJK_RE = /[㐀-鿿豈-﫿]/;
 
+// Practice locations share the free-text comp column with competition names.
+// Only the preset writes this key. Legacy "家" and "Home" have no provenance.
+export const RECON_HOME_KEY = '@cuberoot:practice:home';
+export const RECON_HOME_LABEL = { zh: '家', en: 'Home' } as const;
+
+export function reconLocation(
+  { comp, compWcaId, official }: { comp?: string | null; compWcaId?: string | null; official?: string | null },
+  isZh: boolean,
+): string {
+  if (comp === RECON_HOME_KEY && !compWcaId && (!official || official === 'practice')) {
+    return RECON_HOME_LABEL[isZh ? 'zh' : 'en'];
+  }
+  return comp || '';
+}
+
 export function stripWcaPrefix(value: string): string {
   if (!value) return value;
   let output = value.replace(/WCA ?/gi, '');
@@ -59,6 +74,7 @@ export function resolveCompName(
   opts?: LocalizeCompOpts,
 ): string {
   if (!name) return name;
+  if (!id && name === RECON_HOME_KEY) return reconLocation({ comp: name }, isZh);
   if (!isZh) {
     if (CJK_RE.test(name)) {
       const english = opts?.resolveNameEnFromZh?.(name);

@@ -645,6 +645,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
   };
   const visibleTimed = stageCues.filter(hint => inOpening || playback.active || hint.cue.timing || cueDragPreview?.id === hint.key
     ? visible(hint) : hint.sceneId === scene?.id && legacyTimedCues.includes(hint.cue));
+  const stickerCount = timelineCue?.targetStickers.length ?? 0;
   const canPickStickers = timelineCue && selectedHint && visibleTimed.some(hint => hint.key === selectedHint.key);
   const selectedCallout = selectedHint?.cue && 'message' in selectedHint.cue ? selectedHint : undefined;
   const selectedMessage = selectedCallout && 'message' in selectedCallout.cue ? selectedCallout.cue.message : undefined;
@@ -934,8 +935,10 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
             <button className="studio-button" onClick={() => addTimelineCue('highlight')}><Scan size={16} />{tr(t('高亮块', 'Highlight stickers'))}</button>
             <button className="studio-button" onClick={() => addTimelineCue('callout')}><MessageSquarePlus size={16} />{tr(t('添加气泡', 'Add callout'))}</button>
             {timelineCue?.kind === 'highlight' && (canPickStickers
-            ? <div className="studio-status" role="status">{tr(timelineCue.targetStickers.length
-              ? t(`已高亮 ${timelineCue.targetStickers.length} 格，再点可取消`, `${timelineCue.targetStickers.length} stickers highlighted. Click to toggle.`)
+            ? <div className="studio-status" role="status">{tr(stickerCount
+              ? t(`已高亮 ${stickerCount} 格，再点可取消`, stickerCount === 1
+                ? '1 sticker highlighted. Click to toggle.'
+                : `${stickerCount} stickers highlighted. Click to toggle.`)
               : t('点选要高亮的格子', 'Click cube stickers to highlight them.'))}</div>
             : <button className="studio-button" onClick={() => { if (selectedHint) selectHint(selectedHint, selectedHint.start); }}>
               {tr(t('跳到高亮起点选格', 'Jump to the highlight start to pick stickers'))}
@@ -1048,8 +1051,8 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
             onFocus={() => { calloutEditGroup.current = Symbol(); }}
             onChange={event => { if ('message' in selectedCallout.cue) changeMessage(selectedCallout,
               selectedCallout.cue, event.target.value, calloutEditGroup.current); }} />}
-          {timelineCue?.kind === 'callout' && !following && !selectedPosition && timelineCue.targetStickers.length > 0 && <span>{tr(t(
-            `气泡已指向 ${timelineCue.targetStickers.length} 格`, `${timelineCue.targetStickers.length} anchor stickers selected`))}</span>}
+          {timelineCue?.kind === 'callout' && !following && !selectedPosition && stickerCount > 0 && <span>{tr(t(
+            `气泡已指向 ${stickerCount} 格`, stickerCount === 1 ? '1 anchor sticker selected' : `${stickerCount} anchor stickers selected`))}</span>}
           <div className="studio-anchor-actions">
             {!currentCase && <button type="button" className="studio-button" onClick={clearTimelineSelection}>
               {tr(t('镜头属性', 'Scene properties'))}

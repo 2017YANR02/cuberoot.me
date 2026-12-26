@@ -1,3 +1,4 @@
+import { T } from '@/i18n/tr';
 import type { StackTool } from '../_lib/stack_tool_types';
 import { s, f, p, c } from '../_lib/stack_tool_types';
 
@@ -103,10 +104,10 @@ export const TURBO: StackTool = {
   ],
   adopters: [
     { name: 'Vercel', href: 'https://vercel.com', highlight: true, zhNote: '亲爹, 平台内置 remote cache', enNote: 'Parent — remote cache wired into the platform' },
-    { name: 'Next.js 自身仓库', href: 'https://github.com/vercel/next.js', highlight: true, zhNote: 'Next 的 monorepo 自己也跑 Turborepo', enNote: 'Next.js itself is a Turborepo monorepo' },
+    { name: <T zh="Next.js 自身仓库" en="The Next.js repository" />, href: 'https://github.com/vercel/next.js', highlight: true, zhNote: 'Next 的 monorepo 自己也跑 Turborepo', enNote: 'Next.js itself is a Turborepo monorepo' },
     { name: 'Netflix', href: 'https://netflix.com', zhNote: '内部多个前端 monorepo 跑 Turborepo', enNote: 'Multiple internal frontend monorepos on Turborepo' },
     { name: 'Disney', href: 'https://disneyplus.com', zhNote: '流媒体前端组用', enNote: 'Streaming frontend org' },
-    { name: 'Microsoft (部分团队)', href: 'https://microsoft.com', zhNote: 'Fluent UI 等开源项目用', enNote: 'Fluent UI and other OSS projects' },
+    { name: <T zh="Microsoft (部分团队)" en="Microsoft (selected teams)" />, href: 'https://microsoft.com', zhNote: 'Fluent UI 等开源项目用', enNote: 'Fluent UI and other OSS projects' },
     { name: 'AWS', href: 'https://aws.amazon.com', zhNote: '部分 Amplify / Console 前端', enNote: 'Parts of Amplify / Console frontend' },
     { name: 'Shopify Hydrogen', href: 'https://hydrogen.shopify.dev', zhNote: 'Storefront 框架 monorepo', enNote: 'Storefront framework monorepo' },
     { name: 'Adobe', href: 'https://adobe.com', zhNote: 'React Spectrum 等开源 UI', enNote: 'React Spectrum and friends' },

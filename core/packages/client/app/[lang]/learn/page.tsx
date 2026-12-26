@@ -65,7 +65,7 @@ function LearningCenterAccountPage({ user }: { user: ReturnType<typeof useAuthUs
           <button type="button" className="btn-secondary" onClick={() => retry(n => n + 1)}>{t('重试', 'Retry')}</button>
         </div>
       ) : contexts.length === 0 ? (
-        <p className="teaching-empty">{t('还没有学员档案。请老师发邀请链接，用这个账号打开。', 'No linked learner profiles. Ask your teacher for an invitation.')}</p>
+        <p className="teaching-empty">{t('还没有学员档案。请老师发邀请链接，用这个账号打开。', 'No linked learner profiles. Ask your teacher for an invitation link and open it while signed in to this account.')}</p>
       ) : (
         <ul className="school-profiles" aria-label={t('学员档案', 'Learner profiles')}>
           {contexts.map(context => {

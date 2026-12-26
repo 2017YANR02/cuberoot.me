@@ -27,6 +27,7 @@ import { fetchCubingAttempts } from '../utils/cubing_proxy.js';
 import { wcaIdToCubingSlug, nameToCubingSlug } from '@cuberoot/shared/cubing-slug';
 import { matchingAlgHtml } from '@cuberoot/shared/alg-html';
 import { normalizeReconSolution } from '@cuberoot/shared/recon-completion';
+import { reconLocation } from '@cuberoot/shared/comp-localize';
 import { notify, adminRecipients } from '../utils/notify.js';
 import {
   receiveVideoUpload,
@@ -117,7 +118,7 @@ async function reconNotifyMeta(reconId: number): Promise<{ title: string; link: 
     'SELECT person, event, comp FROM recons WHERE id = ?', [reconId],
   );
   const r = rows[0];
-  const title = [r?.person, r?.event, r?.comp].filter(Boolean).join(' ') || `#${reconId}`;
+  const title = [r?.person, r?.event, reconLocation({ comp: r?.comp }, false)].filter(Boolean).join(' ') || `#${reconId}`;
   return { title, link: `/recon/${reconId}` };
 }
 

@@ -75,8 +75,8 @@ export default function VideoReconGuide({ upstream }: { upstream?: { name: strin
     </figure>
 
     <h2>{t('结果如何核对', 'How to check the result')}</h2>
-    <p><T zh={<>系统会重放输出的公式，在每个分段边界核对完整局面，检查记号换算是否与搜索结果一致。如果手遮住 <code>R R′</code> 的全过程，前后局面完全相同，视频就可能漏掉这两步。点击谱里的动作，可跳回相应画面核对。</>}
-      en={<>The app replays the notation to check each stage boundary against the inferred cube state. If a hand hides <code>R R′</code>, both moves may be missed because the before and after states match. Select a move to inspect its frame.</>} /></p>
+    <p><T zh={<>系统会重放输出的公式，在每个分段边界核对完整局面，检查记号换算是否与搜索结果一致。如果手遮住 <code>R R'</code> 的全过程，前后局面完全相同，视频就可能漏掉这两步。点击谱里的动作，可跳回相应画面核对。</>}
+      en={<>The app replays the notation to check each stage boundary against the inferred cube state. If a hand hides <code>R R'</code>, both moves may be missed because the before and after states match. Select a move to inspect its frame.</>} /></p>
     <p>{t('动作时间对应搜索判定局面切换的帧。识别以约 30 fps 为采样目标，30 fps 的相邻帧约隔 33 毫秒，遮挡或模糊还会增加误差。单张图片只能提供检测结果。',
       'Move timestamps come from the frames where the search assigns state changes. Recognition targets about 30 fps, roughly 33 ms between frames, and occlusion or blur can increase error. A single photo provides detection only.')}</p>
 

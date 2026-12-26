@@ -31,13 +31,13 @@ export const TIMER_WCA_SCRAMBLE_SOURCE_COPY = {
 export type TimerWcaSourceMode = 'date' | 'comp';
 
 export const TIMER_SCRAMBLE_SOURCE_COPY = {
-  title: { en: 'Question source', zh: '出题来源' },
-  wca: { en: 'Real', zh: '真题' },
-  wcaOption: { en: 'WCA real', zh: 'WCA 真题' },
+  title: { en: 'Scramble source', zh: '出题来源' },
+  wca: { en: 'WCA', zh: '真题' },
+  wcaOption: { en: 'Past WCA scrambles', zh: 'WCA 真题' },
   random: { en: 'Random', zh: '随机' },
   randomOption: { en: 'Random state', zh: '随机状态' },
   manual: { en: 'Manual', zh: '手动' },
-  manualOption: { en: 'Manual input', zh: '手动输入' },
+  manualOption: { en: 'Custom scrambles', zh: '手动输入' },
 } as const;
 
 /**

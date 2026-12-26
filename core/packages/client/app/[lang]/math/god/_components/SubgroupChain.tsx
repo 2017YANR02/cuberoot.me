@@ -102,12 +102,12 @@ const KOCIEMBA: Layer[] = [
 },
 ];
 
-const ALGOS: Record<AlgoKey, { name: string; chain: Layer[]; max: number; status: string; year: number; by: string }> = {
+const ALGOS: Record<AlgoKey, { name: string; chain: Layer[]; max: number; typicalMoves: [number, number]; year: number; by: string }> = {
   thistlethwaite: {
     name: 'Thistlethwaite (1981)',
     chain: THISTLETHWAITE,
     max: 52,
-    status: '上界 52(实践常 45-50)',
+    typicalMoves: [45, 50],
     year: 1981,
     by: 'Morwen Thistlethwaite',
   },
@@ -115,7 +115,7 @@ const ALGOS: Record<AlgoKey, { name: string; chain: Layer[]; max: number; status
     name: 'Kociemba (1992)',
     chain: KOCIEMBA,
     max: 30,
-    status: '上界 30(实践常 20-22)',
+    typicalMoves: [20, 22],
     year: 1992,
     by: 'Herbert Kociemba',
   },
@@ -144,7 +144,7 @@ export default function SubgroupChain({ isZh }: Props) {
       <div className="god-chain-meta">
         <span>{t('总步数上界', 'Total upper bound')}: <b>{A.max}</b> HTM</span>
         <span>{t('阶段数', 'Phases')}: <b>{chain.length - 1}</b></span>
-        <span>{t('实践范围', 'Typical')}: <b>{A.status}</b></span>
+        <span>{t('实践范围', 'Typical')}: <b>{A.typicalMoves.join('–')} {tr({ zh: '步', en: 'moves' })}</b></span>
       </div>
 
       <div className="god-chain-flow">

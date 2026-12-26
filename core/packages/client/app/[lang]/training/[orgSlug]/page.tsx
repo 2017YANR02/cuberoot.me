@@ -204,7 +204,7 @@ function Homework({ params, page, assignmentId, select }: {
             const count = tally?.count ?? Number(target.evidenceCount);
             const done = tally?.completed ?? (!daily && !item.goals.length && count >= assignment.expectedCount);
             const showSource = !titleIncludesRules(assignment.title, templateVersion.toolConfig, language);
-            const caption = daily && !tally ? t(`累计 ${count} 次`, `${count} total attempts`)
+            const caption = daily && !tally ? t(`累计 ${count} 次`, `${count} total ${count === 1 ? 'attempt' : 'attempts'}`)
               : practiceCount(count, assignment.expectedCount, smart, language);
             return <section className="org-row" key={assignment.id}>
               <div className="org-row-main">
@@ -224,7 +224,7 @@ function Homework({ params, page, assignmentId, select }: {
                 </div>
                 {pending[assignment.id] > 0 && <p role="status" className="org-help">
                   {t(`还有 ${pending[assignment.id]} 条练习记录等待发送。联网后会自动重试。`,
-                    `${pending[assignment.id]} practice records waiting to send. We’ll retry when you’re online.`)}
+                    `${pending[assignment.id]} practice ${pending[assignment.id] === 1 ? 'record is' : 'records are'} pending. We’ll retry when you’re online.`)}
                 </p>}
                 {!!item.goals.length && <div className="practice-facts">
                   {item.goals.map(goal => <span key={goal.id}>{formatTrainingGoal(goal, language, templateVersion.toolConfig)}</span>)}

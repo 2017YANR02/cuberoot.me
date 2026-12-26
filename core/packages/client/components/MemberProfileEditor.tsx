@@ -83,7 +83,10 @@ export default function MemberProfileEditor({ profile, onSaved }: {
         const image = await uploadImageBlob(prepared.dataB64, prepared.mime, 'gallery');
         setImageIds((current) => [...current, image.id].slice(0, MAX_IMAGES));
       }
-      if (files.length > slots) setError(tr({ zh: '只上传了剩余可用的图片，最多保存 8 张。', en: 'Only the remaining image slots were uploaded; a profile can keep 8 images.' }));
+      if (files.length > slots) setError(tr({
+        zh: `所选 ${files.length} 张图片中已上传 ${slots} 张，个人资料最多保存 ${MAX_IMAGES} 张图片。`,
+        en: `Uploaded ${slots} of ${files.length} images. Your profile can hold up to ${MAX_IMAGES}.`,
+      }));
     } catch (cause) {
       setError(cause instanceof Error && cause.message === 'unsupported_image_type'
         ? tr({ zh: '仅支持 PNG、JPEG 和 WebP 图片。', en: 'Only PNG, JPEG, and WebP images are supported.' })
@@ -199,7 +202,7 @@ export default function MemberProfileEditor({ profile, onSaved }: {
                   disabled={!visibilityReady || !savedValues.imageIds.includes(id) || saving || uploading || changingVisibility !== null
                     || (communityDisabled && !['pending', 'public'].includes(visibility[id]))}
                   onClick={() => void changeVisibility(id, ['pending', 'public'].includes(visibility[id]) ? 'private' : 'pending')}>
-                  {!savedValues.imageIds.includes(id) ? tr({ zh: '保存后申请公开', en: 'Save before requesting' })
+                  {!savedValues.imageIds.includes(id) ? tr({ zh: '保存后申请公开', en: 'Save to request publication' })
                     : visibility[id] === 'pending' ? tr({ zh: '撤回申请', en: 'Withdraw request' })
                     : visibility[id] === 'public' ? tr({ zh: '设为私密', en: 'Make private' })
                     : tr({ zh: '申请公开', en: 'Request publication' })}

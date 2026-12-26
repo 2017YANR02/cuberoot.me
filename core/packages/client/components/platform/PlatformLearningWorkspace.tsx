@@ -206,7 +206,7 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
                 <Heading>{title}</Heading>
                 <p>
                   {status && <span>{status}</span>}
-                  {total > 0 && <span>{t(`已完成 ${complete} / ${total} 节`, `${complete} of ${total} lessons completed`)}</span>}
+                  {total > 0 && <span>{t(`已完成 ${complete} / ${total} 节`, `Lessons completed ${complete}/${total}`)}</span>}
                   {records && total > 0 && <span>{progressLabel}</span>}
                 </p>
                 {records && total > 0 && <progress max={10000} value={bps} aria-label={progressLabel} />}

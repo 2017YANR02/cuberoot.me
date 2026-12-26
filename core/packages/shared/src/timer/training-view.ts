@@ -43,8 +43,8 @@ export function timerGoalProgress(solves: Solve[], goal: number | null | undefin
   return {
     count, goal: validGoal, reached: count >= validGoal, percent: Math.min(100, count / validGoal * 100),
     label: { zh: '今日目标', en: 'today' },
-    title: { zh: `今日完成 ${count} / ${validGoal} 次`, en: `${count} of ${validGoal} solves today` },
-    streakLabel: streak >= 2 ? { zh: `${streak} 天连续达标`, en: `${streak} days streak` } : null,
+    title: { zh: `今日完成 ${count} / ${validGoal} 次`, en: `${count} of ${validGoal} ${validGoal === 1 ? 'solve' : 'solves'} today` },
+    streakLabel: streak >= 2 ? { zh: `${streak} 天连续达标`, en: `${streak}-day streak` } : null,
     streakTitle: { zh: '连续每日达成日目标', en: 'Consecutive days hitting the daily goal' },
   };
 }
@@ -80,8 +80,8 @@ export function timerRoundProgress(solves: Solve[], config: RoundConfig, targetM
     : target.impossible ? tr({ zh: `${fmt(target.ms)} 已无望`, en: `${fmt(target.ms)} out of reach` })
       : target.needMs === null ? tr({ zh: `目标 ${fmt(target.ms)}`, en: `target ${fmt(target.ms)}` })
         : res.remaining > 1
-          ? tr({ zh: `想破 ${fmt(target.ms)} 需每把 ≤ ${fmt(target.needMs)}`, en: `beat ${fmt(target.ms)}: need ≤ ${fmt(target.needMs)} each` })
-          : tr({ zh: `想破 ${fmt(target.ms)} 需 ≤ ${fmt(target.needMs)}`, en: `beat ${fmt(target.ms)}: need ≤ ${fmt(target.needMs)}` });
+          ? tr({ zh: `达到 ${fmt(target.ms)} 需每把 ≤ ${fmt(target.needMs)}`, en: `To meet ${fmt(target.ms)}, aim for ≤ ${fmt(target.needMs)} each` })
+          : tr({ zh: `达到 ${fmt(target.ms)} 需 ≤ ${fmt(target.needMs)}`, en: `To meet ${fmt(target.ms)}, aim for ${fmt(target.needMs)} or faster` });
   const targetTone: RoundTone = target?.achieved ? 'success' : target?.impossible ? 'muted' : 'info';
   return {
     tone, targetTone, targetLabel,

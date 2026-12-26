@@ -15,6 +15,7 @@ import PuzzleSolverPage, {
 } from './_components/PuzzleSolverPage';
 
 const UFO_TOKEN_RE = /^(A|B|C|U|U'|U2|U2'|U3)$/;
+const UFO_NOTE = "A B C U U' U2' U2 U3";
 
 const SPEC: SolverSpec<ReturnType<typeof solveUfo>> = {
   event: 'ufo',
@@ -24,15 +25,15 @@ const SPEC: SolverSpec<ReturnType<typeof solveUfo>> = {
   invocation: { async: false, solve: solveUfo },
   prewarm: () => { solveUfo(''); },
   leadText: {
-    zh: 'UFO 在线求解:任意打乱的整解最优解(全空间 60,480 态精确表,上帝之数 10)。记号 A B C U U’ U2’ U2 U3,与 cstimer 一致。',
-    en: "UFO online solver: the exact optimal solution for any scramble (full-space table over 60,480 states; God's number is 10). Notation A B C U U’ U2’ U2 U3, matching cstimer.",
+    zh: `UFO 在线求解:任意打乱的整解最优解(全空间 60,480 态精确表,上帝之数 10)。记号 ${UFO_NOTE},与 cstimer 一致。`,
+    en: `UFO online solver: the exact optimal solution for any scramble (full-space table over 60,480 states; God's number is 10). Notation ${UFO_NOTE}, matching cstimer.`,
   },
   placeholder: {
     zh: '每行一条打乱,如 A U B U2 C',
     en: 'one scramble per line, e.g. A U B U2 C',
   },
   solvingText: { zh: '求解中…', en: 'Solving…' },
-  errorNotationText: { zh: '打乱记号无法识别(应为 A B C U U’ U2’ U2 U3)', en: 'Unrecognized notation (expected A B C U U’ U2’ U2 U3)' },
+  errorNotationText: { zh: `打乱记号无法识别(应为 ${UFO_NOTE})`, en: `Unrecognized notation (expected ${UFO_NOTE})` },
   metricLabel: METRIC_FIXED_OPTIMAL,
   badge: badgeGodsNumber(UFO_GODS_NUMBER),
   caveatTitle: CAVEAT_TITLE_OPTIMAL,

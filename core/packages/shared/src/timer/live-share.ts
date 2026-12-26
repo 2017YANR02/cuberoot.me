@@ -66,7 +66,7 @@ export interface TimerLiveSource {
 
 export const TIMER_LIVE_SHARE_COPY = {
   title: { en: 'Live sharing', zh: '实时分享' },
-  description: { en: 'Share up to the latest 200 solves in this session, timer and smart-cube reconstruction. Anyone with the link can watch. Expires after 4 hours.',
+  description: { en: 'Share your timer, smart cube reconstructions and up to 200 recent solves from this session. Anyone with the link can watch. The link expires after 4 hours.',
     zh: '分享当前分组最近最多 200 条成绩、计时与智能魔方复原过程。持有链接的人可以观看，4 小时后失效。' },
   create: { en: 'Create share link', zh: '生成分享链接' },
   creating: { en: 'Creating…', zh: '正在创建…' },

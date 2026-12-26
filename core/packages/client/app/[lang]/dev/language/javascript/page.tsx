@@ -1,5 +1,6 @@
 'use client';
 
+import { T } from '@/i18n/tr';
 import DevTopbar from '../../_shared/DevTopbar';
 import LanguageMark from '../_intro/LanguageMark';
 
@@ -130,7 +131,7 @@ const JS_CARDS: JsCard[] = [
         {'}'}{'\n\n'}
         <span className="cl-k">const</span> <span className="cl-v">tick</span> = <span className="cl-fn">counter</span>();{'\n'}
         <span className="cl-fn">tick</span>(); <span className="cl-fn">tick</span>(); <span className="cl-fn">tick</span>();   <span className="cl-c">// 3</span>{'\n'}
-        <span className="cl-c">// n 仍活着，被闭包抓住了 / n still alive</span>
+        <span className="cl-c"><T zh="// n 仍活着，被闭包抓住了" en="// The closure keeps n alive" /></span>
       </code>
     ),
   },
@@ -145,7 +146,7 @@ const JS_CARDS: JsCard[] = [
         [] + []           <span className="cl-c">// ""</span>{'\n'}
         [] + {'{}'}           <span className="cl-c">{"// \"[object Object]\""}</span>{'\n'}
         <span className="cl-fn">Number</span>(<span className="cl-s">""</span>)        <span className="cl-c">// 0</span>{'\n\n'}
-        <span className="cl-c">// 用 === 不用 ==  / use ===, never ==</span>
+        <span className="cl-c"><T zh="// 用 === 不用 ==" en="// Use === for strict equality" /></span>
       </code>
     ),
   },
@@ -160,7 +161,7 @@ const JS_CARDS: JsCard[] = [
         <span className="cl-fn">Promise</span>.<span className="cl-fn">resolve</span>().<span className="cl-fn">then</span>(() =&gt; <span className="cl-fn">console</span>.<span className="cl-fn">log</span>(<span className="cl-s">"C"</span>));{'\n'}
         <span className="cl-fn">console</span>.<span className="cl-fn">log</span>(<span className="cl-s">"D"</span>);{'\n\n'}
         <span className="cl-c">// A D C B</span>{'\n'}
-        <span className="cl-c">// 同步 → 微任务 → 宏任务</span>
+        <span className="cl-c"><T zh="// 同步 → 微任务 → 宏任务" en="// Synchronous code → microtasks → tasks" /></span>
       </code>
     ),
   },

@@ -28,7 +28,7 @@ export default function LiveScriptDocument({ script }: { script: TeacherLiveScri
           <AppLink href="/teachers/live-guide" prefetch={false} className="live-script-home">{tr({ zh: '直播卖课指南', en: 'Livestream teaching & sales guide' })}</AppLink>
         </header>
         <section className="live-script-hero" aria-labelledby="live-script-title">
-          <p className="live-script-kicker"><Radio aria-hidden size={16} />{tr({ zh: `约 ${script.durationMinutes} 分钟`, en: `About ${script.durationMinutes} minutes` })}</p>
+          <p className="live-script-kicker"><Radio aria-hidden size={16} />{tr({ zh: `约 ${script.durationMinutes} 分钟`, en: script.durationMinutes === 1 ? 'About 1 minute' : `About ${script.durationMinutes} minutes` })}</p>
           <h1 id="live-script-title">{title}</h1>
           {languageNote && <p className="live-script-byline">{languageNote}</p>}
           {summary && <p className="live-script-lead">{summary}</p>}

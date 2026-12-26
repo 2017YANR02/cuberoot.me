@@ -119,7 +119,7 @@ describe('practice menu availability and transitions', () => {
     return onUrlUpdate.mock.lastCall![0].searchParams;
   }
   async function chooseSource(zh: string, en: string) {
-    await act(async () => trigger('出题来源', 'Question source').click());
+    await act(async () => trigger('出题来源', 'Scramble source').click());
     await act(async () => option(zh, en).click());
     await vi.waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
     return onUrlUpdate.mock.lastCall![0].searchParams as URLSearchParams;
@@ -162,7 +162,7 @@ describe('practice menu availability and transitions', () => {
     await openSettings();
     expect(practiceType()).toBeNull();
     expect(trigger('计时', 'Timing')).toBeNull();
-    expect(trigger('出题来源', 'Question source').disabled).toBe(false);
+    expect(trigger('出题来源', 'Scramble source').disabled).toBe(false);
     const next = await chooseSource('选定情况', 'Selected cases');
     expect(next.get('training')).toBe('/alg/3x3/oll/select');
     expect(next.has('train.split')).toBe(false);
@@ -191,14 +191,14 @@ describe('practice menu availability and transitions', () => {
     await act(async () => useTrainerStore.setState({ roomError: null, room: { code: '1234', order: 'seq', round: 1, total: 2 } }));
     await renderMenu('/alg/3x3/oll/run', { 'train.room': '1234' });
     await openSettings();
-    expect(trigger('出题来源', 'Question source').disabled).toBe(true);
+    expect(trigger('出题来源', 'Scramble source').disabled).toBe(true);
     expect(practiceType()).toBeNull();
     expect(trigger('练习方式', 'Practice method')).toBeNull();
     expect(trigger('计时', 'Timing')).toBeNull();
     await act(async () => useTrainerStore.setState({ room: null, timerState: TimerState.RUNNING }));
     await renderMenu('/alg/3x3/oll/run');
     await openSettings();
-    expect(trigger('出题来源', 'Question source').disabled).toBe(true);
+    expect(trigger('出题来源', 'Scramble source').disabled).toBe(true);
     expect(trigger('练习方式', 'Practice method').disabled).toBe(true);
   });
 
@@ -206,7 +206,7 @@ describe('practice menu availability and transitions', () => {
     useTrainerStore.setState({ set: 'zbll', doubleZbll: true });
     await renderMenu('/alg/3x3/zbll/run', { event: 'zbll' });
     await openSettings();
-    expect(trigger('出题来源', 'Question source').disabled).toBe(false);
+    expect(trigger('出题来源', 'Scramble source').disabled).toBe(false);
     expect(trigger('练习方式', 'Practice method')).toBeNull();
     expect(trigger('计时', 'Timing')).toBeNull();
   });
@@ -270,7 +270,7 @@ describe('practice menu availability and transitions', () => {
       'train.case': 'T1', 'train.scope': 'T', 'train.split': '1', 'train.multi': '1',
       room: 'timer-room', trainingAssignment: 'homework',
     });
-    const next = await chooseSource('手动输入', 'Manual input');
+    const next = await chooseSource('手动输入', 'Custom scrambles');
     expect(next.get('event')).toBe('zbll');
     expect(next.get('room')).toBe('timer-room');
     expect(next.get('trainingAssignment')).toBe('homework');
@@ -286,13 +286,13 @@ describe('practice menu availability and transitions', () => {
     expect(contextPortal.textContent).toContain('8/472');
     expect(container.textContent).not.toContain('8/472');
     expect(settingsPortal.textContent).not.toContain('8/472');
-    expect(settingsPortal.contains(trigger('出题来源', 'Question source'))).toBe(false);
+    expect(settingsPortal.contains(trigger('出题来源', 'Scramble source'))).toBe(false);
     expect(document.querySelectorAll(`button[aria-label="${label('训练设置', 'Training settings')}"]`)).toHaveLength(1);
     await openSettings();
     expect(settingsPortal.querySelector('[data-existing-setting]')).not.toBeNull();
     expect(settingsPortal.querySelector('details')).toBeNull();
     expect(practiceType()).toBeNull();
-    await act(async () => trigger('出题来源', 'Question source').click());
+    await act(async () => trigger('出题来源', 'Scramble source').click());
     const cases = option('选定情况', 'Selected cases');
     await act(async () => cases.dispatchEvent(new Event('pointerdown', { bubbles: true })));
     expect(gear.getAttribute('aria-expanded')).toBe('false');
@@ -329,14 +329,14 @@ describe('practice menu availability and transitions', () => {
       children: createElement(TimerScrambleSourceSelect, {
         value: 'random', realValue: 'wca', onChange,
         labels: {
-          ariaLabel: label('出题来源', 'Question source'),
+          ariaLabel: label('出题来源', 'Scramble source'),
           random: 'Random', randomOption: 'Random', real: 'WCA', realOption: 'WCA',
           manual: 'Manual', manualOption: 'Manual',
         },
       }),
     })));
     await openSettings();
-    await act(async () => trigger('出题来源', 'Question source').click());
+    await act(async () => trigger('出题来源', 'Scramble source').click());
     const manual = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
       .find(button => button.textContent === 'Manual')!;
     await act(async () => manual.dispatchEvent(new Event('pointerdown', { bubbles: true })));

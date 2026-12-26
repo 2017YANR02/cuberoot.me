@@ -16,6 +16,7 @@ import OrgWorkspace from '../../_components/OrgWorkspace';
 import { OrgCreationForm, OrgListHeading, useOrgCreation } from '../../_components/OrgCreationDialog';
 import {
   entityStatusLabel,
+  packageCredits,
   MutationMessage,
   TeachingPagination,
   teachingErrorMessage,
@@ -43,6 +44,9 @@ export default function OrganizationPackagesPage() {
 function PackagesContent({ orgSlug, page, organization }: { orgSlug: string; page: number; organization: TeachingOrganizationAccess }) {
   const { role } = organization;
   const t = useT();
+  function validity(days: number | null) {
+    return days ? t(`${days} 天有效`, `Valid for ${days} ${days === 1 ? 'day' : 'days'}`) : t('长期有效', 'No expiry');
+  }
   const canManage = organization.status === 'active' && hasTeachingPermission(role, 'package:manage');
   const creation = useOrgCreation(canManage, t('新建课包产品', 'New package product'));
   const loader = useCallback(() => listTeachingPackageProducts(orgSlug, page, PAGE_SIZE), [orgSlug, page]);
@@ -136,12 +140,12 @@ function PackagesContent({ orgSlug, page, organization }: { orgSlug: string; pag
                 <div className="org-row-title">{product.name}</div>
                 {creation.platform ? <div className="org-row-meta org-product-facts">
                   <span>{product.code}</span>
-                  <span>{product.totalCredits} {product.creditUnit === 'minute' ? t('分钟', 'minutes') : t('课时', 'lessons')}</span>
-                  <span>{product.validityDays ? t(`${product.validityDays} 天有效`, `${product.validityDays} days valid`) : t('长期有效', 'No expiry')}</span>
+                  <span>{packageCredits(product, t)}</span>
+                  <span>{validity(product.validityDays)}</span>
                   <span>{formatMoney(product.priceAmountMinor, product.currency)}</span>
                 </div> : <div className="org-row-meta">
-                  {product.code} / {product.totalCredits} {product.creditUnit === 'minute' ? t('分钟', 'minutes') : t('课时', 'lessons')} / {formatMoney(product.priceAmountMinor, product.currency)}
-                  {product.validityDays ? ` / ${product.validityDays} ${t('天有效', 'days valid')}` : ` / ${t('长期有效', 'no expiry')}`}
+                  {product.code} / {packageCredits(product, t)} / {formatMoney(product.priceAmountMinor, product.currency)}
+                  {' / '}{validity(product.validityDays)}
                 </div>}
               </div>
               <span className="org-status">{entityStatusLabel(product.status, t)}</span>
@@ -168,7 +172,10 @@ function PackagesContent({ orgSlug, page, organization }: { orgSlug: string; pag
         </label>
         {!creation.platform && <label>{t('课时类型', 'Credit type')}{categoryInput}</label>}
         <label>{t('总额度', 'Total credits')}<input className="org-form-control" name="totalCredits" type="number" required min={1} max={1_000_000} step={1} /></label>
-        <label>{t('有效天数（留空为长期）', 'Validity days (blank for none)')}<input className="org-form-control" name="validityDays" type="number" min={1} max={36_500} step={1} /></label>
+        <label>{t('有效天数', 'Valid for (days)')}
+          <input className="org-form-control" name="validityDays" type="number" min={1} max={36_500} step={1} />
+          <small className="org-help">{t('留空为长期有效。', 'Leave blank for no expiry.')}</small>
+        </label>
         <label>{t('售价', 'Price')}<input className="org-form-control" name="price" type="number" required min={0} max={9_000_000_000_000} step="0.01" /></label>
         <label>{t('币种', 'Currency')}<input autoComplete="off" className="org-form-control" name="currency" required defaultValue="CNY" minLength={3} maxLength={3} pattern="[A-Za-z]{3}" autoCapitalize="characters" /></label>
         {creation.platform && <details className="org-field-wide">

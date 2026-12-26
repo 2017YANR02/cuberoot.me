@@ -1,3 +1,4 @@
+import { TIMER_SCRAMBLE_SOURCE_COPY } from '@cuberoot/shared/timer/wca-source-config';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { algCaseHref } from '@cuberoot/shared/recon/alg-case-link';
 import { encodeTimerPracticeSearch } from '@cuberoot/shared/practice/timer-practice-url';
@@ -289,10 +290,10 @@ function ScreenContent(props: Props) {
             }} />}
           {mode === 'train' && entry?.randomPairPath && select ? <CompactSelect
             align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked}
-            ariaLabel={tr({ zh: '出题来源', en: 'Question source' })}
+            ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)}
             label={query.get('randomPair') === '1' ? tr({ zh: '随机', en: 'Random' }) : tr({ zh: '选定', en: 'Selected' })}
             value={query.get('randomPair') === '1' ? 'random' : 'cases'}
-            items={[{ value: 'random', label: tr({ zh: '随机状态', en: 'Random state' }) },
+            items={[{ value: 'random', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.randomOption) },
               { value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) }]}
             onChange={source => tools(source === 'random' ? entry.randomPairPath! : select)} />
           : !recognize && !picking && select && <button className="practice-select" disabled={locked} onClick={() => route(select, mode)}

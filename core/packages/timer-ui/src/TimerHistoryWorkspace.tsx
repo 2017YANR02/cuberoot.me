@@ -704,7 +704,7 @@ export function TimerHistoryWorkspace({
         </div>
         {hasAnyFilter && (
           <span aria-live="polite" className="history-search-count" role="status">
-            {(tr({zh: `${matchCount} 条匹配`, en: `${matchCount} matches`}))}
+            {tr({ zh: `${matchCount} 条匹配`, en: matchCount === 1 ? '1 match' : `${matchCount} matches` })}
           </span>
         )}
       </div>

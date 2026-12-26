@@ -2,7 +2,16 @@
 
 import { useEffect, type ReactNode } from 'react';
 import { CircleAlert, CircleCheck } from '@app-foundation/icons/lucide';
+import { tr } from '@/i18n/tr';
 import './auth-callback-status.css';
+
+export function callbackVerificationError(reason: 'missing_token' | 'invalid_state' | 'missing_code', linking: boolean) {
+  // Never log the callback URL, provider response or credentials.
+  console.warn('[auth-callback]', reason);
+  return linking
+    ? tr({ zh: '无法验证本次绑定，请重新绑定。', en: "We couldn't verify the link request. Please try linking your account again." })
+    : tr({ zh: '无法验证本次登录，请重新登录。', en: "We couldn't verify your sign-in. Please sign in again." });
+}
 
 interface AuthCallbackStatusProps {
   pendingLabel: string;

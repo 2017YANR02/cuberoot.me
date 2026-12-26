@@ -14,7 +14,7 @@
  */
 import { useState } from 'react';
 import { TeX, MathText } from './Tex';
-import { tr } from '@/i18n/tr';
+import { tr, type Msg } from '@/i18n/tr';
 
 type StageId = 0 | 1 | 2 | 3 | 4;
 
@@ -24,7 +24,7 @@ interface Stage {
   zh: string; en: string;
   /** count after this stage (in plain text + tex source) */
   countTex: string;
-  countSci: string;
+  countSci: string | Msg;
   /** ratio applied this stage (from previous) */
   ratioTex: string;
   /** what mathematical structure does the reduction */
@@ -113,7 +113,7 @@ const STAGES: Stage[] = [
     zh: '逐 super-coset 求解',
     en: 'Solve each super-coset',
     countTex: '\\forall\\, s \\in G,\\; d(s) \\le 20',
-    countSci: '0 反例',
+    countSci: { zh: '0 个反例', en: '0 counterexamples' },
     ratioTex: '\\to\\, \\text{verify } d \\le 20',
     methodZh: 'IDA* + 1.5 GB pruning DB',
     methodEn: 'IDA* + 1.5 GB pruning DB',
@@ -186,7 +186,7 @@ export default function CosetCompression({ isZh }: Props) {
           {S.visualGroups} {t('组', 'groups')} × {S.visualPerGroup} ={' '}
           <b>{S.visualGroups * S.visualPerGroup}</b> {t('图示', 'shown')}{' '}
           <span style={{ color: 'var(--god-text-mute)' }}>
-            ({t('实际 ', 'actual ')}{S.countSci})
+            ({t('实际 ', 'actual ')}{typeof S.countSci === 'string' ? S.countSci : tr(S.countSci)})
           </span>
         </div>
       </div>
@@ -205,7 +205,7 @@ export default function CosetCompression({ isZh }: Props) {
               stage === 1 ? '1.95 × 10¹⁰ ×' :
               stage === 2 ? '7.7 × 10¹¹ ×' :
               stage === 3 ? '5.4 × 10¹⁷ ×' :
-              '4.3 × 10¹⁹ × (全覆盖)'}
+              <>4.3 × 10¹⁹ × ({tr({ zh: '全覆盖', en: 'full coverage' })})</>}
           </b>
         </div>
         <div className="god-coset-bar-bg">

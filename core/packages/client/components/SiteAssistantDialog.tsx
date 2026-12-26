@@ -181,6 +181,9 @@ function statusLabel(status:AssistantStatus) {
   if(status.phase==='querying') return tr(QUERY_LABELS[status.tool ?? ''] ?? {zh:'正在查询资料',en:'Looking up sources'});
   return tr(status.phase==='writing' ? {zh:'正在生成回答',en:'Writing answer'} : {zh:'正在思考',en:'Thinking'});
 }
+function sourcesRead(count: number) {
+  return tr({zh:`已读取 ${count} 条来源`,en:count===1 ? '1 source read' : `${count} sources read`});
+}
 function AssistantExecutionProgress({turn,busy,status,stopping,lang}:{turn:AssistantTurn;busy:boolean;status:AssistantStatus;stopping?:boolean;lang:'zh'|'en'}) {
   const [expanded,setExpanded]=useState(false);
   const [now,setNow]=useState(Date.now);
@@ -202,7 +205,7 @@ function AssistantExecutionProgress({turn,busy,status,stopping,lang}:{turn:Assis
   const evidenceSummary=evidence && [
     evidence.state==='partial' ? tr({zh:'资料不完整',en:'Partial data'}) :
       evidence.state==='error' ? tr({zh:'查询未成功',en:'Query failed'}) :
-      evidence.sourceCount ? tr({zh:`已读取 ${evidence.sourceCount} 条来源`,en:`${evidence.sourceCount} sources read`}) : null,
+      evidence.sourceCount ? sourcesRead(evidence.sourceCount) : null,
     stepTitle(evidence,false),
     evidence.reused && evidence.state==='partial' && !busy && turn.endState==='error' && tr({zh:'可缩小范围后再查',en:'Try a narrower query'}),
   ].filter(Boolean).join(' ');
@@ -226,7 +229,7 @@ function AssistantExecutionProgress({turn,busy,status,stopping,lang}:{turn:Assis
         : duration}
       {busy && !stopping && steps.length>0 && elapsed>=6 &&
         <MoreToggle expanded={expanded} aria-controls={panelId} onToggle={()=>setExpanded(!expanded)}>
-          {completed ? tr({zh:`已完成 ${completed} 步`,en:`${completed} steps completed`}) : tr({zh:'查看处理过程',en:'View activity'})}
+          {completed ? tr({zh:`已完成 ${completed} 步`,en:completed===1 ? '1 step completed' : `${completed} steps completed`}) : tr({zh:'查看处理过程',en:'View activity'})}
         </MoreToggle>}
     </div>
     {!!steps.length && (!busy || expanded) && <MoreTogglePanel id={panelId} expanded={expanded}>
@@ -236,7 +239,7 @@ function AssistantExecutionProgress({turn,busy,status,stopping,lang}:{turn:Assis
         const label=tr(state==='complete' ? {zh:'完成',en:'Finished'} : state==='partial' ? {zh:'信息不完整',en:'Partial information'} : state==='error' ? {zh:'未成功',en:'Failed'} : state==='stopped' ? {zh:'已中断',en:'Interrupted'} : {zh:'进行中',en:'In progress'});
         return <li key={step.id} data-state={state}>
           {state==='complete' ? <Check size={13} aria-hidden="true"/> : state==='error' || state==='stopped' ? <X size={13} aria-hidden="true"/> : <span className="site-assistant-progress-dot" aria-hidden="true"/>}
-          <span>{stepTitle(step,false)} {label}{!!step.sourceCount && <span> {tr({zh:`已读取 ${step.sourceCount} 条来源`,en:`${step.sourceCount} sources read`})}</span>}</span>
+          <span>{stepTitle(step,false)} {label}{!!step.sourceCount && <span> {sourcesRead(step.sourceCount)}</span>}</span>
           {step.durationMs!==undefined && <span className="site-assistant-progress-time">{(step.durationMs/1000).toFixed(0)} s</span>}
         </li>;
       })}</ol>

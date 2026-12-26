@@ -1,3 +1,4 @@
+import { T } from '@/i18n/tr';
 import type { StackTool } from '../_lib/stack_tool_types';
 import { v, s, n, f, p, c } from '../_lib/stack_tool_types';
 
@@ -105,9 +106,9 @@ export const ZED: StackTool = {
     { name: 'tree-sitter', href: 'https://tree-sitter.github.io', zhNote: '同团队项目, 是 Zed 解析层的基石', enNote: "The team's own project; the foundation of Zed's parsing" },
     { name: 'GPUI', href: 'https://www.gpui.rs', zhNote: 'Zed 抽出的 Apache 2.0 UI 框架, 独立被复用', enNote: "Zed's Apache-2.0 UI framework, reused as a standalone" },
     { name: 'Anthropic Claude', href: 'https://www.anthropic.com', highlight: true, zhNote: 'Claude agent 可经 ACP 接进 Zed 编辑面板', enNote: 'Claude agent plugs into the Zed panel via ACP' },
-    { name: 'Vim / Neovim 迁移者', zhNote: '原生模态编辑 + 现代 LSP, 迁移成本低', enNote: 'Native modal editing + modern LSP; low migration cost' },
-    { name: 'Systems / 嵌入式开发者', zhNote: '看重低延迟与 Rust 工具链体验', enNote: 'Value low latency and the Rust toolchain experience' },
-    { name: 'AI-first 开发者', zhNote: '被多 agent 并行编辑吸引, 2025 起涌入', enNote: 'Drawn by parallel agent editing; inflow from 2025' },
+    { name: <T zh="Vim / Neovim 迁移者" en="Developers moving from Vim or Neovim" />, zhNote: '原生模态编辑 + 现代 LSP, 迁移成本低', enNote: 'Native modal editing + modern LSP; low migration cost' },
+    { name: <T zh="Systems / 嵌入式开发者" en="Systems and embedded developers" />, zhNote: '看重低延迟与 Rust 工具链体验', enNote: 'Value low latency and the Rust toolchain experience' },
+    { name: <T zh="AI-first 开发者" en="AI-first developers" />, zhNote: '被多 agent 并行编辑吸引, 2025 起涌入', enNote: 'Drawn by parallel agent editing; inflow from 2025' },
     { name: 'OSS maintainers', zhNote: '开源 + 周更节奏, 贡献门槛低', enNote: 'Open source + weekly cadence; low contribution barrier' },
     { name: 'Sequoia Capital', href: 'https://www.sequoiacap.com', zhNote: '2025 领投 3200 万美元, 押注原生 AI 编辑器', enNote: 'Led the 2025 $32M round, betting on a native AI editor' },
     { name: 'Indie / solo devs', zhNote: '单人项目里轻量但全功能的主力编辑器', enNote: 'Lightweight yet full-featured editor for solo projects' },

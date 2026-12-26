@@ -226,7 +226,7 @@ const cohort_ranks: AboutEntry = {
     },
     { value: '2003+', labelZh: 'cohort 范围', labelEn: 'Cohort range', hintZh: 'WCA 复办年起,1982 唯一一场不纳入 cohort 分组', hintEn: 'From the WCA-revival year; the lone 1982 comp is not a cohort here'
     },
-    { value: '生涯累积', labelZh: '排名口径', labelEn: 'Ranking metric', hintZh: '取每人到今天为止的 PB,不是某一年内的最佳', hintEn: 'Lifetime PB to date — not best-within-year'
+    { value: { zh: '生涯累积', en: 'Career best' }, labelZh: '排名口径', labelEn: 'Ranking metric', hintZh: '取每人到今天为止的 PB,不是某一年内的最佳', hintEn: 'Lifetime PB to date — not best-within-year'
     },
     { value: 'wr / cr', labelZh: '两列预排好', labelEn: 'Two ranks stored', hintZh: 'world_rank / country_rank 都预计算,按 country 切换无需重排', hintEn: 'world_rank + country_rank precomputed — country toggle = re-pick column'
     },
@@ -322,7 +322,7 @@ const success_rate: AboutEntry = {
     },
     { value: 'pct × 10⁴', labelZh: '存整数', labelEn: 'Stored as integer', hintZh: '9999 = 99.99%,稳定排序', hintEn: '9999 = 99.99% — stable integer sort'
     },
-    { value: 'DNS 排除', labelZh: 'best = 0 跳过', labelEn: 'best = 0 skipped', hintZh: '没动手不算 attempted', hintEn: 'Not-attempted rows don\'t count'
+    { value: { zh: 'DNS 排除', en: 'DNS excluded' }, labelZh: 'best = 0 跳过', labelEn: 'best = 0 skipped', hintZh: '没动手不算 attempted', hintEn: 'Not-attempted rows don\'t count'
     },
   ],
   sourceZh: [

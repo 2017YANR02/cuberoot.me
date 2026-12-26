@@ -24,7 +24,7 @@ const wr_aoxr: AboutEntry = {
     },
     { value: '17', labelZh: '覆盖项目', labelEn: 'Events covered', hintZh: '有 average 的全部 WCA 项目', hintEn: 'All WCA events with averages'
     },
-    { value: '排名+历史', labelZh: '两个视图', labelEn: 'Two views', hintZh: '当前榜 + WR 进化时间线', hintEn: 'Current leaderboard + WR evolution timeline'
+    { value: { zh: '排名+历史', en: 'Rankings and history' }, labelZh: '两个视图', labelEn: 'Two views', hintZh: '当前榜 + WR 进化时间线', hintEn: 'Current leaderboard + WR evolution timeline'
     },
     { value: '< 1 ms', labelZh: '页内查询', labelEn: 'Lookup time', hintZh: '预计算 JSON,无服务器调用', hintEn: 'Precomputed JSON, no backend calls'
     },

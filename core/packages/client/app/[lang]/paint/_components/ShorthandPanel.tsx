@@ -29,10 +29,10 @@ const LEGEND: { alg: string; zh: string; en: string }[] = [
   },
   {
     alg: "S'",
-    zh: '叠放方块 = 面转动(F/B/S);左侧扫掠箭头 = 顺/逆(↓ = 逆 = S′)',
-    en: 'Stacked squares = a face turn (F/B/S); the left sweep arrow = CW/CCW (↓ = CCW = S′)',
+    zh: "叠放方块表示 F、B 或 S，左侧箭头表示方向（向下为逆时针，如 S'）。",
+    en: "Stacked squares show F, B or S. A downward arrow on the left means counterclockwise, as in S'.",
   },
-  { alg: 'R2', zh: '双箭头 = 180°(2)', en: 'Double arrowhead = 180° (a 2 turn)' },
+  { alg: 'R2', zh: '双箭头表示转半圈（180°），如 R2。', en: 'A double arrowhead means a half turn (180°), as in R2.' },
 ];
 
 export default function ShorthandPanel({ open, onClose, viewport }: Props) {

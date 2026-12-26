@@ -175,10 +175,10 @@ export default function BldGuidePage(): JSX.Element {
             <b>Float order:</b> currently takes two letters — the first is the main buffer code, the second the sub buffer code. The script picks the least-seen sub-buffer algs first and keeps going until every sub-buffer alg has appeared at least once, then stops and outputs the scrambles plus stats.
           </p>
           <p>
-            <b>Eject positions:</b> the edge positions that will <i>not</i> be scrambled. Example: you already know 4 buffers in the order AEGC and now want to drill the 3rd and 4th buffer — put AE in Eject positions and GC in Float order.
+            In <b>Positions to exclude</b>, enter the letters for the edges you want to keep solved. If your buffer order is AEGC and you want to drill the last two buffers, enter AE here and GC in Float order.
           </p>
           <p>
-            If Float order is left empty, scrambles solve the pieces at the Eject positions and randomize everything else fully, without controlling how often any alg appears (eject mode).
+            Leave Float order blank to keep the excluded edges solved and scramble the remaining edges at random. In this mode, the trainer does not balance how often each algorithm appears.
           </p>
         </>
       )

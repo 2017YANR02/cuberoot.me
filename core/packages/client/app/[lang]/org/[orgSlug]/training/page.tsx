@@ -166,7 +166,7 @@ function TrainingContent({ orgSlug, role, writable }: { orgSlug: string; role: T
                   <div className="org-row-meta practice-facts">
                     <span>{task.scheduleKind === 'daily'
                       ? t(`每天 ${task.expectedCount} 次`, `${task.expectedCount} per day`)
-                      : t(`共 ${task.expectedCount} 次`, `${task.expectedCount} attempts`)}</span>
+                      : t(`共 ${task.expectedCount} 次`, `${task.expectedCount} ${task.expectedCount === 1 ? 'attempt' : 'attempts'}`)}</span>
                     <span>{task.endsAt
                       ? t(`${localPracticeTime(task.endsAt)} 截止`, `Due ${localPracticeTime(task.endsAt)}`)
                       : t('无截止时间', 'No deadline')}</span>

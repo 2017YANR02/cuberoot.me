@@ -17,6 +17,7 @@ import PuzzleSolverPage, {
 } from './_components/PuzzleSolverPage';
 
 const CUBOID336_TOKEN_RE = /^(U['2]?|u['2]?|3u['2]?|[RLMFBS]2)$/;
+const CUBOID336_NOTE = "U U' U2 u u' u2 3u 3u' 3u2 R2 L2 M2 F2 B2 S2";
 
 // random-scramble length for the buttons (cstimer 336 default is long; this mirrors a real scramble).
 const RANDOM_LEN = 50;
@@ -28,15 +29,15 @@ const SPEC: SolverSpec<Cuboid336Solution> = {
   previewSize: 64,
   invocation: { async: false, solve: solveCuboid336 },
   leadText: {
-    zh: '3×3×6 在线求解:两阶段约简(先把所有块归约进全 180° 子群,再只用 180° 转还原),任何打乱都能解出一条有界的近最优解;很浅的打乱另用可采纳启发式给出可证最优解。记号 U U’ U2 u u’ u2 3u 3u’ 3u2 R2 L2 M2 F2 B2 S2,与 cstimer 一致。',
-    en: '3×3×6 online solver: a two-phase reduction (reduce every orbit into the all-180° subgroup, then finish with 180° turns only) returns a bounded near-optimal solution for ANY scramble; very shallow scrambles additionally get a provably optimal solution via an admissible heuristic. Notation U U’ U2 u u’ u2 3u 3u’ 3u2 R2 L2 M2 F2 B2 S2, matching cstimer.',
+    zh: `3×3×6 在线求解:两阶段约简(先把所有块归约进全 180° 子群,再只用 180° 转还原),任何打乱都能解出一条有界的近最优解;很浅的打乱另用可采纳启发式给出可证最优解。记号 ${CUBOID336_NOTE},与 cstimer 一致。`,
+    en: `3×3×6 online solver: a two-phase reduction (reduce every orbit into the all-180° subgroup, then finish with 180° turns only) returns a bounded near-optimal solution for ANY scramble; very shallow scrambles additionally get a provably optimal solution via an admissible heuristic. Notation ${CUBOID336_NOTE}, matching cstimer.`,
   },
   placeholder: {
     zh: '每行一条打乱,如 U R2 u2 3u F2 U',
     en: 'one scramble per line, e.g. U R2 u2 3u F2 U',
   },
   solvingText: { zh: '求解中…', en: 'Solving…' },
-  errorNotationText: { zh: '打乱记号无法识别(应为 U U’ U2 u u’ u2 3u 3u’ 3u2 R2 L2 M2 F2 B2 S2)', en: 'Unrecognized notation (expected U U’ U2 u u’ u2 3u 3u’ 3u2 R2 L2 M2 F2 B2 S2)' },
+  errorNotationText: { zh: `打乱记号无法识别(应为 ${CUBOID336_NOTE})`, en: `Unrecognized notation (expected ${CUBOID336_NOTE})` },
   metricLabel: METRIC_TERNARY_OPTIMAL_NEAR,
   caveatTitle: CAVEAT_TITLE_OPTIMAL,
   caveatBody: {

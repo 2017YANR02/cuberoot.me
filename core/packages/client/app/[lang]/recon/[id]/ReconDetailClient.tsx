@@ -1,5 +1,6 @@
 'use client';
 
+import { reconMethod } from '@/lib/recon-labels';
 import { useCopy } from '@/hooks/useCopy';
 import PageHeading from '@/components/PageHeading';
 import PageBackLink from '@/components/PageBackLink';
@@ -255,7 +256,7 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
                 </Fragment>
               ))}
               {' '}
-              {solve.method && <span className="detail-method-badge" title={t('recon.method')}>{solve.method}</span>}
+              {solve.method && <span className="detail-method-badge" title={t('recon.method')}>{reconMethod(solve.method, isZh)}</span>}
               {' '}
               {' '}
               {(!communityDisabled || solve.visibility === 'private') && <Link href={`/recon/submit/${solve.id}`} className="detail-title-edit detail-title-edit--accent" title={t('recon.edit')} aria-label={t('recon.edit')}>

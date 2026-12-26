@@ -1,3 +1,5 @@
+import type { Msg } from '@/i18n/tr';
+
 /**
  * About page entry schema — 共用于所有 /wca/about/:id 页面。
  *
@@ -15,7 +17,8 @@ export interface AboutStep {
 }
 
 export interface AboutStat {
-  value: string;           // 已格式化字符串,如 "2.27 × 10⁷⁴" 或 "~1.5 s"
+  /** 纯数值、符号等共用字符串，含文字的值提供双语。 */
+  value: string | Msg;
   labelZh: string;
   labelEn: string;
   hintZh?: string;

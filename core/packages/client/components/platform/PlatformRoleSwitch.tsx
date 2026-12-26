@@ -48,7 +48,7 @@ export function PlatformRoleSwitch({ current, admin }: { current: Space; admin: 
   const destinations = [
     { id: 'learning', label: t('学习中心', 'Learning center'), href: learningHref ?? '/platform', icon: BookOpen, allowed: true },
     { id: 'instructor', label: t('讲师工作台', 'Instructor studio'), href: '/platform/instructor', icon: GraduationCap, allowed: instructor === 'active' },
-    { id: 'organization', label: t('机构工作台', 'School workspace'), href: '/platform/org', icon: Building2, allowed: organization },
+    { id: 'organization', label: t('机构工作台', 'Organization workspace'), href: '/platform/org', icon: Building2, allowed: organization },
     { id: 'admin', label: t('平台管理', 'Platform admin'), href: '/platform/admin', icon: ShieldCheck, allowed: admin },
   ];
   const label = destinations.find(item => item.id === current)!.label;

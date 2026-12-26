@@ -22,7 +22,8 @@ import {
   type GroundTruthStatus,
   type SavedGroundTruthStatus,
 } from '@/lib/recon-ground-truth-api';
-import { tr } from '@/i18n/tr';
+import { tr, useLang } from '@/i18n/tr';
+import { reconLocation } from '@/lib/recon-labels';
 import './ground-truth.css';
 import RegressionResults from './RegressionResults';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
@@ -108,6 +109,7 @@ function ManualGroundTruthPage({ title }: { title: ReactNode }) {
   const pageSize = useIsMobile(700) ? 3 : 12;
   const user = useAuthUser();
   const isAdmin = useIsAdmin();
+  const isZh = useLang() === 'zh';
   const [q, setQ] = useQueryState('q', parseAsString.withDefault('').withOptions({ history: 'replace' }));
   const [filter, setFilter] = useQueryState(
     'status',
@@ -300,7 +302,7 @@ function ManualGroundTruthPage({ title }: { title: ReactNode }) {
                 <div>
                   <span className="gt-detail-id">#{detail.source.id}</span>
                   <h2>{detail.source.person || tr({ zh: '未填写选手', en: 'No solver' })}</h2>
-                  <p>{[detail.source.value, detail.source.comp, detail.source.date].filter(Boolean).join(' / ')}</p>
+                  <p>{[detail.source.value, reconLocation(detail.source, isZh), detail.source.date].filter(Boolean).join(' / ')}</p>
                 </div>
                 <Link href={`/recon/${detail.source.id}`} className="gt-source-link" prefetch={false}>
                   {tr({ zh: '打开复盘', en: 'Open recon' })} <ExternalLink size={14} />

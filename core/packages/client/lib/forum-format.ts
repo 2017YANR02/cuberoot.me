@@ -47,6 +47,10 @@ export function formatCount(n: number, lang: Lang): string {
   return String(n);
 }
 
+export function englishThreadCount(n: number, display = String(n)): string {
+  return `${display} ${n === 1 ? 'thread' : 'threads'}`;
+}
+
 /** joinedAt ISO → local calendar date, e.g. "2026-05-01". */
 export function formatJoinedDate(iso: string | null): string {
   if (!iso) return '';

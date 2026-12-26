@@ -211,7 +211,7 @@ function CompletionCount({ items }: { items: PlatformTimerAssignment[] }) {
   const t = useT();
   const done = items.filter(item => item.completed).length;
   return <span className="study-task-count" aria-live="polite">
-    {t(`已完成 ${done} / ${items.length} 项`, `${done} of ${items.length} tasks done`)}
+    {t(`已完成 ${done} / ${items.length} 项`, `Tasks completed ${done}/${items.length}`)}
   </span>;
 }
 
@@ -226,7 +226,7 @@ export function ClassroomTimerTask({ courseId, lessonId, tasks }: { courseId: st
     {failed ? <RetryTask retry={retry} /> : !owner
       ? <AppLink className="platform-home-secondary" href={`/account${nextQuery((lang === 'zh' ? '/zh' : '') + platformCourseLessonHref(courseId, lessonId))}`}>
           {t('登录后练习', 'Sign in to practise')}</AppLink>
-      : <small>{t('各项作业独立累计。未达标的成绩不计入，已有进度保留。', 'Progress is saved separately for each task. Misses do not reset it.')}</small>}
+      : <small>{t('各项作业独立累计。未达标的成绩不计入，已有进度保留。', 'Only qualifying solves count toward each task. Missing a target leaves your progress unchanged.')}</small>}
   </section>;
 }
 

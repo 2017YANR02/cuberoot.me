@@ -11,7 +11,7 @@ import { loginSocial, linkSocial, REDIRECT_AUTH_PROVIDERS, type RedirectAuthProv
 import { alipayReturnPath, consumeAppleState, takeSocialReturnUrl, socialCallbackReturnPath } from '@/lib/social-auth';
 import { tr } from '@/i18n/tr';
 import { authErrorText } from '@cuberoot/app-ui/account-forms';
-import { AuthCallbackStatus } from '../../_components/AuthCallbackStatus';
+import { AuthCallbackStatus, callbackVerificationError } from '../../_components/AuthCallbackStatus';
 import { AccountChoiceRequired, getIdentityChoice, identityChoiceEntryPath, rememberIdentityChoice, updateIdentityChoice } from '@/lib/identity-choice';
 
 export default function SocialCallbackPage() {
@@ -61,10 +61,10 @@ export default function SocialCallbackPage() {
 
     if (!provider || !(REDIRECT_AUTH_PROVIDERS as readonly string[]).includes(provider) || parts.length !== 5
       || (intent !== 'login' && intent !== 'link') || (provider === 'apple' && !codeVerifier)) {
-      setErrorMsg(tr({ zh: '授权校验失败,请重试', en: 'State mismatch, please retry' })); return;
+      setErrorMsg(callbackVerificationError('invalid_state', intent === 'link')); return;
     }
     if (err) { setErrorMsg(tr({ zh: '授权已取消或被拒绝。你可以返回重新登录。', en: 'Authorization canceled or denied. You can return and try again.' })); return; }
-    if (!code) { setErrorMsg(tr({ zh: '未获取到授权码', en: 'No authorization code received' })); return; }
+    if (!code) { setErrorMsg(callbackVerificationError('missing_code', intent === 'link')); return; }
 
     try {
       if (intent === 'link') {

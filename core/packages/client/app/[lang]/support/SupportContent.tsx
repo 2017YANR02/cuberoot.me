@@ -95,6 +95,10 @@ function SponsorCard({ sponsor, isZh, admin, onEdit, onDelete }: {
   );
 }
 
+function contributionCount(score: number) {
+  return tr({ zh: `贡献 ${score} 次`, en: score === 1 ? '1 contribution' : `${score} contributions` });
+}
+
 function ContributorCard({ contributor, isZh, admin, onEdit, onDelete, onBump, onOpenDetail }: {
   contributor: Contributor;
   isZh: boolean;
@@ -105,7 +109,7 @@ function ContributorCard({ contributor, isZh, admin, onEdit, onDelete, onBump, o
   onOpenDetail: (ct: Contributor) => void;
 }) {
   const name = supportName(contributor.name, isZh);
-  const countTitle = tr({ zh: '贡献 {n} 次', en: '{n} contributions' }).replace('{n}', String(contributor.score));
+  const countTitle = contributionCount(contributor.score);
   const hasDetail = contributor.contributions.length > 0;
   return (
     <div className="sponsor-card">
@@ -150,7 +154,7 @@ function ContributorDetail({ contributor, isZh, onClose }: {
             <div className="contrib-detail-person-text">
               <PersonName name={name} wcaId={contributor.wcaId} />
               <span className="contrib-detail-count">
-                {tr({ zh: '共 {n} 次贡献', en: '{n} contributions' }).replace('{n}', String(contributor.score))}
+                {contributionCount(contributor.score)}
               </span>
             </div>
           </div>
@@ -319,8 +323,7 @@ export default function SupportContent({ embedded = false }: { embedded?: boolea
           <div className="support-count">
             <span>
               {total > 0
-                ? tr({ zh: '已有 {n} 位朋友赞助', en: '{n} supporters so far'
-                }).replace('{n}', String(total))
+                ? tr({ zh: `已有 ${total} 位朋友赞助`, en: total === 1 ? '1 supporter so far' : `${total} supporters so far` })
                 : tr({ zh: '成为第一位赞助者', en: 'Be the first supporter'
                 })}
             </span>

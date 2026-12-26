@@ -190,7 +190,7 @@ export function Sq1ParityGame() {
           ? tr({ zh: `正确，连续 ${streak} 题`, en: `Correct. Streak: ${streak}` })
           : tr({
             zh: `正确答案：${ODD_ORDERS.has(sequence.join('')) ? '奇' : '偶'}。末尾补 ${explanation.missing} 后，需要 ${explanation.swaps} 次相邻交换回到 O-B-R-G。`,
-            en: `Answer: ${ODD_ORDERS.has(sequence.join('')) ? 'odd' : 'even'}. Append ${explanation.missing}; it takes ${explanation.swaps} adjacent swaps to return to O-B-R-G.`,
+            en: `Answer: ${ODD_ORDERS.has(sequence.join('')) ? 'odd' : 'even'}. Append ${explanation.missing}. It takes ${explanation.swaps} adjacent ${explanation.swaps === 1 ? 'swap' : 'swaps'} to return to O-B-R-G.`,
           })}
     </p>
     <TrainingStatsPanel group="sq1-parity" />

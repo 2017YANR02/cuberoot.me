@@ -2,6 +2,7 @@
  * Recon 模块 Zustand Store
  * NOTE: 管理复盘列表、筛选状态、排序、搜索 (port of client-vite/src/stores/recon_store.ts)
  */
+import { reconLocation, reconMethod } from './recon-labels';
 import { create } from 'zustand';
 import { wcaToReconEvent } from './wca-events';
 import type { ReconSolve } from '@cuberoot/shared';
@@ -60,12 +61,12 @@ export interface ReconFilters {
 function matchesSearch(s: ReconSolve, q: string): boolean {
   const parts = [
     s.person, ...(s.coPersons?.map(c => c.name) ?? []),
-    s.date, s.comp, s.compWcaId,
+    s.date, reconLocation(s, true), reconLocation(s, false), s.compWcaId,
     formatRound(s.round, s.solveNum),
     formatAvg(s.average), formatAoXR(s.aoType), formatResult(s.rawTime),
     s.value, formatTime(s.rawTime),
     s.stm != null ? String(s.stm) : '', s.tps != null ? String(s.tps) : '',
-    s.event, s.method, s.reconer, String(s.id),
+    s.event, s.method, reconMethod(s.method, false), s.reconer, String(s.id),
   ];
   return parts.some(p => p && String(p).toLowerCase().includes(q));
 }
@@ -214,7 +215,8 @@ export const useReconStore = create<ReconStoreState & ReconStoreActions>()((set,
     if (filters.method === '__NO_METHOD__') {
       result = result.filter(s => !s.method);
     } else if (filters.method) {
-      result = result.filter(s => s.method === filters.method);
+      const method = reconMethod(filters.method, false);
+      result = result.filter(s => reconMethod(s.method, false) === method);
     }
     if (filters.solver === '__NO_PERSON__') {
       result = result.filter(s => !s.person);
@@ -406,7 +408,8 @@ export const useReconStore = create<ReconStoreState & ReconStoreActions>()((set,
     let noneCount = 0;
     for (const s of get().allSolves) {
       if (!s.method) { noneCount++; continue; }
-      counts[s.method] = (counts[s.method] || 0) + 1;
+      const method = reconMethod(s.method, false);
+      counts[method] = (counts[method] || 0) + 1;
     }
     const entries = Object.entries(counts)
       .map(([name, count]) => ({ name, count }))

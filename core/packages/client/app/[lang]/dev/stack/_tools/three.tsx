@@ -1,3 +1,4 @@
+import { T } from '@/i18n/tr';
 import type { StackTool } from '../_lib/stack_tool_types';
 import { k, v, s, n, f, p, c } from '../_lib/stack_tool_types';
 
@@ -110,11 +111,11 @@ export const THREE: StackTool = {
     { name: 'Bruno Simon, bruno-simon.com', href: 'https://bruno-simon.com', highlight: true, zhNote: 'three.js 教学与个人 portfolio 标杆', enNote: 'Benchmark personal portfolio + three.js teacher' },
     { name: 'Active Theory', href: 'https://activetheory.net', zhNote: '整家公司围绕 three.js + WebGL 接活', enNote: 'A whole studio built around three.js + WebGL' },
     { name: 'Igloo Inc.', href: 'https://igloo.inc', zhNote: '获 Awwwards Site of the Year, 全 r3f', enNote: 'Awwwards Site of the Year, entirely r3f' },
-    { name: 'Apple Vision Pro (Hologram 早期 demo)', zhNote: 'visionOS web 端 3D 演示', enNote: 'visionOS-side web 3D demos' },
+    { name: <T zh="Apple Vision Pro (Hologram 早期 demo)" en="Apple Vision Pro (early Hologram demo)" />, zhNote: 'visionOS web 端 3D 演示', enNote: 'visionOS-side web 3D demos' },
     { name: 'react-three-fiber', href: 'https://r3f.docs.pmnd.rs', highlight: true, zhNote: 'Poimandres, three.js 的 React 包装', enNote: 'Poimandres, the React wrapping of three.js' },
     { name: 'Sketchfab', href: 'https://sketchfab.com', zhNote: '在线 3D 模型仓库 web viewer', enNote: 'Online 3D model repository web viewer' },
     { name: 'Spline', href: 'https://spline.design', zhNote: '可视化 3D 编辑器 web 运行时', enNote: 'Visual 3D editor web runtime' },
-    { name: 'TheFWA / 大量获奖作品', href: 'https://thefwa.com', zhNote: 'FWA Site of the Year 多次得主用 three.js', enNote: 'Repeat FWA Site-of-the-Year winners' },
+    { name: <T zh="TheFWA / 大量获奖作品" en="TheFWA and award-winning sites" />, href: 'https://thefwa.com', zhNote: 'FWA Site of the Year 多次得主用 three.js', enNote: 'Repeat FWA Site-of-the-Year winners' },
     { name: 'cubing.js, TwistyPlayer', href: 'https://github.com/cubing/cubing.js', highlight: true, zhNote: '魔方 3D 渲染组件, 间接服务 TwistyPlayer 全部使用者', enNote: 'Cube 3D rendering component — TwistyPlayer downstream uses it' },
     { name: 'cuberoot.me', highlight: true, zhNote: '本站 /demo/sq1 直用 three; trainer / recon / algdb 经 cubing.js 间接用', enNote: 'This site — /demo/sq1 uses three directly; trainer / recon / algdb use it via cubing.js' },
   ],

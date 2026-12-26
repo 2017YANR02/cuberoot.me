@@ -16,7 +16,7 @@ import {
   markPostLoginRedirect,
 } from '@/lib/auth-store';
 import { tr } from '@/i18n/tr';
-import { AuthCallbackStatus } from '../_components/AuthCallbackStatus';
+import { AuthCallbackStatus, callbackVerificationError } from '../_components/AuthCallbackStatus';
 import { loginWca, linkWca } from '@/lib/account-api';
 import AppLink from '@/components/AppLink';
 import { AccountChoiceRequired, getIdentityChoice, identityChoiceEntryPath, identityReturnPath, rememberIdentityChoice, updateIdentityChoice } from '@/lib/identity-choice';
@@ -75,17 +75,11 @@ export default function AuthCallbackPage() {
     }
 
     if (error) {
-      setErrorMsg(tr({ zh: `授权被拒绝: ${error}`, en: `Authorization denied: ${error}` }));
+      setErrorMsg(tr({ zh: '授权已取消或被拒绝，请返回账号设置重试。', en: 'Authorization was canceled or denied. Return to account settings to try again.' }));
       return;
     }
-    if (!accessToken) {
-      setErrorMsg(tr({ zh: '未获取到 access_token', en: 'No access_token received'
-    }));
-      return;
-    }
-    if (!savedState || savedState !== state) {
-      setErrorMsg(tr({ zh: 'OAuth state 不匹配，请重试', en: 'OAuth state mismatch, please retry'
-    }));
+    if (!accessToken || !savedState || savedState !== state) {
+      setErrorMsg(callbackVerificationError(!accessToken ? 'missing_token' : 'invalid_state', intent === 'link' || intent === 'mini_wca_link'));
       return;
     }
 

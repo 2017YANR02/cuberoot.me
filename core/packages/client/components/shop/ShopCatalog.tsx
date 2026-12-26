@@ -33,6 +33,7 @@ export function ShopCatalog() {
     return () => controller.abort();
   }, [filters.q, filters.sort, page, revision]);
   const items = result?.items.map(item => localizePlatformEntity(item, lang)) ?? [];
+  const productCount = result?.total ?? items.length;
   const filtered = !!filters.q;
   const designs = page === 1 ? SHOP_DESIGNS.filter(design =>
     !items.some(item => item.data?.slug === design.slug)
@@ -43,8 +44,12 @@ export function ShopCatalog() {
       <header className="shop-catalog-heading">
         <h1>{filtered ? t('搜索结果', 'Search results') : t('周边商店', 'Merch store')}</h1>
         <div className="shop-catalog-tools">
-          {result && <span className="shop-result-count">{(result.total ?? items.length) > 0 ? t(`${result.total ?? items.length} 件商品`, `${result.total ?? items.length} products`) : t(`${designs.length} 款待开售`, `${designs.length} upcoming designs`)}</span>}
-          {result && (result.total ?? items.length) + designs.length > 4 && <label className="shop-select"><span>{t('排序', 'Sort by')}</span><select className="shop-control shop-sort-select" value={filters.sort} onChange={event => { void setFilters({ sort: event.target.value as 'title' | 'updated', page: 1 }); }}><option value="updated">{t('最近上新', 'Newest arrivals')}</option><option value="title">{t('商品名称', 'Product name')}</option></select></label>}
+          {result && <span className="shop-result-count">{
+            productCount > 0
+              ? t(`${productCount} 件商品`, productCount === 1 ? '1 product' : `${productCount} products`)
+              : t(`${designs.length} 款待开售`, designs.length === 1 ? '1 upcoming design' : `${designs.length} upcoming designs`)
+          }</span>}
+          {result && productCount + designs.length > 4 && <label className="shop-select"><span>{t('排序', 'Sort by')}</span><select className="shop-control shop-sort-select" value={filters.sort} onChange={event => { void setFilters({ sort: event.target.value as 'title' | 'updated', page: 1 }); }}><option value="updated">{t('最近上新', 'Newest arrivals')}</option><option value="title">{t('商品名称', 'Product name')}</option></select></label>}
         </div>
       </header>
       {filtered && <div className="shop-filter-summary"><span>“{filters.q}”</span><button type="button" className="shop-control shop-text-link" onClick={() => { void setFilters({ q: '', page: 1 }); }}><X size={15} aria-hidden />{t('清除搜索', 'Clear search')}</button></div>}
@@ -53,7 +58,7 @@ export function ShopCatalog() {
           <ViewTransition name={`shop-image-${design.slug}`} default="none" share="shop-image-morph"><div className="shop-design-art"><img src={design.image} width={2400} height={1200} alt={t(design.alt.zh, design.alt.en)} loading={index === 0 ? 'eager' : 'lazy'} fetchPriority={index === 0 ? 'high' : 'auto'} /></div></ViewTransition>
           <div className="shop-design-copy">
             <div className="shop-design-title"><h2>{t(design.title.zh, design.title.en)}</h2><ArrowRight size={20} strokeWidth={1.5} aria-hidden /></div>
-            <div className="shop-design-meta"><span>{t(SHOP_MAT_TYPE.zh, SHOP_MAT_TYPE.en)}</span><span>{t('待开售 价格待定', 'Coming soon Price to be announced')}</span></div>
+            <div className="shop-design-meta"><span>{t(SHOP_MAT_TYPE.zh, SHOP_MAT_TYPE.en)}</span><span>{t('待开售 价格待定', 'Coming soon. Price to be announced.')}</span></div>
           </div>
         </AppLink>
       </article>)}</div>}

@@ -330,7 +330,7 @@ function CubeSymmetryAxes() {
       <div className="gt-panel-title">{tr({ zh: '可视 § 立方体对称轴', en: 'Visual § Cube symmetry axes'
     })}</div>
       <p className="gt-panel-sub">
-        {tr({ zh: '将鼠标悬在轴上(或点击下方按钮)显示对应的对称类。 红 = 面轴 (C₄, 4 重) , 蓝 = 体对角线 (C₃, 3 重) , 金 = 面对角线 (C₂, 2 重) 。', en: 'Hover an axis (or click below) to highlight a symmetry class. Red = face axes (C₄, 4-fold), blue = body diagonals (C₃, 3-fold), gold = edge axes (C₂, 2-fold).'
+        {tr({ zh: '将鼠标悬在轴上(或点击下方按钮)显示对应的对称类。 红 = 面轴 (C₄, 4 重) , 蓝 = 体对角线 (C₃, 3 重) , 金 = 棱轴 (C₂, 2 重) 。', en: 'Hover an axis (or click below) to highlight a symmetry class. Red = face axes (C₄, 4-fold), blue = body diagonals (C₃, 3-fold), gold = edge axes (C₂, 2-fold).'
         })}
       </p>
       <div className="gt-panel-input-row" style={{ marginTop: 4 }}>
@@ -354,9 +354,9 @@ function CubeSymmetryAxes() {
         {C2_AXES.map((ax, i) => <g key={`c2-${i}`} onMouseEnter={() => setHighlight('C2')} onMouseLeave={() => setHighlight(null)}>{drawAxis(ax.a, ax.b, `gt-symgroup-axis-c2 ${highlight === 'C2' ? 'active' : ''}`)}</g>)}
       </svg>
       <div className="gt-symgroup-legend">
-        <span><span className="gt-symgroup-swatch" style={{ background: 'var(--accent)' }} />C₄ 面轴</span>
-        <span><span className="gt-symgroup-swatch" style={{ background: 'var(--accent-2)' }} />C₃ 体对角</span>
-        <span><span className="gt-symgroup-swatch" style={{ background: 'var(--gold)' }} />C₂ 棱轴</span>
+        <span><span className="gt-symgroup-swatch" style={{ background: 'var(--accent)' }} />C₄ {tr({ zh: '面轴', en: 'face axes' })}</span>
+        <span><span className="gt-symgroup-swatch" style={{ background: 'var(--accent-2)' }} />C₃ {tr({ zh: '体对角线', en: 'body diagonals' })}</span>
+        <span><span className="gt-symgroup-swatch" style={{ background: 'var(--gold)' }} />C₂ {tr({ zh: '棱轴', en: 'edge axes' })}</span>
       </div>
       {highlight && (
         <div className="gt-aside" style={{ marginTop: 12 }}>
@@ -533,7 +533,7 @@ export default function ActionsBurnside() {
             <tr><td><TeX src={`C_4`} /></td><td className="num">6</td><td>{tr({ zh: '90° 面轴旋转', en: '90° face-axis rotation'
             })}</td><td className="num">≈ √|G| ≈ 6.6 × 10⁹</td></tr>
             <tr><td><TeX src={`C_4^2 = C_2`} /></td><td className="num">3</td><td>{tr({ zh: '180° 面轴', en: '180° face-axis'
-            })}</td><td className="num">≈ |G|^{`{1/2}`} · 倍数</td></tr>
+            })}</td><td className="num">≈ k√|G| ({tr({ zh: '未给出系数 k', en: 'k unspecified' })})</td></tr>
             <tr><td><TeX src={`C_3`} /></td><td className="num">8</td><td>{tr({ zh: '120° 体对角线', en: '120° body-diagonal'
             })}</td><td className="num">≈ |G|^{`{1/3}`} ≈ 3.5 × 10⁶</td></tr>
             <tr><td><TeX src={`C_2'`} /></td><td className="num">6</td><td>{tr({ zh: '180° 棱中点轴', en: '180° edge-midpoint axis'

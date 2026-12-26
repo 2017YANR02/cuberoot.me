@@ -7,6 +7,7 @@
 }
 
 .move-notation-options {
+  container-type: inline-size;
   max-height: 340px;
   overflow: auto;
   overscroll-behavior: contain;
@@ -45,7 +46,7 @@
 
 .move-notation-group {
   display: flex;
-  gap: 22px;
+  gap: clamp(8px, 9cqi - 41px, 22px);
   align-items: baseline;
   width: max-content;
   min-width: 100%;

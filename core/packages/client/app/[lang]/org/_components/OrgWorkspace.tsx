@@ -100,7 +100,7 @@ function OrgAccountWorkspace({ orgSlug, children, user }: Props & { user: Return
   return (
     <main className="org-page">
       <header className="org-header org-workspace-header">
-        <AppLink className="org-eyebrow org-breadcrumb" href="/org" prefetch={false}><Building2 size={16} aria-hidden="true" />{t('我的机构', 'My schools')}<ChevronRight size={14} aria-hidden="true" /></AppLink>
+        <AppLink className="org-eyebrow org-breadcrumb" href="/org" prefetch={false}><Building2 size={16} aria-hidden="true" />{t('我的机构', 'My organizations')}<ChevronRight size={14} aria-hidden="true" /></AppLink>
         <div className="org-heading-row">
           <h1>{organization.name}</h1>
           <span className="org-role">{teachingRoleLabel(organization.role, t)}</span>

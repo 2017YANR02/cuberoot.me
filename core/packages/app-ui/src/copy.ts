@@ -172,7 +172,7 @@ export const COPY = {
     group: 'Group',
     groupOption: (group: string) => `Group ${group}`,
     history: 'History',
-    historyMatches: (count: number) => `${count} matches`,
+    historyMatches: (count: number) => count === 1 ? '1 match' : `${count} matches`,
     historyTime: 'Time',
     hideExtras: 'Hide extras',
     holdTime: 'Hold to start',

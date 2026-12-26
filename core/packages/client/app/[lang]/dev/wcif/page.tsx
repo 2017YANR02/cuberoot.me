@@ -6,7 +6,7 @@
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import DevTopbar from '../_shared/DevTopbar';
 import AppLink from '@/components/AppLink';
-import { tr } from '@/i18n/tr';
+import { trFor, useLang } from '@/i18n/tr';
 import './wcif.css';
 
 function Field({ k, type, children }: { k: string; type: string; children: React.ReactNode }) {
@@ -20,6 +20,7 @@ function Field({ k, type, children }: { k: string; type: string; children: React
 }
 
 function Table({ children }: { children: React.ReactNode }) {
+  const tr = trFor(useLang());
   return (
     <div className="wcif-table-wrap">
       <table className="wcif-table">
@@ -40,7 +41,7 @@ function Table({ children }: { children: React.ReactNode }) {
 }
 
 export default function WcifPage() {
-
+  const tr = trFor(useLang());
   return (
     <div className="wcif-page wcif-narrow">
       <DevTopbar />
@@ -84,10 +85,10 @@ export default function WcifPage() {
             en: 'The WCA website exposes two WCIF endpoints per competition. The public one needs no auth but strips private fields (birthdate, email, notes, unannounced series comps); the authorized one needs OAuth competition-manage scope and returns everything.'
         })}
         </p>
-        <pre className="wcif-code"><code>{`# 公开 / Public（无需认证）
+        <pre className="wcif-code"><code>{`# ${tr({ zh: '公开端点（无需认证）', en: 'Public endpoint (no authentication required)' })}
 GET https://www.worldcubeassociation.org/api/v0/competitions/{compId}/wcif/public
 
-# 授权 / Authorized（需 OAuth manage_competitions）
+# ${tr({ zh: '授权端点（需要 OAuth 的 manage_competitions 权限）', en: 'Authorized endpoint (requires the manage_competitions OAuth scope)' })}
 GET https://www.worldcubeassociation.org/api/v0/competitions/{compId}/wcif`}</code></pre>
         <p className="wcif-note">
           {tr({
@@ -157,7 +158,7 @@ GET https://www.worldcubeassociation.org/api/v0/competitions/{compId}/wcif`}</co
           <Field k="isCompeting" type="Boolean">{tr({ zh: '是否作为选手参赛（区别于仅观赛/帮工）。', en: 'Whether registered as a competitor (vs. spectator/helper).'
         })}</Field>
         </Table>
-        <pre className="wcif-code"><code>{`// CubeRoot：聚合每个项目的报名人数（零额外请求）
+        <pre className="wcif-code"><code>{`// ${tr({ zh: '按项目统计已通过审核的报名人数，无需额外请求。', en: 'Count accepted registrations per event without extra requests.' })}
 const eventRegs = {};
 for (const p of wcif.persons) {
   if (p.registration?.status !== 'accepted') continue;

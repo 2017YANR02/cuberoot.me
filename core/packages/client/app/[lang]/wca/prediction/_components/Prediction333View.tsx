@@ -393,7 +393,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
                     })}:</strong> <code>{r.scramble}</code></div>
                   )}
                   {r.solution && <pre className="pred-recon-solution">{r.solution}</pre>}
-                  <p className="pred-recon-note">{(isZh ? r.significance_zh : r.significance_en)}</p>
+                  <p className="pred-recon-note">{tr({ zh: r.significance_zh, en: r.significance_en })}</p>
                   {r.source && <a className="pred-recon-source" href={r.source} target="_blank" rel="noopener noreferrer">{tr({ zh: '来源', en: 'source'
                 })} ↗</a>}
                 </div>
@@ -409,13 +409,13 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
             <p>{<T zh={<>3x3 魔方的可达状态总数 <strong>43,252,003,274,489,856,000 ≈ 4.3 × 10¹⁹</strong>:</>} en={<>3x3 has <strong>43,252,003,274,489,856,000 ≈ 4.3 × 10¹⁹</strong> reachable states:</>} />}</p>
             <pre className="pred-formula">{`|G| = (8! · 3^7) · (12! · 2^11) / 2 = 4.3252 × 10^19
 
-  8 个角的位置: 8! = 40,320
-  7 个角的朝向 (第 8 个被约束): 3^7 = 2,187
-  12 个棱的位置: 12! = 479,001,600
-  11 个棱的朝向 (第 12 个被约束): 2^11 = 2,048
-  角棱位置奇偶性必须同号 → 除 2
+  ${tr({ zh: '8 个角的位置', en: 'Permutations of the eight corners' })}: 8! = 40,320
+  ${tr({ zh: '7 个角的朝向 (第 8 个被约束)', en: 'Orientations of seven corners (the eighth is determined)' })}: 3^7 = 2,187
+  ${tr({ zh: '12 个棱的位置', en: 'Permutations of the twelve edges' })}: 12! = 479,001,600
+  ${tr({ zh: '11 个棱的朝向 (第 12 个被约束)', en: 'Orientations of eleven edges (the twelfth is determined)' })}: 2^11 = 2,048
+  ${tr({ zh: '角棱位置奇偶性必须同号 → 除 2', en: 'Corner and edge permutations must have the same parity, so divide by 2.' })}
 
-素因子分解: |G| = 2^27 · 3^14 · 5^3 · 7^2 · 11`}</pre>
+${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 · 5^3 · 7^2 · 11`}</pre>
             <ul>
               <li>{<T zh={<><strong>角朝向和 ≡ 0 mod 3。</strong> 每个角有 3 种扭向,第 8 个由前 7 个决定。</>} en={<><strong>Corner orientation sum ≡ 0 mod 3.</strong> Each has 3 twist states; the 8th is forced.</>} />}</li>
               <li>{<T zh={<><strong>棱朝向和 ≡ 0 mod 2。</strong> F/B 的 1/4 转翻 4 个棱,第 12 个由前 11 个强制确定。</>} en={<><strong>Edge orientation sum ≡ 0 mod 2.</strong> F/B quarter turns flip 4 edges; 12th is forced.</>} />}</li>
@@ -926,10 +926,10 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
             <p>{<T zh={<>WR 单次本质上是 <strong>N 次独立尝试的样本最小值</strong>。Gumbel 渐近:</>} en={<>WR single = <strong>sample minimum of N attempts</strong>. Gumbel asymptotic:</>} />}</p>
             <pre className="pred-formula">{`log T_min ≈ μ − σ · √(2 ln N) + σ · (ln ln N + ln 4π) / (2√(2 ln N))
 
-或粗略:
+${tr({ zh: '或粗略', en: 'As a rough approximation' })}:
 T_min ≈ μ · exp(−σ_log · √(2 ln N))
 
-代入 μ_log = log(4.5) = 1.50, σ_log = 0.12, N = 10^7:
+${tr({ zh: '代入', en: 'Substituting' })} μ_log = log(4.5) = 1.50, σ_log = 0.12, N = 10^7:
 T_min ≈ 4.5 × exp(−0.12 × √(2 × 16.12))
       = 4.5 × exp(−0.68) ≈ 2.27 s`}</pre>
             <p>{<T zh={<><strong>3 个失效模式</strong>: (1) log-normal 下尾被物理 floor 截断,公式没这约束;(2) 各次解不独立 (硬件代际 / 同期组非平稳);(3) N → ∞ 时 Gumbel 不停外推,真实极值受 16-STM 下界硬截。严格建模用 <strong>reverse-Weibull (ξ &lt; 0)</strong>,给出有限端点 τ ≈ 2.0 秒,跟物理 floor 一致。</>} en={<><strong>Three failure modes</strong>: (1) lower tail truncated by physical floor; (2) non-iid (hardware era / cohort non-stationary); (3) Gumbel extrapolates to 0 as N→∞ vs cube20.org 16-STM floor. Rigorous modeling uses <strong>reverse-Weibull (ξ &lt; 0)</strong> giving finite endpoint τ ≈ 2.0 s, matching physical floor.</>} />}</p>

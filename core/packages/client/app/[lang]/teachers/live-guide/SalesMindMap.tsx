@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { Maximize, Minimize, Minus, Plus, Scan } from '@app-foundation/icons/lucide';
+import { useLang } from '@/i18n/tr';
+import { useT } from '@/hooks/useT';
 import SiteBackground from '@/components/SiteBackground';
 import { salesScript as script } from './sales-script-data';
 
@@ -37,6 +39,8 @@ const MIN_SCALE = 0.15;
 const MAX_SCALE = 2.5;
 
 export default function SalesMindMap() {
+  const lang = useLang();
+  const t = useT();
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ width: 800, height: 550 });
@@ -47,7 +51,7 @@ export default function SalesMindMap() {
   const dragged = useRef(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [fullscreenFailed, setFullscreenFailed] = useState(false);
 
   function update(next: View) {
     // 限制缩放与拖动边界，始终留有可找回的画布内容。
@@ -145,28 +149,28 @@ export default function SalesMindMap() {
     }
   }
 
-  return <div className="sales-mindmap" ref={container}>
+  return <div className="sales-mindmap" ref={container} lang={lang}>
     {fullscreen && <SiteBackground manageDocument={false} />}
     <div className="sales-mindmap-toolbar">
-      <strong>直播成交思维导图</strong>
-      <div className="sales-mindmap-tools" role="group" aria-label="导图视图">
-        <button type="button" className="sales-mindmap-tool" aria-label="缩小导图" disabled={view.scale <= MIN_SCALE} onClick={() => zoom(1 / 1.25)}><Minus size={18} /></button>
-        <output aria-label="导图缩放比例">{Math.round(view.scale * 100)}%</output>
-        <button type="button" className="sales-mindmap-tool" aria-label="放大导图" disabled={view.scale >= MAX_SCALE} onClick={() => zoom(1.25)}><Plus size={18} /></button>
-        <button type="button" className="sales-mindmap-tool" onClick={fit}><Scan size={17} /><span>适应画布</span></button>
+      <strong>{t('直播成交思维导图', 'Livestream sales mind map')}</strong>
+      <div className="sales-mindmap-tools" role="group" aria-label={t('导图视图', 'Mind map controls')}>
+        <button type="button" className="sales-mindmap-tool" aria-label={t('缩小导图', 'Zoom out')} disabled={view.scale <= MIN_SCALE} onClick={() => zoom(1 / 1.25)}><Minus size={18} /></button>
+        <output aria-label={t('导图缩放比例', 'Zoom level')}>{Math.round(view.scale * 100)}%</output>
+        <button type="button" className="sales-mindmap-tool" aria-label={t('放大导图', 'Zoom in')} disabled={view.scale >= MAX_SCALE} onClick={() => zoom(1.25)}><Plus size={18} /></button>
+        <button type="button" className="sales-mindmap-tool" onClick={fit}><Scan size={17} /><span>{t('适应画布', 'Fit to view')}</span></button>
         {canFullscreen && <button type="button" className="sales-mindmap-tool" onClick={async () => {
           try {
             if (fullscreen) await document.exitFullscreen();
             else await container.current?.requestFullscreen();
-            setNotice('');
-          } catch { setNotice('当前浏览器无法进入全屏，可以使用放大和拖动查看。'); }
-        }}>{fullscreen ? <Minimize size={17} /> : <Maximize size={17} />}<span>{fullscreen ? '退出全屏' : '全屏查看'}</span></button>}
+            setFullscreenFailed(false);
+          } catch { setFullscreenFailed(true); }
+        }}>{fullscreen ? <Minimize size={17} /> : <Maximize size={17} />}<span>{fullscreen ? t('退出全屏', 'Exit full screen') : t('全屏查看', 'Full screen')}</span></button>}
       </div>
     </div>
-    <p className="sales-mindmap-hint">拖动查看，双指缩放；点击节点打开完整讲稿。</p>
-    {notice && <p role="status">{notice}</p>}
+    <p className="sales-mindmap-hint">{t('拖动查看，双指缩放；点击节点打开完整讲稿。', 'Drag to pan or pinch to zoom. Select a topic to open the full script in Chinese.')}</p>
+    {fullscreenFailed && <p role="status">{t('当前浏览器无法进入全屏，可以使用放大和拖动查看。', 'Full screen is unavailable. You can still zoom in and drag the map.')}</p>}
     <svg ref={canvas} className="sales-mindmap-canvas" viewBox={`0 0 ${size.width} ${size.height}`}
-      role="group" aria-label="魔方课程直播思维导图，六个主题分支" tabIndex={0}
+      role="group" aria-label={t('魔方课程直播思维导图，六个主题分支', 'Livestream sales mind map with six branches in Chinese')} tabIndex={0}
       onPointerDown={event => {
         if (event.button !== 0 || pointers.current.size >= 2) return;
         const p = point(event);
@@ -188,7 +192,7 @@ export default function SalesMindMap() {
         if (event.key === 'ArrowUp') update({ ...current, y: current.y + 60 });
         if (event.key === 'ArrowDown') update({ ...current, y: current.y - 60 });
       }}>
-      <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
+      <g lang="zh-Hans" transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
         {branches.map(branch => {
           const side = branch.side;
           const y = branch.row * 320;
@@ -212,7 +216,7 @@ export default function SalesMindMap() {
                     const py = current.y + leafY * current.scale;
                     if (px < 100 || px > size.width - 100 || py < 40 || py > size.height - 40) update({ ...current, x: size.width / 2 - centerX * current.scale, y: size.height / 2 - leafY * current.scale });
                   }}>
-                  <title>{`${item.title}：${item.note}。点击查看完整内容`}</title>
+                  <title lang={lang}>{t(`${item.title}：${item.note}。点击查看完整内容`, `Open the full script for “${item.title}” (${item.note})`)}</title>
                   <rect className="sales-mindmap-hit" x={leafX} y={leafY - 25} width={300} height={66} rx={8} />
                   <text className="sales-mindmap-leaf-label" x={leafX + 12} y={leafY}>{item.title}</text>
                   <text className="sales-mindmap-note" x={leafX + 12} y={leafY + 34}>{item.note}</text>

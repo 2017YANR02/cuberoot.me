@@ -1178,7 +1178,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
   }, [loaded, showCross, is333Family, prewarmNeed]);
 
   const fmtKB = (b: number) => `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} KB`;
-  const placeholder = t('输入 WCA 比赛或链接,或自定义比赛名', 'Enter a WCA comp / link, or a custom name');
+  const placeholder = t('WCA 比赛、链接或自定义名称', 'WCA comp, link or custom name');
 
   // picker 三态:已加载真比赛 / mock 已生成(标题 readonly) / picker 输入态
   const compPickerNode = (

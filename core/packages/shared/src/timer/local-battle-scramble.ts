@@ -9,7 +9,7 @@ export interface LocalBattleScramble {
 export const LOCAL_BATTLE_SCRAMBLE_TIMEOUT_MS = 12_000;
 export const LOCAL_BATTLE_SCRAMBLE_COPY = {
   source: { en: 'Scramble source', zh: '打乱来源' },
-  wca: { en: 'WCA real', zh: 'WCA 真题' },
+  wca: { en: 'WCA', zh: 'WCA 真题' },
   random: { en: 'Random', zh: '随机生成' },
   failed: { en: 'Unable to load scramble. Retry', zh: '打乱加载失败，点击重试' },
   loading: { en: 'Generating scramble…', zh: '生成打乱中…' },

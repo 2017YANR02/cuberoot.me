@@ -12,6 +12,7 @@
 // by the interactive client island (ReconDetailClient) with full Traditional.
 // This server block is aria-hidden SEO markup, not the user-visible chrome.
 
+import { reconLocation, reconMethod } from './recon-labels';
 import type { ReconSolve } from '@cuberoot/shared';
 import { getReconScramble } from '@cuberoot/shared/recon-completion';
 import { apiUrl } from './api-base';
@@ -189,7 +190,7 @@ export function buildReconTitle(solve: ReconSolve, isZh: boolean, names?: Locali
 export function buildReconDescription(solve: ReconSolve, isZh: boolean, names?: LocalizeCompOpts): string {
   const { person, event, time, comp } = reconTitleParts(solve, isZh, names);
   const contents = reconContents(solve);
-  const method = solve.method ?? '';
+  const method = reconMethod(solve.method, isZh);
   const date = solve.date ? solve.date.slice(0, 10) : '';
   if (!isZh) {
     const subject = [person && `${person}'s`, event].filter(Boolean).join(' ');
@@ -244,7 +245,7 @@ export function reconSlug(solve: ReconSlugInput): string {
     ? displayCuberName(solve.person, false) // ASCII branch (strips parenthesized CJK)
     : '';
   const event = eventNameForSeo(solve.event, false);
-  const comp = solve.comp || solve.compWcaId || '';
+  const comp = reconLocation(solve, false) || solve.compWcaId || '';
   const round = solve.round ?? '';
   const raw = [personAscii, event, comp, round].filter(Boolean).join(' ');
   const slug = raw
