@@ -138,7 +138,7 @@ export default function StudioCallout({ message, editOnCreate, tone, position, f
   }
   const bound = pending ? snapped : followSticker;
   const styles = [
-    ['bold', t('加粗', 'Bold')], ['formula', t('公式', 'Formula')],
+    ['bold', t('加粗', 'Bold')], ['formula', t('公式', 'Algorithm')],
     ['accent', t('橙色', 'Orange')], ['blue', t('蓝色', 'Blue')], ['green', t('绿色', 'Green')],
   ] as const;
   function switchAnchor() {

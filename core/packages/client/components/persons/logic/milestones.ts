@@ -7,7 +7,7 @@
 //   first_podium              第一次拿到 1/2/3 名(决赛轮)
 //   first_blind_success       首次盲拧成功(333bf/444bf/555bf/333mbf 任一)
 //   record_breaker            破 NR / CR(AsR/NAR/SAR/ER/AfR/OcR) / WR
-//   grand_slam                完成所有 18 个现役 WCA 项目
+//   grand_slam                完成所有现役 WCA 项目
 //   comeback                  连续两场比赛间隔 ≥ 3 年
 
 import { wcaResultRowKey, type WcaResultRow, type WcaCompetition, type WcaPersonProfile } from '@/lib/wca-person-api';
@@ -250,7 +250,7 @@ export function buildMilestones(
     }
   }
 
-  // 7) grand_slam — 完成所有 18 个现役项目(以 best > 0 或 average > 0 为完成)
+  // 7) grand_slam — 完成所有现役项目(以 best > 0 或 average > 0 为完成)
   {
     const doneAt = new Map<string, { date: string; compId: string }>();
     const sorted = sortResultsByDate(results, compById);
@@ -270,8 +270,8 @@ export function buildMilestones(
       list.push({
         type: 'grand_slam',
         date: latest.date,
-        zh: '大满贯 — 完成全部 17 个现役项目',
-        en: 'Grand Slam — completed all 17 active events',
+        zh: `全项目达成，已完成全部 ${ACTIVE_EVENTS.size} 个现役项目`,
+        en: `Completed all ${ACTIVE_EVENTS.size} active events`,
         tags: [{ kind: 'comp', label: compName(latest.compId) }]
     });
     }

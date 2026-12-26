@@ -188,7 +188,7 @@ export default function SolveTimeline({
             'aria-valuenow': currentIdx ?? 0,
             'aria-label': tr({ zh: '跳到时间轴上的某一手', en: 'Seek on the timeline' }),
           }
-          : { role: 'img', 'aria-label': tr({ zh: '每一步的观察与执行用时', en: 'Recognition and execution time per step' }) })}
+          : { role: 'img', 'aria-label': tr({ zh: '各阶段的起手前用时和执行用时', en: 'Time before and during execution for each stage' }) })}
       >
         {segs.map((s) => {
           const w = Math.max(0, s.toMs - s.fromMs) / span;

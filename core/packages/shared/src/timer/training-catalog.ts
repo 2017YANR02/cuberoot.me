@@ -1,3 +1,5 @@
+import { TRACE_AND_SOLVE } from '../bld/training-labels';
+import { SITE_DIRECTORY_TEXTS } from '../site_directory';
 import { ALG_CATALOG, ALG_PUZZLES } from '../alg_catalog';
 import { trimTrailingCharacter } from '../string-utils';
 import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH } from '../wca_events';
@@ -47,10 +49,10 @@ const route = (
 const BLD_TOOLS = [
   ['edge', '棱块编码', 'Edge codes'], ['corner', '角块编码', 'Corner codes'],
   ['edge-float', '棱块浮动', 'Edge floating'], ['corner-float', '角块浮动', 'Corner floating'],
-  ['2e2e', '2e2e', '2e2e'], ['2c2c', '2c2c', '2c2c'],
+  ['2e2e', '2E2E', '2E2E'], ['2c2c', '2C2C', '2C2C'],
   ['parity', '奇偶', 'Parity'], ['flip', '翻棱', 'Edge flips'], ['twist', '扭角', 'Corner twists'],
-  ['ltct', 'LTCT', 'LTCT'], ['memo', '记忆回忆', 'Memo recall'], ['timer', '盲拧专项计时', 'Blindfold drill timer'],
-  ['helper', '编码辅助', 'Memo helper'], ['lookup', '公式查询', 'Algorithm lookup'],
+  ['ltct', 'LTCT', 'LTCT'], ['memo', '记忆回想', 'Memo recall'], ['timer', '盲拧专项计时', 'Blindfold drill timer'],
+  ['helper', TRACE_AND_SOLVE.zh, TRACE_AND_SOLVE.en], ['lookup', '公式查询', 'Algorithm lookup'],
   ['comm', '换位子公式', 'Commutator library'], ['tables', '公式表', 'Algorithm tables'],
   ['sheets', '选手公式表', 'Cuber algorithm sheets'], ['resources', '盲拧资源', 'Blindfold resources'],
   ['readme', '盲拧训练说明', 'Blindfold training guide'],
@@ -61,7 +63,7 @@ const SQ1_TOOLS = [
   ['parity-game', '奇偶游戏', 'Parity game'], ['inspect', '打乱检查', 'Scramble inspector'],
   ['visualize', '形状过程', 'Shape visualizer'], ['import', '复形公式导入', 'Cubeshape algorithm importer'],
   ['count', '奇偶数位', 'Parity count positions'], ['pbl-finder', 'PBL 高级查找', 'PBL advanced finder'],
-  ['karnaukh-notation', 'Karnaukh 记号', 'Karnaukh notation'],
+  ['karnaukh-notation', '卡脑壳记号', 'Karnaukh notation'],
 ] as const;
 
 const legacyStage = (variant: string, stage: string | null, isZh: boolean) => [
@@ -93,7 +95,7 @@ const STATIC_ROUTES: readonly StaticTrainingRoute[] = [
   route('/alg/3x3/cross', 'cross', '十字与拓展十字', 'Cross and extended cross', 'specialized'),
   route('/alg/roux', 'roux', '桥式训练', 'Roux training', 'specialized'),
   route('/alg/skewb-trainer', 'skewb', '斜转专项训练', 'Skewb drills', 'specialized'),
-  route('/alg/3bld', 'bld', '盲拧训练', 'Blindfold training', undefined, { tool: '' }),
+  route('/alg/3bld', 'bld', SITE_DIRECTORY_TEXTS.bldTraining.zh, SITE_DIRECTORY_TEXTS.bldTraining.en, undefined, { tool: '' }),
   route('/sq1/cs/name', 'sq1-shape-guide', 'SQ1 形状命名', 'Square-1 shape names'),
   ...BLD_TOOLS.map(([tool, zh, en]) => route(`/alg/3bld/${tool}`, 'bld', zh, en, 'bld', { tool })),
   ...SQ1_TOOLS.map(([tool, zh, en]) => route(`/alg/sq1/${tool}`, 'sq1-tool', zh, en, 'sq1-tools', { tool })),
@@ -107,7 +109,7 @@ const STATIC_ROUTES: readonly StaticTrainingRoute[] = [
     `/recognize/${algSetId}/guide`, 'recognize-guide', `${algSetId.toUpperCase()} 识别说明`,
     `${algSetId.toUpperCase()} recognition guide`, undefined, { algSetId },
   )),
-  route('/predict', 'predict', '预判训练', 'Lookahead training', 'fundamentals'),
+  route('/predict', 'predict', SITE_DIRECTORY_TEXTS.predict.zh, SITE_DIRECTORY_TEXTS.predict.en, 'fundamentals'),
   route('/notation', 'notation', '记号训练', 'Notation training', 'fundamentals', {}, '/notation?train=true'),
   route('/color-test/positions', 'color-positions', '颜色位置训练', 'Colour position training', 'fundamentals'),
   route('/color-test/relations', 'color-relations', '颜色关系训练', 'Colour relationship training', 'fundamentals'),
@@ -120,7 +122,7 @@ const STATIC_BY_PATH = new Map(STATIC_ROUTES.map(item => [item.path, item]));
 
 const SPECIAL_GROUPS: readonly Omit<TrainingDirectoryGroup, 'items'>[] = [
   { id: 'specialized', title: { zh: '专项训练', en: 'Specialized training' } },
-  { id: 'recognition', title: { zh: '识别训练', en: 'Recognition' } },
+  { id: 'recognition', title: SITE_DIRECTORY_TEXTS.recognizeTraining },
   { id: 'fundamentals', title: { zh: '预判与基础训练', en: 'Lookahead and fundamentals' } },
   { id: 'bld', title: { zh: '盲拧训练与工具', en: 'Blindfold training and tools' }, eventId: '333bf' },
   { id: 'sq1-tools', title: { zh: 'SQ1 专项与工具', en: 'SQ1 drills and tools' }, eventId: 'sq1' },

@@ -204,11 +204,15 @@ export default function Cube3Solver() {
   // Paint-row secondary action: false → fast Kociemba solution (求解法),
   // true → optimal solve of the painted state via cubeopt/cloud (最优求解).
   const [paintOptimal, setPaintOptimal] = useState(true);
+  const paintSolutionTitle = paintOptimal
+    ? { zh: '从涂色状态反推打乱，再用 cubeopt 或云端求最优解。', en: 'Derive a scramble from the painted state, then find an optimal solution with cubeopt or the cloud solver.' }
+    : { zh: '将涂色状态对应的打乱取逆，得到解法。', en: 'Invert the scramble for the painted state to get a solution.' };
 
-  const badTokenMsg = (tok: string) => t(
-    `无法识别「${tok}」— 只支持面转 U R F D L B(可加 2 或 '),不支持宽块/转体/中层。`,
-    `Unrecognized "${tok}" — only face turns U R F D L B (with optional 2 or ') are supported; no wide moves, rotations, or slices.`
+  const faceTurnHelp = t(
+    "只支持面转 U R F D L B（可加 2 或 '），不支持宽层转动、转体或内层转动。",
+    "Use only face turns U R F D L B (optionally followed by 2 or '). Wide turns, cube rotations and slice moves are not supported."
   );
+  const badTokenMsg = (tok: string) => t(`无法识别「${tok}」。`, `Unrecognized "${tok}". `) + faceTurnHelp;
 
   // 'scramble' tab: one scramble per line (the raw `scrambles` textarea state,
   // also read directly by doSolveNow/cloudSolve for batch solving). Validates
@@ -710,7 +714,7 @@ export default function Cube3Solver() {
       .filter(Boolean);
     if (!lines.length) { alert(t('打乱不能为空', 'No scrambles')); return; }
     const bad = lines.find(l => l.split(/\s+/).some(tok => !HTM_TOKEN.test(tok)));
-    if (bad) { alert(t('云端只支持纯面转打乱(U R F D L B,带 2 或 \'),不支持宽块/转体/中层。', 'Cloud solve only takes plain face-turn scrambles (U R F D L B with 2 or \').')); return; }
+    if (bad) { alert(t('云端求解无法识别打乱。', 'The cloud solver could not parse the scramble. ') + faceTurnHelp); return; }
     if (lines.length > CLOUD_MAX) { alert(t(`云端一次最多 ${CLOUD_MAX} 条(本地下载表则不限)。`, `Cloud solve takes at most ${CLOUD_MAX} scrambles at once (local mode is unlimited).`)); return; }
     if (!user) { setCloudStatus(t('云端最优求解需要登录,请使用上方登录入口。', 'Cloud optimal solving requires sign-in. Use the sign-in link above.')); return; }
 
@@ -957,7 +961,7 @@ export default function Cube3Solver() {
           className="btn-secondary solve-action"
           disabled={invalid || kociembaBusy || busy}
           onClick={() => run('scramble')}
-          title={t('求出到达该状态的打乱(最优开启时求最少步打乱)', 'Derive the scramble reaching this state (fewest-move when Optimal is on)')}
+          title={t('求出到达该状态的打乱。开启「最优」后求最短打乱。', 'Find a scramble that reaches this state. Turn on Optimal to use the fewest possible moves.')}
         >
           {t('求打乱', 'Scramble')}
         </button>
@@ -1041,9 +1045,7 @@ export default function Cube3Solver() {
               plainSolve
               onSecondaryAction={paintOptimal ? handlePaintSolveOptimal : handlePaintDeriveSolution}
               secondaryActionLabel={{ zh: '求解法', en: 'Solve' }}
-              secondaryActionTitle={paintOptimal
-                ? { zh: '求最优解(cubeopt/云端):先从画的状态反推打乱,再求最少步解', en: 'Optimal solve (cubeopt/cloud): derive a scramble from the painted state, then find the fewest-move solution' }
-                : { zh: '从上面画的状态求出把它解开的步骤(打乱的逆)', en: 'Derive the moves that solve the painted state (inverse of the scramble)' }}
+              secondaryActionTitle={paintSolutionTitle}
               secondaryBusy={paintOptimal && (solveSource === 'cloud' ? cloudBusy : readyState === 'busy')}
               optimalToggle={{ value: paintOptimal, onChange: setPaintOptimal, trailing: solveSourceControl }}
               actionsTrailing={cloudProgressInline}
@@ -1060,9 +1062,7 @@ export default function Cube3Solver() {
               plainSolve
               onSecondaryAction={paintOptimal ? handlePaintSolveOptimal : handlePaintDeriveSolution}
               secondaryActionLabel={{ zh: '求解法', en: 'Solve' }}
-              secondaryActionTitle={paintOptimal
-                ? { zh: '求最优解(cubeopt/云端):先从画的状态反推打乱,再求最少步解', en: 'Optimal solve (cubeopt/cloud): derive a scramble from the painted state, then find the fewest-move solution' }
-                : { zh: '从上面画的状态求出把它解开的步骤(打乱的逆)', en: 'Derive the moves that solve the painted state (inverse of the scramble)' }}
+              secondaryActionTitle={paintSolutionTitle}
               secondaryBusy={paintOptimal && (solveSource === 'cloud' ? cloudBusy : readyState === 'busy')}
               optimalToggle={{ value: paintOptimal, onChange: setPaintOptimal, trailing: solveSourceControl }}
               actionsTrailing={cloudProgressInline}

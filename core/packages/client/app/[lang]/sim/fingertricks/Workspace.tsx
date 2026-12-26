@@ -173,7 +173,7 @@ function FingerWorkspace({ lang, setLang }: { lang: FingerLang; setLang(lang: Fi
   const columns = useMemo(() => plan ? events(plan) : [], [plan]);
   const activeSide = columns.find(c => c.index === index && fraction <= c.end)?.side;
   const invalid = t('请输入有效的三阶公式，最多 120 步。', 'Enter a valid 3×3 algorithm of up to 120 moves.');
-  const conflict = t('换手与当前指法或起手冲突。请改选握姿或解锁指法。', 'Incompatible grips or finger tricks. Choose another grip or unpin a move.');
+  const conflict = t('换手与当前指法或起手冲突。请改选握姿或解锁指法。', 'This regrip conflicts with the finger trick or starting grip. Choose another grip or unpin a move.');
   const unsupported = t('暂不支持这条公式中的指法标记。', 'These finger marks are not supported yet.');
   const message = error || (usingModel && ctl.error) || (result === 'input' ? invalid : result === 'pins' ? conflict : result === 'marks' ? unsupported : '');
   const snapshot = { alg, left, right, pins, rg, pick: rank + 1, step: Number(pos.toFixed(4)) };
@@ -631,7 +631,7 @@ function FingerWorkspace({ lang, setLang }: { lang: FingerLang; setLang(lang: Fi
           {saved.map((record, i) => <div className="ft-saved" key={i}>
             <button data-finger-control data-ft-button onClick={() => restore(record)}>
               <b>{canonicalize3x3WideMoves(record.alg)}</b><span>{t(`方案 ${record.pick}`, `Plan ${record.pick}`, `候補 ${record.pick}`)}&ensp;{t('锁定', 'Pinned')} {Object.keys(record.pins).length}
-              {Object.keys(record.rg).length > 0 && <>&ensp;{t('换手编辑', 'Grip edits')} {Object.keys(record.rg).length}</>}</span>
+              {Object.keys(record.rg).length > 0 && <>&ensp;{t('换手编辑', 'Regrip edits')} {Object.keys(record.rg).length}</>}</span>
             </button>
             <button data-finger-control data-ft-button onClick={() => save(saved.filter((_, n) => n !== i))} title={t('移除', 'Remove')}><Trash2 size={15}/></button>
           </div>)}

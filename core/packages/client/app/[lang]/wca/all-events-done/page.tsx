@@ -85,7 +85,7 @@ function AllEventsDonePageInner() {
     <div className="wse-page">
       <WcaStatsPageHeader
         slug="all-events-done"
-        title={{ zh: '全项目达成排名', en: 'All Events Achievement' }}
+        title={{ zh: '全项目达成', en: 'All Events Done' }}
         subtitle={{ zh: '从首次参赛到集齐 17 项有效成绩的间隔，按比赛开始日期计算', en: 'Days from first competition to valid results in all 17 events, measured by competition start dates' }}
       />
 

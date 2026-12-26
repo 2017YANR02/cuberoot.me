@@ -7,7 +7,7 @@ import { THEORETICAL_LIMITS } from './theoretical_limits';
 import TheoreticalLimitView from './TheoreticalLimitView';
 import Link from '@/components/AppLink';
 import { ArrowRight } from '@app-foundation/icons/lucide';
-import { tr } from '@/i18n/tr';
+import { T, tr } from '@/i18n/tr';
 
 interface EventData {
   wr_by_year: Array<{ year: number; wr_single: number | null; wr_avg: number | null; solves: number }>;
@@ -440,23 +440,16 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
       )}
 
       {/* Top-N */}
-      <h3>{tr({ zh: 'Top-N PB 走势', en: 'Top-N PB Trend'
+      <h3>{tr({ zh: '历年 Top-N 单次成绩', en: 'Top-N singles by year'
     })}</h3>
       <LineChart series={topSeries} yLabel={event.scale === 'moves' ? tr({ zh: '步数', en: 'Moves'
                   }) : tr({ zh: '单次 (秒)', en: 'Single (s)'
                       })} />
       <p className="pred-note">
-        {(isZh ? (
-                            <>
-                              <strong>注:</strong> Top-N 是「<em>该年内</em>排名 N 的最好成绩」,每年独立采样,<strong>不是单调下降的</strong>。
-                              2020-2021 抬头是 COVID 比赛大量取消所致 — 排名越深 (Top 1000 / 10000) 抬得越明显,因为这个位置是当年还在比的最末尾,由出赛次数少, 没机会刷低 PB 的新人占据;Top 1 / Top 10 抖动小,是因为顶尖选手基本没受影响。
-                            </>
-                          ) : (
-                            <>
-                              <strong>Note:</strong> Top-N is the rank-N best result <em>achieved within that year</em>, sampled independently per year — <strong>not monotonically decreasing</strong>.
-                              The 2020-2021 hump reflects COVID competition cancellations — the deeper the rank, the bigger the hump, because the rank-1000 / rank-10000 spot that year was held by infrequent competitors with few attempts to lower their PB. Top 1 / Top 10 stay stable since elite cubers kept practicing regardless.
-                            </>
-                          ))}
+        <T
+          zh={<>Top-N 表示<em>当年</em>排名第 N 的选手在该年的最好单次成绩。各年独立排名，成绩可能回升。2020 至 2021 年大量比赛因疫情取消，选手刷新成绩的机会减少，第 1000 名和第 10000 名的变化比前十名更明显。</>}
+          en={<>Top-N shows the best single of the cuber who ranked Nth <em>that year</em>. Rankings start fresh each year, so results can fluctuate. Competition cancellations in 2020 and 2021 gave cubers fewer chances to improve. Results at ranks 1,000 and 10,000 changed more than those in the top 10.</>}
+        />
       </p>
 
       {/* Sub-X 增长 */}

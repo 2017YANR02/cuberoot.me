@@ -75,7 +75,7 @@ export function ProjectedCube({ engine, onEngineChange, solidFoundation = false,
   const sourceNotation = (pose || steps.length > 0) && <div className="video-recon-notation">
     {!analysis && <strong>{solved ? t('完整复盘', 'Full reconstruction') : t('部分复盘', 'Partial reconstruction')}</strong>}
     {timeline.length > 0 && <span>
-      {t('打乱后的起手转体', 'Initial grip after scramble')} <code>{setup.join(' ') || t('无需转体', 'No rotation')}</code>
+      {t('打乱后的起手转体', 'Cube rotations after scrambling')} <code>{setup.join(' ') || t('无需转体', 'No rotation')}</code>
     </span>}
     <div className="video-recon-moves" aria-label={t('动作序列', 'Move sequence')}>
       {tokens.map((token, index) => <code key={index} data-future={token.frame > sourceFrame}

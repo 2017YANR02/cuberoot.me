@@ -27,7 +27,7 @@ export default function FtoNotationPage() {
     ...FTO_WIDE_MOVES.map(move => ({ move, caption: t('宽层', 'Wide') })),
     ...FTO_SLICE_MOVES.map(move => ({ move, caption: t('中层', 'Slice') })),
     ...FTO_ROTATION_MOVES.map(move => ({ move, caption: t('转体', 'Rotation') })),
-    ...FTO_MACRO_MOVES.map(move => ({ move, caption: t('公式', 'Macro') })),
+    ...FTO_MACRO_MOVES.map(move => ({ move, caption: t('组合记号', 'Macro') })),
   ];
 
   return (

@@ -1,3 +1,4 @@
+import { CUBING_TERMS } from '@cuberoot/shared/site-directory';
 import MoreToggle from '@/components/MoreToggle';
 import { Target } from '@app-foundation/icons/lucide';
 import { roundResult, formatMs } from '@cuberoot/shared/timer';
@@ -157,7 +158,7 @@ export function RoundReview({
                 <strong>{attempt.state === 'dns' ? 'DNS' : displayMs(attempt.ms, record.eventId)}</strong>
                 {attempt.solve?.inspectionMs != null && (
                   <small>
-                    {t('观察', 'Inspection')} {formatMs(attempt.solve.inspectionMs, 1)}s
+                    {t(CUBING_TERMS.inspection.zh, CUBING_TERMS.inspection.en)} {formatMs(attempt.solve.inspectionMs, 1)}s
                   </small>
                 )}
                 {attempt.solve?.penalty === '+2' && <span className="practice-penalty">+2</span>}

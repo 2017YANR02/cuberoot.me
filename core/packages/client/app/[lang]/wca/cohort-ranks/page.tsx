@@ -98,7 +98,7 @@ function CohortRanksPageInner() {
       <WcaStatsPageHeader
         slug="cohort-ranks"
         title={{ zh: '参赛届别排名', en: 'Cohort Ranks' }}
-        subtitle={{ zh: '按选手首次参赛年份分组,组内 PB 排名', en: 'PB ranking among cubers whose first WCA competition was in the chosen year' }}
+        subtitle={{ zh: '按首次参赛年份分组，按个人纪录排名', en: 'Ranked by personal record among cubers who first competed in the selected year' }}
       />
 
       <div className="wse-filters wca-stats-controls">

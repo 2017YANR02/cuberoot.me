@@ -21,6 +21,7 @@ import { resolveWorkspacePath } from '../../../scripts/resolve-workspace-path.mj
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CORE_ROOT = join(HERE, '../../..');
 const OUT = join(CORE_ROOT, resolveWorkspacePath('@cuberoot/client'), 'app/[lang]/wiki/glossary.json');
+const LABELS = join(CORE_ROOT, resolveWorkspacePath('@cuberoot/shared'), 'src/cubing-terms.generated.json');
 
 interface Row {
   letter: string;
@@ -60,6 +61,18 @@ async function main() {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([letter, entries]) => ({ letter, entries }));
 
+  // Only ship the short labels used by shared UI. Resolve by concept, never
+  // by an ambiguous Chinese headword or by a database-specific row number.
+  const terms = { lookahead: 'Lookahead', recognition: 'Recognition', inspection: 'Inspection',
+    frameCount: 'Frame Count', scramble: 'Scramble' };
+  const labels = Object.fromEntries(Object.entries(terms).map(([key, en]) => {
+    const matches = rows.filter(row => row.source === 'seed' && row.head_en === en);
+    if (matches.length !== 1 || !matches[0]?.head_zh?.trim()) {
+      throw new Error(`Expected one bilingual Wiki seed for ${en}. Check the glossary migration and UI label mapping.`);
+    }
+    return [key, { en, zh: matches[0].head_zh }];
+  }));
+  await writeFile(LABELS, JSON.stringify(labels, null, 2) + '\n', 'utf8');
   await writeFile(OUT, JSON.stringify({ sections }, null, 2) + '\n', 'utf8');
   console.log(`✓ 导出 ${rows.length} 条 → ${OUT}`);
   await sql.end({ timeout: 5 });

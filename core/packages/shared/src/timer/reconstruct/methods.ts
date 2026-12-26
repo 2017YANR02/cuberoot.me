@@ -84,7 +84,7 @@ const CFOP: SolveMethod = {
 
 const ROUX: SolveMethod = {
   id: 'roux',
-  zh: 'Roux',
+  zh: '桥式',
   en: 'Roux',
   rich: false,
   stages: [

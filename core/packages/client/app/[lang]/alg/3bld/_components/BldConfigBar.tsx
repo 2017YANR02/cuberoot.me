@@ -10,7 +10,8 @@ import { Settings2 } from '@app-foundation/icons/lucide';
 import { ClearButton } from '@/components/ClearButton';
 import BoolToggle from '@/components/BoolToggle';
 import { useBldConfigStore } from '../_store/bld-config-store';
-import { ORIENTATION_LABELS_ZH } from '../_lib/scheme-presets';
+import { CYCLE_BREAK_LABELS } from '@cuberoot/shared/bld/training-labels';
+import { ORIENTATION_LABELS } from '../_lib/scheme-presets';
 import { tr } from '@/i18n/tr';
 
 // 8 corner buffer letters / 12 edge buffer letters (upstream chichu buffers).
@@ -49,9 +50,10 @@ export function BldConfigBar({ show }: BldConfigBarProps): JSX.Element {
 
   const upper = (v: string) => v.toUpperCase().replace(/[^A-Z]/g, '');
 
-  const summary = (isZh
-      ? `角 ${config.cBuf} / 棱 ${config.eBuf} / ${config.scheme === 'chichu' ? '彳亍' : 'Speffz'}`
-      : `C ${config.cBuf} / E ${config.eBuf} / ${config.scheme === 'chichu' ? 'Chichu' : 'Speffz'}`);
+  const summary = tr({
+    zh: `角 ${config.cBuf} / 棱 ${config.eBuf} / ${config.scheme === 'chichu' ? '彳亍' : 'Speffz'}`,
+    en: `C ${config.cBuf} / E ${config.eBuf} / ${config.scheme === 'chichu' ? 'Chichu' : 'Speffz'}`,
+  });
 
   return (
     <div className="bld-config-bar">
@@ -89,8 +91,7 @@ export function BldConfigBar({ show }: BldConfigBarProps): JSX.Element {
               </div>
               <div className="bld-field">
                 <label className="bld-field-label" htmlFor="bld-corder">
-                  {tr({ zh: '借位顺序', en: 'Borrow order'
-                })}
+                  {tr(CYCLE_BREAK_LABELS.order)}
                 </label>
                 <div className="bld-input-wrap">
                   <input
@@ -130,8 +131,7 @@ export function BldConfigBar({ show }: BldConfigBarProps): JSX.Element {
               </div>
               <div className="bld-field">
                 <label className="bld-field-label" htmlFor="bld-eorder">
-                  {tr({ zh: '借位顺序', en: 'Borrow order'
-                })}
+                  {tr(CYCLE_BREAK_LABELS.order)}
                 </label>
                 <div className="bld-input-wrap">
                   <input
@@ -153,12 +153,12 @@ export function BldConfigBar({ show }: BldConfigBarProps): JSX.Element {
 
           {(flags.scheme || flags.orientation) && (
             <div className="bld-config-group">
-              <span className="bld-config-group-title">{tr({ zh: '编码', en: 'Scheme'
+              <span className="bld-config-group-title">{tr({ zh: '编码', en: 'Lettering'
             })}</span>
               {flags.scheme && (
                 <div className="bld-field">
                   <label className="bld-field-label" htmlFor="bld-scheme">
-                    {tr({ zh: '编码方案', en: 'Scheme'
+                    {tr({ zh: '编码方案', en: 'Lettering scheme'
                     })}
                   </label>
                   <select
@@ -175,7 +175,7 @@ export function BldConfigBar({ show }: BldConfigBarProps): JSX.Element {
               {flags.orientation && (
                 <div className="bld-field">
                   <label className="bld-field-label" htmlFor="bld-orient">
-                    {tr({ zh: '打乱坐标', en: 'Orientation'
+                    {tr({ zh: '打乱朝向', en: 'Scramble orientation'
                     })}
                   </label>
                   <select
@@ -184,9 +184,9 @@ export function BldConfigBar({ show }: BldConfigBarProps): JSX.Element {
                     value={config.orientation}
                     onChange={(e) => setConfig({ orientation: Number(e.target.value) })}
                   >
-                    {ORIENTATION_LABELS_ZH.map((label, i) => (
+                    {ORIENTATION_LABELS.map((label, i) => (
                       <option key={i} value={i}>
-                        {isZh ? label : `#${i + 1} ${label}`}
+                        {tr({ zh: label.zh, en: `#${i + 1} ${label.en}` })}
                       </option>
                     ))}
                   </select>
@@ -204,13 +204,13 @@ export function BldConfigBar({ show }: BldConfigBarProps): JSX.Element {
                   className="bld-check"
                   value={config.keepHueC}
                   onChange={(v) => setConfig({ keepHueC: v })}
-                  label={tr({ zh: '角保持色相借位', en: 'Corner keep hue' })}
+                  label={tr(CYCLE_BREAK_LABELS.keepHueC)}
                 />
                 <BoolToggle
                   className="bld-check"
                   value={config.keepHueE}
                   onChange={(v) => setConfig({ keepHueE: v })}
-                  label={tr({ zh: '棱保持色相借位', en: 'Edge keep hue' })}
+                  label={tr(CYCLE_BREAK_LABELS.keepHueE)}
                 />
               </div>
               <div className="bld-check-row">
@@ -218,13 +218,13 @@ export function BldConfigBar({ show }: BldConfigBarProps): JSX.Element {
                   className="bld-check"
                   value={config.skipC === 1}
                   onChange={(v) => setConfig({ skipC: v ? 1 : 0 })}
-                  label={tr({ zh: '角跳编法', en: 'Corner fixed-buffer' })}
+                  label={tr(CYCLE_BREAK_LABELS.skipC)}
                 />
                 <BoolToggle
                   className="bld-check"
                   value={config.skipE === 1}
                   onChange={(v) => setConfig({ skipE: v ? 1 : 0 })}
-                  label={tr({ zh: '棱跳编法', en: 'Edge fixed-buffer' })}
+                  label={tr(CYCLE_BREAK_LABELS.skipE)}
                 />
               </div>
             </div>

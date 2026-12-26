@@ -161,7 +161,7 @@ describe('shared WCA difficulty UI', () => {
     }
   });
 
-  it('keeps half-slot stages and the final Length action with stale or missing catalogs', async () => {
+  it('keeps half-slot stages and the final Scramble length action with stale or missing catalogs', async () => {
     const sourceAdapter = adapter();
     sourceAdapter.loadCatalog = async () => ({
       distribution: null, eventLengths: null,
@@ -175,7 +175,7 @@ describe('shared WCA difficulty UI', () => {
       wcaDiffVariant: 'half_xcross', wcaDiffStage: 'half_xxcross',
     });
     await open();
-    await choose('Length');
+    await choose('Scramble length');
     await apply();
     expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({
       wcaDiffVariant: 'length', wcaDiffStage: 'length', wcaDiffSteps: expect.arrayContaining([18, 20]),
@@ -223,7 +223,7 @@ describe('shared WCA difficulty UI', () => {
     await apply();
     expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({ wcaDiffColors: 'WY', wcaDiffStage: 'xcross' });
     await open();
-    await choose('Length');
+    await choose('Scramble length');
     expect(document.querySelector('select[aria-label="Stage"]')).toBeNull();
     const min = document.querySelector<HTMLInputElement>('input[aria-label="Scramble length range — min"]')!;
     await act(async () => setRangeValue(min, '19'));
@@ -249,7 +249,7 @@ describe('shared WCA difficulty UI', () => {
     expect(document.querySelector<HTMLButtonElement>('.pp-cascade-options button')!.disabled).toBe(true);
     await act(async () => method.click());
     expect(document.querySelector('input[aria-label="Difficulty range — min"]')).toBeNull();
-    await choose('Length');
+    await choose('Scramble length');
     expect(document.querySelector('[role="status"]')).toBeNull();
     expect(document.querySelector('input[aria-label="Scramble length range — min"]')).not.toBeNull();
     expect(document.querySelector<HTMLButtonElement>('[data-primary]')!.disabled).toBe(false);

@@ -1,4 +1,5 @@
 // Runtime-neutral page catalog. Metadata, search and analytics use the same routes.
+import { TRACE_AND_SOLVE, PARITY_AND_TWIST } from './bld/training-labels.ts';
 import { WC_2027_ANNOUNCEMENT } from './site_announcements.ts';
 import { SITE_DIRECTORY_TEXTS } from './site_directory.ts';
 
@@ -269,9 +270,9 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
       en: 'Reference all 18 algorithm combo types used in the algorithm database, including abbreviations, full names, and meanings.',
     },
   },
-  'alg/3bld': { title: { zh: '盲拧训练', en: '3BLD Trainer' } },
-  'alg/3bld/2c2c': { title: { zh: '双角双角训练', en: '2-Corner / 2-Corner Trainer' } },
-  'alg/3bld/2e2e': { title: { zh: '双棱双棱训练', en: '2-Edge / 2-Edge Trainer' } },
+  'alg/3bld': { title: SITE_DIRECTORY_TEXTS.bldTraining },
+  'alg/3bld/2c2c': { title: { zh: '2C2C 训练', en: '2C2C Trainer' }, searchAliases: ['双角双角训练', '2-Corner / 2-Corner Trainer'] },
+  'alg/3bld/2e2e': { title: { zh: '2E2E 训练', en: '2E2E Trainer' }, searchAliases: ['双棱双棱训练', '2-Edge / 2-Edge Trainer'] },
   'alg/3bld/lookup': {
     title: { zh: '盲拧公式查询', en: 'BLD Algorithm Lookup' },
     description: {
@@ -299,9 +300,9 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   'alg/3bld/edge': { title: { zh: '棱块公式训练', en: 'Edge Algorithm Trainer' } },
   'alg/3bld/edge-float': { title: { zh: '棱块浮动训练', en: 'Edge Float Trainer' } },
   'alg/3bld/flip': { title: { zh: '翻棱公式训练', en: 'Edge Flip Trainer' } },
-  'alg/3bld/helper': { title: { zh: '读码还原助手', en: 'Read & Restore Helper' } },
-  'alg/3bld/ltct': { title: { zh: '奇偶带翻训练', en: 'LTCT Parity-Twist Trainer' } },
-  'alg/3bld/memo': { title: { zh: '盲拧记忆回想训练', en: '3BLD Memo Recall Trainer' } },
+  'alg/3bld/helper': { title: TRACE_AND_SOLVE },
+  'alg/3bld/ltct': { title: PARITY_AND_TWIST },
+  'alg/3bld/memo': { title: { zh: '盲拧记忆回想训练', en: '3BLD Memo Recall' } },
   'alg/3bld/parity': { title: { zh: '奇偶训练', en: 'Parity Trainer' } },
   'alg/3bld/readme': { title: { zh: '盲拧训练说明', en: '3BLD Guide' } },
   'alg/3bld/resources': { title: { zh: '盲拧资源', en: '3BLD Resources' } },
@@ -781,10 +782,11 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     },
   },
   'predict': {
-    title: { zh: '预判训练', en: 'Lookahead Challenge' },
+    title: SITE_DIRECTORY_TEXTS.predict,
+    searchAliases: ['Lookahead Drill', 'Prediction trainer', '预测训练'],
     description: {
-      zh: '预判训练:在打乱上练习提前看到下一步。',
-      en: 'Lookahead trainer — practise seeing the next step before you finish the current one.',
+      zh: '看一段转动，预判目标贴纸最后会落在哪里。',
+      en: 'Follow a sequence of moves and predict where the marked sticker will end up.',
     },
   },
   'quiz': {

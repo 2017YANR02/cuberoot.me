@@ -97,7 +97,7 @@ export default function CompSourcesPage() {
                     <code>{tr({ zh: '历史 PR 检测', en: 'historical PR detection'
                     })}</code>
                     <span className="comp-lineage-note">
-                      {tr({ zh: '查比赛日期前累积 PB,叠加 NR/CR/WR badge', en: 'prior cumulative PB → PR badge alongside NR/CR/WR'
+                      {tr({ zh: '对比赛前个人纪录，标出 PR、NR、CR 和 WR', en: 'Compare with pre-competition personal records and show PR, NR, CR and WR badges'
                     })}
                     </span>
                   </div>

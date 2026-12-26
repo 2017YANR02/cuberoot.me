@@ -33,8 +33,8 @@ export default function MccAboutPage() {
     { move: "S S' E E'", expr: 's ~ s × p', val: `${n2(p.sesliceMult)} ~ ${n2(p.sesliceMult * p.pushMult)}`, zh: '中层拨 / 推', en: 'Slice flick / push' },
     { move: 'S2 E2', expr: 's × h', val: n2(p.sesliceMult * p.double), zh: '中层 180°', en: 'Slice half turn' },
     { move: "x x' x2", expr: '0', val: '0', zh: '只改握持，不计时', en: 'Free (shifts grip only)' },
-    { move: "y y' z z'", expr: 'rot', val: n2(p.rotation), zh: '转身', en: 'Rotation' },
-    { move: 'y2 z2', expr: 'rot × h', val: n2(p.rotation * p.double), zh: '转身 180°', en: 'Half rotation' },
+    { move: "y y' z z'", expr: 'rot', val: n2(p.rotation), zh: '转体', en: 'Rotation' },
+    { move: 'y2 z2', expr: 'rot × h', val: n2(p.rotation * p.double), zh: '转体 180°', en: '180° rotation' },
   ];
 
   const pocketRows = [
@@ -119,7 +119,7 @@ export default function MccAboutPage() {
         <li>
           {t(
             '三阶宽层须写小写（如 r），不识别 Rw；二阶仅支持 U R F 三面，其余步会标为未知。',
-            '3x3 wide moves must be lowercase (r, not Rw); 2x2 only accepts U R F moves and flags anything else as unknown.',
+            '3x3 wide turns must be lowercase (r, not Rw); 2x2 only accepts U R F moves and flags anything else as unknown.',
           )}
         </li>
       </ul>

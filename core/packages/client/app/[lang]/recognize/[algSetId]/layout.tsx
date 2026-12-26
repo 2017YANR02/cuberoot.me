@@ -21,12 +21,12 @@ export async function generateMetadata({ params }: {
   return metadataFromEntry(
     {
       title: {
-        zh: `${set.zh} 观察`,
+        zh: `${set.zh} 识别训练`,
         en: `${set.en} Recognition Trainer`,
       },
       description: {
-        zh: `计时练习 ${set.caseCount} 个 ${set.zh} 情况的观察:只认图形,不还原,统计每个情况的反应时间。`,
-        en: `A timed drill for recognising all ${set.caseCount} ${set.en} cases — pattern only, no solving — with per-case reaction times.`,
+        zh: `练习识别 ${set.caseCount} 个 ${set.zh} 情况，无需还原。每个情况单独统计反应时间。`,
+        en: `Practise recognising all ${set.caseCount} ${set.en} cases without solving them. Track your reaction time for each case.`,
       },
     },
     lang,

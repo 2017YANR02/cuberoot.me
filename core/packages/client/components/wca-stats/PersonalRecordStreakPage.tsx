@@ -81,8 +81,8 @@ function PersonalRecordStreakPageInner() {
     <main className="wse-page">
       <WcaStatsPageHeader
         slug="longest_streak_of_personal_records"
-        title={{ zh: '连续取得个人纪录的最多参赛场数', en: 'Longest streak of competitions with a personal record done' }}
-        subtitle={{ zh: '每场比赛至少取得一项个人纪录的最长连续参赛场数', en: 'Longest run of consecutive competitions with at least one personal record' }}
+        title={{ zh: '连续取得个人纪录的最多参赛场数', en: 'Longest PR streaks' }}
+        subtitle={{ zh: '连续参赛且每场都至少创造或追平一项个人纪录的最多场数', en: 'Most consecutive competitions with at least one new or tied personal record at each.' }}
       />
       <div className="wse-filters">
         <RegionCountrySelect

@@ -2,6 +2,7 @@
 
 // 3BLD module grid — the standalone hub page at /alg/3bld.
 
+import { TRACE_AND_SOLVE, PARITY_AND_TWIST } from '@cuberoot/shared/bld/training-labels';
 import PageHeading from '@/components/PageHeading';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
@@ -42,9 +43,9 @@ interface BldGroup {
 const GROUPS: BldGroup[] = [
   {
     zh: '读码还原',
-    en: 'Read & Solve',
+    en: 'Tracing',
     modules: [
-      { href: '/alg/3bld/helper', zh: '读码还原助手', en: 'Read-Code Helper', img: helperIcon
+      { href: '/alg/3bld/helper', ...TRACE_AND_SOLVE, img: helperIcon
     },
     ]
 },
@@ -52,9 +53,9 @@ const GROUPS: BldGroup[] = [
     zh: '公式训练',
     en: 'Algorithm Drills',
     modules: [
-      { href: '/alg/3bld/edge', zh: '棱块公式训练', en: 'Edge Trainer', img: edgeIcon
+      { href: '/alg/3bld/edge', zh: '棱块公式训练', en: 'Edge Algorithm Trainer', img: edgeIcon
     },
-      { href: '/alg/3bld/corner', zh: '角块公式训练', en: 'Corner Trainer', img: cornerIcon
+      { href: '/alg/3bld/corner', zh: '角块公式训练', en: 'Corner Algorithm Trainer', img: cornerIcon
     },
       { href: '/alg/3bld/twist', zh: '翻角公式训练', en: 'Corner Twist Trainer', img: twistIcon
     },
@@ -86,7 +87,7 @@ const GROUPS: BldGroup[] = [
     zh: '奇偶训练',
     en: 'Parity',
     modules: [
-      { href: '/alg/3bld/ltct', zh: '奇偶带翻训练', en: 'Parity + Twist (LTCT)', img: ltctIcon
+      { href: '/alg/3bld/ltct', ...PARITY_AND_TWIST, img: ltctIcon
     },
       { href: '/alg/3bld/parity', zh: '奇偶训练', en: 'Parity Trainer', img: parityIcon
     },
@@ -96,7 +97,7 @@ const GROUPS: BldGroup[] = [
     zh: '记忆与公式库',
     en: 'Memory & Library',
     modules: [
-      { href: '/alg/3bld/memo', zh: '记忆默写训练', en: 'Memory Recall', icon: <Brain size={40} strokeWidth={1.5} />
+      { href: '/alg/3bld/memo', zh: '盲拧记忆回想训练', en: '3BLD Memo Recall', icon: <Brain size={40} strokeWidth={1.5} />
     },
       { href: '/alg/3bld/comm', zh: '公式库', en: 'Commutator Library', icon: <Library size={40} strokeWidth={1.5} />
     },

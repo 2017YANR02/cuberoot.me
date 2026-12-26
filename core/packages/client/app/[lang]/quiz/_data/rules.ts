@@ -5,7 +5,7 @@ import type { Question } from './types';
 export const RULES: Question[] = [
   {
     id: 'rule-01', cat: 'rules', type: 'choice',
-    q: { zh: '正式比赛里,三阶还原前的观察时间上限是多久?', en: 'How long may you inspect the cube before a 3×3 attempt?' },
+    q: { zh: '按三阶常规比赛规则，观察达到多少秒就会被罚时？', en: 'Under standard 3×3 rules, how many seconds of inspection trigger a time penalty?' },
     options: [
       { zh: '15 秒', en: '15 seconds' },
       { zh: '10 秒', en: '10 seconds' },
@@ -13,7 +13,7 @@ export const RULES: Question[] = [
       { zh: '不限时', en: 'No limit' },
     ],
     answer: 0,
-    why: { zh: '规则 A3a1:观察最多 15 秒,之后必须开始还原。', en: 'Regulation A3a1 — up to 15 seconds of inspection.' },
+    why: { zh: '按规则 A3a1，必须在观察满 15 秒前开始还原。', en: 'Under Regulation A3a1, you must start the solve before 15 seconds of inspection have elapsed.' },
   },
   {
     id: 'rule-02', cat: 'rules', type: 'choice',
@@ -35,7 +35,7 @@ export const RULES: Question[] = [
   },
   {
     id: 'rule-04', cat: 'rules', type: 'choice',
-    q: { zh: '观察超时了(超过 15 秒才开始还原)会怎么判?', en: 'You start solving after more than 15 seconds of inspection. What happens?' },
+    q: { zh: '按常规观察规则，恰好在 15.00 秒开始还原会怎么判？', en: 'Under standard inspection rules, what happens if you start solving at exactly 15.00 seconds?' },
     options: [
       { zh: '加罚 2 秒', en: '+2 seconds' },
       { zh: '直接 DNF', en: 'Straight DNF' },
@@ -43,7 +43,7 @@ export const RULES: Question[] = [
       { zh: '重新给一次机会', en: 'You get a fresh attempt' },
     ],
     answer: 0,
-    why: { zh: '规则 A4d1:超过 15 秒 +2;拖到超过 17 秒才动手,才会判 DNF。', en: 'A4d1 — over 15s is +2. Only past 17 seconds does it become a DNF.' },
+    why: { zh: '按规则 A4d1 和 A4d2，观察达到 15 秒但不足 17 秒加罚 2 秒，达到 17 秒记 DNF。', en: 'Under A4d1 and A4d2, inspection of at least 15 but less than 17 seconds incurs a +2. At 17 seconds or more, the result is DNF.' },
   },
   {
     id: 'rule-05', cat: 'rules', type: 'choice',
@@ -151,13 +151,13 @@ export const RULES: Question[] = [
     id: 'rule-14', cat: 'rules', type: 'choice',
     q: { zh: '打乱好的魔方在你观察之前会怎么处理?', en: 'What happens to a scrambled puzzle before your inspection starts?' },
     options: [
-      { zh: '盖起来,不让任何人看见', en: 'It is covered so nobody can see it' },
+      { zh: '盖好，不让选手或观众看到魔方', en: 'It is covered so competitors and spectators cannot see it' },
       { zh: '摆在桌上任人参观', en: 'It sits on the table in plain view' },
       { zh: '交给选手先拿着', en: 'It is handed to the competitor to hold' },
       { zh: '拍照存档后放好', en: 'It is photographed for the record' },
     ],
     answer: 0,
-    why: { zh: '规则 A2c1:打乱后必须用盖子遮住,直到还原开始。', en: 'A2c1 — the scrambled puzzle stays covered until the solve begins.' },
+    why: { zh: '按规则 A2c1 和 A3b2，打乱员盖好魔方，选手确认准备好后，裁判揭开盖子并开始计时观察。', en: 'Under A2c1 and A3b2, the scrambler covers the puzzle. When the competitor confirms they are ready, the judge uncovers it and starts timing inspection.' },
   },
   {
     id: 'rule-15', cat: 'rules', type: 'choice',

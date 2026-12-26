@@ -69,13 +69,13 @@ export function defaultReplayAnswer(question:string,lang:'zh'|'en'):AssistantAns
 const drills: Record<string, { zh: string; en: string }> = {
   CROSS: { zh: '用同一打乱，先规划四条十字棱的落位顺序，再只做十字并核对落位。', en: 'Reuse the scramble, plan the four cross edges, then solve just the cross and check where they landed.' },
   F2L: { zh: '用同一打乱做到十字后停下，随后只做 F2L，逐对记录从发现配对到开始插入前的停顿。', en: 'Reuse the scramble, stop after cross, then practise just F2L and note the pause between spotting each pair and starting its insertion.' },
-  'ZZ F2L': { zh: '用同一打乱回到 ZZ 的 F2L 起点，保留已完成的棱块定向，只练一组配对和插入并单独计时。', en: 'Reuse the scramble and stop at the start of ZZ F2L. Preserve edge orientation, then practise and time just one pair and insertion.' },
-  OLL: { zh: '看到顶层图案后先说出所辨认的 OLL 情形，再揭开答案核对，识别正确后才执行对应公式。', en: 'Identify each OLL pattern aloud, reveal the answer to check, then execute the matching algorithm.' },
-  PLL: { zh: '先根据侧面贴纸排列说出 PLL 情形，再揭开答案核对，认对后才执行对应公式。', en: 'Name the PLL case from its side stickers, reveal the answer to check, then execute the matching algorithm.' },
-  FB: { zh: '用同一打乱，只练 Roux 第一块。先规划一对边角，再做完第一块并核对。', en: 'Reuse the scramble and practise only the Roux first block. Plan one pair, then build and check the first block.' },
-  SB: { zh: '保留第一块，只练 Roux 第二块。先找并规划第二块的第一对，再连续做完第二块。', en: 'Keep the first block solved and drill only the Roux second block. Spot and plan its first pair, then finish the second block without pausing.' },
-  CMLL: { zh: '保留两块，先口头识别顶层角块的 CMLL 情形，核对后再转。', en: 'Keep both blocks intact, name the CMLL corner case aloud, then check it before turning.' },
-  LSE: { zh: '保留两块和角块，只练 Roux 最后六棱。先看棱块朝向，再做这一阶段并核对。', en: 'Keep the blocks and corners intact. Practise just the Roux last six edges by inspecting edge orientation before executing and checking the stage.' },
+  'ZZ F2L': { zh: '用同一打乱回到 ZZ 的 F2L 起点，保持棱块色向正确，只练一组配对和插入并单独计时。', en: 'Reuse the scramble and stop at the start of ZZ F2L. Preserve edge orientation, then practise and time just one pair and insertion.' },
+  OLL: { zh: '看到顶层图案后先说出是哪种 OLL 情况，再揭开答案核对，识别正确后才执行对应公式。', en: 'Identify each OLL pattern aloud, reveal the answer to check, then execute the matching algorithm.' },
+  PLL: { zh: '先根据侧面贴纸排列说出是哪种 PLL 情况，再揭开答案核对，认对后才执行对应公式。', en: 'Name the PLL case from its side stickers, reveal the answer to check, then execute the matching algorithm.' },
+  FB: { zh: '用同一打乱，只练桥式的左桥。先规划一组角棱对，再搭好左桥并核对。', en: 'Reuse the scramble and practise only the Roux first block. Plan one pair, then build and check the first block.' },
+  SB: { zh: '保留左桥，只练右桥。先规划右桥的第一组角棱对，再一口气搭好右桥。', en: 'Keep the first block solved and drill only the Roux second block. Spot and plan its first pair, then finish the second block without pausing.' },
+  CMLL: { zh: '保留左右桥，先口头识别顶层角块的 CMLL 情形，核对后再转。', en: 'Keep both blocks intact, name the CMLL corner case aloud, then check it before turning.' },
+  LSE: { zh: '保留左右桥和角块，只练桥式的最后六棱。先看棱块朝向，再做这一阶段并核对。', en: 'Keep the blocks and corners intact. Practise just the Roux last six edges by inspecting edge orientation before executing and checking the stage.' },
 };
 
 /** Arithmetic on the selected attempt needs no public-page citation. Restrict
@@ -89,7 +89,7 @@ export function selectedReplayAnswer(replay: NonNullable<ReturnType<typeof assis
   const completedRetest = practiceNotes.some(line => /^(?:训练复测|Practice retest)/i.test(line));
   const customQuestion = !Object.values(assistantReplayPrompt).some(prompt => prompt.normalize('NFKC') === request.normalize('NFKC'));
   if (!customQuestion && completedRetest && !replay.focus) {
-    const transfer = {zh:'专项用时单独比较。下一次用新的整局复盘，检查这个局面的起手前或执行用时是否也有变化。',
+    const transfer = {zh:'专项用时单独比较。下一次用新的整局复盘，检查这种情况的起手前或执行用时是否也有变化。',
       en:'Compare the drill separately. In new full solves, check whether time before execution or execution time changes in this situation.'};
     return {answer: [...replay.notes, transfer[lang]].join('\n\n'), sources: []};
   }
@@ -121,16 +121,16 @@ export function selectedReplayAnswer(replay: NonNullable<ReturnType<typeof assis
     && !/最长|最慢|最值得回放|用时(?:最多|最高)|耗时(?:最多|最高)|\b(?:longest|slowest|one stage worth replaying|stage took the most time|(?:highest|most) (?:stage |phase )?time)\b/i.test(request)) return;
   const timed = byRecognition ? stages.filter(stage => stage.recognition !== undefined) : stages;
   if (!timed.length) return { answer: {
-    zh: '摘要有各阶段总用时，但没有识别时间，无法按识别耗时选出阶段。需要逐阶段的识别和执行时间。',
-    en: 'The summary has stage totals but no recognition timings. To pick a stage by recognition time, record recognition and execution times for each stage.',
+    zh: '摘要只有各阶段总用时，无法比较起手前用时。需要分别记录各阶段的起手前用时和执行用时。',
+    en: 'The summary only lists stage totals. To compare stages, record the time before and during execution separately for each stage.',
   }[lang], sources: [] };
   const elapsed = (stage: typeof stages[number]) => byRecognition ? stage.recognition! : stage.total;
   const focused = focus && timed.find(stage => stage.label === focus[1]);
   const stage = focused || timed.reduce((a, b) => Number(elapsed(a)) >= Number(elapsed(b)) ? a : b);
   const tied = timed.filter(item => Number(elapsed(item)) === Number(elapsed(stage))).length > 1;
   let answer = {
-    zh: `按所选记录，${stage.label} 的${byRecognition ? '识别' : '阶段'}用时为 ${elapsed(stage)} 秒，在有相应计时的阶段中${tied ? '并列最长' : '最长'}。${stage.end ? `回放截至 ${stage.end} 秒。` : '该阶段缺少结束时间，无法给出具体回放点。'}`,
-    en: `In the selected attempt, ${stage.label} ${byRecognition ? 'recognition' : 'stage'} took ${elapsed(stage)} s, ${tied ? 'tied for the longest' : 'the longest'} among stages with that timing. ${stage.end ? `This stage ends at ${stage.end} s in playback.` : 'The stage has no recorded end timestamp to seek to.'}`,
+    zh: `按所选记录，${stage.label} 的${byRecognition ? '起手前' : '阶段'}用时为 ${elapsed(stage)} 秒，在有相应计时的阶段中${tied ? '并列最长' : '最长'}。${stage.end ? `回放截至 ${stage.end} 秒。` : '该阶段缺少结束时间，无法给出具体回放点。'}`,
+    en: `In the selected attempt, ${stage.label} ${byRecognition ? 'time before execution was' : 'stage took'} ${elapsed(stage)} s, ${tied ? 'tied for the longest' : 'the longest'} among stages with that timing. ${stage.end ? `This stage ends at ${stage.end} s in playback.` : 'The stage has no recorded end timestamp to seek to.'}`,
   }[lang];
   if (focus && focused && stage.detail) {
     const { slot, start, first, last, user, ref, alg } = stage.detail;
@@ -152,31 +152,31 @@ export function selectedReplayAnswer(replay: NonNullable<ReturnType<typeof assis
   if (penalty === '+2') answer += { zh: ' +2 只加到最终成绩，阶段用时按原始记录计算。', en: ' The +2 penalty applies to the final result. Stage times use the raw measurements.' }[lang];
   else if (penalty === 'DNF') answer += { zh: ' 这局成绩仍记为 DNF。', en: ' The result remains DNF.' }[lang];
   if (!stage.recognition || !stage.execution) answer += {
-    zh: ' 摘要缺少完整的识别与执行细分，无法据此定位具体停顿或动作。',
-    en: ' The summary lacks a full recognition and execution split, so it cannot pinpoint a specific pause or turn.',
+    zh: ' 摘要缺少完整的起手前用时和执行用时，无法据此定位具体停顿或动作。',
+    en: ' The summary does not show a complete breakdown of time before and during execution, so it cannot pinpoint a specific pause or turn.',
   }[lang];
   const isF2lPair = /^F[1-4]$/i.test(stage.label);
   const drill = (isF2lPair && byRecognition ? {
     zh: '回放上一段收尾，先指出下一对的角块和棱块，再完成配对和入槽。起手前用时可能包括顶层调整或转体。',
     en: 'Replay the end of the preceding stage, locate both pieces, then pair and insert. Time before execution can include U adjustments or rotations.',
   } : isF2lPair ? {
-    zh: `用同一打乱重做到 ${stage.label} 开始前。先找完这组的边块和角块，再完成一次配对和插入，记录从找齐到开始插入的停顿。`,
+    zh: `用同一打乱重做到 ${stage.label} 开始前。先找出这组的棱块和角块，再完成一次配对和插入，记录从找齐到开始插入的停顿。`,
     en: `Reuse the scramble and stop just before ${stage.label}. Find that pair's edge and corner, insert it once, and time the pause between locating both pieces and beginning the insertion.`,
   } : drills[method==='ZZ' && stage.label.toUpperCase()==='F2L' ? 'ZZ F2L' : stage.label.toUpperCase()]) ?? {
-    zh: '重放到这段的开始，只练这一阶段。每次从相同局面开始，单独记录这一阶段用时。',
+    zh: '重放到这段的开始，只练这一阶段。每次从相同的魔方状态开始，单独记录这一阶段用时。',
     en: 'Replay to the start of this stage and drill just that stage. Start from the same position each time and record its time separately.',
   };
   const pairDrill = isF2lPair && focused && focus?.[2] === 'turns' ? {
-    zh: '从同一局面对照原解与同槽参考，分别练习配对和入槽，检查十字和已解槽。',
+    zh: '从同一魔方状态对照原解与同槽参考，分别练习配对和入槽，检查十字和已解槽。',
     en: 'Compare the recorded and same-slot lines from the same position. Drill pairing and insertion, checking the cross and completed slots.',
   } : null;
   answer += '\n\n' + (pairDrill ?? drill)[lang];
   if (asksRetest && !completedRetest) {
     const metric = focus?.[2] === 'turns' ? {zh:'独立片段 HTM 步数',en:'isolated HTM count'}
       : focus?.[2] === 'executionMs' ? {zh:'执行用时',en:'execution time'}
-      : byRecognition ? { zh: '起手前用时', en: 'time before the first turn' } : { zh: '该阶段总用时', en: 'total time for this stage' };
+      : byRecognition ? { zh: '起手前用时', en: 'time before execution' } : { zh: '该阶段总用时', en: 'total time for this stage' };
     answer += '\n\n' + {
-      zh: `练习前后各做 5 次，从同一局面开始，用相同计时方式。记下做对的次数，再比较正确样本的${metric.zh}中位数。`,
+      zh: `练习前后各做 5 次，从同一魔方状态开始，用相同计时方式。记下做对的次数，再比较正确样本的${metric.zh}中位数。`,
       en: `Run five attempts before and five after the drill, using the same starting position and timing method. Record the correct count and compare median ${metric.en} across correct attempts.`,
     }[lang];
   }

@@ -1,4 +1,5 @@
 'use client';
+import { CUBING_TERMS } from '@cuberoot/shared/site-directory';
 import { useEffect, useRef, useState } from 'react';
 import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
@@ -186,7 +187,7 @@ export default function FrameSession({ imageCache, person, competition, row, clo
   }, [imageCache, person, row, t]);
   return <dialog className="trv-session" ref={dialog} onCancel={e => { e.preventDefault(); if (!busy) close(); }}
     aria-label={t('数帧', 'Frame count')}>
-    <iframe title={t('数帧', 'Framecount')} ref={frame} src={'/' + lang + '/frame-count'} referrerPolicy="no-referrer"
+    <iframe title={t(CUBING_TERMS.frameCount.zh, CUBING_TERMS.frameCount.en)} ref={frame} src={'/' + lang + '/frame-count'} referrerPolicy="no-referrer"
       data-web-session="site" data-review-label={[person, label(row, competitionName), row.date].filter(Boolean).join('  ')}
       data-review-attempt={JSON.stringify({
         row: {

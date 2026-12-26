@@ -50,7 +50,7 @@ export function CodeInputModal({
 
   if (!open) return null;
 
-  const heading = title ?? tr({ zh: '输入编码', en: 'Enter codes'
+  const heading = title ?? tr({ zh: '输入编码', en: 'Enter letter pairs'
   });
 
   return (
@@ -80,7 +80,7 @@ export function CodeInputModal({
           className="bld-modal-textarea"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder ?? tr({ zh: '每行一个编码,例如 AB', en: 'One code per line, e.g. AB'
+          placeholder={placeholder ?? tr({ zh: '每行一个编码,例如 AB', en: 'One letter pair per line, e.g. AB'
                   })}
           spellCheck={false}
         />

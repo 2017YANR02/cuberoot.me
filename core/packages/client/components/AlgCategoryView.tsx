@@ -209,7 +209,7 @@ function SvThumbImages({
 }
 
 /**
- * 有观察训练器(`/recognize/<set>`)的 3x3 公式集 —— 入口就挂在这一套自己的页面上,
+ * 有识别训练器(`/recognize/<set>`)的 3x3 公式集 —— 入口就挂在这一套自己的页面上,
  * 而不是堆在 `/alg/3x3` 的「训练专区」里(一整排 chip 看不出各自属于哪套)。
  * 名单与 `lib/recognize-sets` 的 RECOGNIZE_SETS 对齐;这里只要 id,不 import 那份
  * 模块是为了不把 oll/pll 题库和打乱生成器拽进公式库页的 bundle。
@@ -1627,11 +1627,11 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
               {tr({ zh: '连拧', en: 'Time Attack' })}
             </Link>
           )}
-          {/* 观察训练:只认图形不还原,和上面的「训练」是同一套 case 的另一种练法,
+          {/* 识别训练:只认图形不还原,和上面的「训练」是同一套 case 的另一种练法,
               所以入口就在这套自己的页首(以前是 /alg/3x3 底部一排不分套的 chip)。 */}
           {!collection && puzzleParam === '3x3' && RECOGNIZE_SETS_3X3.has(set) && (
             <Link href={`/recognize/${set}`} className="alg-recog-cta" prefetch={false}>
-              {tr({ zh: '观察', en: 'Recognition' })}
+              {tr({ zh: '识别', en: 'Recognition' })}
             </Link>
           )}
           {!collection && !subgroupParam && puzzleParam === '3x3' && set === 'zbll' && (

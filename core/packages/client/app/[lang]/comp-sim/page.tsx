@@ -1,5 +1,6 @@
 'use client';
 
+import { CUBING_TERMS } from '@cuberoot/shared/site-directory';
 import MoreToggle from '@/components/MoreToggle';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, CircleAlert, History, Target } from '@app-foundation/icons/lucide';
@@ -628,7 +629,7 @@ export default function CompSimPage() {
             <h2>{session.measured ? t('确认成绩', 'Confirm result') : t('手动录入', 'Enter result')}</h2>
             {session.measured && (
               <p>
-                {t('观察', 'Inspection')} {formatMs(session.measured.inspectionMs, 2)}s
+                {t(CUBING_TERMS.inspection.zh, CUBING_TERMS.inspection.en)} {formatMs(session.measured.inspectionMs, 2)}s
                 {session.measured.autoPenalty !== 'ok' && ' / ' + session.measured.autoPenalty}
               </p>
             )}

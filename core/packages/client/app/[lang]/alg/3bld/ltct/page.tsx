@@ -20,11 +20,11 @@
 // bracket form -> strip brackets; >=5 validation). Edge+corner buffers come from
 // BldConfigBar (this module only uses the corner buffer).
 
+import { PARITY_AND_TWIST } from '@cuberoot/shared/bld/training-labels';
 import PageHeading from '@/components/PageHeading';
 import {
   useCallback,
   useEffect,
-  useMemo,
   useState,
   type JSX,
 } from 'react';
@@ -105,29 +105,29 @@ export default function LtctTrainerPage(): JSX.Element {
     for (let i = 0; i < codes.length; i++) {
       const c = codes[i];
       if (c.length !== 2) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' code ['
-        })}${c}${tr({ zh: '】长度不符要求。', en: '] length invalid.'
+        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
+        })}${c}${tr({ zh: '】长度不符要求。', en: '] must contain exactly two letters.'
         })}\n`;
         continue;
       }
       if (!isAlphabet(c[0]) || !isAlphabet(c[1])) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' code ['
-        })}${c}${tr({ zh: '】不是字母。', en: '] is not a letter.' })}\n`;
+        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
+        })}${c}${tr({ zh: '】不是字母。', en: '] must contain only letters.' })}\n`;
         continue;
       }
       if (posChichu(c[0]) === bufPos || posChichu(c[1]) === bufPos) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' code ['
-        })}${c}${tr({ zh: '】包含缓冲编码。', en: '] contains the buffer.'
+        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
+        })}${c}${tr({ zh: '】包含缓冲编码。', en: '] includes a buffer letter.'
         })}\n`;
       }
       if (posChichu(c[0]) === posChichu(c[1])) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' code ['
-        })}${c}${tr({ zh: '】存在位置冲突。', en: '] position conflict.'
+        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
+        })}${c}${tr({ zh: '】存在位置冲突。', en: '] uses the same piece twice.'
         })}\n`;
       }
     }
     if (codes.length < 5) {
-      err += tr({ zh: '请您至少输入5组编码。\n', en: 'Please enter at least 5 codes.\n'
+      err += tr({ zh: '请您至少输入5组编码。\n', en: 'Enter at least 5 letter pairs.\n'
     });
     }
 
@@ -145,15 +145,16 @@ export default function LtctTrainerPage(): JSX.Element {
     // Upstream uppercases the corner codes at generation time; keep the entered
     // text verbatim in the summary (matches ltctInputCheck's slice display).
     setInputSummary(
-      (isZh
-                ? `已输入 ${codes[0]}, ${codes[1]}, … , ${codes[codes.length - 2]}, ${codes[codes.length - 1]} 共 ${codes.length} 组编码。`
-                : `Entered ${codes[0]}, ${codes[1]}, … , ${codes[codes.length - 2]}, ${codes[codes.length - 1]} (${codes.length} codes).`),
+      tr({
+        zh: `已输入 ${codes[0]}, ${codes[1]}, …, ${codes[codes.length - 2]}, ${codes[codes.length - 1]} 共 ${codes.length} 组编码。`,
+        en: `Entered ${codes[0]}, ${codes[1]}, …, ${codes[codes.length - 2]}, ${codes[codes.length - 1]} (${codes.length} pairs).`,
+      }),
     );
   }, [validateCodes, isZh]);
 
   const generate = useCallback(async () => {
     if (newCodes.length < 5) {
-      setInfo(tr({ zh: '请先输入至少 5 组训练编码。', en: 'Please enter at least 5 training codes first.'
+      setInfo(tr({ zh: '请先输入至少 5 组训练编码。', en: 'Enter at least 5 letter pairs first.'
     }));
       return;
     }
@@ -216,25 +217,20 @@ export default function LtctTrainerPage(): JSX.Element {
 
     setScrambles(out);
     setInfo(
-      (isZh
-                ? `随机生成 ${times} 条打乱。`
-                : `Generated ${times} scrambles.`),
+      tr({
+        zh: `随机生成 ${times} 条打乱。`,
+        en: `Generated ${times} scrambles.`,
+      }),
     );
     setBusy(false);
   }, [newCodes, cBuffer, edgeScramble, cornerScramble, isZh]);
-
-  const title = useMemo(
-    () => ({ zh: '奇偶带翻训练', en: 'LTCT Parity-Twist Trainer'
-    }),
-    [],
-  );
 
   if (!hydrated) return <div className="bld-trainer-root" />;
 
   return (
     <div className="bld-trainer-root">
       <div className="bld-topbar">
-        <PageHeading backHref="/alg/3bld">{tr(title)}</PageHeading>
+        <PageHeading backHref="/alg/3bld">{tr(PARITY_AND_TWIST)}</PageHeading>
       </div>
 
       <div className="bld-section">
@@ -266,7 +262,7 @@ export default function LtctTrainerPage(): JSX.Element {
           }}
         >
           <FileText size={15} />
-          {tr({ zh: '输入训练编码', en: 'Enter training codes'
+          {tr({ zh: '输入训练编码', en: 'Enter letter pairs'
         })}
         </button>
 
@@ -297,10 +293,10 @@ export default function LtctTrainerPage(): JSX.Element {
         onChange={setCodesText}
         onConfirm={confirmCodes}
         message={modalMsg}
-        title={tr({ zh: '输入训练编码', en: 'Enter training codes'
+        title={tr({ zh: '输入训练编码', en: 'Enter letter pairs'
         })}
         placeholder={
-          tr({ zh: '编码以换行分隔。支持 BH 或 B[H]。可在 Excel 整理一列编码后粘贴。', en: 'One code per line. BH or B[H] bracket form supported. Paste a column from Excel.'
+          tr({ zh: '编码以换行分隔。支持 BH 或 B[H]。可在 Excel 整理一列编码后粘贴。', en: 'Enter one letter pair per line, as BH or B[H]. You can paste a column from Excel.'
         })
         }
       />

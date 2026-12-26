@@ -1,3 +1,6 @@
+import CUBING_TERMS from './cubing-terms.generated.json' with { type: 'json' };
+export { CUBING_TERMS };
+
 export type SiteDirectoryPlacement = 'primary' | 'wca' | 'section' | 'footer';
 export type SiteDirectoryTier = 'medium' | 'standard' | 'utility';
 
@@ -36,7 +39,7 @@ export const SITE_DIRECTORY_TEXTS = {
   contests: { en: 'Unofficial Contests', zh: '非官方比赛' },
   onlineCompetitions: { en: 'Online competitions', zh: '线上比赛' },
   timer: { en: 'Timer', zh: '计时' },
-  predict: { en: 'Lookahead Drill', zh: '预判训练' },
+  predict: { en: CUBING_TERMS.lookahead.en + ' Challenge', zh: CUBING_TERMS.lookahead.zh + '训练' },
   mirrorCross: { en: 'Mirror Cube Practice', zh: '镜面训练' },
   colorTest: { en: 'Colour Tests', zh: '颜色测试' },
   cubingLab: { en: 'Cubing Lab', zh: '魔方实验室' },
@@ -45,13 +48,13 @@ export const SITE_DIRECTORY_TEXTS = {
   puzzleSolver: { en: 'Puzzle Solver', zh: '求解器' },
   algTraining: { en: 'Algorithm Trainer', zh: '公式训练' },
   crossTraining: { en: 'Cross Trainer', zh: '十字训练' },
-  recognizeTraining: { en: 'Recognition', zh: '观察识别' },
+  recognizeTraining: { en: CUBING_TERMS.recognition.en, zh: CUBING_TERMS.recognition.zh + '训练' },
   lsllTraining: { en: 'LSLL Trainer', zh: 'LSLL 训练' },
   timeAttack: { en: 'Time Attack', zh: '公式连拧' },
-  bldTraining: { en: '3BLD Training', zh: '盲拧训练' },
+  bldTraining: { en: '3BLD Trainer', zh: '盲拧训练' },
   rouxTraining: { en: 'Roux Trainer', zh: '桥式训练' },
   pattern: { en: 'Patterns', zh: '花式' },
-  scramble: { en: 'Scramble', zh: '打乱' },
+  scramble: CUBING_TERMS.scramble,
   alg: { en: 'Tutorial', zh: '教程' },
   teachingManagement: { en: 'Teaching', zh: '教学管理' },
   learningCenter: { en: 'Learning Center', zh: '学习中心' },

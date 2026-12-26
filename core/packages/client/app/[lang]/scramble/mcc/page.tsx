@@ -289,7 +289,7 @@ export default function MccPage() {
           <p className="mcc-hint">
             {isPocket
               ? t('仅支持 U R F 三面。', 'U R F moves only.')
-              : t('宽层请用小写（如 r），支持中层 M E S 与转身 x y z。', 'Use lowercase for wide moves (r); supports M E S slices and x y z rotations.')}
+              : t('宽层转动请用小写（如 r）。支持中层转动 M E S 和转体 x y z。', 'Use lowercase for wide turns (e.g. r). Slice turns (M E S) and rotations (x y z) are also supported.')}
           </p>
         </section>
 

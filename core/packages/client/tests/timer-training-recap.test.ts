@@ -72,7 +72,7 @@ describe('training observation and execution', () => {
       .toBe(smartCubeTargetFacelets(''));
     const summary = reportTrainingSummary(record, prepared.metrics, null, tr, prepared.stages);
     const table = summary.children!.find(node => node.id === 'training-stages')!;
-    expect(table.columns!.map(column => column.text)).toEqual(['Observation', 'Execution', 'Moves', 'TPS']);
+    expect(table.columns!.map(column => column.text)).toEqual(['Before execution', 'Execution', 'Moves', 'TPS']);
     expect(table.rows!.map(row => row.label)).toEqual(['ZBLS', 'ZBLL']);
     const track = reconstructedTrack(prepared.recon.lines, record.moves!)!;
     expect(smartCubeTargetFacelets(record.scramble + ' ' + prepared.recon.inspection + ' ' + track.map(move => move.m).join(' ')))
@@ -113,7 +113,7 @@ describe('training observation and execution', () => {
     const metrics = trainingRepetitionMetrics(solve, solve.moves!)!;
     const document = resolveReportSlots(report, { 'training-summary': reportTrainingSummary(solve, metrics, null, tr) })!;
     expect(document.children!.at(-1)!.children).toEqual([]);
-    expect(JSON.stringify(document)).toContain('Observation');
+    expect(JSON.stringify(document)).toContain('Before execution');
     expect(JSON.stringify(document)).toContain('Execution');
   });
 
@@ -127,7 +127,7 @@ describe('training observation and execution', () => {
     ]);
     const timeline = reconstructionTimeline(recon.lines, repetition.moves!, 'training', tr);
     expect(timeline.stages.map(stage => [stage.label, stage.fromMs, stage.toMs])).toEqual([
-      ['Observation', 0, 600], ['PLL', 600, 2_100],
+      ['Before execution', 0, 600], ['PLL', 600, 2_100],
     ]);
     expect(timeline.segs.map(segment => [segment.label, segment.moves])).toEqual(
       recon.lines.map(line => [line.label ?? line.key, line.moves.join(' ')]),
@@ -235,8 +235,8 @@ describe('training observation and execution', () => {
       expect(container.querySelectorAll('.sml-group[data-stage]')).toHaveLength(2);
       expect(container.querySelectorAll('.sa-table tbody tr')).toHaveLength(event === 'cfzb' ? 2 : 1);
       expect([...container.querySelectorAll('.sa-table thead th')].map(cell => cell.textContent))
-        .toEqual(['', 'Observation', 'Execution', 'Moves', 'TPS']);
-      expect(container.textContent).toContain('Observation');
+        .toEqual(['', 'Before execution', 'Execution', 'Moves', 'TPS']);
+      expect(container.textContent).toContain('Before execution');
       expect(container.textContent).toContain(event === 'cfzb' ? 'ZBLL' : 'PLL');
       expect(container.textContent).not.toContain('CMLL');
       const end = container.querySelector<HTMLButtonElement>('button[aria-label="To end"]')!;

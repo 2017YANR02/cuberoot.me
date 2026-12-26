@@ -2105,7 +2105,7 @@ export function StandardTrainer<C extends PracticeCube>({
                 {separateThumb && <BoolToggle
                   value={showStageThumb}
                   onChange={setShowStageThumb}
-                  label={tr({ zh: '打乱图', en: 'Cube image' })}
+                  label={tr({ zh: '打乱图', en: 'Scramble diagram' })}
                 />}
                 <BoolToggle
                   value={pureScramble}

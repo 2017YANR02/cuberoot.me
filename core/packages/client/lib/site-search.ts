@@ -3,6 +3,7 @@
 // 全站搜索匹配 — 落地页 LandingSearch 共用。
 // Ported from packages/client-vite/src/utils/site_search.ts (1:1 data layer,
 // 调整路径到 client 别名 + 不依赖 react-router)。
+import { wikiHeadingRank, wikiSlug } from './wiki-slug';
 import { reconLocation, reconMethod } from './recon-labels';
 import { useState, useEffect, useMemo, useDeferredValue } from 'react';
 import { loadPersonsIndex, searchLocalPersons, type IndexDiagnostic } from '@cuberoot/shared/persons-index';
@@ -163,21 +164,17 @@ export function searchSiteCards(cards: readonly SiteSearchCard[], query: string)
   return cards.filter(c=>allTokensIn(`${c.nameEn}\n${c.nameZh}\n${c.sectionTitleEn}\n${c.sectionTitleZh}\n${c.href}\n${c.keywords ?? ''}`.toLowerCase(),tokens));
 }
 
-interface GlossaryEntry { head: string; body: string }
+interface GlossaryEntry { head: string; body: string; headEn?: string; headZh?: string }
 interface GlossarySection { entries?: GlossaryEntry[] }
 interface GlossaryRoot { sections?: GlossarySection[] }
-function slugifyHead(head: string): string {
-  return head.toLowerCase().replace(/[^a-z0-9一-龥]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
-}
-interface GlossaryRecord { head: string; body: string; slug: string; hay: string }
+interface GlossaryRecord extends GlossaryEntry { slug: string; hay: string }
 function glossaryRecords(root: GlossaryRoot): GlossaryRecord[] {
   const out: GlossaryRecord[] = [];
   for (const sec of root.sections ?? []) {
     for (const e of sec.entries ?? []) {
       out.push({
-        head: e.head,
-        body: e.body,
-        slug: slugifyHead(e.head),
+        ...e,
+        slug: wikiSlug(e.head),
         hay: `${e.head}\n${e.body}`.toLowerCase(),
       });
     }
@@ -284,7 +281,7 @@ function buildReconRecord(r: ReconSolve): ReconRecord {
     r.reconer ?? '', r.reconerId ?? '',
     r.aoType ?? '',
     r.regionalSingleRecord ?? '', r.regionalAverageRecord ?? '', r.regionalAoxrRecord ?? '',
-    recordExpanded, r.method ?? '', reconMethod(r.method, false),
+    recordExpanded, r.method ?? '', reconMethod(r.method, false), reconMethod(r.method, true),
     r.date ?? '',
   ].join('\n').toLowerCase();
   return { hit, hay };
@@ -665,14 +662,13 @@ export function useSiteSearch(
 
   const glossaryMatches = useMemo(() => {
     if (q === '' || tokens.length === 0) return [] as GlossaryHit[];
-    const out: GlossaryHit[] = [];
+    const ranked: GlossaryHit[][] = [[], [], []];
     for (const e of localEntries?.glossary ?? []) {
       if (allTokensIn(e.hay, tokens)) {
-        out.push({ head: e.head, body: e.body, slug: e.slug });
-        if (out.length >= MATCH_HARD_CAP) break;
+        ranked[wikiHeadingRank(e, q)].push({ head: e.head, body: e.body, slug: e.slug });
       }
     }
-    return out;
+    return ranked.flat().slice(0, MATCH_HARD_CAP);
   }, [q, tokens, localEntries]);
 
   const postMatches = useMemo(() => q ? localEntries.posts?.(q) ?? [] : [], [q, localEntries.posts]);

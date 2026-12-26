@@ -66,7 +66,7 @@ function matchesSearch(s: ReconSolve, q: string): boolean {
     formatAvg(s.average), formatAoXR(s.aoType), formatResult(s.rawTime),
     s.value, formatTime(s.rawTime),
     s.stm != null ? String(s.stm) : '', s.tps != null ? String(s.tps) : '',
-    s.event, s.method, reconMethod(s.method, false), s.reconer, String(s.id),
+    s.event, s.method, reconMethod(s.method, false), reconMethod(s.method, true), s.reconer, String(s.id),
   ];
   return parts.some(p => p && String(p).toLowerCase().includes(q));
 }

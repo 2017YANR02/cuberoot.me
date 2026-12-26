@@ -70,8 +70,8 @@ export function SimFormulaMatch({ state, onSelect, onPick, dedicated, syncingDra
     ? <button type="button" onClick={state.retry}>{t('重新加载公式库', 'Retry algorithm library')}</button>
     : t('正在查询公式库…', 'Looking up algorithm…')}</div>;
   if (!match) return <div className="sim-formula-match">{t('三阶公式库中没有匹配的公式', 'No match in the 3×3 algorithm library')}</div>;
-  const status = dedicated ? t('专用手法', 'Dedicated fingertricks') : match.custom
-    ? t('自定指法', 'Custom fingertricks') : t('通用手法', 'General fingertricks');
+  const status = dedicated ? t('专用指法', 'Dedicated finger tricks') : match.custom
+    ? t('自定指法', 'Custom finger tricks') : t('通用指法', 'General finger tricks');
   const chooser = cases.length > 1 && v && <SimMenuSelect
       ariaLabel={t('选择公式库中的情况', 'Choose a library case')}
       value={cases.find(row => row.c === v?.c && row.set === v?.set)?.ref ?? ''} onChange={onSelect}

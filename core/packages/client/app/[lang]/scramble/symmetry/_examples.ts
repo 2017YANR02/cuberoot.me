@@ -52,7 +52,7 @@ export const SYM_EXAMPLES: SymExample[] = [
   { name: 'C2(a)', alg: 'L R U2' },
   { name: 'Cs(a)', alg: 'F2 R2' },
   { name: 'Ci', alg: 'B2 R2 D2 R2 D2 R2 U2 F2 D2 U2' },
-  { name: 'C1', alg: "R U R' U'", label: { zh: '右手小三角', en: 'Sexy move' } },
+  { name: 'C1', alg: "R U R' U'", label: { zh: 'Sexy Move', en: 'Sexy Move' } },
 ];
 
 /** 另一个广为人知的 Oh 状态:超级翻(全部 12 条棱翻转)。 */

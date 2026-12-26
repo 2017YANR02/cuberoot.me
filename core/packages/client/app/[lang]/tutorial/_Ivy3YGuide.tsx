@@ -112,7 +112,7 @@ export default function Ivy3YGuide() {
     </header>
     <nav className="ivy-3y-contents" aria-label={tr({ zh: '3Y 教程目录', en: '3Y guide contents' })}>
       <a href="#ivy-method"><T zh="方法关系" en="Methods" /></a>
-      <a href="#ivy-recognition"><T zh="识别与预判" en="Recognition" /></a>
+      <a href="#ivy-recognition"><T zh="识别与预判" en="Recognition and lookahead" /></a>
       <a href="#ivy-practice-cases"><T zh="公式练习" en="Practice cases" /></a>
       <a href="#ivy-video-cases"><T zh="视频公式索引" en="Video cases" /></a>
       <a href="#ivy-supplement"><T zh="补录公式" en="Supplement" /></a>

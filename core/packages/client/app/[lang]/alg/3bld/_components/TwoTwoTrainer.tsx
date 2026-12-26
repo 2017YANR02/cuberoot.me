@@ -66,8 +66,7 @@ const SPEC = {
 // recipe B: sibling lookup tables (key = piece) for zh-Hant, value | undefined.
 
 export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language.startsWith('zh');
+  useTranslation();
   const spec = SPEC[piece];
   useDocumentTitle(spec.titleZh, spec.titleEn);
 
@@ -126,7 +125,7 @@ export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null
     if (busy) return;
     const codes = usableCodes;
     if (codes.length === 0) {
-      setInfo(tr({ zh: '请至少选择 1 个编码', en: 'Select at least one code'
+      setInfo(tr({ zh: '请至少选择 1 个编码', en: 'Select at least one letter'
     }));
       return;
     }
@@ -204,9 +203,10 @@ export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null
       const shuffled = shuffle(Array.from(solved));
       setScrambles(shuffled);
       setInfo(
-        (isZh
-                    ? `随机生成 ${times} 条打乱，遍历输入编码的所有 ${spec.caseLabel} 情况。`
-                    : `Generated ${times} scrambles, covering all ${spec.caseLabel} cases for the chosen codes.`),
+        tr({
+          zh: `随机生成 ${times} 条打乱，遍历输入编码的所有 ${spec.caseLabel} 情况。`,
+          en: `Generated ${times} scrambles, covering all ${spec.caseLabel} cases for the selected letters.`,
+        }),
       );
     } finally {
       setBusy(false);
@@ -218,16 +218,17 @@ export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null
   const displayCodes = usableCodes.map((c) => c.toUpperCase()).join('');
   const inputSummary =
     usableCodes.length > 0
-      ? (isZh
-                  ? `已选择 ${displayCodes} 共 ${usableCodes.length} 个编码`
-                  : `Selected ${displayCodes} (${usableCodes.length} codes)`)
-      : tr({ zh: '尚未选择训练编码', en: 'No training codes selected yet'
+      ? tr({
+        zh: `已选择 ${displayCodes} 共 ${usableCodes.length} 个编码`,
+        en: `Selected ${displayCodes} (${usableCodes.length} letters)`,
+      })
+      : tr({ zh: '尚未选择训练编码', en: 'No letters selected'
     });
 
   return (
     <div className="bld-trainer-root">
       <div className="bld-topbar">
-        <PageHeading backHref="/alg/3bld">{(isZh ? spec.titleZh : spec.titleEn)}</PageHeading>
+        <PageHeading backHref="/alg/3bld">{tr({ zh: spec.titleZh, en: spec.titleEn })}</PageHeading>
       </div>
 
       <BldConfigBar
@@ -243,7 +244,7 @@ export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null
       <div className="bld-section">
         <button type="button" className="bld-btn" onClick={openModal}>
           <Plus size={15} />
-          {tr({ zh: '选择训练编码', en: 'Pick training codes'
+          {tr({ zh: '选择训练编码', en: 'Select letters'
         })}
         </button>
         <p className="bld-input-summary" style={{ marginTop: 12 }}>{inputSummary}</p>
@@ -253,13 +254,13 @@ export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null
             className="bld-check"
             value={otherScramble}
             onChange={setOtherScramble}
-            label={isZh ? spec.otherScrambleZh : spec.otherScrambleEn}
+            label={tr({ zh: spec.otherScrambleZh, en: spec.otherScrambleEn })}
           />
           <BoolToggle
             className="bld-check"
             value={twist}
             onChange={setTwist}
-            label={isZh ? spec.twiststateZh : spec.twiststateEn}
+            label={tr({ zh: spec.twiststateZh, en: spec.twiststateEn })}
           />
           <BoolToggle
             className="bld-check"
@@ -298,7 +299,7 @@ export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null
         >
           <div className="bld-modal" role="dialog" aria-modal="true">
             <div className="bld-modal-header">
-              <h3 className="bld-modal-title">{tr({ zh: '请选择训练编码', en: 'Pick training codes'
+              <h3 className="bld-modal-title">{tr({ zh: '请选择训练编码', en: 'Select letters'
             })}</h3>
               <button
                 type="button"

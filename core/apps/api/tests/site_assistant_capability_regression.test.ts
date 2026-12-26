@@ -71,7 +71,7 @@ describe('site assistant capability regressions', () => {
     ].join('\n');
     const fetcher = vi.fn<typeof fetch>();
     const result = await answerSiteQuestion(question,'zh',config,AbortSignal.timeout(5000),fetcher);
-    expect(result.answer).toContain('OLL 的识别用时为 3.180 秒');
+    expect(result.answer).toContain('OLL 的起手前用时为 3.180 秒');
     expect(result.answer).toContain('10.610 秒');
     expect(result.actions?.map(action=>action.href)).toEqual(['/alg/3x3/oll/select']);
     expect(fetcher).not.toHaveBeenCalled();

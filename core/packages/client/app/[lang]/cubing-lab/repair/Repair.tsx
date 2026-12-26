@@ -122,7 +122,7 @@ function Continuation({ actual, target, orientation, onRecheck, resume, finding,
       <p role="status">{onRecheck ? t('请拿回打乱开始时的朝向，按下列顺序退回选色时的状态。这里只撤回你标记为已转的步骤。',
         'Use the starting orientation. Undo the moves marked as done in this order to return to the state you checked.')
         : t('拿回打乱开始时的朝向，按顺序撤回已标记的步骤，再修改起始信息。',
-          'Use the starting grip. Undo the marked moves in order before changing the starting information.')}</p>
+          'Use the starting orientation. Undo the marked moves in order before changing the starting information.')}</p>
       <p className={styles.route}>{invertMoves(completed).join(' ')}</p>
       <div className={styles.actions}>
         <button type="button" className={`${styles.buttonControl} btn-secondary`} onClick={() => setReturning(null)}>

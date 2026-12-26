@@ -53,7 +53,7 @@ export default function PatternGallery() {
         <Name i={2}>{t('立方中立方', 'Cube in a Cube')}</Name>
         <Name i={3}>{t('六面十字', 'Six Crosses')}</Name>
         <Name i={4}>{t('礼物盒', 'Gift Box')}</Name>
-        <Name i={5}>{t('超级翻转', 'Superflip')}</Name>
+        <Name i={5}>{t('超翻', 'Superflip')}</Name>
       </div>
 
       <p className="wc-gallery-hint">

@@ -12,6 +12,10 @@ import { fetchWcaPerson, type WcaPersonProfile } from '@/lib/wca-person-api';
 import '@/components/persons/persons.css';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 
+function safeDecodeURIComponent(value: string): string {
+  try { return decodeURIComponent(value); } catch { return value; }
+}
+
 export default function StudentManagerClient() {
   const pathname = usePathname();
   const { i18n } = useTranslation();
@@ -23,7 +27,7 @@ export default function StudentManagerClient() {
 
   useEffect(() => {
     const match = window.location.pathname.match(/\/wca\/persons\/([^/?#]+)\/students(?:\/|$)/);
-    setWcaId(match ? decodeURIComponent(match[1]) : '');
+    setWcaId(match ? safeDecodeURIComponent(match[1]) : '');
   }, [pathname]);
 
   useEffect(() => {

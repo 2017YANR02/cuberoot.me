@@ -1,3 +1,4 @@
+import { TIMER_TRAINING_COPY } from '@cuberoot/shared/timer/training-settings';
 import type { ReactNode } from 'react';
 import type { CfopFormulaFocus, CfopReplayStage } from './cfop-diagnosis';
 import type { CfopHistoryIssue } from './cfop-personal-baseline';
@@ -16,21 +17,21 @@ export const cfopIssueLabels: Record<CfopHistoryIssue, Copy> = {
   'shared-timestamp': { zh: '多个动作共用时间戳', en: 'Moves share a timestamp' },
   'marked-incorrect': { zh: '复盘已标记为不正确', en: 'The reconstruction was marked incorrect' },
   'other-method': { zh: '未识别为三阶 CFOP', en: 'The solve was not identified as 3×3 CFOP' },
-  'no-comparable-stage': { zh: '没有可比的阶段或局面', en: 'No comparable stage or position' },
+  'no-comparable-stage': { zh: '没有可比的阶段或情况', en: 'No comparable stage or position' },
 };
 
 const recognitionPlans: Record<Exclude<Training, 'auf'>, Copy> = {
-  zbll: {zh:'从四个顶层朝向各辨认一次角块和棱块，再核对 case。',en:'Identify the corners and edges from four top-layer angles, then check the case.'},
+  zbll: {zh:'从四个顶层朝向各辨认一次角块和棱块，再核对是哪种情况。',en:'Identify the corners and edges from four top-layer angles, then check the case.'},
   cross: {
     zh: '用 5 条新打乱练十字。观察时想好前两枚棱的顺序，再起手。',
     en: 'Use five new scrambles. During inspection, plan your first two cross edges before turning.',
   },
   f2l: {
-    zh: '连续练 5 组同类局面。做完十字或上一组前，先找到下一组的角块和棱块。',
+    zh: '连续练 5 组同类情况。做完十字或上一组前，先找到下一组的角块和棱块。',
     en: 'Practise five similar pairs. Locate the next corner and edge before finishing the cross or the previous pair.',
   },
   oll: {
-    zh: '从不同的顶层朝向练 5 次。每次先口答是什么局面，再揭开核对，认对后再转。',
+    zh: '从不同的顶层朝向练 5 次。每次先说出是哪种情况，再揭开核对，认对后再转。',
     en: 'Practise five times from varied starting angles. Name the case aloud, reveal the answer, and turn after identifying it correctly.',
   },
   pll: {
@@ -46,15 +47,15 @@ const executionPlans: Record<Training, Copy> = {
     en: 'Redo the cross slowly three times and check all four edges. Then time five crosses on new scrambles.',
   },
   f2l: {
-    zh: '从同一局面慢做 3 次配对和插入，检查已解槽位。再换 5 个同类局面计时。',
+    zh: '从同一起始状态慢做 3 次配对和插入，检查已解槽位。再换 5 个同类情况计时。',
     en: 'Pair and insert slowly three times from the same position, checking solved slots. Then time five similar cases.',
   },
   oll: {
-    zh: '同一局面慢做 3 次，每次确认顶面颜色一致，再完整计时做 5 次。',
+    zh: '同一情况慢做 3 次，每次确认顶面颜色一致，再完整计时做 5 次。',
     en: 'Repeat the same case slowly three times, checking the top-face color. Then time five complete attempts.',
   },
   pll: {
-    zh: '同一局面慢做 3 次，每次核对四个侧面和最后的顶层对齐，再完整计时做 5 次。',
+    zh: '同一情况慢做 3 次，每次核对四个侧面和最后的顶层对齐，再完整计时做 5 次。',
     en: 'Repeat the same case slowly three times, checking all four sides and final U alignment. Then time five complete attempts.',
   },
   auf: {
@@ -70,15 +71,15 @@ const fewerTurnPlans: Record<Exclude<Training, 'auf'>, Copy> = {
     en: 'Set up the original scramble and look for a shorter cross. Try each solution three times and check all four edges.',
   },
   f2l: {
-    zh: '回到同一组块的起始局面，找更直接的配对和插入。各试 3 次，核对已解槽位是否保留。',
+    zh: '回到这对棱角的起始状态，找更直接的配对和插入。各试 3 次，核对已解槽位是否保留。',
     en: 'Return to the same pair position and find a more direct pair and insert. Try each solution three times and check the solved slots.',
   },
   oll: {
-    zh: '用同一局面各试 3 次原解法和另一条同局面公式，比较步数并核对顶面颜色。',
+    zh: '针对同一情况，把原解法和另一条公式各试 3 次，比较步数并核对顶面颜色。',
     en: 'Try your original solution and another algorithm for the same case three times each. Compare the turn counts and check the top face.',
   },
   pll: {
-    zh: '用同一局面各试 3 次原解法和另一条同局面公式。比较步数时，把最后对齐顶层的动作也算进去。',
+    zh: '针对同一情况，把原解法和另一条公式各试 3 次。比较步数时，把最后对齐顶层的动作也算进去。',
     en: 'Try your original solution and another algorithm for the same case three times each. Include turns for final U alignment in both counts.',
   },
 };
@@ -139,12 +140,12 @@ export function CfopStageTable({stages, tr}: {
   const describe = (rows: typeof slowest, field: 'stepMs' | 'recognitionMs') =>
     rows.map(row => row.label).join(' / ') + ' ' + time(rows[0][field]) + ' ' + tr({zh:'秒',en:'s'});
   return <><table className="cfop-retest-times"><caption>{tr({zh:'各阶段用时（秒）',en:'Stage times (seconds)'})}</caption>
-    <thead><tr>{[{zh:'阶段',en:'Stage'}, {zh:'总用时',en:'Total'}, {zh:'起手前',en:'Before turning'},
+    <thead><tr>{[{zh:'阶段',en:'Stage'}, {zh:'总用时',en:'Total'}, TIMER_TRAINING_COPY.beforeExecution,
       {zh:'执行',en:'Execution'}, {zh:'步数',en:'HTM'}].map(label => <th key={label.en} scope="col">{tr(label)}</th>)}</tr></thead>
     <tbody>{stages.map(stage => <tr key={stage.label}><th scope="row">{stage.label}</th><td>{time(stage.stepMs)}</td>
       <td>{time(stage.recognitionMs)}</td><td>{time(stage.executionMs)}</td><td>{stage.turns ?? '—'}</td></tr>)}</tbody>
   </table>
     {!!slowest.length && <p>{tr({zh:'总用时最长',en:'Longest stage'})}&ensp;{describe(slowest, 'stepMs')}</p>}
-    {!!longestStart.length && <p>{tr({zh:'起手前用时最长',en:'Longest before turning'})}&ensp;{describe(longestStart, 'recognitionMs')}</p>}
+    {!!longestStart.length && <p>{tr({zh:'起手前用时最长',en:'Longest time before execution'})}&ensp;{describe(longestStart, 'recognitionMs')}</p>}
   </>;
 }

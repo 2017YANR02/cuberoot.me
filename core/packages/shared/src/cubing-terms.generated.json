@@ -1,0 +1,22 @@
+{
+  "lookahead": {
+    "en": "Lookahead",
+    "zh": "预判"
+  },
+  "recognition": {
+    "en": "Recognition",
+    "zh": "识别"
+  },
+  "inspection": {
+    "en": "Inspection",
+    "zh": "观察"
+  },
+  "frameCount": {
+    "en": "Frame Count",
+    "zh": "数帧"
+  },
+  "scramble": {
+    "en": "Scramble",
+    "zh": "打乱"
+  }
+}

@@ -85,7 +85,7 @@ export function TimerGoalSettings({ value: s, onChange: updateSettings, localize
               showArrow
               dataNoTimer
             />
-            <span className="hint">{tr({ zh: '连接智能魔方时生效。观察包含起手 U 调整，公式主体开始后计为执行；不使用 WCA 观察处罚。', en: 'Applies with a connected smart cube. Observation includes leading U adjustments; execution begins with the algorithm. No WCA inspection penalties.' })}</span>
+            <span className="hint">{tr({ zh: '连接智能魔方后，起手前用时包含停顿、转体和起手 U 调整。公式主体开始后计为执行。训练不计 WCA 观察罚时。', en: 'With a smart cube, time before execution includes pauses, rotations and leading U turns. Execution starts with the algorithm. WCA inspection penalties do not apply.' })}</span>
           </TimerSettingRow>}
           <TimerSettingRow field={timerSettingFieldContract('settings.training.target-time')} label={tr(timerSettingFieldContract('settings.training.target-time').copy)}>
             <input

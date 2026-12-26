@@ -164,7 +164,7 @@ const TABLES: Table[] = [
   { name: 'historical_ranks_monthly_snapshot', domain: 'derived', origin: 'snapshot', evolved: [19], purpose: { zh: '月级历史排名快照', en: 'Monthly historical rank snapshots' } },
   { name: 'meta_historical', domain: 'derived', origin: 'snapshot', purpose: { zh: '历史排名管道元信息', en: 'Historical-ranks pipeline metadata' } },
   { name: 'wca_cohort_ranks', domain: 'derived', origin: 'snapshot', purpose: { zh: '同期选手(cohort)排名', en: 'Cohort (same-debut-era) ranks' } },
-  { name: 'wca_grand_slam', domain: 'derived', origin: 'snapshot', purpose: { zh: '大满贯统计', en: 'Grand-slam stats' } },
+  { name: 'wca_grand_slam', domain: 'derived', origin: 'snapshot', purpose: { zh: '大满贯统计', en: 'Grand Slam stats' } },
   { name: 'wca_success_rate', domain: 'derived', origin: 'snapshot', purpose: { zh: '各项成功率', en: 'Per-event success rate' } },
   { name: 'wca_all_events_done', domain: 'derived', origin: 'snapshot', purpose: { zh: '全项目完成(all-rounder)标记', en: 'All-events-completed flags' } },
   { name: 'wca_championship_podiums', domain: 'derived', origin: '0060', purpose: { zh: '锦标赛(世锦 / 洲际 / 国家)领奖台', en: 'Championship podiums (worlds / continental / national)' }, cols: [
@@ -196,7 +196,7 @@ const TABLES: Table[] = [
   { name: 'pb_profiles', domain: 'studio', origin: '0171', naturalKey: true, purpose: { zh: 'CubePB 个人主页公开设置', en: 'CubePB public-profile settings' }, cols: [
     { name: 'owner_key (PK)' }, { name: 'is_public' }, { name: 'created_at, updated_at' },
   ] },
-  { name: 'pb_records', domain: 'studio', origin: '0171', purpose: { zh: '个人纪录当前值与完整进步历史', en: 'Current personal bests and complete improvement history' }, cols: [
+  { name: 'pb_records', domain: 'studio', origin: '0171', purpose: { zh: '当前个人最好成绩与完整进步历史', en: 'Current personal bests and complete improvement history' }, cols: [
     { name: 'owner_key, event_id' }, { name: 'record_type, set_size', note: { zh: 'Single / Mo3 / Ao5、Ao12、Ao50、Ao100、Ao1000、Ao10000', en: 'Single / Mo3 / Ao5, Ao12, Ao50, Ao100, Ao1000, Ao10000' } },
     { name: 'result_value', note: { zh: 'WCA 原始成绩编码', en: 'Raw WCA result encoding' } }, { name: 'happened_on, cube_name, comments, is_current' },
   ] },
@@ -1026,9 +1026,9 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 168, slug: 'platform_account_deletion', desc: { zh: '以账号删除触发器原子覆盖 Platform 的 48 张直接关联表：删除私有数据、擦除个人资料，并在 12 张只追加版本、账本和审计表中保留不可伪造的墓碑证据。', en: 'Atomically cover all 48 directly linked Platform tables from an account-delete trigger: purge private data, erase personal information, and retain unforgeable tombstoned evidence across 12 append-only revision, ledger, and audit tables.' } },
   { n: 169, slug: 'page_notice_placements', desc: { zh: 'page_notices 增加展示位、目标链接与生效时间窗，使同一路径可同时承载顶部运维通知和首页焦点新闻；并预置 WCA 4-pad 计时公告。', en: 'Add placement, target-link, and active-window fields to page_notices so one path can carry both a top operational notice and homepage featured news; seed the WCA 4-pad timing announcement.' } },
   { n: 170, slug: 'nav_sites_github', desc: { zh: 'nav_sites 增加 GitHub 链接', en: 'Add GitHub links to nav sites' } },
-  { n: 171, slug: 'cube_pb', desc: { zh: '新增 CubePB 个人纪录主页、进步历史、公开分享设置与当前纪录排行榜。', en: 'Add CubePB personal-best profiles, improvement history, public sharing settings, and current-record leaderboards.' } },
+  { n: 171, slug: 'cube_pb', desc: { zh: '新增 CubePB 个人最好成绩主页、进步历史、公开分享设置与当前 PB 排行榜。', en: 'Add CubePB personal-best profiles, improvement history, public sharing settings, and current PB leaderboards.' } },
   { n: 172, slug: 'account_avatars', desc: { zh: '新增账号头像来源契约，支持 Clawd 预设、自有上传与 WCA 官方头像自动刷新。', en: 'Add the account-avatar source contract for Clawd presets, owned uploads, and automatic WCA profile-photo refreshes.' } },
-  { n: 173, slug: 'pb_ao10000', desc: { zh: '个人纪录新增 Ao10000 档位，并统一平均成绩的 Mo/Ao 简写。', en: 'Add the Ao10000 personal-best tier and standardize mean/average labels as Mo/Ao.' } },
+  { n: 173, slug: 'pb_ao10000', desc: { zh: '个人最好成绩新增 Ao10000 档位，并统一平均成绩的 Mo/Ao 简写。', en: 'Add the Ao10000 personal-best tier and standardize mean/average labels as Mo/Ao.' } },
   { n: 174, slug: 'wca_teacher_named_students', desc: { zh: '新增无 WCA ID 学生名册，老师或管理员可按姓名和授课项目登记，且不伪造 WCA 参赛身份。', en: 'Add teacher rosters for students without WCA IDs, stored by name and taught events without fabricating a WCA competition identity.' } },
   { n: 175, slug: 'friends', desc: { zh: '新增好友申请、双向好友和单向黑名单；拉黑会原子清理双方现有关系。', en: 'Add friend requests, two-way friendships, and directed blocks; blocking atomically clears the pair relationship.' } },
   { n: 176, slug: 'creator_gallery_captions', desc: { zh: '新增颜瑞民个人页图库的双语说明表，由管理员直接在前端维护。', en: 'Add bilingual captions for Ruimin Yan’s profile gallery, maintained by an admin directly in the frontend.' } },

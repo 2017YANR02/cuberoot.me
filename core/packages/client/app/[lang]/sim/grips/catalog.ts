@@ -15,7 +15,7 @@ export const moveGroups = [
   { zh: '外层', en: 'Face turns', bases: ['U', 'R', 'F', 'D', 'L', 'B'] },
   { zh: '宽层', en: 'Wide turns', bases: ['Uw', 'Rw', 'Fw', 'Dw', 'Lw', 'Bw'] },
   { zh: '中层', en: 'Slice turns', bases: ['M', 'E', 'S'] },
-  { zh: '整体', en: 'Rotations', bases: ['x', 'y', 'z'] },
+  { zh: '转体', en: 'Rotations', bases: ['x', 'y', 'z'] },
 ];
 export const suffixes = ['', "'", '2', "2'"];
 export const moves = moveGroups.flatMap(group => group.bases.flatMap(base => suffixes.map(suffix => base + suffix)));

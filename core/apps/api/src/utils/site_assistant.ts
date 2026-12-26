@@ -3744,8 +3744,8 @@ export async function answerSiteQuestion(
     if(drill)return withContext({answer:drill,sources:[],artifacts:[]});
     const pllEntry=/^(?:(?:我想|请|帮我|我想要|我要|打开|进入|去|练习|练|三阶|魔方|识别|训练|观察|pll|入口|网页|页面|专项|链接|给我|给|本站|一个|可以直接打开的|你所在网站|并说进去后第一步怎么做|怎么开始|第一步怎么做|[，。！？、\s？])+)$/i;
     if (/pll/i.test(question) && /识别|观察/.test(question) && /训练|入口|打开/.test(question) && pllEntry.test(question)) {
-      const page={id:'page:recognize-pll',title:{zh:'PLL 观察',en:'PLL recognition'}[lang],href:'/recognize/pll'};
-      return withContext({answer:{zh:'打开 PLL 观察，选好训练范围，按空格开始计时。',en:'Open PLL recognition, choose the set to practise, then press Space to start.'}[lang]+' [['+page.id+']]',sources:[{...page,read:false}],actions:[page],artifacts:[]});
+      const page={id:'page:recognize-pll',title:{zh:'PLL 识别',en:'PLL recognition'}[lang],href:'/recognize/pll'};
+      return withContext({answer:{zh:'打开 PLL 识别训练，选好训练范围，按空格开始计时。',en:'Open PLL recognition, choose the set to practise, then press Space to start.'}[lang]+' [['+page.id+']]',sources:[{...page,read:false}],actions:[page],artifacts:[]});
     }
   }
   // An unqualified request to view one's records has a complete structured

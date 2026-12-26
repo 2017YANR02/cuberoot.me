@@ -30,7 +30,7 @@ export default function CfopPairComparison({ solve, rotation, slots, references,
         : !preview ? <p>{tr(pending ? { zh: '正在核对原局和参考路线…', en: 'Checking the recorded and reference lines…' }
           : { zh: '没有可独立核对的同槽片段。', en: 'No independently verifiable segment for this slot.' })}</p>
         : <>
-          <p>{tr({ zh: `两条路线从同一局面开始，十字朝下。阶段结束时须保留十字${preview.preserved.length ? '、' + preview.preserved.join('、') : ''}。`,
+          <p>{tr({ zh: `两条路线从同一魔方状态开始，十字朝下。阶段结束时须保留十字${preview.preserved.length ? '、' + preview.preserved.join('、') : ''}。`,
             en: `Both lines start with the cross down in the same position. At the end, preserve the cross${preview.preserved.length ? ' and ' + preview.preserved.join(', ') : ''}.` })}</p>
           <div className="cfop-pair-lines">{[
             { title: tr({ zh: '原解', en: 'Recorded' }), alg: preview.original, count: reference.userTurns },

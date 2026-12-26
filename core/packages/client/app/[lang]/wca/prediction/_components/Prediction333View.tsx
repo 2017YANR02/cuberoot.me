@@ -814,16 +814,16 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
               current_en="Age 8, dominant junior, full-ZB pioneer at WR speed"
               current_zh="8 岁,主导少年圈,WR 速度首批全 ZB 用户" />
             <CuberCard isZh={isZh} name="Teodor Zajder" nation="PL" born="~2016-2017"
-              accolades_en="Current single WR 2.76 (Feb 2026, age 9), first sub-3 ever, largest PB-to-WR jump (4.09 → 2.76)"
-              accolades_zh="现单次 WR 2.76 (2026-02, 9 岁),史上首次 sub-3,现代 PB-to-WR 最大跳跃 (4.09 → 2.76)"
+              accolades_en="Current single WR 2.76 (Feb 2026, age 9), first sub-3 ever, largest jump from PR to WR (4.09 → 2.76)"
+              accolades_zh="现单次 WR 2.76 (2026-02, 9 岁),史上首次 sub-3,现代从 PR 到 WR 的最大进步 (4.09 → 2.76)"
               method_en="CFOP + ZBLL"
               method_zh="CFOP + ZBLL"
               training_en="Gdańsk Polish cubing club. Trained on GAN 12 M (2021 hardware!)"
               training_zh="格但斯克波兰魔方俱乐部,用 GAN 12 M (2021 硬件) 训练"
               hardware_en="GAN 12 MagLev (Teodor Zajder Signature)"
               hardware_zh="GAN 12 MagLev (Teodor Zajder Signature)"
-              current_en="Before WR was ranked #378 globally with 4.09 PB. The 2.76 was his first sub-4 official solve."
-              current_zh="WR 前世界 #378 排名,PB 4.09。2.76 是他官方首次 sub-4。" />
+              current_en="Before setting the WR, he ranked 378th worldwide with a 4.09 PR. The 2.76 was his first sub-4 official solve."
+              current_zh="打破世界纪录前，他的 PR 为 4.09 秒，世界排名第 378。2.76 是他官方首次 sub-4。" />
             <CuberCard isZh={isZh} name="Tymon Kolasiński" nation="PL" born="2005-06-21"
               accolades_en="4x4/5x5 WR holder Former 3x3 Ao5 WR (5.09, 4.86) Knows full ZBLL Euros 2024 4-event sweep"
               accolades_zh="4x4/5x5 现 WR,曾持 3x3 Ao5 WR,全 ZBLL,2024 欧锦 4 项全冠"
@@ -892,7 +892,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
               <li>{tr({ zh: '~10% 复盘 (视频 / 智能魔方)', en: '~10% review (video / smart cube)'
             })}</li>
             </ul>
-            <p>{<T zh={<><strong>训练 PB 跟 WCA PB 的差距</strong>: 5-10%。原因: 魔方冷启动, 打乱验证延迟, 紧张, 没热身。</>} en={<><strong>Training-comp gap</strong>: 5-10%. Causes: cube cooldown, scramble verification delay, anxiety, no warmup.</>} />}</p>
+            <p>{<T zh={<><strong>训练 PB 与正式比赛 PR 的差距</strong>: 5-10%。原因: 魔方冷启动, 打乱验证延迟, 紧张, 没热身。</>} en={<><strong>Gap between practice PBs and official PRs</strong>: 5-10%. Causes: cube cooldown, scramble verification delay, anxiety, no warmup.</>} />}</p>
           </Section>
 
           <Section id="stats" titleZh="统计建模: 4 个独立模型" titleEn="Statistical Modeling: 4 Independent Models" isZh={isZh}>

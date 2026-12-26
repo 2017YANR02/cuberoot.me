@@ -236,7 +236,7 @@ export default function PersonPbTable({ wcaId, isZh, onVisibilityControlChange }
       return;
     }
     if (!dateInput) {
-      setError(t('请选择纪录日期。', 'Choose the PB date.'));
+      setError(t('请选择 PB 日期。', 'Choose the PB date.'));
       return;
     }
 
@@ -258,7 +258,7 @@ export default function PersonPbTable({ wcaId, isZh, onVisibilityControlChange }
     if (comparisonRecords.some((record) => dateInput < record.happenedOn)) {
       setError(editingRecord
         ? t('修改后的日期不能早于此前 PB。', 'The edited date cannot predate an earlier PB.')
-        : t('新纪录的日期不能早于当前 PB。', 'The new entry cannot predate the current PB.'));
+        : t('新 PB 的日期不能早于当前 PB。', 'The new entry cannot predate the current PB.'));
       return;
     }
 
@@ -286,8 +286,8 @@ export default function PersonPbTable({ wcaId, isZh, onVisibilityControlChange }
       setMessage(savedEditing ? t('PB 已更新。', 'PB updated.') : t('新 PB 已保存。', 'New PB saved.'));
     } catch {
       setError(t(
-        '保存失败。成绩不能差于此前纪录，日期也不能早于上一条 PB。',
-        'Could not save. The result cannot be worse than earlier records or predate the previous PB.',
+        '保存失败。成绩不能差于此前 PB，日期也不能早于上一条 PB。',
+        'Could not save. The result cannot be worse than an earlier PB or predate the previous PB.',
       ));
     } finally {
       setSaving(false);
@@ -311,7 +311,7 @@ export default function PersonPbTable({ wcaId, isZh, onVisibilityControlChange }
     }
   };
 
-  const title = t('个人 PB', 'Personal Bests');
+  const title = t('个人最好成绩', 'Personal Bests');
 
   return (
     <section className="wp-card wp-pr-card wp-pb-card" aria-label={title}>
@@ -476,9 +476,9 @@ export default function PersonPbTable({ wcaId, isZh, onVisibilityControlChange }
       {canManage && collection && (
         <div className="wp-pb-manage">
           <section className="wp-pb-history">
-            <h3>{t('纪录历史', 'PB history')}</h3>
+            <h3>{t('PB 历史', 'PB history')}</h3>
             {history.length === 0 ? (
-              <p className="wp-pb-muted">{t('还没有纪录。', 'No entries yet.')}</p>
+              <p className="wp-pb-muted">{t('还没有记录。', 'No entries yet.')}</p>
             ) : (
               <ul>
                 {history.map((record) => (
@@ -497,7 +497,7 @@ export default function PersonPbTable({ wcaId, isZh, onVisibilityControlChange }
                         className="wp-pb-icon-button is-delete"
                         onClick={() => void onDelete(record)}
                         disabled={saving}
-                        aria-label={t('删除纪录', 'Delete entry')}
+                        aria-label={t('删除记录', 'Delete entry')}
                       >
                         <Trash2 size={16} />
                       </button>

@@ -113,9 +113,9 @@ export default function Rehearsal({ sheet, selected, exit, round, speed, sound }
             ? t(`把这对角块和棱块插入${slotNames[pair.slot]}槽（${pair.slot}）。拖动图可以看背面。`, `Insert the corner and edge into the ${pair.slot} slot. Drag to see the back.`)
             : oll ? t('保持前两层完整，凭记忆拧出顶层同色。顶层的侧面排列不限。', 'Orient the last layer from memory and keep the first two layers solved. Any last-layer permutation works.')
             : rotationsOnly
-            ? t(`第 ${group+1} 段起只剩转体。试着凭记忆转到结束朝向。`, `Only rotations remain from chunk ${group+1}. Recall the final grip.`)
+            ? t(`第 ${group+1} 段起只剩转体。试着凭记忆转到结束朝向。`, `Only rotations remain from chunk ${group+1}. Rotate the cube to its final orientation from memory.`)
             : startsSolved
-              ? t(`第 ${group+1} 段起六面已经复原。凭记忆完成余下动作，再核对朝向。`, `The cube is already solved at chunk ${group+1}. Recall the remaining moves and check the final grip.`)
+              ? t(`第 ${group+1} 段起六面已经复原。凭记忆完成余下动作，再核对朝向。`, `The cube is already solved at chunk ${group+1}. Recall the remaining moves and check the final orientation.`)
               : round ? t('看图回想你练过的解法。拖动图可以看背面。', 'Recall your solution from the picture. Drag to see the back.')
               : t(`从第 ${group+1} 段开始，试着凭记忆拧到复原。`, `Start at chunk ${group+1} and finish the solve from memory.`)}</p>
           {(step !== 'check' || recall.answer) && <RecallField optional sheet={sheet} from={group} value={recall} update={setRecall} />}
@@ -145,7 +145,7 @@ export default function Rehearsal({ sheet, selected, exit, round, speed, sound }
       </div>
       <p className={c.hint}>{round
         ? t('本轮每条只抽一次。同一张图可以有多种解法。查看答案不改变练习进度。', 'Each saved algorithm appears once. A picture can have several solutions. Revealing an answer keeps your progress intact.')
-        : t('请自己核对动作和结束朝向。这里不采集转动，也不记录成绩。', 'Check your moves and final grip yourself. This drill does not track moves or record a result.')}</p>
+        : t('请自己核对动作和结束朝向。这里不采集转动，也不记录成绩。', 'Check your moves and the final orientation. This drill does not track moves or record a result.')}</p>
     </>}
   </div>;
 }

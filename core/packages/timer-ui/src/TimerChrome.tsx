@@ -1,5 +1,6 @@
 'use client';
 
+import { TIMER_TRAINING_COPY } from '@cuberoot/shared/timer/training-settings';
 import { TIMER_RESULTS_TABS_COPY, toggleTimerResultsPanel } from '@cuberoot/shared/timer/history';
 import { TIMER_SOLO_STAT_RAIL_KEYS, timerSoloStatRailRows } from '@cuberoot/shared/timer/solo-layout';
 import { Bluetooth, ChartColumn, Mic } from 'lucide-react';
@@ -188,7 +189,7 @@ export function TimerStatRail({
         <span />
         {TIMER_SOLO_STAT_RAIL_KEYS.map(key =>
           <span key={key} className="shell-stat-lbl">{key === 'count' ? copy.count : key}</span>)}
-        {[{ en: 'Observation', zh: '观察' }, { en: 'Execution', zh: '执行' }, { en: 'Total', zh: '总时间' }].map((copy, index) =>
+        {[TIMER_TRAINING_COPY.beforeExecution, { en: 'Execution', zh: '执行' }, { en: 'Total', zh: '总时间' }].map((copy, index) =>
           <span className="shell-stat-training-row" key={copy.en}>
             <span className="shell-stat-lbl">{copy[language]}</span>
             {TIMER_SOLO_STAT_RAIL_KEYS.map(key =>

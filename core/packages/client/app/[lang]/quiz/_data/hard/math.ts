@@ -44,7 +44,7 @@ export const MATH_HARD: Question[] = [
     q: { zh: '需要走满 20 步的三阶状态究竟有多少个?', en: 'How many 3×3 states actually require the full 20 moves?' },
     options: [
       { zh: '精确值未知,估计约几亿个,占比不到十亿分之一', en: 'Unknown exactly — estimated at a few hundred million, under one in a billion' },
-      { zh: '恰好 1 个,就是超级翻转', en: 'Exactly one: the superflip' },
+      { zh: '恰好 1 个，就是超翻', en: 'Exactly one: the superflip' },
       { zh: '恰好 2,644 个', en: 'Exactly 2,644' },
       { zh: '约占全部状态的 1%', en: 'About 1% of all states' },
     ],

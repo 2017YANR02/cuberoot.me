@@ -81,7 +81,7 @@ function Harness({
         noMatchingCompetitions: 'No matching competitions',
         retry: 'Try again',
         round: 'Round',
-        sourceMode: 'Real-scramble range',
+        sourceMode: 'WCA scramble range',
       },
       maxDate: '2026-08-30',
       minDate: '1982-06-05',
@@ -221,7 +221,7 @@ describe('shared controlled WCA source UI', () => {
     await act(async () => root.render(createElement(Harness, { sourceAdapter, competitionFilters })));
     expect([...document.querySelectorAll('[role="option"]')].map((el) => el.textContent))
       .toEqual(['usRecent Open 2026-08-29~30', 'USBoundary Open 2026-08-23~24']);
-    expect(host.querySelector('[aria-label="Real-scramble range"]')).toBeNull();
+    expect(host.querySelector('[aria-label="WCA scramble range"]')).toBeNull();
     const input = host.querySelector<HTMLInputElement>('input[aria-label="Search competition"]')!;
     await act(async () => setSearchValue(input, 'OtherCountry'));
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(0);
@@ -292,7 +292,7 @@ describe('shared controlled WCA source UI', () => {
     });
     expect(group.textContent).toBe('Group AA');
 
-    const mode = host.querySelector<HTMLButtonElement>('button[aria-label="Real-scramble range"]')!;
+    const mode = host.querySelector<HTMLButtonElement>('button[aria-label="WCA scramble range"]')!;
     await act(async () => mode.click());
     await act(async () => {
       [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]

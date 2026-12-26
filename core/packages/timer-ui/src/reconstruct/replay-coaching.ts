@@ -84,7 +84,7 @@ export function wholeSolveCoaching(stages:Stage[], total:number, freePairs:numbe
   const before = stages.reduce((n,s)=>n+(s.recognitionMs ?? 0),0);
   const complete = stages.length>0 && stages.every(s=>s.recognitionMs!=null && s.stepMs!=null);
   const timing = complete && total>0 ? tr({zh:`可分析阶段起手前共 ${sec(before)} 秒，占整局 ${(100*before/total).toFixed(1)}%。`,
-    en:`Measured stage entries total ${sec(before)} s (${(100*before/total).toFixed(1)}% of the solve).`}) : undefined;
+    en:`Total time before execution across measured stages was ${sec(before)} s (${(100*before/total).toFixed(1)}% of the solve).`}) : undefined;
   return {priority,strength,timing,review};
 }
 
@@ -96,7 +96,7 @@ export function transferReading(comparison: import('./cfop-personal-baseline').F
     const a=before[metric], b=after[metric];
     if (a==null || b==null) return [];
     const delta=Math.round(b-a), seconds=(Math.abs(delta)/1000).toFixed(3);
-    const label=tr(metric==='recognitionMs'?{zh:'起手前',en:'Entry'}:{zh:'执行',en:'Execution'});
+    const label=tr(metric==='recognitionMs'?{zh:'起手前用时',en:'Time before execution'}:{zh:'执行',en:'Execution'});
     return [label+tr(delta===0?{zh:'持平',en:' unchanged'}:delta>0
       ?{zh:'变长 '+seconds+' 秒',en:' longer by '+seconds+' s'}:{zh:'缩短 '+seconds+' 秒',en:' shorter by '+seconds+' s'})];
   });

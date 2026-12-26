@@ -633,7 +633,7 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
       } else {
         phases.push(...wallScanPhases(base, moves.length, caseIndex));
         if (placement) {
-          action(placement, index === 2 ? t('转体，摆好造墙的起手朝向', 'Rotate the cube into the starting grip for making a wall') : t('把墙直接放到后面', 'Move the wall directly to the back'), caseIndex, undefined, false);
+          action(placement, index === 2 ? t('转体，摆好造墙的起手朝向', 'Rotate the cube to the starting orientation for the wall') : t('把墙直接放到后面', 'Move the wall directly to the back'), caseIndex, undefined, false);
           phases[phases.length - 1].moveView = 'home';
         } else add('', { text: t('同色的墙已经在后面', 'The matching row is already at the back'), caseIndex }, undefined, 'home');
       }

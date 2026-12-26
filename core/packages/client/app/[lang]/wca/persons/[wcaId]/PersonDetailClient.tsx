@@ -44,6 +44,10 @@ import { ContentSkeleton } from '@/components/ContentSkeleton';
 
 const NO_FEMALE_RECORDS: FemalePersonRecord[] = [];
 
+function safeDecodeURIComponent(value: string): string {
+  try { return decodeURIComponent(value); } catch { return value; }
+}
+
 export default function PersonDetailClient() {
   const pathname = usePathname();
   const [wcaId, setWcaId] = useState('');
@@ -54,7 +58,7 @@ export default function PersonDetailClient() {
     // navigation between two person ids — the sentinel route never remounts, so
     // an empty dep array would keep showing the previous person.
     const m = window.location.pathname.match(/\/persons\/([^/?#]+)/);
-    setWcaId(m ? decodeURIComponent(m[1]) : '');
+    setWcaId(m ? safeDecodeURIComponent(m[1]) : '');
   }, [pathname]);
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');

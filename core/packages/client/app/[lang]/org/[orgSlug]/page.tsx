@@ -1,5 +1,6 @@
 'use client';
 
+import { SITE_DIRECTORY_TEXTS } from '@cuberoot/shared/site-directory';
 import { useContext, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import AppLink from '@/components/AppLink';
@@ -86,7 +87,7 @@ function TrainingTools({ compact = false }: { compact?: boolean }) {
   const t = useT();
   const tools = [
     { href: '/timer', label: t('计时器', 'Timer'), description: t('开始计时，记录每一次练习。', 'Time your solves and record each practice.'), Icon: Timer },
-    { href: '/predict', label: t('预测训练', 'Prediction trainer'), description: t('练习观察与预测下一步。', 'Practice observation and predict the next step.'), Icon: Eye },
+    { href: '/predict', label: t(SITE_DIRECTORY_TEXTS.predict.zh, SITE_DIRECTORY_TEXTS.predict.en), description: t('练习预判贴纸的落点。', 'Predict where a sticker will end up.'), Icon: Eye },
     { href: '/alg', label: t('公式库与训练', 'Algorithms and training'), description: t('查找公式，进行专项练习。', 'Find algorithms and practice specific cases.'), Icon: BookOpen },
     { href: '/sim', label: t('模拟器', 'Simulator'), description: t('用虚拟魔方演示与探索。', 'Demonstrate and explore with a virtual cube.'), Icon: Box },
   ] as const;

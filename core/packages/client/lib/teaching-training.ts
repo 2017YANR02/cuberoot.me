@@ -1,3 +1,4 @@
+import { SITE_DIRECTORY_TEXTS } from '@cuberoot/shared/site-directory';
 import type {
   TeachingTrainingAssignment,
   TeachingTrainingAssignmentGoalMetric,
@@ -25,7 +26,7 @@ export function trainingSourceLabel(source: TrainingEvidenceSource, language: 'z
   }
   const labels: Record<TrainingEvidenceSource, [string, string]> = {
     timer: ['计时器', 'Timer'],
-    predict: ['预判训练', 'Prediction trainer'],
+    predict: [SITE_DIRECTORY_TEXTS.predict.zh, SITE_DIRECTORY_TEXTS.predict.en],
     'alg-trainer': ['公式训练', 'Algorithm trainer'],
   };
   return language === 'zh' ? labels[source][0] : labels[source][1];

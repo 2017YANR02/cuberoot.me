@@ -624,7 +624,7 @@ describe('LandingSearch placeholder hydration', () => {
       title: { zh: '2027 年 WCA 世锦赛举办城市公告', en: 'WC 2027 host announcement' },
       snippet: '',
     }];
-    searchState.glossary = [{ head: '大满贯', body: '世锦赛 + 洲际赛 + 国家级赛事的项目冠军', slug: 'grand-slam' }];
+    searchState.glossary = [{ head: '大满贯', body: '同一项目在世锦赛、所属洲际锦标赛和本国锦标赛都登过台，并打破过世界纪录', slug: 'grand-slam' }];
     searchState.recons = [{ id: 1, person: '耿暄一', personIso2: 'cn', valueStr: '3.05', event: '333', comp: 'WC 2025', date: '2025-07-05' }];
 
     const cards = [{

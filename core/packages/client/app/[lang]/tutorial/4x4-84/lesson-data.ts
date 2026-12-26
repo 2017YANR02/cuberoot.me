@@ -64,9 +64,9 @@ const lastFourPhases: readonly Phase[] = [
     note: t('水平转体半圈，让未配好的两条棱朝向自己', 'Rotate the cube halfway horizontally to face the last two unpaired edges') },
   { title: t('转双层并翻棱', 'Offset the layers and flip'), moves: ["Uw'", flip], showAlg: true,
     note: t('逆转上面两层，翻右前棱，把同色的两翼摆好', 'Turn both top layers counterclockwise and flip the front-right edge to line up the matches') },
-  { title: t('恢复中心并转回原朝向', 'Restore the centers and original grip'), moves: ['Uw', 'y2'],
+  { title: t('恢复中心并转回原朝向', 'Restore the centers and original orientation'), moves: ['Uw', 'y2'],
     note: t('转回双层，合上最后两条。再转体半圈，回到原来的拿法。',
-      'Turn both top layers back to pair the last two. Rotate the cube halfway to return to the original grip.'),
+      'Turn both top layers back to pair the last two. Rotate the cube halfway to return to the original orientation.'),
     callout: { afterTurn: true, message: t('十二条棱都已配好', 'All twelve edges are paired'), targetStickers: [] } },
 ];
 

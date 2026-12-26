@@ -250,14 +250,14 @@ export default function FactoryDial({ dials, onStop, values }: {
       </>}
     </svg>
     <small>{hw?.design ? t('外圈调轴距，内圈调弹力。轻点进一档，也可双向拖动。', 'Outer ring for travel, inner ring for tension. Tap to advance or drag either way.')
-      : solar ? t('逆时针转蓝环调高弹力，转中间的螺丝调轴距。', 'Turn the blue ring counterclockwise to increase compression. Turn the centre screw to adjust travel.')
+      : solar ? t('逆时针转蓝环调高弹力，转中间的螺丝调轴距。', 'Turn the blue ring counterclockwise to increase tension. Turn the center screw to adjust travel.')
       : star ? t('逆时针调轴距，读圆孔。顺时针调弹力，读缺口。',
       'Turn counterclockwise for travel at the round window. Turn clockwise for tension at the notch.')
-      : yj && screwRadius ? t('转外圈调弹力，转中央螺丝调轴距。', 'Turn the outer ring for compression and the center screw for travel.')
+      : yj && screwRadius ? t('转外圈调弹力，转中央螺丝调轴距。', 'Turn the outer ring for tension and the center screw for travel.')
       : aero ? t('正上方读弹力，右上方读轴距', 'Read tension at the top and travel at the upper right')
       : ms ? label('travel') + ' ' + dials.value('travel') + t(' 档，蓝圈箭头指向弹力档位', '. Read tension at the arrow on the blue ring.')
       : yufeng ? t('顺时针调弹力，1 档最快，6 档最稳', 'Turn clockwise for tension. 1 is fastest, 6 most stable.')
-      : huang ? t('黄环三角指向轴距档位，外圈弹力为 ', 'Read travel at the amber triangle. Outer compression is ') + dials.value('tension') + t(' 档', ' of 6')
+      : huang ? t('黄环三角指向轴距档位，外圈弹力为 ', 'Read travel at the amber triangle. The outer ring sets tension to ') + dials.value('tension') + t(' 档', ' of 6')
       : gh ? t('横槽读轴距，内圈的 1 指向弹力档位', 'Read travel at the slot and tension at the inner 1') : both ? label(outer) + t('在外圈，', ' outside, ') + label(outer === 'travel' ? 'tension' : 'travel') + t('在内圈', ' inside') : label(outer)}</small>
   </div>;
 }

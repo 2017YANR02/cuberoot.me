@@ -165,7 +165,7 @@ export default function RecognitionGuideClient() {
 
         <div className="recognition-guide-actions">
           <Link href={`/recognize/${setId}`} className="recognition-guide-primary-link" prefetch={false}>
-            {tr({ zh: '开始观察训练', en: 'Start recognition drill' })}
+            {tr({ zh: '开始识别训练', en: 'Start recognition drill' })}
           </Link>
           <Link href={`/alg/3x3/${setId}`} className="recognition-guide-text-link" prefetch={false}>
             {tr({ zh: '查看完整公式库', en: 'Open the full algorithm set' })}

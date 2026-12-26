@@ -44,7 +44,7 @@ export default function ReplayTransferComparison({summary,origin}: Pick<ReplayRe
           {periods.map(([key,,label]) => <th key={key} scope="col">{label}</th>)}</tr></thead><tbody>
           <tr><th scope="row">{t('筛查整局','Solves reviewed')}</th><td>{before.reviewed}</td><td>{after.reviewed}</td></tr>
           <tr><th scope="row">{t('命中局数','Matching solves')}</th><td>{before.count}</td><td>{after.count}</td></tr>
-          <tr><th scope="row">{t('起手前中位数（秒）','Median entry (s)')}</th><td>{seconds(before.recognitionMs)}</td><td>{seconds(after.recognitionMs)}</td></tr>
+          <tr><th scope="row">{t('起手前中位数（秒）','Median time before execution (s)')}</th><td>{seconds(before.recognitionMs)}</td><td>{seconds(after.recognitionMs)}</td></tr>
           <tr><th scope="row">{t('执行中位数（秒）','Median execution (s)')}</th><td>{seconds(before.executionMs)}</td><td>{seconds(after.executionMs)}</td></tr>
         </tbody></table>
         {periods.map(([key, period, label]) => period.count < MIN_TRANSFER_SOLVES && <p key={key}>
@@ -60,7 +60,7 @@ export default function ReplayTransferComparison({summary,origin}: Pick<ReplayRe
         {previousRounds?.map(({start,comparison:c},i)=><details key={start} className="rr-prior-round"><MoreToggle as="summary">
           {t('第 '+(i+1)+' 轮','Round '+(i+1))}&ensp;{t('练后命中 '+c.after.count+' 局',c.after.count+' matching solves after practice')}</MoreToggle>
           <p>{t('练前 → 练后','Before → after')}&ensp;{c.before.count} → {c.after.count} {t('局','solves')}</p>
-          <p>{t('起手前中位数','Median entry')} {seconds(c.before.recognitionMs)} → {seconds(c.after.recognitionMs)} s
+          <p>{t('起手前中位数','Median time before execution')} {seconds(c.before.recognitionMs)} → {seconds(c.after.recognitionMs)} s
             {' '}{t('执行中位数','Median execution')} {seconds(c.before.executionMs)} → {seconds(c.after.executionMs)} s</p>
           {Math.min(c.before.count,c.after.count)<MIN_TRANSFER_SOLVES && <small>{t('样本不足','Limited sample')}</small>}
           <div className="rr-actions">{c.after.hits.map(hit=><button className="rr-action" type="button" key={hit.solveId+':'+hit.range.firstMoveIndex}
@@ -83,7 +83,7 @@ export default function ReplayTransferComparison({summary,origin}: Pick<ReplayRe
     {selected && <div className="rr-panel rr-transfer-player" key={selected.run}>
       <div className="rr-heading"><strong>{selected.title}</strong><button type="button" onClick={() => setSelected(undefined)}>{t('收起回放','Close replay')}</button></div>
       <p>{t('整局时间轴','Full solve timeline')} {seconds(selected.hit.range.startMs)}–{seconds(selected.hit.range.endMs)} s
-        {' '}{t('起手前','Entry')} {seconds(selected.hit.recognitionMs)} s {t('执行','Execution')} {seconds(selected.hit.executionMs)} s</p>
+        {' '}{t('起手前','Before execution')} {seconds(selected.hit.recognitionMs)} s {t('执行','Execution')} {seconds(selected.hit.executionMs)} s</p>
       <SegmentPlayer hit={selected.hit}/>
     </div>}
   </section>;

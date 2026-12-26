@@ -77,8 +77,8 @@ export const ACHIEVEMENT_RANKINGS: AchievementRankingEntry[] = [
     category: 'podium',
     href: '/wca/grand-slam',
     description: {
-      zh: '同一个项目在世锦赛、洲际赛、国家赛均获得过前三名，并打破过世界纪录。',
-      en: 'Reach the podium at world, continental and national championships in the same event, and have broken a world record in that event.',
+      zh: '在同一项目上打破过世界纪录，并在世锦赛、所属洲际锦标赛和本国锦标赛都登过台。',
+      en: 'Set a world record and reach the podium at world, continental and national championships in the same event.',
     },
   },
   {
@@ -86,8 +86,8 @@ export const ACHIEVEMENT_RANKINGS: AchievementRankingEntry[] = [
     category: 'podium',
     href: '/wca/grand-slam?onlyFirst=1',
     description: {
-      zh: '满足大满贯条件，且同一项目在世锦赛、洲际赛、国家赛都获得过冠军。',
-      en: 'Meet the Grand Slam conditions with first place in all three championship levels in the same event.',
+      zh: '在同一项目上打破过世界纪录，并在世锦赛、所属洲际锦标赛和本国锦标赛都夺过冠。',
+      en: 'Set a world record and win world, continental and national titles in the same event.',
     },
   },
 

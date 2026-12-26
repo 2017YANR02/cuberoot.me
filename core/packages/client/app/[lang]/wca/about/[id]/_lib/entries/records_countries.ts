@@ -214,11 +214,11 @@ const current_world_records_by_country: AboutEntry = {
     },
   ],
   sourceZh: [
-    '两步嵌套查询:外层先在 `results` 上 `GROUP BY person_id, event_id` 算每人每项的 PB,再 `GROUP BY event_id` 算全局 WR,内连接 `PB = WR` 的行 = 当前 WR 持有者。Single 和 average 各跑一遍 UNION ALL,再 join `persons` 拿国家,最后按 `country_id` 汇总。',
+    '两步嵌套查询:外层先在 `results` 上 `GROUP BY person_id, event_id` 算每人每项的 PR,再 `GROUP BY event_id` 算全局 WR,内连接 `PR = WR` 的行 = 当前 WR 持有者。Single 和 average 各跑一遍 UNION ALL,再 join `persons` 拿国家,最后按 `country_id` 汇总。',
     '`events.rank < 900` 排除 magic / mmagic / 333mbo / 333ft 等已停办项目 (WCA 给停办项目 rank ≥ 900)。',
   ],
   sourceEn: [
-    'Two-step nested query: inner `GROUP BY person_id, event_id` for per-person PB, another `GROUP BY event_id` for the global WR, inner-join where `PB = WR` to find current holders. Single and average each run separately, UNIONed, then joined to `persons` for country, finally aggregated by `country_id`.',
+    'Two-step nested query: inner `GROUP BY person_id, event_id` for per-person PR, another `GROUP BY event_id` for the global WR, inner-join where `PR = WR` to find current holders. Single and average each run separately, UNIONed, then joined to `persons` for country, finally aggregated by `country_id`.',
     '`events.rank < 900` strips discontinued events (magic / mmagic / 333mbo / 333ft); WCA assigns those rank ≥ 900.',
   ],
   sourceCode: {
@@ -236,8 +236,8 @@ JOIN events e ON e.id = ps.event_id AND e.rank < 900;`,
   },
   steps: [
     {
-      titleZh: '算每人每项 PB',
-      titleEn: 'Compute per-person PB',
+      titleZh: '统计各项目的个人纪录',
+      titleEn: 'Find each competitor’s PR by event',
       bodyZh: '`GROUP BY person_id, event_id` + `MIN(best)`,过 `best > 0` 排 DNF。average 用 `MIN(average)` 同理。',
       bodyEn: '`GROUP BY person_id, event_id` with `MIN(best)`, filter `best > 0` to drop DNFs. Average mirrors via `MIN(average)`.'
     },
@@ -250,8 +250,8 @@ JOIN events e ON e.id = ps.event_id AND e.rank < 900;`,
     {
       titleZh: '找等值持有者',
       titleEn: 'Match holders',
-      bodyZh: '内连接 `PB = WR` 拿到当前持有人;并列 WR (多人同值) 都算进去。',
-      bodyEn: 'Inner join `PB = WR` extracts current holders; ties (multiple cubers at the same time) all qualify.'
+      bodyZh: '当个人纪录与世界纪录相同时（`PR = WR`），该选手就是当前世界纪录保持者。并列保持者均计入。',
+      bodyEn: 'A competitor holds the current world record when their PR matches the WR. All tied record holders count.'
     },
     {
       titleZh: 'UNION ALL single + average',

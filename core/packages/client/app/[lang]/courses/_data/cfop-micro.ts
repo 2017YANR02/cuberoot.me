@@ -125,13 +125,13 @@ const intermediatePll = module(
 );
 
 const advancedCross = module(
-  'cfop-advanced-cross', '进阶十字与预判', 'Advanced Cross and prediction',
+  'cfop-advanced-cross', '进阶十字与预判', 'Advanced cross and lookahead',
   '把观察时间用于完整十字，并开始预测第一组 F2L。', 'Use inspection for the whole Cross and begin predicting the first F2L pair.',
   [
     lesson('cfop-advanced-cross-01', '进阶十字介绍', 'Advanced Cross introduction', 3, '能比较两条十字路线并选择停顿更少的一条', 'Compare two Cross routes and select the route with less hesitation'),
     lesson('cfop-advanced-cross-02', '进阶十字例解', 'Advanced Cross example solves', 5, '能复盘三个十字方案的取舍', 'Review the trade-offs in three Cross solutions', 'example'),
     lesson('cfop-advanced-cross-03', '观察阶段预测第一组 F2L', 'Predict first pair during inspection', 4, '完成十字后能立刻指出第一组角棱', 'Point to the first F2L pair immediately after the Cross', 'drill'),
-    lesson('cfop-advanced-cross-04', '十字到 F2L 的预判', 'Cross-to-F2L prediction', 4, '连续五次做到十字结束后不停顿寻找第一组', 'Begin the first pair without a pause five times in a row', 'drill'),
+    lesson('cfop-advanced-cross-04', '十字到 F2L 的预判', 'Cross-to-F2L lookahead', 4, '连续五次做到十字结束后不停顿寻找第一组', 'Begin the first pair without a pause five times in a row', 'drill'),
   ],
 );
 
@@ -181,12 +181,12 @@ const advancedOll = module(
 
 const advancedPll = module(
   'cfop-advanced-pll', '进阶 PLL', 'Advanced PLL',
-  '完整覆盖 21 个情形，并补充多角度识别、执行优化和 AUF 预判。',
+  '完整覆盖 21 个情形，并补充多角度识别、执行优化和 AUF 预测。',
   'Cover all 21 cases, multi-angle recognition, execution refinement, and AUF prediction.',
   [
     lesson('cfop-advanced-pll-intro', '进阶 PLL 介绍', 'Advanced PLL introduction', 4, '能从两侧或三侧信息判断 PLL，不必先转到固定正面', 'Recognize PLL from two or three sides without rotating to one fixed front'),
     ...labeledCases('cfop-advanced-pll', '进阶 PLL', 'Advanced PLL', PLL_LABELS),
-    lesson('cfop-advanced-pll-auf', 'AUF 识别与预判', 'AUF recognition and prediction', 4, '能在公式结束前判断 U、U\'、U2 或无需 AUF', 'Predict U, U\', U2, or no AUF before the algorithm finishes', 'drill'),
+    lesson('cfop-advanced-pll-auf', 'AUF 识别与预测', 'AUF recognition and prediction', 4, '能在公式结束前判断 U、U\'、U2 或无需 AUF', 'Predict U, U\', U2, or no AUF before the algorithm finishes', 'drill'),
   ],
   algResource('pll'),
 );
@@ -285,13 +285,13 @@ const algorithmSheets = module(
 );
 
 const exampleSolves = module(
-  'cfop-example-solves', '完整例解', 'Full example solves',
-  '三个复原分别训练稳定决策、减少转体和连续预判。',
-  'Three reconstructions focus on stable decisions, fewer rotations, and continuous prediction.',
+  'cfop-example-solves', '完整还原实例', 'Full example solves',
+  '三个还原实例分别讲解如何稳定决策、减少转体和连续预判。',
+  'These three example solves focus on consistent decisions, fewer rotations, and continuous lookahead.',
   [
-    lesson('cfop-example-01', '复原一：稳定决策', 'Reconstruction 1: stable decisions', 5, '能指出每个阶段开始和结束的位置', 'Point to the beginning and end of every stage', 'example'),
-    lesson('cfop-example-02', '复原二：减少转体', 'Reconstruction 2: fewer rotations', 5, '能找出例解中避免转体的两个选择', 'Identify two choices that avoided rotations', 'example'),
-    lesson('cfop-example-03', '复原三：连续预判', 'Reconstruction 3: continuous prediction', 5, '能复述十字到前三组 F2L 的观察顺序', 'Retell the observation order from Cross through the first three pairs', 'example'),
+    lesson('cfop-example-01', '还原实例一：稳定决策', 'Example solve 1: consistent decisions', 5, '能指出每个阶段开始和结束的位置', 'Point to the beginning and end of every stage', 'example'),
+    lesson('cfop-example-02', '还原实例二：减少转体', 'Example solve 2: fewer rotations', 5, '能找出实例中避免转体的两个选择', 'Identify two choices that avoided rotations', 'example'),
+    lesson('cfop-example-03', '还原实例三：连续预判', 'Example solve 3: continuous lookahead', 5, '能复述从十字到前三组 F2L 依次追踪了哪些块', 'Describe which pieces you tracked from the cross through the first three F2L pairs', 'example'),
   ],
 );
 
@@ -299,7 +299,7 @@ export const CFOP_MICRO_COURSE: MicroCourse = {
   id: 'cfop',
   label: l('CFOP', 'CFOP'),
   title: l('588 节课，从入门流程到完整进阶案例', '588 lessons from beginner flow to complete advanced cases'),
-  summary: l('完整覆盖十字、F2L、OLL、PLL、COLL、ZBLL、练习方法、11 张资料表与 3 个复原例解；每个标准案例独立成课。', 'Complete coverage of Cross, F2L, OLL, PLL, COLL, ZBLL, practice advice, 11 sheets, and 3 reconstructions, with every standard case as its own lesson.'),
+  summary: l('完整覆盖十字、F2L、OLL、PLL、COLL、ZBLL、练习方法、11 张资料表与 3 个还原实例；每个标准案例独立成课。', 'Complete coverage of Cross, F2L, OLL, PLL, COLL, ZBLL, practice advice, 11 sheets, and 3 example solves, with every standard case as its own lesson.'),
   audience: l('已经能独立复原，准备系统学习 CFOP 并逐步提速的学员', 'Learners who can solve independently and are ready to learn CFOP systematically'),
   stages: [
     { id: 'cfop-stage-fundamentals', title: l('介绍与基本功', 'Introduction and fundamentals'), summary: l('建立统一动作语言。', 'Build a shared movement language.'), modules: [fundamentals] },

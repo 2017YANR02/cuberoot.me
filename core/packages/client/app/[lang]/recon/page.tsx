@@ -417,35 +417,37 @@ export default function ReconListPage() {
   ]);
 
   // ── ListSelect items: caller 端预格式化 (label / hint / searchTerms) ──
+  const blankLabel = tr({ zh: '(空)', en: '(Blank)' });
   const solverItems = useMemo<ListSelectItem[]>(() => solvers.map(s => ({
     value: s.name,
-    label: s.name === '__NO_PERSON__' ? '(空)' : displayCuberName(s.name, isZh),
+    label: s.name === '__NO_PERSON__' ? blankLabel : displayCuberName(s.name, isZh),
     hint: `(${s.count})`,
     country: s.country,
     // NOTE: 中文模式下也能用英文名 / WCA ID 命中
     searchTerms: s.name === '__NO_PERSON__' ? '空' : `${s.name} ${s.wcaId}`.trim(),
-  })), [solvers, isZh]);
+  })), [solvers, isZh, blankLabel]);
 
   const reconerItems = useMemo<ListSelectItem[]>(() => reconers.map(r => ({
     value: r.name,
-    label: r.name === '__NO_RECONER__' ? '(空)' : displayCuberName(r.name, isZh),
+    label: r.name === '__NO_RECONER__' ? blankLabel : displayCuberName(r.name, isZh),
     hint: `(${r.count})`,
     searchTerms: r.name === '__NO_RECONER__' ? '空' : `${r.name} ${r.wcaId}`.trim(),
-  })), [reconers, isZh]);
+  })), [reconers, isZh, blankLabel]);
 
   const compItems = useMemo<ListSelectItem[]>(() => comps.map(c => ({
     value: c.name,
-    label: c.name === '__NO_COMP__' ? '(空)' : localizeCompName('', c.name, isZh),
+    label: c.name === '__NO_COMP__' ? blankLabel : localizeCompName('', c.name, isZh),
     hint: `(${c.count})`,
     country: c.country,
     searchTerms: c.name === '__NO_COMP__' ? '空' : reconLocation({ comp: c.name }, isZh),
-  })), [comps, isZh, flagVer]);
+  })), [comps, isZh, flagVer, blankLabel]);
 
   const methodItems = useMemo<ListSelectItem[]>(() => methods.map(m => ({
     value: m.name,
-    label: m.name === '__NO_METHOD__' ? '(空)' : m.name,
+    label: m.name === '__NO_METHOD__' ? blankLabel : reconMethod(m.name, isZh),
+    searchTerms: m.name === '__NO_METHOD__' ? '空' : reconMethod(m.name, !isZh),
     hint: `(${m.count})`,
-  })), [methods]);
+  })), [methods, isZh, blankLabel]);
 
   const roundItems = useMemo<ListSelectItem[]>(() => rounds.map(r => ({
     value: r.name,

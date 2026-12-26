@@ -86,25 +86,25 @@ export default function ParityTrainerPage(): JSX.Element {
     for (let i = 0; i < codes.length; i++) {
       const c = codes[i];
       if (c.length !== 2) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' code ['
-        })}${c}${tr({ zh: '】长度不符要求。', en: '] length invalid.'
+        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
+        })}${c}${tr({ zh: '】长度不符要求。', en: '] must contain exactly two letters.'
         })}\n`;
         continue;
       }
       if (!isAlphabet(c[0]) || !isAlphabet(c[1])) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' code ['
-        })}${c}${tr({ zh: '】不是合法编码。', en: '] not a valid code.'
+        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
+        })}${c}${tr({ zh: '】不是合法编码。', en: '] must contain only letters.'
         })}\n`;
         continue;
       }
       if (posChichu(c[0].toLowerCase()) === eBufPos || posChichu(c[1].toUpperCase()) === cBufPos) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' code ['
-        })}${c}${tr({ zh: '】包含缓冲编码。', en: '] contains the buffer.'
+        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
+        })}${c}${tr({ zh: '】包含缓冲编码。', en: '] includes a buffer letter.'
         })}\n`;
       }
     }
     if (codes.length < 5) {
-      err += tr({ zh: '请您至少输入5组编码。\n', en: 'Please enter at least 5 codes.\n'
+      err += tr({ zh: '请您至少输入5组编码。\n', en: 'Enter at least 5 letter pairs.\n'
     });
     }
 
@@ -120,9 +120,10 @@ export default function ParityTrainerPage(): JSX.Element {
     setModalOpen(false);
     setModalMsg(undefined);
     setInputSummary(
-      (isZh
-                ? `已输入 ${codes[0]}, ${codes[1]}, … , ${codes[codes.length - 2]}, ${codes[codes.length - 1]} 共 ${codes.length} 组编码。`
-                : `Entered ${codes[0]}, ${codes[1]}, … , ${codes[codes.length - 2]}, ${codes[codes.length - 1]} (${codes.length} codes).`),
+      tr({
+        zh: `已输入 ${codes[0]}, ${codes[1]}, …, ${codes[codes.length - 2]}, ${codes[codes.length - 1]} 共 ${codes.length} 组编码。`,
+        en: `Entered ${codes[0]}, ${codes[1]}, …, ${codes[codes.length - 2]}, ${codes[codes.length - 1]} (${codes.length} pairs).`,
+      }),
     );
   }, [validateCodes, isZh]);
 
@@ -235,9 +236,10 @@ export default function ParityTrainerPage(): JSX.Element {
 
     setScrambles(out);
     setInfo(
-      (isZh
-                ? `已生成遍历训练集编码的 ${shuffled.length} 条打乱。`
-                : `Generated ${shuffled.length} scrambles covering the training set.`),
+      tr({
+        zh: `已生成遍历训练集编码的 ${shuffled.length} 条打乱。`,
+        en: `Generated ${shuffled.length} scrambles covering the training set.`,
+      }),
     );
     setBusy(false);
   }, [validateCodes, edgeBuffer, cornerBuffer, edgeScramble, cornerScramble, isZh]);
@@ -281,7 +283,7 @@ export default function ParityTrainerPage(): JSX.Element {
           }}
         >
           <FileText size={15} />
-          {tr({ zh: '输入训练编码', en: 'Enter training codes'
+          {tr({ zh: '输入训练编码', en: 'Enter letter pairs'
         })}
         </button>
 
@@ -312,10 +314,10 @@ export default function ParityTrainerPage(): JSX.Element {
         onChange={setCodesText}
         onConfirm={confirmCodes}
         message={modalMsg}
-        title={tr({ zh: '请输入训练编码（先棱后角）', en: 'Enter training codes (edge then corner)'
+        title={tr({ zh: '请输入训练编码（先棱后角）', en: 'Enter letter pairs (edge then corner)'
         })}
         placeholder={
-          tr({ zh: '页面不会保存输入编码，请自行保存！输入编码以换行分隔，先棱后角。可以在 Excel 或 txt 中整理一列编码后粘贴。', en: 'Codes are not saved — keep your own copy. One 2-letter code per line, edge letter then corner letter. Paste a column from Excel or a text file.'
+          tr({ zh: '页面不会保存输入编码，请自行保存！输入编码以换行分隔，先棱后角。可以在 Excel 或 txt 中整理一列编码后粘贴。', en: 'Enter one letter pair per line, edge first and corner second. You can paste a column from Excel or a text file. Keep a copy as your entries are not saved.'
         })
         }
         sampleButton={{

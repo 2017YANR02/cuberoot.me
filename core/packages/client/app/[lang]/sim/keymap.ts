@@ -12,7 +12,7 @@ export const DEFAULT_KEYMAP: Record<string, KeyMove> = {
   KeyD: { sign: 'L' },                  KeyE: { sign: 'L', reverse: true },
   KeyJ: { sign: 'U' },                  KeyF: { sign: 'U', reverse: true },
   KeyH: { sign: 'F' },                  KeyG: { sign: 'F', reverse: true },
-  // wide (内 2 层)
+  // 宽层 (外层和相邻内层)
   KeyU: { sign: 'r' },                  KeyM: { sign: 'r', reverse: true },
   KeyV: { sign: 'l' },                  KeyR: { sign: 'l', reverse: true },
   Comma: { sign: 'u' },                 KeyC: { sign: 'u', reverse: true },
@@ -22,7 +22,7 @@ export const DEFAULT_KEYMAP: Record<string, KeyMove> = {
   Period: { sign: 'M', reverse: true }, KeyX: { sign: 'M', reverse: true },
   Digit2: { sign: 'E' },                Digit9: { sign: 'E', reverse: true },
   Digit0: { sign: 'S' },                Digit1: { sign: 'S', reverse: true },
-  // 整体转
+  // 转体
   KeyT: { sign: 'x' },                  KeyY: { sign: 'x' },
   KeyN: { sign: 'x', reverse: true },   KeyB: { sign: 'x', reverse: true },
   Semicolon: { sign: 'y' },             KeyA: { sign: 'y', reverse: true },
@@ -97,7 +97,7 @@ export interface KeymapGroup {
 // 每个分组只列 move 列表,具体 key 在 UI 中从 effective keymap 反查
 export const KEYMAP_GROUPS: KeymapGroup[] = [
   {
-    zh: '基本 6 面', en: 'Basic faces',
+    zh: '外层', en: 'Face turns',
     moves: [
       { sign: 'R' }, { sign: 'R', reverse: true },
       { sign: 'U' }, { sign: 'U', reverse: true },
@@ -108,7 +108,7 @@ export const KEYMAP_GROUPS: KeymapGroup[] = [
     ],
   },
   {
-    zh: '内层 (wide)', en: 'Wide (inner)',
+    zh: '宽层', en: 'Wide turns',
     moves: [
       { sign: 'r' }, { sign: 'r', reverse: true },
       { sign: 'l' }, { sign: 'l', reverse: true },
@@ -117,7 +117,7 @@ export const KEYMAP_GROUPS: KeymapGroup[] = [
     ]
 },
   {
-    zh: '中层切片', en: 'Slices',
+    zh: '中层', en: 'Slice turns',
     moves: [
       { sign: 'M' }, { sign: 'M', reverse: true },
       { sign: 'E' }, { sign: 'E', reverse: true },
@@ -125,7 +125,7 @@ export const KEYMAP_GROUPS: KeymapGroup[] = [
     ]
 },
   {
-    zh: '整体转', en: 'Rotation',
+    zh: '转体', en: 'Rotations',
     moves: [
       { sign: 'x' }, { sign: 'x', reverse: true },
       { sign: 'y' }, { sign: 'y', reverse: true },

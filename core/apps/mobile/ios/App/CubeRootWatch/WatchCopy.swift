@@ -31,7 +31,7 @@ enum WatchCopy {
         "f2l": ["en": "F2L", "zh": "F2L"],
         "oll": ["en": "OLL", "zh": "OLL"],
         "pll": ["en": "PLL", "zh": "PLL"],
-        "recognition": ["en": "Recognition", "zh": "观察"],
+        "recognition": ["en": "Before execution", "zh": "起手前"],
         "execution": ["en": "Execution", "zh": "执行"],
         "skipped": ["en": "Skipped", "zh": "跳过"],
         "method": ["en": "Method", "zh": "还原方法"],

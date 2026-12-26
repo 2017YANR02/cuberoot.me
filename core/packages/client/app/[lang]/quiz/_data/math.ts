@@ -112,9 +112,9 @@ export const MATH: Question[] = [
   },
   {
     id: 'mth-10', cat: 'math', type: 'choice',
-    q: { zh: '「超级翻转」(superflip)是什么样的状态?', en: 'What is the "superflip"?' },
+    q: { zh: '「超翻」（Superflip）是怎样的魔方状态？', en: 'What is the "superflip"?' },
     options: [
-      { zh: '所有块都在自己位置上,但 12 个棱全部翻转', en: 'Every piece home, but all twelve edges flipped' },
+      { zh: '角块全部还原，12 个棱块都在原位翻转', en: 'All corners solved and all twelve edges flipped in place' },
       { zh: '整个魔方每一面都是花纹', en: 'A pattern on every face' },
       { zh: '角块全部转了 120 度', en: 'All eight corners twisted' },
       { zh: '两个面互换了颜色', en: 'Two faces have swapped colours' },

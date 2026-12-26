@@ -6,6 +6,7 @@
 // Personal contact numbers (QQ 群/作者 QQ) and external mirror domains from the
 // upstream are intentionally omitted — this page is about the tool only.
 
+import { TRACE_AND_SOLVE, PARITY_AND_TWIST } from '@cuberoot/shared/bld/training-labels';
 import PageHeading from '@/components/PageHeading';
 import type { JSX } from 'react';
 import Link from '@/components/AppLink';
@@ -45,8 +46,8 @@ export default function BldGuidePage(): JSX.Element {
       n: 1,
       href: '/alg/3bld/helper',
       icon: <ScanLine size={16} />,
-      titleZh: '读码还原助手',
-      titleEn: 'Read & Restore Helper',
+      titleZh: TRACE_AND_SOLVE.zh,
+      titleEn: TRACE_AND_SOLVE.en,
       bodyZh: (
         <>
           <p>
@@ -63,13 +64,13 @@ export default function BldGuidePage(): JSX.Element {
       bodyEn: (
         <>
           <p>
-            Two core functions: feed a scramble, get the blind code; feed a blind code, get the cube state (with a 3D cube view).
+            Enter a scramble to trace the edge and corner cycles. Enter your own memo to see how each step changes the 3D cube.
           </p>
           <p>
-            Built mainly to fix the beginner pain of mis-coding, and to be a more universal read tool than the apps. The restore function acts like a teacher who never executes an alg wrong: try out different lettering schemes — if the 3D cube ends up solved, your code was correct. When your lettering is still shaky, this confirms whether the code holds up. During review or when stuck, you can also type the restore code one alg at a time and check that the 3D cube state matches, to pinpoint a problem fast.
+            Check your memo by following the solve on the 3D cube. If you get stuck, enter one letter pair at a time and compare the cube with yours to find the first difference.
           </p>
           <p>
-            Default buffers are edge A (UF) and corner J (UFR). When you change buffers, adjust the borrow/setup position accordingly — it must not coincide with the buffer position. Pick the color-preserving borrow method to match your tutorial (fixed-borrow / jump-coding); beginners can leave it off.
+            The default buffers are A (UF) for edges and J (UFR) for corners. If you change a buffer, remove the new buffer piece from the cycle break order. You can preserve orientation at cycle breaks or leave the first return letter until the end. Beginners can leave both options off.
           </p>
         </>
       )
@@ -98,14 +99,14 @@ export default function BldGuidePage(): JSX.Element {
       bodyEn: (
         <>
           <p>
-            Enter the algs you want to drill; it outputs realistic scrambles and traverses every input alg as fast as possible. Two modes:
+            Enter the letter pairs you want to practise. The trainer generates scrambles that include those pairs.
           </p>
           <ul>
             <li>
-              <b>Precise mode:</b> picks the least-seen algs first, builds the corresponding state, and solves a scramble for it (scrambles contain no small cycles). Once every input alg has appeared at least once, it stops and outputs the scrambles plus stats.
+              <b>Targeted mode</b> prioritises the least frequent pairs and builds scrambles with no cycle breaks. Once every target pair has appeared at least once, you get the scrambles and a summary.
             </li>
             <li>
-              <b>Random mode:</b> generates random scrambles, reads their codes, and keeps the ones covering the most target algs. Each click generates 10,000 scrambles and outputs the top 100 by number of training algs hit.
+              <b>Random mode</b> traces 10,000 random scrambles and returns the 100 with the most matches for your target pairs.
             </li>
           </ul>
         </>
@@ -172,7 +173,7 @@ export default function BldGuidePage(): JSX.Element {
       bodyEn: (
         <>
           <p>
-            <b>Float order:</b> currently takes two letters — the first is the main buffer code, the second the sub buffer code. The script picks the least-seen sub-buffer algs first and keeps going until every sub-buffer alg has appeared at least once, then stops and outputs the scrambles plus stats.
+            <b>Float order</b> takes two letters. The first identifies your main buffer and the second your floating buffer. The trainer prioritises the least frequent algorithms for the floating buffer and returns the scrambles and a summary once each algorithm has appeared.
           </p>
           <p>
             In <b>Positions to exclude</b>, enter the letters for the edges you want to keep solved. If your buffer order is AEGC and you want to drill the last two buffers, enter AE here and GC in Float order.
@@ -212,10 +213,10 @@ export default function BldGuidePage(): JSX.Element {
       bodyEn: (
         <>
           <p>
-            2C2C is the case of four corners swapping in two pairs. The script generates, from each input code, every case of &ldquo;buffer swaps with the input code, plus any other two pieces swap.&rdquo;
+            In 2C2C, two pairs of corners swap. Each letter you select identifies a corner that swaps with the buffer. The trainer generates every possible swap of two other corners.
           </p>
           <p>
-            With &ldquo;include twist&rdquo; off, each code produces the <b>45</b> orientation-free algs (e.g. corners JG swap, RX swap); with &ldquo;include twist&rdquo; on, each code produces the full <b>135</b> algs.
+            With twists off, each letter gives <b>45</b> cases without twists (for example, J swaps with G and R with X). With twists on, you get all <b>135</b> cases.
           </p>
           <p>Checking &ldquo;exclude top layer&rdquo; forces both swapped corners to land on the bottom layer.</p>
         </>
@@ -225,8 +226,8 @@ export default function BldGuidePage(): JSX.Element {
       n: 9,
       href: '/alg/3bld/ltct',
       icon: <Repeat2 size={16} />,
-      titleZh: '奇偶带翻训练',
-      titleEn: 'Parity-Twist (LTCT) Trainer',
+      titleZh: PARITY_AND_TWIST.zh,
+      titleEn: PARITY_AND_TWIST.en,
       bodyZh: (
         <>
           <p>
@@ -270,7 +271,7 @@ export default function BldGuidePage(): JSX.Element {
             Enter at least five letter pairs, one per line. The first letter identifies the edge and the second identifies the corner. The trainer generates one random scramble for each pair.
           </p>
           <p>
-            &ldquo;Scramble other edges&rdquo; controls edge state — off leaves a buffer-and-input-code swap. &ldquo;Scramble other corners&rdquo; controls corner state — off leaves a buffer-and-input-code swap.
+            Turn off &ldquo;Scramble other edges&rdquo; to swap only the edge buffer and its target. Turn off &ldquo;Scramble other corners&rdquo; to do the same for the corner buffer and its target.
           </p>
         </>
       )
@@ -288,14 +289,14 @@ export default function BldGuidePage(): JSX.Element {
       <p className="bld-input-summary" style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
         <Info size={16} style={{ flex: '0 0 auto', marginTop: 2 }} />
         <span>
-          {tr({ zh: '盲拧训练器的目标是生成贴近实战的打乱,并尽快遍历指定的训练内容,从而更高效地针对特定情况练习。目前主要功能为棱块 / 角块公式训练、读码还原助手,其余页面持续优化新增中。', en: 'The 3BLD trainer aims to produce realistic scrambles and traverse a chosen set of cases as fast as possible, so you can drill specific situations more efficiently. The main features today are edge / corner algorithm training and the read & restore helper; other pages are being added and refined.'
+          {tr({ zh: '盲拧训练器生成贴近实战的打乱，覆盖指定的训练情况。可以练习棱块和角块公式，也可以用读码还原助手检查编码。', en: 'The 3BLD trainer generates realistic scrambles for the cases you choose. Practise edge and corner algorithms or check your memo with Trace & Solve.'
         })}
         </span>
       </p>
 
       <ul className="bld-guide-notes">
         <li>
-          {tr({ zh: '所有页面的打乱坐标均为还原坐标。', en: 'On every page, scramble coordinates are given in the solved-state frame.'
+          {tr({ zh: '打乱和还原使用相同的起始朝向。', en: 'Use the same starting orientation for the scramble and the solve.'
         })}
         </li>
         <li>

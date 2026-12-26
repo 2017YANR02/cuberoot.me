@@ -6,7 +6,7 @@
 // edges and corners (the lettering you'd memorize), flipped edges / twisted
 // corners, and parity — by reusing the existing 3BLD trainer read-engine.
 //
-// Buffers / borrow order / hue-skip are user-configurable and SHARED with the
+// Buffers / cycle break order / hue-skip are user-configurable and SHARED with the
 // /alg/3bld config (single useBldConfigStore), so a cuber's BLD identity is
 // one setting site-wide. Memo letters are cycle-coloured: blue = cycle start,
 // green = cycle end (upstream reader.js color:blue / color:green).
@@ -21,6 +21,7 @@ import { ClearButton } from './ClearButton';
 import BoolToggle from './BoolToggle';
 import { CompactSelect } from './CompactSelect';
 import './compact-select.css';
+import { CYCLE_BREAK_LABELS } from '@cuberoot/shared/bld/training-labels';
 import { codereader } from '@cuberoot/shared/bld/read-engine';
 import { useBldConfigStore, useBldConfigHydrated } from './bld-config-store';
 import type { LetterCell, CodeReadResult } from '@cuberoot/shared/bld/types';
@@ -192,7 +193,7 @@ export default function TimerBldHelperModal({ scramble, event, isZh, onClose }: 
             {advOpen && (
               <div className="bld-helper-adv">
                 <div className="bld-helper-cfg-field wide">
-                  <label htmlFor="bldh-corder">{tr({ zh: '角借位顺序', en: 'Corner order'
+                  <label htmlFor="bldh-corder">{tr({ zh: '角借位顺序', en: 'Corner cycle break order'
                 })}</label>
                   <div className="bld-helper-input-wrap">
                     <input
@@ -208,7 +209,7 @@ export default function TimerBldHelperModal({ scramble, event, isZh, onClose }: 
                   </div>
                 </div>
                 <div className="bld-helper-cfg-field wide">
-                  <label htmlFor="bldh-eorder">{tr({ zh: '棱借位顺序', en: 'Edge order'
+                  <label htmlFor="bldh-eorder">{tr({ zh: '棱借位顺序', en: 'Edge cycle break order'
                 })}</label>
                   <div className="bld-helper-input-wrap">
                     <input
@@ -227,25 +228,25 @@ export default function TimerBldHelperModal({ scramble, event, isZh, onClose }: 
                   className="bld-helper-check"
                   value={config.keepHueC}
                   onChange={(v) => setConfig({ keepHueC: v })}
-                  label={tr({ zh: '角保持色相', en: 'Corner keep hue' })}
+                  label={tr(CYCLE_BREAK_LABELS.keepHueC)}
                 />
                 <BoolToggle
                   className="bld-helper-check"
                   value={config.keepHueE}
                   onChange={(v) => setConfig({ keepHueE: v })}
-                  label={tr({ zh: '棱保持色相', en: 'Edge keep hue' })}
+                  label={tr(CYCLE_BREAK_LABELS.keepHueE)}
                 />
                 <BoolToggle
                   className="bld-helper-check"
                   value={config.skipC === 1}
                   onChange={(v) => setConfig({ skipC: v ? 1 : 0 })}
-                  label={tr({ zh: '角跳编法', en: 'Corner fixed-buffer' })}
+                  label={tr(CYCLE_BREAK_LABELS.skipC)}
                 />
                 <BoolToggle
                   className="bld-helper-check"
                   value={config.skipE === 1}
                   onChange={(v) => setConfig({ skipE: v ? 1 : 0 })}
-                  label={tr({ zh: '棱跳编法', en: 'Edge fixed-buffer' })}
+                  label={tr(CYCLE_BREAK_LABELS.skipE)}
                 />
               </div>
             )}

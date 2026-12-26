@@ -84,7 +84,7 @@ describe('the complete shared reconstruction report', () => {
       expect([...container.querySelectorAll('.sa-table tbody tr .sa-rowhead')].map(el=>el.textContent)).toEqual(['FB','SB','CMLL','LSE','Total']);
     });
     expect(container.querySelector('.sa-method-select')).toBeNull();
-    expect([...container.querySelectorAll('.sa-table thead th')].map(el=>el.textContent)).toEqual(['','Time','Recognition','Execution','Turns']);
+    expect([...container.querySelectorAll('.sa-table thead th')].map(el=>el.textContent)).toEqual(['','Time','Before execution','Execution','Turns']);
   });
 
   it('keeps live steps visible across final remount while reference details load separately', async () => {
@@ -175,7 +175,7 @@ describe('the complete shared reconstruction report', () => {
     expect(container.querySelector('.stl-track')).not.toBeNull();
     expect(container.querySelector('.sa-scroll')).not.toBeNull();
     expect(container.querySelector('.sml-scramble')?.textContent).toContain('R U');
-    expect(container.textContent).toContain('Recognition');
+    expect(container.textContent).toContain('Before execution');
     expect(container.querySelector('[data-timer-reconstruct-metrics]')).toBeNull();
     expect(container.textContent).not.toContain('Longest pause');
     expect(container.textContent).not.toContain('Wasted');

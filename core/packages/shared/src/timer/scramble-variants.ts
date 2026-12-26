@@ -98,18 +98,18 @@ export const EO_STAGE_VARIANT: Record<string, ScrambleVariant> = {
   cross: 'eo', xc: 'eo', xxc: 'eo', xxxc: 'eo', xxxxc: 'eo',
 };
 
-// 「打乱」是方法下拉里的伪变体:选中即按**原始 WCA 打乱的公式步数**分桶 / 取题(其余变体都是难度
+// 「打乱长度」是方法下拉里的伪变体:选中即按**原始 WCA 打乱的公式步数**分桶 / 取题(其余变体都是难度
 // 口径)。刻意不进 ScrambleVariant 类型 —— 它没有求解引擎、没有阶段、也没有底色维度,进了
 // VARIANT_STAGES / StageSolver 那几张表只会让每个消费者都得特判掉。共用方:首页「近期打乱」
 // (按长度分桶展示)、/timer 真题难度筛(按长度取题,服务端谓词见 routes/wca_scrambles.ts)。
 export const LENGTH_VARIANT = 'length';
-const LENGTH_LABEL: VariantLabel = { zh: '打乱', en: 'Length' };
+const LENGTH_LABEL: VariantLabel = { zh: '打乱长度', en: 'Scramble length' };
 
 /** 「整体」= 整解最优步数(方法键与阶段键同名)。 */
 export const WHOLE_VARIANT = '333';
 /**
  * 该方法的步数是否来自阶段步数索引(wca_scramble_steps)。
- * 「整体」查 wca_scramble_optimal.htm、「打乱」直接数打乱公式步数 —— 都不受某场比赛有没有回填
+ * 「整体」查 wca_scramble_optimal.htm、「打乱长度」直接数打乱公式步数 —— 都不受某场比赛有没有回填
  * 阶段步数影响,故不该被「该场未入库」的判定连坐。
  */
 export const usesStepsIndex = (variant: string): boolean =>
@@ -396,7 +396,7 @@ export const uiVariantOptions = (hasData: (dataVariant: string) => boolean): str
         : hasData(v)
   ));
 
-/** UI 方法 → 阶段下拉的规范键序(聚合方法跨数据变体展开;「打乱」无阶段,用同名键占位)。 */
+/** UI 方法 → 阶段下拉的规范键序(聚合方法跨数据变体展开;「打乱长度」无阶段,用同名键占位)。 */
 export const uiStagesOf = (uiVariant: string): string[] =>
   (uiVariant === 'eo' ? EO_UI_STAGES
     : uiVariant === LENGTH_VARIANT ? [LENGTH_VARIANT]

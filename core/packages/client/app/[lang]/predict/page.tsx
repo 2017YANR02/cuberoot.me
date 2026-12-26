@@ -1,5 +1,6 @@
 'use client';
 
+import { SITE_DIRECTORY_TEXTS } from '@cuberoot/shared/site-directory';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { layerPracticeMoves, MIRROR_TARGETS, type MirrorMode } from './_lib/mirror';
 import TrainingStatsPanel from '@/components/TrainingStatsPanel';
@@ -714,7 +715,7 @@ function PredictPageInner({ scope }: { scope: string }) {
           裹成 .predict-boardcol 占满左列,右边每一块自己就是一个格子。窄屏这层包裹不参与
           布局(纯块级),孩子按 DOM 顺序照旧竖着排,和改成两栏之前一模一样。 */}
       <header className="predict-header">
-        <h1>{tr({ zh: '预判训练', en: 'Lookahead Challenge' })}</h1>
+        <h1>{tr(SITE_DIRECTORY_TEXTS.predict)}</h1>
       </header>
 
       {/* 选项自己就说明了自己(拼图名 / 常规-十字-前两层 / 棱块-角块 / 随机-F2L-输入),

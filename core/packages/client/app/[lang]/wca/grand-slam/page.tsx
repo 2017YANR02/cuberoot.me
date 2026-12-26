@@ -86,7 +86,7 @@ function GrandSlamPageInner() {
       <WcaStatsPageHeader
         slug="grand-slam"
         title={{ zh: '大满贯', en: 'Grand Slam' }}
-        subtitle={{ zh: '单个项目里,某位选手同时获得世锦赛领奖台、所属洲际赛领奖台、所属国家赛领奖台,且打破过该项目 WR,即达成该项目大满贯。默认采用领奖台最佳且最早的比赛。注意:部分世锦赛 / 洲际赛可能同时被算作举办国的国家锦标赛。', en: 'For a single event, a cuber achieves Grand Slam by podium at Worlds + their Continental + their National championship AND having broken WR. Defaults to the best & earliest podium. Note: some World/Continental championships also count as the host country’s nationals.' }}
+        subtitle={{ zh: '在同一项目上打破过世界纪录，并在世锦赛、所属洲际锦标赛和本国锦标赛都登过台，即达成大满贯。每一级别取最好名次，同名次取最早的比赛。一场比赛可能兼属多个级别。', en: 'A Grand Slam requires a world record and podium finishes at world, continental and national championships in the same event. We show the best finish at each level, using the earliest result in a tie. One competition can count at more than one level.' }}
       />
 
       <div className="wse-filters">
@@ -103,17 +103,17 @@ function GrandSlamPageInner() {
           <select
             value={String(onlyFirst)}
             onChange={event => { const v = event.currentTarget.value === 'true'; setParam('onlyFirst', v ? '1' : ''); }}
-            aria-label={tr({ zh: '仅全部第一', en: 'Only all gold'
+            aria-label={tr({ zh: '仅金牌大满贯', en: 'Gold Medal Grand Slams only'
             }) + ' / ' + tr({ zh: '全部', en: 'All' })}
             className="native-select"
           >
-            <option value="true">{tr({ zh: '仅全部第一', en: 'Only all gold'
+            <option value="true">{tr({ zh: '仅金牌大满贯', en: 'Gold Medal Grand Slams only'
             })}</option>
             <option value="false">{tr({ zh: '全部', en: 'All' })}</option>
           </select>
         </div>
         <div className="wse-filter">
-          <label>{tr({ zh: '破 WR', en: 'Broke WR' })}</label>
+          <label>{tr({ zh: '破 WR', en: 'World record' })}</label>
           <select
             value={String(hasWr)}
             onChange={event => { const v = event.currentTarget.value === 'true'; setParam('hasWr', v ? '1' : ''); }}

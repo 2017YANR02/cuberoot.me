@@ -6,8 +6,8 @@ export const METHODS: Question[] = [
     id: 'met-01', cat: 'methods', type: 'choice',
     q: { zh: 'CFOP 四个字母各代表哪一步?', en: 'What do the four letters of CFOP stand for?' },
     options: [
-      { zh: '十字、前两层、顶面翻色、顶层归位', en: 'Cross, First two layers, Orient last layer, Permute last layer' },
-      { zh: '角块、棱块、翻色、归位', en: 'Corners, edges, orientation, permutation' },
+      { zh: '十字、前两层、顶层色向、顶层排列', en: 'Cross, First Two Layers, Orient the Last Layer, Permute the Last Layer' },
+      { zh: '角块、棱块、色向、排列', en: 'Corners, edges, orientation, permutation' },
       { zh: '中心、十字、顶层、微调', en: 'Centres, cross, last layer, fixes' },
       { zh: '四个发明人的姓', en: 'The surnames of four inventors' },
     ],
@@ -63,27 +63,27 @@ export const METHODS: Question[] = [
   },
   {
     id: 'met-06', cat: 'methods', type: 'open',
-    q: { zh: 'Roux 方法是以谁的名字命名的?', en: 'Whose name does the Roux method carry?' },
+    q: { zh: '桥式的英文名源自哪位玩家？', en: 'Who is the Roux method named after?' },
     answer: { zh: '法国人 Gilles Roux', en: 'Gilles Roux, from France' },
     accept: ['roux', 'gilles'],
   },
   {
     id: 'met-07', cat: 'methods', type: 'choice',
-    q: { zh: 'Roux 方法的第一步是做什么?', en: 'How does a Roux solve start?' },
+    q: { zh: '桥式的第一步是什么？', en: 'How does a Roux solve start?' },
     options: [
-      { zh: '在左右两侧各做一个 1×2×3 的块', en: 'Building a 1×2×3 block on each side' },
+      { zh: '搭出左桥（1×2×3）', en: 'Building the first 1×2×3 block, usually on the left' },
       { zh: '先做十字', en: 'Making a cross' },
       { zh: '先把棱全部翻正', en: 'Orienting all the edges' },
       { zh: '先还原顶面', en: 'Solving the top face' },
     ],
     answer: 0,
-    why: { zh: 'Roux 的特点是靠 M 层滑动收尾,转动次数少但手法要求高。', en: 'Roux finishes with M-slice moves — very few turns, but a distinct feel.' },
+    why: { zh: '桥式通常先搭左桥（FB），再保留左桥搭右桥（SB）。', en: 'In Roux, you usually build the first block (FB) on the left, then build the second block (SB) on the right without disturbing the first.' },
   },
   {
     id: 'met-08', cat: 'methods', type: 'choice',
     q: { zh: 'ZZ 方法的招牌第一步叫什么?', en: 'What is the signature first step of ZZ?' },
     options: [
-      { zh: 'EOLine —— 先把所有棱翻正', en: 'EOLine — orienting every edge up front' },
+      { zh: 'EOLine，翻正所有棱块并将 DF 和 DB 棱归位', en: 'EOLine — orienting all edges and solving the DF and DB edges' },
       { zh: '先做两个块', en: 'Building two blocks' },
       { zh: '先还原中心', en: 'Solving the centres' },
       { zh: '先记忆整个魔方', en: 'Memorising the whole cube' },
@@ -108,7 +108,7 @@ export const METHODS: Question[] = [
     options: [
       { zh: 'Old Pochmann', en: 'Old Pochmann' },
       { zh: 'CFOP', en: 'CFOP' },
-      { zh: 'Roux', en: 'Roux' },
+      { zh: '桥式', en: 'Roux' },
       { zh: 'ZZ', en: 'ZZ' },
     ],
     answer: 0,
@@ -118,7 +118,7 @@ export const METHODS: Question[] = [
     id: 'met-11', cat: 'methods', type: 'choice',
     q: { zh: '盲拧里的「缓冲块」(buffer)是干什么的?', en: 'What is the "buffer" in blindfolded solving?' },
     options: [
-      { zh: '一个固定的中转位置,块都经它倒手', en: 'A fixed staging spot that every piece passes through' },
+      { zh: '追踪循环时作为起点的固定块位', en: 'A fixed position where you start tracing cycles' },
       { zh: '记忆时用的口诀', en: 'A mnemonic used while memorising' },
       { zh: '还原前的缓冲时间', en: 'Spare time before the solve' },
       { zh: '备用的一个魔方', en: 'A backup cube' },

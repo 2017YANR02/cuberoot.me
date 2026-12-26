@@ -311,7 +311,7 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
   }
   return <div className="video-recon-notation" data-notation-view={result ? view : undefined}>
     {!result?.text && openingOrientation?.()}
-    {!openingOrientation && <span className="video-recon-muted">{t('起手姿态未拍清，按固定朝向分段。', 'The opening grip is unavailable. Stages use a fixed orientation.')}</span>}
+    {!openingOrientation && <span className="video-recon-muted">{t('起手时魔方朝向不清，按固定朝向分段。', 'The initial cube orientation is unclear. Stage detection assumes a fixed orientation.')}</span>}
     {!current && <ContentSkeleton variant="text" label={t('正在识别解法和分段…', 'Identifying the method and stages…')} />}
     {current && !result && <span role="status" className="video-recon-muted">{t('无法生成与识别状态一致的分段复盘。', 'Could not generate a reconstruction consistent with the recognized states.')}</span>}
     {current && !result && fallbackNotation}

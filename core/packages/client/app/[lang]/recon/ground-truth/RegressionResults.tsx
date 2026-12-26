@@ -21,14 +21,14 @@ import { ChevronLeft, ChevronRight } from '@app-foundation/icons/lucide';
 import { useIsMobile } from '@/hooks/useIsMobile';
 
 const TITLES: Record<string, { zh: string; en: string }> = {
-  '6wrK7I3TuMk': { zh: '转体不要提前到 R′ 之前', en: 'Keep the rotation after R-prime' },
+  '6wrK7I3TuMk': { zh: "转体保持在 R' 之后", en: "Keep the rotation after R'" },
   '7tpMkIMmGcQ': { zh: 'F2L 不出现 z，动作顺序保持正确', en: 'No F2L z; preserve move order' },
   'E1pU5e-WEho': { zh: '连续 F/U 动作换成侧面手法', en: 'Reframe front/up triggers to the side' },
   FL_vn97ZyzM: { zh: '拓展十字用颜色标记', en: 'Color chips for extended cross' },
   QmqeMxJEBzA: { zh: '中层转动后十字仍朝下', en: 'Cross down after slice turns' },
   aesvQSa2hcQ: { zh: '去掉复原后的多余转体', en: 'No rotations after solving' },
   e7zlMhlhjPg: { zh: 'COLL 点击打开准确公式', en: 'Exact COLL library link' },
-  howVgKOze0g: { zh: 'PLL 末尾没有多余 x′', en: 'No extra x-prime after PLL' },
+  howVgKOze0g: { zh: "PLL 末尾没有多余的 x'", en: "No extra x' after PLL" },
   ialkciVVKAU: { zh: '图示、颜色和废步括号一致', en: 'Consistent diagrams, colors and waste brackets' },
   jcc_J24wchw: { zh: '没重置朝向，十字也必须朝下', en: 'Cross down without an orientation reset' },
   'oPAYPI4Qe-I': { zh: '转体不堆叠，公式名称和写法正确', en: 'No rotation cascades; correct library notation' },

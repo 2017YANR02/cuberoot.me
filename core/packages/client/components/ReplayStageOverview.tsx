@@ -82,8 +82,8 @@ export default function ReplayStageOverview({summary, focus, review, replay}: {
       <small aria-hidden>{t('回看','Replay')}</small>{playable.map(play)}
     </div>}
     {current.comparable && parts.some(p => p.recognitionMs != null || p.executionMs != null) &&
-      <details ref={breakdown} onToggle={revealSplit}><MoreToggle as="summary" animate={false}>{t('起手与执行','Entry and execution')}</MoreToggle>
-        <table aria-label={name}><thead><tr><th scope="col">{name}</th><th scope="col">{t('起手前','Entry')}</th><th scope="col">{t('执行','Execution')}</th></tr></thead>
+      <details ref={breakdown} onToggle={revealSplit}><MoreToggle as="summary" animate={false}>{t('起手前与执行','Before and during execution')}</MoreToggle>
+        <table aria-label={name}><thead><tr><th scope="col">{name}</th><th scope="col">{t('起手前','Before execution')}</th><th scope="col">{t('执行','Execution')}</th></tr></thead>
           <tbody>{split(current,t('本局','This solve'))}
             {median && (median.recognitionMs != null || median.executionMs != null) && split(median,t('中位数','Median'))}
             {parts.length > 1 && parts.map(p => split(p,p.label))}</tbody>

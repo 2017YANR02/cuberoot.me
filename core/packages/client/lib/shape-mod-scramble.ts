@@ -25,15 +25,15 @@ export const SHAPE_MOD_EVENTS: ReadonlyArray<ShapeModEvent> = [
 },
   { id: 'pyramorphix',      scrambleSourceId: '222', zh: '二阶金字塔',   en: 'Pyramorphix',     iconClass: 'unofficial-pyramorphix'
 },
-  { id: 'mastermorphix',    scrambleSourceId: '333', zh: '三阶金字塔',   en: 'Mastermorphix',   iconClass: 'puzzle-mastermorphix-shape'
+  { id: 'mastermorphix',    scrambleSourceId: '333', zh: '三阶魔粽',     en: 'Mastermorphix',   iconClass: 'puzzle-mastermorphix-shape'
 },
   { id: 'fisher_333',       scrambleSourceId: '333', zh: '费舍尔',   en: 'Fisher Cube',     iconClass: 'unofficial-fisher'
 },
-  { id: 'axis_333',         scrambleSourceId: '333', zh: '轴方',         en: 'Axis Cube',       iconClass: 'puzzle-axis'
+  { id: 'axis_333',         scrambleSourceId: '333', zh: '轴魔方',       en: 'Axis Cube',       iconClass: 'puzzle-axis'
 },
   { id: 'windmill_333',     scrambleSourceId: '333', zh: '风火轮',       en: 'Windmill',        iconClass: 'puzzle-windmill'
 },
-  { id: 'ghost_333',        scrambleSourceId: '333', zh: '幽灵',     en: 'Ghost Cube',      iconClass: 'unofficial-ghost'
+  { id: 'ghost_333',        scrambleSourceId: '333', zh: '鬼魔',     en: 'Ghost Cube',      iconClass: 'unofficial-ghost'
 },
   { id: 'void_333',         scrambleSourceId: '333', zh: '空心',     en: 'Void Cube',       iconClass: 'puzzle-void' },
 ];

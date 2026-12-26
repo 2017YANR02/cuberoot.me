@@ -20,7 +20,7 @@ const repo = 'https://github.com/2017YANR02/cuberoot.me';
 const folder = 'research/cubing-lean';
 const commands = 'cd research/cubing-lean\nbash cache.sh\nlake build\nlake env lean -DwarningAsError=true Audit.lean\nLEAN_NUM_THREADS=2 lake env leanchecker --verbose CubeDiameter CubeComm CubeKernel CubeMixing CubingLean';
 const topics = [
-  { id: 'diameter', zh: '上帝之数', en: 'Cube diameter', icon: BookOpen },
+  { id: 'diameter', zh: '上帝之数', en: "God's Number", icon: BookOpen },
   { id: 'commutators', zh: '三阶换位子', en: 'Commutators', icon: Boxes },
   { id: 'short-solutions', zh: '高阶魔方短解', en: 'Short solutions', icon: Boxes },
   { id: 'verify', zh: '本地复核', en: 'Verification', icon: ShieldCheck },

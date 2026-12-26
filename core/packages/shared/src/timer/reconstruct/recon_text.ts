@@ -74,6 +74,7 @@ import { METHODS, type MethodId } from './methods';
 import type { MethodStageMetric } from './method_walk';
 import { computeStepMetrics, endsRecognition, metricForRange } from './step_metrics';
 import { EVENTS, type EventId } from '../types';
+import { TIMER_TRAINING_COPY } from '../training-settings';
 import { computeF2lSlots, type F2lSlotsResult } from './f2l_slots';
 import { initialPoseRotation, normalizeSolve, compactCubeRotations, conjugateToken, facePermFor } from './gyro_orient';
 import { computeStageSegments, type SolveMove, type StageSegments } from './stage_segments';
@@ -294,7 +295,7 @@ export function prepareTrainingReconstruction(record: {
   const absorbedRotations = new Set<number>();
   const event = EVENTS.find(event => event.id === record.event);
   const stage = { key: 'training', zh: event?.nameZh ?? record.event.toUpperCase(), en: event?.nameEn ?? record.event.toUpperCase() };
-  const observation = { key: 'observation', zh: '观察', en: 'Observation' };
+  const observation = { key: 'observation', ...TIMER_TRAINING_COPY.beforeExecution };
   const stageMetrics: TrainingStageMetrics[] = stages.map(range => {
     const turns = countedHumanized.moves.filter(move => move.startIdx >= range.fromIdx && move.startIdx <= range.toIdx).length;
     return { ...range, label: record.event === 'cfzb' ? range.label : stage[language], turns,

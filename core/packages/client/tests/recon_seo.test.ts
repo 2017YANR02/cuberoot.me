@@ -1,7 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import {
-  parseReconId, reconSlug, reconPathSeg, reconCanonical,
+  buildReconDescription, parseReconId, reconSlug, reconPathSeg, reconCanonical,
 } from '@/lib/recon-seo';
+
+it.each([
+  ['Roux', '桥式', 'Roux'],
+  ['层先', '层先法', 'LBL'],
+  ['彼得鲁斯法', '彼得鲁斯法', 'Petrus'],
+  ['Roux + CFOP', 'Roux + CFOP', 'Roux + CFOP'],
+])('localizes only exact method names in recon descriptions (%s)', (method, zh, en) => {
+  const solve = { id: 1, official: 'wca' as const, event: '3x3', method };
+  expect(buildReconDescription(solve, true)).toContain(zh);
+  expect(buildReconDescription(solve, false)).toContain(en);
+  expect(solve.method).toBe(method);
+});
 
 describe('parseReconId', () => {
   it('returns a bare numeric id unchanged', () => {

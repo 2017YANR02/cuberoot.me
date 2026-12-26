@@ -113,7 +113,7 @@ export const GrandSlamBadges = memo(function GrandSlamBadges({ credits, rows, wc
           {(a.groupedEvents ?? [a]).map((item, index) => <Fragment key={index}>
           {a.groupedEvents && <h4>{eventDisplayName(item.event!, isZh)} {a.aggregation === 'events' ? '' : a.kind === 'monument' ? t(`${item.count} 天`, `${item.count} days`) : `×${item.count}`}</h4>}
           {!!item.evidence.length && <ol>{item.evidence.map((e, i) => <li key={i}>
-            {a.kind === 'thaw' && <strong>{i % 2 === 0 ? t('原 PB：', 'Previous PB: ') : t('新 PB：', 'New PB: ')}</strong>}
+            {a.kind === 'thaw' && <strong>{i % 2 === 0 ? t('原 PR：', 'Previous PR: ') : t('新 PR：', 'New PR: ')}</strong>}
             {a.kind === 'reunion' && <strong>{i === 0 ? t('上次参赛：', 'Previous competition: ') : t('回归赛场：', 'Return: ')}</strong>}
             {a.kind === 'thaw' && <span>{e.type === 'average' ? t('平均 ', 'Average ') : t('单次 ', 'Single ')}</span>}
             {e.event && <strong>{eventDisplayName(e.event, isZh)} </strong>}
@@ -159,8 +159,8 @@ export const GrandSlamBadges = memo(function GrandSlamBadges({ credits, rows, wc
           const name = eventDisplayName(row.eventId, isZh);
           const kind = row.isOnlyFirst ? 'gold' : 'slam';
           const detail = row.isOnlyFirst
-            ? t('世锦赛、洲际赛、国家赛冠军，并打破过世界纪录', 'World, continental and national champion, and a world record breaker')
-            : t('世锦赛、洲际赛、国家赛领奖台，并打破过世界纪录', 'World, continental and national podiums, and a world record breaker');
+            ? t('在同一项目上获得过世界、洲际和国家三级锦标赛冠军，并曾打破世界纪录', 'Won world, continental and national titles and set a world record in the same event')
+            : t('在同一项目上登过世界、洲际和国家三级锦标赛的领奖台，并曾打破世界纪录', 'Made the podium at world, continental and national championships and set a world record in the same event');
           return (
             <AchievementBadge key={row.eventId} kind={kind} event={row.eventId} name={name} description={detail}>
               <AppLink href={`/wca/grand-slam?event=${row.eventId}`} prefetch={false}>{t('查看大满贯榜', 'View Grand Slam leaderboard')}</AppLink>

@@ -108,7 +108,7 @@ const reasons: Record<string, Result> = {
     reason: text('29,400 个等距陪集，每个代表 663,552 个物理态；物理态完整分布由各档乘此权重得到。上限 13，不是任意三阶状态的整解分布。', 'There are 29,400 equal-distance cosets, each representing 663,552 physical states. Multiplying each bin by that weight gives the complete physical-state distribution. Maximum 13; the domain is restricted to DR.') },
   'fr-htr': { status: 'exact', scope: text('HTR 子群内到固定 UD 轴 FR 子群的距离；只用六面半转。', 'Distances within HTR to the fixed-UD FR subgroup, using the six face half turns.'), href: stats('fr-htr'),
     reason: text('3,456 个等距陪集，每个代表 192 个物理态，覆盖全部 663,552 个 HTR 态；上限 11。下载包含每个陪集的代表。', 'There are 3,456 equal-distance cosets of 192 physical states, covering all 663,552 HTR states. Maximum 11. Downloads contain one representative per coset.') },
-  mastermorphix: { status: 'model-incomplete', scope: text('真实可变形三阶金字塔。', 'The physical shape-changing Mastermorphix.'),
+  mastermorphix: { status: 'model-incomplete', scope: text('可变形的实体三阶魔粽。', 'The physical shape-changing Mastermorphix.'),
     reason: text('实体按三阶形变模型运动；现 PG 只有保形转动子群。该小群不能给出实体完整分布，实体空间也超过本轮预算。', 'The physical puzzle uses a 3×3 shape-mod mechanism. The current PG description covers only shape-preserving turns; its small group cannot certify the full puzzle, whose state space also exceeds this budget.') },
   masterpyramorphix: { status: 'model-incomplete', scope: text('当前 PG 切割模型与实体完整动作须分开。', 'The current PG cut model must be distinguished from a full physical mechanism.'),
     reason: text('现有 PG 群仅覆盖保形动作，仓库已将该家族排除于忠实完整模型；不能将小群直径当作实体上帝之数。', 'The PG group includes only shape-preserving moves, and the repository explicitly excludes this family as a faithful full model. Its diameter is not the physical puzzle’s God’s number.') },

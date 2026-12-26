@@ -1,4 +1,6 @@
 'use client';
+import { wikiHeadingRank, wikiSlug } from '@/lib/wiki-slug';
+import legacySlugs from './legacy-slugs.json';
 import PageBackLink from '@/components/PageBackLink';
 /**
  * /wiki — 魔方术语表 (collaborative).
@@ -58,12 +60,14 @@ function renderBodyLines(body: string) {
   });
 }
 
-function slugify(head: string) {
-  return head
-    .toLowerCase()
-    .replace(/[^a-z0-9一-龥]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60);
+// Shared links used the combined bilingual heading before the glossary review.
+// A live entry always takes precedence over a historical alias.
+const aliases = new Map(Object.entries(legacySlugs));
+function resolveWikiHash(hash: string) {
+  const raw = hash.replace(/^#/, '');
+  let id: string;
+  try { id = decodeURIComponent(raw); } catch { id = raw; }
+  return document.getElementById(id) ?? document.getElementById(aliases.get(id) ?? '');
 }
 
 /** 词条是否已迁到结构化双语(0079+):任一 en/zh 列非 null。 */
@@ -88,7 +92,7 @@ function renderHead(e: WikiTerm, both: boolean, single: 'zh' | 'en') {
   const zh = e.headZh?.trim();
   const icon = <Link2 size={12} className="wiki-entry-anchor-icon" aria-hidden="true" />;
   if (!en && !zh) return <>{e.head}{icon}</>;
-  if (both && en && zh) {
+  if (both && en && zh && en !== zh) {
     return (
       <span className="wiki-head-bi">
         <span className="wiki-head-seg">
@@ -113,7 +117,7 @@ function renderTermBody(e: WikiTerm, both: boolean, single: 'zh' | 'en') {
   const en = e.bodyEn?.trim();
   const zh = e.bodyZh?.trim();
   if (!en && !zh) return e.body ? renderBodyLines(e.body) : null;
-  if (both && en && zh) {
+  if (both && en && zh && en !== zh) {
     return (
       <>
         <div className="wiki-body-lang wiki-body-en">
@@ -210,9 +214,10 @@ export default function WikiPage() {
           e.head.toLowerCase().includes(q) ||
           e.body.toLowerCase().includes(q) ||
           e.additions.some(a => a.body.toLowerCase().includes(q))
-        ),
+        ).sort((a, b) => wikiHeadingRank(a, q) - wikiHeadingRank(b, q)),
       }))
-      .filter(s => s.entries.length > 0);
+      .filter(s => s.entries.length > 0)
+      .sort((a, b) => wikiHeadingRank(a.entries[0], q) - wikiHeadingRank(b.entries[0], q));
   }, [data, q]);
 
   const totalEntries = data?.sections.reduce((n, s) => n + s.entries.length, 0) ?? 0;
@@ -220,7 +225,7 @@ export default function WikiPage() {
 
   const indexGroups = useMemo(() => {
     function previewText(en: string | null, zh: string | null, fallback: string, separator: string) {
-      if (showBoth && en && zh) return en + separator + zh;
+      if (showBoth && en && zh && en !== zh) return en + separator + zh;
       return (singleLang === 'zh' ? zh || en : en || zh) || fallback;
     }
     return (data?.sections ?? []).filter(group => group.entries.length).map(group => ({
@@ -235,7 +240,7 @@ export default function WikiPage() {
   // 深链:URL hash 指向某个词条的 slug(如 #lsll-…,搜索跳转/分享链接/点标题都用它)。
   // 词条异步 fetch 后才渲染,故 deps:[data] —— 数据到位再定位;.wiki-entry 自带
   // scroll-margin-top:100px,block:'start' 留出顶部余量;落点闪 1.8s。
-  useHashHighlight({ highlightClass: 'hash-flash-target', block: 'start', linger: 1800, deps: [data] });
+  useHashHighlight({ resolve: resolveWikiHash, highlightClass: 'hash-flash-target', block: 'start', linger: 1800, deps: [data] });
 
   const onSaveTerm = async (id: number, v: TermInput) => {
     await updateTerm(id, v);
@@ -328,7 +333,7 @@ export default function WikiPage() {
               <h2 className="wiki-section-title">{sec.letter}</h2>
               <ul className="wiki-entries">
                 {sec.entries.map(e => {
-                  const slug = slugify(e.head) || `term-${e.id}`;
+                  const slug = wikiSlug(e.head) || `term-${e.id}`;
                   return (
                   <li key={e.id} id={slug} className="wiki-entry">
                     {editingTermId === e.id ? (

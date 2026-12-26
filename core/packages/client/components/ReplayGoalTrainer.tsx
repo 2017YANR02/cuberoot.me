@@ -94,10 +94,10 @@ export default function ReplayGoalTrainer({owner, set, caseId, session}: {owner:
       <p>{goal==='recognition'?t('记住原位。开始后，选择让顶层回到原位的调整。','Study this orientation. Start, then choose the adjustment that restores it.')
         : goal==='transition'?t('按打乱摆好起点。从上一段末尾连做，进入目标段时标记一次，完成后停止。','Set up the position and start from the previous stage. Mark entry to the target stage, then finish.')
         : goal==='routes'?t('从同一起点交替练原解和参考解，每轮记录正确情况和用时。','Alternate the recorded and reference routes from this position. Mark each result and time.')
-        : t('按打乱摆好固定局面。开始后连续完成公式，再标记结果。','Set up the fixed position. Start, execute the case continuously and mark the result.')}</p>
+        : t('按打乱摆好起始状态。开始后连续完成公式，再标记结果。','Set up the fixed position. Start, execute the algorithm without pausing and mark the result.')}</p>
       {stepping && line ? <Player puzzle="3x3" set="" setup={viewSetup} alg={line} sceneRot={reviewCamera(session.slot,set)}
         size={200} moveDurationMs={450} interactionMode="none" hideResetView onStepChange={setStep}/> :
-        <ReplayPracticeCube setup={viewSetup} slot={session.slot} set={set} size={160} alt={t('当前练习局面','Current practice position')}/>}
+        <ReplayPracticeCube setup={viewSetup} slot={session.slot} set={set} size={160} alt={t('当前练习的魔方状态','Current practice position')}/>}
       {goal!=='recognition' && line && !attempt && <div className="rr-actions"><button className="rr-action" type="button" aria-pressed={stepping}
         onClick={()=>{setStep(0);setStepping(!stepping);}}>{stepping?t('收起逐步跟练','Close walkthrough'):t('逐步跟练','Step through')}</button></div>}
       {goal!=='recognition' && <><details><MoreToggle as="summary">{t('起始打乱','Starting scramble')}</MoreToggle><code>{inViewerGrip(setup, session.slot) ?? setup}</code></details>
@@ -121,7 +121,7 @@ export default function ReplayGoalTrainer({owner, set, caseId, session}: {owner:
           }}>{t('进入目标段','Mark stage entry')}</button> : <button className="rr-action" type="button" onClick={()=>finish(true)}>{t('完成 正确','Finish correct')}</button>}
           <button className="rr-action" type="button" onClick={()=>finish(false)}>{t('记为失误','Mark missed')}</button></>}</div>
       <small>{t('手动计时','Manual timing')}&ensp;{t('本次已记','Attempts saved')} {completed}</small>
-    </> : <p role="status">{t('此公式缺少经确认的起始局面。','A verified starting position is unavailable for this case.')}</p>}
+    </> : <p role="status">{t('该情况缺少经确认的起始状态。','A verified starting position is unavailable for this case.')}</p>}
     <p role="status">{feedback}</p><div className="rr-actions"><button className="rr-action" type="button" onClick={()=>returnToTrainingReplay(session.id,session.returnPath)}>{t('回到本局复盘','Return to this solve')}</button></div>
   </section>;
 }

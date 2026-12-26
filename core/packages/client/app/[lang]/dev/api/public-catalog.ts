@@ -38,7 +38,7 @@ export const PUBLIC_TOPICS: { id: string; zh: string; en: string }[] = [
   { id: 'wca-persons', zh: 'WCA 选手与成绩', en: 'WCA competitors & results' },
   { id: 'wca-metrics', zh: '进阶统计与宿敌', en: 'Rankings & Nemesizer' },
   { id: 'competitions', zh: '比赛与非官方赛事', en: 'Competitions & Contests' },
-  { id: 'recon', zh: '复盘与个人最佳', en: 'Reconstructions & PBs' },
+  { id: 'recon', zh: '复盘与个人最好成绩', en: 'Reconstructions & PBs' },
   { id: 'reference', zh: '词典与官方译文', en: 'Glossary & translations' },
 ];
 
@@ -457,7 +457,7 @@ export const PUBLIC_ENDPOINTS: PublicEndpoint[] = [
     c: 'cdn',
     zh: '获取选手完整档案、成绩与比赛列表',
     en: 'Fetch full WCA competitor profile, results and competitions',
-    descZh: '一次返回选手基础资料、各项 PB 与三档排名、奖牌与纪录计数、历史全部成绩行及参赛比赛清单。数据源为每日同步的本地镜像库。',
+    descZh: '一次返回选手基础资料、各项个人纪录（PR）与三档排名、奖牌与纪录计数、历史全部成绩行及参赛比赛清单。数据源为每日同步的本地镜像库。',
     descEn: 'Returns a competitor’s profile, personal records, medals, records, complete results history and attended competitions from the daily WCA mirror.',
     params: [
       { name: 'wcaId', in: 'query', required: true, type: 'WCA ID', zh: '10 位 WCA ID（如 2009ZEMD01）', en: '10-character WCA ID (for example 2009ZEMD01)' },
@@ -673,10 +673,10 @@ export const PUBLIC_ENDPOINTS: PublicEndpoint[] = [
     m: 'GET',
     p: '/v1/wca/grand-slam',
     c: 'cdn',
-    zh: '冠军赛大满贯榜',
-    en: 'Championship Grand Slam standings',
-    descZh: '查询在世锦赛、洲锦赛及国家锦标赛均夺冠的大满贯选手记录，可按项目过滤。',
-    descEn: 'Lists competitors who have won World, Continental and National Championships, optionally filtered by event.',
+    zh: '大满贯榜',
+    en: 'Grand Slam leaderboard',
+    descZh: '查询在同一项目上曾打破世界纪录，并在世锦赛、所属洲际锦标赛和本国锦标赛均登台的选手。可按项目筛选。',
+    descEn: 'Lists cubers who have set a world record and made the podium at world, continental and national championships in the same event. Filter by event to narrow the results.',
     params: [
       { name: 'event', in: 'query', type: 'string', zh: '可选，按项目筛选（如 333）', en: 'Optional event ID filter (such as 333)' },
     ],
@@ -690,8 +690,8 @@ export const PUBLIC_ENDPOINTS: PublicEndpoint[] = [
     c: 'cdn',
     zh: '连续取得个人纪录（PR）场次榜',
     en: 'Longest PR streak leaderboard',
-    descZh: '统计连续在最多场 WCA 比赛中刷新个人纪录的选手榜单，支持国家筛选与分页。',
-    descEn: 'Ranks competitors by longest consecutive streak of competitions with at least one personal record.',
+    descZh: '按连续取得个人纪录的最多参赛场数排名，追平也计入。支持国家筛选与分页。',
+    descEn: 'Ranks cubers by the most consecutive competitions in which they set or tied at least one personal record.',
     params: [
       { name: 'country', in: 'query', type: 'string', zh: '可选，国家筛选', en: 'Optional country filter' },
       { name: 'page', in: 'query', type: 'integer', zh: '页码', en: 'Page number' },
@@ -1022,10 +1022,10 @@ export const PUBLIC_ENDPOINTS: PublicEndpoint[] = [
     m: 'GET',
     p: '/v1/pb/person/:wcaId',
     c: 'no-store',
-    zh: '按 WCA ID 读取公开个人最佳（PB）',
+    zh: '按 WCA ID 读取公开的个人最好成绩（PB）',
     en: 'Fetch public personal bests (PBs) by WCA ID',
-    descZh: '读取已公开 PB 名片的选手在各项目与统计窗口（单次、Ao5、Ao12、Ao100 等）下的个人最佳成绩。',
-    descEn: 'Returns public unofficial personal best records across events and average sizes for a WCA ID with a public PB profile.',
+    descZh: '读取已公开 PB 名片的选手在各项目与统计窗口（单次、Ao5、Ao12、Ao100 等）下的个人最好成绩。',
+    descEn: 'Returns the personal bests a cuber has shared on their PB profile, grouped by event and result type.',
     params: [
       { name: 'wcaId', in: 'path', required: true, type: 'WCA ID', zh: 'WCA ID', en: 'WCA ID' },
     ],
@@ -1037,8 +1037,8 @@ export const PUBLIC_ENDPOINTS: PublicEndpoint[] = [
     m: 'GET',
     p: '/v1/pb/leaderboard',
     c: 'no-store',
-    zh: '公开个人最佳（PB）排行榜',
-    en: 'Public personal bests (PB) leaderboard',
+    zh: '公开 PB 排行榜',
+    en: 'Public PB leaderboard',
     descZh: '按项目与统计窗口读取公开 PB 榜单，支持分页。',
     descEn: 'Returns the public PB leaderboard filtered by event and average window.',
     params: [

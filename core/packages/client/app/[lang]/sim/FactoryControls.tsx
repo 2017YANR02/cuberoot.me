@@ -219,7 +219,7 @@ export default function FactoryControls({ controls, holdPartial, onHoldChange, p
     adjuster: t('调节组件', 'Adjustment assembly'),
     corner: product.event === 'pyram' ? t('轴块', 'Axial piece')
       : product.event === 'skewb' ? t('轴角块', 'Fixed corner') : t('角块', 'Corner'),
-    edge: order === 6 ? t('内翼棱', 'Inner wing') : order > 4 ? t('中棱', 'Middle edge') : t('棱块', 'Edge'),
+    edge: order === 6 ? t('内翼棱', 'Inner wing') : order > 4 ? t('中棱', 'Midge') : t('棱块', 'Edge'),
     core: product.event === 'sq1' ? t('主轴', 'Spindle') : t('轴心', 'Core'),
     equator: t('中层块', 'Equator piece'),
     tip: t('尖角', 'Tip'),

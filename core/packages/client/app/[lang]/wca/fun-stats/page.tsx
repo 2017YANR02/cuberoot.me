@@ -433,7 +433,7 @@ function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
         { h: t('名次', 'Rank'), cell: r => r.rank },
         { h: t('选手', 'Cuber'), cell: personCell },
         { h: t('地区', 'Region'), cell: regionCell },
-        { h: t('个人最佳', 'Personal Record'), cell: r => formatWcaResult(r.value, event, kind), cls: 'fun-cell-strong' },
+        { h: t('个人纪录', 'Personal Record'), cell: r => formatWcaResult(r.value, event, kind), cls: 'fun-cell-strong' },
       ];
       break;
     case 'recordsPerson':

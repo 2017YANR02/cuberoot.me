@@ -23,6 +23,8 @@ export interface TimerTrainingSettings {
 }
 
 export const TIMER_TRAINING_COPY = {
+  // Includes pauses, rotations and leading U adjustments, so this is not pure recognition time.
+  beforeExecution: { zh: '起手前', en: 'Before execution' },
   targetPlaceholder: { zh: '留空关闭', en: 'Blank = off' },
   goalPlaceholder: { zh: '留空 / 0 关闭', en: 'Blank / 0 = off' },
   limitPlaceholder: { zh: '留空 = 无', en: 'blank = none' },

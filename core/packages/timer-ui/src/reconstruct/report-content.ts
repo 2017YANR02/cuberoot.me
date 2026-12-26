@@ -1,5 +1,6 @@
 /** Canonical report content for DOM and native renderers. Keep labels, ordering,
  * visibility and action payloads here; adapters only draw nodes and execute effects. */
+import { TIMER_TRAINING_COPY } from '@cuberoot/shared/timer/training-settings';
 import type { Solve } from '@cuberoot/shared/timer';
 import type { trainingRepetitionMetrics, trainingCaseStatistics } from './report-presentation';
 import { effectiveMs } from '@cuberoot/shared/timer/types';
@@ -84,7 +85,7 @@ export function reportTrainingSummary(solve: Solve,
       solve.penalty !== 'ok' && textNode('penalty', solve.penalty, 'rc-summary-pen'),
     ], 'rc-training-identity', 'row'),
     stages ? { id: 'training-stages', kind: 'table', className: 'sa-table',
-      columns: [textNode('observation', tr({ zh: '观察', en: 'Observation' })),
+      columns: [textNode('observation', tr(TIMER_TRAINING_COPY.beforeExecution)),
         textNode('execution', tr({ zh: '执行', en: 'Execution' })),
         textNode('turns', tr({ zh: '步数', en: 'Moves' })), textNode('tps', 'TPS')],
       rows: stages.map(stage => ({ id: stage.key, label: stage.label, cells: [
@@ -93,14 +94,14 @@ export function reportTrainingSummary(solve: Solve,
         textNode('turns', String(stage.turns)), textNode('tps', stage.tps?.toFixed(2) ?? '–'),
       ] })),
     } : { ...groupNode('training-times', [
-      metric('observation', tr({ zh: '观察', en: 'Observation' }), metrics.observationMs),
+      metric('observation', tr(TIMER_TRAINING_COPY.beforeExecution), metrics.observationMs),
       metric('execution', tr({ zh: '执行', en: 'Execution' }), metrics.executionMs),
       metric('total', tr({ zh: '总时间', en: 'Total' }), metrics.totalMs),
     ], 'rc-summary rc-training-times'), tag: 'dl' },
     statistics ? groupNode('case-statistics', [
       textNode('sample', tr({ zh: `同情况 同计时方式 此前最近 ${statistics.count} 次`, en: `Same case and timing mode ${statistics.count} previous attempts` }), 'rc-training-note'),
       { ...groupNode('case-means', [
-        metric('observation-mean', tr({ zh: '观察均值', en: 'Mean observation' }), statistics.observationMs),
+        metric('observation-mean', tr({ zh: '起手前均值', en: 'Mean time before execution' }), statistics.observationMs),
         metric('execution-mean', tr({ zh: '执行均值', en: 'Mean execution' }), statistics.executionMs),
         metric('execution-best', tr({ zh: '执行最佳', en: 'Best execution' }), statistics.bestExecutionMs),
       ], 'rc-summary rc-training-history'), tag: 'dl' },
@@ -120,7 +121,7 @@ export function reportStepTable(cols:Col[],sequences:Map<string,string[]>,_rotat
   const columns:ReportNode[]=[
     textNode('step',tr({zh:'用时',en:'Time'}),'sa-col-strong'),
     ...(hasSplit?[
-      textNode('recognition',tr({zh:'识别',en:'Recognition'})),
+      textNode('recognition',tr(TIMER_TRAINING_COPY.beforeExecution)),
       textNode('execution',tr({zh:'执行',en:'Execution'})),
     ]:[]),
     textNode('turns',tr({zh:'步数',en:'Turns'})),
@@ -272,7 +273,7 @@ export function resolveReportSlots(node:ReportNode,slots:Record<string,ReportNod
 }
 export function reportMeta(inspectionMs:number|null,_putDownMs:number|null,tr:ReconstructLocalize) {
   return inspectionMs!=null&&inspectionMs>=5
-    ?textNode('meta',`${tr({zh:'观察',en:'inspect'})} ${sec(inspectionMs)}s`,'reconstruct-stage-meta')
+    ?textNode('meta',`${tr({zh:'观察',en:'Inspection'})} ${sec(inspectionMs)}s`,'reconstruct-stage-meta')
     :null;
 }
 export function reportBld(solve:Solve,autoMemoMs:number|null,memo: {parity:boolean;cornerPairs:string;edgePairs:string;twistedCorners:string[];flippedEdges:string[]}|null,executionMs:number,canApply:boolean,tr:ReconstructLocalize):Record<string,ReportNode|null> {

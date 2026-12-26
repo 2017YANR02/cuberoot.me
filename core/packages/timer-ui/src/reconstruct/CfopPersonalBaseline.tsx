@@ -102,7 +102,7 @@ export default function CfopPersonalBaseline({ history, current, tr, renderTrain
           <MoreTogglePanel expanded={showSamples} id={samplePanelId}>
             <div className="cfop-layout">
               <p className="cfop-note">{tr({
-                zh: `从当前计时会话中选择你自己的近期复盘，最多 ${CFOP_BASELINE_LIMIT} 局。至少需要 ${CFOP_BASELINE_MIN} 局有效三阶 CFOP 记录。同类局面按相同分段口径比较。`,
+                zh: `从当前计时会话中选择你自己的近期复盘，最多 ${CFOP_BASELINE_LIMIT} 局。至少需要 ${CFOP_BASELINE_MIN} 局有效三阶 CFOP 记录。同类情况按相同分段口径比较。`,
                 en: `Choose up to ${CFOP_BASELINE_LIMIT} of your recent solves from this timer session. At least ${CFOP_BASELINE_MIN} valid 3×3 CFOP solves are needed. Matching positions use the same stage timing rules.`,
               })}</p>
               <div className="cfop-baseline-options" role="group" aria-label={tr({ zh: '近期复盘', en: 'Recent solves' })}>
@@ -167,10 +167,10 @@ export default function CfopPersonalBaseline({ history, current, tr, renderTrain
             en: `Too few samples. At least ${CFOP_BASELINE_MIN} valid solves are needed, with five earlier solves and three recent solves to compare.`,
           })}</p> : <>
             {!result.comparableGroups ? <p role="status">{tr({
-              zh: '同类局面的样本不足。每类至少需要 5 局基线记录和 3 局近期记录。',
+              zh: '同类情况的样本不足。每类至少需要 5 局基线记录和 3 局近期记录。',
               en: 'There are too few matching positions. Each group needs at least five baseline solves and three recent solves.',
             })}</p> : !result.priorities.length ? <p role="status">{tr({
-              zh: `比较了 ${result.comparableGroups} 类局面，没发现反复慢于个人基线的阶段。`,
+              zh: `比较了 ${result.comparableGroups} 类情况，没发现反复慢于个人基线的阶段。`,
               en: `Across ${result.comparableGroups} comparable groups, none repeatedly fell behind your personal baseline.`,
             })}</p> : <ol className="cfop-priorities">{result.priorities.slice(0, 3).map((priority, index) => {
               const focus = priority.signal === 'recognitionMs' ? 'recognition' : 'execution';
@@ -192,15 +192,15 @@ export default function CfopPersonalBaseline({ history, current, tr, renderTrain
                   <h4>{tr({ zh: '判断依据', en: 'What the solves show' })}</h4>
                   <CfopEvidence items={[
                     { label: tr({ zh: '以往中位数', en: 'Earlier median' }), value: time(priority.baselineMs),
-                      detail: tr({ zh: `${priority.baselineCount} 局同类局面`, en: `${priority.baselineCount} matching solves` }) },
+                      detail: tr({ zh: `${priority.baselineCount} 局同类情况`, en: `${priority.baselineCount} matching solves` }) },
                     { label: tr({ zh: '近期中位数', en: 'Recent median' }), value: time(priority.recentMs), highlighted: true,
-                      detail: tr({zh:`${priority.recentCount} 局同类局面`, en:`${priority.recentCount} matching solves`}) },
+                      detail: tr({zh:`${priority.recentCount} 局同类情况`, en:`${priority.recentCount} matching solves`}) },
                     { label: tr({ zh: '明显变慢', en: 'Clear slowdowns' }), value: tr({
                       zh: `${priority.slowerCount} / ${priority.recentCount} 局`, en: `${priority.slowerCount} / ${priority.recentCount} solves`,
                     }) },
                   ]}/>
                   <p className="cfop-note">{tr({
-                    zh: `只比较同类局面。中位数是用时排序后的中间值。比以往中位数多用至少 ${time(priority.thresholdMs)}，就算一次明显变慢。`,
+                    zh: `只比较同类情况。中位数是用时排序后的中间值。比以往中位数多用至少 ${time(priority.thresholdMs)}，就算一次明显变慢。`,
                     en: `Only matching positions are compared. The median is the middle value after sorting. A slowdown counts if it was at least ${time(priority.thresholdMs)} above your earlier median.`,
                   })}</p>
                 </section>

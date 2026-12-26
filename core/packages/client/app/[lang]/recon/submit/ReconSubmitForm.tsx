@@ -2965,13 +2965,13 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                     type="text"
                     list="recon-method-options"
                     value={editingMethod ? form.method || '' : reconMethod(form.method, isZh)}
-                    onFocus={() => setMethodUserTouched(true)}
-                    onChange={e => { setEditingMethod(true); setField('method', e.target.value); }}
+                    onFocus={() => { setMethodUserTouched(true); setEditingMethod(true); }}
+                    onChange={e => setField('method', e.target.value)}
                     onBlur={() => setEditingMethod(false)}
                   />
                   <datalist id="recon-method-options">
-                    {[...new Set([...(methodCubeHistory?.methods ?? []), ...METHODS].map(m => reconMethod(m, isZh)))]
-                      .map(m => <option key={m} value={m} />)}
+                    {[...new Set([...(methodCubeHistory?.methods ?? []), ...METHODS].map(m => reconMethod(m, false)))]
+                      .map(m => <option key={m} value={m} label={reconMethod(m, isZh)} />)}
                   </datalist>
                 </label>
                 <label className={`submit-field${reusedCls('cube')}`}>

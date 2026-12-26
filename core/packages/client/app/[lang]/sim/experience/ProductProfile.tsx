@@ -105,9 +105,9 @@ function Gan16Profile({ stock, inspect }: Props) {
         <h3>{t('原厂调校', 'Factory adjustments')}</h3>
         {travel && tension && magnet && <p>
           {t(`GES Pro+ 内圈调轴距，共 ${travel} 档。外圈调弹力，共 ${tension} 档。搭配 ${magnet} 种强度的角磁棒，可组合出 ${travel * tension * magnet} 种设置。`,
-            `GES Pro+ has ${travel} center travel settings on the inner ring and ${tension} compression settings on the outer ring. With ${magnet} corner magnet strengths, that gives ${travel * tension * magnet} combinations.`)}
+            `GES Pro+ has ${travel} center travel settings on the inner ring and ${tension} tension settings on the outer ring. With ${magnet} corner magnet strengths, that gives ${travel * tension * magnet} combinations.`)}
         </p>}
-        <p className={styles.note}>{t('轴距、弹力和润滑都会影响实际归位角。', 'Travel, compression and lubrication affect the actual alignment angle.')}</p>
+        <p className={styles.note}>{t('轴距、弹力和润滑都会影响实际归位角。', 'Travel, tension and lubrication affect the actual alignment angle.')}</p>
       </section>
       <Finish surface={surface}/>
     </div>
@@ -150,7 +150,7 @@ function RetailProfile({ stock, inspect, spec }: Props & { spec: BoxSpec }) {
   const surface = edition.surface ?? product.surface;
   const c = hardware.controls;
   const settings: [string, number | undefined][] = [
-    [t('轴距', 'Travel'), c.travel], [t('弹力', 'Compression'), c.tension], [t('磁力', 'Magnets'), c.magnet],
+    [t('轴距', 'Travel'), c.travel], [t('弹力', 'Tension'), c.tension], [t('磁力', 'Magnets'), c.magnet],
     [t('棱磁', 'Edge magnets'), c.edge], [tuningLabels(t, stock.selected).cap, c.cap],
   ];
   const alignment = edition.alignment ?? product.alignment;

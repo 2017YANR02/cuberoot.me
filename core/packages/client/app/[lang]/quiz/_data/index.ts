@@ -42,7 +42,7 @@ export const CATEGORIES: QuizCategory[] = [
     id: 'rules', Icon: Scale,
     name: { zh: '规则与判罚', en: 'Rules & penalties' },
     blurb: {
-      easy: { zh: '观察 15 秒、+2、DNF —— 上赛场前该知道的那些', en: 'Inspection, +2, DNF — what to know before your first competition' },
+      easy: { zh: '首次参赛前要了解的观察、+2 和 DNF', en: 'Inspection, +2, DNF — what to know before your first competition' },
       hard: { zh: '打乱要求几步起、时限怎么算、逐帧录像什么时候能当证据', en: "Scramble depth requirements, time limits, and when video evidence may be slowed down" },
     },
   },
@@ -74,8 +74,8 @@ export const CATEGORIES: QuizCategory[] = [
     id: 'methods', Icon: Route,
     name: { zh: '解法与公式', en: 'Methods & algorithms' },
     blurb: {
-      easy: { zh: 'CFOP、Roux、ZZ、盲拧,各自怎么走', en: 'CFOP, Roux, ZZ and blindfolded methods' },
-      hard: { zh: 'ZBLL 493、COLL 42,Roux 分步命名,3-style 与 NISS', en: "ZBLL's 493 and COLL's 42, Roux step names, 3-style and NISS" },
+      easy: { zh: 'CFOP、桥式、ZZ 和盲拧解法', en: 'CFOP, Roux, ZZ and blindfolded methods' },
+      hard: { zh: 'ZBLL 的 493 种情况、COLL 的 42 种情况、桥式步骤、3-style 与 NISS', en: "ZBLL's 493 and COLL's 42, Roux step names, 3-style and NISS" },
     },
   },
   {

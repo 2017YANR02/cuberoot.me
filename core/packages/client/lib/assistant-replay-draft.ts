@@ -45,7 +45,7 @@ export function formatReplayAssistantDraft(summary: ReconstructAssistantSummary,
         const entry = time(value.recognitionMs) ?? '—', execution = time(value.executionMs) ?? '—';
         const label = t(period === 'before' ? {zh:'练前',en:'Before practice'} : {zh:'练后',en:'After practice'});
         return label + t({zh:`命中 ${value.count} 局，起手前中位数 ${entry} 秒，执行中位数 ${execution} 秒`,
-          en:`, ${value.count} matching solves, median entry ${entry} s, median execution ${execution} s`})
+          en:`, ${value.count} matching solves, median time before execution ${entry} s, median execution ${execution} s`})
           + (value.count < MIN_TRANSFER_SOLVES ? t({zh:'（样本不足）',en:' (limited sample)'}) : '');
       })].filter(Boolean).join(' ') : t({zh:`练后整局，${row.name}（${row.role==='recorded'?'专项':'复测'}），${row.signal==='recognitionMs'?'起手前':'执行'}，${row.count} 局`,
       en:`Full solves after practice, ${row.name} (${row.role}), ${row.signal==='recognitionMs'?'before execution':'execution'}, ${row.count} solves`})
@@ -53,7 +53,7 @@ export function formatReplayAssistantDraft(summary: ReconstructAssistantSummary,
       +(row.opportunities!=null ? ' '+t({zh:'出现机会',en:'opportunities'})+' '+row.opportunities : '')),
     ...(stage.transfer ?? []).flatMap(row=>row.previousRounds?.slice(-1).map(({comparison:c})=>
       row.name+' '+t({zh:`上一轮练后命中 ${c.after.count} 局，起手前中位数 ${time(c.after.recognitionMs) ?? '—'} 秒，执行中位数 ${time(c.after.executionMs) ?? '—'} 秒`,
-        en:`Previous round: ${c.after.count} matching solves, median entry ${time(c.after.recognitionMs) ?? '—'} s, median execution ${time(c.after.executionMs) ?? '—'} s`})
+        en:`Previous round: ${c.after.count} matching solves, median time before execution ${time(c.after.recognitionMs) ?? '—'} s, median execution ${time(c.after.executionMs) ?? '—'} s`})
       +(Math.min(c.before.count,c.after.count)<MIN_TRANSFER_SOLVES?t({zh:'（样本不足）',en:' (limited sample)'}):'')) ?? []),
     ...(stage.transfer ?? []).flatMap(row=>(row.goals ?? []).map(g=>{
       const goal=t({zh:{recognition:'识别',execution:'执行',transition:'衔接',routes:'路线对比'}[g.goal],en:g.goal});

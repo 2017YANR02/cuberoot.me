@@ -278,7 +278,7 @@ ORDER BY competition.start_date`,
     'Ongoing streaks (never broken) are included — `lastCompetition` left blank.',
   ],
   related: [
-    { id: 'longest_streak_of_personal_records', titleZh: '连续破 PR 比赛', titleEn: 'Streak with PR each comp', hintZh: '从"全勤"换到"刷成绩"', hintEn: 'Attendance → performance streak'
+    { id: 'longest_streak_of_personal_records', titleZh: '连续取得 PR', titleEn: 'PR streaks', hintZh: '从"全勤"换到"刷成绩"', hintEn: 'Attendance → performance streak'
     },
     { id: 'longest_streak_of_podiums', titleZh: '连续登台', titleEn: 'Streak of podiums', hintZh: '另一种"连胜"', hintEn: 'A different kind of streak'
     },
@@ -293,29 +293,29 @@ ORDER BY competition.start_date`,
 const longest_streak_of_personal_records: AboutEntry = {
   id: 'longest_streak_of_personal_records',
   titleZh: '连续取得个人纪录的最多参赛场数',
-  titleEn: 'Longest streak of comps with a PR',
+  titleEn: 'Longest PR streaks',
   badgeZh: '选手',
   badgeEn: 'Person',
   introZh: [
-    '一个选手按时间参加比赛,**只要某场比赛刷了至少一个 PR**(任意项目的 single 或 average),streak 就 +1;一场没刷,清零。',
-    '它衡量的是"持续进步"的硬度 —— 上榜不需要某一项目特别强,但你得在每场比赛里都从某个项目里榨出新 PR。',
+    '按参赛顺序统计。只要在一场比赛里**创造或追平至少一项个人纪录（PR）**，连续场次就增加一场。任意项目的单次或平均都算。',
+    '同一场比赛取得多项 PR 也只算一场。如果某场比赛没有取得或追平任何 PR，连续场次归零。榜单比较每名选手最长的连续场次。',
   ],
   introEn: [
-    'Walk a cuber\'s comps in order — **as long as a comp produces at least one PR** (any event\'s single or average), the streak ticks up; one comp without a PR resets it.',
-    'A "sustained improvement" metric — you don\'t need to be top in any event, but you need to extract a fresh PR from somewhere at every comp.',
+    'A competition counts toward a streak when a cuber **sets or ties at least one personal record (PR)**. A single or an average in any event counts.',
+    'Multiple PRs at one competition count only once. A competition with no new or tied PR ends the streak. The leaderboard shows each cuber’s longest streak.',
   ],
   stats: [
-    { value: 'single + avg', labelZh: 'PR 类型', labelEn: 'PR types', hintZh: '两者任一刷新即 +1', hintEn: 'Either resets +1'
+    { value: 'single / avg', labelZh: 'PR 类型', labelEn: 'PR types', hintZh: '单次或平均任一达标就算一场', hintEn: 'A single or an average qualifies'
     },
-    { value: 'Top 100', labelZh: '榜单深度', labelEn: 'Leaderboard depth', hintZh: '按连胜降序', hintEn: 'Sorted by streak desc'
+    { value: '100', labelZh: '默认每页人数', labelEn: 'Default page size', hintZh: '按最长连续场次降序排列', hintEn: 'Longest streaks first'
     },
     { value: { zh: '≤ 历史最佳', en: '≤ previous best' }, labelZh: '刷 PR 判定', labelEn: 'PR check', hintZh: '`val <= pb` 平 PR 也算', hintEn: '`val <= pb` — ties count' },
   ],
   sourceZh: [
-    '`results` 全表 join `persons` / `competitions` / `round_types`,按 `start_date, round_type.rank` 升序。每行带 `event_id`、`best`(single)、`average`。无论几轮,只要轮内的 best/average 刷新该项目 PB,这一比赛即算"有 PR"。',
+    '按比赛开始日期、比赛 ID 和轮次顺序读取各项目的单次（`best`）和平均（`average`）成绩，在每个项目中分别与选手此前的个人纪录比较。',
   ],
   sourceEn: [
-    'Full `results` joined to `persons` / `competitions` / `round_types`, sorted by `start_date, round_type.rank`. Each row has `event_id`, `best` (single), `average`. Any round breaking the per-event PB counts the whole comp as "had a PR".',
+    'Read each competitor’s results in order of competition start date, competition ID and round. Compare singles (`best`) and averages (`average`) separately with their previous PRs in that event.',
   ],
   sourceCode: {
     lang: 'sql',
@@ -335,34 +335,34 @@ ORDER BY competition.start_date, round_type.rank`,
       bodyEn: 'Outer bucket: `person_link`. Inner bucket: gather all event-rounds at one comp into a single "comp snapshot".'
     },
     {
-      titleZh: '维护 per-event PB',
-      titleEn: 'Track per-event PB',
-      bodyZh: '`pbsByEvent` 存每个项目的 single PB 和 average PB(都从 Infinity 起);遍历比赛快照内所有结果。',
-      bodyEn: '`pbsByEvent` holds single-PB and average-PB per event (both start at Infinity); iterate every result in the snapshot.'
+      titleZh: '跟踪各项目的个人纪录',
+      titleEn: 'Track PRs by event',
+      bodyZh: '逐轮更新每名选手在每个项目的单次和平均个人纪录。首次取得的有效成绩也算 PR。',
+      bodyEn: 'Update single and average PRs separately after each round. The first valid result in each category counts as a PR.'
     },
     {
-      titleZh: '判定"有 PR 的比赛"',
-      titleEn: 'Decide "comp had a PR"',
-      bodyZh: '任一项目任一类型 `val > 0 && val <= pb` 即触发刷新 + 标 `competitionWithPb = true`。注意 `<=`,平 PR 也算。',
-      bodyEn: 'Any event × type where `val > 0 && val <= pb` fires the refresh and flips `competitionWithPb`. `<=` means ties count.'
+      titleZh: '判断本场是否取得个人纪录',
+      titleEn: 'Check whether the competition counts',
+      bodyZh: '只要一项成绩满足 `val > 0 && val <= pb`，本场就计入连续场次。',
+      bodyEn: 'One result satisfying `val > 0 && val <= pb` is enough for the competition to count.'
     },
     {
-      titleZh: 'streak 推进 / 重置',
-      titleEn: 'Advance / reset',
-      bodyZh: '有 PR → `count += 1`,刷新 longest;无 PR → 关闭 current,下一比赛重新开 streak。',
-      bodyEn: 'PR found → `count += 1`, refresh longest; no PR → close current, open fresh on next comp.',
+      titleZh: '更新最长连续场次',
+      titleEn: 'Update the longest streak',
+      bodyZh: '取得或追平个人纪录时，当前连续场次加一，并更新最长连续场次。否则当前连续场次归零。',
+      bodyEn: 'A new or tied PR extends the streak by one. A competition without a PR resets the count to zero. Keep the longest streak reached along the way.',
       highlight: true
     },
   ],
   edgesZh: [
-    '平 PR 算,因为 `<=`;严格意义上"刷新"的口径要 `<` —— 这里宽松。',
-    '只要该比赛**任一项目任一指标** PR,整场算 PR 比赛;打 6 项 PR 跟打 1 项 PR 计数相同。',
-    '`best = -1` / `0`(DNF / 未提交)不会触发 PR,因为 `val > 0` 守门。',
+    '追平与刷新都算，所以比较时使用 `<=`。',
+    '在同一场比赛中，取得一项或多项 PR 都只计一场。',
+    'DNF、DNS 和未尝试的成绩不会计入 PR。',
   ],
   edgesEn: [
-    'Ties count (we use `<=`); strict-improvement would need `<` — looser here.',
-    '**Any event × any type** PR makes the whole comp a "PR comp"; 6-event PRs and 1-event PRs score the same.',
-    '`best = -1` / `0` (DNF / not attempted) cannot trigger a PR — `val > 0` gate.',
+    'The comparison uses `<=` so a tie counts as well as an improvement.',
+    'One PR and six PRs at a single competition both add one to the streak.',
+    'DNFs, DNSs and missing results cannot count as PRs.',
   ],
   related: [
     { id: 'longest_streak_of_podiums', titleZh: '连续登台', titleEn: 'Streak of podiums', hintZh: '相同形态,换成"领奖台"判定', hintEn: 'Same shape, swap PR for podium'
@@ -371,7 +371,7 @@ ORDER BY competition.start_date, round_type.rank`,
     },
     { id: 'longest_time_to_sub_10', titleZh: '最长 sub-10 时长', titleEn: 'Longest time to sub-10', hintZh: '另一面 —— "进步慢"的故事', hintEn: 'Flip side — slow-improvement story'
     },
-    { id: 'longest_streak_of_personal_records', toStat: true, titleZh: '查看实时连胜榜', titleEn: 'Jump to live streaks', hintZh: '具体选手 + 起止比赛', hintEn: 'Cubers + start/end comps'
+    { id: 'longest_streak_of_personal_records', toStat: true, titleZh: '查看连续 PR 榜', titleEn: 'View PR streaks', hintZh: '选手与起止比赛', hintEn: 'Cubers and the first and last competitions in each streak'
     },
   ]
 };
@@ -456,7 +456,7 @@ ORDER BY competition.start_date, round_type.rank`,
     'Finals only — winning a semi but bombing the final = "no podium" for that comp.',
   ],
   related: [
-    { id: 'longest_streak_of_personal_records', titleZh: '连续破 PR', titleEn: 'Streak with PR each comp', hintZh: '同形态,换成"刷 PR"判定', hintEn: 'Same shape, swap podium for PR'
+    { id: 'longest_streak_of_personal_records', titleZh: '连续取得 PR', titleEn: 'PR streaks', hintZh: '同形态,换成"刷 PR"判定', hintEn: 'Same shape, swap podium for PR'
     },
     { id: 'longest_streak_of_competitions_in_own_country', titleZh: '本国连续参赛', titleEn: 'Streak in own country', hintZh: '"全勤"型 streak', hintEn: 'Attendance-style streak'
     },
@@ -548,7 +548,7 @@ ORDER BY years DESC LIMIT 100`,
     'First sub-10 is by **comp date**, not exact round time; slow-then-fast same day → that comp\'s `start_date`.',
   ],
   related: [
-    { id: 'longest_streak_of_personal_records', titleZh: '连续破 PR', titleEn: 'Streak with PR each comp', hintZh: '持续进步 vs 单点突破', hintEn: 'Sustained improvement vs single milestone'
+    { id: 'longest_streak_of_personal_records', titleZh: '连续取得 PR', titleEn: 'PR streaks', hintZh: '持续进步 vs 单点突破', hintEn: 'Sustained improvement vs single milestone'
     },
     { id: 'shortest_time_to_get_all_singles', titleZh: '最快全项目 single', titleEn: 'Fastest to all singles', hintZh: '反方向 —— "最快"达成', hintEn: 'Opposite direction — "fastest" to'
     },

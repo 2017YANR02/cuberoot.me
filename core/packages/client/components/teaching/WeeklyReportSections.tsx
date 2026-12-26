@@ -1,5 +1,6 @@
 'use client';
 
+import { SITE_DIRECTORY_TEXTS } from '@cuberoot/shared/site-directory';
 import MoreToggle from '@/components/MoreToggle';
 import type {
   TeachingWeeklyReportAggregate,
@@ -23,7 +24,7 @@ export function teachingVisibilityLabel(visibility: TeachingWeeklyReportVisibili
 function trainingSourceLabel(source: TrainingEvidenceSource, t: ReturnType<typeof useT>): string {
   const labels: Record<TrainingEvidenceSource, [string, string]> = {
     timer: ['计时器', 'Timer'],
-    predict: ['预判训练', 'Prediction trainer'],
+    predict: [SITE_DIRECTORY_TEXTS.predict.zh, SITE_DIRECTORY_TEXTS.predict.en],
     'alg-trainer': ['公式训练', 'Algorithm trainer'],
   };
   return t(labels[source][0], labels[source][1]);

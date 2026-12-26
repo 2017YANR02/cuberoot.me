@@ -4,30 +4,30 @@ import type { AboutEntry } from '../types';
 // ──── grand-slam ───────────────────────────────────────────────────────────
 const grand_slam: AboutEntry = {
   id: 'grand-slam',
-  titleZh: '大满贯 — 同一项目集齐三冠 + WR',
-  titleEn: 'Grand Slam — three-tier podium plus a WR in one event',
+  titleZh: '大满贯的达成条件',
+  titleEn: 'How to earn a Grand Slam',
   badgeZh: '选手',
   badgeEn: 'Person',
   introZh: [
-    '一个 `(选手, 项目)` 算「大满贯」需要四件事同时成立:在该项目登上**世界锦标赛**(WC)的决赛领奖台、**所在大洲冠军赛**的决赛领奖台、**所在国家锦标赛**的决赛领奖台,并且在职业生涯**至少一次**刷新过该项目的 single 或 average WR。',
-    '门槛高度叠加 — 既要常年保持世界顶级,又要在主场国和大洲都拿到名次,还得有那么一刻是地球最快。`onlyFirst=1` 进一步只留三个领奖台都是金牌(pos=1)的人,这是「金牌大满贯」。',
+    '在同一个项目上登过**世锦赛**、**所属洲际锦标赛**和**本国锦标赛**的领奖台，并打破过该项目的单次或平均世界纪录，就达成了大满贯。',
+    '在此基础上，三个级别的锦标赛都夺过冠，就达成了**金牌大满贯**。可用 `onlyFirst=1` 筛选。',
   ],
   introEn: [
-    'A `(person, event)` qualifies as a "Grand Slam" when **four** things hold at once: a final-round podium at a **World Championship** (WC), a final-round podium at the person\'s **Continental Championship**, a final-round podium at their **National Championship**, and **at least one** WR (single or average) at some point in their career in that event.',
-    'The bar stacks — sustained world-top form plus winning at home and on the continent, with a moment of literally being fastest on Earth. The `onlyFirst=1` toggle further restricts to people whose three podiums were all gold (pos=1) — the "all-gold" slam.',
+    'To earn a Grand Slam in an event, a cuber must set a world record (single or average) and make the podium at **Worlds**, **their continental championship** and **their national championship** in that event.',
+    'Winning all three titles as well earns a **Gold Medal Grand Slam**. Use `onlyFirst=1` to show only those results.',
   ],
   stats: [
-    { value: '3 + 1', labelZh: '台阶', labelEn: 'Tiers', hintZh: 'WC + 大洲 + 国锦 领奖台,外加任一 WR', hintEn: 'WC + continental + national podium, plus any WR'
+    { value: '3 + 1', labelZh: '达成条件', labelEn: 'Requirements', hintZh: '三个级别的锦标赛都登台，另有一项世界纪录', hintEn: 'Podiums at all three levels and a world record'
     },
     { value: '17', labelZh: '覆盖项目', labelEn: 'Events covered', hintZh: '当前 17 个官方项目逐个独立计算', hintEn: 'Computed independently per active event'
     },
-    { value: 'pos ≤ 3', labelZh: '领奖台口径', labelEn: 'Podium criterion', hintZh: '只看 finals(round_type c/f)', hintEn: 'Finals only — `round_type_id` in c/f'
+    { value: 'place ≤ 3', labelZh: '领奖台口径', labelEn: 'Podium criterion', hintZh: '决赛合资格选手中的前三名', hintEn: 'Top three among eligible finalists'
     },
-    { value: '1 d', labelZh: 'API 缓存', labelEn: 'API cache', hintZh: '/v1/wca/grand-slam 走 24h Cache-Control', hintEn: '/v1/wca/grand-slam served with 24h Cache-Control'
+    { value: '1 d', labelZh: '共享缓存', labelEn: 'Shared cache', hintZh: '共享缓存 24 小时，浏览器缓存 5 分钟', hintEn: '24 hours in shared caches and 5 minutes in browsers'
     },
   ],
   sourceZh: [
-    'CI 端读 WCA dump 的 `results` + `championships` + `eligible_country_iso2s_for_championship`,本地折叠成 `wca_grand_slam` 一行 = `(wca_id, event_id)`。冠军赛分三类:`world` / `_continent` 前缀 / 国家 iso2;`greater_china` 等多国共享冠军赛走 eligibility 表反查。运行时只读 PG。',
+    'CI 端读 WCA dump 的 `results` + `championships` + `eligible_country_iso2s_for_championship`,本地折叠成 `wca_grand_slam` 一行 = `(wca_id, event_id)`。锦标赛分三类:`world` / `_continent` 前缀 / 国家 iso2;`greater_china` 等覆盖多个地区的锦标赛走 eligibility 表反查。运行时只读 PG。',
   ],
   sourceEn: [
     'CI reads `results` + `championships` + `eligible_country_iso2s_for_championship` from the WCA dump, then folds them into `wca_grand_slam` keyed by `(wca_id, event_id)`. Championships split three ways: `world`, leading-underscore continent codes, and ISO2 country codes; multi-country championships (e.g. `greater_china`) resolve via the eligibility table. The server only reads PG.',
@@ -47,31 +47,31 @@ ORDER BY gs.best_value NULLS LAST;`,
   },
   steps: [
     {
-      titleZh: '挑出决赛领奖台行',
-      titleEn: 'Filter to final-round podium rows',
-      bodyZh: '只看 `round_type_id ∈ {c, f}` 且 `pos BETWEEN 1 AND 3` 的 `results` 行。预赛 / 半决无效 — 必须是 finals。',
-      bodyEn: 'Keep `results` rows where `round_type_id ∈ {c, f}` and `pos BETWEEN 1 AND 3`. Heats / semis don\'t count — must be finals.'
+      titleZh: '选取有效决赛成绩',
+      titleEn: 'Find valid results in finals',
+      bodyZh: '取 `round_type_id ∈ {c, f}` 且 `best > 0` 的成绩，并按比赛和项目归组。',
+      bodyEn: 'Group final-round results (`round_type_id ∈ {c, f}`) by competition and event. A finalist needs at least one valid single (`best > 0`).'
     },
     {
-      titleZh: '按 comp 分到三档',
-      titleEn: 'Route each podium to one of three tiers',
-      bodyZh: '`compId ∈ worldChampComps` → WC 档;`continentalChampComps.get(compId) === person 的大洲` → 大洲档;`nationalChampComps.get(compId) === person 国籍`(或 `multiCountryNatComps` 包含)→ 国锦档。同档多次留 `pos` 最小那次。',
-      bodyEn: '`compId ∈ worldChampComps` → WC tier; `continentalChampComps.get(compId) === person\'s continent` → continental tier; `nationalChampComps.get(compId) === person\'s country` (or the multi-country set contains it) → national tier. If the person podiums multiple times in the same tier, keep the row with the smallest `pos`.'
+      titleZh: '按锦标赛资格计算名次',
+      titleEn: 'Rank eligible finalists at each level',
+      bodyZh: '在每个锦标赛级别，统计合资格选手中决赛名次 `pos` 严格优于本人的人数，加一得到 `place`。前三名登台。同一级别多次登台取最好名次，名次相同取最早的比赛。',
+      bodyEn: 'At each level, count eligible finalists with a better `pos` and add one to get `place`. The top three make the podium. Keep the best place at each level, taking the earliest competition in a tie.'
     },
     {
-      titleZh: '独立扫一遍 WR',
-      titleEn: 'Separately sweep for WR',
+      titleZh: '查找世界纪录',
+      titleEn: 'Check for a world record',
       bodyZh: '同一 `(person, event)` 任意一行的 `regional_single_record = "WR"` 或 `regional_average_record = "WR"` 即标 `has_wr = TRUE`。不限轮次 / 比赛类型 — 一次 WR 终生有效。',
       bodyEn: 'Any row for the same `(person, event)` with `regional_single_record = "WR"` or `regional_average_record = "WR"` flips `has_wr = TRUE`. No round or comp-type restriction — one WR is enough, forever.'
     },
     {
-      titleZh: '四交集 → 大满贯',
-      titleEn: 'Four-way intersection → Grand Slam',
+      titleZh: '核对大满贯条件',
+      titleEn: 'Check all four requirements',
       bodyZh: '一行进 `wca_grand_slam` 必须 `worldChampPos / contChampPos / natChampPos` 全部非空,**并且** `hasWrSingle || hasWrAvg`。`is_only_first = (worldChampPos = 1 AND contChampPos = 1 AND natChampPos = 1)`。',
       bodyEn: 'A row lands in `wca_grand_slam` only if `worldChampPos / contChampPos / natChampPos` are all non-null **and** `hasWrSingle || hasWrAvg`. Then `is_only_first = (worldChampPos = 1 AND contChampPos = 1 AND natChampPos = 1)`.'
     },
     {
-      titleZh: '请求时 join 出 enriched 行',
+      titleZh: '查询时补齐选手和比赛信息',
       titleEn: 'Enrich at request time',
       bodyZh: '`/v1/wca/grand-slam?event=&onlyFirst=` 从 `wca_grand_slam` 按 `event_id` + 可选 `is_only_first` / `has_wr` 过滤,join `wca_persons` / `wca_competitions` / `wca_countries` 补齐姓名 / 比赛名 / iso2,按 `best_value` 升序最多返回 5000 行。',
       bodyEn: '`/v1/wca/grand-slam?event=&onlyFirst=` filters `wca_grand_slam` by `event_id` plus optional `is_only_first` / `has_wr`, joins `wca_persons` / `wca_competitions` / `wca_countries` for names + iso2, and returns up to 5000 rows sorted by `best_value`.',
@@ -79,16 +79,16 @@ ORDER BY gs.best_value NULLS LAST;`,
     },
   ],
   edgesZh: [
-    '大洲冠军赛归属看选手**当前**国籍对应的大洲(`persons.country_id` → `countries.continent_id`),不是比赛举办地。换国籍的选手可能"重新具备资格"。',
-    '"领奖台" 严格按 `pos` 取(WCA 官方裁定),不重算成绩 — 即使有人 DNF average 但 `pos = 3` 也算上。',
-    '`greater_china` 等多国共享冠军赛通过 `eligible_country_iso2s_for_championship` 反查;台湾 / 香港 / 澳门选手在 China Championship 上的领奖台计入国锦档。',
-    '`onlyFirst` 不要求三场是同一年 — 只要三场都拿过金牌即可,时间跨度不限。',
+    '选手的参赛资格按**当时代表的国家或地区**（`results.country_id`）判断。之后变更代表地区不会改写已有成绩的资格。',
+    '例如，一名选手在决赛中排第四，但排在前面的选手中只有两人具备该洲锦标赛的资格，这名选手仍可获得该洲锦标赛第三名。',
+    '一场比赛可以同时是多个级别的锦标赛。`greater_china` 等覆盖多个地区的锦标赛按 `eligible_country_iso2s_for_championship` 确定资格。',
+    '金牌大满贯允许在不同年份取得三个级别的冠军。',
   ],
   edgesEn: [
-    'Continental tier is decided by the person\'s **current** nationality → continent (`persons.country_id` → `countries.continent_id`), not by where the comp was held. People who changed citizenship may "re-qualify".',
-    'Podium uses raw `pos` (WCA official placement); we don\'t recompute from values. A DNF\'d average with `pos = 3` still counts.',
-    'Multi-country championships (e.g. `greater_china`) resolve via `eligible_country_iso2s_for_championship`; podiums by TW / HK / MO competitors at China Championship credit their national tier.',
-    '`onlyFirst` does not require the three golds to be in the same year — across a career is fine.',
+    'Eligibility depends on the country or region the competitor represented **at the time** (`results.country_id`). Later changes do not affect past eligibility.',
+    'For example, an eligible finalist who places fourth overall can still take third at a continental championship if only two of the top three qualify for that championship.',
+    'One competition can count at several levels. Championships covering multiple regions, such as `greater_china`, use `eligible_country_iso2s_for_championship` to determine eligibility.',
+    'A Gold Medal Grand Slam can include titles from different years.',
   ],
   related: [
     { id: 'sum-of-ranks', titleZh: '全项目排名', titleEn: 'Sum of Ranks', hintZh: '另一个"全能选手"指标 — 把世界排名相加', hintEn: 'Another all-rounder lens — sum of world ranks instead of podiums'
@@ -226,13 +226,13 @@ const cohort_ranks: AboutEntry = {
     },
     { value: '2003+', labelZh: 'cohort 范围', labelEn: 'Cohort range', hintZh: 'WCA 复办年起,1982 唯一一场不纳入 cohort 分组', hintEn: 'From the WCA-revival year; the lone 1982 comp is not a cohort here'
     },
-    { value: { zh: '生涯累积', en: 'Career best' }, labelZh: '排名口径', labelEn: 'Ranking metric', hintZh: '取每人到今天为止的 PB,不是某一年内的最佳', hintEn: 'Lifetime PB to date — not best-within-year'
+    { value: { zh: '个人纪录', en: 'Personal record' }, labelZh: '排名口径', labelEn: 'Ranking metric', hintZh: '按截至目前的个人纪录排名', hintEn: 'Ranked by current PR'
     },
     { value: 'wr / cr', labelZh: '两列预排好', labelEn: 'Two ranks stored', hintZh: 'world_rank / country_rank 都预计算,按 country 切换无需重排', hintEn: 'world_rank + country_rank precomputed — country toggle = re-pick column'
     },
   ],
   sourceZh: [
-    'CI 端先扫一次 `results JOIN competitions` 算每人 `first_comp_date`,再在主循环里按 cohort 分组对生涯累积 PB 排序,`assignRanks()` 同分并列同名次,落到 `wca_cohort_ranks(cohort_year, event_id, is_avg, wca_id, value, country_id, world_rank, country_rank)`。',
+    'CI 端先扫一次 `results JOIN competitions` 算每人 `first_comp_date`,再在主循环里按 cohort 分组对个人纪录 排序,`assignRanks()` 同分并列同名次,落到 `wca_cohort_ranks(cohort_year, event_id, is_avg, wca_id, value, country_id, world_rank, country_rank)`。',
   ],
   sourceEn: [
     'CI first scans `results JOIN competitions` to derive each person\'s `first_comp_date`. In the main event loop, lifetime-best per person gets bucketed by cohort and sorted; `assignRanks()` handles ties (equal value → equal rank). Result lands in `wca_cohort_ranks(cohort_year, event_id, is_avg, wca_id, value, country_id, world_rank, country_rank)`.',
@@ -259,10 +259,10 @@ LIMIT ? OFFSET ?;`,
       bodyEn: '`SELECT r.person_id, r.competition_id, c.start_date FROM results r JOIN competitions c ORDER BY c.start_date, r.competition_id`, then keep the first row per person → `firstComp.get(pid).year` is the cohort.'
     },
     {
-      titleZh: '生涯累积 PB',
-      titleEn: 'Carry forward lifetime PB',
-      bodyZh: '主循环按 event 处理 `results`(按 `start_date, id` 升序),per (event, person) 维护 `Acc { best, avg, country }`,只在严格更小时更新。结果 = 每人到今天为止的 single PB / average PB。',
-      bodyEn: 'The main loop iterates `results` per event (sorted by `start_date, id`), maintaining `Acc { best, avg, country }` per (event, person), updating on strict improvement. Net result: every person\'s lifetime single PB / average PB.'
+      titleZh: '统计每个项目的个人纪录',
+      titleEn: 'Find each competitor’s PRs by event',
+      bodyZh: '按项目和选手维护 `Acc { best, avg, country }`，分别更新单次和平均个人纪录。',
+      bodyEn: 'Track `Acc { best, avg, country }` for each competitor and event, updating single and average PRs separately.'
     },
     {
       titleZh: '按 cohort 分桶 + 排名',
@@ -280,13 +280,13 @@ LIMIT ? OFFSET ?;`,
   ],
   edgesZh: [
     'cohort = **首参赛年**,与选手出生年 / 注册 WCA-ID 年都无关 — 一个 2018 第一次比赛的选手永远是 2018 届,即便有 2019 改的 WCA-ID 也不变。',
-    '生涯累积 = 今天为止,不是 cohort 当年内 — "2010 届的 333 第一"看的是这个人至今 PB,不是他 2010 年内的成绩。',
+    '例如，2010 届三阶排名比较的是 2010 年首次参赛的选手截至目前的三阶个人纪录。',
     '`333mbf` 没有 average — `type=average` 400,与 all-results 同口径。',
     '同分并列(`assignRanks()` 用 `prevVal` 比较);PG 端 ORDER BY 加 `wca_id ASC` 兜底,翻页稳定。',
   ],
   edgesEn: [
     'Cohort = **year of first comp**, unrelated to birth year or WCA-ID issue date — someone whose first comp is 2018 stays in the 2018 cohort even if their WCA-ID was issued in 2019.',
-    'Lifetime cumulative = up to today, NOT confined to the cohort year — "fastest of 2010" uses today\'s PB, not their 2010-season best.',
+    'For example, the 2010 cohort’s 3×3 ranking compares the current 3×3 PRs of everyone who first competed in 2010.',
     '`333mbf` has no average — `type=average` returns 400, same as all-results.',
     'Ties share a rank (`assignRanks()` compares `prevVal`); PG ORDER BY adds `wca_id ASC` for stable pagination.',
   ],
@@ -508,7 +508,7 @@ LIMIT ? OFFSET ?;`,
     },
     { id: 'shortest_time_to_get_all_singles_and_averages', titleZh: '集齐所有 single + average', titleEn: 'Shortest time, singles + averages', hintZh: '更严格版本 — 还要每项 average 也至少一次', hintEn: 'Stricter sibling — additionally requires an average in each event'
     },
-    { id: 'grand-slam', titleZh: '大满贯', titleEn: 'Grand Slam', hintZh: '另一个"全能"维度 — 三级冠军 + WR', hintEn: 'Another all-rounder lens — three-tier podiums + WR'
+    { id: 'grand-slam', titleZh: '大满贯', titleEn: 'Grand Slam', hintZh: '同一项目在世界、洲际和国家三级锦标赛都登台，并曾打破世界纪录', hintEn: 'A world record and podiums at all three championship levels in the same event'
     },
     { id: 'all-events-done', toStat: true, titleZh: '直接打开全项目达成榜', titleEn: 'Open the All Events Done table', hintZh: '看默认 onlyDone 模式 + 国家切换', hintEn: 'Live table — default onlyDone view + country switcher'
     },
@@ -541,10 +541,10 @@ const sum_of_ranks: AboutEntry = {
     },
   ],
   sourceZh: [
-    'CI 端先 `accByEvent[event] → Acc { best, avg }` 累积每人每项 PB,然后对每个 event 各跑一次 `assignRanks(sortedList)` 同时给 world_rank + country_rank;最后 per person 把 17 项的 wr / cr 装进 `INTEGER[]`,缺项当场补 `participants + 1` 计入 total。**领奖台过滤**走 `best_final_pos`(跨所有 event 的 final round MIN(pos)):未登台 = `=0 OR >3`。落 `wca_person_ranks(wca_id, is_avg, country_id, events_done, total_world_rank, total_country_rank, best_final_pos, ranks_world[], ranks_country[])`。',
+    'CI 端先 `accByEvent[event] → Acc { best, avg }` 统计每个项目的个人纪录,然后对每个 event 各跑一次 `assignRanks(sortedList)` 同时给 world_rank + country_rank;最后 per person 把 17 项的 wr / cr 装进 `INTEGER[]`,缺项当场补 `participants + 1` 计入 total。**领奖台过滤**走 `best_final_pos`(跨所有 event 的 final round MIN(pos)):未登台 = `=0 OR >3`。落 `wca_person_ranks(wca_id, is_avg, country_id, events_done, total_world_rank, total_country_rank, best_final_pos, ranks_world[], ranks_country[])`。',
   ],
   sourceEn: [
-    'CI accumulates per-event PB via `accByEvent[event] → Acc { best, avg }`. For each event, `assignRanks(sortedList)` assigns both world_rank + country_rank in one pass. Per person, the 17 ranks land in two `INTEGER[]` columns; missing events absorb a `participants + 1` penalty in the precomputed total. **Podium filtering** uses `best_final_pos` (MIN(pos>0) across every event\'s final-round results): no-podium = `=0 OR >3`, fourth-place king = `=4`. Stored in `wca_person_ranks(wca_id, is_avg, country_id, events_done, total_world_rank, total_country_rank, best_final_pos, ranks_world[], ranks_country[])`.',
+    'CI accumulates per-event PRs via `accByEvent[event] → Acc { best, avg }`. For each event, `assignRanks(sortedList)` assigns both world_rank + country_rank in one pass. Per person, the 17 ranks land in two `INTEGER[]` columns; missing events absorb a `participants + 1` penalty in the precomputed total. **Podium filtering** uses `best_final_pos` (MIN(pos>0) across every event\'s final-round results): no-podium = `=0 OR >3`, fourth-place king = `=4`. Stored in `wca_person_ranks(wca_id, is_avg, country_id, events_done, total_world_rank, total_country_rank, best_final_pos, ranks_world[], ranks_country[])`.',
   ],
   sourceCode: {
     lang: 'sql',
@@ -578,8 +578,8 @@ ORDER BY subset_total ASC;`
     {
       titleZh: '17 项各自排一次',
       titleEn: 'Rank each event once',
-      bodyZh: 'per `ACTIVE_EVENTS[i]`,从 `accByEvent` 取 `Acc`,sort by PB,`assignRanks()` 给同分并列 world_rank + country_rank。`eventParticipantsSingle[i]` / `eventParticipantsAvg[i]` 记参赛人数。',
-      bodyEn: 'For each `ACTIVE_EVENTS[i]`, pull `Acc` from `accByEvent`, sort by PB, run `assignRanks()` to assign world + country rank with tie handling. `eventParticipantsSingle[i]` / `eventParticipantsAvg[i]` remember each event\'s competitor count.'
+      bodyZh: 'per `ACTIVE_EVENTS[i]`,从 `accByEvent` 取 `Acc`,sort by PR,`assignRanks()` 给同分并列 world_rank + country_rank。`eventParticipantsSingle[i]` / `eventParticipantsAvg[i]` 记参赛人数。',
+      bodyEn: 'For each `ACTIVE_EVENTS[i]`, pull `Acc` from `accByEvent`, sort by PR, run `assignRanks()` to assign world + country rank with tie handling. `eventParticipantsSingle[i]` / `eventParticipantsAvg[i]` remember each event\'s competitor count.'
     },
     {
       titleZh: '装 17 元数组 + 缺项惩罚',
@@ -620,7 +620,7 @@ ORDER BY subset_total ASC;`
     'With `country` set, both `ORDER BY total_country_rank` and the returned `ranks` array switches to `ranks_country` — single consistent "national view" within the row.',
   ],
   related: [
-    { id: 'grand-slam', titleZh: '大满贯', titleEn: 'Grand Slam', hintZh: '另一种"全能"过滤 — 看顶尖一行;sum-of-ranks 看分布', hintEn: 'Sibling all-rounder filter — Grand Slam is the elite cut; sum-of-ranks shows the spread'
+    { id: 'grand-slam', titleZh: '大满贯', titleEn: 'Grand Slam', hintZh: '同一项目在世界、洲际和国家三级锦标赛都登台，并曾打破世界纪录', hintEn: 'A world record and podiums at all three championship levels in the same event'
     },
     { id: 'all-events-done', titleZh: '全项目达成', titleEn: 'All Events Done', hintZh: '前置条件 — 没集齐 17 项,sum 里会扛缺项惩罚', hintEn: 'Precondition — anyone short of 17 events eats the missing-event penalty here'
     },

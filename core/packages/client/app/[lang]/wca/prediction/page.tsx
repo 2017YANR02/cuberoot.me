@@ -890,7 +890,7 @@ function CaveatsSection({}: { isZh: boolean }) {
         <li>
           <strong>{tr({ zh: '生存者 + 选择偏差。', en: 'Survivorship + selection bias.'
         })}</strong>{' '}
-          {tr({ zh: 'WCA 数据库只统计「愿意 + 有机会参赛」的人。大量「训练水平很高但没去参赛」的人不在册。顶级选手的「训练 PB」通常比 WCA 上的 PB 快 5-10%,所以模型 L 对未来真实极限是一个保守的上界。', en: 'WCA captures only "those who choose to compete." Many high-skill cubers never enter comps. Elite training-PBs typically beat WCA-PBs by 5-10%, so fitted L is a conservative upper bound on the true future limit.'
+          {tr({ zh: 'WCA 数据库只统计「愿意 + 有机会参赛」的人。大量「训练水平很高但没去参赛」的人不在册。顶级选手的训练 PB 通常比正式比赛 PR 快 5-10%,所以模型 L 对未来真实极限是一个保守的上界。', en: 'WCA captures only "those who choose to compete." Many high-skill cubers never enter comps. Elite cubers’ practice PBs are typically faster than their official PRs by 5-10%, so fitted L is a conservative upper bound on the true future limit.'
         })}
         </li>
         <li>

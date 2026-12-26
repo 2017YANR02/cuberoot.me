@@ -20,6 +20,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Play, FileText } from '@app-foundation/icons/lucide';
 import BoolToggle from '@/components/BoolToggle';
+import { CYCLE_BREAK_LABELS } from '@cuberoot/shared/bld/training-labels';
 import { BldConfigBar } from './BldConfigBar';
 import { ScrambleOutput } from './ScrambleOutput';
 import { CodeInputModal } from './CodeInputModal';
@@ -95,7 +96,7 @@ function cellsToCodes(cells: LetterCell[], lowercase: boolean): string[] {
 
 export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
   const { i18n } = useTranslation();
-  const isZh = i18n.language.startsWith('zh');
+  const lang = i18n.language;
 
   const hydrated = useBldConfigHydrated();
   const config = useBldConfigStore((s) => s.config);
@@ -142,39 +143,39 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
     for (let i = 0; i < codes.length; i++) {
       const c = codes[i];
       if (c.length !== 2) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' code ['
-        })}${c}${tr({ zh: '】长度不符要求。', en: '] length invalid.'
+        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
+        })}${c}${tr({ zh: '】长度不符要求。', en: '] must contain exactly two letters.'
         })}\n`;
         continue;
       }
       if (!isAlphabet(c[0]) || !isAlphabet(c[1])) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' code ['
-        })}${c}${tr({ zh: '】不是合法编码。', en: '] not a valid code.'
+        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
+        })}${c}${tr({ zh: '】不是合法编码。', en: '] must contain only letters.'
         })}\n`;
         continue;
       }
       const p0 = posChichu(isEdge ? c[0].toLowerCase() : c[0]);
       const p1 = posChichu(isEdge ? c[1].toLowerCase() : c[1]);
       if (p0 === bufPos || p1 === bufPos) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' code ['
-        })}${c}${tr({ zh: '】包含缓冲编码。', en: '] contains the buffer.'
+        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
+        })}${c}${tr({ zh: '】包含缓冲编码。', en: '] includes a buffer letter.'
         })}\n`;
       }
       if (p0 === p1) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' code ['
-        })}${c}${tr({ zh: '】存在位置冲突。', en: '] position conflict.'
+        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
+        })}${c}${tr({ zh: '】存在位置冲突。', en: '] uses the same piece twice.'
         })}\n`;
       }
     }
     if (codes.length < 5) {
-      err += tr({ zh: '请您至少输入5组编码。\n', en: 'Please enter at least 5 codes.\n'
+      err += tr({ zh: '请您至少输入5组编码。\n', en: 'Enter at least 5 letter pairs.\n'
     });
     }
 
     if (err === '') return codes;
     setModalMsg({ text: err.trim(), kind: 'error' });
     return null;
-  }, [codesText, buffer, isEdge, isZh]);
+  }, [codesText, buffer, isEdge, lang]);
 
   const confirmCodes = useCallback(() => {
     const codes = validateCodes();
@@ -183,11 +184,12 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
     setModalOpen(false);
     setModalMsg(undefined);
     setInputSummary(
-      (isZh
-                ? `已输入 ${codes[0]}, ${codes[1]}, … , ${codes[codes.length - 2]}, ${codes[codes.length - 1]} 共 ${codes.length} 组编码。`
-                : `Entered ${codes[0]}, ${codes[1]}, … , ${codes[codes.length - 2]}, ${codes[codes.length - 1]} (${codes.length} codes).`),
+      tr({
+        zh: `已输入 ${codes[0]}, ${codes[1]}, …, ${codes[codes.length - 2]}, ${codes[codes.length - 1]} 共 ${codes.length} 组编码。`,
+        en: `Entered ${codes[0]}, ${codes[1]}, …, ${codes[codes.length - 2]}, ${codes[codes.length - 1]} (${codes.length} pairs).`,
+      }),
     );
-  }, [validateCodes, isZh]);
+  }, [validateCodes, lang]);
 
   // U8-class sample (addSample): only valid for top-layer buffers.
   const addSample = useCallback(() => {
@@ -213,7 +215,7 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
       }
     }
     setCodesText((t) => t + add);
-  }, [buffer, isEdge, isZh]);
+  }, [buffer, isEdge, lang]);
 
   // ── ACCURATE MODE (edgeAccurateCodes / cornerAccurateCodes) ──
   const generateAccurate = useCallback(async () => {
@@ -287,12 +289,13 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
 
     setScrambles(out);
     setInfo(
-      (isZh
-                ? `已生成遍历训练集编码的 ${srcNum} 条打乱。出现 ${inputCodeNum} 次训练集编码，${otherCodeNum} 次其他编码。`
-                : `Generated ${srcNum} scrambles covering the training set. ${inputCodeNum} training-code occurrences, ${otherCodeNum} other-code occurrences.`),
+      tr({
+        zh: `已生成遍历训练集编码的 ${srcNum} 条打乱。出现 ${inputCodeNum} 次训练集编码，${otherCodeNum} 次其他编码。`,
+        en: `Generated ${srcNum} scrambles covering all target pairs. The target pairs appear ${inputCodeNum} times and other pairs appear ${otherCodeNum} times.`,
+      }),
     );
     setBusy(false);
-  }, [buffer, isEdge, newCodes, otherCodeMode, oppScramble, isZh]);
+  }, [buffer, isEdge, newCodes, otherCodeMode, oppScramble, lang]);
 
   // ── RANDOM MODE (edgeRandomScrs / cornerRandomScrs) ──
   const generateRandom = useCallback(() => {
@@ -340,17 +343,18 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
     const pieceZh = isEdge ? '棱块' : '角块';
     const pieceEn = isEdge ? 'edge' : 'corner';
     setInfo(
-      (isZh
-                ? `共生成 100 条打乱，共出现${pieceZh}公式 ${allAlgNum} 条，其中训练集公式共 ${allHitNum} 条，训练集公式比例为 ${perc.toFixed(3)}。`
-                : `Generated 100 scrambles with ${allAlgNum} ${pieceEn} algs total; ${allHitNum} are training-set algs (ratio ${perc.toFixed(3)}).`),
+      tr({
+        zh: `共生成 100 条打乱，共出现${pieceZh}公式 ${allAlgNum} 条，其中训练集公式共 ${allHitNum} 条，训练集公式比例为 ${perc.toFixed(3)}。`,
+        en: `Generated 100 scrambles with ${allAlgNum} ${pieceEn} algorithms. ${allHitNum} matched your target pairs (ratio ${perc.toFixed(3)}).`,
+      }),
     );
     setBusy(false);
-  }, [config, isEdge, randKeepHue, randSkipCycle, newCodes, isZh]);
+  }, [config, isEdge, randKeepHue, randSkipCycle, newCodes, lang]);
 
   const generate = useCallback(() => {
     if (mode === 0) {
       if (newCodes.length < 5) {
-        setInfo(tr({ zh: '请先输入至少 5 组训练编码。', en: 'Please enter at least 5 training codes first.'
+        setInfo(tr({ zh: '请先输入至少 5 组训练编码。', en: 'Enter at least 5 letter pairs first.'
         }));
         return;
       }
@@ -358,7 +362,7 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
     } else {
       generateRandom();
     }
-  }, [mode, newCodes.length, generateAccurate, generateRandom, isZh]);
+  }, [mode, newCodes.length, generateAccurate, generateRandom, lang]);
 
   const title = useMemo(
     () =>
@@ -394,7 +398,7 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
             value={mode}
             onChange={(e) => setMode(Number(e.target.value) as 0 | 1)}
           >
-            <option value={0}>{tr({ zh: '精准生成模式', en: 'Accurate'
+            <option value={0}>{tr({ zh: '精准生成模式', en: 'Targeted'
             })}</option>
             <option value={1}>{tr({ zh: '随机生成模式', en: 'Random'
             })}</option>
@@ -410,7 +414,7 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
                 className="bld-check"
                 value={otherCodeMode}
                 onChange={setOtherCodeMode}
-                label={tr({ zh: '允许出现其他编码', en: 'Allow other codes' })}
+                label={tr({ zh: '允许出现其他编码', en: 'Allow other letter pairs' })}
               />
               <BoolToggle
                 className="bld-check"
@@ -429,7 +433,7 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
               }}
             >
               <FileText size={15} />
-              {tr({ zh: '输入训练编码', en: 'Enter training codes'
+              {tr({ zh: '输入训练编码', en: 'Enter letter pairs'
             })}
             </button>
 
@@ -443,18 +447,18 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
               className="bld-check"
               value={randKeepHue}
               onChange={setRandKeepHue}
-              label={isEdge ? tr({ zh: '棱块保持色相借位', en: 'Edge keep hue' }) : tr({ zh: '角块保持色相借位', en: 'Corner keep hue' })}
+              label={tr(isEdge ? CYCLE_BREAK_LABELS.keepHueE : CYCLE_BREAK_LABELS.keepHueC)}
             />
             <BoolToggle
               className="bld-check"
               value={randSkipCycle}
               onChange={setRandSkipCycle}
-              label={isEdge ? tr({ zh: '棱块跳编法', en: 'Edge fixed-buffer' }) : tr({ zh: '角块跳编法', en: 'Corner fixed-buffer' })}
+              label={tr(isEdge ? CYCLE_BREAK_LABELS.skipE : CYCLE_BREAK_LABELS.skipC)}
             />
           </div>
           {mode === 1 && newCodes.length < 5 && (
             <p className="bld-input-summary">
-              {tr({ zh: '随机模式按训练编码命中数排序：可先用「精准模式」输入框录入一组编码。', en: 'Random mode ranks scrambles by training-code hits — enter a code set via the accurate-mode input first.'
+              {tr({ zh: '随机模式按训练编码命中数排序：可先用「精准模式」输入框录入一组编码。', en: 'Random mode ranks scrambles by how often your target pairs appear. Enter your letter pairs in Targeted mode first.'
             })}
             </p>
           )}
@@ -468,7 +472,7 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
               }}
             >
               <FileText size={15} />
-              {tr({ zh: '输入训练编码', en: 'Enter training codes'
+              {tr({ zh: '输入训练编码', en: 'Enter letter pairs'
             })}
             </button>
           )}
@@ -500,10 +504,10 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
         onChange={setCodesText}
         onConfirm={confirmCodes}
         message={modalMsg}
-        title={tr({ zh: '输入训练编码', en: 'Enter training codes'
+        title={tr({ zh: '输入训练编码', en: 'Enter letter pairs'
         })}
         placeholder={
-          tr({ zh: '每行一个 2 字母编码（编码不会被保存），建议输入 50 组以上。', en: 'One 2-letter code per line (codes are not saved); 50+ recommended.'
+          tr({ zh: '每行一个 2 字母编码（编码不会被保存），建议输入 50 组以上。', en: 'Enter one letter pair per line. We recommend at least 50 pairs. Keep a copy as your entries are not saved.'
         })
         }
         sampleButton={{

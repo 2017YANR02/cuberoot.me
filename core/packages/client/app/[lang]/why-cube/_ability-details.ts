@@ -228,7 +228,7 @@ export const ABILITY_GROUPS: readonly AbilityGroup[] = [
           ],
           [
             '课堂会把长公式切成两三步的小节，用手部节奏形成组块，再把图案、动作效果和起手姿势连起来。容易混淆的两套公式并排比较，隔一天、隔一周再安排提取，而不是只在同一节课里做到十遍。忘记时，老师也不立刻完整示范，而是先给一个关键词、一张图或第一个动作，让孩子自己把后面找回来。慢慢地，他会知道自己总忘在哪一段，也会主动选择分组、节拍、画图或间隔复习。',
-            'Different material calls for different methods: diagrams for position, phrasing for sequence, side-by-side comparison for confusable algorithms and spaced review for content not used often. When learners can say where recall fails and how they will change the cue, they begin managing their own learning. The deeper gain is not the formula itself but discovering ways to encode, retrieve and revisit knowledge.',
+            'Different material calls for different methods: diagrams for position, phrasing for sequence, side-by-side comparison for confusable algorithms and spaced review for content not used often. When learners can say where recall fails and how they will change the cue, they begin managing their own learning. Beyond learning the algorithm, they discover how to encode, retrieve and revisit knowledge.',
           ],
           [
             '您看到的不会只是“今天课堂背对了”，而是首次学习、次日复习和一周后还能否独立完成的记录。孩子从一忘就等答案，变成会说“我先想起第一组”“这一段和另一套正好相反”，才是真正学会了记忆。课程也会让家长知道哪些内容已经稳定、哪些需要回顾，减少在家盲目加量。我们不承诺魔方能提高所有记忆力，但会教孩子亲自试出一套可复用的记忆方法，让“多背几遍”变成“怎样才记得住”。',
@@ -239,7 +239,7 @@ export const ABILITY_GROUPS: readonly AbilityGroup[] = [
       {
         id: 'lookahead',
         tone: 'info',
-        title: ['预判与前瞻', 'Prediction and lookahead'],
+        title: ['预测与预判', 'Prediction and lookahead'],
         summary: ['少一点做完再发呆，学会边完成、边准备下一步', 'Search for the next target while finishing the current action'],
         paragraphs: [
           [

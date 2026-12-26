@@ -1,5 +1,5 @@
 'use client';
-// 里程碑 tab:时间轴展示选手成就(首次参赛、第 N 场、显著进步、首次领奖台、首次盲拧、破纪录、大满贯、回归).
+// 里程碑 tab:时间轴展示选手成就(首次参赛、第 N 场、显著进步、首次领奖台、首次盲拧、破纪录、全项目达成、回归).
 // 过滤:不看里程碑(类型多选) + 进步阈值滑杆 + 升降序.
 //
 // Detection rules adapted from cubing.pro player_milestone.ts (GPL-3.0).
@@ -32,11 +32,11 @@ const TYPE_META: Record<MilestoneType, { zh: string; en: string; cls: string
 },
   first_podium:             { zh: '首次领奖台',   en: 'First podium',          cls: 'mt-pod'
 },
-  first_blind_success:      { zh: '盲拧首成',     en: 'Blind first success',   cls: 'mt-bf'
+  first_blind_success:      { zh: '盲拧首成',     en: 'First blindfolded solve',   cls: 'mt-bf'
 },
   record_breaker:           { zh: '破纪录',       en: 'Record breaker',        cls: 'mt-rec'
 },
-  grand_slam:               { zh: '大满贯',       en: 'Grand slam',            cls: 'mt-gs'
+  grand_slam:               { zh: '全项目达成',   en: 'All Events Done',            cls: 'mt-gs'
 },
   comeback:                 { zh: '回归',         en: 'Comeback',              cls: 'mt-cb'
 },

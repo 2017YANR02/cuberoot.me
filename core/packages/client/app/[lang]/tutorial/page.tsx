@@ -1,6 +1,6 @@
 'use client';
 
-import { MIRROR_CROSS_HREF } from '@cuberoot/shared/site-directory';
+import { MIRROR_CROSS_HREF, SITE_DIRECTORY_TEXTS } from '@cuberoot/shared/site-directory';
 import MoreToggle from '@/components/MoreToggle';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import BackHome from '@/components/BackHome';
@@ -398,7 +398,7 @@ function TutorialContent() {
         <AlgCard href="/predict" prefetch={false}
           thumb={<VisualCube view="iso" faceletColors={PREDICT_COVER_FACELETS} size={112} local
             alt={tr({ zh: '正面上方的绿色目标贴纸', en: 'Green target sticker at the top of the front face' })} />}
-          title={<T zh="预判训练" en="Lookahead Challenge" />}
+          title={<T {...SITE_DIRECTORY_TEXTS.predict} />}
           sub={<T zh="在脑中做完公式，找出贴纸的落点" en="Follow the moves in your head and find where the sticker lands" />} />
       </div>}
       {puzzle === 'fto' && <div className="tutorial-methods">

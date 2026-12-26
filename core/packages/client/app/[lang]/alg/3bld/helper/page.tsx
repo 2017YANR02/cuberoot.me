@@ -18,6 +18,7 @@
 // Upstream emoji ⏰/📝 + spinner replaced with lucide icons + a clean loading state.
 
 import { useCopy } from '@/hooks/useCopy';
+import { TRACE_AND_SOLVE } from '@cuberoot/shared/bld/training-labels';
 import PageHeading from '@/components/PageHeading';
 import {
   useCallback,
@@ -175,15 +176,15 @@ async function solveRow(
       const pb = posChichu(b.toLowerCase());
       const pBuf = posChichu(eBuf.toLowerCase());
       if (pa === pBuf || pb === pBuf) {
-        setErr('不能出现缓冲块编码', 'Cannot contain the buffer');
+        setErr('不能出现缓冲块编码', 'Leave out the buffer piece');
         continue;
       }
       if (id === 'edge' && pa === pb) {
-        setErr('不能出现同位置编码', 'Cannot contain same-position codes');
+        setErr('不能出现同位置编码', 'The two letters must refer to different pieces');
         continue;
       }
       if (id === 'flip' && pa !== pb) {
-        setErr('翻棱只能出现同位置编码', 'Flips require same-position codes');
+        setErr('翻棱只能出现同位置编码', 'Both letters must refer to the same edge');
         continue;
       }
       // codeTrans((eBuf + b + a).toLowerCase(), globalState)
@@ -193,15 +194,15 @@ async function solveRow(
       const pb = posChichu(b);
       const pBuf = posChichu(cBuf);
       if (pa === pBuf || pb === pBuf) {
-        setErr('不能出现缓冲块编码', 'Cannot contain the buffer');
+        setErr('不能出现缓冲块编码', 'Leave out the buffer piece');
         continue;
       }
       if (id === 'corner' && pa === pb) {
-        setErr('不能出现同位置编码', 'Cannot contain same-position codes');
+        setErr('不能出现同位置编码', 'The two letters must refer to different pieces');
         continue;
       }
       if (id === 'twist' && pa !== pb) {
-        setErr('翻角只能出现同位置编码', 'Twists require same-position codes');
+        setErr('翻角只能出现同位置编码', 'Both letters must refer to the same corner');
         continue;
       }
       state = codeTrans(cBuf + b + a, globalState);
@@ -210,7 +211,7 @@ async function solveRow(
       const pEdge = posChichu(a.toLowerCase());
       const pCorner = posChichu(b);
       if (pEdge === posChichu(eBuf.toLowerCase()) || pCorner === posChichu(cBuf)) {
-        setErr('不能出现缓冲块编码', 'Cannot contain the buffer');
+        setErr('不能出现缓冲块编码', 'Leave out the buffer piece');
         continue;
       }
       const state1 = codeTrans((eBuf + a).toLowerCase(), globalState);
@@ -408,8 +409,7 @@ export default function HelperPage(): JSX.Element {
   return (
     <div className="bld-trainer-root">
       <div className="bld-topbar">
-        <PageHeading backHref="/alg/3bld">{tr({ zh: '读码还原助手', en: 'Read & Restore Helper'
-        })}</PageHeading>
+        <PageHeading backHref="/alg/3bld">{tr(TRACE_AND_SOLVE)}</PageHeading>
       </div>
 
       <BldConfigBar
@@ -461,7 +461,7 @@ export default function HelperPage(): JSX.Element {
 
         {/* ── column 2: readouts + restore rows ── */}
         <section className="bld-helper-col">
-          <span className="bld-section-title">{tr({ zh: '读码结果', en: 'Read-code'
+          <span className="bld-section-title">{tr({ zh: '读码结果', en: 'Traced memo'
         })}</span>
           <div className="bld-helper-reads">
             <LetterReadout label={tr({ zh: '棱块读码', en: 'Edges'
@@ -488,7 +488,7 @@ export default function HelperPage(): JSX.Element {
 
           <div className="bld-helper-restore-head">
             <span className="bld-section-title">
-              {tr({ zh: '请输入还原编码', en: 'Restore codes'
+              {tr({ zh: '请输入还原编码', en: 'Enter your memo'
             })}
             </span>
             <span className="bld-helper-restore-hint">
@@ -513,7 +513,7 @@ export default function HelperPage(): JSX.Element {
                     <GripVertical size={14} />
                   </span>
                   <div className="bld-restore-main">
-                    <label className="bld-restore-label" title={(isZh ? row.hintZh : row.hintEn)}>
+                    <label className="bld-restore-label" title={tr({ zh: row.hintZh, en: row.hintEn })}>
                       {tr(row)}
                     </label>
                     <div className="bld-input-wrap">
@@ -521,7 +521,7 @@ export default function HelperPage(): JSX.Element {
                         className="bld-input bld-restore-input"
                         value={codes[row.id]}
                         onChange={(e) => setCode(row.id, e.target.value)}
-                        placeholder={tr({ zh: '编码', en: 'codes'
+                        placeholder={tr({ zh: '编码', en: 'Letters'
                         })}
                         spellCheck={false}
                         autoCapitalize="characters"

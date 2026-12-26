@@ -152,13 +152,13 @@ export default function ReplayPracticeRetest({ target, owner, action, readOnly =
       <label>{tr({zh:'复测来源',en:'Timing source'})}{' '}
         <select className="native-select" value={manual ? 'manual' : 'trainer'} onChange={e => update({manual:e.target.value === 'manual'})}>
           <option value="trainer">{tr({zh:'训练器自动记录',en:'Trainer records'})}</option>
-          <option value="manual">{tr({zh:'手工记录同一局面',en:'Enter same-position timings'})}</option>
+          <option value="manual">{tr({zh:'手动记录同一状态下的用时',en:'Enter same-position timings'})}</option>
         </select></label>
       {manual ? <>
-        <p>{tr({zh:`在同一设备、同一局面和朝向，按相同规则各做 5 次。以秒填写${metric}，认错或拧错填 DNF。`,
+        <p>{tr({zh:`使用同一设备，保持起始状态和朝向一致，按相同规则各做 5 次。以秒填写${metric}，认错或拧错填 DNF。`,
           en:`Use the same device, position, orientation and timing rules. Enter five ${metric} values per group in seconds, with DNF for a mistake.`})}</p>
         {target.metric !== 'total' && <p className="cfop-note">{tr(target.metric === 'recognition'
-          ? {zh:'从看到局面计到首次有效转动。', en:'Time from seeing the position to the first effective turn.'}
+          ? {zh:'从看到魔方状态计到首次有效转动。', en:'Time from seeing the position to the first effective turn.'}
           : {zh:'从首次有效转动计到完成目标。', en:'Time from the first effective turn to completion.'})}</p>}
         {(['manualBefore','manualAfter'] as const).map((field,i) => <label key={field}>{tr(i ? {zh:'练后',en:'After practice'} : {zh:'练前',en:'Before practice'})}{' '}
           <textarea rows={2} maxLength={160} value={plan[field] ?? ''} aria-invalid={i ? last.invalid : first.invalid}

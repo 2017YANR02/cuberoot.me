@@ -106,7 +106,7 @@ export function StagePractice({stage, origin, retestKey, goal, exact, practiceRo
       window.removeEventListener('focus', refresh);
     };
   }, [origin, scope, target, role, goal, stage, slot, execution, exact?.id]);
-  if (status === 'failed') return <button className="rr-action" type="button" onClick={() => setRetry(retry + 1)}>{t('重新查找公式','Retry formula lookup')}</button>;
+  if (status === 'failed') return <button className="rr-action" type="button" onClick={() => setRetry(retry + 1)}>{t('重新查找公式','Retry algorithm lookup')}</button>;
   if (status === 'pending' || (target && origin && scope && token === undefined)) return <small role="status">{t('正在匹配公式…','Matching case…')}</small>;
   if (!target) return <small>{t('未匹配到唯一公式，可跟练本段原解。','No unique library case. Rehearse the recorded moves.')}</small>;
   if (goal && !token) return <small>{t('本机无法保存关联训练。','Linked training requires local storage.')}</small>;
@@ -238,11 +238,11 @@ export default function ReplayStageCard({id, stage: source, origin, playing, tog
       <div className="rr-actions">{stage.clips.map(c => simulate(c.kind === 'transition' ? t('从上一段连做','Play from previous stage') :
         t(`第 ${c.first}–${c.last} 步 ${seconds(c.ms)} 秒`,`Moves ${c.first}–${c.last} ${seconds(c.ms)} s`),c.setup,c.alg,c.startMs!=null && c.endMs!=null ? t(
           `原记录 ${seconds(c.startMs)}–${seconds(c.endMs)} 秒 ${c.kind==='transition'?'跨段衔接':c.beforeExecution?'起手前':'执行中'}`,
-          `Recorded ${seconds(c.startMs)}–${seconds(c.endMs)} s ${c.kind==='transition'?'transition':c.beforeExecution?'stage entry':'during execution'}`) : undefined, stage.slot, true))}</div></details>}
+          `Recorded ${seconds(c.startMs)}–${seconds(c.endMs)} s ${c.kind==='transition'?'transition':c.beforeExecution?'before execution':'during execution'}`) : undefined, stage.slot, true))}</div></details>}
     {!!stage.alternatives?.length && stage.setup && <details><MoreToggle as="summary">{t('比较其他空槽','Compare other open slots')}</MoreToggle>
       <p>{t('先从本段起点选一对，再查看各槽的路线。每条参考都保留十字和已完成的槽。','Choose your next pair from the stage start, then check the routes. Every line preserves the cross and completed slots.')}</p>
       <div className="rr-actions">{stage.alternatives.map(a => simulate(`${a.slot} ${a.turns} HTM`,stage.setup!,a.alg,undefined,a.slot))}</div>
-      <small>{t('复做 5 次，每次先报出想选的槽，再看路线。记录所选路线的步数和下一对起手前用时。','Repeat five times. Name the slot before revealing the routes. Log its insertion count and the next pair’s entry time.')}</small></details>}
+      <small>{t('复做 5 次，每次先报出想选的槽，再看路线。记录所选路线的步数和下一对起手前用时。','Repeat five times. Name the slot before revealing the routes. Record the insertion move count and the time before execution of the next pair.')}</small></details>}
     {stage.fullRoute && <div className="rr-actions">{simulate(t(`整局验证 ${stage.fullRoute.originalTurns} → ${stage.fullRoute.turns} HTM`,
       `Verified full solve ${stage.fullRoute.originalTurns} → ${stage.fullRoute.turns} HTM`),stage.fullRoute.setup,stage.fullRoute.alg)}</div>}
     {selected && <div className="rr-lines"><div><span><strong>{selected.label}</strong>{selected.note && <small>{selected.note}</small>}<code dir="ltr">{selected.alg}</code></span>
@@ -252,7 +252,7 @@ export default function ReplayStageCard({id, stage: source, origin, playing, tog
       <p>{t(`近期新打乱中有 ${row.count} 局可比。`,`${row.count} comparable recent solves on new scrambles.`)}
       {row.medianMs!=null && t(` 中位数 ${seconds(row.medianMs)} 秒。`,` Median ${seconds(row.medianMs)} s.`)}
       {row.originalMs!=null && t(` 本局 ${seconds(row.originalMs)} 秒。`,` Original ${seconds(row.originalMs)} s.`)}</p>
-      {row.opportunities!=null && <p>{t(`遇到这个 ZBLL 局面 ${row.opportunities} 局，执行路线吻合 ${row.count} 局。`,`Encountered this ZBLL in ${row.opportunities} solves, with ${row.count} matching executions.`)}</p>}
+      {row.opportunities!=null && <p>{t(`遇到这种 ZBLL 情况 ${row.opportunities} 局，执行路线吻合 ${row.count} 局。`,`Encountered this ZBLL case in ${row.opportunities} solves, with ${row.count} matching executions.`)}</p>}
       <GuidedResults goals={row.goals}/>
       {row.count<3 && <small>{t('再积累到 3 局同公式的整局记录，查看专项表现能否复现。','Collect three comparable full solves to check whether the drill result carries over.')}</small>}</div>)}
     {origin && <SavedStageRetests stage={stage} origin={origin}/>}

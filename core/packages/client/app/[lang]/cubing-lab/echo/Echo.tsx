@@ -129,8 +129,8 @@ function Edit({ sheet, recent, imported, incoming, incomingGrip, apply, cancel, 
     </div>}
     <div className={c.actions}>
       <div className={s.option}>
-        <span>{t('起手朝向', 'Starting grip')}</span>
-        <CubeOrientationSelect value={orientation} onChange={setOrientation} ariaLabel={t('起手朝向', 'Starting grip')} />
+        <span>{t('起手朝向', 'Starting orientation')}</span>
+        <CubeOrientationSelect value={orientation} onChange={setOrientation} ariaLabel={t('起手朝向', 'Starting orientation')} />
         <span className={c.hint} aria-live="polite">{t(`${up}顶${front}前`, `${up} up, ${front} front`)}</span>
       </div>
       <label className={s.option}>{t('自动分段', 'Auto split')}
@@ -167,7 +167,7 @@ function Edit({ sheet, recent, imported, incoming, incomingGrip, apply, cancel, 
         {lookup.result === 'unavailable' && t('无法读取本机计时记录，可以手动敲出节奏。', 'Local solves are unavailable. Try tapping a rhythm.')}
         {lookup.result === 'missing' && t('没有找到连续相同的转动和可用的时间间隔。可以手动敲出节奏。', 'No matching sequence with usable timing. Try tapping a rhythm.')}
         {rhythm && <>
-          {t('已选最近一次相同转动的节奏，起手朝向可能不同。确认练习后才保存。', 'Selected the latest matching turns, possibly from a different grip. Start practice to save.')}
+          {t('已选最近一次相同转动的节奏，起手朝向可能不同。确认练习后才保存。', 'Using the rhythm from your latest matching sequence. The starting orientation may differ. Start practice to save it.')}
           {rhythm.clipped > 0 && t(`有 ${rhythm.clipped} 处按播放范围调至 90 或 3000 毫秒。`, ` Adjusted ${rhythm.clipped} to the 90–3000 ms playback limits.`)}
         </>}
       </p>}

@@ -44,7 +44,7 @@ const DOMAINS: { key: string; zh: string; en: string }[] = [
   { key: 'scramble', zh: '打乱与求解', en: 'Scramble & solve' },
   { key: 'recon', zh: '复盘', en: 'Recon' },
   { key: 'comp', zh: '比赛', en: 'Competitions' },
-  { key: 'pb', zh: '个人纪录', en: 'Personal bests' },
+  { key: 'pb', zh: '个人最好成绩', en: 'Personal bests' },
   { key: 'nemesizer', zh: '宿敌分析', en: 'Nemesizer' },
   { key: 'live', zh: '实时成绩', en: 'Live results' },
   { key: 'alg', zh: '公式库与训练', en: 'Algs & training' },
@@ -374,10 +374,10 @@ const ENDPOINTS: Ep[] = [
   { d: 'auth', m: 'GET', p: '/v1/auth/identities', g: 'login', zh: '当前账号已绑定的身份列表 + 是否已设密码', en: 'Linked identities of current account + whether a password is set' },
 
   // ---- wca-stats ----
-  { d: 'wca-stats', m: 'GET', p: '/v1/wca/grand-slam', g: 'public', c: 'cdn', zh: '大满贯榜', en: 'Grand-slam leaderboard' },
+  { d: 'wca-stats', m: 'GET', p: '/v1/wca/grand-slam', g: 'public', c: 'cdn', zh: '大满贯榜', en: 'Grand Slam leaderboard' },
   { d: 'wca-stats', m: 'GET', p: '/v1/wca/all-results', g: 'public', c: 'cdn', zh: '全成绩查询(姓名口径 / 项目筛选)', en: 'All-results query (name form / event filter)' },
   { d: 'wca-stats', m: 'GET', p: '/v1/wca/kinch', g: 'public', c: 'cdn', zh: 'Kinch 综合分榜单与选手逐项分', en: 'Kinch leaderboard and per-event person scores' },
-  { d: 'wca-stats', m: 'GET', p: '/v1/wca/pr-streaks', g: 'public', c: 'cdn', zh: '连续取得个人纪录的最多参赛场数榜单', en: 'Longest personal-record competition streak leaderboard' },
+  { d: 'wca-stats', m: 'GET', p: '/v1/wca/pr-streaks', g: 'public', c: 'cdn', zh: '连续取得个人纪录的最多参赛场数榜单', en: 'Longest PR streaks' },
   { d: 'wca-stats', m: 'GET', p: '/v1/wca/persons-directory', g: 'public', c: 'cdn', zh: '选手名录，可按战队筛选后分页', en: 'Persons directory with optional team filtering before pagination' },
   { d: 'wca-stats', m: 'GET', p: '/v1/wca/person-aka', g: 'public', zh: '曾用名 / 曾属国', en: 'Former names / nationalities' },
   { d: 'wca-stats', m: 'GET', p: '/v1/wca/person-page', g: 'public', zh: '选手页首屏全量:资料 + 全部成绩 + 参赛比赛(自家库,不经官网)', en: 'Whole person page: profile + every result + competitions, from our mirror' },
@@ -388,7 +388,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'wca-stats', m: 'POST', p: '/v1/wca/rank-for-batch', g: 'public', zh: '批量算名次', en: 'Batch rank-for' },
   { d: 'wca-stats', m: 'GET', p: '/v1/wca/cohort-ranks', g: 'public', zh: '同期选手名次', en: 'Cohort ranks' },
   { d: 'wca-stats', m: 'GET', p: '/v1/wca/success-rate', g: 'public', zh: '成功率统计', en: 'Success rate' },
-  { d: 'wca-stats', m: 'GET', p: '/v1/wca/all-events-done', g: 'public', zh: '全项目完成者', en: 'All-events finishers' },
+  { d: 'wca-stats', m: 'GET', p: '/v1/wca/all-events-done', g: 'public', zh: '全项目达成榜', en: 'All Events Done leaderboard' },
   { d: 'wca-stats', m: 'GET', p: '/v1/wca/sum-of-ranks', g: 'public', c: 'cdn', zh: '名次和总表', en: 'Sum-of-ranks table' },
   { d: 'wca-stats', m: 'GET', p: '/v1/wca/sum-of-ranks/census', g: 'public', zh: '名次和普查', en: 'Sum-of-ranks census' },
   { d: 'wca-stats', m: 'GET', p: '/v1/wca/sum-of-ranks/player-best', g: 'public', zh: '选手最佳名次和', en: 'Player best SoR' },
@@ -546,7 +546,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'pb', m: 'PUT', p: '/v1/pb/profile', g: 'login', c: 'no-store', zh: '修改 PB 公开设置', en: 'Update PB visibility' },
   { d: 'pb', m: 'POST', p: '/v1/pb/records', g: 'login', c: 'no-store', zh: '记录新的 PB', en: 'Record a new PB' },
   { d: 'pb', m: 'PUT', p: '/v1/pb/records/:id', g: 'login', c: 'no-store', zh: '修改当前 PB', en: 'Update the current PB' },
-  { d: 'pb', m: 'DELETE', p: '/v1/pb/records/:id', g: 'login', c: 'no-store', zh: '删除 PB 历史纪录', en: 'Delete a PB history record' },
+  { d: 'pb', m: 'DELETE', p: '/v1/pb/records/:id', g: 'login', c: 'no-store', zh: '删除 PB 历史记录', en: 'Delete a PB history record' },
 
   // ---- nemesizer ----
   { d: 'nemesizer', m: 'GET', p: '/v1/nemesizer/meta', g: 'public', zh: '数据集元信息', en: 'Dataset meta' },

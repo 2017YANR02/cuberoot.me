@@ -371,7 +371,7 @@ export default function WhyCubePage() {
               {t('忽略此刻用不到的颜色，只盯着这一步要移动的那几块，抓住关键、过滤干扰。', 'Ignore the colors that don’t matter right now and track only the pieces this step moves — keep what’s relevant, filter the rest.')}
             </Benefit>
             <Benefit icon={<ListChecks size={24} />} title={t('算法', 'Algorithms')}>
-              {t('一段“公式”就是一个算法：固定、可重复、结果确定的步骤序列。', 'A “formula” is an algorithm: a fixed, repeatable sequence of steps with a guaranteed result.')}
+              {t('魔方公式是一种算法。按固定顺序转动，就能实现特定的效果。', 'A cubing algorithm is a sequence of moves that produces a specific result.')}
             </Benefit>
           </div>
           <p className="wc-prose wc-prose-tight">
@@ -517,16 +517,16 @@ export default function WhyCubePage() {
           <h3 className="wc-subhead">{t('还有这些好玩的非官方魔方', 'And these fun non-WCA puzzles')}</h3>
           <div className="wc-fun">
             <div className="wc-fun-item"><b>{t('镜面魔方', 'Mirror Cube')}</b>{t('全是同一种颜色，靠块的大小和形状分辨 —— 练形状识别。', 'All one color — you track shape and size instead, training shape recognition.')}</div>
-            <div className="wc-fun-item"><b>{t('幽灵魔方', 'Ghost Cube')}</b>{t('错位切割，只有还原时才严丝合缝，纯空间挑战。', 'Offset cuts that only line up when solved — a pure spatial challenge.')}</div>
+            <div className="wc-fun-item"><b>{t('鬼魔', 'Ghost Cube')}</b>{t('转动前要先把各层错开。试着凭形状把它还原成立方体。', 'Offset the layers to turn it, then use the shapes of the pieces to restore the cube.')}</div>
             <div className="wc-fun-item"><b>{t('齿轮魔方', 'Gear Cube')}</b>{t('外露的齿轮联动，转一圈要好几下，讲机械与旋转。', 'Visible interlocking gears — teaches mechanics and rotation.')}</div>
-            <div className="wc-fun-item"><b>{t('Fisher 魔方', 'Fisher Cube')}</b>{t('把三阶旋转 45° 做成的变形，经典入门变种。', 'A 3×3 turned 45° — the classic shape-mod to start with.')}</div>
+            <div className="wc-fun-item"><b>{t('费舍尔魔方', 'Fisher Cube')}</b>{t('切割方向偏转了 45° 的三阶异形魔方，适合入门。', 'A beginner-friendly 3×3 shape mod with its cuts rotated 45°.')}</div>
             <div className="wc-fun-item"><b>{t('2×2×3 塔形', '2×2×3 Tower')}</b>{t('长方体，温和地引入“形状会变”的概念。', 'A cuboid that gently introduces shape-changing solves.')}</div>
           </div>
         </Sec>
 
         {/* ── How to start ──────────────────────────────────── */}
         <Sec
-          title={t('一个便宜的魔方，加上几个公式', 'One cheap cube and a few formulas')}
+          title={t('一个便宜的魔方，加上几个公式', 'An affordable cube and a few algorithms')}
           lede={t(
             '入门的门槛低到惊人 —— 这大概是它最适合孩子的地方之一。',
             'The barrier to entry is astonishingly low — perhaps one of the best things about it for kids.'

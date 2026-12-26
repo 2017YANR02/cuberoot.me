@@ -1,7 +1,7 @@
 // 魔方术语错译黑名单(termbase 守卫):AI 写双语文案时按通用语感直译魔方黑话,
 // 产出"语法对但术语错"的中文 —— typecheck / lint 全测不出。
 //
-// 权威译法单一源 = app/[lang]/wiki/glossary.json(713 条社区标准中英对照,/wiki 种子)。
+// 权威译法单一源 = app/[lang]/wiki/glossary.json(从 Wiki 数据库导出)。
 // 写文案规范(先查 termbase + 高频陷阱表)见 skill i18n「魔方术语」节。
 //
 // 本测试只锁**已确认修过的错译**(高精度黑名单,不做模糊判定):
@@ -15,8 +15,16 @@ import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { workspaceFixturePath } from './workspace-fixture-path';
 
+import { CUBING_TERMS } from '@cuberoot/shared/site-directory';
+import { wikiSlug } from '../lib/wiki-slug';
+import glossary from '../app/[lang]/wiki/glossary.json';
+import legacySlugs from '../app/[lang]/wiki/legacy-slugs.json';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'); // packages/client
-const SRC_DIRS = ['app', 'components', 'lib', 'hooks'];
+const SRC_DIRS = [
+  ...['app', 'components', 'lib', 'hooks'].map(d => join(ROOT, d)),
+  ...['@cuberoot/shared', '@cuberoot/timer-ui', '@cuberoot/app-ui'].map(pkg => workspaceFixturePath(pkg, 'src')),
+];
 const SEXY_BAN = /\u6027\u611f/;
 
 interface Rule {
@@ -40,6 +48,10 @@ const WCA_RULES: Rule[] = [
 
 const RULES: Rule[] = [
   ...WCA_RULES,
+  { term: 'cycle break', ban: /['"](?:Borrow order|(?:Edge|Corner) keep hue)['"]/i, fix: 'Cycle break order / preserve orientation' },
+  { term: 'recognition', ban: /['"]观察['"]\s*,?\s*(?:en\s*[:=]\s*)?['"]Recognition['"]/i, fix: '识别' },
+  { term: 'frame count', ban: /['"]Framecount['"]/, fix: 'Frame Count' },
+  { term: 'PB', ban: /['"](?:PB[（(]个人纪录[）)]|个人纪录[（(]PB[）)])['"]/, fix: '个人最好成绩 (PB)' },
   // FM 词头用于独立标签，正文可以用普通英语解释步数下界。
   { term: 'FM', ban: /['"](?:minimum moves|fewest move)['"]/i, fix: 'Fewest Moves' },
   // 只匹配明确描述魔方状态的搭配，保留一般中文语境。
@@ -62,9 +74,9 @@ const RULES: Rule[] = [
 ];
 
 function sourceFiles(): string[] {
-  const out: string[] = [];
+  const out = ['en', 'zh'].map(lang => join(ROOT, 'i18n', lang + '.json'));
   for (const d of SRC_DIRS) {
-    for (const e of readdirSync(join(ROOT, d), { recursive: true, withFileTypes: true })) {
+    for (const e of readdirSync(d, { recursive: true, withFileTypes: true })) {
       if (!e.isFile() || !/\.tsx?$/.test(e.name) || /\.test\./.test(e.name)) continue;
       out.push(join(e.parentPath, e.name));
     }
@@ -83,12 +95,22 @@ function sexyDataFiles(): string[] {
 }
 
 describe('魔方术语错译黑名单(termbase = wiki/glossary.json)', () => {
+  it('校对后的基础词条双语完整，旧链接仍能定位到独立词条', () => {
+    const entries = glossary.sections.flatMap(section => section.entries).filter(e => e.source === 'seed');
+    const slugs = new Set(entries.map(e => wikiSlug(e.head)));
+    expect(slugs.size).toBe(entries.length);
+    expect(slugs.has('')).toBe(false);
+    expect(entries.filter(e => ![e.headEn, e.headZh, e.bodyEn, e.bodyZh].every(v => v.trim()))).toEqual([]);
+    expect(Object.entries(legacySlugs).filter(([old, current]) => slugs.has(old) || !slugs.has(current))).toEqual([]);
+    for (const { en, zh } of Object.values(CUBING_TERMS)) {
+      expect(entries.filter(e => e.headEn === en).map(e => e.headZh), en).toEqual([zh]);
+    }
+  });
+
   it('已修正的错译不再出现', () => {
     const violations: string[] = [];
     for (const p of sourceFiles()) {
       const text = readFileSync(p, 'utf8');
-      // 快筛:全文无任何 CJK 直接跳过
-      if (!/[㐀-鿿]/.test(text)) continue;
       const lines = text.split('\n');
       for (let i = 0; i < lines.length; i++) {
         if (lines[i].includes('allow-cubing-term:')) continue;

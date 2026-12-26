@@ -37,29 +37,29 @@ export const SCHEME_PRESETS: Record<SchemeId, string> = {
  * CubeModel.initialize() binds to. These feed the visual player / scheme-display
  * chooser only; they do NOT pre-rotate the lettering trace.
  */
-export const ORIENTATION_LABELS_ZH: string[] = [
-  '黄顶红前', // code1
-  '黄顶橙前', // code2
-  '黄顶蓝前', // code3
-  '黄顶绿前', // code4
-  '白顶红前', // code5
-  '白顶橙前', // code6
-  '白顶蓝前', // code7
-  '白顶绿前', // code8
-  '蓝顶红前', // code9
-  '蓝顶橙前', // code10
-  '蓝顶黄前', // code11
-  '蓝顶白前', // code12
-  '绿顶红前', // code13
-  '绿顶橙前', // code14
-  '绿顶黄前', // code15
-  '绿顶白前', // code16
-  '红顶蓝前', // code17
-  '红顶绿前', // code18
-  '红顶黄前', // code19
-  '红顶白前', // code20
-  '橙顶蓝前', // code21
-  '橙顶绿前', // code22
-  '橙顶黄前', // code23
-  '橙顶白前', // code24
+export const ORIENTATION_LABELS = [
+  { zh: '黄顶红前', en: 'Yellow up, red front' }, // code1
+  { zh: '黄顶橙前', en: 'Yellow up, orange front' }, // code2
+  { zh: '黄顶蓝前', en: 'Yellow up, blue front' }, // code3
+  { zh: '黄顶绿前', en: 'Yellow up, green front' }, // code4
+  { zh: '白顶红前', en: 'White up, red front' }, // code5
+  { zh: '白顶橙前', en: 'White up, orange front' }, // code6
+  { zh: '白顶蓝前', en: 'White up, blue front' }, // code7
+  { zh: '白顶绿前', en: 'White up, green front' }, // code8
+  { zh: '蓝顶红前', en: 'Blue up, red front' }, // code9
+  { zh: '蓝顶橙前', en: 'Blue up, orange front' }, // code10
+  { zh: '蓝顶黄前', en: 'Blue up, yellow front' }, // code11
+  { zh: '蓝顶白前', en: 'Blue up, white front' }, // code12
+  { zh: '绿顶红前', en: 'Green up, red front' }, // code13
+  { zh: '绿顶橙前', en: 'Green up, orange front' }, // code14
+  { zh: '绿顶黄前', en: 'Green up, yellow front' }, // code15
+  { zh: '绿顶白前', en: 'Green up, white front' }, // code16
+  { zh: '红顶蓝前', en: 'Red up, blue front' }, // code17
+  { zh: '红顶绿前', en: 'Red up, green front' }, // code18
+  { zh: '红顶黄前', en: 'Red up, yellow front' }, // code19
+  { zh: '红顶白前', en: 'Red up, white front' }, // code20
+  { zh: '橙顶蓝前', en: 'Orange up, blue front' }, // code21
+  { zh: '橙顶绿前', en: 'Orange up, green front' }, // code22
+  { zh: '橙顶黄前', en: 'Orange up, yellow front' }, // code23
+  { zh: '橙顶白前', en: 'Orange up, white front' }, // code24
 ];

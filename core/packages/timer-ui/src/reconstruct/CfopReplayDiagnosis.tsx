@@ -72,14 +72,14 @@ export default function CfopReplayDiagnosis({ diagnosis, tr, onReplay, onCompare
       en:`Recurring practice target: ${name}, ${metricName(row.signal)}. Earlier median ${seconds(row.baselineMs)} (${row.baselineCount} solves), recent median ${seconds(row.recentMs)} (${row.recentCount} solves); ${row.slowerCount} exceeded baseline by at least ${seconds(row.thresholdMs)}.`});
   })] : [];
   if (baseline && !baseline.priorities.length) historyNotes.push(tr(baseline.comparableGroups
-    ? {zh:'样本结论：同类局面尚未出现达到长期训练门槛的重复信号。',en:'History finding: no matching situation reached the recurrence threshold.'}
-    : {zh:'样本结论：同类局面的基线或近期记录不足。',en:'History finding: there are too few comparable earlier or recent solves.'}));
+    ? {zh:'样本结论：同类情况尚未出现达到长期训练门槛的重复信号。',en:'History finding: no matching situation reached the recurrence threshold.'}
+    : {zh:'样本结论：同类情况的基线或近期记录不足。',en:'History finding: there are too few comparable earlier or recent solves.'}));
   const value = observation?.[signal];
   const above = match && value != null && value - match.baselineMs >= match.thresholdMs;
   const frequency = match && tr(match.repeated
-    ? {zh:'该类局面达到长期训练门槛。', en:'This situation reaches the recurring-practice threshold.'}
+    ? {zh:'该类情况达到长期训练门槛。', en:'This situation reaches the recurring-practice threshold.'}
     : above && match.otherRecentCount > 0 && match.otherSlowerCount === 0
-      ? {zh:`所选近期其余 ${match.otherRecentCount} 局同类局面均未达到慢速门槛，先单独回看本局。`, en:`None of the other ${match.otherRecentCount} comparable recent solves crossed the threshold. Review this attempt individually.`}
+      ? {zh:`所选近期其余 ${match.otherRecentCount} 局同类情况均未达到慢速门槛，先单独回看本局。`, en:`None of the other ${match.otherRecentCount} comparable recent solves crossed the threshold. Review this attempt individually.`}
       : {zh:'所选样本尚未达到长期训练门槛。', en:'The selected sample is below the recurring-practice threshold.'});
   const scope = match && observation && value != null ? tr({
     zh: `本局观察：${observation.label} 的${metricName(signal)}为 ${seconds(value)}，同类基线 ${seconds(match.baselineMs)}。${above ? '本段明显偏慢。' : '本段在慢速门槛以内。'}按每局同类片段的中位数，近期 ${match.slowerCount}/${match.recentCount} 局明显变慢。${frequency}`,
@@ -109,7 +109,7 @@ export default function CfopReplayDiagnosis({ diagnosis, tr, onReplay, onCompare
       zh:`其余 ${finding.otherRecentCount} 局同类片段均在门槛以内，先回看本局。`,
       en:`Comparable segments in the other ${finding.otherRecentCount} solves stayed within threshold. Review this attempt first.`,
     }) : tr({zh:'近期重复次数尚未达到长期训练门槛。',en:'Recent repeats are below the recurring-practice threshold.'});
-    stageFindings[observation.label] = tr({zh:`同类局面的${metric}中位数为 ${baselineTime}。${findingText}`,
+    stageFindings[observation.label] = tr({zh:`同类情况的${metric}中位数为 ${baselineTime}。${findingText}`,
       en:`Baseline median for ${metric}: ${baselineTime}. ${findingText}`});
   }
   const evidence: ReplayReportEvidence = {

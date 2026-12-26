@@ -131,7 +131,7 @@ export default function WcaSourceConfig({
           noMatchingCompetitions: tr({ zh: '没有匹配的比赛。', en: 'No matching competitions.' }),
           retry: tr({ zh: '重试', en: 'Try again' }),
           round: tr({ zh: '轮次', en: 'Round' }),
-          sourceMode: tr({ zh: '真题范围', en: 'Real-scramble range' }),
+          sourceMode: tr({ zh: '真题范围', en: 'WCA scramble range' }),
         }}
         maxDate={today}
         minDate={TIMER_WCA_MIN_DATE}
@@ -180,8 +180,8 @@ export default function WcaSourceConfig({
           stageAriaLabel: tr({ zh: '阶段', en: 'Stage' }),
           stageLabel: (key) => stageLabel(key, isZh),
           unindexedCompetition: tr({
-            zh: '该比赛阶段难度数据待更新。可将方法改为「打乱」，或选「不限难度」；也可关闭窗口，在「真题」中更换比赛。',
-            en: 'Stage difficulty data is not ready for this competition. Choose Length or Any difficulty, or close this window and select another competition in the Real menu.',
+            zh: '该比赛的阶段难度数据尚未更新。可选「打乱长度」或「不限难度」，也可返回「真题」更换比赛。',
+            en: 'Stage difficulty data is unavailable for this competition. Choose Scramble length or Any difficulty, or select another competition under Past WCA scrambles.',
           }),
         }}
         onChange={updateSettings}

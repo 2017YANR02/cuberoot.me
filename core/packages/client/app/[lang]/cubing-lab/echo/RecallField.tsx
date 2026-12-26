@@ -17,13 +17,13 @@ function RecallVerdict({ result, sheet, from }: { result: ReturnType<typeof chec
   const group = sheet.cuts.findLastIndex(cut => cut <= at) + 1;
   const difference = at >= sheet.moves.length ? t('末尾多了步骤。', 'Extra moves at the end.') :
     t(`第 ${at+1} 步开始不同，位于第 ${group} 段。`, `First difference at move ${at+1} in chunk ${group}.`);
-  const outcome = kind === 'solved' ? t('这样也能复原，结束朝向相同。', 'This also solves the cube in the same grip.')
-    : kind === 'rotated' ? t('这样也能复原，结束朝向不同。', 'This also solves the cube with a different final grip.')
+  const outcome = kind === 'solved' ? t('这样也能复原，结束朝向相同。', 'This also solves the cube in the same final orientation.')
+    : kind === 'rotated' ? t('这样也能复原，结束朝向不同。', 'This also solves the cube, but the final orientation differs.')
     : kind === 'oll' ? t('前两层完好，顶层同色，完成了 OLL。', 'This also completes OLL and keeps the first two layers intact.')
     : kind === 'f2l' ? t('这一对也能插入，前两层完整。', 'This also inserts the pair and completes the first two layers.')
     : kind === 'auf' ? from
-      ? t(`拿回第 ${from+1} 段开头的朝向，再转 ${result.turn} 就能复原。`, `Return to the grip at chunk ${from+1} and turn ${result.turn} to solve the cube.`)
-      : t(`拿回起手朝向，再转 ${result.turn} 就能复原。`, `Return to your starting grip and turn ${result.turn} to solve the cube.`)
+      ? t(`拿回第 ${from+1} 段开头的朝向，再转 ${result.turn} 就能复原。`, `Return to the starting orientation of chunk ${from+1} and turn ${result.turn} to solve the cube.`)
+      : t(`拿回起手朝向，再转 ${result.turn} 就能复原。`, `Return to the starting orientation and turn ${result.turn} to solve the cube.`)
     : t('从这题的起始状态出发，还没完成目标。', 'These moves leave this case unfinished.');
   return <span className={s.verdict} role="status">{difference} {outcome}</span>;
 }

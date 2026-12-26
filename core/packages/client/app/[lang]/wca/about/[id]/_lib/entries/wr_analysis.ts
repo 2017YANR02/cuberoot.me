@@ -234,7 +234,7 @@ ORDER BY r.event_id, c.start_date;`,
     },
     { id: 'wr_dominance', titleZh: '屠榜 (Dominance)', titleEn: 'Dominance', hintZh: '当前 WR 持有者领先第二名多少 — 配套视角', hintEn: 'How far the standing holder leads #2 — companion angle'
     },
-    { id: 'grand-slam', titleZh: '大满贯', titleEn: 'Grand slam', hintZh: '同时持有 single + average WR 的稀有事件', hintEn: 'Rare moments of holding both single and average WR'
+    { id: 'grand-slam', titleZh: '大满贯', titleEn: 'Grand Slam', hintZh: '同一项目在世界、洲际和国家三级锦标赛都登台，并曾打破世界纪录', hintEn: 'A world record and podiums at all three championship levels in the same event'
     },
     { id: 'wr_current', toStat: true, titleZh: '直接打开当前 WR 表', titleEn: 'Jump to current WR table', hintZh: '17 项 × {single, avg} 一目', hintEn: '17 events × {single, avg} at a glance'
     },
@@ -483,20 +483,20 @@ const wr_non_pr: AboutEntry = {
   badgeZh: '世界纪录',
   badgeEn: 'World record',
   introZh: [
-    '正常情况下,WR = PR(个人纪录) — 你打出来比谁都快,自然也比自己以前快。但偶尔会反着:选手在某轮成绩**不是自己最快**,却仍然好过史上其它所有人,也就是说他自己以前的某条更好成绩才是真正历史最快。这页找的就是这种"虽不是 PR 但仍最强"的成绩。',
-    '常见场景:大佬连发数轮,中后段一个 ao5 比自己之前的 PB 慢,但仍超过其他人最佳。该 ao5 不刷新 WR(因为他自己更快的那条已经是 WR 了),但它仍是**所有非 PR 成绩里**的最强。统计输出双视图:每人的最佳 non-PR(排名) + WR 进化(历史)。',
+    '这项统计比较每名选手**未达到当时个人纪录**的有效成绩，单次和平均分开计算。',
+    '例如，选手的三阶平均个人纪录是 5.80 秒。后来一次平均 5.90 秒可以入选，追平 5.80 秒或刷新纪录则不计。排名列出每人的最佳非 PR 成绩，历史视图展示这类成绩的世界最佳如何变化。',
   ],
   introEn: [
-    'Usually WR = PR — beating everyone implies beating yourself. But occasionally a result is **not the person\'s best yet still better than everyone else** — i.e. their own earlier result is the true historical leader. This page surfaces those "not-PR-but-still-king" results.',
-    'Typical setup: a top cuber posts several rounds in a row; a mid-event ao5 is slower than their PB but faster than every other person\'s best. That ao5 doesn\'t set a new WR (their own faster one already holds it), but it is still **the strongest result among all non-PR results**. Two views: per-person best non-PR (ranking) + non-PR WR evolution (history).',
+    'This statistic compares valid results that fell short of the cuber’s **personal record at the time**. Singles and averages are tracked separately.',
+    'For example, a cuber with a 5.80 average PR in 3×3 can count a later 5.90 average here. A tie or an improvement does not count. The ranking shows each cuber’s best non-PR result. The history view tracks the best such result worldwide over time.',
   ],
   stats: [
-    { value: 'val > pb', labelZh: '入选条件', labelEn: 'Inclusion rule', hintZh: '严格慢于自己当前 PB 才算 non-PR', hintEn: 'Strictly slower than own running PB'
+    { value: 'val > pb', labelZh: '入选条件', labelEn: 'Inclusion rule', hintZh: '成绩逊于当时的个人纪录', hintEn: 'Worse than the previous PR'
     },
     { value: '2 + 2', labelZh: '面板', labelEn: 'Panels', hintZh: 'Single/Average × Ranking/History', hintEn: 'Single/Average × Ranking/History' },
     { value: '%', labelZh: '历史 Δ', labelEn: 'History Δ', hintZh: '相邻 non-PR WR 的提升百分比', hintEn: 'Gain % between consecutive non-PR WRs'
     },
-    { value: 'O(n)', labelZh: '单次扫描', labelEn: 'Single scan', hintZh: '每选手维护一个 PB 数', hintEn: 'One running PB per person'
+    { value: 'O(n)', labelZh: '单次扫描', labelEn: 'Single scan', hintZh: '逐人跟踪个人纪录', hintEn: 'One running PR per competitor'
     },
   ],
   sourceZh: [
@@ -505,7 +505,7 @@ const wr_non_pr: AboutEntry = {
   ],
   sourceEn: [
     'Per event, pull every row with `results.best > 0` or `results.average > 0` (both columns in one query), join `persons` + `competitions` for link strings, then iterate ascending by `(start_date, result.id)`.',
-    'Single and Average reuse the same row set — each runs `computeNonPr` independently, maintaining its own `pb` map (running personal best) and `bestNonPr` map (best non-PR per person).',
+    'Single and Average reuse the same row set — each runs `computeNonPr` independently, maintaining its own `pb` map (running personal record) and `bestNonPr` map (best non-PR per person).',
   ],
   sourceCode: {
     lang: 'sql',
@@ -530,8 +530,8 @@ ORDER BY competition.start_date, result.id;`,
     {
       titleZh: 'val ≤ pb → PR,跳过',
       titleEn: 'val ≤ pb → it\'s a PR, skip',
-      bodyZh: '如果当前值 ≤ 该选手当前 PB(包括首次出现 / 刷新 / 平 PB),更新 `pb[pid] = val` 然后**跳过** — 这条不属于 non-PR。',
-      bodyEn: 'If current value ≤ their running PB (first appearance, refresh, or tie), set `pb[pid] = val` and **skip** — this row isn\'t a non-PR.'
+      bodyZh: '首次取得有效成绩、刷新或追平个人纪录时，更新 `pb[pid] = val`，并跳过这条成绩。',
+      bodyEn: 'For a first valid result, a new PR or a tie, set `pb[pid] = val` and skip this result.'
     },
     {
       titleZh: 'val > pb → 进 bestNonPr',
@@ -563,16 +563,16 @@ ORDER BY competition.start_date, result.id;`,
     },
   ],
   edgesZh: [
-    '**平 PB 算 PR 不算 non-PR** — `val <= pb` 时进入 PR 分支,只有 `val > pb` 才进 non-PR 池。',
+    '**追平个人纪录也算 PR**。只有 `val > pb` 的成绩才计入非 PR 排名。',
     'Single 和 Average 各自独立 — 同一行 `results` 里 best 可能是 PR、average 是 non-PR,反之亦然。',
     'WR History 的"Improvement"百分比公式:`(prev - cur) / prev × 100%`;首条留空。',
-    '排名展示每人**最快的一条** non-PR,不展示其余 non-PR — 同一选手在历史里有几十次刷自己最好但仍不刷 PB 的轮次,这里只看最强那条。',
+    '每名选手只保留**最好的一条**非 PR 成绩。',
   ],
   edgesEn: [
     '**Ties (val == pb) count as PR, not non-PR** — `val <= pb` takes the PR branch; only `val > pb` enters the non-PR pool.',
     'Single and Average are tracked independently — within one `results` row, best could be a PR while average is non-PR (or vice-versa).',
     'History "Improvement" % uses `(prev - cur) / prev × 100%`; first row blank.',
-    'Ranking shows each person\'s single fastest non-PR only — a cuber may have hundreds of non-PR-but-close rounds; only their strongest surfaces here.',
+    'Only the best non-PR result for each competitor appears in the ranking.',
   ],
   related: [
     { id: 'wr_current', titleZh: '当前 WR', titleEn: 'Current WR', hintZh: 'PR = WR 的正常情况对照', hintEn: 'The "PR = WR" normal case for comparison'
@@ -722,11 +722,11 @@ const average_of: AboutEntry = {
     },
   ],
   sourceZh: [
-    '基类 SQL 抓"候选选手"的全部 attempt:候选 = (每项目 average PB Top N 的选手) UNION (历史 single / average WR 持有者)。Top N 阈值按项目设:`333 top 15` / `333bf top 2000` / 多数 30 / FMC pyram clock 等 300。',
+    '基类 SQL 抓"候选选手"的全部 attempt:候选 = (每项目 平均 PR 排名前 N 的选手) UNION (历史 single / average WR 持有者)。Top N 阈值按项目设:`333 top 15` / `333bf top 2000` / 多数 30 / FMC pyram clock 等 300。',
     '7 个子类(Ao3 ~ Ao1000)**共享同一份原始查询** — 第一个子类查完缓存,后面 6 个 直接复用,避免 6 × 60s 重复。FMC 项目的"成绩"是 moves,乘 100 统一成厘秒。',
   ],
   sourceEn: [
-    'Base SQL pulls **all attempts** of candidate cuber — candidates = (per-event top-N by average PB) UNION (single / average WR holders ever). Top-N varies: `333: 15`, `333bf: 2000`, most events 30, FMC / pyram / clock / etc. 300.',
+    'Base SQL pulls **all attempts** of candidate cuber — candidates = (per-event top-N by average PR) UNION (single / average WR holders ever). Top-N varies: `333: 15`, `333bf: 2000`, most events 30, FMC / pyram / clock / etc. 300.',
     'The 7 children (Ao3 ... Ao1000) **share one cached row set** — first child runs the SQL, others reuse, dodging 6× ~60s redundant queries. For FMC, move counts are ×100 to map onto the centisecond domain.',
   ],
   sourceCode: {
@@ -912,7 +912,7 @@ ORDER BY result.person_id, competition.start_date, round_type.rank;`,
   related: [
     { id: 'average_of', titleZh: '滚动平均 (Rolling Average)', titleEn: 'Rolling Average', hintZh: '另一类持续表现指标,但允许个别失手', hintEn: 'A different sustained-form lens — tolerates occasional slips'
     },
-    { id: 'longest_streak_of_personal_records', titleZh: '最长 PR streak', titleEn: 'Longest PR streak', hintZh: '"连续刷 PB" 的姊妹 streak 指标', hintEn: 'Sibling streak metric — consecutive PB refreshes'
+    { id: 'longest_streak_of_personal_records', titleZh: '最长连续 PR 场次', titleEn: 'Longest PR streak', hintZh: '连续参赛且每场都取得或追平个人纪录', hintEn: 'Consecutive competitions with a new or tied PR'
     },
     { id: 'wr_metric', titleZh: '指标 (Metric)', titleEn: 'Metric', hintZh: '单轮指标视角', hintEn: 'Within-round metric lens'
     },

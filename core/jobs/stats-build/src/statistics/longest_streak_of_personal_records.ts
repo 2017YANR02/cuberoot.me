@@ -6,7 +6,7 @@ import { calculatePersonalRecordStreak } from '@cuberoot/shared/pr-streak';
 export class LongestStreakOfPersonalRecords extends Statistic {
   constructor() {
     super();
-    this.title = 'Longest streak of competitions with a personal record done';
+    this.title = 'Longest PR streaks';
     this.titleZh = '连续取得个人纪录的最多参赛场数';
     this.tableHeader = {
       'Competitions': 'right',
@@ -32,7 +32,7 @@ export class LongestStreakOfPersonalRecords extends Statistic {
     `;
   }
 
-  // NOTE: 追踪每人在每个项目的 PB，统计连续破 PB 的比赛数
+  // NOTE: 追踪每人在每个项目的个人纪录，统计连续取得或追平 PR 的比赛数
   transform(rows: RowDataPacket[]): unknown[][] {
     // NOTE: 按选手分组
     const byPerson = new Map<string, RowDataPacket[]>();

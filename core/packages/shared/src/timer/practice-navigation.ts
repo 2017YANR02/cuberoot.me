@@ -132,7 +132,7 @@ export function timerPracticeContents(event: string, capabilities: { pllChain?: 
         (group.events as readonly string[]).includes(groupEvent ?? ''));
       entry.group = group
         ? { id: group.id, title: group.label }
-        : { id: 'other-formulas', title: { zh: '其他公式', en: 'Other formulas' } };
+        : { id: 'other-formulas', title: { zh: '其他公式', en: 'Other algorithms' } };
     }
   }
 

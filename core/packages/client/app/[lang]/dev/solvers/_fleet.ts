@@ -42,7 +42,7 @@ export const NONWCA_TS: NonWcaTsSolver[] = [
     zhMethod: '全图 BFS (奇偶约束砍半的真闭包), 套 Ivy 范式', enMethod: 'full-graph BFS (true closure halved by a parity constraint), Ivy pattern' },
   { event: '223', zhName: '2×2×3 (整魔方)', enName: '2×2×3 (standalone)', tier: 'A', quality: 'optimal',
     states: '241,920', zhStates: '= 8!×3! (角 8! × 中层 3!)', enStates: '= 8!×3! (8 corners × 3-cell middle layer)', gods: 'God 14',
-    zhMethod: '独立 2×2×3 整魔方 (非 Petrus 块): 进页一次全图 BFS, 查表即最短, 均值 ~9.74', enMethod: 'standalone whole 2×2×3 tower (not the Petrus block): one full-graph BFS on load, table lookup = shortest, mean ~9.74' },
+    zhMethod: '独立 2×2×3 整魔方 (非彼得鲁斯法的筑砖步骤): 进页一次全图 BFS, 查表即最短, 均值 ~9.74', enMethod: 'standalone whole 2×2×3 tower (not the Petrus block): one full-graph BFS on load, table lookup = shortest, mean ~9.74' },
   { event: 'sfl', zhName: '超薄花型', enName: 'Super Floppy', tier: 'A', quality: 'optimal',
     states: '3,041,280', zhStates: '= P(12,4)×4⁴', enStates: '= P(12,4)×4⁴', gods: 'God 13',
     zhMethod: '整图 BFS (整数排名编码, build+BFS ~573ms)', enMethod: 'full-graph BFS (integer-rank encoding, build+BFS ~573ms)' },
@@ -137,7 +137,7 @@ export const NONWCA_TS_PLANNED: ReadonlyArray<{ event: string; zh: string; en: s
   { event: 'sia113', zh: '联体 1×1×3', en: 'Siamese 1×1×3' },
   { event: 'sia123', zh: '联体 1×2×3', en: 'Siamese 1×2×3' },
   { event: 'prcp', zh: '五魔金字塔', en: 'Pyraminx Crystal' },
-  { event: 'giga', zh: '六阶五魔', en: 'Gigaminx' },
+  { event: 'giga', zh: '五阶五魔', en: 'Gigaminx' },
 ];
 
 // TIER 标签 (A 现场 BFS / B 离线精确表 / C 单实例 IDA* / D 两阶段约简).
