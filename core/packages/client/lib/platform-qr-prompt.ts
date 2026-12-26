@@ -1,12 +1,20 @@
+import { tr, type Lang } from '@/i18n/tr';
 import { sessionFetch } from '@/lib/session-fetch';
 import { authHeaders, handleApi } from '@/lib/admin-api';
 import { apiUrl } from '@/lib/api-base';
 
-export const QR_PROMPT_PREAMBLE = `【魔方主体必须准确】标准 WCA 配色三阶魔方：六面为白 / 黄 / 红 / 橙 / 蓝 / 绿，白对黄、红对橙、蓝对绿；黑色本体，鲜艳哑光贴纸，色块间黑色缝隙清晰，方块排布工整准确。
+export const QR_PROMPT_PREAMBLE = {
+  en: `Draw an accurate 3×3 cube with the standard Western color scheme. White is opposite yellow, red opposite orange, and blue opposite green. Use a black body, vivid matte stickers, and a precise grid with clear black gaps.
+Use a 1:2 portrait composition for the front of a 2 × 4 cm card. Extend the image to the edges with no white border. Leave uncluttered space in the lower center for text to be added later. Use print-quality resolution. Do not include text, logos or watermarks.
+Use brand blue #2A5DF4 as the main color and the six cube colors as accents.
+Negative prompt: text, words, letters, watermark, blurry, low-res, cluttered
+(For Midjourney, append --ar 1:2. For Jimeng or Stable Diffusion, set the aspect ratio to 1:2.)`,
+  zh: `【魔方主体必须准确】标准 WCA 配色三阶魔方：六面为白 / 黄 / 红 / 橙 / 蓝 / 绿，白对黄、红对橙、蓝对绿；黑色本体，鲜艳哑光贴纸，色块间黑色缝隙清晰，方块排布工整准确。
 【通用】竖版构图 1:2（实际 2×4 cm 卡片正面），满版出血无白边，画面中下方留干净负空间用于后期叠文字，不要文字 / logo / 水印，印刷级超清。
 【主色】品牌蓝 #2A5DF4；点缀魔方六色。
 负面词：text, words, letters, watermark, blurry, low-res, cluttered
-(Midjourney 末尾加 --ar 1:2；即梦 / SD 设宽高比 1:2)`;
+(Midjourney 末尾加 --ar 1:2；即梦 / SD 设宽高比 1:2)`,
+};
 
 export const QR_PROMPT_DIMENSIONS = [
   { key: '风格', zh: '风格', en: 'Style', hintZh: '艺术风格和媒介', hintEn: 'Art style and medium' },
@@ -39,14 +47,15 @@ export interface QrPromptLibrary {
   presets: QrPromptPreset[];
 }
 
-export function assembleQrArtPrompt(body: string): string {
+export function assembleQrArtPrompt(body: string, lang: Lang): string {
   const clean = body.trim();
-  return clean ? `${QR_PROMPT_PREAMBLE}\n\n${clean}`.slice(0, 4000) : '';
+  return clean ? `${tr(QR_PROMPT_PREAMBLE, lang)}\n\n${clean}`.slice(0, 4000) : '';
 }
 
 export function composeQrArtPrompt(
   selected: Partial<Record<QrPromptDimension, string>>,
   blocks: readonly QrPromptBlock[],
+  lang: Lang,
 ): string {
   const bodies = QR_PROMPT_DIMENSIONS.flatMap(({ key }) => {
     const id = selected[key];
@@ -54,7 +63,7 @@ export function composeQrArtPrompt(
     const body = blocks.find((item) => item.id === id)?.body.trim();
     return body ? [body] : [];
   });
-  return bodies.length ? assembleQrArtPrompt(bodies.join('，')) : '';
+  return bodies.length ? assembleQrArtPrompt(bodies.join(tr({ zh: '，', en: ', ' }, lang)), lang) : '';
 }
 
 // The editable database library is authoritative, including an intentionally empty library.

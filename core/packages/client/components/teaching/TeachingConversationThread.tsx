@@ -254,7 +254,7 @@ export default function TeachingConversationThread({
           >
             <fieldset disabled={replying}>
               <label className="teaching-field-wide">
-                {t('回复内容', 'Reply')}
+                {t('回复内容', 'Your message')}
                 <textarea
                   autoComplete="off"
                   className="teaching-form-control teaching-form-textarea teaching-conversation-compose"

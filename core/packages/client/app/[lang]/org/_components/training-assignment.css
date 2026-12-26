@@ -59,8 +59,8 @@
   font-variant-numeric: tabular-nums;
 }
 .practice-facts strong { color: var(--foreground); }
-.org-status[data-practice="active"] { color: var(--signal-success); }
-.org-status[data-practice="draft"] { color: var(--accent); }
+.org-status[data-practice="active"] { color: var(--work-good, var(--signal-success)); }
+.org-status[data-practice="draft"] { color: var(--work-wait, var(--accent)); }
 .practice-summary p { overflow-wrap: anywhere; white-space: pre-wrap; margin: 8px 0; }
 .practice-student-list .org-row { align-items: start; gap: 12px 22px; padding-block: 20px; }
 .practice-student-list .org-row-main { display: grid; gap: 8px; }
@@ -147,7 +147,7 @@
 .org-form .homework-options .practice-deadline .org-compact-row { justify-content: start; }
 .org-form .homework-options .practice-grid { align-items: start; }
 .org-form .homework-options .practice-grid .practice-deadline { grid-column: auto; }
-.org-form .homework-rule-actions .org-text-button { display: inline-flex; gap: 4px; align-items: center; }
+.org-form .homework-rule-actions .org-text-button { display: inline-flex; gap: 4px; align-items: center; color: var(--work-wait, var(--accent)); }
 .org-form .homework-options .practice-grid label { min-width: 0; }
 .org-form .homework-rules .platform-task-main .platform-task-field { grid-template-columns: minmax(0, 1fr); }
 @container teaching-workspace (max-width: 31rem) {

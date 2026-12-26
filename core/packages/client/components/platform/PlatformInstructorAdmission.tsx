@@ -62,6 +62,7 @@ function AdmissionOverview({ organization = false, href, action }: { organizatio
         </AppLink>
         {organization && <AppLink href="/contact" prefetch={false}>{t('咨询机构合作', 'Contact us about partnerships')}</AppLink>}
       </div>
+      {!organization && <InstructorPledge />}
     </div>
     <section className="platform-admission-process">
       <h2>{organization ? t('入驻流程', 'Onboarding') : t('从申请到开课', 'From application to first course')}</h2>
@@ -70,7 +71,6 @@ function AdmissionOverview({ organization = false, href, action }: { organizatio
         <div><h3>{title}</h3><p>{description}</p></div>
       </li>)}</ol>
     </section>
-    {!organization && <InstructorPledge />}
     <section className="platform-admission-benefits">
       <h2>{organization ? t('机构工作台', 'Organization workspace') : t('讲师工作台', 'Instructor studio')}</h2>
       <div className="platform-admission-benefit-grid">{benefits.map(({ icon: Icon, title, body }) => <article key={title}>

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { Copy, ExternalLink } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
+import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
 import { assembleQrArtPrompt, composeQrArtPrompt, FALLBACK_QR_PROMPT_LIBRARY, getQrPromptLibrary, QR_PROMPT_DIMENSIONS, type QrPromptDimension, type QrPromptLibrary } from '@/lib/platform-qr-prompt';
 import styles from './PlatformQrCardStudio.module.css';
@@ -18,6 +19,7 @@ export function PromptComposer({
   onChange: (value: string) => void;
 }) {
   const t = useT();
+  const lang = useLang();
   const [library, setLibrary] = useState<QrPromptLibrary>(FALLBACK_QR_PROMPT_LIBRARY);
   const [libraryError, setLibraryError] = useState('');
   const [selected, setSelected] = useState<Partial<Record<QrPromptDimension, string>>>({});
@@ -32,12 +34,12 @@ export function PromptComposer({
   const pickBlock = (dimension: QrPromptDimension, id: string) => {
     const next = { ...selected, [dimension]: selected[dimension] === id ? undefined : id };
     setSelected(next);
-    onChange(composeQrArtPrompt(next, library.blocks));
+    onChange(composeQrArtPrompt(next, library.blocks, lang));
   };
 
   const usePreset = (body: string) => {
     setSelected({});
-    onChange(assembleQrArtPrompt(body));
+    onChange(assembleQrArtPrompt(body, lang));
   };
 
   const copyPrompt = async () => {

@@ -479,8 +479,15 @@ export default function TeacherDirectoryEditor({
     }
   };
 
-  const previewName = localDirectoryText(draft.nameZh, draft.nameEn, previewLanguage) || tr({ zh: '你的名称', en: 'Your name' });
-  const previewDescription = localDirectoryText(draft.descriptionZh, draft.descriptionEn, previewLanguage).trim() || tr({ zh: '简介会在这里形成一份清晰的教学履历。', en: 'Your introduction will become a concise teaching profile here.' });
+  const previewName = localDirectoryText(draft.nameZh, draft.nameEn, previewLanguage) || tr(isTeacher
+    ? { zh: '你的名称', en: 'Your name' }
+    : { zh: '机构名称', en: 'School name' }, previewLanguage);
+  const coverPlaceholder = tr(isTeacher
+    ? { zh: '先上传一张形象照', en: 'Add a portrait first' }
+    : { zh: '添加封面照片', en: 'Add a cover photo' }, previewLanguage);
+  const previewDescription = localDirectoryText(draft.descriptionZh, draft.descriptionEn, previewLanguage).trim() || tr(isTeacher
+    ? { zh: '简介会在这里形成一份清晰的教学履历。', en: 'Your introduction will become a concise teaching profile here.' }
+    : { zh: '机构简介', en: 'School description' }, previewLanguage);
   const previewTags = splitDirectoryTags(tr({ zh: tagsZh, en: tagsEn }, previewLanguage));
   const previewLocation = localDirectoryText(draft.locationZh, draft.locationEn, previewLanguage);
 
@@ -544,7 +551,7 @@ export default function TeacherDirectoryEditor({
         </section>
 
         <section className="directory-form-section" aria-labelledby="directory-photos-heading" >
-          <div className="directory-section-heading"><span>03</span><div><h2 id="directory-photos-heading">{tr({ zh: '照片', en: 'Photos' })}</h2><p>{isTeacher ? tr({ zh: '最多 8 张，可为每张照片设置类型和说明。', en: 'Add up to 8 photos with a type and caption.' }) : tr({ zh: '最多 8 张。第一张个人形象照优先作为封面，也可补充机构环境和教学现场。', en: 'Add up to 8. The first portrait is used as the cover, followed by organization and teaching photos.' })}</p></div></div>
+          <div className="directory-section-heading"><span>03</span><div><h2 id="directory-photos-heading">{tr({ zh: '照片', en: 'Photos' })}</h2><p>{isTeacher ? tr({ zh: '最多 8 张，可为每张照片设置类型和说明。', en: 'Add up to 8 photos with a type and caption.' }) : tr({ zh: '最多 8 张。封面优先使用首张形象照，没有形象照时使用第一张照片。', en: 'Add up to 8 photos. The cover is the first portrait or, if there are none, the first photo.' })}</p></div></div>
 
           <button type="button" className="directory-upload-button" onClick={() => { photoRequest.current = { target: 'teaching' }; uploadInput.current?.click(); }} disabled={uploading || draft.images.length >= MAX_IMAGES}><ImagePlus size={18} />{uploading ? tr({ zh: '正在上传…', en: 'Uploading…' }) : tr({ zh: '选择照片', en: 'Choose photos' })}<span>{draft.images.length}/{MAX_IMAGES}</span></button>
           {draft.images.length > 0 && <div className="directory-photo-editor-list">
@@ -658,7 +665,7 @@ export default function TeacherDirectoryEditor({
       <div className={mode === 'canvas' ? "directory-editor-layout directory-editor-layout--builder" : "directory-editor-layout"} data-directory-kind={draft.kind}>
         {mode === 'classic' && <aside className="directory-profile-preview" aria-label={tr({ zh: '资料预览', en: 'Profile preview' })}>
           <p className="directory-kicker">{tr({ zh: '资料预览', en: 'Profile preview' })}</p>
-          {cover ? <img src={cover.url} alt={previewName} className="directory-preview-photo" /> : <div className="directory-preview-placeholder"><ImagePlus aria-hidden="true" /><span>{tr({ zh: '先上传一张形象照', en: 'Add a portrait first' })}</span></div>}
+          {cover ? <img src={cover.url} alt={previewName} className="directory-preview-photo" /> : <div className="directory-preview-placeholder"><ImagePlus aria-hidden="true" /><span>{coverPlaceholder}</span></div>}
           {isTeacher && !layout.identityHidden && <div className="directory-classic-avatar-actions">
             <button type="button" className="platform-text-button" disabled={saving || uploading} onClick={() => avatarInput.current?.click()}>{tr({ zh: '更换头像', en: 'Change portrait' })}</button>
             {cover && <button type="button" className="platform-text-button" disabled={saving || uploading} onClick={() => setAvatar(null)}>{tr({ zh: '移除头像', en: 'Remove portrait' })}</button>}

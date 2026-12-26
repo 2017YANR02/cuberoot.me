@@ -103,7 +103,7 @@ export function TeachingChoice({ children, ...choice }: {
   return <label>
     {/* allow-checkbox: campus and teacher lists submit multiple selections with their form */}
     <input className="org-teacher-choice" type="checkbox" {...choice} />
-    {children}
+    <span>{children}</span>
   </label>;
 }
 

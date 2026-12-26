@@ -367,7 +367,7 @@ function AuditContent({
           detail={q.trim() || outcome ? undefined : t('这里会显示谁在何时查看或更改了机构资料，以及操作是否成功。', 'See who viewed or changed school information, when and whether the action succeeded.')}
           onReset={q.trim() || outcome ? () => void setQuery({ q: null, outcome: null, page: 1 }) : undefined}
         /> :
-        <p className="org-empty">{t('没有符合条件的审计记录。', 'No matching activity were found.')}</p>
+        <p className="org-empty">{t('没有符合条件的审计记录。', 'No matching activity was found.')}</p>
       ) : (
         <div className="org-list">
           {auditEvents.result.items.map((event) => platform ? <AuditRow event={event} key={event.id} /> : (

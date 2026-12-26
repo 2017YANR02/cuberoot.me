@@ -30,6 +30,10 @@ function trainingSourceLabel(source: TrainingEvidenceSource, t: ReturnType<typeo
   return t(labels[source][0], labels[source][1]);
 }
 
+function reportCount(count: number | string, singular: string, plural = singular + 's') {
+  return count + ' ' + (Number(count) === 1 ? singular : plural);
+}
+
 function formatDuration(durationMs: string, t: ReturnType<typeof useT>): string {
   const value = Number(durationMs);
   if (!Number.isFinite(value) || value < 0) return `${durationMs} ms`;
@@ -89,7 +93,7 @@ export default function WeeklyReportSections({ aggregate, teacherSummary, nextWe
             {item.scheduleKind === 'daily'
               ? t('每天目标 ' + item.expectedCount + ' 次', 'Daily goal ' + item.expectedCount)
               : t('目标 ' + item.expectedCount + ' 次', 'Goal ' + item.expectedCount)}
-           　{t('任务累计 ' + item.evidenceCount + ' 次', item.evidenceCount + ' attempts to date')}
+           　{t('任务累计 ' + item.evidenceCount + ' 次', reportCount(item.evidenceCount, 'attempt') + ' to date')}
            　{entityStatusLabel(item.status, t)}
           </small>
         </>;
@@ -100,16 +104,16 @@ export default function WeeklyReportSections({ aggregate, teacherSummary, nextWe
     </details>}
     {training.evidenceCount !== '0' && <details>
       <MoreToggle as="summary">{t('练习详情', 'Practice details')} <span>{formatDuration(training.durationMs, t)}</span></MoreToggle>
-      <p>{t('共成功 ' + training.successCount + ' 次', training.successCount + ' successful attempts')}</p>
+      <p>{t('共成功 ' + training.successCount + ' 次', reportCount(training.successCount, 'successful attempt'))}</p>
       {training.dimensions.map(item => <article className="school-week-entry" key={[item.source, item.activity, item.trustLevel].join(':')}>
         <strong>{trainingSourceLabel(item.source, t)}</strong>
         <small>{trainingActivityLabel(item.activity, t)}　{t('练习 ' + item.evidenceCount + ' 次，成功 ' + item.successCount + ' 次',
-          item.evidenceCount + ' attempts, ' + item.successCount + ' successful')}　{formatDuration(item.durationMs, t)}</small>
+          reportCount(item.evidenceCount, 'attempt') + ', ' + item.successCount + ' successful')}　{formatDuration(item.durationMs, t)}</small>
         {assignmentHref && <small>{trustLevelLabel(item.trustLevel, t)}</small>}
       </article>)}
     </details>}
     {!!attendance.sessionCount && <details>
-      <MoreToggle as="summary">{t('出勤详情', 'Attendance details')} <span>{t('共 ' + attendance.sessionCount + ' 节课', attendance.sessionCount + ' lessons')}</span></MoreToggle>
+      <MoreToggle as="summary">{t('出勤详情', 'Attendance details')} <span>{t('共 ' + attendance.sessionCount + ' 节课', reportCount(attendance.sessionCount, 'lesson'))}</span></MoreToggle>
       <dl className="school-week-facts">
         <div><dt>{t('已完成课次', 'Completed lessons')}</dt><dd>{attendance.completedSessionCount}</dd></div>
         <div><dt>{t('出席', 'Present')}</dt><dd>{attendance.presentCount}</dd></div>
@@ -119,7 +123,7 @@ export default function WeeklyReportSections({ aggregate, teacherSummary, nextWe
       </dl>
     </details>}
     {!!credits.ledgerEntryCount && <details>
-      <MoreToggle as="summary">{t('课时变动', 'Credit activity')} <span>{t(credits.ledgerEntryCount + ' 笔', credits.ledgerEntryCount + ' entries')}</span></MoreToggle>
+      <MoreToggle as="summary">{t('课时变动', 'Credit activity')} <span>{t(credits.ledgerEntryCount + ' 笔', reportCount(credits.ledgerEntryCount, 'entry', 'entries'))}</span></MoreToggle>
       <dl className="school-week-facts">
         <div><dt>{t('增加', 'Added')}</dt><dd>{credits.creditedCredits}</dd></div>
         <div><dt>{t('消耗', 'Used')}</dt><dd>{credits.consumedCredits}</dd></div>

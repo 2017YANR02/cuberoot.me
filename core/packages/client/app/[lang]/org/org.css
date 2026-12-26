@@ -6,10 +6,10 @@
 .org-workspace-header .org-heading-row { gap: 14px; }
 .org-workspace-header .org-heading-row h1 { font-size: clamp(1.6rem, 3.6vw, 2.4rem); letter-spacing: -.035em; line-height: 1.3; overflow-wrap: anywhere; }
 .org-workspace-header .org-role { border: 1px solid var(--border-default); padding: 4px 10px; border-radius: 20px; }
-.org-page .org-nav { gap: 6px; padding-bottom: 12px; margin-bottom: 26px; }
-.org-page .org-nav a { padding: 9px 14px; border-radius: 8px; color: var(--muted-foreground); transition: color 160ms, background 160ms; }
+.org-page .org-nav { display: block; text-wrap: balance; padding-bottom: 12px; margin-bottom: 26px; }
+.org-page .org-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 9px; border-radius: 8px; color: var(--muted-foreground); transition: color 160ms, background 160ms; }
 .org-page .org-nav a:hover { color: var(--foreground); background: var(--muted); }
-.org-page .org-nav a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.org-page .org-nav a[aria-current="page"] { color: var(--foreground); background: var(--accent-soft); font-weight: 600; }
 .org-content > .org-verification-intro { margin-top: 0; }
 .org-directory-header, .org-verification-heading { display: flex; align-items: center; gap: 14px; }
 .org-directory-header h1 { margin: 0; font-size: clamp(1.8rem, 4vw, 2.5rem); letter-spacing: -.035em; }

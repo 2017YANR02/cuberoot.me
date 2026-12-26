@@ -174,7 +174,7 @@ function QrPrompts() {
   };
   const archived = items.filter(item => item.status === 'archived');
   return <>
-    <details><MoreToggle as="summary">{t('每条提示词自动加入的通用要求', 'Shared prompt requirements')}</MoreToggle><pre className={styles.preamble}>{QR_PROMPT_PREAMBLE}</pre></details>
+    <details><MoreToggle as="summary">{t('每条提示词自动加入的通用要求', 'Shared prompt requirements')}</MoreToggle><pre className={styles.preamble}>{t(QR_PROMPT_PREAMBLE.zh, QR_PROMPT_PREAMBLE.en)}</pre></details>
     <section><h2>{t('新增模板或积木', 'Add a preset or building block')}</h2><QrPromptForm busy={busy} save={(_, body) => mutate('/prompts', 'POST', body)} /></section>
     {error ? <PlatformState kind="error" message={error} onRetry={() => setVersion(v => v + 1)} /> : null}
     {!loaded && !error ? <PlatformState kind="loading" /> : null}

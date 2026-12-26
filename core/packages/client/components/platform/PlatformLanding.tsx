@@ -246,7 +246,8 @@ export function PlatformLanding({ preference, previewStage, onExitPreview, guest
           {lessonTitle && <small>{lessonTitle}</small>}
         </span>
         <span className="btn-primary study-resume-action">
-          <Play size={16} aria-hidden />{guest ? t('继续试看', 'Resume preview') : t('继续学习', 'Resume lesson')}
+          <Play size={16} aria-hidden />{guest ? t('继续试看', 'Resume preview')
+            : personal.studiedCourseIds.has(course.id) ? t('继续学习', 'Resume lesson') : t('开始学习', 'Start learning')}
         </span>
       </AppLink>
       {personal.trialOnly && <AppLink className="platform-home-secondary" href="/platform/account/invites">

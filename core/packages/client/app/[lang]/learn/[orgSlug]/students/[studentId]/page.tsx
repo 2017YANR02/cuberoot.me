@@ -130,7 +130,7 @@ function Overview({ orgSlug, studentId, isSelf }: { orgSlug: string; studentId: 
   const summary = feedback.result?.items[0]?.summary;
   const showLessonFirst = !isSelf || lesson?.status === 'in_progress'
     || (lesson?.status === 'scheduled' && lesson.activeLeaveRequest?.status === 'pending');
-  const schedule = <Preview href={`${baseHref}/sessions`} label={t('课表与请假', 'Schedule and leave')} icon={CalendarDays} source={sessions}>
+  const schedule = <Preview href={`${baseHref}/sessions`} label={t('课表与请假', 'Schedule and leave requests')} icon={CalendarDays} source={sessions}>
     {lesson ? <>{lesson.title}
       <span className="work-facts">
         <span>{lessonRange(lesson, t)}</span>
@@ -142,7 +142,7 @@ function Overview({ orgSlug, studentId, isSelf }: { orgSlug: string; studentId: 
     </> : t('还没有排课', 'No lessons scheduled')}
   </Preview>;
   return <>
-    <h2>{isSelf ? t('我的学习', 'My learning') : t('孩子的课表与请假', 'Schedule and leave')}</h2>
+    <h2>{isSelf ? t('我的学习', 'My learning') : t('孩子的课表与请假', "Your child's schedule")}</h2>
     <div className="school-priorities">
       {showLessonFirst && schedule}
       {isSelf && <MyPractice orgSlug={orgSlug} />}

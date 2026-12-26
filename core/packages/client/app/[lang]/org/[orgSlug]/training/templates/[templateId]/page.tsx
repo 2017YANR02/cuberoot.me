@@ -192,7 +192,7 @@ function CreateVersionForm({ orgSlug, templateId, language, onCreated }: { orgSl
         <label className="org-field-wide">{t('训练说明', 'Instructions')}<textarea autoComplete="off" className="org-form-control org-form-textarea" name="instructions" required maxLength={8_000} /></label>
         <p className="org-help org-field-wide">{tool === 'classroom'
           ? t('不用提示独立做对才算成功。打开学员记录可查看题目、答案和提示使用情况。', 'Only correct attempts without a hint count as successes. Review each question, response and hint in the student record.')
-          : t('学员从作业开始练习后，成绩会自动提交。', 'Attempts from the linked practice tool are attached to this assignment.')}</p>
+          : t('学员从作业开始练习后，成绩会自动提交。', 'When students start practicing from an assignment, their results are submitted automatically.')}</p>
         <div className="org-form-actions"><button className="org-form-button" type="submit">{submitting ? t('保存中…', 'Saving…') : t('保存练习', 'Save exercise')}</button></div>
       </fieldset>
       <MutationMessage message={error || message} error={!!error} />

@@ -1,3 +1,8 @@
+/* Keep the application and steps in place as the pledge opens. */
+.platform-main[data-role-home]:has(.platform-admission-intro .platform-instructor-pledge) {
+  align-content: start;
+}
+
 /* The route owns the h1. Keep it in the same column as the admission action. */
 .platform-main > .platform-route:has(> .platform-admission-intro) {
   max-width: 68rem;
@@ -58,7 +63,7 @@
   .platform-main .platform-admission-intro .platform-admission-process {
     grid-column: 2;
     grid-row: 1 / 3;
-    align-self: center;
+    align-self: start;
     padding-inline-start: clamp(32px, 4vw, 56px);
     border-inline-start: 1px solid var(--border-default);
   }
@@ -473,6 +478,7 @@
 
 .platform-instructor-pledge { color: var(--foreground); min-width: 0; }
 .platform-instructor-pledge > .more-toggle-summary {
+  text-wrap: balance;
   display: flex;
   align-items: center;
   gap: 6px;

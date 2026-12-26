@@ -19,6 +19,7 @@ import { getTeachingOperationsOverview, listTeachingCreditAdjustments } from '@/
 import OrgWorkspace, { OrgSectionTitle } from '../../_components/OrgWorkspace';
 import {
   creditLedgerEntryLabel,
+  packageCredits,
   TeachingPagination,
   teachingErrorMessage,
   useTeachingPage,
@@ -31,7 +32,7 @@ const PAGE_SIZE = 25;
 function MetricRow({ label, value, detail }: { label: string; value: string | number; detail?: string }) {
   return (
     <div className="org-row">
-      <div className="org-row-main">
+      <div className="org-row-main work-facts">
         <strong className="org-row-title">{label}</strong>
         {detail ? <span className="org-row-meta">{detail}</span> : null}
       </div>
@@ -147,9 +148,8 @@ function OperationsContent({
               {overview.creditConsumption.map((credit) => (
                 <MetricRow
                   key={`${credit.creditUnit}:${credit.creditType}`}
-                  label={credit.creditUnit === 'lesson' ? t('课次', 'Lessons') : t('分钟', 'Minutes')}
-                  detail={platform && credit.creditType === 'lesson' ? t('常规课时', 'Standard lessons') : platform && credit.creditType === credit.creditUnit ? undefined : credit.creditType}
-                  value={credit.amount}
+                  label={credit.creditType === 'lesson' ? t('常规课时', 'Standard') : credit.creditType}
+                  value={packageCredits({ creditUnit: credit.creditUnit, totalCredits: credit.amount }, t)}
                 />
               ))}
             </div>

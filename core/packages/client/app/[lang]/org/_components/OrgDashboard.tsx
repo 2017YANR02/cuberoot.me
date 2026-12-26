@@ -182,7 +182,7 @@ function ManagementInbox({ org, rows }: { org: School; rows: Item[] }) {
   if (!status || status === 'verified' || status === 'pending_review') return <Inbox rows={rows} />;
   const href = `${basePath(org)}/verification`;
   if (status === 'not_submitted') return <Inbox rows={rows}
-    action={<More href={href}>{t('企业认证（可选）', 'Business verification (optional)')}</More>} />;
+    action={<More href={href}>{t('企业认证（可选）', 'Enterprise verification (optional)')}</More>} />;
   const detail = status === 'awaiting_transfer' ? t('核对本次申请状态', 'Check the current application')
     : t('查看申请结果与处理意见', 'Check the decision and feedback');
   return <Inbox rows={rows}>

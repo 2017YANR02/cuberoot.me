@@ -252,7 +252,11 @@ describe('Platform QR card main-site contract', () => {
       key,
       blocks.find((block) => block.dimension === key)?.id,
     ]));
-    const prompt = composeQrArtPrompt(selected, blocks);
+    const english = composeQrArtPrompt(selected, blocks, 'en');
+    expect(english).toContain('3×3 cube');
+    expect(english).toContain('description-0, description-1');
+    expect(english).not.toContain('魔方');
+    const prompt = composeQrArtPrompt(selected, blocks, 'zh');
     expect(prompt).toContain('标准 WCA 配色三阶魔方');
     expect(prompt).toContain('竖版构图 1:2');
     for (const { key } of QR_PROMPT_DIMENSIONS) {

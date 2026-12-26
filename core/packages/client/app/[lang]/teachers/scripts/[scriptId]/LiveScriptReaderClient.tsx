@@ -5,6 +5,8 @@ import PageBackLink from '@/components/PageBackLink';
 import { useEffect, useState } from 'react';
 import { tr } from '@/i18n/tr';
 import { fetchTeacherLiveScript, type TeacherLiveScript } from '@/lib/teacher-live-scripts-api';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { scriptTitle } from '../script-presentation';
 import LiveScriptDocument from '../LiveScriptDocument';
 
 function idFromLocation(): number {
@@ -16,6 +18,8 @@ function idFromLocation(): number {
 export default function LiveScriptReaderClient() {
   const [script, setScript] = useState<TeacherLiveScript | null>(null);
   const [error, setError] = useState('');
+  const title = script ? scriptTitle(script) : '';
+  useDocumentTitle(title, title, Boolean(title));
   useEffect(() => {
     const id = idFromLocation();
     if (!id) { setError(tr({ zh: '话术链接无效。', en: 'This script link is invalid.' })); return; }

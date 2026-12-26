@@ -205,7 +205,8 @@ export default function EnterpriseVerification({ orgSlug, name, dedicated = fals
         <label>{t('营业执照（JPG / PNG，最多 2 MB）', 'Business license (JPG / PNG, up to 2 MB)')}<input className="org-form-control" name="license" type="file" accept="image/png,image/jpeg" required onChange={event => { void handleLicenseChange(event.target.files?.[0]); }} />{ocrState.status !== 'idle' && <span role="status" className="org-help">{ocrState.message}</span>}</label>
         <div className="org-field-wide"><BoolToggle value={declared} onChange={setDeclared} label={t('我有权代表该企业申请认证，所填资料真实，并同意用于企业核验。', 'I am authorized to apply for this enterprise, confirm the information is accurate, and consent to its use for verification.')} /></div>
         <p className="org-field-wide">{t('执照、联系方式和付款账号仅用于审核，不会公开展示。', 'Your license, contact details and payer account are used for review and are not publicly displayed.')}</p>
-        <div className="org-form-actions"><button className="org-form-button" disabled={!declared || busy}>{busy ? t('正在提交…', 'Submitting…') : t('提交资料，获取打款金额和收款账户', 'Submit details to get the transfer amount and recipient account')}</button></div>
+        <p className="org-field-wide org-help">{t('提交后可查看打款金额和收款账户。', 'After you submit, you can see the transfer amount and recipient account details.')}</p>
+        <div className="org-form-actions"><button className="org-form-button" disabled={!declared || busy}>{busy ? t('正在提交…', 'Submitting…') : t('提交资料', 'Submit details')}</button></div>
       </fieldset>
     </form></>}
     {(state || error) && <button type="button" className="org-secondary-button" disabled={busy || refreshing} onClick={() => void refresh()}>{refreshing ? t('正在查询…', 'Checking…') : !state ? t('重新加载认证信息', 'Reload verification details') : waitingForOpening ? t('重新检查是否已开放', 'Check whether verification has opened') : t('查询最新认证及退款进度', 'Check verification and refund progress')}</button>}

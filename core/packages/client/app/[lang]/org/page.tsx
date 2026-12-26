@@ -96,7 +96,7 @@ function OrganizationsAccountPage({ user }: { user: ReturnType<typeof useAuthUse
   return (
     <main className="org-page org-directory">
       <header className="org-directory-header"><BackHome /><span className="org-feature-icon"><Building2 size={28} aria-hidden="true" /></span><div><h1>{t('我的机构', 'My organizations')}</h1></div></header>
-      <p className="org-lead">{t('个人老师可以用自己的名字创建工作台，开始教学无需企业认证。', 'Independent teachers can use their own name. Business verification is optional for teaching.')}</p>
+      <p className="org-lead">{t('个人老师可以用自己的名字创建工作台，开始教学无需企业认证。', 'Independent teachers can use their own name. Enterprise verification is optional for teaching.')}</p>
 
       <section className="org-section">
         {loading ? <ClientLoadStatus /> : loadError ? <><MutationMessage message={loadError} error /><button type="button" className="org-secondary-button" onClick={() => void load()}>{t('重新加载机构列表', 'Retry')}</button></> : organizations.length === 0 ? (

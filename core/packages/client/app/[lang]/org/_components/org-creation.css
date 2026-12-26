@@ -108,21 +108,22 @@
 .org-creation-panel .org-form :is(.btn-primary, .btn-secondary):disabled { opacity: .55; cursor: default; }
 .org-creation-panel .org-form .org-form-textarea { min-height: 88px; }
 .org-creation-panel .org-help { margin: 0; }
-.org-creation-panel .org-lesson-teachers > div {
+.org-lesson-teachers > div {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: 0 12px;
   max-height: 144px;
   overflow: auto;
 }
-.org-creation-panel .org-form .org-lesson-teachers label {
+.org-form .org-lesson-teachers label {
   min-height: 44px;
   display: flex;
   align-items: center;
   gap: 8px;
   cursor: pointer;
 }
-.org-creation-panel .org-teacher-choice { width: 18px; height: 18px; flex-shrink: 0; }
+.org-lesson-teachers .org-teacher-choice { width: 18px; height: 18px; flex-shrink: 0; margin: 0; }
+.org-lesson-teachers label > span { min-width: 0; overflow-wrap: break-word; }
 .org-creation-panel .teaching-message { overflow-wrap: anywhere; }
 .org-creation-panel .org-compact-list { padding: 0; }
 .org-creation-panel .org-compact-list li { justify-content: space-between; gap: 4px 10px; }

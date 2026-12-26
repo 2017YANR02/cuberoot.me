@@ -138,7 +138,7 @@ function TrainingContent({ orgSlug, role, writable }: { orgSlug: string; role: T
   return (
     <>
       <OrgListHeading creation={assignment} title={t('训练任务', 'Training assignments')}
-        lead={t('选择练习和学生即可发布，也可以只复制要求。', 'Choose practice and students to publish, or just copy the instructions.')} />
+        lead={t('选择练习和学生即可发布，也可以只复制要求。', 'Choose an exercise and students, then publish the assignment or copy the instructions.')} />
       {assignment.platform && <div className="org-training-tabs">
         <LiquidGlassChips<(typeof views)[number]> ariaLabel={t('训练管理', 'Practice management')} value={tab}
           items={[{ value: 'assignments', label: t('作业列表', 'Assignments') }, { value: 'templates', label: t('常用练习', 'Saved exercises') }]}
