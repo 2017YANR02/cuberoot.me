@@ -489,7 +489,9 @@ export default function WikiPage() {
   );
 }
 
-/** 双语词条表单主体:en/zh 各一组 标题+描述 框。新建与编辑共用。 */
+const termRequired = { zh: '请填写英文术语或中文术语', en: 'Enter a term in English or Chinese.' };
+
+/** 新建与编辑共用的双语术语和释义。 */
 function BilingualFields(props: { v: TermInput; set: (patch: Partial<TermInput>) => void }) {
   const { v, set } = props;
   return (
@@ -499,14 +501,16 @@ function BilingualFields(props: { v: TermInput; set: (patch: Partial<TermInput>)
           autoComplete="off"
           type="text" className="wiki-form-input" value={v.headEn}
           onChange={e => set({ headEn: e.target.value })}
-          placeholder={tr({ zh: '标题 EN(如 OLL (Orientation of LL))', en: 'Head EN (e.g. OLL (Orientation of LL))' })}
+          aria-label={tr({ zh: '英文术语', en: 'English term' })}
+          placeholder={tr({ zh: '英文术语（如 OLL）', en: 'English term (e.g. OLL)' })}
           maxLength={200}
         />
         <input
           autoComplete="off"
           type="text" className="wiki-form-input" value={v.headZh}
           onChange={e => set({ headZh: e.target.value })}
-          placeholder={tr({ zh: '标题中文(如 顶层色向)', en: 'Head ZH (e.g. 顶层色向)' })}
+          aria-label={tr({ zh: '中文术语', en: 'Chinese term' })}
+          placeholder={tr({ zh: '中文术语（如顶层色向）', en: 'Chinese term (e.g. 顶层色向)' })}
           maxLength={200}
         />
       </div>
@@ -515,14 +519,16 @@ function BilingualFields(props: { v: TermInput; set: (patch: Partial<TermInput>)
           autoComplete="off"
           className="wiki-form-textarea" value={v.bodyEn}
           onChange={e => set({ bodyEn: e.target.value })}
-          placeholder={tr({ zh: '描述 EN(可选,可多段)', en: 'Body EN (optional, multi-line)' })}
+          aria-label={tr({ zh: '英文释义', en: 'English definition' })}
+          placeholder={tr({ zh: '英文释义（可选）', en: 'English definition (optional)' })}
           rows={3} maxLength={8192}
         />
         <textarea
           autoComplete="off"
           className="wiki-form-textarea" value={v.bodyZh}
           onChange={e => set({ bodyZh: e.target.value })}
-          placeholder={tr({ zh: '描述中文(可选,可多段)', en: 'Body ZH (optional, multi-line)' })}
+          aria-label={tr({ zh: '中文释义', en: 'Chinese definition' })}
+          placeholder={tr({ zh: '中文释义（可选）', en: 'Chinese definition (optional)' })}
           rows={3} maxLength={8192}
         />
       </div>
@@ -550,7 +556,7 @@ function TermForm(props: {
 
   const onSubmit = async () => {
     const t = trimmed();
-    if (!t.headEn && !t.headZh) { setErr(tr({ zh: '英文或中文标题至少填一个', en: 'Head required (EN or ZH)' })); return; }
+    if (!t.headEn && !t.headZh) { setErr(tr(termRequired)); return; }
     setSaving(true);
     setErr(null);
     try { await props.onSave(t); }
@@ -638,7 +644,7 @@ function NewTermModal(props: {
 
   const onSubmit = async () => {
     const t = trimmed();
-    if (!t.headEn && !t.headZh) { setErr(tr({ zh: '英文或中文标题至少填一个', en: 'Head required (EN or ZH)' })); return; }
+    if (!t.headEn && !t.headZh) { setErr(tr(termRequired)); return; }
     setSaving(true);
     setErr(null);
     try { await props.onSave(letter, t); }

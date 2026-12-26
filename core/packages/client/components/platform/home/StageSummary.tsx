@@ -54,7 +54,7 @@ function StageLadder({ stage, steps, progress = 0, preview, onSelect, saving, an
         aria-current={index === current ? 'step' : undefined} aria-pressed={item.id === preview || undefined}
         disabled={saving || (index === current && !preview)} onClick={() => onSelect(item.id)}>
         <span className="study-ladder-dot" aria-hidden>{index === current && <Check size={12} strokeWidth={3} />}</span>
-        <span>{!item.seconds ? t('入门', 'First') : item.seconds >= 120 && item.seconds % 60 === 0
+        <span>{!item.seconds ? t('入门', item.name.en) : item.seconds >= 120 && item.seconds % 60 === 0
           ? t(`${item.seconds / 60}分`, `${item.seconds / 60}m`) : item.seconds + 's'}</span>
       </button>
     </li>)}

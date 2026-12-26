@@ -3,7 +3,7 @@
 import { competitionRefundText, competitionRefundRestricted } from '@/components/competitions/competition-registration';
 import { useCompetitionRefundTerms } from './useCompetitionRefundTerms';
 import { useCopy } from '@/hooks/useCopy';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, LockKeyhole, BookOpen, CheckCircle2, Copy } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
@@ -143,6 +143,7 @@ export function PlatformCourseOrder({ item, stale, refresh, back, ...props }: Pa
   const t = useT();
   const { entity, busy } = props;
   const { copy, copied, feedback } = useCopy();
+  const paymentNoticeId = useId();
   const [checking, setChecking] = useState(false);
   const [checked, setChecked] = useState(false);
   const data = entity.data ?? {};
@@ -193,8 +194,8 @@ export function PlatformCourseOrder({ item, stale, refresh, back, ...props }: Pa
     </header>
     {props.message && (pending || owned) && <p className="platform-pay-error" role="alert">{props.message}</p>}
     {(review || (closed && data.paymentAttempted === true)) && <div className="platform-payment-help">
-      <p role="status">{review ? t('已收到付款记录，请勿再次付款。请提供订单号，联系我们核对。', 'We have a payment record. Do not pay again. Contact us with your order number.')
-        : t('如果已扣款，请勿重新下单。请提供订单号，联系我们核对。', 'If you were charged, do not reorder. Contact us with your order number.')}</p>
+      <p id={paymentNoticeId} role="status">{review ? t('已收到付款记录，请勿再次付款。请提供订单号，联系我们核对。', 'We have a payment record. Do not pay again. Contact us with your order number.')
+        : t('仅在确认未扣款后重新下单。若已扣款，请提供订单号，联系我们核对。', 'Only reorder if you’re sure you weren’t charged. If you were charged, contact us with your order number.')}</p>
       <AppLink href="/contact" prefetch={false}>{t('联系我们', 'Contact us')}</AppLink>
     </div>}
     {pending && !expired && <PlatformOrderPayment {...props} course />}
@@ -209,8 +210,9 @@ export function PlatformCourseOrder({ item, stale, refresh, back, ...props }: Pa
       href={paid && courseId && typeof item.learningLessonId === 'string' && item.learningLessonId ? platformCourseLessonHref(courseId, item.learningLessonId) : courseHref}>
       {paid && item.learningLessonId ? t('开始学习', 'Start learning') : t('查看课程', 'View course')}<ArrowRight aria-hidden />
     </AppLink>}
-    {closed && !review && !owned && courseId && <AppLink className="platform-button platform-button-primary" prefetch={false} href={platformCourseCheckoutHref(courseId)}>
-      {data.paymentAttempted === true ? t('确认未扣款，重新结算', 'Return to checkout if you weren’t charged') : t('重新结算', 'Return to checkout')}
+    {closed && !review && !owned && courseId && <AppLink className="platform-button platform-button-primary" prefetch={false}
+      aria-describedby={data.paymentAttempted === true ? paymentNoticeId : undefined} href={platformCourseCheckoutHref(courseId)}>
+      {t('重新结算', 'Return to checkout')}
     </AppLink>}
     <dl className="platform-course-order-meta">
       <div><dt>{t('订单号', 'Order number')}</dt><dd><button type="button" className="platform-text-button"

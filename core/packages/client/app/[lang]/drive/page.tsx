@@ -161,7 +161,7 @@ function DriveShareDialog({ node, url, busy, onVisibilityChange, onClose }: Driv
             {folder
               ? legacy
                 ? t('这个文件夹仍按原受邀范围共享。选择「全体 Pro」并确认后，才会扩大到所有有效 Pro。', 'This folder keeps its original invite list. Choose and confirm All Pro members to extend access to every active Pro member.')
-                : t('选择「全体 Pro」后，有效 Pro 和管理员可查看、预览和下载此文件夹的内容。上传和管理仍由你操作。', 'Sharing with All Pro members lets active Pro members and administrators browse, preview, and download this folder. Uploading and managing its contents remain yours.')
+                : t('选择「全体 Pro」后，有效 Pro 和管理员可查看、预览和下载此文件夹的内容。上传和管理仍由你操作。', 'Choose “All Pro members” to let active Pro members and admins browse, preview, and download files in this folder. You still control uploads and manage the folder’s contents.')
               : node.shared
               ? t('无需登录即可下载，也支持断点续传。链接不会出现在公开目录或搜索页。', 'No sign-in is required, and resumable downloads are supported. The link is not listed in a public directory or search page.')
               : t('不提供公开下载链接；所在文件夹的成员共享权限仍然有效。', 'No public download link is enabled. Member access inherited from the folder still applies.')}
@@ -177,7 +177,7 @@ function DriveShareDialog({ node, url, busy, onVisibilityChange, onClose }: Driv
           )}
           {!folder && node.shared && !url && <div className="drive-loading drive-share-loading"><Loader2 className="drive-spin" />{t('正在生成链接…', 'Preparing link…')}</div>}
           <small>{folder
-            ? t('成员可从“共享”找到它。关闭本目录共享不会关闭其他目录单独设置的共享或文件公开链接；父目录的共享仍会继承。移入回收站会关闭整棵目录树的共享，恢复后需重新开启。', 'Members can find it under Shared. Turning this off does not revoke other directly shared folders or public file links; parent-folder access is still inherited. Trash revokes sharing throughout the subtree; restoring does not re-enable it.')
+            ? t('成员可在“共享”中找到此文件夹。关闭共享不影响其他文件夹的独立共享、文件公开链接或从上级文件夹继承的权限。移入回收站会关闭此文件夹及其内容的共享，恢复后需重新开启。', 'Members can find this folder under Shared. Turning off sharing here leaves other shared folders, public file links, and access through parent folders unchanged. Moving this folder to Trash stops sharing it and everything inside it. Restoring the folder won’t turn sharing back on.')
             : t('停止分享后旧链接立即失效；重新公开会生成新链接。移入回收站也会停止分享。', 'Stopping sharing invalidates the old link immediately. Enabling it again creates a new link. Moving the file to Trash also stops sharing.')}</small>
         </div>
       </div>

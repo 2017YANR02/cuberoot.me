@@ -22,6 +22,7 @@ import { ColorPanel } from './Input';
 import { ScrambleInputView } from './ScrambleInputView';
 import { FieldLabel } from './ui';
 import { useRT } from '../i18n';
+import { tr } from '@/i18n/tr';
 
 import './BlockTrainerView.css';
 
@@ -177,9 +178,10 @@ function BlockTrainerView(props: { state: AppState; dispatch: React.Dispatch<Act
   // helper-text
   const helperText = getHelperTextForMode(state.mode);
 
-  const levelSelectionWarning = t(
-    "We weren't able to generate your level within time limit. You can try again -- some levels are reachable within a few tries.",
-  );
+  const levelSelectionWarning = tr({
+    zh: '未能在时限内生成该难度的练习，请重试。',
+    en: "Couldn't generate a case at this level in time. Try again.",
+  });
   const levelSelectionSuccess = state.cube.levelSuccess;
 
   const scramblePanel = (

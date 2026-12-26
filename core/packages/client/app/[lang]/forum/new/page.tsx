@@ -211,7 +211,7 @@ export default function ForumNewThreadPage() {
         <div className="forum-new-form">
           {draftRestored && (
             <div className="forum-new-draft-bar" role="status">
-              <span>{tr({ zh: '已自动恢复上次未发布的草稿', en: 'Restored your unsaved draft' })}</span>
+              <span>{tr({ zh: '已自动恢复上次未发布的草稿', en: 'Restored your unpublished draft' })}</span>
               <button type="button" className="forum-btn-text" onClick={clearDraft}>
                 {tr({ zh: '清空草稿', en: 'Clear draft' })}
               </button>

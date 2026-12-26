@@ -42,10 +42,10 @@ export const RECOGNITION_GUIDES: Record<GuideSetId, RecognitionGuideSpec> = {
         },
       },
       {
-        title: { zh: '锁定观察面', en: 'Fix your viewing faces' },
+        title: { zh: '锁定观察面', en: 'Focus on two adjacent faces' },
         body: {
           zh: 'OLL 结束时优先读正面与左侧或右侧相邻面，不必转完四面。',
-          en: 'As OLL ends, read the front plus its left or right neighbour instead of rotating through all four faces.',
+          en: 'As you finish OLL, look at the front face and either the left or right face. You don’t need to check all four sides.',
         },
       },
       {

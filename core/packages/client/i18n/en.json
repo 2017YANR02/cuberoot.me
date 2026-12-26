@@ -562,10 +562,10 @@
     },
     "empty": {
       "heading": "How to count frames",
-      "step1": "Enter the solve time",
-      "step2": "Navigate to the stop-timer frame (hand hits pad)",
+      "step1": "Enter the solve time.",
+      "step2": "Find the frame where the timer stops.",
       "step3Prefix": "Press",
-      "step3Suffix": "to add; the start-timer frame is auto-derived and marked"
+      "step3Suffix": "or select {{add}} to mark the finish. The start is marked automatically."
     },
     "start": {
       "label": "Start:",

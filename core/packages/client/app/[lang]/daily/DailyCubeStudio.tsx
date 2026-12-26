@@ -740,7 +740,7 @@ export default function DailyCubeStudio() {
                   <Sparkles size={15} aria-hidden="true" />
                   <span>
                     {replay.kind === 'par'
-                      ? tr({ zh: '演示标准杆最优解', en: 'Playing Par optimal solution' })
+                      ? tr({ zh: '演示最优解', en: 'Playing an optimal solution' })
                       : tr({ zh: '回放我的还原步骤', en: 'Replaying your solution' })}
                     {replay.stepIndex >= 0 ? ` ${replay.stepIndex + 1}/${replay.moves.length}  ${replay.moves[replay.stepIndex]}` : ''}
                   </span>
@@ -886,7 +886,7 @@ export default function DailyCubeStudio() {
 
                   {/* Optimal solution preview */}
                   <div className="daily-par-reveal">
-                    <span className="daily-par-reveal-label">{tr({ zh: '参考最优解', en: 'Par solution' })}</span>
+                    <span className="daily-par-reveal-label">{tr({ zh: '参考最优解', en: 'Optimal solution' })}</span>
                     <code className="daily-par-reveal-alg">{activePuzzle.parSolution.join(' ')}</code>
                   </div>
 
@@ -899,7 +899,7 @@ export default function DailyCubeStudio() {
                       disabled={Boolean(replay)}
                     >
                       <Play size={14} aria-hidden="true" />
-                      <span>{tr({ zh: '演示最优解', en: 'Watch Par' })}</span>
+                      <span>{tr({ zh: '演示最优解', en: 'Watch solution' })}</span>
                     </button>
                     <button
                       type="button"

@@ -385,7 +385,7 @@ export default function RecognizeTrainer({
             {tr({ zh: '训练范围', en: 'Training scope' })}
           </button>}
           <button className="btn-primary" type="button" onClick={startPersonalized}>
-            {tr({ zh: '个性化训练（弱项加强）', en: 'Personalized (focus weak cases)' })}
+            {tr({ zh: '个性化训练（弱项加强）', en: 'Focus on weak cases' })}
           </button>
           <button className="btn-secondary" type="button" onClick={restartEvaluation}>
             {tr({ zh: '重新评估', en: 'Restart evaluation' })}

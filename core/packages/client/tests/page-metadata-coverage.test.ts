@@ -34,11 +34,11 @@ const APP = join(ROOT, 'app', '[lang]');
 
 // 路由(相对 [lang] 的 posix 路径)→ 豁免理由。
 //
-// 前 9 条是**哨兵壳**:dynamicParams=false + generateStaticParams 返回 '_',真实
+// **哨兵壳**:dynamicParams=false + generateStaticParams 返回 '_',真实
 // URL 被 rewrite 到 /_,服务端根本拿不到参数值。要给它们真标题只能改成动态渲染,
 // 而那是唯一会撞 Vercel 配额的改动(见 docs/contributing/routing.md「省 Vercel 配额」②)。这些页的
 // tab 标题仍由客户端 hook 提供 —— 用户看得对,爬虫看不到,是刻意的取舍。
-// 后 2 条是 dev/poc 页,app/sitemap.ts 的 EXCLUDE 也把它们排除在站点地图外。
+// jsonEditor 是开发页，也从站点地图中排除。
 const ALLOWLIST = new Map<string, string>([
   ['alg/[puzzle]/[set]/[subgroup]', '哨兵壳:ZBLL 等 umbrella 集的 subgroup,服务端拿不到 puzzle/set/subgroup'],
   ['calendar/s/[token]', '哨兵壳:分享 token 服务端不可见,且本就 noindex(拿到链接才能看)'],
@@ -50,7 +50,6 @@ const ALLOWLIST = new Map<string, string>([
   ['wca/comp/[slug]', '哨兵壳:~17k 比赛页,robots.txt 同样 Disallow'],
   ['contests/persons/[id]', '哨兵壳：CC 选手身份和标题在客户端加载'],
   ['wca/persons/[wcaId]', '哨兵壳:~200k 选手页,robots.txt 同样 Disallow'],
-  ['ffmpeg-poc', 'dev/poc 页,不进站点地图(app/sitemap.ts EXCLUDE)'],
   ['jsonEditor', 'dev/poc 页,不进站点地图(app/sitemap.ts EXCLUDE)'],
 ]);
 

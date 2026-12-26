@@ -147,7 +147,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     title: { zh: '项目成果', en: 'Milestones' },
     description: {
       zh: 'CubeRoot 从 0 到 1 的代表性原创工作：魔方求解器、LSLL 状态空间、打乱统计、复盘系统、3D 模拟与 WCA 数据产品。',
-      en: 'Selected original work built for CubeRoot from zero: puzzle solvers, the LSLL state space, scramble statistics, reconstructions, 3D simulation and WCA data products.',
+      en: 'Explore CubeRoot’s original work on puzzle solvers, LSLL cases, scramble statistics, solve reconstructions, 3D simulations, and WCA data tools.',
     },
   },
   'pets': { title: { zh: '领养宠物', en: 'Adopt a companion' }, description: { zh: '领养根号兽、螃蟹、三花猫或云宝。喂食、互动，点亮星星、月亮与太阳，一起长大。', en: 'Adopt a Root Beast, Clawd, Calico, or Cloud. Feed, play, and grow a friendship from little stars to suns.' } },
@@ -545,6 +545,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     },
   },
   'feedback/admin': { title: { zh: '反馈审核', en: 'Feedback' } },
+  'ffmpeg-poc': { title: { zh: 'FFmpeg 多线程加载验证', en: 'FFmpeg WASM verification' } },
   'contact': {
     title: { zh: '联系方式', en: 'Contact' },
     description: {
@@ -687,8 +688,8 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     // 不写人数:上限是服务端 MAX_MEET_PARTICIPANTS,静态 metadata 读不到 /video/config,
     // 抄一份进来就是第三处副本 —— 改了上限,页面正文跟着变而搜索结果和分享卡片还在承诺旧数字。
     description: {
-      zh: '多人视频会议:建一场会,把链接发出去,1080p 画质,支持屏幕共享和文字聊天。',
-      en: 'Group video meeting — start a room, share the link, 1080p with screen sharing and chat.',
+      zh: '发起多人视频会议，通过链接邀请他人加入。会议中可以共享屏幕和发送文字消息。',
+      en: 'Start a video meeting and invite others with a link. Share your screen or chat during the meeting.',
     },
   },
   'membership': { title: { zh: 'CubeRoot Pro', en: 'CubeRoot Pro' }, fullTitle: true },

@@ -50,7 +50,7 @@ export function SpecialAssessment({ eventId, result, onChange, loading }: Props)
     if (entry.ok) return apply(entry.result);
     const messages = {
       moves: t('请输入 1 到 80 之间的整数步数。', 'Enter a whole number from 1 to 80.'),
-      attempted: t('尝试个数至少为 2。', 'Enter at least two attempted cubes.'),
+      attempted: t('尝试个数至少为 2。', 'Enter 2 or more for the number of cubes attempted.'),
       solved: t('请输入实际成功个数。', 'Enter the number of cubes solved.'),
       'solved-exceeds-attempted': t('成功个数不能超过尝试个数。', 'Solved cannot exceed attempted.'),
       time: t('请填写分和秒，用时须大于零，秒数为 0 到 59。', 'Enter a positive duration in minutes and seconds, with seconds from 0 to 59.'),

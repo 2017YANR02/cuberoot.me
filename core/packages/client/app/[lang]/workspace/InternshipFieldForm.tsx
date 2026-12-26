@@ -77,8 +77,8 @@ export default function InternshipFieldForm({initial, profile, title, canSave, o
       {field('mentorRole', t('指导老师职位', 'Mentor’s role'))}
       <Field label={t('计酬方式', 'Pay calculation')} width="medium">
         <select name="settlement" value={settlement} onChange={event => setSettlement(event.target.value === 'project' ? 'project' : 'daily')}>
-          <option value="daily">{t('线下 按日薪算', 'Onsite Daily rate')}</option>
-          <option value="project">{t('线上 按项目算', 'Remote Per project')}</option>
+          <option value="daily">{t('线下（按日计酬）', 'On-site (daily rate)')}</option>
+          <option value="project">{t('线上（按项目计酬）', 'Remote (per project)')}</option>
         </select>
       </Field>
       {settlement === 'daily' && <Field label={t('日薪（元）', 'Daily rate (CNY)')} width="medium">

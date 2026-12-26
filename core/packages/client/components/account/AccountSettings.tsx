@@ -1119,7 +1119,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
               {signOutDialog}
               <button type="button" className="account-logout" onClick={requestSignOut}>
                 <LogOut size={14} />
-                <span>{t('退出', 'Log out')}</span>
+                <span>{t('退出', 'Sign out')}</span>
               </button>
               {/* 注销入口:压在设置最底、与上面拉开一大段,存在但不招手 —— 真要找的人找得到,
                   顺着往下读的人不会误触。真 <a>,进的是独立一屏(?view=delete),不是弹窗。 */}

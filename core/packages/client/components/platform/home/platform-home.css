@@ -143,7 +143,8 @@
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-rows: 30px 22px;
+  grid-template-rows: 30px minmax(22px, auto);
+  align-self: start;
   justify-items: center;
   align-items: center;
   padding: 0;

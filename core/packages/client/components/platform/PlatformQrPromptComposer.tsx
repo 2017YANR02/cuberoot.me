@@ -60,7 +60,7 @@ export function PromptComposer({
       </div>
       <p className={styles.promptIntro}>{t(
         '按维度各选一项，或直接套用整套模板；生成后仍可手动修改。复制到生图工具，下载竖版无水印原图，再上传到卡片。语录与品牌名由卡片单独叠加。',
-        'Choose one block from each dimension or use a complete preset, then edit freely. Copy it into an image generator, download a vertical unwatermarked image, and upload it to the card. Copy and brand are overlaid separately.',
+        'Choose one option from each category or start with a preset. Edit the prompt, then paste it into an image generator. Download a portrait image without a watermark and upload it to the card. The card adds the quote and brand name separately.',
       )}</p>
       <div className={styles.promptWorkbench}>
         <div className={styles.promptBlocks}>

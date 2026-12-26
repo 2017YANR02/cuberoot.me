@@ -288,9 +288,7 @@
     font-size: 0.92rem;
     font-weight: 600;
     color: var(--wb-text);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     flex: 1;
     min-width: 0;
 }

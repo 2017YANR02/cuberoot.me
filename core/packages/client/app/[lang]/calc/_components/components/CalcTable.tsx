@@ -40,12 +40,9 @@ export function CalcTable() {
       { key: 'mo4', label: tr({ zh: '最好 Mo4', en: 'Best Mo4' }) },
       { key: 'mo3', label: tr({ zh: '最好 Mo3', en: 'Best Mo3' }) },
       { key: 'mo2', label: tr({ zh: '最好 Mo2', en: 'Best Mo2' }) },
-      { key: 'bestC', label: tr({ zh: '最好计入成绩', en: 'Best Counting'
-    }) },
-      { key: 'median', label: tr({ zh: '中位数', en: 'Median'
-    }) },
-      { key: 'worstC', label: tr({ zh: '最差计入成绩', en: 'Worst Counting'
-    }) },
+      { key: 'bestC', label: tr({ zh: '最好计入成绩', en: 'Best counting solve' }) },
+      { key: 'median', label: tr({ zh: '中位数', en: 'Median' }) },
+      { key: 'worstC', label: tr({ zh: '最差计入成绩', en: 'Worst counting solve' }) },
       variance,
       { key: 'bestAvgRatio', label: tr({ zh: '最好/平均', en: 'Best/Avg' }) },
     ];

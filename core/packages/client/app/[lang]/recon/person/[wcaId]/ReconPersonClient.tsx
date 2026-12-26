@@ -208,7 +208,7 @@ export default function ReconPersonClient() {
         </div>
         {isSelf && (
           <button type="button" className="recon-person-logout" onClick={requestSignOut}>
-            <LogOut size={14} /> {tr({ zh: '退出登录', en: 'Log out'
+            <LogOut size={14} /> {tr({ zh: '退出登录', en: 'Sign out'
             })}
           </button>
         )}

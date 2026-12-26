@@ -170,7 +170,7 @@ export default function AlgorithmPractice({ lesson, chapter, orientation, onPrev
   const steps = (
     <div key={generation} className="f2l-practice-hint" data-site-surface="panel">
       {!mobile && !hints && <button type="button" className="f2l-practice-hint-toggle f2l-practice-hint-trigger" onClick={() => setHints(true)}>
-        <Lightbulb size={22} aria-hidden="true" /><T zh="点击此处获取提示" en="Click here for a hint" />
+        <Lightbulb size={22} aria-hidden="true" /><T zh="点击此处获取提示" en="Show hint" />
       </button>}
       <div className="f2l-practice-hint-content" aria-hidden={!mobile && !hints}>
         <div className="f2l-practice-hint-stage">

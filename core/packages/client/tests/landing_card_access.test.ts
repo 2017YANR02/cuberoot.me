@@ -110,7 +110,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 describe('homepage development cards', () => {
   it.each([
     ['zh', 'en', '首页', '登录', 'ZBLL 训练'],
-    ['en', 'zh', 'Home', 'Log in', 'ZBLL Training'],
+    ['en', 'zh', 'Home', 'Sign in', 'ZBLL Training'],
   ] as const)('uses the %s request locale when a different page renders during streaming', (lang, other, home, login, training) => {
     auth.user = null;
     const previous = i18n.language;

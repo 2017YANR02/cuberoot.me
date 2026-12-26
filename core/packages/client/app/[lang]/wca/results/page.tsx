@@ -684,7 +684,7 @@ function AllResultsPageInner() {
           {genderSelect}
           {teamSelect}
           <div className="wse-filter wse-filter-show"
-            title={mbfAvgPeriodOnly ? tr({ zh: '多盲非官方平均仅支持「当期」口径', en: 'Multi-Blind unofficial average supports the period basis only' }) : undefined}>
+            title={mbfAvgPeriodOnly ? tr({ zh: '多盲非官方平均仅支持「当期」口径', en: 'Unofficial Multi-Blind averages are available only in Period mode.' }) : undefined}>
             <label className="sr-only">{tr({ zh: '口径', en: 'Basis' })}</label>
             <select
               disabled={mbfAvgPeriodOnly}

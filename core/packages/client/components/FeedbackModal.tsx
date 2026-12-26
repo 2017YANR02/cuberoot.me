@@ -193,8 +193,8 @@ export default function FeedbackModal({ lang, onClose: onClosed, embedded = fals
               maxLength={BODY_MAX}
               autoFocus
               onChange={(e) => setText(e.target.value)}
-              placeholder={t('需求 / Bug / 建议,想说什么都行(可 Ctrl+V 粘贴截图)',
-                'Ideas, bugs, anything — paste a screenshot with Ctrl+V')}
+              placeholder={t('描述你的想法或遇到的问题，也可以粘贴截图。',
+                'Describe your idea or issue. You can paste a screenshot.')}
             />
 
             <label className="fb-url-field">

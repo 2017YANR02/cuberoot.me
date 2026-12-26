@@ -162,8 +162,6 @@ export const ROUX_ZH: Record<string, string> = {
   'Press next for new case': '点击“下一个”生成新情况',
   "Usage: Press space for next case. Enter to redo.\n\nVirtual Cube: I/K (E/D) for M'/M, J/F for U/U'":
     "用法：空格 下一个，回车 重做。\n\n虚拟魔方：I/K (E/D) 对应 M'/M，J/F 对应 U/U'",
-  "We weren't able to generate your level within time limit. You can try again -- some levels are reachable within a few tries.":
-    '未能在时限内生成该难度，可以再试一次——有些难度多试几次就能出。',
 
   // ---- Input.tsx (color panel) ----
   Color: '配色',

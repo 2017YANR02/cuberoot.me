@@ -42,7 +42,7 @@ const groups: Record<SpeedTrack, [Copy, readonly string[]][]> = {
   oll: [
     [copy('H 和 Pi', 'H and Pi'), ids.oll.slice(0, 2)],
     [copy('U、T 和 L', 'U, T and L'), ids.oll.slice(2, 5)],
-    [copy('两种小鱼', 'Both Sune cases'), ids.oll.slice(5, 7)],
+    [copy('两种小鱼', 'Sune and Anti-Sune'), ids.oll.slice(5, 7)],
     [copy('七种黄十字', 'All OCLL cases'), ids.oll.slice(0, 7)],
     [copy('T1 和 T2', 'T1 and T2'), ids.oll.slice(7)],
   ],

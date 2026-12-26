@@ -2673,7 +2673,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                     <ol className="fc-marks-empty-steps">
                       <li>{t('frameCount.empty.step1')}</li>
                       <li>{t('frameCount.empty.step2')}</li>
-                      <li>{t('frameCount.empty.step3Prefix')} <kbd>M</kbd> {t('frameCount.empty.step3Suffix')}</li>
+                      <li>{t('frameCount.empty.step3Prefix')} <kbd>M</kbd> {t('frameCount.empty.step3Suffix', { add: t('frameCount.marks.add') })}</li>
                     </ol>
                   </div>
                 )}

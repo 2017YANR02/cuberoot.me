@@ -102,14 +102,14 @@ function TeachingPage({ isAdmin, lang }: { isAdmin: boolean; lang: string }) {
         <p className="teaching-lead">
           <T
             zh="先用试听课获得第一次成功，再用层先法独立复原，按案例系统学习 CFOP，之后继续拓展三阶与二阶进阶内容。每节只讲一个目标，适合暂停、跟练和反复复习。"
-            en="Begin with a first win in the trial, learn an independent solve with the beginner method, study CFOP case by case, then continue into advanced 3×3 and 2×2 topics. Every lesson has one goal and is designed for pausing and practice."
+            en="Start with a trial lesson, then learn to solve the cube on your own using the layer-by-layer method. Study CFOP one case at a time before moving on to advanced 3×3 and 2×2 techniques. Each lesson focuses on one goal so you can pause, practice and review at your own pace."
           />
         </p>
 
         <div className="teaching-stats" aria-label={tr({ zh: '课程规模', en: 'Course scale' })}>
           <span><strong>{lessonCount}</strong> <T zh="节课" en="lessons" /></span>
           <span><strong>1–5</strong> <T zh="分钟一节" en="minutes each" /></span>
-          <span><strong>{average}</strong> <T zh="分钟平均" en="minutes average" /></span>
+          <span><strong>{average}</strong> <T zh="分钟平均" en="minutes on average" /></span>
           <span><strong>{formatDuration(totalMinutes)}</strong> <T zh="总时长" en="total" /></span>
         </div>
 

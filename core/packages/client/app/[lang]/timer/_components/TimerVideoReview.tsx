@@ -83,7 +83,7 @@ export function TimerVideoReview({ scramble, cubeComparison, onComparisonWindow,
       </button>}
       {onSimulateCamera && <button type="button" className="btn-secondary timer-video-source-action"
         disabled={busy} onClick={onSimulateCamera}>
-        <Film size={18} aria-hidden /><span>{t('模拟', 'Simulate camera with a video')}</span>
+        <Film size={18} aria-hidden /><span>{t('模拟', 'Use video as camera')}</span>
       </button>}
       {cubeComparison && <span className="review-cube-device" role="status">{t('智能魔方已连接', 'Smart cube connected')}&ensp;{cubeComparison.capture.device.name}</span>}
     </ReviewSourceChooser></div>;

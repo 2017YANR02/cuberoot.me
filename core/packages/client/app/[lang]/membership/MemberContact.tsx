@@ -14,17 +14,18 @@ interface Props {
   isZh: boolean;
 }
 
-const KINDS: Array<{ v: string; zh: string; en: string }> = [
-  { v: 'email', zh: '邮箱', en: 'Email' },
-  { v: 'wechat', zh: '微信', en: 'WeChat' },
-  { v: 'qq', zh: 'QQ', en: 'QQ' },
-  { v: 'phone', zh: '手机', en: 'Phone' },
-  { v: 'other', zh: '其他', en: 'Other' },
+const KINDS = [
+  { v: 'email', zh: '邮箱', en: 'Email', placeholder: { zh: '邮箱地址', en: 'Email address' } },
+  { v: 'wechat', zh: '微信', en: 'WeChat', placeholder: { zh: '微信号', en: 'WeChat ID' } },
+  { v: 'qq', zh: 'QQ', en: 'QQ', placeholder: { zh: 'QQ 号', en: 'QQ number' } },
+  { v: 'phone', zh: '手机', en: 'Phone', placeholder: { zh: '手机号', en: 'Phone number' } },
+  { v: 'other', zh: '其他', en: 'Other', placeholder: { zh: '其他联系方式', en: 'Other contact details' } },
 ];
 
 export default function MemberContact({ membership, onSaved }: Props) {
   const [contact, setContact] = useState(membership.contact ?? '');
   const [kind, setKind] = useState(membership.contactKind ?? 'email');
+  const contactLabel = tr((KINDS.find(k => k.v === kind) ?? KINDS[0]).placeholder);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -49,20 +50,21 @@ export default function MemberContact({ membership, onSaved }: Props) {
     })}</h3>
       <p className="mem-contact-hint">
         {tr({
-          zh: '选填。到期前用于提醒续费,或在 WCA 登录失效时帮你找回 Pro 资格。',
-          en: 'Optional. Used to remind you before expiry, or to restore your membership if WCA sign-in breaks.'
+          zh: '选填。我们会在到期前提醒你续费，也可以在你无法使用 WCA 登录时帮你找回 Pro 资格。',
+          en: 'Optional. We use this to send renewal reminders and help you recover your membership if you can no longer sign in with WCA.'
         })}
       </p>
       <div className="mem-contact-row">
-        <select value={kind} onChange={(e) => setKind(e.target.value)} className="mem-contact-kind">
-          {KINDS.map((k) => <option key={k.v} value={k.v}>{tr({ zh: k.zh, en: k.en })}</option>)}
+        <select value={kind} onChange={(e) => { setKind(e.target.value); setSaved(false); }}
+          aria-label={tr({ zh: '联系方式类型', en: 'Contact method' })} className="mem-contact-kind">
+          {KINDS.map((k) => <option key={k.v} value={k.v}>{tr(k)}</option>)}
         </select>
         <input
           className="mem-contact-input"
           value={contact}
           onChange={(e) => { setContact(e.target.value); setSaved(false); }}
-          placeholder={tr({ zh: '填写联系方式', en: 'Your contact'
-        })}
+          aria-label={contactLabel}
+          placeholder={contactLabel}
           maxLength={200}
         />
         <button className="mem-contact-save" onClick={() => void save()} disabled={saving}>

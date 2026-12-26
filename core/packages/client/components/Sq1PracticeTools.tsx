@@ -461,12 +461,12 @@ export function Sq1ShapeTrainer() {
           <button type="button" className={styles.button} disabled={generating} onClick={repeat}>{tr({ zh: '同组合再来一题', en: 'Repeat pair' })}</button>
           <button type="button" className={styles.button} disabled={generating} onClick={() => pickParity('same')}>{tr({ zh: '同奇偶', en: 'Same parity' })}</button>
           <button type="button" className={styles.button} disabled={generating} onClick={() => pickParity('opposite')}>{tr({ zh: '反奇偶', en: 'Opposite parity' })}</button>
-          <button type="button" className={styles.button} disabled={generating || !swapGroup} onClick={swap}>{tr({ zh: '交换上下层', en: 'Flip layers' })}</button>
+          <button type="button" className={styles.button} disabled={generating || !swapGroup} onClick={swap}>{tr({ zh: '交换上下层', en: 'Swap layers' })}</button>
           <button type="button" className={styles.button} disabled={generating} onClick={excludeCurrent}>{tr({ zh: '排除当前组合', en: 'Exclude pair' })}</button>
         </>}
         {excluded.size > 0 && <button type="button" className={styles.button} onClick={() => setExcluded(new Set())}>{tr({ zh: '恢复排除题', en: 'Restore excluded' })}</button>}
         <p className={styles.hint}>{tr({ zh: '中层选项决定新打乱完成后中层是否翻转。', en: 'The middle-layer option controls whether the new scramble finishes with the middle layer flipped.' })}</p>
-        <p className={styles.hint} role="status" aria-live="polite">{tr({ zh: `当前可抽 ${eligibleGroups.length} 种组合。Space 新题，Shift+Space 排除；R R 重复，R S 同奇偶，R O 反奇偶，R F 交换上下层。`, en: `${eligibleGroups.length} shape pairs available. Space: new; Shift+Space: exclude; R R: repeat; R S: same parity; R O: opposite parity; R F: flip layers.` })}</p>
+        <p className={styles.hint} role="status" aria-live="polite">{tr({ zh: `当前可抽 ${eligibleGroups.length} 种组合。Space 新题，Shift+Space 排除；R R 重复，R S 同奇偶，R O 反奇偶，R F 交换上下层。`, en: `${eligibleGroups.length} shape pairs available. Space: new; Shift+Space: exclude; R R: repeat; R S: same parity; R O: opposite parity; R F: swap layers.` })}</p>
       </SettingsPopover>
     </div>
     {generating && <p className={styles.hint} role="status">{tr({ zh: '正在生成新的随机打乱…', en: 'Generating a fresh random scramble…' })}</p>}

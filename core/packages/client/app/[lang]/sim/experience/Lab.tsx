@@ -35,7 +35,7 @@ const Result = memo(function Result({ sample, mode, field, name, seek }: {
   const train = mode === 'gears' ? gearTrain(sample.layer) : undefined;
   const outcome = train ? t('正面联动 ', 'Front dials ') + train.front + t('，背面 ', ', back ') + train.back
     : contact ? contact.allowed ? t('通过', 'Clears') : t('卡住', 'Blocked')
-    : mode === 'rebound' ? t('首次到位 ', 'First seat ') + Math.round(arrival * frameMs) + ' ms'
+    : mode === 'rebound' ? t('首次到位 ', 'Time to first alignment ') + Math.round(arrival * frameMs) + ' ms'
     : mode === 'spin' ? Math.round((target ?? 0) / Math.PI * 50) / 100 + t(' 圈', ' rev')
       : target == null ? t('停在原位', 'Held') : (sample.assist ? t('辅助到 ', 'Assisted to ') : t('归位到 ', 'Seats at ')) + degrees(target);
   return <div className={styles.result}>

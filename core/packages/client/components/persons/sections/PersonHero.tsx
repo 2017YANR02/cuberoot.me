@@ -213,7 +213,7 @@ export default function PersonHero({
             <a href={wcaUrl} target="_blank" rel="noopener noreferrer" className="wp-hero-id-link" title="WCA">{p.wca_id}</a>
             <span aria-hidden="true">|</span>
             <AppLink href={contestsHref({ view: 'person', id: p.wca_id })} prefetch={false} className="wp-hero-id-link">
-              {t('Contests 成绩', 'Contests results')}
+              {t('Cubing Contests 成绩', 'Cubing Contests results')}
             </AppLink>
             {(creatorProfileHref || memberProfile) && (
               <>

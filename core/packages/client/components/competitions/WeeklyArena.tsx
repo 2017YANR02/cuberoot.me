@@ -287,7 +287,7 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
         if (cancelled || activePlayer.current !== playerKey) return;
         const cooldown = error instanceof Error && error.message === 'Wait before requesting another scramble';
         const message = cooldown
-          ? t('连续放弃过多，冷却结束后会自动显示下一把。', 'Too many consecutive abandons. The next scramble will appear after the cooldown.')
+          ? t('连续放弃过多，冷却结束后会自动显示下一把。', 'You’ve abandoned too many solves in a row. The next scramble will appear after the cooldown.')
           : t('打乱暂时无法加载，正在重试。', 'Could not load the scramble. Retrying…');
         setScrambleError({ player: playerKey, message });
         retry = window.setTimeout(issue, cooldown ? 30_000 : 5_000);

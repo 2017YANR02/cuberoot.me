@@ -1846,8 +1846,8 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     // 同选手 + 同打乱:允许提交,但必须二选一说明原因(打乱下方选择器);未选 → 拦下(后端 409 兜底)。
     if (dupId != null && !form.dupReason) {
       setSubmitError({ field: 'dupReason', message: tr({
-        zh: `检测到相同选手 + 相同打乱的复盘 (#${dupId})。请在「打乱」下方二选一说明原因后再提交。`,
-        en: `Same player + scramble as reconstruction #${dupId}. Pick a reason below the scramble fields before submitting.`,
+        zh: '请选择重复提交的原因。',
+        en: 'Select a reason before submitting.',
       }) });
       return;
     }
@@ -2742,9 +2742,9 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                 <div className="submit-dup-reason-head">
                   <AlertTriangle size={14} />
                   <span>
-                    {tr({ zh: '已存在相同选手 + 相同打乱的复盘 ', en: 'Same player + scramble already exists ' })}
+                    {tr({ zh: '复盘 ', en: 'Reconstruction ' })}
                     <Link href={`${langPrefix}/recon/${dupId}`} target="_blank" rel="noopener" className="submit-warning-link">#{dupId}</Link>
-                    {tr({ zh: '。若确属有意,请选择原因:', en: '. If intentional, pick a reason:' })}
+                    {tr({ zh: ' 的选手和打乱均与本次相同。如需继续，请选择原因。', en: ' has the same solver and scramble. Choose a reason to continue.' })}
                     <SubmitRequiredBadge />
                   </span>
                 </div>
@@ -2830,8 +2830,8 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                     <div className="submit-label-row">
                       <label className="submit-label" htmlFor={inputId}>
                         {isPickup
-                          ? tr({ zh: '起表到第一步刚刚开始做（秒）', en: 'Timer start to first move start (s)' })
-                          : tr({ zh: '最后一步完全做完到拍表（秒）', en: 'Last move end to timer stop (s)' })}
+                          ? tr({ zh: '起表用时（秒）', en: 'Pickup time (s)' })
+                          : tr({ zh: '拍表用时（秒）', en: 'Putdown time (s)' })}
                         {timingPairRequired && <SubmitRequiredBadge />}
                       </label>
                       <InfoTooltip icon={HelpCircle} iconSize={14}

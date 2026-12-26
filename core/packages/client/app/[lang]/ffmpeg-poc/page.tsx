@@ -8,6 +8,7 @@ import { useCallback, useRef, useState } from 'react';
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { toBlobURL } from '@ffmpeg/util';
 import { Play } from '@app-foundation/icons/lucide';
+import { PAGE_META } from '@cuberoot/shared/page-catalog';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { tr } from '@/i18n/tr';
 import './ffmpeg-poc.css';
@@ -87,7 +88,7 @@ export default function FfmpegPocPage() {
   return (
     <main className="ffmpeg-poc-page">
       <header className="ffmpeg-poc-head">
-        <h1>{tr({ zh: 'FFmpeg 多线程加载验证', en: 'FFmpeg WASM verification' })}</h1>
+        <h1>{tr(PAGE_META['ffmpeg-poc'].title)}</h1>
         <p>
           {tr({
             zh: '验证浏览器内多线程 FFmpeg WASM 核心在跨源隔离环境（COOP / COEP）下能否正常加载并执行版本探测。',

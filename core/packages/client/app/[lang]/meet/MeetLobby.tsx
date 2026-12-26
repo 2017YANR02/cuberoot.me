@@ -13,7 +13,7 @@ import { meetingCode } from './meetingCode';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
 import { cancelMeetingPlan, fetchMeetingPlans } from '@/lib/meeting-api';
-import { isMeetCode } from '@/lib/video-room-api';
+import { isMeetCode, MEET_CODE_LEN } from '@/lib/video-room-api';
 import MeetScheduleEditor from './MeetScheduleEditor';
 import { describeRule } from '../calendar/_components/RepeatEditor';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -27,6 +27,7 @@ export default function MeetLobby({ maxParticipants, busy, error, onCreate, onJo
     .withDefault('upcoming').withOptions({ history: 'push' }));
   const [input, setInput] = useState('');
   const code = meetingCode(input);
+  const codeHint = t(`${MEET_CODE_LEN} 位会议码或邀请链接`, `${MEET_CODE_LEN}-digit code or invite link`);
   const codeField = useRef<HTMLInputElement>(null);
   useEffect(() => { if (view === 'join') codeField.current?.focus(); }, [view]);
   const [plans, setPlans] = useState<MeetingPlan[]>([]);
@@ -80,8 +81,8 @@ export default function MeetLobby({ maxParticipants, busy, error, onCreate, onJo
             <div className="meet-code-field">
               <Keyboard size={19} aria-hidden="true" />
               <input ref={codeField} className="meet-code-input" inputMode="numeric" autoComplete="off" enterKeyHint="go"
-                aria-label={t('会议码或邀请链接', 'Meeting code or invite link')}
-                placeholder={t('4 位会议码或邀请链接', 'Code or invite link')}
+                aria-label={codeHint}
+                placeholder={codeHint}
                 value={input} onChange={event => {
                   const value = event.target.value;
                   const normalized = meetingCode(value);
@@ -91,7 +92,7 @@ export default function MeetLobby({ maxParticipants, busy, error, onCreate, onJo
             </div>
             <button className="meet-join" type="submit" disabled={busy || !isMeetCode(code)}>{t('加入会议', 'Join')}<ArrowRight size={16} /></button>
           </form>
-          {input && !isMeetCode(code) && <p role="status" className="meet-sub">{t('请输入 4 位会议码或粘贴完整邀请链接', 'Enter a 4-digit code or paste the full invitation link.')}</p>}
+          {input && !isMeetCode(code) && <p role="status" className="meet-sub">{t(`请输入 ${MEET_CODE_LEN} 位会议码或粘贴完整邀请链接`, `Enter a ${MEET_CODE_LEN}-digit code or paste the full invitation link.`)}</p>}
           {error && <p className="vc-err" role="alert">{error}</p>}
         </div>
         <MeetClock now={now} />

@@ -4,6 +4,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useTimerSearchParams as useSearchParams } from '@/lib/timer-practice-url-adapter';
 import { useQueryState } from 'nuqs';
+import { PAGE_META } from '@cuberoot/shared/page-catalog';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { tr } from '@/i18n/tr';
 import AppLink from '@/components/AppLink';
 import { parseTrainingAssignmentDestination } from '@/lib/training-evidence';
@@ -30,6 +32,9 @@ export default function TimerTrainingWorkspace() {
   const search = searchParams.toString();
   const homework = parseTrainingAssignmentDestination(search);
   const target = useMemo(() => training && training !== 'home' ? resolveTrainingTarget(training) : null, [training]);
+  // The hosted route changes in the query string without remounting /timer.
+  const title = target ? PAGE_META[target.path.slice(1)]?.title ?? target.title : { zh: '训练', en: 'Training' };
+  useDocumentTitle(title.zh, title.en);
   const [settingsPortal, setSettingsPortal] = useState<HTMLDivElement | null>(null);
   const [contextPortal, setContextPortal] = useState<HTMLDivElement | null>(null);
   const [devicePortal, setDevicePortal] = useState<HTMLDivElement | null>(null);
@@ -73,7 +78,7 @@ export default function TimerTrainingWorkspace() {
         </TrainingHostProvider>
       ) : (
         <div className="timer-training-workspace__intro">
-          <h1>{tr({ zh: '训练', en: 'Training' })}</h1>
+          <h1>{tr(title)}</h1>
           <p>{training && training !== 'home'
             ? tr({ zh: '未找到这项训练，请重新选择。', en: 'Training not found. Please choose another.' })
             : tr({ zh: '选择项目的公式集或专项训练。', en: 'Choose an algorithm set or a practice mode.' })}</p>

@@ -515,7 +515,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
             if (liveMovie && timerSource?.onSelectFile) { timerSource.onSelectFile(liveMovie); return; }
             workspace.setScramble('');
             void workspace.editSolveRange();
-          }}>{hasScramble && !liveMovie ? t('关闭当前打乱并调整区间', 'Turn off current scramble and adjust range')
+          }}>{hasScramble && !liveMovie ? t('清除打乱并调整区间', 'Clear scramble and adjust range')
             : t('调整区间', 'Adjust range')}</button>
         </div>}
       </>;

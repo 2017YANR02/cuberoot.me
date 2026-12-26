@@ -616,8 +616,8 @@ export default function SiteAssistantDialog({savedAnswers,onSaveAnswer,searchTar
   }
   const recovery=stopping || stopUnconfirmed ? <div className="site-assistant-recovery">
     <p role="status">{tr(stopping ? {zh:'正在确认是否已停止',en:'Confirming that the task has stopped'}
-      : {zh:'尚未确认停止，输入草稿已保留。',en:'Stop is unconfirmed. Your draft is preserved.'})}</p>
-    {stopUnconfirmed && !stopping && <button type="button" className="site-assistant-action" onClick={onStop}>{tr({zh:'重试停止',en:'Retry stop'})}</button>}
+      : {zh:'尚未确认停止，输入草稿已保留。',en:"We couldn't confirm that the task stopped. Your draft is still here."})}</p>
+    {stopUnconfirmed && !stopping && <button type="button" className="site-assistant-action" onClick={onStop}>{tr({zh:'重试停止',en:'Try stopping again'})}</button>}
   </div> : recovering ? <p className="site-assistant-recovery" role="status">{tr({zh:'正在恢复已保存的进度',en:'Restoring saved progress'})}</p> : (recoveryError || paused || failedTurn) && <div className="site-assistant-recovery">
     {recoveryError && <p role="alert">{tr(ASSISTANT_ERROR_TEXT[recoveryError])}{retryAt && retryAt>Date.now() && tr({zh:' 可重试时间 ' ,en:' Retry at '})+new Date(retryAt).toLocaleTimeString(lang)}</p>}
     {paused && !stopping && <p role="status">{tr({zh:'任务和队列已暂停',en:'Task and queue paused'})}</p>}

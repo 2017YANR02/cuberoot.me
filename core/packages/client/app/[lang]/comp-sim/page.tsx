@@ -661,7 +661,7 @@ export default function CompSimPage() {
               label={tr({ zh: '加罚 2 秒', en: 'Add a 2-second penalty' })}
             />
             <label htmlFor="practice-issue">
-              {tr({ zh: '本把观察（可选）', en: 'Observation (optional)' })}
+              {tr({ zh: '本把失误（可选）', en: 'Issue (optional)' })}
             </label>
             <select
               className="practice-select"

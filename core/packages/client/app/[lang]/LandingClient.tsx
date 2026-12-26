@@ -995,9 +995,9 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
           <Link href={`/account${nextQuery(pathname)}`} className="landing-auth-btn is-login" prefetch={false}
             data-mini-program-target="account"
             onClick={event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); authActions.login(); } }}
-            aria-label={tr({ zh: '登录', en: 'Log in' })}>
+            aria-label={tr({ zh: '登录', en: 'Sign in' })}>
             <HomeToolbarIcon name="user" />
-            <span>{tr({ zh: '登录', en: 'Log in' })}</span>
+            <span>{tr({ zh: '登录', en: 'Sign in' })}</span>
           </Link>
         ) : (
           <Link

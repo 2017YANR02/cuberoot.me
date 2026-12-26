@@ -66,8 +66,9 @@ export function EstimateSummary({ estimates }: { estimates: Estimates }) {
     : t(`你填写的用时约为 ${value} 秒。`, `You entered about ${value}s. `);
   return <div className="study-estimate-summary">
     <div role="status">
-      <strong>{t('暂定推荐', 'Provisional recommendation')}{target && (goal
-        ? t(`　向 ${target} 秒努力`, ` to work towards ${target}s`) : t(`　${target} 秒阶段`, ` for the ${target}s level`))}</strong>
+      <strong>{!target ? t('暂定推荐', 'Suggested starting point') : goal
+        ? t(`暂定推荐　向 ${target} 秒努力`, `Suggested goal: ${target}s`)
+        : t(`暂定推荐　${target} 秒阶段`, `Suggested level: ${target}s`)}</strong>
       <p>{reason}{estimate.kind === 'single' || estimate.kind === 'time'
         ? t('单次用时只作粗估，不是 Ao5，也不代表稳定水平。', 'A single time is a rough estimate. It is neither an Ao5 nor a measure of consistency.') : null}</p>
       <small>{estimates.temporary ? t('本机无法保存，仅本页生效。', 'Storage is unavailable. This applies only to this page.')

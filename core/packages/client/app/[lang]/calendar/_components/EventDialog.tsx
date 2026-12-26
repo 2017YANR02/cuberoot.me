@@ -582,7 +582,7 @@ export default function EventDialog(props: Props) {
                       disabled={readOnly}
                       onClick={() => patch({ reminders: [...d.reminders, 1440].filter((x, j, a) => a.indexOf(x) === j) })}
                     >
-                      {tr({ zh: '添加其他通知', en: 'Add another notification' })}
+                      {tr({ zh: '再添加一条提醒', en: 'Add another reminder' })}
                     </button>
                   )}
                 </div>

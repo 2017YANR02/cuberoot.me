@@ -73,7 +73,7 @@ export default function ChatAccountMenu({
       {hasSecondaryItems && <div className="chat-account-menu-divider" role="separator" />}
       {user ? <button className="chat-account-menu-item" type="button" onClick={() => {
         setOpen(false); requestSignOut();
-      }}><LogOut size={18}/>{t('退出登录', 'Log out')}</button> :
+      }}><LogOut size={18}/>{t('退出登录', 'Sign out')}</button> :
         <AppLink className="chat-account-menu-item" href="/chat?settings=account" prefetch={false} onClick={() => setOpen(false)}><UserRound size={18}/>{t('登录', 'Sign in')}</AppLink>}
     </>} /></>;
 }

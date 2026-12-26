@@ -90,7 +90,7 @@ export const COMP_SIM_ACTIVE_VERSION = 1;
 export const PRACTICE_VERSION = 2;
 export const PRACTICE_ISSUES = {
   none: { zh: '不记录失误', en: 'No issue noted' },
-  inspection: { zh: '观察不足', en: 'Inspection planning' },
+  inspection: { zh: '观察不足', en: 'Poor inspection planning' },
   pause: { zh: '还原停顿', en: 'Pause during solve' },
   turning: { zh: '转动失误', en: 'Turning mistake' },
 } as const;

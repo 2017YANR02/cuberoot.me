@@ -28,7 +28,7 @@ function skill(id: string, zh: string, en: string, requires = 'solve', methods?:
     topic: 'practice', level: !requires ? 'beginner' : requires === 'solve' ? 'intermediate' : 'advanced' };
 }
 
-const first: SkillDefinition = { id: 'solve', zh: '独立复原', en: 'First solve', topic: 'beginner', level: 'beginner', requires: [] };
+const first: SkillDefinition = { id: 'solve', zh: '独立复原', en: 'Solve without help', topic: 'beginner', level: 'beginner', requires: [] };
 const theory: SkillDefinition = { ...skill('theory', '理论知识', 'Theory'), topic: 'theory' };
 const practice: SkillDefinition = { ...skill('practice', '整拧提速', 'Full solve practice'), topic: 'speed' };
 const cfop = ['lbl', 'cfop', 'cfop-full'];

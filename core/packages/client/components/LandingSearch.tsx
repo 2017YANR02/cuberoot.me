@@ -53,8 +53,10 @@ import {
   METRIC_LABEL_OVERRIDE,
   INITIAL_RENDER_CAP,
   type SiteSearchCard,
+  type GlossaryHit,
   type AlgSetHit,
 } from '@/lib/site-search';
+import { wikiHeadingRank } from '@/lib/wiki-slug';
 import { isFormulaQuery } from '@/lib/formula-search';
 import { detectPasteIntent, type PasteIntent } from '@/lib/smart-paste';
 import { speechInputError } from '@/lib/speech-input-error';
@@ -562,7 +564,7 @@ export default function LandingSearch({
   const beginAssistantAuth = (question: string, images: AssistantImage[] = [], references: AssistantReference[] = []) => {
     if (installedGenerativeAiDisabled()) return false;
     if (images.length || references.length || (workspaceEntry && currentChat?.snapshot.images.length)) {
-      setAuthNotice(tr({ zh: '登录续发暂时只支持文字，请先移除图片或引用。', en: 'Sign-in continuation supports text only. Remove images or quotes first.' }));
+      setAuthNotice(tr({ zh: '如需登录后自动发送问题，请先移除图片和引用。', en: 'To send your question after signing in, remove any images or quotes first.' }));
       return false;
     }
     if (!question.trim() || question.length > SITE_ASSISTANT_QUESTION_MAX_LENGTH) return false;
@@ -720,6 +722,10 @@ export default function LandingSearch({
   const visiblePersons = expandedPersons ? personMatches : personMatches.slice(0, INITIAL_RENDER_CAP);
   const visibleComps = compMatches.slice(0, COMP_INITIAL_CAP);
   const visibleRecons = expandedRecons ? reconMatches : reconMatches.slice(0, RECON_INITIAL_CAP);
+  const glossaryTitle = (g: GlossaryHit) => tr({
+    en: g.headEn || g.headZh || g.head,
+    zh: g.headZh || g.headEn || g.head,
+  });
   const visibleGlossary = expandedGlossary ? glossaryMatches : glossaryMatches.slice(0, INITIAL_RENDER_CAP);
 
   useEffect(() => {
@@ -885,7 +891,7 @@ export default function LandingSearch({
       ...compMatches.slice(0,3).map(c=>({...compLinkProps(c.id),label:<CompCell compId={c.id} compName={c.name} isZh={isZh} date={c.start_date} noFlag/>,
         kind:tr({zh:'比赛',en:'Competition'}),exact:c.id.toLowerCase()===term})),
       ...platformMatches.slice(0,3).map(c=>({href:c.href,label:tr({zh:c.titleZh || c.titleEn,en:c.titleEn || c.titleZh}),kind:tr({zh:'课程与商城',en:'Learning & shop'}),exact:false})),
-      ...glossaryMatches.slice(0,3).map(c=>({href:'/wiki#'+c.slug,label:c.head,kind:tr({zh:'词典',en:'Glossary'}),exact:c.head.toLowerCase()===term})),
+      ...glossaryMatches.slice(0,3).map(c=>({href:'/wiki#'+c.slug,label:glossaryTitle(c),kind:tr({zh:'词典',en:'Glossary'}),exact:wikiHeadingRank(c,term)===0 || c.head.toLowerCase()===term})),
       ...reconMatches.slice(0,3).map(c=>({href:'/recon/'+reconPathSeg(c),label:displayCuberName(c.person,isZh)+' '+c.valueStr,kind:tr({zh:'复盘',en:'Reconstruction'}),exact:false})),
     ];
     const seen=new Set<string>();
@@ -1095,7 +1101,7 @@ export default function LandingSearch({
                 </Link>
               </div>
               {!conversation && translationSearchError && <p role="status">{tr({ zh: '译文查询暂时不可用，其他搜索不受影响。', en: 'Translation search is unavailable. Other searches are still available.' })}</p>}
-              {translationStale && <p role="status">{tr({ zh: '译文同步数据较旧，请核对官方出处。', en: 'The translation snapshot is older. Check the official source.' })}</p>}
+              {translationStale && <p role="status">{tr({ zh: '译文可能已过时，请核对官方出处。', en: 'These translations may be out of date. Check the official source.' })}</p>}
               <div className="landing-search-grid">
                 {translationMatches.map(match => <Link
                   key={`${match.component}:${match.unitId}`}
@@ -1339,8 +1345,11 @@ export default function LandingSearch({
                     className="landing-search-item"
                     onClick={closeAfter}
                   >
-                    <span className="landing-search-item-name">{g.head}</span>
-                    <span className="landing-search-item-meta">{g.body.slice(0, 80)}</span>
+                    <span className="landing-search-item-name">{glossaryTitle(g)}</span>
+                    <span className="landing-search-item-meta">{tr({
+                      en: g.bodyEn || g.bodyZh || g.body,
+                      zh: g.bodyZh || g.bodyEn || g.body,
+                    })}</span>
                   </Link>
                 ))}
               </div>

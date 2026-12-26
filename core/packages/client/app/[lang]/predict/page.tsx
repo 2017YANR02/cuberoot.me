@@ -305,7 +305,7 @@ function MirrorQuestion({ mode, onChange }: { mode: MirrorMode; onChange: (value
           {revealed ? tr({ zh: '隐藏答案', en: 'Hide answer' }) : tr({ zh: '揭晓答案', en: 'Reveal answer' })}
         </button>}
         <TrainingNavButton direction="next" onClick={next}>
-          {tr({ zh: '下一题', en: 'Next challenge' })}
+          {tr({ zh: '下一题', en: 'Next' })}
         </TrainingNavButton>
       </div>
       <TrainingStatsPanel group={statsGroup} />
@@ -789,7 +789,7 @@ function PredictPageInner({ scope }: { scope: string }) {
 
         {puzzle.cubeLike && (
           <label className="predict-control predict-control--inline">
-            <span>{tr({ zh: '朝向', en: 'Holding' })}</span>
+            <span>{tr({ zh: '朝向', en: 'Orientation' })}</span>
             <CubeOrientationSelect
               className="predict-select"
               value={orientation}
@@ -880,7 +880,7 @@ function PredictPageInner({ scope }: { scope: string }) {
             {algError?.kind !== 'empty' && <p className={algError ? 'predict-alg-error' : 'predict-hint'}>
               {algError
                 ? tr(algErrorText(algError, puzzle))
-                : tr({ zh: '按回车出题。点「下一题」保留公式，换个起点。', en: 'Press Enter to start. Next challenge keeps the same moves and changes the starting position.' })}
+                : tr({ zh: '按回车出题。点「下一题」保留公式，换个起点。', en: 'Press Enter to start. Choose Next to keep the moves and change the starting position.' })}
             </p>}
           </div>
         )}
@@ -999,11 +999,11 @@ function PredictPageInner({ scope }: { scope: string }) {
       <div className="predict-actions">
         {past.length > 0 && (
           <TrainingNavButton direction="previous" onClick={previousQuestion}>
-            {tr({ zh: '上一题', en: 'Previous question' })}
+            {tr({ zh: '上一题', en: 'Previous' })}
           </TrainingNavButton>
         )}
         <TrainingNavButton direction="next" onClick={nextQuestion}>
-          {tr({ zh: '下一题', en: 'Next challenge' })}
+          {tr({ zh: '下一题', en: 'Next' })}
         </TrainingNavButton>
         {destination?.assignmentId && <AppLink className="btn-secondary"
           href={`/training/${encodeURIComponent(destination.organizationSlug)}?assignment=${encodeURIComponent(destination.assignmentId)}`} prefetch={false}>

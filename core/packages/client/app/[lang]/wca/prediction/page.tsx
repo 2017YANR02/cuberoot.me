@@ -393,10 +393,14 @@ export default function PredictionPage() {
           <Link href="/wca/prediction/lucky" className="pred-333-deepdive-cta pred-lucky-cta">
             <div className="pred-333-cta-left">
 
-              <div className="pred-333-cta-title">{tr({ zh: '撞上最幸运打乱的概率: 何时高?', en: 'When Does Cumulative P of Hitting the Luckiest Scramble Become High?'
-            })}</div>
+              <div className="pred-333-cta-title">{tr({
+                zh: '两步以内能还原的三阶打乱有多罕见？',
+                en: 'How rare is a 3×3 scramble solvable in two moves or fewer?',
+              })}</div>
               <div className="pred-333-cta-sub">
-                {tr({ zh: '三阶 4.3×10¹⁹ 个状态里只有 262 个能用 ≤2 步解开。单次概率 6×10⁻¹⁸ ≈ 零,但累积概率 P = 1−(1−p)^N 随 N 上涨。要 N₅₀ ≈ 1.2×10¹⁷ 次打乱才有 50% 命中,折算回去三阶 0.27 秒是 ~10¹⁴ 年级别的渐近线。', en: '3x3 has only 262 of 4.3×10^19 states solvable in ≤2 moves. Per-scramble p ≈ 6×10^-18, but cumulative P = 1−(1−p)^N grows with N. N₅₀ ≈ 1.2×10^17 → the 3x3 0.27 s asymptote is ~10^14 yr out.'
+                {tr({
+                  zh: '三阶约有 4.3×10¹⁹ 个状态，其中只有 262 个能在两步以内还原。均匀随机抽取时，每次抽中的概率约为 6×10⁻¹⁸。抽取约 1.2×10¹⁷ 次，至少抽中一次的概率才达到 50%。',
+                  en: 'Only 262 of the roughly 4.3×10¹⁹ possible states qualify. If all states are equally likely, the chance is about 6×10⁻¹⁸ per scramble. It takes about 1.2×10¹⁷ scrambles for a 50% chance of getting at least one.',
                 })}
               </div>
             </div>

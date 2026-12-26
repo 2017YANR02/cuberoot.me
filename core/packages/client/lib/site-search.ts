@@ -73,7 +73,7 @@ export interface ReconHit {
   aoType?: string;
   recordTag?: string;
 }
-export interface GlossaryHit { head: string; body: string; slug: string }
+export interface GlossaryHit extends GlossaryEntry { slug: string }
 export interface AboutHit { id: string; titleZh: string; titleEn: string
  }
 export interface StackHit extends StackToolMeta {}
@@ -164,10 +164,17 @@ export function searchSiteCards(cards: readonly SiteSearchCard[], query: string)
   return cards.filter(c=>allTokensIn(`${c.nameEn}\n${c.nameZh}\n${c.sectionTitleEn}\n${c.sectionTitleZh}\n${c.href}\n${c.keywords ?? ''}`.toLowerCase(),tokens));
 }
 
-interface GlossaryEntry { head: string; body: string; headEn?: string; headZh?: string }
+interface GlossaryEntry {
+  head: string;
+  body: string;
+  headEn?: string;
+  headZh?: string;
+  bodyEn?: string;
+  bodyZh?: string;
+}
 interface GlossarySection { entries?: GlossaryEntry[] }
 interface GlossaryRoot { sections?: GlossarySection[] }
-interface GlossaryRecord extends GlossaryEntry { slug: string; hay: string }
+interface GlossaryRecord extends GlossaryHit { hay: string }
 function glossaryRecords(root: GlossaryRoot): GlossaryRecord[] {
   const out: GlossaryRecord[] = [];
   for (const sec of root.sections ?? []) {
@@ -665,7 +672,7 @@ export function useSiteSearch(
     const ranked: GlossaryHit[][] = [[], [], []];
     for (const e of localEntries?.glossary ?? []) {
       if (allTokensIn(e.hay, tokens)) {
-        ranked[wikiHeadingRank(e, q)].push({ head: e.head, body: e.body, slug: e.slug });
+        ranked[wikiHeadingRank(e, q)].push(e);
       }
     }
     return ranked.flat().slice(0, MATCH_HARD_CAP);

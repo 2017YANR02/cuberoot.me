@@ -60,7 +60,7 @@ const VIEW_MODES: ViewMode[] = ['list', 'grid'];
 
 // ── 卡片视图排序选项 (key:dir 编码) ──
 const GRID_SORTS: { key: SortKey; dir: SortDir; zh: string; en: string }[] = [
-  { key: 'id', dir: 'desc', zh: '最新收录', en: 'Latest added' },
+  { key: 'id', dir: 'desc', zh: '最新收录', en: 'Recently added' },
   { key: 'date', dir: 'desc', zh: '比赛最新', en: 'Newest comp' },
   { key: 'rawTime', dir: 'asc', zh: '单次最快', en: 'Fastest single' },
   { key: 'stm', dir: 'asc', zh: '步数最少', en: 'Fewest moves' },

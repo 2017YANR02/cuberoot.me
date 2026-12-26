@@ -97,7 +97,7 @@ export default function AverageMode({ event }: Props) {
             <span className="avg-input-label">
               {isFmc
                 ? t('每行输入一次还原的总步数（如 32）、DNF 或 DNS，按空格换行。', 'Enter one move count (e.g. 32), DNF or DNS per line. Press Space for a new line.')
-                : t('每行一个成绩（输完自动换行），12.34 或 1234（=12.34）/ 1:23.45 / DNF / DNS', 'One time per line (auto-wrap on complete); 12.34 or 1234 (=12.34) / 1:23.45 / DNF / DNS')}
+                : t('每行输入一个成绩，如 12.34（也可输入 1234）、1:23.45、DNF 或 DNS。', 'Enter one result per line, e.g. 12.34 (or 1234), 1:23.45, DNF or DNS.')}
             </span>
             <div className="avg-input-actions">
               <button
