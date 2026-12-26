@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { changeAppLanguage, normalizeAppLang, persistAppLanguage, syncLangToUrl, type AppLang } from '@/i18n/i18n-client';
 
 interface LangToggleProps {
-  variant?: 'inline' | 'fixed' | 'menu' | 'row' | 'segmented';
+  variant?: 'inline' | 'menu' | 'row' | 'segmented';
   className?: string;
   /** Switch language in place without a route navigation, so a host overlay
    *  (e.g. an open modal) keeps its React state. The choice still persists via
@@ -108,7 +108,7 @@ export default function LangToggle({ variant = 'inline', className, soft = false
   }
 
   const row = variant === 'menu' || variant === 'row';
-  const cls = [row ? 'lang-menu-item lang-menu-language' : 'lang-toggle touch-target', variant === 'fixed' ? 'lang-toggle--fixed' : '', className ?? '']
+  const cls = [row ? 'lang-menu-item lang-menu-language' : 'lang-toggle touch-target', className ?? '']
     .filter(Boolean)
     .join(' ');
 

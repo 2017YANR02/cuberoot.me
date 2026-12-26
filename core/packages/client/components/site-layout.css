@@ -17,6 +17,15 @@
   --layout-safe-inline-end: max(var(--layout-margin-inline), var(--sar, 0px));
   --layout-safe-top: var(--sat, 0px);
   --layout-safe-bottom: var(--sab, 0px);
+  /* Apple HIG Size Classes (width/height space tiers for consistent responsive layouts):
+   * - Compact width:  <= 640px  (phones / narrow split panes)
+   * - Medium width:   641px–1024px (tablets / split-screen / compact desktop windows)
+   * - Regular width:  >= 1025px (full desktop displays)
+   * - Compact height: max-height: 500px and min-width: 640px (short landscape / split windows)
+   */
+  --layout-bp-compact: 640px;
+  --layout-bp-medium: 1024px;
+  --layout-bp-compact-height: 500px;
 }
 
 .layout-guide--reading,
@@ -30,6 +39,58 @@
 .layout-guide--reading { max-width: var(--layout-max-reading); }
 .layout-guide--standard { max-width: var(--layout-max-standard); }
 .layout-guide--wide { max-width: var(--layout-max-wide); }
+
+/* Apple HIG Scroll Edge Effects (soft gradient blur for headers/toolbars;
+ * crisp frosted edge for dense data headers). Rendered on ::before so nested
+ * dropdowns and popovers are never trapped inside a backdrop-filter root. */
+:is(.scroll-edge--soft, [data-scroll-edge="soft"], .scroll-edge--hard, [data-scroll-edge="hard"]) {
+  position: sticky;
+  isolation: isolate;
+  background: transparent;
+}
+:is(.scroll-edge--soft, [data-scroll-edge="soft"])::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -14px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--background) 88%, transparent) 0%,
+    color-mix(in srgb, var(--background) 64%, transparent) 58%,
+    transparent 100%
+  );
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, black 66%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 0%, black 66%, transparent 100%);
+}
+:is(.scroll-edge--hard, [data-scroll-edge="hard"])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--glass-popover-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: inset 0 -1px 0 var(--border-default);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active), print {
+  :is(.scroll-edge--soft, [data-scroll-edge="soft"])::before {
+    inset: 0;
+    background: var(--background);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  :is(.scroll-edge--hard, [data-scroll-edge="hard"])::before {
+    background: var(--popover);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 
 /* Keep English headings balanced. Respect explicit nowrap, truncation and
    component overrides. A long token still has an emergency break. */

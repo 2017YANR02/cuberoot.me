@@ -14,11 +14,29 @@
   align-items: center;
   padding: calc(10px + var(--sat)) max(20px, var(--sar)) 10px max(20px, var(--sal));
   border-bottom: 1px solid var(--border-default);
-  background: var(--card);
+  background: transparent;
   position: sticky;
   top: 0;
   z-index: 50;
   gap: 12px;
+  isolation: isolate;
+}
+.pred-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--glass-popover-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active), print {
+  .pred-header::before {
+    background: var(--popover);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 .pred-back {
   display: inline-flex;
@@ -1023,6 +1041,9 @@
   }
 
   body[data-site-scenery] .pred-header {
+    background: transparent;
+  }
+  body[data-site-scenery] .pred-header::before {
     @apply site-glass-heading;
   }
   body[data-site-scenery] .pred-card,

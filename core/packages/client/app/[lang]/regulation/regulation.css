@@ -444,7 +444,7 @@
 
 /* Keep the chapter action clear of the pet without changing its saved position. */
 body:has(.reg-fab) {
-  --reg-fab-bottom: 26px;
+  --reg-fab-bottom: max(26px, calc(16px + var(--sab, 0px)));
   --reg-fab-size: 46px;
 }
 @media (width > 720px) {
@@ -463,9 +463,25 @@ body:has(.reg-fab) {
   display: flex; align-items: center; justify-content: center;
   background: var(--blue); color: var(--accent-foreground); z-index: 30;
   box-shadow: 0 8px 24px -8px color-mix(in srgb, var(--blue) 70%, transparent);
-  transition: transform .15s;
+  transition: transform .15s, opacity .18s ease, visibility 0s linear .18s;
+}
+.reg-fab[data-visible="false"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(8px) scale(0.92);
+}
+.reg-fab[data-visible="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: transform .15s, opacity .18s ease, visibility 0s;
 }
 .reg-fab:hover { transform: scale(1.06); }
+@media (prefers-reduced-motion: reduce) {
+  .reg-fab, .reg-fab[data-visible="true"] { transition: opacity .1s linear; }
+  .reg-fab[data-visible="false"] { transform: none; }
+}
 
 /* ── Deep-link to this chapter's verbatim clauses on /regulation/full ── */
 .reg-fulllink {

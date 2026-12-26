@@ -1880,7 +1880,7 @@ html:has(.frame-count-page) {
 .fc-modal { max-width: calc(100vw - 24px); box-sizing: border-box; }
 
 /* Short landscape phones keep the video and solve workspace side by side. */
-@media (orientation: landscape) and (max-height: 500px) and (min-width: 640px) {
+@media (min-width: 640px) and (max-height: 500px) {
   .video-tools-page {
     --fc-gap: 8px;
     --fc-empty-rows: auto;

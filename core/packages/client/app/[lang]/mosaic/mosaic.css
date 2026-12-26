@@ -348,7 +348,7 @@
   .mosaic-topbar-left { gap: 8px; }
   .mosaic-title { font-size: 16px; }
 }
-@media (orientation: landscape) and (max-height: 500px) and (min-width: 640px) {
+@media (min-width: 640px) and (max-height: 500px) {
   .mosaic-page { padding: 8px; }
   .mosaic-topbar { padding: 6px 10px; margin-bottom: 8px; }
   .mosaic-main:has(> .mosaic-crop-controls) {

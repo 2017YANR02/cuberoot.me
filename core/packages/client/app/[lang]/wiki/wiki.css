@@ -61,16 +61,44 @@
   color: var(--foreground);
 }
 
-/* search */
+/* search — soft scroll edge blur so scrolling entries fade naturally beneath */
 .wiki-search-wrap {
   position: sticky;
   top: var(--sat);
   z-index: 10;
+  isolation: isolate;
   margin: 0 -0.25rem 0.75rem;
   padding: 0.5rem 0;
-  background: var(--background);
+  background: transparent;
   display: flex;
   align-items: center;
+}
+.wiki-search-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 0 -0.5rem -10px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--background) 90%, transparent) 0%,
+    color-mix(in srgb, var(--background) 68%, transparent) 62%,
+    transparent 100%
+  );
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, black 70%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 0%, black 70%, transparent 100%);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active), print {
+  .wiki-search-wrap::before {
+    inset: 0 -0.5rem 0;
+    background: var(--background);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
 }
 
 .wiki-search-wrap > .search-input {
@@ -83,18 +111,45 @@
   margin: 0 0 1rem;
 }
 
-/* alphabet bar */
+/* alphabet bar — soft frosted scroll edge */
 .wiki-alpha-bar {
   position: sticky;
   top: calc(56px + var(--sat));
   z-index: 9;
-  background: var(--background);
+  isolation: isolate;
+  background: transparent;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   padding: 4px 0 12px;
   margin: 0 0 0.5rem;
-  border-bottom: 1px solid var(--border-default);
+}
+.wiki-alpha-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 -0.5rem -8px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--background) 88%, transparent) 0%,
+    color-mix(in srgb, var(--background) 62%, transparent) 66%,
+    transparent 100%
+  );
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, black 70%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 0%, black 70%, transparent 100%);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active), print {
+  .wiki-alpha-bar::before {
+    inset: 0 -0.5rem 0;
+    background: var(--background);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
 }
 
 .wiki-alpha-btn {
@@ -497,11 +552,17 @@
   font-size: 0.78rem;
 }
 
-/* FAB */
+/* FAB — respect bottom/right safe areas and keep DeskPet clear above it */
+body:has(.wiki-fab) {
+  --wiki-fab-bottom: max(20px, calc(16px + var(--sab, 0px)));
+}
+body:has(.wiki-fab) :is(.clawd-deskpet:not(.dragging,[data-bottom-peek-phase]), .deskpet-compact) {
+  --deskpet-min-bottom: calc(var(--wiki-fab-bottom) + 48px + 12px);
+}
 .wiki-fab {
   position: fixed;
-  bottom: 20px;
-  right: max(20px, calc((100vw - 820px) / 2));
+  bottom: var(--wiki-fab-bottom, max(20px, calc(16px + var(--sab, 0px))));
+  right: max(20px, var(--sar, 0px), calc((100vw - 820px) / 2));
   width: 48px;
   height: 48px;
   border-radius: 50%;

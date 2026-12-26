@@ -71,17 +71,30 @@ describe('Apple HIG Layout Step 1: safe areas and layout guides across platforms
     expect(embedded).toMatch(/\[data-installed-tools-insets\][\s\S]*?\[data-native-account-frame\][\s\S]*?--sat:\s*0px;[\s\S]*?--sal:\s*0px;[\s\S]*?--sar:\s*0px;[\s\S]*?--sab:\s*0px;/);
   });
 
-  it('provides unified 3-tier layout guide tokens and 4-edge safe-area defaults on the website', () => {
+  it('provides unified 3-tier layout guide tokens, scroll edge effects, size classes, and 4-edge safe-area defaults', () => {
     const globals = read(join(CLIENT, 'app/globals.css'));
     expect(globals).toContain('@import "../components/site-layout.css";');
+    expect(globals).not.toContain('.lang-toggle--fixed');
     const layoutCss = read(join(CLIENT, 'components/site-layout.css'));
     expect(layoutCss).toContain('--layout-max-reading: 820px;');
     expect(layoutCss).toContain('--layout-max-standard: 1120px;');
     expect(layoutCss).toContain('--layout-max-wide: 1440px;');
+    expect(layoutCss).toContain('--layout-bp-compact: 640px;');
+    expect(layoutCss).toContain('--layout-bp-medium: 1024px;');
+    expect(layoutCss).toContain('--layout-bp-compact-height: 500px;');
+    expect(layoutCss).toContain('.scroll-edge--soft');
+    expect(layoutCss).toContain('.scroll-edge--hard');
     expect(layoutCss).toContain('--page-safe-top: var(--sat, 0px);');
     expect(layoutCss).toContain('--page-safe-right: var(--sar, 0px);');
     expect(layoutCss).toContain('--page-safe-bottom: var(--sab, 0px);');
     expect(layoutCss).toContain('--page-safe-left: var(--sal, 0px);');
+  });
+
+  it('keeps bottom floating controls clear of bottom safe area and avoids dead fixed language styles', () => {
+    expect(read(join(CLIENT, 'app/[lang]/regulation/regulation.css'))).toContain('--reg-fab-bottom: max(26px, calc(16px + var(--sab, 0px)));');
+    expect(read(join(CLIENT, 'app/[lang]/wiki/wiki.css'))).toContain('--wiki-fab-bottom: max(20px, calc(16px + var(--sab, 0px)));');
+    expect(read(join(CLIENT, 'app/[lang]/wiki/wiki.css'))).toContain('--deskpet-min-bottom:');
+    expect(read(join(CLIENT, 'app/[lang]/alg/alg.css'))).toContain('bottom: max(16px, var(--sab, 0px), var(--embedded-nav-clearance, 0px));');
   });
 
   it('keeps Mini Program native lookup pages and shared .page clear of bottom and horizontal safe areas', () => {

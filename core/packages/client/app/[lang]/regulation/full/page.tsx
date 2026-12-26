@@ -10,7 +10,7 @@ import PageBackLink from '@/components/PageBackLink';
 // every official cross-reference resolves to an in-page anchor, so other pages on
 // this site can deep-link the rules without leaving for worldcubeassociation.org.
 
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowUp } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
 import { tr } from '@/i18n/tr';
@@ -200,10 +200,30 @@ export default function RegulationFull() {
           </p>
         </footer>
 
-        <a href="#top" className="reg-fab" aria-label={t('回到顶部', 'Back to top')}>
-          <ArrowUp size={20} />
-        </a>
+        <RegBackToTop label={t('回到顶部', 'Back to top')} />
       </div>
     </div>
+  );
+}
+
+function RegBackToTop({ label }: { label: string }) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const sync = () => setVisible(window.scrollY > 240);
+    sync();
+    window.addEventListener('scroll', sync, { passive: true });
+    return () => window.removeEventListener('scroll', sync);
+  }, []);
+  return (
+    <a
+      href="#top"
+      className="reg-fab"
+      data-visible={visible ? 'true' : 'false'}
+      aria-hidden={!visible || undefined}
+      tabIndex={visible ? undefined : -1}
+      aria-label={label}
+    >
+      <ArrowUp size={20} />
+    </a>
   );
 }

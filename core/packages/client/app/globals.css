@@ -256,17 +256,6 @@ html[data-discrete-transition="appearance"] body {
   color: var(--foreground);
 }
 
-.lang-toggle--fixed {
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
-  z-index: 1000;
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: var(--card);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--foreground) 20%, transparent);
-}
-
 /* LangToggle dropdown menu — default style (downward, right-aligned popover).
    Without this the menu is unstyled and its items flow inline. Hosts that need
    another anchor (e.g. the comp round-modal footer opens upward) override it

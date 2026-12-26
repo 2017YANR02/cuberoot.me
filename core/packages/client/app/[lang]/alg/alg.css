@@ -2716,7 +2716,7 @@ a.alg-case-navigation-link:active { transform: scale(.97); }
 .alg-mix-bar {
   position: fixed;
   left: 50%;
-  bottom: max(16px, var(--embedded-nav-clearance, 0px));
+  bottom: max(16px, var(--sab, 0px), var(--embedded-nav-clearance, 0px));
   transform: translateX(-50%);
   z-index: 40;
   display: flex;

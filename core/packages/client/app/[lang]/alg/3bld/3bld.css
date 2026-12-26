@@ -1843,7 +1843,7 @@
 
 
 .bld-lookup-help { margin-block: 6px; }
-@media (orientation: landscape) and (max-height: 500px) and (min-width: 640px) {
+@media (min-width: 640px) and (max-height: 500px) {
   .bld-trainer-root.bld-lookup-page { padding-block: 8px 20px; }
   .bld-lookup-page .bld-comm-toolbar { margin-block: 8px; }
   .bld-lookup-page .bld-db-picker { margin-block: 8px; }
