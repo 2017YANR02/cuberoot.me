@@ -21,6 +21,9 @@ const pairs: Plan[] = methods.flatMap(from => methods.map(to => ({
   },
 })));
 
+const plans = [...pairs, ...journeys];
+export const matrixCatalog = plans.map(({ id, title }, index) => ({ id, title, pair: index < pairs.length }));
+
 export async function runScenarios(fixture: Fixture, mode: 'matrix' | 'random', args: string[]) {
   const length = Number(args[1] ?? 100);
   // Two stable regressions and one daily walk, reproducible on any machine.
@@ -30,7 +33,11 @@ export async function runScenarios(fixture: Fixture, mode: 'matrix' | 'random', 
     id: 'seed-' + seed, title: '连续操作 ' + length + ' 步，种子 ' + seed,
     run: s => randomWalk(s, seed, length),
   }));
-  const cases = mode === 'random' ? walks : [...pairs, ...journeys].filter(p => !args[0] || p.id === args[0]);
+  const cases = mode === 'random' ? walks : !args.length ? plans : args.map(id => {
+    const plan = plans.find(p => p.id === id);
+    assert.ok(plan, 'Unknown case');
+    return plan;
+  });
   assert.ok(cases.length > 0 && new Set(cases.map(p => p.id)).size === cases.length, 'Unknown or duplicate case');
   let failed = 0;
   for (const plan of cases) {

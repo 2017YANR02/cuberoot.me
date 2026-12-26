@@ -44,7 +44,7 @@ private let prefersChinese = (Locale.preferredLanguages.first ?? "en").hasPrefix
 func localized(_ zh: String, _ en: String) -> String { prefersChinese ? zh : en }
 
 private enum WorkbenchPage: String, CaseIterable, Identifiable {
-    case dashboard, workspace, localServer, communication, overview, desktopDevices, videoTools, shortcuts, scrambleStats, ci, links
+    case dashboard, workspace, localServer, communication, overview, desktopDevices, videoTools, shortcuts, scrambleStats, authTests, ci, links
     var id: Self { self }
     var name: String {
         switch self {
@@ -57,6 +57,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         case .videoTools: localized("视频工具", "Video Tools")
         case .desktopDevices: localized("屏幕共享", "Screen Sharing")
         case .overview: localized("设备", "Devices")
+        case .authTests: localized("登录测试", "Sign-in Tests")
         case .ci: "CI/CD"
         case .links: localized("网址", "Links")
         }
@@ -72,6 +73,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         case .videoTools: "film"
         case .desktopDevices: "display.2"
         case .overview: "iphone"
+        case .authTests: "checkmark.shield"
         case .ci: "arrow.triangle.branch"
         case .links: "link"
         }
@@ -489,6 +491,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
     private let videoArchive = VideoArchive()
     private let videoSort = VideoSort()
     private let videoUpload = VideoUpload(environment: launcherEnvironment())
+    private let authTests = AuthTestSession(environment: launcherEnvironment())
     private let statsTerminal = WorkbenchTerminal(environment: launcherEnvironment())
     private let serverTerminal = LocalServerSession(environment: launcherEnvironment())
     private var workbenchView: WKWebView?
@@ -781,6 +784,9 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             if communicationPreviewURL != nil {
                 selection.page = .communication
                 open(.communication)
+            } else if CommandLine.arguments.contains("--auth-tests") {
+                selection.page = .authTests
+                open(.authTests)
             } else if CommandLine.arguments.contains("--video-tools") {
                 selection.page = .videoTools
                 open(.videoTools)
@@ -811,7 +817,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                                 self.cachedCommunication?.view, self.hoursView]
                     }) { [weak self] in
                         guard let self, [.dashboard, .localServer, .workspace].contains(self.selection.page),
-                              !self.serverTerminal.running, !self.serverTerminal.busy, !self.statsTerminal.running,
+                              !self.serverTerminal.running, !self.serverTerminal.busy, !self.statsTerminal.running, !self.authTests.running,
                               !self.videoUpload.running, !self.videoArchive.running, !self.videoSort.running, self.videoSort.review == nil, self.videoSort.timer == nil, self.shortcuts.running.isEmpty, !self.localPages.editing, self.staffLogin == nil, !self.gitSyncInFlight,
                               self.employeeWorkspace.idleForUpdate, !MiniWindowsCast.shared.running,
                               WorkspaceRouter.shared.graph.sessions.isEmpty else { return nil }
@@ -1436,7 +1442,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                 if communicationReady { communicationView.isHidden = true }
             }
             clearCommunicationStatus()
-            if [.desktopDevices, .videoTools, .shortcuts, .scrambleStats, .localServer].contains(page) {
+            if [.desktopDevices, .videoTools, .shortcuts, .scrambleStats, .localServer, .authTests].contains(page) {
                 // A preloading WebKit document can still be visible behind a transparent hosting view.
                 func nativePage<Content: View>(_ content: Content) -> NSView {
                     NSHostingView(rootView: ZStack {
@@ -1449,6 +1455,8 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                     panel = nativePage(LocalServerPanel(session: serverTerminal, config: localServerConfiguration(origin), startOnOpen: startServer))
                 } else if page == .scrambleStats, let origin {
                     panel = nativePage(ScrambleStatsPanel(session: statsTerminal, origin: origin))
+                } else if page == .authTests {
+                    panel = nativePage(AuthTestPanel(session: authTests))
                 } else if page == .shortcuts {
                     panel = nativePage(ShortcutsPanel(runner: shortcuts))
                 } else if page == .videoTools {
@@ -1767,7 +1775,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         } else if message.webView === workbenchView, let origin, sameOrigin(url, origin) {
             if message.name == "workbenchPage", let raw = message.body as? String {
                 if selection.page != .communication, selection.page != .workspace, nativePanel == nil,
-                   let page = WorkbenchPage(rawValue: raw), page != .desktopDevices, page != .videoTools, page != .shortcuts {
+                   let page = WorkbenchPage(rawValue: raw), page != .desktopDevices, page != .videoTools, page != .shortcuts, page != .authTests {
                     selection.page = page
                     if [.dashboard, .overview, .ci, .links].contains(page) { showLocalPage(page) }
                     updateCommunicationToolbar()
@@ -2013,12 +2021,14 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         confirmWorkbenchTermination([
             videoArchive.running ? localized("一键整理比赛", "Organize Competition") : nil,
             serverTerminal.running ? WorkbenchPage.localServer.name : nil,
+            authTests.running ? WorkbenchPage.authTests.name : nil,
             statsTerminal.running ? WorkbenchPage.scrambleStats.name : nil
         ].compactMap { $0 })
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         WorkspaceRouter.shared.stop()
+        authTests.stop()
         statsTerminal.stop()
         serverTerminal.stop()
         videoArchive.stop()

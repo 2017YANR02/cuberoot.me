@@ -64,6 +64,10 @@ pnpm --filter @cuberoot/client lint
 
 **注册登录跨端回归** 在 `core/` 运行 [`pnpm test:auth`](../../core/scripts/auth-check.mts)。默认包含以下各组及本机 WebKit 设备入口自测。Mac 专项与局域网设备仅按需单独启动。选中项缺失或失败时退出码非零，其余组继续执行。失败场景保留在报告中。
 
+**CubeRoot Dev** 左侧栏打开「登录测试」。顶部可选整组测试，或点「选择场景」，在「专项场景」和「登录组合」里搜索、多选，点「完成」再点「运行测试」。切换页面后任务继续运行，点「停止」将在当前组完成后结束。只有选择「局域网设备」才需要另一台设备扫码。
+
+「历史记录」读取当前仓库在本机生成的报告，包含命令行运行的结果。点击刷新可载入新报告。选中一轮查看分组结果，展开场景查看操作步骤。可筛选失败项、单独复跑场景或重新运行整轮。右上方的文档和文件夹按钮分别打开报告、在访达中显示本轮目录。每次复跑都保留旧结果。
+
 这套测试检查用户换设备、换登录方式后，是否仍回到同一账号，能否读到原有数据，以及操作失败时两个账号是否都保持原样。日常改登录界面先跑 `quick`，改注册、绑定、合并或数据归属先跑 `matrix`，涉及数据库事务再跑 `postgres`。发布登录相关改动前跑默认全套，涉及 Mac 登录时加跑 `mac`。
 
 遇到失败，打开终端末尾的 `report.md`，复制失败行的复跑命令。例如 `pnpm test:auth matrix wca-unlink` 只检查解绑后原账号的计时成绩、备份和会员权益，以及旧会话的访问范围。修复后先复跑该场景，再跑全套检查其他路径。
@@ -73,7 +77,8 @@ pnpm --filter @cuberoot/client lint
 | `pnpm test:auth quick` | 网站、API、App 和小程序单元与组件测试，包括平台能力配置、原生授权取消、不可用时回到浏览器 |
 | `pnpm test:auth postgres` | 邮件投递、核销、账号选择、并发事务、合并和计时同步归属切换，分别在独立的空数据库运行 |
 | `pnpm test:auth matrix` | [身份组合](../../core/scripts/auth-matrix.mts)与[跨端场景](../../core/scripts/auth-journeys.mts)。首种方式确认创建，第二种方式验证旧号并确认绑定，分别复登。对角线直接复登。另测小程序、浏览器回跳、换号、找回、身份冲突、历史账号、计时同步与备份、会员、合并和注销 |
-| `pnpm test:auth matrix web-mini-app` | 按报告里的场景 ID 单独重跑，一个场景内各端用独立存储和同一账号库 |
+| `pnpm test:auth --list` | 列出当前可用的测试范围和场景 ID，不启动测试数据库 |
+| `pnpm test:auth matrix web-mini-app wca-unlink` | 按报告里的场景 ID 重跑一项或多项。每个场景开始前重置测试数据，场景内各端用独立存储和同一账号库 |
 | `pnpm test:auth random` | 两个合成账号、三个独立 App 存储。两组固定种子和一组按 UTC 日期变化的种子，各 100 步。报告记录逐步操作，失败后可按种子重跑到失败步，如 `pnpm test:auth random 19 100`，可选 1 至 500 步 |
 | `pnpm test:auth native` | 安装端共享客户端和小程序模拟运行时。单组可选 `installed`、`wechat`、`douyin`。模拟授权模块通过不能证明发行包已有入口 |
 | `pnpm test:auth web` | 真实浏览器表单注册后接续微信小程序模拟和 App 客户端，再重新加载原页面核对会话。单组可选 `chromium`、`webkit`、`firefox` |

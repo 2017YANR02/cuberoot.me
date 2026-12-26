@@ -2,10 +2,10 @@
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { startCluster } from './auth-pg.mts';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { Result } from './auth-matrix.mts';
 
 const tests = (names: string) => names.split(' ').map(name => 'tests/' + name + '.test.ts');
@@ -48,11 +48,20 @@ const targets = {
 };
 const args = process.argv.slice(2);
 const options = ['quick', 'web', 'native', 'mac', 'postgres', ...Object.keys(targets)];
-const extraValid = args[0] === 'matrix' ? args.length === 2 && /^[a-z0-9-]+$/.test(args[1])
+// The native workbench reads the same definitions as the test worker, without starting a database.
+if (args.length === 1 && args[0] === '--list') {
+  const { tsImport } = await import('tsx/esm/api');
+  const { matrixCatalog } = await tsImport('./auth-matrix.mts', {
+    parentURL: import.meta.url, tsconfig: resolve('packages/client/tsconfig.json'),
+  });
+  console.log(JSON.stringify({ modes: ['all', ...options], scenarios: matrixCatalog }));
+  process.exit(0);
+}
+const extraValid = args[0] === 'matrix' ? args.slice(1).every(id => /^[a-z0-9-]+$/.test(id))
   : args[0] === 'random' && args.length <= 3 && /^\d{1,10}$/.test(args[1]) && Number(args[1]) <= 0xffffffff
     && (args.length < 3 || (/^[1-9]\d{0,2}$/.test(args[2]) && Number(args[2]) <= 500));
 if (args.includes('--help') || (args.length > 1 && !extraValid) || (args.length && !options.includes(args[0]))) {
-  console.log('单条复现用 pnpm test:auth matrix <场景 ID> 或 pnpm test:auth random <种子> [1-500 步]');
+  console.log('列出场景用 pnpm test:auth --list，复现用 pnpm test:auth matrix <场景 ID> [其他场景 ID] 或 pnpm test:auth random <种子> [1-500 步]');
   console.log('pnpm test:auth [' + options.join('|') + ']\n默认运行跨平台回归。mac 单独启动 Safari 和桌面测试窗口，device 单独启动局域网测试。quick 只跑 Vitest。集成测试依赖 initdb 和 pg_ctl。网页依赖本地 Next 3000 端口和 Playwright 浏览器。');
   process.exit(args.includes('--help') ? 0 : 2);
 }
@@ -69,7 +78,11 @@ const root = resolve('../.local-data/auth-check');
 const scratch = resolve('../.tmp/scratch');
 mkdirSync(root, { recursive: true });
 mkdirSync(scratch, { recursive: true });
-const report = mkdtempSync(join(root, new Date().toISOString().replaceAll(':', '-') + '-'));
+const startedAt = new Date().toISOString();
+const report = mkdtempSync(join(root, startedAt.replaceAll(':', '-') + '-'));
+const panel = process.env.AUTH_TEST_PANEL === '1';
+// Finish the current worker and its database cleanup instead of killing its process tree.
+const stopping = () => panel && existsSync(join(report, 'request-stop'));
 const temp = mkdtempSync(join(scratch, 'auth-check-'));
 const unverified = [
   mode === 'device' ? '局域网设备型号需现场确认' : '手机、平板及其他电脑上的实际运行',
@@ -83,13 +96,33 @@ interface Row {
   cases?: number; steps?: string[]; metrics?: Record<string, number>; issues?: string[]; scenarios?: Result[];
 }
 const rows: Row[] = [];
+function snapshot(state: 'running' | 'completed' | 'stopped') {
+  const data = { mode: mode ?? 'all', args, startedAt, state, pageServerPort: env.AUTH_TEST_WEB_PORT,
+    passed: state === 'completed' && rows.length > 0 && rows.every(r => r.passed), rows, unverified };
+  const path = join(report, 'report.json');
+  writeFileSync(path + '.tmp', JSON.stringify(data, null, 2) + '\n');
+  renameSync(path + '.tmp', path);
+  return data;
+}
+function stage(name: string) {
+  if (panel) console.log('AUTH_STAGE ' + name);
+}
+if (panel) {
+  snapshot('running');
+  console.log('AUTH_REPORT ' + basename(report));
+}
 function record(row: Row) {
   rows.push(row);
+  if (panel) {
+    snapshot('running');
+    console.log('AUTH_PROGRESS');
+  }
   if (!row.passed) process.exitCode = 1;
   console.log(row.passed ? '通过' : '失败', row.name, row.detail);
 }
 function unit(name: string, cwd: string, files: string[], overrides: Record<string,string> = {}) {
   const start = Date.now();
+  stage(name);
   const output = join(temp, 'vitest.json');
   // Each suite uses the version installed in its own workspace, including on Windows.
   const manifest = createRequire(resolve(cwd, 'package.json')).resolve('vitest/package.json');
@@ -120,6 +153,7 @@ function databaseSuites() {
       ['account_merge', 'DESKPET_TEST_PG', '合并事务与桌宠归属'],
       ['timer_sync_pg', 'TIMER_SYNC_PG_TEST', '计时同步与归属切换'],
     ]) {
+      if (stopping()) break;
       const database = test.replace('_auth_pg', '').replace('_pg', '') + '_test';
       execFileSync('createdb', ['-h', cluster.data, '-p', '5432', '-U', 'auth_fixture', database], { env });
       unit('PostgreSQL ' + title, 'apps/api', tests(test), {
@@ -215,8 +249,12 @@ async function prepareWeb() {
 for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => { next?.kill(); process.exit(1); });
 try {
   let status: number | undefined;
-  if (!mode || mode === 'quick') for (const [name, [cwd, files]] of Object.entries(suites)) unit(name, cwd, files);
-  if (!mode || mode === 'postgres') {
+  if (!mode || mode === 'quick') for (const [name, [cwd, files]] of Object.entries(suites)) {
+    if (stopping()) break;
+    unit(name, cwd, files);
+  }
+  if ((!mode || mode === 'postgres') && !stopping()) {
+    stage('PostgreSQL');
     try { databaseSuites(); }
     catch { record({ name:'PostgreSQL', passed:false, durationMs:0, detail:'请检查 initdb、pg_ctl 和 createdb' }); }
   }
@@ -225,8 +263,11 @@ try {
     const group = target === 'safari' || target === 'mac-app' ? 'mac'
       : target.startsWith('device') || target === 'matrix' || target === 'random' ? target : web ? 'web' : 'native';
     if (mode ? mode !== target && mode !== group : group === 'mac' || target === 'device') continue;
+    if (stopping()) break;
+    stage(name);
     if (web) {
       status ??= await prepareWeb();
+      if (stopping()) break;
       if (status !== 200) {
         record({ name, passed: false, durationMs: 0, detail: '未执行，本地账号页不可用 ' + (status > 0 ? 'HTTP ' + status : '或超时') });
         continue;
@@ -239,13 +280,12 @@ try {
   rmSync(temp, { recursive: true, force: true });
 }
 if (!rows.some(r => r.name === targets['mac-app'] && r.passed)) unverified.push('macOS 钥匙串中的桌面会话读写');
-const data = { mode: mode ?? 'all', pageServerPort: env.AUTH_TEST_WEB_PORT, passed: rows.length > 0 && rows.every(r => r.passed), rows, unverified };
+const data = snapshot(stopping() ? 'stopped' : 'completed');
 const scenarios = rows.flatMap(r => r.scenarios ?? []);
 if (!data.passed) process.exitCode = 1;
-writeFileSync(join(report, 'report.json'), JSON.stringify(data, null, 2) + '\n');
 const failures = scenarios.filter(s => s.issue);
 const md = [
-  '# 注册登录自动化测试', '', '本轮范围 ' + data.mode + '，' + rows.filter(r => r.passed).length + '/' + rows.length + ' 组通过。',
+  '# 注册登录自动化测试', '', ...(data.state === 'stopped' ? ['本轮已停止，仅列出已完成的测试。', ''] : []), '本轮范围 ' + data.mode + '，' + rows.filter(r => r.passed).length + '/' + rows.length + ' 组通过。',
   ...(failures.length ? [
     '', '## 需排查的场景', '',
     ...failures.map(s => '- **' + s.title + '**  ' + s.issue + '。' + s.steps.at(-1) + '。复跑 \`' + s.replay + '\`'),
