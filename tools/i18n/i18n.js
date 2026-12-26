@@ -492,6 +492,20 @@ const I18n = {
             this._metricBtnEn[zh] = en;
         }
 
+        // The upstream JSON trainer has no translation hooks and caps both
+        // buttons at 90px. Bind them here so upstream syncs retain the fix.
+        const isJsonTrainer = !!document.getElementById('algJsonFile');
+        if (isJsonTrainer) {
+            for (const [id, key] of [['next', 'next'], ['show', 'show_ans']]) {
+                const button = document.getElementById(id);
+                if (!button) continue;
+                button.dataset.i18n = 'alg_trainer.' + key;
+                button.style.maxWidth = '8em';
+                button.style.minHeight = '44px';
+                button.style.borderRadius = '999px';
+            }
+        }
+
         // NOTE: 同步快速翻译 — 处理 data-i18n-en/zh 属性（stats 页面标题/描述等）
         // 这些翻译已嵌入 HTML 属性，不需要 JSON 字典，可以立即应用
         this._ready = true;
@@ -500,7 +514,11 @@ const I18n = {
         this._updateToggle();
 
         // ── 异步阶段：加载 JSON 字典后做完整翻译（solver 页面需要） ──
-        await Promise.all([this._loadDict('en'), this._loadDict('zh'), this._loadCompCountries(), this._loadPersonCountries()]);
+        // The JSON trainer has no WCA links. Its labels should not wait on
+        // several megabytes of competition and person data.
+        const requests = [this._loadDict('en'), this._loadDict('zh')];
+        if (!isJsonTrainer) requests.push(this._loadCompCountries(), this._loadPersonCountries());
+        await Promise.all(requests);
         // NOTE: 字典加载完后再次 apply，翻译 data-i18n="key" 形式的元素（solver 页面）
         // 同时 comp_countries.json 也已加载，可以插入比赛国旗
         this.apply();

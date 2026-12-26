@@ -26,6 +26,17 @@ import { primaryCaseName } from '@cuberoot/shared/recon/alg-case-display';
 import { tr } from './messages';
 import { pairName, targetOf } from './lsll/chain';
 
+export function TrainerLoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="trainer-root">
+      <div className="load-retry">
+        <span role="alert">{tr({ zh: '训练加载失败。', en: 'Could not load training.' })}</span>
+        <button className="btn-primary" type="button" onClick={onRetry}>{tr({ zh: '重试', en: 'Retry' })}</button>
+      </div>
+    </div>
+  );
+}
+
 export function LsllSummary({ solves }: { solves: TrainerSolve[] }) {
   const { precision } = useSettings();
   const times = solves.filter(s => s.penalty !== 'DNF').map(s => s.ms + (s.penalty === '+2' ? 2000 : 0));

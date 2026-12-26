@@ -19,6 +19,7 @@
   color: var(--muted-foreground);
 }
 .scrmarks-sub a {
+  display: inline-block;
   color: var(--accent);
   text-decoration: none;
 }

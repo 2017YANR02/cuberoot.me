@@ -20,6 +20,7 @@ import Link from '@/components/AppLink';
 
 import { tr, T } from '@/i18n/tr';
 import { FaceletsCube } from '@/components/FaceletsCube';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useAlgViewMode } from '@/components/AlgViewModeToggle';
 import AlgListSettings, { useAlgCaseNumberVisibility } from '@/components/AlgListSettings';
 import {
@@ -58,11 +59,8 @@ export default function LsllGroupClient() {
     () => allKeys.map((k) => ({ k, eoBad: classify(unpackState(k)).eoBad })),
     [allKeys],
   );
-  const eoValues = useMemo(() => {
-    const m = new Map<number, number>();
-    for (const x of withMeta) m.set(x.eoBad, (m.get(x.eoBad) ?? 0) + 1);
-    return [...m.entries()].sort((a, b) => a[0] - b[0]);
-  }, [withMeta]);
+  const eoValues = useMemo(() => [-1, ...new Set(withMeta.map(x => x.eoBad))].sort((a, b) => a - b), [withMeta]);
+  const eoLabel = tr({ zh: '顶层翻棱', en: 'Bad edges' });
   const filtered = useMemo(
     () => (eoBad < 0 ? withMeta : withMeta.filter((x) => x.eoBad === eoBad)),
     [withMeta, eoBad],
@@ -179,25 +177,18 @@ export default function LsllGroupClient() {
 
       {!twoLook && (
       <>
-      <div className="lsll-chips">
-        <span className="lsll-chips-label">{tr({ zh: '顶层翻棱', en: 'Bad edges' })}</span>
-        <button
-          type="button"
-          className={`lsll-chip${eoBad < 0 ? ' active' : ''}`}
-          onClick={() => { setEoBad(-1); setPage(1); }}
-        >
-          {tr({ zh: '全部', en: 'All' })}
-        </button>
-        {eoValues.map(([v, n]) => (
-          <button
-            key={v}
-            type="button"
-            className={`lsll-chip${eoBad === v ? ' active' : ''}`}
-            onClick={() => { setEoBad(v); setPage(1); }}
-          >
-            {v} ({n.toLocaleString()})
-          </button>
-        ))}
+      <div className="lsll-chips lsll-eo-filter">
+        <span className="lsll-chips-label">
+          {eoLabel}
+          {eoBad >= 0 && <span>{filtered.length.toLocaleString()} {tr({ zh: '个匹配', en: 'matched' })}</span>}
+        </span>
+        <LiquidGlassChips
+          ariaLabel={eoLabel}
+          items={eoValues}
+          getLabel={value => value < 0 ? tr({ zh: '全部', en: 'All' }) : String(value)}
+          value={eoBad}
+          onChange={value => { setEoBad(value); setPage(1); }}
+        />
       </div>
 
       {showAlgs && (

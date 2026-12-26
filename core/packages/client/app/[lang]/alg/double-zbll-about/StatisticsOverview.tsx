@@ -38,7 +38,10 @@ export default function StatisticsOverview({ pll, data, selected, onSelect }: {
         {(['htm', 'stm', 'sqtm', 'qtm'] as const).map(m => <option key={m} value={m}>{m.toUpperCase()}</option>)}
       </select></label>
     </div>
-    {data.error && <p role="alert">{t('单层题库加载失败，双底统计仍可查看。', 'Single-layer data failed to load; double ZBLL statistics remain available.')} <button onClick={data.retry}>{t('重试', 'Retry')}</button></p>}
+    {data.error && <div className="load-retry">
+      <span role="alert">{t('单层题库加载失败，双底统计仍可查看。', 'Could not load single-layer data. Double ZBLL statistics are still available.')}</span>
+      <button className="btn-primary" type="button" onClick={data.retry}>{t('重试', 'Retry')}</button>
+    </div>}
     {data.running && <p role="status">{data.cases.length ? `${t('csTimer 样本生成中', 'Generating csTimer samples')}: ${data.progress} / ${data.cases.length}` : <LoadingIndicator>{t('正在加载单层题库…', 'Loading the single-layer corpus…')}</LoadingIndicator>}</p>}
     <table className="report-table dz-summary-table">
       <thead><tr><th scope="col">{t('模式', 'Mode')}</th><th scope="col" className="report-number">{t('平均', 'Mean')}&ensp;{unit}</th><th scope="col" className="report-number">{t('范围', 'Range')}</th></tr></thead>

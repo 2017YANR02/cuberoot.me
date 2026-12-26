@@ -13,7 +13,7 @@ import { ExternalLink } from '@app-foundation/icons/lucide';
 import { useEffect, useRef } from 'react';
 import { useTrainingHref, useTrainingRouter } from '@/lib/training-host';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
-import { T, type Msg } from '@/i18n/tr';
+import { T, useLang, type Msg } from '@/i18n/tr';
 import { TrainingManualPractice } from '@/components/TrainingStatsPanel';
 
 interface IframePageProps {
@@ -46,6 +46,7 @@ export default function IframePage({
 }: IframePageProps) {
   const trainingHref = useTrainingHref();
   const router = useTrainingRouter();
+  const lang = useLang();
   const releaseLinks = useRef<(() => void) | null>(null);
   useEffect(() => () => releaseLinks.current?.(), []);
   return (
@@ -91,7 +92,7 @@ export default function IframePage({
 
       {/* NOTE: iframe 全屏填满剩余空间 */}
       <iframe
-        src={src}
+        src={src === '/tools/algTrainer/' ? `${src}?lang=${lang}` : src}
         title={title}
         style={{
           flex: 1,
@@ -115,10 +116,11 @@ export default function IframePage({
               // basePath /tools/blddb/…）—— 打 _top 会把整个站跳出去，且 next/link 见到
               // target 就放弃客户端路由，站内导航直接废掉。
               const links = iframeDoc.querySelectorAll('a');
+              const toolPath = src.split('?')[0];
               const hostedLinks = new Set<HTMLAnchorElement>();
               links.forEach(a => {
                 const href = a.getAttribute('href');
-                if (href && href.startsWith('/') && !href.startsWith(src)) {
+                if (href && href.startsWith('/') && !href.startsWith(toolPath)) {
                   a.target = '_top';
                   const mapped = trainingHref(href);
                   if (mapped !== href) {

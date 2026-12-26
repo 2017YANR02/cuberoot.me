@@ -59,7 +59,7 @@ import { decodeTimerPracticeSearch, encodeTimerPracticeSearch } from '@cuberoot/
 import { useTrainerMarks, markStatus, type CaseMarkStatus } from './trainer-marks';
 import { ALG_SET_UNIVERSE } from './alg_probability';
 import {
-  TimerDisplay, ScrambleHeader, SolveCard, StatsList, HistoryList, CaseMarkBar, DoubleZbllThumb, formatSolveTime, LsllSummary,
+  TimerDisplay, ScrambleHeader, SolveCard, StatsList, HistoryList, CaseMarkBar, DoubleZbllThumb, formatSolveTime, LsllSummary, TrainerLoadError,
 } from './trainer-components';
 import { RoomQrModal } from './RoomQrModal';
 import { RoomCodeInput, normalizeRoomCode, ROOM_CODE_LENGTH } from './RoomCodeInput';
@@ -1333,7 +1333,7 @@ export function StandardTrainer<C extends PracticeCube>({
     );
   }
 
-  if (sessionLoadError) return <div className="trainer-root"><p role="alert">{tr({ zh: '训练加载失败，请重试。', en: 'Training could not load. Please retry.' })}</p><button type="button" onClick={() => setLoadRetry(value => value + 1)}>{tr({ zh: '重试', en: 'Retry' })}</button></div>;
+  if (sessionLoadError) return <TrainerLoadError onRetry={() => setLoadRetry(value => value + 1)} />;
   if (storePuzzle !== puzzle || storeSet !== sessionId) return <ClientLoadStatus />;
 
   const originalSelectHref = isMix

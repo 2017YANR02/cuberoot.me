@@ -105,6 +105,12 @@
   animation: headShake 1s ease;
 }
 
+.hint:empty { display: none; }
+
+@media (pointer: coarse), (hover: none) {
+  .shortcut { display: none; }
+}
+
 .primaryAction {
   min-height: 46px;
   padding: 10px 28px;

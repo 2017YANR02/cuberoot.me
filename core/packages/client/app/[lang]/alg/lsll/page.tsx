@@ -171,7 +171,8 @@ export default function LsllHubPage() {
           value={query}
           onChange={setQuery}
           debounceMs={300}
-          placeholder={tr({ zh: '粘贴打乱定位 case,如 R U R\' U\'', en: "Paste a scramble, e.g. R U R' U'" })}
+          placeholder={tr({ zh: "粘贴打乱，如 R U R' U'", en: "Scramble, e.g. R U R' U'" })}
+          ariaLabel={tr({ zh: '按打乱查找情况', en: 'Find a case by scramble' })}
           spellCheck={false}
         />
       </div>

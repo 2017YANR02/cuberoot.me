@@ -235,8 +235,8 @@ export default function CommLibraryPage(): JSX.Element {
 
       <p className="bld-input-summary">
         {tr({
-          zh: '角块 / 棱块换法公式库,每条公式在还原态魔方上即一组三循环。点选可交互播放,带中文联想词作记忆提示。',
-          en: 'Corner / edge commutator dictionary — each alg is a 3-cycle on a solved cube. Tap a pair to scrub it interactively; Chinese association words shown as a memory hint where available.',
+          zh: '按字母对、公式或联想词搜索角块和棱块换位子。点选字母对，逐步查看还原状态下的三循环。',
+          en: 'Search by letter pair, algorithm or Chinese association word. Tap a pair to step through the 3-cycle on a solved cube.',
         })}
       </p>
 
@@ -262,10 +262,10 @@ export default function CommLibraryPage(): JSX.Element {
             className="bld-comm-search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={tr({ zh: '搜索编码 / 公式 / 联想词', en: 'Search pair / alg / word' })}
+            placeholder={tr({ zh: '搜索', en: 'Search' })}
             spellCheck={false}
             autoComplete="off"
-            aria-label={tr({ zh: '搜索', en: 'Search' })}
+            aria-label={tr({ zh: '搜索换位子', en: 'Search commutators' })}
           />
           {query && (
             <ClearButton isZh={isZh} onClick={() => setQuery('')} preserveFocus />

@@ -27,6 +27,18 @@
 
 .btn-secondary:hover { opacity: .84; }
 
+.load-retry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-block: 12px;
+}
+
+.load-retry > .btn-primary {
+  min-height: 44px;
+}
+
 .btn-primary:focus-visible, .btn-secondary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;

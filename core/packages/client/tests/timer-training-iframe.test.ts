@@ -13,7 +13,7 @@ vi.mock('next/navigation', async original => ({
 }));
 vi.mock('@/hooks/useDocumentTitle', () => ({ useDocumentTitle: vi.fn() }));
 vi.mock('@/components/TrainingStatsPanel', () => ({ TrainingManualPractice: () => null }));
-vi.mock('@/i18n/tr', () => ({ T: () => null, tr: (text: { en: string }) => text.en }));
+vi.mock('@/i18n/tr', () => ({ T: () => null, tr: (text: { en: string }) => text.en, useLang: () => 'en' }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' } }) }));
 import IframePage from '@/components/IframePage';
 

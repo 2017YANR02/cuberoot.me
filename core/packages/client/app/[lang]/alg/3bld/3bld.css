@@ -917,6 +917,20 @@
   margin-bottom: 18px;
 }
 .bld-memo-options .bld-field { min-width: 0; }
+.bld-memo-options .bool-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-align: start;
+  white-space: normal;
+}
+.bld-memo-options .bool-toggle-label svg { flex-shrink: 0; }
+@media (max-width: 600px) {
+  .bld-memo-options .bld-check {
+    flex-basis: 100%;
+    min-height: 44px;
+  }
+}
 
 .bld-memo-stage {
   display: flex;

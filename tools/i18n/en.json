@@ -127,7 +127,7 @@
         "select_json": "Select JSON File: ",
         "puzzle": "Puzzle: ",
         "next": "Next",
-        "show_ans": "Show Ans"
+        "show_ans": "Show answer"
     },
     "recon": {
         "title": "Solve Reconstructions",

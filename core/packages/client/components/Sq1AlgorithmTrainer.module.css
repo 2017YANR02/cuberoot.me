@@ -12,9 +12,6 @@
   gap: 9px 12px;
 }
 
-.primary,
-.secondary,
-.secondaryLink,
 .selectionButton,
 .caseButton {
   appearance: none;
@@ -25,40 +22,30 @@
   font: inherit;
 }
 
-.primary,
-.secondary,
-.secondaryLink,
+.toolbar > :is(button, a),
 .selectionButton {
   min-height: 40px;
   padding: 8px 13px;
 }
 
-.primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-foreground);
-  font-weight: 650;
-}
-
-.secondary,
 .selectionButton,
 .caseButton {
   cursor: pointer;
 }
 
-.secondaryLink {
+.toolbar > a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   text-decoration: none;
 }
 
-.secondaryLink[aria-disabled='true'] {
+.toolbar > a[aria-disabled='true'] {
   pointer-events: none;
   opacity: 0.5;
 }
 
-.primary:disabled,
-.secondary:disabled {
+.toolbar > button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
@@ -73,6 +60,10 @@
 
 .shortcut {
   font-size: 0.88rem;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .shortcut { display: none; }
 }
 
 .error {
@@ -210,16 +201,19 @@
     justify-self: center;
   }
 
-  .primary,
-  .secondary,
-  .secondaryLink,
+  .toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .toolbar > :is(button, a),
   .selectionButton,
   .caseButton,
   .group summary {
     min-height: 44px;
   }
 
-  .shortcut {
-    flex-basis: 100%;
+  .primary, .shortcut {
+    grid-column: 1 / -1;
   }
 }

@@ -254,17 +254,12 @@ export default function RecognizeTrainer({
     if (gameState === 'playing' && mistake && currentCase) {
       const label = (recog.answerLabel ?? recog.label)(currentCase.name);
       return tr({
-        zh: `按 ${label} 继续，Esc 暂停`,
-        en: `Press ${label} to continue, Esc to pause`,
+        zh: `选 ${label} 继续`,
+        en: `Select ${label} to continue`,
       });
     }
     if (gameState === 'playing' && !mistake) {
       return tr(recog.prompt);
-    }
-    if (gameState === 'paused') {
-      return results.length === 0
-        ? tr({ zh: '按 空格 开始计时', en: 'Press Space to start' })
-        : tr({ zh: '按空格继续', en: 'Press Space to continue' });
     }
     return '';
   };
@@ -478,7 +473,8 @@ export default function RecognizeTrainer({
           <button className={`btn-primary ${styles.primaryAction}`} type="button" onClick={resumePlay}>
             {results.length === 0
               ? tr({ zh: '▶ 开始', en: '▶ Start' })
-              : tr({ zh: '▶ 继续', en: '▶ Continue' })} (Space)
+              : tr({ zh: '▶ 继续', en: '▶ Resume' })}
+            <span className={styles.shortcut}> ({tr({ zh: '空格', en: 'Space' })})</span>
           </button>
         )}
 
@@ -496,11 +492,11 @@ export default function RecognizeTrainer({
         {gameState === 'playing' && (
           <div className={styles.actions}>
             <button className="btn-secondary" type="button" onClick={pausePlay}>
-              {tr({ zh: '暂停 (Esc)', en: 'Pause (Esc)' })}
+              {tr({ zh: '暂停', en: 'Pause' })}<span className={styles.shortcut}> (Esc)</span>
             </button>
             {!mistake ? (
               <button className="btn-secondary" type="button" onClick={() => { setPendingKey(null); giveUpOnCase(); }}>
-                {tr({ zh: '放弃 (S/?)', en: 'Give up (S/?)' })}
+                {tr({ zh: '放弃', en: 'Give up' })}<span className={styles.shortcut}> (S/?)</span>
               </button>
             ) : currentCase && (
               <FollowUpPractice set={recog.id} instance={currentCase} guess={mistake}

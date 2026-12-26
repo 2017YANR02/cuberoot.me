@@ -22,7 +22,7 @@ import { canonicalZbllSubgroupSlug } from '@cuberoot/shared/practice/alg_zbll_su
 import { sortByCp } from './alg_cp_order';
 import { displayZbllToken, primaryCaseName } from '@cuberoot/shared/recon/alg-case-display';
 import { sortAlgItemsBySignedLabel } from './alg_group_order';
-import { CaseTreePicker, TrainerMarkBadge } from './trainer-components';
+import { CaseTreePicker, TrainerLoadError, TrainerMarkBadge } from './trainer-components';
 import MixSetPicker from './MixSetPicker';
 import SetProgressStrip from './SetProgressStrip';
 import { CompactSelect } from '../CompactSelect';
@@ -198,7 +198,7 @@ export default function TrainerSetClient() {
     );
   }
 
-  if (sessionLoadError) return <div className="trainer-root"><p role="alert">{tr({ zh: '训练加载失败，请重试。', en: 'Training could not load. Please retry.' })}</p><button type="button" onClick={() => setLoadRetry(value => value + 1)}>{tr({ zh: '重试', en: 'Retry' })}</button></div>;
+  if (sessionLoadError) return <TrainerLoadError onRetry={() => setLoadRetry(value => value + 1)} />;
   if (storePuzzle !== puzzle || storeSet !== sessionId || cases.length === 0) return <ClientLoadStatus />;
 
   const selectedSet = new Set(selected);

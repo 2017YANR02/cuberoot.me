@@ -422,7 +422,10 @@ export default function CrossTrainingClient() {
               {STAGE_ORDER.map((value) => <option key={value} value={value}>{stageName(value)}</option>)}
             </select>
           </label>
-          <SubsetColorPicker sel={colors} isZh={isZh} />
+          <div className="stage-training-color">
+            <span>{tr({ zh: '底色', en: 'Base color' })}</span>
+            <SubsetColorPicker sel={colors} isZh={isZh} />
+          </div>
           <label>
             <span>{tr({ zh: '打乱朝向', en: 'Scramble orientation' })}</span>
             <select

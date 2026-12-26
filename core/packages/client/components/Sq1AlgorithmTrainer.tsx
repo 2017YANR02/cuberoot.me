@@ -147,13 +147,13 @@ export default function Sq1AlgorithmTrainer() {
   return (
     <div className={styles.trainer}>
       <div className={styles.toolbar}>
-        <button className={styles.secondary} type="button" disabled={!round} onClick={() => round && generate(round.case)}>
-          {tr({ zh: '重复情况', en: 'Repeat case' })}
-        </button>
-        <button className={styles.primary} type="button" disabled={selectedCount === 0} onClick={() => generate()}>
+        <button className={`btn-primary ${styles.primary}`} type="button" disabled={selectedCount === 0} onClick={() => generate()}>
           {tr({ zh: '新打乱', en: 'New scramble' })}
         </button>
-        <Link className={styles.secondaryLink} href={inspectHref} prefetch={false} aria-disabled={!round} tabIndex={round ? undefined : -1}>
+        <button className="btn-secondary" type="button" disabled={!round} onClick={() => round && generate(round.case)}>
+          {tr({ zh: '重复情况', en: 'Repeat case' })}
+        </button>
+        <Link className="btn-secondary" href={inspectHref} prefetch={false} aria-disabled={!round} tabIndex={round ? undefined : -1}>
           {tr({ zh: '检查打乱', en: 'Inspect' })}
         </Link>
         <span className={styles.shortcut}>{tr({ zh: 'Space 新打乱', en: 'Space: new scramble' })}</span>

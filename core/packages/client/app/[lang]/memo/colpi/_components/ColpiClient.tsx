@@ -532,27 +532,29 @@ export default function ColpiClient() {
                                   ? `字母对网格 (${langDisplay(langFilter, true)})`
                                   : `Language table (${langDisplay(langFilter, false).toLowerCase()} scheme)`)}
         </div>
-        <div className="colpi-grid-scroll">
+        <div className="colpi-grid-scroll" data-table-scroll>
           <table className="colpi-grid">
             <thead>
               <tr>
-                <th
-                  className="colpi-grid-corner clickable"
-                  ref={cornerRef}
-                  onClick={() => setLangPickerOpen(o => !o)}
-                  title={tr({ zh: '切换语言', en: 'Switch language'
-                })}
-                >
-                  {(LANG_MAP[langFilter]?.code ?? langFilter).toUpperCase()}
-                  <ChevronDown size={14} className="colpi-grid-corner-caret" aria-hidden="true" />
+                <th className="colpi-grid-corner" ref={cornerRef}>
+                  <button
+                    className="colpi-grid-button"
+                    type="button"
+                    onClick={() => setLangPickerOpen(o => !o)}
+                    aria-expanded={langPickerOpen}
+                    aria-label={tr({ zh: '切换语言', en: 'Switch language' })}
+                  >
+                    {(LANG_MAP[langFilter]?.code ?? langFilter).toUpperCase()}
+                    <ChevronDown size={14} className="colpi-grid-corner-caret" aria-hidden="true" />
+                  </button>
                 </th>
-                {ALPHABET.map(c => <th key={c} className="colpi-grid-h">{c}</th>)}
+                {ALPHABET.map(c => <th key={c} scope="col" className="colpi-grid-h">{c}</th>)}
               </tr>
             </thead>
             <tbody>
               {ALPHABET.map(r => (
                 <tr key={r}>
-                  <th className="colpi-grid-h">{r}</th>
+                  <th scope="row" className="colpi-grid-h">{r}</th>
                   {ALPHABET.map(c => {
                     const pair = `${r}${c}`;
                     const words = filteredByPair[pair];
@@ -562,9 +564,9 @@ export default function ColpiClient() {
                         key={pair}
                         className={`colpi-cell ${filled ? 'filled' : 'empty'} ${activePair === pair ? 'active' : ''}`}
                         title={filled ? words!.slice(0, 3).map(w => w.word).join(', ') : ''}
-                        onClick={() => setActivePair(pair)}
                       >
-                        {pair}
+                        <button type="button" className="colpi-grid-button" aria-pressed={activePair === pair}
+                          onClick={() => setActivePair(pair)}>{pair}</button>
                       </td>
                     );
                   })}

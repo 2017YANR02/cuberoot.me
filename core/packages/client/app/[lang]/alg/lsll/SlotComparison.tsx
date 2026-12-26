@@ -99,7 +99,7 @@ export default function SlotComparison() {
       <p className="lsll-intro">{t('选择表中目标切换分布。横轴为 HTM，柱上为状态数。点柱形筛选公式。', 'Choose a target in the table. Bars show state counts by HTM. Select a bar to filter cases.')}</p>
       <div className="lsll-locate">
         <SearchInput value={query} onChange={setQuery} className="lsll-locate-field" inputClassName="lsll-locate-input"
-          placeholder={t("粘贴打乱，如 R U R'", "Paste a scramble, e.g. R U R'")} spellCheck={false} />
+          placeholder={t("粘贴打乱，如 R U R'", "Scramble, e.g. R U R'")} spellCheck={false} />
         {!query.trim() && <>
           <button className="btn-secondary slot-arrow" aria-label={t('上一个', 'Previous')} onClick={() => setIndex((index + filtered.length - 1) % filtered.length)}><ChevronLeft size={17}/></button>
           <select className="native-select" aria-label={t('末槽情况', 'Slot case')} value={index}

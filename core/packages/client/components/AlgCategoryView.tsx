@@ -1630,18 +1630,20 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
           {/* 识别训练:只认图形不还原,和上面的「训练」是同一套 case 的另一种练法,
               所以入口就在这套自己的页首(以前是 /alg/3x3 底部一排不分套的 chip)。 */}
           {!collection && puzzleParam === '3x3' && RECOGNIZE_SETS_3X3.has(set) && (
-            <Link href={`/recognize/${set}`} className="alg-recog-cta" prefetch={false}>
-              {tr({ zh: '识别', en: 'Recognition' })}
-            </Link>
+            <span className="alg-recognition-links">
+              <Link href={`/recognize/${set}`} className="alg-recog-cta" prefetch={false}>
+                {tr({ zh: '识别', en: 'Recognition' })}
+              </Link>
+              {!subgroupParam && (set === 'pll' || set === 'oll') && (
+                <Link href={`/recognize/${set}/guide`} className="alg-recog-cta" prefetch={false}>
+                  {tr({ zh: '识别指南', en: 'Recognition guide' })}
+                </Link>
+              )}
+            </span>
           )}
           {!collection && !subgroupParam && puzzleParam === '3x3' && set === 'zbll' && (
             <Link href="/alg/3x3/zbll/simple" className="alg-recog-cta" prefetch={false}>
               {tr({ zh: '简单', en: 'Simple' })}
-            </Link>
-          )}
-          {!collection && !subgroupParam && puzzleParam === '3x3' && (set === 'pll' || set === 'oll') && (
-            <Link href={`/recognize/${set}/guide`} className="alg-recog-cta" prefetch={false}>
-              {tr({ zh: '识别指南', en: 'Recognition guide' })}
             </Link>
           )}
           {/* 新增 / 校验作用在**整个 set** 上,和这一层是不是列 case 卡片无关 ——

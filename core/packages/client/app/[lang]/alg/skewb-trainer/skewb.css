@@ -500,6 +500,9 @@
   .sk-root {
     padding: 16px 12px;
   }
+  .sk-root > .segment-viewport .site-segment-label > svg {
+    display: none;
+  }
   .sk-scramble-text {
     font-size: 1.15rem;
   }

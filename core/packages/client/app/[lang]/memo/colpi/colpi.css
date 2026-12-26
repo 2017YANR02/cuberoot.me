@@ -260,8 +260,6 @@
 }
 .colpi-grid-scroll {
   overflow-x: auto;
-  margin: 0 -10px;
-  padding: 0 10px;
 }
 .colpi-grid {
   border-collapse: separate;
@@ -280,18 +278,26 @@
   color: var(--c-muted);
   font-weight: 600;
   letter-spacing: 0.5px;
-}
-.colpi-grid-corner.clickable {
-  cursor: pointer;
   background: var(--c-empty);
   border-radius: 3px;
-  user-select: none;
-  position: relative;
-  display: table-cell;
-  vertical-align: middle;
 }
-.colpi-grid-corner.clickable:hover { background: var(--c-grey); color: var(--c-text); }
+.colpi-grid-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 26px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.colpi-grid-button:focus-visible { outline: 2px solid var(--c-text); outline-offset: -2px; }
+.colpi-grid-corner:hover { background: var(--c-grey); color: var(--c-text); }
 .colpi-grid-corner-caret { margin-left: 2px; font-size: 9px; opacity: 0.6; }
+.colpi-grid-button[aria-expanded="true"] .colpi-grid-corner-caret { transform: rotate(180deg); }
 .colpi-grid-h {
   background: transparent;
   font-weight: 600;
@@ -307,11 +313,13 @@
 }
 .colpi-cell.filled { background: var(--c-filled); color: var(--c-text); }
 .colpi-cell.empty  { background: var(--c-empty);  color: var(--c-text); font-weight: 500; }
-.colpi-cell:hover  {
-  transform: scale(1.15);
-  box-shadow: 0 2px 8px rgba(42, 41, 37, 0.18);
-  z-index: 2;
-  position: relative;
+@media (hover: hover) {
+  .colpi-cell:hover {
+    transform: scale(1.15);
+    box-shadow: 0 2px 8px rgba(42, 41, 37, 0.18);
+    z-index: 2;
+    position: relative;
+  }
 }
 .colpi-cell.active {
   background: var(--c-active) !important;
@@ -361,7 +369,9 @@
     align-items: flex-start;
   }
   .colpi-main > .colpi-grid-wrap {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: calc(100% - 360px);
   }
   .colpi-main > .colpi-detail {
     flex: 1 1 0;
@@ -707,9 +717,23 @@ html[data-theme=dark] .colpi-page .colpi-flag-btn {
   .colpi-search { flex: 1 1 auto; }
   .colpi-search .colpi-search-input { flex: 1; }
   .colpi-actions { flex: 1 1 100%; justify-content: flex-end; }
-  .colpi-grid th, .colpi-grid td { width: 22px; height: 20px; font-size: 9px; }
   .colpi-detail-pair { font-size: 22px; }
   .colpi-recent-table, .colpi-leaders-table { font-size: 12px; }
+}
+
+@media (max-width: 640px), (any-pointer: coarse) {
+  /* A two-axis letter matrix needs both headings visible even at the far corner. */
+  .colpi-grid-scroll { max-height: 60svh; overflow: auto; scroll-padding: 46px 0 0 46px; }
+  .colpi-grid th, .colpi-grid td { min-width: 44px; height: 44px; font-size: 14px; }
+  .colpi-grid-button { min-width: 44px; min-height: 44px; }
+  .colpi-grid thead { position: sticky; top: 0; z-index: 4; background: var(--c-panel); }
+  .colpi-grid-h[scope="row"], .colpi-grid-corner {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    background: var(--c-panel);
+  }
+  .colpi-grid .colpi-grid-corner { font-size: 12px; }
 }
 
 /* Site scenery: preserve the original surface when scenery is disabled. */

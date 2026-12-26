@@ -405,6 +405,7 @@
   transition: color 0.15s;
 }
 .alg-recog-cta:hover { color: var(--foreground); }
+.alg-recognition-links { display: contents; }
 
 /* 「训练专区」—— 某阶下的方法训练器(非 per-set 计时,不在套列表里) */
 .alg-train-modules {
@@ -2942,6 +2943,24 @@ button.alg-mirror-line { padding: 0; border: 0; background: none; color: inherit
 }
 @media (max-width: 600px) {
   .alg-cat-header--list { padding-inline: 8px; }
+  .alg-cat-header--puzzle, .alg-cat-actions {
+    gap: 4px 14px;
+  }
+  .alg-cat-header--puzzle > .page-heading,
+  .alg-cat-actions:has(.alg-recog-cta) > .page-heading {
+    flex-basis: 100%;
+  }
+  .alg-recognition-links {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: inherit;
+  }
+  :is(.alg-cat-header--puzzle, .alg-cat-actions) :is(.alg-train-cta, .alg-recog-cta, .alg-index-progress-link) {
+    font-size: 1rem;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
   .alg-cat-actions .page-heading > h1.page-heading-title { flex-wrap: nowrap; }
   .alg-cat-actions :is(.alg-train-cta, .alg-recog-cta, .alg-admin-add-btn, .alg-order-toggle, .settings-popover-trigger) {
     padding-inline: 0;
