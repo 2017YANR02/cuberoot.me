@@ -17,7 +17,7 @@ describe('public prerender reads', () => {
     expect(await (await pending).json()).toEqual({ value: 'current' });
     expect(fetcher).toHaveBeenCalledTimes(2);
     for (const [, init] of fetcher.mock.calls) {
-      expect(init).toEqual({ cache: 'no-store', signal: expect.any(AbortSignal) });
+      expect(init).toEqual({ headers: { 'User-Agent': 'CubeRoot/1.0' }, cache: 'no-store', signal: expect.any(AbortSignal) });
     }
     expect(fetcher.mock.calls[0][1].signal).not.toBe(fetcher.mock.calls[1][1].signal);
   });
@@ -32,7 +32,7 @@ describe('public prerender reads', () => {
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
-  it.each([401, 404, 429, 500])('does not retry HTTP %s', async status => {
+  it.each([401, 403, 404, 429, 500])('does not retry HTTP %s', async status => {
     const fetcher = vi.fn(async () => new Response('Error', { status }));
     vi.stubGlobal('fetch', fetcher);
     await expect(fetchPublicApi('https://api.example.test/public', 5000)).rejects.toThrow(String(status));

@@ -1,10 +1,12 @@
+import { SITE_READER_HEADERS } from './api-base';
+
 /** Bounded retries for public, read-only prerender inputs during API restarts.
  * Callers retain validation and ISR caching; failures never become empty data. */
 export async function fetchPublicApi(url: string, timeoutMs: number): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     let response: Response | undefined;
     try {
-      response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) });
+      response = await fetch(url, { headers: SITE_READER_HEADERS, cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) });
     } catch (cause) {
       const transient = cause instanceof TypeError || (cause instanceof Error && cause.name === 'TimeoutError');
       if (!transient || attempt === 2) {
