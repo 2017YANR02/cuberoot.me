@@ -84,6 +84,17 @@ it('keeps separate column stacks and one expanded group per level', async () => 
   expect(host.querySelectorAll('.trainer-picker-column')).toHaveLength(1);
 });
 
+it('leaves room for English group names at the selection screen text size', async () => {
+  await render();
+  const groups = host.querySelector<HTMLElement>('.trainer-top-groups')!;
+  groups.style.fontSize = '24px';
+  groups.style.columnGap = '20px';
+  for (const [width, count] of [[1152, 2], [960, 2], [800, 1]]) {
+    await act(async () => resize(width));
+    expect(groups.querySelectorAll('.trainer-picker-column')).toHaveLength(count);
+  }
+});
+
 it('keeps thumbnail nodes across repeated open, close and selection changes', async () => {
   await render();
   const topImage = top('U').parentElement!.querySelector('[data-thumb]');

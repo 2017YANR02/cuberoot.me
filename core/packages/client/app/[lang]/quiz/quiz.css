@@ -504,11 +504,15 @@
     gap: 0.25rem;
 }
 
-.quiz-by-lang {
-    padding: 0.1rem 0.4rem;
+.quiz-by-lang,
+.quiz-mine-flag {
     border-radius: 5px;
     background: var(--accent-soft);
-    color: var(--accent-foreground);
+    color: var(--foreground);
+}
+
+.quiz-by-lang {
+    padding: 0.1rem 0.4rem;
     font-size: 0.75rem;
 }
 
@@ -735,9 +739,6 @@
     align-items: center;
     gap: 0.25rem;
     padding: 0.05rem 0.4rem;
-    border-radius: 5px;
-    background: var(--accent-soft);
-    color: var(--accent-foreground);
     white-space: nowrap;
 }
 

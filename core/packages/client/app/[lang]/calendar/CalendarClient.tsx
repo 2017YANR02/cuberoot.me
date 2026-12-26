@@ -1050,11 +1050,14 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
       )}
 
       {toast && <div className="cal-toast" role="status">{toast}</div>}
-      {wca.incomplete && !wca.loading && !store.error && !toast && <div className="cal-toast is-error" role="status">
-        {tr({ zh: '部分比赛未能加入日程', en: 'Some competitions could not be added' })}
-        <button type="button" className="cal-link-btn" onClick={wca.refresh}>{tr({ zh: '重试', en: 'Retry' })}</button>
-      </div>}
-      {store.error && !toast && <div className="cal-toast is-error" role="status">{store.error}</div>}
+      {!toast && !calendarOverlayOpen && (store.error || (wca.incomplete && !wca.loading)) && (
+        <div className="cal-toast is-error" role="status">
+          {store.error || <>
+            <span>{tr({ zh: '部分比赛未能加入日程', en: 'Some competitions could not be added' })}</span>
+            <button type="button" className="cal-link-btn touch-target" onClick={wca.refresh}>{tr({ zh: '重试', en: 'Retry' })}</button>
+          </>}
+        </div>
+      )}
     </div>
   );
 }

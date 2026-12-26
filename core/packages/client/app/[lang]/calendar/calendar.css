@@ -1069,7 +1069,26 @@ input.cal-event-time[aria-invalid=true] { outline-color: var(--destructive); }
   font-size: 16px;
 }
 
-.cal-toast.is-error { background: var(--destructive); color: var(--destructive-foreground); }
+.cal-toast.is-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  overflow-wrap: anywhere;
+  background: var(--destructive);
+  color: var(--destructive-foreground);
+}
+
+.cal-toast .cal-link-btn {
+  flex: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.cal-toast .cal-link-btn:is(:hover, :focus-visible) { text-decoration-thickness: 2px; }
 
 /* ── 分享页 ───────────────────────────────────────────────────────────── */
 

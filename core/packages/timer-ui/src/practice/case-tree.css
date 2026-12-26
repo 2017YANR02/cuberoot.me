@@ -219,7 +219,24 @@
 
 .trainer-select .trainer-set-block { padding: 0; border: 0; background: none; }
 .trainer-select .trainer-set-header { min-height: 40px; }
-.trainer-select .trainer-group-name { flex-shrink: 1; min-width: 0; overflow-wrap: anywhere; }
+/* Reserve two lines so wrapped labels don't stagger the independent columns. */
+.trainer-select .trainer-group-expand {
+  line-height: 1.25;
+  min-height: max(56px, calc(2.5em + 8px));
+}
+.trainer-group-expand > .trainer-group-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: normal;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+.trainer-group-count {
+  color: var(--muted-foreground);
+  font-size: 0.83em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .trainer-select .trainer-case-cell-name { max-width: 100%; overflow-wrap: anywhere; }
 .trainer-root.trainer-select .trainer-checkbox::after { border-color: var(--accent-foreground); }
 .trainer-root.trainer-select .trainer-checkbox.is-indeterminate::after { background: var(--accent-foreground); }

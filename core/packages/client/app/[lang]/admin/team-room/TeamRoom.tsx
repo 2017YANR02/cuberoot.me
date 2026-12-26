@@ -196,14 +196,14 @@ function TeamTasks() {
 function TeamContent() {
   const t=useT();const [selected,setView]=useQueryState('view',query);
   const tabs=[
-    ['tasks',t('项目任务','Project tasks')],
-    ['chat',t('项目群聊','Project chats')],
+    ['tasks',t('项目任务','Tasks')],
+    ['chat',t('项目群聊','Chats')],
     ['weekly',t('团队周报','Weekly reports')],
-    ['summary',t('项目总结','Project summaries')],
+    ['summary',t('项目总结','Summaries')],
   ];
   const view=tabs.some(([key])=>key===selected)?selected:'tasks';
   return <main className="team-room"><header className="tr-heading page-back-heading"><PageBackLink contextOnly /><h1>{t('项目管理','Project management')}</h1></header>
-    <div className="tr-views"><LiquidGlassChips role="tablist" ariaLabel={t('项目管理','Project management')}
+    <div className="tr-views"><LiquidGlassChips ariaLabel={t('项目管理','Project management')}
       value={view} items={tabs.map(([value,label])=>({value,label}))} onChange={value=>void setView(value)}/></div>
     {view==='tasks'?<TeamTasks/>:view==='weekly'?<WeeklyPage/>:<Projects view={view}/>}</main>;
 }

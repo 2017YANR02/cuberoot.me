@@ -53,8 +53,12 @@ export function CaseTreePicker({
     const element = groupsRef.current;
     if (!element) return;
     const observer = new ResizeObserver(([entry]) => {
-      const width = entry.contentRect.width;
-      setColumnCount(width >= 1100 ? 4 : width >= 800 ? 3 : width >= 520 ? 2 : 1);
+      // Allow for the thumbnail, count and a readable label at the host's text size.
+      const style = getComputedStyle(element);
+      const gap = parseFloat(style.columnGap) || 0;
+      const minWidth = Math.max(250, 18 * (parseFloat(style.fontSize) || 14));
+      const count = Math.floor((entry.contentRect.width + gap) / (minWidth + gap));
+      setColumnCount(Math.max(1, Math.min(4, count)));
     });
     observer.observe(element);
     return () => observer.disconnect();
@@ -139,7 +143,7 @@ export function CaseTreePicker({
                 >
                   {thumbnail(top.sample, 44, { oll: hasSubLevel && puzzle === '3x3' })}
                   <span className="trainer-group-name">{showSetName && `${set.toUpperCase()} `}{set === 'zbll' ? displayZbllToken(top.label) : top.label}</span>
-                  <span style={{ color: 'var(--muted-foreground)' }}>
+                  <span className="trainer-group-count">
                     ({topSelectedCount}/{top.allCases.length})
                   </span>
 
@@ -184,7 +188,7 @@ export function CaseTreePicker({
                             >
                               {thumbnail(subCases[0], 36, { mask: pickerMask })}
                               <span className="trainer-group-name">{set === 'zbll' ? displayZbllToken(subLabel) : subLabel}</span>
-                              <span style={{ color: 'var(--muted-foreground)' }}>
+                              <span className="trainer-group-count">
                                 ({subSelectedCount}/{subCases.length})
                               </span>
 
