@@ -53,7 +53,7 @@ export type CubeStep =
   | 'cross'
   | 'f2l'
   | 'oll' | 'ocll' | 'eoll' | 'cpll' | 'cll'
-  | 'fb' | 'sb' | 'cmll'
+  | 'fb' | 'sb' | 'cmll' | 'roux-ocll' | 'eo4a' | 'lse-eolr'
   | 'solved';
 
 const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB';
@@ -65,6 +65,7 @@ interface StepSpec {
   axes: 6 | 24;
 }
 
+const SECOND_BLOCK = '------------RRRRRR---F-FF-FD-DD-DD-D---LLLLLL---B-BB-B';
 const STEPS: Record<CubeStep, StepSpec> = {
   cross: { mask: '----U--------R--R-----F--F--D-DDD-D-----L--L-----B--B-', axes: 6 },
   f2l:   { mask: '----U-------RRRRRR---FFFFFFDDDDDDDDD---LLLLLL---BBBBBB', axes: 6 },
@@ -78,7 +79,10 @@ const STEPS: Record<CubeStep, StepSpec> = {
   cpll:  { mask: 'UUUUUUUUUr-rRRRRRRf-fFFFFFFDDDDDDDDDl-lLLLLLLb-bBBBBBB', axes: 6 },
   cll:   { mask: 'U-U-U-U-Ur-rRRRRRRf-fFFFFFFDDDDDDDDDl-lLLLLLLb-bBBBBBB', axes: 6 },
   fb:    { mask: '---------------------F--F--D--D--D-----LLLLLL-----B--B', axes: 24 },
-  sb:    { mask: '------------RRRRRR---F-FF-FD-DD-DD-D---LLLLLL---B-BB-B', axes: 24 },
+  sb:    { mask: SECOND_BLOCK, axes: 24 },
+  'roux-ocll': { mask: 'U-U---U-U' + SECOND_BLOCK.slice(9), axes: 24 },
+  eo4a: { mask: SECOND_BLOCK, axes: 24 },
+  'lse-eolr': { mask: SECOND_BLOCK, axes: 24 },
   cmll:  { mask: 'U-U---U-Ur-rRRRRRRf-fF-FF-FD-DD-DD-Dl-lLLLLLLb-bB-BB-B', axes: 24 },
   // Fully solved needs no rotation sweep: "every face uniform" is the same
   // statement however you hold it.
@@ -289,10 +293,25 @@ export function rouxBlockStatus(facelets: string, aligned: string) {
   };
 }
 
+// M turns move four centres. Use the two fixed blocks as the colour reference.
+// Match the EOLR pruner's projection (EO and the unordered DF/DB pair).
+function rouxEdgesComplete(step: 'eo4a' | 'lse-eolr', f: string): boolean {
+  const sides = [f[24], f[53], f[13], f[40]];
+  const oriented = (i: number) => !sides.includes(f[i]);
+  if (!oriented(28) || !oriented(34)) return false;
+  const up = [1, 3, 5, 7].filter(oriented).length;
+  if (step === 'eo4a') return up === 4;
+  const bottom = [f[25], f[52]];
+  // Solved projection, or UL/UR ready for insertion (AC and MC respectively).
+  if (f[28] === f[30] && f[34] === f[30]) return up === 4 && bottom.includes(f[24]) && bottom.includes(f[53]);
+  return (up === 4 || up === 0) && bottom.includes(f[13]) && bottom.includes(f[40]);
+}
+
 /** Judge the displayed training frame only, without accepting another cross face or Roux axis. */
 export function stepSolvedInFrame(step: CubeStep, facelets: string): boolean {
-  return facelets.length === 54 && EQUIVALENCES[step].every((group) =>
-    group.every((index) => facelets[index] === facelets[group[0]]));
+  if (facelets.length !== 54 || !EQUIVALENCES[step].every(group =>
+    group.every(index => facelets[index] === facelets[group[0]]))) return false;
+  return step === 'eo4a' || step === 'lse-eolr' ? rouxEdgesComplete(step, facelets) : true;
 }
 
 /**
@@ -308,7 +327,9 @@ export function stepSolved(step: CubeStep, facelets: string): boolean {
   const groups = EQUIVALENCES[step];
   const axes = STEPS[step].axes;
   for (let a = 0; a < axes; a++) {
-    if (maskHolds(facelets, groups, ORIENTATIONS[a])) return true;
+    if (!maskHolds(facelets, groups, ORIENTATIONS[a])) continue;
+    if (step !== 'eo4a' && step !== 'lse-eolr') return true;
+    if (rouxEdgesComplete(step, ORIENTATIONS[a].map(i => facelets[i]).join(''))) return true;
   }
   return false;
 }

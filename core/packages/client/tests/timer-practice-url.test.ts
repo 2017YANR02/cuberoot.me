@@ -9,6 +9,16 @@ describe('public practice URL contract', () => {
       .toBe('content=zbll&source=cases&view=select');
   });
 
+  it('keeps the full pool distinct from selected random draws and full F2L', () => {
+    for (const url of ['content=oll&source=random', 'content=1lll&source=random', 'event=222&content=eg1&source=random']) {
+      const state = decode(url);
+      expect(state.get('train.pool'), url).toBe('all');
+      expect(encode(state).toString()).toBe(url);
+    }
+    expect(decode('content=oll&source=cases&draw=random').has('train.pool')).toBe(false);
+    expect(decode('content=f2l&source=random').get('event')).toBe('f2l');
+  });
+
   it('separates random states from random selection and recall', () => {
     expect(canonical('').has('source')).toBe(false);
     expect(canonical('source=random').toString()).toBe('source=random');

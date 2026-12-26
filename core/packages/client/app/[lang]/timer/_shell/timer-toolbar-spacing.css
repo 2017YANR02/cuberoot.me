@@ -44,7 +44,7 @@
   .timer-training-workspace__toolbar:has(.timer-training-workspace__settings) .shell-topbar-home {
     width: 32px;
   }
-  .timer-training-workspace__navigation :is(.trainer-progress-link, .trainer-recap-progress) {
+  .timer-training-workspace__navigation .trainer-progress-link {
     font-size: var(--timer-topbar-label-size, var(--page-heading-font-size));
     font-weight: 300;
     line-height: 1.2;

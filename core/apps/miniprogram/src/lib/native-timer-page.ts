@@ -59,7 +59,7 @@ import { timerWcaDifficultyRangePatch, timerWcaDraftQuery } from '@cuberoot/shar
 import { TIMER_SCRAMBLE_SOURCE_COPY, TIMER_WCA_COMPETITION_PERIODS, availableTimerWcaCompetitions, resolveTimerWcaSourceCore, timerWcaCompetitionPeriodStart,
   timerWcaCompetitionSuggestions, timerWcaRoundGroupOptions, timerWcaRoundShortLabel,
   type TimerWcaCompetition, type TimerWcaCompetitionPeriod, type TimerWcaCompetitionScramble } from '@cuberoot/shared/timer/wca-source-config';
-import { timerEventNxnSize, timerFullPracticeContent, timerSupportsRealWcaScrambles, timerWcaScrambleEventId } from '@cuberoot/shared/timer/event-catalog';
+import { timerEventNxnSize, timerSupportsStageSolver, timerFullPracticeContent, timerSupportsRealWcaScrambles, timerWcaScrambleEventId } from '@cuberoot/shared/timer/event-catalog';
 import { miniProgramApi } from './platform';
 import { applyNativeAppearance } from './appearance';
 import { tr, getMiniProgramLocale, type BilingualText, type MiniProgramLocale } from './i18n';
@@ -1485,7 +1485,7 @@ function refresh(page: NativePage, history = false) {
     difficultyActive: t.currentSource === 'random' ? canTrainerDifficulty(t.event) && !t.settings.syncSeed && t.settings.genDiffOn
       : t.currentSource === 'wca' && t.settings.wcaDifficultyOn && !t.difficultyUnavailable,
     difficultyUnavailable: t.difficultyUnavailable,
-    stageSolverAvailable: timerEventNxnSize(t.event) === 3,
+    stageSolverAvailable: timerSupportsStageSolver(t.event),
     event: t.event, eventName: project?.name, eventIcon: project?.icon, eventTextLabel: project?.textLabel,
     puzzleHintTitle: timerSupportsSmallPuzzleHints(t.event) ? timerSmallPuzzleHintCopy(t.event, language).title
       : t.event === 'sq1' ? labels.sq1Hint : t.event === 'mega' ? labels.megaHint : '',
@@ -3029,7 +3029,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     solveCurrentScramble() {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       const method = METHOD_REGISTRY[Number(this.data.solverMethodIndex)];
-      if (p.sheet !== 'solver' || this.data.solverView !== 1 || !t?.scramble || timerEventNxnSize(t.event) !== 3 || t.busy || !method || p.stopSolver) return;
+      if (p.sheet !== 'solver' || this.data.solverView !== 1 || !t?.scramble || !timerSupportsStageSolver(t.event) || t.busy || !method || p.stopSolver) return;
       const scramble = t.scramble;
       releaseSolverCanvas(p);
       if (p.solverStepCache?.scramble !== scramble) p.solverStepCache = { scramble, methods: new Map() };

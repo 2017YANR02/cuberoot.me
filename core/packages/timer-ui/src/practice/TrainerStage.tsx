@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode, type Ref, type RefObject } from 'react';
 import type { TimerSoloLayoutSettings } from '@cuberoot/shared/timer/solo-layout';
 import { TimerSoloLayoutEditor } from '../TimerSoloLayoutEditor';
 import MoreToggle from '../MoreToggle';
@@ -84,12 +84,16 @@ export function trainerLayoutStyle(settings: TimerSoloLayoutSettings) {
 }
 
 // Keep portals in their hosts, while sharing control order and the responsive toolbar.
-export function TrainerToolbar({ home, device, children, context, settings }: {
+export function TrainerToolbar({ home, solutionRef, device, children, context, settings }: {
+  solutionRef?: Ref<HTMLSpanElement>;
   home: ReactNode; device: ReactNode; children: ReactNode; context: ReactNode; settings: ReactNode;
 }) {
   return <div className="timer-training-workspace__toolbar" data-no-timer>
     {home}
-    <div className="timer-training-workspace__navigation">{device}{children}{context}{settings}</div>
+    <div className="timer-training-workspace__navigation">
+      {solutionRef && <span className="solver-trigger-slot" ref={solutionRef} />}
+      {device}{children}{context}{settings}
+    </div>
   </div>;
 }
 

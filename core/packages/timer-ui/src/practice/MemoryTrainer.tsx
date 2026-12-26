@@ -557,20 +557,14 @@ export default function MemoryTrainer({
 
         {!revealed ? (
           <div className="srs-reveal-zone">
-            {/* 点图就能看公式的集不再摆「显示公式」按钮(空格照旧)。点图会跳详情页的
-                虚拟集、或压根没有详情可看的集,按钮得留着 —— 否则手机上没有揭示的入口。 */}
-            {!thumbReveals && (
-              <button type="button" className="srs-reveal-btn" onClick={() => setRevealed(true)}>
-                <Eye size={16} /> {tr({ zh: '显示公式', en: 'Show algorithm' })}
-                <kbd>{tr({ zh: '空格', en: 'Space' })}</kbd>
-              </button>
-            )}
+            <button type="button" className="srs-reveal-btn" onClick={() => setRevealed(true)}>
+              <Eye size={16} /> {tr({ zh: '显示公式', en: 'Show algorithm' })}
+              <kbd>{tr({ zh: '空格', en: 'Space' })}</kbd>
+            </button>
             <p className="srs-reveal-hint">
               {card.kind === 'new'
-                ? tr({ zh: '新卡片:直接看公式,照着做两遍再评「记得」', en: 'New card — reveal it, run it twice, then grade it' })
-                : thumbReveals
-                  ? tr({ zh: '先自己回忆一遍,想不起来点图看公式(或按空格)', en: 'Try to recall it first — tap the picture (or press space) to reveal' })
-                  : tr({ zh: '先自己回忆一遍,想不起来再看', en: 'Try to recall it first, then reveal' })}
+                ? tr({ zh: '先看公式，练习后再评分。', en: 'Reveal the algorithm and try it before grading.' })
+                : tr({ zh: '先自己回忆一遍，再看公式。', en: 'Try to recall the algorithm before revealing it.' })}
             </p>
           </div>
         ) : (

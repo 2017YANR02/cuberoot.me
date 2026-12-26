@@ -68,8 +68,21 @@ export function decodeTimerPracticeSearch(search: Search): URLSearchParams {
     params.set('train.mode', 'train');
     if (event === 'cfzb') params.set('event', '333');
   }
-  const hosted = randomLsll || source === 'cases' || method === 'recall' || method === 'recognition';
-  if (content && hosted && !randomLsll) {
+  // A random state uses the whole formula set. Random order within a selection
+  // stays source=cases&draw=random. Bare event links retain the old timer history.
+  const subtype222 = content === 'tcll-plus' ? 'tcllp' : content === 'tcll-minus' ? 'tclln' : content;
+  const fullPool = !randomLsll && source === 'random' && !method && !view && !!content && !params.has('room')
+    && (!params.has('players') || params.get('players') === '1') && !params.has('trainingRoom')
+    && (puzzle === '3x3' && content !== 'f2l' && randomContents.has(content)
+      || puzzle === '2x2' && isScramble222Type(subtype222))
+    && ALG_CATALOG[puzzle].some(item => item.slug === content);
+  if (fullPool) {
+    params.set('training', `/alg/${puzzle}/${content}/run`);
+    params.set('train.mode', 'train');
+    params.set('train.pool', 'all');
+  }
+  const hosted = fullPool || randomLsll || source === 'cases' || method === 'recall' || method === 'recognition';
+  if (content && hosted && !randomLsll && !fullPool) {
     const base = `/alg/${puzzle ?? event}/${content}`;
     const path = method === 'recognition'
       ? `/recognize/${content}${view === 'guide' ? '/guide' : ''}`
@@ -96,11 +109,10 @@ export function decodeTimerPracticeSearch(search: Search): URLSearchParams {
     for (const [engine, publicKey] of Object.entries(ALIASES)) copyKey(params, publicKey, engine);
     if (params.get('train.drill') === 'stored') params.set('train.drill', '1');
   } else if (content && !hosted) {
-    const type222 = content === 'tcll-plus' ? 'tcllp' : content === 'tcll-minus' ? 'tclln' : content;
     const subtype = event === '333' ? randomContents.get(content)
       : event === '222' && (content === 'eg1' || content === 'eg2') ? content : null;
     if (subtype) params.set('event', subtype);
-    else if (event === '222' && isScramble222Type(type222)) params.set('scramble222', type222);
+    else if (event === '222' && isScramble222Type(subtype222)) params.set('scramble222', subtype222);
     else if (content !== 'full') {
       // Unsupported contents must not silently become ordinary 3x3 timing.
       params.set('training', '/unsupported-practice');
@@ -179,8 +191,11 @@ export function encodeTimerPracticeSearch(search: Search): URLSearchParams {
         params.set('group', category[1]);
         if (category[2]) params.set('flippedEdges', category[2]);
       }
+    } else if (formula?.view === 'run' && params.get('train.pool') === 'all' && mode === 'train' && !scope) {
+      params.set('source', 'random');
+      params.delete('draw');
     } else if (scope) params.set('group', canonicalZbllSubgroupSlug(content, scope.trim().toLowerCase())!);
-    for (const key of ['train.mode', 'train.draw', 'train.timing', 'train.scope']) params.delete(key);
+    for (const key of ['train.mode', 'train.draw', 'train.timing', 'train.scope', 'train.pool']) params.delete(key);
     for (const [engine, publicKey] of Object.entries(ALIASES)) copyKey(params, engine, publicKey);
     if (params.get('selection') === '1') params.set('selection', 'stored');
   } else if (!path) {

@@ -53,7 +53,7 @@ export function puzzleHasSmartCube(puzzle: AlgPuzzle | null | undefined): boolea
 
 /**
  * The step that ends a repetition of `setSlug`, or null when we cannot say.
- * Null means "place the cube but let the user stop the clock".
+ * Null means the host falls back to a full solve.
  */
 export function algSetStep(puzzle: AlgPuzzle | null | undefined, setSlug: string | null | undefined): CubeStep | null {
   if (!puzzleHasSmartCube(puzzle) || !setSlug) return null;
@@ -104,7 +104,7 @@ export function caseTargetFacelets(scramble: string | null | undefined): string 
 }
 
 /**
- * The step to stop this repetition on, or null to leave the stopping to the user.
+ * The step to stop this repetition on, or null to fall back to a full solve.
  *
  * Everything `caseStep` says, plus one guard that has to be here rather than in
  * the table: a case whose finish is ALREADY true the moment it appears would
@@ -121,9 +121,15 @@ export function autoStopStep(
   c: Pick<AlgCase, 'srcSet'> | null | undefined,
   targetFacelets: string | null,
 ): CubeStep | null {
-  const step = caseStep(puzzle, sessionSet, c);
-  if (!step || !targetFacelets) return null;
-  if (stepSolved(step, targetFacelets)) return null;
+  let step = caseStep(puzzle, sessionSet, c);
+  if (!step || targetFacelets?.length !== 54) return null;
+  const set = c?.srcSet ?? sessionSet;
+  const first = set === '2-look-oll' ? 'eoll' : set === '2-look-pll' ? 'cpll'
+    : set === '2-look-cmll' ? 'roux-ocll' : null;
+  if (first && !stepSolvedInFrame(first, targetFacelets)) step = first;
+  // Roux drills must use the same block axis at setup and at completion.
+  const inFrame = step === 'eo4a' || step === 'lse-eolr' || step === 'roux-ocll' || step === 'cmll';
+  if ((inFrame ? stepSolvedInFrame : stepSolved)(step, targetFacelets)) return null;
   return step;
 }
 

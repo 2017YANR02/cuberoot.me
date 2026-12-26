@@ -126,15 +126,16 @@ const inFlight: Partial<Record<DbRecognizeSetId, Promise<void>>> = {};
 
 const answerOf = (spec: DbSpec, c: AlgCase): string => (spec.answerFor ? spec.answerFor(c) : c.name);
 
-/** 拉一次题库(已拉过 / 拉取中都不会重复发请求)。失败留空,页面照常渲染成 0 题。 */
+/** 拉一次题库(已拉过 / 拉取中都不会重复发请求)。失败交给训练器提示并允许重试。 */
 export function ensureDbRecognizeCases(id: DbRecognizeSetId): Promise<void> {
   if (loaded[id]) return Promise.resolve();
   const pending = inFlight[id];
   if (pending) return pending;
   const spec = SPECS[id];
-  const p = loadAlg('3x3', spec.slug)
+  const p = loadAlg('3x3', spec.slug, { practiceCache: true })
     .then((file) => {
       const cases = file.cases;
+      if (!cases.length) throw new Error('Empty recognition set: ' + id);
       loaded[id] = {
         cases,
         byName: new Map(cases.map((c) => [c.name, c])),
@@ -144,7 +145,6 @@ export function ensureDbRecognizeCases(id: DbRecognizeSetId): Promise<void> {
         answers: new Set(cases.map((c) => answerOf(spec, c))),
       };
     })
-    .catch(() => { /* 网络挂了就是空题库,不炸页面 */ })
     .finally(() => { delete inFlight[id]; });
   inFlight[id] = p;
   return p;

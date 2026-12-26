@@ -135,7 +135,7 @@ export const SCRAMBLE_KINDS: ReadonlyArray<{ id: ScrambleKind; label: () => stri
   // 金字塔专有(见 generateScramble):同一个 case,随机长路径 + 随机顶层朝向。
   // 排在 `inv` 之前 —— 它是金字塔的默认(TrainerRunClient 的 kinds 兜底取它)。
   { id: 'rand', label: () => tr({ zh: '随机长打乱', en: 'Randomized' }) },
-  { id: 'inv', label: () => tr({ zh: '逆 case', en: 'Inv case' }) },
+  { id: 'inv', label: () => tr({ zh: '公式逆序', en: 'Inverse algorithm' }) },
   { id: 'stm', label: () => tr({ zh: '最优STM', en: 'Optimal STM' }) },
   { id: 'sqtm', label: () => tr({ zh: '最优SQTM', en: 'Optimal SQTM' }) },
   { id: 'qtm', label: () => tr({ zh: '最优QTM', en: 'Optimal QTM' }) },

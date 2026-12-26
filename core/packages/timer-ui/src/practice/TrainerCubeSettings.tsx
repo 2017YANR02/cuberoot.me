@@ -22,6 +22,9 @@ function stepLabel(step: CubeStep): string {
     case 'fb': return tr({ zh: '第一块完成', en: 'the first block' });
     case 'sb': return tr({ zh: '第二块完成', en: 'the second block' });
     case 'cll': return tr({ zh: 'CLL 完成', en: 'CLL' });
+    case 'roux-ocll': return tr({ zh: '两侧桥块完整且顶层角块朝上', en: 'oriented corners with both blocks intact' });
+    case 'eo4a': return tr({ zh: '剩余六棱朝向完成', en: 'orientation of the last six edges' });
+    case 'lse-eolr': return tr({ zh: 'EOLR 完成', en: 'EOLR' });
     case 'cmll': return tr({ zh: 'CMLL 完成', en: 'CMLL' });
   }
 }

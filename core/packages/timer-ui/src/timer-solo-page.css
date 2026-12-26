@@ -37,7 +37,8 @@
 .shell-topbar.timer-solo-topbar .shell-topbar-left :is(
   .tb-btn, .shell-players-select, .pp-trigger, .compact-select-trigger,
   .timer-scramble-source-trigger, .timer-difficulty-trigger, .timer-solo-control, .solver-light-trigger
-):not(:disabled, .shell-device-center-trigger) {
+):not(:disabled, .shell-device-center-trigger),
+.timer-training-workspace__toolbar .solver-light-trigger:not(:disabled) {
   /* Match the unlit solver bulb across the toolbar. */
   color: color-mix(in srgb, var(--foreground) 75%, transparent);
   opacity: 1;
@@ -62,7 +63,7 @@
   color: var(--foreground);
   cursor: pointer;
 }
-.shell-topbar.timer-solo-topbar .solver-light-trigger {
+:is(.shell-topbar.timer-solo-topbar, .timer-training-workspace__toolbar) .solver-light-trigger {
   position: relative;
   display: inline-flex;
   align-items: center;

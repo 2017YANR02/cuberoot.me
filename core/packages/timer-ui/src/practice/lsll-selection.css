@@ -54,55 +54,10 @@
   max-width: 32em;
   margin: 8px 0;
 }
-.lsll-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  text-align: center;
-  gap: 8px;
-  margin: 8px 0 16px;
-  font-size: 13px;
-  color: var(--muted-foreground);
-  font-variant-numeric: tabular-nums;
-}
-.lsll-summary strong {
-  display: block;
-  font-size: 1.1rem;
-  margin-top: 4px;
-  color: var(--foreground);
-}
-[data-lsll] .trainer-round-modal { width: min(92vw, 360px); box-sizing: border-box; }
-[data-lsll] .trainer-round-modal-actions > :is(button,a) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  text-decoration: none;
-  min-height: 44px;
-}
-[data-lsll] .trainer-round-modal-actions .trainer-round-modal-btn {
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
 @media (pointer: coarse) {
   .lsll-steps :is(button, a), .lsll-pick :is(button, a, select) {
     box-sizing: border-box;
     min-height: 44px;
   }
   .lsll-steps a, .lsll-pick a { display: inline-flex; align-items: center; }
-}
-@media (max-width: 767px) {
-  .timer-training-workspace__toolbar:has(+ .timer-training-workspace__content [data-lsll="practice"]) .timer-training-workspace__context {
-    order: 1;
-    flex-basis: 100%;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0 12px;
-  }
-  .timer-training-workspace__context:has(.lsll-solution) .trainer-progress-link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    min-height: 44px;
-  }
 }

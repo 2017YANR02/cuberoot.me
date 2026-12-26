@@ -96,7 +96,8 @@ describe('Installed practice navigation', () => {
     const practice = readFileSync(new URL('./InstalledPractice.tsx', import.meta.url), 'utf8');
     const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
 
-    expect(practice).toContain("const randomPair = query.get('randomPair') === '1';");
+    expect(route('/timer?content=oll&source=random')?.params.get('train.pool')).toBe('all');
+    expect(practice).toContain("query.get('randomPair') === '1' || query.get('pool') === 'all'");
     expect(practice).toContain("if (!picking && !randomLsll && !randomPair && mode === 'train' && select) route(select, mode);");
     expect(practice).toContain('props.choose(next, mode)');
     expect(practice).toContain('useTimerDeviceInput={useInstalledTimerDeviceInput}');

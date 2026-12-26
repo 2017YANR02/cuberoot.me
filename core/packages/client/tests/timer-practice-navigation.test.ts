@@ -4,6 +4,7 @@ import {
   TIMER_333_SCRAMBLE_TYPES,
   TIMER_333_TRAINING_GROUPS,
   timerBattleTrainingQuery,
+  timerSupportsStageSolver,
   timerPracticeContents as sharedPracticeContents,
 } from '@cuberoot/shared/timer';
 import {
@@ -14,6 +15,12 @@ import {
 } from '@/lib/timer-practice-navigation';
 
 describe('timer practice content navigation', () => {
+  it('only offers the general solver on full solves and Cross among the 3x3 training events', () => {
+    for (const { event } of TIMER_333_SCRAMBLE_TYPES) {
+      expect(timerSupportsStageSolver(event), event).toBe(event === '333' || event === 'cross');
+    }
+  });
+
   it('runs PLL chains as a normal timer subtype without a separate training surface', () => {
     const entries = timerPracticeContents('333');
     const entry = entries.find(item => item.timer?.event === 'pll-chain');

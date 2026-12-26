@@ -1,5 +1,7 @@
 'use client';
 
+import { createPortal } from 'react-dom';
+import { SolverLightTrigger } from '../SolverLightTrigger';
 import { TrainerRun, TrainerResultsToggle, trainerLayoutStyle } from '@cuberoot/timer-ui/practice/TrainerStage';
 import F2lSlotSelector from './F2lSlotSelector';
 import '@cuberoot/timer-ui/compact-select.css';
@@ -59,7 +61,7 @@ import { decodeTimerPracticeSearch, encodeTimerPracticeSearch } from '@cuberoot/
 import { useTrainerMarks, markStatus, type CaseMarkStatus } from './trainer-marks';
 import { ALG_SET_UNIVERSE } from './alg_probability';
 import {
-  TimerDisplay, ScrambleHeader, SolveCard, StatsList, HistoryList, CaseMarkBar, DoubleZbllThumb, formatSolveTime, LsllSummary, TrainerLoadError,
+  TimerDisplay, ScrambleHeader, SolveCard, StatsList, HistoryList, CaseMarkBar, DoubleZbllThumb, formatSolveTime, TrainerSummary, TrainerLoadError,
 } from './trainer-components';
 import { RoomQrModal } from './RoomQrModal';
 import { RoomCodeInput, normalizeRoomCode, ROOM_CODE_LENGTH } from './RoomCodeInput';
@@ -85,15 +87,24 @@ import { SettingsPopover } from './TrainingSettings';
 
 
 /** 成绩回看复用训练卡片，生命周期与训练游标完全分离。 */
-function TrainerResultDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function TrainerResultDialog({ title, onClose, onClear, children }: {
+  title: string;
+  onClose: () => void;
+  onClear?: () => void;
+  children: ReactNode;
+}) {
   const backdropProps = useModalDismiss(onClose);
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const previousFocus = document.activeElement;
-    dialogRef.current?.querySelector('button')?.focus();
     return () => { if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus(); };
   }, []);
+  // Keep keyboard focus on a safe control when the clear action disappears.
+  const canClear = !!onClear;
+  useEffect(() => {
+    dialogRef.current?.querySelector<HTMLButtonElement>('.alg-admin-modal-head .clear-btn')?.focus();
+  }, [canClear]);
   return (
     <div className="alg-admin-modal-backdrop" {...backdropProps} data-no-timer>
       <div ref={dialogRef} className="alg-admin-modal trainer-review-dialog" data-af-glass-optics="frosted" data-site-surface="popover" role="dialog" aria-modal="true" aria-labelledby={titleId}
@@ -106,6 +117,11 @@ function TrainerResultDialog({ title, onClose, children }: { title: string; onCl
         }}>
         <div className="alg-admin-modal-head">
           <h2 id={titleId}>{title}</h2>
+          {onClear && (
+            <button type="button" className="trainer-results-clear" onClick={onClear}>
+              {tr({ zh: '清空', en: 'Clear' })}
+            </button>
+          )}
           <ClearButton variant="standalone" onClick={onClose} ariaLabel={tr({ zh: '关闭', en: 'Close' })} />
         </div>
         <div className="alg-admin-modal-body">{children}</div>
@@ -282,6 +298,7 @@ export function StandardTrainer<C extends PracticeCube>({
   const [modeParam, setModeParam] = useQueryState('mode');
   const [drawParam] = useQueryState('draw');
   const [caseIdsParam] = useQueryState('cases');
+  const [poolParam] = useQueryState('pool');
   const [randomPairParam] = useQueryState('randomPair');
   const caseSelectionApplied = useRef<string | null>(null);
   // 进度清单的「专练」:case key 已预置在独立会话里,虚拟集按 key 反建这批 case。
@@ -423,8 +440,13 @@ export function StandardTrainer<C extends PracticeCube>({
   const resetOriSel = useTrainerStore(s => s.resetOriSel);
   const timing = useTrainerStore(s => s.timing);
   const setTiming = useTrainerStore(s => s.setTiming);
-  const [manualTiming, setManualTiming] = useState(() =>
-    (!!virtual && trainingSearch?.get('workspace') !== 'untimed') || trainingSearch?.get('workspace') === 'timed' || assignment);
+  const [manualTiming, setManualTiming] = useState(() => {
+    const workspace = trainingSearch?.get('workspace');
+    if (assignment || workspace === 'timed') return true;
+    if ((!trainingHost && !virtual) || workspace === 'untimed' || multiParam === '1') return false;
+    try { return practiceStorage.getItem('trainer:manual-timing') !== 'off'; }
+    catch { return true; }
+  });
   const hardwareConnectedRef = useRef(false);
   const abandonCubeRef = useRef<() => boolean>(() => false);
   const mode = useTrainerStore(s => s.mode);
@@ -631,7 +653,8 @@ export function StandardTrainer<C extends PracticeCube>({
   }, [sessionReady, modeParam, setMode, trainingHost]);
 
   // scope slug → 该组全部 case key(与 AlgCategoryView 的 top/sub 两级匹配同一套约定)
-  const randomPair = randomPairParam === '1' && puzzle === '3x3' && setSlug === 'f2l'
+  const randomPair = ((randomPairParam === '1' && puzzle === '3x3' && setSlug === 'f2l')
+    || (poolParam === 'all' && !virtual && !isMix))
     && modeParam === 'train' && !roomParam && !scopeSlug && caseIdsParam === null;
 
   // The timer header can change method without replacing this session or its
@@ -687,7 +710,7 @@ export function StandardTrainer<C extends PracticeCube>({
   /**
    * 选中的这批 case 一共支持哪几种打乱(并集)。只有一种(全是 `inv`)就不渲染选择器。
    * 不是每个 case 都有全套 —— 表里验不过轨道判据的打乱没入库,generateScramble 会退回 `inv`。
-   * (必须在下面的 early return 之前 —— hooks 不能因「尚未选 case」而少跑。)
+   * (必须在下面的 early return 之前 —— hooks 不能因「尚未选择情况」而少跑。)
    */
   const kinds = useMemo(() => {
     const seen = new Set<ScrambleKind>();
@@ -989,7 +1012,7 @@ export function StandardTrainer<C extends PracticeCube>({
     // 计时面板内也有按钮(标记条等)— 按它们不应触发按压计时(否则点了直接开始计时)。
     // 设置面板开着时整个 stage 也一并跳过:面板外那一下只该关面板,不该切打乱 / 起表。
     ignoreTarget: (t) => optsOpenRef.current || shouldIgnoreTimerTarget(t),
-    longPressOnlyOnPreferred: !!virtual && timing,
+    longPressOnlyOnPreferred: timing,
     preferLongPress: target => target instanceof Element && target.closest('.trainer-scramble-line') !== null,
     onLongPress: (target) => {
       const key = target instanceof Element ? target.closest<HTMLElement>('[data-trainer-case]')?.dataset.trainerCase : null;
@@ -1333,7 +1356,9 @@ export function StandardTrainer<C extends PracticeCube>({
     );
   }
 
-  if (sessionLoadError) return <TrainerLoadError onRetry={() => setLoadRetry(value => value + 1)} />;
+  if (sessionLoadError) return <TrainerLoadError onRetry={() => setLoadRetry(value => value + 1)}
+    timerHref={poolParam === 'all' && (puzzle === '3x3' || puzzle === '2x2')
+      ? `/timer?${puzzle === '2x2' ? 'event=222&' : ''}content=${encodeURIComponent(setSlug)}` : undefined} />;
   if (storePuzzle !== puzzle || storeSet !== sessionId) return <ClientLoadStatus />;
 
   const originalSelectHref = isMix
@@ -1408,7 +1433,7 @@ export function StandardTrainer<C extends PracticeCube>({
             <>
               {joiningViaLink
                 ? tr({ zh: `无法加入房间(${roomError})`, en: `Couldn't join room (${roomError})` })
-                : tr({ zh: '尚未选 case', en: 'No cases selected' })}
+                : tr({ zh: '尚未选择情况', en: 'No cases selected' })}
               <div style={{ marginTop: 16 }}>
                 <Link href={selectHref} className="trainer-start-btn">
                   {tr({ zh: '去选择', en: 'Pick cases' })}
@@ -1520,7 +1545,7 @@ export function StandardTrainer<C extends PracticeCube>({
   const historyVisible = !timing && showStats
     && hist.list.some((_, index) => index !== hist.idx);
   // 三块各自成列:上一个在左、统计在右、历史铺满底部。哪块空了哪列就不占宽。
-  const leftShown = !(virtual && timing) && showPrevCard && (!trainingHost || (multi ? prevTrio.length > 0 : !!prevCase));
+  const leftShown = (!timing || (!trainingHost && !virtual)) && showPrevCard && (!trainingHost || (multi ? prevTrio.length > 0 : !!prevCase));
   const doubleAvailable = puzzle === '3x3' && setSlug === 'zbll' && !isMix;
   const changeScrambleType = async (value: string) => {
     const activity = activityRef.current;
@@ -1572,7 +1597,7 @@ export function StandardTrainer<C extends PracticeCube>({
   const recapQuestionsCompleted = Math.ceil(recapCompleted / recapCasesPerQuestion);
   const recapQuestionsTotal = Math.ceil((recapCur?.total ?? 0) / recapCasesPerQuestion);
 
-  const roundSolves = virtual && recapRoundDone ? solves.slice(roundStart) : [];
+  const roundSolves = !room && recapRoundDone ? solves.slice(roundStart) : [];
   const failed = new Set(roundSolves.filter(s => s.penalty === 'DNF' || s.chain?.missed).map(s => s.caseKey));
   const weak = virtual && recapRoundDone ? pool.filter(key => marks?.[key]?.s === 'learning' || failed.has(key)) : [];
   const practiceSubset = (keys: string[] | null) => {
@@ -1581,6 +1606,21 @@ export function StandardTrainer<C extends PracticeCube>({
     restartRecapRound();
   };
 
+  const confirmClearSolves = () => {
+    if (confirm(tr({ zh: '清空所有成绩?', en: 'Clear all solves?' }))) clearSolves();
+  };
+
+  const solutionTrigger = !isMemo && !splitActive && !multi && !doubleZbll && currentCase && currentScramble
+    ? <SolverLightTrigger label={tr({ zh: '解法', en: 'Solution' })} expanded={metaCase === currentCase}
+        disabled={timerState !== TimerState.NOT_RUNNING} onClick={() => setMetaCase(currentCase)} />
+    : null;
+  const resultCase = resultSolve && findCaseByKey(cases, resultSolve.caseKey);
+  const retryResult = resultSolve && resultCase && !room && !doubleZbll && !resultSolve.bottomKey && resultSolve.scramble
+    ? () => {
+      useTrainerStore.getState().retrySolve(resultSolve);
+      closeResult();
+      setStatsExpanded(false);
+    } : undefined;
   const reviewContent = <>
         {leftShown && (
           <aside className="trainer-sidebar is-left">
@@ -1637,11 +1677,7 @@ export function StandardTrainer<C extends PracticeCube>({
               set={setSlug}
               observingIdx={resultSolve?.i ?? -1}
               onPick={i => setResultSolve(solves.find(solve => solve.i === i) ?? null)}
-              onClear={() => {
-                if (confirm(tr({ zh: '清空所有成绩?', en: 'Clear all solves?'
-              })))
-                  clearSolves();
-              }}
+              onClear={trainingHost ? undefined : confirmClearSolves}
             />
           </aside>
         )}
@@ -1677,7 +1713,8 @@ export function StandardTrainer<C extends PracticeCube>({
         {!trainingHost && <span style={{ fontSize: '1rem', color: 'var(--muted-foreground)' }}>
           {trainingHost ? scopeSuffix : `${puzzle} ${tr(meta)}${scopeSuffix ? ` ${scopeSuffix}` : ''}`}
         </span>}
-        {/* The timer hosts one settings entry; progress stays beside this stage. */}
+        {trainingHost ? trainingHost.solutionPortal && createPortal(solutionTrigger, trainingHost.solutionPortal)
+          : solutionTrigger}
         <SettingsPopover
           label={tr({ zh: '训练设置', en: 'Trainer settings' })}
           className={trainingHost ? 'trainer-opts' : 'trainer-opts trainer-opts--top'}
@@ -1699,19 +1736,13 @@ export function StandardTrainer<C extends PracticeCube>({
           )}</Tooltip>}
           triggerPrefix={(
             <div className="trainer-top-actions">
-              {virtual && !isMemo && currentCase && currentScramble && (
-                <button type="button" className="trainer-progress-link lsll-solution" data-no-timer
-                  disabled={timerState !== TimerState.NOT_RUNNING} onClick={() => setMetaCase(currentCase)}>
-                  {tr({zh:'解法',en:'Solution'})}
-                </button>
-              )}
               <Link href="/alg/progress" className="trainer-progress-link" prefetch={false}>
                 {tr({ zh: '进度', en: 'Progress' })}
               </Link>
             </div>
           )}
-          triggerSuffix={virtual && mode === 'train' && !isMemo ? (
-            <span className="trainer-recap-progress">{tr({zh:`已练 ${solves.length} 题`,en:`${solves.length} done`})}</span>
+          triggerSuffix={mode === 'train' && timing && !splitActive && !room ? (
+            <span className="trainer-recap-progress" role="status">{tr({zh:`已练 ${solves.length} 题`,en:`${solves.length} done`})}</span>
           ) : recapShown && recapCur && !splitActive ? (
             <span className="trainer-recap-progress">
               {/* 分轮次的范围(LSLL 已收录:302 条一轮、494 轮)把「第几轮」摆在进度前面 */}
@@ -1728,7 +1759,7 @@ export function StandardTrainer<C extends PracticeCube>({
               ) : roundLabel ? (
                 <span className="trainer-recap-round">{tr(roundLabel)}</span>
               ) : null}
-              {weakKeys && tr({zh:'薄弱项 ', en:'Weak spots '})}{recapQuestionsCompleted}/{recapQuestionsTotal}
+              <span role="status">{weakKeys && tr({zh:'薄弱项 ', en:'Weak spots '})}{recapQuestionsCompleted}/{recapQuestionsTotal}</span>
             </span>
           ) : undefined}
         >
@@ -1824,9 +1855,9 @@ export function StandardTrainer<C extends PracticeCube>({
                 </select>}
                 {!isMemo && (
                   <>
-                    {!virtual && <div className="trainer-draw-control">
+                    {!virtual && !randomPair && <div className="trainer-draw-control">
                       <select
-                        disabled={randomPair || splitActive || !!room || timerState !== TimerState.NOT_RUNNING}
+                        disabled={splitActive || !!room || timerState !== TimerState.NOT_RUNNING}
                         value={String(mode === 'recap')}
                         onChange={event => { const covered = event.currentTarget.value === 'true'; const next = covered ? 'recap' : 'train';
                           lastTrainingMode.current = next;
@@ -1839,7 +1870,7 @@ export function StandardTrainer<C extends PracticeCube>({
                         <option value="false">{tr({ zh: '随机', en: 'Random' })}</option>
                       </select>
                       {mode === 'recap' && (
-                        <Tooltip openOnClick content={tr({ zh: '覆盖:每轮每个选中 case 各出一次,全部完成后开始下一轮', en: 'Coverage: show every selected case once per round, then start the next round' })}>
+                        <Tooltip openOnClick content={tr({ zh: '每轮练完所有选定情况，每种情况只出一次。', en: 'Coverage: show every selected case once per round, then start the next round' })}>
                           {tip => <button {...tip} type="button" className="trainer-opts-help-icon" data-no-timer
                             aria-label={tr({ zh: '出题方式说明', en: 'About draw modes' })}><HelpCircle size={15} /></button>}
                         </Tooltip>
@@ -2011,7 +2042,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   {room && (
                     <div className="trainer-opts-hint">
                       {tr({
-                        zh: '各设备领到的 case 互不重复',
+                        zh: '每台设备领取不同的题目',
                         en: 'Each device receives distinct cases',
                       })}
                     </div>
@@ -2023,11 +2054,11 @@ export function StandardTrainer<C extends PracticeCube>({
                   <div className="trainer-opts-hint">
                     {probMode === 'uniform'
                       ? tr({
-                          zh: '每题独立均匀抽取:P(case) = 1/n',
+                          zh: '每种情况出现的概率相同',
                           en: 'Independent uniform draw: P(case) = 1/n',
                         })
                       : tr({
-                          zh: '按 AUF 轨道大小加权:P(case) ∝ 16/c(c = 该 case 的对称阶),即随机顶层中它的真实出现频率',
+                          zh: '按每种情况在随机顶层中的实际出现概率抽题',
                           en: 'Weighted by AUF orbit size: P(case) ∝ 16/c (c = symmetry order) — its true frequency in a random last layer',
                         })}
                   </div>
@@ -2100,7 +2131,10 @@ export function StandardTrainer<C extends PracticeCube>({
               {/* 极简:侧栏两块各自可隐藏(issue #30)。统计=成绩用时列表,不计时根本
                   没有用时可统计 —— 不计时时连开关一起隐掉,而不是留一个永远关着的死开关。 */}
               <div className="trainer-opts-row trainer-opts-toggles">
-                {!isMemo && <BoolToggle value={timing} onChange={setManualTiming}
+                {!isMemo && <BoolToggle value={timing} onChange={value => {
+                  setManualTiming(value);
+                  practiceStorage.setItem('trainer:manual-timing', value ? 'on' : 'off');
+                }}
                   disabled={hardwareConnected || splitActive || timerState !== TimerState.NOT_RUNNING}
                   label={tr({ zh: '计时', en: 'Timing' })} />}
                 {aufSupported && (
@@ -2147,7 +2181,7 @@ export function StandardTrainer<C extends PracticeCube>({
                       label={tr({ zh: '成绩计入记忆', en: 'Solves feed memory' })}
                     />
                     <Tooltip openOnClick content={tr({
-                        zh: 'DNF 记「忘了」,明显慢于本场中位数记「犹豫」,正常记「记得」,明显快记「秒答」。同一个 case 每到期一次只计一把,连做十把不会把间隔吹上天',
+                        zh: 'DNF 记为「忘了」，其余按用时评为「犹豫」「记得」或「秒答」。每种情况到期后只计一次。',
                         en: "A DNF counts as \"forgot\", clearly slower than your session median as \"hard\", normal as \"good\", clearly faster as \"easy\". Each case counts once per time it comes due, so ten reps in a row can't inflate the interval",
                       })}>
                       {tip => <button {...tip} type="button" className="trainer-opts-help-icon" data-no-timer
@@ -2156,7 +2190,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   </div>
                 )}
                 {/* 三条一屏时「上一个」整屏回看,改叫「上三个」。 */}
-                {!virtual && !splitActive && (
+                {!virtual && !splitActive && (!trainingHost || !timing) && (
                   <BoolToggle
                     value={showPrevCard}
                     onChange={setShowPrevCard}
@@ -2186,7 +2220,7 @@ export function StandardTrainer<C extends PracticeCube>({
               {!virtual && splitScreenAvailable && !isMemo && (pool.length < (doubleZbll ? 4 : 2) || room) && (
                 <div className="trainer-opts-hint trainer-split-setting">
                   {pool.length < (doubleZbll ? 4 : 2)
-                    ? tr({ zh: `至少选择 ${doubleZbll ? 4 : 2} 个 case 才能分屏`, en: `Select at least ${doubleZbll ? 4 : 2} cases to use split view` })
+                    ? tr({ zh: `至少选择 ${doubleZbll ? 4 : 2} 种情况才能分屏`, en: `Select at least ${doubleZbll ? 4 : 2} cases to use split view` })
                     : tr({ zh: '先离开多设备房间，再开启单屏分工', en: 'Leave the multi-device room before starting a shared-screen drill' })}
                 </div>
               )}
@@ -2204,10 +2238,10 @@ export function StandardTrainer<C extends PracticeCube>({
                 <div className="trainer-opts-help">
                   {cubeConnected
                     ? tr({ zh: '转动开始，完成自动停表；做错可点「放弃并下一题」或按 Esc', en: 'Turn to start; completion stops the clock. Tap Skip or press Esc if you miss' })
-                    : tr({ zh: '空格或按压开始、停止', en: 'Space or press to start and stop' })}
+                    : tr({ zh: '按住计时区，松开开始，点按停止', en: 'Hold the timer, release to start, then tap to stop' })}
                 </div>
               )}
-              {!virtual && <div className="trainer-opts-help">
+              {!virtual && <div className="trainer-opts-help trainer-keyboard-hint">
                 {multi
                   ? tr({
                       zh: '1 不熟，2 掌握（上一组末题）',
@@ -2459,6 +2493,7 @@ export function StandardTrainer<C extends PracticeCube>({
 
       {trainingHost && (historyOpen || statsExpanded) && !resultSolve && !metaCase && (
         <TrainerResultDialog title={timing ? tr({ zh: '成绩', en: 'Results' }) : tr({ zh: '历史', en: 'History' })}
+          onClear={statsVisible && solves.length > 0 ? confirmClearSolves : undefined}
           onClose={() => { setHistoryOpen(false); setStatsExpanded(false); }}>
           {reviewContent}
         </TrainerResultDialog>
@@ -2467,22 +2502,27 @@ export function StandardTrainer<C extends PracticeCube>({
       {resultSolve && !metaCase && (
         <TrainerResultDialog title={`${tr({ zh: '成绩', en: 'Result' })} #${resultSolve.i + 1} ${formatSolveTime(resultSolve, settings.precision)}`} onClose={closeResult}>
           {virtual ? <LsllReview scramble={resultSolve.scramble} localize={tr}
-            item={findCaseByKey(cases, resultSolve.caseKey)} attempt={resultSolve.chain} ms={resultSolve.ms}
-            onRetry={!room && findCaseByKey(cases, resultSolve.caseKey) ? () => {
-              useTrainerStore.getState().retryChain(resultSolve);
-              closeResult();
-              setStatsExpanded(false);
-            } : undefined} /> : <SolveCard
+            item={resultCase ?? undefined} attempt={resultSolve.chain} ms={resultSolve.ms}
+            onRetry={retryResult} /> : <><SolveCard
             puzzle={puzzle}
             set={setSlug}
-            c={findCaseByKey(cases, resultSolve.caseKey) ?? null}
+            c={resultCase ?? null}
             bottomCase={resultSolve.bottomKey ? findCaseByKey(cases, resultSolve.bottomKey) : undefined}
             scramble={resultSolve.scramble}
             onShowCase={setMetaCase}
             isZh={isZh}
             localThumb
             font={scrambleFont}
-          />}
+          />
+          {resultCase && <div className="trainer-result-actions">
+            <button type="button" className="trainer-progress-link" onClick={() => setMetaCase(resultCase)}>
+              {tr({ zh: '公式详情', en: 'Algorithm details' })}
+            </button>
+            {retryResult && <button type="button" className="trainer-start-btn" onClick={retryResult}>
+              {tr({ zh: '原题重练', en: 'Retry scramble' })}
+            </button>}
+          </div>}
+          </>}
         </TrainerResultDialog>
       )}
       {/* 有没有 meta 都弹:没有元数据的集(虚拟集等)弹窗里仍有图、全部公式、打乱,
@@ -2514,7 +2554,7 @@ export function StandardTrainer<C extends PracticeCube>({
           设置面板里那条同样的提示只有开着面板才看得到,这里补一条常驻的。 */}
       {room && roomError && !recapRoundDone && (
         <div className="trainer-room-toast" role="status" data-no-timer>
-          <span>{tr({ zh: '领取下一个 case 失败', en: 'Could not fetch the next case' })}:{roomError}</span>
+          <span>{tr({ zh: '领取下一题失败', en: 'Could not fetch the next case' })}:{roomError}</span>
           <button type="button" className="trainer-opts-btn is-ghost" onClick={onNextCase} disabled={roomBusy}>
             {tr({ zh: '重试', en: 'Retry' })}
           </button>
@@ -2525,24 +2565,13 @@ export function StandardTrainer<C extends PracticeCube>({
       {recapRoundDone && !splitActive && (
         <div className="trainer-round-modal-backdrop" {...roundBackdropProps} role="dialog" aria-modal="true" data-no-timer>
           <div className="trainer-round-modal">
-            {virtual && !room ? <>
-              <h2>{tr({zh:'本轮训练完成', en:'Training round complete'})}</h2>
-              <p>{tr({zh:`已练完 ${recapQuestionsTotal} 个组合`, en:`${recapQuestionsTotal} combinations completed`})}</p>
-              {roundSolves.length > 0 && <LsllSummary solves={roundSolves} />}
-            </> : <>
-            <h2>{tr({ zh: '本轮复习结束', en: 'Round complete' })}</h2>
-            <p>
-              {room
-                ? tr({
-                    zh: `全队已刷完本轮全部 ${room.total} 个 case!点「继续下一轮」大家一起开新一轮${room.order === 'shuffle' ? '(重新洗牌)' : ''}。`,
-                    en: `The team finished all ${room.total} cases this round! Hit “Next round” to start a fresh round together${room.order === 'shuffle' ? ' (reshuffled)' : ''}.`,
-                  })
-                : tr({
-                    zh: `选中的 ${recapCur?.total ?? 0} 个 case 都过了一遍!点「继续下一轮」${recapOrder === 'shuffle' ? '重新洗牌' : '按原顺序'}再走一遍。`,
-                    en: `You've been through all ${recapCur?.total ?? 0} selected cases! Hit "Next round" to run them again${recapOrder === 'shuffle' ? ', reshuffled' : ' in the same order'}.`,
-                  })}
-            </p>
-            </>}
+            <h2>{tr({ zh: '本轮训练完成', en: 'Training round complete' })}</h2>
+            <p>{room
+              ? tr({ zh: `全队已完成 ${room.total} 题`, en: `Your team completed ${room.total} cases` })
+              : virtual
+                ? tr({ zh: `已练完 ${recapQuestionsTotal} 个组合`, en: `${recapQuestionsTotal} combinations completed` })
+                : tr({ zh: `已练完 ${recapQuestionsTotal} 题`, en: `Completed ${recapQuestionsTotal} ${recapQuestionsTotal === 1 ? 'case' : 'cases'}` })}</p>
+            {roundSolves.length > 0 && <TrainerSummary solves={roundSolves} />}
             {roomError && <p className="trainer-room-err">{roomError}</p>}
             <div className="trainer-round-modal-actions">
               {virtual && !room && weak.length > 0 && !weakKeys &&
@@ -2554,14 +2583,14 @@ export function StandardTrainer<C extends PracticeCube>({
               </button>}
               {!room && (
                 <button type="button" className="trainer-opts-btn is-ghost" onClick={dismissRecapRound}>
-                  {tr({ zh: '先不了', en: 'Not now' })}
+                  {tr({ zh: '关闭', en: 'Close' })}
                 </button>
               )}
               {/* 分轮次的范围:「再来一遍」是重洗本轮,「下一轮」是换一批 case —— 两件事,两个按钮。
                   下一轮是真链接(换 ?scope=),中键 / Ctrl 点能新开。 */}
               {nextRoundHref && (
                 <button type="button" className="trainer-opts-btn is-ghost" onClick={continueRecapRound}>
-                  {tr({ zh: '再刷一遍本轮', en: 'Repeat this round' })}
+                  {tr({ zh: '再练本轮', en: 'Repeat this round' })}
                 </button>
               )}
               {nextRoundHref ? (

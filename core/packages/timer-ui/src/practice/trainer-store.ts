@@ -375,7 +375,7 @@ interface TrainerState {
   /** 分轮次虚拟集必须停下来让用户选择进入下一轮，不受轮末提示偏好影响。 */
   roundEndPromptRequired: boolean;
   selected: string[];
-  /** Temporary full F2L pool. Never save it as the user's case selection. */
+  /** Temporary full random pool. Never save it as the user's case selection. */
   randomPairKeys: string[] | null;
   /**
    * 训练范围(case key 列表)。从 subgroup 页的训练按钮进来时是该组的全部 key,
@@ -564,7 +564,7 @@ interface TrainerState {
    */
   saveChainCursor: () => void;
   recordChainTurn: (move: string, at: number, orientation: string) => void;
-  retryChain: (solve: TrainerSolve) => void;
+  retrySolve: (solve: TrainerSolve) => void;
   startTimer: (at?: number) => void;
   stopTimer: (at?: number, clock?: string, penalty?: TrainerPenalty) => void;
   setTimerState: (s: TimerState) => void;
@@ -906,7 +906,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         recapPos = Math.min(q.length, pos + 2);
         entryRecap = { pos: recapPos, total: q.length, count: recapPos - pos };
       }
-    } else if (!st.randomPairKeys && st.probMode === 'real') {
+    } else if (st.probMode === 'real' && (!st.randomPairKeys || st.set !== 'f2l')) {
       // 真实概率:权重 = 轨道大小(16/cn)。无 meta 的 case 当权重 16(≈无对称)。
       const weights = pool.map(k => {
         const c = findCaseByKey(st.cases, k);
@@ -1645,7 +1645,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
 
     setScope: (keys, replaySlot, randomPair = false) => {
       const current = get();
-      const allPairs = randomPair && current.puzzle === '3x3' && current.set === 'f2l' && !current.room;
+      const allPairs = randomPair && !keys && !current.room;
       // Replace both previews as well, even when the old case belongs to both pools.
       if (allPairs !== !!current.randomPairKeys) {
         set({ randomPairKeys: allPairs ? current.cases.map(caseKey) : null,
@@ -2062,9 +2062,9 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       const turn = practiceTurn(move, orientation, at - st.timerStarted);
       if (turn) turns.push(turn);
     },
-    retryChain(solve) {
+    retrySolve(solve) {
       const st = get();
-      if (!st.set?.startsWith('lsll:') || st.room || !solve.scramble || !sessionActive
+      if (st.doubleZbll || solve.bottomKey || st.room || !solve.scramble || !sessionActive
         || st.timerState === TimerState.RUNNING || st.hist.idx < 0 || !findCaseByKey(st.cases, solve.caseKey)) return;
       const { idx, list } = st.hist;
       const entry = { key: solve.caseKey, name: solve.caseName, scramble: solve.scramble, recap: list[idx].recap };

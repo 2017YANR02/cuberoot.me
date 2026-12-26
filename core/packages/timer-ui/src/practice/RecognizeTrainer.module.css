@@ -109,6 +109,7 @@
 
 @media (pointer: coarse), (hover: none) {
   .shortcut { display: none; }
+  .status button { min-height: 44px; }
 }
 
 .primaryAction {

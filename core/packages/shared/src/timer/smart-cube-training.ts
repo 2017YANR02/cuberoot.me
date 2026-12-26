@@ -12,10 +12,6 @@ import { isCnEligible, timerColorNeutralOrientations, type CnMode } from './colo
  * This table does not choose the grip, AUF handling or when to arm the timer.
  *
  * Deliberately absent, because there is no honest answer:
- *   - `2-look-cmll` — its orient and permute subgroups have different finish lines.
- *   - `eo4a`, `lse-eolr` — Roux edge orientation. Finishing it leaves the M-slice centres
- *               free, so "oriented" is not a statement about which colour a
- *               facelet shows, and a mask cannot say it.
  *   - `anti-pll`, `fruf` — upstream sets whose finishing state we have not
  *               established. Guessing `solved` would silently never stop.
  */
@@ -39,6 +35,12 @@ export const ALG_SET_TRAINING_STEPS: Readonly<Record<string, CubeStep>> = {
   'ollcp': 'cpll',         // OLL + corner permutation
   'cmll': 'cmll',          // both blocks intact; corners modulo AUF; LSE unconstrained
   'oh-cmll': 'cmll',
+  'eo4a': 'eo4a',
+  'lse-eolr': 'lse-eolr',
+  // The trainer refines these to the first look when the setup needs it.
+  '2-look-oll': 'oll',
+  '2-look-pll': 'solved',
+  '2-look-cmll': 'cmll',
   'pll': 'solved',
   'ell': 'solved',         // edges of the last layer; corners already done
   'zbll': 'solved',

@@ -39,7 +39,8 @@ import {
   puzzleHasSmartCube,
   setsWithAutoStop,
 } from '@/app/[lang]/alg/_trainer/smartcube';
-import { stepSolved, type CubeStep } from '@/app/[lang]/timer/_lib/cube/steps';
+import { EOLR_GOAL_ALGS } from '@cuberoot/timer-ui/practice/roux/eolr-goal';
+import { stepSolved, stepSolvedInFrame, type CubeStep } from '@/app/[lang]/timer/_lib/cube/steps';
 import { applyMoves, applyScramble, fromFaceletString, toFaceletString } from '@/app/[lang]/timer/_lib/cube/state';
 import { parseScrambleStrict } from '@/app/[lang]/timer/_lib/cube/moves';
 import { purifyScramble } from '@/lib/trainer-scramble';
@@ -225,7 +226,7 @@ describe('the set → step table', () => {
   });
 
   it('declines the sets whose finish we cannot state', () => {
-    for (const slug of ['2-look-cmll', 'eo4a', 'lse-eolr', 'anti-pll', 'fruf']) {
+    for (const slug of ['anti-pll', 'fruf']) {
       expect(algSetStep('3x3', slug), slug).toBeNull();
     }
     expect(algSetStep('3x3', 'oh-cmll')).toBe('cmll');
@@ -241,7 +242,7 @@ describe('the set → step table', () => {
     // Single-set sessions leave srcSet unset and fall back to the session's set.
     expect(caseStep('3x3', 'coll', { srcSet: undefined })).toBe('cpll');
     expect(caseStep('3x3', 'coll', null)).toBe('cpll');
-    expect(caseStep('3x3', 'mix:cls+eo4a', { srcSet: 'eo4a' })).toBeNull();
+    expect(caseStep('3x3', 'mix:cls+eo4a', { srcSet: 'eo4a' })).toBe('eo4a');
   });
 });
 
@@ -347,6 +348,29 @@ describe('what the sets structurally are', () => {
 });
 
 describe('autoStopStep', () => {
+  it('checks all EOLR targets without pinning the M centres or accepting EO alone', () => {
+    for (const alg of EOLR_GOAL_ALGS) {
+      const state = alg ? caseTargetFacelets(alg)! : SOLVED;
+      expect(stepSolvedInFrame('lse-eolr', state), alg).toBe(true);
+    }
+    const eoOnly = caseTargetFacelets('M2')!;
+    expect(stepSolvedInFrame('eo4a', eoOnly)).toBe(true);
+    expect(autoStopStep('3x3', 'lse-eolr', null, eoOnly)).toBe('lse-eolr');
+    expect(autoStopStep('3x3', 'eo4a', null, caseTargetFacelets('M'))).toBe('eo4a');
+    expect(stepSolvedInFrame('lse-eolr', caseTargetFacelets('R')!)).toBe(false);
+  });
+
+  it('chooses the unfinished look from the starting state, including mixed sessions', () => {
+    const sune = caseTargetFacelets("R U R' U R U2 R'");
+    const tPerm = caseTargetFacelets("R U R' U' R' F R2 U' R' U' R U R' F'");
+    expect(autoStopStep('3x3', '2-look-oll', null, caseTargetFacelets("F R U R' U' F'"))).toBe('eoll');
+    expect(autoStopStep('3x3', '2-look-oll', null, sune)).toBe('oll');
+    expect(autoStopStep('3x3', '2-look-cmll', null, sune)).toBe('roux-ocll');
+    expect(autoStopStep('3x3', '2-look-cmll', null, tPerm)).toBe('cmll');
+    expect(autoStopStep('3x3', 'mix', {srcSet:'2-look-pll'}, tPerm)).toBe('cpll');
+    expect(autoStopStep('3x3', '2-look-pll', null, caseTargetFacelets('M2 U M2 U2 M2 U M2'))).toBe('solved');
+  });
+
   it('keeps Double ZBLL running after the first layer and finishes after flipping and solving the second', () => {
     const top = "R U R' U R U2 R'";
     const bottom = "R U2 R' U' R U' R'";

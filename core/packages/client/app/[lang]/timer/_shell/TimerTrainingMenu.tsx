@@ -43,7 +43,7 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
   const douyin = useDouyinToolSurface();
   const search = useSearchParams().toString();
   const queryParsers = useMemo(() => {
-    const keys = new Set(['training', 'event', 'source', 'scramble222', 'train.scope', 'train.eo', 'train.resume', 'train.mode', 'train.randomPair', 'train.draw', 'train.split', 'train.room', 'train.multi']);
+    const keys = new Set(['training', 'event', 'source', 'scramble222', 'train.scope', 'train.eo', 'train.resume', 'train.mode', 'train.randomPair', 'train.pool', 'train.draw', 'train.split', 'train.room', 'train.multi']);
     for (const key of new URLSearchParams(search).keys()) if (key.startsWith('train.')) keys.add(key);
     for (const group of TRAINING_DIRECTORY) for (const item of group.items) {
       for (const key of new URLSearchParams(item.path.split('?')[1]).keys()) keys.add(`train.${key}`);
@@ -180,6 +180,7 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
       return navigate(entry.runPath, trainingPuzzleForEvent(event) === '333' && event !== 'cfzb' ? event : '333', false,
         { 'train.mode': 'train', 'train.scope': 'random' });
     }
+    if (entry.fullPoolPath && source === 'random') return navigate(entry.fullPoolPath, event, false);
     if (!entry.timer) return;
     if (entry.timer.type222) setType222(entry.timer.type222);
     updateSettings({ ...(source ? { scrambleSource: source } : entry.id !== 'solve' ? { scrambleSource: 'random' as const } : {}) });
@@ -200,7 +201,7 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
     // set already identifies its engine; a scramble subtype is not a project.
     navigate(href, event, sameContent, {
       // These belong to the run surface, not its selector, guide or recognition task.
-      'train.randomPair': null, 'train.split': null, 'train.room': null, 'train.multi': null,
+      'train.randomPair': null, 'train.pool': null, 'train.split': null, 'train.room': null, 'train.multi': null,
       ...(nextMethod === 'recognize' ? {} : {
         'train.mode': nextMode,
         // Recall has its own queue; remember the action drill's draw preference.
@@ -220,6 +221,7 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
       return startTimer(entry, false, 'random');
     }
     if (method === 'memo' && entry.runPath) return startTraining(entry, 'memo', false);
+    if (entry.fullPoolPath) return navigate(entry.fullPoolPath, event, false);
     if (entry.randomPairPath) return navigate(entry.randomPairPath, event, false);
     if (entry.timer && onTimerEventChange) return startTimer(entry, false);
     if (entry.runPath) return startTraining(entry, 'train', false, true);
@@ -247,7 +249,8 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
   const casesLabel = method === 'memo' && ownsSession && selectedCount === 0
     ? params.get('train.scope') ? tr({ zh: '当前分组', en: 'Current group' }) : tr({ zh: '全部情况', en: 'All cases' })
     : linkedCaseName ? tr({ zh: `仅 ${linkedCaseName}`, en: `Only ${linkedCaseName}` }) : tr({ zh: '选定', en: 'Selected' });
-  const randomPair = !!content?.randomPairPath && isRun && params.get('train.randomPair') === '1';
+  const fullPool = isRun && ((!!content?.randomPairPath && params.get('train.randomPair') === '1')
+    || (!!content?.fullPoolPath && params.get('train.pool') === 'all'));
   const sourceItems = [
     ...(content?.timer || content?.randomPairPath ? [{ value: 'random', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.randomOption) }] : []),
     ...(content?.selectPath ? [{ value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) }] : []),
@@ -277,14 +280,14 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
         : <CompactSelect align="center" variant="plain" showArrow={false} dataNoTimer
           disabled={sourceLocked || sourceItems.length === 0}
           ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)}
-          label={training && !randomPair ? casesLabel : !randomPair && settings.scrambleSource === 'manual'
+          label={training && !fullPool ? casesLabel : !fullPool && settings.scrambleSource === 'manual'
             ? tr(TIMER_SCRAMBLE_SOURCE_COPY.manual) : tr({ zh: '随机', en: 'Random' })}
-          value={randomPair ? 'random' : training ? 'cases' : settings.scrambleSource === 'manual' ? 'manual' : 'random'}
+          value={fullPool ? 'random' : training ? 'cases' : settings.scrambleSource === 'manual' ? 'manual' : 'random'}
           items={sourceItems}
           onChange={source => {
             if (!content) return;
             if (source === 'random' && content.randomPairPath) navigate(content.randomPairPath, event, false);
-            else if (source === 'cases') startTraining(content, method, !randomPair, true);
+            else if (source === 'cases') startTraining(content, method, !fullPool, true);
             else startTimer(content, true, source === 'manual' ? 'manual' : 'random');
           }} />}
     </>}

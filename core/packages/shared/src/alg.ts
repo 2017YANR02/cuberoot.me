@@ -141,7 +141,7 @@ function nodeProcessEnv(): string | undefined {
 }
 
 /** Hosts without HTTP (watchOS) supply the same versioned AlgFile data offline. */
-interface AlgLoadOptions { fresh?: boolean; signal?: AbortSignal }
+interface AlgLoadOptions { fresh?: boolean; signal?: AbortSignal; practiceCache?: boolean }
 export type AlgFileLoader = (puzzle: AlgPuzzle, set: string, opts?: AlgLoadOptions) => Promise<AlgFile>;
 let algFileLoader: AlgFileLoader | null = null;
 export function configureAlgFileLoader(loader: AlgFileLoader | null): void { algFileLoader = loader; }
@@ -179,9 +179,28 @@ async function fetchAlgFile(puzzle: AlgPuzzle, set: string, opts?: AlgLoadOption
   const url = `${base}/${encodeURIComponent(puzzle)}/${encodeURIComponent(set)}`
     + (queryString ? `?${queryString}` : '');
   const init: RequestInit & { cache: 'no-cache' } = { cache: 'no-cache', signal: opts?.signal };
-  const res = await fetch(url, init);
-  if (!res.ok) throw new Error(`Failed to load alg ${puzzle}/${set}: HTTP ${res.status}`);
-  return await res.json() as AlgFile;
+  // Training can reuse the last successful public set when offline. Library
+  // edits and explicit refreshes must always see the actual server result.
+  const offline = opts?.practiceCache && !opts.fresh && typeof window !== 'undefined';
+  let cache: Cache | undefined;
+  if (offline) {
+    try { cache = await globalThis.caches?.open('practice-files-v1'); }
+    catch { /* Storage may be blocked in a private browsing context. */ }
+  }
+  try {
+    const res = await fetch(url, init);
+    if (!res.ok) throw new Error(`Failed to load alg ${puzzle}/${set}: HTTP ${res.status}`);
+    const file = await res.json() as AlgFile;
+    if (offline && (file.puzzle !== puzzle || file.set !== set || !file.cases?.length)) throw new Error('Invalid practice set');
+    if (cache) void cache.put(url, new Response(JSON.stringify(file))).catch(() => undefined);
+    return file;
+  } catch (error) {
+    if (cache && !opts?.signal?.aborted) {
+      const saved = await cache.match(url).then(response => response?.json()).catch(() => undefined);
+      if (saved?.puzzle === puzzle && saved.set === set && saved.cases?.length) return saved;
+    }
+    throw error;
+  }
 }
 
 export async function loadAlg(puzzle: AlgPuzzle, set: string, opts?: AlgLoadOptions & { loader?: AlgFileLoader }): Promise<AlgFile> {

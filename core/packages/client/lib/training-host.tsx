@@ -20,6 +20,7 @@ export interface TrainingHost {
   settingsPortal?: HTMLElement | null;
   /** Context actions (PDF and progress) in the workspace's top-right area. */
   contextPortal?: HTMLElement | null;
+  solutionPortal?: HTMLElement | null;
   /** Device trigger owned by the active trainer, with one BLE/input lifecycle. */
   devicePortal?: HTMLElement | null;
 }

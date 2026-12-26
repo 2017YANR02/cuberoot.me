@@ -1,6 +1,6 @@
 import { StartupUpdateNotice } from './StartupUpdateNotice';
 import { BrowserBleBridgeSettings } from './BrowserBleBridgeSettings';
-import { isTimerCustomCube, timerEventNxnSize } from '@cuberoot/shared/timer';
+import { isTimerCustomCube, timerSupportsStageSolver } from '@cuberoot/shared/timer';
 import { isBluetoothSelectionCancelled } from '@cuberoot/shared/user-error';
 import { AppearanceBackground, AppAppearanceSettings, runViewTransition, applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences } from './appearance';
 import { forwardWaterGesture, waterGesture, waterGestureEvent } from './scenes/water-gesture';
@@ -2151,7 +2151,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       || openOverlay === TIMER_OVERLAY_IDS.historyCompare
       ? view === 'history'
       : timerVisible && (
-        (openOverlay !== TIMER_OVERLAY_IDS.stageSolver || timerEventNxnSize(activeEvent) === 3)
+        (openOverlay !== TIMER_OVERLAY_IDS.stageSolver || timerSupportsStageSolver(activeEvent))
         && (openOverlay !== TIMER_OVERLAY_IDS.drillPicker
           || timerEventSupportsDrill(activeEvent))
         && (openOverlay !== TIMER_OVERLAY_IDS.wcaCompetition
@@ -4844,6 +4844,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     if (activeMethod === 'recognize' && entry.recognizePath) { openPractice(entry, 'recognize'); return; }
     if (activeMethod === 'memo' && entry.runPath) { openPractice(entry, 'memo'); return; }
     if (entry.set === 'lsll') { openToolsRoute('/timer?content=lsll&source=random'); return; }
+    if (entry.fullPoolPath) { openToolsRoute(entry.fullPoolPath); return; }
     if (entry.randomPairPath) { openToolsRoute(entry.randomPairPath); return; }
     if (!entry.timer) { openPractice(entry, 'train', !!entry.selectPath); return; }
     invalidateCurrentScramble();
@@ -4958,7 +4959,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     recordGyro: store?.settings.recordGyro ?? true,
     onEnableGyro: () => updateSettings({ recordGyro: true }),
   };
-  const hasStageSolver = timerEventNxnSize(activeEvent) === 3;
+  const hasStageSolver = timerSupportsStageSolver(activeEvent);
   const foldSolverOpen = hasStageSolver && foldSolverPreferred && (tripleFold || view !== 'history');
   const recapSolve = useMemo(() => {
     // Solves in a session are chronological. Manual times have no moves to replay.

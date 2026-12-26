@@ -26,24 +26,27 @@ import { primaryCaseName } from '@cuberoot/shared/recon/alg-case-display';
 import { tr } from './messages';
 import { pairName, targetOf } from './lsll/chain';
 
-export function TrainerLoadError({ onRetry }: { onRetry: () => void }) {
+export function TrainerLoadError({ onRetry, timerHref }: { onRetry: () => void; timerHref?: string }) {
   return (
     <div className="trainer-root">
       <div className="load-retry">
-        <span role="alert">{tr({ zh: '训练加载失败。', en: 'Could not load training.' })}</span>
+        <span role="alert">{tr({ zh: '训练题库加载失败', en: 'Could not load training cases.' })}</span>
+        {timerHref && <Link className="trainer-progress-link" href={timerHref} prefetch={false}>
+          {tr({ zh: '仅用计时器练习', en: 'Practice with timer only' })}
+        </Link>}
         <button className="btn-primary" type="button" onClick={onRetry}>{tr({ zh: '重试', en: 'Retry' })}</button>
       </div>
     </div>
   );
 }
 
-export function LsllSummary({ solves }: { solves: TrainerSolve[] }) {
+export function TrainerSummary({ solves }: { solves: TrainerSolve[] }) {
   const { precision } = useSettings();
   const times = solves.filter(s => s.penalty !== 'DNF').map(s => s.ms + (s.penalty === '+2' ? 2000 : 0));
   const best = times.reduce((a,b) => Math.min(a,b), Infinity);
   const mean = times.reduce((a,b) => a+b, 0) / times.length;
   const time = (ms: number) => Number.isFinite(ms) ? formatSolveTime({ ms }, precision) : '–';
-  return <div className="lsll-summary">
+  return <div className="trainer-summary">
     <span>{tr({zh:'计时次数', en:'Attempts'})}<strong>{solves.length}</strong></span>
     <span>{tr({zh:'平均用时', en:'Mean'})}<strong>{time(mean)}</strong></span>
     <span>{tr({zh:'最佳单次', en:'Best'})}<strong>{time(best)}</strong></span>
@@ -225,10 +228,67 @@ export function StatsList({
   set: string;
   observingIdx: number;
   onPick: (i: number) => void;
+  onClear?: () => void;
+}) {
+  const { precision } = useSettings();
+  const summary = solves.length > 0 && <TrainerSummary solves={solves} />;
+  const results = (
+    <>
+      {solves.length === 0 && <div className="trainer-stats-empty">{tr({ zh: '暂无成绩', en: 'No solves yet' })}</div>}
+      {solves.length > 0 && <div className="trainer-stats-list">
+        {/* 最新一条在最前 —— 刚练完那条才是要看的,不该滚到列表末尾去找。
+            `s.i` 是这条在会话里的原始序号(高亮 / 点击回看都按它),倒序只换呈现。 */}
+        {solves.slice().reverse().map((s, shownIndex) => {
+          const c = findCaseByKey(cases, s.caseKey);
+          const bottom = s.bottomKey ? findCaseByKey(cases, s.bottomKey) : undefined;
+          const name = set === 'lsll' ? pairName(s.chain?.target ?? targetOf(c)) ?? 'ZBLS → ZBLL'
+            : [c ? primaryCaseName(puzzle, set, c) : s.caseName, bottom ? primaryCaseName(puzzle, set, bottom) : ''].filter(Boolean).join(' / ');
+          const time = formatSolveTime(s, precision);
+          return (
+            <button
+              key={s.i}
+              type="button"
+              className={`trainer-stat-item${observingIdx === s.i ? ' is-active' : ''}${s.penalty === 'DNF' ? ' is-dnf' : ''}`}
+              onClick={() => onPick(s.i)}
+              title={`${name} ${time}`}
+              aria-label={`${name} ${time}`}
+            >
+              {c && bottom ? <DoubleZbllThumb top={c} bottom={bottom} scramble={s.scramble} size={40} compact /> : c && (
+                <CaseThumb
+                  puzzle={puzzle}
+                  set={set}
+                  sticker={c.sticker}
+                  alg={c.algs.flat()[0]?.alg ?? c.standard ?? ''}
+                  setup={s.scramble || c.setup}
+                  size={48}
+                  // 新近 40 把立即本地绘制；更早的记录接近视口后才生成。
+                  local
+                  loading={shownIndex < 40 ? undefined : 'lazy'}
+                />
+              )}
+              <span className="trainer-stat-time">{time}</span>
+            </button>
+          );
+        })}
+      </div>}
+    </>
+  );
+  // The dialog owns its title, clear action and scrolling. Only the sidebar collapses.
+  if (!onClear) return <>{summary}{results}</>;
+  return (
+    <ResultsSidebar onClear={onClear} hasSolves={solves.length > 0} summary={summary}>
+      {results}
+    </ResultsSidebar>
+  );
+}
+
+function ResultsSidebar({ onClear, hasSolves, summary, children }: {
   onClear: () => void;
+  hasSolves: boolean;
+  summary: ReactNode;
+  children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(false);
-  const { precision } = useSettings();
   const listId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -251,56 +311,17 @@ export function StatsList({
         <MoreToggle type="button" className="trainer-results-toggle" expanded={!collapsed} aria-controls={listId}
           aria-label={collapsed ? tr({ zh: '展开成绩', en: 'Expand results' }) : tr({ zh: '收起成绩', en: 'Collapse results' })}
           onClick={() => setCollapsed(value => !value)}>
-
           <span>{tr({ zh: '成绩', en: 'Results' })}</span>
         </MoreToggle>
-        {solves.length > 0 && (
+        {hasSolves && (
           <button type="button" className="trainer-icon-btn trainer-stats-clear" onClick={onClear}
             title={tr({ zh: '清空', en: 'Clear' })} aria-label={tr({ zh: '清空', en: 'Clear' })}>
             <Trash2 size={14} />
           </button>
         )}
       </div>
-      {!collapsed && set === 'lsll' && solves.length > 0 && <LsllSummary solves={solves} />}
-      <div id={listId} className="trainer-results-scroll" hidden={collapsed}>
-        {solves.length === 0 && <div className="trainer-stats-empty">{tr({ zh: '暂无成绩', en: 'No solves yet' })}</div>}
-        {solves.length > 0 && <div className="trainer-stats-list">
-          {/* 最新一条在最前 —— 刚练完那条才是要看的,不该滚到列表末尾去找。
-              `s.i` 是这条在会话里的原始序号(高亮 / 点击回看都按它),倒序只换呈现。 */}
-          {solves.slice().reverse().map((s, shownIndex) => {
-            const c = findCaseByKey(cases, s.caseKey);
-            const bottom = s.bottomKey ? findCaseByKey(cases, s.bottomKey) : undefined;
-            const name = set === 'lsll' ? pairName(s.chain?.target ?? targetOf(c)) ?? 'ZBLS → ZBLL'
-              : [c ? primaryCaseName(puzzle, set, c) : s.caseName, bottom ? primaryCaseName(puzzle, set, bottom) : ''].filter(Boolean).join(' / ');
-            const time = formatSolveTime(s, precision);
-            return (
-              <button
-                key={s.i}
-                type="button"
-                className={`trainer-stat-item${observingIdx === s.i ? ' is-active' : ''}${s.penalty === 'DNF' ? ' is-dnf' : ''}`}
-                onClick={() => onPick(s.i)}
-                title={`${name} ${time}`}
-                aria-label={`${name} ${time}`}
-              >
-                {c && bottom ? <DoubleZbllThumb top={c} bottom={bottom} scramble={s.scramble} size={40} compact /> : c && (
-                  <CaseThumb
-                    puzzle={puzzle}
-                    set={set}
-                    sticker={c.sticker}
-                    alg={c.algs.flat()[0]?.alg ?? c.standard ?? ''}
-                    setup={s.scramble || c.setup}
-                    size={48}
-                    // 新近 40 把立即本地绘制；更早的记录接近视口后才生成。
-                    local
-                    loading={shownIndex < 40 ? undefined : 'lazy'}
-                  />
-                )}
-                <span className="trainer-stat-time">{time}</span>
-              </button>
-            );
-          })}
-        </div>}
-      </div>
+      {!collapsed && summary}
+      <div id={listId} className="trainer-results-scroll" hidden={collapsed}>{children}</div>
     </div>
   );
 }

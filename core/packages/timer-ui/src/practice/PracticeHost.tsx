@@ -26,6 +26,7 @@ export interface PracticeUI {
   useTrainingParams<T extends Record<string, string | string[]>>(): T;
   useTrainingRouter(): { push(path: string): void; replace(path: string): void };
   useTrainingHost(): {
+    solutionPortal?: HTMLElement | null;
     settingsPortal?: HTMLElement | null; contextPortal?: HTMLElement | null; devicePortal?: HTMLElement | null;
   } | null;
   useTrainingSearchParams(): { get(key: string): string | null; toString(): string } | null;

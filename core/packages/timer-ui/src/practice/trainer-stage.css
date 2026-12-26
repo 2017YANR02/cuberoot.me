@@ -61,7 +61,20 @@
   flex-shrink: 0;
 }
 /* Portal wrappers must not group controls into a single flex item. */
-.timer-training-workspace__context,
+.timer-training-workspace__navigation .solver-trigger-slot:empty { display: none; }
+@media (pointer: coarse) {
+  .timer-training-workspace__toolbar .timer-training-workspace__navigation .solver-trigger-slot .solver-light-trigger {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}
+.timer-training-workspace__context:has(.trainer-progress-link) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
 .timer-training-workspace .settings-popover-context,
 .settings-popover-context .trainer-top-actions {
   display: contents;
@@ -83,7 +96,6 @@
     flex-shrink: 0;
   }
   /* Wrap progress with its count, and the two settings actions together. */
-  .timer-training-workspace__toolbar .timer-training-workspace__context,
   .timer-training-workspace__toolbar .timer-training-workspace__settings:has(.trainer-layout-toggle) {
     display: inline-flex;
     align-items: center;
@@ -92,7 +104,6 @@
   }
   .timer-training-workspace__toolbar .timer-practice-control,
   .timer-training-workspace__toolbar .trainer-progress-link,
-  .timer-training-workspace__toolbar .trainer-recap-progress,
   .timer-training-workspace__toolbar .alg-pdf-btn {
     font-size: 14px;
   }
@@ -321,6 +332,49 @@
 .trainer-review-dialog .alg-admin-modal-head {
   border-bottom: 0;
 }
+.trainer-review-dialog:has(#trainer-results) {
+  width: min(520px, 94vw);
+}
+.trainer-review-dialog:has(#trainer-results) .alg-admin-modal-head {
+  padding-block: 6px;
+  gap: 16px;
+  min-height: 44px;
+}
+.trainer-review-dialog .trainer-results-clear {
+  margin-inline-start: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--destructive);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.trainer-results-clear:active { opacity: 0.65; }
+.trainer-review-dialog .alg-admin-modal-body:has(#trainer-results) {
+  padding-block: 4px 16px;
+}
+.trainer-review-dialog #trainer-results {
+  gap: 12px;
+  flex: none;
+}
+.trainer-review-dialog .trainer-summary {
+  margin: 0;
+}
+.trainer-review-dialog .trainer-stats-empty {
+  text-align: center;
+  padding-block: 8px 16px;
+}
+.trainer-review-dialog .trainer-stats-list:not(:has(.trainer-double-thumbs)) {
+  grid-template-columns: repeat(auto-fit, minmax(60px, 72px));
+  justify-content: center;
+  gap: 8px;
+}
+.trainer-review-dialog .trainer-stat-time {
+  font-variant-numeric: tabular-nums;
+}
 .trainer-review-dialog .alg-admin-modal-body {
   gap: 20px;
   overscroll-behavior: contain;
@@ -368,10 +422,77 @@
   transform: translateX(-50%);
 }
 
+.timer-training-workspace__context .trainer-progress-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--foreground);
+}
 .settings-popover-context .trainer-recap-progress {
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  cursor: default;
   position: static;
   inset: auto;
   transform: none;
   translate: none;
   margin: 0;
+}
+
+.trainer-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  text-align: center;
+  gap: 8px;
+  margin: 8px 0 16px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.trainer-summary strong {
+  display: block;
+  font-size: 1.1rem;
+  margin-top: 4px;
+  color: var(--foreground);
+}
+
+.trainer-root .trainer-round-modal { width: min(92vw, 360px); box-sizing: border-box; }
+.trainer-root .trainer-round-modal-actions > :is(button,a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  text-decoration: none;
+  min-height: 44px;
+}
+.trainer-root .trainer-round-modal-actions .trainer-round-modal-btn {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.trainer-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+.trainer-result-actions button { min-height: 44px; }
+@media (pointer: coarse) {
+  .trainer-root .alg-admin-modal-head .clear-btn,
+  .trainer-review-dialog .alg-admin-modal-head .clear-btn {
+    min-width: 44px;
+    min-height: 44px;
+    margin-inline-end: -10px;
+  }
+  .trainer-keyboard-hint, .srs-reveal-btn kbd, .srs-grade kbd { display: none; }
+}
+@media (max-width: 767px) {
+  .timer-training-workspace__context:has(.trainer-recap-progress) {
+    order: 1;
+    flex-basis: 100%;
+  }
 }

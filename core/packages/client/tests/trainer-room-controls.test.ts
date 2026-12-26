@@ -71,7 +71,7 @@ vi.mock('@/app/[lang]/alg/_trainer/useTrainerCube', () => ({
 }));
 vi.mock('@cuberoot/timer-ui/practice/trainer-components', () => ({
   TimerDisplay: () => null, ScrambleHeader: () => null, SolveCard: () => null,
-  StatsList: () => null, HistoryList: () => null, CaseMarkBar: () => null, DoubleZbllThumb: () => null,
+  TrainerSummary: () => null, StatsList: () => null, HistoryList: () => null, CaseMarkBar: () => null, DoubleZbllThumb: () => null,
 }));
 vi.mock('@/components/CaseThumb', () => ({ CaseThumb: () => null }));
 vi.mock('@/components/AlgCaseMetaModal', () => ({ default: () => null }));
@@ -184,13 +184,14 @@ it('changes hosted practice method in place without replacing the session or its
   expect(useTrainerStore.getState().timing).toBe(false);
   await act(async () => { await changePractice('recap', '1'); });
   expect(useTrainerStore.getState().mode).toBe('recap');
-  expect(useTrainerStore.getState().timing).toBe(false);
+  expect(useTrainerStore.getState().timing).toBe(true);
   expect(useTrainerStore.getState().set).toBe('pll');
   expect(useTrainerStore.getState().selected).toEqual(selected);
   expect(useTrainerStore.getState().solves).toBe(solves);
 });
 
-it('defaults to untimed practice and automatically times a smart-cube connection', async () => {
+it('remembers untimed practice and automatically times a smart-cube connection', async () => {
+  localStorage.setItem('trainer:manual-timing', 'off');
   useTrainerStore.getState().setMultiScramble(true);
   await renderTrainer(true);
   expect(useTrainerStore.getState().timing).toBe(false);
@@ -211,10 +212,9 @@ it('defaults to untimed practice and automatically times a smart-cube connection
   expect(useTrainerStore.getState().timerState).toBe(TimerState.NOT_RUNNING);
 });
 
-it.each(['keyboard', 'pointer'] as const)('opts into manual %s timing and restores that choice after a cube disconnects', async input => {
+it.each(['keyboard', 'pointer'] as const)('defaults to manual %s timing and restores that choice after a cube disconnects', async input => {
   await renderTrainer(true);
   const toggle = () => container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Timing"], [role="switch"][aria-label="计时"]')!;
-  await act(async () => toggle().click());
   expect(useTrainerStore.getState().timing).toBe(true);
   const press = (down: boolean) => input === 'keyboard'
     ? window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code: 'Space', bubbles: true }))
@@ -242,6 +242,7 @@ it.each(['keyboard', 'pointer'] as const)('opts into manual %s timing and restor
 });
 
 it('leaves completion to split view without forcing timing on when leaving it', async () => {
+  localStorage.setItem('trainer:manual-timing', 'off');
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
   const splitCases = [...cases, { ...cases[0], name: 'B' }];
   useTrainerStore.getState().loadSession('3x3', 'pll', splitCases);
@@ -256,8 +257,8 @@ it('leaves completion to split view without forcing timing on when leaving it', 
 
 it.each(['pointercancel', 'blur'])('cancels a blank-area timer press on %s and ignores other pointers', async cancelEvent => {
   await renderTrainer(true);
+  expect(useTrainerStore.getState().timing).toBe(true);
   const toggle = container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Timing"], [role="switch"][aria-label="计时"]')!;
-  await act(async () => toggle.click());
   const pointer = (type: string, id: number) => {
     const event = new MouseEvent(type, { bubbles: true, button: 0 });
     Object.defineProperty(event, 'pointerId', { value: id });
@@ -543,9 +544,6 @@ it('keeps randomPair=1 in train mode across Split View toggles and hides room co
 
 it('clears manualTiming when a ?multi=1 invite arrives in-place so timing does not flip back on', async () => {
   await renderTrainer(true);
-  // First opt into manual timing via the timing switch on the live mounted trainer.
-  const toggle = container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Timing"], [role="switch"][aria-label="计时"]')!;
-  await act(async () => toggle.click());
   expect(useTrainerStore.getState().timing).toBe(true);
 
   // Now apply a ?room=0123&multi=1 invite in-place on the SAME mounted instance.

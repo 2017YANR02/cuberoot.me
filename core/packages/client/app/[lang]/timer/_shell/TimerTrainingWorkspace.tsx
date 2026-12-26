@@ -37,6 +37,7 @@ export default function TimerTrainingWorkspace() {
   useDocumentTitle(title.zh, title.en);
   const [settingsPortal, setSettingsPortal] = useState<HTMLDivElement | null>(null);
   const [contextPortal, setContextPortal] = useState<HTMLDivElement | null>(null);
+  const [solutionPortal, setSolutionPortal] = useState<HTMLSpanElement | null>(null);
   const [devicePortal, setDevicePortal] = useState<HTMLDivElement | null>(null);
   const mapHref = useCallback((href: string) => timerTrainingHref(href, {
     timerPathname: pathname,
@@ -51,12 +52,14 @@ export default function TimerTrainingWorkspace() {
     mapHref,
     settingsPortal,
     contextPortal,
+    solutionPortal,
     devicePortal,
-  } : null, [target, mapHref, settingsPortal, contextPortal, devicePortal]);
+  } : null, [target, mapHref, settingsPortal, contextPortal, solutionPortal, devicePortal]);
 
   return (
     <main className="timer-training-workspace" data-timer-training>
       <TrainerToolbar home={<PageBackLink fallback="/" className="tb-btn shell-topbar-home" data-no-timer />}
+        solutionRef={target?.kind === 'alg-run' ? setSolutionPortal : undefined}
         device={target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setDevicePortal} />}
         context={target?.kind === 'alg-run' && <div className="timer-training-workspace__context" ref={setContextPortal} />}
         settings={target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setSettingsPortal} />}>

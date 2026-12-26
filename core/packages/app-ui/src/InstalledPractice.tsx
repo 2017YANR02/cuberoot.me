@@ -304,13 +304,13 @@ function ScreenContent(props: Props) {
     const search = new URLSearchParams();
     for (const [key, value] of destination.params) if (key.startsWith('train.')) search.append(key.slice(6), value);
     if (!search.has('mode')) search.set('mode', 'recap');
-    if (!search.has('workspace') && !search.has('multi') && !search.has('split')) search.set('workspace', 'timed');
     return search;
   });
   const mode = recognize ? 'recognize' : query.get('mode') === 'memo' ? 'memo' : 'train';
   const [settingsPortal, settings] = useState<HTMLDivElement | null>(null);
   const [contextPortal, context] = useState<HTMLDivElement | null>(null);
-  const portals = useMemo(() => ({ settingsPortal, contextPortal }), [settingsPortal, contextPortal]);
+  const [solutionPortal, setSolutionPortal] = useState<HTMLSpanElement | null>(null);
+  const portals = useMemo(() => ({ settingsPortal, contextPortal, solutionPortal }), [settingsPortal, contextPortal, solutionPortal]);
   const locked = useTrainerStore(s => s.timerState === TimerState.RUNNING);
   const count = useTrainerStore(s => s.randomPairKeys?.length ?? trainerPool(s.selected, s.scope).length);
   const route = (path: string, method: string) => {
@@ -326,7 +326,8 @@ function ScreenContent(props: Props) {
   const select = entry?.selectPath;
   const randomLsll = entry?.set === 'lsll' && query.get('scope') === 'random';
   const rounds = query.get('drill') !== '1' && (query.get('scope')?.startsWith('zbls') ?? !picking);
-  const randomPair = query.get('randomPair') === '1';
+  const randomPath = entry?.fullPoolPath ?? entry?.randomPairPath;
+  const randomPair = query.get('randomPair') === '1' || query.get('pool') === 'all';
   function goBack() {
     if (locked) return;
     if (!picking && !randomLsll && !randomPair && mode === 'train' && select) route(select, mode);
@@ -344,6 +345,7 @@ function ScreenContent(props: Props) {
       <section ref={section} tabIndex={-1} className="installed-practice timer-training-workspace" hidden={!active} data-timer-training>
         <TrainerToolbar home={<button className="shell-topbar-home" aria-label={tr({ zh: '返回', en: 'Back' })} disabled={locked} onClick={goBack}>
           <img src={brandMark} alt="" width={32} height={19} /></button>}
+          solutionRef={mode === 'train' && !picking ? setSolutionPortal : undefined}
           device={mode === 'train' && !picking && <div className="timer-training-workspace__settings" inert={locked}>{props.device}</div>}
           context={<div className="timer-training-workspace__context" ref={context} />}
           settings={<div className="timer-training-workspace__settings" ref={settings} />}>
@@ -376,14 +378,14 @@ function ScreenContent(props: Props) {
               if (source === 'rounds') q.set('train.scope',rounds && query.get('scope') || 'zbls');
               else if (!rounds && !randomLsll && query.has('scope')) q.set('train.scope',query.get('scope')!);
               tools('/timer?' + encodeTimerPracticeSearch(q));
-            }} /> : mode === 'train' && entry?.randomPairPath && select ? <CompactSelect
+            }} /> : mode === 'train' && randomPath && select ? <CompactSelect
             align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked}
             ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)}
-            label={query.get('randomPair') === '1' ? tr({ zh: '随机', en: 'Random' }) : tr({ zh: '选定', en: 'Selected' })}
-            value={query.get('randomPair') === '1' ? 'random' : 'cases'}
+            label={randomPair ? tr({ zh: '随机', en: 'Random' }) : tr({ zh: '选定', en: 'Selected' })}
+            value={randomPair ? 'random' : 'cases'}
             items={[{ value: 'random', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.randomOption) },
               { value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) }]}
-            onChange={source => tools(source === 'random' ? entry.randomPairPath! : select)} />
+            onChange={source => tools(source === 'random' ? randomPath : select)} />
           : !recognize && !picking && select && <button className="practice-select" disabled={locked} onClick={() => route(select, mode)}
             aria-label={tr({ zh: '选定情况', en: 'Selected cases' }) + ' (' + count + ')'}>{tr({ zh: '选定', en: 'Cases' })}</button>}
         </TrainerToolbar>

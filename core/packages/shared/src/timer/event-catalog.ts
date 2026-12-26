@@ -342,6 +342,12 @@ export function timerEventNxnSize(id: EventId): number | null {
   return null;
 }
 
+/** The general solver starts with Cross, which is already done in later drills. */
+export function timerSupportsStageSolver(event: EventId): boolean {
+  return timerEventNxnSize(event) === 3 && (event === '333' || event === 'cross'
+    || !TIMER_333_SCRAMBLE_TYPES.some(item => item.event === event));
+}
+
 /** Smart cubes can verify any plain 3x3-shaped scramble used by the Web timer. */
 export function timerSupportsSmartCubeAutoTiming(id: EventId): boolean {
   return timerEventNxnSize(id) === 3 && id !== '333fm';

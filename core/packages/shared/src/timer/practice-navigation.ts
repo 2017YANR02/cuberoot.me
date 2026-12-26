@@ -15,6 +15,8 @@ export interface TimerPracticeContent {
   /** Existing timer provider/session identity; choosing a content must not rename it. */
   timer?: { event: EventId; type222?: Scramble222Type };
   randomPairPath?: string;
+  /** Random and selected sources share the same formula trainer and history. */
+  fullPoolPath?: string;
   selectPath?: string;
   runPath?: string;
   recognizePath?: string;
@@ -102,7 +104,10 @@ export function timerPracticeContents(event: string, capabilities: { pllChain?: 
       formula.title = { zh: '单组 F2L', en: 'Single F2L pair' };
       if (formula.runPath) formula.randomPairPath = formula.runPath + '?mode=train&randomPair=1';
       formulas.splice(formulas.indexOf(formula), 0, { id, title, timer });
-    } else if (formula) formula.timer = timer;
+    } else if (formula) {
+      formula.timer = timer;
+      if (formula.runPath && set !== 'lsll') formula.fullPoolPath = formula.runPath + '?mode=train&pool=all';
+    }
     else randomOnly.push({ id, title, timer });
   };
   if (puzzle === '333') {

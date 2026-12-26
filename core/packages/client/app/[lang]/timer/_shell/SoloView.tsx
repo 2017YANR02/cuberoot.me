@@ -1,6 +1,6 @@
 'use client';
 import { canRequestPageFullscreen, fullscreenElement, observeFullscreen, togglePageFullscreen } from '@/lib/page-fullscreen';
-import { timerEventNxnSize, timerManualEntryCopy } from '@cuberoot/shared/timer';
+import { timerSupportsStageSolver, timerManualEntryCopy } from '@cuberoot/shared/timer';
 import { useTimerLiveShare, useTimerSessionHistory, TimerLiveShareSettings, TimerLiveShareStatus } from '@cuberoot/timer-ui/live-share';
 import { useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { captureTimerLiveAttempt, timerLiveCompletedAttempt, timerLiveSolveDetail, type TimerLiveCompletion } from '@cuberoot/shared/timer/live-share';
@@ -3379,7 +3379,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
 
   // 解法提示(仅 333)。同一个组件在两处挂点里二选一:桌面进左侧 .shell-rail(展开成竖栏),
   // 手机进顶栏那一组控件的末尾(点开 = 全屏浮层)。写成一个变量,免得两处各写一遍 props。
-  const solverHintPanel = !guided && !douyin && timerEventNxnSize(event) === 3
+  const solverHintPanel = !guided && !douyin && timerSupportsStageSolver(event)
     ? (
         <SolverHintPanel
           scramble={scramble}
