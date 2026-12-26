@@ -156,7 +156,7 @@ export default function AppearanceToggle({ className, triggerClassName, triggerL
     applyContrast(level);
   };
 
-  const cls = triggerClassName ?? ['theme-toggle-inline', className].filter(Boolean).join(' ');
+  const cls = triggerClassName ?? ['theme-toggle-inline', 'touch-target', className].filter(Boolean).join(' ');
 
   if (!mounted) {
     if (embedded) return null;

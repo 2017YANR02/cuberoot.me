@@ -24,6 +24,7 @@ export function ClearButton({
 }: ClearButtonProps): JSX.Element {
   const classNames = [
     'clear-btn',
+    'touch-target',
     variant === 'standalone' ? 'clear-btn--standalone' : '',
     className ?? '',
   ].filter(Boolean).join(' ');

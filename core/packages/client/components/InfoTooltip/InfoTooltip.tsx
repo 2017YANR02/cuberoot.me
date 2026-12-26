@@ -30,7 +30,7 @@ export function InfoTooltip(props: Props) {
   if (variant === 'popover' && typeof content === 'string') {
     return <span className={`info-tooltip ${className ?? ''}`}>
       <Tooltip content={content} openOnClick>{tip => <button
-        {...tip} type="button" className="info-tooltip-trigger"
+        {...tip} type="button" className="info-tooltip-trigger touch-target"
         aria-label={ariaLabel ?? tr({ zh: '更多信息', en: 'More info' })}
       ><Icon size={iconSize} /></button>}</Tooltip>
     </span>;
@@ -67,7 +67,7 @@ function ExpandedInfoTooltip({ content, iconSize = 11, className, icon: Icon = I
     <span ref={wrapRef} className={`info-tooltip ${className ?? ''}`}>
       <button
         type="button"
-        className="info-tooltip-trigger"
+        className="info-tooltip-trigger touch-target"
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
         aria-label={ariaLabel ?? tr({ zh: '更多信息', en: 'More info' })}
@@ -77,7 +77,7 @@ function ExpandedInfoTooltip({ content, iconSize = 11, className, icon: Icon = I
       {open && variant === 'modal' && (
         <div className="info-modal-overlay" onClick={() => setOpen(false)}>
           <div className="info-modal" data-af-glass-optics="frosted" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className="info-modal-close" onClick={() => setOpen(false)} aria-label={tr({ zh: '关闭', en: 'Close' })}>
+            <button type="button" className="info-modal-close touch-target" onClick={() => setOpen(false)} aria-label={tr({ zh: '关闭', en: 'Close' })}>
               <X size={16} />
             </button>
             <div className="info-modal-body">

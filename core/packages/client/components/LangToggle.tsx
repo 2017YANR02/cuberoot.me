@@ -108,7 +108,7 @@ export default function LangToggle({ variant = 'inline', className, soft = false
   }
 
   const row = variant === 'menu' || variant === 'row';
-  const cls = [row ? 'lang-menu-item lang-menu-language' : 'lang-toggle', variant === 'fixed' ? 'lang-toggle--fixed' : '', className ?? '']
+  const cls = [row ? 'lang-menu-item lang-menu-language' : 'lang-toggle touch-target', variant === 'fixed' ? 'lang-toggle--fixed' : '', className ?? '']
     .filter(Boolean)
     .join(' ');
 

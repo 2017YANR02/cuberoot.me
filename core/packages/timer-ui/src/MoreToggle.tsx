@@ -37,7 +37,7 @@ export default function MoreToggle(props: ButtonProps | SummaryProps) {
   }
   const { as: _as, expanded, onToggle, onClick, children, chevron, chevronFirst, className, animate = true, ...rest } = props;
   return <button {...rest} data-animate={animate} type={props.type ?? 'button'}
-    className={`more-toggle${expanded ? ' is-open' : ''}${className ? ` ${className}` : ''}`}
+    className={`more-toggle touch-target${expanded ? ' is-open' : ''}${className ? ` ${className}` : ''}`}
     onClick={onClick ?? onToggle} aria-expanded={expanded}>
     {triggerContent({ children, chevron, chevronFirst })}
   </button>;

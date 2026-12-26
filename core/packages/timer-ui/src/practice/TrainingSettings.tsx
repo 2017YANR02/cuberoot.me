@@ -129,7 +129,7 @@ export function SettingsPopover({
       <Tooltip content={label} disabled={open}>{tip => <button {...tip}
         ref={triggerRef}
         type="button"
-        className={`settings-popover-trigger${triggerClassName ? ` ${triggerClassName}` : ''}`}
+        className={`settings-popover-trigger touch-target${triggerClassName ? ` ${triggerClassName}` : ''}`}
         aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={open}

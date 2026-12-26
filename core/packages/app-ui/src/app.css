@@ -1,4 +1,5 @@
 @import '@cuberoot/timer-ui/typography.css';
+@import '@cuberoot/timer-ui/touch-target.css';
 @import './appearance.css';
 @import './loading-brand.css';
 @import './installed-page-loading.css';

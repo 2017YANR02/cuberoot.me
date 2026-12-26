@@ -20,6 +20,9 @@
 
 /* Keep native keyboard activation; replace browser and page-specific markers. */
 summary.more-toggle-summary { list-style: none; cursor: pointer; }
+@media (pointer: coarse) {
+  summary.more-toggle-summary { min-height: 44px; display: inline-flex; align-items: center; }
+}
 summary.more-toggle-summary::-webkit-details-marker { display: none; }
 summary.more-toggle-summary::marker { content: ''; }
 summary.more-toggle-summary::before,
