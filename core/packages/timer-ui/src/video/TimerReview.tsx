@@ -169,9 +169,9 @@ export interface NativeReviewProcessing {
   uploadMovie?(session: string, id: string, url: string, token: string): Promise<number>;
   prepare?(session: string): Promise<void>;
   pick(session: string, source: 'library' | 'camera', formats?: import('./recording-formats').RecordingPreset[], labels?: ReturnType<typeof import('./recording-formats').cameraFormatLabels>,
-    selection?: { available: boolean; enabled: boolean; remember(enabled: boolean): void }): Promise<ReviewMovie | undefined>;
+    selection?: { available: boolean; enabled: boolean; remember(enabled: boolean): void; onImporting?(importing: boolean): void }): Promise<ReviewMovie | undefined>;
   thumbnails(session: string, id: string): Promise<string[]>;
-  reconstruct(options: {session: string; id: string; start: number; end: number; crop?: ReviewCrop; scramble: string; language: 'en' | 'zh'},
+  reconstruct(options: {session: string; id: string; start: number; end: number; crop?: ReviewCrop; transform?: import('./VideoImageTools').VideoImageTransform; scramble: string; language: 'en' | 'zh'},
     onProgress: (fraction: number) => void, onPreview?: (batch?: ReviewPreview) => void): Promise<ReviewResult>;
   release(session: string, id?: string): Promise<void>;
 }

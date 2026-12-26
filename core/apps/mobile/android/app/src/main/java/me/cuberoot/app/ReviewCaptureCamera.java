@@ -34,12 +34,14 @@ import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.StreamConfigurationMap;
+import android.hardware.display.DisplayManager;
 import android.media.MediaActionSound;
 import android.media.MediaRecorder;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.util.Range;
 import android.util.Size;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.ScaleGestureDetector;
 import android.view.Surface;
@@ -116,11 +118,15 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
     private SurfaceTexture texture;
     private ReviewMovieWriter writer;
     private volatile Size size;
-    private int rotation, displayRotation;
+    private volatile int rotation, displayRotation, sensorOrientation;
+    private volatile boolean sensorReady;
     private Range<Integer> frameRate;
-    private boolean continuousFocus, recording, opening;
+    private boolean continuousFocus, opening;
+    private volatile boolean recording;
     long recordingStartedAt;
     private boolean ownsDetachedTexture;
+    private DisplayManager displayManager;
+    private DisplayManager.DisplayListener displayListener;
 
     ReviewCaptureCamera(Activity activity, File file, boolean audio, ReviewEngine.Preparation preparation,
                         Executor reviews, ReviewCaptureFits fits, MediaActionSound shutterSounds, JSONArray presets,
@@ -199,11 +205,12 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
                 stopCenterOnScreen[0] += shutter.getWidth() / 2;
                 stopCenterOnScreen[1] += shutter.getHeight() / 2;
             }
+            int startDisplay = currentDisplayRotation();
             shutter.setEnabled(false);
             formatButton.setVisibility(View.GONE);
             library.setVisibility(View.GONE);
             scrambleControl.setVisibility(View.GONE);
-            handler.post(this::toggle);
+            handler.post(() -> toggle(startDisplay));
         });
         int pad = dp(20);
         FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(dp(80), dp(80), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
@@ -245,7 +252,11 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         zooms.setGravity(Gravity.CENTER);
         root.addView(zooms);
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
-            if (r-l == or-ol && b-t == ob-ot) return;
+            boolean sizeChanged = r-l != or-ol || b-t != ob-ot;
+            int currentDisplay = currentDisplayRotation();
+            if (!sizeChanged && currentDisplay == displayRotation) return;
+            refreshDisplayRotation();
+            if (!sizeChanged) return;
             boolean side = r-l > b-t;
             FrameLayout.LayoutParams shutterLayout = new FrameLayout.LayoutParams(dp(80), dp(80),
                 side ? Gravity.RIGHT | Gravity.CENTER_VERTICAL : Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
@@ -275,6 +286,17 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
             if (side) albumLayout.rightMargin = pad; else albumLayout.leftMargin = pad;
             library.setLayoutParams(albumLayout);
         });
+        displayManager = (DisplayManager) activity.getSystemService(Context.DISPLAY_SERVICE);
+        if (displayManager != null) {
+            displayListener = new DisplayManager.DisplayListener() {
+                @Override public void onDisplayAdded(int displayId) {}
+                @Override public void onDisplayRemoved(int displayId) {}
+                @Override public void onDisplayChanged(int displayId) {
+                    if (!finished.get()) refreshDisplayRotation();
+                }
+            };
+            displayManager.registerDisplayListener(displayListener, new Handler(activity.getMainLooper()));
+        }
         view.setSurfaceTextureListener(this);
         dialog.setContentView(root);
         dialog.setOnCancelListener(d -> cancel());
@@ -315,12 +337,33 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         shutterTransition.start();
     }
 
-    void cancel() { handler.post(() -> finish(false, null)); }
+    private int currentDisplayRotation() {
+        Display display = Build.VERSION.SDK_INT >= 30 ? activity.getDisplay() : null;
+        if (display == null) display = activity.getWindowManager().getDefaultDisplay();
+        return display == null ? Surface.ROTATION_0 : display.getRotation();
+    }
+
+    private int computeRotation(int displayRot) {
+        int degrees = displayRot * 90;
+        return (sensorOrientation + (front ? degrees : -degrees) + 360) % 360;
+    }
+
+    private void refreshDisplayRotation() {
+        int nextDisplay = currentDisplayRotation();
+        displayRotation = nextDisplay;
+        if (!recording && sensorReady) {
+            rotation = computeRotation(nextDisplay);
+        }
+        layoutPreview();
+    }
+
+    void cancel() { handler.post(() -> finish(false, null, false)); }
+    void pause() { handler.post(() -> finish(recording, null, false)); }
     @Override public void onSurfaceTextureAvailable(SurfaceTexture value, int w, int h) {
-        displayRotation = activity.getWindowManager().getDefaultDisplay().getRotation();
+        displayRotation = currentDisplayRotation();
         handler.post(() -> open(value));
     }
-    @Override public void onSurfaceTextureSizeChanged(SurfaceTexture value, int w, int h) { layoutPreview(); }
+    @Override public void onSurfaceTextureSizeChanged(SurfaceTexture value, int w, int h) { refreshDisplayRotation(); }
     @Override public void onSurfaceTextureUpdated(SurfaceTexture value) {
         if (revealAfterFrame == 0 || transition != revealAfterFrame) return;
         int token = revealAfterFrame;
@@ -439,7 +482,7 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture value) {
         if (finished.get()) return true;
         ownsDetachedTexture = true;
-        cancel();
+        pause();
         // The camera thread releases this texture after closing the session.
         return false;
     }
@@ -448,7 +491,8 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         Size stream = size;
         if (stream == null || view.getWidth() == 0 || view.getHeight() == 0) return;
         int w = view.getWidth(), h = view.getHeight();
-        boolean quarter = rotation % 180 != 0;
+        int previewRotation = sensorReady ? computeRotation(displayRotation) : rotation;
+        boolean quarter = previewRotation % 180 != 0;
         float aspect = quarter ? (float)stream.getHeight()/stream.getWidth() : (float)stream.getWidth()/stream.getHeight();
         float fitW = Math.min(w, h * aspect), fitH = fitW / aspect;
         Matrix matrix = new Matrix();
@@ -526,16 +570,18 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
                 if (frameRate != null) fps = frameRate.getUpper();
             }
             if (size == null) throw new IllegalStateException("Video size unavailable");
-            int degrees = displayRotation * 90;
+            sensorOrientation = c.get(CameraCharacteristics.SENSOR_ORIENTATION);
             front = Integer.valueOf(CameraCharacteristics.LENS_FACING_FRONT).equals(c.get(CameraCharacteristics.LENS_FACING));
-            rotation = (c.get(CameraCharacteristics.SENSOR_ORIENTATION) + (front ? degrees : -degrees) + 360) % 360;
+            sensorReady = true;
+            displayRotation = currentDisplayRotation();
+            rotation = computeRotation(displayRotation);
             int[] modes = c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
             if (modes != null) for (int mode : modes) if (mode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO) continuousFocus = true;
             configureMetering(c, modes);
             texture.setDefaultBufferSize(size.getWidth(), size.getHeight());
             preview = new Surface(texture);
             writer = new ReviewMovieWriter(file, size, fps, rotation, audio, activity.getAssets(), preparation, reviews, fits);
-            activity.runOnUiThread(this::layoutPreview);
+            activity.runOnUiThread(this::refreshDisplayRotation);
             opening = true;
             manager.openCamera(selected, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice device) {
@@ -585,7 +631,8 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
 
     // Camera thread. Rebuild the same metering regions on zoom and on preview -> record.
     private Rect sensor;
-    private boolean front, pointAF, pointAE, canLock, lockRequested, aeLocked;
+    private volatile boolean front;
+    private boolean pointAF, pointAE, canLock, lockRequested, aeLocked;
     private float focusX, focusY;
     private int selection, compensation, minSteps, maxSteps;
     private boolean metering, scanning;
@@ -722,20 +769,25 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
     private void repeat(boolean record) throws Exception {
         session.setRepeatingRequest(request(record).build(), lockRequested ? checkLock : null, handler);
     }
-    private void toggle() {
+    private void toggle(int startDisplay) {
         if (finished.get() || session == null) return;
-        if (recording) { finish(true, null); return; }
+        if (recording) { finish(true, null, true); return; }
         try {
-            writer.start();
+            displayRotation = startDisplay;
+            rotation = computeRotation(startDisplay);
+            writer.start(rotation);
             recordingStartedAt = System.currentTimeMillis();
             repeat(true);
             recording = true;
-            activity.runOnUiThread(this::showStopButton);
-        } catch (Exception e) { finish(false, e); }
+            activity.runOnUiThread(() -> { layoutPreview(); showStopButton(); });
+        } catch (Exception e) { finish(false, e, false); }
     }
     private void finish(boolean keep, Exception problem) {
+        finish(keep, problem, keep);
+    }
+    private void finish(boolean keep, Exception problem, boolean animate) {
         if (!finished.compareAndSet(false, true)) return;
-        if (keep) activity.runOnUiThread(() -> animateShutter(0));
+        if (keep && animate) activity.runOnUiThread(() -> animateShutter(0));
         if (session != null) session.close();
         if (camera != null) camera.close();
         try { if (writer != null) writer.finish(); }
@@ -745,12 +797,16 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         if (!saved) file.delete();
         Exception error = problem;
         Runnable dismiss = () -> {
+            if (displayManager != null && displayListener != null) {
+                displayManager.unregisterDisplayListener(displayListener);
+                displayListener = null;
+            }
             if (dialog != null && dialog.isShowing()) dialog.dismiss();
             if (ownsDetachedTexture && texture != null) texture.release();
             completion.finish(saved ? file : null, error, recording);
         };
         activity.runOnUiThread(() -> {
-            if (keep && shutterTransition != null && shutterTransition.isRunning()) {
+            if (keep && animate && shutterTransition != null && shutterTransition.isRunning()) {
                 shutterTransition.addListener(new AnimatorListenerAdapter() {
                     @Override public void onAnimationEnd(Animator animation) { dismiss.run(); }
                 });

@@ -1,3 +1,4 @@
+import { isIdentityVideoTransform, type VideoImageTransform } from '@cuberoot/timer-ui/video/image-tools';
 import {cropPixels, type PixelCrop, type SourceCrop} from './source-crop';
 
 export type OverlayPainter = (
@@ -30,16 +31,33 @@ export class FramePresenter {
   }
 
   /** Detached raw frame: its pixels cannot be overwritten by later admissions. */
-  captureFrame(source: HTMLImageElement | ImageBitmap | OffscreenCanvas, crop?: PixelCrop) {
-    const width = crop?.width ?? (source instanceof HTMLImageElement ? source.naturalWidth : source.width);
-    const height = crop?.height ?? (source instanceof HTMLImageElement ? source.naturalHeight : source.height);
+  captureFrame(source: HTMLImageElement | ImageBitmap | OffscreenCanvas, crop?: PixelCrop, transform?: VideoImageTransform) {
+    const srcW = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
+    const srcH = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+    const sw = crop?.width ?? srcW;
+    const sh = crop?.height ?? srcH;
+    const transformed = !isIdentityVideoTransform(transform);
+    const rotation = transform?.rotation ?? 0;
+    const quarter = rotation % 180 !== 0;
+    const width = quarter ? sh : sw;
+    const height = quarter ? sw : sh;
     const frame = this.reusable.pop() ?? new OffscreenCanvas(width, height);
     if (frame.width !== width) frame.width = width;
     if (frame.height !== height) frame.height = height;
     const context = frame.getContext("2d")!;
     context.clearRect(0, 0, width, height);
-    if (crop) context.drawImage(source, crop.x, crop.y, width, height, 0, 0, width, height);
-    else context.drawImage(source, 0, 0);
+    if (!transformed) {
+      if (crop) context.drawImage(source, crop.x, crop.y, sw, sh, 0, 0, sw, sh);
+      else context.drawImage(source, 0, 0);
+      return frame;
+    }
+    context.save();
+    context.translate(width / 2, height / 2);
+    if (rotation) context.rotate(rotation * Math.PI / 180);
+    if (transform?.flipH || transform?.flipV) context.scale(transform.flipH ? -1 : 1, transform.flipV ? -1 : 1);
+    if (crop) context.drawImage(source, crop.x, crop.y, sw, sh, -sw / 2, -sh / 2, sw, sh);
+    else context.drawImage(source, -sw / 2, -sh / 2, sw, sh);
+    context.restore();
     return frame;
   }
 

@@ -378,9 +378,12 @@ public class TimerVideoReviewPlugin extends Plugin {
         if (result.getResultCode() != Activity.RESULT_OK || uri == null) {
             endPicker(); call.resolve(new JSObject().put("cancelled", true)); return;
         }
+        String session = call.getString("session");
+        if (session != null) notifyListeners("importState", new JSObject().put("session", session).put("importing", true));
         media.execute(() -> importClip(call, uri));
     }
     private void importClip(PluginCall call, Uri uri) {
+        if (picking != call) return;
         File copy = null;
         try {
             copy = temporaryClip();
@@ -511,14 +514,19 @@ public class TimerVideoReviewPlugin extends Plugin {
             call.reject("Invalid review range"); return;
         }
         JSObject crop = call.getObject("crop");
-        try { ReviewEngine.region(crop, clip.width, clip.height); }
-        catch (IllegalArgumentException e) { call.reject(e.getMessage(), e); return; }
+        JSObject transform = call.getObject("transform");
+        try {
+            ReviewEngine.Transform userTransform = ReviewEngine.parseTransform(transform);
+            int outWidth = userTransform.swapsDimensions() ? clip.height : clip.width;
+            int outHeight = userTransform.swapsDimensions() ? clip.width : clip.height;
+            ReviewEngine.region(ReviewEngine.mapCropToTransformed(crop, userTransform), outWidth, outHeight);
+        } catch (IllegalArgumentException e) { call.reject(e.getMessage(), e); return; }
         ReviewEngine job = new ReviewEngine();
         clip.job = job;
         String id = call.getString("id");
         reviews.execute(() -> {
             try {
-                JSObject result = job.run(getContext().getAssets(), clip.preparation, clip.capture, clip.file, clip.fps, start, end, crop,
+                JSObject result = job.run(getContext().getAssets(), clip.preparation, clip.capture, clip.file, clip.fps, start, end, crop, transform,
                     call.getString("scramble", ""), call.getString("language", "en"), value ->
                         notifyListeners("progress", new JSObject().put("id", id).put("value", value)));
                 synchronized (this) {
@@ -548,7 +556,7 @@ public class TimerVideoReviewPlugin extends Plugin {
         });
         call.resolve();
     }
-    @Override protected synchronized void handleOnPause() { if (camera != null) camera.cancel(); }
+    @Override protected synchronized void handleOnPause() { if (camera != null) camera.pause(); }
     @Override protected synchronized void handleOnDestroy() {
         discardWarmModels();
         endPicker();

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Replace, RotateCcw } from 'lucide-react';
 import { TimerRoomDialog } from '@cuberoot/timer-ui';
+import { Spinner } from '@cuberoot/timer-ui/Spinner';
 import { ReviewCubeOrbit } from '@cuberoot/timer-ui/video/cube-orbit';
 import { measuredCubeSampler } from '@cuberoot/timer-ui/video/captured-cube-replay';
 import { identity } from '@cuberoot/timer-ui/video/cube-replay-motion';
@@ -10,7 +11,7 @@ import { TimerMoviePlayer } from '@cuberoot/timer-ui/video/movie-player';
 import { ReviewFailurePanel, type ReviewFailureReport, ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, ReviewStartButton, SolveRange, useReviewScramblePreference,
   type NativeReviewProcessing, type ReviewMovie, type ReviewPreview, type ReviewResult } from '@cuberoot/timer-ui/video/review';
 import { useReviewProgress } from '@cuberoot/timer-ui/video/review-progress';
-import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss } from '@cuberoot/timer-ui/video/image-tools';
+import { INITIAL_VIDEO_TRANSFORM, isIdentityVideoTransform, mapSourceCropToTransformed, mapTransformedCropToSource, transformVideoDimensions, untransformWireframePolygons, VideoImageTools, videoImageTransformCss } from '@cuberoot/timer-ui/video/image-tools';
 import { VideoCropSelection } from '@cuberoot/timer-ui/video/crop-selection';
 import type { ReviewCrop } from '@cuberoot/timer-ui/video/review';
 import { packWireframe, strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
@@ -67,6 +68,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   const [position, setPosition] = useState(0);
   const [phase, setPhase] = useState<'trim' | 'processing' | 'result'>('trim');
   const [picking, setPicking] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const [error, setError] = useState('');
   const [failure, setFailure] = useState<ReviewFailureReport>();
@@ -74,7 +76,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   useEffect(() => {
     if (failure) failurePanel.current?.scrollIntoView?.({ block: 'nearest' });
   }, [failure]);
-  const dialogVisible = Boolean(clip || error);
+  const dialogVisible = Boolean(clip || error || importing);
   useLayoutEffect(() => {
     if (!dialogVisible || !onDialogVisibilityChange) return;
     onDialogVisibilityChange(true);
@@ -142,8 +144,9 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     clearFailure();
     try {
       const movie = await processing.pick(session, source, source === 'camera' ? recordingPresets(t) : undefined, cameraFormatLabels(t),
-        { available: !!scramble.trim(), enabled, remember: setEnabled });
+        { available: !!scramble.trim(), enabled, remember: setEnabled, onImporting: value => { if (alive.current) setImporting(value); } });
       if (!alive.current) return;
+      setImporting(false);
       if (!movie) { if (!selected.current && source === 'camera') onClose(); return; }
       const previous = selected.current;
       selected.current = movie.id;
@@ -168,7 +171,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
         : t('无法打开视频，请重新选择。', 'Could not open the video. Choose it again.'));
     } finally {
       pending.current = false;
-      if (alive.current) setPicking(false);
+      if (alive.current) { setPicking(false); setImporting(false); }
     }
   }
   const openCamera = useRef(() => {});
@@ -199,7 +202,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     setPosition(range.start);
     if (!viewer) loadViewer();
     try {
-      const review = await processing.reconstruct({ session, id: clip.id, ...range, crop, language, scramble: useSelectedScramble ? selectedScramble : '' },
+      const review = await processing.reconstruct({ session, id: clip.id, ...range, crop, ...(isIdentityVideoTransform(transform) ? {} : { transform }), language, scramble: useSelectedScramble ? selectedScramble : '' },
         fraction => {
           // iOS and Android assign the first 60% to frame analysis.
           if (alive.current && Number.isFinite(fraction))
@@ -248,7 +251,10 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     readFrameFraction: () => frameFraction.current, duration: range.end - range.start,
   });
   const title = t('视频复盘', 'Video review');
+  const transformedCrop = crop ? mapSourceCropToTransformed(crop, transform) : undefined;
+  const displaySize = clip ? transformVideoDimensions(clip.width, clip.height, transform) : { width: 1, height: 1 };
   const movie = clip && <TimerMoviePlayer key={clip.id} controlsOnDemand completed={phase === 'result'} url={clip.url} poster={split ? undefined : clip.poster} label={t('复盘视频', 'Review video')} playerRef={player}
+    transform={split ? transform : undefined} videoAspect={clip.width / clip.height}
     drawWireframe={split ? (ctx, timestamp) => {
       const rows = phase === 'processing' ? previewRows.current : result?.wireframes;
       if (!rows?.length) return;
@@ -264,15 +270,15 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
       if (!dimensions?.width || !dimensions.height) return;
       const { width, height } = ctx.canvas;
       ctx.save();
-      ctx.translate((crop?.x ?? 0) * width, (crop?.y ?? 0) * height);
-      strokeWireframe(ctx, row.polygons, width * (crop?.width ?? 1) / dimensions.width, height * (crop?.height ?? 1) / dimensions.height, width);
+      ctx.translate((transformedCrop?.x ?? 0) * width, (transformedCrop?.y ?? 0) * height);
+      strokeWireframe(ctx, row.polygons, width * (transformedCrop?.width ?? 1) / dimensions.width, height * (transformedCrop?.height ?? 1) / dimensions.height, width);
       ctx.restore();
     } : undefined}
     fittedThrough={phase === 'processing' ? fittedThrough : undefined}
     start={split ? range.start : 0} end={split ? range.end : undefined} autoPlay={phase === 'processing'} onPlayingChange={setPlaying} onPosition={setPosition} />;
   const region = !cropping && crop || { x: 0, y: 0, width: 1, height: 1 };
   const ratio = clip ? (clip.width / clip.height) * region.width / region.height : 1;
-  const turned = !cropping && transform.rotation % 180 !== 0;
+  const turned = transform.rotation % 180 !== 0;
   const frameAspect = turned ? 1 / ratio : ratio;
   const sourceActions = <><ReviewSourceAction kind="record" busy={picking} onClick={() => void pick('camera')} t={t} />
     <ReviewSourceAction kind="library" busy={picking} onClick={() => void pick('library')} t={t} /></>;
@@ -287,21 +293,31 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     className={`installed-video-review timer-video-dialog timer-video-glass af-glass-surface${clip ? ' is-workspace' : ''}${split ? ' is-review-result' : clip ? ' is-trimming' : ''}`}>
     {confirmExit && phase === 'processing' && <ReviewExitConfirmation t={t} onContinue={() => setConfirmExit(false)} onDiscard={onClose} />}
     <div className="timer-video-review" style={stopStyle} data-source={clip ? 'detector' : undefined}>
-      {cubeComparison && !clip && <p role="status">{t('同步记录智能魔方', 'Recording turns from')} <bdi>{cubeComparison.capture.device.name}</bdi></p>}
-      {!clip ? <ReviewSourceChooser scramble={scramble} enabled={enabled} onChange={setEnabled} t={t}>{sourceActions}</ReviewSourceChooser>
+      {cubeComparison && !clip && !importing && <p role="status">{t('同步记录智能魔方', 'Recording turns from')} <bdi>{cubeComparison.capture.device.name}</bdi></p>}
+      {!clip ? (importing
+        ? <p className="video-recon-muted" role="status" aria-busy="true" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '20px 12px' }}>
+            <Spinner size={18} /><span>{t('正在导入视频…', 'Importing video…')}</span>
+          </p>
+        : <ReviewSourceChooser scramble={scramble} enabled={enabled} onChange={setEnabled} t={t}>{sourceActions}</ReviewSourceChooser>)
         : <section className="video-recon-page" data-review-results={split ? '' : undefined}>
+          {importing && <p className="video-recon-muted" role="status" aria-busy="true" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            <Spinner size={16} /><span>{t('正在导入视频…', 'Importing video…')}</span>
+          </p>}
           {split && cubeComparison && clip.recordingStartedAt !== undefined && <h3>{t('视频复盘结果', 'Video reconstruction')}</h3>}
           {split ? <ReviewResultPanels movie={movie} frameProgress={frameProgress}
-            movieAspect={clip.width / clip.height}>
+            movieAspect={displaySize.width / displaySize.height}>
             {result && !viewer ? <section className="video-recon-result-notation" aria-busy={viewer === undefined}>
               <pre>{result.text}</pre>
               {viewer === null && <button type="button" className="btn-secondary" onClick={loadViewer}>
                 {t('重新加载复盘工具', 'Reload review tools')}
               </button>}
-            </section> : result && viewer ? <viewer.ReviewResultView shareAction={shareTransport && processing.uploadMovie && ((snapshot, identity) => <VideoShareButton
+            </section> : result && viewer ? <viewer.ReviewResultView copyText={shareTransport?.copy} shareAction={shareTransport && processing.uploadMovie && ((snapshot, identity) => <VideoShareButton
               key={JSON.stringify([clip.id, range.start, range.end, identity])} language={language} transport={shareTransport}
               snapshot={() => ({ ...snapshot(), ...range, wireframes: result.width && result.height
-                ? result.wireframes?.map(row => packWireframe(row, result.width!, result.height!, crop)) : undefined })} upload={(url, token) => processing.uploadMovie!(session, clip.id, url, token)} />)}
+                ? result.wireframes?.map(row => {
+                    const mapped = untransformWireframePolygons(row.polygons, result.width!, result.height!, transform);
+                    return packWireframe({ timestamp: row.timestamp, polygons: mapped.polygons }, mapped.width, mapped.height, crop);
+                  }) : undefined })} upload={(url, token) => processing.uploadMovie!(session, clip.id, url, token)} />)}
               inferredScramble={inferredScramble} actions={<>{replaceVideo}
               <button type="button" className="btn-secondary timer-video-source-action" onClick={() => { setPhase('trim'); seek(range.start); }}>
                 <RotateCcw size={18} aria-hidden /><span>{t('重试', 'Retry')}</span>
@@ -314,12 +330,12 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
           : <section className="video-recon-source-panel" data-timer-trimming="">
               <div className="video-recon-player-frame local-review-frame" style={{ '--frame-aspect': frameAspect } as CSSProperties}>
                 <div className="local-review-image" style={{ width: turned ? `${ratio * 100}%` : '100%', height: turned ? `${100 / ratio}%` : '100%',
-                  transform: `translate(-50%, -50%) ${cropping ? '' : videoImageTransformCss(transform)}` }}>
+                  transform: `translate(-50%, -50%) ${videoImageTransformCss(transform)}` }}>
                   <div className="local-review-source" style={{ left: `${-100 * region.x / region.width}%`, top: `${-100 * region.y / region.height}%`,
                     width: `${100 / region.width}%`, height: `${100 / region.height}%` }}>{movie}</div>
                 </div>
                 {cropping && <VideoCropSelection hint={t('拖动选择裁切区域', 'Drag to select crop area')} onCancel={() => setCropping(false)}
-                  onSelect={({ top, left, right, bottom }) => { clearFailure(); setCrop({ x: left, y: top, width: right - left, height: bottom - top }); setCropping(false); }} />}
+                  onSelect={bounds => { clearFailure(); setCrop(mapTransformedCropToSource(bounds, transform)); setCropping(false); }} />}
               </div>
               <div className="video-recon-actions">
                 <VideoImageTools transform={transform} onTransform={setTransform} cropping={cropping}

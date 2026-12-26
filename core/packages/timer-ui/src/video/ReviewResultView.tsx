@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { browserClipboardTransport, useClipboardFeedback } from '../browser-clipboard';
 import { renderUnfoldedSvg } from '@cuberoot/shared/cube-unfolded-svg';
 import type { VideoReviewSnapshot } from '@cuberoot/shared/timer/video-share';
 import { ReviewCubeOrbit } from './ReviewCubeOrbit';
@@ -23,13 +24,23 @@ import '../StageSolver.css';
 
 const StageSolver = lazy(() => import('../StageSolver'));
 
-export function ReviewResultView({ shareAction, actions, result, inferredScramble, language, origin, timeMs, onSeek, movieTime, playing, readTime, engine, onEngineChange }: {
+export function ReviewResultView({ shareAction, actions, copyText, onExportImage, result, inferredScramble, language, origin, timeMs, onSeek, movieTime, playing, readTime, engine, onEngineChange }: {
   shareAction?(snapshot: () => Omit<VideoReviewSnapshot, 'start' | 'end'>, identity: string): ReactNode;
-  actions?: ReactNode; engine: VideoCubeEngine; onEngineChange(engine: VideoCubeEngine): void;
+  actions?: ReactNode;
+  copyText?: (text: string) => Promise<void>;
+  onExportImage?: (images: { color: string; fileName: string; blob: Blob }[]) => Promise<void>;
+  engine: VideoCubeEngine; onEngineChange(engine: VideoCubeEngine): void;
   movieTime:number; playing:boolean; readTime():number;
   result: ReviewResult; inferredScramble?: string; language: 'zh' | 'en'; origin: string; timeMs: number; onSeek(ms: number): void;
 }) {
   const tr = (labels: { zh: string; en: string }) => labels[language];
+  const copyValue = useCallback(async (value: string) => {
+    if (copyText) {
+      try { await copyText(value); return; }
+      catch { /* Fall back to browser clipboard API or legacy execCommand. */ }
+    }
+    await browserClipboardTransport(value);
+  }, [copyText]);
   const [view, setView] = useState<NotationView>('recon');
   const image = useRef<HTMLDivElement>(null);
   const cube = useRef<ReconPlayerHandle | null>(null);
@@ -62,6 +73,7 @@ export function ReviewResultView({ shareAction, actions, result, inferredScrambl
   const recorded = useMemo(() => variant ? videoNotationTimeline(variant, result.openingMs) : result.timeline, [variant, result]);
   const timeline = useMemo(() => manual && variant ? editTimeline(variant.text, manual, recorded) : recorded, [manual, variant, recorded]);
   const scramble = inferredScramble ?? variant?.scramble ?? result.scramble;
+  const { copy: copyScramble, feedback: scrambleFeedback } = useClipboardFeedback(scramble, copyValue);
   const diagram = useMemo(() => 'data:image/svg+xml,' + encodeURIComponent(renderUnfoldedSvg(3, scramble)), [scramble]);
   const diagramHost = useMemo(() => ({
     VisualCube: (props: VisualCubeProps) => <VisualCube {...props} local language={language} apiUrl={path => new URL(path, origin).href} />,
@@ -117,16 +129,41 @@ export function ReviewResultView({ shareAction, actions, result, inferredScrambl
       <div className="installed-review-tools">
       {actions && <div className="video-recon-actions">{actions}</div>}
       <ReconNotationToolbar view={view} onChange={setView} tr={tr} canSolve={!!result.scramble} sourceText={source}
-        formattedText={formatted} copyKey={view === 'source' ? source : formatted} onEdit={edit === undefined ? () => { setView('recon'); setEdit(text); setError(''); } : undefined}
+        formattedText={formatted} copyKey={view === 'source' ? source : formatted} copyText={copyText} onEdit={edit === undefined ? () => { setView('recon'); setEdit(text); setError(''); } : undefined}
         downloadImage={async (style, font) => {
           if (!image.current) return;
           const images = await exportReconImages(image.current, style === 'both' ? ['black', 'white'] : [style], font);
-          for (const { color, blob } of images) {
+          const suffix = font === 'original' ? '' : '-roboto-condensed';
+          const items = images.map(({ color, blob }) => ({ color, blob, fileName: `video-recon-${color}${suffix}.png` }));
+          if (onExportImage) {
+            await onExportImage(items);
+            return;
+          }
+          const files = typeof File === 'function'
+            ? items.map(({ fileName, blob }) => new File([blob], fileName, { type: blob.type || 'image/png' }))
+            : [];
+          const preferShare = typeof window !== 'undefined' && window.location?.protocol === 'capacitor:';
+          if (files.length && typeof navigator !== 'undefined' && typeof navigator.canShare === 'function'
+            && typeof navigator.share === 'function' && (preferShare || !('download' in HTMLAnchorElement.prototype))
+            && navigator.canShare({ files })) {
+            try {
+              await navigator.share({ files });
+              return;
+            } catch (shareError) {
+              if (shareError instanceof DOMException && shareError.name === 'AbortError') return;
+            }
+          }
+          for (const { fileName, blob } of items) {
+            const url = URL.createObjectURL(blob);
             const anchor = document.createElement('a');
-            anchor.href = URL.createObjectURL(blob);
-            anchor.download = 'video-recon-' + color + '.png';
+            anchor.href = url;
+            anchor.download = fileName;
+            anchor.rel = 'noopener';
+            anchor.style.display = 'none';
+            document.body.appendChild(anchor);
             anchor.click();
-            setTimeout(() => URL.revokeObjectURL(anchor.href), 0);
+            anchor.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10_000);
           }
         }}>
         {shareAction?.(() => ({
@@ -150,7 +187,10 @@ export function ReviewResultView({ shareAction, actions, result, inferredScrambl
         {header && <div className="detail-caption-header">{header}</div>}
         <div className="detail-scramble-line"><span className="recon-case-line">
           <span className="recon-case-diagram"><img src={diagram} width={28} height={21} alt="" /></span>
-          <button type="button" className="recon-case-line-text recon-scramble-copy" onClick={() => void navigator.clipboard?.writeText(scramble)}>{scramble}</button>
+          <button type="button" className="recon-case-line-text recon-scramble-copy"
+            aria-label={scrambleFeedback?.copied ? tr({ zh: '已复制打乱', en: 'Scramble copied' }) : tr({ zh: '复制打乱', en: 'Copy scramble' })}
+            title={scrambleFeedback?.copied ? tr({ zh: '已复制', en: 'Copied' }) : tr({ zh: '复制打乱', en: 'Copy scramble' })}
+            onClick={() => { void copyScramble(scramble); }}>{scramble}</button>
         </span></div>
         <SolutionView text={text} scramble={scramble} event="3x3" inspectionColors={inspection} wasteBrackets={text === result.text ? waste : undefined}
           decorations={decorations} openingOrientation={manual === undefined && data?.observation.opening && choice ? colors =>

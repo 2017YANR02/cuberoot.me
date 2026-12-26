@@ -2,7 +2,9 @@ import MoreToggle from '@/components/MoreToggle';
 import { movieTrack } from '@/lib/video-tools/movie-layout';
 import SettingsDialog from '@/components/SettingsDialog';
 import type { SourceCrop } from '@/lib/video-recon/engine/source-crop';
-import { VideoShareButton } from '@cuberoot/timer-ui/video/share';
+import type { VideoImageTransform } from '@cuberoot/timer-ui/video/image-tools';
+import type { ReviewResult } from '@cuberoot/timer-ui/video/review';
+import { VideoShareButton, type VideoShareTransport } from '@cuberoot/timer-ui/video/share';
 import { packCubeReplay } from '@/lib/video-recon/pack-replay';
 import { directApiUrl } from '@/lib/api-base';
 import { getSessionToken } from '@/lib/auth-store';
@@ -56,8 +58,10 @@ export interface VideoSolveAnalysisProps {
   position: number;
   onSeek: (timestamp: number) => void;
   onOpeningView?: (view: Quaternion) => void;
-  creation?: { file: File; thumbnails?: string[]; crop?: SourceCrop; pause(): void };
+  creation?: { file: File; thumbnails?: string[]; crop?: SourceCrop; transform?: VideoImageTransform; pause(): void };
   shareMovie?: { wireframes?(): import('@cuberoot/shared/timer/video-share').SharedWireframe[] | undefined; file: File; origin: number; frames: readonly import('@/lib/video-recon/engine/projected-cube').ProjectedCubeFrame[] };
+  shareHost?: { transport: VideoShareTransport; upload(url: string, token: string, file: File): Promise<number> };
+  onReviewComplete?: (review: ReviewResult, id: string, start: number) => void;
   onAnalysisResolved?: (verified: boolean, inferredScramble?: string) => void;
   inferredScramble?: boolean;
   draftTarget?: {
@@ -74,8 +78,8 @@ type Analysis = Awaited<ReturnType<typeof analyzeVideoSolve>>;
 
 type MoveTimeline = ReturnType<typeof videoNotationTimeline>;
 
-export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, start, end, position, onSeek, onOpeningView, onAnalysisResolved, draftTarget, inferredScramble,
-  sourceAlgorithm, fallbackNotation, solutionOnly, shareMovie, creation,
+export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, start, end, position, onSeek, onOpeningView, onAnalysisResolved, onReviewComplete, draftTarget, inferredScramble,
+  sourceAlgorithm, fallbackNotation, solutionOnly, shareMovie, shareHost, creation,
 }: VideoSolveAnalysisProps & { solutionOnly?: boolean; sourceAlgorithm?: string; fallbackNotation?: ReactNode }) {
   const t = useT();
   const language = useLang();
@@ -284,6 +288,37 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
     const move = timeline.findLast(item => item.offset <= offset);
     onSeek(start + (move?.timestampMs ?? openingMs) / 1000);
   } };
+  const reportedReview = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!onReviewComplete || !current || !verified || !value?.solved || !result || !shareMovie || !observation.moves.length) return;
+    const rawName = shareMovie.file.name;
+    let hash = 2166136261;
+    for (let i = 0; i < rawName.length; i += 1) hash = Math.imul(hash ^ rawName.charCodeAt(i), 16777619);
+    const safeName = rawName.length > 80 ? `${rawName.slice(0, 80)}-${(hash >>> 0).toString(36)}` : rawName;
+    const id = `video-${safeName}-${shareMovie.file.lastModified}-${Math.round(start * 1000)}-${Math.round(end * 1000)}`;
+    if (reportedReview.current === id) return;
+    reportedReview.current = id;
+    const { centers: _centers, opening: _opening, ...observed } = observation;
+    const views = Object.fromEntries(observation.opening ? options.map(({ grip }) =>
+      [grip.rotation, openingGripView(observation.opening!.pose.rotation, grip.rotation)]) : []);
+    const review: ReviewResult = {
+      text: result.text,
+      scramble: displayScramble,
+      timeline: recorded,
+      openingMs,
+      rawScramble: scramble,
+      rawMoves: observation.moves,
+      captionHeader,
+      cubeReplay: packCubeReplay(shareMovie.frames, clockFps ?? fps, shareMovie.origin, views),
+      notation: {
+        analysis: value,
+        observation: { ...observed, opening: !!observation.opening || undefined },
+        options,
+        inferred: !!inferredScramble,
+      },
+    };
+    onReviewComplete(review, id, Math.max(0, start - shareMovie.origin));
+  }, [onReviewComplete, current, verified, value, result, shareMovie, observation, options, start, end, displayScramble, recorded, openingMs, scramble, captionHeader, clockFps, fps, inferredScramble]);
   const createVideo = creation && !editing && verifiedDraft?.cues?.length ? () => {
     creation.pause();
     setCreating({ draft: verifiedDraft, track: movieTrack(shareMovie?.wireframes?.()) });
@@ -291,16 +326,18 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
   const shareButton = shareMovie && result && !editing && <VideoShareButton
     key={JSON.stringify([shareMovie.file.name, shareMovie.file.lastModified, start, end, displayScramble, solution, openingRotation])}
     onCreateVideo={creation && !solutionOnly ? createVideo ?? null : undefined}
-    language={language} transport={{ apiUrl: directApiUrl, fetcher: sessionFetch, token: getSessionToken, origin: window.location.origin }}
+    language={language} transport={shareHost?.transport ?? { apiUrl: directApiUrl, fetcher: sessionFetch, token: getSessionToken, origin: window.location.origin }}
     snapshot={() => ({
       text: solution, scramble: displayScramble, captionHeader, timeline, openingMs, rawScramble: scramble, rawMoves: observation.moves,
       start: start - shareMovie.origin, end: end - shareMovie.origin, wireframes: shareMovie.wireframes?.(),
       cubeReplay: packCubeReplay(shareMovie.frames, clockFps ?? fps, shareMovie.origin,
         openingPose && openingRotation !== undefined ? { '': openingGripView(openingPose, openingRotation) } : {}),
     })}
-    upload={async (url, token) => (await sessionFetch(url, {
-      method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: shareMovie.file,
-    })).status} />;
+    upload={shareHost
+      ? (url, token) => shareHost.upload(url, token, shareMovie.file)
+      : async (url, token) => (await sessionFetch(url, {
+          method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: shareMovie.file,
+        })).status} />;
   if (solutionOnly) {
     if (!current) return <ContentSkeleton variant="text" label={t('正在识别解法和分段…', 'Identifying the method and stages…')} />;
     if (!verified || !result) return <span role="status">{t('未能完成复盘', 'Reconstruction incomplete')}</span>;
@@ -346,7 +383,7 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
         panelClassName="recon-movie-panel" onClose={() => setCreating(undefined)}>
         <Suspense fallback={<ContentSkeleton variant="text" label={t('正在准备预览', 'Preparing preview')} />}>
           <CaptionEditor file={creation.file} recognition={creating.draft} solution={solution} scramble={displayScramble} event="3x3"
-            movie={{ start, end, fps, track: creating.track, thumbnails: creation.thumbnails, crop: creation.crop,
+            movie={{ start, end, fps, track: creating.track, thumbnails: creation.thumbnails, crop: creation.crop, transform: creation.transform,
               startMs: Math.round(start * 1000) + observation.solveStartMs, elapsedMs: observation.timeMs }} />
         </Suspense>
       </SettingsDialog>}

@@ -26,7 +26,7 @@ final class ReviewMovieWriter {
     private final AssetManager assets;
     private final ReviewEngine.Preparation preparation;
     private final Executor worker;
-    private final int rotation;
+    private volatile int rotation;
     private MediaMuxer muxer;
     private MediaCodec video, audio;
     private AudioRecord microphone;
@@ -60,7 +60,6 @@ final class ReviewMovieWriter {
         this.assets = assets; this.preparation = preparation; this.worker = worker; this.fits = fits; this.rotation = rotation;
         try {
             muxer = new MediaMuxer(file.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-            muxer.setOrientationHint(rotation);
             MediaFormat format = videoFormat(size, fps);
             String encoder = encoder(new MediaCodecList(MediaCodecList.REGULAR_CODECS), size, fps);
             if (encoder == null) throw new IOException("Video encoder unavailable");
@@ -94,6 +93,12 @@ final class ReviewMovieWriter {
     }
 
     void start() {
+        start(rotation);
+    }
+
+    void start(int rotation) {
+        this.rotation = rotation;
+        muxer.setOrientationHint(rotation);
         if (microphone != null) {
             try { microphone.startRecording(); }
             catch (RuntimeException e) { releaseAudio(); }

@@ -1,8 +1,10 @@
 import type { NativeReviewProcessing, ReviewResult } from '@cuberoot/timer-ui/video/review';
 import { LocalVideoReview } from './LocalVideoReview';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppearancePreferences } from '@cuberoot/shared/appearance';
+import { isVideoReviewSnapshot, VIDEO_SHARE_MAX_BYTES, videoShareId } from '@cuberoot/shared/timer/video-share';
 import { TimerRoomDialog, useTimerConfirm } from '@cuberoot/timer-ui';
+import { browserClipboardTransport } from '@cuberoot/timer-ui/clipboard-feedback';
 
 import { ReviewCubeResult, type RecordingWindow, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
 
@@ -14,22 +16,66 @@ type ReviewProps = {
   onDismissChange(dismiss: (() => boolean) | null): void;
   onDialogVisibilityChange?(visible: boolean): void;
 };
+
+function isValidReviewResult(value: unknown): value is ReviewResult {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Partial<ReviewResult>;
+  if (typeof v.text !== 'string' || !v.text.trim() || v.text.length > 64000) return false;
+  if (typeof v.scramble !== 'string' || v.scramble.length > 16000) return false;
+  if (typeof v.openingMs !== 'number' || !Number.isFinite(v.openingMs)) return false;
+  if (!Array.isArray(v.timeline) || v.timeline.length > 10000 || !v.timeline.every(row =>
+    row && typeof row === 'object' && Number.isSafeInteger(row.offset) && row.offset >= 0 && row.offset <= v.text!.length
+    && typeof row.timestampMs === 'number' && Number.isFinite(row.timestampMs))) return false;
+  if (v.rawScramble !== undefined && (typeof v.rawScramble !== 'string' || v.rawScramble.length > 16000)) return false;
+  if (v.rawMoves !== undefined && (!Array.isArray(v.rawMoves) || v.rawMoves.length > 10000 || !v.rawMoves.every(move =>
+    move && typeof move === 'object' && typeof move.m === 'string' && move.m.length <= 20
+    && typeof move.ts === 'number' && Number.isFinite(move.ts)))) return false;
+  if (v.notation !== undefined) {
+    const notation = v.notation;
+    if (!notation || typeof notation !== 'object') return false;
+    if (!notation.analysis || typeof notation.analysis !== 'object' || typeof notation.analysis.solved !== 'boolean') return false;
+    if (!notation.observation || typeof notation.observation !== 'object'
+      || typeof notation.observation.timeMs !== 'number' || !Number.isFinite(notation.observation.timeMs)) return false;
+  }
+  return true;
+}
+
+function isTrustedShareUrl(text: string, expectedOrigin: string) {
+  try {
+    const parsed = new URL(text);
+    const allowedOrigin = new URL(expectedOrigin).origin;
+    if (parsed.origin !== allowedOrigin) return false;
+    if (!/^\/(?:zh\/|en\/)?timer$/.test(parsed.pathname)) return false;
+    const id = parsed.searchParams.get('video');
+    return typeof id === 'string' && videoShareId(id);
+  } catch {
+    return false;
+  }
+}
+
 export function InstalledTimerVideoReview({processing, ...props}: ReviewProps & { processing?: NativeReviewProcessing }) {
   if (processing) return <LocalVideoReview {...props} processing={processing} />;
   return <EmbeddedReview {...props} />;
 }
-function EmbeddedReview({cubeComparison, language, origin, scramble, appearance, onClose, onDismissChange}: ReviewProps) {
+function EmbeddedReview({cubeComparison, language, origin, scramble, appearance, shareTransport, onSave, onClose, onDismissChange}: ReviewProps) {
   const title = { zh: '视频复盘', en: 'Video review' }[language];
+  const expectedOrigin = useMemo(() => new URL(origin).origin, [origin]);
   const [src] = useState(() => {
     const url = new URL(`/${language}/timer?video=review`, origin);
     const context = new URLSearchParams({ scramble });
     if (cubeComparison) context.set('cubeComparison', '1');
+    if (shareTransport) context.set('shareHost', '1');
     if (appearance) context.set('appearance', JSON.stringify(appearance));
     url.hash = context.toString();
     return url.href;
   });
   const frame = useRef<HTMLIFrameElement>(null);
   const busy = useRef(false);
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
+  const shareTransportRef = useRef(shareTransport);
+  shareTransportRef.current = shareTransport;
+  const savedIds = useRef(new Set<string>());
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [captureWindow, setCaptureWindow] = useState<RecordingWindow>();
@@ -57,15 +103,16 @@ function EmbeddedReview({cubeComparison, language, origin, scramble, appearance,
     return false;
   }, [confirmDialog, language, onClose]);
   const dismiss = useCallback(() => {
-    if (viewfinder && formatOpen) frame.current?.contentWindow?.postMessage({ type: 'cuberoot:video-review:close-format' }, origin);
+    if (viewfinder && formatOpen) frame.current?.contentWindow?.postMessage({ type: 'cuberoot:video-review:close-format' }, expectedOrigin);
     else if (canClose()) onClose();
     return true;
-  }, [canClose, formatOpen, onClose, origin, viewfinder]);
+  }, [canClose, expectedOrigin, formatOpen, onClose, viewfinder]);
   useEffect(() => {
     onDismissChange(dismiss);
     return () => onDismissChange(null);
   }, [dismiss, onDismissChange]);
   useEffect(() => {
+    let active = true;
     const timeout = window.setTimeout(() => setStatus('failed'), 30000);
     const iframe = frame.current;
     const dialog = iframe?.parentElement;
@@ -81,36 +128,123 @@ function EmbeddedReview({cubeComparison, language, origin, scramble, appearance,
       const chromeHeight = dialog.offsetHeight - iframe.offsetHeight;
       iframe.contentWindow?.postMessage({
         type: 'cuberoot:video-review:viewport', height, available: Math.max(0, dialogLimit - chromeHeight),
-      }, origin);
+      }, expectedOrigin);
+    };
+    const replyShare = (target: Window, payload: Record<string, unknown>) => {
+      if (active && frame.current?.contentWindow === target) {
+        target.postMessage({ type: 'cuberoot:video-review:share-response', ...payload }, expectedOrigin);
+      }
     };
     const receive = (event: MessageEvent) => {
-      if (event.source !== frame.current?.contentWindow || event.origin !== origin) return;
-      if (event.data?.type === 'cuberoot:video-review:comparison-window') {
-        const range = event.data.windowRange;
+      const target = frame.current?.contentWindow;
+      if (!target || event.source !== target || event.origin !== expectedOrigin) return;
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'cuberoot:video-review:save') {
+        const { id, start, review } = data as { id?: unknown; start?: unknown; review?: unknown };
+        if (typeof id !== 'string' || !id || id.length > 256) return;
+        if (typeof start !== 'number' || !Number.isFinite(start) || start < 0) return;
+        if (!isValidReviewResult(review)) return;
+        if (savedIds.current.has(id)) return;
+        savedIds.current.add(id);
+        void onSaveRef.current?.(review, id, start)?.catch(() => { savedIds.current.delete(id); });
+        return;
+      }
+      if (data.type === 'cuberoot:video-review:share-reserve') {
+        const { requestId, snapshot } = data as { requestId?: unknown; snapshot?: unknown };
+        if (typeof requestId !== 'string' || !requestId || requestId.length > 128) return;
+        if (!isVideoReviewSnapshot(snapshot)) {
+          replyShare(target, { requestId, status: 400 });
+          return;
+        }
+        const transport = shareTransportRef.current;
+        const token = transport?.token();
+        if (!transport || !token) {
+          replyShare(target, { requestId, status: 401 });
+          return;
+        }
+        void transport.fetcher(transport.apiUrl('/v1/timer/video-shares'), {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify(snapshot),
+        }).then(async response => {
+          if (!response.ok) {
+            replyShare(target, { requestId, status: response.status });
+            return;
+          }
+          const body = await response.json().catch(() => null);
+          const id = body && typeof body.id === 'string' && videoShareId(body.id) ? body.id : undefined;
+          replyShare(target, { requestId, status: id ? response.status : 502, id });
+        }).catch(() => {
+          replyShare(target, { requestId, status: 0 });
+        });
+        return;
+      }
+      if (data.type === 'cuberoot:video-review:share-upload') {
+        const { requestId, id, file } = data as { requestId?: unknown; id?: unknown; file?: unknown };
+        if (typeof requestId !== 'string' || !requestId || requestId.length > 128) return;
+        if (typeof id !== 'string' || !videoShareId(id) || !(file instanceof Blob) || file.size <= 0 || file.size > VIDEO_SHARE_MAX_BYTES) {
+          replyShare(target, { requestId, status: 400 });
+          return;
+        }
+        const transport = shareTransportRef.current;
+        const token = transport?.token();
+        if (!transport || !token) {
+          replyShare(target, { requestId, status: 401 });
+          return;
+        }
+        void transport.fetcher(transport.apiUrl('/v1/timer/video-shares/' + id + '/movie'), {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token },
+          body: file,
+        }).then(response => {
+          replyShare(target, { requestId, status: response.status });
+        }).catch(() => {
+          replyShare(target, { requestId, status: 0 });
+        });
+        return;
+      }
+      if (data.type === 'cuberoot:video-review:share-copy') {
+        const { requestId, text } = data as { requestId?: unknown; text?: unknown };
+        if (typeof requestId !== 'string' || !requestId || requestId.length > 128) return;
+        const transport = shareTransportRef.current;
+        if (typeof text !== 'string' || !isTrustedShareUrl(text, transport?.origin ?? expectedOrigin)) {
+          replyShare(target, { requestId, ok: false });
+          return;
+        }
+        const write = transport?.copy ? () => transport.copy!(text) : () => browserClipboardTransport(text);
+        void write().then(
+          () => replyShare(target, { requestId, ok: true }),
+          () => replyShare(target, { requestId, ok: false }),
+        );
+        return;
+      }
+      if (data.type === 'cuberoot:video-review:comparison-window') {
+        const range = data.windowRange;
         setCaptureWindow(range && Number.isFinite(range.start) && Number.isFinite(range.end) && range.end >= range.start
           ? { start: range.start, end: range.end, inferredScramble: typeof range.inferredScramble === 'string' ? range.inferredScramble : undefined } : undefined);
         return;
       }
-      if (event.data?.type === 'cuberoot:video-review:format' && typeof event.data.open === 'boolean') {
-        setFormatOpen(event.data.open);
+      if (data.type === 'cuberoot:video-review:format' && typeof data.open === 'boolean') {
+        setFormatOpen(data.open);
         return;
       }
-      if (event.data?.type === 'cuberoot:video-review:viewfinder' && typeof event.data.active === 'boolean') {
-        setViewfinder(event.data.active);
+      if (data.type === 'cuberoot:video-review:viewfinder' && typeof data.active === 'boolean') {
+        setViewfinder(data.active);
         return;
       }
-      if (event.data?.type === 'cuberoot:video-review:workspace') {
+      if (data.type === 'cuberoot:video-review:workspace') {
         setWorkspaceOpen(true);
         return;
       }
-      if (event.data?.type === 'cuberoot:video-review:resize' && Number.isFinite(event.data.height)) {
-        setHeight(Math.max(48, Math.min(1600, event.data.height)));
+      if (data.type === 'cuberoot:video-review:resize' && Number.isFinite(data.height)) {
+        setHeight(Math.max(48, Math.min(1600, data.height)));
         return;
       }
-      if (event.data?.type !== 'cuberoot:video-review:ready' || typeof event.data.busy !== 'boolean') return;
+      if (data.type !== 'cuberoot:video-review:ready' || typeof data.busy !== 'boolean') return;
       sendViewport();
       window.clearTimeout(timeout);
-      busy.current = event.data.busy;
+      busy.current = data.busy;
       setStatus('ready');
     };
     window.addEventListener('message', receive);
@@ -120,13 +254,14 @@ function EmbeddedReview({cubeComparison, language, origin, scramble, appearance,
     window.addEventListener('resize', sendViewport);
     window.visualViewport?.addEventListener('resize', sendViewport);
     return () => {
+      active = false;
       window.clearTimeout(timeout);
       observer.disconnect();
       window.removeEventListener('message', receive);
       window.removeEventListener('resize', sendViewport);
       window.visualViewport?.removeEventListener('resize', sendViewport);
     };
-  }, [attempt, origin]);
+  }, [attempt, expectedOrigin]);
   return <TimerRoomDialog overlayClassName={workspaceOpen && !viewfinder ? 'review-workspace-overlay' : undefined} glassOptics="frosted" hideHeader={viewfinder && formatOpen} title={title} language={language} className={`installed-video-review timer-video-glass af-glass-surface${workspaceOpen ? ' is-workspace' : ''}${viewfinder ? ' is-viewfinder' : ''}`} canClose={canClose} onClose={onClose}>
     {status === 'loading' && <p role="status">{{ zh: '正在加载视频复盘…', en: 'Loading video review…' }[language]}</p>}
     {status === 'failed' && <div role="status">
@@ -135,7 +270,7 @@ function EmbeddedReview({cubeComparison, language, origin, scramble, appearance,
         {{ zh: '重试', en: 'Retry' }[language]}
       </button>
     </div>}
-    <iframe name="cuberoot-timer-video-review" ref={frame} key={attempt} src={src} title={title} style={{ height, visibility: status === 'ready' ? 'visible' : 'hidden' }} allow="camera; fullscreen"
+    <iframe name="cuberoot-timer-video-review" ref={frame} key={attempt} src={src} title={title} style={{ height, visibility: status === 'ready' ? 'visible' : 'hidden' }} allow="camera; fullscreen; clipboard-write"
       onError={() => { setCaptureWindow(undefined); setStatus('failed'); }} />
     {cubeComparison && captureWindow && <ReviewCubeResult comparison={cubeComparison} {...captureWindow} scramble={scramble}
       t={(zh, en) => ({ zh, en })[language]} />}

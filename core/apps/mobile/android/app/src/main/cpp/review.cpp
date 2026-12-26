@@ -133,8 +133,40 @@ Plane plane(JNIEnv *env, jobject buffer, int row, int pixel, int w, int h) {
 }
 struct YuvImage {
     Plane Y, U, V;
-    int width, height, left, top, rotation, colorStandard, colorRange;
+    int width, height, left, top, rotation, userRotation;
+    bool flipH, flipV;
+    int colorStandard, colorRange;
     cv::Rect selection;
+    std::pair<int, int> mapPixel(int x, int yy) const {
+        const bool trackSwap = rotation == 90 || rotation == 270;
+        const int upW = trackSwap ? height : width;
+        const int upH = trackSwap ? width : height;
+        int ux1 = x, uy1 = yy;
+        if (userRotation == 90) {
+            ux1 = yy;
+            uy1 = upH - 1 - x;
+        } else if (userRotation == 180) {
+            ux1 = upW - 1 - x;
+            uy1 = upH - 1 - yy;
+        } else if (userRotation == 270) {
+            ux1 = upW - 1 - yy;
+            uy1 = x;
+        }
+        const int ux = flipH ? (upW - 1 - ux1) : ux1;
+        const int uy = flipV ? (upH - 1 - uy1) : uy1;
+        int sx = ux, sy0 = uy;
+        if (rotation == 90) {
+            sx = uy;
+            sy0 = height - 1 - ux;
+        } else if (rotation == 180) {
+            sx = width - 1 - ux;
+            sy0 = height - 1 - uy;
+        } else if (rotation == 270) {
+            sx = width - 1 - uy;
+            sy0 = ux;
+        }
+        return {sx, sy0};
+    }
     cv::Mat pixels(cv::Rect region) const {
         if (region.empty() || (region & cv::Rect(0, 0, selection.width, selection.height)) != region)
             throw std::runtime_error("Invalid model input region");
@@ -145,22 +177,18 @@ struct YuvImage {
         const double kr = colorStandard == 1 ? .2126 : colorStandard == 6 ? .2627 : .299;
         const double kb = colorStandard == 1 ? .0722 : colorStandard == 6 ? .0593 : .114;
         const double sy = full ? 1. : 255. / 219., sc = full ? 1. : 255. / 224.;
+        const auto [tx, ty] = mapPixel(0, 0);
+        const auto [px, py] = mapPixel(1, 0);
+        const auto [qx, qy] = mapPixel(0, 1);
+        const int a00 = px - tx, a10 = py - ty;
+        const int a01 = qx - tx, a11 = qy - ty;
         for (int j = 0; j < region.height; j++) {
             auto *dest = rgb.ptr<cv::Vec3b>(j);
+            const int yy = region.y + j;
             for (int i = 0; i < region.width; i++) {
-                int x = region.x + i, yy = region.y + j, sx = x, sy0 = yy;
-                if (rotation == 90) {
-                    sx = yy;
-                    sy0 = height - 1 - x;
-                } else if (rotation == 180) {
-                    sx = width - 1 - x;
-                    sy0 = height - 1 - yy;
-                } else if (rotation == 270) {
-                    sx = width - 1 - yy;
-                    sy0 = x;
-                }
-                sx += left;
-                sy0 += top;
+                const int x = region.x + i;
+                const int sx = tx + a00 * x + a01 * yy + left;
+                const int sy0 = ty + a10 * x + a11 * yy + top;
                 double l = (Y.data[sy0 * Y.row + sx * Y.pixel] - (full ? 0 : 16)) * sy;
                 double cb = (U.data[(sy0 / 2) * U.row + (sx / 2) * U.pixel] - 128) * sc;
                 double cr = (V.data[(sy0 / 2) * V.row + (sx / 2) * V.pixel] - 128) * sc;
@@ -497,7 +525,8 @@ extern "C" JNIEXPORT jlong JNICALL JNI_REVIEW(create)(JNIEnv *env, jclass, jobje
 extern "C" JNIEXPORT jboolean JNICALL JNI_REVIEW(frame)(JNIEnv *env, jclass, jlong handle, jobject y, int yr,
                                                         int yp, jobject u, int ur, int up, jobject v, int vr,
                                                         int vp, int width, int height, int left, int top,
-                                                        int rotation, int colorStandard, int colorRange, int cx,
+                                                        int rotation, int userRotation, jboolean flipH, jboolean flipV,
+                                                        int colorStandard, int colorRange, int cx,
                                                         int cy, int cw, int ch, int tick) {
     try {
         auto &e = *reinterpret_cast<Engine *>(handle);
@@ -509,18 +538,20 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_REVIEW(frame)(JNIEnv *env, jclass, jlo
                 return review_frame(e.pipeline, input);
             }
         }
-        bool swap = rotation == 90 || rotation == 270;
         if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270)
             throw std::runtime_error("Invalid video rotation");
+        if (userRotation != 0 && userRotation != 90 && userRotation != 180 && userRotation != 270)
+            throw std::runtime_error("Invalid video transform");
+        bool swap = ((rotation + userRotation) % 180) != 0;
         if (cx < 0 || cy < 0 || cw <= 0 || ch <= 0 || left < 0 || top < 0 ||
             int64_t(cx) + cw > (swap ? height : width) || int64_t(cy) + ch > (swap ? width : height))
             throw std::runtime_error("Invalid video crop");
         auto Y = plane(env, y, yr, yp, left + width, top + height);
         auto U = plane(env, u, ur, up, (left + width + 1) / 2, (top + height + 1) / 2);
         auto V = plane(env, v, vr, vp, (left + width + 1) / 2, (top + height + 1) / 2);
-        // Convert only the selected upright region. MediaCodec's flexible 420
+        // Convert only the selected oriented region. MediaCodec's flexible 420
         // planes may be planar or interleaved and can have independent strides.
-        YuvImage image{Y, U, V, width, height, left, top, rotation, colorStandard, colorRange, {cx, cy, cw, ch}};
+        YuvImage image{Y, U, V, width, height, left, top, rotation, userRotation, static_cast<bool>(flipH), static_cast<bool>(flipV), colorStandard, colorRange, {cx, cy, cw, ch}};
         if (!e.detectors) {
             auto started = Clock::now();
             e.detectors = std::make_unique<Detectors>(e.assets, e.modelDirectory);

@@ -11,7 +11,97 @@ export interface VideoImageTransform {
   flipV: boolean;
 }
 
+export interface NormalizedRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export const INITIAL_VIDEO_TRANSFORM: VideoImageTransform = { rotation: 0, flipH: false, flipV: false };
+
+export function isIdentityVideoTransform(transform?: VideoImageTransform | null): boolean {
+  return !transform || (transform.rotation === 0 && !transform.flipH && !transform.flipV);
+}
+
+export function transformVideoDimensions(width: number, height: number, transform?: VideoImageTransform | null) {
+  return transform && transform.rotation % 180 !== 0 ? { width: height, height: width } : { width, height };
+}
+
+/** Map a normalized point [0, 1]^2 from untransformed source space to transformed display space. */
+export function transformVideoPoint(x: number, y: number, transform?: VideoImageTransform | null): [number, number] {
+  if (isIdentityVideoTransform(transform)) return [x, y];
+  const { rotation, flipH, flipV } = transform!;
+  const fx = flipH ? 1 - x : x;
+  const fy = flipV ? 1 - y : y;
+  switch (rotation) {
+    case 90: return [1 - fy, fx];
+    case 180: return [1 - fx, 1 - fy];
+    case 270: return [fy, 1 - fx];
+    default: return [fx, fy];
+  }
+}
+
+/** Map a normalized point [0, 1]^2 from transformed display space back to untransformed source space. */
+export function untransformVideoPoint(x: number, y: number, transform?: VideoImageTransform | null): [number, number] {
+  if (isIdentityVideoTransform(transform)) return [x, y];
+  const { rotation, flipH, flipV } = transform!;
+  let fx: number, fy: number;
+  switch (rotation) {
+    case 90: fx = y; fy = 1 - x; break;
+    case 180: fx = 1 - x; fy = 1 - y; break;
+    case 270: fx = 1 - y; fy = x; break;
+    default: fx = x; fy = y; break;
+  }
+  return [flipH ? 1 - fx : fx, flipV ? 1 - fy : fy];
+}
+
+/** Map a normalized crop box drawn on the transformed preview back to untransformed source coordinates. */
+export function mapTransformedCropToSource(
+  bounds: { left: number; top: number; right: number; bottom: number },
+  transform?: VideoImageTransform | null,
+): NormalizedRect {
+  const [x1, y1] = untransformVideoPoint(bounds.left, bounds.top, transform);
+  const [x2, y2] = untransformVideoPoint(bounds.right, bounds.bottom, transform);
+  const left = Math.max(0, Math.min(x1, x2));
+  const right = Math.min(1, Math.max(x1, x2));
+  const top = Math.max(0, Math.min(y1, y2));
+  const bottom = Math.min(1, Math.max(y1, y2));
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** Map a normalized source crop box into transformed display coordinates. */
+export function mapSourceCropToTransformed(
+  crop: NormalizedRect,
+  transform?: VideoImageTransform | null,
+): NormalizedRect {
+  const [x1, y1] = transformVideoPoint(crop.x, crop.y, transform);
+  const [x2, y2] = transformVideoPoint(crop.x + crop.width, crop.y + crop.height, transform);
+  const left = Math.max(0, Math.min(x1, x2));
+  const right = Math.min(1, Math.max(x1, x2));
+  const top = Math.max(0, Math.min(y1, y2));
+  const bottom = Math.min(1, Math.max(y1, y2));
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** Inverse-transform wireframe polygons from transformed space back to untransformed source coordinates. */
+export function untransformWireframePolygons(
+  polygons: [number, number][][],
+  width: number,
+  height: number,
+  transform?: VideoImageTransform | null,
+): { polygons: [number, number][][]; width: number; height: number } {
+  if (isIdentityVideoTransform(transform) || !(width > 0 && height > 0)) return { polygons, width, height };
+  const source = transformVideoDimensions(width, height, transform);
+  return {
+    width: source.width,
+    height: source.height,
+    polygons: polygons.map(face => face.map(([x, y]) => {
+      const [u, v] = untransformVideoPoint(x / width, y / height, transform);
+      return [u * source.width, v * source.height];
+    })),
+  };
+}
 
 export function videoImageTransformCss({ rotation, flipH, flipV }: VideoImageTransform) {
   return [rotation && `rotate(${rotation}deg)`, flipH && 'scaleX(-1)', flipV && 'scaleY(-1)'].filter(Boolean).join(' ');

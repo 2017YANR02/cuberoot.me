@@ -1,6 +1,14 @@
 'use client';
 
 import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
+import {
+  INITIAL_VIDEO_TRANSFORM,
+  isIdentityVideoTransform,
+  mapSourceCropToTransformed,
+  mapTransformedCropToSource,
+  transformVideoDimensions,
+  type VideoImageTransform,
+} from '@cuberoot/timer-ui/video/image-tools';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { initialMovieLabels, MovieControls, MovieHandles } from './MovieControls';
 import { movieLayout, type MovieTrack } from '@/lib/video-tools/movie-layout';
@@ -46,7 +54,7 @@ function bindOverlayZoom(handle: HTMLButtonElement | null, resize: (step: number
 }
 
 export default function ReconCaptionEditor({ file, review, solution, recognition, scramble, event, onApply, onUse, movie }: {
-  movie?: { track: MovieTrack; start: number; end: number; startMs: number; elapsedMs: number; fps: number; thumbnails?: string[]; crop?: SourceCrop };
+  movie?: { track: MovieTrack; start: number; end: number; startMs: number; elapsedMs: number; fps: number; thumbnails?: string[]; crop?: SourceCrop; transform?: VideoImageTransform };
   review?: VideoReviewSurface;
   file: File; solution: string; recognition?: VerifiedVideoDraft; scramble: string; event?: string; onApply?: () => void; onUse?: (file: File) => void;
 }) {
@@ -70,7 +78,11 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const paintHands = handStatus === 'ready' ? workspace?.drawExportHands : undefined;
   const cubeEngine = review?.cubeEngine ?? 'three';
   const solidFoundation = cubeEngine === 'cubing' && !!review?.solidFoundation;
-  const source = review ? { width: review.view.videoSize?.width ?? 0, height: review.view.videoSize?.height ?? 0, duration: review.view.duration } : videoSource;
+  const activeTransform = review?.view.sourceTransform ?? movie?.transform ?? INITIAL_VIDEO_TRANSFORM;
+  const hasTransform = !isIdentityVideoTransform(activeTransform);
+  const rawSource = review ? { width: review.view.videoSize?.width ?? 0, height: review.view.videoSize?.height ?? 0, duration: review.view.duration } : videoSource;
+  const transformedDims = transformVideoDimensions(rawSource.width, rawSource.height, activeTransform);
+  const source = { width: transformedDims.width, height: transformedDims.height, duration: rawSource.duration };
   const { duration } = source;
   const [framing, setFraming] = useState<{ file: File; crop?: PixelCrop }>();
   const [trimBars, setTrimBars] = useState(true);
@@ -96,9 +108,11 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const [boxes, setBoxes] = useState<ReturnType<typeof paintMovieLabels>>([]);
   const [subtitles, setSubtitles] = useState(true);
   const manualCrop = review?.view.sourceCrop ?? movie?.crop;
-  const crop = useMemo(() => movieSelection ? movieSelection.crop : manualCrop && source.width && source.height
-    ? cropPixels(manualCrop, source.width, source.height) : trimBars ? detectedCrop : undefined,
-  [movieSelection, manualCrop, source.width, source.height, trimBars, detectedCrop]);
+  const transformedManualCrop = useMemo(() => manualCrop ? mapSourceCropToTransformed(manualCrop, activeTransform) : undefined,
+    [manualCrop, activeTransform]);
+  const crop = useMemo(() => movieSelection ? movieSelection.crop : transformedManualCrop && source.width && source.height
+    ? cropPixels(transformedManualCrop, source.width, source.height) : trimBars ? detectedCrop : undefined,
+  [movieSelection, transformedManualCrop, source.width, source.height, trimBars, detectedCrop]);
   useEffect(() => {
     if (!workspace || framing?.file !== file || !source.width || !source.height) return;
     // A manually cropped source has already been cropped by the frame presenter.
@@ -111,18 +125,29 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
   const bothAxes = !!crop && crop.width < source.width && crop.height < source.height;
-  const paintVideo = !workspace && bothAxes && !CSS.supports('object-view-box', 'inset(1%)');
+  const paintVideo = !workspace && (hasTransform || (bothAxes && !CSS.supports('object-view-box', 'inset(1%)')));
   const inset = crop && `inset(${100 * crop.y / source.height}% ${100 * (1 - (crop.x + crop.width) / source.width)}% ${100 * (1 - (crop.y + crop.height) / source.height)}% ${100 * crop.x / source.width}%)`;
   useEffect(() => {
-    if (!(source.width && source.height && duration > 0 && Number.isFinite(duration))) return;
+    if (!(rawSource.width && rawSource.height && duration > 0 && Number.isFinite(duration))) return;
     const controller = new AbortController();
     void import('@/lib/video-tools/caption-crop').then(({ detectCaptionCrop }) =>
-      detectCaptionCrop(file, source.width, source.height, duration, controller.signal)
+      detectCaptionCrop(file, rawSource.width, rawSource.height, duration, controller.signal)
     ).catch(() => undefined).then(result => {
-      if (!controller.signal.aborted) setFraming({ file, crop: result });
+      if (controller.signal.aborted) return;
+      let mapped = result;
+      if (result && hasTransform) {
+        const normalized = mapSourceCropToTransformed({
+          x: result.x / rawSource.width,
+          y: result.y / rawSource.height,
+          width: result.width / rawSource.width,
+          height: result.height / rawSource.height,
+        }, activeTransform);
+        mapped = cropPixels(normalized, source.width, source.height);
+      }
+      setFraming({ file, crop: mapped });
     });
     return () => controller.abort();
-  }, [file, duration, source.width, source.height]);
+  }, [file, duration, rawSource.width, rawSource.height, source.width, source.height, hasTransform, activeTransform]);
   const cubeGrip = useRef<{ x: number; y: number; startX: number; startY: number } | null>(null);
   const cubeDragged = useRef(false);
   const cubeHandle = useRef<HTMLButtonElement>(null);
@@ -287,7 +312,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     setOutput(undefined);
     setProgress(undefined);
     return () => { task.current?.abort(); };
-  }, [file, style, prepared, cube, useCube, crop, solidFoundation, paintWireframe, paintHands, labels, subtitles, movieSelection]);
+  }, [file, style, prepared, cube, useCube, crop, solidFoundation, paintWireframe, paintHands, labels, subtitles, movieSelection, activeTransform]);
   const paint = useCallback((time: number) => {
     const layer = canvas.current, player = video.current;
     const ctx = layer?.getContext('2d');
@@ -295,8 +320,33 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     if (layer.width !== media.width) layer.width = media.width;
     if (layer.height !== media.height) layer.height = media.height;
     ctx.clearRect(0, 0, layer.width, layer.height);
-    if (paintVideo && crop && player && player.readyState >= 2) {
-      ctx.drawImage(player, crop.x, crop.y, crop.width, crop.height, 0, 0, layer.width, layer.height);
+    if (paintVideo && player && player.readyState >= 2) {
+      if (hasTransform) {
+        const rawW = player.videoWidth || rawSource.width;
+        const rawH = player.videoHeight || rawSource.height;
+        let sx = 0, sy = 0, sw = rawW, sh = rawH;
+        if (crop && source.width && source.height) {
+          const mapped = mapTransformedCropToSource({
+            left: crop.x / source.width, top: crop.y / source.height,
+            right: (crop.x + crop.width) / source.width, bottom: (crop.y + crop.height) / source.height,
+          }, activeTransform);
+          sx = Math.max(0, Math.min(rawW - 1, Math.round(mapped.x * rawW)));
+          sy = Math.max(0, Math.min(rawH - 1, Math.round(mapped.y * rawH)));
+          sw = Math.max(1, Math.min(rawW - sx, Math.round(mapped.width * rawW)));
+          sh = Math.max(1, Math.min(rawH - sy, Math.round(mapped.height * rawH)));
+        }
+        const quarter = activeTransform.rotation % 180 !== 0;
+        const drawW = quarter ? layer.height : layer.width;
+        const drawH = quarter ? layer.width : layer.height;
+        ctx.save();
+        ctx.translate(layer.width / 2, layer.height / 2);
+        if (activeTransform.rotation) ctx.rotate(activeTransform.rotation * Math.PI / 180);
+        if (activeTransform.flipH || activeTransform.flipV) ctx.scale(activeTransform.flipH ? -1 : 1, activeTransform.flipV ? -1 : 1);
+        ctx.drawImage(player, sx, sy, sw, sh, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+      } else if (crop) {
+        ctx.drawImage(player, crop.x, crop.y, crop.width, crop.height, 0, 0, layer.width, layer.height);
+      }
     }
     if (!workspace) {
       cube?.setSolidFoundation?.(solidFoundation);
@@ -310,7 +360,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     }
     setCaptionRect(previous => previous && rect && previous.x === rect.x && previous.y === rect.y
       && previous.width === rect.width && previous.height === rect.height ? previous : rect);
-  }, [media.width, media.height, paintVideo, crop, prepared, cube, style, solidFoundation, workspace, movie, labels, subtitles]);
+  }, [media.width, media.height, paintVideo, hasTransform, activeTransform, rawSource.width, rawSource.height, source.width, source.height, crop, prepared, cube, style, solidFoundation, workspace, movie, labels, subtitles]);
   const paintReviewCube = useCallback((time: number) => {
     const layer = cubeCanvas.current;
     const ctx = layer?.getContext('2d');
@@ -459,16 +509,23 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     const controller = new AbortController();
     task.current = controller; setProgress(0); setError('');
     try {
-      const { renderReconVideo } = await import('@/lib/video-tools/export');
       controller.signal.throwIfAborted();
       cube?.setSolidFoundation?.(solidFoundation);
       const overlays = selection?.captions !== false;
-      const result = await renderReconVideo(file, overlays && subtitles ? prepared : [], style, percent => {
-        if (!controller.signal.aborted) setProgress(Math.min(percent, 99));
-      }, controller.signal, overlays ? cube : undefined, selection ? selection.crop : crop, selection?.range, paintHands ? (ctx, time, exportCrop) => {
+      const paintOverlay = paintHands ? (ctx: CanvasRenderingContext2D, time: number, exportCrop?: PixelCrop) => {
         paintWireframe?.(ctx, time, exportCrop);
         paintHands(ctx, time, exportCrop);
-      } : paintWireframe, movie ? labels : undefined);
+      } : paintWireframe;
+      const selectedCrop = selection ? selection.crop : crop;
+      const result = hasTransform
+        ? await (await import('@/lib/video-recon/export-transformed')).renderTransformedReconVideo(
+            file, activeTransform, overlays && subtitles ? prepared : [], style, percent => {
+              if (!controller.signal.aborted) setProgress(Math.min(percent, 99));
+            }, controller.signal, overlays ? cube : undefined, selectedCrop, selection?.range, paintOverlay, movie ? labels : undefined)
+        : await (await import('@/lib/video-tools/export')).renderReconVideo(
+            file, overlays && subtitles ? prepared : [], style, percent => {
+              if (!controller.signal.aborted) setProgress(Math.min(percent, 99));
+            }, controller.signal, overlays ? cube : undefined, selectedCrop, selection?.range, paintOverlay, movie ? labels : undefined);
       if (controller.signal.aborted) return;
       if (matchesPreview) setOutput(result);
       setProgress(100);
@@ -654,7 +711,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     </small>}
     {output && <small role="status">{t('视频已生成', 'Video ready')}</small>}
     {customExport === file && <ReconExportEditor editing file={file} duration={duration} initial={{ range: solveRange, crop }}
-      fps={movie.fps} thumbnails={movie.thumbnails} onClose={() => setCustomExport(undefined)}
+      transform={activeTransform} fps={movie.fps} thumbnails={movie.thumbnails} onClose={() => setCustomExport(undefined)}
       onExport={next => { setCustomExport(undefined); setSelection(next); if (video.current) video.current.currentTime = next.range.start; }} />}
     {duration > 0 && !valid && <p role="alert">{t('分段时间超出视频范围，请返回复盘核对。', 'Check the stage times against the source video.')}</p>}
     {error && <p role="alert">{error}</p>}
@@ -690,7 +747,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       <button type="button" className="btn-secondary" onClick={downloadAss}
         disabled={!valid || framing?.file !== file || !media.width || !media.height || busy}>{t('下载 ASS 字幕', 'Download ASS subtitles')}</button>
       {customExport === file && <ReconExportEditor file={file} duration={duration} initial={{ range: solveRange, crop }}
-        fps={review?.view.sourceFps || 30} thumbnails={review?.view.thumbnails} onClose={() => setCustomExport(undefined)}
+        transform={activeTransform} fps={review?.view.sourceFps || 30} thumbnails={review?.view.thumbnails} onClose={() => setCustomExport(undefined)}
         onExport={selection => { setCustomExport(undefined); void render(false, selection); }} />}
     </div>
     {!review && !recognized && duration > 0 && <button type="button" className="submit-reuse-btn" disabled={busy}
@@ -745,8 +802,9 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
             } : undefined}>
               <video ref={video} {...inlineReviewVideoProps} controls={!paintVideo && !movie} playsInline preload="auto"
                 style={source.width ? { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: crop ? 'cover' : 'contain',
-                  ...(bothAxes && inset ? { objectViewBox: inset } : {}),
-                  objectPosition: crop ? `${100 * crop.x / (source.width - crop.width || 1)}% ${100 * crop.y / (source.height - crop.height || 1)}%` : undefined,
+                  ...(paintVideo ? { visibility: 'hidden' } : {}),
+                  ...(bothAxes && inset && !hasTransform ? { objectViewBox: inset } : {}),
+                  objectPosition: crop && !hasTransform ? `${100 * crop.x / (source.width - crop.width || 1)}% ${100 * crop.y / (source.height - crop.height || 1)}%` : undefined,
                 } : undefined}
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
                 onLoadedMetadata={({ currentTarget: v }) => {

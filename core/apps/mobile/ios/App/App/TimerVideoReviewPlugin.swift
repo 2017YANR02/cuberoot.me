@@ -27,8 +27,24 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
     private var downloadTask: Task<Void, Never>?
     private var modelsReady = false
     private var pickerCall: CAPPluginCall?
+    private let pickerLock = NSLock()
+    private var activePickerCallId: String?
     private weak var picker: UIViewController?
     private let work = DispatchQueue(label: "me.cuberoot.review.generate", qos: .userInitiated)
+
+    private func setPickerCall(_ call: CAPPluginCall?) {
+        pickerCall = call
+        pickerLock.lock()
+        activePickerCallId = call?.callbackId
+        pickerLock.unlock()
+    }
+
+    private func isActivePickerCall(_ call: CAPPluginCall) -> Bool {
+        pickerLock.lock()
+        let active = activePickerCallId == call.callbackId
+        pickerLock.unlock()
+        return active
+    }
 
     @objc func pick(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
@@ -38,14 +54,14 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                 self.openPicker(call, parent)
                 return
             }
-            self.pickerCall = call
+            self.setPickerCall(call)
             self.work.async {
                 let missing = ReviewWeights.missing()
                 DispatchQueue.main.async {
                     guard self.pickerCall === call else { return }
                     if missing.isEmpty {
                         self.modelsReady = true
-                        self.pickerCall = nil
+                        self.setPickerCall(nil)
                         self.openPicker(call, parent)
                     } else {
                         self.promptDownload(call, parent, missing, retry: false)
@@ -104,7 +120,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                     self.picker = nil
                     if pending.isEmpty {
                         self.modelsReady = true
-                        self.pickerCall = nil
+                        self.setPickerCall(nil)
                         self.openPicker(call, parent)
                     } else {
                         self.promptDownload(call, parent, pending, retry: true)
@@ -119,11 +135,11 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         let controller: UIViewController
         if call.getString("source") == "camera" {
             if let selection = self.cameraSelection(ReviewCamera.cameras(front: false), call) {
-                self.pickerCall = call
+                self.setPickerCall(call)
                 Task { @MainActor in
                     let permitted = await AVCaptureDevice.requestAccess(for: .video)
                     guard self.pickerCall === call else { return }
-                    guard permitted else { self.pickerCall = nil; call.reject("Camera unavailable"); return }
+                    guard permitted else { self.setPickerCall(nil); call.reject("Camera unavailable"); return }
                     let audio = await AVCaptureDevice.requestAccess(for: .audio)
                     guard self.pickerCall === call else { return }
                     self.record(call, parent, selection.active.device, selection, audio)
@@ -148,7 +164,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             controller = library
             self.pickerEngine = self.prepareEngine()
         }
-        self.pickerCall = call
+        self.setPickerCall(call)
         self.picker = controller
         parent.present(controller, animated: true)
         controller.presentationController?.delegate = self
@@ -232,19 +248,44 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             let recordingStartedAt = camera?.recordingStartedAt
             let anchor = stopAnchor
             let recordingRate = camera?.rate ?? selection.active.rate
-            camera?.dismiss(animated: true) {
-                if error is CancellationError, self.pickerCall === call {
-                    self.pickerCall = nil
-                    self.picker = nil
-                    call.resolve(["cancelled": !library, "openLibrary": library, "useScramble": useScramble])
+            let dismissed = DispatchGroup()
+            if let camera, camera.presentingViewController != nil {
+                dismissed.enter()
+                camera.dismiss(animated: true) {
+                    dismissed.leave()
                 }
+            }
+            if error is CancellationError {
+                self.work.async {
+                    _ = engine?.finishCapture(rate: recordingRate)
+                    try? FileManager.default.removeItem(at: file)
+                }
+                dismissed.notify(queue: .main) {
+                    guard self.pickerCall === call else { return }
+                    self.setPickerCall(nil)
+                    self.picker = nil
+                    call.resolve(["cancelled": !library, "openLibrary": library, "useScramble": useScramble, "recordingRate": recordingRate])
+                }
+                return
+            }
+            if let error {
+                self.work.async {
+                    _ = engine?.finishCapture(rate: recordingRate)
+                    try? FileManager.default.removeItem(at: file)
+                }
+                dismissed.notify(queue: .main) {
+                    guard self.pickerCall === call else { return }
+                    self.setPickerCall(nil)
+                    self.picker = nil
+                    self.pickerEngine = nil
+                    call.reject(error.localizedDescription)
+                }
+                return
             }
             self.work.async {
                 let capture = engine?.finishCapture(rate: recordingRate)
                 defer { try? FileManager.default.removeItem(at: file) }
-                if !(error is CancellationError) {
-                    self.keepCopy(error == nil ? file : nil, error, call: call, capture: capture, useScramble: useScramble, recordingStartedAt: recordingStartedAt, stopAnchor: anchor)
-                }
+                self.keepCopy(file, nil, call: call, capture: capture, useScramble: useScramble, recordingStartedAt: recordingStartedAt, stopAnchor: anchor, recordingRate: recordingRate, afterDismiss: dismissed)
             }
         }
         // Keep the timer and its native navigation in the hierarchy throughout the transition.
@@ -269,7 +310,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         downloadTask?.cancel()
         downloadTask = nil
         let call = pickerCall
-        pickerCall = nil
+        setPickerCall(nil)
         pickerEngine = nil
         (picker as? ReviewCaptureController)?.cancelCapture()
         let current = picker
@@ -282,27 +323,43 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { dismissPicker() }
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         guard let provider = results.first?.itemProvider, let call = pickerCall else { dismissPicker(); return }
-        picker.dismiss(animated: true)
+        if let session = call.getString("session") {
+            notifyListeners("importState", data: ["session": session, "importing": true])
+        }
+        let dismissed = DispatchGroup()
+        dismissed.enter()
+        picker.dismiss(animated: true) { dismissed.leave() }
         provider.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { url, error in
-            self.keepCopy(url, error, call: call)
+            self.keepCopy(url, error, call: call, afterDismiss: dismissed)
         }
     }
     func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
         guard let call = pickerCall else { return }
         let file = info[.mediaURL] as? URL
         guard let file else { dismissPicker(); return }
+        if let session = call.getString("session") {
+            notifyListeners("importState", data: ["session": session, "importing": true])
+        }
         ReviewCamera.saveRecording(file, from: picker) {
-            self.work.async { self.keepCopy(file, nil, call: call) }
-            picker.dismiss(animated: true)
+            let dismissed = DispatchGroup()
+            dismissed.enter()
+            picker.dismiss(animated: true) { dismissed.leave() }
+            self.work.async { self.keepCopy(file, nil, call: call, afterDismiss: dismissed) }
         }
     }
 
     // A Photos provider URL is valid only during its callback. Copy it directly to disk.
-    private func keepCopy(_ source: URL?, _ error: Error?, call: CAPPluginCall, capture: CapturedReviewFits? = nil, useScramble: Bool? = nil, recordingStartedAt: Double? = nil, stopAnchor: CGPoint? = nil) {
+    private func keepCopy(_ source: URL?, _ error: Error?, call: CAPPluginCall, capture: CapturedReviewFits? = nil, useScramble: Bool? = nil, recordingStartedAt: Double? = nil, stopAnchor: CGPoint? = nil, recordingRate: Int? = nil, afterDismiss: DispatchGroup? = nil) {
+        let onMain: (@escaping () -> Void) -> Void = { block in
+            if let afterDismiss { afterDismiss.notify(queue: .main, execute: block) }
+            else { DispatchQueue.main.async(execute: block) }
+        }
+        guard isActivePickerCall(call) else { return }
         let id = UUID().uuidString
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(id).appendingPathExtension(source?.pathExtension ?? "mov")
         do {
             guard let source, let session = call.getString("session") else { throw error ?? CocoaError(.fileReadUnknown) }
+            guard isActivePickerCall(call) else { return }
             try FileManager.default.copyItem(at: source, to: file)
             let asset = AVURLAsset(url: file)
             let duration = asset.duration.seconds
@@ -319,9 +376,9 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                 generator.requestedTimeToleranceAfter = CMTime(seconds: 1 / clip.fps, preferredTimescale: 60000)
                 poster = Self.frameImage(generator, at: track.timeRange.start)
             } else { poster = nil }
-            DispatchQueue.main.async {
+            onMain {
                 guard self.pickerCall === call else { try? FileManager.default.removeItem(at: file); return }
-                self.pickerCall = nil
+                self.setPickerCall(nil)
                 defer { self.pickerEngine = nil }
                 self.picker = nil
                 guard let preview = self.bridge?.portablePath(fromLocalURL: file) else {
@@ -335,14 +392,18 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                 var movie: [String: Any] = ["useScramble": useScramble ?? call.getBool("useScramble") ?? false, "id": id, "url": preview.absoluteString, "duration": duration, "fps": clip.fps, "width": abs(size.width), "height": abs(size.height)]
                 if let poster { movie["poster"] = poster }
                 if let stopAnchor { movie["stopAnchor"] = ["x": stopAnchor.x, "y": stopAnchor.y] }
+                if let recordingRate {
+                    movie["recordingRate"] = recordingRate
+                    movie["recordingHeight"] = Int(min(abs(size.width), abs(size.height)).rounded())
+                }
                 movie["recordingStartedAt"] = recordingStartedAt
                 call.resolve(movie)
             }
         } catch {
             try? FileManager.default.removeItem(at: file)
-            DispatchQueue.main.async {
+            onMain {
                 guard self.pickerCall === call else { return }
-                self.pickerCall = nil; self.picker = nil; self.pickerEngine = nil
+                self.setPickerCall(nil); self.picker = nil; self.pickerEngine = nil
                 call.reject(error.localizedDescription)
             }
         }
@@ -411,6 +472,18 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                 }
                 region = CGRect(x: x, y: y, width: w, height: h)
             }
+            var userTransform = ReviewImageTransform.identity
+            if let transform = call.getObject("transform") {
+                let rotation = (transform["rotation"] as? NSNumber)?.intValue ?? 0
+                guard [0, 90, 180, 270].contains(rotation) else {
+                    call.reject("Invalid transform"); return
+                }
+                userTransform = ReviewImageTransform(
+                    rotation: rotation,
+                    flipH: (transform["flipH"] as? Bool) ?? false,
+                    flipV: (transform["flipV"] as? Bool) ?? false
+                )
+            }
             let job = clip.prepared ?? ReviewEngine()
             self.clips[id]?.prepared = nil
             self.jobs[id] = job
@@ -419,7 +492,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             self.work.async {
                 var presentation = [String: Any]()
                 let result = autoreleasepool { Result { try job.run(url: clip.file, start: start, end: end,
-                    scramble: opening, language: language, region: region, captured: clip.capture, presentation: { presentation = $0 }) { progress in
+                    scramble: opening, language: language, region: region, userTransform: userTransform, captured: clip.capture, presentation: { presentation = $0 }) { progress in
                     DispatchQueue.main.async {
                         if self.jobs[id] === job { self.notifyListeners("progress", data: ["id": id, "value": progress]) }
                     }

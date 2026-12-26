@@ -1,4 +1,13 @@
 import { packWireframe, strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
+import {
+  INITIAL_VIDEO_TRANSFORM,
+  isIdentityVideoTransform,
+  mapSourceCropToTransformed,
+  mapTransformedCropToSource,
+  transformVideoDimensions,
+  untransformWireframePolygons,
+  type VideoImageTransform,
+} from '@cuberoot/timer-ui/video/image-tools';
 import { HandSkeleton, type HandStatus } from './engine/hand-skeleton';
 import { FramePresenter, type OverlayPainter } from "./engine/frame-presenter";
 import { compactDetectionCapture } from "./engine/diagnostic-capture";
@@ -149,6 +158,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     solveEnd: 0,
     uploadedFile: undefined as File | undefined,
     sourceCrop: undefined as SourceCrop | undefined,
+    sourceTransform: { ...INITIAL_VIDEO_TRANSFORM } as VideoImageTransform,
     videoSize: undefined as {width: number; height: number} | undefined,
     cropLocked: false,
     cropLoading: false,
@@ -712,7 +722,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     turningStartFrame:moveSearch ? moveSearch.config.turning_start_frame : state.openingHoldSeconds>0 ? Math.floor((searchOriginTimestamp+state.openingHoldSeconds)*clockFps()) : null,
     originSeconds:moveSearch?.config.source_origin_seconds??searchOriginTimestamp,
     endSeconds:state.sourceKind==="video"?(moveSearch?.config.source_end_seconds??state.solveEnd):undefined});
-  const currentCacheKey = (fitPose = needsPose()) => videoResultKey(size, backend, settings(), fitPose, poseFittingOptions());
+  const currentCacheKey = (fitPose = needsPose()) => videoResultKey(size, backend, settings(), fitPose, poseFittingOptions(), state.sourceTransform);
   function findSavedResult(timestamp: number, tolerance = 0.00001) {
     return videoResults.get(currentCacheKey(), timestamp, tolerance) ??
       (!needsPose() ? videoResults.get(currentCacheKey(true), timestamp, tolerance) : undefined);
@@ -830,6 +840,45 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     state.cropPreview = undefined;
     state.cropLoading = false;
   }
+  function activeTransform(): VideoImageTransform | undefined {
+    return state.sourceKind === 'camera' || isIdentityVideoTransform(state.sourceTransform) ? undefined : state.sourceTransform;
+  }
+  function transformToBitmap(source: HTMLImageElement | ImageBitmap | OffscreenCanvas, crop: PixelCrop | undefined, transform: VideoImageTransform) {
+    const srcW = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
+    const srcH = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+    const sx = crop?.x ?? 0, sy = crop?.y ?? 0;
+    const sw = crop?.width ?? srcW, sh = crop?.height ?? srcH;
+    const quarter = transform.rotation % 180 !== 0;
+    const width = quarter ? sh : sw, height = quarter ? sw : sh;
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext('2d')!;
+    ctx.translate(width / 2, height / 2);
+    if (transform.rotation) ctx.rotate(transform.rotation * Math.PI / 180);
+    if (transform.flipH || transform.flipV) ctx.scale(transform.flipH ? -1 : 1, transform.flipV ? -1 : 1);
+    ctx.drawImage(source, sx, sy, sw, sh, -sw / 2, -sh / 2, sw, sh);
+    return canvas.transferToImageBitmap();
+  }
+  function setTransform(next: VideoImageTransform) {
+    if (disposed || state.cropLocked) return;
+    if (state.sourceTransform.rotation === next.rotation && state.sourceTransform.flipH === next.flipH && state.sourceTransform.flipV === next.flipV) return;
+    state.sourceTransform = { rotation: next.rotation, flipH: next.flipH, flipV: next.flipV };
+    videoResults.clear();
+    decodedRange = undefined;
+    state.result = undefined;
+    checkedVideoBars = false;
+    presenter.previewCrop = undefined;
+    if (state.cropPreview) {
+      closeCrop();
+      void editCrop();
+      return;
+    }
+    if (state.sourceKind === 'image' && still) {
+      presenter.presentFrame(stage, presenter.captureFrame(still, inputCrop(still), activeTransform()));
+      void inferFrame();
+    } else if (state.sourceKind === 'video' && state.trimming) {
+      void previewTrim(state.position);
+    }
+  }
   async function editCrop() {
     if (!state.uploadedFile || state.cropLocked || state.cropLoading || state.cropPreview || (state.sourceKind === 'video' && !state.trimming)) return;
     const token = generation;
@@ -844,14 +893,29 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       const source = kind === 'image' ? still : (frame = await fileSource?.preview(state.position))?.bitmap;
       if (token !== generation || request !== cropRequest || disposed) return;
       if (!source) throw new Error('A source frame could not be loaded for cropping.');
-      const width = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
-      const height = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
-      const scale = Math.min(1, 1280 / Math.max(width, height));
-      const canvas = new OffscreenCanvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
-      canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height);
+      const srcWidth = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
+      const srcHeight = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+      const transform = state.sourceTransform;
+      const dims = transformVideoDimensions(srcWidth, srcHeight, transform);
+      const scale = Math.min(1, 1280 / Math.max(dims.width, dims.height));
+      const outW = Math.max(1, Math.round(dims.width * scale));
+      const outH = Math.max(1, Math.round(dims.height * scale));
+      const canvas = new OffscreenCanvas(outW, outH);
+      const ctx = canvas.getContext('2d')!;
+      if (isIdentityVideoTransform(transform)) {
+        ctx.drawImage(source, 0, 0, outW, outH);
+      } else {
+        const quarter = transform.rotation % 180 !== 0;
+        const drawW = quarter ? outH : outW;
+        const drawH = quarter ? outW : outH;
+        ctx.translate(outW / 2, outH / 2);
+        if (transform.rotation) ctx.rotate(transform.rotation * Math.PI / 180);
+        if (transform.flipH || transform.flipV) ctx.scale(transform.flipH ? -1 : 1, transform.flipV ? -1 : 1);
+        ctx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
+      }
       const blob = await canvas.convertToBlob({type: 'image/png'});
       if (token !== generation || request !== cropRequest || disposed) return;
-      state.cropPreview = {url: URL.createObjectURL(blob), width, height, kind};
+      state.cropPreview = {url: URL.createObjectURL(blob), width: dims.width, height: dims.height, kind};
     } catch (cause) {
       if (token === generation && request === cropRequest) state.mediaError = cause instanceof Error ? cause.message : String(cause);
     } finally {frame?.bitmap.close(); if (request === cropRequest) state.cropLoading = false;}
@@ -859,11 +923,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   async function applyCrop(crop: SourceCrop | undefined) {
     if (!state.uploadedFile || state.cropLocked) return;
     const file = state.uploadedFile;
+    const transform = state.sourceTransform;
     const range = state.sourceKind === 'video' ? {start: state.solveStart, end: state.solveEnd, position: state.position} : undefined;
     closeCrop();
     // Reopen as a new input generation: discard tracking, fitting and cached
     // results from the old crop before any new cropped frame can be admitted.
-    await openFile(file, crop, range, true, state.fileSelectedAt);
+    await openFile(file, crop, range, true, state.fileSelectedAt, transform);
   }
   let pendingPreview: { timestamp: number; direction?: -1 | 1 } | undefined;
   let previewing = false;
@@ -884,9 +949,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         if (direction && (frame.timestamp >= state.solveEnd || frame.timestamp < state.solveStart)) return;
         if (!checkedVideoBars && !state.sourceCrop) {
           checkedVideoBars = true;
-          presenter.previewCrop = detectVideoBars(frame.bitmap);
+          const bars = detectVideoBars(frame.bitmap);
+          presenter.previewCrop = bars ? mapSourceCropToTransformed(bars, state.sourceTransform) : undefined;
         }
-        presenter.presentFrame(stage, presenter.captureFrame(frame.bitmap, inputCrop(frame.bitmap)), overlays(frame.timestamp));
+        presenter.presentFrame(stage, presenter.captureFrame(frame.bitmap, inputCrop(frame.bitmap), activeTransform()), overlays(frame.timestamp));
         state.position = frame.timestamp; state.result = undefined;
       } finally { frame.bitmap.close(); }
     } catch (cause) { if (token === generation) state.mediaError = cause instanceof Error ? cause.message : String(cause); }
@@ -940,7 +1006,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     try {
       if (onReviewFile && state.searchEnabled && detectorIdentity && state.solveEnd - state.solveStart <= AUTO_RECON_MAX_SECONDS) {
         pendingReviewSettings = JSON.stringify([poseManifest, detectorIdentity, detectorPreprocessing, poseExecutionProvider, size, backend, settings(),
-          state.solveStart, state.solveEnd, state.sourceCrop, state.initialScramble.trim(), state.openingHoldSeconds,
+          state.solveStart, state.solveEnd, state.sourceCrop, state.sourceTransform, state.initialScramble.trim(), state.openingHoldSeconds,
           state.searchBidirectional, state.searchCleanup, state.searchCleanupTolerance]);
         cachedReview = fileIdentity ? readTimerFileReview(fileIdentity + pendingReviewSettings) : undefined;
         if (cachedReview) {
@@ -1285,7 +1351,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     if (recordingBusy()) clearCameraRecording();
     else releaseMovieInput();
     state.cameraConnecting = false;
-    closeCrop(); state.uploadedFile = undefined; state.sourceCrop = undefined; state.cropLocked = false; state.cropLoading = false;
+    closeCrop(); state.uploadedFile = undefined; state.sourceCrop = undefined; state.sourceTransform = { ...INITIAL_VIDEO_TRANSFORM }; state.cropLocked = false; state.cropLoading = false;
     closeTimerInput('Camera disconnected before the complete solve window was processed');
     state.timerCapturePhase='idle';
     state.captureFps=0;
@@ -1519,11 +1585,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     return opening;
   }
 
-  async function openFile(file?: File, crop?: SourceCrop, range?: {start: number; end: number; position?: number}, thumbnails = true, selectedAt = performance.now()) {
+  async function openFile(file?: File, crop?: SourceCrop, range?: {start: number; end: number; position?: number}, thumbnails = true, selectedAt = performance.now(), transform: VideoImageTransform = INITIAL_VIDEO_TRANSFORM) {
     if (!file || disposed) return;
     stopSource();
     prepareNextReviewInput();
     state.uploadedFile = file; state.sourceCrop = crop;
+    state.sourceTransform = { rotation: transform.rotation, flipH: transform.flipH, flipV: transform.flipV };
     state.fileSelectedAt = selectedAt;
     state.mediaError = "";
     const token = generation;
@@ -1542,7 +1609,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         still = image;
         state.sourceKind = "image";
         state.sourceName = file.name;
-        presenter.presentFrame(stage, presenter.captureFrame(image, inputCrop(image)));
+        presenter.presentFrame(stage, presenter.captureFrame(image, inputCrop(image), activeTransform()));
         startMoveSearch();
         await inferFrame();
       } else if (range || file.type.startsWith("video/") || !file.type || /\.(mp4|webm|mov)$/i.test(file.name)) {
@@ -1600,22 +1667,23 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     completionQueue.enqueue(packet);
   }
 
-  function analysisSnapshot(bitmap: ImageBitmap, crop?: PixelCrop) {
+  function analysisSnapshot(bitmap: ImageBitmap, crop?: PixelCrop, alreadyTransformed = false) {
     // The live camera already presents its original stream. File analysis draws
     // each fitted frame and its wireframe together on the single main canvas.
     if (onReviewFile && state.sourceKind === 'camera' && state.activeTab === 'record')
       return undefined;
-    return presenter.captureFrame(bitmap, crop);
+    return presenter.captureFrame(bitmap, crop, alreadyTransformed ? undefined : activeTransform());
   }
 
-  function dispatch(bitmap: ImageBitmap, timestamp: number, counted: boolean,captureMetrics?:CameraCaptureMetrics, crop?:PixelCrop, timerPose?:PoseFittingOptions) {
+  function dispatch(bitmap: ImageBitmap, timestamp: number, counted: boolean,captureMetrics?:CameraCaptureMetrics, crop?:PixelCrop, timerPose?:PoseFittingOptions, alreadyTransformed = false) {
     // Recheck after asynchronous decoding/bitmap creation: search can finish
     // while a frame is being acquired, before it reaches the neural worker.
     if(!inferenceAllowed()){
       bitmap.close();markIdle();continuePipeline();return;
     }
     const drawStart = performance.now();
-    const snapshot = analysisSnapshot(bitmap, crop);
+    const transform = alreadyTransformed ? undefined : activeTransform();
+    const snapshot = analysisSnapshot(bitmap, crop, alreadyTransformed);
     const sentAt = performance.now();
     const appliedSettings = settings();
     const fittingOptions = timerPose ?? poseFittingOptions();
@@ -1640,7 +1708,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         settings: appliedSettings,
         runId:activeRunId,
       },
-      cacheKey: videoResultKey(size, backend, appliedSettings, needsPose(), fittingOptions),
+      cacheKey: videoResultKey(size, backend, appliedSettings, needsPose(), fittingOptions, state.sourceTransform),
       sentAt,
       drawMs: sentAt - drawStart,
       acquireMs: counted ? acquireMs : 0,
@@ -1649,7 +1717,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         counted && previousFrameStart ? lastStarted - previousFrameStart : 0,
     };
     let recordingCache: RecordingCacheRequest | undefined;
-    if (counted && !crop) {
+    if (counted && !crop && !transform) {
       if (currentFrame.camera && liveObservations) {
         recordingCache = { mode: 'capture', takeId: liveObservations.takeId, timestamp: timestamp - liveObservations.origin, movieClock: liveObservations.movieClock };
       } else if (state.sourceKind === 'video' && state.uploadedFile) {
@@ -1657,17 +1725,24 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         if (take) recordingCache = { mode: 'review', takeId: take.takeId, timestamp, movieClock: take.movieClock };
       }
     }
+    let frameBitmap = bitmap;
+    let frameCrop = crop;
+    if (transform) {
+      frameBitmap = transformToBitmap(bitmap, crop, transform);
+      bitmap.close();
+      frameCrop = undefined;
+    }
     send(
       {
         type: "frame",
-        bitmap,
-        crop,
+        bitmap: frameBitmap,
+        crop: frameCrop,
         settings: appliedSettings,
         recordingCache,
         resetTracking: resetTracking || state.sourceKind === "image",
         preserveAlpha: state.sourceKind === "image",
       },
-      [bitmap],
+      [frameBitmap],
     );
     resetTracking = false;
     if (needsPose()) resetPose = false;
@@ -1696,7 +1771,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         bitmap.close();
         return;
       }
-      dispatch(bitmap, state.position, false, undefined, state.sourceKind === 'image' ? inputCrop(bitmap) : undefined);
+      const isImage = state.sourceKind === 'image';
+      dispatch(bitmap, state.position, false, undefined, isImage ? inputCrop(bitmap) : undefined, undefined, !isImage);
     } catch (cause) {
       if (token !== generation) return;
       markIdle();
@@ -1804,7 +1880,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         // Completed-video playback is decoding only. An uncached frame (for
         // example after an early solution) must never restart neural inference.
         try {
-          presenter.presentFrame(stage, presenter.captureFrame(frame.bitmap, crop), overlays(frame.timestamp));
+          presenter.presentFrame(stage, presenter.captureFrame(frame.bitmap, crop, activeTransform()), overlays(frame.timestamp));
           state.result=undefined;state.position=frame.timestamp;state.presentedTimestamp=frame.timestamp;
         } finally {frame.bitmap.close();markIdle();}
         continuePipeline();
@@ -1835,7 +1911,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       // The full-rate video has frames that were never sent to the detector.
       // Use a nearby cached result for the wireframe and keep the video timestamp.
       const saved = findSavedResult(frame.timestamp, 1 / 30 + 0.001);
-      const snapshot = presenter.captureFrame(frame.bitmap, inputCrop(frame.bitmap));
+      const snapshot = presenter.captureFrame(frame.bitmap, inputCrop(frame.bitmap), activeTransform());
       presenter.presentFrame(stage, snapshot, overlays(frame.timestamp, saved?.result));
       state.result = saved?.result;
       state.position = state.presentedTimestamp = frame.timestamp;
@@ -1969,7 +2045,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     if (!cube && !showHands) return;
     return (ctx, width, height) => {
       if (cube) drawOverlay(ctx, width, height, frame);
-      if (showHands) hands.paint(ctx, state.uploadedFile, time, state.sourceCrop);
+      if (showHands) hands.paint(ctx, state.uploadedFile, time, state.sourceCrop, activeTransform());
     };
   }
 
@@ -2014,7 +2090,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   function shareWireframes(file: File) {
     if (file === state.uploadedFile && state.sourceKind === 'video') {
       const rows = cachedReview?.wireframes ?? reviewWireframes();
-      if (rows.length) return rows.map(row => packWireframe(row, row.width, row.height, state.sourceCrop));
+      if (rows.length) return rows.map(row => {
+        const mapped = untransformWireframePolygons(row.polygons, row.width, row.height, state.sourceTransform);
+        return packWireframe({ timestamp: row.timestamp, polygons: mapped.polygons }, mapped.width, mapped.height, state.sourceCrop);
+      });
     }
     const take = recordings.get(file) ?? (state.cameraRecording?.file === file ? liveObservations : undefined);
     return take?.wireframes.map(row => packWireframe(row, row.width, row.height));
@@ -2029,12 +2108,14 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     const overlay = cached ?? (frame && { polygons: projectionForFrame(frame),
       width: frame.transform.sourceWidth, height: frame.transform.sourceHeight });
     if (!overlay?.polygons.length) return false;
-    // Detection coordinates start at the analysis crop; the encoder canvas starts at the export crop.
-    const analysis = cropPixels(state.sourceCrop, size.width, size.height);
+    // Detection coordinates start at the analysis crop in transformed space; the encoder canvas starts at the export crop.
+    const fullSize = transformVideoDimensions(size.width, size.height, state.sourceTransform);
+    const analysisCrop = state.sourceCrop ? mapSourceCropToTransformed(state.sourceCrop, state.sourceTransform) : undefined;
+    const analysis = cropPixels(analysisCrop, fullSize.width, fullSize.height);
     ctx.save();
-    ctx.scale(ctx.canvas.width / (exportCrop?.width ?? size.width), ctx.canvas.height / (exportCrop?.height ?? size.height));
+    ctx.scale(ctx.canvas.width / (exportCrop?.width ?? fullSize.width), ctx.canvas.height / (exportCrop?.height ?? fullSize.height));
     ctx.translate((analysis?.x ?? 0) - (exportCrop?.x ?? 0), (analysis?.y ?? 0) - (exportCrop?.y ?? 0));
-    const width = analysis?.width ?? size.width, height = analysis?.height ?? size.height;
+    const width = analysis?.width ?? fullSize.width, height = analysis?.height ?? fullSize.height;
     strokeWireframe(ctx, overlay.polygons, width / overlay.width, height / overlay.height, width);
     ctx.restore();
     return true;
@@ -2043,15 +2124,23 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   function drawExportHands(ctx: CanvasRenderingContext2D, timestamp: number, crop?: PixelCrop) {
     const size = state.videoSize;
     if (!size) return;
-    hands.paint(ctx, state.uploadedFile, timestamp, crop && {
-      x: crop.x / size.width, y: crop.y / size.height,
-      width: crop.width / size.width, height: crop.height / size.height,
-    });
+    const fullSize = transformVideoDimensions(size.width, size.height, state.sourceTransform);
+    const transformedCrop = crop && {
+      x: crop.x / fullSize.width, y: crop.y / fullSize.height,
+      width: crop.width / fullSize.width, height: crop.height / fullSize.height,
+    };
+    const sourceCrop = transformedCrop ? mapTransformedCropToSource({
+      left: transformedCrop.x,
+      top: transformedCrop.y,
+      right: transformedCrop.x + transformedCrop.width,
+      bottom: transformedCrop.y + transformedCrop.height,
+    }, state.sourceTransform) : undefined;
+    hands.paint(ctx, state.uploadedFile, timestamp, sourceCrop, state.sourceTransform);
   }
 
   function drawTimerMovieWireframe(ctx: CanvasRenderingContext2D, file: File, timestamp: number) {
     drawMovieCube(ctx, file, timestamp);
-    hands.paint(ctx, file, timestamp);
+    hands.paint(ctx, file, timestamp, undefined, state.uploadedFile === file ? state.sourceTransform : undefined);
   }
 
   function drawMovieCube(ctx: CanvasRenderingContext2D, file: File, timestamp: number) {
@@ -2374,6 +2463,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       cropLoading: state.cropLoading,
       cropPreview: state.cropPreview,
       sourceCrop: state.sourceCrop,
+      sourceTransform: state.sourceTransform,
       videoSize: state.videoSize,
       showWireframe: state.showWireframe,
       handStatus: state.handStatus,
@@ -2437,7 +2527,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   }
 
   return {
-    selectTab, camera, beginNativeTake, startTimerSolve, stopTimerSolve, deleteTimerSolve, clearTimerSession, openLocalReview, openFile, stopSource, editCrop, applyCrop, closeCrop, changeTrim, previewSelection, stepPreview, beginReconstruction, editSolveRange, togglePlayback, changePlaybackSpeed, requestReview, seekReviewIndex, stepReview, downloadTimerDiagnostics, loadModel, cleanup, reviewKeydown,
+    selectTab, camera, beginNativeTake, startTimerSolve, stopTimerSolve, deleteTimerSolve, clearTimerSession, openLocalReview, openFile, stopSource, editCrop, applyCrop, closeCrop, setTransform, changeTrim, previewSelection, stepPreview, beginReconstruction, editSolveRange, togglePlayback, changePlaybackSpeed, requestReview, seekReviewIndex, stepReview, downloadTimerDiagnostics, loadModel, cleanup, reviewKeydown,
     drawExportWireframe, drawExportHands, drawTimerMovieWireframe, shareWireframes,
     setShowHands(file: File, enabled: boolean) {
       if (!disposed) hands.toggle(file, enabled);

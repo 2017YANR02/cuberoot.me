@@ -24,20 +24,27 @@ export function ReconNotationViewSelector({ view, onChange, canSolve, tr }: {
       ariaLabel={tr({ zh: '复盘展示方式', en: 'Reconstruction view' })} />;
 }
 
-export function ReconNotationToolbar({ children, view, onChange, canSolve, formattedText, sourceText, copyKey, downloadImage, className, onEdit, tr }: {
+export function ReconNotationToolbar({ children, view, onChange, canSolve, formattedText, sourceText, copyKey, copyText, downloadImage, className, onEdit, tr }: {
   view: NotationView;
   onChange: (view: NotationView) => void;
   canSolve: boolean;
   formattedText: string;
   sourceText: string;
   copyKey: string;
+  copyText?: (text: string) => Promise<void>;
   downloadImage?: (style: ReconImageStyle | 'both', font: ReconImageFont) => Promise<void>;
   tr: (labels: { zh: string; en: string }) => string;
   className?: string;
   children?: ReactNode;
   onEdit?: () => void;
 }) {
-  const { feedback, copy } = useClipboardFeedback(copyKey, browserClipboardTransport);
+  const writeText = copyText
+    ? async (text: string) => {
+        try { await copyText(text); }
+        catch { await browserClipboardTransport(text); }
+      }
+    : browserClipboardTransport;
+  const { feedback, copy } = useClipboardFeedback(copyKey, writeText);
   const sourceView = view === 'source';
   const key = `${copyKey}:${view}`;
   const copied = feedback?.copied && feedback.target === key;

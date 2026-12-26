@@ -33,7 +33,8 @@ final class ReviewEngine {
     private static native long detachModelsForRetry(long handle);
     private static native long create(AssetManager assets, long prepared, String scramble, String language, double fps, double start, double end, boolean preview, String directory);
     private static native boolean frame(long handle, ByteBuffer y, int yr, int yp, ByteBuffer u, int ur, int up,
-        ByteBuffer v, int vr, int vp, int width, int height, int left, int top, int rotation, int standard, int range,
+        ByteBuffer v, int vr, int vp, int width, int height, int left, int top, int rotation,
+        int userRotation, boolean flipH, boolean flipV, int standard, int range,
         int x, int cropY, int w, int h, int tick);
     private static native void capturePreview(long handle, long captured, int[] ticks, int width, int height);
     private static native String takePreview(long handle);
@@ -92,6 +93,58 @@ final class ReviewEngine {
         return format.containsKey(key) ? format.getInteger(key) : fallback;
     }
 
+    static final class Transform {
+        static final Transform IDENTITY = new Transform(0, false, false);
+        final int rotation;
+        final boolean flipH, flipV;
+        Transform(int rotation, boolean flipH, boolean flipV) {
+            if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270) {
+                throw new IllegalArgumentException("Invalid transform");
+            }
+            this.rotation = rotation;
+            this.flipH = flipH;
+            this.flipV = flipV;
+        }
+        boolean isIdentity() { return rotation == 0 && !flipH && !flipV; }
+        boolean swapsDimensions() { return rotation == 90 || rotation == 270; }
+    }
+
+    static Transform parseTransform(JSObject transform) {
+        if (transform == null) return Transform.IDENTITY;
+        return new Transform(
+            transform.optInt("rotation", 0),
+            transform.optBoolean("flipH", false),
+            transform.optBoolean("flipV", false)
+        );
+    }
+
+    static JSObject mapCropToTransformed(JSObject crop, Transform transform) {
+        if (crop == null || transform == null || transform.isIdentity()) return crop;
+        double x = crop.optDouble("x"), y = crop.optDouble("y");
+        double w = crop.optDouble("width"), h = crop.optDouble("height");
+        if (!(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1.000001 && y + h <= 1.000001)) {
+            throw new IllegalArgumentException("Invalid crop");
+        }
+        double[] p1 = transformPoint(x, y, transform);
+        double[] p2 = transformPoint(x + w, y + h, transform);
+        double left = Math.max(0, Math.min(p1[0], p2[0]));
+        double right = Math.min(1, Math.max(p1[0], p2[0]));
+        double top = Math.max(0, Math.min(p1[1], p2[1]));
+        double bottom = Math.min(1, Math.max(p1[1], p2[1]));
+        return new JSObject().put("x", left).put("y", top).put("width", right - left).put("height", bottom - top);
+    }
+
+    private static double[] transformPoint(double x, double y, Transform t) {
+        double fx = t.flipH ? 1.0 - x : x;
+        double fy = t.flipV ? 1.0 - y : y;
+        switch (t.rotation) {
+            case 90: return new double[]{ 1.0 - fy, fx };
+            case 180: return new double[]{ 1.0 - fx, 1.0 - fy };
+            case 270: return new double[]{ fy, 1.0 - fx };
+            default: return new double[]{ fx, fy };
+        }
+    }
+
     static Rect region(JSObject crop, int width, int height) {
         if (crop == null) return new Rect(0, 0, width, height);
         double x = crop.optDouble("x"), y = crop.optDouble("y");
@@ -104,14 +157,24 @@ final class ReviewEngine {
     }
 
     boolean submit(Image image, MediaFormat output, int rotation, JSObject crop, int tick) {
+        return submit(image, output, rotation, Transform.IDENTITY, crop, tick);
+    }
+
+    boolean submit(Image image, MediaFormat output, int rotation, Transform transform, JSObject crop, int tick) {
         Rect bounds = image.getCropRect();
         boolean swap = rotation == 90 || rotation == 270;
-        Rect area = region(crop, swap ? bounds.height() : bounds.width(), swap ? bounds.width() : bounds.height());
+        int uprightW = swap ? bounds.height() : bounds.width();
+        int uprightH = swap ? bounds.width() : bounds.height();
+        Transform t = transform == null ? Transform.IDENTITY : transform;
+        int outW = t.swapsDimensions() ? uprightH : uprightW;
+        int outH = t.swapsDimensions() ? uprightW : uprightH;
+        Rect area = region(mapCropToTransformed(crop, t), outW, outH);
         Image.Plane[] p = image.getPlanes();
         return frame(handle, p[0].getBuffer().slice(), p[0].getRowStride(), p[0].getPixelStride(),
             p[1].getBuffer().slice(), p[1].getRowStride(), p[1].getPixelStride(),
             p[2].getBuffer().slice(), p[2].getRowStride(), p[2].getPixelStride(),
             bounds.width(), bounds.height(), bounds.left, bounds.top, rotation,
+            t.rotation, t.flipH, t.flipV,
             number(output, MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT601_NTSC),
             number(output, MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED),
             area.left, area.top, area.width(), area.height(), tick);
@@ -133,7 +196,7 @@ final class ReviewEngine {
         }
     }
 
-    private int decode(MediaExtractor input, MediaCodec codec, int rotation, double fps, double start, double end,
+    private int decode(MediaExtractor input, MediaCodec codec, int rotation, Transform transform, double fps, double start, double end,
                        JSObject crop, DoubleConsumer progress, Set<Integer> selectedTicks) {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         long startUs = Math.round(start * 1e6), endUs = Math.round(end * 1e6);
@@ -170,7 +233,7 @@ final class ReviewEngine {
                             if (image == null) throw new IllegalStateException("Decoder has no video image");
                             count++;
                             long submitStart = System.nanoTime();
-                            boolean accepted = submit(image, codec.getOutputFormat(index), rotation, crop, tick);
+                            boolean accepted = submit(image, codec.getOutputFormat(index), rotation, transform, crop, tick);
                             submitNs += System.nanoTime() - submitStart;
                             if (!accepted) break;
                         }
@@ -216,11 +279,12 @@ final class ReviewEngine {
     }
 
     JSObject run(AssetManager assets, Preparation preparation, ReviewCaptureFits capture, File file, double fps, double start, double end, JSObject crop,
-                 String scramble, String language, DoubleConsumer progress) throws Exception {
+                 JSObject transform, String scramble, String language, DoubleConsumer progress) throws Exception {
         long began = SystemClock.elapsedRealtime();
         MediaExtractor input = new MediaExtractor();
         try {
             checkActive();
+            Transform userTransform = parseTransform(transform);
             input.setDataSource(file.getPath());
             MediaFormat format = selectVideo(input);
             int rotation = number(format, MediaFormat.KEY_ROTATION, 0);
@@ -229,10 +293,13 @@ final class ReviewEngine {
             long created = create(assets, preparation.take(), scramble, language, fps, start, end, true, preparation.directory);
             synchronized (this) { handle = created; checkActive(); }
             long ready = SystemClock.elapsedRealtime();
-            int width = format.getInteger(rotation % 180 == 0 ? MediaFormat.KEY_WIDTH : MediaFormat.KEY_HEIGHT);
-            int height = format.getInteger(rotation % 180 == 0 ? MediaFormat.KEY_HEIGHT : MediaFormat.KEY_WIDTH);
-            Rect area = region(crop, width, height);
-            long cached = capture == null || crop != null || !capture.compatible(width, height, centerKey(handle, scramble))
+            int uprightWidth = format.getInteger(rotation % 180 == 0 ? MediaFormat.KEY_WIDTH : MediaFormat.KEY_HEIGHT);
+            int uprightHeight = format.getInteger(rotation % 180 == 0 ? MediaFormat.KEY_HEIGHT : MediaFormat.KEY_WIDTH);
+            int width = userTransform.swapsDimensions() ? uprightHeight : uprightWidth;
+            int height = userTransform.swapsDimensions() ? uprightWidth : uprightHeight;
+            Rect area = region(mapCropToTransformed(crop, userTransform), width, height);
+            long cached = capture == null || crop != null || !userTransform.isIdentity()
+                || !capture.compatible(uprightWidth, uprightHeight, centerKey(handle, scramble))
                 ? 0 : capture.sealed();
             int[] ticks = cached == 0 ? null : movieTicks(input, start, end, fps);
             Set<Integer> repairTicks = null;
@@ -269,7 +336,7 @@ final class ReviewEngine {
                 try {
                     decoder.configure(format, null, null, 0);
                     decoder.start();
-                    frames = decode(input, decoder, rotation, fps, decodeStart, decodeEnd, crop, progress, repairTicks);
+                    frames = decode(input, decoder, rotation, userTransform, fps, decodeStart, decodeEnd, crop, progress, repairTicks);
                 } finally { decoder.release(); }
             }
             long detected = SystemClock.elapsedRealtime();

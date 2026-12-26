@@ -19,6 +19,45 @@ private struct DetectorCosts {
 }
 #endif
 
+struct ReviewImageTransform {
+    let rotation: Int
+    let flipH: Bool
+    let flipV: Bool
+    static let identity = ReviewImageTransform(rotation: 0, flipH: false, flipV: false)
+    var isIdentity: Bool { rotation == 0 && !flipH && !flipV }
+    var affineTransform: CGAffineTransform {
+        let flip = CGAffineTransform(a: flipH ? -1 : 1, b: 0, c: 0, d: flipV ? -1 : 1, tx: 0, ty: 0)
+        let rot: CGAffineTransform
+        switch rotation {
+        case 90: rot = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0)
+        case 180: rot = CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: 0, ty: 0)
+        case 270: rot = CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: 0)
+        default: rot = .identity
+        }
+        return flip.concatenating(rot)
+    }
+    func mapPoint(_ x: Double, _ y: Double) -> (Double, Double) {
+        let fx = flipH ? 1.0 - x : x
+        let fy = flipV ? 1.0 - y : y
+        switch rotation {
+        case 90: return (1.0 - fy, fx)
+        case 180: return (1.0 - fx, 1.0 - fy)
+        case 270: return (fy, 1.0 - fx)
+        default: return (fx, fy)
+        }
+    }
+    func mapCrop(_ rect: CGRect) -> CGRect {
+        guard !isIdentity else { return rect }
+        let p1 = mapPoint(Double(rect.minX), Double(rect.minY))
+        let p2 = mapPoint(Double(rect.maxX), Double(rect.maxY))
+        let left = max(0, min(p1.0, p2.0))
+        let right = min(1, max(p1.0, p2.0))
+        let top = max(0, min(p1.1, p2.1))
+        let bottom = min(1, max(p1.1, p2.1))
+        return CGRect(x: left, y: top, width: right - left, height: bottom - top)
+    }
+}
+
 struct ReviewFailure: LocalizedError {
     let errorDescription: String?
     init(_ message: String) { errorDescription = message }
@@ -312,13 +351,13 @@ final class ReviewEngine {
     }
 
     func run(url: URL, start: Double, end: Double, scramble: String, language: String,
-             region: CGRect? = nil, captured: CapturedReviewFits? = nil, presentation: (([String: Any]) -> Void)? = nil,
+             region: CGRect? = nil, userTransform: ReviewImageTransform = .identity, captured: CapturedReviewFits? = nil, presentation: (([String: Any]) -> Void)? = nil,
              progress: @escaping (Double) -> Void) throws -> String {
         let began = ProcessInfo.processInfo.systemUptime
         let asset = AVURLAsset(url: url)
         guard let track = asset.tracks(withMediaType: .video).first else { throw ReviewFailure("Video track") }
         let fps = Double(track.nominalFrameRate)
-        transform = track.preferredTransform
+        transform = track.preferredTransform.concatenating(userTransform.affineTransform)
         let js = try context()
         var exception: String?
         js.exceptionHandler = { _, value in exception = value?.toString() }
@@ -374,12 +413,13 @@ final class ReviewEngine {
         let ready = ProcessInfo.processInfo.systemUptime
         let size = track.naturalSize.applying(transform)
         let full = CGRect(x: 0, y: 0, width: abs(size.width), height: abs(size.height))
-        let bounds = region.map { CGRect(x: $0.minX * full.width, y: $0.minY * full.height,
+        let mappedRegion = region.map { userTransform.mapCrop($0) }
+        let bounds = mappedRegion.map { CGRect(x: $0.minX * full.width, y: $0.minY * full.height,
             width: $0.width * full.width, height: $0.height * full.height).integral.intersection(full) } ?? full
         cropOrigin = bounds.origin
         api.invokeMethod("setSourceSize", withArguments: [Int(bounds.width), Int(bounds.height)])
         let key = api.invokeMethod("centerKey", withArguments: [scramble])?.toString()
-        let cache = captured.flatMap { region == nil && $0.size == full.size && $0.key == key ? $0 : nil }
+        let cache = captured.flatMap { region == nil && userTransform.isIdentity && $0.size == full.size && $0.key == key ? $0 : nil }
         #if DEBUG
         if let captured, cache == nil {
             print("Native capture: using file frames (capture \(captured.size), movie \(full.size), cropped \(region != nil), matching centers \(captured.key == key))")

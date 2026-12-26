@@ -8,11 +8,18 @@ import { VideoTrimTimeline } from '@/components/VideoTrimTimeline';
 import { useT } from '@/hooks/useT';
 import { timecode, trimRange, type SolveRange } from '@/lib/video-recon/engine/solve-range';
 import { cropPixels, type PixelCrop } from '@/lib/video-recon/engine/source-crop';
+import {
+  isIdentityVideoTransform,
+  transformVideoDimensions,
+  videoImageTransformCss,
+  type VideoImageTransform,
+} from '@cuberoot/timer-ui/video/image-tools';
 
 export interface ReconExportSelection { range: SolveRange; crop?: PixelCrop; captions?: boolean }
 
-export function ReconExportEditor({ file, duration, initial, editing, fps, thumbnails, onClose, onExport }: {
+export function ReconExportEditor({ file, duration, initial, editing, fps, thumbnails, transform, onClose, onExport }: {
   editing?: boolean; file: File; duration: number; initial: ReconExportSelection; fps: number; thumbnails?: string[];
+  transform?: VideoImageTransform;
   onClose: () => void; onExport: (selection: ReconExportSelection) => void;
 }) {
   const t = useT();
@@ -22,7 +29,12 @@ export function ReconExportEditor({ file, duration, initial, editing, fps, thumb
   const [captions, setCaptions] = useState(true);
   const [selecting, setSelecting] = useState(false);
   const [position, setPosition] = useState(range.start);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [rawSize, setRawSize] = useState({ width: 0, height: 0 });
+  const size = transformVideoDimensions(rawSize.width, rawSize.height, transform);
+  const transformed = !isIdentityVideoTransform(transform);
+  const quarter = Boolean(transform && transform.rotation % 180 !== 0);
+  const rawAspect = rawSize.width > 0 && rawSize.height > 0 ? rawSize.width / rawSize.height : 1;
+  const displayAspect = size.width > 0 && size.height > 0 ? size.width / size.height : undefined;
   useEffect(() => {
     const url = URL.createObjectURL(file);
     if (video.current) video.current.src = url;
@@ -50,12 +62,24 @@ export function ReconExportEditor({ file, duration, initial, editing, fps, thumb
     seek(next[edge]);
   }
   const labels = { start: t('开始', 'Start'), end: t('结束', 'End'), seek: t('视频进度', 'Video position') };
+  const transformCss = transformed ? videoImageTransformCss(transform!) : undefined;
   return <SettingsDialog label={editing ? t('裁剪视频', 'Trim and crop') : t('自定义导出', 'Custom export')} heading onClose={onClose}>
     <div className="recon-caption-editor" style={{ display: 'grid', gap: '1rem' }}>
-      <div style={{ position: 'relative', overflow: 'hidden', justifySelf: 'center', maxWidth: '100%' }}>
-        <video ref={video} muted playsInline preload="auto" style={{ display: 'block', maxWidth: '100%', maxHeight: '40dvh' }}
+      <div style={{
+        position: 'relative', overflow: 'hidden', justifySelf: 'center', maxWidth: '100%',
+        ...(transformed && displayAspect ? { width: `min(100%, calc(40dvh * ${displayAspect}))`, aspectRatio: `${displayAspect}` } : {}),
+      }}>
+        <video ref={video} muted playsInline preload="auto" style={transformed ? (quarter ? {
+          position: 'absolute', left: '50%', top: '50%',
+          width: `${rawAspect * 100}%`, height: `${100 / rawAspect}%`,
+          maxWidth: 'none', maxHeight: 'none', objectFit: 'contain',
+          transform: `translate(-50%, -50%) ${transformCss}`,
+        } : {
+          display: 'block', width: '100%', height: '100%', maxHeight: '40dvh', objectFit: 'contain',
+          transform: transformCss,
+        }) : { display: 'block', maxWidth: '100%', maxHeight: '40dvh' }}
           onLoadedMetadata={({ currentTarget }) => {
-            setSize({ width: currentTarget.videoWidth, height: currentTarget.videoHeight });
+            setRawSize({ width: currentTarget.videoWidth, height: currentTarget.videoHeight });
             currentTarget.currentTime = position;
           }} />
         {crop && size.width > 0 && !selecting && <div className="video-crop-selection" style={{

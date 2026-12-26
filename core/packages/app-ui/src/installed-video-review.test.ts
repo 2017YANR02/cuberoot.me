@@ -2,6 +2,7 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import * as exportImage from '@cuberoot/timer-ui/recon/export-image';
 import { InstalledTimerVideoReview } from './InstalledTimerVideoReview';
 import { ReviewCubeCapture } from '@cuberoot/timer-ui/video/review-cube';
 import { smartCubeTargetFacelets, SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/shared/smart-cube/cubie';
@@ -197,6 +198,291 @@ it('keeps a failed local review editable, seeks to diagnostic times and clears s
     playback.mockRestore();
     context.mockRestore();
     load.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('bridges EmbeddedReview clipboard allow, onSave, shareTransport, timeout retry, and format dismiss', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const onSave = vi.fn(async () => {});
+  const onClose = vi.fn();
+  let dismiss: (() => boolean) | null = null;
+  const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith('/v1/timer/video-shares')) {
+      return new Response(JSON.stringify({ id: 'v_abcdef123456' }), { status: 201 });
+    }
+    if (url.endsWith('/v1/timer/video-shares/v_abcdef123456/movie')) {
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  let authToken: string | null = 'secret-host-token';
+  const copy = vi.fn(async () => {});
+  const origin = 'https://cuberoot.me';
+  const validReview: ReviewResult = {
+    text: 'R U // cross',
+    scramble: "U' R'",
+    timeline: [{ offset: 1, timestampMs: 250 }],
+    openingMs: 0,
+    rawScramble: "U' R'",
+    rawMoves: [{ m: 'R', ts: 100 }, { m: 'U', ts: 250 }],
+  };
+  const validSnapshot = {
+    start: 0,
+    end: 4.5,
+    scramble: "U' R'",
+    text: 'R U',
+    captionHeader: '2 STM',
+    timeline: [{ offset: 1, timestampMs: 250 }],
+    rawScramble: "U' R'",
+    rawMoves: [{ m: 'R', ts: 100 }],
+    openingMs: 0,
+  };
+  try {
+    await act(async () => root.render(createElement(InstalledTimerVideoReview, {
+      language: 'en',
+      origin,
+      scramble: "U' R'",
+      appearance: null,
+      onSave,
+      onClose,
+      onDismissChange: next => { dismiss = next; },
+      shareTransport: {
+        origin,
+        apiUrl: path => 'https://api.cuberoot.me' + path,
+        fetcher: fetcher as unknown as typeof fetch,
+        token: () => authToken,
+        copy,
+      },
+    })));
+    const iframe = () => document.querySelector('iframe')!;
+    expect(iframe().getAttribute('allow')).toContain('clipboard-write');
+    expect(iframe().src).toContain('shareHost=1');
+    expect(iframe().src).not.toContain('secret-host-token');
+
+    // Load timeout -> retry -> ready
+    await act(async () => { vi.advanceTimersByTime(30000); });
+    expect(document.body.textContent).toContain('Could not load video review');
+    const retryBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Retry')!;
+    await act(async () => { retryBtn.click(); });
+    expect(document.body.textContent).toContain('Loading video review');
+
+    const fakeWindow = { postMessage: vi.fn() } as unknown as Window;
+    Object.defineProperty(iframe(), 'contentWindow', { value: fakeWindow, configurable: true });
+    const sendFrom = (data: unknown, msgOrigin = origin, source: MessageEventSource = fakeWindow) =>
+      act(async () => { window.dispatchEvent(new MessageEvent('message', { data, origin: msgOrigin, source })); });
+
+    await sendFrom({ type: 'cuberoot:video-review:ready', busy: false });
+    expect(iframe().style.visibility).toBe('visible');
+
+    // Foreign origin onSave is rejected; valid origin onSave is accepted and deduplicated
+    await sendFrom({ type: 'cuberoot:video-review:save', id: 'solve-1', start: 0.5, review: validReview }, 'https://evil.example');
+    expect(onSave).not.toHaveBeenCalled();
+    await sendFrom({ type: 'cuberoot:video-review:save', id: 'solve-1', start: 0.5, review: validReview });
+    await sendFrom({ type: 'cuberoot:video-review:save', id: 'solve-1', start: 0.5, review: validReview });
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(validReview, 'solve-1', 0.5);
+
+    // share-reserve from foreign origin is ignored
+    vi.mocked(fakeWindow.postMessage).mockClear();
+    await sendFrom({ type: 'cuberoot:video-review:share-reserve', requestId: 'r-evil', snapshot: validSnapshot }, 'https://evil.example');
+    expect(fetcher).not.toHaveBeenCalled();
+
+    // share-reserve with valid origin attaches Bearer token in parent and never sends token to iframe
+    await sendFrom({ type: 'cuberoot:video-review:share-reserve', requestId: 'r-1', snapshot: validSnapshot });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://api.cuberoot.me/v1/timer/video-shares',
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer secret-host-token' }) }),
+    );
+    expect(fakeWindow.postMessage).toHaveBeenCalledWith(
+      { type: 'cuberoot:video-review:share-response', requestId: 'r-1', status: 201, id: 'v_abcdef123456' },
+      origin,
+    );
+    expect(JSON.stringify(vi.mocked(fakeWindow.postMessage).mock.calls)).not.toContain('secret-host-token');
+
+    // share-upload validates share ID and uploads blob through host shareTransport
+    vi.mocked(fakeWindow.postMessage).mockClear();
+    await sendFrom({ type: 'cuberoot:video-review:share-upload', requestId: 'u-bad', id: '../evil', file: new Blob(['x']) });
+    expect(fakeWindow.postMessage).toHaveBeenCalledWith(
+      { type: 'cuberoot:video-review:share-response', requestId: 'u-bad', status: 400 },
+      origin,
+    );
+    await sendFrom({ type: 'cuberoot:video-review:share-upload', requestId: 'u-1', id: 'v_abcdef123456', file: new Blob(['mp4']) });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(fakeWindow.postMessage).toHaveBeenCalledWith(
+      { type: 'cuberoot:video-review:share-response', requestId: 'u-1', status: 204 },
+      origin,
+    );
+
+    // share-copy validates trusted share URL
+    vi.mocked(fakeWindow.postMessage).mockClear();
+    await sendFrom({ type: 'cuberoot:video-review:share-copy', requestId: 'c-bad', text: 'https://evil.example/timer?video=v_abcdef123456' });
+    expect(copy).not.toHaveBeenCalled();
+    expect(fakeWindow.postMessage).toHaveBeenCalledWith(
+      { type: 'cuberoot:video-review:share-response', requestId: 'c-bad', ok: false },
+      origin,
+    );
+    await sendFrom({ type: 'cuberoot:video-review:share-copy', requestId: 'c-1', text: 'https://cuberoot.me/timer?video=v_abcdef123456' });
+    await act(async () => { await Promise.resolve(); });
+    expect(copy).toHaveBeenCalledWith('https://cuberoot.me/timer?video=v_abcdef123456');
+    expect(fakeWindow.postMessage).toHaveBeenCalledWith(
+      { type: 'cuberoot:video-review:share-response', requestId: 'c-1', ok: true },
+      origin,
+    );
+
+    // Signed-out host replies 401
+    authToken = null;
+    vi.mocked(fakeWindow.postMessage).mockClear();
+    await sendFrom({ type: 'cuberoot:video-review:share-reserve', requestId: 'r-401', snapshot: validSnapshot });
+    expect(fakeWindow.postMessage).toHaveBeenCalledWith(
+      { type: 'cuberoot:video-review:share-response', requestId: 'r-401', status: 401 },
+      origin,
+    );
+
+    // formatOpen dismiss closes format sheet instead of dismissing dialog
+    vi.mocked(fakeWindow.postMessage).mockClear();
+    await sendFrom({ type: 'cuberoot:video-review:viewfinder', active: true });
+    await sendFrom({ type: 'cuberoot:video-review:format', open: true });
+    await act(async () => { dismiss?.(); });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(fakeWindow.postMessage).toHaveBeenCalledWith({ type: 'cuberoot:video-review:close-format' }, origin);
+    await sendFrom({ type: 'cuberoot:video-review:format', open: false });
+    await act(async () => { dismiss?.(); });
+    expect(onClose).toHaveBeenCalledOnce();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('shows importing feedback, forwards transform to reconstruct & player, and supports reliable PNG download & copy', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  const exportSpy = vi.spyOn(exportImage, 'exportReconImages').mockResolvedValue([
+    { color: 'black', blob: new Blob(['png-bytes'], { type: 'image/png' }) },
+  ]);
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  const playback = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+  const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-png');
+  const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    expect(this.isConnected).toBe(true);
+  });
+  Object.defineProperty(document, 'fonts', { value: { ready: Promise.resolve(), load: async () => [{}] }, configurable: true });
+
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  let resolvePick!: (movie: Awaited<ReturnType<NativeReviewProcessing['pick']>>) => void;
+  let notifyImporting: ((importing: boolean) => void) | undefined;
+  const reconstruct = vi.fn<NativeReviewProcessing['reconstruct']>(async () => ({
+    text: 'R U // cross',
+    scramble: "U' R'",
+    timeline: [{ offset: 1, timestampMs: 1000 }],
+    openingMs: 0,
+  }));
+  const copy = vi.fn(async () => {});
+  const processing: NativeReviewProcessing = {
+    pick: vi.fn<NativeReviewProcessing['pick']>((_session, _source, _formats, _labels, selection) => {
+      notifyImporting = selection?.onImporting;
+      return new Promise(resolve => { resolvePick = resolve; });
+    }),
+    thumbnails: vi.fn(async () => []),
+    reconstruct,
+    release: vi.fn(async () => {}),
+  };
+  try {
+    await act(async () => root.render(createElement(InstalledTimerVideoReview, {
+      language: 'en',
+      origin: 'https://cuberoot.me',
+      scramble: '',
+      appearance: null,
+      processing,
+      shareTransport: { origin: 'https://cuberoot.me', apiUrl: p => p, fetcher: fetch, token: () => 'tok', copy },
+      onClose() {},
+      onDismissChange() {},
+    })));
+    await act(async () => { vi.advanceTimersByTime(10); });
+    expect(document.querySelector('.installed-video-review')).toBeNull();
+
+    // Native picker reports import in progress (e.g. iCloud / SAF copy)
+    await act(async () => { notifyImporting?.(true); });
+    const status = document.querySelector('.installed-video-review [role=status][aria-busy="true"]');
+    expect(status?.textContent).toContain('Importing video');
+
+    // Import completes -> trim view opens
+    await act(async () => {
+      resolvePick({ source: 'library', id: 'clip-rot', url: 'capacitor://localhost/rot.mp4', duration: 3, fps: 30, width: 1280, height: 720 });
+    });
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+
+    // Rotate 90 degrees and flip horizontally before reconstructing
+    const rotateBtn = document.querySelector<HTMLButtonElement>('button[aria-label^="Rotate 90"]')!;
+    const flipHBtn = document.querySelector<HTMLButtonElement>('button[aria-label="Flip Horizontal"]')!;
+    await act(async () => { rotateBtn.click(); });
+    await act(async () => { flipHBtn.click(); });
+
+    const reconstructBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Reconstruct')!;
+    await act(async () => { reconstructBtn.click(); await vi.dynamicImportSettled(); });
+    expect(reconstruct).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'clip-rot',
+        transform: { rotation: 90, flipH: true, flipV: false },
+      }),
+      expect.any(Function),
+      expect.any(Function),
+    );
+
+    // TimerMoviePlayer applies the transform in result view
+    const transformedPlayer = document.querySelector<HTMLElement>('.timer-movie-transformed');
+    expect(transformedPlayer?.dataset.transform).toBe('rotate(90deg) scaleX(-1)');
+
+    // Scramble copy routes through shareTransport.copy
+    const scrambleBtn = document.querySelector<HTMLButtonElement>('.recon-scramble-copy')!;
+    await act(async () => { scrambleBtn.click(); });
+    expect(copy).toHaveBeenCalledWith("U' R'");
+
+    // PNG download appends anchor to DOM and delays URL.revokeObjectURL
+    const pngTrigger = document.querySelector<HTMLButtonElement>('button[aria-label="Download PNG"]')!;
+    await act(async () => { pngTrigger.click(); });
+    const blackOption = [...document.querySelectorAll('button, [role=option], [role=menuitem]')].find(el => el.textContent === 'Black text') as HTMLElement | undefined;
+    expect(blackOption).toBeDefined();
+    await act(async () => {
+      blackOption!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(exportSpy).toHaveBeenCalledOnce();
+    expect(createUrl).toHaveBeenCalled();
+    expect(anchorClick).toHaveBeenCalledOnce();
+    expect(revokeUrl).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(10000); });
+    expect(revokeUrl).toHaveBeenCalledWith('blob:mock-png');
+  } finally {
+    exportSpy.mockRestore();
+    await act(async () => root.unmount());
+    container.remove();
+    anchorClick.mockRestore();
+    createUrl.mockRestore();
+    revokeUrl.mockRestore();
+    pause.mockRestore();
+    playback.mockRestore();
+    context.mockRestore();
+    load.mockRestore();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   }
 });

@@ -7,7 +7,9 @@ import { HandSkeletonToggle } from './HandSkeletonToggle';
 import BoolToggle from '@/components/BoolToggle';
 import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
 import { VideoCropSelection } from '@/components/VideoCropSelection';
-import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss, type VideoImageTransform } from '@/components/VideoImageTools';
+import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, type VideoImageTransform } from '@/components/VideoImageTools';
+import { mapTransformedCropToSource, transformVideoDimensions } from '@cuberoot/timer-ui/video/image-tools';
+import type { ReviewResult } from '@cuberoot/timer-ui/video/review';
 import { useVideoViewport } from '@/hooks/useVideoViewport';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { reconstructionFailure } from './ReviewFailure';
@@ -75,7 +77,11 @@ export interface VideoReviewSurface {
   playerMenu?: HTMLDivElement | null;
   overlay: HTMLDivElement | null;
   view: Pick<ReturnType<VideoWorkspace['getSnapshot']>, 'videoSize' | 'duration' | 'sourceCrop' | 'trimming' | 'position' |
-    'presentedTimestamp' | 'running' | 'solveEnd' | 'solveStart' | 'sourceFps' | 'thumbnails'> & { showWireframe?: boolean; handStatus?: ReturnType<VideoWorkspace['getSnapshot']>['handStatus'] };
+    'presentedTimestamp' | 'running' | 'solveEnd' | 'solveStart' | 'sourceFps' | 'thumbnails'> & {
+      showWireframe?: boolean;
+      handStatus?: ReturnType<VideoWorkspace['getSnapshot']>['handStatus'];
+      sourceTransform?: VideoImageTransform;
+    };
 }
 
 export function VideoReconWorkspace({ mode, handoff, submission: submitReview, onModeChange, onTimerBusyChange, onWorkspace, simulatedCamera, timedCameraControls, timerSource }: {
@@ -89,6 +95,8 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     cubeComparison?: ReviewCubeComparison;
     comparisonScramble?: string;
     onComparisonWindow?(window?: RecordingWindow): void;
+    onReviewComplete?(review: ReviewResult, id: string, start: number): void;
+    shareHost?: VideoSolveAnalysisProps['shareHost'];
     scramble: string;
     availableScramble?: string;
     file?: File;
@@ -149,7 +157,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const detector = activeMode === 'detector';
   const filming = activeMode === 'record';
   const timerBusy = !!view?.timerBusy;
-  const [imageTransform, setImageTransform] = useState(INITIAL_VIDEO_TRANSFORM);
+  const imageTransform = view?.sourceTransform ?? INITIAL_VIDEO_TRANSFORM;
   const fileSelected = detector && (view?.sourceKind === 'image' || view?.sourceKind === 'video');
   const viewport = useVideoViewport(viewportRef, !!mode && fileSelected, !!view?.cropPreview, 'modified');
   const resetViewport = viewport.reset;
@@ -247,8 +255,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     if (mode !== 'detector' || !detector || !handoff || !workspace || appliedHandoff.current === handoff) return;
     appliedHandoff.current = handoff;
     resetViewport();
-    setImageTransform(handoff.transform);
-    void workspace.openFile(handoff.file, handoff.crop, handoff.range);
+    void workspace.openFile(handoff.file, handoff.crop, handoff.range, true, performance.now(), handoff.transform);
   }, [mode, detector, handoff, workspace, resetViewport]);
 
   useEffect(() => {
@@ -420,7 +427,6 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   function openMedia(file?: File) {
     if (!file) return;
     viewport.reset();
-    setImageTransform(INITIAL_VIDEO_TRANSFORM);
     if (timerSource?.onSelectFile) timerSource.onSelectFile(file);
     else void workspace?.openFile(file);
   }
@@ -435,7 +441,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
       fps: view.sourceFps, clockFps: view.clockFps, start: view.solveStart, end: view.solveEnd, position: view.presentedTimestamp,
       onSeek: (timestamp: number) => void workspace.requestReview(timestamp), onAnalysisResolved,
       creation: !submitReview && !timerSource && !finishedTake && view.sourceFile && view.cubeSolved ? {
-        file: view.sourceFile, thumbnails: view.thumbnails, crop: view.sourceCrop,
+        file: view.sourceFile, thumbnails: view.thumbnails, crop: view.sourceCrop, transform: view.sourceTransform,
         pause: () => { if (view.running) void workspace.togglePlayback(); },
       } : undefined,
       draftTarget: submitReview && { scramble: submitReview.scramble, openEditor: submitReview.openEditor, onPreview: setPreviewDraft, onReady: onDraftReady,
@@ -474,14 +480,14 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const frameDecoration = frameProgress ??
     (modelLoadingLabel && !submissionFile && <VideoFrameProgressRing progress={downloadProgress ?? 0} label={modelLoadingLabel} />);
   const previewSize = view?.videoSize;
+  const displayPreviewSize = previewSize && fileSelected ? transformVideoDimensions(previewSize.width, previewSize.height, imageTransform) : previewSize;
   const liveAspect = cameraSize?.stream === stream ? cameraSize?.aspect : undefined;
   // Recording hands the picture from <video> to the detector canvas. During
   // the first frame's inference, retain the dimensions measured on this stream.
   const cameraAspect = view?.sourceKind === 'camera' ? liveAspect : undefined;
   const sourceAspect = view?.cropPreview ? view.cropPreview.width / view.cropPreview.height
-    : (showCamera ? cameraAspect : view?.presentedAspect) ?? cameraAspect ?? (previewSize && previewSize.width / previewSize.height);
-  const quarterTurn = fileSelected && !view?.cropPreview && imageTransform.rotation % 180 !== 0;
-  const frameAspect = sourceAspect ? (quarterTurn ? 1 / sourceAspect : sourceAspect) : !detector ? 4 / 3 : undefined;
+    : (showCamera ? cameraAspect : view?.presentedAspect) ?? cameraAspect ?? (displayPreviewSize && displayPreviewSize.width / displayPreviewSize.height);
+  const frameAspect = sourceAspect ?? (!detector ? 4 / 3 : undefined);
   const liveClip = liveMovie && recordingPhase === 'complete' ? view?.cameraRecordingReplay : undefined;
   const liveTimelines = useMemo(() => liveClip && liveTake && replayTimelines(liveClip, liveTake),
     [liveClip, liveTake]);
@@ -495,7 +501,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   if (finishedTake) {
     if (liveClip && liveTimelines && liveTake?.result && liveTake.config) {
       const config = liveTake.config;
-      recordingNotation = <TimerSolution solutionOnly onAnalysisResolved={resolveLiveOpening} scramble={config.scramble} steps={liveTake.result.steps}
+      recordingNotation = <TimerSolution solutionOnly onAnalysisResolved={resolveLiveOpening} onReviewComplete={timerSource?.onReviewComplete} shareHost={timerSource?.shareHost} scramble={config.scramble} steps={liveTake.result.steps}
         inferredScramble={!!liveTake.result.inferred_scramble} measured={liveTimelines.measured} shareMovie={{ file: finishedTake, wireframes: () => workspace?.shareWireframes(finishedTake), origin: liveClip.start, frames: liveTimelines.projected }} fps={config.source_fps ?? 30} clockFps={liveClip.clockFps}
         start={liveClip.start} end={liveClip.end} position={liveClip.start + playbackTime}
         onSeek={time => { if (originalPlayer.current) originalPlayer.current.currentTime = time - liveClip.start; }} />;
@@ -543,7 +549,9 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   }, [workspace, handFile]);
   const handToggle = workspace && view && handFile && !view.cropPreview &&
     <HandSkeletonToggle status={view.handStatus} onChange={enabled => workspace.setShowHands(handFile, enabled)} />;
+  const movieTransform = originalFile && originalFile === view?.sourceFile ? view?.sourceTransform : undefined;
   const moviePlayer = originalFile && <TimerMoviePlayer file={originalFile} workspace={workspace} playerRef={originalPlayer}
+          transform={movieTransform} videoAspect={previewSize ? previewSize.width / previewSize.height : undefined}
           onPosition={setPlaybackTime} onPlayingChange={setMoviePlaying} start={timerSource?.recorded || liveMovie ? 0 : view?.solveStart ?? 0}
           end={timerSource?.recorded || liveMovie ? undefined : view?.solveEnd} />;
   const comparisonFile = timerFile ?? finishedTake;
@@ -579,7 +587,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
         reviewPlayback={{ playing: moviePlaying, readTime: readMovieTime }}
         solved={view.cubeSolved} steps={searchSteps} timeline={movieTimeline} sourceFrame={movieFrame}
         sourceFps={view.sourceFps} clockFps={view.clockFps} playbackSpeed={originalPlayer.current?.playbackRate ?? 1}
-        analysis={{ ...analysis, shareMovie: { file: finishedTake, wireframes: () => workspace?.shareWireframes(finishedTake), origin: 0, frames: movieTimeline }, position: playbackTime, onSeek: timestamp => {
+        analysis={{ ...analysis, onReviewComplete: timerSource?.onReviewComplete, shareHost: timerSource?.shareHost, shareMovie: { file: finishedTake, wireframes: () => workspace?.shareWireframes(finishedTake), origin: 0, frames: movieTimeline }, position: playbackTime, onSeek: timestamp => {
           if (originalPlayer.current) originalPlayer.current.currentTime = timestamp;
         } }} /> : <aside className="video-recon-result-notation" aria-label={t('复盘结果', 'Reconstruction')}>{recordingNotation}</aside>}
     </ReviewResultPanels>}
@@ -593,7 +601,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
         {!finishedTake && moviePlayer}
         <VideoStatsStage hidden={!!originalFile || !!timerSource && filming && view?.sourceKind === 'none' && !!(mediaError || view.cameraRecordingFile)}
           reviewRunning={!!frameProgress && !finishedTake} frameDecoration={viewfinder || finishedTake ? undefined : frameDecoration}
-          frameAspect={submitReview && !frameProgress ? undefined : frameAspect} quarterTurn={quarterTurn}
+          frameAspect={submitReview && !frameProgress ? undefined : frameAspect}
           className="video-recon-stage" settingsAvailable={reviewing} settingsSlotRef={captions ? setPlayerMenu : undefined}
           fileName={detector ? submissionFile?.name ?? (view?.sourceKind === 'video' ? view.sourceName : undefined) : undefined}
           playback={!finishedTake && reviewing && workspace ? {
@@ -620,16 +628,14 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
           <div ref={viewportRef} className="video-recon-source-viewport"
             hidden={!!timerSource && filming || !view || view.sourceKind === 'none' || view.showCameraPreview} data-camera-overlay={liveRecordingCamera || undefined} data-zoomed={viewport.zoomed}
             style={viewport.style} {...viewport.interaction}>
-            <canvas ref={stage} hidden={!!view?.cropPreview} style={fileSelected ? { transform: videoImageTransformCss(imageTransform) } : undefined}
+            <canvas ref={stage} hidden={!!view?.cropPreview}
               aria-label={t('检测后的源画面', 'Processed source frame')} />
 
           </div>
           {workspace && view?.cropPreview && <div className="video-recon-crop-frame">
             {/* eslint-disable-next-line @next/next/no-img-element -- Browser-generated frame. */}
             <img src={view.cropPreview.url} alt={t('待裁剪的画面', 'Frame to crop')} draggable={false} />
-            <VideoCropSelection onCancel={workspace.closeCrop} onSelect={({ top, left, bottom, right }) => void workspace.applyCrop({
-              x: left, y: top, width: right - left, height: bottom - top,
-            })} />
+            <VideoCropSelection onCancel={workspace.closeCrop} onSelect={bounds => void workspace.applyCrop(mapTransformedCropToSource(bounds, imageTransform))} />
           </div>}
           <video ref={cameraPreview} hidden={!showCamera} data-camera-zoom={canZoomCamera && (digitalZoomAvailable || hardwareZoom) ? '' : undefined}
             muted autoPlay playsInline aria-label={t('摄像头预览', 'Camera preview')} />
@@ -698,7 +704,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
           {!submitReview && <button type="button" className="btn-secondary" onClick={() => fileInput.current?.click()}>
             <Upload size={16} aria-hidden />{t('更换', 'Replace')}
           </button>}
-          {showImageTools && <VideoImageTools transform={imageTransform} onTransform={setImageTransform} cropping={!!view.cropPreview}
+          {showImageTools && <VideoImageTools transform={imageTransform} onTransform={workspace.setTransform} cropping={!!view.cropPreview}
             cropDisabled={view.cropLocked || view.cropLoading} onCrop={() => {
               if (view.cropPreview) workspace.closeCrop();
               else {
