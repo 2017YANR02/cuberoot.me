@@ -144,6 +144,23 @@ export const harmonyHost: InstalledAppHost = {
   checkStoreUpdate: () => bridgeCall<{ versionName: string; url: string } | null>(nativeBridge().checkStoreUpdate()),
   openExternal: (url) => bridgeCall<void>(nativeBridge().openExternal(url)),
   print: browserPrintTransport,
+  async exportPdf(pdf, filename) {
+    if (pdfExportActive) throw new Error('PDF export in progress');
+    pdfExportActive = true;
+    try {
+      const bridge = nativeBridge();
+      // Keep each encoded argument below ArkWeb's IPC limit.
+      const step = 48 * 1024;
+      for (let offset = 0; offset < pdf.size; offset += step) {
+        const bytes = new Uint8Array(await pdf.slice(offset, offset + step).arrayBuffer());
+        const encoded = btoa(String.fromCharCode(...bytes));
+        const saved = await bridgeCall<boolean>(bridge.exportPdfChunk(encoded, offset, pdf.size, filename));
+        if (!saved) throw new DOMException('Export cancelled', 'AbortError');
+      }
+    } finally {
+      pdfExportActive = false;
+    }
+  },
   async exportFile(text, filename) {
     if (!await bridgeCall<boolean>(nativeBridge().exportFile(text, filename))) throw new DOMException('Export cancelled', 'AbortError');
   },
@@ -153,3 +170,5 @@ export const harmonyHost: InstalledAppHost = {
   useTimerEffects: useHarmonyTimerEffects,
   version: packageInfo.version,
 };
+
+let pdfExportActive = false;

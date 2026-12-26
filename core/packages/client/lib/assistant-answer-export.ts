@@ -17,14 +17,17 @@ export async function downloadAssistantPdf(question: string, result: AssistantAn
     xmp: assistantXmp(requestId),
   });
   const filename = documentExportFilename(question || 'CubeRoot', 'pdf');
-  if (window.parent !== window && mobileEmbedSurfaceFromFrameName(window.name) && /Android/i.test(navigator.userAgent)) {
-    await saveAndroidPdf(blob, filename);
+  const harmonyOrigin = 'cubeRootPdfOrigin' in window ? window.cubeRootPdfOrigin : undefined;
+  const target = harmonyOrigin === 'https://localhost' || harmonyOrigin === 'http://127.0.0.1:1420'
+    ? harmonyOrigin : /Android/i.test(navigator.userAgent) ? 'https://localhost' : null;
+  if (target && window.parent !== window && mobileEmbedSurfaceFromFrameName(window.name)) {
+    await saveInstalledPdf(blob, filename, target);
   } else {
     saveBlob(blob, filename);
   }
 }
 
-function saveAndroidPdf(pdf: Blob, filename: string) {
+function saveInstalledPdf(pdf: Blob, filename: string, target: string) {
   return new Promise<void>((resolve, reject) => {
     const { port1, port2 } = new MessageChannel();
     const fail = () => { port1.close(); reject(new Error('PDF export unavailable')); };
@@ -41,6 +44,6 @@ function saveAndroidPdf(pdf: Blob, filename: string) {
       else if (data === 'cancelled') reject(new DOMException('Export cancelled', 'AbortError'));
       else reject(new Error('PDF export failed'));
     };
-    window.parent.postMessage({ type: MOBILE_PDF_EXPORT, pdf, filename }, 'https://localhost', [port2]);
+    window.parent.postMessage({ type: MOBILE_PDF_EXPORT, pdf, filename }, target, [port2]);
   });
 }

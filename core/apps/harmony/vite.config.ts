@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 const resolve = createRequire(import.meta.url).resolve;
+const pdfDownloads = readFileSync(new URL('./src/pdf-downloads.js', import.meta.url), 'utf8');
 const embeddedStyles = ['embedded-layout.css', 'installed-page-loading.css']
   .map(file => readFileSync(resolve('@cuberoot/app-ui/' + file), 'utf8')).join('\n');
 const embeddedPagePreview = readFileSync(resolve('@cuberoot/app-ui/embedded-page-preview.js'), 'utf8');
@@ -35,7 +36,7 @@ export default defineConfig(({ command, isPreview }) => {
         this.emitFile({
           type: 'asset',
           fileName: 'embedded-layout.js',
-          source: `(() => { const parentOrigins = ${JSON.stringify(parentOrigins)}; const styles = ${JSON.stringify(embeddedStyles)};\n${embeddedTopRow}\n${embeddedSearchOverlay}\n${embeddedPagePreview}\n${embeddedLayoutScript}\n})();`,
+          source: `(() => { const parentOrigins = ${JSON.stringify(parentOrigins)}; const styles = ${JSON.stringify(embeddedStyles)};\n${embeddedTopRow}\n${embeddedSearchOverlay}\n${embeddedPagePreview}\n${embeddedLayoutScript}\n${pdfDownloads}\n})();`,
         });
       },
     }],

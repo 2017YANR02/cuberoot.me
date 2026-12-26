@@ -327,6 +327,7 @@ struct Index {
             'openExternal',
             'checkStoreUpdate',
             'exportFile',
+            'exportPdfChunk',
             'exitApp',
             'getNetworkStatus',
             'setBackHandlerReady',

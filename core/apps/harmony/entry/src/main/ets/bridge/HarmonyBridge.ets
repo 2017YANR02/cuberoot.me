@@ -238,7 +238,35 @@ export class HarmonyBridge {
     } catch (_) { return failure(); }
   }
 
+  private pdfBuffer?: Uint8Array;
+  private pdfOffset: number = 0;
+
+  async exportPdfChunk(data: string, offset: number, size: number, filename: string): Promise<string> {
+    const previous = this.pdfBuffer;
+    this.pdfBuffer = undefined;
+    if (!Number.isInteger(size) || size < 5 || size > 32 * 1024 * 1024 ||
+      !filename.toLowerCase().endsWith('.pdf') || !data || data.length > 65536) return failure();
+    try {
+      const chunk = new util.Base64Helper().decodeSync(data);
+      const bytes = offset === 0 ? new Uint8Array(size) : previous;
+      if (!bytes || bytes.length !== size || (offset !== 0 && offset !== this.pdfOffset) ||
+        !chunk.length || offset + chunk.length > size) return failure();
+      bytes.set(chunk, offset);
+      this.pdfOffset = offset + chunk.length;
+      if (this.pdfOffset < size) {
+        this.pdfBuffer = bytes;
+        return successValue(true);
+      }
+      if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]) !== '%PDF-') return failure();
+      return this.saveBytes(bytes, filename);
+    } catch (_) { return failure(); }
+  }
+
   async exportFile(text: string, filename: string): Promise<string> {
+    return this.saveBytes(new util.TextEncoder().encodeInto(text), filename);
+  }
+
+  private async saveBytes(bytes: Uint8Array, filename: string): Promise<string> {
     if (!this.context || !filename || filename === '.' || filename === '..' || filename.includes('/') || filename.includes('\\')) return failure();
     try {
       const options = new picker.DocumentSaveOptions();
@@ -247,7 +275,6 @@ export class HarmonyBridge {
       if (uris.length === 0) return successValue(false);
       const file = await fileIo.open(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
       try {
-        const bytes = new util.TextEncoder().encodeInto(text);
         let written = 0;
         while (written < bytes.length) {
           const count = await fileIo.write(file.fd, bytes.slice(written).buffer);
