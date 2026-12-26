@@ -177,6 +177,7 @@
   background: var(--popover);
   color: var(--foreground);
   max-width: 94vw;
+  max-height: 94vh;
   max-height: 94dvh;
 }
 .migration-guide::backdrop { background: color-mix(in srgb, black 60%, transparent); }
@@ -185,7 +186,7 @@
 /* Keep native controls below the captions burned into both silent guides. */
 .migration-guide video {
   --guide-ratio: calc(1400 / 1080);
-  --guide-width: min(94vw, 960px, (94dvh - 136px) * var(--guide-ratio));
+  --guide-width: min(94vw, 960px, (var(--guide-height, 94vh) - 136px) * var(--guide-ratio));
   display: block;
   margin: auto;
   width: var(--guide-width);
@@ -193,6 +194,9 @@
   object-fit: contain;
   object-position: top;
   background: black;
+}
+@supports (height: 100dvh) {
+  .migration-guide video { --guide-height: 94dvh; }
 }
 .migration-guide video[data-source="dcTimer"] { --guide-ratio: calc(9 / 16); }
 .migration-guide p { padding: 12px 16px 20px; }
