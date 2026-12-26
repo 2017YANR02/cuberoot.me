@@ -14,6 +14,7 @@ export interface TimerPracticeContent {
   group?: { id: string; title: TrainingTitle };
   /** Existing timer provider/session identity; choosing a content must not rename it. */
   timer?: { event: EventId; type222?: Scramble222Type };
+  randomPairPath?: string;
   selectPath?: string;
   runPath?: string;
   recognizePath?: string;
@@ -95,7 +96,12 @@ export function timerPracticeContents(event: string, capabilities: { pllChain?: 
     timer: NonNullable<TimerPracticeContent['timer']>,
   ) => {
     const formula = formulas.find(content => content.puzzle === algPuzzle && content.set === set);
-    if (formula) formula.timer = timer;
+    // F2L shares a slug, but the timer covers four slots and the trainer covers one pair.
+    if (formula && timer.event === 'f2l') {
+      formula.title = { zh: '单组 F2L', en: 'Single F2L pair' };
+      if (formula.runPath) formula.randomPairPath = formula.runPath + '?mode=train&randomPair=1';
+      formulas.splice(formulas.indexOf(formula), 0, { id, title, timer });
+    } else if (formula) formula.timer = timer;
     else randomOnly.push({ id, title, timer });
   };
   if (puzzle === '333') {
@@ -121,8 +127,9 @@ export function timerPracticeContents(event: string, capabilities: { pllChain?: 
   // Grouping must not replace their route, provider or session identity.
   if (puzzle === '333') {
     for (const entry of [...formulas, ...randomOnly]) {
+      const groupEvent = entry.puzzle === '3x3' && entry.set === 'f2l' ? 'f2l' : entry.timer?.event;
       const group = TIMER_333_TRAINING_GROUPS.find(group =>
-        (group.events as readonly string[]).includes(entry.timer?.event ?? ''));
+        (group.events as readonly string[]).includes(groupEvent ?? ''));
       entry.group = group
         ? { id: group.id, title: group.label }
         : { id: 'other-formulas', title: { zh: '其他公式', en: 'Other formulas' } };

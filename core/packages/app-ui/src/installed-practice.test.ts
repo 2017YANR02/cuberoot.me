@@ -38,6 +38,17 @@ describe('Installed practice navigation', () => {
       }
     }
   });
+  it('opens random single-pair F2L in the local trainer and preserves its pool on reload', () => {
+    const pair = timerPracticeContents('333').find(entry => entry.set === 'f2l')!;
+    const dest = route(pair.randomPairPath!)!;
+    expect(dest.mode).toBe('local');
+    const restored = route('/timer?' + encodeTimerPracticeSearch(dest.params))!;
+    expect(restored.target?.params.set).toBe('f2l');
+    expect(restored.params.get('train.mode')).toBe('train');
+    expect(restored.params.get('train.randomPair')).toBe('1');
+    expect(route(pair.selectPath!)?.params.has('train.randomPair')).toBe(false);
+  });
+
   it('keeps explicit IDs and disambiguates nested groups without widening stale links', () => {
     for (const path of ['/alg/333/lse-eolr/run?cases=1,3', '/zh/timer?content=lse-eolr&source=cases&train.cases=1,3']) {
       expect(caseKeysFromIds(cases, route(path)!.params.get('train.cases'))).toEqual(['2 Adj / 0|1', '2 Opp / 0|3']);

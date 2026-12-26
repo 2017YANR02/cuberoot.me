@@ -10,7 +10,7 @@ import { useCubePreferences } from '@cuberoot/timer-ui/practice/cube-preferences
 import { TrainerCubeSettings } from '@cuberoot/timer-ui/practice/TrainerCubeSettings';
 import { autoStopStep, caseTargetFacelets, trainerPhysicalScramble, trainerStepComplete } from '@cuberoot/timer-ui/practice/smartcube';
 import type { TimerStoreSettings, PracticeDestination, TimerPracticeContent } from '@cuberoot/shared/timer';
-import { TimerPracticeContentPicker, TimerPracticeMethodPicker } from '@cuberoot/timer-ui';
+import { CompactSelect, TimerPracticeContentPicker, TimerPracticeMethodPicker } from '@cuberoot/timer-ui';
 import { VisualCube } from '@cuberoot/timer-ui/recon/visual-cube';
 import { PracticeImage } from '@cuberoot/timer-ui/practice/PracticeImage';
 import { configurePracticeUI, type PracticeUI } from '@cuberoot/timer-ui/practice/PracticeHost';
@@ -247,7 +247,7 @@ function ScreenContent(props: Props) {
   const [contextPortal, context] = useState<HTMLDivElement | null>(null);
   const portals = useMemo(() => ({ settingsPortal, contextPortal }), [settingsPortal, contextPortal]);
   const locked = useTrainerStore(s => s.timerState === TimerState.RUNNING);
-  const count = useTrainerStore(s => trainerPool(s.selected, s.scope).length);
+  const count = useTrainerStore(s => s.randomPairKeys?.length ?? trainerPool(s.selected, s.scope).length);
   const route = (path: string, method: string) => {
     const url = new URL(path, 'https://cuberoot.me');
     for (const key of ['scope', 'sets', 'cases', 'draw']) if (query.has(key)) url.searchParams.set(key, query.get(key)!);
@@ -287,7 +287,15 @@ function ScreenContent(props: Props) {
               if (next === 'recognize' && entry.recognizePath) tools(entry.recognizePath);
               else if (entry.runPath) route(entry.runPath, next);
             }} />}
-          {!recognize && !picking && select && <button className="practice-select" disabled={locked} onClick={() => route(select, mode)}
+          {mode === 'train' && entry?.randomPairPath && select ? <CompactSelect
+            align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked}
+            ariaLabel={tr({ zh: '出题来源', en: 'Question source' })}
+            label={query.get('randomPair') === '1' ? tr({ zh: '随机', en: 'Random' }) : tr({ zh: '选定', en: 'Selected' })}
+            value={query.get('randomPair') === '1' ? 'random' : 'cases'}
+            items={[{ value: 'random', label: tr({ zh: '随机状态', en: 'Random state' }) },
+              { value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) }]}
+            onChange={source => tools(source === 'random' ? entry.randomPairPath! : select)} />
+          : !recognize && !picking && select && <button className="practice-select" disabled={locked} onClick={() => route(select, mode)}
             aria-label={tr({ zh: '选定情况', en: 'Selected cases' }) + ' (' + count + ')'}>{tr({ zh: '选定', en: 'Cases' })}</button>}
         </TrainerToolbar>
         <div className="timer-training-workspace__content">

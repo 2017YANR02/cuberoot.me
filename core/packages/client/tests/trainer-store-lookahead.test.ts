@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // 回归:训练器「当前题 + 两级下一题预览(peek / peek2)」的 lookahead 契约。
 //  1) 出题时 current 与 peek、peek2 同时就位;
@@ -45,6 +45,27 @@ function boot(names: string[]) {
 
 describe('trainer-store lookahead (peek)', () => {
   beforeEach(() => { g.localStorage = makeLocalStorage(); });
+
+  it('draws from all 41 standard F2L pairs without overwriting the selected subset', async () => {
+    const data = await import('../app/[lang]/tutorial/f2l/data/alg-snapshot.json');
+    const cases = data.cases.map(c => ({ ...mkCase(c.name), subgroup: c.subgroup }));
+    expect(cases).toHaveLength(41);
+    const st = useTrainerStore.getState();
+    st.loadSession('3x3', 'f2l', cases);
+    const selected = [caseKey(cases[0])];
+    st.setSelected(selected);
+    st.setMode('train');
+    const rng = vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    try {
+      st.setScope(null, undefined, true);
+      expect(useTrainerStore.getState().randomPairKeys).toEqual(cases.map(caseKey));
+      expect(useTrainerStore.getState().currentKey).toBe(caseKey(cases[40]));
+      expect(useTrainerStore.getState().selected).toEqual(selected);
+      st.setScope(null);
+      const next = useTrainerStore.getState();
+      expect([next.currentKey, next.peek?.key, next.peek2?.key]).toEqual(Array(3).fill(selected[0]));
+    } finally { rng.mockRestore(); }
+  });
 
   it('出题时 current 与两级预览 peek / peek2 同时就位', () => {
     boot(['A', 'B', 'C']);

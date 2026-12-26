@@ -357,6 +357,8 @@ interface TrainerState {
   /** 分轮次虚拟集必须停下来让用户选择进入下一轮，不受轮末提示偏好影响。 */
   roundEndPromptRequired: boolean;
   selected: string[];
+  /** Temporary full F2L pool. Never save it as the user’s case selection. */
+  randomPairKeys: string[] | null;
   /**
    * 训练范围(case key 列表)。从 subgroup 页的训练按钮进来时是该组的全部 key,
    * set 级进来是 null(不限)。实际出题池 = selected ∩ scope。
@@ -475,7 +477,7 @@ interface TrainerState {
    */
   loadMixSession: (p: AlgPuzzle, sets: string[], cases: AlgCase[]) => void;
   setSelected: (keys: string[]) => void;
-  setScope: (keys: string[] | null, replaySlot?: F2LSlot) => void;
+  setScope: (keys: string[] | null, replaySlot?: F2LSlot, randomPair?: boolean) => void;
   setScrambleKind: (k: ScrambleKind) => void;
   hydratePrefs: () => void;
   setPreAuf: (v: boolean) => void;
@@ -846,7 +848,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
   const draw = (
     st: TrainerState,
   ): { entry: TrainerHistEntry; recapQueue: string[]; recapPos: number; recapSig: string } | null => {
-    const pool = trainerPool(st.selected, st.scope);
+    const pool = st.randomPairKeys ?? trainerPool(st.selected, st.scope);
     if (pool.length === 0 || !st.puzzle) return null;
 
     let key: string;
@@ -856,7 +858,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     let recapSig = st.recapSig;
     let entryRecap: TrainerHistEntry['recap'];
 
-    if (st.mode === 'recap') {
+    if (!st.randomPairKeys && st.mode === 'recap') {
       const sig = [...pool].sort().join('|');
       let q = st.recapQueue;
       let pos = st.recapPos;
@@ -880,7 +882,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         recapPos = Math.min(q.length, pos + 2);
         entryRecap = { pos: recapPos, total: q.length, count: recapPos - pos };
       }
-    } else if (st.probMode === 'real') {
+    } else if (!st.randomPairKeys && st.probMode === 'real') {
       // 真实概率:权重 = 轨道大小(16/cn)。无 meta 的 case 当权重 16(≈无对称)。
       const weights = pool.map(k => {
         const c = findCaseByKey(st.cases, k);
@@ -1007,7 +1009,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     st: TrainerState,
   ): { recapQueue: string[]; recapPos: number; recapSig: string } | null => {
     if (st.mode !== 'recap') return null;
-    const pool = trainerPool(st.selected, st.scope);
+    const pool = st.randomPairKeys ?? trainerPool(st.selected, st.scope);
     if (pool.length === 0) return null;
     const inPool = new Set(pool);
     const taken = new Set<string>();
@@ -1339,7 +1341,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     st.preAuf, st.postAuf, st.randomInitialD, st.psf2lExtraScramble, st.psf2lSlots, st.randomFinalAuf, st.f2lSlots, st.oriSel]);
   const saveCursor = () => {
     const st = get();
-    if (!st.puzzle || !st.set || st.room || st.scope || st.replaySlot || !st.currentScramble) return;
+    if (!st.puzzle || !st.set || st.room || st.randomPairKeys || st.scope || st.replaySlot || !st.currentScramble) return;
     const { currentKey, currentName, currentScramble, peek, peek2, hist, recapQueue, recapPos, recapSig,
       recapRoundDone, recapRoundAcked, scrambleKind } = st;
     // The selector loads single-layer ZBLL before the run restores double mode.
@@ -1397,6 +1399,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       sets,
       cases,
       scope: null,
+      randomPairKeys: null,
       replaySlot: undefined,
       caseResolver: opts?.caseResolver ?? null,
       caseResolveErrors: {},
@@ -1466,7 +1469,8 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         set({
           timerState: TimerState.NOT_RUNNING, timerStarted: 0,
           room: null, roomBusy: false, roomClaimed: 0, roomError: null, roomBuf: [],
-          ...(st.room ? {
+          randomPairKeys: null,
+          ...(st.room || st.randomPairKeys ? {
             hist: EMPTY_HIST, currentKey: null, currentName: null, currentScramble: null,
             peek: null, peek2: null, recapRoundDone: false,
             ...(resume ?? { recapQueue: [], recapPos: 0, recapSig: '' }),
@@ -1483,6 +1487,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     noAufDefault: false,
     roundEndPromptRequired: false,
     selected: [],
+    randomPairKeys: null,
     scope: null,
     solves: [],
     currentKey: null,
@@ -1573,14 +1578,23 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       }
     },
 
-    setScope: (keys, replaySlot) => {
+    setScope: (keys, replaySlot, randomPair = false) => {
+      const current = get();
+      const allPairs = randomPair && current.puzzle === '3x3' && current.set === 'f2l' && !current.room;
+      // Replace both previews as well, even when the old case belongs to both pools.
+      if (allPairs !== !!current.randomPairKeys) {
+        set({ randomPairKeys: allPairs ? current.cases.map(caseKey) : null,
+          scope: keys, replaySlot, hist: EMPTY_HIST, recapQueue: [], recapPos: 0, recapSig: '' });
+        pickFresh();
+        return;
+      }
       const viewChanged = get().replaySlot !== replaySlot;
       const previousPool = trainerPool(get().selected, get().scope);
       set({ scope: keys, replaySlot });
       // 当前题落在范围外(或还没有题)⟹ 清掉历史、立刻按新范围出一道
       const st = get();
       if (st.room) return; // 房间模式题面由服务端领取,scope 不本地出题
-      const pool = trainerPool(st.selected, st.scope);
+      const pool = st.randomPairKeys ?? trainerPool(st.selected, st.scope);
       if (st.doubleZbll && st.timerState === TimerState.NOT_RUNNING
         && (pool.length !== previousPool.length || pool.some(k => !previousPool.includes(k)))) {
         set({ hist: EMPTY_HIST, recapQueue: [], recapPos: 0, recapSig: '', peek: null, peek2: null });

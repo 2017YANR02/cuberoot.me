@@ -279,6 +279,7 @@ export function StandardTrainer<C extends PracticeCube>({
   const [modeParam, setModeParam] = useQueryState('mode');
   const [drawParam] = useQueryState('draw');
   const [caseIdsParam] = useQueryState('cases');
+  const [randomPairParam] = useQueryState('randomPair');
   const caseSelectionApplied = useRef<string | null>(null);
   // 进度清单的「专练」:case key 已预置在独立会话里,虚拟集按 key 反建这批 case。
   const [drillParam] = useQueryState('drill');
@@ -373,7 +374,7 @@ export function StandardTrainer<C extends PracticeCube>({
   }, [puzzle, sessionId]);
 
   const cases = useTrainerStore(s => s.cases);
-  const selected = useTrainerStore(s => s.selected);
+  const selected = useTrainerStore(s => s.randomPairKeys ?? s.selected);
   const scope = useTrainerStore(s => s.scope);
   // 朝向分组只看本场真会出的 case(勾选 ∩ 范围)—— 没勾的形状不该出现在选项里。
   // 摆在这儿(而不是用到它的地方)是因为下面有几处提前 return,hook 不能落在它们后面。
@@ -656,6 +657,8 @@ export function StandardTrainer<C extends PracticeCube>({
   }, [hosted, sessionReady, modeParam, roomParam, splitEligible]);
 
   // scope slug → 该组全部 case key(与 AlgCategoryView 的 top/sub 两级匹配同一套约定)
+  const randomPair = randomPairParam === '1' && puzzle === '3x3' && setSlug === 'f2l'
+    && modeParam === 'train' && !roomParam && !scopeSlug && caseIdsParam === null;
   const linkedCaseKeys = useMemo(() => isMix || virtual || roomParam ? null : caseKeysFromIds(cases, caseIdsParam),
     [cases, caseIdsParam, isMix, virtual, roomParam]);
   useEffect(() => {
@@ -680,8 +683,8 @@ export function StandardTrainer<C extends PracticeCube>({
         state.setSelected(linkedCaseKeys);
       }
     } else caseSelectionApplied.current = null;
-    setScope(scopedKeys, replayOrigin?.slot);
-  }, [sessionReady, cases.length, puzzle, sessionId, caseIdsParam, linkedCaseKeys, scopedKeys, setScope, replayOrigin?.slot]);
+    setScope(scopedKeys, replayOrigin?.slot, randomPair);
+  }, [sessionReady, cases.length, puzzle, sessionId, caseIdsParam, linkedCaseKeys, scopedKeys, setScope, replayOrigin?.slot, randomPair]);
 
   // 记忆模式没勾选 case 时回落到本页可见的整套(有 scope 就是该组)。
   const allKeys = useMemo(() => cases.map(caseKey), [cases]);
@@ -1813,7 +1816,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   <>
                     <div className="trainer-draw-control">
                       <select
-                        disabled={splitActive || !!room || timerState !== TimerState.NOT_RUNNING}
+                        disabled={randomPair || splitActive || !!room || timerState !== TimerState.NOT_RUNNING}
                         value={String(mode === 'recap')}
                         onChange={event => { const covered = event.currentTarget.value === 'true'; const next = covered ? 'recap' : 'train';
                           lastTrainingMode.current = next;

@@ -4761,6 +4761,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     if (!sourceControlsEnabled) return;
     const entry = (practice ? practiceEntries : practiceContents).find(item => item.id === id);
     if (!entry || (!practice && entry.id === practiceContent?.id)) return;
+    if (entry.randomPairPath) { openToolsRoute(entry.randomPairPath); return; }
     if (!entry.timer) { openPractice(entry, 'train', !!entry.selectPath); return; }
     invalidateCurrentScramble();
     setPractice(null);

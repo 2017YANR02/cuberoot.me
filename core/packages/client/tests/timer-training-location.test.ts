@@ -247,6 +247,22 @@ describe('practice menu availability and transitions', () => {
     expect(returned.has('train.draw')).toBe(false);
   });
 
+  it('switches single F2L between all random pairs and the formula selector', async () => {
+    useTrainerStore.setState({ set: 'f2l', mode: 'train' });
+    await renderMenu('/alg/3x3/f2l/select', { event: '333', 'train.scope': 'free', 'train.cases': '2' });
+    const random = await chooseSource('随机状态', 'Random state');
+    expect(random.get('training')).toBe('/alg/3x3/f2l/run');
+    expect(random.get('train.mode')).toBe('train');
+    expect(random.get('train.randomPair')).toBe('1');
+    expect(random.has('train.scope')).toBe(false);
+    expect(random.has('train.cases')).toBe(false);
+    onUrlUpdate.mockClear();
+    await renderMenu('/alg/3x3/f2l/run', Object.fromEntries(random));
+    const selected = await chooseSource('选定情况', 'Selected cases');
+    expect(selected.get('training')).toBe('/alg/3x3/f2l/select');
+    expect(selected.has('train.randomPair')).toBe(false);
+  });
+
   it('returns to the manual timer source without leaking trainer parameters or changing event identity', async () => {
     useTrainerStore.setState({ set: 'zbll', timing: false });
     await renderMenu('/alg/3x3/zbll/run', {
