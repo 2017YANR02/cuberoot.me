@@ -127,13 +127,13 @@ export default function QuizManagePage() {
                   <span>{tr({ zh: `举报人 ${r.reporterName}`, en: `reported by ${r.reporterName}` })}</span>
                   <UserIdLabel contact userId={r.reporterUserId} />
                   {r.questionStatus === 'hidden' && (
-                    <span className="quiz-mine-flag">{tr({ zh: '题已下架', en: 'already down' })}</span>
+                    <span className="quiz-mine-flag">{tr({ zh: '题已下架', en: 'Taken down' })}</span>
                   )}
                 </div>
                 <div className="quiz-mine-actions">
                   <button type="button" className="quiz-btn" onClick={() => { void resolve(r.id); }}>
                     <Check size={14} aria-hidden />
-                    {tr({ zh: '标为已处理', en: 'Mark handled' })}
+                    {tr({ zh: '标为已处理', en: 'Mark as resolved' })}
                   </button>
                 </div>
               </li>
@@ -169,11 +169,11 @@ export default function QuizManagePage() {
                       </span>
                     )}
                     {q.status === 'hidden' && (
-                      <span className="quiz-mine-flag">{tr({ zh: '已下架', en: 'down' })}</span>
+                      <span className="quiz-mine-flag">{tr({ zh: '已下架', en: 'Taken down' })}</span>
                     )}
                     {q.reportCount > 0 && (
                       <span className="quiz-mine-flag">
-                        {tr({ zh: `举报 ${q.reportCount}`, en: `${q.reportCount} reports` })}
+                        {tr({ zh: `举报 ${q.reportCount}`, en: `${q.reportCount} report${q.reportCount === 1 ? '' : 's'}` })}
                       </span>
                     )}
                   </div>

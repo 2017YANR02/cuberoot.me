@@ -335,7 +335,7 @@ export default function WorkspaceMine({ actor, employee, workspaceRole, userId, 
             </dd>
             <span className="mine-metric-sub">
               {data.reports.deliveryCount > 0
-                ? t(`${data.reports.deliveryCount} 次交付链接`, `${data.reports.deliveryCount} delivery links`)
+                ? t(`${data.reports.deliveryCount} 次交付链接`, `${data.reports.deliveryCount} delivery link${data.reports.deliveryCount === 1 ? '' : 's'}`)
                 : t('按提交日期连续计算', 'Consecutive report days')}
             </span>
           </div>
@@ -424,7 +424,7 @@ export default function WorkspaceMine({ actor, employee, workspaceRole, userId, 
             <span className="mine-heatmap-sync">
               {syncedLabel
                 ? t(`Dev App 同步于 ${syncedLabel}`, `Dev App synced ${syncedLabel}`)
-                : t('近 13 周进展与提交分布', 'Last 13 weeks activity')}
+                : t('近 13 周进展与提交分布', 'Activity over the past 13 weeks')}
             </span>
             <span className="mine-heatmap-legend" aria-hidden="true">
               <span>{t('少', 'Less')}</span>

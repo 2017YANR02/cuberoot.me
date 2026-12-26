@@ -7,13 +7,14 @@ import { Suspense, useEffect, useSyncExternalStore } from 'react';
 import { parseAsString, useQueryState, useQueryStates } from 'nuqs';
 import { WorkspaceLoginFrame, ReportDetailPanel, ErrorNotice, useResource, useWorkspace, type StaffActor, type MemberDirectory } from '@app-foundation/workspace-ui';
 import AppLink from '@/components/AppLink';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useT } from '@/hooks/useT';
 import { useSignOutConfirmation } from '@cuberoot/app-ui/account-forms';
 import { useAuthUser, authActions } from '@/lib/auth-store';
 import { useEmployeeWorkspaceDesktop } from '@/lib/dev-dashboard-frame';
 import '@app-foundation/workspace-ui/workspace.css';
 import '../dev/team/get-started.css';
-import { workspaceSection } from './workspace-section';
+import { WORKSPACE_SECTION_LABELS, workspaceSection } from './workspace-section';
 import './workspace.css';
 import Sop from '../dev/team/Sop';
 import Checklists from './Checklists';
@@ -35,7 +36,6 @@ const WorkCalendar = dynamic(() => import('./WorkCalendar'));
 const Meetings = dynamic(() => import('./Meetings'));
 const Communication = dynamic(() => import('./Communication'));
 
-const sections=['hub','tasks','reviews','mine','meetings','communication','checklists','schedule','work-calendar','members','detail','contracts','sop'] as const;
 const subscribeHydrated = () => () => {};
 function WorkspaceContent() {
   const t=useT();const user=useAuthUser();
@@ -53,7 +53,7 @@ function WorkspaceContent() {
     if (!nativeCommunication || !requestDevCommunicationLogin()) authActions.login();
   };
   if (!hydrated || restoring) return null;
-  return user ? <SignedInWorkspace key={user.uid ?? user.wcaId} /> : <WorkspaceLoginFrame brand="CubeRoot"><h1>{section === 'communication' ? t('协作', 'Collaboration') : t('控制台','Console')}</h1><Button onClick={login}>{t('登录 CubeRoot','Sign in to CubeRoot')}</Button></WorkspaceLoginFrame>;
+  return user ? <SignedInWorkspace key={user.uid ?? user.wcaId} /> : <WorkspaceLoginFrame brand="CubeRoot"><h1>{section === 'communication' ? t(...WORKSPACE_SECTION_LABELS.communication) : t(...WORKSPACE_SECTION_LABELS.hub)}</h1><Button onClick={login}>{t('登录 CubeRoot','Sign in to CubeRoot')}</Button></WorkspaceLoginFrame>;
 }
 function SignedInWorkspace() {
   const user = useAuthUser();
@@ -77,10 +77,11 @@ function SignedInWorkspace() {
   }, [nativeCommunication, employeeDesktop, session.error]);
   const isSuperAdmin = isWorkspaceSuperAdmin(actor);
   const userId = actor?.kind === 'admin' ? actor.id : user?.uid;
-  if (!(sections as readonly string[]).includes(section)) notFound();
+  if (!Object.hasOwn(WORKSPACE_SECTION_LABELS, section)) notFound();
   if (section === 'members' && actor && !isSuperAdmin) notFound();
-  const items=[{key:'contracts',label:t('合同','Contracts')},{key:'sop',label:t('开发规范','Development standards')},{key:'hub',label:t('控制台','Console')},{key:'tasks',label:t('项目任务','Project tasks')},{key:'reviews',label:t('待办审核','Pending reviews')},{key:'mine',label:t('我的','Mine')},{key:'meetings',label:t('会议纪要','Meeting minutes')},{key:'communication',label:t('协作','Collaboration')},{key:'checklists',label:t('清单','Checklists')},{key:'schedule',label:t('总排期','Schedule')},...(actor?.kind==='admin'?[{key:'work-calendar',label:t('日历','Calendar')}]:[]),...(isSuperAdmin?[{key:'members',label:t('成员','Members')}]:[])];
+  const [headingZh, headingEn] = WORKSPACE_SECTION_LABELS[section as keyof typeof WORKSPACE_SECTION_LABELS];
   const handbook = section === 'sop';
+  useDocumentTitle(headingZh, headingEn, !handbook);
   useEffect(() => {
     if (!employeeDesktop) return;
     if (handbook) { reportDevCommunicationReady(); return; }
@@ -88,11 +89,11 @@ function SignedInWorkspace() {
   }, [employeeDesktop, handbook, actor, section]);
   return <main className={handbook ? 'staff-handbook-main' : nativeCommunication ? 'communication-native-main' : undefined} data-native-account-toolbar={nativeAccountToolbar ? '' : undefined}>
     {signOutDialog}
-    {employeeDesktop && section === 'hub' ? (nativeAccountToolbar ? <h1 className="sr-only">{t('控制台','Console')}</h1> : <div className="workspace-desktop-account">
-      <h1 className="sr-only">{t('控制台','Console')}</h1>
+    {employeeDesktop && section === 'hub' ? (nativeAccountToolbar ? <h1 className="sr-only">{t(...WORKSPACE_SECTION_LABELS.hub)}</h1> : <div className="workspace-desktop-account">
+      <h1 className="sr-only">{t(...WORKSPACE_SECTION_LABELS.hub)}</h1>
       <AppLink href="/account" prefetch={false}>{accountName || t('我的账号','My account')}</AppLink>
-    </div>) : nativeCommunication && nativeAccountToolbar ? <h1 className="sr-only">{t('协作', 'Collaboration')}</h1> : section === 'tasks' && actor ? null : <div className="staff-page-heading page-back-heading">
-      {!nativeCommunication && <PageBackLink contextOnly />}<h1>{items.find(i=>i.key===section)?.label??t('工作记录','Work report')}</h1>
+    </div>) : nativeCommunication && nativeAccountToolbar ? <h1 className="sr-only">{t(...WORKSPACE_SECTION_LABELS.communication)}</h1> : section === 'tasks' && actor ? null : <div className="staff-page-heading page-back-heading">
+      {!nativeCommunication && <PageBackLink contextOnly />}<h1>{t(headingZh, headingEn)}</h1>
       {nativeCommunication && workspaceRole && <div className="staff-header-actions communication-account">
         <WorkspaceRoleBadge role={workspaceRole} />
         <span className="communication-account-name">{accountName}</span>

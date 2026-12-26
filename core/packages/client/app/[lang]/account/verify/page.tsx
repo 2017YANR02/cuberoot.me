@@ -35,6 +35,7 @@ function loadDeviceScript() {
 
 export default function FaceVerificationPage() {
   const t = useT();
+  const sessionChangedHint = t('请回原浏览器查询，或重新开始。', 'Check the result in the browser where you started verification, or start over here.');
   useDocumentTitle('实名认证', 'Identity Verification');
   const user = useAuthUser();
   const [status, setStatus] = useState<Status | null>(null);
@@ -60,7 +61,7 @@ export default function FaceVerificationPage() {
     if (!response.ok) {
       const failure = await response.json().catch(() => null) as { error?: string } | null;
       const messages: Record<string, string> = {
-        FACE_SESSION_CHANGED: t('请回原浏览器查询，或重新开始。', 'Started in another device or session. Check there or restart here.'),
+        FACE_SESSION_CHANGED: sessionChangedHint,
         FACE_CHECK_TOO_SOON: t('请间隔 5 秒后再查询。', 'Wait five seconds before checking again.'),
         FACE_PENDING: t('已有认证正在进行，请完成刷脸后查询结果。', 'An attempt is in progress. Complete it, then check the result.'),
         FACE_RETRY_SOON: t('上次发起未成功，请间隔 1 分钟后重试。', 'The previous attempt did not start. Wait one minute before retrying.'),
@@ -77,7 +78,7 @@ export default function FaceVerificationPage() {
       throw new Error(t('认证服务暂时不可用，请稍后重试。', 'Verification is temporarily unavailable. Try again later.'));
     }
     return response.json() as Promise<T>;
-  }, [t]);
+  }, [sessionChangedHint, t]);
   useEffect(() => {
     setNameDraft(null); setIdCard(''); setConsent(false);
   }, [owner]);
@@ -146,7 +147,7 @@ export default function FaceVerificationPage() {
         <div><strong>{t('已认证', 'Verified')}</strong>{status.idLast4 && <p>{t('证件尾号 ', 'ID ending in ')}{status.idLast4}</p>}</div>
       </div> : pending ? <div className="face-verify-pending">
         <p>{t('刷脸后查询结果，30 分钟内有效。', 'Check after face verification. Valid for 30 minutes.')}</p>
-        {status?.sessionChanged && <p role="status">{t('请回原浏览器查询，或重新开始。', 'Started in another device or session. Check there or restart here.')}</p>}
+        {status?.sessionChanged && <p role="status">{sessionChangedHint}</p>}
         <button className="face-verify-action" disabled={busy || !status?.enabled || !status.canCheck} onClick={() => void updateAttempt('check')}>{busy ? t('查询中…', 'Checking…') : t('查询结果', 'Check result')}</button>
         <button className="face-verify-action face-verify-secondary" disabled={busy || !status?.enabled} onClick={() => void updateAttempt('cancel')}>{t('重新开始', 'Restart')}</button>
         <p className="face-verify-hint">{t('重新开始将作废本次认证，次数不退回。', 'Restarting discards this attempt; it still counts toward your limit.')}</p>

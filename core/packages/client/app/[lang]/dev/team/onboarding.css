@@ -1,4 +1,4 @@
-.team-lifecycle.onboarding-compact { display: block; }
+.team-lifecycle.onboarding-compact { display: block; container: onboarding / inline-size; }
 .onboarding-heading { margin-bottom: 24px; }
 .staff-start .onboarding-heading h2 { margin: 0 0 10px; font-size: 28px; line-height: 1.3; }
 .onboarding-heading > div { display: flex; align-items: center; gap: 10px; }
@@ -26,26 +26,23 @@
 .onboarding-compact .onboarding-extra :is(p, .staff-start-note, .team-lifecycle-link, .team-lifecycle-delivery-card > span) { font-size: 17px; line-height: 1.6; }
 .onboarding-compact .onboarding-extra .staff-start-disclosure > summary { font-size: 18px; }
 .onboarding-compact .onboarding-extra h2 { font-size: 22px; }
-@media (max-width: 900px) {
+@container onboarding (width < 64rem) {
   .onboarding-steps { grid-template-columns: minmax(0, 1fr); }
   .onboarding-step { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 16px; }
   .onboarding-step-heading, .onboarding-step > p, .onboarding-step > details { grid-column: 1 / -1; }
+  .onboarding-step > .onboarding-prompt-open { grid-column: 1 / -1; }
   .onboarding-step .onboarding-account { justify-self: start; }
   .onboarding-step .staff-start-action { justify-self: start; }
   .onboarding-compact .onboarding-step p { font-size: 16px; }
   .onboarding-compact .onboarding-step-heading h3 { font-size: 18px; }
 }
-@media (max-width: 600px) {
-  .onboarding-heading { margin-bottom: 16px; }
+@container onboarding (width < 30rem) {
+  .onboarding-heading { margin-bottom: 12px; }
   .staff-start .onboarding-heading p { font-size: 16px; }
   .onboarding-more { gap: 4px 16px; margin-top: 12px; }
   .onboarding-more .more-toggle { font-size: 16px; }
-}
-
-@media (max-width: 600px) {
   .onboarding-steps { gap: 12px; }
-  .onboarding-step { padding: 12px; gap: 6px 10px; }
-  .onboarding-heading { margin-bottom: 12px; }
+  .onboarding-step { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 6px 10px; }
   .onboarding-step .onboarding-account { font-size: 16px; }
 }
 
@@ -53,4 +50,3 @@
 .onboarding-prompt-window { display: grid; gap: 16px; }
 .onboarding-prompt-window > .onboarding-prompt-copy { justify-self: start; }
 .staff-start .onboarding-prompt-text { margin: 0; max-height: calc(100dvh - 240px); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 16px; line-height: 1.6; }
-@media (max-width: 900px) { .onboarding-step > .onboarding-prompt-open { grid-column: 1 / -1; } }

@@ -1,8 +1,18 @@
-.development-standards { color: var(--foreground); }
+.development-standards { color: var(--foreground); container: standards / inline-size; }
 .development-standards > h2 { margin: 0 0 16px; font-size: 28px; line-height: 1.3; }
 .development-standards-tabs { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-bottom: 20px; border-bottom: 1px solid var(--border-default); }
 .development-standards-tabs > .development-standards-tab { min-height: 48px; padding: 8px 0; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--muted-foreground); font: inherit; font-size: 18px; cursor: pointer; }
 .development-standards-tabs > .development-standards-tab[aria-selected="true"] { color: var(--foreground); border-bottom-color: var(--accent); font-weight: 600; }
+.development-standards-tabs:lang(en) { column-gap: 14px; }
+@container standards (width < 66rem) {
+  .development-standards-tabs:lang(en) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container standards (width < 46rem) {
+  .development-standards-tabs:lang(en) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container standards (width < 19rem) {
+  .development-standards-tabs:lang(en) { grid-template-columns: 1fr; }
+}
 .cuberoot-workspace-navigation .staff-main:has(.development-standards) { padding-block: 24px; }
 .development-standards .quality-guide .quality-tabs { display: flex; gap: 24px; margin-bottom: 12px; }
 .development-standards .quality-guide .quality-tab { flex: 0 1 auto; font-size: 17px; min-height: 44px; padding: 4px 0; }

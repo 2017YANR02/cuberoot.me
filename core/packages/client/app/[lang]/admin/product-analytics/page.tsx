@@ -129,8 +129,8 @@ function ProductAnalyticsContent() {
         <InfoTooltip icon={HelpCircle} iconSize={15} ariaLabel={t('人群说明', 'About audiences')} content={t('公开用户包含登录账号和匿名会话，排除管理员。匿名会话不能去重为独立访客。', 'Public users include signed-in accounts and anonymous sessions, excluding administrators. Anonymous sessions cannot be deduplicated into unique visitors.')} />
         <button type="button" className="admin-boot__refresh" disabled={loading} onClick={() => setRefresh(value => value + 1)}><RefreshCw size={16} aria-hidden />{t('刷新', 'Refresh')}</button>
       </div>
-      {data?.generatedAt && <p className="admin-dashboard__updated">{t('统计更新时间（UTC）', 'Report updated (UTC)')}：{data.generatedAt.replace('T', ' ').slice(0, 19)}</p>}
-      {data?.summary.lastEventAt && <p className="admin-dashboard__updated">{t('最新事件（UTC）', 'Latest event (UTC)')}：{data?.summary.lastEventAt.replace('T', ' ').slice(0, 19)}</p>}
+      {data?.generatedAt && <p className="admin-dashboard__updated">{t('统计更新时间（UTC）：', 'Report updated (UTC): ')}{data.generatedAt.replace('T', ' ').slice(0, 19)}</p>}
+      {data?.summary.lastEventAt && <p className="admin-dashboard__updated">{t('最新事件（UTC）：', 'Latest event (UTC): ')}{data?.summary.lastEventAt.replace('T', ' ').slice(0, 19)}</p>}
       {loading && !data && <div role="status" aria-label={t('正在加载统计…', 'Loading analytics…')}>
         <div className="admin-dashboard__metrics">{Array.from({ length: 4 }, (_, i) => <div key={i} data-site-surface="panel"><SkeletonBlock style={{ width: '45%', height: 22 }} /><strong><SkeletonBlock className="admin-dashboard__number-skeleton" /></strong></div>)}</div>
         <div className="admin-dashboard__toolbar"><SkeletonBlock style={{ width: 240, height: 38 }} /></div>

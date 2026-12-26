@@ -1,5 +1,5 @@
 /* ── 账号面板 ── */
-.auth-idlist { display: flex; flex-direction: column; gap: 6px; }
+.auth-idlist { display: flex; flex-direction: column; gap: 6px; container: identities / inline-size; }
 .auth-loading { display: flex; justify-content: center; padding: 12px; color: var(--muted-foreground); }
 .auth-idrow {
   display: flex;
@@ -35,6 +35,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.auth-idlist .auth-iduid {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container identities (width < 28rem) {
+  .auth-idrow:has(.auth-iduid) { flex-wrap: wrap; row-gap: 4px; }
+  .auth-idlist .auth-iduid { order: 1; flex-basis: 100%; }
 }
 /* 一行里的操作按钮组(更换/解绑、修改/移除…)。auto 边距只挂在这个外层容器上 ——
    挂在每个按钮自己身上时,多个 auto 会平分剩余空间,把按钮互相推开(而不是整组贴右)。

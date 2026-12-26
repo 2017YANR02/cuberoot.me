@@ -384,11 +384,11 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
     const passphrase = String(fields.get('password') ?? '');
     const confirmation = String(fields.get('confirmPassword') ?? '');
     if (!payload || !isValidVaultPassphrase(passphrase)) {
-      setError(tr({ zh: '资料库口令必须是 6 位数字。', en: 'The vault passphrase must be exactly 6 digits.' }));
+      setError(tr({ zh: '资料库口令必须是 6 位数字。', en: 'Your vault PIN must be 6 digits.' }));
       return;
     }
     if (passphrase !== confirmation) {
-      setError(tr({ zh: '两次输入的口令不一致。', en: 'The passphrases do not match.' }));
+      setError(tr({ zh: '两次输入的口令不一致。', en: 'The PINs do not match.' }));
       return;
     }
     setBusy(true);
@@ -414,7 +414,7 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
     const passphrase = String(fields.get('password') ?? '');
     if (!payload?.keyProfile) return;
     if (!isValidVaultPassphrase(passphrase)) {
-      setError(tr({ zh: '资料库口令必须是 6 位数字。', en: 'The vault passphrase must be exactly 6 digits.' }));
+      setError(tr({ zh: '资料库口令必须是 6 位数字。', en: 'Your vault PIN must be 6 digits.' }));
       return;
     }
     setBusy(true);
@@ -422,7 +422,7 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
     try {
       await openWithPassphrase(await unlockVaultPrivateKey(passphrase, payload.keyProfile.encryptedPrivateKey), payload, passphrase);
     } catch {
-      setError(tr({ zh: '口令不正确，或加密资料已损坏。', en: 'The passphrase is wrong or the encrypted data is damaged.' }));
+      setError(tr({ zh: '口令不正确，或加密资料已损坏。', en: 'The PIN is incorrect or the encrypted data is damaged.' }));
     } finally { setBusy(false); }
   };
 
@@ -432,11 +432,11 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
     const passphrase = String(fields.get('password') ?? '');
     const confirmation = String(fields.get('confirmPassword') ?? '');
     if (!payload?.keyProfile || recoveryCode.trim().length === 0 || !isValidVaultPassphrase(passphrase)) {
-      setError(tr({ zh: '请填写恢复密钥，并设置一个 6 位数字的新口令。', en: 'Enter the recovery key and set a new 6-digit passphrase.' }));
+      setError(tr({ zh: '请填写恢复密钥，并设置一个 6 位数字的新口令。', en: 'Enter the recovery key and set a new 6-digit PIN.' }));
       return;
     }
     if (passphrase !== confirmation) {
-      setError(tr({ zh: '两次输入的新口令不一致。', en: 'The new passphrases do not match.' }));
+      setError(tr({ zh: '两次输入的新口令不一致。', en: 'The new PINs do not match.' }));
       return;
     }
     setBusy(true);
@@ -795,7 +795,7 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
       <div className="vault-topbar"><BackHome /></div>
       <KeyRound aria-hidden="true" />
       <h1>{tr({ zh: '保存恢复密钥', en: 'Save your recovery key' })}</h1>
-      <p>{tr({ zh: '忘记资料库口令时，只能用这枚密钥重设。它只显示这一次，请保存到安全位置。', en: 'This key is the only way to reset a forgotten vault passphrase. It is shown once, so store it somewhere safe.' })}</p>
+      <p>{tr({ zh: '忘记资料库口令时，只能用这枚密钥重设。它只显示这一次，请保存到安全位置。', en: 'This key is the only way to reset a forgotten vault PIN. It is shown once, so store it somewhere safe.' })}</p>
       <div className="vault-unlock">
         <label htmlFor="vault-recovery-display">{tr({ zh: '恢复密钥', en: 'Recovery key' })}</label>
         <output id="vault-recovery-display" className="vault-recovery-code">{recoveryCode}</output>
@@ -810,8 +810,8 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
   if (!privateKey) {
     const isSetup = !payload.keyProfile;
     const passphraseLabel = tr(recoveryMode
-      ? { zh: '输入新口令', en: 'Enter a new passphrase' }
-      : { zh: '输入口令', en: 'Enter passphrase' });
+      ? { zh: '输入新的 6 位数字口令', en: 'Enter a new 6-digit PIN' }
+      : { zh: '输入 6 位数字口令', en: 'Enter your 6-digit PIN' });
     return (
       <main className="vault-page vault-gate">
         <div className="vault-topbar"><BackHome /></div>
@@ -820,15 +820,15 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
           <h1>{tr({ zh: '私密资料库', en: 'Private vault' })}</h1>
         </div>
         {(recoveryMode || isSetup) && <p>{recoveryMode
-          ? tr({ zh: '输入创建时保存的恢复密钥，再设置一个新口令。', en: 'Enter the recovery key saved during setup, then set a new passphrase.' })
+          ? tr({ zh: '输入创建时保存的恢复密钥，再设置新的 6 位数字口令。', en: 'Enter the recovery key saved during setup, then set a new 6-digit PIN.' })
           : tr(payload.canManage
-              ? { zh: '设置一个独立解锁口令。创建后会生成一枚只显示一次的恢复密钥。', en: 'Set a separate vault passphrase. A one-time recovery key will be generated after creation.' }
-              : { zh: '设置解锁口令以接收好友分享。只有 Pro 和管理员可以新建或管理自己的内容。', en: 'Set a passphrase to receive shares from friends. Only Pro members and administrators can create or manage their own items.' })}</p>}
+              ? { zh: '设置一个独立的 6 位数字口令。创建后会生成一枚只显示一次的恢复密钥。', en: 'Set a separate 6-digit PIN for your vault. Your recovery key will be shown only once.' }
+              : { zh: '设置 6 位数字口令以接收好友分享。只有 Pro 和管理员可以新建或管理自己的内容。', en: 'Set a 6-digit PIN to receive items from friends. Only Pro members and administrators can create or manage their own items.' })}</p>}
         <form id="vault-credentials" method="post" className="vault-unlock" onSubmit={recoveryMode ? recover : isSetup ? setup : unlock}>
           <CredentialUsername value={vaultCredentialId(payload.userId)} />
           {recoveryMode && <><label htmlFor="vault-recovery">{tr({ zh: '恢复密钥', en: 'Recovery key' })}</label><input id="vault-recovery" className="vault-unlock-input" value={recoveryCode} autoComplete="off" onChange={(event) => setRecoveryCode(event.target.value)} /></>}
           <PasswordInput wrapperClassName="vault-password-field" name="password" id="vault-passphrase" className="vault-unlock-input" aria-label={passphraseLabel} placeholder={passphraseLabel} autoFocus={!recoveryMode} value={passphrase} inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete={isSetup || recoveryMode ? 'new-password' : 'current-password'} onChange={setPassphrase} show={showPassphrases} onShowChange={setShowPassphrases} />
-          {(isSetup || recoveryMode) && <><label htmlFor="vault-confirm">{recoveryMode ? tr({ zh: '再次输入新口令', en: 'Confirm new passphrase' }) : tr({ zh: '再次输入', en: 'Confirm passphrase' })}</label><PasswordInput wrapperClassName="vault-password-field" name="confirmPassword" id="vault-confirm" className="vault-unlock-input" value={confirmation} inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete="new-password" onChange={setConfirmation} show={showPassphrases} onShowChange={setShowPassphrases} /></>}
+          {(isSetup || recoveryMode) && <><label htmlFor="vault-confirm">{recoveryMode ? tr({ zh: '再次输入新口令', en: 'Confirm new PIN' }) : tr({ zh: '再次输入', en: 'Confirm PIN' })}</label><PasswordInput wrapperClassName="vault-password-field" name="confirmPassword" id="vault-confirm" className="vault-unlock-input" value={confirmation} inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete="new-password" onChange={setConfirmation} show={showPassphrases} onShowChange={setShowPassphrases} /></>}
           <label>
             {/* allow-checkbox: remember this device only after successful unlock */}
             <input type="checkbox" checked={rememberDevice} disabled={busy} onChange={(event) => setRememberDevice(event.target.checked)} />
@@ -836,7 +836,7 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
           </label>
           <div className="vault-actions">
             <button type="submit" className="vault-button is-primary" disabled={busy}>{busy && <Loader2 className="vault-spin" />}{tr(recoveryMode ? { zh: '重设口令并解锁', en: 'Reset and unlock' } : isSetup ? payload.canManage ? { zh: '创建并解锁', en: 'Create and unlock' } : { zh: '启用接收并解锁', en: 'Enable receiving and unlock' } : { zh: '解锁', en: 'Unlock' })}</button>
-            {!isSetup && <button type="button" className="vault-button" onClick={() => { setRecoveryMode((current) => !current); setRecoveryCode(''); setPassphrase(''); setConfirmation(''); setShowPassphrases(false); setError(null); }}>{recoveryMode ? tr({ zh: '返回口令解锁', en: 'Back to passphrase' }) : tr({ zh: '忘记口令', en: 'Forgot passphrase' })}</button>}
+            {!isSetup && <button type="button" className="vault-button" onClick={() => { setRecoveryMode((current) => !current); setRecoveryCode(''); setPassphrase(''); setConfirmation(''); setShowPassphrases(false); setError(null); }}>{recoveryMode ? tr({ zh: '返回口令解锁', en: 'Back to PIN entry' }) : tr({ zh: '忘记口令', en: 'Forgot PIN?' })}</button>}
           </div>
         </form>
         {error && <p className="vault-error" role="alert">{error}</p>}

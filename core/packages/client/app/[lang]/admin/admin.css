@@ -78,7 +78,11 @@
 .admin-dashboard label { font-size: .9375rem; color: var(--muted-foreground); }
 .admin-dashboard-select { width: fit-content; max-width: 100%; padding: 7px 10px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--background); color: var(--foreground); font: inherit; }
 .admin-dashboard .admin-boot__refresh { display: inline-flex; align-items: center; gap: 8px; }
-.admin-dashboard__metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+.admin-dashboard, .admin-users-page section:has(> .admin-users-metrics) { container: admin-dashboard / inline-size; }
+.admin-dashboard__metrics, .admin-users-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.admin-dashboard__metrics { gap: 16px; margin-bottom: 20px; }
+.admin-dashboard__metrics > * > span:has(> .info-tooltip) { display: flex; align-items: center; gap: .35em; }
+.admin-dashboard__metrics > * > span > .info-tooltip { flex: none; }
 .admin-dashboard__metrics > * { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 20px; border: 1px solid var(--border-default); border-radius: 14px; color: var(--foreground); text-decoration: none; }
 .admin-dashboard__metrics span { font-size: .9375rem; }
 .admin-dashboard__metrics strong { font-size: clamp(1.7rem, 3vw, 2.4rem); font-weight: 560; font-variant-numeric: tabular-nums; }
@@ -104,7 +108,21 @@
 .admin-dashboard__updated { margin-top: 20px; }
 .admin-dashboard__tools-title { margin: 36px 0 12px; font-size: 1.25rem; }
 @media (max-width: 900px) {
-  .admin-dashboard__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-dashboard__metrics, .admin-users-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container admin-dashboard (max-width: 56rem) {
+  .admin-dashboard__metrics, .admin-users-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container admin-dashboard (max-width: 24rem) {
+  .admin-dashboard__metrics, .admin-users-metrics { grid-template-columns: minmax(0, 1fr); }
+}
+/* Align values across each row even when just one label wraps. */
+@supports (grid-template-rows: subgrid) {
+  .admin-overview .admin-dashboard__metrics > *,
+  .product-analytics .admin-dashboard__metrics > *,
+  .admin-users-metrics > div { display: grid; grid-template-rows: subgrid; grid-row: span 2; }
+  .admin-overview .admin-dashboard__metrics > * { grid-row: span 3; }
+  .admin-users-metrics > div { row-gap: 0; }
 }
 @media (max-width: 640px) {
   .admin-dashboard__grid { grid-template-columns: 1fr; }

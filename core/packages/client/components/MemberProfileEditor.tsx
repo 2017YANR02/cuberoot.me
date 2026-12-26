@@ -126,8 +126,8 @@ export default function MemberProfileEditor({ profile, onSaved }: {
       <h3 className="member-profile-title">{tr({ zh: '个人介绍', en: 'Personal profile' })}</h3>
       <p className="member-profile-hint">
         {tr({
-          zh: '文字显示在 WCA 人物页。照片默认仅自己可见，申请并经管理员通过后公开；Pro 到期后隐藏。',
-          en: 'Text appears on your WCA profile. Photos are private until you request publication and an administrator approves. Public content is hidden when membership expires.',
+          zh: '文字显示在本站与你的 WCA ID 关联的选手页。照片默认仅自己可见，申请并经管理员通过后公开；Pro 到期后隐藏。',
+          en: 'Your bio appears on the CubeRoot profile linked to your WCA ID. Photos are private until you request publication and an administrator approves. Public content is hidden when membership expires.',
         })}
       </p>
       <BoolToggle

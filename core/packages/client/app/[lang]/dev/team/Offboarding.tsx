@@ -69,7 +69,7 @@ export default function OffboardingPage() {
       <article className="staff-start-module" data-site-surface="panel" aria-labelledby="offboarding-self">
         <div className="staff-start-module-heading">
           <UserRound className="staff-start-module-icon" size={28} strokeWidth={1.5} aria-hidden="true" />
-          <div><span className="team-lifecycle-role">{t('接收与确认', 'Receipt and confirmation')}</span><h2 id="offboarding-self" className="staff-start-module-title">{t('由自己完成', 'Do yourself')}</h2></div>
+          <div><span className="team-lifecycle-role">{t('接收与确认', 'Receipt and confirmation')}</span><h2 id="offboarding-self" className="staff-start-module-title">{t('由自己完成', 'Tasks to do yourself')}</h2></div>
         </div>
         <ul className="staff-start-knowledge">
           <li><strong>{t('确认交接', 'Confirm the handoff')}</strong><p>{t('由接收人确认工作、文件和资源已接收。', 'Have the recipient confirm receipt of work, files and resources.')}</p></li>

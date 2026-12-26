@@ -14,7 +14,7 @@ import { useDevDashboardFrame, useEmployeeWorkspaceDesktop } from '@/lib/dev-das
 import { isContractReaderPath } from '@/lib/contract-reader-route';
 import { ADMIN_SECTION_LABELS } from '../admin/sections';
 import { useWorkspaceRoleLabel, WorkspaceRoleContext, WorkspaceSidebarHrefs, type WorkspaceRole } from './WorkspaceIdentity';
-import { workspaceSection } from './workspace-section';
+import { WORKSPACE_SECTION_LABELS, workspaceSection } from './workspace-section';
 import './workspace.css';
 import '../admin/admin.css';
 
@@ -48,12 +48,12 @@ function Navigation({ children }: { children: ReactNode }) {
 
   const teamSection = hubChild ? 'hub' : workspaceSection(section, view);
   const teamItems = [
-    { id: 'hub', label: t('控制台', 'Console'), Icon: LayoutDashboard },
-    { id: 'sop', label: t('开发规范', 'Development standards'), Icon: Workflow },
-    { id: 'mine', label: t('我的', 'Mine'), Icon: UserRound },
-    { id: 'meetings', label: t('会议纪要', 'Meeting minutes'), Icon: BookOpen },
-    { id: 'communication', label: t('协作', 'Collaboration'), Icon: MessagesSquare },
-    { id: 'contracts', label: t('合同', 'Contracts'), Icon: FileText },
+    { id: 'hub', label: t(...WORKSPACE_SECTION_LABELS.hub), Icon: LayoutDashboard },
+    { id: 'sop', label: t(...WORKSPACE_SECTION_LABELS.sop), Icon: Workflow },
+    { id: 'mine', label: t(...WORKSPACE_SECTION_LABELS.mine), Icon: UserRound },
+    { id: 'meetings', label: t(...WORKSPACE_SECTION_LABELS.meetings), Icon: BookOpen },
+    { id: 'communication', label: t(...WORKSPACE_SECTION_LABELS.communication), Icon: MessagesSquare },
+    { id: 'contracts', label: t(...WORKSPACE_SECTION_LABELS.contracts), Icon: FileText },
   ].map(({ id, label, Icon }) => ({ id, label, href: `/admin/team?section=${id}`, icon: <Icon size={18} aria-hidden />, active: !inAdmin && teamSection === id }));
   const adminItems = [
     { id: 'overview', label: t('总览', 'Overview'), Icon: LayoutDashboard, href: '/admin' },
