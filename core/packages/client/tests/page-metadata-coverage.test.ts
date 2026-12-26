@@ -45,7 +45,6 @@ const ALLOWLIST = new Map<string, string>([
   ['forum/f/[slug]', '哨兵壳:板块 slug 服务端不可见'],
   ['memo/colpi/[pair]', '哨兵壳:字母对服务端不可见'],
   ['recon/person/[wcaId]', '哨兵壳:WCA ID 服务端不可见'],
-  ['recon/submit/[editId]', '哨兵壳:提交表单,且本就 noindex'],
   ['teachers/scripts/[scriptId]', '哨兵壳:数据库话术 id 服务端不可见'],
   ['wca/comp/[slug]', '哨兵壳:~17k 比赛页,robots.txt 同样 Disallow'],
   ['contests/persons/[id]', '哨兵壳：CC 选手身份和标题在客户端加载'],

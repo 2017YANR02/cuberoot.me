@@ -90,13 +90,16 @@ function ReconCardMediaSource({ solve, isZh, showScrambleFallback }: ReconCardMe
             : <span>{solve.event}</span>}
         </div>
       )}
-      {hasVideo && <span className="recon-card-video"><Video size={13} /></span>}
-      {/* 可见性角标——仅非公开时出现(这些卡片只对本人 / 管理员进列表),标明分享状态 */}
-      {solve.visibility === 'unlisted' && (
-        <span className="recon-card-vis" title={tr({ zh: '不公开列出', en: 'Unlisted' })}><Link2 size={12} /></span>
-      )}
-      {solve.visibility === 'private' && (
-        <span className="recon-card-vis recon-card-vis--private" title={tr({ zh: '私享', en: 'Private' })}><Lock size={12} /></span>
+      {(hasVideo || solve.visibility === 'private' || solve.visibility === 'unlisted') && (
+        <div className="recon-card-badges">
+          {hasVideo && <span className="recon-card-video"><Video size={13} /></span>}
+          {solve.visibility === 'unlisted' && (
+            <span className="recon-card-vis" title={tr({ zh: '不公开列出', en: 'Unlisted' })}><Link2 size={12} /></span>
+          )}
+          {solve.visibility === 'private' && (
+            <span className="recon-card-vis recon-card-vis--private" title={tr({ zh: '私享', en: 'Private' })}><Lock size={12} /></span>
+          )}
+        </div>
       )}
     </div>
   );

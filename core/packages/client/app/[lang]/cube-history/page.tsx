@@ -586,7 +586,15 @@ function Explorer() {
   return <HistoryContext.Provider value={{ event, currentOnly }}>
     <Hero simHref={simHref} />
     <div id="ch-explorer" className="ch-explorer">
-    <nav className="ch-tabs" aria-label={tr({ zh: '档案视图', en: 'Archive view' })}>{VIEW_OPTIONS.map(({ id, label, Icon }) => <button type="button" key={id} aria-pressed={view === id} className={`ch-tab-button${view === id ? ' is-active' : ''}`} onClick={() => navigateView(id)}><Icon size={17} />{tr(label)}</button>)}</nav>
+    <div className="ch-explorer-toolbar">
+      <nav className="ch-tabs" aria-label={tr({ zh: '档案视图', en: 'Archive view' })}>{VIEW_OPTIONS.map(({ id, label, Icon }) => <button type="button" key={id} aria-pressed={view === id} className={`ch-tab-button${view === id ? ' is-active' : ''}`} onClick={() => navigateView(id)}><Icon size={17} />{tr(label)}</button>)}</nav>
+      {isCatalog && (
+        <div className="ch-catalog-actions">
+          <button type="button" className="ch-button" onClick={download}><Download size={15} />{tr({ zh: '下载当前资料', en: 'Export results' })}</button>
+          <button type="button" className="ch-button" onClick={() => copy(window.location.href)}>{copied ? <CopySuccessIcon size={15} /> : <Link2 size={15} />}{tr(copied ? { zh: '已复制', en: 'Copied' } : { zh: '分享筛选', en: 'Share filters' })}</button>
+        </div>
+      )}
+    </div>
     {(isCatalog || view === 'timeline') && <div className="ch-event-picker">
       <EventPicker current={view === 'timeline' ? chapter : event} all former={view === 'timeline'} onChange={selectEvent} />
       {view === 'timeline' && chapter && <button type="button" className="ch-text-button" onClick={() => selectEvent(null)}>
@@ -602,7 +610,7 @@ function Explorer() {
     {view === 'timeline' && <EventTimeline id={chapter} onEvent={selectEvent} onOpen={openModel} onBrowse={browseEvent}
       classic={<Timeline onOpen={openModel} onPeriod={selectPeriod} />} />}
     {isCatalog && <section aria-labelledby="ch-catalog-heading">
-      <div className="ch-section-heading"><h2 id="ch-catalog-heading">{tr({ zh: '型号图鉴', en: 'Model catalog' })}</h2><div className="ch-catalog-actions"><button type="button" className="ch-button" onClick={download}><Download size={15} />{tr({ zh: '下载当前资料', en: 'Export results' })}</button><button type="button" className="ch-button" onClick={() => copy(window.location.href)}>{copied ? <CopySuccessIcon size={15} /> : <Link2 size={15} />}{tr(copied ? { zh: '已复制', en: 'Copied' } : { zh: '分享筛选', en: 'Share filters' })}</button></div></div>
+      <h2 id="ch-catalog-heading">{tr({ zh: '型号图鉴', en: 'Model catalog' })}</h2>
       <div className="ch-filter-panel" data-site-surface="panel" ref={searchArea}>
         <div className="ch-search-heading"><strong>{tr({ zh: '找到你想了解的那一款', en: 'Find the model you have in mind' })}</strong><span>{tr({ zh: '中文，英文，型号别名', en: 'Chinese, English, Model aliases' })}</span></div>
         <div className="ch-search-field"><Search size={21} aria-hidden="true" /><SearchInput value={filters.q} onChange={value => setFilter('q', value)} debounceMs={150} maxLength={160} type="search" ariaLabel={tr({ zh: '搜索魔方型号、品牌或别名', en: 'Search cube models, brands or aliases' })} placeholder={tr({ zh: '搜索型号、品牌或别名', en: 'Search a model, brand or alias' })} className="ch-search" inputClassName="ch-model-search-input" autoComplete="off" spellCheck={false} /></div>

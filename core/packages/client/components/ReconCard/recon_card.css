@@ -95,11 +95,17 @@
   height: 100%;
   object-fit: cover;
 }
-/* media 角标：视频 */
-.recon-card-video {
+/* Keep media badges opposite the save, pin and feature controls. */
+.recon-card-badges {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 0.25rem;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+}
+.recon-card-video {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -110,11 +116,7 @@
   color: var(--foreground);
   border: 1px solid var(--border-default);
 }
-/* media 角标：可见性(仅非公开可见,与视频标错开放左上角) */
 .recon-card-vis {
-  position: absolute;
-  top: 6px;
-  left: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -202,11 +204,22 @@
   min-width: 0;
 }
 
+/* Reserve the top row even when long notation fills the media area. */
+.recon-curated-card .recon-card-media:has(.recon-card-scramble),
+.recon-card-media:has(.recon-card-badges) {
+  padding-top: calc(32px + 0.25rem);
+}
+.recon-curated-card .recon-card-scramble,
+.recon-card-media:has(.recon-card-badges) .recon-card-scramble {
+  padding-block: 0;
+}
 @media (max-width: 480px) {
   .recon-card-media { height: 96px; }
   .recon-card-scramble {
     padding-inline: 10px;
     font-size: 0.72rem;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
   }
 }
 

@@ -573,11 +573,12 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     requireMembership();
   };
 
-  const realScrambleLabel = {
-    wca: { zh: 'WCA 真实打乱', en: 'WCA real scramble' },
-    non_wca: { zh: '非 WCA 真实打乱', en: 'Non-WCA real scramble' },
-    practice: { zh: '真实打乱', en: 'Real scramble' },
+  const originalScrambleLabel = {
+    wca: { zh: 'WCA 真实打乱', en: 'Original WCA scramble' },
+    non_wca: { zh: '非 WCA 真实打乱', en: 'Original non-WCA scramble' },
+    practice: { zh: '真实打乱', en: 'Original scramble' },
   }[form.official ?? 'wca'];
+  const otherScrambleLabel = { zh: '其他打乱', en: 'Other scramble' };
   const activeScrambleValue = scrambleField === 'wca'
     ? form.wcaScramble || ''
     : scrambleField === 'optimal'
@@ -1781,9 +1782,9 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   const validateNotationFields = (solution = form.solution || '') => {
     const fields = [
       { field: 'solution', value: solution, label: { zh: '解法', en: 'Solution' } },
-      { field: 'scramble', value: form.wcaScramble || '', label: realScrambleLabel },
+      { field: 'scramble', value: form.wcaScramble || '', label: originalScrambleLabel },
       { field: 'scramble', value: form.optimalScramble || '', label: { zh: '最优打乱', en: 'Optimal scramble' } },
-      { field: 'scramble', value: form.scramble || '', label: { zh: '打乱', en: 'Scramble' } },
+      { field: 'scramble', value: form.scramble || '', label: otherScrambleLabel },
     ];
     const problems: string[] = [];
     let field = '';
@@ -2101,9 +2102,9 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
               ? tr({ zh: '可以直接开始视频复盘。提交复盘时需要登录。', en: 'You can reconstruct a video now. Sign in when you want to submit.' })
               : tr({ zh: '提交复盘需要先登录。', en: 'Submitting reconstructions requires signing in.' })}
           </p>
-          <div className="submit-video-upload" style={{ justifyContent: 'center' }}>
+          <div className="submit-video-upload submit-guest-actions">
             {videoSourceControls}
-            <button type="button" className="recon-btn" onClick={() => login()}>
+            <button type="button" className="recon-btn submit-sign-in" onClick={() => login()}>
               <LogIn size={14} /> {tr({ zh: '登录', en: 'Sign in' })}
             </button>
           </div>
@@ -2115,10 +2116,10 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     );
   }
 
-  if (editLoadError) return <div className="recon-page submit-page">
+  if (editLoadError) return <div className="recon-page submit-unavailable">
     <PageHeading backHref={`${langPrefix}/recon`}>{t('recon.editRecon')}</PageHeading>
     <p role="alert">{tr({ zh: '无法查看这条复盘，内容可能不存在或你没有查看权限。', en: 'This reconstruction is unavailable or you do not have permission to view it.' })}</p>
-    {!authUser && <button type="button" className="recon-btn" onClick={() => login()}><LogIn size={14} />{tr({ zh: '登录', en: 'Sign in' })}</button>}
+    {!authUser && <button type="button" className="recon-btn submit-sign-in" onClick={() => login()}><LogIn size={14} />{tr({ zh: '登录', en: 'Sign in' })}</button>}
   </div>;
 
   if (loadingEdit || (isEditing && !loadedSolve)) return <ClientLoadStatus />;
@@ -2676,9 +2677,9 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                     setScrambleField(e.target.value as ScrambleField);
                   }}
                 >
-                  <option value="wca">{tr(realScrambleLabel)}</option>
+                  <option value="wca">{tr(originalScrambleLabel)}</option>
                   <option value="optimal">{t('recon.optimalScramble')}</option>
-                  <option value="generic">{t('recon.scramble')}</option>
+                  <option value="generic">{tr(otherScrambleLabel)}</option>
                 </select>
               </span>
               <textarea
