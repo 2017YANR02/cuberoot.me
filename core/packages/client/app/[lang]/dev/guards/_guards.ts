@@ -273,8 +273,14 @@ export const CI_GUARDS_UI: CiGuard[] = [
   {
     id: 'touch-target',
     test: 'touch-target-guard.test.ts',
-    zh: { title: '紧凑控件触控热区', desc: '返回、项目选择、布尔开关和标题问号等紧凑控件挂共享 touch-target 类。触屏设备上点击区域扩到至少 44×44，外观和布局不变（Apple 人机界面指南「布局」）。CI 核对共享组件和全部标题问号入口。' },
-    en: { title: 'Touch targets on compact controls', desc: 'Compact controls such as Back, puzzle pickers, Boolean switches and title help icons use the shared touch-target class. On touch screens the tap area grows to at least 44×44 without changing appearance or layout (Apple HIG Layout). CI checks the shared components and every title help link.' },
+    zh: { title: '紧凑控件触控热区', desc: '返回、项目选择、清空、外观/语言切换、设置触发、展开切换、提示按钮、布尔开关和标题问号等紧凑控件挂共享 touch-target 类，网站与五端已安装 App 同时引入。触屏设备上点击区域扩到至少 44×44，外观和布局不变（Apple 人机界面指南「布局」）。' },
+    en: { title: 'Touch targets on compact controls', desc: 'Compact controls such as Back, puzzle pickers, clear buttons, appearance/language toggles, settings triggers, disclosure buttons, info tooltips, Boolean switches and title help icons use the shared touch-target class across Web and installed apps. On touch screens the tap area grows to at least 44×44 without changing appearance or layout (Apple HIG Layout).' },
+  },
+  {
+    id: 'safe-area-layout',
+    test: 'safe-area-layout-guard.test.ts',
+    zh: { title: '全端安全区与布局参考线', desc: '核对网站、移动、桌面与鸿蒙四端仅声明一次 viewport-fit=cover 且不禁用缩放；共享 App 样式完整定义四边安全区且无重复声明或绕过变量；嵌入式宿主已留白时归零防止双倍安全区；网站提供三档版心参考线与四边安全区兜底；小程序查阅页保留底部和横屏安全区。' },
+    en: { title: 'Cross-platform safe areas and layout guides', desc: 'Verifies Web, Mobile, Desktop, and Harmony each declare viewport-fit=cover once without disabling zoom; app-ui defines all four safe-area tokens without duplicate rules or raw env() bypasses; host-inset embedded frames zero out safe areas to prevent double insets; Web exposes 3-tier layout guides and 4-edge safe-area defaults; Mini Program lookup pages preserve bottom and horizontal safe areas.' },
   },
   {
     id: 'auth-render-imports',
