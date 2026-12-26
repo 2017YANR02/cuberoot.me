@@ -160,21 +160,22 @@
 }
 .solv-tbl-item {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
+  gap: 3px 12px;
   padding: 4px 0;
   font-family: var(--font-mono);
   font-size: 12.5px;
 }
 .solv-tbl-item:not(:last-child) { border-bottom: 1px solid color-mix(in srgb, var(--border-default) 30%, transparent); }
-.solv-tbl-name { flex: 1; color: var(--foreground); min-width: 0; overflow-wrap: break-word; }
-.solv-tbl-sz { color: var(--muted-foreground); white-space: nowrap; }
+.solv-tbl-name { color: var(--foreground); overflow-wrap: anywhere; }
+.solv-tbl-sz { color: var(--muted-foreground); overflow-wrap: anywhere; }
 .solv-tbl-item-cond .solv-tbl-name, .solv-tbl-dag { color: var(--signal-warning); }
 .solv-tbl-built { margin: 13px 0 0; font-size: 12px; color: var(--muted-foreground); line-height: 1.55; }
 .solv-tbl-note { margin: 11px 0 0; font-size: 11.5px; color: var(--faint-foreground); line-height: 1.55; }
 
 /* pure-TS non-WCA solver fleet */
-.solv-ts-link { text-decoration: none; }
+.solv-ts-link { text-decoration: none; white-space: normal; text-wrap: balance; }
 .solv-ts-link:hover { color: var(--accent); }
 /* quality buckets: optimal (success) / near-optimal (info) / valid+bounded (warning) */
 .solv-q-optimal { color: var(--signal-success); background: color-mix(in srgb, var(--signal-success) 14%, transparent); }
@@ -280,9 +281,30 @@ a.solv-mx-nm:hover { color: var(--accent); }
 .solv-mx-btn:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .solv-mx-val { color: var(--foreground); white-space: nowrap; }
 .solv-mx-val small { color: var(--faint-foreground); font-size: 10px; }
-.solv-mx-eng { overflow: hidden; text-overflow: ellipsis; max-width: 16ch; }
-.solv-mx-states { display: inline-block; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
-.solv-mx-val.solv-mx-detail { display: inline-block; max-width: 28ch; padding: 6px 13px; white-space: normal; overflow-wrap: anywhere; }
+.solv-mx-val.solv-mx-eng { white-space: normal; }
+.solv-mx-cell:first-of-type > .solv-mx-val {
+  display: inline-block;
+  min-width: calc(11ch + 16px);
+  padding-inline: 8px;
+  white-space: normal;
+  text-wrap: balance;
+}
+/* Let the table scroll before splitting a count or a solver constant. */
+.solv-mx-val.solv-mx-detail {
+  display: inline-block;
+  min-width: min-content;
+  max-width: 32ch;
+  padding: 6px 13px;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+@media (max-width: 1024px) {
+  .solv-mx-name, .solv-mx-btn, .solv-mx-val.solv-mx-detail { padding-inline: 8px; }
+}
+@media (max-width: 780px) {
+  /* Leave enough room to see the longest state count in full. */
+  .solv-mx-name, .solv-mx-corner { left: auto; }
+}
 .solv-mx-more { color: var(--faint-foreground); font-size: 10px; flex-shrink: 0; }
 .solv-mx-pad { padding: 6px 13px; display: inline-block; }
 .solv-tone-ok { color: var(--signal-success); }

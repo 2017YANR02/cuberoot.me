@@ -1,8 +1,9 @@
 'use client';
 
-import dynamic from 'next/dynamic';
+import { lazy, Suspense } from 'react';
 import MoreToggle from '@/components/MoreToggle';
 import PageBackLink from '@/components/PageBackLink';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import Sq1AlgorithmTrainer from '@/components/Sq1AlgorithmTrainer';
 import { Sq1Importer, Sq1Inspector, Sq1Visualizer } from '@/components/Sq1InputTools';
 import { Sq1CountPositions, Sq1ParityGame, Sq1ShapeTrainer } from '@/components/Sq1PracticeTools';
@@ -11,7 +12,9 @@ import { tr } from '@/i18n/tr';
 import { useTrainingHost } from '@/lib/training-host';
 import styles from './Sq1Tools.module.css';
 
-const Sq1PblFinder = dynamic(() => import('@/components/Sq1PblFinder'));
+// Let the runtime import the Finder. next/dynamic's server preload manifest
+// can reference a missing script for this worker-backed module in development.
+const Sq1PblFinder = lazy(() => import('@/components/Sq1PblFinder'));
 
 export type Sq1Tool = 'inspect' | 'visualize' | 'import' | 'count' | 'parity-game' | 'train' | 'algorithm-trainer' | 'pbl-finder';
 
@@ -72,7 +75,11 @@ export default function Sq1ToolsClient({ tool }: { tool: Sq1Tool }) {
         {tool === 'parity-game' && <Sq1ParityGame />}
         {tool === 'train' && <Sq1ShapeTrainer />}
         {tool === 'algorithm-trainer' && <Sq1AlgorithmTrainer />}
-        {tool === 'pbl-finder' && <Sq1PblFinder />}
+        {tool === 'pbl-finder' && (
+          <Suspense fallback={<ClientLoadStatus />}>
+            <Sq1PblFinder />
+          </Suspense>
+        )}
       </div>
     </main>
   );

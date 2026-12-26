@@ -27,7 +27,7 @@ export interface NonWcaTsSolver {
   quality: TsQuality;
   states: string; // 可达态闭包, 预格式化字符串 (可超 2^53)
   zhStates?: string; enStates?: string; // states 旁补充 (近似量级 / 口径)
-  gods?: string; // 上帝之数 / MAX_LENGTH (带口径标签)
+  gods?: string | { zh: string; en: string }; // 上帝之数 / MAX_LENGTH (带口径标签)
   zhMethod: string; enMethod: string;
 }
 
@@ -65,14 +65,14 @@ export const NONWCA_TS: NonWcaTsSolver[] = [
     states: '1,108,800', gods: 'God 28 (face-turn)',
     zhMethod: 'TIER B 离线精确距离表 opt_bic.bin.gz (~1.8MB; 现场 BFS ~6.4s/~510MB 移动端必崩, 故落表): 浏览器 fetch+inflate → 常驻 ~10MB 类型化数组, 查表+梯度下降, 可证最优; 上帝之数 28 见 jaapsch.net', enMethod: 'TIER B offline exact-distance table opt_bic.bin.gz (~1.8MB; in-browser BFS was ~6.4s/~510MB → mobile crash, so tabled): browser fetch+inflate → ~10MB typed arrays resident, lookup + gradient descent, provably optimal; cf. jaapsch.net God 28' },
   { event: 'sia222', zhName: '联体 2×2×2', enName: 'Siamese 2×2×2', tier: 'B', quality: 'optimal',
-    states: '29,124,745,198,874,117,548,277,760,000', zhStates: '= |G_A|² (直积), 每半 ⟨U,R,F⟩ 阶 170,659,735,142,400', enStates: '= |G_A|² (direct product); each ⟨U,R,F⟩ half order 170,659,735,142,400', gods: 'per-half 最优拼接 / per-half optimal concat',
+    states: '29,124,745,198,874,117,548,277,760,000', zhStates: '= |G_A|² (直积), 每半 ⟨U,R,F⟩ 阶 170,659,735,142,400', enStates: '= |G_A|² (direct product); each ⟨U,R,F⟩ half order 170,659,735,142,400', gods: { zh: '拼接两半的最优解', en: 'Combine optimal solutions for both halves' },
     zhMethod: '直积 G=G_A×G_B (实测 A/B 招式不相交且对易): 按 z2 y 拆半, 各半受限 ⟨U,R,F⟩ 3×3×3 用 IDA*+模式库 (角 PDB 3,674,160 + 两张互补 6 棱 PDB, max 启发) 求最优, 拼接=全局最优. 三表 ~18.8MB 常驻 → 离线 BFS 发 opt_sia222.bin.gz (~4MB, >2MB 故发布到 static, 非进 repo); 桌面优先. 复用 lib/restricted-cube-solver 引擎 (sia123/sia113 将共用)', enMethod: 'direct product G=G_A×G_B (A/B moves disjoint & commuting, measured): split at z2 y, solve each restricted ⟨U,R,F⟩ 3×3×3 half optimally with IDA*+PDBs (corner PDB 3,674,160 + two complementary 6-edge PDBs, max heuristic), concatenate = globally optimal. ~18.8MB resident → offline-built opt_sia222.bin.gz (~4MB, >2MB so published to static, not committed); desktop-first. Reuses the lib/restricted-cube-solver engine (shared by future sia123/sia113)' },
   // ── TIER C: 单实例 IDA* + 可采纳启发式, 每解可证最短 ──
   { event: '233', zhName: '2×3×3 多米诺', enName: '2×3×3 Domino', tier: 'C', quality: 'optimal',
-    states: '1,625,702,400', zhStates: '= 8!·8! ≈ 1.63×10⁹', enStates: '= 8!·8! ≈ 1.63×10⁹', gods: '样本 ≤16 / sampled ≤16',
+    states: '1,625,702,400', zhStates: '= 8!·8! ≈ 1.63×10⁹', enStates: '= 8!·8! ≈ 1.63×10⁹', gods: { zh: '样本最多 16 步', en: 'At most 16 moves in the sample' },
     zhMethod: '8 角 + 8 棱各满 PDB, IDA* + max(角,棱) 可采纳启发式出可证最短', enMethod: 'full corner & edge PDBs; IDA* + admissible max(corner, edge) → provably shortest' },
   { event: '15p', zhName: '数字华容道', enName: '15-Puzzle', tier: 'C', quality: 'optimal',
-    states: '10,461,394,944,000', zhStates: '= 16!/2 ≈ 1.05×10¹³', enStates: '= 16!/2 ≈ 1.05×10¹³', gods: 'God 80, 均值 ~52.6 / God 80, mean ~52.6',
+    states: '10,461,394,944,000', zhStates: '= 16!/2 ≈ 1.05×10¹³', enStates: '= 16!/2 ≈ 1.05×10¹³', gods: { zh: '上帝之数 80，平均约 52.6 步', en: 'God 80, mean ~52.6' },
     zhMethod: '每条打乱 IDA* + walking-distance 可采纳启发式出可证最短; God 数 80 (Korf)', enMethod: 'per-scramble IDA* + admissible walking-distance heuristic → provably shortest; God\'s number 80 (Korf)' },
   // ── TIER D: 两阶段约简, 近最优 (浅态可证最优捷径, 深态诚实标近最优) ──
   { event: '335', zhName: '3×3×5', enName: '3×3×5', tier: 'D', quality: 'near',
@@ -91,13 +91,13 @@ export const NONWCA_TS: NonWcaTsSolver[] = [
     states: '~4.3×10¹⁹', zhStates: '标准 3×3', enStates: 'standard 3×3', gods: 'bound 26 (HTM)',
     zhMethod: '底层即普通 3×3, 直接 import 站内 kociemba 两阶段; 典型 18–23 HTM', enMethod: 'really a plain 3×3 — imports the site kociemba two-phase; typically 18–23 HTM' },
   { event: 'mpyrso', zhName: '大金字塔', enName: 'Master Pyraminx', tier: 'D', quality: 'near',
-    states: '~4.6×10¹¹', gods: '均值 ~21 / mean ~21 (face-turn)',
+    states: '~4.6×10¹¹', gods: { zh: '平均约 21 次转面', en: 'Mean ~21 face turns' },
     zhMethod: 'wrap cstimer 自带两阶段 solver 当引擎 (无全 BFS / 无表)', enMethod: 'wraps cstimer’s own two-phase solver as the engine (no full BFS, no tables)' },
   { event: 'dino', zhName: '恐龙魔方', enName: 'Dino Cube', tier: 'D', quality: 'near',
-    states: '19,958,400', zhStates: '忽略 12 种可达整体朝向', enStates: '12 reachable whole-puzzle orientations identified', gods: 'God 11 原配色 / original; God 10 接受镜像 / either mirror',
+    states: '19,958,400', zhStates: '忽略 12 种可达整体朝向', enStates: '12 reachable whole-puzzle orientations identified', gods: { zh: '原配色 11 步，接受镜像 10 步', en: '11 for the original colors, 10 if either mirror is accepted' },
     zhMethod: '在线仍用 csTimer 固定框架 IDA*，返回近最优解；±120° 角转计 1 步的两种目标全空间精确分布已离线完成，见打乱统计', enMethod: 'online solving retains csTimer’s fixed-frame IDA* with near-optimal solutions; exact full-space distributions for both goals, counting each ±120° corner turn as one move, are available in scramble statistics' },
   { event: 'redi_cube', zhName: '热帝魔方', enName: 'Redi Cube', tier: 'D', quality: 'near',
-    states: '1,571,364,748,800', zhStates: '十二棱偶排列 × 八角朝向 = 12!/2 × 3⁸', enStates: 'even permutations of 12 edges × eight corner twists = 12!/2 × 3⁸', gods: '作者报告 19，待独立复核 / reported 19, independent verification pending',
+    states: '1,571,364,748,800', zhStates: '十二棱偶排列 × 八角朝向 = 12!/2 × 3⁸', enStates: 'even permutations of 12 edges × eight corner twists = 12!/2 × 3⁸', gods: { zh: '作者报告 19，待独立复核', en: 'Author reports 19, pending independent verification' },
     zhMethod: '复用 csTimer Redi IDA* 返回近最优解；统计页单列 Shuang Chen 2017 的完整计数报告，作者另行核验了 0–8 步，尚未找到深层后续核验记录。本机不重跑超预算全图', enMethod: 'wraps csTimer’s Redi IDA* for near-optimal solutions; statistics separately show Shuang Chen’s 2017 full-count report. The author independently checked depths 0–8; no later deep-state verification record was found. The oversized graph is not rerun locally' },
   // ── TIER D: 从零构造式约简, 有效 + 有界 (非最优) ──
   { event: 'sq2', zhName: '方块二', enName: 'Square-2', tier: 'D', quality: 'bounded',

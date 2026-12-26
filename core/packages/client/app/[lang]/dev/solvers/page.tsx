@@ -728,7 +728,7 @@ export default function SolversPage() {
             <span className="solv-sec-note">{zh ? '点单元格 / 列头看详情' : 'tap a cell / header'}</span>
           </header>
           <p className="solv-tbl-intro">{tr({ zh: '2026-11-11：共建成 8 张三阶表。61.38 GiB Deep 表使标准阶段暖缓存样本约快 2.36 倍；F2B 联合表约快 2.8 倍，Pseudo F2LEO 紧排表使样本耗时下降 10.7%。', en: '2026-11-11: eight new 3×3 tables generated. The 61.38 GiB Deep table makes the warm standard-stage sample about 2.36× faster; the F2B joint table achieves about 2.8×, and compact Pseudo F2LEO reduces sample time by 10.7%.' })}</p>
-          <div className="solv-mx-wrap">
+          <div className="solv-mx-wrap" data-table-scroll>
             <table className="solv-mx">
               <thead>
                 <tr>
@@ -796,7 +796,7 @@ export default function SolversPage() {
             <h2>{zh ? '纯 TS 非 WCA 求解器' : 'Pure-TS non-WCA solvers'}</h2>
           </header>
           <p className="solv-tbl-intro">{tr({ zh: 'A 至 C 档可求最短解。D 档分两阶段求解，解的质量因魔方而异。', en: 'Tiers A–C can find shortest solutions. Tier D uses two phases, and solution quality varies by puzzle.' })}</p>
-          <div className="solv-mx-wrap">
+          <div className="solv-mx-wrap" data-table-scroll>
             <table className="solv-mx">
               <thead>
                 <tr>
@@ -811,6 +811,7 @@ export default function SolversPage() {
               <tbody>
                 {BROWSER_TS.map((s) => {
                   const q = TS_QUALITY[s.quality];
+                  const gods = typeof s.gods === 'object' ? tr(s.gods) : s.gods;
                   const stateNote = zh ? s.zhStates : s.enStates;
                   return (
                     <tr key={s.event}>
@@ -820,14 +821,14 @@ export default function SolversPage() {
                       <td className="solv-mx-cell"><span className="solv-mx-val solv-tone-dim">{zh ? TS_TIER_LABEL[s.tier].zh : TS_TIER_LABEL[s.tier].en}</span></td>
                       <td className="solv-mx-cell"><span className={`solv-badge ${q.cls} solv-mx-pad`}>{zh ? q.zh : q.en}</span></td>
                       <td className="solv-mx-cell"><span className="solv-mx-val solv-mx-states" title={s.states}>{s.states}</span></td>
-                      <td className="solv-mx-cell"><span className="solv-mx-val solv-mx-detail solv-tone-dim">{s.gods ?? '—'}</span></td>
+                      <td className="solv-mx-cell"><span className="solv-mx-val solv-mx-detail solv-tone-dim">{gods ?? '—'}</span></td>
                       <td className="solv-mx-cell">
                         <button type="button" className="solv-mx-btn" onClick={() => setModal({
                           title: `${zh ? s.zhName : s.enName} ${zh ? '方法' : 'method'}`,
                           body: <>
                             <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '档位 / 质量' : 'tier / quality'}</span><span className="solv-tbl-sz">{zh ? TS_TIER_LABEL[s.tier].zh : TS_TIER_LABEL[s.tier].en}&ensp;{zh ? q.zh : q.en}</span></div>
                             <div className="solv-tbl-item"><span className="solv-tbl-name">{zh ? '态' : 'states'}</span><span className="solv-tbl-sz">{s.states}{stateNote ? ` ${stateNote}` : ''}</span></div>
-                            {s.gods && <div className="solv-tbl-item"><span className="solv-tbl-name">God</span><span className="solv-tbl-sz">{s.gods}</span></div>}
+                            {gods && <div className="solv-tbl-item"><span className="solv-tbl-name">God</span><span className="solv-tbl-sz">{gods}</span></div>}
                             <p className="solv-modal-p">{zh ? s.zhMethod : s.enMethod}</p>
                           </>,
                         })}>
@@ -858,7 +859,7 @@ export default function SolversPage() {
             <h2>{tr({ zh: "计时器的步数指标", en: "Timer move counts" })}</h2>
             <span className="solv-sec-note">{tr({ zh: "打乱生成、真题筛选和步数统计共用同一套指标。", en: "Scramble generation, competition filters and statistics use the same metrics." })}</span>
           </header>
-          <div className="solv-mx-wrap">
+          <div className="solv-mx-wrap" data-table-scroll>
             <table className="solv-mx">
               <tbody>
                 <tr>
@@ -921,7 +922,7 @@ export default function SolversPage() {
             <h2>{tr({ zh: "三阶 STM 最优求解", en: "Optimal 3\u00d73 slice-turn solutions" })}</h2>
             <span className="solv-sec-note">{tr({ zh: "研究用 TypeScript 引擎，暂无网页入口。", en: "Research TypeScript engine. A web interface is pending." })}</span>
           </header>
-          <div className="solv-mx-wrap">
+          <div className="solv-mx-wrap" data-table-scroll>
             <table className="solv-mx">
               <tbody>
                 <tr>
@@ -962,7 +963,7 @@ export default function SolversPage() {
             <h2>{tr({ zh: "魔表最优求解", en: "Optimal Clock solutions" })}</h2>
             <span className="solv-sec-note">{tr({ zh: "浏览器本地建表求解。", en: "Tables are built in the browser." })}</span>
           </header>
-          <div className="solv-mx-wrap">
+          <div className="solv-mx-wrap" data-table-scroll>
             <table className="solv-mx">
               <tbody>
                 <tr>
