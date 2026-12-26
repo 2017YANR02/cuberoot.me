@@ -91,7 +91,6 @@ import {
 import type { TimerSoundOutput } from '@cuberoot/shared/timer/sound-feedback';
 import { createBattleVideoClient } from '@cuberoot/shared/video';
 import {
-  SegmentTime,
   TimerBattleAppearanceSettings,
   TimerBattleCubeControls,
   TimerBattlePracticeControls,
@@ -1070,6 +1069,7 @@ const emptySubscribe = () => () => { };
 const emptySnapshot = () => null;
 
 export interface NetBattleModeProps extends BattleModeBaseProps {
+  displaySettings?: StackmatDisplaySettings;
   smartCubeSettings?: Pick<TimerSmartCubeSettings, 'liveCubeView' | 'liveCubeFinish' | 'gyroEnabled'>;
   sessionId?: string;
   recordGyro?: boolean;
@@ -1102,6 +1102,7 @@ const SILENT_BATTLE_SOUND: TimerSoundOutput = { play() {}, cancelVoice() {} };
 
 /** Shared-contract online room host; no room DTO, scoring or transport is reimplemented here. */
 export function NetBattleMode({
+  displaySettings = normalizeStackmatDisplaySettings(),
   smartCubeSettings = { liveCubeView: 'net', liveCubeFinish: 'original', gyroEnabled: true },
   sessionId, recordGyro, onRecordSolve, recordingOutbox, renderRecordedSolve, historyReplays, renderAttemptReplay, timingSettings, sound = SILENT_BATTLE_SOUND,
   accountIdentity,
@@ -1279,12 +1280,14 @@ export function NetBattleMode({
     void roomController.submitResult(round, () => capability.client.postNetResult(code, auth, round, result.timeMs, penalty), { t: result.timeMs, p: penalty });
   }, [roomController, capability, fail, persistRecording]);
 
+  const padMode = usesStackmatPads(displaySettings);
+  const effectiveHoldMs = padMode ? STACKMAT_PAD_HOLD_MS : holdMs;
   const onSoundTransition = useTimerSoundFeedback(sound);
   const timer = useTimerController({
     onTransition: onSoundTransition,
     smartCubeActive: () => cubeConnected || cubeAttemptRef.current,
     canStart: !overlayOpen && Boolean(room && credentials && scramble && !myResult),
-    holdMs,
+    holdMs: effectiveHoldMs,
     inspectionSec,
     onComplete,
     onStart: (startedAtMs, cubeStart) => {
@@ -1342,6 +1345,69 @@ export function NetBattleMode({
     && netSmartCubeTarget
     ? smartCube.facelets === netSmartCubeTarget
     : null;
+  const pressNetDown = useCallback(() => {
+    const currentRoom = roomRef.current;
+    const currentAuth = credentialsRef.current;
+    if (!currentRoom || !currentAuth || !capability || overlayOpen) return;
+    if (netTimerPhaseRef.current === 'running') {
+      timer.pressDown();
+      return;
+    }
+    if (myResult || !inRoundRoster) return;
+    if (gate.gated) {
+      const phase = gate.ready ? 'idle' : 'ready';
+      void roomController.execute(() => capability.client.postNetStatus(currentRoom.code, currentAuth, phase));
+      return;
+    }
+    if (!canManuallyStart) return;
+    timer.pressDown();
+  }, [canManuallyStart, capability, gate.gated, gate.ready, inRoundRoster, myResult, overlayOpen, roomController, timer]);
+  const pressNetUp = useCallback(() => {
+    if (overlayOpen) {
+      timer.cancelPress();
+      return;
+    }
+    if (!gate.gated && (canManuallyStart || netTimerPhaseRef.current === 'running')) {
+      timer.pressUp();
+    }
+  }, [canManuallyStart, gate.gated, overlayOpen, timer]);
+  const pressNetDownRef = useRef(pressNetDown);
+  pressNetDownRef.current = pressNetDown;
+  const pressNetUpRef = useRef(pressNetUp);
+  pressNetUpRef.current = pressNetUp;
+  const inRoom = Boolean(room && credentials);
+  useEffect(() => {
+    if (!inRoom || padMode) return;
+    const isIgnoredRunningKey = (event: KeyboardEvent) =>
+      event.metaKey || event.ctrlKey || event.altKey
+      || event.key === 'Shift' || event.key === 'Control' || event.key === 'Alt' || event.key === 'Meta';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (overlayOpen || shouldIgnoreTimerTarget(event.target)) return;
+      if (netTimerPhaseRef.current === 'running') {
+        if (isIgnoredRunningKey(event)) return;
+        event.preventDefault();
+        pressNetDownRef.current();
+        return;
+      }
+      if (event.code === 'Space' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        if (!event.repeat) pressNetDownRef.current();
+      }
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (overlayOpen || shouldIgnoreTimerTarget(event.target)) return;
+      if (event.code === 'Space' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        pressNetUpRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [inRoom, overlayOpen, padMode]);
 
   useEffect(() => {
     if (!onSmartCubeHandlersChange) return undefined;
@@ -1801,18 +1867,28 @@ export function NetBattleMode({
               visualization={scramblePreviewSettings.prefer3D ? '3D' : '2D'}
             />
           ) : undefined),
-          digits: <SegmentTime text={timerText} />,
-          interactive: Boolean(!overlayOpen && scramble && !currentResult && inRoundRoster && (
+          digits: <TimerReadout text={timerText} settings={displaySettings} language={language}
+            padHost={{
+              down: pressNetDown,
+              up: pressNetUp,
+              cancel: () => timer.cancelPress(),
+              running: () => netTimerPhaseRef.current === 'running',
+              indicator: timer.machine.phase === 'ready' ? 'ready' : timer.machine.phase === 'holding' ? 'holding' : 'idle',
+              enabled: Boolean(!overlayOpen && scramble && !currentResult && inRoundRoster && !cubeConnected && (
+                gate.gated || canManuallyStart || timerPhase === 'running'
+              )),
+            }} />,
+          interactive: Boolean(!padMode && !overlayOpen && scramble && !currentResult && inRoundRoster && (
             gate.gated || canManuallyStart || timerPhase === 'running'
           )),
           onContextMenu: (event) => event.preventDefault(),
           onPointerCancel: (pointer) => {
-            if (shouldIgnoreTimerTarget(pointer.target)
+            if (padMode || shouldIgnoreTimerTarget(pointer.target)
               || !pointer.currentTarget.hasPointerCapture(pointer.pointerId)) return;
             timer.cancelPress();
           },
           onPointerDown: (pointer) => {
-            if (overlayOpen || shouldIgnoreTimerTarget(pointer.target)
+            if (padMode || overlayOpen || shouldIgnoreTimerTarget(pointer.target)
               || pointer.button !== 0
               || currentResult
               || !inRoundRoster) return;
@@ -1827,7 +1903,7 @@ export function NetBattleMode({
             timer.pressDown();
           },
           onPointerUp: (pointer) => {
-            if (shouldIgnoreTimerTarget(pointer.target)
+            if (padMode || shouldIgnoreTimerTarget(pointer.target)
               || !pointer.currentTarget.hasPointerCapture(pointer.pointerId)) return;
             pointer.currentTarget.releasePointerCapture(pointer.pointerId);
             if (overlayOpen) timer.cancelPress();
@@ -1900,7 +1976,11 @@ export function NetBattleMode({
         onInspectAttempt: setInspectRound,
         onClose: () => { setShowHistory(false); setInspectRound(null); }
       },
-      settings: settingsOpen && timingSettings && { ...timingSettings, onClose: () => setShowTimerSettings(false) },
+      settings: settingsOpen && timingSettings && {
+        ...timingSettings,
+        fixedHoldMs: padMode ? STACKMAT_PAD_HOLD_MS : timingSettings.fixedHoldMs,
+        onClose: () => setShowTimerSettings(false),
+      },
       rename: renameOpen && {
         identity: <TimerRoomIdentity language={language} value={selectedPerson} defaultQuery={name} disabled={busy}
           onQueryChange={setName} onChange={(person) => { setSelectedPerson(person); setName(''); }} />, busy, onClose: () => setRenameOpen(false), onSave: () => {

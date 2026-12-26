@@ -18,6 +18,7 @@ type Field = {
   placeholder: string;
   keyboard?: 'number' | 'time';
   multiline?: true;
+  maxLength?: number;
 };
 
 interface SheetConfig {
@@ -25,6 +26,7 @@ interface SheetConfig {
   title: string;
   cancel: string;
   save: string;
+  dark?: boolean;
   resultFields: Field[];
   notesFields: Field[];
   penalty?: string;
@@ -34,6 +36,7 @@ interface SheetFeedback {
   canSave: boolean;
   message?: string;
   moveCount?: number;
+  scramblePlaceholder?: string;
 }
 
 type SheetEvent = { id: string; type: 'dismiss' } | {
@@ -53,10 +56,29 @@ export interface ManualEntrySheetHost {
 type Props = Omit<ComponentProps<typeof TimerManualEntryModal>, 'onSubmit'> & {
   host: ManualEntrySheetHost;
   saveError: string;
+  dark?: boolean;
   onSubmit(value: TimerManualEntryValue): Promise<boolean>;
 };
 
-function sheetConfig(id: string, draft: TimerManualEntryDraft, labels: TimerManualEntryLabels): SheetConfig {
+function isDocumentDark(): boolean {
+  if (typeof document === 'undefined') return false;
+  const root = document.documentElement;
+  const scheme = typeof getComputedStyle === 'function'
+    ? getComputedStyle(root).getPropertyValue('--site-color-scheme').trim()
+    : '';
+  if (scheme === 'dark') return true;
+  if (scheme === 'light') return false;
+  if (root.dataset.theme === 'dark') return true;
+  if (root.dataset.theme === 'light') return false;
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches === true;
+}
+
+function sheetConfig(
+  id: string,
+  draft: TimerManualEntryDraft,
+  labels: TimerManualEntryLabels,
+  options: { dark?: boolean; fixedScramble?: boolean; commentMaxLength?: number },
+): SheetConfig {
   const kind = timerManualEntryKind(draft.event);
   const time: Field = { key: 'time', label: labels.time, placeholder: labels.timePlaceholder, keyboard: 'time' };
   const resultFields: Field[] = kind === 'fmc' ? [
@@ -67,17 +89,48 @@ function sheetConfig(id: string, draft: TimerManualEntryDraft, labels: TimerManu
     { key: 'mbldAttempted', label: labels.attempted, placeholder: labels.attemptedPlaceholder, keyboard: 'number' },
     { ...time, label: labels.mbldTime, placeholder: labels.mbldTimePlaceholder },
   ] : [time];
+  const notesFields: Field[] = [
+    ...(!options.fixedScramble
+      ? [{ key: 'scramble' as const, label: labels.scramble, placeholder: draft.currentScramble, multiline: true as const }]
+      : []),
+    {
+      key: 'comment',
+      label: kind === 'fmc' ? labels.fmcComment : labels.comment,
+      placeholder: labels.commentPlaceholder,
+      multiline: true,
+      ...(options.commentMaxLength !== undefined && options.commentMaxLength > 0
+        ? { maxLength: options.commentMaxLength }
+        : {}),
+    },
+  ];
   return {
     id,
     title: labels.title,
     cancel: labels.cancel,
     save: labels.save,
+    dark: options.dark ?? isDocumentDark(),
     resultFields,
-    notesFields: [
-      { key: 'scramble', label: labels.scramble, placeholder: draft.currentScramble, multiline: true },
-      { key: 'comment', label: kind === 'fmc' ? labels.fmcComment : labels.comment, placeholder: labels.commentPlaceholder, multiline: true },
-    ],
+    notesFields,
     penalty: kind === 'time' ? labels.penalty : undefined,
+  };
+}
+
+function buildDraft(
+  base: TimerManualEntryDraft,
+  input: Partial<DraftInput>,
+  props: Pick<Props, 'event' | 'currentScramble' | 'fixedScramble' | 'commentMaxLength'>,
+): TimerManualEntryDraft {
+  const rawComment = input.comment ?? base.comment;
+  const comment = props.commentMaxLength !== undefined && props.commentMaxLength > 0
+    ? rawComment.slice(0, props.commentMaxLength)
+    : rawComment;
+  return {
+    ...base,
+    ...input,
+    event: props.event,
+    currentScramble: props.currentScramble,
+    scramble: props.fixedScramble ? '' : (input.scramble ?? base.scramble),
+    comment,
   };
 }
 
@@ -87,82 +140,132 @@ export function NativeTimerManualEntry({ host, saveError, ...props }: Props) {
   const latest = useRef(props);
   latest.current = props;
   const [fallback, setFallback] = useState(false);
+  const sheetStateRef = useRef<{
+    active: boolean;
+    id: string;
+    initial: TimerManualEntryDraft;
+    latestRevision: number;
+    latestInput: Partial<DraftInput>;
+    feedbackGeneration: number;
+    sync(): void;
+  } | null>(null);
+
   useEffect(() => {
     const id = String(++nextSheet);
-    const { currentScramble, event, labels } = latest.current;
+    const { currentScramble, dark, event, labels, fixedScramble, commentMaxLength } = latest.current;
     const initial = createTimerManualEntryDraft(event, currentScramble);
-    let active = true;
-    let latestRevision = -1;
-    let feedbackGeneration = 0;
     let saving = false;
+    const state = {
+      active: true,
+      id,
+      initial,
+      latestRevision: 0,
+      latestInput: {} as Partial<DraftInput>,
+      feedbackGeneration: 0,
+      sync: () => undefined as void,
+    };
 
-    const subscription = host.addListener(message => {
-      if (!active || message.id !== id) return;
-      if (message.type === 'dismiss') {
-        latest.current.onClose();
-        return;
-      }
-      const { revision } = message;
-      if (revision < latestRevision) return;
-      latestRevision = revision;
-      const generation = ++feedbackGeneration;
-      const draft = { ...initial, ...message.input, event, currentScramble };
+    const evaluateAndSend = (
+      mode: 'change' | 'save' | 'sync',
+      revision: number,
+      input: Partial<DraftInput>,
+      scramblePlaceholder?: string,
+    ) => {
+      const currentProps = latest.current;
+      const currentLabels = currentProps.labels;
+      const generation = ++state.feedbackGeneration;
+      const draft = buildDraft(state.initial, input, currentProps);
       const validation = validateTimerManualEntry(draft);
       const canSave = validation.value !== null;
       const parsed = validation.fmc;
       const moveCount = parsed?.kind === 'parsed' ? parsed.count : undefined;
       const update = (feedback: SheetFeedback & { saveFailed?: true }) => {
-        if (active && generation === feedbackGeneration) void host.update({ id, revision, moveCount, ...feedback }).catch(() => {});
+        if (state.active && generation === state.feedbackGeneration) {
+          void host.update({
+            id,
+            revision,
+            moveCount,
+            ...(scramblePlaceholder !== undefined ? { scramblePlaceholder } : {}),
+            ...feedback,
+          }).catch(() => {});
+        }
       };
 
-      if (message.type === 'save' && validation.value) {
+      if (mode === 'save' && validation.value) {
         if (saving) return;
         saving = true;
         const failed = () => {
           saving = false;
           update({ canSave, message: saveError, saveFailed: true });
         };
-        void latest.current.onSubmit(validation.value).then(saved => {
+        void currentProps.onSubmit(validation.value).then(saved => {
           if (!saved) failed();
         }).catch(failed);
         return;
       }
 
-      const retry = message.type === 'save' ? { saveFailed: true as const } : {};
+      const retry = mode === 'save' ? { saveFailed: true as const } : {};
       if (parsed?.kind === 'invalid') {
-        update({ canSave, message: labels.fmcInvalidToken(parsed.token), ...retry });
+        update({ canSave, message: currentLabels.fmcInvalidToken(parsed.token), ...retry });
       } else if (validation.error) {
         const touched = validation.kind === 'time' ? draft.time.length > 0
           : validation.kind === 'fmc' ? draft.fmcSolution.length + draft.fmcMoveCount.length > 0
           : draft.mbldSolved.length + draft.mbldAttempted.length + draft.time.length > 0;
-        update({ canSave, message: touched || message.type === 'save' ? labels.error(validation.error) : undefined, ...retry });
+        update({ canSave, message: touched || mode === 'save' ? currentLabels.error(validation.error) : undefined, ...retry });
       } else if (validation.mbld) {
         const result = validation.mbld;
         update({ canSave, message: [
-          result.result, labels.mbldPoints(result.points), ...(result.dnf ? [labels.mbldDnf] : []),
+          result.result, currentLabels.mbldPoints(result.points), ...(result.dnf ? [currentLabels.mbldDnf] : []),
         ].join(' ') });
       } else if (parsed?.kind === 'parsed') {
-        update({ canSave, message: labels.fmcChecking(parsed.count) });
-        void checkTimerFmcSolvedness(draft.scramble.trim() || currentScramble, parsed).then(status => {
-          const statusLabel = status === 'solved' ? labels.fmcSolved
-            : status === 'unsolved' ? labels.fmcUnsolved : labels.fmcUnchecked;
+        update({ canSave, message: currentLabels.fmcChecking(parsed.count) });
+        const fmcScramble = draft.scramble.trim() || currentProps.currentScramble;
+        void checkTimerFmcSolvedness(fmcScramble, parsed).then(status => {
+          const statusLabel = status === 'solved' ? currentLabels.fmcSolved
+            : status === 'unsolved' ? currentLabels.fmcUnsolved : currentLabels.fmcUnchecked;
           update({ canSave, message: statusLabel(parsed.count) });
-        }).catch(() => update({ canSave, message: labels.fmcUnchecked(parsed.count) }));
+        }).catch(() => update({ canSave, message: currentLabels.fmcUnchecked(parsed.count) }));
       } else {
         update({ canSave });
       }
+    };
+
+    state.sync = () => {
+      if (!state.active) return;
+      evaluateAndSend('sync', state.latestRevision, state.latestInput, latest.current.currentScramble);
+    };
+    sheetStateRef.current = state;
+
+    const subscription = host.addListener(message => {
+      if (!state.active || message.id !== id) return;
+      if (message.type === 'dismiss') {
+        latest.current.onClose();
+        return;
+      }
+      const { revision } = message;
+      if (revision < state.latestRevision) return;
+      state.latestRevision = revision;
+      state.latestInput = message.input;
+      evaluateAndSend(message.type, revision, message.input);
     });
 
     void subscription.then(async () => {
-      if (active && !(await host.present(sheetConfig(id, initial, labels))) && active) setFallback(true);
-    }).catch(() => { if (active) setFallback(true); });
+      if (state.active && !(await host.present(sheetConfig(id, initial, labels, { dark, fixedScramble, commentMaxLength }))) && state.active) {
+        setFallback(true);
+      }
+    }).catch(() => { if (state.active) setFallback(true); });
 
     return () => {
-      active = false;
+      state.active = false;
+      if (sheetStateRef.current === state) sheetStateRef.current = null;
       void subscription.then(handle => handle.remove()).catch(() => {});
       void host.dismiss(id).catch(() => {});
     };
-  }, [host, saveError]);
+  }, [host, saveError, props.event, props.fixedScramble, props.commentMaxLength]);
+
+  useEffect(() => {
+    sheetStateRef.current?.sync();
+  }, [props.currentScramble]);
 
   return fallback ? <TimerManualEntryModal {...props} /> : null;
 }

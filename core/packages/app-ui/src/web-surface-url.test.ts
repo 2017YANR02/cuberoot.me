@@ -29,13 +29,34 @@ describe('installed website language entry', () => {
 });
 
 describe('external recovery after an unreachable public entry', () => {
-  it.each(['/zh', '/en/', '/zh/wca/comp', '/en/wca/comp/Example2026'])('keeps the public path %s', path => {
+  it.each([
+    '/zh',
+    '/en/',
+    '/zh/wca/comp',
+    '/en/wca/comp/Example2026',
+    '/zh/wca/comp/Dongguan-Decade_2026?view=result',
+    '/zh/wca/comp/DongguanDecade2026?view=result&event=333&round=4',
+    '/en/wca/comp/Example2026?view=podium',
+    '/en/wca/comp/Example2026?view=info',
+    '/en/wca/comp/Example2026?view=schedule',
+    '/en/wca/comp/Example2026?view=psych&event=333oh',
+  ])('keeps the public path %s', path => {
     expect(publicRecoveryUrl('https://cuberoot.me' + path)).toBe('https://next.cuberoot.me' + path);
   });
 
   it.each([
-    'https://cuberoot.me/zh/account', 'https://cuberoot.me/en?route=private', 'https://cuberoot.me/en#private',
-    'https://dev.cuberoot.me/zh', 'https://cuberoot.me/zh/wca/comp/Example2026/registrations',
+    'https://cuberoot.me/zh/account',
+    'https://cuberoot.me/en?route=private',
+    'https://cuberoot.me/en#private',
+    'https://dev.cuberoot.me/zh',
+    'https://cuberoot.me/zh/wca/comp/Example2026/registrations',
+    'https://cuberoot.me/zh/wca/comp?view=result',
+    'https://cuberoot.me/zh/wca/comp/Example2026?view=admin',
+    'https://cuberoot.me/zh/wca/comp/Example2026?view=result&token=secret',
+    'https://cuberoot.me/zh/wca/comp/Example2026?view=result&event=bad',
+    'https://cuberoot.me/zh/wca/comp/Example2026?view=result&round=0',
+    'https://cuberoot.me/zh/wca/comp/Example2026?view=result&view=podium',
+    'https://cuberoot.me/zh/wca/comp/Example2026?view=result#private',
   ])('never moves private or non-production navigation %s', href => {
     expect(publicRecoveryUrl(href)).toBe(href);
   });

@@ -115,6 +115,7 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
             if let input = call.getObject("orderInput"), let label = input["label"] as? String,
                let lower = input["min"] as? Int, let upper = input["max"] as? Int,
                let value = input["value"] as? Int {
+                let darkOverride = call.getBool("dark")
                 let selected = selection == "nxn\(value)"
                 let action = UIAction(title: selected ? "\(label) (\(value))" : label,
                                       image: UIImage(systemName: "number"), state: selected ? .on : .off) { [weak self, weak button] _ in
@@ -127,6 +128,10 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
                             return
                         }
                         let alert = UIAlertController(title: label, message: "\(lower)–\(upper)", preferredStyle: .alert)
+                        alert.overrideUserInterfaceStyle = darkOverride.map { $0 ? .dark : .light }
+                            ?? (host.overrideUserInterfaceStyle != .unspecified
+                                ? host.overrideUserInterfaceStyle
+                                : (host.view.window?.overrideUserInterfaceStyle ?? .unspecified))
                         alert.addTextField { field in
                             field.keyboardType = .numberPad
                             field.text = String(value)

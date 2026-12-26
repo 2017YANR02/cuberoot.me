@@ -441,7 +441,9 @@ final class SystemAppearancePlugin: CAPPlugin, CAPBridgedPlugin {
         let hex = call.getString("background")
         DispatchQueue.main.async {
             if let controller = self.bridge?.viewController {
-                controller.overrideUserInterfaceStyle = dark ? .dark : .light
+                let style: UIUserInterfaceStyle = dark ? .dark : .light
+                controller.overrideUserInterfaceStyle = style
+                controller.view.window?.overrideUserInterfaceStyle = style
                 if let color = Self.parseHexColor(hex) {
                     controller.view.backgroundColor = color
                     if let webView = self.bridge?.webView {

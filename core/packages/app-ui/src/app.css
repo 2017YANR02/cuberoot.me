@@ -1484,8 +1484,11 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
   transform: translateY(-50%);
   display: grid;
 }
-.installed-video-review.is-trimming > .timer-video-review:has(+ .review-stop-slot) {
-  margin-bottom: calc((1 - var(--review-stop-y)) * 100dvh + 22px);
+@supports selector(:has(*)) {
+  .installed-video-review.is-trimming > .timer-video-review:has(+ .review-stop-slot) {
+    margin-bottom: calc((1 - var(--review-stop-y)) * 100vh + 22px);
+    margin-bottom: calc((1 - var(--review-stop-y)) * 100dvh + 22px);
+  }
 }
 .installed-video-review.is-trimming [data-timer-trimming] > .video-recon-setup {
   padding-top: 0;

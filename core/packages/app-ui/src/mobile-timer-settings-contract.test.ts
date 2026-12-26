@@ -46,7 +46,7 @@ describe('Mobile timer settings parity ledger', () => {
       'settings.scramble.auto-mark-wca',
       ...TIMER_SCRAMBLE_PREVIEW_SETTING_FIELD_IDS,
       ...TIMER_TYPOGRAPHY_SETTING_FIELD_IDS,
-      ...TIMER_TRAINING_SETTING_FIELD_IDS.filter(id => id !== 'settings.training.start-mode'),
+      ...TIMER_TRAINING_SETTING_FIELD_IDS,
       ...TIMER_KEYMAP_SETTING_FIELD_IDS,
       ...TIMER_DISPLAY_SETTING_FIELD_IDS,
       ...TIMER_PRE_SCRAMBLE_SETTING_FIELD_IDS,
@@ -66,7 +66,7 @@ describe('Mobile timer settings parity ledger', () => {
     );
     expect(TIMER_SETTING_FIELD_IDS.filter(id =>
       !MOBILE_TIMER_SETTING_EFFECT_FIELD_IDS.some(effect => effect === id),
-    )).toEqual(['settings.smart-cube.fake-cube', 'settings.training.start-mode']);
+    )).toEqual(['settings.smart-cube.fake-cube']);
     expect(MOBILE_TIMER_SETTING_PARITY_FIELD_IDS).toEqual([]);
   });
 
@@ -119,6 +119,21 @@ describe('Mobile timer settings parity ledger', () => {
     expect(app).toContain('new TimerAttemptSplitRecorder');
     expect(app).toContain('attemptSplitRecorder.markStage');
     expect(app).toContain('attemptSplitRecorder.markMemo');
+    expect(app).toContain('<TimerReadout');
+    expect(app).toContain('<TimerDisplayModeSetting');
+    expect(app).toContain('usesStackmatPads(displaySettings)');
+    expect(app).toContain('fixedHoldMs={padMode ? STACKMAT_PAD_HOLD_MS : undefined}');
+    expect(app).toContain('onReviewSnapshot={receiveDetailReview}');
+    expect(app).toContain('mergeSlot={wcaMergeSlot}');
+    expect(app).toContain("openToolsRoute('/timer/accuracy')");
+    expect(app).toContain('copy.optimalSyncSeedHint');
+    expect(app).toContain('copy.optimalUnavailableHint');
+    expect(app).toContain('desktopPublicHistory.current[view]');
+
+    const battle = readFileSync('src/BattleModes.tsx', 'utf8');
+    expect(battle).toContain('<TimerReadout');
+    expect(battle).toContain('usesStackmatPads(displaySettings)');
+    expect(battle).toContain('STACKMAT_PAD_HOLD_MS');
     expect(TimerAttemptSplitSettings).toBeTypeOf('function');
     expect(app).not.toContain('<option value="300">300 ms</option>');
   });

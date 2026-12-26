@@ -34,11 +34,14 @@
   width: 30px;
   height: 30px;
 }
-body:has(.wall-editor[open]) { overflow: hidden; }
+@supports selector(:has(*)) {
+  body:has(.wall-editor[open]) { overflow: hidden; }
+}
 dialog.wall-editor {
   position: fixed;
   inset: 0;
   width: 100vw;
+  height: 100vh;
   height: 100dvh;
   max-width: none;
   max-height: none;
@@ -92,7 +95,11 @@ dialog.wall-editor {
 .wall-top { top: calc(14px + env(safe-area-inset-top)); }
 .wall-top, .wall-actions { display: flex; justify-content: space-between; align-items: center; }
 .wall-top { width: min(520px, 94vw); }
-.wall-top button, .wall-panel, .wall-editor .wall-back { background: var(--popover); box-shadow: 0 2px 16px color-mix(in srgb, var(--foreground) 10%, transparent); }
+.wall-top button, .wall-panel, .wall-editor .wall-back {
+  background: var(--popover);
+  box-shadow: 0 2px 16px rgb(0 0 0 / 12%);
+  box-shadow: 0 2px 16px color-mix(in srgb, var(--foreground) 10%, transparent);
+}
 .wall-editor .wall-done { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
 .wall-editor .wall-delete { color: var(--destructive); }
 :is(.wall-editor, .wall-top, .wall-actions) > button:hover { filter: brightness(.94); }
@@ -102,6 +109,7 @@ dialog.wall-editor {
   box-sizing: border-box;
   padding: 12px 18px 6px;
   border-radius: 22px;
+  max-height: calc(100vh - 94px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   max-height: calc(100dvh - 94px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow: auto;
 }

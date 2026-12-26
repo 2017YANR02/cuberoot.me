@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const read = (relativePath) => readFileSync(new URL(relativePath, import.meta.url), 'utf8');
+
+const bleSource = read('../entry/src/main/ets/bridge/HarmonyBle.ets');
+const bridgeSource = read('../entry/src/main/ets/bridge/HarmonyBridge.ets');
+const indexSource = read('../entry/src/main/ets/pages/Index.ets');
+const viteConfig = read('../vite.config.ts');
+const syncAssets = read('../scripts/sync-web-assets.mjs');
+
+test('HarmonyBle supports GAN Gen1 Device Information service 0000180a', () => {
+  const servicesLine = bleSource.match(/const SUPPORTED_SERVICES:[\s\S]*?;/)?.[0] ?? '';
+  assert.match(servicesLine, /0000180a-0000-1000-8000-00805f9b34fb/);
+});
+
+test('HarmonyBle negotiates ATT MTU > 23 and allows 32B/48B QiYi writes', () => {
+  assert.match(bleSource, /const TARGET_ATT_MTU = 517;/);
+  assert.match(bleSource, /const MAX_ATT_WRITE_BYTES = 512;/);
+  assert.match(bleSource, /gatt\.on\('BLEMtuChange'/);
+  assert.match(bleSource, /gatt\.off\('BLEMtuChange'\)/);
+  assert.match(bleSource, /session\.gatt\.setBLEMtuSize\(TARGET_ATT_MTU\)/);
+  assert.match(bleSource, /await this\.negotiateMtu\(deviceId, session\)/);
+  assert.match(bleSource, /getMtu\(deviceId: string\): number \| null \{\s*const session = this\.sessions\.get\(deviceId\);\s*return session\?\.connected \? session\.mtu : null;\s*\}/);
+  assert.match(bleSource, /const maxPayload = Math\.max\(DEFAULT_ATT_MTU - 3, session\.mtu - 3\)/);
+  assert.doesNotMatch(bleSource, /value\.length > DEFAULT_ATT_MTU - 3/);
+});
+
+test('HarmonyBle matches BLE scan prefixes and service UUIDs case-insensitively', () => {
+  assert.match(bleSource, /const normalizedPrefixes = prefixes\.map\(/);
+  assert.match(bleSource, /const lowerName = name\.toLowerCase\(\);/);
+  assert.match(bleSource, /lowerName\.startsWith\(prefix\)/);
+  assert.match(bleSource, /const normalizedServices = services\.map\(/);
+});
+
+test('HarmonyBridge allows mailto:, https://, and http:// in external URLs', () => {
+  const fnBody = bridgeSource.match(/function isExternalUrl\(url: string\): boolean \{([\s\S]*?)\}/)?.[1] ?? '';
+  assert.ok(fnBody.includes("url.startsWith('https://')"));
+  assert.ok(fnBody.includes("url.startsWith('http://')"));
+  assert.ok(fnBody.includes("url.startsWith('mailto:')"));
+  assert.ok(!fnBody.includes('javascript:'));
+  assert.ok(!fnBody.includes('file:'));
+});
+
+test('Harmony bundles embedded-layout.js with table-scroll.js and injects it at document start', () => {
+  for (const asset of [
+    'embedded-layout.css',
+    'installed-page-loading.css',
+    'embedded-top-row.js',
+    'embedded-search-overlay.js',
+    'embedded-page-preview.js',
+    'embedded-layout.js',
+    'table-scroll.js',
+  ]) {
+    assert.ok(viteConfig.includes(asset), `vite.config.ts must bundle ${asset}`);
+  }
+  assert.ok(viteConfig.includes("fileName: 'embedded-layout.js'"));
+  assert.ok(viteConfig.includes("'https://localhost'"));
+
+  assert.ok(syncAssets.includes("resolve(targetDir, 'embedded-layout.js')"));
+  assert.ok(syncAssets.includes("file === 'embedded-layout.js'"));
+
+  assert.ok(indexSource.includes("getRawFileContentSync('app/embedded-layout.js')"));
+  assert.ok(indexSource.includes(".javaScriptOnDocumentStart(this.documentStartScripts)"));
+  assert.ok(indexSource.includes("scriptRules: ['https://cuberoot.me']"));
+});

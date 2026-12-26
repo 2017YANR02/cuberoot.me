@@ -1,5 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { competitionEntry, scheduledEntry } from './competition-entry';
+import {
+  competitionEntry,
+  competitionEntryId,
+  isSameCompetitionDocument,
+  resolveCompetitionEntryPath,
+  scheduledEntry,
+} from './competition-entry';
 
 const now = Date.parse('2026-12-19T17:00:00Z'); // Sunday in China
 const event = (id: string, start_date: string, end_date = start_date) => ({ id, start_date, end_date, country: 'CN' });
@@ -57,4 +64,68 @@ it('ignores breaks and invalid slots, follows simultaneous stages and resumes th
   expect(open('06:10').path).toBe('/wca/comp/Test?view=result&event=333bf&round=1');
   expect(open('06:20').path).toBe('/wca/comp/Test?view=result&event=333&round=2');
   expect(scheduledEntry(now, 'Test', [])).toEqual({ path: '/wca/comp/Test?view=result', changeAt: Infinity });
+});
+
+it('keeps a visited or active competition document stable across live schedule round transitions', () => {
+  expect(competitionEntryId('/wca/comp/DongguanDecade2026?view=result&event=222&round=3')).toBe('DongguanDecade2026');
+  expect(competitionEntryId('/wca/comp')).toBeNull();
+  expect(isSameCompetitionDocument(
+    '/wca/comp/DongguanDecade2026?view=result&event=222&round=3',
+    '/wca/comp/DongguanDecade2026?view=result&event=333&round=4',
+  )).toBe(true);
+  expect(isSameCompetitionDocument(
+    '/wca/comp/DongguanDecade2026?view=result',
+    '/wca/comp/OtherComp2026?view=result',
+  )).toBe(false);
+
+  // Initial resolution adopts the live round immediately.
+  expect(resolveCompetitionEntryPath({
+    currentPath: null,
+    nextPath: '/wca/comp/DongguanDecade2026?view=result&event=222&round=3',
+    visited: false,
+    active: false,
+  })).toBe('/wca/comp/DongguanDecade2026?view=result&event=222&round=3');
+
+  // Unvisited background preload advances to the fresh round before first open.
+  expect(resolveCompetitionEntryPath({
+    currentPath: '/wca/comp/DongguanDecade2026?view=result&event=222&round=3',
+    nextPath: '/wca/comp/DongguanDecade2026?view=result&event=333&round=4',
+    visited: false,
+    active: false,
+  })).toBe('/wca/comp/DongguanDecade2026?view=result&event=333&round=4');
+
+  // Once visited, live round transitions on the same competition never remount or reload.
+  expect(resolveCompetitionEntryPath({
+    currentPath: '/wca/comp/DongguanDecade2026?view=result&event=222&round=3',
+    nextPath: '/wca/comp/DongguanDecade2026?view=result&event=333&round=4',
+    visited: true,
+    active: true,
+  })).toBe('/wca/comp/DongguanDecade2026?view=result&event=222&round=3');
+  expect(resolveCompetitionEntryPath({
+    currentPath: '/wca/comp/DongguanDecade2026?view=result&event=222&round=3',
+    nextPath: '/wca/comp/DongguanDecade2026?view=podium',
+    visited: true,
+    active: false,
+  })).toBe('/wca/comp/DongguanDecade2026?view=result&event=222&round=3');
+
+  // While actively viewing, even a midnight rollover to another competition waits until user leaves.
+  expect(resolveCompetitionEntryPath({
+    currentPath: '/wca/comp/DongguanDecade2026?view=result',
+    nextPath: '/wca/comp/NextDayComp2026?view=result',
+    visited: true,
+    active: true,
+  })).toBe('/wca/comp/DongguanDecade2026?view=result');
+  expect(resolveCompetitionEntryPath({
+    currentPath: '/wca/comp/DongguanDecade2026?view=result',
+    nextPath: '/wca/comp/NextDayComp2026?view=result',
+    visited: true,
+    active: false,
+  })).toBe('/wca/comp/NextDayComp2026?view=result');
+
+  // App.tsx keys the competition iframe by scope+revision (not the changing schedule URL)
+  // and resets webSurfaceLoadedRef.current.competition on deliberate remounts.
+  const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+  expect(app).toContain('key: surface === \'competition\'\n                    ? `competition-${competitionFrameKey}`');
+  expect(app).not.toContain("competitionOwner + '/' + competitionWebUrl");
+  expect(app).toMatch(/webSurfaceLoadedRef\.current\.competition = false;\s*\}, \[competitionFrameKey/);
 });

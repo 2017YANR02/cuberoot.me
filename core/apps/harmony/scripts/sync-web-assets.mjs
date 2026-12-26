@@ -21,9 +21,15 @@ if (!worker.isFile() || worker.size === 0) {
   throw new Error('Harmony rawfiles must include the shared cubing search worker');
 }
 
+const embeddedLayout = await stat(resolve(targetDir, 'embedded-layout.js'));
+if (!embeddedLayout.isFile() || embeddedLayout.size === 0) {
+  throw new Error('Harmony rawfiles must include embedded-layout.js');
+}
+
 // Keep URLs unchanged. The ArkWeb responder decodes only the marked rawfiles.
+// Leave embedded-layout.js uncompressed so Index.ets can read it synchronously at startup.
 for (const file of await readdir(targetDir, { recursive: true })) {
-  if (!/\.(?:css|js|mjs|svg|json|wasm)$/.test(file)) continue;
+  if (file === 'embedded-layout.js' || !/\.(?:css|js|mjs|svg|json|wasm)$/.test(file)) continue;
   const path = resolve(targetDir, file);
   const bytes = await readFile(path);
   if (bytes.length < 1024 || bytes.length > 16 * 1024 * 1024) continue;

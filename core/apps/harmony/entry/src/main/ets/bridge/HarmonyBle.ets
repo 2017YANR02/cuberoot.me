@@ -4,8 +4,11 @@ import { BusinessError } from '@kit.BasicServicesKit';
 const SCAN_TIMEOUT_MS = 8_000;
 const CONNECT_TIMEOUT_MS = 12_000;
 const DEFAULT_ATT_MTU = 23;
+const TARGET_ATT_MTU = 517;
+const MAX_ATT_WRITE_BYTES = 512;
+const MTU_TIMEOUT_MS = 1_500;
 // Native bridge security boundary; services from shared smart-cube protocol and external-timer protocols.
-const SUPPORTED_SERVICES: string[] = ["0000fd50-0000-1000-8000-00805f9b34fb","6e400001-b5a3-f393-e0a9-e50e24dc4179","8653000a-43e6-47b7-9cb0-5fc21d4ae340","00000010-0000-fff7-fff6-fff5fff4fff0","0783b03e-7735-b5a0-1760-a305d2795cb0","0000fff0-0000-1000-8000-00805f9b34fb","0000aadb-0000-1000-8000-00805f9b34fb","0000aaaa-0000-1000-8000-00805f9b34fb","6e400001-b5a3-f393-e0a9-e50e24dcca9e","00001000-0000-1000-8000-00805f9b34fb"];
+const SUPPORTED_SERVICES: string[] = ["0000fd50-0000-1000-8000-00805f9b34fb","6e400001-b5a3-f393-e0a9-e50e24dc4179","8653000a-43e6-47b7-9cb0-5fc21d4ae340","00000010-0000-fff7-fff6-fff5fff4fff0","0783b03e-7735-b5a0-1760-a305d2795cb0","0000fff0-0000-1000-8000-00805f9b34fb","0000aadb-0000-1000-8000-00805f9b34fb","0000aaaa-0000-1000-8000-00805f9b34fb","6e400001-b5a3-f393-e0a9-e50e24dcca9e","00001000-0000-1000-8000-00805f9b34fb","0000180a-0000-1000-8000-00805f9b34fb"];
 
 interface CharacteristicProperties { read: boolean; write: boolean; writeWithoutResponse: boolean; notify: boolean; indicate: boolean; }
 interface CharacteristicInfo { uuid: string; properties: CharacteristicProperties; }
@@ -57,8 +60,10 @@ interface GattSession {
   connectionId: string;
   gatt: ble.GattClientDevice;
   connected: boolean;
+  mtu: number;
   services: ble.GattService[];
   cancel?: (error: Error) => void;
+  onMtuSettled?: () => void;
 }
 
 export class HarmonyBle {
@@ -111,17 +116,20 @@ export class HarmonyBle {
 
   startScan(scanId: string, prefixes: string[], services: string[], onDevices: (devices: SelectedBleDevice[]) => void): void {
     if (this.scanCleanup) throw new Error('Bluetooth scan already active');
-    if (services.some((uuid: string): boolean => !SUPPORTED_SERVICES.includes(uuid))) {
+    const normalizedServices = services.map((uuid: string): string => uuid.toLowerCase());
+    if (normalizedServices.some((uuid: string): boolean => !SUPPORTED_SERVICES.includes(uuid))) {
       throw new Error('Unsupported scan service');
     }
+    const normalizedPrefixes = prefixes.map((prefix: string): string => prefix.toLowerCase());
     this.discoveredIds.clear();
     const onFound = (results: ble.ScanResult[]): void => {
       if (this.scanId !== scanId) return;
       const devices: SelectedBleDevice[] = [];
       for (const result of results) {
         const name = result.deviceName || '';
-        const matchesName = prefixes.some((prefix: string): boolean => name.startsWith(prefix));
-        const matchesService = result.serviceUuids?.some((uuid: string): boolean => services.includes(uuid.toLowerCase()));
+        const lowerName = name.toLowerCase();
+        const matchesName = normalizedPrefixes.some((prefix: string): boolean => lowerName.startsWith(prefix));
+        const matchesService = result.serviceUuids?.some((uuid: string): boolean => normalizedServices.includes(uuid.toLowerCase()));
         if (!matchesName && !matchesService) continue;
         const manufacturerData: ManufacturerDataEntry[] = [];
         result.manufacturerDataMap?.forEach((value: Uint8Array, companyId: number) => {
@@ -184,9 +192,16 @@ export class HarmonyBle {
     } catch (error) {
       throw error as Error;
     }
-    const session: GattSession = { connectionId, gatt, connected: false, services: [] };
+    const session: GattSession = { connectionId, gatt, connected: false, mtu: DEFAULT_ATT_MTU, services: [] };
     this.sessions.set(deviceId, session);
     try {
+      gatt.on('BLEMtuChange', (mtu: number) => {
+        if (this.sessions.get(deviceId) !== session) return;
+        if (Number.isFinite(mtu) && mtu >= DEFAULT_ATT_MTU) {
+          session.mtu = Math.min(TARGET_ATT_MTU, Math.floor(mtu));
+        }
+        session.onMtuSettled?.();
+      });
       gatt.on('BLECharacteristicChange', (value: ble.BLECharacteristic) => {
         if (this.sessions.get(deviceId) !== session) return;
         const event: BleValueEvent = {
@@ -205,6 +220,7 @@ export class HarmonyBle {
           settled = true;
           clearTimeout(timeout);
           session.cancel = undefined;
+          session.onMtuSettled?.();
           if (error) reject(error);
           else resolve();
         };
@@ -213,9 +229,11 @@ export class HarmonyBle {
         gatt.on('BLEConnectionStateChange', (change: ble.BLEConnectionChangeState) => {
           if (this.sessions.get(deviceId) !== session) return;
           if (change.state === constant.ProfileConnectionState.STATE_CONNECTED) {
-            gatt.getServices().then((services: ble.GattService[]): void => {
+            gatt.getServices().then(async (services: ble.GattService[]): Promise<void> => {
               if (settled || this.sessions.get(deviceId) !== session) return;
               session.services = services;
+              await this.negotiateMtu(deviceId, session);
+              if (settled || this.sessions.get(deviceId) !== session) return;
               session.connected = true;
               finish();
             }).catch((error: BusinessError) => {
@@ -247,10 +265,36 @@ export class HarmonyBle {
     }
   }
 
+  private negotiateMtu(deviceId: string, session: GattSession): Promise<void> {
+    return new Promise<void>((resolve) => {
+      if (this.sessions.get(deviceId) !== session) {
+        resolve();
+        return;
+      }
+      let done = false;
+      const finish = (): void => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (session.onMtuSettled === finish) session.onMtuSettled = undefined;
+        resolve();
+      };
+      session.onMtuSettled = finish;
+      const timer = setTimeout(finish, MTU_TIMEOUT_MS);
+      try {
+        session.gatt.setBLEMtuSize(TARGET_ATT_MTU);
+      } catch (_) {
+        // Older system images or peripherals without MTU exchange keep the default ATT MTU.
+        finish();
+      }
+    });
+  }
+
   async disconnect(deviceId: string, connectionId: string): Promise<void> {
     const session = this.sessions.get(deviceId);
     if (session?.connectionId !== connectionId) return;
     this.sessions.delete(deviceId);
+    session.onMtuSettled?.();
     session.cancel?.(new Error('Bluetooth connection closed'));
     this.closeGatt(session.gatt, true);
   }
@@ -262,6 +306,10 @@ export class HarmonyBle {
     }
     try {
       gatt.off('BLECharacteristicChange');
+    } catch (_) {
+    }
+    try {
+      gatt.off('BLEMtuChange');
     } catch (_) {
     }
     if (shouldDisconnect) {
@@ -303,7 +351,8 @@ export class HarmonyBle {
   }
 
   getMtu(deviceId: string): number | null {
-    return this.sessions.get(deviceId)?.connected ? DEFAULT_ATT_MTU : null;
+    const session = this.sessions.get(deviceId);
+    return session?.connected ? session.mtu : null;
   }
 
   async read(deviceId: string, service: string, characteristic: string): Promise<number[]> {
@@ -319,22 +368,44 @@ export class HarmonyBle {
 
   async write(deviceId: string, service: string, characteristic: string, value: number[]): Promise<void> {
     const session = this.requireSession(deviceId);
-    if (value.length < 1 || value.length > DEFAULT_ATT_MTU - 3) throw new Error('Bluetooth write value too large');
+    if (value.length < 1 || value.length > MAX_ATT_WRITE_BYTES) throw new Error('Bluetooth write value too large');
     const target = this.findCharacteristic(session, service, characteristic);
-    const outbound: ble.BLECharacteristic = {
-      serviceUuid: target.serviceUuid,
-      characteristicUuid: target.characteristicUuid,
-      characteristicValue: arrayBuffer(value),
-      descriptors: target.descriptors,
-      properties: target.properties,
-      characteristicValueHandle: target.characteristicValueHandle,
-      permissions: target.permissions
-    };
+    const maxPayload = Math.max(DEFAULT_ATT_MTU - 3, session.mtu - 3);
     const writeType = target.properties?.write === false && target.properties?.writeNoResponse
       ? ble.GattWriteType.WRITE_NO_RESPONSE
       : ble.GattWriteType.WRITE;
-    try {
+    const writeChunk = async (chunk: number[]): Promise<void> => {
+      const outbound: ble.BLECharacteristic = {
+        serviceUuid: target.serviceUuid,
+        characteristicUuid: target.characteristicUuid,
+        characteristicValue: arrayBuffer(chunk),
+        descriptors: target.descriptors,
+        properties: target.properties,
+        characteristicValueHandle: target.characteristicValueHandle,
+        permissions: target.permissions
+      };
       await session.gatt.writeCharacteristicValue(outbound, writeType);
+    };
+    if (value.length <= maxPayload) {
+      try {
+        await writeChunk(value);
+      } catch (error) {
+        throw error as Error;
+      }
+      return;
+    }
+    if (writeType === ble.GattWriteType.WRITE) {
+      try {
+        await writeChunk(value);
+        return;
+      } catch (_) {
+        // Fall back to MTU-sized writes when the stack or peripheral rejects ATT long writes.
+      }
+    }
+    try {
+      for (let offset = 0; offset < value.length; offset += maxPayload) {
+        await writeChunk(value.slice(offset, offset + maxPayload));
+      }
     } catch (error) {
       throw error as Error;
     }

@@ -9,7 +9,7 @@
 .friend-chat-unread { align-self: center; font-size: 13px; color: var(--muted-foreground); }
 .friend-chat-conversation.is-selected { background: var(--accent-soft); border-radius: 8px; }
 .friend-chat-preview { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--muted-foreground); overflow-wrap: anywhere; }
-.friend-chat-thread { display: flex; flex-direction: column; min-width: 0; height: max(800px, calc(100dvh - 160px)); min-height: 360px; background: var(--card); border: 1px solid var(--border-default); border-radius: 12px; overflow: hidden; }
+.friend-chat-thread { display: flex; flex-direction: column; min-width: 0; height: max(800px, calc(100vh - 160px)); height: max(800px, calc(100dvh - 160px)); min-height: 360px; background: var(--card); border: 1px solid var(--border-default); border-radius: 12px; overflow: hidden; }
 .friend-chat-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border-default); flex-shrink: 0; }
 .friend-chat-messages { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; overflow-anchor: none; }
 .friend-chat-message { position: relative; max-width: 88%; min-width: 0; flex-shrink: 0; }
@@ -84,14 +84,14 @@
 .friend-chat-pack-strip .friend-chat-action { flex: 0 0 44px; width: 44px; height: 42px; padding: 5px; border-radius: 8px; }
 .friend-chat-pack-strip [aria-selected=true], .friend-chat-pack-strip [aria-pressed=true] { background: var(--accent-soft); color: var(--accent); }
 .friend-chat-pack-strip img { width: 36px; height: 36px; object-fit: contain; }
-.friend-chat-expression-content { height: clamp(150px, 27dvh, 250px); overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 8px; }
+.friend-chat-expression-content { height: clamp(150px, 27vh, 250px); height: clamp(150px, 27dvh, 250px); overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 8px; }
 .friend-chat-expression-label { font-size: 12px; color: var(--muted-foreground); margin: 16px 2px 10px; }
 
 .friend-chat-expression-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 4px 12px 8px; }
 .friend-chat-expression-footer button { background: var(--card); }
 .friend-chat-search { display: flex; align-items: center; gap: 7px; margin: 10px 12px; padding: 5px 10px; border-radius: 8px; background: var(--card); }
 .friend-chat-search input { width: 100%; min-width: 0; padding: 5px 0; background: transparent; color: var(--foreground); border: 0; font: inherit; outline-offset: 3px; }
-.friend-chat-more-panel { margin: 10px -12px -10px; padding: 15px 12px; border-top: 1px solid var(--border-default); max-height: 35dvh; overflow-y: auto; background: var(--muted); display: flex; flex-wrap: wrap; align-content: flex-start; }
+.friend-chat-more-panel { margin: 10px -12px -10px; padding: 15px 12px; border-top: 1px solid var(--border-default); max-height: 35vh; max-height: 35dvh; overflow-y: auto; background: var(--muted); display: flex; flex-wrap: wrap; align-content: flex-start; }
 .friend-chat-more-grid { display: contents; }
 .friend-chat-more-grid > button { appearance: none; border: 0; font: inherit; color: var(--muted-foreground); background: transparent; flex: 0 0 25%; min-width: 0; display: flex; align-items: center; flex-direction: column; gap: 9px; padding: 8px 3px 18px; cursor: pointer; font-size: 12px; }
 .friend-chat-more-grid > button > span { display: grid; place-items: center; background: var(--card); width: 56px; height: 56px; border-radius: 14px; color: var(--foreground); }
@@ -107,12 +107,12 @@
 .friend-chat-share-card { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; border: 1px solid var(--border-default); border-radius: 8px; padding: 10px; background: var(--card); white-space: normal; }
 .friend-chat-share-card a { color: var(--foreground); }
 @media (max-width: 600px) {
-  .friend-chat-thread { height: max(760px, calc(100dvh - 150px)); }
+  .friend-chat-thread { height: max(760px, calc(100vh - 150px)); height: max(760px, calc(100dvh - 150px)); }
   .friend-chat-composer { padding: 8px; }
   .friend-chat-input-row.chat-compose-row { gap: 2px; }
   .friend-chat-icon { width: 31px; }
   .friend-chat-expression-panel, .friend-chat-more-panel { margin: 8px -8px -8px; }
-  .friend-chat-expression-content { height: clamp(130px, 26dvh, 235px); padding-left: 8px; padding-right: 8px; }
+  .friend-chat-expression-content { height: clamp(130px, 26vh, 235px); height: clamp(130px, 26dvh, 235px); padding-left: 8px; padding-right: 8px; }
   .friend-chat-picker-image { width: 30px; height: 30px; }
 }
 

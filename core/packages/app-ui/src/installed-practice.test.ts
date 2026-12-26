@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TRAINING_DIRECTORY, trainingEventForTarget, resolveTrainingTarget } from '@cuberoot/shared/timer/training-catalog';
 import { TIMER_EVENT_PICKER_ITEMS } from '@cuberoot/shared/timer/event-catalog';
@@ -73,5 +74,24 @@ describe('Installed practice navigation', () => {
     expect(route('/timer?training=/alg/lsll/case&train.k=abc')?.mode).toBe('reference');
     for (const path of ['/alg/roux', '/alg/3bld/edge', '/alg/sq1/train', '/notation?train=true',
       '/alg/333/pll/run?drill=1']) expect(route(path)?.mode, path).toBe('online');
+  });
+
+  it('exits cleanly from random single-pair F2L, preserves active practice method, and wires device inputs', () => {
+    const practice = readFileSync(new URL('./InstalledPractice.tsx', import.meta.url), 'utf8');
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+
+    expect(practice).toContain("const randomPair = query.get('randomPair') === '1';");
+    expect(practice).toContain("if (!picking && !randomPair && mode === 'train' && select) route(select, mode);");
+    expect(practice).toContain('props.choose(next, mode)');
+    expect(practice).toContain('useTimerDeviceInput={useInstalledTimerDeviceInput}');
+    expect(practice).not.toContain('active: false');
+    expect(practice).toContain('createSmartCubeGuidanceController');
+    expect(practice).toContain('hintSmartCubeScramble(');
+    expect(practice).not.toContain('scrambleHint: null');
+
+    expect(app).toContain("if (activeMethod === 'recognize' && entry.recognizePath) { openPractice(entry, 'recognize'); return; }");
+    expect(app).toContain("if (activeMethod === 'memo' && entry.runPath) { openPractice(entry, 'memo'); return; }");
+    expect(app).toContain('choose={(entry, method) => choosePracticeContent(entry.id, method)}');
+    expect(app).toContain('handlersRef: practiceExternalInputRef');
   });
 });

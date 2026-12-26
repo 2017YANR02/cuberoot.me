@@ -17,6 +17,39 @@ interface Competition {
 
 export const COMPETITION_CENTER = '/wca/comp';
 
+export function competitionEntryId(path: string | null | undefined): string | null {
+  if (!path) return null;
+  const match = /^\/wca\/comp\/([A-Za-z0-9_-]+)(?:[/?#]|$)/.exec(path);
+  return match ? match[1] : null;
+}
+
+/** Keep an already-mounted competition document alive across live schedule round transitions. */
+export function isSameCompetitionDocument(
+  currentPath: string | null | undefined,
+  nextPath: string | null | undefined,
+): boolean {
+  const currentId = competitionEntryId(currentPath);
+  return currentId !== null && currentId === competitionEntryId(nextPath);
+}
+
+/**
+ * Latch a visited or active competition document so live schedule round transitions
+ * do not destroy scroll, search, or modal state inside the embedded iframe.
+ */
+export function resolveCompetitionEntryPath(options: {
+  currentPath: string | null;
+  nextPath: string | null | undefined;
+  visited: boolean;
+  active: boolean;
+}): string | null {
+  const { currentPath, nextPath, visited, active } = options;
+  if (!nextPath) return currentPath;
+  if (!currentPath) return nextPath;
+  if (visited && isSameCompetitionDocument(currentPath, nextPath)) return currentPath;
+  if (active) return currentPath;
+  return nextPath;
+}
+
 type Activity = Pick<ScheduleActivity, 'activityCode' | 'startTime' | 'endTime'>;
 type Destination = { path: string; currentId?: string };
 const eventIds = new Set<string>(WCA_EVENT_ORDER);
@@ -200,7 +233,7 @@ export function useCompetitionEntry(
   ), [known, roundTime]);
   const boundary = round?.changeAt ?? Infinity;
   useEffect(() => {
-    if (!active || !online || !Number.isFinite(boundary)) return;
+    if (!online || !Number.isFinite(boundary)) return;
     const advance = () => {
       if (!document.hidden && Date.now() >= boundary) setRoundTime(Date.now());
     };
@@ -210,7 +243,7 @@ export function useCompetitionEntry(
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', advance);
     };
-  }, [active, online, boundary]);
+  }, [online, boundary]);
   if (!valid) return COMPETITION_CENTER;
   if (known?.path === null && known.retry !== retry) return undefined;
   return round?.path ?? known?.path;

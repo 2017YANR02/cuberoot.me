@@ -1,5 +1,6 @@
 import { picker } from '@kit.CoreFileKit';
 import { abilityAccessCtrl, common, type Permissions } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
 import BuildProfile from 'BuildProfile';
 import { webview } from '@kit.ArkWeb';
 import { connection } from '@kit.NetworkKit';
@@ -55,6 +56,7 @@ struct Index {
   private readonly bridge: HarmonyBridge = new HarmonyBridge();
   private netConnection: connection.NetConnection | undefined = undefined;
   private rawfiles: RawfileResponder | undefined = undefined;
+  private documentStartScripts: Array<ScriptItem> = [];
   private webReady: boolean = false;
   private readonly updateFold = (): void => {
     if (!this.webReady) return;
@@ -154,8 +156,21 @@ struct Index {
     } catch (_) {}
   };
 
+  private loadEmbeddedLayoutScripts(context: common.UIAbilityContext): Array<ScriptItem> {
+    try {
+      const raw = context.resourceManager.getRawFileContentSync('app/embedded-layout.js');
+      const decoder = util.TextDecoder.create('utf-8');
+      const script = decoder.decodeToString(raw);
+      if (!script) return [];
+      return [{ script, scriptRules: ['https://cuberoot.me'] }];
+    } catch (_) {
+      return [];
+    }
+  }
+
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    this.documentStartScripts = this.loadEmbeddedLayoutScripts(context);
     // Enable edge-to-edge immersion and feed exact system avoid areas into CSS.
     try {
       const main = context.windowStage.getMainWindowSync();
@@ -271,6 +286,7 @@ struct Index {
         .width('100%')
         .height('100%')
         .javaScriptAccess(true)
+        .javaScriptOnDocumentStart(this.documentStartScripts)
         .onPermissionRequest((event) => { if (event) void this.requestMedia(event.request); })
         .domStorageAccess(true)
         .onShowFileSelector((event: OnShowFileSelectorEvent) => {

@@ -4,7 +4,7 @@ import type { StackmatMicSource } from '@cuberoot/shared/timer/external/stackmat
 
 // Real App, timer/controller, repository and reconstruction UI. Only IndexedDB
 // IO, host radio and WebGL are replaced; this is not a physical GAN acceptance.
-import { activeTimerSolves, createTimerStoreData, type TimerPhase, type TimerStoreData } from '@cuberoot/shared/timer';
+import { activeTimerSolves, createTimerStoreData, TIMER_SCRAMBLE_SOURCE_COPY, type TimerPhase, type TimerStoreData } from '@cuberoot/shared/timer';
 import { buildReconText } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import { cubeMove, SOLVED_3X3 } from '@cuberoot/puzzle-solvers/timer-333-cube';
 import { decodeGyroTrack } from '@cuberoot/shared/smart-cube/gyro-track';
@@ -981,7 +981,7 @@ describe('installed App GAN lifecycle integration', () => {
     await settle();
     await act(async () => container.querySelector<HTMLButtonElement>('.timer-scramble-source-trigger')!.click());
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.timer-scramble-source-option')]
-      .find(button => button.textContent?.includes('Manual'))!.click());
+      .find(button => button.textContent?.includes(TIMER_SCRAMBLE_SOURCE_COPY.manualOption.en))!.click());
     await settle();
     await act(async () => setRadio({ ...radio, phase: 'connected', deviceName: 'GAN16ui', facelets: SOLVED_3X3 }));
     for (const [token, timestamp] of [['D', 2000], ['L2', 2100], ['L', 3000], ['L', 3250]] as const) {
@@ -1019,7 +1019,7 @@ describe('installed App GAN lifecycle integration', () => {
     await settle();
     await act(async () => container.querySelector<HTMLButtonElement>('.timer-scramble-source-trigger')!.click());
     const manual = [...document.querySelectorAll<HTMLButtonElement>('.timer-scramble-source-option')]
-      .find(button => button.textContent?.includes('Manual'))!;
+      .find(button => button.textContent?.includes(TIMER_SCRAMBLE_SOURCE_COPY.manualOption.en))!;
     await act(async () => manual.click());
     await settle();
     await act(async () => setRadio({ ...radio, phase: 'connected', deviceName: 'GAN16ui', facelets: SOLVED_3X3 }));

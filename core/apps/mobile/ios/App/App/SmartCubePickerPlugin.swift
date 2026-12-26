@@ -38,7 +38,13 @@ final class SmartCubePickerPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManager
         controller.onSelect = { [weak self] device in
             self?.finish(device: device)
         }
+        let style: UIUserInterfaceStyle = call.getBool("dark").map { $0 ? .dark : .light }
+            ?? (presenter.overrideUserInterfaceStyle != .unspecified
+                ? presenter.overrideUserInterfaceStyle
+                : (presenter.view.window?.overrideUserInterfaceStyle ?? .unspecified))
+        controller.overrideUserInterfaceStyle = style
         let nav = UINavigationController(rootViewController: controller)
+        nav.overrideUserInterfaceStyle = style
         nav.modalPresentationStyle = .pageSheet
         nav.isModalInPresentation = true
         picker = controller

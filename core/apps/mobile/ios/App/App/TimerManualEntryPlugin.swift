@@ -38,6 +38,11 @@ final class TimerManualEntryPlugin: CAPPlugin, CAPBridgedPlugin, UIAdaptivePrese
             }
             let view = ManualEntrySheetView(config: config, model: model)
             let controller = UIHostingController(rootView: view)
+            let style: UIUserInterfaceStyle = config.dark.map { $0 ? .dark : .light }
+                ?? (parent.overrideUserInterfaceStyle != .unspecified
+                    ? parent.overrideUserInterfaceStyle
+                    : (parent.view.window?.overrideUserInterfaceStyle ?? .unspecified))
+            controller.overrideUserInterfaceStyle = style
             controller.modalPresentationStyle = .pageSheet
             controller.presentationController?.delegate = self
             if let sheet = controller.sheetPresentationController {
@@ -55,14 +60,18 @@ final class TimerManualEntryPlugin: CAPPlugin, CAPBridgedPlugin, UIAdaptivePrese
 
     @objc func update(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            if call.getString("id") == self.sheetId, let model = self.model,
-               call.getInt("revision") == model.revision {
-                model.feedback = call.getString("message")
-                model.moveCount = call.getInt("moveCount")
-                model.canSave = call.getBool("canSave") == true
-                if call.getBool("saveFailed") == true {
-                    model.busy = false
-                    self.controller?.isModalInPresentation = false
+            if call.getString("id") == self.sheetId, let model = self.model {
+                if let placeholder = call.getString("scramblePlaceholder") {
+                    model.scramblePlaceholder = placeholder
+                }
+                if call.getInt("revision") == model.revision {
+                    model.feedback = call.getString("message")
+                    model.moveCount = call.getInt("moveCount")
+                    model.canSave = call.getBool("canSave") == true
+                    if call.getBool("saveFailed") == true {
+                        model.busy = false
+                        self.controller?.isModalInPresentation = false
+                    }
                 }
             }
             call.resolve()
@@ -101,6 +110,7 @@ private struct ManualEntryField: Identifiable {
     let placeholder: String
     let keyboard: UIKeyboardType
     let multiline: Bool
+    let maxLength: Int?
 
     init?(_ value: [String: Any]) {
         guard let key = value["key"] as? String, let label = value["label"] as? String,
@@ -109,6 +119,7 @@ private struct ManualEntryField: Identifiable {
         self.label = label
         self.placeholder = placeholder
         multiline = value["multiline"] as? Bool == true
+        maxLength = (value["maxLength"] as? Int).flatMap { $0 > 0 ? $0 : nil }
         switch value["keyboard"] as? String {
         case "number": keyboard = .numberPad
         case "time": keyboard = .numbersAndPunctuation
@@ -122,6 +133,7 @@ private struct ManualEntrySheetConfig {
     let title: String
     let cancel: String
     let save: String
+    let dark: Bool?
     let penalty: String?
     let resultFields: [ManualEntryField]
     let notesFields: [ManualEntryField]
@@ -135,6 +147,7 @@ private struct ManualEntrySheetConfig {
         self.title = title
         self.cancel = cancel
         self.save = save
+        dark = call.getBool("dark")
         penalty = call.getString("penalty")
         resultFields = result.compactMap(ManualEntryField.init)
         notesFields = notes.compactMap(ManualEntryField.init)
@@ -146,6 +159,7 @@ private final class ManualEntrySheetModel: ObservableObject {
     @Published private(set) var input = ["penalty": "ok"]
     @Published var feedback: String?
     @Published var moveCount: Int?
+    @Published var scramblePlaceholder: String?
     @Published var canSave = false
     @Published var ready = false
     @Published var busy = false
@@ -156,9 +170,14 @@ private final class ManualEntrySheetModel: ObservableObject {
         self.send = send
     }
 
-    func binding(_ key: String) -> Binding<String> {
-        Binding(get: { self.input[key] ?? "" }, set: { value in
-            guard !self.busy, (self.input[key] ?? "") != value else { return }
+    func binding(_ key: String, maxLength: Int? = nil) -> Binding<String> {
+        Binding(get: { self.input[key] ?? "" }, set: { rawValue in
+            let value = maxLength.map { String(rawValue.prefix($0)) } ?? rawValue
+            guard !self.busy else { return }
+            if (self.input[key] ?? "") == value {
+                if rawValue != value { self.objectWillChange.send() }
+                return
+            }
             self.input[key] = value
             self.revision += 1
             self.send("change", self.revision, self.input)
@@ -232,7 +251,7 @@ private struct ManualEntrySheetView: View {
             } else {
                 let placeholder = field.id == "fmcMoveCount"
                     ? model.moveCount.map(String.init) ?? field.placeholder : field.placeholder
-                TextField(placeholder, text: model.binding(field.id))
+                TextField(placeholder, text: model.binding(field.id, maxLength: field.maxLength))
                     .accessibilityLabel(field.label)
                     .keyboardType(field.keyboard)
                     .autocorrectionDisabled()
@@ -242,15 +261,16 @@ private struct ManualEntrySheetView: View {
     }
 
     private func editor(_ field: ManualEntryField) -> some View {
-        ZStack(alignment: .topLeading) {
-            TextEditor(text: model.binding(field.id))
+        let placeholder = field.id == "scramble" ? (model.scramblePlaceholder ?? field.placeholder) : field.placeholder
+        return ZStack(alignment: .topLeading) {
+            TextEditor(text: model.binding(field.id, maxLength: field.maxLength))
                 .frame(minHeight: 70)
                 .accessibilityLabel(field.label)
                 .autocorrectionDisabled(field.id != "comment")
                 .textInputAutocapitalization(field.id == "comment" ? .sentences : .never)
                 .focused($focusedField, equals: field.id)
             if model.input[field.id]?.isEmpty != false {
-                Text(field.placeholder)
+                Text(placeholder)
                     .foregroundStyle(.secondary)
                     .lineLimit(3)
                     .padding(.horizontal, 5)

@@ -91,7 +91,7 @@ interface HarmonyStoreUpdate {
 }
 
 function isExternalUrl(url: string): boolean {
-  return url.startsWith('https://') || url.startsWith('http://');
+  return url.startsWith('https://') || url.startsWith('http://') || url.startsWith('mailto:');
 }
 
 interface HarmonyPushStatus {

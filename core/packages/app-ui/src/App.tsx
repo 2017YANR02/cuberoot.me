@@ -241,13 +241,14 @@ import {
   type TimerWcaScrambleMarkKey,
   type TimerWcaScrambleMarksResponse,
 } from '@cuberoot/shared/timer';
+import { STACKMAT_PAD_HOLD_MS, normalizeStackmatDisplaySettings, usesStackmatPads } from '@cuberoot/shared/timer/stackmat-display';
+import { TimerDisplayModeSetting, TimerReadout } from '@cuberoot/timer-ui/timer-readout';
 import {
   DateRangeInput,
   Flag,
   GestureWheel,
   ManualScrambleQueueEditor,
   focusManualScrambleEditor,
-  SegmentTime,
   TimerDeviceCenter,
   TIMER_DEVICE_CENTER_LABELS,
   TimerSmartCubeDeviceModal,
@@ -308,6 +309,7 @@ import {
   useAutoReady,
 } from '@cuberoot/timer-ui';
 import {
+  ChevronRight,
   Video,
   Search,
   UserRound,
@@ -381,6 +383,7 @@ import {
 } from './data/wca-source-adapter';
 import { useTimerController } from './hooks/use-timer-controller';
 import type { BattleSmartCubeHandlers } from './BattleModes';
+import type { PracticeExternalInputHandlers } from './InstalledPractice';
 import {
   mobileShellViewportLayout,
   observeVisibleViewportHeight,
@@ -389,7 +392,7 @@ import {
 import type { InstalledAppHost } from './platform';
 import { receivePdfExport } from './file-export';
 import { NavigationSearchOverlay } from './NavigationSearchOverlay';
-import { COMPETITION_CENTER, useCompetitionEntry } from './data/competition-entry';
+import { COMPETITION_CENTER, competitionEntryId, resolveCompetitionEntryPath, useCompetitionEntry } from './data/competition-entry';
 import { createWebSessionGuard, scheduleWebPreload, startWebSurfaceHandshake } from './web-surface-handshake';
 import { installedWebEntryUrl, publicRecoveryUrl } from './web-surface-url';
 import { useDraggablePrimaryNavigation, usePrimaryNavigation, useTimerNavigationAvoidance } from './use-primary-navigation';
@@ -592,6 +595,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const practiceRunning = useRef(false);
   const openSoloPractice = useRef<(params: URLSearchParams) => void>(() => undefined);
   const practiceTurn = useRef<((move: string, facelets: string, at: number) => void) | null>(null);
+  const practiceExternalInputRef = useRef<PracticeExternalInputHandlers | null>(null);
   const practiceActive = useRef(false);
   practiceActive.current = !!practice;
   const [onlineExercise, setOnlineExercise] = useState(false);
@@ -730,6 +734,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const [wcaDifficultyCoverage, setWcaDifficultyCoverage] = useState<TimerWcaDifficultyCoverage>('idle');
   const [wcaSourceSlot, setWcaSourceSlot] = useState<HTMLDivElement | null>(null);
   const [wcaTopControlsSlot, setWcaTopControlsSlot] = useState<HTMLSpanElement | null>(null);
+  const [wcaMergeSlot, setWcaMergeSlot] = useState<HTMLDivElement | null>(null);
   const [wcaDifficultyToggleSlot, setWcaDifficultyToggleSlot] = useState<HTMLSpanElement | null>(null);
   const [mobileWcaPool] = useState(createMobileWcaPool);
   const activeRealWaiterRef = useRef<{ cancel(): void } | null>(null);
@@ -817,7 +822,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     tools: null, account: null, competition: null,
   });
   // The site's in-document back stack starts over after a full frame refresh.
-  const desktopToolsHistory = useRef<string[]>([]);
+  const desktopPublicHistory = useRef<Record<'tools' | 'competition', string[]>>({ tools: [], competition: [] });
   const webBridgeReadyRef = useRef<Record<WebSurface, boolean>>({
     account: false,
     tools: false,
@@ -943,6 +948,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const auth = host.useAuth(language);
   const competitionWcaId = auth.session?.user.wcaId?.trim().toUpperCase() ?? '';
   const competitionOwner = String(auth.session?.user.uid ?? 'guest') + '/' + competitionWcaId;
+  const competitionScope = `${competitionOwner}/${language}`;
+  const competitionFrameKey = `${competitionScope}/${webSurfaceRevision.competition}`;
   const competitionEntry = useCompetitionEntry(
     view === 'competition',
     connection === 'online',
@@ -951,8 +958,26 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     webSurfaceRevision.competition,
     openedWebViews.competition && !auth.loading,
   );
-  const competitionWebUrl = installedWebEntryUrl(siteRouteUrl(language, competitionEntry || COMPETITION_CENTER), language);
-  const competitionKey = competitionOwner + '/' + competitionWebUrl;
+  const [competitionAnchor, setCompetitionAnchor] = useState<{ key: string; path: string } | null>(null);
+  const anchoredCompetitionPath = competitionAnchor?.key === competitionFrameKey
+    ? competitionAnchor.path
+    : null;
+  const resolvedCompetitionPath = resolveCompetitionEntryPath({
+    currentPath: anchoredCompetitionPath,
+    nextPath: competitionEntry,
+    visited: openedWebViews.competition === 'visited',
+    active: view === 'competition',
+  });
+  useLayoutEffect(() => {
+    if (!resolvedCompetitionPath) return;
+    if (competitionAnchor?.key === competitionFrameKey && competitionAnchor.path === resolvedCompetitionPath) return;
+    setCompetitionAnchor({ key: competitionFrameKey, path: resolvedCompetitionPath });
+  }, [competitionAnchor, competitionFrameKey, resolvedCompetitionPath]);
+  const competitionDocumentKey = competitionEntryId(resolvedCompetitionPath || COMPETITION_CENTER) ?? '';
+  const competitionWebUrl = installedWebEntryUrl(
+    siteRouteUrl(language, resolvedCompetitionPath || COMPETITION_CENTER),
+    language,
+  );
   const accountAvatar = useMemo(() => sessionAvatarUrl(auth.session?.user, SITE_ORIGIN, false), [auth.session?.user]);
   const activeAuthSession = wcaAutoMarkLiveSession(auth.session, auth.busy);
   const authSessionRef = useRef(auth.session);
@@ -981,6 +1006,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const timingEnabled = store?.settings.timingEnabled ?? true;
   timingEnabledRef.current = timingEnabled;
   const hideRunningTime = store?.settings.hideTime ?? false;
+  const displaySettings = useMemo(() => normalizeStackmatDisplaySettings(store?.settings), [store?.settings]);
+  const padMode = usesStackmatPads(displaySettings);
   const runningPrecision = store?.settings.runningPrecision ?? 3;
   const resultPrecision = store?.settings.precision ?? 3;
   const manualScrambles = store?.settings.manualScrambles ?? '';
@@ -1168,6 +1195,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const historyDetailIndex = historyDetailSolve
     ? solves.findIndex((solve) => solve.id === historyDetailSolve.id)
     : -1;
+  const [detailReview, setDetailReview] = useState<{
+    id: string;
+    snapshot: import('@cuberoot/shared/recon-ground-truth').ReconSnapshot | null;
+  } | null>(null);
+  const receiveDetailReview = useCallback((snapshot: import('@cuberoot/shared/recon-ground-truth').ReconSnapshot | null) => {
+    if (historyDetailSolve) setDetailReview({ id: historyDetailSolve.id, snapshot });
+  }, [historyDetailSolve?.id]);
   const activePrintSessionName = useMemo(() => store?.database.sessions.find(
     (session) => session.id === store.database.activeSessionId,
   )?.name, [store]);
@@ -2184,7 +2218,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   // A background competition lookup can change its URL mid-handoff in Tools.
   // Broadcast updated capabilities without cancelling an unrelated request.
-  const publicEntry = view === 'competition' ? competitionKey : view === 'tools' ? toolsWebUrl : null;
+  const publicEntry = view === 'competition' ? competitionFrameKey : view === 'tools' ? toolsWebUrl : null;
   const publicRevision = view === 'tools' || view === 'competition' ? webSurfaceRevision[view] : null;
   const resetPublicHandoff = useCallback(() => {
     webSessionGuard.reset();
@@ -2199,7 +2233,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   useEffect(() => {
     postWebSurfaceInit('tools');
     postWebSurfaceInit('competition');
-  }, [postWebSurfaceInit, webSurfaceRevision.tools, webSurfaceRevision.competition, toolsWebUrl, competitionKey]);
+  }, [postWebSurfaceInit, webSurfaceRevision.tools, webSurfaceRevision.competition, toolsWebUrl, competitionFrameKey, competitionWebUrl]);
 
   const markWebSurfaceLoaded = useCallback((surface: WebSurface) => {
     webSurfaceLoadedRef.current[surface] = true;
@@ -2502,21 +2536,33 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   useLayoutEffect(() => {
     clearWebSurfaceHandshake('competition');
-    webLastHrefRef.current.competition = competitionWebUrl;
+    webLastHrefRef.current.competition = '';
     webDepthRef.current.competition = 0;
+    desktopPublicHistory.current.competition = [];
     webBridgeReadyRef.current.competition = false;
     webSurfaceLoadedRef.current.competition = false;
     previewVisits.current.competition.clear();
     setWebPreview(current => current.competition ? { ...current, competition: null } : current);
     setWebSurfaceReloadUrl(current => current.competition ? { ...current, competition: null } : current);
     setWebSurfaceStatus(current => current.competition === 'loading' ? current : { ...current, competition: 'loading' });
-  }, [competitionKey, competitionWebUrl, clearWebSurfaceHandshake]);
+  }, [competitionScope, clearWebSurfaceHandshake]);
+
+  useLayoutEffect(() => {
+    desktopPublicHistory.current.competition = [];
+    setWebSurfaceReloadUrl(current => current.competition ? { ...current, competition: null } : current);
+  }, [competitionDocumentKey]);
+
+  useLayoutEffect(() => {
+    clearWebSurfaceHandshake('competition');
+    webBridgeReadyRef.current.competition = false;
+    webSurfaceLoadedRef.current.competition = false;
+  }, [competitionFrameKey, clearWebSurfaceHandshake]);
 
   useLayoutEffect(() => {
     clearWebSurfaceHandshake('tools');
     toolsHomeRetryUsed.current = false;
     webLastHrefRef.current.tools = toolsWebUrl;
-    desktopToolsHistory.current = [];
+    desktopPublicHistory.current.tools = [];
     webBridgeReadyRef.current.tools = false;
     webSurfaceLoadedRef.current.tools = false;
     setWebSurfaceStatus((current) => current.tools === 'loading'
@@ -2686,6 +2732,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
             webFrameRefs.current.competition?.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
           } else {
             webDepthRef.current.competition = 0;
+            desktopPublicHistory.current.competition = [];
             clearWebSurfaceHandshake('competition');
             webBridgeReadyRef.current.competition = false;
             webSurfaceLoadedRef.current.competition = false;
@@ -3175,8 +3222,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
       webLastHrefRef.current[navigation.surface] = navigation.href;
       if (navigation.surface === 'tools') toolsHomeNavigation.current = navigation.toolsHomeNavigation === true;
-      if (host.listenDesktopNavigation && navigation.surface === 'tools') {
-        const history = desktopToolsHistory.current;
+      if (host.listenDesktopNavigation && (navigation.surface === 'tools' || navigation.surface === 'competition')) {
+        const history = desktopPublicHistory.current[navigation.surface];
         const index = history.lastIndexOf(navigation.href);
         if (index === -1) history.push(navigation.href);
         else history.length = index + 1;
@@ -3281,7 +3328,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const returnToolsToHome = useCallback(() => {
     const frame = webFrameRefs.current.tools?.contentWindow;
     if (frame && webBridgeReadyRef.current.tools && toolsHomeNavigation.current) {
-      desktopToolsHistory.current = [];
+      desktopPublicHistory.current.tools = [];
       frame.postMessage(mobileEmbedBackMessage('tools', language), SITE_ORIGIN);
       return;
     }
@@ -3716,7 +3763,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       && !manualEntryOpen
       && !timerOverlayBlocking
       && !timerContextMutationBusy,
-    holdMs: store?.settings.holdMs ?? DEFAULT_TIMER_TIMING_SETTINGS.holdMs,
+    holdMs: padMode ? STACKMAT_PAD_HOLD_MS : (store?.settings.holdMs ?? DEFAULT_TIMER_TIMING_SETTINGS.holdMs),
     inspectionSec: store?.settings.inspectionSec ?? 0,
     onComplete: completeSolve,
     onStart: (startedAtMs, cubeStart) => {
@@ -3820,6 +3867,25 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const timerRef = useRef(timer);
   timerRef.current = timer;
   const external = useExternalDevices(host, language, (kind, event) => {
+    if (practiceActive.current) {
+      const targetKind = kind === 'smart-timer' ? 'bluetooth' : 'stackmat';
+      const handlers = practiceExternalInputRef.current;
+      if (!handlers) return;
+      if (event.state === 'DISCONNECT') {
+        if (targetKind === 'bluetooth') handlers.onConnectionLost();
+        else handlers.onCancel('stackmat');
+      } else if (event.state === 'IDLE' || event.state === 'GAN_RESET') {
+        handlers.onCancel(targetKind);
+      } else if (event.state === 'RUNNING') {
+        handlers.onStart(targetKind, event.solveTime ?? 0);
+      } else if (event.state === 'STOPPED'
+        && typeof event.solveTime === 'number'
+        && Number.isFinite(event.solveTime)
+        && event.solveTime >= 0) {
+        handlers.onStop(targetKind, event.solveTime);
+      }
+      return;
+    }
     const attempt = externalAttemptRef.current;
     if (event.state === 'DISCONNECT' || event.state === 'IDLE' || event.state === 'GAN_RESET') {
       if (attempt?.kind === kind) {
@@ -3871,6 +3937,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   useEffect(() => {
     const onDocumentPointerDown = (event: PointerEvent) => {
+      if (padMode) return;
       if (shouldIgnoreTimerTarget(event.target)) return;
       const target = event.target as Node | null;
       const insideTimingSurface = Boolean(
@@ -3883,7 +3950,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     };
     document.addEventListener('pointerdown', onDocumentPointerDown);
     return () => document.removeEventListener('pointerdown', onDocumentPointerDown);
-  }, [timer.pressDown]);
+  }, [padMode, timer.pressDown]);
 
   const trainingMask = useMemo(() => trainingCubeMask(activeEvent), [activeEvent]);
   const trainingOrientation = timerSmartCubeTrainingOrientation(activeEvent, store?.settings.preScrT);
@@ -4759,10 +4826,19 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     if (method !== 'recognize') url.searchParams.set('mode', method === 'memo' ? 'memo' : 'recap');
     openToolsRoute(url.href);
   };
-  const choosePracticeContent = (id: string) => {
+  const choosePracticeContent = (id: string, activeMethod: 'train' | 'memo' | 'recognize' = 'train') => {
     if (!sourceControlsEnabled) return;
     const entry = (practice ? practiceEntries : practiceContents).find(item => item.id === id);
     if (!entry || (!practice && entry.id === practiceContent?.id)) return;
+    if (entry.id === 'solve' && entry.timer) {
+      invalidateCurrentScramble();
+      setPractice(null);
+      if (entry.timer.type222) updateScramble222Type(entry.timer.type222);
+      selectTimerEvent(entry.timer.event);
+      return;
+    }
+    if (activeMethod === 'recognize' && entry.recognizePath) { openPractice(entry, 'recognize'); return; }
+    if (activeMethod === 'memo' && entry.runPath) { openPractice(entry, 'memo'); return; }
     if (entry.randomPairPath) { openToolsRoute(entry.randomPairPath); return; }
     if (!entry.timer) { openPractice(entry, 'train', !!entry.selectPath); return; }
     invalidateCurrentScramble();
@@ -5331,9 +5407,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         case 'none':
           return;
         case 'press-down':
+          if (padMode) return;
           timer.pressDown();
           return;
         case 'press-up':
+          if (padMode) return;
           timer.pressUp();
           return;
         case 'reset':
@@ -5377,6 +5455,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (padMode && event.code !== 'Escape') return;
       execute(timerKeyDownDecision({
         bldMemoActive,
         input: event,
@@ -5411,6 +5490,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     multiStageActive,
     nextDisplayedScramble,
     openHistorySolveDetail,
+    padMode,
     previousDisplayedScramble,
     timer.pressDown,
     timer.pressUp,
@@ -5442,7 +5522,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       && !timerOverlayBlocking
       && !manualEntryOpen,
     surfaceRef,
-    canGesture: () => timerCanUseGestureWheel(timerPhaseRef.current),
+    canGesture: () => !padMode && timerCanUseGestureWheel(timerPhaseRef.current),
     enabledFor: () => timerGestureActionStates({
       hasLastSolve: solvesRef.current.length > 0,
       hasPreviousScramble: scrambleHistoryRef.current.idx > 0,
@@ -5452,10 +5532,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (action) gestureActionsRef.current[action.id]?.();
     },
     onPressDown: () => {
-      if (timingEnabled) timer.pressDown();
+      if (!padMode && timingEnabled) timer.pressDown();
     },
     onPressCancel: () => { timer.cancelPress(); },
     onPressUp: () => {
+      if (padMode) return;
       if (timingEnabled) timer.pressUp();
       else nextDisplayedScramble();
     },
@@ -5626,30 +5707,28 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         toolsSearchRef.current?.focus();
         return;
       }
-      if (view === 'competition') {
-        if (command === 'refresh') retryWebSurface(view);
-        if (command === 'back' && webDepthRef.current[view] > 0) {
-          webFrameRefs.current[view]?.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
-        }
-        return;
-      }
-      if (view !== 'tools') return;
+      if (view !== 'tools' && view !== 'competition') return;
       if (command === 'refresh') {
         resetPublicHandoff();
-        if (webSurfaceStatus.tools === 'ready') {
-          webFrameRefs.current.tools?.contentWindow?.postMessage({ type: 'cuberoot:desktop:reload-tool' }, SITE_ORIGIN);
-        } else retryWebSurface('tools');
+        if (webSurfaceStatus[view] === 'ready') {
+          webFrameRefs.current[view]?.contentWindow?.postMessage({ type: 'cuberoot:desktop:reload-tool' }, SITE_ORIGIN);
+        } else retryWebSurface(view);
       } else if (command === 'back') {
-        if (webDepthRef.current.tools > 0) {
-          webFrameRefs.current.tools?.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
-        } else if (desktopToolsHistory.current.length > 1) {
-          const history = desktopToolsHistory.current;
+        if (webDepthRef.current[view] > 0) {
+          webFrameRefs.current[view]?.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
+        } else if (desktopPublicHistory.current[view].length > 1) {
+          const history = desktopPublicHistory.current[view];
           history.pop();
           const previous = history[history.length - 1]!;
-          setWebSurfaceReloadUrl(current => ({ ...current, tools: previous }));
-          setWebSurfaceRevision(current => ({ ...current, tools: current.tools + 1 }));
-        } else if (toolsEntryRoute || !isEmbeddedHomeRoute('tools', new URL(webLastHrefRef.current.tools || toolsWebUrl, SITE_ORIGIN).pathname)) {
+          setWebSurfaceReloadUrl(current => ({ ...current, [view]: previous }));
+          setWebSurfaceRevision(current => ({ ...current, [view]: current[view] + 1 }));
+        } else if (view === 'tools' && (toolsEntryRoute || !isEmbeddedHomeRoute('tools', new URL(webLastHrefRef.current.tools || toolsWebUrl, SITE_ORIGIN).pathname))) {
           returnToolsToHome();
+        } else if (view === 'competition' && webLastHrefRef.current.competition && webLastHrefRef.current.competition !== competitionWebUrl) {
+          desktopPublicHistory.current.competition = [];
+          webDepthRef.current.competition = 0;
+          setWebSurfaceReloadUrl(current => ({ ...current, competition: null }));
+          setWebSurfaceRevision(current => ({ ...current, competition: current.competition + 1 }));
         }
       }
     };
@@ -6071,7 +6150,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
             facelets={smartCube.phase === 'connected' ? smartCube.facelets : null} orientation={store!.settings.preScrT}
             entries={practiceEntries} entry={selectedTimerPracticeContent(practiceEntries, practiceEvent, null, practice.target)}
             nativeMenu={host.nativeTimerEventMenu} back={practiceBack} running={practiceRunning}
-            device={smartCubeDeviceCenter} updateSettings={updateSettings} blocked={timerOverlayBlocking}
+            device={smartCubeDeviceCenter}
+            externalTimer={{
+              bluetooth: external.timer.status.connected,
+              stackmat: external.stackmat.status.listening,
+              handlersRef: practiceExternalInputRef,
+            }}
+            updateSettings={updateSettings} blocked={timerOverlayBlocking}
             project={<TimerPuzzlePicker nativeEventMenu={host.nativeTimerEventMenu} showArrow={false}
               combineScrambleTypes dataNoTimer customOrderLanguage={language} groups={eventPickerGroups}
               puzzleLabel={copy.puzzle} scrambleTypeLabel={copy.scrambleType} selectedEvent={practiceEvent}
@@ -6082,7 +6167,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                 selectTimerEvent(id);
               }} />}
             exit={() => setPractice(null)} tools={openToolsRoute}
-            choose={entry => choosePracticeContent(entry.id)} />
+            choose={(entry, method) => choosePracticeContent(entry.id, method)} />
         </Suspense>}
         {timerVisible && timerMode === 1 && (
           <TimerSoloPage keepPreviewInline={!!training} tools={{
@@ -6248,6 +6333,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                       onChange={updateWcaSourceSettings}
                       onCoverageChange={setWcaDifficultyCoverage}
                       settings={wcaSourceSettings}
+                      mergeSlot={wcaMergeSlot}
                       topControlsSlot={wcaTopControlsSlot}
                       toggleSlot={wcaDifficultyToggleSlot}
                       wcaEventId={timerWcaScrambleEventId(activeEvent)}
@@ -6429,8 +6515,24 @@ digits: store!.settings.manualInput ? <TimerManualInput
                   disabled={layoutEditing || !scrambleReady}
                   onOpen={openManualEntry}
                   onSubmit={addManualSolve}
-                /> : <SegmentTime text={timerText} />,
-interactive: scrambleReady && !store!.settings.manualInput,
+                /> : <TimerReadout
+                  text={timerText}
+                  settings={displaySettings}
+                  language={language}
+                  padHost={{
+                    down: () => timer.pressDown(),
+                    up: () => timer.pressUp(),
+                    cancel: () => timer.cancelPress(),
+                    running: () => timerPhaseRef.current === 'running',
+                    indicator: timer.machine.phase === 'ready' ? 'ready' : timer.machine.phase === 'holding' ? 'holding' : 'idle',
+                    enabled: view !== 'settings' && timerVisible && timerMode === 1 && timingEnabled && attemptCanStart
+                      && !manualEntryOpen && !timerOverlayBlocking && !timerContextMutationBusy && !layoutEditing
+                      && !externalActive && !training
+                      && (smartCube.phase !== 'connected' || trainingTimingMode() === 'manual')
+                      && !smartCubeAttemptDeviceRef.current,
+                  }}
+                />,
+interactive: !padMode && scrambleReady && !store!.settings.manualInput,
 onContextMenu: (event) => event.preventDefault(),
 phase: timer.machine.phase,
 // The manual editor shows the queue, while the strip carries live cube guidance.
@@ -6744,9 +6846,11 @@ children: <>
 
         {view === 'timer' && timerMode === 'net' && communityAvailable && (
           <NetBattleMode
+            displaySettings={displaySettings}
             sound={timerSound}
             timingSettings={{
               value: store!.settings, onChange: updateSettings,
+              fixedHoldMs: padMode ? STACKMAT_PAD_HOLD_MS : undefined,
               voiceAvailable: timerSound.isVoiceAvailable(), onWarmup: timerSound.warmupSound,
               onPreview: () => timerSound.play('start'),
             }}
@@ -6812,7 +6916,7 @@ children: <>
         {MOBILE_EMBED_SURFACES.map((surface) => {
           if (!openedWebViews[surface]) return null;
           const inactive = view !== surface || (surface === 'account' && !accountDetails);
-          const resolving = surface === 'competition' && (auth.loading || !competitionEntry);
+          const resolving = surface === 'competition' && (auth.loading || !resolvedCompetitionPath);
           const status = resolving ? competitionEntry === null ? 'error' : 'loading'
             : (surface !== 'account' && view === surface && toolsAuthStatus?.status) || webSurfaceStatus[surface];
           const title = surface === 'competition' ? copy.competitions : surface === 'tools' ? copy.tools : copy.my;
@@ -6883,7 +6987,9 @@ children: <>
                 </div>
               )}
               {!resolving && [
-                { key: `${surface === 'competition' ? competitionKey : surface}-${surface === 'account' && accountFramePage === 'membership' ? 'pro-' : ''}${webSurfaceRevision[surface]}`,
+                { key: surface === 'competition'
+                    ? `competition-${competitionFrameKey}`
+                    : `${surface}-${surface === 'account' && accountFramePage === 'membership' ? 'pro-' : ''}${webSurfaceRevision[surface]}`,
                   src: frameUrl, parked: false },
                 ...(surface === 'account' && parkedAccountFrame ? [
                   { key: `account-${parkedAccountFrame.page === 'membership' ? 'pro-' : ''}${parkedAccountFrame.revision}`,
@@ -7018,6 +7124,7 @@ children: <>
                 fullHeaderActions={historyDetailSolve.moves?.length ? (
                   <Suspense fallback={null}>
                     <ReconstructActions host={reconstructionHost} solve={historyDetailSolve}
+                      snapshot={detailReview?.id === historyDetailSolve.id ? detailReview.snapshot : null}
                       placement="detail" onUseScramble={useReconstructionScramble} />
                   </Suspense>
                 ) : undefined}
@@ -7055,6 +7162,7 @@ children: <>
                       host={reconstructionHost}
                       isZh={language === 'zh'}
                       onReconFeedback={(reconOk) => updateSolve(historyDetailSolve, { reconOk })}
+                      onReviewSnapshot={receiveDetailReview}
                       hideActions
                       solve={historyDetailSolve}
                     />
@@ -7096,6 +7204,8 @@ children: <>
             ]}>
             {settingsCategory === 'appearance' && (
             <TimerSoloAppearanceSections language={language} value={store!.settings} onChange={updateSettings}
+              renderReadout={text => <TimerReadout text={text} settings={displaySettings} language={language} />}
+              displayMode={<TimerDisplayModeSetting language={language} settings={displaySettings} onChange={updateSettings} />}
               renderBooleanControl={({ disabled, label, onChange, value }) => (
                 <TimerPillToggle ariaLabel={label} disabled={disabled} onChange={onChange} value={value} />
               )}
@@ -7103,6 +7213,7 @@ children: <>
             />
             )}
             <TimerTimingSettingsSections active={settingsCategory === 'timer'}
+              fixedHoldMs={padMode ? STACKMAT_PAD_HOLD_MS : undefined}
               liveShare={communityAvailable && <TimerLiveShareSettings controller={liveShare} language={language} copy={text => host.writeClipboardText(text)}
                 watchBase={`${SITE_ORIGIN}${language === 'zh' ? '/zh' : ''}/timer/watch`} />}
               localize={(value) => value[language]}
@@ -7130,6 +7241,15 @@ children: <>
                 )}
                 value={store!.settings}
               />
+              <div className="timer-settings-actions">
+                <a className="timer-settings-action" href={siteRouteUrl(language, '/timer/accuracy')} onClick={event => {
+                  event.preventDefault();
+                  openToolsRoute('/timer/accuracy');
+                }}>
+                  <span>{copy.timingAccuracyBenchmarks}</span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </a>
+              </div>
               {host.browserBleBridge && (
                 <BrowserBleBridgeSettings bridge={host.browserBleBridge} language={language} />
               )}
@@ -7149,7 +7269,12 @@ children: <>
                       && !auth.loading
                       && !auth.busy
                       ? copy.optimalSignInHint
-                      : undefined}
+                      : scrambleSource === 'random'
+                        && activeEvent === '333'
+                        && Boolean(activeAuthSession)
+                        && Boolean(store!.settings.syncSeed)
+                        ? copy.optimalSyncSeedHint
+                        : !optimalAvailable ? copy.optimalUnavailableHint : undefined}
                     label={copy.optimalScramble}
                     onChange={(wcaUseOptimal) => updateWcaSourceSettings({ wcaUseOptimal })}
                     renderBooleanControl={({ disabled, label, onChange, value }) => (
@@ -7182,6 +7307,7 @@ children: <>
                     value={store!.settings.autoMarkWcaScramble}
                   />
                 )}
+                <div ref={setWcaMergeSlot} />
                 <TimerPreScrambleSettings only="normal" value={store!.settings} onChange={updateSettings} localize={value => value[language]} />
                 <TimerColorNeutralSetting event={activeEvent} value={store!.settings.cnMode} onChange={cnMode => updateSettings({ cnMode })} localize={value => value[language]} />
               </section>
@@ -7403,6 +7529,7 @@ children: <>
       {manualEntryOpen && (host.manualEntrySheet ? (
         <NativeTimerManualEntry
           host={host.manualEntrySheet}
+          dark={effectiveDark}
           currentScramble={scramble}
           event={activeEvent}
           labels={manualEntryLabels}

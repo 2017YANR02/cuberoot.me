@@ -32,14 +32,33 @@ API_AVAILABLE(macos(26.0))
 - (NSView *)hitTest:(NSPoint)point { return nil; }
 @end
 
+// Pass pointer hits through to the underlying WebView whenever the bar is inactive.
+API_AVAILABLE(macos(26.0))
+@interface CubeRootNavigationGroup : NSView
+@property (nonatomic) BOOL interactive;
+@end
+
+@implementation CubeRootNavigationGroup
+- (NSView *)hitTest:(NSPoint)point { return self.interactive ? [super hitTest:point] : nil; }
+@end
+
+API_AVAILABLE(macos(26.0))
+@interface CubeRootNavigationCapsule : NSGlassEffectView
+@property (nonatomic) BOOL interactive;
+@end
+
+@implementation CubeRootNavigationCapsule
+- (NSView *)hitTest:(NSPoint)point { return self.interactive ? [super hitTest:point] : nil; }
+@end
+
 API_AVAILABLE(macos(26.0))
 @interface CubeRootPrimaryNavigation : NSObject
 @property (nonatomic, weak) WKWebView *webView;
-@property (nonatomic, strong) NSView *tabGroup;
+@property (nonatomic, strong) CubeRootNavigationGroup *tabGroup;
 @property (nonatomic, strong) NSGlassEffectView *capsule;
 @property (nonatomic, strong) NSGlassEffectView *selection;
 @property (nonatomic, copy) NSArray<NSButton *> *tabs;
-@property (nonatomic, strong) NSGlassEffectView *searchCapsule;
+@property (nonatomic, strong) CubeRootNavigationCapsule *searchCapsule;
 @property (nonatomic, strong) NSButton *searchButton;
 @property (nonatomic, strong) NSImage *searchIcon;
 @property (nonatomic, strong) NSImage *closeIcon;
@@ -67,7 +86,8 @@ API_AVAILABLE(macos(26.0))
     if (!self) return nil;
     _webView = webView;
     _pressedSegment = -1;
-    _tabGroup = [[NSView alloc] initWithFrame:NSZeroRect];
+    _tabGroup = [[CubeRootNavigationGroup alloc] initWithFrame:NSZeroRect];
+    _tabGroup.interactive = YES;
     _tabGroup.accessibilityElement = YES;
     _tabGroup.accessibilityRole = NSAccessibilityTabGroupRole;
     _capsule = [[NSGlassEffectView alloc] initWithFrame:NSZeroRect];
@@ -119,7 +139,8 @@ API_AVAILABLE(macos(26.0))
     _closeIcon = [[NSImage imageWithSystemSymbolName:@"xmark" accessibilityDescription:nil] imageWithSymbolConfiguration:searchSymbol];
     _searchButton = [NSButton buttonWithImage:_searchIcon target:self action:@selector(toggleSearch:)];
     _searchButton.bordered = NO;
-    _searchCapsule = [[NSGlassEffectView alloc] initWithFrame:NSZeroRect];
+    _searchCapsule = [[CubeRootNavigationCapsule alloc] initWithFrame:NSZeroRect];
+    _searchCapsule.interactive = YES;
     _searchCapsule.contentView = _searchButton;
 
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
@@ -133,9 +154,11 @@ API_AVAILABLE(macos(26.0))
 
 - (void)hide {
     self.tabGroup.hidden = YES;
+    self.tabGroup.interactive = NO;
     self.selectionTarget = NSZeroRect;
     self.pressedSegment = -1;
     self.searchCapsule.hidden = YES;
+    self.searchCapsule.interactive = NO;
 }
 
 - (NSRect)tabFrame:(NSInteger)index {
@@ -233,6 +256,10 @@ API_AVAILABLE(macos(26.0))
         [self hide];
         return NO;
     }
+    NSString *presentation = [state[@"presentation"] isKindOfClass:NSString.class] ? state[@"presentation"] : nil;
+    BOOL covered = [presentation isEqualToString:@"covered"];
+    BOOL inactive = [presentation isEqualToString:@"inactive"];
+    BOOL interactive = !covered && !inactive;
     NSColor *accent = NavigationAccent(state[@"accent"]);
     for (NSUInteger index = 0; index < items.count; index++) {
         NSDictionary *item = items[index];
@@ -246,7 +273,8 @@ API_AVAILABLE(macos(26.0))
         tab.title = NSWidth(capsuleFrame) >= 396 ? label : @"";
         tab.toolTip = label;
         tab.accessibilityLabel = label;
-        tab.enabled = ![item[@"disabled"] isEqual:@YES];
+        tab.accessibilityElement = interactive;
+        tab.enabled = interactive && ![item[@"disabled"] isEqual:@YES];
         tab.contentTintColor = index == selected && ![ids[index] isEqual:@"competition"] ? accent : nil;
         tab.accessibilityValue = @(index == selected);
     }
@@ -260,7 +288,7 @@ API_AVAILABLE(macos(26.0))
 
     NSAppearance *appearance = [NSAppearance appearanceNamed:[state[@"dark"] isEqual:@YES] ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
     self.tabGroup.appearance = appearance;
-    BOOL animateSelection = !self.tabGroup.hidden && !NSIsEmptyRect(self.selection.frame)
+    BOOL animateSelection = !covered && !self.tabGroup.hidden && !NSIsEmptyRect(self.selection.frame)
         && self.selectedSegment != (NSInteger)selected && NSEqualSizes(self.tabGroup.frame.size, capsuleFrame.size);
     self.tabGroup.frame = capsuleFrame;
     self.capsule.frame = self.tabGroup.bounds;
@@ -268,11 +296,18 @@ API_AVAILABLE(macos(26.0))
     self.capsule.contentView.frame = self.capsule.bounds;
     self.accent = accent;
     self.selectedSegment = (NSInteger)selected;
+    if (!interactive) self.pressedSegment = -1;
     for (NSButton *tab in self.tabs) tab.frame = [self tabFrame:tab.tag];
     [self layoutSelectionAnimated:animateSelection];
-    self.tabGroup.hidden = NO;
+    self.tabGroup.interactive = interactive;
+    self.tabGroup.accessibilityElement = interactive;
+    self.tabGroup.accessibilityChildren = interactive ? self.tabs : @[];
+    self.tabGroup.hidden = covered;
 
-    self.searchCapsule.hidden = search == nil;
+    self.searchCapsule.interactive = interactive && search != nil;
+    self.searchCapsule.hidden = covered || search == nil;
+    self.searchButton.enabled = interactive && search != nil;
+    self.searchButton.accessibilityElement = interactive && search != nil;
     if (search) {
         BOOL expanded = [search[@"expanded"] isEqual:@YES];
         self.searchCapsule.appearance = appearance;
@@ -294,6 +329,7 @@ API_AVAILABLE(macos(26.0))
 }
 
 - (void)pressTab:(NSButton *)sender {
+    if (!self.tabGroup.interactive) return;
     NSPoint point = [self.tabGroup convertPoint:NSApp.currentEvent.locationInWindow fromView:nil];
     self.pressedSegment = sender.tag;
     self.trackingLens = sender.tag == self.selectedSegment;
@@ -337,6 +373,7 @@ API_AVAILABLE(macos(26.0))
 }
 
 - (void)switchTab:(NSButton *)sender {
+    if (!self.tabGroup.interactive) return;
     NSInteger index = sender.tag;
     NSArray<NSString *> *ids = NavigationIDs();
     if (index < 0 || index >= (NSInteger)ids.count || !sender.enabled) return;
@@ -348,6 +385,7 @@ API_AVAILABLE(macos(26.0))
 }
 
 - (void)toggleSearch:(NSButton *)sender {
+    if (!self.searchCapsule.interactive || !sender.enabled) return;
     [self sendAction:@"search"];
 }
 

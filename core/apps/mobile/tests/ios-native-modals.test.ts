@@ -1,0 +1,34 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const readSwift = (name: string) => readFileSync(new URL(`../ios/App/App/${name}`, import.meta.url), 'utf8');
+
+describe('iOS native modal appearance override and manual entry sync', () => {
+  it('applies overrideUserInterfaceStyle on the host window as well as the view controller', () => {
+    const scene = readSwift('SceneDelegate.swift');
+    expect(scene).toContain('let style: UIUserInterfaceStyle = dark ? .dark : .light');
+    expect(scene).toContain('controller.overrideUserInterfaceStyle = style');
+    expect(scene).toContain('controller.view.window?.overrideUserInterfaceStyle = style');
+  });
+
+  it('applies explicit appearance override, maxLength, and live scramblePlaceholder in TimerManualEntryPlugin', () => {
+    const plugin = readSwift('TimerManualEntryPlugin.swift');
+    expect(plugin).toContain('dark = call.getBool("dark")');
+    expect(plugin).toContain('controller.overrideUserInterfaceStyle = style');
+    expect(plugin).toContain('maxLength = (value["maxLength"] as? Int).flatMap { $0 > 0 ? $0 : nil }');
+    expect(plugin).toContain('let value = maxLength.map { String(rawValue.prefix($0)) } ?? rawValue');
+    expect(plugin).toContain('if let placeholder = call.getString("scramblePlaceholder")');
+    expect(plugin).toContain('model.scramblePlaceholder = placeholder');
+    expect(plugin).toContain('field.id == "scramble" ? (model.scramblePlaceholder ?? field.placeholder) : field.placeholder');
+  });
+
+  it('applies explicit appearance override on SmartCubePickerPlugin and TimerMenuPlugin custom NxN alert', () => {
+    const picker = readSwift('SmartCubePickerPlugin.swift');
+    expect(picker).toContain('controller.overrideUserInterfaceStyle = style');
+    expect(picker).toContain('nav.overrideUserInterfaceStyle = style');
+
+    const menu = readSwift('TimerMenuPlugin.swift');
+    expect(menu).toContain('let darkOverride = call.getBool("dark")');
+    expect(menu).toMatch(/let alert = UIAlertController\([\s\S]*?alert\.overrideUserInterfaceStyle = darkOverride/);
+  });
+});

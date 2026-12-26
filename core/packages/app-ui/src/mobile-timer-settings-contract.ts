@@ -35,8 +35,7 @@ export const MOBILE_TIMER_SETTING_EFFECT_FIELD_IDS = [
   'settings.scramble.auto-mark-wca',
   ...TIMER_SCRAMBLE_PREVIEW_SETTING_FIELD_IDS,
   ...TIMER_TYPOGRAPHY_SETTING_FIELD_IDS,
-  // Installed App has not wired the specialized training-start controller yet.
-  ...TIMER_TRAINING_SETTING_FIELD_IDS.filter(id => id !== 'settings.training.start-mode'),
+  ...TIMER_TRAINING_SETTING_FIELD_IDS,
   ...TIMER_KEYMAP_SETTING_FIELD_IDS,
   ...TIMER_DISPLAY_SETTING_FIELD_IDS,
   ...TIMER_PRE_SCRAMBLE_SETTING_FIELD_IDS,

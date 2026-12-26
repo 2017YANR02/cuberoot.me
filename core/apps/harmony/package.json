@@ -10,6 +10,7 @@
     "dev": "node ../../scripts/build-cubing-worker.mjs apps/harmony/public/cubing-chunks && vite --host 127.0.0.1 --port 1430",
     "build": "node scripts/check-native-config.mjs && pnpm run typecheck && pnpm run build:web",
     "build:web": "node ../../scripts/build-cubing-worker.mjs apps/harmony/public/cubing-chunks && vite build && node scripts/sync-web-assets.mjs",
+    "test": "node --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
