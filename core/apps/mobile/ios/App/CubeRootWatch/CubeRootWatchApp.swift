@@ -83,80 +83,137 @@ struct WatchTimerView: View {
     @State private var showsEvents = false
     @State private var showsCube = false
     @State private var stats: [WatchCubeConnection.StatRow] = []
+    private var scrollsScramble: Bool {
+        guard let event = model.displaySlot?.event else { return false }
+        return ["555", "666", "777"].contains(event) && model.phase != "running"
+    }
+
+    @ViewBuilder private var notices: some View {
+        if model.generationFailed {
+            Button(model.text("retryGeneration")) { model.retryGeneration() }
+        }
+        if let error = model.errorKey {
+            Text(model.text(error)).font(.footnote)
+            if error == "storageError" { Button(model.text("retry")) { model.retryStorage() } }
+        }
+        if model.state.outbox.count >= 1000 { Text(model.text("full")).font(.footnote) }
+    }
+
+    private var scramble: some View {
+        Group {
+            if let slot = model.state.current {
+                WatchScrambleText(scramble: slot.scramble, slotID: slot.id, cube: model.cube)
+            } else if model.generating {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small).frame(width: 20, height: 20)
+                    Text(model.text("generating")).font(.footnote)
+                }
+            } else {
+                Text(model.text(model.generationFailed ? "generationFailed" : model.state.unsupported ? "unsupported" : "empty"))
+                    .font(.footnote)
+            }
+        }
+        .font(usesWideMoves ? .system(size: wideMoveSize, design: .monospaced)
+                     : .system(.footnote, design: .monospaced))
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minHeight: model.displaySlot?.event == "333" ? scrambleHeight : nil)
+    }
+
+    @ViewBuilder private var actions: some View {
+        if model.phase != "running" {
+            WatchTimerReset(model: model, cube: model.cube)
+        }
+        if model.phase == "inspecting" {
+            Button(model.text("cancel")) { model.cancelInspection() }
+        }
+        if model.phase != "running", model.state.lastSolve?.moves?.isEmpty == false {
+            Button { model.reviewing = true } label: {
+                Text(model.text("replay")).frame(maxWidth: .infinity)
+            }
+            .font(.caption2)
+        }
+    }
+
+    // The rail starts inside the curved corners. Use the same bottom edge
+    // for short pages and for the pinned footer under long scrambles.
+    private let footerInset: CGFloat = 15
+
+    private func timerSurface(_ geometry: GeometryProxy) -> some View {
+        VStack(spacing: 3) {
+            if !scrollsScramble && model.phase != "running" { scramble }
+            Text(model.display)
+                .foregroundStyle(model.phase == "holding" ? Color.red :
+                    (model.phase == "ready" || model.cubeArmed ? Color.green : Color.primary))
+                .font(.system(size: model.phase == "running" ? 42 : (usesWideMoves ? 31 : 36), weight: .semibold, design: .rounded))
+                .monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
+            if !scrollsScramble && model.phase != "running" { Spacer(minLength: 0) }
+            WatchPreviewWithStats(model: model, cube: model.cube, stats: stats,
+                                  width: geometry.size.width, height: geometry.size.height)
+        }
+        .padding(.bottom, scrollsScramble || model.phase == "running" ? 0 : min(footerInset, geometry.safeAreaInsets.bottom))
+        .frame(maxWidth: .infinity,
+               minHeight: scrollsScramble ? nil : geometry.size.height + (model.phase == "running" ? 0 : geometry.safeAreaInsets.bottom),
+               alignment: model.phase == "running" ? .center : .top)
+        .contentShape(Rectangle())
+        .simultaneousGesture(timerPress)
+        .onChange(of: touching) { _, down in
+            if !down { model.finishTimerTouch(cancelled: true) }
+        }
+        .onDisappear { model.finishTimerTouch(cancelled: true) }
+        .accessibilityAction { model.tapTimer() }
+    }
+
     var body: some View {
         GeometryReader { geometry in
-            ScrollView {
+            if scrollsScramble {
+                // Only the lower region owns the zero-distance press. Keep the
+                // native scroll view free to handle touch and Digital Crown input.
                 VStack(spacing: 3) {
-                    if model.generationFailed {
-                        Button(model.text("retryGeneration")) { model.retryGeneration() }
-                    }
-                    if let error = model.errorKey {
-                        Text(model.text(error)).font(.footnote)
-                        if error == "storageError" { Button(model.text("retry")) { model.retryStorage() } }
-                    }
-                    if model.state.outbox.count >= 1000 { Text(model.text("full")).font(.footnote) }
-                    // One tap surface covers the full content viewport, including whitespace.
-                    // Controls are siblings so opening the device picker cannot start a solve.
-                    VStack(spacing: 3) {
-                        if model.phase != "running" {
-                            Group {
-                                if let slot = model.state.current {
-                                    WatchScrambleText(scramble: slot.scramble, slotID: slot.id, cube: model.cube)
-                                } else if model.generating {
-                                    HStack(spacing: 6) {
-                                        ProgressView().controlSize(.small).frame(width: 20, height: 20)
-                                        Text(model.text("generating")).font(.footnote)
-                                    }
-                                } else {
-                                    Text(model.text(model.generationFailed ? "generationFailed" : model.state.unsupported ? "unsupported" : "empty"))
-                                        .font(.footnote)
-                                }
+                    GeometryReader { viewport in
+                        let line = UIFont.monospacedSystemFont(ofSize: wideMoveSize, weight: .regular).lineHeight
+                        let available = max(0, viewport.size.height)
+                        let height = available < line ? available : floor(available / line) * line
+                        ScrollView {
+                            VStack(spacing: 4) {
+                                notices
+                                scramble
+                                actions
                             }
-                            .font(usesWideMoves ? .system(size: wideMoveSize, design: .monospaced)
-                                         : .system(.footnote, design: .monospaced))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .frame(minHeight: model.displaySlot?.event == "333" ? scrambleHeight : nil)
+                            .padding(.trailing, 5)
+                            .overlay(alignment: .trailing) {
+                                GeometryReader { content in
+                                    if content.size.height > height {
+                                        let scale = height / content.size.height
+                                        let y = content.frame(in: .named("scramble")).minY
+                                        Capsule().fill(.secondary)
+                                            .frame(width: 2, height: height * scale)
+                                            .offset(y: -y * (1 + scale))
+                                    }
+                                }.frame(width: 2).allowsHitTesting(false)
+                            }
                         }
-                        Text(model.display)
-                            .foregroundStyle(model.phase == "holding" ? Color.red :
-                                (model.phase == "ready" || model.cubeArmed ? Color.green : Color.primary))
-                            .font(.system(size: model.phase == "running" ? 42 : (usesWideMoves ? 31 : 36), weight: .semibold, design: .rounded))
-                            .monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
-                        if model.phase != "running" {
-                            Spacer(minLength: 0)
-                        }
-                        WatchPreviewWithStats(model: model, cube: model.cube, stats: stats,
-                                              width: geometry.size.width, height: geometry.size.height)
+                        .coordinateSpace(name: "scramble")
+                        .frame(height: height)
+                        .clipped()
+                        .id(model.state.current?.id)
+                        .scrollIndicators(.hidden)
                     }
-                    // Fill short pages down to the safe edge. Keep actions below the rounded corners.
-                    .padding(.bottom, model.phase == "running" ? 0 : min(22, geometry.safeAreaInsets.bottom))
-                    .frame(maxWidth: .infinity,
-                           minHeight: geometry.size.height + (model.phase == "running" ? 0 : geometry.safeAreaInsets.bottom),
-                           alignment: model.phase == "running" ? .center : .top)
-                    .contentShape(Rectangle())
-                    .simultaneousGesture(timerPress)
-                    .onChange(of: touching) { _, down in
-                        if !down { model.finishTimerTouch(cancelled: true) }
-                    }
-                    .onDisappear { model.finishTimerTouch(cancelled: true) }
-                    .accessibilityAction { model.tapTimer() }
-                    if model.phase != "running" {
-                        WatchTimerReset(model: model, cube: model.cube)
-                    }
-                    if model.phase == "inspecting" {
-                        Button(model.text("cancel")) { model.cancelInspection() }
-                    }
-                    if model.phase != "running", model.state.lastSolve?.moves?.isEmpty == false {
-                        Button { model.reviewing = true } label: {
-                            Text(model.text("replay")).frame(maxWidth: .infinity)
-                        }
-                        .font(.caption2)
-                    }
+                    timerSurface(geometry).fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, model.phase == "running" ? 0 : 12)
+                .padding(.horizontal, 12)
+                .padding(.bottom, -max(0, geometry.safeAreaInsets.bottom - footerInset))
+            } else {
+                ScrollView {
+                    VStack(spacing: 3) {
+                        notices
+                        timerSurface(geometry)
+                        actions
+                    }
+                    .padding(.horizontal, model.phase == "running" ? 0 : 12)
+                }
+                .scrollDisabled(model.phase == "running")
             }
-            .scrollDisabled(model.phase == "running")
         }
         .toolbar {
             if model.phase != "running" {
