@@ -156,21 +156,29 @@ struct Index {
     } catch (_) {}
   };
 
-  private loadEmbeddedLayoutScripts(context: common.UIAbilityContext): Array<ScriptItem> {
+  private loadDocumentStartScripts(context: common.UIAbilityContext): Array<ScriptItem> {
+    const scripts: Array<ScriptItem> = [];
+    const decoder = util.TextDecoder.create('utf-8');
+    try {
+      const raw = context.resourceManager.getRawFileContentSync('webgl-viewport.js');
+      const script = decoder.decodeToString(raw);
+      if (script) scripts.push({ script, scriptRules: [LOCAL_ORIGIN, 'https://cuberoot.me'] });
+    } catch (_) {
+      // Keep the embedded layout available even if the graphics adapter is missing.
+    }
     try {
       const raw = context.resourceManager.getRawFileContentSync('app/embedded-layout.js');
-      const decoder = util.TextDecoder.create('utf-8');
       const script = decoder.decodeToString(raw);
-      if (!script) return [];
-      return [{ script, scriptRules: ['https://cuberoot.me'] }];
+      if (script) scripts.push({ script, scriptRules: ['https://cuberoot.me'] });
     } catch (_) {
-      return [];
+      // The local timer can still use the graphics adapter.
     }
+    return scripts;
   }
 
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    this.documentStartScripts = this.loadEmbeddedLayoutScripts(context);
+    this.documentStartScripts = this.loadDocumentStartScripts(context);
     // Enable edge-to-edge immersion and feed exact system avoid areas into CSS.
     try {
       const main = context.windowStage.getMainWindowSync();

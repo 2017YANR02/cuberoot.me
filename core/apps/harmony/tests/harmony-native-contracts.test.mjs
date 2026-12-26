@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 const read = (relativePath) => readFileSync(new URL(relativePath, import.meta.url), 'utf8');
 
@@ -64,4 +65,35 @@ test('Harmony bundles embedded-layout.js with table-scroll.js and injects it at 
   assert.ok(indexSource.includes("getRawFileContentSync('app/embedded-layout.js')"));
   assert.ok(indexSource.includes(".javaScriptOnDocumentStart(this.documentStartScripts)"));
   assert.ok(indexSource.includes("scriptRules: ['https://cuberoot.me']"));
+});
+
+test('ArkWeb restores each canvas viewport before color clears without resetting subviews', () => {
+  const script = read('../entry/src/main/resources/rawfile/webgl-viewport.js');
+  assert.ok(indexSource.includes("getRawFileContentSync('webgl-viewport.js')"));
+  assert.ok(indexSource.includes("scriptRules: [LOCAL_ORIGIN, 'https://cuberoot.me']"));
+  runInNewContext(script, {}); // WebGL2 unavailable
+
+  // Simulate a driver sharing one GPU viewport between independent contexts.
+  let active;
+  const frames = [];
+  class Context {
+    COLOR_BUFFER_BIT = 0x4000;
+    VIEWPORT = 0x0ba2;
+    constructor(rect) { this.rect = rect; }
+    getParameter(key) { assert.equal(key, this.VIEWPORT); return this.rect; }
+    viewport(...rect) { active = rect; }
+    clear(mask) { frames.push([mask, active]); }
+  }
+  runInNewContext(script, { WebGL2RenderingContext: Context });
+  const cube = new Context([0, 0, 945, 585]);
+  const inset = new Context([8, 12, 120, 120]);
+  cube.clear(0x4100);
+  inset.clear(0x4000);
+  cube.clear(0x4000);
+  inset.clear(0x0100);
+  new Context(null).clear(0x4000); // context lost
+  assert.deepEqual(frames, [
+    [0x4100, cube.rect], [0x4000, inset.rect], [0x4000, cube.rect],
+    [0x0100, cube.rect], [0x4000, cube.rect],
+  ]);
 });
