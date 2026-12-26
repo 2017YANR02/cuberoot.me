@@ -101,7 +101,7 @@ export const ASSISTANT_FEATURE_LINKS: ReadonlyArray<readonly [string, string, st
   ["/sim?puzzle=cube3heli","三阶＋直升机模拟器","3×3 + Helicopter simulator"],
   ["/sim?puzzle=radiojewel","Radio Jewel模拟器","Radio Jewel simulator"],
   ["/sim?puzzle=radioweb","Radio Web模拟器","Radio Web simulator"],
-  ["/sim?puzzle=catscradle","Cat’s Cradle模拟器","Cat’s Cradle simulator"],
+  ["/sim?puzzle=catscradle","Cat's Cradle模拟器","Cat's Cradle simulator"],
   ["/sim?puzzle=radiocanon","Radio Canon模拟器","Radio Canon simulator"],
   ["/sim?puzzle=radiolarian3","Radiolarian 3模拟器","Radiolarian 3 simulator"],
   ["/sim?puzzle=radiojam","Radio Jam模拟器","Radio Jam simulator"],
