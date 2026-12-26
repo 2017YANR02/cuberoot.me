@@ -73,6 +73,13 @@ struct AuthReport: Decodable, Sendable {
     let rows: [Row]
     let unverified: [String]?
 
+    // Active and stopped reports are never marked passed, even when every
+    // finished group succeeded. Only include them if a group actually failed.
+    var hasFailures: Bool {
+        if state == "running" || state == "stopped" { return rows.contains { !$0.passed } }
+        return !passed
+    }
+
     var arguments: [String] {
         if let args { return args }
         // Earlier CLI reports did not store the requested scope separately.
@@ -195,7 +202,13 @@ final class AuthTestSession: ObservableObject {
         guard catalog.modes.contains(mode), mode != "all" else { return false }
         if args.count == 1 { return true }
         if mode == "random" {
-            return args.count == 3 && UInt32(args[1]) != nil && (1...500).contains(Int(args[2]) ?? 0)
+            // The CLI accepts a seed alone and supplies the default step count.
+            let seed = args[1]
+            guard seed.utf8.count <= 10, seed.allSatisfy({ $0.isASCII && $0.isNumber }),
+                  UInt32(seed) != nil else { return false }
+            if args.count == 2 { return true }
+            guard args.count == 3, let steps = Int(args[2]) else { return false }
+            return (1...500).contains(steps) && String(steps) == args[2]
         }
         let known = Set(catalog.scenarios.map(\.id))
         return mode == "matrix" && args.dropFirst().allSatisfy(known.contains) && Set(args.dropFirst()).count == args.count - 1

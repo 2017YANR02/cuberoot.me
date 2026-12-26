@@ -166,21 +166,24 @@ struct AuthTestPanel: View {
     }
 
     private var history: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let items = failures ? session.history.filter { $0.report.hasFailures } : session.history
+        return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(localized("历史记录", "History")).font(.headline)
-                Text("\(session.history.count)").foregroundStyle(.secondary)
+                Text("\(items.count)").foregroundStyle(.secondary)
                 Spacer()
                 refreshButton
             }.padding(.horizontal, 14).padding(.top, 14)
             Toggle(localized("仅看失败", "Failures only"), isOn: $failures).toggleStyle(.checkbox)
                 .padding(.horizontal, 14).font(.callout)
-                .onChange(of: failures) { _, value in
-                    if value, run?.report.passed != false { session.selectedID = session.history.first { !$0.report.passed }?.id }
+                .onChange(of: failures) { _, enabled in
+                    if session.selectedID == nil || (enabled && run?.report.hasFailures != true) {
+                        session.selectedID = items.first?.id
+                    }
                 }
                 .onChange(of: session.activeID) { _, id in if id != nil { failures = false } }
             List(selection: $session.selectedID) {
-                ForEach(session.history.filter { !failures || !$0.report.passed }) { item in
+                ForEach(items) { item in
                     HStack(alignment: .top, spacing: 9) {
                         RunStatus(run: item, active: session.activeID == item.id)
                         VStack(alignment: .leading, spacing: 4) {
