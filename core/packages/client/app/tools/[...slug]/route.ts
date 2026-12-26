@@ -2,6 +2,7 @@
 // See app/stats/[...slug]/route.ts for the same pattern + rationale.
 
 import { createCompetitionProof, COMPETITION_SERVICE_HEADER } from '@cuberoot/shared/competition-access';
+import { SITE_READER_HEADERS } from '@/lib/api-base';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -99,7 +100,7 @@ export async function GET(
         : '';
       const upstream = await fetch(upstreamUrl, {
         signal: AbortSignal.timeout(6000), redirect: 'manual',
-        headers: serviceProof ? { [COMPETITION_SERVICE_HEADER]: serviceProof } : {},
+        headers: serviceProof ? { ...SITE_READER_HEADERS, [COMPETITION_SERVICE_HEADER]: serviceProof } : SITE_READER_HEADERS,
       });
       if ([301, 302, 307, 308].includes(upstream.status)) {
         const location = upstream.headers.get('location');

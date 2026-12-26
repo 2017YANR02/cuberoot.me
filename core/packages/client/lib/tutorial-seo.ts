@@ -5,6 +5,7 @@
 // way round. useTutorialCatalog.ts pulls in React hooks; a server module must
 // never depend on it.
 
+import { SITE_READER_HEADERS } from './api-base';
 import { statsUrl } from './stats-base';
 
 export const CATALOG_URL = '/stats/tutorial/catalog.json';
@@ -40,6 +41,7 @@ const REVALIDATE = 86400;
 export async function fetchTutorialCatalog(): Promise<CatalogEntry[]> {
   try {
     const res = await fetch(statsUrl(CATALOG_URL), {
+      headers: SITE_READER_HEADERS,
       next: { revalidate: REVALIDATE, tags: ['tutorial-catalog'] },
     });
     if (!res.ok) return [];
