@@ -170,7 +170,7 @@ export default function LsllGroupClient() {
             className="alg-train-cta"
             prefetch={false}
           >
-            {tr({ zh: '训练', en: 'Train' })}
+            {tr({ zh: '两步训练', en: 'Two-step practice' })}
           </Link>
         )}
       </div>
@@ -215,7 +215,7 @@ export default function LsllGroupClient() {
           return (
             <Link
               key={k}
-              href={`/alg/lsll/case?k=${ks}`}
+              href={`/alg/lsll/case?k=${ks}&page=${cur}${eoBad >= 0 ? '&eo=' + eoBad : ''}`}
               className={`lsll-case-card${showAlgs ? ' is-algs' : ''}`}
               prefetch={false}
             >

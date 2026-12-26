@@ -37,6 +37,9 @@ import { shouldIgnoreTimerTarget } from '@cuberoot/timer-ui';
 import BoolToggle from './BoolToggle';
 import { trainingCubeMask } from '@cuberoot/puzzle-render-core/alg-thumb-plan';
 import { CaseThumb } from './PracticeHost';
+import { rememberLsll } from './lsll/resume';
+import { pairName } from './lsll/chain';
+import LsllReview from './LsllReview';
 import { casesInGroup, caseKey, caseKeysFromIds, findCaseByKey } from '@cuberoot/shared/practice/trainer-case-key';
 import { canonicalZbllSubgroupSlug } from '@cuberoot/shared/practice/alg_zbll_subgroups';
 import { displayZbllToken } from '@cuberoot/shared/recon/alg-case-display';
@@ -56,7 +59,7 @@ import { decodeTimerPracticeSearch, encodeTimerPracticeSearch } from '@cuberoot/
 import { useTrainerMarks, markStatus, type CaseMarkStatus } from './trainer-marks';
 import { ALG_SET_UNIVERSE } from './alg_probability';
 import {
-  TimerDisplay, ScrambleHeader, SolveCard, StatsList, HistoryList, CaseMarkBar, DoubleZbllThumb, formatSolveTime,
+  TimerDisplay, ScrambleHeader, SolveCard, StatsList, HistoryList, CaseMarkBar, DoubleZbllThumb, formatSolveTime, LsllSummary,
 } from './trainer-components';
 import { RoomQrModal } from './RoomQrModal';
 import { RoomCodeInput, normalizeRoomCode, ROOM_CODE_LENGTH } from './RoomCodeInput';
@@ -297,37 +300,18 @@ export function StandardTrainer<C extends PracticeCube>({
    * 「case 从哪来 / 选 case 去哪 / 打乱怎么算」三处换成它自己的(见 lib/alg-virtual-sets)。
    */
   const virtual = useMemo(() => (puzzle ? virtualAlgSet(puzzle, setSlug) : undefined), [puzzle, setSlug]);
-  const virtualScope = virtual ? (scopeParam?.trim().toLowerCase() || null) : null;
+  const virtualScope = virtual ? (scopeParam?.trim().toLowerCase() || (drillParam === '1' ? null : 'zbls')) : null;
+  const [weakRound, setWeakRound] = useState<{ session: string | null; keys: string[] } | null>(null);
   const isVirtualDrill = drillParam === '1' && virtual?.casesFromStoredKeys != null;
 
   // 分轮次的范围(LSLL 已收录:302 条一轮、494 轮):轮次名贴在复习进度前面,
   // 「本轮结束」的主按钮是**下一轮的 URL** —— 换 scope 就是换一场,那批 case 全换了
   // 新的收尾 ZBLL,不是重洗同一批。ref 给键盘用(弹窗里回车 = 点主按钮)。
-  const roundLabel = isVirtualDrill ? null : (virtual?.roundLabel?.(virtualScope) ?? null);
+  const weakKeys = virtual && weakRound && weakRound.session === virtualScope ? weakRound.keys : null;
+  const roundLabel = isVirtualDrill || weakKeys ? null : (virtual?.roundLabel?.(virtualScope) ?? null);
   const roundNumber = isVirtualDrill ? null : (virtual?.roundNumber?.(virtualScope) ?? null);
   const totalRounds = isVirtualDrill ? null : (virtual?.totalRounds ?? null);
-  const [roundDraft, setRoundDraft] = useState('');
-  // Escape 会主动 blur；用 ref 跳过紧随其后的 onBlur 提交，避免闭包仍读到
-  // Escape 前的有效数字并意外跳到那一轮。
-  const cancelRoundBlurRef = useRef(false);
-  useEffect(() => {
-    if (roundNumber != null) setRoundDraft(String(roundNumber));
-  }, [roundNumber]);
-  const commitRoundDraft = () => {
-    if (cancelRoundBlurRef.current) {
-      cancelRoundBlurRef.current = false;
-      return;
-    }
-    if (!roundNumber || !totalRounds || !virtual?.scopeForRound) return;
-    const nextRound = Number(roundDraft);
-    if (!Number.isInteger(nextRound) || nextRound < 1 || nextRound > totalRounds) {
-      setRoundDraft(String(roundNumber));
-      return;
-    }
-    setRoundDraft(String(nextRound));
-    if (nextRound !== roundNumber) void setScopeParam(virtual.scopeForRound(nextRound));
-  };
-  const nextRoundScope = isVirtualDrill ? null : (virtual?.nextRoundScope?.(virtualScope) ?? null);
+  const nextRoundScope = isVirtualDrill || weakKeys ? null : (virtual?.nextRoundScope?.(virtualScope) ?? null);
   const nextRoundHref = nextRoundScope
     ? `/alg/${puzzleParam}/${setSlug}/run?scope=${encodeURIComponent(nextRoundScope)}`
     : null;
@@ -383,6 +367,8 @@ export function StandardTrainer<C extends PracticeCube>({
     return cases.filter(c => keys.has(caseKey(c)));
   }, [cases, selected, scope]);
   const solves = useTrainerStore(s => s.solves);
+  const roundStart = useTrainerStore(s => s.roundStart);
+  const marks = useTrainerMarks(s => virtual ? s.marks : undefined);
   const currentName = useTrainerStore(s => s.currentName);
   const currentKey = useTrainerStore(s => s.currentKey);
   const currentScramble = useTrainerStore(s => s.currentScramble);
@@ -438,7 +424,7 @@ export function StandardTrainer<C extends PracticeCube>({
   const timing = useTrainerStore(s => s.timing);
   const setTiming = useTrainerStore(s => s.setTiming);
   const [manualTiming, setManualTiming] = useState(() =>
-    trainingSearch?.get('workspace') === 'timed' || assignment);
+    (!!virtual && trainingSearch?.get('workspace') !== 'untimed') || trainingSearch?.get('workspace') === 'timed' || assignment);
   const hardwareConnectedRef = useRef(false);
   const abandonCubeRef = useRef<() => boolean>(() => false);
   const mode = useTrainerStore(s => s.mode);
@@ -465,7 +451,7 @@ export function StandardTrainer<C extends PracticeCube>({
   const setSrsFromSolves = useTrainerStore(s => s.setSrsFromSolves);
   const room = useTrainerStore(s => s.room);
   const { available: splitScreenAvailable, eligible: splitEligible } = useTrainerSplitScreen({
-    requested: splitParam === '1', sessionReady, doubleZbll, room: !!room,
+    requested: !virtual && splitParam === '1', sessionReady, doubleZbll, room: !!room,
     caseCount: trainerPool(selected, scope).length,
   });
   const roomBusy = useTrainerStore(s => s.roomBusy);
@@ -486,7 +472,7 @@ export function StandardTrainer<C extends PracticeCube>({
   const setShowStageThumb = useTrainerStore(s => s.setShowStageThumb);
   const pureScramble = useTrainerStore(s => s.pureScramble);
   const setPureScramble = useTrainerStore(s => s.setPureScramble);
-  const multiScramble = useTrainerStore(s => s.multiScramble);
+  const multiScramble = useTrainerStore(s => !virtual && s.multiScramble);
   const setMultiScramble = useTrainerStore(s => s.setMultiScramble);
   const nextScramble = useTrainerStore(s => s.nextScramble);
   const prevScramble = useTrainerStore(s => s.prevScramble);
@@ -563,7 +549,7 @@ export function StandardTrainer<C extends PracticeCube>({
       loadCases
         .then(cs => { if (active) loadSession(puzzle, sessionId, cs, {
           defaultAll: true, caseResolver: virtual.resolveCase, noAufDefault: virtual.noAufDefault,
-          roundEndPromptRequired: !isVirtualDrill && virtual.totalRounds != null,
+          roundEndPromptRequired: virtual.totalRounds != null,
         }); })
         .catch(failed);
       return () => { active = false; };
@@ -657,13 +643,15 @@ export function StandardTrainer<C extends PracticeCube>({
     if (!hosted && !randomPair) return;
     const state = useTrainerStore.getState();
     if (state.room || state.roomBusy || state.timerState !== TimerState.NOT_RUNNING) return;
-    const desired = randomPair ? 'train' : modeParam;
+    const desired = randomPair || virtualScope === 'random' ? 'train' : modeParam;
     if ((desired === 'memo' || desired === 'train' || desired === 'recap') && state.mode !== desired) {
       if (desired !== 'memo') lastTrainingMode.current = desired;
       state.setMode(desired);
     }
-  }, [hosted, randomPair, sessionReady, modeParam, roomParam, splitEligible]);
-  const linkedCaseKeys = useMemo(() => isMix || virtual || roomParam ? null : caseKeysFromIds(cases, caseIdsParam),
+  }, [hosted, randomPair, virtualScope, sessionReady, modeParam, roomParam, splitEligible]);
+  const linkedCaseKeys = useMemo(() => isMix || virtual || roomParam ? null : caseIdsParam?.startsWith('key:')
+    ? cases.filter(c => caseKey(c) === caseIdsParam.slice(4)).map(caseKey)
+    : caseKeysFromIds(cases, caseIdsParam),
     [cases, caseIdsParam, isMix, virtual, roomParam]);
   useEffect(() => {
     if (sessionReady && linkedCaseKeys !== null) return subscribeTrainerHistory(puzzle, sessionId);
@@ -671,10 +659,10 @@ export function StandardTrainer<C extends PracticeCube>({
   const scopedKeys = useMemo(() => {
     if (linkedCaseKeys !== null) return linkedCaseKeys;
     // 虚拟集的 ?scope= 决定的是「装哪一批 case」,装进来的整批就是范围,不用再筛一次
-    if (virtual || !scopeSlug || cases.length === 0) return null;
+    if (virtual || !scopeSlug || cases.length === 0) return weakKeys;
     const hit = casesInGroup(cases, scopeSlug);
     return hit.length > 0 ? hit.map(caseKey) : null;
-  }, [cases, scopeSlug, virtual, linkedCaseKeys]);
+  }, [cases, scopeSlug, virtual, linkedCaseKeys, weakKeys]);
 
   useEffect(() => {
     if (!sessionReady || cases.length === 0) return;
@@ -801,6 +789,15 @@ export function StandardTrainer<C extends PracticeCube>({
   /** case 详情弹窗(卡片的图 / 名字 / 历史条目点开)。 */
   const [metaCase, setMetaCase] = useState<AlgCase | null>(null);
   const [resultSolve, setResultSolve] = useState<TrainerSolve | null>(null);
+  // A new pair or round can reuse the same run component. All review layers
+  // belong to the previous session and must not cover the new scramble.
+  useEffect(() => {
+    setMetaCase(null);
+    setResultSolve(null);
+    setStatsExpanded(false);
+    setHistoryOpen(false);
+    setWeakRound(null);
+  }, [puzzle, sessionId]);
   const closeResult = useCallback(() => setResultSolve(null), []);
   const [optsOpen, setOptsOpen] = useState(false);
   const [cubeSettingsPortal, setCubeSettingsPortal] = useState<HTMLDivElement | null>(null);
@@ -992,6 +989,7 @@ export function StandardTrainer<C extends PracticeCube>({
     // 计时面板内也有按钮(标记条等)— 按它们不应触发按压计时(否则点了直接开始计时)。
     // 设置面板开着时整个 stage 也一并跳过:面板外那一下只该关面板,不该切打乱 / 起表。
     ignoreTarget: (t) => optsOpenRef.current || shouldIgnoreTimerTarget(t),
+    longPressOnlyOnPreferred: !!virtual && timing,
     preferLongPress: target => target instanceof Element && target.closest('.trainer-scramble-line') !== null,
     onLongPress: (target) => {
       const key = target instanceof Element ? target.closest<HTMLElement>('[data-trainer-case]')?.dataset.trainerCase : null;
@@ -1149,7 +1147,7 @@ export function StandardTrainer<C extends PracticeCube>({
     for (let i = Math.max(0, lastGradedSolve.current + 1); i < solves.length; i++) {
       const sv = solves[i];
       lastGradedSolve.current = i;
-      if (skip || sv.bottomKey) continue;
+      if (skip || sv.bottomKey || sv.chain?.missed) continue;
       const rec = useAlgSrs.getState().recs[sv.caseKey];
       if (rec && rec.n > 0 && rec.d > now) continue;   // 这张卡今天已经排过期了
       const g = gradeFromSolve(sv.ms, sv.penalty, median);
@@ -1178,7 +1176,7 @@ export function StandardTrainer<C extends PracticeCube>({
     if (st === 'mastered') {
       const last2 = attempts.slice(-2);
       if (last2.length === 2 && last2.every(s => s.penalty === 'DNF') && !suggestDismissed.current.has(`${k}|demote`)) {
-        setSuggest({ k, name: last.caseName, kind: 'demote' });
+        setSuggest({ k, name: pairName(last.chain?.target) ?? last.caseName, kind: 'demote' });
       }
       return;
     }
@@ -1187,7 +1185,7 @@ export function StandardTrainer<C extends PracticeCube>({
     const allOk = solves.filter(s => s.penalty === 'ok');
     if (median(last5.map(effMs)) > median(allOk.map(effMs))) return;
     if (suggestDismissed.current.has(`${k}|master`)) return;
-    setSuggest({ k, name: last.caseName, kind: 'master' });
+    setSuggest({ k, name: pairName(last.chain?.target) ?? last.caseName, kind: 'master' });
   }, [sessionReady, solves]);
   const resolveSuggest = (accept: boolean) => {
     if (!suggest) return;
@@ -1198,7 +1196,15 @@ export function StandardTrainer<C extends PracticeCube>({
 
   // ── 过遍进度(口径见 lib/alg-sweep.ts)────────────────────────────
   // 合练不记:`?scope=` 是某一套内部的分组,跨集合练没有「范围」这回事。
+  useEffect(() => {
+    if (!sessionReady || !virtual || !virtualScope || isVirtualDrill || roomParam) return;
+    rememberLsll(virtualScope, mode, drawParam);
+    const save = () => useTrainerStore.getState().saveChainCursor();
+    window.addEventListener('pagehide', save);
+    return () => window.removeEventListener('pagehide', save);
+  }, [sessionReady, virtual, virtualScope, isVirtualDrill, roomParam, mode, drawParam]);
   const sweepScope = isMix ? null : (virtual ? virtualScope : scopeSlug);
+  const skipSweep = isMix || (!!virtual && (!!weakKeys || isVirtualDrill || !sweepScope?.startsWith('zbls')));
   const loadSweep = useAlgSweep(s => s.loadSweep);
   const recordSweep = useAlgSweep(s => s.recordSweep);
   const moveSweepCursor = useAlgSweep(s => s.moveCursor);
@@ -1211,9 +1217,9 @@ export function StandardTrainer<C extends PracticeCube>({
   const sweepAt = mode === 'recap' && hist.idx >= 0 ? hist.list[hist.idx]?.recap : undefined;
   const sweepPos = sweepAt?.pos, sweepTotal = sweepAt?.total;
   useEffect(() => {
-    if (!sessionReady || isMix || sweepPos == null || sweepTotal == null) return;
+    if (!sessionReady || skipSweep || sweepPos == null || sweepTotal == null) return;
     moveSweepCursor(sweepScope, sweepPos, sweepTotal);
-  }, [sessionReady, isMix, sweepPos, sweepTotal, sweepScope, moveSweepCursor]);
+  }, [sessionReady, skipSweep, sweepPos, sweepTotal, sweepScope, moveSweepCursor]);
 
   // 整轮过完:记一笔,并折叠这一轮里没手动标过的记忆排期(水位之下不折,小集行为不变)。
   //
@@ -1239,12 +1245,12 @@ export function StandardTrainer<C extends PracticeCube>({
       : mode === 'memo' ? (memoAllRated && memoBaseline.current === false)
       : false;
     if (!done) { sweepRecorded.current = false; return; }
-    if (isMix || sweepRecorded.current) return;
+    if (skipSweep || sweepRecorded.current) return;
     sweepRecorded.current = true;   // 弹窗期间 / 每次评分后的重渲染别记成好几轮
     // 本地轮次会跨页面保留;回到同一个结束弹窗时,组件 ref 已重置但不能再记一遍。
     if (mode === 'recap' && !useTrainerStore.getState().claimRecapSweep()) return;
     recordSweep(sweepScope, pool);
-  }, [sessionReady, recapRoundDone, memoAllRated, isMix, mode, sweepScope, pool, recordSweep]);
+  }, [sessionReady, recapRoundDone, memoAllRated, skipSweep, mode, sweepScope, pool, recordSweep]);
 
   /**
    * 智能魔方出题。必须摆在下面那几个提前 return 之前 —— hook 不能条件调用;
@@ -1369,7 +1375,7 @@ export function StandardTrainer<C extends PracticeCube>({
   // 回落到 scope 全集。这里只固定题库的规范序;覆盖乱序 / 随机抽题在点 PDF 时才现算。
   const printableKeys = new Set(isMemo ? memoPool : pool);
   const printableCases = cases.filter(c => printableKeys.has(caseKey(c)));
-  const pdfScopeSlug = scopeSlug?.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
+  const pdfScopeSlug = virtualScope?.startsWith('pair-') ? 'selected' : scopeSlug?.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
   const buildPdfSheet = (): TrainerSheetOptions => ({
     puzzle,
     set: setSlug,
@@ -1514,7 +1520,7 @@ export function StandardTrainer<C extends PracticeCube>({
   const historyVisible = !timing && showStats
     && hist.list.some((_, index) => index !== hist.idx);
   // 三块各自成列:上一个在左、统计在右、历史铺满底部。哪块空了哪列就不占宽。
-  const leftShown = showPrevCard && (!trainingHost || (multi ? prevTrio.length > 0 : !!prevCase));
+  const leftShown = !(virtual && timing) && showPrevCard && (!trainingHost || (multi ? prevTrio.length > 0 : !!prevCase));
   const doubleAvailable = puzzle === '3x3' && setSlug === 'zbll' && !isMix;
   const changeScrambleType = async (value: string) => {
     const activity = activityRef.current;
@@ -1539,7 +1545,7 @@ export function StandardTrainer<C extends PracticeCube>({
   // `aufOpts`),开关留着就是个拨了不动的死开关。
   // LSLL 曾单独关掉 post-AUF(怕对子转离展示相位),2026-07-28 放开:图从实际打乱渲染、
   // 跟着一起转,而收尾 AUF 恰恰是 LSLL 真解里要先补的那一下。
-  const aufSupported = (puzzle === '3x3' || puzzle === '2x2') && !isMemo && !doubleZbll
+  const aufSupported = !virtual && (puzzle === '3x3' || puzzle === '2x2') && !isMemo && !doubleZbll
     && !cases.some(c => c.sticker.kind === 'f2l');
   // F2L 系的随机 D / 末尾调整由公式集显式声明,不拿 sticker.kind 猜 —— 其它同样使用
   // f2l 贴纸模板的集不会因此凭空多开关。合练也不继承单集的特化设置。
@@ -1565,6 +1571,15 @@ export function StandardTrainer<C extends PracticeCube>({
   const recapCasesPerQuestion = doubleZbll ? 2 : 1;
   const recapQuestionsCompleted = Math.ceil(recapCompleted / recapCasesPerQuestion);
   const recapQuestionsTotal = Math.ceil((recapCur?.total ?? 0) / recapCasesPerQuestion);
+
+  const roundSolves = virtual && recapRoundDone ? solves.slice(roundStart) : [];
+  const failed = new Set(roundSolves.filter(s => s.penalty === 'DNF' || s.chain?.missed).map(s => s.caseKey));
+  const weak = virtual && recapRoundDone ? pool.filter(key => marks?.[key]?.s === 'learning' || failed.has(key)) : [];
+  const practiceSubset = (keys: string[] | null) => {
+    setWeakRound(keys ? { session: virtualScope, keys } : null);
+    setScope(keys);
+    restartRecapRound();
+  };
 
   const reviewContent = <>
         {leftShown && (
@@ -1648,7 +1663,7 @@ export function StandardTrainer<C extends PracticeCube>({
   </>;
 
   return (
-    <div data-timer-hide-ui={timerHidesRunningUi(timerState === TimerState.RUNNING ? 'running' : 'idle', settings) ? '' : undefined}
+    <div data-lsll={virtual ? (isMemo ? 'memory' : 'practice') : undefined} data-timer-hide-ui={timerHidesRunningUi(timerState === TimerState.RUNNING ? 'running' : 'idle', settings) ? '' : undefined}
       data-layout-editing={layoutEditing ? '' : undefined} style={trainerLayoutStyle(settings)} className={`trainer-root trainer-root--adjustable${trainingHost && !isMemo && !splitActive && !emptySelection ? ' trainer-root--fixed' : ''}${multi ? ' trainer-root--multi' : ''}`}>
       {devices.dialogs}
       {SmartCubeRow && !isMemo && !splitActive && <SmartCubeRow supported={cubeSupported} externalTimerActive={devices.active}
@@ -1684,44 +1699,36 @@ export function StandardTrainer<C extends PracticeCube>({
           )}</Tooltip>}
           triggerPrefix={(
             <div className="trainer-top-actions">
+              {virtual && !isMemo && currentCase && currentScramble && (
+                <button type="button" className="trainer-progress-link lsll-solution" data-no-timer
+                  disabled={timerState !== TimerState.NOT_RUNNING} onClick={() => setMetaCase(currentCase)}>
+                  {tr({zh:'解法',en:'Solution'})}
+                </button>
+              )}
               <Link href="/alg/progress" className="trainer-progress-link" prefetch={false}>
                 {tr({ zh: '进度', en: 'Progress' })}
               </Link>
             </div>
           )}
-          triggerSuffix={recapShown && recapCur && !splitActive ? (
+          triggerSuffix={virtual && mode === 'train' && !isMemo ? (
+            <span className="trainer-recap-progress">{tr({zh:`已练 ${solves.length} 题`,en:`${solves.length} done`})}</span>
+          ) : recapShown && recapCur && !splitActive ? (
             <span className="trainer-recap-progress">
               {/* 分轮次的范围(LSLL 已收录:302 条一轮、494 轮)把「第几轮」摆在进度前面 */}
               {roundLabel && roundNumber && totalRounds && virtual?.scopeForRound ? (
                 <span className="trainer-recap-round">
                   {tr({ zh: '第', en: 'Round' })}{' '}
-                  <input
-                    className="trainer-round-input"
-                    type="number"
-                    min={1}
-                    max={totalRounds}
-                    step={1}
-                    inputMode="numeric"
-                    value={roundDraft}
-                    onChange={(event) => setRoundDraft(event.target.value)}
-                    onBlur={commitRoundDraft}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') event.currentTarget.blur();
-                      if (event.key === 'Escape') {
-                        cancelRoundBlurRef.current = true;
-                        setRoundDraft(String(roundNumber));
-                        event.currentTarget.blur();
-                      }
-                    }}
+                  <select className="trainer-round-input" value={roundNumber}
                     aria-label={tr({ zh: '选择训练轮次', en: 'Choose training round' })}
-                    title={tr({ zh: `请输入 1 到 ${totalRounds} 的整数`, en: `Enter an integer from 1 to ${totalRounds}` })}
-                  />
+                    onChange={e => void setScopeParam(virtual.scopeForRound!(Number(e.target.value)))}>
+                    {Array.from({ length: totalRounds }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+                  </select>
                   {tr({ zh: ` / ${totalRounds} 轮`, en: ` / ${totalRounds}` })}
                 </span>
               ) : roundLabel ? (
                 <span className="trainer-recap-round">{tr(roundLabel)}</span>
               ) : null}
-              {recapQuestionsCompleted}/{recapQuestionsTotal}
+              {weakKeys && tr({zh:'薄弱项 ', en:'Weak spots '})}{recapQuestionsCompleted}/{recapQuestionsTotal}
             </span>
           ) : undefined}
         >
@@ -1736,11 +1743,10 @@ export function StandardTrainer<C extends PracticeCube>({
           {cubeSupported && settingsCategory === 'smart-cube'
             ? <div className="settings-modal trainer-cube-settings" ref={setCubeSettingsPortal} />
             : <>
-              {/* 虚拟集的打乱 / 公式是现算的 —— 这话得摆在设置面板最上面,别让人以为是收录的公式 */}
-              {virtual && <div className="trainer-opts-hint">{tr(virtual.note)}</div>}
+              {virtual && <p className="lsll-note">{tr(virtual.note)}</p>}
               {/* 公式集与打乱类型共用一行,空间不足时由 trainer-opts-row 自然换行。一起练的成员
                   用可点的链接删(中键能新开),加走下拉(可选项十几套,不适合摊成 chip)。 */}
-              {(addableSets.length > 0 || kinds.length > 1 || doubleAvailable) && (
+              {!virtual && (addableSets.length > 0 || kinds.length > 1 || doubleAvailable) && (
                 <div className="trainer-opts-row">
                   {addableSets.length > 0 && (
                     <>
@@ -1818,7 +1824,7 @@ export function StandardTrainer<C extends PracticeCube>({
                 </select>}
                 {!isMemo && (
                   <>
-                    <div className="trainer-draw-control">
+                    {!virtual && <div className="trainer-draw-control">
                       <select
                         disabled={randomPair || splitActive || !!room || timerState !== TimerState.NOT_RUNNING}
                         value={String(mode === 'recap')}
@@ -1838,8 +1844,8 @@ export function StandardTrainer<C extends PracticeCube>({
                             aria-label={tr({ zh: '出题方式说明', en: 'About draw modes' })}><HelpCircle size={15} /></button>}
                         </Tooltip>
                       )}
-                    </div>
-                    {probSupported && mode === 'train' && (
+                    </div>}
+                    {!virtual && probSupported && mode === 'train' && (
                       <div className="trainer-opts-row">
                         <span className="trainer-opts-label">{tr({ zh: '概率', en: 'Odds' })}</span>
                         <select
@@ -1859,7 +1865,7 @@ export function StandardTrainer<C extends PracticeCube>({
                           disabled={!!room}
                           value={String(recapOrder === 'shuffle')}
                           onChange={event => { const v = event.currentTarget.value === 'true'; setRecapOrder(v ? 'shuffle' : 'seq'); }}
-                          aria-label={tr({ zh: '复习顺序', en: 'Recap order' })}
+                          aria-label={tr({ zh: '出题顺序', en: 'Training order' })}
                           className="native-select"
                         >
                           <option value="true">{tr({ zh: '乱序', en: 'Shuffled' })}</option>
@@ -1942,7 +1948,7 @@ export function StandardTrainer<C extends PracticeCube>({
                 </>
               )}
               {/* 在线房间:后端共享队列,多设备原子领取 —— 不重不漏、动态均衡、真·合并进度 */}
-              {mode === 'recap' && !splitActive && !randomPair && (
+              {(!virtual || room) && mode === 'recap' && !splitActive && !randomPair && (
                 <>
                   <div className="trainer-opts-row trainer-room-row">
                     {room ? (
@@ -2012,7 +2018,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   )}
                 </>
               )}
-              {probSupported && mode === 'train' && (
+              {!virtual && probSupported && mode === 'train' && (
                 <>
                   <div className="trainer-opts-hint">
                     {probMode === 'uniform'
@@ -2111,13 +2117,13 @@ export function StandardTrainer<C extends PracticeCube>({
                   onChange={setShowStageThumb}
                   label={tr({ zh: '打乱图', en: 'Scramble diagram' })}
                 />}
-                <BoolToggle
+                {!virtual && <BoolToggle
                   value={pureScramble}
                   onChange={setPureScramble}
                   label={tr({ zh: '纯打乱', en: 'Plain scramble' })}
-                />
+                />}
                 {/* 三条一屏只在不计时下有意义(计时是一把一把的),分屏时每边独立显示一组。 */}
-                {!isMemo && !timing && (
+                {!virtual && !isMemo && !timing && (
                   <BoolToggle
                     value={multiScramble}
                     onChange={setMultiScramble}
@@ -2133,7 +2139,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   />
                 )}
                 {/* 计时练的这几把也算复习。 */}
-                {timing && (
+                {timing && (!virtual || mode === 'recap') && (
                   <div className="trainer-draw-control">
                     <BoolToggle
                       value={srsFromSolves}
@@ -2150,14 +2156,14 @@ export function StandardTrainer<C extends PracticeCube>({
                   </div>
                 )}
                 {/* 三条一屏时「上一个」整屏回看,改叫「上三个」。 */}
-                {!splitActive && (
+                {!virtual && !splitActive && (
                   <BoolToggle
                     value={showPrevCard}
                     onChange={setShowPrevCard}
                     label={multi ? tr({ zh: '上三个', en: 'Previous 3' }) : tr({ zh: '上一个', en: 'Previous' })}
                   />
                 )}
-                {splitScreenAvailable && !isMemo && (
+                {!virtual && splitScreenAvailable && !isMemo && (
                   <BoolToggle
                     value={splitActive}
                     onChange={enabled => {
@@ -2177,7 +2183,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   />
                 )}
               </div>
-              {splitScreenAvailable && !isMemo && (pool.length < (doubleZbll ? 4 : 2) || room) && (
+              {!virtual && splitScreenAvailable && !isMemo && (pool.length < (doubleZbll ? 4 : 2) || room) && (
                 <div className="trainer-opts-hint trainer-split-setting">
                   {pool.length < (doubleZbll ? 4 : 2)
                     ? tr({ zh: `至少选择 ${doubleZbll ? 4 : 2} 个 case 才能分屏`, en: `Select at least ${doubleZbll ? 4 : 2} cases to use split view` })
@@ -2185,7 +2191,7 @@ export function StandardTrainer<C extends PracticeCube>({
                 </div>
               )}
               {/* 合练和双底不使用单套公式集的 PDF 契约。 */}
-              {PdfButton && !isMix && !doubleZbll && printableCases.length > 0 && (
+              {!virtual && PdfButton && !isMix && !doubleZbll && printableCases.length > 0 && (
                 <div className="trainer-opts-row">
                   <PdfButton
                     options={buildPdfSheet()}
@@ -2194,14 +2200,14 @@ export function StandardTrainer<C extends PracticeCube>({
                 </div>
               )}
               {/* 不计时那句「单击 / 空格 / → 切下一个」不出:那是点哪都能试出来的事。 */}
-              {timing && !devices.active && (
+              {!virtual && timing && !devices.active && (
                 <div className="trainer-opts-help">
                   {cubeConnected
                     ? tr({ zh: '转动开始，完成自动停表；做错可点「放弃并下一题」或按 Esc', en: 'Turn to start; completion stops the clock. Tap Skip or press Esc if you miss' })
                     : tr({ zh: '空格或按压开始、停止', en: 'Space or press to start and stop' })}
                 </div>
               )}
-              <div className="trainer-opts-help">
+              {!virtual && <div className="trainer-opts-help">
                 {multi
                   ? tr({
                       zh: '1 不熟，2 掌握（上一组末题）',
@@ -2211,7 +2217,7 @@ export function StandardTrainer<C extends PracticeCube>({
                       zh: '1 不熟，2 掌握（上一题）',
                       en: '1 Shaky, 2 Mastered (previous case)',
                     })}
-              </div>
+              </div>}
             </>}
         </SettingsPopover>
         {returnToTrainingReplay && replayOrigin && <button type="button" className="trainer-progress-link" data-no-timer
@@ -2273,6 +2279,10 @@ export function StandardTrainer<C extends PracticeCube>({
         editor={layoutEditing ? { contentKey: `${currentKey}-${multi}-${timing}-${showStageThumb}-${scramblePending}`,
           getSettings, updateSettings, language: isZh ? 'zh' : 'en', onDone: finishLayoutEditing } : undefined}
         head={<>
+          {virtual && solves.at(-1)?.chain?.missed && solves.at(-1)?.scramble === currentScramble && timerState === TimerState.NOT_RUNNING &&
+            <button className="trainer-back" onClick={() => setResultSolve(solves.at(-1)!)}>
+              {tr({zh:'收尾与目标不同，成绩已保存。重练本题或查看详情', en:'Different ending. Time saved. Retry or view details.'})}
+            </button>}
           {/* 三条一屏:当前 + 屏上第 2、3 条(队尾时 = 预抽的 peek / peek2,回看过则是历史里
               后两条),拧完三条再点一次切下一屏。图与打乱交错成六行,每条打乱紧跟自己那张图。
               图走 local 渲染:三张与三条文字在同一次 commit 出现,不再各自等自己的网络往返。 */}
@@ -2456,7 +2466,13 @@ export function StandardTrainer<C extends PracticeCube>({
 
       {resultSolve && !metaCase && (
         <TrainerResultDialog title={`${tr({ zh: '成绩', en: 'Result' })} #${resultSolve.i + 1} ${formatSolveTime(resultSolve, settings.precision)}`} onClose={closeResult}>
-          <SolveCard
+          {virtual ? <LsllReview scramble={resultSolve.scramble} localize={tr}
+            item={findCaseByKey(cases, resultSolve.caseKey)} attempt={resultSolve.chain} ms={resultSolve.ms}
+            onRetry={!room && findCaseByKey(cases, resultSolve.caseKey) ? () => {
+              useTrainerStore.getState().retryChain(resultSolve);
+              closeResult();
+              setStatsExpanded(false);
+            } : undefined} /> : <SolveCard
             puzzle={puzzle}
             set={setSlug}
             c={findCaseByKey(cases, resultSolve.caseKey) ?? null}
@@ -2466,12 +2482,14 @@ export function StandardTrainer<C extends PracticeCube>({
             isZh={isZh}
             localThumb
             font={scrambleFont}
-          />
+          />}
         </TrainerResultDialog>
       )}
       {/* 有没有 meta 都弹:没有元数据的集(虚拟集等)弹窗里仍有图、全部公式、打乱,
           外链换成该集自己的详情页地址(算不出库内地址)。 */}
-      {metaCase && (
+      {metaCase && virtual ? <TrainerResultDialog title="ZBLS → ZBLL" onClose={() => setMetaCase(null)}>
+        <LsllReview item={metaCase} scramble={metaCase === currentCase ? currentScramble || '' : metaCase.setup} localize={tr} />
+      </TrainerResultDialog> : metaCase && (
         <AlgCaseMetaModal
           caseObj={metaCase}
           puzzle={puzzle}
@@ -2507,6 +2525,11 @@ export function StandardTrainer<C extends PracticeCube>({
       {recapRoundDone && !splitActive && (
         <div className="trainer-round-modal-backdrop" {...roundBackdropProps} role="dialog" aria-modal="true" data-no-timer>
           <div className="trainer-round-modal">
+            {virtual && !room ? <>
+              <h2>{tr({zh:'本轮训练完成', en:'Training round complete'})}</h2>
+              <p>{tr({zh:`已练完 ${recapQuestionsTotal} 个组合`, en:`${recapQuestionsTotal} combinations completed`})}</p>
+              {roundSolves.length > 0 && <LsllSummary solves={roundSolves} />}
+            </> : <>
             <h2>{tr({ zh: '本轮复习结束', en: 'Round complete' })}</h2>
             <p>
               {room
@@ -2514,18 +2537,21 @@ export function StandardTrainer<C extends PracticeCube>({
                     zh: `全队已刷完本轮全部 ${room.total} 个 case!点「继续下一轮」大家一起开新一轮${room.order === 'shuffle' ? '(重新洗牌)' : ''}。`,
                     en: `The team finished all ${room.total} cases this round! Hit “Next round” to start a fresh round together${room.order === 'shuffle' ? ' (reshuffled)' : ''}.`,
                   })
-                : nextRoundHref
-                ? tr({
-                    zh: `本轮 ${recapCur?.total ?? 0} 个都过了一遍!下一轮还是这批 case,换下一个 ZBLL 收尾 —— 全部走完就把两步路线遍历完了。`,
-                    en: `All ${recapCur?.total ?? 0} of this round are done! The next round keeps the same cases and swaps in the next ZBLL ending — go through them all and you have covered every two-look route.`,
-                  })
                 : tr({
                     zh: `选中的 ${recapCur?.total ?? 0} 个 case 都过了一遍!点「继续下一轮」${recapOrder === 'shuffle' ? '重新洗牌' : '按原顺序'}再走一遍。`,
                     en: `You've been through all ${recapCur?.total ?? 0} selected cases! Hit "Next round" to run them again${recapOrder === 'shuffle' ? ', reshuffled' : ' in the same order'}.`,
                   })}
             </p>
+            </>}
             {roomError && <p className="trainer-room-err">{roomError}</p>}
             <div className="trainer-round-modal-actions">
+              {virtual && !room && weak.length > 0 && !weakKeys &&
+                <button type="button" className="trainer-opts-btn is-ghost" onClick={() => practiceSubset(weak)}>
+                  {tr({zh:`重练薄弱项（${weak.length}）`, en:`Retry weak spots (${weak.length})`})}
+                </button>}
+              {weakKeys && <button type="button" className="trainer-opts-btn is-ghost" onClick={() => practiceSubset(null)}>
+                {tr({zh:'练习全部组合',en:'All combinations'})}
+              </button>}
               {!room && (
                 <button type="button" className="trainer-opts-btn is-ghost" onClick={dismissRecapRound}>
                   {tr({ zh: '先不了', en: 'Not now' })}

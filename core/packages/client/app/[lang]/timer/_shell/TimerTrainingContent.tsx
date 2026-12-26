@@ -13,8 +13,10 @@ const Library = lazy(() => import('../../alg/[puzzle]/AlgPuzzleClient'));
 const Set = lazy(() => import('../../alg/[puzzle]/[set]/AlgSetClient'));
 const Case = lazy(() => import('../../alg/[puzzle]/[set]/[subgroup]/AlgSubOrCaseClient'));
 const Simple = lazy(() => import('../../alg/[puzzle]/[set]/simple/SimpleAlgSetClient'));
-const Lsll = lazy(() => import('../../alg/lsll/page'));
-const LsllGroup = lazy(() => import('../../alg/lsll/[group]/LsllGroupClient'));
+const Lsll = lazy(async () => {
+  await import('@/lib/practice-ui');
+  return import('@cuberoot/timer-ui/practice/LsllSelection');
+});
 const LsllCase = lazy(() => import('../../alg/lsll/case/LsllCaseClient'));
 const LsllRoute = lazy(() => import('../../alg/lsll/route/LsllRouteClient'));
 const Progress = lazy(() => import('../../alg/progress/page'));
@@ -31,8 +33,8 @@ function TrainingSurface({ target }: { target: TrainingTarget }) {
     case 'alg-set': return <Set />;
     case 'alg-case': return <Case />;
     case 'alg-simple': return <Simple />;
-    case 'lsll': return <Lsll />;
-    case 'lsll-group': return <LsllGroup />;
+    case 'lsll':
+    case 'lsll-group': return <Lsll group={target.params.group} />;
     case 'lsll-case': return <LsllCase />;
     case 'lsll-route': return <LsllRoute />;
     case 'progress': return <Progress />;

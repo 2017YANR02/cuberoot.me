@@ -199,7 +199,7 @@ export const SITE_DIRECTORY_GROUPS = [
       { id: 'recognize', href: '/timer?content=pll&source=cases&method=recognition', internal: true, tier: 'medium', nameKey: 'recognizeTraining' },
       { id: 'predict', href: '/predict', internal: true, tier: 'medium', nameKey: 'predict' },
       { id: 'comp-sim', href: '/comp-sim', internal: true, tier: 'medium', nameKey: 'compSim' },
-      { id: 'lsll-training', href: '/timer?content=lsll&source=cases&view=select', internal: true, tier: 'standard', nameKey: 'lsllTraining' },
+      { id: 'lsll-training', href: '/timer?content=lsll&source=cases&view=select&train.resume=1', internal: true, tier: 'standard', nameKey: 'lsllTraining' },
       { id: 'time-attack', href: '/timer?training=%2Falg%2Ftime-attack', internal: true, tier: 'standard', nameKey: 'timeAttack' },
       { id: 'bld-training', href: '/alg/3bld', internal: true, tier: 'standard', nameKey: 'bldTraining' },
       { id: 'memo', href: '/memo/colpi', internal: true, tier: 'standard', nameKey: 'memo' },

@@ -326,7 +326,7 @@ export const EVENTS: EventInfo[] = [
   { id: 'ollcp', nameEn: 'OLLCP', nameZh: 'OLLCP', group: 'll' },
   { id: 'zzll', nameEn: 'ZZLL', nameZh: 'ZZLL', group: 'll' },
   { id: 'zbls', nameEn: 'ZBLS', nameZh: 'ZBLS', group: 'll' },
-  { id: 'cfzb', nameEn: 'CFZB', nameZh: 'CFZB', group: 'll' },
+  { id: 'cfzb', nameEn: 'LSLL', nameZh: 'LSLL', group: 'll' },
   { id: 'lse', nameEn: 'LSE', nameZh: 'LSE', group: 'll' },
   { id: 'l10p', nameEn: 'L10P', nameZh: 'L10P', group: 'll' },
 

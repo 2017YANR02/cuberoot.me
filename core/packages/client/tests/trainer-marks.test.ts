@@ -149,7 +149,7 @@ describe('scanLocalOverview', () => {
 });
 
 // 一次性重置(migration 0097 的本机那半)。跑在模块初始化里,所以每条都得换个新模块实例。
-describe('LSLL 进度一次性重置', () => {
+describe('LSLL 两步训练保留已有进度', () => {
   const g = globalThis as unknown as { window?: unknown; localStorage?: unknown };
   const install = (data: Record<string, string>) => {
     g.window = { addEventListener: () => {} };   // auth-store 在模块初始化里挂 storage 监听
@@ -167,7 +167,7 @@ describe('LSLL 进度一次性重置', () => {
   /** 重新 import 一次 = 重跑一次模块初始化。 */
   const boot = async () => { vi.resetModules(); await import('@/lib/trainer-marks'); };
 
-  it('删掉 3x3/lsll 的标记 / 记忆 / 会话,别的 set 一个不碰', async () => {
+  it('未执行旧重置的用户也能保留标记、记忆和历史成绩', async () => {
     const data = install({
       'trainer:marks:3x3/lsll': '{"A+ 1x2y":{"s":"mastered","t":1}}',
       'srs:recs:3x3/lsll': '{"A+ 1x2y":{"d":1}}',
@@ -176,10 +176,9 @@ describe('LSLL 进度一次性重置', () => {
       'srs:recs:3x3/zbls': '{"A+|1":{"d":1}}',
       'sweep:3x3/lsll': '{"sweeps":{"zbls":1}}',   // 过遍按 scope 记,路线没变 ⇒ 留着
     });
+    const before = { ...data };
     await boot();
-    expect(Object.keys(data).sort()).toEqual([
-      'srs:recs:3x3/zbls', 'sweep:3x3/lsll', 'trainer:marks:3x3/zbll', 'trainer:reset:lsll-midauf',
-    ]);
+    expect(data).toEqual(before);
   });
 
   it('旗标在 = 不再动手,用户重置之后新练的标记不会被第二次抹掉', async () => {

@@ -29,8 +29,10 @@
   height: 10px;
 }
 
-.clear-btn--standalone {
-  position: static;
+.clear-btn.clear-btn--standalone {
+  /* Keep the enlarged touch target anchored to the icon inside dialogs. */
+  position: relative;
+  inset: auto;
   width: 20px;
   height: 20px;
   transform: none;

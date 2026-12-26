@@ -1,15 +1,7 @@
-/**
- * LSLL 接进公用训练器 —— `/alg/3x3/lsll/run` 与 `/alg/3x3/zbll/run` 是同一个页面、
- * 同一套模式(训练 / 复习 / 记忆)、同一份进度标记。LSLL 这边只回答两件事:
- * 「本场有哪些 case」和「这个 case 的打乱长什么样」。
- *
- * 与库内公式集的两点不同,都由 `lib/alg-virtual-sets` 那层吸收:
- *  1. case 不在 PG,是按大类现场组合枚举的(583,284 个,建不了表也装不进一场)——
- *     所以一场只练一个范围:已收录公式的 305 个,或某个大类(可再按翻棱数细分)。
- *  2. 没有公式表,连打乱都得现算(cubing.js 两阶段解取逆,一条 ≈ 百毫秒)——
- *     case 进来时 `setup` 是空的,store 抽到哪条解哪条,解出来原地写回;
- *     顺带把解的逆当作该 case 的一条公式,记忆模式的「揭示」才有东西可揭。
- */
+// One-look case helpers are still used by the library and saved progress.
+// New practice sessions use the two-step generator in chain.ts.
+import { restoreTarget } from './chain';
+export { pairScope, resolveChain } from './chain';
 import type { AlgCase, AlgSticker } from '@cuberoot/shared/alg';
 import { compareAlgGroupLabel } from '../alg_group_order';
 import { caseKey } from '@cuberoot/shared/practice/trainer-case-key';
@@ -17,7 +9,7 @@ import {
   canonicalKey, categoryBySlug, classify, composeState, decodeKey, displayState, enumerateCategory,
   keyFromString, keyToString, rotateU, unpackState, type LsllState,
 } from './model';
-import { ZBLL_CASE_COUNT, zbllRoundKeys } from './class3';
+import { phiOfState, ZBLL_CASE_COUNT, zbllRoundKeys } from './class3';
 import { ZBLS_COVERED_KEYS } from './zbls_overlay';
 
 /**
@@ -204,6 +196,8 @@ export function lsllCaseFromStoredKey(storedKey: string): AlgCase | null {
   if (category.pureLL) return null;
 
   const c = lsllCase(key, category.letter);
+  const suffix = / @([0-9a-z]+) /.exec(name);
+  if (suffix) restoreTarget(c, phiOfState(state), keyFromString(suffix[1]) ?? -1);
   return caseKey(c) === storedKey ? c : null;
 }
 
@@ -314,9 +308,6 @@ export async function loadLsllCasesByKeys(keys: readonly string[]): Promise<AlgC
 }
 
 export const LSLL_TRAINER_NOTE = {
-  zh: '打乱与公式取自后台算好的整方 HTM 最优解;还没算到的 case 退回现算两阶段解 —— 能解开,但步数和指法都没优化。'
-    + '已收录范围按两步路线出题,ZBLS 与 ZBLL 之间那下 AUF 取让整条最短的那个',
-  en: 'Scrambles and algs come from the backfilled whole-cube HTM optimum; cases not yet computed fall back to an '
-    + 'on-the-fly two-phase solve — valid, but not move- or fingertrick-optimised. The "with algs" scope drills '
-    + 'two-look routes, with the AUF between ZBLS and ZBLL chosen to make the whole route as short as possible',
+  zh: '先用 ZBLS 完成最后一槽并翻正顶层棱，再用 ZBLL 复原。',
+  en: 'Finish the last slot and orient the top edges with ZBLS, then solve with ZBLL.',
 };

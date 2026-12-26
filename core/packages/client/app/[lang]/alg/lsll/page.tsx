@@ -118,16 +118,14 @@ export default function LsllHubPage() {
         <Link href="/alg/lsll?cls=htm" className="btn-secondary slot-entry" prefetch={false}>
           {tr({ zh: '末槽步数对比', en: 'Compare last slots' })}
         </Link>
-        {/* 训练走全站同一个训练器(与 /alg/3x3/zbll/run 同一个页面);不带范围 = 已收录公式那批。
-            按钮样式共用 alg.css 的 `.alg-train-cta` —— 站内「训练」入口只此一款,别再自造 */}
         <Link
-          href={resume ? `/alg/3x3/lsll/run?scope=${resume.scope}` : '/alg/3x3/lsll/run'}
+          href={resume ? `/alg/3x3/lsll/run?scope=${resume.scope}` : '/timer?content=lsll&source=cases&view=select'}
           className="alg-train-cta"
           prefetch={false}
         >
           {resume
             ? tr({ zh: `继续第 ${resume.round} 轮`, en: `Resume round ${resume.round}` })
-            : tr({ zh: '训练', en: 'Train' })}
+            : tr({ zh: '两步训练', en: 'Two-step practice' })}
         </Link>
       </div>
 
@@ -155,14 +153,13 @@ export default function LsllHubPage() {
               583,284 个<Link href="/math/lsll">看推导 →</Link>;这里列 579,368 个 ——
               去掉 O 类,那一类对子已经归位且朝向正确,剩下的纯粹是顶层,3,916 个局面
               正是 <Link href="/alg/3x3/1lll">1LLL</Link> 那 3,916 个。其余按槽对构型分 41 个大类,
-              大类命名沿用 ZBLS 公式集。最优解与 MCC 推荐公式由后台管道逐步回填。</>}
+              大类命名沿用 ZBLS 公式集。</>}
             en={<>Solve the last slot and last layer in one look. Ignoring pre/post AUF, there are
               583,284 cases (<Link href="/math/lsll">derivation →</Link>); 579,368 are listed here —
               the O family is left out because its pair is already solved and oriented, so nothing
               but the last layer remains: its 3,916 cases are exactly the 3,916 of{' '}
               <Link href="/alg/3x3/1lll">1LLL</Link>. The rest form 41 families by pair
-              configuration, named after the ZBLS set. Optimal and MCC-ranked algorithms are being
-              backfilled by the offline pipeline.</>}
+              configuration, named after the ZBLS set.</>}
           />
         )}
       </p>

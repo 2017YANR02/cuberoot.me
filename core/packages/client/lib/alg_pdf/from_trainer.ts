@@ -99,12 +99,18 @@ function f2lAdjustmentPicker(o: TrainerSheetOptions, random: () => number) {
 
 export async function trainerSheetFromCases(o: TrainerSheetOptions): Promise<TrainerPdfSheet> {
   const random = o.random ?? Math.random;
-  const questions = trainerQuestions(o, random);
+  const questions = trainerQuestions(o, random).slice(0, o.set === 'lsll' ? 100 : undefined);
+  const resolve = o.set === 'lsll' ? (await import('@/lib/lsll/trainer-set')).resolveChain : null;
   const nextF2LAdjustment = f2lAdjustmentPicker(o, random);
   const out: AlgPdfCase[] = [];
 
   for (let i = 0; i < questions.length; i += 1) {
-    const c = questions[i];
+    let c = questions[i];
+    if (resolve && !c.setup) {
+      const result = await resolve(c);
+      if (!result?.setup) throw Error('LSLL scramble unavailable');
+      c = { ...c, setup: result.setup, algs: [[{ alg: result.alg }]] };
+    }
     const adjustment = c.sticker.kind === 'f2l' ? nextF2LAdjustment() : undefined;
     const initial = generateScramble(c, o.puzzle, o.scrambleKind, {
       ...o.scrambleOpts,
@@ -114,6 +120,7 @@ export async function trainerSheetFromCases(o: TrainerSheetOptions): Promise<Tra
       ? await cstimerStyleScramble(initial) ?? initial
       : initial;
     const shown = o.pureScramble ? purifyScramble(o.puzzle, raw) : raw;
+    if (!shown.trim()) throw Error('Empty scramble');
     const firstAlg = c.algs.flat()[0]?.alg ?? c.standard ?? '';
 
     out.push({

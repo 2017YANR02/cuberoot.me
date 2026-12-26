@@ -15,6 +15,7 @@ import { sessionFetch } from '@/lib/session-fetch';
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from '@/components/AppLink';
+import { pairName, pairHref, targetOf } from '@cuberoot/timer-ui/practice/lsll/chain';
 import { CircleHelp, Flame, Loader2 } from '@app-foundation/icons/lucide';
 import { Tooltip } from '@/components/Tooltip';
 import { ALG_CATALOG, ALG_PUZZLES, type AlgPuzzle, type AlgCase } from '@cuberoot/shared/alg';
@@ -420,11 +421,12 @@ function WeakCards({ recs }: { recs: Record<string, SrsRecs> }) {
           {top.map(w => {
             const cs = byPs[w.ps] ?? [];
             const c = cs.find(x => caseKey(x) === w.key);
-            const label = c ? primaryCaseName(w.puzzle, w.set, c) : w.key.split('|').pop() ?? w.key;
+            const pair = targetOf(c);
+            const label = w.set === 'lsll' ? pairName(pair) ?? 'ZBLS → ZBLL' : c ? primaryCaseName(w.puzzle, w.set, c) : w.key.split('|').pop() ?? w.key;
             return (
               <Link
                 key={`${w.ps}|${w.key}`}
-                href={`/alg/${w.puzzle}/${w.set}/run?mode=memo`}
+                href={pair ? pairHref(pair, true) : `/alg/${w.puzzle}/${w.set}/run?mode=memo`}
                 className="alg-prog-weak"
                 prefetch={false}
                 title={tr({

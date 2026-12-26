@@ -4818,6 +4818,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const openPractice = (entry: TimerPracticeContent, method: 'train' | 'memo' | 'recognize', select = false) => {
     if (!sourceControlsEnabled) return;
+    if (entry.set === 'lsll' && (select || method === 'memo')) {
+      openToolsRoute('/timer?content=lsll&source=cases&view=select' + (method === 'memo' ? '&method=recall' : ''));
+      return;
+    }
     const path = method === 'recognize' ? entry.recognizePath
       : select ? entry.selectPath ?? entry.runPath : entry.runPath ?? entry.path;
     if (!path) return;
@@ -4839,6 +4843,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }
     if (activeMethod === 'recognize' && entry.recognizePath) { openPractice(entry, 'recognize'); return; }
     if (activeMethod === 'memo' && entry.runPath) { openPractice(entry, 'memo'); return; }
+    if (entry.set === 'lsll') { openToolsRoute('/timer?content=lsll&source=random'); return; }
     if (entry.randomPairPath) { openToolsRoute(entry.randomPairPath); return; }
     if (!entry.timer) { openPractice(entry, 'train', !!entry.selectPath); return; }
     invalidateCurrentScramble();
@@ -6227,8 +6232,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                     source={<TimerScrambleSourceSelect nativeMenu={host.nativeTimerEventMenu}
                         showArrow={false}
                         language={language}
-                        trainingItems={practiceContent?.selectPath ? [{ value: 'cases', label: language === 'zh' ? '选定情况' : 'Selected cases' }] : []}
-                        onTrainingChange={() => { if (practiceContent) openPractice(practiceContent, 'train', true); }}
+                        trainingItems={practiceContent?.selectPath ? [{ value: 'cases', label: language === 'zh' ? '选定情况' : 'Selected cases' },
+                          ...(practiceContent.set === 'lsll' ? [{ value: 'rounds', label: language === 'zh' ? '分轮训练' : 'Rounds' }] : [])] : []}
+                        onTrainingChange={source => {
+                          if (source === 'rounds') openToolsRoute('/timer?content=lsll&source=cases&view=select&round=1');
+                          else if (practiceContent) openPractice(practiceContent, 'train', true);
+                        }}
                         className="shell-scramble-source-select"
                         disabled={!sourceControlsEnabled}
                         labels={{

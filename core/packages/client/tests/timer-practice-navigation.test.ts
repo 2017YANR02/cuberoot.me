@@ -127,7 +127,9 @@ describe('timer practice content navigation', () => {
   it('matches virtual LSLL and SQ1 supporting deep links without adding duplicate tools', () => {
     const entries = timerPracticeContents('333');
     const lsll = entries.find(entry => entry.set === 'lsll');
-    expect(lsll).toMatchObject({ id: '/alg/3x3/lsll/run', selectPath: '/alg/lsll', runPath: '/alg/3x3/lsll/run' });
+    expect(entries.filter(e => e.timer?.event === 'cfzb' || e.set === 'lsll')).toEqual([lsll]);
+    expect(selectedTimerPracticeContent(entries, 'cfzb', null, null)).toBe(lsll);
+    expect(lsll).toMatchObject({ timer: { event: 'cfzb' }, id: '/alg/3x3/lsll/run', selectPath: '/alg/lsll', runPath: '/alg/3x3/lsll/run' });
     for (const path of ['/alg/lsll', '/alg/lsll/ap', '/alg/lsll/case?k=123', '/alg/lsll/route?round=2', '/alg/3x3/lsll/run']) {
       expect(selectedTimerPracticeContent(entries, '333', null, resolveTrainingTarget(path)), path).toBe(lsll);
     }

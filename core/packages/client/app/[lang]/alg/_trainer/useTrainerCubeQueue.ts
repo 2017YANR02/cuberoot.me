@@ -59,7 +59,10 @@ export function useTrainerCubeQueue(pool: Pool, options: {
         store().startTimer(performance.timeOrigin + timestamp);
         return store().timerState === TimerState.RUNNING;
       },
-      recordMove() {},
+      recordMove(event) {
+        const st = store();
+        if (st.set?.startsWith('lsll:')) st.recordChainTurn(event.move, performance.timeOrigin + event.timestamp, latest.current.orientation);
+      },
       // Trainer completion uses the case's own step, including mixed sets.
       stopFromCube: () => false,
     },

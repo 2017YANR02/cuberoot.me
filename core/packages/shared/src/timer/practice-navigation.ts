@@ -39,6 +39,7 @@ const FORMULA_DIRECTORY = TRAINING_DIRECTORY.filter(group => group.id.startsWith
 /** Only naming differences between the existing timer and formula registries. */
 function formulaSetForTimer(event: EventId, type222?: Scramble222Type): string {
   if (event === 'll') return '1lll';
+  if (event === 'cfzb') return 'lsll';
   if (type222 === 'tcllp') return 'tcll-plus';
   if (type222 === 'tclln') return 'tcll-minus';
   return type222 ?? event;

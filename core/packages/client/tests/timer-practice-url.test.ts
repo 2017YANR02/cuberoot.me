@@ -23,6 +23,23 @@ describe('public practice URL contract', () => {
     expect(decode('content=zbll&source=cases').get('train.mode')).toBe('recap');
   });
 
+  it('keeps CFZB session identity and separates LSLL round, pair and library URLs', () => {
+    expect(canonical('content=cfzb&source=random').toString()).toBe('content=lsll&source=random');
+    for (const url of ['content=lsll&source=random', 'content=cfzb', 'event=cfzb']) {
+      const random = decode(url);
+      expect(random.get('training')).toBe('/alg/3x3/lsll/run');
+      expect(random.get('train.scope')).toBe('random');
+      expect(random.get('train.mode')).toBe('train');
+      expect(encode(random).toString()).toBe('content=lsll&source=random');
+    }
+    for (const path of ['/alg/lsll', '/alg/3x3/lsll/run']) {
+      const roundtrip = decode(canonical('training=' + path + '&train.scope=pair-01-all-1&train.mode=memo'));
+      expect(roundtrip.get('training')).toBe(path);
+      expect(roundtrip.get('train.scope')).toBe('pair-01-all-1');
+      expect(roundtrip.get('train.mode')).toBe('memo');
+    }
+  });
+
   it.each([
     ['training=/alg/3x3/lsll/run', 'content=lsll&source=cases', null],
     ['training=/alg/3x3/lsll/run&train.scope=zbls', 'content=lsll&source=cases&round=1', 'zbls'],

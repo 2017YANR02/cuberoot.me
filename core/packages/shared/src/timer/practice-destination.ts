@@ -32,7 +32,7 @@ export function practiceDestination(url: URL): PracticeDestination | null {
     for (const [key, value] of url.searchParams) params.append(key.startsWith('training') ? key : 'train.' + key, value);
   }
   const { kind } = target;
-  const exercise = isRetiredAlgTrainer(target.path) || kind === 'recognize' || kind === 'predict'
+  const exercise = (hosted && (kind === 'lsll' || kind === 'lsll-group')) || isRetiredAlgTrainer(target.path) || kind === 'recognize' || kind === 'predict'
     || kind === 'color-positions' || kind === 'color-relations' || kind === 'legacy'
     || (kind === 'notation' && params.get('train.train') === 'true')
     || kind === 'progress' || kind === 'progress-cases';

@@ -27,6 +27,14 @@ const storeKey = (p: string, s: string) => `sweep:${p}/${s}`;
 /** 落地格式 = SetSweep + 服务器记的最后折叠时刻。 */
 interface Stored extends SetSweep { foldedAt: number }
 
+function countsFor(set: string, raw: SetSweep['counts'] = {}) {
+  if (set !== 'lsll' || (!raw[''] && !raw['zbls-r1'])) return raw;
+  const counts: SetSweep['counts'] = { ...raw, zbls: Math.max(raw[''] || 0, raw['zbls-r1'] || 0, raw.zbls || 0) };
+  delete counts[''];
+  delete counts['zbls-r1'];
+  return counts;
+}
+
 const loadLocal = (p: string, s: string): Stored => {
   if (typeof window === 'undefined') return { ...emptySweep(), foldedAt: 0 };
   try {
@@ -34,7 +42,7 @@ const loadLocal = (p: string, s: string): Stored => {
     if (raw) {
       const v = JSON.parse(raw) as Partial<Stored>;
       return {
-        counts: v.counts ?? {},
+        counts: countsFor(s, v.counts),
         cursor: v.cursor ?? null,
         t: v.t ?? 0,
         foldedAt: v.foldedAt ?? 0,
@@ -89,7 +97,7 @@ async function flushPut(): Promise<void> {
     }));
     if (session !== getSessionToken()) return;
     // 服务端回的是合并后的权威值(别的设备可能刚推过)—— 直接采纳
-    adopt(p, s, { counts: wire.sweeps ?? {}, cursor: wire.cursor ?? null, t: wire.t ?? cur.t }, wire.foldedAt ?? cur.foldedAt);
+    adopt(p, s, { counts: countsFor(s, wire.sweeps), cursor: wire.cursor ?? null, t: wire.t ?? cur.t }, wire.foldedAt ?? cur.foldedAt);
   } catch (e) {
     console.warn('[alg-sweep] sync failed, will retry on next change', e);
   }
@@ -160,7 +168,7 @@ export const useAlgSweep = create<AlgSweepState>((set, get) => ({
       if (!wire || token !== loadToken) return;
       const st = get();
       if (st.puzzle !== puzzle || st.set !== setSlug) return;
-      const cloud: SetSweep = { counts: wire.sweeps ?? {}, cursor: wire.cursor ?? null, t: wire.t ?? 0 };
+      const cloud: SetSweep = { counts: countsFor(setSlug, wire.sweeps), cursor: wire.cursor ?? null, t: wire.t ?? 0 };
       const { merged, dirty } = mergeSweep(st.sweep, cloud);
       const foldedAt = Math.max(st.foldedAt, wire.foldedAt ?? 0);
       adopt(puzzle, setSlug, merged, foldedAt);
@@ -227,7 +235,7 @@ export async function readSweep(puzzle: string, setSlug: string): Promise<SetSwe
   const localSweep: SetSweep = { counts: local.counts, cursor: local.cursor, t: local.t };
   const wire = await cloudGet(puzzle, setSlug);
   if (!wire) return localSweep;
-  const { merged } = mergeSweep(localSweep, { counts: wire.sweeps ?? {}, cursor: wire.cursor ?? null, t: wire.t ?? 0 });
+  const { merged } = mergeSweep(localSweep, { counts: countsFor(setSlug, wire.sweeps), cursor: wire.cursor ?? null, t: wire.t ?? 0 });
   persistLocal(puzzle, setSlug, { ...merged, foldedAt: Math.max(local.foldedAt, wire.foldedAt ?? 0) });
   return merged;
 }

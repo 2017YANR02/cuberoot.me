@@ -342,6 +342,7 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
       if (timingRef.current && (st.timerState === TimerState.NOT_RUNNING || st.timerState === TimerState.STOPPING)) {
         startTimer(lastMoveEpochRef.current);
       }
+      if (sessionSet?.startsWith('lsll:')) st.recordChainTurn(move, lastMoveEpochRef.current, orientation);
       // Judge only the selected grip, never another cross face accepted by generic BLE detection.
       if (trainerStepComplete(judgeStep, facelets, orientation)) finishAttempt();
     },

@@ -57,6 +57,7 @@ interface HookHarnessProps {
   effects: HookEffects;
   ignoreButtons?: boolean;
   onLongPress?: () => void;
+  longPressOnlyOnPreferred?: boolean;
   preferLongPress?: (target: EventTarget | null) => boolean;
 }
 
@@ -66,6 +67,7 @@ function HookHarness({
   effects,
   ignoreButtons = false,
   onLongPress,
+  longPressOnlyOnPreferred,
   preferLongPress,
 }: HookHarnessProps): ReactElement {
   const surfaceRef = useRef<HTMLDivElement | null>(null);
@@ -77,6 +79,7 @@ function HookHarness({
     fireAction: effects.fire,
     onArmCancel: effects.cancel,
     onLongPress,
+    longPressOnlyOnPreferred,
     preferLongPress,
     onPressCancel: effects.pressCancel,
     onPressDown: effects.down,
@@ -259,6 +262,25 @@ describe('shared useGestureWheel pointer lifecycle', () => {
       dispatch(surface, 'pointerup', { ...down, time: 200 });
       expect(effects.up).toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
+  });
+
+  it('keeps long timing holds separate from marking a scramble', () => {
+    const hold = vi.fn();
+    render({
+      onLongPress: hold, longPressOnlyOnPreferred: true,
+      preferLongPress: target => target instanceof Element && !!target.closest('.scramble-strip'),
+    });
+    const surface = host.querySelector('.fixture-surface')!;
+    const down = { pointerType: 'touch' as const, time: 100, x: 100, y: 100 };
+    dispatch(surface, 'pointerdown', down);
+    dispatch(surface, 'pointerup', { ...down, time: 900 });
+    expect(hold).not.toHaveBeenCalled();
+    expect(effects.up).toHaveBeenCalledTimes(1);
+    const text = host.querySelector('.scramble-moves')!;
+    dispatch(text, 'pointerdown', down);
+    dispatch(surface, 'pointerup', { ...down, time: 900 });
+    expect(hold).toHaveBeenCalledExactlyOnceWith(text);
+    expect(effects.up).toHaveBeenCalledTimes(1);
   });
 
   it('consumes a stationary long press and cancels it on movement or unmount', () => {

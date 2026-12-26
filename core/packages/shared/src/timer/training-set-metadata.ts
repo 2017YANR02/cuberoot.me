@@ -31,5 +31,6 @@ export const VIRTUAL_ALG_SET_PARAMS: ReadonlyArray<{ puzzle: string; set: string
 /** Virtual scopes own separate persisted sessions; normal sets share their set session. */
 export function virtualTrainingSessionId(puzzle: string, set: string, scope: string | null, drill: boolean): string {
   if (!VIRTUAL_ALG_SET_METADATA.some(meta => meta.puzzle === puzzle && meta.slug === set)) return set;
+  if (!scope || scope === 'zbls-r1') scope = 'zbls';
   return drill ? `${set}:drill` : scope ? `${set}:${scope}` : set;
 }

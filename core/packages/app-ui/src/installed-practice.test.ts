@@ -21,14 +21,18 @@ describe('Installed practice navigation', () => {
       const entries = timerPracticeContents(event);
       const entry = selectedTimerPracticeContent(entries, event, null, target);
       expect(entry, item.path).toBeDefined();
-      if (['alg-run', 'alg-select', 'recognize', 'lsll'].includes(target.kind)) {
+      if (target.kind === 'lsll') {
+        expect(route(item.path)).toBeNull();
+        expect(route('/timer?content=lsll&source=cases&view=select')?.mode).toBe('local');
+      } else if (['alg-run', 'alg-select', 'recognize'].includes(target.kind)) {
         expect(route(item.path)?.mode, item.path).toBe('local');
       }
     }
     for (const event of TIMER_EVENT_PICKER_ITEMS) for (const entry of timerPracticeContents(event.id)) {
       for (const path of [entry.selectPath, entry.runPath, entry.recognizePath]) {
         if (!path) continue;
-        expect(route(path)?.mode, path).toBe('local');
+        if (path === '/alg/lsll') expect(route(path)).toBeNull();
+        else expect(route(path)?.mode, path).toBe('local');
         const encoded = encodeTimerPracticeSearch(new URLSearchParams({ training: path, 'train.mode': 'memo' }));
         const dest = route('/zh/timer?' + encoded);
         expect(dest?.mode, path).toBe('local');
@@ -38,6 +42,18 @@ describe('Installed practice navigation', () => {
         }
       }
     }
+  });
+  it('keeps one-look browsing separate from the shared LSLL trainer', () => {
+    expect(route('/alg/lsll/ap')).toBeNull();
+    for (const content of ['cfzb','lsll']) {
+      const random = route('/timer?content=' + content + '&source=random');
+      expect(random?.mode).toBe('local');
+      expect(random?.params.get('train.scope')).toBe('random');
+      expect(random?.target?.kind).toBe('alg-run');
+    }
+    const selected = route('/timer?content=lsll&source=cases&method=recall&train.pair=pair-1-all-1');
+    expect(selected?.mode).toBe('local');
+    expect(selected?.params.get('train.scope')).toBe('pair-1-all-1');
   });
   it('opens random single-pair F2L in the local trainer and preserves its pool on reload', () => {
     const pair = timerPracticeContents('333').find(entry => entry.set === 'f2l')!;
@@ -81,7 +97,7 @@ describe('Installed practice navigation', () => {
     const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
 
     expect(practice).toContain("const randomPair = query.get('randomPair') === '1';");
-    expect(practice).toContain("if (!picking && !randomPair && mode === 'train' && select) route(select, mode);");
+    expect(practice).toContain("if (!picking && !randomLsll && !randomPair && mode === 'train' && select) route(select, mode);");
     expect(practice).toContain('props.choose(next, mode)');
     expect(practice).toContain('useTimerDeviceInput={useInstalledTimerDeviceInput}');
     expect(practice).not.toContain('active: false');

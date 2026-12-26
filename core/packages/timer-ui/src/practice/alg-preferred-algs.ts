@@ -131,7 +131,7 @@ async function saveCloud(puzzle: string, setSlug: string, snapshot: PreferredAlg
 
 interface PreferredAlgState {
   snapshots: Record<string, PreferredAlgSnapshot>;
-  load: (puzzle: AlgPuzzle, setSlug: string) => void;
+  load: (puzzle: AlgPuzzle, setSlug: string) => void | Promise<void>;
   setPreferred: (puzzle: AlgPuzzle, setSlug: string, slot: string, ref: string | null) => void;
 }
 
@@ -147,7 +147,7 @@ export const usePreferredAlgs = create<PreferredAlgState>((set, get) => ({
     const local = readLocal(puzzle, setSlug);
     if (local) set(state => ({ snapshots: { ...state.snapshots, [key]: local } }));
     if (!getSessionToken()) return;
-    void (async () => {
+    return (async () => {
       const cloud = await fetchCloud(puzzle, setSlug);
       if (loadTokens.get(key) !== token) return;
       const current = get().snapshots[key] ?? local;

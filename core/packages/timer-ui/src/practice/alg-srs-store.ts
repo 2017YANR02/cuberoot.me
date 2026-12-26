@@ -393,6 +393,24 @@ function writeRec(
   queueUpload(puzzle, slug, [{ k: raw, ...rec, ...uploadSuffix }]);
 }
 
+// One LSLL card counts once in the daily total, with independent component schedules.
+export function gradeChainStep(step: { set: string; key: string }, grade: SrsGrade) {
+  const { set, key } = step;
+  const records = loadLocalRecs('3x3', set);
+  const previous = records[key];
+  const rec = scheduleNext(previous, grade, Date.now(), Math.random() * 2 - 1);
+  persistLocalRecs('3x3', set, { ...records, [key]: rec });
+  queueUpload('3x3', set, [{ k: key, ...rec }]);
+  return () => {
+    const latest = loadLocalRecs('3x3', set);
+    if (latest[key]?.t !== rec.t) return;
+    if (previous) latest[key] = previous;
+    else delete latest[key];
+    persistLocalRecs('3x3', set, latest);
+    queueUpload('3x3', set, [{ k: key, ...(previous ?? blankRec()), force: true }]);
+  };
+}
+
 // ── 记忆进展 → 学习标记的自动升降 ───────────────────────────────────
 
 /**

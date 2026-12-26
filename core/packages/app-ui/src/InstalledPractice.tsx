@@ -25,8 +25,7 @@ import RecognizeTrainer from '@cuberoot/timer-ui/practice/RecognizeTrainer';
 import { TrainerToolbar } from '@cuberoot/timer-ui/practice/TrainerStage';
 import { TimerState, useTrainerStore, trainerPool } from '@cuberoot/timer-ui/practice/trainer-store';
 import { configurePracticeText, tr } from '@cuberoot/timer-ui/practice/messages';
-import { LISTED_CATEGORIES, classify, unpackState, keyFromString } from '@cuberoot/timer-ui/practice/lsll/model';
-import { LSLL_ROUNDS, loadLsllCases, lsllCaseKeyString, lsllRoundScope, lsllScopeParam, parseLsllScope } from '@cuberoot/timer-ui/practice/lsll/trainer-set';
+import LsllSelection from '@cuberoot/timer-ui/practice/LsllSelection';
 import { assetUrl, bindPractice, installPracticeLoader } from './practice-data';
 import { mobileApiUrl } from './data/api-url';
 import { solveMobileSmartCubeFixup } from './smart-cube/fixup';
@@ -213,6 +212,7 @@ function useInstalledCube(opts: UseTrainerCubeOpts) {
         sync(next, [...moves, move], true);
         return;
       }
+      store.recordChainTurn(move, at, orientation);
       if (!trainerStepComplete(stopStep ?? 'solved', next, orientation)) {
         sync(next, [...moves, move], true);
         return;
@@ -278,34 +278,6 @@ function CaseDetails({ caseObj, puzzle, set, href, onClose }: CaseDetailsProps) 
   return null;
 }
 
-function LsllScope() {
-  const [scope, change] = useQueryState('scope');
-  const { category, eoBad, round } = parseLsllScope(scope);
-  const [counts, setCounts] = useState<number[]>([]);
-  useEffect(() => {
-    if (!category) return;
-    let active = true;
-    void loadLsllCases(category).then(cases => {
-      if (active) setCounts([...new Set(cases.map(c => classify(unpackState(keyFromString(lsllCaseKeyString(c))!)).eoBad))].sort());
-    });
-    return () => { active = false; };
-  }, [category]);
-  return <div className="practice-scope">
-    <select aria-label="LSLL" value={category ?? 'zbls'} onChange={e => void change(e.target.value)}>
-      <option value="zbls">ZBLS + ZBLL</option>
-      {LISTED_CATEGORIES.map(c => <option key={c.slug} value={c.slug}>{c.letter}</option>)}
-    </select>
-    {category ? <select aria-label={tr({ zh: '翻棱数', en: 'Flipped edges' })} value={eoBad ?? -1}
-      onChange={e => void change(lsllScopeParam(category, Number(e.target.value)))}>
-      <option value={-1}>{tr({ zh: '全部', en: 'All' })}</option>
-      {counts.map(n => <option key={n} value={n}>EO {n}</option>)}
-    </select> : <select aria-label={tr({ zh: '轮次', en: 'Round' })} value={round}
-      onChange={e => void change(lsllRoundScope(Number(e.target.value)))}>
-      {Array.from({ length: LSLL_ROUNDS }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
-    </select>}
-  </div>;
-}
-
 export default function InstalledPractice(props: Props) {
   const { owner, token, language } = props;
   const [ready, setReady] = useState(false);
@@ -331,7 +303,6 @@ function ScreenContent(props: Props) {
   const [query, setQuery] = useState(() => {
     const search = new URLSearchParams();
     for (const [key, value] of destination.params) if (key.startsWith('train.')) search.append(key.slice(6), value);
-    if (lsll) search.set('scope', target.params.group ? lsllScopeParam(target.params.group, Number(search.get('eo') ?? -1)) : search.get('scope') || 'zbls');
     if (!search.has('mode')) search.set('mode', 'recap');
     if (!search.has('workspace') && !search.has('multi') && !search.has('split')) search.set('workspace', 'timed');
     return search;
@@ -346,13 +317,19 @@ function ScreenContent(props: Props) {
     const url = new URL(path, 'https://cuberoot.me');
     for (const key of ['scope', 'sets', 'cases', 'draw']) if (query.has(key)) url.searchParams.set(key, query.get(key)!);
     url.searchParams.set('mode', method === 'memo' ? 'memo' : 'recap');
-    tools(url.href);
+    if (entry?.set === 'lsll' && path === entry.selectPath) {
+      const params = new URLSearchParams({ training: path });
+      for (const [key, value] of url.searchParams) params.set('train.' + key, value);
+      tools('/timer?' + encodeTimerPracticeSearch(params));
+    } else tools(url.href);
   };
   const select = entry?.selectPath;
+  const randomLsll = entry?.set === 'lsll' && query.get('scope') === 'random';
+  const rounds = query.get('drill') !== '1' && (query.get('scope')?.startsWith('zbls') ?? !picking);
   const randomPair = query.get('randomPair') === '1';
   function goBack() {
     if (locked) return;
-    if (!picking && !randomPair && mode === 'train' && select) route(select, mode);
+    if (!picking && !randomLsll && !randomPair && mode === 'train' && select) route(select, mode);
     else props.exit();
   }
   useLayoutEffect(() => {
@@ -379,10 +356,27 @@ function ScreenContent(props: Props) {
           {entry?.runPath && <TimerPracticeMethodPicker language={language} nativeMenu={nativeMenu} disabled={locked}
             value={mode} recall recognize={!!entry.recognizePath} onChange={next => {
               if (next === mode) return;
-              if (next === 'recognize' && entry.recognizePath) tools(entry.recognizePath);
+              if (randomLsll && next === 'memo') return tools('/timer?content=lsll&source=cases&view=select&method=recall');
+              if (lsll) {
+                const q = new URLSearchParams(query);
+                if (mode === 'train') q.set('draw', q.get('mode') || 'recap');
+                q.set('mode', next === 'memo' ? 'memo' : q.get('draw') || 'recap');
+                setQuery(q);
+              } else if (next === 'recognize' && entry.recognizePath) tools(entry.recognizePath);
               else if (entry.runPath) route(entry.runPath, next);
             }} />}
-          {mode === 'train' && entry?.randomPairPath && select ? <CompactSelect
+          {entry?.set === 'lsll' ? <CompactSelect align="center" variant="plain" dataNoTimer disabled={locked}
+            ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)} label={randomLsll ? tr({zh:'随机',en:'Random'}) : rounds ? tr({zh:'分轮',en:'Rounds'}) : tr({zh:'选定',en:'Selected'})}
+            value={randomLsll ? 'random' : rounds ? 'rounds' : 'cases'}
+            items={[{value:'random',label:tr({zh:'随机训练',en:'Random practice'})},
+              {value:'cases',label:tr({zh:'选定情况',en:'Selected cases'})},{value:'rounds',label:tr({zh:'分轮训练',en:'Rounds'})}]}
+            onChange={source => {
+              if (source === 'random') return tools('/timer?content=lsll&source=random');
+              const q = new URLSearchParams({training:'/alg/lsll', 'train.mode':mode === 'memo' ? 'memo' : 'recap'});
+              if (source === 'rounds') q.set('train.scope',rounds && query.get('scope') || 'zbls');
+              else if (!rounds && !randomLsll && query.has('scope')) q.set('train.scope',query.get('scope')!);
+              tools('/timer?' + encodeTimerPracticeSearch(q));
+            }} /> : mode === 'train' && entry?.randomPairPath && select ? <CompactSelect
             align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked}
             ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)}
             label={query.get('randomPair') === '1' ? tr({ zh: '随机', en: 'Random' }) : tr({ zh: '选定', en: 'Selected' })}
@@ -395,7 +389,7 @@ function ScreenContent(props: Props) {
         </TrainerToolbar>
         <div className="timer-training-workspace__content">
           {recognize ? <RecognizeTrainer algSetId={target.params.algSetId} guideHref={target.params.algSetId === 'sq1-shape' ? '/sq1/cs/name' : undefined} />
-            : picking ? <>{lsll && <LsllScope />}<TrainerSetClient /></>
+            : lsll ? <LsllSelection installed group={target.params.group} /> : picking ? <TrainerSetClient />
             : <StandardTrainer active={active && !blocked} getSettings={() => props.settings} updateSettings={props.updateSettings}
               inviteHref={'https://cuberoot.me/timer?' + encodeTimerPracticeSearch(invite)}
               useTrainerCube={useInstalledCube} useTimerDeviceInput={useInstalledTimerDeviceInput}

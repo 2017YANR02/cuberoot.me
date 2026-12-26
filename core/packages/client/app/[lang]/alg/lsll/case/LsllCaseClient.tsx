@@ -42,6 +42,11 @@ type OptimalState =
   | { kind: 'loading' } | { kind: 'pending' } | { kind: 'error' } | { kind: 'ok'; data: OptimalOk };
 
 export default function LsllCaseClient() {
+  const [fromPage] = useQueryState('page', parseAsString.withDefault(''));
+  const [fromEO] = useQueryState('eo', parseAsString.withDefault(''));
+  const back = new URLSearchParams();
+  if (/^[1-9]\d*$/.test(fromPage)) back.set('page', fromPage);
+  if (/^[0-4]$/.test(fromEO)) back.set('eo', fromEO);
   const [kRaw] = useQueryState('k', parseAsString.withDefault(''));
 
   const decoded = useMemo(() => {
@@ -140,7 +145,7 @@ export default function LsllCaseClient() {
     <div className="alg-root">
       <div className="alg-cat-header">
 
-        <PageHeading backHref={`/alg/lsll/${info.category.slug}`} titleClassName="alg-cat-title"><span>{info.category.letter} <span className="alg-cat-count">#{ks}</span></span></PageHeading>
+        <PageHeading backHref={`/alg/lsll/${info.category.slug}${back.size ? '?' + back : ''}`} titleClassName="alg-cat-title"><span>{info.category.letter} <span className="alg-cat-count">#{ks}</span></span></PageHeading>
       </div>
 
       <div className="lsll-case-head">

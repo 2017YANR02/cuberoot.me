@@ -6,6 +6,8 @@
  *  3. 每条 ref 结构完整(name / subgroup / slug / algCount)。
  */
 import { describe, expect, it } from 'vitest';
+import { buildCaseSlugMap } from '@/lib/alg_case_link';
+import type { AlgCase } from '@cuberoot/shared/alg';
 import overlay from '@cuberoot/timer-ui/practice/lsll/zbls_algs.json';
 import { keyFromString, keyToString, decodeKey, canonicalKey } from '@/lib/lsll/model';
 
@@ -26,6 +28,15 @@ describe('lsll zbls overlay', () => {
       // 生成脚本存的就是 canonicalKey 的 base36 —— 再 canonical 一次必回到自身。
       expect(keyToString(canonicalKey(st!)), k).toBe(k);
     }
+  });
+
+  it('uses the library slug rules for every training link, including negative subgroups', () => {
+    // Canonical key order differs from library order. Preserve the order of duplicate suffixes.
+    const refs = entries.flatMap(([, list]) => list).sort((a,b) => a.slug.localeCompare(b.slug));
+    const cases: AlgCase[] = refs.map((ref, id) => ({ ...ref, id, setup: '', algs: [[]],
+      sticker: { kind: 'raw', tag: 'zbls', attrs: {} } }));
+    const index = buildCaseSlugMap(cases, 'zbls');
+    for (const c of cases) expect(index.bySlug.get(refs[c.id!].slug)).toBe(c);
   });
 
   it('every ref is well-formed', () => {

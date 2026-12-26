@@ -19,7 +19,7 @@ import {
 import { X } from 'lucide-react';
 import { pllCommentName } from '@cuberoot/shared/recon/alg-case-display';
 import {
-  useCallback,
+  lazy, Suspense, useCallback,
   useEffect,
   useId,
   useRef,
@@ -151,6 +151,8 @@ function SplitTable({
   );
 }
 
+const LsllReview = lazy(() => import('./practice/LsllReview'));
+
 export function TimerSolveDetailModal({
   autoFocusComment = false,
   closeRequested = false,
@@ -173,6 +175,9 @@ export function TimerSolveDetailModal({
   solve,
 }: TimerSolveDetailModalProps) {
   const full = report !== undefined;
+  const lsll = solve.event === 'cfzb' && <Suspense fallback={null}>
+    <LsllReview solo localize={localize} scramble={solve.scramble} ms={solve.timeMs} attempt={{ moves: solve.moves }} />
+  </Suspense>;
   const replayWindow = full && readOnlyReport;
   const hasEnteredCallback = onEntered !== undefined;
   const [closing, setClosing] = useState(false);
@@ -515,6 +520,7 @@ export function TimerSolveDetailModal({
             <div className="timer-solve-detail-full-body">
               <div className="timer-solve-detail-inner">
                 {report}
+                {lsll}
                 {splitSections}
                 {!replayWindow && <>
                   {comment}
@@ -551,6 +557,7 @@ export function TimerSolveDetailModal({
               </div>
               <div className="timer-solve-detail-scramble">{solve.scramble}</div>
             </section>}
+            {lsll}
             {preview && <section className="timer-solve-detail-preview">{preview}</section>}
             {reconstructionMetrics && (
               <TimerReconstructMetrics localize={localize} metrics={reconstructionMetrics} />

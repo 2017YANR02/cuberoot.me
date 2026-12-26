@@ -57,6 +57,7 @@ export function puzzleHasSmartCube(puzzle: AlgPuzzle | null | undefined): boolea
  */
 export function algSetStep(puzzle: AlgPuzzle | null | undefined, setSlug: string | null | undefined): CubeStep | null {
   if (!puzzleHasSmartCube(puzzle) || !setSlug) return null;
+  if (setSlug === 'lsll' || setSlug.startsWith('lsll:')) return 'solved';
   return ALG_SET_TRAINING_STEPS[setSlug] ?? null;
 }
 

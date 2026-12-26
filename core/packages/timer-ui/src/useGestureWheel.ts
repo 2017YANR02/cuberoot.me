@@ -62,6 +62,8 @@ export interface UseGestureWheelOptions {
   onLongPress?: (target: EventTarget | null) => void;
   /** Reserve these targets for tap/hold instead of radial swipe actions. */
   preferLongPress?: (target: EventTarget | null) => boolean;
+  /** Restrict long presses to preferLongPress targets, leaving the rest free for timing. */
+  longPressOnlyOnPreferred?: boolean;
   /** Skip presses originating from interactive or otherwise exempt children. */
   ignoreTarget?: (target: EventTarget | null) => boolean;
 }
@@ -161,7 +163,7 @@ export function useGestureWheel(options: UseGestureWheelOptions): {
         gestureEnabled = [];
       }
       current.onPressDown();
-      if ((canGesture || holdOnly) && current.onLongPress) {
+      if ((holdOnly || (canGesture && !current.longPressOnlyOnPreferred)) && current.onLongPress) {
         finishLongPress = () => {
           clearLongPress();
           pressActive = false;

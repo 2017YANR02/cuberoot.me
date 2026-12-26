@@ -24,6 +24,20 @@ import {
 import { caseKey, findCaseByKey } from '@cuberoot/shared/practice/trainer-case-key';
 import { primaryCaseName } from '@cuberoot/shared/recon/alg-case-display';
 import { tr } from './messages';
+import { pairName, targetOf } from './lsll/chain';
+
+export function LsllSummary({ solves }: { solves: TrainerSolve[] }) {
+  const { precision } = useSettings();
+  const times = solves.filter(s => s.penalty !== 'DNF').map(s => s.ms + (s.penalty === '+2' ? 2000 : 0));
+  const best = times.reduce((a,b) => Math.min(a,b), Infinity);
+  const mean = times.reduce((a,b) => a+b, 0) / times.length;
+  const time = (ms: number) => Number.isFinite(ms) ? formatSolveTime({ ms }, precision) : '–';
+  return <div className="lsll-summary">
+    <span>{tr({zh:'计时次数', en:'Attempts'})}<strong>{solves.length}</strong></span>
+    <span>{tr({zh:'平均用时', en:'Mean'})}<strong>{time(mean)}</strong></span>
+    <span>{tr({zh:'最佳单次', en:'Best'})}<strong>{time(best)}</strong></span>
+  </div>;
+}
 
 export function formatMs(ms: number, precision = 2): string {
   if (!Number.isFinite(ms) || ms < 0) ms = 0;
@@ -236,6 +250,7 @@ export function StatsList({
           </button>
         )}
       </div>
+      {!collapsed && set === 'lsll' && solves.length > 0 && <LsllSummary solves={solves} />}
       <div id={listId} className="trainer-results-scroll" hidden={collapsed}>
         {solves.length === 0 && <div className="trainer-stats-empty">{tr({ zh: '暂无成绩', en: 'No solves yet' })}</div>}
         {solves.length > 0 && <div className="trainer-stats-list">
@@ -244,7 +259,8 @@ export function StatsList({
           {solves.slice().reverse().map((s, shownIndex) => {
             const c = findCaseByKey(cases, s.caseKey);
             const bottom = s.bottomKey ? findCaseByKey(cases, s.bottomKey) : undefined;
-            const name = [c ? primaryCaseName(puzzle, set, c) : s.caseName, bottom ? primaryCaseName(puzzle, set, bottom) : ''].filter(Boolean).join(' / ');
+            const name = set === 'lsll' ? pairName(s.chain?.target ?? targetOf(c)) ?? 'ZBLS → ZBLL'
+              : [c ? primaryCaseName(puzzle, set, c) : s.caseName, bottom ? primaryCaseName(puzzle, set, bottom) : ''].filter(Boolean).join(' / ');
             const time = formatSolveTime(s, precision);
             return (
               <button

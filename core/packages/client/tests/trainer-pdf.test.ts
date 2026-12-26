@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AlgCase } from '@cuberoot/shared';
 
 import { trainerSheetFromCases, type TrainerSheetOptions } from '@/lib/alg_pdf/from_trainer';
@@ -43,6 +43,20 @@ function options(overrides: Partial<TrainerSheetOptions> = {}): TrainerSheetOpti
 }
 
 describe('trainer PDF', () => {
+  it('resolves the printable LSLL sample before numbering, rejecting empty scrambles', async () => {
+    const trainer = await import('@/lib/lsll/trainer-set');
+    const resolve = vi.spyOn(trainer, 'resolveChain').mockResolvedValue({ setup: "R U' R'", alg: "R U R'" });
+    try {
+      const cases = Array.from({length: 302}, (_, i) => ({ ...CASES[0], name: String(i), setup: '', algs: [[]] }));
+      const sheet = await trainerSheetFromCases(options({set:'lsll', cases}));
+      expect(resolve).toHaveBeenCalledTimes(100);
+      expect(sheet.cases).toHaveLength(100);
+      expect(sheet.cases.at(-1)?.algs).toEqual(["100. R U' R'"]);
+      resolve.mockResolvedValueOnce(null);
+      await expect(trainerSheetFromCases(options({set:'lsll', cases}))).rejects.toThrow();
+    } finally { resolve.mockRestore(); }
+  });
+
   it('prints sequential coverage as numbered scrambles without case names or solutions', async () => {
     const sheet = await trainerSheetFromCases(options());
 

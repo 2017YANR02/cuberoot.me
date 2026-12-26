@@ -2,7 +2,6 @@
 
 import './practice-text';
 import { configurePracticeServices } from '@cuberoot/timer-ui/practice/services';
-import { resetLsllProgressOnce } from '@cuberoot/timer-ui/practice/trainer-marks';
 import { getAuthUser, getSessionToken } from './auth-store';
 import { assistantOwner } from './assistant-conversations';
 import { linkedReplayPractice } from './replay-training-session';
@@ -18,4 +17,3 @@ configurePracticeServices({
   headers: json => authHeaders(json), response: r => handleApi(r), request: (url, init) => sessionFetch(url, init),
   replay: (...args) => linkedReplayPractice(...args), react: event => petReact(event),
 });
-resetLsllProgressOnce();

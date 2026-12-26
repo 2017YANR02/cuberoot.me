@@ -16,6 +16,7 @@ import { ClientLoadStatus } from '@/components/StartupStatus';
 import PageHeading from '@/components/PageHeading';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
+import { pairName, pairHref, targetOf } from '@cuberoot/timer-ui/practice/lsll/chain';
 import { Loader2, Dumbbell } from '@app-foundation/icons/lucide';
 import { parseAsStringEnum } from 'nuqs';
 import { useTrainingQueryState as useQueryState } from '@/lib/training-host';
@@ -327,10 +328,11 @@ export default function AlgProgressCasesPage() {
 function CaseRow({ row, cases }: { row: ProgressCase; cases: AlgCase[] | undefined }) {
   const now = Date.now();
   const c = cases ? findCaseByKey(cases, row.key) : undefined;
-  const alg = c?.algs.flat().find(entry => !caseAlgIssue(entry))?.alg ?? '';
-  const name = c ? primaryCaseName(row.puzzle, row.set, c) : (row.key.split('|').pop() ?? row.key);
+  const pair = targetOf(c);
+  const alg = pair ? c!.algs.flat().map(step => step.alg).join(' → ') : c?.algs.flat().find(entry => !caseAlgIssue(entry))?.alg ?? '';
+  const name = row.set === 'lsll' ? pairName(pair) ?? 'ZBLS → ZBLL' : c ? primaryCaseName(row.puzzle, row.set, c) : (row.key.split('|').pop() ?? row.key);
   const virtual = virtualAlgSet(row.puzzle, row.set);
-  const href = c
+  const href = pair ? pairHref(pair) : c
     ? (virtual ? virtual.caseHref(c) : algCaseHref(row.puzzle, row.set, c))
     : (virtual ? virtual.selectHref(null) : `/alg/${row.puzzle}/${row.set}`);
 
@@ -338,12 +340,12 @@ function CaseRow({ row, cases }: { row: ProgressCase; cases: AlgCase[] | undefin
     <Link href={href} className="alg-case-row" prefetch={false}>
       {c
         ? <CaseThumb loading="lazy" local puzzle={row.puzzle} set={row.set} sticker={c.sticker}
-            alg={alg} setup={c.setup} size={54} />
+            alg={pair ? c.algs.flat().map(step => step.alg).join(' ') : alg} setup={c.setup} size={54} />
         : <span className="alg-case-blank" aria-hidden />}
       <span className="alg-case-main">
         <span className="alg-case-name">
           {name}
-          <i className="alg-case-set">{setLabel(row.puzzle, row.set)}</i>
+          {!pair && <i className="alg-case-set">{setLabel(row.puzzle, row.set)}</i>}
         </span>
         <code className="alg-case-alg">{alg || tr({ zh: '公式未加载', en: 'algorithm unavailable' })}</code>
       </span>

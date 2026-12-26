@@ -16,6 +16,7 @@ import { ArrowRight } from '@app-foundation/icons/lucide';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { tr, T } from '@/i18n/tr';
 import { FaceletsCube } from '@/components/FaceletsCube';
+import { pairScope } from '@/lib/lsll/trainer-set';
 import { categoryBySlug, keyFromString, keyToString } from '@/lib/lsll/model';
 import {
   allZbllCases, zblsCaseByCode, zblsCardFacelets, zbllCardFacelets,
@@ -62,6 +63,9 @@ export default function LsllRouteClient() {
         <PageHeading backHref={`/alg/lsll/${cat.slug}?cls=3&z=${zbls.code}`} titleClassName="alg-cat-title">
           <span>{tr({ zh: '两步路线', en: 'Two-look route' })}</span>
         </PageHeading>
+        {zblsRefs.length > 0 && <Link className="alg-train-cta" href={`/alg/3x3/lsll/run?scope=${pairScope([zbls.id], [zbllKey])}`}>
+          {tr({ zh: '练这条路线', en: 'Practice this route' })}
+        </Link>}
       </div>
 
       <div className="lsll-route-panels">

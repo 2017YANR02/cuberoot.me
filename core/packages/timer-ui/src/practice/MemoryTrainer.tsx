@@ -26,7 +26,9 @@ import { CaseMarkBar, CaseThumbAction } from './trainer-components';
 import { caseKey, findCaseByKey } from '@cuberoot/shared/practice/trainer-case-key';
 import { generateScramble, purifyScramble, type ScrambleKind } from './trainer-scramble';
 import { useTrainerStore } from './trainer-store';
-import { useAlgSrs, autoMarkFromSrs } from './alg-srs-store';
+import { referenceChain, type Chain } from './lsll/chain';
+import { FaceletsCube } from '../FaceletsCube';
+import { gradeChainStep, useAlgSrs, autoMarkFromSrs } from './alg-srs-store';
 import { useTrainerMarks, markStatus, type CaseMarkStatus } from './trainer-marks';
 import {
   buildSrsQueue, previewIntervals, srsPhase,
@@ -214,7 +216,9 @@ export default function MemoryTrainer({
   useEffect(() => { loadPreferred(puzzle, preferenceSet); }, [loadPreferred, preferenceSet, puzzle]);
 
   // 打乱只在换卡时生成一次(每次 render 重算会让画面上的打乱抖动)
+  const [reload, setReload] = useState(0);
   const [scramble, setScramble] = useState('');
+  const failedSetup = useTrainerStore(s => c && s.caseResolveErrors[caseKey(c)]);
   useEffect(() => {
     setRevealed(false);
     if (!c) { setScramble(''); return; }
@@ -233,7 +237,7 @@ export default function MemoryTrainer({
     let stale = false;
     void resolveCase(c).then(() => { if (!stale) setScramble(gen()); });
     return () => { stale = true; };
-  }, [alternativeSolutions, c, puzzle, scrambleKind, resolveCase]);
+  }, [alternativeSolutions, c, puzzle, scrambleKind, resolveCase, reload]);
 
   const shownScramble = pureScramble ? purifyScramble(puzzle, scramble) : scramble;
   const previews = useMemo(() => previewIntervals(rec, Date.now()), [rec]);
@@ -249,8 +253,36 @@ export default function MemoryTrainer({
     return r;
   }, [queue, pos]);
 
+  const [chain, setChain] = useState<Chain | null>(null);
+  const [firstGrade, setFirstGrade] = useState<SrsGrade | null>(null);
+  const [chainFailed, setChainFailed] = useState(false);
+  const undoSteps = useRef<Array<() => void>>([]);
+  useEffect(() => {
+    if (set !== 'lsll') return;
+    setFirstGrade(null);
+    setRevealed(false);
+    setChain(null);
+    setChainFailed(false);
+    if (!c || !scramble) return;
+    let active = true;
+    void referenceChain(scramble, c).then(value => {
+      if (active) { setChain(value); setChainFailed(!value); }
+    }, () => { if (active) setChainFailed(true); });
+    return () => { active = false; };
+  }, [set, c, pos, scramble, reload]);
   const answer = useCallback((g: SrsGrade) => {
     if (!card) return;
+    if (set === 'lsll') {
+      if (!chain) return;
+      if (firstGrade === null && chain.last) {
+        setFirstGrade(g);
+        setRevealed(false);
+        return;
+      }
+      undoSteps.current = [gradeChainStep(chain.first, firstGrade ?? g)];
+      if (chain.last) undoSteps.current.push(gradeChainStep(chain.last, g));
+      g = Math.min(firstGrade ?? g, g) as SrsGrade;
+    }
     const next = gradeCase(card.key, g);
     // 标记的自动升降与计时训练共用一份(lib/alg-srs-store),可在设置里关
     let prevMark: CaseMarkStatus | null | undefined;
@@ -278,10 +310,11 @@ export default function MemoryTrainer({
     setUndo({ key: card.key, prev: rec, grade: g, gradedAt: next.t, prevMark, requeuedAt, pos });
     setPos(p => p + 1);
     setRevealed(false);
-  }, [card, gradeCase, autoMark, queue.length, pos, rec]);
+  }, [card, gradeCase, autoMark, queue.length, pos, rec, set, chain, firstGrade]);
 
   const doUndo = useCallback(() => {
     if (!undo) return;
+    for (const restore of undoSteps.current.splice(0)) restore();
     restoreCase(undo.key, undo.prev, { grade: undo.grade, ts: undo.gradedAt });
     if (undo.prevMark !== undefined) {
       useTrainerMarks.getState().applyMarks([undo.key], { s: undo.prevMark });
@@ -384,7 +417,9 @@ export default function MemoryTrainer({
       <div className="srs-done">
         <h2>{tr({ zh: '本场完成', en: 'Session complete' })}</h2>
         <div className="srs-done-stats">
-          <div className="srs-done-stat"><b>{total}</b><span>{tr({ zh: '张卡片', en: 'cards' })}</span></div>
+          <div className="srs-done-stat"><b>{total}</b><span>{set === 'lsll'
+            ? tr({ zh: '次练习', en: 'attempts' })
+            : tr({ zh: '张卡片', en: 'cards' })}</span></div>
           <div className="srs-done-stat">
             <b>{total > 0 ? Math.round((kept / total) * 100) : 0}%</b>
             <span>{tr({ zh: '记住', en: 'recalled' })}</span>
@@ -393,7 +428,10 @@ export default function MemoryTrainer({
           <div className="srs-done-stat is-easy"><b>{tally[3]}</b><span>{tr({ zh: '秒答', en: 'easy' })}</span></div>
         </div>
         <p className="srs-done-sub">
-          {tr({
+          {set === 'lsll' ? tr({
+            zh: '两步都评分时，按较低的评分安排下次复习。',
+            en: 'When you rate both steps, the lower rating determines when to review the pair.',
+          }) : tr({
             zh: '到期的卡片已经按新间隔排好,明天再来接着刷。',
             en: 'Everything is rescheduled — come back tomorrow and keep the streak.',
           })}
@@ -462,6 +500,26 @@ export default function MemoryTrainer({
       </div>
 
       <div className="srs-card">
+        {set === 'lsll' ? !chain ? (
+          chainFailed || failedSetup ? <button onClick={() => setReload(n => n+1)}>{tr({zh:'重新加载',en:'Retry'})}</button> :
+          <span>{tr({zh:'正在准备打乱',en:'Preparing scramble'})}</span>
+        ) : <>
+          <strong>{firstGrade === null ? '1  ZBLS' : '2  ZBLL'}</strong>
+          <FaceletsCube fd={firstGrade === null ? chain.start : chain.middle}
+            view={firstGrade === null ? 'iso' : 'plan'} size={168} alt={firstGrade === null ? 'ZBLS' : 'ZBLL'} />
+          {firstGrade === null && <div className="srs-scramble">{shownScramble}</div>}
+          {!revealed ? <button className="srs-reveal-btn" onClick={() => setRevealed(true)}>
+            {tr({zh:'显示公式', en:'Reveal algorithm'})}</button> :
+            <div className="srs-answer">
+              <strong>{firstGrade === null ? chain.first.name : chain.last?.name}</strong>
+              <code className="srs-answer-alg">{firstGrade === null ? chain.first.alg : chain.last?.alg}</code>
+              {!chain.last && <span>ZBLL Skip {chain.auf}</span>}
+              <div className="srs-grades">
+                {GRADES.map(({g, cls, zh, en, hint}) => <button key={g} className={`srs-grade is-${cls}`}
+                  title={tr(hint)} onClick={() => answer(g)}>{tr({zh,en})}</button>)}
+              </div>
+            </div>}
+        </> : <>
         {/* case 名不出:这里的题面就是「看图回忆公式」,名字本身已经是半个答案。 */}
         <div className="srs-card-top">
           <span className={`srs-kind is-${card.kind}`}>{KIND_LABEL[card.kind]}</span>
@@ -548,6 +606,7 @@ export default function MemoryTrainer({
           </div>
         )}
 
+        </>}
         {/* 这张卡的记忆档案:让人看得见「为什么现在轮到它」 */}
         <div className="srs-card-foot">
           <span className={`srs-phase is-${phase}`}>

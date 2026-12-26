@@ -280,10 +280,6 @@ export function isRetiredAlgTrainer(path: string): boolean {
     case 'cross':
     case 'roux':
     case 'skewb':
-    case 'lsll':
-    case 'lsll-group':
-    case 'lsll-case':
-    case 'lsll-route':
     case 'time-attack': return true;
     case 'bld': return ['edge', 'corner', 'edge-float', 'corner-float', '2e2e', '2c2c',
       'parity', 'flip', 'twist', 'ltct', 'memo', 'timer', 'helper'].includes(target.params.tool);

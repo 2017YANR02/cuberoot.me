@@ -1069,7 +1069,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
               <Link href="/alg/3x3/zbll/run" className="landing-card af-glass-surface" prefetch={false}>
                 <LandingCardContent label={tr({ zh: 'ZBLL 训练', en: 'ZBLL Training' })} />
               </Link>
-              <Link href="/alg/3x3/lsll/run" className="landing-card af-glass-surface" prefetch={false}>
+              <Link href="/timer?content=lsll&source=cases&view=select&train.resume=1" className="landing-card af-glass-surface" prefetch={false}>
                 <LandingCardContent label={tr({ zh: 'LSLL 训练', en: 'LSLL Training' })} />
               </Link>
             </div>

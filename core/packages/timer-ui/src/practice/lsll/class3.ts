@@ -247,8 +247,7 @@ export function solvedZbllKey(): number {
 
 let roundCache: number[] | null = null;
 /**
- * 训练器「第 n 轮」用哪个 ZBLL 收尾:第 1 轮是全解顶层(= 纯 ZBLS,和公式库那批一模一样),
- * 之后按 canonical key 升序。494 轮走完 = 每条 ZBLS case 都配过全部 494 个 ZBLL case。
+ * 收尾列表把 Skip 放在首位。每轮按 ZBLS 序号错位取值，494 轮覆盖全部组合。
  */
 export function zbllRoundKeys(): number[] {
   if (roundCache) return roundCache;

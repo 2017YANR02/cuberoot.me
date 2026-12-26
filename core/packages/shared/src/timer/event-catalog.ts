@@ -138,7 +138,7 @@ const TIMER_EVENT_PICKER_LAYOUT = [
   { id: 'ollcp', group: 'other', textLabel: 'OLLCP' },
   { id: 'zzll', group: 'other', textLabel: 'ZZLL' },
   { id: 'zbls', group: 'other', textLabel: 'ZBLS' },
-  { id: 'cfzb', group: 'other', textLabel: 'CFZB' },
+  { id: 'cfzb', group: 'other', textLabel: 'LSLL' },
   { id: 'lse', group: 'other', textLabel: 'LSE' },
   { id: 'l10p', group: 'other', textLabel: 'L10P' },
   { id: 'eg1', group: 'other', textLabel: 'EG-1' },

@@ -22,7 +22,7 @@ const ALIASES = {
 } as const;
 const randomContents = new Map<string, string>(TIMER_333_SCRAMBLE_TYPES
   .filter(item => item.event !== '333')
-  .map(item => [item.event === 'll' ? '1lll' : item.event, item.event]));
+  .map(item => [item.event === 'cfzb' ? 'lsll' : item.event === 'll' ? '1lll' : item.event, item.event]));
 
 function puzzleForEvent(event: string) {
   if (['333oh', '333fm', '333ni'].includes(event) || [...randomContents.values()].includes(event)) return '3x3' as const;
@@ -53,14 +53,23 @@ export function decodeTimerPracticeSearch(search: Search): URLSearchParams {
   if (params.get('assess') === 'stage' || params.get('assess') === 'practice') return encodeTimerPracticeSearch(params);
   // Old links are accepted verbatim; canonicalization is a separate write step.
   if (params.has('training')) return params;
-  const content = params.get('content');
+  const content = params.get('content') === 'cfzb' ? 'lsll' : params.get('content');
   const source = params.get('source');
   const method = params.get('method');
   const view = params.get('view');
   const event = params.get('event') || '333';
   const puzzle = puzzleForEvent(event);
-  const hosted = source === 'cases' || method === 'recall' || method === 'recognition';
-  if (content && hosted) {
+  // Random LSLL is a trainer session too. Keep old CFZB bookmarks and explicit manual timing.
+  const randomLsll = (content === 'lsll' || (!content && event === 'cfzb'))
+    && (!source || source === 'random') && !view && !method;
+  if (randomLsll) {
+    params.set('training', '/alg/3x3/lsll/run');
+    params.set('train.scope', 'random');
+    params.set('train.mode', 'train');
+    if (event === 'cfzb') params.set('event', '333');
+  }
+  const hosted = randomLsll || source === 'cases' || method === 'recall' || method === 'recognition';
+  if (content && hosted && !randomLsll) {
     const base = `/alg/${puzzle ?? event}/${content}`;
     const path = method === 'recognition'
       ? `/recognize/${content}${view === 'guide' ? '/guide' : ''}`
@@ -73,12 +82,13 @@ export function decodeTimerPracticeSearch(search: Search): URLSearchParams {
     if (mode === 'memo') params.set('train.draw', params.get('draw') === 'random' ? 'train' : 'recap');
     if (content === 'lsll') {
       const group = params.get('group');
+      if (params.has('train.pair')) copyKey(params, 'train.pair', 'train.scope');
       const edges = params.get('flippedEdges');
       if (view === 'select') {
         if (edges !== null) params.set('train.eo', edges);
+        if (params.has('round')) params.set('train.scope', params.get('round') === '1' ? 'zbls' : 'zbls-r' + params.get('round'));
       } else {
         const round = params.get('round');
-        // The default legacy session is "lsll", not "lsll:zbls".
         if (group) params.set('train.scope', `${group}${edges !== null ? `-eo${edges}` : ''}`);
         else if (round) params.set('train.scope', round === '1' ? 'zbls' : `zbls-r${round}`);
       }
@@ -149,8 +159,19 @@ export function encodeTimerPracticeSearch(search: Search): URLSearchParams {
       const category = scope && /^([a-z]+)(?:-eo(\d+))?$/.exec(scope);
       if (isLsllSelect) {
         if (lsllSelect![1]) params.set('group', lsllSelect![1]);
+        else if (covered) params.set('round', covered[1] ?? '1');
+        else if (category && !scope?.startsWith('pair-')) {
+          params.set('group', category[1]);
+          if (category[2]) params.set('flippedEdges', category[2]);
+        }
+        if (scope?.startsWith('pair-')) params.set('train.pair', scope);
         if (params.has('train.eo')) params.set('flippedEdges', params.get('train.eo')!);
         params.delete('train.eo');
+      } else if (scope === 'random') {
+        params.set('source', 'random');
+        params.delete('draw');
+      } else if (scope?.startsWith('pair-')) {
+        params.set('train.pair', scope);
       } else if (covered) {
         // Explicit round 1 retains the existing lsll:zbls session.
         params.set('round', covered[1] ?? '1');

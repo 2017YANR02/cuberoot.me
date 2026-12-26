@@ -11,11 +11,11 @@
  */
 import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
 import { LSLL_ALG_SET_METADATA } from '@cuberoot/shared/timer/training-set-metadata';
-import { LISTED_CASES } from './lsll/model';
+import { loadChainCases, prepareChainProgress, pairLabel, pairScope, resolveChain, selection, firstLooks } from './lsll/chain';
 import {
   LSLL_ROUNDS, LSLL_TRAINER_NOTE, lsllCaseKeyString, lsllNextRoundScope, lsllRoundLabel, lsllRoundScope,
-  lsllCasesFromStoredKeys, lsllScopeLabel, lsllSelectHref, loadLsllCases, loadLsllCasesByKeys,
-  parseLsllScope, resolveLsllCase,
+  lsllCasesFromStoredKeys, lsllScopeLabel,
+  parseLsllScope,
 } from './lsll/trainer-set';
 
 export interface VirtualAlgSet {
@@ -28,10 +28,7 @@ export interface VirtualAlgSet {
   /**
    * 这一套一共几个 case —— 进度页那条进度条的分母。
    *
-   * 库内集的分母来自 `/v1/alg/sets` 的 `count`(数 `alg_cases` 的行);虚拟集在库里
-   * 没有行,所以必须自己报,否则进度页只剩一个孤零零的分子。数的是**标记 / 排期
-   * 落在哪个 key 空间**:LSLL 的 case key 是一步局面,所以是 579,368,不是两步路线
-   * 那个 149,188(同一个局面走两步路线到达,key 仍是同一个)。
+   * LSLL 训练以两步路线计数，公式库仍以一步解的魔方状态计数。
    */
   totalCases: number;
   /** 本场练哪一批。scope 取自 `?scope=`,认不出由各集自己兜底。 */
@@ -61,9 +58,7 @@ export interface VirtualAlgSet {
   /**
    * 这套集**默认不开**首尾随机 AUF(开关照旧在,想开随时开)。
    *
-   * LSLL 打的就是「这个 case 的最短打乱」—— 库里那条是整方 HTM 最优解,取逆得到的打乱
-   * 长度恰好等于最优步数,没有更短的。再随机接首尾 AUF 会让它凭空长 0~2 步,而这条管道
-   * 五天的算力买的就是那几步。
+   * 两步训练按验证过的起始状态出题。
    */
   noAufDefault?: boolean;
   /** case 详情页地址(卡片上的 case 名点进去)。 */
@@ -79,15 +74,29 @@ const REGISTRY: VirtualAlgSet[] = [
   {
     ...LSLL_ALG_SET_METADATA,
     note: LSLL_TRAINER_NOTE,
-    totalCases: LISTED_CASES,
-    loadCases: loadLsllCases,
-    loadCasesByKeys: loadLsllCasesByKeys,
+    totalCases: firstLooks().length * LSLL_ROUNDS,
+    loadCases: scope => loadChainCases(scope || 'zbls'),
+    loadCasesByKeys: keys => prepareChainProgress(lsllCasesFromStoredKeys(keys)),
     casesFromStoredKeys: lsllCasesFromStoredKeys,
-    selectHref: lsllSelectHref,
-    scopeLabel: lsllScopeLabel,
-    roundLabel: lsllRoundLabel,
-    nextRoundScope: lsllNextRoundScope,
+    selectHref: scope => '/alg/lsll' + (scope ? '?scope=' + scope : ''),
+    scopeLabel: scope => {
+      if (scope === 'random') return { zh: '随机', en: 'Random' };
+      if (!scope?.startsWith('pair-')) return lsllScopeLabel(scope);
+      const label = pairLabel(scope);
+      return { zh: label, en: label };
+    },
+    roundLabel: scope => {
+      if (scope === 'random') return null;
+      const s = selection(scope || '');
+      return s ? s.batches > 1 ? { zh: `第 ${s.batch} / ${s.batches} 组`, en: `Batch ${s.batch}/${s.batches}` } : null : lsllRoundLabel(scope);
+    },
+    nextRoundScope: scope => {
+      if (scope === 'random') return null;
+      const s = selection(scope || '');
+      return s ? s.batch < s.batches ? pairScope(s.z, s.l, s.batch + 1) : null : lsllNextRoundScope(scope);
+    },
     roundNumber: scope => {
+      if (scope === 'random' || selection(scope || '')) return null;
       const parsed = parseLsllScope(scope);
       return parsed.category ? null : parsed.round;
     },
@@ -95,7 +104,7 @@ const REGISTRY: VirtualAlgSet[] = [
     totalRounds: LSLL_ROUNDS,
     noAufDefault: true,
     caseHref: c => `/alg/lsll/case?k=${lsllCaseKeyString(c)}`,
-    resolveCase: resolveLsllCase,
+    resolveCase: resolveChain,
   },
 ];
 
