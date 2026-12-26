@@ -366,9 +366,13 @@ html:root .landing-page.landing-page--navigation {
   }
 }
 
-/* The native Tools frame already insets the homepage and its announcement. */
-:root:is([data-installed-tools-insets], [data-native-tools-insets])
-  :is(.landing-page, .home-navigation-drawer, .page-notice-wrap:where([data-home])) {
+/* The native host frame already insets the WebView/iframe, including child routes. */
+:root:is(
+  [data-installed-tools-insets],
+  [data-native-tools-insets],
+  [data-installed-account-frame],
+  [data-native-account-frame]
+) {
   --sat: 0px;
   --sal: 0px;
   --sar: 0px;

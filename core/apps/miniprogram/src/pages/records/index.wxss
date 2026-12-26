@@ -1,4 +1,4 @@
-.records { padding: 24rpx 32rpx 64rpx; font-size: 28rpx; color: var(--foreground); }
+.records { padding: 24rpx max(32rpx, env(safe-area-inset-right)) calc(64rpx + env(safe-area-inset-bottom)) max(32rpx, env(safe-area-inset-left)); font-size: 28rpx; color: var(--foreground); }
 .scopes, .filters, .line, .picker { display: flex; align-items: center; justify-content: space-between; }
 .records button { padding: 0; margin: 0; font-size: 28rpx; border-radius: 0; background: transparent; }
 .scopes { border-bottom: 1rpx solid var(--border); }

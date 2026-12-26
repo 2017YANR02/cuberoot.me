@@ -76,7 +76,7 @@ button::after {
 .page {
   box-sizing: border-box;
   min-height: 100vh;
-  padding: 40rpx 36rpx calc(48rpx + env(safe-area-inset-bottom));
+  padding: 40rpx max(36rpx, env(safe-area-inset-right)) calc(48rpx + env(safe-area-inset-bottom)) max(36rpx, env(safe-area-inset-left));
 }
 
 .eyebrow {

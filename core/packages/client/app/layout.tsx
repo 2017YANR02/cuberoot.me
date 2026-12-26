@@ -3,7 +3,7 @@ import EntryNavigationBridge from '@/components/EntryNavigationBridge';
 import { DOUYIN_CONTENT_BOOTSTRAP } from '@/lib/douyin-content-bootstrap';
 import InstalledContentBoundary from "@/components/InstalledContentBoundary";
 import { MOBILE_EMBED_FRAME_NAMES, MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES } from '@cuberoot/shared/mobile-embed';
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Suspense } from 'react';
 import ProductAnalytics from '@/components/ProductAnalytics';
 import { THEME_BOOTSTRAP, LANG_BOOTSTRAP } from "@/lib/theme-bootstrap";
@@ -47,6 +47,12 @@ import "@/components/sticky-table.css";
 // the openGraph object per segment, it does not deep-merge the default image in).
 const SHARE_DESCRIPTION = "Cubing toolkit — solver, recon, training, WCA statistics.";
 const SHARE_IMAGE = "/icons/CubeRoot.png?v=r21"; // 640×640 brand mark, resolved absolute via metadataBase
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://cuberoot.me"),
   description: SHARE_DESCRIPTION,

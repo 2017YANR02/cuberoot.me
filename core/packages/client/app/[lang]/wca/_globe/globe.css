@@ -40,7 +40,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    padding: 4px 12px;
+    padding: 4px max(12px, var(--sar)) max(4px, var(--sab)) max(12px, var(--sal));
     background: rgba(20, 24, 30, 0.92);
     border-top: 1px solid #2F3540;
     color: #9CA0A8;
@@ -187,7 +187,7 @@
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    padding: 0.45rem 0.75rem;
+    padding: max(0.45rem, var(--sat)) max(0.75rem, var(--sar)) 0.45rem max(0.75rem, var(--sal));
     color: var(--text);
     border-bottom: 1px solid var(--border);
     z-index: 10;
@@ -205,8 +205,8 @@
 /* ── 右下角自定义地图控件（参考 Google Earth）── */
 .globe-page .map-controls {
     position: absolute;
-    right: 14px;
-    bottom: 38px;
+    right: max(14px, var(--sar));
+    bottom: calc(38px + var(--sab));
     z-index: 6;
     display: flex;
     flex-direction: column;
@@ -535,7 +535,7 @@
 @media (max-width: 720px) {
     .globe-page .nearby-card {
         top: auto;
-        bottom: 44px;
+        bottom: calc(44px + var(--sab));
         left: 10px;
         right: 10px;
         width: auto;
@@ -586,8 +586,8 @@
 /* ── 左下角浮动主题切换按钮 ── */
 .globe-page .theme-toggle-floating {
     position: absolute;
-    left: 14px;
-    bottom: 38px;
+    left: max(14px, var(--sal));
+    bottom: calc(38px + var(--sab));
     z-index: 6;
     width: 36px;
     height: 36px;
@@ -1237,7 +1237,7 @@
 @media (max-width: 640px) {
     .globe-page .cuber-info-card:not(.is-dragged) {
         top: auto;
-        bottom: 86px;
+        bottom: calc(86px + var(--sab));
         right: 10px;
         left: 10px;
         max-width: none;
@@ -1532,7 +1532,7 @@
 
 @media (max-width: 640px) {
     .globe-page .globe-title-compact { font-size: 0.85rem; }
-    .globe-page .globe-topbar { padding: 0.4rem 0.55rem; gap: 0.35rem; }
+    .globe-page .globe-topbar { padding: max(0.4rem, var(--sat)) max(0.55rem, var(--sar)) 0.4rem max(0.55rem, var(--sal)); gap: 0.35rem; }
 }
 
 /* Site scenery: preserve the original surface when scenery is disabled. */

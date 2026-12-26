@@ -1,0 +1,155 @@
+/* Apple HIG Layout foundation:
+ * 1. Canonical 3-tier layout guides (reading / standard / wide) and unified
+ *    inline margins for consistent content framing across pages.
+ * 2. Site-wide 4-edge safe-area protection on `body` so every route stays clear
+ *    of Dynamic Island, notches, and home indicators without blocking full-bleed
+ *    fixed backgrounds (`SiteBackground`).
+ * 3. Per-edge opt-out for full-bleed and self-managed pages so no route ever
+ *    receives duplicate (double) safe-area insets.
+ */
+
+:root {
+  --layout-max-reading: 820px;
+  --layout-max-standard: 1120px;
+  --layout-max-wide: 1440px;
+  --layout-margin-inline: clamp(16px, 3vw, 32px);
+  --layout-safe-inline-start: max(var(--layout-margin-inline), var(--sal, 0px));
+  --layout-safe-inline-end: max(var(--layout-margin-inline), var(--sar, 0px));
+  --layout-safe-top: var(--sat, 0px);
+  --layout-safe-bottom: var(--sab, 0px);
+}
+
+.layout-guide--reading,
+.layout-guide--standard,
+.layout-guide--wide {
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: var(--layout-margin-inline);
+  box-sizing: border-box;
+}
+.layout-guide--reading { max-width: var(--layout-max-reading); }
+.layout-guide--standard { max-width: var(--layout-max-standard); }
+.layout-guide--wide { max-width: var(--layout-max-wide); }
+
+/* Site-wide safe-area foundation on body. When safe-area insets are 0px
+   (standard desktop browsers), all four paddings resolve to 0px. */
+body {
+  --page-safe-top: var(--sat, 0px);
+  --page-safe-right: var(--sar, 0px);
+  --page-safe-bottom: var(--sab, 0px);
+  --page-safe-left: var(--sal, 0px);
+  padding-top: var(--page-safe-top);
+  padding-right: var(--page-safe-right);
+  padding-bottom: var(--page-safe-bottom);
+  padding-left: var(--page-safe-left);
+}
+
+/* Installed-app frames whose native host already insets the WebView/iframe. */
+:root:is(
+  [data-installed-tools-insets],
+  [data-native-tools-insets],
+  [data-installed-account-frame],
+  [data-native-account-frame]
+) body {
+  --page-safe-top: 0px;
+  --page-safe-right: 0px;
+  --page-safe-bottom: 0px;
+  --page-safe-left: 0px;
+}
+
+/* Embedded subpages whose top row is positioned by the native chrome bridge. */
+:root:is([data-installed-subpage-top], [data-native-subpage-top]) body {
+  --page-safe-top: 0px;
+}
+
+/* Embedded pages sharing the viewport beneath the floating native tab bar:
+   reserve the measured clearance once rather than stacking it with --sab. */
+:root[data-embedded-bottom-nav] body {
+  --page-safe-bottom: max(var(--embedded-nav-clearance, 0px), var(--sab, 0px));
+}
+
+@supports selector(:has(*)) {
+  /* Full-bleed / 100dvh / all-4-edge self-managed pages: keep body edge-to-edge
+     so internal shells own all four safe-area edges exactly once. */
+  body:has(
+    .landing-page,
+    .timer-shell,
+    .battle-page,
+    .timer-training-workspace,
+    .sim-page,
+    .globe-page,
+    .paint-page,
+    .cube-space,
+    .water-view,
+    .video-recon-page,
+    .music-page[data-view],
+    .daily-page,
+    .meet-page,
+    .sites-page,
+    .contract-reader,
+    .lbl-page,
+    .lbl-support-page.lbl-practice-page,
+    .f2l-page.f2l-practice-page,
+    .interactive-tutorial,
+    .tutorial-studio,
+    .studio-preview,
+    .history-journey.is-game,
+    .comp-globe-view
+  ) {
+    --page-safe-top: 0px;
+    --page-safe-right: 0px;
+    --page-safe-bottom: 0px;
+    --page-safe-left: 0px;
+  }
+
+  /* Pages that already handle the TOP safe-area edge internally. */
+  body:has(
+    .cal-page,
+    .download-page,
+    .gen-page,
+    .pred-page
+  ) {
+    --page-safe-top: 0px;
+  }
+
+  /* Pages that already handle the BOTTOM safe-area edge internally. */
+  body:has(
+    .calc-page,
+    .cal-page,
+    .ch-page,
+    .la-class,
+    .pets-page,
+    .wiki-page
+  ) {
+    --page-safe-bottom: 0px;
+  }
+
+  /* Pages that already handle LEFT and RIGHT safe-area edges internally. */
+  body:has(
+    .achievements-page,
+    .contact-page,
+    .download-page,
+    .gen-page,
+    .pred-page
+  ) {
+    --page-safe-left: 0px;
+    --page-safe-right: 0px;
+  }
+
+  /* Pages that handle only one horizontal safe-area edge internally. */
+  body:has(.wiki-page) {
+    --page-safe-right: 0px;
+  }
+  body:has(.live-script-page) {
+    --page-safe-left: 0px;
+  }
+
+  /* Account settings panel manages its own top/left/right header insets at <=767px (embedded-layout.css). */
+  @media (max-width: 767px) {
+    body:has(.settings-panel-page) {
+      --page-safe-top: 0px;
+      --page-safe-left: 0px;
+      --page-safe-right: 0px;
+    }
+  }
+}

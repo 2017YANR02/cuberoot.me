@@ -1,4 +1,4 @@
-.players { padding: 24rpx 32rpx 64rpx; color: var(--foreground); font-size: 28rpx; }
+.players { padding: 24rpx max(32rpx, env(safe-area-inset-right)) calc(64rpx + env(safe-area-inset-bottom)) max(32rpx, env(safe-area-inset-left)); color: var(--foreground); font-size: 28rpx; }
 .players button { margin: 0; background: transparent; padding: 0; font-size: inherit; line-height: 1.45; border-radius: 0; color: inherit; }
 .players button::after { border: 0; }
 .search, .field, .candidate, .scores { display: flex; align-items: center; }

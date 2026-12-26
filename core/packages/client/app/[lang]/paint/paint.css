@@ -40,7 +40,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px;
+  padding: max(6px, var(--sat)) max(10px, var(--sar)) 6px max(10px, var(--sal));
   border-bottom: 1px solid var(--border);
   background: var(--surface);
   min-height: 44px;

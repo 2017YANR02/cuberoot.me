@@ -1,3 +1,7 @@
+:global(body):has(.lab) {
+  --page-safe-bottom: 0px;
+}
+
 .lab {
   --lab-accent: color-mix(in srgb, var(--accent) 84%, var(--foreground));
   --lab-ink: var(--foreground);
@@ -70,6 +74,7 @@
 }
 /* Leave room for the browser controls on a folded phone or short window. */
 @media (max-height: 740px) {
+  :global(body):has(.lab) { --page-safe-top: 0px; }
   .lab { padding-top: max(14px, env(safe-area-inset-top)); }
   .heading { gap: 4px 8px; margin-bottom: 12px; }
   .entry { padding-block: clamp(9px, 1.85svh, 13px); }

@@ -1,4 +1,4 @@
-.library { padding: 0 32rpx 48rpx; }
+.library { padding: 0 max(32rpx, env(safe-area-inset-right)) calc(48rpx + env(safe-area-inset-bottom)) max(32rpx, env(safe-area-inset-left)); }
 .controls { position: sticky; top: 0; z-index: 2; padding-top: 20rpx; background: var(--background); }
 .search, .filters, .choice, .line, .case .title { display: flex; align-items: center; gap: 16rpx; }
 .search { background: var(--muted); border-radius: 20rpx; padding-left: 24rpx; }

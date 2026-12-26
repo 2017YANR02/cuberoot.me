@@ -18,8 +18,13 @@
 :global(html[lang^='zh']) .en { display: none; }
 :global(html[lang^='zh']) .zh { display: block; }
 
-/* The 404 illustration already includes both mascots. Restore the user's
-   floating companion automatically when this page leaves the document. */
+/* The 404 illustration already includes both mascots and manages all four safe-area edges. */
+:global(body):has(.page) {
+  --page-safe-top: 0px;
+  --page-safe-right: 0px;
+  --page-safe-bottom: 0px;
+  --page-safe-left: 0px;
+}
 :global(body):has(.page) :global(.clawd-deskpet) {
   display: none;
 }

@@ -704,14 +704,6 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
   const isZhRef = useRef(isZh);
   useEffect(() => { isZhRef.current = isZh; }, [isZh]);
 
-  useEffect(() => {
-    const meta = document.querySelector('meta[name="viewport"]') as HTMLMetaElement | null;
-    if (!meta) return;
-    const original = meta.content;
-    meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
-    return () => { meta.content = original; };
-  }, []);
-
   const [theme, setTheme] = useState<Theme>('dark');
   useEffect(() => {
     const stored = window.localStorage.getItem('globeTheme') as Theme | null;

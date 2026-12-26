@@ -1,5 +1,9 @@
 @reference "../../../components/glass-utilities.css";
 
+:global(body):has(.desk) {
+  --page-safe-bottom: 0px;
+}
+
 .desk {
   --line: var(--border-default);
   --sub: var(--muted-foreground);
