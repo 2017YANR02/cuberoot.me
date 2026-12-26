@@ -1,6 +1,7 @@
 import { startAssistantMonitor } from '../utils/site_assistant_monitor.js';
 /** Offline worker. Only the fixed public build artifact is sent to the embedding provider. */
 import { createCompetitionProof, COMPETITION_SERVICE_HEADER } from '@cuberoot/shared/competition-access';
+import { SITE_READER_HEADERS } from '../utils/site_reader.js';
 import { assistantEmbeddingConfig, embedKnowledge } from '../utils/site_assistant_embedding.js';
 import { readKnowledgeIndex } from '../utils/site_assistant_knowledge.js';
 import { knowledgeDatabase, indexKnowledge, knowledgeIndexStatus, rollbackKnowledge } from '../utils/site_assistant_knowledge_db.js';
@@ -27,7 +28,7 @@ async function main() {
   if (process.platform !== 'linux') throw new Error('Run full knowledge indexing on the remote Linux server; local computer swap restrictions still apply');
   phase='public_artifact';
   const signal = AbortSignal.timeout(15 * 60 * 1000);
-  const headers: Record<string,string> = { Accept: 'application/json', 'Cache-Control': 'no-cache' };
+  const headers: Record<string,string> = { ...SITE_READER_HEADERS, Accept: 'application/json', 'Cache-Control': 'no-cache' };
   if (process.env.COMPETITION_ACCESS_SECRET) headers[COMPETITION_SERVICE_HEADER] = await createCompetitionProof(process.env.COMPETITION_ACCESS_SECRET, 'service', '/assistant/pages.json');
   const response = await fetch('https://next.cuberoot.me/assistant/pages.json', { headers, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) });
   const index = await readKnowledgeIndex(response);

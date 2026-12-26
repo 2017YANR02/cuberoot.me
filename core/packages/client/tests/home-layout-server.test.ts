@@ -15,7 +15,7 @@ describe('prerendered homepage layout', () => {
       expect(request.url).toMatch(/^https:\/\/api\.cuberoot\.me\/v1\/nav\/home-/);
       expect(request.init.cache).toBe('no-store');
       expect(request.init.signal).toBeInstanceOf(AbortSignal);
-      expect(request.init.headers).toBeUndefined();
+      expect(request.init.headers).toEqual({ 'User-Agent': 'CubeRoot/1.0' });
       request.finish(Response.json(request.url.endsWith('home-locks')
         ? { locks: { timer: true } } : { orders: { main: ['algdb', 'timer'] } }));
     }

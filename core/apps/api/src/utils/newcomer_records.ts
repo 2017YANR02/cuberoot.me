@@ -2,6 +2,7 @@ import { toWcaEventId } from '@cuberoot/shared/wca-events';
 import { parsePbResultInput } from '@cuberoot/shared/pb';
 import { query } from '../db/connection.js';
 import { wcaFetch } from './wca_source.js';
+import { SITE_READER_HEADERS } from './site_reader.js';
 import { EVENT_NAME_BY_ID } from './record_format.js';
 import type { CompData } from '../routes/cubing_live.js';
 
@@ -57,7 +58,7 @@ async function loadHistory(): Promise<HistoryRow[]> {
   if (Date.now() < historyUntil) return history;
   if (!historyPending) historyPending = (async () => {
     try {
-      const res = await fetch('https://static.cuberoot.me/stats/wr_newcomer.json', { signal: AbortSignal.timeout(5000) });
+      const res = await fetch('https://static.cuberoot.me/stats/wr_newcomer.json', { headers: SITE_READER_HEADERS, signal: AbortSignal.timeout(5000) });
       if (!res.ok) throw new Error(`newcomer history HTTP ${res.status}`);
       const rows = newcomerHistory(await res.json() as StatData);
       if (!rows.length) throw new Error('empty newcomer history');

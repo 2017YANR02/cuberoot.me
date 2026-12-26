@@ -1,4 +1,5 @@
 import { query } from '../db/connection.js';
+import { SITE_READER_HEADERS } from './site_reader.js';
 
 interface FemaleRecordRow { e: string; t: 's' | 'a'; v: number; d: string }
 interface GenderUser { wcaid?: string; gender?: string }
@@ -14,6 +15,7 @@ async function getHistory(): Promise<FemaleRecordRow[]> {
   if (!inflight) inflight = (async () => {
     try {
       const res = await fetch('https://static.cuberoot.me/stats/records/history/gender/f/world.json', {
+        headers: SITE_READER_HEADERS,
         signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) throw new Error(`female records HTTP ${res.status}`);
