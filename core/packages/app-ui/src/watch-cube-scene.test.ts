@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest';
+import { reconLineThumbnail } from '@cuberoot/timer-ui/recon/diagram-mask';
+import { reconLineSetups } from '@cuberoot/timer-ui/recon/line-setups';
 import { createNativeCubeScene } from './watch-cube-scene';
 import { createWatchReplay } from './watch-replay';
 import type { WatchTimerRecord } from './watch-timer';
@@ -78,4 +80,16 @@ it('replays the persisted encoder stream through shared indexing and the origina
     expect(awake.replay.index).toBe(1);
     expect(awake.replay.timeMs).toBe(0);
   } finally { scene.dispose(); }
+});
+
+it('renders pre-line states with the actual cross and pair, keeping last-slot diagrams in 3D', () => {
+  const labels = ['Y cross', 'RG', 'RG/ZBLS', 'ZBLL-LD6'];
+  const setups = reconLineSetups("R U", "U' // Y cross\nR' // RG\ny // RG/ZBLS\nU // ZBLL-LD6");
+  const frames = labels.map((label, i) => reconLineThumbnail(setups[i], label, labels));
+  expect(frames.map(frame => frame.top)).toEqual([false, false, false, true]);
+  expect(frames[0].facelets).toContain('d');
+  expect(frames[1].facelets.replaceAll('d', '').length).toBeGreaterThan(frames[0].facelets.replaceAll('d', '').length);
+  expect(frames[2].facelets).toContain('d');
+  expect(frames[3].facelets.slice(0, 9)).toBe('w'.repeat(9));
+  expect(frames[3].facelets.slice(18, 27)).toBe('r'.repeat(9));
 });

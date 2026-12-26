@@ -10,6 +10,38 @@ import { groupNode, textNode, buttonNode, type ReportNode, type ReportUIState, t
 
 export type PlaybackGesture = { line: ReconTextResult['lines'][number]; index: number };
 
+/** Half-open UTF-16 offsets in the displayed moves, shared by web and watchOS.
+ * Gesture identity disambiguates reordered moves sharing one encoder cursor. */
+export function reportMoveHighlight(
+  line: PlaybackGesture['line'], tokens: readonly string[], sourceIndices: readonly number[] | undefined,
+  currentIdx?: number | null, gesture?: PlaybackGesture,
+): [number, number] | undefined {
+  if (!currentIdx && !gesture) return;
+  const rawIndex = (currentIdx ?? 0) - 1;
+  const playedRange = gesture?.line.moveRanges?.[gesture.index];
+  let activeIndex = -1;
+  if (gesture?.line.key === line.key && playedRange) {
+    const same = line.moveRanges?.[gesture.index];
+    if (same && same.token === playedRange.token && same.startIdx === playedRange.startIdx &&
+        same.endIdx === playedRange.endIdx && same.ts === playedRange.ts) activeIndex = gesture.index;
+  }
+  if (activeIndex < 0 && (!gesture || gesture.line.key === line.key)) {
+    activeIndex = line.moveRanges?.findIndex(range => range.startIdx <= rawIndex && rawIndex <= range.endIdx)
+      ?? (line.toIdx - line.fromIdx + 1 === line.moves.length ? rawIndex - line.fromIdx : -1);
+  }
+  if (activeIndex < 0) return;
+  let highlight: [number, number] | undefined;
+  let offset = 0;
+  for (const [j, token] of tokens.entries()) {
+    if ((sourceIndices ? sourceIndices[j] : j) === activeIndex) {
+      const start = offset + (token.startsWith('(') ? 1 : 0);
+      highlight = [highlight?.[0] ?? start, offset + token.length - (token.endsWith(')') ? 1 : 0)];
+    }
+    offset += token.length + 1;
+  }
+  return highlight;
+}
+
 export const RECON_NOTATION_COPY = {
   original: { zh: '显示原始记录', en: 'Show original record' },
   simplified: { zh: '显示化简记录', en: 'Show simplified record' },
@@ -34,29 +66,10 @@ export function reportNotation(recon:ReconTextResult|null,method:ReconstructionT
     const tokens=options.wasteBrackets&&method==='cfop'?(decorated.split(/\r?\n/)[sourceLine]??'').split('//')[0].trim().split(/\s+/).filter(Boolean):item.moves;
     const copyText=(decorated.split(/\r?\n/)[sourceLine]??'').trim();
     const rowAction:ReportAction=options.canSeek?{type:'play-from',value:line.fromIdx,timeMs:line.fromMs,copyText}:{type:'copy-line',copyText};
-    const gesture = options.currentGesture;
-    const rawIndex = (options.currentIdx ?? 0) - 1;
-    const playedRange = gesture?.line.moveRanges?.[gesture.index];
-    let activeIndex = -1;
-    if (gesture?.line.key === line.key && playedRange) {
-      const same = line.moveRanges?.[gesture.index];
-      if (same && same.token === playedRange.token && same.startIdx === playedRange.startIdx &&
-          same.endIdx === playedRange.endIdx && same.ts === playedRange.ts) activeIndex = gesture.index;
-    }
-    if (activeIndex < 0 && (!gesture || gesture.line.key === line.key)) {
-      activeIndex = line.moveRanges?.findIndex(range => range.startIdx <= rawIndex && rawIndex <= range.endIdx)
-        ?? (line.toIdx - line.fromIdx + 1 === line.moves.length ? rawIndex - line.fromIdx : -1);
-    }
-    let highlight: [number, number] | undefined;
-    let offset = 0;
+    const highlight = reportMoveHighlight(line, tokens, sourceIndices, options.currentIdx, options.currentGesture);
     const ranges=tokens.map((token,j)=>{
       const index = sourceIndices ? sourceIndices[j] : j;
       const range = index === undefined ? undefined : line.moveRanges?.[index];
-      if (index === activeIndex && activeIndex >= 0) {
-        const start = offset + (token.startsWith('(') ? 1 : 0);
-        highlight = [highlight?.[0] ?? start, offset + token.length - (token.endsWith(')') ? 1 : 0)];
-      }
-      offset += token.length + 1;
       const before:ReportAction={type:'play-from',value:range?.startIdx??line.fromIdx,timeMs:range?.ts,copyText};
       const after:ReportAction=range?{type:'play-from',value:(range.seekEndIdx??range.endIdx)+1,timeMs:range.endTs,copyText}:before;
       return {token,before,after};

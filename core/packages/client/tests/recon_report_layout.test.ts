@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import type { Solve } from '@cuberoot/shared/timer';
 import type { ReconTextResult } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import { initialReportUI, reportComposition, reportRawMoves } from '@cuberoot/timer-ui/reconstruct/report-content';
-import { reportNotation } from '@cuberoot/timer-ui/reconstruct/report-notation';
+import { reportMoveHighlight, reportNotation } from '@cuberoot/timer-ui/reconstruct/report-notation';
 import { playbackMoveDurationTicks } from '@cuberoot/timer-ui/reconstruct/report-player';
 import { playbackFrame } from '@cuberoot/timer-ui/reconstruct/playback-track';
 
@@ -65,4 +65,21 @@ it('follows elapsed time after a dropped frame and fits each move to its real in
   expect(playbackMoveDurationTicks(moves, 1, 600, 1)).toBe(12);
   expect(playbackMoveDurationTicks(moves, 1, 600, 2)).toBe(6);
   expect(playbackMoveDurationTicks(moves, 2, 600, 1)).toBe(6);
+});
+
+it('tracks the displayed move across reordered gestures and merged encoder turns', () => {
+  const line = { ...reconstruction.lines[0], moves: ['B', 'F', 'U2'], toIdx: 3, moveRanges: [
+    { token: 'B', startIdx: 1, endIdx: 1, ts: 78, endTs: 78 },
+    { token: 'F', startIdx: 0, endIdx: 0, ts: 0, endTs: 0 },
+    { token: 'U2', startIdx: 2, endIdx: 3, ts: 120, endTs: 220 },
+  ] };
+  const tokens = ['(B', 'F)', 'U2'];
+  const mark = (cursor: number, index?: number) => reportMoveHighlight(line, tokens, undefined, cursor,
+    index === undefined ? undefined : { line, index });
+  expect(mark(0)).toBeUndefined();
+  expect(mark(2, 0)).toEqual([1, 2]);
+  expect(mark(2, 1)).toEqual([3, 4]);
+  expect(mark(1)).toEqual([3, 4]);
+  expect(mark(3)).toEqual([6, 8]);
+  expect(mark(4)).toEqual([6, 8]);
 });

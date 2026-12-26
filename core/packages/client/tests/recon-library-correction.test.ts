@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { correctLibraryLine, correctReconFromLibrary, identifyLibraryCase, strictOuterForm } from '@cuberoot/shared/timer/reconstruct/library-correction';
+import { buildLibraryCaseIndex, installLibraryCaseIndex, correctLibraryLine, correctReconFromLibrary, identifyLibraryCase, strictOuterForm } from '@cuberoot/shared/timer/reconstruct/library-correction';
 import { formattedReconMoves, originalReconNotation, type ReconTextLine, type ReconTextResult } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import { getCube3 } from '@cuberoot/shared/recon/cube3';
 import type { AlgFile } from '@cuberoot/shared/alg';
@@ -56,9 +56,19 @@ describe('library-assisted notation correction', () => {
       { name: 'OLLCP56 1', algs: [[{ alg: `U2 ${alg} U2` }]] },
       { name: 'OLLCP56 3', algs: [[{ alg }]] },
     ] as AlgFile['cases'];
-    expect(await identifyLibraryCase({ moves: alg.split(' ') }, cases, 'ollcp')).toBe(cases[1]);
-    expect(await identifyLibraryCase({ moves: `U2 ${alg} U2`.split(' ') }, cases, 'ollcp')).toBe(cases[0]);
-    expect(await identifyLibraryCase({ moves: alg.split(' ') }, [...cases, { ...cases[1], name: 'duplicate' }], 'ollcp')).toBeUndefined();
+    for (const indexed of [false, true]) {
+      const duplicate = [...cases, { ...cases[1], name: 'duplicate' }];
+      if (indexed) {
+        for (const items of [cases, duplicate]) {
+          const file = { cases: items, set: 'ollcp', puzzle: '3x3' } as AlgFile;
+          installLibraryCaseIndex(file, JSON.parse(JSON.stringify(await buildLibraryCaseIndex(file))));
+        }
+      }
+      expect(await identifyLibraryCase({ moves: alg.split(' ') }, cases, 'ollcp')).toBe(cases[1]);
+      expect(await identifyLibraryCase({ moves: `U2 ${alg} U2`.split(' ') }, cases, 'ollcp')).toBe(cases[0]);
+      expect(await identifyLibraryCase({ moves: alg.split(' ') }, duplicate, 'ollcp')).toBeUndefined();
+      expect(await identifyLibraryCase({ moves: `U ${alg}`.split(' ') }, cases, 'ollcp')).toBeUndefined();
+    }
   });
   it('uses PLL library primary names even without an algorithm correction', async () => {
     for (const [legacy, name, primary] of [['Jb', 'Jb', 'PLL-J'], ['Ja', 'L', 'PLL-L'], ['Ua', 'Ua', 'PLL-U-']]) {

@@ -55,6 +55,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "8.5.3",
+    "@cuberoot/visualcube": "workspace:*",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@typescript/native-preview": "7.0.0-dev.20260517.1",

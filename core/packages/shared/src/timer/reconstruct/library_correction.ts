@@ -440,10 +440,16 @@ export function sharesLibraryExecution(moves:string[], cases:AlgCase[]) {
 
 const fingerprintCache = new Map<string, string>();
 
-/** All recognized last-layer families share strict matching; library failures retain source. */
-export async function identifyLibraryCase(line: Pick<ReconTextLine, 'moves'>, cases: AlgCase[], set: string): Promise<AlgCase | undefined> {
+export type LibraryCaseIndex = Record<string, number[]>;
+const installedCases = new WeakMap<AlgCase[], LibraryCaseIndex>();
+
+export function installLibraryCaseIndex(file: AlgFile, index: LibraryCaseIndex) {
+  installedCases.set(file.cases, index);
+}
+
+async function caseFingerprint(set: string) {
   const kp = await getCube3();
-  const key = (tokens: string[]) => {
+  return (tokens: string[]) => {
     const outer = strictOuterForm(tokens).key;
     const { CORNERS, EDGES } = kp.defaultPattern().applyAlg(new Alg(outer).invert()).patternData;
     if (set === 'coll') return JSON.stringify(CORNERS);
@@ -452,12 +458,43 @@ export async function identifyLibraryCase(line: Pick<ReconTextLine, 'moves'>, ca
     if (set === 'ell') return JSON.stringify(EDGES);
     return JSON.stringify([CORNERS, EDGES]);
   };
+}
+
+/** Build from the same normalized snapshot that the native loader will supply.
+ * Keep every collision so an ambiguous case stays ambiguous. */
+export async function buildLibraryCaseIndex(file: AlgFile): Promise<LibraryCaseIndex> {
+  const key = await caseFingerprint(file.set);
+  const index: LibraryCaseIndex = {};
+  for (const [offset, item] of file.cases.entries()) {
+    for (const entry of item.algs.flat()) {
+      const formula = cachedFormula(entry.alg);
+      if (!formula) continue;
+      try {
+        const offsets = index[key(formula.moves)] ??= [];
+        if (offsets.at(-1) !== offset) offsets.push(offset);
+      } catch { /* Same unsupported notation as the live matcher. */ }
+    }
+  }
+  return index;
+}
+
+/** All recognized last-layer families share strict matching; library failures retain source. */
+export async function identifyLibraryCase(line: Pick<ReconTextLine, 'moves'>, cases: AlgCase[], set: string): Promise<AlgCase | undefined> {
+  const key = await caseFingerprint(set);
   const parsed = cachedFormula(line.moves.join(' '));
   if (!parsed) return;
   const exactKey = key(parsed.moves);
+  const index = installedCases.get(cases);
+  const direct = index?.[exactKey];
+  if (direct?.length) return direct.length === 1 ? cases[direct[0]] : undefined;
   const keys = new Set<string>();
   for (const y of ['', 'y', 'y2', "y'"]) for (const pre of ['', 'U', 'U2', "U'"]) for (const post of ['', 'U', 'U2', "U'"]) {
     keys.add(key([pre, y, ...parsed.moves, y ? new Alg(y).invert().toString() : '', post].filter(Boolean)));
+  }
+  if (index) {
+    const offsets = new Set<number>();
+    for (const candidate of keys) for (const offset of index[candidate] ?? []) offsets.add(offset);
+    return offsets.size === 1 ? cases[[...offsets][0]] : undefined;
   }
   const exact = new Set<AlgCase>();
   const equivalent = new Set<AlgCase>();
@@ -540,7 +577,7 @@ export async function correctReconWithLibraries(
       lines.push(file ? await correctLibraryLine(line, file.cases.flatMap(item => item.algs.flat()), true) : line);
       continue;
     }
-    const cases = file?.cases.filter(item => matchesReconCaseName(item, set, name));
+    const cases = name ? file?.cases.filter(item => matchesReconCaseName(item, set, name)) : file?.cases;
     // A unique case fingerprint is a necessary condition for an exact full
     // transformation match. Narrow before enumerating 64 AUF/y variants per
     // formula; retain the old candidate order whenever recognition is ambiguous.
