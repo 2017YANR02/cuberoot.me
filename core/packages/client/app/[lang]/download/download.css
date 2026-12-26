@@ -16,7 +16,21 @@
 .download-page.download-scan { max-width: 520px; }
 .download-scan > .download-app-description { margin-bottom: 16px; }
 .download-scan .download-scan-apk { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; width: 100%; text-decoration: none; }
-.download-scan .download-alternative { --download-badge-height: 40px; }
+.download-wechat-arrow {
+  position: absolute;
+  top: max(8px, var(--sat));
+  right: max(8px, var(--sar));
+  width: min(20vw, 88px);
+  color: var(--signal-info);
+  pointer-events: none;
+}
+.download-wechat-arrow + .download-app { padding-right: min(18vw, 80px); }
+.download-wechat { display: grid; gap: 12px; margin-top: 24px; line-height: 1.6; }
+.download-wechat ol { margin: 0 0 8px; padding-inline-start: 1.5em; }
+.download-wechat li + li { margin-top: 8px; }
+.download-wechat button { min-height: 44px; }
+.download-wechat [role="status"]:empty { display: none; }
+.download-wechat span { user-select: all; overflow-wrap: anywhere; }
 .download-platforms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--download-card-gap); align-items: stretch; }
 .download-device-first > .download-platform-section { max-width: 660px; }
 .download-device-first > .download-platform-section { padding: clamp(20px, 4vw, 36px); }

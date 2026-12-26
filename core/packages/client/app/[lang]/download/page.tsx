@@ -14,21 +14,45 @@ import { Tooltip } from '@/components/Tooltip';
 import { tr, useLang } from '@/i18n/tr';
 import { FRAME_COUNT_MAC_DMG, FRAME_COUNT_WINDOWS_ZIP, ANDROID_APK_URL, IOS_APP_STORE_URL, GOOGLE_PLAY_URL, MAC_APP_STORE_NATIVE_URL, MAC_APP_STORE_WEB_URL, trackDownload } from '@/lib/app-downloads';
 import { useIsAdmin } from '@/lib/auth-store';
+import { copyClipboardText } from '@/lib/clipboard';
 import DownloadCards from './DownloadCards';
 import './download.css';
+
+function WeChatAndroidGuide() {
+  const [copied, setCopied] = useState<boolean | null>(null);
+  // Keep the APK-first view when the user pastes the page into another browser.
+  const url = new URL(window.location.pathname, window.location.origin);
+  url.searchParams.set('qr', '1');
+  return <div className="download-wechat">
+    <strong>{tr({ zh: '请在手机浏览器中下载 APK', en: 'Download the APK in your phone’s browser' })}</strong>
+    <ol>
+      <li>{tr({ zh: '点微信右上角的三个点，选择「在浏览器中打开」。', en: 'Tap the three dots at the top right of WeChat and choose “Open in Browser”.' })}</li>
+      <li>{tr({ zh: '在浏览器里点「下载 APK」。', en: 'In your browser, tap “Download APK”.' })}</li>
+    </ol>
+    <p className="download-requirement">{tr({ zh: '找不到这个选项？复制链接，粘贴到手机浏览器的地址栏。', en: 'Can’t find that option? Copy the link and paste it into your browser’s address bar.' })}</p>
+    <button type="button" className="btn-secondary" onClick={async () => setCopied(await copyClipboardText(url.href))}>
+      {tr({ zh: '复制下载页链接', en: 'Copy download page link' })}
+    </button>
+    <div role="status">
+      {copied === true && tr({ zh: '已复制，请到浏览器粘贴打开。', en: 'Link copied. Paste it into your browser.' })}
+      {copied === false && <>{tr({ zh: '请长按复制下方网址', en: 'Press and hold to copy the address' })}<br /><span>{url.href}</span></>}
+    </div>
+  </div>;
+}
 
 export default function DownloadPage() {
   const language = useLang();
   const isAdmin = useIsAdmin();
   const [deviceOS, setDeviceOS] = useState<ClientOS>('unknown');
-  const [scan, setScan] = useState<'browser' | 'wechat' | null>(null);
+  const [inWeChat, setInWeChat] = useState(false);
+  const [scan, setScan] = useState(false);
   useEffect(() => {
     const { os, browser } = detectClientEnvironment();
     setDeviceOS(os);
-    // Only the printed URL opts in. Keep the ordinary download page statically rendered.
+    setInWeChat(browser === 'wechat');
     if (new URLSearchParams(window.location.search).get('qr') !== '1') return;
     if (os !== 'ios' && os !== 'android') return;
-    setScan(browser === 'wechat' ? 'wechat' : 'browser');
+    setScan(true);
     if (os === 'ios') window.location.replace(IOS_APP_STORE_URL);
   }, []);
   useEffect(() => {
@@ -64,7 +88,7 @@ export default function DownloadPage() {
     return () => { active = false; controller.abort(); clearTimeout(timeout); };
   }, [attempt]);
   const apkUrl = release?.url ?? ANDROID_APK_URL;
-  const apkFirst = scan !== null && deviceOS === 'android' && !!apkUrl;
+  const apkFirst = scan && deviceOS === 'android' && !!apkUrl;
   const apkLink = apkUrl && <a className={apkFirst ? 'btn-primary download-scan-apk' : 'download-text-link'}
     href={apkUrl} onClick={() => trackDownload('apk', language)}>
     <Download size={16} aria-hidden="true" />{tr({ zh: '下载 APK', en: 'Download APK' })}
@@ -108,13 +132,15 @@ export default function DownloadPage() {
           <p className="download-requirement">{tr({ zh: 'Android 8.0 及以上', en: 'Android 8.0 or later' })}</p>
         </div>
       </header>
-      <div className="download-primary-action">
-        {apkFirst ? apkLink : playLink}
-      </div>
-      <div className="download-alternative">
-        {apkFirst ? playLink : apkLink}
-        {release && <span className="download-version">{tr({ zh: 'APK 版本', en: 'APK version' })} {release.versionName}</span>}
-      </div>
+      {inWeChat && deviceOS === 'android' ? <WeChatAndroidGuide /> : <>
+        <div className="download-primary-action">
+          {apkFirst ? apkLink : playLink}
+        </div>
+        <div className="download-alternative">
+          {!apkFirst && apkLink}
+          {release && <span className="download-version">{tr({ zh: 'APK 版本', en: 'APK version' })} {release.versionName}</span>}
+        </div>
+      </>}
     </section>,
     <section key="windows" className="download-platform-section" data-site-surface="panel" aria-labelledby="download-windows-title">
       <header className="download-platform-header">
@@ -155,8 +181,14 @@ export default function DownloadPage() {
   if (scan && preferred) {
     return (
       <main className="download-page download-scan">
+        {inWeChat && deviceOS === 'android' && (
+          <svg className="download-wechat-arrow" viewBox="0 0 88 80" aria-hidden="true"
+            fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M5 73C40 71 64 47 67 6M47 24 67 6 82 28" />
+          </svg>
+        )}
         {appHeader}
-        {scan === 'wechat' && <p className="download-app-description">{tr({
+        {inWeChat && deviceOS === 'ios' && <p className="download-app-description">{tr({
           zh: '如果微信未能打开下载链接，请点右上角菜单，选择「在浏览器打开」。',
           en: 'If the download link does not open in WeChat, use the top-right menu to open this page in your browser.',
         })}</p>}
