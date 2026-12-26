@@ -87,6 +87,26 @@
 .timer-room-dialog.reconstruct-modal { width: min(100%, 880px); }
 .timer-room-dialog .settings-row-control { min-width: 0; display: flex; align-items: center; }
 .timer-room-dialog .settings-row-control-input { min-width: 0; max-width: 100%; }
+.timer-replay-import {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.timer-replay-field { position: relative; }
+.timer-replay-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 44px 8px 12px;
+  border: 1px solid var(--input);
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 1rem;
+}
+.timer-replay-import .btn-primary { justify-self: end; min-height: 44px; }
+.timer-replay-import .btn-primary:disabled { opacity: .45; cursor: default; }
 @media (max-width: 540px) {
   .settings-backup-list { margin-left: 0; }
   .settings-backup-row .hint-btn { min-height: 44px; }

@@ -4,15 +4,15 @@ import type { TimerInspectionVoice } from './sound-settings';
 export const TIMER_SOUND_SETTINGS_COPY = {
   test: { zh: '试听', en: 'Test' },
   voiceUnavailable: { zh: '当前设备不支持语音', en: 'Voice unavailable on this device' },
-  beepPlaceholder: { zh: '例：5,10,15（逗号分隔）', en: 'e.g. 5,10,15 (comma-separated)' },
+  beepPlaceholder: { zh: '例：5,10,15', en: 'e.g. 5,10,15' },
 };
 
 export const TIMER_INSPECTION_ALERTS_COPY = {
   title: { zh: '额外观察提示', en: 'Extra inspection alerts' },
   helpLabel: { zh: '额外观察提示说明', en: 'About extra inspection alerts' },
   help: {
-    zh: '按观察开始后的秒数响铃，留空关闭。独立于节拍器和提示音开关，仍使用上方音量。需在“计时”中开启 WCA 观察。',
-    en: 'Beep at elapsed inspection seconds. Leave blank to turn off. Independent of the metronome and sound-effects switch. Uses the volume above. Enable WCA inspection under Timing.',
+    zh: '填写观察开始后要响铃的秒数，多个秒数用逗号分隔，留空关闭。独立于节拍器和提示音开关，仍使用上方音量。需在“计时”中开启 WCA 观察。',
+    en: 'Enter the times in seconds from the start of inspection, separated by commas. Leave blank to turn off alerts. Alerts use the volume above even if the metronome or sound effects are off. Enable WCA inspection under Timing.',
   },
 };
 

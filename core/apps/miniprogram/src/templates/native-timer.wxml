@@ -1239,7 +1239,7 @@
         <text wx:if="{{formError}}" class="nt-error" aria-role="alert">{{formError}}</text>
         <view class="nt-actions">
           <button wx:if="{{replayHasInput}}" class="nt-control" bindtap="clearReplayInput" disabled="{{replayLoading}}" hover-class="press-feedback">{{copy.replayInput.clear}}</button>
-          <button class="nt-control" bindtap="openReplayInput" disabled="{{replayLoading || !replayHasInput}}" hover-class="press-feedback">{{replayLoading ? copy.replayInput.loading : copy.replayInput.open}}</button>
+          <button class="primary-button" style="margin-left: auto" bindtap="openReplayInput" disabled="{{replayLoading || !replayHasInput}}" hover-class="press-feedback">{{replayLoading ? copy.replayInput.loading : copy.replayInput.open}}</button>
         </view>
       </block>
       <block wx:elif="{{sheet === 'recap'}}">

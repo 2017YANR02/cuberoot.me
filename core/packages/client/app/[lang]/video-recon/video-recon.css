@@ -418,7 +418,7 @@
   display: grid;
   justify-items: start;
   gap: 6px;
-  color: var(--destructive);
+  color: color-mix(in srgb, var(--destructive), var(--foreground) 70%);
 }
 
 .video-recon-error details {

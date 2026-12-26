@@ -1,6 +1,7 @@
 'use client';
+import './practice/buttons.css';
 import './timer-data-settings.css';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { TIMER_REPLAY_INPUT_COPY } from '@cuberoot/shared/timer/replay-input';
 import type { Solve } from '@cuberoot/shared/timer';
 import { TimerRoomDialog } from './TimerRoomDialog';
@@ -16,6 +17,7 @@ export interface TimerReplayImportModalProps {
 /** One paste flow for Web and installed clients, including cancellation of late responses. */
 export function TimerReplayImportModal({ language, load, onOpen, onClose }: TimerReplayImportModalProps) {
   const tr = <T,>(text: { en: T; zh: T }) => text[language];
+  const inputId = useId();
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -34,16 +36,17 @@ export function TimerReplayImportModal({ language, load, onOpen, onClose }: Time
     finally { if (!controller.signal.aborted) { request.current = null; setBusy(false); } }
   };
   return <TimerRoomDialog title={tr(TIMER_REPLAY_INPUT_COPY.title)} language={language} onClose={close}>
-    <form onSubmit={event => { event.preventDefault(); void submit(); }}>
-      <label className="settings-row">
-        <span className="settings-row-label">{tr(TIMER_REPLAY_INPUT_COPY.input)}</span>
-        <span className="settings-row-control">
-          <input autoComplete="off" autoFocus className="settings-row-control-input" value={input} disabled={busy} onChange={event => { setInput(event.target.value); setError(false); }} />
-          {input && !busy && <ClearButton ariaLabel={tr(TIMER_REPLAY_INPUT_COPY.clear)} variant="standalone" onClick={() => { setInput(''); setError(false); }} />}
-        </span>
-      </label>
+    <form className="timer-replay-import" onSubmit={event => { event.preventDefault(); void submit(); }}>
+      <label htmlFor={inputId}>{tr(TIMER_REPLAY_INPUT_COPY.input)}</label>
+      <div className="timer-replay-field">
+        <input id={inputId} autoComplete="off" autoCapitalize="none" spellCheck={false} autoFocus
+          value={input} disabled={busy} onChange={event => { setInput(event.target.value); setError(false); }} />
+        {input && !busy && <ClearButton ariaLabel={tr(TIMER_REPLAY_INPUT_COPY.clear)} preserveFocus onClick={() => { setInput(''); setError(false); }} />}
+      </div>
       {error && <p role="alert">{tr(TIMER_REPLAY_INPUT_COPY.error)}</p>}
-      <div className="modal-actions"><button className="modal-action-btn" type="submit" disabled={busy || !input.trim()} aria-busy={busy}>{busy ? tr(TIMER_REPLAY_INPUT_COPY.loading) : tr(TIMER_REPLAY_INPUT_COPY.open)}</button></div>
+      <button className="btn-primary" type="submit" disabled={busy || !input.trim()} aria-busy={busy}>
+        {busy ? tr(TIMER_REPLAY_INPUT_COPY.loading) : tr(TIMER_REPLAY_INPUT_COPY.open)}
+      </button>
     </form>
   </TimerRoomDialog>;
 }

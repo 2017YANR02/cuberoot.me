@@ -113,7 +113,7 @@ export function Records({ track, recent, start, questions, assign, beginRound }:
     const lines = [
       t(`提速课练习记录（${title}）`, `Speedcubing class (${title})`),
       t(`练了 ${first.size}/${questions.length} 题，首次独立做对 ${firstPasses} 题。`, `Covered ${first.size}/${questions.length} questions, ${firstPasses} independent on first try.`),
-      t(`共 ${rows.length} 次，独立做对 ${done} 次，用提示 ${hinted} 次。练习用时 ${duration}。`, `${rows.length} attempts, ${done} independent, ${hinted} with hints. Practice time ${duration}.`),
+      t(`共 ${rows.length} 次，独立做对 ${done} 次，用提示 ${hinted} 次。练习用时 ${duration}。`, `${rows.length} ${rows.length === 1 ? 'attempt' : 'attempts'}, ${done} independent, ${hinted} with hints. Practice time ${duration}.`),
     ];
     for (const { speedAttempt: attempt } of latest.values()) {
       const q = questions.find(item => item.id === attempt.questionId)!;
@@ -221,7 +221,7 @@ export function Teacher({ track, recent, start, questions, initialMode }: Review
     </div>
     <div className="sc-book-head">
       <h3>{t('本机待复练', 'Retry on this device')}</h3>
-      <AppLink href="/org" prefetch={false}>{t('进入机构工作台', 'Open organisation workspace')}<ArrowRight size={16} /></AppLink>
+      <AppLink href="/org" prefetch={false}>{t('进入机构工作台', 'Open organization workspace')}<ArrowRight size={16} /></AppLink>
     </div>
     {retry.length ? <EntryList rows={retry} bank={questions} start={start} /> : <p>{t('本机暂时没有待复练的题。', 'There are no local retries for this topic.')}</p>}
     <p className="sc-note">{t('班级跟进可在机构工作台的训练模板里选「魔方提速课」。学生从任务进入，老师就能按人查看答案、提示和转动记录，写下点评。普通练习链接只在学生本机记分。', 'For class tracking, choose Speedcubing Class in a training template. When students enter through the assignment, you can review answers, hints and moves and leave feedback. Ordinary links keep results on the student’s device.')}</p>
