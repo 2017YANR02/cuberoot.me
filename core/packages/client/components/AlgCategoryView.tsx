@@ -1647,31 +1647,35 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
           {/* 新增 / 校验作用在**整个 set** 上,和这一层是不是列 case 卡片无关 ——
               子组选择页(umbrella set 首页,如 /alg/3x3/zbls)照样要有:那一层没有卡片可点,
               但「这套公式集有没有校验不过的」正是从这儿开始查的。 */}
-          {!collection && isAdmin && data && (
-            <>
-              <button
-                type="button"
-                className="alg-admin-add-btn"
-                onClick={() => setEditorState({ mode: 'add' })}
-                title={tr({ zh: '新增 case (admin)', en: 'Add case (admin)' })} aria-label={tr({ zh: '新增 case (admin)', en: 'Add case (admin)' })}
-              >
-                <Plus size={14} />
-              </button>
-              <button
-                type="button"
-                className="alg-admin-add-btn"
-                onClick={() => setValidationOpen(true)}
-                title={tr({ zh: '校验此 set 所有公式', en: 'Validate this set' })}
-              >
-                {tr({ zh: '校验', en: 'Validate' })}
-              </button>
-            </>
+          {!collection && isAdmin && (
+            <div className="alg-cat-admin-actions">
+              {data && (
+                <>
+                  <button
+                    type="button"
+                    className="alg-admin-add-btn"
+                    onClick={() => setEditorState({ mode: 'add' })}
+                    title={tr({ zh: '新增 case (admin)', en: 'Add case (admin)' })} aria-label={tr({ zh: '新增 case (admin)', en: 'Add case (admin)' })}
+                  >
+                    <Plus size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="alg-admin-add-btn"
+                    onClick={() => setValidationOpen(true)}
+                    title={tr({ zh: '校验此 set 所有公式', en: 'Validate this set' })}
+                  >
+                    {tr({ zh: '校验', en: 'Validate' })}
+                  </button>
+                </>
+              )}
+              <Tooltip content={editingOrder ? tr({ zh: '完成排序', en: 'Finish reordering' }) : tr({ zh: '编辑排序', en: 'Edit order' })}>
+                {tip => <button {...tip} type="button" className="alg-order-toggle" aria-pressed={editingOrder}
+                  aria-label={editingOrder ? tr({ zh: '完成排序', en: 'Finish reordering' }) : tr({ zh: '编辑排序', en: 'Edit order' })}
+                  onClick={() => setEditingOrder(value => !value)}>{editingOrder ? <Check size={17} /> : <Pencil size={17} />}</button>}
+              </Tooltip>
+            </div>
           )}
-          {isAdmin && !collection && <Tooltip content={editingOrder ? tr({ zh: '完成排序', en: 'Finish reordering' }) : tr({ zh: '编辑排序', en: 'Edit order' })}>
-            {tip => <button {...tip} type="button" className="alg-order-toggle" aria-pressed={editingOrder}
-              aria-label={editingOrder ? tr({ zh: '完成排序', en: 'Finish reordering' }) : tr({ zh: '编辑排序', en: 'Edit order' })}
-              onClick={() => setEditingOrder(value => !value)}>{editingOrder ? <Check size={17} /> : <Pencil size={17} />}</button>}
-          </Tooltip>}
         </div>
         {f2lSlots.length > 1 && (
           <F2lSlotSelector

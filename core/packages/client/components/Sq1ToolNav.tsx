@@ -26,7 +26,7 @@ const TOOLS = [
 export default function Sq1ToolNav({ contained = false }: { contained?: boolean }) {
   const host = useTrainingHost();
   const pathname = usePathname();
-  const plainPath = pathname.replace(/^\/zh(?=\/|$)/, '');
+  const plainPath = pathname.replace(/^\/(en|zh)(?=\/|$)/, '');
   const navRef = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {

@@ -62,8 +62,21 @@
 @media (min-width: 800px) and (max-width: 1023px) and (orientation: landscape) {
   .alg-bento { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
+/* English set names need room for an unbroken word plus card padding. */
+.alg-bento:lang(en) {
+  --alg-set-title-size: var(--page-heading-font-size);
+  --alg-set-inset: 12px;
+  --alg-set-min: calc(8 * var(--alg-set-title-size) + 2 * var(--alg-set-inset) + 2px);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--alg-set-min)), 1fr));
+}
 .alg-bento .alg-card {
   width: 100%;
+  height: 100%;
+  padding-inline: var(--alg-set-inset, 12px);
+}
+.alg-bento .alg-card .alg-card-title {
+  font-size: var(--alg-set-title-size, var(--page-heading-font-size));
+  text-wrap: balance;
 }
 /* SQ1 双层横排封面放大；窄屏由卡片宽度约束，外框随 SVG 等比缩小。 */
 .alg-bento .alg-card--sq1-set .puzzle-art {
@@ -123,6 +136,12 @@
   flex-wrap: wrap;
   gap: inherit;
   min-width: 0;
+}
+.alg-cat-admin-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+  flex: none;
 }
 .f2l-slot-selector.alg-category-slot-picker {
   margin-inline-start: auto;
@@ -1458,6 +1477,10 @@ a.alg-community-author:hover {
   /* 套列表 / 子组选择窄屏都走四列 —— 一屏能看全一个魔方的所有套(或一组的所有子组),
      不用来回滚。卡片随之收窄:内边距 / 字号 / 缩略图(size 由组件按视口给)一起降档。 */
   .alg-bento { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0 12px; }
+  .alg-bento:lang(en) {
+    --alg-set-title-size: clamp(16px, 5.2vw, var(--page-heading-font-size));
+    --alg-set-inset: 4px;
+  }
   /* is-f2l-thumb 要一并写出来:两个类的选择器比这条单类的更特殊,不列就压不住。 */
   .alg-subgroup-grid,
   .alg-subgroup-grid.is-f2l-thumb { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 12px; }

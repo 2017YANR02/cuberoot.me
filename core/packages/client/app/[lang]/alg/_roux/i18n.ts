@@ -159,7 +159,7 @@ export const ROUX_ZH: Record<string, string> = {
     '用法：空格 下一个，回车 重做，/ 显示答案。',
 
   // ---- BlockTrainerView ----
-  'Press next for new case': '点击“下一个”生成新情况',
+  'Press Next for a new case.': '点击“下一个”生成新情况',
   "Usage: Press space for next case. Enter to redo.\n\nVirtual Cube: I/K (E/D) for M'/M, J/F for U/U'":
     "用法：空格 下一个，回车 重做。\n\n虚拟魔方：I/K (E/D) 对应 M'/M，J/F 对应 U/U'",
 

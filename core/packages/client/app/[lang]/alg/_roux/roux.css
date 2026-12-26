@@ -252,7 +252,7 @@
 }
 .roux-markdown a {
   color: var(--accent);
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 .roux-markdown hr {
   border: none;

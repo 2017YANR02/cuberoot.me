@@ -192,7 +192,7 @@ export default function AlgCaseMetaContent({
     const origin = members.get(originNo)!;
 
     const labels = new Map<number, string[]>();
-    const originLabels = [tr({ zh: '原始', en: 'Origin' })];
+    const originLabels = [tr({ zh: '原始', en: 'Original' })];
     const gone = new Map<number, { key: string; labels: string[]; no: number }>();
     for (const r of relsOf((origin.meta ?? {}) as AlgCaseMeta)) {
       if (r.no === originNo) { originLabels.push(r.self); continue; }

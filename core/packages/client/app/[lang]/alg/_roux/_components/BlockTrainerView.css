@@ -141,6 +141,7 @@
 /* ---- action row (Next button + warning) --------------------------------- */
 .roux-block-action-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -169,17 +170,14 @@
 }
 
 .roux-block-warn-wrap {
+  display: flex;
+  align-items: center;
+  flex: 1 1 18rem;
+  gap: 8px;
   margin-left: 8px;
 }
-.roux-block-warn-icon {
-  color: var(--destructive);
-  cursor: help;
-  width: auto;
-  height: auto;
-  padding: 4px;
-}
-.roux-block-warn-icon:hover {
-  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+.roux-block-warn-wrap svg {
+  flex: none;
   color: var(--destructive);
 }
 

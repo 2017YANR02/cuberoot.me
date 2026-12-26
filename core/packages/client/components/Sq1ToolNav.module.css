@@ -2,10 +2,7 @@
   width: min(100%, 1200px);
   margin: 0 auto;
   padding: 2px 24px 18px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 18px;
+  text-wrap: balance;
 }
 
 .contained {
@@ -15,13 +12,18 @@
 
 .link {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 44px;
+  vertical-align: middle;
   align-items: center;
   color: var(--muted-foreground);
   font-size: 0.88rem;
   line-height: 1.4;
   text-decoration: none;
   white-space: nowrap;
+}
+
+@media (min-width: 480px) {
+  .link:not(:last-child) { margin-inline-end: 12px; }
 }
 
 .link:hover,
@@ -39,19 +41,15 @@
 
 @media (max-width: 479px) {
   .nav {
+    display: flex;
     padding: 0 16px 12px;
     gap: 0 18px;
     overflow-x: auto;
-    flex-wrap: nowrap;
     scroll-padding-inline: 16px;
     scrollbar-width: thin;
   }
 
   .contained {
     padding-inline: 0;
-  }
-
-  .link {
-    min-height: 44px;
   }
 }

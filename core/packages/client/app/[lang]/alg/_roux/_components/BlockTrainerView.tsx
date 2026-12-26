@@ -99,7 +99,7 @@ function BlockTrainerView(props: { state: AppState; dispatch: React.Dispatch<Act
 
   const desc: CaseDesc[] = state.case.desc.length
     ? state.case.desc
-    : [{ algs: [''], setup: t('Press next for new case'), id: '', kind: '' }];
+    : [{ algs: [''], setup: t('Press Next for a new case.'), id: '', kind: '' }];
 
   const spaceButtonText = state.name === 'hiding' ? 'Reveal' : 'Next';
   const showMoveCountHint = state.config.moveCountHint.getActiveName() === 'Show';
@@ -283,13 +283,12 @@ function BlockTrainerView(props: { state: AppState; dispatch: React.Dispatch<Act
               {t(spaceButtonText)}
             </button>
           </div>
-          {!levelSelectionSuccess ? (
-            <div className="roux-block-warn-wrap">
-              <span className="roux-icon-btn roux-block-warn-icon" title={levelSelectionWarning}>
-                <AlertCircle size={28} />
-              </span>
+          {!levelSelectionSuccess && (
+            <div className="roux-block-warn-wrap" role="alert">
+              <AlertCircle size={20} aria-hidden="true" />
+              {levelSelectionWarning}
             </div>
-          ) : null}
+          )}
         </div>
       </div>
 
