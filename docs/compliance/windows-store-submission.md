@@ -12,6 +12,24 @@
 
 ## Partner Center 配置
 
+### 域名持有者与备案核对（2026-12-26，北京时间）
+
+17:47:15，阿里云操作记录显示 `cuberoot.me` 的「域名过户注册联系人」和「域名信息修改」均成功。[域名控制台](https://dc.console.aliyun.com/next/index#/domain-list/all)显示中文持有者为上海魔方根科技有限公司，英文持有者为 `shang hai mo fang gen ke ji you xian gong si`，持有者实名认证成功，域名状态正常。[阿里云网站备案](https://beian.aliyun.com/pcContainer/myorder)仍为沪ICP备2025130431号-1，主办单位与新持有者一致。DNS 服务器仍为 `dns3.hichina.com` 和 `dns4.hichina.com`。Chrome 实测[主站](https://cuberoot.me/zh)可访问。工作台过户节点已保存并刷新核实。
+
+北京时间 12 月 26 日 13:35 提交[阿里云域名工单 0009LT9AXD](https://smartservice.console.aliyun.com/service/chat?id=0009LT9AXD)，仅咨询，未授权客服代办。13:53 售后工程师核实本域名后书面确认，过户给现备案主体可保留备案号，无需注销、取消接入或重新备案。过户前后均完成实名认证的，解析和网站访问全程不受影响。控制台提示属于合规校验。工单显示「待您反馈」。
+
+北京时间 12 月 26 日 15:22，上海魔方根科技有限公司的[域名信息模板](https://dc.console.aliyun.com/next/index#/info-stencil/infoStencil) 25623586 已提交实名。17:27 复核，模板实名成功，邮箱验证成功。工作台已分别记录提交和审核通过，刷新后已核实。
+
+维护者本人已完成手机验证和过户提交。微软尚未确认审核延迟是否与此前个人持有域名有关。
+
+### 公司域名证书补件与催审（2026-12-26）
+
+过户后从阿里云重新下载的证书已存入 `~/Documents/Sync/公司证件/上海魔方根科技有限公司/备案与许可证/2026-12-26-cuberoot.me-阿里云域名证书.jpg`，并登记到公司证件资料索引。下载文件实际为 JPEG，归档时仅修正扩展名并按日期命名，文件内容与原件一致。
+
+已在 [微软原工单 2612210010001285](https://engagecenter.microsoft.com/#view/Microsoft_AzureCXP_EngageHub_Support/CaseDetailsMenu.MenuView/~/communications/case/2612210010001285) 上传新证书，收到成功通知，刷新后附件仍在。原件为 385,361 字节，附件列表却显示 376 MB。已在工单中说明实际大小、过户日期及公司拼音与英文名的对应关系，请求转交雇佣关系验证团队人工审核、确认附件可读并告知预计完成时间。已打开 12 月 26 日新增的通信记录核对正文，工作台补件节点已保存并刷新核实。
+
+工单仍为 Open。商店开发者门户显示雇佣关系验证仍在审核中，页面提示通常需要 3–4 周。继续查看工单及原注册邮箱，等待微软确认。若直达链接提示无权限，从商店开发者门户的 Get support 登录 Engage Center，进入「支持 → 管理案例」查看原工单。
+
 ### 公司账号催审（2026-12-21）
 
 上海魔方根科技有限公司 [Store 开发者门户](https://storedeveloper.microsoft.com/en-US/onboarding)公司申请显示邮箱及企业验证已通过，雇佣验证仍在审查，Finish account setup 不可用。已向 Windows Developer Center 提交[支持请求 2612210010001285](https://engagecenter.microsoft.com/#blade/Microsoft_AzureCXP_EngageHub_Support/CaseDetailsMenu.MenuView/case/2612210010001285)，在工单列表核实创建成功。已请求升级核查 11 月 16 日补件、预计完成时间及是否还需证明。跟进原注册邮箱及工单，待验证通过后完成账号设置、取得包身份并准备 MSIX。应用尚未送审。工作台版本 176 已回读。
