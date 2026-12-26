@@ -64,8 +64,8 @@ export default function MccAboutPage() {
       </header>
 
       <h2>{t('三种模型怎么选', 'Which model to use')}</h2>
-      <div className="report-table-scroll">
-        <table className="report-table">
+      <div className="report-table-scroll" data-table-scroll>
+        <table className="report-table report-models">
           <thead>
             <tr>
               <th scope="col">{t('模型', 'Model')}</th>

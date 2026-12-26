@@ -143,29 +143,31 @@ export default function SolvedStateChapter() {
           'Different puzzles turn by different angles per move, so the “does this count as a move” line differs too — usually it sits halfway between two adjacent resting positions.'
         )}
       >
-        <table className="reg-table">
-          <thead>
-            <tr>
-              <th>{t('魔方', 'Puzzle')}</th>
-              <th>{t('错位限度', 'Misalignment limit')}</th>
-              <th>{t('规则', 'Regulation')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {LIMITS.map((r) => (
-              <tr key={r.id}>
-                <td>
-                  <span className="reg-evt">
-                    <EventIcon event={r.id} />
-                    {t(r.zh, r.en)}
-                  </span>
-                </td>
-                <td>{(isZh ? (r.cells.zh) : (r.cells.en))}</td>
-                <td className="reg-num">{r.reg}</td>
+        <div className="sticky-scroll-mobile reg-limits">
+          <table className="reg-table">
+            <thead>
+              <tr>
+                <th>{t('魔方', 'Puzzle')}</th>
+                <th>{t('错位限度', 'Misalignment limit')}</th>
+                <th>{t('规则', 'Regulation')}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {LIMITS.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <span className="reg-evt">
+                      <EventIcon event={r.id} />
+                      {t(r.zh, r.en)}
+                    </span>
+                  </td>
+                  <td>{(isZh ? (r.cells.zh) : (r.cells.en))}</td>
+                  <td className="reg-num">{r.reg}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
         <p className="reg-foot-note">
           {t(

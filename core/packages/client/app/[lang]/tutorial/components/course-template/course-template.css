@@ -485,8 +485,12 @@
 }
 
 @container course-stage (max-width: 439px) and (max-height: 465px) {
+  /* Only the canvas is square. Keep the transport full width so it doesn't
+     wrap into a second row and take height away from the cube. */
   .course-grid:has(> .four-reduction-caption) .course-cube {
-    width: min(100%, 62cqh, max(84px, calc(100cqh - 15rem)));
+    width: 100%;
+    height: 54cqh;
+    aspect-ratio: auto;
   }
 }
 
@@ -601,11 +605,6 @@
 }
 
 @container course-stage (max-width: 439px) and (max-height: 465px) {
-  .course-gallery-dialog .course-grid:has(> .four-reduction-caption) .course-cube {
-    width: 100%;
-    height: 54cqh;
-    aspect-ratio: auto;
-  }
   .course-gallery-dialog .four-reduction-moves { margin-block: 4px; }
 }
 

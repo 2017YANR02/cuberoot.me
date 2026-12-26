@@ -266,13 +266,13 @@ for (int prev = 0; prev <= 18; ++prev) {
               />
             </p>
 
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th><L zh="变体" en="Variant" /></th>
                   <th><L zh="可执行文件" en="Executable" /></th>
                   <th><L zh="Cross 目标" en="Cross goal" /></th>
-                  <th><L zh="差异说明" en="Notes" /></th>
+                  <th className="algo-description"><L zh="差异说明" en="Notes" /></th>
                 </tr>
               </thead>
               <tbody>
@@ -307,7 +307,7 @@ for (int prev = 0; prev <= 18; ++prev) {
                   <td><L zh="Cross 同时使所有 12 棱块色向归零" en="Cross plus full Edge Orientation on all 12 edges" /></td>
                 </tr>
               </tbody>
-            </table>
+            </table></div>
 
             <p>
               <L
@@ -322,7 +322,7 @@ for (int prev = 0; prev <= 18; ++prev) {
                 en={<>Mean move counts on WCA 1.2M, all five variants, Cross / XCross stages (BGORWY full color-neutral):</>}
               />
             </p>
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th><L zh="变体" en="Variant" /></th>
@@ -340,7 +340,7 @@ for (int prev = 0; prev <= 18; ++prev) {
                 <tr><td>pair</td><td className="num">5.371</td><td className="num">5</td><td className="num">7.124</td><td className="num">7</td><td className="num">+0.560</td></tr>
                 <tr><td>eo_cross</td><td className="num">6.427</td><td className="num">7</td><td className="num">7.813</td><td className="num">8</td><td className="num">+1.616</td></tr>
               </tbody>
-            </table>
+            </table></div>
 
             <p>
               <L
@@ -609,11 +609,11 @@ constexpr int CROSS_SOLVED   = 187520;  // ${tr({ zh: '整 Cross 已解状态的
               />
             </p>
 
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th><L zh="表" en="Table" /></th>
-                  <th><L zh="追踪对象" en="Tracks" /></th>
+                  <th className="algo-description"><L zh="追踪对象" en="Tracks" /></th>
                   <th className="num">|S|</th>
                   <th className="num"><L zh="步幅" en="Stride" /></th>
                   <th className="num"><L zh="条目数" en="Entries" /></th>
@@ -629,7 +629,7 @@ constexpr int CROSS_SOLVED   = 187520;  // ${tr({ zh: '整 Cross 已解状态的
                 <tr><td>mt_edge4 (× 24)</td><td><L zh="4 棱块组 (整 Cross)" en="4-edge group (full Cross)" /></td><td className="num">190,080</td><td className="num">24</td><td className="num">4,561,920</td></tr>
                 <tr><td>mt_edge6</td><td><L zh="6 棱块组 (Huge 表配合)" en="6-edge group (paired with Huge)" /></td><td className="num">42,577,920</td><td className="num">18</td><td className="num">766,402,560</td></tr>
               </tbody>
-            </table>
+            </table></div>
 
             <p>
               <L
@@ -709,11 +709,11 @@ inline void set_prune(vector<unsigned char>& table, long long index, int value) 
               />
             </p>
 
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th><L zh="剪枝表" en="Prune table" /></th>
-                  <th><L zh="子状态" en="Sub-state" /></th>
+                  <th className="algo-description"><L zh="子状态" en="Sub-state" /></th>
                   <th className="num"><L zh="索引空间" en="Index space" /></th>
                   <th className="num"><L zh="存储 (4-bit)" en="Storage (4-bit)" /></th>
                   <th><L zh="加载方式" en="Load mode" /></th>
@@ -737,7 +737,7 @@ inline void set_prune(vector<unsigned char>& table, long long index, int value) 
                   <td><L zh="mmap 按需访问" en="mmap on demand" /></td>
                 </tr>
               </tbody>
-            </table>
+            </table></div>
 
             <h3 className="algo-subsection-title">
               <L zh="Admissibility 与最优性证明" en="Admissibility & the optimality theorem" />
@@ -1230,7 +1230,7 @@ for (int d = startD; d <= 14; ++d) {
               <L zh="WCA std 五阶段汇总" en="WCA std five-stage summary" />
             </h3>
 
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th><L zh="阶段" en="Stage" /></th>
@@ -1261,7 +1261,7 @@ for (int d = startD; d <= 14; ++d) {
                 <tr><td>F2L</td><td>WY</td><td className="num">8</td><td className="num">15</td><td className="num">13.344</td><td className="num">0.65</td><td className="num">13</td><td className="num">13</td><td className="num">14</td><td className="num">14</td><td className="num">13 (49.03)</td></tr>
                 <tr><td>F2L</td><td>BGORWY</td><td className="num">8</td><td className="num">15</td><td className="num">12.900</td><td className="num">0.63</td><td className="num">12</td><td className="num">13</td><td className="num">14</td><td className="num">14</td><td className="num">13 (66.75)</td></tr>
               </tbody>
-            </table>
+            </table></div>
 
             <figure className="algo-figure">
               <img src={`${FIG_BASE}/fig01_std_cross_wca_W.png`} alt="WCA std Cross single-white distribution" />
@@ -1343,7 +1343,7 @@ for (int d = startD; d <= 14; ++d) {
             <h3 style={{ fontFamily: 'var(--mono)', fontSize: 16, marginTop: 28, color: 'var(--text)' }}>
               <L zh="阶段递增量 (BGORWY)" en="Stage-to-stage mean increments (BGORWY)" />
             </h3>
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th><L zh="过渡" en="Transition" /></th>
@@ -1356,7 +1356,7 @@ for (int d = startD; d <= 14; ++d) {
                 <tr><td>XXXCross − XXCross</td><td className="num">+2.078</td></tr>
                 <tr><td>F2L − XXXCross</td><td className="num">+2.328</td></tr>
               </tbody>
-            </table>
+            </table></div>
           </section>
 
           {/* ============================================================ */}
@@ -1428,7 +1428,7 @@ x' : U→B→D→F→U`}
               />
             </p>
 
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th><L zh="子集" en="Subset" /></th>
@@ -1443,7 +1443,7 @@ x' : U→B→D→F→U`}
                 <tr><td>BGOR / ORWY / BGWY (<L zh="四色" en="quad" />)</td><td className="num">4</td><td className="num">~5.020</td><td className="num">−0.793</td></tr>
                 <tr><td>BGORWY (<L zh="全 CN" en="full CN" />)</td><td className="num">6</td><td className="num">4.811</td><td className="num">−1.002</td></tr>
               </tbody>
-            </table>
+            </table></div>
 
             <p>
               <L
@@ -1506,7 +1506,7 @@ x' : U→B→D→F→U`}
               />
             </p>
 
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th><L zh="底色" en="Bottom" /></th>
@@ -1523,7 +1523,7 @@ x' : U→B→D→F→U`}
                 <tr><td>W</td><td className="num">5.8129</td><td className="num">0.8254</td><td className="num">7</td></tr>
                 <tr><td>Y</td><td className="num">5.8123</td><td className="num">0.8261</td><td className="num">7</td></tr>
               </tbody>
-            </table>
+            </table></div>
 
             <p>
               <L
@@ -1532,7 +1532,7 @@ x' : U→B→D→F→U`}
               />
             </p>
 
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th><L zh="双底面子集" en="Dual subset" /></th>
@@ -1547,7 +1547,7 @@ x' : U→B→D→F→U`}
                 <tr><td>BG</td><td className="num">5.388</td><td className="num">5</td><td className="num">7</td><td className="num">1,200,000</td></tr>
                 <tr><td>OR</td><td className="num">5.388</td><td className="num">5</td><td className="num">7</td><td className="num">1,200,000</td></tr>
               </tbody>
-            </table>
+            </table></div>
 
             <p>
               <L
@@ -1583,7 +1583,7 @@ x' : U→B→D→F→U`}
               />
             </p>
 
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th><L zh="阶段" en="Stage" /></th>
@@ -1601,7 +1601,7 @@ x' : U→B→D→F→U`}
                 <tr><td>XXXCross</td><td className="num">10.572</td><td className="num">11.808</td><td className="num">+1.236</td><td className="num">5</td><td className="num">9</td></tr>
                 <tr><td>F2L</td><td className="num">12.900</td><td className="num">13.824</td><td className="num">+0.924</td><td className="num">8</td><td className="num">10</td></tr>
               </tbody>
-            </table>
+            </table></div>
 
             <p>
               <L
@@ -1655,7 +1655,7 @@ x' : U→B→D→F→U`}
               />
             </p>
 
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th><L zh="阶段" en="Stage" /></th>
@@ -1675,7 +1675,7 @@ x' : U→B→D→F→U`}
                 <tr><td>XXXCross</td><td className="num">11</td><td className="num">11</td><td className="num">11</td><td className="num">12</td><td className="num">12</td><td className="num">10</td><td className="num">10</td></tr>
                 <tr><td>F2L</td><td className="num">14</td><td className="num">14</td><td className="num">14</td><td className="num">13</td><td className="num">14</td><td className="num">14</td><td className="num">13</td></tr>
               </tbody>
-            </table>
+            </table></div>
 
             <p>
               <L

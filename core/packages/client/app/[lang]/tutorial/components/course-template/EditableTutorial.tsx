@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 import { Pencil } from '@app-foundation/icons/lucide';
 import { ClientLoadStatus } from '@/components/StartupStatus';
-import { T } from '@/i18n/tr';
+import { tr } from '@/i18n/tr';
 import { useIsAdmin } from '@/lib/auth-store';
 import InteractiveTutorial from '../InteractiveTutorial';
 import { courseDocumentChapters } from './course-document-view';
@@ -26,6 +26,7 @@ export default function EditableTutorial({ course, source, defaultChapterIndex =
   const [editing, setEditing] = useQueryState('edit', parseAsBoolean.withDefault(false));
   const isAdmin = useIsAdmin();
   const canEdit = isAdmin || (course !== 'template' && process.env.NODE_ENV === 'development');
+  const editLabel = tr({ zh: '编辑教程', en: 'Edit tutorial' });
 
   return <CourseExtrasContext.Provider value={renderers ?? {}}>{canEdit && editing
       ? <TutorialStudio key={course} course={course} source={source}
@@ -34,8 +35,8 @@ export default function EditableTutorial({ course, source, defaultChapterIndex =
       : <CourseCubeProvider value={context}>
           <InteractiveTutorial key={chapters.length} title={source.title} puzzle={puzzle} orientation={orientation}
             chapters={chapters} location={location} onNavigate={navigate}
-            headerAction={canEdit ? <button type="button" className="course-header-edit" onClick={() => void setEditing(true)}>
-              <Pencil size={14} aria-hidden="true" /><T zh="编辑教程" en="Edit tutorial" />
+            headerAction={canEdit ? <button type="button" className="course-header-edit" aria-label={editLabel} onClick={() => void setEditing(true)}>
+              <Pencil size={14} aria-hidden="true" /><span>{editLabel}</span>
             </button> : undefined}
             catalogHref={`/tutorial?puzzle=${puzzle}`} practiceEnabled={false} compactLandscapeHeader />
         </CourseCubeProvider>}</CourseExtrasContext.Provider>;

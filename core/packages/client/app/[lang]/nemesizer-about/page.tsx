@@ -16,14 +16,16 @@ export default function NemesizerAboutPage() {
     </header>
     <h2>{t('用一个简化例子看懂', 'A simplified example')}</h2>
     <p>{t('假设你只有以下两项排名：', 'Suppose these are your only ranked results:')}</p>
-    <table className="report-table">
-      <thead><tr><th scope="col">{t('世界排名', 'World rank')}</th><th scope="col">{t('你', 'You')}</th><th scope="col">{t('选手 A', 'Cuber A')}</th><th scope="col">{t('选手 B', 'Cuber B')}</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">{t('三阶单次', '3×3 single')}</th><td>100</td><td>90</td><td>90</td></tr>
-        <tr><th scope="row">{t('三阶平均', '3×3 average')}</th><td>200</td><td>180</td><td>200</td></tr>
-        <tr><th scope="row">{t('是你的宿敌？', 'Your nemesis?')}</th><td>—</td><td>{t('是', 'Yes')}</td><td>{t('否，平均并列', 'No: average tied')}</td></tr>
-      </tbody>
-    </table>
+    <div className="sticky-scroll-mobile">
+      <table className="report-table report-ranks">
+        <thead><tr><th scope="col">{t('世界排名', 'World rank')}</th><th scope="col">{t('你', 'You')}</th><th scope="col">{t('选手 A', 'Cuber A')}</th><th scope="col">{t('选手 B', 'Cuber B')}</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">{t('三阶单次', '3×3 single')}</th><td>100</td><td>90</td><td>90</td></tr>
+          <tr><th scope="row">{t('三阶平均', '3×3 average')}</th><td>200</td><td>180</td><td>200</td></tr>
+          <tr><th scope="row">{t('是你的宿敌？', 'Your nemesis?')}</th><td>—</td><td>{t('是', 'Yes')}</td><td>{t('否，平均并列', 'No: average tied')}</td></tr>
+        </tbody>
+      </table>
+    </div>
     <p>{t('少一项排名也不满足条件；对方多出的项目不影响判断。无需有共同参赛经历，也不要求实力接近。', 'Missing any of your ranked categories disqualifies a candidate; their extra events do not matter. Shared competitions and similar ability are not required.')}</p>
     <h2>{t('还可以怎样比较', 'Other ways to compare')}</h2>
     <ul className="report-limits">

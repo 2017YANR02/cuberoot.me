@@ -44,6 +44,14 @@
   font-family: var(--font-sans);
 }
 
+/* TeXBlock renders a span so it also works inside prose. Keep wide
+   equations scrollable from the first symbol through the last. */
+.unit-distance-page .god-tex-block {
+  display: block;
+  overflow-x: auto;
+}
+.unit-distance-page .god-tex-block .katex-display { min-width: max-content; }
+
 /* ─── header ───────────────────────────────────────────────────────── */
 .ud-header {
   display: flex;

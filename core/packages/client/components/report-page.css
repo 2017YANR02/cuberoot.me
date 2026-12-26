@@ -25,7 +25,20 @@
 .report-detail-body > :first-child { margin-top: 4px; }
 .report-detail-body code { overflow-wrap: anywhere; }
 .report-table-scroll { max-width: 100%; overflow-x: auto; }
+.report-ranks thead th:nth-last-child(-n+2) { white-space: nowrap; }
 @media (max-width: 600px) {
+  .report-models, .report-models tbody { display: block; }
+  .report-models thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .report-models tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 12px;
+    padding-block: 12px;
+    border-bottom: 1px solid var(--border-default);
+  }
+  .report-models tbody :is(th, td) { padding: 0; border: 0; }
+  .report-models tbody td:last-child { grid-column: 1 / -1; }
+
   .report-page { padding: 24px 18px 32px; }
   .report-page .report-table { font-size: 16px; }
   .report-table th, .report-table td { padding: 10px 6px; }

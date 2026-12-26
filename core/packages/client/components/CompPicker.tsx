@@ -36,6 +36,7 @@ interface Props extends CompetitionSuggestionFilters {
   onFocus?: () => void;
   onPick: (comp: Comp) => void;
   placeholder?: string;
+  ariaLabel?: string;
   isZh?: boolean;
   className?: string;
   disableSuggestions?: boolean;
@@ -63,7 +64,7 @@ export function CompPickerSummary({ comp, isZh }: { comp: Comp; isZh: boolean })
   </>;
 }
 
-export function CompPicker({ inputId, inputClassName, value, onChange, onFocus, onPick, placeholder, isZh, className, disableSuggestions, presets, onUrlPaste, hideFuture, hideNotEnded, hideCancelled, restrictComps }: Props) {
+export function CompPicker({ inputId, inputClassName, value, onChange, onFocus, onPick, placeholder, ariaLabel, isZh, className, disableSuggestions, presets, onUrlPaste, hideFuture, hideNotEnded, hideCancelled, restrictComps }: Props) {
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<Comp[]>([]);
   const [focused, setFocused] = useState(false);
@@ -137,6 +138,7 @@ export function CompPicker({ inputId, inputClassName, value, onChange, onFocus, 
         }}
         onBlur={() => { setFocused(false); }}
         placeholder={placeholder}
+        aria-label={ariaLabel}
         autoComplete="off"
       />
       {value && (

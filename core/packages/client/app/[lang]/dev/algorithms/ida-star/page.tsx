@@ -470,7 +470,7 @@ function setPacked(idx: number, val: number): void {
             <li><strong>表访问局部性</strong> — 剪枝表频繁访问,装下到 L2 cache 比 L3 快几倍。
               这是为什么 4-bit pack / mod-3 trick 不只是省空间,也是提速。</li>
           </ul>
-          <table className="algo-table">
+          <div className="sticky-scroll"><table className="algo-table">
             <thead>
               <tr>
                 <th><L zh="应用" en="Application" /></th>
@@ -499,7 +499,7 @@ function setPacked(idx: number, val: number): void {
                 <td><Link href="/dev/algorithms/cfop-std-solver">CFOP std</Link></td>
               </tr>
             </tbody>
-          </table>
+          </table></div>
         </>
       ),
     },

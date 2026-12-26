@@ -248,7 +248,7 @@ main { position: relative; z-index: 1; }
   .hero-title { max-width: calc(100% - 250px); }
 }
 @media (max-width: 720px) {
-  .hero-cube { display: none; }
+  .hero-cube, .hero-floats { display: none; }
   .hero-title { max-width: 100%; }
 }
 

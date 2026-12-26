@@ -52,6 +52,14 @@
 .course-header-edit:hover { background: var(--accent-soft); color: var(--accent); }
 .course-header-edit:focus-visible { color: var(--accent); }
 
+@media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
+  .course-header:has(.course-header-edit) { gap: 2px; }
+  .course-header:has(.course-header-edit) h1 { text-wrap: balance; }
+  .course-header-edit { inline-size: 44px; justify-content: center; }
+  .course-header-edit svg { width: 17px; height: 17px; }
+  .course-header-edit span { display: none; }
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   main[data-compact-landscape-header]:has(> .tutorial-chapters) {
     display: grid;

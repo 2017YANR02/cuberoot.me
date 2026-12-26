@@ -1178,7 +1178,6 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
   }, [loaded, showCross, is333Family, prewarmNeed]);
 
   const fmtKB = (b: number) => `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} KB`;
-  const placeholder = t('WCA 比赛、链接或自定义名称', 'WCA comp, link or custom name');
 
   // picker 三态:已加载真比赛 / mock 已生成(标题 readonly) / picker 输入态
   const compPickerNode = (
@@ -1233,7 +1232,8 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
             onUrlPaste={(wcaId) => loadWca(wcaId)}
             onPick={onPickComp}
             isZh={isZh}
-            placeholder={placeholder}
+            placeholder={t('WCA 比赛、链接或自定义名称', 'WCA comp, URL or name')}
+            ariaLabel={t('搜索 WCA 比赛、粘贴比赛链接或输入自定义名称', 'Search for a WCA competition, paste a competition URL or enter a custom name')}
           />
           <button
             type="button"

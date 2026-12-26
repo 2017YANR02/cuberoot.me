@@ -5,6 +5,7 @@ import { ArrowUpRight, Code2, Cpu, Globe, Network, Palette, RotateCw, Settings2 
 import Link from '@/components/AppLink';
 import SearchInput from '@/components/SearchInput';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
+import { useMediaQuery } from '@/hooks/useIsMobile';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
 import DevTopbar from './_shared/DevTopbar';
@@ -90,6 +91,7 @@ interface HoverState {
 
 export default function DevIndexPage() {
   const t = useT();
+  const canHover = useMediaQuery('(hover: hover) and (pointer: fine)');
   const router = useEntryRouter();
   const [query, setQuery] = useState('');
   const [hovered, setHovered] = useState<HoverState | null>(null);
@@ -237,7 +239,7 @@ export default function DevIndexPage() {
                 withSearchIcon
                 value={query}
                 onChange={setQuery}
-                placeholder={t('搜索入口（按 /）', 'Search entries (press /)')}
+                placeholder={canHover ? t('搜索入口（按 /）', 'Search entries (press /)') : t('搜索入口', 'Search entries')}
                 ariaLabel={t('搜索开发入口', 'Search developer entries')}
                 className="dev-search-field"
                 onKeyDown={event => {
@@ -302,7 +304,9 @@ export default function DevIndexPage() {
                 <>
                   <h2 className="dev-net-inspector-title">{tr(inspectorFace.name)}</h2>
                   <p className="dev-net-inspector-desc">
-                    {t('六个面全部摊开在一屏里。悬停任意色块查看说明，点击直达页面。', 'All six faces unfolded at once. Hover any tile for details, click to open.')}
+                    {canHover
+                      ? t('悬停在色块上查看说明，点击打开页面。', 'Hover over a tile for details or click to open it.')
+                      : t('轻触色块打开页面。', 'Tap a tile to open it.')}
                   </p>
                   <span className="dev-net-inspector-slug">WCA, U / L F R B / D</span>
                 </>

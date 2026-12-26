@@ -394,3 +394,36 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (pointer: coarse) {
+  .psc-editors {
+    display: grid;
+    /* Seven 44px targets and six 4px gaps. */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 332px), 1fr));
+  }
+
+  .psc-editor { container-type: inline-size; }
+
+  .psc-grid {
+    grid-template-columns: repeat(3, 44px);
+    grid-auto-rows: 44px;
+    margin-inline: auto;
+  }
+
+  .psc-faces {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+    margin-top: 8px;
+  }
+
+  .psc-face {
+    height: 44px;
+    font-size: 0.875rem;
+  }
+
+  @container (width < 332px) {
+    .psc-faces { grid-template-columns: repeat(4, 1fr); }
+    .psc-face-all { grid-column: span 2; }
+  }
+}

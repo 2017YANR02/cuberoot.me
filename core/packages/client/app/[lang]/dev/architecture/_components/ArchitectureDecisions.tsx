@@ -4,7 +4,7 @@ import { DECISIONS } from '../_lib/arch-data';
 
 export default function ArchitectureDecisions() {
   return (
-    <table className="arch-tbl arch-tbl-decisions">
+    <div className="sticky-scroll"><table className="arch-tbl arch-tbl-decisions">
       <colgroup>
         <col style={{ width: '15%' }} />
         <col style={{ width: '35%' }} />
@@ -24,6 +24,6 @@ export default function ArchitectureDecisions() {
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
 }

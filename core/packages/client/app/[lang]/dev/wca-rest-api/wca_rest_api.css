@@ -3,6 +3,7 @@
    the build-flow diagram + the endpoint-card grid. The diagrams use the site information color. */
 
 .api-accent { --api: color-mix(in srgb, var(--signal-info) 74%, var(--foreground)); }
+.api-accent .wcif-list { overflow-wrap: anywhere; }
 
 /* ── GET pill + base-url chip ── */
 .api-get {
@@ -21,7 +22,8 @@
     font-family: 'Roboto Mono', ui-monospace, monospace;
     color: var(--api);
     font-weight: 600;
-    word-break: break-all;
+    word-break: normal;
+    overflow-wrap: anywhere;
 }
 
 /* ── build-flow diagram ── */

@@ -1192,7 +1192,7 @@ export default function SchemaPage() {
     </header>
     <ReferenceCatalog entries={ENTRIES} categories={CATEGORIES} categoryParam="domain" entryParam="t"
       directoryLabel={t('数据库目录', 'Schema directory')}
-      searchPlaceholder={t('搜索表名、字段、用途或迁移编号', 'Search tables, columns, purposes or migrations')}
+      searchPlaceholder={t('搜索表名、字段、用途或迁移编号', 'Search schema')}
       searchText={searchText}
       sortCategory={(a, b) => a.kind === 'migration' && b.kind === 'migration'
         ? b.migration.n - a.migration.n || a.name.localeCompare(b.name)

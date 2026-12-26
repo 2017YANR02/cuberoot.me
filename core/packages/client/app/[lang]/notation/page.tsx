@@ -249,19 +249,21 @@ export default function NotationPage() {
               onChange={value => void setNotationStyle(value)}
             />
           )}
-          <BoolToggle
-            value={wcaOnly}
-            onChange={next => void setWcaOnly(next)}
-            label={t('仅 WCA 记号', 'WCA notation only')}
-          />
-          <CompactSelect
-            className="notation-mode-select"
-            label={viewModeItems.find(item => item.value === viewMode)?.label}
-            items={viewModeItems}
-            value={viewMode}
-            onChange={setViewMode}
-            ariaLabel={t('学习与训练模式', 'Learning and training mode')}
-          />
+          <div className="notation-view-options">
+            <BoolToggle
+              value={wcaOnly}
+              onChange={next => void setWcaOnly(next)}
+              label={t('仅 WCA 记号', 'WCA notation only')}
+            />
+            <CompactSelect
+              className="notation-mode-select"
+              label={viewModeItems.find(item => item.value === viewMode)?.label}
+              items={viewModeItems}
+              value={viewMode}
+              onChange={setViewMode}
+              ariaLabel={t('学习与训练模式', 'Learning and training mode')}
+            />
+          </div>
         </nav>
 
         {training && (

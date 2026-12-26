@@ -217,10 +217,14 @@
 }
 .algo-page table.algo-table {
   width: 100%;
+  /* Keep the prose fallback from collapsing table columns to a single letter. */
+  overflow-wrap: normal;
   border-collapse: collapse;
   margin: 16px 0 24px;
   font-size: 14px;
 }
+.algo-page table.algo-table :is(th, td.num, code) { white-space: nowrap; }
+.algo-page table.algo-table th.algo-description { min-width: 26ch; }
 .algo-page table.algo-table th,
 .algo-page table.algo-table td {
   padding: 8px 10px;

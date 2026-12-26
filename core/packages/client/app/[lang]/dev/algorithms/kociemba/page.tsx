@@ -69,7 +69,7 @@ export default function KociembaPage() {
                 en={<>The 3×3 has about <code>4.3 × 10¹⁹</code> states; running plain IDA* on a graph that size is hopeless (prune tables don't fit, heuristics aren't tight enough). Kociemba's strategy is classical <strong>divide and conquer</strong>: use <em>one set of constraints</em> to drop the state into a smaller intermediate subgroup G1, then use <em>the remaining constraints</em> to finish inside G1. Both sub-problems have small enough state spaces to drive with precomputed prune tables.</>}
               />
             </p>
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th><L zh="算法" en="Algorithm" /></th>
@@ -102,7 +102,7 @@ export default function KociembaPage() {
                   <td className="num">20 (God's #)</td>
                 </tr>
               </tbody>
-            </table>
+            </table></div>
           </section>
 
           {/* ────────────────────────── 3 G1 子群 ────────────────────────── */}
@@ -142,11 +142,11 @@ export default function KociembaPage() {
                 en={<>You can't index every state with a single integer (too many), but you can quantify each of the three G1 conditions as a small integer — these are Kociemba's <strong>coordinates</strong>. Each coord captures one "slice" of the state and lives in a small range:</>}
               />
             </p>
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th><L zh="坐标" en="Coord" /></th>
-                  <th><L zh="含义" en="Meaning" /></th>
+                  <th className="algo-description"><L zh="含义" en="Meaning" /></th>
                   <th className="num"><L zh="取值数" en="Range" /></th>
                   <th><L zh="公式" en="Size" /></th>
                 </tr>
@@ -189,7 +189,7 @@ export default function KociembaPage() {
                   <td><code>4!</code></td>
                 </tr>
               </tbody>
-            </table>
+            </table></div>
             <p>
               <L
                 zh={<><strong>关键事实</strong>:状态 <em>S</em> 属于 G1 <em>等价于</em> <code>twist(S) = 0</code> 且 <code>flip(S) = 0</code> 且 <code>slice(S) = 0</code>。所以 Phase 1 的目标可以直接写成"把这三个坐标同时清零"。Phase 2 假设已经在 G1 里、CO/EO/slice 都为 0,只剩下排列要归位。</>}
@@ -298,7 +298,7 @@ spermMove    [24][10]  // slice perm    after  10 G1 moves`}</code></pre>
                 en={<>IDA* needs an <strong>admissible heuristic</strong> <code>h(s) ≤ d*(s)</code> — a lower bound on the true minimum distance from <em>s</em> to the goal. Kociemba uses BFS distance tables over <strong>coordinate pairs</strong>: a 2-D table whose entry at (a, b) is "the min moves required to zero both a and b simultaneously."</>}
               />
             </p>
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th><L zh="阶段" en="Phase" /></th>
@@ -333,7 +333,7 @@ spermMove    [24][10]  // slice perm    after  10 G1 moves`}</code></pre>
                   <td className="num">~485 KB</td>
                 </tr>
               </tbody>
-            </table>
+            </table></div>
             <p>
               <L
                 zh={<>搜索时:<code>h_phase1(s) = max(prune[twist, slice], prune[flip, slice])</code>;两张表都是<strong>真实距离的下界</strong>(因为它们只用了局部信息),取 max 仍然是下界。把 4-bit 打包每条目 — 实际最坏距离不到 13,4 位刚好够装。</>}
@@ -420,7 +420,7 @@ function dfs(s, g, bound, path):
                 en={<>LK Forge published a JavaScript min2phase benchmark on 2026-09-13: seeded random turns applied to the solved cube, with 200 states at each scramble length and 1,200 in total. The table reproduces its published aggregates. In HTM, a 90° or 180° face turn counts as one move.</>}
               />
             </p>
-            <table className="algo-table">
+            <div className="sticky-scroll"><table className="algo-table">
               <thead>
                 <tr>
                   <th className="num"><L zh="随机转动次数" en="Random turns" /></th>
@@ -446,7 +446,7 @@ function dfs(s, g, bound, path):
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
             <p>
               <L
                 zh={<>来源:<a href="https://huggingface.co/datasets/LKForge/rubik-cube-solver-benchmark" target="_blank" rel="noopener noreferrer">LK Forge 测试方法与数据集</a>、<a href="https://huggingface.co/datasets/LKForge/rubik-cube-solver-benchmark/blob/main/data/rubik-benchmark.json" target="_blank" rel="noopener noreferrer">汇总 JSON</a>。该构建将解长限制为 21 步,一次性初始化另耗时 78 ms。这里的亚毫秒数字是各组平均值,不代表每次求解都低于 1 ms,也不是本站求解器的测速结果。</>}

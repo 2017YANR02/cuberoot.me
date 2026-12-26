@@ -14,6 +14,12 @@ import './wca_rest_api.css';
 
 const BASE = 'https://wca-rest-api.robiningelbrecht.be';
 
+function wrapPath(path: string) {
+  return path.split('/').map((segment, index) => (
+    <Fragment key={index}>{index > 0 && <>/<wbr /></>}{segment}</Fragment>
+  ));
+}
+
 function Row({ k, type, children }: { k: string; type: string; children: React.ReactNode }) {
   return (
     <tr>
@@ -321,9 +327,16 @@ curl ${BASE}/version.json`}</code></pre>
       <section className="wcif-section">
         <h2>{tr({ zh: '给 AI agent 的调用建议', en: 'Notes for AI agents' })}</h2>
         <ul className="wcif-list">
-          <li>{tr({ zh: '基址固定 ', en: 'Base is fixed: ' })}<code>{BASE}</code>{tr({ zh:'(也可走 raw.githubusercontent.com/robiningelbrecht/wca-rest-api/v1/ )', en:' (or raw.githubusercontent.com/robiningelbrecht/wca-rest-api/v1/ )' })}</li>
+          <li>
+            {tr({ zh: '基址固定 ', en: 'Base is fixed: ' })}<code>{BASE}</code>{tr({ zh: '(也可走 ', en: ' (or ' })}
+            {wrapPath('raw.githubusercontent.com/robiningelbrecht/wca-rest-api/v1/')} )
+          </li>
           <li>{tr({ zh: '要单个对象就走 persons/{wcaId}.json、competitions/{id}.json —— 别去下整个 persons.json(巨大)。', en: 'For a single object use persons/{wcaId}.json or competitions/{id}.json — never download the whole persons.json (huge).' })}</li>
-          <li>{tr({ zh: '排名直接定位 rank/{region}/{single|average}/{eventId}.json,不要遍历。', en: 'Jump straight to rank/{region}/{single|average}/{eventId}.json; do not iterate.' })}</li>
+          <li>
+            {tr({ zh: '排名直接定位 ', en: 'Jump straight to ' })}
+            {wrapPath('rank/{region}/{single|average}/{eventId}.json')}
+            {tr({ zh: ',不要遍历。', en: '; do not iterate.' })}
+          </li>
           <li>{tr({ zh: '先 GET version.json 读 export_date,判断要不要复用缓存。', en: 'GET version.json first and read export_date to decide whether to reuse a cache.' })}</li>
           <li>{tr({ zh: '所有成绩是 WCA 编码(厘秒 / 步数 / 多盲打包,DNF=-1,DNS=-2),展示前先解码。', en: 'All results are WCA-encoded (centiseconds / moves / packed multi, DNF=-1, DNS=-2); decode before display.' })}</li>
           <li>{tr({ zh: '要实时 / 未来比赛数据,这个 API 没有 —— 改用 WCIF 公开端点(见下方链接)。', en: 'It has no live / upcoming data — use the WCIF public endpoint instead (linked below).' })}</li>

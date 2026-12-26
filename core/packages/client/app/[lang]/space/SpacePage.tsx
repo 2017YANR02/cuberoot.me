@@ -434,34 +434,38 @@ export default function SpacePage({ camera, motion, selectCamera }: SpacePagePro
   return (
     <main className="cube-space" data-immersive={immersive || undefined} data-hide-controls={immersive && hiddenControls || undefined}>
       <header className="space-header">
-        <div className="space-heading"><BackHome /><h1>{tr({ zh: '魔方空间', en: 'Cube space' })}</h1><CompactSelect label={tr(ROOMS[room])} ariaLabel={tr({ zh: '选择房间风格', en: 'Choose room style' })} value={room} valueText={tr(ROOMS[room])} items={(Object.keys(ROOMS) as RoomStyle[]).map(value => ({ value, label: tr(ROOMS[value]) }))} onChange={room => { cancel(); setHistory(h => commitLayout(h, { ...h.current, timeOfDay: layoutTime(h.current), room })); }} />
+        <div className="space-heading">
+          <div className="space-title"><BackHome /><h1>{tr({ zh: '魔方空间', en: 'Cube space' })}</h1></div>
+          <CompactSelect label={tr(ROOMS[room])} ariaLabel={tr({ zh: '选择房间风格', en: 'Choose room style' })} value={room} valueText={tr(ROOMS[room])} items={(Object.keys(ROOMS) as RoomStyle[]).map(value => ({ value, label: tr(ROOMS[value]) }))} onChange={room => { cancel(); setHistory(h => commitLayout(h, { ...h.current, timeOfDay: layoutTime(h.current), room })); }} />
           <CompactSelect label={tr(ENVIRONMENTS[environment])} ariaLabel={tr({ zh: '选择环境', en: 'Choose environment' })} value={environment} valueText={tr(ENVIRONMENTS[environment])} items={(Object.keys(ENVIRONMENTS) as Environment[]).map(value => ({ value, label: tr(ENVIRONMENTS[value]) }))} onChange={environment => { cancel(); if (camera) selectCamera?.(null); setHistory(h => commitLayout(h, { ...h.current, environment })); }} />
         </div>
         <div className="space-header-actions">
-          <button className="space-control" aria-label={tr({ zh: '导入布局', en: 'Import layout' })} disabled={!ready} onClick={() => file.current?.click()}><ArrowUpFromLine size={16} />{tr({ zh: '导入', en: 'Import' })}</button>
-          <button className="space-control" aria-label={tr({ zh: '导出布局', en: 'Export layout' })} disabled={!ready} onClick={exportLayout}><ArrowDownToLine size={16} />{tr({ zh: '导出', en: 'Export' })}</button>
+          <button className="space-control" aria-label={tr({ zh: '导入布局', en: 'Import layout' })} disabled={!ready} onClick={() => file.current?.click()}><ArrowUpFromLine size={16} /><span>{tr({ zh: '导入', en: 'Import' })}</span></button>
+          <button className="space-control" aria-label={tr({ zh: '导出布局', en: 'Export layout' })} disabled={!ready} onClick={exportLayout}><ArrowDownToLine size={16} /><span>{tr({ zh: '导出', en: 'Export' })}</span></button>
           <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => void importLayout(e.target.files?.[0])} />
           <AppLink href="/sim">{tr({ zh: '模拟器', en: 'Simulator' })}</AppLink>
         </div>
       </header>
-      {!immersive && sceneSettings}
-      <nav className="space-destinations" aria-label={tr({ zh: '前往地点', en: 'Go to a location' })}>
-        <CompactSelect label={tr({ zh: '前往房间', en: 'Go to a room' })} ariaLabel={tr({ zh: '前往房间', en: 'Go to a room' })} showArrow disabled={!ready || unavailable} items={destinations} onChange={goToView} />
-        {environment === 'island' && <>
-          <CompactSelect label={tr({ zh: '海岛视角', en: 'Island views' })} ariaLabel={tr({ zh: '海岛视角', en: 'Island views' })} showArrow disabled={!ready || unavailable} items={[
-            { value: 'island' as const, label: tr({ zh: '全岛鸟瞰', en: 'Island overview' }) },
-            { value: 'shore' as const, label: tr({ zh: '海边观浪', en: 'Watch the waves' }) },
-          ]} onChange={goToView} />
-        </>}
-        {environment === 'shanghai' && <>
-          <ShanghaiViews disabled={cityState !== 'ready' || unavailable} onChange={chooseCityCamera} />
-          <BundTour current={camera} disabled={!sceneReady} onChange={chooseCityCamera} />
-          <TravelChoices mode={navigation} disabled={!sceneReady} select={navigate} />
-          <WalkTours select={guidedWalk} disabled={!sceneReady} />
-          <button className="space-destination" onClick={enterRegent} disabled={!sceneReady}>{tr({zh:'走进丽晶',en:'Enter the Regent'})}</button>
-          <button className="space-destination" aria-pressed={cruising} disabled={cityState !== 'ready' || unavailable} onClick={() => { cancel(); scene.current?.cruise(!cruising); }}>{cruising ? tr({ zh: '暂停巡游', en: 'Pause cruise' }) : tr({ zh: '沿江巡游', en: 'Cruise the river' })}</button>
-        </>}
-      </nav>
+      <div className="space-scene-options">
+        {!immersive && sceneSettings}
+        <nav className="space-destinations" aria-label={tr({ zh: '前往地点', en: 'Go to a location' })}>
+          <CompactSelect label={tr({ zh: '前往房间', en: 'Go to a room' })} ariaLabel={tr({ zh: '前往房间', en: 'Go to a room' })} showArrow disabled={!ready || unavailable} items={destinations} onChange={goToView} />
+          {environment === 'island' && <>
+            <CompactSelect label={tr({ zh: '海岛视角', en: 'Island views' })} ariaLabel={tr({ zh: '海岛视角', en: 'Island views' })} showArrow disabled={!ready || unavailable} items={[
+              { value: 'island' as const, label: tr({ zh: '全岛鸟瞰', en: 'Island overview' }) },
+              { value: 'shore' as const, label: tr({ zh: '海边观浪', en: 'Watch the waves' }) },
+            ]} onChange={goToView} />
+          </>}
+          {environment === 'shanghai' && <>
+            <ShanghaiViews disabled={cityState !== 'ready' || unavailable} onChange={chooseCityCamera} />
+            <BundTour current={camera} disabled={!sceneReady} onChange={chooseCityCamera} />
+            <TravelChoices mode={navigation} disabled={!sceneReady} select={navigate} />
+            <WalkTours select={guidedWalk} disabled={!sceneReady} />
+            <button className="space-destination" onClick={enterRegent} disabled={!sceneReady}>{tr({zh:'走进丽晶',en:'Enter the Regent'})}</button>
+            <button className="space-destination" aria-pressed={cruising} disabled={cityState !== 'ready' || unavailable} onClick={() => { cancel(); scene.current?.cruise(!cruising); }}>{cruising ? tr({ zh: '暂停巡游', en: 'Pause cruise' }) : tr({ zh: '沿江巡游', en: 'Cruise the river' })}</button>
+          </>}
+        </nav>
+      </div>
       {sceneReady && walkState && <div className="space-load-status" role={walkState === 'error' ? 'alert' : 'status'}>
         {walkState === 'loading' ? <LoadingIndicator>{tr({zh:'正在加载步行区域…',en:'Loading the walking area…'})}</LoadingIndicator>
           : tr({zh:'步行区域加载失败，请重新选择步行起点。',en:'The walking area failed to load. Select a starting point to retry.'})}

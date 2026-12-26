@@ -238,6 +238,12 @@
   color: var(--ink); vertical-align: middle;
 }
 .reg-table tr:last-child td { border-bottom: 0; }
+@media (max-width: 480px) {
+  .reg-limits .reg-table :is(th, td) { padding-inline: 5px; }
+  .reg-limits .reg-table :first-child:is(th, td) { padding-left: 0; }
+  .reg-limits .reg-table :last-child:is(th, td) { padding-right: 0; }
+  .reg-limits .reg-evt { gap: 6px; }
+}
 .reg-evt { display: inline-flex; align-items: center; gap: 11px; }
 .reg-evt .cubing-icon { font-size: 24px; color: var(--blue); }
 .reg-evt-text { color: var(--ink-dim); font-size: 15.5px; }

@@ -24,8 +24,14 @@
   height: 32px;
 }
 
-.notation-project-picker > .bool-toggle {
-  margin-inline-start: 8px;
+.notation-view-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.notation-view-options > .bool-toggle {
   font-size: 13px;
 }
 

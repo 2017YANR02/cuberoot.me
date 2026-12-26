@@ -16,6 +16,7 @@ import CayleyLesson from './CayleyLesson';
 import JsonLd, { articleJsonLd } from '@/components/JsonLd';
 import { CUBE_FILL } from '@/lib/cube-colors';
 import { useT } from '@/hooks/useT';
+import { useMediaQuery } from '@/hooks/useIsMobile';
 import { useLang } from '@/i18n/tr';
 import { GRAPH_ORDER_MAX, createGraphLayout, stickerPermutation, parseGraphMoves, turnCycles } from './model';
 
@@ -183,8 +184,9 @@ export default function CubeGraphPage() {
 
 function StickerTracking({ selected, onSelect }: { selected?: number; onSelect: (id: number | undefined) => void }) {
   const t = useT();
+  const touch = useMediaQuery('(pointer: coarse)');
   return <div className="cube-graph-lesson-controls cube-graph-tracking">
-    <span>{t('点击贴纸来跟踪', 'Click a sticker to track it')}</span>
+    <span>{touch ? t('轻点贴纸来跟踪', 'Tap a sticker to track it') : t('点击贴纸来跟踪', 'Click a sticker to track it')}</span>
     {selected !== undefined &&
       <ClearButton variant="standalone" ariaLabel={t('取消跟踪', 'Clear selection')} onClick={() => onSelect(undefined)} />
     }
@@ -232,8 +234,9 @@ const CSS = `
 .cube-graph-page{max-width:1000px;margin:0 auto;padding:24px 16px 64px;color:var(--foreground)}
 .cube-graph-page h1{font-size:clamp(26px,4vw,38px);margin:24px 0 12px;letter-spacing:-.025em}
 .cube-graph-toolbar,.cube-graph-playback,.cube-graph-links{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
-.cube-graph-toolbar{flex-wrap:nowrap;overflow-x:auto}
-.cube-graph-toolbar>*{flex-shrink:0;white-space:nowrap}
+.cube-graph-toolbar>button,.cube-graph-order{white-space:nowrap}
+@media(max-width:600px){.cube-graph-tracking{flex-basis:100%}}
+@media(pointer:coarse){.cube-graph-page .cube-graph-toolbar button:not(.clear-btn){min-height:44px}}
 .cube-graph-order{display:flex;align-items:center;gap:8px}
 .cube-graph-page button:not(.clear-btn){font:inherit;color:var(--foreground);background:transparent;border:0;border-radius:6px;padding:8px 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;min-height:40px}
 .cube-graph-page button:hover{background:var(--muted)}

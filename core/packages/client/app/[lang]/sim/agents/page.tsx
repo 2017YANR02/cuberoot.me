@@ -79,7 +79,7 @@ export default function AgentReplayPage() {
   return (
     <main className="agents-page">
       <div className="agents-heading">
-        <PageHeading backHref="/sim">{t('一起，解开魔方。', 'A puzzle. A team. A solution.')}</PageHeading>
+        <PageHeading backHref="/sim">{t('一起，解开魔方。', 'A\u00a0puzzle. A\u00a0team. A\u00a0solution.')}</PageHeading>
         <p>{t('千问与 DeepSeek，同一个二阶魔方。各派四个代理，看看谁先找到答案。', 'Qwen and DeepSeek. The same 2×2 cube. Four agents on each team, searching for a solution.')}</p>
       </div>
       <p className="agents-run-controls">{t('本页回放一次真实实验；播放不会发起模型请求。两组均使用非思考模式，每个代理最多六次尝试。', 'A recorded real experiment. Playback makes no model requests. Both teams use non-thinking mode, with up to six attempts per agent.')}</p>

@@ -852,21 +852,15 @@
   text-decoration: line-through;
   white-space: nowrap;
 }
-/* decisions 表用 colgroup 控宽,允许 pick/alt 折行 */
-.arch-tbl-decisions { table-layout: fixed; }
-.arch-tbl-decisions .arch-tbl-topic,
+/* Let the topic set its minimum width, and wrap technology names at spaces. */
+.arch-tbl-decisions { overflow-wrap: normal; }
 .arch-tbl-decisions .arch-tbl-pick,
 .arch-tbl-decisions .arch-tbl-alt {
   white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
 }
 .arch-tbl-decisions td {
   font-size: 14px;
   line-height: 1.7;
-}
-@media (max-width: 720px) {
-  .arch-tbl-decisions { table-layout: auto; }
 }
 .arch-tbl code {
   background: transparent;
@@ -875,9 +869,8 @@
   color: var(--accent);
 }
 @media (max-width: 720px) {
-  .arch-tbl { font-size: 13px; display: block; overflow-x: auto; }
+  .arch-tbl { font-size: 13px; }
   .arch-tbl th, .arch-tbl td { padding: 10px 12px; }
-  .arch-tbl-topic, .arch-tbl-pick, .arch-tbl-alt { white-space: normal; }
 }
 
 /* ── 08 Detail cards ───────────────────────────── */

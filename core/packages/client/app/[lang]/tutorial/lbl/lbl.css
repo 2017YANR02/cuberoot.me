@@ -406,6 +406,11 @@
 .lbl-content-reading .lbl-intro-route .puzzle-art { max-width: 100%; }
 .lbl-content-reading .lbl-intro-substeps { text-align: center; }
 .lbl-content-reading .lbl-intro-substeps ol { list-style: none; padding: 0; line-height: 1.55; }
+@container (max-width: 32rem) {
+  .lbl-content-reading .lbl-intro-route:lang(en) { display: flex; flex-direction: column; align-items: center; }
+  .lbl-content-reading .lbl-intro-route:lang(en) .lbl-stage-arrow { transform: rotate(90deg); }
+  .lbl-content-reading .lbl-intro-route:lang(en) .lbl-intro-substeps { align-self: center; gap: 4px; }
+}
 @keyframes lbl-enter { from { opacity: 0; } to { opacity: 1; } }
 @media (min-width: 761px) {
   .lbl-content-trigger > .lbl-demonstration { height: clamp(280px, 52dvh, 480px); }

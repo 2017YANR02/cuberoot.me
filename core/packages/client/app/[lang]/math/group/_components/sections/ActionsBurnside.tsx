@@ -1,8 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { GTSec, L, TeX, TeXBlock, useLang } from '../primitives';
 import { tr } from '@/i18n/tr';
+
+function ComparisonTable({ children }: { children: ReactNode }) {
+  return (
+    <div className="sticky-scroll-mobile">
+      <table className="gt-compare">{children}</table>
+    </div>
+  );
+}
 
 function BurnsideMiniTable() {
   const lang = useLang();
@@ -28,7 +36,7 @@ function BurnsideMiniTable() {
     },
   ];
   return (
-    <table className="gt-compare">
+    <ComparisonTable>
       <thead>
         <tr>
           <th>{tr({ zh: '对称变换', en: 'Symmetry'
@@ -48,7 +56,7 @@ function BurnsideMiniTable() {
           </tr>
         ))}
       </tbody>
-    </table>
+    </ComparisonTable>
   );
 }
 
@@ -521,7 +529,7 @@ export default function ActionsBurnside() {
             en={<>The 48-element <TeX src={`O_h`} /> acts on G; each <TeX src={`g \\in O_h`} />'s <strong>fixed-point set</strong> <TeX src={`\\operatorname{Fix}(g)`} /> depends on its conjugacy class. Typical values across the 10 classes:</>}
           />
         </p>
-        <table className="gt-compare">
+        <ComparisonTable>
           <thead>
             <tr><th>{tr({ zh: '类', en: 'Class'
             })}</th><th>{tr({ zh: '元素数', en: 'Size'
@@ -543,7 +551,7 @@ export default function ActionsBurnside() {
             })}</td><td className="num">{tr({ zh: '各类 10⁶–10¹⁰ 量级', en: 'class-dependent, 10⁶–10¹⁰ each'
             })}</td></tr>
           </tbody>
-        </table>
+        </ComparisonTable>
         <p>
           <L
             zh={<>典型 「k-fold 对称」 给出 <TeX src={`|\\operatorname{Fix}(g)| \\sim |G|^{1/k}`} /> 量级 (因为 k-fold 对称要求 (cp, co, ep, eo) 各自落在自己的 k-轨道 fixed locus)。 这是 Cauchy–Frobenius / Burnside 引理在魔方上的实际数值表现。</>}
@@ -560,7 +568,7 @@ export default function ActionsBurnside() {
           />
         </p>
         <TeXBlock src={`\\#\\,\\text{colourings} \\;=\\; \\frac{1}{24} \\sum_{g \\in \\text{Rot}(\\text{cube})} 6^{\\,\\text{cycles}(g)}`} />
-        <table className="gt-compare">
+        <ComparisonTable>
           <thead>
             <tr><th>{tr({ zh: '旋转类', en: 'Rotation class'
             })}</th><th>{tr({ zh: '元素数', en: 'Count'
@@ -576,7 +584,7 @@ export default function ActionsBurnside() {
             <tr><td><TeX src={`C_2'`} /></td><td className="num">6</td><td className="num">3</td><td className="num">216</td><td className="num">1,296</td></tr>
             <tr><td>{tr({ zh: '求和', en: 'Sum' })}</td><td colSpan={3} className="num"><TeX src={`\\sum`} /></td><td className="num"><strong>53,424</strong></td></tr>
           </tbody>
-        </table>
+        </ComparisonTable>
         <TeXBlock src={`\\#\\,\\text{colourings} \\;=\\; \\frac{53{,}424}{24} \\;=\\; 2{,}226. \\quad \\text{(With exactly 6 distinct colours: } 6! / 24 = 30.\\text{)}`} />
         <p>
           <L

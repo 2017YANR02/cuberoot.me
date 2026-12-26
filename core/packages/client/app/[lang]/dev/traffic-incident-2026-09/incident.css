@@ -62,6 +62,7 @@
   gap: 14px;
   margin: 0;
 }
+.incident-metrics > div { display: grid; grid-template-rows: 1fr auto; }
 .incident-metrics dt { color: var(--muted-foreground); font-size: var(--incident-label); }
 .incident-metrics dd {
   margin: 3px 0 0;

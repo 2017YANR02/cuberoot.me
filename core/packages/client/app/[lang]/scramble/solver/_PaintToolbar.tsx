@@ -20,7 +20,7 @@ import {
 } from './_paint-shared';
 
 // Palette display order (left→right): white, yellow, green, blue, red, orange —
-// then the gray "erase" swatch, which sits next to its 右键置灰 hint.
+// then the gray "erase" swatch.
 const PALETTE_ORDER: FaceLetter[] = ['U', 'D', 'F', 'B', 'R', 'L'];
 
 export interface PaintPaletteProps {
@@ -58,9 +58,12 @@ export function PaintPalette({
         style={{ background: EMPTY_COLOR_HEX }}
         onClick={() => onActiveColorChange('X')}
         title={t('空缺(灰)', 'Empty (gray)')}
-        aria-label="empty"
+        aria-label={t('擦除（灰色）', 'Erase (gray)')}
       />
-      <span className="vc-paint-empty-hint">{t('右键置灰', 'Right-click to erase')}</span>
+      <span className="vc-paint-empty-hint">
+        <span className="vc-paint-touch">{t('先选灰色，再轻点贴纸即可擦除。', 'Select gray, then tap a sticker to erase it.')}</span>
+        <span className="vc-paint-mouse">{t('右键置灰', 'Right-click to erase')}</span>
+      </span>
     </div>
   );
 }
@@ -208,7 +211,12 @@ const PALETTE_CSS = `
 }
 .vc-paint-empty-hint {
   font-size: 0.72rem; color: var(--muted-foreground);
-  white-space: nowrap; margin-left: 0.2rem;
+  text-align: center; text-wrap: balance;
+}
+.vc-paint-mouse { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .vc-paint-touch { display: none; }
+  .vc-paint-mouse { display: inline; }
 }
 `;
 
