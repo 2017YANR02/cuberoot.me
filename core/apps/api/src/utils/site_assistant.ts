@@ -941,7 +941,8 @@ export async function answerSiteQuestion(
       signal.throwIfAborted();
       return undefined;
     }):undefined;
-  if (!published && !hasImages && !references.length && !usesExplicitContext && !experiment.forceKnowledge && !entryOnlyRequest && requestedEvidence==='auto') {
+  // Keep direct page and practice reads independent of the model planner.
+  const directPageAnswer=async():Promise<AssistantAnswer|undefined>=>{
     if(missingDraftReference(originalTurn.question,originalTurn.history)){
       return withContext({sources:[],answer:lang==='zh'
         ?'没有找到已完成的原稿，请粘贴要翻译的文本，或先重新生成原稿。'
@@ -1027,6 +1028,10 @@ export async function answerSiteQuestion(
         ?'你想查哪项信息？可以直接说“我的课程进度”或“我的连续签到天数”。'
         :'What would you like to check? For example, ask about course progress or your check-in streak.'}});
     }
+  };
+  if (!published && !hasImages && !references.length && !usesExplicitContext && !experiment.forceKnowledge && !entryOnlyRequest && requestedEvidence==='auto') {
+    const direct=await directPageAnswer();
+    if(direct)return direct;
   }
   let officialRules:Promise<string>|undefined;
   let officialRulesSource=WCA_REGULATIONS_URL;
