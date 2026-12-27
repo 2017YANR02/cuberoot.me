@@ -29,6 +29,26 @@ function listening(port = 3000): Promise<boolean> {
     socket.setTimeout(2000, () => finish(true));
   });
 }
+export async function ensureDailyAssistant(
+  start: (command: string, args: string[], cwd: string) => void,
+  ended: () => boolean,
+) {
+  if (!existsSync(join(core, '../.local-data/assistant-daily/owner')) || ended()) return;
+  const ready = async () => {
+    const response = await fetch('http://127.0.0.1:3002/health', {signal:AbortSignal.timeout(1500)});
+    const info = response.ok && await response.json();
+    return info.backend === 'local-assistant' && info.daily === true;
+  };
+  if (!await listening(3002)) {
+    start(process.execPath, ['--watch','--import','tsx','scripts/dev-assistant.ts','--daily'], join(core,'apps/api'));
+    const deadline = Date.now()+15000;
+    while (!ended() && Date.now()<deadline && !await listening(3002)) {
+      await new Promise(resolve=>setTimeout(resolve,250));
+    }
+  }
+  if (ended()) return;
+  if (!await ready()) throw Error('Expected the owner-restricted daily assistant on port 3002');
+}
 export function openBrowser(url: string) {
   // The desktop pet is already waiting to navigate the original browser tab.
   if (process.env.CUBEROOT_SWITCH_TO_LOCAL === '1') return;
@@ -81,7 +101,7 @@ export async function main() {
   const switching = !localDb && process.env.CUBEROOT_SWITCH_TO_LOCAL === '1';
   if (switching && await restartManaged(core, { keepActive: true }) === 'active') return;
   if (values.preview && !localDb) {
-    const runner = spawn(process.execPath, [join(core, 'scripts/dev-preview/client.ts'), 'run', '--id', values.preview, '--open', ...(values.reuse ? [] : ['--restart', '--reclaim-port'])], { stdio: 'inherit' });
+    const runner = spawn(process.execPath, [join(core, 'scripts/dev-preview/client.ts'), 'run', '--id', values.preview, '--open', '--daily-assistant', ...(values.reuse ? [] : ['--restart', '--reclaim-port'])], { stdio: 'inherit' });
     runner.on('error', error => { console.error(error.message); process.exitCode = 1; });
     runner.on('exit', code => { process.exitCode = code ?? 1; });
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
@@ -188,22 +208,8 @@ export async function main() {
       if (ended) return;
       console.log('Local API connected to PostgreSQL at 127.0.0.1:5433/cuberoot_db');
     }
-    if (!localDb && existsSync(join(core, '../.local-data/assistant-daily/owner'))) {
-      const ready = async () => {
-        const response = await fetch('http://127.0.0.1:3002/health', {signal:AbortSignal.timeout(1500)});
-        const info = response.ok && await response.json();
-        return info.backend === 'local-assistant' && info.daily === true;
-      };
-      if (!await listening(3002)) {
-        start(process.execPath, ['--watch','--import','tsx','scripts/dev-assistant.ts','--daily'], join(core,'apps/api'), env);
-        const deadline = Date.now()+15000;
-        while (!ended && Date.now()<deadline && !await listening(3002)) {
-          await new Promise(resolve=>setTimeout(resolve,250));
-        }
-      }
-      if (ended) return;
-      if (!await ready()) throw Error('Expected the owner-restricted daily assistant on port 3002');
-    }
+    if (!localDb) await ensureDailyAssistant((cmd, args, cwd) => start(cmd, args, cwd, env), () => ended);
+    if (ended) return;
     start(command.command, command.args, command.cwd, env);
     console.log(`Starting ${url} — keep this terminal open; Ctrl+C stops this server.`);
     for (let i = 0; i < 90 && !ended; i++) {

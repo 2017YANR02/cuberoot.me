@@ -12,7 +12,7 @@ import { stopOrphanedPreviewTunnel } from './restart.ts';
 
 interface Profile { version: number; id: string; host: string; sshPort: number; sshUser: string; localPort: number; remotePort: number; url: string; hostKey: string; publicKey: string; repo: string }
 const { values: v, positionals } = parseArgs({ allowPositionals: true, options: {
-  open: { type: 'boolean' }, restart: { type: 'boolean' }, 'reclaim-port': { type: 'boolean' }, id: { type: 'string' }, profile: { type: 'string' }, repo: { type: 'string' }, state: { type: 'string' },
+  open: { type: 'boolean' }, restart: { type: 'boolean' }, 'reclaim-port': { type: 'boolean' }, 'daily-assistant': { type: 'boolean' }, id: { type: 'string' }, profile: { type: 'string' }, repo: { type: 'string' }, state: { type: 'string' },
 } });
 const command = positionals[0] ?? 'help';
 const id = v.id ? slug(v.id, 59) : '';
@@ -75,7 +75,7 @@ function stopChild(p?: ChildProcess) {
 async function run() {
   const p = profile(), lock = join(dir, 'runner.pid');
   // Installed runners also use the checkout's common frontend startup implementation.
-  const { prepareLocalDev, healthy, openBrowser, restartManaged, registerSession, clearPreviousDev, stopLegacyRunner, discardPreBootRecord } = await import(pathToFileURL(join(p.repo, 'core/scripts/local-dev.mts')).href) as typeof import('../local-dev.mts');
+  const { prepareLocalDev, ensureDailyAssistant, healthy, openBrowser, restartManaged, registerSession, clearPreviousDev, stopLegacyRunner, discardPreBootRecord } = await import(pathToFileURL(join(p.repo, 'core/scripts/local-dev.mts')).href) as typeof import('../local-dev.mts');
   if (v.restart) await restartManaged(join(p.repo, 'core'));
   discardPreBootRecord(lock);
   if (existsSync(lock)) {
@@ -95,9 +95,10 @@ async function run() {
     if (existsSync(lock) && readFileSync(lock, 'utf8') === String(pid)) unlinkSync(lock);
   }
   writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 });
+  let assistant: ChildProcess | undefined;
   let dev: ChildProcess | undefined, tunnel: ChildProcess | undefined, stopped = false, tunnelPaused = false;
   let release: (() => void) | undefined;
-  const cleanup = () => { stopped = true; stopChild(tunnel); stopChild(dev); release?.(); if (existsSync(lock) && readFileSync(lock, 'utf8') === String(process.pid)) unlinkSync(lock); };
+  const cleanup = () => { stopped = true; stopChild(tunnel); stopChild(assistant); stopChild(dev); release?.(); if (existsSync(lock) && readFileSync(lock, 'utf8') === String(process.pid)) unlinkSync(lock); };
   // Detached children do not receive the terminal's hangup automatically.
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.once(signal, () => { cleanup(); process.exit(0); });
   try {
@@ -121,6 +122,13 @@ async function run() {
         await delay(1000);
       }
       dev.once('exit', () => { if (!stopped) { log('Managed frontend exited; stopping tunnel'); cleanup(); process.exit(1); } });
+    }
+    if (v['daily-assistant']) {
+      await ensureDailyAssistant((cmd, args, cwd) => {
+        assistant = child(cmd, args, cwd);
+        assistant.on('error', e => log(`Local assistant failed: ${e.message}`));
+      }, () => stopped);
+      if (stopped) return;
     }
     await localCheck(p, dev !== undefined); log(`Local service ready. Connecting ${p.url}`);
     if (v.open) void (async () => {

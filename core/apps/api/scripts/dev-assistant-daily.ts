@@ -12,10 +12,15 @@ export function prepareDailyAssistant() {
   const owner = read('owner');
   if (!/^\d{4}[A-Z]{4}\d{2}$/.test(owner) || process.env.NODE_ENV === 'production') throw Error('Invalid local assistant configuration');
   const keys = parseEnv(readFileSync(resolve(import.meta.dirname,'../.env'),'utf8'));
+  if (keys.SITE_ASSISTANT_PROVIDER === 'deepseek' && !keys.DEEPSEEK_API_KEY?.trim()) {
+    throw Error('The daily DeepSeek test requires DEEPSEEK_API_KEY in the local API .env');
+  }
   for (const key of ['SITE_ASSISTANT_API_KEY','SITE_ASSISTANT_BASE_URL','SITE_ASSISTANT_MODEL','DEEPSEEK_API_KEY','DEEPSEEK_MODEL']) {
     if (keys[key]) process.env[key] = keys[key];
   }
   Object.assign(process.env, {
+    SITE_ASSISTANT_PROVIDER:keys.SITE_ASSISTANT_PROVIDER || 'bailian',
+    SITE_ASSISTANT_DAILY_DEEPSEEK:keys.SITE_ASSISTANT_PROVIDER === 'deepseek' ? '1' : '0',
     DB_HOST:'127.0.0.1', DB_PORT:'55582', DB_NAME:'assistant_dev', DB_USER:'daily_assistant',
     DB_PASS:read('app-pass'), JWT_SECRET:read('jwt'), PORT:'3002',
     SITE_ASSISTANT_PUBLIC_API_PORT:'3000', SITE_ASSISTANT_OUTBOX_DIR:join(dir,'outbox'),
