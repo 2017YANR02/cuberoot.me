@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from './MoreToggle';
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { pairStarts, type VerifiedRetrace, wholeSolveCoaching } from '@cuberoot/timer-ui/reconstruct/replay-coaching';
@@ -116,6 +117,6 @@ export default function ReplayRouteCoach({coach,plan,owner,scramble,first,slot}:
 
 function ReplayRouteDeviceSetup({setup}:{setup:string}){
   const t=useT();
-  return <details className="rr-setup"><summary>{t('起始打乱','Starting scramble')}</summary>
+  return <details className="rr-setup"><MoreToggle as="summary">{t('起始打乱','Starting scramble')}</MoreToggle>
     <p>{t('白顶绿前，从还原状态开始。','Start solved, white up and green in front.')}</p><code dir="ltr">{setup}</code></details>;
 }

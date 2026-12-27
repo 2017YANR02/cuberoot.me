@@ -160,8 +160,8 @@
 .rr-direct .rr-setup { margin-top:12px; }
 .rr-direct .rr-setup summary { min-height:44px; }
 .rr-coach { scroll-margin-block:12px; }
-.rr-coach .rr-actions button:disabled { opacity:.45; }
-.rr-coach .rr-actions button:hover:not(:disabled) { opacity:.85; }
+.rr-coach .rr-actions .rr-action:disabled { opacity:.45; }
+.rr-coach .rr-actions .rr-action:hover:not(:disabled) { opacity:.85; }
 .replay-reply :is(.rr-supplement,.rr-metrics):not([hidden]) { display:grid; gap:12px; min-width:0; }
 .replay-reply :is(.rr-supplement,.rr-metrics)[hidden] { display:none; }
 .replay-reply .rr-expand-report,.replay-reply .rr-reason summary {

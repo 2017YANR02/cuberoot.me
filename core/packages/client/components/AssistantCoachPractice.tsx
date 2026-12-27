@@ -236,11 +236,11 @@ export default function AssistantCoachPractice({owner,temporary,session,event,si
     <div className="ax-heading">
       <h3>{w?t('本次训练','Current plan'):t('今日训练','Today’s practice')}</h3>
       {w?<span>{w.minutes} {t('分钟','min')}</span>:<label className="coach-duration">
-        <select aria-label={t('训练时长','Practice time')} value={custom?'custom':minutes} onChange={e=>{
+        <select className="ax-select" aria-label={t('训练时长','Practice time')} value={custom?'custom':minutes} onChange={e=>{
           setCustom(e.target.value==='custom');if(e.target.value!=='custom')setMinutes(+e.target.value);
         }}>{[5,15,30,60].map(n=><option key={n} value={n}>{n} {t('分钟','min')}</option>)}
           <option value="custom">{t('自定义','Custom')}</option></select>
-        {custom&&<input type="number" min={1} max={120} aria-label={t('分钟','Minutes')} value={minutes||''} onChange={e=>setMinutes(Math.min(120,Math.max(0,Math.floor(+e.target.value))))}/>}
+        {custom&&<input className="ax-input" type="number" min={1} max={120} aria-label={t('分钟','Minutes')} value={minutes||''} onChange={e=>setMinutes(Math.min(120,Math.max(0,Math.floor(+e.target.value))))}/>}
       </label>}
     </div>
     {!w&&trend!=null&&<p>{trend===0?t('两组中位数相同。','The two medians are equal.'):

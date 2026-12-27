@@ -599,8 +599,8 @@ body:has(.deskpet-search-workspace:not([inert])) .chat-route-placeholder { displ
   background:color-mix(in srgb,var(--muted) 72%,transparent); font-size:.9375rem;
 }
 .site-assistant-featured .site-assistant-action:is(:hover,:focus-visible) { background:var(--muted); color:var(--accent); }
-.site-assistant-examples .site-assistant-example-group button { border:none; background:transparent; }
-.site-assistant-example-group button:is(:hover,:focus-visible) { color:var(--accent); }
+.site-assistant-examples .site-assistant-example-group .site-assistant-action { border:none; background:transparent; }
+.site-assistant-example-group .site-assistant-action:is(:hover,:focus-visible) { color:var(--accent); }
 @media(max-width:600px),(max-height:640px) {
   .site-assistant-examples>h3 { margin-bottom:14px; }
   .site-assistant-featured .site-assistant-action { min-height:48px; padding:10px 14px; font-size:.875rem; }
@@ -721,8 +721,8 @@ body:has(.deskpet-search-workspace:not([inert])) .chat-route-placeholder { displ
 .ax-context { margin-block:4px; }
 .site-assistant-input .ax-context { margin:0; padding-inline:6px; gap:4px 8px; }
 .ax-temporary .ax-meta { flex:1 1 154px; }
-.site-assistant-input .ax-context button { padding-inline:10px; font-size:.8125rem; }
-.ax-context button:has(>svg:only-child) { min-width:36px; }
+.site-assistant-input .ax-context .ax-action { padding-inline:10px; font-size:.8125rem; }
+.ax-context .ax-action:has(>svg:only-child) { min-width:36px; }
 .site-assistant-input-row .site-assistant-draft { field-sizing:content; padding-block:2px; }
 @container assistant-compose (width > 600px) {
   .site-assistant-input-row { align-items:end; }
@@ -732,18 +732,18 @@ body:has(.deskpet-search-workspace:not([inert])) .chat-route-placeholder { displ
 .ax-quick span { flex:1; min-width:0; text-align:start; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; color:var(--muted-foreground); }
 .ax-quick strong { flex:none; font-weight:600; }
 .ax-quick svg,.ax-context svg { flex:none; }
-.ax-context button,.ax-quick button,.ax-discard {
+.ax-context .ax-action,.ax-quick .ax-action,.ax-discard {
   color:var(--foreground); border-radius:999px; border:0; background:var(--muted); cursor:pointer;
 }
 .ax-sheet .ax-discard,.ax-context .ax-discard { background:transparent; color:var(--destructive); }
-.ax-sheet :is(.btn-primary,.btn-secondary,.ax-discard),.ax-context button,.ax-quick button,.ax-trial .btn-secondary {
+.ax-sheet :is(.btn-primary,.btn-secondary,.ax-discard),.ax-context .ax-action,.ax-quick .ax-action,.ax-trial .btn-secondary {
   display:inline-flex; gap:8px; max-width:100%; align-items:center; justify-content:center;
   padding:7px 14px; min-height:36px; font-size:.875rem; line-height:1.4; text-decoration:none; overflow-wrap:anywhere;
 }
 .ax-quick .ax-resume { width:100%; border-radius:12px; background:transparent; padding-inline:4px; }
-.ax-quick button:not(.ax-resume) { background:transparent; color:var(--muted-foreground); }
-.ax-quick button:first-child:not(.ax-resume) { margin-inline-start:-10px; }
-.ax-quick button:hover,.ax-context button:hover { background:var(--muted); color:var(--foreground); }
+.ax-quick .ax-action:not(.ax-resume) { background:transparent; color:var(--muted-foreground); }
+.ax-quick .ax-action:first-child:not(.ax-resume) { margin-inline-start:-10px; }
+.ax-quick .ax-action:hover,.ax-context .ax-action:hover { background:var(--muted); color:var(--foreground); }
 .ax-sheet :disabled { opacity:.6; cursor:default; }
 :is(.ax-content,.ax-context,.ax-quick,.ax-trial) :is(button,a,input,select,summary):focus-visible {
   color:var(--accent); background-color:var(--accent-soft);
@@ -751,11 +751,11 @@ body:has(.deskpet-search-workspace:not([inert])) .chat-route-placeholder { displ
 .ax-controls { display:grid; gap:12px; grid-template-columns:repeat(3,minmax(0,1fr)); }
 .ax-controls.ax-preferences { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .ax-controls label { display:flex; flex-direction:column; gap:5px; font-size:.8125rem; min-width:0; }
-.ax-controls :is(input,select),.ax-attempt :is(input,select) {
+.ax-controls :is(.ax-input,.ax-select),.ax-attempt :is(.ax-input,.ax-select) {
   min-width:0; max-width:100%; width:100%; min-height:40px; padding:6px 10px; border:0; border-radius:10px;
   color:var(--foreground); background:color-mix(in srgb,var(--popover) 80%,transparent); font-size:16px; font-variant-numeric:tabular-nums;
 }
-.ax-controls select,.ax-attempt select { appearance:auto; text-overflow:ellipsis; cursor:pointer; }
+.ax-controls .ax-select,.ax-attempt .ax-select { appearance:auto; text-overflow:ellipsis; cursor:pointer; }
 .ax-measures { width:100%; table-layout:fixed; border-collapse:collapse; font-variant-numeric:tabular-nums; }
 .ax-measures :is(th,td) { text-align:end; padding:6px 0; line-height:1.35; vertical-align:top; }
 .ax-measures th,.ax-measures small { color:var(--muted-foreground); font-size:.8125rem; font-weight:400; }
@@ -768,7 +768,7 @@ body:has(.deskpet-search-workspace:not([inert])) .chat-route-placeholder { displ
 .assistant-coach progress::-webkit-progress-value { background:var(--accent); }
 .assistant-coach progress::-moz-progress-bar { background:var(--accent); }
 .ax-sheet summary,.ax-trial summary { font-size:.875rem; padding-block:6px; }
-.ax-trial input,.ax-trial select { background:var(--muted); }
+.ax-trial .ax-input,.ax-trial .ax-select { background:var(--muted); }
 .ax-trial-grid { display:grid; gap:8px; margin-block:12px; }
 .ax-attempt { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,6.5rem); max-width:24rem; gap:10px; }
 .ax-attempt label { display:grid; grid-template-columns:6em minmax(0,1fr); align-items:center; font-size:.875rem; }
@@ -787,25 +787,25 @@ body:has(.deskpet-search-workspace:not([inert])) .chat-route-placeholder { displ
   .ax-measures td { text-wrap:balance; }
   .ax-measures th:first-child { width:21%; }
   .ax-quick { gap:4px; }
-  .ax-quick button:not(.ax-resume) { padding-inline:9px; font-size:.8125rem; }
+  .ax-quick .ax-action:not(.ax-resume) { padding-inline:9px; font-size:.8125rem; }
   .site-assistant-response-actions.assistant-answer-toolbar { margin-inline-start:0; max-width:100%; gap:0; }
   .ax-attempt { grid-template-columns:minmax(0,1fr) 5.5rem; gap:6px; }
   .ax-attempt label { grid-template-columns:5.4em minmax(0,1fr); }
 }
 @media(max-width:600px),(pointer:coarse) {
-  .ax-sheet :is(.btn-primary,.btn-secondary,.ax-discard),.ax-quick button,.ax-context button,.ax-trial .btn-secondary,
+  .ax-sheet :is(.btn-primary,.btn-secondary,.ax-discard),.ax-quick .ax-action,.ax-context .ax-action,.ax-trial .btn-secondary,
   .assistant-answer-evidence summary,.ax-sheet :is(input,select,summary),.ax-trial :is(input,select,summary),
   .site-assistant-question-actions .site-assistant-action { min-height:44px; }
   .site-assistant-question-actions .site-assistant-action { min-width:44px; }
 }
 
 .assistant-coach .coach-duration { display:flex; align-items:center; gap:6px; }
-.coach-duration :is(select,input) {
+.coach-duration :is(.ax-select,.ax-input) {
   min-height:36px; background:var(--muted); color:var(--foreground);
   border:0; border-radius:12px; padding:6px 10px; font:inherit;
 }
-.coach-duration select { appearance:auto; cursor:pointer; }
-.coach-duration input { width:5rem; font-size:1rem; }
+.coach-duration .ax-select { appearance:auto; cursor:pointer; }
+.coach-duration .ax-input { width:5rem; font-size:1rem; }
 .assistant-coach .coach-task { padding-top:10px; border-top:1px solid var(--border-default); }
 .coach-task summary { display:flex; align-items:center; gap:8px; width:100%; min-height:36px; }
 .coach-task summary strong { font-size:1rem; font-weight:600; color:var(--foreground); }
@@ -818,5 +818,5 @@ body:has(.deskpet-search-workspace:not([inert])) .chat-route-placeholder { displ
 .coach-measures span+span { border-inline-start:1px solid var(--border-default); }
 .assistant-coach .btn-secondary[aria-pressed=true] { color:var(--accent); background:var(--accent-soft); }
 @media(max-width:600px),(pointer:coarse) {
-  .coach-task summary,.coach-duration :is(select,input) { min-height:44px; }
+  .coach-task summary,.coach-duration :is(.ax-select,.ax-input) { min-height:44px; }
 }

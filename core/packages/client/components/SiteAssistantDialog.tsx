@@ -773,11 +773,11 @@ export default function SiteAssistantDialog({workspaceOwner,temporary=false,save
           {authSendLabel && <p className="site-assistant-examples-intro">{tr({zh:'文字问题可在账号验证后自动发送。',en:'Text questions can be sent automatically after account verification.'})}</p>}
           <div className="site-assistant-example-groups site-assistant-featured">{QUESTION_EXAMPLES.flatMap(group=>group.questions.filter(example=>example.featured).map(exampleButton))}</div>
           {toolsAllowed&&<div className="ax-quick">
-            {recent&&<button className="ax-resume" type="button" onClick={()=>assistantConversations.select(workspaceOwner,recent.id)}>
+            {recent&&<button className="ax-action ax-resume" type="button" onClick={()=>assistantConversations.select(workspaceOwner,recent.id)}>
               <History size={16} aria-hidden/><strong>{tr({zh:'继续上次对话',en:'Resume chat'})}</strong>
               <span>{recent.title||recent.snapshot.turns[0]?.question}</span><ArrowRight size={16} aria-hidden/></button>}
-            <button type="button" onClick={()=>showTools('coach')}><Timer size={16} aria-hidden/>{tr({zh:'分析本机成绩',en:'Review local results'})}</button>
-            <button type="button" onClick={()=>showTools('preferences')}><SlidersHorizontal size={16} aria-hidden/>{tr({zh:'训练与回答偏好',en:'Training and reply preferences'})}</button>
+            <button className="ax-action" type="button" onClick={()=>showTools('coach')}><Timer size={16} aria-hidden/>{tr({zh:'分析本机成绩',en:'Review local results'})}</button>
+            <button className="ax-action" type="button" onClick={()=>showTools('preferences')}><SlidersHorizontal size={16} aria-hidden/>{tr({zh:'训练与回答偏好',en:'Training and reply preferences'})}</button>
           </div>}
           <details className="site-assistant-more-examples"><MoreToggle as="summary">{tr({zh:'更多问题',en:'More questions'})}</MoreToggle>
             <div className="site-assistant-example-groups">{QUESTION_EXAMPLES.map(group=><section className="site-assistant-example-group" key={group.id} aria-labelledby={`${titleId}-examples-${group.id}`}>
@@ -874,7 +874,7 @@ export default function SiteAssistantDialog({workspaceOwner,temporary=false,save
             <Suspense fallback={null}><AssistantOwnerView key={turn.messageId ?? turn.requestId ?? i} request={turn.result.ownerView} latest={i===turns.length-1}/></Suspense>}
           {toolsAllowed&&i===turns.length-1&&turn.result&&revealDone&&!turn.partial&&!turn.deliveryError&&!busy&&!recovery&&
             (turn.result.ownerView?.key==='timer'||turn.result.averages?.length===1)&&
-            <div className="ax-context"><button type="button" onClick={()=>showTools('coach')}>
+            <div className="ax-context"><button className="ax-action" type="button" onClick={()=>showTools('coach')}>
               {tr({zh:'用本机成绩做训练分析',en:'Review training with local results'})}</button></div>}
           {turn.result && !readPlan && revealDone && !(isRunning(turn,i)) && <AssistantAnswerActions
             saved={savedAnswers?.includes(turnSearchKey(turn,i))}
@@ -899,18 +899,18 @@ export default function SiteAssistantDialog({workspaceOwner,temporary=false,save
         {temporary&&<div className="ax-context ax-temporary">
           <small role="status" className="ax-meta">{discarding?tr({zh:'仅移除此临时对话。服务端记录及其他分支不变。',en:'Remove this local chat only. Server records and other branches remain.'}):tr({zh:'临时对话，刷新后不保留本机入口',en:'Temporary chat. No local entry after reload.'})}</small>
           {workspaceOwner&&practiceChatId&&<>
-            <button className="ax-discard" type="button" disabled={busy||stopping||recovering||submitting||processingImages} onClick={()=>{
+            <button className="ax-action ax-discard" type="button" disabled={busy||stopping||recovering||submitting||processingImages} onClick={()=>{
               if(!discarding){confirmDiscard(true);return;}
               if(!assistantConversations.discardTemporary(workspaceOwner,practiceChatId,crypto.randomUUID()))setDiscardError(true);
             }}>{tr(discarding?{zh:'确认移除',en:'Confirm removal'}:{zh:'结束临时对话',en:'End temporary chat'})}</button>
-            {discarding&&<button type="button" onClick={()=>{confirmDiscard(false);setDiscardError(false);}}>{tr({zh:'取消',en:'Cancel'})}</button>}
+            {discarding&&<button className="ax-action" type="button" onClick={()=>{confirmDiscard(false);setDiscardError(false);}}>{tr({zh:'取消',en:'Cancel'})}</button>}
             {discardError&&<small role="alert">{tr({zh:'还有待处理的问题，请先完成或停止。',en:'Finish or stop the pending request first.'})}</small>}
           </>}
         </div>}
         {toolsAllowed&&(page||(plan?.workout?.owner===workspaceOwner&&plan.workout.temporary===temporary))&&<div className="ax-context">
-          {page&&<><button type="button" onClick={()=>showTools('context')}>{tr({zh:'引用上一页',en:'Use previous page'})} {page.subject}</button>
-            <button type="button" onClick={()=>setPage(undefined)} aria-label={tr({zh:'移除页面',en:'Remove page'})}><X size={16} aria-hidden/></button></>}
-          {plan?.workout?.owner===workspaceOwner&&plan.workout.temporary===temporary&&<button type="button" onClick={()=>showTools('coach')}>{tr({zh:'查看复测',en:'Review retest'})}</button>}
+          {page&&<><button className="ax-action" type="button" onClick={()=>showTools('context')}>{tr({zh:'引用上一页',en:'Use previous page'})} {page.subject}</button>
+            <button className="ax-action" type="button" onClick={()=>setPage(undefined)} aria-label={tr({zh:'移除页面',en:'Remove page'})}><X size={16} aria-hidden/></button></>}
+          {plan?.workout?.owner===workspaceOwner&&plan.workout.temporary===temporary&&<button className="ax-action" type="button" onClick={()=>showTools('coach')}>{tr({zh:'查看复测',en:'Review retest'})}</button>}
         </div>}
         {toolsAllowed&&workspaceView&&<Suspense fallback={<span role="status">{tr({zh:'正在打开工具…',en:'Opening tools…'})}</span>}>
           <AssistantWorkspace owner={workspaceOwner} temporary={temporary} view={workspaceView} page={page}

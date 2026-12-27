@@ -97,28 +97,28 @@ export default function AssistantWorkspace({owner,temporary,view,page,plan,onPla
           {view==='coach'?<AssistantCoach key={JSON.stringify([owner,temporary])} owner={owner} temporary={temporary} profile={chosen??defaults}
             plan={plan?.workout?.owner===owner&&plan.workout.temporary===temporary?plan:undefined} onPlan={onPlan}/>:view==='preferences'?<>
             <div className="ax-controls ax-preferences">
-              <label>{t('主练项目','Event')}<select value={settings.event} onChange={e=>update({...settings,event:e.target.value as Preferences['event'],typicalSeconds:undefined})}>
+              <label>{t('主练项目','Event')}<select className="ax-select" value={settings.event} onChange={e=>update({...settings,event:e.target.value as Preferences['event'],typicalSeconds:undefined})}>
                 {events.map(id=><option value={id} key={id}>{name(id)}</option>)}</select></label>
-              <label>{t('方法','Method')}<select value={settings.method} onChange={e=>update({...settings,method:e.target.value as Preferences['method']})}>
+              <label>{t('方法','Method')}<select className="ax-select" value={settings.method} onChange={e=>update({...settings,method:e.target.value as Preferences['method']})}>
                 <option value="none">{t('不限','Any')}</option><option>CFOP</option><option>Roux</option><option>LBL</option></select></label>
-              <label>{t('目标秒数','Target seconds')}<input type="number" min={0} max={3600} step={0.01} placeholder={t('选填','Optional')} value={settings.goal||''} onChange={e=>update({...settings,goal:Number(e.target.value)})}/></label>
+              <label>{t('目标秒数','Target seconds')}<input className="ax-input" type="number" min={0} max={3600} step={0.01} placeholder={t('选填','Optional')} value={settings.goal||''} onChange={e=>update({...settings,goal:Number(e.target.value)})}/></label>
               <label>{t('平时用时（秒）','Typical time (s)')}
-                <input type="number" min={0.01} max={3600} step={0.01} placeholder={t('选填','Optional')}
+                <input className="ax-input" type="number" min={0.01} max={3600} step={0.01} placeholder={t('选填','Optional')}
                   value={settings.typicalSeconds??''} onChange={e=>update({...settings,typicalSeconds:e.target.value?Number(e.target.value):undefined})}/>
               </label>
               <label>{t('惯用手','Hand preference')}
-                <select value={settings.hand??''} onChange={e=>update({...settings,hand:(e.target.value||undefined) as Preferences['hand']})}>
+                <select className="ax-select" value={settings.hand??''} onChange={e=>update({...settings,hand:(e.target.value||undefined) as Preferences['hand']})}>
                   <option value="">{t('不限','Any')}</option><option value="left">{t('左手','Left')}</option>
                   <option value="right">{t('右手','Right')}</option><option value="both">{t('左右手均可','Either')}</option>
                 </select>
               </label>
               <label>{t('回答语言','Response language')}
-                <select value={settings.language??''} onChange={e=>update({...settings,language:(e.target.value||undefined) as Preferences['language']})}>
+                <select className="ax-select" value={settings.language??''} onChange={e=>update({...settings,language:(e.target.value||undefined) as Preferences['language']})}>
                   <option value="">{t('跟随提问','Match question')}</option><option value="zh">{t('中文','Chinese')}</option>
                   <option value="en">{t('英文','English')}</option>
                 </select>
               </label>
-              <label>{t('回答风格','Detail')}<select value={settings.detail} onChange={e=>update({...settings,detail:e.target.value as Preferences['detail']})}>
+              <label>{t('回答风格','Detail')}<select className="ax-select" value={settings.detail} onChange={e=>update({...settings,detail:e.target.value as Preferences['detail']})}>
                 <option value="brief">{t('简洁','Brief')}</option><option value="normal">{t('标准','Standard')}</option><option value="full">{t('详细','Detailed')}</option></select></label>
             </div>
             <p>{t('项目和目标用于本机训练分析。提问时可从引用中加入偏好，发送前可以编辑。','Event and target inform local analysis. Add preferences from Context and edit before sending.')}</p>
