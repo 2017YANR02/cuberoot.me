@@ -1,7 +1,9 @@
+import {peerRequest} from './site_assistant_misc_intent.js';
+import {dataTurn} from './site_assistant_data_turn.js';
 import {semanticPolicy} from "./site_assistant_semantic_plan.js";
 import {executionRead} from './site_assistant_bound_turn.js';
 import {undoRequest} from './site_assistant_branch.js';
-import {restarts,unavailableReply} from './site_assistant_response_scope.js';
+import {restarts,unavailableReply,teachingBranch} from './site_assistant_response_scope.js';
 import {asksImplication} from './site_assistant_semantic_roles.js';
 import {resolveDialogue,type turnAuthority} from './site_assistant_turn_authority.js';
 import {localDraftRequest} from './site_assistant_task_scope.js';
@@ -42,7 +44,7 @@ import { conversationRuling } from './site_assistant_regulations.js';
 import { assistantAttendanceScope, personalRankRequest } from './site_assistant_scope.js';
 import { selfContainedScrambleCode } from './site_assistant_scramble_code.js';
 import { requestsStatisticsMetadata, statisticsMetadataFollowUp } from './site_assistant_statistics_metadata.js';
-import { assistantGlossaryHeadingTerm } from './site_assistant_tools.js';
+import { assistantGlossaryHeadingTerm, glossaryTranslation } from './site_assistant_tools.js';
 import { workoutAnswer } from './site_assistant_workout.js';
 import { assistantWebRequestScope, assistantWebRequirement } from './site_assistant_web.js';
 
@@ -68,6 +70,15 @@ export function taskBoundary(input:Pick<AssistantTaskInput,'question'|'history'|
   if(!eligible)return input;
   const {history,question}=input;
   if(restarts.test(question.trim()))return {history:[],priorContext:undefined};
+  // A saved numeric transaction may not force a standalone explanation
+  // through discovery. Require a new subject and no backward references.
+  const prior=input.priorContext;
+  if((prior?.queryScope?.kind==='ao5'||prior?.queryScope?.kind==='sample') &&
+     !prior.interrupted && !prior.scenario && !prior.observations.length && !prior.sources.length &&
+     /为什么|原因|用途|用来做什么|作用|原理/.test(question) &&
+     /练习|练魔方|训练|学习|原理|工具|方法/.test(question) &&
+     !/\d|平均|成绩|计时|单次|用时|数据|数值|均值|这|那|它|他|她|上[一轮次面]|刚才|前面|刚刚|之前|继续|还是|换|改|原来|保留|一样|如上|根据|结合|为何如此|这种|再|还|比较|对比|样本|[Aa][Oo]|[Dd][Nn][FfSs]/.test(question))
+    return {history:[],priorContext:undefined};
   for(let i=history.length-1;i>=0;i--){
     const m=history[i];
     if(m.role==='user' && restarts.test(m.content.trim()))
@@ -116,6 +127,9 @@ function topic(input:string): Intent | undefined {
 
 export interface AssistantTaskInput {
   boundedHistory?:boolean;
+  // The address can only be bound after explicit restarts and prior-scope
+  // filtering. Do not let a resumed topic or paraphrase authorize a read.
+  dataRequest?:Pick<Parameters<typeof dataTurn>[0],'question'|'resource'>;
   question:string;
   lang:'zh'|'en';
   history:AssistantMessage[];
@@ -151,6 +165,8 @@ export const glossaryReference = /百科|词条|词典|辞典|字典|术语表|\
 /** Explicit glossary lookups with identifiable terms can bypass model planning.
  * This selects a read, never an answer; the normal evidence/review path follows. */
 export function requestedAssistantGlossary(question:string): {tool:'glossary';query:string}|undefined {
+  const translation=glossaryTranslation(question);
+  if(translation)return {tool:'glossary',query:translation.term};
   const headingTerm=assistantGlossaryHeadingTerm(question);
   if(headingTerm)return {tool:'glossary',query:headingTerm};
   if(!glossaryReference.test(question))return;
@@ -219,7 +235,8 @@ export function requestedAssistantEvidence(question: string): 'pages'|'statistic
     !/支持|功能|软件|网页|站内|本站|网站|蓝牙|连接|型号|默认|按钮|键盘|设备|手机|界面|按键|触屏|设置|规则|规定|判罚|条款/.test(featureContext);
   // Untimed/timed practice describes the exercise, not necessarily
   // the site's timer. Preserve explicit page, feature and source requests.
-  const trainingMethod=/练法|训练方法|练习方法|怎么练|如何练|训练建议|练习建议/.test(pageQuestion) &&
+  const trainingMethod=(/练法|训练方法|练习方法|怎么练|如何练|训练建议|练习建议/.test(pageQuestion) ||
+    /计时/.test(pageQuestion) && !!teachingBranch([],pageQuestion)) &&
     !/网站|网页|站内|本站|入口|链接|功能|支持|计时器|训练器|按钮|设置|软件|哪里|打开|教程|工具|资料|课程/.test(pageQuestion);
   const featureBehavior=toolOperation || (!trainingMethod && !physical && /(?:计时器|计时(?!的?(?:练习|活动|步骤|子步骤|检查)|课(?:堂)?(?:训练|记录|成绩)?[（(]秒[）)])|训练器|求解器|公式训练|本站|本网站|站内|网站功能|\btimer\b|\bfeature\b)/i.test(featureContext)
     && /(?:(?:是否|能否|可以)(?!说|认为|断定|证明|认定|推断|断言)|支持|有没有|默认|怎么用|如何使用|操作步骤|如何操作|\b(?:does|can|support|default|how to use|how does)\b)/i.test(pageQuestion))
@@ -230,6 +247,7 @@ export function requestedAssistantEvidence(question: string): 'pages'|'statistic
 
 
 export interface AssistantTask {
+  data?:ReturnType<typeof dataTurn>;
   semantics:ReturnType<typeof semanticPolicy>;
   output:ReturnType<typeof strictOutput>;
   contract?:TurnContract;
@@ -313,7 +331,10 @@ export function interpretAssistantTask(input:AssistantTaskInput):AssistantTask {
   const boundRead=eligible && lang==='zh' && !priorContext?.queryScope && !priorContext?.observations.length &&
     !priorContext?.scenario ? executionRead(history,question,authority?.rows()??[question]):undefined;
   const requestedEvidence = hasImages || boundRead?.proof ||
-    (boundRead?.explanation && /计时|时长|耗时/.test(question) && /判断|是否|比较|衡量|检验/.test(question) && !asksAboutOfficialChange(question)) ? 'auto' : requestedAssistantEvidence(evidenceText(evidenceInput,previous));
+    (boundRead?.explanation && 'statisticalInference' in boundRead.explanation.context) ||
+    (boundRead?.explanation && /计时|时长|耗时/.test(question) &&
+      ('resolutionGiven' in boundRead.explanation.context || /判断|是否|比较|衡量|检验/.test(question)) &&
+      !asksAboutOfficialChange(question)) ? 'auto' : requestedAssistantEvidence(evidenceText(evidenceInput,previous));
   const learning = personalLearningRequest(question);
   const asksAboutSelf=/我的|我自己|我本人|我(?:一共|总共|总计|已经)?(?:去过|去|参加过|参加|参赛|比过)|\bmy\b|\b(?:have|did) I\b|\bI (?:have|competed|visited)\b/i.test(question);
   let requestedLimit:number|undefined;
@@ -410,7 +431,7 @@ export function interpretAssistantTask(input:AssistantTaskInput):AssistantTask {
     if (average || dialogue || workout) return route('calculation','handler');
     if (publisher || fact || research) return route('external','handler');
     if (headlineCount || news) return route('bulletins','handler');
-    if (record || board || attendanceScope || rank) return route('results','handler');
+    if (record || board || attendanceScope || rank || auto && peerRequest.test(question)) return route('results','handler');
     if (weekend) return route('competitions','handler');
     if (navigation || requestedEvidence==='navigation') return route('navigation','handler');
     if (feature || glossary || requestedEvidence==='statistics_metadata') return route('knowledge','handler');
@@ -445,13 +466,16 @@ export function interpretAssistantTask(input:AssistantTaskInput):AssistantTask {
   const output=eligible?strictOutput(question):undefined;
   // Reserve resolved tasks before choosing a writer. No composer may
   // reinterpret a typed task or replace a pending evidence lookup.
-  const specialized=!!(output || resolution || clarification || trainingDecision || navigation ||
+  const data=input.dataRequest && eligible && !entryOnlyRequest && requestedEvidence==='auto'
+    ? dataTurn({...input.dataRequest,history,prior:priorContext?.queryScope,year:Number(timeContext.today.slice(0,4))})
+    : undefined;
+  const specialized=!!(data || output || resolution || clarification || trainingDecision || navigation ||
     rulings.current || trainingLink || news || publisher || feature || research || fact ||
     study || glossary || dialogue || average || learning.course || learning.review ||
     decision?.state.locked.length || decision?.ordering || decision?.closed ||
     boundRead?.proof || boundRead?.publication);
   return {
-    contract,decision,authority,output,state,sample,generation:allowComposition?prepareWriting(question,history):undefined,
+    data,contract,decision,authority,output,state,sample,generation:allowComposition?prepareWriting(question,history):undefined,
     semantics:semanticPolicy(selected,contract?.meaning,specialized),route:selected, resolution, annual, study, research, contextualFollowUp, evidenceQuestion, requestedLimit, timeContext, webScope, webRequirement, attendanceScope, resolvedPeople, asksAboutSelf,
     boundRead, entryOnlyRequest, requestedEvidence, learning, weekend, headlineCount, bulletin, news, publisher,
     fact, record, board, clarification, navigation, feature, glossary, average, averages, round, focused, trainingDecision, allowComposition,

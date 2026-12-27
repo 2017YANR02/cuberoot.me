@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { answerSiteQuestion } from '../src/utils/site_assistant.js';
 import type { AssistantMessage } from '@cuberoot/shared/site-assistant';
 import { assistantAnswerContext } from '../src/utils/site_assistant_context.js';
-import { formulaConversationRequest, formulaHistoryScope, suppliedFormulaRequest, requestsCubeMoveVerification, verifyAssistantCubeMoves } from '../src/utils/site_assistant_moves.js';
+import { inverseMoveAnswer, formulaConversationRequest, formulaHistoryScope, suppliedFormulaRequest, requestsCubeMoveVerification, verifyAssistantCubeMoves } from '../src/utils/site_assistant_moves.js';
 import { modelResponse } from './fixtures/site_assistant_model.js';
 
 const signal = () => AbortSignal.timeout(5000);
@@ -379,4 +379,24 @@ describe('original input and most recent mirror are separate references', () => 
 it('keeps the verified inverse when the user asks for executable order', async()=>{
  const res=await answerSiteQuestion("把 F R2 D' 整条求逆，按可执行的顺序写。",'zh',null,AbortSignal.timeout(3000));
  expect(res?.answer).toContain("D R2 F'");
+});
+
+it('binds one complete operand across speech acts and refuses extra goals',async()=>{
+  const {inverseMoveAnswer}=await import('../src/utils/site_assistant_moves.js');
+  for(const prefix of ['能否列出','接着计算','再来一组，求','帮我写出','这回换用']){
+    for(const subject of ['这一组操作','下面这段手顺','输入序列']){
+      const out=await inverseMoveAnswer(prefix+subject+"的逆公式：B D2 U F' L2",'zh',signal());
+      expect(out?.answer).toContain("L2 F U' D2 B'");
+    }
+  }
+  for(const other of ['请别给逆公式','求逆并换成左手镜像','求逆再解释难点','求逆并求周期']){
+    expect(await inverseMoveAnswer(other+"：U2 L R'",'zh',signal())).toBeUndefined();
+  }
+});
+
+it('keeps a verified inverse when the requested format is standard spaced notation',async()=>{
+  const q="请用标准魔方记号写出L' U2 R的逆公式，用空格分隔。";
+  const output=await inverseMoveAnswer(q,'zh',signal());
+  expect(output?.answer).toContain("R' U2 L");
+  expect(await inverseMoveAnswer(q.replace('用空格分隔','保留空格并解释为什么'), 'zh',signal())).toBeUndefined();
 });

@@ -95,6 +95,7 @@ export function listIssue(size:number|undefined,answer:string,checkPlainLines=fa
 const safeHref=(url:string|null)=>typeof url==='string' && isAssistantSourceHref(url);
 function alignTable(table:AssistantTable,issue:(code:string)=>void) {
   const {columns,rows}=table;
+  if(!rows.length)return;
   if(!columns.length || rows.some(row=>row.length!==columns.length)){
     issue('table_width');
     return;

@@ -239,7 +239,7 @@ import {
 } from '../_lib/scramble/cube222-special-pool';
 import {
   loadAll, saveAll, makeSolve, subscribeNetSolveSaved,
-  getSessionSnapshot, getActiveSessionId, moveSolveToSession,
+  getSessionSnapshot, getActiveSessionId, setActiveSession, moveSolveToSession,
   getSelectedSessionEvent, selectSessionForEvent,
 } from '../_lib/storage/db';
 import { useSettings, getSettings, updateSettings } from '../_lib/settings';
@@ -2748,6 +2748,31 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     simulated?: boolean;
   } | null>(null);
   const [reconstruction, setReconstruction] = useState<{ solve: Solve; shareId?: string } | null>(null);
+  const [coachSession,clearCoachSession]=useQueryState('coachSession',parseAsString);
+  useEffect(()=>{
+    if(!coachSession||testing||!authUser||competition||lesson||trainingOrg)return;
+    let live=true;
+    void import('@/lib/assistant-coach-timer').then(({takeCoachTimerLink})=>{
+      if(!live)return;
+      const intent=takeCoachTimerLink(coachSession,event);
+      if(!intent)return;
+      void clearCoachSession(null);
+      if(!sessionSnapshot.sessions.some(s=>s.id===intent.session)){
+        setInfoToast({msg:tr({zh:'训练分组已不存在，请重新选择。',en:'Training session missing. Select a session.'})});
+        return;
+      }
+      if(getActiveSessionId()!==intent.session){
+        setActiveSession(intent.session);
+        reloadActiveSession();
+      }
+      if(intent.solveId){
+        const solve=loadAll()[event]?.find(s=>s.id===intent.solveId);
+        if(solve?.moves?.length)setReconstruction({solve});
+        else setInfoToast({msg:tr({zh:'这条转动记录已不可用。',en:'This recording is no longer available.'})});
+      }
+    });
+    return ()=>{live=false;};
+  },[coachSession,testing,authUser,competition,lesson,trainingOrg,event,sessionSnapshot,clearCoachSession,reloadActiveSession,setInfoToast]);
 
   // ── 停表后自动复盘 ──────────────────────────────────────────────
   // 存 id 不存 solve:桌面右栏始终读最新成绩；本次复盘的整屏详情另带 autoRecap 标记，

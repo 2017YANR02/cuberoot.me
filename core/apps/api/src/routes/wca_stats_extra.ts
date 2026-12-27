@@ -35,7 +35,7 @@ import {
   averageKinchScoreX100,
   calculateKinchEvent,
 } from '@cuberoot/shared/kinch';
-import { calculatePersonalRecordStreak } from '@cuberoot/shared/pr-streak';
+import { loadPersonMisc } from '../utils/person_misc.js';
 import { buildWcaPersonNameFilter, isWcaNameMatchMode } from '../utils/wca_name_filter.js';
 
 export const wcaStatsExtraRoutes = new Hono();
@@ -706,102 +706,17 @@ wcaStatsExtraRoutes.get('/wca/person-aka', async (c) => {
 //   GET /v1/wca/person-misc?wcaId=
 // 选手详情页「杂项」tab 的两个表:最亲密魔友(同场比赛最多的选手)+ 见过的魔友(同场次数分布).
 // 复刻 cubingchina results/p 的 closestCubers + seenCubers(SQL over results).
-// 数据源 wca_results_flat 含 DNF/DNS 行(value 可 <=0,见 rank-for 注释),故「按 comp_id 计 DISTINCT」
-//   即等价「同场出现过」;注意「同人同 comp 多 round/event 多行」→ 必须 COUNT(DISTINCT comp_id).
-// 「去过的省份」由客户端用 comps + 静态省份表算,不在此端点.
-// 两步走:先取本人参赛 comp(走 wrf_wca_id 的 wca_id 前缀),再按 comp_id IN(...)分组(走 wrf_comp_lookup),
-//   避免 IN(子查询)的 planner 不确定性.
 wcaStatsExtraRoutes.get('/wca/person-misc', async (c) => {
   const wcaId = (c.req.query('wcaId') ?? '').trim().toUpperCase();
-  if (!/^[0-9]{4}[A-Z]{4}[0-9]{2}$/.test(wcaId)) return c.json({ error: 'Invalid wcaId' }, 400);
-
-  const [compRows, streakRows] = await Promise.all([
-    query<{ comp_id: string }>(
-      `SELECT DISTINCT comp_id FROM wca_results_flat WHERE wca_id = ?`,
-      [wcaId],
-    ),
-    query<{ comp_id: string; comp_date: string; event_id: string; best: number; average: number }>(
-      `SELECT comp_id, comp_date, event_id, best, average
-         FROM wca_person_results
-        WHERE wca_id = ?
-        ORDER BY comp_date, comp_id, event_id, round_type_id`,
-      [wcaId],
-    ),
-  ]);
-  const streakIds = calculatePersonalRecordStreak(streakRows.map(row => ({
-    competitionId: row.comp_id,
-    competitionDate: row.comp_date,
-    eventId: row.event_id,
-    single: Number(row.best),
-    average: Number(row.average),
-  })));
-  const streakCompIds = [...new Set([...streakIds.current, ...streakIds.longest])];
-  const streakCompRows = streakCompIds.length
-    ? await query<{ id: string; name: string; start_date: string | null }>(
-        `SELECT id, name, start_date FROM wca_competitions
-          WHERE id IN (${streakCompIds.map(() => '?').join(',')})`,
-        streakCompIds,
-      )
-    : [];
-  const streakCompById = new Map(streakCompRows.map(row => [row.id, row]));
-  const streakDetails = (ids: string[]) => ids.map(compId => {
-    const row = streakCompById.get(compId);
-    return { compId, name: row?.name ?? compId, date: row?.start_date ?? null };
-  });
-  const recordStreak = {
-    current: streakDetails(streakIds.current),
-    longest: streakDetails(streakIds.longest),
-  };
-  const compIds = compRows.map(r => r.comp_id);
-  if (compIds.length === 0) {
-    c.header('Cache-Control', CACHE_HEADER);
-    return c.json({ wcaId, myComps: 0, totalMet: 0, closest: [], distribution: [], recordStreak });
-  }
-
-  const placeholders = compIds.map(() => '?').join(',');
-  const rows = await query<{ wca_id: string; shared: number }>(
-    `SELECT wca_id, COUNT(DISTINCT comp_id)::int AS shared
-       FROM wca_results_flat
-      WHERE comp_id IN (${placeholders})
-      GROUP BY wca_id`,
-    compIds,
-  );
-
-  const others: { wcaId: string; shared: number }[] = [];
-  const dist = new Map<number, number>();
-  for (const r of rows) {
-    if (r.wca_id === wcaId) continue; // 排除本人(shared = myComps)
-    const shared = Number(r.shared);
-    others.push({ wcaId: r.wca_id, shared });
-    dist.set(shared, (dist.get(shared) ?? 0) + 1);
-  }
-
-  // 最亲密魔友:共同参赛数 desc,同分按 wcaId 升序;取 top 20.
-  others.sort((a, b) => b.shared - a.shared || (a.wcaId < b.wcaId ? -1 : 1));
-  const top = others.slice(0, 20);
-  let info = new Map<string, { name: string; iso2: string | null }>();
-  if (top.length) {
-    const nrows = await query<{ wca_id: string; name: string; iso2: string | null }>(
-      `SELECT p.wca_id, p.name, co.iso2
-         FROM wca_persons p
-         LEFT JOIN wca_countries co ON co.id = p.country_id
-        WHERE p.wca_id IN (${top.map(() => '?').join(',')})`,
-      top.map(t => t.wcaId),
-    );
-    info = new Map(nrows.map(n => [n.wca_id, { name: n.name, iso2: n.iso2 }]));
-  }
-  const closest = top.map(t => {
-    const i = info.get(t.wcaId);
-    return { wcaId: t.wcaId, name: i?.name ?? t.wcaId, iso2: i?.iso2 ?? null, shared: t.shared };
-  });
-
-  // 见过的魔友:同场次数 → 人数,升序.
-  const distribution = [...dist.entries()]
-    .map(([shared, cubers]) => ({ shared, cubers }))
-    .sort((a, b) => a.shared - b.shared);
-
+  const year=c.req.query('year'),rank=c.req.query('rank');
+  if (!/^[0-9]{4}[A-Z]{4}[0-9]{2}$/.test(wcaId) ||
+      (year !== undefined && !/^(19|20)\d{2}$/.test(year)) ||
+      (rank !== undefined && !/^[1-9]\d{0,5}$/.test(rank))) return c.json({ error: 'Invalid scope' }, 400);
+  const data = await loadPersonMisc(wcaId,year ? Number(year) : undefined,rank ? Number(rank) : undefined);
+  if (!data) return c.json({error:'No published person data'},404);
   c.header('Cache-Control', CACHE_HEADER);
-  return c.json({ wcaId, myComps: compIds.length, totalMet: others.length, closest, distribution, recordStreak });
+  const {myComps,totalMet,closest,distribution,recordStreak}=data;
+  return c.json({wcaId,myComps,totalMet,closest,distribution,recordStreak,year:data.year,rank:data.rank});
 });
 
 // ── 2a-quater. /v1/wca/person-championship-podiums ──
@@ -2205,9 +2120,13 @@ wcaStatsExtraRoutes.get('/wca/person-live-results', async (c) => {
     }>(
       `SELECT comp_id, comp_name, comp_date, event_id, round_type_id, format_id,
               pos, best, average, attempts, source
-         FROM wca_live_person_results
+         FROM wca_live_person_results live
         WHERE wca_id = ?
           AND (comp_date IS NULL OR comp_date >= CURRENT_DATE - INTERVAL '60 days')
+          AND NOT EXISTS (
+            SELECT 1 FROM wca_person_results official
+             WHERE official.wca_id = live.wca_id AND official.comp_id = live.comp_id
+          )
         ORDER BY comp_date DESC NULLS LAST, comp_id, event_id, round_type_id`,
       [wcaId],
     );
@@ -2236,6 +2155,7 @@ wcaStatsExtraRoutes.get('/wca/person-live-results', async (c) => {
   } catch (e) {
     // 表缺失 / 查询异常 → 空响应,选手页只丢直播补充,官方成绩不受影响
     console.warn(`[person-live-results] ${wcaId}:`, (e as Error).message);
-    return c.json({ wcaId, comps: [], results: [] });
+    c.header('Cache-Control', 'no-store');
+    return c.json({ wcaId, comps: [], results: [], unavailable: true });
   }
 });

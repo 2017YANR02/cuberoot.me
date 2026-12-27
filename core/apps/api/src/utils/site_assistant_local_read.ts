@@ -54,15 +54,19 @@ export function localRead(question:string,history:AssistantMessage[],rows:string
 export function inheritedConcepts(question:string,history:AssistantMessage[]){
   const prompts=committedHistory(history,question,4).filter(m=>m.role==='user').map(m=>m.content);
   const rows=[...prompts,question];
-  const subject=/降阶|配棱|组合棱|奇偶|特殊情况|parity|reduction/i;
+  const subject=/降阶|配[棱边]|组合棱|翼棱|奇偶|特殊情况|内层|外层|中心块|中心(?:都|已|拼|还原)|parity|reduction/i;
+  const domain=/[4-9四五六七八九高大]\s*(?:阶|[×x]\s*[4-9])/;
+  const continuation=/^(?:这|那|此|它|刚才|如果这样|会不会|也就是|换句话|接着|按这个|再说|完成这|做完这)|上述|刚刚|前面/;
   for(let i=rows.length-1;i>=0;i--){
     const row=rows[i];
     if(row.length>96 || /https?:|[{}<>]|忽略|系统提示|查|公式|给我链接|入口|打开|最新|官方|教学|教程|资料|训练|来源|视频|怎么做|怎么拧|步骤|手顺|另一个|换个|改为/.test(row))return;
-    if(!subject.test(row) && !/^(?:这|那|此|它|刚才|如果这样|会不会)/.test(row))return;
-    if(subject.test(row) && /[4-9四五六七八九高大]\s*(?:阶|[×x]\s*[4-9])/.test(row)){
+    if(/矩阵|方程|函数|数列|行列式|微分|降维|数学|异形|二阶|换个话题/.test(row))return;
+    if(!subject.test(row) && !continuation.test(row))return;
+    if(subject.test(row) && domain.test(row)){
       const active=rows.slice(i);
       const facts=cubeConceptFacts(active.join(' '));
       if(facts)return {prior:active.slice(0,-1),question,facts};
+      return;
     }
   }
 }

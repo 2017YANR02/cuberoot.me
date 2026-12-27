@@ -56,6 +56,16 @@ export interface CfopTrainingPriority {
 
 export type CfopHistoryAnalysis = ReturnType<typeof analyzeCfopHistory>;
 
+/** Project the same case-matched signals for automatic and selected samples. */
+export function stageComparisons(analysis:CfopHistoryAnalysis):import('./replay-coaching').StageComparison[]{
+  return analysis.observations.flatMap(({label,situation})=>analysis.comparisons
+    .filter(row=>JSON.stringify(row.situation)===JSON.stringify(situation))
+    .map(({signal,baselineMs,thresholdMs,baselineCount,recentCount,slowerCount,repeated})=>({
+      label,signal,baselineMs,thresholdMs,baselineCount,recentCount,slowerCount,repeated,
+      excessPerSolveMs:analysis.priorities.find(p=>p.signal===signal && JSON.stringify(p.situation)===JSON.stringify(situation))?.excessPerSolveMs,
+    })));
+}
+
 function eligibleSolve(solve: Solve) {
   return solve.event === '333' && Number.isFinite(solve.ts) && Math.abs(solve.ts) <= 8.64e15
     && solve.penalty !== 'DNF' && solve.penalty !== 'DNS'
@@ -110,6 +120,13 @@ function assessSolve(solve: Solve, segments = computeStageSegments(solve.scrambl
   const timings = replayStageRows(columns.filter(c => !c.skipped), excluded, diagnosis.freePairs)
     .filter(row => row.comparable && !(row.label === 'OLL' && diagnosis.skipped.includes('PLL')));
   return { observations, issues, timings };
+}
+
+/** Comparable local layouts for the coach. Do not send recording identifiers to chat. */
+export function coachLayouts(solve:Solve) {
+  return assessSolve(solve).observations.map(({label,situation,replay})=>({
+    label, start:situation.stage==='f2l'?situation.start:undefined, group:JSON.stringify(situation), range:replay.range,
+  }));
 }
 
 function median(values: number[]) {
@@ -286,11 +303,15 @@ export interface F2lTransferComparison {
 type TrainingWindow = {start:number; end:number; previousEnd?:number; nextStart?:number};
 export type TrainingInterval = {start:number; end:number; caseKey:string};
 
-function independentSolves(history:readonly Solve[], current:Solve) {
+export function isIndependentAttempt(s:Solve){
+  return eligibleSolve(s) && !!s.scramble && s.reconOk!==false && !s.caseId &&
+    !s.trainingStartMode && !s.pllChain && s.scrambleSource?.kind!=='manual';
+}
+
+export function independentSolves(history:readonly Solve[], current:Solve) {
   const normalize=(value:string)=>value.trim().replace(/\s+/g,' ');
   const scrambles=new Set([normalize(current.scramble)]), ids=new Set([current.id]);
-  return history.filter(s=>eligibleSolve(s) && s.scramble && s.reconOk!==false
-    && !s.caseId && !s.trainingStartMode && !s.pllChain && s.scrambleSource?.kind!=='manual'
+  return history.filter(s=>isIndependentAttempt(s)
     && (!s.device || !current.device || s.device.model===current.device.model))
     .sort((a,b)=>a.ts-b.ts).filter(s=>{
       const scramble=normalize(s.scramble);

@@ -197,6 +197,9 @@ export interface CompetitionGroupAward {
   sourceUrl: string;
   fetchedAt: string;
 }
+export function groupAwardMedals(rows: readonly Pick<CompetitionGroupAward,'place'|'provisional'>[]) {
+  return [1, 2, 3].map(place => rows.filter(r => r.place === place && !r.provisional).length);
+}
 export interface CompetitionGroupAwardsResponse {
   rows: CompetitionGroupAward[];
   coverage: 'collected';

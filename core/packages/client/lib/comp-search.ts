@@ -1,7 +1,7 @@
 // Ported from packages/client-vite/src/utils/comp_search.ts.
 import type { UpcomingCompRecord } from '@cuberoot/shared/wca-competition-data';
 import {
-  CompetitionIndexContractError,
+  CompetitionIndexContractError, defaultCancelledCutoffIso, isCancelledComp,
   mergeCompetitionIndexes,
   pendingCompetitionDetails,
   type PendingCompetitionDetails,
@@ -42,22 +42,7 @@ export interface Comp extends PendingCompetitionDetails, Pick<UpcomingCompRecord
   rounds?: Record<string, number>;
 }
 
-export const CANCELLED_BUFFER_DAYS = 60;
-
-export function defaultCancelledCutoffIso(now = Date.now()): string {
-  const d = new Date(now);
-  d.setUTCDate(d.getUTCDate() - CANCELLED_BUFFER_DAYS);
-  return d.toISOString().slice(0, 10);
-}
-
-/** Historical heuristic only. A missing event list is unknown, not evidence of cancellation. */
-export function isCancelledComp(
-  c: { end_date?: string; start_date: string; events?: string[] },
-  cutoffIso: string = defaultCancelledCutoffIso(),
-): boolean {
-  const endIso = c.end_date || c.start_date;
-  return !!endIso && endIso < cutoffIso && c.events?.length === 0;
-}
+export { CANCELLED_BUFFER_DAYS, defaultCancelledCutoffIso, isCancelledComp } from '@cuberoot/shared/competition-index';
 
 let cache: Comp[] | null = null;
 let inflight: Promise<Comp[]> | null = null;

@@ -2,7 +2,7 @@ import {describe,expect,it,vi} from 'vitest';
 import type {AlgFile} from '@cuberoot/shared/alg';
 import {assistantAnswerHistory,type AssistantMessage} from '@cuberoot/shared/site-assistant';
 import {algorithmCards} from '../src/utils/site_assistant_algorithms.js';
-import {algorithmLearningGoal,resolveAssistantAlgorithmRequest} from '../src/utils/site_assistant_algorithm_request.js';
+import {algorithmLearningGoal,namedPracticeCard,resolveAssistantAlgorithmRequest} from '../src/utils/site_assistant_algorithm_request.js';
 import {techniqueContext} from '../src/utils/site_assistant_capabilities.js';
 import {answerSiteQuestion} from '../src/utils/site_assistant.js';
 import {modelResponse} from './fixtures/site_assistant_model.js';
@@ -208,6 +208,26 @@ describe('formula follow-ups from the actual shared history',()=>{
 });
 
 describe('server answer contract',()=>{
+  it.each([
+    ['请给出三阶 PLL T 的公式和练习入口。',pll,902],
+    ['请展示三阶 PLL Z 的公式和状态图。',pll,903],
+    ['帮我查一下三阶 OLL 27 案例的公式。',oll,3001],
+    ['请列出三阶 OLL 57 的手顺和训练链接。',oll,3002],
+    ['Show me the PLL Ua algorithm and its practice link.',pll,901],
+  ] as const)('resolves a specific playable case for %s',async(question,file,caseId)=>{
+    const fetcher=vi.fn<typeof fetch>(async url=>{
+      expect(String(url).endsWith('/v1/alg/sets/3x3/'+file.set)).toBe(true);
+      return Response.json(file);
+    });
+    const result=await answerSiteQuestion(question,question.startsWith('Show')?'en':'zh',config,AbortSignal.timeout(5000),fetcher);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(result.artifacts?.[0]).toMatchObject({kind:'algorithms',cards:[{caseId}]});
+  });
+  it.each(['只给我 PLL T 的练习入口','三阶 OLL 27 不要公式，只要训练链接','PLL T 和 Z 的公式和练习入口',
+    '二阶 OLL 27 的公式和练习入口','讲解 PLL T 的公式和练习方法','Show PLL T algorithm and explain it.'])('preserves other intents for %s',question=>{
+    expect(namedPracticeCard(question)).toBeUndefined();
+  });
+
   it('returns cards without giving the planner a chance to replace a case with a link',async()=>{
     const fetcher=vi.fn<typeof fetch>(async url=>{
       expect(String(url)).toMatch(/\/v1\/alg\/sets\/3x3\/pll$/);return Response.json(pll);

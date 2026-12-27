@@ -121,3 +121,12 @@ it('requires verifiable arithmetic when a verifier wants to change a scalar answ
   expect(await tryEdit('FIX {{17/0}}')).toBe('31');
   expect(renderQuantity(decide('32减18的差值，只要带符号数值。',[]),'14 小时。')).toBe('+14');
 });
+
+it('allows equivalent cube names in translations without authorizing extra quantities',()=>{
+  const history=[{role:'user' as const,content:'写一个通知，周六练五阶。'},
+    {role:'assistant' as const,content:'星期六练习五阶。'}];
+  const q='再译成英文。';
+  const check=(text:string)=>checkTurn(decide(q,history),q,text,history);
+  for(const shape of ['5x5','5×5×5','5 X 5'])expect(check('We practice '+shape+' on Saturday.')).toEqual([]);
+  for(const text of ['6x6','5x4','5x5x6','5x5 for 5 hours','15x5'])expect(check('We practice '+text+' on Saturday.').join()).toContain('原文的数字');
+});

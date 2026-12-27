@@ -110,7 +110,7 @@ export function givenNameMatches(rows:unknown,subject:string):ExactMatches {
 
 /** A public lookup when the local people mirror is unavailable. Keep exact
  * written names ahead of transliteration, and never resolve a partial hit. */
-export async function findPublicAssistantPeople(input:string,read:(url:string)=>Promise<any>, requireBothSpellings=false):ReturnType<typeof findAssistantPeople> {
+export async function findPublicAssistantPeople(input:string,read:(url:string)=>Promise<any>, requireBothSpellings=false, preferWritten=false):ReturnType<typeof findAssistantPeople> {
   const search=async (q:string,match:'exact'|'pinyin'): Promise<ExactMatches>=>{
     const data=await read('https://www.worldcubeassociation.org/api/v0/search/persons?q='+encodeURIComponent(q));
     if (!Array.isArray(data?.result)) throw new Error('Invalid public person search');
@@ -120,6 +120,10 @@ export async function findPublicAssistantPeople(input:string,read:(url:string)=>
   };
   const exactSearch = search(input,'exact');
   if (!/^[\p{Script=Han}]{2,4}$/u.test(input)) return exactSearch;
+  if(preferWritten && !requireBothSpellings){
+    const matches=await exactSearch.catch(()=>[]);
+    if(matches.length)return matches;
+  }
   const [surname,...given]=pinyin(input,{surname:'head',toneType:'none',type:'array'});
   const [written, spoken] = await Promise.allSettled([exactSearch, search(given.join('')+' '+surname,'pinyin')]);
   if (written.status === 'rejected' && (requireBothSpellings || spoken.status === 'rejected')) throw written.reason;

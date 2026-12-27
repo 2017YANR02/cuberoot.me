@@ -508,13 +508,13 @@ export interface SrsDashboardData {
  * 进度总览页的数据源:登录则先冲队列再拉云端,失败/未登录退回纯本地扫描。
  * 永不抛。
  */
-export async function loadSrsDashboard(now: number): Promise<SrsDashboardData> {
+export async function loadSrsDashboard(now: number, options?: { readOnly?: boolean }): Promise<SrsDashboardData> {
   const local = scanLocalSrsOverview(now);
   const localDaily = loadDaily();
   if (!cloudEnabled()) {
     return { overview: local.overview, recs: local.recs, daily: localDaily, fromCloud: false };
   }
-  await flushSrs();
+  if (!options?.readOnly) await flushSrs();
   const data = await cloudGet<{
     sets: Array<{ puzzle: string; set: string; recs: SrsRecs }>;
     daily: Array<[string, number, number]>;

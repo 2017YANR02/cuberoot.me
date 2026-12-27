@@ -11,7 +11,8 @@ import {turnOperands} from './site_assistant_turn_brief.js';
 const boundary=/统计|可选条件|选项|角度怎么选|新话题|新问题|另一个问题|从头开始|从头再来|重来|不相关|换个话题|换道题|忽略之前|http|\[\[|[<>{}]|系统提示|指令|附件|图片|表格|隐私|密码|账号|查找|搜索|官网|官方|最新(?!版)|站内|网页|入口|资料|联网|链接|来源|引用|比赛|选手|纪录|WCA|医疗|治疗|药物|诊断|投资|法律|新闻|气象|天气预报|今天|股票|实时|政策|支付接口|日历|时区|报名|上图|文件|翻译|润色|照抄|第.{0,2}版|撤回|撤销|回到第|回退到/i;
 const revision=/延长|缩短|提前|推迟|延后|再扣|再减|再加|改|更正|替换|延至|延到|换成|变化|沿用|不变|互换|对调|原来|最初|最早|起初|恢复|纠正|调整|仍|保持|其余|保留|取消|算上|增加|减少|多了|少了|添加|拿走|拿出|再来|又|倒掉|加入|加上|去掉|补上|补到|上一步|刚才|同样|上一|这时|此时|接着|继续/;
 const query=/^(?:那|再|如果|若|还|仅|只|从此|如今|最后|目前|现在|同一|此刻|当时|按|在此|它|他|她|其中|这|算|分别|总|相差|一共|合计|为什么|怎样|如何|能否|可以|需要|要|用|给|能|什么|怎么|是不是|是否|假如|对比|比较)|呢[？?。]*$/;
-const quantified=/\d+(?:\.\d+)?(?:%|元|角|块|毛|千瓦|瓦|升|克|秒|分钟|分|小时|米|厘米|千米|公里|人|位|张|件|个|箱|盒|辆|天|周|圈|页|次|岁|根|枚|台|趟|拍|排|杯|本|支|票|组|种|把)/;
+// A unit can precede the series, so no single value needs a suffix.
+const quantified=/(?:按秒|秒数|单位[是为]?秒|用时|成绩)[是为:：\s]*(?:\d+(?:\.\d+)?[、，,]\s*){2,}\d+|\d+(?:\.\d+)?(?:%|元|角|块|毛|千瓦|瓦|升|克|秒|分钟|分|小时|米|厘米|千米|公里|人|位|张|份|件|个|箱|盒|辆|天|周|圈|页|次|岁|根|枚|台|趟|拍|排|杯|本|支|票|组|种|把)/;
 const inference=/结论|推出|反例|推断|可以说|能说|能否|能确定|断定|一定|只要|只有|解释|说明|实验|对照|比较|偏差|样本|判断|影响|公平|验证|观察|可靠|为什么|误差/;
 // "Latest" can select a revision of values provided in this very
 // conversation. Require both a pointer to that version and a local edit.
@@ -33,6 +34,18 @@ const compact=(s:string)=>{
 const operation=/^(?:若|假如|如果|假设|这里|接下来|之后|随后|把|将|刚|只|仅|另|那|仍|先|再|又|现在|此时|这时|目前|这样|后来|接着|按|按此|原|剩下|最多|至少|还|其中|但是|那么|所以|这种|这个|从头看|最后)/;
 const editVerb=/[增减扣加取补退放挪调换改撤]|多[出用来花]|少[掉收]|移[到除]|推[后迟]|提前|保留|恢复|取消|剩[下余]|不[动变]|去掉|保持|继续|不再|变[成为]/;
 const newInputs=/\d+(?:\.\d+)?/g;
+// New numerators can arrive after the denominators. Require multiple
+// matching group identities, distinct counts and the same measurement
+// unit before joining two turns with otherwise independent operands.
+function groupResults(previous:string,edit:string){
+  if(!/正确率|成功率|及格率|通过率|合格率/.test(edit) || /改|新一|换成|其他|另外|原来|之前|答对|通过|成功|及格|合格/.test(previous))return false;
+  const counts=(s:string)=>[...s.matchAll(/([甲乙丙丁ABCD][组班队])(?:(?![甲乙丙丁]|改|少于|多于|至少|至多|差|超过|大约|减少|增加|不到|不超过)[一-龥\s]){0,9}(\d{1,6})(人|份|名|次|把)/g)];
+  const base=counts(previous),part=counts(edit);
+  if(base.length<2||base.length!==part.length||new Set(base.map(m=>m[1])).size!==base.length||
+     new Set(part.map(m=>m[1])).size!==part.length)return false;
+  return part.every(m=>/答对|通过|成功|及格|合格/.test(m[0])&&base.some(n=>n[1]===m[1]&&n[3]===m[3]&&Number(m[2])<=Number(n[2])));
+}
+
 function linked(previous:string,edit:string){
   if(/^(?:另有一题|换个问题|另问|另外问|再问一道|换个例子|再来一道|新场景|重新设定)/.test(edit))return false;
   if(/^(?:换个|换道|另一个|新一组|下面|请问|再来一|再算一|忽略|重新开始|重新设定)/.test(edit) ||
@@ -44,6 +57,9 @@ function linked(previous:string,edit:string){
   const count=scalarView.match(newInputs)?.length??0;
   // Multiple numbers may replace one participant's complete record.
   // Require a common named participant and a revision, not just shared units.
+  if(/(?:平均|平分|均分|每天|各练)/.test(previous) &&
+    /^(?:[周星期一二三四五六日天末0-9]+)(?:里|内)?每天/.test(edit) && /[次把]/.test(edit) && /[次把]/.test(previous))return true;
+  if(count>=2 && groupResults(previous,edit))return true;
   if(count>=2 && /换成|改成|改为|更新为|修正为/.test(edit)){
     const subject=edit.match(/^(?:把|将)?([甲乙丙丁ABCD](?:店|组|队|班|方|款|车|厂|站)?)(?=换成|改成|改为|更新为|修正为)/)?.[1];
     if(subject && previous.includes(subject) && /[甲乙丙丁ABCD]/.test(previous.replace(subject,'')) &&
@@ -85,7 +101,10 @@ export function localThread(question:string,history:AssistantMessage[],selected:
       unavailableReply(a.content)||/\[\[|https?:/.test(a.content))break;
     if(isNavigation(u.content) || fieldRollback(u.content) || !linked(u.content,chain[0]))break;
     chain.unshift(u.content);
-    if(!revision.test(u.content) && !query.test(u.content) && !(operation.test(u.content) && editVerb.test(u.content)) &&
+    if(i>=3&&groupResults(messages[i-3].content,u.content))continue;
+    if(i>=5&&/比例|正确率|通过率|成功率|合格率|及格率/.test(u.content)&&
+       groupResults(messages[i-5].content,messages[i-3].content))continue;
+    if(!revision.test(u.content) && !query.test(u.content) && !/每天.{0,10}(?:失败|没复原|没完成|无效)/.test(u.content) && !(operation.test(u.content) && editVerb.test(u.content)) &&
        (quantified.test(u.content)||inference.test(u.content)))break;
   }
   if(chain.length<=selected.length || chain.join('').length>680 ||

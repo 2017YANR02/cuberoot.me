@@ -17,10 +17,15 @@ function linked(prior:string,next:string){
 }
 // A reset is an operation on the prior scenario, not the start of a
 // scenario named by its object. Evaluate switches in clause order.
-const leaveTrial=/(?:先|现在)?(?:撤销|撤回|取消|不算|去掉|放弃|不考虑|抛开|不采纳|结束|舍弃|别算|不按).{0,9}?(?:假设|模拟|试算|假定|设想|假想|如果|推演)|(?:回到|恢复|按照?|只看|只用|仍用|切回)(?:最早|起初|一开始|先前|最初|原始|实际|真实|原先|真实的)(?:的)?(?:数据|记录|情况|成绩|账单|条件|数值|数字|结果)|(?:假设|模拟|试算)(?:不成立|取消|作废)|其实(?!假设|如果)|实测|实付|从实际|实际到账|实收|事实上|实际(?:上|却|只|并|未|是|为|记录|发生)|现实(?:里|中)|并没(?:有)?发生/;
+const leaveTrial=/(?:先|现在)?(?:撤销|撤回|取消|不算|去掉|放弃|不考虑|抛开|不采纳|退出|结束|舍弃|别算|不按).{0,9}?(?:假设|模拟|试算|假定|设想|假想|如果|推演)|(?:回到|恢复|按照?|只看|只用|仍用|切回)(?:最早|起初|一开始|先前|最初|原始|实际|真实|原先|真实的)(?:的)?(?:数据|记录|情况|成绩|账单|条件|数值|数字|结果)|(?:假设|模拟|试算)(?:不成立|取消|作废)|其实(?!假设|如果)|实测|实付|从实际|实际到账|实收|事实上|实际(?:上|却|只|并|未|是|为|记录|发生)|现实(?:里|中)|并没(?:有)?发生/;
 const startTrial=/^(?:那|现在|再|另|还是|接着|继续|只)?(?:假设|假如|假定|若|如果|假想|设想|要是|换个假设|回到假设|改为假设|试算|模拟|设为)/;
-function scenarioSwitch(text:string){
+export function scenarioSwitch(text:string){
   const clean=text.replace(/“[^”]*”|「[^」]*」|"[^"]*"/g,'').trim();
+  if(/^(?:回到|恢复到|按)(?:现实|真实|原始|实际)(?:情况|条件|场景)?/.test(clean))return 'base';
+  // Distinguish the status of the supposition from the verb it contains.
+  // A retrospective statement that an event was only hypothetical closes
+  // the branch. An assertion of an observed correction is not a new trial.
+  if(!startTrial.test(clean) && /(?:只是|仅是|仅为|只是假)(?:个|一个|一次)?(?:假设|试算|设想|假想)|^那[零一二三四五六七八九十两百0-9]+(?:个|件|次|人|张|箱|颗|份)不算|(?:已经|后来|实际)(?:被)?(?:修正|改判|判为|判无效|归还)/.test(clean))return 'base';
   if(leaveTrial.test(clean) && !/^(?:若|如果|假如)/.test(clean))return 'base';
   if(startTrial.test(clean))return 'whatIf';
   if(actual.test(clean))return 'base';
@@ -87,6 +92,11 @@ export function premiseScope(rows:readonly string[]){
       effects.push('已合并目标的最新订正，不再使用旧值。');
     }
   }
+  // The target belongs to its original date range. A make-up session
+  // may change the averaging period without extending that target.
+  if(/每天|每日/.test(source)&&/目标/.test(source)&&/差额|补足|补齐|补做|补上|补完/.test(last)&&
+    /(?:周|星期)[一二三四五六日天](?:到|至)(?:周|星期)[一二三四五六日天]/.test(source))
+    effects.push('先按明确的日期区间求原目标。区间外另一天补足差额时，未明确新增任务就不再给该日叠加一份配额。平均数按题目指定的天数计算。');
   if(/漏记|补录|漏算|少记|漏掉|追加样本/.test(source))effects.push('补录缺失样本要同时增加总样本数与所属类别数，与原有样本改判不同。');
   if(/免|取消|不再|撤掉/.test(source))effects.push('取消的项目不再计入，已免除的费用归零。');
   // Only expose effective data to a reader returning to the baseline,

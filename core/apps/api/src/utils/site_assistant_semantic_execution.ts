@@ -1,3 +1,4 @@
+import {checkConditions} from './site_assistant_assertions.js';
 import { claimPlan, exceedsCommitment } from './site_assistant_execution_snapshot.js';
 import { conflictingBinding, resolveConditions, staleAssignment } from './site_assistant_condition_frame.js';
 import { countInvariant } from './site_assistant_semantic_roles.js';
@@ -106,6 +107,7 @@ export function verifyTaskClaims(rows: string[], answer: string, constraints: {
   if (metricConflict(rows,answer)) issues.add('重新核对计时成绩与用时的排序方向。');
   const count = countInvariant(rows,answer);
   if (count) issues.add(count);
+  if(constraints.claims)for(const issue of checkConditions(constraints.claims.constraints,answer))issues.add(issue);
   if (constraints.claims && exceedsCommitment(constraints.claims,answer))
     issues.add('用户只给了暂定或未确认的信息，不得将它写成明确承诺。');
   if (constraints.checkClaims) {

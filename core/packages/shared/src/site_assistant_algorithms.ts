@@ -17,7 +17,7 @@ export function assistantLibraryCard(record: AlgCase, puzzle: AlgPuzzle, set: st
   if (selected) return {caseId:record.id, name:record.name, href:algCaseHref(puzzle, set, record), puzzle, set, ...selected};
 }
 
-export { algorithmTopicRequest, algorithmTopicDefinition } from './site_assistant_algorithm_topics';
+export { algorithmSubjects, algorithmTopicRequest, algorithmTopicDefinition } from './site_assistant_algorithm_topics';
 import { algorithmTopicRequest } from './site_assistant_algorithm_topics';
 
 type OverviewSet = { puzzle: AlgPuzzle; set: string };

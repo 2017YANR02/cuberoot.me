@@ -50,7 +50,7 @@ function times(text:string){
 
 export function omitConfirmedClock(text:string,expected?:string){
   if(!expected)return text;
-  text=meridiem(text);
+  text=meridiem(text).replace(/(?<![\d:])\b(1[0-2]|[1-9])\s*([ap]\.?m\.?)(?![a-z])/gi,'$1:00$2');
   return text.replace(timeToken,(raw,...parts)=>{
     const offset=parts.at(-2);
     if(/[\d:]/.test(text[offset-1]??'') || /[\d:]/.test(text[offset+raw.length]??''))return raw;
@@ -113,19 +113,70 @@ export const locationLabel=/地点|位置|地址|场地|原地|展厅|会场|场
 
 // Unknowns are attached to fields. Resolving a clock cannot resolve a
 // pending venue, participant, or any other independent field.
+// The author and validator share a visibility operation. Suppressing a
+// field changes publication, never the value retained for restoration.
+export function publicationVisibility(clause:string){
+  const edit=/^(?:请|再|现在|只|暂时|暂且|先)*(不要提及?|不提及?|不写|不要写|别写|别提及?|省略|去掉|删除|恢复|保留|补上|加上|写明|重新写)(?:任何|有关)?(地点|场地|地址|会场|教室|房间|楼层|时间|日期|费用|原因|人数|名单|报名(?:办法|方式|方法|渠道)?)(?:的)?(?:信息)?$/.exec(clause.trim());
+  if(!edit)return;
+  const field=edit[2].replace(/会场|场地|地址/,'地点');
+  const fields=field==='地点'?['地点','教室','房间','楼层','楼栋']:
+    field==='报名'?['报名','报名办法','报名方式','报名方法','报名渠道']:[field];
+  return {fields,show:/恢复|保留|补上|加上|写明|重新写/.test(edit[1])};
+}
+
+// An explicit assignment is a single transition, shared by the draft
+// renderer, pending-slot ledger and validation. Never use an entity in
+// the assigned value as the field name, or a question as a confirmation.
+export function confirmedProperty(clause:string){
+  const match=/^(?:请)?(?:补充|写明|注明|加上|确认|更新|改为|补上)?(时间|日期|日程|教室|会场|场地|地点|房间|地址|位置|费用|金额|价格|人数|名额|主题|负责人)(?:已经|已)?(?:确定|确认|落实|敲定|定)?(在|为|是)([一-龥0-9A-Za-z]{1,24}?)了?$/.exec(clause.trim());
+  if(!match || /不|没有|待|未|取消|另外|以及|之后|改成|照旧|其他|删除|去掉|保留|沿用|或|还是|暂|预计|再加|并且|翻译|改写|可能|如果|假设|据说|[吗呢吧]|是否|能否|还没/.test(match[3]))return;
+  const [,field,verb,value]=match;
+  return {field,verb,value};
+}
+
+// Pending status may precede or follow a property. Only isolate an
+// entire clause. Embedded descriptions belong to the original prose.
+export function pendingProperty(clause:string){
+  const input=clause.trim();
+  const field=input.replace(/^(?:暂时?|目前|尚|还|仍然?)?(?:未确定|不确定|未确认|没定下|没定|待确认)(?=.)/,'')
+    .replace(/(?:暂时?|目前|尚|还|仍然?)?(?:未确定|不确定|未定|待定|待确认|未确认|没定)$/,'');
+  if(input!==field && /^(?:地点|场地|地址|会场|教室|位置|房间|费用|时间|日期|日程|金额|价格|人数|名额|名单|主题|负责人|报名(?:方式|方法|办法|渠道)?)$/.test(field))return field;
+}
+
 export function unresolvedFields(rows:readonly string[]){
   const slots=new Set<string>();
+  // Publication visibility is independent of factual resolution. Hiding
+  // a pending field does not assign it a value. Re-showing it must
+  // recover its original status, including across language edits.
+  const omitted=new Set<string>();
   for(const row of rows){
     for(const clause of row.split(/[，,。；;！!]/)){
+      const edit=publicationVisibility(clause);
+      if(edit){
+        for(const field of edit.fields){
+          if(edit.show)omitted.delete(field);
+          else omitted.add(field);
+        }
+        continue;
+      }
       if(!clause || /[？?]|是否|如果|假设|能否|不要提|别提|不能出现|不要写|仍保留原/.test(clause))continue;
+      // Referring to removed wording does not create a new pending field.
+      // Only a positive value may clear the earlier one.
+      if(/^(?:删[除掉]|去掉|移除|不再写|取消).{0,12}(?:未定|待定|未确认)(?:的?(?:说法|表述|说明|字样))?$/.test(clause.trim()))continue;
       // Track user-defined attributes alongside known calendar slots.
       // Only a positive assertion about the same named field resolves it.
       // A question, conditional or an update to a sibling stays read-only.
       const named=/^([一-龥a-zA-Z]{2,10}?)(?:现在|目前|已经|暂时|尚|还|仍|仍然|已|也|确定)?(?:没定|未定|待定|未确定|没确定|未确认|待确认|定了|定为|定在|定下|确定为|确认为|已定|敲定|改为|改成)/.exec(clause.trim());
-      const field=clause.match(/几点|何时|日子|哪天|几号|楼层|楼栋|展厅|会场|场馆|平台|渠道|费用|联系人|钟点|时间|时刻|日期|星期|周几|地点|教室|房间|场地|地址|人数|人选|名单|名额|原因/)?.[0]??named?.[1];
+      const assigned=confirmedProperty(clause);
+      const pending=pendingProperty(clause);
+      const field=assigned?.field??pending??clause.match(/报名渠道|几点|何时|日子|哪天|几号|楼层|楼栋|展厅|会场|场馆|平台|渠道|费用|联系人|钟点|时间|时刻|日期|星期|周几|地点|教室|房间|场地|地址|人数|人选|名单|名额|原因/)?.[0]??named?.[1];
       // A floor, room or building may be pending independently of the venue.
       const key=field?.replace(/几点|何时|钟点|时刻/,'时间').replace(/日子|哪天|几号|星期|周几/,'日期').replace(/展厅|会场|场馆|场地|地址/,'地点');
-      if(/待确认|未确认|没确定|待定|暂时不知道|还不知道|还没选好|没定(?!价)|尚未选定|仍空着|另行通知|另行确定|还没(?:有)?(?:定|敲定|确定|决定)|未(?:确定|敲定|决定|定)|暂时没定|待确认/.test(clause)){
+      if(assigned && key){
+        slots.delete(key);
+        continue;
+      }
+      if(pending || /待确认|未确认|没确定|待定|暂时不知道|还不知道|还没选好|没定(?!价)|尚未选定|仍空着|另行通知|另行确定|还没(?:有)?(?:定|敲定|确定|决定)|未(?:确定|敲定|决定|定)|暂时没定|待确认/.test(clause)){
         slots.add(key??'unknown');
       }else if(!/不确定|未能|不能|还是/.test(clause) &&
         (named && /(?:定了|定下|确认为)(?:是|为)?[^，,。？?]+/.test(clause) ||
@@ -143,6 +194,7 @@ export function unresolvedFields(rows:readonly string[]){
       }
     }
   }
+  for(const field of omitted)slots.delete(field);
   return slots;
 }
 
@@ -453,7 +505,31 @@ export function intervalState(turns:readonly string[]){
 
 // Inverse scheduling uses independent slots. Reverting a meeting does not
 // revert a revised trip duration or the required arrival margin.
+// A stated departure and a required arrival are opposite ends of a trip.
+// Never infer a deadline by reading the first clock without its predicate.
+const arrivalQuestion=/(?:几[点时]|什么时间|什么时候|何时)(?:钟)?(?:能|会|可以|才能)?(?:抵达|到达|到)(?:目的地|现场|场馆|家|学校|车站)?[。？?]?$|(?:到达|抵达)(?:的)?时间(?:是|为)?几点[。？?]?$/;
+export function arrivalState(rows:readonly string[]){
+  const root=rows[0];
+  if(!root || !arrivalQuestion.test(root) || !/(?:出发|动身|出门)/.test(root) ||
+    /跨天|明天|昨天|时区|换乘|提前到|至少|最晚|最早|[多减少增]花|小时|或者|分别|以及|还要|途中|休息|再等|之前|如果|假如|假设|可能|大约/.test(rows.join(' ')))return;
+  const initial=times(root);
+  const durations=[...root.matchAll(/(\d{1,3}|[一二三四五六七八九十两]{1,3})分钟/g)];
+  if(initial?.length!==1 || durations.length!==1 ||
+    !/(?:车程|行程|路程|路上|耗时|需要|用时|通勤|骑车|步行|要|坐车)\s*(?:为|是)?\s*$/.test(root.slice(0,durations[0].index)))return;
+  const travelMinutes=count(durations[0][1]);
+  let departure=initial[0];
+  if(!(travelMinutes>0) || departure+travelMinutes>=1440)return;
+  for(const line of rows.slice(1)){
+    if(!arrivalQuestion.test(line))return;
+    const edit=/^(?:现在|又|再)?(?:出发|出门|动身)(?:时间)?(?:比计划|比原来)?(推迟|延后|晚|提前|早)了?(\d{1,3})分钟[,，]?(?:其他条件不变|其余不变|其他照旧|路程不变)?[,，]?(?:那|现在|预计)?$/.exec(line.replace(arrivalQuestion,''));
+    if(!edit)return;
+    departure+=(/早|提前/.test(edit[1])?-1:1)*Number(edit[2]);
+    if(departure<0||departure+travelMinutes>=1440)return;
+  }
+  return {departure:clock(departure),travelMinutes,arrival:clock(departure+travelMinutes)};
+}
 export function departureState(rows:readonly string[]){
+  if(rows.some(line=>arrivalQuestion.test(line)))return;
   const [source]=rows;
   if(!source || !/出发|动身|出门/.test(source) || !/最晚|几点|倒推/.test(source) ||
     /小时|换乘|时区|跨天|分钟后|几趟|分别|路上再|多花|少花|增加|减少|改乘|推迟了|晚点/.test(rows.join(' ')))return;

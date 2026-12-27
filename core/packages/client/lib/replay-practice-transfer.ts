@@ -49,7 +49,9 @@ export async function withPracticeTransfer(owner:string, summary:ReconstructAssi
       const stage=scoped.get(source.scope)!;
       const item=file.cases.find(c=>caseKey(c)===row.caseKey);
       if (!item?.id) continue;
-      const signal=(stage.recognitionMs ?? 0) > (stage.executionMs ?? 0) ? 'recognitionMs' : 'executionMs';
+      const trained='goal' in row ? row.goal : undefined;
+      const signal=trained==='transition' || trained==='recognition' ? 'recognitionMs' :
+        trained==='execution' ? 'executionMs' : (stage.recognitionMs ?? 0) > (stage.executionMs ?? 0) ? 'recognitionMs' : 'executionMs';
       const target:TransferTarget={since:row.practiceSample!.startedAt+row.ms,signal};
       let sameOriginal=false;
       if (set==='f2l' || set==='adv-f2l') {

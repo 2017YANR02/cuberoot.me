@@ -4,7 +4,8 @@ import PageHeading from '@/components/PageHeading';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
 import { ArrowRight, CalendarClock, CalendarDays, CalendarX, ChevronLeft, ChevronRight, Copy, Keyboard, Pencil, RefreshCw, Users, Video } from '@app-foundation/icons/lucide';
-import { meetingOccurrences, type MeetingPlan } from '@cuberoot/shared/meeting';
+import type { MeetingPlan } from '@cuberoot/shared/meeting';
+import {meetingAgenda,meetingClock as clock} from '@/lib/meeting-agenda';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { ClearButton } from '@/components/ClearButton';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
@@ -52,18 +53,12 @@ export default function MeetLobby({ maxParticipants, busy, error, onCreate, onJo
   }, [refresh]);
   const closeEditor = useCallback(() => { void setView('upcoming', { history: 'replace' }); setEditing(null); setOffset(0); }, [setView]);
   const past = view === 'past';
-  const range = past ? -offset - 1 : offset;
-  const windowStart = now + range * 30 * 86_400_000;
-  const windowEnd = now + (range + 1) * 30 * 86_400_000;
-  const entries = useMemo(() => plans.flatMap(plan => meetingOccurrences(plan, windowStart, windowEnd))
-    .filter(entry => past ? entry.end <= windowEnd : !offset || entry.start >= windowStart)
-    .sort((a, b) => past ? b.start - a.start : a.start - b.start), [plans, windowStart, windowEnd, past, offset]);
+  const {windowStart,windowEnd,entries}=useMemo(()=>meetingAgenda(plans,now,past,offset),[plans,now,past,offset]);
   const groups = new Map<string, typeof entries>();
   for (const entry of entries) {
     const date = toLocalIsoDate(new Date(entry.start));
     const group = groups.get(date) ?? []; group.push(entry); groups.set(date, group);
   }
-  const clock = (value: number) => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   return <main className="meet-page meet-lobby">
     <header className="meet-lobby-heading">
       <PageHeading titleClassName="meet-title">{t('会议', 'Meetings')}</PageHeading>

@@ -95,3 +95,24 @@ export function localizeCompName(
 ): string {
   return stripCompYear(stripWcaPrefix(resolveCompName(id, name, isZh, opts)), opts?.date);
 }
+
+const CONTINENT_NAME: Record<string, [string, string]> = {
+  '_Africa': ['非洲', 'Africa'],
+  '_Asia': ['亚洲', 'Asia'],
+  '_Europe': ['欧洲', 'Europe'],
+  '_North America': ['北美洲', 'North America'],
+  '_Oceania': ['大洋洲', 'Oceania'],
+  '_South America': ['南美洲', 'South America'],
+};
+
+export function championshipLevelLabel(level: string, lang: 'zh' | 'en'): string {
+  const t = (zh: string, en: string) => lang === 'zh' ? zh : en;
+  if (level === 'world') return t('世界', 'World');
+  const cont = CONTINENT_NAME[level];
+  if (Object.hasOwn(CONTINENT_NAME,level) && cont) return t(cont[0], cont[1]);
+  if (level === 'greater_china') return t('大中华区', 'Greater China');
+  if (/^[A-Z]{2}$/.test(level)) {
+    try { return new Intl.DisplayNames([lang], { type: 'region' }).of(level) ?? level; } catch { return level; }
+  }
+  return level;
+}

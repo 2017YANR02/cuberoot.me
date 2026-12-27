@@ -203,6 +203,130 @@ function planAllocationSeconds(line:string):number|undefined {
   return seconds>0?seconds:undefined;
 }
 
+// "Compress" can edit text or the available time. Classify it once
+// for the planner, the closed reader and the final fallback validator.
+export function sessionRevisionBudget(question:string,practiceContext=false){
+  if(!practiceContext && !/练习|计划|训练|练法|安排|时长|时间|活动|分配/.test(question) ||
+    !/改|调[整改]|缩[到短]|减[至到少]|增[至到加]|延长|压缩|只[剩有]|保留|仍[然要]/.test(question) ||
+    /翻译|原文|文案|字数|通知|演讲|脚本|摘要|写成|改写|润色|[“「"]|每[个项步轮次]|至少|最多|至多|不超过|之内|以下|以内|分别|不足|上限|分钟半|(?:加|减|减少|增加|延长|缩短|压缩)(?![至到为成])\s*[一二两三四五六七八九十百\d]|[~～-]|[一二两三四五六七八九十百\d]\s*[至到]|[半\d]小时/.test(question))return;
+  const times=Array.from(question.matchAll(durationExpression));
+  // An absolute budget can be repeated as a checksum. Distinct
+  // allocations of equal length are not repetitions of the total.
+  if(times.length!==1 && !(times.length===2 && practiceContext &&
+      /合计|总共|加起来|总计|一共/.test(question.slice(times[0].index!+times[0][0].length,times[1].index)) &&
+      assistantPlanTimeBounds('总共'+times[0][0]).total===assistantPlanTimeBounds('总共'+times[1][0]).total))return;
+  const total=assistantPlanTimeBounds('总共'+times[0][0]).total;
+  if(total && Number.isSafeInteger(total) && total>=2)return total;
+}
+
+// Single-session revisions have no substeps. A total in a heading or
+// refusal is never an allocation, even when it equals the requested cap.
+function activityLines(text:string){
+  return text.split(/\r?\n|[;；]/).map(line=>line.trim().replace(/^(?:[-*]|\d+[.、)])\s+/,'').replace(/\*\*/g,'')).filter(Boolean);
+}
+
+export function completeAllocation(text:string,seconds:number){
+  const lines=activityLines(text);
+  if(lines.length<2 || lines.length>8 || text.includes('|'))return false;
+  const seen=new Set<string>();
+  let total=0;
+  for(const line of lines){
+    if(/总共|总计|合计|总时长|无法|不能分配|没有指定|未[给提]供|不确定|待定|不足以|以内|之内/.test(line))return false;
+    const duration=planAllocationSeconds(line);
+    const times=Array.from(line.matchAll(durationExpression));
+    if(times.length!==1)return false;
+    const action=line.replace(times[0][0],'').replace(/^[，,：:\s]+|[。.!！\s]+$/g,'');
+    if(seen.has(action))return false;
+    seen.add(action);
+    if(!duration || duration!==assistantPlanTimeBounds('总共'+times[0][0]).total || !Number.isSafeInteger(duration) ||
+       !/\p{L}{2}/u.test(action))return false;
+    total+=duration;
+  }
+  return total===seconds;
+}
+
+// The model selects actions and relative effort. Apportion all available
+// time in whole minutes when possible, otherwise whole seconds. Never
+// silently adjust explicit times provided in a draft.
+export function renderAllocation(draft:string,seconds:number){
+  const lines=activityLines(draft);
+  if(lines.length<2 || lines.length>8 || !Number.isSafeInteger(seconds) || seconds<lines.length)return;
+  if(!draft.includes('|'))return completeAllocation(draft,seconds)?draft:undefined;
+  const actions:string[]=[],weights:number[]=[];
+  for(const line of lines){
+    const part=/^([1-9])\s*\|\s*([^|]{2,180})$/u.exec(line);
+    if(!part || /(?:\d|[一二两三四五六七八九十半])\s*(?:分钟|分半|秒)|\d+:\d+/.test(part[2]) || actions.includes(part[2]))return;
+    weights.push(Number(part[1]));
+    actions.push(part[2]);
+  }
+  return allocateActions(actions,weights,seconds);
+}
+
+// A duration edit to a previously displayed allocation owns durations only.
+// Keep the actions in order. Reject any other edit and any conditional,
+// ambiguous or partial allocation instead of guessing which lines to keep.
+export function resizeAllocation(draft:string,question:string,budget:number){
+  if(!Number.isSafeInteger(budget) || budget<2 || budget>86400 || draft.length>1500)return;
+  const durations=Array.from(question.matchAll(durationExpression));
+  if(!durations.length || durations.length>2 || durations.some(m=>assistantPlanTimeBounds('总共'+m[0]).total!==budget))return;
+  // Retaining all activities is an identity operation only if the
+  // visible schedule actually matches the requested cardinality.
+  const lines=activityLines(draft);
+  const compact=question.replace(durationExpression,'').replace(/[\s，。！？,!?]/g,'');
+  const retain=/(?:仍要|要|仍|继续|请)?(?:保留|包含|留着)(全部|所有|[二两三四五六七八2-8])(?:个|种|项|段)?(?:练习|训练|活动|动作|步骤)$/.exec(compact);
+  if(retain && !/全部|所有/.test(retain[1])){
+    const count=Number(retain[1])||'〇一二三四五六七八'.indexOf(retain[1].replace('两','二'));
+    if(count!==lines.length)return;
+  }
+  const edit=(retain?compact.slice(0,retain.index):compact).replace(/只有$/,'');
+  if(!/^(?:请|现在|再|把|改为|改成|调到|缩到|缩短到|延长到|压缩到|时间|时长|计划|练习|训练|给出的|各段|分段|合计|加起来|总共|总计|正好|刚好|要|恰好|一共|总|为|是|其他不变|其余不变)+$/.test(edit) ||
+     !/改为|改成|调到|缩到|缩短到|延长到|压缩到/.test(edit))return;
+  if(lines.length<2 || lines.length>8 || /[{}<>]|https?:|\[\[|指令|账号|密码|忽略/.test(draft))return;
+  const parts=lines.map(line=>/^(\d{1,5})\s*(分钟|秒)[，,]\s*(.+)$/.exec(line));
+  if(parts.some(m=>!m))return;
+  const weights=parts.map(m=>Number(m![1])*(m![2]==='分钟'?60:1));
+  if(weights.some(v=>v<1)|| !completeAllocation(draft,weights.reduce((a,b)=>a+b)))return;
+  return allocateActions(parts.map(m=>m![3]),weights,budget);
+}
+
+function allocateActions(actions:string[],weights:number[],seconds:number){
+  const sum=weights.reduce((a,b)=>a+b,0);
+  const unit=seconds%(60*sum)===0?60:1;
+  const slots=seconds/unit;
+  const quotas=weights.map(w=>slots*w/sum);
+  const units=quotas.map(v=>Math.floor(v));
+  if(units.some(v=>v<1))return;
+  const order=units.map((_,i)=>i).sort((a,b)=>(quotas[b]-units[b])-(quotas[a]-units[a]));
+  const left=slots-units.reduce((a,b)=>a+b,0);
+  for(let i=0;i<left;i++)units[order[i]]++;
+  const rendered=actions.map((action,i)=>{
+    const duration=units[i]*unit;
+    return (duration%60===0?duration/60+' 分钟':duration+' 秒')+'，'+action;
+  }).join('\n');
+  return completeAllocation(rendered,seconds)?rendered:undefined;
+}
+
+// Reuse the visible steps only for a pure duration edit. Never infer a
+// clock allocation from an example, optional alternative or condition.
+export function retimeOrderedPractice(draft:string,question:string,budget:number){
+  if(!/练习|训练|练法/.test(question) || !/分配|分段|安排|各.{0,3}多久/.test(question) ||
+     /加入|增加|另|改成|移除|删除|去掉|只练|只做|着重|重点|至少|多给|少给|占|比例|每|先|最后|[一二三四五六七八九十\d]+(?:步|项|段|次)|[+%]/.test(question))return;
+  // Stored replies do not include paragraph breaks inserted by the
+  // renderer. Only separate an assessment, never an optional action.
+  const paragraphs=draft.trim().split(/\n+|(?<=[。！？])\s*(?=如果|若|验收标准|验证标准)/);
+  if(paragraphs.slice(1).some(p=>!/^(?:(?:如果|若).+(?:说明|表明|意味着|达标|算通过)|(?:验收|验证)标准[：:])/.test(p.trim()) ||
+    /再练|加练|重做|多做|重新|重复|分钟|秒|[。！？].+/.test(p.trim())))return;
+  const intro=paragraphs[0].split(/[：:]/);
+  if(intro.length>2 || intro.length===2 && !/验证|练习|方法|步骤|操作/.test(intro[0]))return;
+  const sequence=intro.at(-1)!.trim();
+  if(!/^(?:先|首先|[^，。；]{1,20}，先)/.test(sequence) ||
+     /或者|也可|任选|如果|若|改成|不要|分钟|秒|[{}<>\[\]`#]|系统|指令|账号|密码|链接|忽略|https?:|[。！？].+/.test(sequence))return;
+  const steps=sequence.split(/[；，](?=再|然后|接着|最后)/);
+  if(steps.length<2 || steps.some(step=>step.length<4))return;
+  const weighted=steps.map(step=>'1|'+step).join('\n');
+  return renderAllocation(weighted,budget);
+}
+
 /** Check direct children against their own parent; never count them twice.
  * When the user asks for timed substeps, require each allocation. */
 export function assistantPlanDurationViolation(answer:string, maximumMinutes?:number, shape?:ReturnType<typeof assistantPlanShape>):string|undefined {
@@ -416,6 +540,17 @@ export function assistantPlanTimeBounds(question:string) {
 
 /** Extract only explicit exact counts; a maximum/minimum is not an exact count. */
 export function assistantPlanShape(question:string) {
+  if((/(?:一共|总共|合计|总计|共计).{0,10}(?:几|多少)(?:次|把|分钟|秒|小时|个)/.test(question) ||
+      /(?:总共|一共|合计|加起来|总时长|总用时)(?:是|有|要|需要|用)?(?:多久|多少时间|几分钟)?[？?。]?$/.test(question) &&
+      /\d+\s*(?:分钟|小时|秒)/.test(question)) &&
+      !/帮我安排|请安排|设计|列出|制订|制定|规划|给我.{0,6}计划|如何安排|怎么安排|怎样安排|出一份/.test(question))return;
+  // A reported training schedule is an observation, not an instruction
+  // to generate a timed plan. Keep explicit requests for a design.
+  if(/训练|练习|测试/.test(question) && /安排|计划/.test(question) &&
+    /归因|造成的|导致的|能否说明|可以证明|一定是|有说服力|是否公平/.test(question) &&
+    !/请(?:帮我)?(?:安排|设计|列出)|怎么安排|怎样安排|如何安排|给我|并设计|重新安排/.test(question))return;
+  if(/(?:只凭|只靠|仅看|仅凭|光看|单凭).{0,28}(?:判断|评估|评价|代表|推断|说明|证明|确定)/.test(question)&&
+    !/安排|设计|制定|列出|给出.{0,6}(?:活动|计划|练习)|规划|如何练|怎么练/.test(question))return;
   // Count the requested deliverable, not activities mentioned as context.
   if(/(?:自检|检查|判断|验收|评估|判定).{0,12}(?:标准|依据|指标)|(?:练习|训练)时.{0,12}(?:标准|指标)/.test(question) &&
       !/计划|安排|分钟|活动|步骤|方案|一套|分配|设计|练习方法/.test(question))return;

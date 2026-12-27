@@ -1,6 +1,6 @@
 import {describe,expect,it,vi} from 'vitest';
 import {answerSiteQuestion} from '../src/utils/site_assistant.js';
-import {turnInference} from '../src/utils/site_assistant_turn_inference.js';
+import {silentTransportTiming,turnInference} from '../src/utils/site_assistant_turn_inference.js';
 import {turnAuthority} from '../src/utils/site_assistant_turn_authority.js';
 import {readTransaction} from '../src/utils/site_assistant_turn_transaction.js';
 import {deriveContract} from '../src/utils/site_assistant_contract.js';
@@ -115,4 +115,13 @@ describe('committed user state and independent checks',()=>{
       expect(body.messages.at(-1).content).toContain('DNF');
     }
   });
+});
+
+it('leaves enough time to restart a silent read even with deep reasoning',()=>{
+  for(const tokens of [320,2048]){
+    const policy=silentTransportTiming(true,tokens);
+    // Include routing and UI delivery in the same five seconds.
+    expect(policy.silenceMs+policy.reserveMs+350+350).toBeLessThan(5000);
+    expect(policy.reserveMs).toBeGreaterThan(2000);
+  }
 });

@@ -1,4 +1,4 @@
-import { MIN_TRANSFER_SOLVES, transferReading, wholeSolveCoaching } from '@cuberoot/timer-ui/reconstruct/replay-coaching';
+import { retraceReading, MIN_TRANSFER_SOLVES, transferReading, wholeSolveCoaching } from '@cuberoot/timer-ui/reconstruct/replay-coaching';
 import type { ReconstructAssistantSummary } from '@cuberoot/timer-ui/reconstruct-report';
 import { wholeReplayPrompt, assistantReplayPrompt, type ReplayF2lCases } from '@cuberoot/shared/site-assistant-replay';
 
@@ -31,7 +31,7 @@ export function formatReplayAssistantDraft(summary: ReconstructAssistantSummary,
     const original = stage.slot && stage.original && stage.original.length <= 1024 && /^[URFDLB2' ]+$/.test(stage.original) ? ` | ${stage.original}` : '';
     return [`@ ${stage.label}${stage.slot ? ' [' + stage.slot + ']' : ''} ${seconds(startMs)} s #${first}–${last}${ref}${ref && stage.refSolution ? ' ' + stage.refSolution : ''}${original}`];
   });
-  const coach = summary.evidence?.wholeSolve && wholeSolveCoaching(summary.stages,summary.timeMs,summary.evidence.freePairs ?? 0,t);
+  const coach = summary.evidence?.wholeSolve && wholeSolveCoaching(summary,t);
   const stageNotes = summary.stages.flatMap(stage => [
     stage.zbll && t({zh:`${stage.label} 末层，${stage.zbll.caseName}，${{executed:'实录吻合',combined:'一次完成，公式待确认',opportunity:'可选 ZBLL，本局分两段执行'}[stage.zbll.disposition]}`,
       en:`${stage.label} last layer, ${stage.zbll.caseName}, ${{executed:'recorded match',combined:'one stage, algorithm unconfirmed',opportunity:'optional ZBLL, solve used two stages'}[stage.zbll.disposition]}`}),
@@ -60,10 +60,12 @@ export function formatReplayAssistantDraft(summary: ReconstructAssistantSummary,
       const variant=g.variant==='case'?'':t(g.variant==='reference'?{zh:'参考解',en:'reference'}:{zh:'原解',en:'recorded'});
       const device=g.deviceExecutionMs!=null && g.longestGapMs!=null && t({zh:`设备有效 ${g.deviceCount} 次，首末转动中位数 ${seconds(g.deviceExecutionMs)} 秒，最长间隔中位数 ${seconds(g.longestGapMs)} 秒`,
         en:`${g.deviceCount} device samples, median turn span ${seconds(g.deviceExecutionMs)} s, median longest gap ${seconds(g.longestGapMs)} s`});
-      return [row.name, goal, variant, device, t({zh:`正确 ${g.correct}/${g.attempts}，手动中位数 ${time(g.medianMs) ?? '—'} 秒`,en:`${g.correct}/${g.attempts} correct, manual median ${time(g.medianMs) ?? '—'} s`})].filter(Boolean).join(' ');
+      return [row.name, goal, variant, device,
+        g.deviceEntryMs!=null && t({zh:`智能魔方起手前中位数 ${seconds(g.deviceEntryMs)} 秒（${g.entryCount} 次）`,en:`Smart cube median entry ${seconds(g.deviceEntryMs)} s (${g.entryCount} attempts)`}),
+        t({zh:`正确 ${g.correct}/${g.attempts}，手动中位数 ${time(g.medianMs) ?? '—'} 秒`,en:`${g.correct}/${g.attempts} correct, manual median ${time(g.medianMs) ?? '—'} s`})].filter(Boolean).join(' ');
     })),
     stage.fullRoute && t({zh:'整局路线已验证',en:'Verified full route'})+` ${stage.fullRoute.originalTurns}/${stage.fullRoute.turns} HTM`,
-    ...(stage.clips ?? []).filter(c=>c.kind==='pause').map(c=>t({zh:'停顿',en:'Gap'})+` ${stage.label} #${c.first}–${c.last} ${seconds(c.ms)} s`),
+    ...(stage.clips ?? []).filter(c=>c.kind==='pause').map(c=>t({zh:'转动间隔',en:'Turn gap'})+` ${stage.label} #${c.first}–${c.last} ${seconds(c.ms)} s`),
   ].filter((s):s is string=>typeof s==='string'));
   const total = seconds(summary.timeMs);
   const measurements = [
@@ -82,7 +84,7 @@ export function formatReplayAssistantDraft(summary: ReconstructAssistantSummary,
       const item = cases?.[kind];
       return item && summary.focus ? [`@case ${summary.focus.label} ${kind} ${item.set}/${item.id}`] : [];
     }),
-    ...[...(coach ? [coach.priority,coach.strength,coach.timing] : []),...stageNotes].filter(Boolean).map(line=>'* '+line),
+    ...[...(coach ? [coach.priority,summary.evidence?.retraceCheck && retraceReading(summary.evidence.retraceCheck,t),coach.f2lReading,coach.strength,coach.timing] : []),...stageNotes].filter(Boolean).map(line=>'* '+line),
     ...(summary.notes ?? []).flatMap(note => note.split('\n').filter(Boolean).map(line => '* ' + line)),
     summary.focus ? `> ${summary.focus.label} / ${summary.focus.goal}` : '',
   ].filter(Boolean).join('\n');

@@ -1,10 +1,10 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { type CSSProperties, Fragment, useEffect, useMemo, useState } from 'react';
 import { isAssistantSourceHref, type AssistantTable, type AssistantSource } from '@cuberoot/shared/site-assistant';
 import { assistantEntityParts, competitionPlace, isCompetitionDirectoryTable, visibleAssistantTable, presentCompetitionTable } from '@cuberoot/shared/site-assistant-competition-table';
 import { loadPersonsIndex } from '@cuberoot/shared/persons-index';
-import { profileMetrics, profileUnit } from '@/lib/assistant-reply-layout';
+import { isNumericColumn, profileMetrics, profileUnit } from '@/lib/assistant-reply-layout';
 import { tr } from '@/i18n/tr';
 import { countryToIso2 } from '@cuberoot/shared/country-flag';
 import LiquidGlassChips from './LiquidGlassChips';
@@ -92,8 +92,16 @@ export default function AssistantResultsTable({table, lang, sources}: {table: As
   }
 
   const [rankScope,setRankScope]=useState<'world'|'continent'|'country'>();
+  const {metrics,numeric,balanced,digits} = useMemo(() => {
+    const metrics = profileMetrics(a);
+    const numeric = a.columns.map((_,j) => metrics ? j > 0 : isNumericColumn(a,j));
+    const balanced = numeric.every(Boolean) && grid.every(row =>
+      row.length === a.columns.length && row.every(parts => parts.length === 1 && !parts[0].href));
+    const digits = balanced ? a.rows.reduce((max,row) =>
+      row.reduce((width,cell) => Math.max(width,cell.length),max),0) : 0;
+    return {metrics,numeric,balanced,digits};
+  }, [a,grid]);
   if (!a.columns.length) return null;
-  const metrics = profileMetrics(a);
   const title = a.titleHref ? linkedValue(a.title, a.titleHref) : a.title;
   const attribution = metrics && sources?.some(s=>s.read && s.href===a.titleHref)
     ? <small className="assistant-profile-source">{tr({zh:'来源 WCA 选手档案',en:'Source: WCA profile'})}</small> : null;
@@ -126,13 +134,23 @@ export default function AssistantResultsTable({table, lang, sources}: {table: As
   const months=directory && dateColumn>=0 ? a.rows.map(row=>/^\d{4}-\d{2}(?=-|$)/.exec(row[dateColumn])?.[0]) : [];
   const byMonth=months.length>=4 && months[0]!==months.at(-1) &&
     months.every((month,i)=>!!month && (!i || month>=months[i-1]!));
-  const numeric = a.columns.map((_,j)=>metrics ? j>0 : a.columnKinds?.[j]!=='date' && a.rows.length>0 &&
-    a.rows.every(row=>/^(?:[+-]?[0-9][0-9,.:]*%?|DNF|DNS|—|-|)$/.test(row[j] ?? '')) &&
-    a.rows.some(row=>/[0-9]/.test(row[j] ?? '')));
+  if (balanced && grid.length === 1 && a.columns.length >= 2 && a.columns.length <= 4 && digits <= 6) {
+    return <section className="assistant-stat-summary">
+      {a.title && <h4>{title}</h4>}
+      <dl data-columns={a.columns.length}>
+        {a.columns.map((column,j) => <div key={j}>
+          <dt>{column}</dt><dd>{a.rows[0][j]}</dd>
+        </div>)}
+      </dl>
+    </section>;
+  }
   return <section className={metrics ? 'assistant-profile-grid' : undefined}>
     {a.title && <h4>{title}{attribution}</h4>}
-    <div className="site-assistant-table"><ResultsTable>
-      <thead><tr>{a.columns.map((column,j) => <th key={j} scope="col" className={numeric[j] ? 'assistant-number' : undefined}>{column}</th>)}</tr></thead>
+    <div className="site-assistant-table" data-balanced={balanced || undefined}>
+      <ResultsTable style={balanced ? {'--stat-columns':a.columns.length, '--stat-digits':digits} as CSSProperties : undefined}>
+      <thead><tr>
+        {a.columns.map((column,j) => <th key={j} scope="col" className={numeric[j] ? 'assistant-number' : undefined}>{column}</th>)}
+      </tr></thead>
       <tbody>{grid.map((row,i) => {
         const country = a.personCountries?.[i] || a.rows[i][countryColumn];
         const hasPerson = row.flat().some(({href}) => href && personPath.test(href));

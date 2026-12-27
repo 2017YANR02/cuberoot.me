@@ -215,7 +215,10 @@ export function versionSource(rows:readonly string[],history:readonly AssistantM
 export function translationBinding(rows:readonly string[],history:readonly AssistantMessage[]){
   const request=rows.at(-1)??'';
   const selector=/^(?:请)?(?:把|将)([一-龥]{2,10})那一?版(?:翻|译|翻译)成(?:中文|英文|英语)[。！!]?$/.exec(request);
-  const ref=ordinal.exec(request) ?? (selector?['named']:null) ??
+  // An explicit back translation consumes the latest translated draft.
+  // A preservation clause does not ask for a different version.
+  const back=/^(?:请|再|请再)?(?:把|将)?(?:这版|上一版|上一条|最新一版)?(?:翻译回|翻回|译回)(?:中文|英文|英语)(?:[，,](?:请)?(?:保留)?(?:时间|地点|日期|姓名|运动项目|语气|原意)(?:(?:和|与|、)(?:时间|地点|日期|姓名|运动项目|语气|原意))*(?:都保留|不变|保持不变)?)?[。！!]?$/.test(request);
+  const ref=(back?['latest']:null) ?? ordinal.exec(request) ?? (selector?['named']:null) ??
     (/^(?:给我|请给我|要)?中文对照(?:[，,]含义保持不变)?[。！!]?$/.test(request)?['latest']:null) ??
     (/^(?:请|把|将|帮我)*(?:这版|上一版|最新一?版|刚才那版)?(?:译成|翻译成|翻成|翻译为|译为)(?:中文|英语|英文)(?:[，,](?:用疑问句|保留语气|保持问句))?[。！!]?$/.test(request)?['latest']:null);
   if(!ref || !translating.test(request) || forbidden.test(request) ||
@@ -238,7 +241,11 @@ export function translationBinding(rows:readonly string[],history:readonly Assis
        /未确定|没确定|待定|待确认|暂定|未确认/.test(draft.content)))return false;
     return turn>0 && terms(history[turn-1].content+' '+draft.content).includes(terms(selector[1]));
   }):undefined;
-  const reply=selector?(named?.length===1?named[0]:undefined):drafts?.at(index);
+  const last=history.at(-1),previous=history.at(-2);
+  const recent=back && previous?.role==='user'&&translating.test(previous.content)&&
+    !forbidden.test(previous.content)&&!previous.images?.length&&last?.role==='assistant'&&!last.images?.length&&
+    last.content.length<=800&&!forbidden.test(last.content)&&!unavailableReply(last.content);
+  const reply=selector?(named?.length===1?named[0]:undefined):recent?last:drafts?.at(index);
   if(!reply)return;
   const source=reply.content.trim();
   const english=/英[文语]/.test(request);

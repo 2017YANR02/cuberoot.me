@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CONTINENT_CODES, CONTINENT_NAMES } from '@cuberoot/shared/continent';
 import { competitionViewQuery } from '@/lib/competition-scope';
 import { CompactSelect } from './CompactSelect';
+import MoreToggle from './MoreToggle';
 import AssistantCompetitionBreakdown from './AssistantCompetitionBreakdown';
 import { Check } from '@app-foundation/icons/lucide';
 import { averageDetails, type AverageDetails } from '@/lib/assistant-average';
@@ -187,18 +188,67 @@ function AverageSteps({details}:{details:AverageDetails}) {
   </>;
 }
 
-export function AverageCalculation({details,revision}:{details:AverageDetails;revision?:number}) {
+function AverageChange({before,after}:{before:AverageDetails;after:AverageDetails}){
+  if(before.trimmed!==after.trimmed||before.inputs.length!==after.inputs.length)return null;
+  const delta=after.averageMs-before.averageMs;
+  const seconds=(delta>0?'+':'')+(delta/1000).toFixed(2);
+  return <span className="ax-delta" role="status">
+    <span>{before.total} → {after.total}</span>{' '}
+    {Number.isFinite(delta)&&<strong>{tr({zh:seconds+' 秒',en:seconds+' s'})}</strong>}
+  </span>;
+}
+
+export function AverageCalculation({details,previous,revision}:{details:AverageDetails;previous?:AverageDetails;revision?:number}) {
   const n=details.labels.length;
   const method=tr(details.trimmed ? {zh:n+' 次去尾平均',en:'Average of '+n} : {zh:n+' 次算术平均',en:'Mean of '+n});
   return <section className="assistant-ao5">
     <div className="assistant-trend-heading"><h4>{revision===undefined ? method :
       tr(revision===0 ? {zh:'修改前',en:'Before'} : {zh:'修改后',en:'After'})}</h4>
+      {previous&&<AverageChange before={previous} after={details}/>}
       {details.penalties.map(({index,raw,adjusted})=><small key={index}>
         {tr({zh:'第 '+(index+1)+' 把',en:'Attempt '+(index+1)})} {raw} + 2 = {adjusted} {tr({zh:'秒',en:'s'})}
       </small>)}
     </div>
     <AverageSteps details={details}/>
+    {n===5&&details.trimmed&&<TrialAverage key={JSON.stringify([details.inputs,details.penalties])} original={details}/>}
   </section>;
+}
+
+function TrialAverage({original}:{original:AverageDetails}){
+  const initial=()=>original.inputs.map((value,index)=>{
+    const adjusted=original.penalties.find(p=>p.index===index);
+    return {raw:adjusted?.raw??(value.startsWith('DN')?'':value),status:adjusted?'+2':value.startsWith('DN')?value:'ok'};
+  });
+  const [editing,edit]=useState(false);
+  const [rows,set]=useState(initial);
+  const inputs=rows.map(({raw,status})=>{
+    if(status==='DNS'||status==='DNF')return status;
+    if(!/^\d{1,5}(?:\.\d{1,3})?$/.test(raw)||Number(raw)<=0)return '';
+    return status==='+2'?String((Math.round(Number(raw)*1000)+2000)/1000):raw;
+  });
+  const result=editing?averageDetails({inputs,trimmed:true}):undefined;
+  return <details className="ax-trial" onToggle={e=>edit(e.currentTarget.open)}>
+    <MoreToggle as="summary">{tr({zh:'修改成绩试算',en:'Try different times'})}</MoreToggle>
+    {editing&&<>
+      <p>{tr({zh:'仅在这里试算，不更改原回答或计时记录。',en:'Local preview only. Your answer and timer records stay unchanged.'})}</p>
+      <div className="ax-trial-grid">
+      {rows.map(({raw,status},i)=>{
+        const label=tr({zh:'第 '+(i+1)+' 把',en:'Attempt '+(i+1)});
+        return <div className="ax-attempt" key={i}>
+          <label>{label}<input inputMode="decimal" value={raw} maxLength={9} disabled={status.startsWith('DN')}
+            aria-label={label+tr({zh:'原始秒数',en:' raw seconds'})} placeholder={tr({zh:'秒',en:'Seconds'})}
+            onChange={e=>set(rows.map((r,j)=>i===j?{...r,raw:e.target.value}:r))}/></label>
+          <select aria-label={label+tr({zh:'判罚',en:' penalty'})} value={status}
+            onChange={e=>set(rows.map((r,j)=>i===j?{...r,status:e.target.value}:r))}>
+            <option value="ok">{tr({zh:'无罚时',en:'OK'})}</option><option>+2</option><option>DNF</option><option>DNS</option>
+          </select>
+        </div>;
+      })}
+      </div>
+      {result?<><AverageChange before={original} after={result}/><AverageSteps details={result}/></>:<p role="status">{tr({zh:'请输入有效秒数，最多三位小数。',en:'Enter valid seconds with up to three decimal places.'})}</p>}
+      <button className="btn-secondary" type="button" onClick={()=>set(initial())}>{tr({zh:'恢复原始成绩',en:'Reset attempts'})}</button>
+    </>}
+  </details>;
 }
 
 function AverageExample({initial,showRule}:{initial:'one'|'two';showRule:boolean}) {

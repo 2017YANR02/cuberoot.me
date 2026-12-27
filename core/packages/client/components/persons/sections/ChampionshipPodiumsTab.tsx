@@ -3,6 +3,7 @@
 // 数据走后端预计算表(资格内重排名次,见 server person-championship-podiums)。
 // 分区顺序:世界 → 各大洲 → 国家;区内按比赛日期倒序分组,组内按项目顺序。
 
+import { championshipLevelLabel } from '@cuberoot/shared/comp-localize';
 import { Fragment, useMemo } from 'react';
 import Link from '@/components/AppLink';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
@@ -22,15 +23,6 @@ interface Props {
   rows: ChampionshipPodiumRow[];
   isZh: boolean;
 }
-
-const CONTINENT_NAME: Record<string, [string, string]> = {
-  '_Africa': ['非洲', 'Africa'],
-  '_Asia': ['亚洲', 'Asia'],
-  '_Europe': ['欧洲', 'Europe'],
-  '_North America': ['北美洲', 'North America'],
-  '_Oceania': ['大洋洲', 'Oceania'],
-  '_South America': ['南美洲', 'South America'],
-};
 
 function scopeRank(level: string): number {
   if (level === 'world') return 0;
@@ -73,17 +65,6 @@ export default function ChampionshipPodiumsTab({ rows, isZh }: Props) {
 
   if (sections.length === 0) return null;
 
-  const levelLabel = (level: string): string => {
-    if (level === 'world') return t('世界', 'World');
-    const cont = CONTINENT_NAME[level];
-    if (cont) return t(cont[0], cont[1]);
-    if (level === 'greater_china') return t('大中华区', 'Greater China');
-    if (/^[A-Z]{2}$/.test(level)) {
-      try { return new Intl.DisplayNames([lang], { type: 'region' }).of(level) ?? level; } catch { return level; }
-    }
-    return level;
-  };
-
   // 合并成单表:列头只出现一次且 sticky 悬浮;各档标题(世界/洲际/国家)作表内分组行(同纪录表)。
   return (
     <div className="wp-records sticky-scroll">
@@ -99,7 +80,7 @@ export default function ChampionshipPodiumsTab({ rows, isZh }: Props) {
         </thead>
         <tbody>
           {sections.map((sec) => {
-            const label = levelLabel(sec.level);
+            const label = championshipLevelLabel(sec.level, lang);
             return (
               <Fragment key={sec.level}>
                 <tr className="wp-records-group-row">

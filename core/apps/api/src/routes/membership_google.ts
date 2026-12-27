@@ -1,3 +1,4 @@
+import { query } from '../db/connection.js';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { requireAuth, checkRateLimit } from '../utils/recon_helpers.js';
@@ -17,6 +18,16 @@ membershipGoogleRoutes.get('/membership/google/me', async c => {
   const user = await requireAuth(c);
   if (!user.uid) return c.json({ error: 'Sign in again' }, 401);
   checkRateLimit(String(user.uid), { bucket: 'google-iap', max: 30 });
+  // Viewing existing records must never provision an account or call the store.
+  if (c.req.query('view') === 'status') {
+    const subscriptions = await query<{
+      product_id: string; state: string; expires_at: Date; auto_renew: boolean;
+      checked_at: Date; test_purchase: boolean; superseded: boolean;
+    }>(`SELECT s.product_id, s.state, s.expires_at, s.auto_renew, s.checked_at, s.test_purchase, s.superseded
+        FROM google_membership_subscriptions s JOIN google_membership_accounts a ON a.token = s.account_token
+        WHERE a.user_id = ? ORDER BY s.expires_at DESC`, [user.uid]);
+    return c.json({ subscriptions });
+  }
   return c.json({ obfuscatedAccountId: await googleAccountId(user.uid) });
 });
 membershipGoogleRoutes.post('/membership/google/verify', async c => {
