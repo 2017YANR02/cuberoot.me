@@ -1,6 +1,8 @@
 import {departureState} from './site_assistant_revision_state.js';
 import {orderBalance} from './site_assistant_quantity_state.js';
 import type {AssistantDurableInput} from '@cuberoot/shared/site-assistant';
+import type { AssistantContext } from './site_assistant_context.js';
+import { indexedSolveEdit, resolveAo5 } from './site_assistant_calculation.js';
 
 type Entry = {state:string; error?:string|null; payload:AssistantDurableInput; updates:AssistantDurableInput[]};
 const units='元|秒|分钟|小时|米|千米|公里|克|千克|毫升|升|个|件|天|份|人|本|包|张|箱|组|段|场|次';
@@ -75,4 +77,34 @@ export function calculationHistory<T extends Entry>(rows:T[],current:AssistantDu
     }
   }
   return {completed:completed.slice(-5),question:pending.length || interrupted.length?merge(current):current.question};
+}
+
+
+// A retry is allowed to reconstruct a sequence of absolute edits, never to
+// execute arbitrary failed turns. A broken chain invalidates the entire replay.
+export function recoverAttemptEdits(rows:Entry[], current:AssistantDurableInput, prior?:AssistantContext) {
+  const base=prior?.queryScope;
+  if (!prior || base?.kind!=='ao5' || base.pending || prior.interrupted || prior.scenario ||
+      current.lang!=='zh' || current.images?.length || current.references?.length) return prior;
+  let parent=rows.length-1;  while(parent>=0 && rows[parent].state!=='completed')parent--;
+  if(parent<0 || rows.length-parent<2 || rows.length-parent>4) return prior;
+  const tail=rows.slice(parent);
+  if(tail.some(({payload:p,updates})=>updates.length || p.images?.length || p.references?.length ||
+    p.lang!==current.lang || (p.provider??'bailian')!==(current.provider??'bailian')))return prior;
+  let scope=base;
+  const sameOrigin=(next:typeof base)=>base.original.every((v,i)=>v===next.original[i]);
+  for(const row of tail.slice(1)){
+    if(row.state!=='error'||!/^(timeout|model_unavailable|model_output_invalid|model_rate_limited|network)$/.test(row.error??''))return prior;
+    const q=row.payload.question.trim();
+    const edit=indexedSolveEdit(q);
+    if(!edit)return prior;
+    const target=edit.position-1;
+    const next=resolveAo5(q,[],current.lang,scope)?.scope;
+    if(!next || next.pending || !sameOrigin(next) || (scope.metric??'trimmed')!==(next.metric??'trimmed') ||
+        next.inputs.some((v,i)=>i===target?v.toUpperCase()!==edit.value:v!==scope.inputs[i]))return prior;
+    scope=next;
+  }
+  const turn=resolveAo5(current.question,[],current.lang,scope)?.scope;
+  if(!turn || !sameOrigin(turn) || !/第[一二三四五1-5]把|继续|重算|再算|接着|改后/.test(current.question)) return prior;
+  return {...prior,queryScope:scope};
 }

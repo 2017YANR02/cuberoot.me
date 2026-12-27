@@ -136,20 +136,24 @@ function statusForCorpus(index:KnowledgeIndex,identity:string,state:Record<strin
 }
 
 export async function hybridKnowledge(index: KnowledgeIndex, query: string, lang: 'zh'|'en', hrefs: string[], signal: AbortSignal, includeDeveloper = true) {
+  signal.throwIfAborted();
   const config = assistantEmbeddingConfig();
   if (process.env.SITE_ASSISTANT_KNOWLEDGE_ENABLED === '0' || !config) { recordAssistantRetrieval({ mode: 'fallback', reason: 'disabled_or_unconfigured', hits: [] }); return []; }
   const db = knowledgeDatabase();
   try {
     const corpusHash=knowledgeGeneration(index);
     const [state]=await db`SELECT corpus_hash,embedding_identity,generation,release_id,chunk_version,coverage,chunk_count FROM site_assistant_knowledge_state WHERE singleton`;
+    signal.throwIfAborted();
     const status=statusForCorpus(index,config.identity,state,corpusHash);
     if(!status.indexReady || state?.corpus_hash!==corpusHash || state?.embedding_identity!==config.identity) { recordAssistantRetrieval({ mode: 'fallback',...status, reason: status.reason ?? 'index_mismatch', hits: [] }); return []; }
     let vector: number[] | undefined;
-    try { [vector] = await embedKnowledge([knowledgeQuery(query)], signal); } catch { signal.throwIfAborted(); }
+    try { [vector] = await embedKnowledge([knowledgeQuery(query)],signal,fetch,{timeoutMs:340,maxRetries:0}); } catch { signal.throwIfAborted(); }
     let rerank = false;
     try { rerank = !!assistantRerankConfig(); } catch { /* Invalid optional config preserves baseline retrieval. */ }
     const candidates = await retrieveKnowledge(db, { corpusHash, identity: config.identity, generation:state.generation, releaseId:index.releaseId, query, lang, hrefs, vector, limit: 40, includeDeveloper }, signal);
-    const ranked = rerank ? await rerankKnowledge(query, candidates, signal) : candidates;
+    signal.throwIfAborted();
+    const ranked = rerank ? await rerankKnowledge(query,candidates,signal,fetch,160) : candidates;
+    signal.throwIfAborted();
     const documentIds=[...new Set(ranked.map(c=>c.documentId))];
     const sectionIds=[...new Set(ranked.flatMap(c=>[c.sectionId,c.parentId,...(c.relatedIds ?? [])]).filter((id):id is string=>!!id))];
     const families=[...new Set(ranked.filter(c=>c.sourceType==='rule').flatMap(c=>c.clause?.match(/^([A-Za-z]?\d+[a-z]?)/)?.[1] ?? []))];

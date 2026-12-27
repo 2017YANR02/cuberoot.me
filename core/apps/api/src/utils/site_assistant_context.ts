@@ -7,7 +7,7 @@ import { roundRowSchema } from './site_assistant_round.js';
 import { z } from 'zod';
 import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { isValidIsoDate } from '@cuberoot/shared/iso-date';
-import { isAssistantSourceHref, type AssistantAnswer, type AssistantMessage, type AssistantSource, type AssistantTable } from '@cuberoot/shared/site-assistant';
+import { FUN_STATS, ownerDataViews, isAssistantSourceHref, type AssistantAnswer, type AssistantMessage, type AssistantSource, type AssistantTable } from '@cuberoot/shared/site-assistant';
 import type { QueryRunner } from '../db/connection.js';
 import { toolCallSchema, type AssistantToolCall, type ToolResult } from './site_assistant_tools.js';
 import { assistantMemorySchema, updateAssistantMemory } from './site_assistant_memory.js';
@@ -46,6 +46,24 @@ const sampleValues=z.array(z.number().int().min(0).max(999999)).min(3).max(20);
 const headcount=z.number().int().min(0).max(10_000_000);
 const cohort=z.string().regex(/^[\p{Script=Han}A-Za-z]{1,12}$/u);
 const queryScopeSchema=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('progress'),subject:wcaIdSchema,event:z.enum(WCA_EVENT_ORDER),metric:z.enum(['single','average'])}).strict(),
+  z.object({kind:z.literal('podium'),id:z.string().regex(/^[A-Za-z][A-Za-z0-9]{1,95}$/),
+    event:z.union([z.enum(WCA_EVENT_ORDER),z.literal('all')]).optional(),limit:z.union([z.literal(1),z.literal(3)])}).strict(),
+  z.object({kind:z.literal('home-events'),recommend:z.literal(true).optional(),city:z.string().min(1).max(80).optional(),events:z.array(z.enum(WCA_EVENT_ORDER)).max(21).optional(),
+    from:z.string().refine(isValidIsoDate).optional(),to:z.string().refine(isValidIsoDate).optional()}).strict(),
+  z.object({kind:z.literal('fun-board'),board:z.object({
+    id:z.string().refine(id=>FUN_STATS.some(stat=>stat.id===id)),region:z.enum(['world','CN','US','JP','asia','europe']),
+    event:z.union([z.enum(WCA_EVENT_ORDER),z.literal('')]),year:z.number().int().min(0).max(2099),
+    sort:z.enum(['solve','attempt','rounds']),page:z.literal(1),typeAvg:z.boolean(),limit:z.number().int().min(1).max(100).optional(),
+  }).strict()}).strict(),
+  z.object({kind:z.literal('owner-data'),view:z.string().max(50).refine(key=>Object.hasOwn(ownerDataViews,key)),period:z.string().max(40).optional(),events:z.array(z.enum(WCA_EVENT_ORDER)).max(21).optional()}).strict(),
+  z.object({kind:z.literal('person-data'),wcaId:wcaIdSchema,name:z.string().max(200).optional(),
+    keys:z.array(z.enum(['best','former','peers','live','podiums','sum','history','combos','subset','categories'])).min(1).max(10),
+    events:z.array(z.string().regex(/^[a-z0-9]{1,12}$/)).max(21),metric:z.enum(['single','average']).optional(),
+    level:z.enum(['world','continent','country']).optional(),interval:z.enum(['year','month']),year:z.number().int().optional(),
+    peerMetric:z.enum(['closest','met','streak','regions']).optional(),
+    peerRank:z.number().int().min(1).max(999999).optional(),sharedCount:z.number().int().nonnegative().optional(),
+    peerId:wcaIdSchema.optional(),worlds:z.boolean(),cancelled:z.boolean(),streak:z.boolean()}).strict(),
   z.object({kind:z.literal('population'),labels:z.tuple([cohort,cohort]),total:headcount,a:headcount,b:headcount,shared:headcount,
     measure:z.enum(['union','intersection','neither','exclusive','first','second']),format:z.enum(['count','number','fraction'])}).strict()
     .refine(s=>s.labels[0]!==s.labels[1] && s.total>0 && s.shared<=Math.min(s.a,s.b) && s.a+s.b-s.shared<=s.total),

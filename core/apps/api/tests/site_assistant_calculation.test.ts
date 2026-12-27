@@ -144,3 +144,52 @@ it('counts the requested colour and keeps the original denominator',async()=>{
  const res=await answerSiteQuestion('一个袋子只有8枚绿筹码和2枚白筹码，闭眼摸一枚，给小学生讲讲摸到白的机会。','zh',null,AbortSignal.timeout(3000));
  expect(res.answer).toContain('2/10');
 });
+
+import {suppliedAverage} from '../src/utils/site_assistant_calculation.js';
+it('checks complete timer inputs and verifies exclusions and precision at the ten minute boundary',()=>{
+  expect(suppliedAverage(['6','7','8','9'],3)).toBeUndefined();
+  expect(suppliedAverage(['8秒','9s','10.11x'],3)).toBeUndefined();
+  expect(suppliedAverage(['8秒','9s','10.11 seconds'],3)).toBe(9040);
+  expect(suppliedAverage(['11','11','12','13','DNS'],5)).toBe(12000);
+  expect(suppliedAverage(['11','DNF','12','13','DNS'],5)).toBe(Infinity);
+  expect(suppliedAverage(['600.5','600.5','600.5'],3)).toBe(601000);
+  expect(suppliedAverage(['599.995','599.995','599.995'],3)).toBe(600000);
+});
+
+it('binds ordered samples independently of speaker position without dropping quantities or side conditions',()=>{
+  for(const activity of ['计时','练习','训练']){
+    for(const prefix of ['我'+activity+'时',activity+'中我']){
+      const round=resolveAo5(prefix+'记录了五把，依次为8.37、12.53、9.18、9.13、9.81秒，计算 Ao5。',[],'zh');
+      expect(round?.scope.inputs).toEqual(['8.37','12.53','9.18','9.13','9.81']);
+      const next=resolveAo5('第四把改为8.05秒，重算Ao5。',[],'zh',round?.scope);
+      expect(next?.scope.inputs).toEqual(['8.37','12.53','9.18','8.05','9.81']);
+    }
+  }
+  expect(resolveAo5('计时中我记录了三把，依次为8.37、12.53、9.18、9.13、9.81秒，计算 Ao5。',[],'zh')).toBeUndefined();
+  expect(resolveAo5('练习时我测了五把，8.37、12.53、9.18、9.13、9.81秒，算 Ao5 并求极差。',[],'zh')).toBeUndefined();
+});
+
+it('uses the ordered raw times under a recording label, including a later edit',()=>{
+  const q='日志中记录了五次原始成绩21.20、11.00、12.00、17.00、15.00秒，Ao5是多少？';
+  const round=resolveAo5(q,[],'zh');
+  expect(round?.scope.inputs).toEqual(['21.20','11.00','12.00','17.00','15.00']);
+  expect(round?.answer).toContain('14.67');
+  expect(resolveAo5('第二把改为16秒，重算',[],'zh',round?.scope)?.answer).toContain('16.00');
+  expect(resolveAo5(q.replace('五次','三次'),[],'zh')).toBeUndefined();
+  expect(resolveAo5(q.replace('五次','去掉失误后五次'),[],'zh')).toBeUndefined();
+});
+
+it('bounds the independent literal transcription and retains the timer result on truncation',async()=>{
+  const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
+    id:'test',created:1,model:'deepseek-flash',
+    choices:[{index:0,finish_reason:'length',message:{role:'assistant',content:'10.45,10.00'}}],
+    usage:{prompt_tokens:80,completion_tokens:256},
+  }));
+  const q='这一组计时依次是10.45、10.00、12.25、11.35、11.80秒，请算去掉最好最差的Ao5。';
+  const result=await answerSiteQuestion(q,'zh',{key:'test',baseUrl:'https://api.deepseek.com',model:'deepseek-flash'},
+    AbortSignal.timeout(5000),fetcher,[],undefined,undefined,'UTC',[],'deep');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({max_tokens:256,thinking:{type:'enabled'}});
+  expect(result.answer).toContain('11.20');
+  expect(result.averages?.[0].inputs).toEqual(['10.45','10.00','12.25','11.35','11.80']);
+});

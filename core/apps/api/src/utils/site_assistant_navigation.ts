@@ -230,10 +230,24 @@ function linkSubject(question:string) {
     const name=normalize(english[1]);
     return byName.has(name) || objectRequests.has(name) ? name : normalize(english[1].replace(/^the /i,''));
   }
-  const request=normalize(q);
+  const request=normalize(q)
+    .replace(/^(?:我想|想|我要)(?:进入|打开|使用|去)(?:本站|站内)?([^,]{1,32}),?(?:请)?(?:给我|发我|发给我)(?:一个|个)?(入口|链接|网址)$/,'$1的$2')
+    .replace(/^(?:能不能|能否|可不可以|可以)(?=(?:给|发|提供))/,'')
+    .replace(/^(给我|发我)(?:一个|个)?去(?:本站|站内|网站上)?(?=[^,]+(?:入口|网址|链接)$)/,'$1');
   const only=/^(?:请)?(?:只|仅)(?:给我|发我|要|需要)(?:链接|入口|地址|网址)[,;。]?(?:不要|别|不用)(?:帮我|自动|直接)?(?:打开|跳转到|进入)(.+)$/.exec(request);
   if(only)return only[1];
   if(!/链接|入口|地址|网址/.test(q))return;
+  // A purpose can precede a link request only when both names resolve
+  // to the same unambiguous registered page.
+  const pair=/^(?:我?想|我要)(?:在本站|在站内|在这里)?([^,]{1,25}),有没有([^,]{1,35}?)的?(?:入口|链接)(?:吗)?$/.exec(request);
+  if(pair){
+    const from=byName.get(pair[1]),to=byName.get(pair[2]);
+    if(from&&to){
+      if(from.size===1 && to.has([...from][0]))return pair[1];
+      if(to.size===1 && from.has([...to][0]))return pair[2];
+    }
+  }
+  if(/^(?:请)?(?:给我|发我|查看|查询)?(?:本站|站内)?(?:的)?公式训练(?:页面|器)?的?(?:入口|链接)(?:,?(?:别|不要|不用)(?:自动)?打开)?$/.test(request))return '练公式';
   const text=request
     .replace(/^(?:请)?(?:先别|别|不要|不用|无需|不必|不)(?:帮我|替我)?(?:自动|直接)?(?:打开|跳转?|进入)(?:页面)?[,;。]?/,'')
     .replace(/[,;。]?(?:(?:请)?(?:先别|别|不要|不用|无需|不必|不)(?:帮我|替我)?(?:自动|直接)?(?:打开|跳转?|进入)(?:它|页面|过去)?|我自己(?:点|开|进去|打开))$/,'')
@@ -248,6 +262,19 @@ function linkSubject(question:string) {
 
 // Training, recognition and reading are different destinations even when the
 // name of a set is itself a registered shortcut to the library.
+// Preserve modifiers in a fully matched feature name. In particular,
+// a puzzle family or variant cannot be replaced by its generic size.
+export function exactFeatureLink(question:string,lang:Lang){
+  const name=linkSubject(question);
+  if(!name||objectRequests.has(name))return;
+  const targets=byName.get(name);
+  if(targets?.size!==1)return;
+  const [href]=targets;
+  const entry=ASSISTANT_FEATURE_LINKS.find(([path,zh,en])=>path===href&&(normalize(zh)===name||normalize(en)===name));
+  if(!entry||!isAssistantNavigationTarget(href))return;
+  return navigationAnswer([href],lang,false);
+}
+
 function namedTool(subject:string) {
   const name=normalize(subject);
   const exact=byName.get(name);
@@ -610,7 +637,7 @@ export function learningView(question:string,history:AssistantMessage[]){
     if(chosen && page(clean(chosen.content)))return page(clean(chosen.content));
   }
   const users=history.filter(m=>m.role==='user').slice(-6).map(m=>clean(m.content));
-  if(current.length<=64 && /词典|术语|词汇表/.test(current) && /页面|入口|链接|网址|打开|跳到|哪里|哪儿/.test(current) &&
+  if(current.length<=64 && /词典|术语|词汇表|魔方百科|魔方(?:专业)?词汇/.test(current) && /页面|入口|链接|网址|打开|跳到|哪里|哪儿/.test(current) &&
     !/不要|别|不能|解释|怎么说|是什么意思|含义|翻译|同时|[a-z0-9<>]/i.test(question))return '/wiki';
   // Resolve a playback destination before the general formula-content
   // exclusion. Do not turn a request for an example or solver into a link.

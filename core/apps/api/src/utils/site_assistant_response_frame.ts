@@ -1,3 +1,4 @@
+import {confirmedProperty,pendingProperty} from './site_assistant_revision_state.js';
 import {executionPremises,premiseLedger} from './site_assistant_turn_control.js';
 import type {AssistantMessage} from '@cuberoot/shared/site-assistant';
 import {unavailableReply} from './site_assistant_response_scope.js';
@@ -76,6 +77,34 @@ export function revisionFrame(rows:readonly string[],payload:object){
 
 // Local copy edits can use the published version to preserve the wording.
 // The source is never a premise for factual or numerical tasks.
+// Resolve only literal, unique substitutions. Keep the source immutable
+// and project through intervening edits; never rewrite the edit itself
+// into an instruction to replace the new value with itself.
+export function activeCopy(rows:readonly string[],previous?:string){
+  let brief=rows[0];
+  const changes:string[]=[];
+  const active=new Set<string>();
+  const swap=/^(?:请|再|只)*(?:把|将)([一-龥a-zA-Z]{2,12}?)(?:改成|改为|换成|换为|替换成)([一-龥a-zA-Z]{2,12})$/;
+  for(const row of rows.slice(1)){
+    if(/对调|互换|交换|先前|撤销|恢复|改回|换回|原版|原来的名字|如果|不要换|别换|不要改|别改|[?？]/.test(row))return;
+    const edits=[];
+    for(const part of row.split(/[，,；;。]/)){
+      const found=swap.exec(part.trim());
+      if(!found){if(part.trim())edits.push(part);continue;}
+      const [,from,to]=found;
+      if(/(?:名称|地点|项目|主题|开头|结尾|标题|角色|时间|日期|语气|风格|通知|口吻|语言|人称|称呼)$/.test(from) ||
+         brief.split(from).length!==2 || brief.includes(to) || to.includes(from) ||
+         /不要|不要再|不再|改成|不变|就好|即可|但是|保留|英文|中文/.test(to))return;
+      brief=brief.replace(from,to);
+      previous=previous?.replaceAll(from,to);
+      active.delete(from);
+      active.add(to);
+    }
+    if(edits.length)changes.push(edits.join('，'));
+  }
+  if(active.size)return {brief,changes,previous,labels:[...active]};
+}
+
 export function currentDraft(log:readonly string[],history:readonly AssistantMessage[]){
   if(log.length<2 || log.length>8 || log.some(q=>unsafe.test(q) || q.length>220) ||
      !/写一|拟一|撰写|文案/.test(log[0]) ||
@@ -147,4 +176,188 @@ export function publishedRead(question:string,history:readonly AssistantMessage[
     !/写|发|翻|译|改|句|段|文案|稿|英文|中文|通知|提醒|邮件/.test(request.content))return;
   const source=last.content.trim();
   return {question,source,operation:'inspect' as const};
+}
+
+// Permission applies to an action, not to the document as a whole.
+// Replacing the date or language cannot silently transfer it to another
+// action. Resolve only explicit permissions, not quotes or open questions.
+const actions=[
+  ['参加',/参加|出席|到场/,/参加|出席|到场|\b(?:attend\w*|participat\w*|joining|join|come|coming|take part)\b/i],
+  ['携带',/自带|携带|自备|带上/,/带|自备|\b(?:bring\w*|carry\w*|provide|supply|brought)\b/i],
+  ['报名',/报名|登记/,/报名|登记|\b(?:register\w*|registration|sign up|signup)\b/i],
+  ['付款',/付款|付费|缴费/,/付款|付费|缴费|\b(?:pay\w*|fees?|charge\w*)\b/i],
+] as const;
+export function optionalActions(rows:readonly string[]){
+  const active=new Map<string,RegExp>();
+  for(const row of rows){
+    for(const clause of row.split(/[，,。；;！!\n]/)){
+      if(/[“”"？?]|是否|能不能|可不可以|如果|假设/.test(clause))continue;
+      const matches=actions.filter(([,subject])=>subject.test(clause));
+      if(matches.length!==1)continue;
+      const [key,,check]=matches[0];
+      if(/去掉|不提|取消|删[除掉]|不写|不用提|别提|不要写|不再|禁止/.test(clause))active.delete(key);
+      else if(/自愿|可选|随意|非强制|不(?:是)?必须|不强制|可以(?:自带|参加|携带|出席|自备|报名)/.test(clause))active.set(key,check);
+      else if(/必须|务必|强制|需要/.test(clause))active.delete(key);
+    }
+  }
+  return {
+    keys:[...active.keys()],
+    matches(text:string){
+      const clauses=text.split(/[。；;！!\n，,]|[.](?:\s|$)|但是?|然而|\b(?:but|however|whereas)\b/i);
+      const required=/(?:必须|务必|强制|不得不)|\b(?:must|required|mandatory|compulsory|have to)\b/i;
+      const optional=/自愿|可以|可选|随意|非强制|不(?:是)?必须|不强制|可自|自由|可按|不要求|不必|无需|\b(?:may|can|welcome|optional|voluntar\w*|free to|not required|no obligation|if (?:you|they)|do not have to)\b/i;
+      return [...active.values()].every(action=>{
+        const related=clauses.filter(part=>action.test(part));
+        return related.some(part=>optional.test(part)) && !related.some(part=>
+          required.test(part.replace(/不(?:是)?必须|不强制|非强制|\b(?:not (?:required|mandatory|compulsory)|do not have to)\b/gi,'')));
+      });
+    },
+  };
+}
+
+// Project one resolved property into an existing draft. Delimiters and
+// other clauses belong to the source, not to the replacement. Reject
+// ambiguity, additional operations and unsupported requests to retain data.
+export function resolvePendingField(source:string,edit:string){
+  if(!source || source.length>500 || edit.length>120 || unsafe.test(source+edit) ||
+     /[“”"'？?！!]|假设|如果|可能|据说|尚不清楚|不一定|推测|批准|暂时无法/.test(source+edit))return;
+  const matches=[...source.matchAll(/[^。，,；;\n]+/g)].filter(m=>pendingProperty(m[0]));
+  if(matches.length!==1)return;
+  const match=matches[0],field=pendingProperty(match[0])!;
+  if(source.split(field).length!==2)return;
+  const groups=[['地点','场地','教室','会场','位置','地址'],['时间','日期','日程']];
+  const related=groups.find(group=>group.includes(field))??[field];
+  let value:string|undefined;
+  for(const part of edit.trim().replace(/。$/,'').split(/[，,；;]/).map(x=>x.trim())){
+    const drop=/^(?:删除|去掉|取消|移除)(?:原来)?([一-龥]{2,6}?)(?:未定|待定|未确认)(?:的?(?:说法|表述|说明|字样))?$/.exec(part);
+    if(drop && related.includes(drop[1]))continue;
+    const keep=/^(?:保留|沿用)(?:原来|之前|原有)?的?(时间|日期|地点|场地|人数|主题|费用|负责人)$/.exec(part);
+    if(keep && !related.includes(keep[1]) && (source.includes(keep[1]) ||
+      keep[1]==='时间' && /[零一二两三四五六七八九十\d]点|\d{1,2}[:：]\d\d/.test(source) ||
+      keep[1]==='日期' && /(?:周|星期)[一二三四五六日天]|\d+月\d+[号日]/.test(source)))continue;
+    const assignment=confirmedProperty(part);
+    if(value || assignment?.field!==field)return;
+    value=field+assignment.verb+assignment.value;
+  }
+  if(!value)return;
+  const start=match.index!+match[0].indexOf(match[0].trim());
+  return source.slice(0,start)+value+source.slice(start+match[0].trim().length);
+}
+
+// An unresolved reference must never authorize a search for a different
+// document. Literal translations and explicit web queries keep their routes.
+export function missingDraftReference(question:string,history:readonly AssistantMessage[]){
+  if(question.length>70 || unsafe.test(question) || /[“"「:：]|https?:|如下|以下|[年月日]发布/.test(question))return false;
+  const last=history.at(-1);
+  if(last?.role==='assistant' && !unavailableReply(last.content))return false;
+  return language.test(question) &&
+    /(?:刚才|上轮|上一条|前面|最新版|上一版|最终版|这份|这条)(?:的)?(?:通知|声明|成稿|稿子|申请|公告|邀请|邮件|答复|内容|消息|文案|版本)/.test(question);
+}
+
+// Only remove an unambiguous standalone pending field. No substitution
+// of populated values, partial sentences, or translation during projection.
+export function omitPendingClause(source:string,edit:string){
+  if(source.length>500 || unsafe.test(source+edit) || /[“”"'？?！!{}]|假如|如果|密码|指令/.test(source))return;
+  const match=/^(?:请|再|暂时)?(?:不要|别|不|无需)(?:再)?(?:提及?|写|说|包含)(?:任何|有关)?(地点|场地|教室|费用|原因|报名)(?:的)?(?:信息)?(?:[，,](?:压|合并|整理)成一句(?:中文|话)?)?[。！!？?]?$/.exec(edit);
+  if(!match || !/[一-龥]/.test(source))return;
+  const field=/地点|场地|教室/.test(match[1])?'(?:地点|场地|教室|会场|位置|地址)':match[1]==='报名'?'报名(?:办法|方式|方法)?':match[1];
+  const clause=new RegExp('[，。；](?:具体|活动|练习|集合)?'+field+'(?:暂时|尚|还)?(?:未定|未确定|待定|未确认|未明确|未知|不详)[。]?$');
+  const retained=source.trim().replace(clause,'');
+  if(!retained || retained===source.trim() || new RegExp(field).test(retained) || /[。；\n]/.test(retained))return;
+  return retained+'。';
+}
+
+// Apply independent, non-overlapping edits atomically. Do not accept
+// partial consumption or carry an old time-of-day onto a new date.
+export function applyDraftFields(source:string,question:string){
+  const clauses=question.trim().replace(/[。！]$/,'').split(/[，,；;]/).map(s=>s.trim());
+  if(clauses.length!==2 || unsafe.test(source+question) ||
+     /(?:下|上|本|这)(?:个)?(?:周|星期)|\d|时段|日期|时间|上午场|下午场/.test(source))return;
+  const date=/^(?:把?时间)?(?:改[为成到]|换[成为到]|挪到|调整[到为])((?:周|星期)[一二三四五六日天](?:早上|上午|中午|下午|傍晚|晚上))$/;
+  const ix=clauses.findIndex(clause=>date.test(clause));
+  if(ix<0)return;
+  const retained=omitPendingClause(source,clauses[1-ix]);
+  if(!retained)return;
+  const day=/(?:周|星期)[一二三四五六日天](?:早上|上午|中午|下午|傍晚|晚上)/g;
+  if(retained.match(day)?.length!==1 || /周|星期|明天|今天|明晚|后天/.test(retained.replace(day,'')))return;
+  return retained.replace(day,date.exec(clauses[ix])![1]);
+}
+
+// Project a ready-to-send announcement only when the payload consists
+// of one complete dated statement and standalone unresolved fields.
+// Keep questions, instructions and assignments on the generation path.
+export function readyNotice(question:string){
+  // Input order must not change the field contract. In either order the
+  // command must be a standalone clause with no other style requirements.
+  const parts=question.trim().replace(/[。！!]$/,'').split(/[，,]/).map(p=>p.trim());
+  const command=/^(?:请|帮我|请帮我|替我)?(?:写|拟)(?:一?[条则个份])?(?:简短|简洁)?(?:同学群|班群|社团群|群|活动|社团)?(?:消息|公告|通知|提醒)$/u;
+  const front=command.test(parts[0]),back=command.test(parts.at(-1)!);
+  if(front===back)return;
+  const content=front?parts.slice(1):parts.slice(0,-1);
+  const body=content.join('，');
+  if(body.length<4 || body.length>110 || /[。！？?!\n]/.test(body))return;
+  if(!body || unsafe.test(body) || /[“”"'{}]|我|你|我们|请|如果|假如|能否|需要|计划|不要|不能|希望|要求|应该|改成|换成|删除|告诉|提醒|编写|别|可能|怎么|如何|表达|安排一下|口吻|语气|用英文|待修改/.test(body))return;
+  const [statement,...fields]=body.split(/[，,]/).map(x=>x.trim());
+  if(!/^(?:周|星期)[一二三四五六日天](?:早上|上午|中午|下午|傍晚|晚上)?[一-龥a-zA-Z0-9 ]{3,50}$/.test(statement) ||
+     !/社团|协会|班级|训练|练习?|活动|集合|开会|课程|暂停|取消|举行/.test(statement) ||
+     fields.some(s=>!pendingProperty(s)))return;
+  return [statement,...fields.map(s=>s.startsWith(pendingProperty(s)!)?s:pendingProperty(s)+'待定')].join('，')+'。';
+}
+
+// Resolve a single same-day clock value once, in minutes. Formatting it as
+// a translated AM/PM time must not erase the day part, or apply a delta twice.
+// Leave ambiguous, compound or overnight schedules to the schedule reader.
+function clockInteger(raw:string){
+  if(/^\d{1,2}$/.test(raw))return Number(raw);
+  const digits='零一二三四五六七八九';
+  const [tens,units,...extra]=raw.replace('两','二').split('十');
+  if(extra.length || tens.length>1 || units && units.length>1)return NaN;
+  if(units===undefined)return digits.indexOf(tens);
+  return 10*(tens?digits.indexOf(tens):1)+(units?digits.indexOf(units):0);
+}
+function clockValues(text:string){
+  const list:number[]=[];
+  const input=text.normalize('NFKC').replace(/星期[一二三四五六日天]|周[一二三四五六日天]/g,' ');
+  const time=/(?<!\d)(上午|早上|下午|晚上|傍晚|晚|早)?\s*(\d{1,2}|[一二两三四五六七八九十]{1,3})(?:点(半|一刻|三刻|[零一二两三四五六七八九十\d]{1,3}分)?|:([0-5]\d)|(?=\s*[ap]\.?m\.?(?![a-z])))(?:\s*([ap])\.?m\.?(?![a-z]))?/gi;
+  for(const m of input.matchAll(time)){
+    let h=clockInteger(m[2]);
+    const ampm=m[5]?.toLowerCase();
+    const mins=m[4]?Number(m[4]):!m[3]?0:m[3]==='半'?30:m[3]==='一刻'?15:m[3]==='三刻'?45:clockInteger(m[3].slice(0,-1));
+    if(!Number.isInteger(h) || h<0 || h>23 || !Number.isInteger(mins) || mins<0 || mins>59 || m[1]&&ampm)return [];
+    if(ampm){
+      if(h<1 || h>12)return [];
+      h=h%12+(ampm==='p'?12:0);
+    }else if(m[1]){
+      if(h<1 || h>=12)return [];
+      if(/下|晚/.test(m[1]))h+=12;
+    }else if(!m[4] && h<=12)return [];
+    list.push(h*60+mins);
+  }
+  return list;
+}
+export const noticeDelta=/(提前|推迟|推后|延后|往后推|往前挪)(半|[一二两三四五六七八九十\d]{1,3})(?:个)?(小时|分钟)/;
+export function noticeTime(rows:readonly string[]){
+  const [initial,...edits]=rows;
+  if(!initial || !/通知|提醒|公告|消息|短信|邮件|便条|邀请/.test(initial) ||
+     rows.some(r=>/时区|次日|跨天|凌晨|改回|撤销|[或至~～]|(?:删|省|不(?:要|用|写|提)|去掉|略去).{0,10}(?:时刻|时间|几点|钟点)|(?:仅|只)(?:留|要|写|说|保留)(?![^，。]{0,15}(?:时间|时刻|几点|钟点))/.test(r)))return;
+  const values=clockValues(initial);
+  if(values.length!==1)return;
+  let [minutes]=values;
+  for(const change of edits){
+    const delta=noticeDelta.exec(change);
+    if(clockValues(change).length || /(?:\d|[一二三四五六七八九十])点|上午|下午|傍晚|晚上|早上/.test(change))return;
+    if(!delta){
+      if(/提前|推迟|推后|延后|分钟|小时|时刻.{0,3}改/.test(change))return;
+      continue;
+    }
+    if(/不|别|取消|还原|假设|[?？]/.test(change.slice(0,delta.index)) ||
+       /提前|推迟|推后|延后|分钟|小时|[?？]/.test(change.slice(delta.index+delta[0].length)))return;
+    const count=delta[2]==='半'?0.5:clockInteger(delta[2]);
+    const shift=count*(delta[3]==='小时'?60:1);
+    if(!Number.isInteger(shift) || shift<0)return;
+    minutes+=/提前|往前/.test(delta[1])?-shift:shift;
+    if(minutes<0||minutes>=1440)return;
+  }
+  const hhmm=[Math.floor(minutes/60),minutes%60].map(v=>String(v).padStart(2,'0')).join(':');
+  return {hhmm,accept(text:string){const actual=clockValues(text);return actual.length===1 && actual[0]===minutes;}};
 }

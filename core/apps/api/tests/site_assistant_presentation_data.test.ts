@@ -21,11 +21,21 @@ it('counts hosts once and reports missing schedules separately when filtering by
   const question='2025 年亚洲有多少场 WCA 比赛？';
   const scope=publicCountRequest(question,[])!;
   const date={start_date:'2025-01-01'};
-  const read=async(url:string)=>url.endsWith('countries') ? ['CN','JP'].map(iso2=>({iso2,continent_id:'_Asia'}))
+  const read=async(url:string)=>url.endsWith('countries') ? ['CN','JP','GB'].map(iso2=>({iso2,continent_id:iso2==='GB'?'_Europe':'_Asia'}))
     : url.endsWith('all_upcoming_comps.json') ? [{...date,id:'A',country:'CN',events:['3','333','2']}]
     : [{...date,id:'A',country:'CN',events:['4']},{...date,id:'B',country:'JP'},{...date,id:'C',country:'GB',events:['3']}];
   const reply=await publicCountAnswer(scope,'zh',AbortSignal.timeout(5000),{question,normalizedQuestion:question},read);
   expect(reply.sources[0]?.statistics?.competitionCount).toMatchObject({
     total:2,byHost:{CN:1,JP:1},byEvent:{333:1,222:1},eventCoverage:1,
   });
+});
+
+it('does not present a partial continent as a complete count',async()=>{
+  const question='2025 年亚洲有多少场 WCA 比赛？';
+  const read=async(url:string)=>url.endsWith('countries') ? [{iso2:'CN',continent_id:'_Asia'}]
+    : url.endsWith('all_upcoming_comps.json') ? []
+    : ['CN','JP'].map(country=>({country,start_date:'2025-01-01',id:country}));
+  const reply=await publicCountAnswer(publicCountRequest(question,[])!,'zh',AbortSignal.timeout(5000),{question,normalizedQuestion:question},read);
+  expect(reply.sources.some(s=>s.statistics?.competitionCount)).toBe(false);
+  expect(reply.answer).not.toContain('1 场');
 });

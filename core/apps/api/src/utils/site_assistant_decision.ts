@@ -1,3 +1,4 @@
+import { sessionRevisionBudget } from './site_assistant_plan.js';
 import {translationBinding} from './site_assistant_transition.js';
 import {clockConflict,omittedFocus} from './site_assistant_operand_frame.js';
 import {inferenceIssues} from './site_assistant_semantic_thread.js';
@@ -77,7 +78,8 @@ export function decideTurn(contract:TurnContract, question:string){
   // activity or noun occurring in a calculation is not source material.
   const transformation=/改写|润色|翻译|译成|转达|转述|缩写|精简|整理成|整理为|撰写|摘录/.test(requests[0]) ||
     /翻成|写成/.test(requests[0]) && /[“「"]|文案|原文|措辞|句子|一段|口吻|语言|中文|英文|英语|汉语|通知|短信|邮件/.test(requests[0]);
-  const transform=purpose==='praise' || /肯定.{1,24}一句/.test(requests[0]) || isSuppliedBrief(requests[0]) || transformation || /消息|交接|导语|进展说明|招领|提醒|通知|公告|摘要|快讯|简讯|简报|通告|告示|启事|压缩|原样/.test(requests[0]);
+  const transform=purpose==='praise' || /肯定.{1,24}一句/.test(requests[0]) || isSuppliedBrief(requests[0]) || transformation || /消息|交接|导语|进展说明|招领|提醒|通知|公告|摘要|快讯|简讯|简报|通告|告示|启事|原样/.test(requests[0]) ||
+    /压缩/.test(requests[0]) && !sessionRevisionBudget(requests[0]);
   const partition=transform && meaning.bounded ? partitionState(requests) : undefined;
   // The subject of a question can be a document without the user
   // requesting a document transformation. Deduced quantities are valid
@@ -93,6 +95,8 @@ export function decideTurn(contract:TurnContract, question:string){
   const edits=closed?materialEdits(requests):undefined;
 
   const facts=closed?factConstraints(requests[0],prior.length?requests.slice(1):[]):undefined;
+  if(facts?.pending && requests.length>1 && unresolvedFields(requests.slice(0,1)).size && !unresolvedFields(requests).size)
+    facts.pending=false;
   if(facts?.pending && scheduleState(requests)?.replacement && [...unresolvedFields(requests)].every(field=>field==='日期'||field==='时间'||field==='unknown'))
     facts.pending=false;
   const journal=revisionJournal(requests);
@@ -224,7 +228,21 @@ export function equalityConflict(question:string,answer:string){
     unequalChain(line.replace(/\*\*([^*\n]+)\*\*/gu,'$1')));
 }
 
-export function checkTurn(decision:TurnDecision|undefined, question:string, answer:string, history:AssistantMessage[],material?:{operation:'transform';source:string;question:string}):string[]{
+// A cube order is a single typed operand. Match the entire dimension
+// expression so an equivalent spelling never licenses a new count or date.
+function omitConfirmedCubeOrders(source:string,answer:string){
+  const names='零一二三四五六七八九';
+  const sizes=new Set<number>();
+  const dimension=/(?<![\d.x×*])([2-9])\s*[x×]\s*\1(?:\s*[x×]\s*\1)?(?!\d|[.]\d|\s*[x×*]\s*\d)/gi;
+  for(const m of source.normalize('NFKC').matchAll(/(?<![十百千万\d])([二三四五六七八九2-9])阶(?!段|梯|级|方程|导数|矩阵)/g))
+    sizes.add(Number(m[1])||names.indexOf(m[1]));
+  for(const m of source.normalize('NFKC').matchAll(dimension))sizes.add(Number(m[1]));
+  if(!sizes.size)return answer;
+  return answer.normalize('NFKC').replace(dimension,(raw,n)=>sizes.has(Number(n))?' ':raw)
+    .replace(/(?<![\d.])([2-9])阶(?!段|梯|级)/g,(raw,n)=>sizes.has(Number(n))?' ':raw);
+}
+
+export function checkTurn(decision:TurnDecision|undefined, question:string, answer:string, history:AssistantMessage[],material?:{operation:'transform';source:string;question:string},validatedClock?:string):string[]{
   // A fallback writer and the short writer must validate against the same
   // historical source. Later edits cannot add obligations to a translation.
   if(!material && decision && /第[一二三四五六1-6]版/.test(question)){
@@ -590,9 +608,11 @@ export function checkTurn(decision:TurnDecision|undefined, question:string, answ
     const effectiveClock=revision?currentClock(revision):requests.length && requests.at(-1)===question ?
       currentClock({source:requests[0],changes:requests.slice(1,-1),question}):undefined;
     const comparable=ratio?answer.normalize('NFKC').replace(/(\d+(?:\.\d+)?)\s*%/g,(s,n)=>Number(n)===ratio.percent?'':s):answer;
-    const checked=omitConfirmedClock(comparable,effectiveClock).replace(/\b(1[012]|[1-9])(?::00)?\s*([ap])\.?m\.?\b/gi,(raw,h,ampm)=>
+    // A validated editorial clock belongs to this exact task and answer.
+    // Never let the generic numeric checker re-interpret its time of day.
+    const checked=omitConfirmedClock(comparable,validatedClock??effectiveClock).replace(/\b(1[012]|[1-9])(?::00)?\s*([ap])\.?m\.?\b/gi,(raw,h,ampm)=>
       hours.has(Number(h)%12+(ampm.toLowerCase()==='p'?12:0))?'':raw);
-    if(digits(checked.replace(/^\s*(?:（\d+）|\d+[、.)]\s+)/gm,'')).some(x=>!allowed.has(x)))
+    if(digits(omitConfirmedCubeOrders(bound??source,checked).replace(/^\s*(?:（\d+）|\d+[、.)]\s+)/gm,'')).some(x=>!allowed.has(x)))
       issues.push('检查原文的数字。除非明确要求换算，不得编造或更改数值。');
     if(/可能|暂定|尚未|待确认|拟于|预计/.test(source) && /已经确定|确保一定|必定|保证会|一定会|已获批准|guaranteed|definitely/i.test(answer) &&
       !/确定|保证|批准|肯定|确认了|一定会/.test(source))issues.push('原文尚未确定，保留其不确定性。');

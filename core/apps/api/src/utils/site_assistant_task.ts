@@ -316,7 +316,7 @@ export function focusedTask(q:string,history:AssistantMessage[]){
     }
     if(/重新写|取消.{0,4}限制|不限|恢复原/.test(turn))for(const k of Object.keys(format))delete format[k as keyof typeof format];
     if(/一段|一句|合成|连成|不分行/.test(turn))delete format.lines;
-    const lines=/(?:分成?|写成?|改为|改成|排成|压成|要|用|缩成|拆成|输出|给)([一二两三四五六七八九十]|\d{1,2})行(?!以|内)/.exec(turn);
+    const lines=/(?:分成?|写成?|改为|改成|排成|压成|要|用|缩成|拆成|输出|给)([一二两三四五六七八九十]|\d{1,2})行(?!\s*[一二两三四五六七八九十百\d]+\s*列)(?!以|内)/.exec(turn);
     if(lines)format.lines=digits(lines[1]);
     const chars=characterLimit.exec(turn);
     if(chars){

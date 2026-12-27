@@ -1,6 +1,14 @@
 import {createAssistantModel} from './site_assistant_model.js';
 import {recordAssistantStage} from './site_assistant_monitor.js';
-import {assistantBudget,compositionKey,turnComposer,watchInferenceProgress} from './site_assistant_latency.js';
+import {assistantBudget,compositionKey,turnComposer,silentRetryGate,watchInferenceProgress} from './site_assistant_latency.js';
+
+// One service-wide cooldown for this provider. No prompts or identities.
+const flashRetries=silentRetryGate();
+
+export function silentTransportTiming(thinking:boolean,tokens:number){
+  if(!thinking)return {silenceMs:1800,reserveMs:1500};
+  return tokens<=384 ? {silenceMs:850,reserveMs:2300} : {silenceMs:1000,reserveMs:3200};
+}
 
 type Client = ReturnType<typeof createAssistantModel>;
 type Completion = ReturnType<Client['complete']>;
@@ -43,11 +51,14 @@ export function turnInference(startedAt?:number, create = createAssistantModel, 
         used = true;
         const run = async () => {
           const start = performance.now();
+          const flash=config.model==='deepseek-flash' && config.baseUrl==='https://api.deepseek.com';
           try{
-            if(streaming && share && !retriedStall && config.model==='deepseek-flash' &&
-               config.baseUrl==='https://api.deepseek.com' && options.scenarioProse &&
+            if(streaming && share && !retriedStall && flash && options.scenarioProse &&
                options.maxTokens<=2048 && options.purpose==='generation' && budget.remaining()>3600){
-              return await watchInferenceProgress(signal,2000,(child,onInferenceProgress,retry)=>{
+              // Count only silence. Keep enough of the turn for a second,
+              // non-overlapping completion, including a fresh reasoning pass.
+              const timing=silentTransportTiming(options.thinking===true,options.maxTokens);
+              return await watchInferenceProgress(signal,timing.silenceMs,(child,onInferenceProgress,retry)=>{
                 const isolated=create(config,transport,child,guide);
                 return isolated.complete({...options,onInferenceProgress,
                   purpose:retry?'transport_retry':'generation'});
@@ -55,10 +66,10 @@ export function turnInference(startedAt?:number, create = createAssistantModel, 
                 // Restarting discards the entire in-flight reasoning pass.
                 // Reserve a full new pass at the measured mode-specific P95;
                 // otherwise keep listening to the original request.
-                const restartMs=options.thinking?3400:1350;
-                if(retriedStall || budget.remaining()<restartMs)return false;
+                const restartMs=timing.reserveMs;
+                if(retriedStall || budget.remaining()<restartMs || !flashRetries.tryRestart())return false;
                 retriedStall=true;
-                recordAssistantStage('silentTransport',2000,true);
+                recordAssistantStage('silentTransport',timing.silenceMs,true);
                 return true;
               });
             }
@@ -66,7 +77,9 @@ export function turnInference(startedAt?:number, create = createAssistantModel, 
             signal.throwIfAborted();
             return value;
           }finally{
-            budget.observeModel(performance.now()-start);
+            const duration=performance.now()-start;
+            budget.observeModel(duration);
+            if(flash && options.maxTokens<=4096 && !signal.aborted)flashRetries.slow(duration);
           }
         };
         if(!share) return run();

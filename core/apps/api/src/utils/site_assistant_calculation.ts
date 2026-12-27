@@ -1,14 +1,40 @@
-import {assistantPhraseWords,readPracticeAttempts,type AssistantAnswer} from '@cuberoot/shared/site-assistant';
+import {assistantPhraseWords,readPracticeAttempts as parsePracticeAttempts,type AssistantAnswer} from '@cuberoot/shared/site-assistant';
 import {averageOfN,meanOfN,timedAverageBreakdown} from '@cuberoot/shared/timer/stats';
 import type {QueryScope} from './site_assistant_context.js';
 import type {Solve} from '@cuberoot/shared/timer/types';
 
+// Canonicalize only a fully recognized label before a timed list. The shared
+// reader still validates the count, units, penalties and requested operation.
+function readPracticeAttempts(question:string){
+  const direct=parsePracticeAttempts(question);
+  if(direct || question.length>1200 || !/ao\d|mo\d|平均/i.test(question))return direct;
+  const label=/^(?:我)?(?:刚刚?|今天|刚才)?(?:练完|做完|完成|记录|实测|测|练)?(?:一组[,，])?(?:以下是|如下是|这组|这一组|这轮)?(?:训练表|日志|计时器)?(?:里|中)?(?:按顺序|依次)?(?:有|记录了?)?([三五35](?:次|把|条))?(?:原始|实际)?(?:复原|练习|训练)?(?:计时|成绩|用时|记录|时间)?(?:分别|依次)?(?:是|为)?[:：]?\s*(?=\d|DN[FS])/i.exec(question.trim());
+  if(!label?.[0] || !/(?:原始|实际|计时器|训练表|日志|刚|今天|以下是|如下是|这组|这一组|这轮|记录|练完|做完|完成|实测|按顺序|依次)/.test(label[0]))return;
+  if(!/秒/.test(question))return;
+  return parsePracticeAttempts('训练'+(label[1]?.replace('条','次')??'')+'成绩为'+question.trim().slice(label[0].length));
+}
+
 export function suppliedAverage(tokens:string[],n:3|5) {
-  const solves:Solve[]=tokens.map((text,i)=>({id:String(i),ts:i,event:'333',scramble:'',
+  // The timer consumes the last n solves. A submitted round instead has
+  // exactly n values. Never silently drop leading attempts or parse a suffix.
+  const inputs=timedInputs(tokens);
+  if(inputs.length!==n || !inputs.every(v=>/^(?:\d+(?:\.\d{1,3})?|DN[FS])$/i.test(v)))return;
+  const solves:Solve[]=inputs.map((text,i)=>({id:String(i),ts:i,event:'333',scramble:'',
     penalty:/^DNF$/i.test(text)?'DNF':/^DNS$/i.test(text)?'DNS':'ok',
     timeMs:/^DN[FS]$/i.test(text)?0:Math.round(parseFloat(text)*1000)}));
   if(solves.some(s=>s.penalty==='ok'&&(!Number.isSafeInteger(s.timeMs)||s.timeMs<=0||s.timeMs>86_400_000)))return;
-  return n===5?averageOfN(solves,n):meanOfN(solves,n);
+  const actual=n===5?averageOfN(solves,n):meanOfN(solves,n);
+  // Verify independently against exact decimal input, without sorting,
+  // floating point division or reusing the timer's exclusion indices.
+  const finite=inputs.filter(t=>!/^DN/i.test(t)).map(t=>{
+    const [seconds,fraction='']=t.split('.');
+    return Number(seconds)*1000+Number(fraction.padEnd(3,'0'));
+  });
+  if(finite.length<(n===5?4:3))return actual===Infinity?actual:undefined;
+  const sum=finite.reduce((a,b)=>a+b,0) -
+    (n===5 ? Math.min(...finite)+(finite.length===5?Math.max(...finite):0) : 0);
+  const unit=sum>=1_800_000?1000:10;
+  return actual===Math.floor((sum+1.5*unit)/(3*unit))*unit?actual:undefined;
 }
 
 /** Four completed solves and a target trimmed mean, all measured in hundredths. */
@@ -66,6 +92,30 @@ function chooseAttempt(scope:RoundScope,lang:'zh'|'en'){
 // Do not infer a round from a target, a comparison or a longer series.
 // A position refers to the original input order, never the sorted view.
 // Resolve assertions against the previous snapshot before committing edits.
+// Factor a simple edit into a discourse marker, an original position,
+// a replacement and an optional request for the current metric. Match the
+// entire utterance: penalties, multiple edits, ties and projections stay
+// with their dedicated readers. No normalized model text enters the ledger.
+export function indexedSolveEdit(raw:string){
+  if(raw.length>140 || /[\r\n]|\d\s+\d/.test(raw))return;
+  const text=raw.normalize('NFKC').replace(/\s/g,'').replace(/[。?!]$/,'');
+  let tail=text.replace(/^(?:(?:在此基础上|沿用上次结果|基于上次结果|刚才|现在|目前|本次|这回|然后|接着|接下来|再|请|麻烦|帮我|顺便),?)*(?:把|将)?/,'');
+  const position=/^第([一二三四五1-5])(?:把|次)(?:的?(?:成绩|用时))?/.exec(tail);
+  if(!position)return;
+  tail=tail.slice(position[0].length);
+  // A judging decision has exactly one outcome. Preserve its original slot
+  // and validate the rest of the question before accepting the replacement.
+  tail=tail.replace(/^(也|再)?(?:被)?(?:改判|判作|判成|记作|记为|判为)(?:为)?(?=DN[FS])/i,'$1改为')
+    .replace(/^(也|再)?(?:没有完成|没完成|未完成|未复原)(?=,|$)/,'$1改为DNF');
+  const change=/^(?:也|再)?(?:修正|更正|修改|改|换|调整|订正|更新)(?:为|成|到)(\d{1,5}(?:\.\d{1,3})?秒?|DN[FS])/i.exec(tail);
+  if(!change)return;
+  tail=tail.slice(change[0].length);
+  if(tail && !/^,?(?:请|帮我)?(?:再|重新|重)?(?:计算|算|求|算出)?(?:这组|本轮)?(?:最?新的?|当前的?|现在的?)?(?:Ao5|五次平均|去尾平均|平均(?:值|成绩)?)(?:变成多少|变为多少|是多少|还剩多少|多少|还有效吗|是否有效|呢)?$/i.test(tail))return;
+  const value=change[1].replace(/秒$/,'').toUpperCase();
+  if(!/^DN[FS]$/.test(value) && !(Number(value)>0 && Number(value)<=86400))return;
+  return {position:attemptNumber(position[1]),value};
+}
+
 function attemptRevision(q:string,inputs:string[],base:string[]){
   // Resolve an extremum against the current (not the original or sorted)
   // round. A tie does not identify an attempt to modify.
@@ -75,7 +125,7 @@ function attemptRevision(q:string,inputs:string[],base:string[]){
   // independently; a correction never resets the rest of the series.
   // Normalize the target, value and requested projection independently.
   // A rank is resolved against the pre-edit order. Equal times remain ambiguous.
-  q=q.replace(/(第[一二三四五1-5](?:把|次))(?:准确值|实际值|正确值)(?:为|是)(?=\d)/,'$1更正为')
+  q=q.replace(/(第[一二三四五1-5](?:把|次))(?:准确值|实际值?|正确值)(?:为|是)(?=\d)/,'$1更正为')
     .replace(/(?:补(?:上|一个)?)(加[两二2]秒)(?:的)?(?:罚时|判罚)/,'$1')
     .replace(/[，,](?:改完后|更正后|修改后)?(?:只|仅)?(?:报(?:告)?|给|写|要)?(?:新的?)?\s*(?:五次平均|ao5)(?:是多少|多少|呢)?[？?。]?$/i,'，重算')
     .replace(/^(?:再|接着|然后)?(?:把|将)?(?=(?:末|最后|最[快慢]|第))/,'')
@@ -118,7 +168,7 @@ function attemptRevision(q:string,inputs:string[],base:string[]){
     .replace(/^(?:要是|若是|倘若|假设)(?=第)/,'如果')
     .replace(/(第[一二三四五1-5](?:次|把))(?:实际为|实为|应为|应是|应该为|正确值是)(?=\d|DN[FS])/i,'$1改为')
     .replace(/^(?:这组|现在|此时)?(?:平均值?|Ao5)(?:会)?(?:变|变化|改变|相差|差)(?:了)?(?:多少|几秒)$/i,'重算')
-    .replace(/^(?:重新|再|重)?(?:求|计算|算)(?:一下|一遍|一次)?(?:这组|新的)?(?:平均值?|Ao5)$/i,'重算')
+    .replace(/^(?:重新|再|重)?(?:求|计算|算)(?:一下|一遍|一次)?(?:这组|新的|调整后的|修改后的|更正后的)?(?:平均值?|Ao5)$/i,'重算')
     .replace(/^(?:只|再)?(?:恢复|还原)(第[一二三四五1-5](?:次|把))$/,'$1恢复原值')
     .replace(/仍(?:然)?是(?=DN[FS])/i,'仍')
     .replace(/(?:没完成|未完成|未复原)$/,'DNF')
@@ -181,10 +231,46 @@ function resolveAttemptReference(text:string, inputs:readonly string[]) {
   return '第'+(index+1)+'把改为'+(edit[4]??'DNF');
 }
 
+// Select against the declared version, but mutate the current position.
+// An invalid attempt has no elapsed time and cannot be the slowest solve.
+function timedReference(input:string, values:string[], original:string[], users:string[]){
+  const q=input.normalize('NFKC').replace(/\s/g,'').replace(/[?。!]$/,'');
+  const added=/^第([一二三四五1-5])(?:把|次)(?:打了|被判|被罚|判了|加罚了?)?(?:加[二两2]|\+2)秒?(?:,?(?:重新|重|再)?算(?:下|一下)?(?:平均|Ao5)?)?$/i;
+  const penalty=added.exec(q);
+  if(penalty)return '第'+penalty[1]+'把加二秒';
+  const edit=/^(?:把|将)?(原本|最初|原来|现在|当前)?最([快慢])的?(?:那|一)?(?:把|次)(改判为?DNF|改为DNF|(?:的)?(?:加[二两2]|\+2)秒?(?:撤销|取消))(?:,?其他判罚保留)?(?:,?(?:会怎样|重算|结果多少|平均是多少|Ao5是多少))?$/i.exec(q);
+  if(!edit)return;
+  const source=/原本|最初|原来/.test(edit[1])?original:values;
+  const valid=source.map(Number).filter(Number.isFinite);
+  if(!valid.length)return;
+  const n=edit[2]==='快'?Math.min(...valid):Math.max(...valid);
+  const indices=source.flatMap((v,i)=>Number(v)===n?[i]:[]);
+  if(indices.length!==1)return;
+  const at=indices[0], slot='第'+(at+1)+'把';
+  if(/DNF/i.test(edit[3]))return slot+'改为DNF';
+  // A numeric delta alone cannot establish a penalty. Require the edit
+  // in this same round, followed only by edits to other attempts.
+  if(Math.round(Number(values[at])*100)-Math.round(Number(original[at])*100)!==200)return;
+  for(const prev of users.slice().reverse()){
+    const line=prev.normalize('NFKC').replace(/\s/g,'').replace(/[?。!]$/,'');
+    const applied=added.exec(line);
+    if(applied){
+      if((Number(applied[1])||'零一二三四五'.indexOf(applied[1]))===at+1)return slot+'恢复原值';
+      continue;
+    }
+    if(!/^(?:原本|最初|原来|现在|当前)?最[快慢]的?(?:那|一)?(?:把|次)改判为?DNF(?:会怎样)?$/i.test(line))return;
+  }
+}
+
 function orderedRound(text:string){
+  // Preserve operand boundaries before the conversational normalizer
+  // removes whitespace. A second row, sixth value or extra unit cannot
+  // be absorbed by the instruction grammar below.
+  text=text.replace(/(?<=[0-9]|DN[FS])[ \t]+(?=\d|DN[FS])/gi,'、')
+    .replace(/([五5][次把])秒数(?=[是为:：])/,'$1用时');
   // The list length, unit and trim operation are independent of whether
   // the speaker describes five inputs or three retained observations.
-  text=text.replace(/^(?:五|5)个(?=用时)/,'五次')
+  text=text.replace(/去尾平均/g,'Ao5').replace(/^(?:五|5)个(?=用时)/,'五次')
     .replace(/去(?:掉)?(?:两端|一个最快和一个最慢)后?[,，]?(?:三次)?(?=平均)/,'去头去尾');
   text=text.replace(/去(?:掉|除)?(?:最好|最快)(?:和|与)?(?:最差|最慢)(?:后)?(?:的)?(?:算|求)?平均/,'去头去尾平均');
   // Map a local timer label to its metric only in an explicit
@@ -197,19 +283,91 @@ function orderedRound(text:string){
   const start=series.index+series[0].length-series[1].length;
   // Politeness tokens can surround an operation on either side of the
   // numbers. Only normalise the instruction, never any measurement.
-  const instruction=(part:string)=>part.replace(/(计算|求|算)(?:一下|一遍|一次|一回)/g,'$1');
+  const instruction=(part:string)=>part
+    .replace(/(?:刚刚?|刚才|已经|刚才又)?(做|练|测|跑|计时|记录)(?:完了?|过了?|了)?(?=[这那一]?[组轮]|[五5][次把])/g,'$1')
+    .replace(/(计算|求|算)(?:一下|一遍|一次|一回)/g,'$1');
   const prefix=instruction(text.slice(0,start)),suffix=instruction(text.slice(start+series[1].length));
   // Keep five measured solves as an ordered sample with an explicit
   // metric, even when no separate attempt count was supplied.
   const instructionOnly=(prefix.replace(/^我记的(?=[五5])/,'')+' '+suffix).replace(/ao5/ig,'').replace(/[\s，,。！？?：:]/g,'');
-  if(/ao5/i.test(prefix+suffix) && /^(?:魔方|三阶|速拧|我|的|练习|训练|记录|[五5][把次]|计时|成绩|用时|按|顺序|依次|分别|[这那一][把组轮次]|跑|做|测|得|了|是|为|秒|请|帮我|计算|算|求|出来|结果|多少|几秒|等于|怎么|一下|给我)*$/.test(instructionOnly))
+  if(/ao5/i.test(prefix+suffix) && /^(?:魔方|三阶|速拧|我|的|练习?|训练|记录|[五5][把次]|本轮|计时|成绩|时间|用时|按|顺序|依次|分别|[这那一][把组轮次]|跑|做|测|得|了|是|为|秒|请|帮我|计算|算|求|问|出来|结果|多少|几秒|等于|怎么|一下|给我|给出)*$/.test(instructionOnly))
     return series[1].split(/[、，,]/).map(s=>s.replace(/秒|\s/g,'').toUpperCase());
   if(!/^(?:我(?:的)?|这次|今天|昨天|刚才|本次|[这那一]组|一轮|练习?了?|魔方|计时|记录|训练|三阶|比赛|的|[五5][次把]|单次|成绩|用时|顺序|按|依[序次]|分别|[为是]|求|算|计算|ao5|[：:，,]|\s)*$/i.test(prefix) ||
       !/^(?:秒|去(?:掉)?(?:最快(?:和|与)?最慢|一头一尾|头去?尾|极值)后?|[，,？?。]|\s|按(?:比赛方式|比赛规则)?|的|请|帮我?|求|怎么|计算|算|平均值?|成绩|结果|多少|是|ao5)*$/i.test(suffix))return;
   return series[1].split(/[、,，]/).map(v=>v.replace(/[秒\s]/g,''));
 }
 
+// A complete sample or one indexed correction is a transaction. Resolve
+// its slots before any generic arithmetic or history rewriting. Never
+// discard unaccounted-for operands, penalties, filters or output constraints.
+function roundTransaction(question:string,saved?:RoundScope):RoundScope|undefined {
+  if(question.length>180 || /[\n\r]/.test(question))return;
+  const source=question.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+  const roles={
+    // Counts are metadata, never an operand. A trimming directive must
+    // identify both ends of the sample before we own an average.
+    size:/(?:五|5)(?:次|把|个(?=时间|成绩|读数|用时))/y,
+    sample:/\d{1,3}(?:\.\d{1,2})?|dn[fs]/y,
+    index:/第([一二三四五1-5])(?:把|次|项|个数|个(?=时间|成绩|读数|用时))/y,
+    trimmed:/(?:按)?(?:ao5|(?:去掉?|剔除|去除)(?:(?:最快|最好|最小)(?:和|与)?(?:最慢|最差|最大)|两端|一头一尾|头去?尾)(?:后)?)/y,
+    average:/平均(?:值|数)?/y,
+    edit:/调整|更正|修正|修改|改|替换|更换|只动|记错了?|读错了?|实际|应记|应为|应(?:该)?是/y,
+    retain:/(?:其余|其他)(?:不动|不变|照旧|保持)/y,
+    ask:/重新计算|计算|核算|重算|重新算|求|算|报|给个|多少|更新|变(?:了)?(?:吗|多少)/y,
+    modifier:/用(?=五个成绩)|小组|本轮|这轮|一轮|数据|[那这](?=[五5])|能否|能|可以|今天|本周|最后(?=五次|五把)|真实|读数|把(?=第)|将(?=第)|记录|成绩|计时|训练|用时|秒数|时间|记下|回看|分别|依次|练了|这一?组|新的|帮忙|帮我|麻烦|一下|请|我|这次|只(?=更正|修正|改)|更新|下|再|的|为|是|了|成|到|记|秒|呢|后|吗|[,、:。?!]/y,
+  };
+  let slot=0,edit=false,trimmed=false,keep=false;
+  const inputs:string[]=[];
+  let pos=0;
+  while(pos<source.length){
+    let consumed=false;
+    for(const [role,pattern] of Object.entries(roles)){
+      pattern.lastIndex=pos;
+      const token=pattern.exec(source);
+      if(!token)continue;
+      if(role==='sample'){
+        if(inputs.length && !/[,、]$/.test(source.slice(0,pos)))return;
+        inputs.push(token[0].toUpperCase());
+      }
+      if(role==='index'){
+        if(slot||inputs.length)return;
+        slot=attemptNumber(token[1]);
+      }
+      if(role==='trimmed')trimmed=true;
+      if(role==='edit')edit=true;
+      if(role==='retain')keep=true;
+      pos=pattern.lastIndex;
+      consumed=true;
+      break;
+    }
+    if(!consumed)return;
+  }
+  if(!slot && !edit && !keep && inputs.length===5 && trimmed &&
+      (/秒|计时/.test(source) || inputs.some(n=>n.includes('.')))){
+    return {kind:'ao5',inputs,original:inputs.slice()};
+  }
+  if(!saved || saved.pending || saved.metric && saved.metric!=='trimmed' || !edit ||
+     inputs.length!==1 || !slot || saved.inputs.length!==5)return;
+  const next=saved.inputs.slice();
+  next[slot-1]=inputs[0];
+  return {...saved,inputs:next};
+}
+
 export function resolveAo5(question:string,history:{role:string;content:string}[],lang:'zh'|'en',saved?:RoundScope):RoundResult|undefined {
+  const assignment=lang==='zh' && saved && !saved.pending && (!saved.metric||saved.metric==='trimmed') &&
+    saved.inputs.length===5 ? indexedSolveEdit(question.replace(/^(?:要是|若|如果)(?=第)/,'')) : undefined;
+  if(assignment && saved){
+    const inputs=saved.inputs.slice();
+    inputs[assignment.position-1]=assignment.value;
+    if(suppliedAverage(inputs,5)==null)return;
+    return renderRound({...saved,inputs},question,question,lang,saved.inputs,suppliedAverage(saved.inputs,5)??undefined);
+  }
+  const transaction=lang==='zh'?roundTransaction(question,saved):undefined;
+  if(transaction){
+    const before=saved && transaction.original===saved.original?saved.inputs:undefined;
+    const previous=before && /变|差/.test(question)?suppliedAverage(before,5):undefined;
+    return renderRound(transaction,question,question,lang,before,previous);
+  }
   let before:string[]|undefined;
   let times=saved?.inputs.slice(),original=saved?.original.slice(),previous:number|null|undefined;
   let untrimmed=saved?.metric==='mean';
@@ -451,7 +609,18 @@ export function resolveAo5(question:string,history:{role:string;content:string}[
       if(Math.abs(Number(times[index])-Number(original[index])-2)>1e-7 || !Number.isFinite(Number(times[index])))return;
       q=q.replace(rollback,'第'+(index+1)+'把恢复原值，');
     }
-    const reference=original && !untrimmed && resolveAttemptReference(message.content,times);
+    const change=!untrimmed && original && times.length===5 && indexedSolveEdit(message===current?question:message.content);
+    if(change){
+      const updated=times.slice();
+      updated[change.position-1]=change.value;
+      if(suppliedAverage(updated,5)==null)return;
+      previous=suppliedAverage(times,5);
+      times=updated;
+      continue;
+    }
+    const reference=original && !untrimmed && (
+      (message===current && timedReference(question,times,original,history.filter(m=>m.role==='user').map(m=>m.content))) ||
+      resolveAttemptReference(message.content,times));
     const next=original && !untrimmed && attemptRevision(reference || q,times,original);
     if(next){previous=suppliedAverage(times,5);times=next;continue;}
     if(original && /^(?:换回|回到|切回|恢复)(?:最早|原来|起初|最初)(?:给的)?(?:那组|那五把)?成绩[，,]只(?:给|要|写|报)(?:平均值?|Ao5)[，,](?:保留)?两位小数[。？?]?$/i.test(q)){
@@ -486,7 +655,11 @@ export function resolveAo5(question:string,history:{role:string;content:string}[
     let edited=false, valid=true;
     // An instruction to leave a specified solve unchanged must agree with the stored value.
     // Resolve a value-only correction only when it identifies exactly one solve.
+    // Normalize positions and the edit operation before matching the value.
+    // Never drop a metric change, extra instruction or second correction.
     const normalized=q
+      .replace(/^(?:把|将)?(?:开头|最早|最前面)那(?:把|次)/,'第一把')
+      .replace(/^(?:把|将)?(?:末尾|最后)那(?:把|次)/,'第五把')
       .replace(/^(?:再)?(?:让)?(第[一二三四五1-5]把)(?:也)?(?:变成了?|成了|改成了?|判为)?(DNF|失败)(?:的话)?(?:[，,]?(?:还)?(?:是多少|结果呢|平均呢|多少|重算))?[？?。]?$/i,'$1改为DNF')
       .replace(/^(?:然后|再|接着)?(?:把|将)?(?=第[一二三四五1-5]把)/,'')
       .replace(/[,，](?:其余|其他)(?:都)?(?:没变|不变|保持原样)(?=[,，。？?]|$)/g,'')
@@ -495,8 +668,8 @@ export function resolveAo5(question:string,history:{role:string;content:string}[
       .replace(/^(?:仅|只)?撤销(第[一二三四五1-5]把)的?修改/,'恢复$1')
       .replace(/，(?:均值|平均)?只报数字[。？?]?$/,'，只给数字')
       .replace(/，(?:重新算一次并写出剔除项|最终平均呢)[。？?]?$/,'，重算')
-      .replace(/(第[一二三四五1-5]把)(?:其实是|也记为)/,'$1改为')
-      .replace(/^(?:再|现在|然后|接着|那就|那)?(?:把|将)?(第[一二三四五1-5](?:次|把))的?(?:成绩|用时)?(?:也)?(?:判为|订正为|更正为|算作|记作|改记成|调整为|换为|改记为|改成了?)/,'$1改为')
+      .replace(/(第[一二三四五1-5]把)(?:其实是|实际是|也记为)/,'$1改为')
+      .replace(/^(?:再|现在|然后|接着|那就|那)?(?:把|将)?(第[一二三四五1-5](?:次|把))的?(?:成绩|用时)?(?:也)?(?:判为|订正为|更正为|修正为|算作|记作|改记成|调整为|换为|改记为|改成了?)/,'$1改为')
       .replace(/^(?:把|将)?(第[一二三四五1-5](?:次|把))(?:的?成绩)?(?:还原|恢复|改回|换回)(?:到|成|为)?(?:最初|原来|一开始|原始|原(?=值|成绩))的?(?:成绩|值|用时|记录)?(?=[，,。]|$)/,'恢复$1')
       .replace(/[,，]\s*(?:其余|其他)(?:都)?(?:照旧|别动|不动|保持不变)(?=[，,。]|$)/g,'')
       .replace(/[,，]\s*(?:结果)?(?:仅|只)(?:需)?(?:给|要|报|输出|写)(?:我)?(?:一个)?(?:数字|数值|结果|[三3]个字母)[。？?]?$/,'')
@@ -511,7 +684,7 @@ export function resolveAo5(question:string,history:{role:string;content:string}[
       .replace(/(?:改成|改为|判为)\s*(DN[FS])后(?=[,，])/i,'改为$1')
       .replace(/^(?:再|只)把(?=第)/,'把').replace(/^(?:把)?那把\s*(DN[FS]|\d+(?:\.\d{1,2})?)\s*(?:修正|更正)(?:成|为)/i,'把$1改成')
       .replace(/^保持(?:刚才|原来)?顺序[,，]/,'')
-      .replace(/(?:后)?[,，]\s*(?:更新(?:一下)?|再算一遍|重算|新(?:的)?)\s*ao5\s*呢?[？?。]?$/i,'')
+      .replace(/(?:后)?[,，]\s*(?:更新(?:一下)?|再算一遍|重新算|重算|新(?:的)?)\s*ao5\s*呢?[？?。]?$/i,'')
       .replace(/第([一二三四五1-5])把恢复(?:为|成|到)?(?:原始|原来|最初)(?:的)?(?:时间|用时|成绩)/g,'恢复第$1把')
       .replace(/末尾那把/g,'最后一把')
       .replace(/第([一二三四五1-5])把也?没完成/g,'第$1把改成DNF')
@@ -599,6 +772,17 @@ export function independentRoundInputs({question:request,original,before}:RoundR
   const replace=before && resolveAttemptReference(request,before);
   if(replace)return {request,before};
   return {request,original,before};
+}
+
+// Only narrow a fresh, literal list. Preserve the user's spelling and order
+// for the independent reader, without passing the timer's parsed values.
+export function literalRoundList(raw:string){
+  if(raw.length>512)return;
+  const match=/(?:\d+(?:\.\d+)?|DN[FS])(?:\s*[,，、]\s*(?:\d+(?:\.\d+)?|DN[FS])){4}/i.exec(raw);
+  if(!match)return;
+  const outside=raw.slice(0,match.index)+raw.slice(match.index+match[0].length);
+  if(/[\d.+＋]|DN[FS]|罚|取消|更正|改成|改为|撤销|恢复|penalty|undo|replace/i.test(outside.replace(/ao5/gi,'')))return;
+  return match[0];
 }
 
 // Keep the checked timer result when a language model transposes a
@@ -707,7 +891,11 @@ export function suppliedAveragePlan(question:string,lang:'zh'|'en'):AveragePlan|
     return {answer:lang==='zh'?'该五次平均记为 DNF。只能去掉一次最差成绩，两把 DNF 中仍有一把计入中间三次。':'The average is DNF. Only one worst result is dropped, so one of the two DNFs remains among the three counted attempts.'};
   // Recognize a complete timed vector and a trimmed-mean operator
   // independently. Keep the original order in the checkpoint for edits.
-  const vector=/^(?:[二三四五六七]阶)?(?:练习|训练|计时)?(?:一组)?(?:[五5](?:次|把))?(?:用时|成绩|时间)?(?:分别|依次)?(?:为|是|:)?((?:(?:\d+(?:\.\d{1,2})?秒?|DNF)[,、]){4}(?:\d+(?:\.\d{1,2})?秒?|DNF))[,。;](.+)$/i.exec(question.normalize('NFKC').replace(/\s/g,''));
+  const ordinary=/^(?:三|3)(?:次|把)(?:用时|成绩|计时)(?:依次|分别)?(?:是|为|:)?((?:\d+(?:\.\d{1,3})?秒?[,、]){2}\d+(?:\.\d{1,3})?秒)[,。;](?:求|算|计算|给出)?(?:普通|算术|普通算术)平均(?:值|用时)?(?:是多少)?[。?!]?$/.exec(question.normalize('NFKC').replace(/\s/g,''));
+  if(lang==='zh'&&ordinary)return timedAverageAnswer(ordinary[1],3,lang);
+  const vector=/^(?:[二三四五六七]阶)?(?:练习|训练|计时)?(?:一组)?(?:[五5](?:次|把)(?:练习|训练|计时)?)?(?:用时|成绩|时间)?(?:分别|依次)?(?:为|是|:)?((?:(?:\d+(?:\.\d{1,2})?秒?|DNF)[,、]){4}(?:\d+(?:\.\d{1,2})?秒?|DNF))[,。;](.+)$/i.exec(question.normalize('NFKC').replace(/\s/g,''));
+  if(lang==='zh' && vector && /^(?:问|求|算|计算|给出)?(?:Ao5|去尾平均)(?:是多少)?[。?!]?$/i.test(vector[2]))
+    return timedAverageAnswer(vector[1],5,lang);
   if(lang==='zh' && vector && /^(?:去(?:掉)?两头|去(?:掉)?(?:最[快大小好]|最高)(?:和|与|及)?最[慢差低小大]|去掉一[个次]最高和一[个次]最低)(?:后|再)?(?:求|算|取)?(?:平均(?:值)?|均值)(?:保?留(?:到)?(?:小数点?后)?[两二2]位(?:小数)?)?[。?!]?$/.test(vector[2])){
     const inputs=vector[1].replace(/秒/g,'').split(/[,、]/);
     const ms=suppliedAverage(inputs,5);
@@ -716,17 +904,17 @@ export function suppliedAveragePlan(question:string,lang:'zh'|'en'):AveragePlan|
   const spokenList=question.trim().replace(/一次\s*DNF/ig,'DNF').replace(/,\s*and\s+/ig,', ');
   const five=new RegExp(String.raw`^五把(?:成绩)?(?:是|为)\s*${list}[，,。]\s*(?:三阶)?(?:五次)?平均(?:成绩)?是多少[?？。]?$`,'i').exec(spokenList)
     ?? new RegExp(String.raw`^a 3x3 average has times\s+${list}\.\s*what is the average\??$`,'i').exec(spokenList);
-  const prefix=new RegExp(String.raw`^(?:请|请帮我|帮我)?(?:计算|求|算)?(?:一下)?(?:这)?(?:五把|五次|5把)?(?:成绩)?的?\s*ao5\s*[,，:：]\s*${list}[。？！?]?$`,'i').exec(spokenList);
-  if(prefix && /五把|五次|5把|ao5\s*[,，]/i.test(spokenList) && prefix[1].split(/[,，、]/).length===5)return suppliedAveragePlan('成绩是 '+prefix[1]+'，求 ao5',lang);
+  const prefix=new RegExp(String.raw`^(?:请|请帮我|帮我)?(?:计算|求|算)?(?:一下)?(?:这|本轮|这组)?(?:五把|五次|5把)?(?:成绩)?的?\s*(?:ao5|去尾平均)\s*[,，:：]\s*(?:(?:时间|成绩|用时)(?:为|是))?${list}[。？！?]?$`,'i').exec(spokenList);
+  if(prefix && /五把|五次|5把|ao5\s*[,，]/i.test(spokenList) && prefix[1].split(/[,，、]/).length===5)return timedAverageAnswer(prefix[1],5,lang);
   const labelled=new RegExp(String.raw`^(?:这)?(?:五(?:把|次)|计时)(?:用时|成绩|结果)?(?:分别)?(?:为|是|[：:])\s*${list}[，,。]\s*(?:请|麻烦)?(?:帮我|给我)?(?:按|求|算|计算)?(?:一下)?\s*ao5\s*(?:求成绩|求平均|怎么算)?[。？！?]?$`,'i').exec(spokenList);
-  if(labelled && labelled[1].split(/[,，、]/).length===5)return suppliedAveragePlan('成绩是 '+labelled[1]+'，求 ao5',lang);
+  if(labelled && labelled[1].split(/[,，、]/).length===5)return timedAverageAnswer(labelled[1],5,lang);
   const validity=new RegExp(String.raw`^(?:算|计算)?(?:五次平均|Ao5)(?:时)?(?:结果|成绩)(?:是|为|[:：])\s*${list}[，,。]\s*(?:这组|该组)?平均(?:还)?有效吗[？?。]?$`,'i').exec(spokenList);
   if (validity) {
     const attempts=validity[1].split(/\s*[,，、]\s*/);
     if (attempts.length===5 && attempts.filter(attempt=>/^DN[FS]$/i.test(attempt)).length>=2)
       return roundFromTokens(lang==='zh'?'该组平均为 DNF。五次平均只能剔除一个最差成绩，剩余三把中仍有 DNF 或 DNS。':'The average is DNF. Only one worst result is discarded, leaving a DNF or DNS among the three counted attempts.',attempts);
   }
-  if(five)return suppliedAveragePlan('成绩是 '+five[1]+'，求 ao5',lang);
+  if(five)return timedAverageAnswer(five[1],5,lang);
   const trimmedExample=new RegExp(String.raw`^(?:请|帮我|请帮我)?(?:计算|算一下)(?:这)?(?:五|5)(?:次|把)三阶成绩的\s*ao5\s*[:：]\s*${list}[。；;]\s*(?:请)?说明去掉哪两(?:次|把)(?:以及|和)计算结果[。？?]?$`,'i').exec(spokenList);
   if(trimmedExample) {
     const attempts=trimmedExample[1].split(/\s*(?:[,，、]|和|及|and)\s*/i);
@@ -786,6 +974,13 @@ export function suppliedAveragePlan(question:string,lang:'zh'|'en'):AveragePlan|
   if(!raw)return;
   const format=direct || /ao5|五次/i.test(zh?.[3]??en?.[1]??'')?'ao5':'mo3',n=format==='ao5'?5:3;
   if(zh?.[1] && ({五:5,三:3,'5':5,'3':3} as Record<string,number>)[zh[1]]!==n)return;
+  return timedAverageAnswer(raw,n,lang,!!direct);
+}
+
+// Normalization is a single pass. Re-entering the utterance parser with
+// a normalized vector could match its own grammar indefinitely.
+function timedAverageAnswer(raw:string,n:3|5,lang:'zh'|'en',direct=false):AveragePlan|undefined{
+  const format=n===5?'ao5':'mo3';
   if(!/(?:秒|seconds?|s\b)/i.test(raw.replace(/DNS/gi,'')) && !(direct && /\d\.\d/.test(raw)))return;
   const tokens=raw.split(/\s*(?:[,，、]|和|及|and)\s*/i);
   if(tokens.length!==n)return;

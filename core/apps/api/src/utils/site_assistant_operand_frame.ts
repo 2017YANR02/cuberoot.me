@@ -181,10 +181,32 @@ export function inconsistentExtremum(text:string){
 
 export function contradictsConclusion(value:string){
   if(inconsistentExtremum(value))return true;
+  // Reject a draft that visibly retracts its own opening verdict. A
+  // change of subject or an explicitly hypothetical alternative is valid.
+  if(value.length<=400 && !/[“「"]|如果|假如|分别|但|其他|反例|前者|后者/.test(value)){
+    const verdict=/^(?:结论[:：])?(不一样|不相同|不同|相同|一样)[。！]/.exec(value);
+    const revised=/(?:等等|等一下|更正|算错|重新计算).{0,25}?(?:两[者组项]|二者)(?:其实|实际|实际上|应当|是)*(不一样|不相同|不同|相同|一样)/.exec(value);
+    if(verdict && revised && verdict[1].startsWith('不')!==revised[1].startsWith('不'))return true;
+  }
   if(value.length>420 || /[「」<>]|分别|另一|原先|本来|开始时|后来|之前|现在则|前者|后者|反例/.test(value))return false;
   // Require matching predicates, not just two different polarities in
   // adjacent sentences. "Cannot infer X, only Y" is normally consistent.
   const unquoted=value.replace(/“[^”]*”|"[^"]*"/g,'');
+  // A self-correction at the end does not make a contradictory opening
+  // safe to publish. Compare only bare verdicts with a single referent.
+  const first=/^(?:结论[：:])?(一样|相同|不一样|不同|不相同)[。！]/.exec(unquoted);
+  if(first && !/但|如果|假设|另一|对比|原来|之前|现在|改[为成]|[“”]/.test(value)){
+    const end=/(?:[，,。；](?=两组|两者|二者|两项)|所以|因此|实际上|其实|即|可见|结论是)[，,:：]?(?:两者|二者|两组|两项|比例|结果|数值|均值|平均|中位数|是|都|的|均|比率|达标率|成功率){0,6}(不相同|不一样|相同|不同|一样)[。！]?$/.exec(unquoted);
+    if(end && first[1].startsWith('不')!==end[1].startsWith('不'))return true;
+  }
+  // Require a matching assertion predicate and an explicit conclusion.
+  // Do not mix two subjects, quotations or contrastive subquestions.
+  const negative=/^(?:结论[：:])?(?:不能|无法|不可)(确认|判断|断定|确定|证明)[。！]/.exec(unquoted);
+  if(negative && !/但|若|如果|例[如子]|分别|假[如设]|除非|反例|只要|然而|能否|是否/.test(unquoted)){
+    const end=unquoted.split(/因此|所以|由此|可见/);
+    if(end.length===2 && !/不能|无法|不可能|不足|仅能|只能/.test(end[1]) &&
+       end[1].includes('可以'+negative[1]) && !/仅|部分|另|而非|至于|其他|不代表|不同|至少/.test(end[1]))return true;
+  }
   // A bare affirmative cannot introduce an explicit final statement
   // that the requested result is indeterminate (single proposition only).
   if(/^能[。！]/.test(unquoted) && /(?:无法|不能)(?:唯一|明确)?确定[。！]?$/.test(unquoted) &&

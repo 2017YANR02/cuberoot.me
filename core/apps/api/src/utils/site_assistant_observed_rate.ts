@@ -47,12 +47,12 @@ export function outcomeRateProof(rows:readonly string[]){
 // Independently check the displayed numbers, allowing for display rounding.
 // An unexplained number in the answer never supplies its own denominator.
 export function observedRateCheck(requests:readonly string[],answer:string){
-  if(requests.length<2 || !/[％%÷/]/.test(answer))return;
+  if(!requests.length || !/[％%÷/]/.test(answer))return;
   const normalized=answer.normalize('NFKC');
   const rates=[...normalized.matchAll(/(?<![\d.])([+-]?\d{1,12}(?:\.\d{1,12})?)\s*%/g)];
   const fractions=[...normalized.matchAll(/(?<![\d.])([+-]?\d{1,12})\s*[/÷]\s*(\d{1,12})(?![\d.])/g)];
   if(!rates.length && !fractions.length)return;
-  const proof=outcomeRateProof(requests);
+  const proof=outcomeRateProof(requests)??(requests.length===1?binaryRateProof(requests):undefined);
   if(!proof)return;
   const {numerator,population}=proof.state;
   return fractions.every(([,a,b])=>Number(b)>0 && Number(a)*population===numerator*Number(b)) &&
@@ -61,4 +61,47 @@ export function observedRateCheck(requests:readonly string[],answer:string){
       const error=Math.abs(Number(n)*population-numerator*100);
       return error<=(0.5*10**-precision+1e-12)*population;
     });
+}
+
+export const digits='零一二三四五六七八九';
+export function belowHundred(word:string){
+  const [a,b]=word.replace('两','二').split('十');
+  return String(b===undefined?digits.indexOf(a):(a?digits.indexOf(a):1)*10+digits.indexOf(b));
+}
+
+// Fixed population with two mutually exclusive outcomes. Reclassifying
+// existing observations conserves the total. Do not infer it from a rate,
+// or mix corrections with new trials or excluded attempts.
+export function binaryRateProof(rows:readonly string[]){
+  const normalize=(q:string)=>q.normalize('NFKC').replace(/[\s,。?！!]/g,'');
+  const [first,...changes]=rows.map(normalize);
+  if(!first||first.length>180)return;
+  const source=first.replace(/(?<![零一二两三四五六七八九十百千])([一二两三四五六七八九]?十[一二三四五六七八九]?|[一二两三四五六七八九])(?=[次把场])/g,belowHundred);
+  const initial=/^(?:一组|本组|这组|训练|练习)?(?:如果|若|已知|共|总共|一共|假设|做了|练了)?([1-9]\d{0,5})(?:次|把|场)(?:复原|还原|练习|训练|测试|尝试|比赛)?(?:之?中|里)?(?:共|有|其中|其中有)?(\d{1,6})(?:次|把|场)(成功|失败)(?:求|计算|算|问|请算|请计算|给我)?(成功率|失败率)(?:是|为)?(?:多少|百分之几|多少%|是多少%)?$/.exec(source);
+  if(!initial)return;
+  const total=Number(initial[1]),count=Number(initial[2]);
+  if(count>total)return;
+  const original=initial[3]==='成功'?count:total-count;
+  let successes=original,metric=initial[4];
+  for(const q of changes){
+    const anchor=/^(?:(?:重新|再|现在|改为|改成|回到|按|以|切回|沿用)*(最初|原来|原始|当前|刚才|上次)的?(?:这|那)?(?:(\d{1,6})(?:次|把|场)|一批|数据|结果)?(?:里|中)?)/.exec(q);
+    if(anchor?.[2] && Number(anchor[2])!==total)return;
+    if(anchor && /最初|原来|原始/.test(anchor[1]))successes=original;
+    const body=q.slice(anchor?.[0].length??0);
+    const transfer=/^(?:如果|若|假如|再|把|将|其中|有)*(\d{1,6}|[一二两三四五六七八九十])(?:次|把|场)(成功|失败)(?:改成|更正为|改为|调整为|变成|换成)(成功|失败)/.exec(body);
+    if(transfer){
+      if(transfer[2]===transfer[3])return;
+      const amount=Number(transfer[1])||'〇一二三四五六七八九十'.indexOf(transfer[1].replace('两','二'));
+      if(amount<1)return;
+      successes+=transfer[2]==='成功'?-amount:amount;
+      if(successes<0||successes>total)return;
+    }
+    const target=/^(?:再算|计算|改看|改问|求|算|那|此时|现在|新的|重新算)?(成功率|失败率)?(?:为|是)?(?:多少|百分之几|多少%)?呢?(?:别加解释|不用解释)?$/.exec(body.slice(transfer?.[0].length??0));
+    if(!target || (!transfer&&!target[1]))return;
+    metric=target[1]??metric;
+  }
+  const numerator=metric==='成功率'?successes:total-successes;
+  const percentage=numerator*100/total;
+  const exact=numerator*10000%total===0;
+  return {answer:metric+(exact?'为':'约为')+Number(percentage.toFixed(2))+'%。',state:{population:total,numerator,metric,successes,original}};
 }

@@ -144,3 +144,104 @@ export function sampleProjection(requests:string[],state:NonNullable<ReturnType<
   if(!Number.isSafeInteger(value) || value*count!==sum)return;
   return String(value)+(state.unit??'');
 }
+
+// Supply arithmetic facts independently of the writer. Keep original
+// order and sorted order separate so corrections still refer to attempts.
+export function positionalSample(rows:readonly string[]){
+  const root=rows[0];
+  if(!root || !/平均|中位数|极差/.test(root) || /Ao\d|去掉|剔除|截尾|DNF|DNS|加权|不改|不是改|没改|假设|如果|假如|假定|先不|调整顺序|重排|每项|所有项|各加|各减|加罚|小于|大于|去重|方差|移动平均|分组/i.test(rows.join(' ')))return;
+  const lists=root.match(/\d+(?:\s*[、,，]\s*\d+){2,}/g);
+  if(lists?.length!==1 || /[.负%-]|\d+分/.test(root))return;
+  const original=lists[0].split(/[、,，]/).map(Number);
+  if(original.some(n=>n>1e6) || original.length>30)return;
+  const values=original.slice();
+  for(const line of rows.slice(1)){
+    if(/追加|删|去掉|增加|减少|加上|替换为两|乘以|百分|[.%-]/.test(line))return;
+    const nums=line.replace(/保留(?:\d+|[一二三四五六])位小数/g,'').match(/\d+/g)?.map(Number)??[];
+    const pos=/第([一二三四五六七八九]|\d+)[次把项个]/.exec(line)?.[1];
+    if(/撤回|恢复|改回|撤销/.test(line)){
+      if(nums.length!==1 || !/最初|原来|原始/.test(line) || values.filter(n=>n===nums[0]).length!==1)return;
+      const idx=values.indexOf(nums[0]);
+      values[idx]=original[idx];
+    }else if(nums.length){
+      const idx=/最后|末尾/.test(line)?values.length-1:pos?(Number(pos)||'零一二三四五六七八九'.indexOf(pos))-1:-1;
+      if(nums.some(v=>v>1e6) || idx<0 || idx>=values.length || !/错|更正|改|实际|实测|修订/.test(line) ||
+        nums.length!==(pos && Number(pos)?2:1))return;
+      values[idx]=nums.at(-1)!;
+    }else if(!/极差|最[大小快慢]|中位|均|排序|变化|不变|没.*变/.test(line))return;
+  }
+  const sorted=values.slice().sort((a,b)=>a-b),n=values.length;
+  const {mean,median}=sampleSnapshot(values.map((value,i)=>({position:i+1,value})));
+  return {original,values,sorted,mean,median,range:sorted[n-1]-sorted[0]};
+}
+
+// Check affirmative numeric claims, including in prose. The speaker may
+// cite both the baseline and the edited sample. Resolve each independently.
+// Do not treat an intermediate operand, a conversion or quoted text as a result.
+export function sampleClaimConflict(rows:readonly string[],answer:string){
+  if(!/中位数|均值|平均|极差|总和/.test(answer) ||
+     /[“”「」"]|假如|如果|假设|反例|例如|比如|换算|之前|上轮|上次|上一|当时|一度/.test(answer) ||
+     /组间|分组|两个组|加权|速度|舍入|进位|四舍五入|换算|百分|保留|裁剪|去头尾|去极值|去两端/.test(rows.join('')))return false;
+  const data=positionalSample(rows);
+  if(!data)return false;
+  const base=sampleSnapshot(data.original.map((value,i)=>({position:i+1,value})));
+  const baseline={...base,range:Math.max(...data.original)-Math.min(...data.original)};
+  const claim=/^(原始|原来|最初|原有|当前|现在|更正后|修正后|修改后)?的?(?:算术)?(均值|平均数?|平均值|中位数|极差|总和)(?:等于|为|是|变为|变成|[:：=])([0-9]+(?:\.[0-9]+)?)(?:秒|米|元|个|人|件|次)?$/;
+  for(const clause of answer.replace(/[ \t*]/g,'').split(/[。；，,！\n]/)){
+    const m=claim.exec(clause);
+    if(!m)continue;
+    const state=/^(原|最初)/.test(m[1]??'')?baseline:data;
+    const value=m[2]==='中位数'?state.median:m[2]==='极差'?state.range:
+      m[2]==='总和'?state.mean.sum:state.mean.value;
+    const places=m[3].split('.')[1]?.length??0;
+    if(Math.abs(value-Number(m[3]))>0.5*10**(-places)+1e-9)return true;
+  }
+  return false;
+}
+
+// A partial sample constrains an interval even when it has no unique
+// mean. Only a reported observation can make an inequality strict.
+export function observedBound(rows:readonly string[]){
+  const root=rows[0];
+  if(!root || rows.length>6 || !/均值|平均/.test(rows.join(' ')) ||
+     rows.some(row=>row.length>150 || /(?:[Aa][Oo]\d|去掉|去头|加权|改成|更正|假设|如果|有可能|至少有|少于|[><≤≥%]|分组|两组|中位|[Dd][Nn][FfSs])/.test(row)))return;
+  if(/唯一|并列|仅有|只有一|至少|至多|其余|剩下|分别|都[比是]|各不相同|不重复|没有相同|不可能/.test(root))return;
+  if(rows.slice(1).some(r=>/均为|均是|其余.*(?:都是|均为|全是)|所有.*(?:都|均)|没有并列|唯一|只出现|只有一/.test(r)))return;
+  const normalized=rows.map(row=>row.normalize('NFKC').replace(/\s+/g,''));
+  const total=normalized[0].match(/(?<![.\d])(\d{1,5})(?:次|把|个数|条记录)/g);
+  const extreme=normalized[0].match(/最(?:快|慢|大值?|小值?)(?:的?一[把次])?(?:是|为|只有|用时)?(\d+(?:\.\d+)?)秒/g);
+  if(total?.length!==1 || extreme?.length!==1)return;
+  const n=parseInt(total[0]), x=Number(extreme[0].match(/[\d.]+/)?.[0]);
+  if(n<2 || !Number.isFinite(x))return;
+  const min=/最快|最小/.test(extreme[0]);
+  const reported:number[]=[];
+  for(const q of normalized.slice(1)){
+    const clause=q.split(/[,。;?]/).find(s=>/有一|另有|确认|实测/.test(s));
+    if(!clause || /[吗么呢]|没|不|未|假定|若|设|可能|能有|比如|也许/.test(clause))continue;
+    const obs=/(?:还有|另有|有|确认|实测)(?:另)?一[把次](?:是|为|用时)?(\d+(?:\.\d+)?)秒$/.exec(clause);
+    if(!obs || /是否|会不会|可能|有没有|假如|要是|能否|是不是|还是|总共|重复|同一|同样/.test(q))continue;
+    const y=Number(obs[1]);
+    if(!Number.isFinite(y) || (min?y<x:y>x))return;
+    reported.push(y);
+  }
+  // Repeating the same report need not add an observation.
+  const strict=reported.some(y=>y!==x);
+  return {n,x,min,strict,witness:reported.find(y=>y!==x)};
+}
+
+// A witnessed bound is an executable relation. Never infer a point
+// estimate from it or allow it to own a separate question about the data.
+export function boundProof(rows:readonly string[]){
+  if(rows.length<2 || rows.some(t=>/中位|范围|几秒|步骤|只[答报给要]|原因|解释|格式|查询|比赛|官方|记录表|换算|小数|舍入|修订|更新|改[为成]|新增|追加|另一组|[“”]/.test(t)))return;
+  const q=rows.at(-1)!.normalize('NFKC').replace(/\s/g,'');
+  const clauses=q.split(/[,;。]/).filter(Boolean);
+  const compare=/^(?:现在|目前|此时)?(?:普通|算术)?(?:均值|平均值?)(?:和|跟|与)(\d+(?:\.\d+)?)秒?(?:相比如何|哪个[大小]|谁[大小]|怎么比|大小关系如何)[?]?$/.exec(clauses.at(-1)??'');
+  if(!compare || clauses.length>2 || clauses.length===2 &&
+     !/^(?:补充|再告诉你|已知)?(?:还有|有|另有|确认|实测)一[把次](?:是|为|用时)?\d+(?:\.\d+)?秒$/.test(clauses[0]))return;
+  const bound=observedBound(rows);
+  if(!bound || bound.witness===undefined || bound.x!==Number(compare[1]))return;
+  const {n,x,min,witness}=bound;
+  const relation=min?'大于':'小于';
+  return {answer:'均值严格'+relation+x+'秒。'+n+'次用时都不'+(min?'低于':'高于')+x+'秒，且至少有一次是'+witness+'秒，因此不可能全部相等。',
+    state:bound,task:'验证极值方向和严格不等式的见证值，不假设极值唯一。'};
+}

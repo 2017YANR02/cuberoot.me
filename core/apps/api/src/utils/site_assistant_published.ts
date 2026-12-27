@@ -1,3 +1,5 @@
+import { personDataPaths } from '@cuberoot/shared/site-assistant';
+const personPaths = new Set<string>(Object.values(personDataPaths).filter(p=>!p.includes(':')));
 // Canonical URLs remain in citations. Only registered public GETs can use the
 // local application transport. Other first- and third-party URLs are untouched.
 const publicDataPath = /^\/v1\/(?:wiki\/terms|wca\/(?:person-page|all-results|rank-for|historical-ranks(?:\/(?:countries|meta))?)|alg\/sets\/[\w-]+\/[\w-]+)$/;
@@ -7,7 +9,8 @@ export function assistantPublicReadUrl(input: string, localWeb: boolean, apiPort
     if (url.pathname === '/assistant/pages.json') return 'http://127.0.0.1:3000/api/assistant-development-index';
     return 'http://127.0.0.1:3000' + url.pathname + url.search;
   }
-  if (url.origin === 'https://api.cuberoot.me' && publicDataPath.test(url.pathname)) {
+  if (url.origin === 'https://api.cuberoot.me' && (publicDataPath.test(url.pathname) || personPaths.has(url.pathname)
+    || /^\/v1\/group-awards\/persons\/\d{4}[A-Z]{4}\d{2}$/.test(url.pathname))) {
     if (!/^\d{1,5}$/.test(apiPort) || Number(apiPort) < 1 || Number(apiPort) > 65535)
       throw new Error('Invalid local public API port');
     return 'http://127.0.0.1:' + apiPort + url.pathname + url.search;

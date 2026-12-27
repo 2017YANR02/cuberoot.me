@@ -1,3 +1,4 @@
+import {observationSpan} from './site_assistant_premise_roles.js';
 import {observedRateCheck} from './site_assistant_observed_rate.js';
 import {concernsSamplingFrame} from './site_assistant_turn_state.js';
 import {unavailableReply} from './site_assistant_response_scope.js';
@@ -60,6 +61,20 @@ function conflictsWithVerdict(q:string,answer:string,claims:string[]){
     const tail=c.split(/(?:可以|能够|确实能|足以|必然能|就能)/).at(-1)!;
     return tail!==c && tail.startsWith(target[1]) && tail.slice(target[1].length).replace(/^(?:已经|已|了)/,'').startsWith(subject);
   });
+}
+
+// Distinguish a bounded observation from an unsupported causal claim.
+// The limited claim must refer to the given interval and the denial to
+// the queried interval. Do not exempt an explanation of cause or intent.
+function boundedObservation(inquiry:string,answer:string){
+  const span=observationSpan(inquiry);
+  if(!span || /原因|导致|意味着|必然|故意|因为|肯定|一定|所以|动机|根源|唯一/.test(answer))return false;
+  const restated=answer.match(/(?:只能|仅)(?:说明|表明|证明)([^，。！？；\n]{2,40})/g);
+  if(restated?.length!==1 || !restated[0].includes(span.observed) || restated[0].includes(span.target))return false;
+  const assertion=restated[0].split(span.observed)[1].replace(/^(?:的|已经|已)/,'').replace(/(?:过|了)$/,'');
+  if(!assertion || !span.basis.includes(assertion))return false;
+  return answer.split(/[，。！？；\n]/).some(c=>c.includes(span.target) &&
+    /(?:不能|无法|不足以|没法)(?:直接)?(?:证明|断定|推出|说明|确定|判断|认定)/.test(c));
 }
 
 export function unsupportedClaims(requests:string[],answer:string){
@@ -131,6 +146,7 @@ export function unsupportedClaims(requests:string[],answer:string){
     if(/^(?:不一定|不能|不足以|无法)/.test(answer) &&
       !/只(?:能)?(?:说明|表明|证明|意味着)[^。，]{0,18}(?:观察|相关|样本|实测|统计|差异|现象|结果|次数|比例|率|水平|表现|变化)/.test(answer) &&
       /(?:只能|仅)(?:说明|表明|证明|意味着)[^，。！？\n]{2,60}/.test(answer) &&
+      !boundedObservation(inquiry,answer) &&
       !/可能|也许|尚不|不确定|猜想|假说|是否|观察到|没有证据|不能反推|无法确定/.test(answer))
       issues.push('不能将观察本身与尚未证实的唯一解释混为一谈。只说明观察到了什么，并用可能的反例说明不能确定的原因。');
     if(/稳健|较稳|通常|一般|相对|典型/.test(source) &&
