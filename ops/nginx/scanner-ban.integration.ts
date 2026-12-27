@@ -395,6 +395,39 @@ try {
     await expectStatus('/v1/wca/person-page?wcaId=' + id, returning, 200, api, visit);
     await expectStatus('/v1/competition-info/Real' + i, returning, 200, api, visit);
   }
+  // Each new address reads just one record. Neither ingress sees the
+  // whole sequence. Preserve shared links, follow-up navigation and mobile.
+  const sparse = 1_440_000 + 2900;
+  for (let i = 0; i < 10; i++) {
+    const ip = '10.' + (101 + i) + '.1.1';
+    const t = sparse + 150 * i;
+    const id = '2026FARX0' + i;
+    if (i % 2) {
+      await expectStatus(walk, '192.0.2.10', i >= 7 ? 429 : 204, api, fromEdge(ip, id, t));
+      const response = await expectStatus('/v1/wca/person-page?wcaId=' + id, ip, i >= 7 ? 429 : 200, api, origin(t + 2));
+      if (i >= 7) assert.equal(response.headers['retry-after'], '118');
+    } else {
+      await expectStatus('/v1/competition-info/Far' + i, ip, i >= 7 ? 429 : 200, api, origin(t));
+      await expectStatus('/zh/wca/comp/Far' + i, ip, i >= 7 ? 429 : 200, 'cuberoot.me', origin(t + 1));
+    }
+  }
+  const t = sparse + 1355;
+  const record = '/v1/wca/person-page?wcaId=2026FARX09';
+  const lastIp = '10.110.1.1';
+  for (const agent of [
+    'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 Version/27.0 Mobile/15E148 Safari/604.1',
+    ...APPROVED_PRODUCTS,
+  ]) await expectStatus(record, lastIp, 200, api, origin(t, agent));
+  await expectStatus(record, '10.111.1.1', 200, api, origin(t));
+  await expectStatus('/v1/wca/person-page?wcaId=2026REAL99', lastIp, 200, api, origin(t));
+  await expectStatus(record, lastIp, 200, api, origin(t + 120));
+  for (let i = 0; i < 14; i++) {
+    const ip = '10.' + (121 + i) + '.1.1';
+    const at = origin(sparse + 14400 + 100 * i);
+    await expectStatus('/v1/competition-info/Browse' + i, ip, 200, api, at);
+    await expectStatus('/v1/competition-info/Second' + i, ip, 200, api, at);
+  }
   const traffic = readFileSync(join(dir, 'traffic.log'), 'utf8');
   assert.match(traffic, / 403 .*SERankingBacklinksBot.* cn_exempt=1 crawl=bulk$/m);
   assert.match(traffic, / 403 .* cn_exempt=0 crawl=pool$/m);
