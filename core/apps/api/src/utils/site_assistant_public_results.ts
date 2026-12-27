@@ -118,6 +118,10 @@ export async function publishedWinner(scope:Extract<QueryScope,{kind:'podium'}>,
   if(!final.results.every((r:any)=>r?.competition_id===id && r.event_id===event && r.round_type_id===final.roundTypeId && Number.isInteger(r.pos)))return;
   const top=final.results.filter((r:any)=>r.pos===1);
   if(!top.length || !top.every((r:any)=>typeof r.name==='string' && r.name.trim() && publicId.test(r.wca_id) && Number.isInteger(r.best) && r.best>0))return;
+  return winnerTable(id,event,top,lang,label);
+}
+
+export function winnerTable(id:string,event:string,top:{name:string;wca_id:string;best:number;average:number}[],lang:'zh'|'en',label:string):AssistantAnswer{
   const zh=lang==='zh',title=(zh?EVENT_DISPLAY_ZH:EVENT_DISPLAY_EN)[event];
   const names=top.map((r:any)=>displayCuberName(r.name,zh)).join(zh?'、':', ');
   const source='competition:'+id;

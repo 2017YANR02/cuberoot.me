@@ -6,6 +6,11 @@ import type {Solve} from '@cuberoot/shared/timer/types';
 // Canonicalize only a fully recognized label before a timed list. The shared
 // reader still validates the count, units, penalties and requested operation.
 function readPracticeAttempts(question:string){
+  // Only an explicit, as-yet unapplied penalty belongs to this attempt.
+  // Collapse its internal comma before the shared list reader splits times.
+  if(/[+＋]/.test(question))question=question.normalize('NFKC')
+    .replace(/(\d(?:秒)?)\s*\(\s*未(?:加罚|计入罚时)\s*,?\s*(?:需|须|应)\s*\+\s*2\s*(?:秒)?\s*\)/g,'$1(+2)')
+    .replace(/(ao5)\s*[,。]?\s*(?:请)?(?:列出|给出|写出|说明)(?:具体|详细)?(?:计算)?(?:过程|步骤)[。.!?]?$/i,'$1');
   const direct=parsePracticeAttempts(question);
   if(direct || question.length>1200 || !/ao\d|mo\d|平均/i.test(question))return direct;
   const label=/^(?:我)?(?:刚刚?|今天|刚才)?(?:练完|做完|完成|记录|实测|测|练)?(?:一组[,，])?(?:以下是|如下是|这组|这一组|这轮)?(?:训练表|日志|计时器)?(?:里|中)?(?:按顺序|依次)?(?:有|记录了?)?([三五35](?:次|把|条))?(?:原始|实际)?(?:复原|练习|训练)?(?:计时|成绩|用时|记录|时间)?(?:分别|依次)?(?:是|为)?[:：]?\s*(?=\d|DN[FS])/i.exec(question.trim());

@@ -17,7 +17,7 @@ import {attachPracticeLinks} from './site_assistant_practice_links.js';
 import {learningProgress,recognitionDrill} from './site_assistant_navigation.js';
 import {editorialPolicy,measurementProposal,methodContract,focusProjection,localAdvice,revisionPolicy,scopedUndo} from './site_assistant_operand_lineage.js';
 import {viewConflict} from './site_assistant_notation_reading.js';
-import {executeBranch,recognitionCursor,localImplication} from './site_assistant_branch_execution.js';
+import {executeBranch,pllCornerRecognition,recognitionCursor,localImplication} from './site_assistant_branch_execution.js';
 import {occupancy} from './site_assistant_balances.js';
 import {sharedCollection,crossoverDesign,conservedTransfer,noticeRevision,restrictedSample} from './site_assistant_closed_read.js';
 import {durationLedger,intervalState} from './site_assistant_revision_state.js';
@@ -104,7 +104,7 @@ import { featureHelp } from './site_assistant_feature_help.js';
 import { exactFeatureLink, assistantDestinationTitle, publishedFeatureLink, publishedFeatureSubject, trainingMenuFrames, trainingHistory, trainingMenuScope, libraryProjection, learningLinksAnswer, resolveToolGoal, assistantNavigationRequest } from './site_assistant_navigation.js';
 import { attendanceLocationFollowUp, attendanceCountryPrompt, personalCountriesRequest } from './site_assistant_locations.js';
 import { personalCityRequest, personalCityAnswer } from './site_assistant_city.js';
-import { medalComparison, compareRoundAttempt, standingsAnswer, standingsRequest, latestCompletedWorlds, validateWorldsFile, worldsDirectoryUrl, type RoundCall } from './site_assistant_round.js';
+import { importedWinner, medalComparison, compareRoundAttempt, standingsAnswer, standingsRequest, latestCompletedWorlds, validateWorldsFile, worldsDirectoryUrl, type RoundCall } from './site_assistant_round.js';
 import { checkedFaceColourAnswer, cubeConceptFacts, asksForBeginnerSolve, beginnerLessonAnswer, pairColourMatch, pairFindingDrill, matchScrambledState, repeatedEdgeColour, repeatedCornerOrientation, lastPairExchange, cubieRepresentation, oddCubeCornerExchange, reductionDefinition, reductionParityGuide, clubDirectoryAnswer, clubDirectoryUrl, brandRosterAnswer } from './site_assistant_cubing_help.js';
 import type { AnnualState } from './site_assistant_annual_scope.js';
 import { interpretPerformanceFollowUp, isPerformanceRequest, performanceAnswer } from './site_assistant_performance.js';
@@ -947,12 +947,24 @@ export async function answerSiteQuestion(
         ?'没有找到已完成的原稿，请粘贴要翻译的文本，或先重新生成原稿。'
         :'I could not find the completed draft. Paste the text to translate or regenerate the draft first.'},true);
     }
+    if(!skipDirectAnswers && !quoteTask && !routing.research && !routing.news &&
+      (!presentationInstruction || /(?:两|2)句话/.test(originalTurn.question))){
+      const drill=pllCornerRecognition(originalTurn.question,lang);
+      if(drill)return withContext(drill,true);
+    }
     if(!skipDirectAnswers && !presentationInstruction && !quoteTask && !routing.research && !routing.news){
       const clarify=unspecifiedWinner(originalTurn.question,lang);
       if(clarify)return withContext(clarify,true);
     }
     const showPodium=async (podium:NonNullable<Awaited<ReturnType<typeof executePodium>>>)=>{
       if(podium.scope && podium.result.podium && podium.scope.limit===1 && podium.scope.event!=='all'){
+        const {id,event,title}=podium.result.podium;
+        if(calendar && !process.env.SITE_ASSISTANT_PUBLIC_API_PORT){
+          const local=await assistantDeadline(()=>importedWinner(id,event,title,lang),
+            AbortSignal.any([signal,AbortSignal.timeout(650)])).catch(()=>undefined);
+          signal.throwIfAborted();
+          if(local)return deliverCapability({...podium,result:local});
+        }
         const official=await readPublishedWinner(podium.scope,read,lang,signal,podium.result.podium.title)
           .catch(()=>{ signal.throwIfAborted(); return undefined; });
         if(official)return deliverCapability({...podium,result:official});
@@ -3785,7 +3797,7 @@ export async function answerSiteQuestion(
       q=>resolveAssistantTime(q,new Date(),timeContext.timeZone).normalizedQuestion,experiment.previousCompetition?.scope);
     if (scope && !presentationInstruction) {
       await emit?.({type:'status',status:{phase:'querying',tool:'analysis_query'}});
-      const answer = withContext(await publicCountAnswer(scope,lang,signal,{question,normalizedQuestion:timeContext.normalizedQuestion},boundedScheduleRead));
+      const answer = withContext(await publicCountAnswer(scope,lang,signal,{question,normalizedQuestion:timeContext.normalizedQuestion},boundedScheduleRead,!!calendar));
       signal.throwIfAborted();
       await emit?.({type:'answer',answer:answer.answer,sources:answer.sources});
       return answer;

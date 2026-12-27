@@ -23,6 +23,22 @@ const identification=/识别|认图|辨认|辨识/;
 const destination=/入口|地址|链接|网址|直达|跳转|打开|进去|识别(?:训练|练习)?页/;
 const explanation=/朝向.{0,7}位置|位置.{0,7}朝向|意思|解释|简称|缩写|全称|含义|是什么|干什么|指什么|什么用|调整什么|做什么|作用|调什么/;
 
+// Opposite case families can be separated without inferring a viewing
+// angle or AUF. The corner count refers to the four side faces only.
+export function pllCornerRecognition(question:string,lang:'zh'|'en'):AssistantAnswer|undefined{
+  if(question.length>150 || !/PLL/i.test(question) || !/看错|区分|分辨|混淆|分不清|认错|怎么认|辨别|tell apart|distinguish|mix up|confuse/i.test(question))return;
+  const names=question.match(/\b(?:U[ab]|H|Z|J[ab]|T|R[ab]|F|G[abcd]|A[ab]|E|N[ab]|Y|V)\b/gi);
+  if(names?.length!==2 || /不要|不用|翻译|改写|打乱|转法|指法|链接|网址|代码|公式|为什么|否定|只看|两面|二面|一面|盲拧|表格|只用|只给|只需|列举|OLL|F2L|[三四五六七八九十1-9]句/.test(question))return;
+  const edges=names.find(n=>/^(U[ab]|H|Z)$/i.test(n));
+  const adjacent=names.find(n=>/^(J[ab]|T|R[ab]|F|G[abcd])$/i.test(n));
+  if(!edges||!adjacent)return;
+  const answer={
+    zh:`先看四个侧面顶排两端的角块贴纸，${edges} 的四个侧面都是两端同色，${adjacent} 只有一个侧面两端同色。把这两种情况随机混练，每次随机转动顶层，先报名称再复原，认错时停下来逐面核对。`,
+    en:`Compare the two top corners on each side face. They match on all four sides for ${edges} and on just one side for ${adjacent}. Mix the two cases with random top turns, name each one before solving, then check all four sides after a mistake.`,
+  }[lang];
+  return {answer,sources:[]};
+}
+
 // The cursor and the action are independent. Naming a target moves the
 // cursor, explaining it never replays a previous navigation operation.
 export function recognitionCursor(rows:readonly string[]):AssistantAnswer|undefined{

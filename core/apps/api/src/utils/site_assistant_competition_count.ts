@@ -1,3 +1,4 @@
+import {assistantDeadline} from './site_assistant_deadline.js';
 import {calendarDataDate,verifiedCalendarRows} from './site_assistant_calendar.js';
 import { toWcaEventId, WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import {countryName} from '@cuberoot/shared/country-name';
@@ -76,7 +77,7 @@ async function catalogCount(scope:PublicCountRequest,lang:'zh'|'en',read:(url:st
   return {answer:summary+basis+' [['+source.id+']]',sources:[source],artifacts:[]};
 }
 
-export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en', signal:AbortSignal, context:{question:string;normalizedQuestion:string},read?:(url:string)=>Promise<unknown>):Promise<AssistantAnswer> {
+export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en', signal:AbortSignal, context:{question:string;normalizedQuestion:string},read?:(url:string)=>Promise<unknown>,preferPublished=false):Promise<AssistantAnswer> {
   const {region,metric,from,before}=scope;
   const fromCatalog=async()=>{
     const count=read && await catalogCount(scope,lang,read).catch(()=>undefined);
@@ -88,6 +89,14 @@ export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en'
   if (metric==='competitions' && read && process.env.NODE_ENV!=='production' &&
       process.env.CUBEROOT_LOCAL_DB==='1' && process.env.SITE_ASSISTANT_PUBLISHED_CALENDAR==='1') {
     return await assistantStage('tool',fromCatalog,0,'analysis_query') ?? unavailable();
+  }
+  // Page totals and their breakdown must use one complete, dated catalog.
+  // Keep the imported projection for other metrics and cold or stale feeds.
+  if(metric==='competitions' && read && preferPublished){
+    const page=await assistantDeadline(fromCatalog,AbortSignal.any([signal,AbortSignal.timeout(1800)])).catch(()=>undefined);
+    signal.throwIfAborted();
+    const date=page?.sources[0]?.statistics?.dataDate;
+    if(page && date && Date.parse(date)>=Date.now()-48*3600_000)return page;
   }
   const measure={
     competitions:{column:'c.id',zh:'WCA 比赛场数',en:'WCA competitions',unit:'场'},
