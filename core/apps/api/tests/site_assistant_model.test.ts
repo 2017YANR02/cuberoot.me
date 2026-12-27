@@ -314,3 +314,20 @@ it.each(['{"answer":"可用。","tool":"pages"}','{"answer":"未完。"', '{"ans
     ...options,allowTools:false,finalOnly:true,isolated:'calculation',allowGeneralText:true,
   })).rejects.toThrow();
 });
+
+it('rechecks explicit zero reasoning once, only for unexposed final inferences',async()=>{
+  const output=(answer:string,reasoning_tokens:number)=>Response.json({
+    id:'r',created:1,model:config.model,
+    choices:[{index:0,finish_reason:'stop',message:{role:'assistant',content:JSON.stringify({answerKind:'general',answer,sourceIds:[]})}}],
+    usage:{prompt_tokens:10,completion_tokens:20,total_tokens:30,completion_tokens_details:{reasoning_tokens}},
+  });
+  for(const [thinking,finalOnly,reported,expected] of [
+    [true,true,0,2],[true,true,8,1],[false,true,0,1],[true,false,0,1],
+  ] as const){
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(output('first',reported)).mockImplementation(async()=>output('reviewed',0));
+    const model=createAssistantModel(config,fetcher,AbortSignal.timeout(4000),'');
+    const reply=await model.complete({...options,thinking,finalOnly});
+    expect(fetcher).toHaveBeenCalledTimes(expected);
+    expect(reply.answer).toBe(expected===2?'reviewed':'first');
+  }
+});

@@ -1,5 +1,5 @@
 import { previousCatalogScope } from './site_assistant_competition_scope.js';
-import { calculationHistory } from './site_assistant_recovery.js';
+import { calculationHistory, recoverAttemptEdits } from './site_assistant_recovery.js';
 import { assistantTrace } from './site_assistant_trace.js';
 import { assistantProviderAllowed } from './site_assistant_region.js';
 import { assistantOpenAIRegionAllowed } from '@cuberoot/shared/site-assistant-openai';
@@ -59,7 +59,9 @@ export function createAssistantQueueWorker(deps:{
         const {completed:historyRows,question:effective}=calculationHistory(rows,{...input,question,images:savedImages,references});
         let history=boundAssistantHistory(historyRows.length ? historyRows.flatMap(row=>[
           {role:'user' as const,images:[row.payload,...row.updates].flatMap(value=>value.images ?? []),content:[row.payload,...row.updates].map(value=>value.question+(value.references?.length?'\nUser-provided quotes (unverified): '+JSON.stringify(value.references):'')).join('\n[Later user update]\n')},
-          {role:'assistant' as const,content:row.answer?assistantAnswerHistory(row.answer,'https://cuberoot.me'):''},
+          {role:'assistant' as const,content:row.answer?.resourceTask
+            ? '[Account data was displayed only in the signed-in browser. No values are available in conversation history.]'
+            : row.answer?assistantAnswerHistory(row.answer,'https://cuberoot.me'):''},
         ]) : input.history);
         let imageBudget=3-savedImages.length;
         history=[...history].reverse().map(message=>{
@@ -68,6 +70,13 @@ export function createAssistantQueueWorker(deps:{
           return {role:message.role,content:message.content+'\n[Earlier images omitted; request them again if needed.]'};
         }).reverse();
         const parentId=historyRows.at(-1)?.request_id;
+        // Failed/cancelled turns cannot replace the last completed task. A
+        // completed unrelated question explicitly clears the subject. Legacy
+        // records without a task can still use the bounded text fallback.
+        const lastCompleted=rows.slice().reverse().find(row=>row.state==='completed');
+        const resourceTask=lastCompleted
+          ? lastCompleted.answer?.inspectPage ? lastCompleted.answer.resourceTask : null
+          : undefined;
         const last=rows.at(-1), earlier=rows.at(-2);
         const previousCompetition=last?.state==='completed' && !last.updates.length && inputs.length===1 &&
           !references.length && !savedImages.length && !last.payload.references?.length && !last.payload.images?.length
@@ -88,13 +97,14 @@ export function createAssistantQueueWorker(deps:{
         const signal=AbortSignal.any([lifetime.signal,step.signal,AbortSignal.timeout(assistantTimeoutMs(input.thinking)-2000)]);
         // The claim has been authorized. Context and owned image reads are independent.
         const attachment = deps.attachment ?? readAssistantAttachment;
-        const [priorContext,images,resolvedHistory] = await trace.measure('restore',()=>Promise.all([
+        const [storedContext,images,resolvedHistory] = await trace.measure('restore',()=>Promise.all([
           parentId ? restoreAssistantContext(query,claim.uid,claim.conversationId,parentId).catch(()=>undefined) : undefined,
           resolveAssistantImages(claim.uid,savedImages,attachment),
           Promise.all(history.map(async message=>message.images
             ? {...message, images:await resolveAssistantImages(claim.uid,message.images,attachment)} : message)),
         ]));
         signal.throwIfAborted();
+        const priorContext=inputs.length===1?recoverAttemptEdits(rows,input,storedContext):storedContext;
         if(!(await trace.measure('quota',()=>deps.reserve())).allowed)throw new AssistantFailure('daily_limit');
         const monitor=await deps.monitor?.({trace,uid:claim.uid,startedAt:started,poolStartMs:claim.poolStartMs,receivedAt,claimedAt:new Date(claim.message.updated_at).getTime(),question,lang:input.lang,model:config?.model ?? 'wca-results',streaming:true,imageCount:images.length,historyCount:history.length,conversationId:claim.conversationId,parentId:parentId ?? undefined,thinking:input.thinking});
         if(monitor)await deps.store.update(claim,{requestId:monitor.id});
@@ -154,7 +164,7 @@ export function createAssistantQueueWorker(deps:{
               recordAssistantRoute({level:'L1',intent:'results',basis:'handler'});
               return runRecentChampionQuery(championWindow,input.lang,signal,emit);
             }
-            return deps.answer(effective,input.lang,config,signal,undefined,resolvedHistory,wcaId,emit,input.timeZone,images,input.thinking,{ viewerUserId: claim.uid, startedAtMs, previousCompetition },priorContext,references);
+            return deps.answer(effective,input.lang,config,signal,undefined,resolvedHistory,wcaId,emit,input.timeZone,images,input.thinking,{ viewerUserId: claim.uid, startedAtMs, previousCompetition, resourceTask },priorContext,references);
           },Math.max(0,...progress.map(p=>p.id))));
           monitor?.ready?.();
           const answer:AssistantAnswer=await (monitor?monitor.run(run):run());
@@ -186,7 +196,9 @@ export function createAssistantQueueWorker(deps:{
       }
     } finally {done=true;clearTimeout(poll);controllers.delete(lifetime);}
   }
-  const kick=async()=>{
+  let recheck:ReturnType<typeof setTimeout>|undefined;
+  const kick=async(fromEnqueue=false)=>{
+    let acquired=false;
     if(closed)return;
     // A second wakeup can claim a different conversation while the first
     // scanner waits on PostgreSQL. SKIP LOCKED and the lease fence stay authoritative.
@@ -200,21 +212,34 @@ export function createAssistantQueueWorker(deps:{
         while(!closed) {
           const claim=await deps.store.claim();if(!claim)break;
           if(closed){await deps.store.abandon(claim);break;}
+          acquired=true;
           const task=execute(claim);tasks.add(task);
           void task.finally(()=>{tasks.delete(task);if(!closed)void kick().catch(()=>{});});
         }
       } while(rescan && !closed);
-    } finally {scans--;}
+    } finally {
+      scans--;
+      // A committed inbox row may be temporarily locked by a reader. A
+      // single shared follow-up scan covers SKIP LOCKED and failed claims.
+      // Periodic scans and the retry itself must never schedule more work.
+      if(fromEnqueue && !acquired && !closed && !recheck){
+        recheck=setTimeout(()=>{
+          recheck=undefined;
+          void kick().catch(()=>{});
+        },120);
+        recheck.unref();
+      }
+    }
   };
   return {
-    kick:()=>kick().catch(()=>{}),
+    kick:()=>kick(true).catch(()=>{}),
     start() {
       // Cold rule questions join this read. A failed warmup is retried on demand.
       void deps.warmPublicRules?.().catch(()=>{});
       const timer=setInterval(()=>void kick().catch(()=>{}),2000);timer.unref();
       const retention=setInterval(()=>void deps.store.prune().catch(()=>{}),3600_000);retention.unref();
       void kick().catch(()=>{});
-      return async()=>{closed=true;clearInterval(timer);clearInterval(retention);for(const c of controllers)c.abort('shutdown');await Promise.allSettled(tasks);};
+      return async()=>{closed=true;clearTimeout(recheck);clearInterval(timer);clearInterval(retention);for(const c of controllers)c.abort('shutdown');await Promise.allSettled(tasks);};
     },
     async idle(){await Promise.allSettled(tasks);},
   };
