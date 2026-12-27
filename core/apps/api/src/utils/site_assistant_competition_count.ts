@@ -93,7 +93,10 @@ export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en'
   // Page totals and their breakdown must use one complete, dated catalog.
   // Keep the imported projection for other metrics and cold or stale feeds.
   if(metric==='competitions' && read && preferPublished){
-    const page=await assistantDeadline(fromCatalog,AbortSignal.any([signal,AbortSignal.timeout(1800)])).catch(()=>undefined);
+    // The shared reader already bounds a cold refresh (4.1 s). A shorter
+    // deadline here made the first answer use a different import from
+    // subsequent filter edits while the very same refresh was in flight.
+    const page=await assistantDeadline(fromCatalog,signal);
     signal.throwIfAborted();
     const date=page?.sources[0]?.statistics?.dataDate;
     if(page && date && Date.parse(date)>=Date.now()-48*3600_000)return page;

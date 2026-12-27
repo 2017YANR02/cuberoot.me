@@ -35,12 +35,16 @@ it('uses ordered official finals, preserves ties and rejects ambiguous rounds',a
   expect(answer?.artifacts?.[0]).toMatchObject({rows:[['1','Test One','10.40','12.22'],['1','Test Two','10.40','12.22']]});
   expect(await importedWinner('TestOpen2026','333','测试赛','zh',async()=>[first,{...second,round_type_id:'c'}])).toBeUndefined();
 });
-it('uses the same verified, dated page catalog for counts, country totals and events',async()=>{
+it.each([0,2000])('uses the verified catalog on warm and cold reads (%i ms)',async(delay)=>{
   const row={id:'TestOpen2026',name:'Test Open 2026',country:'CA',start_date:'2026-03-12',end_date:'2026-03-12',events:['333']};
   const bundle={past:[row],upcoming:[row,{...row,id:'OtherOpen2026'}],names:{Test:'测试'},countries:[{iso2:'CA',continent_id:'_North America'}]};
   validateCalendar(bundle,new Date().toISOString().slice(0,10));
   const question='2026 年北美洲有多少场 WCA 比赛？';
-  const answer=await publicCountAnswer(publicCountRequest(question,[])!,'zh',AbortSignal.timeout(3000),
-    {question,normalizedQuestion:question},async url=>url===feeds.countries?bundle.countries:url===feeds.past?bundle.past:bundle.upcoming,true);
+  const ready=new Promise<void>(resolve=>setTimeout(resolve,delay));
+  const answer=await publicCountAnswer(publicCountRequest(question,[])!,'zh',AbortSignal.timeout(4500),
+    {question,normalizedQuestion:question},async url=>{
+      await ready;
+      return url===feeds.countries?bundle.countries:url===feeds.past?bundle.past:bundle.upcoming;
+    },true);
   expect(answer.sources[0].statistics?.competitionCount).toMatchObject({total:2,byEvent:{333:2}});
 });
