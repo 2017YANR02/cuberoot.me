@@ -43,6 +43,12 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
 });
 afterEach(async()=>{await act(async()=>{roots.forEach(root=>root.unmount());});roots.length=0;document.body.innerHTML='';});
+async function change(input:HTMLInputElement|HTMLSelectElement,value:string){
+  await act(async()=>{
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input),'value')!.set!.call(input,value);
+    input.dispatchEvent(new Event(input instanceof HTMLSelectElement?'change':'input',{bubbles:true}));
+  });
+}
 async function render(answer:AssistantAnswer,overrides:Partial<ComponentProps<typeof SiteAssistantDialog>>={}) {
   changeAppLanguage('zh');
   (globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
@@ -206,8 +212,6 @@ describe('assistant general conversation controls',()=>{
     const props=await render(result,{turns:[]});
     expect(document.querySelectorAll('.site-assistant-featured button')).toHaveLength(4);
     const details=document.querySelector('details.site-assistant-more-examples')!;
-    expect(details.hasAttribute('open')).toBe(true);
-    await act(async()=>details.querySelector('summary')!.click());
     expect(details.hasAttribute('open')).toBe(false);
     await act(async()=>details.querySelector('summary')!.click());
     expect(details.hasAttribute('open')).toBe(true);
@@ -480,7 +484,7 @@ describe('assistant image interactions',()=>{
     expect(props.onImagesChange).toHaveBeenCalledWith([]);
     await chooseAnswerAction('重试');
     expect(props.onAsk).toHaveBeenCalledWith('',true,[image]);
-    await act(async()=>{document.querySelector<HTMLButtonElement>('button[title="编辑问题"]')!.click();});
+    await act(async()=>{document.querySelector<HTMLButtonElement>('button[aria-label="编辑问题"]')!.click();});
     expect(document.querySelector('.site-assistant-edit img')).not.toBeNull();
     await act(async()=>{document.querySelector<HTMLButtonElement>('.site-assistant-edit button[type="submit"]')!.click();});
     expect(props.onAsk).toHaveBeenLastCalledWith('',true,[image]);
@@ -506,7 +510,7 @@ describe('assistant image interactions',()=>{
     const input=document.querySelector<HTMLInputElement>('input[type="file"]')!;
     Object.defineProperty(input,'files',{value:[new File(['test'],'test.png',{type:'image/png'})]});
     await act(async()=>{input.dispatchEvent(new Event('change',{bubbles:true}));});
-    await act(async()=>{document.querySelector<HTMLButtonElement>('button[title="新对话"]')!.click();});
+    await act(async()=>{document.querySelector<HTMLButtonElement>('button[aria-label="新对话"]')!.click();});
     await act(async()=>{finish(image);});
     expect(props.onImagesChange).not.toHaveBeenCalled();
     expect(props.onNew).toHaveBeenCalledTimes(1);
@@ -514,6 +518,31 @@ describe('assistant image interactions',()=>{
 });
 
 describe('assistant linked table presentation',()=>{
+  it('displays the full numeric distribution and a separate one-row summary without table controls',async()=>{
+    await render({answer:'',sources:[],artifacts:[
+      {kind:'table',title:'见过的魔友',columns:['同场次数','人数'],rows:[['4','2'],['3','31'],['2','71'],['1','651']]},
+      {kind:'table',title:'同场记录和连续个人纪录',columns:['参赛场数','见过的魔友','当前连续 PR','最长连续 PR'],rows:[['5','755','5','5']]},
+    ]});
+    const table=document.querySelector('.site-assistant-table[data-balanced]')!;
+    expect([...table.querySelectorAll('th.assistant-number')].map(el=>el.textContent)).toEqual(['同场次数','人数']);
+    const summary=document.querySelector('.assistant-stat-summary dl')!;
+    expect([...summary.children].map(item=>[item.querySelector('dt')?.textContent,item.querySelector('dd')?.textContent]))
+      .toEqual([['参赛场数','5'],['见过的魔友','755'],['当前连续 PR','5'],['最长连续 PR','5']]);
+    expect(table.closest('section')?.querySelector('button,input')).toBeNull();
+    expect([...table.querySelectorAll('tbody tr')].map(row=>[...row.querySelectorAll('td')].map(cell=>cell.textContent)))
+      .toEqual([['4','2'],['3','31'],['2','71'],['1','651']]);
+    expect(document.querySelectorAll('.assistant-stat-summary')).toHaveLength(1);
+  });
+  it('keeps linked numbers and dates in their original cells and balances numeric Markdown',async()=>{
+    await render({answer:'| 同场次数 | 人数 |\n| --- | --- |\n| 4 | 2 |\n| 3 | 31 |',sources:[],artifacts:[
+      {kind:'table',title:'选手',columns:['编号','成绩'],rows:[['12','8.00']],cellLinks:[['/wca/persons/2023GENG02',null]]},
+      {kind:'table',title:'统计',columns:['年份','人数'],rows:[['2026','31']],columnKinds:['date','text']},
+    ]});
+    expect(document.querySelectorAll('.site-assistant-prose .site-assistant-table[data-balanced] tbody tr')).toHaveLength(2);
+    expect(document.querySelector('.site-assistant-table td a')?.getAttribute('href')).toContain('2023GENG02');
+    expect(document.querySelector('.site-assistant-date')?.textContent).toBe('2026');
+    expect(document.querySelector('.assistant-stat-summary')).toBeNull();
+  });
   it('renders Markdown result tables and leaves missing scores empty',async()=>{
     await render({answer:'个人最好成绩：\n\n| 项目 | 单次 | 平均 |\n| --- | --- | --- |\n| 三阶 | 7.50 | 8.03 |\n| 单手 | 15.82 |',sources:[]});
     const table=document.querySelector('.site-assistant-prose .site-assistant-table table')!;
@@ -727,6 +756,10 @@ it('keeps feedback in one menu and does not apply failed saves',async()=>{
   expect(document.body.textContent).toContain('反馈未保存');
   await open(); await bad();
   expect(props.onFeedback).toHaveBeenCalledWith(id,'other');
+  const reasons=document.querySelector('[aria-label="补充反馈"]')!;
+  await act(async()=>Array.from(reasons.querySelectorAll('button')).find(b=>b.textContent==='来源有误')!.click());
+  expect(props.onFeedback).toHaveBeenLastCalledWith(id,'bad_source');
+  expect(document.querySelector('[aria-label="补充反馈"]')).toBeNull();
 });
 
 it('opens a single-message share preview without publishing it and offers branching',async()=>{
@@ -1313,4 +1346,63 @@ it('keeps the comparison but lists the five attempts only once, and respects a r
   ]});
   expect(document.querySelectorAll('.assistant-ao5')).toHaveLength(1);
   expect(document.querySelector('.site-assistant-prose')?.textContent).toBe('平均不变。Ao5 = 7.60 秒。');
+});
+
+describe('local answer tools',()=>{
+  it('appends a quick task to the active draft without sending or replacing it',async()=>{
+    const {onAsk,onDraftChange}=await render(result,{workspaceOwner:'test',draft:'保留草稿'});
+    const trigger=document.querySelector<HTMLButtonElement>('.site-assistant-attachments button')!;
+    await act(async()=>trigger.click());
+    const task=Array.from(document.querySelectorAll<HTMLButtonElement>('.site-assistant-attachment-menu button')).find(b=>b.textContent==='学习进度');
+    expect(task).toBeTruthy();
+    await act(async()=>task!.click());
+    expect(onDraftChange).toHaveBeenCalledWith('保留草稿\n查看我的课程学习进度。');
+    expect(onAsk).not.toHaveBeenCalled();
+  });
+  it('keeps private task shortcuts out of guest menus',async()=>{
+    await render(result,{workspaceOwner:'guest'});
+    await act(async()=>document.querySelector<HTMLButtonElement>('.site-assistant-attachments button')!.click());
+    const menu=document.querySelector('.site-assistant-attachment-menu');
+    expect(menu?.textContent).toContain('照片');
+    expect(menu?.textContent).not.toMatch(/本机训练|学习进度|今日复习/);
+  });
+  it('distinguishes short completions from missing timestamps, without fabricating zero seconds',async()=>{
+    const result={answer:'完成',sources:[]};
+    const turn={question:'测试',createdAt:1000,endState:'complete' as const,result};
+    await render(result,{turns:[{...turn,finishedAt:1032},{...turn,finishedAt:2234},turn,
+      {...turn,progress:[{id:1,phase:'model',activity:'plan',state:'complete',elapsedMs:10}]}]});
+    expect(Array.from(document.querySelectorAll('.site-assistant-progress-heading'),el=>el.textContent))
+      .toEqual(['用时 <0.1秒','用时 1.2秒','处理过程']);
+  });
+
+  it('lets the reader simulate a new Ao5 without mutating the original answer or submitting',async()=>{
+    const answer={answer:'Ao5 = 12.00 秒',sources:[],averages:[{trimmed:true,inputs:['10','11','12','13','14']}]};
+    const {onAsk}=await render(answer);
+    const trial=document.querySelector<HTMLDetailsElement>('.ax-trial')!;
+    expect(trial).toBeTruthy();
+    await act(async()=>{trial.open=true;trial.dispatchEvent(new Event('toggle'));});
+    await change(trial.querySelectorAll('input')[2],'16');
+    expect(trial.querySelector('.ax-delta')?.textContent).toContain('12.00 → 12.67 +0.67 秒');
+    await change(trial.querySelectorAll('select')[0],'+2');
+    expect(trial.textContent).toContain('13.00');
+    await change(trial.querySelectorAll('select')[0],'DNS');
+    await change(trial.querySelectorAll('select')[1],'DNF');
+    expect(trial.querySelector('input')!.disabled).toBe(true);
+    expect(trial.querySelector('.ax-delta')?.textContent?.trim()).toBe('12.00 → DNF');
+    await act(async()=>trial.querySelector('button')!.click());
+    expect(trial.querySelectorAll('input')[2].value).toBe('12');
+    expect(trial.textContent).toContain('12.00');
+    expect(answer.averages[0].inputs).toEqual(['10','11','12','13','14']);
+    expect(onAsk).not.toHaveBeenCalled();
+  });
+  it('shows all competition links in order without row selection or search',async()=>{
+    const {onAsk}=await render(result);
+    const table=document.querySelector('.site-assistant-table')!;
+    expect(table.closest('section')?.querySelector('button[aria-expanded],input')).toBeNull();
+    const rows=table.querySelectorAll('tbody tr');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].querySelector('a')?.getAttribute('href')).toContain('/wca/comp/WC2025');
+    expect(rows[1].querySelector('a')?.getAttribute('href')).toContain('/wca/comp/Taipei2026');
+    expect(onAsk).not.toHaveBeenCalled();
+  });
 });

@@ -31,6 +31,7 @@ export default function AssistantAnswerActions({ saved,onSave,linkedSources, tur
   onFeedback: (id: string, value: AssistantFeedback | null) => void; preview: ReactNode;
 }) {
   const { copied, copy } = useCopy();
+  const [explain,setExplain]=useState(false);
   const [feedback, setFeedback] = useState(turn.feedback ?? null);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState('');
@@ -133,6 +134,7 @@ export default function AssistantAnswerActions({ saved,onSave,linkedSources, tur
       <Action label={tr(copied ? { zh: '已复制', en: 'Copied' } : { zh: '复制', en: 'Copy' })} onClick={() => copy(assistantNotice[lang] + '\n\n' + exportText())}>{copied ? <CopySuccessIcon size={18} /> : <Copy size={18}/>}</Action>
       {onQuote && <Action label={tr({zh:'引用回答',en:'Quote answer'})} onClick={onQuote}><Quote size={18}/></Action>}
       <Action label={tr(speaking ? { zh: '停止朗读', en: 'Stop reading' } : { zh: '朗读', en: 'Read aloud' })} onClick={() => void read()} pressed={speaking}>{speaking ? <Square size={16} fill="currentColor"/> : <Volume2 size={19}/>}</Action>
+      {onSave&&!speaking&&<Action pressed={saved} label={saved?tr({zh:'取消收藏回答',en:'Remove bookmark'}):tr({zh:'收藏回答',en:'Bookmark answer'})} onClick={onSave}><Bookmark size={18} fill={saved?'currentColor':'none'}/></Action>}
       {speaking && <>
         <CompactSelect side="top" unstyledTrigger triggerClassName="site-assistant-action" popupClassName="assistant-action-menu" className="assistant-toolbar-menu" ariaLabel={tr({ zh: '选择音色', en: 'Choose voice' })} label={<SlidersHorizontal size={17}/>} onOpenChange={open => { if (open) refreshVoices(); }} value={voiceOptions?.voices.some(item => item.id === speechPreferences.voice) ? speechPreferences.voice : ''} items={voiceError ? [{ value: '__retry', label: tr({ zh: '加载失败，重试', en: 'Loading failed. Retry' }) }] : voiceOptions ? [
           { value: '', label: tr({ zh: '默认音色', en: 'Default voice' }) },
@@ -149,7 +151,7 @@ export default function AssistantAnswerActions({ saved,onSave,linkedSources, tur
             { value: 'helpful', disabled: pending, label: menuLabel(<ThumbsUp size={18}/>, tr({ zh: '回复优秀', en: 'Good response' })) },
             { value: 'other', disabled: pending, label: menuLabel(<ThumbsDown size={18}/>, tr({ zh: '回复不佳', en: 'Bad response' })) },
           ] : []),
-          ...(onSave ? [{value:'save',label:menuLabel(<Bookmark size={18} fill={saved?'currentColor':'none'}/>,
+          ...(onSave && speaking ? [{value:'save',label:menuLabel(<Bookmark size={18} fill={saved?'currentColor':'none'}/>,
             saved ? tr({zh:'取消收藏回答',en:'Remove bookmark'}) : tr({zh:'收藏回答',en:'Bookmark answer'}))}] : []),
           ...(onBranch ? [{ value: 'branch', label: menuLabel(<GitBranch size={18}/>, tr({ zh: '创建对话分支', en: 'Branch in new chat' })) }] : []),
           { value: 'pdf', disabled: pdfBusy, label: menuLabel(<FileText size={18}/>, tr({ zh: '转换为 PDF', en: 'Export as PDF' })) },
@@ -162,11 +164,18 @@ export default function AssistantAnswerActions({ saved,onSave,linkedSources, tur
             case 'save': onSave?.(); break;
             case 'branch': stop(); onBranch?.(); break;
             case 'pdf': void pdf(); break;
-            case 'helpful': case 'other': void saveFeedback(value); break;
+            case 'helpful': setExplain(false); void saveFeedback(value); break;
+            case 'other': setExplain(!feedback||feedback==='helpful'); void saveFeedback(feedback&&feedback!=='helpful'?feedback:'other'); break;
           }
         }}
       />
     </div>
+    {explain&&feedback==='other'&&<div className="ax-context" role="group" aria-label={tr({zh:'补充反馈',en:'Add feedback'})}>
+      {([['incorrect',tr({zh:'内容有误',en:'Incorrect'})],['irrelevant',tr({zh:'答非所问',en:'Off topic'})],
+        ['bad_source',tr({zh:'来源有误',en:'Bad source'})],['bad_link',tr({zh:'链接失效',en:'Broken link'})]] as const).map(([value,label])=>
+          <button key={value} type="button" disabled={pending} onClick={()=>void saveFeedback(value)}>{label}</button>)}
+      <button type="button" onClick={()=>setExplain(false)}>{tr({zh:'完成',en:'Done'})}</button>
+    </div>}
     {speaking && !speechLoading && <div className="site-assistant-note" role="status">{tr({ zh: '正在朗读 AI 生成的回答，语音由系统合成。', en: 'Reading an AI-generated answer with a synthetic voice.' })}</div>}
     {speechLoading && <div className="site-assistant-progress-heading" role="status">{tr({ zh: '正在生成语音…', en: 'Generating audio…' })}</div>}
     {speechFallback && <button type="button" className="site-assistant-action" onClick={readBrowser}>{tr({ zh: '使用浏览器朗读', en: 'Use browser read aloud' })}</button>}

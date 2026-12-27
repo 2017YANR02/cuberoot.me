@@ -1,4 +1,4 @@
-import { repeatsProfileTable } from './assistant-reply-layout';
+import { isNumericColumn, repeatsProfileTable } from './assistant-reply-layout';
 import { hideMarkdownPersonIds, linkAssistantTable } from '@cuberoot/shared/site-assistant-competition-table';
 import { isAssistantSourceHref, type AssistantAnswer, type AssistantTable } from '@cuberoot/shared/site-assistant';
 
@@ -89,13 +89,15 @@ export function markdownResultsTable(node:TableNode | undefined, result:Assistan
     }
   }
   const columns=rows.shift();
-  cellLinks.shift();
+  const headerLinks=cellLinks.shift();
   if (!columns?.length || !rows.length) return;
   if (!cellLinks.some(row=>row.some(Boolean)) && repeatsProfileTable(columns,rows,result.artifacts)) return null;
   const columnKinds=columns.map((col,j)=> /^(?:国家或地区|国家|代表国家或地区|Country(?: or region)?|Representing)$/i.test(col) &&
     rows.every(row=>!row[j] || /^[A-Z]{2}$/.test(row[j])) ? 'country' as const : /^(?:日期|Date)$/i.test(col) ? 'date' as const : 'text' as const);
   const table=linkAssistantTable({kind:'table', title:'', columns, rows, columnKinds, cellLinks},result.sources);
-  return table.cellLinks?.flat().some(h=>h?.startsWith('/wca/persons/') || h?.startsWith('/wca/comp/')) ? table : undefined;
+  if (table.cellLinks?.flat().some(h=>h?.startsWith('/wca/persons/') || h?.startsWith('/wca/comp/'))) return table;
+  // Plain numeric Markdown and structured results share the same column layout.
+  if (!headerLinks?.some(Boolean) && !cellLinks.some(row=>row.some(Boolean)) && columns.every((_,j)=>isNumericColumn(table,j))) return table;
 }
 
 // Keep Markdown structure and code intact. Only presentation nodes are changed,

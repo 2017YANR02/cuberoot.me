@@ -101,7 +101,7 @@ body:has(.deskpet-navigation .appearance-menu) .accent-color-menu{z-index:100030
 .deskpet-conversation-title svg{flex:none;}
 .deskpet-conversation-title span,.deskpet-chat-list .af-nav-link span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .deskpet-navigation .deskpet-chat-list .af-nav-link{font-weight:400;gap:8px;}
-.deskpet-chat-list .af-nav-link[aria-current='page']{font-weight:400;color:var(--foreground);background:var(--muted);}
+.deskpet-chat-list .af-nav-link[aria-current='page']{font-weight:500;color:var(--foreground);background:var(--muted);}
 .deskpet-chat-heading{display:flex;align-items:center;gap:8px;margin:0 4px 4px;font-size:1.05rem;font-weight:600;color:var(--foreground);}
 .deskpet-chat-heading strong{flex:1;}
 .deskpet-chat-action{display:inline-flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;border:0;border-radius:8px;background:transparent;color:var(--muted-foreground);cursor:pointer;}
@@ -123,7 +123,7 @@ body:has(.deskpet-navigation .appearance-menu) .accent-color-menu{z-index:100030
 .deskpet-reply-item{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere;}
 .deskpet-reply-item small,.deskpet-reply-empty{font-size:12px;color:var(--muted-foreground);}
 .deskpet-reply-empty{margin:0;padding:12px;}
-.deskpet-chat-section{margin:10px 10px 4px;font-size:.8rem;color:var(--muted-foreground);}
+.deskpet-chat-section{margin:16px 10px 6px;font-size:.8rem;color:var(--muted-foreground);}
 .deskpet-chat-complete{display:block;width:8px;height:8px;border-radius:50%;background:var(--accent);}
 .deskpet-chat-status{display:flex;align-items:center;justify-content:center;flex:0 0 18px;margin-left:auto;}
 .deskpet-outline summary{padding:8px 14px;cursor:pointer;color:var(--muted-foreground);font-size:.875rem;}
@@ -135,7 +135,7 @@ body:has(.deskpet-navigation .appearance-menu) .accent-color-menu{z-index:100030
 .deskpet-chat-row{display:flex;align-items:center;min-width:0;}
 .deskpet-chat-row-actions{display:flex;align-items:center;flex:none;}
 .deskpet-chat-row .af-nav-link{flex:1;min-width:0;}
-.deskpet-chat-row .af-nav-link>.deskpet-chat-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.deskpet-chat-row .af-nav-link>.deskpet-chat-title{flex:1;text-align:start;line-height:1.5;min-width:0;overflow:hidden;text-overflow:ellipsis;}
 @media (hover:hover) and (pointer:fine){
   .deskpet-chat-row-actions{width:0;overflow:hidden;opacity:0;pointer-events:none;}
   .deskpet-chat-row:is(:hover,:focus-within,:has([aria-expanded="true"])) .deskpet-chat-row-actions{width:auto;overflow:visible;opacity:1;pointer-events:auto;}
@@ -506,9 +506,13 @@ export default function DeskPetSearch({
     if(point)assistantConversations.select(owner,point.chat);
   },[open,owner]);
 
-  const [sidebarOpen, setSidebarOpen] = useState(() =>
+  const [desktopSidebar, setDesktopSidebar] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
   );
+  // A desktop sidebar must never make an open dialog inert when the viewport narrows.
+  const [overlay, setOverlay] = useState(false);
+  const sidebarOpen=mobile ? overlay : desktopSidebar;
+  const setSidebarOpen=mobile ? setOverlay : setDesktopSidebar;
   const [activeModal, setActiveModal] = useState<'pet' | 'feedback' | 'donate' | null>(null);
   const [scope,setScope]=useState<AssistantSearchScope>('all');
   const hold=useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -528,7 +532,7 @@ export default function DeskPetSearch({
     }
   },[chats.activeId,chats.conversations]);
   const [editingChat, setEditingChat] = useState<{ id: string; title: string } | null>(null);
-  useEffect(() => { if (mobile) setSidebarOpen(false); }, [mobile]);
+  useEffect(() => { if (!mobile) setOverlay(false); }, [mobile]);
 
   const workspaceRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -575,6 +579,8 @@ export default function DeskPetSearch({
   const returnLabel = returnTo === 'competition' ? t('返回比赛', 'Return to competition')
     : returnTo === 'replay' ? t('返回本局复盘', 'Return to this replay') : undefined;
   const chatTitle = (chat: AssistantConversation | undefined) => {
+    if(chat?.temporary&&chat.title)return t('临时对话 ','Temporary chat ')+chat.title;
+    if(chat?.temporary)return t('临时对话','Temporary chat');
     if (typeof chat?.title === 'string' && chat.title) return chat.title;
     const report = chat?.snapshot.turns[0]?.replayReport ?? (!chat?.snapshot.turns.length && chat?.snapshot.replayDraft?.report);
     if (report) {
@@ -601,10 +607,10 @@ export default function DeskPetSearch({
   }
   const bodyMatches = useMemo<Map<string, AssistantMessageHit[]>>(() => {
     if (!filtering || !sidebarOpen) return new Map();
-    return new Map(chats.conversations.map(chat => [chat.id, findAssistantMessages(chat.snapshot.turns,term,scope,chat.savedAnswers)]));
+    return new Map(chats.conversations.filter(chat=>!chat.temporary).map(chat => [chat.id, findAssistantMessages(chat.snapshot.turns,term,scope,chat.savedAnswers)]));
   }, [chats.conversations, term, scope, filtering, sidebarOpen]);
   const visibleChats = chats.conversations.filter(chat => {
-    const hasContent = chat.snapshot.turns.length || chat.snapshot.draft.trim() || chat.snapshot.images.length || chat.title;
+    const hasContent = chat.temporary || chat.snapshot.turns.length || chat.snapshot.draft.trim() || chat.snapshot.images.length || chat.title;
     return hasContent && (!filtering || scope==='all' && chatTitle(chat).toLocaleLowerCase().includes(term.toLocaleLowerCase()) || bodyMatches.get(chat.id)?.length);
   });
   const currentCharacter = characters.find(item => item.id === character);
@@ -639,6 +645,7 @@ export default function DeskPetSearch({
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open], .chat-account-menu')) return;
+      if (e.key === 'Escape' && document.querySelector('.assistant-workspace[open]')) return;
       if (e.key === 'Escape' && e.target instanceof HTMLTextAreaElement && e.target.closest('.site-assistant-choice-custom')) return;
       if (e.key === 'Escape' && e.target instanceof Element && e.target.closest('.site-assistant-dialog:has(.assistant-suggestion-anchor)')) return;
       if (e.key === 'Escape' && editingChat) {
@@ -795,15 +802,15 @@ export default function DeskPetSearch({
                       onClick={event=>{
                         if(event.detail && held.current===chat.id){held.current=null;return;}
                         selectChat(chat.id, bodyMatches.get(chat.id)?.[0]);
-                      }}><span className="af-nav-icon" aria-hidden="true">{chatIcon(chat)}</span><span className="deskpet-chat-title">{chatTitle(chat)}</span>{(chat.responding || chat.pending || chat.unreadReply) && <span className="deskpet-chat-status">{chat.responding || chat.pending
+                      }}><span className="af-nav-icon" aria-hidden="true">{chatIcon(chat)}</span><Tooltip onlyWhenOverflow content={chatTitle(chat)}>{tip=><span {...tip} className="deskpet-chat-title">{chatTitle(chat)}</span>}</Tooltip>{(chat.responding || chat.pending || chat.unreadReply) && <span className="deskpet-chat-status">{chat.responding || chat.pending
                       ? <Spinner size={16} label={chat.responding === 'writing' ? t('回答输出中', 'Writing answer') : t('思考中', 'Thinking')} />
                       : chat.unreadReply ? <span className="deskpet-chat-complete" role="img" aria-label={t('回答已完成，未读', 'Answer complete, unread')} />
                         : null}</span>}</button>
                     <div className="deskpet-chat-row-actions">
-                      <CompactSelect unstyledTrigger triggerClassName="deskpet-chat-action" popupClassName="deskpet-chat-menu"
+                      {!chat.temporary&&<CompactSelect unstyledTrigger triggerClassName="deskpet-chat-action" popupClassName="deskpet-chat-menu"
                         ariaLabel={tr({ zh: '聊天更多操作', en: 'More conversation actions' })} label={<Ellipsis size={18} aria-hidden />}
                         items={[{ value: 'pin', label: <><Pin size={16} aria-hidden />{chat.pinned ? tr({ zh: '取消置顶', en: 'Unpin conversation' }) : tr({ zh: '置顶聊天', en: 'Pin conversation' })}</> }]}
-                        onChange={() => assistantConversations.setPinned(owner, chat.id, !chat.pinned)} />
+                        onChange={() => assistantConversations.setPinned(owner, chat.id, !chat.pinned)} />}
                       <Tooltip content={tr({ zh: '重命名聊天', en: 'Rename conversation' })}>{tip => <button {...tip} type="button" className="deskpet-chat-action" aria-label={tr({ zh: '重命名聊天', en: 'Rename conversation' })} onClick={() => setEditingChat({ id: chat.id, title: chatTitle(chat) })}><SquarePen size={18} aria-hidden /></button>}</Tooltip>
                     </div>
                   </>}
