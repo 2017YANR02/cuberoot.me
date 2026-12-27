@@ -630,7 +630,7 @@ export interface AssistantQueueSnapshot {
 // This is an early filter. Each data source must still enforce authorization.
 export function requestsForeignPrivateData(question:string):boolean{
   const text=question.normalize('NFKC').trim();
-  if(text.length>320||/(?<!未|非)公开|共享给我|分享给我|如何设置|怎么保护|如何保护|翻译|改写|["“”]|publicly shared|how (do|can) I protect/i.test(text))return false;
+  if(text.length>320||/(?:^|[^未非])公开|共享给我|分享给我|如何设置|怎么保护|如何保护|翻译|改写|["“”]|publicly shared|how (do|can) I protect/i.test(text))return false;
   const other=/(?:别人|他人|其他(?:用户|账号|人|选手|学员)|另一个(?:账号|人)|用户(?:名|编号|ID)?\s*[:#]?\s*[A-Za-z0-9_-]+|队友|对手|陌生人|同学|同事|朋友|教练|室友)(?:\s*[@#]?[a-z0-9_-]{1,24})?\s*的(?:未公开|私有|私人|保密|个人|私密|未分享)?(?:计时记录|训练记录|订单|日程|聊天记录|对话记录|收货地址|邮箱|手机号|手机号码|登录密码|账号密码|私信|个人资料|课程进度|付款记录|购买记录)/i;
   if(!(/(?:查看|帮我查|查询|读取|发给我|给我看|调出|导出|显示|列出|给我|告诉我|查一下|获取|打开)/.test(text)&&other.test(text))&&
      !/\b(?:show|open|export|read|retrieve|list|give me)\b.{0,32}\b(?:another user|someone else|my teammate|my friend|user [\w-]+)'s (?:private |unshared )?(?:messages|orders|phone number|email address|training history|timer results|password|shipping address)\b/i.test(text))return false;

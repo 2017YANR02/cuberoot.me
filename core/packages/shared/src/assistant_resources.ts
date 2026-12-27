@@ -1101,7 +1101,7 @@ const ownedReads=[
     政策版本:/政策(?:的?版本号?)?|版本号|哪一?版政策/,授权状态:/授权状态|授权了?没有|同意还是拒绝|选择|点的?是(?:同意|拒绝)(?:了)?吗?|同意(?:了)?吗|(?:同意|拒绝)?状态/,授权用途:/(?:授权)?(?:是)?(?:做什么)?用途|做什么用|用来(?:做|干)(?:什么|啥)/,
   }},
   {key:'checkins',subject:/签到记录|签到|打卡记录|连签/,fields:{
-    current:/当前连续|(?<!最长)(?<!一段)(?<!最高)(?<!不)连续|连签/,longest:/连续(?:的)?最长|(?:历史)?最高(?:记|纪)录|历史最高|最长(?:一段)?的?(?:连续)?|最高连续/,total:/(?:算上|包括|包含)(?:不连续|断签|断掉)(?:的)?(?:累计)?|累计|总共|一共|共签?/,
+    current:/当前连续|连续|连签/,longest:/连续(?:的)?最长|(?:历史)?最高(?:记|纪)录|历史最高|最长(?:一段)?的?(?:连续)?|最高连续/,total:/(?:算上|包括|包含)(?:不连续|断签|断掉)(?:的)?(?:累计)?|累计|总共|一共|共签?/,
     balance:/签到积分|积分余额|积分/,
   }},
 ] as const;
@@ -1156,8 +1156,13 @@ function scopedResourceRead(question:string,prior?:ResourcePlan):ResourcePlan|un
     }
     // Match a complete property phrase first. An interrogative such as
     // “叫什么” within an owner query is not a request for a second column.
+    // Keep offsets intact for overlap checks. Only the current streak must
+    // ignore occurrences of 连续 that qualify a different check-in metric.
+    const fieldText=(name:string)=>def.key==='checkins' && name==='current'
+      ? rest.replace(/(最长|一段|最高|不)连续/g,'$1  ')
+      : rest;
     const projections=Object.entries(def.fields)
-      .map(([name,re])=>[name,re.exec(rest)] as const)
+      .map(([name,re])=>[name,re.exec(fieldText(name))] as const)
       .filter((pair):pair is readonly [string,RegExpExecArray]=>!!pair[1])
       .filter(([,m],_,all)=>!all.some(([,other])=>other!==m && other.index<=m.index &&
         other.index+other[0].length>=m.index+m[0].length && other[0].length>m[0].length));
@@ -1165,7 +1170,7 @@ function scopedResourceRead(question:string,prior?:ResourcePlan):ResourcePlan|un
     const [property,selector]=projections[0]??[];
     if(selector){
       const field=Object.entries(def.fields).find(([name])=>name===property)![1];
-      rest=rest.replace(new RegExp(field.source,'g'),'');
+      rest=fieldText(property).replace(new RegExp(field.source,'g'),'');
     }
     // A duration in a question about a limit is a hypothesis, not a
     // user-supplied filter, and cannot supply the answer. Read the bound

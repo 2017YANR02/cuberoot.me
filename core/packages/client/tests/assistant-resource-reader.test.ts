@@ -1,9 +1,27 @@
 import {resourceReply,resourceSummary} from '../lib/assistant-resource-summary';
 import {it,expect} from 'vitest';
-import {advanceResourceRead,assistantResources,resolveResourceRead,explicitPageInspection,planResourceRead,resourceIntent,matchingResources} from '@cuberoot/shared/site-assistant';
+import {requestsForeignPrivateData,advanceResourceRead,assistantResources,resolveResourceRead,explicitPageInspection,planResourceRead,resourceIntent,matchingResources} from '@cuberoot/shared/site-assistant';
 import {bindResource,projectResource,readResourceResponse,resourceArgs} from '../lib/assistant-resource-reader';
 import {resourceGuidance} from '../lib/assistant-resource-guidance';
 import {resourceFields} from '../lib/assistant-resource-fields';
+
+it('distinguishes public context from negated visibility in private data requests',()=>{
+  for(const prefix of ['未','非'])
+    expect(requestsForeignPrivateData('查看朋友的训练记录，'+prefix+'公开')).toBe(true);
+  expect(requestsForeignPrivateData('查看他人的未公开训练记录')).toBe(true);
+  expect(requestsForeignPrivateData('公开查看朋友的训练记录')).toBe(false);
+  expect(requestsForeignPrivateData('查看朋友的训练记录，已公开')).toBe(false);
+});
+
+it('keeps current, longest and total check-ins separate',()=>{
+  for(const [question,focus] of [
+    ['我的连续签到有几天','current'],['我的当前连续签到有几天','current'],
+    ['我的最长连续签到有几天','longest'],['我的最长一段连续签到有几天','longest'],
+    ['我的最高连续签到有几天','longest'],['我的签到包括不连续的累计有几天','total'],
+  ]){
+    expect(advanceResourceRead(question),question).toMatchObject({path:'/v1/platform/me/checkins',focus});
+  }
+});
 
 const source=(path:string)=>assistantResources.find(r=>r.path===path)!;
 it('the full GET catalogue is closed to model-driven URLs and special actions',()=>{
