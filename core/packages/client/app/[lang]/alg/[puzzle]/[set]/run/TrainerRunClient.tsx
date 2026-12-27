@@ -372,7 +372,12 @@ function StandardTrainer() {
   const resetOriSel = useTrainerStore(s => s.resetOriSel);
   const timing = useTrainerStore(s => s.timing);
   const setTiming = useTrainerStore(s => s.setTiming);
-  const [manualTiming, setManualTiming] = useState(() =>
+  const coachToken=trainingSearch?.get('coach');
+  const coachDose=Number(trainingSearch?.get('reps'));
+  const timedDrill=!roomParam &&
+    modeParam==='train' && Number.isSafeInteger(coachDose) && coachDose>0 && coachDose<=50 && !!caseIdsParam;
+  const coached=timedDrill && !!coachToken && /^[a-f0-9-]{36}_[012]$/.test(coachToken);
+  const [manualTiming, setManualTiming] = useState(() => timedDrill ||
     !!parseTrainingAssignmentDestination(trainingSearch?.toString() ?? ''));
   const hardwareConnectedRef = useRef(false);
   const abandonCubeRef = useRef<() => boolean>(() => false);
@@ -2179,6 +2184,9 @@ function StandardTrainer() {
               </div>
             </>}
         </SettingsPopover>
+        {coached && linkedCaseKeys?.length===1 && <span className="trainer-progress-link" role="status" data-no-timer>
+          {tr({zh:'专项',en:'Drill'})} {solves.filter(s=>s.caseKey===linkedCaseKeys[0] && s.practiceSample?.owner===owner && s.practiceSample.coach===coachToken).length}/{coachDose}
+        </span>}
         {replayOrigin && <button type="button" className="trainer-progress-link" data-no-timer
           disabled={timerState !== TimerState.NOT_RUNNING}
           onClick={() => returnToTrainingReplay(replayOrigin.id, replayOrigin.returnPath)}>
