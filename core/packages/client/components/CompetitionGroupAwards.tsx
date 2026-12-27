@@ -1,5 +1,6 @@
 'use client';
 
+import { groupAwardMedals } from '@cuberoot/shared/cubing-live';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import AppLink from '@/components/AppLink';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
@@ -44,7 +45,7 @@ export default function CompetitionGroupAwards({ rows, isZh, personal = false, s
     const target = document.getElementById(hash.slice(1));
     if (target) { target.scrollIntoView({ block: 'start' }); scrolledHash.current = hash; }
   }, [personal, rows]);
-  const medals = [1, 2, 3].map(place => rows.filter(r => r.place === place && !r.provisional).length);
+  const medals = groupAwardMedals(rows);
   if (!rows.length) return error ? <p role="status">{t('分组获奖暂时无法加载', 'Category awards are temporarily unavailable')}</p> : null;
   return <section className={`group-awards${renderTable ? ' comp-podiums' : ''}`} aria-label={t('分组获奖', 'Category awards')}>
     {!personal && <h2>{t('分组获奖', 'Category awards')}</h2>}
