@@ -2,6 +2,8 @@
 // projection. Do not infer grants from these lists. Only resourceFields is used
 // by the browser. Fields seen at runtime still need an independent data check.
 export const originalPageFields:Readonly<Record<string,string>>={
+  '/v1/timing-reviews/:person': '[].files[].captureId [].publication [].publication.reporter [].publication.screenshots',
+  '/v1/timing-reviews/mine': '[].files[].captureId [].publication [].publication.reporter [].publication.screenshots',
   '/v1/group-awards/competitions/:id': 'rows[].sourceUrl',
   '/v1/recon-captures': 'items[].contentHash items[].recordingHash',
   '/v1/recon-captures/:id': 'contentHash recordingHash',
@@ -84,6 +86,10 @@ export const originalPageFields:Readonly<Record<string,string>>={
   '/v1/wca/world-bests': 'sourceUrl',
 };
 export const runtimeFields:Readonly<Record<string,string>>={
+  '/v1/timing-reports/:person/:compId/:eventId/:round/:attempt': '[].a6cPenalty [].attempt [].compId [].date [].end [].eventId [].issues [].round [].start [].state [].value [].fps [].method [].seconds [].reporter',
+  '/v1/timing-reports/:person/attempts': '[].a6cPenalty [].attempt [].compId [].date [].end [].eventId [].issues [].round [].start [].state [].value [].fps [].method [].seconds [].reporter',
+  '/v1/timing-reports/:person': '[].a6cPenalty [].attempt [].compId [].date [].end [].eventId [].issues [].round [].start [].state [].value',
+  '/v1/timing-reviews/report/:person': '[].a6cPenalty [].attempt [].compId [].date [].end [].eventId [].issues [].round [].start [].state [].value [].fps [].method [].seconds',
   // privacy-routes returns untyped SQL rows. Checked on a nonempty admin job history.
   '/v1/platform/admin/retention-jobs': 'items[].id items[].dataClass items[].cutoffAt items[].status items[].rowsAffected items[].failureCode items[].createdAt items[].startedAt items[].finishedAt',
   '/v1/competitions/weekly/:week/attempts/:attemptId/replay': 'moves[].ms',

@@ -643,3 +643,19 @@ it('keeps complete long event slugs in explicit UWR searches',()=>{
     expect(planResourceRead(ask+id)).toEqual({path:'/v1/wca/world-bests',params:{q:id}});
   expect(planResourceRead('我想查站内 UWR 的 '+id+' 同时查询我的成绩')).toBeUndefined();
 });
+
+it('keeps public frame counts separate from personal notes, sharing and attachment routes',()=>{
+  const personal=source('/v1/timing-reviews/:person');
+  expect(personal.access).toBe('login');
+  expect(()=>bindResource(personal,{person:'mine'},false)).toThrow();
+  expect(bindResource(source('/v1/timing-reviews/mine'),{},false)).toBe('/v1/timing-reviews/mine');
+  const counts=source('/v1/timing-reports/:person/attempts');
+  expect(counts.access).toBe('public');
+  const result=projectResource(counts,[{attempt:1,seconds:0,notes:'private',files:[{id:'secret'}],
+    screenshots:{id:'private'},publication:{reporter:'private'}}]);
+  expect(result.cells.map(c=>c.value)).toEqual([1,0]);
+  for(const path of ['/v1/timing-photos/inbox','/v1/timing-reviews/shares/photos',
+    '/v1/timing-photos/media/:grant/:file/:part','/_internal/verify-walk']){
+    expect(()=>projectResource(source(path),{count:1})).toThrow();
+  }
+});
