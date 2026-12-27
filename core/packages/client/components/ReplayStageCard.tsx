@@ -30,7 +30,7 @@ async function stageCase(stage: Stage): Promise<Target | undefined> {
   }
 }
 
-export function StagePractice({stage, origin, retestKey, goal, exact, practiceRole, execution: suppliedExecution, executionHit, slot = stage.slot}: {stage:Stage; origin?:ReplayPracticeOrigin; retestKey?:string; goal?:PracticeGoal; executionHit?:F2lTransferHit; execution?:NonNullable<ReturnType<typeof readExecution>>; slot?:string; exact?:Target; practiceRole?:'recorded'|'retest'}) {
+export function StagePractice({stage, origin, retestKey, goal, actionLabel, exact, practiceRole, execution: suppliedExecution, executionHit, slot = stage.slot}: {stage:Stage; origin?:ReplayPracticeOrigin; retestKey?:string; goal?:PracticeGoal; actionLabel?:string; executionHit?:F2lTransferHit; execution?:NonNullable<ReturnType<typeof readExecution>>; slot?:string; exact?:Target; practiceRole?:'recorded'|'retest'}) {
   const t = useT();
   const [target, setTarget] = useState<Target>();
   const [retry, setRetry] = useState(0);
@@ -112,10 +112,11 @@ export function StagePractice({stage, origin, retestKey, goal, exact, practiceRo
   const query = new URLSearchParams({cases:String(target.id), mode:'train'});
   if (token) query.set('replayPractice', token+'.'+role);
   return <><AppLink className="site-assistant-action" target="_blank" rel="noopener noreferrer"
-    href={'/alg/3x3/'+target.set+'/run?'+query}>{goal ? t('练 '+target.name+' '+goalLabels[goal].zh,'Practise '+target.name+' '+goalLabels[goal].en) : retestKey ? t('重练复测公式','Repeat retest case') : t('练 '+stage.label,'Practise '+stage.label)}{!goal && ' '+target.name}</AppLink>
+    href={'/alg/3x3/'+target.set+'/run?'+query}>{actionLabel ?? (goal ? t('练 '+target.name+' '+goalLabels[goal].zh,'Practise '+target.name+' '+goalLabels[goal].en) : retestKey ? t('重练复测公式','Repeat retest case') : t('练 '+stage.label,'Practise '+stage.label))}{!goal && ' '+target.name}</AppLink>
     {executionHit && execution && <small>{executionHit.label}&ensp;{executionHit.slot}</small>}
     {token === null && <small>{t('设备存储不可用，本次练习无法关联复盘。','Device storage is unavailable. This attempt cannot be linked to the solve.')}</small>}
-    {goal && attempts>0 && <small>{t('已记 '+attempts+' 次','Logged '+attempts+' attempts')}</small>}
+    {goal && attempts>0 && <small>{t('专项已记 '+attempts+' 次','Logged '+attempts+' drill attempts')}
+      {goal==='transition' && attempts>=5 && t('，换新打乱检验衔接。','. Check the transition on fresh scrambles.')}</small>}
     {!goal && attempts > 0 && <small>{t(`本局专项已练 ${attempts} 次`,`${attempts} linked attempts`)}</small>}</>;
 }
 
@@ -129,6 +130,7 @@ export function GuidedResults({goals}:Pick<Transfer,'goals'>) {
       {g.variant==='reference'?t(' 参考解',' reference'):g.variant==='recorded'?t(' 原解',' recorded'):''}</strong>
     {' '}{t('正确','Correct')} {g.correct}/{g.attempts}&ensp;{t('手动中位数','Manual median')} {g.medianMs==null?'—':seconds(g.medianMs)+' s'}
     {g.entryMs!=null && ' '+t('至目标段','To stage entry')+' '+seconds(g.entryMs)+' s'}
+    {g.deviceEntryMs!=null && <small>{t('智能魔方起手前中位数','Smart cube median entry')} {seconds(g.deviceEntryMs)} s ({g.entryCount})</small>}
     {g.deviceExecutionMs!=null && g.longestGapMs!=null && <small>{t('智能魔方','Smart cube')}&ensp;{g.deviceCount} {t('次','attempts')}
       {' '}{t('首末转动中位数','Median turn span')} {seconds(g.deviceExecutionMs)} s {t('最长间隔中位数','Median longest gap')} {seconds(g.longestGapMs)} s</small>}
   </p>)}</div>;

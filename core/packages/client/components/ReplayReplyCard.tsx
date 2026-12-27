@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { assistantAlgorithmSelection } from '@cuberoot/shared/site-assistant-algorithms';
 import type { ReplayF2lCases } from '@cuberoot/shared/site-assistant-replay';
@@ -75,6 +75,8 @@ export default function ReplayReplyCard({report,recordedAction,retestAction,chil
   const cfop = summary.method?.toUpperCase() === 'CFOP';
   const rotation = useMemo(() => summary.reviewRotation ?? (cfop && recording ? recordingRotation(recording) : undefined), [summary.reviewRotation, cfop, recording]);
   const cardId=useId();
+  const [expanded,setExpanded]=useState(false);
+  const stageDetails=useRef<HTMLDetailsElement>(null);
   const evidence=summary.evidence;
   const training=evidence?.training;
   const retest=training?.retest;
@@ -88,7 +90,7 @@ export default function ReplayReplyCard({report,recordedAction,retestAction,chil
   const goal=summary.focus?.goal ?? 'stepMs';
   const goalName = {stepMs:t('阶段用时','Stage time'), recognitionMs:t('起手前用时','Time before execution'),
     executionMs:t('执行用时','Execution time'), turns:t('步数','Move count')}[goal];
-  const coach = evidence?.wholeSolve && wholeSolveCoaching(stages, summary.timeMs, evidence.freePairs ?? 0, copy => t(copy.zh,copy.en));
+  const coach = evidence?.wholeSolve && wholeSolveCoaching(summary, copy => t(copy.zh,copy.en));
   const pair=stage?.slot && stage.original && stage.refSolution && stage.refTurns!=null && stage.refUserTurns!=null;
   const focus=stage?.label ?? summary.method;
   const name=stage?.label==='F1' ? t('第一对','pair 1') : focus;
@@ -98,8 +100,10 @@ export default function ReplayReplyCard({report,recordedAction,retestAction,chil
     : priority && stage ? t(`回看${name}，长期练${priority.name}`,`Review ${name} Practise ${priority.name}`)
     : t(`${name ?? ''} 复盘分析`,`${name ?? ''} solve review`);
   const reviewStage = (s:Stage) => {
+    setExpanded(true);
     setPlayingStage(s.key);
     requestAnimationFrame(() => {
+      if (stageDetails.current) stageDetails.current.open=true;
       const target = document.getElementById(cardId+'-'+s.key);
       if (!target) return;
       target.tabIndex = -1;
@@ -109,22 +113,30 @@ export default function ReplayReplyCard({report,recordedAction,retestAction,chil
   };
   const rows=(label:string,times:string[],key:string)=><tr key={key}><th scope="row">{label}</th><td>{times.join(' ') || '—'}</td></tr>;
   return <section className="replay-reply" aria-label={t('复盘报告','Solve report')}>
+    {view==='analysis' && coach && stages.length ? <header className="rr-compact">
+      <div className="rr-kicker">{t('智能复盘','Solve review')} &ensp;{summary.method}</div>
+      <strong className="rr-time"><small>{t('整局','Solve')}</small> {seconds(summary.timeMs)} <small>{t('秒','s')} {summary.penalty!=='ok' && summary.penalty}</small></strong>
+    </header> : <>
     <div className="rr-kicker">{t('智能复盘','Solve review')}&ensp;{summary.method}</div>
     <header><div><h3>{title}</h3>{view==='analysis' && evidence?.selected!=null && <p>{t(`个人基线取自 ${evidence.selected} 局复盘`,`Personal baseline from ${evidence.selected} solves`)}</p>}{view==='training' && <p>{t('本局关联训练','Practice linked to this solve')}</p>}</div>
       <strong className="rr-time">{seconds(summary.timeMs)} <small>{t('秒','s')} {summary.penalty!=='ok' && summary.penalty}</small></strong></header>
+    </>}
     {hasTraining && <div className="rr-switch" role="group" aria-label={t('报告视图','Report view')}>{(['analysis','training'] as const).map(v=><button className="rr-view-choice" key={v} type="button" aria-pressed={v===view}
       onClick={()=>setView(v)}>{v==='analysis' ? t('本局分析','Solve analysis') : t('训练复测','Practice and retest')}</button>)}</div>}
     {view==='analysis' && <>
-      {coach && coach.priority && <p>{coach.priority}</p>}
+
       {coach && stages.length>0 ?
-        <ReplayTimeline report={report} coach={coach} compare={reviewStage} focusLabel={stage?.label}/> :
+        <ReplayTimeline expanded={expanded} onExpand={setExpanded} report={report} coach={coach} compare={reviewStage} focusLabel={stage?.label}/> :
         <ReplayStageOverview summary={summary} focus={stage?.label} review={evidence?.wholeSolve ? reviewStage : undefined}/>}
     </>}
+    {(!coach || !stages.length || expanded || view==='training') && <div className="rr-supplement">
     <ReplayTransferComparison summary={summary} origin={report.origin}/>
     {view==='analysis' ? <>
-      {evidence?.wholeSolve && <section className="rr-panel" data-site-surface="panel">
-        {coach && <>
-          {coach.strength && <p><strong>{t('做得好','Strength')}&ensp;</strong>{coach.strength}</p>}{coach.timing && <p>{coach.timing}</p>}</>}
+      {coach && coach.strength && <p className="rr-strength"><strong>{t('值得保留','Keep doing this')}</strong>&ensp;{coach.strength}</p>}
+      {evidence?.wholeSolve && <details ref={stageDetails} className="rr-all">
+        <MoreToggle as="summary" animate={false}>{t('逐段动作与路线','Moves and routes by stage')}</MoreToggle>
+        <section className="rr-all-content">
+        {coach && coach.timing && <p>{coach.timing}</p>}
         {summary.stm != null && summary.tps != null && <p>{summary.stm} STM {summary.tps.toFixed(2)} TPS</p>}
         {summary.stages.length === 0 && <p>{summary.notes?.join(' ') || t('没有可靠的分阶段用时。','Reliable stage timings are unavailable.')}</p>}
         {!!summary.stages.length && <details data-report-section={t('分段明细','Stage details')}><MoreToggle as="summary" animate={false}>{t('分段明细','Stage details')}</MoreToggle>
@@ -132,10 +144,11 @@ export default function ReplayReplyCard({report,recordedAction,retestAction,chil
          {!!evidence.excluded?.length && <p>{t('未计入用时比较','Excluded from timing comparisons')}&ensp;{evidence.excluded.join(', ')}</p>}
         {!!evidence.freePairs && <p>{t(`十字已带入 ${evidence.freePairs} 对 F2L，用时计入十字。`,`${evidence.freePairs} F2L pairs were solved with the cross.`)}</p>}
         {!!evidence.skipped?.length && <p>{t('跳过阶段','Skipped stages')}&ensp;{evidence.skipped.join(', ')}</p>}
-      </section>}
-      {evidence?.wholeSolve && summary.stages.filter(s => s.key).map(s => <ReplayStageCard id={cardId+'-'+s.key} key={s.key} stage={s} splitLastLayer={summary.stages.some(item => item.key === 'pll' && !!item.turns)} origin={report.origin} cfop={cfop} rotation={rotation} finding={evidence.stageFindings?.[s.label]}
+      </section>
+      {summary.stages.filter(s => s.key).map(s => <ReplayStageCard id={cardId+'-'+s.key} key={s.key} stage={s} splitLastLayer={summary.stages.some(item => item.key === 'pll' && !!item.turns)} origin={report.origin} cfop={cfop} rotation={rotation} finding={evidence.stageFindings?.[s.label]}
         playing={playingStage === s.key} toggle={() => setPlayingStage(playingStage === s.key ? undefined : s.key)}/>)}
-      <div className="rr-grid">{stage && <article className="rr-panel" data-site-surface="panel"><small>{t('本局观察','This solve')}</small>
+      </details>}
+      {(!evidence?.wholeSolve || stage || priority || evidence.historyFinding) && <div className="rr-grid">{stage && <article className="rr-panel" data-site-surface="panel"><small>{t('本局观察','This solve')}</small>
         <h4>{stage.label}&ensp;{obs?.metric ?? goalName}{obs?.slower && t('偏慢',' was slower')}</h4>
         {obs ? <><Bars rows={[[t('本局','This solve'),obs.current],[t('同类基线','Baseline'),obs.baseline]]}/><p>{obs.note}</p></>
         : <><strong>{stage[goal]!=null && (goal==='turns' ? stage.turns+' HTM' : seconds(stage[goal]!)+' '+t('秒','s'))}</strong>
@@ -144,7 +157,7 @@ export default function ReplayReplyCard({report,recordedAction,retestAction,chil
           {priority ? <><h4>{priority.name}&ensp;{priority.metric}</h4><Bars neutral rows={[[t(`近期 ${priority.recentCount} 局`,`Recent ${priority.recentCount}`),priority.recent],
             [t(`以往 ${priority.earlierCount} 局`,`Earlier ${priority.earlierCount}`),priority.earlier]]}/>
             <p>{t(`近期有 ${priority.slowerCount}/${priority.recentCount} 局超过慢速门槛。`,`${priority.slowerCount} of the last ${priority.recentCount} exceeded the slowdown threshold.`)}</p><p>{priority.instruction}</p></>
-            : <p>{evidence?.historyFinding ?? t('选择个人历史后，可判断问题是否重复出现。','Select personal history to check whether the issue recurs.')}</p>}</article></div>
+            : <p>{evidence?.historyFinding ?? t('选择个人历史后，可判断问题是否重复出现。','Select personal history to check whether the issue recurs.')}</p>}</article></div>}
       {!evidence?.wholeSolve && !!evidence?.excluded?.length && <p>{t(`下列阶段已从用时比较中排除：${evidence.excluded.join("、")}`,`Excluded from timing comparisons: ${evidence.excluded.join(", ")}`)}</p>}
       {!evidence?.wholeSolve && stage?.zbll && <ReplayStageCard stage={stage} origin={report.origin} cfop={cfop} rotation={rotation} playing={playingStage===stage.key}
         toggle={() => setPlayingStage(playingStage===stage.key ? undefined : stage.key)}/>}
@@ -174,5 +187,6 @@ export default function ReplayReplyCard({report,recordedAction,retestAction,chil
     </>}
     <details><MoreToggle as="summary" animate={false}>{t('完整分析与判断依据','Full analysis and evidence')}</MoreToggle>{children}</details>
     {report.origin && isReplayReturnPath(report.origin.returnPath) && <div className="rr-actions"><a className="site-assistant-action" href={report.origin.returnPath}>{t('回到本局继续复盘','Return to this solve')}</a></div>}
+    </div>}
   </section>;
 }

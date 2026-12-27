@@ -96,11 +96,26 @@ export function selectedReplayAnswer(replay: NonNullable<ReturnType<typeof assis
     return {answer: [...replay.notes, transfer[lang]].join('\n\n'), sources: []};
   }
   if (isWholePrompt(request) && stages.length) {
-    const longest = stages.reduce((best, row) => Number(row.total) > Number(best.total) ? row : best);
     const rows = stages.map(row => `${row.label} ${row.total} ${lang === 'zh' ? '秒' : 's'}${row.turns ? ' '+row.turns+' HTM' : ''}`);
-    const conclusion = {zh:`先回看 ${longest.label}，它是用时最长的可比阶段之一（${longest.total} 秒）。`,
-      en:`Review ${longest.label} first. It is among the longest measured stages at ${longest.total} s.`};
-    return {answer: [{zh:`整局原始用时 ${rawTime} 秒`,en:`Whole solve: ${rawTime} s`}[lang]+(penalty ? ' ('+penalty+')' : ''), ...rows, ...(replay.notes.some(note => /^(先回看|Review .+ first)/.test(note)) ? [] : [conclusion[lang]])].join('\n') + notes, sources: []};
+    // Stage duration alone does not identify a problem. Preserve the timer's ranked finding.
+    const [lead, ...rest] = replay.notes;
+    return {answer: [lead, {zh:`整局原始用时 ${rawTime} 秒`,en:`Whole solve: ${rawTime} s`}[lang]+(penalty ? ' ('+penalty+')' : ''), ...rows, ...rest].filter(Boolean).join('\n'), sources: []};
+  }
+  // Keep explicit measurement questions separate from the timer's review priority.
+  if (customQuestion && !replay.focus && stages.length) {
+    const lead=replay.notes[0] ?? '';
+    const target=/^(?:先回看 |Review )([A-Za-z0-9]+) /i.exec(lead)?.[1];
+    const question=request.trim().replace(/[?？。!！.]+$/,'');
+    if (target && stages.some(s=>s.label===target)) {
+      const why=/^(?:为什么(?:先)?(?:回)?看|why(?: review)?)\s*([A-Za-z0-9]+)$/i.exec(question);
+      if (why?.[1].toUpperCase()===target.toUpperCase() ||
+        /^(?:这局)?(?:先(?:回)?看哪(?:一)?段|哪(?:一)?段最值得回[看放]|先练什么)$|^which (?:stage|phase|split) should I (?:replay|review|rewatch) first$/i.test(question))
+        return {answer:lead,sources:[]};
+    }
+    if (/^F2L\s*起手(?:前)?和执行各差多少$|^how did F2L entry and execution compare$/i.test(question)) {
+      const split=replay.notes.find(line=>/^与近 \d+ 局相比,\s*F2L 起手前合计|^Across F2L, entry was /.test(line));
+      if (split) return {answer:split,sources:[]};
+    }
   }
   if (customQuestion && practiceNotes.length && /长期|基线|练前|练后|复测|反复|baseline|recurring|retest|before and after/i.test(request)) {
     return { answer: replay.notes.join('\n\n'), sources: [] };
