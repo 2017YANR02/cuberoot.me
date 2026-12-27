@@ -296,6 +296,17 @@ async function readInstructorResource(response: Response) {
   }
 }
 
+// Use the protected list route without transferring redemption details.
+export async function countPlatformInvites(signal:AbortSignal){
+  const response=await sessionFetch(apiUrl('/v1/platform/admin/invites?countOnly=1'),{
+    headers:authHeaders(false),signal,cache:'no-store',
+  });
+  if(response.status===401||response.status===403)throw new PlatformPermissionError(response.status);
+  const data=await handleApi<{total:number}>(response);
+  if(!Number.isSafeInteger(data.total)||data.total<0)throw Error('Missing invite count');
+  return data.total;
+}
+
 export async function loadPlatformResource(
   resource: PlatformResource,
   options: PlatformLoadOptions,

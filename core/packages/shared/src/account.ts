@@ -1,4 +1,16 @@
-import { ACCOUNT_LOCATION_REQUIREMENTS } from './data/account_location_requirements';
+import { ACCOUNT_LOCATION_REQUIREMENTS, ACCOUNT_SHARED_CITY_NAMES } from './data/account_location_requirements';
+
+export function accountCityQualifier(country: string | null, region: string | null, city: string) {
+  if (country !== 'CN') return undefined;
+  const key = city.toLowerCase();
+  if (!Object.hasOwn(ACCOUNT_SHARED_CITY_NAMES, key)) return undefined;
+  const choices = ACCOUNT_SHARED_CITY_NAMES[key]!;
+  const code = region?.replace(/^CN-/, '') ?? '';
+  const match = Object.hasOwn(choices, code) ? choices[code] : undefined;
+  if (!match) return null;
+  const [province, provinceZh, cityZh] = match;
+  return { province, provinceZh, cityZh };
+}
 
 export const ACCOUNT_PROVIDER_LABELS: Record<string, { zh: string; en: string }> = {
   email: { zh: '邮箱', en: 'Email' },

@@ -18,7 +18,7 @@ import { courseCatalogDetails } from '@/lib/platform-course-catalog';
 import type { PlatformActionId, PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
 import { instructorApplicationStatus, instructorRevocation, localDetailHref } from './PlatformRouteHelpers';
 import { PlatformCourseCover, PlatformCourseLabels } from './PlatformCourseCatalog';
-import { commerceDateTime, commerceMoney, commerceRecord, commerceText } from '@/lib/platform-commerce-format';
+import { orderDisplayLabels, orderDisplayState, commerceDateTime, commerceMoney, commerceRecord, commerceText } from '@/lib/platform-commerce-format';
 
 function EventCard({ event }: { event: CatalogEvent }) {
   const t = useT();
@@ -198,13 +198,7 @@ export function PlatformEntityList({
       </article>;
     })}
   </div>;
-  const orderStatuses: Record<string, string> = {
-    purchased: t('课程已购买', 'Course purchased'),
-    review: t('付款核对中', 'Payment under review'),
-    pending_payment: t('待付款', 'Awaiting payment'), paid: t('已付款', 'Paid'),
-    partially_fulfilled: t('部分完成', 'Partially fulfilled'), fulfilled: t('已完成', 'Completed'),
-    cancelled: t('已取消', 'Cancelled'), expired: t('已过期', 'Expired'), refunded: t('已退款', 'Refunded'),
-  };
+  const orderStatuses = orderDisplayLabels(t);
   const instructorCourses = definition.id === 'instructor-courses';
   const instructors = definition.id === 'admin-teachers';
   const renderActions = (item: PlatformEntity) => quickActions.length && !(instructors && item.status !== 'active' && item.status !== 'suspended') ? (
@@ -266,9 +260,7 @@ export function PlatformEntityList({
         const href = detailBaseHref ? `${detailBaseHref}/${encodeURIComponent(item.id)}`
           : !instructorCourses && item.href?.startsWith('/') ? item.href : localDetailHref(definition, item);
         const courseTitle = definition.id === 'orders' ? commerceText(item.data ?? {}, 'courseTitle', t) : '';
-        const orderState = item.data?.paymentReviewRequired === true ? 'review'
-          : item.data?.courseAlreadyPurchased === true ? 'purchased'
-          : courseTitle && item.status === 'pending_payment' && Date.parse(String(item.data?.paymentExpiresAt)) <= orderTime ? 'expired' : item.status;
+        const orderState = orderDisplayState(item, courseTitle, orderTime);
         const title = orderContent ? courseTitle || String(item.data?.orderNumber ?? item.title) : item.title;
         const amount = Number(item.data?.totalAmountMinor);
         const currency = typeof item.data?.currency === 'string' ? item.data.currency : '';

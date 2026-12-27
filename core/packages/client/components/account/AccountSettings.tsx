@@ -60,7 +60,7 @@ import { displayCuberName } from '@/lib/cuber-name-display';
 import { loadFlagData, personFlagIso2 } from '@/lib/country-flags';
 import { countryName } from '@/lib/country-name';
 import { localizeCity } from '@/lib/city-localize';
-import { ACCOUNT_LOCATION_CHANGED, fetchAccountRegions, type AccountRegion } from '@/lib/account-locations';
+import { ACCOUNT_LOCATION_CHANGED, fetchAccountRegions, profileRegionLabel, profileCityLabel, type AccountRegion } from '@/lib/account-locations';
 import { prepareImageUpload, uploadImageBlob } from '@/lib/image-upload';
 import { toLocalIsoDate } from '@/lib/iso-date';
 import { applySession, hasAdminAccess, safeNext, takePostLoginRedirect, takeWcaLinkPrompt, useAuthUser, authActions, getAuthUser, getSessionToken, ensureFreshToken, isAuthStorageEvent } from '@/lib/auth-store';
@@ -555,14 +555,10 @@ function BasicProfileEditor() {
     { value: 'female', label: t('女', 'Female') },
   ];
   const selectedRegion = regions.find((region) => region.code === draft.regionCode);
-  const regionLabel = (region: AccountRegion) => t(region.nameZh ?? localizeCity(region.name, true, draft.countryIso2), region.name);
+  const regionLabel = (region: AccountRegion) => profileRegionLabel(region,draft.countryIso2,t);
   const menuRegion = regions.find((region) => region.code === locationMenuRegion);
-  const cityLabel = (city: string) => {
-    const label = t(selectedRegion?.cityNamesZh?.[city] ?? selectedRegion?.legacyCityNamesZh?.[city] ?? localizeCity(city, true, draft.countryIso2), localizeCity(city, false, draft.countryIso2));
-    return !locationsLoading && !locationsError && selectedRegion && !selectedRegion.cities.includes(city)
-      ? t(`${label}（已保存的旧资料）`, `${label} (previously saved)`)
-      : label;
-  };
+  const cityLabel = (city: string) => profileCityLabel(selectedRegion, city, draft.countryIso2, t,
+    !locationsLoading && !locationsError);
 
   return (
     <form className="account-basic-profile" onSubmit={(event) => { event.preventDefault(); void save(); }}>

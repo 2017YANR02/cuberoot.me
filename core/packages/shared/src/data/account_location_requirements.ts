@@ -5788,3 +5788,113 @@ export const ACCOUNT_LOCATION_REQUIREMENTS: Readonly<Record<string, Readonly<Rec
     "MI": true
   }
 };
+export const ACCOUNT_SHARED_CITY_NAMES: Readonly<Record<string, Readonly<Record<string, readonly [string, string, string]>>>> = {
+  "suzhou": {
+    "AH": [
+      "Anhui",
+      "安徽省",
+      "宿州市"
+    ],
+    "JS": [
+      "Jiangsu",
+      "江苏省",
+      "苏州市"
+    ]
+  },
+  "chaoyang": {
+    "BJ": [
+      "Beijing",
+      "北京市",
+      "朝阳区"
+    ],
+    "LN": [
+      "Liaoning",
+      "辽宁省",
+      "朝阳市"
+    ]
+  },
+  "qianjiang": {
+    "CQ": [
+      "Chongqing",
+      "重庆市",
+      "黔江区"
+    ],
+    "HB": [
+      "Hubei",
+      "湖北省",
+      "潜江市"
+    ]
+  },
+  "wuxi": {
+    "CQ": [
+      "Chongqing",
+      "重庆市",
+      "巫溪县"
+    ],
+    "JS": [
+      "Jiangsu",
+      "江苏省",
+      "无锡市"
+    ]
+  },
+  "fuzhou": {
+    "FJ": [
+      "Fujian",
+      "福建省",
+      "福州市"
+    ],
+    "JX": [
+      "Jiangxi",
+      "江西省",
+      "抚州市"
+    ]
+  },
+  "yulin": {
+    "GX": [
+      "Guangxi",
+      "广西壮族自治区",
+      "玉林市"
+    ],
+    "SN": [
+      "Shaanxi",
+      "陕西省",
+      "榆林市"
+    ]
+  },
+  "yichun": {
+    "HL": [
+      "Heilongjiang",
+      "黑龙江省",
+      "伊春市"
+    ],
+    "JX": [
+      "Jiangxi",
+      "江西省",
+      "宜春市"
+    ]
+  },
+  "taizhou": {
+    "JS": [
+      "Jiangsu",
+      "江苏省",
+      "泰州市"
+    ],
+    "ZJ": [
+      "Zhejiang",
+      "浙江省",
+      "台州市"
+    ]
+  },
+  "baoshan": {
+    "SH": [
+      "Shanghai",
+      "上海市",
+      "宝山区"
+    ],
+    "YN": [
+      "Yunnan",
+      "云南省",
+      "保山市"
+    ]
+  }
+};

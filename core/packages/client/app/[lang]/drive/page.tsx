@@ -1,7 +1,7 @@
 'use client';
 
 import { ClientLoadStatus } from '@/components/StartupStatus';
-import { formatBytes } from '@/lib/format-bytes';
+import { driveUsage, formatBytes } from '@/lib/format-bytes';
 import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import '@cuberoot/timer-ui/compact-select.css';
 
@@ -780,8 +780,7 @@ function DrivePageContent() {
   }, [previewId, preview?.node.id, setPreviewId, snapshot, t]);
 
   const quota = snapshot?.quota;
-  const occupied = quota ? quota.usedBytes + quota.reservedBytes : 0;
-  const quotaPercent = quota ? Math.min(100, occupied / quota.limitBytes * 100) : 0;
+  const {occupied,quotaPercent} = driveUsage(quota);
   const visibleRemoteUploads = snapshot?.uploads.filter((upload) => !tasks.some((task) => task.uploadId === upload.id)) ?? [];
   const breadcrumbs = useMemo(() => snapshot?.breadcrumbs ?? [], [snapshot?.breadcrumbs]);
 

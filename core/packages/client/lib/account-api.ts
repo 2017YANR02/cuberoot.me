@@ -145,7 +145,7 @@ export async function fetchAccountBasicProfile(signal?: AbortSignal): Promise<Ac
     profile?: AccountBasicProfile;
     error?: string;
   };
-  if (!response.ok || !data.profile) throw new Error(data.error || `HTTP ${response.status}`);
+  if (!response.ok || !data.profile) throw Object.assign(new Error(data.error || `HTTP ${response.status}`), {status:response.status});
   return data.profile;
 }
 export const updateAccountBasicProfile = (
