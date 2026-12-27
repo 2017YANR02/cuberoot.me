@@ -124,11 +124,11 @@ export default function AssistantCoach({profile,owner,temporary,plan:current,onP
     {db===null&&<p role="status">{t('本机还没有计时记录。','No local timer data yet.')} <AppLink href="/timer" prefetch={false} target="_blank" rel="noopener noreferrer">{t('打开计时器','Open timer')}</AppLink></p>}
     {db&&<>
       <div className="ax-controls">
-        <label>{t('分组','Session')}<select value={session} onChange={e=>select(e.target.value)}>
+        <label>{t('分组','Session')}<select className="ax-select" value={session} onChange={e=>select(e.target.value)}>
           {db.sessions.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-        <label>{t('项目','Event')}<select value={event} onChange={e=>setEvent(e.target.value as CoachEvent)}>
+        <label>{t('项目','Event')}<select className="ax-select" value={event} onChange={e=>setEvent(e.target.value as CoachEvent)}>
           {events.map(id=><option key={id} value={id}>{name(id)}</option>)}</select></label>
-        <label>{t('最近次数','Recent attempts')}<select disabled={!!plan} value={size} onChange={e=>setSize(Number(e.target.value))}>
+        <label>{t('最近次数','Recent attempts')}<select className="ax-select" disabled={!!plan} value={size} onChange={e=>setSize(Number(e.target.value))}>
           {[5,12,25,50,100].map(n=><option key={n}>{n}</option>)}</select></label>
       </div>
       {!report?<p role="status">{t('这个分组没有该项目的有效记录。','No matching attempts in this session.')}</p>:<>

@@ -235,10 +235,10 @@ function TrialAverage({original}:{original:AverageDetails}){
       {rows.map(({raw,status},i)=>{
         const label=tr({zh:'第 '+(i+1)+' 把',en:'Attempt '+(i+1)});
         return <div className="ax-attempt" key={i}>
-          <label>{label}<input inputMode="decimal" value={raw} maxLength={9} disabled={status.startsWith('DN')}
+          <label>{label}<input className="ax-input" inputMode="decimal" value={raw} maxLength={9} disabled={status.startsWith('DN')}
             aria-label={label+tr({zh:'原始秒数',en:' raw seconds'})} placeholder={tr({zh:'秒',en:'Seconds'})}
             onChange={e=>set(rows.map((r,j)=>i===j?{...r,raw:e.target.value}:r))}/></label>
-          <select aria-label={label+tr({zh:'判罚',en:' penalty'})} value={status}
+          <select className="ax-select" aria-label={label+tr({zh:'判罚',en:' penalty'})} value={status}
             onChange={e=>set(rows.map((r,j)=>i===j?{...r,status:e.target.value}:r))}>
             <option value="ok">{tr({zh:'无罚时',en:'OK'})}</option><option>+2</option><option>DNF</option><option>DNS</option>
           </select>

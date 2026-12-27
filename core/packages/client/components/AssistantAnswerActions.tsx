@@ -173,8 +173,8 @@ export default function AssistantAnswerActions({ saved,onSave,linkedSources, tur
     {explain&&feedback==='other'&&<div className="ax-context" role="group" aria-label={tr({zh:'补充反馈',en:'Add feedback'})}>
       {([['incorrect',tr({zh:'内容有误',en:'Incorrect'})],['irrelevant',tr({zh:'答非所问',en:'Off topic'})],
         ['bad_source',tr({zh:'来源有误',en:'Bad source'})],['bad_link',tr({zh:'链接失效',en:'Broken link'})]] as const).map(([value,label])=>
-          <button key={value} type="button" disabled={pending} onClick={()=>void saveFeedback(value)}>{label}</button>)}
-      <button type="button" onClick={()=>setExplain(false)}>{tr({zh:'完成',en:'Done'})}</button>
+          <button className="ax-action" key={value} type="button" disabled={pending} onClick={()=>void saveFeedback(value)}>{label}</button>)}
+      <button className="ax-action" type="button" onClick={()=>setExplain(false)}>{tr({zh:'完成',en:'Done'})}</button>
     </div>}
     {speaking && !speechLoading && <div className="site-assistant-note" role="status">{tr({ zh: '正在朗读 AI 生成的回答，语音由系统合成。', en: 'Reading an AI-generated answer with a synthetic voice.' })}</div>}
     {speechLoading && <div className="site-assistant-progress-heading" role="status">{tr({ zh: '正在生成语音…', en: 'Generating audio…' })}</div>}
