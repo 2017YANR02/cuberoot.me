@@ -12,8 +12,13 @@ function destinations(question:string,history:AssistantMessage[],answer:Assistan
   const goal=algorithmLearningGoal(q);
   if(!study.test(q) && !goal)return [];
   const puzzle=algorithmPuzzle(q);
-  const beginner=/入门|零基础|新手|小白|初学|层先法|从零|从头|第一步|小花|beginner|layer.by.layer|\blbl\b/i.test(q);
+  const beginner=/入门|零基础|新手(?!顺)|小白|初学|层先法|从零|从头|第一步|小花|beginner|layer.by.layer|\blbl\b/i.test(q);
   const cross=/十字|\bcross\b/i.test(q);
+  // A reader's experience level can set the tone of an explanation.
+  // It does not request a course. Keep actual learning and link requests.
+  const explanation=/解释|原理|为什么|区别|判断|依据|是否|怎么算|原因|证明|explain|difference/i.test(q);
+  if(!card && !algorithmTopic.test(q) && explanation &&
+     !/入门|教程|教学|从零|链接|打开|怎么练|想学|求教|练习方法|练习入口|tutorial|link|learn/i.test(q))return [];
   const intro=beginner && /魔方|还原|复原|层先法|小花|cube|solve|\blbl\b/i.test(q);
   if(!card && !algorithmTopic.test(q) && (intro || beginner && puzzle)){
     if(puzzle==='2x2')return ['/tutorial/2x2-lbl'];

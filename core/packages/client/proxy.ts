@@ -164,6 +164,14 @@ export async function proxy(req: NextRequest) {
     if (host !== '127.0.0.1:3040' || (forwarded && forwarded !== host) || req.headers.has('forwarded') ||
       (origin && origin !== 'http://127.0.0.1:3040')) return new NextResponse(null, {status:403});
   }
+  if (req.nextUrl.pathname.startsWith('/v1/alg/sets/3x3/')) {
+    if (process.env.NODE_ENV === 'development' && req.method === 'GET' && !req.nextUrl.search) {
+      const {devPublicAlg} = await import('./lib/dev-public-alg');
+      const data = await devPublicAlg(req.nextUrl.pathname.slice('/v1/alg/sets/3x3/'.length));
+      if (data) return new NextResponse(data.body, { status: data.status, headers: data.headers });
+    }
+    return NextResponse.next();
+  }
   const challenge = await competitionGate(req);
   if (challenge) return challenge;
   const adminPreview = isAdminPreviewPath(req.nextUrl.pathname);
@@ -294,6 +302,7 @@ function routeLanguage(req: NextRequest) {
 export const config = {
   // Skip Next internals, API rewrites, worker chunks, and static assets.
   matcher: [
+    '/v1/alg/sets/3x3/:set',
     '/((?!_origin/_next/static|_next/static|_next/image|favicon\\.ico|icons/|fonts/|cubing-chunks/|v1/).*)',
   ],
 };

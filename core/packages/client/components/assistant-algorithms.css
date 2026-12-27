@@ -8,7 +8,19 @@
   vector-effect: non-scaling-stroke;
   stroke-width: 0.8px;
 }
-.assistant-algorithms-more { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; color: var(--muted-foreground); }
-.assistant-algorithm-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 14px; font-size: .8rem; color: var(--muted-foreground); }
+.assistant-algorithms-more { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; color: var(--muted-foreground); font-size: .875rem; }
+.assistant-algorithm-controls, .assistant-algorithm-choice {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  font-size: .8125rem; color: var(--muted-foreground);
+}
+.assistant-algorithm-controls { padding-top: 10px; }
+.assistant-algorithm-choice { flex-basis: 100%; font-variant-numeric: tabular-nums; }
+.assistant-algorithms .btn-secondary {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 6px 12px;
+  color: var(--foreground); font-size: .875rem; text-decoration: none;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .assistant-algorithms :is(.btn-secondary,.cube-photo-expand) { min-height: 44px; }
+}
 .assistant-algorithm-controls .cube-photo-expand { margin: 0; padding: 0; }
 .assistant-algorithm-error { margin: 0; padding: 0 14px 8px; font-size: .8rem; color: var(--destructive); }
