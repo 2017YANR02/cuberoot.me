@@ -239,7 +239,7 @@ import {
 } from '../_lib/scramble/cube222-special-pool';
 import {
   loadAll, saveAll, makeSolve, subscribeNetSolveSaved,
-  getSessionSnapshot, getActiveSessionId, setActiveSession, moveSolveToSession,
+  getSessionSnapshot, getActiveSessionId, moveSolveToSession,
   getSelectedSessionEvent, selectSessionForEvent,
 } from '../_lib/storage/db';
 import { useSettings, getSettings, updateSettings } from '../_lib/settings';
