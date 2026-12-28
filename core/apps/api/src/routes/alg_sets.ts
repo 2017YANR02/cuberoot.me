@@ -364,16 +364,17 @@ algSetsRoutes.post('/alg/sets/:puzzle/:set/cases', async (c) => {
   );
   if (Number(sets[0].count) === 0) return c.json({ error: 'Unknown alg set' }, 404);
 
-  const maxPos = await query<{ max: number | null }>(
-    'SELECT MAX(position) AS max FROM alg_cases WHERE puzzle = ? AND set_slug = ?',
-    [puzzle, set],
-  );
-  const nextPos = (maxPos[0].max ?? -1) + 1;
-
   // postgres@3 自带 jsonb 序列化器 (jsonb 列 / 强 cast 时调 JSON.stringify),
   // 这里直接传对象,driver 单次 stringify 后 PG 解析成 jsonb 对象。
   // 之前手动 JSON.stringify 会被 driver 再编码一次,落地变 jsonb 字符串字面量。
   const inserted = await withAlgWrite(puzzle, set, async query => {
+    // Read the tail only after other appends and reorders on this set have committed.
+    const maxPos = await query<{ max: number | null }>(
+      'SELECT MAX(position) AS max FROM alg_cases WHERE puzzle = ? AND set_slug = ?',
+      [puzzle, set],
+    );
+    const nextPos = (maxPos[0].max ?? -1) + 1;
+
     await assertNoExistingAlg(query, puzzle, set, body.caseName!.trim(),
       (body.algs as Array<Array<{ alg: string }>>).flat().map(e => e.alg), { standardWrite: true });
     return query<AlgCaseRow>(
@@ -462,30 +463,32 @@ algSetsRoutes.put('/alg/sets/:puzzle/:set/reorder', async (c) => {
   const ids = body.ids.map(id => algId(id));
   if (new Set(ids).size !== ids.length) return c.json({ error: 'ids must be unique' }, 400);
 
-  // 校验:ids 必须正好等于该 set 的全部 case id 集合(避免漏 case)
-  const existing = await query<{ id: number | string }>(
-    'SELECT id FROM alg_cases WHERE puzzle = ? AND set_slug = ?',
-    [puzzle, set],
-  );
-  const existingSet = new Set(existing.map(r => Number(r.id)));
-  if (existingSet.size !== ids.length) {
-    return c.json({ error: `expected ${existingSet.size} ids, got ${ids.length}` }, 400);
-  }
-  for (const id of ids) {
-    if (!existingSet.has(id)) return c.json({ error: `id ${id} not in this set` }, 400);
-  }
+  await withAlgWrite(puzzle, set, async query => {
+    // 校验:ids 必须正好等于该 set 的全部 case id 集合(避免漏 case)
+    const existing = await query<{ id: number | string }>(
+      'SELECT id FROM alg_cases WHERE puzzle = ? AND set_slug = ?',
+      [puzzle, set],
+    );
+    const existingSet = new Set(existing.map(r => Number(r.id)));
+    if (existingSet.size !== ids.length) {
+      throw new HTTPException(400, { message: `expected ${existingSet.size} ids, got ${ids.length}` });
+    }
+    for (const id of ids) {
+      if (!existingSet.has(id)) throw new HTTPException(400, { message: `id ${id} not in this set` });
+    }
 
-  // 单次 UPDATE FROM VALUES — N 个 UPDATE 合 1 个,200 case reorder 从 ~200ms 降到 ~5ms。
-  const valuesSql = ids.map(() => '(?::bigint, ?::int)').join(', ');
-  const params: unknown[] = [];
-  ids.forEach((id, i) => { params.push(id, i); });
-  params.push(puzzle, set);
-  await query(
-    `UPDATE alg_cases AS a SET position = v.pos
-     FROM (VALUES ${valuesSql}) AS v(id, pos)
-     WHERE a.id = v.id AND a.puzzle = ? AND a.set_slug = ?`,
-    params,
-  );
+    // 单次 UPDATE FROM VALUES — N 个 UPDATE 合 1 个,200 case reorder 从 ~200ms 降到 ~5ms。
+    const valuesSql = ids.map(() => '(?::bigint, ?::int)').join(', ');
+    const params: unknown[] = [];
+    ids.forEach((id, i) => { params.push(id, i); });
+    params.push(puzzle, set);
+    await query(
+      `UPDATE alg_cases AS a SET position = v.pos
+       FROM (VALUES ${valuesSql}) AS v(id, pos)
+       WHERE a.id = v.id AND a.puzzle = ? AND a.set_slug = ?`,
+      params,
+    );
+  });
 
   return c.json({ ok: true });
 });
@@ -594,10 +597,10 @@ algSetsRoutes.delete('/alg/sets/:puzzle/:set/cases/:id', async (c) => {
   const id = algId(c.req.param('id'));
 
   // 伙伴 id 要在删之前问 —— 删完 `ON DELETE SET NULL` 就把那边的链抹掉了,再问就是 null。
-  const deleted = await query<{ id: number | string; mirror_case_id: number | string | null }>(
+  const deleted = await withAlgWrite(puzzle, set, query => query<{ id: number | string; mirror_case_id: number | string | null }>(
     'DELETE FROM alg_cases WHERE id = ? AND puzzle = ? AND set_slug = ? RETURNING id, mirror_case_id',
     [id, puzzle, set],
-  );
+  ));
   if (deleted.length === 0) return c.json({ error: 'Not found' }, 404);
 
   // 前伙伴那边留着一批指向已死 case 的生成公式。它的链此刻已被置 NULL,
