@@ -93,6 +93,36 @@ describe('LSLL continuous practice', () => {
     } finally { release(); }
   });
 
+  it.each(['zbls', 'random'])('preserves %s session rules on remount without leaking them to global preferences', async scope => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(Error('offline')));
+    const [seed] = await loadChainCases(scope);
+    const store = useTrainerStore.getState();
+    const prefs = { preAuf: true, postAuf: true, mode: 'recap' };
+    localStorage.setItem('trainer:prefs', JSON.stringify(prefs));
+    let release = store.activateSessionScope();
+    try {
+      store.hydratePrefs();
+      store.loadSession('3x3', 'lsll:' + scope, [seed], { defaultAll: true, noAufDefault: true });
+      const key = useTrainerStore.getState().currentKey;
+      release();
+      release = store.activateSessionScope();
+      store.hydratePrefs();
+      expect(useTrainerStore.getState()).toMatchObject({
+        currentKey: key, preAuf: false, postAuf: false, mode: scope === 'random' ? 'train' : 'recap',
+      });
+
+      // A per-session AUF override survives navigation, but changing another switch
+      // must never persist the session's other defaults to ordinary sets.
+      store.setPreAuf(true);
+      store.setShowStats(false);
+      expect(JSON.parse(localStorage.getItem('trainer:prefs')!)).toMatchObject({ ...prefs, showStats: false });
+      store.hydratePrefs();
+      expect(useTrainerStore.getState()).toMatchObject({ preAuf: true, postAuf: false });
+      store.loadSession('3x3', 'pll', []);
+      expect(useTrainerStore.getState()).toMatchObject(prefs);
+    } finally { release(); }
+  });
+
   it('keeps both targets on random draws and the two queued scrambles', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(Error('offline')));
     const [seed] = await loadChainCases('random');

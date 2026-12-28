@@ -325,8 +325,14 @@ const persistPrefs = (p: TrainerPrefs) => {
   persistItem(PREFS_KEY, JSON.stringify(p));
 };
 
+// Session-only fields stay on their own side when reading or writing global preferences.
+const sessionOverrides = (st: TrainerState, source: TrainerPrefs) => ({
+  ...(st.noAufDefault ? { preAuf: source.preAuf, postAuf: source.postAuf } : {}),
+  ...(st.set === 'lsll:random' ? { mode: source.mode } : {}),
+});
+
 /** 从整个 store state 里只摘偏好字段(直接 stringify 整个 state 会把 cases/solves 一起写进去)。 */
-const prefsOf = (st: TrainerPrefs): TrainerPrefs => ({
+const prefsOf = (st: TrainerState): TrainerPrefs => ({
   preAuf: st.preAuf, postAuf: st.postAuf,
   randomInitialD: st.randomInitialD,
   psf2lExtraScramble: st.psf2lExtraScramble,
@@ -340,6 +346,7 @@ const prefsOf = (st: TrainerPrefs): TrainerPrefs => ({
   srsNewLimit: st.srsNewLimit, srsSessionLimit: st.srsSessionLimit,
   srsFillExtra: st.srsFillExtra, srsAutoMark: st.srsAutoMark,
   srsFromSolves: st.srsFromSolves,
+  ...(st.noAufDefault || st.set === 'lsll:random' ? sessionOverrides(st, loadPrefs()) : {}),
 });
 
 const shuffle = <T,>(arr: T[]): T[] => {
@@ -1515,7 +1522,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       doubleZbll: false,
       doubleZbllIncludePll: false,
       set: sessionId,
-      ...(sessionId === 'lsll:random' ? { mode: 'train' as const } : {}),
+      mode: sessionId === 'lsll:random' ? 'train' : get().set === 'lsll:random' ? prefs.mode : get().mode,
       sets,
       cases,
       scope: null,
@@ -1741,7 +1748,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       }
     },
 
-    hydratePrefs: () => set(loadPrefs()),
+    hydratePrefs: () => set(st => ({ ...loadPrefs(), ...sessionOverrides(st, st) })),
     setPreAuf: (v) => {
       set({ preAuf: v });
       // 默认关的那种集里,开关只作用于本场(见 noAufDefault),不污染全局偏好
