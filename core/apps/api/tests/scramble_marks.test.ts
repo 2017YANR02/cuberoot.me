@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ownerKey } from '@cuberoot/shared/account';
 import { Hono } from 'hono';
 
 const mocks = vi.hoisted(() => ({
@@ -39,6 +40,25 @@ function write(
     body: JSON.stringify({ ...key, country, timeCs: 1_234, ...overrides }),
   });
 }
+
+describe('recent marks owner filter', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it.each([ownerKey(7, null), ownerKey(12345, null), ownerKey(7, '2017TEST01')])(
+    'filters by the exact account key %s', async (key) => {
+      mocks.query.mockResolvedValueOnce([]);
+      const response = await scrambleMarksRoutes.request(`/scramble-marks/recent?wcaId=${key}`);
+      expect(response.status).toBe(200);
+      expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining('m.wca_id = ?'), [key, 30]);
+    },
+  );
+
+  it.each(['u', 'u0', 'u-1', 'u123x', 'u12345678901234567890'])('rejects malformed key %s', async (key) => {
+    const response = await scrambleMarksRoutes.request(`/scramble-marks/recent?wcaId=${key}`);
+    expect(response.status).toBe(400);
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+});
 
 describe('scramble marks authenticated writes', () => {
   beforeEach(() => {

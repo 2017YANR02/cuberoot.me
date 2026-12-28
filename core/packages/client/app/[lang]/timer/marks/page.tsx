@@ -8,13 +8,15 @@
  * 每行可删:本人删自己,管理员删任何人。keyset 分页(before=上页最后一条 id)。
  */
 import { ClientLoadStatus } from '@/components/StartupStatus';
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryStates, parseAsString } from 'nuqs';
 import { CheckCircle2, Search, Trash2 } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { ClearButton } from '@/components/ClearButton';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
+import PersonLink from '@/components/PersonLink';
+import { toLocalIsoDate } from '@/lib/iso-date';
 import { Flag } from '@/components/Flag';
 import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { ownerKey as computeOwnerKey } from '@cuberoot/shared/account';
@@ -33,7 +35,7 @@ import { LoadingIndicator } from '@/components/LoadingIndicator';
 const PAGE_SIZE = 30;
 
 function fmtDate(epochSec: number): string {
-  return new Date(epochSec * 1000).toISOString().slice(0, 10);
+  return toLocalIsoDate(new Date(epochSec * 1000));
 }
 
 function MarksFeed() {
@@ -56,6 +58,7 @@ function MarksFeed() {
   const [marks, setMarks] = useState<RecentMark[] | null>(null);
   const [loadErr, setLoadErr] = useState(false);
   const [done, setDone] = useState(false);
+  const feedVersion = useRef(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [deleting, setDeleting] = useState<number | null>(null);
 
@@ -73,34 +76,38 @@ function MarksFeed() {
   useFlagData('competitions');
 
   useEffect(() => {
-    let cancel = false;
+    const version = feedVersion.current;
+    setLoadingMore(false);
     setMarks(null);
     setLoadErr(false);
     setDone(false);
     fetchRecentMarks({ wcaId: wcaIdFilter || undefined, q: q || undefined, limit: PAGE_SIZE })
       .then((rows) => {
-        if (cancel) return;
+        if (version !== feedVersion.current) return;
         setMarks(rows);
         setDone(rows.length < PAGE_SIZE);
       })
-      .catch(() => { if (!cancel) setLoadErr(true); });
-    return () => { cancel = true; };
+      .catch(() => { if (version === feedVersion.current) setLoadErr(true); });
+    return () => { feedVersion.current++; };
   }, [wcaIdFilter, q]);
 
   const loadMore = useCallback(() => {
     const last = marks?.[marks.length - 1];
     if (!last || loadingMore) return;
+    // Switching to Mine while a page is in flight must also invalidate that page.
+    const version = feedVersion.current;
     setLoadingMore(true);
     fetchRecentMarks({ wcaId: wcaIdFilter || undefined, q: q || undefined, limit: PAGE_SIZE, before: last.id })
       .then((rows) => {
+        if (version !== feedVersion.current) return;
         setMarks((cur) => [...(cur ?? []), ...rows]);
         setDone(rows.length < PAGE_SIZE);
       })
       .catch(() => { /* 下一次点重试 */ })
-      .finally(() => setLoadingMore(false));
+      .finally(() => { if (version === feedVersion.current) setLoadingMore(false); });
   }, [marks, loadingMore, wcaIdFilter, q]);
 
-  const mineOnly = mounted && !!user && wcaIdFilter === myKey;
+  const mineOnly = mounted && !!myKey && wcaIdFilter === myKey;
   const canDelete = (m: RecentMark) => mounted && !!user && (m.wcaId === myKey || admin);
 
   const onDelete = useCallback(async (m: RecentMark) => {
@@ -159,7 +166,7 @@ function MarksFeed() {
       </div>
 
       <div className="scrmarks-filter">
-        {mounted && user && (
+        {mounted && myKey && (
           <button
             type="button"
             className={`scrmarks-mine${mineOnly ? ' on' : ''}`}
@@ -193,10 +200,13 @@ function MarksFeed() {
               <li key={m.id} className="scrmarks-row">
                 <div className="scrmarks-row-top">
                   <CheckCircle2 size={14} className="scrmarks-check" />
-                  {m.country && <Flag iso2={m.country} spanClassName="country-flag" imgClassName="country-flag-ct" />}
-                  <AppLink href={`/wca/persons/${encodeURIComponent(m.wcaId)}`} prefetch={false} className="scrmarks-name">
-                    {displayCuberName(m.name, isZh) || m.wcaId}
-                  </AppLink>
+                  <PersonLink
+                    wcaId={m.wcaId}
+                    name={m.name || m.wcaId}
+                    isZh={isZh}
+                    className="scrmarks-name"
+                    flag={m.country && <Flag iso2={m.country} spanClassName="country-flag" imgClassName="country-flag-ct" />}
+                  />
                   {m.timeCs != null && <span className="scrmarks-time">{formatMs(m.timeCs * 10)}</span>}
                   <span className="scrmarks-date">{fmtDate(m.createdAt)}</span>
                   {canDelete(m) && (

@@ -118,6 +118,13 @@
   min-width: 0;
 }
 .scrmarks-check { color: var(--signal-success); flex-shrink: 0; }
+.scrmarks-row-top .wca-person-identity { min-width: 0; }
+.scrmarks-row-top .wca-person-identity-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.scrmarks-row-top .country-flag { flex-shrink: 0; }
 .scrmarks-name {
   font-weight: 600;
   color: var(--foreground);
@@ -126,7 +133,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.scrmarks-name:hover { color: var(--accent); }
+a.scrmarks-name:hover { color: var(--accent); }
 .scrmarks-time {
   color: var(--signal-success);
   font-variant-numeric: tabular-nums;
