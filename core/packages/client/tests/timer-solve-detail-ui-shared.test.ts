@@ -49,8 +49,10 @@ describe('shared timer solve detail UI', () => {
   it('includes a multi-blind penalty in both result and duration', async () => {
     await act(async () => root.render(createElement(TimerSolveDetailModal, {
       index: 0, localize, onClose: vi.fn(),
+      preview: createElement('span', null, 'no preview'),
       solve: { ...baseSolve, bld: undefined, stages: undefined, event: '333mbld', penalty: '+2', timeMs: 127000, mbld: { solved: 5, attempted: 6 } },
     })));
+    expect(document.querySelector('.timer-solve-detail-preview')).toBeNull();
     expect(document.querySelector('h2')?.textContent).toContain('5/6 2:09');
     expect(document.querySelector('.timer-solve-detail-split-total:last-child .timer-solve-detail-split-cumulative')?.textContent).toBe('2:09');
   });

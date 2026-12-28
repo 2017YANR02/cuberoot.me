@@ -562,7 +562,8 @@ export function TimerSolveDetailModal({
               <div className="timer-solve-detail-scramble">{solve.scramble}</div>
             </section>}
             {lsll}
-            {preview && <section className="timer-solve-detail-preview">{preview}</section>}
+            {/* Multi-blind uses several scrambles, so a single cube has no preview. */}
+            {preview && solve.event !== '333mbld' && <section className="timer-solve-detail-preview">{preview}</section>}
             {reconstructionMetrics && (
               <TimerReconstructMetrics localize={localize} metrics={reconstructionMetrics} />
             )}
