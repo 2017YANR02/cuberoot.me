@@ -22,9 +22,14 @@ export function simulated(clip: Clip) {
 }
 
 // The same recording always gets the same table and landing, including after a draft reload.
-export function tableVariation(key: string) {
+export function filmSeed(key: string) {
   let seed = 2166136261;
   for (const c of key) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
+  return seed;
+}
+
+export function tableVariation(key: string) {
+  const seed = filmSeed(key);
   return { cloth: seed & 1 ? 'violet' : 'teal', landing: 1.2 + ((seed >>> 8) % 100) / 100 };
 }
 

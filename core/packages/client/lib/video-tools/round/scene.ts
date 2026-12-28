@@ -10,7 +10,7 @@ import { detectVideoBars } from '@/lib/video-recon/engine/source-crop';
 import { frameSampleTime } from './timing';
 import type { Clip } from './project';
 import { scheduleEffects } from './effects';
-import { performanceTrack, tableVariation } from './simulation';
+import { filmSeed, performanceTrack, tableVariation } from './simulation';
 import { drawShadow, drawTimer } from './table';
 
 const up = new Vector3(0, 0, 1);
@@ -18,6 +18,17 @@ const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), up];
 const radians = Math.PI / 180;
 const clamp = (t: number) => Math.min(1, Math.max(0, t));
 const smooth = (x: number) => clamp(x) ** 2 * (3 - 2 * clamp(x));
+
+// Smooth, seekable wrist angles. Sample in solve time so shutter samples,
+// replays and exports are independent of the number of frames drawn.
+function wrist(seed: number, time: number) {
+  function knot(index: number) {
+    const n = Math.imul(index ^ seed, 0x9e3779b1);
+    return Math.imul(n ^ (n >>> 16), 0x85ebca6b) / 0x80000000;
+  }
+  const i = Math.floor(time);
+  return knot(i) + (knot(i + 1) - knot(i)) * smooth(time - i);
+}
 
 // Align the nearest face with the mat without changing which face is on top.
 function level(q: Quaternion) {
@@ -52,6 +63,7 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
   const puzzle = replay.manual?.puzzle ?? '333';
   const track = performanceTrack(clip);
   const { cloth, landing } = tableVariation(tableKey);
+  const grip = filmSeed(clip.source.file.name + replay.solution);
   const plate = new Image();
   plate.src = '/images/round-film/' + cloth + '.webp';
   const selection = puzzle === '333'
@@ -114,8 +126,10 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
     const turning = driver.draw(time);
     const q = seat.clone().multiply(cube.quaternion);
     if (replay.manual && lift > 0) {
-      q.premultiply(new Quaternion().setFromAxisAngle(axes[0], (-12 + 3 * Math.sin(time * 4)) * radians * lift));
-      q.premultiply(new Quaternion().setFromAxisAngle(up, Math.sin(time * 3.5) * .08 * lift));
+      const held = time - pickup;
+      q.premultiply(new Quaternion().setFromAxisAngle(axes[0], (-12 + 3 * wrist(grip, held * 2.4)) * radians * lift));
+      q.premultiply(new Quaternion().setFromAxisAngle(axes[1], 2 * wrist(grip + 17, held * 2.9) * radians * lift));
+      q.premultiply(new Quaternion().setFromAxisAngle(up, 4 * wrist(grip + 31, held * 2.1) * radians * lift));
     }
     q.slerp(level(q), 1 - smooth((time - pickup + .02) / .16));
     q.slerp(new Quaternion().setFromAxisAngle(edge, lean).multiply(rest), smooth((age + .1) / .09));
@@ -123,10 +137,11 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
     const mag = 1.21 - .07 * lift;
     model.scale.setScalar(6.016 * mag / 193.68);
     const support = axes.reduce((n, v) => n + Math.abs(v.clone().applyQuaternion(q).z), 0) * 3.008 * mag;
-    const x = (-.65 + (landing + .65) * smooth(drop)) * (1 - lift) + lift * (.76 * Math.sin(time * 7) + .46 * Math.cos(time * 4));
-    const y = (4.1 + .95 * smooth(drop)) * (1 - lift) - lift * (7.1 + .86 * Math.cos(time * 7) + .59 * Math.sin(time * 3.15));
+    // Translation is confined to pickup and landing, including for tracked solves.
+    const x = (-.65 + (landing + .65) * smooth(drop)) * (1 - lift);
+    const y = (4.1 + .95 * smooth(drop)) * (1 - lift) - 7.1 * lift;
     const bounce = age > 0 && age < .065 ? .24 * Math.sin(age / .065 * Math.PI) : 0;
-    model.position.set(x, y, Math.max(support, 3.64 + lift * (8.64 + .24 * Math.sin(time * 9))) + bounce);
+    model.position.set(x, y, Math.max(support, 3.64 + lift * 8.64) + bounce);
     const shadow = new Vector3(x, y, 0).project(gate);
     ctx.drawImage(plate, 0, 0);
     drawShadow(ctx, (1 + shadow.x) * 540, (1 - shadow.y) * 494, lift);
