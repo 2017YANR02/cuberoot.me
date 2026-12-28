@@ -49,8 +49,11 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
   const country = c.req.query('country') ?? '';                 // '' = worldwide; 否则 country.id 或 ISO2
   const type = String(c.req.query('type') ?? 'single').toLowerCase(); // 'single' | 'average'
   const gender = String(c.req.query('gender') ?? 'all').toLowerCase(); // 'all' | 'm' | 'f'
-  const page = Math.max(1, parseInt(c.req.query('page') ?? '1', 10));
-  const size = Math.min(MAX_PAGE_SIZE, Math.max(1, parseInt(c.req.query('size') ?? String(DEFAULT_PAGE_SIZE), 10)));
+  const pageInput = Number(c.req.query('page'));
+  const sizeInput = Number(c.req.query('size'));
+  const size = Number.isSafeInteger(sizeInput) ? Math.min(MAX_PAGE_SIZE, Math.max(1, sizeInput)) : DEFAULT_PAGE_SIZE;
+  const page = Number.isSafeInteger(pageInput) && Number.isSafeInteger((pageInput - 1) * size)
+    ? Math.max(1, pageInput) : 1;
 
   // ── 校验
   if (!VALID_EVENTS.has(event)) {
