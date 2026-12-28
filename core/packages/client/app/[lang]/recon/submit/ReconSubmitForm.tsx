@@ -78,7 +78,7 @@ import { fetchAttemptPrRank } from '@/lib/recon-attempt-pr-rank';
 import { fetchPb, type PbByEvent } from '@/lib/wca-pb';
 import {
   fetchWcaPersonResults, fetchWcaPersonCompetitions, fetchWcaPersonLiveResults, wcaResultRowKey,
-  type WcaResultRow, type WcaCompetition,
+  type WcaResultRow, type WcaCompetition, type PersonLiveResultsResponse,
 } from '@/lib/wca-person-api';
 import { mergePersonLive } from '@/lib/person-live-merge';
 import { computePrRank } from '@/components/persons/logic/progress';
@@ -862,26 +862,33 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     return () => clearTimeout(timer);
   }, [form.wcaScramble, form.optimalScramble, form.scramble, form.solution, form.solutionHtml, isEditing, fromId]);
 
-  // ── Merged official+live WCA results for the current solver ──
-  // Same official (fetchWcaPersonResults/fetchWcaPersonCompetitions) + live
-  // (fetchWcaPersonLiveResults/wca_live_person_results) + mergePersonLive pipeline
-  // /wca/persons/[wcaId] already uses for its results tab. Powers: the comp-history
-  // dropdown restriction (once event is also known) and the live-results fallback
-  // for time/record auto-fill when a very recent comp isn't WCA-posted yet.
-  const [personMerged, setPersonMerged] = useState<{ results: WcaResultRow[]; comps: WcaCompetition[] } | null>(null);
+  // Live rows disappear on publication, before the daily mirror catches up.
+  // Refresh both official lists just like the person page, in either arrival order.
+  const [personMerged, setPersonMerged] = useState<ReturnType<typeof mergePersonLive> | null>(null);
   useEffect(() => {
-    if (!form.personId) { setPersonMerged(null); return; }
+    setPersonMerged(null);
+    if (!form.personId || form.official !== 'wca') return;
     let cancelled = false;
-    Promise.all([
-      fetchWcaPersonResults(form.personId).catch(() => []),
-      fetchWcaPersonCompetitions(form.personId).catch(() => []),
+    let results: WcaResultRow[] | undefined;
+    let comps: WcaCompetition[] | undefined;
+    let live: PersonLiveResultsResponse | null | undefined;
+    const publish = () => {
+      if (cancelled || !results || !comps || live === undefined) return;
+      setPersonMerged(mergePersonLive(results, comps, live?.results ?? [], live?.comps ?? []));
+    };
+    void Promise.all([
+      fetchWcaPersonResults(form.personId, fresh => { results = fresh; publish(); }).catch(() => []),
+      fetchWcaPersonCompetitions(form.personId, fresh => { comps = fresh; publish(); }).catch(() => []),
       fetchWcaPersonLiveResults(form.personId).catch(() => null),
-    ]).then(([official, comps, live]) => {
-      if (cancelled) return;
-      setPersonMerged(mergePersonLive(official, comps, live?.results ?? [], live?.comps ?? []));
+    ]).then(([initialResults, initialComps, liveRows]) => {
+      // A fast official refresh may already have beaten the live request.
+      results ??= initialResults;
+      comps ??= initialComps;
+      live = liveRows;
+      publish();
     });
     return () => { cancelled = true; };
-  }, [form.personId]);
+  }, [form.personId, form.official]);
 
   // Full comp index (id → events) from all_past_comps.json — same source /wca/comp
   // reads. personCompOptions is built from WCA person results, which carry no
