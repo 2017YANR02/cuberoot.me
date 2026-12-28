@@ -19,6 +19,8 @@ export interface TimerPlayersSelectProps {
   onlineAvailable?: boolean;
   onlineLabel: string;
   onChange?: (value: TimerPlayersValue) => void;
+  open?: boolean;
+  onOpenChange?(open: boolean): void;
   playerLabel: (count: 1 | 2 | 3 | 4) => string;
   readOnly?: boolean;
   value: TimerPlayersValue;
@@ -31,6 +33,7 @@ export function TimerPlayersSelect({
   onlineAvailable = true,
   onlineLabel,
   onChange,
+  open, onOpenChange,
   playerLabel,
   readOnly = false,
   value,
@@ -62,6 +65,7 @@ export function TimerPlayersSelect({
       items={items}
       label={value === 'net' ? onlineLabel : playerLabel(value)}
       mobileSheet
+      open={open} onOpenChange={onOpenChange}
       onChange={(next) => onChange?.(next)}
       showArrow
       title={ariaLabel}

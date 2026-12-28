@@ -178,6 +178,19 @@ function battleGroups(
   })).filter((group) => group.items.length > 0);
 }
 
+function useBattleMenus() {
+  const [menu, setMenu] = useState<string | null>(null);
+  return {
+    open: menu !== null,
+    close: useCallback(() => setMenu(null), []),
+    control: (id: 'event' | 'players' | 'source' | 'content' | 'devices') => ({
+      open: menu === id,
+      // An outside-click dismissal may follow the next trigger opening.
+      onOpenChange: (open: boolean) => setMenu(current => open ? id : current === id ? null : current),
+    }),
+  };
+}
+
 function timerPenalty(player: LocalBattlePlayerState): Penalty | null {
   if (!player.result) return null;
   if (player.penalty === 'dnf') return 'DNF';
@@ -352,8 +365,9 @@ export function LocalBattleMode({
   const [cubeHolder, setCubeHolder] = useState(0);
   useTimerBattleOrientation(state.playerCount, setLayout);
 
+  const menus = useBattleMenus();
   const inputBlockedRef = useRef(inputBlocked);
-  inputBlockedRef.current = inputBlocked || historyOpen || settingsOpen || layoutEditing || extraCubeSlot !== null;
+  inputBlockedRef.current = inputBlocked || menus.open || historyOpen || settingsOpen || layoutEditing || extraCubeSlot !== null;
   const stateRef = useRef(state);
   const roundsRef = useRef(rounds);
   const playerKeysRef = useRef(playerKeys);
@@ -685,7 +699,7 @@ export function LocalBattleMode({
     for (let playerId = 0;playerId < stateRef.current.playerCount;playerId += 1) {
       dispatch({ type: 'player-timer', playerId, action: { type: 'cancel-press' } });
     }
-  }, [cancelPointerPresses, dispatch, inputBlocked, historyOpen, settingsOpen, layoutEditing, extraCubeSlot]);
+  }, [cancelPointerPresses, dispatch, inputBlocked, menus.open, historyOpen, settingsOpen, layoutEditing, extraCubeSlot]);
 
   useEffect(() => {
     if (padMode) return;
@@ -783,7 +797,7 @@ export function LocalBattleMode({
   const deviceCopy = TIMER_DEVICE_CENTER_LABELS;
   const playerCubeLabel = (number: number) => `${battlePlayerLabel(number, language)} ${deviceCopy['smart-cube'][language]}`;
   const battleDevices = extraSmartCubes && cubeMode === 'own' && supportsCubes
-    ? <TimerDeviceCenter nativeMenu={nativeEventMenu} triggerRef={cubeTriggerRef} ariaLabel={deviceCopy.title[language]}
+    ? <TimerDeviceCenter nativeMenu={nativeEventMenu} onMenuOpenChange={menus.control('devices').onOpenChange} triggerRef={cubeTriggerRef} ariaLabel={deviceCopy.title[language]}
         menuLabel={deviceCopy.menu[language]} triggerLabel={deviceCopy.trigger[language]}
         items={visiblePlayers.flatMap(player => {
           const cube = deviceForPlayer(player.id);
@@ -871,7 +885,7 @@ export function LocalBattleMode({
       disabled: active || layoutEditing,
       onHistory: () => setHistoryOpen(true),
       onSettings: () => setSettingsOpen(true),
-      eventControl: <TimerPuzzlePicker nativeEventMenu={nativeEventMenu} dataNoTimer disabled={active || layoutEditing} groups={pickerGroups} puzzleLabel={copy.puzzle}
+      eventControl: <TimerPuzzlePicker {...menus.control('event')} nativeEventMenu={nativeEventMenu} dataNoTimer disabled={active || layoutEditing} groups={pickerGroups} puzzleLabel={copy.puzzle}
         scrambleTypeLabel={copy.scrambleType}
         selectedEvent={timerEventSelectorId(visiblePlayers[0].event)} onSelect={selectorId => {
           const event = timerEventIdFromSelector(selectorId);
@@ -880,9 +894,10 @@ export function LocalBattleMode({
         }} />,
       startDisabled: visiblePlayers.some((player) => !player.scramble),
       controls: <>
-        <TimerPlayersSelect ariaLabel={{ en: 'Players', zh: '人数' }[language]} disabled={active || layoutEditing} onlineLabel={copy.online} onlineAvailable={onlineAvailable}
+        <TimerPlayersSelect {...menus.control('players')} ariaLabel={{ en: 'Players', zh: '人数' }[language]} disabled={active || layoutEditing} onlineLabel={copy.online} onlineAvailable={onlineAvailable}
           onChange={changeMode} playerLabel={copy.players} value={state.playerCount as 2 | 3 | 4} />
         {onSourceChange && <TimerBattlePracticeControls event={visiblePlayers[0].event} language={language}
+          contentMenu={menus.control('content')} sourceMenu={menus.control('source')}
           source={source} disabled={active || layoutEditing} onSourceChange={onSourceChange} onPracticeSelect={onPracticeSelect} />}
       </>
     }} layout={{
@@ -951,7 +966,7 @@ export function LocalBattleMode({
                 running: () => stateRef.current.players[playerId].timer.phase === 'running',
                 indicator: player.timer.phase === 'holding' ? 'holding' : player.timer.phase === 'ready' ? 'ready' : 'idle',
               }} />,
-            interactive: !padMode && !ownsCube && !layoutEditing && player.scramble.length > 0,
+            interactive: !padMode && !ownsCube && !inputBlockedRef.current && player.scramble.length > 0,
             onContextMenu: (event) => event.preventDefault(),
             onPointerCancel: (event) => {
               if (playerPointersRef.current.get(player.id) !== event.pointerId) return;
@@ -1255,7 +1270,12 @@ export function NetBattleMode({
   const inRoundRoster = room && credentials ? isNetRoundParticipant(room, credentials.playerId) : false;
   const synchronizedStart = room?.startAt != null && inRoundRoster && !myResult;
   const settingsOpen = showTimerSettings && !synchronizedStart;
-  const overlayOpen = inputBlocked || showAdmin || showHistory || qrOpen || renameOpen || settingsOpen;
+  const menus = useBattleMenus();
+  const eventLocked = !inRoundRoster || !!myResult;
+  useEffect(() => {
+    if (eventLocked) menus.close();
+  }, [eventLocked, menus.close]);
+  const overlayOpen = inputBlocked || menus.open || showAdmin || showHistory || qrOpen || renameOpen || settingsOpen;
   useEffect(() => {
     if (showTimerSettings && !settingsOpen) setShowTimerSettings(false);
   }, [showTimerSettings, settingsOpen]);
@@ -1344,6 +1364,7 @@ export function NetBattleMode({
       setShowTimerSettings(false);
       setRenameOpen(false);
       setQrOpen(false);
+      menus.close();
       onSynchronizedStart?.();
     },
   });
@@ -1791,6 +1812,7 @@ export function NetBattleMode({
       controls: (
         <>
           <TimerNetBattleEvent picker={{
+            ...menus.control('event'),
             nativeEventMenu,
             dataNoTimer: true,
             disabled: active || Boolean(currentResult),
@@ -1802,8 +1824,8 @@ export function NetBattleMode({
             },
             puzzleLabel: copy.puzzle,
             selectedEvent: netEventToSelectorId(event)
-          }} locked={!!currentResult || !inRoundRoster} />
-          <TimerPlayersSelect
+          }} locked={eventLocked} />
+          <TimerPlayersSelect {...menus.control('players')}
             ariaLabel={{ en: 'Players', zh: '人数' }[language]}
             disabled={active}
             onlineLabel={copy.online}

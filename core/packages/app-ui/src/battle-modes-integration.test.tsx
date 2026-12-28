@@ -896,6 +896,81 @@ describe('installed app multiplayer modes', () => {
     expect(edited.ts).toBe(first.ts);
   });
 
+  it.each([
+    '.pp-trigger', '.shell-players-select button', '[aria-label="Scramble source"]',
+    '.timer-practice-control--content button', '.shell-device-center-trigger',
+  ])('blocks both the cube and opposing touch surface under the local menu %s', async selector => {
+    let handlers: BattleSmartCubeHandlers | null = null;
+    const target = smartCubeTargetFacelets("R U R'")!;
+    const cube = { connect: async () => 'GAN16ui', disconnect: async () => {}, deviceName: 'GAN16ui',
+      facelets: target, lastMove: '', phase: 'connected' as const };
+    await act(async () => root.render(<LocalBattleMode {...baseProps} playerCount={2}
+      onSourceChange={vi.fn()} onPracticeSelect={vi.fn()} smartCube={cube}
+      extraSmartCubes={[{ cube: { ...cube, phase: 'idle' }, renderLiveCube: () => null }]}
+      onSmartCubeHandlersChange={value => { handlers = value; }} />));
+    const trigger = host.querySelector<HTMLButtonElement>(selector)!;
+    const surface = host.querySelector<HTMLElement>('[data-player-id="1"] .timing-surface')!;
+    await act(async () => trigger.click());
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => {
+      handlers!.onMove('R', performance.now(), target);
+      handlers!.onMove('U', performance.now(), SOLVED_3X3);
+      dispatchPointer(surface, 'pointerdown', 1);
+    });
+    expect(host.querySelector('.timer-display.holding, .timer-display.ready, .timer-display.running')).toBeNull();
+    await act(async () => dispatchPointer(surface, 'pointerup', 1));
+    if (trigger.getAttribute('aria-expanded') === 'true') await act(async () => trigger.click());
+    await act(async () => dispatchPointer(surface, 'pointerdown', 2));
+    expect(host.querySelector('.timer-display.holding')).not.toBeNull();
+  });
+
+  it('restores touch input after closing the online players menu', async () => {
+    const state = roomState();
+    const credentials = { playerId: 'abcdef', playerToken: 'x'.repeat(48) };
+    const capability: InstalledAppNetBattle = {
+      client: { getNetRoom: async () => state } as unknown as NetBattleClient,
+      sessions: { load: async () => ({ code: state.code, name: 'Cuber', ...credentials }), save: async () => {}, clear: async () => {} },
+    };
+    await act(async () => root.render(<NetBattleMode {...baseProps} capability={capability} />));
+    const trigger = host.querySelector<HTMLButtonElement>('.shell-players-select button')!;
+    const surface = host.querySelector<HTMLElement>('.timer-room-stage .timing-surface')!;
+    await act(async () => trigger.click());
+    await act(async () => dispatchPointer(surface, 'pointerdown', 1));
+    expect(surface.querySelector('.timer-display.holding')).toBeNull();
+    if (trigger.getAttribute('aria-expanded') === 'true') await act(async () => trigger.click());
+    await act(async () => dispatchPointer(surface, 'pointerdown', 2));
+    expect(surface.querySelector('.timer-display.holding')).not.toBeNull();
+  });
+
+  it.each(['.pp-trigger', '.shell-players-select button'])('guards online cube input and touch under %s', async selector => {
+    const state = roomState();
+    const credentials = { playerId: 'abcdef', playerToken: 'x'.repeat(48) };
+    const capability: InstalledAppNetBattle = {
+      client: { getNetRoom: async () => state, postNetStatus: async () => state } as unknown as NetBattleClient,
+      sessions: { load: async () => ({ code: state.code, name: 'Cuber', ...credentials }), save: async () => {}, clear: async () => {} },
+    };
+    let handlers: BattleSmartCubeHandlers | null = null;
+    const target = smartCubeTargetFacelets("R U R'")!;
+    await act(async () => root.render(<NetBattleMode {...baseProps} capability={capability}
+      smartCube={{ connect: async () => 'GAN16ui', disconnect: async () => {}, deviceName: 'GAN16ui',
+        facelets: target, lastMove: '', phase: 'connected' }}
+      onSmartCubeHandlersChange={value => { handlers = value; }} />));
+    const trigger = host.querySelector<HTMLButtonElement>(selector)!;
+    await act(async () => trigger.click());
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const surface = host.querySelector<HTMLElement>('.timer-room-stage .timing-surface')!;
+    expect(surface.getAttribute('role')).toBeNull();
+    const turn = () => {
+      handlers!.onMove('R', performance.now(), target);
+      handlers!.onMove('U', performance.now(), SOLVED_3X3);
+    };
+    await act(async () => { turn(); dispatchPointer(surface, 'pointerdown', 1); });
+    expect(host.querySelector('.timer-display.ready, .timer-display.running')).toBeNull();
+    if (trigger.getAttribute('aria-expanded') === 'true') await act(async () => trigger.click());
+    await act(async () => turn());
+    expect(host.querySelector('.timer-display.running')).not.toBeNull();
+  });
+
   it('starts an inspecting smart cube together with a touch player on a synchronized release', async () => {
     vi.useFakeTimers();
     localStorage.setItem('battle_syncStart', 'true');
