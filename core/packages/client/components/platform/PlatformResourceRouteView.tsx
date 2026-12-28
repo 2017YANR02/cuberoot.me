@@ -284,7 +284,8 @@ export function PlatformResourceRouteView({
       ...(requestTrial && { trialOnly: true }),
       moderationPage: adminCourse ? Math.min(10000, nextPage) : undefined,
       days: resource === 'admin-analytics' ? days : undefined,
-      activitiesOnly: Boolean(activityManagementHref),
+      // Both admin entry points edit standalone activities. Competition events belong to their own workflow.
+      activitiesOnly: resource === 'admin-events',
       includeCourseAccess: withAccess,
       signal: controller.signal,
     });
@@ -321,7 +322,7 @@ export function PlatformResourceRouteView({
       if (!controller.signal.aborted && definition.id === 'teacher-apply') setApplicationRefreshing(false);
     });
     return () => controller.abort();
-  }, [allowed, adminCourse, instructorCourseEditor, definition.id, definition.resource, loadsResource, mounted, owned, params, retry, managedCollection, courseCatalog, eventCatalog, resourceQuery, resourceSort, resourcePage, resourcePageSize, category, requestPuzzle, requestPrice, requestLevel, requestTrial, requestPending, days, courseAccessOwner, activityManagementHref, courseClassroom]);
+  }, [allowed, adminCourse, instructorCourseEditor, definition.id, definition.resource, loadsResource, mounted, owned, params, retry, managedCollection, courseCatalog, eventCatalog, resourceQuery, resourceSort, resourcePage, resourcePageSize, category, requestPuzzle, requestPrice, requestLevel, requestTrial, requestPending, days, courseAccessOwner, courseClassroom]);
 
   const catalogCourseIds = courseCatalog ? result?.items.map(item => item.id).join(',') : undefined;
   useEffect(() => {

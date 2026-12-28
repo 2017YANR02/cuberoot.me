@@ -135,6 +135,10 @@ it('does not offer administrative creation actions to visitors or ordinary learn
   expect(state.load).not.toHaveBeenCalled();
   state.admin = true;
   await render('admin-events');
+  expect(state.load).toHaveBeenCalledWith('admin-events', expect.objectContaining({ activitiesOnly: true }));
+  await render('admin-event');
+  expect(state.load).toHaveBeenLastCalledWith('admin-events', expect.objectContaining({ activitiesOnly: true }));
+  await render('admin-events');
   expect(host.querySelector('a[href="/platform/admin/events/new"]')).not.toBeNull();
 });
 
