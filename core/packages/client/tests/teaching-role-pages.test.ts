@@ -5,16 +5,19 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { TeachingLearningContext } from '@cuberoot/shared/teaching';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
-const mocks = vi.hoisted(() => ({ user: null as null | { uid: number }, contexts: vi.fn(), router: { replace: vi.fn(), push: vi.fn() }, orgContexts: vi.fn(), sessions: vi.fn(), reports: vi.fn(), feedback: vi.fn(), assignments: vi.fn(), organization: vi.fn(), organizations: vi.fn(), createOrganization: vi.fn(), t: (zh: string) => zh, pathname: '/org/fixture' }));
+const mocks = vi.hoisted(() => ({ user: null as null | { uid: number }, contexts: vi.fn(), reply: vi.fn(), conversation: vi.fn(), router: { replace: vi.fn(), push: vi.fn() }, orgContexts: vi.fn(), sessions: vi.fn(), reports: vi.fn(), feedback: vi.fn(), assignments: vi.fn(), organization: vi.fn(), organizations: vi.fn(), createOrganization: vi.fn(), t: (zh: string) => zh, pathname: '/org/fixture' }));
 vi.mock('@/lib/notifications-api', () => ({ fetchNotifications: async () => [] }));
 vi.mock('@/hooks/useT', () => ({ useT: () => mocks.t }));
-vi.mock('@/lib/auth-store', () => ({ useAuthUser: () => mocks.user, getSessionToken: () => mocks.user ? `fixture-${mocks.user.uid}` : '', nextQuery: () => '', loginHref: () => '/account?next=' + encodeURIComponent(mocks.pathname), hasAdminAccess: () => false }));
-vi.mock('@/lib/teaching-saas-api', () => ({ TeachingApiError: class extends Error { constructor(public code: string, public status: number, detail: string) { super(detail); } }, listTeachingLearningContexts: mocks.contexts, listTeachingOrganizationLearningContexts: mocks.orgContexts, listLearnerTeachingSessions: mocks.sessions, listLearnerTeachingWeeklyReports: mocks.reports, listLearnerTeachingLessonFeedback: mocks.feedback, listSelfTeachingTrainingAssignments: mocks.assignments, getTeachingOrganization: mocks.organization, listTeachingOrganizations: mocks.organizations, createTeachingOrganization: mocks.createOrganization }));
+vi.mock('@/lib/auth-store', () => ({ useAuthUser: () => mocks.user, getAuthUser: () => mocks.user, getSessionToken: () => mocks.user ? `fixture-${mocks.user.uid}` : '', nextQuery: () => '', loginHref: () => '/account?next=' + encodeURIComponent(mocks.pathname), hasAdminAccess: () => false }));
+vi.mock('@/lib/teaching-saas-api', () => ({ TeachingApiError: class extends Error { constructor(public code: string, public status: number, detail: string) { super(detail); } }, listTeachingLearningContexts: mocks.contexts, listTeachingOrganizationLearningContexts: mocks.orgContexts, listLearnerTeachingSessions: mocks.sessions, listLearnerTeachingWeeklyReports: mocks.reports, listLearnerTeachingLessonFeedback: mocks.feedback, listSelfTeachingTrainingAssignments: mocks.assignments, getTeachingConversation: mocks.conversation, replyTeachingConversation: mocks.reply,
+  listTeachingConversationMessages: async () => ({ messages: [], nextAfterSequence: 0, hasMore: false }),
+  getTeachingOrganization: mocks.organization, listTeachingOrganizations: mocks.organizations, createTeachingOrganization: mocks.createOrganization }));
 vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => mocks.router }));
 vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname, useParams: () => ({ orgSlug: 'school', studentId: 'student-school', lang: 'zh' }) }));
-vi.mock('@/components/AppLink', () => ({ default: (props: React.ComponentProps<'a'>) => {
+vi.mock('@/components/AppLink', () => ({ default: (props: React.ComponentProps<'a'> & { onNavigate?: (event: { preventDefault(): void }) => void }) => {
   const { href, className, title, children, 'aria-current': current, 'aria-label': label } = props;
-  return createElement('a', { href, className, title, 'aria-current': current, 'aria-label': label }, children);
+  return createElement('a', { href, className, title,
+    onClick: (event: React.MouseEvent) => { event.preventDefault(); props.onNavigate?.(event); }, 'aria-current': current, 'aria-label': label }, children);
 } }));
 vi.mock('@/components/PageHeading', () => ({ default: ({ children }: { children: ReactNode }) => createElement('h1', {}, children) }));
 vi.mock('@/components/BackHome', () => ({ default: () => null }));
@@ -43,6 +46,7 @@ import PlatformOrganizationStudio from '@/components/platform/PlatformOrganizati
 import { organizationEntry, rememberOrganization } from '@/lib/teaching/organization-entry';
 import { TeachingApiError, type TeachingOrganizationAccess } from '@/lib/teaching-saas-api';
 import { CreateSchoolDialog } from '@/components/teaching/OrganizationDirectory';
+import TeachingConversationThread from '@/components/teaching/TeachingConversationThread';
 import LearnerWorkspace from '@/components/teaching/LearnerWorkspace';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -71,6 +75,49 @@ async function renderOrganization(path: string, title: string) {
   }) : workspace;
   await act(async () => root.render(createElement(PlatformNavigationContext, { value: platform }, studio)));
 }
+
+it('warns before switching schools after a failed reply but clears the guard after a successful retry', async () => {
+  const actor = { role: 'teacher', displayName: '老师' };
+  const createdAt = '2026-01-02T00:00:00Z';
+  const conversation = { subject: '课堂消息', student: { displayName: '学员' }, createdBy: actor, createdAt, lastReadSequence: 0 };
+  mocks.organization.mockResolvedValue(institution());
+  mocks.organizations.mockResolvedValue([institution(), institution('other')]);
+  mocks.conversation.mockResolvedValue({ conversation });
+  mocks.reply.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce({
+    conversation, message: { id: 'reply', sequence: 1, author: actor, createdAt, body: '回复' },
+  });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  document.body.append(host);
+  try {
+    await act(async () => root.render(createElement(PlatformOrganizationStudio, {
+      owner: '1', orgSlug: 'fixture', pathname: '/org/fixture/students/student/messages/thread',
+      parentHref: '/platform/org/fixture', headerStart: null, headerAction: null,
+      children: createElement(TeachingConversationThread, {
+        orgSlug: 'fixture', studentId: 'student', conversationId: 'thread', baseHref: '/org/fixture',
+        canReply: true, canMarkRead: false,
+      }),
+    })));
+    const field = host.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, '回复');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => field.form!.requestSubmit());
+    await act(async () => host.querySelector<HTMLButtonElement>('.org-switch-sidebar')!.click());
+    const link = document.querySelector<HTMLAnchorElement>('.org-school-list a[href="/org/other"]')!;
+    await act(async () => link.click());
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(field.value).toBe('回复');
+    await act(async () => field.form!.requestSubmit());
+    expect(field.value).toBe('');
+    await act(async () => link.click());
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(document.querySelector('.org-school-list')).toBeNull();
+  } finally {
+    confirm.mockRestore();
+    host.remove();
+  }
+});
 
 it('shows the page heading in the school studio and preserves standalone navigation', async () => {
   mocks.organization.mockResolvedValue(institution());
