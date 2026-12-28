@@ -129,7 +129,7 @@ export const desktopHost: InstalledAppHost = {
     if (!isTauri()) return { remove: async () => {} };
     const unlisten = await listen<Parameters<typeof listener>[0]>('desktop-navigation', event => listener(event.payload), { target: 'main' });
     try {
-      await invoke('configure_navigation_menu', { language });
+      await invoke('configure_navigation_menu', { language, assistantEnabled: !this.generativeAiDisabled });
     } catch (error) {
       unlisten();
       throw error;

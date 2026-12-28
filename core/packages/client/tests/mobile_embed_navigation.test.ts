@@ -11,8 +11,8 @@ import { decodeMobileEmbedInit, decodeMobileEmbedSelectTab, decodeMobileEmbedOpe
   mobileEmbedOpenSettingsMessage, mobileEmbedAppearanceMessage, decodeMobileEmbedAppearance,
   mobileEmbedExternalMessage, mobileEmbedNavigationMessage } from '@cuberoot/shared/mobile-embed';
 import { DEFAULT_APPEARANCE_PREFERENCES } from '@cuberoot/shared/appearance';
-const state = vi.hoisted(() => ({ path: '/en/account', back: null as string | null, post: vi.fn(), replace: vi.fn() }));
-vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ replace: state.replace }) }));
+const state = vi.hoisted(() => ({ path: '/en/account', back: null as string | null, post: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ replace: state.replace, refresh: state.refresh }) }));
 vi.mock('next/navigation', () => ({ usePathname: () => state.path }));
 vi.mock('@/lib/auth-store', () => ({
   clearInstalledFrameSession: vi.fn(), getRolePreview: () => null,
@@ -667,4 +667,18 @@ it('keeps the embedded top row when the page becomes inert and stays idle on Too
     html.removeAttribute('data-installed-subpage-top');
     if (!previousObserver) html.removeAttribute('data-embedded-row-observer');
   }
+});
+
+it('refreshes a desktop Assistant route in place only for its initialized shell', async () => {
+  window.name = 'cuberoot-mobile-tools';
+  state.path = '/en/chat';
+  await act(async () => root.render(createElement(MobileEmbedBridge)));
+  const message = { type: 'cuberoot:desktop:refresh-chat' };
+  send(message);
+  send(mobileEmbedInitMessage('tools', { shellNavigation: true }));
+  send(message, parent, 'https://untrusted.invalid');
+  expect(state.refresh).not.toHaveBeenCalled();
+  send(message);
+  expect(state.refresh).toHaveBeenCalledOnce();
+  expect(state.replace).not.toHaveBeenCalled();
 });
