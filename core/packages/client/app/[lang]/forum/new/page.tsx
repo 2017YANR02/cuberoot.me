@@ -43,7 +43,6 @@ interface NewThreadDraft {
 export default function ForumNewThreadPage() {
   const router = useRouter();
   const lang = useLang();
-  const zh = lang === 'zh';
   const user = useAuthUser();
   const ownerKey = useOwnerKey();
   const isAdmin = useIsAdmin();
@@ -227,9 +226,9 @@ export default function ForumNewThreadPage() {
               >
                 <option value="" disabled>{tr({ zh: '选择版块…', en: 'Choose a board…' })}</option>
                 {categories.map(cat => (
-                  <optgroup key={cat.id} label={zh ? cat.nameZh : cat.nameEn}>
+                  <optgroup key={cat.id} label={tr({ zh: cat.nameZh, en: cat.nameEn }, lang)}>
                     {cat.forums.map(f => (
-                      <option key={f.id} value={f.slug}>{zh ? f.nameZh : f.nameEn}</option>
+                      <option key={f.id} value={f.slug}>{tr({ zh: f.nameZh, en: f.nameEn }, lang)}</option>
                     ))}
                   </optgroup>
                 ))}

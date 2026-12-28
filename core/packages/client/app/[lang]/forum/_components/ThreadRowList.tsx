@@ -4,16 +4,17 @@
 // latest-activity block all render the same row anatomy.
 // title (+pin/lock) / starter + created / replies / views / last post.
 
+import { FORUM_POSTS_PER_PAGE } from '@cuberoot/shared/forum';
 import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import { Pin, Lock, MessageSquare, Eye } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
 import { tr, useLang } from '@/i18n/tr';
 import { ownerDisplayName } from '@/lib/cuber-name-display';
 import type { ForumThread, LatestThread, SearchThread } from '@/lib/forum-api';
-import { formatRelativeTime, formatCount } from '@/lib/forum-format';
+import { formatPostTime, formatCount } from '@/lib/forum-format';
 import { UserContactLink } from '@/components/UserIdLabel';
 
-export const THREAD_PAGE_SIZE = 20;
+export const THREAD_PAGE_SIZE = FORUM_POSTS_PER_PAGE;
 
 function lastPostPage(t: ForumThread): number {
   // postTotal 含软删占位,楼层号按它排——replyCount 不含被删楼,算出的页会偏前
@@ -28,7 +29,7 @@ export function ThreadRow({ thread }: { thread: RowThread }) {
   const zh = lang === 'zh';
   const starter = ownerDisplayName(thread.authorId, thread.authorName, zh);
   const lastBy = ownerDisplayName(thread.lastPostAuthorId, thread.lastPostAuthorName, zh);
-  const forumName = zh ? thread.forumNameZh : thread.forumNameEn;
+  const forumName = tr({ zh: thread.forumNameZh, en: thread.forumNameEn }, lang);
   const lastPage = lastPostPage(thread);
   return (
     <div className={`forum-thread-row${thread.isPinned ? ' is-pinned' : ''}`}>
@@ -48,7 +49,7 @@ export function ThreadRow({ thread }: { thread: RowThread }) {
         <div className="forum-thread-sub">
           <UserContactLink userId={thread.authorUserId} className="forum-thread-starter">{starter}</UserContactLink>
           <ForumAiNotice declared={thread.aiGenerated} detected={thread.aiDetected} />
-          <span>{formatRelativeTime(thread.createdAt, lang)}</span>
+          <span>{formatPostTime(thread.createdAt, lang)}</span>
         </div>
         {thread.snippet && <>
           <ForumAiNotice declared={thread.snippetAiGenerated} detected={thread.snippetAiDetected} snippet />
@@ -69,7 +70,7 @@ export function ThreadRow({ thread }: { thread: RowThread }) {
           prefetch={false}
           className="forum-thread-last-time"
         >
-          {formatRelativeTime(thread.lastPostAt, lang)}
+          {formatPostTime(thread.lastPostAt, lang)}
         </Link>
         <UserContactLink userId={thread.lastPostAuthorUserId} className="forum-thread-last-by">{lastBy}</UserContactLink>
       </div>

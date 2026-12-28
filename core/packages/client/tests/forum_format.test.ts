@@ -45,17 +45,24 @@ describe('post timestamps', () => {
     const now = new Date(2026, 10, 8, 12).getTime();
     vi.spyOn(Date, 'now').mockReturnValue(now);
     expect(formatPostTime(new Date(now - 7 * 86_400_000 + 1).toISOString(), 'zh')).toBe('6 天前');
-    expect(formatPostTime(new Date(now - 7 * 86_400_000).toISOString(), 'zh')).toBe('11月1日');
+    expect(formatPostTime(new Date(now - 7 * 86_400_000).toISOString(), 'zh')).toBe('2026-11-01');
     const oldPost = new Date(2026, 9, 8, 12).toISOString();
-    expect(formatPostTime(oldPost, 'zh')).toBe('10月8日');
-    expect(formatPostTime(oldPost, 'en')).toBe('Oct 8');
+    expect(formatPostTime(oldPost, 'zh')).toBe('2026-10-08');
+    expect(formatPostTime(oldPost, 'en')).toBe('2026-10-08');
+  });
+
+  it('uses the viewer calendar even at local midnight', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 10, 8, 12).getTime());
+    const date = new Date(2026, 9, 7, 0, 1).toISOString();
+    expect(formatPostTime(date, 'zh')).toBe('2026-10-07');
+    expect(formatPostTime(date, 'en')).toBe('2026-10-07');
   });
 
   it('includes the year for older years and handles invalid input', () => {
     vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 10, 8, 12).getTime());
     const oldPost = new Date(2025, 9, 8, 12).toISOString();
-    expect(formatPostTime(oldPost, 'zh')).toBe('2025年10月8日');
-    expect(formatPostTime(oldPost, 'en')).toBe('Oct 8, 2025');
+    expect(formatPostTime(oldPost, 'zh')).toBe('2025-10-08');
+    expect(formatPostTime(oldPost, 'en')).toBe('2025-10-08');
     expect(formatPostTime('invalid', 'en')).toBe('');
   });
 });

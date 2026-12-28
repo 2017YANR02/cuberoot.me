@@ -1,27 +1,26 @@
 // Forum formatting shared by the forum route family and landing-page feed preview.
 
 import { toIsoDate } from '@/lib/wca-date';
-import type { Lang } from '@/i18n/tr';
+import { tr, type Lang } from '@/i18n/tr';
 
 /** Relative elapsed time; long durations use approximate 30-day months and 365-day years. */
 export function formatRelativeTime(iso: string, lang: Lang): string {
   const t = new Date(iso).getTime();
   if (!Number.isFinite(t)) return '';
   const diff = Date.now() - t;
-  const zh = lang === 'zh';
-  if (diff < 60_000) return zh ? '刚刚' : 'just now';
+  if (diff < 60_000) return tr({ zh: '刚刚', en: 'just now' }, lang);
   const mins = Math.floor(diff / 60_000);
-  if (mins < 60) return zh ? `${mins} 分钟前` : `${mins}m ago`;
+  if (mins < 60) return tr({ zh: `${mins} 分钟前`, en: `${mins}m ago` }, lang);
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return zh ? `${hours} 小时前` : `${hours}h ago`;
+  if (hours < 24) return tr({ zh: `${hours} 小时前`, en: `${hours}h ago` }, lang);
   const days = Math.floor(hours / 24);
-  if (days < 30) return zh ? `${days} 天前` : `${days}d ago`;
+  if (days < 30) return tr({ zh: `${days} 天前`, en: `${days}d ago` }, lang);
   if (days < 365) {
     const months = Math.floor(days / 30);
-    return zh ? `${months} 个月前` : `${months}mo ago`;
+    return tr({ zh: `${months} 个月前`, en: `${months}mo ago` }, lang);
   }
   const years = Math.floor(days / 365);
-  return zh ? `${years} 年前` : `${years}y ago`;
+  return tr({ zh: `${years} 年前`, en: `${years}y ago` }, lang);
 }
 
 /** Recent posts use elapsed time; older posts show a local calendar date. */
@@ -29,11 +28,7 @@ export function formatPostTime(iso: string, lang: Lang): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return '';
   if (Date.now() - date.getTime() < 7 * 86_400_000) return formatRelativeTime(iso, lang);
-  return new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(date.getFullYear() !== new Date(Date.now()).getFullYear() ? { year: 'numeric' as const } : {}),
-  }).format(date);
+  return toIsoDate(date);
 }
 
 /** 1234 → 1.2k (en) / 1234 (zh keeps digits below 10k, 万 above). */

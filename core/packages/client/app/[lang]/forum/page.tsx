@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { fetchForumIndex, type ForumIndexData } from '@/lib/forum-api';
-import { englishThreadCount } from '@/lib/forum-format';
+import { englishThreadCount, formatJoinedDate } from '@/lib/forum-format';
 import { forumIcon } from './_lib/forum-icons';
 import { ForumHeader } from './_components/ForumHeader';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
@@ -32,7 +32,7 @@ export default function ForumIndexPage() {
 
       {data && (
         <div className="forum-directory">
-          {data.categories.toSorted((a, b) => Number(b.forums.some(f => f.nameZh.includes('新手'))) - Number(a.forums.some(f => f.nameZh.includes('新手')))).map(cat => {
+          {[...data.categories].sort((a, b) => Number(b.forums.some(f => f.nameZh.includes('新手'))) - Number(a.forums.some(f => f.nameZh.includes('新手')))).map(cat => {
             // adminOnly restricts posting, not reading.
             if (cat.forums.length === 0) return null;
             return (
@@ -41,7 +41,7 @@ export default function ForumIndexPage() {
                   {t(cat.nameZh, cat.nameEn)}
                 </h2>
                 <div className="forum-cat-forums">
-                  {cat.forums.toSorted((a, b) => Number(b.nameZh.includes('新手')) - Number(a.nameZh.includes('新手'))).map(f => {
+                  {[...cat.forums].sort((a, b) => Number(b.nameZh.includes('新手')) - Number(a.nameZh.includes('新手'))).map(f => {
                     const Icon = forumIcon(f.icon);
                     const description = t(f.descZh, f.descEn);
                     return (
@@ -50,7 +50,7 @@ export default function ForumIndexPage() {
                         <span className="forum-forum-main">
                           <span className="forum-forum-name">{t(f.nameZh, f.nameEn)}</span>
                           {description && <span className="forum-forum-desc">{description}</span>}
-                          <span className="forum-board-meta">{t(`${f.threadCount} 帖`, englishThreadCount(f.threadCount))}&ensp;{f.lastThread?.lastPostAt ? t('最近活动：', 'Last active: ') + new Date(f.lastThread.lastPostAt).toLocaleDateString(t('zh-CN', 'en-US')) : t('暂无活动', 'No activity yet')}</span>
+                          <span className="forum-board-meta">{t(`${f.threadCount} 帖`, englishThreadCount(f.threadCount))}&ensp;{f.lastThread?.lastPostAt ? t('最近活动：', 'Last active: ') + formatJoinedDate(f.lastThread.lastPostAt) : t('暂无活动', 'No activity yet')}</span>
                         </span>
                       </Link>
                     );

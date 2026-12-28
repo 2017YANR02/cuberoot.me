@@ -372,8 +372,8 @@ export default function ThreadClient() {
       <div className="page-back-heading forum-thread-navigation">
         <PageBackLink fallback="/forum/feed" />
         <ForumBreadcrumbs items={data ? [
-          { label: zh ? data.category.nameZh : data.category.nameEn },
-          { label: zh ? data.forum.nameZh : data.forum.nameEn, href: `/forum/f/${data.forum.slug}` },
+          { label: tr({ zh: data.category.nameZh, en: data.category.nameEn }, lang) },
+          { label: tr({ zh: data.forum.nameZh, en: data.forum.nameEn }, lang), href: `/forum/f/${data.forum.slug}` },
         ] : []} />
       </div>
 

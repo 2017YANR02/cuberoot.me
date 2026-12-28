@@ -142,7 +142,7 @@ export default function ForumReviewPage() {
                   </span>
                   <span className="forum-review-item-time">{formatRelativeTime(item.createdAt, lang)}</span>
                   {item.type === 'thread' && (item.forumNameZh || item.forumNameEn) && (
-                    <span className="forum-review-item-forum">{zh ? item.forumNameZh : item.forumNameEn}</span>
+                    <span className="forum-review-item-forum">{tr({ zh: item.forumNameZh, en: item.forumNameEn }, lang)}</span>
                   )}
                 </div>
                 <Link href={`/forum/t/${item.threadId}`} prefetch={false} className="forum-review-item-title">
