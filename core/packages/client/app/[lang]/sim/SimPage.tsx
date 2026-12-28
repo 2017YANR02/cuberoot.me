@@ -1134,8 +1134,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         commit: (positive) => {
           world.controller.clearFrozen();
           const action = new TwistAction(axis, positive, 1);
-          cube.twister.twist(action, true, true);
-          userMoveRef.current?.(action);
+          if (cube.twister.twist(action, true, true)) userMoveRef.current?.(action);
         },
       });
       return { y: turn('y'), x: turn('x') };
@@ -1177,8 +1176,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         const rule = CLICK_RULES_3X3[`${face}_${x}_${y}_${z}`];
         if (rule) {
           const action = new TwistAction(rule.sign, rule.reverse !== modInvert, 1);
-          cube.twister.twist(action, fast, true);
-          userMoveRef.current?.(action);
+          if (cube.twister.twist(action, fast, true)) userMoveRef.current?.(action);
           return;
         }
       }
@@ -1202,8 +1200,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         sign = opts.alt ? CubeGroup.wideFromClick(axis, layer, N).sign : group.name;
       }
       const action = new TwistAction(sign, reverse, 1);
-      cube.twister.twist(action, fast, true);
-      userMoveRef.current?.(action);
+      if (cube.twister.twist(action, fast, true)) userMoveRef.current?.(action);
     });
 
     world.controller.userTwist.push((action) => {
@@ -2042,8 +2039,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             commit: (positive) => {
               w.controller.clearFrozen();
               const action = new TwistAction('y', positive, 1);
-              cube.twister.twist(action, true, true);
-              userMoveRef.current?.(action);
+              if (cube.twister.twist(action, true, true)) userMoveRef.current?.(action);
             },
           },
         });
@@ -2085,8 +2081,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         e.preventDefault();
         world.controller.clearFrozen();
         const action = new TwistAction(k.sign, k.reverse, 1);
-        cube.twister.twist(action, false, true);
-        userMoveRef.current?.(action);
+        if (cube.twister.twist(action, false, true)) userMoveRef.current?.(action);
         return;
       }
       // Gear cube: same physical keys as 3x3 — the 6 basic faces (U R F D L B) route
