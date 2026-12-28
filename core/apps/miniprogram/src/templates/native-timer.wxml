@@ -983,7 +983,7 @@
           <button hover-class="press-feedback" class="nt-bulk-button {{bulkGenerating ? 'is-disabled' : ''}}" bindtap="generateBulkScrambles" disabled="{{bulkGenerating}}">{{bulkGenerating ? copy.bulkGenerating : copy.bulkGenerate}}</button>
         </view>
         <text wx:if="{{formError}}" class="nt-error" aria-role="alert">{{formError}}</text>
-        <view wx:for="{{bulkBatch.rows}}" wx:key="number" class="nt-bulk-row"><text>{{item.number}}</text><text>{{item.scramble}}</text></view>
+        <view wx:for="{{bulkBatch.rows}}" wx:key="number" class="nt-bulk-row"><text class="nt-solve-number">{{item.number}}</text><text>{{item.scramble}}</text></view>
         <text wx:if="{{bulkExportError}}" class="nt-error" aria-role="alert">{{bulkExportError}}</text>
       </block>
       <block wx:elif="{{sheet === 'project'}}">
@@ -1213,6 +1213,7 @@
       </block>
       <block wx:elif="{{sheet === 'detail'}}">
         <view class="nt-detail-result">
+          <text wx:if="{{detail.number}}" class="nt-solve-number">#{{detail.number}}</text>
           <text class="nt-detail-time" selectable="{{true}}">{{detail.result}}</text>
           <picker aria-label="{{copy.penalty}}" range="{{penaltyLabels}}" value="{{penaltyIndex}}" bindchange="changeDetailPenalty"><view class="nt-control">{{penaltyLabels[penaltyIndex]}}</view></picker>
         </view>

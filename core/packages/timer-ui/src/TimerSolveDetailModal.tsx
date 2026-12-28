@@ -1,4 +1,5 @@
 'use client';
+import './solve-number.css';
 
 import { toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import {
@@ -191,6 +192,7 @@ export function TimerSolveDetailModal({
   const [editing, setEditing] = useState(false);
   const copyScramble = solve.scramble.trim() && <ScrambleCopyButton text={solve.scramble}
     localize={localize} writeText={writeClipboardText} />;
+  const heading = title ?? <span className="timer-solve-number">#{index + 1}</span>;
   const titleId = useId();
   const closeCompletedRef = useRef(false);
   const closeStartedRef = useRef(false);
@@ -509,7 +511,7 @@ export function TimerSolveDetailModal({
             <header className={`timer-solve-detail-full-head${replayWindow ? '' : ' timer-solve-detail-full-head--record'}`}>
               <div className="timer-solve-detail-inner">
                 <div className="timer-solve-detail-meta">
-                  <h2 id={titleId}>{title ?? `#${index + 1}`}</h2>
+                  <h2 id={titleId}>{heading}</h2>
                   {(!replayWindow || (Number.isFinite(solve.ts) && solve.ts > 0)) && (
                     <time dateTime={new Date(solve.ts).toISOString()}>{formatDate(solve.ts)}</time>
                   )}
@@ -547,7 +549,7 @@ export function TimerSolveDetailModal({
           <>
             <div className="timer-solve-detail-result">
               <h2 id={titleId}>
-                {title ?? `#${index + 1}`} {formatSolveResult(solve)}
+                {heading} {formatSolveResult(solve)}
                 {currentPenalty === '+2' && ' (+2)'}
               </h2>
               {penalty}

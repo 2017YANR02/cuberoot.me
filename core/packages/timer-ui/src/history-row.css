@@ -27,12 +27,6 @@
 .timer-history-row:hover { background: var(--shell-hover); }
 .timer-history-row:active { background: var(--shell-hover); }
 
-.timer-history-row .idx {
-  color: var(--faint-foreground);
-  font-size: 11px;
-  text-align: right;
-}
-
 .timer-history-row.is-pb .time { color: var(--accent); }
 .timer-history-row .time {
   min-width: 0;

@@ -690,7 +690,7 @@
 .nt-results-search { flex: 1 1 0; min-width: 0; min-height: 36px; padding-inline: 8px; font-size: 14px; }
 .nt-results-row {
   display: grid;
-  grid-template-columns: 32px repeat(var(--results-rolling-columns, 3), minmax(0, 1fr));
+  grid-template-columns: 40px repeat(var(--results-rolling-columns, 3), minmax(0, 1fr));
   gap: 8px;
   align-items: center;
   width: 100%;
@@ -704,9 +704,15 @@
 .nt-results-columns { color: var(--cr-muted); font-size: 11px; }
 .nt-results-record { display: block; width: 100%; font-size: 14px; }
 .nt-results-record .nt-results-row { min-height: 44px; }
-.nt-results-record .nt-results-row > text:first-child, .nt-results-mark { color: var(--cr-muted); }
+.nt-results-columns > text:first-child { text-align: center; }
+.nt-solve-number {
+  flex: none; justify-self: center; min-width: 32px; padding-inline: 3px; box-sizing: border-box;
+  background: var(--cr-line); color: var(--cr-text); border-radius: 4px;
+  font-size: 11px; line-height: 20px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: center;
+}
+.nt-detail-result .nt-solve-number { padding-inline: 5px; font-size: 12px; line-height: 22px; }
 .nt-results-time { min-width: 0; overflow-wrap: anywhere; }
-.nt-results-mark { font-size: 11px; white-space: nowrap; }
+.nt-results-mark { color: var(--cr-muted); font-size: 11px; white-space: nowrap; }
 .nt-results-record .nt-results-pb { color: var(--cr-accent); }
 .nt-solo-scramble .nt-source { flex-wrap: wrap; gap: 6px; }
 /* Paint the PNG silhouette in the row's text color for every timer theme. */

@@ -1558,7 +1558,7 @@ function showDetail(p: NativePage): boolean {
   if (p.liveCubeWanted) stopLiveCube(p);
   t.setAutoReadyBlocked(true);
   p.setData({ sheet: 'detail', formError: '', detailPreview: preview, detailPreviewError: previewError,
-    detail: { id: solve.id, scramble: solve.scramble, comment: solve.comment ?? '', penalty: solve.penalty, result: formatSolveResult(solve, t.settings.precision),
+    detail: { id: solve.id, number: t.solves.findIndex(item => item.id === solve.id) + 1, scramble: solve.scramble, comment: solve.comment ?? '', penalty: solve.penalty, result: formatSolveResult(solve, t.settings.precision),
       date: toLocalIsoDateTime(solve.ts),
       eventName: nativeTimerProject(solve.event, nativeTimerEvents())?.name ?? solve.event,
       inspection: solve.inspectionMs === undefined ? '' : formatMs(solve.inspectionMs, t.settings.precision),

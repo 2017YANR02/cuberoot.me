@@ -1,0 +1,17 @@
+.timer-solve-number {
+  display: inline-block;
+  box-sizing: border-box;
+  min-width: 32px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--muted);
+  background: color-mix(in srgb, var(--foreground) 16%, transparent);
+  color: var(--foreground);
+  font: 500 11px/20px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.timer-history-row .timer-solve-number { justify-self: center; padding-inline: 3px; }
+.timer-solve-detail-modal .timer-solve-number { margin-inline-end: 4px; font-size: 12px; line-height: 22px; }
