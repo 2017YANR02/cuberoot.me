@@ -6483,7 +6483,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
               handlersRef: practiceExternalInputRef,
             }}
             updateSettings={updateSettings} blocked={timerOverlayBlocking}
-            project={<TimerPuzzlePicker nativeEventMenu={timerMenu} showArrow={false}
+            exportBlob={host.exportBlob} sheetPage={siteUrl(language)}
+            project={control => <TimerPuzzlePicker {...control} nativeEventMenu={timerMenu} showArrow={false}
               combineScrambleTypes dataNoTimer customOrderLanguage={language} groups={eventPickerGroups}
               puzzleLabel={copy.puzzle} scrambleTypeLabel={copy.scrambleType} selectedEvent={practiceEvent}
               onSelect={id => {
