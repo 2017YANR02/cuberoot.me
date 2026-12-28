@@ -17,7 +17,7 @@ import { reduceDigits, type ColorLetter } from '@/lib/cross-color-subset';
 import type { StepMapState, StepMetric } from './useStepMap';
 import { compStepKey, type CompStepsState } from './useCompSteps';
 import { stageMenuLabel } from '@/lib/scramble-variants';
-import { persistItem } from '@/lib/safe-storage';
+import { persistItem, readPersistedItem } from '@/lib/safe-storage';
 import StackedBar, { type StackedSeg } from '@/components/StackedBar/StackedBar';
 import { Spinner } from '@/components/Spinner/Spinner';
 import type { RoundSheet } from './SheetView';
@@ -41,8 +41,7 @@ const EMPTY_MAP: Map<string, number[]> = new Map();
 type View = 'heatmap' | 'bars';
 const VIEW_KEY = 'gen:cxView';
 function readView(): View {
-  if (typeof localStorage === 'undefined') return 'heatmap';
-  return localStorage.getItem(VIEW_KEY) === 'bars' ? 'bars' : 'heatmap';
+  return readPersistedItem(VIEW_KEY) === 'bars' ? 'bars' : 'heatmap';
 }
 
 /** Selection reported to the parent so it can filter the scramble sheets. */
@@ -109,7 +108,8 @@ function Bar({ hist, gMin, gMax, selStep, onStep }: {
 }
 
 export default function CompCrossAnalysis({ sheets333, crossMap, ready, pre, step, stepUncoveredCount, engineless, includeExtras, metric, letters, onFilterChange, t }: Props) {
-  const [view, setViewState] = useState<View>(readView);
+  const [view, setViewState] = useState<View>('heatmap');
+  useEffect(() => { setViewState(readView()); }, []);
   const setView = (v: View) => {
     setViewState(v);
     persistItem(VIEW_KEY, v);

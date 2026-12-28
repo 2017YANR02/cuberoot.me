@@ -73,7 +73,7 @@ import { displaySq1ForEvent } from '@cuberoot/shared/sq1-notation';
 import { useF2leoStepMap } from './useF2leoStepMap';
 import { useStageFamilyStepMap, useVariantStepMap, VARIANT_WASM_ID } from './useVariantStepMap';
 import { getRustCrossPool, poolSizeForDevice, type PoolNeed } from '@/lib/rust-cross-pool';
-import { persistItem } from '@/lib/safe-storage';
+import { persistItem, readPersistedItem } from '@/lib/safe-storage';
 import BoolToggle from '@/components/BoolToggle';
 
 const GENERATOR_TAG = 'TNoodle-WCA-1.2.3-port';
@@ -156,20 +156,17 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 // 仅当用户曾手动开过(localStorage='1')才默认开。
 const SHOW_CROSS_KEY = 'gen:showCross';
 function readShowCross(): boolean {
-  if (typeof localStorage === 'undefined') return false;
-  return localStorage.getItem(SHOW_CROSS_KEY) === '1';
+  return readPersistedItem(SHOW_CROSS_KEY) === '1';
 }
 // 分析范围:本轮(默认) / 全部轮次。localStorage 记忆。
 const SCOPE_ALL_KEY = 'gen:cxScopeAll';
 function readScopeAll(): boolean {
-  if (typeof localStorage === 'undefined') return false;
-  return localStorage.getItem(SCOPE_ALL_KEY) === '1';
+  return readPersistedItem(SCOPE_ALL_KEY) === '1';
 }
 // 最优等态打乱:把展示的比赛打乱换成预计算的同态最短打乱(server optimal_scramble)。默认开,localStorage 记忆。
 const SHOW_OPTIMAL_KEY = 'gen:cxShowOptimal';
 function readShowOptimal(): boolean {
-  if (typeof localStorage === 'undefined') return true;
-  return localStorage.getItem(SHOW_OPTIMAL_KEY) !== '0';
+  return readPersistedItem(SHOW_OPTIMAL_KEY) !== '0';
 }
 const NO_SCRAMBLES: string[] = [];
 // 用 3x3 打乱、可做十字步数分析的项目。多盲(mbf/mbo)拆成逐方块行后,每个方块就是
