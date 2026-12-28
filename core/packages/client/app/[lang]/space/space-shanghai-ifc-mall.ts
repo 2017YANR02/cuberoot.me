@@ -8,6 +8,7 @@ import { mallMark } from './space-shanghai-ifc-signs';
 import { entrance,foldedScreen,guardRail,segmentedFace,type Vestibule } from './space-shanghai-retail';
 import { apron,pavedLot,paving } from './space-shanghai-plaza';
 import { ifcGarden } from './space-shanghai-ifc-garden';
+import { ifcDoorSkin, ifcDoors } from './space-shanghai-ifc-arcade-portals';
 import labels from './space-shanghai-inscriptions.json';
 
 const L2=6.75,L3=12.05,L4=17.2,L5=22.4;
@@ -51,7 +52,7 @@ export function ifcMall(lots:Lot,material:MaterialFactory,font:Font) {
     const skin=(lo:number,hi:number,m:THREE.Material)=>wall(g,[a,b],lo,hi,m,undefined,false);
     const strake=(y:number,h:number,d:number,m:THREE.Material)=>panel(g,face,[w+.013,h,d],[0,y,.058],m);
     if(i<6){
-      skin(.08,L5-.471,glass);
+      ifcDoorSkin(g,i,a,b,.08,L5-.471,glass);
       for(const y of [L2-.261,L3-.317,L4-.318,L5-.553])strake(y,.192,.214,steel);
       const n=Math.max(1,Math.round(w/3.02));
       for(let k=0;k<n;k++)panel(g,face,[.13,L5-.411,.239],[w*(k/n-.5),L5*.5-.135,.086],steel);
@@ -68,7 +69,7 @@ export function ifcMall(lots:Lot,material:MaterialFactory,font:Font) {
         g.beam(face(x,5.29,.264),face(u,L3-.134,.264),.087,i===21?warm:white,.069);
       }
     }else if(i>=13&&i<=23){
-      skin(.069,L5-.341,glass);
+      ifcDoorSkin(g,i,a,b,.069,L5-.341,glass);
       for(const y of [L2-.209,L3-.183,L4-.209])strake(y,.213,.166,steel);
       const n=Math.max(1,Math.round(w/3.43));
       for(let j=0;j<n;j++){
@@ -114,7 +115,7 @@ function frontDoors(g:CityGeometry,face:Face,font:Font,kit:MallMaterials) {
     g.beam(face(start,lo,1.717),face(start-10.3,hi,1.717),.066,warm);
     if(i%2)panel(g,face,[1.472,.579,1.38],[start,.304,1.238],metal);
   }
-  entrance(g,face,.098,18.9,6,3.81,5.77,kit);
+  entrance(g,face,ifcDoors.west.sill,18.9,6,ifcDoors.west.height,5.77,kit,undefined,ifcDoors.west.bay);
   const paving:Plan=[];
   for(let i=0;i<=24;i++)paving.push(planPoint(face,i*2.21-23.19,-.18));
   for(let i=24;i>=0;i--)paving.push(planPoint(face,i*2.21-23.19,8.1));
@@ -127,7 +128,7 @@ function boutiques(g:CityGeometry,ring:Plan,font:Font,kit:MallMaterials) {
   const side=(i:number)=>front(ring[i],ring[i+1]);
   const east=side(22);
   apron(g,east,kit.paving,-11.668,11.668,-.456,5.13,.086);
-  entrance(g,east,.091,15.45,6,4.598,2.78,kit);
+  entrance(g,east,ifcDoors.east.sill,15.45,6,ifcDoors.east.height,2.78,kit,undefined,ifcDoors.east.bay);
   panel(g,east,[13.651,5.213,.235],[0,12.822,.33],dark);
   mallMark(g,east,font,13.674,.566,2.29,lamps,red);
   wordmark(g,east,font,labels.ifcText,[0,11.264,.504],10.311,.979,lamps,{weight:0,depth:.105});

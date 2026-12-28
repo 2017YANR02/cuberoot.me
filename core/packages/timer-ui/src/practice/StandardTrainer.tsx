@@ -30,7 +30,7 @@ import {
 } from './trainer-store';
 import { timerHidesRunningUi } from '@cuberoot/shared/timer';
 import { useSettings } from './PracticeHost';
-import { practiceStorage } from './services';
+import { practiceOwner, practiceStorage } from './services';
 import { useTrainerSplitScreen } from './useTrainerSplitScreen';
 import { useSpaceHoldTimer } from './useSpaceHoldTimer';
 import { GestureWheel, useGestureWheel } from '@cuberoot/timer-ui';
@@ -466,9 +466,15 @@ export function StandardTrainer<C extends PracticeCube>({
   const resetOriSel = useTrainerStore(s => s.resetOriSel);
   const timing = useTrainerStore(s => s.timing);
   const setTiming = useTrainerStore(s => s.setTiming);
+  const coachToken=trainingSearch?.get('coach');
+  const coachDose=Number(trainingSearch?.get('reps'));
+  const timedDrill=!roomParam &&
+    modeParam==='train' && Number.isSafeInteger(coachDose) && coachDose>0 && coachDose<=50 && !!caseIdsParam;
+  const coached=timedDrill && !!coachToken && /^[a-f0-9-]{36}_[012]$/.test(coachToken);
+  const owner = practiceOwner();
   const [manualTiming, setManualTiming] = useState(() => {
     const workspace = trainingSearch?.get('workspace');
-    if (assignment || workspace === 'timed') return true;
+    if (timedDrill || assignment || workspace === 'timed') return true;
     if ((!trainingHost && !virtual) || workspace === 'untimed' || multiParam === '1') return false;
     try { return practiceStorage.getItem('trainer:manual-timing') !== 'off'; }
     catch { return true; }
@@ -2274,6 +2280,9 @@ export function StandardTrainer<C extends PracticeCube>({
               </div>}
             </>}
         </SettingsPopover>
+        {coached && linkedCaseKeys?.length===1 && <span className="trainer-progress-link" role="status" data-no-timer>
+          {tr({zh:'专项',en:'Drill'})} {solves.filter(s=>s.caseKey===linkedCaseKeys[0] && s.practiceSample?.owner===owner && s.practiceSample.coach===coachToken).length}/{coachDose}
+        </span>}
         {returnToTrainingReplay && replayOrigin && <button type="button" className="trainer-progress-link" data-no-timer
           disabled={timerState !== TimerState.NOT_RUNNING}
           onClick={() => returnToTrainingReplay(replayOrigin.id, replayOrigin.returnPath)}>

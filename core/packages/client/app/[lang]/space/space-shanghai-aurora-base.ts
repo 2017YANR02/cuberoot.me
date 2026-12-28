@@ -4,7 +4,7 @@ import type { CityGeometry } from './space-shanghai-geometry';
 import type { ShanghaiRoad } from './space-shanghai-bridges';
 import type { Vec3 } from './space-state';
 import {
-  belt, front, lettering, localFace, panel, planPoint, ribbon, scaled, sides, wall,
+  belt, front, lettering, localFace, onFace, panel, planPoint, ribbon, scaled, sides, wall,
   type Face, type Plan, type Point,
 } from './space-shanghai-block';
 import { apron as litApron, pavedLot, paving } from './space-shanghai-plaza';
@@ -110,13 +110,66 @@ export function auroraBase(g: CityGeometry, ground: Plan, curve: Face, finish: F
   const opal = museumGlazing(finish('museum opal glass', 0xd1dad6, .18, .33, .001));
   const blue = finish('museum blue fins', 0xb2c5d5, .24, .27, .26);
   const milk = finish('museum daylight slots', 0xd3e0de, .32, .2, .6);
-  g.extrude({ points: scaled(base, .968, [-8.75, -46.75]) }, 0, 10.5, stone);
+  // Keep the outside of each skin. The old rectangular caps ran through
+  // all five galleries. Only their exterior margins are exposed to view.
+  // In this frame -u faces the river and +v runs towards the tower.
+  const shell = (size: Vec3, at: Vec3, paint: THREE.Material, openTop: boolean,
+    openBottom: boolean, window?: [number, number, number, number], repeat = false) => {
+    const [w, h, d] = size, [u, y, v] = at, left = v - d / 2, right = v + d / 2;
+    const back = u + w / 2, front = u - w / 2, low = y - h / 2, high = y + h / 2;
+    const geo = new THREE.BoxGeometry(...size).translate(...at);
+    const omit = [false, !!window, openTop, openBottom, false, false];
+    geo.setIndex(Array.from(geo.index!.array).filter((_, i) => !omit[Math.floor(i / 6)]));
+    onFace(g, museum, geo, paint);
+    for (const up of [false, true]) {
+      if (!(up ? openTop : openBottom)) continue;
+      const cap = (a: number, b: number, c: number, e: number) => {
+        const part = new THREE.PlaneGeometry(b - a, e - c).rotateX(up ? -Math.PI/2 : Math.PI/2);
+        onFace(g, museum, part.translate((a+b)/2, up ? high : low, (c+e)/2), paint);
+      };
+      if (window && low >= window[2] && high <= window[3]) {
+        cap(front, -14.32, left, window[0]);
+        cap(front, -14.32, window[1], right);
+      } else cap(front, -14.32, left, right);
+      cap(6.6, back, left, right);
+      cap(-14.32, 6.6, left, -11.32);
+      cap(-14.32, 6.6, 11.91, right);
+    }
+    if (!window) return;
+    const [a, b, c, e] = window;
+    const fill = (l: number, r: number, sill: number, top: number) => {
+      if (top <= sill) return;
+      const part = new THREE.PlaneGeometry(r-l, top-sill).rotateY(-Math.PI/2);
+      onFace(g, museum, part.translate(front, (sill+top)/2, (l+r)/2), paint);
+    };
+    fill(left, a, low, high);
+    fill(b, right, low, high);
+    fill(a, b, low, c);
+    if (repeat) {
+      fill(a, b, e, c + 4.1);
+      fill(a, b, e + 4.1, high);
+    } else fill(a, b, e, high);
+  };
+  const cafe: [number, number, number, number] = [-8.01, 3.69, 17.14, 18.96];
+  // The paired river windows serve A Café 5 and the Buddhist sculpture
+  // gallery one flight above. Keep five lights on each original bay grid.
+  const gallery: typeof cafe = [cafe[0], cafe[1], cafe[2] + 4.1, cafe[3] + 4.1];
+  const slot = (y: number) => [cafe,gallery].find(([, ,bottom, top]) => y >= bottom && y <= top);
+  shell([34*.968, 10.5, 32*.968], [0,5.25,0], stone, true, false, [12.05,15.16,3.96,7.32]);
   sides(base, (a, b, i, span) => {
     const face = front(a, b);
     const count = i % 2 ? 5 : 6;
     for (let j = 0; j < count; j++) {
       const x = span * ((j + .5) / count - .5), w = span / count;
       const local: Face = (u, y, d) => face(u + x, y, d);
+      if (i === 3 && j === 4) {
+        // Portal connecting the covered drop-off to the permanent galleries.
+        panel(g, local, [w, 3.91, .85], [0, 2.005, -.38], stone);
+        panel(g, local, [w, 3.11, .85], [0, 8.875, -.38], stone);
+        panel(g, local, [2.45, 3.36, .85], [-1.975, 5.64, -.38], stone);
+        panel(g, local, [.84, 3.36, .85], [2.78, 5.64, -.38], stone);
+        continue;
+      }
       if (j === 0 || j === count - 1 || i === 1) {
         panel(g, local, [w, 10.38, .85], [0, 5.24, -.38], stone);
         continue;
@@ -132,18 +185,31 @@ export function auroraBase(g: CityGeometry, ground: Plan, curve: Face, finish: F
     }
   });
   for (const y of [3.38, 9.13, 10.21, 10.55]) belt(g, base, y, .23, y > 10 ? 1.37 : .71, trim);
-  panel(g, museum, [29.7, 19.11, 26.86], [.1, 20.17, -1.31], opaque);
+  shell([29.7, 19.11, 26.86], [.1, 20.17, -1.31], opaque, false, true, cafe, true);
   for (let j = 0; j < 42; j++) {
-    panel(g, museum, [29.8, .099, 27.11], [0, 10.73 + j * .442, -1.31], bronze);
+    const y = 10.73 + j * .442, band: Vec3 = [29.8, .099, 27.11];
+    if (y > 25.9) panel(g, museum, band, [0, y, -1.31], bronze);
+    else shell(band, [0, y, -1.31], bronze, true, true, slot(y));
   }
-  panel(g, museum, [31.2, 22.14, 27.8], [.64, 24.69, 1.77], opal);
+  shell([31.2, 22.14, 27.8], [.64, 24.69, 1.77], opal, false, true, cafe, true);
   const opalPlan = [[-15.6, -13.9], [15.6,-13.9], [15.6,13.9], [-15.6,13.9]]
     .map(([u, v]) => planPoint(museum, u + .64, v + 1.77));
-  for (let j = 0; j <= 34; j++) belt(g, opalPlan, 13.64 + .65 * j, .047, .082, bronze);
+  const horizontal = (f: Face, side: number, span: number, y: number, h: number, d: number,
+    depth: number, paint: THREE.Material) => {
+    if (side !== 3 || !slot(y)) {
+      panel(g, f, [span, h, d], [0, y, depth], paint);
+      return;
+    }
+    for (const [a,b] of [[-span/2, cafe[0]-1.77], [cafe[1]-1.77, span/2]])
+      panel(g, f, [b-a, h, d], [(a+b)/2, y, depth], paint);
+  };
+  for (let j = 0; j <= 34; j++)
+    sides(opalPlan, (a,b,i,span) => horizontal(front(a,b), i, span, 13.64+.65*j, .047, .082, 0, bronze));
   const face = front(opalPlan[3], opalPlan[0]);
-  for (let k = -2; k <= 2; k++) for (const y of [14.82, 18.05]) {
+  for (let k = -2; k <= 2; k++) for (const y of [22.15, 18.05]) {
+    if (k <= 0) continue; // The clear lights and deep reveals belong to the galleries.
     panel(g, face, [3.84, 1.82, .34], [k * 3.93, y, .17], bronze);
-    panel(g, face, [3.76, 1.74, .12], [k * 3.93, y, .32], y < 16 ? bay : milk);
+    panel(g, face, [3.76, 1.74, .12], [k * 3.93, y, .32], y > 20 ? bay : milk);
   }
   // A recessed flat roof sits below the opal glass parapet.
   panel(g, museum, [30.48, .21, 27.14], [.64, 35.88, 1.77], opaque);
@@ -153,20 +219,29 @@ export function auroraBase(g: CityGeometry, ground: Plan, curve: Face, finish: F
   }
   belt(g, opalPlan, 36, .52, .74, blue);
   // Fine edge strips on the opal wall.
-  sides(opalPlan, (a, b, _, span) => {
+  sides(opalPlan, (a, b, side, span) => {
     const face = front(a, b);
     for (let i = 0; i < 34; i++) {
-      panel(g, face, [span, .025, .045], [0, 13.69 + .65 * i, .034], blue);
+      horizontal(face, side, span, 13.69 + .65 * i, .025, .045, .034, blue);
     }
   });
 
   // Between the two halls the circular canopy shelters an elevated drop-off.
   const entry = localFace(-18.1, -23.64, 1.16);
-  panel(g, entry, [11.24, 12.4, 12.68], [0, 6.2, -7.03], stone);
-  archedBay(g, entry, m, 9.62, 4, 8.82, .38, 1.85, 11, 10);
+  // The vestibule and the podium intersect. Stop the left reveal before
+  // the permanent gallery and retain the arched transom above the doors.
+  panel(g, entry, [9.79, 4.86, 12.68], [.725, 9.97, -7.03], stone);
+  panel(g, entry, [1.45, 4.86, 3.415], [-4.895, 9.97, -2.3975], stone);
+  panel(g, entry, [11.24, 3.92, 12.68], [0, 1.96, -7.03], stone);
+  panel(g, entry, [.19, 3.62, 12.68], [5.525, 5.73, -7.03], stone);
+  panel(g, entry, [.19, 3.62, 2.1], [-5.525, 5.73, -1.74], stone);
+  panel(g, entry, [6.4, 3.62, .23], [2.42, 5.73, -13.255], stone);
+  archedBay(g, entry, m, 9.62, 7.38, 5.44, .38, 1.85, 11, 5);
   for (const i of [-1, 1]) {
     panel(g, entry, [.8, 9.4, 1.33], [i * 5.12, 8.27, -.53], trim);
     panel(g, entry, [1.15, .6, 1.38], [i * 5.12, 12.56, -.5], champagne);
+    panel(g, entry, [.19, 3.38, .23], [i*4.894, 5.69, .066], trim);
+    if (i < 0) continue;
     panel(g, entry, [3.95, 3.3, .47], [i * 2.01, 5.71, .052], bay);
     for (const u of [.14, 1.98, 3.87]) panel(g, entry, [.094, 3.3, .27], [i * u, 5.7, .24], bronze);
   }

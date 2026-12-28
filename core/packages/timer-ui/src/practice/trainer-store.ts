@@ -73,7 +73,7 @@ export interface TrainerSolve {
   chain?: ChainAttempt;
   at?: number;
   caseId?: number;
-  practiceSample?: { id: string; startedAt: number; owner: string; clock: string; conditions: string; replay?: ReplayAttemptSource };
+  practiceSample?: { coach?: string; id: string; startedAt: number; owner: string; clock: string; conditions: string; replay?: ReplayAttemptSource };
   i: number;
   caseKey: string;
   caseName: string;
@@ -2104,7 +2104,10 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         ? findCaseByKey(settings.cases, currentKey)?.id : undefined;
       const source = caseId && search.get('train.cases') === String(caseId)
         ? linkedReplayPractice(search.get('train.replayPractice'), owner, setSlug, caseId) : undefined;
-      const measured = puzzle === '3x3' && (source || ['cross', 'f2l', 'oll', 'pll'].includes(setSlug)) && !settings.room && !settings.doubleZbll;
+      const coach = search.get('train.coach') ?? search.get('coach');
+      const linkedCoach = coach && /^[a-f0-9-]{36}_[012]$/.test(coach) && caseId &&
+        (search.get('train.cases') ?? search.get('cases')) === String(caseId);
+      const measured = puzzle === '3x3' && (source || linkedCoach || ['cross', 'f2l', 'oll', 'pll'].includes(setSlug)) && !settings.room && !settings.doubleZbll;
       const target = targetOf(findCaseByKey(settings.cases, currentKey));
       const actual = setSlug.startsWith('lsll:') && turns.length ? replayChain(currentScramble || '', turns, ms)?.actual : undefined;
       const missed = !!target && actual != null && actual !== target.l;
@@ -2113,6 +2116,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         ...(measured && clock !== 'unknown' ? { practiceSample: {
           id: crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''),
           startedAt: timerStarted, owner, clock,
+          ...(linkedCoach ? { coach } : {}),
           ...(source ? { replay: { scope: source.scope, role: source.role } } : {}),
           conditions: JSON.stringify([settings.mode, settings.scrambleKind, settings.preAuf, settings.postAuf,
             settings.randomFinalAuf, settings.replaySlot ? [settings.replaySlot] : settings.f2lSlots, settings.oriSel]),

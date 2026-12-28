@@ -343,6 +343,157 @@ def _glass(b,rng,x0,x1,z0,z1,y,kind='retail'):
                    (c,y+.38,z0+.11 if i==0 else z1-.07),.14,.14)
 
 
+def _mifa_openings():
+    # Native SH1862 coordinates, alternating min/max per Blender axis.
+    north = 'SH1862 01 Retained north wall and galleries'
+    vault = 'SH1862 02 Vaults and northlight'
+    split = -87.715 + 719 * 201.1 / 1567
+    middle = (-34.85, 109.50, 16.60, 28.48, -.05, 22.80)
+    east = (-34.85, -15.35, 2.45, 16.60, -.05, 22.80)
+    west = (63.55, 85.40, 2.45, 16.60, -.05, 22.80)
+    theatre = (-86.995, -44., 1.75, 27.99, 5.30, 22.50)
+    vestibule = (-44., -34.85, 20., 27.99, 5.30, 9.60)
+    lo = -87.715 + 1200 * 201.1 / 1567
+    hi = -87.715 + 1268 * 201.1 / 1567
+    reveal = (lo + .06, hi - .06, -1.56, 2.45, -.04, 9.49)
+    return [
+        (north, 'Dark grout', (-87.715, 113.385, -1.56, 28.48, 4.115, 4.29),
+         [middle, east, west, reveal]),
+        (north, 'Atrium', (-86.995, 112.665, 1.75, 27.99, 4.36, 17.70),
+         [middle, east, west, theatre, vestibule, reveal]),
+        (north, 'Atrium', (-86.995, split, 1.75, 27.99, 17.68, 23.53),
+         [middle, east, theatre]),
+        (north, 'Atrium', (-87.085, -15.05, 2., 27.99, -.04, 4.04), [middle, east]),
+        (north, 'Atrium', (15.05, 109.945, 2., 27.99, -.04, 4.04), [middle, west, reveal]),
+        (north, 'Iron', (lo, hi, -.55, -.48, .065, .255),
+         [(69.945, 71.46, -.55, -.48, .065, .255)]),
+        (vault, 'Shade', (-87.185, 112.525, 27.60, 42.83, 3.82, 13.81),
+         [(-34.85, 109.50, 27.60, 37.65, 3.82, 13.81),
+          (-34.85, -15.35, 37.65, 42.46, 3.82, 13.81),
+          (63.55, 85.40, 37.65, 42.46, 3.82, 13.81)]),
+        (vault, 'Dark grout', (split, 113.385, -1.26, 28.42, 17.60, 18.27),
+         [(63.55, 85.40, 2.45, 27.90, 17.60, 18.27)]),
+    ]
+
+
+def _mifa_north_panes():
+    # Only the double-height opening between pixels 1236 and 1304 of
+    # the rectified north elevation, as specified by _north and _glass.
+    lo = -87.715 + 1200 * 201.1 / 1567
+    hi = -87.715 + 1268 * 201.1 / 1567
+    def pane(x0, x1, d, a=.025, b=9.6):
+        return [(x0, d, a), (x1, d, a), (x1, d, b), (x0, d, b)]
+    yield 'Shade', pane(lo, hi, 1.06), []
+    for i in range(4):
+        yield 'Sky pane', pane(lo+i*(hi-lo)/5, lo+(i+1)*(hi-lo)/5, 1.01), []
+    yield 'Glare', pane(lo, hi, -.48, .105, 9.51), [
+        pane(lo, 69.945, -.48, .105, 9.51),
+        pane(71.46, hi, -.48, .105, 9.51),
+        pane(69.945, 71.46, -.48, 3.028, 9.51),
+    ]
+
+
+def _mifa_remainder(box, cuts):
+    # Grid aligned to the cut planes. Shared faces and hidden partitions
+    # are omitted. The same vertex is reused on both sides of each seam.
+    from itertools import product
+    ranges = [box[i:i+2] for i in (0, 2, 4)]
+    grid = [sorted({a, b} | {c for cut in cuts for c in cut[2*i:2*i+2] if a < c < b})
+            for i, (a, b) in enumerate(ranges)]
+    cells = set()
+    for ijk in product(*(range(len(axis) - 1) for axis in grid)):
+        center = [(axis[i] + axis[i+1]) * .5 for axis, i in zip(grid, ijk)]
+        if not any(all(cut[2*i] < u < cut[2*i + 1] for i, u in enumerate(center)) for cut in cuts):
+            cells.add(ijk)
+    for ijk in sorted(cells):
+        for axis, sign in product(range(3), (-1, 1)):
+            neighbour = list(ijk)
+            neighbour[axis] += sign
+            if tuple(neighbour) in cells:
+                continue
+            face = []
+            for u, v in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                index = list(ijk)
+                index[axis] += int(sign > 0)
+                index[(axis+1) % 3] += u
+                index[(axis+2) % 3] += v
+                face.append(tuple(d[i] for i, d in zip(index, grid)))
+            yield face if sign > 0 else face[::-1]
+
+
+def trim_mifa_hall():
+    """Once on the authored Pro file, before installing mifaHall and mifaStage."""
+    import bmesh
+    from itertools import product
+    edits = {}
+    ledger = {}
+    try:
+        for name, role, box, cuts in _mifa_openings():
+            obj = bpy.data.objects[name]
+            if (obj.type != 'MESH' or obj.data.users != 1 or obj.mode != 'OBJECT' or
+                    obj.parent.get('spaceId') != 'authored/pudong/shipyard1862'):
+                raise RuntimeError('MIFA shell changed: ' + name)
+            if name not in edits:
+                bm = bmesh.new()
+                bm.from_mesh(obj.data)
+                edits[name] = bm
+                ledger[name] = [len(bm.faces), 0, 0]
+            bm = edits[name]
+            slot = obj.data.materials.find('SH1862 ' + role)
+            if slot < 0:
+                raise RuntimeError('Missing MIFA material ' + role)
+            corners = list(product(*(box[i:i+2] for i in (0, 2, 4))))
+            def matches(v):
+                return all(min(abs(v.co[i]-box[i*2+j]) for j in (0, 1)) < .00008 for i in range(3))
+            faces = {f for f in bm.faces if f.material_index == slot and len(f.verts) == 4
+                     and all(matches(v) for v in f.verts)}
+            old = {v for f in faces for v in f.verts}
+            if (len(faces) != 6 or len(old) != 8 or {f for v in old for f in v.link_faces} != faces
+                    or any(not any(all(abs(v.co[i]-c[i]) < .00008 for i in range(3))
+                                   for v in old) for c in corners)):
+                raise RuntimeError('Expected isolated MIFA cuboid: ' + repr((name, role, box)))
+            bmesh.ops.delete(bm, geom=list(old), context='VERTS')
+            ledger[name][1] += 6
+            points = {}
+            for ring in _mifa_remainder(box, cuts):
+                for p in ring:
+                    if p not in points:
+                        points[p] = bm.verts.new(p)
+                face = bm.faces.new([points[p] for p in ring])
+                face.material_index = slot
+                ledger[name][2] += 1
+            if any(not e.is_manifold for v in points.values() for e in v.link_edges):
+                raise RuntimeError('MIFA cut edge is not closed: ' + role)
+        name = 'SH1862 01 Retained north wall and galleries'
+        bm = edits[name]
+        for role, ring, fill in _mifa_north_panes():
+            slot = bpy.data.objects[name].data.materials.find('SH1862 ' + role)
+            def on_ring(v):
+                return any(all(abs(v.co[i]-p[i]) < .00008 for i in range(3)) for p in ring)
+            faces = [f for f in bm.faces if f.material_index == slot and len(f.verts) == 4
+                     and all(on_ring(v) for v in f.verts)]
+            if len(faces) != 1 or any(len(v.link_faces) != 1 for v in faces[0].verts):
+                raise RuntimeError('Expected one isolated MIFA pane: ' + role)
+            bmesh.ops.delete(bm, geom=list(faces[0].verts), context='VERTS')
+            ledger[name][1] += 1
+            for replacement in fill:
+                face = bm.faces.new([bm.verts.new(p) for p in replacement])
+                face.material_index = slot
+                ledger[name][2] += 1
+        for name, bm in edits.items():
+            before, removed, added = ledger[name]
+            if len(bm.faces) != before - removed + added:
+                raise RuntimeError('Unexpected MIFA shell face count')
+        for name, bm in edits.items():
+            bm.normal_update()
+            bm.to_mesh(bpy.data.objects[name].data)
+            bpy.data.objects[name].data.update()
+        return ledger
+    finally:
+        for bm in edits.values():
+            bm.free()
+
+
 def _north(b,rng):
     # Horizontal bond beams, former foundry window widths and reconstructed loggias.
     # Aperture data remains in photo pixels, so the split at the level change is stable.
@@ -622,6 +773,95 @@ def _halls(roof,screen,truss,rng):
     # Short southern screen alongside the taller theatre.
     _screen(screen,rng,(EAST+47.,rear2+.65),(-1.,0.),(0.,1.),47.,5.4,
             lambda t:13.68,spacing=.46,row=.166)
+
+
+def _stage_opening():
+    # SH1862 local axes. Preserve original exterior surfaces outside the
+    # stage aperture. The existing east stairs, stacks and adjacent windows
+    # belong to other components and are never selected.
+    defs = [
+        ('Burnt brick', (-87.715, -87.175, -1.80, 28.58, 0., 23.97), (3.64, 1.80)),
+        ('Weathered pier', (-87.95, -87.60, -1.80, 28.58, 6.555, 6.985), (3., 3.)),
+        ('Weathered pier', (-87.95, -87.60, -1.80, 28.58, 9.605, 10.035), (3., 3.)),
+        ('Sky pane', (-87.85, -87.69, 9.15, 17.25, 7.395, 9.245), None),
+    ]
+    for j in range(7):
+        y = 13.2 + (j-3)*1.35
+        defs.append(('Iron', (-87.906, -87.824, y-.037, y+.037, 7.375, 9.265), None))
+    return defs
+
+
+def _stage_returns(box):
+    # A through-opening normal to X. Cut only the original wall or bond
+    # beam. Retain metric UV projection on both jambs, sill and lintel.
+    x0, x1, y0, y1, z0, z1 = box
+    ys = sorted({y0, y1} | {y for y in (7.50, 18.90) if y0 < y < y1})
+    zs = sorted({z0, z1} | {z for z in (6.30, 11.35) if z0 < z < z1})
+    occupied = {(i, j) for i, (a, b) in enumerate(zip(ys, ys[1:]))
+                for j, (l, h) in enumerate(zip(zs, zs[1:]))
+                if b <= 7.50 or a >= 18.90 or h <= 6.30 or l >= 11.35}
+    for i, j in sorted(occupied):
+        a, b, l, h = ys[i], ys[i+1], zs[j], zs[j+1]
+        west = [(x1, a, l), (x1, b, l), (x1, b, h), (x1, a, h)]
+        east = [(x0, y, z) for _, y, z in west]
+        yield west
+        yield east[::-1]
+        for k, neighbour in enumerate(((i,j-1), (i+1,j), (i,j+1), (i-1,j))):
+            if neighbour not in occupied:
+                r = (k+1) % 4
+                yield [east[k], east[r], west[r], west[k]]
+
+
+def trim_mifa_stage():
+    """Open the stage window once on the existing master, no site regeneration."""
+    import bmesh
+    from itertools import product
+    name = 'SH1862 04 Industrial frame and end walls'
+    ob = bpy.data.objects[name]
+    if (ob.type != 'MESH' or ob.mode != 'OBJECT' or ob.data.users != 1 or
+            not ob.parent or ob.parent.get('spaceId') != 'authored/pudong/shipyard1862'):
+        raise RuntimeError('Expected standalone SH1862 end wall')
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(ob.data)
+        before = len(bm.faces)
+        uv = bm.loops.layers.uv.get('Metric')
+        if not uv:
+            raise RuntimeError('SH1862 Metric map missing')
+        removed = added = 0
+        for role, box, size in _stage_opening():
+            slot = ob.data.materials.find('SH1862 ' + role)
+            def match(v):
+                return all(min(abs(v.co[i]-p) for p in box[2*i:2*i+2]) < .00008 for i in range(3))
+            faces = {f for f in bm.faces if f.material_index == slot and len(f.verts)==4 and all(match(v) for v in f.verts)}
+            old = {v for f in faces for v in f.verts}
+            corners = product(box[:2], box[2:4], box[4:])
+            if (slot < 0 or len(faces)!=6 or len(old)!=8 or {f for v in old for f in v.link_faces} != faces or
+                    any(not any(all(abs(v.co[i]-p[i]) < .00008 for i in range(3)) for v in old) for p in corners)):
+                raise RuntimeError('Unexpected SH1862 end-wall cuboid ' + repr((role,box)))
+            removed += len(faces)
+            bmesh.ops.delete(bm, geom=list(old), context='VERTS')
+            vertices = {}
+            for ring in _stage_returns(box):
+                for p in ring:
+                    if p not in vertices:
+                        vertices[p] = bm.verts.new(p)
+                f = bm.faces.new([vertices[p] for p in ring])
+                f.material_index = slot
+                u, v = [k for k in range(3) if len({p[k] for p in ring}) > 1]
+                for loop in f.loops:
+                    loop[uv].uv = (loop.vert.co[u]/size[0], loop.vert.co[v]/size[1])
+                added += 1
+            if any(not e.is_manifold for v in vertices.values() for e in v.link_edges):
+                raise RuntimeError('Unclosed reveal ' + role)
+        if (removed, added, len(bm.faces)-before) != (66, 56, -10):
+            raise RuntimeError('Unexpected SH1862 aperture count')
+        bm.normal_update()
+        bm.to_mesh(ob.data)
+        ob.data.update()
+        return {name: [before, removed, added]}
+    finally:
+        bm.free()
 
 
 def _pipes(b):

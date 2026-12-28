@@ -18,6 +18,10 @@ membershipAppleRoutes.get('/membership/apple/me', async c => {
   if (!user.uid) return c.json({ error: 'Sign in again to use Apple subscriptions' }, 401);
   const environment = appleIapAccountEnvironment(user.uid, c.req.queries('environment') ?? []);
   if (!environment) return c.json(unavailable, 503);
+  // Keep the account token and purchase credential checks in the purchase flow.
+  if (c.req.query('view') === 'status') {
+    return c.json({ subscriptions: await appleSubscriptionStatus(user.uid, environment === Environment.SANDBOX) });
+  }
   return c.json({
     appAccountToken: await appleAccountToken(user.uid, environment),
     products: APPLE_MEMBERSHIP_PRODUCTS,

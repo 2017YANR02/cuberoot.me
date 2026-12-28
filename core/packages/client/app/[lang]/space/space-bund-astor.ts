@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
 import type { MaterialFactory } from './space-shanghai-geometry';
-import { block, lettering, localFace, onFace, panel, ribbon, wall, type Face, type Lot, type Plan, type Point } from './space-shanghai-block';
+import { block, lettering, localFace, onFace, panel, ribbon, type Face, type Lot, type Plan, type Point } from './space-shanghai-block';
 import { museumKit, lobbyY, doorX, width, radius, pitch } from './space-bund-astor-kit';
 import { vestibuleDetails } from './space-bund-astor-vestibule';
 import { tradingFloor } from './space-bund-astor-trading';
 import { peacockDisplays } from './space-bund-astor-cases';
 import { museumLobby } from './space-bund-astor-lobby';
 import { peacockHall } from './space-bund-astor-peacock';
+import { readingRoomBacking, readingRoomPane } from './space-shanghai-astor-exhibit-plan';
 import { astorFinish } from './space-bund-astor-finish';
 import { sheetMetal } from './space-shanghai-masonry';
 import { plantMaterial, tree } from './space-shanghai-planting';
@@ -77,9 +78,9 @@ export function astorHouse(lots: Lot, material: MaterialFactory, font: Font) {
   // and walkable lobby meet at a single physical threshold on the right.
   g.extrude({points:outline.slice(0,-1)},-.26,.348,core);
   g.extrude({points:outline.slice(0,-1)},11.2,10.5,core);
-  wall(g,outline.slice(1).reverse(),.088,11.2,core,undefined,false);
-  for(const [lo,hi] of [[radius,doorX-1.084],[doorX+1.084,width-.56]])
-    box(street,(hi+lo)/2,5.644,-.588,hi-lo,11.112,.056,core);
+  readingRoomBacking(g,outline.slice(1).reverse(),core);
+  const right=doorX+1.084, end=width-.56;
+  box(street,(end+right)/2,5.644,-.588,end-right,11.112,.056,core);
   box(street,doorX,7.14,-.588,2.168,8.12,.056,core);
   box(street,doorX,lobbyY-.041,-.323,2.239,.082,.738,grey);
 
@@ -116,7 +117,8 @@ export function astorHouse(lots: Lot, material: MaterialFactory, font: Font) {
   function sash(face:Face,y:number,h:number,w:number,rise:number,glass:Mat,bars=2,ornate=false) {
     const top=y+h, spring=top-rise, half=w/2;
     const cut=.37;
-    box(face,0,y+(spring-y)/2,-cut,w,spring-y,.09,glass);
+    const clear=readingRoomPane(face,y);
+    if(!clear) box(face,0,y+(spring-y)/2,-cut,w,spring-y,.09,glass);
     for (const side of sides)
       box(face,side*(half-.045),y+(spring-y)/2,-.267,.09,spring-y,.166,timber);
     box(face,0,y+.03,-.26,w,.066,.16,timber);
@@ -129,7 +131,7 @@ export function astorHouse(lots: Lot, material: MaterialFactory, font: Font) {
         const a=theta*(i/8-1);
         return [r*Math.sin(a),cy+r*Math.cos(a)] as Point;
       });
-      section(face,arch,-cut-.045,.09,glass);
+      if(!clear) section(face,arch,-cut-.045,.09,glass);
       section(face,[...arch,[half,top+.34],[-half,top+.34]],-.46,.46,stone);
       archivolt(face,cy,r,theta,-.073,.01,-.34,.168,timber);
       if (ornate) {
@@ -282,6 +284,13 @@ export function astorHouse(lots: Lot, material: MaterialFactory, font: Font) {
           box(leaf,-s*.341,1.442,.153,.041,.596,.041,gold);
           for(const y of [1.163,1.721]) box(leaf,-s*.341,y,.103,.052,.051,.128,bronze);
         }
+        for(const y of [3.114,4.046]) box(face,0,y,-.235,clear,.137,.13,timber);
+      } else if (cornerDoor) {
+        // Preserve the fixed transom, jambs and bronze grille. The
+        // glazed leaves swing into the reading room's curved vestibule.
+        box(face,0,3.719,-.427,clear,1.312,.101,windows[0]);
+        for(const s of sides) box(face,s*.482*clear,2.12,-.278,.112,4.006,.217,timber);
+        box(face,0,3.564,-.278,.112,.967,.217,timber);
         for(const y of [3.114,4.046]) box(face,0,y,-.235,clear,.137,.13,timber);
       } else {
         box(face,0,2.214,-.427,clear,4.322,.101,windows[0]);

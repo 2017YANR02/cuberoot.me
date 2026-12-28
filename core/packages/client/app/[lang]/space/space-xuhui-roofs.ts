@@ -56,7 +56,7 @@ function dome(p:Plot,d:Drum) {
     const h=y+rise,t=27*deg;
     p.lathe('seam',x,z,[[inner+.18,h-.14],[inner+.18,h+.12],[inner,h+.12],[inner,h-.44]],80);
     p.band('chalk',x,z,inner+.21,h+.16,.26,.084);
-    p.slab('pane',ring(x,z,inner,72),h-.31,h-.24);
+    // The shutter is parked: the oculus opens to the sky.
     for(const s of [-1,1]){
       const [u,v]=offset(x,z,t,s*1.58,1.52);
       p.box('steel',u,h+.24,v,.105,.17,6.32,t);
@@ -71,10 +71,6 @@ function dome(p:Plot,d:Drum) {
     p.slab('chalk',ring(u,v,1.48,48),h+.23,h+.43);
     p.slab('lid',ring(u,v,1.34,48),h+.43,h+.47);
     p.hoop('seam',u,v,1.455,h+.315,.044);
-    for(let i=0;i<10;i++){
-      const a=tau*i/10;
-      p.beam('zinc',polar3(x,z,1.3,a,h-.24),polar3(x,z,.16,a,h-.21),.026);
-    }
   }else{
     p.lathe('zinc',x,z,[[.67,y+rise-.1],[.67,y+rise+.035],[.45,y+rise+.085]],48);
     p.slab('chalk',ring(x,z,.46,48),y+rise+.032,y+rise+.1);

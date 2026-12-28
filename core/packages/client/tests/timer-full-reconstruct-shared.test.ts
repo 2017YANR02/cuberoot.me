@@ -71,6 +71,28 @@ function button(label: string): HTMLButtonElement {
 }
 
 describe('the complete shared reconstruction report', () => {
+  it.each([false, true])('keeps one assistant entry before and after analysis with hideActions=%s', async hideActions => {
+    let finish!: () => Promise<void>;
+    vi.mocked(reconstructionAnalyzer.subscribe).mockImplementation((input, notify) => {
+      notify({ text: null, reference: null, slotReference: null, status: 'pending' });
+      finish = async () => {
+        const text = await sharedBuild(input.text);
+        notify({ text, reference: null, slotReference: null, status: 'complete' });
+      };
+      return () => {};
+    });
+    const withAssistant: ReconstructHost = {
+      ...host,
+      renderAssistantAction: () => createElement('button', { 'data-review-entry': true }, 'Review'),
+    };
+    await act(async () => root.render(createElement(ReconstructReport, {
+      solve, isZh: false, host: withAssistant, hideActions,
+    })));
+    expect(container.querySelectorAll('[data-review-entry]')).toHaveLength(1);
+    await act(async () => finish());
+    expect(container.querySelectorAll('[data-review-entry]')).toHaveLength(1);
+  });
+
   it('automatically recognizes the method and ignores the old manual preference', async () => {
     localStorage.setItem('cuberoot.reconstruction.method', 'zz');
     const tokens = "L U L' R U R' R U R' U R U2 R' M' U2 M U2".split(' ');

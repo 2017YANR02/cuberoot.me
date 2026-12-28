@@ -45,6 +45,9 @@ Association. WCA competition data is derived from the WCA's public export.
   decomposes and how large each family is.
 - [Kernels and quotients](${BASE}/math/kernel),
   [unit distance](${BASE}/math/unit-distance): shorter standalone topics.
+- [Exponential cycles and super-roots](${BASE}/math/exponential-relations)
+  explores the exact width of a super-root of two in a differential model.
+  The research draft includes a PDF and Lean sources.
 
 ## WCA regulations, illustrated
 

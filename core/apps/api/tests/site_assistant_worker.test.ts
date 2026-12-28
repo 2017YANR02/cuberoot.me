@@ -153,3 +153,39 @@ it.each([
     expect(reserve).not.toHaveBeenCalled();
   }
 });
+
+it('rechecks a temporarily unavailable claim once without waiting for a second enqueue',async()=>{
+  vi.useFakeTimers();
+  try{
+    const {store,pending}=fixture([]);
+    const answer=vi.fn(async()=>({answer:'done',sources:[]}));
+    const worker=createAssistantQueueWorker({store,answer,authorize:async()=>'2099TEST01',
+      config:()=>({key:'fixture',model:'fixture',baseUrl:'https://model.invalid'}),reserve:async()=>({allowed:true,retryAfter:0})});
+    await worker.kick();
+    pending.push(claim(1));
+    await vi.advanceTimersByTimeAsync(150);
+    await worker.idle();
+    expect(answer).toHaveBeenCalledTimes(1);
+    const scans=store.claim.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(store.claim).toHaveBeenCalledTimes(scans);
+  }finally{vi.useRealTimers();}
+});
+
+it('coalesces empty wakeups and cancels a pending recovery scan on shutdown',async()=>{
+  vi.useFakeTimers();
+  try{
+    const {store}=fixture([]);
+    const worker=createAssistantQueueWorker({store,answer:vi.fn(),authorize:async()=>'2099TEST01',
+      config:()=>null,reserve:async()=>({allowed:true,retryAfter:0})});
+    for(let i=0;i<5;i++)await worker.kick();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(store.claim).toHaveBeenCalledTimes(6);
+    const stop=worker.start();
+    await worker.kick();
+    await stop();
+    const scans=store.claim.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(store.claim).toHaveBeenCalledTimes(scans);
+  }finally{vi.useRealTimers();}
+});

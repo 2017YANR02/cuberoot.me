@@ -1,12 +1,15 @@
 import { Check, ChevronLeft, ChevronRight, MapPin, Search } from '@app-foundation/icons/lucide';
-import { useRef, useState } from 'react';
+import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import SearchInput from '@/components/SearchInput';
 import { tr } from '@/i18n/tr';
-import { posters } from './space-shanghai-photos';
+import { thumbnails } from './space-shanghai-photos';
 import { SHANGHAI_VIEWS, type ShanghaiView } from './space-shanghai';
+import { visitForView } from './space-shanghai-visits';
+import { walkTours } from './space-bund-trails';
+import { bundPathGroups } from './space-bund-paths';
 
-import { areaNames, district, districts, groupCovers, keys, places, type District } from './space-shanghai-places';
+import { areaNames, district, districts, keys, placeForView, places, type District } from './space-shanghai-places';
 
 const tour = keys.filter(key => SHANGHAI_VIEWS[key].tour === 'waibaidu');
 function normalize(text: string) {
@@ -16,6 +19,8 @@ function normalize(text: string) {
 // Keep both names searchable whichever language the page uses. Include
 // the building name when a close-up is labelled only by the floor or detail.
 function building(key: ShanghaiView) {
+  if (key.startsWith('peace')) return SHANGHAI_VIEWS.peace;
+  if (/^(regentPudong|pudongRegent)/.test(key)) return SHANGHAI_VIEWS.regentPudong;
   if (key.startsWith('regent')) return SHANGHAI_VIEWS.regent;
   if (key.startsWith('broadway')) return SHANGHAI_VIEWS.broadway;
   if (key.startsWith('union')) return SHANGHAI_VIEWS.unionChurch;
@@ -41,6 +46,23 @@ const options = keys.map(key => {
   const parent = building(key);
   const nearby = SHANGHAI_VIEWS[key].tour === 'waibaidu';
   const terms = [zh, en, key, parent?.zh ?? '', parent?.en ?? ''];
+  const group = placeForView.get(key);
+  if (group) terms.push(group.title.zh, group.title.en);
+  if (key.startsWith('mandarin')) terms.push('浦东文华东方酒店', '文华东方浦东', 'Mandarin Oriental Shanghai');
+  if (/^(regentPudong|pudongRegent)/.test(key)) terms.push('二十一世纪大厦','21世纪大厦','21st Century Tower');
+  if (/^(whiteMagnolia|magnoliaMall|wShanghai)/.test(key)) terms.push('北外滩','白玉兰广场','Sinar Mas Centre');
+  if (key.startsWith('whiteMagnolia')) terms.push('上海白玉兰广场','The Stage','白玉兰观景台');
+  if (key.startsWith('fenghua')) terms.push('外滩22号','太古洋行','Butterfield and Swire');
+  if (/^(bundBfc|fosunArt|bundStRegis)/.test(key)) terms.push('BFC','外滩金融中心');
+  if (key.startsWith('powerArt')) terms.push('PSA','南市发电厂','烟囱');
+  const walk = walkTours.find(item=>item.key===key);
+  if (walk) {
+    const area = areaNames[district(key)];
+    terms.push(walk.zh,walk.en,area.zh,area.en);
+    const group = bundPathGroups.find(g=>g.tours.some(item=>item.key===key));
+    if (group) terms.push(group.title.zh,group.title.en);
+  }
+  if (key.startsWith('charteredHall') || key==='bundNewsFront') terms.push('外滩十八号','外滩18号','Bund 18','麦加利银行','Chartered Bank');
   if (/^(tank|alibaba|westBund)/.test(key)) terms.push('徐汇滨江','西岸','Xuhui','West Bund');
   if (key.startsWith('alibaba') && key !== 'alibabaTanks') terms.push('阿里巴巴滨江园区','阿里园区','Alibaba');
   if (key.startsWith('tank') || key === 'alibabaTanks') terms.push('上海油罐艺术中心','油罐中心','Tank Shanghai');
@@ -71,16 +93,18 @@ const options = keys.map(key => {
 });
 
 type Choose = (view: ShanghaiView) => void;
-type Area = 'all' | District;
+type Area = 'all' | 'building' | District;
 
 // A short list of one-tap destinations before the building directory. The
 // search field remains global, including when a single building is open.
 const highlights: ShanghaiView[] = [
-  'alibabaTanks','tankMeadow','alibabaRiverside','bundNorthEnd','regent','lujiazui','bundPanorama','huangpu',
+  'whiteMagnolia','mandarinSuite','bundNorthEnd','regent','peaceAtrium','alibabaTanks','lujiazui','huangpu',
 ];
-const featuredStarts: ShanghaiView[] = ['tankMeadow','tankMist','westBundRun','regentDoor','regentLobby','creekBridge'];
+const featuredStarts: ShanghaiView[] = ['whiteMagnoliaStreet','mandarinEntry','mandarinSuite','wShanghaiRoom','peaceAtrium','regentDoor','tankMeadow','westBundRun'];
 
-function searchViews(words: string[]) {
+export function searchViews(query: string) {
+  const words = query.trim().split(/\s+/).map(normalize).filter(Boolean);
+  if (!words.length) return;
   function directScore(row: typeof options[number]) {
     return words.reduce((score, word) => score + (row.direct.includes(word) ? 3
       : row.direct.some(term => term.startsWith(word)) ? 2
@@ -90,8 +114,43 @@ function searchViews(words: string[]) {
     .sort((a,b) => directScore(b) - directScore(a)).map(row => row.key);
 }
 
+export function ShanghaiSearch({query, hint, change, list, pick}: {
+  query: string; hint: string; change: (value:string)=>void;
+  list: RefObject<HTMLDivElement|null>; pick?: ()=>void;
+}) {
+  return (
+    // allow-manual-search: Return selects the first live match for a view or walk.
+    <SearchInput className="space-view-search" value={query} withSearchIcon
+      placeholder={hint} ariaLabel={hint}
+      onChange={value => {
+        change(value);
+        list.current?.scrollTo(0, 0);
+      }}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          list.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
+        } else if (event.key === 'Enter' && pick) {
+          event.preventDefault();
+          pick();
+        }
+      }}
+    />
+  );
+}
+
+export function navigateChoices(event: KeyboardEvent<HTMLDivElement>) {
+  if (!(event.target instanceof HTMLButtonElement) || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
+  event.preventDefault();
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'));
+  const adjacent = buttons[buttons.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1)];
+  if (adjacent) adjacent.focus();
+  else if (event.key === 'ArrowUp') event.currentTarget.parentElement?.querySelector('input')?.focus();
+}
+
 function Thumbnail({ view }: { view: ShanghaiView }) {
-  if (!posters.has(view) && !groupCovers.has(view)) return <MapPin size={16} aria-hidden="true"/>;
+  if (!thumbnails.has(view)) return <MapPin size={16} aria-hidden="true"/>;
   return <img className="space-thumb" loading="lazy" alt="" width="64" height="44"
     src={'/assets/space/shanghai-v1/places/'+view+'.webp'}/>;
 }
@@ -101,15 +160,18 @@ export default function ShanghaiViews({ current, choose, starts }: {
   current?: ShanghaiView | null; choose: Choose; starts?: readonly ShanghaiView[];
 }) {
   const [query, setQuery] = useState('');
-  const [area, setArea] = useState<Area>(starts && current && district(current)==='west' ? 'west' : 'all');
+  const levels = starts ? visitForView(current)?.levels : undefined;
+  const byFloor = levels && levels.length > 1 ? levels : undefined;
+  const [area, setArea] = useState<Area>(byFloor ? 'building' : starts && current && district(current)==='west' ? 'west' : 'all');
   const [collection, setCollection] = useState<Collection | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const previousScroll = useRef(0);
-  const words = query.trim().split(/\s+/).map(normalize).filter(Boolean);
+  const matches = searchViews(query);
   const eligible = (key: ShanghaiView) => !starts || starts.includes(key);
-  const rows = (words.length ? searchViews(words) : collection ? collection.views :
-    area === 'all' ? starts ? featuredStarts : highlights : []).filter(eligible);
-  const browse = !words.length && !collection;
+  const regions = starts ? districts.filter(region=>starts.some(key=>district(key)===region)) : districts;
+  const rows = (matches ?? collection?.views ?? (area === 'all' ? starts ? featuredStarts : highlights : [])).filter(eligible);
+  const browse = !matches && !collection;
+  const inBuilding = browse && area === 'building' && byFloor;
   const hint = starts ? tr({zh:'搜索步行起点',en:'Search walking locations'})
     : tr({ zh: '搜索建筑或机位', en: 'Search buildings or views' });
 
@@ -147,51 +209,33 @@ export default function ShanghaiViews({ current, choose, starts }: {
       back();
     }
   }}>
-    {/* allow-manual-search: Return selects the first matching view. */}
-    <SearchInput className="space-view-search" value={query} withSearchIcon
-      placeholder={hint} ariaLabel={hint}
-      onChange={value => {
-        setQuery(value);
-        setCollection(null);
-        list.current?.scrollTo(0, 0);
-      }}
-      onKeyDown={event => {
-        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-        if (event.key === 'ArrowDown') {
-          event.preventDefault();
-          list.current?.querySelector('button')?.focus();
-        } else if (event.key === 'Enter' && rows.length) {
-          event.preventDefault();
-          choose(rows[0]);
-        }
-      }}
-    />
+    <ShanghaiSearch query={query} hint={hint} list={list}
+      change={value=>{setQuery(value); setCollection(null);}}
+      pick={rows.length ? ()=>choose(rows[0]) : undefined}/>
     {browse && <LiquidGlassChips<Area> value={area} onChange={value=>{
       setArea(value);
       list.current?.scrollTo(0, 0);
     }} ariaLabel={tr({ zh: '区域', en: 'Area' })} items={[
+      ...(byFloor ? [{value:'building' as const,label:tr({zh:'本楼',en:'Here'})}] : []),
       {value:'all',label:tr({zh:'全部',en:'All'})},
-      {value:'west',label:tr(areaNames.west)},
-      {value:'bund',label:tr(areaNames.bund)},
-      ...(!starts ? [{value:'pudong' as const,label:tr(areaNames.pudong)}] : []),
+      ...regions.map(value=>({value,label:tr(areaNames[value])})),
     ]}/>}
     {collection && <button type="button" className="space-shortcut space-place-back" onClick={back}>
       <ChevronLeft aria-hidden="true"/><span>{tr(collection.title)}</span>
       <small>{tr({zh:'返回',en:'Back'})}</small>
     </button>}
     <div className="space-view-choices" ref={list} onKeyDown={event => {
-      if (!(event.target instanceof HTMLButtonElement)) return;
       if (event.key === 'ArrowLeft' && collection) { event.preventDefault(); back(); return; }
-      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-      event.preventDefault();
-      const buttons = Array.from(event.currentTarget.querySelectorAll('button'));
-      const adjacent = buttons[buttons.indexOf(event.target) + (event.key==='ArrowDown' ? 1 : -1)];
-      if (adjacent) adjacent.focus();
-      else if (event.key === 'ArrowUp') list.current?.parentElement?.querySelector('input')?.focus();
+      navigateChoices(event);
     }}>
+      {inBuilding && byFloor.map(level => <section key={level.height} className="space-place-area">
+        <h3>{level.height === 0 ? tr({zh:'地面层',en:'Ground level'})
+          : tr({zh:`标高 ${level.height} 米`,en:`Elevation ${level.height} m`})}</h3>
+        {level.views.filter(eligible).map(viewButton)}
+      </section>)}
       {rows.map(viewButton)}
-      {browse && districts.map(region => {
-        if ((area!=='all' && area!==region) || (starts && region==='pudong')) return null;
+      {browse && regions.map(region => {
+        if (area!=='all' && area!==region) return null;
         return <section key={region} className="space-place-area">
           {area==='all' && <h3>{tr(areaNames[region])}</h3>}
           {places[region].map(group=>{

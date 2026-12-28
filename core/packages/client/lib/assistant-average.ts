@@ -22,7 +22,7 @@ export function averageDetails({inputs,trimmed}:AssistantAverage,practice?:Pract
   const penalties=practice && practice.trimmed===trimmed && practice.inputs.length===inputs.length &&
     practice.inputs.every((v,i)=>v===inputs[i] || Number(v)===Number(inputs[i]))
     ? practice.original.flatMap((raw,i)=>raw===practice.inputs[i]?[]:[{index:i,raw,adjusted:labels[i]}]) : [];
-  return {labels,dropped,kept,valid,total,trimmed,penalties};
+  return {inputs,labels,dropped,kept,valid,total,averageMs,trimmed,penalties};
 }
 
 export type AverageDetails=NonNullable<ReturnType<typeof averageDetails>>;
@@ -54,7 +54,10 @@ function recoverPlainSeries(question:string,clean:string) {
   const n=inputs.length;
   const explicit=/(?:ao|mo|average of |mean of )\s*(\d+)/i.exec(question);
   if (explicit && Number(explicit[1])!==n) return;
-  const ordinary=/普通平均|算术平均|不去头尾|全部计入|mean of|mo\d/i.test(question);
+  const ordinary=/普通的?平均|算术平均|(?:不要?|别|没有?)(?:去掉?|剔除|删除|舍弃|去除)|全部计入|全算|mean of|mo\d/i.test(question);
+  if (ordinary && /\bao\d|→ Ao5 =/i.test(question+' '+clean)) return;
+  // A matching total alone cannot identify which solves were included.
+  // An explicit choice from the server takes precedence in answerAverages.
   const trimmed=!ordinary && (n===5 || !!explicit || /去头尾|去尾平均/.test(question));
   if (!ordinary && !trimmed && n!==3) return;
   return averageDetails({inputs,trimmed});

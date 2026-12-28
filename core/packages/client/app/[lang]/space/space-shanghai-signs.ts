@@ -31,7 +31,7 @@ export function addShanghaiSigns(architecture: THREE.Group, font: Font, material
   const buildings = new Map<number, THREE.Object3D>();
   architecture.traverse(o => {
     if (typeof o.userData.bundNumber === 'number') buildings.set(o.userData.bundNumber, o);
-    if (o.name === 'Fairmont Peace Hotel') buildings.set(20, o);
+    if (o.name === 'Fairmont Peace Hotel' && !o.userData.spacePeacePassages) buildings.set(20, o);
     if (o.name === 'HSBC Building Bund') buildings.set(12, o);
   });
   if (!signage.some(s => buildings.has(s.building))) return;

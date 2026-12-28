@@ -46,7 +46,13 @@ export function commercialBank(g: CityGeometry, plan: ShanghaiPolygon, width: nu
   const atticPanel: FrontOpening = { x: 0, y: 19.62, width: 1.25, height: 1.9, arch: true };
   openings.push(atticPanel);
   for (const { x,peak } of groups.filter(p=>p.x!==0)) openings.push({ x, y: peak-1, width: .15, height: .48 });
-  frontShell(g,plan,eaves,openings,plaster,trim,glass,frame,{outline,decorate:false,frontDepths:[0,wingZ]});
+  // A single circular opening joins the spiral to the existing attic.
+  // This is the unscaled elevation frame of the original bank shell.
+  const topOpening: ShanghaiPolygon['points'] = Array.from({ length: 64 }, (_, i) => {
+    const a = i * Math.PI / 32;
+    return [2.49 * Math.cos(a), 8.1 + 2.49 * Math.sin(a)];
+  });
+  frontShell(g,plan,eaves,openings,plaster,trim,glass,frame,{outline,decorate:false,frontDepths:[0,wingZ],topOpening});
   g.group.userData.groundOpeningCenters = axes;
   g.group.userData.groundOpeningWidth = bayWidth;
   // Elevation/width ratio measured from the archive's near-frontal photograph.

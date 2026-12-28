@@ -7,7 +7,7 @@ import { assistantAuthContinuation, assistantReturnPath, canUseAssistant } from 
 import { installedGenerativeAiDisabled, useInstalledGenerativeAiDisabled } from '@/lib/installed-content';
 import { THEMES } from '@/lib/deskpet-themes';
 import { saveAssistantImages } from '@/lib/site-assistant-images';
-import { getAuthUser } from '@/lib/auth-store';
+import { getAuthUser, getRolePreview } from '@/lib/auth-store';
 import { subscribeAssistantQueue } from '@/lib/assistant-queue-subscription';
 import { assistantQueueRequest, AssistantQueueError } from '@/lib/assistant-queue';
 import { defaultReplayAnswer } from '@cuberoot/shared/site-assistant-replay';
@@ -69,7 +69,7 @@ import { trFor } from '@/i18n/tr';
 import { useAuthUser, authActions } from '@/lib/auth-store';
 import type { AssistantTurn } from '@/components/SiteAssistantDialog';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
-import { isAssistantNavigationTarget, assistantOpenTarget, assistantTrainingLinkMode, SITE_ASSISTANT_QUESTION_MAX_LENGTH, type AssistantStatus, type AssistantAnswer, type AssistantErrorCode, type AssistantImage } from '@cuberoot/shared/site-assistant';
+import { requestsForeignPrivateData, isAssistantNavigationTarget, assistantOpenTarget, assistantTrainingLinkMode, SITE_ASSISTANT_QUESTION_MAX_LENGTH, type AssistantStatus, type AssistantAnswer, type AssistantErrorCode, type AssistantImage } from '@cuberoot/shared/site-assistant';
 import { ASSISTANT_ERROR_TEXT } from '@/lib/site-assistant-errors';
 import { useAssistantThinkingMode } from '@/hooks/useAssistantThinkingMode';
 import { assistantImageHistory, sendAssistantEvent } from '@/lib/site-assistant-request';
@@ -242,6 +242,7 @@ export default function LandingSearch({
   const workspaceEntry = usesAssistantWorkspace && !searchOnly;
   const chatLinkLabel = tr({ zh: '聊天助手', en: 'Chat assistant' });
   const assistantUser = useAuthUser();
+  const workspaceOwner=useMemo(()=>assistantUser&&conversation?.owner&&!getRolePreview()?conversation.owner:undefined,[assistantUser,conversation?.owner]);
   const owner = assistantOwner(assistantUser);
   const workspace = useAssistantWorkspace(owner);
   const assistantAllowed = !searchOnly && canUseAssistant(assistantUser);
@@ -269,6 +270,7 @@ export default function LandingSearch({
     assistantConversations.patch(owner, saved.id, { draft: saved.text });
     assistantConversations.select(owner, saved.id);
   }, [workspaceEntry, owner, assistantUser]);
+  const temporary=workspace.conversations.find(chat=>chat.id===conversation?.id)?.temporary;
   const currentChat = workspace.conversations.find(chat => chat.id === workspace.activeId);
   const params = useParams<{ lang?: string }>();
   // Pattern B: English is the bare path → empty prefix; only Chinese is /zh.
@@ -485,10 +487,11 @@ export default function LandingSearch({
     const step=active?.progress.at(-1);
     setAssistantStatus(step?.phase==='tool'?{phase:'querying',tool:step.tool}:step?.phase==='model'?{phase:'writing'}:{phase:'planning'});
     setAssistantTurns(previous=>{
+      const previousById=new Map(previous.map(turn=>[turn.messageId,turn]));
       const ids=new Set(snapshot.messages.map(message=>message.id));
       const legacy=previous.filter(turn=>!turn.messageId || !ids.has(turn.messageId));
       return [...legacy,...snapshot.messages.map(message=>{
-        const old=previous.find(turn=>turn.messageId===message.id);
+        const old=previousById.get(message.id);
         const sameAnswer=message.state==='completed' && old?.endState==='complete' && old.serverAnswerUpdatedAt===message.updatedAt;
         // A resumed claim can temporarily clear its answer before the next chunk arrives.
         const previousPartial=old?.partial && message.state!=='completed' && message.state!=='applied' ? old.result : undefined;
@@ -496,7 +499,7 @@ export default function LandingSearch({
         return {...old,messageId:message.id,question:message.input.question,images:message.input.images,references:message.input.references,
           createdAt:message.createdAt,requestId:message.requestId,result,progress:message.progress,
           serverAnswerUpdatedAt:message.updatedAt,deliveryState:message.state,deliveryError:message.error,targetId:message.targetId,
-          answerVersion:result && JSON.stringify(result)!==JSON.stringify(old?.result)?(old?.answerVersion ?? 0)+1:old?.answerVersion,
+          answerVersion:result && result!==old?.result && JSON.stringify(result)!==JSON.stringify(old?.result)?(old?.answerVersion ?? 0)+1:old?.answerVersion,
           partial:!!result && message.state!=='completed',
           endState:message.state==='completed'?'complete' as const:message.state==='stopped'?'stopped' as const:message.state==='error'?'error' as const:undefined,
           finishedAt:['completed','stopped','error'].includes(message.state)?message.updatedAt:undefined};
@@ -591,7 +594,7 @@ export default function LandingSearch({
       if((!question && !images.length) || question.length>SITE_ASSISTANT_QUESTION_MAX_LENGTH)return false;
       const id=crypto.randomUUID();
       const firstMessageId=crypto.randomUUID();
-      assistantConversations.create(owner,id);
+      assistantConversations.create(owner,id,'',undefined,!!temporary);
       assistantConversations.patch(owner,id,{newChatMessageId:firstMessageId});
       const accepted=assistantConversations.submit(owner,id,question,images,firstMessageId,references);
       if(accepted)router.push(langPrefix+'/chat');
@@ -626,7 +629,7 @@ export default function LandingSearch({
     const controller=new AbortController();assistantRequest.current=controller;
     try {
       const id=assistantConversation.current ?? crypto.randomUUID();
-      assistantConversation.current=id;setDurableId(id);
+      assistantConversation.current=id;
       // Save the conversation pointer even when the acceptance response is lost.
       onConversationChange?.({conversationId:id});
       const [saved,provider]=await Promise.all([saveAssistantImages(images,id,controller.signal),providerForSend()]);
@@ -651,7 +654,9 @@ export default function LandingSearch({
       if(epoch!==submissionEpoch.current || assistantOwner(getAuthUser())!==ownerAtSubmit)return false;
       if(mode==='queue' || !queueSnapshot?.activeId)browserTiming.current={messageId:delivery.id,started:submitStarted,timing:{preparedMs,acceptedMs:Math.round(performance.now()-submitStarted),wasHidden:document.hidden,transport:'json'}};
       if (conversation?.id) assistantAuthContinuation.clear(conversation.id);
+      // New queues only exist after the first accepted message.
       queueActivity.current=true;
+      setDurableId(id);
       setQueueRefresh(value=>value+1);
       pendingDelivery.current=undefined;
       onConversationChange?.({delivery:undefined});
@@ -662,6 +667,10 @@ export default function LandingSearch({
     } catch(error) {
       if (epoch === submissionEpoch.current) {
         const code = error instanceof AssistantQueueError ? error.code : 'network';
+        // A lost receipt may still have committed. Reconcile only for this owner.
+        if (pendingDelivery.current && assistantOwner(getAuthUser()) === ownerAtSubmit && code === 'network') {
+          setDurableId(assistantConversation.current);
+        }
         setAssistantError(code);
         if (code === 'provider_region_unavailable') {
           pendingDelivery.current = undefined;
@@ -703,6 +712,23 @@ export default function LandingSearch({
     setPlaceholderDay(dayOfYear(new Date()));
   }, []);
 
+  // Coalesce chat drafts only. Clear stale suggestions synchronously on edits,
+  // tab switches and private queries, leaving standalone site search immediate.
+  const chatId = conversation?.id;
+  const draftSearch = conversation?.active && !requestsForeignPrivateData(query) ? query : '';
+  const [suggestion, setSuggestion] = useState<{ id: string; query: string }>();
+  useEffect(() => {
+    if (!chatId || !draftSearch) {
+      setSuggestion(undefined);
+      return;
+    }
+    const timer = setTimeout(() => setSuggestion({ id: chatId, query: draftSearch }), 150);
+    return () => clearTimeout(timer);
+  }, [chatId, draftSearch]);
+  const searchQuery = conversation
+    ? (suggestion?.id === conversation.id && suggestion.query === draftSearch ? draftSearch : '')
+    : (workspaceEntry && (workspace.open || requestsForeignPrivateData(query)) ? '' : query);
+
   const {
     q, formulaMatches, formulaSearchPending, formulaSearchError,
     cardMatches, toolMatches, lookupMatches, statMatches,
@@ -712,7 +738,7 @@ export default function LandingSearch({
     forumMatches, forumTotal, forumSearchError,
     translationMatches, translationSearchError, translationStale,
     totalCount, yearMatch,
-  } = useSiteSearch((conversation && !conversation.active) || (workspaceEntry && workspace.open) ? '' : query, 'lazy', { cards });
+  } = useSiteSearch(searchQuery, 'lazy', { cards });
 
   useEffect(() => {
     setExpandedPersons(false);
@@ -1406,8 +1432,10 @@ export default function LandingSearch({
   );
 
   const assistantView = <Suspense fallback={<LoadingIndicator />}><SiteAssistantDialog
+    workspaceOwner={workspaceOwner}
+    temporary={temporary}
     savedAnswers={conversation?.active ? currentChat?.savedAnswers : undefined}
-    onSaveAnswer={conversation?.active ? key=>assistantConversations.toggleAnswer(conversation.owner,conversation.id,key) : undefined}
+    onSaveAnswer={conversation?.active && !temporary ? key=>assistantConversations.toggleAnswer(conversation.owner,conversation.id,key) : undefined}
     searchTarget={conversation?.searchTarget} practiceChatId={conversation?.id}
     onCountChange={(index,expected,result)=>setAssistantTurns(turns=>turns.map((turn,i)=>
       i===index && turn.result===expected ? {...turn,result} : turn))}

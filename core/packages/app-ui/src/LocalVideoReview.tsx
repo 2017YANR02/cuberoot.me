@@ -8,7 +8,7 @@ import { identity } from '@cuberoot/timer-ui/video/cube-replay-motion';
 import type { VideoCubeEngine } from '@cuberoot/timer-ui/video/timed-cubing-cube';
 import { VideoShareButton, type VideoShareTransport } from '@cuberoot/timer-ui/video/share';
 import { TimerMoviePlayer } from '@cuberoot/timer-ui/video/movie-player';
-import { ReviewFailurePanel, type ReviewFailureReport, ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, ReviewStartButton, SolveRange, useReviewScramblePreference,
+import { ReviewDiagnosticExport, ReviewFailurePanel, type ReviewFailureReport, ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, ReviewStartButton, SolveRange, useReviewScramblePreference,
   type NativeReviewProcessing, type ReviewMovie, type ReviewPreview, type ReviewResult } from '@cuberoot/timer-ui/video/review';
 import { useReviewProgress } from '@cuberoot/timer-ui/video/review-progress';
 import { INITIAL_VIDEO_TRANSFORM, isIdentityVideoTransform, mapSourceCropToTransformed, mapTransformedCropToSource, transformVideoDimensions, untransformWireframePolygons, VideoImageTools, videoImageTransformCss } from '@cuberoot/timer-ui/video/image-tools';
@@ -73,9 +73,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   const [error, setError] = useState('');
   const [failure, setFailure] = useState<ReviewFailureReport>();
   const failurePanel = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (failure) failurePanel.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [failure]);
+  const playUntil = useRef<number | undefined>(undefined);
   const dialogVisible = Boolean(clip || error || importing);
   useLayoutEffect(() => {
     if (!dialogVisible || !onDialogVisibilityChange) return;
@@ -102,6 +100,21 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   }, [opening]);
   const inferredScramble = compact && compact.opening === opening ? compact.scramble : opening;
   const player = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    playUntil.current = undefined;
+    const video = player.current;
+    if (!failure || !video) return;
+    failurePanel.current?.scrollIntoView?.({ block: 'nearest' });
+    // Returning from processing mounts a fresh player. Seek once metadata is ready.
+    const show = () => {
+      video.pause();
+      video.currentTime = failure.partial ? failure.partial.from_ms / 1000 : range.start;
+      setPosition(video.currentTime);
+    };
+    if (video.readyState >= 1) show();
+    else video.addEventListener('loadedmetadata', show, { once: true });
+    return () => video.removeEventListener('loadedmetadata', show);
+  }, [failure, range.start]);
   const readMovieTime = useCallback(() => player.current?.currentTime ?? 0, []);
   const [playing, setPlaying] = useState(false);
   const selected = useRef<string | undefined>(undefined);
@@ -188,6 +201,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
 
   function seek(time: number) {
     if (!clip || !Number.isFinite(time)) return;
+    playUntil.current = undefined;
     const next = Math.min(clip.duration, Math.max(0, time));
     if (player.current) player.current.currentTime = next;
     setPosition(next);
@@ -239,7 +253,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
         const code = cause instanceof Error ? cause.message : '';
         const data = (cause as { data?: ReviewFailureReport } | null)?.data;
         setFailure(data && typeof data.outcome === 'string' && Number.isFinite(data.sourceFps)
-          ? data : { outcome: localFailureReason(code), sourceFps: clip.fps });
+          ? data : { outcome: localFailureReason(code), sourceFps: clip.fps, replayAvailable: data?.replayAvailable });
         if (clip.source === 'library' && useSelectedScramble && selectedScramble && (code === 'review_memory_budget' || code === 'review_search_limit')) {
           setError(t('已停止搜索。视频里的打乱可能与计时器不同，请关闭“使用计时器当前打乱”后重试。',
             'Search stopped. The video may use a different scramble. Turn off “Use current timer scramble” and try again.'));
@@ -280,7 +294,12 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
       ctx.restore();
     } : undefined}
     fittedThrough={phase === 'processing' ? fittedThrough : undefined}
-    start={split ? range.start : 0} end={split ? range.end : undefined} autoPlay={phase === 'processing'} onPlayingChange={setPlaying} onPosition={setPosition} />;
+    start={split ? range.start : 0} end={split ? range.end : undefined} autoPlay={phase === 'processing'} onPlayingChange={setPlaying} onPosition={time => {
+      if (playUntil.current != null && time >= playUntil.current) {
+        player.current?.pause();
+        seek(playUntil.current);
+      } else setPosition(time);
+    }} />;
   const region = !cropping && crop || { x: 0, y: 0, width: 1, height: 1 };
   const ratio = clip ? (clip.width / clip.height) * region.width / region.height : 1;
   const turned = transform.rotation % 180 !== 0;
@@ -289,6 +308,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     <ReviewSourceAction kind="library" busy={picking} onClick={() => void pick('library')} t={t} /></>;
   const replaceVideo = <button type="button" className="btn-secondary timer-video-source-action" disabled={picking}
     onClick={() => void pick('library')}><Replace size={18} aria-hidden /><span>{t('更换', 'Replace')}</span></button>;
+  const exportReplay = clip && processing.exportReplay ? () => processing.exportReplay!(session, clip.id) : undefined;
   const stopY = clip?.source === 'camera' && phase === 'trim' ? clip.stopAnchor?.y : undefined;
   const aligned = stopY !== undefined && stopY > 0 && stopY < 1;
   const stopStyle = aligned ? { '--review-stop-y': stopY } as CSSProperties : undefined;
@@ -326,7 +346,9 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
               inferredScramble={inferredScramble} actions={<>{replaceVideo}
               <button type="button" className="btn-secondary timer-video-source-action" onClick={() => { setPhase('trim'); seek(range.start); }}>
                 <RotateCcw size={18} aria-hidden /><span>{t('重试', 'Retry')}</span>
-              </button></>} engine={cubeEngine} onEngineChange={setCubeEngine} movieTime={position} playing={playing} readTime={readMovieTime} result={result} language={language} origin={origin} timeMs={(position - range.start) * 1000}
+              </button>
+              {result.diagnostic && processing.exportDiagnostic && <ReviewDiagnosticExport report={result.diagnostic} t={t} onExport={processing.exportDiagnostic} onReplay={exportReplay} />}
+              </>} engine={cubeEngine} onEngineChange={setCubeEngine} movieTime={position} playing={playing} readTime={readMovieTime} result={result} language={language} origin={origin} timeMs={(position - range.start) * 1000}
               onSeek={ms => seek(range.start + ms / 1000)} /> : <ReviewCubeOrbit live engine={cubeEngine} onEngineChange={setCubeEngine} t={t}
                 clockFps={1000} sourceTimestamp={position} pose={liveCube.current?.sample(position * 1000)}
                 reviewPlayback={{ playing, readTime: readMovieTime }} sample={liveCube.current?.sample}
@@ -368,7 +390,15 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
           end={clip.recordingStartedAt + range.end * 1000} scramble={selectedScramble} inferredScramble={inferredScramble} t={t} />}
       {cubeComparison && clip?.source === 'camera' && clip.recordingStartedAt === undefined &&
         <p role="status">{t('相机未提供录像起点，无法对齐蓝牙动作。', 'This camera did not provide a recording start time to align Bluetooth turns.')}</p>}
-      {failure ? <div ref={failurePanel}><ReviewFailurePanel t={t} report={failure} hint={error} onSeek={time => {
+      {failure ? <div ref={failurePanel}><ReviewFailurePanel t={t} report={failure} hint={error}
+        position={position} onExport={processing.exportDiagnostic} onReplay={exportReplay} onPlay={(from, to) => {
+          const video = player.current;
+          if (!video) return;
+          seek(from);
+          playUntil.current = to;
+          video.scrollIntoView?.({ block: 'nearest' });
+          void video.play().catch(() => { playUntil.current = undefined; });
+        }} onSeek={time => {
         player.current?.pause();
         seek(time);
         player.current?.scrollIntoView?.({ block: 'nearest' });

@@ -1,3 +1,4 @@
+import { presets, rainIntensity } from './space-weather-conditions';
 import { bundRoof, bundRoofShader } from './space-bund-shelter';
 import * as THREE from 'three';
 import { WEATHER_NOISE_GLSL as noiseShader, precipitationGeometry, debrisFlowSample } from '@/lib/three-weather';
@@ -25,16 +26,6 @@ export function cityHorizon(day: number, cloud: number, sand = false) {
 
 // Bounds: weather never enters layout geometry or picking; roofs shelter interiors,
 // including cutaways. All effects have fixed budgets and own their GPU resources.
-const presets = {
-  sunny: [0, 0, 0, 0, 0], cloudy: [0.42, 0, 0, 0.7, 0], overcast: [0.9, 0, 0, 1, 0.003],
-  windy: [0.45, 4, 0.3, 10, 0.002], drizzle: [0.65, 1, 0.22, 0.8, 0.004], rain: [0.8, 1, 0.6, 2, 0.005],
-  downpour: [1, 1, 1, 4, 0.009], lightning: [0.92, 0, 0, 3, 0.004], thunderstorm: [1, 1, 0.85, 6, 0.008],
-  fog: [0.85, 0, 0, 0, 0.032], snow: [0.62, 2, 0.65, 1, 0.007], blizzard: [1, 2, 1, 12, 0.022],
-  sleet: [0.85, 2, 0.7, 4, 0.008], hail: [0.95, 3, 0.65, 5, 0.007], sandstorm: [1, 4, 1, 14, 0.02],
-  typhoon: [1, 1, 1, 22, 0.015], tornado: [1, 4, 0.5, 10, 0.007], mudslide: [1, 1, 0.8, 6, 0.008],
-  rainbow: [0.25, 0, 0, 0, 0.001],
-} satisfies Record<Weather, number[]>;
-
 export function weatherRoof(x: number, z: number, style: RoomStyle, atrium = false) {
   if (x < -1050 && x > -1328 && z > 770 && z < 877) return bundRoof(x,z);
   if (style === 'company') return x >= -26.2 && x <= 0.9 && z >= -5.9 && z <= 13.1 ? 3.8 : -120;
@@ -91,6 +82,13 @@ export class SpaceWeather {
   }
 
   get environment() { return this.engine.environment?.texture; }
+
+  get sound() {
+    const [,particle,,wind] = presets[this.kind];
+    return { wind, day: this.daylight.day, storm: this.storm, flash: this.engine.flash.intensity,
+      rain: rainIntensity(this.kind),
+      wet: !!this.uniforms.uWet.value, snow: !!this.uniforms.uSnow.value, hail: particle === 3 };
+  }
 
   set(kind: Weather, style: RoomStyle, room: THREE.Group, island = false, city = false) {
     this.clearEffects();

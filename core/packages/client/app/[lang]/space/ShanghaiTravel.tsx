@@ -1,20 +1,41 @@
-import { ArrowDown, Bike, Compass, CarFront, Drone, Footprints, House, Pause, Play, RotateCcw, ScanEye } from '@app-foundation/icons/lucide';
-import { useCallback, useEffect, useState, type RefObject } from 'react';
+import { ArrowDown, Bike, ChevronDown, ChevronRight, Compass, CarFront, Drone, Footprints, House, Pause, Play, RotateCcw, ScanEye, Ship, Waves } from '@app-foundation/icons/lucide';
+import type { CruiseView } from './space-shanghai-sailing';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { GlassTabBar } from '@cuberoot/app-ui/appearance';
 import { useMediaQuery } from '@/hooks/useIsMobile';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { district } from './space-shanghai-places';
 import { Shortcut } from './SpaceChrome';
+import { navigateChoices, searchViews, ShanghaiSearch } from './ShanghaiViews';
 import { CompactSelect } from '@/components/CompactSelect';
 import { tr } from '@/i18n/tr';
 import type { ShanghaiView } from './space-shanghai';
 import type { Navigation } from './space-scene';
-import { walkTours, type TourStart } from './space-bund-trails';
+import { isTourStart, walkTours, type TourStart } from './space-bund-trails';
+import { bundPathGroups, bundPathTours, isBundPath } from './space-bund-paths';
+import { buildingStarts } from './space-bund-walk';
 import type { FlightAction, FlightPlan } from './space-bund-drone';
 import { localStops, stops, type RideInfo, type RideAction } from './space-bund-journey';
 
 export const travelModes = ['walk','bike','car','drone'] as const;
 export type TravelMode = typeof travelModes[number];
+
+export function CruiseChoices({ view, select }: { view: CruiseView; select: (view: CruiseView) => void }) {
+  const compact = useMediaQuery('(max-width: 480px), (max-height: 465px)');
+  const options = [
+    { value:'air', icon:<Drone/>, label:tr({zh:'航拍',en:'Aerial'}) },
+    { value:'deck', icon:<Ship/>, label:tr({zh:'甲板',en:'Deck'}) },
+    { value:'helm', icon:<Compass/>, label:tr({zh:'驾驶室',en:'Helm'}) },
+    { value:'stern', icon:<Waves/>, label:tr({zh:'船尾',en:'Wake'}) },
+  ] as const;
+  const label = tr({zh:'巡游视角',en:'Cruise view'});
+  return <nav className="space-travel-choices" aria-label={label}>
+    {compact ? <LiquidGlassChips ariaLabel={label} value={view} onChange={select}
+      items={options.map(({value,label})=>({value,label}))}/> :
+      <GlassTabBar data-corner-shape="native" aria-label={label} items={[...options]} value={view}
+        onValueChange={key=>{const item=options.find(item=>item.value===key); if (item) select(item.value);}}/>}
+  </nav>;
+}
 
 export function TravelChoices({ mode, city, select }: {
   mode:Navigation; city:boolean; select:(mode:Navigation)=>void;
@@ -55,6 +76,8 @@ export const walkStarts = [
   'unionGate', 'unionHall', 'astorGate',
   'astorLobby', 'astorBook', 'astorGallery', 'astorSteps', 'astorPeacock', 'astorBalcony', 'astorJacket', 'astorPhone', 'astorGong', 'astorReverse',
   'broadwayHall', 'broadwayTea', 'waibaiduWalk', 'heroesGate', 'heroesWell',
+  ...bundPathTours.map(item=>item.key),
+  ...buildingStarts,
 ] as const satisfies readonly ShanghaiView[];
 
 // Only mounted for immersive travel. Losing focus or leaving that mode must
@@ -105,36 +128,70 @@ export function MouseLookButton({host}: {host:RefObject<HTMLElement | null>}) {
 export function WalkTours({current, select, disabled}: {
   current?:ShanghaiView|null; select:(key:TourStart)=>void; disabled:boolean;
 }) {
+  const [query,setQuery]=useState('');
+  const list=useRef<HTMLDivElement>(null);
   const [area,setArea]=useState<'west'|'bund'>(current && district(current)==='west'?'west':'bund');
-  return <section className="space-group space-walks">
-    <LiquidGlassChips<'west'|'bund'> value={area} onChange={setArea}
+  const [expanded,setExpanded]=useState(()=>bundPathGroups.findIndex(group=>group.tours.some(t=>t.key===current)));
+  const matches=searchViews(query)?.filter(isTourStart);
+  function tourButton(item:typeof walkTours[number]) {
+    const path=isBundPath(item.key);
+    return <Shortcut key={item.key} disabled={disabled} label={tr(item)}
+      icon={path ? <Play aria-hidden="true"/> :
+        <img className="space-thumb" loading="lazy" alt="" width="64" height="44"
+          src={'/assets/space/shanghai-v1/places/'+item.key+'.webp'}/>}
+      hint={!path && <Play aria-hidden="true"/>} onClick={()=>select(item.key)}/>;
+  }
+  return <section className="space-group space-walks space-view-menu">
+    <ShanghaiSearch query={query} hint={tr({zh:'搜索步行导览',en:'Search guided walks'})} list={list}
+      change={setQuery} pick={!disabled && matches?.length ? ()=>select(matches[0]) : undefined}/>
+    {!matches && <LiquidGlassChips<'west'|'bund'> value={area} onChange={next=>{
+      setArea(next);
+      list.current?.scrollTo(0,0);
+    }}
       ariaLabel={tr({zh:'步行导览',en:'Guided walks'})} items={[
         {value:'west',label:tr({zh:'徐汇滨江',en:'Xuhui'})},
         {value:'bund',label:tr({zh:'外滩',en:'The Bund'})},
-      ]}/>
-    {walkTours.filter(t=>district(t.key)===area).map(item=>
-      <Shortcut key={item.key} disabled={disabled} label={tr(item)}
-        icon={<img className="space-thumb" loading="lazy" alt="" width="64" height="44"
-          src={'/assets/space/shanghai-v1/places/'+item.key+'.webp'}/>}
-        hint={<Play aria-hidden="true"/>} onClick={()=>select(item.key)}/>)}
+      ]}/>}
+    <div className="space-view-choices" ref={list} onKeyDown={navigateChoices}>
+      {matches ? matches.map(key=>tourButton(walkTours.find(t=>t.key===key)!)) : <>
+        {area==='bund' && bundPathGroups.map(({title,tours},i)=>
+          <section key={title.en} className="space-place-area">
+            <button type="button" className="space-shortcut" aria-expanded={expanded===i}
+              onClick={()=>setExpanded(expanded===i?-1:i)}>
+              <Footprints aria-hidden="true"/><span>{tr(title)}</span><small>{tours.length}</small>
+              {expanded===i ? <ChevronDown aria-hidden="true"/> : <ChevronRight aria-hidden="true"/>}
+            </button>
+            {expanded===i && tours.map(tourButton)}
+          </section>)}
+        {walkTours.filter(t=>district(t.key)===area && !isBundPath(t.key)).map(tourButton)}
+      </>}
+      {matches?.length===0 && <div className="space-view-empty" role="status">
+        {tr({zh:'未找到匹配的导览',en:'No matching walks'})}
+      </div>}
+    </div>
   </section>;
 }
 
 export function RideControls({ride, bike, action, dismount}: {
   ride: RideInfo; bike:boolean; action:(key:RideAction)=>void; dismount:()=>void;
 }) {
-  const {speed,stop,metres,auto,end,reverse}=ride;
+  const {speed,stop,metres,auto,end,reverse,free}=ride;
   const remaining=metres>=1000 ? (metres/1000).toFixed(2)+' km' : metres+' m';
   const toggle = speed>0 || auto
     ? tr({zh:'停车',en:'Stop'})
-    : end ? tr({zh:'返程',en:'Return'}) : bike ? tr({zh:'自动骑行',en:'Auto ride'}) : tr({zh:'出发',en:'Go'});
+    : free ? tr({zh:'定速前进',en:'Cruise ahead'}) : end ? tr({zh:'返程',en:'Return'}) : tr({zh:'继续导览',en:'Resume tour'});
   return <div className="space-flight-settings space-ride space-row">
+    {free ? <span>{bike ? tr({zh:'自由骑行',en:'Free cycling'}) : tr({zh:'自由驾驶',en:'Free driving'})}</span> :
     <CompactSelect variant="plain" value={stop} label={tr(stops[stop])} showArrow
       ariaLabel={tr({zh:'途经地点',en:'Route stops'})} valueText={tr(stops[stop])}
       items={localStops(stop).map(value=>({value,label:tr(stops[value])}))}
-      onChange={action} />
+      onChange={action} />}
     <span className="space-trip-meter">{speed} km/h</span>
-    <span className="space-trip-distance">{tr(reverse ? {zh:'往北',en:'North'} : {zh:'往南',en:'South'})} {remaining}</span>
+    <span className="space-trip-distance">{free ? tr(reverse ? {zh:'倒退',en:'Reverse'} : {zh:'已行驶',en:'Travelled'}) :
+      tr(reverse ? {zh:'往北',en:'North'} : {zh:'往南',en:'South'})} {remaining}</span>
+    <button className="space-control" onClick={()=>action(free?'tour':'free')}>
+      {free ? tr({zh:'前往沿江导览路线',en:'Join riverside tour'}) : tr({zh:'自己控制方向',en:'Steer freely'})}
+    </button>
     <button className="space-control space-auto" onClick={()=>action(speed>0||auto?'pause':'auto')}>
       {speed>0||auto ? <Pause size={14}/> : <Play size={14}/>}{toggle}
     </button>
@@ -164,6 +221,7 @@ export function FlightControls({city, plan, action}: {
 
 export function RideHelp({bike}:{bike:boolean}) {
   return <>{bike
-    ? tr({zh:'W 蹬车，S 刹车，A 和 D 在车道内左右移动。空格切换自动骑行，拖动或用方向键环顾，C 看前方，T 掉头，E 下车，Esc 退出。',en:'W pedals, S brakes, A and D steer in the lane. Space toggles auto ride. Drag or use the arrow keys to look. C faces forward, T turns around, E dismounts and Esc exits.'})
-    : tr({zh:'坐在前排随车游览。拖动或用方向键看窗外，C 看前方。空格停车或出发，W 加速，S 刹车，T 掉头，E 下车，Esc 退出。',en:'Ride in the front passenger seat. Drag or use the arrow keys to look, C to face forward. Space stops or resumes, W speeds up, S brakes, T turns around, E gets out and Esc exits.'})}</>;
+    ? tr({zh:'W 蹬车，A 和 D 转向。',en:'W pedals, A and D steer. '})
+    : tr({zh:'W 加速，A 和 D 转向。',en:'W accelerates, A and D steer. '})}
+    {tr({zh:'也可用方向键。按 S 刹车，停稳后按住倒退。空格切换定速前进，拖动环顾，C 看前方，T 掉头，E 下车，Esc 退出。导览中按 WASD 即可接管。',en:'Arrow keys also work. S brakes. Hold it after stopping to reverse. Space toggles cruise control. Drag to look, C faces forward, T turns around, E dismounts and Esc exits. WASD takes over a tour.'})}</>;
 }

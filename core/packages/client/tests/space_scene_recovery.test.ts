@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SpaceScene } from '@/app/[lang]/space/space-scene';
 import { INITIAL_LAYOUT, type Environment } from '@/app/[lang]/space/space-state';
 import type { SpaceAssetProgress } from '@/app/[lang]/space/space-blender';
@@ -55,7 +55,7 @@ function fixture(environment: Environment = 'original') {
   const weather = { forgetRoom: vi.fn(), patchSurfaces: vi.fn(), set: vi.fn(), setTime: vi.fn(),
     engine: { ready: Promise.resolve(), abort: new AbortController() }, daylight: { day: .2, sun: .1, direction: new THREE.Vector3(0, 1, 0) },
     lighting: () => ({ fog: new THREE.Fog(0, 1, 10), sun: 1, ambient: 1 }), update: vi.fn() };
-  Object.assign(scene, { scene: graph, camera, host: { clientWidth: 800 }, disposed: false, contextLost: false,
+  Object.assign(scene, { audio: { enable: vi.fn(), dispose: vi.fn() }, scene: graph, camera, host: { clientWidth: 800 }, disposed: false, contextLost: false,
     room: null, city: null, cityPreparation: 0, preparingCity: false, cityCompilation: null,
     weather, renderer, composer: { readBuffer: null }, environment: { texture: new THREE.Texture() },
     hemisphere: new THREE.HemisphereLight(), sun: new THREE.DirectionalLight(), fill: new THREE.DirectionalLight(), bloom: {}, ao: {},
@@ -69,7 +69,8 @@ function fixture(environment: Environment = 'original') {
 }
 
 describe('space asset recovery', () => {
-  beforeEach(() => { assets.rooms.length = 0; assets.cities.length = 0; });
+  afterEach(() => { vi.unstubAllGlobals(); });
+  beforeEach(() => { vi.stubGlobal('document', { hidden: false }); assets.rooms.length = 0; assets.cities.length = 0; });
 
   it('resets progress on replacement and ignores retired or unavailable scene downloads', () => {
     const f = fixture('shanghai'); f.sync();

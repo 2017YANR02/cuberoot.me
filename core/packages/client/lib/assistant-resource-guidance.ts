@@ -1,0 +1,31 @@
+import type {ResourceMode} from '@cuberoot/shared/site-assistant';
+
+// The product flow owns these operations. Never ask for a credential in chat.
+export const resourceGuidance:Record<Exclude<ResourceMode,'read'>,[string,string]>={
+  authorize:['请在账号页完成授权。不要在对话中填写授权码或回调内容。','Authorize on the account page. Keep codes and callbacks out of chat.'],
+  check:['请在原页完成重复检查，以该页提示为准。','Run the duplicate check on the source page.'],
+  config:['在对应功能内查看可用状态。配置存在不表示服务已成功运行。','Check availability in the feature. Configuration alone does not prove it works.'],
+  confirm:['请在原页确认是否变更订阅。查询不会替你退订。','Confirm any subscription change on the source page. This lookup cannot unsubscribe you.'],
+  conversation:['在原对话中核对消息和运行状态。请勿粘贴私有对话链接。','Review messages and status in the original chat. Keep private links out of the prompt.'],
+  discovery:['这是客户端发现授权服务时使用的信息。请在原应用检查连接状态。','Clients use this for service discovery. Check the connection in the original app.'],
+  evidence:['请在赛事页用当前身份查看获准的场次和回放。播放凭证过期时重新打开。','View authorized rounds and replays on the competition page. Reopen expired playback there.'],
+  export:['在原页选择范围后手动导出。链接过期或权限失效时请重新确认。','Choose the scope and export manually in the source. Recheck expired access there.'],
+  file:['在原页核对文件名及版本，再选择预览或下载。这里不会下载附件。','Check the file and version in the source before previewing or downloading.'],
+  invite:['在原页核对邀请对象、有效期和绑定状态。不要把邀请链接发到聊天中。','Check the recipient, expiry and binding in the source. Keep invite links private.'],
+  job:['在工具页确认输入和计算范围后启动。以完成状态下的结果为准。','Confirm inputs and scope before starting in the tool. Only completed results count.'],
+  lesson:['请在有权限的课程中打开对应课时。媒体过期时从课程重载。','Open the authorized lesson. Reload expired media from the course.'],
+  location:['请在原页确认定位来源和精度。网络定位不能替代个人资料中的地址。','Check location source and precision there. Network location is not a profile address.'],
+  media:['在原页选择对应条目查看媒体。不会复制播放地址或读取媒体文件。','Select the item on its page. Media and playback URLs are not copied.'],
+  pair:['请在设备端确认配对状态。硬件地址仅用于原设备连接。','Check pairing on the device. Hardware addresses stay with the device connection.'],
+  payment:['请在会员订单中确认金额和状态。不会自动进入支付流程。','Check the amount and status in membership orders. This will not initiate payment.'],
+  proof:['请先在原页完成访问验证，再核对已开放的数据。验证过期时重新验证。','Complete verification in the source before viewing results. Renew expired proof there.'],
+  proxy:['请从对应条目进入来源页面，不在聊天中转发外部请求。','Follow the original entry. Requests are not proxied from chat.'],
+  random:['请在原页核对同一批打乱。重新生成的随机结果不能用于对账。','Use the same scramble batch in the source. A new random sample cannot verify it.'],
+  redirect:['请在原应用核对目标后再跳转。这里不会自动打开短链接。','Verify the destination in the app. Short links are not followed automatically.'],
+  relay:['请在原设备查看连接状态。此处不会连接中继或领取任务。','Check the originating device. No relay connection or task claim is started here.'],
+  room:['请从原入口加入有权限的房间，核对房间和轮次。','Join the authorized room from its original entry and check the round.'],
+  session:['请在原应用检查当前登录或连接状态。不要提供密钥和会话凭证。','Check session or connection status in the original app. Keep keys and credentials private.'],
+  share:['用原分享入口核对当前权限和版本。分享失效后不能继续读取。','Check access and version through the original share. Expired shares cannot be read.'],
+  stream:['请在原页查看实时状态。断开后需重连并检查最新时间。','Check the live source. Reconnect after disconnection and verify freshness.'],
+  vault:['仅在本机保险库内解锁查看。请勿发送解锁信息或备份内容。','Unlock in your local vault. Never send unlock data or backup contents.'],
+};

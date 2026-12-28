@@ -3,6 +3,7 @@ import type { Font } from 'three/addons/loaders/FontLoader.js';
 import type { CityGeometry } from './space-shanghai-geometry';
 import type { ShanghaiRoad } from './space-shanghai-bridges';
 import { panel, planPoint, roundedPlan, wall, wordmark, type Face, type Plan } from './space-shanghai-block';
+import { riverDoors } from './space-shanghai-shangri-lobby-plan';
 import { hotelDatum, hotelSite } from './space-shanghai-river-wing';
 import { hotelCrest } from './space-shanghai-hotel-signs';
 import { apron, path } from './space-shanghai-plaza';
@@ -84,7 +85,7 @@ export function hotelEntrances(g: CityGeometry, font: Font, roads: ShanghaiRoad[
   }
 
   // Revolving entrance portals use separate side lights and outer hoods.
-  function portals(face:Face,pitch:number,w:number,threshold:number) {
+  function portals(face:Face,pitch:number,w:number,threshold:number,openCentre=false) {
     const setout = pitch<6 ? 1.525:1.364;
     panel(g,face,[w,.885,.226],[0,4.386,setout],bronze);
     for (const s of [-1,1]){
@@ -100,11 +101,20 @@ export function hotelEntrances(g: CityGeometry, font: Font, roads: ShanghaiRoad[
         g.add(new THREE.CylinderGeometry(r,r,depth,24),m,face(u,h,.45));
       hood(3.45,1.31,.257,fascia); hood(3.29,1.27,.079,lamp);
       hood(threshold+.046,1.248,.099,bronze);
+      const pass = openCentre && u === 0;
       const arc: Plan=[];
       for(let i=0;i<=16;i++){
         const a=Math.PI*i/16,x=u+1.204*Math.cos(a),d=.45+1.204*Math.sin(a);
         arc.push(planPoint(face,x,d));
-        if(i%4===0)panel(g,face,[.074,3.21-threshold,.074],[x,(3.24+threshold)/2,d],fascia);
+        if(i%4===0 && !(pass && i===8))panel(g,face,[.074,3.21-threshold,.074],[x,(3.24+threshold)/2,d],fascia);
+      }
+      if (pass) {
+        // Breakout mode. Keep both side drums, the circular threshold,
+        // head, and outer posts. The folded leaves sit at either jamb.
+        for (const side of [arc.slice(0,5),arc.slice(12)]) {
+          wall(g,side,threshold+.092,3.262,daylight,undefined,false);
+        }
+        continue;
       }
       wall(g,arc,threshold+.092,3.262,daylight,undefined,false);
       g.add(new THREE.CylinderGeometry(.107,.107,3.22-threshold,10),fascia,face(u,(3.28+threshold)/2,.45));
@@ -117,7 +127,7 @@ export function hotelEntrances(g: CityGeometry, font: Font, roads: ShanghaiRoad[
     }
   }
   apron(g,turn(22.52,46.9,-Math.PI/2),pavingStone,-11.44,11.44,-.09,1.77,.286,4.6,1.5,4);
-  portals(turn(22.52,46.9,-Math.PI/2),4.6,16.06,.283);
+  portals(turn(22.52,riverDoors.v,-Math.PI/2),4.6,16.06,.283,true);
   for(const v of [39.3,43.45,50.25,54.5]) {
     g.add(new THREE.CylinderGeometry(.249,.318,5.333,12),ivory,site(23.36,2.842,v));
     g.add(new THREE.CylinderGeometry(.331,.36,.377,12),bronze,site(23.36,.433,v));

@@ -39,7 +39,7 @@ export function segmentedFace(line:Plan,at:number):Face {
 export type Vestibule=Record<'steel'|'dark'|'lamps'|'clear'|'door',THREE.Material>;
 
 export function entrance(g:CityGeometry,face:Face,base:number,width:number,n:number,
-  height:number,depth:number,kit:Vestibule,solid?:THREE.Material) {
+  height:number,depth:number,kit:Vestibule,solid?:THREE.Material,openBay = -1) {
   const {steel,dark,clear,lamps,door}=kit;
   const eave=height+.488;
   const step=width/n;
@@ -55,12 +55,15 @@ export function entrance(g:CityGeometry,face:Face,base:number,width:number,n:num
     const left=u+step*.5,h=base+height-.047;
     for(const side of [-1,1]){
       const s=left+side*step*.25;
-      const tangent=front(planPoint(face,s+step*.25),planPoint(face,s-step*.25));
-      panel(g,tangent,[step*.5-.06,height-.051,.135],[0,base+height*.5,.23],door);
-      panel(g,tangent,[step*.5-.06,.158,.096],[0,base+.122,.324],steel);
-      panel(g,tangent,[.047,1.345,.064],[-side*step*.162,base+1.3,.387],steel);
-      panel(g,tangent,[.05,height,.086],[-side*step*.236,base+height*.5,.31],dark);
-      panel(g,tangent,[step*.5,.033,.09],[0,base+1.041,.327],steel);
+      // An open pair keeps its lintel, jambs and both canopy rafters.
+      if (i !== openBay) {
+        const tangent=front(planPoint(face,s+step*.25),planPoint(face,s-step*.25));
+        panel(g,tangent,[step*.5-.06,height-.051,.135],[0,base+height*.5,.23],door);
+        panel(g,tangent,[step*.5-.06,.158,.096],[0,base+.122,.324],steel);
+        panel(g,tangent,[.047,1.345,.064],[-side*step*.162,base+1.3,.387],steel);
+        panel(g,tangent,[.05,height,.086],[-side*step*.236,base+height*.5,.31],dark);
+        panel(g,tangent,[step*.5,.033,.09],[0,base+1.041,.327],steel);
+      }
       g.beam(face(s,h+.404,.116),face(s,h+.404,depth),.107,steel,.18);
     }
     panel(g,face,[step,.199,.25],[left,h,.276],dark);

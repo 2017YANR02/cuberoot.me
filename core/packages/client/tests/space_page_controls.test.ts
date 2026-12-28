@@ -27,6 +27,7 @@ vi.mock('@/app/[lang]/space/space-scene', () => ({
   SpaceScene: class {
     canvas = document.createElement('canvas');
     navigation = 'orbit';
+    audio = { settings: vi.fn() }; allowCrossing = vi.fn();
     sync = vi.fn(); cancel = vi.fn(); view = vi.fn(); focus = vi.fn();
     setDroneSpeed = vi.fn(); dress = vi.fn();
     retryAssets = vi.fn(() => this.callbacks.roomState('loading'));

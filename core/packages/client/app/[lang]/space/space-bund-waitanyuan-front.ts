@@ -4,10 +4,10 @@ import { pair, lower, belt, coping, archRadius, pitch, sides, type Estate, type 
 // High transom, opening casements, recessed kick panels and a central pair
 // of handles. The leaves sit behind the surrounding masonry, not on top.
 export function casement(h:Estate,f:Face,w:number,sill:number,top:number,light:boolean,
-  entrance=false,wood=false) {
+  entrance=false,wood=false,clearPane=false) {
   const {m,box}=h, frame=wood ? m.oak : m.sash;
   const height=top-sill,panel=entrance?.418:.091,bar=top-height*.233;
-  box(f,0,(sill+top)/2,-.049,w,height,.062,light ? m.glow : m.clear);
+  if(!clearPane)box(f,0,(sill+top)/2,-.049,w,height,.062,light ? m.glow : m.clear);
   for(const s of pair) {
     box(f,s*(w/2-.042),(sill+top)/2,.022,.084,height,.131,frame);
     box(f,s*(w/2-.123),(sill+bar)/2,.027,.049,bar-sill,.108,frame);
@@ -55,7 +55,7 @@ function shutter(h:Estate,f:Face,x:number,y:number,width:number,height:number,fo
 
 // A bay is built around the aperture. The loggia's flanking upper windows
 // have arched heads; the central five and all lower sashes have flat lintels.
-export function windowBay(h:Estate,f:Face,width:number,upper:boolean,arched:boolean,index:number,shut=false) {
+export function windowBay(h:Estate,f:Face,width:number,upper:boolean,arched:boolean,index:number,shut=false,clearPane=false) {
   const {m,box,move,slab,arc,arch,balusters}=h;
   const start=upper?belt:lower,end=upper?coping:belt;
   const sill=upper ? 7.145:1.681;
@@ -101,7 +101,7 @@ export function windowBay(h:Estate,f:Face,width:number,upper:boolean,arched:bool
       }
     }
   }
-  casement(h,move(f,0,-.244),2*r-.093,sill,spring,paneLight,false,true);
+  casement(h,move(f,0,-.244),2*r-.093,sill,spring,paneLight,false,true,clearPane);
   if(shut) {
     for(const s of pair) shutter(h,f,s*(r-.042)*.5,(spring+sill)/2,r-.071,spring-sill-.026,true);
   } else {
@@ -160,9 +160,10 @@ export function portico(h:Estate,f:Face,west=false) {
     slab(cut,key,-.066,.007,m.arch);
     for(const s of pair)rod(cut,[s*.151,top,-.001],[s*.235,top+.524,-.001],.021,m.dark);
     const door=move(cut,0,-depth);
-    box(door,0,(belt+lower)*.5,-.248,pitch,belt-lower,.496,m.reveal);
+    // Both central doors swing inward. The hall owns the reveals and clear panes
+    // behind these grilles, including the balcony and east gallery upstairs.
     const entrance=!west||j===0;
-    casement(h,move(door,0,.055),entrance?2.011:1.894,entrance?lower+.034:lower+.757,4.966,true,entrance);
+    if(j!==0)casement(h,move(door,0,.055),entrance?2.011:1.894,entrance?lower+.034:lower+.757,4.966,true,entrance,false,true);
     if (west&&!entrance) {
       box(door,0,1.864,.027,2.08,.163,.286,m.rail);
       box(door,0,4.918,.036,2.089,.12,.202,m.rail);
@@ -173,7 +174,7 @@ export function portico(h:Estate,f:Face,west=false) {
     }
     box(cut,0,belt-.281,-depth*.5,pitch-.062,.164,depth,m.carved);
     lamp(cut,0,belt-.363,-1.409);
-    if(!west) windowBay(h,cut,pitch,true,false,j+4,false);
+    if(!west) windowBay(h,cut,pitch,true,false,j+4,false,true);
     else {
       for(const s of pair)box(cut,s*(pitch*.5-.224),(belt+coping)*.5,-.391,.448,coping-belt,.782,m.ashlar);
       box(cut,0,10.914,-.396,pitch-.896,1.652,.791,m.ashlar);
@@ -184,8 +185,7 @@ export function portico(h:Estate,f:Face,west=false) {
         box(cut,s*(pitch/2-.46),10.105,-.33,.167,.423,.926,m.rail);
         box(cut,s*(pitch/2-.471),9.916,-.31,.261,.088,1.021,m.carved);
       }
-      box(cut,0,(coping+belt)/2,-depth-.207,pitch,coping-belt,.412,m.reveal);
-      casement(h,move(cut,0,-depth+.084),1.927,belt+.024,9.912,j%2===0,true);
+      casement(h,move(cut,0,-depth+.084),1.927,belt+.024,9.912,j%2===0,true,false,true);
       balusters(cut,0,belt+.144,-.253,pitch-.875,.973,.234);
     }
   }

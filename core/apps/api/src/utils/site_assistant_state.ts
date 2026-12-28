@@ -4,6 +4,12 @@ import type {AssistantRoute} from './site_assistant_routing.js';
 // One exhaustive policy for intent inheritance, topic selection and archiving.
 // A null subject denotes transient state which must never be resumed by name.
 export const scopePolicy={
+  'fun-board':{intent:'results',subject:null},
+  'person-data':{intent:'results',subject:null},
+  'owner-data':{intent:'results',subject:null},
+  progress:{intent:'results',subject:null},
+  podium:{intent:'results',subject:null},
+  'home-events':{intent:'competitions',subject:null},
   population:{intent:'calculation',subject:/^(?:两组人数|集合人数|容斥)(?:统计|计算|题)?$/},
   sample:{intent:'calculation',subject:/^(?:那组数|那组数据|那批数据|样本|数据|数列)(?:题|统计|计算)?$/},
   ao5:{intent:'calculation',subject:/^(?:ao5|五(?:把|次)平均|average of five)(?:计算|题)?$/i},

@@ -1,5 +1,6 @@
 import type { Point } from './space-shanghai-block';
 import type { Vec3 } from './space-state';
+import { fourthWindows, terraceSoffit, threeDoor, fourDoor, threeFront, fourFront } from './space-shanghai-west-tank-plan';
 import { tau } from './space-xuhui-kit';
 import type { Plot } from './space-xuhui-plot';
 import { Sheet } from './space-xuhui-sheet';
@@ -35,15 +36,11 @@ function openings(d:Drum):Opening[] {
       add(117,2.8,1.12,2.32,'square');
       break;
     case 3:
-      add(173,1.35,1.55,2.7,'square');
+      add(threeDoor.t/deg,threeDoor.h/2,threeDoor.width,threeDoor.h,'square');
       break;
     case 4:
-      slot(-34,12.4,5.9); slot(-117,11.74,5.35); slot(73,7.5,6.36);
-      slot(124,12.1,5.52); slot(-6,6.44,5.37);
-      for(const [t,h] of [[12,13.5],[34,9.16],[40,12.6],[48,8.1],[57,6.1],[58,11.49],[65,13.6],
-        [84,11.3],[108,9.2],[123,5.9],[151,8.7],[-73,8.43],[-64,13.95],[-143,6.48],
-        [-7,14.86],[8,10.6],[16,9.1],[24,6.62],[27,11.3]])circle(t,h,.59);
-      add(162,2.4,1.48,2.64,'square');
+      for(const [a,y,w,h] of fourthWindows)add(a,y,w,h,'pill');
+      add(fourDoor.t/deg,fourDoor.y-d.base+fourDoor.h/2,fourDoor.width,fourDoor.h,'square');
       break;
     case 5:
       // The two boxes pass through the shell. Remove the cylindrical
@@ -70,13 +67,17 @@ function trim(p:Plot,d:Drum,o:Opening) {
   if(o.shape==='stage'||o.shape==='tube') return;
   if(o.shape==='square'){
     const [u,v]=[o.width/2,o.height/2];
-    p.radial('liner',x,z,r-.16,o.t,o.y,o.width+.03,o.height,.075);
-    p.radial('lip',x,z,r-.1,o.t,o.y,o.width-.12,o.height-.09,.065);
+    // Gallery doors are hung open on the retained jambs, with new hardware.
+    const open=d.n===3||d.n===4;
+    if(!open){
+      p.radial('liner',x,z,r-.16,o.t,o.y,o.width+.03,o.height,.075);
+      p.radial('lip',x,z,r-.1,o.t,o.y,o.width-.12,o.height-.09,.065);
+    }
     for(const s of [-1,1]){
       p.beam('zinc',point(s*u,-v,0),point(s*u,v,0),.08,4,.31);
       p.beam('chalk',point(-u,s*v,0),point(u,s*v,0),.09,4,.26);
     }
-    p.beam('ink',point(u-.16,-.28,-.021),point(u-.16,.12,-.021),.044,6);
+    if(!open)p.beam('ink',point(u-.16,-.28,-.021),point(u-.16,.12,-.021),.044,6);
     p.radial('liner',x,z,r+.15,o.t,o.y+v+.14,o.width+.18,.085,.43);
     p.radial('light',x,z,r+.19,o.t,o.y+v+.094,.66,.026,.18);
     return;
@@ -157,7 +158,8 @@ export function tankShell(p:Plot,d:Drum) {
   for(let i=1;i<marks.length;i++){
     const a=marks[i-1],b=marks[i],mid=(a+b)/2;
     const included=apertures.filter(({s,o})=>Math.abs(mid-s)<o.width/2).sort((m,n)=>m.o.y-n.o.y);
-    let lo=base-.26,low=lo;
+    const front=d.n===3?threeFront:d.n===4?fourFront:undefined;
+    let lo=front&&Math.abs(mid/r)<front.half?front.head:base-.26,low=lo;
     const steel=(hi:number,high:number)=>{
       if(hi<=lo+.0001&&high<=low+.0001)return;
       if(hi<lo-.001||high<low-.001)throw Error('Check openings at tank '+d.n+' near '+mid);
@@ -172,7 +174,9 @@ export function tankShell(p:Plot,d:Drum) {
       const bottom=Math.max(base-.26,o.y-m),rightBottom=Math.max(base-.26,o.y-n);
       if(bottom<lo-.005||rightBottom<low-.005) throw Error('Clashing tank '+d.n+' apertures near '+mid);
       steel(bottom,rightBottom);
-      if(o.shape==='pill')glass(a,b,bottom,o.y+m,rightBottom,o.y+n);
+      // The interior supplies clear curved panes below the 4th tank terrace.
+      if(o.shape==='pill' && (d.n!==4 || o.y+o.height/2>=terraceSoffit))
+        glass(a,b,bottom,o.y+m,rightBottom,o.y+n);
       lo=o.y+m;low=o.y+n;
     }
     steel(eave,eave);

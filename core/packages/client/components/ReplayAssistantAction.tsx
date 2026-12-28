@@ -35,9 +35,11 @@ export default function ReplayAssistantAction({ owner, summary, followUp, pairPe
     if (pairTraining?.origin && summary.evidence?.wholeSolve) {
       try {
         const {withPracticeTransfer} = await import('@/lib/replay-practice-transfer');
-        ready = await withPracticeTransfer(owner,summary,pairTraining);
+        const {withCoachHistory}=await import('@/lib/replay-coach-history');
+        ready=withCoachHistory(owner,summary,pairTraining.origin.solve,pairTraining.history??[]);
+        ready = await withPracticeTransfer(owner,ready,pairTraining);
       } catch {
-        ready = {...summary,notes:[...(summary.notes ?? []),tr({zh:'练后整局对照暂不可用。',en:'Post-practice full-solve measurements are unavailable.'})]};
+        ready = {...ready,notes:[...(ready.notes ?? []),tr({zh:'练后整局对照暂不可用。',en:'Post-practice full-solve measurements are unavailable.'})]};
       }
     }
     if (!active()) return;
@@ -74,9 +76,9 @@ export default function ReplayAssistantAction({ owner, summary, followUp, pairPe
     else openDraft(owner, summary, event.currentTarget, !!followUp);
   };
   if (summary.evidence?.wholeSolve && !summary.focus) {
-    return <Tooltip content={label}>{tip => <button {...tip} type="button" className="sml-copy" data-no-timer
+    return <Tooltip content={label}>{tip => <button {...tip} type="button" className="rc-action rc-action--ghost rr-open-review" data-no-timer
       aria-label={label} disabled={!!waiting} aria-busy={!!waiting} onClick={open}>
-      <Sparkles size={16} aria-hidden />
+      <Sparkles size={16} aria-hidden />{waiting ? label : tr({zh:'智能复盘',en:'Solve review'})}
     </button>}</Tooltip>;
   }
   return <div className="rc-actions" data-no-timer>

@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { BundJourney, Vehicle } from './space-bund-journey';
-import { PassengerDisplays } from './space-bund-cabin';
-import { bicycle, cabin } from './space-bund-vehicles';
+import type { BundJourney } from './space-bund-journey';
+import type { Cybercab } from './cybercab/assembly';
+import { eye } from './cybercab/kit';
+import { bicycle } from './space-bund-vehicles';
 import { defaultOutfit, jackets, type Outfit } from './space-bund-outfit';
+
+// A half cycle brings the other shoe down. Sound and gait share this distance.
+export const STEP_METRES = Math.PI / 4.63;
 
 type P = [number, number, number];
 type Part = THREE.Object3D;
@@ -114,24 +118,16 @@ function watch(k:TravelKit, arm:Part, p:P) {
   return band;
 }
 
-function head(k:TravelKit, driver=false) {
+function head(k:TravelKit) {
   // The head exists in the bathroom mirror, never between the eyes and the room.
   const face=k.joint(k.root,0,1.634,.116);
-  if (driver) face.position.set(-.419,1.226,.167);
-  else {
-    face.layers.set(4);
-    k.glasses = k.joint(face);
-    k.glasses.layers.set(4);
-  }
+  face.layers.set(4);
+  k.glasses = k.joint(face);
+  k.glasses.layers.set(4);
   const hair=k.paint(0x241d1c,.89);
   k.bar(face,k.skin,[0,-.189,.012],[0,-.031,.01],.062,.049);
   k.oval(face,k.skin,[0,0,0],[.088,.127,.103]);
   k.oval(face,hair,[0,.055,.021],[.095,.093,.104]);
-  if (driver) {
-    k.oval(face,hair,[0,.084,.017],[.113,.075,.137]);
-    k.oval(face,k.cuff,[0,.058,-.094],[.119,.013,.099]);
-    k.oval(face,hair,[0,.004,.067],[.091,.095,.064]);
-  }
   k.oval(face,hair,[.023,.084,-.061],[.079,.038,.056]).rotation.z=.36;
   k.oval(face,k.skin,[0,-.022,-.099],[.014,.024,.014]);
   const red=k.paint(0x914f44,.67);
@@ -184,7 +180,7 @@ function walkBody(k:TravelKit) {
   });
   let phase=0;
   return (distance:number, pitch:number,still:boolean) => {
-    phase+=distance*4.63;
+    phase+=distance*Math.PI/STEP_METRES;
     face.rotation.x=THREE.MathUtils.clamp(pitch,-.65,.47);
     const gain=still ? 0:Math.min(1,distance*116);
     for(const {s,arm,hip,knee} of joints) {
@@ -197,10 +193,15 @@ function walkBody(k:TravelKit) {
 }
 
 // Rest both hands on the passenger's own knees. The knuckles slope towards
-// the footwell. Keep the driver's uniform independent of the player's coat.
+// the footwell.
 function passenger(k:TravelKit) {
   for (const side of [-1,1]) {
-    const arm = k.joint(k.root,.408,.745,0);
+    const x=eye[0]+side*.116;
+    k.bar(k.root,k.trouser,[x,.614,.17],[x,.621,-.215],.099,.09);
+    k.oval(k.root,k.trouser,[x,.618,-.212],[.09,.09,.092]);
+    k.bar(k.root,k.trouser,[x,.617,-.209],[x,.353,-.36],.083,.057);
+    k.oval(k.root,k.rubber,[x,.324,-.422],[.068,.053,.142]);
+    const arm = k.joint(k.root,eye[0],.73,.04);
     k.bar(arm,k.jacket,[side*.179,.28,.245],[side*.202,.051,.178],.09,.071);
     k.oval(arm,k.jacket,[side*.202,.051,.178],[.073,.072,.073]);
     k.bar(arm,k.jacket,[side*.202,.051,.178],[side*.145,-.001,-.089],.072,.051);
@@ -226,17 +227,20 @@ function passenger(k:TravelKit) {
 export class Traveller {
   private kit = new TravelKit();
   readonly root = this.kit.root;
-  readonly displays?: PassengerDisplays;
+  readonly cab?: Cybercab;
   private gait?: ReturnType<typeof walkBody>;
   private vehicle?: ReturnType<typeof bicycle>;
-  constructor(mode:'walk'|Vehicle, outfit=defaultOutfit) {
-    this.root.name='First person / '+mode;
+  constructor(mode:'walk'|'bike'|Cybercab, outfit=defaultOutfit) {
+    this.root.name='First person / '+(typeof mode==='string'?mode:'car');
     if(mode==='walk')this.gait=walkBody(this.kit);
-    else this.vehicle=mode==='bike'?bicycle(this.kit):cabin(this.kit);
-    if (mode==='car') { head(this.kit,true); passenger(this.kit); }
+    else if (mode==='bike') this.vehicle=bicycle(this.kit);
+    else passenger(this.kit);
     this.kit.bake(this.root);
     this.dress(outfit);
-    if (mode==='car') this.displays=new PassengerDisplays(this.root);
+    if (typeof mode!=='string') {
+      this.cab=mode;
+      this.root.add(this.cab.root);
+    }
   }
 
   dress(outfit:Outfit) {
@@ -264,7 +268,7 @@ export class Traveller {
   }
 
   dispose() {
-    this.displays?.dispose();
+    this.cab?.dispose();
     this.root.removeFromParent();
     const materials=new Set<THREE.Material>();
     this.root.traverse(part=>{

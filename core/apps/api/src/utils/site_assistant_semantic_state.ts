@@ -88,13 +88,21 @@ export function activeTranscript(history: AssistantMessage[], question:string, s
   const pairs=committedHistory(history,question,24).slice(-2*saved.length);
   const inputs=pairs.filter(row=>row.role==='user').map(row=>row.content);
   const frame=replay(inputs,saved)?.at(-1);
-  if (!frame || frame.rows.length===saved.length) return history;
+  // A journal can be a strict suffix of the restored history even
+  // without an undo. Older topics must not become operands again.
+  if (!frame || frame.rows.length===saved.length && history.length===pairs.length) return history;
   return frame.rows.flatMap(({id})=>pairs.slice(2*id-2,2*id));
 }
 
 export function taskJournal(history: readonly AssistantMessage[], question: string, selected: readonly string[],
     policy: SemanticPolicy, saved?: Journal) {
-  if (policy.owner !== 'prose' || selected.at(-1) !== question || question.length > 640) return;
+  if(policy.owner!=='prose')return;
+  return openJournal(history,question,selected,policy,saved);
+}
+
+function openJournal(history:readonly AssistantMessage[],question:string,selected:readonly string[],
+    policy:SemanticPolicy,saved?:Journal){
+  if (selected.at(-1) !== question || question.length > 640) return;
   const available = committedHistory(history, question, 24).filter(m => m.role === 'user').map(m => m.content);
   const restored = !policy.reset && saved?.length && saved.length < 24
     ? replay(available.slice(-saved.length),saved) : undefined;
@@ -163,7 +171,10 @@ export function completedTransition(history: readonly AssistantMessage[], select
     policy: SemanticPolicy, saved?: Journal) {
   const question=selected.at(-1);
   if (!question || selected.length<2 || policy.reset || policy.anchor!=='current') return;
-  const task=taskJournal(history,question,selected,policy,saved);
+  // A checked local executor and a writer advance the same user lineage.
+  // This does not grant executors the right to take model-supplied edits.
+  if(policy.owner!=='executor' && policy.owner!=='prose')return;
+  const task=openJournal(history,question,selected,policy,saved);
   if (!task || task.lineage.length!==selected.length-1 ||
       task.lineage.some((id,i)=>task.input.versions[id-1].text!==selected[i])) return;
   const frame=task.proposal({op:'continue',base:task.size,answer:''});

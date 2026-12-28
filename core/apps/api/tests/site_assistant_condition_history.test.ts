@@ -159,3 +159,239 @@ it('reuses the guarded evaluator for an unwrapped operation without accepting a 
   for(const raw of ['12.51 * 4元','12.5 * 4秒','12.5 * 4 = 50','50','12.5 * 4;process.exit()'])
     expect(renderExecution(d,expressionTemplate(raw)!)).toBeUndefined();
 });
+
+import {recoverAttemptEdits} from '../src/utils/site_assistant_recovery.js';
+import type {AssistantContext} from '../src/utils/site_assistant_context.js';
+it('replays only a complete chain of compatible absolute attempt corrections after service failures',()=>{
+  const input=(question:string):AssistantDurableInput=>({lang:'zh',question,history:[]});
+  const parent={state:'completed',payload:input('求五把平均'),updates:[]};
+  const failed={state:'error',error:'timeout',payload:input('第二把改成8.22'),updates:[]};
+  const prior={queryScope:{kind:'ao5',original:['7','8','9','10','11'],inputs:['7','8','9','10','11']}} as AssistantContext;
+  const current=input('第四把改成10.33');
+  const replay=(row=failed,q=current)=>recoverAttemptEdits([parent,row],q,prior);
+  expect(replay()?.queryScope).toMatchObject({inputs:['7','8.22','9','10','11']});
+  expect(replay({...failed,state:'cancelled'})).toBe(prior);
+  expect(replay({...failed,payload:input('如果第二把改成8.22')})).toBe(prior);
+  expect(replay(failed,input('重新查询我的地址'))).toBe(prior);
+  expect(prior.queryScope).toMatchObject({inputs:['7','8','9','10','11']});
+});
+
+import {arrivalState,departureState} from '../src/utils/site_assistant_revision_state.js';
+it('preserves which end of a trip is known when applying a delay',()=>{
+  const root='我原计划下午4点20出发，路程45分钟，预计几点到达？';
+  expect(departureState([root])).toBeUndefined();
+  expect(arrivalState([root])?.arrival).toBe('17:05');
+  expect(arrivalState([root,'出发晚12分钟，其他条件不变，几点到？'])?.arrival).toBe('17:17');
+  expect(arrivalState([root,'改成提前15分钟出发，车程现在60分钟，几点到？'])).toBeUndefined();
+  expect(arrivalState(['晚上11点40出门，车程40分钟，几点到？'])).toBeUndefined();
+});
+it('updates the original timed position when a judging result changes',()=>{
+  const base=resolveAo5('求Ao5：9.84、8.27、11.95、9.55、10.26秒',[],'zh')!.scope;
+  const first=resolveAo5('要是第1把改判 DNF，平均还剩多少',[],'zh',base)!;
+  expect(first.scope.inputs).toEqual(['DNF','8.27','11.95','9.55','10.26']);
+  const second=resolveAo5('第3把也没完成，这组现在的 Ao5？',[],'zh',first.scope)!;
+  expect(second.scope.inputs).toEqual(['DNF','8.27','DNF','9.55','10.26']);
+  expect(second.answer).toContain('DNF');
+  expect(second.scope.original).toEqual(base.inputs);
+});
+
+import {quantityProjection} from '../src/utils/site_assistant_quantity_projection.js';
+it('applies named durations as absolute assignments, changes and filtered totals',()=>{
+  const rows=['我用7分钟练十字，13分钟练F2L，最后5分钟录视频，合起来多久？',
+    '把十字调整到11分钟，其它照旧，总时长呢','录视频不算训练了，训练净用时还有几分钟？','只把 F2L 延长三分钟，再算净时长'];
+  for(const [i,minutes] of [25,29,24,27].entries())
+    expect(quantityProjection(rows.slice(0,i+1))?.state.minutes).toBe(minutes);
+  expect(quantityProjection([...rows,'把复盘调整到3分钟，再算净时长'])).toBeUndefined();
+  expect(quantityProjection([...rows,'只把F2L延长5分钟，其他翻倍，再算净时长'])).toBeUndefined();
+});
+
+it('keeps timed attempts for a prefix or suffix operator and accepts a recorded verdict',()=>{
+  for(const question of ['请算一下本轮五次去尾平均，时间为10.82、10.03、7.60、8.44、9.41秒',
+    '五把练习成绩是10.82、10.03、7.60、8.44、9.41秒，给出Ao5']){
+    const base=resolveAo5(question,[],'zh')!;
+    expect(base?.answer).toContain('9.29');
+    const next=resolveAo5('请把第三把改为8.61秒，新的平均是多少',[],'zh',base.scope)!;
+    expect(next?.answer).toContain('9.35');
+    expect(resolveAo5('将第五把记为DNF，新的平均是多少？',[],'zh',next.scope)?.scope.inputs)
+      .toEqual(['10.82','10.03','8.61','8.44','DNF']);
+  }
+});
+it('keeps exclusion active after a later duration edit',()=>{
+  const series=['练习计划先热身6分钟，再练习F2L 14分钟，最后复盘8分钟，总计多久？',
+    '将热身改为9分钟，其他不变，总时长多少分钟','复盘不计入训练，净用时多久？','把F2L缩短两分钟，再算训练净时长'];
+  expect(series.map((_,i)=>quantityProjection(series.slice(0,i+1))?.state.minutes)).toEqual([28,31,23,21]);
+});
+
+it('separates entrants from transfers and carries both sides into a fraction',()=>{
+  const series=['一个魔方社团有18人参加练习，其中7个人用白底，其余都用黄底。黄底人数多少？',
+    '另有3个新人加入，全部是黄底，现在总人数是多少','如果白底的两个人改用黄底，现在黄底几人？','按这个新条件，白底占总人数的几分之几？'];
+  expect(series.map((_,i)=>quantityProjection(series.slice(0,i+1))?.value)).toEqual(['11 人。','21 人。','16 人。','5/21']);
+  expect(quantityProjection([series[0],'若白底的8个人改用黄底，现在黄底几人？'])).toBeUndefined();
+  expect(quantityProjection([series[0],'若绿底的1个人改用黄底，现在黄底几人？'])).toBeUndefined();
+});
+import {inferenceBasis} from '../src/utils/site_assistant_inference_basis.js';
+import {replayReduction} from '../src/utils/site_assistant_bound_turn.js';
+it('keeps practice comparisons separate from piece counts and resolves matching aliases to a link',()=>{
+  expect(inferenceBasis(['怎样用一组小实验比较两种F2L练法？简短一点'])?.domain).not.toBe('composition');
+  expect(inferenceBasis(['F2L 一共有几组角棱对？'])?.domain).toBe('composition');
+  expect(assistantNavigationRequest('想在本站练公式，有没有公式训练的入口？',[],'zh')).toMatchObject({
+    navigation:'link',actions:[{href:'/alg-trainers'}]
+  });
+});
+it('binds a subtotal to the categories requested by the user even if a previous reply is wrong',()=>{
+  const history=['三阶在完全复原时有几个颜色中心块？','角块有几个？只答阿拉伯数字','棱块的数量也只报数字']
+    .flatMap(content=>[{role:'user' as const,content},{role:'assistant' as const,content:'999'}]);
+  expect(replayReduction(history,'不包括中心块，上述两类一共有几块？')?.answer).toBe('20 块。');
+  expect(replayReduction(history,'不包括中心块，上述三类一共有几块？')).toBeUndefined();
+});
+import {executionRead} from '../src/utils/site_assistant_bound_turn.js';
+import {stageComparison} from '../src/utils/site_assistant_lesson_state.js';
+it('applies counts in the selected layer, validates clock shifts and discards the correct two extremes',()=>{
+  const start='标准三阶魔方的顶层有几个角块？数字即可。';
+  const end='把这两类顶层块相加有几个？';
+  expect(quantityProjection([start,'顶层的棱块也只报数字',end])?.state.total).toBe(8);
+  expect(quantityProjection([start,'底层的棱块也只报数字',end])).toBeUndefined();
+  expect(quantityProjection(['周日下午3点半往后推85分钟是几点？'])?.value).toBe('16:55');
+  expect(quantityProjection(['00:10提前25分钟是几点？'])?.value).toBe('前一天23:45');
+  expect(quantityProjection(['下午19:00提前25分钟是几点？'])).toBeUndefined();
+  const q='五次去掉最快最慢的平均中，有一次 DNF，另外四次都有成绩，剔除的是哪两项？';
+  expect(executionRead([],q,[q])?.proof?.answer).toContain('最快');
+  expect(executionRead([],q.replace('一次','两次'),[])?.proof).toBeUndefined();
+});
+it('checks the scope of a proposed protocol and respects constraints outside its design',()=>{
+  const q='想比较两种 PLL 练习方法，怎样做一次公平的小实验？用两句说明。';
+  expect(stageComparison(q,[])?.answer).toContain('配对');
+  expect(stageComparison('为了减小熟悉顺序的影响，测试顺序怎么安排？',[q])?.answer).toContain('随机');
+  expect(stageComparison(q+'每人只能试一次。',[])).toBeUndefined();
+  expect(stageComparison('如果两种PLL练法都不好，怎么办？',[])).toBeUndefined();
+});
+
+import {exampleRanges} from '../src/utils/site_assistant_learning_frame.js';
+import {assistantPlanShape} from '../src/utils/site_assistant_plan.js';
+it('keeps the preceding example when measuring its ranges',()=>{
+  const compute=(content:string)=>exampleRanges('刚才例子中两组的极差分别是多少？',[
+    {role:'user',content:'举例说明平均数相同不表示稳定性相同'},{role:'assistant',content}]);
+  expect(compute('第一组 (5,6,7)，第二组 (1,6,11)。')?.context.arrays).toEqual([[5,6,7],[1,6,11]]);
+  expect(compute('A组为6、7、8，B组为2、7、12。')?.answer).toContain('B组为 10');
+  expect(compute('A组为6、7、8.3，B组为2、7、12。')).toBeUndefined();
+  expect(compute('A组为6、7、8，只有一组。')).toBeUndefined();
+});
+it('separates elapsed readings, additive penalties and strict thresholds',()=>{
+  for(const [time,result] of [['57.82','小于'],['58.00','等于'],['58.01','大于']]){
+    const rows=['单次计时器显示0:'+time+'，请换成毫秒','沿用该读数，以秒为单位是多少？','如果判罚加两秒，最后是多少秒？'];
+    expect(quantityProjection([...rows,'那会超过一分钟吗？'])?.value).toContain(result);
+    expect(quantityProjection([...rows,'如果取消加罚，会超过一分钟吗？'])).toBeUndefined();
+  }
+});
+it('keeps a fixed population and changes representation after edits',()=>{
+  const rows=['一个班有32人，8人报名魔方社，占全班人数的百分之几？','再有4位同班同学报名，现在报名比例是多少？','之后有两位报名的学生退出，目前报名人数还有几人？'];
+  expect(quantityProjection(rows)?.value).toBe('10 人。');
+  expect(quantityProjection([...rows,'剩下的报名人数占全班多少，写成最简分数？'])?.value).toBe('5/16。');
+  expect(quantityProjection([...rows,'再有25人报名，现在报名比例是多少？'])).toBeUndefined();
+  expect(quantityProjection([...rows,'又有两位学生转学，现在报名比例是多少？'])).toBeUndefined();
+});
+it('distinguishes reported activity durations and Ao5 exclusions from requests for a plan',()=>{
+  const first='我练了7分钟十字，11分钟慢拧，最后8分钟复盘，合计是多少分钟？';
+  expect(assistantPlanShape(first)).toBeUndefined();
+  expect(quantityProjection([first])?.value).toContain('26');
+  expect(executionRead([],'对一组五次平均来说，只有一次DNF时，去掉它之外还应去掉哪一把？',[])?.proof?.answer).toContain('最快');
+});
+it('recomputes both extremes when a discarded attempt becomes invalid',()=>{
+  const a=resolveAo5('五次用时分别为13.61、11.14、10.03、12.22、15.16秒，问Ao5是多少？',[],'zh')!;
+  expect(a?.answer).toContain('12.32');
+  const b=resolveAo5('把第5次更正为11.80秒，平均成绩变成多少？',[],'zh',a.scope)!;
+  expect(b?.answer).toContain('11.72');
+  const c=resolveAo5('在此基础上第3次改为DNF，新的平均成绩？',[],'zh',b.scope)!;
+  expect(c?.answer).toContain('12.54');
+  expect(c.scope.inputs).toEqual(['13.61','11.14','DNF','12.22','11.80']);
+  const d=resolveAo5('如果第2次也改成DNF，这组平均还有效吗？',[],'zh',c.scope);
+  expect(d?.scope.inputs).toEqual(['13.61','DNF','DNF','12.22','11.80']);
+  expect(d?.answer).toContain('DNF');
+});
+it('does not interpret a requested revision as a read just because it retains a mentioned field',()=>{
+  const source='翻译成英文，只给译文。“周二下午我们在图书馆学习。”';
+  const rows=[source,'把地点改为咖啡馆，还是英文','把时间改为周四上午，保留上一条提到的地点，继续用英文'];
+  const result=executionRead([{role:'user',content:source},{role:'assistant',content:'We study in the library on Tuesday afternoon.'},
+    {role:'user',content:rows[1]},{role:'assistant',content:'We study at the café on Tuesday afternoon.'}],rows[2],rows);
+  expect(result?.publication?.context.operation).not.toBe('inspect');
+});
+it('maps an explicit destination followed by a link request to the general trainer',()=>{
+  expect(assistantNavigationRequest('我想进入站内公式训练器，发我入口',[],'zh')).toMatchObject({
+    navigation:'link',actions:[{href:'/alg-trainers'}]});
+});
+it('retains preceding purchases and distinguishes tender from another item',()=>{
+  const items=['我今天买了15支笔，每支4元，结账是多少钱？','另加3本单价为9元的本子，按原价现在要付多少？'];
+  expect(quantityProjection(items)?.value).toBe('87 元。');
+  expect(quantityProjection([...items,'给店员一张百元钞票，应该找回多少元？'])?.value).toBe('13 元。');
+  expect(quantityProjection([...items,'给店员50元，应找回多少元？'])).toBeUndefined();
+  expect(quantityProjection([...items,'另加运费，找零多少？'])).toBeUndefined();
+});
+it('does not subtract a future random draw from a known balance',()=>{
+  const history=[{role:'user' as const,content:'一个盒子里有4个白球和6个蓝球，随机取出一个是蓝球的概率是多少？'},
+    {role:'assistant' as const,content:'60%'}];
+  const q='第一次确实拿到了一个蓝球，不放回，再抽一个，抽到蓝球的概率用分数表示。';
+  expect(replayReduction(history,q)?.answer).toBe('5/9');
+  expect(replayReduction(history,q.replace('不放回','又放回'))).toBeUndefined();
+});
+import {glossaryTranslation,glossaryFieldAnswer} from '../src/utils/site_assistant_tools.js';
+it('reads both directions of an explicit term only from a unique verified entry',()=>{
+  const entry={headZh:'换手',headEn:'Regrip',sourceId:'wiki:2'};
+  const source={id:'wiki:2',read:true,title:'换手',href:'/wiki'};
+  const q='把“换手”这个魔方指法术语翻译为英语';
+  const answer=(entries=[entry],read=true)=>glossaryFieldAnswer(q,'换手',{evidence:{entries},sources:[{...source,read}],artifacts:[]},'zh');
+  expect(glossaryTranslation(q)).toEqual({term:'换手',english:true});
+  expect(glossaryTranslation('把“换手”翻译成英语，并说明原因')).toBeUndefined();
+  expect(answer()?.answer).toBe('Regrip [[wiki:2]]');
+  expect(answer([entry,entry])).toBeUndefined();
+  expect(answer([entry],false)).toBeUndefined();
+  expect(glossaryFieldAnswer('将“Regrip”这个魔方术语翻译成中文','Regrip',
+    {evidence:{entries:[entry]},sources:[source],artifacts:[]},'zh')?.answer).toBe('换手 [[wiki:2]]');
+});
+import {cumulativePractice} from '../src/utils/site_assistant_learning_frame.js';
+it('keeps the original denominator of a cumulative comparison across consecutive edits only',()=>{
+  const first='共做30次练习，其中6次失败，求成功比例。';
+  const next='又练了10次，全部成功，合并后成功率多少？';
+  const q='和第一阶段相比，整体成功率提高几个百分点？';
+  expect(cumulativePractice([first,next],q)?.context.prior).toEqual([first,next]);
+  expect(cumulativePractice([first,'新问题，请写一封信',next],q)).toBeUndefined();
+  expect(cumulativePractice([first,next],'帮我查一下网站的成功率')).toBeUndefined();
+  expect(cumulativePractice(['连续四天每天练20次','第二天少做6次','第五天做了16次'],'要让五天平均每天20次，还差几次？')?.context.prior).toHaveLength(3);
+});
+import {suppliedAverageAnswer} from '../src/utils/site_assistant_calculation.js';
+it('counts surface stickers rather than physical parts and declines inconsistent totals',()=>{
+  const count=(q:string)=>executionRead([],q,[q])?.proof?.answer;
+  expect(count('三阶的十二个棱块一共有多少张贴纸？')).toContain('24');
+  expect(count('普通三阶魔方六个面一共有几张贴纸，中心也算在内。')).toContain('54');
+  expect(count('四阶的棱块一共多少张贴纸？')).toContain('48');
+  expect(count('四阶的十二个棱块一共多少张贴纸？')).toBeUndefined();
+  expect(count('普通三阶角块有多少张贴纸掉了？')).toBeUndefined();
+  expect(suppliedAverageAnswer('三次成绩依次16.2、16.6、16.4秒，求普通算术平均。','zh')).toContain('16.4');
+});
+it('keeps sufficiency questions outside training plans and translates the selected draft',()=>{
+  expect(assistantPlanShape('两个训练小组的学生水平差异很大，可以只凭结课成绩评价课程优劣吗？')).toBeUndefined();
+  const request='现在把时间改为今天晚上，仍用英文，地点不变。';
+  const answer='I will go running on the playground tonight.';
+  const q='再翻译回中文，时间和运动项目都保留。';
+  expect(executionRead([{role:'user',content:request},{role:'assistant',content:answer}],q,[request,q])?.publication?.context)
+    .toMatchObject({operation:'transform',source:answer,target:'中文'});
+});
+import {timeAllowance} from '../src/utils/site_assistant_learning_frame.js';
+it('retains an opening allowance across actual outlays and a prospective division',()=>{
+  const rows=['我预留了1小时，先花20分钟。','又花10分钟整理。','如果把剩下时间均分为三段，每段多少分钟？'];
+  expect(timeAllowance(rows.slice(0,2),rows[2])?.context.prior).toEqual(rows.slice(0,2));
+  expect(timeAllowance(rows,'每一段少一分钟，合计占用多少时间？')?.context.prior).toEqual(rows);
+  expect(timeAllowance([...rows,'换个话题'],'现在还剩几分钟？')).toBeUndefined();
+});
+
+it('retains corrected times across views and rejects unrelated samples or filters',()=>{
+  const times=['今天这三次计时为12秒、19秒、29秒，请给出中位数。',
+    '把29秒这条改成17秒，三次算术平均是多少秒？'];
+  const range='以上三把修正后，这三条计时的最大值与最小值之差为几秒？';
+  expect(quantityProjection([...times,range])?.value).toBe('7 秒。');
+  expect(quantityProjection([...times,range,'依照刚改过的一组计时，三项用时的中位数是几秒？'])?.value).toBe('17 秒。');
+  for(const scope of ['修改后的这组数据','更改完的该组记录','修正后的那组时间']){
+    expect(quantityProjection([...times,'按'+scope+'，这组记录的极差值是多少秒？'])?.value).toBe('7 秒。');
+  }
+  for(const subject of ['以上四把修正后','仅看最快的两把','忽略刚才的修正','按原成绩','换成另一组计时'])
+    expect(quantityProjection([...times,subject+'，三条成绩的极差为几秒？'])).toBeUndefined();
+});

@@ -68,7 +68,7 @@ export function readCalendarPrefs(): CalendarPrefs {
   }
 }
 
-function readHidden(): number[] {
+export function readHidden(): number[] {
   if (typeof window === 'undefined') return [];
   try {
     const raw = localStorage.getItem(HIDDEN_KEY);

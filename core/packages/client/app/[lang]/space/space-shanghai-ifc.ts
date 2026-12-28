@@ -5,6 +5,7 @@ import type { Vec3 } from './space-state';
 import { between, block, front, length, panel, ribbon, scaled, type Lot, type Plan, type Point } from './space-shanghai-block';
 import { curtain } from './space-shanghai-curtain';
 import { masonry, sheetMetal } from './space-shanghai-masonry';
+import { clipRitzWindow } from './space-shanghai-ritz-lobby-apertures';
 import { ifcRoof } from './space-shanghai-ifc-roofs';
 import { ifcSigns } from './space-shanghai-ifc-signs';
 import { ifcLobby } from './space-shanghai-ifc-entrances';
@@ -83,7 +84,10 @@ function tower(north: boolean, lots: Lot, material: MaterialFactory, font: Font)
     if(!rows) return ribbon(g,low,high,m);
     for(let i=0,offset=0;i<size;i++){
       const j=size-i-1,panes=divisions[j],width=length(a[j],a[(j+1)%size]);
-      ribbon(g,low.slice(i,i+2),high.slice(i,i+2),m,(u,v)=>[offset+u*panes/width,4.32*(Math.round(lo/4.32)+v*rows)]);
+      const uv = (u:number,v:number):Point => [offset+u*panes/width,4.32*(Math.round(lo/4.32)+v*rows)];
+      if (north || m!==guest || !clipRitzWindow(g,m,j,panes,low[i],low[i+1],high[i],high[i+1],uv)) {
+        ribbon(g,low.slice(i,i+2),high.slice(i,i+2),m,uv);
+      }
       offset+=panes;
     }
   }

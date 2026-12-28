@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
 vi.mock('../src/db/connection.js', () => {
   const unsafe = async (statement: string, parameters: readonly unknown[] = []) => {
     state.queries.push({ statement, parameters });
+    if (statement.includes('SELECT COUNT(*)::int AS total FROM platform_invite_codes')) return [{total:123}];
     if (statement.includes('INSERT INTO platform_idempotency_requests')) return [{ id: 'request' }];
     if (statement.includes('SELECT id::text AS id, encode(request_hash')) {
       return [{ id: 'request', request_hash_hex: state.queries[0]!.parameters[4], state: 'processing' }];
@@ -41,11 +42,11 @@ vi.mock('../src/db/connection.js', () => {
   return { sql: { unsafe, begin: async (run: (db: unknown) => Promise<unknown>) => run({ unsafe }) } };
 });
 vi.mock('../src/platform/auth.js', () => ({
-  requirePlatformAdmin: async () => ({ userId: null, ownerKey: '__api_key__', isAdmin: true }),
+  requirePlatformAdmin: vi.fn(async () => ({ userId: null, ownerKey: '__api_key__', isAdmin: true })),
   requirePlatformActor: vi.fn(async () => ({ userId: 7, ownerKey: 'test', isAdmin: false })),
 }));
 
-import { requirePlatformActor } from '../src/platform/auth.js';
+import { requirePlatformActor, requirePlatformAdmin } from '../src/platform/auth.js';
 import { platformLearningRoutes } from '../src/routes/platform_learning.js';
 const COURSE = '4ad6b1c8-9eb2-4801-bfd2-dfecd5d4aacc';
 const TRIAL = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -103,4 +104,15 @@ describe('Scoped course invitations', () => {
     state.allowed = true;
     expect((await platformLearningRoutes.request(`/lessons/${TRIAL}/media`)).status).toBe(200);
   });
+});
+
+it('checks the administrator before reading the invite count and never reads redemption details',async()=>{
+  vi.mocked(requirePlatformAdmin).mockClear();
+  const response=await platformLearningRoutes.request('/admin/invites?countOnly=1');
+  expect(requirePlatformAdmin).toHaveBeenCalledOnce();
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toContain('no-store');
+  expect(await response.json()).toMatchObject({items:[],total:123});
+  expect(state.queries).toHaveLength(1);
+  expect(state.queries[0]?.statement).not.toContain('benefit_snapshot');
 });

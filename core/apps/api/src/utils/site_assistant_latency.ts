@@ -27,6 +27,11 @@ export function assistantBudget(started = performance.now()) {
       return Math.max(0, Math.min(Math.floor(intentUntil - now), remaining() - (deep ? 2800 : 2100)));
     },
     remaining,
+    // The published text remains available if the optional vector search
+    // stalls. Leave time for synthesis even when a queued turn starts late.
+    knowledgeMs(){
+      return Math.min(650,Math.max(0,remaining()-Math.max(2100,observedMs)));
+    },
     // Only speculative work competes with delivery. A required correction,
     // original evidence read or requested reasoning must still finish.
     fits,
@@ -170,4 +175,22 @@ export async function watchInferenceProgress<T>(
   // The first transport has stopped. Never race two paid completions.
   parent.throwIfAborted();
   return read(parent,()=>{},true);
+}
+
+// A silent first token can indicate provider-wide congestion. When even a
+// short generation takes several seconds, keep waiting on the original
+// connection instead of discarding it for another call to the same queue.
+// This gate only controls speculative restarts, never a required generation.
+export function silentRetryGate(now=()=>performance.now()){
+  let next=0;
+  return {
+    slow(ms:number){
+      if(ms>=3000)next=now()+30000;
+    },
+    tryRestart(){
+      if(now()<next)return false;
+      next=now()+3000;
+      return true;
+    }
+  };
 }

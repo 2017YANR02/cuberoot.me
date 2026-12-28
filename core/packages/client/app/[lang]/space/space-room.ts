@@ -43,6 +43,15 @@ export class SpaceRoom {
   readonly root = new THREE.Group();
   readonly palette;
   readonly ready: Promise<void>;
+  private resume?: () => void;
+  private waiting = false;
+  get deferred() { return !!this.resume; }
+  get pendingVisit() { return this.waiting; }
+
+  enter() {
+    this.resume?.();
+    this.resume = undefined;
+  }
   floor!: Reflector;
   readonly surfaces: THREE.Mesh[] = [];
   readonly obstacles: WalkObstacle[] = [];
@@ -68,13 +77,23 @@ export class SpaceRoom {
   private dark = new THREE.MeshStandardMaterial({ color: 0x242a2b, roughness: 0.5 });
   private ceramic = new THREE.MeshPhysicalMaterial({ color: 0xf0efdf, roughness: 0.12, clearcoat: 1 });
   private led!: THREE.MeshBasicMaterial;
-  constructor(readonly style: RoomStyle, private helpers: THREE.Object3D[], private invalidate = () => {}, readonly environment: Environment = 'original', source: 'blender' | 'bootstrap' = SPACE_ASSET_SOURCE, private progress?: (progress: SpaceAssetProgress) => void) {
+  constructor(readonly style: RoomStyle, private helpers: THREE.Object3D[], private invalidate = () => {}, readonly environment: Environment = 'original', source: 'blender' | 'bootstrap' = SPACE_ASSET_SOURCE, private progress?: (progress: SpaceAssetProgress) => void, deferResidence = false) {
     this.palette = style === 'minimal' && source === 'bootstrap' ? ATRIUM_PALETTE : style in PALETTES ? PALETTES[style as keyof typeof PALETTES] : EXTRA[style as keyof typeof EXTRA];
     const p = this.palette;
     if (!('LTC_FLOAT_1' in THREE.UniformsLib)) RectAreaLightUniformsLib.init();
     if (source === 'blender') {
       this.carsLoaded = true;
-      this.ready = this.loadBlender().catch(error => { this.dispose(); throw error; });
+      // A city link can be kilometres from the editable residence. Reserve
+      // its four light slots now so a later visit keeps all city shaders hot.
+      this.waiting = deferResidence && environment === 'shanghai';
+      if (this.waiting) {
+        for (const light of this.lightSlots) light.intensity = 0;
+        this.root.add(...this.lightSlots);
+      }
+      const start = this.waiting ? new Promise<void>(resolve => { this.resume = resolve; }) : Promise.resolve();
+      this.ready = start.then(() => {
+        if (!this.disposed) return this.loadBlender();
+      }).then(() => { this.waiting = false; }).catch(error => { this.dispose(); throw error; });
       return;
     }
     this.ready = Promise.resolve();
@@ -178,7 +197,7 @@ export class SpaceRoom {
       area.color.fromArray(light.color); area.intensity = light.intensity; area.width = light.width; area.height = light.height;
       this.lights.push(area);
     }
-    this.root.add(...this.lightSlots);
+    if (!this.waiting) this.root.add(...this.lightSlots);
     this.root.updateWorldMatrix(true, true);
     this.invalidate();
   }
@@ -1398,6 +1417,11 @@ export class SpaceRoom {
 
   update(camera: THREE.Camera, cutaway: boolean) {
     if (this.disposed) return;
+    if (this.waiting) {
+      // A free flight can approach the house without using the room menu.
+      if (this.deferred && camera.position.lengthSq() < 180 ** 2) this.enter();
+      return;
+    }
     // While touring the opposite end of Shanghai the entire residence
     // falls below the skyline. Skip its furniture and plants, retaining
     // light slots so a flight back never changes the shader light count.
@@ -1444,6 +1468,7 @@ export class SpaceRoom {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.enter();
     this.textures.forEach(t => t.dispose());
     this.root.removeFromParent();
     const geometries = new Set<THREE.BufferGeometry>();

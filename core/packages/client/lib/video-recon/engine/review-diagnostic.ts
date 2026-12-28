@@ -72,6 +72,9 @@ export function failureReason(result?: MoveSearchResult, error = '') {
   if (result?.status === 'state_limit' || result?.status === 'solved' || result?.status === 'already_solved') return result.status;
   if (result?.inference_failure === 'no_solved_end' ||
     result?.bidirectional_fallback === 'No corroborated flat solved end frame') return 'no_solved_end';
+  // The retained report describes the dense pass. The final retry may
+  // have stopped on budget before the candidate could be checked.
+  if (result?.search_attempts?.at(-1)?.status === 'state_limit') return 'state_limit';
   const details = result?.opening_diagnostic;
   if (details?.verifications_failed) return 'verification_failed';
   if (details && result?.inference_failure === 'no_supported_opening') {
@@ -101,6 +104,7 @@ export function reviewDiagnostic(view: Review, elapsed?: ReviewTiming) {
     startSeconds: view.solveStart, endSeconds: view.solveEnd,
     received: result?.frames_received, prepared: result?.frames_prepared,
     evaluatedStates: result?.stats.evaluated_states,
-    opening: result?.opening_diagnostic, timings: result?.timings, pipeline: result?.pipelineVersion,
+    attempts: result?.search_attempts, opening: result?.opening_diagnostic, initialOpening: result?.initial_opening,
+    timings: result?.timings, pipeline: result?.pipelineVersion,
   };
 }

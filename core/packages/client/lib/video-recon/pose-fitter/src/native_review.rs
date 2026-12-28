@@ -1,4 +1,5 @@
 //! One file review per invocation. No process-wide engine, browser host or serialized fit banks.
+mod replay;
 use crate::{move_search, pipeline, Geometry};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
@@ -215,13 +216,14 @@ fn fit_run(review: &Review, frames: impl Iterator<Item=SeededFrame>, boundaries:
     }).collect())
 }
 
-fn search_frames(config: move_search::Config, frames: impl Iterator<Item=move_search::Frame>, active: impl Fn() -> bool) -> Result<Value,String> {
+fn search_frames(session: &Session, frames: impl Iterator<Item=move_search::Frame>, active: impl Fn() -> bool) -> Result<Value,String> {
     let memory = MemoryBudget::new();
     #[cfg(feature = "review-profile")]
     let setup = Instant::now();
     #[cfg(feature = "review-profile")]
     move_search::profile::reset();
-    let mut search = move_search::Engine::new(config)?;
+    let mut search = move_search::Engine::new(session.config.clone())?;
+    session.record(|log| log.start_search());
     // A budget stop must not serialize the pose bank or take a new search snapshot.
     let stopped = |prepared: usize, verifying: bool| json!({
         "error": "review_memory_budget",
@@ -239,6 +241,7 @@ fn search_frames(config: move_search::Config, frames: impl Iterator<Item=move_se
         poses.push(json!({"sourceFrame":fit.frame,"pose":fit.bank.first().map(|f|json!({"rvec":&f.params[..3],"tvec":&f.params[3..6]})),"bank":bank,
                           "pose_flag_reason":if fit.flagged == Some(true) {Some("flagged")} else {None}}));
         fit.sequence = sequence;
+        session.record(|log| log.frame(&fit));
         search.push(fit)?;
     }
     if memory.check().is_err() { return Ok(stopped(poses.len(), false)); }
@@ -252,7 +255,9 @@ fn search_frames(config: move_search::Config, frames: impl Iterator<Item=move_se
         if memory.check().is_err() {
             return Ok(stopped(poses.len(), search.verifying_inferred_moves()));
         }
-        if started.elapsed() >= Duration::from_secs(30) { return Err("review_search_limit".into()); }
+        if started.elapsed() >= Duration::from_secs(30) {
+            return Ok(json!({"error":"review_search_limit", "search":search.interrupted_review()}));
+        }
         if !active() { return Err("Cancelled".into()); }
         search.advance(128);
         #[cfg(feature = "review-profile")]
@@ -282,6 +287,8 @@ pub(crate) fn log_timing(message: String) {
 }
 
 pub struct Session {
+    original_config: String,
+    replay: Mutex<Option<replay::Replay>>,
     #[cfg(target_os = "android")]
     queue_ns: std::sync::atomic::AtomicU64,
     preview: Arc<Mutex<Preview>>,
@@ -295,6 +302,7 @@ pub struct Session {
 #[no_mangle]
 pub unsafe extern "C" fn review_begin(config: *const c_char) -> *mut Session {
     let Ok(review): Result<Review,_> = serde_json::from_slice(CStr::from_ptr(config).to_bytes()) else { return std::ptr::null_mut() };
+    let original_config = CStr::from_ptr(config).to_string_lossy().into_owned();
     let (frames, receiver) = sync_channel(3);
     let active = Arc::new(AtomicBool::new(true));
     let running = active.clone();
@@ -325,6 +333,7 @@ pub unsafe extern "C" fn review_begin(config: *const c_char) -> *mut Session {
         fit_frames(review, ordered, &output, || running.load(Ordering::Relaxed))
     }));
     Box::into_raw(Box::new(Session {
+        original_config, replay: Mutex::new(None),
         #[cfg(target_os = "android")]
         queue_ns: 0.into(),
         config, preview, capture_inputs, frames:Mutex::new(Some(frames)), active, worker:Mutex::new(Some(worker))}))
@@ -334,6 +343,7 @@ pub unsafe extern "C" fn review_frame(session: &Session, frame: *const c_char) -
     if !session.active.load(Ordering::Relaxed) { return false; }
     let input = CStr::from_ptr(frame);
     let Ok(frame): Result<pipeline::Frame, _> = serde_json::from_slice(input.to_bytes()) else { return false; };
+    session.record(|log| log.observation(input.to_bytes()));
     if let Some(capture) = &session.capture_inputs {
         let mut capture = capture.lock().unwrap();
         let bytes = input.to_bytes_with_nul().len();
@@ -414,8 +424,10 @@ pub extern "C" fn review_capture_observation(capture: &Capture, tick: usize) -> 
         .find_map(|t| capture.inputs.rows.get(t)).map_or(std::ptr::null(), |s| s.as_ptr())
 }
 
-fn response(result: Result<Value,String>) -> *mut c_char {
-    CString::new(result.unwrap_or_else(|error| json!({"error":error})).to_string()).unwrap().into_raw()
+fn response(session: &Session, result: Result<Value,String>) -> *mut c_char {
+    let result = result.unwrap_or_else(|error| json!({"error":error}));
+    session.record(|log| log.result(&result));
+    CString::new(result.to_string()).unwrap().into_raw()
 }
 
 #[no_mangle]
@@ -425,7 +437,7 @@ pub extern "C" fn review_finish(session: &Session) -> *mut c_char {
     let rows = drain(session);
     #[cfg(feature = "review-profile")]
     eprintln!("Review search drain {:.3} s", start.elapsed().as_secs_f64());
-    response(rows.and_then(|rows| search_frames(session.config.clone(), rows.into_iter(),
+    response(session, rows.and_then(|rows| search_frames(session, rows.into_iter(),
         || session.active.load(Ordering::Relaxed))))
 }
 
@@ -452,9 +464,17 @@ pub unsafe extern "C" fn review_capture_search(session: &Session, capture: &Capt
             let location = if index == 0 { "first" } else if index + 1 == ticks.len() { "last" } else { "interior" };
             return Ok(json!({"error":"Missing captured pose", "missing_tick":ticks[index], "location":location}));
         }
-        search_frames(session.config.clone(), ticks.iter().map(|t| rows[t].clone()), || session.active.load(Ordering::Relaxed))
+        session.record(|log| {
+            for &tick in ticks {
+                if let Some(input) = capture.inputs.rows.get(&(tick as usize)) {
+                    log.observation(input.to_bytes())?;
+                }
+            }
+            Ok(())
+        });
+        search_frames(session, ticks.iter().map(|t| rows[t].clone()), || session.active.load(Ordering::Relaxed))
     })();
-    response(result)
+    response(session, result)
 }
 
 #[no_mangle]

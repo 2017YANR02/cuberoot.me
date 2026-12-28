@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import { bundJunctions, junctionSpeed, sampleJunction, type Junction } from './space-shanghai-traffic-junctions';
 import { CityGeometry, type MaterialFactory } from './space-shanghai-geometry';
 import { shanghaiRoadElevations, type ShanghaiRoad } from './space-shanghai-bridges';
 import { shanghaiRoadWidth } from './space-shanghai-streets';
+import { zhapuBridgeTrack } from './space-shanghai-bund-zhapu-bridge-grade';
+import { postBridgeTrack } from './space-shanghai-bund-post-bridge-grade';
 
 type Track = { road: number; points: THREE.Vector3[]; distances: number[]; length: number; offset: number; next: number[] };
 const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
@@ -12,14 +15,18 @@ export function shanghaiTrafficTracks(roads: ShanghaiRoad[]): Track[] {
   const elevations = shanghaiRoadElevations(roads), tracks: Track[] = [];
   roads.forEach((road, ri) => {
     if (!DRIVABLE.has(road.kind ?? '') || road.width < 5 || (road.layer ?? 0) < 0) return;
-    const vertices = road.points.map(([x, z], i) => new THREE.Vector3(x, elevations[ri][i], z))
+    const vertices = postBridgeTrack(road) ?? zhapuBridgeTrack(road) ?? road.points.map(([x, z], i) => new THREE.Vector3(x, elevations[ri][i], z))
       .filter((p, i, a) => !i || p.distanceToSquared(a[i - 1]) > .0001);
     if (vertices.length < 2) return;
     for (const direction of road.oneway ? [road.oneway] : [1, -1]) {
       const points = direction === 1 ? vertices : [...vertices].reverse(), distances = [0];
       for (let i = 1; i < points.length; i++) distances.push(distances[i - 1] + points[i].distanceTo(points[i - 1]));
       if (distances.at(-1)! < 8) continue;
-      tracks.push({ road: ri, points, distances, length: distances.at(-1)!, offset: road.oneway ? 0 : Math.min(shanghaiRoadWidth(road) / 4, 3.3), next: [] });
+      // Lüshun Road now has a reversible middle lane. The mapped 6 m
+      // residential width predates the new kerbs outside Magnolia Plaza.
+      const lushun = road.id === 1068447145 || road.id === 71521593;
+      const offset = road.oneway ? 0 : lushun ? 2.95 : Math.min(shanghaiRoadWidth(road) / 4, 3.3);
+      tracks.push({ road: ri, points, distances, length: distances.at(-1)!, offset, next: [] });
     }
   });
   const key = (p: THREE.Vector3) => `${p.x},${p.y.toFixed(2)},${p.z}`, starts = new Map<string, number[]>();
@@ -35,21 +42,35 @@ export function shanghaiTrafficTracks(roads: ShanghaiRoad[]): Track[] {
 // Piecewise-linear positions stay on the actual OSM alignment; smoothing the
 // road itself with Catmull-Rom would cut across adjacent blocks.
 export function sampleShanghaiTraffic(track: Track, distance: number, position: THREE.Vector3, direction: THREE.Vector3) {
+  sampleSegment(track, distance, position, direction, 0);
+}
+
+// A moving car can reuse its segment direction until the next road vertex.
+// Reset the cursor on every change of track, including dead-end respawns.
+function sampleSegment(track: Track, distance: number, position: THREE.Vector3, direction: THREE.Vector3, previous: number) {
   const d = THREE.MathUtils.clamp(distance, 0, track.length);
   let lo = 1, hi = track.distances.length - 1;
+  if (previous && d <= track.distances[previous]) lo = hi = previous;
   while (lo < hi) { const mid = (lo + hi) >>> 1; if (track.distances[mid] < d) lo = mid + 1; else hi = mid; }
   const a = track.points[lo - 1], b = track.points[lo], segment = track.distances[lo] - track.distances[lo - 1];
   position.lerpVectors(a, b, (d - track.distances[lo - 1]) / segment);
-  direction.subVectors(b, a).normalize();
+  if (lo !== previous) direction.subVectors(b, a).normalize();
   position.x -= direction.z * track.offset; position.z += direction.x * track.offset;
+  return lo;
 }
 
-type Car = { track: number; distance: number; speed: number; seed: number; fadeIn: boolean };
+const TRAFFIC_RANGE = 2480;
+type Car = {
+  track: number; distance: number; speed: number; seed: number; fadeIn: boolean;
+  entry?: Junction; exit?: Junction; roll: number;
+  position: THREE.Vector3; direction: THREE.Vector3; segment: number; turn: boolean; visibility: number;
+};
 
 export class ShanghaiTraffic {
   readonly root = new THREE.Group();
   readonly tracks: Track[];
   private cars: Car[] = [];
+  private readonly junction: ReturnType<typeof bundJunctions>;
   private meshes: THREE.InstancedMesh[] = [];
   private matrices: THREE.InstancedBufferAttribute;
   private visibility: THREE.InstancedBufferAttribute;
@@ -60,19 +81,29 @@ export class ShanghaiTraffic {
   private paints?: THREE.InstancedBufferAttribute;
   private readonly palette=[0xe0ddd2,0x1e2934,0x829398,0xb9c4cd,0x342f35,0x527b83,0x754039].map(hex=>new THREE.Color(hex));
   private lastTime: number | null = null;
+  private slots: Car[] = [];
+  private front: Car[] = [];
+  private outside: Car[] = [];
+  private view = new THREE.Frustum();
+  private clip = new THREE.Matrix4();
+  private scratch = new THREE.Matrix4();
+  private envelope = new THREE.Sphere();
+  private camera?: THREE.Camera;
   private transform = new THREE.Object3D();
-  private direction = new THREE.Vector3();
 
   constructor(roads: ShanghaiRoad[], material: MaterialFactory, narrow: boolean, authored?: THREE.Object3D) {
     this.root.name = 'Shanghai road traffic';
     this.tracks = shanghaiTrafficTracks(roads);
+    this.junction = bundJunctions(roads, this.tracks, sampleShanghaiTraffic);
     // Deterministic spread, with the dense central waterfront loaded first.
     const order = this.tracks.map((t, i) => ({ i, priority: Math.min(...t.points.map(p => Math.hypot(p.x + 650, (p.z - 1900) * .7))) })).sort((a, b) => a.priority - b.priority);
     for (const { i } of order) {
       const track = this.tracks[i], count = Math.floor(track.length / 48);
       for (let j = 0; j < count && this.cars.length < (narrow ? 420 : 1200); j++) {
         const seed = (i * 37 + j * 19) % 997;
-        this.cars.push({ track: i, distance: (j + .25 + seed % 17 / 34) * track.length / count, speed: 6 + seed % 5, seed, fadeIn: false });
+        this.cars.push({ track: i, distance: (j + .25 + seed % 17 / 34) * track.length / count, speed: 6 + seed % 5, seed, fadeIn: false,
+          entry: undefined, exit: this.junction(track, seed), roll: 0, position: new THREE.Vector3(),
+          direction: new THREE.Vector3(), segment: 0, turn: false, visibility: 1 });
       }
     }
     this.matrices = new THREE.InstancedBufferAttribute(new Float32Array(this.cars.length * 16), 16).setUsage(THREE.DynamicDrawUsage);
@@ -174,44 +205,133 @@ export class ShanghaiTraffic {
     geometry.setAttribute('trafficVisibility',this.visibility);
     const mesh=new THREE.InstancedMesh(geometry,material,this.cars.length); mesh.instanceMatrix=this.matrices;
     mesh.receiveShadow=true; mesh.castShadow=false;
+    // Include the full road-light footprint in the same conservative bound.
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+    const sphere = geometry.boundingSphere!;
+    this.envelope.radius = Math.max(this.envelope.radius, sphere.center.length() + sphere.radius + .01);
+    // Other views (water, mirrors, probes) still need the whole nearby fleet.
+    // Limit only this draw. Three has already uploaded the shared attributes.
+    mesh.onBeforeRender = (_renderer, _scene, camera) => {
+      const primary = camera === this.camera && this.clip.equals(this.projection(camera, mesh.matrixWorld));
+      mesh.count = primary ? this.front.length : this.slots.length;
+    };
+    mesh.onAfterRender = () => { mesh.count = this.slots.length; };
     this.meshes.push(mesh); this.root.add(mesh);
   }
 
   setWeather(night:number, wet:number) { this.night.value=night; this.wet.value=wet; }
 
-  update(elapsed:number, viewer?:THREE.Vector3, eye?:THREE.Vector3) {
-    // A paused scene can still redraw for camera/light changes. Retain the
-    // existing instance buffers instead of resampling and uploading every car.
-    if (elapsed === this.lastTime && (viewer ? this.lastViewer?.equals(viewer) : !this.lastViewer)
-        && (eye ? this.lastEye && this.lastEye.distanceToSquared(eye)<16 : !this.lastEye)) return;
-    this.lastEye = eye ? (this.lastEye ?? new THREE.Vector3()).copy(eye) : undefined;
-    let count=0;
-    this.lastViewer = viewer ? (this.lastViewer ?? new THREE.Vector3()).copy(viewer) : undefined;
-    const dt=this.lastTime === null ? 0 : Math.min(.1,Math.max(0,elapsed-this.lastTime)); this.lastTime=elapsed;
-    for(let i=0;i<this.cars.length;i++) {
-      const car=this.cars[i]; let track=this.tracks[car.track]; car.distance+=dt*car.speed;
-      if(car.distance>=track.length) {
-        car.distance-=track.length;
-        car.fadeIn=!track.next.length;
-        if(track.next.length) car.track=track.next[car.seed%track.next.length];
-        track=this.tracks[car.track];
-      }
-      sampleShanghaiTraffic(track,car.distance,this.transform.position,this.direction);
-      // Continue every trajectory, but compact the seven draw buffers in
-      // lockstep. Keep colours attached to cars when their indices change.
-      const d=eye ? eye.distanceToSquared(this.transform.position) : 0;
-      if(d>=2480**2)continue;
-      const fade=1-THREE.MathUtils.smoothstep(d,1710**2,2480**2);
-      const slot=count++,rgb=this.palette[car.seed%this.palette.length];
-      this.paints?.setXYZ(slot,rgb.r,rgb.g,rgb.b);
-      this.transform.rotation.set(-Math.asin(this.direction.y),Math.atan2(this.direction.x,this.direction.z),0,'YXZ');
-      this.transform.updateMatrix(); this.matrices.set(this.transform.matrix.elements,slot*16);
-      // Keep a clear forward view on the street, even when traffic is frozen.
-      const visibility = viewer ? THREE.MathUtils.smoothstep(viewer.distanceTo(this.transform.position),4.6,10.9) : 1;
-      this.visibility.setX(slot,Math.min(fade,visibility,car.fadeIn?car.distance/8:1,track.next.length?1:(track.length-car.distance)/8));
+  private projection(camera: THREE.Camera, world: THREE.Matrix4) {
+    return this.scratch.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(world);
+  }
+
+  update(elapsed: number, viewer?: THREE.Vector3, eye?: THREE.Vector3, camera?: THREE.Camera) {
+    if (camera) {
+      camera.updateWorldMatrix(true, false);
+      this.root.updateWorldMatrix(true, false);
+      this.projection(camera, this.root.matrixWorld);
     }
-    for(const mesh of this.meshes)mesh.count=count;
-    if(this.paints)this.paints.needsUpdate=true;
-    this.matrices.needsUpdate=true; this.visibility.needsUpdate=true;
+    const frozen = elapsed === this.lastTime;
+    if (frozen && camera === this.camera && (!camera || this.clip.equals(this.scratch))
+        && (viewer ? this.lastViewer?.equals(viewer) : !this.lastViewer)
+        && (eye ? this.lastEye?.equals(eye) : !this.lastEye)) return;
+    this.camera = camera;
+    if (camera) this.view.setFromProjectionMatrix(this.clip.copy(this.scratch));
+    this.lastEye = eye ? (this.lastEye ?? new THREE.Vector3()).copy(eye) : undefined;
+    this.lastViewer = viewer ? (this.lastViewer ?? new THREE.Vector3()).copy(viewer) : undefined;
+    const dt = this.lastTime === null ? 0 : THREE.MathUtils.clamp(elapsed - this.lastTime, 0, .1);
+    this.lastTime = elapsed;
+    let front = 0, outside = 0;
+    for (const car of this.cars) {
+      let track = this.tracks[car.track];
+      car.distance += dt * (car.entry || car.exit
+        ? junctionSpeed(car.speed, car.distance, track.length - car.distance, car.entry, car.exit) : car.speed);
+      if (car.distance >= track.length) {
+        car.distance -= track.length;
+        car.fadeIn = !track.next.length;
+        if (track.next.length) car.track = track.next[car.seed % track.next.length];
+        track = this.tracks[car.track];
+        car.entry = car.exit;
+        car.exit = this.junction(track, car.seed);
+        car.segment = 0;
+      }
+      // Include the short reach into the next lane when testing the range.
+      // Advance distant cars, then resample on their return.
+      if (eye && eye.distanceToSquared(track.points[0]) >= (TRAFFIC_RANGE + track.length + track.offset + (car.exit?.after ?? 0)) ** 2) {
+        car.segment = 0;
+        continue;
+      }
+      const previous = car.segment;
+      if (!frozen || !previous) {
+        // Both halves use the same arc and signed distance at the junction.
+        const entering = car.entry && car.distance < car.entry.after;
+        const turn = entering ? car.entry : car.exit && track.length - car.distance < car.exit.before ? car.exit : undefined;
+        if (turn) {
+          car.roll = sampleJunction(turn, entering ? car.distance : car.distance - track.length, car.position, car.direction);
+          car.segment = -1; // Curved pose, no reusable straight segment.
+        } else {
+          car.roll = 0;
+          car.segment = sampleSegment(track, car.distance, car.position, car.direction, Math.max(0, previous));
+        }
+      }
+      car.turn = car.segment !== previous || (!frozen && car.segment === -1);
+      const d = eye ? eye.distanceToSquared(car.position) : 0;
+      if (d >= TRAFFIC_RANGE ** 2) continue;
+      const fade = 1 - THREE.MathUtils.smoothstep(d, 1710 ** 2, TRAFFIC_RANGE ** 2);
+      // Keep the bicycle and car clear even while traffic is frozen.
+      const visibility = viewer ? THREE.MathUtils.smoothstep(viewer.distanceTo(car.position), 4.6, 10.9) : 1;
+      car.visibility = Math.fround(Math.min(fade, visibility, car.fadeIn ? car.distance / 8 : 1,
+        track.next.length ? 1 : (track.length - car.distance) / 8));
+      // Pack the main view first, retaining the rest for secondary cameras.
+      this.envelope.center.copy(car.position);
+      if (!camera || this.view.intersectsSphere(this.envelope)) this.front[front++] = car;
+      else this.outside[outside++] = car;
+    }
+    this.front.length = front;
+    const count = front + outside;
+    let reordered = false, faded = false;
+    for (let slot = 0; slot < count; slot++) {
+      const car = slot < front ? this.front[slot] : this.outside[slot - front];
+      const changed = this.slots[slot] !== car;
+      if (changed) {
+        this.slots[slot] = car;
+        const rgb = this.palette[car.seed % this.palette.length];
+        this.paints?.setXYZ(slot, rgb.r, rgb.g, rgb.b);
+        reordered = true;
+      }
+      if (changed || car.turn) {
+        this.transform.position.copy(car.position);
+        this.transform.rotation.set(-Math.asin(car.direction.y), Math.atan2(car.direction.x, car.direction.z), car.roll, 'YXZ');
+        this.transform.updateMatrix();
+        this.transform.matrix.toArray(this.matrices.array, slot * 16);
+      } else if (!frozen) car.position.toArray(this.matrices.array, slot * 16 + 12);
+      if (this.visibility.getX(slot) !== car.visibility) {
+        this.visibility.setX(slot, car.visibility);
+        faded = true;
+      }
+    }
+    this.slots.length = count;
+    for (const mesh of this.meshes) mesh.count = count;
+    if (!count) return;
+    if (reordered && this.paints) this.upload(this.paints, count);
+    if (!frozen || reordered) this.upload(this.matrices, count);
+    if (faded) this.upload(this.visibility, count);
+  }
+
+  // Include traffic behind the listener. Slots are the live, range-culled
+  // instances, so a car hidden to avoid crossing the rider is silent too.
+  nearestCar(eye: THREE.Vector3) {
+    let nearest: Car | undefined, best = 55 ** 2;
+    for (const car of this.slots) {
+      const d = car.position.distanceToSquared(eye);
+      if (d < best && car.visibility > .1) { best = d; nearest = car; }
+    }
+    return nearest;
+  }
+
+  private upload(attribute: THREE.InstancedBufferAttribute, count: number) {
+    attribute.clearUpdateRanges();
+    if (count < attribute.count) attribute.addUpdateRange(0, count * attribute.itemSize);
+    attribute.needsUpdate = true;
   }
 }

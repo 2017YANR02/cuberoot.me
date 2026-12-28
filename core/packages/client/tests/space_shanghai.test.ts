@@ -1,3 +1,6 @@
+import { postBridgeTrack } from '@/app/[lang]/space/space-shanghai-bund-post-bridge-grade';
+import { zhapuBridgeTrack } from '@/app/[lang]/space/space-shanghai-bund-zhapu-bridge-grade';
+import { HuangpuSailing } from '@/app/[lang]/space/space-shanghai-sailing';
 import { BundDrone } from '@/app/[lang]/space/space-bund-drone';
 import { BundJourney, BundPromenade, bundRoads } from '@/app/[lang]/space/space-bund-journey';
 import { shanghaiDistantGlass } from '@/app/[lang]/space/space-shanghai-distant-glass';
@@ -534,10 +537,12 @@ describe('Shanghai geographic asset and river cruise', () => {
     const position = new THREE.Vector3(), direction = new THREE.Vector3();
     for(const track of tracks) {
       const road=data.roads[track.road];
-      expect(road.oneway===1 ? track.points[0].x===road.points[0][0] : true).toBe(true);
+      const deck = postBridgeTrack(road) ?? zhapuBridgeTrack(road);
+      if (road.oneway === 1) expect(track.points[0].x).toBe(deck?.[0].x ?? road.points[0][0]);
+      if (deck) expect(track.points).toEqual(deck[0].equals(track.points[0]) ? deck : [...deck].reverse());
       for(let i=0;i<track.points.length;i++) {
         const p=track.points[i], ri=road.points.findIndex(([x,z])=>x===p.x&&z===p.z);
-        expect(p.y).toBe(heights[track.road][ri]);
+        if (!deck) expect(p.y).toBe(heights[track.road][ri]);
         sampleShanghaiTraffic(track,track.distances[i],position,direction);
         expect(position.toArray().every(Number.isFinite)).toBe(true);
         expect(position.y).toBeCloseTo(p.y,6);
@@ -582,7 +587,7 @@ describe('Shanghai geographic asset and river cruise', () => {
     const boats = new THREE.InstancedMesh(new THREE.BoxGeometry(2, 1, 4), new THREE.MeshBasicMaterial(), 3);
     const route = new THREE.LineCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1000, 0, 0));
     const lighting = { update: vi.fn(() => false), transitioning: false };
-    Object.assign(city, { boats, boatDetails: [], elapsed: 0, lastTime: 0, route, night: { value: 0 }, facadeLighting: lighting });
+    Object.assign(city, { sailing: new HuangpuSailing(), boats, boatDetails: [], elapsed: 0, lastTime: 0, route, night: { value: 0 }, facadeLighting: lighting });
     const camera = new THREE.PerspectiveCamera(), target = new THREE.Vector3();
     const bounds = vi.spyOn(boats, 'computeBoundingSphere');
     try {
@@ -978,16 +983,20 @@ describe('Shanghai geographic asset and river cruise', () => {
     const hsbc = architecture.getObjectByName('HSBC Building Bund')!;
     expect(new THREE.Box3().setFromObject(hsbc).max.y).toBeCloseTo(46.3, 4);
     // Raycast the assembled buildings, including cornices and door furniture.
+    // Bund 12 keeps only the fanlight above the walkable central doorway.
+    const entrance = new THREE.Raycaster(hsbc.localToWorld(new THREE.Vector3(-.45, 1.3, -10)),
+      new THREE.Vector3(0, 0, 1).transformDirection(hsbc.matrixWorld), 0, 12);
+    expect(entrance.intersectObject(hsbc, true)).toHaveLength(0);
     // Window panes sit behind the masonry; a plinth must not seal an arched door.
     for (const [building, probes] of [
-      [hsbc, [[-28.5, 14.2, .6], [-30, 14.2, -.06], [-.45, 1.3, .6], [1.65, 5.35, -.06]]],
+      [hsbc, [[-28.5, 14.2, .6], [-30, 14.2, -.06], [-.45, 4.3, .6], [1.65, 5.35, -.06]]],
       [customs, [[-.55, 17.6, .6], [-10, 17.6, -.06], [-.45, 1.2, .6], [1.65, 5.45, -.06]]],
     ] as const) for (const [x, y, depth] of probes) {
       const origin = building.localToWorld(new THREE.Vector3(x, y, -10));
       const direction = new THREE.Vector3(0, 0, 1).transformDirection(building.matrixWorld);
       const hit = new THREE.Raycaster(origin, direction).intersectObject(building, true)[0];
       expect(hit, `${building.name} opening at ${x},${y}`).toBeDefined();
-      expect(building.worldToLocal(hit.point).z).toBeCloseTo(depth, 4);
+      expect(building.worldToLocal(hit.point).z, building.name + x + "," + y).toBeCloseTo(depth, 4);
     }
     const garden = architecture.getObjectByName('Tomson Riviera podium and garden')!;
     const peacePlan = data.polygons.find(p => p.id === 'relation/2376366')!;
@@ -1048,7 +1057,7 @@ describe('Shanghai geographic asset and river cruise', () => {
     expect(estate.children.length).toBeGreaterThan(15);
     expect(estateFaces).toBeGreaterThan(50000);
     expect(meshes-estate.children.length).toBe(100);
-    expect(triangles-estateFaces).toBe(690448);
+    expect(triangles-estateFaces).toBe(690514);
     for (const m of materials) m.dispose();
   });
 
@@ -1148,7 +1157,8 @@ describe('Shanghai geographic asset and river cruise', () => {
   it('pauses without advancing, clamps long frames, and stops exactly at the end', () => {
     // Exercise the runtime camera update without fetch, DOM or GPU allocation.
     const city = Object.create(ShanghaiScene.prototype) as ShanghaiScene;
-    Object.assign(city, { lastTime: 1000, elapsed: 0, distance: 0, cruising: false, changed: () => {} });
+    Object.assign(city, { sailing: new HuangpuSailing(), cruiseView: 'air', boatDetails: [],
+      boats: new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1), lastTime: 1000, elapsed: 0, distance: 0, cruising: false, changed: () => {} });
     city.route = new THREE.CurvePath(); city.route.add(new THREE.LineCurve3(new THREE.Vector3(), new THREE.Vector3(0, 0, 100)));
     const camera = new THREE.PerspectiveCamera(), target = new THREE.Vector3();
     city.update(2000, false, camera, target); expect(city.distance).toBe(0);

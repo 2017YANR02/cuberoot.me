@@ -1,0 +1,622 @@
+{
+  "peninsulaBund": {
+    "The Peninsula Shanghai Majestic Suite windows": [0, 0, 30, "664632ab99c6d545684e783c2805eba349dcc77445a1ad82562975001b884e7e"],
+    "The Peninsula Shanghai burnished bronze": [11438, 186, 0, "f65c8c0d90d25a13ecc3f446efc6401dd5f249602b45b11531c57fc48bb59d8b"],
+    "The Peninsula Shanghai drawn curtains": [646, 4, 0, "4b4fd1cb39b1c150914d57a957150d051565ec789e7ed1082276dc3f98ad11de"],
+    "The Peninsula Shanghai fluted cornices": [5236, 6, 0, "8eaa53f0dc3f43f1a9da854e15e4f2a637a91919c6834f7ab896c3c53bc42281"],
+    "The Peninsula Shanghai garden windows": [0, 0, 6, "8395fa8ad8c3ecb514052e96ba1410c752d8cc5b294d204f02a103da1165dcfd"],
+    "The Peninsula Shanghai green serge": [1168, 60, 0, "4776ebe3564e16a93ad1ebd6d8b25b876b7ad063721fd45f06e15b0fbc711ed4"],
+    "The Peninsula Shanghai lamplit windows": [126, 4, 0, "8011a170bba7e7eb47550da7dcf78d97c6de28e8def6f6c08863e58e606b2384"],
+    "The Peninsula Shanghai patinated mullions": [26302, 157, 21, "2c5530a95e50f98ea391d8f913f089aa389257fd80c5681e4dfac385cb2cc40b"],
+    "The Peninsula Shanghai pearl blinds": [492, 8, 0, "b30e42f0a3adddd0e988161a01df15bc361446bcdef90ca6b1aad9e077b5e528"],
+    "The Peninsula Shanghai polished plinth": [4454, 50, 2, "0895b823e2ffc6583f3ec5203c55a2a1959df6567b09363b0ebce6565e913b77"],
+    "The Peninsula Shanghai recessed granite": [5092, 8, 0, "2d8c08bcce6607a2947d9b1d33879f6143638043ac9ed89b6364ca9020ae0973"],
+    "The Peninsula Shanghai river glass": [768, 10, 0, "b65f6a5dbae67fbaee23cf741970dbf1a1251af5812c84b8edad5bb00320393a"],
+    "The Peninsula Shanghai rose granite cladding": [3604, 8, 14, "b5e0564856b0735497466ec375cb8f9804b5098f04dd2d3db8637e933e8b1104"],
+    "The Peninsula Shanghai shopfronts": [262, 8, 0, "cc9cce9d85e42890f61fa4377c92d1d0f8df1ed728425393cc670b65015e7eda"]
+  },
+  "kempinski": {
+    "Grand Kempinski frame 564641": [264, 40, 0, "2e0a2122765ae05d967133a9ecbc585e78ed342ec7d7270d7789e37017b3747e"],
+    "Grand Kempinski frame 9b8372": [1952, 40, 0, "1f6983426115da31b69d280bcc5dc192efdc242c463f12622472ae963f417f69"],
+    "Grand Kempinski frame b49986": [896, 200, 0, "3b17662e723f66a8efb31c22ff49e8f46b2f77e3ecf564e7c42917103a2da5b4"],
+    "Grand Kempinski khIndigo": [360, 4, 0, "f673a51c370e36cb85f0d236165e5f4035375ba7805784357eaa98e826b0b1d9"],
+    "Grand Kempinski khLobby": [22, 20, 0, "34ab09542540d76a10b6c9fdcca7fb7f07ef867b3bdaf814e4ba5eae3061be73"],
+    "Grand Kempinski khPale": [364, 2, 0, "cfe7b5c42e644ec15036e77faaf1a514f475e3ce287d09e7c594623afa23f3a5"]
+  },
+  "ifcSouth": {
+    "Shanghai IFC South hotel glass": [216, 6, 14, "9176e52455d5290cca329d06f09c91b42ed5094b5ccdfe95046ba3aaf70a74be"]
+  },
+  "grandTower": {
+    "Shangri-La Grand Tower silver blue glass": [12, 4, 16, "2f6782ee55f20b6a2eb001921332f05ba7043154602ff067c3b53d293659e2f3"]
+  },
+  "riverWing": {
+    "Shangri-La River Wing bronze reveals": [2088, 2, 8, "e06295d68af144c74dc93b5b3a18b7a50c6fb97df37c4097da70d87a38464f0d"],
+    "Shangri-La River Wing guest rooms": [1184, 2, 0, "48c6651710b31aac511826efd261c876236bc80806f1ffccaaebea436d077b77"]
+  },
+  "hotelPodium": {
+    "Shangri-La ballrooms ballroom windows": [26, 12, 0, "3caf58bce4146cc5acc976e080bb38083d161f0f8dc4c78e18690d9902261292"],
+    "Shangri-La ballrooms bronze metal": [6020, 100, 24, "c25a60760843fb277d980f83c104d02b259977340491014a523b1c78eacec778"],
+    "Shangri-La ballrooms brushed aluminium": [5564, 36, 0, "0c4170ffb0e57e032470e09ac34a0b77b375f2460d72b230e0ff058b4c05b464"],
+    "Shangri-La ballrooms lobby windows": [30, 14, 0, "00051de1515dbc394e92359ccc602753c6cf62cdab40f204aa9b2b1ad9cb93e8"],
+    "Shangri-La ballrooms pink stone": [2428, 18, 178, "9bf50b6d5c32fb00cdc3c6e6754ef65b8bc7535c87d2fd26656fc26b7aaad33a"],
+    "Shangri-La ballrooms pool glazing": [274, 16, 0, "d1032aebe4a18330d0f8464d7bbd3fc317ecba2f012653b28c51b3ccf242a44e"]
+  },
+  "conference": {
+    "Shanghai International Convention Center bronze doors": [108, 12, 24, "6677437b61f84bea004ee72f105168ffa9618e3b13d60f11ccef3f24658b5438"],
+    "Shanghai International Convention Center clear glass": [324, 48, 172, "442a51c4789b1c8d1f8e6cdc9bc303810f7b85dab902820de4f80f515936a728"],
+    "Shanghai International Convention Center fritted panels": [368, 158, 316, "f5982ec2050f8e368db662d7aa186772ed4a60b12cecf32fd5117726199ab13d"],
+    "Shanghai International Convention Center hairline brass": [2348, 204, 240, "36b066d7f9ec58fdfe50b30d5eb36f6059c875c288060709e810942fb66e3547"],
+    "Shanghai International Convention Center pale shell limestone": [15140, 160, 558, "f4397ec48417c7e8f702d75eb85227a387199c7db572f079320a075fee39cb2b"],
+    "Shanghai International Convention Center rotunda glazing": [2500, 180, 322, "0603e7d72b1fcd3988bdbc98a61f722488b9986734be21bc1f5500aadb48d354"],
+    "Shanghai International Convention Center shop wall": [12, 8, 20, "3c623e36b6af37c24f4af91ef7ffd95553ad05837d4a2c0fb72ffc7aa9847df7"],
+    "Shanghai International Convention Center stainless sections": [3652, 10, 10, "43597fd31ba35995cb1e8d501a9e1ee7de7792ec8f209eda53df73b15b0c8136"]
+  },
+  "swfc": {
+    "Shanghai World Financial Center Unitized blue curtain": [2818, 10, 20, "a41310801e393a39ebc5aa08d35f80ac90358a9dcb04c60d1b453cabf9d24ef8"]
+  },
+  "jinmao": {
+    "Jin Mao Tower Guest floors": [1160, 2, 0, "570f183d866675ea051ac32b61e9c2932ce25b65f8f70ff7cf1ec68b3fc47c16"]
+  },
+  "jinmaoGallery": {
+    "Grand Hyatt atrium and J-Life Smoked lift wall": [824, 2, 0, "4b0d751fff4be872ed98133eb99fd3ec2baa4772f98c205eb45c6f9eef16f3c6"],
+    "Grand Hyatt atrium and J-Life satin silver": [9276, 8, 0, "268cd5cb60c50246031126bee6f2f9277eff16ab247f89f688dc6dd3f9c0988c"]
+  },
+  "shanghaiTower": {
+    "Shanghai Tower B occupied glazing": [18792, 30, 0, "cf3122e011d0695c42b2980507ee275fef90bc3bc89b2617e31c1836de775e42"]
+  },
+  "shanghaiTower@2": {
+    "Shanghai Tower B occupied glazing": [18762, 10, 10, "657a830578e1c5cbfec4befff0fb814f407e7a1c7c26241076130ece49e7a926"]
+  },
+  "shanghaiClub": {
+    "Shanghai Club black marble": [814, 48, 0, "6b230dcb0fad32687b87cb9396e0e8666e46aaa5b3ad8cda86c0a966439d3e00"],
+    "Shanghai Club blue grey sash glass": [336, 6, 2, "4e83e420038cae06651e1f40b6b12f9564bcdfa60990322103e1a54387325642"],
+    "Shanghai Club carved limestone": [26652, 8, 20, "4d412b39a9747391857bc74a2e2f07909c3c3a302cc3cbb35b21e0cc26ba461f"],
+    "Shanghai Club clear lights": [122, 4, 6, "e1c7a9537b1c788800a8476ed03d6356e2055880e26aa4db8f49a20e8a859481"],
+    "Shanghai Club gilt details": [5704, 24, 24, "eb0e44b21d927846b541c65a47bd94886c394041a835b62e088cb4a1fbd98610"],
+    "Shanghai Club ivory plaster": [2031, 36, 84, "371c12165f4f6a8e7cf49256712664b24ba2e04377162a3c87d6c19d39b205f0"],
+    "Shanghai Club lit sashes": [452, 16, 0, "3d869434007fdadea1c51e8b4f4424cf304fd748983ee9d8f35260437db30f2e"],
+    "Shanghai Club patinated bronze": [6668, 88, 124, "d9a5b9138df0bf165ef1385495b94a0fa1fd48702dbfb27e9b43be9995f018d4"],
+    "Shanghai Club rendered returns": [770, 24, 28, "a384bedd7d0f226fa6a28d773395f87fed2882aafa07746b3556ce935ab78636"],
+    "Shanghai Club rusticated stone": [3215, 12, 0, "72a8bd24fd83d06c09b89e6efdb62766f2a37b3f7624716e8f6dac9de09f2032"],
+    "Shanghai Club sheltered stone": [6686, 12, 20, "95bd40d3fa44d015176d9b69a1c6d83d283c71ea0818c1d2f1712c5d33551d82"],
+    "Shanghai Club stained oak": [1032, 163, 169, "320ed85f5dd191bcfa3f7f06209591b3919729d9ce77e8ca4b3020dd6142fa67"],
+    "Shanghai Club wrought iron": [13865, 14, 10, "3db7810315a9091ed340a6b486b47b4a27dbaeac5f79a008058cc0dc56d8d010"]
+  },
+  "asiaBuilding": {
+    "Asia Building blackened iron": [20319, 48, 0, "b8e5e7389cb6a2460aa76db8ef410c21f357a297e09170938ed1ee08a029211b"],
+    "Asia Building museum windows": [54, 50, 0, "8eb5154438700cb4f8190c34a9e87af6eb700cd8e0661ae896b110e6ecfcd9aa"],
+    "Asia Building occupied rooms": [76, 12, 0, "cb746bacaaa7969f28eba754727828cfeda8f70bcbfde43abc420c0427126e13"],
+    "Asia Building river glazing": [152, 12, 0, "ee01721c827530de8a8dd35865a7bf6c9ec43b6ca645a9a96d71b51a4c2c29f4"],
+    "Asia Building steel windows": [510, 36, 0, "0f0bedb21485236b1874b7d16b201026c5fbf6c11b8316fd93573773262874b9"]
+  },
+  "threeBund": {
+    "Three on the Bund clear plate glass": [130, 0, 42, "ac6c255729a00e6bdc356927e1eb3bee851b19c74a5609510ea3f3e14dabe629"],
+    "Three on the Bund deep rebates": [350, 6, 16, "bd29dcab54bbcc977aa852e58779eee4534f41ac4d3c117a6e3edf6d615540ef"],
+    "Three on the Bund reflected sky": [172, 14, 0, "3334285668c03121218ef5433f531be5fbf911595bd0e8b624077e7a445b1406"],
+    "Three on the Bund steel casements": [538, 18, 0, "c4594307eaf161338ef5bd8be57163e390162918042be3a5101c0692d6488bca"],
+    "Three on the Bund supper rooms": [134, 10, 0, "d5517be39c0f6d49a7c84913a44ce4a7ab31851b8b8b2176bc54553e43b72c96"]
+  },
+  "nissinBund": {
+    "Nissin Building black ironwork and sashes": [34307, 38, 0, "e0657775de8b157904107615b39ddbc8ba8eee852c430f2faf8c2a93fef67a81"],
+    "Nissin Building clear terrace and canopy glass": [192, 0, 26, "3ee417f43a041f95c28e1f8b101d9a72092400f90e5bccec2399a37c8111a934"],
+    "Nissin Building dark bronze joinery": [10708, 48, 0, "4af9cf224dacecdaff170525a05a8e5803de8c785374cf9fd9205e012e8aa4b7"],
+    "Nissin Building deep reflections": [440, 6, 0, "2a3de3a59e66b59d5a1dff4818b3dfdf63cb4ed0ee40f3a9c2a963bb6151967c"],
+    "Nissin Building deep reveals and roof ballast": [5607, 4, 16, "96202d87c60354f98ba859cd363dddbd36d7ef7c702c7746179658baaf7303f1"],
+    "Nissin Building dining room glazing": [41, 4, 0, "8a1500510323cb0ec9555280f385e8596b35096a61a7ac43a05780f42228c983"],
+    "Nissin Building gilt bank lettering": [3344, 24, 0, "22d737b5d773bd3d22e0d580bdcbddda44e63feaf65759afc63d50543d0b1617"],
+    "Nissin Building river reflections": [384, 8, 0, "6b03044fc9ffa4cbe1a4d24be296c9904a556ac5a3f84f0565c65b26806b953d"],
+    "Nissin Building warm rooms": [165, 10, 0, "b339f5aae0ae336c6092b9ab0d2a28050cf16858bd076602593eb9f297eae70b"]
+  },
+  "commercialDetail": {
+    "Commercial Bank of China, 6 Bund gable ends": [16, 8, 8, "9e8407e554360ffce4ba313dd58f506bfb12226fa16164bff43390ffdc193aea"]
+  },
+  "greatNorthern": {
+    "Great Northern Telegraph banking windows": [100, 10, 0, "dccc03cfcc3177ee5c82114ba401da26efcf43b2773d48a1aff57e3fcda76809"],
+    "Great Northern Telegraph black aluminium and ironwork": [18269, 1116, 0, "cb1f8f4cb3178a730676a186283d040b3d25c047d3b858465e884ee90db37a68"],
+    "Great Northern Telegraph carved mouldings": [23216, 252, 0, "9f1f5a4302cec2f42979de671162a20f58735ec67cf550be7948c12c06122db1"],
+    "Great Northern Telegraph cast bronze": [1250, 128, 0, "927e4be67a976927def869b1a84261278d140232ed341de209dad9dffeeb8cd6"],
+    "Great Northern Telegraph clipped privet": [644, 560, 0, "050b696aa7232dcb8a56d126f515ace13bdeafb25d3ae3fb4a7116f4490d522a"],
+    "Great Northern Telegraph gilt metal": [9948, 232, 0, "ae475a08b80e8b4e86c890fca46111d4998b858b13ea726840aff6f66cffe1c7"],
+    "Great Northern Telegraph mansard panels": [1428, 336, 0, "3333b2031f3b10cdac66273e95044d877d51b09192075f99ad2695d83cd1bac4"],
+    "Great Northern Telegraph masonry rebates": [2216, 2, 8, "bc4e72dedcea672f635c83164757d060c0969d447cd278255ea3bd435f071ece"],
+    "Great Northern Telegraph privet tips": [5762, 280, 0, "eac94bc90e20fba13765eed0232b985148299170f0e06bf0fd9be41b819e26ed"]
+  },
+  "merchantsBund": {
+    "China Merchants Steam Navigation bronze sash": [21750, 72, 72, "33ac19c8da39ce89f0ef4a67d098203606d1518c2b6b758f57af9c79c980ae64"],
+    "China Merchants Steam Navigation chased fittings": [3156, 1800, 1968, "23c2947bd3e36ba076582622d3a2fc4fd5a27174a64eab9f9986a8a38300cf89"],
+    "China Merchants Steam Navigation foyer lights": [8, 8, 12, "83eb08d7c07c1c78d1d5f295e0591490ed709ae3fc78f0eca7e154ad2a8d36c9"],
+    "China Merchants Steam Navigation patinated double door": [780, 168, 168, "7f6c69cba4187dac861dcb63fd77d7070f6e5b50fc5d68f89b2c055b81b7be59"],
+    "China Merchants Steam Navigation river glass": [80, 12, 0, "731a3a50dc2c567c2a65ecdc508593a80f9afbf48fb113c8eddb57b8050bf50c"]
+  },
+  "hsbcDetails": {
+    "Bund 12 bronze recesses": [4943, 12, 0, "2451ace08b2662015789f8c757d3c6b9ccdfa96e1acdc09575a246402ee09d53"],
+    "Bund 12 burnished relief": [8692, 2408, 2408, "0358d17480669c45ea85e5af4ae2bd7acb8006c959d175311c99af7da0045cf1"],
+    "Bund 12 cast scrolls": [18448, 4128, 4128, "4c64836f1a57a98ff161f5d73f948b6e88cf73046381bea67a8f09267947c58f"],
+    "Bund 12 door stiles": [3548, 120, 120, "57e69e0a3fcfa8b88f5d24f7afa7adef8dd311fdb3642eb7b80e7a8582d25a6a"],
+    "Bund 12 entrance glazing": [24, 24, 24, "51e5dab526dda2a8fdd9e3dc477655ba9dd85f0112c8c981fbf275d264141ea4"],
+    "Bund 12 patinated iron": [9108, 24, 24, "49d7cfba7de55e5381f491dc0c8b49d48edbbd6c2f5a7c3f8e8953005af91a0f"]
+  },
+  "customsDetail": {
+    "Bund 13 clock bronze door leaves": [444, 48, 48, "b08d78b7614e6ce279db32b578c2daa57f2d7742e42c0faae6f61836ad07badc"],
+    "Bund 13 clock bronze lattice": [12464, 840, 840, "3f38739099a8724bcd742ddbd65fd97bf9523435134a29457443b739ac266dda"],
+    "Bund 13 clock door lettering": [5604, 1852, 1852, "24a40bee8587900f89479397e83e8b9bdd30fd371754c2f2cb97e093ebefaaf3"],
+    "Bund 13 clock entry glazing": [180, 24, 24, "cb9519b7f70f018c49db64c100b55950f7c6df6707d4626f1743b78784ca549b"],
+    "Bund 13 clock horn bells": [11796, 528, 528, "75605e64210b9096d832170c81f2c3a9f6579b40aef027c25767197adf6a0465"]
+  },
+  "charteredBuilding": {
+    "Bund 18 cast grilles": [7260, 24, 0, "af0b115b32ef76f2d43d3ee49328baaaec0bc901c3d52bc0cc7f912e9337566f"],
+    "Bund 18 clear retail glass": [572, 10, 298, "a68aba0a4235cc05982ba23734ae37e6e85e313eddc0d963d4298a4de2da3c92"],
+    "Bund 18 dining rooms": [1440, 228, 0, "d2577b2a083c77c70240d15dff713ff4428b5b411fd25c238e2820186ceef0b3"],
+    "Bund 18 iron oxide": [34336, 156, 84, "17952946b6c673b84685c91bd1bb686b20658906871887a06456ce5867f8f92a"],
+    "Bund 18 limestone": [3996, 16, 40, "a9281d63c5cb337b26059e6939391e89d5330f02d22ea2ded2472c4cc2f6507a"],
+    "Bund 18 sky reflections": [2112, 60, 0, "02ba7dd7761b982bc4a883fddcb9cb69781c1eb82232e82164e8b038e368fca8"],
+    "Bund 18 weathered soffits": [1980, 12, 0, "fc0b1e47f0d0c97df5525ec4880538f475deb03d99b682833736fb9816e123aa"]
+  },
+  "bankChina": {
+    "Bank of China Bund Black steel frames": [32160, 224, 0, "11c58ba5bb3004bce42c403d1d906288bc2f0b9d543fe11d607f739aa5aebf6c"],
+    "Bank of China Bund Bronze gates": [6748, 3468, 3468, "52f6e1673e01517d674d6c17b47ec0ca395c21ce301886dc1c2661c0bf4444f2"],
+    "Bank of China Bund Brushed brass": [510, 152, 80, "3110afc93818808e235eb6634163c5d826cb9a35173698931496e044b29fbb67"],
+    "Bank of China Bund Cloud reflection": [510, 28, 8, "37d0ac60bfc73dee9576cec797a54d9035606443e5bdff6644b8a16d53095d34"],
+    "Bank of China Bund Jambs and soffits": [7532, 34, 8, "0dd182ef0e96ee8fa447e1462ce0898a8cc4513594fad15cd0830f1bbee76029"],
+    "Bank of China Bund Jinshan ashlar": [7514, 28, 44, "cb259fe18b02beba98215bbac8c08dc91d7be9eca2cceb44641a79b53549c130"],
+    "Bank of China Bund Shaded offices": [696, 44, 8, "c003277733234632f97dc95052119bf90ed3f9a2a3ba2cde8e3229c2099f20b5"],
+    "Bank of China Bund Steel blue sashes": [744, 38, 16, "55ae35b39c1f187475a8f2463a1fec4a9dfa7118dde493a036a551c7a3decc36"],
+    "Bank of China Bund Vestibule shadow": [54, 6, 0, "d16ee62f2c78828c053fe5bb180ea52ce6b45c32c00a65aad6338c90b83ff7ce"]
+  },
+  "communicationsBank": {
+    "Bank of Communications Bund dark joinery": [4184, 216, 36, "fef321598e168c748b8715be111022047ee22450f48b70eb260e66ba8fc51a50"],
+    "Bank of Communications Bund gilt letters and grille": [9484, 104, 0, "b12ae9bf45b564fcc43f118c12e2b678acb0dc903196d60b3c2e44d032f6cc76"],
+    "Bank of Communications Bund illuminated alabaster": [756, 56, 0, "e4f96437ba2a5d4f82448b7e24446b770dbfa0bd6576967dbf0412159c34b401"],
+    "Bank of Communications Bund lobby clear glazing": [102, 2, 8, "18de72c038f7cbbe4b778980f7ef995fc164b1b9294cfe5e7b457179c717df5e"],
+    "Bank of Communications Bund opal panels": [686, 60, 0, "a520af1cd56da974e9a79ad6ff63e06fa79ad8d0a7a0195caa771de0a8aa5d1f"],
+    "Bank of Communications Bund patinated brass": [3392, 92, 24, "c733b62fcf7a031f2b8b2b8d391e835c0e11480870b3512c0aec06570727dfb8"],
+    "Bank of Communications Bund shade behind glass": [184, 2, 0, "068e545f56269c3dfb2ff64d91db39278858703b0b6516dc84dfd78072bf6d7a"],
+    "Bank of Communications Bund steel blue glass": [370, 4, 0, "8de1ec8a76dc461f18bcc1a8f4a894cf0d47e7a5532d5d7a3920503bce1edf90"],
+    "Bank of Communications Bund steel casements": [34704, 84, 0, "6b10229b5532a155a3e2ff38ebe2e5f1435748409ef8919dbb7113f7bddb11a1"],
+    "Bank of Communications Bund terrazzo": [648, 50, 74, "7c139698e9a82602490e73776516e2df5f2ca799b99bc826bc7830eb19973a1a"],
+    "Bank of Communications Bund vermilion enamel": [332, 44, 0, "6dca274af5fef34a9ce07e97274fe4e0b058bed4757d1cc89280bb47c98d12e1"]
+  },
+  "newsBuilding": {
+    "North China Daily News aged copper": [3032, 448, 448, "bb25776493a039059b8da4cb06ec33380f040c689ae43437acfd479fc793b411"],
+    "North China Daily News blackened bronze": [11116, 24, 24, "0e0e4395955a4f0c429521bd6f5d43c1f76b297b8fb3b51ee19c6c955b0665d6"],
+    "North China Daily News chased brass": [1660, 680, 680, "ea11835f980c2c998c3b5fe489609490a4ace5cba7059c93ac740b399e005368"],
+    "North China Daily News deep reveals": [452, 32, 132, "9caf776a9a50e26dc631c33676202887ccf13295475df3da534df5c0655a4660"],
+    "North China Daily News folded curtains": [6, 2, 0, "77fc1d5b862a7c158acd6043efc7fde932728ac4ba07df2adaf572b8ae6cc915"],
+    "North China Daily News honed granite": [17246, 8, 44, "57dd1825be950e9071feae8e83d84ce0996eb134abcdc517cadb6d0785874c4d"],
+    "North China Daily News wrought iron": [4528, 192, 192, "c8553dbedf77440888af8e5bc1b6e8c0d4e52238636c01efa320a7d898ec7f34"]
+  },
+  "palaceHotel": {
+    "Palace Hotel Peace South blue panes": [689, 18, 0, "b3b3ee05a96570d83cff1b07b92793914e1db2178ccee5588772a1fa05d175de"],
+    "Palace Hotel Peace South glazed white facing brick": [1853, 9, 17, "efb8fae214bfa382a7b17268faa62b0684f9665907a97f66d1023c64ed662be3"],
+    "Palace Hotel Peace South muslin curtains": [335, 12, 0, "ac8743045a434beb2c919fd663c9cf73398f8504be212495d01a21428c9a2f3d"],
+    "Palace Hotel Peace South overcast panes": [444, 16, 0, "756dbd447682aaf59799bccceeb2c2eb68330eece88c66a1f403d3e9d5be23af"],
+    "Palace Hotel Peace South rubbed terracotta": [24704, 0, 16, "cfaf9806c212d160f55b7c16252e718a43d566fe0ab024f12ffc7d1fbb3171c9"],
+    "Palace Hotel Peace South shopfront plate glass": [270, 0, 46, "d6fbfa834bd03a2f042dfd3a165859283801bff55a49da848cb26aa13571d1e7"]
+  },
+  "russoBank": {
+    "Russo-Chinese Bank anodised sashes": [9742, 10, 58, "af06729c77c833ac549c8ff9ca684e9488dacb3e98c591ecfdbc5c871b37831b"],
+    "Russo-Chinese Bank cast leaves": [10252, 2452, 2488, "1cb1d07ae60358261f4418d442b8ddad2a948ac3a298bb81c19d7e1068aa270f"],
+    "Russo-Chinese Bank door brass": [88, 0, 72, "167350c9df263d80150a867c4cfd63ebd23fb3540e3d94b0a36a6f0274c1321e"],
+    "Russo-Chinese Bank figured door glass": [2, 2, 10, "aa1728062d05b33c99e7a36b28f3784a7305c1eb21436558e9c1f3857e257220"],
+    "Russo-Chinese Bank sky glass": [42, 6, 0, "4a7e0e63264e13874184102cd159afe45118561e6c6bf0c65e9cede1dbbb0976"],
+    "Russo-Chinese Bank wrought iron": [8148, 36, 216, "7f8c3f993cb5d2aa4eecbe9f675887a789fe5fff1e5cdf33883d454363a754d7"]
+  },
+  "bundService": {
+    "Bund Public Service Center 15-1 low iron panels": [182, 6, 0, "1db113a9e4dcfe9e91eb71d6ebedd260eff090206eb0d60eada0115b0906a7bc"],
+    "Bund Public Service Center 15-1 manganese frames": [21472, 176, 0, "0ee770911604be1fc934aaa431db5056664c2d6d0725e739d07bbf80676e5177"],
+    "Bund Public Service Center 15-1 nickel caps": [12344, 160, 0, "218175797ce277f5b4e85f753793c382eb4ae89475ee244a4eb8d86ea74980de"]
+  },
+  "taiwanBank": {
+    "Bank of Taiwan Bund cast bronze": [5632, 1512, 1512, "66a243aac39b837245e2d9e91b5230c38d44fb328ec55a240c33bdbeba0488c1"],
+    "Bank of Taiwan Bund entry fanlights": [8, 4, 0, "a85e4a8ed21bbb1e0aa96cd1b9009d8544cbb55c7c8ef643b160dab3904b5032"],
+    "Bank of Taiwan Bund hall glazing": [26, 4, 0, "fb408964fef365864f1f1b45599183260b466744725ebf5f37bff9fee26f77c6"],
+    "Bank of Taiwan Bund lion bronze": [10592, 312, 312, "0d9c1c187988b2c962b6e4d2fc0f8c27a76e1d06765ebc97090edd38da40cfc3"],
+    "Bank of Taiwan Bund portico glazing": [132, 16, 0, "7d46067026c3f74fd819d77d126a058d17c2f09588cfd4c71604a7880eb6e342"],
+    "Bank of Taiwan Bund zinc and mesh": [6080, 672, 672, "2d5b3032dd354827763fef705703352069751a3f549fc7257ec6a9f22efce75d"]
+  },
+  "yokohamaBank": {
+    "Yokohama Specie Bank brass house number": [96, 24, 0, "5e6ceef427530661eef9faf748882ac2b45e50a03a06f81873bdde1f4d4da166"],
+    "Yokohama Specie Bank cast bronze ornament": [15220, 3168, 3168, "f00237bbed837be899787e31d26d2a13f4c82430552b254eb985fad197ff26be"],
+    "Yokohama Specie Bank court masonry": [3524, 2, 6, "cb43bd5d68ecdeb760f2b7b2706dbb7e1e0d14c523d1882819c5c3c11b3bd300"],
+    "Yokohama Specie Bank deep bronze backplates": [3351, 970, 970, "7db13246df9dcf30869cf9464bb94dd89d90d6cc9a3b30158fe0fa281bc1b552"],
+    "Yokohama Specie Bank graphite joinery": [23261, 1908, 1908, "021e1f8fedf910f8d59f26f0d4156fcc95a259cc3993862f9a8332b0ab3f6720"],
+    "Yokohama Specie Bank inner door glass": [8, 2, 2, "6f0431e6930a7c0fe3347f67a15e5ebc058bd68f911e7b85685c4b3ea9e48ae7"],
+    "Yokohama Specie Bank recesses": [536, 8, 32, "132116fe349f69a3443cfffc7882cc5c8f63e29acba92b3f44771def349a2f13"],
+    "Yokohama Specie Bank rubbed bronze highlights": [1908, 256, 256, "69f54a0416345dddb72d529dee87b1bb66911bccced5d883faa69d37ca653f9d"],
+    "Yokohama Specie Bank teak door frames": [612, 178, 34, "7589edd02fd23d9a626ba418188a71a085d6ae506b647585590b703c2469e6c0"]
+  },
+  "yangtzeInsurance": {
+    "Yangtze Insurance Building aged bronze": [980, 208, 208, "6a87ec9f8744f30338e96af7d16a283ddc026e57d0e8bbf7645e94aacf17a20c"],
+    "Yangtze Insurance Building casement frames": [15749, 248, 248, "a2d705b75fe4a96afe71f9473b3f86151f2c461c8acab169bdc5a5b9b7f2b602"],
+    "Yangtze Insurance Building dark casements": [1644, 388, 0, "323b1d9e43fc1680d63113aa84f6b038d00a7a5dd8e53a9fefbc60c232c68b7b"],
+    "Yangtze Insurance Building door castings": [5548, 1072, 1072, "7072ede6b5a2649430fe0351291c5390deb77053aab10616f551370ffcb06d42"],
+    "Yangtze Insurance Building reflected river": [960, 88, 0, "459eacd756fc8e935607cc56ff8eec71ea772e94bcc6d57fdf148074f2548e00"],
+    "Yangtze Insurance Building shadow joints": [732, 10, 16, "47904f28c9ed5f0d7757eebc12a1cad2cddeb38484f9c50f08a7fcb61e0fe38c"],
+    "Yangtze Insurance Building wrought iron": [10445, 12, 12, "8b11a507df37988bd58c57facf71fcc58e71147c75e8266a12e9e771201d1a74"]
+  },
+  "jardineHouse": {
+    "Jardine Matheson Building amber transoms": [898, 2, 0, "e55c00e767ef7058f593164f83b0cee738c44e58144ef9ae7941373ef05dd08d"],
+    "Jardine Matheson Building ashlar": [3994, 2, 0, "d7d75b928bb5801fb69ea6e022585e335130b26ea6f4f54ccb214fd02def7211"],
+    "Jardine Matheson Building blue glass": [438, 20, 0, "0887f0df7dbe5ce613fdac014ac4708ec9b13a17650eb5246cf758807149e27e"],
+    "Jardine Matheson Building gilt": [5490, 112, 0, "5c815649464b9630c07de62d3df0599f1b934b1b2225124a28432c50c9507801"],
+    "Jardine Matheson Building lit casements": [260, 2, 0, "a9410b58a072c5fdb7eee8234b84d5948c7120cc078511667d490d460f16b842"],
+    "Jardine Matheson Building recessed glass": [786, 14, 0, "425b07101355f75c88cb88783c18ec831e445cda861c8de0e24a9b662049e9b9"],
+    "Jardine Matheson Building teak": [588, 120, 0, "adb7a31b55abe80d9333ec2bdf27f647e5c366ec22d0c9a9e5d3f1f636c17e1f"]
+  },
+  "glenLine": {
+    "Glen Line bronze doors": [560, 80, 0, "78159c8cc3203807518b0730fd214394464c660ac1752593a3a48186b2fc0f6e"],
+    "Glen Line cool glazing": [431, 2, 0, "317dbadfc61afbd3b968d8a71d0efaffa1945e38728a389ecb4b0e0990a2e086"],
+    "Glen Line door beads": [4446, 280, 0, "c89df8ffbfacfd9d68c64c5cc5650601c3e49ba3d7b328f36eb146e57d7352fb"],
+    "Glen Line mortar shadows": [2106, 2, 0, "1477381bdff0976f5c1fb05ac648a21caf9361b4ddff4671a71e8abea3f92592"],
+    "Glen Line shaded glazing": [281, 6, 0, "19dba52ac5072f07dd783e85039f48d8db21820fd1c2ab16a2042a735ea2ccc2"],
+    "Glen Line transoms": [64, 42, 0, "b210948a572cb4052b230d6c6fea259d2f76689a183193d87e5fd6cc59347109"],
+    "Glen Line window iron": [25717, 36, 0, "a436a712535362822d24200eece0b94df70445a7351e41aaed5211953d658342"]
+  },
+  "indochineBank": {
+    "Bund 29 Indochine blackened iron": [11609, 24, 0, "866651684d45df50774c6455fe7b10c8c71d3b7690aec235b6a8fb8a30de1352"],
+    "Bund 29 Indochine carved relief": [36189, 72, 0, "cce195e27fabe4e657d945290e8fb7c86d44ea20cd4f83233b5e0085fea7eb45"],
+    "Bund 29 Indochine copper doors": [2040, 168, 0, "fd9b22861069885efffccc8a7a077c19705064a678e2798d7ffd8fc6bb311176"],
+    "Bund 29 Indochine deep reveals": [556, 264, 0, "478d9c7f19e3fd55c29706dae8ec9ecd95b0042cc97af3dabf8c08d82d8ed40c"],
+    "Bund 29 Indochine marble and plaster": [2740, 168, 0, "5f1a007d11dabe598c0df47b55d5cc0cfeeb4af73c18812e62067b67393b1a73"],
+    "Bund 29 Indochine occupied rooms": [40, 8, 0, "6cd92f104d7c6eab6b42b0cb06c9ee9a45cfcfa3ef2a4a4fce12933942f7a72c"],
+    "Bund 29 Indochine river light": [204, 146, 0, "288706845411f73749b78bfa2b18097fda024b79082030e8e5586d6398185c7d"],
+    "Bund 29 Indochine teak": [944, 192, 0, "c7a26a492b8f70bd0dec40bdc85754bd72d68783246a8cf2e2fac30890ccf9bf"],
+    "Bund 29 Indochine waterproofing": [12, 4, 24, "54a1b572f3c31bd3668a248045bba32e495084dc2a0a716df3626e1d9b6fdcac"],
+    "Bund 29 Indochine zinc and lead": [2286, 12, 32, "3d88e21e4c3fd681fb5d5ae5429d187deecf60bc5e87be3094c5e125b5ad6db7"]
+  },
+  "waitanyuan": {
+    "Former British Consulate antique brass": [6852, 120, 0, "1a73844eea65e61da74ef461b26634ed43d0f84f60c1955ecc0623363daa76f9"],
+    "Former British Consulate cut limestone": [47908, 12, 0, "7a7d6a2ff333d26874881cb2ae9820575d94e171ea4e4aa02658521869f27770"],
+    "Former British Consulate glass": [908, 96, 0, "29f286c48e2ced07d1f90faf68a1f691e5822ec42327c9502d60c62eb52e2f67"],
+    "Former British Consulate grey fair face": [4944, 12, 0, "dad54814a00354dd09e14675ee92865ba548c4f7e860d01c21639a17d4a26e00"],
+    "Former British Consulate painted sash": [6732, 408, 0, "6363a99a1311f9508bbd864c448cbbad7f033f13ca5744804899007fe7b9528d"],
+    "Former British Consulate porch shadows": [1824, 204, 0, "c57d46ccb2bf747c413998f828330b85406398854d7094417fb891cd276f4636"],
+    "Former British Consulate turned balusters": [63930, 556, 0, "a88411b6d863528844d74428a0cd7aa66ed50b43b4df508509065d8bb531f47e"],
+    "Former British Consulate varnished frames": [53448, 804, 0, "e897f3723bcbbe56c6824af7189f8e510d7624fa23b46c1bcfb09b7f53d5834a"],
+    "Former British Consulate warm glazing": [5280, 480, 0, "82dfe2c81bf566c4436c9aacd824e74ef1973ffb694598c75220585f9a2541c6"]
+  },
+  "yifengBund": {
+    "Yifeng Galleria clear display": [76, 12, 0, "224e2a8ec9276431aa93deaed2f7475da6285b4cf38eaad4e1898ac67b9e9388"],
+    "Yifeng Galleria entrance bronze": [5150, 60, 0, "58e1049c2d94c3a1e371d4c2028397ce778b57d5de521eb21fe94e9a3a777533"],
+    "Yifeng Galleria gilded lettering": [21837, 72, 0, "e53efb3588e76ccbabcdf7902c5c38bb61642d7fbb7ced33f8cd446e790b9625"],
+    "Yifeng Galleria shopfront glazing": [126, 4, 0, "6d1baf7a9204feba28d7f41a5889e1020fb2789d799b06080054430d93746321"],
+    "Yifeng Galleria weathered downpipes": [5954, 24, 0, "4b2bb4a4d4c451f51703f164d88b00c1136b9430994d5b39faab32d114ed40d1"]
+  },
+  "ampireBund": {
+    "Ampire and Co Building afternoon glass": [86, 4, 0, "2f835100e0361fa41b72d75e22cde7483b32887cb28a43a3bae663208f1fdb94"],
+    "Ampire and Co Building brass plates": [1264, 216, 216, "b2d8d2f1fea521b9c7e4747713f02db048d26719c6de0fe73554ee9be2f1c158"],
+    "Ampire and Co Building carved shadows": [2326, 24, 56, "861f4f56cf5e23b4bff266e61ebe6563f276b8e3f9a7bca52858c306d4d75160"],
+    "Ampire and Co Building cast lettering": [4494, 74, 72, "68454ae600c0542fe1d8d4af47fcd6431d66ed1dcadabc1490539694080cd274"],
+    "Ampire and Co Building cool glazing": [224, 36, 0, "1209a482345cb6be838e0613b2c169dace70822fc5af51a5b3773fd4990ab7dc"],
+    "Ampire and Co Building exhibition windows": [156, 72, 0, "6f24afcfee41dc5375626ee579ab11a287e885b5d9509a34eb306698b261cb1f"],
+    "Ampire and Co Building lit rooms": [26, 6, 0, "b2797b4fa0cd30b5ccd2028b65d06e063f7ed3fa8dd940904aa33fd2326fd3db"],
+    "Ampire and Co Building mahogany sashes": [15396, 96, 96, "3de6dae631558b73bf03fb80fb0d88702ede4108bb0fcaad03c1b8b938532525"],
+    "Ampire and Co Building pressed red brick": [4556, 24, 84, "ac9de1bc04c7f9858d3d8408bbf971be501ad1f013e94c73537f36306c6c993b"],
+    "Ampire and Co Building raised door panels": [612, 216, 216, "20d5bfeb3be5c2c7fcc082ca63d100525a386692e7ec6eb7e6f97f42f2a5b595"]
+  },
+  "councilBund": {
+    "Associate Mission Shanghai plaster": [13188, 60, 96, "cdd28677ffadae8ac3b33e8db6a4c16ce62419334213e34f6001cdd25481ffee"],
+    "Associate Mission black steel": [27683, 306, 354, "fc446d271236b5283c76965775839bcbe9f541af4b90707fdd79d519a350f7d5"],
+    "Associate Mission cast inscription": [3048, 48, 0, "a5c96a45aa265f69007470ee8d90048247e62f85f4110cb28ffecafb25af9739"],
+    "Associate Mission deep reveals": [4912, 16, 16, "729bcb70de304983403c887aebef4bc3e8b9d33b7a860a6e35207c34eb2902f7"],
+    "Associate Mission drawn blinds": [1200, 10, 10, "1e282f0b191da7007f8e70e616518633b3d184ba1771edcb7013383736008517"],
+    "Associate Mission granite steps": [3716, 96, 72, "863c5eab12aa734eb23f44166ad0fd4a663de6a2aace2e591bf9f87cef2a532f"],
+    "Associate Mission ivory canvas": [4768, 156, 120, "2e033b567acbd125d778f6fbbaeed1ea9423c31860816bfc4111ba8caf668e74"],
+    "Associate Mission oak joinery": [912, 84, 84, "528b59360ba1a9d17c1137db10018b7e9aa22c4ad9dec35f9527c50510622392"],
+    "Associate Mission office glass": [1452, 10, 10, "1c0fa90a3fdf629e3391c2f50c1360dd6593c396976714dfbd611eb7f47e7aa2"],
+    "Associate Mission polished brass": [2533, 384, 0, "a7ac3aedc871b70358e0f0367dd871ecad11a65be8feda48f77995222b86cab0"],
+    "Associate Mission shop glazing": [24, 6, 22, "19e0c1b95c1a506a2dd677530765aafed2b7ccf55acb64dc791eb0e07f028388"],
+    "Associate Mission shopfront reflections": [144, 24, 0, "3162d4a69a066f6f1b476f4c645713ec0c55c06bd1fc1ddf90361d4e68e813b1"],
+    "Associate Mission warm fittings": [912, 48, 0, "56749907ca3f2674e37f617c3af6e77b2dab3092837e5e651274fbac64807646"]
+  },
+  "zhenguangBund": {
+    "True Light and Guangxue Yixing clay": [1060, 984, 0, "1d453993f4ca751d4b6af4c66c390de41fffc7df8306d522a6e881f128ea8dc0"],
+    "True Light and Guangxue deep reveals": [1774, 806, 46, "02cbfa4490ad6cd066997b3dec1bde9fbce8f3e62127acaa1c3a38cb210fbd71"],
+    "True Light and Guangxue enamel letters": [8788, 3596, 0, "fdec06cd1efd3969f88e314bbc0ba54fe81987c5423c81873305a6217dc0465a"],
+    "True Light and Guangxue gallery walls": [3322, 2632, 0, "0119c380180f17ecd0ec3947cfb1992e43cef7aedd37e5a328f5b3a420817126"],
+    "True Light and Guangxue glazing": [636, 4, 0, "b0a0a4ad203128fbf11e8b6affb3bef4cb4e5c10cdd7b5abdef9222d983ca5c9"],
+    "True Light and Guangxue illuminated vitrines": [140, 108, 0, "14b4f05adf53ce144f4e39204db61f117c959247703a075ae7326cbf6b7b5168"],
+    "True Light and Guangxue oak cabinetry": [800, 352, 0, "b8b661eabd2622a6ef3e6d0f1ce0ded0080b84640a2fd9ba3ce75f150138075e"],
+    "True Light and Guangxue patinated bronze": [24814, 1270, 96, "dfa0dda24ba29b2d953b2b453af89a19cfa9ab177562ea726a428529820dc530"],
+    "True Light and Guangxue polished fittings": [1980, 536, 48, "7a180003905bb2ad3d8cf099b0b4edff6655d14c452a7d190406e6dc5737b0d5"],
+    "True Light and Guangxue shadowed rebates": [3324, 318, 0, "a8bf63fe1b6a68b0d99236d0a44302291fe71a54f813e23049835b3051cb255d"],
+    "True Light and Guangxue shop glass": [94, 34, 6, "784419df24cc377dea66c17ee0c5295bc7e541fb11552746682297a6e6190fed"],
+    "True Light and Guangxue steel casements": [20346, 2098, 96, "28386e6ffb2175a63c31e8208228ec26b8eec5a88a9e1e540962521e2ca3c1a8"],
+    "True Light and Guangxue umber spandrels": [1488, 24, 0, "b96e698f99eb92b563bd9de19dd09279ac10990c9a82f4e5e0d15f0303024c8a"],
+    "True Light and Guangxue warm luminaires": [2672, 324, 0, "07ca692244b1d33878982360b9975bc20f43c6dbeee218f26e0f0fda23496a4d"],
+    "True Light and Guangxue washed stone": [2008, 172, 0, "99e9bae4cedc2b330747510738835d252e0c4202eb5dc2761d7adc5576608300"],
+    "True Light and Guangxue waterproofing": [92, 12, 0, "30f1c7d70b3a187dfc647cc622bdcc37f2c84c05436d6d91f3ac33191cf85d19"],
+    "True Light and Guangxue zincwork": [10224, 398, 48, "8a4660fab16a71a0ca05d56d9ff3d924ae7850cccb37aa011583755fdd37d608"]
+  },
+  "hamiBund": {
+    "Somekh Building brass": [2350, 168, 168, "b014ba3b9c2cfb815c58c9017b4b8d37b336b0b1776cd480196bbc29630512a0"],
+    "Somekh Building display glazing": [16, 2, 2, "774e81539e5f6edec85d8829d0a1c7fc0317c98ba4fc26dc1f1b27a605cd614b"],
+    "Somekh Building enamel": [9341, 784, 784, "e1917cb2f23e71805b8f0c5b72f1519a1c3fe425a21fe6d4277f04bb425ab7f4"],
+    "Somekh Building lime render": [7604, 404, 404, "ff878741ff8af2f6ddd5a9b5d8a1e49135f8bb3bfaafb89c5e108f12d2daacc4"],
+    "Somekh Building lit plaster": [112, 14, 12, "105ac3576fb25c7af60fdfec77ddcdfb3664e5e2e0c234142ef44b6bc3dcd482"],
+    "Somekh Building opal lights": [2244, 24, 24, "83e36794a1bbfc4eefbf6780620586a81a8dd506517be5f2b5dfcaa13cca2aae"],
+    "Somekh Building pale cornices": [9100, 12, 12, "1243576546bdd37420e85a4469ebe4a247e2e4f8c2cdb18bd89336c8a2e0a61b"],
+    "Somekh Building shop windows": [4, 2, 0, "5d89913246e672e31755fcb94f081900c3672eb1f71a87b7937bb73b0ec35d6c"],
+    "Somekh Building steel joinery": [23464, 848, 848, "d3a107d5345013dea326bb7eb791b0ea9afee124c748800635b777eca244b192"]
+  },
+  "lanxinBund": {
+    "Lyceum Building buff ceramic tile": [222, 10, 10, "d7cb7a31b63cefd20b6d336fcdd6e560e29d8f9240cfd9a2128a389878546a73"],
+    "Lyceum Building clear street glazing": [10, 0, 24, "30057c784fed190ccecbd8bf469b42061687df5830fa22f9cd4a1b7dc6f5b819"],
+    "Lyceum Building gallery lights": [110, 24, 0, "f04f33769564dd77a00f16b9c9ac8749309dcb1e7a61c66f71011eace38bda61"],
+    "Lyceum Building recessed mouldings": [1692, 314, 14, "02775a1bab196c8a3d934a4096306d2f6ce4f13a24dd586a1eeb67cabcb4ccbe"]
+  },
+  "rockMuseum": {
+    "Rockbund Art Museum carved lintels": [6158, 672, 0, "b578455433f54d1a9173c461886c0157ec8b0b786144d52acdc01ce6117a9e28"],
+    "Rockbund Art Museum double height glazing": [1052, 2, 24, "a6cfbdd10a6ed4dd5eab0dd524c1c9497f5d1156786ac28f8a172315ffec9c69"],
+    "Rockbund Art Museum ebonised iron": [19380, 2364, 0, "4ce23c7edeeebf63b635955f9e6d66df01c80a47b27c013ffd1ba6ad40fd6cb8"],
+    "Rockbund Art Museum fluted spandrels": [16158, 1800, 0, "d7e84e6dda0dc6d5beed526237fcaacb7853d7e3ce1908f5b89ba952aa3c5463"],
+    "Rockbund Art Museum gallery limewash": [5597, 1768, 88, "30c3f039a689c9690af0c3a106ae575d8b4f6b9513fb172a1d11c7216c76e9da"],
+    "Rockbund Art Museum maple fittings": [756, 96, 0, "590ff614211bba2ce5fc5588a5a860eba89120bb7aa70e921f6cdb98c758e827"],
+    "Rockbund Art Museum recessed sky glass": [78, 14, 0, "2e2e1ee92ed4e9ba4810b235e372875ab005fa5914717b4fbe30b7835516eba8"],
+    "Rockbund Art Museum smoked gallery windows": [62, 10, 0, "6c9ceffdb4631249bafa0fd1c15106d2e47329b38f2b3599e01f8d605e467c5a"],
+    "Rockbund Art Museum terrazzo": [682, 134, 14, "244c67c5a729b1240f0eec4ee1a0bf5858ba4962894845b8d5fdb42ca6389315"]
+  },
+  "yuanmingApartments": {
+    "Yuanmingyuan Apartments Antique brass": [4516, 36, 0, "9d291cc1ab82b81c04fcf0485e00de4df151a9651554e5a21dc4b7733a81e518"],
+    "Yuanmingyuan Apartments Cast iron downpipes": [8172, 192, 0, "4826fa271be53653ef46fa20992fc07bab07784293ae003bef09dbcf982cfa63"],
+    "Yuanmingyuan Apartments Dark rooms": [1012, 60, 0, "65147814593ed1ae179c4fb70752b85995c0e532ee4990d2eb57977eb925f373"],
+    "Yuanmingyuan Apartments Fired reliefs": [6460, 14, 34, "feb1b1c0493e444adeb72de2a56b609151c232fd7074458868d5d954e7c0f6ee"],
+    "Yuanmingyuan Apartments Granite thresholds": [2292, 14, 34, "68da24feda537fb0812cf578edb3f3e4027442025c0166d95f9c1e5f2548c6c2"],
+    "Yuanmingyuan Apartments Lacquered door leaves": [168, 44, 32, "9bde87a67a0146303cb095a22cb600963cc4f501e6cbbc82ebed26b6a1eb48ef"],
+    "Yuanmingyuan Apartments Lamplit rooms": [804, 240, 0, "ef2061c62254e149d3734f2345422b1647ba03ebd1573a9be3032a700399792d"],
+    "Yuanmingyuan Apartments Oxide red casements": [16892, 240, 0, "09dc04e8b6a5011326281b659784cbe167dea19945b11a1cc60ce5c736b6b743"],
+    "Yuanmingyuan Apartments Perfume windows": [96, 72, 0, "81ec74300640d8d064c46373050cc32561083db3a1dd3096b54ac06ae2041d36"],
+    "Yuanmingyuan Apartments Sandstone mouldings": [7396, 14, 34, "ecb43c99e309e02249c79c01c33cd9e8d3d3ae264356930c17c711226d23f573"],
+    "Yuanmingyuan Apartments Shanghai red facing brick": [5452, 14, 34, "2e65c5c0063bf4a53a0c73163da93cea1a6d4fada5c78ea93c72c9185563450c"],
+    "Yuanmingyuan Apartments Varnished mouldings": [1768, 24, 0, "3a5ee50081f4d50f81c97e0ed70ce04776216a8c9d687bc0d36a30adb4fb0c46"]
+  },
+  "ywcaBund": {
+    "Rockbund YWCA bronze lettering": [9007, 336, 0, "35411bb3c2c8ffd1308e427f0e2c7714baba094e7474d6076818821b6106eb11"],
+    "Rockbund YWCA carving recesses": [15868, 26, 38, "65507f49a1d689811d7402be4bc0e58e76873c92bde19c43ce60678d8426af87"],
+    "Rockbund YWCA door fittings": [1064, 120, 0, "5b2b2d2e0d6f1565db87a2f03be33a7f4ef2ede6a6f7aee962c22c8ac7b55e08"],
+    "Rockbund YWCA flat roof": [216, 16, 36, "c05c4b44e1d309bc4fd7987ded85c6b2f88ce1b6f36cde8d78f2a8af332ad29f"],
+    "Rockbund YWCA granite plinth": [7548, 12, 0, "b3fcadde932bfbe9099f07b8fa4895b791d680ceb3bc19f0c01db40c70f4d121"],
+    "Rockbund YWCA hardwood joinery": [6126, 228, 0, "f6e9d35fa5dc45232693b4a71ef8481e4ccc4651fcdce638927b6ca9d8ddacf7"],
+    "Rockbund YWCA inlaid terracotta": [362, 96, 0, "b6978196dba1ebafdfaf286031a39df3c0225c405ffcae94deabace0651a1279"],
+    "Rockbund YWCA north light": [288, 6, 0, "b054519f4169efb68e3a61ed033c6b8318482523acd552619890c4643e1f5dd9"],
+    "Rockbund YWCA porcelain lamps": [1510, 26, 0, "ed9c9360431993e248e19336ba4e7ffdcc6a0e831b8c93aadafccb45d79dbf4b"],
+    "Rockbund YWCA rainwater goods": [4178, 76, 76, "519440c58ad605878d3926507792c181840fd1e800f4d39b1d59c3d4726ae4fb"],
+    "Rockbund YWCA reflected sky": [210, 12, 0, "0c0b9c2c20bfc29cc0c2dbe8f747773572cb45379ce2648dd00034d506f12528"],
+    "Rockbund YWCA rose brown brick": [1480, 12, 0, "633c1394188baae8160c84f4dd2fa2f384d176506452ffcb9b6e766ab77c3639"],
+    "Rockbund YWCA shaded offices": [324, 12, 0, "e594404f3fb5d040e2f0f14c305740286c5c289b79891f8faf067b7daafeefc8"],
+    "Rockbund YWCA shop lights": [192, 84, 0, "9b23ad20a42176e7419e8ab014d6b2695ccc5dcf687cc0e44540e07a06b60210"],
+    "Rockbund YWCA shop plate glass": [34, 10, 24, "4817c562172aa5753f8ba48e150221c7e0638c548454384a1af342efcb9341bf"],
+    "Rockbund YWCA steel casements": [14306, 84, 48, "0f798637eff0db0c8d3baf718134401199999f1b18c76f3610e203b59e8c80d3"],
+    "Rockbund YWCA vestibule facing": [866, 660, 0, "12a101380ca35307963705d9969125a19fe4d7ac2a58d3c03c2e7c3a0199a6ff"]
+  },
+  "astor": {
+    "Astor House raised brass": [2328, 72, 0, "828857b111697ad3071dd089db0cdb66ca78a2b34aeceb8eade4c67024995731"],
+    "Astor House recesses": [1926, 28, 72, "6cf50beff8f09164ad23a7ada5c1ac752a92f53eba00e8c88bb064e54a68167f"],
+    "Astor House shaded glass": [3248, 86, 10, "31b5909cde5be6375b8248ed14ea2ca5cc6bae46d06b11c00e0262ae1baf4d37"],
+    "Astor House sky reflection": [1644, 152, 0, "2a869d7bebe3c5437d38a90d7d3963776d2fac1ea80c49c4389541531e3062bf"],
+    "Astor House teak joinery": [30036, 24, 12, "dd7a68d9bb57732cb85f001ee2fc17667be4c89b9927bed2136d340a45967124"],
+    "Astor House warm glass": [3008, 152, 0, "1df2487e9640c18dadd4bd0e0321600771d8146d2a5a6a3a1644cf8f12db138e"]
+  },
+  "broadway": {
+    "Broadway Mansions sashes": [1632, 8, 0, "df12b5149fe079d6b265a299b52e1a91ed45fb965cc578aea83ba6f58dfa968c"]
+  },
+  "regentInteriors": {
+    "Regent interior Champagne brass": [86684, 24, 0, "86b7f575a806d7c304b5798dfcf633f88b4dbe92f947e4b7a000fe9f7cc39fb6"],
+    "Regent interior Maple veneer": [32468, 616, 0, "a7d1166a0b0a0b934ecfaf8da00a731d123acc23d02b38609ca2a6fdf19bd3bd"],
+    "Regent interior Pearl panelling": [37368, 3192, 0, "aef49dd9fcfaabdb7873f1618f20370bc79b6a90657a335d0ef4971061983135"],
+    "Regent interior Walnut veneer": [33600, 776, 0, "1978214ed1f4860b63395b32acd1cab8372d1ccc2a37ec328cf0494063bf7aa8"]
+  },
+  "regent": {
+    "Regent Shanghai aged bronze": [61012, 20, 8, "5f98f6ced6dea602b4e997094eadc8edab6c6b1449d704955224c560c532925a"],
+    "Regent Shanghai blackened bronze": [25704, 12, 0, "94e187e6064199557068ffd1e5481489f996945bea6d067187170d8f6c45fcb3"],
+    "Regent Shanghai bronze frames": [35800, 48, 0, "dfd7215af2c86c077f4e5ee1ae56be574f044adcc5e22adcdafbdf0210fdc99e"],
+    "Regent Shanghai champagne anodised": [30072, 12, 0, "d7ef7edf0101009ff71a5af783301221b97abd3bc23f0c9541ab645b4f60772f"],
+    "Regent Shanghai dark walnut": [17300, 12, 0, "70707cd2c73438fe1d5a9e3bc5285ad1ba2873987e15fa6b65533a77dfcc1c64"],
+    "Regent Shanghai foyer glazing": [130, 6, 0, "5d8d17a1c658cdb3a9892820af8ae0470c70f680b1bd1e3bafb42c9622602ad1"],
+    "Regent Shanghai guest curtains": [302, 2, 0, "3352888e495d34ec1fbad609f12e1661aea8a87ff5dec58ef3bc1e466e724c6b"],
+    "Regent Shanghai pale nickel": [21284, 12, 0, "1d306d712e768ff5883229500cd2135d5fc96ced6b180362f1565578f49b3b8e"],
+    "Regent Shanghai suite rear walls": [2332, 24, 0, "b2ffadaca4a36f8e22f38631313d25aa9eddf2d97821e395f36cc1dd9b5bba55"]
+  },
+  "bundHyatt": {
+    "Hyatt on the Bund curved curtain wall": [396, 26, 52, "48f14a624809b9c6ff8aeb47734a991477323923233f909b0a8f418195225f43"],
+    "Hyatt on the Bund open view glass": [2898, 0, 24, "ff1f27c1eb13c2186fe3d967c5546586f88a283c69c7d525d60a310714c7c26d"]
+  },
+  "whiteMagnolia": {
+    "White Magnolia Plaza Low E office units": [7056, 224, 0, "48c4d9fbe8d1c4275111643f6dbd021ca013fd870c8e0af0cac301edb7d508b1"]
+  },
+  "bundOcean": {
+    "Shanghai Ocean Plaza Blue reflective glass": [588, 12, 0, "78fc2e958069a0803ef8dc31865e7336b77ac34c93bcf8d079e844fbf314e1fa"]
+  },
+  "bundPort": {
+    "SIPG Tower North glazing": [414, 24, 0, "185e2f122658c66afee458348f3a652d35fa678efdb72c42c1afa094cb978f29"]
+  },
+  "wShanghai": {
+    "W Shanghai The Bund Deck boards": [1892, 38, 0, "357c2cdec2e0cf2265d6acf01fec98d3a2d2fef962875bc2d924261186c744b2"],
+    "W Shanghai The Bund Guest bay IGUs": [228, 96, 58, "362fc8a073e59518eb32e08f729e5fd7433da10cabf0d84055c86fd010539ec0"],
+    "W Shanghai The Bund Low iron vision glass": [2124, 0, 104, "1dd1192917742e3ed4f1b2ac0b572c33832c1c920c959903b8d450d13014acc8"]
+  },
+  "magnoliaMall": {
+    "Sinar Mas Plaza retail galleries balustrades": [1132, 0, 40, "e6b2a442ff9e3cc369ccf835a8f9feec291985a247a3462b1051fb705f8f8c4f"],
+    "Sinar Mas Plaza retail galleries smoky glazing": [248, 4, 14, "80e29d3e4dcc9f4439ebb21721edf74b59a3bb789831a2da7272d7aac56ba1de"],
+    "Sinar Mas Plaza retail galleries window displays": [754, 28, 64, "8899fb1bf73e0e943b09b1dac6e2c10a53ab183525d465084bb8a6a52b006549"]
+  },
+  "mandarin": {
+    "Mandarin Oriental moCool": [2986, 8, 0, "4d30534e12226ad8452847c4527cf93756dda74a405b27daeae492de2da53301"]
+  },
+  "clockPlaza": {
+    "Fenghe Road square bronze-edging": [684, 180, 12, "50e5f6afffc8cb5640c855de9273c02846459afa0ff8e0c61831c484f6c4516b"],
+    "Fenghe Road square charcoal": [864, 288, 0, "7953d66b2c6378b89b43d3a4eea122cdead3fe6bf90bdcad779020e2236cb7c4"],
+    "Fenghe Road square glass-clear": [28, 14, 0, "66ed700f3b2b31497ca93ebefa0109b9907af38ee8e0e28c1e4410c325fa9eee"],
+    "Fenghe Road square oak fixtures": [288, 208, 96, "d735223bff2e3625ba63f5226530abc675bb21e01238f8a98d4dbc98310e07fb"],
+    "Fenghe Road square pale-metal": [324, 36, 0, "bd379f2cb2788f4eef5e5284b573a375fc528cd26a7fbd92496a5a12dc242e32"],
+    "Fenghe Road square portal bronze": [612, 252, 0, "63f7f849503d8a765d64c2f8ec726469c910e62ef734e4029c73a3a4aada1798"],
+    "Fenghe Road square sales floor": [1508, 1080, 660, "80ba90fd24a95c487d5f7dbb78f238552037a0b2a7d33f7085212b22abec053f"],
+    "Fenghe Road square shelf colour 0": [1412, 920, 440, "eef3e97b6443efde6e2ba81bbc117dcfc4b98074eec1d449159fcfb6503d7278"],
+    "Fenghe Road square shelf colour 1": [1128, 888, 396, "219e8b88b0c4ed1e0b59305694e1e24473170b116a220e80a63256ef7f26e47d"],
+    "Fenghe Road square shelf colour 2": [1572, 948, 468, "e207287c19bfed7404692646d105a8ed44ff7e68bb81ac6658eaa1e466ce8023"],
+    "Fenghe Road square shelf colour 3": [1128, 864, 360, "d0a8ab10928ab09d9a5a0ea8e83126ca2e399be6732a4b161c45398eab96a45b"],
+    "Fenghe Road square shelf colour 4": [1400, 908, 428, "80a13be963812114eb5c6b816e8453db78fb18bdc9a81e311f15154b9b121bce"],
+    "Fenghe Road square shelf colour 5": [1116, 876, 372, "db6c5aa2a678e0fe3205837c161458b793da16a545461f1ce993910be2fb2b2b"],
+    "Fenghe Road square shop luminaires": [2100, 1520, 540, "b12aa32a7ccdee60c6d193b10530045e9830e983d133c8d290e2ebd8358cad4c"]
+  },
+  "aquarium": {
+    "Shanghai Ocean Aquarium aqAl": [856, 19, 91, "e1498698a9339be999e532a8aa17e76d55231b4df3602db0adfdbff008d589cd"],
+    "Shanghai Ocean Aquarium aqEdge": [740, 44, 154, "ee5f44ca78aa0897a1f015b431b8b203e0ffaac014a0fceeb8f20a356f4517db"],
+    "Shanghai Ocean Aquarium aqIndoor": [252, 21, 75, "0119e167f130ef5be94f9d5f3a2c4479c84ed2033cda47a213da5eb9ef4753c7"],
+    "Shanghai Ocean Aquarium aqRecess": [328, 26, 12, "11cc81d3624082880a1cbd150513e5452dea13a2b8e0688f2f8f194b7f155d26"],
+    "Shanghai Ocean Aquarium aqStone": [96, 10, 72, "e1391c9380cede820c994aea8772de78543b88ba53634176f2a188b878b06157"],
+    "Shanghai Ocean Aquarium aqTeal": [48, 4, 18, "7efb150543295b75b10fae05b1a152f903a33dc4d12cfada4b99774c78de9011"],
+    "Shanghai Ocean Aquarium clear 8faeb6": [56, 16, 0, "ae9d2162f5cb5db2a10214bec88530541f1309cb95a1d8122a5ee7be25901015"],
+    "Shanghai Ocean Aquarium frame 293744": [7904, 96, 0, "b231e1d0622c1e2a681705083a6343f16320584cfbf39a1fc60387f1700f7716"],
+    "Shanghai Ocean Aquarium frame 3e5868": [1104, 72, 36, "6d274244061de24f786a8dd51e45d5aa7c09fa95322c238a96172ef7b925f8e4"],
+    "Shanghai Ocean Aquarium frame 839096": [1736, 2, 12, "bdd243b17bf80a1b1141ebf0be59f30d1fae1a965d90278055216054bdcad3f7"],
+    "Shanghai Ocean Aquarium frame a5b0ad": [6376, 512, 0, "ffbe509eed56c31433a63d1b5a0a8f2579f105ca219f38f7c46687508c98addb"]
+  },
+  "pearl": {
+    "Pearl aluminium panels": [11184, 1728, 0, "d1a1889ca8a83f04a0e3b1ee378637dc54bf5342f87035cfa036225ab2dd1a1b"],
+    "Pearl aluminium trim": [20788, 5796, 0, "5df4cdb876a5c536407ba2d01a5112b11c6f06486e79db837ed469795609d174"],
+    "Pearl bridge glass": [744, 72, 0, "17bdf95b0fb66e6aa8410f0c289470fac7e4c7b31c3f17df9f101793e527fe85"],
+    "Pearl brushed steel": [21628, 776, 536, "14e7b51d242b00632e0e91c6d590c0ed47183950552c2deab01f43f09f3c76dd"],
+    "Pearl edge light": [6000, 288, 0, "4a438a992b9682903d68d0d102a2a23591dcdd6917bc7b3f9fdbe25180d3e47e"],
+    "Pearl observation windows": [648, 384, 30, "62ee8bcd9b204984474ca5226a64865b44136601019693f33e15acb8d5954a4b"],
+    "Pearl rose diagrid": [2448, 288, 0, "74118c78f1f5e320ecfb130975d804fdd4dc27d9b1db1119b29ed93d55c65de1"],
+    "Pearl soffit and reveals": [2784, 248, 120, "8cf19c76965846ecd42c743f4d3857659d7e5f2d906f933cba8a85f89e2e8913"]
+  },
+  "superBrand": {
+    "Super Brand Mall beige sandstone": [3550, 8, 44, "d611765f6e83fba2e512d0fec6a32f42495bb241f762eb3ced3b3925b23ca5a9"],
+    "Super Brand Mall bronze doors": [480, 48, 0, "0b60be7922999422170e15760861b2bb04cdd1b412f931ed9e71b868fd619ede"],
+    "Super Brand Mall clear glass": [206, 0, 362, "1e6a09fcef866f6307980a5c60c43f7d193435e393af09bd2528b4640b475536"],
+    "Super Brand Mall oxidised bronze": [18634, 48, 48, "a7ba90d582ed43583050361720ac98f2181253abab831c637fecaca3f0eadf91"],
+    "Super Brand Mall red sandstone": [2232, 24, 72, "190afff180936229981ce8db1fcb3313fb70461ecac1b7bb86a3a0e7dab8ac3c"],
+    "Super Brand Mall satin champagne": [23064, 26, 250, "b7215c24803523fca0671d5b4f70b6f35cc37e6b02a35369ccbbdcc1dbf79abb"],
+    "Super Brand Mall shop wall": [52, 2, 8, "5015f380676241b79e864e6b1bf7fccf3cdb74fa462fd08a5478538b76f0ed14"],
+    "Super Brand Mall stainless sections": [11140, 174, 174, "04df70a936bebe877aed6e94450f355e9db075118b0c1a1cc4e77343e687767c"],
+    "Super Brand Mall west glass screen": [482, 312, 0, "ece1c086439b65df8d26ecea654bbb8ffcf4986e719c7d75dc04fcc0fc9945c0"]
+  },
+  "ifcPlaza": {
+    "Pudong glass pavilion arcade windows": [308, 144, 0, "e88ba78c4a63326443592d17121301a38842743f5e5f0617114948af9619d79c"],
+    "Pudong glass pavilion brushed steel": [10916, 180, 132, "364d60c988fa1904c113f39af491c35914c35d758f75e8c09c2987ca138abc73"],
+    "Pudong glass pavilion laminated edges": [5040, 408, 360, "53b3f7f6733ce421bf3d7a4b62cc122a7f1b1e2f1f677824d38ca45fb719a691"],
+    "Pudong glass pavilion low iron glass": [5406, 38, 130, "d218dd69745bb4f50c2fe084581de1bc85ca8546a295ed9e4177d63846e13d2e"]
+  },
+  "aurora": {
+    "Aurora Plaza arched glazing": [3454, 88, 40, "e48c1eb0351a659c8a0edfcfc71d70b8e6ae7a1222e2a4c48ccc2b9b093b7198"],
+    "Aurora Plaza ashlar": [4264, 34, 142, "10512eed7e296baa2e4f4961753896c487a4579bbc64bf27bee54dfcbac2c14e"],
+    "Aurora Plaza bronze doors": [12652, 336, 768, "a9cb3c81df011563f130498e0cfd1632a742915e321f692f520f1e169db7447f"],
+    "Aurora Plaza museum blue fins": [1680, 48, 120, "3d616c6a05297932915105bc80f5f39c14a64803131be6390db72132e6058373"],
+    "Aurora Plaza museum core": [24, 4, 18, "ba022577373793995aaba5af3de747cd9610b95d013382586eaa26dee8a01d32"],
+    "Aurora Plaza museum daylight slots": [120, 36, 0, "deecda43be492d816bf0c602215abbe752f71f137d9cde5faa489ef0aee64ecb"],
+    "Aurora Plaza museum opal glass": [12, 4, 18, "c5f788cc8f406633c80aa044f4fd5dc49ba924e9c976aba3e4842aa4dc5824d6"],
+    "Aurora Plaza silver flashing": [20164, 228, 168, "09b37a13a00a883f5f7df0a09e2e0f1f8e8a039255c08f81b677ffdbe988b427"],
+    "Aurora Plaza travertine": [11356, 28, 52, "c4f215f0175e5055b97b3dbf91ce579fc875a1e951cbba2f8eeffde187b1ba2e"]
+  },
+  "ifcMall": {
+    "Shanghai ifc mall bronze doors": [480, 48, 0, "a09a240e8403b00b0258cd4df6c2a9c3db6db01be974f17b844a274c1757c56d"],
+    "Shanghai ifc mall oxidised bronze": [5868, 48, 0, "6f9dba613e37a62a71fe2c941f5dc74da03811c999c38f1314c75d830639ff51"],
+    "Shanghai ifc mall shop wall": [40, 4, 12, "a67aaf8e8feace240e27f2e0d3d7ceb1fbda619cd7868650846970f8e6e8d2d8"],
+    "Shanghai ifc mall stainless sections": [17148, 144, 0, "937a12a6f49dd4c82992cc4a0eed930771376b7c7334a4b275e98b895346ff7a"]
+  },
+  "ifcNorth": {
+    "Shanghai IFC North shopfronts": [18, 8, 0, "5baf9313f9475c3b9025709cfba7a41d41f05ac3bdd554242deb581cd445f800"]
+  },
+  "museumPudong": {
+    "Museum of Art Pudong ceiling wash": [2004, 1440, 1440, "e155bdbd7ae72a5f11307c6e6394585d9e01cec34ea7ec05930ea35c931ddae2"],
+    "Museum of Art Pudong east gallery glass": [62, 8, 0, "69fbeba975b139930438b421033c7ce6f32b33e8eb981ca368764f22a89839f7"],
+    "Museum of Art Pudong stainless sections": [12828, 384, 384, "efd0587099895eb748a4504b23df75b606fe561964fc0f1b10f3cd1cf9eb7044"]
+  },
+  "floatingCourt": {
+    "Oriental Floating Court and Century Avenue blue-green-glass": [264, 22, 22, "ce9779feb704979ed716ff87fe4c02aef26770ba475f8c014e754147fa424761"],
+    "Oriental Floating Court and Century Avenue bronze-door-glass": [144, 24, 0, "67c3b4c9ce10d740de457b88792ec66b5842268697c1d40c97a142ac64b90e99"],
+    "Oriental Floating Court and Century Avenue bronze-edging": [864, 144, 0, "8226b946cf91471335c5b50a783a0b22f8bdc4af7c28bc98a4b0470840703841"],
+    "Oriental Floating Court and Century Avenue charcoal": [5736, 747, 207, "ff8c7106cdb45040bfbed033c7f36dc54d2b5cf45d675b6e0663c6c9cd1473d2"],
+    "Oriental Floating Court and Century Avenue olive-smoke-glass": [168, 36, 0, "9dc85d4e901f1df1ff27c4df614e3be85c00cf4593f1ab525c428dad608d4f9a"],
+    "Oriental Floating Court and Century Avenue satin-stainless": [50816, 48, 0, "1bc7d724ab5ada9ec14559eb18ae34164dd01915b1024898dff15f7b01efd79d"]
+  },
+  "pearlRing": {
+    "Pearl Ring, elevated promenade satin-stainless": [69764, 720, 528, "d66d94d9f8a10db0fba06d3e06b6eab6ca201d7f0e43fa10818394a136d9e8dc"]
+  },
+  "jinmao@2": {
+    "Jin Mao Tower Observation windows": [240, 80, 0, "f8927e11087864f3e758762961e28acf740693c9c69d9fe4b16b42c6c0bfee86"]
+  },
+  "jinmaoGallery@2": {
+    "Grand Hyatt atrium and J-Life glass guard": [7860, 80, 80, "8cf7f611839c34f22b430b959e28733ab4abe86ff90f9374833b966e137f8d3e"]
+  },
+  "jinmaoCourts": {
+    "Jin Mao sunken courtyards bronze-door-glass": [24, 12, 0, "c2f264e1db2d16c7f379a53d65304d30ee0f9ef09560b6386b50fbf9753e2003"],
+    "Jin Mao sunken courtyards bronze-edging": [192, 96, 0, "5e7d0e3f383948f7b8ebc399b7643a9425252a1703d857e17564dcb26947331d"],
+    "Jin Mao sunken courtyards cafe-dark": [48, 48, 0, "dad41912d0459b293e4c0cae10a189cf3bec060c8be6d6681d2271df669777ea"],
+    "Jin Mao sunken courtyards charcoal": [384, 384, 0, "9af0400ad0720a1fef4315f294d0023ef83447c8884da47f93adf533c1c6ed9b"],
+    "Jin Mao sunken courtyards satin-stainless": [23456, 24, 0, "bc6b5ef17b2cd5da669d584dac318344c00a2b2d82772ab2e9500283e92f31ff"]
+  },
+  "towerPodium": {
+    "Shanghai Tower podium cream limestone": [5146, 60, 0, "96f5160678c0229ff011cc28350a401adb860507787f9002da0c2724540a9c8b"],
+    "Shanghai Tower podium graphite joints": [75458, 120, 0, "54b020dc25567ccb20cce51208e18d6b304ed22904f169e58ac032fb8e58c597"],
+    "Shanghai Tower podium smoke backdrop": [692, 60, 0, "51f868e7652242e9a70224f862fb09992f7a58071359b8695b0d2ddfb54c916c"],
+    "Shanghai Tower podium stainless rails": [46168, 48, 0, "f905e55a2cb14d27e40fdb00926790a1c68f089b40af3335b9eed4c316f12db7"]
+  },
+  "shanghaiTower@3": {
+    "Shanghai Tower A low iron skin": [42771, 6, 0, "bba16ca80c6857838cbe6205a8b1cdd7ad7309d0999487fe64e327b5fb5ec901"],
+    "Shanghai Tower anodised pressure caps": [221918, 16, 0, "89e904939666db2d05f700b5e692c7e3d2f6088dfc28d1f07cc352d40ee5d9e5"],
+    "Shanghai Tower composite plates": [68352, 254, 274, "13515de5c22d8e5e35ee9902846d46fec23a9aabcbacbea41dea3f098a04fd55"],
+    "Shanghai Tower warm terrazzo": [12160, 196, 216, "a5ff751b4f022763afae2d88b4e48805b4c054cd719c25bd228d69614c7bd76f"]
+  },
+  "swfcPodium": {
+    "SWFC Forum and shops champagne downlights": [1256, 48, 0, "9650777e100e1d350dcabc0f6879c12f0d9554cc2a11af8e87e544120b0ab2f8"],
+    "SWFC Forum and shops glass guard": [106, 18, 14, "7aeca4c606e3f793ad8a87812f94c6efc33908ebefadf36780606dfd84efec36"],
+    "SWFC Forum and shops lobby glass": [488, 58, 2, "9d03275846c272e4a2f7d2c27414383c6d3ac0bfe57868c4f876d71be65c2c3b"],
+    "SWFC Forum and shops manganese bronze": [13816, 156, 72, "10ceae5ce46dd33b11e784b5c5a5ce7cc2beb41ab266d02bcb7bd6227cdc3c5e"],
+    "SWFC Forum and shops satin silver": [17716, 712, 244, "e2f0124896f6f85570697fa547106addc38bd027a4a5376147a9ab61afe8f1c8"]
+  },
+  "swfc@2": {
+    "Shanghai World Financial Center Brushed stainless": [4488, 4, 24, "7c92efd9f85ab3160d0ebba97a82c6fbb35160ebd9daa80d0c4148e4f77b747c"],
+    "Shanghai World Financial Center Recessed reveals": [11884, 92, 200, "7a4733a1b08b40f54e591f31e64cb01ce8ca85fb241f8d7a9f782aa09c9ab562"],
+    "Shanghai World Financial Center Sky arena windows": [36, 12, 24, "361b0b4b8cfc994caa62fbb1f6404e9565c00616d574366ebba41bfe94319cf9"],
+    "Shanghai World Financial Center Unitized blue curtain": [2828, 8, 16, "3133ccd03709bec12b7b020f0d19e1d8880ebc1ae671502c173d687af85a0ee6"]
+  },
+  "shimao8": {
+    "Shimao Riviera 8 apricot render": [408, 10, 28, "afb040e7fcfb2b7b5583f364267adeeecc15656cbf9cfcb0b6254e8a1665944b"],
+    "Shimao Riviera 8 bay glazing": [1270, 2, 0, "2a2238ed67dce3d1242fb52eface7969225c6cf7f3dd1b44278c776c31c2616c"],
+    "Shimao Riviera 8 green casements": [5016, 4, 0, "bf55d3497bc4aabee8fa1cd265cb0199df0326c817be6afb6ec0a90d1b87fb6f"],
+    "Shimao Riviera 8 upper return": [1394, 4, 0, "c6a64d17b734847118581947febed076cb2e3d3da740d69da787d026cd8bd23b"]
+  },
+  "westBundTwinWest": {
+    "AI Tower W bay": [1914, 2, 0, "a6d1eb104e7787b16304a4a3e1765051c6c49c84e79374649226acb35c881669"],
+    "AI Tower W cool": [2170, 2, 0, "f8b0f876652992e1afbbfa45a84ef52539683b998cd40925c64febf6455fd3d7"],
+    "AI Tower W gilding": [6248, 24, 0, "a0bd42cece72e9bb062a79427825e4e9f82bf5591e85da08f83779f91258cc62"],
+    "AI Tower W high": [908, 4, 0, "7640b1d3e0ae5a264bc9846ca9a1b8e3c23757d2d643e39ee8b13eeddc442b43"],
+    "AI Tower W light": [2780, 8, 0, "25d223854a48acb3a3c518e82048ec66df8bf8c0c410ca2b6843cce478637e42"],
+    "AI Tower W reading": [2004, 76, 0, "8881a8aec585a2ef75f2b68c1accc81a743ba3dffe23e8c00b6bb53e6baf90a0"],
+    "AI Tower W showroom": [540, 8, 0, "cc79efdcfda8b7170a1713756a9d6a794ab8fca4e268e59adb27da03787cef05"],
+    "AI Tower W waist": [5184, 12, 0, "a1a1a8b972345c3c5310312aba138f0ca5a5b377c15fd499ec6a1eb00f14230a"]
+  },
+  "westBundSquare": {
+    "TANK urban plaza chalk": [3392, 64, 0, "3f1c977dfa5e53411ee12a5d58882882889a636d49a0f7bd65f2c728698fb0be"],
+    "TANK urban plaza curtain": [160, 8, 8, "7a6ddeb8d363f6dbeb2d8b1053e7bb2c9ba6a6c0ccc9f3e4db3c2d87af4a46b7"],
+    "TANK urban plaza honey": [1044, 576, 0, "6d6646dd5b888974258bd7dd6b0b6892d603ad8d15e8e8c108b9d4d40c2e2f1a"],
+    "TANK urban plaza ink": [9536, 204, 0, "0537de1cb62003d79f9599401cda227686e958a755ef27e2659f2ce181fe1757"],
+    "TANK urban plaza liner": [2472, 20, 20, "174fe4f703d32ed166c16747fbaa3902e6f3fdc060e0b0d54d0ea6df2d9fee81"],
+    "TANK urban plaza lip": [4044, 192, 0, "98db4fa0f2d0c578776fa9cacbcff361f15a131183ca6aff9789233c39cd7959"],
+    "TANK urban plaza smoke": [972, 576, 0, "7f6f1f14410e17b556f640171e5a276d521099f19442efcea6eaae0b5a5f6b08"],
+    "TANK urban plaza steel": [5736, 96, 0, "f7af856c82ec7dd4f3a0074972cc25c24d2ab3af5187127ce7fe61427835df83"],
+    "TANK urban plaza zinc": [2328, 212, 20, "0d58d00fb729ed836804389c15f2e974bd3a12f664ecf98b279513fafde529a1"]
+  },
+  "westBundTank3": {
+    "TANK 3 ink": [12, 12, 0, "a079a335b8402a23038143488a3d4a3988d27bafb66ca94eb688e7aa335ccb08"],
+    "TANK 3 liner": [24, 12, 0, "54dbdff262e3a4fc4d4d13cd4bf38d40204abdd2b63b741a95f3fff07c2e01f4"],
+    "TANK 3 lip": [3036, 12, 0, "caa7e0e7a806a17a24489603f9bcccbb4a35dda1affee693d631c5162bed9999"],
+    "TANK 3 pane": [284, 284, 0, "08592b181aa14514efaeac14d0ecdcf2d9122a9f3563dddb8d3c303071c59866"],
+    "TANK 3 shell": [300, 16, 16, "9034548d5c6e7851b6c9418941e92facd2833ea08a1ebfa1778a2f058945094a"],
+    "TANK 3 zinc": [552, 80, 0, "4b09e668b27fba638b24191b1d418b5d7c23057320d72979f8861be9bf9eec46"]
+  },
+  "westBundTank4": {
+    "TANK 4 ink": [12, 12, 0, "6da6a373e9c53f0eeee7b7b88c09f55be3332538f8436f9c9eae087150abe3b3"],
+    "TANK 4 liner": [1412, 12, 0, "6e7b7f4949217837c2b65a6972ef8f61531622a4d69a09344bb7841e3ba50485"],
+    "TANK 4 lip": [2956, 12, 0, "49e4e847a886693aaf2f96b6a6b02fa2949fa4f5ba4e0462ed3ca13737f740fc"],
+    "TANK 4 pane": [1000, 806, 0, "c9377a268afe27eb141cd01678c80e447c21231f85fde1581a80f2c0fc90cb04"],
+    "TANK 4 shell": [1988, 58, 58, "deec278c2cd95ff3f0be061330ba19397e323206431408fc3d88f8cf7db98738"]
+  },
+  "westBundTanks": {
+    "TANK planted roof precast": [2032, 278, 0, "d59b050d185d4e76894a5066b41a31f5df41aa8687cd46593fad9e64e315729d"],
+    "TANK planted roof verge": [79416, 8146, 0, "60365bbb0f8059e6477e6073ae1ccca63f9bd21d0536c32d3b9638373e94ee50"]
+  }
+}

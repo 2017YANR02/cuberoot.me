@@ -1,8 +1,9 @@
+import {positionalSample} from './site_assistant_sample_state.js';
 // Exact decimal aggregates over an ordered multiset. Reject the whole
 // reduction if an event, scope, output unit or precision is unresolved.
 const number='(?:0|[1-9]\\d{0,5})(?:\\.\\d{1,4})?';
-const list=new RegExp('^(?:给定|已知|有|用|算一下|请计算)?(?:这组|一组)?(?:数值|数据|数字|样本)?(?:为|是|:)?('+number+'(?:[,、]'+number+'){1,39})(秒|米|元|个|分|克)?[,;]?(.*)$');
-const update=new RegExp('^(?:请)?(?:把|将)?第(\\d{1,2})(?:项|个|个数|次)(?:改为|更正为|改成|换为)('+number+')(?![.\\d])');
+const list=new RegExp('^(?:给定|已知|有|用|算一下|请计算)?(?:这组|一组)?(?:数值|数据|数字|样本|用时|计时|记录|成绩)?(?:为|是|:)?('+number+'(?:[,、]'+number+'){1,39})(秒|米|元|个|分|克)?[,;]?(.*)$');
+const update=new RegExp('^(?:请)?(?:把|将)?第(\\d{1,2})(?:项|个数|个|次|把)(?:实际是|实际为|改为|更正为|改成|换为)('+number+')(?![.\\d])');
 const append=new RegExp('^(?:再|又)?(?:加入|增加|追加|补入)('+number+')(?![.\\d])');
 const remove=/^(?:删掉|删除|去掉)第(\d{1,2})(?:项|个数|个|次)/;
 const fields=/算术平均值?|平均数|平均值|均值|中位数|极差|总和|最大值|最小值|众数/g;
@@ -19,13 +20,32 @@ function render(n:number,d=1){
 export function orderedSample(rows:readonly string[]){
   if(!rows.length || rows.length>16 || rows.some(r=>r.length>184))return;
   const inputs=rows.map(r=>r.normalize('NFKC').replace(/[ \t]/g,'').replace(/[。?！!]$/,''));
-  const match=list.exec(inputs[0]);
+  // Normalize positional numerals only in an indexed update. A single
+  // scalar aggregate is closed only when every other instruction binds.
+  const declared=/^([一二两三四五六七八九十]|\d{1,2})(?:把|次|项)(?:普通)?(?:训练|计时)?(?=记录|用时|数据|成绩)/.exec(inputs[0]);
+  if(declared && !/普通|算术|均值|中位数|极差|总和|不去|全部计入/.test(inputs[0]))return;
+  const match=list.exec(inputs[0].slice(declared?.[0].length??0));
   if(!match)return;
   const unit=match[2]??'';
   const samples=match[1].split(/[、,]/).map(scaled);
+  const original=samples.slice();
+  if(declared){
+    const count=Number(declared[1])||'零一二三四五六七八九十'.indexOf(declared[1].replace('两','二'));
+    if(count!==samples.length)return;
+  }
+  // A bare average of five timed solves has a separate trimming policy.
+  // Only own it when the method was explicitly disambiguated.
+  if(samples.length===5 && /平均/.test(match[3]) && !/普通|算术|不去|没有?去掉任何|全部计入/.test(inputs[0]) &&
+    (unit==='秒'||/用时|计时|成绩/.test(inputs[0])))return;
   let metric='',bare=false;
   for(const [i,line] of inputs.entries()){
-    let q=i?line:match[3];
+    let q=i?line.replace(/第([一二三四五六七八九])(?=把|项|次|个)/,(_,n:string)=>'第'+'零一二三四五六七八九'.indexOf(n)):match[3];
+    q=q.replace(/(?:没有?去掉任何成绩的|普通的?|不去头尾的?)(?=平均|均值|中位数)/g,'')
+      .replace(/(?<!算术)平均(?!数|值|速度|分配)/g,'均值')
+      .replace(/^(?:把|将)?(?:末尾|最后一[次把项])(?=改为|改成|更正为)/,'第'+samples.length+'项')
+      .replace(/(?:也)?告诉我(?:吧)?$/,'')
+      .replace(/(?:改成|变成|会是)(?=多少[呢?。]?$)/,'')
+      .replace(/^(?:现在|当前)?取(?=均值|中位数|平均|极差|总和)/,'');
     const change=i?update.exec(q):null,add=i?append.exec(q):null,drop=i?remove.exec(q):null;
     const op=change??add??drop;
     if(op){
@@ -39,12 +59,38 @@ export function orderedSample(rows:readonly string[]){
       }
       if(!samples.length || samples.length>40)return;
     }
+    if(i)q=q.replace(/^[,;]?(?:再)?(?:算(?:一下)?|计算|求)?(?:改后|更正后|修改后|修正后)的?(?=均值|中位数|平均|算术平均|总和|极差|最[大小]值)/,'');
+    // A comparison reads both versions. Compute on unrounded samples and
+    // never use a former assistant result as the reference value.
+    if(i && !op && i===inputs.length-1 && original.length===samples.length){
+      const comparison=/^(?:这次(?:修改|更正|调整)让)?(均值|平均值?|中位数|总和|极差)?比(?:最初|原始|原来)的?(均值|平均值?|中位数|总和|极差)?(?:增加|减少|多|少)(?:了)?(?:多少|几)(秒|米|元|个|分|克)?(?:,只问(均值|平均值?|中位数|总和|极差))?$/.exec(q);
+      if(comparison){
+        const names=[...new Set([comparison[1],comparison[2],comparison[4]].filter(Boolean).map(k=>k.replace(/^平均值?$/,'均值')))];
+        if(names.length!==1 || comparison[3] && comparison[3]!==unit)return;
+        const key=names[0],size=samples.length;
+        const numerator=(s:number[])=>{
+          const a=s.slice().sort((x,y)=>x-y);
+          if(key==='中位数')return a[Math.floor(size/2)]+a[Math.floor((size-1)/2)];
+          if(key==='极差')return a[size-1]-a[0];
+          return a.reduce((x,y)=>x+y,0);
+        };
+        const diff=numerator(samples)-numerator(original);
+        const value=render(Math.abs(diff),key==='均值'?size:key==='中位数'?2:1);
+        if(!value)return;
+        const answer=diff===0?'没有变化，差值为0'+unit:(diff>0?'增加':'减少')+value+unit;
+        return {answer,state:{metric:key,original:original.map(x=>render(x)),current:samples.map(x=>render(x)),unit},
+          task:'分别核对原始和当前两组的同一指标，使用未舍入数值相减，并说明变化方向。'};
+      }
+    }
     const names=q.match(fields)??[];
     if(names.length>1 || (!names.length && !op && i && !/重算|重新计算|只给数字/.test(q)))return;
     if(names[0])metric=names[0];
     bare=/(?:只|仅)(?:给|写|报|输出)数字/.test(q);
     if(q.replace(fields,'').replace(/(?:只|仅)(?:给|写|报|输出)数字|计算|重算|重新|求|请|多少|给出|当前|现在|[是为的呢再算,;:]/g,''))return;
   }
+  // Bare timed position edits already have a solver with its own reasoning
+  // and reconciliation contract. Keep exactly one owner for these edits.
+  if(bare && unit==="秒" && rows.length>1 && positionalSample(rows))return;
   const sorted=samples.slice().sort((a,b)=>a-b),size=sorted.length,mid=Math.floor(size/2);
   let answer:string|undefined;
   if(metric==='众数'){
@@ -61,7 +107,13 @@ export function orderedSample(rows:readonly string[]){
   else if(metric==='最小值')answer=render(sorted[0]);
   else if(metric)answer=render(samples.reduce((a,b)=>a+b,0),metric==='总和'?1:size);
   if(!answer)return;
-  return {answer:answer+(bare?'':unit),state:{values:samples.map(x=>render(x)),metric,unit},
+  // Preserve the same ordered data and metric in the chat card. Do not
+  // reconstruct trimming from a coincidentally equal rounded result.
+  const timed=!bare && unit==='秒' && /均值|平均/.test(metric) && size>=3 &&
+    samples.every(x=>x>0 && x%10===0 && x<=864000000) && /^\d+(?:\.\d{1,2})?$/.test(answer);
+  const values=samples.map(x=>render(x)!);
+  return {answer:answer+(bare?'':unit),state:{values,metric,unit},
+    ...(timed?{averages:[{inputs:values,trimmed:false}]}:{}),
     task:'按原顺序执行修改，保留重复项，独立核算最终统计量。'};
 }
 

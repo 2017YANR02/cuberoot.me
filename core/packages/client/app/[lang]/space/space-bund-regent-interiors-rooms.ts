@@ -21,10 +21,7 @@ export function riverRooms(k: Studio, f: Furniture, fixtures: GuestFixtures) {
     box(m.shell,0,-.006,-1.036,4.673,.012,3.636);
     box(m.terrazzo,0,.006,-.316,2.082,.012,2.126);
     box(m.plaster,0,2.967,2.235,4.664,.13,10.223);
-    box(m.washed,0,1.45,-2.847,4.703,2.9,.099);
-    box(m.walnut,-1.719,1.249,-2.776,1.019,2.498,.078);
-    box(m.maple,-1.718,1.249,-2.732,.886,2.336,.019);
-    box(m.gold,-1.339,1.101,-2.699,.131,.024,.044);
+    // The open entrance, returns and room-side wall are part of regentHall.
     for (const side of both) {
       const x = side * 2.315;
       box(m.smoke,x,h-.11,2.242,.123,.22,10.18);

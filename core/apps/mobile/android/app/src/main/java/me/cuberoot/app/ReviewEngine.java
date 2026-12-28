@@ -42,6 +42,9 @@ final class ReviewEngine {
     private static native String centerKey(long handle, String scramble);
     private static native long seal(long handle);
     static native void freeCapture(long captured);
+    private static native void beginReplay(long handle, String file, String metadata);
+    private static native boolean endReplay(long handle, String report);
+    static File replayFile(File movie) { return new File(movie.getPath() + ".review.json"); }
     private static native void stop(long handle);
     private static native void destroy(long handle);
     private volatile boolean cancelled;
@@ -281,6 +284,9 @@ final class ReviewEngine {
     JSObject run(AssetManager assets, Preparation preparation, ReviewCaptureFits capture, File file, double fps, double start, double end, JSObject crop,
                  JSObject transform, String scramble, String language, DoubleConsumer progress) throws Exception {
         long began = SystemClock.elapsedRealtime();
+        File replay = replayFile(file);
+        replay.delete();
+        boolean tracing = false;
         MediaExtractor input = new MediaExtractor();
         try {
             checkActive();
@@ -301,6 +307,13 @@ final class ReviewEngine {
             long cached = capture == null || crop != null || !userTransform.isIdentity()
                 || !capture.compatible(uprightWidth, uprightHeight, centerKey(handle, scramble))
                 ? 0 : capture.sealed();
+            JSObject meta = new JSObject().put("platform", "Android").put("system", android.os.Build.VERSION.RELEASE)
+                .put("version", BuildConfig.VERSION_NAME).put("build", BuildConfig.VERSION_CODE)
+                .put("captureCache", cached != 0).put("language", language).put("rotation", rotation)
+                .put("size", new org.json.JSONArray(new int[]{width, height}))
+                .put("crop", new org.json.JSONArray(new int[]{area.left, area.top, area.width(), area.height()}));
+            beginReplay(handle, replay.getPath(), meta.toString());
+            tracing = true;
             int[] ticks = cached == 0 ? null : movieTicks(input, start, end, fps);
             Set<Integer> repairTicks = null;
             double decodeStart = start, decodeEnd = end;
@@ -346,6 +359,10 @@ final class ReviewEngine {
             if (preparation != null) preparation.keepForRetry(handle);
             JSObject result = new JSObject(new String(finish(handle, cached, ticks, area.width(), area.height(), frames > 0), StandardCharsets.UTF_8));
             checkActive();
+            JSObject report = result.getJSObject("diagnostic", new JSObject());
+            report.put("replayAvailable", endReplay(handle, report.toString()));
+            tracing = false;
+            result.put("diagnostic", report);
             String error = result.optString("error");
             if (!error.isEmpty()) throw new Failure(error.equals("state_limit") ? "review_search_limit" : error, result.getJSObject("diagnostic"));
             result.remove("error");
@@ -356,6 +373,7 @@ final class ReviewEngine {
             return result;
         } finally {
             input.release();
+            if (tracing) endReplay(handle, "{}");
             synchronized (this) { if (handle != 0) { destroy(handle); handle = 0; } }
         }
     }

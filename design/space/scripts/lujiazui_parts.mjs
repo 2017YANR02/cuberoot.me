@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { createRequire } from 'node:module';
+import { compileFunction } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
@@ -32,10 +33,15 @@ const { outputFiles } = buildSync({
       export { createOrientalPearl } from './app/[lang]/space/space-shanghai-pearl';
     `,
   },
-  bundle: true, write: false, format: 'esm', platform: 'node',
-  footer: { js: '//# sourceURL=lujiazui-authoring-bundle.mjs' },
+  bundle: true, write: false, format: 'cjs', platform: 'node', minifyWhitespace: true,
 });
-const lib = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
+// Compile the local authoring bundle directly. A data URL of the growing
+// skyline made the loader retain several copies of the entire district.
+const authored = { exports: {} };
+compileFunction(outputFiles[0].text, ['module', 'exports', 'require'],
+  { filename: 'lujiazui-authoring-bundle.cjs' })(authored, authored.exports, require);
+outputFiles.length = 0;
+const lib = authored.exports;
 
 function material(color, metalness = 0, roughness = .8, illumination = 0) {
   const m = new lib.MeshStandardMaterial({ color, metalness, roughness });
@@ -57,6 +63,8 @@ function part(mesh) {
   if (!uv || !normal || uv.count !== position.count || normal.count !== position.count) throw Error(mesh.name);
   return {
     name: mesh.name, doubleSided: m.side === lib.DoubleSide, color: m.color.toArray(), metal: m.metalness, rough: m.roughness,
+    castShadow: mesh.castShadow, receiveShadow: mesh.receiveShadow, renderOrder: mesh.renderOrder,
+    opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite,
     illumination: m.userData.spaceIllumination, shader: m.userData.spaceShaderKey ?? m.customProgramCacheKey(),
     position: binary(position.array), normal: binary(normal.array), uv: binary(uv.array),
     indices: binary(Uint32Array.from(geometry.index.array)),
@@ -82,6 +90,7 @@ if (!requested.length) {
   let groundAdded = false;
   let regional;
   const groups = requested.map(key => {
+    if (key === 'pearl') return authoredSite(lib.createOrientalPearl(material), key);
     if (['skyline','yangpu','xupu'].includes(key)) {
       regional ??= JSON.parse(gunzipSync(readFileSync(resolve(client, 'public/assets/space/shanghai-v1/skyline-261218.json.gz'))));
       return authoredSite(lib.skylinePart(key, regional, material), key);
@@ -124,10 +133,20 @@ if (!requested.length) {
     }
     const site = sites.find(s => s.key === key);
     if (!site) throw Error('Missing Lujiazui site: ' + key);
-    const data = { ...authoredSite(site.create(material, font), key, site.ids), district: site.district };
-    if (key === 'suzhouQuay') {
-      const barriers = lib.createShanghaiQuays(polygons, material, 'retired-channel');
-      if (barriers.userData.segments !== 2 || barriers.children.length !== 2) throw Error('Review the Suzhou Creek boundaries');
+    const created = site.create(material, font);
+    const data = { ...authoredSite(created, key, site.ids), district: site.district };
+    if (created.userData.facadeLighting) {
+      const { bundNumber, frontage, facadeLighting } = created.userData;
+      data.facade = { bundNumber, frontage, facadeLighting };
+    }
+    if (key === 'suzhouQuay' || key === 'bundShiliupu') {
+      const creek = key === 'suzhouQuay';
+      const barriers = lib.createShanghaiQuays(polygons, material, creek ? 'retired-channel' : 'retired-shiliupu');
+      const segments = creek ? 2 : 49;
+      if (barriers.userData.segments !== segments || barriers.children.length !== 2 ||
+          barriers.children.some(mesh => mesh.geometry.attributes.position.count !== segments * 36)) {
+        throw Error('Review the original quay wall and light channel at ' + key);
+      }
       data.channel = barriers.children.map(mesh => ({ position: binary(mesh.geometry.attributes.position.array) }));
     }
     if (site.replanted.length) {

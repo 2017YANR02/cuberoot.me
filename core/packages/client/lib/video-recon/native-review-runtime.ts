@@ -82,6 +82,7 @@ export async function notation(raw: string, current: string, fps: number, start:
   try {
     const data: {search:MoveSearchResult; poses:FittedPose[]; error?:string; search_memory?:typeof memory; missing_tick?:number; location?:'first'|'last'|'interior'} = JSON.parse(raw);
     if (data.error) {
+      search = data.search ?? undefined;
       if (data.error === 'review_memory_budget') memory = data.search_memory;
       missingTick = data.missing_tick;
       stage = data.missing_tick !== undefined ? 'cache_merge' : 'native';
@@ -150,7 +151,9 @@ export async function notation(raw: string, current: string, fps: number, start:
       const views = Object.fromEntries(opening ? options.map(({grip}) =>
         [grip.rotation, openingGripView(opening.pose.rotation, grip.rotation)]) : []);
       mark('presentation rows');
-      reviewPresentation({ cubeReplay: packCubeReplay(projected, 1000, 0, views), notation: { analysis: value, observation: { ...observed, opening: !!opening || undefined },
+      const diagnostic = buildReviewDiagnostic({ searchResult: search, searchError: '', sourceFps: fps,
+        initialScramble: current, solveStart: start, solveEnd: end, videoSize: { width: sourceWidth, height: sourceHeight } });
+      reviewPresentation({ diagnostic, cubeReplay: packCubeReplay(projected, 1000, 0, views), notation: { analysis: value, observation: { ...observed, opening: !!opening || undefined },
         options, inferred: !current }, rawScramble: scramble, rawMoves: observation.moves, editorQuery,
         captionHeader: buildCaptionHeader(value.result.text, value.result.seconds, '3x3'), wireframes, width: sourceWidth, height: sourceHeight, timeline: videoNotationTimeline(value.result, openingMs), scramble: value.result.scramble, openingMs,
         inspectionColors: reconInspectionOrientations(value.result.text).map(row => [row.line, row.colors]),
@@ -167,11 +170,12 @@ export async function notation(raw: string, current: string, fps: number, start:
     // Send only the same allowlisted diagnostic as the web player. Never bridge raw poses or errors as UI text.
     if (typeof reviewPresentation === 'function') {
       const report = buildReviewDiagnostic({ searchResult: search, searchError: '', sourceFps: fps,
-        initialScramble: current, solveStart: start, solveEnd: end });
+        initialScramble: current, solveStart: start, solveEnd: end, videoSize: { width: sourceWidth, height: sourceHeight } });
       const outcome = stage === 'move_search' ? report.outcome
         : reason === 'review_memory_budget' ? 'memory_limit'
         : reason === 'review_search_limit' ? 'timeout' : stage;
-      reviewPresentation({ diagnostic: { ...report, outcome, missingTick, prepared: memory?.prepared ?? report.prepared,
+      // Display-only moves are stripped by the local export action.
+      reviewPresentation({ diagnostic: { ...report, outcome, partial: search?.partial_review, missingTick, prepared: memory?.prepared ?? report.prepared,
         searchBudgetMiB: memory?.budget_mib, verifyingMoves: memory?.verifying } });
     }
     reviewComplete('', reason);

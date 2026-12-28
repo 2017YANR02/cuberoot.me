@@ -1,16 +1,18 @@
+import { lobbyGlass } from './space-shanghai-west-tank-plan';
 import type { Plan } from './space-shanghai-block';
 import { facade, type Facade, slattedSeat, steps, utilityCover } from './space-xuhui-elements';
 import type { Plot } from './space-xuhui-plot';
 import { plaza as y, fountain, nozzleRing, polar3, right, roof } from './space-xuhui-survey';
 import signs from './space-shanghai-inscriptions.json';
 
-export function entrance(f:Facade,c:number,h:number,d:number,width:number) {
+export function entrance(f:Facade,c:number,h:number,d:number,width:number,open=false) {
   const {box,pole}=f;
   // Pair of recessed doors, vertical pull bars, transom and sensor.
   box('ink',c,h+2.87,d+.065,width+.13,.194,.218);
   box('exit',c,h+2.798,d+.187,.34,.096,.043);
   box('void',c,h+2.654,d+.067,.187,.071,.13);
   box('seam',c,h+.028,d+.23,width+.082,.036,.62);
+  if(open)return;
   for(const side of [-1,1]){
     const u=c+side*width*.25;
     for(const v of [-1,1])box('zinc',u+v*(width*.25-.04),h+1.33,d+.069,.076,2.668,.117);
@@ -23,7 +25,9 @@ export function entrance(f:Facade,c:number,h:number,d:number,width:number) {
 function lobby(p:Plot,f:Facade,length:number,n:number,doors:number[],entry:boolean) {
   const {at,box,beam,label}=f;
   const step=length/n;
-  box('liner',length/2,y+1.995,.139,length,4.022,.139);
+  const {first,last,door}=lobbyGlass[entry?1:0];
+  if(first)box('liner',first*step/2,y+1.995,.139,first*step,4.022,.139);
+  if(last<n)box('liner',(n+last)*step/2,y+1.995,.139,(n-last)*step,4.022,.139);
   box('precast',length/2,4.194,1.019,length,.597,2.52);
   box('chalk',length/2,4.66,1.12,length,.19,2.32);
   box('liner',length/2,4.535,2.267,length,.068,.066);
@@ -37,26 +41,31 @@ function lobby(p:Plot,f:Facade,length:number,n:number,doors:number[],entry:boole
   }
   for(let j=0;j<=n;j++) {
     const u=j*step;
-    box('zinc',u,y+2.087,.918,.056,4.152,.133);
-    box('ink',u-.036,y+2.07,.903,.019,4.089,.093);
+    if(j===door)box('zinc',u,y+3.417,.918,.056,1.492,.133);
+    else {
+      box('zinc',u,y+2.087,.918,.056,4.152,.133);
+      box('ink',u-.036,y+2.07,.903,.019,4.089,.093);
+    }
     if(j===n)continue;
     const x=u+step*.5;
-    p.quad('curtain',at(u,y+.054,.838),at(u+step,y+.054,.838),at(u+step,3.778,.838),at(u,3.778,.838));
-    // Coated fins, shaded returns and the warm line behind the transoms
-    // give the glass depth at shallow angles without modelling the rooms.
-    box('smoke',x,y+1.907,.32,step-.037,3.75,.149);
-    box('honey',x,y+3.216,.44,step-.04,.065,.101);
+    const clear=j>=first&&j<last,open=j===door-1||j===door;
+    const sill=y+(open?2.671:.054);
+    p.quad('curtain',at(u,sill,.838),at(u+step,sill,.838),at(u+step,3.778,.838),at(u,3.778,.838));
+    if(!clear){
+      box('smoke',x,y+1.907,.32,step-.037,3.75,.149);
+      box('honey',x,y+3.216,.44,step-.04,.065,.101);
+    }
     if(j%4===2){
       box('zinc',u,y+2.08,.496,.248,4.124,.572);
       box('light',u,y+4.118,1.53,.132,.032,.143);
     }
     if(j%2===0)box('seam',u,4.177,2.326,.019,.57,.028);
-    for(let k=0;k<4;k++)box('lip',u+step*(k+.5)/4,y+1.35,.851,.12,.022,.022);
-    if(j%7===2||j%5===0)box('ink',x,y+1.268,.51,.253,2.151,.107);
+    if(!open)for(let k=0;k<4;k++)box('lip',u+step*(k+.5)/4,y+1.35,.851,.12,.022,.022);
+    if(!clear&&(j%7===2||j%5===0))box('ink',x,y+1.268,.51,.253,2.151,.107);
   }
   for(const j of doors) {
     const x=j*step;
-    entrance(f,x,y,.963,step*2);
+    entrance(f,x,y,.963,step*2,j===door);
     if(j===doors[0]&&entry) {
       box('ink',x,y+3.369,4.681,step*3.67,.749,.164);
       label('light',signs.tankEntrance+' ENTRANCE',x,y+3.359,4.773,step*3.15,.358);

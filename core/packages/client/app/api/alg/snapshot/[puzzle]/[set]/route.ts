@@ -24,6 +24,11 @@ export async function GET(_request: Request, context: { params: Promise<{ puzzle
   if (!preview && (!Object.hasOwn(ALG_CATALOG, puzzle) || !ALG_CATALOG[puzzle as AlgPuzzle].some(row => row.slug === set))) {
     return Response.json({ error: 'Unknown set' }, { status: 404 });
   }
+  if (process.env.NODE_ENV === 'development' && puzzle === '3x3') {
+    const {devPublicAlg} = await import('@/lib/dev-public-alg');
+    const data = await devPublicAlg(set);
+    if (data) return data;
+  }
   const body = await loadAlgSnapshotJson(puzzle, set);
   return new Response(body, {
     headers: { 'Content-Type': 'application/json; charset=utf-8' },

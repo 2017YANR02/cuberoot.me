@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import interiors from './space-shanghai-interiors.json';
 import { westBundExposure } from './space-xuhui-exposure';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
@@ -12,7 +13,12 @@ type FaceBatch = {
   order:number; shadow:boolean; receive:boolean; light:number; transform:number[];
   points:number[]; ix:number[]; exact:boolean; bounds:number[];
 };
-type District = { key:string; name:string; position:number[]; parts:FaceBatch[] };
+type Coverage = Pick<ReturnType<typeof import('./space-shanghai-lujiazui').lujiazuiSites>[number],
+  'key' | 'ids' | 'walks' | 'openings' | 'replanted' | 'greens'>;
+type District = Coverage & {
+  district?: 'bund' | 'xuhui' | 'pudong';
+  name:string; position:number[]; parts:FaceBatch[]; facadeLighting?: unknown;
+};
 
 export async function fetchDistricts(signal:AbortSignal):Promise<District[]> {
   const response = await fetch('/assets/space/shanghai-v1/'+silhouetteFile,{signal});
@@ -22,8 +28,14 @@ export async function fetchDistricts(signal:AbortSignal):Promise<District[]> {
   const raw = new Response(bytes);
   const file:{version:number; districts:District[]}=await (new Uint8Array(bytes)[0] === 31
     ? new Response(raw.body!.pipeThrough(new DecompressionStream('gzip'))) : raw).json();
-  if (file.version!==2 || !Array.isArray(file.districts)) throw Error('Unexpected district format');
-  for (const district of file.districts) for (const part of district.parts) decodeSilhouette(part);
+  if (file.version!==3 || !Array.isArray(file.districts) || !file.districts.length) throw Error('Unexpected district format');
+  const keys = new Set<string>();
+  for (const district of file.districts) {
+    if (!district.key || keys.has(district.key) || ![district.ids,district.walks,district.openings,
+      district.replanted,district.greens,district.parts].every(Array.isArray)) throw Error('Invalid district ' + district.key);
+    keys.add(district.key);
+    for (const part of district.parts) decodeSilhouette(part);
+  }
   return file.districts;
 }
 
@@ -81,10 +93,11 @@ export function attachDistricts(districts:District[], root:THREE.Group, map:Shan
     shader.fragmentShader='uniform float cityNight; varying float fixture;\n'+shader.fragmentShader
       .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*cityNight*fixture;');
   };
-  const parts:ProceduralPart[]=districts.map(({key,name,position,parts})=>{
+  const parts:ProceduralPart[]=districts.map(({key,name,position,parts,facadeLighting,district})=>{
     const group=new THREE.Group();
     group.name=name;
-    group.userData.spaceBundSite=key;
+    group.userData[district==='pudong'?'spacePudongSite':'spaceBundSite']=key;
+    if (facadeLighting) group.userData.facadeLighting=facadeLighting;
     group.position.fromArray(position);
     root.add(group);
     const ids=parts.map((part,i)=>{
@@ -118,11 +131,28 @@ export function attachDistricts(districts:District[], root:THREE.Group, map:Shan
     let display:((close:boolean)=>void)|undefined;
     // The floodgate is animated independently of the quay.
     if (key!=='creekMouth') {
+      const shared:{far:THREE.BufferGeometry; start:number; end:number}[]=[];
+      const identity=new THREE.Matrix4();
+      let offset=0;
       const batches=ids.flatMap((id,i)=>{
         const mesh=nodes.get(id)!;
         if (!mesh.geometry.attributes.position.count) return [];
-        const g=mesh.geometry.clone().applyMatrix4(new THREE.Matrix4().fromArray(parts[i].transform));
-        const count=g.attributes.position.count;
+        const matrix=new THREE.Matrix4().fromArray(parts[i].transform);
+        const far=mesh.geometry;
+        const count=far.attributes.position.count;
+        const g=new THREE.BufferGeometry();
+        // The distant shader has no UV input. Keep mirror planes and
+        // transformed meshes independent in their original local frames.
+        if (!parts[i].exact && matrix.equals(identity)) {
+          g.setAttribute('position',far.attributes.position);
+          g.setAttribute('normal',far.attributes.normal);
+          shared.push({far,start:offset,end:offset+count*3});
+        } else {
+          g.setAttribute('position',far.attributes.position.clone());
+          g.setAttribute('normal',far.attributes.normal.clone());
+          g.applyMatrix4(matrix);
+        }
+        offset+=count*3;
         const colors=new Float32Array(count*3);
         const color=parts[i].key==='xuhui-tree-v1'?new THREE.Color(0x628546):(mesh.material as THREE.MeshStandardMaterial).color;
         for(let j=0;j<count;j++)color.toArray(colors,j*3);
@@ -132,6 +162,12 @@ export function attachDistricts(districts:District[], root:THREE.Group, map:Shan
       });
       if (batches.length) {
         const geometry=mergeGeometries(batches);
+        // mergeGeometries concatenates non-indexed batches in input order.
+        // Hidden static meshes only need read-only views into that result.
+        for (const {far,start,end} of shared) for (const name of ['position','normal']) {
+          const view=geometry.attributes[name].array.subarray(start,end);
+          far.setAttribute(name,new THREE.BufferAttribute(view,3));
+        }
         const silhouette=new THREE.Mesh(geometry,distant);
         silhouette.position.copy(group.position);
         silhouette.castShadow=silhouette.receiveShadow=true;
@@ -141,9 +177,9 @@ export function attachDistricts(districts:District[], root:THREE.Group, map:Shan
       }
     }
     const names=parts.map(p=>p.name);
-    return {id:key,ids,site:key,display,indoor:key==='regentInteriors'||key==='jinmaoGallery',
+    return {id:key,ids,site:key,display,indoor:Object.hasOwn(interiors, key),
       build:()=>build(key,ids,names)};
   });
   root.updateWorldMatrix(true,true);
-  return new ShanghaiStream(parts,nodes,signal,redraw,narrow);
+  return new ShanghaiStream(parts,nodes,signal,redraw,narrow,night);
 }

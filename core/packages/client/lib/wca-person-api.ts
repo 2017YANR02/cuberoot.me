@@ -1,3 +1,4 @@
+import { personDataPath, officialPersonMisc, validPersonMisc, type PersonMisc } from '@cuberoot/shared/site-assistant';
 // 选手数据客户端(选手页 / 复盘页共用)。
 //
 // 分层(2026-07-30 改):
@@ -37,7 +38,9 @@ function cacheRead<T>(key: string): { v: T; age: number } | null {
 
 function cacheGet<T>(key: string): T | null {
   const hit = cacheRead<T>(key);
-  return hit && hit.age <= CACHE_TTL_MS ? hit.v : null;
+  // The statistics APIs advertise a five-minute browser lifetime. Never
+  // let the extra application cache extend that to the profile's 24 hours.
+  return hit && hit.age >= 0 && hit.age < REVALIDATE_AFTER_MS ? hit.v : null;
 }
 
 function cacheSet<T>(key: string, value: T): void {
@@ -265,7 +268,7 @@ export async function fetchWcaPersonFormer(wcaId: string): Promise<WcaFormerIden
   const key = `wca:former:${wcaId}`;
   const cached = cacheGet<WcaFormerIdentity[]>(key);
   if (cached) return cached;
-  const res = await fetch(`${API_ORIGIN}/v1/wca/person-aka?wcaId=${encodeURIComponent(wcaId)}`);
+  const res = await fetch(API_ORIGIN + personDataPath('former', wcaId));
   if (!res.ok) throw new Error(`API ${res.status}`);
   const json = (await res.json()) as { former?: WcaFormerIdentity[] };
   const out = Array.isArray(json.former) ? json.former : [];
@@ -275,34 +278,34 @@ export async function fetchWcaPersonFormer(wcaId: string): Promise<WcaFormerIden
 
 // 杂项:最亲密魔友(同场比赛最多)+ 见过的魔友(同场次数分布)。WCA API 无此项,走后端
 // /v1/wca/person-misc(SQL over wca_results_flat)。数据周更,localStorage 缓存。
-export interface WcaPersonMisc {
-  myComps: number;                                                   // 本人参赛比赛数
-  totalMet: number;                                                  // 见过的不同魔友总数(不含本人)
-  closest: { wcaId: string; name: string; iso2: string | null; shared: number }[]; // 最亲密 top 20(带国旗)
-  distribution: { shared: number; cubers: number }[];                // 同场次数 → 人数,升序
-  recordStreak: {
-    current: { compId: string; name: string; date: string | null }[];
-    longest: { compId: string; name: string; date: string | null }[];
-  };
+export type WcaPersonMisc = PersonMisc;
+
+export function cachedPersonMisc(wcaId:string) {
+  const key = 'wca:misc:v3:'+wcaId;
+  const hit = cacheRead<PersonMisc>(key);
+  if(!hit || !(hit.age>=0 && hit.age<REVALIDATE_AFTER_MS))return null;
+  // v3 stored the subject in the key only. Never overwrite a conflicting ID.
+  const data = {...hit.v,wcaId:hit.v?.wcaId??wcaId};
+  return validPersonMisc(data,wcaId) ? data : null;
 }
 
 export async function fetchWcaPersonMisc(wcaId: string): Promise<WcaPersonMisc> {
-  const key = `wca:misc:v3:${wcaId}`; // v3:增加当前 / 最长连续 PR 比赛
-  const cached = cacheGet<WcaPersonMisc>(key);
-  if (cached) return cached;
-  const res = await fetch(apiUrl(`/v1/wca/person-misc?wcaId=${encodeURIComponent(wcaId)}`));
-  if (!res.ok) throw new Error(`person-misc ${res.status}`);
-  const json = (await res.json()) as Partial<WcaPersonMisc>;
-  const out: WcaPersonMisc = {
-    myComps: json.myComps ?? 0,
-    totalMet: json.totalMet ?? 0,
-    closest: Array.isArray(json.closest) ? json.closest : [],
-    distribution: Array.isArray(json.distribution) ? json.distribution : [],
-    recordStreak: {
-      current: Array.isArray(json.recordStreak?.current) ? json.recordStreak.current : [],
-      longest: Array.isArray(json.recordStreak?.longest) ? json.recordStreak.longest : [],
-    },
-  };
+  const key = 'wca:misc:v3:'+wcaId;
+  const cached = cachedPersonMisc(wcaId);
+  if(cached)return cached;
+  let out:PersonMisc;
+  try{
+    const res = await fetch(apiUrl(personDataPath('peers', wcaId)),{signal:AbortSignal.timeout(WCA_TIMEOUT_MS)});
+    if (!res.ok) throw new Error(`person-misc ${res.status}`);
+    out=await res.json() as PersonMisc;
+  }catch{
+    out=await officialPersonMisc(wcaId,async(url,signal)=>{
+      const response=await fetch(url,{signal,credentials:'omit',redirect:'error'});
+      if(!response.ok||response.headers.get('link')?.includes('rel="next"'))throw new Error('Incomplete results');
+      return response.json();
+    },new AbortController().signal);
+  }
+  if(!validPersonMisc(out,wcaId))throw new Error('Invalid person statistics');
   cacheSet(key, out);
   return out;
 }
@@ -326,11 +329,11 @@ export interface ChampionshipPodiumRow {
 
 export async function fetchWcaPersonChampionshipPodiums(wcaId: string): Promise<ChampionshipPodiumRow[]> {
   // v2:数据由管道异步灌库,早期空表会被缓存成 []。bump key 作废旧空缓存;且只缓存非空结果,
-  // 避免「暂未灌库」的空数组被缓存 24h 导致数据到位后仍显示「暂无」。
+  // 避免「暂未灌库」的空数组被缓存 导致数据到位后仍显示「暂无」。
   const key = `wca:champPodiums:v2:${wcaId}`;
   const cached = cacheGet<ChampionshipPodiumRow[]>(key);
   if (cached) return cached;
-  const res = await fetch(apiUrl(`/v1/wca/person-championship-podiums?wcaId=${encodeURIComponent(wcaId)}`));
+  const res = await fetch(apiUrl(personDataPath('podiums', wcaId)));
   if (!res.ok) throw new Error(`person-championship-podiums ${res.status}`);
   const json = (await res.json()) as { rows?: ChampionshipPodiumRow[] };
   const out = Array.isArray(json.rows) ? json.rows : [];
@@ -371,7 +374,7 @@ export async function fetchPersonBestRanks(wcaId: string): Promise<PersonBestRan
   const key = `wca:bestRanks:v4:${wcaId}`;
   const cached = cacheGet<PersonBestRanksResponse>(key);
   if (cached) return cached;
-  const res = await fetch(apiUrl(`/v1/wca/person-best-ranks?wcaId=${encodeURIComponent(wcaId)}`));
+  const res = await fetch(apiUrl(personDataPath('best', wcaId)));
   if (!res.ok) throw new Error(`person-best-ranks ${res.status}`);
   const json = (await res.json()) as PersonBestRanksResponse;
   cacheSet(key, json);
@@ -406,11 +409,10 @@ export async function fetchPersonSor(wcaId: string, inclCancelled = false): Prom
   if (cached) return cached;
   // v=5 进 URL:响应带 max-age=86400,浏览器 HTTP 缓存按 URL 钉 24h(nginx purge/localStorage 清除都管不到);
   // 换 URL 才能甩掉曾被钉住的全 null 响应
-  const qs = `wcaId=${encodeURIComponent(wcaId)}${inclCancelled ? '&cancelled=1' : ''}&v=5`;
-  const res = await fetch(apiUrl(`/v1/wca/sum-of-ranks/person?${qs}`));
+  const res = await fetch(apiUrl(personDataPath('sum', wcaId, {cancelled: inclCancelled})));
   if (!res.ok) throw new Error(`sum-of-ranks/person ${res.status}`);
   const json = (await res.json()) as PersonSorResponse;
-  // 全空 = 暂态(数据未灌/未收录),不入 24h 缓存,下次访问重查
+  // 全空 = 暂态(数据未灌/未收录),不入缓存,下次访问重查
   if (json.single || json.average) cacheSet(key, json);
   return json;
 }
@@ -427,8 +429,7 @@ export interface PersonSubsetResponse {
 
 export async function fetchPersonSubset(wcaId: string, events: string[], isAvg: boolean, signal?: AbortSignal): Promise<PersonSubsetResponse> {
   // v=2: 2026-06-10 响应从单 total/rank 改三指标(sowr/socr/sonr),bump 甩掉浏览器 HTTP 缓存里的旧 shape
-  const qs = `wcaId=${encodeURIComponent(wcaId)}&isAvg=${isAvg ? '1' : '0'}&events=${encodeURIComponent(events.join(','))}&v=2`;
-  const res = await fetch(apiUrl(`/v1/wca/sum-of-ranks/person-subset?${qs}`), { signal });
+  const res = await fetch(apiUrl(personDataPath('subset',wcaId,{events,average:isAvg})),{signal});
   if (!res.ok) throw new Error(`sum-of-ranks/person-subset ${res.status}`);
   return (await res.json()) as PersonSubsetResponse;
 }
@@ -442,9 +443,7 @@ const _playerBestInflight = new Map<string, Promise<unknown>>();
 
 export function fetchPlayerBest<T>(wcaId: string, includeCancelled = false): Promise<T | null> {
   // v=5: 2026-06-10 响应加 eventCounts/listedCount(剖析行),bump 甩掉浏览器 HTTP 缓存里的旧 shape
-  const qs = new URLSearchParams({ wcaId, v: '5' });
-  if (includeCancelled) qs.set('cancelled', '1');
-  const url = apiUrl(`/v1/wca/sum-of-ranks/player-best?${qs.toString()}`);
+  const url = apiUrl(personDataPath('combos', wcaId, {cancelled: includeCancelled}));
   const inflight = _playerBestInflight.get(url);
   if (inflight) return inflight as Promise<T | null>;
   // 合流的 Promise 不接受调用方的 signal —— 一个消费者卸载不能顺手掐掉另一个的请求;
@@ -485,7 +484,7 @@ export async function fetchPersonRankHistory(wcaId: string, eventId: string): Pr
   const key = `wca:rankHist:v3:${wcaId}:${eventId}`;
   const cached = cacheGet<PersonRankHistoryResponse>(key);
   if (cached) return cached;
-  const res = await fetch(apiUrl(`/v1/wca/person-rank-history?wcaId=${encodeURIComponent(wcaId)}&eventId=${encodeURIComponent(eventId)}&granularity=month`));
+  const res = await fetch(apiUrl(personDataPath('history', wcaId, {event: eventId})));
   if (!res.ok) throw new Error(`person-rank-history ${res.status}`);
   const json = (await res.json()) as PersonRankHistoryResponse;
   cacheSet(key, json);
@@ -502,9 +501,10 @@ export interface PersonLiveResultsResponse {
 }
 
 export async function fetchWcaPersonLiveResults(wcaId: string): Promise<PersonLiveResultsResponse> {
-  const res = await fetch(apiUrl(`/v1/wca/person-live-results?wcaId=${encodeURIComponent(wcaId)}&v=2`));
+  const res = await fetch(apiUrl(personDataPath('live', wcaId)));
   if (!res.ok) throw new Error(`person-live-results ${res.status}`);
-  const json = (await res.json()) as { wcaId?: string; comps?: WcaCompetition[]; results?: (WcaResultRow & { source?: string })[] };
+  const json = (await res.json()) as { unavailable?: boolean; wcaId?: string; comps?: WcaCompetition[]; results?: (WcaResultRow & { source?: string })[] };
+  if (json.unavailable || json.wcaId !== wcaId.toUpperCase()) throw new Error('Unavailable live results');
   const results: WcaResultRow[] = (json.results ?? []).map((r) => ({
     ...r,
     live: true,

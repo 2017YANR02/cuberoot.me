@@ -12,7 +12,14 @@ function floor(p:Lift){
   return Math.floor(p.y[0]/4);
 }
 
-function windowGrid(m:NorthPalette,e:Edge,p:Lift,seed:number){
+type NorthWindow = { start:number; end:number; slice:number; skin:string | readonly string[] };
+export type NorthOpenings = {
+  sides?: readonly number[];
+  openBase?: boolean;
+  window?: NorthWindow | readonly NorthWindow[];
+};
+
+function windowGrid(m:NorthPalette,e:Edge,p:Lift,seed:number,openSlice?:number){
   const {width,panes,jamb,skin,a,b,c,d,ring,out}=e;
   if(width<.0001)return;
   const {surface,post,frame,opaque,depth,spandrel,clear,glass}=m.skin(skin);
@@ -32,7 +39,9 @@ function windowGrid(m:NorthPalette,e:Edge,p:Lift,seed:number){
     const lo=y[j-1],hi=y[j];
     const cell=cut(cut(ring,lo,true),hi,false);
     if(cell.length<3)continue;
-    pane(surface,cell,seed-across*edge,across,lo,hi,first+j-1);
+    // Keep the transoms and posts continuous across an occupied room.
+    // Only the original opaque pane is replaced by the room's glazing.
+    if(j!==openSlice)pane(surface,cell,seed-across*edge,across,lo,hi,first+j-1);
     if(clear||incline)continue;
     const at=p.bands?.[j-1]??hi;
     const joint=transom(cell,at);
@@ -69,7 +78,7 @@ function windowGrid(m:NorthPalette,e:Edge,p:Lift,seed:number){
 // These adjoining surfaces describe a continuous skin. A horizontal
 // cap at either V seam in the Bank of China tower would cut through the
 // glass. The four folded wings similarly share their floor boundaries.
-function capSurfaces(m:NorthPalette,p:Lift) {
+function capSurfaces(m:NorthPalette,p:Lift,openBase=false) {
   const {id,front,kind}=p;
   const skin=front[0][4],q=m.skin(skin);
   const cap=q.glass&&!q.clear&&!['canopy','skylight','door','entry','entrance','atrium'].includes(kind)?
@@ -79,16 +88,24 @@ function capSurfaces(m:NorthPalette,p:Lift) {
     id!=='boc-inclined'&&id!=='boc-spindle';
   const head=single?id.endsWith('49')||id==='fox-floor-21':
     id!=='boc-square'&&id!=='boc-inclined';
-  if(base)roofPlate(cap,p,false);
+  if(base&&!openBase)roofPlate(cap,p,false);
   if(head)roofPlate(cap,p,true);
 }
 
-export function northVolume(m:NorthPalette,p:Lift,phase:number){
-  capSurfaces(m,p);
+export function northVolume(m:NorthPalette,p:Lift,phase:number,openings?:NorthOpenings){
+  capSurfaces(m,p,openings?.openBase);
+  const selection=openings?.window;
+  const windows=selection&&('start' in selection?[selection]:selection);
   let u=phase;
   for(let i=0;i<p.front.length;i++){
     const e=levelEdge(p,i);
-    windowGrid(m,e,p,u);
+    if(!openings?.sides?.includes(i)){
+      // A corner room meets two elevations. An ordered list also guards
+      // against swapping the two skins when the loft is revised.
+      const open=windows?.find(win=>i>=win.start&&i<win.end&&
+        e.skin===(typeof win.skin==='string'?win.skin:win.skin[i-win.start]));
+      windowGrid(m,e,p,u,open?.slice);
+    }
     u+=e.panes||1;
   }
 }

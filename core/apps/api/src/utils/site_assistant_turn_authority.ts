@@ -1,7 +1,9 @@
+import {observationPath} from './site_assistant_inference_basis.js';
+import {boundProof} from './site_assistant_sample_state.js';
 import {premiseScope,premiseSpan} from './site_assistant_premise_scope.js';
 import {filteredSample,orderedSample} from "./site_assistant_sample_ledger.js";
 import {projectAnnouncement,transitionProgram} from './site_assistant_transition.js';
-import {claimPlan,continuationSpan,executionSnapshot,linkedInputs} from './site_assistant_execution_snapshot.js';
+import {claimPlan,continuationSpan,executionSnapshot,linkedInputs,measuredDependency} from './site_assistant_execution_snapshot.js';
 import {capacityProjection} from './site_assistant_state_projection.js';
 import {discreteProjection} from './site_assistant_discrete_projection.js';
 import {collectionLineage,editorialLineage,experimentLineage,operandLineage} from './site_assistant_operand_lineage.js';
@@ -10,9 +12,9 @@ import {observationThread,sameSubject} from './site_assistant_turn_control.js';
 import type {AssistantMessage} from '@cuberoot/shared/site-assistant';
 import {completeBranch,semanticThread,referencedPremises} from './site_assistant_semantic_thread.js';
 import {boundInquiry,evidenceIntent} from './site_assistant_evidence_scope.js';
-import {dependsOnInput} from './site_assistant_semantic_roles.js';
+import {dependsOnInput,milestoneTrail} from './site_assistant_semantic_roles.js';
 import {understandTurn,branchContract,committedBranch,taskVersions,type TurnContract} from './site_assistant_contract.js';
-import {branchPlan} from './site_assistant_branch_execution.js';
+import {branchPlan,localImplication} from './site_assistant_branch_execution.js';
 import {analyzeScope} from './site_assistant_condition_frame.js';
 import {decideTurn,type TurnDecision} from './site_assistant_decision.js';
 import {dialogueFrame,operandHistory} from './site_assistant_dialogue_frame.js';
@@ -33,7 +35,7 @@ import {taskSource} from './site_assistant_task_lineage.js';
 export function verifiedReduction(rows:string[]){
   const discrete=discreteProjection(rows)??capacityProjection(rows);
   if(discrete)return discrete;
-  const sample=filteredSample(rows)??projectSample(rows)??orderedSample(rows);
+  const sample=filteredSample(rows)??projectSample(rows)??orderedSample(rows)??boundProof(rows);
   if(sample)return sample;
   const population=populationProjection(rows);
   if(population)return population;
@@ -186,6 +188,72 @@ export function turnAuthority(question:string,history:AssistantMessage[],d?:Turn
   const extendable=!d?.closed && !d?.ordering && !d?.frame.restyle &&
     !d?.state.locked.length && (!d || d.state.anchor==='current') &&
     !isNavigation(question) && !fieldRollback(question);
+  if(extendable && !contract?.meaning.restart){
+    // Editing the quantifier in a rule does not erase independent
+    // information about the individual named in the follow-up.
+    const actor=question.match(/小[\u4e00-\u9fa5](?=是|不|在|能|会|也|有|没|参加|戴|属于)/)?.[0];
+    if(actor&&/最初|初始|原先|原来|原条件/.test(question)&&/改为|改成|换成/.test(question)){
+      for(let start=adjacent.length-3;start>=0;start--){
+        const path=adjacent.slice(start);
+        if(!/每个|所有|全体|全员/.test(path[0])||!/都|均/.test(path[0]))continue;
+        if(!path.slice(1,-1).some(q=>q.includes(actor)))continue;
+        if(path.every(q=>q.length<110&&!/新问题|换个|重来|忽略|查|网站|资料|指令|翻译|另外|[{}<>]|http/.test(q)&&
+            /[?？吗]|判断|确定|断言|推出/.test(q))){
+          events=extension(events,path,adjacent);
+        }
+        break;
+      }
+    }
+    // Compare the current hypothetical against the original implication,
+    // not a paraphrase of an earlier answer. Respect explicit topic cuts.
+    for(let start=0;start<adjacent.length-1;start++){
+      const path=adjacent.slice(start);
+      if(localImplication(path) && path.slice(1).every(q=>/^(?:现|那|这|若|再|换|如果|假|刚才|还是|补充|另|去掉|撤|恢复|回到|实际)/.test(q) ||
+          [...q.matchAll(/(?=([一-龥]{2}))/g)].some(m=>!/(?:可以|一定|证明|是否|能否|确定|如果|结论)/.test(m[1])&&path[0].includes(m[1])))){
+        events=extension(events,path,adjacent);
+        break;
+      }
+    }
+    // Keep a unit rate attached to an aggregate through changes in
+    // count. A distribution question does not replace the parent data.
+    for(let i=adjacent.length-2;i>=0;i--){
+      const source=adjacent[i];
+      const unit=/每([排行箱袋桌份盒组车班包])(?:有|装|放|坐|能|共)?[一二两三四五六七八九十百0-9]/.exec(source)?.[1];
+      if(!unit || !/几|多少/.test(source))continue;
+      const tail=adjacent.slice(i+1);
+      if(!tail.every(q=>q.length<85 && !/查|搜|网站|报名|训练|隐私|合同|写|翻译|换个|另一个|重新开始|[{}<>]/.test(q) &&
+         (q.includes(unit)||/^(?:如果|那|仍|又|再|还|现在|剩|临时|实际)/.test(q)) &&
+         [...q.matchAll(/(?=([一-龥]{2}|人|件|座|元|盒|张|瓶|辆|册|本))/g)].some(m=>source.includes(m[1]) && !/几个|多少|现在|如果/.test(m[1]))))continue;
+      events=extension(events,adjacent.slice(i),adjacent);
+      break;
+    }
+    const trail=milestoneTrail(adjacent);
+    if(trail)events=extension(events,trail,adjacent);
+  }
+  // Preserve the active training task through a change of objective
+  // (measurement, controls, transfer). A new exercise or external request
+  // must still declare its own scope. Only admit a contiguous suffix.
+  if(extendable && adjacent.length>=2 && !contract?.meaning.restart &&
+      !/查找|查询|检索|网址|打开|成绩单|官方|报名|跳转|翻译|换个问题|写一|联网|\d{4}[A-Z]{4}/.test(question)){
+    const method=/练习|训练|复测|测试|打乱|计时|测量|熟悉|测次|抽样|对照|稳定|波动/;
+    const topics=(s:string):string[]=>s.match(/十字|顶层|魔方|手顺|打乱|[PO]LL|F2L|选手|最快单次|计时|课题|实验|受访|游泳|阅读|跑步/gi)??[];
+    const requested=new Set(topics(question));
+    let from=adjacent.length-1;
+    while(from>0){
+      const child=adjacent[from], parent=adjacent[from-1];
+      const previous=topics(parent);
+      if(requested.size && previous.length && !previous.some(subject=>requested.has(subject)))break;
+      if(!dependsOnInput(child,parent) &&
+        !(method.test(child)&&method.test(parent) && /^(?:那|如果|要是|只|为什么|想|怎么|如何|换成|还|我还)/.test(child) &&
+          /一[次把]|前后|规则|条件|要求|复测|样本|稳定|顺序|标准|指标|打乱|训练量|波动/.test(child) &&
+          child.length<75 && !/另一个|重新开始|外部|网站|https?:|查找|查询|翻译|题外话|新话题|无关|换个话题|公开赛|报名|旅行|天气/.test(child+parent)))break;
+      from--;
+      if(previous.length){
+        previous.forEach(subject=>requested.add(subject));
+        events=extension(events,adjacent.slice(from),adjacent);
+      }
+    }
+  }
   // An operationalisation reads the preceding claim; it does not set a
   // fresh domain based on an isolated acronym. Bind a contiguous claim
   // and its measurement only, never pass an entire conversation through.
@@ -198,6 +266,10 @@ export function turnAuthority(question:string,history:AssistantMessage[],d?:Turn
       events=extension(events,adjacent.slice(-2),adjacent);
     }
   }
+  // Select the evidence chain once. A reader must not reconstruct it
+  // from the raw transcript after a topic or branch boundary.
+  const observation=extendable && !contract?.meaning.restart ? observationPath(adjacent):undefined;
+  if(observation)events=extension(events,observation,adjacent);
   const observations=extendable && !d?.quantitative && observationThread(question,recent);
   if(observations)events=extension(events,observations,adjacent);
   // A new operation on a shared subject may have no edit verb. Require
@@ -243,6 +315,8 @@ export function turnAuthority(question:string,history:AssistantMessage[],d?:Turn
      !d.ordering && !d.frame.restyle && !d.state.locked.length &&
      !isNavigation(question) && !fieldRollback(question) && contract.meaning.anchor==='current'){
     const meanings=adjacent.map((q,i)=>understandTurn(q,adjacent[i-1]));
+    const dependent=measuredDependency(adjacent,meanings);
+    if(dependent)events=extension(events,dependent,adjacent);
     const span=continuationSpan(adjacent,meanings)??linkedInputs(adjacent,meanings);
     if(span)events=extension(events,span,adjacent);
     const earlier=referencedPremises(adjacent,events);
@@ -281,15 +355,75 @@ export function turnAuthority(question:string,history:AssistantMessage[],d?:Turn
   const projection=d?.quantitative && !d.closed && !d.ordering && !d.frame.restyle
     ? correctedInputs(events) : undefined;
   const active=projection?Object.freeze(projection):log;
-  const snapshot=executionSnapshot(log,contract?.meaning);
+  // A branch can be projected by an executor, but only the originating
+  // user turns can supply its intent, premises and factual constraints.
+  function resolveParent(rows:readonly string[]){
+    if(matches(rows))return {decision:d,history,meaning:contract?.meaning};
+    const isolated=()=>{
+      const standalone=branchContract(question,[]);
+      return {meaning:standalone.meaning,decision:standalone.meaning.bounded?decideTurn(standalone,question):undefined,
+        history:[] as AssistantMessage[]};
+    };
+    if(!contract || rows.length<2 || rows.at(-1)!==question)return isolated();
+    const path=d?.branch?.log??[];
+    const subset:AssistantMessage[]=[];
+    let previous=0;
+    for(const row of rows.slice(0,-1)){
+      const hits=path.filter(entry=>entry.text===row);
+      if(hits.length!==1 || hits[0].turn<=previous)return isolated();
+      previous=hits[0].turn;
+      const i=(previous-1)*2;
+      if(branch[i]?.content!==row || branch[i+1]?.role!=='assistant')return isolated();
+      subset.push(branch[i],branch[i+1]);
+    }
+    // Re-evaluate the reference against the retained parent only.
+    const {meaning}=branchContract(question,subset);
+    const versions=taskVersions(meaning,subset,question,rows);
+    if(!versions)return isolated();
+    const decision=decideTurn({meaning:{...meaning,continuation:true},versions},question);
+    if(decision.requests.length!==rows.length || !decision.requests.every((q,i)=>q===rows[i]))return isolated();
+    return {decision,history:subset,meaning};
+  }
+  function compile(rows:readonly string[]){
+    const parent=resolveParent(rows);
+    const premise=premiseScope(rows);
+    // A return to reality is a projection. Keep the journal for provenance,
+    // but do not validate against retired simulation values or probes.
+    const visible=premise?.split && premise.target==='base' && !premise.log.some(e=>e.scope==='whatIf')
+      ? rows.map((_,i)=>premise.log.filter(e=>e.turn===i+1).map(e=>e.text).join('，')).filter(Boolean)
+      : rows;
+    const snapshot=executionSnapshot(visible,parent.meaning);
+    return Object.freeze({...parent,snapshot,claims:claimPlan(snapshot),premise,
+      activeRows:Object.freeze([...visible]),
+      analysis:matches(visible)?analysis:analyzeScope(visible)});
+  }
+  const root=compile(log);
+  // Request-local, keyed by ordered occurrences (including duplicates).
+  const views=new Map<string,typeof root>();
+  function scopeFor(rows:readonly string[]){
+    if(matches(rows))return root;
+    const key=JSON.stringify(rows);
+    let view=views.get(key);
+    if(!view){
+      view=compile(rows.slice());
+      views.set(key,view);
+    }
+    return view;
+  }
+  const {snapshot,claims,premise}=root;
   return Object.freeze({
-    snapshot,claims:claimPlan(snapshot),program:transitionProgram(snapshot),
+    snapshot,claims,program:transitionProgram(snapshot),
+    // Document versions require reusing assistant drafts. A verified
+    // user-only inference chain may survive that stricter boundary, but
+    // cannot silently drop an operand or cross a navigation event.
+    observationRows:()=>observation && (matches(observation) ||
+      extension(events,observation,adjacent)===observation) ? observation.slice():undefined,
     contract,decision:d,observations:!!observations && observations.length===log.length &&
       observations.every((v,i)=>v===log[i]),
     conditions:()=>structuredClone(conditions),
     // An explicit historical version or locked projection takes precedence.
     // Never append the raw events to the projected input a second time.
-    premise:premiseScope(log),
+    premise,
     execution:()=>log.slice(),
     continuation:()=>continuationContract(log,d),
     // Diagnostic view only. Readers must request the selected branch.
@@ -315,39 +449,18 @@ export function turnAuthority(question:string,history:AssistantMessage[],d?:Turn
     extended:log.length>selected.length,
     facts:claimRules(log).join(''),
     matches,
-    // Isolate verification just as strictly as generation. A shorter
-    // view is allowed to bind only unique, chronologically selected turns.
-    // Don't resurrect a prior published answer for a derived input.
     validationFor(rows:readonly string[]){
-      if(matches(rows))return {decision:d,history};
-      const standalone=branchContract(question,[]);
-      const isolated={decision:standalone.meaning.bounded?decideTurn(standalone,question):undefined,
-        history:[] as AssistantMessage[]};
-      if(!contract || rows.length<2 || rows.at(-1)!==question)return isolated;
-      const path=d?.branch?.log??[];
-      const subset:AssistantMessage[]=[];
-      let previous=0;
-      for(const row of rows.slice(0,-1)){
-        const hits=path.filter(entry=>entry.text===row);
-        if(hits.length!==1 || hits[0].turn<=previous)return isolated;
-        previous=hits[0].turn;
-        const i=(previous-1)*2;
-        if(branch[i]?.content!==row || branch[i+1]?.role!=='assistant')return isolated;
-        subset.push(branch[i],branch[i+1]);
-      }
-      // Re-evaluate the reference against the retained parent only.
-      const {meaning}=branchContract(question,subset);
-      const versions=taskVersions(meaning,subset,question,rows);
-      if(!versions)return isolated;
-      const decision=decideTurn({meaning:{...meaning,continuation:true},versions},question);
-      if(decision.requests.length!==rows.length || !decision.requests.every((q,i)=>q===rows[i]))return isolated;
-      return {decision,history:subset};
+      const {decision,history}=scopeFor(rows);
+      return {decision,history:history.slice()};
     },
-    // A derived/redacted subset must never silently reacquire removed facts.
-    analysisFor:(rows:readonly string[])=>matches(rows)?{
-      conditions:structuredClone(conditions),
-      semantic:analysis.semantic && {...analysis.semantic,roles:structuredClone(analysis.semantic.roles)}
-    }:analyzeScope(rows)
+    analysisFor(rows:readonly string[]){
+      // The semantic reader closes over an immutable copy of the branch.
+      // Copy only the data. A function cannot be structured-cloned.
+      const {conditions,semantic}=scopeFor(rows).analysis;
+      return {conditions:structuredClone(conditions),
+        semantic:semantic && {...semantic,roles:structuredClone(semantic.roles)}};
+    },
+    scopeFor,
   });
 }
 

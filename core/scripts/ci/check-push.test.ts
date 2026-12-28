@@ -16,6 +16,7 @@ test('discoverStaticGuardTests finds static guards and excludes architecture-bou
   assert.ok(guards.includes('tests/dev-catalog-sync.test.ts'));
   assert.ok(guards.includes('tests/dev-schema-api-drift.test.ts'));
   assert.ok(guards.includes('tests/account_delete.test.ts'));
+  assert.ok(guards.includes('tests/browser-regexp-compat.test.ts'));
   assert.ok(!guards.includes('tests/architecture-boundary-guard.test.ts'));
 });
 

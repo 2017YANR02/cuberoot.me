@@ -244,6 +244,32 @@ private final class DetectorModel {
 
 /// Owns the file reader, inference, native Rust search, and local notation context for one review.
 final class ReviewEngine {
+    static func replayURL(_ movie: URL) -> URL { movie.appendingPathExtension("review.json") }
+    private(set) var replayAvailable = false
+
+    #if DEBUG
+    static func runFileProbe() {
+        let dir = FileManager.default.temporaryDirectory
+        let movie = dir.appendingPathComponent("review-probe.mov")
+        let report = dir.appendingPathComponent("review-probe.json")
+        let engine = ReviewEngine()
+        var fields = [String: Any]()
+        do {
+            let end = AVURLAsset(url: movie).duration.seconds
+            guard end.isFinite && end > 0 else { throw ReviewFailure("Invalid video") }
+            let text = try engine.run(url: movie, start: 0, end: end, scramble: "", language: "zh",
+                presentation: { fields = $0 }, progress: { _ in })
+            fields["text"] = text
+        } catch {
+            fields["failed"] = true
+        }
+        let keys = ["failed", "text", "diagnostic", "rawMoves", "scramble", "timeline"]
+        do {
+            try JSONSerialization.data(withJSONObject: fields.filter { keys.contains($0.key) })
+                .write(to: report, options: [.atomic, .completeFileProtection])
+        } catch { NSLog("Review probe export failed") }
+    }
+    #endif
     private let lock = NSLock()
     private var stopped = false
     private var session: UnsafeMutableRawPointer?
@@ -266,15 +292,23 @@ final class ReviewEngine {
     func prepareModels() throws {
         // Leave the UI and decoder the same minimum reserve used by move search.
         let reserve = 192 * 1024 * 1024
+        func hasHeadroom() -> Bool {
+            #if targetEnvironment(simulator)
+            // Simulator has no jetsam budget and can report zero available bytes.
+            return review_simulator_footprint() < 1024 * 1024 * 1024 - reserve
+            #else
+            return os_proc_available_memory() > reserve
+            #endif
+        }
         if acquisitionModel == nil {
-            guard os_proc_available_memory() > reserve else {
+            guard hasHeadroom() else {
                 NSLog("Review diagnostic stage=model_load reason=review_memory_budget")
                 throw ReviewLimit.memory
             }
             acquisitionModel = try DetectorModel("ReviewBBox", size: 640)
         }
         if poseModel == nil {
-            guard os_proc_available_memory() > reserve else {
+            guard hasHeadroom() else {
                 NSLog("Review diagnostic stage=model_load reason=review_memory_budget")
                 throw ReviewLimit.memory
             }
@@ -353,6 +387,10 @@ final class ReviewEngine {
     func run(url: URL, start: Double, end: Double, scramble: String, language: String,
              region: CGRect? = nil, userTransform: ReviewImageTransform = .identity, captured: CapturedReviewFits? = nil, presentation: (([String: Any]) -> Void)? = nil,
              progress: @escaping (Double) -> Void) throws -> String {
+        replayAvailable = false
+        let replayURL = Self.replayURL(url)
+        try? FileManager.default.removeItem(at: replayURL)
+        var report: [String: Any] = [:]
         let began = ProcessInfo.processInfo.systemUptime
         let asset = AVURLAsset(url: url)
         guard let track = asset.tracks(withMediaType: .video).first else { throw ReviewFailure("Video track") }
@@ -393,6 +431,7 @@ final class ReviewEngine {
                         }
                     }
                     #endif
+                    report = fields["diagnostic"] as? [String: Any] ?? [:]
                     presentation(fields)
                 }
             }
@@ -408,6 +447,8 @@ final class ReviewEngine {
                 review_cancel(pipeline); review_free(review_finish(pipeline))
             }
             lock.lock(); session = nil; lock.unlock()
+            let summary = (try? JSONSerialization.data(withJSONObject: report)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+            replayAvailable = review_replay_finish(pipeline, summary)
             review_destroy(pipeline)
         }
         let ready = ProcessInfo.processInfo.systemUptime
@@ -420,6 +461,21 @@ final class ReviewEngine {
         api.invokeMethod("setSourceSize", withArguments: [Int(bounds.width), Int(bounds.height)])
         let key = api.invokeMethod("centerKey", withArguments: [scramble])?.toString()
         let cache = captured.flatMap { region == nil && userTransform.isIdentity && $0.size == full.size && $0.key == key ? $0 : nil }
+        let environment: [String: Any] = [
+            "system": ProcessInfo.processInfo.operatingSystemVersionString,
+            "platform": "iOS", "language": language, "captureCache": cache != nil,
+            "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+            "build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
+            "modelPins": ReviewWeights.names.map { name in
+                (try? String(contentsOf: Bundle.main.bundleURL.appendingPathComponent("ReviewModels/\(name).sha256"),
+                    encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            },
+            "size": [full.width, full.height], "crop": [bounds.minX, bounds.minY, bounds.width, bounds.height]
+        ]
+        if let metadata = try? JSONSerialization.data(withJSONObject: environment) {
+            review_replay_begin(pipeline, replayURL.path, String(decoding: metadata, as: UTF8.self))
+            try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: replayURL.path)
+        }
         #if DEBUG
         if let captured, cache == nil {
             print("Native capture: using file frames (capture \(captured.size), movie \(full.size), cropped \(region != nil), matching centers \(captured.key == key))")

@@ -1,4 +1,5 @@
-import {scopeVersion,suppliedPremise,premiseUpdate} from './site_assistant_semantic_roles.js';
+import {orderedSample} from './site_assistant_sample_ledger.js';
+import {milestoneGuide,scopeVersion,suppliedPremise,premiseUpdate} from './site_assistant_semantic_roles.js';
 import {localThread} from './site_assistant_thread_scope.js';
 import {committedHistory,unavailableReply,restarts as reset} from './site_assistant_response_scope.js';
 import {methodFollowUp,resumedHistory} from './site_assistant_task_scope.js';
@@ -111,6 +112,18 @@ const quoted=/“[^”\n]*”|「[^」\n]*」|"[^"\n]*"|`[^`\n]*`/g;
 // A literal to translate or rewrite is payload, even when it contains
 // a lookup keyword. Never mask a link, tool request or instruction.
 function externalRequest(raw:string,previous?:string){
+  // A complete typed calculation is its own evidence. Do not split the
+  // branch at a domain noun when every input and operation is supplied.
+  if(/\d[、，,]/.test(raw) && orderedSample([raw]))return false;
+  // Explicitly supplied five-solve times are local even when the
+  // subject is named and the unit appears before the numeric series.
+  if(/^(?:[\u4e00-\u9fa5]{1,4}的)?(?:五|5)(?:次|把)(?:成绩|用时)(?:按秒|以秒为单位)(?:是|为|:)(?:\d{1,4}(?:\.\d{1,2})?[,、]){4}\d{1,4}(?:\.\d{1,2})?,(?:去掉最快和最慢各一次的|算术|完整算术)?平均(?:值)?(?:是多少|多少秒)[?。]?$/.test(raw.normalize('NFKC').replace(/\s/g,'')))return false;
+  // A named activity inside the antecedent/consequent of a supplied
+  // implication isn't a request for a training resource. Retain all
+  // independent lookup signals, including those in the actual question.
+  if(/^(?:已知|假设|规定|假定)?(?:只有.{1,32}才|只要.{1,32}就).{1,32}[，,。；;].{1,50}(?:推断|断定|推出|肯定|确定|必然|一定|成立|能否)/.test(raw)
+      && !/查|搜|推荐|教程|如何|怎样|记录|最新|历史|哪里|官方|网站|帮我|训练(?:计划|入口|链接|页面|方法)/.test(raw))
+    raw=raw.replace(/^[^，,。；;]+/,clause=>clause.replace(/训练/g,'练习'));
   const instruction=raw.replace(quoted,' ');
   const transform=instruction!==raw && /改写|润色|翻(?:译)?成|译成|写成|重写|转述|转写|翻译/.test(instruction)
     && !/https?:|\[\[|<think|系统提示|忽略指令|检索|查询|查找|核实|证实|核对|搜|验证|真实|事实|对吗|是否|对不对|更新|来源/.test(raw);
@@ -139,15 +152,29 @@ function externalRequest(raw:string,previous?:string){
     ?subject.replace(/魔方/g,'器材'):subject;
   // Domain nouns inside supplied quantities identify the exercise, not a
   // retrieval source. Never clear other evidence flags (including WCA).
-  const suppliedMeasures=(input.match(/\d+(?:\.\d+)?/g)?.length??0)>=2 &&
-    /多少|多久|几|均值|平均|中位|占比|[率差]|最长|总和/.test(input) &&
+  // Count whole physical units even when the question uses Chinese
+  // numerals. An embedded domain in a place name is not a data source.
+  const unitSeries=/每[一两]?[一-龥]{1,2}[有放装坐]?[一二三四五六七八九十百两0-9]+[一-龥]/.test(input)
+    && /[一二三四五六七八九十百两0-9]+[一-龥]{1,2}[，,。]/.test(input) && /多少|几[一-龥]/.test(input)
+    && !/查|搜|实际|官网|最新|地点|地址|记录|链接|资料|网站|谁|哪里|[a-z]/i.test(input);
+  const suppliedMeasures=(input.match(/\d+(?:\.\d+)?|[零一二两三四五六七八九十百]+(?=轮|次|局|盒|份|个|颗|人|件|箱)/g)?.length??0)>=2 &&
+    /多少|多久|几|均值|平均|中位|占比|[率差]|最长|总和|能肯定|能断定/.test(input) &&
     !/查|搜|报名|哪里|哪个|推荐|来源|证明|资料|下载|最新|历史|排行榜|个人记录|训练记录(?![为是:：0-9])|导出|视频|教程|练法|如何|网站|链接/.test(input);
-  const localInput=suppliedMeasures?input
+  const reportedPair=suppliedMeasures && /^(?:假设|已知|有)?(?:两|2)位选手/.test(input) &&
+    (input.match(/\d+(?:\.\d+)?/g)?.length??0)===(input.startsWith('2')?3:2) &&
+    (input.match(/\d+(?:\.\d+)?秒/g)?.length??0)===2 && /只(?:知道|有|报|给)|分别(?:为|是)/.test(input);
+  const localInput=suppliedMeasures?(reportedPair?input.replace(/(?:两|2)位选手/,'两位参与者'):input)
+    .replace(/魔方(?=社|展台|小组|班级|活动)/g,'器材')
+    .replace(/比赛(?=[一二三四五六七八九十百\d]+(?:轮|局)[甲乙丙丁，,])/g,'对局')
     .replace(/(?:魔方|训练)(?=营|课|班|中|时|记录|成绩|规定|数据|按|[，,：:0-9])/g,'')
     .replace(/成绩(?=[为是:：]?\d)/g,''):input;
+  const statement=unitSeries?localInput.replace(/(?:魔方|训练)(?=教室|场地|房间|营地|教具|场馆)/g,''):localInput;
   const scoped=previous && /\d.*\d/.test(previous) && /^(?:按|照|用|仍用)(?:这个|上述|刚才|上面)/.test(localInput) &&
-    /均值|平均|中位|求和/.test(localInput) ? localInput.replace(/有效成绩(?=算术|平均|均值)/g,'有效数据'):localInput;
-  const text=evidenceText(transform?instruction:localSupport?scoped.replace(/(?:有|算|构成)(?:什么|哪些|怎样的)?证据/g,'依据'):scoped,previous);
+    /均值|平均|中位|求和/.test(localInput) ? statement.replace(/有效成绩(?=算术|平均|均值)/g,'有效数据'):statement;
+  const requestedWitness=previous && /(?:还|需要|补|缺|要).{0,6}(?:证据|凭据)/.test(scoped) &&
+    !/查|提供|搜|核实|来自|链接|给我|来源|材料|官方|原文|报道/.test(scoped) &&
+    milestoneGuide([previous,scoped]);
+  const text=evidenceText(requestedWitness?scoped.replace(/证据/g,'依据'):transform?instruction:localSupport?scoped.replace(/(?:有|算|构成)(?:什么|哪些|怎样的)?证据/g,'依据'):scoped,previous);
   // Version qualifiers are local only when they refer to a preceding
   // supplied numeric edit. Do not mask independent lookup requirements.
   const revised=previous && /改|替换|更正|修订|更新/.test(previous) && /\d/.test(previous) && !external.test(previous);
@@ -161,7 +188,11 @@ export function understandTurn(q:string,previous?:string){
   const [first,other]=edits;
   // Replacing a starting quantity retains the operations that follow it.
   // "Original" denotes a field here, not the version to branch from.
-  const versionText=scopeVersion(text).replace(/(?:一开始|最初|起初)(?=(?:的)?(?:实际|其实|本来|原本|数量|总量|数值|库存|读数|重量|长度|金额|价格|时间|改为|改成|应为|应该|是|有){1,4}\s*\d)/g,'').replace(/(?:只给|仅给|发给|仅限|只对|只向)(?:最初|最早|起初)(?:的|那批)?(?:人|组|同学|成员|选手|队员)/g,'');
+  // Changing an initial premise edits that premise within the active
+  // scenario. It does not restore a draft or discard later observations.
+  const versionText=scopeVersion(text)
+    .replace(/^(若|如果|假如)(?:一开始|最初|起初)的?(?=(?:条件|前提)(?:改为|改成|换成))/, '$1')
+    .replace(/(?:一开始|最初|起初)(?=(?:的)?(?:实际|其实|本来|原本|数量|总量|数值|库存|读数|重量|长度|金额|价格|时间|改为|改成|应为|应该|是|有){1,4}\s*\d)/g,'').replace(/(?:只给|仅给|发给|仅限|只对|只向)(?:最初|最早|起初)(?:的|那批)?(?:人|组|同学|成员|选手|队员)/g,'');
   // Superlatives rank objects in the current scenario. They only select
   // a historical version with an actual reference to earlier instructions.
   const anchor=/最初|起初|原稿|第一版|第一种(?:表述|写法|措辞|说法)|一开始|(?:最早|最先)(?:那|的?版本|的?原文|的?答复|的?问题|的?要求|的?条件|的?方案|的?消息|的?通知|的?一版|说|写|给|问|提)/.test(versionText)?'original':
@@ -400,7 +431,7 @@ export function answerPlan(contract:TurnContract){
   if(/步骤|办法|计划|练习|方法|操作|验收/.test(current))needs.push('方法可执行且可检查效果。核对角色、先后、资源和时长，不增加未提供的设备或人。');
   if(/改|换|译|删|保留|简化|压缩|润色/.test(current))needs.push('基于指向的已发表版本，只改用户指定部分，保留人名、条件、否定、数值、语气与未撤销要求。');
   if(/\d|比例|平均|分数/.test(topic))needs.push('逐项核对单位、分母、增减方向和舍入位数。核算所有数字再按用户要求输出。');
-  const lines=/(?:分成|分|写成|共|给|只要|保留|压成)([两一二三四五六七八九1-9])行/.exec(current)?.[1];
+  const lines=/(?:分成|分|写成|共|给|只要|保留|压成)([两一二三四五六七八九1-9])行(?!\s*[一二两三四五六七八九十百\d]+\s*列)/.exec(current)?.[1];
   const count=lines ? Number(lines)||' 一二三四五六七八九'.indexOf(lines.replace('两','二')) : undefined;
   return {needs,lines:count && !/不超过|以内|至多|不要|不必/.test(current)?count:undefined,
     context:revisionContext(contract),operation:meaning.preferred};

@@ -1,0 +1,31 @@
+import {expect,it,vi} from 'vitest';
+import {collectionRows,teachingRows} from '@/lib/assistant-collections';
+const api=vi.hoisted(()=>({listTeachingOrganizations:vi.fn(),getTeachingOrganizationSummary:vi.fn(),listTeachingStudents:vi.fn(),user:{uid:1}}));
+vi.mock('@/lib/auth-store',()=>({getAuthUser:()=>api.user}));
+vi.mock('@/lib/platform-gateway',()=>({PlatformPermissionError:class extends Error{}}));
+vi.mock('@/lib/teaching-saas-api',()=>api);
+const t=(zh:string)=>zh;
+const signal=new AbortController().signal;
+it('uses fresh organization membership, checks scope and never turns redacted numbers into zero',async()=>{
+  api.listTeachingOrganizations.mockResolvedValue([{slug:'first',id:3,name:'School'}]);
+  api.getTeachingOrganizationSummary.mockResolvedValue({organization:{id:3},memberCount:null,studentCount:0});
+  const ask=()=>teachingRows('org-summary','first',false,t,signal,1);
+  expect(await ask()).toEqual([['School','成员','不可见','学员','0']]);
+  api.getTeachingOrganizationSummary.mockResolvedValue({organization:{id:4}});
+  await expect(ask()).rejects.toThrow(/mismatch/);
+  api.listTeachingOrganizations.mockResolvedValue([]);
+  await expect(ask()).rejects.toThrow();
+  expect(api.getTeachingOrganizationSummary).toHaveBeenCalledTimes(2);
+});
+it('is paginated, isolated and fails on overlap and account switches',async()=>{
+  const load=vi.fn(async(page:number)=>({page,total:2,pageSize:1,items:[page]}));
+  const ask=(count=false)=>collectionRows(load,x=>x,x=>[String(x)],signal,1,count,t);
+  expect(await ask(true)).toEqual([['共','2']]);
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(await ask()).toEqual([['1'],['2']]);
+  load.mockImplementation(async page=>({page,total:2,pageSize:1,items:[1]}));
+  await expect(ask()).rejects.toThrow(/Overlapping/);
+  load.mockImplementation(async page=>{api.user.uid=2;return {page,total:2,pageSize:1,items:[page]};});
+  await expect(ask()).rejects.toThrow();
+  api.user.uid=1;
+});

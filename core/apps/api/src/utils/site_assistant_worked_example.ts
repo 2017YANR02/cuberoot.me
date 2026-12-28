@@ -67,7 +67,7 @@ export function formulaFromWorksheet(question: string, history: AssistantMessage
 }
 
 function includeClockMinutes(text: string) {
-  return text.replace(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g, (raw, h, m) => raw + '（零时起第' + (Number(h) * 60 + Number(m)) + '分钟）');
+  return text.replace(/(?<![.:\w])([01]?\d|2[0-3]):([0-5]\d)\b(?!:|\.\d)/g, (raw, h, m) => raw + '（零时起第' + (Number(h) * 60 + Number(m)) + '分钟）');
 }
 
 // Evaluate only finite decimal arithmetic in model-selected expressions, without executing code.

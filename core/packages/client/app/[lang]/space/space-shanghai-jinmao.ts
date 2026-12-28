@@ -3,6 +3,7 @@ import { block, type Plan } from './space-shanghai-block';
 import { curtain } from './space-shanghai-curtain';
 import type { MaterialFactory } from './space-shanghai-geometry';
 import data from './space-shanghai-jinmao-tiers.json';
+import { suiteOpening } from './space-shanghai-jinmao-suite-plan';
 import lantern from './space-shanghai-jinmao-lantern.json';
 import { Members } from './space-shanghai-tower-members';
 import type { Vec3 } from './space-state';
@@ -98,7 +99,12 @@ export function jinMao(material:MaterialFactory,includeLobby=true) {
       for(const b of q.bands){
         const [a,h]=b.y, [s,t]=b.ledge;
         const pane=b.use==='hotel'?hotel:b.use==='workplace'?office:b.use==='lobby'?high:seam;
-        face(pane,at,a,h,0,cells,b.f,i*17);
+        // Seven original fin bays share one opaque guest-floor quad.
+        // Floor 88 is glazed by jinmaoDeck, with an open bay at each end of the skywalk.
+        // Cloud 9 has its own double-height glazing on 87.
+        if (b.f !== 87 && b.f !== 88 && (level !== suiteOpening.tier || i !== suiteOpening.edge || b.f !== suiteOpening.floor)) {
+          face(pane,at,a,h,0,cells,b.f,i*17);
+        }
         face(fascia,at,s,t,.094);
         for(const y of b.seams)steel.strut(at(0,y,.119),at(1,y,.119),.047,4,.085);
         for(const y of b.rails)rod.strut(at(0,y,.381),at(1,y,.381),.05,6);

@@ -95,6 +95,10 @@ public class TimerVideoReviewPlugin extends Plugin {
         ReviewEngine job;
         ReviewCaptureFits capture;
         ReviewEngine.Preparation preparation;
+        void discardFiles() {
+            file.delete();
+            ReviewEngine.replayFile(file).delete();
+        }
         Clip(File file, String session) throws Exception {
             this.file = file;
             this.session = session;
@@ -534,8 +538,37 @@ public class TimerVideoReviewPlugin extends Plugin {
                 }
             } catch (ReviewEngine.Failure e) {
                 call.reject(e.getMessage(), e.getMessage(), e.diagnostic);
-            } catch (Exception e) { call.reject(e.getMessage(), e.getMessage(), e); }
-            finally { synchronized (this) { clip.job = null; if (clips.get(id) != clip) clip.file.delete(); } }
+            } catch (Exception e) {
+                call.reject(e.getMessage(), e.getMessage(), new JSObject().put("replayAvailable", ReviewEngine.replayFile(clip.file).isFile()));
+            } finally { synchronized (this) { clip.job = null; if (clips.get(id) != clip) clip.discardFiles(); } }
+        });
+    }
+
+    @PluginMethod public synchronized void exportReplay(PluginCall call) {
+        Clip clip = clip(call);
+        if (clip == null) return;
+        if (clip.job != null || !ReviewEngine.replayFile(clip.file).isFile()) {
+            call.reject("Diagnostic replay unavailable"); return;
+        }
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/json").putExtra(Intent.EXTRA_TITLE, "cuberoot-review-replay.json");
+        startActivityForResult(call, intent, "saveReplay");
+    }
+
+    @ActivityCallback private synchronized void saveReplay(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+            call.resolve(new JSObject().put("completed", false)); return;
+        }
+        Clip clip = clip(call);
+        if (clip == null) return;
+        Uri target = result.getData().getData();
+        media.execute(() -> {
+            try (OutputStream out = getContext().getContentResolver().openOutputStream(target, "wt")) {
+                if (out == null) throw new IOException("Cannot write replay");
+                Files.copy(ReviewEngine.replayFile(clip.file).toPath(), out);
+            } catch (Exception e) { call.reject("Replay export failed", e); return; }
+            call.resolve(new JSObject().put("completed", true));
         });
     }
 
@@ -551,7 +584,7 @@ public class TimerVideoReviewPlugin extends Plugin {
             if (!session.equals(clip.session) || (id != null && !id.equals(entry.getKey()))) return false;
             clip.preparation.cancel(reviews);
             if (clip.capture != null) clip.capture.close(reviews);
-            if (clip.job != null) clip.job.cancel(); else clip.file.delete();
+            if (clip.job != null) clip.job.cancel(); else clip.discardFiles();
             return true;
         });
         call.resolve();
@@ -564,7 +597,7 @@ public class TimerVideoReviewPlugin extends Plugin {
         for (Clip clip : clips.values()) {
             clip.preparation.cancel(reviews);
             if (clip.capture != null) clip.capture.close(reviews);
-            if (clip.job != null) clip.job.cancel(); else clip.file.delete();
+            if (clip.job != null) clip.job.cancel(); else clip.discardFiles();
         }
         clips.clear();
         reviews.shutdown();

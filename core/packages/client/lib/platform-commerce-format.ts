@@ -24,3 +24,19 @@ export function commerceText(data: Record<string, unknown>, key: string, t: Retu
   const en = String(data[`${key}En`] ?? data[`${key}Zh`] ?? data[key] ?? '');
   return t(zh, en);
 }
+
+export function orderDisplayState(item: import('./platform-types').PlatformEntity, courseTitle:string, orderTime:number) {
+  return item.data?.paymentReviewRequired === true ? 'review'
+          : item.data?.courseAlreadyPurchased === true ? 'purchased'
+          : courseTitle && item.status === 'pending_payment' && Date.parse(String(item.data?.paymentExpiresAt)) <= orderTime ? 'expired' : item.status;
+}
+export function orderDisplayLabels(t: ReturnType<typeof useT>) {
+  const orderStatuses: Record<string, string> = {
+    purchased: t('课程已购买', 'Course purchased'),
+    review: t('付款核对中', 'Payment under review'),
+    pending_payment: t('待付款', 'Awaiting payment'), paid: t('已付款', 'Paid'),
+    partially_fulfilled: t('部分完成', 'Partially fulfilled'), fulfilled: t('已完成', 'Completed'),
+    cancelled: t('已取消', 'Cancelled'), expired: t('已过期', 'Expired'), refunded: t('已退款', 'Refunded'),
+  };
+  return orderStatuses;
+}

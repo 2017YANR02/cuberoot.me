@@ -201,3 +201,29 @@ it('overlaps slow official reads but never takes a fast mirror over valid eviden
     expect(mirror).not.toHaveBeenCalled();
   }finally{vi.useRealTimers();}
 });
+
+it('only spends surplus time on vector retrieval and accounts for the slowest observed generation',()=>{
+  const start=performance.now();
+  const budget=assistantBudget(start);
+  expect(budget.knowledgeMs()).toBe(650);
+  budget.observeModel(4380);
+  expect(budget.knowledgeMs()).toBeLessThanOrEqual(270);
+  budget.observeModel(200);
+  expect(budget.knowledgeMs()).toBeLessThanOrEqual(270);
+  expect(assistantBudget(start-2800).knowledgeMs()).toBe(0);
+});
+
+import {silentRetryGate} from '../src/utils/site_assistant_latency.js';
+it('retains in-flight reads during provider congestion and permits one later probe',()=>{
+  let now=0;
+  const gate=silentRetryGate(()=>now);
+  expect(gate.tryRestart()).toBe(true);
+  expect(gate.tryRestart()).toBe(false);
+  now=5000;
+  gate.slow(4200);
+  now+=29999;
+  expect(gate.tryRestart()).toBe(false);
+  gate.slow(20);
+  now++;
+  expect(gate.tryRestart()).toBe(true);
+});

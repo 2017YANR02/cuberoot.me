@@ -64,7 +64,7 @@ describe('shared transcript and execution contract',()=>{
     calls.verify.mockResolvedValue(false);
     const proof:TurnExecution={kind:'proof',rows:['剩下几张'],label:'example',answer:'23张',context:{state:[31,8]}};
     expect(await executeSelected(proof,{...calls,deep:true})).toBeUndefined();
-    expect(calls.verify).toHaveBeenCalledExactlyOnceWith(proof.context);
+    expect(calls.verify).toHaveBeenCalledExactlyOnceWith({state:[31,8],question:'剩下几张',answer:'23张'});
     expect(calls.read).not.toHaveBeenCalled();
     expect((await executeSelected(proof,calls))?.answer).toBe('23张');
   });

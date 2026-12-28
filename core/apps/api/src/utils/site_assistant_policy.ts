@@ -63,7 +63,10 @@ export function scenarioRequestedParts(question:string):string[] {
     const text=sentence.trim().replace(/[。！？!?；;]+$/u,'');
     let current='';
     for(const clause of text.split(/(?<=[，,])\s*/u)) {
-      if(asks.test(current) && asks.test(clause)) {
+      // An embedded question in a purpose clause is not a separate task.
+      // Split the next two actual requests normally, even in the same sentence.
+      const purpose=/^(?:那|那么|请问|如果|假如|若)?(?:为了|为便于|想要|要|想|需要)(?:先)?(?:弄清|知道|判断|确认|辨别|查明|验证|了解|弄明白)(?:是否|能否|哪|怎么|如何|为何|为什么|什么)[^，,]*[，,]$/.test(current);
+      if(!purpose && asks.test(current) && asks.test(clause)) {
         parts.push(current.replace(/[，,]$/u,'').trim());
         current='';
       }

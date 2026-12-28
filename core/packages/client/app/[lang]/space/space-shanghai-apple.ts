@@ -117,11 +117,15 @@ function pavilion(g:CityGeometry,kit:ShopKit) {
   dish(g,radius+.037,lip+.047,.099,steel,radius-.052,144);
   const swing=radius*Math.sin(angle), chord=radius*Math.cos(angle);
   for(const side of [-1,1]){
-    panel(g,centre,[swing-.019,3.021,.041],[side*swing*.5,court+1.521,chord],clear);
-    panel(g,centre,[swing,.091,.094],[side*swing*.5,court+.063,chord],steel);
-    panel(g,centre,[.032,3.035,.048],[side*.015,court+1.528,chord],edge);
-    panel(g,centre,[.039,1.24,.047],[side*.187,court+1.259,chord+.085],steel);
-    for(const h of [.719,1.812])panel(g,centre,[.051,.049,.136],[side*.187,court+h,chord+.05],steel);
+    // Hold both leaves outwards, pivoting the glass, handles and shoes
+    // together. The threshold stays level with the original plaza slab.
+    const pin=side*swing, turn=-side*78*deg, c=Math.cos(turn), s=Math.sin(turn);
+    const door:Face=(u,y,d=0)=>centre(pin+(u-pin)*c-(d-chord)*s,y,chord+(u-pin)*s+(d-chord)*c);
+    panel(g,door,[swing-.019,3.021,.041],[side*swing*.5,court+1.521,chord],clear);
+    panel(g,door,[swing,.091,.094],[side*swing*.5,court+.063,chord],steel);
+    panel(g,door,[.032,3.035,.048],[side*.015,court+1.528,chord],edge);
+    panel(g,door,[.039,1.24,.047],[side*.187,court+1.259,chord+.085],steel);
+    for(const h of [.719,1.812])panel(g,door,[.051,.049,.136],[side*.187,court+h,chord+.05],steel);
     g.beam(centre(side*.452,court+9.349,0),centre(side*.452,high(.452),0),.019,steel);
   }
   panel(g,centre,[swing*2,.049,.129],[0,court+3.035,chord],steel);
@@ -130,8 +134,7 @@ function pavilion(g:CityGeometry,kit:ShopKit) {
   // through the curved glass, including the small gap below the leaf.
   brand(g,centre,court+8.67,light);
   dish(g,3.18,retail,.23,ivory);
-  const well=circleArc(2.832,0,TAU,72);
-  wall(g,well.reverse(),retail-.01,court-.263,kit.curtain,undefined,false);
+  // The stair overlooks the LG2 sales floor through the open well.
   dish(g,2.808,retail+.038,.071,lit,2.726);
   g.add(new THREE.CylinderGeometry(1.08,1.08,court+1.036-retail,56,1,true),clear,
     [0,(court+1.036+retail)/2,0]);
@@ -143,11 +146,22 @@ function pavilion(g:CityGeometry,kit:ShopKit) {
     spiral.push([2.744*Math.cos(a+azimuth),h+.072,2.744*Math.sin(a+azimuth)]);
     if(j===n)break;
     g.extrude({points:arc(1.084,2.713,a,b-.001,4)},h-.084,.083,clear);
-    g.extrude({points:arc(1.084,2.713,a,a+.014,1)},h-.061,.059,edge);
+    // The fritted nosing bridges the 1–3 mm joint at each riser.
+    g.extrude({points:arc(1.084,2.713,a-(j ? .0014:0),a+.014,1)},h-.061,.059,edge);
     g.extrude({points:arc(1.081,1.19,a,b-.002,2)},h-.096,.077,steel);
   }
   balustrade(g,spiral,1.048,kit);
-  balustrade(g,xyz(circleArc(2.853,46*deg,386*deg,64),court+.028),1.014,kit);
+  // Retain the first 57 panels of the circular guard. Its two returns
+  // enclose a level, walkable glass landing leading to the first tread.
+  const guard=circleArc(2.853,46*deg,386*deg,64).slice(0,-7);
+  const start=(386-7*340/64-360)*deg;
+  g.extrude({points:arc(1.084,2.835,start,28*deg,12)},court-.096,.095,clear);
+  balustrade(g,xyz(guard,court+.028),1.014,kit);
+  const polar=(r:number,a:number):Vec3=>[r*Math.cos(a+azimuth),court+.028,r*Math.sin(a+azimuth)];
+  balustrade(g,[polar(1.084,start),polar(2.853,start)],1.014,kit);
+  const join=polar(2.744,28*deg);
+  join[1]=spiral[0][1]+1.048-1.014;
+  balustrade(g,[polar(2.853,46*deg),polar(2.81,37*deg),join],1.014,kit);
 }
 
 function brand(g:CityGeometry,face:Face,y:number,m:THREE.Material) {

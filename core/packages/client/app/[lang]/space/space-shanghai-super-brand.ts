@@ -5,6 +5,7 @@ import {
   block,front,length,lettering,onFace,panel,planPoint,wall,wordmark,
   type Face,type Lot,type Plan,type Point,
 } from './space-shanghai-block';
+import { superBrandApertures } from './space-shanghai-super-brand-plan';
 import { superPortal } from './space-shanghai-super-portal';
 import { superRiver } from './space-shanghai-super-river';
 import { superRoof } from './space-shanghai-super-roof';
@@ -22,7 +23,7 @@ export function superBrand(lots:Lot,material:MaterialFactory,font:Font) {
   const c:Point=[-493.1484-origin[0],1660.8017-origin[1]];
   const eastCentre:Point=[-360.5977-origin[0],1617.7065-origin[1]];
   g.extrude({points:ring},-.348,.386,kit.stone);
-  g.extrude({points:ring},36.62,.643,kit.metal);
+  g.extrude({points:ring,holes:superBrandApertures(origin)},36.62,.643,kit.metal);
   // The mall footprint is also a complete mosaic of six map parts.
   // Use their shared corner coordinates only once at each exposed joint.
   superPortal(g,ring,font,kit);

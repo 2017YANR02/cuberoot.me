@@ -8,6 +8,7 @@ import { occupancy, suiteGlass } from './space-bund-regent-bays';
 import { streetSign } from './space-bund-regent-letters';
 import { podium } from './space-bund-regent-podium';
 import { court } from './space-bund-regent-court';
+import { regentDatum as datum } from './space-bund-regent-ground';
 import { towerRoof } from './space-bund-regent-roof';
 import { terraces } from './space-bund-regent-terrace';
 import { bakeRegentExterior } from './space-bund-regent-light';
@@ -18,7 +19,6 @@ export { regentStone } from './space-bund-regent-stone';
 // shows a bow on the river and two raked end elevations.
 // Survey references and the limits of this reconstruction are in
 // design/space/references/bund-regent.md.
-const datum: Point = [-1119.5, 850];
 const nw = cubic(plan(86,129),plan(96,85),plan(116,60),plan(165,60));
 const ne = cubic(plan(915,60),plan(963,60),plan(987,85),plan(994,129));
 const se = cubic(plan(1046,330),plan(1066,399),plan(1053,438),plan(1008,450));
@@ -93,7 +93,7 @@ function riverElevation(g: CityGeometry, i: number, y: number, h: number, m: Pai
   if(i!==9) {
     suiteGlass(g,[plan(196,446),plan(100,458)],y,h,i,20,m);
     for(let k=0;k<axes.length-1;k++) {
-      if(i===8&&(k===3||k===4)) continue;
+      if((i===0&&k===2)||(i===8&&(k===3||k===4))) continue;
       suiteGlass(g,[plan(axes[k+1],461),plan(axes[k],461)],y,h,i,21+k,m,i>0?'depth':'room');
     }
   }

@@ -32,7 +32,7 @@
 
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import type { Solve, EventId } from '@cuberoot/shared/timer';
@@ -63,7 +63,8 @@ import ReconstructActions from './ReconstructActions';
 import CfopPairComparison from './CfopPairComparison';
 import { cfopIssueLabels, cfopPracticeInstruction } from './CfopAnalysisDetails';
 import type { ReplayReportEvidence, ReconstructAssistantSummary } from './ReconstructHost';
-import CfopReplayDiagnosis from './CfopReplayDiagnosis';
+import type { CfopHistoryAnalysis } from './cfop-personal-baseline';
+import CfopReplayDiagnosis, { cfopReportHistory } from './CfopReplayDiagnosis';
 import { reviewClips } from './replay-coaching';
 import { buildCfopDiagnosis, cfopPracticeSolveId, type CfopReplayRange } from './cfop-diagnosis';
 
@@ -128,6 +129,10 @@ function ReconstructReportBody({
   const host = useReconstructHost();
   const { localize: tr } = host;
   const replayRange = useRef<((range: CfopReplayRange) => void) | null>(null);
+  const [selection,setSelection]=useState<{solve:Solve; result:CfopHistoryAnalysis}|null>(null);
+  const onAnalysis=useCallback((result:CfopHistoryAnalysis|null)=>setSelection(result ? {solve,result}:null),[solve]);
+  const selected=selection?.solve===solve ? selection.result : null;
+  const reportHistory=useMemo(()=>cfopReportHistory(selected,tr),[selected,tr]);
   const pairPanel = useRef<HTMLDivElement>(null);
   const [pairChoice, setPairChoice] = useState<{solveId: string; slot: string | null} | null>(null);
   const selectPair = (slot: string | null) => setPairChoice({solveId: solve.id, slot});
@@ -423,6 +428,7 @@ function ReconstructReportBody({
     } : undefined;
     return host.renderAssistantAction({
       reviewRotation, focus, evidence: evidence ?? (!focus ? {
+        ...(diagnosis && reportHistory.historyEvidence),
         wholeSolve:true, freePairs:diagnosis?.freePairs, skipped:diagnosis?.skipped,
         excluded:diagnosis?.issue ? wholeStages.map(s => s.label) : diagnosis?.limited.map(s => s.label),
       } : undefined),
@@ -444,9 +450,9 @@ function ReconstructReportBody({
       stages: whole ? wholeStages : makeReportStages(false,focus),
     }, true, pairPending, pairTraining);
   };
-  const assistantAction = assistantDraft();
+  const assistantAction = assistantDraft(undefined, diagnosis ? reportHistory.historyNotes : []);
   const closeDetail = () => setReportUI(state => reduceReportUI(state, { type: 'dialog' }));
-  const training = diagnosis && host.renderAssistantTrainingLink && (stageSegs || walk) && solve.bld?.memoMs == null ? <CfopReplayDiagnosis
+  const training = diagnosis && host.renderAssistantTrainingLink && (stageSegs || walk) && solve.bld?.memoMs == null ? <CfopReplayDiagnosis reportHistory={reportHistory} onAnalysis={onAnalysis}
     key={solve.id}
     diagnosis={diagnosis}
     tr={tr}
@@ -471,7 +477,7 @@ function ReconstructReportBody({
 
   const extras=reportNotationExtras(solve,playbackRecon,initialReportUI(solve.reconOk),tr,{recordGyro:host.recordGyro,canEnableGyro:Boolean(host.onEnableGyro),canFeedback:Boolean(onReconFeedback)});
   const composition=reportComposition({solve,recon:reconText,analysis:analysis??null,hasAnalysis:Boolean(analysisInput),scoreable,state:reportUI,tr,
-    hasCfopTraining:Boolean(training),hideActions,hasTable:Boolean(stageSegs||walk),hasMeta:false,autoMemoMs,hasBldMemo:Boolean(bldMemo),hasAssistantAction:Boolean(assistantAction && !playbackRecon)});
+    hasCfopTraining:Boolean(training),hideActions,hasTable:Boolean(stageSegs||walk),hasMeta:false,autoMemoMs,hasBldMemo:Boolean(bldMemo),hasAssistantAction:Boolean(assistantAction && hideActions)});
   const summary = reportSummary(solve, { stm: stmCount, tps: stmTps, fluency }, tr,
     hideDate ? undefined : { short: solveDate, full: `${solveDate} ${dt.toLocaleTimeString()}` });
   const document=resolveReportSlots(composition,{
@@ -486,7 +492,7 @@ function ReconstructReportBody({
     summary: summaryTarget
       ? createPortal(<ReportContent node={summary} dispatch={() => {}} />, summaryTarget)
       : <ReportContent node={summary} dispatch={() => {}} />,
-    actions:<ReconstructActions host={host} solve={solve} onUseScramble={onUseScramble} placement="report" snapshot={reviewSnapshot}/>,
+    actions:<ReconstructActions host={host} solve={solve} onUseScramble={onUseScramble} placement="report" snapshot={reviewSnapshot} assistant={assistantAction}/>,
     'assistant-action':assistantAction,
     'cfop-training': training,
     analysis:<>{analysisBlock}
@@ -524,7 +530,6 @@ function ReconstructReportBody({
               notice={extras.notice && <ReportContent node={extras.notice} dispatch={()=>host.onEnableGyro?.()}/>}
               feedback={<>
                 <ReportContent node={extras.feedback} dispatch={action=>onReconFeedback?.(reduceReportUI(initialReportUI(solve.reconOk),action).feedback??undefined)}/>
-                {assistantAction}
               </>}
             />
           ) : undefined}

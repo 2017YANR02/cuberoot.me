@@ -45,7 +45,9 @@ export class QuayLight {
     return {visibility:Math.max(.215,visibility),light,resolution};
   }
 
-  bake(group:THREE.Group,m:THREE.Material) {
+  // Sparse planting on large plots can use a coarser light mesh.
+  bake(group:THREE.Group,m:THREE.Material,spacingScale=1) {
+    if (!(spacingScale > 0 && Number.isFinite(spacingScale))) throw Error('Invalid quay light spacing');
     const mesh=group.children.find(o=>o instanceof THREE.Mesh && o.material===m) as THREE.Mesh|undefined;
     if(!mesh)throw Error('Missing quay paving');
     const source=mesh.geometry;
@@ -67,7 +69,7 @@ export class QuayLight {
       if(ca>ab && ca>bc) return split(c,a,b);
       if (ab>.017 && normal.y>.86) {
         const mid=new THREE.Vector3().lerpVectors(a,b,.5);
-        const size=this.sample(mid.x,mid.z).resolution;
+        const size=this.sample(mid.x,mid.z).resolution*spacingScale;
         if (ab>size*size) {
           split(c,a,mid);
           split(c,mid,b);

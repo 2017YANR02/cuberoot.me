@@ -77,6 +77,9 @@ describe('selected CFOP solve diagnosis', () => {
     const replay = recordedXCross();
     const clean = report(replay);
     const finish = replay.moves.at(-1)!.ts;
+    // A floating point round trip may leave the final timestamp just over the timer.
+    expect(report({ ...replay, totalMs: finish - Number.EPSILON * finish }).limited).toEqual([]);
+    expect(report({ ...replay, totalMs: finish - 0.01 }).limited[0]?.issues).toContain('after-timer');
     const diagnosis = report({ ...replay, totalMs: finish - 30 });
     expect(diagnosis.issue).toBeNull();
     expect(diagnosis.stages).toEqual(clean.stages.slice(0, -1));

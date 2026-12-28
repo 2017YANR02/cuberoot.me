@@ -77,6 +77,10 @@ function explicitCount(normalizedQuestion:string,history:History) {
   // Presentation requests for the count's own basis and source add no filters.
   // Keep any other clause so a subtotal cannot answer a different question.
   const text=normalizedQuestion.trim().replace(/[?？。.!！]+$/, '').trim()
+    // Strip only the request verb. Personal and event-specific constraints
+    // must remain part of the anchored scope match.
+    .replace(/^(?:请问[，,]?\s*)?(?:请|麻烦)?(?:帮我|给我|为我|我想)?(?:查一下|查查|查询|查一查|统计一下|统计|看看|看一下|查)[，,]?\s*/u,'')
+    .replace(/^请问[，,]\s*/u,'')
     .replace(/[？?。，,；;]\s*(?:请)?(?:说明|注明|给出|列出|提供)\s*(?:统计口径(?:[及和与]|并(?:注明|给出|列出|提供))?)?(?:数据)?来源$/u, '')
     .replace(/[？?。，,；;]\s*(?:请)?(?:说明|注明|给出)统计口径$/u, '')
     .trim();

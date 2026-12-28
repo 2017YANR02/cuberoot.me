@@ -46,7 +46,12 @@ export default function ReplayStageOverview({summary, focus, review, replay}: {
     ? Math.round(current.stepMs / summary.timeMs * 100) : null;
   const title = t('分段用时','Stage times');
   const playable = parts.filter(part => (replay && part.range) || (review && part.key && part.original && part.setup));
-  const play = (part:Stage) => <button key={part.label} type="button" className="rr-stage-play"
+  function difference(row:typeof current) {
+    if(!row.median) return null;
+    const ms=Math.round(row.stepMs)-Math.round(row.median.stepMs);
+    return <small>{ms>0?'+':''}{(ms/1000).toFixed(3)} {t('秒','s')}</small>;
+  }
+  const play = (part:Stage) => <button key={part.label} type="button" className="rr-stage-play" aria-pressed={part.label===focus}
     aria-label={t(`回看 ${label(part.label)}`,`Replay ${label(part.label)}`)}
     onClick={() => { if(!replay?.([part],part.label) && part.key && part.original && part.setup) review?.(part); }}><Play size={14} aria-hidden/>{label(part.label)}</button>;
   const split = (part:Pick<Stage,'recognitionMs'|'executionMs'>, heading:string) => <tr key={heading}>
@@ -61,14 +66,23 @@ export default function ReplayStageOverview({summary, focus, review, replay}: {
       {rows.map(row => <button key={row.label} type="button" className="rr-stage-bar"
         aria-pressed={current === row} onClick={() => {
           choose(row.label);
+          if (row.parts.length>1) {
+            requestAnimationFrame(()=>{
+              if (breakdown.current) breakdown.current.open=true;
+              revealSplit();
+            });
+            return;
+          }
           if(!replay?.(row.parts,row.label)) requestAnimationFrame(revealSplit);
         }}>
         <span>{label(row.label)}</span>
         <span className="rr-track" aria-hidden><span style={{width:100*row.stepMs/max+'%'}}/>
           {row.median && <i style={{left:100*row.median.stepMs/max+'%'}}/>}</span>
-        <span>{seconds(row.stepMs)}</span>
+        <span className="rr-stage-value">{seconds(row.stepMs)}{difference(row)}</span>
       </button>)}
     </div>
+    {summary.notes?.filter(note=>evidence?.excluded?.some(label=>note.startsWith(label+' '))).map(note=>
+      <small key={note}>{note}</small>)}
     <div className="rr-reading" aria-live="polite" aria-atomic="true">
       <strong>{!current.comparable ? t(`${name} 不计入用时比较`,`${name} excluded from timing comparisons`)
         : delta == null ? (share == null ? name : t(`${name} 占整局 ${share}%`,`${name} took ${share}% of the solve`))
@@ -79,7 +93,9 @@ export default function ReplayStageOverview({summary, focus, review, replay}: {
       {median && median.count<5 && <small>{t('样本较少，仅供参考','Small sample, for reference only')}</small>}
     </div>
     {playable.length > 0 && (!replay || parts.length>1 || !parts[0].range) && <div className="rr-stage-links">
-      <small aria-hidden>{t('回看','Replay')}</small>{playable.map(play)}
+      <small aria-hidden>{t('回看','Replay')}</small>
+      {replay && parts.length>1 && <button type="button" className="rr-stage-play" onClick={()=>replay(parts,current.label)}><Play size={14} aria-hidden/>{name}</button>}
+      {playable.map(play)}
     </div>}
     {current.comparable && parts.some(p => p.recognitionMs != null || p.executionMs != null) &&
       <details ref={breakdown} onToggle={revealSplit}><MoreToggle as="summary" animate={false}>{t('起手前与执行','Before and during execution')}</MoreToggle>

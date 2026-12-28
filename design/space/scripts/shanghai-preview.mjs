@@ -2,10 +2,11 @@
 // Only procedural geometry enters this asset. Full meshes run in a Web Worker.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { compileFunction } from 'node:vm';
 
 const client=fileURLToPath(new URL('../../../core/packages/client/',import.meta.url));
 const require=createRequire(resolve(client,'package.json'));
@@ -16,20 +17,48 @@ const {outputFiles}=require('esbuild').buildSync({
     export { lujiazuiSites } from './app/[lang]/space/space-shanghai-lujiazui';
     export { siteMaterial } from './app/[lang]/space/space-shanghai-site-material';
   `},
-  platform:'node',bundle:true,format:'esm',write:false,
+  platform:'node',bundle:true,format:'cjs',minifyWhitespace:true,write:false,
 });
-const {FontLoader,lujiazuiSites,siteMaterial,silhouetteFile,encodeSilhouette,decodeSilhouette}=await import('data:text/javascript;base64,'+
-  Buffer.from(outputFiles[0].contents).toString('base64'));
+// Match lujiazui_parts.mjs: avoid a second, base64-encoded copy of all sites.
+const bundle={exports:{}};
+compileFunction(outputFiles[0].text,['module','exports','require'],
+  {filename:'shanghai-preview.cjs'})(bundle,bundle.exports,require);
+outputFiles.length=0;
+const {FontLoader,lujiazuiSites,siteMaterial,silhouetteFile,encodeSilhouette,decodeSilhouette}=bundle.exports;
 const path=name=>resolve(client,'public/assets/space/shanghai-v1',name);
 const read=name=>JSON.parse(readFileSync(path(name),'utf8'));
 const font=new FontLoader().parse(read('sign-font.json'));
 const {polygons,roads}=read('huangpu.json');
+const sites=lujiazuiSites(polygons,roads);
+// For strictly additive sites reuse the previous, already encoded districts.
+// Keep the old file live until the matching versioned asset has been written.
+const [mode,output,...additions]=process.argv.slice(2);
+let existing=[];
+if (mode!==undefined) {
+  assert(mode==='--append' && /^districts-[\d-]+\.json\.gz$/.test(output) &&
+    output!==silhouetteFile && additions.length,'Usage: --append <new-file> <site...>');
+  const previous=JSON.parse(gunzipSync(readFileSync(path(silhouetteFile))));
+  assert.equal(previous.version,3);
+  existing=previous.districts;
+  // The catalogue also includes unpublished additions. Keep those out of
+  // an incremental preview and retain every previously published district.
+  const selected=[...existing.map(s=>s.key),...additions];
+  assert.equal(new Set(selected).size,selected.length,'Duplicate site in incremental preview');
+  const available=new Set(sites.map(s=>s.key));
+  for(const key of selected)assert(available.has(key),'Missing district '+key);
+}
 const preview=[];
 let triangles=0,detail=0;
-for(const site of lujiazuiSites(polygons,roads)){
+for(const site of sites){
+  if(mode && !additions.includes(site.key))continue;
   const group=site.create(siteMaterial,font);
   const parts=[];
+  assert(group.children.length, 'No geometry for '+site.key);
+  assert(!preview.some(p=>p.key===site.key), 'Duplicate district '+site.key);
+  const names=new Set();
   for(const mesh of group.children){
+    assert(mesh.name && !names.has(mesh.name), 'Missing or duplicate material batch in '+site.key+': '+mesh.name);
+    names.add(mesh.name);
     assert(mesh.isMesh && !mesh.children.length && !Array.isArray(mesh.material));
     const m=mesh.material, g=mesh.geometry;
     const key=m.userData.spaceShaderKey??m.customProgramCacheKey();
@@ -51,6 +80,7 @@ for(const site of lujiazuiSites(polygons,roads)){
       :site.key==='westBundAirTower'?.93:tank?2.45:site.district==='bund'?3:6;
     const pos=g.attributes.position.array, idx=g.index?.array;
     const size=idx?.length??pos.length/3;
+    assert(size>0 && size%3===0,'Invalid triangle count for '+site.key+' '+mesh.name);
     const cells=new Map(),points=[],ix=[],faces=new Set();
     const vertex=i=>{
       const k=3*(idx?idx[i]:i);
@@ -100,7 +130,11 @@ for(const site of lujiazuiSites(polygons,roads)){
       transform:mesh.matrix.toArray(),order:mesh.renderOrder,bounds,exact,
       points:ix.length?points:[],ix});
   }
-  preview.push({key:site.key,name:group.name,position:group.position.toArray(),parts});
+  // The startup scene only needs the coverage, geometry silhouettes and rigs.
+  // Keep the heavy modelling modules in the detail worker.
+  const {key,ids,walks,openings,replanted,greens} = site;
+  preview.push({key,district:site.district,ids,walks,openings,replanted,greens,facadeLighting:group.userData.facadeLighting,
+    name:group.name,position:group.position.toArray(),parts});
 }
 for (const district of preview) for (const p of district.parts) {
   const original={points:p.points.slice(),ix:p.ix.slice()};
@@ -111,6 +145,17 @@ for (const district of preview) for (const p of district.parts) {
     assert(original[field].every((v,i)=>copy[field][i]===v),district.key+' '+p.name+' '+field);
   }
 }
-const data=gzipSync(JSON.stringify({version:2,districts:preview}),{level:9});
+const byKey=new Map([...existing,...preview].map(d=>[d.key,d]));
+assert.equal(byKey.size,mode?existing.length+additions.length:sites.length);
+const districts=sites.filter(s=>byKey.has(s.key)).map(site=>byKey.get(site.key));
+const data=gzipSync(JSON.stringify({version:3,districts}),{level:9});
 console.log({sites:preview.length,triangles,detail,bytes:data.length});
-writeFileSync(path(silhouetteFile),data);
+// Readers can refresh the city while a preview is being rebuilt.
+const target=path(output??silhouetteFile);
+const stage=target+'.'+process.pid+'.tmp';
+try {
+  writeFileSync(stage,data,{flag:'wx'});
+  renameSync(stage,target);
+} finally {
+  rmSync(stage,{force:true});
+}

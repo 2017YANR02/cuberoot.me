@@ -1,6 +1,7 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { defaultRecordingFormat, recordingHeights, recordingRates, type RecordingPreset } from '@cuberoot/timer-ui/video/recording-formats';
 import type { ReviewPreview } from '@cuberoot/timer-ui/video/review';
+import { exportNativeFile } from './native-export';
 import type { InstalledAppHost } from '@cuberoot/app-ui';
 
 type Processing = NonNullable<InstalledAppHost['videoReviewProcessing']>;
@@ -28,6 +29,7 @@ function rememberRecordingFormat(height: number, rate: number) {
 }
 
 const native = registerPlugin<{
+  exportReplay(options: {session: string; id: string}): Promise<{completed: boolean}>;
   prepare(options: {session: string}): Promise<void>;
   pick(options: {session: string; source: 'library' | 'camera'; formats?: RecordingPreset[]; labels?: Parameters<Processing['pick']>[3]; height?: number; rate?: number; scrambleAvailable?: boolean; useScramble?: boolean}): Promise<(Movie | {cancelled: true} | {openLibrary: true} | {changeFormat: number}) & {useScramble?: boolean; recordingHeight?: number; recordingRate?: number}>;
   uploadMovie(options: {session: string; id: string; url: string; token: string}): Promise<{status: number}>;
@@ -41,6 +43,10 @@ const native = registerPlugin<{
 
 const activePicks = new Map<string, symbol>();
 export const nativeVideoReview: Processing = {
+  async exportReplay(session, id) {
+    if (!(await native.exportReplay({ session, id })).completed) throw new DOMException('Export cancelled', 'AbortError');
+  },
+  exportDiagnostic: text => exportNativeFile(text, 'cuberoot-video-review.json', 'application/json'),
   prepare: Capacitor.getPlatform() === 'android' ? session => native.prepare({session}) : undefined,
   async pick(session, source, formats, labels, selection) {
     const entry = source;

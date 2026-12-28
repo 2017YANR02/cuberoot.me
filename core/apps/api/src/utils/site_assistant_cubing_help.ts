@@ -367,9 +367,10 @@ export function checkedFaceColourAnswer(question: string, lang: Lang): Assistant
 // Stable mechanics for explanatory turns. Supply facts to the composer rather
 // than classifying a mixed question as fully answered by a single keyword.
 export function cubeConceptFacts(question: string): string | undefined {
-  const bigCube=/(?:[4-9]\s*[x×]\s*[4-9]|[4-9四五六七八九高大]\s*[阶階]|big cubes?|higher.order cubes?)/i.test(question) && /parity|edge|wing|cent[er]{2}|reduc|降[阶階]|配[棱边邊]|奇偶/i.test(question);
+  const bigCube=/(?:[4-9]\s*[x×]\s*[4-9]|[4-9四五六七八九高大]\s*[阶階]|big cubes?|higher.order cubes?)/i.test(question) && /parity|edge|wing|cent[er]{2}|reduc|降[阶階]|配[棱边邊]|翼棱|内层|外层|中心(?:块|都|已|拼|还原)|奇偶/i.test(question);
   if (!bigCube && !/魔方|三阶|四阶|[2345]\s*[x×]\s*[2345]|\bcub(?:e|es|ing)\b|rubik|speedcub|tetrad twist|\b(?:CFOP|F2L|OLL|PLL)\b/i.test(question)) return;
   const facts: string[] = bigCube ? [reductionFacts.en,
+    'An outer-layer turn moves all wings of a paired edge together and preserves solved centres. An inner slice can split groups and disturb centres. Restore the required groups before proceeding. A parity case is not a diagnosis of how a scramble was made.',
     'A flipped composite edge on a reduced 4x4 can result from legal moves exchanging its two wings. It is not a single wing flipping in place or proof of faulty assembly. Group by BOTH colours.'] : [];
   if (/commutator|交换子|任意阶|n[×*x]n/i.test(question)) facts.push('A commutator can move pieces outside the intersection of its operands’ supports. Test the full permutation on each affected orbit before claiming that it isolates a cycle. For reduction, solve centres and pair each dedge before treating the puzzle as a 3×3; address wing parity where applicable.');
   if (/memori[sz]|memor[yia]|背公式/i.test(question) && /minimum|fewest|least|最少/i.test(question)) facts.push('Distinguish a fixed generating set from memorised algorithms with free setups, inverses or regrips. A cyclic subgroup argument applies to powers of a single fixed element, not all of its conjugates. A construction gives an upper bound unless shorter alternatives are ruled out. Pure three-cycles cannot fix odd permutations alone.');

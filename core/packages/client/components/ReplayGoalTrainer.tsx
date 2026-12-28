@@ -9,8 +9,8 @@ import { useT } from '@/hooks/useT';
 import { goalLabels, returnToTrainingReplay, type GuidedDrill, type PracticeRole } from '@/lib/replay-training-session';
 import { loadLibrarySource } from '@/lib/alg-library-cache';
 import { useBluetoothCube } from '@/lib/bluetooth';
-import { moveClockElapsed, type MoveClockSample } from '@cuberoot/shared/smart-cube/move-clock';
-import { measuredTurnSpan, storeGuidedSample } from '@/lib/replay-guided-practice';
+import type { MoveClockSample } from '@cuberoot/shared/smart-cube/move-clock';
+import { practiceTimes, measuredTransition, measuredTurnSpan, storeGuidedSample } from '@/lib/replay-guided-practice';
 import { caseKey } from '@/lib/trainer-case-key';
 import { ReplayPracticeCube } from './ReplayPracticeCube';
 import { inPracticeSlot, inViewerGrip } from '@/lib/replay-practice-view';
@@ -19,7 +19,7 @@ import './replay-reply.css';
 
 const Player = dynamic(() => import('./AlgPlayer'), {ssr:false});
 const aufs = ['', 'U', 'U2', "U'"];
-type Attempt = {startedAt:number; tick:number; adjustment:number; entryMs?:number};
+type Attempt = {startedAt:number; tick:number; adjustment:number; connected:boolean};
 
 export default function ReplayGoalTrainer({owner, set, caseId, session}: {owner:string; set:string; caseId:number;
   session:{id:string; role:PracticeRole; scope:string; returnPath:string; slot?:F2lSlotId; drill:GuidedDrill}}) {
@@ -29,7 +29,7 @@ export default function ReplayGoalTrainer({owner, set, caseId, session}: {owner:
   const [retry, setRetry] = useState(0);
   const [attempt, setAttempt] = useState<Attempt>();
   const active = useRef<Attempt | undefined>(undefined);
-  const turns = useRef<{start?:MoveClockSample; times:number[]; valid:boolean}>({times:[], valid:false});
+  const turns = useRef<{clocks:MoveClockSample[]; moves:string[]; valid:boolean}>({clocks:[],moves:[],valid:false});
   const [macRequest, setMacRequest] = useState<{device:string; finish:(value:string|null)=>void}>();
   const [mac, setMac] = useState('');
   const cube = useBluetoothCube({
@@ -37,18 +37,19 @@ export default function ReplayGoalTrainer({owner, set, caseId, session}: {owner:
     allowSimulated:false,
     onNeedMac:(device)=>new Promise(resolve=>{setMac('');setMacRequest({device,finish:resolve});}),
     onConnectionEvent:event=>{if(event.kind!=='reconnected') turns.current.valid=false;},
-    onMove:(_move,ts,_faces,metadata,clock)=>{
+    onMove:(move,ts,_faces,metadata,clock)=>{
       const run=active.current, stream=turns.current;
-      if (!run || !stream.valid || (goal==='transition' && run.entryMs==null)) return;
-      if (ts<run.tick+(run.entryMs ?? 0)) return;
+      if (!run || !stream.valid || ts<run.tick) return;
       if (!clock || metadata?.estimatedTime || metadata?.futureHistory) {stream.valid=false;return;}
-      stream.start ??= clock;
-      const elapsed=moveClockElapsed(stream.start,clock);
-      if (elapsed==null) stream.valid=false;
-      else stream.times.push(elapsed);
+      stream.clocks.push(clock);
+      stream.moves.push(move);
     },
   });
   const [completed, setCompleted] = useState(0);
+  const [results,setResults]=useState<boolean[]>([]);
+  const guided=goal==='transition' || goal==='execution';
+  const done=results.length===5;
+  const normalCorrect=results.slice(3).filter(Boolean).length;
   const [feedback, setFeedback] = useState('');
   useEffect(()=>{
     let live = true;
@@ -69,8 +70,8 @@ export default function ReplayGoalTrainer({owner, set, caseId, session}: {owner:
   const shownLine = line && inViewerGrip(line, session.slot);
   function start() {
     if(active.current || !item) return;
-    const next={startedAt:Date.now(),tick:performance.now(),adjustment:goal==='recognition'?Math.floor(Math.random()*4):0};
-    turns.current={times:[],valid:cube.status.connected && goal!=='recognition'};
+    const next={connected:cube.status.connected,startedAt:Date.now(),tick:performance.now(),adjustment:goal==='recognition'?Math.floor(Math.random()*4):0};
+    turns.current={clocks:[],moves:[],valid:cube.status.connected && goal!=='recognition'};
     setStepping(false); setStep(0); active.current=next; setAttempt(next); setFeedback('');
   }
   function finish(correct:boolean) {
@@ -78,28 +79,51 @@ export default function ReplayGoalTrainer({owner, set, caseId, session}: {owner:
     if(!current || !item || !setup) return;
     active.current=undefined;
     const ms=Math.max(1,Math.round(performance.now()-current.tick));
+    const stream=turns.current;
+    const times=practiceTimes(stream.clocks);
+    const split=goal==='transition' && stream.valid && correct
+      ? measuredTransition(drill.original,drill.entryAfter,stream.moves,times):undefined;
     const ok=storeGuidedSample(set,{goal,variant:route,i:completed+1,caseKey:caseKey(item),caseName:item.name,
-      ms,entryMs:current.entryMs,turnSpan:turns.current.valid?measuredTurnSpan(turns.current.times):undefined,scramble:[setup,aufs[current.adjustment]].filter(Boolean).join(' '),penalty:correct?'ok':'DNF',
+      ms,deviceEntryMs:split?.deviceEntryMs,
+      turnSpan:goal==='transition'?split?.turnSpan:stream.valid?measuredTurnSpan(times):undefined,
+      scramble:[setup,aufs[current.adjustment]].filter(Boolean).join(' '),penalty:correct?'ok':'DNF',
       practiceSample:{id:crypto.randomUUID(),startedAt:current.startedAt,owner,clock:'guided-manual',
         conditions:JSON.stringify([goal,route,setup]),replay:{scope:session.scope,role:session.role}}});
     setAttempt(undefined);
-    if(ok)setCompleted(n=>n+1);
+    if(ok) {
+      setCompleted(n=>n+1);
+      if(guided)setResults(rows=>[...rows,correct]);
+    }
     const answer = goal==='recognition' && !correct ? ' '+(aufs[(4-current.adjustment)%4] || t('原位','Aligned')) : '';
-    setFeedback(ok ? t(correct?'正确':'未完成或答错',correct?'Correct':'Missed')+' '+(ms/1000).toFixed(3)+' s'+answer
+    const timing=goal!=='transition' || !correct ? '' : split
+      ? t(` 起手前 ${(split.deviceEntryMs/1000).toFixed(3)} 秒（智能魔方）`,` Entry ${(split.deviceEntryMs/1000).toFixed(3)} s (smart cube)`)
+      : current.connected?t(' 转动记录无法确认衔接，仅保留手动总用时。',' Could not verify the transition. Only the manual total was saved.'):
+        t(' 手动计时仅记录总用时。',' Manual timing records only the total.');
+    setFeedback(ok ? t(correct?'正确':'未完成或答错',correct?'Correct':'Missed')+' '+(ms/1000).toFixed(3)+' s'+answer+timing
       : t('未能保存成绩，请检查设备存储。','Could not save the attempt. Check device storage.'));
   }
   return <section className="replay-reply rr-panel rr-guided" data-no-timer aria-label={t('复盘专项练习','Guided replay practice')}>
     <header><h3>{item?.name}&ensp;{t(goalLabels[goal].zh,goalLabels[goal].en)}{drill.sourceStage && ' '+drill.sourceStage+' '+(session.slot ?? '')}</h3></header>
     {loadError ? <button className="rr-action" type="button" onClick={()=>setRetry(n=>n+1)}>{t('重新加载公式','Reload case')}</button> : !item ? <p role="status">{t('正在加载公式…','Loading case…')}</p> : setup ? <>
       <p>{goal==='recognition'?t('记住原位。开始后，选择让顶层回到原位的调整。','Study this orientation. Start, then choose the adjustment that restores it.')
-        : goal==='transition'?t('按打乱摆好起点。从上一段末尾连做，进入目标段时标记一次，完成后停止。','Set up the position and start from the previous stage. Mark entry to the target stage, then finish.')
+        : goal==='transition'?t('按起始打乱摆好魔方。从上一段末尾连做，完成后再记录。连接智能魔方并按原解转动，可自动测量起手前用时。','Set up the scramble and link both stages without stopping. Record the result at the end. Follow the recorded turns with a connected cube to measure entry automatically.')
         : goal==='routes'?t('从同一起点交替练原解和参考解，每轮记录正确情况和用时。','Alternate the recorded and reference routes from this position. Mark each result and time.')
         : t('按打乱摆好起始状态。开始后连续完成公式，再标记结果。','Set up the fixed position. Start, execute the algorithm without pausing and mark the result.')}</p>
-      {stepping && line ? <Player puzzle="3x3" set="" setup={viewSetup} alg={line} sceneRot={reviewCamera(session.slot,set)}
+      {guided && <p className="rr-practice-progress" aria-live="polite">{!done
+        ? <><strong>{t(`第 ${results.length+1}/5 次`,`Attempt ${results.length+1}/5`)}</strong>&ensp;{results.length>=3
+          ? t('按平时速度连做，保持准确。','Use your normal speed and check accuracy.')
+          : goal==='transition' ? t('放慢速度，提前找到目标角块和棱块。','Slow down and track the next corner and edge.')
+          : t('慢做原解，保持转动连续。','Execute slowly and keep the turns continuous.')}</>
+        : <><strong>{t(`慢速正确 ${results.slice(0,3).filter(Boolean).length}/3，常速正确 ${normalCorrect}/2。`,
+          `Slow ${results.slice(0,3).filter(Boolean).length}/3 correct, normal ${normalCorrect}/2 correct. `)}</strong>
+          {normalCorrect===2 ? t('换新打乱，比较同类局面的起手前和执行用时，练前练后各至少 3 局。','Try fresh scrambles. Compare entry and execution in at least three matching solves before and after practice.')
+            : t('常速还有失误，先逐步核对原解，再练一轮。','Check the recorded moves step by step before repeating at normal speed.')}</>}</p>}
+      <div className="rr-practice-demo">{stepping && line ? <Player puzzle="3x3" set="" setup={viewSetup} alg={line} sceneRot={reviewCamera(session.slot,set)}
         size={200} moveDurationMs={450} interactionMode="none" hideResetView onStepChange={setStep}/> :
         <ReplayPracticeCube setup={viewSetup} slot={session.slot} set={set} size={160} alt={t('当前练习的魔方状态','Current practice position')}/>}
       {goal!=='recognition' && line && !attempt && <div className="rr-actions"><button className="rr-action" type="button" aria-pressed={stepping}
         onClick={()=>{setStep(0);setStepping(!stepping);}}>{stepping?t('收起逐步跟练','Close walkthrough'):t('逐步跟练','Step through')}</button></div>}
+      </div>
       {goal!=='recognition' && <><details><MoreToggle as="summary">{t('起始打乱','Starting scramble')}</MoreToggle><code>{inViewerGrip(setup, session.slot) ?? setup}</code></details>
         {line && <p>{route==='reference'?t('参考解','Reference'):route==='recorded'?t('原解','Recorded'):t('练习路线','Practice moves')}{session.slot && shownLine && t('（当前视角）',' (as viewed)')}&ensp;<code>{(shownLine ?? line).split(/\s+/).map((m,i)=><span key={i}>{i>0?' ':''}{drill.entryAfter===i && <b> | </b>}{stepping && step===i+1 ? <strong aria-current="step"><u>{m}</u></strong> : m}</span>)}</code>
           {route==='recorded' && drill.recordedTurns!=null && ' '+drill.recordedTurns+' HTM'}
@@ -114,14 +138,14 @@ export default function ReplayGoalTrainer({owner, set, caseId, session}: {owner:
           <label>{macRequest.device} MAC <input value={mac} required onChange={e=>setMac(e.target.value)}/></label>
           <button type="submit">{t('确认','Confirm')}</button><button type="button" onClick={()=>{macRequest.finish(null);setMacRequest(undefined);}}>{t('取消','Cancel')}</button></form>}
       </details>}
-      <div className="rr-actions">{!attempt ? <button className="rr-action" type="button" onClick={start}>{t('开始本次练习','Start attempt')}</button> :
+      <div className="rr-actions">{done
+        ? <button className="rr-action" type="button" onClick={()=>{setResults([]);setFeedback('');}}>{t('再练 5 次','Repeat five attempts')}</button>
+        : !attempt ? <button className="rr-action rr-practice-start" type="button" onClick={start}>{t('开始本次练习','Start attempt')}</button> :
         goal==='recognition' ? aufs.map((auf,i)=><button className="rr-action" key={i} type="button" onClick={()=>finish((attempt.adjustment+i)%4===0)}>{auf || t('原位','Aligned')}</button>) :
-          <>{goal==='transition' && attempt.entryMs==null ? <button className="rr-action" type="button" onClick={()=>{
-            const marked={...attempt,entryMs:Math.round(performance.now()-attempt.tick)};active.current=marked;setAttempt(marked);
-          }}>{t('进入目标段','Mark stage entry')}</button> : <button className="rr-action" type="button" onClick={()=>finish(true)}>{t('完成 正确','Finish correct')}</button>}
+          <><button className="rr-action rr-practice-start" type="button" onClick={()=>finish(true)}>{t('完成 正确','Finish correct')}</button>
           <button className="rr-action" type="button" onClick={()=>finish(false)}>{t('记为失误','Mark missed')}</button></>}</div>
       <small>{t('手动计时','Manual timing')}&ensp;{t('本次已记','Attempts saved')} {completed}</small>
     </> : <p role="status">{t('该情况缺少经确认的起始状态。','A verified starting position is unavailable for this case.')}</p>}
-    <p role="status">{feedback}</p><div className="rr-actions"><button className="rr-action" type="button" onClick={()=>returnToTrainingReplay(session.id,session.returnPath)}>{t('回到本局复盘','Return to this solve')}</button></div>
+    {feedback && <p role="status">{feedback}</p>}<div className="rr-actions"><button className={done ? 'rr-action rr-practice-start' : 'rr-action'} type="button" onClick={()=>returnToTrainingReplay(session.id,session.returnPath)}>{t('回到本局复盘','Return to this solve')}</button></div>
   </section>;
 }

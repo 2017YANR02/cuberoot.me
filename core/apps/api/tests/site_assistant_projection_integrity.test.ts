@@ -1,3 +1,5 @@
+import {answerPlan,deriveContract} from '../src/utils/site_assistant_contract.js';
+import {answerSiteQuestion} from '../src/utils/site_assistant.js';
 import {revisionFrame,literalUpdates,supersededDraftText} from '../src/utils/site_assistant_response_frame.js';
 import {premiseLedger} from '../src/utils/site_assistant_turn_control.js';
 import {documentLanguage} from '../src/utils/site_assistant_task_scope.js';
@@ -8,6 +10,7 @@ import {describe,expect,it,vi} from 'vitest';
 import {branchPlan,executeBranch} from '../src/utils/site_assistant_branch_execution.js';
 import {resolveDialogue} from '../src/utils/site_assistant_turn_authority.js';
 import {practiceDialogueAnswer} from '../src/utils/site_assistant_practice_series.js';
+import {executionRead} from '../src/utils/site_assistant_bound_turn.js';
 import {quantityProjection} from '../src/utils/site_assistant_quantity_projection.js';
 import {resolveTrainingLinks} from '../src/utils/site_assistant_navigation.js';
 import {createAssistantModel} from '../src/utils/site_assistant_model.js';
@@ -286,4 +289,65 @@ describe('Flash answer transport and independent verification',()=>{
     await expect(client.complete({...options,allowGeneralText:true,acceptLocalEnvelope:check})).rejects.toThrow();
     expect(check).toHaveBeenCalledTimes(1);
   });
+});
+
+it('keeps the revised total and the named subset distinct across proportional queries',()=>{
+  const rows=['训练共12轮，每轮练10次，合计多少次？','把其中4轮改为每轮20次，其余不变，一共多少次？','其中40次达标，达标率是百分之几？'];
+  expect(quantityProjection(rows)?.value).toBe('25%。');
+  expect(quantityProjection([...rows,'未达标的平均分为6组，每组多少次？'])?.value).toBe('20 次。');
+  for(const follow of ['未达标平均分成6组，每组多少秒？','无效平均分成6组，每组多少次？','未达标平均分成7组，每组多少次？']){
+    expect(quantityProjection([...rows,follow])).toBeUndefined();
+  }
+  expect(quantityProjection([...rows.slice(0,2),'其中40次有效，达标率是百分之几？'])).toBeUndefined();
+});
+
+it('accepts recording metadata while rejecting unaccounted samples and filters',()=>{
+  const data='14秒、23秒、18秒，求中位数是多少秒？';
+  for(const intro of ['我在日志里记下三次用时','教练刚刚记录了三把成绩','我刚才三次分别花了']){
+    expect(quantityProjection([intro+data])?.value).toBe('18 秒。');
+  }
+  for(const intro of ['剔除超时后','我记录了五次成绩','不统计第一次，']){
+    expect(quantityProjection([intro+data])).toBeUndefined();
+  }
+});
+
+it('weights outcomes by population across unequal cohorts and refuses deduplication without data',()=>{
+  const rows=['甲班30人，9人晋级，乙班70人，35人晋级。甲班晋级率是百分之几？','换成乙班的晋级率，请用百分数？','两个分组合计有多少人晋级？'];
+  for(const intent of ['按总人数汇总','按实际人数计算','把所有记录合并后']){
+    expect(quantityProjection([...rows,intent+'，整体晋级率是百分之多少？'])?.value).toBe('44%。');
+  }
+  for(const intent of ['按去重后人数计算','把晋级率相加','按未报名人数计算','丙班一起算']){
+    expect(quantityProjection([...rows,intent+'，整体晋级率是百分之多少？'])).toBeUndefined();
+  }
+});
+
+it('counts visible facelets only when order and all declared dimensions agree',()=>{
+  const answer=(q:string)=>executionRead([],q,[q])?.proof?.answer;
+  expect(answer('四阶魔方，六个面一共有多少个色格？')).toBe('96 个色格。');
+  expect(answer('7阶正方体魔方，每个面有7行7列，每面有多少个方格？')).toBe('49 个色格。');
+  for(const side of ['左面','右面','上面','下面','前面','后面','顶面','底面','单面','其中一面']){
+    expect(answer('对于17阶正方体魔方，'+side+'有多少个小方格？')).toBe('289 个色格。');
+  }
+  expect(answer('七阶魔方，右面除掉边缘有多少个小方格？')).toBeUndefined();
+  expect(answer('四阶魔方，每面有4行3列，左面有多少个方格？')).toBeUndefined();
+  for(const q of ['4阶魔方，每面有4行3列，六面有多少个方格？','三阶魔方，六面有多少个角块？','四阶魔方，除去中心，六面一共有多少个色格？']){
+    expect(answer(q)).toBeUndefined();
+  }
+});
+
+it('distinguishes grid dimensions from the requested number of lines in the delivered answer',async()=>{
+  const q='6阶正方体魔方，每面分成6行6列，六个面一共有多少个色格？';
+  expect(answerPlan(deriveContract(q,[])).lines).toBeUndefined();
+  expect(answerPlan(deriveContract(q+'请把答案写成两行。',[])).lines).toBe(2);
+  const fetcher=vi.fn<typeof fetch>().mockRejectedValue(new Error('unexpected request'));
+  const result=await answerSiteQuestion(q,'zh',{key:'fixture',baseUrl:'https://api.deepseek.com',model:'deepseek-flash'},AbortSignal.timeout(5000),fetcher);
+  expect(result.answer).toBe('216 个色格。');
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('uses a single difference for elapsed seconds without capturing percentages or contradictions',()=>{
+  const solve=(q:string)=>executionRead([],q,[q])?.proof?.answer;
+  expect(solve('训练从128秒缩短到109秒，节省了几秒？')).toBe('128 − 109 = 19 秒。');
+  expect(solve('训练从128秒缩短到109秒，节省了百分之几？')).toBeUndefined();
+  expect(solve('训练从105秒缩短到109秒，节省了几秒？')).toBeUndefined();
 });

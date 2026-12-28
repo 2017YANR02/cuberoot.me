@@ -4,6 +4,7 @@ import { architecturalGlass } from './space-shanghai-glass';
 import type { MaterialFactory } from './space-shanghai-geometry';
 import type { Vec3 } from './space-state';
 import { broadwayCladding } from './space-bund-broadway-cladding';
+import { suitePane } from './space-shanghai-broadway-room-plan';
 
 export const storey = (n: number) => 5.2 + 3.45 * (n - 1);
 export const frontZ = 15.67;
@@ -124,8 +125,10 @@ export function opening(h: House, f: Face, bay: Bay, bottom: number, top: number
   const index=paired ? h.serial-1 : h.serial++;
   const surface=guest ? h.room : narrow ? h.lacquer : kind==='door' ? h.glass : h.restaurant;
   const a=left+inset, b=right-inset, head=top-inset;
-  quads.add(surface,f(a,bottom,-depth),f(b,bottom,-depth),f(b,head,-depth),f(a,head,-depth),
-    index+.012,floor+.01,.976,.98);
+  if (!guest || !suitePane(f, x, floor, depth, b - a)) {
+    quads.add(surface,f(a,bottom,-depth),f(b,bottom,-depth),f(b,head,-depth),f(a,head,-depth),
+      index+.012,floor+.01,.976,.98);
+  }
   if (narrow) return;
   const metal=guest ? frame : bronze;
   const border=guest ? .057 : .078;

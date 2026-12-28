@@ -15,6 +15,7 @@ const CLIENT_TESTS_DIR = resolve(CORE_ROOT, 'packages/client/tests');
 const EXTRA_STATIC_GUARDS = new Set([
   'account_delete.test.ts',
   'assistant_content_index.test.ts',
+  'browser-regexp-compat.test.ts',
   'css-no-bare-interactive-descendant.test.ts',
   'dev-catalog-sync.test.ts',
   'dev-guards-drift.test.ts',
@@ -350,6 +351,12 @@ export function buildPushCheckPlan(
         });
       }
     }
+  }
+
+  if (all || hasPrefix(['core/packages/shared/src/assistant_resources.ts', 'core/packages/client/app/[lang]/dev/api/page.tsx',
+    'core/scripts/assistant-data-audit.', 'core/scripts/assistant-acceptance.'])) {
+    tasks.push({ id: 'assistant-data-contracts', label: 'Assistant resource and API catalog contracts',
+      command: process.execPath, args: ['--test', 'scripts/assistant-data-audit.test.mts', 'scripts/assistant-acceptance.test.mts'], cwd: CORE_ROOT });
   }
 
   if (touchesCiScripts) {

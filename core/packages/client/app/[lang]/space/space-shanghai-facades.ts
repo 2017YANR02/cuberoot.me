@@ -185,7 +185,7 @@ export function roofMetal(material: MaterialFactory, color: number, strength: nu
   return m;
 }
 
-export type FrontOpening = { x: number; y: number; width: number; height: number; arch?: boolean | 'pointed' | 'segmental'; pediment?: boolean };
+export type FrontOpening = { x: number; y: number; width: number; height: number; infillFrom?: number; arch?: boolean | 'pointed' | 'segmental'; pediment?: boolean };
 export function openingPath(o: FrontOpening) {
   const left = o.x - o.width / 2, right = o.x + o.width / 2, bottom = o.y - o.height / 2, top = o.y + o.height / 2;
   const path = new THREE.Path().moveTo(left, bottom).lineTo(right, bottom);
@@ -222,15 +222,22 @@ export function wallLedge(g: CityGeometry, plan: ShanghaiPolygon, y: number, wid
 
 // Replace the street-facing wall in the local plan. The remaining OSM shell,
 // roof and courtyard are unchanged; openings have real reveals and recessed glass.
-export function frontShell(g: CityGeometry, plan: ShanghaiPolygon, top: number, openings: FrontOpening[], stone: THREE.Material, trim: THREE.Material, glass: THREE.Material, bronze: THREE.Material, options: { outline?: THREE.Shape; decorate?: boolean; frontDepths?: readonly number[] } = {}) {
+export function frontShell(g: CityGeometry, plan: ShanghaiPolygon, top: number, openings: FrontOpening[], stone: THREE.Material, trim: THREE.Material, glass: THREE.Material, bronze: THREE.Material, options: { outline?: THREE.Shape; decorate?: boolean; frontDepths?: readonly number[]; topOpening?: ShanghaiPolygon['points'] } = {}) {
   const shell = new THREE.ExtrudeGeometry(shanghaiShape(plan), { depth: top + .65, bevelEnabled: false });
   shell.rotateX(-Math.PI / 2); shell.translate(0, -.65, 0);
   const positions = shell.getAttribute('position'), normals = shell.getAttribute('normal'), indices: number[] = [];
   for (let i = 0; i < positions.count; i += 3) {
+    if (options.topOpening && normals.getY(i) > .9999) continue;
     if (normals.getZ(i) < -.9 && (options.frontDepths ?? [0]).some(z => [i, i + 1, i + 2].every(j => Math.abs(positions.getZ(j)-z) < .25))) continue;
     indices.push(i, i + 1, i + 2);
   }
   shell.setIndex(indices); g.add(shell, stone);
+  if (options.topOpening) {
+    // Cut only the horizontal cover. Keep the bottom, side walls and any
+    // existing courtyards in their old positions.
+    const shape = shanghaiShape({ points: plan.points, holes: [...(plan.holes ?? []), options.topOpening] });
+    g.add(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), stone, [0, top, 0]);
+  }
   const front = plan.points.filter(p => Math.abs(p[1]) < .25);
   const left = Math.min(...front.map(p => p[0])), right = Math.max(...front.map(p => p[0]));
   g.group.userData.facadeLighting = { width: right - left, height: top };
@@ -239,7 +246,10 @@ export function frontShell(g: CityGeometry, plan: ShanghaiPolygon, top: number, 
   g.add(new THREE.ExtrudeGeometry(wall, { depth: .72, bevelEnabled: false, curveSegments: 16 }), stone, [0, 0, -.06]);
   for (const o of openings) {
     const bottom = o.y - o.height / 2, upper = o.y + o.height / 2;
-    const face = new THREE.Shape(openingPath(o).getPoints(32));
+    // Keep a rectangular transom above separately authored moving leaves.
+    const infill = o.infillFrom === undefined ? o
+      : { ...o, y: (o.infillFrom + upper) / 2, height: upper - o.infillFrom };
+    const face = new THREE.Shape(openingPath(infill).getPoints(32));
     const glazing = new THREE.ShapeGeometry(face);
     glazing.rotateY(Math.PI);
     g.add(glazing, glass, [2 * o.x, 0, .6]);
@@ -274,7 +284,7 @@ export function frontShell(g: CityGeometry, plan: ShanghaiPolygon, top: number, 
       for (const side of [-1, 1]) g.box([.18, o.height + .3, .35], [o.x + side * (o.width / 2 + .1), o.y, -.2], trim);
       g.box([o.width + .65, .22, .7], [o.x, bottom - .12, -.28], trim);
       g.box([o.width + .4, .22, .4], [o.x, upper + .12, -.18], trim);
-      g.box([.065, o.height, .09], [o.x, o.y, .46], bronze);
+      g.box([.065, infill.height, .09], [o.x, infill.y, .46], bronze);
       g.box([o.width, .075, .09], [o.x, o.y + o.height * .18, .46], bronze);
       if (o.pediment) {
         for (const side of [-1, 1]) {

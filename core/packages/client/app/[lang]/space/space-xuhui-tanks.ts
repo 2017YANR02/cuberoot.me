@@ -1,3 +1,4 @@
+import { openTankFloors } from './space-shanghai-west-tank-plan';
 import { tankServices } from './space-xuhui-entrances';
 import { tankRoof } from './space-xuhui-roofs';
 import { tankShell } from './space-xuhui-drum';
@@ -11,9 +12,11 @@ import { museumSquare } from './space-xuhui-square';
 import { plantedRoof } from './space-xuhui-land';
 import { drums, planWays, tankWays } from './space-xuhui-survey';
 
+const park = plot('TANK planted roof',[54,11],plantedRoof);
+
 export const tankSites=[{
   key:'westBundTanks', ways:planWays, requires:tankWays,
-  build:plot('TANK planted roof',[54,11],plantedRoof),
+  build:(...args:Parameters<typeof park>)=>openTankFloors(park(...args)),
 },{
   key:'westBundSquare', ways:[], requires:tankWays,
   build:plot('TANK urban plaza',[52,58],museumSquare),

@@ -1,8 +1,9 @@
 import {
   Cloud, CloudDrizzle, CloudFog, CloudHail, CloudLightning, CloudMoon, CloudRain, CloudRainWind,
-  CloudSnow, CloudSun, Cloudy, Moon, Mountain, Rainbow, Snowflake, Sun, Tornado, Wind, Zap,
+  CloudSnow, CloudSun, Cloudy, Moon, Mountain, Rainbow, Snowflake, Sun, Tornado, Volume2, VolumeX, Wind, Zap,
 } from '@app-foundation/icons/lucide';
-import { GlassSwitch } from '@cuberoot/app-ui/appearance';
+import { GlassSlider, GlassSwitch } from '@cuberoot/app-ui/appearance';
+import type { SoundSettings } from './space-travel-audio';
 import { CompactSelect } from '@/components/CompactSelect';
 import { tr } from '@/i18n/tr';
 import { jackets, type Outfit } from './space-bund-outfit';
@@ -49,14 +50,29 @@ function SettingChoice<T extends string>({label,values,value,onChange}:SettingPr
       onChange={onChange}/>
   </div>;
 }
-export function SpaceWeather({ layout, outfit, dress, setTime, update }: {
+export function SpaceWeather({ layout, outfit, dress, setTime, update, sound, changeSound, crossing, setCrossing }: {
   layout:Layout; outfit:Outfit; dress:(value:Outfit)=>void; setTime:(time:string)=>void;
+  sound:SoundSettings; changeSound:(next: SoundSettings)=>void;
+  crossing:boolean; setCrossing:(next:boolean)=>void;
   update:(patch:PickWeather)=>void;
 }) {
   const weather=layout.weather??'sunny';
   const time=layoutTime(layout);
   const city=layout.environment==='shanghai';
+  const volume = tr({zh:'漫游音量',en:'Travel volume'});
+  const toggle = sound.enabled ? tr({zh:'静音',en:'Mute travel sounds'}) : tr({zh:'开启漫游声音',en:'Unmute travel sounds'});
   return <>
+    <div className="space-zoom space-setting">
+      <button className="space-icon" type="button" aria-label={toggle} title={toggle}
+        onClick={()=>changeSound({...sound,enabled:!sound.enabled})}>
+        {sound.enabled ? <Volume2 size={19}/> : <VolumeX size={19}/>}
+      </button>
+      <GlassSlider min={0} max={100} step={1} value={sound.enabled ? sound.volume : 0}
+        aria-label={volume} onValueChange={value=>changeSound({enabled:value>0,volume:Math.round(value)||sound.volume})}/>
+      <span>{volume} {sound.enabled ? sound.volume : 0}%</span>
+    </div>
+    {city && <SettingSwitch label={tr({zh:'自由穿行（穿墙、跨水面）',en:'Pass through walls and water'})}
+      value={crossing} onChange={setCrossing}/>}
     <div className="space-weather-time">
       <label className="space-setting">{tr({ zh: '时间', en: 'Time' })}
         <input className="space-time-input" type="time" aria-label={tr({ zh: '场景时间', en: 'Scene time' })}

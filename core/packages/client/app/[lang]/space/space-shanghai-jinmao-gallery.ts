@@ -5,6 +5,7 @@ import { apartments, sheet, type Apartments } from './space-shanghai-residential
 import { exteriorFinish } from './space-shanghai-finishes';
 import { Members } from './space-shanghai-tower-members';
 import hotel from './space-shanghai-jinmao-gallery.json';
+import { suiteOpening } from './space-shanghai-jinmao-suite-plan';
 import link from './space-shanghai-jinmao-link.json';
 import type { Vec3 } from './space-state';
 
@@ -53,11 +54,12 @@ function hotelAtrium(k:Apartments) {
         const a=(-79.5+j*246/28)*Math.PI/180, bAngle=(-79.5+(j+1)*246/28)*Math.PI/180;
         const point=(t:number):Point=>[12.79*Math.cos(t),12.79*Math.sin(t)];
         const p=point(a),q=point(bAngle),f=front(q,p),w=length(p,q);
-        sheet(j%2?bronze:well,f,b,upper,-w/2,w/2,.13);
+        const open = i === suiteOpening.ring && j === suiteOpening.door;
+        if (!open) sheet(j%2?bronze:well,f,b,upper,-w/2,w/2,.13);
         if(j%2===0){
           lamp.strut(f(-.18,upper-.041,.552),f(.18,upper-.041,.552),.086);
           for(const u of [-.61,.61])bronze.strut(f(u,b,.156),f(u,upper,.156),.081);
-          trim.strut(f(.427,b+.953,.21),f(.427,b+1.267,.21),.039);
+          if (!open) trim.strut(f(.427,b+.953,.21),f(.427,b+1.267,.21),.039);
         }
       }
     }
@@ -110,7 +112,8 @@ function skywalk(k:Apartments){
   const w=hotel.walk, [a,b]=w.y;
   const outer=row(w.outside,b),inner=row(w.inside,b);
   for(let i=1;i<outer.length;i++){
-    k.glass.quad(outer[i-1],outer[i],inner[i],inner[i-1]);
+    // Keep the diagonal, with both triangles facing up for walking on the glass.
+    k.glass.quad(outer[i-1],inner[i-1],inner[i],outer[i]);
     k.trim.strut(outer[i],inner[i],.05);
   }
   for(const line of [w.inside,w.outside])k.trim.chain(row(line,a),.13,4,false,.091);

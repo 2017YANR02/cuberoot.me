@@ -10,35 +10,8 @@ import { countryName } from '@/lib/country-name';
 import { resolveCnProvince } from '@/lib/city-localize';
 import type { WcaCompetition } from '@/lib/wca-person-api';
 
-export interface RegionStat {
-  key: string;
-  label: string;
-  iso2: string | null; // 国家分支带该国旗;中国省份分支带 CN 国旗;XW/X* 伪代码为 null
-  count: number;
-}
-
-export function buildRegionStats(comps: WcaCompetition[], isZh: boolean): RegionStat[] {
-  const m = new Map<string, RegionStat>();
-  for (const c of comps) {
-    const iso2 = (c.country_iso2 || '').toUpperCase();
-    const prov = iso2 === 'CN' ? resolveCnProvince(c.city || '') : null;
-    let key: string;
-    let label: string;
-    let flag: string | null;
-    if (prov) {
-      key = `P:${prov.en}`;
-      // 国际站语境下省份单写「广东」歧义,统一加中国国旗 + 「中国」前缀
-      label = isZh ? `中国${prov.zh}` : `${prov.en}, China`;
-      flag = 'CN';
-    } else {
-      key = `C:${iso2}`;
-      label = iso2 ? countryName(iso2, isZh) : '—';
-      // WCA 多国/大洲伪代码(XW 全球 / XA-XO 各洲,如 FMC 同时多国)无国旗,只显名称
-      flag = iso2 && !iso2.startsWith('X') ? iso2 : null;
-    }
-    const cur = m.get(key);
-    if (cur) cur.count++;
-    else m.set(key, { key, label, iso2: flag, count: 1 });
-  }
-  return [...m.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+import { groupVisitedRegions } from '@cuberoot/shared/site-assistant';
+export type { RegionStat } from '@cuberoot/shared/site-assistant';
+export function buildRegionStats(comps:WcaCompetition[],isZh:boolean){
+  return groupVisitedRegions(comps,isZh,resolveCnProvince,countryName);
 }

@@ -681,6 +681,13 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     },
   },
   'math/unit-distance': { title: { zh: '单位距离问题', en: 'Unit Distance Problem' } },
+  'math/exponential-relations': {
+    title: { zh: '幂塔的底数有多难求？', en: 'How hard is it to invert a power tower?' },
+    description: {
+      zh: '当 h 层幂塔等于 2 时，精确表示底数需要同时处理几个指数参数？通过交互示例了解最小宽度定理，阅读英文全文，下载 PDF 和 Lean 证明。',
+      en: 'Explore the exact width of a super-root of two in a differential model, read the paper on exponential cycles and super-roots, and download the PDF and Lean proofs.',
+    },
+  },
   'math/navier-stokes': {
     title: { zh: '关于纳维–斯托克斯千禧年大奖难题', en: 'On the Navier–Stokes Millennium Prize Problem' },
     description: {

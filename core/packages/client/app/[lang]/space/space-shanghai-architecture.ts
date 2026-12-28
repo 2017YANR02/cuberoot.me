@@ -1,7 +1,10 @@
+import { customsColumns } from './space-bund-clock-detail-columns';
+import { overPeaceEntrance, peaceGroundFloor } from './space-bund-peace-shell';
 import { TOMSON_PODIUM_IDS, tomsonGrounds } from './space-shanghai-tomson-garden';
 import { TOMSON, tomsonTower } from './space-shanghai-tomson';
 import { setFengheHands } from './space-shanghai-clock-plaza';
 import * as THREE from 'three';
+import { openBund12Shell } from './space-shanghai-bund12-shell';
 import { CityGeometry, type MaterialFactory, type ShanghaiPolygon } from './space-shanghai-geometry';
 import { validSceneTime, type Vec3 } from './space-state';
 import { centre, edges, buildingFrame, windowBays, bundStone, roofMetal, wallLedge, frontShell, type FrontOpening } from './space-shanghai-facades';
@@ -13,7 +16,7 @@ export const SHANGHAI_ARCHITECTURE_IDS = new Set<string>([
   ...BUND_BUILDING_IDS, ...TOMSON.map(t => t.id), 'relation/2376366', 'relation/2380996', ...CUSTOMS_IDS, ...TOMSON_PODIUM_IDS,
 ]);
 
-function customsHouse(polygons: ShanghaiPolygon[], material: MaterialFactory) {
+function customsHouse(polygons: ShanghaiPolygon[], material: MaterialFactory, detailed: boolean) {
   const main = polygons.find(p => p.id === CUSTOMS_IDS[0]);
   if (!main) return null;
   const frame = buildingFrame([-1288.8, 1643.9], -Math.atan2(36.2, 4.2));
@@ -26,9 +29,14 @@ function customsHouse(polygons: ShanghaiPolygon[], material: MaterialFactory) {
   for (const x of [-14.8, -8, 0, 8, 15.1]) {
     for (const y of [9.3, 13.6, 18, 22.4, 26.8]) openings.push({ x, y, width: 2.35, height: 2.9 });
     openings.push({ x, y: 32.6, width: 1.8, height: 2.1 });
-    if (Math.abs(x) > 12) openings.push({ x, y: 3.3, width: 2.1, height: 3.2 });
+    if (!detailed && Math.abs(x) > 12) openings.push({ x, y: 3.3, width: 2.1, height: 3.2 });
   }
-  for (const x of [-6.5, 0, 6.5]) openings.push({ x, y: 2.9, width: 3.4, height: 5.4, arch: true });
+  if (detailed) {
+    for (const x of [-8,-4,0,4,8]) openings.push({ x, y: 3.2, width: 3.2, height: 5.8, infillFrom: x === 0 ? 2.641 : undefined });
+    for (const x of [-16,16]) openings.push({ x, y: 3.035, width: 1.84, height: 3.37 });
+  } else {
+    for (const x of [-6.5, 0, 6.5]) openings.push({ x, y: 2.9, width: 3.4, height: 5.4, arch: true });
+  }
   frontShell(g, plan, 34.5, openings, stone, trim, dark, bronze);
   for (const y of [1.2, 6.7, 29.5, 31, 34.4]) wallLedge(g, plan, y, y === 29.5 ? .9 : .4, trim, openings);
   windowBays(g, plan, [4, 9.2, 13.6, 18, 22.4, 26.8, 32.6], 4.4, dark, trim, true);
@@ -53,7 +61,8 @@ function customsHouse(polygons: ShanghaiPolygon[], material: MaterialFactory) {
     g.box([.48, .12, .94], [x, 30.48, -.46], stone);
   }
   for (const y of [29.1, 30.6, 31]) g.box([37.2, .22, 1.1], [.6, y, -.38], trim);
-  for (let i = 0; i < 4; i++) g.box([21, .2, 1 + i * .6], [0, -.45 + i * .2, -2.1], stone);
+  if (detailed) customsColumns(g, stone, trim);
+  else for (let i = 0; i < 4; i++) g.box([21, .2, 1 + i * .6], [0, -.45 + i * .2, -2.1], stone);
   const towerPlan = polygons.find(p => p.id === 'way/178407326');
   const [tx, tz] = towerPlan ? centre(frame.plan(towerPlan)) : [0, 6];
   for (const [width, base, height] of [[14.5, 34.5, 8.5], [11, 43, 6.5], [9, 49.5, 12.3], [7.5, 62.1, 4], [5.6, 66.6, 4]]) {
@@ -79,16 +88,22 @@ function customsHouse(polygons: ShanghaiPolygon[], material: MaterialFactory) {
   for (let side = 0; side < 4; side++) {
     const face = new CityGeometry(); face.group.name = `Customs clock ${side}`;
     face.add(new THREE.CircleGeometry(2.72, 64), dial);
-    face.add(new THREE.TorusGeometry(2.76, .095, 6, 64), ink, [0, 0, .035]);
-    face.add(new THREE.TorusGeometry(2.08, .025, 4, 64), ink, [0, 0, .055]);
-    for (let tick = 0; tick < 60; tick++) {
-      const a = tick * Math.PI / 30, inner = tick % 5 === 0 ? 2.17 : 2.48;
-      face.beam([Math.sin(a) * inner, Math.cos(a) * inner, .07], [Math.sin(a) * 2.61, Math.cos(a) * 2.61, .07], tick % 5 === 0 ? .1 : .035, ink);
-      if (tick % 5 === 0) face.beam([Math.sin(a) * .48, Math.cos(a) * .48, .055], [Math.sin(a) * 1.93, Math.cos(a) * 1.93, .055], .028, ink);
+    // The close model supplies the four minute rings and shaped indexes.
+    if (!detailed) {
+      face.add(new THREE.TorusGeometry(2.76, .095, 6, 64), ink, [0, 0, .035]);
+      face.add(new THREE.TorusGeometry(2.08, .025, 4, 64), ink, [0, 0, .055]);
+      for (let tick = 0; tick < 60; tick++) {
+        const a = tick * Math.PI / 30, inner = tick % 5 === 0 ? 2.17 : 2.48;
+        face.beam([Math.sin(a) * inner, Math.cos(a) * inner, .07], [Math.sin(a) * 2.61, Math.cos(a) * 2.61, .07], tick % 5 === 0 ? .1 : .035, ink);
+        if (tick % 5 === 0) face.beam([Math.sin(a) * .48, Math.cos(a) * .48, .055], [Math.sin(a) * 1.93, Math.cos(a) * 1.93, .055], .028, ink);
+      }
     }
     const dialGroup = face.finish();
-    for (const [name, length, width] of [['hour', 1.48, .14], ['minute', 2.13, .085]] as const) {
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(width, length, .08).translate(0, length * .4, .16), ink);
+    // The hands have different counterweights and occupy separate planes.
+    for (const [name, length, width, tail, depth, z] of [
+      ['hour', 2.30, .17, .48, .047, .155], ['minute', 3.17, .118, .58, .04, .209],
+    ] as const) {
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(width, length, depth).translate(0, length / 2 - tail, z), ink);
       hand.name = `Customs ${name} hand`; dialGroup.add(hand);
     }
     dialGroup.rotation.y = side * Math.PI / 2;
@@ -225,10 +240,11 @@ function hsbcBuilding(polygons: ShanghaiPolygon[], material: MaterialFactory) {
   const starGeometry = new THREE.ExtrudeGeometry(star, { depth: .07, bevelEnabled: false });
   g.add(starGeometry, bronze, [0, 45.95, z]);
   for (let i = 0; i < 5; i++) g.box([29, .16, 1.2 + i * .55], [0, -.5 + i * .16, -3.2], stone);
-  return frame.place(g.finish());
+  return frame.place(openBund12Shell(g.finish(),stone,dark,windowFrame));
 }
 
-export function createShanghaiArchitecture(polygons: ShanghaiPolygon[], material: MaterialFactory, roads: ShanghaiRoad[] = []) {
+export function createShanghaiArchitecture(polygons: ShanghaiPolygon[], material: MaterialFactory, roads: ShanghaiRoad[] = [],
+  detailed?: { keys: ReadonlySet<string>; footprints: ReadonlySet<string> }) {
   const root = new THREE.Group(); root.name = 'Shanghai architectural reconstructions';
   const bronze = material(0x88725d, .32, .45), glazing = material(0x465353, .35, .26);
   const interior = material(0x826951, .15, .55, 1.15);
@@ -250,13 +266,16 @@ export function createShanghaiArchitecture(polygons: ShanghaiPolygon[], material
       applyPeaceWash(surface);
     }
     const copper = roofMetal(material, 0x487b61, 1.7, 64);
-    g.extrude(peace, -.65, 38.5, granite);
+    const passages = detailed?.keys.has('sassoonDetails');
+    if (passages) peaceGroundFloor(g, peace, granite, trim, bronze, material);
+    else g.extrude(peace, -.65, 38.5, granite);
     // The west wing retains all three mapped courtyards; only the riverfront steps up.
-    for (const y of [5.2, 11.2, 33, 37.6]) edges(peace, (a, b) => g.beam([a[0], y, a[1]], [b[0], y, b[1]], .65, trim));
+    for (const y of passages ? [11.2, 33, 37.6] : [5.2, 11.2, 33, 37.6]) edges(peace, (a, b) => g.beam([a[0], y, a[1]], [b[0], y, b[1]], .65, trim));
     edges(peace, (a, b, length) => {
       const dx = (b[0] - a[0]) / length, dz = (b[1] - a[1]) / length, count = Math.floor(length / 3.4);
       const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(dz, dx));
       for (let bay = 0; bay < count; bay++) for (let level = 0; level < 9; level++) {
+        if (passages && !level && overPeaceEntrance(a, b, (bay + .5) * length / count, .89)) continue;
         const t = (bay + .5) / count, at: Vec3 = [THREE.MathUtils.lerp(a[0], b[0], t), 7.4 + level * 3.2, THREE.MathUtils.lerp(a[1], b[1], t)];
         g.add(new THREE.BoxGeometry(1.5, 2.05, .18), (bay * 7 + level * 3) % 11 < 3 ? interior : glazing, at, rotation);
         g.add(new THREE.BoxGeometry(1.7, .18, .35), trim, [at[0], at[1] - 1.1, at[2]], rotation);
@@ -282,8 +301,10 @@ export function createShanghaiArchitecture(polygons: ShanghaiPolygon[], material
     }
     root.add(g.finish());
   }
-  for (const building of [customsHouse(polygons, material), hsbcBuilding(polygons, material), tomsonGrounds(polygons, material, roads)]) if (building) root.add(building);
-  const bund = createBundBuildings(polygons, material);
+  for (const building of [customsHouse(polygons, material, !!detailed?.keys.has('customsDetail')), hsbcBuilding(polygons, material), tomsonGrounds(polygons, material, roads)]) if (building) root.add(building);
+  // The capture path and incomplete map extracts can still use the original
+  // facade. A fully authored site owns every part and its signage as a unit.
+  const bund = createBundBuildings(detailed ? polygons.filter(p => !detailed.footprints.has(p.id)) : polygons, material);
   if (bund.children.length) root.add(bund);
   setShanghaiClockTime(root, '09:00');
   return root;

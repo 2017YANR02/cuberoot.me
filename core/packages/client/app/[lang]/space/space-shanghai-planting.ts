@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { longShoreSeedId } from './space-shanghai-long-shore-survey';
+import { westGroveSeedId } from './space-shanghai-west-grove-seeds';
 import { shanghaiShape, type ShanghaiPolygon, type CityGeometry } from './space-shanghai-geometry';
 import type { Vec3 } from './space-state';
 
@@ -18,7 +20,8 @@ export function parkSeeds(polygons: ShanghaiPolygon[], limit: number) {
       const a = at(i), b = at(i+1), c = at(i+2);
       if (b.clone().sub(a).cross(c.clone().sub(a)).length() < 50) continue;
       const center = a.add(b).add(c).multiplyScalar(1/3);
-      seeds.push({id:p.id, index:seeds.length, position:[center.x,3,-center.y]});
+      const id = westGroveSeedId(longShoreSeedId(p.id, center.x, -center.y), center.x, -center.y);
+      seeds.push({id, index:seeds.length, position:[center.x,3,-center.y]});
     }
     geometry.dispose();
   }

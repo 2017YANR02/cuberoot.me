@@ -15,9 +15,12 @@ export interface MoveStep {
   cube_rotation_budget_degrees?:number;
 }
 export interface MoveSearchResult {
+  partial_review?: ReviewFailureReport['partial'];
+  search_attempts?: ReviewFailureReport['attempts'];
   problem_spans?: { from_ms: number; at_ms: number }[];
   skipped_spans?: { from_ms: number; at_ms: number; count: number }[];
   opening_diagnostic?: ReviewFailureReport['opening'];
+  initial_opening?: ReviewFailureReport['opening'];
   status:"running"|"waiting_for_frames"|"solved"|"already_solved"|"exhausted"|"state_limit";
   frames_received:number;frames_prepared:number;frames_searchable:number;blocked:number;pending:number;
   furthest_admitted_frames?:number;

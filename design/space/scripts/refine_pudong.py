@@ -101,11 +101,22 @@ def fallback_faces(scene, ids, archive, district='pudong'):
 
 
 
+def exported_object(scene, path):
+    # Early Blender archives can still carry the original spaceId. Only
+    # the one live mesh or instance holder may be edited.
+    live = [o for o in scene.objects if o.get('space_export') and o.get('spaceId') == path]
+    if len(live) != 1:
+        raise RuntimeError(f'Expected one live object at {path}, found {len(live)}')
+    return live[0]
+
+
 def retire_canopies(scene, points, archive):
     """Move only triangle-centroid trees over replanted parcels into the archive."""
-    holder, = [o for o in scene.objects if o.get('spaceId') == 'root/148']
+    holder = exported_object(scene, 'root/148')
     key = lambda xyz: tuple(round(v, 3) for v in xyz)
-    expected = Counter(key((x, -z, y)) for x, y, z in points)
+    # Match Blender's float32 storage before rounding. A double-precision
+    # centroid near the West Bund can fall on the other side of a millimetre.
+    expected = Counter(key(tuple(float(np.float32(v)) for v in (x, -z, y))) for x, y, z in points)
     chosen = [c for c in holder.children if key(c.location) in expected]
     if (Counter(key(c.location) for c in chosen) != expected
             or any(c.get('spaceId') or not c.get('space_export') for c in chosen)
@@ -127,7 +138,7 @@ def retire_canopies(scene, points, archive):
 
 def replace_plaza_ground(scene, source, archive):
     """Open the background plane around the actual court and stair flight."""
-    obj, = [o for o in scene.objects if o.get('spaceId') == 'root/1']
+    obj = exported_object(scene, 'root/1')
     old = obj.data
     original = len(old.vertices) == 4 and len(old.polygons) == 2
     if (not original and not obj.get('spaceCourtOpening')) or obj.get('spaceRenderOrder') != -1:
@@ -172,7 +183,7 @@ def replace_paving(scene, sources, archive, *, driving=False, lawn=False):
     if lawn:
         # Original 0..2 km square grass batch above both sunken courtyards.
         path = 'root/34'
-    original, = [o for o in scene.objects if o.get('spaceId') == path]
+    original = exported_object(scene, path)
     mesh = original.data
     if not lawn and not mesh.materials[0].get('spaceShaderKey', '').endswith(suffix):
         raise RuntimeError('Unexpected street material on ' + path)
@@ -253,7 +264,7 @@ def trim_skywalk(children, archive):
         hall.install(obj, part)
 
 
-def prepare(scene, sites, cameras):
+def prepare(scene, sites, cameras, *, author_revision=None, source=None):
     if (not bpy.app.background or Path(bpy.data.filepath).resolve() != SOURCE
             or scene.get('space_contract') != 2 or scene.get('space_asset') != 'shanghai'
             or scene.get(KEY) != REVISION):
@@ -261,21 +272,22 @@ def prepare(scene, sites, cameras):
     original = {o: o.get('spaceId') for o in scene.objects if o.get('space_export')}
     # One authoring key must never be applied twice, even if its district
     # label changes in a later catalogue.
-    roots = {f'authored/{area}/{key}' for key in sites for area in ('bund', 'pudong')}
+    roots = {f'authored/{area}/{key}' for key in sites for area in ('bund', 'pudong', 'xuhui')}
     if roots.intersection(original.values()) or len(set(sites)) != len(sites):
         raise RuntimeError('This site is already authored. Edit it in Blender.')
     start = source_fingerprint()
     rigs = export_snapshot(scene)
     city, = [o for o, key in original.items() if key == 'root']
-    source = json.loads(subprocess.check_output(['node', str(HERE / 'lujiazui_parts.mjs'), *sites]))
+    if source is None:
+        source = json.loads(subprocess.check_output(['node', str(HERE / 'lujiazui_parts.mjs'), *sites]))
     if [s['key'] for s in source] != sites:
         raise RuntimeError('Authoring input mismatch')
     districts = {item.get('district', 'pudong') for item in source}
-    if len(districts) != 1 or not districts.issubset({'bund', 'pudong'}):
+    if len(districts) != 1 or not districts.issubset({'bund', 'pudong', 'xuhui'}):
         raise RuntimeError('Author one known district per pass')
     district = districts.pop()
-    bund = district == 'bund'
-    revision = 'north-bund-20261224' if bund else REVISION
+    bund = district in ('bund', 'xuhui')
+    revision = author_revision or ('north-bund-20261224' if bund else REVISION)
     label = f'ARCHIVE | {district.title()} district batches (not exported)'
     archive = scene.collection.children.get(label)
     if archive is None:
@@ -289,7 +301,7 @@ def prepare(scene, sites, cameras):
     for site in source:
         if 'channel' in site:
             for i, batch in enumerate(site['channel']):
-                obj, = [o for o in scene.objects if o.get('spaceId') == f'root/4/{i}']
+                obj = exported_object(scene, f'root/4/{i}')
                 removed[f'channel {i} triangles'] = remove_exact_faces(obj, [batch], archive)
     walks = [s['walks'] for s in source if 'walks' in s]
     if walks:
@@ -372,6 +384,11 @@ def prepare(scene, sites, cameras):
         if 'walksAndDrives' in site:
             parent['spaceFootways'] = ','.join(map(str, site['walksAndDrives']))
         parent['spaceNorthBundRevision' if bund else KEY] = revision
+        # Authored additions may have their own lights even outside the Bund.
+        if 'facade' in site and 'replace' not in site:
+            for field, value in site['facade'].items():
+                if value is not None:
+                    parent[field] = value
         parts = [add_part(part, parent, collection, revision=revision) for part in site['parts']]
         if site['key'] == 'waitanyuan':
             # Bund 33 has new modeled joinery and custom arch and brick

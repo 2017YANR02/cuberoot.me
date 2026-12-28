@@ -49,6 +49,9 @@ importers:
       knip:
         specifier: ^6.21.0
         version: 6.21.0
+      meshoptimizer:
+        specifier: 1.0.1
+        version: 1.0.1
       sharp:
         specifier: 0.35.5
         version: 0.35.5(@types/node@25.5.0)

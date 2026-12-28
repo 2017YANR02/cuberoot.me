@@ -28,7 +28,7 @@ async function request(work: FlashWork, overrides: Partial<Parameters<ReturnType
 
 describe('Flash native reasoning objectives', () => {
   it.each([
-    ['check', '候选结论'], ['inference', '反例'], ['calculation', '量纲'],
+    ['match', '对照字段'], ['check', '候选结论'], ['inference', '反例'], ['calculation', '量纲'],
     ['revision', '成稿'], ['explanation', '因果'], ['practice', '能否执行'],
   ] as const)('keeps the native completion budget for %s', async (work, key) => {
     const body = await request(work);

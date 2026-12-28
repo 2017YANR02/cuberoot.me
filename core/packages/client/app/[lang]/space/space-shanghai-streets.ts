@@ -58,7 +58,7 @@ export function shanghaiStreetMaterial(material: MaterialFactory, paving: boolea
 }
 
 export function createShanghaiQuays(polygons: ShanghaiPolygon[], material: MaterialFactory,
-  selection: 'bank' | 'retired-channel' = 'bank') {
+  selection: 'bank' | 'retired-channel' | 'retired-shiliupu' | ReadonlySet<string> = 'bank') {
   const g = new CityGeometry(); g.group.name = 'Central Huangpu illuminated quays';
   // Only the acquired Huangpu ring, inside the photographed central waterfront.
   // Exclude cut edges outside this reach; never illuminate ponds or draw a line
@@ -86,6 +86,12 @@ export function createShanghaiQuays(polygons: ShanghaiPolygon[], material: Mater
     const start = river.points[(i + river.points.length - 1) % river.points.length];
     const span = Math.hypot(end[0] - start[0], end[1] - start[1]);
     const lo = gaps.get(i-1) ?? 0, hi = span - (gaps.get(i) ?? 0);
+    // The Shiliupu gangways and the Bund promenade carry their own walls.
+    // Use the identical interval for Blender's one-time subtraction.
+    const shiliupu = i >= 283 && i <= 331;
+    if (selection === 'retired-shiliupu' && !shiliupu) return [];
+    if (typeof selection !== 'string' && ((shiliupu && selection.has('bundShiliupu')) ||
+      (i >= 332 && i <= 358 && selection.has('bundPromenade')))) return [];
     if (waterEdges.has(edgeKey(start, end)) !== (selection === 'retired-channel')) return [];
     if (!within(start) || !within(end) || hi-lo <= .01 || span >= 120 ||
         (i>=140 && i<=141) || (i>=143 && i<=144)) return [];

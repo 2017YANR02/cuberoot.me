@@ -52,16 +52,19 @@ export function swfcPodium(lots:Lot,material:MaterialFactory){
     lamp.strut(f(-w/2,y+h-.113,.085),f(w/2,y+h-.113,.085),.071);
   }
 
-  function skin(p:Plane){
+  function skin(p:Plane, clearReturn=false){
     const [a,b]=p.xz as Plan, [lo,hi]=p.y, w=length(a,b);
     const tower=!p.slot.length;
     const f=tower?outside(a,b,[a[0]+b[0],a[1]+b[1]]):front(a,b);
     const left=-w/2,right=w/2, pitch=w/p.n;
     const maritaca=p.finish.includes('Maritaca'),jura=p.finish.includes('Jura');
     const lobby=p.finish.includes('office lobby'),stone=jura||maritaca;
-    const m=jura?limestone:maritaca?granite:lobby?k.glass:p.finish.includes('upper')?k.cap:film;
+    // The Century Avenue airlock fills the lower opening. Its clear side
+    // returns retain the original grid and glazing offset.
+    const arrival=p===data.planes[0];
+    const m=jura?limestone:maritaca?granite:lobby||clearReturn?k.glass:p.finish.includes('upper')?k.cap:film;
     const out=maritaca?.127:jura?.086:lobby?.083:.053;
-    const cuts=p.cut.map(r=>{
+    const cuts=arrival?[{a:-2,b:12.6,lo,hi:5.024}]:p.cut.map(r=>{
       const origin=f(0,0),axis=f(1,0);
       const u=r.axis.map(([x,,z])=>(x-origin[0])*(axis[0]-origin[0])+(z-origin[2])*(axis[2]-origin[2]));
       return {a:Math.min(...u),b:Math.max(...u),lo:r.axis[0][1],hi:r.axis[0][1]+r.height};
@@ -98,13 +101,14 @@ export function swfcPodium(lots:Lot,material:MaterialFactory){
       for(const t of [c.a,c.b]) trim.strut(f(t,c.lo,.118),f(t,c.hi,.118),.124);
     }
     run(u,right,lo,hi);
-    for(const r of p.cut)portal(r);
+    if(!arrival)for(const r of p.cut)portal(r);
     if(lobby){
       // A second, inset plane reads as a back wall behind the suspended fins.
-      sheet(film,f,lo,hi,left,right,-6.15,0,lo,w,hi);
+      const end=arrival?-2.97:right;
+      sheet(film,f,lo,hi,left,end,-6.15,0,lo,end-left,hi);
       for(let j=1;j<5;j++){
         const v=left+j*w/5;
-        trim.strut(f(v,lo,-4.365),f(v,hi,-4.365),.592,16);
+        if(v<end)trim.strut(f(v,lo,-4.365),f(v,hi,-4.365),.592,16);
         lamp.strut(f(v-2.09,hi-.28,-1.73),f(v+2.09,hi-.28,-1.73),.091);
       }
       panel(g,f,[w,.185,6.2],[0,hi-.097,-3.02],k.plaster);
@@ -129,12 +133,15 @@ export function swfcPodium(lots:Lot,material:MaterialFactory){
     for(let i=0;i<ring.length;i++) {
       if(covered.has(i)) continue;
       const a=ring[i],b=ring[(i+1)%ring.length];
-      skin({slot:[i,i+1],y:[lo,hi],xz:[a,b],finish:stage===2?'upper':'clear',n:Math.ceil(length(a,b)/1.48),cut:[]});
+      const returnPane=stage===0?(i===36||i===39):stage===1&&(i===30||i===33);
+      skin({slot:[i,i+1],y:[lo,hi],xz:[a,b],finish:stage===2?'upper':'clear',n:Math.ceil(length(a,b)/1.48),cut:[]},returnPane);
     }
     if(stage===1){
       // The bridge lands on 2F. Stop the soffit before the double-height lobby.
       const lip=ring.slice(2);
-      k.slab({xz:[...lip.slice(0,-3),[20.858,-47.426]],y:[6.15,6.75]},k.alloy);
+      // Return around the tall atrium, up to the rear reception gallery.
+      k.slab({xz:[...lip.slice(0,-3),[-11.42,-31.96],[9.84,-34.55],
+        [11.05,-46.21],[20.858,-47.426]],y:[6.15,6.75]},k.alloy);
       for(const r of data.drives){
         const [a,b]=r.axis.map(point),w=length(a,b);
         const f=front(a,b);

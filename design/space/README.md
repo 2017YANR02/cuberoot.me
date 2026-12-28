@@ -45,6 +45,7 @@ export CUBEROOT_BLENDER="$HOME/Applications/Blender 5.3.1.app/Contents/MacOS/Ble
    导出全部使用 `--mode all`，仅原环境住宅使用 `--mode original`，海岛及上海住宅使用 `--mode variants`，仅城市使用 `--mode city`。可用 `--blender` 指定其他安装位置，`--plan` 只打印执行计划。脚本按顺序运行，Blender 使用系统可用 CPU 并行度；不会重新导入或保存覆盖 `.blend`。
 
 4. 刷新 [本地魔方空间](http://localhost:3000/zh/space)，选择对应风格与环境。JSON 清单不缓存，模型 URL 带导出内容哈希；同内容纹理共享文件。
+   上海网页默认优先走本地流式包以缩短首屏等待。需要查看最新的程序化建筑细节时，将 `NEXT_PUBLIC_SPACE_STREAMING=0` 启动本地站点，改用完整本地城市路径。流式包尚未包含本轮新增的白玉兰和部分外滩程序化区块，不要用流式画面判断这些区块是否完成。
 5. 检查外观、室内视角、反射、魔方放置，上海还需检查白天、夜景、交通和水面。文件能导出不代表画面已经合格。
 
 普通网格的移动、缩放、拓扑和 PBR 材质能随导出传入网页。网页专用反射、地形、玻璃和夜景着色由原有 Three.js 材质逻辑接回，Blender 任意节点材质不会自动成为网页 Shader。

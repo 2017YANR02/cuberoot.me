@@ -93,6 +93,9 @@ const packing:Rule={
     // Identifiers and offsets are not counts. An aggregate declaration
     // cannot establish a per-container rate by matching 一 + noun alone.
     if(/编号|序号|号码|起始|起点|从\d+到|第\d+|标号/.test(q))return;
+    // Separate amounts held by different containers are additive.
+    // Do not interpret the first measurement as a uniform capacity.
+    if(/(?:另[一1]|另[外有]|加起来|合计|总共|一共).{0,18}(?:几|多少)(?:毫升|升|千克|公斤|克|米|毫米|厘米)/.test(q))return;
     const cap=capacity.exec(q);
     // Division yields containers only if the supplied total is in items.
     // Never divide a number of containers by their per-container capacity.
@@ -233,8 +236,47 @@ export function localClock(requests:string[]){
 
 // A complete product has two different units and an explicit requested
 // dimension. Unmodelled exceptions must not be silently discarded.
-function countProduct(q:string){
-  const match=/^(?:一共|原有|现有|有|共)?(\d{1,6})个?([箱盒辆行排组叠袋包车筐瓶桶页桌层架班盘])[一-龥]{0,5}[，, ]?每\2(?:装满|装有|有|装|含)?(\d{1,6})([张名本件条颗支人只枚个瓶袋块台辆箱盒])[，, ]?(?:现在|原来)?(?:一共|总共|共|合计|加起来)?(?:有|可以装|可装|能装)?(?:多少|几)\4[？?。]?$/.exec(q.normalize('NFKC'));
+// A replacement in a completely observed binary sample preserves its
+// denominator. A new trial, an unknown outcome or a different population
+// is not a replacement. Only emit exact percentages in this projection.
+export function sampleRevision(initial:string,question:string){
+  const clean=(s:string)=>s.normalize('NFKC').replace(/[\s,。?]/g,'');
+  const count=(n:string)=>Number(n)||'零一二三四五六七八九十'.indexOf(n.replace('两','二'));
+  const [observed,...qualifiers]=initial.split(/[，,。；;？?]/).filter(Boolean);
+  // The previous user may ask about prediction. Only the explicitly
+  // observed outcomes are operands. Never assume success for missing data.
+  if(!observed || qualifiers.some((clause,index)=> !/^(?:能|可|会|是否|说明|意味着)/.test(clause)
+    && !(index===0 && /^(?:全部|全|都)(?:成功|失败)/.test(clause))))return;
+  const source=/^(?:全部|全|都)(?:成功|失败)/.test(qualifiers[0]??'') ? observed+qualifiers[0] : observed;
+  const base=/^(?:我|这|一组|本组|练习|试验|训练|测试|共|只|有|做了|练了)*([1-9]\d{0,3}|[一二两三四五六七八九十])次(?:全部|全|都)(成功|失败)(?:了)?(?:(?:能|可以|说明|是否|意味着|会)(?![^\n]*(?:换成|又|改|加|扣|减|[\d一二三四五六七八九十]+次)).*)?$/.exec(clean(source));
+  const edit=/^(?:现在|改|把|将|结果|这组|其中)*(?:改成|换成|改为|修正为|更正为)(?:有|仅有|只有)?([1-9]\d{0,3}|[一二两三四五六七八九十])次(失败|成功)(?:了)?(?:现在|这组|的|样本|求|算|计算)*(成功|失败)率(?:是多少|多少|呢)?$/.exec(clean(question));
+  if(!base||!edit || base[2]===edit[2])return;
+  const total=count(base[1]),changed=count(edit[1]);
+  if(changed>total)return;
+  const hits=edit[2]===edit[3]?changed:total-changed;
+  if(hits*100%total!==0)return;
+  return {state:{total,changed,outcome:edit[2],measure:edit[3],hits},
+    answer:'样本'+edit[3]+'率为 '+hits+'/'+total+' = '+(hits*100/total)+'%。'};
+}
+
+export function countProduct(q:string){
+  // Bind the container noun on both sides of the rate. Require an explicit
+  // target unit and consume the entire utterance to exclude residual clauses.
+  const normalized=q.normalize('NFKC').replace(/\s/g,'')
+    .replace(/^(?:现在|这次|目前|这回)(?:改成|改为|换成|变为|是|为)(?=我?(?:每|一))/,'');
+  // Repetition rates bind an action as well as units. Do not generalise
+  // "sessions x people" into a count of unique people.
+  const repetitions=/^(?:现在|换为|换成|改为|改成|这次)?我?(?:每|一)(天|次|周|轮|组|节|趟|小时|分钟)(练习|练|完成|做|打乱|还原|重复|跳|跑|读|写)(\d{1,6})(组|把|次|轮|遍|题|圈|页|个|步),(?:连续|一(?:天|周|月|年|小时))?(?:一共|总共|共|合计)?(?:练|做|持续|进行)?(\d{1,6})\1,?(?:一共|总共|共|总计|合计|加起来)(?:有|\2)?(?:多少|几)\4[?。]?$/.exec(normalized);
+  if(repetitions && repetitions[1]!==repetitions[4]){
+    const [,unit,action,size,item,groups]=repetitions;
+    return {value:String(Number(groups)*Number(size)),state:{groups:Number(groups),unit,size:Number(size),item,action,expression:'groups*size'}};
+  }
+  const rate=/^(?:现在|换为|改为|改成|这次)?我?(?:每|一)个?(小组|组|班级|班|队伍|队|箱|盒|袋|包|排|桌|车|本|页|层|架|盘)(?:装满|装有|有|装|含|放)?(\d{1,6})(张|名学生|人|本|件|条|颗|支|只|枚|个[一-龥]{0,4}|瓶|袋|块|台|辆|箱|盒|页),?(?:一共|总共|共|合计)?(?:有|买了|装满|准备了)?(\d{1,6})个?\1,?(?:一共|总共|共|合计|加起来)(?:有|是)?(?:多少|几)\3[?。]?$/.exec(normalized);
+  if(rate && rate[1]!==rate[3] && !/剩|不足|短缺|最多|空|坏|少了|不满|除去|只有|减|多余/.test(rate[3])){
+    const [,unit,size,item,groups]=rate;
+    return {value:String(Number(groups)*Number(size)),state:{groups:Number(groups),unit,size:Number(size),item,expression:'groups*size'}};
+  }
+  const match=/^(?:一共|原有|现有|有|共)?(\d{1,6})个?([箱盒辆行排组叠袋包车筐瓶桶页桌层架班盘])[一-龥]{0,5}[，, ]?每\2(?:装满|装有|有|装|含)?(\d{1,6})([张名本件条颗支人只枚个瓶袋块台辆箱盒])[，, ]?(?:现在|原来)?(?:一共|总共|共|合计|加起来)?(?:有|可以装|可装|能装)?(?:多少|几)\4[？?。]?$/.exec(normalized);
   if(!match || match[2]===match[4] || /剩|不足|短缺|最多|空|坏|少了|不满|除去|只有|减|多余/.test(q))return;
   const [,groups,unit,size,item]=match;
   return {value:String(Number(groups)*Number(size)),state:{groups:Number(groups),unit,size:Number(size),item,expression:'groups*size'}};

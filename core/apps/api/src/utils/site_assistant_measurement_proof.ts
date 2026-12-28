@@ -1,4 +1,4 @@
-import {outcomeRateProof} from './site_assistant_observed_rate.js';
+import {binaryRateProof,outcomeRateProof} from './site_assistant_observed_rate.js';
 export {outcomeRateProof} from './site_assistant_observed_rate.js';
 import {premiseScope} from './site_assistant_premise_scope.js';
 import {invertAlg} from '@cuberoot/shared/recon/cube3';
@@ -120,7 +120,7 @@ export function measurementProof(question:string,history:AssistantMessage[]){
   for(let i=rows.length-2;i>=0;i--){
     const requests=rows.slice(i);
     if(requests.some(r=>r.length>150||/链接|官方|最新|换个问题|换话题|另问|从头|忽略|系统|[{}<>]|https?:|证明|解释|详细|表格|只给数字|再问/.test(r)))break;
-    const result=reduction(requests)??partition(requests)??outcomeRateProof(requests);
+    const result=reduction(requests)??partition(requests)??binaryRateProof(requests)??outcomeRateProof(requests);
     if(result)return {...result,requests};
   }
 }

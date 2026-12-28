@@ -1,3 +1,4 @@
+import { localizeCity } from './city-localize';
 import type { AccountBasicProfile } from '@cuberoot/shared/account';
 
 export type AccountLocation = Pick<AccountBasicProfile, 'countryIso2' | 'regionCode' | 'cityName'>;
@@ -31,4 +32,15 @@ function isAccountRegion(value: unknown): value is AccountRegion {
     && [region.cityNamesZh, region.legacyCityNamesZh].every(labels => labels === undefined
       || (labels !== null && typeof labels === 'object' && !Array.isArray(labels)
         && Object.values(labels).every(label => typeof label === 'string')));
+}
+
+type Translate=(zh:string,en:string)=>string;
+export function profileRegionLabel(region:AccountRegion,country:string|null,t:Translate) {
+  return t(region.nameZh ?? localizeCity(region.name,true,country),region.name);
+}
+export function profileCityLabel(region:AccountRegion|undefined,city:string,country:string|null,t:Translate,loaded=true) {
+  const label=t(region?.cityNamesZh?.[city] ?? region?.legacyCityNamesZh?.[city] ?? localizeCity(city,true,country),localizeCity(city,false,country));
+  return loaded && region && !region.cities.includes(city)
+    ? t(`${label}（已保存的旧资料）`, `${label} (previously saved)`)
+    : label;
 }

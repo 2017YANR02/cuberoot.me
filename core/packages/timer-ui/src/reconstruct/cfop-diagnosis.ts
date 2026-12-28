@@ -120,7 +120,9 @@ export function buildCfopDiagnosis(
     const sharesStart = firstMoveIndex > 0 && moves[firstMoveIndex].ts === startMs;
     const range = { startMs, endMs, firstMoveIndex, endMoveIndex: endIdx };
     const issues: CfopDataIssue[] = [];
-    if (endMs > timeMs) issues.push('after-timer');
+    // The finish and the last calibrated turn can differ by a few ULPs
+    // after rebasing. A measurable overrun still invalidates the stage.
+    if (endMs - timeMs > 4 * Number.EPSILON * Math.max(endMs,timeMs)) issues.push('after-timer');
     // Recovered untimed moves and genuine batched timestamps look alike in
     // old logs. Withhold timing for the interval and any boundary it touches.
     const clockStart = Math.max(0, startIndex - 1);

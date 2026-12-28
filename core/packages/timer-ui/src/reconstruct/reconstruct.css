@@ -1122,3 +1122,6 @@ button.stl-track { cursor: ew-resize; touch-action: none; user-select: none; }
 .rc-training-history .rc-summary-big { font-size: 1rem; }
 .rc-training-note { color: var(--muted-foreground); font-size: .8rem; line-height: 1.5; }
 .rc-training-statistics { display: flex; flex-direction: column; gap: 8px; }
+
+/* Remains in the action row while notation and comparisons load. */
+button.rr-open-review { display:inline-flex; align-items:center; gap:5px; border-radius:999px; font-weight:550; }

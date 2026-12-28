@@ -21,6 +21,7 @@ export interface AssistantConversation {
   title?: string;
   snapshot: AssistantConversationSnapshot;
   pinned?: boolean;
+  temporary?:boolean;
   activityAt?: number;
   parentId?: string;
   savedAnswers?: string[];
@@ -52,14 +53,14 @@ export function createAssistantConversations() {
   const write = (owner: string, next: Workspace) => {
     workspaces.set(owner, next);
     try {
-      const pinned = next.conversations.filter(item => item.pinned).map(item => ({ ...item, pending: undefined, responding: undefined, snapshot: {
+      const pinned = next.conversations.filter(item => item.pinned&&!item.temporary).map(item => ({ ...item, pending: undefined, responding: undefined, snapshot: {
         ...item.snapshot, images: [], turns: item.snapshot.turns.map(turn => ({ ...turn,
           images: turn.images?.filter(image => image.attachmentId).map(image => ({ ...image, data: '' })),
           imagesExpired: turn.images?.some(image => !image.attachmentId) || turn.imagesExpired,
         })),
       } }));
       // Durable inboxes remain discoverable after refresh without caching all answer content.
-      if(restored.has(owner))persistItem(`cuberoot-assistant-recent:${owner}`,JSON.stringify(next.conversations.filter(item=>!item.pinned && item.snapshot.conversationId).slice(-30).map(item=>({...item,pending:undefined,responding:undefined,snapshot:{...item.snapshot,images:item.snapshot.images.filter(image=>image.attachmentId),turns:[]}}))));
+      if(restored.has(owner))persistItem(`cuberoot-assistant-recent:${owner}`,JSON.stringify(next.conversations.filter(item=>!item.temporary && !item.pinned && item.snapshot.conversationId).slice(-30).map(item=>({...item,pending:undefined,responding:undefined,snapshot:{...item.snapshot,images:item.snapshot.images.filter(image=>image.attachmentId),turns:[]}}))));
       if (restored.has(owner)) persistItem(`cuberoot-assistant-pinned:${owner}`, JSON.stringify(pinned));
     } catch { /* The current page session remains usable when storage is unavailable. */ }
     listeners.forEach(listener => listener());
@@ -87,14 +88,14 @@ export function createAssistantConversations() {
     toggleAnswer(owner:string, id:string, key:string) {
       const current=read(owner);
       const chat=current.conversations.find(item=>item.id===id);
-      if (!chat || !key) return;
+      if (!chat || chat.temporary || !key) return;
       const saved=new Set(chat.savedAnswers ?? []);
       if(saved.has(key)) saved.delete(key); else saved.add(key);
       write(owner,{...current,conversations:current.conversations.map(item=>item===chat ? {...item,savedAnswers:[...saved]} : item)});
     },
     setPinned(owner: string, id: string, pinned: boolean) {
       const current = read(owner);
-      if (!current.conversations.some(item => item.id === id)) return;
+      if (!current.conversations.some(item => item.id === id && !item.temporary)) return;
       write(owner, { ...current, conversations: current.conversations.map(item => item.id === id ? { ...item, pinned } : item) });
     },
     rename(owner: string, id: string, title: string) {
@@ -104,19 +105,29 @@ export function createAssistantConversations() {
       if (!found || !nextTitle || found.title === nextTitle) return;
       write(owner, { ...current, conversations: current.conversations.map(item => item.id === id ? { ...item, title: nextTitle } : item) });
     },
-    create(owner: string, id: string, draft = '', report?: ReplayReply) {
+    create(owner: string, id: string, draft = '', report?: ReplayReply, temporary=false) {
       const current = read(owner);
       if (current.conversations.some(item => item.id === id)) return;
-      const conversation: AssistantConversation = { id, activityAt:Date.now(), snapshot: { draft, images: [], turns: [], conversationId: null, ...(report && { replayDraft: { question: draft, report } }) } };
+      const conversation: AssistantConversation = { id, ...(temporary && {temporary:true}), activityAt:Date.now(), snapshot: { draft, images: [], turns: [], conversationId: null, ...(report && { replayDraft: { question: draft, report } }) } };
       write(owner, { ...current, activeId: id, conversations: [...current.conversations, conversation] });
     },
     branch(owner: string, id: string, turns: AssistantTurn[]) {
       const current = read(owner);
       if (!turns.length || current.conversations.some(item => item.id === id)) return;
-      const conversation: AssistantConversation = { id, activityAt:Date.now(), parentId:current.activeId, snapshot: {
+      const conversation: AssistantConversation = { id, ...(current.conversations.find(item=>item.id===current.activeId)?.temporary && {temporary:true}), activityAt:Date.now(), parentId:current.activeId, snapshot: {
         draft: '', images: [], turns: structuredClone(turns), conversationId: null,
       } };
       write(owner, { ...current, activeId: id, open: true, opened: true, conversations: [...current.conversations, conversation] });
+    },
+    discardTemporary(owner:string,id:string,replacementId:string) {
+      const current=read(owner);
+      const chat=current.conversations.find(item=>item.id===id);
+      if(!chat?.temporary||current.activeId!==id||chat.responding||chat.pending||chat.snapshot.delivery||
+        current.conversations.some(item=>item.id===replacementId))return false;
+      const replacement:AssistantConversation={id:replacementId,activityAt:Date.now(),
+        snapshot:{draft:'',images:[],turns:[],conversationId:null}};
+      write(owner,{...current,activeId:replacementId,conversations:[...current.conversations.filter(item=>item.id!==id),replacement]});
+      return true;
     },
     setOpen(owner: string, open: boolean) {
       const current = read(owner);
