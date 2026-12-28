@@ -1,6 +1,6 @@
 /// <reference path="./styles.d.ts" />
 'use client';
-import { usePracticeActive } from './PracticeHost';
+import { usePracticeActive, useTrainingHost } from './PracticeHost';
 
 // Ported from packages/client-vite/src/pages/TrainingPage.tsx
 //
@@ -89,14 +89,17 @@ export default function RecognizeTrainer({
   pageIntro,
   showSq1Tools = false,
   backHref = '/alg/3x3',
+  completionHref = '/',
 }: {
   algSetId: string;
   guideHref?: string;
   backHref?: string;
+  completionHref?: string;
   pageTitle?: BilingualText;
   pageIntro?: BilingualText;
   showSq1Tools?: boolean;
 }) {
+  const host = useTrainingHost();
   const recog = recognizeSetFor(algSetId);
   const useStore = sessionStoreFor(recog.id);
 
@@ -386,8 +389,8 @@ export default function RecognizeTrainer({
           <button className="btn-secondary" type="button" onClick={restartEvaluation}>
             {tr({ zh: '重新评估', en: 'Restart evaluation' })}
           </button>
-          <Link className={`btn-secondary ${styles.textLinkButton}`} href="/">
-            <span aria-hidden="true">←</span> <span className="sr-only">{tr({ zh: '返回首页', en: 'Home' })}</span>
+          <Link className={`btn-secondary ${styles.textLinkButton}`} href={completionHref}>
+            <span aria-hidden="true">←</span> <span className="sr-only">{host ? tr({ zh: '返回计时器', en: 'Back to timer' }) : tr({ zh: '返回首页', en: 'Home' })}</span>
           </Link>
         </div>
       </div>
