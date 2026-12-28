@@ -1,6 +1,7 @@
 import { createGanV1Session, GAN_V1_SERVICE_UUID, GAN_V1_META_SERVICE_UUID } from '@cuberoot/shared/smart-cube/gan-v1';
 import { createDeviceStateReset } from '@cuberoot/shared/smart-cube/device-reset';
 import { miniProgramApi } from '../platform';
+import { normalizeBleMac } from './encrypted-ble';
 import { tr } from '../i18n';
 import {
   GAN_V4_NOTIFY_CHARACTERISTIC_UUID,
@@ -47,6 +48,7 @@ import {
 } from '@cuberoot/shared/smart-cube/gan-v3';
 import {
   beginBleResourceCleanup,
+  bleRuntimeInfo,
   bluetoothAdapterErrorMessage,
   claimBleResourceLease,
   createBleDiagnostic,
@@ -168,11 +170,21 @@ function macFromText(value: string | undefined): Uint8Array | null {
   return Uint8Array.from(match.slice(1).map((part) => Number.parseInt(part, 16)));
 }
 
+function androidDeviceMac(deviceId: string): Uint8Array | null {
+  const mac = normalizeBleMac(deviceId);
+  if (!mac) return null;
+  // Only Android exposes hardware addresses here. iOS peripheral IDs are opaque.
+  let platform: string | undefined;
+  try { platform = miniProgramApi().getDeviceInfo?.().platform; } catch { /* older runtime */ }
+  return (platform ?? bleRuntimeInfo().platform) === 'android' ? macFromText(mac) : null;
+}
+
 function ganMac(device: DiscoveredDevice): Uint8Array | null {
   return extractGanV4MacFromAdvertisement(device.advertisData, 'manufacturer-data')
     ?? extractGanV4MacFromAdvertisement(device.advertisData, 'full-ad')
     ?? macFromText(device.name)
-    ?? macFromText(device.localName);
+    ?? macFromText(device.localName)
+    ?? androidDeviceMac(device.deviceId);
 }
 
 async function findGan(

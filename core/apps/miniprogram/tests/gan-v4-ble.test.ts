@@ -251,6 +251,7 @@ describe('WeChat GAN BLE transport', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('reads the shared Gen1 fixture over GATT without a MAC and releases the polling loop', async () => {
@@ -637,7 +638,27 @@ describe('WeChat GAN BLE transport', () => {
     expect(rig.events).toContain('adapter:close');
   });
 
-  it('never treats a MAC-shaped Mini Program deviceId as the GAN encryption MAC', async () => {
+  it.each(['v2', 'v3'] as const)('uses the Android device address for GAN %s when advertisements omit it', async (protocol) => {
+    const android = () => ({ platform: 'android' });
+    vi.stubGlobal('wx', protocol === 'v2' ? { getSystemInfoSync: android } : { getDeviceInfo: android });
+    const rig = createBleRig({ protocol, advertisement: new ArrayBuffer(0), deviceId: '01:02:03:04:05:06' });
+    const connection = await connectGanV4({ api: rig.api });
+    expect(rig.commandHeaders).toEqual(protocol === 'v2'
+      ? [[9, 0], [4, 0], [5, 0]]
+      : [[0x68, 7], [0x68, 1], [0x68, 4]]);
+    await connection.disconnect();
+  });
+
+  it('keeps the advertised hardware MAC ahead of a different Android device address', async () => {
+    vi.stubGlobal('wx', { getDeviceInfo: () => ({ platform: 'android' }) });
+    const rig = createBleRig({ protocol: 'v2', deviceId: 'AA:BB:CC:DD:EE:FF' });
+    const connection = await connectGanV4({ api: rig.api });
+    expect(rig.commandHeaders).toEqual([[9, 0], [4, 0], [5, 0]]);
+    await connection.disconnect();
+  });
+
+  it('never treats a MAC-shaped iOS Mini Program deviceId as the GAN encryption MAC', async () => {
+    vi.stubGlobal('wx', { getDeviceInfo: () => ({ platform: 'ios' }) });
     vi.useFakeTimers();
     const rig = createBleRig({
       advertisement: new Uint8Array(6).buffer,
