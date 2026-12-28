@@ -3570,13 +3570,13 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
           <div className="cuber-step-meta is-selectable">{(nameZhMap?.get(currentComp.id)?.city_zh && isZh) ? nameZhMap.get(currentComp.id)!.city_zh : localizeCity(currentComp.city, isZh, currentComp.country_iso2)}{tr({ zh: '，', en: ', ' })}{countryName(currentComp.country_iso2, isZh)}&ensp;{formatDateRangeIso(currentComp.start_date, currentComp.end_date)}</div>
           {prevComp && (
             <div className="cuber-step-leg is-selectable">
-              {fmtDistance(legKm, isZh)}&ensp;{(isZh ? `距上场 ${legDays} 天` : `${legDays}d since prev`)}
+              {fmtDistance(legKm, isZh)}&ensp;{tr({ zh: `距上场 ${legDays} 天`, en: `${legDays}d since prev` })}
             </div>
           )}
           {skippedComps.length > 0 && cuber && (
             <div className="cuber-skipped">
               <span title={skippedComps.map(s => s.name || s.id).join('\n')}>
-                {(isZh ? `${skippedComps.length} 场未加载` : `${skippedComps.length} not loaded`)}
+                {tr({ zh: `${skippedComps.length} 场未加载`, en: `${skippedComps.length} not loaded` })}
               </span>
               <button
                 className="cuber-skipped-retry"
@@ -3593,7 +3593,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
         <div className="cuber-record-overlay" role="status">
           <span className="cuber-record-dot" aria-hidden="true" />
           <span className="cuber-record-text">
-            {(isZh ? `录制中 ${Math.round(recordProgress * 100)}%` : `Recording ${Math.round(recordProgress * 100)}%`)}
+            {tr({ zh: `录制中 ${Math.round(recordProgress * 100)}%`, en: `Recording ${Math.round(recordProgress * 100)}%` })}
           </span>
           <button
             className="cuber-record-cancel"
@@ -3719,7 +3719,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
         >
           {mode === 'upcoming' && (
             <span className="globe-statusbar-stats">
-              <span>{upcomingStats.comps} {(isZh ? (includePast ? '近期' : '比赛') : (includePast ? 'upcoming' : 'comps'))}</span>
+              <span>{upcomingStats.comps} {includePast ? tr({ zh: '近期', en: 'upcoming' }) : tr({ zh: '比赛', en: 'comps' })}</span>
               {includePast && (
                 <>
                   {pastLoading && !pastComps
