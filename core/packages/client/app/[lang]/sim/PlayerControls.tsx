@@ -1127,6 +1127,10 @@ export default function PlayerControls({
   const [optimalScrambleBusy, setOptimalScrambleBusy] = useState(false);
   const [optimalScrambleStatus, setOptimalScrambleStatus] = useState<string | null>(null);
   const optimalScrambleAbortRef = useRef<AbortController | null>(null);
+  // A different tool can hide the editor without unmounting it.
+  useEffect(() => () => {
+    optimalScrambleAbortRef.current?.abort();
+  }, [active, puzzleKind, renderer]);
 
   // 播放/单步 TPS = 抽屉 TPS 的每个公式 token 标称 tick 数。
   // 手动拖动 / 键盘 / 播放 / 单步全用这一个速度(2026-07-09 用户要求统一为单一旋钮;

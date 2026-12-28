@@ -20,6 +20,9 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock('@/lib/cubing-scramble', () => ({ tnoodleRandomScramble: async () => 'F' }));
 
+import * as auth from '@/lib/auth-store';
+import * as localScramble from '@/lib/scramble-from-solution';
+import * as cloud from '@/lib/cloud-optimal-scramble';
 import PlayerControls, { type SimPuzzle } from '@/app/[lang]/sim/PlayerControls';
 import { DEFAULT_SETTINGS, mapFrames } from '@/app/[lang]/sim/SettingDrawer';
 import World from '@/app/[lang]/sim/engine/world';
@@ -273,6 +276,21 @@ describe('sim playback across active cube changes', () => {
       sessionStorage.removeItem('sim.ftoPlayback');
       cube.dispose();
     }
+  });
+
+  it('aborts an outstanding optimal scramble when leaving the editor', async () => {
+    vi.spyOn(auth, 'useAuthUser').mockReturnValue({
+      wcaId: '', name: 'Player', avatar: '', avatarSource: 'auto', avatarPreset: null, country: '', isAdmin: false,
+    });
+    vi.spyOn(localScramble, 'deriveScrambleFromSolution').mockResolvedValue('F');
+    const request = vi.spyOn(cloud, 'cloudOptimalScramble').mockImplementation((_raw, _progress, signal) =>
+      new Promise<never>((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason))));
+    await mount();
+    await act(async () => button('Derive optimal scramble').click());
+    const signal = request.mock.calls[0]?.[2];
+    expect(signal?.aborted).toBe(false);
+    await act(async () => setActive(false));
+    expect(signal?.aborted).toBe(true);
   });
 
   it('reduces physical and virtual key turns together and ignores a rejected twist', async () => {
