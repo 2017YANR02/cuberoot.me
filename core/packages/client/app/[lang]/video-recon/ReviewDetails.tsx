@@ -5,6 +5,7 @@ import { useT } from '@/hooks/useT';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { reviewDiagnostic, type FrameIssue, type ReviewTiming } from '@/lib/video-recon/engine/review-diagnostic';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
+import { videoSampleClock } from '@/lib/video-tools/video-timeline';
 import { ReviewFailure } from './ReviewFailure';
 
 type View = ReturnType<VideoWorkspace['getSnapshot']>;
@@ -41,8 +42,10 @@ function IssueFrames({ file, issues, onPick }: {
       dispose = () => input.dispose();
       const track = await input.getPrimaryVideoTrack();
       if (!track || cancelled) return;
+      const sampleTime = await videoSampleClock(file, track);
+      if (cancelled) return;
       const sink = new CanvasSink(track, { width: 240, height: 135, fit: 'contain', poolSize: 1 });
-      const times = issues.slice(page * size, (page + 1) * size).map(row => row.timestamp);
+      const times = issues.slice(page * size, (page + 1) * size).map(row => sampleTime(row.timestamp));
       let i = 0;
       for await (const frame of sink.canvasesAtTimestamps(times)) {
         if (cancelled) break;
@@ -62,13 +65,13 @@ function IssueFrames({ file, issues, onPick }: {
       <button data-review-button type="button" className="btn-secondary" disabled={(page + 1) * size >= issues.length} onClick={() => setPage(page + 1)}>{t('下一页', 'Next')}</button>
     </div>}
     {groups.map(group => <section key={group[0].index}>
-      <h3>{labels[group[0].reason]}　{group.length > 1
+      <h3>{labels[group[0].reason]} {group.length > 1
         ? t(`第 ${group[0].index + 1}–${group.at(-1)!.index + 1} 帧`, `Frames ${group[0].index + 1}–${group.at(-1)!.index + 1}`)
         : t(`第 ${group[0].index + 1} 帧`, `Frame ${group[0].index + 1}`) }</h3>
       <div className="review-issue-frames">
         {group.map(row => <button data-review-button key={row.index} type="button" onClick={() => onPick(row.timestamp)}>
           <canvas width={240} height={135} aria-hidden />
-          <span>#{row.index + 1}　{row.timestamp.toFixed(3)} s</span>
+          <span>#{row.index + 1} {row.timestamp.toFixed(3)} s</span>
         </button>)}
       </div>
     </section>)}

@@ -191,3 +191,16 @@ export function readVideoTimeline(file: File, trackNumber = 1): Promise<VideoTim
   if (trackNumber === 1) cache.set(file, pending);
   return pending;
 }
+
+// Some containers start the video track after the audio. Hold the first picture
+// over that gap without shifting any later frames, captions or sound.
+export function frameSampleTime(timeline: VideoTimeline | null, time: number, firstTimestamp: number) {
+  return timeline ? timeline.decoderTime(time) + .000001 : Math.max(time, firstTimestamp);
+}
+
+/** Only decoder seeks use this clock. Keep labels and player seeks on movie time. */
+export async function videoSampleClock(file: File, track: Pick<import('mediabunny').InputVideoTrack, 'number' | 'getFirstTimestamp'>) {
+  const timeline = await readVideoTimeline(file, track.number);
+  const first = timeline ? 0 : await track.getFirstTimestamp();
+  return (time: number) => frameSampleTime(timeline, time, first);
+}
