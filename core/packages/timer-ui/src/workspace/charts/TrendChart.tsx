@@ -8,7 +8,7 @@
  * aoN values are precomputed once outside JSX so 5000+ solves render fine.
  */
 
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import type { Solve } from '@cuberoot/shared/timer';
 import { effectiveMs } from '@cuberoot/shared/timer';
 import { averageOfN, formatMs } from '@cuberoot/shared/timer';
@@ -16,6 +16,8 @@ import './charts.css';
 import { useWorkspaceText } from '../localization';
 
 type CurveKind = 'single' | 'ao5' | 'ao12' | 'ao100';
+
+const DEFAULT_CURVES: CurveKind[] = ['single', 'ao5', 'ao12'];
 
 interface TrendChartProps {
   solves: Solve[];
@@ -90,11 +92,11 @@ function seriesToPath(
   return parts.join(' ');
 }
 
-export default function TrendChart({
+function TrendChart({
   solves,
   width = 320,
   height = 140,
-  curves = ['single', 'ao5', 'ao12'],
+  curves = DEFAULT_CURVES,
   className,
 }: TrendChartProps) {
  const tr = useWorkspaceText();
@@ -275,3 +277,6 @@ export default function TrendChart({
     </svg>
   );
 }
+
+// Keep SVG path construction off the timer's high-frequency render path.
+export default memo(TrendChart);
