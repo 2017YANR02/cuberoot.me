@@ -704,5 +704,19 @@ describe.skipIf(!url)('commerce completion against PostgreSQL',()=>{
   expect((await update({label:null})).status).toBe(200);
   expect(await read()).toEqual({label:'', max_redemptions:null, status:'paused'});
  });
+ it('keeps coupon schedule instants when patching only status or redemption limit', async () => {
+  const endpoint = '/v1/platform/admin/coupons';
+  const startsAt = '2031-01-01T00:00:00.001+08:00';
+  const endsAt = '2031-01-02T12:00:00.999+08:00';
+  const created = await write(endpoint, {code:'TIMED', status:'active', discountType:'percent', discountBps:5000, startsAt, endsAt});
+  expect(created.status).toBe(201);
+  const {id} = await created.json();
+  const update = (body:unknown) => write(`${endpoint}/${id}`, body, 'PATCH');
+  expect((await update({status:'paused'})).status).toBe(200);
+  expect((await update({maxRedemptions:25})).status).toBe(200);
+  expect((await update({endsAt:startsAt})).status).toBe(400);
+  const [coupon] = await db`SELECT status, max_redemptions, starts_at, ends_at FROM platform_coupons WHERE id=${id}`;
+  expect(coupon).toEqual({status:'paused', max_redemptions:25, starts_at:new Date(startsAt), ends_at:new Date(endsAt)});
+ });
 
 });

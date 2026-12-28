@@ -61,7 +61,7 @@ export function registerCouponRoutes(platformCommerceRoutes: Hono): void {
         code: string; status: CouponDefinition['status']; discount_type: CouponDefinition['discountType'];
         discount_amount_minor: number | string | null; discount_bps: number | null; currency: string | null;
         minimum_order_amount_minor: number | string; max_redemptions: number | null; per_user_limit: number;
-        starts_at: string | null; ends_at: string | null; eligibility: Record<string, unknown>;
+        starts_at: Date | string | null; ends_at: Date | string | null; eligibility: Record<string, unknown>;
       }>(db, `SELECT code, status, discount_type, discount_amount_minor, discount_bps, currency,
         minimum_order_amount_minor, max_redemptions, per_user_limit, starts_at, ends_at, eligibility
         FROM platform_coupons WHERE id = $1::uuid FOR UPDATE`, [id]);
@@ -73,7 +73,9 @@ export function registerCouponRoutes(platformCommerceRoutes: Hono): void {
         discountBps: current.discount_bps,
         currency: current.currency, minimumOrderAmountMinor: safeMoney(current.minimum_order_amount_minor, 'minimumOrderAmountMinor'),
         maxRedemptions: current.max_redemptions, perUserLimit: current.per_user_limit,
-        startsAt: current.starts_at, endsAt: current.ends_at, eligibility: current.eligibility,
+        startsAt: current.starts_at instanceof Date ? current.starts_at.toISOString() : current.starts_at,
+        endsAt: current.ends_at instanceof Date ? current.ends_at.toISOString() : current.ends_at,
+        eligibility: current.eligibility,
       });
       const duplicate = await platformQuery<{ id: string }>(db, `SELECT id::text FROM platform_coupons WHERE code = $1 AND id <> $2::uuid`, [definition.code, id]);
       if (duplicate[0]) conflict('Coupon code already exists');
