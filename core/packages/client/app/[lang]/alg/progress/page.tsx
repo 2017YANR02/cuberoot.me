@@ -27,7 +27,8 @@ import { CaseThumb } from '@/components/CaseThumb';
 import { commonCaseSetup, loadAlg } from '@/lib/alg_case_alignment';
 import { eventDisplayName } from '@/lib/wca-events';
 import { useTranslation } from 'react-i18next';
-import { getSessionToken } from '@/lib/auth-store';
+import { useTimerConfirmController } from '@cuberoot/timer-ui/confirm-dialog';
+import { getSessionToken, useOwnerKey } from '@/lib/auth-store';
 import { API_ORIGIN } from '@/lib/api-base';
 import { loadMarkOverview, resetSetMarks, MARK_STATUS_LABEL, type MarkOverview } from '@/lib/trainer-marks';
 import { loadSrsDashboard, resetSetSrs, resetSrsDaily, type SrsOverview } from '@/lib/alg-srs-store';
@@ -403,6 +404,11 @@ function WeakCards({ recs }: { recs: Record<string, SrsRecs> }) {
 // ── 页面 ───────────────────────────────────────────────────────
 
 export default function AlgProgressPage() {
+  return <Progress key={useOwnerKey()} />;
+}
+
+function Progress() {
+  const { confirm, dialog } = useTimerConfirmController(tr({ zh: 'zh', en: 'en' }));
   const trainingHost = useTrainingHost();
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
@@ -417,9 +423,13 @@ export default function AlgProgressPage() {
   const [resetting, setResetting] = useState<string | null>(null);
   const loggedIn = typeof window !== 'undefined' && !!getSessionToken();
 
+  const revision = useRef(0);
   const refresh = useCallback(async () => {
+    const request = ++revision.current;
+    const session = getSessionToken();
     const now = Date.now();
     await flushSweep();   // 刚从训练页过来:防抖队列里那一笔还没上去
+    if (session !== getSessionToken() || revision.current !== request) return;
     const [mk, srs, ct, sw] = await Promise.all([
       loadMarkOverview(),
       loadSrsDashboard(now),
@@ -433,6 +443,7 @@ export default function AlgProgressPage() {
         return [`${v.puzzle}/${v.set}`, done] as const;
       })).then(Object.fromEntries),
     ]);
+    if (session !== getSessionToken() || revision.current !== request) return;
     setCounts(ct);
     setSweptRounds(sw);
     setSrsOv(srs.overview);
@@ -441,7 +452,10 @@ export default function AlgProgressPage() {
     setMarks(mk);
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+    return () => { ++revision.current; };
+  }, [refresh]);
 
   const byPuzzle = useMemo<Map<AlgPuzzle, SetRow[]>>(
     () => (marks ? buildRows(marks, srsOv, counts, sweptRounds) : new Map()),
@@ -469,64 +483,53 @@ export default function AlgProgressPage() {
   const hasAny = totals.sets > 0 || Object.keys(daily).length > 0;
 
   /** 清一套:标记 + 记忆排期。云端先删,失败就整个中止(不留「本地清了云端还在」的半态)。 */
-  const resetOne = async (row: SetRow) => {
-    const ok = window.confirm(tr({
-      zh: `重置「${row.name}」的学习进度?\n\n已掌握 / 不熟 和这一套的记忆排期都会清空,不能撤销。复习日历不受影响。`,
-      en: `Reset your progress on ${row.name}?\n\nIts marks (mastered / shaky) and memory schedule will be cleared. This cannot be undone. The review calendar is not affected.`,
-    }));
-    if (!ok) return;
-    setResetting(row.key);
-    try {
-      await resetSetMarks(row.puzzle, row.slug);
-      await resetSetSrs(row.puzzle, row.slug);
-      await refresh();
-    } catch (e) {
-      console.warn('[alg/progress] reset failed', e);
-      window.alert(tr({
-        zh: '重置失败:云端没同步成功,进度原样保留。检查网络后再试一次。',
-        en: 'Reset failed — the change did not reach the server, so nothing was cleared. Check your connection and try again.',
-      }));
-    } finally {
-      setResetting(null);
-    }
-  };
-
-  /** 清全部:每一套 + 复习日历 / 连续天数。 */
-  const resetAll = async () => {
-    const rows = [...byPuzzle.values()].flat();
-    const ok = window.confirm(tr({
-      zh: `重置全部学习进度?\n\n${rows.length} 套公式集的标记与记忆排期、复习日历、连续天数会全部清空,不能撤销。`,
-      en: `Reset all learning progress?\n\nMarks and memory schedules across ${rows.length} sets, plus the review calendar and day streak, will all be cleared. This cannot be undone.`,
-    }));
-    if (!ok) return;
-    setResetting('all');
+  const resetProgress = async (selected?: SetRow) => {
+    if (resetting !== null) return;
+    const session = getSessionToken();
+    const rows = selected ? [selected] : [...byPuzzle.values()].flat();
+    const ok = await confirm({
+      title: selected ? tr({
+        zh: `重置「${selected.name}」的学习进度？`,
+        en: `Reset your progress on ${selected.name}?`,
+      }) : tr({ zh: '重置全部学习进度？', en: 'Reset all learning progress?' }),
+      message: selected ? tr({
+        zh: '这套公式的掌握标记和记忆排期会清空，无法撤销。复习日历会保留。',
+        en: 'This permanently clears the marks and memory schedule for this set. Your review calendar will be kept.',
+      }) : tr({
+        zh: `将清空 ${rows.length} 套公式的掌握标记和记忆排期，以及复习日历和连续天数，无法撤销。`,
+        en: `This permanently clears marks and schedules for ${rows.length} sets, your review calendar and your streak.`,
+      }),
+      confirmLabel: tr({ zh: '重置', en: 'Reset' }),
+      destructive: true,
+    });
+    if (!ok || session !== getSessionToken()) return;
+    setResetting(selected?.key ?? 'all');
     try {
       for (const row of rows) {
         await resetSetMarks(row.puzzle, row.slug);
+        if (session !== getSessionToken()) return;
         await resetSetSrs(row.puzzle, row.slug);
+        if (session !== getSessionToken()) return;
       }
-      const { cloudCleared } = await resetSrsDaily();
-      await refresh();
-      if (!cloudCleared) {
-        window.alert(tr({
-          zh: '标记和记忆排期都清干净了,但复习日历只清掉了本机那一份 —— 服务器没删成功,下次同步会合并回来。',
-          en: 'Marks and memory schedules are cleared, but the review calendar was only cleared on this device — the server did not accept the delete, so it will sync back.',
-        }));
-      }
+      if (!selected) await resetSrsDaily();
     } catch (e) {
-      console.warn('[alg/progress] reset all failed', e);
-      window.alert(tr({
-        zh: '重置中断:云端没同步成功。已清掉的部分不会回来,剩下的原样保留,检查网络后可以再点一次。',
-        en: 'Reset interrupted — the server did not accept the change. What was already cleared stays cleared; the rest is untouched. Check your connection and run it again.',
-      }));
-      await refresh();
+      console.warn('[alg/progress] reset failed', e);
+      if (session === getSessionToken()) void confirm({
+        alertOnly: true,
+        message: tr({
+          zh: '重置未完成。部分进度可能已清空，请检查网络后重试。',
+          en: 'Reset did not finish. Some progress may already be cleared. Check your connection and try again.',
+        }),
+      });
     } finally {
+      if (session === getSessionToken()) await refresh();
       setResetting(null);
     }
   };
 
   return (
     <div className="alg-progress-page">
+      {dialog}
       <div className="alg-cat-header">
 
         <PageHeading backHref="/alg" titleClassName={trainingHost ? 'sr-only' : 'alg-cat-title'}>
@@ -599,7 +602,7 @@ export default function AlgProgressPage() {
                       <SetProgressRow
                         key={row.slug}
                         row={row}
-                        onReset={resetOne}
+                        onReset={resetProgress}
                         busy={resetting === row.key || resetting === 'all'}
                       />
                     ))}
@@ -658,7 +661,7 @@ export default function AlgProgressPage() {
               <button
                 type="button"
                 className="alg-prog-reset-all"
-                onClick={resetAll}
+                onClick={() => void resetProgress()}
                 disabled={resetting !== null}
               >
                 {resetting === 'all'

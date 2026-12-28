@@ -103,6 +103,7 @@ function ProgressCases() {
     let alive = true;
     void (async () => {
       const [ov, srs] = await Promise.all([loadMarkOverview(), loadSrsDashboard(Date.now())]);
+      if (!alive) return;
       const keys = new Set([...Object.keys(ov), ...Object.keys(srs.recs)]);
       const sets: PageData['sets'] = [];
       for (const k of keys) {

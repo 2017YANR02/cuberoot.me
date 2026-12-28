@@ -350,7 +350,6 @@ export const useTrainerMarks = create<TrainerMarksState>((set, get) => ({
  */
 export async function resetSetMarks(puzzle: string, setSlug: string): Promise<void> {
   const session = getSessionToken();
-  dropPending(puzzle, setSlug);
   const local = loadLocal(puzzle, setSlug);
   const t = mutationTime();
 
@@ -358,17 +357,19 @@ export async function resetSetMarks(puzzle: string, setSlug: string): Promise<vo
     if (typeof window !== 'undefined') practiceStorage.removeItem(marksKey(puzzle, setSlug));
   } else {
     const cloud = await fetchSetMarks(puzzle, setSlug, session);
-    if (getSessionToken() !== session) return;
-    const keys = [...new Set([...Object.keys(local), ...Object.keys(cloud ?? {})])];
+    if (!cloud || getSessionToken() !== session) throw new Error('marks reset: cloud read failed');
+    dropPending(puzzle, setSlug);
+    const keys = [...new Set([...Object.keys(local), ...Object.keys(cloud)])];
     // 已经是墓碑、云端也没有的键不用再发一次
-    const live = keys.filter(k => local[k]?.s || cloud?.[k]);
+    const live = keys.filter(k => local[k]?.s || cloud[k]);
+    const resetTime = (k: string) => Math.max(t, cloud[k]?.t ?? 0, local[k]?.t ?? 0);
     for (let i = 0; i < live.length; i += MAX_ITEMS_PER_PUT) {
-      const items = live.slice(i, i + MAX_ITEMS_PER_PUT).map(k => ({ k, s: null, t }));
+      const items = live.slice(i, i + MAX_ITEMS_PER_PUT).map(k => ({ k, s: null, t: resetTime(k) }));
       await putItems(puzzle, setSlug, items, session);
-      if (getSessionToken() !== session) return;
+      if (getSessionToken() !== session) throw new Error('marks reset: session changed');
     }
     const tombs: CaseMarks = {};
-    for (const k of keys) tombs[k] = { t };
+    for (const k of keys) tombs[k] = { t: resetTime(k) };
     const { merged, toUpload } = mergeMarks(loadLocal(puzzle, setSlug), tombs);
     persistLocal(puzzle, setSlug, merged);
     if (toUpload.length) queueUpload(puzzle, setSlug, toUpload, session);

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   m2pSolve: vi.fn(),
   loadMarkOverview: vi.fn(),
   loadSrsDashboard: vi.fn(),
+  resetSrsDaily: vi.fn(),
   sessionFetch: vi.fn(),
 }));
 
@@ -42,7 +43,7 @@ vi.mock('@/lib/trainer-marks', () => ({
 vi.mock('@/lib/alg-srs-store', () => ({
   loadSrsDashboard: (...args: unknown[]) => mocks.loadSrsDashboard(...args),
   resetSetSrs: vi.fn(),
-  resetSrsDaily: vi.fn(),
+  resetSrsDaily: mocks.resetSrsDaily,
 }));
 vi.mock('@/lib/session-fetch', () => ({
   sessionFetch: (...args: unknown[]) => mocks.sessionFetch(...args),
@@ -145,6 +146,24 @@ describe('3BLD CodeTrainer, BldTimerPage & AlgProgressPage fixes', () => {
       window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', code: 'Space', bubbles: true, cancelable: true }));
     });
     expect(display()).toBeNull();
+  });
+
+  it('AlgProgressPage can cancel a destructive reset and reports a failed confirmation', async () => {
+    mocks.resetSrsDaily.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => root.render(createElement(AlgProgressPage)));
+    const click = async (selector: string) => {
+      const button = document.querySelector<HTMLButtonElement>(selector);
+      expect(button).not.toBeNull();
+      await act(async () => button!.click());
+    };
+    await click('.alg-prog-reset-all');
+    await click('[data-confirm-cancel]');
+    expect(mocks.resetSrsDaily).not.toHaveBeenCalled();
+    await click('.alg-prog-reset-all');
+    await click('.timer-confirm-btn--danger');
+    expect(mocks.resetSrsDaily).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.timer-confirm-message')?.textContent).toMatch(/重置未完成|Reset did not finish/);
+    await click('[data-confirm-accept]');
   });
 
   it('AlgProgressPage keeps Heatmap scrollLeft stable across same-day re-renders', async () => {

@@ -1,4 +1,5 @@
 'use client';
+import { useOwnerKey } from '@/lib/auth-store';
 import dynamic from 'next/dynamic';
 import PageHeading from '@/components/PageHeading';
 import '@cuberoot/timer-ui/compact-select.css';
@@ -58,6 +59,7 @@ export default function LsllHubPage() {
 
   // 「继续第 67 轮」—— 已收录那批分 494 轮,轮次只活在 `?scope=` 里,不接进度就等于每天
   // 从第 1 轮重来(issue #52)。先画 localStorage 那份(同步,首屏就有),登录了再拉云端覆盖。
+  const owner = useOwnerKey();
   const [resume, setResume] = useState<{ round: number; scope: string } | null>(null);
   useEffect(() => {
     let alive = true;
@@ -74,7 +76,7 @@ export default function LsllHubPage() {
     setResume(pick(readLocalSweep('3x3', 'lsll')));
     void readSweep('3x3', 'lsll').then(sw => { if (alive) setResume(pick(sw)); });
     return () => { alive = false; };
-  }, []);
+  }, [owner]);
 
   const groups = useMemo(() => {
     const m = new Map<CategoryKind, typeof LISTED_CATEGORIES>();

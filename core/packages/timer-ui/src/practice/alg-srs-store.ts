@@ -513,25 +513,29 @@ function dropPendingSrs(puzzle: string, setSlug: string): void {
  * 先云后本地:云端没写成功就整个失败,免得本地清了、下次进页又被合并回来。
  */
 export async function resetSetSrs(puzzle: string, setSlug: string): Promise<void> {
-  dropPendingSrs(puzzle, setSlug);
+  const session = getSessionToken();
   // 用户显式点了重置 → 清除退避,立即尝试同步云端。
   clearCloudBackoff();
   const local = loadLocalRecs(puzzle, setSlug);
-  let keys = Object.keys(local);
-
-  if (cloudEnabled()) {
+  if (session) {
     const data = await cloudGet<{ recs: SrsRecs }>(`/v1/alg/srs/${puzzle}/${setSlug}`);
-    if (data?.recs) keys = [...new Set([...keys, ...Object.keys(data.recs)])];
-    const t = Date.now();
-    const blanks = keys.map(k => ({ k, ...blankRec(), t }));
+    if (!data?.recs || session !== getSessionToken()) throw new Error('srs reset: cloud read failed');
+    const keys = [...new Set([...Object.keys(local), ...Object.keys(data.recs)])];
+    const now = Date.now();
+    // Force an explicit reset and keep its timestamp at least as new as the
+    // other device's copy, so the next ordinary merge cannot restore that copy.
+    const blanks = keys.map(k => ({
+      k, ...blankRec(), force: true, t: Math.max(now, local[k]?.t ?? 0, data.recs[k]?.t ?? 0),
+    }));
     for (let i = 0; i < blanks.length; i += MAX_ITEMS_PER_PUT) {
       const ok = await cloudPut(`/v1/alg/srs/${puzzle}/${setSlug}`, {
         items: blanks.slice(i, i + MAX_ITEMS_PER_PUT),
       });
-      if (!ok) throw new Error('srs reset: cloud write failed');
+      if (!ok || session !== getSessionToken()) throw new Error('srs reset: cloud write failed');
     }
   }
 
+  dropPendingSrs(puzzle, setSlug);
   if (typeof window !== 'undefined') practiceStorage.removeItem(recsKey(puzzle, setSlug));
   const st = useAlgSrs.getState();
   if (st.puzzle === puzzle && st.set === setSlug && !st.sets) useAlgSrs.setState({ recs: {} });
@@ -593,26 +597,20 @@ export function pruneFoldedSrs(
  * 清空复习日历 / 连续天数(每日日志)。只有「重置全部」才动它 —— 单套重置不碰,
  * 那是跨 set 的活动流水。云端合并语义是同日取较大值,归零写不掉,只能真删。
  *
- * 返回云端那一份是否也清掉了。删不掉不阻断本地清空(与本模块「云端是可选的」一致),
- * 但要如实告诉调用方 —— 下次同步日历会从云端合并回来。不置 cloudDown:
- * DELETE 端点没上线不代表读写也挂了。
+ * 登录时先删云端，失败保留本地以供重试。
  */
-export async function resetSrsDaily(): Promise<{ cloudCleared: boolean }> {
-  let cloudCleared = true;
-  clearCloudBackoff();   // 同 resetSetSrs:显式操作不受早先瞬时失败的退避影响
-  if (cloudEnabled()) {
-    try {
-      await handleApi(await sessionFetch(apiUrl('/v1/alg/srs/daily'), {
-        method: 'DELETE', headers: authHeaders(),
-      }));
-    } catch (e) {
-      console.warn('[alg-srs] daily delete failed, cleared locally only', e);
-      cloudCleared = false;
-    }
+export async function resetSrsDaily(): Promise<void> {
+  const session = getSessionToken();
+  clearCloudBackoff();
+  if (session) {
+    await handleApi(await sessionFetch(apiUrl('/v1/alg/srs/daily'), {
+      method: 'DELETE', headers: authHeaders(),
+    }));
+    if (session !== getSessionToken()) throw new Error('srs daily reset: session changed');
   }
+  dailyDirty = false;
   if (typeof window !== 'undefined') practiceStorage.removeItem(DAILY_KEY);
   useAlgSrs.setState({ daily: {}, sessionCount: 0 });
-  return { cloudCleared };
 }
 
 export interface SrsDashboardData {
@@ -633,16 +631,20 @@ export async function loadSrsDashboard(now: number, options?: { readOnly?: boole
     ensureOnlineRecovery();
     clearCloudBackoff();
   }
+  const session = getSessionToken();
+  const stale = { overview: {}, recs: {}, daily: {}, fromCloud: false };
   const local = scanLocalSrsOverview(now);
   const localDaily = loadDaily();
   if (!cloudEnabled()) {
     return { overview: local.overview, recs: local.recs, daily: localDaily, fromCloud: false };
   }
   if (!options?.readOnly) await flushSrs();
+  if (session !== getSessionToken()) return stale;
   const data = await cloudGet<{
     sets: Array<{ puzzle: string; set: string; recs: SrsRecs }>;
     daily: Array<[string, number, number]>;
   }>('/v1/alg/srs');
+  if (session !== getSessionToken()) return stale;
   if (!data) return { overview: local.overview, recs: local.recs, daily: localDaily, fromCloud: false };
 
   const recs: Record<string, SrsRecs> = { ...local.recs };

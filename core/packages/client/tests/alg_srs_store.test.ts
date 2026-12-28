@@ -59,10 +59,12 @@ vi.mock('@cuberoot/timer-ui/practice/alg-preferred-algs', () => ({
 import {
   flushSrs,
   resetAlgSrsProfile,
+  resetSetSrs,
+  resetSrsDaily,
   useAlgSrs,
 } from '@cuberoot/timer-ui/practice/alg-srs-store';
 import { flushSweep, resetAlgSweepProfile, useAlgSweep } from '@cuberoot/timer-ui/practice/alg-sweep-store';
-import { useTrainerMarks, markStatus } from '@cuberoot/timer-ui/practice/trainer-marks';
+import { useTrainerMarks, markStatus, resetSetMarks } from '@cuberoot/timer-ui/practice/trainer-marks';
 import { useTrainerStore } from '@cuberoot/timer-ui/practice/trainer-store';
 import { caseKey } from '@cuberoot/shared/practice/trainer-case-key';
 import MemoryTrainer from '@cuberoot/timer-ui/practice/MemoryTrainer';
@@ -126,6 +128,35 @@ describe('alg-srs-store cloud sync recovery & undo', () => {
     const writes = mocks.fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT');
     expect(writes.map(([url]) => url.split('/').pop())).toEqual(['pll', 'oll', 'pll']);
     for (const [, init] of writes) expect(JSON.parse(init.body).sweeps).toEqual({ '': 1 });
+  });
+
+  it('does not claim a successful reset when a second device cannot read the cloud', async () => {
+    mocks.fetchMock.mockRejectedValue(new Error('offline'));
+    await expect(resetSetSrs('3x3', 'pll')).rejects.toThrow('cloud read failed');
+    await expect(resetSetMarks('3x3', 'pll')).rejects.toThrow('cloud read failed');
+    expect(localStorage.length).toBe(0);
+    localStorage.setItem('srs:daily', '{"2025-01-01":[1,0]}');
+    await expect(resetSrsDaily()).rejects.toThrow('offline');
+    expect(localStorage.getItem('srs:daily')).toContain('2025-01-01');
+  });
+
+  it('forces cloud-only cards back to zero without an older clock reviving them', async () => {
+    const ahead = Date.now() + 60000;
+    mocks.fetchMock.mockResolvedValueOnce(okJson({ recs: { Y: { t: ahead, n: 2 } } }))
+      .mockResolvedValueOnce(okJson({ ok: true }));
+    await resetSetSrs('3x3', 'pll');
+    const [, init] = mocks.fetchMock.mock.calls[1];
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body).items).toEqual([expect.objectContaining({ k: 'Y', n: 0, force: true, t: ahead })]);
+  });
+
+  it('stops between reset requests when the account changes', async () => {
+    mocks.fetchMock.mockImplementationOnce(async () => {
+      mocks.token = 'owner-b';
+      return okJson({ recs: { Y: { t: 1, n: 1 } } });
+    });
+    await expect(resetSetSrs('3x3', 'pll')).rejects.toThrow();
+    expect(mocks.fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('sends force: true on restore() for both brand-new and previously reviewed cards and decrements daily counts', async () => {
