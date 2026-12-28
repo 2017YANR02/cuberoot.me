@@ -72,7 +72,8 @@ import {
 } from '@/lib/scramble-variants';
 import { MethodStagePicker } from '@cuberoot/timer-ui/puzzle-picker';
 import { VariantSelect } from '@/components/VariantSelect';
-import SolveTabs, { type SolvePuzzle } from '../_components/SolveTabs';
+import { PUZZLE_BY_EVENT } from '@/lib/solver-routes';
+import SolveTabs from '../_components/SolveTabs';
 import {
   SubsetColorPicker, useUrlSubsetSelection, fillColorsForSubset,
   COLOR_HEX, type ColorLetter,
@@ -1212,40 +1213,7 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
     : null;
 
   // 统一「求解」中心:项目行高亮按当前 event 推(3x3 族都算 3×3)。
-  const distPuzzle: SolvePuzzle | null =
-    DIFFICULTY_EVENTS.has(event) ? '3x3'
-      : event === '222' ? '2x2x2'
-        : event === 'pyram' ? 'pyraminx'
-          : event === 'skewb' ? 'skewb'
-            : event === 'sq1' ? 'sq1'
-              : event === 'ivy' ? 'ivy'
-                : event === '133' ? '133'
-                  : event === '223' ? '223'
-                    : event === '233' ? '233'
-                    : event === '334' ? '334'
-                    : event === '335' ? '335'
-                    : event === '336' ? '336'
-                    : event === '337' ? '337'
-                    : event === '8p' ? '8p'
-                      : event === '15p' ? '15p'
-                        : event === 'sfl' ? 'sfl'
-                        : event === 'ufo' ? 'ufo'
-                          : event === 'cm2' ? 'cm2'
-                          : event === 'cm3' ? 'cm3'
-                          : event === 'heli' ? 'heli'
-                          : event === 'helicv' ? 'helicv'
-                          : event === 'ctico' ? 'ctico'
-                            : event === 'dmd' ? 'dmd'
-                              : event === 'gear' ? 'gear'
-                                : event === 'mpyrso' ? 'mpyrso'
-                                  : event === 'dino' ? 'dino'
-                                  : event === 'crz3a' ? 'crz3a'
-                                  : event === 'sq2' ? 'sq2'
-                                  : event === 'ssq1' ? 'ssq1'
-                                  : event === 'bsq' ? 'bsq'
-                                  : event === 'bic' ? 'bic'
-                                  : event === 'sia123' ? 'sia123'
-                                  : null;
+  const distPuzzle = DIFFICULTY_EVENTS.has(event) ? '3x3' : PUZZLE_BY_EVENT[event];
 
   // 2×2 / 金字塔 / 斜转:数据源下拉。与「难度/打乱长度」tab 同一行。
   // 页面唯一的数据源选择器:整解 3 档 + (仅 2×2)局部目标 6 档,optgroup 分组。每一档只渲染归属
