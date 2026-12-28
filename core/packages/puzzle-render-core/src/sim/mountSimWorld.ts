@@ -148,7 +148,7 @@ export function mountSimWorld<W extends World = World>(opts: SimMountOpts<W>): S
 
   try {
     const world = opts.createWorld?.() ?? new World() as W;
-    cleanups.push(() => (world.cube as { dispose?: () => void }).dispose?.());
+    cleanups.push(() => world.disposePuzzles());
     if (interactive) cleanups.push(() => world.controller?.stop());
     // Controller injection is opt-in: World's core is headless and the pointer
     // Controller is what makes an embed interactive. Omitting it is a supported
@@ -176,8 +176,7 @@ export function mountSimWorld<W extends World = World>(opts: SimMountOpts<W>): S
     const context = canvas.getContext('webgl2', attributes);
     if (!context || context.isContextLost()) throw new Error('WebGL2 unavailable');
     const renderer = new THREE.WebGLRenderer({ ...attributes, canvas, context });
-    cleanups.push(() => renderer.forceContextLoss?.());
-    cleanups.push(() => renderer.dispose());
+    cleanups.unshift(() => renderer.forceContextLoss?.(), () => renderer.dispose());
     renderer.autoClear = false;
     renderer.setClearColor(0xffffff, 0);
     renderer.setPixelRatio(resolveRenderPixelRatio(window.devicePixelRatio, pixelRatioCap));

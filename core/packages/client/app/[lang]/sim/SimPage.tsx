@@ -643,7 +643,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         }
         practiceCube.twister.setAnimationPaused(false);
         lesson.controller.stop();
-        lesson.disposeNxnCubes();
+        lesson.disposePuzzles();
       },
     };
   }, []);
@@ -992,12 +992,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     const drawScene = (renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera) =>
       world.renderScene(renderer, camera, renderSettingsRef.current.roomTheme === 'off');
     cleanups.push(
-      () => world.disposeNxnCubes(),
-      () => world.disposeSquareFamilyCubes(),
-      () => world.disposeGhostCube(),
-      () => world.disposeDuoCube(),
-      () => world.disposeMagicCubes(),
-      () => world.disposeSphereCube(),
+      () => world.disposePuzzles(),
       () => world.hands?.dispose(),
       () => world.controller?.stop(),
       () => {

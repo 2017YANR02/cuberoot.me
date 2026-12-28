@@ -195,23 +195,22 @@ export default class FaceHints extends THREE.Group {
    *  unit = glyph height — Dino's 3-letter corner labels pass a smaller value so 8
    *  of them don't crowd the cube. */
   constructor(
-    unit: number = SIZE,
-    hints: OrientationHint[] = FACE_HINTS,
-    distanceMul = 2.6,
-    sizeMul = 1.2,
+    private readonly unit: number = SIZE,
+    private readonly hints: OrientationHint[] = FACE_HINTS,
+    private readonly distanceMul = 2.6,
+    private readonly sizeMul = 1.2,
     private readonly facePlaneDistance = 0,
   ) {
     super();
-    const distance = unit * distanceMul;
-    const size = unit * sizeMul;
+    this.visible = false;
+  }
 
-    // headless 守卫(PLAN-sr-retirement Phase 1):World ctor 硬建 ~10 组 FaceHints,
-    // 字母纹理靠 DOM canvas 烤 —— 无 document(Node)时跳过建 sprite。方位字母是纯
-    // 视觉指示,headless 场景没有指针拖动也就永不 show();空 letterMats 下
-    // show/hide/tick 均安全 no-op。
-    if (typeof document === 'undefined') { this.visible = false; return; }
-
-    for (const hint of hints) {
+  /** Only the visible set needs canvas textures. Headless scenes never draw labels. */
+  private ensureLetters(): void {
+    if (this.letters.length || typeof document === 'undefined') return;
+    const distance = this.unit * this.distanceMul;
+    const size = this.unit * this.sizeMul;
+    for (const hint of this.hints) {
       const { tex, aspect } = makeLetterTexture(hint.letter);
       const letterMat = new THREE.SpriteMaterial({
         map: tex,
@@ -219,10 +218,11 @@ export default class FaceHints extends THREE.Group {
         opacity: 0,
         // depthTest=true:字母位于 cube 外侧 (distance > cube half-extent),
         //   背面方位的字母被 cube 几何体挡住 → 符合"看不见那个面 = 看不见标签"。
-        depthTest: true,
+        depthTest: !this.cameraOverlay,
         depthWrite: false,
       });
       const sprite = new THREE.Sprite(letterMat);
+      if (this.cameraOverlay) sprite.renderOrder = 1000;
       sprite.position.copy(hint.dir).normalize().multiplyScalar(distance);
       // multi-glyph labels (Dino "UFR") widen the texture → widen the sprite by
       // its aspect so the text keeps its proportions.
@@ -231,6 +231,16 @@ export default class FaceHints extends THREE.Group {
       this.letters.push({ sprite, outward: hint.dir.clone().normalize() });
       this.add(sprite);
     }
+  }
+
+  dispose(): void {
+    for (const material of this.letterMats) {
+      material.map?.dispose();
+      material.dispose();
+    }
+    this.clear();
+    this.letterMats.length = this.letters.length = 0;
+    this._alpha = this._target = 0;
     this.visible = false;
   }
 
@@ -239,7 +249,7 @@ export default class FaceHints extends THREE.Group {
     // no-op
   }
 
-  show(): void { this._target = 1; this.visible = true; }
+  show(): void { this.ensureLetters(); this._target = 1; this.visible = true; }
   hide(): void { this._target = 0; }
 
   /** /sim 和 /predict 的方位字母是 HUD:可见面整枚显示,背面整枚隐藏。
@@ -278,7 +288,7 @@ export default class FaceHints extends THREE.Group {
   tick(dt: number, camera?: THREE.Camera): boolean {
     const facingChanged = camera ? this.prepareForCamera(camera) : false;
     if (this._alpha === this._target) {
-      if (this._alpha === 0 && this.visible) this.visible = false;
+      if (this._alpha === 0 && this.visible) this.dispose();
       return facingChanged;
     }
     const step = dt / FADE_MS;
@@ -286,7 +296,7 @@ export default class FaceHints extends THREE.Group {
       ? Math.min(this._target, this._alpha + step)
       : Math.max(this._target, this._alpha - step);
     for (const m of this.letterMats) m.opacity = this._alpha * LETTER_OPACITY_FULL;
-    if (this._alpha === 0) this.visible = false;
+    if (this._alpha === 0) this.dispose();
     return true;
   }
 }
