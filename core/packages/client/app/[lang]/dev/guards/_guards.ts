@@ -273,8 +273,14 @@ export const CI_GUARDS_UI: CiGuard[] = [
   {
     id: 'touch-target',
     test: 'touch-target-guard.test.ts',
-    zh: { title: '紧凑控件触控热区', desc: '返回、项目选择、清空、外观/语言切换、设置触发、展开切换、提示按钮、布尔开关和标题问号等紧凑控件挂共享 touch-target 类，网站与五端已安装 App 同时引入。触屏设备上点击区域扩到至少 44×44，外观和布局不变（Apple 人机界面指南「布局」）。' },
-    en: { title: 'Touch targets on compact controls', desc: 'Compact controls such as Back, puzzle pickers, clear buttons, appearance/language toggles, settings triggers, disclosure buttons, info tooltips, Boolean switches and title help icons use the shared touch-target class across Web and installed apps. On touch screens the tap area grows to at least 44×44 without changing appearance or layout (Apple HIG Layout).' },
+    zh: { title: '紧凑控件触控热区', desc: '触屏上的紧凑控件通过共享 touch-target 类扩到至少 44×44。消息箱、词典、论坛和课程中相邻的操作按钮直接预留足够的宽高，避免热区重叠。' },
+    en: { title: 'Touch targets on compact controls', desc: 'Compact controls use the shared touch-target class to reach at least 44×44 on touch screens. Adjacent actions in the inbox, dictionary, forum and courses reserve their own space to avoid overlapping targets.' },
+  },
+  {
+    id: 'keyboard-focus',
+    test: 'keyboard-focus-guard.test.ts',
+    zh: { title: '键盘焦点提示', desc: '会员、学习中心和学习空间通过文字或图标变色提示键盘焦点。检查焦点样式中额外绘制的外框和阴影。' },
+    en: { title: 'Keyboard focus cues', desc: 'Membership and learning pages indicate keyboard focus with text or icon color. Checks focus styles for additional outlines and shadows.' },
   },
   {
     id: 'safe-area-layout',

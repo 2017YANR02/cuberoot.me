@@ -550,7 +550,9 @@
 .study-level-dialog :is(.btn-primary,.btn-secondary) { min-height: 44px; font-size: .875rem; padding-inline: 13px; white-space: normal; }
 .study-level-dialog .btn-secondary { flex-grow: 1; font-weight: 500; }
 .study-level-dialog .btn-secondary[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); font-weight: 650; }
-.study-level-dialog :is(.btn-primary, .btn-secondary, .clear-btn):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.study-level-dialog :is(.btn-secondary, .clear-btn):focus-visible { outline: none; color: var(--accent); }
+.study-level-dialog .btn-secondary[aria-pressed=true]:focus-visible { color: var(--foreground); }
+.study-level-dialog .btn-primary:focus-visible { outline: none; color: color-mix(in srgb, var(--primary-foreground) 74%, var(--accent)); }
 .study-level-stages { padding-top: 18px; border-top: 1px solid var(--border-default); }
 .study-level-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin-top: 14px; }
 .study-level-grid[data-compact] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem),1fr)); }

@@ -386,12 +386,12 @@
 .platform-application-edit .platform-application-form :is(.platform-application-missing, .platform-application-submit):focus-visible,
 .platform-application-flow.platform-application-status-page .platform-button:focus-visible,
 .platform-application-edit .platform-application-check-item:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
+  outline: none;
+  color: var(--accent);
 }
 .platform-application-edit .platform-application-form .platform-button-primary:focus-visible,
 .platform-application-flow.platform-application-status-page .platform-button-primary:focus-visible {
-  color: var(--platform-home-emphasis-foreground, var(--accent-foreground));
+  color: color-mix(in srgb, var(--platform-home-emphasis-foreground, var(--accent-foreground)) 76%, var(--platform-home-emphasis, var(--accent)));
 }
 .platform-application-review.platform-domain-form .platform-application-note + .platform-application-note { margin-top: 18px; }
 .platform-application-review .platform-application-note .compact-select-trigger { max-inline-size: 100%; min-height: 44px; }
@@ -422,8 +422,8 @@
 .platform-application-save-state[data-failed] { color: var(--destructive); }
 .platform-application-form .platform-application-field { scroll-margin-block: 28px; }
 .platform-application-form .platform-field-control:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 48%, transparent);
-  outline-offset: 2px;
+  outline: none;
+  color: var(--accent);
 }
 .platform-application-edit .platform-application-preview {
   padding: 0 0 0 clamp(20px, 2.8vw, 36px);
