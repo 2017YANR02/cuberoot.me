@@ -216,9 +216,9 @@ export function InputGrid({
     const absIdx = state.seedOn + p;
     const v = raw.trim();
     if (v === '' || v === '-') state.setTargetAvg(absIdx, 0);
-    else state.setTargetAvg(absIdx, textToTime(v));
+    else state.setTargetAvg(absIdx, isMbf ? textToMbfScore(v) : textToTime(v));
     state.saveToUrl();
-  }, [state, readOnly]);
+  }, [state, isMbf, readOnly]);
 
   // NOTE: 键盘导航 — time-cell zigzag + autoAdvance；tavg-cell 写到 targetAvg、不跳格
   // inputMode="none" 不会触发原生输入，所以数字/小数点/退格/DNF 全要手动处理
@@ -261,7 +261,7 @@ export function InputGrid({
       }
       if (isTavg) {
         // tavg 自动跳格 — 与 #1~#5 同样的触发规则
-        if (shouldAutoAdvance(input.value, state.event)) {
+        if (!isMbf && shouldAutoAdvance(input.value, state.event)) {
           commitTavg(p, input.value);
           const nxt = nextCell(p, -1);
           if (nxt) navigateToCell(nxt[0], nxt[1]);
@@ -347,7 +347,7 @@ export function InputGrid({
     }
 
     // Arrow/Escape/Ctrl+Z 由 Numpad 的全局 keydown 处理
-  }, [state, handleBlur, commitTavg, readOnly]);
+  }, [state, handleBlur, commitTavg, isMbf, readOnly]);
 
   // NOTE: 粘贴也只保留数字 / . / :，过滤掉其余字符
   const handlePaste = useCallback((e: React.ClipboardEvent) => {
@@ -468,7 +468,7 @@ export function InputGrid({
                 })}
                 defaultValue={(() => {
                   const ta = state.getTargetAvg(state.seedOn + p);
-                  return ta > 0 ? formatTime(ta, false, isMove, true) : '';
+                  return ta > 0 ? formatTime(ta, false, isMove, !isMbf) : '';
                 })()}
                 key={`tavg_${absIdx}_${state.getTargetAvg(absIdx)}_${enabled}`}
                 style={!enabled ? { opacity: 0.3 } : undefined}

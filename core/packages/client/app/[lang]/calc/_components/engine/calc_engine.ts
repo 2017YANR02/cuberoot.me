@@ -5,46 +5,21 @@
 
 export const DNF_VALUE = 1000000000;
 export const UNFINISHED_VALUE = 2000000000;
-// NOTE: 各模式合法值范围（centiseconds）— 全局 fallback
-export const MIN_TIME_VALUE = 30;       // 0.30s
-export const MAX_TIME_VALUE = 59999;    // 9:59.99
-
-// NOTE: 按项目上下限 [min, max]（centiseconds）
-// FMC: 步数×100，MBF/MBO: 得分×100
-const EVENT_LIMITS: Record<string, [number, number]> = {
-  '333': [250, 1999],     // 2.50 ~ 19.99
-  '222': [30, 999],       // 0.30 ~ 9.99
-  '444': [1300, 5999],    // 13.00 ~ 59.99
-  '555': [2600, 11999],   // 26.00 ~ 1:59.99
-  '666': [5000, 23999],   // 50.00 ~ 3:59.99
-  '777': [8000, 29999],   // 1:20.00 ~ 4:59.99
-  '333bf': [900, 29999],  // 9.00 ~ 4:59.99
-  '333fm': [1000, 4900],  // 10步 ~ 49步
-  '333oh': [500, 2999],   // 5.00 ~ 29.99
-  'minx': [1800, 11999],  // 18.00 ~ 1:59.99
-  'pyram': [60, 999],     // 0.60 ~ 9.99
-  'clock': [100, 1999],   // 1.00 ~ 19.99
-  'skewb': [60, 999],     // 0.60 ~ 9.99
-  'sq1': [250, 2999],     // 2.50 ~ 29.99
-  '444bf': [5000, 59999], // 50.00 ~ 9:59.99
-  '555bf': [10000, 59999],// 1:40.00 ~ 9:59.99
-  '333mbf': [100, 7000],  // 1分 ~ 70分
-  '333ft': [1200, 11999], // 12.00 ~ 1:59.99
-  'magic': [50, 500],     // 0.50 ~ 5.00
-  'mmagic': [50, 500],    // 0.50 ~ 5.00
-  '333mbo': [100, 7000],  // 1分 ~ 70分
-};
+// Allow the full time format HH:MM:SS.cc, independent of typical event speed.
+export const MIN_TIME_VALUE = 1;
+export const MAX_TIME_VALUE = 35_999_999;
 
 // NOTE: 当前项目 ID — 由外部在项目切换时设置
 let currentEvent = '333';
 export function setCurrentEvent(id: string): void { currentEvent = id; }
 
-// NOTE: 统一值 clamp — 根据当前项目查表选择上下限
+// FMC and multi-blind are stored in hundredths of moves / points.
 // 0 = 未填，DNF = 特殊标记，均不 clamp
 export function clampValue(val: number, event = currentEvent): number {
   if (val === 0 || val >= DNF_VALUE) return val;
-  const lim = EVENT_LIMITS[event];
-  if (lim) return Math.max(lim[0], Math.min(val, lim[1]));
+  if (event === '333fm' || event === '333mbf' || event === '333mbo') {
+    return Math.max(100, Math.min(val, 9999));
+  }
   return Math.max(MIN_TIME_VALUE, Math.min(val, MAX_TIME_VALUE));
 }
 
@@ -164,7 +139,7 @@ export function textToTime(s: string): number {
   return clampValue(time);
 }
 
-// NOTE: 多盲得分解析 — 纯整数输入（如 "56" → 5600）
+// NOTE: 多盲得分解析，兼容已有目标分的小数格式
 // 独立函数避免污染通用 textToTime 逻辑
 export function textToMbfScore(s: string): number {
   const dnf = 'dnf';
@@ -173,9 +148,11 @@ export function textToMbfScore(s: string): number {
       return DNF_VALUE;
     }
   }
-  const score = parseInt(s.replace(/\D/g, ''), 10);
+  const value = s.trim().replace(',', '.');
+  if (!/^\d+(?:\.\d{0,2})?$/.test(value)) return 0;
+  const score = Number(value);
   if (Number.isNaN(score) || score <= 0) return 0;
-  return clampValue(score * 100);
+  return clampValue(Math.round(score * 100));
 }
 
 // 从字符串中提取数字，digitsToInclude 限制截取位数（-1 表示不限）

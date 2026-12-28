@@ -299,8 +299,8 @@ export function render(opts?: RenderOptions): void {
 function drawGrid(): void {
   if (!gGrid) return;
   const state = useCalcStore.getState();
-  const isMove = state.event === '333fm';
-  // TODO: MBF 赛事的 Y 轴标签和格式化待实现（需要 isMbfForEvent）
+  const isMbf = isMbfForEvent(state.event);
+  const numericAxis = state.event === '333fm' || isMbf;
 
   // NOTE: 水平网格线 + Y 轴标签
   for (let i = 0; i <= GRID_LINE_COUNT; i++) {
@@ -316,7 +316,7 @@ function drawGrid(): void {
     gGrid.appendChild(line);
 
     // Y 轴标签
-    const labelText = formatTime(val, true, isMove);
+    const labelText = formatTime(val, true, numericAxis);
     const label = createSvgElement('text', {
       x: BAR_START - 8, y: y + 3,
       'text-anchor': 'end', fill: PAL.axis,
@@ -345,7 +345,7 @@ function drawGrid(): void {
       'text-anchor': 'end', fill: PAL.target,
       'font-size': 10, 'font-weight': '600',
     });
-    tLabel.textContent = formatTime(tavg, false, false, true);
+    tLabel.textContent = formatTime(tavg, false, numericAxis, !isMbf);
     gGrid.appendChild(tLabel);
   }
 
