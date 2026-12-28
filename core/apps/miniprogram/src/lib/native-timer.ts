@@ -22,7 +22,7 @@ import { timerScrambleAllowsEmptySlot } from '@cuberoot/shared/timer/scramble-ca
 import { timerScrambleStatus } from '@cuberoot/shared/timer/scramble-status';
 import { timerSupportsRealWcaScrambles, timerSupportsSmartCubeAutoTiming, timerWcaScrambleEventId } from '@cuberoot/shared/timer/event-catalog';
 import { localizeCompName } from '@cuberoot/shared/comp-localize';
-import { normalizeTimerTimingSettings, normalizeTimerScrambleClickAction, normalizeTimerScramblePreviewSettings, timerSupportsStageSplits } from '@cuberoot/shared/timer/settings-contract';
+import { normalizeTimerTimingSettings, normalizeTimerScrambleClickAction, normalizeTimerScramblePreviewSettings, timerInputMode, timerSupportsStageSplits } from '@cuberoot/shared/timer/settings-contract';
 import { normalizeTimerDisplaySettings } from '@cuberoot/shared/timer/display-settings';
 import { normalizeTimerTypography } from '@cuberoot/shared/timer/typography';
 import { timerCanSwitchScramble, timerCanHandleAttemptPress } from '@cuberoot/shared/timer/input-contract';
@@ -87,6 +87,7 @@ export class NativeTimer {
   externalState: ExternalTimerState = 'DISCONNECT';
   externalLastTime = 0;
   private externalRunning = false;
+  private ignoredExternalRun = false;
   private autoReadyBlocked = false;
   private readonly cubeFixup = createNativeSmartCubeFixup();
   private readonly sound?: ReturnType<typeof createNativeTimerSound>;
@@ -451,7 +452,7 @@ export class NativeTimer {
     } catch { this.storageReadable = false; this.error = tr({ en: 'Unable to read local results. Existing data will not be overwritten.', zh: '读取本机成绩失败，原有数据不会被覆盖。' }); }
   }
   get event(): NativeTimerEvent { return isNativeTimerEvent(this.settings.event) ? this.settings.event : '333'; }
-  get timingEnabled() { return this.settings.timingEnabled && timerManualEntryKind(this.event) === 'time'; }
+  get timingEnabled() { return timerInputMode(this.settings) === 'timed' && timerManualEntryKind(this.event) === 'time'; }
   get settings(): TimerStoreSettings { return this.store.settings; }
   get attemptSplitOptions() {
     return { multiStage: this.settings.multiStage && timerSupportsStageSplits(this.event),
@@ -846,16 +847,25 @@ export class NativeTimer {
       } else {
         this.externalKind = 'unknown';
         this.externalState = 'DISCONNECT';
+        this.ignoredExternalRun = false;
         this.cancelExternalAttempt();
       }
       if (event.error) this.error = event.error;
     } else if (event.type === 'timer') {
       const value = event.event;
       this.externalState = value.state;
+      if (value.state === 'STOPPED' || value.state === 'DISCONNECT' || value.state === 'IDLE' || value.state === 'GAN_RESET') {
+        this.ignoredExternalRun = false;
+      }
       if (value.state === 'STOPPED' && typeof value.solveTime === 'number' && Number.isFinite(value.solveTime)) this.externalLastTime = value.solveTime;
-      if (!this.visible || this.loading || !this.canUseCurrentScramble || !this.timingEnabled) { this.onChange?.(); return; }
-      if (value.state === 'RUNNING' && this.externalConnected && !this.externalRunning && this.state.phase !== 'running') {
-        this.externalRunning = this.dispatch({ type: 'start-now', nowMs: this.now(), elapsedMs: value.solveTime });
+      if (value.state === 'RUNNING' && !this.externalRunning) {
+        // Repeated Stackmat samples from a blocked start are not a new attempt.
+        if (!this.visible || this.loading || !this.canUseCurrentScramble || !this.timingEnabled
+          || this.autoReadyBlocked || !this.externalConnected || this.state.phase === 'running') {
+          this.ignoredExternalRun = true;
+        } else if (!this.ignoredExternalRun) {
+          this.externalRunning = this.dispatch({ type: 'start-now', nowMs: this.now(), elapsedMs: value.solveTime });
+        }
       } else if (value.state === 'STOPPED' && this.externalRunning && typeof value.solveTime === 'number' && Number.isFinite(value.solveTime) && value.solveTime >= 0) {
         this.externalRunning = false;
         this.dispatch({ type: 'stop-external', timeMs: value.solveTime, inspectionMs: value.inspectTime });

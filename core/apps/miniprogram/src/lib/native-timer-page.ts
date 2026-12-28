@@ -1719,7 +1719,8 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       }
       const linkGeneration = p.generation;
       confirmNativeTimerLink(timer, () => !!p.active && p.generation === linkGeneration, () => refresh(p, true),
-        link => this.openTimerToolLink(link));
+        link => this.openTimerToolLink(link),
+        open => timer.setAutoReadyBlocked(open || Boolean(p.sheet || p.localBattle || p.netMode || p.layoutEditing || p.manualEditing)));
       if (p.ticker) clearInterval(p.ticker);
       p.ticker = setInterval(() => {
         const net = p.netBattle?.snapshot();

@@ -268,6 +268,21 @@ describe('native timer source sheet lifecycle', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it.each(['settings', 'manual', 'difficulty', 'history', 'project'])('blocks hardware while %s is open', sheet => {
+    const { page, timer } = fixture();
+    timer.setManualScrambles('R U');
+    timer.receiveExternal({ type: 'status', phase: 'connected', brand: 'gan-timer' });
+    page.openSheet(event({ sheet }));
+    timer.receiveExternal({ type: 'timer', event: { state: 'RUNNING' } });
+    expect(timer.state.phase).toBe('idle');
+    timer.receiveExternal({ type: 'timer', event: { state: 'STOPPED', solveTime: 8000 } });
+    expect(timer.records).toEqual([]);
+    page.closeSheet();
+    timer.receiveExternal({ type: 'timer', event: { state: 'RUNNING' } });
+    expect(timer.state.phase).toBe('running');
+    timer.dispose();
+  });
+
   it('keeps smart-cube training and ordinary scramble grips independent', () => {
     const { page, timer } = fixture();
     page.openSheet(event({ sheet: 'settings' }));

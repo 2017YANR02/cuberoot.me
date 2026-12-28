@@ -152,6 +152,31 @@ describe('native timer adapter', () => {
     timer.dispose();
   });
 
+  it.each(['gan-timer', 'stackmat-mic'] as const)('ignores whole blocked %s attempts and accepts a new zero-time solve', brand => {
+    const { timer } = fixture();
+    timer.receiveExternal({ type: 'status', phase: 'connected', brand });
+    const run = () => timer.receiveExternal({ type: 'timer', event: { state: 'RUNNING' } });
+    const stop = () => timer.receiveExternal({ type: 'timer', event: { state: 'STOPPED', solveTime: 0 } });
+    for (const blocked of ['sheet', 'disabled', 'manual']) {
+      timer.setAutoReadyBlocked(blocked === 'sheet');
+      timer.settings.timingEnabled = blocked !== 'disabled';
+      timer.settings.manualInput = blocked === 'manual';
+      run();
+      timer.setAutoReadyBlocked(false);
+      timer.settings.timingEnabled = true;
+      timer.settings.manualInput = false;
+      run();
+      expect(timer.state.phase).toBe('idle');
+      stop();
+      expect(timer.records).toEqual([]);
+    }
+    run();
+    expect(timer.state.phase).toBe('running');
+    stop();
+    expect(timer.records).toMatchObject([{ timeMs: 0 }]);
+    timer.dispose();
+  });
+
   it('ignores stale external results and saves exactly once for each observed run', () => {
     const { timer, at } = fixture();
     const stopped = { type: 'timer', event: { state: 'STOPPED', solveTime: 12345 } } as const;

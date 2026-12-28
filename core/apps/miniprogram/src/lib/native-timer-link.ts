@@ -66,6 +66,7 @@ export function confirmNativeTimerLink(
   isCurrent: () => boolean,
   refresh: () => void,
   openTool?: (link: NativeTimerLink) => void,
+  onModal?: (open: boolean) => void,
 ): void {
   const link = takeNativeTimerLink();
   if (!link) return;
@@ -76,10 +77,12 @@ export function confirmNativeTimerLink(
     return;
   }
   let settled = false;
+  onModal?.(true);
   miniProgramApi().showModal({
     title: tr({ zh: '使用分享的计时设置？', en: 'Use shared timer settings?' }),
     content: [link.event, link.scramble?.slice(0, 300), link.scramble
       ? tr({ zh: '确认后替换当前手动打乱队列。', en: 'Confirming replaces the current manual scramble queue.' }) : ''].filter(Boolean).join('\n'),
+    complete: () => { if (isCurrent()) onModal?.(false); },
     success(result) {
       if (settled) return;
       settled = true;
