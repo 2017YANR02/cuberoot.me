@@ -2,6 +2,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import Kinch from '@/app/[lang]/wca/kinch/page';
 import SuccessRate from '@/app/[lang]/wca/success-rate/page';
 import AllEvents from '@/app/[lang]/wca/all-events-done/page';
 
@@ -19,6 +20,10 @@ vi.mock('@/components/wca-stats/WcaStatsTable', () => ({
   WcaStatsTable: ({ children }: { children: ReactNode }) => createElement('table', {}, children),
   WcaStatsTableSection: ({ children }: { children: ReactNode }) => children,
 }));
+vi.mock('@/components/PageHeading', () => ({ default: () => null }));
+vi.mock('@/components/WcaPersonPicker', () => ({ WcaPersonPicker: ({ value }: { value: { name: string } | null }) => value?.name }));
+vi.mock('@/components/WcaSelfLookupButton', () => ({ default: () => null }));
+vi.mock('@/components/WcaPersonIdentity', () => ({ WcaPersonIdentity: () => null }));
 vi.mock('@/components/PersonLink', () => ({ default: ({ name }: { name: string }) => name }));
 vi.mock('@/components/Flag', () => ({ Flag: () => null }));
 vi.mock('@/components/ContentSkeleton', () => ({ ContentSkeleton: () => null }));
@@ -43,4 +48,29 @@ it.each([SuccessRate, AllEvents])('renders cross-page ties from %s, independent 
   vi.stubGlobal('fetch', async () => Response.json({ total: 53, rows }));
   await act(async () => root.render(createElement(Page)));
   expect(Array.from(host.querySelectorAll('tbody .wse-rank-col'), cell => cell.textContent)).toEqual(['49', '49', '53']);
+});
+
+it.each([Kinch, AllEvents])('clears %s on query changes and ignores late responses after a 404', async Page => {
+  const person = { name: 'Previous', iso2: 'JP', wcaId: '2017TEST01', rank: 1 };
+  const payload = Page === Kinch ? { person, score: 72, rank: 1, events: [] } : { rows: [person], total: 1 };
+  let complete!: (response: Response) => void;
+  const pending = new Promise<Response>(resolve => { complete = resolve; });
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(payload))
+    .mockReturnValueOnce(pending)
+    .mockResolvedValueOnce(new Response(null, { status: 404 })));
+  const render = async (country: string, wcaId: string) => {
+    query.current = { country, wcaId };
+    await act(async () => root.render(createElement(Page)));
+  };
+  await render('JP', person.wcaId);
+  expect(host.textContent).toContain('Previous');
+  await render('IT', '2017TEST02');
+  expect(host.textContent).not.toContain('Previous');
+  expect(host.querySelector('.kinch-summary, tbody')).toBeNull();
+  await render('FR', '2017TEST03');
+  await act(async () => complete(Response.json(payload)));
+  expect(host.querySelector('.wse-state-error')).not.toBeNull();
+  expect(host.querySelector('.kinch-summary, tbody')).toBeNull();
+  expect(host.textContent).not.toContain('Previous');
 });

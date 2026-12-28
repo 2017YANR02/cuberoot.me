@@ -79,32 +79,34 @@ function KinchPageInner() {
   const page = Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1);
   const size = PAGE_SIZE_OPTIONS.includes(Number(query.size)) ? Number(query.size) : 100;
   const [pickedPerson, setPickedPerson] = useState<WcaPersonLite | null>(null);
-  const [data, setData] = useState<LeaderboardData | PersonData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (country) params.set('country', country);
+  if (wcaId) params.set('wcaId', wcaId);
+  const request = params.toString();
+  const [result, setResult] = useState<{ request: string; data?: LeaderboardData | PersonData; error?: string } | null>(null);
+  const current = result?.request === request ? result : null;
+  const loading = current === null;
+  const data = current?.data;
+  const error = current?.error;
 
   useEffect(() => {
     const controller = new AbortController();
-    const params = new URLSearchParams({ page: String(page), size: String(size) });
-    if (country) params.set('country', country);
-    if (wcaId) params.set('wcaId', wcaId);
-    setLoading(true);
-    setError(null);
-    fetch(apiUrl(`/v1/wca/kinch?${params.toString()}`), { signal: controller.signal })
+    setResult(null);
+    fetch(apiUrl(`/v1/wca/kinch?${request}`), { signal: controller.signal })
       .then(response => {
         if (response.ok) return response.json() as Promise<LeaderboardData | PersonData>;
         throw new Error(response.status === 404 ? 'not-found' : 'request-failed');
       })
-      .then(setData)
+      .then(data => { if (!controller.signal.aborted) setResult({ request, data }); })
       .catch(reason => {
-        if (reason instanceof DOMException && reason.name === 'AbortError') return;
-        setError(reason instanceof Error && reason.message === 'not-found'
+        if (controller.signal.aborted) return;
+        const error = reason instanceof Error && reason.message === 'not-found'
           ? tr({ zh: '这位选手还没有可计算的 WCA 成绩', en: 'This person has no WCA results to score yet' })
-          : tr({ zh: '加载失败,请稍后重试', en: 'Failed to load. Please try again.' }));
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+          : tr({ zh: '加载失败,请稍后重试', en: 'Failed to load. Please try again.' });
+        setResult({ request, error });
+      });
     return () => controller.abort();
-  }, [country, wcaId, page, size]);
+  }, [request]);
 
   const personData = wcaId && data && 'person' in data ? data : null;
   const leaderboard = !wcaId && data && 'rows' in data ? data : null;
