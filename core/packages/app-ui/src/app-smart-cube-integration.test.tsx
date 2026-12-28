@@ -119,6 +119,12 @@ const mediaListeners = new Set<() => void>();
 let root: Root;
 let container: HTMLDivElement;
 const saved = () => activeTimerSolves(memory.data as TimerStoreData, '333');
+// A previous completed attempt may advance the cached WCA pool to its second slot.
+const displayedScramble = () => vi.waitFor(() => {
+  const displayed = container.querySelector('.scramble-moves')?.textContent?.trim() ?? '';
+  expect(['R', 'F']).toContain(displayed);
+  return displayed;
+}, { timeout: 3_000 });
 const move = (token: string, at: number) => {
   now = at;
   const facelets = cubeMove(radio.facelets, token);
@@ -433,7 +439,8 @@ describe('installed App GAN lifecycle integration', () => {
   it('refreshes the completed cube attempt in live snapshots after a penalty edit', async () => {
     const live = vi.spyOn(liveModule, 'useTimerLiveShare');
     const snapshot = () => live.mock.lastCall![1].snapshot();
-    await act(async () => move('R', 1_000));
+    const scramble = await displayedScramble();
+    await act(async () => move(scramble, 1_000));
     await act(async () => move('U', 2_000));
     now = 3_000;
     await pressKey('Escape');
@@ -448,7 +455,8 @@ describe('installed App GAN lifecycle integration', () => {
   });
 
   it('finishes the smart cube recording exactly once on Escape', async () => {
-    await act(async () => move('R', 1_000));
+    const scramble = await displayedScramble();
+    await act(async () => move(scramble, 1_000));
     await act(async () => move('U', 2_000));
     expect(phase).toBe('running');
     now = 3_000;
@@ -463,11 +471,7 @@ describe('installed App GAN lifecycle integration', () => {
   it.each([false, true])('stops from the visible button and saves one DNF (disconnected: %s)', async (disconnected) => {
     const stopButton = () => [...container.querySelectorAll<HTMLButtonElement>('button')]
       .find(button => button.getAttribute('aria-label') === 'Stop (DNF)');
-    const scramble = await vi.waitFor(() => {
-      const displayed = container.querySelector('.scramble-moves')?.textContent?.trim() ?? '';
-      expect(['R', 'F']).toContain(displayed);
-      return displayed;
-    }, { timeout: 3_000 });
+    const scramble = await displayedScramble();
     expect(stopButton()).toBeUndefined();
     await act(async () => move(scramble, 1_000));
     await act(async () => move('U', 2_000));
@@ -2018,18 +2022,19 @@ it.each(['.pp-trigger', '.timer-scramble-source-trigger', '.shell-device-center-
 );
 
 it('pauses automatic starts while the shared device menu is open and resumes on dismissal', async () => {
+  const scramble = await displayedScramble();
   const trigger = container.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!;
   await act(async () => trigger.click());
   expect(trigger.getAttribute('aria-expanded')).toBe('true');
-  await act(async () => move('R', 1100));
+  await act(async () => move(scramble, 1100));
   await act(async () => move('U', 1200));
   expect(phase).toBe('idle');
   await expectExternalStartBlocked();
   await act(async () => move("U'", 1250));
-  await act(async () => move("R'", 1270));
+  await act(async () => move(scramble + "'", 1270));
   await act(async () => trigger.click());
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
-  await act(async () => move('R', 1300));
+  await act(async () => move(scramble, 1300));
   expect(phase).toBe('ready');
   await act(async () => move('U', 1400));
   expect(phase).toBe('running');
