@@ -172,11 +172,11 @@
 }
 .rw-proposer { font-size: 0.78rem; color: var(--muted-foreground); }
 .rw-mod-buttons { display: inline-flex; gap: 7px; margin-left: auto; }
-.rw-mod-buttons button {
+.rw-mod-buttons .rw-mod-action {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 4px 14px; min-height: 44px; font-size: 0.85rem;
 }
-.rw-mod-buttons button:disabled { opacity: 0.5; cursor: default; }
+.rw-mod-buttons .rw-mod-action:disabled { opacity: 0.5; cursor: default; }
 .rw-card-time {
   margin-left: auto;
   font-size: 0.78rem;

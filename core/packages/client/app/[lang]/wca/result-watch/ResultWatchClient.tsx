@@ -356,10 +356,10 @@ function ChangeCard({ change: c, isZh, t, admin, onModerated }: {
           </span>
           {admin && (
             <span className="rw-mod-buttons">
-              <button type="button" className="btn-primary" disabled={busy} onClick={() => moderate('approve')}>
+              <button type="button" className="rw-mod-action btn-primary" disabled={busy} onClick={() => moderate('approve')}>
                 <Check size={13} strokeWidth={2.2} />{t('批准', 'Approve')}
               </button>
-              <button type="button" className="btn-secondary" disabled={busy} onClick={() => moderate('reject')}>
+              <button type="button" className="rw-mod-action btn-secondary" disabled={busy} onClick={() => moderate('reject')}>
                 <X size={13} strokeWidth={2.2} />{t('驳回', 'Reject')}
               </button>
             </span>
