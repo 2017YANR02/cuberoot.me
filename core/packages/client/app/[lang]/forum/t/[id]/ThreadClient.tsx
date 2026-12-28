@@ -37,18 +37,23 @@ import { platformSharedPathname } from '@/lib/platform-navigation';
 
 export default function ThreadClient() {
   const pathname = usePathname();
-  const router = useRouter();
-  const lang = useLang();
-  const zh = lang === 'zh';
-  const user = useAuthUser();
-  const isAdmin = useIsAdmin();
-  const myKey = useOwnerKey();
-
   const [threadId, setThreadId] = useState(0);
   useEffect(() => {
     const m = platformSharedPathname(window.location.pathname).match(/\/forum\/t\/(\d+)/);
     setThreadId(m ? Number(m[1]) : 0);
   }, [pathname]);
+
+  const myKey = useOwnerKey();
+  return <ThreadSession key={JSON.stringify([threadId, myKey])} threadId={threadId} myKey={myKey} />;
+}
+
+// Changing either identity discards every editor, pending request and media state together.
+function ThreadSession({ threadId, myKey }: { threadId: number; myKey: string }) {
+  const router = useRouter();
+  const lang = useLang();
+  const zh = lang === 'zh';
+  const user = useAuthUser();
+  const isAdmin = useIsAdmin();
 
   const [page, setPage] = useQueryState(
     'page', parseAsInteger.withDefault(1).withOptions({ history: 'replace' }));
@@ -59,28 +64,27 @@ export default function ThreadClient() {
   const [error, setError] = useState('');
   const [reply, setReply] = useState('');
   const [replyAi, setReplyAi] = useState(false);
-  const [replyDraftReady, setReplyDraftReady] = useState(false);
+  const [loadedDraft, setLoadedDraft] = useState('');
   const replyDraftKey = myKey && threadId ? `cuberoot:forum-draft:reply:${myKey}:${threadId}` : '';
 
   useEffect(() => {
-    setReplyDraftReady(false);
     if (!replyDraftKey) return;
     const saved = readForumDraft<{ content?: string; aiGenerated?: boolean }>(replyDraftKey);
     if (saved) {
       if (typeof saved.content === 'string' && saved.content) setReply(saved.content);
       if (typeof saved.aiGenerated === 'boolean') setReplyAi(saved.aiGenerated);
     }
-    setReplyDraftReady(true);
+    setLoadedDraft(replyDraftKey);
   }, [replyDraftKey]);
 
   useEffect(() => {
-    if (!replyDraftKey || !replyDraftReady) return;
+    if (!replyDraftKey || loadedDraft !== replyDraftKey) return;
     if (!reply.trim() && !replyAi) {
       clearForumDraft(replyDraftKey);
       return;
     }
     writeForumDraft(replyDraftKey, { content: reply, aiGenerated: replyAi });
-  }, [replyDraftKey, replyDraftReady, reply, replyAi]);
+  }, [replyDraftKey, loadedDraft, reply, replyAi]);
 
   const mentionCandidates = useMemo<ForumMentionCandidate[]>(() => {
     if (!data) return [];
@@ -106,6 +110,11 @@ export default function ThreadClient() {
   const [editMediaBusy, setEditMediaBusy] = useState(false);
   const [editAi, setEditAi] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const composerRef = useRef<ForumComposerHandle>(null);
   const viewedRef = useRef(0);
   // Post id to scroll to after the NEXT successful load (reply lands on a new page).
@@ -209,6 +218,7 @@ export default function ThreadClient() {
   const handleReplySubmit = async () => {
     if (!data) return;
     const res = await createPost(data.thread.id, reply.trim(), replyAi);
+    if (!mounted.current) return;
     if (replyDraftKey) clearForumDraft(replyDraftKey);
     setReplyAi(false);
     setReply('');
