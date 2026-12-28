@@ -899,6 +899,12 @@ export default function SiteAssistantDialog({workspaceOwner,temporary=false,save
       {selection && <button type="button" className="site-assistant-action site-assistant-quote-selection" onPointerDown={event=>event.preventDefault()} onClick={()=>useQuote(selection)}><Quote size={16}/>{tr({zh:'引用所选内容',en:'Quote selected text'})}</button>}
       <form ref={composer} className="site-assistant-compose" onDragOver={event=>{if(event.dataTransfer.types.includes('Files'))event.preventDefault();}} onDrop={event=>{event.preventDefault();void addImages(Array.from(event.dataTransfer.files));}} onSubmit={e=>{e.preventDefault();submit();}}><div className="site-assistant-input agent-composer-surface af-glass-surface" data-af-glass-optics="frosted">
         <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={event=>{const question=pickerQuestion.current;pickerQuestion.current=null;const files=Array.from(event.target.files ?? []);event.target.value='';void addImages(files,question);}}/>
+        {toolsAllowed && turns.length>0 && !workspaceView && !page && !plan?.workout && !images.length &&
+          <nav className="ax-mobile-tools" aria-label={tr({zh:'对话工具',en:'Chat tools'})}>
+            <button className="ax-action" type="button" onClick={()=>showTools('context')}><Quote size={15} aria-hidden/>{tr({zh:'引用',en:'Context'})}</button>
+            <button className="ax-action" type="button" onClick={()=>showTools('coach')}><Timer size={15} aria-hidden/>{tr({zh:'训练',en:'Practice'})}</button>
+            <button className="ax-action" type="button" onClick={()=>showTools('preferences')}><SlidersHorizontal size={15} aria-hidden/>{tr({zh:'偏好',en:'Preferences'})}</button>
+          </nav>}
         {temporary&&<div className="ax-context ax-temporary">
           <small role="status" className="ax-meta">{discarding?tr({zh:'仅移除此临时对话。服务端记录及其他分支不变。',en:'Remove this local chat only. Server records and other branches remain.'}):tr({zh:'临时对话，刷新后不保留本机入口',en:'Temporary chat. No local entry after reload.'})}</small>
           {workspaceOwner&&practiceChatId&&<>

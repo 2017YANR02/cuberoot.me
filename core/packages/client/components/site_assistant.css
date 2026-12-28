@@ -820,3 +820,16 @@ body:has(.deskpet-search-workspace:not([inert])) .chat-route-placeholder { displ
 @media(max-width:600px),(pointer:coarse) {
   .coach-task summary,.coach-duration :is(.ax-select,.ax-input) { min-height:44px; }
 }
+
+.ax-mobile-tools { display:none; }
+@media (max-width: 640px), (pointer: coarse) {
+  .ax-mobile-tools { display:flex; flex-wrap:wrap; gap:4px; padding-inline:4px; }
+  .ax-mobile-tools .ax-action { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; min-width:44px; border-radius:999px; font-size:.875rem; padding-inline:10px; color:var(--muted-foreground); background:transparent; }
+  .ax-mobile-tools .ax-action:is(:active,:focus-visible) { color:var(--foreground); background:var(--muted); }
+  .ax-mobile-tools .ax-action:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+}
+@media (max-width: 374px) {
+  .ax-mobile-tools { column-gap:0; padding-inline:0; }
+  .ax-mobile-tools .ax-action { flex:auto; padding-inline:4px; }
+  .ax-mobile-tools .ax-action svg { display:none; }
+}

@@ -79,10 +79,14 @@
   translate: 0 -3px;
 }
 
+/* The assistant is also available when the companion is disabled or absent
+   in an embedded browser. Do not overlap an expanded companion. */
+body:not(:has(.clawd-deskpet[data-home-pet="expanded"])) .landing-search-controls:has(> .landing-search-chat),
 body:has(.clawd-deskpet:is([data-home-pet="expanded"].leaving, [data-home-pet="collapsed"])) .landing-page .landing-search-controls:has(> .landing-search-chat) {
   --landing-search-chat-space: calc(var(--landing-search-chat-size) + 0.5rem);
 }
 
+body:not(:has(.clawd-deskpet[data-home-pet="expanded"])) .landing-search-chat,
 body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-search-chat {
   visibility: visible;
 }
