@@ -1,6 +1,6 @@
 import { ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, CanvasSink,
   CanvasSource, getFirstEncodableAudioCodec, Input, Mp4OutputFormat, Output } from 'mediabunny';
-import { formats, roundFrames, type Project } from './project';
+import { bestAttempt, bounds, formats, roundFrames, type Project } from './project';
 import { filmCube } from './cube';
 import { makePainter, type Artwork } from './paint';
 
@@ -103,4 +103,30 @@ export async function exportRound(project: Project, art: Artwork, signal: AbortS
   } finally {
     for (const input of inputs.values()) input.dispose();
   }
+}
+
+// Use a frame from the fastest successful solve, with the whole round's
+// final scoreboard. Never bake the end result into the opening video frame.
+export async function exportCover(project: Project, art: Artwork, signal: AbortSignal) {
+  const index = bestAttempt(project.clips);
+  const clip = project.clips[index];
+  const { start, stop, ready } = bounds(clip, index === project.clips.length - 1);
+  if (!ready) throw new Error('Missing solve');
+  const { file, timeline } = clip.source;
+  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    if (!track) throw new Error('Missing video');
+    const sink = new CanvasSink(track);
+    const time = (start + stop) / 2;
+    const frame = await sink.getCanvas(timeline ? timeline.decoderTime(time) + .000001 : time);
+    signal.throwIfAborted();
+    if (!frame) throw new Error('Missing frame');
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 1920;
+    makePainter(project, art)(canvas.getContext('2d')!, frame.canvas, index, time, undefined, true);
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob(
+      blob => blob ? resolve(blob) : reject(new Error('Missing cover')), 'image/jpeg', .95));
+  } finally { input.dispose(); }
 }

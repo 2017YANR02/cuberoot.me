@@ -39,9 +39,9 @@ export function makePainter(p: Project, art: Artwork) {
     avg: tr({ zh: '平均', en: 'AVG' }), ready: tr({ zh: '准备', en: 'READY' }),
     solving: tr({ zh: '还原中', en: 'SOLVING' }), result: tr({ zh: '单次', en: 'RESULT' }),
   };
-  return (ctx: CanvasRenderingContext2D, image: HTMLVideoElement | HTMLCanvasElement | OffscreenCanvas, index: number, time: number, cube?: CaptionCube) => {
+  return (ctx: CanvasRenderingContext2D, image: HTMLVideoElement | HTMLCanvasElement | OffscreenCanvas, index: number, time: number, cube?: CaptionCube, cover = false) => {
     const clip = p.clips[index];
-    const s = scoreboard(p, index, time);
+    const s = cover ? scoreboard(p, p.clips.length - 1, Infinity) : scoreboard(p, index, time);
     const w = 'videoWidth' in image ? image.videoWidth : image.width;
     const h = 'videoHeight' in image ? image.videoHeight : image.height;
     if (!w || !h) return;
@@ -68,7 +68,7 @@ export function makePainter(p: Project, art: Artwork) {
     text(p.person || title, left, 194, 86, ink, (p.person && p.competition ? 666 : 1024) - left, 'left', serif, 600);
     if (p.person && p.competition) text(title, 1024, 197, 49, ink, 332, 'right', sans, 600);
 
-    const top = 292, height = n === 1 && !cues[index].length ? 1150 : 926;
+    const top = 292, height = n === 1 && (cover || !cues[index].length) ? 1150 : 926;
     const dims = orientedDimensions(w, h, clip.rotation);
     const fill = Math.max(1080 / dims.width, height / dims.height);
     const scale = Math.min(fill, 1.62 * Math.min(1080 / dims.width, height / dims.height)) * clip.zoom;
@@ -97,7 +97,7 @@ export function makePainter(p: Project, art: Artwork) {
     const base = top + height;
     ctx.fillStyle = accent;
     const progress = s.done ? 1 : s.running ? (time - start) / (stop - start) : 0;
-    ctx.fillRect(0, base - 9, 1080 * progress, 9);
+    if (!cover) ctx.fillRect(0, base - 9, 1080 * progress, 9);
     const state = s.summary ? (s.average ? labels.avg : labels.best) :
       s.done ? labels.result : s.running ? labels.solving : labels.ready;
     const sequence = s.summary ? p.format : n > 1 || p.result?.attempt ? 'S' + (p.result?.attempt ?? index + 1) : '';
@@ -124,7 +124,7 @@ export function makePainter(p: Project, art: Artwork) {
         text(value, x + pitch / 2, base + 418, 54, active ? accent : value.startsWith('(') ? muted : ink, pitch - 16, 'center', mono);
       });
     }
-    if (cues[index].length && s.running) {
+    if (!cover && cues[index].length && s.running) {
       ctx.save();
       const size = n === 1 ? 295 : 204;
       const y = n === 1 ? 1510 : 1688;
@@ -135,7 +135,7 @@ export function makePainter(p: Project, art: Artwork) {
       paintCaption(ctx, cues[index], time, 1050 - left, size,
         { ...initialCaptionStyle, font: sans, foreground: ink, y: .5, size: n === 1 ? 207 : 260, stroke: 0, highlight: accent });
       ctx.restore();
-    } else if (s.done && totals[index] && !p.note) {
+    } else if (!cover && s.done && totals[index] && !p.note) {
       text(totals[index], 540, 1776, 44, muted, 940, 'center');
     } else if (p.note) {
       text(p.note, 540, 1776, 44, ink, 952, 'center');

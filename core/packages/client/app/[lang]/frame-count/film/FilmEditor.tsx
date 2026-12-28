@@ -210,7 +210,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
       if (!controller.signal.aborted) setMessage(t('无法分析视频，请手动标记拍表。', 'Could not analyze the video. Mark stops manually.'));
     } finally { setScanning(false); progress(undefined); abort.current = null; }
   }
-  async function encode() {
+  async function encode(cover = false) {
     if (!art) return;
 
     const controller = new AbortController();
@@ -218,11 +218,12 @@ export default function FilmEditor({ active }: { active: boolean }) {
     setMessage('');
     progress(0);
     try {
-      const { exportRound } = await import('@/lib/video-tools/round/export');
+      const { exportRound, exportCover } = await import('@/lib/video-tools/round/export');
       await loadFilmFonts(art, p.person);
-      const blob = await exportRound(p, art, controller.signal, progress);
+      const blob = cover ? await exportCover(p, art, controller.signal) : await exportRound(p, art, controller.signal, progress);
+      controller.signal.throwIfAborted();
       const name = [p.person, p.competition, p.event, p.round, p.format, p.highlights && clips.length > 1 && t('高光', 'Highlights')].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]/g, '-');
-      downloadBlob(name + '.mp4', blob);
+      downloadBlob(name + (cover ? '.jpg' : '.mp4'), blob);
     } catch (error) {
       if (!controller.signal.aborted) {
         console.error(error);
@@ -333,7 +334,8 @@ export default function FilmEditor({ active }: { active: boolean }) {
           </div>}
           <div className="rf-row rf-actions">
             <button disabled={!ready} className="rf-soft" onClick={() => { select(0); play(true); }}><Play size={16} />{t('预览成片', 'Preview film')}</button>
-            <button disabled={!ready} className="rf-primary" onClick={encode}><Download size={17} />{t('导出 MP4', 'Export MP4')}</button>
+            <button disabled={!ready} onClick={() => encode(true)}>{t('下载封面', 'Save cover')}</button>
+            <button disabled={!ready} className="rf-primary" onClick={() => encode()}><Download size={17} />{t('导出 MP4', 'Export MP4')}</button>
           </div>
           <div className="rf-row rf-drafts">
             <button disabled={saved} onClick={save}>{saved ? t('已保存到本机', 'Saved locally') : t('保存本机草稿（含视频）', 'Save local draft with videos')}</button>
