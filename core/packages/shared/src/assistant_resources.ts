@@ -361,6 +361,7 @@ export const assistantResources: readonly AssistantResource[] = [
   entry("/v1/admin/assistant/summary", "admin", "admin", "read", "conversation days feedback page q status user", "聊天每日指标、模型与工具用量、记录健康状态；北京时间，days=7/30/90", "Daily chat metrics, model/tool usage and recording health; Beijing time, days=7/30/90"),
   entry("/v1/admin/dashboard", "admin", "admin", "read", "days", "只读汇总待办、分币种收款与退款、累计赞助和最近小时流量快照；days=7/30/90，UTC", "Read-only pending counts, receipts/refunds by currency, lifetime sponsorship and latest hourly traffic snapshot; days=7/30/90, UTC"),
   entry("/v1/admin/disk", "admin", "admin/disk", "read", "", "根磁盘容量与目录占用；path 选择目录，refresh=1 请求后台刷新", "Root disk capacity and directory usage; path selects a directory, refresh=1 requests a background scan"),
+  entry("/v1/admin/downloads", "admin", "admin/product-analytics?tab=downloads", "read", "v", "查看商店下载、官网传输与小程序访问汇总", "Read store downloads, package transfers and mini program usage"),
   entry("/v1/alg/submissions/admin/recent", "admin", "admin", "read", "limit", "最近投稿", "Recent submissions"),
   entry("/v1/alg/submissions/admin/unread", "admin", "admin", "read", "", "未读投稿", "Unread submissions"),
   entry("/v1/app/boot-diagnostics", "admin", "admin", "read", "limit", "管理员查看最近 90 天的启动错误，可选按诊断编号筛选；管理后台展示最近记录", "Admin lookup of startup errors from the last 90 days, optionally filtered by diagnostic code; recent reports appear in Administration"),
