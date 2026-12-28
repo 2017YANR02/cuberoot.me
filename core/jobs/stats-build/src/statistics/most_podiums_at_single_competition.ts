@@ -7,7 +7,7 @@ export class MostPodiumsAtSingleCompetition extends Statistic {
     this.title = 'Most podiums at a single competition';
     this.titleZh = '单场比赛登台最多';
     this.tableHeader = {
-      'Podiums': 'right', 'Person': 'left',
+      'Podiums': 'right', 'Person': 'left', 'Competition': 'left',
     };
   }
 

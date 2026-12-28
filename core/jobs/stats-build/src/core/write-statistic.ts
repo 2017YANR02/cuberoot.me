@@ -1,7 +1,30 @@
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EVENTS_ENTRIES } from './events.js';
-import type { StatJson } from './statistic.js';
+import type { StatJson, StatPanel } from './statistic.js';
+
+/** Validate the rendered table at each level before publishing any file or window. */
+export function assertStatisticColumns(stat: StatJson): void {
+  function check(rows: unknown[][], width: number, source: string) {
+    for (const [index, row] of rows.entries()) {
+      if (row.length !== width) {
+        throw new Error(`${stat.id} ${source} row ${index + 1}: ${width} headers for ${row.length} cells`);
+      }
+    }
+  }
+  function checkPanels(panels: StatPanel[] = []) {
+    for (const panel of panels) {
+      for (const section of panel.sections) check(section.rows, panel.header.length, panel.id + '/' + section.title);
+    }
+  }
+  if (stat.rows) check(stat.rows, stat.header.length, 'table');
+  for (const section of stat.sections ?? []) check(section.rows, stat.header.length, section.title);
+  checkPanels(stat.panels);
+  for (const metric of stat.metricPanels ?? []) {
+    checkPanels(metric.panels);
+    for (const source of metric.sourcePanels ?? []) checkPanels(source.panels);
+  }
+}
 
 /** Each file contains one event's ranking and history, plus the complete selector from the same snapshot. */
 export function writeRollingAverageWindows(outputDir: string, stat: StatJson): void {
@@ -31,6 +54,7 @@ export function writeRollingAverageWindows(outputDir: string, stat: StatJson): v
 }
 
 export function writeStatistic(outputDir: string, statId: string, stat: StatJson): string {
+  assertStatisticColumns(stat);
   if (statId === 'average_of') writeRollingAverageWindows(outputDir, stat);
   const path = join(outputDir, statId + '.json');
   writeFileSync(path, JSON.stringify(stat, null, 2), 'utf8');

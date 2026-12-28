@@ -27,7 +27,12 @@ export function createStatDataLoader(statId: string) {
       return legacy;
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response.json() as Promise<StatData>;
+    const data = await response.json() as StatData;
+    // Published snapshots predating the third heading already contain the competition cells.
+    if (statId === 'most_podiums_at_single_competition' && data.header.length === 2 && data.rows?.[0]?.length === 3) {
+      data.header.push({ key: 'competition', label: 'Competition', labelZh: '比赛', align: 'left' });
+    }
+    return data;
   }
 
   return (path: string) => {
