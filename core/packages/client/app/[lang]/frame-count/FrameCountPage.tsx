@@ -48,6 +48,7 @@ async function loadMediaInfo() {
 import { readVideoTimeline, type VideoTimeline } from '@/lib/video-tools/video-timeline';
 import { planVideoExport, verifyVideoExport } from '@/lib/video-tools/export-timing';
 import { encodeVideoFrame, exportVideoClip, exportVideoFrame } from '@/lib/video-tools/export';
+import { requestPausedPreview } from './seek-preview';
 import { useFrameBuffer, IS_MOBILE } from './useFrameBuffer';
 import { VideoInfoButton, DecodeErrorCard, LoadingProgressOverlay } from './VideoInfoPanels';
 import { FrameCountDiag } from './FrameCountDiag';
@@ -785,7 +786,34 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
 
   // ── 视频控制 ──
 
-  const seekRafRef = useRef(0);
+  const currentFrameRef = useRef(0);
+  const holdPlayingRef = useRef(false);
+  const cancelPreview = useRef<() => void>(undefined);
+  const reverseRaf = useRef(0);
+  const ownedVideoUrl = useRef<string>(undefined);
+  const [mediaFailed, setMediaFailed] = useState(false);
+
+  useEffect(() => () => {
+    loadSequenceRef.current++;
+    pendingDragPlayback.current?.abort();
+    if (ownedVideoUrl.current) URL.revokeObjectURL(ownedVideoUrl.current);
+  }, []);
+  useEffect(() => () => {
+    cancelPreview.current?.();
+    cancelAnimationFrame(reverseRaf.current);
+    holdPlayingRef.current = false;
+  }, [active, videoSrc]);
+  useEffect(() => {
+    if (!decoderDead) return;
+    cancelPreview.current?.();
+    cancelAnimationFrame(reverseRaf.current);
+    if (holdPlayingRef.current && videoRef.current?.paused) {
+      const f = currentFrameRef.current;
+      videoRef.current.currentTime = timeline?.midpoint(f) ?? (f + 0.5) / videoFps;
+      holdPlayingRef.current = false;
+    }
+    setUseCanvasDisplay(false);
+  }, [decoderDead, timeline, videoFps]);
   const isDraggingRef = useRef(false);
   const thumbMissLoggedRef = useRef(false);
   const dragPrefetchCenterRef = useRef<number | null>(null);
@@ -875,104 +903,36 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     // 立即更新 UI
     currentFrameRef.current = f;
     setCurrentFrame(f);
-    
-    cancelAnimationFrame(seekRafRef.current);
 
-    // 播放中跳到标记或拖动进度条时由视频继续出画，缓存帧只用于暂停预览。
-    if (!video.paused && !firstFramePlay.current) {
+    cancelPreview.current?.();
+
+    // Native seeks supersede each other. Always position the fallback first,
+    // including when the exact bitmap is unavailable or decoding later fails.
+    video.currentTime = timeline?.midpoint(f) ?? (f + 0.5) / videoFps;
+    if (!frameBufferReady || !video.paused) {
       setUseCanvasDisplay(false);
-      video.currentTime = timeline?.midpoint(f) ?? (f + 0.5) / videoFps;
       return;
     }
-
-    if (frameBufferReady) {
-      // Tier 1: WebCodecs 绝对索引渲染（无视底层游标）
-      // 先看缓存:命中直接渲染;未命中先用 video 元素粗略 seek 提供即时反馈
-      const bmpNow = getFrame(f);
-      if (bmpNow) {
-        const canvas = canvasRef.current;
-        const ctx = canvas?.getContext('2d');
-        if (ctx && canvas) {
-          canvas.width = bmpNow.width;
-          canvas.height = bmpNow.height;
-          ctx.drawImage(bmpNow, 0, 0);
-        }
-        setUseCanvasDisplay(true);
-        video.currentTime = timeline?.midpoint(f) ?? (f + 0.5) / videoFps;
-      } else {
-        console.log('[FCLog] seekToFrame cache miss — entering tryRender loop (normal)', { f, totalFrames });
-        // 缓存未命中: 让 video 元素开始粗略 seek (作为背景 fallback)
-        // 但保持 useCanvasDisplay 现状 — 拖动时 canvas 上的旧帧比 "seek 中的黑屏 video" 观感更好
-        video.currentTime = timeline?.midpoint(f) ?? (f + 0.5) / videoFps;
-        // 启动后台精确解码,完成后在 canvas 上画新帧 (小批量,避免拖动时反复 supersede)
-        prefetch(f, 10);
-        let tries = 0;
-        const tryRenderStart = performance.now();
-        const tryRender = () => {
-          tries++;
-          // 若用户已开始播放,canvas 必须让位给 video,绝不能在此再 setUseCanvasDisplay(true) 把 video 罩住
-          if (!video.paused) { console.log('[FCLog] tryRender abort: video playing', { f, tries }); return; }
-          if (currentFrameRef.current !== f) { console.log('[FCLog] tryRender abort: superseded', { f, newF: currentFrameRef.current, tries }); return; }
-          const bmp = getFrame(f);
-          if (bmp) {
-            const elapsed = Math.round(performance.now() - tryRenderStart);
-            console.log('[FCLog] tryRender SUCCESS', { f, tries, elapsedMs: elapsed });
-            const canvas = canvasRef.current;
-            const ctx = canvas?.getContext('2d');
-            if (ctx && canvas) {
-              canvas.width = bmp.width;
-              canvas.height = bmp.height;
-              ctx.drawImage(bmp, 0, 0);
-            }
-            setUseCanvasDisplay(true);
-          } else {
-            // 超时 fallback: decoder 可能已死,永远不会拿到 bitmap
-            // 放弃 canvas,交还给 <video> 元素 (至少不黑屏)
-            // 120 tries ≈ 2s @ 60fps — 足够正常 prefetch 跑完,超时就说明 decoder 炸了
-            if (tries > 120) {
-              const elapsed = Math.round(performance.now() - tryRenderStart);
-              console.warn('[FCLog] tryRender TIMEOUT — falling back to <video>', {
-                f, tries, elapsedMs: elapsed,
-                diag: (window as unknown as { __fcDiag?: () => unknown }).__fcDiag?.(),
-              });
-              setUseCanvasDisplay(false);
-              return;
-            }
-            if (tries === 60) {
-              console.log('[FCLog] tryRender taking a while — 60 tries (~1s)', {
-                f, elapsedMs: Math.round(performance.now() - tryRenderStart),
-              });
-            }
-            seekRafRef.current = requestAnimationFrame(tryRender);
-          }
-        };
-        tryRender();
+    let requested = false;
+    cancelPreview.current = requestPausedPreview(video, () => currentFrameRef.current === f, () => {
+      const bmp = getFrame(f);
+      if (!bmp) {
+        if (!requested) prefetch(f, 10);
+        requested = true;
+        return false;
       }
-    } else {
-      // Tier 2: 纯 Video 降级方案容差策略 (A/V 同步偏移的最终防线)
-      if (!seekingRef.current) {
-        seekingRef.current = true;
-        const doSeek = () => {
-          const target = currentFrameRef.current;
-          video.addEventListener('seeked', () => {
-            seekingRef.current = false;
-            if (currentFrameRef.current !== target) {
-              seekingRef.current = true;
-              doSeek();
-            }
-          }, { once: true });
-          video.currentTime = timeline?.midpoint(target) ?? (target + 0.5) / videoFps;
-          setUseCanvasDisplay(false);
-        };
-        doSeek();
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext('2d');
+      if (ctx && canvas) {
+        canvas.width = bmp.width;
+        canvas.height = bmp.height;
+        ctx.drawImage(bmp, 0, 0);
       }
-    }
+      setUseCanvasDisplay(!!ctx);
+      return true;
+    }, () => setUseCanvasDisplay(false));
   }, [timeline, videoFps, totalFrames, frameBufferReady, getFrame, prefetch]);
 
-  // 用 ref 追踪帧号，避免快速连按时闭包中 currentFrame 过时
-  const currentFrameRef = useRef(0);
-  const seekingRef = useRef(false);
-  const holdPlayingRef = useRef(false); // 长按 D/A 时播放中
 
 
   // 同步 ref（播放、拖动等路径更新帧号时）
@@ -993,52 +953,8 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     // 统一用 seek — play+pause 方式在高帧率视频下不精确
     video.pause();
     setIsPlaying(false);
-    currentFrameRef.current = Math.max(trimStart, Math.min(lastFrame, currentFrameRef.current + n));
-    // 立即更新 UI 帧号（不等 seek 完成）
-    setCurrentFrame(currentFrameRef.current);
-    
-    cancelAnimationFrame(seekRafRef.current);
-
-    if (frameBufferReady) {
-      const target = currentFrameRef.current;
-      prefetch(target, 30);
-      const tryRender = () => {
-        if (currentFrameRef.current !== target) return; 
-        const bmp = getFrame(target);
-        if (bmp) {
-          const canvas = canvasRef.current;
-          const ctx = canvas?.getContext('2d');
-          if (ctx && canvas) {
-            canvas.width = bmp.width;
-            canvas.height = bmp.height;
-            ctx.drawImage(bmp, 0, 0);
-          }
-          setUseCanvasDisplay(true);
-          video.currentTime = timeline?.midpoint(target) ?? (target + 0.5) / videoFps;
-        } else {
-          seekRafRef.current = requestAnimationFrame(tryRender);
-        }
-      };
-      tryRender();
-    } else {
-      if (!seekingRef.current) {
-        seekingRef.current = true;
-        const doSeek = () => {
-          const target = currentFrameRef.current;
-          video.addEventListener('seeked', () => {
-            seekingRef.current = false;
-            if (currentFrameRef.current !== target) {
-              seekingRef.current = true;
-              doSeek();
-            }
-          }, { once: true });
-          video.currentTime = timeline?.midpoint(target) ?? (target + 0.5) / videoFps;
-          setUseCanvasDisplay(false);
-        };
-        doSeek();
-      }
-    }
-  }, [timeline, videoFps, trimStart, lastFrame, frameBufferReady, getFrame, prefetch]);
+    seekToFrame(Math.max(trimStart, Math.min(lastFrame, currentFrameRef.current + n)));
+  }, [videoFps, trimStart, lastFrame, seekToFrame]);
 
   const stepSeconds = useCallback((s: number) => {
     const video = videoRef.current;
@@ -1078,7 +994,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   }, [active, framePlaying, frameMode, videoFps, totalFrames, currentFrame, lastFrame, seekToFrame]);
 
   const startPlayback = useCallback((video: HTMLVideoElement) => {
-    cancelAnimationFrame(seekRafRef.current);
+    cancelPreview.current?.();
     setUseCanvasDisplay(false);
     setIsPlaying(true);
     void video.play().catch(() => setIsPlaying(false));
@@ -1086,7 +1002,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
-    if (!video || cropMode || decoderDead || holdPlayingRef.current) return;
+    if (!video || cropMode || mediaFailed || holdPlayingRef.current) return;
     pendingDragPlayback.current?.abort();
     if (frameMode) {
       if (replay || (!framePlaying && currentFrameRef.current < trimStart)) seekToFrame(trimStart);
@@ -1104,7 +1020,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     } else {
       video.pause();
     }
-  }, [cropMode, decoderDead, frameMode, framePlaying, replay, trimStart, seekToFrame, playbackMuted, startPlayback]);
+  }, [cropMode, mediaFailed, frameMode, framePlaying, replay, trimStart, seekToFrame, playbackMuted, startPlayback]);
 
   function changeRate(rate: PlaybackRate) {
     const video = videoRef.current;
@@ -1356,7 +1272,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     if (!sameVideo) {
       pendingDragPlayback.current?.abort();
       setReadyFile(null);
-      if (videoSrc) URL.revokeObjectURL(videoSrc);
+      setMediaFailed(false);
       // Let the video element decode its first frame before WebCodecs reads the new blob.
       setVideoFirstFrameReady(false);
       setFramePlaying(false);
@@ -1364,7 +1280,9 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       setTimelineThumbs([]);
       edit({ type: 'reset' });
       setCutFolder(null);
-      setVideoSrc(URL.createObjectURL(file));
+      if (ownedVideoUrl.current) URL.revokeObjectURL(ownedVideoUrl.current);
+      ownedVideoUrl.current = URL.createObjectURL(file);
+      setVideoSrc(ownedVideoUrl.current);
       setSource({ file, timeline: clock });
       setVideoName(file.name);
       setVideoAspect(undefined);
@@ -1403,7 +1321,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       setVideoFps(detected && detected > 0 ? detected : 60);
     }
     setReadyFile(file);
-  }, [videoSrc, reviewTarget]);
+  }, [reviewTarget]);
 
   const rememberDirectory = useCallback(async (dir: FileSystemDirectoryHandle) => {
     const promoted = await fsPromoteDir(rememberedDirsRef.current, dir);
@@ -1652,12 +1570,11 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
         if (video && !holdPlayingRef.current) {
           holdPlayingRef.current = true;
           video.muted = true;
-          // 打断 stepFrames 的 seeked 链，避免冲突
-          seekingRef.current = false;
+          cancelPreview.current?.();
           if (frameStep === -1) {
             // 向后：WebCodecs 帧缓冲 + seeked 链 fallback
             // 关键：保持统一节奏，不在 rAF 和 seeked 之间交替
-            let hitCount = 0, missCount = 0;
+            let hitCount = 0, missCount = 0, waiting = 0;
 
             // prefetch 全偏后退方向。lowestPrefetched 跟踪已请求 prefetch 到的最低帧,
             // 避免每 10 帧无脑触发,导致正在跑的 decode 反复被新请求 supersede。
@@ -1701,6 +1618,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
               const thumb = !bitmap && frameBufferReady ? getKeyFrameThumb(f) : null;
               const drawable: ImageBitmap | null = bitmap ?? thumb;
               if (drawable) {
+                waiting = 0;
                 frameBudget -= step;
                 currentFrameRef.current = f;
                 setCurrentFrame(f);
@@ -1720,14 +1638,14 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                   prefetch(newCenter, prefetchRange, 'backward');
                   lowestPrefetched = newCenter - prefetchRange;
                 }
-                requestAnimationFrame(stepBack);
-              } else if (frameBufferReady) {
+                if (f > 0) reverseRaf.current = requestAnimationFrame(stepBack);
+              } else if (frameBufferReady && f > 0 && ++waiting < 120) {
                 // 连缩略图都没有 (极早期还没解出任何 I 帧) — 保持当前画面,rAF 重试
                 missCount++;
                 if (missCount <= 3) {
                   console.log(`[StepBack] WAIT frame=${f}, no thumb yet...`);
                 }
-                requestAnimationFrame(stepBack);
+                if (f > 0) reverseRaf.current = requestAnimationFrame(stepBack);
               } else {
                 // WebCodecs 不可用 — 传统 seeked 链 fallback
                 frameBudget -= step;
@@ -1735,7 +1653,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                 setCurrentFrame(f);
                 missCount++;
                 setUseCanvasDisplay(false);
-                video.addEventListener('seeked', () => stepBack(), { once: true });
+                if (f > 0) video.addEventListener('seeked', () => stepBack(), { once: true });
                 video.currentTime = timeline?.midpoint(f) ?? f / videoFps;
               }
             };
@@ -1778,6 +1696,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       const frameStep = FRAME_STEPS.get(shortcutKey(e));
       if ((frameStep === 1 || frameStep === -1) && holdPlayingRef.current) {
         holdPlayingRef.current = false;
+        cancelAnimationFrame(reverseRaf.current);
         const video = videoRef.current;
         if (video) {
           video.pause();
@@ -1926,7 +1845,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
           const v = videoRef.current;
           if (v) {
             v.muted = playbackMuted;
-            cancelAnimationFrame(seekRafRef.current);
+            cancelPreview.current?.();
             // 关键: video.currentTime 是异步的, 若在 seek 未完成时切到 video 显示,
             // 浏览器会出现短暂黑屏. 等 seeked 触发后再切, canvas 期间继续显示已画的帧
             const resume = () => startPlayback(v);
@@ -2332,7 +2251,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   const reviewBar = reviewTarget ? (
     <ReviewCapture label={reviewTarget.label} solve={activeSolve} fps={videoFps}
       method={startFrameMethod} total={totalFrames} busy={capturing} setBusy={setCapturing}
-      ready={!!videoFile && videoFile === readyFile && !cropMode && !decoderDead && !playing}
+      ready={!!videoFile && videoFile === readyFile && !cropMode && !mediaFailed && !playing}
       getCrop={() => visibleFrameCrop(videoRef.current, sourceCrop, imageTransform)}
       seek={async (frame, index, crop) => {
         const video = videoRef.current;
@@ -2485,6 +2404,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                     <video
                       ref={videoRef}
                       src={videoSrc}
+                      onError={event => setMediaFailed(!!event.currentTarget.error)}
                       onLoadedMetadata={event => {
                         event.currentTarget.volume = volume;
                         if (playbackRate !== 'frame') event.currentTarget.playbackRate = playbackRate;
@@ -2514,12 +2434,12 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                     />
 
                     {/* 大视频文件读取进度 — 画面已出则隐藏, 避免遮挡 */}
-                    {loadProgress && !decoderDead && !videoFirstFrameReady && (
+                    {loadProgress && !mediaFailed && !videoFirstFrameReady && (
                       <LoadingProgressOverlay bytes={loadProgress.bytes} total={loadProgress.total} />
                     )}
 
                     {/* Decoder 彻底失败时的友好提示 (HEVC 4:2:2 等浏览器不支持的 profile) */}
-                    {decoderDead && videoFile && (
+                    {mediaFailed && videoFile && (
                       <DecodeErrorCard
                         videoFile={videoFile}
                         codec={fbDecoderConfig?.codec ?? null}
@@ -2533,7 +2453,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                     }} />}
                   </div>
                 </div>
-                {!cropMode && !decoderDead && <VideoPlaybackControls key={videoSrc + cutting} filmstrip={cutting ? undefined : filmstrip}
+                {!cropMode && !mediaFailed && <VideoPlaybackControls key={videoSrc + cutting} filmstrip={cutting ? undefined : filmstrip}
                   seekMarkers={cutting ? <CutStrip segments={segments} total={totalFrames} current={currentCut}
                     frame={currentFrame} selection={cuts.selection} edit={edit} time={cutTime} seek={seekCut}
                     disabled={cutBusy || readyFile !== videoFile}>

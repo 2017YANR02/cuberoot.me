@@ -71,7 +71,7 @@ export interface FrameBufferHook {
   /** WebCodecs 是否可用且初始化完成 */
   isReady: boolean;
   /**
-   * 两个缩略图 decoder 是否都彻底失败 (configure 通过但 decode 第一帧就 EncodingError).
+   * WebCodecs 失败后停止预取并切回原生视频，换文件时重置。
    * 典型情况: 浏览器不支持该 codec profile (HEVC 4:2:2 RExt / HEVC Main 12 等专业格式).
    */
   decoderDead: boolean;
@@ -209,6 +209,15 @@ export function useFrameBuffer(
     decodeRangeDeadCount: 0,
     lastDecodeRangeError: null as { msg: string; at: number } | null,
   });
+
+  const stopDecoder = useCallback((seq: number) => {
+    // A late codec callback from a previous file must not disable the new one.
+    if (seq !== prefetchSeqRef.current) return;
+    prefetchSeqRef.current++;
+    decodeQueueRef.current = [];
+    setDecoderDead(true);
+    setIsReady(false);
+  }, []);
 
   // ── 初始化：mp4box 解析文件 → 提取 samples → 配置 decoder ──
 
@@ -444,6 +453,7 @@ export function useFrameBuffer(
 
     let cancelled = false;
     const thumbs = keyThumbsRef.current;
+    const seq = prefetchSeqRef.current;
 
     // ── 自适应缩略图分辨率 ──
     // 目标: 总内存 ~300MB 预算, 全部缩略图同分辨率(避免拖动闪烁),
@@ -595,8 +605,9 @@ export function useFrameBuffer(
       const iFrameDecoder = new VideoDecoder({
         output: makeOutputHandler(() => true), // 所有 I 帧都保留
         error: (e) => {
+          if (cancelled || seq !== prefetchSeqRef.current) return;
           diagRef.current.iFrameDecoderDead = true;
-          setDecoderDead(true);
+          stopDecoder(seq);
           console.warn('[FCLog] ⚠️ iFrame decoder DEAD — phase1 thumbs lost', {
             msg: (e as DOMException).message,
             name: (e as DOMException).name,
@@ -627,12 +638,13 @@ export function useFrameBuffer(
         }
         if (iFrameDecoder.state === 'configured') await iFrameDecoder.flush();
       } catch (e) {
+        if (!cancelled) stopDecoder(seq);
         console.warn('[FrameBuffer] iFrame decode failed:', e);
       } finally {
         if (iFrameDecoder.state !== 'closed') iFrameDecoder.close();
       }
 
-      if (cancelled) return;
+      if (cancelled || seq !== prefetchSeqRef.current) return;
       console.log(`[FrameBuffer] Phase 1 done — ${thumbs.size} I-frame thumbs @ ${thumbW}x${thumbH}`);
       setThumbVersion(v => v + 1); // timeline 立即渲染
 
@@ -641,8 +653,9 @@ export function useFrameBuffer(
         // 跳过已缓存的索引和非步长位置
         output: makeOutputHandler((pIdx) => pIdx % stride === 0 && !thumbs.has(pIdx)),
         error: (e) => {
+          if (cancelled || seq !== prefetchSeqRef.current) return;
           diagRef.current.strideDecoderDead = true;
-          setDecoderDead(true);
+          stopDecoder(seq);
           console.warn('[FCLog] ⚠️ Stride decoder DEAD — phase2 scrub thumbs lost', {
             msg: (e as DOMException).message,
             name: (e as DOMException).name,
@@ -674,6 +687,7 @@ export function useFrameBuffer(
         }
         if (strideDecoder.state === 'configured') await strideDecoder.flush();
       } catch (e) {
+        if (!cancelled) stopDecoder(seq);
         console.warn('[FrameBuffer] Stride decode failed:', e);
       } finally {
         if (strideDecoder.state !== 'closed') strideDecoder.close();
@@ -684,10 +698,13 @@ export function useFrameBuffer(
         // 阶段 2 结束不再 bump thumbVersion: 避免 timeline 重新抽样抖动
         // scrub 靠 getKeyFrameThumb 直读 ref, 无需 React 重渲染
       }
-    })();
+    })().catch(error => {
+      if (!cancelled) stopDecoder(seq);
+      console.warn('[FrameBuffer] thumbnail decoder unavailable:', error);
+    });
 
     return () => { cancelled = true; };
-  }, [isReady]);
+  }, [isReady, stopDecoder]);
 
   // ── 解码一段帧范围 [from, to] ──
 
@@ -776,6 +793,8 @@ export function useFrameBuffer(
         }
       },
       error: (e: DOMException) => {
+        if (seq !== prefetchSeqRef.current) return;
+        stopDecoder(seq);
         diagRef.current.decodeRangeDeadCount++;
         diagRef.current.lastDecodeRangeError = { msg: e.message, at: Date.now() };
         console.warn('[FCLog] ⚠️ decodeRange decoder DEAD — exact frames gone', {
@@ -819,6 +838,8 @@ export function useFrameBuffer(
       if (decoder.state === 'configured') await decoder.flush();
       // 流式入 cache, 无需在此做批量转移
     } catch (e) {
+      if (seq !== prefetchSeqRef.current) return;
+      stopDecoder(seq);
       const err = e as DOMException;
       diagRef.current.decodeRangeDeadCount++;
       diagRef.current.lastDecodeRangeError = { msg: err.message ?? String(e), at: Date.now() };
@@ -830,7 +851,7 @@ export function useFrameBuffer(
         decoder.close();
       }
     }
-  }, []);
+  }, [stopDecoder]);
 
   // ── prefetch ──
 
@@ -868,9 +889,12 @@ export function useFrameBuffer(
     // 这里用 cache 命中率已经过滤了重复请求,直接沿用当前 seq 即可.
     const seq = prefetchSeqRef.current;
 
-    decodeQueueRef.current.push(() => decodeRange(from, to, seq));
+    decodeQueueRef.current.push(() => decodeRange(from, to, seq).catch(error => {
+      stopDecoder(seq);
+      console.warn('[FrameBuffer] exact decoder unavailable:', error);
+    }));
     pumpQueue();
-  }, [isReady, decodeRange, pumpQueue]);
+  }, [isReady, decodeRange, pumpQueue, stopDecoder]);
 
   // ── getFrame ──
   const getFrame = useCallback((frameIndex: number): ImageBitmap | null => {
