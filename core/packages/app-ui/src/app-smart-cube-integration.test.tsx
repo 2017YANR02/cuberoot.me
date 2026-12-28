@@ -45,6 +45,7 @@ vi.mock('@cuberoot/timer-ui/SimCubeView', () => ({
 vi.mock('@cuberoot/timer-ui/TimerSolverBody', () => ({ default: ({ solutionsFooter }: { solutionsFooter?: ReactNode }) => <div data-solver-body-fixture>{solutionsFooter}</div> }));
 
 import { App } from './App';
+import * as liveModule from '@cuberoot/timer-ui/live-share';
 
 let options: InstalledAppSmartCubeOptions;
 let setRadio: (value: InstalledAppSmartCube) => void;
@@ -304,7 +305,7 @@ describe('installed App GAN lifecycle integration', () => {
     expect(renders.mock.calls.some(([state]) => state === null)).toBe(false);
   });
 
-  it('clears deleted and cleared times and restores the penalty with Undo', async () => {
+  const stopTimedSolve = async () => {
     await act(async () => setRadio({ ...radio, phase: 'idle', deviceName: '', facelets: '' }));
     await settle();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -315,6 +316,84 @@ describe('installed App GAN lifecycle integration', () => {
     now += 1234;
     await pressKey('Space');
     await settle();
+    expect(phase).toBe('stopped');
+  };
+  const clickText = (text: string) => act(async () => {
+    const button = [...document.querySelectorAll('button')].find(b => b.textContent === text);
+    expect(button, text).toBeDefined();
+    button!.click();
+  });
+  const clickControl = (selector: string) => act(async () => {
+    const button = document.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull();
+    button!.click();
+  });
+
+  it('keeps the timed readout through manual edits and restores a deleted non-tail time', async () => {
+    const live = vi.spyOn(liveModule, 'useTimerLiveShare');
+    const snapshot = () => live.mock.lastCall![1].snapshot();
+    await stopTimedSolve();
+    const timed = saved()[0];
+    await clickControl('[aria-label="Settings"]');
+    await clickControl('.settings-category-button[data-category="data"]');
+    await clickText('Manual entry');
+    const field = document.querySelector<HTMLInputElement>('.timer-manual-entry__input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '1.234');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await clickControl('.timer-manual-entry__action--primary');
+    await settle();
+    expect(saved()).toHaveLength(2);
+    await pressKey('Digit2');
+    await settle();
+    expect(saved()[1].penalty).toBe('+2');
+    expect(snapshot().state).toMatchObject({ phase: 'stopped', elapsedMs: 1234, lastPenalty: 'ok' });
+    expect(container.querySelector('.timer-display-value')?.textContent).toContain('1.23');
+    await pressKey('KeyZ');
+    await settle();
+    expect(saved()).toEqual([timed]);
+    expect(phase).toBe('stopped');
+    await clickText('Undo');
+    await settle();
+    await clickControl('.shell-stat-rail');
+    await vi.waitFor(async () => {
+      await settle();
+      expect(container.querySelectorAll('.timer-history-row')).toHaveLength(2);
+    }, { timeout: 5000 });
+    const quickAction = async (action: string) => {
+      const row = [...container.querySelectorAll('.timer-history-row')].find(r => r.querySelector('.idx')?.textContent === '1')!;
+      await act(async () => { row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })); });
+      await clickControl('[data-history-action-id="history.quick.' + action + '"]');
+      await settle();
+    };
+    await quickAction('penalty-dnf');
+    expect(snapshot().state.lastPenalty).toBe('DNF');
+    await quickAction('delete');
+    expect(saved()).toHaveLength(1);
+    expect(phase).toBe('idle');
+    await clickText('Undo');
+    await settle();
+    expect(saved()[0].id).toBe(timed.id);
+    expect(snapshot().state).toMatchObject({ phase: 'stopped', elapsedMs: 1234, lastPenalty: 'DNF' });
+  }, 15000);
+
+  it('leaves a cleared readout idle when undoing a history deletion', async () => {
+    await stopTimedSolve();
+    await pressKey('Escape');
+    expect(phase).toBe('idle');
+    await pressKey('KeyZ');
+    await settle();
+    expect(saved()).toHaveLength(0);
+    await clickText('Undo');
+    await settle();
+    expect(saved()).toHaveLength(1);
+    expect(phase).toBe('idle');
+    expect(container.querySelector('.timer-display-value')?.textContent).toMatch(/^0\.0+$/);
+  });
+
+  it('clears deleted and cleared times and restores the penalty with Undo', async () => {
+    await stopTimedSolve();
     await pressKey('Digit2');
     await settle();
     const digits = () => container.querySelector('.timer-display-value')?.textContent;
@@ -324,11 +403,6 @@ describe('installed App GAN lifecycle integration', () => {
     await settle();
     expect(saved()).toHaveLength(0);
     expect(digits()).toMatch(/^0\.0+$/);
-    const clickText = (text: string) => act(async () => {
-      const button = [...document.querySelectorAll('button')].find(b => b.textContent === text);
-      expect(button, text).toBeDefined();
-      button!.click();
-    });
     await clickText('Undo');
     await settle();
     expect(saved()).toHaveLength(1);
@@ -354,6 +428,23 @@ describe('installed App GAN lifecycle integration', () => {
     await pressKey('Escape');
     expect(phase).toBe('idle');
     expect(saved()).toHaveLength(0);
+  });
+
+  it('refreshes the completed cube attempt in live snapshots after a penalty edit', async () => {
+    const live = vi.spyOn(liveModule, 'useTimerLiveShare');
+    const snapshot = () => live.mock.lastCall![1].snapshot();
+    await act(async () => move('R', 1_000));
+    await act(async () => move('U', 2_000));
+    now = 3_000;
+    await pressKey('Escape');
+    await settle();
+    expect(snapshot().attempt?.solve).toMatchObject({ id: saved()[0].id, penalty: 'DNF' });
+    await act(async () => backListener?.());
+    await settle();
+    await pressKey('Digit2');
+    await settle();
+    expect(snapshot().attempt?.solve).toMatchObject({ id: saved()[0].id, penalty: '+2' });
+    expect(snapshot().state.lastPenalty).toBe('+2');
   });
 
   it('finishes the smart cube recording exactly once on Escape', async () => {
