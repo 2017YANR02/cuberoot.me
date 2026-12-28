@@ -175,7 +175,7 @@ export default function Canvas({ viewport }: Props) {
         if (s.locked && !opts.includeLocked) continue;
         const b = getShapeBounds(s);
         const local = toLocalFrame(scene, b, s.rotation);
-        if (getUtil(s.type).hitTest(s, local, tol)) return id;
+        if (getUtil(s.type).hitTest(s, local, tol, st.shapes)) return id;
       }
       return null;
     },
@@ -962,6 +962,7 @@ export default function Canvas({ viewport }: Props) {
         case 'move': {
           st.setSnapLines(null);
           if (m.moved) st.commit();
+          else st.cancelHistory();
           break;
         }
         case 'resize': {
@@ -1050,7 +1051,7 @@ export default function Canvas({ viewport }: Props) {
               transform={s.rotation ? `rotate(${s.rotation} ${cx} ${cy})` : undefined}
             >
               {/* the live <textarea> overlay shows the text while editing */}
-              {!isEditing && util.render(s)}
+              {!isEditing && util.render(s, shapes)}
               {isHover && (
                 <rect
                   x={s.x}

@@ -11,6 +11,7 @@ import type {
   Bounds,
   EllipseShape,
   FreehandShape,
+  GroupShape,
   LineShape,
   PathShape,
   Point,
@@ -21,15 +22,15 @@ import type {
   StarShape,
   TextShape,
 } from './types';
-import { pointInBounds, segDistance } from './geometry';
+import { pointInBounds, segDistance, toLocalFrame, boundsCenter } from './geometry';
 
 export interface ShapeUtil<S extends Shape = Shape> {
   type: ShapeType;
   defaults(): Partial<S>;
   create(bounds: Bounds, opts?: { rx?: number }): S;
-  render(shape: S): ReactNode;
+  render(shape: S, shapes?: Record<string, Shape>, visited?: Set<string>): ReactNode;
   getBounds(shape: S): Bounds;
-  hitTest(shape: S, ptLocalScene: Point, tolerance: number): boolean;
+  hitTest(shape: S, ptLocalScene: Point, tolerance: number, shapes?: Record<string, Shape>, visited?: Set<string>): boolean;
   resize?(shape: S, b: Bounds): Partial<S>;
 }
 
@@ -846,28 +847,36 @@ const textUtil: ShapeUtil<TextShape> = {
   },
 };
 
-// --- placeholders (Phase 2 fills geometry) ------------------------------
-// Minimal but non-crashing: render a faint bbox rect; box-based hit test.
-function placeholder(type: ShapeType, prefix: string): ShapeUtil {
-  return {
-    type,
-    defaults: () => ({ ...COMMON_DEFAULTS }),
-    create: (b) => baseFrom(b, type, prefix) as Shape,
-    getBounds: (s) => ({ x: s.x, y: s.y, width: s.width, height: s.height }),
-    render: (s) => (
-      <rect
-        x={s.x}
-        y={s.y}
-        width={s.width}
-        height={s.height}
-        {...strokeProps(s)}
-      />
-    ),
-    hitTest: (s, p, tol) =>
-      pointInBounds(p, { x: s.x, y: s.y, width: s.width, height: s.height }, tol),
-    resize: (_s, b) => ({ x: b.x, y: b.y, width: b.width, height: b.height }),
-  };
-}
+// Children keep scene coordinates. Only rotation and opacity compose at render
+// time. Ignore missing or repeated IDs in documents loaded from cloud storage.
+const groupUtil: ShapeUtil<GroupShape> = {
+  type: 'group',
+  defaults: () => ({ fill: 'none', stroke: 'none', strokeWidth: 0 }),
+  create: b => ({ ...baseFrom(b, 'group', 'grp'), ...groupUtil.defaults(), type: 'group', children: [] }),
+  getBounds: ({ x, y, width, height }) => ({ x, y, width, height }),
+  render(s, shapes, visited = new Set()) {
+    if (!shapes || visited.has(s.id)) return null;
+    visited.add(s.id);
+    return <g opacity={s.opacity}>{s.children.map(id => {
+      const child = shapes[id];
+      if (!child || child.hidden || visited.has(id)) return null;
+      const center = boundsCenter(child);
+      return <g key={id} transform={child.rotation ? `rotate(${child.rotation} ${center.x} ${center.y})` : undefined}>
+        {getUtil(child.type).render(child, shapes, visited)}
+      </g>;
+    })}</g>;
+  },
+  hitTest(s, p, tolerance, shapes, visited = new Set()) {
+    if (!shapes || visited.has(s.id)) return false;
+    visited.add(s.id);
+    return s.children.some(id => {
+      const child = shapes[id];
+      return child && !child.hidden && getUtil(child.type).hitTest(
+        child, toLocalFrame(p, child, child.rotation), tolerance, shapes, visited
+      );
+    });
+  },
+};
 
 export const SHAPE_UTILS: Record<ShapeType, ShapeUtil> = {
   rect: rectUtil as ShapeUtil,
@@ -878,7 +887,7 @@ export const SHAPE_UTILS: Record<ShapeType, ShapeUtil> = {
   path: pathUtil as ShapeUtil,
   text: textUtil as ShapeUtil,
   freehand: freehandUtil as ShapeUtil,
-  group: placeholder('group', 'grp'),
+  group: groupUtil as ShapeUtil,
 };
 
 export function registerShape(util: ShapeUtil): void {

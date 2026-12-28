@@ -74,9 +74,8 @@ export default function Topbar({ viewport, onOpenShorthand, onOpenDrawings, onOp
     const sel = st.selection;
     if (sel.length === 0) return { shapes: st.shapes, order: st.order, paper: st.paper };
     const ids = new Set(sel);
-    const shapes: typeof st.shapes = {};
-    for (const id of sel) if (st.shapes[id]) shapes[id] = st.shapes[id];
-    return { shapes, order: st.order.filter((id) => ids.has(id)), paper: st.paper };
+    // Only filter roots. Selected groups still resolve their descendants by ID.
+    return { shapes: st.shapes, order: st.order.filter((id) => ids.has(id)), paper: st.paper };
   };
 
   const zoomStep = (factor: number) => {
