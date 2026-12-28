@@ -139,14 +139,16 @@ export default function Top10HistoryPage({
 
   const [index, setIndex] = useState<Top10Index | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [eventId, setEventId] = useState<string>(controlledEventId || '333');
+  const [selectedEvent, setEventId] = useState('333');
+  const eventId = controlledEventId || selectedEvent;
   const [eventDataCache] = useState<Map<string, EventData>>(() => new Map());
   // 「按国家」数据缓存:`${eventId}:${iso2}` -> CountryFileData(懒加载 country/{event}/{ISO2}.json)
   const [countryDataCache] = useState<Map<string, CountryFileData>>(() => new Map());
   const [, setCacheTick] = useState(0); // 触发缓存写入后的 rerender
   const [eventLoading, setEventLoading] = useState<boolean>(false);
   const [countryLoading, setCountryLoading] = useState<boolean>(false);
-  const [metric, setMetric] = useState<Metric>('single');
+  const [selectedMetric, setMetric] = useState<Metric>('single');
+  const metric = controlledMetric ?? selectedMetric;
   const [dateMs, setDateMs] = useState<number>(isoToMs(FALLBACK_START));
   const [playing, setPlaying] = useState<boolean>(false);
   const [speed, setSpeed] = useState<number>(DEFAULT_SPEED);
@@ -174,20 +176,9 @@ export default function Top10HistoryPage({
       .catch(e => setError(userErrorMessage(e, { zh: '历史排名加载失败，请重试。', en: 'Could not load historical rankings.' })));
   }, []);
 
-  // 外部控制 eventId / metric 同步
-  useEffect(() => {
-    if (controlledEventId && index?.events.includes(controlledEventId)) {
-      setEventId(controlledEventId);
-    }
-  }, [controlledEventId, index]);
-
-  useEffect(() => {
-    if (controlledMetric) setMetric(controlledMetric);
-  }, [controlledMetric]);
-
   // 切换 event 时:lazy fetch
   useEffect(() => {
-    if (!index) return;
+    if (!index?.events.includes(eventId)) return;
     if (eventDataCache.has(eventId)) return;
     setEventLoading(true);
     fetch(statsUrl(`/stats/top10_history/${eventId}.json`))
@@ -205,7 +196,7 @@ export default function Top10HistoryPage({
 
   // 选了国家时:lazy fetch country/{event}/{ISO2}.json(单国家小文件,缓存后切回即时)
   useEffect(() => {
-    if (!index || !country) return;
+    if (!index?.events.includes(eventId) || !country) return;
     const ckey = `${eventId}:${country}`;
     if (countryDataCache.has(ckey)) return;
     setCountryLoading(true);
@@ -230,8 +221,8 @@ export default function Top10HistoryPage({
     ? (eventInfo?.hasResultsAverage ?? eventInfo?.hasAverage ?? true)
     : (eventInfo?.hasAverage ?? true);
   useEffect(() => {
-    if (!hasAverage && metric === 'average') setMetric('single');
-  }, [hasAverage, metric]);
+    if (!controlledMetric && !hasAverage && selectedMetric === 'average') setMetric('single');
+  }, [controlledMetric, hasAverage, selectedMetric]);
 
   // 成绩模式读 `${metric}_r` 流(不按人去重);选手模式读 `${metric}`
   const dataKey = mode === 'results' ? `${metric}_r` : metric;
@@ -423,9 +414,10 @@ export default function Top10HistoryPage({
     : 0;
 
   // NOTE: 优先用父级 metric label(与左侧 metric 选择器一致),fallback 到本地 single/average 短词
-  const metricLabel = (isZh
-      ? (controlledMetricLabelZh ?? (metric === 'single' ? '单次' : '平均'))
-      : (controlledMetricLabelEn ?? (metric === 'single' ? 'Singles' : 'Avgs')));
+  const metricLabel = tr({
+    zh: controlledMetricLabelZh ?? (metric === 'single' ? '单次' : '平均'),
+    en: controlledMetricLabelEn ?? (metric === 'single' ? 'Singles' : 'Avgs'),
+  });
 
   const handleScrub = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setDateMs(Number(e.target.value));
@@ -492,6 +484,9 @@ export default function Top10HistoryPage({
   if (!index) {
     return <ClientLoadStatus />;
   }
+
+  // Never substitute another event or a single for an unavailable average.
+  if (embedded && (!availableEvents.has(eventId) || (metric === 'average' && !hasAverage))) return null;
 
   const top1Name = top1Person ? displayCuberName(top1Person.name, isZh) : '';
   const eventNameZh = EVENT_ZH[eventId] || eventId;
@@ -583,7 +578,7 @@ export default function Top10HistoryPage({
         </div>
 
         <BarRaceChart
-          rows={top10.map((row, idx) => {
+          rows={top10.map(row => {
             const person = personForResult(activePersons[row.pid], row.rc);
             const comp = activeComps[row.c];
             const compNameRaw = comp?.name ?? row.c;
@@ -598,12 +593,12 @@ export default function Top10HistoryPage({
               country: person?.country,
               value: row.v,
               valueLabel: formatWcaResult(row.v, eventId, fmtKind),
-              rankLabel: idx + 1,
+              rankLabel: top10.findIndex(item => item.v === row.v) + 1,
               trailing: (
                 <Link
                   className="t10h-comp"
                   {...compLinkProps(row.c, { event: eventId })}
-                  title={`${compName}  ${row.d}`}
+                  title={`${localizeCompName(row.c, compNameRaw, isZh, { date: row.d })}  ${row.d}`}
                 >
                   {compIso2 && <Flag iso2={compIso2} className="t10h-comp-flag" />}
                   <span className="t10h-comp-name">{compName}</span>
