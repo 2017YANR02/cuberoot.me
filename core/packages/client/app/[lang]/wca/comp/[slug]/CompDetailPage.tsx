@@ -2528,7 +2528,7 @@ function ResultsTable({ results, search = '', users, round, isZh, pbMap, advance
   const handleEdit = useCallback((target: ResultChangeTarget) => handlers.current.onEdit?.(target), []);
   const handleRefresh = useCallback(() => handlers.current.onRefresh?.(), []);
 
-  if (!round) return null;
+  if (!round) return <div className="comp-empty" role="status">{tr({ zh: '暂无成绩', en: 'No results yet' })}</div>;
   const isAverageFormat = isAvgRankedFormat(round.f);
   // 多盲 Bo3 显示非官方 Mo3 平均(WCA 不追踪);Bo1/Bo2 无平均不显示
   const isMbldMo3 = isMbldEvent(round.e) && round.f === '3';
