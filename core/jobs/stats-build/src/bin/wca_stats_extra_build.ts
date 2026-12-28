@@ -15,6 +15,7 @@ import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { parse as parseYaml } from 'yaml';
 import { computeMbfMo3 } from '../core/mbf_average.js';
+import { bestPodium, type PodiumFinisher } from '../core/best_podium.js';
 import { computeChampionshipPodiums } from '../core/championship_podiums.js';
 import {
   KINCH_EVENTS,
@@ -502,7 +503,7 @@ async function main() {
     // fun-stats per-event 累加器(每 event 重置;写出后丢弃):
     //   C misser: key=`${pid}\x1f${country}`(比赛时国籍);D2/podium: key=compId.
     const misserAcc = new Map<string, { best: number; avg: number; everFirst: boolean; everPodium: boolean; everRecS: boolean; everRecA: boolean }>();
-    const podiumByComp = new Map<string, Array<{ pid: string; value: number; pos: number }>>();
+    const podiumByComp = new Map<string, PodiumFinisher[]>();
 
     // ── (b) success_rate counters (only for active events) ──
     const sr = isActive ? successAcc.get(eventId)! : null;
@@ -704,20 +705,16 @@ async function main() {
       //    让 world/continent 平均榜的 bool_or 排除对改国籍者仍生效;端点按 value>0 把哨兵剔出排名.
       else if (m.everFirst || m.everPodium) { misserStream.write(`${eventId}\t${bool(true)}\t-1\t${pgEsc(pid)}\t${pgEsc(country)}\t${bool(m.everFirst)}\t${bool(m.everPodium)}\t${bool(m.everRecA)}\n`); misserCount++; }
     }
-    // ── B7 best podiums(每 comp,完整领奖台 count(pos)>=3;并列时 sum DISTINCT)──
+    // B7 counts three finishers, including those sharing a place or result.
     for (const [compId, arr] of podiumByComp) {
-      if (arr.length < 3) continue;
-      const tie = arr.length > 3;
-      const sumValue = tie
-        ? [...new Set(arr.map(e => e.value))].reduce((s, v) => s + v, 0)
-        : arr.reduce((s, e) => s + e.value, 0);
-      const slot = (pos: number) => arr.find(e => e.pos === pos);
-      const p1 = slot(1), p2 = slot(2), p3 = slot(3);
+      const podium = bestPodium(arr);
+      if (!podium) continue;
+      const { first: p1, second: p2, third: p3, sumValue, tie } = podium;
       bestPodiumsStream.write(
         `${pgEsc(compId)}\t${eventId}\t${sumValue}\t` +
-        `${pgEsc(p1?.pid ?? '')}\t${num(p1?.value ?? 0)}\t` +
-        `${pgEsc(p2?.pid ?? '')}\t${num(p2?.value ?? 0)}\t` +
-        `${pgEsc(p3?.pid ?? '')}\t${num(p3?.value ?? 0)}\t${bool(tie)}\n`,
+        `${pgEsc(p1.pid)}\t${num(p1.value)}\t` +
+        `${pgEsc(p2.pid)}\t${num(p2.value)}\t` +
+        `${pgEsc(p3.pid)}\t${num(p3.value)}\t${bool(tie)}\n`,
       );
       bestPodiumsCount++;
     }
