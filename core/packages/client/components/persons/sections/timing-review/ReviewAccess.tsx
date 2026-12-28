@@ -17,11 +17,11 @@ export default function ReviewAccess({ compact = false }: { compact?: boolean })
   const [failed, setFailed] = useState(false);
   if (user && getRolePreview()) return <p>{t('请退出角色测试后编辑数帧记录。', 'Exit role preview to edit frame counts.')}</p>;
   const path = typeof window === 'undefined' ? '/' : location.pathname + location.search + location.hash;
-  function connect() {
+  async function connect() {
     try {
       if (user?.uid) sessionStorage.setItem('wca_oauth_intent', 'link');
       else sessionStorage.removeItem('wca_oauth_intent');
-      authActions.loginWithWca(location.pathname + location.search + location.hash);
+      await authActions.loginWithWca(location.pathname + location.search + location.hash);
     } catch { setFailed(true); }
   }
   return <div className={compact ? 'trv trv-public' : 'trv trv-access'}>
@@ -33,6 +33,6 @@ export default function ReviewAccess({ compact = false }: { compact?: boolean })
       {!user?.uid && !compact && <AppLink className="btn-secondary" href={'/account?next=' + encodeURIComponent(path)} prefetch={false}>
         {t('其他登录方式', 'Other sign-in options')}</AppLink>}
     </div>
-    {failed && <span role="alert">{t('请允许浏览器存储后重试', 'Allow browser storage and try again.')}</span>}
+    {failed && <span role="alert">{t('无法打开 WCA 授权，请检查网络和浏览器存储后重试。', 'Could not open WCA authorization. Check your connection and browser storage, then try again.')}</span>}
   </div>;
 }

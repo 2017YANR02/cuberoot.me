@@ -8,6 +8,7 @@ import { MINI_PROGRAM_LOGOUT_MESSAGE } from '@cuberoot/shared/auth/web-session';
 import { apiUrl } from '@/lib/api-base';
 
 export interface MiniProgramNavigationApi {
+  reLaunch?(options: { url: string; fail?(error: { errMsg?: string }): void; success?(): void }): void;
   switchTab?(options: { url: string; fail?(error: { errMsg?: string }): void; success?(): void }): void;
   getEnv?(callback: (result: { miniprogram?: boolean }) => void): void;
   navigateBack?(options?: {
@@ -218,7 +219,7 @@ export async function notifyMiniProgramLogout(): Promise<boolean> {
 export async function openMiniProgramWcaLink(sessionToken: string | null): Promise<boolean> {
   if (!sessionToken || !mayUseMiniProgramBridge()) return false;
   const miniProgram = await loadMiniProgramNavigationApi();
-  if (!miniProgram || !await confirmMiniProgramEnvironment(miniProgram)) return false;
+  if (!miniProgram?.reLaunch || !await confirmMiniProgramEnvironment(miniProgram)) return false;
   try {
     const response = await sessionFetch(apiUrl('/v1/auth/wechat/wca-link/start'), {
       method: 'POST',
@@ -229,11 +230,16 @@ export async function openMiniProgramWcaLink(sessionToken: string | null): Promi
     if (!response.ok || typeof data.ticket !== 'string' || typeof data.url !== 'string') return false;
     const ticket = data.ticket;
     const url = data.url;
+    if (!/^[A-Za-z0-9_-]{43}$/.test(ticket)) return false;
+    // Account is a tab. Recreate it so onLoad receives the one-time handoff.
+    const restart = miniProgram.reLaunch.bind(miniProgram);
     return await new Promise<boolean>((resolve) => {
-      miniProgram.navigateTo({
+      const timeout = window.setTimeout(() => resolve(false), SDK_LOAD_TIMEOUT_MS);
+      const finish = (ok: boolean) => { window.clearTimeout(timeout); resolve(ok); };
+      restart({
         url: `/pages/account/index?wcaLink=${encodeURIComponent(ticket)}&wcaUrl=${encodeURIComponent(url)}`,
-        success: () => resolve(true),
-        fail: () => resolve(false),
+        success: () => finish(true),
+        fail: () => finish(false),
       });
     });
   } catch {

@@ -21,7 +21,7 @@ import { openInstalledAccount } from './installed-shell-navigation';
 import { webSessionStorageKey } from './embedded-session-scope';
 import { persistItem } from './safe-storage';
 import { resolveAccountAvatar } from './account-avatar';
-import { isMiniProgramWebView, openMiniProgramWcaLink } from './miniprogram-bridge';
+import { isConfirmedMiniProgramWebView, mayUseMiniProgramBridge, miniProgramTab, openMiniProgramWcaLink } from './miniprogram-bridge';
 
 export { ADMIN_WCA_IDS };
 export { safeNext } from './safe-next';
@@ -50,7 +50,7 @@ interface AuthActions {
   /** 直接跳 WCA OAuth(登录页「用 WCA 登录」按钮用)。
    *  returnTo:授权完成后要落到的站内地址,省略则回当前页。新人引导里绑完 WCA 要直接把人
    *  送回 ?next= 的来处,而不是在账号页再停一站。 */
-  loginWithWca: (returnTo?: string) => void;
+  loginWithWca: (returnTo?: string) => void | Promise<void>;
   logout: () => void;
   refresh: () => void;
 }
@@ -229,22 +229,34 @@ export const useAuthStore = create<AuthState & AuthActions>()((set) => ({
     if (typeof window === 'undefined') return;
     let intent = '';
     try { intent = sessionStorage.getItem('wca_oauth_intent') ?? ''; } catch { /* private mode */ }
-    if (intent === 'link' && isMiniProgramWebView()) {
-      void getWebAccessToken(getSessionToken()).then(openMiniProgramWcaLink).then(() => {
-        try { sessionStorage.removeItem('wca_oauth_intent'); } catch { /* private mode */ }
-      });
-      return;
-    }
-    const state = crypto.randomUUID();
-    if (intent === 'link') {
-      const uid = getAuthUser()?.uid;
-      if (!uid) throw new Error('account changed');
-      sessionStorage.setItem('wca_link_uid', String(uid));
-    } else sessionStorage.removeItem('wca_link_uid');
-    sessionStorage.setItem(STATE_KEY, state);
-    sessionStorage.setItem(RETURN_URL_KEY, returnTo || window.location.href);
+    const startBrowserOAuth = () => {
+      const state = crypto.randomUUID();
+      if (intent === 'link') {
+        const uid = getAuthUser()?.uid;
+        if (!uid) throw new Error('account changed');
+        sessionStorage.setItem('wca_link_uid', String(uid));
+      } else sessionStorage.removeItem('wca_link_uid');
+      sessionStorage.setItem(STATE_KEY, state);
+      sessionStorage.setItem(RETURN_URL_KEY, returnTo || window.location.href);
 
-    window.location.href = wcaAuthorizationUrl(state);
+      window.location.href = wcaAuthorizationUrl(state);
+    };
+    if (intent !== 'link' || !mayUseMiniProgramBridge()) return startBrowserOAuth();
+    const marker = getSessionToken();
+    return isConfirmedMiniProgramWebView().then(async confirmed => {
+      try {
+        if (!marker || getSessionToken() !== marker) throw new Error('account changed');
+        if (!confirmed && !miniProgramTab()) return startBrowserOAuth();
+        if (confirmed && await openMiniProgramWcaLink(marker)) {
+          sessionStorage.removeItem('wca_oauth_intent');
+          return;
+        }
+        throw new Error('WCA link unavailable');
+      } catch (error) {
+        sessionStorage.removeItem('wca_oauth_intent');
+        throw error;
+      }
+    });
   },
 
   logout: () => {

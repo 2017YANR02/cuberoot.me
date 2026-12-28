@@ -562,11 +562,13 @@ function LoginFormFields({
  * 让 callback 页走 link 分支(加身份)而不是 login 分支(另建账号)。
  * returnTo:授权完成后落到哪。新人引导用它把人直接送回 ?next= 的来处,不在账号页多停一站。
  */
-function startWcaLink(onStorageError: () => void, returnTo?: string): void {
+async function startWcaLink(setError: (message: string) => void, t: ReturnType<typeof useT>, returnTo?: string) {
+  setError('');
   try {
     sessionStorage.setItem('wca_oauth_intent', 'link');
-    authActions.loginWithWca(returnTo);
-  } catch { onStorageError(); }
+    const pending = authActions.loginWithWca(returnTo);
+    if (pending) await pending.catch(() => setError(t('无法打开 WCA 绑定，请返回小程序重试。', 'Could not open WCA linking. Return to the Mini Program and try again.')));
+  } catch { setError(authErrorText('session storage failed', t)); }
 }
 
 /**
@@ -579,10 +581,10 @@ function startWcaLink(onStorageError: () => void, returnTo?: string): void {
  */
 export function WcaLinkPrompt({ returnTo, onSkip }: { returnTo?: string | null; onSkip: () => void }) {
   const t = useT();
-  const [storageError, setStorageError] = useState(false);
+  const [linkError, setLinkError] = useState('');
   return <>
-    <WcaLinkOffer t={t} onSkip={onSkip} onLink={() => startWcaLink(() => setStorageError(true), returnTo ?? undefined)} />
-    {storageError && <p role="alert" className="auth-error">{authErrorText('session storage failed', t)}</p>}
+    <WcaLinkOffer t={t} onSkip={onSkip} onLink={() => startWcaLink(setLinkError, t, returnTo ?? undefined)} />
+    {linkError && <p role="alert" className="auth-error">{linkError}</p>}
   </>;
 }
 
@@ -750,7 +752,7 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
   // 绑完回本页(账号设置就是来处),故不传 returnTo。
   const linkBlocked = (provider: MobileAuthProvider) => linkAccountMismatch
     || Boolean(requestedProvider && requestedProvider !== provider);
-  const linkWcaStart = () => !linkBlocked('wca') && getAuthUser()?.uid === currentUid && startWcaLink(() => setError(authErrorText('session storage failed', t)));
+  const linkWcaStart = () => !linkBlocked('wca') && getAuthUser()?.uid === currentUid && startWcaLink(setError, t);
 
   const linkGoogleStart = async () => {
     const { googleClientId: clientId, googleRelayUrl: relayUrl } = avail;
