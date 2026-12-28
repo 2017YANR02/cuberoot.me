@@ -43,7 +43,7 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
   const douyin = useDouyinToolSurface();
   const search = useSearchParams().toString();
   const queryParsers = useMemo(() => {
-    const keys = new Set(['training', 'event', 'source', 'scramble222', 'train.scope', 'train.eo', 'train.resume', 'train.mode', 'train.randomPair', 'train.pool', 'train.sets', 'train.draw', 'train.split', 'train.room', 'train.multi']);
+    const keys = new Set(['training', 'event', 'source', 'scramble222', 'train.scope', 'train.eo', 'train.resume', 'train.mode', 'train.randomPair', 'train.pool', 'train.sets', 'train.draw', 'train.split', 'train.room', 'train.multi', 'train.m', 'train.stage']);
     for (const key of new URLSearchParams(search).keys()) if (key.startsWith('train.')) keys.add(key);
     for (const group of TRAINING_DIRECTORY) for (const item of group.items) {
       for (const key of new URLSearchParams(item.path.split('?')[1]).keys()) keys.add(`train.${key}`);
@@ -69,7 +69,7 @@ export default function TimerTrainingMenu({ assessment = false, assignedContent,
   const contents = useMemo(() => timerPracticeContents(event), [event]);
   const [savedType222, setType222] = use222Type();
   const type222 = assessment ? 'full' : params.get('scramble222') ?? savedType222;
-  const content = training === 'home' ? undefined : selectedTimerPracticeContent(contents, event, type222, target, params.get('train.sets'));
+  const content = training === 'home' ? undefined : selectedTimerPracticeContent(contents, event, type222, target, params.get('train.sets'), params);
   const settings = useSettings();
   const storePuzzle = useTrainerStore(s => s.puzzle);
   const storeSet = useTrainerStore(s => s.set);

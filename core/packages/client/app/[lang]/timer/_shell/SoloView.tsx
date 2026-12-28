@@ -3228,6 +3228,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
             syncLangToUrl(next);
           },
         };
+      case 'more.resources':
+        return { ...base, href: '/timer?training=home' };
       case 'more.drill':
         return { ...base, onSelect: () => setDrillModalOpen(true) };
       case 'more.bld-helper':
@@ -4234,7 +4236,7 @@ children: <>
           disabled: timer.phase !== 'idle' && timer.phase !== 'stopped',
           onSelect: () => { layoutEditingRef.current = true; setLayoutEditing(true); },
         }}
-        liveShare={liveShareSettings} event={event} actions={guided ? [] : douyin ? moreItems.filter(item => !['more.drill', 'more.bld-helper', 'more.solver', 'more.bulk'].includes(item.id)) : moreItems} playersControl={playersControl} presenceControl={presenceControl} mergeSlotRef={setMergeSlot} onClose={closeSettings} onDataReplaced={() => { trainingRound.reset(); reloadActiveSession(); }} />}
+        liveShare={liveShareSettings} event={event} actions={guided ? [] : douyin ? moreItems.filter(item => !['more.resources', 'more.drill', 'more.bld-helper', 'more.solver', 'more.bulk'].includes(item.id)) : moreItems} playersControl={playersControl} presenceControl={presenceControl} mergeSlotRef={setMergeSlot} onClose={closeSettings} onDataReplaced={() => { trainingRound.reset(); reloadActiveSession(); }} />}
 
       {infoToast && (
         <TimerInfoToast

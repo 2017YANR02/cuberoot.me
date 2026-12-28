@@ -1,3 +1,4 @@
+import type { Alg3x3Set } from '../alg_catalog';
 import { isTimerCustomCube, isTimerEventId, eventInfo, fromWcaSpelling, isBldEvent, toWcaSpelling, type EventId } from './types';
 
 /**
@@ -40,12 +41,29 @@ export function timerFullPracticeContent(event: EventId) {
   };
 }
 
-/** Training navigation only; each entry keeps its existing event/provider identity. */
-export const TIMER_333_TRAINING_GROUPS = [
-  { id: 'cfop', label: { en: 'CFOP', zh: 'CFOP' }, events: ['cross', 'f2l', 'll', 'oll', 'pll', 'pll-chain', 'coll', 'cll', 'ell', 'eocp', '2gll', 'ollcp'] },
-  { id: 'zb', label: { en: 'ZB', zh: 'ZB' }, events: ['zbll', 'zzll', 'zbls', 'cfzb'] },
-  { id: 'roux', label: { en: 'Roux', zh: '桥式' }, events: ['cmll', 'lse', 'l10p'] },
-] as const satisfies readonly { id: string; label: Record<'en' | 'zh', string>; events: readonly Timer333ScrambleType[] }[];
+type Practice333Key = Exclude<Timer333ScrambleType, 'wca'> | Exclude<Alg3x3Set, 'oh-cmll' | '1lll'>
+  | 'single-f2l' | 'xcross' | 'fb' | 'ss';
+
+/** One reading order for content and scramble menus. Only real events have generators. */
+export const TIMER_333_PRACTICE_GROUPS = [
+  { id: 'cfop', label: { en: 'CFOP', zh: 'CFOP' },
+    items: ['cross', 'xcross', 'single-f2l', 'f2l', '2-look-oll', 'oll', '2-look-pll', 'pll', 'pll-chain'] },
+  { id: 'zb', label: { en: 'ZB', zh: 'ZB' }, items: ['zbls', 'zbll', 'cfzb'] },
+  { id: 'roux', label: { en: 'Roux', zh: '桥式' },
+    items: ['fb', 'ss', 'sbls', '2-look-cmll', 'cmll', 'lse', 'eo4a', 'lse-eolr', 'l10p'] },
+  { id: 'advanced-f2l', label: { en: 'Advanced F2L', zh: 'F2L 进阶' },
+    items: ['adv-f2l', 'psf2l', 'wv', 'sv', 'cls', 'vls', 'fruf'] },
+  { id: 'advanced-ll', label: { en: 'Advanced last layer', zh: '顶层进阶' },
+    items: ['coll', 'cll', 'ell', 'ollcp', 'eocp', '2gll', 'zzll', 'll', 'anti-pll'] },
+] as const satisfies readonly {
+  id: string; label: Record<'en' | 'zh', string>; items: readonly Practice333Key[];
+}[];
+
+const trainingEvents = new Set<string>(TIMER_333_SCRAMBLE_TYPES.map(type => type.event));
+export const TIMER_333_TRAINING_GROUPS = TIMER_333_PRACTICE_GROUPS.map(({ id, label, items }) => ({
+  id, label,
+  events: (items as readonly string[]).filter((item): item is Timer333ScrambleType => trainingEvents.has(item)),
+})).filter(group => group.events.length > 0);
 
 /** Project a persisted timer mode into its puzzle and optional scramble type. */
 export function timerPuzzleSelection(event: EventId): { puzzle: EventId; scrambleType: Timer333ScrambleType | null } {

@@ -26,6 +26,7 @@ const baseContext: TimerMoreActionContext = {
 
 const DESKTOP_333_IDS = [
   'more.marks',
+  'more.resources',
   'more.drill',
   'more.fullscreen',
   'more.manual-entry',
@@ -42,6 +43,7 @@ describe('canonical timer More action registry', () => {
       'more.marks',
       'more.stats-mobile',
       'more.language-mobile',
+      'more.resources',
       'more.drill',
       'more.bld-helper',
       'more.fullscreen',
@@ -56,6 +58,7 @@ describe('canonical timer More action registry', () => {
       { id: 'more.marks', effect: 'navigate-scramble-marks', visibility: 'always', disabledWhen: 'never', danger: false },
       { id: 'more.stats-mobile', effect: 'open-full-stats', visibility: 'compact-viewport', disabledWhen: 'never', danger: false },
       { id: 'more.language-mobile', effect: 'toggle-language', visibility: 'compact-viewport', disabledWhen: 'never', danger: false },
+      { id: 'more.resources', effect: 'open-training-resources', visibility: 'always', disabledWhen: 'never', danger: false },
       { id: 'more.drill', effect: 'open-drill-picker', visibility: 'drill-event', disabledWhen: 'never', danger: false },
       { id: 'more.bld-helper', effect: 'open-speffz-helper', visibility: 'speffz-event', disabledWhen: 'never', danger: false },
       { id: 'more.fullscreen', effect: 'toggle-fullscreen', visibility: 'always', disabledWhen: 'never', danger: false },

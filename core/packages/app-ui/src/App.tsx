@@ -5605,6 +5605,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     'more.marks': () => openToolsRoute('/timer/marks'),
     'more.stats-mobile': () => { setView('history'); setHistoryTab('stats'); },
     'more.language-mobile': toggleMoreLanguage,
+    'more.resources': () => openToolsRoute('/timer?training=home'),
     'more.drill': () => {
       openOverlayRef.current = TIMER_OVERLAY_IDS.drillPicker;
       setOpenOverlay(TIMER_OVERLAY_IDS.drillPicker);

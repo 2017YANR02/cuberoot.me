@@ -1,5 +1,5 @@
 import type { TimerPracticeContent } from '@cuberoot/shared/timer';
-import { TimerPuzzlePicker } from './TimerPuzzlePicker';
+import { TimerPuzzlePicker, type TimerPuzzlePickerItem } from './TimerPuzzlePicker';
 import { TIMER_OVERLAY_IDS, type TimerOverlayControlProps } from './timer-overlay-control';
 import './timer-practice-controls.css';
 
@@ -13,16 +13,26 @@ export function TimerPracticeContentPicker({ nativeMenu, entries, selectedId, la
   language: 'en' | 'zh';
   onSelect(id: string): void;
 }) {
-  const groups = [...new Map(entries.filter(item => item.group).map(item => [item.group!.id, item.group!])).values()];
+  // Preserve the catalog order, including standalone choices after a submenu.
+  const items: TimerPuzzlePickerItem[] = [];
+  const childrenByGroup = new Map<string, { id: string; label: string }[]>();
+  for (const { id, title, group } of entries) {
+    const item = { id, label: title[language] };
+    if (!group) { items.push(item); continue; }
+    let children = childrenByGroup.get(group.id);
+    if (!children) {
+      children = [];
+      childrenByGroup.set(group.id, children);
+      items.push({ id: group.id, label: group.title[language], children });
+    }
+    children.push(item);
+  }
   return <span className="timer-practice-control timer-practice-control--content">
-    <TimerPuzzlePicker nativeEventMenu={nativeMenu} showArrow={false} disabled={disabled} readOnly={readOnly} dataNoTimer
+    <TimerPuzzlePicker nativeEventMenu={nativeMenu} showArrow={false} disabled={disabled} readOnly={readOnly || (entries.length === 1 && entries[0].id === selectedId)} dataNoTimer
       puzzleLabel={language === 'zh' ? '内容' : 'Content'} triggerLabel={label}
       selectedEvent={selectedId ?? ''} showSubmenuHeading={false} showItemIcons={false}
       open={open} onOpenChange={(next, details) => onOpenChange?.(next, { ...details, id: TIMER_OVERLAY_IDS.practiceContent })}
-      groups={[{ id: 'content', label: '', items: entries.filter(item => !item.group).map(item => ({ id: item.id, label: item.title[language] })) },
-        { id: 'tools', label: '', items: groups.map(group => ({ id: group.id, label: group.title[language],
-          children: entries.filter(item => item.group?.id === group.id).map(item => ({ id: item.id, label: item.title[language] })),
-        })) }]}
+      groups={[{ id: 'content', label: '', items }]}
       onSelect={onSelect} />
   </span>;
 }

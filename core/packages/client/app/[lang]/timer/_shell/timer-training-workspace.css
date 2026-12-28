@@ -14,6 +14,20 @@
   text-align: center;
 }
 
+.timer-training-resources {
+  max-width: 48rem;
+  margin: 24px auto;
+  padding: 0 20px max(24px, var(--embedded-nav-clearance, 0px), var(--installed-chrome-bottom, 0px));
+  line-height: 1.6;
+}
+.timer-training-resources h1 { font-size: 1.4rem; }
+.timer-training-resources section { margin-block: 24px; }
+.timer-training-resources h2 { margin: 0 0 4px; font-size: 1rem; }
+.timer-training-resources nav { display: flex; flex-wrap: wrap; column-gap: 24px; }
+.timer-training-resources a { display: inline-flex; align-items: center; min-height: 44px; color: var(--foreground); }
+.timer-training-resources a:is(:hover, :focus-visible) { color: var(--accent); }
+.timer-training-resources p { font-size: .9rem; color: var(--muted-foreground); }
+
 .timer-training-workspace__content {
   min-width: 0;
 }
