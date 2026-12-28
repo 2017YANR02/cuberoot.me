@@ -7,13 +7,13 @@ import { fetchPersonUpcomingCompetitions } from '@/lib/person-upcoming';
 import { syncCalendarCompetitions } from '@/lib/calendar-api';
 import { fetchFollows } from '@/lib/comp-follows';
 import { loadComps } from '@/lib/comp-search';
-import { mergeCalendarCompetitions, type CalendarCompetition } from './competitions';
+import { calendarCompetitionLabels, mergeCalendarCompetitions, type CalendarCompetition } from './competitions';
 
 interface Snapshot { owner: string; competitions: CalendarCompetition[]; loading: boolean; incomplete: boolean }
 const EMPTY: Snapshot = { owner: '', competitions: [], loading: false, incomplete: false };
 
 /** 复用选手页/比赛中心数据；账号改变时立即隔离旧结果，只将与我有关的比赛去重写入个人日程。 */
-export function useWcaCalendar(owner: string, today: string, onSynced?: () => Promise<void>) {
+export function useWcaCalendar(owner: string, today: string, isZh: boolean, onSynced?: () => Promise<void>) {
   const wcaId = WCA_ID_REGEX.test(owner) ? owner : '';
   const [snapshot, setSnapshot] = useState<Snapshot>(EMPTY);
   const [revision, setRevision] = useState(0);
@@ -40,7 +40,7 @@ export function useWcaCalendar(owner: string, today: string, onSynced?: () => Pr
         for (let i = 0; i < competitions.length; i += 100) {
           if (cancelled) return;
           await syncCalendarCompetitions(competitions.slice(i, i + 100).map((c) => ({
-            id: c.id, title: c.name, startDate: c.start_date, endDate: c.end_date || c.start_date, location: c.city ?? '',
+            id: c.id, ...calendarCompetitionLabels(c, isZh), startDate: c.start_date, endDate: c.end_date || c.start_date,
           })), false, owner);
         }
       } catch { incomplete = true; }
@@ -49,7 +49,7 @@ export function useWcaCalendar(owner: string, today: string, onSynced?: () => Pr
       if (!cancelled) setSnapshot({ owner, loading: false, competitions, incomplete });
     });
     return () => { cancelled = true; };
-  }, [owner, wcaId, today, revision, onSynced]);
+  }, [owner, wcaId, today, isZh, revision, onSynced]);
   useEffect(() => {
     const refresh = () => setRevision((r) => r + 1);
     window.addEventListener('focus', refresh);

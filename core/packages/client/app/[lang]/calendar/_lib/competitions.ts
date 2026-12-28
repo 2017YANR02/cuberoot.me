@@ -1,3 +1,4 @@
+import { competitionPresentation } from '@/lib/comp-localize';
 import type { Comp } from '@/lib/comp-search';
 import type { WcaCompetition } from '@/lib/wca-person-api';
 export type CompetitionSource = 'attended' | 'registered' | 'followed' | 'upcoming';
@@ -16,4 +17,10 @@ export function mergeCalendarCompetitions(index: Comp[], history: WcaCompetition
     entries.set(c.id, { ...indexed.get(c.id), ...c, country: c.country_iso2, source: 'attended' });
   }
   return [...entries.values()].sort((a, b) => a.start_date.localeCompare(b.start_date) || a.id.localeCompare(b.id));
+}
+
+export function calendarCompetitionLabels(c: CalendarCompetition, isZh: boolean) {
+  return competitionPresentation(c.id, c.name, {
+    name: c.name, city: c.city ?? '', country_iso2: c.country, venue_address: '',
+  }, { nameZh: c.name_zh ?? null, location: null }, isZh).calendar;
 }
