@@ -6,11 +6,13 @@
  * 1:1 port from packages/client-vite/src/pages/wb/WbPage.tsx (Vite SPA).
  */
 import { ClientLoadStatus } from '@/components/StartupStatus';
-import MoreToggle from '@/components/MoreToggle';
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Search, ExternalLink, Trophy, Play } from '@app-foundation/icons/lucide';
+import { tr } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
+import { matchesText, recordMatches, webLink } from './records';
 import { wbEventZh } from './names';
 import { useWbData } from './use_wb_data';
 import type { WbCategory, WbEvent, WbRecord, WbTab } from './types';
@@ -27,7 +29,7 @@ export default function WbPage() {
   const lang: 'zh' | 'en' = (i18n.language.startsWith('zh') ? 'zh' : 'en');
   const t = useT();
 
-  const { data, error } = useWbData();
+  const { data, error, retry } = useWbData();
   const [tabId, setTabId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -83,7 +85,7 @@ export default function WbPage() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('搜索:选手 / 项目 / 国家', 'Search cuber / event / country')}
           />
-          {query && <ClearButton onClick={() => setQuery('')} isZh={lang === 'zh'} preserveFocus />}
+          {query && <ClearButton variant="standalone" onClick={() => setQuery('')} isZh={lang === 'zh'} preserveFocus />}
         </div>
 
         {data && data.tabs.length > 0 && (
@@ -97,7 +99,6 @@ export default function WbPage() {
                 onClick={() => setTabId(t.id)}
               >
                 {t.name[lang]}
-                <span className="wb-tab-count">{countEvents(t)}</span>
               </button>
             ))}
           </nav>
@@ -105,7 +106,12 @@ export default function WbPage() {
       </div>
 
       <main className="wb-main">
-        {error && <div className="wb-error">{t('加载失败', 'Failed to load')}: {error}</div>}
+        {error && (
+          <div className="wb-error" role="alert">
+            {error}
+            <button type="button" className="btn-primary" onClick={retry}>{t('重试', 'Retry')}</button>
+          </div>
+        )}
         {!data && !error && <ClientLoadStatus />}
         {data && filteredCats.length === 0 && (
           <div className="wb-empty">{t('没有匹配项', 'No matches')}</div>
@@ -114,7 +120,7 @@ export default function WbPage() {
           const key = `${activeTab?.id}/${cat.id}`;
           const isCollapsed = !!collapsed[key];
           return (
-            <section key={cat.id} className="wb-category">
+            <section key={key} className="wb-category">
               <MoreToggle
                 className="wb-cat-header"
                 onClick={() => setCollapsed((c) => ({ ...c, [key]: !c[key] }))}
@@ -124,13 +130,13 @@ export default function WbPage() {
                 <h2>{cat.name[lang]}</h2>
                 <span className="wb-cat-count">{cat.events.length} {t('项', 'events')}</span>
               </MoreToggle>
-              {!isCollapsed && (
+              <MoreTogglePanel expanded={!isCollapsed}>
                 <div className="wb-event-grid">
                   {cat.events.map((e) => (
                     <EventCard key={e.id + '/' + e.name} event={e} lang={lang} />
                   ))}
                 </div>
-              )}
+              </MoreTogglePanel>
             </section>
           );
         })}
@@ -138,7 +144,7 @@ export default function WbPage() {
         {data && (
           <footer className="wb-footer">
             {t('数据更新于', 'Updated')}: {data.scrapedAt.slice(0, 10)}{' '}
-            <a href={data.sourceUrl} target="_blank" rel="noopener noreferrer">speedsolving.com wiki</a>
+            <a href={webLink(data.sourceUrl) ?? SOURCE_URL} target="_blank" rel="noopener noreferrer">speedsolving.com wiki</a>
           </footer>
         )}
       </main>
@@ -166,6 +172,7 @@ function EventCard({ event, lang }: { event: WbEvent; lang: 'zh' | 'en' }) {
 }
 
 function RecordRow({ r, lang }: { r: WbRecord; lang: 'zh' | 'en' }) {
+  const video = webLink(r.video);
   const cuberName = displayCuberName(r.cuber, lang === 'zh');
   return (
     <li className="wb-record">
@@ -177,28 +184,12 @@ function RecordRow({ r, lang }: { r: WbRecord; lang: 'zh' | 'en' }) {
       </span>
       <span className="wb-date">{r.date ?? ''}</span>
       <span className="wb-extra">
-        {r.video && (
-          <a href={r.video} target="_blank" rel="noopener noreferrer" className="wb-video" title={r.video} aria-label={r.video}>
-            <Play size={12} />
+        {video && (
+          <a href={video} target="_blank" rel="noopener noreferrer" className="wb-video" aria-label={tr({ zh: `播放 ${cuberName} 的视频`, en: `Play video for ${cuberName}` })}>
+            <Play size={16} />
           </a>
         )}
       </span>
     </li>
-  );
-}
-
-function countEvents(t: WbTab): number {
-  return t.categories.reduce((s, c) => s + c.events.length, 0);
-}
-
-function matchesText(s: string, q: string): boolean {
-  return s.toLowerCase().includes(q);
-}
-
-function recordMatches(r: WbRecord, q: string): boolean {
-  return (
-    matchesText(r.cuber, q) ||
-    matchesText(r.country, q) ||
-    matchesText(r.format, q)
   );
 }

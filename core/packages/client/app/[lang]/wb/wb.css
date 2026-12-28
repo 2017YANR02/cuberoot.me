@@ -123,6 +123,7 @@
 }
 
 .wb-search .wb-search-input {
+    min-width: 0;
     flex: 1;
     border: none;
     outline: none;
@@ -172,20 +173,6 @@
     color: var(--accent-foreground);
 }
 
-.wb-tab-count {
-    font-size: 0.7rem;
-    padding: 1px 6px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--foreground) 6%, transparent);
-    color: inherit;
-    opacity: 0.8;
-}
-
-.wb-tab.is-active .wb-tab-count {
-    /* active tab 内 — 叠在 accent 上,白 22% 维持浅彩 chip 观感 (light/dark 无差) */
-    background: color-mix(in srgb, #fff 22%, transparent);
-}
-
 /* ── Main ── */
 
 .wb-main {
@@ -204,7 +191,11 @@
 }
 
 .wb-error {
-    color: #B71234;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    color: color-mix(in srgb, var(--destructive) 55%, var(--foreground));
 }
 
 /* ── Category section ── */
@@ -310,10 +301,10 @@
 
 .wb-record {
     display: grid;
-    grid-template-columns: 56px 72px 1fr auto auto;
+    grid-template-columns: 56px 72px minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 0.5rem;
-    padding: 5px 0;
+    min-height: 44px;
     font-size: 0.83rem;
     border-bottom: 1px solid transparent;
     transition: background 0.1s;
@@ -375,18 +366,22 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    min-width: 16px;
+    min-width: 44px;
     justify-content: flex-end;
 }
 
 .wb-video {
     color: var(--wb-text-mute);
     display: inline-flex;
-    padding: 3px;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
     border-radius: 4px;
     transition: color 0.15s, background 0.15s;
 }
 
+.wb-video:focus-visible,
 .wb-video:hover {
     color: var(--wb-accent);
     background: var(--wb-accent-soft);
@@ -426,7 +421,7 @@
     .wb-main { padding: 1rem; }
     .wb-event-grid { grid-template-columns: 1fr; }
     .wb-record {
-        grid-template-columns: 48px 64px 1fr auto;
+        grid-template-columns: 48px 64px minmax(0, 1fr) auto;
         font-size: 0.8rem;
     }
     .wb-date { display: none; }
