@@ -14,7 +14,7 @@ import { useOwnerKey } from '@/lib/auth-store';
  * 「未学」是补集,必须有整套 key 才算得出来 —— 虚拟集(LSLL 57 万)算不出,单独说明。
  */
 import { ClientLoadStatus } from '@/components/StartupStatus';
-import PageHeading from '@/components/PageHeading';
+import ProgressHeading from '../ProgressHeading';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
 import { pairName, pairHref, targetOf } from '@cuberoot/timer-ui/practice/lsll/chain';
@@ -226,12 +226,7 @@ function ProgressCases() {
 
   return (
     <div className="alg-root">
-      <div className="alg-cat-header">
-
-        <PageHeading backHref="/alg/progress" titleClassName="alg-cat-title">
-          <span>{tr({ zh: '公式清单', en: 'Algorithm list' })}</span>
-        </PageHeading>
-      </div>
+      <ProgressHeading backHref="/alg/progress" title={tr({ zh: '公式清单', en: 'Algorithm list' })} />
 
       <div className="alg-prog-body">
         <div className="alg-cases-toolbar">

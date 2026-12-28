@@ -242,7 +242,7 @@ interface TrainerMarksState {
 let loadToken = 0;
 
 /** 拉一个 set 的云端标记(失败返回 null,调用方退化成纯本地)。 */
-async function fetchSetMarks(puzzle: string, setSlug: string, session: string): Promise<CaseMarks | null> {
+async function fetchSetMarks(puzzle: string, setSlug: string, session: string, readOnly = false): Promise<CaseMarks | null> {
   if (!session || getSessionToken() !== session) return null;
   try {
     const data = await handleApi<{ marks: CaseMarks }>(
@@ -251,12 +251,21 @@ async function fetchSetMarks(puzzle: string, setSlug: string, session: string): 
     if (getSessionToken() !== session) return null;
     // 云端可能还留着老版本设备写上去的退役字段——同样洗掉,并把清除回传
     const { marks, cleaned } = dropRetiredMarkData(data.marks, Date.now());
-    if (cleaned.length > 0) queueUpload(puzzle, setSlug, cleaned, session);
+    if (!readOnly && cleaned.length > 0) queueUpload(puzzle, setSlug, cleaned, session);
     return marks;
   } catch (e) {
     console.warn('[trainer-marks] cloud load failed, local only', e);
     return null;
   }
+}
+
+/** 仅供总览核对超出题库大小的计数。云端明细缺失时不能用空的本地缓存覆盖聚合。 */
+export async function readProgressMarks(puzzle: string, set: string): Promise<CaseMarks | null> {
+  const session = getSessionToken();
+  if (!session) return loadLocal(puzzle, set);
+  const cloud = await fetchSetMarks(puzzle, set, session, true);
+  if (!cloud || getSessionToken() !== session) return null;
+  return mergeMarks(loadLocal(puzzle, set), cloud).merged;
 }
 
 export const useTrainerMarks = create<TrainerMarksState>((set, get) => ({

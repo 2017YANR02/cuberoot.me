@@ -58,9 +58,11 @@ export function collectCases(sources: readonly SetCaseSource[], filter: CaseFilt
     const ps = `${src.puzzle}/${src.set}`;
     const recs = src.recs ?? {};
     const seen = new Set<string>();
+    // 与总览使用相同的范围。离线或虚拟集没有完整清单，保留可读的历史记录。
+    const current = src.allKeys?.length ? new Set(src.allKeys) : null;
     for (const key in src.marks) {
       const m = src.marks[key];
-      if (!m.s) continue;                       // 墓碑
+      if (!m.s || (current && !current.has(key))) continue;
       seen.add(key);
       const c: ProgressCase = {
         ps, puzzle: src.puzzle, set: src.set, key,

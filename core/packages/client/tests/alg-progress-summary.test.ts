@@ -38,4 +38,13 @@ describe('algorithm progress totals', () => {
     ));
     expect(totals).toMatchObject({ complete: false, known: 21, knownTracked: 0, tracked: 40 });
   });
+
+  it('keeps unmatched history out of the denominator for another set when details are unavailable', () => {
+    const rows = buildRows({
+      '3x3/pll': { mastered: 24, learning: 1 },
+      '3x3/oll': { mastered: 41, learning: 5 },
+    }, {}, { '3x3/pll': 21, '3x3/oll': 57 }, {});
+    expect(rows.get('3x3')?.find(row => row.slug === 'pll')?.total).toBeNull();
+    expect(progressTotals(rows)).toMatchObject({ complete: false, known: 57, knownMarked: 46, mastered: 65 });
+  });
 });

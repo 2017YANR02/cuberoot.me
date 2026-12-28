@@ -24,6 +24,11 @@ export interface SetRow {
 
 const emptyMarks = (): SetMarkSummary => ({ learning: 0, mastered: 0 });
 
+// 历史标记可能包含已下线的情况。分母不可靠时只显示计数，不能拿已标记数充当总数。
+export function validSetSize(size: number | undefined, marks: SetMarkSummary, tracked: number) {
+  return size && size > 0 && size >= marks.mastered + marks.learning && size >= tracked ? size : null;
+}
+
 /** 两张表的 key 并集 → 按 puzzle 分组的行,保持 ALG_CATALOG 里的 set 顺序。 */
 export function buildRows(
   marks: MarkOverview, srs: SrsOverview, counts: Record<string, number>,
@@ -40,13 +45,15 @@ export function buildRows(
       seen.add(key);
       // 虚拟集(LSLL)库里没有行,`/v1/alg/sets` 的 count 数不到它 —— 分母由它自己报
       const v = virtualAlgSet(p, slug);
+      const summary = marks[key] ?? emptyMarks();
+      const memory = srs[key] ?? emptySrsStat();
       rows.push({
         puzzle: p, slug, key, name,
-        total: v?.totalCases ?? counts[key] ?? null,
+        total: validSetSize(v?.totalCases ?? counts[key], summary, memory.tracked),
         virtual: !!v,
         rounds: v?.totalRounds ? { done: sweptRounds[key] ?? 0, total: v.totalRounds } : null,
-        marks: marks[key] ?? emptyMarks(),
-        srs: srs[key] ?? emptySrsStat(),
+        marks: summary,
+        srs: memory,
       });
     };
     for (const meta of ALG_CATALOG[p]) push(meta.slug, tr({ zh: meta.zh, en: meta.en }));
