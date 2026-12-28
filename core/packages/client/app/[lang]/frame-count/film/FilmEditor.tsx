@@ -17,6 +17,7 @@ import { bounds, formats, fromCs, newClip, type Clip, type Project, type Source 
 import { deleteFilm, openFilm, savedFilms, saveFilm } from './drafts';
 import { useQueryState } from 'nuqs';
 import { Details, linkedRound } from './Details';
+import { filmTheme, loadFilmFonts } from '@/lib/video-tools/round/paint';
 import { Player } from './Player';
 import './film.css';
 
@@ -57,7 +58,16 @@ export default function FilmEditor({ active }: { active: boolean }) {
   const [percent, progress] = useState<number>();
   const [flag, setFlag] = useState<HTMLImageElement>();
   const flagEl = useRef<HTMLSpanElement>(null);
-  const art = useMemo(() => ({ zh, flag }), [zh, flag]);
+  const [theme, setTheme] = useState<ReturnType<typeof filmTheme>>();
+  useEffect(() => { setTheme(filmTheme()); }, []);
+  const art = useMemo(() => theme && ({ ...theme, zh, flag }), [theme, zh, flag]);
+  const [previewArt, setPreviewArt] = useState<typeof art>();
+  useEffect(() => {
+    if (!art) return;
+    let current = true;
+    void loadFilmFonts(art, p.person).then(() => { if (current) setPreviewArt({ ...art }); });
+    return () => { current = false; };
+  }, [art, p.person]);
   const abort = useRef<AbortController | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const replace = useRef<number | null>(null);
@@ -178,12 +188,15 @@ export default function FilmEditor({ active }: { active: boolean }) {
     setMessage('');
   }
   async function encode() {
+    if (!art) return;
+
     const controller = new AbortController();
     abort.current = controller;
     setMessage('');
     progress(0);
     try {
       const { exportRound } = await import('@/lib/video-tools/round/export');
+      await loadFilmFonts(art, p.person);
       const blob = await exportRound(p, art, controller.signal, progress);
       const name = [p.person, p.competition, p.event, p.round, p.format].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]/g, '-');
       downloadBlob(name + '.mp4', blob);
@@ -236,8 +249,8 @@ export default function FilmEditor({ active }: { active: boolean }) {
       </div>)}
     </div> : <div className="rf-layout" ref={panel}>
       <div className="rf-view">
-        <Player key={index + ':' + clip.source.file.name + ':' + clip.source.file.lastModified}
-          project={p} art={art} index={index} edit={edit} active={active} disabled={busy} playing={playing} play={play} next={next} />
+        {art && <Player key={index + ':' + clip.source.file.name + ':' + clip.source.file.lastModified}
+          project={p} art={previewArt ?? art} index={index} edit={edit} active={active} disabled={busy} playing={playing} play={play} next={next} />}
       </div>
       <ResizeDivider className="rf-divider" label={t('调整预览宽度', 'Resize preview')}
         getSize={el => el.previousElementSibling!.getBoundingClientRect().width}

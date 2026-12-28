@@ -13,7 +13,7 @@ export function captionCubeRect(width: number, height: number, position?: CubePo
   const top = position ? Math.round(position.y * height) : pad;
   return { left: Math.max(0, Math.min(width - edge, left)), top: Math.max(0, Math.min(height - edge, top)), edge };
 }
-export interface CaptionStyle { highlight?: string; cubePosition?: CubePosition; cubeScale?: number; font: string; size: number; stroke: number; x: number; y: number; comments: boolean }
+export interface CaptionStyle { foreground?: string; highlight?: string; cubePosition?: CubePosition; cubeScale?: number; font: string; size: number; stroke: number; x: number; y: number; comments: boolean }
 export const initialCaptionStyle: CaptionStyle = {
   font: 'CaptionPixter', size: 64, stroke: 6, x: .5, y: .30, comments: false,
 };
@@ -152,7 +152,7 @@ export function paintCaption(ctx: CanvasRenderingContext2D, cues: PreparedCaptio
         ctx.strokeText(piece.text, x, y);
         if (piece.active && !style.highlight) { ctx.strokeStyle = 'white'; ctx.lineWidth = stroke * 1.55; ctx.strokeText(piece.text, x, y); }
       }
-      ctx.fillStyle = piece.active ? (style.highlight ?? 'black') : 'white';
+      ctx.fillStyle = piece.active ? (style.highlight ?? 'black') : (style.foreground ?? 'white');
       ctx.fillText(piece.text, x, y);
       x += piece.width;
     }
