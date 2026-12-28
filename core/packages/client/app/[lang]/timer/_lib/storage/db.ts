@@ -100,6 +100,7 @@ function createRecordRuntime() {
     pendingWrites: 0,
     persistRequested: false,
     writeFailure: false,
+    discardRecovery: false,
   };
 }
 
@@ -125,7 +126,7 @@ export async function mergeSyncedTimerData(update: (current: DbShapeV3) => DbSha
   return true;
 }
 export function timerUndoAction() {
-  return runtime.records?.get('recovery') ? timerRecoveryAction(runtime.records.get('recoveryAction')) : null;
+  return !runtime.discardRecovery && runtime.records?.get('recovery') ? timerRecoveryAction(runtime.records.get('recoveryAction')) : null;
 }
 export function canUndoTimerImport() { return timerUndoAction() !== null; }
 
@@ -157,10 +158,18 @@ function enqueue(db: DbShapeV3, extra?: Record<string,string|undefined>, canComm
   if (!extra) rememberDatabase(db);
   runtime.pendingWrites++;
   const task = runtime.writes.catch(() => undefined).then(async () => {
-    await store.save({ database: db }, extra, canCommit);
+    // A superseded import must lose its undo point in the same transaction
+    // that persists the local solve. Keep the guard through failed retries.
+    const changes = runtime.discardRecovery
+      ? { recovery: undefined, recoveryAction: undefined, ...extra } : extra;
+    await store.save({ database: db }, changes, canCommit);
+    runtime.discardRecovery = false;
     // A local solve can be queued between the IDB revision check and completion.
     // Leave the remote cursor untouched so the next exchange replays this page.
-    if (extra && runtime.volatileDatabase !== previous) throw new Error('Concurrent timer edit');
+    if (extra && runtime.volatileDatabase !== previous) {
+      if (extra.recovery) runtime.discardRecovery = true;
+      throw new Error('Concurrent timer edit');
+    }
     if (extra) rememberDatabase(db);
   });
   // A cancelled import has a caller that handles its error. It must not block
@@ -189,6 +198,7 @@ export async function replaceTimerData(db: DbShapeV3, canCommit: () => boolean, 
   }, () => canCommit() && original === runtime.volatileDatabase);
 }
 export async function undoTimerImport() {
+  if (!canUndoTimerImport()) throw new Error('No recovery');
   const db = parseImportedDb(runtime.records?.get('recovery') ?? '');
   if (!db) throw new Error('No recovery');
   await replaceTimerData(db, () => true, 'undo');

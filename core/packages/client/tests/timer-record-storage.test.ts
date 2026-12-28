@@ -148,3 +148,43 @@ it('does not block later sync after cancelling an import', async () => {
   expect(db.loadAll()['333']).toEqual([first]);
   expect(db.canUndoTimerImport()).toBe(false);
 });
+
+it('discards the undo point when a solve arrives just after the import commits', async () => {
+  const db = await import('@/app/[lang]/timer/_lib/storage/db');
+  const { TimerRecordStore } = await import('@cuberoot/timer-ui/timer-storage');
+  await db.openTimerDatabase();
+  const save = TimerRecordStore.prototype.save;
+  const solves = [first, { ...first, id: 'new' }];
+  const spy = vi.spyOn(TimerRecordStore.prototype, 'save').mockImplementationOnce(async function (this: TimerRecordStore, ...args) {
+    await save.apply(this, args);
+    db.saveAll({ '333': solves });
+  });
+  try {
+    await expect(db.migrateSessions([{ name: 'Late', event: '333', solves: [first] }], () => true)).rejects.toThrow('Concurrent timer edit');
+    await expect(db.undoTimerImport()).rejects.toThrow('No recovery');
+    await db.flushTimerWrites();
+    expect(db.canUndoTimerImport()).toBe(false);
+    vi.resetModules();
+    const reopened = await import('@/app/[lang]/timer/_lib/storage/db');
+    await reopened.openTimerDatabase();
+    expect(reopened.canUndoTimerImport()).toBe(false);
+    expect(reopened.loadAll()['333']).toEqual(solves);
+    expect(reopened.listSessions()).toHaveLength(1);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it('keeps the write error when a stale tab reverts a conflicting edit to its cached value', async () => {
+  const db = await import('@/app/[lang]/timer/_lib/storage/db');
+  await db.openTimerDatabase();
+  const { webTimerDatabaseName } = await import('@cuberoot/timer-ui/timer-storage');
+  const other = new TimerRecordStore(indexedTimerRows(webTimerDatabaseName));
+  await other.load();
+  await other.save({ database: createTimerDatabase(1, 'other', 'en') });
+  for (const comment of ['edit', undefined]) {
+    db.saveAll({ '333': [{ ...first, comment }] });
+    await expect(db.flushTimerWrites()).rejects.toThrow();
+    expect(db.timerWriteFailed()).toBe(true);
+  }
+});

@@ -127,6 +127,7 @@ const rowKey = (session: string, event: EventId, index: number) => JSON.stringif
 export class TimerRecordStore {
   private rows = new Map<string, string>();
   private ready = false;
+  private needsRevisionCheck = false;
   private snapshot?: Snapshot;
   constructor(private backend: TimerRows) {}
 
@@ -208,9 +209,13 @@ export class TimerRecordStore {
     set('header', JSON.stringify({ envelope: { ...value, database }, sessions: Object.keys(dataBySession), layout }));
     for (const [key, content] of Object.entries(extras)) set(key, content);
     if (!canCommit()) throw new Error('Import cancelled');
-    if (!put.length && !remove.length) return;
+    // A reverted edit can equal the cached snapshot even when a different tab
+    // has changed the database. A failed commit must pass a real revision check.
+    if (!put.length && !remove.length && !this.needsRevisionCheck) return;
     const revision = crypto.randomUUID();
+    this.needsRevisionCheck = true;
     await this.backend.commit({ expected: this.rows.get('revision') ?? '', revision, put, remove }, canCommit);
+    this.needsRevisionCheck = false;
     for (const key of remove) this.rows.delete(key);
     for (const [key, content] of put) this.rows.set(key,content);
     this.rows.set('revision', revision);
