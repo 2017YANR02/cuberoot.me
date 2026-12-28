@@ -56,8 +56,7 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
                 let button: TimerMenuButton
                 if let existing = self.touchAnchors[key] { button = existing }
                 else {
-                    button = TimerMenuButton(type: .custom)
-                    button.showsMenuAsPrimaryAction = true
+                    button = TimerMenuButton.makeAnchor()
                     button.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self, weak button] supply in
                         guard let self, let button else { supply([]); return }
                         button.supply = supply
@@ -94,7 +93,7 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
 
-            let button = touchButton ?? TimerMenuButton(type: .custom)
+            let button = touchButton ?? TimerMenuButton.makeAnchor()
             var delivered = false
             let choose: (String) -> Void = { [weak self, weak button] id in
                 guard !delivered else { return }
@@ -171,7 +170,6 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             guard #available(iOS 17.4, *) else { call.resolve(); return }
             button.menu = UIMenu(children: sections)
-            button.showsMenuAsPrimaryAction = true
             button.overrideUserInterfaceStyle = call.getBool("dark") == true ? .dark : .light
             button.frame = CGRect(x: call.getDouble("x") ?? 0, y: call.getDouble("y") ?? 0,
                                   width: call.getDouble("width") ?? 1, height: call.getDouble("height") ?? 1)
@@ -215,6 +213,14 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
 }
 
 private final class TimerMenuButton: UIButton {
+    static func makeAnchor() -> TimerMenuButton {
+        let button = TimerMenuButton(type: .custom)
+        button.showsMenuAsPrimaryAction = true
+        // Keep the shared group and item order even when UIKit opens above the anchor.
+        if #available(iOS 16.0, *) { button.preferredMenuElementOrder = .fixed }
+        return button
+    }
+
     var didClose: (() -> Void)?
     var afterDismissal: [() -> Void] = []
     var supply: (([UIMenuElement]) -> Void)?
