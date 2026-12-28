@@ -3533,12 +3533,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     : { page: `account/${accountPage}`, parent: accountPage === 'home' ? null
       : accountPage === 'recover-password' ? 'account/sign-in' : 'account/home' };
   const toolsPreview = webPreview.tools ?? { page: 'tools/home', parent: null };
-  const timerPage = practice ? 'timer/practice' : timerMode === 1 ? 'timer' : `timer/${timerMode}`;
+  const fullscreenSolo = fullscreen && !practice && timerMode === 1;
+  const timerPage = practice ? 'timer/practice' : fullscreenSolo ? 'timer/fullscreen' : timerMode === 1 ? 'timer' : `timer/${timerMode}`;
   const baseView = view === 'appearance' ? appearanceReturnRef.current : view;
   const basePreview = baseView === 'account' ? accountPreview : baseView === 'tools' ? toolsPreview
     : baseView === 'chat' ? webPreview.chat ?? { page: 'chat', parent: null }
     : baseView === 'competition' ? webPreview.competition ?? { page: 'competition', parent: null }
-    : baseView === 'timer' ? { page: timerPage, parent: practice ? 'timer' : timerMode === 1 || battleModeActive ? null : 'timer' }
+    : baseView === 'timer' ? { page: timerPage, parent: practice || fullscreenSolo ? 'timer' : timerMode === 1 || battleModeActive ? null : 'timer' }
     : { page: baseView, parent: timerPage };
   const modal = openOverlay ?? (trainerSubsetOpen || (statsOpen && 'stats') || (replayBlocking && 'replay')
     || (manualEntryOpen && 'manual') || (historyModalOpen && 'history-dialog') || (layoutEditing && 'layout')
@@ -3714,7 +3715,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (current === 'appearance') return shell.querySelector('.app-appearance-settings');
       if (current === 'history') return shell.querySelector('.history-view');
       if (current === 'timer' && practiceActive.current) return shell.querySelector('.installed-practice');
-      if (current === 'timer' && timerModeRef.current !== 1 && !battleModeActiveRef.current) {
+      if (current === 'timer' && (fullscreenRef.current || timerModeRef.current !== 1) && !battleModeActiveRef.current) {
         return shell.querySelector('.view-container');
       }
       return null;
@@ -5535,26 +5536,17 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [language, updateAppAppearance]);
 
   const toggleTimerFullscreen = useCallback(() => {
-    void (async () => {
-      try {
-        if (fullscreenRef.current) {
-          if (document.fullscreenElement) await document.exitFullscreen();
-          setFullscreen(false);
-          return;
-        }
-        if (typeof document.documentElement.requestFullscreen === 'function') {
-          await document.documentElement.requestFullscreen();
-          setFullscreen(true);
-          return;
-        }
-        // Older Android WebViews still get the identical distraction-free App
-        // layout even when the platform Fullscreen API is unavailable.
-        setFullscreen(true);
-      } catch {
-        announce(copy.actionFailed);
-      }
-    })();
-  }, [announce, copy.actionFailed]);
+    if (fullscreenRef.current) {
+      setFullscreen(false);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    // The layout works independently of operating-system fullscreen permission.
+    setFullscreen(true);
+    try {
+      void document.documentElement.requestFullscreen?.().catch(() => undefined);
+    } catch { /* Older WebViews may reject the call synchronously. */ }
+  }, []);
 
   const openManualEntry = useCallback(() => {
     timer.cancelArm();
@@ -6437,7 +6429,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
             choose={(entry, method) => choosePracticeContent(entry.id, method)} />
         </Suspense>}
         {timerVisible && timerMode === 1 && (
-          <TimerSoloPage keepPreviewInline={!!training} tools={{
+          <TimerSoloPage keepPreviewInline={!!training}
+            fullscreenExit={{ label: { zh: '退出全屏', en: 'Exit fullscreen' }[language], onExit: toggleTimerFullscreen }}
+            tools={{
           tool: openOverlay === TIMER_OVERLAY_IDS.bulkTool ? 'bulk' : openOverlay === TIMER_OVERLAY_IDS.bldTool ? 'bld-helper' : openOverlay === TIMER_OVERLAY_IDS.solverTool ? 'solver' : null,
           event: activeEvent,
           scramble: scramble,

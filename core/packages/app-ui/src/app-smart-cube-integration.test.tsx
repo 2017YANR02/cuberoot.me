@@ -49,7 +49,12 @@ import { App } from './App';
 let options: InstalledAppSmartCubeOptions;
 let setRadio: (value: InstalledAppSmartCube) => void;
 let radio: InstalledAppSmartCube;
-let backListener: (() => void) | null = null;
+let backListener: ((source?: 'edge') => void) | null = null;
+let backSurface: () => HTMLElement | null;
+const backPreview = vi.fn();
+const pressKey = (code: string) => act(async () => {
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: code, code, bubbles: true }));
+});
 let now = 1_000;
 let phase: TimerPhase = 'idle';
 const stackmatListeners = new Set<(event: ExternalTimerEvent) => void>();
@@ -67,7 +72,9 @@ let extraRadio: { options?: InstalledAppSmartCubeOptions; state: InstalledAppSma
   update?: (cube: InstalledAppSmartCube) => void } | undefined;
 const host: InstalledAppHost = {
   createStackmatSource: () => stackmatSource,
-  addBackButtonListener: async (listener) => {
+  setBackPreview: backPreview,
+  addBackButtonListener: async (listener, surface) => {
+    backSurface = surface;
     backListener = listener;
     return { remove: async () => { if (backListener === listener) backListener = null; } };
   },
@@ -168,6 +175,23 @@ afterEach(async () => {
 });
 
 describe('installed App GAN lifecycle integration', () => {
+  it('retains in-app fullscreen after OS denial and exposes an iOS edge return to the timer', async () => {
+    const request = vi.fn().mockRejectedValue(new DOMException('Denied'));
+    Object.defineProperty(document.documentElement, 'requestFullscreen', { configurable: true, value: request });
+    try {
+      await pressKey('KeyF');
+      expect(request).toHaveBeenCalledOnce();
+      expect(backPreview).toHaveBeenLastCalledWith(expect.objectContaining({ page: 'timer/fullscreen', parent: 'timer' }));
+      expect(backSurface()).toBe(container.querySelector('.view-container'));
+      expect(backSurface()).not.toBeNull();
+      await act(async () => backListener?.('edge'));
+      expect(backPreview).toHaveBeenLastCalledWith(expect.objectContaining({ page: 'timer', parent: null }));
+      expect(backSurface()).toBeNull();
+    } finally {
+      Reflect.deleteProperty(document.documentElement, 'requestFullscreen');
+    }
+  });
+
   it('keeps floating navigation and its clearance while the content picker is open', async () => {
     vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
     await act(async () => root.render(<App host={{ ...host, floatingNavigation: 'draggable' }} />));
