@@ -26,7 +26,7 @@ identify the assets used by this integration. The CPU pipeline includes CubeRoot
 | --- | --- |
 | Cube bounding-box ONNX | `eb8735b0c9b90b6eb2c8612681ad005bbdcc003b0f8c2a2f35d632e7eef17382` |
 | Cube pose ONNX | `1a86b6967d44313662a8d4dc784fd638634f0949c724dc9fdc4830cff06d91aa` |
-| CPU pipeline WASM | `89a1a74fbf5dff34993b99e98178f0b79b29b327cd3bcd6bd99782eb44bacaf8` |
+| CPU pipeline WASM | `a45d05c9a185182e2b23c8e9904afce0a048973c7d31aaa01b45a5b0b2cd24a1` |
 | OpenCV PnP WASM | `83e9da3fbae4564ded4fb316d4853892e407979ac18881bb09f1c4edc9f8d96b` |
 
 The maintainer confirmed on 2026-12-12 that permission for the source and
@@ -57,9 +57,61 @@ includes individual issue timestamps, reasons and zero-based sample indices.
 These records stay local. They exclude media, filenames, raw exceptions, scrambles
 and move sequences.
 
-The iOS and Android local review bridges pass this same summary in the
-rejected call's `data` field. Diagnostic times refer to the original video,
-including when a clip starts after zero. Failed reviews remain editable.
+The iOS and Android local review bridges return the summary in `diagnostic`
+on success and in the rejected call's `data` field on failure. Export it
+from the result actions or from Diagnostics on a failed review. All times
+refer to the original video, including when a clip starts after zero.
+
+For `opening_support`, the first candidate's `at_ms` marks its first inferred
+turn. An opening mismatch alone cannot identify when filming started or
+which turn caused the divergence. The initial dense search records up to
+1,800 frame checks for one candidate, with sticker counts and clock times.
+A retry may propose a solution by resampling a single uncertain turn between
+conflicts and stable matches. The full timeline must independently verify
+the same turns. The log retains the initial evidence in `initialOpening`
+on recovery or `opening` on failure, with pass summaries in `attempts`.
+
+Failed reviews remain editable. The player can seek through a provisional
+suffix (`partial_review` in the search result, `partial` in local bridge data).
+The suffix ends at the solved anchor and requires consistent cube states
+across the retained candidates and nearby visual matches. It is excluded
+from diagnostic summaries, completed solutions and timer history.
+
+### Replaying a mobile report
+
+Select **Export replay log** before closing or retrying. The app keeps a
+private temporary file for the current clip. Only the user's export action
+opens the system file picker or share sheet. The full JSON includes the
+scramble, candidate moves, numeric detector observations, the fitted frame
+banks used for search, resolved settings, native result and UI report.
+The file excludes video, audio, account identifiers and original filenames.
+The smaller **Export summary** action omits the replay inputs and moves.
+
+Keep replay files out of Git. From `pose-fitter/`, run the following command
+with local paths to the exported JSON and a separate output file.
+
+```sh
+cargo run --locked --release --bin move-search-benchmark -- "$INPUT" "$OUTPUT" batch 128
+```
+
+Check that `frameCount` matches the number of `frames`. Compare the
+output's `result` to the log's `native.search` before evaluating a fix.
+Look at `search_attempts`, the failed checks, timestamps and the selected
+turns. The full input timeline uses milliseconds. On camera-cache runs,
+`observations` may mix repairs and cached predictions, so use the final
+ordered `frames` for search. A missing native result or interrupted search
+does not establish a move error. A different machine cannot reproduce
+device resource pressure or image detection from these inputs. A video
+may still be required to investigate decoding, pixels or a missed detection.
+
+In an iOS Debug build, place a local copy at `tmp/review-probe.mov` in the
+app data container and launch with `CUBEROOT_REVIEW_PROBE=1` to run a
+file review without saving a solve. For Simulator, use the
+`SIMCTL_CHILD_` prefix on the launch variable. The sandbox files
+`tmp/review-probe.mov.review.json` (replay) and `tmp/review-probe.json`
+(including notation) are private debugging data. Keep them local and
+remove these temporary copies after inspection.
+
 When the native search stops at its memory limit, the summary also records
 the search budget in MiB, the prepared frame count and whether the search
 was verifying inferred moves. Both directions release inactive transition

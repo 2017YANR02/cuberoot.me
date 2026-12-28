@@ -158,14 +158,19 @@ it('keeps a failed local review editable, seeks to diagnostic times and clears s
   const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
   const root = createRoot(document.createElement('div'));
   const onSave = vi.fn();
+  const exportDiagnostic = vi.fn(async (_text: string) => {});
+  const exportReplay = vi.fn(async (_session: string, _id: string) => {});
   const processing: NativeReviewProcessing = {
+    exportDiagnostic, exportReplay,
     pick: async () => ({ source: 'camera', id: 'failed', url: 'capacitor://localhost/f.mov', duration: 14.39,
       fps: 59.94, width: 1080, height: 1920, stopAnchor: { x: .5, y: .85 } }),
     thumbnails: async () => [], release: async () => {},
     reconstruct: async () => {
       throw Object.assign(new Error('no_supported_opening'), { data: {
-        outcome: 'reverse_stopped', sourceFps: 59.94, prepared: 432, evaluatedStates: 52454,
-        opening: { anchor_ms: 13976, last_reverse_ms: 17, rejections: [] },
+        outcome: 'reverse_stopped', replayAvailable: true, sourceFps: 59.94, prepared: 432, evaluatedStates: 52454,
+        opening: { anchor_ms: 13976, last_reverse_ms: 17, rejections: [],
+          frames: [{ ms: 10600, check: 'match', exact: 17, confused: 0, conflicts: 0, turn: true }] },
+        partial: { from_ms: 10400, to_ms: 13976, candidates: 2, steps: [{ ms: 10600, moves: ["R'"] }] },
       } });
     },
   };
@@ -180,9 +185,24 @@ it('keeps a failed local review editable, seeks to diagnostic times and clears s
       const alert = document.querySelector('[role=alert]')!;
       expect(alert.textContent).toContain('0.017');
       expect(alert.textContent).not.toContain('no_supported_opening');
+      const move = document.querySelector<HTMLButtonElement>('.review-partial-moves button')!;
+      expect(move.textContent).toContain("R'");
+      await act(async () => move.click());
+      expect(document.querySelector('video')?.currentTime).toBeCloseTo(10.6);
+      expect(move.getAttribute('aria-current')).toBe('step');
+      await act(async () => document.querySelector<HTMLButtonElement>('.review-partial > button')!.click());
+      expect(document.querySelector('video')?.currentTime).toBeCloseTo(10.4);
+      expect(playback).toHaveBeenCalled();
       const details = document.querySelector<HTMLDetailsElement>('.installed-video-review details')!;
       await act(async () => details.querySelector('summary')!.click());
       expect(details.open).toBe(true);
+      await act(async () => details.querySelector<HTMLButtonElement>('.review-replay-export button')!.click());
+      expect(exportReplay).toHaveBeenLastCalledWith(expect.any(String), 'failed');
+      await act(async () => details.querySelector<HTMLButtonElement>(':scope > .btn-secondary')!.click());
+      const log = JSON.parse(exportDiagnostic.mock.lastCall![0]);
+      expect(log.opening.frames[0].ms).toBe(10600);
+      expect(log).not.toHaveProperty('partial');
+      expect(log).not.toHaveProperty('replayAvailable');
       expect(details.textContent).toContain('52454');
       expect(details.textContent).toContain('432');
       await act(async () => details.querySelector('button')!.click());

@@ -8,10 +8,11 @@ export function reconstructionFailure(result: MoveSearchResult | undefined, erro
     status: result?.status, opening: result?.opening_diagnostic }, t, RECONSTRUCTION_TIMEOUT_MS);
 }
 
-export function ReviewFailure({ view, lastMoveTime }: {
+export function ReviewFailure({ view, lastMoveTime, onSeek }: {
+  onSeek?(seconds: number): void;
   view: Parameters<typeof reviewDiagnostic>[0];
   lastMoveTime?: string;
 }) {
-  return <ReviewFailurePanel report={reviewDiagnostic(view)} t={useT()} error={view.searchError}
-    lastMoveTime={lastMoveTime} timeoutMs={RECONSTRUCTION_TIMEOUT_MS} />;
+  return <ReviewFailurePanel report={{ ...reviewDiagnostic(view), partial: view.searchResult?.partial_review }} t={useT()} error={view.searchError}
+    onSeek={onSeek} lastMoveTime={lastMoveTime} timeoutMs={RECONSTRUCTION_TIMEOUT_MS} />;
 }

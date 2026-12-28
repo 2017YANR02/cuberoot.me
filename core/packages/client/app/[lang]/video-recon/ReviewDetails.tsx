@@ -101,7 +101,7 @@ export function ReviewDetails({ view, elapsed, onSeek, lastMoveTime }: {
         {elapsed && <div className="video-recon-actions"><strong>{elapsedLabel}</strong>
           <span className="video-recon-muted">{t(`点击开始后 ${seconds(elapsed.processingMs)} 秒`, `${seconds(elapsed.processingMs)} s after starting`)}</span>
         </div>}
-        {!view.cubeSolved && <ReviewFailure view={view} lastMoveTime={lastMoveTime} />}
+        {!view.cubeSolved && <ReviewFailure view={view} lastMoveTime={lastMoveTime} onSeek={time => { close(); onSeek(time); }} />}
         {!!skipped?.length && <p>{translate('frameCount.review.skipped', {
           count: skipped.reduce((n, s) => n + s.count, 0),
           segments: translate('frameCount.review.segments', { count: skipped.length }),

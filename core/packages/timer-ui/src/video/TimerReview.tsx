@@ -8,7 +8,7 @@ import { timecode } from './solve-range';
 import './review-setup.css';
 import './timer-video-review.css';
 
-export { ReviewFailurePanel, reviewFailureMessage, type ReviewFailureReport, type OpeningRejection } from './ReviewFailurePanel';
+export { ReviewDiagnosticExport, ReviewFailurePanel, reviewFailureMessage, type ReviewFailureReport, type OpeningRejection } from './ReviewFailurePanel';
 
 export type ReviewTranslate = (zh: string, en: string) => string;
 export function ReviewSourceAction({ kind, busy, onClick, t }: {
@@ -139,6 +139,7 @@ export function ReviewResultPanels({ movie, frameProgress, movieAspect, actions,
 export interface ReviewCrop { x: number; y: number; width: number; height: number }
 export interface ReviewMovie { poster?: string; stopAnchor?: { x: number; y: number }; recordingStartedAt?: number; source?: 'camera' | 'library'; useScramble?: boolean; id: string; url: string; duration: number; fps: number; width: number; height: number }
 export interface ReviewResult {
+  diagnostic?: import('./ReviewFailurePanel').ReviewFailureReport;
   cubeReplay?: import('./captured-cube-replay').CapturedCubeReplay;
   text: string;
   timeline: {offset: number; timestampMs: number}[];
@@ -166,6 +167,8 @@ export interface ReviewPreview {
   complete: boolean;
 }
 export interface NativeReviewProcessing {
+  exportDiagnostic?(text: string): Promise<void>;
+  exportReplay?(session: string, id: string): Promise<void>;
   uploadMovie?(session: string, id: string, url: string, token: string): Promise<number>;
   prepare?(session: string): Promise<void>;
   pick(session: string, source: 'library' | 'camera', formats?: import('./recording-formats').RecordingPreset[], labels?: ReturnType<typeof import('./recording-formats').cameraFormatLabels>,

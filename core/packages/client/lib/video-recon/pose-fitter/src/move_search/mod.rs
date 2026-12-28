@@ -147,7 +147,7 @@ impl Default for Config {
         }
     }
 }
-#[derive(Deserialize, Clone, Default)]
+#[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Frame {
     pub sequence: usize,
     pub frame: usize,
@@ -177,6 +177,9 @@ pub struct Engine {
     external_result: Option<serde_json::Value>,
     external_side_used: bool,
     postprocessed_result: Option<serde_json::Value>,
+    // A cadence retry replaces the entire reverse beam. Preserve its
+    // original evidence if that pass had a longer reviewable section.
+    first_opening: Option<serde_json::Value>,
 }
 impl Engine {
     pub fn new(config: Config) -> Result<Self, String> {
@@ -222,6 +225,7 @@ impl Engine {
             external_result: None,
             external_side_used: false,
             postprocessed_result: None,
+            first_opening: None,
         })
     }
     pub fn push(&mut self, input: Frame) -> Result<(), String> {
@@ -307,6 +311,10 @@ impl Engine {
         Ok(())
     }
     #[cfg(any(feature = "native-review", all(test, feature = "cpu-pipeline")))]
+    pub(crate) fn interrupted_review(&mut self) -> Option<serde_json::Value> {
+        self.temporal.as_mut()?.interrupted()
+    }
+    #[cfg(any(feature = "native-review", all(test, feature = "cpu-pipeline")))]
     pub(crate) fn verifying_inferred_moves(&self) -> bool {
         // Only the full replay of a temporal candidate switches from an
         // unknown opening to a bidirectional search with a known scramble.
@@ -368,6 +376,12 @@ impl Engine {
         if rate >= self.config.max_tps || self.config.max_rotation_tps.is_some_and(|rotation| rate <= rotation) {
             return;
         }
+        if let Some(search) = &self.bidirectional {
+            let first = search.inferred_snapshot(&self.tables, &self.frames);
+            if first["partial_review"].is_object() {
+                self.first_opening = Some(first);
+            }
+        }
         self.bidirectional = None;
         self.config.max_tps = rate;
         self.config.max_slice_tps = self.config.max_slice_tps.map(|slice| slice.min(rate));
@@ -403,7 +417,19 @@ impl Engine {
         if let Some(result)=&self.external_result {return result.clone();}
         if self.config.infer_scramble {
             if let Some(search) = &self.bidirectional {
-                return search.inferred_snapshot(&self.frames);
+                let mut result = search.inferred_snapshot(&self.tables, &self.frames);
+                if let Some(first) = &self.first_opening {
+                    let start = |r: &serde_json::Value| r["partial_review"]["from_ms"].as_u64().unwrap_or(u64::MAX);
+                    // Prefer the longer trace only when both passes failed the
+                    // same opening check. Keep gap detection and retries intact.
+                    let opening = |r: &serde_json::Value| r["opening_diagnostic"]["rejections"].as_array()
+                        .is_some_and(|rows| !rows.is_empty() && rows.iter().all(|v| v["reason"] == "opening_support"));
+                    if start(first) < start(&result) && opening(&result) && opening(first) {
+                        result["opening_diagnostic"] = first["opening_diagnostic"].clone();
+                        result["partial_review"] = first["partial_review"].clone();
+                    }
+                }
+                return result;
             }
             let mut result = self.frontier.snapshot(&self.frames, self.pending.len(), self.ended);
             result["status"] = if self.ended { "exhausted" } else { "waiting_for_frames" }.into();

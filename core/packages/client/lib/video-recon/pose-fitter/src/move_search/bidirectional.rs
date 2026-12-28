@@ -214,6 +214,7 @@ pub(super) struct Bidirectional {
     // The final layer has at most BLIND_BEAM_WIDTH candidates. Record the
     // first failed check for each, without retaining colour or pose data.
     opening_rejections: Vec<serde_json::Value>,
+    rejected_ids: Vec<usize>,
     last_reverse_index: Option<usize>,
 }
 
@@ -506,6 +507,7 @@ impl Bidirectional {
             blind_opening_floor,
             multi_frame_evidence: false,
             opening_rejections: vec![],
+            rejected_ids: vec![],
             last_reverse_index: None,
         };
         for goal in goals {
@@ -700,7 +702,10 @@ impl Bidirectional {
                             self.backward_status = "solved";
                             return;
                         }
-                        Err(reason) => self.opening_rejections.push(reason),
+                        Err(reason) => {
+                            self.rejected_ids.push(id);
+                            self.opening_rejections.push(reason);
+                        }
                     }
                 }
                 continue;
@@ -1098,7 +1103,105 @@ impl Bidirectional {
             "pending":self.sides[1].pending.len(),"deferred":self.sides[1].deferred.len(),"blocked":0,"ended":true,
             "steps":[],"solved_frame_index":null,"solved_anchor_frame":frames[self.length-1].frame})
     }
-    pub(super) fn inferred_snapshot(&self, frames: &[Prepared]) -> serde_json::Value {
+    // Keep the moves out of opening_diagnostic. That object is also exported
+    // and logged on the web. A partial path must never acquire solved status.
+    fn review_suffix(&self, t: &Tables, frames: &[Prepared], result: &mut serde_json::Value) {
+        use serde_json::json;
+        let nodes = &self.sides[1].nodes;
+        let mut ids = self.rejected_ids.clone();
+        if ids.is_empty() {
+            ids.push(self.sides[1].best);
+        }
+        let paths: Vec<_> = ids.iter().map(|&id| {
+            let mut path = Vec::new();
+            let mut cursor = id;
+            while let Some(parent) = nodes[cursor].parent {
+                path.push(cursor);
+                cursor = parent;
+            }
+            path
+        }).collect();
+        let Some(first) = paths.first() else { return };
+        let Some(end) = frames[self.length - 1].timestamp_ms else { return };
+        let mut evidence = Vec::new();
+        let mut last = end;
+        let mut start = end;
+        let mut moves = Vec::new();
+        let mut connected = true;
+        let mut conflicts_since_match = 0;
+        let mut boundary = None;
+        let mut weak = None;
+        // Compare colours in physical space. A different whole-cube orientation
+        // or two indistinguishable stickers must not break a common suffix.
+        let same = |a: &[u8], b: &[u8]| {
+            let color = |s: &[u8], i: usize| self.color_ids[s[t.geometry_positions[i]] as usize];
+            a == b || super::orientations::tables().face_permutations.iter().any(|perm|
+                (0..54).all(|i| color(a, i) == color(b, perm[i])))
+        };
+        for (index, &id) in first.iter().enumerate().rev() {
+            let node = &nodes[id];
+            let frame = &frames[node.context.depth];
+            let (Some(ms), Some(parent), Some(step)) = (frame.timestamp_ms, node.parent, node.step.as_ref()) else { return };
+            let state = &nodes[parent].context.state;
+            let view = step.geometry().and_then(|idx| frame.geometry(idx));
+            let score = view.map(|g| frontier::color(t, g, state, &self.color_ids));
+            let check = if frame.held { "held" }
+                else if frame.geometry_flagged { "geometry_flagged" }
+                else if let Some(g) = view {
+                    match flat_agreement(t, frame, g, state, &self.color_ids) {
+                        Some(true) => "match",
+                        Some(false) => "color_conflict",
+                        None => "unconfirmed_view",
+                    }
+                } else { "missing_geometry" };
+            let supported = check == "match";
+            if matches!(check, "color_conflict" | "missing_geometry" | "geometry_flagged") {
+                weak.get_or_insert(ms);
+            }
+            // A bounded, chronological trace for candidate one (no stickers, moves or pixels).
+            if index < 1800 {
+                let (_, exact, confused, conflicts) = score.unwrap_or_default();
+                evidence.push(json!({"ms":ms, "check":check,"exact":exact,"confused":confused,
+                    "conflicts":conflicts,"turn":has_layer_turn(step.moves())}));
+            }
+            if !connected { continue; }
+            // A single flat fit may disagree in mid-turn. Only bridge it
+            // between two matching views, never across a second conflict.
+            conflicts_since_match += usize::from(check == "color_conflict");
+            if ms > last || last - ms > 500 || conflicts_since_match >= 2 {
+                connected = false;
+                boundary = Some(ms);
+                continue;
+            }
+            if supported {
+                conflicts_since_match = 0;
+                last = ms;
+                start = ms;
+            }
+            if !paths[1..].iter().all(|path| path.get(index).is_some_and(|&other|
+                same(&node.context.state, &nodes[other].context.state))) {
+                connected = false;
+                boundary = Some(ms);
+                continue;
+            }
+            if !step.moves().is_empty() {
+                moves.push(json!({"ms":ms, "moves":step.moves()}));
+            }
+        }
+        evidence.reverse();
+        let detail = &mut result["opening_diagnostic"];
+        detail["frames"] = evidence.into();
+        detail["truncated"] = (first.len() > 1800).into();
+        detail["boundary_ms"] = boundary.into();
+        detail["last_weak_ms"] = weak.into();
+        moves.retain(|row| row["ms"].as_u64().is_some_and(|ms| ms > start));
+        if !moves.iter().any(|row| row["moves"].as_array().is_some_and(|names| names.iter()
+            .any(|m| m.as_str().is_some_and(|s| !s.starts_with(['x','y','z']))))) { return; }
+        moves.reverse();
+        result["partial_review"] = json!({"from_ms":start,"to_ms":end,"candidates":ids.len(),"steps":moves});
+    }
+
+    pub(super) fn inferred_snapshot(&self, t: &Tables, frames: &[Prepared]) -> serde_json::Value {
         let mut result = self.backward_snapshot(frames);
         result["search_direction"] = "reverse".into();
         result["stats"]["furthest_frames"] = (self.length - self.sides[1].nodes[self.sides[1].best].context.depth).into();
@@ -1114,6 +1217,7 @@ impl Bidirectional {
                 "last_reverse_ms": self.last_reverse_index.and_then(|i| frames[i].timestamp_ms),
                 "rejections": self.opening_rejections,
             });
+            self.review_suffix(t, frames, &mut result);
         }
         result
     }

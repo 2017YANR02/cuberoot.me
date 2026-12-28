@@ -13,6 +13,7 @@ pub(super) struct TemporalSearch {
     next: usize,
     evaluated: usize,
     verifications_failed: usize,
+    attempts: Vec<Value>,
     verification_work: usize,
     failure: Option<Value>,
     candidate: Option<Value>,
@@ -31,6 +32,7 @@ impl TemporalSearch {
             next: 0,
             evaluated: 0,
             verifications_failed: 0,
+            attempts: Vec::new(),
             verification_work: 0,
             failure: None,
             candidate: None,
@@ -113,19 +115,50 @@ impl TemporalSearch {
             }
             self.frames.sort_unstable_by_key(|f| f.sequence);
             let failure = engine.snapshot();
-            let mut plans = sample_plans(&self.frames);
-            if failure["opening_diagnostic"]["rejections"].as_array().is_some_and(|rows|
+            let rejected = failure["opening_diagnostic"]["rejections"].as_array();
+            let retry_opening = rejected.is_some_and(|rows| !rows.is_empty() &&
+                rows.iter().all(|row| row["reason"] == "opening_support"));
+            let mut plans = sample_plans(&self.frames, retry_opening);
+            if retry_opening {
+                if let Some(i) = uncertain_turn(&self.frames, &failure) {
+                    plans.insert(0, (0..self.frames.len()).filter(|&j| j != i).collect());
+                }
+            }
+            if rejected.is_some_and(|rows|
                 rows.iter().any(|row| row["reason"] == "support_gap")) {
                 plans.insert(0, (0..self.frames.len()).collect());
             }
             self.plans = plans.into_iter();
-            self.report = Some(failure.clone());
+            // Progress is polled throughout the retries. Keep the per-frame
+            // evidence and provisional turns only in the final failure.
+            let mut progress = failure.clone();
+            if let Some(fields) = progress.as_object_mut() {
+                fields.remove("partial_review");
+            }
+            if let Some(detail) = progress["opening_diagnostic"].as_object_mut() {
+                detail.remove("frames");
+            }
+            self.report = Some(progress);
             self.failure = Some(failure);
         }
 
         let mut result = engine.snapshot();
         if result["status"] == "running" {
             return;
+        }
+        if self.attempts.len() < 32 {
+            self.attempts.push(serde_json::json!({
+                "samples": if self.replay.is_empty() { self.frames.len() } else { self.replay.len() },
+                "verification": self.candidate.is_some(),
+                "resampled_ms": if self.gap_trial.is_none() && self.frames.len() == self.replay.len() + 1 {
+                    self.replay.iter().enumerate().position(|(a, &b)| a != b)
+                        .and_then(|i| self.frames[i].timestamp_ms)
+                } else { None },
+                "status": result["status"],
+                "states": result["stats"]["evaluated_states"],
+                "reason": result["opening_diagnostic"]["rejections"][0]["reason"],
+                "rejected": result["opening_diagnostic"]["rejections"].as_array().map(Vec::len),
+            }));
         }
         self.evaluated += result["stats"]["evaluated_states"].as_u64().unwrap_or(0) as usize;
         let remaining = self.config.state_limit.saturating_sub(self.evaluated);
@@ -227,6 +260,15 @@ impl TemporalSearch {
         true
     }
 
+    #[cfg(any(feature = "native-review", all(test, feature = "cpu-pipeline")))]
+    pub(super) fn interrupted(&mut self) -> Option<Value> {
+        // Reuse the recorded full-density failure. Never publish a retry's
+        // compressed clock or a solution that has not passed full replay.
+        self.failure.as_ref()?;
+        self.finish(None);
+        self.report.take()
+    }
+
     fn finish(&mut self, verified: Option<Value>) {
         // Only the initial dense pass is in source time. Later attempts can
         // use a compressed clock, so never publish those times to the player.
@@ -242,6 +284,12 @@ impl TemporalSearch {
             }
         }
         let mut result = verified.or_else(|| self.failure.take()).unwrap();
+        if let Some(mut first) = self.failure.take() {
+            // Preserve the explanation for the retry without the candidate moves.
+            if let Some(opening) = first.get_mut("opening_diagnostic") {
+                result["initial_opening"] = opening.take();
+            }
+        }
         if !spans.is_empty() {
             result["problem_spans"] = spans.into_iter().map(|(start, end)|
                 serde_json::json!({"from_ms":start,"at_ms":end})).collect();
@@ -252,6 +300,7 @@ impl TemporalSearch {
         if let Some(detail) = result.get_mut("opening_diagnostic") {
             detail["verifications_failed"] = self.verifications_failed.into();
         }
+        result["search_attempts"] = std::mem::take(&mut self.attempts).into();
         self.report = Some(result);
         self.frames.clear();
         self.replay.clear();
@@ -278,7 +327,25 @@ fn shared_gap(result: &Value) -> Option<(u64, u64)> {
         && row["from_ms"] == start && row["at_ms"] == end).then_some((start, end))
 }
 
-fn sample_plans(frames: &[Frame]) -> Vec<Vec<usize>> {
+// A wrong turn on the reverse path corrupts earlier states. Find the
+// transition from conflicting observations to a stable run of matches.
+// Re-sample just the first uncertain turn in between, keeping both clock
+// endpoints. Verification must still account for *every* original frame.
+fn uncertain_turn(frames: &[Frame], failure: &Value) -> Option<usize> {
+    let evidence = failure["opening_diagnostic"]["frames"].as_array()?;
+    let stable = evidence.windows(3).position(|run| run.iter().all(|r| r["check"] == "match"))?;
+    let conflict = evidence[..stable].iter().rposition(|r| r["check"] == "color_conflict")?;
+    if !evidence[..conflict].iter().any(|r| r["check"] == "color_conflict") { return None; }
+    let uncertain = &evidence[conflict + 1..stable];
+    if !uncertain.iter().all(|r| r["check"] == "unconfirmed_view") { return None; }
+    let tick = uncertain.iter().find(|r| r["turn"] == true)?["ms"].as_u64()?;
+    let i = frames.iter().position(|f| f.timestamp_ms == Some(tick))?;
+    if i == 0 || i + 1 >= frames.len() { return None; }
+    let gap = frames[i + 1].timestamp_ms?.checked_sub(frames[i - 1].timestamp_ms?)?;
+    (gap <= 500).then_some(i)
+}
+
+fn sample_plans(frames: &[Frame], retry_opening: bool) -> Vec<Vec<usize>> {
     // Estimate the local cadence from media timestamps. Long edits or gaps
     // must not stretch every sampling window in the clip.
     let times: Option<Vec<_>> = frames.iter().map(|f| f.timestamp_ms).collect();
@@ -298,22 +365,27 @@ fn sample_plans(frames: &[Frame]) -> Vec<Vec<usize>> {
         .collect();
     let fps = (1000. * typical.len() as f64 / typical.iter().sum::<u64>() as f64).round();
     let mut plans = Vec::new();
-    for ratio in [2. / 3., 4. / 5.] {
-        for offset in [0., 0.5] {
-            let mut plan = Vec::new();
-            let mut last_bucket = None;
-            for (i, &time) in times.iter().enumerate() {
-                let bucket =
-                    ((time - times[0]) as f64 * fps * ratio / 1000. + offset + 1e-9).floor() as u64;
-                if last_bucket == Some(bucket) {
-                    plan.pop();
-                }
-                plan.push(i);
-                last_bucket = Some(bucket);
+    // A turn close to a sample boundary can eliminate the correct branch.
+    // Try the other phases only after the normal plans fail. Never shorten
+    // the verification track or relax the two opening witnesses.
+    let mut schedules = vec![(2. / 3., 0.), (2. / 3., 0.5), (4. / 5., 0.), (4. / 5., 0.5)];
+    if retry_opening {
+        schedules.extend([(4. / 5., 0.25), (4. / 5., 0.75), (5. / 6., 0.), (5. / 6., 0.5)]);
+    }
+    for (ratio, offset) in schedules {
+        let mut plan = Vec::new();
+        let mut last_bucket = None;
+        for (i, &time) in times.iter().enumerate() {
+            let bucket =
+                ((time - times[0]) as f64 * fps * ratio / 1000. + offset + 1e-9).floor() as u64;
+            if last_bucket == Some(bucket) {
+                plan.pop();
             }
-            if plan.len() < frames.len() && !plans.contains(&plan) {
-                plans.push(plan);
-            }
+            plan.push(i);
+            last_bucket = Some(bucket);
+        }
+        if plan.len() < frames.len() && !plans.contains(&plan) {
+            plans.push(plan);
         }
     }
     plans
@@ -361,6 +433,22 @@ mod tests {
     }
 
     #[test]
+    fn isolate_uncertain_turn_only_between_conflicts_and_stable_support() {
+        let frames: Vec<_> = (0..7).map(|i| Frame {
+            timestamp_ms: Some(780 + 33 * i), ..Frame::default()
+        }).collect();
+        let mut failure = json!({"opening_diagnostic":{"frames":[
+            {"check":"color_conflict"},{"check":"color_conflict"},
+            {"check":"unconfirmed_view","ms":846,"turn":false},
+            {"check":"unconfirmed_view","ms":879,"turn":true},
+            {"check":"match"},{"check":"match"},{"check":"match"}
+        ]}});
+        assert_eq!(uncertain_turn(&frames, &failure), Some(3));
+        failure["opening_diagnostic"]["frames"][3]["turn"] = false.into();
+        assert_eq!(uncertain_turn(&frames, &failure), None);
+    }
+
+    #[test]
     fn sample_plans_preserve_source_time_and_do_not_depend_on_the_edit_origin() {
         let frames = |origin| {
             (0..32_u64)
@@ -370,10 +458,14 @@ mod tests {
                 })
                 .collect::<Vec<_>>()
         };
-        let plans = sample_plans(&frames(0));
-        assert_eq!(plans, sample_plans(&frames(713)));
+        let plans = sample_plans(&frames(0), false);
+        assert_eq!(plans, sample_plans(&frames(713), false));
         assert_eq!(plans.len(), 4);
-        for plan in plans {
+        let extra = sample_plans(&frames(0), true);
+        assert!(extra.starts_with(&plans));
+        assert!(extra.len() > plans.len());
+        assert_eq!(extra, sample_plans(&frames(713), true));
+        for plan in extra {
             assert_eq!(plan.last(), Some(&31));
             assert!(plan.windows(2).all(|p| p[1] > p[0]));
         }

@@ -21,6 +21,37 @@
 .timer-video-review[tabindex="-1"]:focus {
   outline: none;
 }
+.review-replay-export {
+  flex: 1 0 100%;
+  min-width: 0;
+  margin-block: 6px;
+}
+.review-replay-export p {
+  margin: 0 0 6px;
+  font-size: .875rem;
+  line-height: 1.45;
+  white-space: normal;
+}
+.review-partial-moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 8px;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+.review-partial-moves .btn-secondary {
+  display: grid;
+  min-width: 4rem;
+  min-height: 44px;
+  padding: 4px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.review-partial-moves [aria-current="step"] {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .timer-video-review > .timer-video-scramble-toggle {
   display: flex;
   justify-content: space-between;

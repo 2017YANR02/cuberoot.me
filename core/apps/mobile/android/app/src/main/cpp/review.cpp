@@ -611,6 +611,14 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI_REVIEW(finish)(JNIEnv *env, jclass, 
         return nullptr;
     }
 }
+extern "C" JNIEXPORT void JNICALL JNI_REVIEW(beginReplay)(JNIEnv *env, jclass, jlong handle, jstring file, jstring meta) {
+    auto &engine = *reinterpret_cast<Engine *>(handle);
+    review_replay_begin(engine.pipeline, fromJava(env, file).c_str(), fromJava(env, meta).c_str());
+}
+extern "C" JNIEXPORT jboolean JNICALL JNI_REVIEW(endReplay)(JNIEnv *env, jclass, jlong handle, jstring report) {
+    auto &engine = *reinterpret_cast<Engine *>(handle);
+    return review_replay_finish(engine.pipeline, fromJava(env, report).c_str());
+}
 extern "C" JNIEXPORT void JNICALL JNI_REVIEW(stop)(JNIEnv *, jclass, jlong handle) {
     auto e = reinterpret_cast<Engine *>(handle);
     e->cancelled = true;

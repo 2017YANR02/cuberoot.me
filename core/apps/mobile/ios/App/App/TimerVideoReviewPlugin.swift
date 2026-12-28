@@ -9,7 +9,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                                    UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIAdaptivePresentationControllerDelegate {
     let identifier = "TimerVideoReviewPlugin"
     let jsName = "TimerVideoReview"
-    let pluginMethods: [CAPPluginMethod] = ["pick", "uploadMovie", "thumbnails", "preview", "reconstruct", "release"].map {
+    let pluginMethods: [CAPPluginMethod] = ["pick", "uploadMovie", "thumbnails", "preview", "reconstruct", "exportReplay", "release"].map {
         CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
     }
 
@@ -45,6 +45,16 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         pickerLock.unlock()
         return active
     }
+
+    #if DEBUG
+    // Opt-in developer run on a supplied sandbox copy. No photo picker,
+    // timer record, account, or upload. Never enabled by a web bridge call.
+    override func load() {
+        super.load()
+        guard ProcessInfo.processInfo.environment["CUBEROOT_REVIEW_PROBE"] == "1" else { return }
+        work.async { ReviewEngine.runFileProbe() }
+    }
+    #endif
 
     @objc func pick(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
@@ -517,7 +527,14 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                     self.jobs[id] = nil
                     if self.clips[id] == nil {
                         try? FileManager.default.removeItem(at: clip.file)
+                        try? FileManager.default.removeItem(at: ReviewEngine.replayURL(clip.file))
                         call.reject("Cancelled"); return
+                    }
+                    if var diagnostic = presentation["diagnostic"] as? [String: Any] {
+                        diagnostic["replayAvailable"] = job.replayAvailable
+                        presentation["diagnostic"] = diagnostic
+                    } else if job.replayAvailable {
+                        presentation["diagnostic"] = ["replayAvailable": true]
                     }
                     switch result {
                     case .success(let text): presentation["text"] = text; call.resolve(presentation)
@@ -530,13 +547,43 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             }
         }
     }
+    @objc func exportReplay(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let (id, clip) = self.clip(for: call) else { return }
+            guard self.jobs[id] == nil, let presenter = self.bridge?.viewController,
+                  presenter.presentedViewController == nil else { call.reject("Review busy"); return }
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let file = folder.appendingPathComponent("cuberoot-review-replay.json")
+                // Keep the selected version alive while the system share sheet is open.
+                try FileManager.default.linkItem(at: ReviewEngine.replayURL(clip.file), to: file)
+                let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+                sheet.completionWithItemsHandler = { _, completed, _, error in
+                    try? FileManager.default.removeItem(at: folder)
+                    if let error { call.reject(error.localizedDescription) }
+                    else { call.resolve(["completed": completed]) }
+                }
+                sheet.popoverPresentationController?.sourceView = presenter.view
+                sheet.popoverPresentationController?.sourceRect = presenter.view.bounds
+                presenter.present(sheet, animated: true)
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                call.reject("Diagnostic replay unavailable")
+            }
+        }
+    }
+
     @objc func release(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard let session = call.getString("session") else { call.reject("Missing review session"); return }
             if call.getString("id") == nil && self.pickerCall?.getString("session") == session { self.dismissPicker() }
             for (id, clip) in self.clips where clip.session == session && (call.getString("id") == nil || call.getString("id") == id) {
                 self.clips[id] = nil
-                if let job = self.jobs[id] { job.cancel() } else { try? FileManager.default.removeItem(at: clip.file) }
+                if let job = self.jobs[id] { job.cancel() } else {
+                    try? FileManager.default.removeItem(at: clip.file)
+                    try? FileManager.default.removeItem(at: ReviewEngine.replayURL(clip.file))
+                }
             }
             call.resolve()
         }
