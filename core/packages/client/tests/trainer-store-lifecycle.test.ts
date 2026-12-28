@@ -26,7 +26,7 @@ const globals = globalThis as unknown as { window: unknown; localStorage: Return
 globals.window = { location: { pathname: '/' }, addEventListener() {} };
 globals.localStorage = makeStorage();
 
-const { useTrainerStore, TimerState } = await import('@/lib/trainer-store');
+const { useTrainerStore, TimerState, presetSessionSelection, readSessionSelection } = await import('@/lib/trainer-store');
 const { caseKey } = await import('@/lib/trainer-case-key');
 const api = await import('@cuberoot/timer-ui/practice/trainer-room-api');
 const { cstimerStyleScramble } = await import('@cuberoot/timer-ui/practice/trainer-scramble');
@@ -330,5 +330,30 @@ describe('async scramble ownership', () => {
     pending.resolve('F2');
     await flush();
     expect(state().currentScramble).toBe(before);
+  });
+});
+
+describe('progress-page drills', () => {
+  it.each(['pll', 'lsll:drill'])('replaces the retained %s draw and keeps the new selection after a solve', set => {
+    const virtual = set === 'lsll:drill';
+    const enter = () => {
+      release = state().activateSessionScope();
+      if (state().set === set && state().cases.length) return;
+      const selected = readSessionSelection('3x3', set);
+      state().loadSession('3x3', set, virtual ? cases.filter(c => selected.includes(caseKey(c))) : cases,
+        { defaultAll: true });
+    };
+    for (const [i, selection] of [keys.slice(0, 2), keys.slice(2, 4)].entries()) {
+      release();
+      presetSessionSelection('3x3', set, selection);
+      enter();
+      expect(state().selected).toEqual(selection);
+      expect(selection).toContain(state().currentKey);
+      if (virtual) expect(state().cases.map(caseKey)).toEqual(selection);
+      state().startTimer(1000);
+      state().stopTimer(2000);
+      expect(state().solves).toHaveLength(i + 1);
+      expect(readSessionSelection('3x3', set)).toEqual(selection);
+    }
   });
 });

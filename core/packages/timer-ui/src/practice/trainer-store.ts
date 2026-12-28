@@ -192,8 +192,13 @@ const persist = (p: string, s: string, data: PersistedSession) => {
  * 存在的意义是让 storage key 只有一处 —— 调用方不该知道 `trainer:<puzzle>/<sessionId>` 这个格式。
  */
 export function presetSessionSelection(puzzle: string, sessionId: string, keys: readonly string[]): void {
-  const prev = loadPersisted(puzzle, sessionId);
-  persist(puzzle, sessionId, { ...prev, selected: [...keys] });
+  persistSelection(puzzle, sessionId, keys);
+  useTrainerStore.getState().invalidateDrill(puzzle, sessionId);
+}
+
+function persistSelection(puzzle: string, sessionId: string, keys: readonly string[]) {
+  const { solves } = loadPersisted(puzzle, sessionId);
+  persist(puzzle, sessionId, { solves, selected: [...keys] });
 }
 
 export function readPracticeSolves(set: string): TrainerSolve[] {
@@ -346,6 +351,7 @@ const shuffle = <T,>(arr: T[]): T[] => {
 interface TrainerState {
   /** Mount one training surface; its cleanup cancels runtime work without saving a solve. */
   resetProfile(): void;
+  invalidateDrill(puzzle: string, sessionId: string): void;
   activateSessionScope: () => () => void;
   /** Consume a completed recap round once, including across surface remounts. */
   claimRecapSweep: () => boolean;
@@ -1517,6 +1523,16 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       recapSweepClaimed = true;
       return true;
     },
+    invalidateDrill(puzzle, sessionId) {
+      cursors.delete(puzzle + '/' + sessionId);
+      if (get().puzzle !== puzzle || get().set !== sessionId) return;
+      // Returning to the same set normally skips loadSession. A new drill must
+      // rebuild even the case catalog, since virtual drills only load selected keys.
+      invalidateSessionWork();
+      set({ set: null, cases: [], selected: [], scope: null, randomPairKeys: null,
+        currentKey: null, currentName: null, currentScramble: null, hist: EMPTY_HIST,
+        peek: null, peek2: null, timerState: TimerState.NOT_RUNNING });
+    },
     resetProfile() {
       invalidateSessionWork();
       cursors.clear();
@@ -1643,7 +1659,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       if (!puzzle || !setSlug) return;
       if (get().doubleZbll) {
         const pll = new Set(get().cases.filter(isDoubleZbllPllCase).map(caseKey));
-        presetSessionSelection(puzzle, setSlug, keys.filter(key => !pll.has(key)));
+        persistSelection(puzzle, setSlug, keys.filter(key => !pll.has(key)));
       }
       persist(puzzle, get().doubleZbll ? `${setSlug}:double` : setSlug, { selected: keys, solves });
       set({ selected: keys });
