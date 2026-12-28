@@ -368,6 +368,20 @@ describe('native timer adapter', () => {
     expect(timer.state.phase).toBe('stopped');
   });
 
+  it.each(['333bld', '333ni', 'sphere', '333mr'] as const)('matches smart-cube targets for %s', event => {
+    const { timer } = fixture();
+    timer.selectEvent(event);
+    expect(timer.event).toBe(event);
+    timer.setManualScrambles('F R U');
+    timer.receiveCube({ type: 'status', phase: 'connecting', brand: 'gan-v4' });
+    timer.receiveCube({ type: 'state', facelets: smartCubeTargetFacelets(timer.scramble + " R'")! });
+    timer.receiveCube({ type: 'status', phase: 'connected', brand: 'gan-v4' });
+    expect(timer.guidance.match).not.toBe(true);
+    timer.receiveCube({ type: 'move', move: 'R', deviceTs: 1000 });
+    expect(timer.guidance.match).toBe(true);
+    timer.dispose();
+  });
+
   it('arms only on matching cube state, starts on first move and stops on solved state', () => {
     const { timer, at } = fixture();
     timer.setManualScrambles('F R U');

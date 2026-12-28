@@ -763,7 +763,7 @@ export class NativeTimer {
       scramble, row: this.wcaRow, difficulty: this.randomDifficultyCase,
     });
     this.solo.setContext({ event, scramble, id: ++this.generation,
-      targetFacelets: event === '333' || event === '333oh' ? smartCubeTargetFacelets(scramble) : null });
+      targetFacelets: timerSupportsSmartCubeAutoTiming(event) ? smartCubeTargetFacelets(scramble) : null });
   }
   selectEvent(event: string) {
     if (this.busy || !isNativeTimerEvent(event)) return;
