@@ -1,3 +1,4 @@
+import type { VideoSample } from 'mediabunny';
 import type { MovieLabels } from './movie-labels';
 import type { PreparedCaptions, CaptionStyle } from './recon-captions';
 import type { SolveRange } from '../video-recon/engine/solve-range';
@@ -23,22 +24,42 @@ export function encodeVideoFrame(source: HTMLCanvasElement | HTMLVideoElement, c
   if (source instanceof HTMLCanvasElement && !area && !rotation && !flipH && !flipV) {
     return encode(source);
   }
-  const rect = area ?? { x: 0, y: 0, width, height };
   const capture = document.createElement('canvas');
-  capture.width = rotation % 180 ? rect.height : rect.width;
-  capture.height = rotation % 180 ? rect.width : rect.height;
   const ctx = capture.getContext('2d');
   if (!ctx) return Promise.resolve(null);
-  ctx.translate(capture.width / 2, capture.height / 2);
-  ctx.rotate(rotation * Math.PI / 180);
-  ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
-  ctx.drawImage(source, rect.x, rect.y, rect.width, rect.height, -rect.width / 2, -rect.height / 2, rect.width, rect.height);
+  drawExportFrame(ctx, source, width, height, area, transform);
   return encode(capture);
 }
 
-export async function exportVideoFrame(fileName: string, frame: number, canvas?: HTMLCanvasElement | null, video?: HTMLVideoElement) {
-  let png = canvas?.width ? await encodeVideoFrame(canvas) : null;
-  if (!png && video) png = await encodeVideoFrame(video);
+// Both the preview canvas and VideoSample.draw expose display coordinates
+// (including track rotation). Crop there before applying the user's CSS transform.
+export function drawExportFrame(ctx: CanvasRenderingContext2D, source: HTMLCanvasElement | HTMLVideoElement | VideoSample,
+  width: number, height: number, area?: PixelCrop, transform?: VideoImageTransform, avc = false) {
+  const { rotation = 0, flipH = false, flipV = false } = transform ?? {};
+  const rect = area ?? { x: 0, y: 0, width, height };
+  const size = (n: number) => avc ? Math.max(2, n - n % 2) : n;
+  const w = size(rect.width), h = size(rect.height);
+  const outputWidth = rotation % 180 ? h : w;
+  const outputHeight = rotation % 180 ? w : h;
+  if (ctx.canvas.width !== outputWidth) ctx.canvas.width = outputWidth;
+  if (ctx.canvas.height !== outputHeight) ctx.canvas.height = outputHeight;
+  ctx.save();
+  try {
+    ctx.translate(outputWidth / 2, outputHeight / 2);
+    ctx.rotate(rotation * Math.PI / 180);
+    ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
+    const args = [rect.x, rect.y, rect.width, rect.height, -w / 2, -h / 2, w, h] as const;
+    if ('draw' in source) source.draw(ctx, ...args);
+    else ctx.drawImage(source, ...args);
+  } finally {
+    ctx.restore();
+  }
+}
+
+export async function exportVideoFrame(fileName: string, frame: number, canvas?: HTMLCanvasElement | null,
+  video?: HTMLVideoElement, crop?: SourceCrop, transform?: VideoImageTransform) {
+  let png = canvas?.width ? await encodeVideoFrame(canvas, crop, transform) : null;
+  if (!png && video) png = await encodeVideoFrame(video, crop, transform);
   if (!png) return false;
   downloadBlob(`${fileName.replace(/\.[^.]+$/, '')}.frame_${frame}.png`, png);
   return true;

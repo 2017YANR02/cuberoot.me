@@ -21,6 +21,7 @@ import {
 import { memo, useReducer, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { VideoCropSelection } from '@/components/VideoCropSelection';
+import { isIdentityVideoTransform } from '@cuberoot/timer-ui/video/image-tools';
 import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss } from '@/components/VideoImageTools';
 import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
 import { VideoTrimTimeline } from '@/components/VideoTrimTimeline';
@@ -46,7 +47,7 @@ async function loadMediaInfo() {
   return mediaInfoFactory;
 }
 import { readVideoTimeline, type VideoTimeline } from '@/lib/video-tools/video-timeline';
-import { planVideoExport, verifyVideoExport } from '@/lib/video-tools/export-timing';
+import { downloadBlob } from '@/lib/scramble-dist/download';
 import { encodeVideoFrame, exportVideoClip, exportVideoFrame } from '@/lib/video-tools/export';
 import { encodeCrop } from './encode-crop';
 import { requestPausedPreview } from './seek-preview';
@@ -660,7 +661,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   // 把 file 交给 WebCodecs, 避免抢读. videoFirstFrameReady 在下面声明, 但 React hooks 顺序无所谓
   // (useState 一次性返回, 不在乎彼此声明位置).
   const [videoFirstFrameReady, setVideoFirstFrameReady] = useState(false);
-  const { getFrame, prefetch, getKeyFrameThumb, keyFrameThumbs, isReady: frameBufferReady, decoderDead, loadProgress, parseFailed, audioInfo, vfrInfo, samples: fbSamples, decoderConfig: fbDecoderConfig, trackRotation } = useFrameBuffer(videoFirstFrameReady ? videoFile : null, videoFps, timeline);
+  const { getFrame, prefetch, getKeyFrameThumb, keyFrameThumbs, isReady: frameBufferReady, decoderDead, loadProgress, parseFailed, audioInfo, vfrInfo, samples: fbSamples, decoderConfig: fbDecoderConfig } = useFrameBuffer(videoFirstFrameReady ? videoFile : null, videoFps, timeline);
 
   // 帧号始终指向可见画面。只有缺少逐帧数据时才按平均帧率估算。
   const frameTime = (frame: number) => timeline?.timeAt(frame) ?? frame / videoFps;
@@ -1296,6 +1297,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       setTrimEnd(0);
       setCropMode(false);
       setCropRect(null);
+      setImageTransform(INITIAL_VIDEO_TRANSFORM);
       setIsPlaying(false);
       setUseCanvasDisplay(false);
     }
@@ -1881,6 +1883,11 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   }, [timeline, active, totalFrames, trimStart, trimEnd, videoFps, seekToFrame, seekToFrameRough, beginDragOverlay, playbackMuted, startPlayback]);
 
   // ── Export logic ──
+  const sourceCrop = useMemo(() => cropRect ? {
+    x: cropRect.left / 100, y: cropRect.top / 100,
+    width: (100 - cropRect.left - cropRect.right) / 100,
+    height: (100 - cropRect.top - cropRect.bottom) / 100,
+  } : undefined, [cropRect]);
   const handleExport = useCallback(async () => {
     if (!videoFile || !videoSrc || exporting) return;
     setExporting(true);
@@ -1894,63 +1901,18 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     const baseName = videoFile.name.replace(/\.[^.]+$/, '');
 
     try {
-      if (cropRect) {
-        // ── Crop export: WebCodecs pipeline (GPU hardware accelerated, frame-perfect) ──
-        // VideoDecoder (GPU HEVC decode) → OffscreenCanvas crop → VideoEncoder (GPU H.264) → mp4-muxer
-        if (!frameBufferReady || fbSamples.length === 0 || !fbDecoderConfig) {
-          throw new Error(t('frameCount.error.webcodecsNotReady'));
-        }
+      const range = hasTrim && videoFps > 0 ? { start: startTime, end: endTime } : undefined;
+      if (sourceCrop || !isIdentityVideoTransform(imageTransform)) {
+        if (!videoRef.current?.videoWidth) throw new Error(t('frameCount.error.webcodecsNotReady'));
+        if (ee <= es) throw new Error(t('frameCount.error.noFramesInRange'));
         showToast(t('frameCount.toast.exportingGpu'));
-
-        const vid = videoRef.current!;
-        const vw = vid.videoWidth;
-        const vh = vid.videoHeight;
-        // Crop dimensions (must be even for H.264)
-        let cropW = Math.round(((100 - cropRect.left - cropRect.right) / 100) * vw);
-        let cropH = Math.round(((100 - cropRect.top - cropRect.bottom) / 100) * vh);
-        cropW = cropW & ~1;
-        cropH = cropH & ~1;
-        const cx = Math.round((cropRect.left / 100) * vw);
-        const cy = Math.round((cropRect.top / 100) * vh);
-
-        // Frame range
-        const startIdx = Math.max(0, es);
-        const endIdx = Math.min((timeline?.count ?? fbSamples.length) - 1, ee - 1);
-        const exportCount = endIdx - startIdx + 1;
-        if (exportCount <= 0) throw new Error(t('frameCount.error.noFramesInRange'));
-
-        // Feed dependencies in decode order, but emit only selected visible frames.
-        let keyIdx = fbSamples.length, lastDecode = 0;
-        const tsMap = new Map<number, number>();
-        for (let i = startIdx; i <= endIdx; i++) {
-          const d = timeline?.frameToDecode[i] ?? i;
-          keyIdx = Math.min(keyIdx, d);
-          lastDecode = Math.max(lastDecode, d);
-          tsMap.set(Math.trunc(fbSamples[d].timestamp), i);
-        }
-        while (keyIdx > 0 && !fbSamples[keyIdx].isSync) keyIdx--;
-
         const controller = new AbortController();
         cropExport.current = controller;
-        const mp4Buf = await encodeCrop({
-          samples: fbSamples, keyIdx, lastDecode, tsMap, config: fbDecoderConfig,
-          displayWidth: vw, displayHeight: vh, rotation: trackRotation,
-          width: cropW, height: cropH, left: cx, top: cy, fps: videoFps,
-          outputTime: i => Math.round((frameTime(i) - frameTime(startIdx)) * 1_000_000),
-          onProgress: count => setExportProgress(Math.round((count / exportCount) * 100)),
-          signal: controller.signal,
-        });
-        const blob = new File([mp4Buf], `${baseName}_crop.mp4`, { type: 'video/mp4' });
-        await verifyVideoExport(blob, timeline && planVideoExport(timeline, { start: frameTime(es), end: frameTime(ee) }));
+        const result = await encodeCrop(videoFile, range, sourceCrop, imageTransform, setExportProgress, controller.signal);
         controller.signal.throwIfAborted();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = blob.name;
-        a.click();
-        URL.revokeObjectURL(url);
+        downloadBlob(`${baseName}_crop.mp4`, result);
       } else {
-        await exportVideoClip(videoFile, hasTrim && videoFps > 0 ? { start: startTime, end: endTime } : undefined, setExportProgress);
+        await exportVideoClip(videoFile, range, setExportProgress);
       }
       showToast(t('frameCount.toast.exportComplete'));
     } catch (err) {
@@ -1962,7 +1924,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       setExporting(false);
       setExportProgress(0);
     }
-  }, [timeline, videoFile, videoSrc, exporting, trimStart, trimEnd, totalFrames, videoFps, cropRect, showToast, frameBufferReady, fbSamples, fbDecoderConfig, trackRotation, t]);
+  }, [timeline, videoFile, videoSrc, exporting, trimStart, trimEnd, totalFrames, videoFps, sourceCrop, imageTransform, showToast, t]);
 
   const exportCurrentFrame = useCallback(async () => {
     const video = videoRef.current;
@@ -1973,13 +1935,13 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       return;
     }
     try {
-      if (!await exportVideoFrame(videoFile.name, currentFrame, canvas, video)) {
+      if (!await exportVideoFrame(videoFile.name, currentFrame, canvas, video, sourceCrop, imageTransform)) {
         showToast(t('frameCount.toast.encodePngFailed'));
       }
     } catch (error) {
       showToast(t('frameCount.toast.frameCaptureFailed', { msg: userErrorMessage(error, { zh: '请稍后重试', en: 'Please try again' }) }));
     }
-  }, [videoFile, useCanvasDisplay, currentFrame, showToast, t]);
+  }, [videoFile, useCanvasDisplay, currentFrame, sourceCrop, imageTransform, showToast, t]);
 
   // 总帧数 + 首帧到达信号 (用于隐藏 loading overlay + gate WebCodecs ingestion).
   // state 已在文件顶部声明 (gate useFrameBuffer 用), 这里只挂 videoSrc 变更时的兜底重置.
@@ -2064,11 +2026,6 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
 
   const endFrame = trimEnd || totalFrames;
   const canReconstruct = videoFile && readyFile === videoFile && videoFps > 0 && endFrame > trimStart;
-  const sourceCrop = cropRect ? {
-    x: cropRect.left / 100, y: cropRect.top / 100,
-    width: (100 - cropRect.left - cropRect.right) / 100,
-    height: (100 - cropRect.top - cropRect.bottom) / 100,
-  } : undefined;
   function reconstruct() {
     if (!canReconstruct || !videoFile) return;
     const duration = timeline?.duration ?? videoRef.current?.duration;

@@ -1,80 +1,78 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeCrop } from '@/app/[lang]/frame-count/encode-crop';
+import { exportVideoFrame } from '@/lib/video-tools/export';
+import { renderCuts } from '@/lib/video-tools/export-cuts';
 
-vi.mock('mp4-muxer', () => ({
-  Muxer: class { finalize() {} },
-  ArrayBufferTarget: class { buffer = new ArrayBuffer(1); },
-}));
+vi.mock('@/lib/video-tools/export-cuts', () => ({ renderCuts: vi.fn() }));
+vi.mock('@/lib/scramble-dist/download', () => ({ downloadBlob: vi.fn() }));
 
-function exportWithCodecs(rotation: 90 | 270, fail?: 'encoder' | 'decoder' | 'stalled') {
-  const transform = vi.fn();
-  const closed = vi.fn();
-  const released = vi.fn();
-  const progress = vi.fn();
-  vi.stubGlobal('OffscreenCanvas', class {
-    getContext() { return { setTransform: transform, clearRect() {}, drawImage() {} }; }
-  });
-  vi.stubGlobal('VideoFrame', class { close = released; });
-  vi.stubGlobal('EncodedVideoChunk', class {});
-  vi.stubGlobal('VideoEncoder', class {
-    constructor(private init: VideoEncoderInit) {}
-    encodeQueueSize = fail === 'stalled' ? 4 : 0;
-    configure() {}
-    encode() {
-      if (fail === 'encoder') this.init.error(new DOMException('encoder'));
-    }
-    async flush() {}
-    close = closed;
-  });
-  vi.stubGlobal('VideoDecoder', class {
-    constructor(private init: VideoDecoderInit) {}
-    configure() {}
-    decode() {
-      if (fail === 'decoder') this.init.error(new DOMException('decoder'));
-      else this.init.output({ timestamp: 0, close: released } as unknown as VideoFrame);
-    }
-    flush() { return fail ? new Promise<void>(() => {}) : Promise.resolve(); }
-    close = closed;
-  });
-  const result = encodeCrop({
-    samples: [{ index: 0, timestamp: 0, duration: 40_000, data: new Uint8Array(1), isSync: true }],
-    keyIdx: 0, lastDecode: 0, tsMap: new Map([[0, 0]]), config: { codec: 'avc1.640033' },
-    displayWidth: 180, displayHeight: 320, rotation, width: 100, height: 200, left: 14, top: 72,
-    fps: 25, outputTime: i => i * 40_000, onProgress: progress, signal: new AbortController().signal,
-  });
-  return { result, transform, closed, released, progress };
+const crop = { x: 0.1, y: 0.25, width: 0.5, height: 0.5 };
+const file = new File([], 'test.mp4');
+const transform = { rotation: 90 as const, flipH: true, flipV: false };
+function surface() {
+  const canvas = document.createElement('canvas');
+  const ctx = { canvas, save() {}, restore() {}, translate: vi.fn(), scale: vi.fn(), rotate: vi.fn(), drawImage: vi.fn() };
+  vi.spyOn(HTMLCanvasElement.prototype as { getContext(type: '2d'): CanvasRenderingContext2D | null }, 'getContext')
+    .mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+  return ctx;
 }
 
-describe('frame count crop export', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
+describe('frame count export', () => {
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.resetAllMocks(); });
+
+  it.each([90, 270] as const)('crops the same displayed region for PNG and MP4 before %i degree rotation', async rotation => {
+    const ctx = surface();
+    const edits = { rotation, flipH: rotation === 90, flipV: rotation === 270 };
+    const video = document.createElement('video');
+    Object.defineProperties(video, { videoWidth: { value: 180 }, videoHeight: { value: 320 } });
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(cb => cb(new Blob()));
+    expect(await exportVideoFrame(file.name, 0, null, video, crop, edits)).toBe(true);
+    expect(ctx.drawImage).toHaveBeenCalledWith(video, 18, 80, 90, 160, -45, -80, 90, 160);
+    const draw = vi.fn();
+    vi.mocked(renderCuts).mockImplementation(async (_, ranges, progress, _signal, paint) => {
+      expect(ranges).toEqual([{ start: 1, end: 2 }]);
+      paint!({ displayWidth: 180, displayHeight: 320, draw } as never, 1);
+      progress(1);
+      return file;
+    });
+    await encodeCrop(file, { start: 1, end: 2 }, crop, edits, vi.fn(), new AbortController().signal);
+    expect(draw).toHaveBeenCalledWith(ctx, 18, 80, 90, 160, -45, -80, 90, 160);
+    expect(ctx.canvas).toMatchObject({ width: 160, height: 90 });
+    expect(ctx.rotate.mock.calls).toEqual([[rotation * Math.PI / 180], [rotation * Math.PI / 180]]);
+    const scale = [edits.flipH ? -1 : 1, edits.flipV ? -1 : 1];
+    expect(ctx.scale.mock.calls).toEqual([scale, scale]);
   });
-  it.each([
-    [90, [0, 1, -1, 0, 166, -72]],
-    [270, [0, -1, 1, 0, -14, 248]],
-  ] as const)('applies the crop origin after %i degree rotation', async (rotation, expected) => {
-    const { result, transform, closed, released, progress } = exportWithCodecs(rotation);
-    await result;
-    expect(transform).toHaveBeenCalledWith(...expected);
-    expect(progress).toHaveBeenCalledWith(1);
-    expect(closed).toHaveBeenCalledTimes(2);
-    expect(released).toHaveBeenCalledTimes(2);
+
+  it('keeps a one-pixel selection in bounds and scales into an even AVC canvas', async () => {
+    const ctx = surface();
+    const draw = vi.fn();
+    vi.mocked(renderCuts).mockImplementation(async (_, _ranges, _progress, _signal, paint) => {
+      paint!({ displayWidth: 100, displayHeight: 100, draw } as never, 0);
+      return file;
+    });
+    await encodeCrop(file, undefined, { x: .99, y: .95, width: .01, height: .05 }, transform, vi.fn(), new AbortController().signal);
+    expect(draw).toHaveBeenCalledWith(ctx, 99, 95, 1, 5, -1, -2, 2, 4);
+    expect(ctx.canvas).toMatchObject({ width: 4, height: 2 });
   });
-  it('stops feeding the decoder while the encoder queue is full and times out a stall', async () => {
+
+  it('cancels a stalled renderer', async () => {
     vi.useFakeTimers();
-    const { result, progress, closed } = exportWithCodecs(90, 'stalled');
+    surface();
+    vi.mocked(renderCuts).mockImplementation(() => new Promise(() => {}));
+    const result = encodeCrop(file, undefined, undefined, transform, vi.fn(), new AbortController().signal);
     const rejection = expect(result).rejects.toThrow('Video export stalled');
     await vi.dynamicImportSettled();
     await vi.advanceTimersByTimeAsync(30_004);
     await rejection;
-    expect(progress).not.toHaveBeenCalled();
-    expect(closed).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(renderCuts).mock.calls[0][3].aborted).toBe(true);
   });
-  it.each(['decoder', 'encoder'] as const)('releases codecs on %s error even with a stuck flush', async fail => {
-    const { result, closed, released } = exportWithCodecs(90, fail);
-    await expect(result).rejects.toThrow(fail);
-    expect(closed).toHaveBeenCalledTimes(2);
-    expect(released).toHaveBeenCalledTimes(fail === 'encoder' ? 2 : 0);
+
+  it.each(['encoder', 'decoder'])('propagates %s failures without waiting for a timeout', async error => {
+    vi.useFakeTimers();
+    surface();
+    vi.mocked(renderCuts).mockRejectedValue(new Error(error));
+    await expect(encodeCrop(file, undefined, crop, transform, vi.fn(), new AbortController().signal)).rejects.toThrow(error);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
