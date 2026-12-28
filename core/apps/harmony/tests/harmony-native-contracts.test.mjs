@@ -115,3 +115,13 @@ test('ArkWeb restores each canvas viewport before color clears without resetting
     [0x0100, cube.rect], [0x4000, cube.rect],
   ]);
 });
+
+test('WeChat returns allow 1200 ms for a callback and cancel only the matching login', () => {
+  const login = read('../entry/src/main/ets/bridge/WechatLogin.ets');
+  const ability = read('../entry/src/main/ets/entryability/EntryAbility.ets');
+  assert.match(ability, /onBackground\(\)[^{]*\{(?:[^\n]*\n    )*WechatLogin\.noteBackground\(\)/);
+  assert.match(ability, /onForeground\(\)[^{]*\{(?:[^\n]*\n    )*WechatLogin\.noteForeground\(\)/);
+  assert.match(login, /login\.wentToWechat = true;[\s\S]*clearTimeout\(login\.grace\)/);
+  assert.match(login, /!login\.wentToWechat[\s\S]*login\.grace = setTimeout\(\(\) => login\.finish\(\{ cancelled: true \}\), 1200\)/);
+  assert.match(login, /if \(WechatLogin\.current !== this\) return;/);
+});
