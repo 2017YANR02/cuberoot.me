@@ -7,6 +7,8 @@ export const originalPageFields:Readonly<Record<string,string>>={
   '/v1/auth/identities': 'canRemovePassword',
   '/v1/forum/reports': 'reports[].postNo',
   '/v1/forum/review': 'items[].videos items[].videos[].durationMs items[].videos[].id items[].videos[].mime items[].videos[].sizeBytes items[].videos[].token',
+  '/v1/wca/all-events-done': 'rows[].rank',
+  '/v1/wca/success-rate': 'rows[].rank',
   '/v1/wca/sum-of-ranks': 'rows[].rank',
   '/v1/timing-reviews/:person': '[].files[].captureId [].publication [].publication.reporter [].publication.screenshots',
   '/v1/timing-reviews/mine': '[].files[].captureId [].publication [].publication.reporter [].publication.screenshots',
