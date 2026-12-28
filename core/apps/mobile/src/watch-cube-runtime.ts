@@ -1,4 +1,4 @@
-import { timerSupportsSmartCubeAutoTiming } from '@cuberoot/shared/timer/event-catalog';
+import { timerSmartCubeStartsAttemptOnTurn, timerSupportsSmartCubeAutoTiming } from '@cuberoot/shared/timer/event-catalog';
 import { EVENTS } from '@cuberoot/shared/timer/types';
 import { watchEvents } from './watch-events';
 import { summarize } from '@cuberoot/shared/timer/stats';
@@ -31,6 +31,7 @@ const bridge = createWatchCubeBridge();
 // The host supplies only timing fields, keeping recordings and preview images out of the JS call.
 Object.assign(globalThis, {
   watchEvents,
+  cubeTurnStartEvents: EVENTS.filter(event => timerSmartCubeStartsAttemptOnTurn(event.id)).map(event => event.id),
   smartCubeEvents: EVENTS.filter(event => timerSupportsSmartCubeAutoTiming(event.id)).map(event => event.id),
   watchTimerStats(solves: Solve[]) {
     return JSON.stringify(timerSoloStatRailRows(summarize(solves, solves[0]?.event)));

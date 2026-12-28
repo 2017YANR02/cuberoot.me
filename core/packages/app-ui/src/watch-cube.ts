@@ -1,4 +1,4 @@
-import { timerSupportsSmartCubeAutoTiming } from '@cuberoot/shared/timer/event-catalog';
+import { timerSmartCubeStartsAttemptOnTurn, timerSupportsSmartCubeAutoTiming } from '@cuberoot/shared/timer/event-catalog';
 import { timerSmartCubeTrainingOrientation } from '@cuberoot/shared/timer/pre-scramble';
 import type { CnMode, TrainingStartMode } from '@cuberoot/shared/timer';
 import { timerSupportsTrainingTiming } from '@cuberoot/shared/timer/training-settings';
@@ -33,6 +33,8 @@ export function createWatchCubeBridge() {
   let inspectionSec = 0, enabled = false, connected = false, contextId = '';
   let event: EventId = '333';
   const cubeTiming = () => connected && timerSupportsSmartCubeAutoTiming(event);
+  // Blind attempts include memorization. The cube only takes over after manual release.
+  const cubeOwnsPress = () => cubeTiming() && (timerSmartCubeStartsAttemptOnTurn(event) || machine.phase === 'running');
   let startMode: TrainingStartMode = 'first-turn';
   let machine = initialTimerMachineState();
   // Only a manual press owns a deadline. A cube-armed ready state must
@@ -77,7 +79,7 @@ export function createWatchCubeBridge() {
     }
     const recorded = result.solve ? recording.finish() : undefined;
     if (machine !== previous) emit({ kind: 'timer', contextId, ...machine,
-      cubeArmed: cubeTiming() && machine.phase === 'inspecting', nowMs: now, solve: result.solve, effects: result.effects, recording: recorded });
+      cubeArmed: cubeOwnsPress() && machine.phase === 'inspecting', nowMs: now, solve: result.solve, effects: result.effects, recording: recorded });
     return result.accepted !== false && machine !== previous;
   };
   const solo = new SmartCubeSoloTimerController({
@@ -210,7 +212,7 @@ export function createWatchCubeBridge() {
       if (input.kind === 'clock') {
         if (readyAt !== null && now >= readyAt && machine.phase === 'holding') action({ type: 'hold-ready' });
       } else if (input.kind === 'press-down') {
-        if (resetting || cubeTiming() || readyAt !== null || (!enabled && machine.phase !== 'running')) return;
+        if (resetting || cubeOwnsPress() || readyAt !== null || (!enabled && machine.phase !== 'running')) return;
         action({ type: 'press-down', nowMs: now });
         if (machine.phase === 'holding') {
           readyAt = now + Math.max(0, Number(input.holdMs) || 0);
@@ -219,7 +221,7 @@ export function createWatchCubeBridge() {
         solo.setRunning(machine.phase === 'running');
       } else if (input.kind === 'press-up' || input.kind === 'cancel-press') {
         if (readyAt === null) return;
-        const release = input.kind === 'press-up' && enabled && !resetting && !cubeTiming();
+        const release = input.kind === 'press-up' && enabled && !resetting && !cubeOwnsPress();
         if (release && now >= readyAt && machine.phase === 'holding') action({ type: 'hold-ready' });
         readyAt = null;
         action(release ? { type: 'press-up', nowMs: now } : { type: 'cancel-press' });
@@ -251,12 +253,12 @@ export function createWatchCubeBridge() {
       } else if (input.kind === 'cancel') {
         action({ type: 'cancel-arm' });
       } else if (input.kind === 'inspect') {
-        if (enabled && !resetting && !cubeTiming() && inspectionSec > 0 && machine.phase === 'idle') {
+        if (enabled && !resetting && !cubeOwnsPress() && inspectionSec > 0 && machine.phase === 'idle') {
           action({ type: 'press-down', nowMs: now });
         }
       } else if (input.kind === 'tap' || input.kind === 'cube-tap') {
-        if (resetting || (input.kind === 'cube-tap' && !cubeTiming())) return;
-        if (cubeTiming()) {
+        if (resetting || (input.kind === 'cube-tap' && !cubeOwnsPress())) return;
+        if (cubeOwnsPress()) {
           if (enabled && timerSupportsTrainingTiming(event) && startMode === 'manual') {
             action({ type: 'arm-from-cube', nowMs: now });
           }

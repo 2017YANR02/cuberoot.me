@@ -291,7 +291,7 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         guard active, let slot = state.current else { touch = .cancelled; return }
         // Wait for a real tap before entering inspection or arming manual
         // cube training. A scroll must not trigger either action.
-        if cube.phase == "connected" && cubeSupportsCurrentEvent {
+        if cube.phase == "connected" && cubeSupportsCurrentEvent && (phase == "running" || cube.cubeTurnStartEvents.contains(slot.event)) {
             touch = .cube
         } else if phase == "idle" && slot.inspectionSec > 0 {
             touch = .inspection
