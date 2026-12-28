@@ -17,7 +17,7 @@ const POST_PATHS = new Set([
 ]);
 function allowed(method: string, path: string): boolean {
   if (method === 'GET') return GET_PATHS.has(path) || /^admin\/users\/[1-9]\d*$/.test(path);
-  if (method === 'POST') return POST_PATHS.has(path) || /^admin\/users\/[1-9]\d*\/(profile|impersonation)$/.test(path)
+  if (method === 'POST') return POST_PATHS.has(path) || /^admin\/users\/[1-9]\d*\/(profile|impersonation|delete)$/.test(path)
     || /^link\/social\/(wechat|qq|alipay|douyin)$/.test(path);
   if (method === 'PUT') return path === 'onboarding';
   if (method === 'PATCH') return /^admin\/users\/[1-9]\d*\/admin$/.test(path);
