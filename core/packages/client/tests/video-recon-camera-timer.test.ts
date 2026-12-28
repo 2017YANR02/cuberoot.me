@@ -205,15 +205,18 @@ it('ends each original movie after the tail, cuts overlapping tails, and discard
   }
 });
 
-it('waits through transient fit errors and transfers the known opening and measured poses to file recovery', async () => {
+it.each([false, true])('recovers measured poses after a terminal source error (disconnected before stop: %s)', async disconnected => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const file = new File(['movie'], 'take.mp4');
   const completed = vi.fn();
   const order: string[] = [];
   let notify!: () => void;
+  const stream = { active: true };
+  const recorder = { result: Promise.resolve(file), stop: vi.fn(() => Promise.resolve(file)), cancel: vi.fn(), frames: undefined };
+  if (disconnected) vi.mocked(startCameraRecording).mockReturnValueOnce(recorder);
   let failure = '';
   const workspace = {
-    getSnapshot: () => ({ timerReady: true, timerReconstructions: {}, poseError: 'one bad fit', mediaError: failure }),
+    getSnapshot: () => ({ timerReady: true, stream: disconnected ? stream : undefined, timerReconstructions: {}, poseError: 'one bad fit', mediaError: failure }),
     startTimerSolve: vi.fn(), stopTimerSolve: vi.fn(), cancelTimerSearch: () => order.push('cancel'),
     subscribe(listener: () => void) { notify = listener; return () => {}; },
   } as unknown as VideoWorkspace;
@@ -231,7 +234,7 @@ it('waits through transient fit errors and transfers the known opening and measu
         result: { status: 'solved', steps: [{ frame_index: 501, geometry_option_index: 0, state_moves: ["R'"] }] } },
     }),
     setScramble: (s: string) => order.push(s),
-    reviewRecordedFile: () => order.push('review'),
+    reviewRecordedFile: (_: string, movie: File) => { expect(movie).toBe(file); order.push('review'); },
     loadModel: () => notify(),
     cleanup: vi.fn(),
   };
@@ -247,13 +250,20 @@ it('waits through transient fit errors and transfers the known opening and measu
   try {
     act(() => root.render(createElement(Harness)));
     act(() => camera.attach(workspace));
-    act(() => camera.start('R', 10, file));
-    await act(async () => { camera.stop('333', 1000); });
-    expect(create).not.toHaveBeenCalled();
-    expect(completed).not.toHaveBeenCalled();
-    failure = 'camera ended';
+    act(() => camera.start('R', 10, disconnected ? undefined : file));
+    stream.active = false;
     await act(async () => {
-      notify();
+      camera.stop('333', 1000);
+      await Promise.resolve();
+      if (disconnected) {
+        expect(recorder.stop).toHaveBeenCalledOnce();
+        expect(recorder.cancel).not.toHaveBeenCalled();
+      } else {
+        expect(create).not.toHaveBeenCalled();
+        expect(completed).not.toHaveBeenCalled();
+        failure = 'camera ended';
+        notify();
+      }
       await vi.waitFor(() => expect(completed).toHaveBeenCalledOnce());
     });
     expect(order).toEqual(['cancel', 'R', 'review']);

@@ -204,7 +204,11 @@ export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => v
     if (!attempt) return;
     const { id, live, recorder, simulatedFile, scramble } = attempt;
     const disconnected = !!recorder && !attempt.workspace.getSnapshot().stream?.active;
-    if (recorder) {
+    if (disconnected) {
+      // MediaRecorder may already have finalized a usable file when its
+      // source ended. There are no more live frames to wait for.
+      void recorder.stop();
+    } else if (recorder) {
       const finish = () => {
         clearTimeout(timeout);
         tail.current = undefined;
@@ -214,9 +218,12 @@ export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => v
       tail.current = { finish };
     }
     pending.current.set(id, { id, event, elapsedMs, scramble, simulatedFile, poses: attempt.poses, live: live && !disconnected,
-      movie: disconnected ? undefined : recorder?.result });
+      movie: recorder?.result });
     setWaiting(true);
-    if (live) attempt.workspace.stopTimerSolve(id, attempt.startClockMs + elapsedMs);
+    if (live && disconnected) {
+      attempt.workspace.stopTimerSolve(id, attempt.startClockMs + elapsedMs, 0);
+      attempt.workspace.cancelTimerSearch(id, attempt.workspace.getSnapshot().mediaError || 'Camera disconnected');
+    } else if (live) attempt.workspace.stopTimerSolve(id, attempt.startClockMs + elapsedMs);
     queueMicrotask(() => refresh.current?.());
     return attempt.id;
   }, []);
