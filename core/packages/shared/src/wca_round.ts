@@ -9,6 +9,18 @@ export const ROUND_ORDER: Record<string, number> = {
   'h': 6, '0': 7,
 };
 
+// B finals share a display bucket with finals but never award official medals.
+// A DNF average can still place when at least one attempt succeeded.
+export const MEDAL_ROUND_TYPES: readonly string[] = ['f', 'c'];
+
+export function medalPlace(result: {
+  round_type_id?: string; best: number; pos?: number; dual_round_pos?: number | null; live?: boolean;
+}): 1 | 2 | 3 | null {
+  if (result.live || !(result.best > 0) || !MEDAL_ROUND_TYPES.includes(result.round_type_id ?? '')) return null;
+  const pos = result.dual_round_pos ?? result.pos;
+  return pos === 1 || pos === 2 || pos === 3 ? pos : null;
+}
+
 // Full competition order. Unlike roundBucket(), this deliberately keeps
 // qualification, B Final and Final positions distinct for one-to-one WCIF pairing.
 const ROUND_CHRONOLOGICAL_ORDER: Readonly<Record<string, number>> = {

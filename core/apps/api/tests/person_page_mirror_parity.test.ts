@@ -99,6 +99,15 @@ describe('选手页自家源 vs WCA 官网', () => {
     }
   });
 
+  it('counts only successful official finals, using the combined placement for dual rounds', () => {
+    const row = { event_id: '333', best: 700, average: -1, round_type_id: 'f', pos: 1 };
+    expect(countMedals([
+      row, { ...row, round_type_id: 'c', pos: 2 }, { ...row, dual_round_pos: 3 },
+      { ...row, round_type_id: 'b' }, { ...row, round_type_id: '1' }, { ...row, dual_round_pos: 4 },
+      ...[-1, -2, 0].map(best => ({ ...row, best })),
+    ])).toEqual({ gold: 1, silver: 1, bronze: 1 });
+  });
+
   it('奖牌数与官网一致(决赛前三口径)', () => {
     const { gold, silver, bronze } = countMedals(rows);
     expect({ gold, silver, bronze }).toEqual({

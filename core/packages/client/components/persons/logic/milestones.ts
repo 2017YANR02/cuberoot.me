@@ -10,6 +10,7 @@
 //   grand_slam                完成所有现役 WCA 项目
 //   comeback                  连续两场比赛间隔 ≥ 3 年
 
+import { medalPlace } from '@cuberoot/shared/wca-round';
 import { wcaResultRowKey, type WcaResultRow, type WcaCompetition, type WcaPersonProfile } from '@/lib/wca-person-api';
 
 export type MilestoneType =
@@ -33,8 +34,6 @@ export interface Milestone {
   note?: { zh: string; en: string
  };
 }
-
-const FINAL_ROUND_TYPES = new Set(['f', 'c', 'b']);
 
 // 2024+ WCA 现役 17 项(2023 起退役 333ft / magic / mmagic).
 const ACTIVE_EVENTS = new Set([
@@ -166,15 +165,15 @@ export function buildMilestones(
     const seen = new Set<string>();
     const sorted = sortResultsByDate(results, compById);
     for (const r of sorted) {
-      if (!FINAL_ROUND_TYPES.has(r.round_type_id)) continue;
-      if (r.pos < 1 || r.pos > 3) continue;
-      const key = `${r.event_id}:${r.pos}`;
+      const pos = medalPlace(r);
+      if (!pos) continue;
+      const key = `${r.event_id}:${pos}`;
       if (seen.has(key)) continue;
-      seen.add(key);
       const c = compById.get(r.competition_id);
       if (!c) continue;
-      const medalZh = r.pos === 1 ? '金牌' : r.pos === 2 ? '银牌' : '铜牌';
-      const medalEn = r.pos === 1 ? 'gold' : r.pos === 2 ? 'silver' : 'bronze';
+      seen.add(key);
+      const medalZh = pos === 1 ? '金牌' : pos === 2 ? '银牌' : '铜牌';
+      const medalEn = pos === 1 ? 'gold' : pos === 2 ? 'silver' : 'bronze';
       list.push({
         type: 'first_podium',
         date: c.start_date,
