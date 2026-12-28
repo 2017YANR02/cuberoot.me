@@ -809,7 +809,7 @@ function PredictPageInner({ scope }: { scope: string }) {
               label={tr({ zh: '压暗辅助色块', en: 'Dim reference stickers' })} />
           )}
           <p className="predict-origin">
-            {tr({ zh: '复刻自 Dan Boharon 的 ', en: 'Ported from Dan Boharon’s ' })}
+            {tr({ zh: '复刻自 Dan Boharon 的 ', en: "Ported from Dan Boharon's " })}
             <a href={ORIGIN_URL} target="_blank" rel="noreferrer">
               Cube Lookahead Challenge{' '}
               <ExternalLink size={12} aria-hidden="true" />

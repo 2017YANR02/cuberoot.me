@@ -45,7 +45,7 @@ const TOOL_TEXT = {
   },
   'algorithm-trainer': {
     title: { zh: 'SQ1 公式训练', en: 'Square-1 algorithm trainer' },
-    intro: { zh: '从 Squanmate 的五组情况中练习公式，可按奇偶排列筛选并控制中层状态。', en: 'Practise Squanmate’s five case groups with parity filters and middle-layer control.' },
+    intro: { zh: '从 Squanmate 的五组情况中练习公式，可按奇偶排列筛选并控制中层状态。', en: "Practise Squanmate's five case groups with parity filters and middle-layer control." },
   },
   'pbl-finder': {
     title: { zh: 'SQ1 PBL 高级查找', en: 'Square-1 PBL advanced finder' },
