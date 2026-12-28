@@ -11,8 +11,8 @@ import { tr } from '@/i18n/tr';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 
 // 「废止项」口径受控:唯一开关在 PR 表工具栏(PersonPRTable),状态在 PersonDetailClient,本卡只跟随
-export default function PersonBestCombos({ wcaId, isZh, inclCancelled }: {
-  wcaId: string; isZh: boolean; inclCancelled: boolean;
+export default function PersonBestCombos({ wcaId, inclCancelled }: {
+  wcaId: string; inclCancelled: boolean;
 }) {
   const includeCancelled = inclCancelled;
   const [pb, setPb] = useState<PlayerBest | null>(null);
@@ -44,10 +44,10 @@ export default function PersonBestCombos({ wcaId, isZh, inclCancelled }: {
       </div>
       <div className="wp-combos-bodies">
         <div className="sor-pb">
-          <BestComboBody wcaId={wcaId} pb={pb} type="single" includeCancelled={includeCancelled} isZh={isZh} hrefFor={evs => hrefFor(evs, 'single')} mentionOtherType={false} />
+          <BestComboBody wcaId={wcaId} pb={pb} type="single" includeCancelled={includeCancelled} hrefFor={evs => hrefFor(evs, 'single')} mentionOtherType={false} />
         </div>
         <div className="sor-pb">
-          <BestComboBody wcaId={wcaId} pb={pb} type="average" includeCancelled={includeCancelled} isZh={isZh} hrefFor={evs => hrefFor(evs, 'average')} mentionOtherType={false} />
+          <BestComboBody wcaId={wcaId} pb={pb} type="average" includeCancelled={includeCancelled} hrefFor={evs => hrefFor(evs, 'average')} mentionOtherType={false} />
         </div>
       </div>
     </section>

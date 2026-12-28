@@ -27,13 +27,12 @@ export interface PlayerBest {
 const PB_PAGE = 100;
 
 export function BestComboBody({
-  wcaId, pb, type, includeCancelled, isZh, hrefFor, mentionOtherType = true,
+  wcaId, pb, type, includeCancelled, hrefFor, mentionOtherType = true,
 }: {
   wcaId: string;
   pb: PlayerBest;
   type: 'single' | 'average';
   includeCancelled: boolean;
-  isZh: boolean;
   /** 组合 → 排名页内部路径(免 lang 前缀,AppLink 自动补);真 <a href> 才支持中键/Ctrl 新标签页 */
   hrefFor: (events: string[]) => string;
   /** 单 type 视图(排名页):无成绩时提示「另一 type 有组合,切换查看」;两 type 同时展示(选手页)时关掉 */
@@ -65,9 +64,12 @@ export function BestComboBody({
     const hasOther = mentionOtherType && !!pb.best[other];
     return (
       <div className="sor-tool-hint">
-        {isZh
-            ? `该选手在全部 21 个项目里都没有有效${type === 'average' ? '平均' : '单次'}成绩(${type === 'average' ? '比如只打过多盲等无平均的项目,或平均全 DNF' : '单次记录缺失'})${hasOther ? `;但有${other === 'average' ? '平均' : '单次'}最优组合,切上方“类型”查看` : ''}`
-            : `No valid ${type} result in any of the 21 events${hasOther ? ` — but a ${other} combo exists, switch "Type" above` : ''}`}
+        {type === 'average'
+          ? tr({ zh: '该选手暂无有效平均成绩。', en: 'This competitor has no valid averages.' })
+          : tr({ zh: '该选手暂无有效单次成绩。', en: 'This competitor has no valid singles.' })}
+        {hasOther && (other === 'average'
+          ? tr({ zh: '切换到平均可查看最优组合。', en: ' Switch to average to see the best combination.' })
+          : tr({ zh: '切换到单次可查看最优组合。', en: ' Switch to single to see the best combination.' }))}
       </div>
     );
   }
@@ -81,7 +83,7 @@ export function BestComboBody({
       <div className="sor-pb-rank-line">
         <span className="sor-pb-type">{typeLabel}</span>
         <span className="sor-pb-rank">WR{b.rank}</span>
-        {comboCount > 1 && <span className="sor-pb-count">{isZh ? `${comboCount} 种组合并列` : `${comboCount} tied combos`}</span>}
+        {comboCount > 1 && <span className="sor-pb-count">{tr({ zh: `${comboCount} 种组合并列`, en: `${comboCount} tied combos` })}</span>}
       </div>
       {comboCount > 1 && b.eventCounts && (() => {
         // 组合剖析:支柱(在所有并列组合里,必选)/ 毒药(不在任何组合里,必避)/ 自由项(出现比例).
@@ -162,7 +164,7 @@ export function BestComboBody({
           <div className="sor-pb-expand-row">
             {loaded < comboCount ? (
               <button type="button" className="sor-pb-expand" disabled={loadingMore} onClick={loadMore}>
-                {loadingMore ? <LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator> : (isZh ? `加载更多 (${loaded.toLocaleString()}/${comboCount.toLocaleString()})` : `Load more (${loaded.toLocaleString()}/${comboCount.toLocaleString()})`)}
+                {loadingMore ? <LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator> : tr({ zh: `加载更多 (${loaded.toLocaleString()}/${comboCount.toLocaleString()})`, en: `Load more (${loaded.toLocaleString()}/${comboCount.toLocaleString()})` })}
               </button>
             ) : (
               <span className="sor-pb-note">{tr({ zh: '已全部展开', en: 'All shown' })}</span>
