@@ -245,7 +245,7 @@ export function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
   return (
     <div className="fun-stats-table-scroll sticky-scroll">
       <table className="fun-stats-table sticky-thead">
-        <thead><tr>{cols.map((c, i) => <th key={i}>{c.h}</th>)}</tr></thead>
+        <thead><tr>{cols.map((c, i) => <th key={i} className={c.cell === personCell ? 'wca-person-column' : undefined}>{c.h}</th>)}</tr></thead>
         <tbody>
           {rows.map((r: any) => (
             <tr key={rowKey(r)}>{cols.map((c, i) => <td key={i} className={c.cls}>{c.cell(r)}</td>)}</tr>
