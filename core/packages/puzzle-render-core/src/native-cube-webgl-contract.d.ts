@@ -12,6 +12,8 @@ export interface NativeCubeWebglOptions {
   deviceName?: string;
   finish?: 'original' | 'uv' | 'matte';
   solverBackdrop?: string;
+  /** Host Web Audio context. Keep DOM types out of mini-program consumers. */
+  turnAudio?: () => unknown;
 }
 
 export interface NativeCubeWebgl {

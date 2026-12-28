@@ -489,6 +489,10 @@ export class NativeTimer {
     const bpm = this.metronome?.tapTempo();
     if (bpm != null) this.updateSettings({ metronomeBpm: bpm });
   }
+  turnAudio() {
+    return this.settings.liveCubeTurnSound ? this.sound?.turnAudio() : undefined;
+  }
+
   playCubeTurn(move?: string) {
     if (this.settings.liveCubeTurnSound && move && /^(?:\d+)?[URFDLBMESurfdlb]/.test(move)) this.sound?.playCubeTurn();
   }

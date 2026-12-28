@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTurnVoice } from './useCubeTurnSound';
 import type { SimCubeViewProps } from './SimCubeView';
 import { mountTwistyPlayer, type MountedTwistyPlayer } from './mount-twisty-player';
 import type { LiveSmartCubeDisplayEvent } from '@cuberoot/shared/smart-cube/anchor';
@@ -20,6 +21,7 @@ import './live-cube.css';
  * Only the selected renderer mounts. Timing/recording never depend on this view.
  */
 export default function TwizzleCubeView(props: SimCubeViewProps) {
+  const voice = useTurnVoice(!!props.turnSound);
   const hostRef = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
   const updateMoves = useRef<((moves: readonly string[]) => void) | null>(null);
@@ -56,6 +58,22 @@ export default function TwizzleCubeView(props: SimCubeViewProps) {
       }, { signal: abort.signal });
       const { player } = mounted;
       const cadence = new LiveTurnCadence();
+      // Twizzle exposes the animated fraction of the active move instead of
+      // NxN layer locks. Feed it to the simulator's non-NxN motion input.
+      const progress = player.experimentalModel.catchUpMove;
+      type Progress = Awaited<ReturnType<typeof progress.get>>;
+      let currentMove: Progress['move'] = null;
+      const onProgress = ({ move, amount }: Progress) => {
+        if (currentMove !== move) voice()?.finish();
+        currentMove = move;
+        if (!move || /^[xyz]/.test(move.family)) return;
+        voice()?.motion(amount * move.amount, move.amount, 1);
+      };
+      progress.addFreshListener(onProgress);
+      abort.signal.addEventListener('abort', () => {
+        progress.removeFreshListener(onProgress);
+        voice()?.reset();
+      }, { once: true });
       // cubing.js append is asynchronous. Serialize resyncs with appends so an
       // old pending BLE turn cannot overwrite a reconnect's new authoritative state.
       let pending = Promise.resolve();
@@ -67,6 +85,8 @@ export default function TwizzleCubeView(props: SimCubeViewProps) {
         }).catch(fail);
       };
       const reset = (exp: string) => enqueue(() => {
+        currentMove = null;
+        voice()?.reset();
         player.pause();
         player.experimentalModel.catchUpMove.set({ move: null, amount: 0 });
         player.experimentalSetupAlg = exp;

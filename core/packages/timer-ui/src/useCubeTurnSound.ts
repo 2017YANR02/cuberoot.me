@@ -1,3 +1,4 @@
+import { createLiveTurnVoice, type TurnVoice } from '@cuberoot/puzzle-render-core/engine/nxn/turn-voice';
 import { useCallback, useEffect, useRef } from 'react';
 import { speedCubeTurnSamples, turnSampleRate } from '@cuberoot/puzzle-render-core/engine/nxn/turn-grain';
 
@@ -16,7 +17,7 @@ function unlock() {
   } catch { /* Audio is optional on embedded hosts. */ }
 }
 
-export function useCubeTurnSound(enabled: boolean) {
+function useTurnOutput(enabled: boolean) {
   const active = useRef(false);
   useEffect(() => {
     if (!enabled || typeof AudioContext === 'undefined') return;
@@ -37,6 +38,30 @@ export function useCubeTurnSound(enabled: boolean) {
     };
   }, [enabled]);
 
+  return active;
+}
+
+// Each visible cube owns its motion state, even when several share an output.
+export function useTurnVoice(enabled: boolean) {
+  const active = useTurnOutput(enabled);
+  const voice = useRef<TurnVoice | null>(null);
+  useEffect(() => () => {
+    voice.current?.disconnect();
+    voice.current = null;
+  }, [enabled]);
+  return useCallback(() => {
+    if (!active.current || document.hidden || context?.state !== 'running') {
+      voice.current?.reset();
+      return;
+    }
+    try { return voice.current ??= createLiveTurnVoice(context); }
+    catch { /* A host without Web Audio must still render the cube. */ }
+  }, [active]);
+}
+
+// Static sticker diagrams have no animated layer to follow.
+export function useCubeTurnSound(enabled: boolean) {
+  const active = useTurnOutput(enabled);
   return useCallback((move?: string) => {
     if (!active.current || !move || !/^(?:\d+)?[URFDLBMESurfdlb]/.test(move) || document.hidden) return;
     unlock();

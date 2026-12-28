@@ -152,7 +152,7 @@ export default function PlaybackPanel({
   const [playbackRun, setPlaybackRun] = useState(0);
   const [seekIdx, setSeekIdx] = useState(0);
   const [scrub, setScrub] = useState(false);
-  const playTurn = useCubeTurnSound(cubeSettings?.liveCubeTurnSound !== false && rawMoves.length > 0);
+  const playTurn = useCubeTurnSound(!isNxn3 && cubeSettings?.liveCubeTurnSound !== false && rawMoves.length > 0);
   const [speedMult, setSpeedMult] = useState(1);
   const [gyroOn, setGyroOn] = useState(false);
   /** 播放头(ms):从这里接着播。播放中由每帧的时钟推,暂停 / 拖动时跟着 idx 走。 */
@@ -378,6 +378,7 @@ export default function PlaybackPanel({
               quatRef={teaching || useRebuilt ? undefined : playbackQuatRef}
               sensorBasis={posed && !calibrated ? sensorBasisForBrand(deviceModel) : 'identity'}
               mirror={posed && !calibrated ? mirrorForBrand(deviceModel) : false}
+              turnSound={cubeSettings?.liveCubeTurnSound !== false && rawMoves.length > 0}
               scrub={scrub}
               animate={animate}
               moveDurationTicks={scrub ? 5 : moveDurationTicks}

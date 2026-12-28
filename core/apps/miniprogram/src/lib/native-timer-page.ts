@@ -1009,7 +1009,7 @@ function showRecapFrame(p: NativePage, frame: ReturnType<NativeTimerRecap['seek'
   const report = p.recap, view = p.recapCube;
   const previousIndex = p.recapIndex;
   const indexChanged = frame.index !== previousIndex;
-  if ((scrub || animate) && previousIndex !== undefined && indexChanged) {
+  if ((scrub || animate) && previousIndex !== undefined && indexChanged && (!view || !p.nativeTimer?.turnAudio())) {
     p.nativeTimer?.playCubeTurn(report?.moveAt(frame.index > previousIndex ? frame.index : frame.index + 1)?.token);
   }
   if (report && view) {
@@ -1071,6 +1071,7 @@ function refreshLiveCube(p: NativePage, timer: NativeTimer) {
     const unavailable = () => { if (current()) { p.liveCubeFailed = true; stopLiveCube(p); } };
     void mountNativeTimerCubeView({ createSelectorQuery: p.createSelectorQuery!.bind(p) }, '#nt-live-cube-canvas', unavailable, {
       deviceName: timer.cubeDeviceName,
+      turnAudio: () => timer.turnAudio(),
       finish: timer.settings.liveCubeFinish,
     }).then(view => {
       if (!current()) { view?.dispose(); return; }
@@ -1676,7 +1677,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         }
       };
       timer.onCubeMove = (move, facelets, timestamp) => {
-        if (p.active) timer.playCubeTurn(move);
+        if (p.active && (!p.liveCubeView || !timer.turnAudio())) timer.playCubeTurn(move);
         if (nativeLiveAnalysisActive(p, timer)) {
           p.liveAnalysis ??= createNativeTimerLiveAnalysis(view => {
             if (p.active && (!view || nativeLiveAnalysisActive(p, timer))) {
@@ -4075,6 +4076,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
             };
             void mountNativeTimerCubeView({ createSelectorQuery: p.createSelectorQuery!.bind(p) }, '#nt-recap-canvas', unavailable, {
               deviceName: solve.device?.name,
+              turnAudio: () => t?.turnAudio(),
               finish: t?.settings.liveCubeView === '3d' ? t.settings.liveCubeFinish : 'original',
             })
               .then(view => {

@@ -35,7 +35,7 @@ beforeEach(() => {
     puzzleKind: 3,
     controller: { turnsLocked: false, dragEmpty: 'orbit', onOrbit: null, touch: vi.fn(() => true) },
     scene: { rotation: { x: 0.4, y: -0.6, z: 0, set(x: number, y: number, z: number) { Object.assign(this, { x, y, z }); } }, updateMatrix() {} },
-    cube: { order: 3, quaternion: { set: state.setQuaternion }, updateMatrix() {}, twister: { push: state.push, setup: state.setup, backlog: 0, remainingTicks: 0, accelerateRealtime() {} }, instancedRenderer: { setStickering: state.setStickering } },
+    cube: { order: 3, callbacks: [], quaternion: { set: state.setQuaternion }, updateMatrix() {}, twister: { push: state.push, setup: state.setup, backlog: 0, remainingTicks: 0, accelerateRealtime() {} }, instancedRenderer: { setStickering: state.setStickering } },
     } };
   });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
@@ -355,4 +355,41 @@ it('consumes each physical command without a parent render, and does not replay 
   anchor.setConnection(null);
   anchor.setConnection('reconnected'); anchor.observeFacelets(SOLVED_3X3);
   expect(state.setup).toHaveBeenCalledTimes(1);
+});
+
+it('follows the moving layer, discards an interrupted seek and lands once on settlement', async () => {
+  const sounds: number[] = [];
+  vi.stubGlobal('AudioContext', class {
+    state = 'running';
+    currentTime = 1;
+    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
+    createBuffer(_: number, size: number, rate: number) {
+      return { duration: size / rate, getChannelData: () => new Float32Array(size) };
+    }
+    createBufferSource() {
+      return { buffer: { duration: 0 }, playbackRate: { value: 1 }, connect() {}, start() { sounds.push(this.buffer.duration); } };
+    }
+    async close() {}
+  });
+  const render = (moves: string[]) => act(async () => root.render(createElement(SimCubeView, {
+    moves, turnSound: true, animate: true, scrub: true,
+  })));
+  await render(['F']);
+  await vi.waitFor(() => expect(state.mount).toHaveBeenCalledOnce());
+  window.dispatchEvent(new Event('pointerdown'));
+  const { world } = state.mount.mock.results[0].value;
+  const layer = { axis: 'x', layer: 0, angle: 0, targetAngle: Math.PI / 2 };
+  Object.assign(world.cube, { busy: true, locks: new Map([['x', new Set([0])]]), table: { groups: { x: [layer] } } });
+  const settle = () => world.cube.callbacks.forEach((callback: () => void) => callback());
+  state.setup.mockImplementation(() => { settle(); layer.angle = 0; });
+  await render(['F', 'R']);
+  expect(sounds).toEqual([]);
+  layer.angle = Math.PI / 4;
+  state.mount.mock.calls[0][0].onFrame(world, 16);
+  expect(sounds).toEqual([.094]);
+  await render(['F', 'R', 'U', 'R']);
+  expect(sounds).toEqual([.094]);
+  settle();
+  settle();
+  expect(sounds.filter(duration => duration === .146)).toHaveLength(1);
 });

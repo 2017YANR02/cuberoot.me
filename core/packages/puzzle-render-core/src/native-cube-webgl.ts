@@ -1,3 +1,4 @@
+import { createLiveTurnVoice, type TurnVoice } from './engine/nxn/turn-voice';
 import { AmbientLight, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { liveSpeedCubeOptions, setSpeedCube } from './engine/nxn/speedCube';
 import { SIZE } from './engine/define';
@@ -19,6 +20,12 @@ export function createNativeCubeWebgl(
   let restoreTweenClock: (() => void) | undefined;
   let pending: ReturnType<typeof setTimeout> | number | undefined;
   let disposed = false;
+  let voice: TurnVoice | undefined;
+  let audio: BaseAudioContext | undefined;
+  function disconnectVoice() {
+    try { voice?.disconnect(); } catch { /* The host may already be closed. */ }
+    voice = undefined;
+  }
   const useCanvasFrame = typeof canvas.requestAnimationFrame === 'function' && typeof canvas.cancelAnimationFrame === 'function';
   function dispose() {
     if (disposed) return;
@@ -27,6 +34,7 @@ export function createNativeCubeWebgl(
       if (useCanvasFrame) canvas.cancelAnimationFrame!(pending as number);
       else clearTimeout(pending);
     }
+    disconnectVoice();
     restoreTweenClock?.();
     if (engine) setSpeedCube(engine.cube, null);
     engine?.dispose();
@@ -51,6 +59,10 @@ export function createNativeCubeWebgl(
     renderer = new WebGLRenderer({ canvas: rendererCanvas, context, alpha: true, antialias: true });
     renderer.setClearColor(0, 0);
     const cube = engine = createNativeCubeScene(options?.solverBackdrop);
+    let previous = 0;
+    if (options?.turnAudio) cube.cube.callbacks.push(() => {
+      try { voice?.finish(); } catch { disconnectVoice(); }
+    });
     const speed = liveSpeedCubeOptions(options?.deviceName, options?.finish);
     if (speed) setSpeedCube(cube.cube, speed);
     const wasPaused = tweener.paused;
@@ -67,7 +79,23 @@ export function createNativeCubeWebgl(
       if (disposed) return;
       try {
         if (context.isContextLost()) throw new Error('Native cube canvas context lost');
-        const active = cube.tick(Date.now());
+        const now = Date.now();
+        if (options?.turnAudio) {
+          try {
+            const next = options.turnAudio() as BaseAudioContext | undefined;
+            if (next !== audio) {
+              disconnectVoice();
+              audio = next;
+              if (next) voice = createLiveTurnVoice(next);
+            }
+            // Sample the initial target too, in case one frame consumes the turn.
+            voice?.frame(cube.cube, 0);
+          } catch { disconnectVoice(); }
+        }
+        const active = cube.tick(now);
+        try { voice?.frame(cube.cube, previous ? now - previous : 16); }
+        catch { disconnectVoice(); }
+        previous = now;
         renderer!.render(world, camera);
         if (active) invalidate();
       } catch (error) {
@@ -96,14 +124,14 @@ export function createNativeCubeWebgl(
       invalidate();
     }
     return {
-      reset(facelets) { update(() => cube.reset(facelets)); },
+      reset(facelets) { update(() => { voice?.reset(); cube.reset(facelets); }); },
       move(token, facelets, timestamp) { update(() => cube.move(token, facelets, timestamp, Date.now())); },
       gyro(pose) { update(() => cube.gyro(pose)); },
       pose(pose) { update(() => cube.pose(pose)); },
       resetOrientation(pose) { update(() => cube.resetOrientation(pose)); },
       orbit(dx, dy) { update(() => cube.orbit(dx, dy)); },
       setStickering(mask) { update(() => cube.setStickering(mask)); },
-      replaySetup(algorithm) { update(() => cube.replaySetup(algorithm)); },
+      replaySetup(algorithm) { update(() => { voice?.reset(); cube.replaySetup(algorithm); }); },
       replayMove(token, durationTicks) { update(() => cube.replayMove(token, durationTicks)); },
       resize, dispose,
     };

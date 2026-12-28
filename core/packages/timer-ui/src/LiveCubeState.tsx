@@ -199,7 +199,7 @@ export default function LiveCubeState(props: LiveCubeStateProps): JSX.Element {
   } = props;
 
   const tr = (copy: { en: string; zh: string }) => copy[language];
-  const playTurn = useCubeTurnSound(props.turnSound === true);
+  const playTurn = useCubeTurnSound(props.turnSound === true && mode !== '3d' && mode !== 'twizzle');
   useEffect(() => liveSource?.subscribe(event => playTurn(event.move)), [liveSource, playTurn]);
   const previous = useRef(moves);
   useEffect(() => {
@@ -257,6 +257,7 @@ export default function LiveCubeState(props: LiveCubeStateProps): JSX.Element {
         resetViewOnRelease={resetViewOnRelease}
         ariaLabel={tr({ zh: '智能魔方实时三维状态', en: 'Live 3D smart-cube state' })}
         moves={displayMoves!}
+        turnSound={props.turnSound}
         liveSource={liveSource}
         gyroOrientation={displayOrientation}
         stickering={trainingMask}

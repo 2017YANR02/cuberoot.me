@@ -72,7 +72,7 @@ type NativeAudioFilesApi = NativeFileEnvironment & {
   getFileSystemManager?(): Pick<WechatMiniprogram.FileSystemManager, 'mkdirSync' | 'writeFileSync'>
     & Partial<Pick<WechatMiniprogram.FileSystemManager, 'readFileSync'>>;
 };
-type NativeAudioApi = NativeAudioFilesApi & { createInnerAudioContext(): NativeAudio };
+type NativeAudioApi = NativeAudioFilesApi & Partial<Pick<typeof wx, 'createWebAudioContext'>> & { createInnerAudioContext(): NativeAudio };
 
 export function nativeTimerAudioFiles(api: NativeAudioFilesApi) {
   const path = nativeUserDataPath(api);
@@ -147,6 +147,17 @@ export function createNativeTimerSound(
   let queued: Playback[] = [];
   let active: Playback | undefined;
   let disposed = false;
+  let cubeContext: WechatMiniprogram.WebAudioContext | null | undefined;
+  function turnAudio() {
+    if (disposed || !options.isVisible()) return;
+    if (cubeContext === undefined) {
+      try {
+        cubeContext = api.createWebAudioContext?.() ?? null;
+        if (cubeContext?.state === 'suspended') void cubeContext.resume().catch(() => {});
+      } catch { cubeContext = null; }
+    }
+    return cubeContext;
+  }
   // Keep the short overlapping turns independent of the voice/cue queue.
   const turns = new Map<number, NativeAudio>();
   let lastTurn = -Infinity;
@@ -248,6 +259,8 @@ export function createNativeTimerSound(
   function hide() {
     queued.length = 0;
     releaseContext();
+    void cubeContext?.close().catch(() => {});
+    cubeContext = undefined;
     for (const player of turns.values()) player.destroy();
     turns.clear();
     lastTurn = -Infinity;
@@ -255,7 +268,7 @@ export function createNativeTimerSound(
   }
 
   return {
-    playCubeTurn,
+    playCubeTurn, turnAudio,
     onTransition(result: TimerMachineTransition) {
       if (!disposed && options.isVisible()) feedback.onTransition(result);
     },
