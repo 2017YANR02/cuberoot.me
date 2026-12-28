@@ -3,7 +3,7 @@
 // 1:1 翻译自 viz.js updatePlayerChips()
 
 import { useVizStore } from '../_stores/viz_store';
-import { playerHSL } from '../_engine/data_fetch';
+import { playerLabel, playerHSL } from '../_engine/data_fetch';
 import { Flag } from '@/components/Flag';
 import { personFlagIso2 } from '@/lib/country-flags';
 
@@ -37,7 +37,7 @@ export default function PlayerChips() {
             }}
           >
             {iso2 && <Flag iso2={iso2} className="player-chip-flag" />}
-            {p.nameZh || p.name}
+            {playerLabel(p)}
             <span
               className="chip-remove"
               onClick={(e) => {

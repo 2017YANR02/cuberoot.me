@@ -48,6 +48,7 @@ export function computePlayerFrame(
   // NOTE: 用所有选手的最早/最晚日期作为全局时间轴
   let globalFirst = Infinity, globalLast = -Infinity;
   for (const pl of players) {
+    if (!pl.channelData.length) continue;
     const f = dateToNum(pl.compDates[pl.channelData[0][1]]);
     const l = dateToNum(pl.compDates[pl.channelData[pl.channelData.length - 1][1]]);
     if (f < globalFirst) globalFirst = f;

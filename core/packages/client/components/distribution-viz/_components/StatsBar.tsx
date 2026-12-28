@@ -2,7 +2,6 @@
 // NOTE: 统计面板 — 均值/标准差/把数/比赛/进步
 // 从 viz/index.html L141-162 的 DOM 结构转为 React 组件
 
-import { useTranslation } from 'react-i18next';
 import { isFMC, isMBLD } from '../_engine/data_fetch';
 import { useVizStore } from '../_stores/viz_store';
 import { tr } from '@/i18n/tr';
@@ -19,8 +18,6 @@ interface StatsBarProps {
 }
 
 export default function StatsBar(props: StatsBarProps) {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
   const eventId = useVizStore(s => s.currentEventId);
 
   const deltaText = isFMC(eventId) || isMBLD(eventId)
@@ -31,10 +28,9 @@ export default function StatsBar(props: StatsBarProps) {
     : props.regressed ? 'stat-value mono regressing'
     : 'stat-value mono';
 
-  // NOTE: syncLabel 值来自 VizCanvas，中文为 '把数' 或 '日期'
-  const syncLabelDisplay = (isZh
-      ? (props.syncLabel || '把数')
-      : (props.syncLabel === '日期' ? 'Date' : 'Solves'));
+  const syncLabelDisplay = props.syncLabel === 'date'
+    ? tr({ zh: '日期', en: 'Date' })
+    : tr({ zh: '把数', en: 'Solves' });
 
   return (
     <div className="stats-bar">
@@ -58,9 +54,7 @@ export default function StatsBar(props: StatsBarProps) {
       </div>
       <div className="stat-item">
         <span className="stat-label">
-          {(isZh
-                              ? (props.improved ? '进步' : props.regressed ? '退步' : '进步')
-                              : (props.improved ? 'Progress' : props.regressed ? 'Regress' : 'Progress'))}
+          {props.regressed ? tr({ zh: '退步', en: 'Regress' }) : tr({ zh: '进步', en: 'Progress' })}
         </span>
         <span className={deltaClass}>{deltaText}</span>
       </div>

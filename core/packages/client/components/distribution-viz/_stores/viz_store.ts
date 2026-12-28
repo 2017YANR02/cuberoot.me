@@ -2,7 +2,7 @@
 // 使用 Zustand，React 组件自动响应状态变更
 // 所有变量名和语义与原版 viz.js 保持一致
 
-import { create } from 'zustand';
+import { create, type StoreApi } from 'zustand';
 import type {
   PlayerData, DataMode, ViewMode, SyncMode, ShowLayers,
 } from '../_engine/data_fetch';
@@ -31,6 +31,10 @@ const MARGIN = { top: 50, right: 40, bottom: 55, left: 65 };
 export interface VizState {
   // ── 选手数据 ──
   players: PlayerData[];
+  selectedIds: string[];
+  loading: boolean;
+  error: 'load' | 'limit' | null;
+  retryAddId: string | null;
   activePlayerIdx: number;
   currentEventId: string;
 
@@ -97,12 +101,71 @@ export interface VizState {
   reloadAllPlayers: (eventId: string) => Promise<void>;
   loadSingle: (wcaId: string, eventId: string) => Promise<void>;
   rebuildAllChannels: () => void;
-  setCurrentEventId: (eventId: string) => void;
+}
+
+function playerRequests(
+  set: StoreApi<VizState>['setState'],
+  get: StoreApi<VizState>['getState'],
+): Pick<VizState, 'loadSingle' | 'reloadAllPlayers' | 'addPlayer'> {
+  // Selection survives a reload even while no curves are ready to draw.
+  let revision = 0;
+  let adding = new Set<string>();
+  const load = async (selectedIds: string[], eventId: string) => {
+    const request = ++revision;
+    adding = new Set();
+    set({
+      players: [], selectedIds, loading: true, error: null, retryAddId: null, isPlaying: false,
+      currentEventId: eventId, activePlayerIdx: 0, currentFrame: 0, maxFrame: 0,
+      driverIdx: 0, dateTimeline: [],
+    });
+    const results = await Promise.all(selectedIds.map(id => fetchPlayerDataFn(id, eventId).catch(() => null)));
+    if (request !== revision) return;
+    const players = results.filter((p): p is PlayerData => p !== null);
+    players.forEach((player, i) => { player.colorIdx = i; });
+    set({ players, loading: false, error: players.length === selectedIds.length ? null : 'load' });
+    get().rebuildAllChannels();
+  };
+
+  return {
+    reloadAllPlayers: eventId => load(get().selectedIds, eventId),
+    loadSingle: (wcaId, eventId) => load([wcaId], eventId),
+
+    addPlayer: async (wcaId, eventId) => {
+      const state = get();
+      if (state.currentEventId !== eventId || state.loading ||
+          state.players.some(p => p.wcaId === wcaId) || adding.has(wcaId)) return false;
+      if (state.players.length + adding.size >= MAX_PLAYERS) {
+        set({ error: 'limit' });
+        return false;
+      }
+
+      const request = revision;
+      adding.add(wcaId);
+      set({ error: null, retryAddId: null });
+      const player = await fetchPlayerDataFn(wcaId, eventId).catch(() => null);
+      if (request !== revision) return false;
+      adding.delete(wcaId);
+      if (!player) {
+        set({ error: 'load', retryAddId: wcaId });
+        return false;
+      }
+      // Re-read the list: other comparisons may have loaded or been removed.
+      const players = [...get().players, player];
+      player.colorIdx = players.length - 1;
+      set({ players, selectedIds: players.map(p => p.wcaId), activePlayerIdx: player.colorIdx });
+      get().rebuildAllChannels();
+      return true;
+    },
+  };
 }
 
 export const useVizStore = create<VizState>((set, get) => ({
   // ── 初始状态 ──
   players: [],
+  selectedIds: [],
+  loading: false,
+  error: null,
+  retryAddId: null,
   activePlayerIdx: 0,
   currentEventId: '333',
 
@@ -140,42 +203,7 @@ export const useVizStore = create<VizState>((set, get) => ({
 
   // ── Actions ──
 
-  setCurrentEventId: (eventId: string) => set({ currentEventId: eventId }),
-
-  /**
-   * NOTE: 添加一位选手到对比列表
-   * 1:1 翻译自 viz.js addPlayer()
-   */
-  addPlayer: async (wcaId: string, eventId: string): Promise<boolean> => {
-    const s = get();
-    // 防重复
-    if (s.players.find(p => p.wcaId === wcaId)) return false;
-    if (s.players.length >= MAX_PLAYERS) {
-      alert('最多同时对比 ' + MAX_PLAYERS + ' 位选手');
-      return false;
-    }
-
-    try {
-      const playerData = await fetchPlayerDataFn(wcaId, eventId);
-      if (!playerData) return false;
-
-      playerData.colorIdx = s.players.length;
-      const newPlayers = [...s.players, playerData];
-
-      set({
-        players: newPlayers,
-        activePlayerIdx: newPlayers.length - 1,
-        currentEventId: eventId,
-      });
-
-      // 重建通道 + 参数
-      get().rebuildAllChannels();
-      return true;
-    } catch (e) {
-      console.error('addPlayer failed:', e);
-      return false;
-    }
-  },
+  ...playerRequests(set, get),
 
   /**
    * NOTE: 移除一位选手（1:1 翻译自 viz.js removePlayer）
@@ -195,6 +223,8 @@ export const useVizStore = create<VizState>((set, get) => ({
 
     set({
       players: newPlayers,
+      selectedIds: newPlayers.map(p => p.wcaId),
+      error: null,
       activePlayerIdx: newActiveIdx,
       isPlaying: false,
     });
@@ -259,43 +289,6 @@ export const useVizStore = create<VizState>((set, get) => ({
   clearDeltaHistory: () => set({ deltaHistory: [] }),
 
   /**
-   * NOTE: 切换项目时重新加载所有选手
-   * 1:1 翻译自 viz.js reloadAllPlayers()
-   */
-  reloadAllPlayers: async (eventId: string) => {
-    const s = get();
-    const wcaIds = s.players.map(p => p.wcaId);
-
-    set({ players: [], isPlaying: false, currentEventId: eventId });
-
-    const newPlayers: PlayerData[] = [];
-    for (const id of wcaIds) {
-      const data = await fetchPlayerDataFn(id, eventId);
-      if (data) {
-        data.colorIdx = newPlayers.length;
-        newPlayers.push(data);
-      }
-    }
-
-    set({ players: newPlayers, activePlayerIdx: 0 });
-    get().rebuildAllChannels();
-  },
-
-  /**
-   * NOTE: 只保留单个选手并在指定项目加载(person 页「动态分布」用 —— 进入 tab /
-   * 切换选手时把该人设为唯一主选手,清掉之前的对比集)。
-   */
-  loadSingle: async (wcaId: string, eventId: string) => {
-    set({ players: [], isPlaying: false, currentEventId: eventId, currentFrame: 0, maxFrame: 0 });
-    const data = await fetchPlayerDataFn(wcaId, eventId);
-    if (data) {
-      data.colorIdx = 0;
-      set({ players: [data], activePlayerIdx: 0 });
-      get().rebuildAllChannels();
-    }
-  },
-
-  /**
    * NOTE: 重建所有选手的 channelData + 日期时间线 + 重算参数
    * 1:1 翻译自 viz.js rebuildAllChannels() + recalcModeParams()
    */
@@ -316,12 +309,11 @@ export const useVizStore = create<VizState>((set, get) => ({
     const vals: number[] = [];
     for (const p of s.players) {
       for (const d of p.channelData) {
-        const v = rawToVal(d[0], eventId);
-        if (v > 0) vals.push(v);
+        if (d[0] > 0) vals.push(rawToVal(d[0], eventId));
       }
     }
     if (vals.length === 0) {
-      set({ dateTimeline: dt });
+      set({ dateTimeline: dt, currentFrame: 0, maxFrame: 0, driverIdx: 0, globalMaxY: 0 });
       return;
     }
     vals.sort((a, b) => a - b);
@@ -331,7 +323,7 @@ export const useVizStore = create<VizState>((set, get) => ({
     const margin = Math.max(0.5, (hi - lo) * 0.15);
     let newXMin = Math.floor((lo - margin) * 2) / 2;
     const newXMax = Math.ceil((hi + margin) * 2) / 2;
-    if (newXMin < 0) newXMin = 0;
+    if (newXMin < 0 && lo > 0) newXMin = 0;
 
     let ws: number;
     let mb: number;
