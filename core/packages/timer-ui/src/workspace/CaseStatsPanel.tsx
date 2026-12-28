@@ -7,7 +7,7 @@
  */
 
 import type { EventId, Solve } from '@cuberoot/shared/timer';
-import { effectiveMs } from '@cuberoot/shared/timer';
+import { effectiveMs, timerTracksTrainerCase } from '@cuberoot/shared/timer';
 import { formatMs } from '@cuberoot/shared/timer';
 import { OLL_CASES } from '@cuberoot/shared/timer';
 import { PLL_CASES } from '@cuberoot/shared/timer';
@@ -18,8 +18,6 @@ interface Props {
   solves: Solve[];
   isZh: boolean;
 }
-
-const TRAINER_EVENTS = new Set<EventId>(['oll', 'pll', 'coll', 'cmll', 'zbll', 'eg1', 'eg2']);
 
 const ollNameById = new Map(OLL_CASES.map(c => [c.id, c.name]));
 const pllNameById = new Map(PLL_CASES.map(c => [c.id, c.name]));
@@ -61,12 +59,12 @@ function aggregate(solves: Solve[]): Row[] {
 }
 
 export default function CaseStatsPanel({ event, solves }: Props) {
- const tr = useWorkspaceText();
-  if (!TRAINER_EVENTS.has(event)) return null;
+  const tr = useWorkspaceText();
+  if (!timerTracksTrainerCase(event)) return null;
   const rows = aggregate(solves);
   return (
     <div className="case-stats-panel">
-      <h3>{tr({ zh: '每 Case 统计', en: 'Per-case stats'
+      <h3>{tr({ zh: '分情况统计', en: 'Per-case stats'
     })}</h3>
       {rows.length === 0 ? (
         <div className="case-stats-empty">{tr({ zh: '尚无记录', en: 'No solves yet'
@@ -76,7 +74,7 @@ export default function CaseStatsPanel({ event, solves }: Props) {
           <table className="case-stats-table">
             <thead>
               <tr>
-                <th>{tr({zh: 'Case', en: 'Case'})}</th>
+                <th>{tr({zh: '情况', en: 'Case'})}</th>
                 <th>{tr({ zh: '次数', en: 'N'
                 })}</th>
                 <th>{tr({ zh: '最佳', en: 'Best' })}</th>

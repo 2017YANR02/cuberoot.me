@@ -12,6 +12,7 @@ import { eventInfo } from '@cuberoot/shared/timer';
 import {
   dayKeyOf,
   summarize,
+  timerTracksTrainerCase,
   pbSingleIndex,
   subXBreakdown,
   mbldPoints,
@@ -32,6 +33,7 @@ import ScatterChart from './charts/ScatterChart';
 import HistogramChart from './charts/HistogramChart';
 import HourChart from './charts/HourChart';
 import RecordsOverlay from './RecordsOverlay';
+import CaseStatsPanel from './CaseStatsPanel';
 import CfopCaseStatsPanel from './CfopCaseStatsPanel';
 import DailyStatsPanel from './DailyStatsPanel';
 import { useWorkspaceText } from './localization';
@@ -181,7 +183,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
             { value: 'overview', label: <><LayoutDashboard size={14} />{tr({ zh: '概览', en: 'Overview' })}</> },
             { value: 'daily', label: <><CalendarDays size={14} />{tr({ zh: '按天', en: 'By day' })}</> },
             { value: 'charts', label: <><BarChart3 size={14} />{tr({ zh: '图表', en: 'Charts' })}</> },
-            { value: 'cases', label: <><Layers size={14} />{tr({ zh: '案例', en: 'Cases' })}</> },
+            { value: 'cases', label: <><Layers size={14} />{tr({ zh: '情况', en: 'Cases' })}</> },
           ] as const} value={tab} onChange={setTab} />
 
         {tab === 'overview' && <>
@@ -363,7 +365,12 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
         )}
 
         </>}
-        {tab === 'cases' && event !== '333' && subX.length === 0 && (
+        {tab === 'cases' && timerTracksTrainerCase(event) && (
+          <div className="modal-section" data-tab="cases">
+            <CaseStatsPanel event={event} solves={solves} isZh={isZh} />
+          </div>
+        )}
+        {tab === 'cases' && event !== '333' && !timerTracksTrainerCase(event) && subX.length === 0 && (
           <div className="modal-section case-stats-empty" data-tab="cases">
             {tr({ zh: '至少需要 5 次分布在不同区间的有效成绩。', en: 'The breakdown needs at least 5 valid solves across different ranges.' })}
           </div>

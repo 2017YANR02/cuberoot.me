@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { dayKeyOf, type Solve } from '@cuberoot/shared/timer';
+import { dayKeyOf, TIMER_TRAINER_CASE_TRACKED_EVENT_IDS, timerTrainerCases, type Solve } from '@cuberoot/shared/timer';
 import { TimerStatsModal } from '@cuberoot/timer-ui/workspace';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -90,4 +90,19 @@ it('keeps FMC values in moves across the overview, copy and case breakdown', asy
   await click('Cases');
   expect(document.querySelector('.subx-lbl')?.textContent).toMatch(/^sub-\d+$/);
   expect(document.querySelectorAll('[data-tab]:not([data-tab="cases"])')).toHaveLength(0);
+});
+
+it.each(TIMER_TRAINER_CASE_TRACKED_EVENT_IDS)('shows actual %s cases before five attempts', async event => {
+  const [a, b] = timerTrainerCases(event);
+  await open([
+    { ...solve(18, 12000), event, caseId: a.id },
+    { ...solve(19, 9000), event, caseId: b.id },
+    { ...solve(20, 8000), event, caseId: a.id },
+  ]);
+  await click('Cases');
+  const rows = document.querySelectorAll('.stats-tab-cases .case-stats-table tbody tr');
+  expect(rows).toHaveLength(2);
+  expect(rows[0].children[0].getAttribute('title')).toBe(a.id);
+  expect(Array.from(rows[0].children).slice(1).map(c => c.textContent)).toEqual(['2', '8.00', '10.00']);
+  expect(document.querySelector('.stats-tab-cases .case-stats-empty')).toBeNull();
 });
