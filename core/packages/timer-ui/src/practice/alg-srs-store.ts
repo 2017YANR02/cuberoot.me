@@ -261,6 +261,8 @@ interface AlgSrsState {
   sessionCount: number;
   /** 云端合并完成版本号(每次云端数据落地递增,供 MemoryTrainer 同步未答队列)。 */
   cloudRev: number;
+  /** A sweep cannot start from the local snapshot while this set is merging. */
+  loading: boolean;
   /** 进 run 页调用:装本地,登录则拉云端合并。 */
   loadSrs: (puzzle: string, set: string) => void;
   /** 合练版:一次装 N 个 set,合并成一张带前缀的表。 */
@@ -283,23 +285,26 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
   daily: {},
   sessionCount: 0,
   cloudRev: 0,
+  loading: false,
 
   loadSrs: (puzzle, setSlug) => {
     const token = ++loadToken;
     const session = getSessionToken();
     ensureOnlineRecovery();
     clearCloudBackoff();
-    set({ puzzle, set: setSlug, sets: null, recs: loadLocalRecs(puzzle, setSlug), daily: loadDaily() });
-    if (!cloudEnabled()) return;
+    const loading = cloudEnabled();
+    set({ puzzle, set: setSlug, sets: null, recs: loadLocalRecs(puzzle, setSlug), daily: loadDaily(), loading });
+    if (!loading) return;
     void (async () => {
       await flushSrs();
       if (token !== loadToken || session !== getSessionToken()) return;
       const data = await cloudGet<{ recs: SrsRecs; daily?: Array<[string, number, number]> }>(
         `/v1/alg/srs/${puzzle}/${setSlug}`,
       );
-      if (!data || token !== loadToken || session !== getSessionToken()) return;
+      if (token !== loadToken || session !== getSessionToken()) return;
       const st = get();
       if (st.puzzle !== puzzle || st.set !== setSlug) return;
+      if (!data) { set({ loading: false }); return; }
       const { merged, toUpload } = mergeSrs(st.recs, data.recs ?? {});
       persistLocalRecs(puzzle, setSlug, merged);
       let daily = st.daily;
@@ -309,7 +314,7 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
         daily = mergeDaily(st.daily, cloudDaily);
         persistDaily(daily);
       }
-      set({ recs: merged, daily, cloudRev: st.cloudRev + 1 });
+      set({ recs: merged, daily, cloudRev: st.cloudRev + 1, loading: false });
       if (toUpload.length > 0) queueUpload(puzzle, setSlug, toUpload);
     })();
   },
@@ -326,7 +331,7 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
     };
     const local: SrsRecs = {};
     for (const slug of sets) Object.assign(local, prefixed(slug, loadLocalRecs(puzzle, slug)));
-    set({ puzzle, set: sets.join('+'), sets: [...sets], recs: local, daily: loadDaily() });
+    set({ puzzle, set: sets.join('+'), sets: [...sets], recs: local, daily: loadDaily(), loading: false });
     if (!cloudEnabled()) return;
     void (async () => {
       await flushSrs();

@@ -67,7 +67,7 @@ import {
   resetSrsDaily,
   useAlgSrs,
 } from '@cuberoot/timer-ui/practice/alg-srs-store';
-import { flushSweep, readSweep, resetAlgSweepProfile, useAlgSweep } from '@cuberoot/timer-ui/practice/alg-sweep-store';
+import { flushSweep, memoSweepBaseline, readSweep, resetAlgSweepProfile, useAlgSweep } from '@cuberoot/timer-ui/practice/alg-sweep-store';
 import { useTrainerMarks, markStatus, resetSetMarks } from '@cuberoot/timer-ui/practice/trainer-marks';
 import { useTrainerStore } from '@cuberoot/timer-ui/practice/trainer-store';
 import { caseKey } from '@cuberoot/shared/practice/trainer-case-key';
@@ -122,6 +122,24 @@ describe('alg-srs-store cloud sync recovery & undo', () => {
 
     mocks.token = null;
     expect((await loadSrsDashboard(now)).recs).toEqual({ '3x3/pll': { T: graded, Y: graded } });
+  });
+
+  it.each([true, false])('waits for cloud memory before establishing the sweep baseline (all rated %s)', async full => {
+    const card = scheduleNext(undefined, 2, Date.now());
+    let finish!: (response: Response) => void;
+    mocks.fetchMock.mockImplementation(() => new Promise<Response>(resolve => { finish = resolve; }));
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    const baseline = () => memoSweepBaseline(useAlgSrs.getState(), '3x3', 'pll', ['T', 'Y']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(baseline()).toBeNull();
+    finish(okJson({ recs: { T: card, Y: full ? card : newSrsRec() } }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(baseline()).toBe(full);
+    expect(memoSweepBaseline(useAlgSrs.getState(), '3x3', 'oll', ['T'])).toBeNull();
+    if (!full) {
+      useAlgSrs.getState().grade('Y', 2);
+      expect(baseline()).toBe(true);
+    }
   });
 
   function seedOfflineReviews() {

@@ -75,7 +75,7 @@ import TrainerSplitScreen from './TrainerSplitScreen';
 import { hasScrambleSolution, puzzleHasSmartCube, scrambleSolution } from './smartcube';
 import { resolveAlgPuzzle } from '@cuberoot/shared/timer/training-events';
 import { useAlgSrs } from './alg-srs-store';
-import { useAlgSweep } from './alg-sweep-store';
+import { memoSweepBaseline, useAlgSweep } from './alg-sweep-store';
 import './trainer.css';
 import './memory.css';
 
@@ -1245,18 +1245,18 @@ export function StandardTrainer<C extends PracticeCube>({
   //    也就是每一个都至少过了一遍。缺了这条,拿记忆模式练 LSLL 就永远不会折叠,
   //    20,000 条上限照样在第 66 天撞上。
   // 训练(train)不在此列:随机抽,永远抽不全。
-  const srsRecs = useAlgSrs(s => s.recs);
-  const memoAllRated = mode === 'memo' && pool.length > 0 && pool.every(k => k in srsRecs);
+  const cloudRev = useAlgSrs(s => s.cloudRev);
+  const memoAllRated = useAlgSrs(s => mode === 'memo' && !skipSweep
+    ? memoSweepBaseline(s, puzzle, setSlug, pool) : null);
   // 进场时就已经全有排期 ⟹ 那是上一场留下的,不是这一场过完的。只认「本场从缺到全」那一次
   // 跳变,否则每开一次记忆模式就白记一遍(小集不折叠,排期一直在,次次都满足)。
   const memoBaseline = useRef<boolean | null>(null);
-  useEffect(() => { memoBaseline.current = null; }, [storePuzzle, storeSet, sweepScope]);
+  useEffect(() => { memoBaseline.current = null; }, [storePuzzle, storeSet, sweepScope, mode, pool, cloudRev]);
   const sweepRecorded = useRef(false);
   useEffect(() => {
+    if (!sessionReady || memoAllRated === null) memoBaseline.current = null;
     if (!sessionReady) return;
-    if (mode === 'memo' && memoBaseline.current === null && pool.length > 0) {
-      memoBaseline.current = memoAllRated;
-    }
+    if (memoBaseline.current === null) memoBaseline.current = memoAllRated;
     const done = mode === 'recap' ? recapRoundDone
       : mode === 'memo' ? (memoAllRated && memoBaseline.current === false)
       : false;
@@ -1266,7 +1266,7 @@ export function StandardTrainer<C extends PracticeCube>({
     // 本地轮次会跨页面保留;回到同一个结束弹窗时,组件 ref 已重置但不能再记一遍。
     if (mode === 'recap' && !useTrainerStore.getState().claimRecapSweep()) return;
     recordSweep(sweepScope, pool);
-  }, [sessionReady, recapRoundDone, memoAllRated, skipSweep, mode, sweepScope, pool, recordSweep]);
+  }, [sessionReady, recapRoundDone, memoAllRated, cloudRev, skipSweep, mode, sweepScope, pool, recordSweep]);
 
   /**
    * 智能魔方出题。必须摆在下面那几个提前 return 之前 —— hook 不能条件调用;

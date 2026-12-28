@@ -141,6 +141,14 @@ function markedKeys(): Set<string> {
   return out;
 }
 
+/** null means there is no baseline yet. A reset tombstone is not a review. */
+export function memoSweepBaseline(
+  state: ReturnType<typeof useAlgSrs.getState>, puzzle: string | null | undefined, slug: string, pool: readonly string[],
+) {
+  if (state.loading || state.sets || state.puzzle !== puzzle || state.set !== slug || !pool.length) return null;
+  return pool.every(key => state.recs[key]?.n > 0);
+}
+
 // ── store ───────────────────────────────────────────────────────────
 
 interface AlgSweepState {
