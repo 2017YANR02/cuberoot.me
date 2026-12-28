@@ -118,15 +118,7 @@ wcaFunStatsRoutes.get('/wca/fun/country-sor', async (c) => {
   if (subsetIdxs) {
     const allRows = await query<{ country_id: string; per_event_rank: number[] }>(
       `SELECT country_id, per_event_rank FROM wca_fs_country_ranks WHERE is_avg = ?`, [isAvg]);
-    let allowed: Set<string> | null = null;
-    if (scope.kind === 'continent') {
-      const cc = await query<{ id: string }>(`SELECT id FROM wca_countries WHERE continent_id = ?`, [scope.continentId]);
-      allowed = new Set(cc.map(r => r.id));
-    } else if (scope.kind === 'country') {
-      allowed = new Set([scope.countryId]);
-    }
     const computed = allRows
-      .filter(r => !allowed || allowed.has(r.country_id))
       .map(r => {
         let sum = 0, present = 0;
         // per 补成完整 17 长(非选中位 = 0):客户端按 ACTIVE_EVENTS 全下标渲染矩阵
@@ -140,27 +132,29 @@ wcaFunStatsRoutes.get('/wca/fun/country-sor', async (c) => {
         return { country_id: r.country_id, sum, present, per };
       })
       .sort((a, b) => a.sum - b.sum || a.country_id.localeCompare(b.country_id));
-    const total = computed.length;
-    // 竞技排名 (RANK(): 平局共享名次) 在整表上算,再切片;否则分页后跨页平局名次会错位
-    const rankOf = new Map<string, number>();
-    let prevSum = -1, prevRank = 0;
-    computed.forEach((r, idx) => {
-      const rk = r.sum === prevSum ? prevRank : (prevSum = r.sum, prevRank = idx + 1);
-      rankOf.set(r.country_id, rk);
-    });
-    const slice = computed.slice(offset, offset + size);
     const cmeta = await query<{ id: string; iso2: string | null; name: string; continent_id: string }>(
       `SELECT id, iso2, name, continent_id FROM wca_countries`);
     const cm = new Map(cmeta.map(x => [x.id, x]));
-    const rows = slice.map((r) => {
-      const rank = rankOf.get(r.country_id)!;
+    // Compute competition ranks before pagination. A single-country lookup
+    // keeps its world rank, just like the precomputed all-events response.
+    let worldRank = 0, regionRank = 0, previousRegionSum = -1;
+    const ranked = [];
+    for (const [i, r] of computed.entries()) {
+      if (computed[i - 1]?.sum !== r.sum) worldRank = i + 1;
       const meta = cm.get(r.country_id);
-      return {
-        rank, worldRank: rank, countryId: r.country_id, iso2: meta?.iso2 ?? null,
+      if (scope.kind === 'country' && r.country_id !== scope.countryId) continue;
+      if (scope.kind === 'continent' && meta?.continent_id !== scope.continentId) continue;
+      if (previousRegionSum !== r.sum) regionRank = ranked.length + 1;
+      previousRegionSum = r.sum;
+      ranked.push({
+        rank: scope.kind === 'continent' ? regionRank : worldRank,
+        worldRank, countryId: r.country_id, iso2: meta?.iso2 ?? null,
         name: meta?.name ?? r.country_id, continentId: meta?.continent_id ?? null,
         sum: r.sum, eventsPresent: r.present, perEventRank: r.per,
-      };
-    });
+      });
+    }
+    const total = ranked.length;
+    const rows = ranked.slice(offset, offset + size);
     return c.json({ type, scope: scopeInput(c), gender, page, size, total, events, selectedEvents: subsetIdxs.map(i => events[i]), penalties, allPenalties, rows });
   }
 

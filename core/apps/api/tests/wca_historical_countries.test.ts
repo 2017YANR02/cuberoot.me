@@ -32,6 +32,9 @@ describe.skipIf(!url)('historical country buckets (PostgreSQL)', () => {
       CREATE TABLE wca_competitions (id text PRIMARY KEY, name text, start_date date, end_date date, city text, country_iso2 text, country_id text);
       INSERT INTO wca_persons VALUES ('p', 'Transferred person', 'USA'), ('q', 'Hong Kong person', 'Hong Kong');
       INSERT INTO wca_countries VALUES ('China', 'CN', 'China', '_Asia'), ('Hong Kong', 'HK', 'Hong Kong', '_Asia'), ('USA', 'US', 'USA', '_North America');
+      INSERT INTO wca_fs_country_ranks_meta VALUES (false, ARRAY[4,4], 8);
+      INSERT INTO wca_fs_country_ranks VALUES
+        (false,'USA',4,2,ARRAY[1,3]),(false,'China',4,2,ARRAY[2,2]),(false,'Hong Kong',4,2,ARRAY[3,1]);
       INSERT INTO wca_fs_medals VALUES ('p','China','__all__',10,2,1), ('p','Hong Kong','__all__',3,1,0), ('p','USA','__all__',1,0,0), ('q','Hong Kong','__all__',4,0,0);
       INSERT INTO wca_persons VALUES ('a','Alpha','China'), ('b','Bravo','China'), ('c','Charlie','USA'), ('d','Delta','China');
       INSERT INTO wca_fs_medals VALUES ('a','China','333',9,1,0), ('b','China','333',1,7,2),
@@ -45,6 +48,13 @@ describe.skipIf(!url)('historical country buckets (PostgreSQL)', () => {
       INSERT INTO wca_competitions VALUES ('old','Old comp','2024-01-01','2024-01-01'), ('new','New comp','2025-01-01','2025-01-01');
       INSERT INTO wca_fs_person_comp_solves VALUES ('p','China','old',100,120), ('p','Hong Kong','new',30,40);
     `);
+  });
+  it.each([
+    ['HK', 1, 3, 3], ['Asia', 1, 1, 2], ['Asia', 2, 2, 3],
+  ] as const)('preserves subset world ranks in %s, page %i', async (scope, page, rank, worldRank) => {
+    const response = await wcaFunStatsRoutes.request(`/wca/fun/country-sor?scope=${scope}&events=333&size=1&page=${page}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ total: scope === 'HK' ? 1 : 2, rows: [{ rank, worldRank }] });
   });
   afterAll(async () => {
     await state.db?.end();
