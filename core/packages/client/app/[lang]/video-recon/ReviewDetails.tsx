@@ -6,7 +6,6 @@ import { downloadBlob } from '@/lib/scramble-dist/download';
 import { reviewDiagnostic, type FrameIssue, type ReviewTiming } from '@/lib/video-recon/engine/review-diagnostic';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
 import { videoSampleClock } from '@/lib/video-tools/video-timeline';
-import { ReviewFailure } from './ReviewFailure';
 
 type View = ReturnType<VideoWorkspace['getSnapshot']>;
 const seconds = (ms: number) => (Math.round(ms / 10) / 100).toFixed(2);
@@ -78,8 +77,8 @@ function IssueFrames({ file, issues, onPick }: {
   </div>;
 }
 
-export function ReviewDetails({ view, elapsed, onSeek, lastMoveTime }: {
-  view: View; elapsed?: ReviewTiming; onSeek: (time: number) => void; lastMoveTime?: string;
+export function ReviewDetails({ view, elapsed, onSeek }: {
+  view: View; elapsed?: ReviewTiming; onSeek: (time: number) => void;
 }) {
   const t = useT();
   const { t: translate } = useTranslation();
@@ -104,7 +103,6 @@ export function ReviewDetails({ view, elapsed, onSeek, lastMoveTime }: {
         {elapsed && <div className="video-recon-actions"><strong>{elapsedLabel}</strong>
           <span className="video-recon-muted">{t(`点击开始后 ${seconds(elapsed.processingMs)} 秒`, `${seconds(elapsed.processingMs)} s after starting`)}</span>
         </div>}
-        {!view.cubeSolved && <ReviewFailure view={view} lastMoveTime={lastMoveTime} onSeek={time => { close(); onSeek(time); }} />}
         {!!skipped?.length && <p>{translate('frameCount.review.skipped', {
           count: skipped.reduce((n, s) => n + s.count, 0),
           segments: translate('frameCount.review.segments', { count: skipped.length }),

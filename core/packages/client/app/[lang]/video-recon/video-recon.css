@@ -1,3 +1,5 @@
+@import '@cuberoot/timer-ui/video/review.css';
+
 .video-recon-page {
   display: grid;
   gap: 16px;
@@ -738,4 +740,20 @@
 
 .review-issue-frames [data-review-button]:hover canvas {
   outline: 2px solid var(--accent);
+}
+
+.video-recon-page .review-diagnostic-time {
+  background: none;
+  border: 0;
+  padding: 4px;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.video-recon-page .review-diagnostic-time:is(:focus-visible, :hover) {
+  color: var(--accent);
 }

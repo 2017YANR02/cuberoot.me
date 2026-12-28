@@ -12,13 +12,13 @@ import { mapTransformedCropToSource, transformVideoDimensions } from '@cuberoot/
 import type { ReviewResult } from '@cuberoot/timer-ui/video/review';
 import { useVideoViewport } from '@/hooks/useVideoViewport';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
-import { reconstructionFailure } from './ReviewFailure';
+import { ReviewFailure } from './ReviewFailure';
 import { ReviewDetails } from './ReviewDetails';
 import { Tooltip } from '@/components/Tooltip';
 import { useT } from '@/hooks/useT';
 import { createVideoWorkspace, type VideoWorkspace, type WorkspaceTab } from '@/lib/video-recon/workspace';
 import { prepareOfflineVideoRecon } from '@/lib/video-recon/offline';
-import { failureReason, reviewDiagnostic, type ReviewTiming } from '@/lib/video-recon/engine/review-diagnostic';
+import { reviewDiagnostic, type ReviewTiming } from '@/lib/video-recon/engine/review-diagnostic';
 import { type MoveStep } from '@/lib/video-recon/engine/move-search-types';
 import { projectedCubeAtFrame } from '@/lib/video-recon/engine/projected-cube';
 import { timecode, type SolveRange as TimeRange } from '@/lib/video-recon/engine/solve-range';
@@ -513,9 +513,11 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
       const canRetry = workspace && (reviewing && timerFile || liveMovie && timerSource?.onSelectFile);
       const hasScramble = !!view?.initialScramble.trim();
       recordingNotation = <>
-        <span role="status">{recordingPhase === 'error' ? reconstructionFailure(liveTake?.result, view?.cameraRecordingError ?? '', t)
-          : reviewing ? reconstructionFailure(view.searchResult, view.searchError, t)
-          : t('未能完成复盘', 'Reconstruction incomplete')}</span>
+        {view && (reviewing || recordingPhase === 'error') ? <ReviewFailure key={fileReviewId}
+          view={reviewing ? view : { ...view, searchResult: liveTake?.result, searchError: view.cameraRecordingError ?? '' }}
+          lastMoveTime={lastMoveTime} playback={{ movie: originalPlayer, origin: reviewing ? 0 : liveTake?.config?.source_origin_seconds }}
+          position={playbackTime} playing={moviePlaying} />
+          : <span role="status">{t('未能完成复盘', 'Reconstruction incomplete')}</span>}
         {canRetry && <div className="video-recon-actions">
           {hasScramble && <span>{t('请确认当前打乱与视频一致。', 'Check that the current scramble matches the video.')}</span>}
           <button type="button" className="btn-secondary" onClick={() => {
@@ -719,7 +721,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
               value={view.skipFailedSpans && !view.initialScramble.trim()} disabled={!!view.initialScramble.trim()}
               onChange={workspace.setSkipFailedSpans} />}
           {showResults && !submitReview && !timerSource && <ReviewDetails key={fileReviewId} view={view}
-            elapsed={elapsed?.id === fileReviewId ? elapsed : undefined} onSeek={workspace.requestReview} lastMoveTime={lastMoveTime} />}
+            elapsed={elapsed?.id === fileReviewId ? elapsed : undefined} onSeek={workspace.requestReview} />}
           {!captions && restartButton}
           {switchSourceActions}
         </div>}
@@ -757,12 +759,8 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
         sourceFps={view.sourceFps} clockFps={view.clockFps} playbackSpeed={view.running ? view.playbackSpeed : 1}
         analysis={analysis && { ...analysis, shareMovie: view.sourceFile ? { file: view.sourceFile, wireframes: () => workspace?.shareWireframes(view.sourceFile!), origin: 0, frames: view.projectedTimeline } : undefined }}>
         {reviewing && workspace && (!view.cubeSolved || submissionFile && !hasMoves) &&
-          <div role="status" className="video-recon-muted">
-            <strong>{t('未能完成复盘', 'Reconstruction incomplete')}</strong>
-            <p>{failureReason(view.searchResult, view.searchError) === 'support_gap' && !submitReview && !timerSource
-              ? t('连续多帧无法确认魔方状态。请点开问题帧查看详情。', 'The cube state could not be confirmed across multiple frames. Open Problem frames for details.')
-              : reconstructionFailure(view.searchResult, view.searchError, t)}</p>
-          </div>}
+          <ReviewFailure key={fileReviewId} view={view} lastMoveTime={lastMoveTime} playback={{ workspace }}
+            position={view.presentedTimestamp} playing={view.running} />}
         {reviewing && captions && <div className="video-recon-actions video-recon-caption-actions">
           <div ref={setCaptionSettings} />
           {restartButton}
