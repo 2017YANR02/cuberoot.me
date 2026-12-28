@@ -23,7 +23,8 @@ vi.mock('@/components/PageBackLink', () => ({ default: () => createElement('a', 
 vi.mock('@/app/[lang]/notifications/_CompetitionPreferences', () => ({ default: () => createElement('div', { 'data-competition-preferences': '' }) }));
 vi.mock('@/app/[lang]/notifications/_RecordPreferences', () => ({ default: () => null }));
 vi.mock('@/lib/notifications-api', () => ({ fetchNotifications, markNotificationsRead, fetchEmailNotifyPref: async () => null }));
-vi.mock('@/lib/notifications-unread', () => ({ refreshNotificationsUnread: vi.fn() }));
+let unread = 0;
+vi.mock('@/lib/notifications-unread', () => ({ refreshNotificationsUnread: vi.fn(), useNotificationsUnread: () => unread }));
 
 it.each([
   ['/notifications', null],
@@ -225,6 +226,70 @@ it('retries the addressed alert after a delayed handoff and refreshes without ch
     window.name = name;
     window.history.replaceState(null, '', previous);
     vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+const inboxRow = (id: number, read: boolean) => ({
+  id, read, kind: 'monitor_alert', title: 'Alert ' + id, link: '/notifications',
+  excerpt: 'Incident', createdAt: '2026-12-21T01:00:00Z',
+});
+
+it('isolates failed writes and ignores a stale inbox poll after a successful write', async () => {
+  vi.clearAllMocks();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const rows = [inboxRow(1, false), inboxRow(2, false)];
+  const poll = Promise.withResolvers<typeof rows>();
+  const write = Promise.withResolvers<void>();
+  fetchNotifications.mockResolvedValueOnce(rows).mockReturnValueOnce(poll.promise);
+  markNotificationsRead.mockReturnValueOnce(write.promise);
+  try {
+    await act(async () => root.render(createElement(NotificationsPage)));
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(fetchNotifications).toHaveBeenCalledTimes(2);
+    const toggles = host.querySelectorAll<HTMLButtonElement>('.ntf-read-toggle');
+    await act(async () => toggles[0].click());
+    expect(toggles[0].disabled).toBe(true);
+    await act(async () => toggles[0].click());
+    await act(async () => toggles[1].click());
+    expect(markNotificationsRead.mock.calls).toEqual([[[1]], [[2]]]);
+    await act(async () => poll.resolve(rows));
+    expect(host.querySelector('.is-new')).toBeNull();
+    await act(async () => write.reject(new Error('offline')));
+    expect(toggles[0].getAttribute('aria-label')).toBe('Mark as read');
+    expect(toggles[1].getAttribute('aria-label')).toBe('Mark as unread');
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('offline');
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('allows marking older unread notifications and disables the action on an empty unread inbox', async () => {
+  vi.clearAllMocks();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  unread = 1;
+  fetchNotifications.mockResolvedValueOnce(Array.from({ length: 51 }, (_, i) => inboxRow(i + 1, true)));
+  try {
+    await act(async () => root.render(createElement(NotificationsPage)));
+    const all = host.querySelector<HTMLButtonElement>('.ntf-mark-all-btn')!;
+    expect(all.disabled).toBe(false);
+    await act(async () => all.click());
+    expect(markNotificationsRead.mock.calls).toEqual([[]]);
+    // The badge refresh may still be pending when the user changes filters.
+    const filter = Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Unread')!;
+    await act(async () => filter.click());
+    expect(host.querySelector('.ntf-empty')?.textContent).toContain('No unread notifications.');
+    expect(all.disabled).toBe(true);
+  } finally {
+    unread = 0;
+    await act(async () => root.unmount());
+    host.remove();
     vi.unstubAllGlobals();
   }
 });
