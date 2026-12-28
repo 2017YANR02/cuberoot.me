@@ -1,7 +1,7 @@
 'use client';
 
 import LiquidGlassChips from '@/components/LiquidGlassChips';
-import { Film, HelpCircle, MonitorDown, Scissors, Timer } from '@app-foundation/icons/lucide';
+import { Clapperboard, Film, HelpCircle, MonitorDown, Scissors, Timer } from '@app-foundation/icons/lucide';
 import dynamic from 'next/dynamic';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -19,7 +19,8 @@ const VideoReconWorkspace = dynamic(
   () => import('../video-recon/VideoReconClient').then(module => module.VideoReconWorkspace),
   { loading: VideoToolsLoading },
 );
-const MODES = ['frames', 'cut', 'detector', 'record'] as const;
+const FilmEditor = dynamic(() => import('./film/FilmEditor'), { loading: VideoToolsLoading });
+const MODES = ['frames', 'cut', 'film', 'detector', 'record'] as const;
 type Mode = (typeof MODES)[number];
 const subscribe = () => () => undefined;
 const clientSnapshot = () => true;
@@ -40,15 +41,18 @@ export default function VideoToolsPage({ title }: { title: string }) {
   const mode = hydrated ? requestedMode : 'frames';
   const [hasOpenedFrames, setHasOpenedFrames] = useState(false);
   const [hasOpenedRecon, setHasOpenedRecon] = useState(false);
-  const [lastReconMode, setLastReconMode] = useState<Exclude<Mode, 'frames' | 'cut'>>('detector');
+  const [lastReconMode, setLastReconMode] = useState<Exclude<Mode, 'frames' | 'cut' | 'film'>>('detector');
   const [handoff, setHandoff] = useState<VideoReconHandoff>();
   const [timerBusy, setTimerBusy] = useState(false);
   const [reviewBarSlot, setReviewBarSlot] = useState<HTMLDivElement | null>(null);
+  const [hasOpenedFilm, setHasOpenedFilm] = useState(false);
+  const film = mode === 'film';
   const editing = mode === 'frames' || mode === 'cut';
 
   useEffect(() => {
     if (!hydrated) return;
     if (editing) setHasOpenedFrames(true);
+    else if (mode === 'film') setHasOpenedFilm(true);
     else {
       setHasOpenedRecon(true);
       setLastReconMode(mode);
@@ -62,6 +66,7 @@ export default function VideoToolsPage({ title }: { title: string }) {
     { value: lastReconMode, label: <T zh="视频复盘" en={
       <abbr aria-label="Video reconstruction">Video recon<span className="max-lg:hidden">struction</span></abbr>
     } />, Icon: Film },
+    { value: 'film' as const, label: t('比赛成片', 'Competition film'), Icon: Clapperboard },
   ];
 
   return <main className={editing ? 'video-tools-page frame-count-page' : 'video-tools-page'}>
@@ -70,10 +75,10 @@ export default function VideoToolsPage({ title }: { title: string }) {
         <PageBackLink />
         <h1 className="fc-title">
           {title}
-          <Tooltip content={help}>{tip => <Link {...tip}
+          {!film && <Tooltip content={help}>{tip => <Link {...tip}
             href={editing ? '/frame-count-about' : '/video-recon-about'} className="fc-title-help touch-target" aria-label={help}>
             <HelpCircle size={18} strokeWidth={1.75} aria-hidden />
-          </Link>}</Tooltip>
+          </Link>}</Tooltip>}
         </h1>
         <fieldset className="segment-fieldset" disabled={timerBusy}>
             <LiquidGlassChips
@@ -94,8 +99,9 @@ export default function VideoToolsPage({ title }: { title: string }) {
       setHandoff(next);
       void setMode('detector');
     }} />}
-    <div className="fc-review" data-mode={mode} hidden={editing}>
-      {(!editing || hasOpenedRecon) && <VideoReconWorkspace mode={editing ? null : mode}
+    {(film || hasOpenedFilm) && <FilmEditor active={film} />}
+    <div className="fc-review" data-mode={mode} hidden={editing || film}>
+      {((!editing && !film) || hasOpenedRecon) && <VideoReconWorkspace mode={editing || film ? null : mode}
         handoff={handoff} onModeChange={setMode} onTimerBusyChange={setTimerBusy} />}
       <aside className="fc-panel fc-review-guide" data-site-surface="panel">
         <div className="fc-marks-empty">

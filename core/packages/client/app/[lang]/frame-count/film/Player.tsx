@@ -1,0 +1,155 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from '@app-foundation/icons/lucide';
+import { useT } from '@/hooks/useT';
+import { timecode } from '@/lib/video-recon/engine/solve-range';
+import { makePainter, type Artwork } from '@/lib/video-tools/round/paint';
+import { bounds, type Clip, type Project } from '@/lib/video-tools/round/project';
+import type { VideoRotation } from '@/lib/video-tools/orientation';
+
+interface Props {
+  project: Project;
+  art: Artwork;
+  index: number;
+  edit: (patch: Partial<Clip>) => void;
+  active: boolean;
+  playing: boolean;
+  play: (value: boolean) => void;
+  next: () => void;
+}
+
+export function Player({ project, art, index, edit, active, playing, play, next }: Props) {
+  const t = useT();
+  const clip = project.clips[index];
+  const { file, duration, timeline } = clip.source;
+  const { start, stop, from, to, length, score, ready } = bounds(clip, index === project.clips.length - 1);
+  const paint = useMemo(() => makePainter(project, art), [project, art]);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const [time, setTime] = useState(0);
+  const [paused, setPaused] = useState(true);
+  const [error, setError] = useState(false);
+  const [adjust, setAdjust] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const point = (v: number) => timeline ? timeline.timeAt(timeline.frameAt(v)) : v;
+  const last = timeline ? timeline.timeAt(timeline.count - 1) : duration;
+  function seek(v: number) {
+    const el = video.current!;
+    el.pause();
+    const pos = Math.max(0, Math.min(last, v));
+    el.currentTime = timeline ? timeline.midpoint(timeline.frameAt(pos)) : pos;
+    setTime(point(pos));
+  }
+  function step(by: number) {
+    seek(timeline ? timeline.timeAt(Math.max(0, timeline.frameAt(time) + by)) : time + by / 30);
+  }
+  useEffect(() => {
+    const el = video.current!;
+    const url = URL.createObjectURL(file);
+    el.src = url;
+    return () => { el.pause(); el.removeAttribute('src'); el.load(); URL.revokeObjectURL(url); };
+  }, [file]);
+
+  useEffect(() => {
+    const el = video.current!;
+    if (!active) { el.pause(); return; }
+    if (!playing) return;
+    let cancelled = false;
+    el.currentTime = from;
+    void el.play().catch(() => { if (!cancelled) play(false); });
+    return () => { cancelled = true; el.pause(); };
+  }, [active, playing, from, play]);
+
+  useEffect(() => {
+    const el = video.current!;
+    if (!active || !loaded) return;
+    let request = 0;
+    let hold = 0;
+    function tick() {
+      const now = el.currentTime;
+      if (playing && (el.ended || now >= to)) {
+        el.pause();
+        if (!hold) hold = performance.now();
+        const display = to + (performance.now() - hold) / 1000;
+        setTime(display);
+        if (display >= from + length) { next(); return; }
+      } else if (!el.seeking) setTime(now);
+      if (playing || !el.paused) request = requestAnimationFrame(tick);
+    }
+    if (!paused || playing) request = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(request);
+  }, [active, paused, playing, loaded, next, from, to, length]);
+
+  useEffect(() => {
+    const el = video.current!;
+    const ctx = canvas.current!.getContext('2d');
+    if (!ctx || !active) return;
+    const draw = () => { if (el.readyState >= 2) paint(ctx, el, index, time); };
+    draw();
+    el.addEventListener('seeked', draw);
+    return () => el.removeEventListener('seeked', draw);
+  }, [paint, time, index, active, loaded]);
+
+  return <>
+    <video playsInline hidden ref={video} preload="auto" muted={project.mute}
+      onLoadedMetadata={() => {
+        if (!playing) seek(clip.stop ?? (score && duration < score.raw + 4 ? Math.min(last, (duration + score.raw) / 2) : 0));
+      }}
+      onLoadedData={() => setLoaded(true)} onPlay={() => setPaused(false)} onPause={() => setPaused(true)}
+      onError={() => { setError(true); play(false); }} />
+    <canvas className="rf-canvas" width={540} height={960} ref={canvas}
+      aria-label={t('成片预览', 'Film preview')} data-adjust={adjust}
+      onPointerDown={e => {
+        if (!adjust) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { x: e.clientX, y: e.clientY, left: clip.x, top: clip.y };
+      }}
+      onPointerMove={e => {
+        const d = drag.current;
+        if (!d || !adjust) return;
+        const clamp = (v: number) => Math.max(0, Math.min(1, v));
+        edit({ x: clamp(d.left + (d.x - e.clientX) / 180), y: clamp(d.top + (d.y - e.clientY) / 180) });
+      }} onLostPointerCapture={() => { drag.current = null; }} />
+    {error && <p role="alert">{t('无法播放该视频，请换用 H.264 MP4', 'Cannot play this file. Try H.264 MP4.')}</p>}
+    {playing ? <button className="rf-soft" onClick={() => play(false)}><Pause size={16} />{t('停止预览', 'Stop preview')}</button> :
+    <div className="rf-transport">
+      <div className="rf-bar">
+        <input type="range" min={0} max={last} step="any" value={Math.min(time, last)}
+          aria-label={t('视频位置', 'Video position')} onChange={e => seek(e.target.valueAsNumber)} />
+        {clip.stop != null && [start, stop].map((v, i) => <i key={i} style={{ left: Math.max(0, v / duration * 100) + '%' }} />)}
+      </div>
+      <div className="rf-row">
+        <button aria-label={t('上一帧', 'Previous frame')} onClick={() => step(-1)}><ChevronLeft size={20} /></button>
+        <button aria-label={paused ? t('播放', 'Play') : t('暂停', 'Pause')} onClick={() => {
+          const el = video.current!;
+          if (el.paused) void el.play().catch(() => setError(true)); else el.pause();
+        }}>{paused ? <Play size={18} /> : <Pause size={18} />}</button>
+        <button aria-label={t('下一帧', 'Next frame')} onClick={() => step(1)}><ChevronRight size={20} /></button>
+        <output>{timecode(time)}</output>
+        <button className="rf-soft" disabled={!loaded} onClick={() => {
+          const pos = point(video.current!.currentTime);
+          seek(pos);
+          edit({ stop: pos, from: undefined, to: undefined, captions: undefined });
+        }}>{t('标记拍表', 'Mark stop')}</button>
+      </div>
+      {clip.stop != null && <div className="rf-row">
+        <button onClick={() => seek(start)}>{t('起表', 'Start')} {timecode(start)}</button>
+        <button onClick={() => seek(stop)}>{t('拍表', 'Stop')} {timecode(stop)}</button>
+        <button onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>{t('剪辑', 'Edit')}</button>
+      </div>}
+      {clip.stop != null && !ready && <div role="alert">{!score ? t('请输入单次成绩', 'Enter a result') :
+        t('计时超出选段，请核对拍表位置和成绩', 'Time outside the clip. Check the stop and result.')}</div>}
+      {adjust && <>
+        <div className="rf-row">
+          <button disabled={time > start} onClick={() => edit({ from: point(time) })}>{t('设为片头', 'Trim start')} {timecode(from)}</button>
+          <button disabled={time < stop} onClick={() => edit({ to: timeline ? timeline.timeAt(timeline.frameAt(time) + 1) : time })}>{t('设为片尾', 'Trim end')} {timecode(to)}</button>
+          <button aria-label={t('旋转', 'Rotate')} onClick={() => edit({ rotation: (clip.rotation + 90) % 360 as VideoRotation })}><RotateCw size={16} /></button>
+        </div>
+        <div className="rf-row">
+          <label>{t('缩放后拖动画面', 'Zoom and drag')}<input type="range" min=".5" max="3" step=".01" value={clip.zoom} onChange={e => edit({ zoom: e.target.valueAsNumber })} /></label>
+          <button onClick={() => edit({ from: undefined, to: undefined, zoom: 1, rotation: 0, x: .5, y: .5 })}>{t('重置', 'Reset')}</button>
+        </div>
+      </>}
+    </div>}
+  </>;
+}

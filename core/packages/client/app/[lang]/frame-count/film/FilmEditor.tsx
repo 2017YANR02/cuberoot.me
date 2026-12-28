@@ -1,0 +1,219 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Check, Download, Film, Play, Plus, Trash2 } from '@app-foundation/icons/lucide';
+import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
+import '@app-foundation/navigation-ui/resize-divider.css';
+import { useLang } from '@/i18n/tr';
+import { useT } from '@/hooks/useT';
+import { Flag } from '@/components/Flag';
+import BoolToggle from '@/components/BoolToggle';
+import MoreToggle from '@/components/MoreToggle';
+import { downloadBlob } from '@/lib/scramble-dist/download';
+import { readVideoTimeline } from '@/lib/video-tools/video-timeline';
+import { bounds, formats, fromCs, newClip, type Clip, type Project, type Source } from '@/lib/video-tools/round/project';
+import { Details } from './Details';
+import { Player } from './Player';
+import './film.css';
+
+const initial: Project = { person: '', iso2: '', competition: '', event: '333', round: '', rank: '', note: '', format: 'Single', mute: false, clips: [] };
+
+async function source(file: File): Promise<Source> {
+  const timeline = await readVideoTimeline(file);
+  if (timeline) return { file, duration: timeline.lastEnd, timeline };
+  const el = document.createElement('video');
+  const url = URL.createObjectURL(file);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      el.onloadedmetadata = () => resolve();
+      el.onerror = reject;
+      el.preload = 'metadata';
+      el.src = url;
+    });
+    if (!el.videoWidth || !(el.duration > 0) || !Number.isFinite(el.duration)) throw new Error('Invalid video');
+    return { file, duration: el.duration, timeline: null };
+  } finally { URL.revokeObjectURL(url); }
+}
+
+export default function FilmEditor({ active }: { active: boolean }) {
+  const t = useT();
+  const zh = useLang() === 'zh';
+  const [p, setProject] = useState(initial);
+  const [index, select] = useState(0);
+  const [playing, play] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const [percent, progress] = useState<number>();
+  const [flag, setFlag] = useState<HTMLImageElement>();
+  const flagEl = useRef<HTMLSpanElement>(null);
+  const art = useMemo(() => ({ zh, flag }), [zh, flag]);
+  const abort = useRef<AbortController | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const replace = useRef<number | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const { clips } = p;
+  const clip = clips[index];
+  const busy = percent !== undefined || loading;
+  const ready = clips.length === formats[p.format] && clips.every((c, i) => bounds(c, i === clips.length - 1).ready);
+  const next = useCallback(() => {
+    if (index + 1 < clips.length) select(index + 1);
+    else play(false);
+  }, [clips.length, index]);
+  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => { if (!active) play(false); }, [active]);
+  useEffect(() => {
+    setFlag(undefined);
+    const node = flagEl.current?.firstElementChild;
+    if (!node || !p.iso2) return;
+    const url = node instanceof HTMLImageElement ? node.src : getComputedStyle(node).backgroundImage.match(/^url\(["']?(.+?)["']?\)$/)?.[1];
+    if (!url) return;
+    const image = new Image();
+    image.onload = () => setFlag(image);
+    image.src = url;
+    return () => { image.onload = null; };
+  }, [p.iso2]);
+
+  function change(patch: Partial<Project>) {
+    setMessage('');
+    setProject(prev => ({ ...prev, ...patch }));
+  }
+  function edit(patch: Partial<Clip>, at = index) {
+    change({ clips: clips.map((c, i) => i === at ? { ...c, ...patch } : c),
+      ...(patch.score != null ? { rank: '', result: undefined } : {}) });
+  }
+  function choose(at: number | null) {
+    replace.current = at;
+    picker.current!.multiple = at == null;
+    picker.current!.click();
+  }
+  async function add(files: File[], at: number | null) {
+    if (!files.length || busy || playing) return;
+    if (files.length + clips.length - Number(at != null) > 5) {
+      setMessage(t('一轮最多五把', 'Up to five solves per round')); return;
+    }
+    setLoading(true);
+    try {
+      const items = await Promise.all(files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(source));
+      if (at != null) {
+        const fresh = newClip(items[0]);
+        const copy = clips.slice();
+        copy[at] = { ...fresh, score: p.result ? clips[at].score : fresh.score || clips[at].score };
+        change({ clips: copy });
+        select(at);
+      } else {
+        const all = [...clips, ...items.map((item, i) => {
+          const c = newClip(item);
+          const cs = p.result?.attempts[clips.length + i];
+          if (cs) c.score = fromCs(cs, p.event);
+          return c;
+        })];
+        const format = formats[p.format] >= all.length ? p.format :
+          all.length === 2 ? 'Bo2' : all.length === 3 ? 'Mo3' : 'Ao5';
+        change({ clips: all, format, ...(format !== p.format ? { rank: '', result: undefined } : {}) });
+        select(clips.length);
+      }
+    } catch { setMessage(t('无法读取视频，请检查文件格式', 'Cannot read video. Check the file format.')); }
+    finally { setLoading(false); }
+  }
+  function move(to: number) {
+    const copy = clips.slice();
+    [copy[index], copy[to]] = [copy[to], copy[index]];
+    if (p.result) {
+      copy[to] = { ...copy[to], score: clips[to].score, captions: undefined };
+      copy[index] = { ...copy[index], score: clips[index].score, captions: undefined };
+    }
+    change({ clips: copy });
+    select(to);
+  }
+  function remove() {
+    const copy = clips.filter((_, i) => i !== index);
+    select(Math.max(0, index - 1));
+    change({ clips: copy, format: copy.length <= 1 ? 'Single' : p.format, result: undefined, rank: '' });
+  }
+  async function encode() {
+    const controller = new AbortController();
+    abort.current = controller;
+    setMessage('');
+    progress(0);
+    try {
+      const { exportRound } = await import('@/lib/video-tools/round/export');
+      const blob = await exportRound(p, art, controller.signal, progress);
+      const name = [p.person, p.competition, p.event, p.round, p.format].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]/g, '-');
+      downloadBlob(name + '.mp4', blob);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        console.error(error);
+        setMessage(t('导出失败，请检查浏览器编解码支持或静音后重试', 'Export failed. Check browser codecs or retry with audio muted.'));
+      }
+    } finally { progress(undefined); abort.current = null; }
+  }
+  return <section className="rf" hidden={!active}
+    onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void add(Array.from(e.dataTransfer.files), null); }}>
+    <input type="file" hidden multiple accept="video/*,.mov,.m4v" ref={picker} onChange={e => {
+      void add(Array.from(e.target.files ?? []), replace.current);
+      e.target.value = '';
+    }} />
+    <span hidden ref={flagEl}>{p.iso2 && <Flag iso2={p.iso2} />}</span>
+    {!clip ? <div className="rf-empty">
+      <Film size={42} strokeWidth={1.4} />
+      <h2>{t('比赛成片', 'Competition film')}</h2>
+      <p>{t('一段完整录像，或按顺序选择多把视频', 'One full recording or separate clips in solve order')}</p>
+      <button className="rf-primary" disabled={busy} onClick={() => choose(null)}><Plus size={18} />{loading ? t('读取中', 'Loading') : t('选择视频', 'Choose videos')}</button>
+    </div> : <div className="rf-layout" ref={panel}>
+      <div className="rf-view">
+        <Player key={index + ':' + clip.source.file.name + ':' + clip.source.file.lastModified}
+          project={p} art={art} index={index} edit={edit} active={active && !busy} playing={playing} play={play} next={next} />
+      </div>
+      <ResizeDivider className="rf-divider" label={t('调整预览宽度', 'Resize preview')}
+        getSize={el => el.previousElementSibling!.getBoundingClientRect().width}
+        onResize={(el, value) => {
+          panel.current!.style.setProperty('--rf-width', value + 'px');
+          return el.previousElementSibling!.getBoundingClientRect().width;
+        }} />
+      <div className="rf-options">
+        <fieldset disabled={busy || playing}>
+          <Details project={p} change={change} />
+          <div className="rf-row">
+            <h3>{t('单次成绩', 'Results')}</h3>
+            {clips.length < 5 && <button className="rf-soft" onClick={() => choose(null)}><Plus size={16} />{t('添加视频', 'Add video')}</button>}
+          </div>
+          <div className="rf-attempts">
+            {clips.map((c, i) => <div key={i} data-selected={i === index}>
+              <button className="rf-clip" aria-pressed={i === index} onClick={() => select(i)}>
+                <b>S{i + 1}</b><span>{c.source.file.name}</span>
+                {bounds(c, i === clips.length - 1).ready ? <Check size={17} aria-label={t('已标记', 'Marked')} /> : <small>{t('待标记', 'Mark stop')}</small>}
+              </button>
+              <input aria-label={'S' + (i + 1) + ' ' + t('成绩', 'Result')} value={c.score} placeholder="0.00"
+                onFocus={() => select(i)} onChange={e => edit({ score: e.target.value, captions: undefined }, i)} />
+            </div>)}
+          </div>
+          <div className="rf-row">
+            <button disabled={!index} aria-label={t('上移', 'Move up')} onClick={() => move(index - 1)}><ArrowUp size={17} /></button>
+            <button disabled={index === clips.length - 1} aria-label={t('下移', 'Move down')} onClick={() => move(index + 1)}><ArrowDown size={17} /></button>
+            <button onClick={() => choose(index)}>{t('替换', 'Replace')}</button>
+            {clips.length < 5 && <button onClick={() => {
+              const copy = [...clips, { ...newClip(clip.source), score: '', zoom: clip.zoom, rotation: clip.rotation, x: clip.x, y: clip.y }];
+              change({ clips: copy, format: formats[p.format] < copy.length ? 'Ao5' : p.format, result: undefined, rank: '' });
+              select(clips.length);
+            }}>{t('同一视频再选一把', 'Reuse video')}</button>}
+            <button className="rf-delete" aria-label={t('移除', 'Remove')} onClick={remove}><Trash2 size={17} /></button>
+          </div>
+          <details><MoreToggle as="summary">{t('配文和声音', 'Text and audio')}</MoreToggle>
+            <input value={p.note} maxLength={48} placeholder={t('添加一句话', 'Short caption')} aria-label={t('配文', 'Caption')}
+              onChange={e => change({ note: e.target.value })} />
+            <BoolToggle label={t('保留原声', 'Keep original audio')} value={!p.mute} onChange={v => change({ mute: !v })} />
+          </details>
+          {!ready && <small>{clips.length < formats[p.format] ? t('请补齐本轮视频，或调整赛制', 'Add missing clips or change the format') :
+            t('填写成绩并逐把标记拍表。罚时可写 4.11+2，也可填 DNF 或 DNS。', 'Enter results and mark each stop. Use 4.11+2, DNF or DNS for penalties.')}</small>}
+          <div className="rf-row rf-actions">
+            <button disabled={!ready} className="rf-soft" onClick={() => { select(0); play(true); }}><Play size={16} />{t('预览成片', 'Preview film')}</button>
+            <button disabled={!ready} className="rf-primary" onClick={encode}><Download size={17} />{t('导出 MP4', 'Export MP4')}</button>
+          </div>
+        </fieldset>
+        {percent !== undefined && <div className="rf-row"><progress max={100} value={percent} />{percent}%
+          <button onClick={() => abort.current?.abort()}>{t('取消导出', 'Cancel export')}</button></div>}
+      </div>
+    </div>}
+    {message && <p role="alert">{message}</p>}
+  </section>;
+}

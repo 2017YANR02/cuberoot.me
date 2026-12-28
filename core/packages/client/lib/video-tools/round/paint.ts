@@ -57,12 +57,11 @@ export function makePainter(p: Project, art: Artwork) {
     ctx.fillStyle = '#ffffff24';
     ctx.fillRect(572, 94, 2, 182);
 
-    // Keep the timer and hands visible in wide footage. Fill spare space with
-    // a reduced, softened copy instead of cropping to a square by default.
+    // Default to full bleed. Zooming out preserves a wider view of the table.
     const top = 334, height = 980;
     const dims = orientedDimensions(w, h, clip.rotation);
     const fill = Math.max(1080 / dims.width, height / dims.height);
-    const scale = Math.min(fill, Math.max(1080 / dims.width, height / dims.height * .68)) * clip.zoom;
+    const scale = fill * clip.zoom;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, top, 1080, height);
