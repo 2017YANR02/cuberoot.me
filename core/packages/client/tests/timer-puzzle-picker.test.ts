@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIMER_EVENT_PICKER_GROUPS } from '@cuberoot/shared/timer';
 import { timerRandomDifficultyCaseLabels } from '@cuberoot/shared/timer/random-difficulty';
 import { methodStageLabel, stageMenuLabel } from '@cuberoot/shared/timer/scramble-variants';
-import { TIMER_OVERLAY_IDS, TimerPuzzlePicker } from '@cuberoot/timer-ui';
+import { TIMER_OVERLAY_IDS, TimerPracticeMethodPicker, TimerPuzzlePicker } from '@cuberoot/timer-ui';
 import { MethodStagePicker } from '@cuberoot/timer-ui/puzzle-picker';
 
 const GROUPS = [{
@@ -37,6 +37,24 @@ describe('shared timer puzzle picker', () => {
     await act(async () => root.unmount());
     host.remove();
     vi.restoreAllMocks();
+  });
+
+  it.each(['memo', undefined] as const)('tracks the UIKit practice picker through selection or dismissal (%s)', async result => {
+    const onChange = vi.fn();
+    const onOpenChange = vi.fn();
+    let resolve!: (id?: string) => void;
+    const nativeMenu = () => new Promise<string | undefined>(done => { resolve = done; });
+    act(() => root.render(createElement(TimerPracticeMethodPicker, {
+      nativeMenu, value: 'train', language: 'zh', recall: true, recognize: true, onChange, onOpenChange,
+    })));
+    const trigger = host.querySelector<HTMLButtonElement>('[aria-label="练习方式"]')!;
+    act(() => trigger.click());
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+    await act(async () => resolve(result));
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+    expect(onChange.mock.calls).toEqual(result ? [[result]] : []);
   });
 
   it('opens the real menu and emits the selected event', () => {
