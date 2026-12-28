@@ -30,7 +30,7 @@ import { tr } from '@/i18n/tr';
 import type { StatHeader, StatSection, StatPanel, SourcePanel, MetricPanel, MetricGroup, RecordScope } from './WcaStatView.types';
 import {
   renderCell, rowPersonCountry, shouldHideCountryCol, parseTimeValue, extractSolvesCell,
-  extractTextFromMdLink, dedupRows,
+  extractTextFromMdLink, dedupRows, eventIdFromSectionTitle,
   selectRecordSection,
 } from './WcaStatView.cells';
 
@@ -404,7 +404,8 @@ export function SectionsView({ leadingControls, header, sections, searchTerm, is
   );
 }
 
-export function AoxRankingSection({ header, rows, isZh }: {
+export function AoxRankingSection({ header, rows, isZh, eventId }: {
+  eventId: string | undefined;
   header: StatHeader[];
   rows: unknown[][];
   isZh: boolean;
@@ -416,7 +417,7 @@ export function AoxRankingSection({ header, rows, isZh }: {
     return rows.map(row => {
       const solvesCell = extractSolvesCell(row);
       const times = solvesCell
-        ? solvesCell.csv.split(',').map(parseTimeValue).filter(v => !isNaN(v) && v > 0)
+        ? solvesCell.csv.split(',').map(parseTimeValue).filter(v => Number.isFinite(v) && v > 0)
         : [];
       const name = personIdx >= 0 ? extractTextFromMdLink(String(row[personIdx])) : `Row`;
       return { name, times };
@@ -505,7 +506,7 @@ export function AoxRankingSection({ header, rows, isZh }: {
         </table>
       </div>
       {datasets.length > 0 && (
-        <DistributionChart datasets={datasets} isZh={isZh} />
+        <DistributionChart datasets={datasets} eventId={eventId} />
       )}
     </>
   );
@@ -640,14 +641,7 @@ export function AoxSectionsView({ header, sections, isZh, selectedEvent }: {
 }) {
   const visibleSections = useMemo(() => {
     if (!selectedEvent) return sections;
-    return sections.filter(s => {
-      let eventId = EVENT_NAME_TO_ID[s.title];
-      if (!eventId && s.title.includes(' - ')) {
-        const eventName = s.title.substring(0, s.title.lastIndexOf(' - '));
-        eventId = EVENT_NAME_TO_ID[eventName];
-      }
-      return eventId === selectedEvent;
-    });
+    return sections.filter(s => eventIdFromSectionTitle(s.title) === selectedEvent);
   }, [sections, selectedEvent]);
 
   const hideTitle = !!selectedEvent && visibleSections.length === 1;
@@ -664,7 +658,7 @@ export function AoxSectionsView({ header, sections, isZh, selectedEvent }: {
                 <span className="wca-stats-section-count">{section.rows.length}</span>
               </h3>
             )}
-            <AoxRankingSection header={header} rows={section.rows} isZh={isZh} />
+            <AoxRankingSection eventId={eventIdFromSectionTitle(section.title)} header={header} rows={section.rows} isZh={isZh} />
           </div>
         );
       })}

@@ -4,6 +4,7 @@
 // 从 legacy distribution_chart.js 移植为 React 组件
 // 架构改进：数据从 props 传入（非 DOM 解析），类型安全
 import React, { useState, useRef, useCallback, useMemo } from 'react';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { tr } from '@/i18n/tr';
 
 // ── 颜色板 — 最多 10 名选手同时显示（Claude 暖色系）──
@@ -14,20 +15,17 @@ const COLORS = [
 
 export interface DistDataset {
   name: string;
-  times: number[];  // NOTE: 秒数（从 formatted string parseFloat 得到）
+  times: number[];  // NOTE: 单次成绩，计时项目用秒，最少步用步数
   color?: string;
 }
 
 interface Props {
   datasets: DistDataset[];
-  isZh?: boolean;
+  eventId: string | undefined;
 }
 
 // ── 默认配置 ──
-const W = 700, H = 340;
 const PAD = { l: 50, r: 140, t: 20, b: 50 };
-const chartW = W - PAD.l - PAD.r;
-const chartH = H - PAD.t - PAD.b;
 const MIN_DATA_POINTS = 5;
 
 type Mode = 'histogram' | 'kde' | 'boxplot';
@@ -64,26 +62,23 @@ function autoBinWidth(allTimes: number[]): number {
   return 10 * mag;
 }
 
-function niceAxisTicks(min: number, max: number, targetCount: number): number[] {
-  const range = max - min;
-  if (range <= 0) return [min];
-  const rawStep = range / targetCount;
-  const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
-  const res = rawStep / mag;
-  let step: number;
-  if (res <= 1.5) step = mag;
-  else if (res <= 3.5) step = 2 * mag;
-  else if (res <= 7.5) step = 5 * mag;
-  else step = 10 * mag;
-  const ticks: number[] = [];
-  const start = Math.ceil(min / step) * step;
-  for (let v = start; v <= max; v += step) {
-    ticks.push(Math.round(v * 1000) / 1000);
-  }
-  return ticks;
+// Round the step up so a wide span never exceeds the label budget.
+function niceAxisTicks(min: number, max: number, intervals: number, resolution: number): number[] {
+  const rawStep = Math.max(resolution, (max - min) / intervals);
+  const mag = 10 ** Math.floor(Math.log10(rawStep));
+  const step = ([1, 2, 5].find(n => n * mag >= rawStep) ?? 10) * mag;
+  const first = Math.ceil(min / step - 1e-9);
+  const last = Math.floor(max / step + 1e-9);
+  return Array.from({ length: last - first + 1 }, (_, i) => Number(((i + first) * step).toFixed(2)));
 }
 
-export default function DistributionChart({ datasets }: Props) {
+export default function DistributionChart({ datasets, eventId }: Props) {
+  const W = useIsMobile(600) ? 420 : 700;
+  const chartW = W - PAD.l - PAD.r;
+  const moves = eventId === '333fm';
+  const resolution = moves ? 1 : 0.01;
+  const unit = moves ? tr({ zh: ' 步', en: ' moves' }) : 's';
+  const axisLabel = moves ? tr({ zh: '步数', en: 'Moves' }) : tr({ zh: '时间 (秒)', en: 'Time (s)' });
   const [mode, setMode] = useState<Mode>('histogram');
   const [tooltipInfo, setTooltipInfo] = useState<{ text: string; x: number; y: number } | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -99,15 +94,17 @@ export default function DistributionChart({ datasets }: Props) {
   // NOTE: 全局范围 + bin 宽度
   const { binWidth, gMin, gMax } = useMemo(() => {
     const all = validSets.flatMap(ds => ds.times);
-    if (all.length === 0) return { allTimes: [], binWidth: 0.2, gMin: 0, gMax: 1 };
-    const bw = autoBinWidth(all);
+    if (all.length === 0) return { binWidth: 0.2, gMin: 0, gMax: 1 };
+    const bw = Math.max(resolution, autoBinWidth(all));
+    const min = Math.min(...all), max = Math.max(...all);
+    // Center constant samples in a single non-empty interval in every mode.
+    if (min === max) return { binWidth: bw, gMin: min - bw / 2, gMax: max + bw / 2 };
     return {
-      allTimes: all,
       binWidth: bw,
-      gMin: Math.floor(Math.min(...all) / bw) * bw,
-      gMax: Math.ceil(Math.max(...all) / bw) * bw,
+      gMin: Math.floor(min / bw) * bw,
+      gMax: Math.ceil(max / bw) * bw,
     };
-  }, [validSets]);
+  }, [validSets, resolution]);
 
   const handleMouseMove = useCallback((e: React.MouseEvent<SVGElement>) => {
     const target = e.target as SVGElement;
@@ -117,15 +114,34 @@ export default function DistributionChart({ datasets }: Props) {
       return;
     }
     const cr = wrapperRef.current.getBoundingClientRect();
-    setTooltipInfo({ text: info, x: e.clientX - cr.left + 12, y: e.clientY - cr.top - 30 });
+    const x = Math.min(e.clientX - cr.left + 12, Math.max(0, cr.width - 240));
+    setTooltipInfo({ text: info, x, y: e.clientY - cr.top - 30 });
   }, []);
 
   const handleMouseLeave = useCallback(() => setTooltipInfo(null), []);
 
   if (validSets.length === 0) return null;
 
+  const H = Math.max(340, PAD.t + validSets.length * 54 + PAD.b);
+  const chartH = H - PAD.t - PAD.b;
+
   // ── SVG 内容生成 ──
   const elements: React.ReactNode[] = [];
+
+  const plotMin = mode === 'kde' ? gMin - 0.3 : gMin;
+  const plotMax = mode === 'kde' ? gMax + 0.3 : gMax;
+  const xScale = (v: number) => PAD.l + ((v - plotMin) / (plotMax - plotMin)) * chartW;
+  const xTicks = niceAxisTicks(plotMin, plotMax, Math.floor(chartW / 60), resolution);
+  for (const tick of xTicks) {
+    elements.push(
+      <text className="dist-x-tick" key={`xt-${tick}`} x={xScale(tick)} y={PAD.t + chartH + 18}
+        fill="var(--muted-foreground)" fontSize={12} textAnchor="middle">{tick}</text>,
+    );
+  }
+  elements.push(
+    <text key="xlabel" x={PAD.l + chartW / 2} y={H - 5}
+      fill="var(--muted-foreground)" fontSize={13} textAnchor="middle">{axisLabel}</text>,
+  );
 
   if (mode === 'histogram') {
     const binCount = Math.max(1, Math.round((gMax - gMin) / binWidth));
@@ -136,7 +152,7 @@ export default function DistributionChart({ datasets }: Props) {
     const allBins = validSets.map(p => {
       const bins = new Array(binCount).fill(0);
       p.times.forEach(t => {
-        const idx = Math.min(Math.floor((t - gMin) / binWidth), binCount - 1);
+        const idx = Math.min(Math.floor((t - gMin) / binWidth + 1e-9), binCount - 1);
         bins[idx]++;
       });
       return bins;
@@ -147,8 +163,7 @@ export default function DistributionChart({ datasets }: Props) {
     if (maxCount === 0) maxCount = 1;
 
     // Grid + Y axis
-    const step = maxCount <= 10 ? 2 : (maxCount <= 20 ? 4 : 5);
-    for (let g = 0; g <= maxCount; g += step) {
+    for (const g of niceAxisTicks(0, maxCount, 6, 1)) {
       const gy = PAD.t + chartH - (g / maxCount) * chartH;
       elements.push(
         <line key={`gy-${g}`} x1={PAD.l} y1={gy} x2={PAD.l + chartW} y2={gy}
@@ -166,15 +181,15 @@ export default function DistributionChart({ datasets }: Props) {
         const x = PAD.l + b * barW + 1 + si * subBarW;
         const barH = (bins[b] / maxCount) * chartH;
         const y = PAD.t + chartH - barH;
-        const binStart = (gMin + b * binWidth).toFixed(1);
-        const binEnd = (gMin + (b + 1) * binWidth).toFixed(1);
+        const binStart = Number((gMin + b * binWidth).toFixed(2));
+        const binEnd = Number((gMin + (b + 1) * binWidth).toFixed(2));
         elements.push(
           <rect key={`bar-${si}-${b}`}
             x={x} y={y} width={Math.max(1, subBarW - (nP > 1 ? 1 : 0))} height={barH}
             fill={validSets[si].color} fillOpacity={nP > 1 ? 0.7 : 0.85}
             rx={nP === 1 ? 3 : 1}
             style={{ cursor: 'pointer', transition: 'opacity 0.2s' }}
-            data-info={`${validSets[si].name} | ${binStart}s–${binEnd}s: ${bins[b]}${tr({ zh: ' 次', en: '' })}`}
+            data-info={`${validSets[si].name} | ${binStart}${unit}–${binEnd}${unit}: ${bins[b]}${tr({ zh: ' 次', en: '' })}`}
           />,
         );
         if (subBarW > 8 && (bins[b] >= 3 || nP === 1)) {
@@ -186,23 +201,7 @@ export default function DistributionChart({ datasets }: Props) {
       }
     }
 
-    // X axis labels
-    const range = gMax - gMin;
-    const tickStep = range > 5 ? 1.0 : 0.5;
-    const tickStart = Math.ceil(gMin / tickStep) * tickStep;
-    for (let tv = tickStart; tv <= gMax + 0.001; tv += tickStep) {
-      const tx = PAD.l + ((tv - gMin) / (gMax - gMin)) * chartW;
-      elements.push(
-        <text key={`xt-${tv}`} x={tx} y={PAD.t + chartH + 18}
-          fill="var(--muted-foreground)" fontSize={12} textAnchor="middle">{tv.toFixed(1)}</text>,
-      );
-    }
-
-    // Axis labels
     elements.push(
-      <text key="xlabel" x={PAD.l + chartW / 2} y={H - 5}
-        fill="var(--muted-foreground)" fontSize={13} textAnchor="middle">{tr({ zh: '时间 (秒)', en: 'Time (s)'
-        })}</text>,
       <text key="ylabel" x={0} y={0} fill="var(--muted-foreground)" fontSize={13} textAnchor="middle"
         transform={`translate(14,${PAD.t + chartH / 2}) rotate(-90)`}>{tr({ zh: '次数', en: 'Count'
         })}</text>,
@@ -211,14 +210,13 @@ export default function DistributionChart({ datasets }: Props) {
     // Mean lines
     validSets.forEach((p, si) => {
       const m = p.times.reduce((a, b) => a + b, 0) / p.times.length;
-      const mx = PAD.l + ((m - gMin) / (gMax - gMin)) * chartW;
+      const mx = xScale(m);
       elements.push(
         <line key={`mean-${si}`} x1={mx} y1={PAD.t} x2={mx} y2={PAD.t + chartH}
           stroke={p.color} strokeWidth={1.5} strokeDasharray="4,3" opacity={0.6} />,
       );
     });
   } else if (mode === 'kde') {
-    const plotMin = gMin - 0.3, plotMax = gMax + 0.3;
     const STEPS = 200;
 
     // Grid
@@ -234,7 +232,8 @@ export default function DistributionChart({ datasets }: Props) {
     const curves = validSets.map(p => {
       const m = p.times.reduce((a, b) => a + b, 0) / p.times.length;
       const std = Math.sqrt(p.times.reduce((s, v) => s + (v - m) * (v - m), 0) / p.times.length);
-      const h = 1.06 * std * Math.pow(p.times.length, -0.2);
+      // A constant series still needs a positive bandwidth, even beside a much slower series.
+      const h = Math.max(1.06 * std * Math.pow(p.times.length, -0.2), (plotMax - plotMin) / STEPS);
       const ys: number[] = [];
       for (let s = 0; s <= STEPS; s++) {
         const x = plotMin + (plotMax - plotMin) * s / STEPS;
@@ -276,23 +275,7 @@ export default function DistributionChart({ datasets }: Props) {
       );
     });
 
-    // X axis labels
-    const kdeRange = plotMax - plotMin;
-    const kdeTickStep = kdeRange > 5 ? 1.0 : 0.5;
-    const kdeTickStart = Math.ceil(plotMin / kdeTickStep) * kdeTickStep;
-    for (let tv = kdeTickStart; tv <= plotMax + 0.001; tv += kdeTickStep) {
-      const lx = PAD.l + ((tv - plotMin) / (plotMax - plotMin)) * chartW;
-      elements.push(
-        <text key={`kxt-${tv}`} x={lx} y={PAD.t + chartH + 18}
-          fill="var(--muted-foreground)" fontSize={12} textAnchor="middle">{tv.toFixed(1)}</text>,
-      );
-    }
-
-    // Axis labels
     elements.push(
-      <text key="kxlabel" x={PAD.l + chartW / 2} y={H - 5}
-        fill="var(--muted-foreground)" fontSize={13} textAnchor="middle">{tr({ zh: '时间 (秒)', en: 'Time (s)'
-        })}</text>,
       <text key="kylabel" x={0} y={0} fill="var(--muted-foreground)" fontSize={13} textAnchor="middle"
         transform={`translate(14,${PAD.t + chartH / 2}) rotate(-90)`}>{tr({ zh: '密度', en: 'Density' })}</text>,
     );
@@ -300,7 +283,7 @@ export default function DistributionChart({ datasets }: Props) {
     // Mean lines
     validSets.forEach((p, si) => {
       const m = p.times.reduce((a, b) => a + b, 0) / p.times.length;
-      const mx = PAD.l + ((m - plotMin) / (plotMax - plotMin)) * chartW;
+      const mx = xScale(m);
       elements.push(
         <line key={`kmean-${si}`} x1={mx} y1={PAD.t} x2={mx} y2={PAD.t + chartH}
           stroke={p.color} strokeWidth={1.5} strokeDasharray="4,3" opacity={0.6} />,
@@ -309,19 +292,15 @@ export default function DistributionChart({ datasets }: Props) {
   } else {
     // Box plot
     const nP = validSets.length;
-    const boxHeight = Math.max(20, Math.min(60, (chartH - 20) / nP));
     const gap = 10;
-    const xScale = (v: number) => PAD.l + ((v - gMin) / (gMax - gMin)) * chartW;
+    const boxHeight = Math.min(60, (chartH - gap * (nP + 1)) / nP);
 
     // Grid
-    const xTicks = niceAxisTicks(gMin, gMax, 8);
     xTicks.forEach(val => {
       const x = xScale(val);
       elements.push(
         <line key={`bxg-${val}`} x1={x} y1={PAD.t} x2={x} y2={PAD.t + chartH}
           stroke="color-mix(in srgb, var(--foreground) 8%, transparent)" strokeWidth={1} />,
-        <text key={`bxl-${val}`} x={x} y={PAD.t + chartH + 16}
-            fill="var(--muted-foreground)" fontSize={11} textAnchor="middle">{val.toFixed(1)}</text>,
       );
     });
 
@@ -379,9 +358,6 @@ export default function DistributionChart({ datasets }: Props) {
     elements.push(
       <line key="bxaxis" x1={PAD.l} y1={PAD.t + chartH} x2={PAD.l + chartW} y2={PAD.t + chartH}
         stroke="var(--border-default)" strokeWidth={1} />,
-      <text key="bxlabel" x={PAD.l + chartW / 2} y={H - 6}
-        fill="var(--muted-foreground)" fontSize={13} textAnchor="middle">{tr({ zh: '时间 (秒)', en: 'Time (s)'
-        })}</text>,
     );
   }
 
@@ -400,9 +376,9 @@ export default function DistributionChart({ datasets }: Props) {
       <text key={`ln-${i}`} x={lx + 16} y={ly + 10} fill="var(--foreground)" fontSize={12}
         textAnchor="start" fontWeight="bold">{label}</text>,
       <text key={`lm-${i}`} x={lx + 2} y={ly + 10 + 16} fill="var(--muted-foreground)" fontSize={11}
-        textAnchor="start">μ = {mean.toFixed(2)}s</text>,
+        textAnchor="start">μ = {mean.toFixed(2)}{unit}</text>,
       <text key={`ls-${i}`} x={lx + 2} y={ly + 10 + 32} fill="var(--muted-foreground)" fontSize={11}
-        textAnchor="start">σ = {std.toFixed(2)}s</text>,
+        textAnchor="start">σ = {std.toFixed(2)}{unit}</text>,
     );
   });
 
@@ -427,7 +403,7 @@ export default function DistributionChart({ datasets }: Props) {
 
       {/* SVG Chart */}
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}
-        style={{ background: 'var(--card)', borderRadius: 8, maxWidth: '100%', display: 'block', margin: '0 auto' }}
+        style={{ background: 'var(--card)', borderRadius: 8, maxWidth: '100%', height: 'auto', display: 'block', margin: '0 auto' }}
         onMouseMove={handleMouseMove} onMouseLeave={handleMouseLeave}
       >
         {elements}
@@ -438,7 +414,7 @@ export default function DistributionChart({ datasets }: Props) {
         <div style={{
           position: 'absolute', background: 'var(--popover)', color: 'var(--foreground)',
           padding: '6px 10px', borderRadius: 6, fontSize: 12, pointerEvents: 'none',
-          whiteSpace: 'nowrap', zIndex: 10, border: '1px solid color-mix(in srgb, var(--foreground) 15%, transparent)',
+          maxWidth: 'min(240px, 100%)', overflowWrap: 'anywhere', boxSizing: 'border-box', zIndex: 10, border: '1px solid color-mix(in srgb, var(--foreground) 15%, transparent)',
           left: tooltipInfo.x, top: tooltipInfo.y,
         }}>
           {tooltipInfo.text}
