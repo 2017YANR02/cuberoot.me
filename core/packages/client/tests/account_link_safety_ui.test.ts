@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountPanel } from '@/components/AuthPanel';
 
 const mocks = vi.hoisted(() => ({
-  user: { uid: 42, name: 'Existing' }, language: 'en' as 'en' | 'zh',
+  user: { uid: 42, name: 'Existing' }, smsReset: false, language: 'en' as 'en' | 'zh',
   issueIdentityLinkCode: vi.fn(), issueAccountMergeCode: vi.fn(), mergeAccount: vi.fn(), applySession: vi.fn(),
 }));
 vi.mock('@/lib/account-api', async (original) => ({ ...await original(),
   issueIdentityLinkCode: mocks.issueIdentityLinkCode, issueAccountMergeCode: mocks.issueAccountMergeCode, mergeAccount: mocks.mergeAccount,
-  fetchIdentities: async () => ({ identities: [{ provider: 'email', providerUid: 'existing@example.test', createdAt: '' }], hasPassword: false, canResetPassword: false }),
+  fetchIdentities: async () => ({ identities: [{ provider: 'email', providerUid: 'existing@example.test', createdAt: '' }], hasPassword: mocks.smsReset, canResetPassword: mocks.smsReset, canRemovePassword: false }),
   fetchAuthProviders: async () => ({ email: true, phone: false, wca: false, apple: false, googleClientId: null, googleRelayUrl: null, social: {} }),
 }));
 vi.mock('@/lib/auth-store', () => ({
@@ -45,6 +45,7 @@ const openMove = async () => {
 beforeEach(() => {
   vi.clearAllMocks(); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   mocks.user = { uid: 42, name: 'Existing' }; mocks.language = 'en';
+  mocks.smsReset = false;
   mocks.issueIdentityLinkCode.mockResolvedValue({ linkCode: '123456', expiresInSeconds: 600 });
   mocks.issueAccountMergeCode.mockResolvedValue({ code: '42-123456', expiresInSeconds: 600 });
   mocks.mergeAccount.mockResolvedValue({ token: 'merged-session', user: { uid: 99, name: 'Kept' } });
@@ -151,4 +152,15 @@ describe('explicit irreversible account merge confirmation', () => {
     expect(mocks.mergeAccount).not.toHaveBeenCalled();
     expect(host.textContent).toContain('Your account changed.');
   });
+});
+
+it('accepts the SMS recovery grant for changing but not removing a password', async () => {
+  mocks.smsReset = true;
+  await render();
+  const row = [...host.querySelectorAll('.auth-idrow')].find(item => item.querySelector('.auth-idprov')?.textContent === 'Password')!;
+  await act(async () => row.querySelector<HTMLButtonElement>('.auth-link')!.click());
+  expect(host.querySelector('[autocomplete="new-password"]')).not.toBeNull();
+  expect(host.querySelector('[autocomplete="current-password"]')).toBeNull();
+  await act(async () => row.querySelector<HTMLButtonElement>('.auth-unlink')!.click());
+  expect(host.querySelector('[autocomplete="current-password"]')).not.toBeNull();
 });

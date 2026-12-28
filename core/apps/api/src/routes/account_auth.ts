@@ -108,6 +108,10 @@ function phonePasswordResetGrant(c: Context): boolean {
   return h?.startsWith('Bearer ') ? hasFreshPhonePasswordResetGrant(h.slice(7)) : false;
 }
 
+function canResetPassword(c: Context): boolean {
+  return emailGrant(c) || phonePasswordResetGrant(c);
+}
+
 function parsePhoneCodePurpose(value: unknown): 'login' | 'password_reset' | null {
   if (value == null || value === 'login') return 'login';
   return value === 'password_reset' ? value : null;
@@ -933,14 +937,14 @@ accountAuthRoutes.post('/auth/password/set', async (c) => {
   const { password, currentPassword } = await c.req.json<{ password?: string; currentPassword?: string }>().catch(() => ({ password: undefined, currentPassword: undefined }));
   if (!isValidPassword(password)) return c.json({ error: 'invalid password' }, 400);
   const existing = await getPasswordHash(uid);
-  if (existing && !emailGrant(c) && !phonePasswordResetGrant(c) && !(typeof currentPassword === 'string' && await verifyPassword(currentPassword, existing))) {
+  if (existing && !canResetPassword(c) && !(typeof currentPassword === 'string' && await verifyPassword(currentPassword, existing))) {
     return c.json({ error: 'wrong current password' }, 401);
   }
   await setPassword(uid, password);
   return c.json({ ok: true, hasPassword: true });
 });
 
-// ── 移除密码(退回纯验证码登录,同 Notion 的 Remove password)。凭据要求同上 ──
+// ── 移除密码(退回纯验证码登录,同 Notion 的 Remove password)。短信找回不授权移除密码 ──
 accountAuthRoutes.post('/auth/password/remove', async (c) => {
   c.header('Cache-Control', 'no-store');
   checkRateLimit(getIp(c));
@@ -1935,10 +1939,10 @@ accountAuthRoutes.post('/auth/account/merge', async (c) => {
 });
 
 // ── 我的身份列表(附是否已设密码,供账号面板显示「设置 / 修改密码」)──
-// canResetPassword:本次会话刚验过邮箱 → 改密码时前端不必再要当前密码(后端同样放行)。
+// canResetPassword:邮箱或专用短信找回授权可改密，仅邮箱授权可免旧密码移除。
 accountAuthRoutes.get('/auth/identities', async (c) => {
   c.header('Cache-Control', 'no-store');
   const uid = await requireAppUserId(c);
   const [identities, pwHash] = await Promise.all([getIdentities(uid), getPasswordHash(uid)]);
-  return c.json({ identities, hasPassword: pwHash != null, canResetPassword: emailGrant(c) });
+  return c.json({ identities, hasPassword: pwHash != null, canResetPassword: canResetPassword(c), canRemovePassword: emailGrant(c) });
 });

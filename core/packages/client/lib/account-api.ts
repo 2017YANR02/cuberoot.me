@@ -400,14 +400,14 @@ async function loadAuthProviders(): Promise<AuthProviders> {
   return { email: true, phone: true, wca: true, apple: false, googleClientId: null, googleRelayUrl: null, social: { ...NO_SOCIAL } };
 }
 
-/** canResetPassword:本次会话刚用邮箱验证码登录 → 改 / 移除密码时无需当前密码。 */
-export async function fetchIdentities(): Promise<{ identities: Identity[]; hasPassword: boolean; canResetPassword: boolean }> {
-  const { response: res, data } = await authJson<{ identities?: Identity[]; hasPassword?: boolean; canResetPassword?: boolean }>('/v1/auth/identities', {
+/** canResetPassword:邮箱或专用短信找回授权可改密，仅邮箱授权可免旧密码移除。 */
+export async function fetchIdentities(): Promise<{ identities: Identity[]; hasPassword: boolean; canResetPassword: boolean; canRemovePassword: boolean }> {
+  const { response: res, data } = await authJson<{ identities?: Identity[]; hasPassword?: boolean; canResetPassword?: boolean; canRemovePassword?: boolean }>('/v1/auth/identities', {
     headers: { Authorization: `Bearer ${getSessionToken()}` },
     cache: 'no-store',
   });
   if (!res.ok || !Array.isArray(data.identities)) throw new Error(tr({ zh: '无法读取账号信息，请重试或重新登录。', en: 'Could not load account details. Retry or sign in again.' }));
-  return { identities: data.identities, hasPassword: !!data.hasPassword, canResetPassword: !!data.canResetPassword };
+  return { identities: data.identities, hasPassword: !!data.hasPassword, canResetPassword: !!data.canResetPassword, canRemovePassword: !!data.canRemovePassword };
 }
 
 export async function syncSiteSettings(uid: number, signal: AbortSignal,

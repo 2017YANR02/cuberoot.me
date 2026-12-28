@@ -175,7 +175,7 @@ function SsoButton({ icon, label, busy, mobileAuthProvider, onClick }: {
   );
 }
 
-/** 移除密码(退回纯验证码登录)。凭据要求与改密一致:无「刚验过邮箱」的 grant 就得输当前密码。 */
+/** 移除密码(退回纯验证码登录)。无「刚验过邮箱」的 grant 就得输当前密码。 */
 function RemovePasswordForm({ username, needCurrent, onDone, onCancel }: {
   username: string; needCurrent: boolean; onDone: () => void; onCancel: () => void;
 }) {
@@ -660,8 +660,9 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
   const [identityLoadFailed, setIdentityLoadFailed] = useState(false);
   const identityRequest = useRef(0);
   const [hasPassword, setHasPassword] = useState(false);
-  // 本次会话刚用邮箱验证码登录 → 改 / 移除密码免输当前密码(忘了密码的人正是这样进来的)。
+  // 短信找回授权仅能免旧密码改密，移除密码单独判断。
   const [canReset, setCanReset] = useState(false);
+  const [canRemove, setCanRemove] = useState(false);
   const [pwAction, setPwAction] = useState<'set' | 'remove' | null>(null);
   const [linking, setLinking] = useState<'email' | 'phone' | null>(null);
   // 换绑邮箱 / 手机号。与 linking 互斥:同时展开两个验证码表单,用户分不清哪个码填哪儿。
@@ -706,6 +707,7 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
       setIdentities(acct.identities);
       setHasPassword(acct.hasPassword);
       setCanReset(acct.canResetPassword);
+      setCanRemove(acct.canRemovePassword);
     } catch {
       if (requestId !== identityRequest.current || getAuthUser()?.uid !== currentUid) return;
       setIdentities(null);
@@ -1104,7 +1106,7 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
       {pwAction === 'remove' && (
         <RemovePasswordForm
           username={primaryHandle(identities ?? [], currentUid)}
-          needCurrent={!canReset}
+          needCurrent={!canRemove}
           onDone={() => { setPwAction(null); void reload(); }}
           onCancel={() => setPwAction(null)}
         />
