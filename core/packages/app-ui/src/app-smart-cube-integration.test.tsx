@@ -525,6 +525,35 @@ describe('installed App GAN lifecycle integration', () => {
     });
   });
 
+  it.each([false, true])('routes a Tools invitation through the installed lobby while respecting community restriction (%s)', async restricted => {
+    const joinNetRoom = vi.fn(async () => { throw new Error('room not found'); });
+    const onlineHost: InstalledAppHost = { ...host, communityRestricted: restricted, getNetworkStatus: async () => true,
+      netBattle: {
+        client: { joinNetRoom } as unknown as NonNullable<InstalledAppHost['netBattle']>['client'],
+        sessions: { load: async () => null, save: async () => {}, clear: async () => {} },
+      },
+    };
+    await act(async () => root.render(<App host={onlineHost} />));
+    await settle();
+    await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Tools"]')!.click());
+    const frame = container.querySelector<HTMLIFrameElement>('.web-surface[aria-label="Tools"] iframe')!;
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', {
+        origin: 'https://cuberoot.me', source: frame.contentWindow,
+        data: { type: 'cuberoot:mobile:practice', href: 'https://cuberoot.me/zh/timer?players=net&room=0123' },
+      }));
+    });
+    await act(async () => vi.dynamicImportSettled());
+    await settle();
+    if (restricted) {
+      expect(joinNetRoom).not.toHaveBeenCalled();
+      expect(container.querySelector('.timer-room-lobby')).toBeNull();
+    } else {
+      expect(joinNetRoom).toHaveBeenCalledExactlyOnceWith('0123', expect.any(Object));
+      expect(container.querySelector('.timer-room-lobby h2')?.textContent).toContain('0123');
+    }
+  });
+
   it('defers the remote tools frame until opened on privacy-sensitive hosts', async () => {
     const onlineHost = { ...host, getNetworkStatus: async () => true, deferToolsUntilOpened: true };
     await act(async () => root.render(<App host={onlineHost} />));

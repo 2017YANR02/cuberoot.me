@@ -656,6 +656,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const activePrimaryTab: PrimaryView = selectedView === 'tools' || selectedView === 'chat' || selectedView === 'account' || selectedView === 'competition' ? selectedView : 'timer';
   const [settingsCategory, setSettingsCategory] = useState<TimerSettingCategoryId>('timer');
   const [timerMode, setTimerMode] = useState<TimerPlayersValue>(1);
+  const [netInvite, setNetInvite] = useState<{ code: string; revision: number } | null>(null);
+  useEffect(() => {
+    if (view !== 'timer' || timerMode !== 'net') setNetInvite(null);
+  }, [view, timerMode]);
   useEffect(() => {
     if (communityAvailability === false && timerMode === 'net') {
       setTimerMode(1);
@@ -3038,16 +3042,35 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       openWebsiteRoute(next.route, true);
       return;
     }
+    if (next.mode === 'net' && !communityAvailableRef.current) {
+      announce(copy.actionFailed);
+      return;
+    }
     if (!selectPrimaryView('timer')) return;
     setOnlineExercise(false);
     cancelTimerArmRef.current();
     setOpenOverlay(null);
+    if (next.mode === 'net') {
+      setPractice(null);
+      setNetInvite(previous => ({ code: next.params.get('room')!, revision: (previous?.revision ?? 0) + 1 }));
+      setTimerMode('net');
+      return;
+    }
     setTimerMode(1);
     if (next.mode === 'solo') {
       setPractice(null);
       openSoloPractice.current(next.params);
     } else setPractice(next);
-  }, [selectPrimaryView, openWebsiteRoute, announce, copy.finishAttemptFirst]);
+  }, [selectPrimaryView, openWebsiteRoute, announce, copy.finishAttemptFirst, copy.actionFailed]);
+
+  // Hosts may also provide the room parameters on the local shell URL at launch.
+  const openingSearch = useRef(window.location.search);
+  useEffect(() => {
+    if (!store || communityAvailability === null || !openingSearch.current) return;
+    const url = new URL('/timer' + openingSearch.current, SITE_ORIGIN);
+    openingSearch.current = '';
+    if (practiceDestination(url)?.mode === 'net') openToolsRoute(url.href);
+  }, [store, communityAvailability, openToolsRoute]);
 
   const remoteReturnRef = useRef(0);
   useEffect(() => {
@@ -3429,7 +3452,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         if (next && next.mode !== 'online' && viewRef.current === 'tools'
           && (next.mode !== 'reference' || next.route !== currentRoute)) {
           openToolsRoute(destination.href);
-          if (next.mode === 'local' || next.mode === 'solo') {
+          if (next.mode === 'local' || next.mode === 'solo' || next.mode === 'net') {
             if (navigation.depth > 0) frame.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
             else returnToolsToHomeRef.current();
           }
@@ -5139,6 +5162,19 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     else if (source === 'wca' || source === 'real') setScrambleSource('wca');
     else if (source === 'random' || (entry && entry.id !== 'solve')) setScrambleSource('random');
     selectTimerEvent(entry?.timer?.event ?? event);
+  };
+
+  const openBattlePractice = (entry: TimerPracticeContent, event: EventId) => {
+    if (!entry.timer) {
+      const params = timerBattleTrainingQuery(entry, event);
+      if (params) openToolsRoute(`/timer?${params}`);
+      return;
+    }
+    setScrambleSource('random');
+    if (entry.timer.type222) updateScramble222Type(entry.timer.type222);
+    selectTimerEvent(entry.timer.event);
+    timerModeRef.current = 1;
+    setTimerMode(1);
   };
 
   const openPractice = (entry: TimerPracticeContent, method: 'train' | 'memo' | 'recognize', select = false) => {
@@ -7141,18 +7177,7 @@ children: <>
             onSourceChange={setScrambleSource}
             displaySettings={store!.settings}
             recordGyro={store!.settings.recordGyro}
-            onPracticeSelect={(entry, event) => {
-              if (!entry.timer) {
-                const params = timerBattleTrainingQuery(entry, event);
-                if (params) openToolsRoute(`/timer?${params}`);
-                return;
-              }
-              setScrambleSource('random');
-              if (entry.timer.type222) updateScramble222Type(entry.timer.type222);
-              selectTimerEvent(entry.timer.event);
-              timerModeRef.current = 1;
-              setTimerMode(1);
-            }}
+            onPracticeSelect={openBattlePractice}
             roundDetails={(round, rounds) => <TimerBattleRoundReplays round={round} rounds={rounds}
               language={language} host={reconstructionHost} onReplayCloseChange={onBattleReplayCloseChange} />}
             onExportRounds={rounds => shareOrDownloadBackup(host, buildLocalBattleCsv(rounds, [], timerMode as number), {
@@ -7223,7 +7248,8 @@ children: <>
         )}
 
         {view === 'timer' && timerMode === 'net' && communityAvailable && (
-          <NetBattleMode
+          <NetBattleMode key={netInvite?.revision ?? 0}
+            initialInviteCode={netInvite?.code} onPracticeSelect={openBattlePractice}
             onSynchronizedStart={dismissSynchronizedDevice}
             calibrationToken={smartCubeCalibration}
             calibrationReference={calibrationReferenceRef.current}

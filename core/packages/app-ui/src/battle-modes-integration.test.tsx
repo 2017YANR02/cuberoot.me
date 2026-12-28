@@ -380,6 +380,35 @@ describe('installed app multiplayer modes', () => {
     expect(host.querySelectorAll('.timer-battle-player-actions button')).toHaveLength(0);
   });
 
+  it('opens the invitation card instead of restoring another room and offers training on both screens', async () => {
+    const state = roomState();
+    const credentials = { playerId: 'abcdef', playerToken: 'x'.repeat(48) };
+    const joinNetRoom = vi.fn<NetBattleClient['joinNetRoom']>()
+      .mockRejectedValueOnce(new Error('room not found'))
+      .mockResolvedValue({ state, credentials });
+    const leaveNetRoom = vi.fn(async () => undefined);
+    const capability: InstalledAppNetBattle = {
+      client: { joinNetRoom, leaveNetRoom, getNetRoom: async () => state } as unknown as NetBattleClient,
+      sessions: { load: async () => ({ code: '5678', name: 'Other', ...credentials }), save: async () => {}, clear: async () => {} },
+    };
+    const onPracticeSelect = vi.fn();
+    await act(async () => root.render(<NetBattleMode {...baseProps} capability={capability}
+      initialInviteCode="1234" onPracticeSelect={onPracticeSelect} />));
+    const picker = () => host.querySelector<HTMLButtonElement>('.timer-practice-control--content button');
+    expect(picker()).toBeTruthy();
+    expect(host.querySelector('.timer-room-lobby h2')?.textContent).toContain('1234');
+    expect(joinNetRoom).toHaveBeenCalledExactlyOnceWith('1234', { name: 'Cuber' });
+    await act(async () => host.querySelector<HTMLButtonElement>('.timer-room-lobby-actions button')!.click());
+    expect(host.querySelector('.timer-room-toolbar')).toBeTruthy();
+    await act(async () => picker()!.click());
+    for (const label of ['CFOP', 'PLL']) {
+      const option = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.trim() === label);
+      await act(async () => option!.click());
+    }
+    expect(onPracticeSelect).toHaveBeenCalledWith(expect.objectContaining({ set: 'pll' }), '333');
+    expect(leaveNetRoom).toHaveBeenCalledWith('1234', credentials);
+  });
+
   it.each(['create', 'join'])('uses the shared lobby to %s a room and preserves its protected session', async (entry) => {
     const state = roomState();
     const credentials = { playerId: 'abcdef', playerToken: 'x'.repeat(48) };

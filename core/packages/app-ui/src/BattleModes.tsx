@@ -49,6 +49,7 @@ import {
   joinOrRestoreNetRoom,
   nextLocalBattleCubeHolder,
   normalizeNetBattleRoomCode,
+  timerPracticeContents,
   playerEventOf,
   readLocalBattlePreferences,
   requestLocalBattleScramble,
@@ -94,6 +95,7 @@ import {
   TimerBattleAppearanceSettings,
   TimerBattleCubeControls,
   TimerBattlePracticeControls,
+  TimerPracticeContentPicker,
   TimerDeviceCenter,
   TIMER_DEVICE_CENTER_LABELS,
   TimerCubePreview,
@@ -1098,6 +1100,8 @@ const emptySubscribe = () => () => { };
 const emptySnapshot = () => null;
 
 export interface NetBattleModeProps extends BattleModeBaseProps {
+  initialInviteCode?: string;
+  onPracticeSelect?: LocalBattleModeProps['onPracticeSelect'];
   onSynchronizedStart?(): void;
   displaySettings?: StackmatDisplaySettings;
   calibrationToken?: number;
@@ -1140,6 +1144,7 @@ export function NetBattleMode({
   smartCubeSettings = { liveCubeView: 'net', liveCubeFinish: 'original', gyroEnabled: true },
   sessionId, recordGyro, onRecordSolve, recordingOutbox, renderRecordedSolve, historyReplays, renderAttemptReplay, timingSettings, sound = SILENT_BATTLE_SOUND,
   accountIdentity,
+  initialInviteCode, onPracticeSelect,
   onSynchronizedStart,
   capability,
   copy,
@@ -1177,6 +1182,7 @@ export function NetBattleMode({
   const [roomActionTarget, setRoomActionTarget] = useState<string | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [joinCode, setJoinCode] = useState('');
+  const [inviteCode, setInviteCode] = useState(initialInviteCode);
   const [lobbyEvent, setLobbyEvent] = useState<NetBattleEventId>('333');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -1542,7 +1548,7 @@ export function NetBattleMode({
   useEffect(() => () => onActivityChange(false), [onActivityChange]);
 
   useEffect(() => {
-    if (!capability) return;
+    if (!capability || initialInviteCode) return;
     const intent = admissionGateRef.current.beginBackground();
     if (intent === null) return;
     return startNetRoomRestore({
@@ -1560,7 +1566,7 @@ export function NetBattleMode({
       gone: forgetRoom,
       error: error => roomController.callbacks.onError(error),
     });
-  }, [roomController, capability, forgetRoom]);
+  }, [roomController, capability, forgetRoom, initialInviteCode]);
 
   roomController.callbacks = {
     onState: state => {
@@ -1688,6 +1694,7 @@ export function NetBattleMode({
       }
       if (restored) setName(name);
       await adopt(admission, name);
+      setInviteCode(undefined);
       setJoinCode('');
     }).catch(error => {
       if (!current()) return;
@@ -1695,6 +1702,17 @@ export function NetBattleMode({
       fail(error);
     }).finally(() => { if (admissionGateRef.current.finish(intent)) setBusy(false); });
   };
+
+  // An explicit invitation takes precedence over restoring an unrelated room.
+  // Defer until mount settles so StrictMode cannot submit twice.
+  const joinRef = useRef(joinRoom);
+  joinRef.current = joinRoom;
+  useEffect(() => {
+    if (!inviteCode || !capability) return;
+    let cancelled = false;
+    queueMicrotask(() => { if (!cancelled) joinRef.current(inviteCode); });
+    return () => { cancelled = true; };
+  }, [inviteCode, capability]);
 
   const leaveRoom = useCallback(async () => {
     const currentRoom = roomRef.current;
@@ -1716,6 +1734,18 @@ export function NetBattleMode({
     }
   }, [capability, timer.reset]);
 
+  const practiceEntries = useMemo(() => timerPracticeContents(event), [event]);
+  const practiceMenu = onPracticeSelect && practiceEntries[0] && (
+    <TimerPracticeContentPicker {...menus.control('content')} nativeMenu={nativeEventMenu}
+      entries={practiceEntries} selectedId={practiceEntries[0].id} label={practiceEntries[0].title[language]}
+      language={language} disabled={active || busy} onSelect={id => {
+        const entry = practiceEntries.find(item => item.id === id);
+        if (active || busy || !entry || entry === practiceEntries[0]) return;
+        if (room) void leaveRoom();
+        onPracticeSelect(entry, event);
+      }} />
+  );
+
   const changeMode = (mode: TimerPlayersValue) => {
     if (active) return;
     if (mode !== 'net') void leaveRoom();
@@ -1734,8 +1764,8 @@ export function NetBattleMode({
   if (!room || !credentials) {
     return <TimerNetBattlePage language={language} className="battle-mode battle-mode--net" ariaLabel={copy.battleOnlineTitle}
       topbar={{
-        controls: (
-          <TimerPlayersSelect
+        controls: <>
+          <TimerPlayersSelect {...menus.control('players')}
             ariaLabel={{ en: 'Players', zh: '人数' }[language]}
             disabled={busy}
             onlineLabel={copy.online}
@@ -1743,9 +1773,12 @@ export function NetBattleMode({
             playerLabel={copy.players}
             value="net"
           />
-        )
+          {practiceMenu}
+        </>
       }} video={video} lobby={{
         language: language,
+        inviteCode,
+        onCancelInvite: () => { setInviteCode(undefined); setError(''); },
         code: joinCode,
         busy: busy,
         error: error,
@@ -1833,6 +1866,7 @@ export function NetBattleMode({
             playerLabel={copy.players}
             value="net"
           />
+          {practiceMenu}
         </>
       )
     }} video={video}
