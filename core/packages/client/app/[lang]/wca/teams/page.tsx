@@ -162,7 +162,7 @@ function TeamsDirectory() {
         <button className="btn-primary" type="button" onClick={() => retry(value => value + 1)}>{tr({ zh: '重试', en: 'Retry' })}</button>
       </div>
     ) : null}
-    <div className="wse-table-wrapper"><table className="wse-table wca-teams-table sticky-thead" aria-busy={loading}>
+    <div className="wse-table-wrapper sticky-scroll"><table className="wse-table wca-teams-table sticky-thead" aria-busy={loading}>
       <thead><tr><WcaRelationColumnHeader className="wca-person-column" label={tr({ zh: '选手', en: 'Person' })} filterLabel={tr({ zh: '战队', en: 'Team' })} resetLabel={tr({ zh: '不限战队', en: 'Any team' })} filter={{ value: team, onChange: chooseTeam, items: wcaTeamSelectItems(data?.teams ?? []), selectedLabel: selectedTeam?.name }} />
         <th>{tr({ zh: '三阶单次', en: '3×3 single' })}</th>
         <th>{tr({ zh: '三阶平均', en: '3×3 average' })}</th>
