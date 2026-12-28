@@ -865,6 +865,7 @@ interface Props {
   keymap: Record<string, KeyMove>;
   onKeymapChange: (km: Record<string, KeyMove>) => void;
   onResetKeymap: () => void;
+  moveHistoryRef?: RefObject<((redo: boolean) => void) | null>;
   userMoveRef?: RefObject<((action: TwistAction | string, anchoredSetup?: { setup: string }) => string | void) | null>;
   /** TwistyPlayer instance for pyraminx/skewb/megaminx — used by the explicit
    *  scramble play button to drive jumpToStart + play after the alg is set. */
@@ -937,7 +938,7 @@ export default function PlayerControls({
   order, puzzleKind,
   settings, onSettingsChange, canUseCustomLogo, transCore = null,
   keymap, onKeymapChange, onResetKeymap,
-  userMoveRef, twistyPlayerRef, twistyPlaybackPlayer = null, toPlaybackText,
+  userMoveRef, moveHistoryRef, twistyPlayerRef, twistyPlaybackPlayer = null, toPlaybackText,
   skewbNotation, onSkewbNotationChange,
   kilominxNotation = 'cstimer', onKilominxNotationChange,
   onCopyLink,
@@ -2080,7 +2081,6 @@ export default function PlayerControls({
 
   const restoreFromDemo = useCallback(() => { jumpToStep(stepRef.current); }, [jumpToStep]);
 
-  const animatingScrambleRef = useRef(false);
   const scrambleReqIdRef = useRef(0);
   const twistyReplayReqIdRef = useRef(0);
   const [scramblePreview, setScramblePreview] = useState(false);
@@ -2119,7 +2119,6 @@ export default function PlayerControls({
       setPendingHandStep(null);
       setHandPlaybackError(null);
       appliedDraftRef.current = null;
-      animatingScrambleRef.current = false;
       ++scrambleReqIdRef.current;
       ++replayRequestRef.current;
       twistyPlaybackPlayer?.pause();
@@ -2145,7 +2144,6 @@ export default function PlayerControls({
       setReplayPending(true);
       scrambleReqIdRef.current++;
       appliedDraftRef.current = null;
-      animatingScrambleRef.current = false;
       if (!engineReady) return;
       replayedCubeRef.current = activeCube;
       prevAlgTextRef.current = algDraft;
@@ -2165,15 +2163,10 @@ export default function PlayerControls({
       setStep(stepRef.current);
       return;
     }
-    if (animatingScrambleRef.current) {
-      animatingScrambleRef.current = false;
-      setStep(0);
-      return;
-    }
     // 解法框正被编辑(光标在框里):魔方跟随光标 —— 事件里的 caret sync 因 actions
     // 未更新而跳过了,这里用本轮的新 actions 落实(打一个 U,魔方立刻转 U;删掉则回退)。
     const algEl = algElRef.current;
-    if (algEl instanceof HTMLTextAreaElement && document.activeElement === algEl) {
+    if (algEl instanceof HTMLTextAreaElement && document.activeElement === algEl && kbVariant !== 'qwerty') {
       const n = caretStepOf(algEl.value, algEl.selectionStart ?? algEl.value.length);
       if (n !== null) {
         // 「动画」开着且这次是纯末尾追加一招(魔方已停在前 n−1 步):在当前状态上
@@ -2614,11 +2607,18 @@ export default function PlayerControls({
     };
   }, [soundInstant, active, showLesson, activeCube, engineReady, puzzleKind, playing, nxnItems, squareActions, ivyActions, cornerActions, corner, world, clearFrozen, playbackFrames, isSquarePuzzle, isIvy, settings.animatePlayback, settings.hands, settings.speed, strokes, followingItem, playGripMark, canHoldAfterPair, pinchHand]);
 
+  const pauseForEdit = useCallback(() => {
+    stopPlaybackRef.current?.();
+    stopPlaybackRef.current = null;
+    setPlaying(false);
+    setCaretChar(null);
+    setPendingHandStep(null);
+    twistyPlaybackPlayer?.pause();
+  }, [twistyPlaybackPlayer]);
+
   const replaceDrafts = async (nextSetup: string, nextAlg: string, restoreStep = 0) => {
     await restoreScramblePreview();
-    setPlaying(false);
-    twistyPlaybackPlayer?.pause();
-    setCaretChar(null);
+    pauseForEdit();
     appliedDraftRef.current = null;
     stepRef.current = restoreStep;
     setStep(restoreStep);
@@ -2749,6 +2749,36 @@ export default function PlayerControls({
       : onCopyLink(currentSetup, currentAlg));
   }, [copy, copyWith, flushAlgCommit, onCopyLink, setupDraft, algDraft, marked, htmlDraft, puzzleKind, onVariantSelect, selectedVariant, library.ready, algRef]);
 
+  // Engine history includes setup and replay twists and may split a single
+  // visible turn. Keep editor history at the boundary where moves are reduced.
+  type MoveDraft = { setup: string; alg: string; step: number };
+  type MoveEdit = { before: MoveDraft; after: MoveDraft };
+  const moveHistory = useRef<{ undo: MoveEdit[]; redo: MoveEdit[] }>({ undo: [], redo: [] });
+  useEffect(() => {
+    moveHistory.current = { undo: [], redo: [] };
+  }, [activeCube, puzzleKind, formulaSelection, playbackMode, renderer]);
+  useEffect(() => {
+    if (!moveHistoryRef || !active) return;
+    moveHistoryRef.current = (redo) => {
+      pauseForEdit();
+      const { undo: past, redo: future } = moveHistory.current;
+      const source = redo ? future : past;
+      const edit = source.at(-1);
+      if (!edit) return;
+      const from = redo ? edit.before : edit.after;
+      if (from.alg !== algDraftRef.current || from.setup !== setupDraftRef.current) {
+        moveHistory.current = { undo: [], redo: [] };
+        return;
+      }
+      source.pop();
+      (redo ? past : future).push(edit);
+      const to = redo ? edit.after : edit.before;
+      ++scrambleReqIdRef.current;
+      void replaceDrafts(to.setup, to.alg, to.step);
+    };
+    return () => { moveHistoryRef.current = null; };
+  });
+
   const appendUserMove = useCallback((action: TwistAction | string, anchoredSetup?: { setup: string }) => {
     if (restorePreviewRef.current) {
       restoreScramblePreview();
@@ -2769,8 +2799,14 @@ export default function PlayerControls({
     if (!algEl) return;
     // A Clock turn is relative to the visible face, including any previous y2.
     // Like FTO, insert at the current step, keeping unplayed moves after it.
-    const insertAtStep = isFtoEngine || puzzleKind === 'clock';
-    const nextToken = insertAtStep ? findWhitespaceTokenPositions(algEl.value)[stepRef.current] : undefined;
+    const nxn = !isSquarePuzzle && !isIvy && !isTwistyMode && !corner;
+    const tokens = findWhitespaceTokenPositions(algEl.value);
+    // Only split ordinary one-token-per-turn text. Grouped notation and
+    // finger annotations cannot be sliced at a whitespace boundary safely.
+    const plainTurns = nxn && !marked && !/[()[\]{}:,/]/.test(algEl.value)
+      && tokens.length === nxnItems.length && nxnItems.every(item => item.kind === 'move');
+    const insertAtStep = isFtoEngine || puzzleKind === 'clock' || plainTurns;
+    const nextToken = insertAtStep ? tokens[stepRef.current] : undefined;
     const remaining = nextToken ? algEl.value.slice(nextToken.start) : '';
     const current = isMagicPuzzle(puzzleKind)
       ? magicMovesToString(cornerActions.slice(0, stepRef.current).flat() as MagicMove[])
@@ -2809,7 +2845,10 @@ export default function PlayerControls({
     }
     const caret = next.length;
     const playedSteps = insertAtStep ? findWhitespaceTokenPositions(next).length : undefined;
-    if (isFtoEngine && playbackMode === 'algorithm') {
+    if (nxn && playbackMode === 'algorithm' && !anchoredSetup) {
+      const endpoint = [setupDraftRef.current, invertCubeAlg(remaining), moveText, remaining].join(' ').trim();
+      anchoredSetup = { setup: simplifyForPuzzle(endpoint) };
+    } else if (isFtoEngine && playbackMode === 'algorithm') {
       // Preserve the start pose by moving the endpoint through suffix⁻¹ · drag · suffix.
       const endpoint = [setupDraftRef.current, invertFtoEifAlgorithm(remaining), moveText, remaining].join(' ').trim();
       anchoredSetup = { setup: reduceFtoEifAlgorithm(endpoint) ?? endpoint };
@@ -2820,6 +2859,24 @@ export default function PlayerControls({
       } catch { /* Keep incomplete text in the editor. */ }
     }
     next += remaining;
+    const { undo, redo } = moveHistory.current;
+    redo.length = 0;
+    const before = { setup: setupDraftRef.current, alg: algEl.value, step: stepRef.current };
+    const after = {
+      setup: anchoredSetup?.setup ?? before.setup, alg: next,
+      step: playedSteps ?? caretStepOf(next, caret) ?? before.step + 1,
+    };
+    const last = undo.at(-1);
+    if (last && (last.after.alg !== before.alg || last.after.setup !== before.setup)) {
+      undo.length = 0;
+    }
+    // R R → R2 or R M' → r is one visible step, not two undo stops.
+    if (undo.length && last && last.after.step === before.step && before.step === after.step && after.step > last.before.step) {
+      last.after = after;
+    } else {
+      undo.push({ before, after });
+      if (undo.length > 200) undo.shift();
+    }
     algEl.value = next;
     trackFeatureUse('sim_move');
     algEl.selectionStart = algEl.selectionEnd = caret;
@@ -2861,7 +2918,7 @@ export default function PlayerControls({
     // The native player uses the exact editor spelling to recognize its later
     // URL echo, including a batch of turns or a live-reduction setting change.
     return next;
-  }, [checkLights, soundInstant, marked, recordMarkup, settings.animatePlayback, commitAlgDebounced, onSetupChange, onAlgChange, isSquarePuzzle, isSq1, squareFamilySpec, isIvy, isTwistyMode, world, settings.liveReduce, simplifyForPuzzle, squareFormat, puzzleKind, cornerActions, isFtoEngine, resumeFto, playbackMode, restoreScramblePreview]);
+  }, [nxnItems, invertCubeAlg, corner, caretStepOf, checkLights, soundInstant, marked, recordMarkup, settings.animatePlayback, commitAlgDebounced, onSetupChange, onAlgChange, isSquarePuzzle, isSq1, squareFamilySpec, isIvy, isTwistyMode, world, settings.liveReduce, simplifyForPuzzle, squareFormat, puzzleKind, cornerActions, isFtoEngine, resumeFto, playbackMode, restoreScramblePreview]);
 
   useEffect(() => {
     if (!userMoveRef) return;
@@ -2902,6 +2959,19 @@ export default function PlayerControls({
     if (!active || kbVariant !== 'qwerty' || isTwistyMode) return;
     const onKey = (e: KeyboardEvent) => {
       if (showLesson) return;
+      // The keymap focuses the editor programmatically after a move, which
+      // creates no browser text undo entry. Keep normal typing undo elsewhere.
+      const redo = e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey);
+      const edit = (redo ? moveHistory.current.redo : moveHistory.current.undo).at(-1);
+      const from = redo ? edit?.before : edit?.after;
+      if (e.target === algElRef.current && moveHistoryRef?.current && !e.altKey
+        && from && from.alg === algDraftRef.current && from.setup === setupDraftRef.current
+        && (((e.ctrlKey || e.metaKey) && (e.code === 'KeyZ' || e.code === 'KeyY')) || e.code === 'Backspace')) {
+        e.preventDefault();
+        e.stopPropagation();
+        moveHistoryRef.current(redo);
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest('[role="dialog"], [role="listbox"], [role="menu"]')) return;
@@ -2919,14 +2989,16 @@ export default function PlayerControls({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [active, showLesson, kbVariant, keymap, playbackKeymap, applyMove, isTwistyMode]);
+  }, [active, showLesson, kbVariant, moveHistoryRef, keymap, playbackKeymap, applyMove, isTwistyMode]);
 
   const handleScramble = useCallback(async () => {
     // A new setup may replace an invalid setup draft, but keep the last valid
     // board intact while the solution is invalid instead of publishing half a state.
     if (!nativeAlgValid) return;
-    ++twistyReplayReqIdRef.current;
+    pauseForEdit();
     const reqId = ++scrambleReqIdRef.current;
+    await restoreScramblePreview();
+    if (reqId !== scrambleReqIdRef.current) return;
     // Twisty puzzles (pyraminx/skewb/megaminx) — no cuber world. Route to
     // tnoodleRandomScramble (cubing.js + pool), then write setup so the player
     // lands on the final scrambled state immediately. Animation is reserved for
@@ -2950,16 +3022,16 @@ export default function PlayerControls({
         : puzzleKind === 'skewb' && skewbNotation === 'sarah'
           ? skewbScrambleToSarah(twistyScramble)
           : twistyScramble;
-      // Keep the solution and selected anchor intact. The setup state is at the
-      // start for start anchoring, or at the end for end anchoring. Seeking the
-      // wrong endpoint would add/remove the solution from the new scramble.
+      if (!editorScramble) return;
+      // Anchor describes the setup, not the cursor. Always show step zero.
+      moveHistory.current = { undo: [], redo: [] };
+      pauseForEdit();
       const settleOnSetup = () => {
         if (reqId !== scrambleReqIdRef.current) return;
         const p = twistyPlayerRef?.current as unknown as {
           experimentalSetupAlg?: string;
           experimentalSetupAnchor?: string;
           jumpToStart?: (opts?: unknown) => void;
-          jumpToEnd?: (opts?: unknown) => void;
           pause?: () => void;
         } | null;
         try { p?.pause?.(); } catch { /* */ }
@@ -2970,8 +3042,7 @@ export default function PlayerControls({
           }
         } catch { /* */ }
         try {
-          if (playbackMode === 'algorithm') p?.jumpToEnd?.({ flash: false });
-          else p?.jumpToStart?.({ flash: false });
+          p?.jumpToStart?.({ flash: false });
         } catch { /* */ }
       };
       settleOnSetup();
@@ -3035,16 +3106,13 @@ export default function PlayerControls({
     if (reqId !== scrambleReqIdRef.current || world.cube !== activeCube) return;
     if (!scramble || (isSq1 && !planSq1Playback(scramble, '', false).setupValid)) return;
     clearFrozen(); // release any debug held-partial turn first
-    // Random scramble always lands on its final state immediately. The adjacent
-    // play button owns its explicit animation path.
-    animatingScrambleRef.current = true;
-    const tw = world.cube.twister as unknown as {
-      setupAsync?: (e: string) => Promise<void>;
-      setup: (e: string) => void;
-    };
-    if (tw.setupAsync) await tw.setupAsync(scramble);
-    else tw.setup(scramble);
-    if (reqId !== scrambleReqIdRef.current || world.cube !== activeCube) return;
+    // Rebuild through the same seek as editing the setup. In end-anchor
+    // mode step zero includes the inverse of the complete solution.
+    moveHistory.current = { undo: [], redo: [] };
+    pauseForEdit();
+    appliedDraftRef.current = null;
+    stepRef.current = 0;
+    setStep(0);
     const editorScramble = puzzleKind === 'skewb' && skewbNotation === 'sarah'
       ? skewbScrambleToSarah(scramble)
       : scramble;
@@ -3054,7 +3122,8 @@ export default function PlayerControls({
     }
     setSetupDraft(editorScramble);
     onSetupChange(editorScramble);
-  }, [world, activeCube, clearFrozen, order, discipline, isSq1, squareFamilySpec, isIvy, corner, isTwistyMode, isEngineTwisty, puzzleKind, squareFormat, kilominxNotation, skewbNotation, playbackMode, nativeAlgValid, onSetupChange, twistyPlayerRef]);
+    if (setupDraft === editorScramble) await jumpToStep(0);
+  }, [pauseForEdit, restoreScramblePreview, setupDraft, jumpToStep, world, activeCube, clearFrozen, order, discipline, isSq1, squareFamilySpec, isIvy, corner, isTwistyMode, isEngineTwisty, puzzleKind, squareFormat, kilominxNotation, skewbNotation, playbackMode, nativeAlgValid, onSetupChange, twistyPlayerRef]);
 
   // ▶ Play button: animate the CURRENT scramble (the text already in the box) from
   // solved, on demand. This is the explicit animation entry point for a normal random scramble:
@@ -3146,7 +3215,7 @@ export default function PlayerControls({
     // Animate from solved: reset the cube instantly, then queue the scramble moves
     // via push() (the engine's tweened playback — the same primitive the auto-animate
     // scramble uses). setupDraft is unchanged, so the setup-sync effect never fires
-    // and won't snap the cube mid-animation — no animatingScrambleRef needed here.
+    // and won't snap the cube mid-animation.
     clearFrozen();
     tw.setup('');
     tw.push(engScramble);

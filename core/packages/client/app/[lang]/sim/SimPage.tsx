@@ -658,6 +658,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   const backViewRef = useRef<BackView | null>(null);
   const backSizeRef = useRef<number>(140);
   const wasCompleteRef = useRef(false);
+  const moveHistoryRef = useRef<((redo: boolean) => void) | null>(null);
   const userMoveRef = useRef<((action: TwistAction | string, anchoredSetup?: { setup: string }) => string | void) | null>(null);
   // Debug "hold partial turn": closure that snaps the currently-frozen SQ1/Ivy
   // partial turn back to its pre-drag pose (NxN's frozen layer lives in the
@@ -1988,18 +1989,14 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
 
   const handleUndo = useCallback(() => {
     if (query.stickering === CUSTOM_STICKERING && typeof puzzleParam === 'number') { undoCustomMask(); return; }
-    const world = worldRef.current;
-    if (!world) return;
     clearPartialFreeze();
-    world.cube.twister.undo();
+    moveHistoryRef.current?.(false);
   }, [query.stickering, puzzleParam, undoCustomMask, clearPartialFreeze]);
 
   const handleRedo = useCallback(() => {
     if (query.stickering === CUSTOM_STICKERING && typeof puzzleParam === 'number') { redoCustomMask(); return; }
-    const world = worldRef.current;
-    if (!world) return;
     clearPartialFreeze();
-    world.cube.twister.redo();
+    moveHistoryRef.current?.(true);
   }, [query.stickering, puzzleParam, redoCustomMask, clearPartialFreeze]);
 
   // Swap the main view with the back-view mini window: spin the camera 180°
@@ -3010,6 +3007,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             onKeymapChange={setKeymap}
             onResetKeymap={() => setKeymap(resetKeymapStorage())}
             userMoveRef={userMoveRef}
+            moveHistoryRef={moveHistoryRef}
             twistyPlayerRef={twistyPlayerRef}
             twistyPlaybackPlayer={twistyPlaybackPlayer}
             skewbNotation={skewbNotation}
