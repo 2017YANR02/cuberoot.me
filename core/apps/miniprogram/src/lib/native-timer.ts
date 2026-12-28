@@ -26,7 +26,7 @@ import { normalizeTimerTimingSettings, normalizeTimerScrambleClickAction, normal
 import { normalizeTimerDisplaySettings } from '@cuberoot/shared/timer/display-settings';
 import { normalizeTimerTypography } from '@cuberoot/shared/timer/typography';
 import { timerCanSwitchScramble, timerCanHandleAttemptPress } from '@cuberoot/shared/timer/input-contract';
-import { activateTimerSession, createAndActivateTimerSession, renameTimerSession, deleteTimerSession, clearTimerSession, clearTimerSessionEvent, timerSessionSnapshot, timerSessionSelectedEvent, TIMER_SESSION_UI_COPY, type TimerSessionMutationResult, selectTimerEventSession, moveTimerSolveToSession } from '@cuberoot/shared/timer/session';
+import { activateTimerSession, createAndActivateTimerSession, renameTimerSession, deleteTimerSessionSolves, deleteTimerSession, clearTimerSession, clearTimerSessionEvent, timerSessionSnapshot, timerSessionSelectedEvent, TIMER_SESSION_UI_COPY, type TimerSessionMutationResult, selectTimerEventSession, moveTimerSolveToSession } from '@cuberoot/shared/timer/session';
 import { parseTimerEntry, timerManualEntryKind, type TimerManualEntryValue } from '@cuberoot/shared/timer/manual-entry';
 import { parseManualScrambleQueue, takeManualScramble } from '@cuberoot/shared/timer/manual-scramble-queue';
 import { averageOfN, bestMbldSolve, bestSingle, meanOfAll, meanOfN, worstSingle, stdDev, formatMs, formatEventMs, formatMbldResult, formatSolveResult, buildTimerHistogramBuckets } from '@cuberoot/shared/timer/stats';
@@ -226,14 +226,23 @@ export class NativeTimer {
   private applySession(result: TimerSessionMutationResult, select = false) {
     if (this.busy || result.failure) return false;
     const roundContext = this.trainingRoundContext;
+    const before = this.store.database;
+    const previousEvent = this.settings.event;
     this.store.database = result.database;
     if (select) {
       const event = timerSessionSelectedEvent(result.database, result.activeSessionId, this.event, this.settings.autoEventForSession);
       if (isNativeTimerEvent(event)) this.settings.event = event;
+    }
+    if (!this.persist()) {
+      this.store.database = before;
+      this.settings.event = previousEvent;
+      return false;
+    }
+    if (select) {
       this.state = initialTimerMachineState(); this.lastPenalty = null; this.nextScramble();
     }
     if (roundContext !== this.trainingRoundContext) this.trainingRoundBoundary = null;
-    this.persist(); return true;
+    return true;
   }
   selectSession(id: string) { return this.applySession(activateTimerSession(this.store.database, id), true); }
   createSession(name: string) {
@@ -242,9 +251,17 @@ export class NativeTimer {
       fallbackName: tr(TIMER_SESSION_UI_COPY.newSessionDefault),
     }), true);
   }
-  renameSession(name: string) { return this.applySession(renameTimerSession(this.store.database, this.store.database.activeSessionId, name)); }
-  deleteSession() { return this.applySession(deleteTimerSession(this.store.database, this.store.database.activeSessionId), true); }
-  clearSession() { return this.applySession(clearTimerSession(this.store.database, this.store.database.activeSessionId), true); }
+  renameSession(name: string, id = this.activeSessionId) { return this.applySession(renameTimerSession(this.store.database, id, name)); }
+  deleteSession(id = this.activeSessionId) { return this.applySession(deleteTimerSession(this.store.database, id), id === this.activeSessionId); }
+  clearSession(id = this.activeSessionId) { return this.applySession(clearTimerSession(this.store.database, id), id === this.activeSessionId); }
+  deleteSelectedSolves(sessionId: string, event: EventId, ids: ReadonlySet<string>) {
+    if (this.busy || sessionId !== this.activeSessionId || event !== this.event) return false;
+    const mutation = deleteTimerSessionSolves(this.store.database, sessionId, event, ids);
+    if (!mutation.changed || !this.commitDatabase(mutation.database)) return false;
+    if (ids.has(this.lastSolveId)) this.clearLastSolveIf(this.lastSolveId);
+    return true;
+  }
+  matchingSolves(solves = this.solves) { return filterTimerHistorySolves(solves, this.historyFilters).solves; }
   private emitChange(reason?: 'cube-state') {
     if (this.cubeBatchReason !== null) {
       if (reason === 'cube-state') {
@@ -608,7 +625,7 @@ export class NativeTimer {
   }
   summary(limit = 100, includeHistoryColumns = false) {
     const solves = this.solves;
-    const filtered = filterTimerHistorySolves(solves, this.historyFilters).solves;
+    const filtered = this.matchingSolves(solves);
     const f = (value: number | null) => formatEventMs(this.event, value, this.settings.precision);
     const mbld = this.event === '333mbld';
     const bestAttempt = mbld ? bestMbldSolve(solves) : null;

@@ -37,6 +37,7 @@ import {
   clearTimerSession as clearSharedTimerSession,
   createAndActivateTimerSession,
   deleteTimerSession as deleteSharedTimerSession,
+  deleteTimerSessionSolves,
   moveTimerSolveToSession,
   renameTimerSession as renameSharedTimerSession,
   selectTimerEventSession,
@@ -811,15 +812,8 @@ netRecordingOutbox.setUploader(record => uploadNetRecordedAttempt(record, netBat
 }));
 
 export function deleteSessionSolves(sessionId: string, event: EventId, ids: readonly string[]): boolean {
-  const db = loadRaw();
-  const current = db.dataBySession[sessionId];
-  if (!current) return false;
-  const rows = current[event];
-  if (!rows?.length) return false;
-  const selected = new Set(ids);
-  const kept = rows.filter(solve => !selected.has(solve.id));
-  if (kept.length === rows.length) return false;
-  return saveSolveChange({ ...db, dataBySession: { ...db.dataBySession, [sessionId]: { ...current, [event]: kept } } });
+  const mutation = deleteTimerSessionSolves(loadRaw(), sessionId, event, new Set(ids));
+  return mutation.changed && saveSolveChange(mutation.database);
 }
 
 /** Captured-session patch: late analysis must not write into the newly active group. */

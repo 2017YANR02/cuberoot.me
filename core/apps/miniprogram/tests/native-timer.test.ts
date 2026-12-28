@@ -252,6 +252,29 @@ describe('native timer adapter', () => {
     expect(decodeURIComponent(nativeTimerPreview('333', "R U R'").split(',')[1])).toBe(renderUnfoldedSvgForEvent('333', "R U R'"));
   });
 
+  it('limits bulk deletion to the captured event and session and restores failed writes', () => {
+    const { timer, storage } = fixture();
+    timer.setManualScrambles('R U');
+    const first = timer.activeSessionId;
+    timer.manualEntry('10.00');
+    timer.manualEntry('11.00');
+    const ids = new Set([timer.solves[0].id]);
+    timer.createSession('Second');
+    timer.manualEntry('12.00');
+    expect(timer.deleteSelectedSolves(first, '333', ids)).toBe(false);
+    expect(timer.renameSession('Practice', first)).toBe(true);
+    expect(timer.solves).toHaveLength(1);
+    timer.selectSession(first);
+    expect(timer.deleteSelectedSolves(first, '222', ids)).toBe(false);
+    const write = storage.setStorageSync;
+    storage.setStorageSync = () => { throw new Error('full'); };
+    expect(timer.deleteSelectedSolves(first, '333', ids)).toBe(false);
+    expect(timer.solves).toHaveLength(2);
+    storage.setStorageSync = write;
+    expect(timer.deleteSelectedSolves(first, '333', ids)).toBe(true);
+    expect(new NativeTimer(storage).solves.map(solve => solve.timeMs)).toEqual([11000]);
+  });
+
   it('keeps manual queue identities, session contents and precision across native edits', () => {
     const { timer, storage } = fixture();
     const first = timer.sessions.activeSessionId;

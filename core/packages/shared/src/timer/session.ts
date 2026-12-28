@@ -184,6 +184,23 @@ export function clearTimerSession(
   return { database: next, changed: true, failure: null, activeSessionId: next.activeSessionId };
 }
 
+export function deleteTimerSessionSolves(
+  database: TimerDatabase,
+  sessionId: string,
+  event: EventId,
+  ids: ReadonlySet<string>,
+): TimerSessionMutationResult {
+  const session = database.dataBySession[sessionId];
+  if (!session) return unchanged(database, 'unknown-session');
+  const solves = session[event] ?? [];
+  const kept = solves.filter(solve => !ids.has(solve.id));
+  if (kept.length === solves.length) return unchanged(database);
+  return {
+    database: { ...database, dataBySession: { ...database.dataBySession, [sessionId]: { ...session, [event]: kept } } },
+    changed: true, failure: null, activeSessionId: database.activeSessionId,
+  };
+}
+
 /** Clear exactly one event bucket without touching the session's other events. */
 export function clearTimerSessionEvent(
   database: TimerDatabase,
@@ -389,6 +406,8 @@ export interface TimerSessionLocalizedText {
 export const TIMER_SESSION_UI_COPY = {
   session: { en: 'Session', zh: '分组' },
   sessions: { en: 'Sessions', zh: '分组' },
+  manageSessions: { en: 'Manage sessions', zh: '管理分组' },
+  bulkDelete: { en: 'Select solves to delete', zh: '批量删除成绩' },
   switchSession: { en: 'Switch session', zh: '切换分组' },
   newSession: { en: 'New session', zh: '新建分组' },
   newSessionDefault: { en: 'New session', zh: '新分组' },
@@ -410,6 +429,13 @@ export const TIMER_SESSION_UI_COPY = {
     zh: '分组操作失败，原有数据已保留。',
   },
 } as const satisfies Record<string, TimerSessionLocalizedText>;
+
+export function timerBulkDeleteConfirmation(count: number): TimerSessionLocalizedText {
+  return {
+    en: `Delete ${count} selected solve${count === 1 ? '' : 's'}? This cannot be undone.`,
+    zh: `确认删除选中的 ${count} 条成绩？此操作无法撤销。`,
+  };
+}
 
 export function timerSessionClearConfirmation(name: string): TimerSessionLocalizedText {
   return {

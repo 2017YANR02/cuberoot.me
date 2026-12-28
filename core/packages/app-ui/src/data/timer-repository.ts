@@ -18,6 +18,7 @@ import {
   decodeTimerStoreUpdate,
   decodeTimerSolve,
   deleteTimerSession,
+  deleteTimerSessionSolves,
   moveTimerSolveToSession,
   parseTimerStoreJson,
   renameTimerSession,
@@ -336,13 +337,10 @@ export class TimerRepository {
   deleteSolves(sessionId: string, event: EventId, ids: readonly string[]): Promise<TimerStoreData> {
     return this.run(async () => {
       const data = await this.currentSnapshot();
-      const byEvent = data.database.dataBySession[sessionId];
-      if (!byEvent) throw new TimerSessionRepositoryError('unknown-session');
-      const selected = new Set(ids);
-      const solves = byEvent[event] ?? [];
-      const kept = solves.filter(solve => !selected.has(solve.id));
-      if (kept.length === solves.length) return data;
-      return this.writeSessionData(replaceEventSolves(data, sessionId, event, kept), { previous: data });
+      const mutation = deleteTimerSessionSolves(data.database, sessionId, event, new Set(ids));
+      if (mutation.failure) throw new TimerSessionRepositoryError(mutation.failure);
+      if (!mutation.changed) return data;
+      return this.writeSessionData({ ...data, database: mutation.database }, { previous: data });
     });
   }
 
