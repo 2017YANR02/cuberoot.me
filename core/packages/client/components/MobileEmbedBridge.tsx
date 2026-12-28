@@ -500,6 +500,11 @@ export default function MobileEmbedBridge() {
         return;
       }
       if (event.origin !== parentOrigin) return;
+      if (surface === 'tools' && event.data?.type === 'cuberoot:desktop:refresh-chat') {
+        // Retain client state, including temporary conversations and unsent drafts.
+        routerRef.current.refresh();
+        return;
+      }
       if (surface === 'tools' && event.data?.type === 'cuberoot:mobile:focus-site-search') {
         document.querySelector<HTMLElement>('.site-search-page .landing-search-field')?.focus();
         return;
