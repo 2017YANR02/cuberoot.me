@@ -1197,7 +1197,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
             );
             if (sibling && sibling.average != null) {
               foundAvg = sibling.average;
-              foundSource = (isZh ? `自动:同轮 #${sibling.solveNum ?? '?'}` : `auto: same round #${sibling.solveNum ?? '?'}`);
+              foundSource = tr({ zh: `自动:同轮 #${sibling.solveNum ?? '?'}`, en: `auto: same round #${sibling.solveNum ?? '?'}` });
             }
           } catch { /* fall through */ }
         }
@@ -1314,7 +1314,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
               // v may be a DNF/DNS sentinel (negative); still counts as "found".
               if (v != null) {
                 foundTime = v;
-                foundSource = (isZh ? `自动:${label}` : `auto: ${label}`);
+                foundSource = tr({ zh: `自动:${label}`, en: `auto: ${label}` });
               }
             }
           } catch { /* fall through */ }
@@ -2927,10 +2927,10 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                         <label className="submit-label" htmlFor={index === 0 ? 'recon-video-urls' : 'recon-video-urls-' + index}>
                           {tr({ zh: '视频', en: 'Video' })} {index + 1}
                         </label>
-                        {group && <ClearButton variant="standalone" onClick={() => setField('videoUrl', groups.map((value, i) => i === index ? '' : value).join('\n\n'))} />}
-                        {groups.length > 1 && <ClearButton variant="standalone"
+                        {groups.length > 1 ? <ClearButton variant="standalone"
                           ariaLabel={tr({ zh: `移除视频 ${index + 1}`, en: `Remove video ${index + 1}` })}
-                          onClick={() => setField('videoUrl', groups.filter((_, i) => i !== index).join('\n\n'))} />}
+                          onClick={() => setField('videoUrl', groups.filter((_, i) => i !== index).join('\n\n'))} />
+                          : group && <ClearButton variant="standalone" onClick={() => setField('videoUrl', '')} />}
                         {index === 0 && <button type="button" className="submit-reuse-btn submit-video-add"
                           onClick={() => setField('videoUrl', (form.videoUrl || '') + '\n\n')}>
                           {tr({ zh: '添加视频', en: 'Add video' })}

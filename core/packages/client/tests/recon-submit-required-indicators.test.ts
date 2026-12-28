@@ -117,6 +117,21 @@ describe('ReconSubmitForm editing', () => {
     memoTime: 3.01, solveNum: 2, dupReason: 'repeat_scramble', tps: 4,
   } as Awaited<ReturnType<typeof getRecon>>;
 
+  it('offers one removal action per video and keeps a blank field after the last clear', async () => {
+    const first = 'https://example.com/1', second = 'https://example.com/2';
+    vi.mocked(getRecon).mockResolvedValueOnce({ ...solve, videoUrl: first + '\n\n' + second });
+    await render('7');
+    const removals = () => host.querySelectorAll<HTMLButtonElement>('.submit-video-heading button:not(.submit-video-add)');
+    const values = () => [...host.querySelectorAll<HTMLTextAreaElement>('.submit-video-group textarea')].map(el => el.value);
+    expect(removals()).toHaveLength(2);
+    await act(async () => removals()[0].click());
+    expect(values()).toEqual([second]);
+    expect(removals()).toHaveLength(1);
+    await act(async () => removals()[0].click());
+    expect(values()).toEqual(['']);
+    expect(removals()).toHaveLength(0);
+  });
+
   it('keeps the unregistered reconstructor on an auth refresh during edit', async () => {
     vi.mocked(getRecon).mockResolvedValueOnce({ ...solve, reconer: 'Other author' });
     await render('7');
