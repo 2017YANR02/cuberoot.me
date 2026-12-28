@@ -22,10 +22,10 @@ function solve(day: number, timeMs: number): Solve {
   return { id: String(day), event: '222', timeMs, penalty: 'ok', scramble: '', ts: new Date(2026, 3, day, 10).getTime() };
 }
 
-async function open(solves: Solve[]) {
+async function open(solves: Solve[], isZh = false) {
   const onCopyText = vi.fn(async (_text: string) => {});
   await act(async () => root.render(createElement(TimerStatsModal, {
-    event: solves[0].event, solves, isZh: false, onClose: vi.fn(), onCopyText,
+    event: solves[0].event, solves, isZh, onClose: vi.fn(), onCopyText,
   })));
   return onCopyText;
 }
@@ -105,4 +105,13 @@ it.each(TIMER_TRAINER_CASE_TRACKED_EVENT_IDS)('shows actual %s cases before five
   expect(rows[0].children[0].getAttribute('title')).toBe(a.id);
   expect(Array.from(rows[0].children).slice(1).map(c => c.textContent)).toEqual(['2', '8.00', '10.00']);
   expect(document.querySelector('.stats-tab-cases .case-stats-empty')).toBeNull();
+});
+
+it('localizes period comparisons and their copied labels', async () => {
+  const copy = await open([solve(19, 10000), solve(20, 8000)], true);
+  await click('按天');
+  expect(document.querySelector('.stats-period-table')?.textContent).toContain('对比昨日：最佳');
+  await click('复制文本');
+  expect(copy.mock.calls[0][0]).toContain('今日: n=1  最佳=8.00');
+  expect(copy.mock.calls[0][0]).not.toMatch(/best=|mean=/);
 });

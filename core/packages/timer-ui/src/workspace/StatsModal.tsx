@@ -118,8 +118,11 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
 
   // Format helper for a single row of period stats (used by JSX + copy text).
   const fmtBest = (b: BucketStats) => b.bestMbld ? tr(rankedMultiBlindLabel(b.bestMbld)) : f(b.best);
-  const fmtBucketRow = (b: BucketStats): string =>
-    multi ? `n=${b.count}  best=${fmtBest(b)}` : `n=${b.count}  best=${fmtBest(b)}  ao5=${f(b.ao5)}  ao12=${f(b.ao12)}  mean=${f(b.mean)}`;
+  const bestLabel = tr({ zh: '最佳', en: 'best' });
+  const fmtBucketRow = (b: BucketStats): string => {
+    const base = `n=${b.count}  ${bestLabel}=${fmtBest(b)}`;
+    return multi ? base : `${base}  ao5=${f(b.ao5)}  ao12=${f(b.ao12)}  ${tr({ zh: '平均', en: 'mean' })}=${f(b.mean)}`;
+  };
 
   // Period rows in the order shown in the UI.
   const periodLabels = {
@@ -280,9 +283,9 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
                   <td style={numCellStyle}>{f(r.cur.mean)}</td>
                   </>}
                   <td style={{ ...cellStyle, fontSize: '0.85em' }}>
-                    <span style={{ opacity: 0.6, marginRight: 4 }}>vs {r.vsLabel}:</span>
+                    <span style={{ opacity: 0.6, marginRight: 4 }}>{tr({ zh: `对比${r.vsLabel}：`, en: `vs ${r.vsLabel}:` })}</span>
                     <span style={{ marginRight: 8 }}>
-                      <span style={{ opacity: 0.7 }}>best</span>
+                      <span style={{ opacity: 0.7 }}>{bestLabel}</span>
                       {r.cur.bestMbld && r.prev.bestMbld
                         ? renderDelta(mbldPoints(r.cur.bestMbld), mbldPoints(r.prev.bestMbld), true)
                         : !multi && renderDelta(r.cur.best, r.prev.best)}
