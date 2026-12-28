@@ -267,7 +267,7 @@ export async function checkDuplicate(params: {
   if (params.optimalScramble) queryParams.optimalScramble = params.optimalScramble;
   if (params.scramble) queryParams.scramble = params.scramble;
   if (params.excludeId) queryParams.excludeId = String(params.excludeId);
-  return apiGet<DuplicateResult>('/check-duplicate', queryParams);
+  return apiGet<DuplicateResult>('/check-duplicate', queryParams, { viewer: 'optional', cache: 'no-store' });
 }
 
 // ── Person / comp search ──
