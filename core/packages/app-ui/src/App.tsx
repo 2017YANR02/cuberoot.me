@@ -2499,6 +2499,18 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     if (accountDetails && !auth.loading && !auth.session) navigateAccount('home');
   }, [accountDetails, auth.loading, auth.session, navigateAccount]);
 
+  const backFromAccount = useCallback(() => {
+    const page = accountPageRef.current;
+    if (page === 'home') return;
+    if (isAccountDetailsPage(page) && webDepthRef.current.account > 0) {
+      webFrameRefs.current.account?.contentWindow?.postMessage(mobileEmbedBackMessage('account'), accountWebOrigin);
+    } else if (page === 'sign-in' && accountChoiceBackRef.current) {
+      accountChoiceBackRef.current();
+    } else {
+      navigateAccount(page === 'recover-password' ? 'sign-in' : 'home');
+    }
+  }, [accountWebOrigin, navigateAccount]);
+
   const retryWebSurface = useCallback((surface: WebSurface, automaticAccountRetry = false) => {
     clearWebSurfaceHandshake(surface);
     webBridgeReadyRef.current[surface] = false;
@@ -3602,11 +3614,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
       const current = viewRef.current;
       if (current === 'account' && accountPageRef.current !== 'home' && webDepthRef.current.account === 0) {
-        if (accountPageRef.current === 'sign-in' && accountChoiceBackRef.current) {
-          accountChoiceBackRef.current();
-          return;
-        }
-        navigateAccount(accountPageRef.current === 'recover-password' ? 'sign-in' : 'home');
+        backFromAccount();
         return;
       }
       if (current === 'appearance') { setView(appearanceReturnRef.current); return; }
@@ -3761,7 +3769,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       active = false;
       void removeListener?.();
     };
-  }, [announce, closeHistorySolveDetail, copy.finishAttemptFirst, host, navigateAccount, returnToolsToHome, webSurfaceOrigin]);
+  }, [announce, closeHistorySolveDetail, copy.finishAttemptFirst, host, backFromAccount, returnToolsToHome, webSurfaceOrigin]);
 
   useEffect(() => {
     const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -6037,6 +6045,15 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         toolsSearchRef.current?.focus();
         return;
       }
+      if (view === 'account') {
+        if (command === 'back') backFromAccount();
+        if (command === 'refresh' && accountDetails) {
+          if (webSurfaceStatus.account === 'ready' && accountWebOrigin === SITE_ORIGIN) {
+            webFrameRefs.current.account?.contentWindow?.postMessage({ type: 'cuberoot:desktop:reload-tool' }, accountWebOrigin);
+          } else retryWebSurface('account');
+        }
+        return;
+      }
       if (view === 'chat') {
         if (command === 'refresh') {
           if (webSurfaceStatus.chat === 'ready') {
@@ -6081,8 +6098,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (active) desktopCommand.current(command);
     }).catch(() => undefined);
     const onMessage = (event: MessageEvent) => {
-      const tab = viewRef.current;
-      if ((tab !== 'tools' && tab !== 'chat' && tab !== 'competition') || event.origin !== SITE_ORIGIN
+      const tab = MOBILE_EMBED_SURFACES.find(surface => surface === viewRef.current);
+      if (!tab || (tab === 'account' && !isAccountDetailsPage(accountPageRef.current))
+        || event.origin !== webSurfaceOrigin(tab)
         || event.source !== webFrameRefs.current[tab]?.contentWindow) return;
       if (event.data?.type === 'cuberoot:desktop:tools-input' && ['back', 'escape'].includes(event.data.command)) {
         desktopCommand.current(event.data.command);
@@ -6092,7 +6110,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (event.key === 'Escape' && !event.defaultPrevented) desktopCommand.current('escape');
     };
     const onMouse = (event: MouseEvent) => {
-      if (event.button === 3 && (viewRef.current === 'tools' || viewRef.current === 'chat' || viewRef.current === 'competition')) {
+      if (event.button === 3 && MOBILE_EMBED_SURFACES.some(surface => surface === viewRef.current)) {
         event.preventDefault();
         desktopCommand.current('back');
       }
@@ -6107,7 +6125,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('mouseup', onMouse);
     };
-  }, [host, language]);
+  }, [host, language, webSurfaceOrigin]);
 
   const embeddedBottom = navigationInLayout && !sideNavigation
     ? Math.max(0, primaryNavBottomInset - (hostViewport

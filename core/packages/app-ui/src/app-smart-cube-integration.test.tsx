@@ -134,6 +134,12 @@ const move = (token: string, at: number) => {
 };
 const settle = async () => { await act(async () => { await new Promise((done) => setTimeout(done, 30)); }); };
 
+// AccountHome loads lazily on the first visit, including isolated test runs.
+const waitForAccountHome = () => vi.waitFor(async () => {
+  await settle();
+  expect(container.querySelector('.installed-account-action')).not.toBeNull();
+}, { timeout: 5000 });
+
 beforeEach(async () => {
   extraRadio = undefined;
   memory.fixup.mockReset().mockResolvedValue(null);
@@ -769,6 +775,7 @@ describe('installed App GAN lifecycle integration', () => {
     };
     await act(async () => root.render(<App host={accountHost} />));
     await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
+    await waitForAccountHome();
     const detail = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
       .find(button => button.textContent?.trim() === label)!;
     await act(async () => detail.click());
@@ -1955,6 +1962,45 @@ it.each([{ timingEnabled: false }, { manualInput: true }])('rejects external sta
   await act(async () => root.render(<App key="blocked" host={host} />));
   await settle();
   await expectExternalStartBlocked();
+});
+
+it.each(['menu', 'shell mouse', 'iframe mouse'])('navigates the active desktop account document with %s', async input => {
+  let command!: Parameters<NonNullable<InstalledAppHost['listenDesktopNavigation']>>[1];
+  await act(async () => root.render(<App host={{ ...host, getNetworkStatus: async () => true,
+    listenDesktopNavigation: async (_, cb) => {
+      command = cb;
+      return { remove: async () => undefined };
+    },
+    useAuth: () => ({ ...host.useAuth('en'), issueWebSessionTicket: async () => ({ ticket: 'a'.repeat(43), expiresIn: 90 }),
+      session: { token: 'test-session', user: {
+        uid: 7, wcaId: null, name: 'Test', avatar: '', avatarSource: 'auto', avatarPreset: null, isAdmin: false,
+      } } }),
+  }} />));
+  await act(async () => command('account'));
+  await waitForAccountHome();
+  await act(async () => container.querySelector<HTMLButtonElement>('.installed-account-membership')!.click());
+  const activeFrame = () => container.querySelector<HTMLIFrameElement>('.web-surface--account:not([hidden]) iframe');
+  const frame = activeFrame()!;
+  const origin = new URL(frame.src).origin;
+  const post = vi.spyOn(frame.contentWindow!, 'postMessage');
+  const send = (data: object, from = origin) => act(async () => window.dispatchEvent(new MessageEvent('message', {
+    origin: from, source: frame.contentWindow, data,
+  })));
+  const navigation = { type: 'cuberoot:mobile:navigation', surface: 'account', href: frame.src };
+  await send({ ...navigation, depth: 1 });
+  const backMessage = { type: 'cuberoot:desktop:tools-input', command: 'back' };
+  const back = () => input === 'menu' ? act(async () => command('back'))
+    : input === 'iframe mouse' ? send(backMessage)
+      : act(async () => window.dispatchEvent(new MouseEvent('mouseup', { button: 3 })));
+  await back();
+  expect(post).toHaveBeenCalledWith({ type: 'cuberoot:mobile:back', surface: 'account' }, origin);
+  await send({ ...navigation, depth: 0 });
+  await send(backMessage, 'https://example.com');
+  expect(activeFrame()).toBe(frame);
+  await act(async () => command('refresh'));
+  expect(post).toHaveBeenCalledWith({ type: 'cuberoot:desktop:reload-tool' }, origin);
+  await back();
+  expect(activeFrame()).toBeNull();
 });
 
 it.each([false, true])('keeps desktop assistant refresh in the active document and respects restrictions (%s)', async restricted => {
