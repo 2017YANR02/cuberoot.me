@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReconSubmitForm from '@/app/[lang]/recon/submit/ReconSubmitForm';
 import AltSubmitForm from '@/app/[lang]/recon/[id]/alt/AltSubmitForm';
 import ReconReuseModal from '@/app/[lang]/recon/submit/ReconReuseModal';
-import { addRecon, checkDuplicate, getRecon, listRecons, updateAlternative, addAlternative, listPersonRecons } from '@/lib/recon-api';
+import { addRecon, updateRecon, checkDuplicate, getRecon, listRecons, updateAlternative, addAlternative, listPersonRecons } from '@/lib/recon-api';
 import { checkReconCompletion } from '@cuberoot/shared/recon-completion';
 
 const fixture = vi.hoisted(() => ({
@@ -89,6 +89,7 @@ beforeEach(() => {
   vi.mocked(checkDuplicate).mockReset().mockResolvedValue({ exists: false });
   vi.mocked(checkReconCompletion).mockReset().mockResolvedValue({ status: 'unchecked' });
   vi.mocked(getRecon).mockReset();
+  vi.mocked(updateRecon).mockClear();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -108,6 +109,29 @@ function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: strin
   Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }
+
+describe('ReconSubmitForm editing', () => {
+  const solve = {
+    id: 7, event: '3bld', official: 'non_wca', person: 'Default Solver', addedById: '2025TEST01',
+    solution: "R'", wcaScramble: 'R', rawTime: 10.02, average: 18.03, execTime: 7.01,
+    memoTime: 3.01, solveNum: 2, dupReason: 'repeat_scramble', tps: 4,
+  } as Awaited<ReturnType<typeof getRecon>>;
+
+  it('submits explicit clears for the result, blind times, solve number, obsolete duplicate reason and TPS', async () => {
+    vi.mocked(getRecon).mockResolvedValueOnce(solve);
+    await render('7');
+    const inputs = [...host.querySelectorAll('input')];
+    for (const value of ['10.02', '18.03', '7.01', '2']) {
+      const input = inputs.find(el => el.value === value);
+      expect(input, value).toBeDefined();
+      await act(async () => setNativeValue(input!, value === '18.03' ? '12x' : ''));
+    }
+    await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+    expect(updateRecon).toHaveBeenCalledWith(7, expect.objectContaining({
+      rawTime: null, value: '', average: null, execTime: null, memoTime: null, solveNum: null, dupReason: null, tps: null,
+    }));
+  });
+});
 
 describe('ReconSubmitForm required indicators', () => {
   it('shows red asterisk indicators on solver, event, and solution without a top legend', async () => {

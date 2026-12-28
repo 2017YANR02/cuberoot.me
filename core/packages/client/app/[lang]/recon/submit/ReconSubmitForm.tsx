@@ -190,6 +190,13 @@ function videoDraftKey(owner: string, form: Partial<ReconSolve>) {
     form.round, form.groupId, form.solveNum]);
 }
 
+function optionalTime(raw: string) {
+  // parseTimeInput accepts numeric prefixes. A partially edited value isn't a result.
+  if (!/^(?:-?(?:\d+(?:\.\d*)?|\.\d+)|\d+:\d{1,2}(?:\.\d+)?)$/.test(raw.trim())) return undefined;
+  const seconds = parseTimeInput(raw);
+  return Number.isFinite(seconds) ? seconds : undefined;
+}
+
 function withInheritedRoundGroup(form: Partial<ReconSolve>, group: string | null) {
   return group && !form.groupId ? { ...form, groupId: group } : form;
 }
@@ -642,9 +649,9 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
       loadedTimeKeySnapshot.current = `${baseKey}|${solve.solveNum ?? ''}`;
       loadedRecordKeySnapshot.current = `${baseKey}|${solve.solveNum ?? ''}`;
       loadedScrambleKeySnapshot.current = `${solve.compWcaId ?? ''}|${solve.event ?? ''}|${solve.round ?? ''}|${solve.groupId ?? ''}|${solve.solveNum ?? ''}`;
-      if (solve.rawTime != null) setTimeInput(formatTimeInput(solve.rawTime));
-      if (solve.average != null) setAvgInput(formatTimeInput(solve.average));
-      if (solve.execTime != null) setExecInput(formatTimeInput(solve.execTime));
+      setTimeInput(formatTimeInput(solve.rawTime));
+      setAvgInput(formatTimeInput(solve.average));
+      setExecInput(formatTimeInput(solve.execTime));
       // Loaded recon already has its own method/cube — don't let the history-based
       // default (item 4) clobber it once personId/event are resolved.
       setMethodUserTouched(true);
@@ -1007,24 +1014,15 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
 
   // ── Time / avg parse ──
   useEffect(() => {
-    const parsed = parseTimeInput(timeInput);
-    if (!isNaN(parsed)) setField('rawTime', parsed);
+    setField('rawTime', optionalTime(timeInput));
   }, [timeInput, setField]);
 
   useEffect(() => {
-    const parsed = parseTimeInput(avgInput);
-    if (!isNaN(parsed)) setField('average', parsed);
+    setField('average', optionalTime(avgInput));
   }, [avgInput, setField]);
 
-  // ── BLD exec parse ──
   useEffect(() => {
-    if (!isBldEvent(form.event ?? '')) return;
-    if (execInput.trim() === '') {
-      setField('execTime', undefined);
-      return;
-    }
-    const parsed = parseTimeInput(execInput);
-    if (!isNaN(parsed)) setField('execTime', parsed);
+    if (isBldEvent(form.event ?? '')) setField('execTime', optionalTime(execInput));
   }, [execInput, form.event, setField]);
 
   // ── BLD memo = raw − exec ──
@@ -1361,14 +1359,17 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   useEffect(() => {
     if (form.official === 'wca') return;
     if (singleUserTouched) return;
-    if (form.rawTime == null || isNaN(form.rawTime)) return;
+    if (form.rawTime == null || isNaN(form.rawTime)) {
+      if (timeUserTouched) setField('value', '');
+      return;
+    }
     if (form.rawTime < 0) {
       setField('value', formatTime(form.rawTime));
       return;
     }
     const truncated = truncateCs(form.rawTime);
     setField('value', formatTimeInput(truncated));
-  }, [form.official, form.rawTime, singleUserTouched, setField]);
+  }, [form.official, form.rawTime, singleUserTouched, timeUserTouched, setField]);
 
   // ── WCA official scramble auto-fill (by comp / event / round / group / #) ──
   // Pulls the exact scramble the player got — same data as /scramble/gen. Only
@@ -1962,7 +1963,17 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
       }
       if (isEditing && editId) {
         if (installedCommunityDisabled() && loadedSolve?.visibility !== 'private') return;
-        await updateRecon(Number(editId), data);
+        // An omitted key leaves the saved column untouched. Empty controls must clear it.
+        await updateRecon(Number(editId), {
+          ...data,
+          rawTime: data.rawTime ?? null,
+          average: data.average ?? null,
+          execTime: data.execTime ?? null,
+          memoTime: data.memoTime ?? null,
+          solveNum: data.solveNum ?? null,
+          dupReason: data.dupReason ?? null,
+          tps: statsTime > 0 ? data.tps ?? null : null,
+        });
         // Bust the detail page's 24h ISR/Data cache (server) so it doesn't show
         // stale fields, then router.refresh() drops the client Router Cache.
         await revalidateRecon(editId);
@@ -2002,6 +2013,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
       setForm(draft.form);
       setTimeInput(draft.timeInput);
       setAvgInput(draft.avgInput);
+      setExecInput(formatTimeInput(draft.form.execTime));
       solutionFieldRef.current?.setText(draft.form.solution || '', draft.form.solutionHtml);
     } catch { /* No valid pending checkout draft. */ }
   }, [mounted, loadingEdit, readOnly, authUser?.uid]);
