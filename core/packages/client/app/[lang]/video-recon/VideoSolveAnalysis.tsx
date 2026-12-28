@@ -214,7 +214,8 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
   const relativeMs = Math.round((position - start) * 1000);
   const openingMs = Math.round(((observation.opening?.timestamp ?? start) - start) * 1000);
   const recorded = useMemo(() => result ? videoNotationTimeline(result, openingMs) : [], [result, openingMs]);
-  const timeline = editing?.timeline ?? (saved && saved.result === result ? saved.timeline : recorded);
+  const committedTimeline = saved && saved.result === result ? saved.timeline : recorded;
+  const timeline = editing?.timeline ?? committedTimeline;
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const editorId = useId();
   const isEditing = !!editing;
@@ -255,7 +256,7 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
     try {
       const completion = await checkReconCompletion({ event: '3x3', scramble: displayScramble, solution: text });
       if (completion.status === 'solved') {
-        setSaved(text === result?.text ? undefined : { result, text, timeline: editing.timeline });
+        setSaved(text === result?.text ? undefined : { result, text, timeline: editTimeline(editing.text, text, editing.timeline) });
         setEdit(undefined);
         return;
       }
@@ -286,7 +287,7 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
     const move = timeline.findLast(item => item.offset <= offset);
     onSeek(start + (move?.timestampMs ?? openingMs) / 1000);
   } };
-  const reportedReview = useRef<string | undefined>(undefined);
+  const reportedReview = useRef<{ file: File; id: string; solution: string; scramble: string; grip?: string; mode: CrossMode } | undefined>(undefined);
   useEffect(() => {
     if (!onReviewComplete || !current || !verified || !value?.solved || !result || !shareMovie || !observation.moves.length) return;
     const rawName = shareMovie.file.name;
@@ -294,29 +295,39 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
     for (let i = 0; i < rawName.length; i += 1) hash = Math.imul(hash ^ rawName.charCodeAt(i), 16777619);
     const safeName = rawName.length > 80 ? `${rawName.slice(0, 80)}-${(hash >>> 0).toString(36)}` : rawName;
     const id = `video-${safeName}-${shareMovie.file.lastModified}-${Math.round(start * 1000)}-${Math.round(end * 1000)}`;
-    if (reportedReview.current === id) return;
-    reportedReview.current = id;
+    // Playback updates arrive every frame. Keep the storage ID stable across edits,
+    // but only skip a delivery when the actual saved notation is unchanged.
+    const previous = reportedReview.current;
+    if (previous?.file === shareMovie.file && previous.id === id && previous.solution === solution &&
+        previous.scramble === displayScramble && previous.grip === openingRotation && previous.mode === mode) return;
+    reportedReview.current = { file: shareMovie.file, id, solution, scramble: displayScramble, grip: openingRotation, mode };
     const { centers: _centers, opening: _opening, ...observed } = observation;
     const views = Object.fromEntries(observation.opening ? options.map(({ grip }) =>
       [grip.rotation, openingGripView(observation.opening!.pose.rotation, grip.rotation)]) : []);
     const review: ReviewResult = {
-      text: result.text,
+      text: solution,
       scramble: displayScramble,
-      timeline: recorded,
+      timeline: committedTimeline,
       openingMs,
       rawScramble: scramble,
       rawMoves: observation.moves,
       captionHeader,
       cubeReplay: packCubeReplay(shareMovie.frames, clockFps ?? fps, shareMovie.origin, views),
       notation: {
-        analysis: value,
+        analysis: {
+          ...value,
+          result,
+          cameraOpeningRotation: openingRotation,
+          crossNotation: manual === undefined && mode !== 'single' && crossNotation
+            ? { ...crossNotation, preferred: crossNotation.variants.indexOf(result) } : undefined,
+        },
         observation: { ...observed, opening: !!observation.opening || undefined },
         options,
         inferred: !!inferredScramble,
       },
     };
     onReviewComplete(review, id, Math.max(0, start - shareMovie.origin));
-  }, [onReviewComplete, current, verified, value, result, shareMovie, observation, options, start, end, displayScramble, recorded, openingMs, scramble, captionHeader, clockFps, fps, inferredScramble]);
+  }, [onReviewComplete, current, verified, value, result, shareMovie, observation, options, start, end, displayScramble, committedTimeline, openingMs, openingRotation, mode, manual, solution, crossNotation, scramble, captionHeader, clockFps, fps, inferredScramble]);
   const sendToFilm = useContext(SendToFilm);
   const createVideo = creation && !editing && verifiedDraft?.cues?.length ? () => {
     creation.pause();
