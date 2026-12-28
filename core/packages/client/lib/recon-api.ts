@@ -18,7 +18,7 @@ function originForUrl(): string {
 
 async function apiGet<T>(
   path: string, params: Record<string, string> = {},
-  { cache, viewer }: { cache?: RequestCache; viewer?: 'optional' | 'required' } = {},
+  { cache, viewer, signal }: { cache?: RequestCache; signal?: AbortSignal; viewer?: 'optional' | 'required' } = {},
 ): Promise<T> {
   const url = new URL(`${API_BASE}${path}`, originForUrl());
   url.searchParams.set('v', '2');
@@ -26,8 +26,8 @@ async function apiGet<T>(
     if (v) url.searchParams.set(k, v);
   }
   const response = viewer === undefined
-    ? await fetch(url.toString(), { credentials: 'omit', cache })
-    : await (viewer === 'optional' ? optionalSessionGet : sessionFetch)(url.toString(), { headers: authHeaders(false), cache });
+    ? await fetch(url.toString(), { credentials: 'omit', cache, signal })
+    : await (viewer === 'optional' ? optionalSessionGet : sessionFetch)(url.toString(), { headers: authHeaders(false), cache, signal });
   return handleReconResponse<T>(response);
 }
 
@@ -144,7 +144,10 @@ export async function addRecon(solve: Partial<ReconSolve>): Promise<ReconSolve> 
   return apiPost<ReconSolve>('', solve);
 }
 
-export async function updateRecon(id: number, fields: Partial<ReconSolve>): Promise<{ ok: boolean }> {
+// On edits an omitted key preserves the column. Explicit null clears it.
+type ClearableField = 'rawTime' | 'average' | 'execTime' | 'memoTime' | 'solveNum' | 'dupReason' | 'tps';
+type ReconEdit = Partial<Omit<ReconSolve, ClearableField>> & { [K in ClearableField]?: ReconSolve[K] | null };
+export async function updateRecon(id: number, fields: ReconEdit): Promise<{ ok: boolean }> {
   return apiPut<{ ok: boolean }>(`/${id}`, fields);
 }
 
@@ -266,7 +269,7 @@ export async function checkDuplicate(params: {
   optimalScramble?: string;
   scramble?: string;
   excludeId?: number;
-}): Promise<DuplicateResult> {
+}, signal?: AbortSignal): Promise<DuplicateResult> {
   const queryParams: Record<string, string> = {};
   if (params.personId) queryParams.personId = params.personId;
   if (params.person) queryParams.person = params.person;
@@ -274,7 +277,7 @@ export async function checkDuplicate(params: {
   if (params.optimalScramble) queryParams.optimalScramble = params.optimalScramble;
   if (params.scramble) queryParams.scramble = params.scramble;
   if (params.excludeId) queryParams.excludeId = String(params.excludeId);
-  return apiGet<DuplicateResult>('/check-duplicate', queryParams, { viewer: 'optional', cache: 'no-store' });
+  return apiGet<DuplicateResult>('/check-duplicate', queryParams, { viewer: 'optional', cache: 'no-store', signal });
 }
 
 // ── Person / comp search ──
