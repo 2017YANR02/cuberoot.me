@@ -657,7 +657,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   // 把 file 交给 WebCodecs, 避免抢读. videoFirstFrameReady 在下面声明, 但 React hooks 顺序无所谓
   // (useState 一次性返回, 不在乎彼此声明位置).
   const [videoFirstFrameReady, setVideoFirstFrameReady] = useState(false);
-  const { getFrame, prefetch, getKeyFrameThumb, keyFrameThumbs, isReady: frameBufferReady, decoderDead, loadProgress, parseFailed, audioInfo, vfrInfo, samples: fbSamples, decoderConfig: fbDecoderConfig } = useFrameBuffer(videoFirstFrameReady ? videoFile : null, videoFps, timeline);
+  const { getFrame, prefetch, getKeyFrameThumb, keyFrameThumbs, isReady: frameBufferReady, decoderDead, loadProgress, parseFailed, audioInfo, vfrInfo, sampleCount: fbSampleCount, decoderConfig: fbDecoderConfig } = useFrameBuffer(active && videoFirstFrameReady ? videoFile : null, videoFps, timeline);
 
   // 帧号始终指向可见画面。只有缺少逐帧数据时才按平均帧率估算。
   const frameTime = (frame: number) => timeline?.timeAt(frame) ?? frame / videoFps;
@@ -688,12 +688,11 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   const [timelineThumbs, setTimelineThumbs] = useState<typeof keyFrameThumbs>([]);
   // 视频切换/count 改变/fps 改变 (frameIdx 坐标重映射) 时重置
   useEffect(() => {
-    console.log('[FCLog] timelineThumbs RESET', { videoFile: !!videoFile, timelineThumbCount, videoFps });
     setTimelineThumbs([]);
-  }, [videoFile, timelineThumbCount, videoFps]);
+  }, [active, videoFile, timelineThumbCount, videoFps]);
   // 有 thumbs 时按目标帧位置挑最近的一张填充
   useEffect(() => {
-    if (timelineThumbs.length >= timelineThumbCount) return;
+    if (!active || timelineThumbs.length >= timelineThumbCount) return;
     if (!videoFirstFrameReady || !keyFrameThumbs[0]?.bitmap.width || totalFrames <= 0) return;
     const out: typeof keyFrameThumbs = [];
     for (let i = 0; i < timelineThumbCount; i++) {
@@ -710,7 +709,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       out.push(best);
     }
     setTimelineThumbs(out);
-  }, [videoFirstFrameReady, keyFrameThumbs, totalFrames, timelineThumbCount, timelineThumbs.length]);
+  }, [active, videoFirstFrameReady, keyFrameThumbs, totalFrames, timelineThumbCount, timelineThumbs.length]);
 
   // ── 计算值 ──
 
@@ -1051,6 +1050,8 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     dragPrefetchCenterRef.current = null;
     pendingDragPlayback.current?.abort();
     videoRef.current?.pause();
+    setUseCanvasDisplay(false);
+    if (canvasRef.current) canvasRef.current.width = canvasRef.current.height = 0;
     setCropMode(false);
     setShowShortcuts(false);
     setShowExportMenu(false);
@@ -2027,7 +2028,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     seekToFrame(frame);
   }
 
-  const thumbnails = timelineThumbs.length > 0
+  const thumbnails = !active ? null : timelineThumbs.length > 0
     ? timelineThumbs.map(({ bitmap }, i) => <ThumbnailCanvas key={i} bitmap={bitmap} />)
     : videoSrc && <VideoSourceFilmstrip source={videoSrc} count={timelineThumbCount} />;
   const filmstrip = <div className="fc-seek-filmstrip" data-trailing={currentFrame > totalFrames / 2}>
@@ -2175,7 +2176,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                         width: fbDecoderConfig?.codedWidth ?? videoRef.current?.videoWidth ?? 0,
                         height: fbDecoderConfig?.codedHeight ?? videoRef.current?.videoHeight ?? 0,
                         durationSec: videoFps > 0 && totalFrames > 0 ? frameTime(totalFrames) : (videoRef.current?.duration ?? 0),
-                        sampleCount: timeline?.sampleCount ?? (fbSamples.length || null),
+                        sampleCount: timeline?.sampleCount ?? (fbSampleCount || null),
                         timeline,
                         audio: audioInfo,
                         vfr: vfrInfo,
@@ -2584,7 +2585,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
           videoFirstFrameReady,
           parseFailed,
           frameBufferReady,
-          samplesCount: fbSamples.length,
+          samplesCount: fbSampleCount,
           decoderDead,
           keyThumbCount: keyFrameThumbs.length,
           videoFps,

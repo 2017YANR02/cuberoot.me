@@ -13,8 +13,6 @@ import {
   createFile,
   DataStream,
   Endianness,
-  type ISOFile,
-  type MP4BoxBuffer,
   type Movie,
   type Track,
   type Sample,
@@ -59,6 +57,47 @@ export interface SampleInfo {
   duration: number;
 }
 
+// Keep one bounded read per group of nearby samples, including for interleaved
+// audio/video. Views share that buffer. A sample crossing a window starts a new read.
+export async function readFrameSamples(
+  file: Blob,
+  table: readonly Pick<Sample, 'offset' | 'size' | 'is_sync' | 'cts' | 'duration' | 'timescale'>[],
+  cancelled: () => boolean,
+  progress: (bytes: number) => void,
+): Promise<SampleInfo[] | null> {
+  const samples: SampleInfo[] = [];
+  let start = 0;
+  let bytes = new Uint8Array(0);
+  let nextProgress = 20 * 1024 * 1024;
+  for (const s of table) {
+    const end = s.offset + s.size;
+    if (s.offset < 0 || s.size <= 0 || end > file.size) throw new Error('Invalid video sample range');
+    if (s.offset < start || end > start + bytes.byteLength) {
+      start = s.offset;
+      let limit = end;
+      for (let i = samples.length + 1; i < table.length; i++) {
+        const next = table[i];
+        if (next.offset < limit || next.offset + next.size > start + 2 * 1024 * 1024) break;
+        limit = next.offset + next.size;
+      }
+      bytes = new Uint8Array(await file.slice(start, limit).arrayBuffer());
+      if (cancelled()) return null;
+      if (start >= nextProgress) {
+        progress(start);
+        nextProgress = start + 20 * 1024 * 1024;
+      }
+    }
+    samples.push({
+      index: samples.length,
+      isSync: s.is_sync,
+      data: bytes.subarray(s.offset - start, end - start),
+      timestamp: (s.cts * 1_000_000) / s.timescale,
+      duration: (s.duration * 1_000_000) / s.timescale,
+    });
+  }
+  return samples;
+}
+
 export interface FrameBufferHook {
   /** 取已解码的帧，无则返回 null */
   getFrame(frameIndex: number): ImageBitmap | null;
@@ -89,10 +128,7 @@ export interface FrameBufferHook {
   audioInfo: { codec: string; sampleRate: number; channels: number; bitrate: number } | null;
   /** 变帧率信息 (samples 就绪后计算). 定帧率或无数据时 null. */
   vfrInfo: { isVFR: boolean; minFps: number; maxFps: number } | null;
-  /** 释放所有资源 */
-  dispose(): void;
-  /** 所有帧的编码数据（供导出使用） */
-  samples: SampleInfo[];
+  sampleCount: number;
   /** VideoDecoder 配置（供导出使用） */
   decoderConfig: VideoDecoderConfig | null;
   trackRotation: VideoRotation;
@@ -222,8 +258,9 @@ export function useFrameBuffer(
 
   // ── 初始化：mp4box 解析文件 → 提取 samples → 配置 decoder ──
 
+  const enabled = fps > 0;
   useEffect(() => {
-    if (!HAS_WEBCODECS || !videoFile || fps <= 0) {
+    if (!HAS_WEBCODECS || !videoFile || !enabled) {
       setIsReady(false);
       setDecoderDead(false);
       setLoadProgress(null);
@@ -251,13 +288,11 @@ export function useFrameBuffer(
     diagRef.current.iFrameDecoderDead = false;
     diagRef.current.strideDecoderDead = false;
 
-    // keepMdatData=true 必须开:iPhone/QuickTime 录制的 .MOV 把 moov 放在文件尾部 (mdat 在前)。
-    // mp4box 默认 discardMdatData=true,流式分块喂入时会在尾部 moov 到达前就丢弃前面的 mdat,
-    // 于是 onReady 能拿到 codec config 但 onSamples 一个样本都收不到 (samples=0 → parseFailed)。
-    // 保留 mdat 才能在 moov 解析后回头按 sample 表抽取数据。样本抽完后再清空 mp4box 内部缓冲省内存。
-    const mp4File = createFile(true) as ISOFile;
-    let videoTrackId: number | null = null;
-    let sampleIndex = 0;
+    // 只解析样本表。遇到 iPhone 尾置 moov 时先跳过 mdat，
+    // 再按样本位置读取一次视频轨，避免整段 mdat 与提取副本同时驻留。
+    const mp4File = createFile();
+    let videoTrackId: number | undefined;
+    let fragmented = false;
 
     // mp4box onReady：提取 codec 配置
     mp4File.onReady = (info: Movie) => {
@@ -280,6 +315,7 @@ export function useFrameBuffer(
         return;
       }
 
+      fragmented = info.isFragmented;
       videoTrackId = vTrack.id;
       const codecStr = vTrack.codec;
       trackRotationRef.current = trackMatrixToRotation(vTrack.matrix);
@@ -312,80 +348,33 @@ export function useFrameBuffer(
       };
 
       configRef.current = config;
-
-      // 请求所有 samples
-      mp4File.setExtractionOptions(videoTrackId);
-      mp4File.start();
     };
 
-    // mp4box onSamples：收集所有帧信息
-    mp4File.onSamples = (_trackId: number, _user: unknown, samples: Sample[]) => {
-      if (cancelled) return;
-      for (const s of samples) {
-        if (!s.data) continue;
-        samplesRef.current.push({
-          index: sampleIndex++,
-          isSync: s.is_sync,
-          data: new Uint8Array(s.data),
-          timestamp: (s.cts * 1_000_000) / s.timescale,
-          duration: (s.duration * 1_000_000) / s.timescale,
-        });
-      }
-    };
-
-    // 流式读取 → 分块喂给 mp4box
-    // 旧版 FileReader.readAsArrayBuffer 对 >2GB 文件会撞 V8 单 ArrayBuffer 上限,
-    // 直接 OOM 无声失败 (onload 不触发). 改用 ReadableStream 分块 appendBuffer,
-    // mp4box 内部支持多次 append. 注意: iPhone MP4 的 moov 常在文件尾部,
-    // onReady 只会在全部数据到齐后才触发, 不影响结果, 只是加载期间无画面.
     (async () => {
-      const fileSize = videoFile.size;
-      const LOG_EVERY = 500 * 1024 * 1024;      // console 日志频率 (粗)
-      const PROGRESS_EVERY = 20 * 1024 * 1024;  // UI setState 频率 (细,但避免每 chunk 重渲)
-      let nextLogAt = LOG_EVERY;
-      let nextProgressAt = PROGRESS_EVERY;
-      let streamReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
-      setLoadProgress({ bytes: 0, total: fileSize });
-      try {
-        console.log(`[FrameBuffer] reading START — size=${(fileSize / 1048576).toFixed(0)} MB`);
-        streamReader = videoFile.stream().getReader();
-        let fileOffset = 0;
-        while (true) {
-          const { done, value } = await streamReader.read();
-          if (cancelled) return;
-          if (done) break;
-          // mp4box 接受 ArrayBuffer + fileStart; value.buffer 可能是共享的 slab,
-          // 切片拷贝成独立 buffer 才能安全 append
-          const chunk = value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) as MP4BoxBuffer;
-          chunk.fileStart = fileOffset;
-          mp4File.appendBuffer(chunk);
-          fileOffset += value.byteLength;
-          if (fileOffset >= nextProgressAt) {
-            setLoadProgress({ bytes: fileOffset, total: fileSize });
-            nextProgressAt = fileOffset + PROGRESS_EVERY;
-          }
-          if (fileOffset >= nextLogAt) {
-            console.log(`[FrameBuffer] reading ${(fileOffset / 1048576).toFixed(0)} MB / ${(fileSize / 1048576).toFixed(0)} MB`);
-            nextLogAt = fileOffset + LOG_EVERY;
-          }
-        }
-        // 循环出口 (done=true) 前可能没到 PROGRESS_EVERY 阈值, 最后补一次 100%
-        setLoadProgress({ bytes: fileOffset, total: fileSize });
-      } catch (e) {
-        console.error('[FrameBuffer] stream read FAILED', e);
-        setLoadProgress(null);
-        return;
-      } finally {
-        streamReader?.releaseLock();
+      setLoadProgress({ bytes: 0, total: videoFile.size });
+      let pos = 0;
+      while (pos < videoFile.size && (videoTrackId === undefined || fragmented)) {
+        const bytes = await videoFile.slice(pos, pos + 256 * 1024).arrayBuffer();
+        if (cancelled) return;
+        const next = mp4File.appendBuffer(Object.assign(bytes, { fileStart: pos }));
+        if (!(next > pos)) break;
+        pos = next;
       }
-      if (cancelled) return;
       mp4File.flush();
+      if (videoTrackId !== undefined) {
+        const table = mp4File.getTrackSamplesInfo(videoTrackId);
+        const samples = await readFrameSamples(videoFile, table, () => cancelled,
+          bytes => setLoadProgress({ bytes, total: videoFile.size }));
+        if (!samples || cancelled) return;
+        samplesRef.current = samples;
+      }
 
       // samples 收集完毕后标记 ready
       if (configRef.current && samplesRef.current.length > 0) {
         // Decode dependencies stay in DTS order. Invisible samples have no cache slot.
         const samples = samplesRef.current;
         if (timeline && timeline.decodeToFrame.length !== samples.length) {
+          samplesRef.current = [];
           setParseFailed(true);
           setLoadProgress(null);
           return;
@@ -413,22 +402,27 @@ export function useFrameBuffer(
         }
 
         setIsReady(true);
-
-        // 样本编码数据已全部拷进 samplesRef (onSamples 里 new Uint8Array(s.data)),
-        // mp4box 因 keepMdatData=true 还驻留着整段 mdat 缓冲 (~文件大小),不再需要。
-        // 清掉它的内部 buffer 列表,避免大视频时编码数据被双份持有 (samplesRef + mp4box) 致 OOM。
-        const mp4Stream = (mp4File as unknown as { stream?: { buffers: unknown[] } }).stream;
-        if (mp4Stream?.buffers) mp4Stream.buffers.length = 0;
       } else {
         console.warn('[FrameBuffer] NOT READY — config:', !!configRef.current, 'samples:', samplesRef.current.length);
         setParseFailed(true);
       }
       setLoadProgress(null);
-    })();
+    })().catch(error => {
+      if (cancelled) return;
+      samplesRef.current = [];
+      setParseFailed(true);
+      setLoadProgress(null);
+      console.warn('[FrameBuffer] sample read failed', error);
+    });
 
     return () => {
       cancelled = true;
       mp4File.stop();
+      samplesRef.current.length = 0;
+      configRef.current = null;
+      trackRotationRef.current = 0;
+      presentationToDecodeRef.current = new Int32Array(0);
+      decodeToPresentationRef.current = new Int32Array(0);
       cache.clear();
       // 清空 decode 队列,避免残留任务在下一视频里跑
       decodeQueueRef.current = [];
@@ -439,7 +433,7 @@ export function useFrameBuffer(
       keyThumbIndicesRef.current = [];
       setThumbVersion(0);
     };
-  }, [videoFile, timeline]);
+  }, [enabled, videoFile, timeline]);
 
   // ── 缩略图两阶段预解码 ──
   // 阶段 1 (快): 只解码所有 I 帧 — 自包含、解码极快,几百 ms 内全部落盘,
@@ -551,6 +545,10 @@ export function useFrameBuffer(
       resizeCanvas.transferToImageBitmap().close();
     }
 
+    // Only the first Safari GPU upload needs probing. Downsample the whole
+    // image once. Retry a completely black first upload in the stride pass.
+    let probeFirst = true;
+    let retryThumb: number | undefined;
     // 通用 output handler 工厂,按是否跳过已缓存索引来控制阶段 2
     const makeOutputHandler = (filter: (pIdx: number) => boolean) =>
       async (frame: VideoFrame) => {
@@ -562,16 +560,21 @@ export function useFrameBuffer(
         }
         try {
           let bmp: ImageBitmap;
-          let isBlack = false;
           if (resizeCanvas && resizeCtx) {
             // canvas 路径: 保证真实尺寸下采样, 用 transferToImageBitmap 同步快照避免并发竞态
             drawOrientedFrame(resizeCtx, frame, thumbW, thumbH, trackRotation);
-            // iOS Safari 兜底: 即便有 warmup, 偶发性 race 仍可能产出全黑 thumb. 中心像素采样,
-            // luma<8 视为黑帧丢弃, 让 phase 2 (decoder 已暖) 之后再填.
-            const probe = resizeCtx.getImageData(thumbOutput.width >> 1, thumbOutput.height >> 1, 1, 1).data;
-            const luma = probe[0] + probe[1] + probe[2];
-            isBlack = luma < 8;
-            console.log('[FCLog] thumb pIdx=' + pIdx + ' luma=' + luma + (isBlack ? ' BLACK-DROP' : ''));
+            if (probeFirst) {
+              probeFirst = false;
+              const probe = new OffscreenCanvas(8, 8).getContext('2d');
+              if (probe) {
+                probe.drawImage(resizeCanvas, 0, 0, 8, 8);
+                const pixels = probe.getImageData(0, 0, 8, 8).data;
+                if (!pixels.some((value, index) => index % 4 !== 3 && value > 0)) {
+                  retryThumb = pIdx;
+                  return;
+                }
+              }
+            }
             bmp = resizeCanvas.transferToImageBitmap();
           } else {
             // WebCodecs-capable mobile browsers also expose OffscreenCanvas. This fallback
@@ -582,9 +585,13 @@ export function useFrameBuffer(
               resizeQuality: 'medium',
             });
           }
-          if (cancelled || isBlack) { bmp.close(); frame.close(); return; }
+          if (cancelled || thumbs.has(pIdx)) { bmp.close(); return; }
           thumbs.set(pIdx, bmp);
           insertIdx(pIdx);
+          if (retryThumb === pIdx) {
+            retryThumb = undefined;
+            setThumbVersion(v => v + 1);
+          }
         } catch {
           // ignore
         } finally {
@@ -628,7 +635,7 @@ export function useFrameBuffer(
           while (iFrameDecoder.decodeQueueSize > (IS_MOBILE ? 2 : 8) && !cancelled && iFrameDecoder.state === 'configured') {
             await new Promise(r => setTimeout(r, IS_MOBILE ? 16 : 4));
           }
-          if (iFrameDecoder.state !== 'configured') break;
+          if (cancelled || iFrameDecoder.state !== 'configured') break;
           const s = samples[di];
           iFrameDecoder.decode(new EncodedVideoChunk({
             type: 'key',
@@ -652,7 +659,7 @@ export function useFrameBuffer(
       // ─ 阶段 2: 完整 decode, 按 (上方算好的) stride 采样填补 scrub 缓存 ─
       const strideDecoder = new VideoDecoder({
         // 跳过已缓存的索引和非步长位置
-        output: makeOutputHandler((pIdx) => pIdx % stride === 0 && !thumbs.has(pIdx)),
+        output: makeOutputHandler((pIdx) => (pIdx === retryThumb || pIdx % stride === 0) && !thumbs.has(pIdx)),
         error: (e) => {
           if (cancelled || seq !== prefetchSeqRef.current) return;
           diagRef.current.strideDecoderDead = true;
@@ -677,7 +684,7 @@ export function useFrameBuffer(
           while (strideDecoder.decodeQueueSize > (IS_MOBILE ? 4 : 16) && !cancelled && strideDecoder.state === 'configured') {
             await new Promise(r => setTimeout(r, IS_MOBILE ? 16 : 4));
           }
-          if (strideDecoder.state !== 'configured') break;
+          if (cancelled || strideDecoder.state !== 'configured') break;
           const s = samples[i];
           strideDecoder.decode(new EncodedVideoChunk({
             type: s.isSync ? 'key' : 'delta',
@@ -705,7 +712,7 @@ export function useFrameBuffer(
     });
 
     return () => { cancelled = true; };
-  }, [isReady, stopDecoder]);
+  }, [isReady, videoFile, timeline, stopDecoder]);
 
   // ── 解码一段帧范围 [from, to] ──
 
@@ -824,7 +831,7 @@ export function useFrameBuffer(
         while (decoder.decodeQueueSize > (IS_MOBILE ? 4 : 16) && seq === prefetchSeqRef.current && decoder.state === 'configured') {
           await new Promise(r => setTimeout(r, IS_MOBILE ? 16 : 4));
         }
-        if (decoder.state !== 'configured') break;
+        if (seq !== prefetchSeqRef.current || decoder.state !== 'configured') break;
         const s = samples[i];
 
         const chunk = new EncodedVideoChunk({
@@ -939,12 +946,6 @@ export function useFrameBuffer(
     return () => { delete (window as unknown as { __fcDiag?: () => unknown }).__fcDiag; };
   }, [isReady, timeline]);
 
-  const dispose = useCallback(() => {
-    prefetchSeqRef.current++;
-    cacheRef.current.clear();
-    setIsReady(false);
-  }, []);
-
   const keyFrameThumbs = useMemo(() => {
     const indices = keyThumbIndicesRef.current;
     const thumbs = keyThumbsRef.current;
@@ -958,8 +959,8 @@ export function useFrameBuffer(
   }, [thumbVersion]);
 
   return {
-    getFrame, prefetch, getKeyFrameThumb, keyFrameThumbs, isReady, decoderDead, loadProgress, parseFailed, audioInfo, vfrInfo, dispose,
-    samples: samplesRef.current,
+    getFrame, prefetch, getKeyFrameThumb, keyFrameThumbs, isReady, decoderDead, loadProgress, parseFailed, audioInfo, vfrInfo,
+    sampleCount: samplesRef.current.length,
     decoderConfig: configRef.current,
     trackRotation: trackRotationRef.current,
   };
