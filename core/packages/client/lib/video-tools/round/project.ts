@@ -88,7 +88,7 @@ export function withScore(clip: Clip, score: string): Clip {
   const reset = clip.estimated && !clip.replay?.captured && parseScore(clip.score)?.raw !== parseScore(score)?.raw;
   // Detector anchors are absolute source times. Correcting the result does
   // not invalidate those, unlike a manually distributed subtitle track.
-  return { ...clip, score, ...(!clip.replay?.captured && !clip.replay?.manual && { captions: undefined, replay: undefined }),
+  return { ...clip, score, ...(clip.captions && !clip.replay?.captured && !clip.replay?.manual && { captions: undefined, replay: undefined }),
     ...(reset ? { estimated: false, stop: undefined, from: undefined, to: undefined } : {}) };
 }
 

@@ -50,6 +50,7 @@ export default function FilmEditor({ active, incoming, consume }: {
 }) {
   const t = useT();
   const zh = useLang() === 'zh';
+  const [recon, setRecon] = useQueryState('recon');
   const [attempt, setAttempt] = useQueryState('attempt');
   const [p, setProject] = useState(initial);
   const [keys, setKeys] = useState<string[]>([]);
@@ -102,6 +103,7 @@ export default function FilmEditor({ active, incoming, consume }: {
       closeProject();
       setProject({ ...initial, ...filmDefaults(), clips: [{ ...solve, ...incoming.transform }] });
       if (attempt) void setAttempt(null);
+      if (recon) void setRecon(null);
     }).catch(() => setMessage(t('无法读取复盘视频', 'Could not read the reconstruction video')))
       .finally(() => setLoading(false));
   }, [active, incoming, consume, busy, clips.length, saved, review, t, attempt, setAttempt]);
@@ -139,11 +141,14 @@ export default function FilmEditor({ active, incoming, consume }: {
   }
   function choose(at: number | null) {
     replace.current = at;
-    picker.current!.multiple = at == null;
+    picker.current!.multiple = at == null && (!recon || !!clips.length);
     picker.current!.click();
   }
   async function add(files: File[], at: number | null) {
     if (!files.length || busy || playing) return;
+    if (recon && !clips.length && files.length !== 1) {
+      setMessage(t('请选择这一把的单个视频', 'Select one video for this solve.')); return;
+    }
     if (files.length + clips.length - Number(at != null) > 5) {
       setMessage(t('一轮最多五把', 'Up to five solves per round')); return;
     }
@@ -165,6 +170,25 @@ export default function FilmEditor({ active, incoming, consume }: {
         })];
         const format = formats[p.format] >= all.length ? p.format :
           all.length === 2 ? 'Bo2' : all.length === 3 ? 'Mo3' : 'Ao5';
+        if (!clips.length && recon) {
+          try {
+            const id = Number(recon);
+            if (!Number.isSafeInteger(id) || id < 1) throw Error('Invalid reconstruction');
+            const [{ getRecon }, { filmFromRecon }] = await Promise.all([
+              import('@/lib/recon-api'), import('@/lib/video-tools/round/from-recon'),
+            ]);
+            const solve = await getRecon(id);
+            if (solve.id !== id) throw Error('Mismatched reconstruction');
+            change({ ...filmDefaults(), ...await filmFromRecon(solve, all[0], zh) });
+          } catch {
+            change({ ...filmDefaults(), clips: all, format });
+            setMessage(t('复盘读取失败，已保留视频，可选择项目并粘贴解法。', 'Could not load the reconstruction. Select the event and paste the solution for this video.'));
+          } finally {
+            void setRecon(null);
+            if (attempt) void setAttempt(null);
+          }
+          return;
+        }
         const linked = !clips.length && attempt ? await linkedRound(attempt, all, zh).catch(() => undefined) : undefined;
         change({ ...(!clips.length ? filmDefaults() : {}), clips: all, format, ...(format !== p.format ? { rank: '', result: undefined } : {}), ...linked });
         if (attempt) {
@@ -278,7 +302,8 @@ export default function FilmEditor({ active, incoming, consume }: {
     {!clip ? <div className="rf-empty">
       <Film size={42} strokeWidth={1.4} />
       <h2>{t('比赛成片', 'Competition film')}</h2>
-      <p>{attempt ? t('选择这一把的录像，或按顺序选择整轮视频', 'Choose this solve or all clips in round order')
+      <p>{recon ? t('选择这把的原视频，自动带入复盘和成绩', 'Choose the original video to import this reconstruction and result')
+        : attempt ? t('选择这一把的录像，或按顺序选择整轮视频', 'Choose this solve or all clips in round order')
         : t('一段完整录像，或按顺序选择多把视频', 'One full recording or separate clips in solve order')}</p>
       <button className="rf-button rf-primary" disabled={busy} onClick={() => choose(null)}><Plus size={18} />{loading ? t('读取中', 'Loading') : t('选择视频', 'Choose videos')}</button>
       {keys.length > 0 && <h3>{t('本机草稿', 'Local drafts')}</h3>}
@@ -286,6 +311,7 @@ export default function FilmEditor({ active, incoming, consume }: {
         <button className="rf-button" disabled={busy} onClick={() => void draft(async () => {
           const project = await openFilm(k, source);
           void setAttempt(null);
+          void setRecon(null);
           setProject(project);
           setKey(k);
           setSaved(true);
@@ -354,6 +380,9 @@ export default function FilmEditor({ active, incoming, consume }: {
               const { from, to, start, stop } = bounds(clip, index === clips.length - 1);
               setReview({ scramble, range: { start: Math.max(from, start - .2), end: Math.min(to, stop + .15) } });
             }} />}
+          {clip.replay && !clip.replay.manual && !clip.replay.captured && !clip.captions && <small role="alert">
+            {t('原解法无法直接仿真。标记拍表后，可展开复盘核对打乱和解法。', 'Replay unavailable. Mark the stop and open the reconstruction to check the scramble and solution.')}
+          </small>}
           {clip.replay?.manual && <small>
             {t('人工复盘按阶段用时和步数估算转动时间。', 'Manual replay estimates turn times from stage durations and move counts.')}
             {!clip.replay.scramble && t('起始状态由解法反推。', ' The starting state is inferred from the solution.')}

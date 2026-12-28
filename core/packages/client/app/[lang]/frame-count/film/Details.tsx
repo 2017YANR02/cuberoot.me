@@ -70,7 +70,7 @@ export function Details({ project: p, change }: { project: Project; change: (pat
     const format = roundFormats[row.format_id];
     const count = formats[format];
     const clips = p.clips.length === 1 && count > 1
-      ? Array.from({ length: count }, (_, i) => i ? { ...p.clips[0], estimated: false, stop: undefined, from: undefined, to: undefined } : p.clips[0])
+      ? Array.from({ length: count }, (_, i) => i ? { ...p.clips[0], captions: undefined, replay: undefined, estimated: false, stop: undefined, from: undefined, to: undefined } : p.clips[0])
       : p.clips;
     change({ competition: title(row), round: resultRoundLabel(row), format,
       rank: !row.live && row.pos > 0 ? String(row.pos) : '',

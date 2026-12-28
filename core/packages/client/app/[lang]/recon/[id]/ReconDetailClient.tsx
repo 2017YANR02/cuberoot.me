@@ -23,7 +23,8 @@ import { useParams } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useTranslation } from 'react-i18next';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { Box, PenLine, Calendar, UserPlus, StickyNote, Video, TriangleAlert, Pencil, Trash2, Pin, PinOff, Plus, Key, Maximize2, Minimize2, Lock, Link2, LogIn, ExternalLink, Share2 } from '@app-foundation/icons/lucide';
+import { filmPuzzle } from '@/lib/video-tools/round/manual-timing';
+import { Clapperboard, Box, PenLine, Calendar, UserPlus, StickyNote, Video, TriangleAlert, Pencil, Trash2, Pin, PinOff, Plus, Key, Maximize2, Minimize2, Lock, Link2, LogIn, ExternalLink, Share2 } from '@app-foundation/icons/lucide';
 import type { ReconSolve, ReconComment, ReconAlternative } from '@cuberoot/shared';
 import { cleanFtoReconAlgForPlayer, getReconScramble } from '@cuberoot/shared/recon-completion';
 import { ReconCompletionBadge } from '@/components/recon/ReconCompletionBadge';
@@ -336,6 +337,7 @@ function ReconDetailBody({ children, scramble, solutionText, solve, setAlternati
   const [expandedCancellation, setExpandedCancellation] = useState<{ text: string; line: number } | null>(null);
   const [sourceViewId, setSourceViewId] = useState<number | null>(null);
   const sourceView = sourceViewId === solve.id;
+  const filmLabel = tr({ zh: '制作视频', en: 'Make video' });
   const sourceText = [scramble, solutionText].filter(Boolean).join('\n');
   const imageRef = useRef<HTMLDivElement>(null);
 
@@ -430,7 +432,13 @@ function ReconDetailBody({ children, scramble, solutionText, solve, setAlternati
           }}
           onChange={view => setSourceViewId(view === 'source' ? solve.id : null)}
           formattedText={fullCopyText} sourceText={sourceText} copyKey={String(solve.id)}
-          imageRef={imageRef} imageName={`recon-${solve.id}`} />}
+          imageRef={imageRef} imageName={`recon-${solve.id}`}>
+          {solve.id > 0 && solutionText.trim() && filmPuzzle(toWcaEventId(solve.event)) &&
+            <Link href={`/frame-count?mode=film&recon=${solve.id}`} prefetch={false}
+              className="detail-source-copy" title={filmLabel} aria-label={filmLabel}>
+              <Clapperboard size={15} aria-hidden />
+            </Link>}
+        </ReconNotationToolbar>}
     </div>
     <div className="detail-layout">
       {solve.recordType !== 'timing' && <div className="detail-player-pane" data-player-fullscreen-surface>
