@@ -238,6 +238,18 @@ describe('mobile timer controller source invalidation', () => {
     expect(controller.machine.lastMs).toBeNull();
   });
 
+  it('restores the stopped readout only while idle and never supersedes a later run', async () => {
+    await render(true, 0);
+    await act(async () => { expect(controller.restoreLastTime(2345)).toBe(true); });
+    expect(controller.machine).toMatchObject({ phase: 'stopped', lastMs: 2345 });
+    expect(controller.getElapsedMs()).toBe(2345);
+    await act(async () => { controller.reset(); });
+    expect(controller.getElapsedMs()).toBe(0);
+    await act(async () => { controller.startNow(); });
+    expect(controller.restoreLastTime(2345)).toBe(false);
+    expect(controller.machine.phase).toBe('running');
+  });
+
   it('starts a synchronized room attempt with server-countdown lateness preserved', async () => {
     await render(true, 0);
     await act(async () => {

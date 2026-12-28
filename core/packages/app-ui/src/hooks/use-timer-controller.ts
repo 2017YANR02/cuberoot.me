@@ -41,6 +41,7 @@ export interface TimerController {
   pressDown(atMs?: number): boolean;
   pressUp(atMs?: number): boolean;
   reset(): boolean;
+  restoreLastTime(timeMs: number): boolean;
   startNow(elapsedMs?: number): boolean;
   startExternal(elapsedMs?: number): boolean;
   startFromCube(atMs?: number, clock?: MoveClockSample): boolean;
@@ -223,6 +224,15 @@ export function useTimerController({
     return true;
   }, [apply, clearHoldTimeout]);
 
+  // Undo restores the readout only. Replaying a stop transition would save a second solve.
+  const restoreLastTime = useCallback((timeMs: number): boolean => {
+    if (machineRef.current.phase !== 'idle') return false;
+    const restored: TimerMachineState = { ...initialTimerMachineState(), phase: 'stopped', lastMs: timeMs };
+    machineRef.current = restored;
+    setMachine(restored);
+    return true;
+  }, []);
+
   const abortRun = useCallback((): boolean => (
     apply({ type: 'abort-run', nowMs: performance.now() }).accepted === true
   ), [apply]);
@@ -237,6 +247,7 @@ export function useTimerController({
     pressDown,
     pressUp,
     reset,
+    restoreLastTime,
     startNow,
     startExternal: (elapsedMs = 0) => canStartRef.current && apply({type: 'start-now', nowMs: performance.now(), elapsedMs}).effects.includes('run-started'),
     startFromCube,

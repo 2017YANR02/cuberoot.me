@@ -600,7 +600,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       timerSound.dispose();
     };
   }, [timerSound, metronome]);
-  const [lastResult, setLastResult] = useState<SolveResult | null>(null);
   const [lastPenalty, setLastPenalty] = useState<Penalty | null>(null);
   const [recapSolveId, setRecapSolveId] = useState<string | null>(null);
   const recapAttemptRevisionRef = useRef(0);
@@ -3875,7 +3874,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const [externalConnectAttempt, setExternalConnectAttempt] = useState<{kind: 'smart-timer' | 'stackmat'; promise: Promise<void>} | null>(null);
   const completeSolve = useCallback((result: SolveResult) => {
     clearLiveSolve();
-    setLastResult(result);
     setLastPenalty(result.autoPenalty);
     const splitResult = attemptSplitRecorder.finish(result.timeMs);
     const displayedEntry = currentScrambleEntry;
@@ -5045,7 +5043,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const committed = storeSnapshotGateRef.current.commitIfLatest(revision, data, (latest) => {
         invalidateCurrentScramble();
         timer.reset();
-        setLastResult(null);
         setLastPenalty(null);
         applyStoreSnapshot(latest);
       });
@@ -5325,18 +5322,39 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }
   }, [announce, applyStoreSnapshot, copy.actionFailed, recoverLatestStoreSnapshot]);
 
-  const quickDeleteSolve = useCallback((solve: Solve) => {
+  // Follow committed history, including bulk deletes and session clears. Never
+  // reset a new attempt if an older deletion completes while it is running.
+  const sessionIdForReadout = store?.database.activeSessionId;
+  const previousTail = useRef<{ session?: string; event: string; id?: string }>({ event: activeEvent });
+  useLayoutEffect(() => {
+    const prev = previousTail.current;
+    const id = solves.at(-1)?.id;
+    previousTail.current = { session: sessionIdForReadout, event: activeEvent, id };
+    if (timerPhaseRef.current !== 'stopped') return;
+    if (prev.session === sessionIdForReadout && prev.event === activeEvent &&
+        (!prev.id || prev.id === id || solves.some(item => item.id === prev.id))) return;
+    timer.reset();
+    setLastPenalty(null);
+  }, [activeEvent, sessionIdForReadout, solves, timer.reset]);
+
+  const quickDeleteSolve = useCallback((solve: Solve, lastOnly = false) => {
     const sessionId = store?.database.activeSessionId;
     if (!sessionId) return;
+    const wasLast = solvesRef.current.at(-1)?.id === solve.id;
+    const attempt = recapAttemptRevisionRef.current;
     void deleteSolveNow(solve).then((committed) => {
       if (!committed) return;
       setUndoToast({
-        message: copy.deletedSolve,
+        message: lastOnly ? copy.deletedLastSolve : copy.deletedSolve,
         undo: () => {
           setUndoToast(null);
           const revision = storeSnapshotGateRef.current.beginMutation();
           void repository.restoreSolve(sessionId, solve).then((data) => {
-            storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot);
+            if (!storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot)) return;
+            if (wasLast && attempt === recapAttemptRevisionRef.current
+              && data.database.activeSessionId === sessionId && data.settings.event === solve.event
+              && activeTimerSolves(data, solve.event).at(-1)?.id === solve.id
+              && timer.restoreLastTime(solve.timeMs)) setLastPenalty(solve.penalty);
           }).catch(() => {
             void recoverLatestStoreSnapshot(revision).catch(() => undefined);
             announce(copy.actionFailed);
@@ -5344,7 +5362,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         },
       });
     });
-  }, [announce, applyStoreSnapshot, copy.actionFailed, copy.deletedSolve, deleteSolveNow, recoverLatestStoreSnapshot, store?.database.activeSessionId]);
+  }, [announce, applyStoreSnapshot, copy.actionFailed, copy.deletedLastSolve, copy.deletedSolve, deleteSolveNow, recoverLatestStoreSnapshot,
+    store?.database.activeSessionId, timer.restoreLastTime]);
 
   const changeLastPenalty = useCallback((penalty: Penalty) => {
     const last = solvesRef.current[solvesRef.current.length - 1];
@@ -5361,34 +5380,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [openHistorySolveDetail]);
 
   const deleteLastSolve = useCallback(() => {
-    const last = solvesRef.current[solvesRef.current.length - 1];
-    const sessionId = store?.database.activeSessionId;
-    if (!last || !sessionId) return;
-    void deleteSolveNow(last).then((committed) => {
-      if (!committed) return;
-      setLastResult(null);
-      setLastPenalty(null);
-      setUndoToast({
-        message: copy.deletedLastSolve,
-        undo: () => {
-          setUndoToast(null);
-          const revision = storeSnapshotGateRef.current.beginMutation();
-          void repository.restoreSolve(sessionId, last).then((data) => {
-            if (!storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot)) return;
-            setLastResult({
-              autoPenalty: last.penalty === 'DNS' ? 'ok' : last.penalty,
-              inspectionMs: last.inspectionMs ?? 0,
-              timeMs: last.timeMs,
-            });
-            setLastPenalty(last.penalty);
-          }).catch(() => {
-            void recoverLatestStoreSnapshot(revision).catch(() => undefined);
-            announce(copy.actionFailed);
-          });
-        },
-      });
-    });
-  }, [announce, applyStoreSnapshot, copy.actionFailed, copy.deletedLastSolve, deleteSolveNow, recoverLatestStoreSnapshot, store?.database.activeSessionId]);
+    const last = solvesRef.current.at(-1);
+    if (last) quickDeleteSolve(last, true);
+  }, [quickDeleteSolve]);
 
   const exportData = useCallback(() => {
     void repository.exportJson()
@@ -5582,8 +5576,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const sessionId = store.database.activeSessionId;
       try {
         await commitSessionMutation(() => repository.clearSessionEvent(sessionId, activeEvent));
-        setLastResult(null);
-        setLastPenalty(null);
       } catch {
         announce(copy.actionFailed);
       } finally {

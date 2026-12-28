@@ -262,6 +262,44 @@ describe('installed App GAN lifecycle integration', () => {
     expect(renders.mock.calls.some(([state]) => state === null)).toBe(false);
   });
 
+  it('clears deleted and cleared times and restores the penalty with Undo', async () => {
+    await act(async () => setRadio({ ...radio, phase: 'idle', deviceName: '', facelets: '' }));
+    await settle();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await pressKey('Space');
+    await act(async () => { await vi.advanceTimersByTimeAsync(650); });
+    await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true })); });
+    vi.useRealTimers();
+    now += 1234;
+    await pressKey('Space');
+    await settle();
+    await pressKey('Digit2');
+    await settle();
+    const digits = () => container.querySelector('.timer-display-value')?.textContent;
+    const penalized = digits();
+    expect(penalized).toContain('3.23');
+    await pressKey('KeyZ');
+    await settle();
+    expect(saved()).toHaveLength(0);
+    expect(digits()).toMatch(/^0\.0+$/);
+    const clickText = (text: string) => act(async () => {
+      const button = [...document.querySelectorAll('button')].find(b => b.textContent === text);
+      expect(button, text).toBeDefined();
+      button!.click();
+    });
+    await clickText('Undo');
+    await settle();
+    expect(saved()).toHaveLength(1);
+    expect(digits()).toBe(penalized);
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.settings-category-button[data-category="data"]')!.click());
+    await clickText('Clear current data');
+    await clickText('Clear');
+    await settle();
+    expect(saved()).toHaveLength(0);
+    expect(digits()).toMatch(/^0\.0+$/);
+  });
+
   it('resets a keyboard-only run on Escape without creating a solve', async () => {
     await act(async () => setRadio({ ...radio, phase: 'idle', deviceName: '', facelets: '' }));
     await settle();
