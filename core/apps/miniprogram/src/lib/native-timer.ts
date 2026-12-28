@@ -583,7 +583,7 @@ export class NativeTimer {
   }
   display() {
     const now = this.now();
-    return formatTimerTimingDisplay({ ...this.settings,
+    return formatTimerTimingDisplay({ ...this.settings, timingEnabled: this.timingEnabled,
       displayMs: this.displayMilliseconds(now),
       inspectionDisplayMs: this.state.inspectionStartedAtMs === null ? 0 : Math.max(0, now - this.state.inspectionStartedAtMs),
       inspectionLimitSec: this.settings.inspectionSec, phase: this.state.phase, lastPenalty: this.lastPenalty });

@@ -247,6 +247,8 @@ describe('native timer source sheet lifecycle', () => {
         page.openSheet(event({ sheet: 'project' }));
         page.selectProject(event({ id: eventId }));
         vi.advanceTimersByTime(20);
+        expect(timer.settings.timingEnabled).toBe(true);
+        expect(page.data).toMatchObject({ timingEnabled: false, display: '' });
         page.openSheet(event({ sheet: 'manual' }));
         for (const [field, value] of Object.entries(fields)) {
           page.changeManualEntry({ currentTarget: { dataset: { field } }, detail: { value } } as unknown as WechatMiniprogram.Input);
@@ -255,7 +257,12 @@ describe('native timer source sheet lifecycle', () => {
         expect(page.data.formError, eventId).toBe('');
         expect(page.data.sheet).toBe('');
         expect(timer.solves[0]).toMatchObject(expected);
+        expect(timer.display()).toBe('');
       }
+      page.openSheet(event({ sheet: 'project' }));
+      page.selectProject(event({ id: '333' }));
+      vi.advanceTimersByTime(20);
+      expect(page.data).toMatchObject({ timingEnabled: true, display: '0.000' });
     } finally { vi.useRealTimers(); }
   });
 

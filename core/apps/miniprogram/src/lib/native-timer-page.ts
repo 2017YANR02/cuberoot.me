@@ -1856,7 +1856,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     scrambleTap() {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || p.layoutEditing || this.data.generating || t.state.phase === 'running') return;
-      const action = !t.settings.timingEnabled && t.settings.scrambleClickAction === 'start' ? 'next' : t.settings.scrambleClickAction;
+      const action = !t.timingEnabled && t.settings.scrambleClickAction === 'start' ? 'next' : t.settings.scrambleClickAction;
       const effect = timerScrambleClickEffect(action, Boolean(t.scramble), !this.data.generating, false, t.settings.manualInput);
       if (effect === 'copy') miniProgramApi().setClipboardData({ data: t.scramble });
       else if (effect === 'next') generate(p);
