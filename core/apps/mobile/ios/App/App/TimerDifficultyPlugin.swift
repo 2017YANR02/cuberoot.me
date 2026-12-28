@@ -9,50 +9,77 @@ final class TimerDifficultyPlugin: CAPPlugin, CAPBridgedPlugin, UIPopoverPresent
         CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
     }
     private var page: DifficultyEditor?
+    private var dismissing = false
+    private var pendingUpdate: CAPPluginCall?
 
     @objc func update(_ call: CAPPluginCall) {
-        DispatchQueue.main.async {
-            guard let session = call.getString("session"), let parent = self.bridge?.viewController,
-                  let web = self.bridge?.webView else { call.reject("Missing difficulty host"); return }
-            let editor: DifficultyEditor
-            if let page = self.page, page.session == session {
-                editor = page
-            } else {
-                guard self.page == nil, parent.presentedViewController == nil else { call.reject("Another editor is open"); return }
-                editor = DifficultyEditor()
-                editor.session = session
-                editor.modalPresentationStyle = .popover
-                guard let popover = editor.popoverPresentationController else { call.reject("Missing popover"); return }
-                popover.sourceView = web
-                popover.delegate = self
-                popover.permittedArrowDirections = []
-                editor.emit = { [weak self] payload in self?.notifyListeners("change", data: payload) }
-                self.page = editor
-            }
-            if let popover = editor.popoverPresentationController {
-                popover.sourceRect = CGRect(x: call.getDouble("x") ?? 0, y: call.getDouble("y") ?? 0,
-                    width: call.getDouble("width") ?? 1, height: call.getDouble("height") ?? 1)
-                if popover.sourceRect.maxY < web.bounds.midY {
-                    // UIKit applies popover margins inside the presenter’s safe area.
-                    let anchor = web.convert(popover.sourceRect, to: parent.view)
-                    let safeTop = parent.view.safeAreaLayoutGuide.layoutFrame.minY
-                    popover.popoverLayoutMargins.top = max(0, anchor.maxY + 6 - safeTop)
-                } else {
-                    popover.popoverLayoutMargins.top = 0
-                }
-            }
-            editor.overrideUserInterfaceStyle = call.getBool("dark") == true ? .dark : .light
-            editor.configure(call, viewport: web.bounds.size)
-            if editor.presentingViewController == nil { parent.present(editor, animated: true) }
-            call.resolve()
+        DispatchQueue.main.async { self.applyUpdate(call) }
+    }
+
+    private func applyUpdate(_ call: CAPPluginCall) {
+        guard let session = call.getString("session"), let parent = self.bridge?.viewController,
+              let web = self.bridge?.webView else { call.reject("Missing difficulty host"); return }
+        // UIKit retains the outgoing popover until its transition ends.
+        // Coalesce resizes but keep the newest anchor and configuration.
+        if self.dismissing {
+            self.pendingUpdate?.resolve()
+            self.pendingUpdate = call
+            return
         }
+        let editor: DifficultyEditor
+        if let page = self.page, page.session == session {
+            editor = page
+        } else {
+            guard self.page == nil, parent.presentedViewController == nil else { call.reject("Another editor is open"); return }
+            editor = DifficultyEditor()
+            editor.session = session
+            editor.modalPresentationStyle = .popover
+            guard let popover = editor.popoverPresentationController else { call.reject("Missing popover"); return }
+            popover.sourceView = web
+            popover.delegate = self
+            popover.permittedArrowDirections = []
+            editor.emit = { [weak self] payload in self?.notifyListeners("change", data: payload) }
+            self.page = editor
+        }
+        if let popover = editor.popoverPresentationController {
+            popover.sourceRect = CGRect(x: call.getDouble("x") ?? 0, y: call.getDouble("y") ?? 0,
+                width: call.getDouble("width") ?? 1, height: call.getDouble("height") ?? 1)
+            if popover.sourceRect.maxY < web.bounds.midY {
+                // UIKit applies popover margins inside the presenter’s safe area.
+                let anchor = web.convert(popover.sourceRect, to: parent.view)
+                let safeTop = parent.view.safeAreaLayoutGuide.layoutFrame.minY
+                popover.popoverLayoutMargins.top = max(0, anchor.maxY + 6 - safeTop)
+            } else {
+                popover.popoverLayoutMargins.top = 0
+            }
+        }
+        editor.overrideUserInterfaceStyle = call.getBool("dark") == true ? .dark : .light
+        editor.configure(call, viewport: web.bounds.size)
+        if editor.presentingViewController == nil { parent.present(editor, animated: true) }
+        call.resolve()
     }
 
     @objc func dismiss(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
+            if let pending = self.pendingUpdate, pending.getString("session") == call.getString("session") {
+                self.pendingUpdate = nil
+                pending.resolve()
+            }
             if let editor = self.page, editor.session == call.getString("session") {
                 self.page = nil
-                editor.dismiss(animated: true)
+                self.dismissing = true
+                let close = {
+                    editor.dismiss(animated: true) {
+                        self.dismissing = false
+                        if let pending = self.pendingUpdate {
+                            self.pendingUpdate = nil
+                            self.applyUpdate(pending)
+                        }
+                    }
+                }
+                if !editor.isBeingPresented || editor.transitionCoordinator?.animate(alongsideTransition: nil, completion: { _ in close() }) != true {
+                    close()
+                }
             }
             call.resolve()
         }
@@ -70,7 +97,8 @@ final class TimerDifficultyPlugin: CAPPlugin, CAPBridgedPlugin, UIPopoverPresent
 private final class DifficultyEditor: UIViewController {
     var session = ""
     var emit: (([String: Any]) -> Void)?
-    private weak var colorOverlay: UIControl?
+    private weak var overlay: DifficultyOverlay?
+    private var rendered: NSDictionary?
     private let stack = UIStackView()
     private var steps: [Int] = []
     private var low = 0, high = 0
@@ -104,15 +132,22 @@ private final class DifficultyEditor: UIViewController {
 
     func configure(_ call: CAPPluginCall, viewport: CGSize) {
         loadViewIfNeeded()
-        colorOverlay?.removeFromSuperview()
-        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let rows = call.getArray("rows") as? [[String: Any]] ?? []
         let zh = call.getString("language") == "zh"
         let enabled = call.getBool("disabled") != true
         let rgb = call.getArray("accent", Int.self) ?? []
+        // The native thumb owns its unsaved range. A new source rectangle,
+        // scale or viewport alone must never rehydrate it from the WebView.
+        let content: NSDictionary = ["rows": rows, "zh": zh, "enabled": enabled, "accent": rgb]
+        defer { resize(to: viewport) }
+        guard rendered != content else { return }
+        rendered = content
+        overlay?.removeFromSuperview()
+        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let accent = rgb.count == 3 ? UIColor(red: CGFloat(rgb[0])/255, green: CGFloat(rgb[1])/255, blue: CGFloat(rgb[2])/255, alpha: 1) : view.tintColor!
         steps = []
         let swatchLayout = call.getObject("swatchLayout") as? [String: CGFloat] ?? [:]
-        for row in call.getArray("rows") as? [[String: Any]] ?? [] {
+        for row in rows {
             switch row["kind"] as? String {
             case "fields":
                 stack.addArrangedSubview(fieldRow(row, enabled: enabled, accent: accent, swatchLayout: swatchLayout))
@@ -120,9 +155,28 @@ private final class DifficultyEditor: UIViewController {
                 let label = UILabel()
                 label.numberOfLines = 0
                 label.font = .preferredFont(forTextStyle: .footnote)
-                label.text = [row["text"] as? String, (row["help"] as? [String: Any])?["text"] as? String]
-                    .compactMap { $0 }.joined(separator: " ")
-                stack.addArrangedSubview(label)
+                label.text = row["text"] as? String
+                guard let help = row["help"] as? [String: Any], let text = help["text"] as? String else {
+                    stack.addArrangedSubview(label)
+                    continue
+                }
+                let button = UIButton(type: .system)
+                button.setImage(UIImage(systemName: "questionmark.circle"), for: .normal)
+                button.tintColor = accent
+                button.accessibilityLabel = help["label"] as? String
+                button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+                button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+                button.addAction(UIAction { [weak self, weak button] _ in
+                    guard let self, let button else { return }
+                    let explanation = UILabel()
+                    explanation.font = .preferredFont(forTextStyle: .footnote)
+                    explanation.numberOfLines = 0
+                    explanation.text = text
+                    self.showOverlay(UIStackView(arrangedSubviews: [explanation]), anchor: button, wraps: true)
+                }, for: .touchUpInside)
+                let notice = UIStackView(arrangedSubviews: [label, button])
+                notice.alignment = .center
+                stack.addArrangedSubview(notice)
             case "range":
                 steps = row["values"] as? [Int] ?? []
                 guard let value = row["value"] as? [Int], value.count == 2, !steps.isEmpty else { continue }
@@ -146,6 +200,10 @@ private final class DifficultyEditor: UIViewController {
             default: continue
             }
         }
+    }
+
+    private func resize(to viewport: CGSize) {
+        guard viewport.width > 56, viewport.height > 0 else { return }
         let width = min(380, viewport.width - 24)
         let fit = stack.systemLayoutSizeFitting(CGSize(width: width - 32, height: 0),
             withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
@@ -234,22 +292,10 @@ private final class DifficultyEditor: UIViewController {
         let side = layout["side"] ?? 22
         let gap = layout["gap"] ?? 6
         let rowGap = layout["rowGap"] ?? 8
-        colorOverlay?.removeFromSuperview()
-        let overlay = SwatchOverlay(frame: view.bounds)
-        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(overlay)
-        colorOverlay = overlay
-        overlay.addAction(UIAction { [weak overlay] _ in overlay?.removeFromSuperview() }, for: .touchUpInside)
         let panel = UIStackView()
         panel.axis = .vertical
         panel.alignment = .leading
         panel.spacing = max(0, rowGap - 4)
-        panel.isLayoutMarginsRelativeArrangement = true
-        panel.layoutMargins = .init(top: 8, left: 10, bottom: 8, right: 10)
-        panel.layer.cornerRadius = 10
-        panel.layer.borderWidth = 0.5
-        panel.layer.borderColor = UIColor.separator.cgColor
-        overlay.addSubview(panel)
         var previousGroup: String?
         var row = UIStackView()
         for option in options {
@@ -279,41 +325,38 @@ private final class DifficultyEditor: UIViewController {
                 tile.layer.borderWidth = 1.5
                 tile.accessibilityTraits.insert(.selected)
             }
-            tile.addAction(UIAction { [weak self, weak overlay] _ in
-                overlay?.removeFromSuperview()
+            tile.addAction(UIAction { [weak self] _ in
+                self?.overlay?.removeFromSuperview()
                 self?.send("field", extra: ["field": field, "value": key])
             }, for: .touchUpInside)
             row.addArrangedSubview(tile)
         }
-        let fitted = panel.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        // A short popover cannot show every swatch row. Scroll the panel inside the overlay instead of clipping it.
-        let maxHeight = max(0, overlay.bounds.height - 4)
-        let size = CGSize(width: fitted.width, height: min(fitted.height, maxHeight))
-        let container: UIView
-        if fitted.height > maxHeight {
-            let scroll = UIScrollView()
-            scroll.layer.cornerRadius = panel.layer.cornerRadius
-            scroll.clipsToBounds = true
-            scroll.showsHorizontalScrollIndicator = false
-            scroll.contentSize = fitted
-            panel.frame = CGRect(origin: .zero, size: fitted)
-            scroll.addSubview(panel)
-            overlay.addSubview(scroll)
-            container = scroll
-        } else {
-            container = panel
-        }
-        let point = anchor.convert(anchor.bounds, to: overlay)
-        container.frame = CGRect(x: max(4, min(point.minX, overlay.bounds.width-size.width-4)),
-                                 y: max(2, min(point.maxY+4, overlay.bounds.height-size.height-2)),
-                                 width: size.width, height: size.height)
-        let frost = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
-        frost.frame = container.frame
-        frost.layer.cornerRadius = panel.layer.cornerRadius
-        frost.clipsToBounds = true
-        frost.isUserInteractionEnabled = false
-        overlay.insertSubview(frost, belowSubview: container)
-        overlay.panel = container
+        showOverlay(panel, anchor: anchor, wraps: false)
+    }
+
+    private func showOverlay(_ panel: UIStackView, anchor: UIButton, wraps: Bool) {
+        overlay?.removeFromSuperview()
+        let overlay = DifficultyOverlay(frame: view.bounds)
+        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(overlay)
+        self.overlay = overlay
+        overlay.addAction(UIAction { [weak overlay] _ in overlay?.removeFromSuperview() }, for: .touchUpInside)
+        panel.isLayoutMarginsRelativeArrangement = true
+        panel.layoutMargins = .init(top: 8, left: 10, bottom: 8, right: 10)
+        panel.layer.cornerRadius = 10
+        panel.layer.borderWidth = 0.5
+        panel.layer.borderColor = UIColor.separator.cgColor
+        overlay.anchor = anchor
+        overlay.wraps = wraps
+        overlay.panel = panel
+        let container = overlay.container
+        container.layer.cornerRadius = panel.layer.cornerRadius
+        container.addSubview(panel)
+        overlay.frost.layer.cornerRadius = panel.layer.cornerRadius
+        overlay.frost.clipsToBounds = true
+        overlay.frost.isUserInteractionEnabled = false
+        overlay.addSubview(overlay.frost)
+        overlay.addSubview(container)
         overlay.underlay = stack.superview
         overlay.setNeedsLayout()
         container.accessibilityViewIsModal = true
@@ -342,14 +385,37 @@ func timerColorSwatch(_ colors: [String], side: CGFloat = 17) -> UIImage {
 
 // The system popover composites its glass and controls separately. Clip the covered
 // controls so slider ticks and footer labels cannot bleed through the palette.
-private final class SwatchOverlay: UIControl {
+private final class DifficultyOverlay: UIControl {
     weak var underlay: UIView?
     weak var panel: UIView?
+    weak var anchor: UIButton?
+    var wraps = false
+    let container = UIScrollView()
+    let frost = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+
+    override func accessibilityPerformEscape() -> Bool {
+        removeFromSuperview()
+        return true
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard let panel, let underlay else { return }
+        guard let panel, let underlay, let anchor else { return }
+        let available = max(0, bounds.width - 8)
+        let fitted = wraps
+            ? panel.systemLayoutSizeFitting(CGSize(width: min(300, available), height: 0),
+                withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+            : panel.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+        let size = CGSize(width: min(fitted.width, available), height: min(fitted.height, max(0, bounds.height - 4)))
+        let point = anchor.convert(anchor.bounds, to: self)
+        container.frame = CGRect(x: max(4, min(point.minX, bounds.width-size.width-4)),
+                                 y: max(2, min(point.maxY+4, bounds.height-size.height-2)),
+                                 width: size.width, height: size.height)
+        panel.frame = CGRect(origin: .zero, size: fitted)
+        container.contentSize = fitted
+        frost.frame = container.frame
         let area = UIBezierPath(rect: underlay.bounds)
-        area.append(UIBezierPath(roundedRect: panel.convert(panel.bounds, to: underlay), cornerRadius: panel.layer.cornerRadius))
+        area.append(UIBezierPath(roundedRect: container.convert(container.bounds, to: underlay), cornerRadius: container.layer.cornerRadius))
         let mask = CAShapeLayer()
         mask.path = area.cgPath
         mask.fillRule = .evenOdd
