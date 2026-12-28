@@ -47,6 +47,7 @@ export default function SharedCalendarClient() {
   const [token, setToken] = useState('');
   const [data, setData] = useState<PublicCalendar | null>(null);
   const [error, setError] = useState('');
+  const [request, setRequest] = useState<{ from: number; to: number } | null>(null);
   const [view, setView] = useState<ViewKey>('timeGridWeek');
   const [timeZoneChoice, setTimeZoneChoice] = useState<'mine' | 'source'>('mine');
   // allow-hydration-volatile-state: every range-dependent calendar subtree is gated by mounted.
@@ -59,13 +60,31 @@ export default function SharedCalendarClient() {
     setToken(tokenFromPath());
   }, []);
 
+  const onRangeChange = useCallback((next: GridRange) => {
+    setRange(next);
+    // Include the grid's timezone margin. Even a full year plus both buffers fits the API's 750 days.
+    setRequest(current => current && next.start - 2 * DAY >= current.from && next.end + 2 * DAY <= current.to
+      ? current
+      : { from: next.start - 90 * DAY, to: next.end + 90 * DAY });
+  }, []);
+
   useEffect(() => {
-    if (!token) return;
-    const now = Date.now();
-    fetchPublicCalendar(token, now - 200 * DAY, now + 400 * DAY)
-      .then(setData)
-      .catch((e: unknown) => setError(userErrorMessage(e, { zh: '分享日历加载失败，请重试。', en: 'Could not load the shared calendar.' })));
-  }, [token]);
+    if (!token || !request) return;
+    const controller = new AbortController();
+    setError('');
+    fetchPublicCalendar(token, request.from, request.to, controller.signal)
+      .then(result => {
+        if (!controller.signal.aborted) setData(result);
+      })
+      .catch((e: unknown) => {
+        if (controller.signal.aborted) return;
+        setData(null);
+        setError(e instanceof Error && e.message === 'not found'
+          ? tr({ zh: '这个分享链接无效或已关闭。', en: 'This share link is invalid or has been turned off.' })
+          : userErrorMessage(e, { zh: '共享日历加载失败，请重试。', en: 'Could not load the shared calendar.' }));
+      });
+    return () => controller.abort();
+  }, [token, request]);
 
   const viewerTz = useMemo(() => {
     if (!mounted) return 'UTC';
@@ -155,10 +174,17 @@ export default function SharedCalendarClient() {
           <span className="is-tentative">{tr(EVENT_STATUS_LABELS.tentative)}</span>
         </div>
       )}
+      {error && (
+        <div className="cal-share-status-legend" role="alert">
+          {error}
+          <button type="button" className="cal-link-btn" onClick={() => setRequest(current => current && { ...current })}>
+            {tr({ zh: '重试', en: 'Retry' })}
+          </button>
+        </div>
+      )}
       <div className="cal-body">
         <main className="cal-main">
-          {error && <div className="cal-empty">{tr({ zh: '这个分享链接无效或已关闭。', en: 'This share link is invalid or has been turned off.' })}</div>}
-          {!error && mounted && (
+          {mounted && (
             <CalendarGrid
               ref={gridRef}
               view={view}
@@ -175,7 +201,7 @@ export default function SharedCalendarClient() {
               keyboardShortcuts={{ enabled: () => readCalendarPrefs().keyboardShortcuts, onViewChange: setView }}
               editable={false}
               onEventClick={() => { /* 只读:点击不展开详情 */ }}
-              onRangeChange={setRange}
+              onRangeChange={onRangeChange}
             />
           )}
         </main>
