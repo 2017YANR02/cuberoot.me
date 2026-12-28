@@ -10,6 +10,23 @@ beforeEach(() => {
 });
 
 describe('wca_fun_stats routes', () => {
+  it.each(['uncrowned-kings', 'podium-missers', 'record-missers', 'top100-appearances'])(
+    '%s queries 4BLD and 5BLD averages but rejects MBLD',
+    async endpoint => {
+      const request = (event: string) => wcaFunStatsRoutes.request(`/wca/fun/${endpoint}?type=average&event=${event}`);
+      expect((await request('333mbf')).status).toBe(400);
+      expect(mocks.query).not.toHaveBeenCalled();
+      for (const event of ['444bf', '555bf']) {
+        mocks.query.mockResolvedValueOnce([{ rank: 1, wca_id: 'A', value: 10000, appearances: 1, best_value: 10000 }])
+          .mockResolvedValueOnce([{ n: 1 }]);
+        const response = await request(event);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ event, type: 'average', rows: [{ wcaId: 'A' }] });
+        expect(mocks.query).toHaveBeenLastCalledWith(expect.any(String), expect.arrayContaining([event, true]));
+      }
+    },
+  );
+
   it('returns competition host country compIso2 separately from person iso2 on most-solves-person-comp', async () => {
     mocks.query
       .mockResolvedValueOnce([

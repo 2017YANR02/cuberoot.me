@@ -74,7 +74,10 @@ describe('fun-stats event coercion and 333mbf podium formatting', () => {
     const avgStat = { eventMode: 'select' as const, fixed: { type: 'average' } };
     const avail = availableEventsForFunStat(avgStat);
     expect(avail.has('333mbf')).toBe(false);
-    expect(avail.has('444bf')).toBe(false);
+    for (const event of ['444bf', '555bf']) {
+      expect(avail.has(event)).toBe(true);
+      expect(coerceFunStatEvent(avgStat, event, avail)).toBe(event);
+    }
     expect(avail.has('333')).toBe(true);
 
     expect(coerceFunStatEvent(avgStat, '333mbf', avail)).toBe('333');

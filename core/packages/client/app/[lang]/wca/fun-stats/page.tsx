@@ -69,7 +69,6 @@ function FunStatsInner() {
   const { region, year, sort } = filters;
   const page = Math.max(1, filters.page);
   const [annualOptions, setAnnualOptions] = useState<AnnualOptions | null>(null);
-  // F 平均变体排除无平均的项目(444bf/555bf/333mbf)
   const availableEvents = useMemo(
     () => availableEventsForFunStat(stat, annualOptions?.events),
     [stat, annualOptions],

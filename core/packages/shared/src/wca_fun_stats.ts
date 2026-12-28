@@ -6,7 +6,7 @@ export const FUN_EVENTS = [
   '444bf', '555bf', '333mbf',
 ];
 export const BEST_TYPE_EVENTS = new Set(['333fm', '333bf', '444bf', '555bf', '333mbf']);
-export const NO_AVERAGE = new Set(['444bf', '555bf', '333mbf']);
+export const NO_AVERAGE: ReadonlySet<string> = new Set(['333mbf']);
 
 
 export type FamKey = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';

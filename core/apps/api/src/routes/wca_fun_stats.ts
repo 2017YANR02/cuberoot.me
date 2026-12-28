@@ -6,6 +6,7 @@
  *
  * 家族:A 各地综合排行;B 奖牌&名次;C 遗憾榜;D 纪录;E 参赛&复原;F Top100 占席.
  */
+import { NO_AVERAGE } from '@cuberoot/shared/site-assistant';
 import { Hono, type Context } from 'hono';
 import { query } from '../db/connection.js';
 import { wcaPersonTeamFilter } from '../utils/wca_relation_filters.js';
@@ -78,7 +79,6 @@ function scopeInput(c: { req: { query(k: string): string | undefined } }) {
 }
 
 const ACTIVE_SET = new Set<string>(ACTIVE_EVENTS as readonly string[]);
-const NO_AVERAGE_EVENTS = new Set(['444bf', '555bf', '333mbf']);  // best-of-3,无排名平均
 
 // ════════════════════════════════════════════════════════════════
 // A 各地综合排行 — GET /v1/wca/fun/country-sor
@@ -357,7 +357,7 @@ async function misserHandler(c: any, flagCol: 'ever_first' | 'ever_podium' | 'ev
   if (!ACTIVE_SET.has(event)) return c.json({ error: 'Invalid event' }, 400);
   const type = (c.req.query('type') ?? defaultRankType(event)).toLowerCase();
   if (type !== 'single' && type !== 'average') return c.json({ error: 'Invalid type' }, 400);
-  if (type === 'average' && NO_AVERAGE_EVENTS.has(event)) return c.json({ error: 'No average for this event' }, 400);
+  if (type === 'average' && NO_AVERAGE.has(event)) return c.json({ error: 'No average for this event' }, 400);
   const scope = await resolveScope(scopeInput(c));
   if ('err' in scope) return c.json({ error: scope.err }, 400);
   const isAvg = type === 'average';
@@ -753,7 +753,6 @@ wcaFunStatsRoutes.get('/wca/fun/most-solves-person-year', async (c) => {
 // ════════════════════════════════════════════════════════════════
 // F Top100 占席 — GET /v1/wca/fun/top100-appearances  (on-the-fly)
 // ════════════════════════════════════════════════════════════════
-const NO_AVERAGE = new Set(['444bf', '555bf', '333mbf']);
 wcaFunStatsRoutes.get('/wca/fun/top100-appearances', async (c) => {
   const event = (c.req.query('event') ?? '333').toLowerCase();
   if (!VALID_EVENTS.has(event)) return c.json({ error: 'Invalid event' }, 400);
