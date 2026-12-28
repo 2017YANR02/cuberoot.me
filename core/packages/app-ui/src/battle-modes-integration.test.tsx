@@ -896,6 +896,27 @@ describe('installed app multiplayer modes', () => {
     expect(edited.ts).toBe(first.ts);
   });
 
+  it('starts an inspecting smart cube together with a touch player on a synchronized release', async () => {
+    vi.useFakeTimers();
+    localStorage.setItem('battle_syncStart', 'true');
+    localStorage.setItem('battle_inspectionTime', '15');
+    let cube: BattleSmartCubeHandlers | null = null;
+    const target = smartCubeTargetFacelets("R U R'")!;
+    await act(async () => root.render(<LocalBattleMode {...baseProps} playerCount={2}
+      smartCube={{ connect: async () => 'GAN16ui', disconnect: async () => {}, deviceName: 'GAN16ui',
+        facelets: target, lastMove: '', phase: 'connected' }}
+      onSmartCubeHandlersChange={value => { cube = value; }} />));
+    const surface = host.querySelector<HTMLElement>('[data-player-id="1"] .timing-surface')!;
+    await act(async () => cube!.onMove('R', performance.now(), target));
+    await act(async () => { dispatchPointer(surface, 'pointerdown', 2); dispatchPointer(surface, 'pointerup', 2); });
+    expect(host.querySelectorAll('.timer-display.inspecting')).toHaveLength(2);
+    await act(async () => dispatchPointer(surface, 'pointerdown', 3));
+    await act(async () => vi.advanceTimersByTimeAsync(301));
+    expect(host.querySelectorAll('.timer-display.ready')).toHaveLength(2);
+    await act(async () => dispatchPointer(surface, 'pointerup', 3));
+    expect(host.querySelectorAll('.timer-display.running')).toHaveLength(2);
+  });
+
   it('keeps local multiplayer smart-cube timers and recordings scoped to their players', async () => {
     let primary: BattleSmartCubeHandlers | null = null;
     let others: readonly BattleSmartCubeHandlers[] = [];
