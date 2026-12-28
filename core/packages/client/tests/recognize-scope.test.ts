@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionStoreFor } from '@/lib/session-store';
-import { PLL_SET } from '@/lib/recognize-sets';
+import { PLL_SET, RECOGNIZE_SETS } from '@/lib/recognize-sets';
 import { caseToKey } from '@/lib/pll-helpers';
 
 const store = sessionStoreFor('pll');
@@ -100,5 +100,39 @@ describe('PLL recognition scope', () => {
     expect(state().selectedKeys).toBeNull();
     expect(state().queue).toHaveLength(73);
     expect(sessionStoreFor('oll').getState()).toBe(oll);
+  });
+});
+
+describe('personalized recognition for sampled and fixed-orientation sets', () => {
+  it.each(['zbll', '1lll', 'coll', 'ell', 'sq1-shape'] as const)('replays the actual %s round without drawing a new sample', id => {
+    const set = RECOGNIZE_SETS[id];
+    const session = sessionStoreFor(id);
+    const keys = Array.from({ length: 60 }, (_, n) => `sample/${n}/`);
+    const draw = vi.spyOn(set, 'allKeys').mockReturnValueOnce(keys).mockReturnValue(['other/']);
+    try {
+      session.setState(session.getInitialState());
+      const actions = session.getState();
+      actions.restartEvaluation();
+      actions.resumePlay();
+      const missed = new Set<string>();
+      for (let i = 0; i < keys.length; i++) {
+        const question = actions.currentCase()!;
+        if (i < 9) {
+          missed.add(caseToKey(question));
+          actions.giveUpOnCase();
+        }
+        actions.submitAnswer(set.answerFor?.(question.name) ?? question.name);
+      }
+      expect(session.getState().gameState).toBe('evaluationDone');
+      actions.startPersonalized();
+      const queue = session.getState().queue;
+      expect(draw).toHaveBeenCalledTimes(1);
+      expect(new Set(queue.map(caseToKey))).toEqual(new Set(keys));
+      expect(queue.every(c => c.dTurn === '' && c.rotation === '' && c.crossColor === 'w' && Number.isInteger(c.colorShift))).toBe(true);
+      for (const key of missed) expect(queue.filter(c => caseToKey(c) === key)).toHaveLength(4);
+    } finally {
+      draw.mockRestore();
+      session.setState(session.getInitialState());
+    }
   });
 });

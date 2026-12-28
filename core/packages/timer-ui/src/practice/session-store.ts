@@ -14,7 +14,6 @@ import {
   evalResultsToNewQueue,
   DEFAULT_ALLOWED_CROSS_COLORS,
   randomCrossColor,
-  caseToKey,
   type RecognitionResult,
 } from './pll-helpers';
 import { RECOGNIZE_SETS, type RecognizeSet, type RecognizeSetId } from './recognize-sets';
@@ -218,13 +217,13 @@ function createSessionStore(recog: RecognizeSet) {
 
       startPersonalized: () => {
         const s = get();
-        const keys = availableKeys(recog, s.selectedKeys);
-        const selected = new Set(keys);
+        // allKeys() draws a fresh random sample on large sets. Only restartEvaluation
+        // should resample; this round already reflects the chosen scope.
+        if (!s.results.length) return;
         set({
           queue: evalResultsToNewQueue(
-            resultsToEvalResults(s.results.filter((result) => selected.has(caseToKey(result.pllCase)))),
+            resultsToEvalResults(s.results),
             s.allowedCrossColors,
-            keys,
             recog.turnOptions,
           ),
           results: [],
