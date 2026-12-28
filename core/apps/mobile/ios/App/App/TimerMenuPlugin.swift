@@ -207,8 +207,9 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
                 element($0, selection: selection, choose: choose)
             })
         }
+        let checked = item["checked"] as? Bool ?? (selection == id)
         let action = UIAction(title: title, image: image, attributes: disabled ? .disabled : [],
-                        state: selection == id ? .on : .off) { _ in choose(id) }
+                        state: checked ? .on : .off) { _ in choose(id) }
         if let name = item["accessibilityLabel"] as? String { action.accessibilityLabel = name }
         return action
     }

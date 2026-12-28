@@ -21,6 +21,31 @@ describe('TimerDeviceCenter', () => {
     host.remove();
   });
 
+  it('sends every simultaneous connection to UIKit and updates only the disconnected row', async () => {
+    const nativeMenu = vi.fn(async () => undefined);
+    const onSelect = vi.fn();
+    const present = async (cube: boolean) => {
+      await act(async () => root.render(createElement(TimerDeviceCenter, {
+        ariaLabel: 'Devices', menuLabel: 'Devices', triggerLabel: 'Devices', nativeMenu,
+        items: [
+          { id: 'smart-cube', label: 'Smart cube', active: cube, onSelect },
+          { id: 'smart-timer', label: 'Smart timer', active: true, onSelect },
+          { id: 'stackmat', label: 'Stackmat', onSelect },
+        ],
+      })));
+      const trigger = host.querySelector('button')!;
+      await act(async () => trigger.click());
+      expect(nativeMenu).toHaveBeenLastCalledWith(trigger, { groups: [{ label: '', items: [
+        expect.objectContaining({ id: 'smart-cube', checked: cube }),
+        expect.objectContaining({ id: 'smart-timer', checked: true }),
+        expect.objectContaining({ id: 'stackmat', checked: false }),
+      ] }] });
+    };
+    await present(true);
+    await present(false);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it('only renders registered items and invokes the selected host action', async () => {
     const onSmartCube = vi.fn();
     const onStackmat = vi.fn();

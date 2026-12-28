@@ -124,9 +124,9 @@ export function TimerDeviceCenter({
         aria-label={ariaLabel} className="shell-device-center-trigger timer-native-menu-trigger" onClick={async event => {
           const id = await nativeMenu(event.currentTarget, { groups: [{ label: '', items: rows.map(({ item, asset }) => ({
             id: item.id, label: [item.label, item.detail].filter(Boolean).join(' '), disabled: item.disabled,
-            iconClass: asset,
+            iconClass: asset, checked: Boolean(item.active),
           })) }] });
-          items.find(item => item.id === id)?.onSelect();
+          items.find(item => item.id === id && !item.disabled)?.onSelect();
         }}><Bluetooth aria-hidden="true" size={16} /></button> : <Menu ref={menuRef} data-corner-shape="native"
         aria-label={ariaLabel} icon={<Bluetooth aria-hidden="true" size={16} />}
         items={rows.map(({ item, icon }) => ({

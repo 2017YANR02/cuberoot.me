@@ -22,6 +22,12 @@ describe('iOS native modal appearance override and manual entry sync', () => {
     expect(plugin).toContain('field.id == "scramble" ? (model.scramblePlaceholder ?? field.placeholder) : field.placeholder');
   });
 
+  it('uses each device checkmark while keeping the single-choice fallback', () => {
+    const menu = readSwift('TimerMenuPlugin.swift');
+    expect(menu).toContain('let checked = item["checked"] as? Bool ?? (selection == id)');
+    expect(menu).toContain('state: checked ? .on : .off');
+  });
+
   it('applies explicit appearance override on SmartCubePickerPlugin and TimerMenuPlugin custom NxN alert', () => {
     const picker = readSwift('SmartCubePickerPlugin.swift');
     expect(picker).toContain('controller.overrideUserInterfaceStyle = style');
