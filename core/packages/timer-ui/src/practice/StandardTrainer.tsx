@@ -26,7 +26,7 @@ import { Tooltip } from '@cuberoot/timer-ui/tooltip';
 import { ALG_CATALOG, getAlgSetMeta, type AlgCase } from '@cuberoot/shared/alg';
 import { loadTrainingAlg as loadAlg } from './practice-loader';
 import {
-  useTrainerStore, TimerState, trainerPool, trainerScramblesReady, mixSessionId,
+  useTrainerStore, TimerState, canGradeTrainerSolve, trainerPool, trainerScramblesReady, mixSessionId,
   completedRecapCount, readSessionSelection, subscribeTrainerHistory, type TrainerMode, type TrainerSolve,
 } from './trainer-store';
 import { timerHidesRunningUi } from '@cuberoot/shared/timer';
@@ -502,6 +502,7 @@ export function StandardTrainer<C extends PracticeCube>({
   const setSrsFillExtra = useTrainerStore(s => s.setSrsFillExtra);
   const srsAutoMark = useTrainerStore(s => s.srsAutoMark);
   const setSrsAutoMark = useTrainerStore(s => s.setSrsAutoMark);
+  const canGradeSolves = useTrainerStore(canGradeTrainerSolve);
   const srsFromSolves = useTrainerStore(s => s.srsFromSolves);
   const setSrsFromSolves = useTrainerStore(s => s.setSrsFromSolves);
   const room = useTrainerStore(s => s.room);
@@ -2182,7 +2183,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   />
                 )}
                 {/* 计时练的这几把也算复习。 */}
-                {timing && (!virtual || mode === 'recap') && (
+                {timing && canGradeSolves && (
                   <div className="trainer-draw-control">
                     <BoolToggle
                       value={srsFromSolves}

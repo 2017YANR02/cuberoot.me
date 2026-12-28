@@ -26,7 +26,7 @@ const globals = globalThis as unknown as { window: unknown; localStorage: Return
 globals.window = { location: { pathname: '/' }, addEventListener() {} };
 globals.localStorage = makeStorage();
 
-const { useTrainerStore, TimerState, presetSessionSelection, readSessionSelection } = await import('@/lib/trainer-store');
+const { useTrainerStore, TimerState, canGradeTrainerSolve, presetSessionSelection, readSessionSelection } = await import('@/lib/trainer-store');
 const { caseKey } = await import('@/lib/trainer-case-key');
 const api = await import('@cuberoot/timer-ui/practice/trainer-room-api');
 const { cstimerStyleScramble } = await import('@cuberoot/timer-ui/practice/trainer-scramble');
@@ -381,8 +381,23 @@ describe('solve-driven memory schedule', () => {
     attempt(keys[3]);
     expect(Object.keys(useAlgSrs.getState().recs)).toEqual(keys.slice(1, 4));
     state().setMode('train');
+    expect(canGradeTrainerSolve(state())).toBe(true);
     attempt(keys[4]);
     state().setMode('recap');
-    expect(Object.keys(useAlgSrs.getState().recs)).toEqual(keys.slice(1, 4));
+    expect(Object.keys(useAlgSrs.getState().recs)).toEqual(keys.slice(1, 5));
+  });
+
+  it.each(['train', 'recap'] as const)('uses the same LSLL %s policy for settings and grading', async mode => {
+    const { useAlgSrs } = await import('@/lib/alg-srs-store');
+    useAlgSrs.getState().loadSrs('3x3', 'lsll');
+    boot('lsll:zbls');
+    state().setSrsFromSolves(true);
+    state().setMode(mode);
+    state().setScope([keys[0]]);
+    expect(canGradeTrainerSolve(state())).toBe(mode === 'recap');
+    state().startTimer(1000);
+    state().stopTimer(2000);
+    expect(state().solves).toHaveLength(1);
+    expect(useAlgSrs.getState().recs[keys[0]]?.n ?? 0).toBe(mode === 'recap' ? 1 : 0);
   });
 });

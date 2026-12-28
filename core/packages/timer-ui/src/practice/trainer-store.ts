@@ -3,6 +3,7 @@
 
 import { practiceStorage } from './services';
 import { create } from 'zustand';
+import { VIRTUAL_ALG_SET_METADATA } from '@cuberoot/shared/timer/training-set-metadata';
 import { gradeFromSolve } from '@cuberoot/shared/practice/alg-srs';
 import { useAlgSrs, autoMarkFromSrs } from './alg-srs-store';
 import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
@@ -622,10 +623,17 @@ function doublePllSelection(st: Pick<TrainerState, 'cases' | 'selected' | 'scope
   };
 }
 
+/** Random draws from virtual sets can create unbounded schedules. */
+export function canGradeTrainerSolve(st: Pick<TrainerState, 'mode' | 'doubleZbll' | 'puzzle' | 'set'>) {
+  if (st.doubleZbll || st.mode === 'memo') return false;
+  const slug = st.set?.split(':', 1)[0];
+  return st.mode === 'recap' || !VIRTUAL_ALG_SET_METADATA.some(v => v.puzzle === st.puzzle && v.slug === slug);
+}
+
 // Grade only the committed attempt. Replacing the history (including switching
 // double ZBLL), editing penalties and changing preferences are never attempts.
 function gradeAttempt(st: TrainerState, solve: TrainerSolve, history: TrainerSolve[]) {
-  if (!st.srsFromSolves || st.mode === 'train' || solve.bottomKey || solve.chain?.missed) return;
+  if (!st.srsFromSolves || !canGradeTrainerSolve(st) || solve.bottomKey || solve.chain?.missed) return;
   const srs = useAlgSrs.getState();
   const sameSet = srs.sets ? mixSessionId(srs.sets) === st.set : srs.set === st.set?.split(':', 1)[0];
   if (srs.puzzle !== st.puzzle || !sameSet) return;
