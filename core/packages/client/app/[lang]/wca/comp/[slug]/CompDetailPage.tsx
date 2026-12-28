@@ -67,7 +67,7 @@ import { formatDateRangeIso, formatCompDateTime, formatCubingDeadline, weekdayRa
 import { localizeCity } from '@/lib/city-localize';
 import { getSimilarComps, type SeriesComp } from '@/lib/comp-series';
 import { getSameCityComps } from '@/lib/comp-city';
-import { compLinkProps, compHref, compResultHref, parseCompResultPath, resolveCompResultPath, resolveCompRecord } from '@/lib/comp-link';
+import { localizedCompetitionHref, compLinkProps, compHref, compResultHref, parseCompResultPath, resolveCompResultPath, resolveCompRecord } from '@/lib/comp-link';
 import { calcCompetitionHref } from '@/lib/calc-link';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import BoolToggle from '@/components/BoolToggle';
@@ -123,7 +123,6 @@ import { judgeRecordTag, refutesTag, type KeatonedInfo, type RecordsSnapshot } f
 import { expandContinentRecord } from '@/lib/recon-utils';
 import '../comp.css';
 import { tr } from '@/i18n/tr';
-import i18n from '@/i18n/i18n-client';
 import { recordCompetition, competitionRecordNews, withNewcomerRecords, type NewcomerRecord } from './record-news';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
@@ -691,7 +690,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   useEffect(() => {
     if (rawSlug && rawSlug !== slug) {
       const qs = typeof window !== 'undefined' ? window.location.search : '';
-      router.replace(`/wca/comp/${slug}${qs}`);
+      router.replace(localizedCompetitionHref(`/wca/comp/${slug}${qs}`));
     }
   }, [rawSlug, slug, router]);
 
@@ -756,13 +755,12 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   // System Back/forward can close the pushed result entry without going through setModal.
   // Never let a stale flag make a later direct result entry close with history.back().
   useEffect(() => { if (!resultPath) openedResult.current = false; }, [resultPath]);
-  const localHref = (href: string) => `${isZh ? '/zh' : ''}${href}`;
   const setModal = (next: ModalState | null) => {
     if (next?.kind === 'round') {
       setLocalModal(null);
       const person = data?.users[String(next.number)];
       if (!person) return;
-      const href = localHref(compResultHref(slug, next, person));
+      const href = localizedCompetitionHref(compResultHref(slug, next, person));
       // Shallow history updates keep the sentinel route mounted without triggering
       // a Next.js RSC transition / loading.tsx flash.
       if (resultPath) {
@@ -785,7 +783,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
           window.history.back();
         } else {
           const roundNum = String(roundTypeIdToNum(data, resultPath.eventId, resultPath.roundId));
-          const href = localHref(compHref(slug, { view: 'result', event: resultPath.eventId, round: roundNum }));
+          const href = localizedCompetitionHref(compHref(slug, { view: 'result', event: resultPath.eventId, round: roundNum }));
           // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Exit result modal path without RSC navigation flash.
           window.history.replaceState(window.history.state, '', href);
           void setExplicitView('result', { history: 'replace' });
@@ -800,7 +798,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     if (!recordParam || !data || data.slug !== slug || !fullLoaded) return;
     const target = resolveCompRecord(data, eventParam, recordParam);
     if (target) {
-      const href = `${isZh ? '/zh' : ''}${compResultHref(slug, target, data.users[String(target.number)])}`;
+      const href = localizedCompetitionHref(compResultHref(slug, target, data.users[String(target.number)]));
       // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Canonicalize record deep link without RSC navigation flash.
       window.history.replaceState(window.history.state, '', href);
       onResultPathChange(parseCompResultPath(href));
@@ -2099,7 +2097,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                     if (number > 0) setModal({ kind: 'round', number, eventId: first.eventId, roundId });
                     else {
                       const award = awardByNumber.get(number);
-                      if (award?.wcaId) window.location.assign(currentEntryHref((isZh ? '/zh' : '') + '/wca/persons/' + award.wcaId + '?tab=group-awards'));
+                      if (award?.wcaId) window.location.assign(currentEntryHref(localizedCompetitionHref('/wca/persons/' + award.wcaId + '?tab=group-awards')));
                     }
                   }} />;
               }} />
@@ -3444,7 +3442,7 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
   const router = useRouter();
   // 预排名整行点击:有 WCA ID 直接去选手主页;无 ID 的新人退回弹窗.
   const onRowClick = (u: User) => {
-    if (u.wcaid) router.push(`/${(i18n.language.startsWith('zh') ? 'zh' : 'en')}/wca/persons/${u.wcaid}`);
+    if (u.wcaid) router.push(localizedCompetitionHref(`/wca/persons/${u.wcaid}`));
     else onClickCuber(u.number);
   };
   const { userEvents, entrants } = useMemo(() => buildPsychRoster(data), [data]);
