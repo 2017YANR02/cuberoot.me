@@ -111,10 +111,11 @@ interface ChangeRow {
 }
 
 wcaResultWatchRoutes.get('/wca/result-watch/changes', async (c) => {
-  const wcaIdRaw = (c.req.query('wcaId') ?? '').trim();
-  const wcaId = WCA_ID_RE.test(wcaIdRaw) ? wcaIdRaw : null;
-  const compIdRaw = (c.req.query('compId') ?? '').trim();
-  const compId = COMP_ID_RE.test(compIdRaw) ? compIdRaw : null;
+  // An omitted filter requests the feed. An invalid filter must never broaden a query.
+  const wcaId = c.req.query('wcaId')?.trim().toUpperCase();
+  if (wcaId !== undefined && !WCA_ID_RE.test(wcaId)) return c.json({ error: 'invalid wcaId' }, 400);
+  const compId = c.req.query('compId')?.trim();
+  if (compId !== undefined && !COMP_ID_RE.test(compId)) return c.json({ error: 'invalid compId' }, 400);
   // status=pending = 审核队列(全选手待审,要新鲜);默认 = 公开视图(approved + pending,排除 rejected)。
   const pendingOnly = c.req.query('status') === 'pending';
   c.header('Cache-Control', pendingOnly
