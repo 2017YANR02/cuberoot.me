@@ -116,6 +116,7 @@ jobs:
       stats: ${{ steps.filter.outputs.stats }}
       solvers: ${{ steps.filter.outputs.solvers }}
       scramble_stats: ${{ steps.filter.outputs.scramble_stats }}
+      video_recon: ${{ steps.filter.outputs.video_recon }}
       miniprogram: ${{ steps.filter.outputs.miniprogram }}
       upstream: ${{ steps.filter.outputs.upstream }}
       desktop_native: ${{ steps.filter.outputs.desktop_native }}
@@ -436,6 +437,11 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: cuberoot_test
         run: pnpm --filter @cuberoot/stats-build test
+
+      - name: Test pose fitting and move search golden fixtures (video_recon)
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.video_recon == 'true' }}
+        working-directory: core/packages/client/lib/video-recon/pose-fitter
+        run: cargo test --locked --features cpu-pipeline --lib --test cpu_parity
 
       - name: Verify puzzle solvers package (solvers)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.solvers == 'true' }}

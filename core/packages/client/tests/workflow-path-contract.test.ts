@@ -844,7 +844,7 @@ describe('deployment workflow path contracts', () => {
   });
 
   it('skips unrelated domains and native compilers for Web-only changes', () => {
-    for (const domain of ['server', 'stats', 'solvers', 'scramble_stats', 'miniprogram', 'desktop_native', 'mobile_native']) {
+    for (const domain of ['server', 'stats', 'solvers', 'scramble_stats', 'video_recon', 'miniprogram', 'desktop_native', 'mobile_native']) {
       const paths = affectedPaths[domain];
       expect(workflowTriggers(paths, [packagePath('client', 'app', '[lang]', 'page.tsx')]), domain).toBe(false);
       expect(workflowTriggers(paths, [repoPath('.github', 'workflows', 'test.yml')]), domain).toBe(false);
@@ -871,6 +871,7 @@ describe('deployment workflow path contracts', () => {
       'Teaching PostgreSQL 13 business regressions': 'server',
       'Verify stats-build producer contracts': 'stats',
       'Verify puzzle solvers package': 'solvers',
+      'Test pose fitting and move search golden fixtures': 'video_recon',
       'Verify Clock analyzer runtime': 'scramble_stats',
       'Verify SQ2 sampled builder runtime': 'scramble_stats',
       'Verify Mini Program': 'miniprogram',
