@@ -40,15 +40,17 @@ export default function ResultWatchClient() {
   const isZh = i18n.language.startsWith('zh');
   const t = useT();
 
-  const [wcaId, setWcaId] = useQueryState(
+  const [selectedId, setWcaId] = useQueryState(
     'wcaId',
     parseAsString.withOptions({ history: 'replace', scroll: false }),
   );
+  const wcaId = selectedId?.trim().toUpperCase() || null;
   const [view, setView] = useQueryState(
     'view',
     parseAsStringEnum(['all', 'pending']).withDefault('all').withOptions({ history: 'replace', scroll: false }),
   );
   const admin = useIsAdmin();
+  const pendingOnly = view === 'pending';
 
   const [status, setStatus] = useState<ResultWatchStatus | null>(null);
   const [changes, setChanges] = useState<ResultChange[] | null>(null);
@@ -60,7 +62,7 @@ export default function ResultWatchClient() {
   useEffect(() => {
     const ac = new AbortController();
     setStatusFailed(false);
-    fetchResultWatchStatus(ac.signal)
+    fetchResultWatchStatus(ac.signal, reloadKey > 0)
       .then((s) => { if (!ac.signal.aborted) setStatus(s); })
       .catch(() => { if (!ac.signal.aborted) setStatusFailed(true); });
     return () => ac.abort();
@@ -70,9 +72,9 @@ export default function ResultWatchClient() {
     const ac = new AbortController();
     setChanges(null);
     setChangesFailed(false);
-    const p = view === 'pending'
+    const p = pendingOnly
       ? fetchPendingChanges(300, ac.signal)
-      : fetchResultChanges(wcaId || null, 300, ac.signal);
+      : fetchResultChanges(wcaId, 300, ac.signal, reloadKey > 0);
     p.then((c) => { if (!ac.signal.aborted) setChanges(c); })
       .catch(() => {
         if (ac.signal.aborted) return;
@@ -80,7 +82,7 @@ export default function ResultWatchClient() {
         setChanges([]); // 停 loading;错误信息单独展示(避免「加载中…」与错误并存)
       });
     return () => ac.abort();
-  }, [wcaId, view, reloadKey]);
+  }, [wcaId, pendingOnly, reloadKey]);
 
   // 选手筛选下拉:有变更的排前,其余按名字。无计数(站规)。
   const personOptions = useMemo(() => {
@@ -94,9 +96,9 @@ export default function ResultWatchClient() {
 
   const visibleChanges = useMemo(() => {
     if (!changes) return null;
-    if (view === 'pending' && wcaId) return changes.filter((c) => c.wcaId === wcaId);
+    if (pendingOnly && wcaId) return changes.filter((c) => c.wcaId === wcaId);
     return changes;
-  }, [changes, view, wcaId]);
+  }, [changes, pendingOnly, wcaId]);
 
   const lastChecked = status?.lastCheckedAt ? relTime(status.lastCheckedAt, t) : null;
   const watchedCount = status?.persons.length ?? 0;
@@ -134,18 +136,17 @@ export default function ResultWatchClient() {
           <strong>{status?.totalChanges ?? 0}</strong>
           {t(' 条变更', ' changes')}
         </span>
-        {(status?.pendingChanges ?? 0) > 0 && (
+        {(pendingOnly || (status?.pendingChanges ?? 0) > 0) && (
           <>
             <span className="rw-stat-sep" />
             <button
               type="button"
-              className={`rw-stat rw-stat-pending ${view === 'pending' ? 'is-active' : ''}`}
-              onClick={() => setView(view === 'pending' ? 'all' : 'pending')}
-              aria-label={t('待管理员审核的提议', 'Proposals awaiting admin review')}
-              aria-pressed={view === 'pending'}
+              className={`rw-stat rw-stat-pending ${pendingOnly ? 'is-active' : ''}`}
+              onClick={() => setView(pendingOnly ? 'all' : 'pending')}
+              aria-label={pendingOnly ? t('全部变更', 'All changes') : t('待管理员审核的提议', 'Proposals awaiting admin review')}
             >
               <Hourglass size={13} strokeWidth={1.75} />
-              <strong>{status?.pendingChanges}</strong>{t(' 待审核', ' pending')}
+              {pendingOnly ? t('全部变更', 'All changes') : <><strong>{status?.pendingChanges}</strong>{t(' 待审核', ' pending')}</>}
             </button>
           </>
         )}

@@ -122,8 +122,9 @@ export function splitChainByStatus(
   return { approved, pending };
 }
 
-export async function fetchResultWatchStatus(signal?: AbortSignal): Promise<ResultWatchStatus> {
-  const res = await sessionFetch(apiUrl('/v1/wca/result-watch/status?v=2'), { signal });
+export async function fetchResultWatchStatus(signal?: AbortSignal, refresh = false): Promise<ResultWatchStatus> {
+  const url = '/v1/wca/result-watch/status?v=2' + (refresh ? '&_t=' + Date.now() : '');
+  const res = await sessionFetch(apiUrl(url), { signal, cache: refresh ? 'no-store' : 'default' });
   if (!res.ok) throw new Error(`result-watch/status ${res.status}`);
   return (await res.json()) as ResultWatchStatus;
 }
