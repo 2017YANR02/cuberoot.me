@@ -881,11 +881,11 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
           </Section>
 
           <Section id="training" titleZh="训练学方法 — 量化的练习路径" titleEn="Training Methodology — Quantitative Practice">
-            <p>{<T zh={<><strong>累计 solves 与 PB 阈值关系</strong> (社区共识):</>} en={<><strong>Cumulative solves vs PB threshold</strong> (community consensus):</>} />}</p>
+            <p>{<T zh={<><strong>累计复原次数 与 PB 阈值关系</strong> (社区共识):</>} en={<><strong>Cumulative solves vs PB threshold</strong> (community consensus):</>} />}</p>
             <div className="pred-method-table-wrap">
               <table className="pred-fit-table pred-method-table">
                 <thead><tr><th>{tr({ zh: '阈值', en: 'PB'
-                })}</th><th>{tr({ zh: '累计 solves', en: 'Cumulative'
+                })}</th><th>{tr({ zh: '累计复原次数', en: 'Cumulative'
                 })}</th><th>{tr({ zh: '一致训练时间', en: 'Calendar time'
                 })}</th><th>{tr({ zh: '日均', en: 'Daily' })}</th></tr></thead>
                 <tbody>

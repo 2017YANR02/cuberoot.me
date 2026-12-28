@@ -3,6 +3,7 @@
 // Pure cell / markdown rendering + row helpers for the WCA stat renderer.
 // Extracted verbatim from WcaStatView.tsx — no component state, no hooks.
 import { historyImprovement } from '@/lib/wca-stat-values';
+import { tr } from '@/i18n/tr';
 import MoreToggle from '@/components/MoreToggle';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { formatDateRangeIso } from '@cuberoot/shared/iso-date';
@@ -186,29 +187,15 @@ export function renderCell(value: unknown, columnKey?: string, isZh?: boolean, p
       </Link>
     </React.Fragment>)}</span>;
   }
-  if (value && typeof value === 'object' && (value as Record<string, unknown>)._type === 'solves') {
-    const cell = value as { _type: 'solves'; csv: string };
-    const items = cell.csv.split(',');
-    if (items.length <= LAZY_THRESHOLD) {
-      return renderSolves(items);
-    }
+  const solves = Array.isArray(value) ? value.map(String)
+    : value && typeof value === 'object' && '_type' in value && value._type === 'solves' && 'csv' in value && typeof value.csv === 'string'
+      ? value.csv.split(',') : null;
+  if (solves) {
+    if (solves.length <= LAZY_THRESHOLD) return renderSolves(solves);
     return (
       <details className="solve-details">
-        <MoreToggle as="summary">{items.length} solves</MoreToggle>
-        {renderSolves(items)}
-      </details>
-    );
-  }
-
-  if (Array.isArray(value)) {
-    const items = value.map(String);
-    if (items.length <= LAZY_THRESHOLD) {
-      return renderSolves(items);
-    }
-    return (
-      <details className="solve-details">
-        <MoreToggle as="summary">{items.length} solves</MoreToggle>
-        {renderSolves(items)}
+        <MoreToggle as="summary">{tr({ zh: `${solves.length} 次复原`, en: `${solves.length} solves` }, isZh ? 'zh' : 'en')}</MoreToggle>
+        {renderSolves(solves)}
       </details>
     );
   }
