@@ -23,7 +23,7 @@
 import PageHeading from '@/components/PageHeading';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
-import { currentEntryHref } from '@/lib/entry-navigation';
+import { isIsolatedSolverHref } from '@/lib/entry-navigation';
 import { EVENT_ID, NATIVE_SOLVER_IDS, PUZZLE_BY_EVENT, type SolvePuzzle } from '@/lib/solver-routes';
 import { useParams } from 'next/navigation';
 import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
@@ -78,16 +78,6 @@ const SUB_ROUTE: Record<SolveSub, string> = {
   fmc: '/scramble/analyzer?tool=fmc&event=333',
 };
 
-// COEP 边界 = 全站唯一发 COOP/COEP 的文档 = /scramble/solver?event=333(或裸 /scramble/solver
-// = 默认 333)。其余 event 是普通文档。跨这条边界(进/出 333)必须硬导航换文档头。
-const is333Href = (href: string) => {
-  if (href !== SOLVE_BASE && !href.startsWith(`${SOLVE_BASE}?`)) return false;
-  const q = href.split('?')[1];
-  if (!q) return true; // 裸 /scramble/solver = 默认 333
-  const ev = new URLSearchParams(q).get('event');
-  return ev === null || ev === '333';
-};
-
 export default function SolveTabs({ puzzle, mode, sub, scramble }: SolveTabsProps) {
   const router = useEntryRouter();
   const params = useParams();
@@ -104,11 +94,7 @@ export default function SolveTabs({ puzzle, mode, sub, scramble }: SolveTabsProp
     if (next === sub) return;
     const href = withSolveTabScramble(SUB_ROUTE[next], scramble);
     const target = prefix + href;
-    if (currentIsSolver !== is333Href(href)) {
-      window.location.assign(currentEntryHref(target));
-    } else {
-      router.push(target);
-    }
+    router.push(target);
   };
 
   return (
@@ -137,7 +123,7 @@ export default function SolveTabs({ puzzle, mode, sub, scramble }: SolveTabsProp
             linkFor={(id) => {
               const p = PUZZLE_BY_EVENT[id];
               const href = p ? solveHrefFor(p) : withEvent(STATS_BASE, id);
-              return { href, hard: currentIsSolver !== is333Href(href) };
+              return { href, hard: currentIsSolver !== isIsolatedSolverHref(href) };
             }}
           />
         </div>

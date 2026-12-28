@@ -9,7 +9,7 @@ import { useContext, useRef, useSyncExternalStore, type ComponentProps } from 'r
 import { PlatformNavigationContext } from '@/lib/platform-navigation-context';
 import { platformNavigationHref, platformPathname } from '@/lib/platform-navigation';
 import { useTrainingHref } from '@/lib/training-host';
-import { currentEntryHref, entryNavigationHref, navigateVideoToolDocument, type EntryNavigationMode } from '@/lib/entry-navigation';
+import { currentEntryHref, entryNavigationHref, navigateIsolatedToolDocument, type EntryNavigationMode } from '@/lib/entry-navigation';
 import { LinkPendingIndicator } from '@/components/StartupStatus';
 import { isInstalledCommunityHref, installedWebsiteSurface, isInstalledWebsiteSurface, useInstalledCommunityDisabled } from '@/lib/installed-content';
 
@@ -85,7 +85,7 @@ export default function AppLink({ href, navigation = 'push', prefetch = false, l
       if (cancelled) return;
       if (restoreInstalledToolsHome(clickedHref.current)) { event.preventDefault(); return; }
       const target = currentEntryHref(clickedHref.current, props.replace && navigation === 'push' ? 'replace' : navigation);
-      if (navigateVideoToolDocument(target, props.replace)) event.preventDefault();
+      if (navigateIsolatedToolDocument(target, props.replace)) event.preventDefault();
     }}>
     {props.children}
     {/* allow-nested-link: LinkPendingIndicator only subscribes to pending state and returns null, never an anchor. */}

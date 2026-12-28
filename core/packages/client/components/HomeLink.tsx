@@ -12,7 +12,7 @@ import { useRouter } from 'next/navigation';
 import { mayUseMiniProgramBridge, openMiniProgramHome } from '@/lib/miniprogram-bridge';
 import { restoreInstalledToolsHome } from '@/lib/installed-tools-home';
 import { installedWebsiteSurface } from '@/lib/installed-content';
-import { navigateVideoToolDocument } from '@/lib/entry-navigation';
+import { navigateIsolatedToolDocument } from '@/lib/entry-navigation';
 import { useTranslation } from 'react-i18next';
 import { useSyncExternalStore, type ReactNode, type AnchorHTMLAttributes, type ComponentProps } from 'react';
 
@@ -33,7 +33,7 @@ export default function HomeLink({ children, prefetch = false, onClick, miniProg
   const home = i18n.language.startsWith('zh') ? '/zh' : (explicitEnglish || installed === 'tools') ? '/en' : '/';
   return <Link href={home} data-entry-navigation="none" data-mini-program-target={miniProgramTarget} {...rest} prefetch={installed === 'tools' || prefetch} replace={installed === 'tools'}
     onNavigate={event => {
-      if (restoreInstalledToolsHome(home) || navigateVideoToolDocument(home)) event.preventDefault();
+      if (restoreInstalledToolsHome(home) || navigateIsolatedToolDocument(home)) event.preventDefault();
     }} onClick={(event) => {
     onClick?.(event);
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey
@@ -41,7 +41,7 @@ export default function HomeLink({ children, prefetch = false, onClick, miniProg
       || !mayUseMiniProgramBridge()) return;
     event.preventDefault();
     void openMiniProgramHome(miniProgramTarget).then((handled) => {
-      if (!handled && !navigateVideoToolDocument(home)) router.push(home);
+      if (!handled && !navigateIsolatedToolDocument(home)) router.push(home);
     }).catch(() => { /* Keep the native-container page available for retry. */ });
   }}>{children}</Link>;
 }

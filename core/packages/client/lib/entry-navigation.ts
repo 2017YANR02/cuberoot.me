@@ -252,14 +252,26 @@ export function subscribeEntryNavigation(onChange: () => void): () => void {
   return () => window.removeEventListener(CHANGE_EVENT, onChange);
 }
 
-/** COOP/COEP are document headers. Query-only mode changes keep the current document. */
-export function navigateVideoToolDocument(href: string, replace = false): boolean {
+// Match the query predicates in next.config.ts. Other events on this same
+// pathname need ordinary documents so their cross-origin assets stay usable.
+export function isIsolatedSolverHref(href: string | URL): boolean {
+  const url = typeof href === 'string' ? new URL(href, BASE) : href;
+  return bare(url.pathname).replace(/\/$/, '') === '/scramble/solver'
+    && (url.searchParams.get('event') ?? '333') === '333';
+}
+
+function isolatedDocument(url: URL): string | null {
+  if (!VIDEO_TOOL_DOCUMENT.test(url.pathname) && !isIsolatedSolverHref(url)) return null;
+  return url.pathname.replace(/\/$/, '');
+}
+
+/** COOP/COEP are document headers. Mode changes inside a document stay soft. */
+export function navigateIsolatedToolDocument(href: string, replace = false): boolean {
   const current = window.location;
   let target: URL;
   try { target = new URL(href, current.href); } catch { return false; }
   if (target.origin !== current.origin
-    || current.pathname.replace(/\/$/, '') === target.pathname.replace(/\/$/, '')
-    || !(VIDEO_TOOL_DOCUMENT.test(current.pathname) || VIDEO_TOOL_DOCUMENT.test(target.pathname))) return false;
+    || isolatedDocument(new URL(current.href)) === isolatedDocument(target)) return false;
   if (replace) current.replace(target.href);
   else current.assign(target.href);
   return true;
