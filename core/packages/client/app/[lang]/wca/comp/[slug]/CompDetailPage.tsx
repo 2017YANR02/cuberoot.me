@@ -63,7 +63,7 @@ import { cachedCompInfo, cachedCubingZh, watchCompInfo, fetchCubingZh, type Comp
 import { eventOfActivity, fetchCompSchedule, prefetchCompSchedule } from '@/lib/comp-schedule';
 import { loadNoScrambleIds } from '@/lib/comp-no-scrambles';
 import { fetchWcaScrambles } from '@/lib/wca-results-api';
-import { formatDateRangeIso, formatCompDateTime, formatCubingDeadline, toIsoDate, weekdayRangeLabel } from '@/lib/wca-date';
+import { formatDateRangeIso, formatCompDateTime, formatCubingDeadline, weekdayRangeLabel } from '@/lib/wca-date';
 import { localizeCity } from '@/lib/city-localize';
 import { getSimilarComps, type SeriesComp } from '@/lib/comp-series';
 import { getSameCityComps } from '@/lib/comp-city';
@@ -871,7 +871,9 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     () => !!data && Object.values(data.resultsByRound).some(arr => arr.length > 0),
     [data],
   );
-  const timing = useCompetitionWindow(data, compInfo);
+  const [venue, setVenue] = useState<{ slug: string; zone?: string }>();
+  const venueZone = venue?.slug === slug ? venue.zone : undefined;
+  const timing = useCompetitionWindow(data, compInfo, venueZone || (compIso2.toLowerCase() === 'cn' ? 'Asia/Shanghai' : undefined));
   // Skip result-only requests until the first round. The window wakes at the scheduled
   // start and an early score always wins over the scheduled time.
   const awaitingStart = timing.upcoming && !hasResults;
@@ -982,26 +984,30 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   }, [explicitView, data, hasResults, compInfoSettled, inProgress, timing.upcoming, viewParam, setExplicitView]);
   const schedView: 'calendar' | 'table' | 'poster' = layoutParam === 'table' || layoutParam === 'poster' ? layoutParam : 'calendar';
   const [zoneMenuSlug, setZoneMenuSlug] = useState('');
-  const [venue, setVenue] = useState<{ slug: string; zone?: string }>();
   useEffect(() => {
-    if (!slug || zoneMenuSlug !== slug) return;
+    if (!slug || zoneMenuSlug !== slug || venueZone) return;
     const request = new AbortController();
     void fetchCompSchedule(slug, request.signal).then(schedule => {
       if (!request.signal.aborted) setVenue({ slug, zone: schedule?.venues[0]?.timezone });
     });
     return () => request.abort();
-  }, [slug, zoneMenuSlug]);
+  }, [slug, zoneMenuSlug, venueZone]);
   const [loadedSchedule, setLoadedSchedule] = useState<{ slug: string; eventIds: string[] }>();
   useEffect(() => {
     if (!slug) return;
     if (!isSchedule) {
       // Warm only the small schedule proxy. The full WCIF fallback is for explicit views.
-      if (!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) void prefetchCompSchedule(slug);
-      return;
+      if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+      let active = true;
+      void prefetchCompSchedule(slug).then(schedule => {
+        if (active && schedule?.venues[0]?.timezone) setVenue({ slug, zone: schedule.venues[0].timezone });
+      });
+      return () => { active = false; };
     }
     const request = new AbortController();
     void fetchCompSchedule(slug, request.signal).then(schedule => {
       if (request.signal.aborted) return;
+      if (schedule?.venues[0]?.timezone) setVenue({ slug, zone: schedule.venues[0].timezone });
       setLoadedSchedule({ slug, eventIds: [...new Set(schedule?.activities.map(eventOfActivity).filter(Boolean))] });
     });
     void import('./ScheduleView').catch(() => {});
@@ -1858,7 +1864,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                 ? `https://live.worldcubeassociation.org/competitions/${data.wcaLiveId}${currentRound?.rd.liveId ? `/rounds/${currentRound.rd.liveId}` : ''}`
                 : 'https://live.worldcubeassociation.org/';
               // 未开始的比赛 WCA Live 上没有页面(404),已知 start_date 且晚于今天才隐藏。
-              const notStartedYet = !!compInfo?.start_date && compInfo.start_date.slice(0, 10) > toIsoDate(new Date());
+              const notStartedYet = timing.beforeVenueDay && !hasResults;
               const cubingUrl = `https://cubing.com/competition/${cubingSlug}${notStartedYet ? '' : '/live'}`;
               return (
                 <>
@@ -1908,7 +1914,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                       endDate: compInfo?.end_date ?? '',
                       location: resolveCompLocation(compInfo, cubingZh, isZh).text,
                     }} />}
-                    <DisplayTimeZoneSelect compact venueZone={venue?.slug === slug ? venue?.zone : undefined}
+                    <DisplayTimeZoneSelect compact venueZone={venueZone}
                       onOpen={() => setZoneMenuSlug(slug)} />
                     {myRegistrationNumber !== null && (
                       <RegistrationNumber key={`registration-${slug}`} number={myRegistrationNumber} cubingSlug={cubingSlug} />

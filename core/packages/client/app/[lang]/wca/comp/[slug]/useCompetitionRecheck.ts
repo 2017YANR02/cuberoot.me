@@ -1,15 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { isValidZone, parseDateTime, wallToUtc } from '@cuberoot/shared/tz';
 import { apiUrl } from '@/lib/api-base';
 import type { CompInfo } from '@/lib/comp-wcif';
 import { competitionRetryMs, competitionWindow, isCompetitionThrottle, readChangedCompetition, type CompetitionTiming, type CompetitionSnapshot } from '@/lib/competition-refresh';
 
 export function useCompetitionWindow(
   timing: CompetitionTiming | null, info?: Pick<CompInfo, 'start_date' | 'end_date'> | null,
+  venueZone?: string,
 ) {
   // A legacy response has no dates. Keep using the independently cached competition metadata.
   const firstRoundAt = timing?.firstRoundAt;
   const startDate = timing?.startDate || info?.start_date;
   const endDate = timing?.endDate || info?.end_date;
+  // Live links are useful from venue midnight, even before the first scheduled round.
+  // With no WCIF zone use the same worldwide start bound as the result window.
+  const liveDay = useMemo(() => {
+    const midnight = parseDateTime(startDate?.slice(0, 10) ?? '', '00:00');
+    if (!midnight) return firstRoundAt;
+    if (venueZone && isValidZone(venueZone)) return wallToUtc(venueZone, midnight).getTime();
+    return competitionWindow({ startDate }, 0).wakeAt;
+  }, [startDate, firstRoundAt, venueZone]);
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -18,13 +28,17 @@ export function useCompetitionWindow(
       const value = Date.now();
       setNow(value);
       const { wakeAt } = competitionWindow({ firstRoundAt, startDate, endDate }, value);
-      if (wakeAt) timer = setTimeout(sync, Math.min(86400_000, wakeAt - value));
+      const next = liveDay && liveDay > value && (!wakeAt || liveDay < wakeAt) ? liveDay : wakeAt;
+      if (next) timer = setTimeout(sync, Math.min(86400_000, next - value));
     };
     sync();
     document.addEventListener('visibilitychange', sync);
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', sync); };
-  }, [firstRoundAt, startDate, endDate]);
-  return competitionWindow({ firstRoundAt, startDate, endDate }, now ?? 0);
+  }, [firstRoundAt, startDate, endDate, liveDay]);
+  return {
+    ...competitionWindow({ firstRoundAt, startDate, endDate }, now ?? 0),
+    beforeVenueDay: liveDay !== undefined && (now ?? 0) < liveDay,
+  };
 }
 
 /** Recheck a stale snapshot or an opening roster without retrying a denied visitor request. */
