@@ -81,6 +81,7 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
   const [genProgress, setGenProgress] = useState<{ done: number; total: number } | null>(null);
   const { copiedKey, copy, reset: resetCopy } = useCopy();
   const [pdfBuilding, setPdfBuilding] = useState(false);
+  const [pdfFailed, setPdfFailed] = useState(false);
   const [pdfProgress, setPdfProgress] = useState<{ done: number; total: number } | null>(null);
   /** 每个 event 的批次计时 — wall = 该 event 第一个 scramble 开始到最后一个完成的实际墙钟。 */
   const [timing, setTiming] = useState<Record<string, { wallMs: number; avgMs: number; firstMs: number; count: number }>>({});
@@ -220,6 +221,7 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
     setLoading(true);
     setFailedEvents((prev) => prev.filter((ev) => toKeep.has(ev)));
     resetCopy();
+    setPdfFailed(false);
     // Drop invalidated rows before awaiting the engine. A second settings
     // change must not mistake the old batch for a completed new one.
     setGenerated((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => toKeep.has(id))));
@@ -346,6 +348,7 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
 
   const downloadPdf = async () => {
     if (totalScrambles === 0) return;
+    setPdfFailed(false);
     setPdfBuilding(true);
     setPdfProgress({ done: 0, total: 1 });
     try {
@@ -378,14 +381,14 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${titleStem}-${today}.pdf`.replace(/[^\w一-龥-]+/g, '_');
+      link.download = `${titleStem.replace(/[^\w一-龥-]+/g, '_')}-${today}.pdf`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (err) {
       console.error('[gen/practice] pdf failed', err);
-      alert(`PDF generation failed: ${err instanceof Error ? err.message : String(err)}`);
+      setPdfFailed(true);
     } finally {
       setPdfBuilding(false);
       setPdfProgress(null);
@@ -518,6 +521,9 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
         </div>
       </div>
 
+      {pdfFailed && totalScrambles > 0 && (
+        <p role="alert">{t('PDF 生成失败，请重新下载。', 'Could not generate the PDF. Try downloading it again.')}</p>
+      )}
       {subMode === 'batch' && failedEvents.some((ev) => events.has(ev)) && (
         <p role="alert">{t('生成失败，可重新生成：', 'Generation failed; regenerate to retry: ')}
           {failedEvents.filter((ev) => events.has(ev)).map((ev) => eventDisplayName(ev, isZh)).join(', ')}

@@ -345,6 +345,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
   const [error, setError] = useState<string | null>(null);
 
   const [pdfBuilding, setPdfBuilding] = useState(false);
+  const [pdfFailed, setPdfFailed] = useState(false);
   const [pdfProgress, setPdfProgress] = useState<{ done: number; total: number } | null>(null);
 
   const autoLoadedRef = useRef<string | null>(null);
@@ -553,6 +554,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
     generateAbortRef.current = false;
     setGenerating(true);
     setError(null);
+    setPdfFailed(false);
     let done = 0;
     const total = totalAttempts;
     setGenProgress({ done: 0, total });
@@ -672,6 +674,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
     setLoading(true);
     setLoadProgress({ done: 0, total: 0 });
     setError(null);
+    setPdfFailed(false);
     try {
       const resolveName = async (): Promise<string | null> => {
         if (nameOverride) return nameOverride;
@@ -762,6 +765,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
     setViewedRoundIdx(null);
     setSelected(null);
     setError(null);
+    setPdfFailed(false);
     // mock 路径:保留 compInput(用户的标题文本)
     // wca 路径:清掉 loaded 状态 + compInput + URL ?comp 及深链参数
     if (loadedCompId) {
@@ -777,6 +781,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
   // ── PDF 下载(两条路径共用) ────────────────────────────────
   const downloadPdf = async () => {
     if (!sheets || sheets.length === 0) return;
+    setPdfFailed(false);
     setPdfBuilding(true);
     setPdfProgress({ done: 0, total: 1 });
     try {
@@ -821,7 +826,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (err) {
       console.error('[gen/comp] pdf failed', err);
-      alert(`PDF generation failed: ${err instanceof Error ? err.message : String(err)}`);
+      setPdfFailed(true);
     } finally {
       setPdfBuilding(false);
       setPdfProgress(null);
@@ -1367,6 +1372,9 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
         compHeaderSlot,
       ) : null}
 
+      {pdfFailed && loaded && (
+        <p role="alert">{t('PDF 生成失败，请重新下载。', 'Could not generate the PDF. Try downloading it again.')}</p>
+      )}
       {error && <div className="gen-tn-empty" style={{ color: 'var(--gen-accent)' }}>{error}</div>}
 
       {loaded ? (
