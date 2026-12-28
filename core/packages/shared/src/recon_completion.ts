@@ -48,6 +48,12 @@ export function validateReconTiming(input: {
 export const RECON_COSMETIC_ANNOTATION_CHARS = '.·↑↓⅓⅔​‌‍﻿';
 
 const COSMETIC_ANNOTATION_STRIP_RE = new RegExp(`[${RECON_COSMETIC_ANNOTATION_CHARS}]`, 'g');
+// A full-width separator is valid only inside a paired hand marker.
+// Consume complete markers before stripping any single-character annotations.
+export function stripReconAnnotations(instruction: string): string {
+  return stripGripMarks(instruction).replace(COSMETIC_ANNOTATION_STRIP_RE, '');
+}
+
 const COMMENT_LINE_RE = /^\/\/.*/;
 const STRIP_TOKENS = new Set([
   '[regrip]', '[lockup]', '[freePair]', '[free_pair]',
@@ -130,10 +136,10 @@ export function cleanReconAlgText(text: string): string {
     const commentIdx = trimmed.indexOf('//');
     const effective = commentIdx >= 0 ? trimmed.slice(0, commentIdx).trim() : trimmed;
     if (!effective) continue;
-    const tokens = stripGripMarks(effective).trim().split(/\s+/).filter((token) => !STRIP_TOKENS.has(token));
+    const tokens = stripReconAnnotations(effective).trim().split(/\s+/).filter((token) => !STRIP_TOKENS.has(token));
     if (tokens.length > 0) cleaned.push(tokens.join(' '));
   }
-  return expandReconGroupRepeats(cleaned.join('\n').replace(COSMETIC_ANNOTATION_STRIP_RE, ''));
+  return expandReconGroupRepeats(cleaned.join('\n'));
 }
 
 export function cleanReconAlgForPlayer(text: string): string {
