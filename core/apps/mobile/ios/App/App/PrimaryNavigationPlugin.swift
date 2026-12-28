@@ -183,8 +183,8 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                 let control = self.systemCapsule ?? self.installSystemCapsule(in: parent)
                 self.overlay?.view.isHidden = true
                 control.setAvatar(self.model.avatar)
-                control.apply(items: items, selected: selected, vertical: vertical)
                 control.overrideUserInterfaceStyle = style
+                control.apply(items: items, selected: selected, vertical: vertical)
                 capsule = control
             } else {
                 let overlay = self.overlay ?? self.installOverlay(in: parent)
@@ -379,21 +379,18 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
 
     func apply(_ items: [NavigationCapsule.Item], selected: String, avatar: UIImage?, searchLabel: String?, expanded: Bool) {
         if destinations.isEmpty {
+            competitionStyle = overrideUserInterfaceStyle
             let productTabs = items.map { item in
-                let image = item.id == "chat"
-                    ? UIImage(named: item.symbol)?.withRenderingMode(.alwaysOriginal)
-                    : item.usesAssetImage ? UIImage(named: item.symbol) : UIImage(systemName: item.symbol)
+                let image = item.tabImage(style: overrideUserInterfaceStyle)
                 let tab = UITab(title: "", image: image, identifier: item.id) { _ in UIViewController() }
                 destinations[item.id] = tab
                 return tab
             }
             tabs = searchLabel != nil ? productTabs + [search] : productTabs
         }
-        // Keep the cookie neutral even when UIKit applies its selection tint.
-        if competitionStyle != overrideUserInterfaceStyle, let tab = destinations["competition"] {
+        if competitionStyle != overrideUserInterfaceStyle, let item = items.first(where: { $0.id == "competition" }) {
             competitionStyle = overrideUserInterfaceStyle
-            tab.image = UIImage(named: "CompetitionNavigation")?.withTintColor(
-                overrideUserInterfaceStyle == .dark ? .white : .black, renderingMode: .alwaysOriginal)
+            destinations[item.id]?.image = item.tabImage(style: overrideUserInterfaceStyle)
         }
         for item in items {
             destinations[item.id]?.accessibilityLabel = item.label
@@ -497,6 +494,7 @@ private final class SystemNavigationCapsule: UIView, UITabBarDelegate {
     private var ids: [String] = []
     private var accountAvatar: UIImage?
     private var accountSymbol: UIImage?
+    private var iconStyle: UIUserInterfaceStyle?
     private var committedSelection: String?
     private var pendingSelection: Task<Void, Never>?
 
@@ -528,23 +526,21 @@ private final class SystemNavigationCapsule: UIView, UITabBarDelegate {
 
     func apply(items: [NavigationCapsule.Item], selected: String, vertical: Bool) {
         let incomingIDs = items.map(\.id)
-        let replacedItems = incomingIDs != ids || self.vertical != vertical
+        let replacedItems = incomingIDs != ids || self.vertical != vertical || iconStyle != overrideUserInterfaceStyle
         if replacedItems {
             self.vertical = vertical
+            iconStyle = overrideUserInterfaceStyle
             // Keep the shared top-to-bottom order in every system language.
             tabBar.semanticContentAttribute = vertical ? .forceLeftToRight : .unspecified
             setNeedsLayout()
             ids = incomingIDs
             let configuration = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
             tabBar.setItems(items.map { item in
-                let symbol = item.id == "chat"
-                    ? UIImage(named: item.symbol)?.withRenderingMode(.alwaysOriginal)
-                    : item.usesAssetImage ? UIImage(named: item.symbol)
-                        : UIImage(systemName: item.symbol, withConfiguration: configuration)
+                let symbol = item.tabImage(style: overrideUserInterfaceStyle, configuration: configuration)
                 if item.id == "account" { accountSymbol = symbol }
                 let icon = item.id == "account" ? (accountAvatar ?? symbol) : symbol
                 let displayIcon = vertical ? icon.map(uprightSidebarImage) : icon
-                let preserveOriginal = item.id == "chat" || (item.id == "account" && accountAvatar != nil)
+                let preserveOriginal = displayIcon?.renderingMode == .alwaysOriginal
                 return UITabBarItem(title: nil, image: displayIcon,
                                     selectedImage: preserveOriginal ? displayIcon : nil)
             }, animated: false)
@@ -610,6 +606,18 @@ private struct NavigationCapsule: View {
         let symbol: String
         var usesAssetImage: Bool { id == "timer" || id == "tools" || id == "chat" || id == "competition" }
         let disabled: Bool
+
+        // Both UIKit layouts keep the competition glyph neutral even on selection.
+        func tabImage(style: UIUserInterfaceStyle, configuration: UIImage.SymbolConfiguration? = nil) -> UIImage? {
+            guard usesAssetImage else { return UIImage(systemName: symbol, withConfiguration: configuration) }
+            let image = UIImage(named: symbol)
+            switch id {
+            case "chat": return image?.withRenderingMode(.alwaysOriginal)
+            case "competition":
+                return image?.withTintColor(style == .dark ? .white : .black, renderingMode: .alwaysOriginal)
+            default: return image
+            }
+        }
 
         init?(_ value: [String: Any]) {
             guard let id = value["id"] as? String, let label = value["label"] as? String else { return nil }
