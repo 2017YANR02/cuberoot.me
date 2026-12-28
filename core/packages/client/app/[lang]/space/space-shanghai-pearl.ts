@@ -191,9 +191,16 @@ export function createOrientalPearl(material: MaterialFactory) {
   };
   const drum = (y0: number, y1: number, r0: number, r1: number, m: THREE.Material, sides = 72) =>
     g.add(new THREE.CylinderGeometry(r1, r0, y1-y0, sides, 1, true), m, [0, (y0+y1)/2, 0]);
-  const ring = (y: number, r: number, h: number, m: THREE.Material, depth = .28, sides = 72) => {
+  const ring = (y: number, r: number, h: number, m: THREE.Material, depth = .28, sides = 72, gap?: [number, number]) => {
     const section = [[r-depth,-h/2],[r,-h/2],[r,h/2],[r-depth,h/2],[r-depth,-h/2]];
-    const geo = new THREE.LatheGeometry(section.map(([x,v]) => new THREE.Vector2(x,v)), sides).toNonIndexed();
+    const lathe = new THREE.LatheGeometry(section.map(([x,v]) => new THREE.Vector2(x,v)), sides);
+    if (gap) {
+      const indices = lathe.getIndex()!.array;
+      const stride = (section.length - 1) * 6;
+      lathe.setIndex([...indices.slice(0, gap[0] * stride), ...indices.slice(gap[1] * stride)]);
+    }
+    const geo = lathe.toNonIndexed();
+    lathe.dispose();
     geo.computeVertexNormals(); g.add(geo, m, [0,y,0]);
   };
   const rails = (y0: number, y1: number, r0: number, r1: number, count: number, size: number, m: THREE.Material) => {
@@ -202,12 +209,14 @@ export function createOrientalPearl(material: MaterialFactory) {
       g.beam(radial(a,r0,y0), radial(a,r1,y1), size, m);
     }
   };
-  function shell(y: number, r: number, bottom: number, top: number, m: THREE.Material, rows: number) {
+  function shell(y: number, r: number, bottom: number, top: number, m: THREE.Material, rows: number, openRows = 0) {
     const profile = Array.from({ length: rows+1 }, (_, i) => {
       const h = bottom + (top-bottom)*i/rows;
       return new THREE.Vector2(Math.sqrt(Math.max(0,r*r-h*h)), h);
     });
     const geo = new THREE.LatheGeometry(profile,72);
+    // Keep the original normal and UV field above the restaurant windows.
+    if (openRows) geo.setIndex(Array.from(geo.getIndex()!.array).filter((_, i) => i % (rows * 6) >= openRows * 6));
     // Vertical UV remains continuous through the recessed decks.
     const uv = geo.getAttribute('uv');
     for (let i=0;i<uv.count;i++) uv.setY(i, .5+geo.getAttribute('position').getY(i)/(2*r));
@@ -257,15 +266,32 @@ export function createOrientalPearl(material: MaterialFactory) {
       }
     }
   }
-  for (let i=0;i<5;i++) g.add(new THREE.SphereGeometry(7.35,24,16),nickel,[0,135.225+i*22.45,0]);
-  tube([0,65,0],[0,257,0],3.3,recess,20);
+  for (let i=0;i<5;i++) {
+    const globe = new THREE.SphereGeometry(7.35,24,16);
+    if (i===4) {
+      // In the last globe, three windows replace the middle four rows.
+      // The first polar strip is a 24-triangle fan. Each full row after
+      // it has two triangles per bay. Keep the caps and hidden core bays.
+      const startTri = 24 + 5*48, endTri = startTri + 4*48;
+      globe.setIndex(Array.from(globe.getIndex()!.array).filter((_,j)=>{
+        const tri = Math.floor(j/3);
+        if (tri<startTri || tri>=endTri) return true;
+        return (Math.floor((tri-startTri)/2)+2)%8>=5;
+      }));
+    }
+    g.add(globe,nickel,[0,135.225+i*22.45,0]);
+  }
+  // Interrupt the opaque centre inside the hotel. The three load-bearing
+  // shafts, the other four spheres and all transfer bridges stay in place.
+  tube([0,65,0],[0,219,0],3.3,recess,20);
+  tube([0,231,0],[0,257,0],3.3,recess,20);
 
   // Lower globe. The 90 m gallery is inset between two bands of triangular glass.
   shell(93,25,-24.98,-8,panel,14);
   shell(93,25,-8,-3,rose,3);
   shell(93,25,.65,10,rose,5);
   shell(93,25,10,24.98,panel,12);
-  drum(89.95,93.7,22.25,22.25,recess);
+  // The lower gallery has translucent screens and entrances in pearlLower.
   ring(90,24.88,.32,nickel,2.85);
   ring(93.65,25.1,.38,nickel,3);
   rails(90,93.65,24.45,24.45,72,.105,silver);
@@ -286,40 +312,20 @@ export function createOrientalPearl(material: MaterialFactory) {
 
   // Upper globe, the 259 m glass walk, main observation floor and restaurant.
   shell(272.5,22.5,-22.48,-13.7,panel,9);
-  ring(259,20.45,.65,nickel,2.8);
-  drum(259.25,262.9,20.15,21.18,glass);
+  // The glass walk and observation windows sit between retained exterior rails.
+  ring(259,20.45,.65,nickel,.4);
   rails(259.2,262.92,20.2,21.22,72,.14,silver);
   ring(259.35,20.54,.12,ice);
   ring(262.95,21.43,.58,silver,1.6);
-  drum(263,266.85,20.7,21.92,glass);
   rails(263.1,266.86,20.79,22,72,.145,nickel);
   ring(266.8,22.35,.36,silver,.86);
   ring(266.87,22.4,.105,white);
-  shell(272.5,22.5,-5.7,15,rose,9);
+  shell(272.5,22.5,-5.7,15,rose,9,2);
   shell(272.5,22.5,15,22.48,panel,8);
   ring(287.5,16.85,.26,silver);
   ring(288.1,16.32,.12,ice);
 
-  // A single exposed mast rises above the observation sphere. Keep the
-  // stepped service platforms, the capsule and the banded antenna distinct.
-  drum(293,345,4.3,3.15,recess,32);
-  rails(293,344,4.36,3.21,12,.26,nickel);
-  for (let i=0;i<12;i++) {
-    const y=295+i*4.1, r=4.5-i*.09;
-    ring(y,r,.25,silver,.55,32);
-    for (let j=0;j<6;j++) {
-      const a=j*TAU/6;
-      g.beam(radial(a,r,y),radial(a+TAU/12,r-.09,y+4.1),.14,silver);
-      g.beam(radial(a+TAU/12,r,y),radial(a,r-.09,y+4.1),.14,silver);
-    }
-  }
-  shell(350,7,-6.97,-2.25,panel,6);
-  drum(347.75,351,6.67,7,link,36);
-  drum(351,353.35,7,6.16,glass,36);
-  rails(347.75,351,6.74,7.08,36,.105,silver);
-  rails(351,353.35,7.08,6.23,36,.105,silver);
-  ring(351,7.12,.24,white,.3,36);
-  shell(350,7,3.35,6.97,panel,6);
+  // pearlCapsuleMast connects the upper sphere to this retained antenna foot.
   drum(356,406,2.12,1.14,nickel,20);
   rails(356,406,2.13,1.15,8,.15,silver);
   for (const y of [364,380,397,406]) ring(y,y<390?3.45:2.7,.68,nickel,2,24);
@@ -334,9 +340,31 @@ export function createOrientalPearl(material: MaterialFactory) {
   const post = (azimuth: number, distance: number, y: number, w: number, h: number, depth: number, m: THREE.Material) => {
     g.add(new THREE.BoxGeometry(depth,h,w).rotateY(-azimuth), m, radial(azimuth,distance,y));
   };
-  drum(0,6.85,24.4,24.4,glass);
-  rails(0,6.85,24.5,24.5,72,.17,nickel);
-  ring(3.65,24.74,.34,silver,.5);
+  // The three lower portals and the stair landing share the original 5° bays.
+  // Cylinder and lathe bays count from +Z, while the rails count from +X.
+  const lobby = new THREE.CylinderGeometry(24.4,24.4,6.85,72,1,true).toNonIndexed();
+  const { position, uv } = lobby.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const bay = Math.floor(i / 6);
+    const sill = bay >= 22 && bay < 25 ? 6.12 : bay % 24 >= 18 && bay % 24 < 21 ? 3.5 : 0;
+    if (sill && position.getY(i) < 0) {
+      position.setY(i, sill - 6.85 / 2);
+      uv.setY(i, sill / 6.85);
+    }
+  }
+  g.add(lobby, glass, [0,6.85/2,0]);
+  const landing = new THREE.CylinderGeometry(24.4,24.4,3.17,3,1,true,22*TAU/72,3*TAU/72);
+  const st = landing.attributes.uv;
+  for (let i = 0; i < st.count; i++) st.setXY(i, (22 + 3 * st.getX(i)) / 72, st.getY(i) * 3.17 / 6.85);
+  g.add(landing, glass, [0,3.17/2,0]);
+  for (let i = 0; i < 72; i++) {
+    const a = TAU * i / 72;
+    const stair = i === 66 || i === 67;
+    const sill = stair ? 6.12 : i % 24 >= 22 ? 3.5 : 0;
+    g.beam(radial(a,24.5,sill),radial(a,24.5,6.85),.17,nickel);
+    if (stair) g.beam(radial(a,24.5,0),radial(a,24.5,3.17),.17,nickel);
+  }
+  ring(3.65,24.74,.34,silver,.5,72,[22,25]);
   ring(6.9,25.1,.35,stone,1.4);
   ring(.055,33.2,.11,stone,10.2);
   ring(.114,32.85,.016,nickel,.16);
@@ -404,13 +432,12 @@ export function createOrientalPearl(material: MaterialFactory) {
     }
     post(a,25.78,3.82,7.3,.32,3.67,nickel);
     post(a,27.63,3.79,7.34,.1,.12,white);
-    for (let j=-2;j<=2;j++) post(a+j*.046,24.65,1.68,.073,3.36,.22,silver);
+    for (const j of [-2,2]) post(a+j*.046,24.65,1.68,.073,3.36,.22,silver);
     for (let j=0;j<5;j++) {
       const angle = a+(j-2)*.05;
       post(angle,25.93,3.62,.21,.08,.84,white);
     }
   }
   const group = g.finish();
-  for (const mesh of group.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) mesh.name = mesh.material.name;
   return group;
 }

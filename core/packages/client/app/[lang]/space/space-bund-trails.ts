@@ -3,6 +3,7 @@ import type { ShanghaiView } from './space-shanghai';
 import { riverBend } from './space-xuhui-running';
 import { world, world3 } from './space-xuhui-survey';
 import type { Vec3 } from './space-state';
+import { bundPaths, bundPathTours, isBundPath } from './space-bund-paths';
 
 export const walkTours = [
   {key:'tankMeadow', zh:'穿过花径到五号罐', en:'Flower walk to Tank 5'},
@@ -22,6 +23,7 @@ export const walkTours = [
   {key:'redHallSteps', zh:'滨江台阶到红楼拱廊', en:'Riverside steps to the Red House'},
   {key:'receptionEntry', zh:'世界会客厅看山水屏', en:'Landscape screen at the Grand Halls'},
   {key:'creekBridge', zh:'外白渡桥到黄浦公园', en:'Waibaidu Bridge to Huangpu Park'},
+  ...bundPathTours,
 ] as const satisfies readonly {key:ShanghaiView; zh:string; en:string}[];
 export type TourStart=typeof walkTours[number]['key'];
 export function isTourStart(view:string):view is TourStart {
@@ -55,6 +57,7 @@ const arch:Vec3=[-1020.44,12.557,832.13];
 const regent:Vec3=[-1113,18.91,860.44];
 const pearl:Vec3=[-391,120,1499];
 function stops(key:Start):Stop[] {
+  if (isBundPath(key)) return bundPaths[key].stops;
   switch (key) {
     case 'tankMeadow': return [
       [world(35,19.37),1.58,world3(48,8,9)], [world(44.5,20.51),1.46,world3(58,6.9,9)],

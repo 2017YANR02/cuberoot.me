@@ -5,6 +5,7 @@ import { apartments, edgeStrip, outside, sheet, type Apartments } from './space-
 import { airHandler } from './space-shanghai-roofs';
 import { curtain } from './space-shanghai-curtain';
 import { Members } from './space-shanghai-tower-members';
+import { openRiverHome } from './space-shanghai-shimao-river-home-windows';
 import survey from './space-shanghai-shimao-plan.json';
 
 type Edge = typeof survey.towers[number]['wing']['edges'][number];
@@ -219,6 +220,8 @@ export const shimaoSites = survey.towers.map(t => ({
     apartmentsAbove(k,t);
     roofDecks(k,t);
     skyline(k,t);
-    return k.build();
+    const group=k.build();
+    if (t.no===8) openRiverHome(group);
+    return group;
   },
 }));

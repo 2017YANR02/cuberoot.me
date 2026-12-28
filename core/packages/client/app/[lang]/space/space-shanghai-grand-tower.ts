@@ -4,6 +4,7 @@ import type { MaterialFactory } from './space-shanghai-geometry';
 import type { Vec3 } from './space-state';
 import { belt, between, block, counterclockwise, front, length, lettering, panel, planPoint, ribbon, scaled, wall,
   type Lot, type Plan } from './space-shanghai-block';
+import { clubCurtain } from './space-shanghai-grand-tower-club-plan';
 import { curtain } from './space-shanghai-curtain';
 import { hotelCrest } from './space-shanghai-hotel-signs';
 import { hotelStone } from './space-shanghai-hotel-materials';
@@ -71,7 +72,10 @@ export function grandTower(lots: Lot, material: MaterialFactory, font: Font) {
     const rise=i===1?12.24:i===3?7.19:0;
     const sill=(t:number) => upper(t)-rise;
     const body: Plan=[planPoint(face,w/2),planPoint(face,-w/2)];
-    wall(g,body,base,[sill(1),sill(0)],glassFinish,undefined,false);
+    const top = [sill(1), sill(0)];
+    if (!clubCurtain(g, i, bays, body, base, top, glassFinish)) {
+      wall(g,body,base,top,glassFinish,undefined,false);
+    }
     // Narrow posts on the full pane centres. The service bands turn
     // back into the outer west and east faces but do not bridge the slit.
     for(let j=0;j<=bays;j++) {

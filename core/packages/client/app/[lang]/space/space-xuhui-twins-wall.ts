@@ -1,4 +1,5 @@
 import { between, length } from './space-shanghai-block';
+import { westMgmOpening } from './space-shanghai-west-mgm-frame';
 import type { Vec3 } from './space-state';
 import { facade } from './space-xuhui-elements';
 import type { Plot } from './space-xuhui-plot';
@@ -56,11 +57,13 @@ function floorPanels(p:Plot,t:Twin,ring:Node[]) {
       const cool=a.side===2||a.side===5;
       const k=room?(hotel&&i%2===1?'showroom':'reading')
         :cool||i%5===0?'cool':j>t.courses*.59?'high':'bay';
-      p.quad(k,vertex(a,low),vertex(a,high),vertex(b,high),vertex(b,low));
+      const open=t.west&&westMgmOpening(j,i);
+      if(!open)p.quad(k,vertex(a,low),vertex(a,high),vertex(b,high),vertex(b,low));
       // Warm recessed lines and occasional roller blinds behind the fins.
       if(room&&a.tangent&&!belt&&p.random()<.67) {
         const h=high-.786,w=p.random()<.27?.313:.118;
-        p.quad('light',vertex(a,h-w,.047),vertex(a,h,.047),vertex(b,h,.047),vertex(b,h-w,.047));
+        // Draw the same random numbers even in the newly transparent bays.
+        if(!open)p.quad('light',vertex(a,h-w,.047),vertex(a,h,.047),vertex(b,h,.047),vertex(b,h-w,.047));
       }
     }
     // The continuous shelf is coarser than the panes, preserving a clean

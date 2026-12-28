@@ -96,9 +96,17 @@ function portico(p:Plot,ring:Node[]){
   const a=ring[16].base,angle=heading(ring[18].base,ring[13].base);
   const f=facade(p,...a,angle);
   const front=8.279;
-  f.box('bay',0,3.85,4,16.629,8.26,8.118);
+  // Keep the five original faces of the vestibule. Its front, centre
+  // mullion and door leaves are fitted around the MGM arrival passage.
+  const side=(u:number,v:number)=>f.at(u,-.28,v);
+  const up=(u:number,v:number)=>f.at(u,7.98,v);
+  const w2=8.3145;
+  const b=side(-w2,-.059),c=side(w2,-.059),e=side(w2,8.059),g=side(-w2,8.059);
+  const B=up(-w2,-.059),C=up(w2,-.059),E=up(w2,8.059),G=up(-w2,8.059);
+  p.quad('bay',b,c,e,g); p.quad('bay',B,G,E,C);
+  p.quad('bay',b,B,C,c); p.quad('bay',c,C,E,e); p.quad('bay',g,G,B,b);
   for(let i=-5;i<=5;i++){
-    f.box('waist',1.637*i,3.877,8.139,.104,8.264,.168);
+    if(i)f.box('waist',1.637*i,3.877,8.139,.104,8.264,.168);
   }
   for(const side of [-1,1]){
     const u=side*4.202;
@@ -111,10 +119,8 @@ function portico(p:Plot,ring:Node[]){
     f.box('light',side*3.604,3.331,8.927,.039,7.009,.046);
     for(let i=0;i<3;i++){
       const x=side*(i+.5)*1.102;
-      f.box('reading',x,1.697,front,1.074,3.917,.143);
       f.box('steel',x+side*.537,1.713,front+.099,.071,3.923,.062);
     }
-    f.box('gilding',side*.192,1.198,front+.195,.042,1.689,.056);
   }
   f.box('bronze',0,7.283,8.569,9.562,1.236,1.214);
   f.label('honey','上海西岸美高梅酒店',0,7.288,9.262,5.624,.555,.083);

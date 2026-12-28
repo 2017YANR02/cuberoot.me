@@ -1,12 +1,15 @@
 import * as THREE from 'three';
+import { body, eye as passengerEye } from './cybercab/kit';
 import { shanghaiRoadElevations, type ShanghaiRoad } from './space-shanghai-bridges';
 import { shanghaiRoadWidth } from './space-shanghai-streets';
 import { longteng, streetRise, bedRise } from './space-xuhui-avenue';
 import { local, onWestBund, world } from './space-xuhui-survey';
+import type { ShanghaiTerrain } from './space-shanghai-terrain';
 
 // A sightseeing route inside the model. No directions service or location
 // permission: both carriageways retrace the shipped Huangpu street graph.
 export type Vehicle = 'bike' | 'car';
+const vehicleSize={car:body,bike:{width:.59,length:1.72}};
 const northStops = {
   regent: { zh: '丽晶酒店', en: 'Regent' },
   astor: { zh: '浦江饭店', en: 'Astor House' },
@@ -29,9 +32,9 @@ export function localStops(stop:RoadStop) {
   return Object.keys(Object.hasOwn(westStops,stop) ? westStops : northStops) as RoadStop[];
 }
 export type RideInfo = {
-  speed: number; auto: boolean; reverse: boolean; stop: RoadStop; metres: number; end: boolean;
+  speed: number; auto: boolean; reverse: boolean; stop: RoadStop; metres: number; end: boolean; free: boolean;
 };
-export type RideAction = 'pause' | 'turn' | 'centre' | 'auto' | RoadStop;
+export type RideAction = 'pause' | 'turn' | 'centre' | 'auto' | 'tour' | 'free' | RoadStop;
 // Each destination is projected onto the outbound or return lane, so
 // changing direction never sends a rider against a one-way carriageway.
 const waypoints:Record<RoadStop,[number,number]>={
@@ -139,8 +142,7 @@ class StreetLine {
   }
 }
 
-export function bundRoads(roads:ShanghaiRoad[]) {
-  const heights=shanghaiRoadElevations(roads);
+export function bundRoads(roads:ShanghaiRoad[],heights=shanghaiRoadElevations(roads)) {
   const index=new Map<number,{r:ShanghaiRoad;heights:number[]}>();
   roads.forEach((r,i)=>{if(r.id!==undefined)index.set(r.id,{r,heights:heights[i]});});
   if([...outbound,...inbound].some(id=>!index.has(Math.abs(id))))return;
@@ -171,13 +173,25 @@ export class BundJourney {
   readonly rotation=new THREE.Euler(0,0,0,'YXZ');
   readonly eye=new THREE.Vector3();
   readonly gaze=new THREE.Quaternion();
-  private readonly west:boolean;
+  private west:boolean;
+  private free=false;
+  private brakeTime=0;
+  private distance=0;
   private get route(){
     const lines=this.west && this.roads.west ? this.roads.west[this.kind] : this.roads.bund;
     return lines[this.reverse?1:0];
   }
-  constructor(private roads:BundRoads,public kind:Vehicle,eye:THREE.Vector3) {
+  constructor(private roads:BundRoads,public kind:Vehicle,eye:THREE.Vector3,
+    readonly terrain?:ShanghaiTerrain, heading?:THREE.Vector3, floor?:number) {
     this.west=!!roads.west && onWestBund(eye);
+    if (terrain && heading) {
+      this.free=true;
+      const start=terrain.vehicleStart(eye,heading,floor,vehicleSize[kind]);
+      this.base.copy(start.position);
+      this.rotation.y=start.yaw;
+      this.centre();
+      return;
+    }
     if(this.west && roads.west) {
       // Board on the side facing the current attraction. A rider in the
       // garden starts on the river side, looking towards the airport.
@@ -197,18 +211,32 @@ export class BundJourney {
     this.centre();
   }
 
-  get byEntrance() { return !this.west && Math.abs(this.s-this.route.stops.regent)<14; }
-
   get instruments() {
-    return {path:this.route.nodes, speed:Math.round(this.speed*3.6), metres:Math.round(this.route.length-this.s)};
+    return {gear:this.speed<0?'R':this.speed>0||this.auto?'D':'P', path:this.free ? null : this.route.nodes, speed:Math.round(Math.abs(this.speed)*3.6),
+      metres:Math.round(this.free ? this.distance : this.route.length-this.s)};
   }
 
-  private centre(){this.yaw=0;this.pitch=this.kind==='bike'?-.123:-.021;}
+  private centre(){this.yaw=0;this.pitch=this.kind==='bike'?-.123:-.079;}
   look(yaw:number,pitch:number) {
-    this.yaw=clamp(this.yaw+yaw,-2.413,2.413);
+    const limit=this.kind==='car'?2.1:2.413;
+    this.yaw=clamp(this.yaw+yaw,-limit,limit);
     this.pitch=clamp(this.pitch+pitch,-1.127,.983);
   }
   change(kind:Vehicle) {
+    if (this.terrain) {
+      const {x,y,z}=this.base;
+      if (!this.terrain.fits(x,y,z,this.rotation.y,vehicleSize[kind])) {
+        const heading=new THREE.Vector3(0,0,-1).applyEuler(this.rotation);
+        const start=this.terrain.vehicleStart(this.base,heading,y,vehicleSize[kind]);
+        this.base.copy(start.position);
+        this.rotation.y=start.yaw;
+      }
+      this.kind=kind;
+      this.action('free');
+      this.action('pause');
+      this.centre();
+      return;
+    }
     const {p}=this.route.sample(this.s,this.kind,0);
     this.kind=kind;
     if(this.west) this.s=this.route.nearest(p.x,p.z);
@@ -221,6 +249,34 @@ export class BundJourney {
   action(which:RideAction) {
     if (which==='centre') {this.centre();return;}
     if (which==='pause') {this.auto=false;this.speed=0;return;}
+    if (which==='free') {
+      if (this.terrain) { this.free=true; this.auto=false; this.steer=0; this.last=''; }
+      return;
+    }
+    if (this.free && which==='turn') {
+      this.rotation.y+=Math.PI;
+      this.speed=this.steer=0;
+      this.centre();
+      return;
+    }
+    if (this.free && which==='auto') {
+      this.auto=!this.auto;
+      if (!this.auto) this.speed=0;
+      return;
+    }
+    if (which==='tour' || this.free) {
+      this.west=which==='tour' ? !!this.roads.west && onWestBund(this.base) : Object.hasOwn(westStops,which);
+      this.free=false;
+      this.reverse=false;
+      this.auto=true;
+      if (which==='tour') {
+        this.s=this.route.nearest(this.base.x,this.base.z);
+        if (this.s>=this.route.length-1) this.s=0;
+        this.speed=this.shift=this.steer=0;
+        this.centre();
+        return;
+      }
+    }
     if (which==='auto') {
       if (this.s>=this.route.length-.1)this.action('turn');
       this.auto=!this.auto;
@@ -239,6 +295,8 @@ export class BundJourney {
     this.shift=0;this.speed=0;this.steer=0;this.skip=true;this.centre();
   }
   tick(dt:number,keys:Set<string>,reducedMotion:boolean) {
+    if (this.terrain && !this.free && ['forward','back','left','right'].some(key=>keys.has(key))) this.action('free');
+    if (this.free) return this.drive(dt,keys,reducedMotion);
     const car=this.kind==='car';
     const near=this.route.sample(this.s,this.kind,this.shift);
     const ahead=this.route.sample(this.s+5.4,this.kind,this.shift);
@@ -262,18 +320,68 @@ export class BundJourney {
     const pose=this.route.sample(this.s,this.kind,this.shift);
     this.base.copy(pose.p);
     this.steer=THREE.MathUtils.damp(this.steer,clamp(turn*.81-(car?0:.132*side),-.384,.384),8.7,dt);
+    return this.frame(keys,reducedMotion,pose.pitch,pose.yaw,brake,target>0);
+  }
+
+  // Integrate steering in world metres. The wheel angle controls the turning
+  // radius, while dragging the camera only changes gaze. Brake to a stop
+  // before backing up, including after taking over an automatic tour.
+  private drive(dt:number,keys:Set<string>,reducedMotion:boolean) {
+    const car=this.kind==='car', forward=keys.has('forward'), back=keys.has('back');
+    if (forward || back) this.auto=false;
+    this.brakeTime=back && Math.abs(this.speed)<.01 ? this.brakeTime+dt : 0;
+    const brake=back && this.speed>0;
+    const target=back ? this.speed<0 || this.brakeTime>.35 ? car ? -3.5 : -1.2 : 0 :
+      forward ? car ? 15.3 : 7.22 : this.auto ? car ? 8.33 : 4.44 : 0;
+    this.speed=toward(this.speed,target,dt*(brake ? 7.5 : target ? car ? 3.64 : 2.32 : 1.24));
+    this.look(dt*1.236*(Number(keys.has('look-left'))-Number(keys.has('look-right'))),
+      dt*1.012*(Number(keys.has('look-up'))-Number(keys.has('look-down'))));
+    const side=Number(keys.has('left'))-Number(keys.has('right'));
+    const limit=(car ? .58 : .69)/(1+.011*this.speed**2);
+    this.steer=THREE.MathUtils.damp(this.steer,side*limit,8.7,dt);
+    const length=car ? body.wheelbase : 1.07;
+    const distance=dt*this.speed;
+    const count=Math.max(1,Math.ceil(Math.abs(distance)/.27));
+    const d=distance/count, turn=d*Math.tan(this.steer)/length;
+    let yaw=this.rotation.y;
+    for (let i=0;i<count && d!==0;i++) {
+      const mid=yaw+turn*.5, dx=-Math.sin(mid), dz=-Math.cos(mid);
+      const x=this.base.x+dx*d, z=this.base.z+dz*d;
+      const y=this.terrain!.floor(x,z,this.base.y);
+      const front=Math.sign(d)*(car ? 1.89 : .6);
+      if (y===null || !this.terrain!.fits(x,y,z,yaw+turn,vehicleSize[this.kind]) ||
+          this.terrain!.floor(x+front*dx,z+front*dz,y)===null) {
+        this.auto=false; this.speed=0; break;
+      }
+      this.base.set(x,y,z);
+      this.total+=d; this.distance+=Math.abs(d);
+      yaw+=turn;
+    }
+    const {x,y,z}=this.base;
+    const ahead=this.terrain!.floor(x-length*Math.sin(yaw),z-length*Math.cos(yaw),y) ?? y;
+    const slope=clamp(Math.atan2(ahead-y,length),-.22,.22);
+    const pitch=THREE.MathUtils.damp(this.rotation.x,slope,9,dt);
+    return this.frame(keys,reducedMotion,pitch,yaw,brake,target!==0);
+  }
+
+  private frame(keys:Set<string>,reducedMotion:boolean,pitch:number,yaw:number,brake:boolean,powered:boolean) {
+    const car=this.kind==='car', speed=Math.abs(this.speed);
     const pedal=this.total*1.53;
-    const gain=reducedMotion?0:Math.min(1,this.speed*.423);
-    this.rotation.set(pose.pitch,pose.yaw,car?0:this.steer*.106*gain,'YXZ');
+    const gain=reducedMotion?0:Math.min(1,speed*.423);
+    this.rotation.set(pitch,yaw,car?0:this.steer*.106*gain,'YXZ');
     const bounce=car?.002*Math.sin(pedal*2.2):.009*Math.sin(pedal*2);
-    this.eye.set(car?.368:0,(car?1.249:1.626)+bounce*gain,car?.134:0).applyEuler(this.rotation).add(this.base);
+    if (car) this.eye.set(...passengerEye);
+    else this.eye.set(0,1.626,0);
+    this.eye.y+=bounce*gain;
+    this.eye.applyEuler(this.rotation).add(this.base);
     this.gaze.setFromEuler(this.rotation).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch,this.yaw,0,'YXZ')));
-    const info:RideInfo={speed:Math.round(this.speed*3.6),auto:this.auto,reverse:this.reverse,
-      stop:this.route.stopAt(this.s),metres:Math.round((this.route.length-this.s)/5)*5,end:this.s>=this.route.length-.001};
+    const info:RideInfo={speed:Math.round(speed*3.6),auto:this.auto,free:this.free,reverse:this.free ? this.speed<0 : this.reverse,
+      stop:this.route.stopAt(this.s),metres:Math.round((this.free ? this.distance : this.route.length-this.s)/5)*5,
+      end:!this.free && this.s>=this.route.length-.001};
     const stamp=JSON.stringify(info), changed=stamp!==this.last||this.skip;
     this.last=stamp;this.skip=false;
-    return {info:changed?info:undefined,pedal,steer:this.steer,speed:this.speed,
-      moving:this.speed>0 || keys.size>0 || this.auto};
+    return {info:changed?info:undefined,pedal,steer:this.steer,speed,brake,powered,
+      moving:speed>0 || keys.size>0 || this.auto};
   }
 }
 

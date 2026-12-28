@@ -1,5 +1,6 @@
 import { front, length, wall, type Face, type Plan } from './space-shanghai-block';
 import { base, belt, coping, lower, middle, frontage, pair, type Estate } from './space-bund-waitanyuan-kit';
+import { residenceOpening } from './space-shanghai-bund-33-hall-layout';
 import { casement, cornice } from './space-bund-waitanyuan-front';
 
 // The consul's house has its own OSM outline and an octagonal east bay.
@@ -85,7 +86,7 @@ function gallery(h:Estate) {
   }
 }
 
-function residenceWindow(h:Estate,f:Face,width:number,index:number,raised:boolean,arched:boolean) {
+function residenceWindow(h:Estate,f:Face,width:number,index:number,raised:boolean,arched:boolean,edge:number,bay:number) {
   const {m,box,move,arch,slab,arc,balusters}=h;
   const y=raised?belt:lower, end=raised?coping:belt;
   const sill=raised?7.144:lower+.077;
@@ -94,9 +95,19 @@ function residenceWindow(h:Estate,f:Face,width:number,index:number,raised:boolea
   const r=Math.min(width*.33,1.045), body=width*.5-r;
   for(const s of pair)box(f,s*(r+body/2),(y+end)/2,-.276,body,end-y,.553,m.brick);
   const glaze=move(f,0,-.268);
-  casement(h,glaze,2*r-.045,sill,spring-.042,index%5!==0,!raised,true);
-  box(f,0,(sill+y)/2,-.244,2*r,sill-y,.26,m.brick);
-  box(f,0,sill-.031,-.071,2*r+.212,.177,.554,m.rail);
+  const opening=residenceOpening(edge,bay,raised);
+  // The transparent panes and swung doors share these exact stations
+  // with the residence interior. Retain every closed sash and muntin.
+  if(!opening?.door) {
+    const frame:Estate=opening ? {...h,box(face,x,y,z,w,height,d,mat) {
+      if(mat!==m.clear && mat!==m.glow)box(face,x,y,z,w,height,d,mat);
+    }} : h;
+    casement(frame,glaze,2*r-.045,sill,spring-.042,index%5!==0,!raised,true);
+  }
+  if(!(raised && opening?.door)) {
+    box(f,0,(sill+y)/2,-.244,2*r,sill-y,.26,m.brick);
+    box(f,0,sill-.031,-.071,2*r+.212,.177,.554,m.rail);
+  }
   if(arched) {
     slab(f,[[-r,spring],...arc(0,spring,r,rise).slice(1),[r,end],[-r,end]],-.546,0,m.brick);
     arch(f,0,spring,r,rise,.002,.176,.133,m.red);
@@ -112,7 +123,7 @@ function residenceWindow(h:Estate,f:Face,width:number,index:number,raised:boolea
     box(f,s*(r-.036),(spring+sill)/2,-.212,.099,spring-sill,.19,m.oak);
     for(let k=0;k<4;k++)box(f,s*(r+.084),sill+.316+k*.831,.024,.198,.23,.089,m.red);
   }
-  if(raised)balusters(f,0,belt+.083,.003,2*r+.133,.838,.253);
+  if(raised && !opening?.door)balusters(f,0,belt+.083,.003,2*r+.133,.838,.253);
 }
 
 // The projecting bay has a shallow segmental arch, set-back paired
@@ -195,8 +206,6 @@ export function residence(h:Estate) {
   const raw=(points:Plan):Plan=>points.map(([x,z])=>[-x,-z]);
   g.extrude({points:raw(path)},base-.111,lower+.121,m.granite);
   g.extrude({points:raw(path)},base+coping-.253,.422,m.brick);
-  const core=plane(61.04,0);
-  box(core,0,5.861,-1.331,19.368,11.62,18.149,m.reveal);
   // Brick masonry on the north and west, the two exposed facets and the
   // tall angled bay. Windows and bases follow the actual sloping return.
   for(let i=0;i<path.length-1;i++) {
@@ -208,8 +217,8 @@ export function residence(h:Estate) {
     const entrance=i===path.length-4;
     for(let j=0;j<n;j++) {
       const offset=(j+.5)*w/n-w*.5;
-      residenceWindow(h,move(side,offset),w/n,j+1,true,i<4||i===5);
-      if(!entrance)residenceWindow(h,move(side,offset,loggia?-2.975:0),w/n,j,false,false);
+      residenceWindow(h,move(side,offset),w/n,j+1,true,i<4||i===5,i,j);
+      if(!entrance)residenceWindow(h,move(side,offset,loggia?-2.975:0),w/n,j,false,false,i,j);
     }
     if(entrance)entranceBay(h,side,w);
     if (loggia) {
@@ -241,12 +250,12 @@ export function residence(h:Estate) {
   for(let j=0;j<6;j++){
     const x=(j-2.5)*width/6;
     const floor=move(southern,x,-3.455);
-    residenceWindow(h,floor,width/6,j+4,false,false);
-    residenceWindow(h,floor,width/6,j+1,true,true);
-    if(j===0||j===1) {
+    residenceWindow(h,floor,width/6,j+4,false,false,9,j);
+    residenceWindow(h,floor,width/6,j+1,true,true,9,j);
+    if((j===0||j===1) && !residenceOpening(9,j,true)?.door) {
       const opening=h.move(southern,x,-3.321);
       casement(h,opening,2.211,balconyTop+.193,9.914,true,true,true);
-    } else h.balusters(southern,x,belt+.126,-.313,width/6-.637,.924,.253);
+    } else if(j>=2)h.balusters(southern,x,belt+.126,-.313,width/6-.637,.924,.253);
     h.lamp(southern,x,belt-.478,-1.662);
   }
   box(southern,0,belt-.232,-1.933,d,.386,3.935,m.path);

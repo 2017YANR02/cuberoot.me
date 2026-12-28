@@ -13,7 +13,18 @@ export function ifcLobby(g:CityGeometry,font:Font,north:boolean,ring:Plan,kit:En
   const recessed=scaled(ring,.933);
   g.extrude({points:ring},9.265,.649,metal);
   g.extrude({points:recessed},-.453,.61,ivory);
-  wall(g,recessed.slice().reverse(),.15,9.284,lobby);
+  if (!north) wall(g,recessed.slice().reverse(),.15,9.284,lobby);
+  else {
+    // Two IFC's L-shaped ground lobby supplies the four clear elevations
+    // and both vestibules. Keep the mall-facing panes at their old UVs.
+    const loop = recessed.slice().reverse();
+    for (let k = 0, u = 0; k < loop.length; k++) {
+      const a = loop[k], b = loop[(k + 1) % loop.length];
+      const edge = (loop.length - 2 - k + loop.length) % loop.length;
+      if (edge < 3 || edge > 6) wall(g,[a,b],.15,9.284,lobby,undefined,false,u);
+      u += length(a,b);
+    }
+  }
   const segment=(i:number)=>front(ring[(i+1)%ring.length],ring[i]);
   const main=north ? 6:3;
   for(let i=0;i<ring.length;i++){

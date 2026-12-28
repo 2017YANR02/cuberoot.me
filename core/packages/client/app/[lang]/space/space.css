@@ -184,7 +184,22 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
   padding: 8px;
   box-sizing: border-box;
 }
-.space-popover:is([data-panel=places],[data-panel=walkStart],[data-panel=space]) { left: var(--space-left); right: auto; }
+.space-popover:is([data-panel=places],[data-panel=walkStart],[data-panel=space],[data-panel=map]) { left: var(--space-left); right: auto; }
+.space-popover[data-panel=map] { --space-width: 422px; }
+.space-map-surface { position: relative; color: var(--accent); }
+.space-map-surface canvas { display: block; width: 100%; height: auto; border-radius: 16px; cursor: crosshair; touch-action: none; }
+.space-map-surface canvas:active { cursor: grabbing; }
+.space-map-surface canvas:focus-visible { outline: none; }
+.space-map-surface > svg {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none;
+  filter: drop-shadow(0 1px 2px var(--background));
+}
+.space-map-surface canvas:focus-visible + svg { color: var(--foreground); }
+.space-map-go {
+  margin-inline-start: auto; font-size: 13px; min-height: 40px; padding: 7px 16px;
+  border: 0; border-radius: 999px; color: var(--primary-foreground); background: var(--primary);
+}
+.space-map-go:focus-visible { background: var(--accent); color: var(--accent-foreground); }
 .space-popover:is([data-panel=guide],[data-panel=lens],[data-panel=travel]) { top: auto; bottom: var(--space-panel-bottom); }
 /* Keep the dock active for switching modes, but don't expose controls
    obscured by a floating sheet to keyboard and screen-reader navigation. */
@@ -198,7 +213,7 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
 .space-popover[data-panel=more] { --space-width: 265px; }
 .space-popover[data-panel=editor] { --space-width: 390px; }
 .space-popover[data-panel=weather] { --space-width: 402px; }
-.space-popover:is([data-panel=places],[data-panel=walkStart]) { --space-width: 388px; height: min(614px, calc(100% - var(--space-panel-top) - var(--space-panel-bottom))); }
+.space-popover:is([data-panel=places],[data-panel=walkStart],[data-panel=guide]) { --space-width: 388px; height: min(614px, calc(100% - var(--space-panel-top) - var(--space-panel-bottom))); }
 .space-panel-heading { flex: none; justify-content: space-between; padding: 0 0 3px 12px; }
 .space-panel-heading h2 { margin: 0; font-size: 17px; font-weight: 620; letter-spacing: -.022em; }
 .space-panel-body, .space-view-choices {
@@ -259,7 +274,7 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
 .space-sources li span { color: var(--muted-foreground); }
 .space-sources a { color: var(--accent); text-underline-offset: 3px; }
 
-.space-view-menu, .space-popover:is([data-panel=places],[data-panel=walkStart]) .space-panel-body {
+.space-view-menu, .space-popover:is([data-panel=places],[data-panel=walkStart],[data-panel=guide]) .space-panel-body {
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -301,7 +316,7 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
   .space-view-menu .space-place-back { min-height: 44px; }
 }
 .space-thumb { flex: none; object-fit: cover; border-radius: 9px; }
-.space-walks > .segment-viewport { margin: 0 auto 10px; }
+.space-group.space-walks { margin-top: 6px; }
 .space-walks .space-shortcut, .space-view-choices .space-shortcut { padding: 5px 9px; min-height: 44px; }
 .space-view-empty { padding: 20px 12px; text-align: center; color: var(--muted-foreground); }
 .space-popover:has(.space-view-menu) { min-height: 0; }
@@ -440,9 +455,19 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
   .space-travel-choices { width: max-content; max-width: calc(100% - 40px); }
   .space-switch > span { max-width: 26vw; }
 }
+/* Keep the camera directory reachable on very narrow foldable panes. The
+   brand can yield a little text width, while the icon-only entry keeps its
+   40px visual and touch target. */
+@media (max-width: 300px) {
+  .space-switch > span { max-width: 17vw; }
+  .space-places-trigger { flex: 0 0 40px; }
+}
 @media (max-height: 465px) {
   .cube-space { --space-bottom: max(20px,env(safe-area-inset-bottom)); }
   .space-popover { --space-panel-top: calc(var(--space-top) + 55px); --space-panel-bottom: 65px; }
+  /* Let cruise, search and walks scroll together when the controls alone
+     could otherwise leave less than one row for the route list. */
+  .space-popover[data-panel=guide]:not([data-keyboard]) .space-panel-body { display: block; }
   .space-tour { left: var(--space-left); transform: none; max-width: 38vw; }
   .space-left,.space-right { bottom: var(--space-bottom); transform: none; }
   .space-travel-status { left: auto; right: var(--space-right); transform: none; }
@@ -478,6 +503,8 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
   .space-popover[data-keyboard] .space-panel-heading { position: absolute; right: 2px; top: 1px; padding: 0; }
   .space-popover[data-keyboard] .space-panel-heading h2 { @apply sr-only; }
   .space-popover[data-keyboard] .space-panel-body { padding: 0; overflow: hidden; }
+  .space-popover[data-keyboard][data-panel=guide] .space-group:not(.space-walks) { display: none; }
+  .space-popover[data-keyboard] .space-walks { margin-top: 0; }
   .space-popover[data-keyboard] .space-view-menu { gap: 6px; flex-direction: row; }
   .space-popover[data-keyboard] .space-view-menu .space-view-search { width: min(38%,234px); }
   .space-popover[data-keyboard] :is(.segment-viewport,.space-place-area h3,.space-thumb,.space-place-back) { display: none; }

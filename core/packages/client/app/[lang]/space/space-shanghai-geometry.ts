@@ -11,6 +11,24 @@ export function shanghaiShape(p: Pick<ShanghaiPolygon, 'points' | 'holes'>) {
   return s;
 }
 
+/** Give every generated batch a stable, unique name before it enters a scene. */
+export function ensureMeshNames(group: THREE.Group, prefix = 'city-batch') {
+  const used = new Set<string>();
+  let index = 0;
+  for (const child of group.children) {
+    if (!(child instanceof THREE.Mesh)) continue;
+    const material = Array.isArray(child.material) ? child.material[0] : child.material;
+    const base = child.name || material?.name || `${prefix}-${index}`;
+    let name = base;
+    let suffix = 2;
+    while (used.has(name)) name = `${base}-${suffix++}`;
+    child.name = name;
+    used.add(name);
+    index++;
+  }
+  return group;
+}
+
 // Repeated architectural and bridge members share one draw call per material.
 // The owning ShanghaiScene disposes the merged meshes and factory materials.
 export class CityGeometry {
@@ -41,6 +59,7 @@ export class CityGeometry {
       geometry.computeBoundingSphere();
       const mesh = new THREE.Mesh(geometry, material); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);
     }
-    this.batches.clear(); return this.group;
+    this.batches.clear();
+    return ensureMeshNames(this.group);
   }
 }

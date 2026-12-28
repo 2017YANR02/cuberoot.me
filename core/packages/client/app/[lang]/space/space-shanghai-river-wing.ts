@@ -5,6 +5,7 @@ import { block, lettering, localFace, onFace, panel, planPoint, wall, wordmark, 
 import { curtain } from './space-shanghai-curtain';
 import { hotelStone } from './space-shanghai-hotel-materials';
 import { hotelCrest } from './space-shanghai-hotel-signs';
+import { riverWingRoomBacking, riverWingRoomBay } from './space-shanghai-river-wing-room-window';
 import labels from './space-shanghai-inscriptions.json';
 
 export const hotelDatum: Point = [-456.75,1754.25];
@@ -37,7 +38,7 @@ export function riverWing(lots: Lot, material: MaterialFactory, font: Font) {
   // The shop and meeting floors carry a continuous stone plinth. Narrow
   // horizontal glazing extends around the river-facing corner.
   g.extrude({ points:box(25.7,18.41) },-.18,17.93,wallStone);
-  g.extrude({ points:box(24.83,17.53) },17.68,73.35,dark);
+  riverWingRoomBacking(g, site, box(24.83,17.53), dark);
   g.extrude({ points:box(23.37,16.31) },90.9,8.17,wallStone);
   const pitch = 3.36, first = 17.96, cornice = first+21*pitch;
   let baySerial = 0;
@@ -70,7 +71,13 @@ export function riverWing(lots: Lot, material: MaterialFactory, font: Font) {
         const pane = new THREE.PlaneGeometry(opening,h);
         const uv=pane.getAttribute('uv');
         for(let i=0;i<uv.count;i++) uv.setXY(i, baySerial+.012+uv.getX(i)*.976,r+.01+uv.getY(i)*.98);
-        onFace(g,face,pane.translate(u,y,inFront),glass);
+        if (baySerial === riverWingRoomBay.serial && r === riverWingRoomBay.row) {
+          if (Math.abs(u - riverWingRoomBay.station) + Math.abs(y - riverWingRoomBay.midY) +
+              Math.abs(opening - riverWingRoomBay.width) + Math.abs(h - riverWingRoomBay.height) > .0001) {
+            throw new Error('River Wing room no longer matches the window grid');
+          }
+          pane.dispose();
+        } else onFace(g,face,pane.translate(u,y,inFront),glass);
         for (const edge of [-1,1]) {
           panel(g,face,[.075,h,.108],[u+edge*opening*.326,y,inFront+.04],silver);
         }

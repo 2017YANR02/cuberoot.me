@@ -6,6 +6,7 @@ import { belt, block, front, length, localFace, panel, planPoint, ribbon, sides,
   type Lot, type Point } from './space-shanghai-block';
 import { curtain } from './space-shanghai-curtain';
 import { hotelDatum, hotelSite } from './space-shanghai-river-wing';
+import { loungePane, riverDoors, riverLobbyPlan } from './space-shanghai-shangri-lobby-plan';
 import { hotelEntrances } from './space-shanghai-hotel-entrances';
 import { ballroomLights } from './space-shanghai-hotel-materials';
 import { masonry } from './space-shanghai-masonry';
@@ -42,18 +43,26 @@ export function hotelPodium(lots: Lot, material: MaterialFactory, font: Font, ro
     [62.28,80.32],[-7.66,80.62],[-29.1,76.5]].map(([u,v])=>pt(u,v));
   pavedLot(g,approach,pavingStone,-.048,turn(57.1,34,0));
   // The original outline spans over way/964446755. Pull only the lobby
-  // back to receive the drive, preserving both upper transfer slabs.
-  const cut=[...px.slice(0,13),pt(22.45,65.97),pt(22.45,28.14),...px.slice(14)];
+  // back for the drive. Cut the atrium only through the lower slab.
+  const cut=[...px.slice(0,13),pt(riverDoors.u,65.97),pt(riverDoors.u,28.14),...px.slice(14)];
   g.extrude({points:cut},-.26,.526,ivory);
-  g.extrude({points:px},lowerH-.62,.62,stone);
+  g.extrude({points:px, holes:[riverLobbyPlan(px).hole]},lowerH-.62,.62,stone);
   g.extrude({points:px},terraceH-.57,.57,ivory);
-  function windows(a:Point,b:Point,low:number,high:number,m:THREE.Material,n:number,post:THREE.Material=fascia) {
+  function windows(a:Point,b:Point,low:number,high:number,m:THREE.Material,n:number,post:THREE.Material=fascia, replacement?:'entrance'|'lounge') {
     const face=front(b,a), width=length(a,b);
-    wall(g,[b,a],low,high,m,undefined,false);
+    // The River Wing interior supplies the clear panes in these openings.
+    if (!replacement) wall(g,[b,a],low,high,m,undefined,false);
     for(let i=0;i<=n;i++) {
       panel(g,face,[.114,high-low,.166],[width*(i/n-.5),(high+low)/2,.065],post);
     }
-    for (const h of [low+.111,high-.15]) panel(g,face,[width,.176,.249],[0,h,.078],post);
+    for (const h of [low+.111,high-.15]) {
+      if (replacement === 'entrance' && h < 1) {
+        const { v, half } = riverDoors;
+        for (const [lo, hi] of [[28.14, v-half], [v+half, 65.97]]) {
+          panel(g,face,[hi-lo,.176,.249],[(28.14+65.97-lo-hi)*.5,h,.078],post);
+        }
+      } else panel(g,face,[width,.176,.249],[0,h,.078],post);
+    }
     return face;
   }
   function stoneWall(a:Point,b:Point,low:number,high:number,m:THREE.Material=stone,depth=.52) {
@@ -71,8 +80,8 @@ export function hotelPodium(lots: Lot, material: MaterialFactory, font: Font, ro
       continue;
     }
     const n=arc?2:Math.round(w/2.59);
-    if(i<12||i>14) windows(a,b,.252,lowerH-.59,glass,n);
-    const face=windows(a,b,lowerH,terraceH-.54,curtainWall,n,arc?fascia:steel);
+    if(i<12||i>14) windows(a,b,.252,lowerH-.59,glass,n,fascia,loungePane(i)?'lounge':undefined);
+    const face=windows(a,b,lowerH,terraceH-.54,curtainWall,n,arc?fascia:steel,loungePane(i)?'lounge':undefined);
     for(const h of [lowerH-.124,terraceH-.139])panel(g,face,[w+.051,.212,.499],[0,h,.085],ivory);
     if(arc) {
       const x=-w/2;
@@ -91,7 +100,7 @@ export function hotelPodium(lots: Lot, material: MaterialFactory, font: Font, ro
   // fixed glazed hall share the entrance canopy at different depths.
   for (let i=12;i<=15;i++) {
     const a=cut[i], b=cut[i+1];
-    windows(a,b,.26,lowerH-.62,glass,Math.round(length(a,b)/2.17),i===15?steel:fascia);
+    windows(a,b,.26,lowerH-.62,glass,Math.round(length(a,b)/2.17),i===15?steel:fascia,i===13?'entrance':undefined);
   }
   // Fit the published 300 m² garden against the seven surveyed map
   // vertices. The high hall is behind it, leaving the deck open to sky.

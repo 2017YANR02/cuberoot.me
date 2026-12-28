@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { CityGeometry, type MaterialFactory } from './space-shanghai-geometry';
 import { isShanghaiWalkway, shanghaiRoadWidth, shanghaiStreetMaterial } from './space-shanghai-streets';
 import { waibaiduDeck, waibaiduLevel } from './space-bund-waibaidu-grade';
+import { zhapuBridgeDrives } from './space-shanghai-bund-zhapu-bridge-grade';
+import { postBridgeDrives } from './space-shanghai-bund-post-bridge-grade';
 import type { Vec3 } from './space-state';
 
 type Point = [number, number];
@@ -215,7 +217,7 @@ export function createShanghaiRoads(roads: ShanghaiRoad[], material: MaterialFac
     // replace a flat path. The Blender transfer uses the complementary set
     // to identify only the corresponding old pavement triangles.
     const replaced = r.id !== undefined && modelledSurfaces.has(r.id)
-      && (isShanghaiWalkway(r) || (r.kind === 'service' && !r.bridge));
+      && (isShanghaiWalkway(r) || (r.kind === 'service' && !r.bridge) || postBridgeDrives.has(r.id) || zhapuBridgeDrives.has(r.id));
     if (replaced !== replacementOnly) return;
     const surfacePositions = isShanghaiWalkway(r) ? walkPositions : positions;
     let pierDistance = 0;

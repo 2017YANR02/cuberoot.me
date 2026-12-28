@@ -100,6 +100,7 @@ import rampWalk from './space-shanghai-binjiang-north-plan.json';
 import b4Plaza from './space-shanghai-b4-forecourts-plan.json';
 import b5Plaza from './space-shanghai-b5-forecourts-plan.json';
 import mandarinGarden from './space-shanghai-riverside-bank-plan.json';
+import { mandarinGardenDetails } from './space-shanghai-mandarin-garden-detail';
 import twinGarden from './space-shanghai-riverside-twin-plan.json';
 import yanlordGarden from './space-shanghai-yanlord-garden-plan.json';
 import fortuneGarden from './space-shanghai-fortune-seaview-garden-plan.json';
@@ -128,23 +129,28 @@ import { applePudong } from './space-shanghai-apple';
 import { ifcNorth, ifcSouth } from './space-shanghai-ifc';
 import { hotelPodium } from './space-shanghai-hotel-podium';
 import { grandTower } from './space-shanghai-grand-tower';
+import { bundHeritageSites } from './space-bund-heritage-sites';
 import { riverWing } from './space-shanghai-river-wing';
 import { mirae } from './space-shanghai-mirae';
 import { aurora, citigroup } from './space-shanghai-waterfront';
+import { bundAdditions, pudongAdditions, xuhuiAdditions } from './space-shanghai-riverfront-additions';
+import { bundLandmarks, pudongLandmarks } from './space-shanghai-riverfront';
+import { attachMandarinLighting } from './space-shanghai-mandarin-lighting';
 
 // A site may contain an outline of the whole development AND multiple
 // building:part polygons. Consume all of them together or retain the complete
 // fallback. In particular, an absent tower must not erase its neighbours.
-type Site = {
+export type ShanghaiSite = {
   key: string; ways: (number | string)[];
   // A separately editable interior needs the same lot check as its
   // exterior. Only the exterior owns the old footprint faces.
-  requires?: number[];
+  requires?: (number | string)[];
   walks?: number[]; openings?: Plan[]; replanted?: string[]; greens?: string[];
   build(lots: Lot, material: MaterialFactory, font: Font, roads: ShanghaiRoad[]): ReturnType<typeof aurora>;
 };
 const regentWays = [293504479, 446933512, 405326599];
-const xuhui: Site[] = [
+const xuhui: ShanghaiSite[] = [
+  ...xuhuiAdditions,
   { key: 'xuhuiX', ways: [863990764], build: artTower },
   { key: 'xuhuiY', ways: [792384120], build: campusShell(false) },
   { key: 'xuhuiZ', ways: [745277169,745277170,745277171,792384114,792384115], build: campusShell(true) },
@@ -160,7 +166,10 @@ const xuhui: Site[] = [
   ...luminaSites,
   ...mediaSites,
 ];
-const northBund: Site[] = [
+const bundSites: ShanghaiSite[] = [
+  ...bundHeritageSites,
+  ...bundLandmarks,
+  ...bundAdditions,
   { key: 'regent', ways: regentWays, build: regent },
   { key: 'regentInteriors', ways: [], requires: regentWays, build: regentInteriors },
   { key: 'broadway', ways: [488961017, 744512992], build: broadway },
@@ -176,8 +185,8 @@ const northBund: Site[] = [
   { key: 'suzhouQuay', ways: [], requires: [24476069, 293504494], build: suzhouQuay },
 ];
 
-const sites: Site[] = [
-  ...northBund,
+const sites: ShanghaiSite[] = [
+  ...bundSites,
   ...xuhui,
   { key:'pingAn', ways:[164958064,164958063,164958065,164958066,165170316,520990201], build:pingAn },
   { key:'bos', ways:[166602811,166602829,'relation/12980923'], walks:[965004770,965004771], build:bankShanghai },
@@ -200,6 +209,8 @@ const sites: Site[] = [
   civicSite('eastGarden',eastGarden),
   { ...civicSite('willow',willow), replanted:['way/47280147','way/965081086','way/965081087','way/194474148','way/167055324'] },
   ...northSites,
+  ...pudongLandmarks,
+  ...pudongAdditions,
   { ...civicSite('dbsCourt',dbsCourt), openings: dbsCourt.cuts as Plan[] },
   { ...civicSite('jinmaoYard',jinmaoYard), replanted: ['way/165367182', 'way/165367185', 'way/961656407', 'way/961656411'], greens: ['way/165367182', 'way/165367185', 'way/961656407', 'way/961656411'] },
   { ...civicSite('jinmaoCourts',jinmaoCourts), openings: jinmaoCourts.cuts as Plan[] },
@@ -238,7 +249,7 @@ const sites: Site[] = [
   civicSite('rampWalk',rampWalk),
   civicSite('b4Plaza',b4Plaza),
   civicSite('b5Plaza',b5Plaza),
-  { ...civicSite('mandarinGarden',mandarinGarden), replanted:['way/959649121','way/965030440','way/965030446','way/965030447','way/965030448'] },
+  { ...civicSite('mandarinGarden',mandarinGarden,mandarinGardenDetails), replanted:['way/959649121','way/965030440','way/965030446','way/965030447','way/965030448'] },
   { ...civicSite('twinGarden',twinGarden), replanted:['way/965030420','way/965030423','way/965030424'] },
   { ...civicSite('yanlordGarden',yanlordGarden), replanted:['way/754483189','way/754483190','way/754765336','way/754765344','way/948913519'] },
   { ...civicSite('fortuneGarden',fortuneGarden), replanted:['way/964452011','way/964452013'] },
@@ -285,13 +296,16 @@ export function lujiazuiSites(polygons: ShanghaiPolygon[], roads: ShanghaiRoad[]
   const lots = new Map(polygons.filter(p => p.kind === 'building').map(p => [p.id, p]));
   return sites.flatMap(site => {
     const { key, ways, walks = [], openings = [], replanted = [], greens = [], build } = site;
-    const district = northBund.includes(site) ? 'bund' : xuhui.includes(site) ? 'xuhui' : 'pudong';
-    if (site.requires && !site.requires.every(id => lots.has('way/' + id))) return [];
-    const ids = ways.map(way => typeof way === 'number' ? 'way/' + way : way);
+    const district = bundSites.includes(site) ? 'bund' : xuhui.includes(site) ? 'xuhui' : 'pudong';
+    const osm = (way: number | string) => typeof way === 'number' ? 'way/' + way : way;
+    if (site.requires && !site.requires.every(id => lots.has(osm(id)))) return [];
+    const ids = ways.map(osm);
     if (!ids.every(id => lots.has(id))) return [];
     const create = (material: MaterialFactory, font: Font) => {
       const group = build(lots, material, font, roads);
+      if (key === 'mandarin') attachMandarinLighting(group);
       if (district === 'bund' || district === 'xuhui') group.userData.spaceBundSite = key;
+      else group.userData.spacePudongSite = key;
       return group;
     };
     return [{ key, district, ids, walks, openings, replanted, greens, create }];

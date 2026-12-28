@@ -3,7 +3,7 @@ import type { Font } from 'three/addons/loaders/FontLoader.js';
 import type { CityGeometry } from './space-shanghai-geometry';
 import { length,lettering,localFace,panel,planPoint,wall,wordmark,type Face,type Plan } from './space-shanghai-block';
 import { screen } from './space-shanghai-advert';
-import { entrance } from './space-shanghai-retail';
+import { mallDoors } from './space-shanghai-super-brand-door';
 import { apron } from './space-shanghai-plaza';
 import { crownCourse,stripes,type BrandKit } from './space-shanghai-super-cladding';
 import names from './space-shanghai-inscriptions.json';
@@ -29,10 +29,22 @@ export function superPortal(g:CityGeometry,ring:Plan,font:Font,kit:BrandKit) {
   for(const s of [-1,1]) {
     const end=s<0?left:right;
     const edge=s*8.969,w=Math.abs(end-edge),mid=(edge+end)*.5;
-    band(mid,w,21.665,43.383,-.077,cream,1.253);
+    // The 3F covered approach ends at the middle of the left pier.
+    // Carry the same opening through the stone and the striped facing.
+    const gapL=-13.69,gapR=-11.81,head=13.21;
+    if(s<0){
+      const cap=21.665+43.383/2,foot=21.665-43.383/2;
+      for(const [x0,x1,y0,y1] of [[end,gapL,foot,cap],[gapR,edge,foot,cap],
+        [gapL,gapR,foot,10.0],[gapL,gapR,head,cap]]){
+        band((x0+x1)/2,x1-x0,(y0+y1)/2,y1-y0,-.077,cream,1.253);
+      }
+      stripes(g,f,end,gapL,9.274,13.38,kit);
+      stripes(g,f,gapR,edge,9.274,13.38,kit);
+      stripes(g,f,gapL,gapR,head,13.38,kit);
+    }else band(mid,w,21.665,43.383,-.077,cream,1.253);
     const half=(s*5.326+edge)*.5;
     band(half,3.643,33.512,19.622,-.077,cream,1.253);
-    stripes(g,f,edge,end,9.274,43.207,kit);
+    stripes(g,f,edge,end,s<0?13.38:9.274,43.207,kit);
     stripes(g,f,s*5.326,edge,23.794,43.207,kit);
     const offset=s===1?15.932:-16.865;
     screen(g,f,offset,29.072,14.29,24.065,.434,dark,display);
@@ -49,7 +61,18 @@ export function superPortal(g:CityGeometry,ring:Plan,font:Font,kit:BrandKit) {
   // The upper three slots have folded, faceted metal fins. Lower levels
   // show a continuous recessed glazed stairwell between the two piers.
   slots(0,10.673,23.611,21.692,8,-.928);
-  slots(0,17.934,.023,23.693,14,-1.179);
+  // Carry the street doorway through the recessed curtain and use
+  // clear glass only between the two existing 3F bakery window sills.
+  for(const [a,b,lo] of [[-8.967,.045,.023],[.045,3.005,3.483],[3.005,8.967,.023]]){
+    wall(g,[planPoint(f,b,-1.179),planPoint(f,a,-1.179)],lo,10.22,glass,undefined,false);
+  }
+  for(const [lo,hi,pane] of [[10.22,12.54,kit.clear],[12.54,23.716,glass]] as const){
+    wall(g,[planPoint(f,8.967,-1.179),planPoint(f,-8.967,-1.179)],lo,hi,pane,undefined,false);
+  }
+  for(let i=0;i<=14;i++){
+    const u=17.934*(i/14-.5),lo=u>=0 && u<3.005?3.483:.023;
+    band(u,.091,(lo+23.716)/2,23.716-lo,-1.068,steel,.168);
+  }
   for(const side of [-1,1]){
     band(side*9.019,.142,11.831,23.723,.036,bronze,1.455);
     band(side*5.352,.162,34.477,21.691,.059,bronze,1.114);
@@ -74,7 +97,7 @@ export function superPortal(g:CityGeometry,ring:Plan,font:Font,kit:BrandKit) {
   }
   apron(g,f,paving,left-.332,right+.181,-2.227,4.51,.021,5.31,.991,4.35);
   const lobby:Face=(u,y,d=0)=>f(u,y,d-.214);
-  entrance(g,lobby,.041,12.2,4,3.689,3.338,kit,gold);
+  mallDoors(g,lobby,.041,12.2,4,3.689,3.338,kit,2,gold);
   band(0,16.18,4.261,.698,3.187,bronze,.422);
   band(0,15.756,4.598,.092,3.308,warm,.307);
   for(const u of [-5.954,-3.573,-1.192,1.192,3.573,5.954]) {
@@ -86,7 +109,7 @@ export function superPortal(g:CityGeometry,ring:Plan,font:Font,kit:BrandKit) {
   // Adjacent L3 doors line up with the straight final threshold, clear of
   // the stair down to the glass entrance centred at street level.
   const upper:Face=(u,y,d=0)=>f(-12.75+u,y,d+.045);
-  entrance(g,upper,10.01,5.798,3,3.395,1.21,kit);
+  mallDoors(g,upper,10.01,5.798,3,3.395,1.21,kit,1);
   slots(-12.75,5.785,13.57,1.236,4,.134);
   band(-12.75,6.05,14.883,.131,.293,metal);
   for(const u of [12.33]){

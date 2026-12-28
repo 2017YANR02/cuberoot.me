@@ -189,13 +189,16 @@ function vestibule(g: CityGeometry,m: Paint) {
   for(let i=1;i<points.length;i++) {
     if(i===4) continue;
     const p=points[i],q=points[(i+1)%points.length],face=front(q,p),w=length(p,q);
-    panel(g,face,[w+.073,4.156,.14],[0,2.247,-.069],m.wood);
-    panel(g,face,[w,.157,.139],[0,.259,.026],m.black);
-    panel(g,face,[w,.039,.103],[0,.346,.057],m.gold);
+    // The west branch shares this frame with the entrance to the wellness centre.
+    if(i!==5) {
+      panel(g,face,[w+.073,4.156,.14],[0,2.247,-.069],m.wood);
+      panel(g,face,[w,.157,.139],[0,.259,.026],m.black);
+      panel(g,face,[w,.039,.103],[0,.346,.057],m.gold);
+    }
     const count=Math.ceil(w/1.266);
     for(let j=0;j<count;j++) {
       const u=w*((j+.5)/count-.5);
-      panel(g,face,[w/count-.023,3.795,.105],[u,2.257,-.016],m.rear);
+      if(i!==5 || j===0 || j===count-1) panel(g,face,[w/count-.023,3.795,.105],[u,2.257,-.016],m.rear);
       pool(m,face(u,4.032,.624),.722);
       drum(g,face(u,4.232,.167),.059,.022,m.light,.059,10);
     }

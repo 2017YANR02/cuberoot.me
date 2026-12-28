@@ -9,6 +9,99 @@ import type { ShanghaiRoad } from './space-shanghai-bridges';
 const bins = 2048, bands = 4;
 const orbit = Math.PI * 2;
 const correction = new Map([
+  ['way/1370141322', 6.49],
+  ['way/1370141321', 7.42],
+  ['way/670670982', 50],
+  ['way/1370141325', 12.4],
+  ['way/1316877742', 45.5],
+  ['way/1206364719', 20.2],
+  ['way/1206370536', 26.8],
+  ['way/1206370537', 20.3],
+  ['way/730921135', 274.95],
+  ['way/1546451607', 23.76],
+  ['way/1546451606', 110.56],
+  ['way/1375762973', 80],
+  ['way/1375762972', 80],
+  ['way/1540167631', 280],
+  ['way/1203106016', 28.64],
+  ['way/447994705', 44.94],
+  ['way/865171639', 150.21],
+  ['way/1376876640', 19.1],
+  ['way/745277168', 16.628],
+  ['way/865171647', 35.64],
+  ['way/307455604', 14.676],
+  ['way/1271909276', 14.73],
+  ['way/307448822', 41.35],
+  ['way/985832361', 18.2],
+  ['way/732026539', 157.5],
+  ['way/204303344', 106.72],
+  ['relation/19063615', 20.21],
+  ['way/301743511', 27.41],
+  ['way/593755890', 0],
+  ['way/593755889', 30.58],
+  ['way/593755888', 30.58],
+  ['way/593755886', 30.58],
+  ['way/593755883', 30.58],
+  ['way/593755868', 5.98],
+  ['way/48759637', 5.98],
+  ['way/781767763', 16.75],
+  ['way/495772385', 12.2155],
+  ['way/474384479', 81.28],
+  ['way/419825799', 10.1],
+  ['way/206159773', 14.99],
+  ['way/197403279', 17.49],
+  ['way/1286965538', 300],
+  ['way/859488900', 56.81],
+  ['way/859488902', 40.73],
+  ['way/859488901', 60.83],
+  ['way/10627378', 92.745],
+  ['relation/19600212', 65.25],
+  ['way/899205735', 193.71],
+  ['way/1429697263', 102.54],
+  ['way/899205734', 100.21],
+  ['way/899205736', 74.21],
+  ['way/1429697292', 11.45],
+  ['way/899205733', 100.57],
+  ['way/967274376', 5.59],
+  ['way/967274361', 11.06],
+  ['way/967274421', 14.69],
+  ['way/967274377', 22.2],
+  ['way/959064097', 31.59],
+  ['way/959064096', 22.87],
+  ['way/959064095', 40.31],
+  ['way/959064094', 31.59],
+  ['way/446937835', 34.747],
+  ['way/292818817', 22.836],
+  ['way/177930863', 20.976],
+  ['way/1370140183', 11.72],
+  ['way/1208840254', 14.9],
+  ['relation/12882160',0],['way/957643179',120.56],['way/957643178',18.06],['way/164972442',100.21],
+  // North Bund, including the two high-rise buildings above the podium.
+  ['way/499430059',188],['way/442978951',180],['relation/19215204',263],['way/730914401',263],
+  ['way/656626158',130],['way/307911305',99.6],['way/1322937148',56],['way/656626157',54],
+  ['way/442978949',319.71],['way/442978944',171.56],['way/1318376931',12],
+  ['way/1318376929',17.56],['way/1318376930',17.56],['way/520206090',23.56],
+  ['way/744266710',45.63],['way/189037696',13.45],['way/446937834',119.62],['way/446937836',119.62],
+  ['way/11629370',20.72],['way/130396592',31.12],['way/177714724',144.46],
+  ['way/177714739',0],['way/656626139',27.6],['way/10726438',198.46],['way/325216963',87.5],
+  ['way/206160228',168.34],['way/447024800',25.9],
+  ['relation/19215203',25.5],['way/446939505',22.6],['way/446937832',99.86],
+  ['way/656626142',10.4],['way/656626143',10.75],
+  ['way/534041279',50.09],['way/310766269',105.51],
+  ['way/515758765',8.51],['way/515758786',8.51],
+  ['way/850733206',5.09],['way/301872135',39.71],['way/137230485',40.21],['way/206382288',69.90],
+  ['way/232498681',50.18],['way/380340032',25.497],['way/369237839',79.86],['way/446933545',76.71],
+  ['way/446933520',39.85],['way/1318770895',89.08],['way/1156865543',150.21],
+  // Bund Finance Center and the south waterfront.
+  ['way/495105937',25.79],['way/142741996',112],['way/520214802',79.35],['way/520214798',28],
+  ['way/447024817',180],['way/447024809',180],['way/520214805',24],['way/520214806',24],
+  ['way/447024813',58],['way/447024814',65],['way/447024801',60],['way/447024802',70],
+  ['way/447024808',20],['way/447024815',43],['way/298132744',49.05],['way/298132743',165],['way/835404105',0],
+  ['way/113520430',210],['way/956369929',12.615],['way/1064509399',59.56],
+  ['way/1274074066',0],['way/153273252',109],['way/965047351',37],
+  ['way/135840678',0],['way/165592610',175.15],['way/165592617',175.15],['way/526195121',16.83],
+  ['way/164972436',155.47],['way/164972435',0],['way/525374006',287.56],
+  ['way/525374007',35.4],['way/525374008',130.16],['way/525374009',210.56],
   ['way/964420112',0],['way/964452001',12.92],['way/964452012',4.39],['way/810390875',3.61],
   ['way/836643387',6.59],['way/948059115',4.43],['way/948059114',4.43],
   ['relation/12980924',168.8],['relation/12981309',220],['way/164903482',206],['relation/12981053',239.1],
@@ -69,13 +162,56 @@ type Edge = {
   x: number; z: number; dx: number; dz: number; width: number;
   height: number; shade: number; phase: number;
 };
+// Multipolygon members carry the same OSM ID. Their podiums should not
+// occlude the tower or fill in the space between buildings in the glass.
+// The west marina is one water polygon in the map. Use the buildings' own
+// closed outlines, leaving the gap over the water and the quay unobstructed.
+function marinaRoof(id:string, height:number, plan:ShanghaiPolygon['points']):ShanghaiPolygon {
+  return { id:'marina/'+id, kind:'building', height, points:[...plan, plan[0]] };
+}
+const marina = [
+  marinaRoof('west',34.74,[[423.969,88.615],[452.687,81.866],[460.602,115.549],[431.884,122.297]]),
+  marinaRoof('east',45.24,[[460.377,80.059],[488.414,73.471],[498.459,116.216],[470.422,122.805]]),
+  marinaRoof('atrium',34.98,[[452.73,82.051],[460.421,80.244],[466.851,107.609],[459.161,109.416]]),
+  marinaRoof('6',61.19,[[586.81,102.24],[611.42,100.71],[612.41,116.62],[608.37,116.87],
+    [610.55,151.96],[582.99,153.67],[582.16,140.21],[580.58,140.31]]),
+  marinaRoof('7',35.87,[[619.38,89.18],[632.37,88.38],[632.51,90.7],[643.81,90],[645.2,112.37],
+    [640.95,112.63],[641.68,124.38],[642.45,124.33],[643.29,137.85],[623.27,139.09],
+    [622.6,128.21],[623.1,128.18],[621.66,105.02],[620.36,105.1]]),
+  marinaRoof('bridge',42.32,[[610.99,93.66],[619.62,93.13],[620.36,105.1],[621.66,105.02],
+    [623.1,128.18],[609.13,129.05],[608.37,116.87],[612.41,116.62]]),
+  marinaRoof('lock',9.24,[[540.383,213.682],[565.835,211.306],[568.013,234.625],[542.56,237.001]]),
+];
+
+// Keep the low north wing and the round east hall out of the tower reflection.
+const financeRoofs: ShanghaiPolygon[] = [
+  { id:'centuryFinance/spine',kind:'building',height:130.55,points:[[778.443,1379.646],[840.438,1358.818],[842.865,1366.042],[780.87,1386.869],[778.443,1379.646]] },
+  { id:'centuryFinance/front',kind:'building',height:120.43,points:[[780.87,1386.869],[834.713,1368.78],[840.25,1385.263],[824.121,1386.866],[816.392,1388.98],[810.803,1391.184],[802.216,1396.272],[795.206,1401.281],[787.652,1407.056],[780.87,1386.869]] },
+  { id:'centuryFinance/north',kind:'building',height:21.18,points:[[780.68,1378.894],[773.055,1359.493],[844.265,1335.949],[848.752,1350.814],[841.048,1353.318],[842.609,1358.089],[780.68,1378.894]] },
+  { id:'centuryFinance/east',kind:'building',height:10.69,points:[[834.713,1368.78],[842.865,1366.042],[840.486,1358.961],[849.404,1355.173],[856.124,1356.587],[858.653,1358.87],[862.265,1368.301],[861.475,1374.052],[856.486,1378.387],[839.506,1383.047],[834.713,1368.78]] },
+];
+
+function roofHeight(p: ShanghaiPolygon) {
+  if (p.id === 'relation/12894549') return p.points.some(([x]) => x < 645) ? 26.03 : 109.56;
+  if (p.id === 'relation/12876241') return p.points.length === 9 ? 158.6 : p.points.length === 13 ? 16.58 : 16.7;
+  if (p.id === 'relation/5496035') {
+    const xs = p.points.map(([x]) => x);
+    return Math.max(...xs) - Math.min(...xs) > 70 ? 26.5 : 176.5;
+  }
+  if (p.id === 'relation/12981307') return p.points.length === 9 ? 203.35 : 12;
+  if (p.id === 'relation/12981302') return p.points.length === 9 ? 22.8 : 187.35;
+  if (p.id === 'relation/12981303') return p.points.some(([x]) => x > 500) ? 20.56 : 179.56;
+  if (p.id === 'relation/12981304') return p.points.some(([x]) => x < 535) ? 32.17 : 167.56;
+  return correction.get(p.id) ?? p.height!;
+}
 function edges(polygons: ShanghaiPolygon[]) {
   const result: Edge[] = [];
   for (const p of polygons) {
     if (p.kind !== 'building') continue;
-    const height = correction.get(p.id) ?? p.height!;
+    const height = roofHeight(p);
     const [px, pz] = p.points[0];
-    if (height < 9 || px < -3050 || px > 2850 || pz < -1400 || pz > 4840) continue;
+    if (!(height > 0)) continue;
+    if ((height < 9 || px < -3050 || px > 2850 || pz < -1400 || pz > 4840) && !correction.has(p.id)) continue;
     let area = 0;
     for (let i = 1; i < p.points.length; i++) {
       const [x, z] = p.points[i-1], [a, b] = p.points[i];
@@ -177,8 +313,9 @@ export function reflectCity(root: THREE.Object3D, polygons: ShanghaiPolygon[], r
     }
   });
   if (!entries.size) return [];
-  const walls = edges(polygons);
-  const ground = groundPlan(polygons, roads);
+  const plan = polygons.filter(p => p.id !== 'relation/12894550').concat(marina,financeRoofs);
+  const walls = edges(plan);
+  const ground = groundPlan(plan, roads);
   const wave = new Float32Array(bins * 2);
   for (let i = 0; i < bins; i++) {
     wave[i * 2] = Math.cos(i * orbit / bins);

@@ -106,7 +106,6 @@ export function block(name: string, anchor: Point, lots: Lot, material: Material
   const group = () => {
     const result = g.finish();
     for (const mesh of result.children as THREE.Mesh<THREE.BufferGeometry, Material>[]) {
-      mesh.name = mesh.material.name;
       if (['bund-regent-clear-v1','pudong-glass-structural-v1','pudong-pontoon-guides-v1', 'pudong-glass-tower-skin-v1', 'pudong-outline-light-v1', 'pudong-glass-pleat-v1'].includes(mesh.material.userData.spaceShaderKey)) mesh.castShadow = false;
     }
     return result;
@@ -225,8 +224,8 @@ export function curvedFront(ring: Plan, centre: number): Face {
 // Use the typeface's advances for Latin names. Centre each glyph at its
 // printed position, preserving different cap and lowercase heights.
 export function wordmark(g: CityGeometry, face: Face, font: Font, text: string, at: Vec3, width: number,
-  height: number, ink: Material, options: { depth?: number; slant?: number; weight?: number; spacing?: number } = {}) {
-  const { depth = .17, slant = 0, weight = .012, spacing = .028 } = options;
+  height: number, ink: Material, options: { depth?: number; slant?: number; weight?: number; spacing?: number; curveSegments?: number } = {}) {
+  const { depth = .17, slant = 0, weight = .012, spacing = .028, curveSegments = 4 } = options;
   const advances = [...text].map(c => font.data.glyphs[c].ha / font.data.resolution + spacing);
   const total = advances.reduce((v,a) => v+a,0) - spacing;
   const shapes = font.generateShapes(text, 1);
@@ -239,7 +238,7 @@ export function wordmark(g: CityGeometry, face: Face, font: Font, text: string, 
     if (letter === ' ') return;
     const w = advances[i] - spacing;
     const geo = new THREE.ExtrudeGeometry(font.generateShapes(letter, 1), {
-      depth: .064, bevelEnabled: weight > 0, bevelThickness: .006, bevelSize: weight, bevelSegments: 1, curveSegments: 4,
+      depth: .064, bevelEnabled: weight > 0, bevelThickness: .006, bevelSize: weight, bevelSegments: 1, curveSegments,
     });
     geo.translate(-w/2, -(bounds.min.y+bounds.max.y)/2, 0);
     geo.scale(sx, sy, depth / (weight > 0 ? .076 : .064));

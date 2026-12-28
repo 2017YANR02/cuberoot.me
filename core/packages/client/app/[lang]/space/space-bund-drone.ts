@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { onWestBund, world3 } from './space-xuhui-survey';
+import { createShanghaiFlight } from './space-shanghai-flight-path';
 
 export type FlightPlan = 'circle' | 'flyby' | 'paused' | null;
 export type FlightAction = 'home' | 'down' | 'horizon' | 'circle' | 'flyby';
@@ -97,11 +98,12 @@ export class BundDrone {
   private readonly route:ReturnType<typeof flight>;
   private readonly radius:number;
   private readonly rise:number;
+  private local: ReturnType<typeof createShanghaiFlight>;
   private angle = -.158;
   private distance = 0;
   plan:FlightPlan = null;
   get automatic() { return this.plan==='circle'||this.plan==='flyby'; }
-  constructor(private camera:THREE.PerspectiveCamera,private target:THREE.Vector3, view='') {
+  constructor(private camera:THREE.PerspectiveCamera,private target:THREE.Vector3,private view='') {
     this.origin=camera.position.clone();
     const west=onWestBund(this.origin);
     const skyline=west && /^westBund(AI|Media|Lumina)/.test(view);
@@ -123,6 +125,7 @@ export class BundDrone {
         this.plan='flyby';
         if (previous!=='paused') {
           this.distance=0;
+          this.local=createShanghaiFlight(this.view,action,this.camera.position,this.target);
           this.camera.fov=49;
         }
         this.tick(0,0);
@@ -131,6 +134,8 @@ export class BundDrone {
       if (previous!=='circle') {
         this.plan='circle';
         const p=this.camera.position;
+        this.distance=0;
+        this.local=createShanghaiFlight(this.view,action,p,this.target);
         this.angle=Math.atan2(p.x-this.centre.x,p.z-this.centre.z);
         this.camera.fov=46;
         this.tick(0,0);
@@ -150,7 +155,10 @@ export class BundDrone {
 
   tick(seconds:number,speed:number) {
     if (!this.automatic) return;
-    if (this.plan==='flyby') {
+    if (this.local) {
+      this.distance+=Math.min(speed,this.local.maxSpeed)*seconds;
+      if (this.local.sample(this.distance,this.camera.position,this.target)) this.plan=null;
+    } else if (this.plan==='flyby') {
       const {track,sight}=this.route;
       const length=track.getLength();
       this.distance=Math.min(length,this.distance+Math.min(speed,28)*seconds);

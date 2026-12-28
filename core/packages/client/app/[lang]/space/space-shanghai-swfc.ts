@@ -3,15 +3,19 @@ import { curtain } from './space-shanghai-curtain';
 import type { MaterialFactory } from './space-shanghai-geometry';
 import { architecturalGlass } from './space-shanghai-glass';
 import { outlineLight } from './space-shanghai-outline-light';
+import { arenaHalf, arenaTop } from './space-shanghai-swfc-deck-plan';
+import { hatch, mouth } from './space-shanghai-swfc-transfer-plan';
+import { galleryJoint, pierceSlab } from './space-shanghai-swfc-transfer-voids';
 import roof from './space-shanghai-swfc-roof.json';
 import { Members } from './space-shanghai-tower-members';
 import type { Vec3 } from './space-state';
+import {
+  parkWindows, swfcCut as cut, swfcDepth as depth, swfcDiagonal as diagonal,
+  swfcRadius as radius, swfcYaw,
+} from './space-shanghai-swfc-suite-windows';
 
 // U follows the diagonal sky bridge. The curved faces are cylindrical
 // cuts on a 57.95 m square, tangent at +51.335. Z is the negative V axis.
-const radius=2537.074, diagonal=57.95/Math.SQRT2;
-const cut=(h:number)=>radius-Math.sqrt(radius**2-Math.max(0,h-51.335)**2);
-const depth=(h:number)=>diagonal-cut(h);
 const jamb=(h:number)=>23.86+(h-436.2)*6.31/42.3;
 const bridgeDepth=(h:number)=>h<474 ? 4.6+(474-h)*.125 : 4.6-(h-474)*.7/4.5;
 const levels=Array.from(new Set([0,15,26,35.74,51.335,423.6,427.95,434.1,436.2,438.65,439,
@@ -30,6 +34,7 @@ export function financialCenter(material:MaterialFactory, includeHall=true) {
   const blue=new Members(g,outlineLight(finish('Indigo edge lights',0x1e68ff,.23,.33,5.8)));
   const lights=new Members(g,finish('Warm white soffit luminaires',0xffe9c8,.21,.35,2.68));
   const clear=new Members(g,architecturalGlass(finish('Observatory glazing',0x9dbbca,.3,.15,.001)));
+  const windows = Object.values(parkWindows);
   const aperture=(h:number)=>h>=436.2 && h<478.5;
   // One strip on the long face between two possibly sloping limits.
   function span(m:Members,side:number,a:number,b:number,x0:number,x1:number,
@@ -68,8 +73,24 @@ export function financialCenter(material:MaterialFactory, includeHall=true) {
         const w=arena?21.6:jamb(a), v=arena?21.6:jamb(b);
         span(pane,side,a,b,-cut(a),-w,-cut(b),-v);
         span(pane,side,a,b,w,cut(a),v,cut(b));
-        if(arena) span(lookout,side,a,b,-w,w);
-      } else span(pane,side,a,b,-cut(a),cut(a),-cut(b),cut(b));
+        if(arena) {
+          // The 94F double-height hall supplies the transparent central bays.
+          span(lookout,side,a,b,-w,-arenaHalf);
+          span(lookout,side,a,b,arenaHalf,w);
+        }
+      } else if(a>=427.95 && b<=arenaTop) {
+        span(pane,side,a,b,-cut(a),-arenaHalf,-cut(b),-arenaHalf);
+        span(pane,side,a,b,arenaHalf,cut(a),arenaHalf,cut(b));
+      } else {
+        // The Park Hyatt rooms supply their own transparent infill. Split only
+        // the NW pane at existing grid lines, keeping U/H UVs on both returns.
+        const room = windows.find(w => w.side === side &&
+          w.courses.some((h, i) => h === a && w.courses[i + 1] === b));
+        if (room) {
+          span(pane,side,a,b,-cut(a),room.left,-cut(b),room.left);
+          span(pane,side,a,b,room.right,cut(a),room.right,cut(b));
+        } else span(pane,side,a,b,-cut(a),cut(a),-cut(b),cut(b));
+      }
       if(voided) {
         const x=side*jamb(a), y=side*jamb(b);
         // The two jambs flank both bridges. Keep the gap between them open.
@@ -154,16 +175,16 @@ export function financialCenter(material:MaterialFactory, includeHall=true) {
   }
   // Service roof below the glazed 97F gallery. The two perimeter returns
   // stand proud of the deck and leave a slot below the bridge soffit.
-  g.box([48,.22,23.32],[0,434.09,0],shadow.material);
+  pierceSlab(g,shadow,[48,.22,23.32],434.09,hatch);
   for(const s of [-1,1]){
     g.box([47.85,2,.21],[0,435.2,11.495*s],shadow.material);
     g.box([47.85,.18,.32],[0,436.12,11.495*s],panel.material);
   }
-  g.box([50.8,.35,13.6],[0,438.825,0],fin.material);
+  pierceSlab(g,fin,[50.8,.35,13.6],438.825,mouth);
   // Flush joints, rails and low-level lighting keep the full width
   // walkable. Only the transverse frames carry the shallow glass ridge.
-  for(let i=-20;i<=20;i++) shadow.strut([i*1.2,439.001,-6.79],[i*1.2,439.001,6.79],.015);
-  for(let i=-5;i<=5;i++) shadow.strut([-24.2,439.001,i*1.2],[24.2,439.001,i*1.2],.015);
+  for(let i=-20;i<=20;i++) galleryJoint(shadow,true,i*1.2);
+  for(let i=-5;i<=5;i++) galleryJoint(shadow,false,i*1.2);
   for(const s of [-1,1]){
     const z=s*6.8;
     lights.strut([-24.2,439.026,5.12*s],[24.2,439.026,5.12*s],.08);
@@ -249,6 +270,6 @@ export function financialCenter(material:MaterialFactory, includeHall=true) {
   }
   for(const m of [pane,lookout,trim,shadow,panel,fin,blue,clear,lights])m.flush();
   const root=group();
-  root.rotation.y=85.04*Math.PI/180-.58;
+  root.rotation.y=swfcYaw;
   return root;
 }

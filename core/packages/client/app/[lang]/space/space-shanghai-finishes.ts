@@ -175,8 +175,11 @@ export function exteriorFinish(m: Material, role: typeof finishes[number]) {
           diffuseColor.rgb*=(1.-joint*.451)*(1.-band*.22)+fine*(slab-.5)*.06
              +(crystal-.5)*.36*(1.-smoothstep(.24,.92,fwidth(cell.x)*43.));
           float angle=s/3.716;
-          float wash=exp(-.038*h)*(.48+.52*pow(.5+.5*cos(6.28319*angle),2.));
-          kerbPool=mix(wash+.18*exp(-.053*abs(h-41.)),.173+exp(-.14*abs(h-94.))+.436*exp(-.102*h),rose);
+          // A multisample pixel centre can fall far outside a thin slab.
+          // The uplight fades above its emitter and never gains below it.
+          float above=max(0.,h);
+          float wash=exp(-.038*above)*(.48+.52*pow(.5+.5*cos(6.28319*angle),2.));
+          kerbPool=mix(wash+.18*exp(-.053*abs(h-41.)),.173+exp(-.14*abs(h-94.))+.436*exp(-.102*above),rose);
         }
       } else if (pdFinish==2.) {
         float s=dot(loc,vec2(kerbN.z,-kerbN.x));

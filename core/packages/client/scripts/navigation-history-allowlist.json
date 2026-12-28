@@ -1,5 +1,10 @@
 [
   {
+    "path": "app/[lang]/space/page.tsx",
+    "call": "useQueryState('vehicle') history='push'",
+    "reason": "进入可分享的全屏车辆拆解视图，返回时保留上海场景和乘车位置"
+  },
+  {
     "path": "app/[lang]/workspace/Meetings.tsx",
     "call": "useQueryState('meeting') history='push'",
     "reason": "打开会议纪要详情，返回时保留列表筛选"

@@ -31,12 +31,15 @@ function crownWall(k: TowerKit) {
       if (window && low>=565.3 && high<=578.5) continue;
       const slot=window && window.holes.some(q=>q[0]===i+1) &&
         ((low>=582.9 && high<=591.7) || (low>=596.1 && high<=604.9) || (low>=609.3 && high<=618.1));
+      // The 121F stair leads up to a single glazed dining bay just before
+      // the western turbine bank. Both jambs and both rails remain in place.
+      const skybox=low===565.3 && high===569.7 && i>=96 && i<99;
       const v=117+j+.001, t=117+j+.999;
       if (cut>low) {
-        if (!slot) k.skin.triangle(a,b,c,i,v,i,t,i+1,t);
-        k.alloy.strut(a,b,.066,4,.208);
+        if (!slot && !skybox) k.skin.triangle(a,b,c,i,v,i,t,i+1,t);
+        if (!skybox || i===96) k.alloy.strut(a,b,.066,4,.208);
       }
-      if (next>low && !slot) k.skin.triangle(a,c,d,i,v,i+1,t,i+1,v);
+      if (next>low && !slot && !skybox) k.skin.triangle(a,c,d,i,v,i+1,t,i+1,v);
       if (low<Math.min(end(i),end(i+1))) k.alloy.strut(a,d,.086,4,.15);
       if (slot) {
         for (let l=1; l<12; l++) {

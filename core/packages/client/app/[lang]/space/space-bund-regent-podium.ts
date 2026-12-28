@@ -34,10 +34,10 @@ const row=(p:Plan,y:number): Vec3[]=>p.map(([x,z])=>[x,y,z]);
 
 // Each pane inherits a different address for the simulated lights inside.
 // The dark transoms and fins are separate solids at the edge of the glass.
-function skin(g: CityGeometry, path: Plan, lo: number, hi: number, m: Paint, seed: number, pitch=2.16,transparent=false) {
+function skin(g: CityGeometry, path: Plan, lo: number, hi: number, m: Paint, seed: number, pitch=2.16,transparent:boolean|'open'=false) {
   const w=path.slice(1).reduce((v,p,i)=>v+length(path[i],p),0);
   const count=Math.max(1,Math.round(w/pitch));
-  ribbon(g,row(path,lo),row(path,hi),transparent?m.windows:m.lower,(u,v)=>[seed+count*u/w,.001+.998*v]);
+  if(transparent!=='open') ribbon(g,row(path,lo),row(path,hi),transparent?m.windows:m.lower,(u,v)=>[seed+count*u/w,.001+.998*v]);
   for(let i=1;i<path.length;i++) {
     const p=path[i-1],q=path[i],face=front(p,q),span=length(p,q);
     const panes=Math.max(1,Math.round(span/pitch));
@@ -155,7 +155,7 @@ function riverPiers(g: CityGeometry,m: Paint) {
 
 // Most of the stepped podium has full-height glass bays. The east end
 // alternates glazed openings with the service cores under the rooftop bar.
-function wrap(g: CityGeometry,path: Plan,bays: number,seed: number,m: Paint,program: 'lounge'|'service'|'terrace'|'upper'|'annex'|'cafe'='lounge') {
+function wrap(g: CityGeometry,path: Plan,bays: number,seed: number,m: Paint,program: 'lounge'|'service'|'terrace'|'upper'|'annex'|'cafe'|'pool'='lounge') {
   const strip=[path[0]];
   for(let i=1;i<path.length;i++) {
     const previous=path[i-1],next=path[i];
@@ -180,7 +180,7 @@ function wrap(g: CityGeometry,path: Plan,bays: number,seed: number,m: Paint,prog
       }
       panel(g,face,[w-.15,.081,.24],[0,.205,.276],m.warm);
     } else {
-      skin(g,[p,q],.147,4.61,m,seed+2*i,2.54,program==='annex'||program==='cafe');
+      skin(g,[p,q],.147,4.61,m,seed+2*i,2.54,program==='pool'?'open':program==='annex'||program==='cafe');
       if(program!=='terrace'&&program!=='cafe') skin(g,[p,q],5.06,crown,m,seed+2*i+19,2.54,program==='annex');
       else panel(g,face,[w+.008,.068,.426],[0,5.086,.087],m.trim);
     }
@@ -211,7 +211,8 @@ export function podium(g: CityGeometry,m: Paint) {
   riversideClub(g,m,eastRoof);
   ballroom(g,m);
   riverPiers(g,m);
-  wrap(g,[westReturn.at(-1)!,westBend[0]],3,111,m);
+  // The three west bays retain their framing. The pool owns the new clear glazing.
+  wrap(g,[westReturn.at(-1)!,westBend[0]],3,111,m,'pool');
   wrap(g,westReturn,2,132,m);
   wrap(g,[eastBend.at(-1)!,vaultOpening[0]],7,169,m,'service');
   wrap(g,[vaultOpening[0],endBend[0]],2,183,m,'terrace');

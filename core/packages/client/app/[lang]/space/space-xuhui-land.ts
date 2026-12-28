@@ -1,3 +1,4 @@
+import { lobbyGlass } from './space-shanghai-west-tank-plan';
 import type { Plan, Point } from './space-shanghai-block';
 import type { Vec3 } from './space-state';
 import { dense, type Grade, type Plot } from './space-xuhui-plot';
@@ -128,8 +129,13 @@ function beds(p:Plot) {
   }
   groundGrid(p,'verge',82,118,24,80,parkGrade,.5);
   groundGrid(p,'turf',118,142,24,80,parkGrade,.5);
-  wall(p,'precast',dense([[-40,24],[82,24]],.5),parkGrade);
-  wall(p,'precast',dense([[82,24],[82,80]],.5),parkGrade);
+  // Retain the end piers and return at the corner of the glazed lobby.
+  const fronts:Plan[]=[[[-40,24],[82,24]],[[82,24],[82,80]]];
+  lobbyGlass.forEach(({from,to},i)=>{
+    const path=dense(fronts[i],.5);
+    wall(p,'precast',path.filter(point=>point[i]<=from),parkGrade);
+    wall(p,'precast',path.filter(point=>point[i]>=to),parkGrade);
+  });
   wall(p,'precast',dense([[82,80],[142,80]],.5),parkGrade);
   wall(p,'lip',dense([[142,80],[142,20.5]],.5),parkGrade);
   // Western and eastern threshold rings and service aprons.

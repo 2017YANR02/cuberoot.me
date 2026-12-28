@@ -6,6 +6,7 @@ import {
   corners,counterclockwise,front,length,lettering,localFace,onFace,panel,planPoint,ribbon,roundedPlan,wall,wordmark,
   type Face,type Plan,
 } from './space-shanghai-block';
+import { entry as hotelAxis,throat } from './space-shanghai-conference-lobby-plan';
 import { bedding } from './space-shanghai-garden';
 import { path } from './space-shanghai-plaza';
 import { star } from './space-shanghai-globes';
@@ -205,8 +206,19 @@ function lobby(g:CityGeometry,m:ConventionMaterials,font:Font) {
   const [h,deck]=rear.canopy;
   const [floor,roof]=h as number[];
   g.extrude({points:deck as Plan},floor,roof-floor,m.soffit);
-  panel(g,f,[84,4.865,.138],[80.926,2.948,-8.635],m.glass);
-  for(let k=0;k<=42;k++)panel(g,f,[.117,4.811,.256],[38.911+2*k,2.949,-8.534],m.steel);
+  const back=(x:number,width:number,d:number,skin:THREE.Material)=>{
+    const l=x-width/2,r=x+width/2,a=hotelAxis-throat,b=hotelAxis+throat;
+    const depth=skin===m.glass?.138:.157, h=skin===m.glass?4.865:4.713;
+    const mid=skin===m.glass?2.948:2.937;
+    panel(g,f,[a-l,h,depth],[(a+l)/2,mid,d],skin);
+    panel(g,f,[r-b,h,depth],[(b+r)/2,mid,d],skin);
+  };
+  back(80.926,84,-8.635,m.glass);
+  for(let k=0;k<=42;k++){
+    const u=38.911+2*k;
+    if (Math.abs(u-hotelAxis)<1.1) panel(g,f,[.117,1.825,.256],[u,4.442,-8.534],m.steel);
+    else panel(g,f,[.117,4.811,.256],[u,2.949,-8.534],m.steel);
+  }
   for(let k=0;k<42;k++) {
     const u=39.911+2*k;
     panel(g,f,[1.971,.153,9.58],[u,5.342,-3.987],m.steel);
@@ -252,7 +264,13 @@ function lobby(g:CityGeometry,m:ConventionMaterials,font:Font) {
   for(const [i,[u,w]] of rear.gates.entries()) {
     const entry=face(u,-8.381);
     const centre=1.98;
-    panel(g,entry,[w,4.713,.157],[0,2.937,0],m.door);
+    if (i===0) {
+      back(u,w,-8.381,m.door);
+      wall(g,[planPoint(entry,throat),planPoint(entry,-throat)],3.433,5.285,m.clear,undefined,false);
+      for(const s of [-1,1]) {
+        wall(g,[planPoint(entry,s*throat),planPoint(entry,s*.943)],.586,3.433,m.clear,undefined,false);
+      }
+    } else panel(g,entry,[w,4.713,.157],[0,2.937,0],m.door);
     for(const s of [-1,1]) {
       const screen=u+(i===0?4.882:3.889)*s;
       const background=i===0&&s>0?m.warm:m.salon;
@@ -273,8 +291,17 @@ function lobby(g:CityGeometry,m:ConventionMaterials,font:Font) {
     for(const [y,height,r,mat]of [[.615,.053,1.571,m.steel],[3.41,.247,1.619,m.brass],[3.546,.077,1.627,m.steel]] as const) {
       g.add(new THREE.CylinderGeometry(r,r,height,32),mat,entry(0,y,1.271));
     }
-    panel(g,entry,[.139,2.869,.141],[0,centre,1.271],m.brass);
-    for(let j=0;j<4;j++){
+    // Park the four leaves against the two curved drum sides in gate 3.
+    if(i===0) {
+      for(const s of [-1,1])for(const leaf of [-1,1]){
+        const x=s*(.857+leaf*.031);
+        wall(g,[planPoint(entry,x,1.271),planPoint(entry,x,1.271+leaf*1.116)],.664,3.298,m.clear,undefined,false);
+        for(const y of [.749,1.681,3.271])panel(g,entry,[.048,.048,1.118],[x,y,1.271+leaf*.558],m.brass);
+        panel(g,entry,[.054,2.64,.052],[x,1.981,1.271+leaf*1.103],m.brass);
+        panel(g,entry,[.042,2.618,.043],[x,1.981,1.271],m.brass);
+      }
+    } else panel(g,entry,[.139,2.869,.141],[0,centre,1.271],m.brass);
+    if(i!==0)for(let j=0;j<4;j++){
       const a=.511+j*Math.PI*.5,door=front(planPoint(entry,1.445*Math.cos(a),1.271+1.445*Math.sin(a)),planPoint(entry,0,1.271));
       panel(g,door,[1.442,2.636,.036],[0,2.017,0],m.clear);
       for(const y of [.746,1.671,3.278])panel(g,door,[1.435,.052,.077],[0,y,.022],m.brass);

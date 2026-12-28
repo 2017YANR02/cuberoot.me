@@ -160,7 +160,7 @@ if (ro==1. || ro==21.) {
   roomTexture-=.32*(1.-smoothstep(.036,.14,stripe));
   diffuseColor.rgb+=vec3(.086,.071,.066)*rrLine(rrFlow(q*14.)+stripe,.046)*inset;
 } else if (ro==16. || ro==23. || ro==28.) {
-  roomTexture=.56+.36*smoothstep(.2,.92,abs(dot(normalize(cameraPosition-(vec3(-1119.5,-.65,850.)+p)),n)));
+  roomTexture=.56+.36*smoothstep(.2,.92,abs(dot(normalize(vViewPosition * mat3(viewMatrix)),n)));
 } else if (ro==17.) {
   roomTexture=.7+.52*rrNoise(q*5.1)+.2*rrNoise(q*46.);
 } else if (ro==18.) {
@@ -212,7 +212,7 @@ if (ro==1. || ro==21.) {
   roomTexture=1.22-.6*flake;
 } else if (ro==29.) {
   float cut=abs(sin(q.x*91.+q.y*126.));
-  float beyond=abs(dot(normalize(cameraPosition-(p+vec3(-1119.5,-.65,850.))),n));
+  float beyond=abs(dot(normalize(vViewPosition * mat3(viewMatrix)),n));
   roomTexture=.75+.45*cut+1.41*pow(max(0.,1.-beyond),1.51);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.92,1.),.46*cut);
 }
@@ -265,7 +265,7 @@ totalEmissiveRadiance+=cityNight*(lit-diffuse*cityIllumination)+(1.-cityNight)*d
 if(ro!=9.&&ro!=10.)totalEmissiveRadiance+=glow;
 if(ro==30. && n.x<-.99) {
   vec2 uv=(p.zy-vec2(3.673,40.097))/.854;
-  vec3 eye=normalize(cameraPosition-vec3(-1119.5,-.65,850.)-p);
+  vec3 eye=normalize(vViewPosition * mat3(viewMatrix));
   vec3 glance=reflect(-eye,n);
   vec2 wall=p.zy+glance.zy*(4.19/max(.1,-glance.x));
   float light=smoothstep(6.61,7.52,wall.x);

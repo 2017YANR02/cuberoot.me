@@ -3,12 +3,12 @@ import type { CityGeometry } from './space-shanghai-geometry';
 import { front, length, lettering, localFace, panel, planPoint, ribbon, type Face, type Plan } from './space-shanghai-block';
 import { arrival, drum, move, pool, type Paint } from './space-bund-regent-kit';
 import { regentLetters } from './space-bund-regent-letters';
+import { wallDepth, beds } from './space-bund-regent-ground';
 import { bayTree, boxwood, hedge } from './space-bund-regent-garden';
 import labels from './space-shanghai-inscriptions.json';
 
 const road=(u:number,out:number)=>planPoint(arrival,u,out);
 const grade=.114;
-const wallDepth=7.097;
 
 // Both sides of the stone sign can be read, from the road or through
 // the entrance. The black channel letters stand clear of an acrylic back.
@@ -102,7 +102,7 @@ function markings(g:CityGeometry,m:Paint) {
 }
 
 function planting(g:CityGeometry,m:Paint) {
-  for(const [from,to,d] of [[-27.46,-18.784,7.631],[-15.213,-4.814,7.189],[4.814,11.264,7.283]]) {
+  for(const [from,to,d] of beds) {
     const f=move(arrival,(from+to)*.5,d);
     const w=to-from;
     panel(g,f,[w,.146,.872],[0,grade+.066,0],m.frame);

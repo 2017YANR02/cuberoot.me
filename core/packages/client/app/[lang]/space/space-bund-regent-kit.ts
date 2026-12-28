@@ -5,11 +5,12 @@ import { regentGlass, reflectivePool } from './space-shanghai-glass';
 import { curtain } from './space-shanghai-curtain';
 import { exteriorFinish } from './space-shanghai-finishes';
 import { sheetMetal } from './space-shanghai-masonry';
+import { portico } from './space-bund-regent-ground';
 import type { Vec3 } from './space-state';
 
 export const plan = (px: number, py: number): Point => [4 + (px - 540) * .048, -1 + (py - 287) * .048];
 export const floorY = (i: number) => 10.75 + 3.55 * i;
-export const arrival = localFace(10.75, -18.6, Math.atan2(.55, -.835));
+export const arrival = localFace(...portico);
 export const clubFloor = 12.36;
 export const tau = 2 * Math.PI;
 export const samples = (n: number, point: (t: number) => Point) =>

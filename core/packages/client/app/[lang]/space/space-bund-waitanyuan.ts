@@ -17,7 +17,7 @@ function mainHouse(h:Estate) {
   const {box,m,plane,move}=h;
   const f=plane(middle,mid);
   box(f,0,(lower-.283)/2,0,frontage*2-.166,lower+.283,length-.157,m.granite);
-  box(f,0,(coping+lower)/2,0,frontage*2-1.712,coping-lower,length-10.922,m.reveal);
+  // bundConsulateHall retains the two side returns and opens the central stair hall.
   box(f,0,coping-.297,0,frontage*2-.134,.607,length-4.13,m.reveal);
   for(const s of pair) {
     const angle=s<0?Math.PI:0;

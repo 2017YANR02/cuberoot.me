@@ -114,7 +114,11 @@ function facade(g: CityGeometry, a: Point, b: Point, base: number, top: number, 
       panel(g,f,[r-l+.034,h+.031,.16],[u,(lo+hi)/2,-.281],seal);
       continue;
     }
-    wall(g,[planPoint(f,r-w/2,d),planPoint(f,l-w/2,d)],lo,hi,room?clear:windows,undefined,false,l);
+    // The entrance and shop infills in museumArrival have real door leaves.
+    // Only the four low east sheets change. Keep the original frames.
+    if (!(deep && (lo===.21 || lo===.167))) {
+      wall(g,[planPoint(f,r-w/2,d),planPoint(f,l-w/2,d)],lo,hi,room?clear:windows,undefined,false,l);
+    }
     for(let j=0;j<=n;j++){
       const t=room?[0,.237,.475,.65,.83,1][j]:j/n;
       const x=l-w/2+(r-l)*t;
@@ -147,7 +151,7 @@ function facade(g: CityGeometry, a: Point, b: Point, base: number, top: number, 
         }
         for(let j=0;j<4;j++){
           const x=sign*(1.729+j*1.773);
-          g.add(new THREE.CylinderGeometry(.077,.077,.037,12),steel,place(x,sill+.011,-1.29));
+          g.add(new THREE.CylinderGeometry(.077,.077,.037,12),steel,f(...place(x,sill+.011,-1.29)));
         }
       }
       panel(g,f,[23.652,1.174,.656],place(0,hi+.587,inner+.305),plaster);
@@ -157,7 +161,7 @@ function facade(g: CityGeometry, a: Point, b: Point, base: number, top: number, 
         panel(g,f,[.197,.342,11.653],place(x,hi+.821,-7.51),plaster);
         for(const u of [-.156,.156])panel(g,f,[.043,.152,11.612],place(x+u+.38,hi+.853,-7.53),steel);
         if(k%3===0)for(const v of [-3.03,-5.482,-8.176,-10.867]){
-          g.add(new THREE.CylinderGeometry(.094,.095,.094,10),warm,place(x+.376,hi+.832,v));
+          g.add(new THREE.CylinderGeometry(.094,.095,.094,10),warm,f(...place(x+.376,hi+.832,v)));
         }
         if(k%2===0)panel(g,f,[.142,.049,.142],place(x,hi+.444,inner-.015),warm);
       }

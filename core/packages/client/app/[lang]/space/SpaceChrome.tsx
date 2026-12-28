@@ -12,7 +12,7 @@ import { tr } from '@/i18n/tr';
 import { WEATHER, type Weather } from './space-state';
 import { weatherIcon } from './SpaceWeather';
 
-export type Panel = 'space' | 'places' | 'walkStart' | 'weather' | 'more' | 'editor' | 'guide' | 'lens' | 'help' | 'sources' | 'travel';
+export type Panel = 'space' | 'places' | 'map' | 'walkStart' | 'weather' | 'more' | 'editor' | 'guide' | 'lens' | 'help' | 'sources' | 'travel';
 type ChromeState = {
   panel: Panel | null;
   toggle: (key: Panel) => void;
@@ -58,7 +58,7 @@ export function SpacePanel({ name, title, close, children }: {
   useEffect(() => {
     const sheet=heading.current?.closest('section');
     const viewport=window.visualViewport;
-    if (!sheet || !viewport || (name!=='places' && name!=='walkStart')) return;
+    if (!sheet || !viewport || !sheet.querySelector('.space-view-search')) return;
     // Safari overlays its keyboard on the layout viewport. Resize only
     // the results sheet, leaving the WebGL canvas and its lens untouched.
     const fit=()=>{
@@ -82,8 +82,8 @@ export function SpacePanel({ name, title, close, children }: {
   useEffect(() => {
     // A non-modal palette must also work with a keyboard. Don't raise a
     // virtual keyboard when a touch user just wants to browse destinations.
-    const search = (name === 'places' || name==='walkStart') && window.matchMedia('(pointer: fine)').matches
-      ? heading.current?.closest('section')?.querySelector('input') : null;
+    const search = window.matchMedia('(pointer: fine)').matches
+      ? heading.current?.closest('section')?.querySelector<HTMLInputElement>('.space-view-search input') : null;
     (search || heading.current)?.focus({ preventScroll: true });
   }, [name]);
   return <section className="space-popover" data-panel={name} data-site-surface="popover"

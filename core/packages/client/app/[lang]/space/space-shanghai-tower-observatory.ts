@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { counterclockwise, front, length, localFace, panel, ribbon, wall, type Plan, type Point } from './space-shanghai-block';
 import { azimuth, circle, inset, polar, radius, section, tau, turn, up } from './space-shanghai-tower-layout';
 import type { TowerKit } from './space-shanghai-tower-kit';
+import { stairOpening } from './space-shanghai-sh-tower-deck-stairs';
 import { railing, lift } from './space-shanghai-walkway';
 import type { Vec3 } from './space-state';
 import sceneData from './space-shanghai-tower-crown.json';
@@ -12,7 +13,11 @@ function viewingGallery(k: TowerKit) {
   const { g, bronze, cove, steel, porcelain }=k;
   g.extrude({points:view.core.xz as Plan},view.core.y[0],view.core.y[1]-view.core.y[0],k.charcoal);
   // F118 shares the top plate of the eighth belt truss.
-  for (const q of view.floors) g.extrude({points:q.outline as Plan},q.low,q.height-q.low,porcelain);
+  // Retain the two plates with the original tower, even while the cafe streams.
+  for (const q of view.floors) {
+    const holes = q === view.floors[0] ? [stairOpening] : [];
+    g.extrude({points:q.outline as Plan,holes},q.low,q.height-q.low,porcelain);
+  }
   const gallery=circle(17.77,128);
   for (const [i,a] of gallery.entries()) {
     const b=gallery[(i+1)%gallery.length];
@@ -86,7 +91,7 @@ function galleryWindows(k: TowerKit) {
   }
   const deckY=547.475;
   g.extrude({points:ring,holes:[core]},546.505,deckY-546.505,plank);
-  g.extrude({points:ring,holes:[circle(17.514)]},551.09,.277,k.deck);
+  g.extrude({points:ring,holes:[circle(17.514),stairOpening]},551.09,.277,k.deck);
   const sill=outer.map(p=>up(p,547.715)), inner=windowEdge.map(p=>up(p,547.715));
   ribbon(g,[...sill,sill[0]],[...inner,inner[0]],ledge);
   wall(g,windowEdge.slice().reverse(),deckY,547.715,ledge);

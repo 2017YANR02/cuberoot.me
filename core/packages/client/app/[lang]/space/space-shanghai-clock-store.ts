@@ -1,14 +1,8 @@
 import * as THREE from 'three';
 import type { CivicWorks } from './space-shanghai-civic';
-import { front, localFace, panel, planPoint, wall, type Plan } from './space-shanghai-block';
+import { front, panel, planPoint, wall, type Plan } from './space-shanghai-block';
 import { member } from './space-shanghai-walkway';
-
-const cx = -2.32, cz = 8.64;
-// The concave timber wall wraps around the square. Display cases follow
-// the same curve, several metres behind the actual glass, to keep the
-// view through the portals moving naturally as the visitor crosses it.
-const arcFace = (angle: number, r: number) =>
-  localFace(cx-r*Math.cos(angle),cz-r*Math.sin(angle),angle-Math.PI/2);
+import { displayBack, displayFront, storeFace as arcFace } from './space-shanghai-lujiazui-flagship-plan';
 
 export function fengheStore(site: CivicWorks) {
   const { g, finish, surface } = site;
@@ -20,30 +14,38 @@ export function fengheStore(site: CivicWorks) {
     finish('shelf colour '+i,c,.049,.614,.517));
   const curve = (r: number): Plan => Array.from({length:31},(_,j) =>
     planPoint(arcFace(-.953+j*.06353,r),0));
-  const floor: Plan = [...curve(20.99),...curve(27.63).reverse()];
+  const floor: Plan = [...displayFront(),...displayBack().reverse()];
   g.extrude({points:floor},.05,.05,cream);
   g.extrude({points:floor},5.419,.16,cream);
-  wall(g,curve(27.57).reverse(),.09,5.493,oak,undefined,false);
+  // Leave the seven central bays open into the full-height sales room.
+  const back=displayBack(.06);
+  for (const wing of [back.slice(0,9),back.slice(22)]) wall(g,wing.reverse(),.09,5.493,oak,undefined,false);
   for (let i=-7; i<=7; i++) {
-    const f = arcFace(i*.12,27.004);
-    panel(g,f,[3.136,4.518,.273],[0,2.353,-.071],oak);
-    panel(g,f,[3.136,.225,.532],[0,4.562,.21],warm);
-    if (Math.abs(i)===7) panel(g,f,[.152,5.204,6.763],[Math.sign(i)*1.466,2.768,2.806],cream);
+    if (Math.abs(i)<4) continue;
+    const radius = i<0 ? 24.88 : i===7 ? 26.09 : 27.004;
+    const f = arcFace(i*.12,radius);
+    const scale = radius/27.004;
+    panel(g,f,[3.136*scale,4.518,.273],[0,2.353,-.071],oak);
+    panel(g,f,[3.136*scale,.225,.532],[0,4.562,.21],warm);
+    if (Math.abs(i)===7) {
+      const depth=radius-20.34;
+      panel(g,f,[.152,5.204,depth],[Math.sign(i)*1.466*scale,2.768,depth/2-.42],cream);
+    }
     for (let l=0; l<5; l++) {
       const y = .332+l*.821;
-      panel(g,f,[3.098,.098,.643],[0,y,.298],cream);
+      panel(g,f,[3.098*scale,.098,.643],[0,y,.298],cream);
       for (let j=0; j<7; j++) {
         const h = .47 + .087*Math.cos((j+i)*2+l*.86);
-        panel(g,f,[.33,h,.369],[(j-3)*.427,y+.048+h/2,.345],colours[(i*17+156+l*2+j)%6]);
+        panel(g,f,[.33,h,.369],[(j-3)*.427*scale,y+.048+h/2,.345],colours[(i*17+156+l*2+j)%6]);
       }
     }
     for (let j=0; j<4; j++) {
-      const p = f(0,5.365,.652+j*1.574);
+      const p = f(0,5.365,.652+j*(radius-22.282)/3);
       g.add(new THREE.CylinderGeometry(.116,.116,.081,8),warm,p);
     }
   }
   for (const i of [-5,-3,3,5]) {
-    const f = arcFace(i*.113,23.571);
+    const f = arcFace(i*.113,i===-5?22.37:23.571);
     panel(g,f,[3.042,1.058,1.141],[0,.627,0],oak);
     panel(g,f,[3.193,.098,1.32],[0,1.191,0],cream);
     panel(g,f,[2.221,.561,.764],[0,1.47,-.172],cream);
@@ -51,16 +53,6 @@ export function fengheStore(site: CivicWorks) {
       panel(g,f,[.337,.274,.313],[.396*(j-3),1.348,.418],colours[(i+j+6)%6]);
       g.add(new THREE.CylinderGeometry(.126,.147,.33,10),colours[(2*j+2)%6],f(.296*(j-3),1.92,-.114));
     }
-  }
-  // Three pairs of sliding doors are set back from the metal canopy.
-  for (let i=-1; i<=1; i++) {
-    const f = arcFace(i*.116,21.164);
-    for (const sign of [-1,1]) {
-      const u = sign*.615;
-      for (const x of [u-.601,u+.601]) panel(g,f,[.026,3.31,.087],[x,1.756,.127],frame);
-      panel(g,f,[.023,1.688,.059],[sign*.151,1.537,.236],frame);
-    }
-    panel(g,f,[2.443,.078,.211],[0,3.408,.151],frame);
   }
   for (let i=-7; i<=7; i++) {
     const f = arcFace(i*.123,20.702);

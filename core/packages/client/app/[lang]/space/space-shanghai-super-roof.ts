@@ -96,7 +96,9 @@ function clerestory(g:CityGeometry,p:Plan,kit:BrandKit) {
     for(let i=1;i<row.length;i++)g.beam(row[i-1],row[i],.099,metal);
     if(j>0){
       const previous=rows[j-1];
-      ribbon(g,row,previous,blue);
+      // Clear panes above the indoor walk. Retain the two blue end bays,
+      // the pressed-metal fascia and every existing glazing bar.
+      ribbon(g,row,previous,j>=14 && j<=39?kit.clear:blue);
       for(let i=0;i<row.length;i++)g.beam(row[i],previous[i],.138,steel);
     }
     rows.push(row);

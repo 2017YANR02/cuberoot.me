@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import sceneData from './space-shanghai-tower-gardens.json';
 import { corners, counterclockwise, wall, type Plan } from './space-shanghai-block';
 import { azimuth, belts, circle, h, hangers, section, turn, up, zones } from './space-shanghai-tower-layout';
+import { jhotelSuiteWindow } from './space-shanghai-jhotel-suite-plan';
+import { jhotelSkyWindow } from './space-shanghai-jhotel-sky-plan';
 import type { TowerKit } from './space-shanghai-tower-kit';
 import type { Vec3 } from './space-state';
 
@@ -63,7 +65,7 @@ export function innerWalls(k: TowerKit) {
       const h0=h[f], h1=h[f+1], first=f===zone.first;
       const r=first ? zone.lobby : zone.radius;
       const [low,high]=zone.clear[f-zone.first].map(offset=>h0+offset);
-      const units=first && f===101 ? 152 : zone.count;
+      const units=first && f===jhotelSkyWindow.floor ? jhotelSkyWindow.units : zone.count;
       const line=circle(r,units/2);
       const posts=zone.posts;
       const doors=first ? gardens.filter(q=>q.floor===f) : [];
@@ -75,6 +77,10 @@ export function innerWalls(k: TowerKit) {
       wall(g,line,base,low,seal);
       wall(g,line,high,h1-.11,coat);
       for (const [i,p] of line.entries()) {
+        // The guest suite installs clear leaves on these same chords.
+        if (f===jhotelSuiteWindow.floor && i>=jhotelSuiteWindow.start && i<jhotelSuiteWindow.end) continue;
+        // Level 101 continues past the drum onto a raised tea terrace.
+        if (f===jhotelSkyWindow.floor && i>=jhotelSkyWindow.start && i<jhotelSkyWindow.end) continue;
         const q=line[(i+1)%line.length];
         const door=doors.find(d=>Math.abs(turn(azimuth(p)+Math.PI/line.length-d.angle*Math.PI/180))*r<1.34);
         const base=door?door.doorY[1]:low;

@@ -115,16 +115,21 @@ function inside(k:PodiumKit) {
   for(const plan of stone){
     for(let i=1;i<plan.length;i++){
       const a=plan[i-1],b=plan[i], f=front(b,a),span=length(a,b);
-      panel(g,f,[span+.02,-b1,.254],[0,b1/2,-.126],k.limestone);
-      for (const y of [-.873,-2.056,-3.24,-4.424,-5.608,-6.791]) posts.strut(f(-span/2,y,.014),f(span/2,y,.014),.024);
+      // The five bays next to the B1 landing now open into the visitor
+      // galleries. Their curved lintel and jamb returns belong to that group.
+      const portal=plan===stone[1] && i>=19 && i<=23;
+      if (!portal) panel(g,f,[span+.02,-b1,.254],[0,b1/2,-.126],k.limestone);
+      for (const y of [-.873,-2.056,-3.24,-4.424,-5.608,-6.791]) {
+        if (!portal || y>b1+3.46) posts.strut(f(-span/2,y,.014),f(span/2,y,.014),.024);
+      }
     }
   }
   const screen=well.retail as Plan;
   for(let i=1;i<screen.length;i++){
     const a=screen[i-1],b=screen[i],span=length(a,b);
     const f=front(b,a);
-    panel(g,f,[span+.01,3.46,.062],[0,b1+1.749,.081],k.film);
-    panel(g,f,[.088,3.46,.147],[span/2,b1+1.749,.106],k.trim);
+    if (i<2 || i>6) panel(g,f,[span+.01,3.46,.062],[0,b1+1.749,.081],k.film);
+    if (i<2 || i>=6) panel(g,f,[.088,3.46,.147],[span/2,b1+1.749,.106],k.trim);
     k.lamps.strut(f(-span/2,b1+3.476,.135),f(span/2,b1+3.476,.135),.046);
   }
   const [cx,cz,w,d,top]=well.marker;

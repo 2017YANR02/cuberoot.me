@@ -72,20 +72,25 @@ export function skylineDetail(root:THREE.Group) {
     objects.push({center:box.getCenter(new THREE.Vector3()),range,size:trim?0:extent,near:true,mesh});
   });
   const eye=new THREE.Vector3(Infinity,0,0);
-  let scale=0;
-  return (camera:THREE.PerspectiveCamera)=>{
+  let scale=0, previousDetail=1;
+  return (camera:THREE.PerspectiveCamera, detail=1)=>{
     const lens=Math.max(1,camera.projectionMatrix.elements[5]*.44);
-    if(scale===lens && eye.distanceToSquared(camera.position)<4)return;
-    eye.copy(camera.position);scale=lens;
+    if(scale===lens && previousDetail===detail && eye.distanceToSquared(camera.position)<4)return;
+    eye.copy(camera.position);scale=lens;previousDetail=detail;
     for (const item of objects) {
       const distance2=eye.distanceToSquared(item.center);
       const factor=scale*(item.near?1.13:1);
       const d=item.range*factor;
-      const near=distance2<=d*d || distance2<item.size*Math.abs(eye.y)*260*factor;
-      if (near===item.near) continue;
-      item.near=near;
+      const depth=item.size*Math.abs(eye.y)*260*factor;
+      // Preserve full-resolution hysteresis through a gesture. The separate
+      // moving cutoff only applies to measured geometry, not named landmarks.
+      item.near=distance2<=d*d || distance2<depth;
+      const layers=item.mesh.layers;
+      const visible=item.near && (detail===1 || !item.size ||
+        distance2<=d*d*detail*detail || distance2<depth*detail);
+      if (visible===layers.isEnabled(0)) continue;
       // Streaming and light changes can manage visibility independently.
-      if (near) item.mesh.layers.enable(0); else item.mesh.layers.disable(0);
+      if (visible) layers.enable(0); else layers.disable(0);
     }
   };
 }

@@ -5,6 +5,8 @@ import {
   block,corners,front,lettering,localFace,onFace,panel,planPoint,wall,wordmark,
   type Face,type Lot,type Plan,type Point,
 } from './space-shanghai-block';
+import { hotelLobbyShell } from './space-shanghai-conference-lobby-cuts';
+import { glassBase, glassHead } from './space-shanghai-conference-lobby-plan';
 import { glassEarth } from './space-shanghai-globes';
 import { archedBay, masonry } from './space-shanghai-masonry';
 import { curtain } from './space-shanghai-curtain';
@@ -14,6 +16,7 @@ import { bedding } from './space-shanghai-garden';
 import { plantMaterial,tree } from './space-shanghai-planting';
 import { airHandler } from './space-shanghai-roofs';
 import { conventionEntrance,entranceFinish,hotelSeal } from './space-shanghai-convention-entrance';
+import { openOrientalHotelRoom } from './space-shanghai-oriental-hotel-room-window';
 import plan from './space-shanghai-convention-plan.json';
 import labels from './space-shanghai-inscriptions.json';
 
@@ -226,8 +229,22 @@ function rotunda(g:CityGeometry,m:ConventionMaterials,wing:typeof plan.wings[num
     for(let i=0;i<=40;i++)panel(g,axis(to+(from-to)*i/40,radius),[.095,.072,1.484],[0,level-.027,.364],m.frame);
   }
   const recess=radius>22?24.574:17.04;
-  wall(g,ring(recess),.254,top,m.opal,undefined,false);
-  wall(g,ring(recess+.029),.26,top*.633,m.verde,undefined,false);
+  if (wing === plan.wings[1]) {
+    // The 1F dining room has a clear arc behind the original 47 uprights.
+    // Preserve the two side returns, the sill and the entire clerestory.
+    for (const [r,lo,hi,skin] of [[recess,.254,top,m.opal],[recess+.029,.26,top*.633,m.verde]] as const) {
+      const curve=ring(r), glazing=curve.slice(4,84);
+      wall(g,curve.slice(0,5),lo,hi,skin,undefined,false);
+      const offset=(end:number)=>curve.slice(1,end+1).reduce((d,[x,z],i)=>d+Math.hypot(x-curve[i][0],z-curve[i][1]),0);
+      wall(g,curve.slice(83),lo,hi,skin,undefined,false,offset(83));
+      wall(g,glazing,lo,glassBase,skin,undefined,false,offset(4));
+      wall(g,glazing,glassHead,hi,skin,undefined,false,offset(4));
+      if (skin===m.verde) wall(g,glazing,glassBase,glassHead,m.clear,undefined,false);
+    }
+  } else {
+    wall(g,ring(recess),.254,top,m.opal,undefined,false);
+    wall(g,ring(recess+.029),.26,top*.633,m.verde,undefined,false);
+  }
   wall(g,ring(recess+.074),top*.633-.088,top*.633+.08,m.frame,undefined,false);
   for(let i=0;i<47;i++) {
     const f=axis(to+(from-to)*i/46,recess);
@@ -332,6 +349,10 @@ export function conventionCenter(lots:Lot,material:MaterialFactory,font:Font) {
   const {g}=site,m=finishes(site.finish);
   for(const [[bottom,top],ring] of plan.body) {
     const points=corners(ring as Plan);
+    if (Number(bottom)<36.25) {
+      hotelLobbyShell(g,m.block,points,Number(bottom),Number(top));
+      continue;
+    }
     const holes=Number(bottom)>=36.25?[voidPlan]:undefined;
     g.extrude({points,holes},Number(bottom),Number(top)-Number(bottom),m.block);
   }
@@ -343,5 +364,5 @@ export function conventionCenter(lots:Lot,material:MaterialFactory,font:Font) {
   riverside(g,m);
   conventionEntrance(g,m,font,site.finish);
   plant(g,m);
-  return site.group();
+  return openOrientalHotelRoom(site.group(), m.block, m.verde);
 }
