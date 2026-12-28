@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { globalState, posChichu } from '@/app/[lang]/alg/3bld/_lib/state-gen';
 import { FloatTrainer, BLD_TIMER_SCRAMBLES_KEY } from '@/app/[lang]/alg/3bld/_components/FloatTrainer';
 
-const mocks = vi.hoisted(() => ({ solve: vi.fn(), persist: vi.fn(), codeTrans: vi.fn((_code: string, state: string) => state) }));
+const mocks = vi.hoisted(() => ({ solve: vi.fn(), persist: vi.fn() }));
 vi.mock('@/app/[lang]/alg/3bld/_lib/m2p-bridge', () => ({ m2pSolve: mocks.solve, prewarm: vi.fn() }));
 vi.mock('@/lib/safe-storage', () => ({ persistItem: mocks.persist }));
 vi.mock('@/app/[lang]/alg/3bld/_store/bld-config-store', () => ({
@@ -21,13 +25,6 @@ vi.mock('@/app/[lang]/alg/3bld/_components/BldConfigBar', () => ({ BldConfigBar:
 vi.mock('@/app/[lang]/alg/3bld/_components/ScrambleOutput', () => ({
   ScrambleOutput: ({ info }: { info?: string }) => React.createElement('div', { 'data-testid': 'bld-info' }, info ?? ''),
 }));
-vi.mock('@/app/[lang]/alg/3bld/_lib/state-gen', () => ({
-  algSetGenerator: () => [],
-  codeTrans: (code: string, state: string) => mocks.codeTrans(code, state),
-  randomEdge: () => '', randomEdge1: () => '', randomCorner: () => '', randomCorner1: () => '',
-  mergeState: () => '', shuffle: (items: unknown[]) => items,
-  posChichu: (code: string) => code.charCodeAt(0) - 96, globalState: 'A'.repeat(60),
-}));
 
 let host: HTMLDivElement;
 let root: Root;
@@ -36,7 +33,6 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   mocks.solve.mockReset().mockResolvedValue('R U');
   mocks.persist.mockReset();
-  mocks.codeTrans.mockReset().mockImplementation((_code: string, state: string) => state);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -46,6 +42,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 async function click(text: string) {
@@ -65,24 +62,26 @@ async function changeInput(selector: string, value: string) {
 
 it('does not overwrite the next trainer timer list when an old padded handoff resolves late', async () => {
   await click('Generate float training');
-  expect(mocks.solve).toHaveBeenCalledTimes(1);
+  const batchSize = mocks.solve.mock.calls.length;
+  expect(batchSize).toBeGreaterThan(1);
   await click('Practice timer');
   await changeInput('#bld-percent', '50');
   let deliver!: (value: string) => void;
   mocks.solve.mockImplementationOnce(() => new Promise<string>(resolve => { deliver = resolve; }));
   await click('Build & go to timer');
-  expect(mocks.solve).toHaveBeenCalledTimes(2);
+  expect(mocks.solve).toHaveBeenCalledTimes(batchSize + 1);
   expect(mocks.persist).not.toHaveBeenCalled();
 
   act(() => root.render(null));
   act(() => root.render(React.createElement(FloatTrainer, { piece: 'edge' })));
+  mocks.solve.mockClear();
   await click('Generate float training');
   await click('Practice timer');
   await click('Build & go to timer');
-  expect(mocks.persist).toHaveBeenCalledExactlyOnceWith(BLD_TIMER_SCRAMBLES_KEY, JSON.stringify(['R U']));
+  expect(mocks.persist).toHaveBeenCalledExactlyOnceWith(BLD_TIMER_SCRAMBLES_KEY, JSON.stringify(mocks.solve.mock.calls.map(() => 'R U')));
 
   await act(async () => deliver('OLD'));
-  expect(mocks.persist).toHaveBeenCalledExactlyOnceWith(BLD_TIMER_SCRAMBLES_KEY, JSON.stringify(['R U']));
+  expect(mocks.persist).toHaveBeenCalledExactlyOnceWith(BLD_TIMER_SCRAMBLES_KEY, JSON.stringify(mocks.solve.mock.calls.map(() => 'R U')));
 });
 
 it('stops scheduling the remaining eject-mode solves after departure', async () => {
@@ -105,20 +104,78 @@ it('rejects a 1-character floatOrder cleanly without crashing', async () => {
     .toContain('enter 2 buffer letters');
 });
 
-it('never concatenates "undefined" when parity has no eligible otherpos', async () => {
-  // Exclude all 11 edge positions 1..11 (chars a..k map to posChichu 1..11 in mock).
-  await changeInput('#bld-floatorder', 'ab');
-  await changeInput('#bld-ejectpos', 'cdefghijk');
+async function setParity(mode: '1' | '2') {
   const paritySelect = host.querySelector<HTMLSelectElement>('#bld-parity')!;
   await act(async () => {
-    paritySelect.value = '1';
+    paritySelect.value = mode;
     paritySelect.dispatchEvent(new Event('change', { bubbles: true }));
   });
+}
+
+it('reserves a separate target for parity in addition to the pair', async () => {
+  await changeInput('#bld-ejectpos', 'CGIKMOQSW');
+  await setParity('1');
   await click('Generate float training');
   expect(mocks.solve).not.toHaveBeenCalled();
-  expect(mocks.codeTrans).not.toHaveBeenCalled();
   expect(host.textContent).toContain('Leave at least two pieces');
+  await changeInput('#bld-ejectpos', 'CGIKMOQS');
+  await click('Generate float training');
+  expect(mocks.solve).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('at least three pieces');
+  await changeInput('#bld-ejectpos', 'CGIKMOQ');
+  await click('Generate float training');
+  expect(mocks.solve).toHaveBeenCalledTimes(24);
 });
+
+function parity(state: string, width: 2 | 3) {
+  const offset = width === 2 ? 24 : 0;
+  const permutation = Array.from({ length: 24 / width }, (_, i) => posChichu(state[offset + i * width]));
+  expect(new Set(permutation).size).toBe(permutation.length);
+  let inversions = 0;
+  permutation.forEach((piece, i) => {
+    inversions += permutation.slice(i + 1).filter(other => other < piece).length;
+  });
+  return inversions % 2;
+}
+
+for (const piece of ['corner', 'edge'] as const) {
+  for (const mode of ['1', '2'] as const) {
+    it(`matches corner and edge parity for every ${piece} float state in mode ${mode}`, async () => {
+      // Load the same solver from disk because jsdom cannot fetch file URLs.
+      const bridge = await vi.importActual<typeof import('@/app/[lang]/alg/3bld/_lib/m2p-bridge')>(
+        '@/app/[lang]/alg/3bld/_lib/m2p-bridge',
+      );
+      const wasm = await import('../wasm/m2p/m2p_wasm.js');
+      const bytes = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../wasm/m2p/m2p_wasm_bg.wasm'));
+      await wasm.default({ module_or_path: bytes });
+      mocks.solve.mockImplementation(bridge.m2pSolve);
+      let seed = 123;
+      vi.spyOn(Math, 'random').mockImplementation(() => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 2 ** 32;
+      });
+      act(() => root.render(React.createElement(FloatTrainer, { piece, key: piece })));
+      if (piece === 'edge') await changeInput('#bld-floatorder', 'CE');
+      await setParity(mode);
+      await click('Generate float training');
+      expect(host.textContent).toContain('covering every alg');
+      const states = mocks.solve.mock.calls.map(([state]) => state as string);
+      expect(states.length).toBeGreaterThan(50);
+      const seen = new Set<number>();
+      for (const state of states) {
+        const edge = parity(state, 2);
+        expect(parity(state, 3)).toBe(edge);
+        seen.add(edge);
+        // Position 0 is free in both cases. Every odd draw uses all five
+        // available corners or all nine edges while keeping J / G solved.
+        const [first, excluded] = piece === 'corner' ? [0, 9] : [24, 30];
+        expect(state[excluded]).toBe(globalState[excluded]);
+        if (edge) expect(state[first]).not.toBe(globalState[first]);
+      }
+      expect(seen).toEqual(new Set(mode === '1' ? [1] : [0, 1]));
+    });
+  }
+}
 
 it('blocks invalid buffers and exclusions, then recovers from solver failure', async () => {
   await changeInput('#bld-floatorder', 'AU');
@@ -134,5 +191,6 @@ it('blocks invalid buffers and exclusions, then recovers from solver failure', a
   expect(host.textContent).toContain('try again');
   await changeInput('#bld-floatorder', 'AE');
   await click('Generate float training');
-  expect(mocks.solve).toHaveBeenCalledTimes(2);
+  expect(mocks.solve.mock.calls.length).toBeGreaterThan(2);
+  expect(host.textContent).toContain('covering every alg');
 });

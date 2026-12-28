@@ -121,6 +121,9 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
   // ── normalfloat ──────────────────────────────────────────────────────────
   const normalfloat = useCallback(async (request: number, bufferList: string[], ejectList: string[]): Promise<string[]> => {
     const excluded = [...bufferList, ...ejectList];
+    const pieceCount = isEdge ? 12 : 8;
+    const positions = Array.from({ length: pieceCount }, (_, i) => i);
+    const reserved = excluded.map(posChichu);
     const algAllList1: string[][] = [shuffle(algSetGenerator(excluded))];
     const algAllList0: string[][] = [shuffle(algSetGenerator(excluded))];
 
@@ -140,18 +143,13 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
         state = codeTrans(isEdge ? 'JG' : 'ag', state);
       }
 
-      const pos: number[] = [];
-      const listtemp = bufferList.concat(ejectList);
-      for (let k = 0; k < listtemp.length; k++) {
-        pos.push(posChichu(String(listtemp[k])));
-      }
-
+      const pos = [...reserved];
       const codes = Array.from(bufferList); // codes[0] = sub buffer, codes[1] = main buffer
 
-      // ── main-buffer fill (codes[1]) ──
-      const mainBound = isEdge
-        ? Math.trunc(Math.random() * (6 - Math.floor((ejectList.length + 1) / 2) - parity))
-        : Math.trunc(Math.random() * (4 - Math.floor((ejectList.length + 1)) / 2 - parity));
+      // Reserve the odd target before packing pairs. Always consume at least
+      // one main-buffer pair, even when there are only three free pieces.
+      const pairCount = Math.floor((pieceCount - pos.length - parity) / 2);
+      const mainBound = 1 + Math.floor(Math.random() * pairCount);
       for (let j = 0; j < mainBound; j++) {
         let breakFlag = 0;
         for (let m = 0; m < algAllList1.length; m++) {
@@ -173,9 +171,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
       }
 
       // ── sub-buffer fill (codes[0]) ──
-      const subBound = isEdge
-        ? (11 - ejectList.length - codes[1].length) / 2 - parity
-        : (7 - ejectList.length - codes[1].length) / 2 - parity;
+      const subBound = Math.floor((pieceCount - pos.length - parity) / 2);
       for (let j = 0; j < subBound; j++) {
         let breakFlag = 0;
         for (let m = 0; m < algAllList0.length; m++) {
@@ -198,17 +194,12 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
 
       // ── parity-target injection ──
       if (parity === 1) {
-        const allpos = Array.from({ length: isEdge ? 11 : 7 }, (_, k) => k + 1);
-        const otherpos = allpos.filter((item) => !pos.includes(item));
-        if (otherpos.length > 0) {
-          const choosepos = otherpos[Math.trunc(Math.random() * otherpos.length)];
-          const paritycode = isEdge
-            ? globalState[24 + choosepos * 2 + Math.trunc(Math.random() * 2)]
-            : globalState[choosepos * 3 + Math.trunc(Math.random() * 3)];
-          if (paritycode) {
-            codes[Math.trunc(Math.random() * 2)] += paritycode;
-          }
-        }
+        // posChichu is zero-based. Position 0 may be the only open target.
+        const free = positions.filter(item => !pos.includes(item));
+        const target = free[Math.floor(Math.random() * free.length)];
+        const width = isEdge ? 2 : 3;
+        const sticker = (isEdge ? 24 : 0) + target * width + Math.floor(Math.random() * width);
+        codes[Math.floor(Math.random() * 2)] += globalState[sticker];
       }
 
       state = codeTrans(codes[1], state);
@@ -292,8 +283,12 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
       if (positions.size !== order.length + exclude.length) return setInfo(tr({
         zh: '浮动顺序与排除位置不能重复使用同一个块。', en: 'Use distinct pieces for buffers and exclusions.',
       }));
-      if (positions.size > (isEdge ? 12 : 8) - 2) return setInfo(tr({
+      const available = (isEdge ? 12 : 8) - positions.size;
+      if (available < 2) return setInfo(tr({
         zh: '请至少留出两个可用块。', en: 'Leave at least two pieces available.',
+      }));
+      if (order && parityMode !== 0 && available < 3) return setInfo(tr({
+        zh: '有奇偶或随机模式需要至少三个可用块。', en: 'Leave at least three pieces available for parity or random mode.',
       }));
       if (order) await normalfloat(request, [...order], [...exclude]);
       else await ejectfloat(request, [...exclude]);
@@ -305,7 +300,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
     } finally {
       if (request === requestId.current) setBusy(false);
     }
-  }, [floatOrder, ejectPos, piece, scheme, isEdge, ejectfloat, normalfloat]);
+  }, [floatOrder, ejectPos, piece, scheme, isEdge, parityMode, ejectfloat, normalfloat]);
 
   // ── timer handoff (edge only) ─────────────────────────────────────────────
   const openJump = useCallback(() => {
