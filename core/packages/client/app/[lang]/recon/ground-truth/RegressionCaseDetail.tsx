@@ -1,4 +1,5 @@
 'use client';
+import { toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 
 import { useCopy } from '@/hooks/useCopy';
 import { Tooltip } from '@/components/Tooltip';
@@ -84,7 +85,7 @@ export default function RegressionCaseDetail({ intakeId, replaySource, onChange,
     {renderHeader(item ? <InfoTooltip iconSize={16} ariaLabel={tr({ zh: '收录详情', en: 'Collection details' })} content={[
       tr(statuses[item.status]) + ' v' + item.revision,
       tr({ zh: '实录用时', en: 'Recorded time' }) + ' ' + (item.input.recording.timeMs / 1000).toFixed(3) + 's',
-      new Date(item.createdAt).toLocaleString(),
+      toLocalIsoDateTime(Date.parse(item.createdAt)),
       item.claimedBy && tr({ zh: 'AI 已领取', en: 'Claimed by AI' }),
     ].filter(Boolean).join('\n')} /> : null)}
     {error && <p role="alert">{error}</p>}
@@ -111,11 +112,11 @@ export default function RegressionCaseDetail({ intakeId, replaySource, onChange,
       </div>
       <details><MoreToggle as="summary">{tr({ zh: '测试与修改历史', en: 'Test and revision history' })}</MoreToggle>
       <h3>{tr({ zh: '测试历史', en: 'Test history' })}</h3>
-        {detail!.runs.map((run, i) => <details key={run.payload?.id ?? i}><MoreToggle as="summary">v{run.revision}&ensp;{run.payload && tr(runStatuses[run.payload.status])}&ensp;{run.created_at}</MoreToggle>
+        {detail!.runs.map((run, i) => <details key={run.payload?.id ?? i}><MoreToggle as="summary">v{run.revision}&ensp;{run.payload && tr(runStatuses[run.payload.status])}&ensp;{toLocalIsoDateTime(Date.parse(run.created_at))}</MoreToggle>
           <pre>{text(run.payload?.actual)}</pre>{!!run.payload?.errors.length && <p>{tr({zh:`检查发现 ${run.payload.errors.length} 项错误`, en:`Errors found: ${run.payload.errors.length}`})}</p>}</details>)}
       <h3>{tr({ zh: '批注与预期版本', en: 'Annotation and expectation history' })}</h3>
         {detail!.revisions.map(revision => <details key={revision.revision}>
-          <MoreToggle as="summary">v{revision.revision}&ensp;{new Date(revision.created_at).toLocaleString()}</MoreToggle>
+          <MoreToggle as="summary">v{revision.revision}&ensp;{toLocalIsoDateTime(Date.parse(revision.created_at))}</MoreToggle>
           {revision.input.annotations.map(note => <div key={note.id}><p>{note.problem}</p><pre>{note.expectedAlgorithm}</pre><p>{note.expectedEffect}</p></div>)}
           <pre>{text(revision.expected ?? revision.input.observed)}</pre>
         </details>)}</details>
