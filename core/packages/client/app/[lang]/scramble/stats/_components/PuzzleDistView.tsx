@@ -1,4 +1,5 @@
 'use client';
+import { normalizeIsoDate } from '@cuberoot/shared/iso-date';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { userErrorMessage } from '@/lib/user-error';
 import { VariantSelect } from '@/components/VariantSelect';
@@ -419,7 +420,7 @@ export default function PuzzleDistView({ isZh, puzzleKey }: { isZh: boolean; puz
         {/* 理论曲线是定理不是跑出来的数据 —— 语料还没灌进来时不该挂管道的生成时间。 */}
         {!theoryOnly && json && (
           <span>
-            {tr({ zh: '生成时间', en: 'Generated' })}: {json.meta.generated_at}
+            {tr({ zh: '生成时间', en: 'Generated' })}: {normalizeIsoDate(json.meta.generated_at) || '—'}
           </span>
         )}
         {!hasMetrics && (

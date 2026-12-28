@@ -1,4 +1,5 @@
 'use client';
+import { normalizeIsoDate } from '@cuberoot/shared/iso-date';
 
 // Config-driven distribution view for the non-WCA "enumerated" puzzles — the
 // single base that replaces ~28 near-identical *DistView copies. Two data
@@ -424,7 +425,7 @@ export default function EnumeratedDistView({ spec, isZh }: { spec: EnumSpec; isZ
         {spec.references?.map(reference => (
           <a key={reference.href} href={reference.href} target="_blank" rel="noreferrer">{tr(reference.label)}</a>
         ))}
-        {d.generatedAt && <span>{tr({ zh: '生成时间', en: 'Generated' })}: {d.generatedAt}</span>}
+        {d.generatedAt && <span>{tr({ zh: '生成时间', en: 'Generated' })}: {normalizeIsoDate(d.generatedAt) || '—'}</span>}
       </div>
     </>
   );

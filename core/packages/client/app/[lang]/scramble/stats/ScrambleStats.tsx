@@ -1,4 +1,5 @@
 'use client';
+import { normalizeIsoDate } from '@cuberoot/shared/iso-date';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { userErrorMessage } from '@/lib/user-error';
 import PageHeading from '@/components/PageHeading';
@@ -1913,7 +1914,7 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
         ) : (
           <span>
             {tr({ zh: '生成时间', en: 'Generated'
-          })}: {new Date(data.meta.generated_at).toLocaleString()}
+          })}: {normalizeIsoDate(data.meta.generated_at) || '—'}
           </span>
         )}
       </div>
