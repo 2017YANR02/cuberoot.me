@@ -1,3 +1,4 @@
+import type { CaptionCube } from '../caption-cube';
 import { buildCaptionHeader } from '../../recon-stats';
 import { tr } from '@/i18n/tr';
 import { eventDisplayName } from '../../wca-events';
@@ -21,7 +22,7 @@ export function makePainter(p: Project, art: Artwork) {
     avg: tr({ zh: '平均', en: 'AVG' }), ready: tr({ zh: '准备', en: 'READY' }),
     solving: tr({ zh: '还原中', en: 'SOLVING' }), result: tr({ zh: '单次', en: 'RESULT' }),
   };
-  return (ctx: CanvasRenderingContext2D, image: HTMLVideoElement | HTMLCanvasElement | OffscreenCanvas, index: number, time: number) => {
+  return (ctx: CanvasRenderingContext2D, image: HTMLVideoElement | HTMLCanvasElement | OffscreenCanvas, index: number, time: number, cube?: CaptionCube) => {
     const clip = p.clips[index];
     const s = scoreboard(p, index, time);
     const accent = s.done ? mint : s.running ? aqua : gold;
@@ -120,9 +121,14 @@ export function makePainter(p: Project, art: Artwork) {
     }
     if (cues[index].length && s.running) {
       ctx.save();
-      ctx.translate(30, n === 1 ? 1330 : 1630);
-      paintCaption(ctx, cues[index], time, 1020, n === 1 ? 375 : 220,
-        { ...initialCaptionStyle, font: 'system-ui', y: .5, size: n === 1 ? 165 : 255, stroke: 0, highlight: gold });
+      const size = n === 1 ? 295 : 234;
+      const y = n === 1 ? 1330 : 1610;
+      const model = cube?.capture(time, size);
+      if (model) ctx.drawImage(model, 28, y, size, size);
+      const left = model ? size + 38 : 30;
+      ctx.translate(left, y);
+      paintCaption(ctx, cues[index], time, 1050 - left, size,
+        { ...initialCaptionStyle, font: 'system-ui', y: .5, size: n === 1 ? 207 : 242, stroke: 0, highlight: gold });
       ctx.restore();
     } else if (s.done && totals[index] && !p.note) {
       text(totals[index], 540, 1716, 44, aqua, 940, 'center');

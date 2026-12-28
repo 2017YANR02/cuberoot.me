@@ -19,6 +19,7 @@ export interface Clip {
   y: number;
   rotation: VideoRotation;
   captions?: CaptionCue[];
+  replay?: { solution: string; scramble: string };
 }
 export interface Project {
   solver?: import('@cuberoot/shared/wca-person').WcaPersonLite;

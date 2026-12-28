@@ -91,6 +91,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
     setProject(prev => ({ ...prev, ...patch }));
   }
   function edit(patch: Partial<Clip>, at = index) {
+    if ('captions' in patch && !patch.replay) patch = { ...patch, replay: undefined };
     change({ clips: clips.map((c, i) => i === at ? { ...c, ...patch } : c),
       ...(patch.score != null ? { rank: '', result: undefined } : {}) });
   }
@@ -132,8 +133,8 @@ export default function FilmEditor({ active }: { active: boolean }) {
     const copy = clips.slice();
     [copy[index], copy[to]] = [copy[to], copy[index]];
     if (p.result) {
-      copy[to] = { ...copy[to], score: clips[to].score, captions: undefined };
-      copy[index] = { ...copy[index], score: clips[index].score, captions: undefined };
+      copy[to] = { ...copy[to], score: clips[to].score, captions: undefined, replay: undefined };
+      copy[index] = { ...copy[index], score: clips[index].score, captions: undefined, replay: undefined };
     }
     change({ clips: copy });
     select(to);
@@ -189,7 +190,8 @@ export default function FilmEditor({ active }: { active: boolean }) {
       <button className="rf-soft" onClick={() => setReview(undefined)}>{t('返回成片', 'Back to film')}</button>
     </div>
     <Review mode="detector" submission={{ ...review, file: clip.source.file, onApply: draft => {
-      if (draft.cues?.length) edit({ captions: draft.cues });
+      const scramble = draft.inferredScramble || review.scramble;
+      if (draft.cues?.length) edit({ captions: draft.cues, replay: scramble ? { scramble, solution: draft.solution } : undefined });
       else setMessage(t('未获得分段时间，请粘贴解法', 'No stage times available. Paste the solution instead.'));
       setReview(undefined);
     } }} />

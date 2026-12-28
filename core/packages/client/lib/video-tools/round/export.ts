@@ -1,6 +1,7 @@
 import { ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, CanvasSink,
   CanvasSource, getFirstEncodableAudioCodec, Input, Mp4OutputFormat, Output } from 'mediabunny';
 import { formats, roundFrames, type Project } from './project';
+import { filmCube } from './cube';
 import { makePainter, type Artwork } from './paint';
 
 type Span = ReturnType<typeof roundFrames>[number];
@@ -73,18 +74,21 @@ export async function exportRound(project: Project, art: Artwork, signal: AbortS
       const track = await input.getPrimaryVideoTrack();
       if (!track) throw new Error('Missing video');
       const sink = new CanvasSink(track, { poolSize: 2 });
+      const cube = await filmCube(span.clip, signal);
       const pictures = async () => {
         let i = 0;
         for await (const frame of sink.canvasesAtTimestamps(sampleTimes(span, fps))) {
           signal.throwIfAborted();
           if (!frame) throw new Error('Missing frame');
-          paint(ctx, frame.canvas, index, span.from + i / fps);
+          paint(ctx, frame.canvas, index, span.from + i / fps, cube);
           await video.add((span.first + i) / fps, 1 / fps);
           progress(Math.floor(99 * (span.first + ++i) / total));
         }
         if (i !== span.count) throw new Error('Incomplete video');
       };
-      await Promise.all([pictures(), audio && sound(input, audio, span, fps, signal)]);
+      try {
+        await Promise.all([pictures(), audio && sound(input, audio, span, fps, signal)]);
+      } finally { cube?.dispose(); }
     }
     signal.throwIfAborted();
     video.close();

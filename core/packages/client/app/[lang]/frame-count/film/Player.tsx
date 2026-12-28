@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
 import { timecode } from '@/lib/video-recon/engine/solve-range';
+import { filmCube } from '@/lib/video-tools/round/cube';
+import type { CaptionCube } from '@/lib/video-tools/caption-cube';
 import { makePainter, type Artwork } from '@/lib/video-tools/round/paint';
 import { bounds, type Clip, type Project } from '@/lib/video-tools/round/project';
 import type { VideoRotation } from '@/lib/video-tools/orientation';
@@ -24,6 +26,19 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
   const { file, duration, timeline } = clip.source;
   const { start, stop, from, to, length, score, ready } = bounds(clip, index === project.clips.length - 1);
   const paint = useMemo(() => makePainter(project, art), [project, art]);
+  const [model, setModel] = useState<{ clip: Clip; cube: CaptionCube }>();
+  useEffect(() => {
+    if (!active || !clip.replay) return;
+    const ctrl = new AbortController();
+    let instance: CaptionCube | undefined;
+    void filmCube(clip, ctrl.signal).then(cube => {
+      if (!cube) return;
+      if (ctrl.signal.aborted) { cube.dispose(); return; }
+      instance = cube;
+      setModel({ clip, cube });
+    });
+    return () => { ctrl.abort(); instance?.dispose(); setModel(undefined); };
+  }, [clip, active]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [time, setTime] = useState(0);
@@ -85,11 +100,11 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
     const el = video.current!;
     const ctx = canvas.current!.getContext('2d');
     if (!ctx || !active) return;
-    const draw = () => { if (el.readyState >= 2) paint(ctx, el, index, time); };
+    const draw = () => { if (el.readyState >= 2) paint(ctx, el, index, time, model?.clip === clip ? model.cube : undefined); };
     draw();
     el.addEventListener('seeked', draw);
     return () => el.removeEventListener('seeked', draw);
-  }, [paint, time, index, active, loaded]);
+  }, [paint, time, index, active, loaded, model, clip]);
 
   return <>
     <video playsInline hidden ref={video} preload="auto" muted={project.mute}

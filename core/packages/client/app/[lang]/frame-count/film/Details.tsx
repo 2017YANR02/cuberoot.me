@@ -49,7 +49,7 @@ export function Details({ project: p, change }: { project: Project; change: (pat
     change({ competition: title(row), round: resultRoundLabel(row), format,
       rank: !row.live && row.pos > 0 ? String(row.pos) : '',
       result: { competition: row.competition_id, round: row.round_type_id, attempts: row.attempts },
-      clips: clips.map((c, i) => ({ ...c, captions: undefined, score: row.attempts[i] ? fromCs(row.attempts[i], p.event) : '' })) });
+      clips: clips.map((c, i) => ({ ...c, replay: undefined, captions: undefined, score: row.attempts[i] ? fromCs(row.attempts[i], p.event) : '' })) });
   }
   const manual = { result: undefined, rank: '' };
   return <div className="rf-fields">
@@ -64,7 +64,7 @@ export function Details({ project: p, change }: { project: Project; change: (pat
         }} />
     </div>
     <EventSelect events={[...WCA_TIMED_EVENT_ORDER]} value={p.event} onChange={event => change({
-      event, ...manual, clips: p.clips.map(c => ({ ...c, captions: undefined })),
+      event, ...manual, clips: p.clips.map(c => ({ ...c, replay: undefined, captions: undefined })),
     })} />
     {id && <div className="rf-wide">
       {!history ? <span role="status">{t('正在查找成绩', 'Finding results')}</span> : rows.length ?
