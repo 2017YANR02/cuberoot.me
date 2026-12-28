@@ -27,7 +27,8 @@ const state = {
 };
 const publish = vi.fn();
 let device: NonNullable<Parameters<typeof useBluetoothCube>[0]>;
-vi.mock('@/app/[lang]/timer/_shared/useTimer', () => ({ useTimer: () => timer }));
+const useRoomTimer = vi.fn((..._args: Parameters<typeof import('@/app/[lang]/timer/_shared/useTimer').useTimer>) => timer);
+vi.mock('@/app/[lang]/timer/_shared/useTimer', () => ({ useTimer: useRoomTimer }));
 vi.mock('@/app/[lang]/timer/_lib/net-battle-live', () => ({
   useNetBattleLiveCube: () => ({ players: {}, ready: true, publishGyro: publish, publishMove: publish }),
 }));
@@ -42,6 +43,7 @@ vi.mock('@/lib/battle-room-api', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/battle-room-api')>(),
   joinNetRoom: async () => ({ state, credentials: { playerId: 'me', playerToken: 'test' } }),
   getNetRoom: async () => state,
+  postNetStatus: async () => state,
 }));
 
 const { default: NetBattleView } = await import('@/app/[lang]/timer/_shell/NetBattleView');
@@ -120,4 +122,21 @@ it('releases only the captured pointer outside the surface and cancels lost hold
     window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }));
     expect(timer.onPressUp).toHaveBeenCalledTimes(2);
   });
+});
+
+it('updates the running digits without rendering the online room again', async () => {
+  timer.phase = 'running';
+  try {
+    await withRoom((_, surface) => {
+      const tick = useRoomTimer.mock.calls.at(-1)![4]!;
+      const renders = useRoomTimer.mock.calls.length;
+      for (let i = 1; i <= 100; i++) {
+        act(() => tick(i * 30));
+        expect(surface.textContent).toContain((i * 0.03).toFixed(3));
+      }
+      expect(useRoomTimer).toHaveBeenCalledTimes(renders);
+    });
+  } finally {
+    timer.phase = 'idle';
+  }
 });

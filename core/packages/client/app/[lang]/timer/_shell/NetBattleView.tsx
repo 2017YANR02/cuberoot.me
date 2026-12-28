@@ -4,7 +4,8 @@ import { useBattleToolbar, useBattleMenuPressGuard, type BattlePlayersControl } 
 import PageBackLink from '@/components/PageBackLink';
 import type { MoveClockSample } from '@cuberoot/shared/smart-cube/move-clock';
 import { STACKMAT_PAD_HOLD_MS, usesStackmatPads } from '@/components/stackmat-catalog';
-import TimerReadout from '../_components/TimerReadout';
+import { SoloDigits } from '../_components/TimerReadout';
+import { createRunningClock } from '../_shared/runningClock';
 import { TimerNetPkArena, TimerRemoteLiveCube, useNetBattleLiveView } from '@cuberoot/timer-ui';
 
 import {
@@ -380,6 +381,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
 
   }, [roomController]);
 
+  const [runningClock] = useState(createRunningClock);
   const timer = useTimer(onSolve, (startedAtMs, cubeStart) => {
     const r = roomRef.current, auth = credentialsRef.current;
     if (!r || !auth) return;
@@ -394,7 +396,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     },
       startedAtMs, bt?.connected ? { model: bt.brand, name: bt.deviceName } : undefined, cubeStart);
     phaseRef.current = 'running';
-  });
+  }, undefined, undefined, runningClock.update);
   const phaseRef = useRef(timer.phase); phaseRef.current = timer.phase;
   const cubeStartedRef = useRef(false);
   useEffect(() => {
@@ -1150,13 +1152,13 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     return '';
   }, [showCountdown, timer.phase, timer.inspectionDisplayMs, inspectionLimit, myResult, myPenalty]);
 
-  const digitsText = useMemo(() => {
+  const digitsText = useCallback(() => {
     if (countdown !== null) return String(countdown);
     if (timer.phase === 'inspecting') {
       return formatInspectionDisplay(timer.inspectionDisplayMs, inspectionLimit);
     }
     if (timer.phase === 'running') {
-      return settings.hideTime ? '' : formatMs(timer.displayMs, settings.runningPrecision);
+      return settings.hideTime ? '' : formatMs(runningClock.read(), settings.runningPrecision);
     }
     // 已交卷:以房间里的成绩(含罚时调整)为准
     if (myResult) {
@@ -1165,7 +1167,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
       return formatMs(myResult.t, settings.precision);
     }
     return formatMs(timer.displayMs, settings.precision);
-  }, [countdown, timer.phase, timer.inspectionDisplayMs, timer.displayMs, inspectionLimit, myResult, myPenalty, settings.hideTime, settings.precision, settings.runningPrecision]);
+  }, [runningClock, countdown, timer.phase, timer.inspectionDisplayMs, timer.displayMs, inspectionLimit, myResult, myPenalty, settings.hideTime, settings.precision, settings.runningPrecision]);
 
   const fontSize = `calc(clamp(48px, 10vw, 132px) * ${settings.timerFontScale})`;
 
@@ -1318,7 +1320,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
       phase: timer.phase,
       colorClass: `${colorClass} tf-${settings.timerFont}`.trim(),
       fontScale: settings.timerFontScale,
-      digits: <TimerReadout text={digitsText} padHost={{ down: pressDown, up: timer.onPressUp, cancel: timer.cancelPress,
+      digits: <SoloDigits clock={runningClock} format={digitsText} padHost={{ down: pressDown, up: timer.onPressUp, cancel: timer.cancelPress,
             running: () => phaseRef.current === 'running', indicator: timer.phase === 'ready' ? 'ready' : timer.phase === 'holding' ? 'holding' : 'idle', enabled: inRoom && !overlayOpen && !cubeConnected }} />,
       surfaceRef: surfaceRef,
 
