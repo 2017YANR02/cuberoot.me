@@ -1768,3 +1768,27 @@ it('opens a tool from the gear, blocks cube starts, and routes Back through its 
   expect(document.querySelector('.bulk-scramble-modal')).toBeNull();
   expect(container.querySelector('.timer-solo-main')).not.toBeNull();
 });
+
+it.each(['.pp-trigger', '.timer-scramble-source-trigger', '.shell-device-center-trigger'])(
+  'blocks smart cube and external starts while the iOS menu is open on %s', async selector => {
+    let dismiss!: () => void;
+    const menu = vi.fn(() => new Promise<undefined>(resolve => { dismiss = () => resolve(undefined); }));
+    await act(async () => root.render(<App host={{ ...host, nativeTimerEventMenu: menu }} />));
+    const button = container.querySelector<HTMLButtonElement>(selector + '.timer-native-menu-trigger')!;
+    await act(async () => { button.click(); button.click(); });
+    expect(menu).toHaveBeenCalledTimes(1);
+    await act(async () => move('R', 1100));
+    await act(async () => move('U', 1200));
+    expect(phase).toBe('idle');
+    expect(stackmatListeners.size).toBeGreaterThan(0);
+    await act(async () => { for (const listener of stackmatListeners) listener({ state: 'RUNNING' }); });
+    expect(phase).toBe('idle');
+    await act(async () => move("U'", 1250));
+    await act(async () => move("R'", 1270));
+    await act(async () => dismiss());
+    await act(async () => move('R', 1300));
+    expect(phase).toBe('ready');
+    await act(async () => move('U', 1400));
+    expect(phase).toBe('running');
+  },
+);

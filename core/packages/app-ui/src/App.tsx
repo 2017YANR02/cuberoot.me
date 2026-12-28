@@ -386,6 +386,7 @@ import {
   mobileApiUrl,
 } from './data/wca-source-adapter';
 import { useTimerController } from './hooks/use-timer-controller';
+import { useGuardedTimerMenu } from './hooks/use-guarded-timer-menu';
 import { LiveTimerDigits, LiveTimerTargetTime } from './TimerLiveReadout';
 import type { BattleSmartCubeHandlers } from './BattleModes';
 import type { PracticeExternalInputHandlers } from './InstalledPractice';
@@ -898,7 +899,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const finishLayoutEditing = useCallback(() => { layoutEditingRef.current = false; setLayoutEditing(false); }, []);
   useEffect(() => { if (view !== 'timer' || timerMode !== 1) finishLayoutEditing(); }, [view, timerMode, finishLayoutEditing]);
   const timerPanelBlocking = layoutEditing || solverBlocking || statsOpen || historyModalOpen || replayBlocking;
-  const timerOverlayBlocking = timerPanelBlocking || openOverlay !== null;
+  const { menu: timerMenu, open: nativeMenuOpen, pending: nativeMenuPending } = useGuardedTimerMenu(
+    host.nativeTimerEventMenu,
+    () => timerPhaseRef.current === 'running' || practiceRunning.current || battleModeActiveRef.current,
+  );
+  const timerOverlayBlocking = timerPanelBlocking || openOverlay !== null || nativeMenuOpen;
   const topbarPickerOpen = openOverlay === TIMER_OVERLAY_IDS.practiceContent
     || openOverlay === TIMER_OVERLAY_IDS.practiceMethod
     || openOverlay === TIMER_OVERLAY_IDS.puzzlePicker
@@ -3966,7 +3971,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [announce, applyStoreSnapshot, copy.saveRetryFailed, copy.saveSessionMissing, markSavedWcaSolve, pendingSolves, recoverLatestStoreSnapshot]);
 
   const timer = useTimerController({
-    inputBlocked: () => externalActiveRef.current,
+    inputBlocked: () => externalActiveRef.current || nativeMenuPending.current,
     smartCubeActive: () => Boolean(connectedSmartCubeRef.current || smartCubeAttemptDeviceRef.current),
     trainingStartMode: trainingTimingMode,
     canManualArmTraining: () => smartCubeGuidance.match === true,
@@ -4101,6 +4106,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const timerRef = useRef(timer);
   timerRef.current = timer;
   const external = useExternalDevices(host, language, (kind, event) => {
+    if (event.state === 'RUNNING' && nativeMenuPending.current) return;
     if (practiceActive.current) {
       const targetKind = kind === 'smart-timer' ? 'bluetooth' : 'stackmat';
       const handlers = practiceExternalInputRef.current;
@@ -4216,7 +4222,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     },
     autoReadyOnScramble: () => trainingRef.current ? true : trainingTimingMode() ? trainingTimingMode() !== 'manual'
       : storeRef.current?.settings.bluetoothAutoReady === 'scrambled',
-    canStartAttempt: () => trainingRef.current ? Boolean(trainingRef.current.active()?.context) && !layoutEditingRef.current : attemptCanStartRef.current,
+    isInputBlocked: () => nativeMenuPending.current,
+    canStartAttempt: () => !nativeMenuPending.current && (trainingRef.current ? Boolean(trainingRef.current.active()?.context) && !layoutEditingRef.current : attemptCanStartRef.current),
     isExternalTimerActive: () => externalActiveRef.current || externalAttemptRef.current !== null,
     getPhase: () => timerPhaseRef.current,
     correctionLimit: () => storeRef.current?.settings.smartCubeCorrectionLimit,
@@ -4436,7 +4443,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       && !timerContextMutationBusy
       && (store?.settings.bluetoothAutoReady === 'still' || store?.settings.bluetoothAutoReady === 'double-flick'),
     mode: store?.settings.bluetoothAutoReady === 'double-flick' ? 'double-flick' : 'still',
-    onReady: () => { if (!externalActiveRef.current) timer.armFromCube(); },
+    onReady: () => { if (!externalActiveRef.current && !nativeMenuPending.current) timer.armFromCube(); },
     onMoveSubscriber: (callback) => {
       smartCubeMoveSubscribersRef.current.add(callback);
       return () => { smartCubeMoveSubscribersRef.current.delete(callback); };
@@ -6187,7 +6194,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     />
   );
   const smartCubeDeviceCenter = (
-    <TimerDeviceCenter nativeMenu={host.nativeTimerEventMenu}
+    <TimerDeviceCenter nativeMenu={timerMenu}
       triggerRef={bluetoothButtonRef}
       ariaLabel={TIMER_DEVICE_CENTER_LABELS.title[language]}
       items={timerDeviceRegistry.list()
@@ -6423,7 +6430,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
             owner={String(auth.session?.user.uid ?? 'guest')} token={auth.session?.token}
             facelets={smartCube.phase === 'connected' ? smartCube.facelets : null} orientation={store!.settings.preScrT}
             entries={practiceEntries} entry={selectedTimerPracticeContent(practiceEntries, practiceEvent, null, practice.target, practice.params.get('train.sets'))}
-            nativeMenu={host.nativeTimerEventMenu} back={practiceBack} running={practiceRunning}
+            nativeMenu={timerMenu} back={practiceBack} running={practiceRunning}
             device={smartCubeDeviceCenter}
             externalTimer={{
               bluetooth: external.timer.status.connected,
@@ -6431,7 +6438,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
               handlersRef: practiceExternalInputRef,
             }}
             updateSettings={updateSettings} blocked={timerOverlayBlocking}
-            project={<TimerPuzzlePicker nativeEventMenu={host.nativeTimerEventMenu} showArrow={false}
+            project={<TimerPuzzlePicker nativeEventMenu={timerMenu} showArrow={false}
               combineScrambleTypes dataNoTimer customOrderLanguage={language} groups={eventPickerGroups}
               puzzleLabel={copy.puzzle} scrambleTypeLabel={copy.scrambleType} selectedEvent={practiceEvent}
               onSelect={id => {
@@ -6473,7 +6480,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                   {smartCubeDeviceCenter}
                   <TimerSoloControls
                     project={<TimerPuzzlePicker
-                        nativeEventMenu={host.nativeTimerEventMenu}
+                        nativeEventMenu={timerMenu}
                         showArrow={false}
                         combineScrambleTypes
                         dataNoTimer
@@ -6490,17 +6497,17 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         scrambleTypeLabel={copy.scrambleType}
                         selectedEvent={menuEvent}
                       />}
-                    content={<TimerPracticeContentPicker nativeMenu={host.nativeTimerEventMenu} entries={practiceContents} selectedId={practiceContent?.id}
+                    content={<TimerPracticeContentPicker nativeMenu={timerMenu} entries={practiceContents} selectedId={practiceContent?.id}
                         label={practiceContent?.title[language] ?? (language === 'zh' ? '请选择' : 'Choose content')}
                         disabled={!sourceControlsEnabled} language={language} onSelect={choosePracticeContent}
                         open={openOverlay === TIMER_OVERLAY_IDS.practiceContent} onOpenChange={handleTimerOverlayOpenChange} />}
-                    method={practiceContent && (practiceContent.runPath || practiceContent.recognizePath) && <TimerPracticeMethodPicker nativeMenu={host.nativeTimerEventMenu}
+                    method={practiceContent && (practiceContent.runPath || practiceContent.recognizePath) && <TimerPracticeMethodPicker nativeMenu={timerMenu}
                         value="train" recall={!!practiceContent.runPath} recognize={!!practiceContent.recognizePath}
                         disabled={!sourceControlsEnabled} language={language}
                         open={openOverlay === TIMER_OVERLAY_IDS.practiceMethod}
                         onOpenChange={open => handleTimerOverlayOpenChange(open, { id: TIMER_OVERLAY_IDS.practiceMethod, reason: 'trigger' })}
                         onChange={method => { if (method !== 'train') openPractice(practiceContent, method); }} />}
-                    source={<TimerScrambleSourceSelect nativeMenu={host.nativeTimerEventMenu}
+                    source={<TimerScrambleSourceSelect nativeMenu={timerMenu}
                         showArrow={false}
                         language={language}
                         trainingItems={practiceContent?.selectPath ? [{ value: 'cases', label: language === 'zh' ? '选定情况' : 'Selected cases' },
@@ -7106,7 +7113,7 @@ children: <>
             onSettingsChange={updateSettings}
             onOverlayCloseChange={onBattleOverlayCloseChange}
             copy={copy}
-            nativeEventMenu={host.nativeTimerEventMenu}
+            nativeEventMenu={timerMenu}
             eventGroups={eventPickerGroups}
             hideTime={hideRunningTime}
             holdMs={store!.settings.holdMs}
@@ -7169,7 +7176,7 @@ children: <>
             } : undefined}
             capability={host.netBattle}
             copy={copy}
-            nativeEventMenu={host.nativeTimerEventMenu}
+            nativeEventMenu={timerMenu}
             eventGroups={eventPickerGroups}
             hideTime={hideRunningTime}
             holdMs={store!.settings.holdMs}
