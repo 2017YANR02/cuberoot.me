@@ -3,21 +3,23 @@
 /**
  * TrendChart — pure-SVG line chart of single + aoN curves over solve index.
  *
- * X = solve index (1-based). Y = effective ms.
+ * X = solve index (1-based). Y = time, moves or points.
  * DNF singles produce gaps in the line; DNF avgs (Infinity) are skipped too.
  * aoN values are precomputed once outside JSX so 5000+ solves render fine.
  */
 
 import { memo, useMemo } from 'react';
 import type { Solve } from '@cuberoot/shared/timer';
-import { effectiveMs } from '@cuberoot/shared/timer';
-import { averageOfN, formatMs } from '@cuberoot/shared/timer';
+import { chartValue, chartRange, tickMargin, useChartLabel } from './chart-values';
+import { averageOfN } from '@cuberoot/shared/timer';
 import './charts.css';
 import { useWorkspaceText } from '../localization';
 
 type CurveKind = 'single' | 'ao5' | 'ao12' | 'ao100';
 
 const DEFAULT_CURVES: CurveKind[] = ['single', 'ao5', 'ao12'];
+
+const POINT_CURVES: CurveKind[] = ['single'];
 
 interface TrendChartProps {
   solves: Solve[];
@@ -49,12 +51,12 @@ const CURVE_N: Record<CurveKind, number> = {
   ao100: 100,
 };
 
-/** Pre-compute one series of points: index → finite ms or null. */
+/** Pre-compute one series of points: index → finite value or null. */
 function buildSeries(solves: Solve[], kind: CurveKind): Array<number | null> {
   const out: Array<number | null> = new Array(solves.length).fill(null);
   if (kind === 'single') {
     for (let i = 0; i < solves.length; i++) {
-      const e = effectiveMs(solves[i]);
+      const e = chartValue(solves[i]);
       out[i] = Number.isFinite(e) ? e : null;
     }
     return out;
@@ -96,10 +98,13 @@ function TrendChart({
   solves,
   width = 320,
   height = 140,
-  curves = DEFAULT_CURVES,
+  curves: selected = DEFAULT_CURVES,
   className,
 }: TrendChartProps) {
- const tr = useWorkspaceText();
+  const tr = useWorkspaceText();
+  const event = solves[0]?.event ?? '333';
+  const label = useChartLabel(event);
+  const curves = event === '333mbld' ? POINT_CURVES : selected;
   const { seriesMap, yMin, yMax, hasAny } = useMemo(() => {
     const map = new Map<CurveKind, Array<number | null>>();
     let lo = Infinity;
@@ -129,33 +134,19 @@ function TrendChart({
   }
 
   // Layout
-  const padL = 36;
+  const [lo, hi] = chartRange(yMin, yMax, event, 0.06);
+  const yMid = (lo + hi) / 2;
+  const padL = tickMargin(label(hi), label(yMid), label(lo));
   const padR = 8;
   const padT = 18;
   const padB = 16;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
 
-  // Y range: pad slightly so peaks aren't flush against edges.
-  let lo = yMin;
-  let hi = yMax;
-  if (lo === hi) {
-    const pad = Math.max(lo * 0.05, 100);
-    lo -= pad;
-    hi += pad;
-  } else {
-    const pad = (hi - lo) * 0.06;
-    lo -= pad;
-    hi += pad;
-  }
-  if (lo < 0) lo = 0;
-
   const n = solves.length;
   const xAt = (i: number) =>
     n <= 1 ? padL + innerW / 2 : padL + (i / (n - 1)) * innerW;
   const yAt = (v: number) => padT + innerH - ((v - lo) / (hi - lo)) * innerH;
-
-  const yMid = (lo + hi) / 2;
 
   const labelMap = (tr({zh: CURVE_LABEL_ZH, en: CURVE_LABEL}));
 
@@ -165,7 +156,7 @@ function TrendChart({
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="xMidYMid meet"
       role="img"
-      aria-label={tr({ zh: '成绩趋势图', en: 'Solve time trend'
+      aria-label={tr({ zh: '成绩趋势图', en: 'Result trend'
     })}
     >
       {/* Grid: top, mid, bottom */}
@@ -193,7 +184,7 @@ function TrendChart({
 
       {/* Y-axis tick labels */}
       <text className="axis-tick" x={padL - 4} y={padT + 3} textAnchor="end">
-        {formatMs(hi)}
+        {label(hi)}
       </text>
       <text
         className="axis-tick"
@@ -201,7 +192,7 @@ function TrendChart({
         y={padT + innerH / 2 + 3}
         textAnchor="end"
       >
-        {formatMs(yMid)}
+        {label(yMid)}
       </text>
       <text
         className="axis-tick"
@@ -209,7 +200,7 @@ function TrendChart({
         y={padT + innerH + 3}
         textAnchor="end"
       >
-        {formatMs(lo)}
+        {label(lo)}
       </text>
 
       {/* X-axis tick labels: 1, mid, n */}
