@@ -8,7 +8,7 @@
 //   NODE_OPTIONS='--expose-gc --max-old-space-size=12288' npx tsx src/bin/wca_stats_extra_build.ts
 
 import mysql from 'mysql2/promise';
-import { countSolveAttempts, addAnnualParticipation, type AnnualParticipation } from '../core/annual_participation.js';
+import { addSuccessRound, countSolveAttempts, addAnnualParticipation, type AnnualParticipation } from '../core/annual_participation.js';
 import { once } from 'node:events';
 import { createWriteStream, mkdirSync, writeFileSync, readFileSync, statSync, readdirSync, rmSync } from 'fs';
 import { resolve, dirname } from 'path';
@@ -532,15 +532,7 @@ async function main() {
       if (r.average > 0 && (a.avg === 0 || r.average < a.avg)) { a.avg = r.average; a.avgCompId = r.compId; }
       a.country = r.countryId;
 
-      // success_rate(只统计 best != 0,即 DNF/valid 都算 attempted,DNS=best=0 不算)
-      if (sr) {
-        if (r.best !== 0) {
-          const cnt = sr.get(r.pid) ?? [0, 0];
-          if (r.best > 0) cnt[0]++;
-          cnt[1]++;
-          sr.set(r.pid, cnt);
-        }
-      }
+      if (sr) addSuccessRound(sr, r.pid, r.best);
 
       // all_events_done: track first valid (best>0) date per person×event
       if (isActive && r.best > 0 && eventIdx != null) {

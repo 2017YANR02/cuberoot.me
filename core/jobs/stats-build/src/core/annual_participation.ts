@@ -8,6 +8,17 @@ export function countSolveAttempts(values: readonly (number | null)[]): [number,
   return [solve, attempt];
 }
 
+/** Success rate counts rounds, using the best result as the round outcome. */
+export function addSuccessRound(
+  totals: Map<string, [number, number]>, person: string, best: number,
+): void {
+  if (!(best > 0 || best === -1)) return;
+  const counts = totals.get(person) ?? [0, 0];
+  if (best > 0) counts[0]++;
+  counts[1]++;
+  totals.set(person, counts);
+}
+
 export interface AnnualParticipation {
   wcaId: string;
   countryId: string;
