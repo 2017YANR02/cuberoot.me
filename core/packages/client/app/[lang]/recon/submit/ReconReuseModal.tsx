@@ -8,7 +8,7 @@
  */
 
 import { reconLocation } from '@/lib/recon-labels';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X, Search, Film } from '@app-foundation/icons/lucide';
 import { Spinner } from '@/components/Spinner/Spinner';
 import type { ReconSolve } from '@cuberoot/shared';
@@ -44,9 +44,16 @@ export default function ReconReuseModal({ wcaId, isZh, onClose, onPick }: Props)
   const [pickingId, setPickingId] = useState<number | null>(null);
   const [count, setCount] = useState(PAGE);
 
-  useModalDismiss(onClose);
+  const request = useRef(0);
+  const dismiss = () => {
+    request.current++;
+    onClose();
+  };
+  const backdrop = useModalDismiss(dismiss);
 
   useEffect(() => {
+    setPickingId(null);
+    setAll(null);
     if (!wcaId) { setAll([]); return; }
     let alive = true;
     listPersonRecons(wcaId).then(rows => {
@@ -56,7 +63,7 @@ export default function ReconReuseModal({ wcaId, isZh, onClose, onPick }: Props)
       const list = [...(mine.length ? mine : rows)].sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
       setAll(list);
     }).catch(() => { if (alive) setAll([]); });
-    return () => { alive = false; };
+    return () => { alive = false; request.current++; };
   }, [wcaId]);
 
   const filtered = useMemo(() => {
@@ -85,13 +92,10 @@ export default function ReconReuseModal({ wcaId, isZh, onClose, onPick }: Props)
 
   const handlePick = async (r: ReconSolve) => {
     if (pickingId != null) return;
+    const version = ++request.current;
     setPickingId(r.id ?? -1);
-    try {
-      const full = r.id != null ? await getRecon(r.id) : r;
-      onPick(full);
-    } catch {
-      onPick(r); // getRecon 失败:退回列表项(精简字段也够回填大半)
-    }
+    const full = r.id != null ? await getRecon(r.id).catch(() => r) : r;
+    if (request.current === version) onPick(full);
   };
 
   return (
@@ -99,13 +103,14 @@ export default function ReconReuseModal({ wcaId, isZh, onClose, onPick }: Props)
       className="rr-overlay"
       role="dialog"
       aria-modal="true"
-      onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
+      aria-labelledby="reuse-recon-title"
+      {...backdrop}
     >
       <div className="rr-modal">
         <div className="rr-head">
-          <h2 className="rr-title">{tr({ zh: '复用以前的填写', en: 'Reuse a previous entry'
+          <h2 id="reuse-recon-title" className="rr-title">{tr({ zh: '复用以前的填写', en: 'Reuse a previous entry'
         })}</h2>
-          <button type="button" className="rr-close" onClick={onClose} aria-label={tr({ zh: '关闭', en: 'Close'
+          <button type="button" className="rr-close" onClick={dismiss} aria-label={tr({ zh: '关闭', en: 'Close'
         })}>
             <X size={18} />
           </button>
