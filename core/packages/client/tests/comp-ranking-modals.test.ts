@@ -9,6 +9,7 @@ import {
   makeEffRank,
   rankComparator,
   resolveEffectiveRoundValues,
+  resolveResultsTableRow,
   safeDecodeURIComponent,
   shouldShowRoundAverage,
   type CompRankResult,
@@ -126,6 +127,25 @@ describe('comp-ranking single source of truth', () => {
     // After correction, Alice (9.00 avg) overtakes Bob (9.50 avg) to 1st place.
     expect(computeRoundPlaceForCompetitor([r1, r2], 1, 'a', users, changeMap)).toBe(1);
     expect(computeRoundPlaceForCompetitor([r1, r2], 2, 'a', users, changeMap)).toBe(2);
+  });
+
+  it('shows pending videos without applying pending scores and recalculates PR after approval', () => {
+    const row = { ...res({ n: 1, b: 700, a: 950 }), pS: 1, pA: 3 };
+    const ranks = { world_rank: 20, continental_rank: 5, national_rank: 2 };
+    const pb = { '333': { single: { best: 750, ...ranks }, average: { best: 900, ...ranks } } };
+    const pendingVideo = 'https://youtu.be/abcdefghijk';
+    const changes = [
+      approvedChange({ fields: [{ field: 'best', old: 700, new: 800 }] }),
+      approvedChange({ status: 'pending', fields: [
+        { field: 'best', old: 800, new: 600 },
+        { field: 'attempt_videos', old: [], new: [pendingVideo] },
+      ] }),
+    ];
+    expect(resolveResultsTableRow(row, pb, changes)).toMatchObject({
+      best: 800, singleRank: null, averageRank: 3, pendingVideos: [pendingVideo], chain: [changes[0]],
+    });
+    changes.push(approvedChange({ fields: [{ field: 'average', old: 950, new: 880 }] }));
+    expect(resolveResultsTableRow(row, pb, changes).averageRank).toBe(1);
   });
 
   it('applies changeMap inside buildDualRows so corrected round wins and dual places update', () => {

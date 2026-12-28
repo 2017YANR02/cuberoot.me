@@ -1,3 +1,4 @@
+import type { PbByEvent } from '@/lib/wca-pb';
 import { compareRoundScores, isAvgRankedFormat } from '@cuberoot/shared/wca-round';
 import { isAo5Bracketed, trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
 import { isMbldEvent, computeMbfMo3 } from '@/lib/mbf-average';
@@ -6,6 +7,7 @@ import {
   effectiveFieldValue,
   effectiveAttempts,
   splitChainByStatus,
+  pendingAttemptVideos,
   type ResultChange,
 } from '@/lib/result-watch-api';
 
@@ -80,14 +82,39 @@ export function resolveEffectiveRoundValues<R extends CompRankResult>(
   wcaId: string | undefined,
   changeMap?: Map<string, ResultChange[]>,
 ): { chain: ResultChange[]; best: number; average: number; attempts: number[] } {
-  const { approved: chain } = splitChainByStatus(
-    wcaId ? changeMap?.get(personRoundChangeKey(wcaId, r.e, r.r)) : undefined,
-  );
+  return resolveChangedValues(r, wcaId ? changeMap?.get(personRoundChangeKey(wcaId, r.e, r.r)) : undefined);
+}
+
+function resolveChangedValues(r: CompRankResult, changes: ResultChange[] | undefined) {
+  const { approved: chain } = splitChainByStatus(changes);
   const effAttempts = effectiveAttempts(chain, r.v);
   const best = effectiveFieldValue(chain, 'best', r.b);
   const baseAvg = effectiveAvg({ e: r.e, a: r.a, v: effAttempts });
   const average = effectiveFieldValue(chain, 'average', baseAvg);
   return { chain, best, average, attempts: effAttempts };
+}
+
+type RankedResult = CompRankResult & { pS?: number; pA?: number };
+
+export function classifyPr(result: RankedResult, pb: PbByEvent | null, best = result.b, average = result.a) {
+  // 预计算名次只对原始成绩有效。单次和平均独立更正，保留未变一项的历史名次。
+  const hasRanks = result.pS !== undefined || result.pA !== undefined;
+  const rank = (value: number, previousBest?: number) =>
+    pb && value > 0 && value <= (previousBest ?? Infinity) ? 1 : null;
+  return {
+    singleRank: hasRanks && best === result.b ? result.pS ?? null : rank(best, pb?.[result.e]?.single?.best),
+    averageRank: hasRanks && average === result.a ? result.pA ?? null : rank(average, pb?.[result.e]?.average?.best),
+  };
+}
+
+export function resolveResultsTableRow(r: RankedResult, pb: PbByEvent | null, changes: ResultChange[] | undefined) {
+  const values = resolveChangedValues(r, changes);
+  return {
+    ...values,
+    ...classifyPr(r, pb, values.best, values.average),
+    // 仅视频预览读取待审提议，成绩、判罚和备注继续只读已批准变更。
+    pendingVideos: pendingAttemptVideos(changes),
+  };
 }
 
 export function makeEffRank<U extends CompRankUser, R extends CompRankResult>(

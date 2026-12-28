@@ -83,6 +83,8 @@ import {
   shouldShowRoundAverage,
   effectiveAvg,
   resolveEffectiveRoundValues,
+  resolveResultsTableRow,
+  classifyPr,
   makeEffRank,
   rankComparator,
   computePlaces,
@@ -106,7 +108,7 @@ import { useCompetitionRecheck, useCompetitionWindow } from './useCompetitionRec
 import { useDisplayTimeZone } from '@/lib/display-time-zone';
 import { DisplayTimeZoneSelect } from '@/components/DisplayTimeZoneSelect';
 import { CompetitionCalendarButton } from '@/components/CompetitionCalendarButton';
-import { personRoundChangeKey, changeChainOldValues, effectiveFieldValue, effectiveAttempts, attemptOldValues, effectiveAttemptPenalties, effectiveAttemptPenaltyNote, effectiveAttemptVideos, pendingAttemptVideos, recordAttemptEdit, recordAttemptOriginal, recordAttemptPenalty, recordAttemptVideos, splitChainByStatus } from '@/lib/result-watch-api';
+import { personRoundChangeKey, changeChainOldValues, effectiveFieldValue, effectiveAttempts, attemptOldValues, effectiveAttemptPenalties, effectiveAttemptPenaltyNote, effectiveAttemptVideos, recordAttemptEdit, recordAttemptOriginal, recordAttemptPenalty, recordAttemptVideos, splitChainByStatus } from '@/lib/result-watch-api';
 import { AttemptPopover } from '@/components/persons/sections/results/AttemptPopover';
 import { SolveValue } from '@/components/persons/sections/results/SolveValue';
 import { listReconsByComp } from '@/lib/recon-api';
@@ -250,29 +252,6 @@ function applyLiveRecordTags(r: LiveResult, u: User | undefined, snapshot: CompR
     if (!ar || (inferred === 'FWR' && ar !== 'WR')) r.ar = inferred || r.ar;
     else if (refutesTag(ar, r.a, r.e, true, u, snapshot)) r.ar = '';
   }
-}
-
-function classifyPr(result: LiveResult, pb: PbByEvent | null): { singleRank: number | null; averageRank: number | null } {
-  if (result.pS !== undefined || result.pA !== undefined) {
-    return {
-      singleRank: result.pS ?? null,
-      averageRank: result.pA ?? null,
-    };
-  }
-  if (!pb) return { singleRank: null, averageRank: null };
-  const entry = pb[result.e];
-  if (!entry) {
-    return {
-      singleRank: result.b > 0 ? 1 : null,
-      averageRank: result.a > 0 ? 1 : null,
-    };
-  }
-  const sBest = entry.single?.best ?? Infinity;
-  const aBest = entry.average?.best ?? Infinity;
-  return {
-    singleRank: (result.b > 0 && result.b <= sBest) ? 1 : null,
-    averageRank: (result.a > 0 && result.a <= aBest) ? 1 : null,
-  };
 }
 
 function prBadgeFor(rank: number | null | undefined): string | null {
@@ -2925,20 +2904,15 @@ const ResultsTableRow = memo(function ResultsTableRow({
   if (!u) return null;
   const fullCuberName = displayCuberName(u.name, isZh);
   const cuberName = displayCuberName(u.name, isZh, { compactForeign: compIso2 === 'cn' && isZh });
-  const { singleRank, averageRank } = classifyPr(r, pb ?? null);
+  const wcaid = u.wcaid;
+  const { chain, best: effBest, average: effAvg, attempts, singleRank, averageRank, pendingVideos } =
+    resolveResultsTableRow(r, pb ?? null, wcaid ? changes : undefined);
   const singleBadge = prBadgeFor(singleRank);
   const averageBadge = prBadgeFor(averageRank);
-  const wcaid = u.wcaid;
-  // 只取 approved:pending 提议绝不进官方值,也不让其 note 漏到官方单元(见 splitChainByStatus)。
-  const { approved: chain } = splitChainByStatus(wcaid ? changes : undefined);
-  // 当前有效值 = live 值叠加变更链最新(行内改某次后即时反映)。
-  const effBest = effectiveFieldValue(chain, 'best', r.b);
-  const effAvg = effectiveFieldValue(chain, 'average', effectiveAvg(r));
-  const effAttempts = trimEmptyAttempts(effectiveAttempts(chain, r.v));
+  const effAttempts = trimEmptyAttempts(attempts);
   const penalties = effectiveAttemptPenalties(chain);
   const penaltyNote = effectiveAttemptPenaltyNote(chain);
   const approvedVideos = effectiveAttemptVideos(chain);
-  const pendingVideos = pendingAttemptVideos(chain);
   const calcHref = compId ? calcCompetitionHref({
     eventId: r.e,
     attempts: effAttempts,
@@ -3344,7 +3318,7 @@ function CombinedDualRoundsTable({ data, ev, r1, r2, search = '', isZh, pbMap, c
               const isBetter = sr.roundNo === row.betterRound;
               const { chain, best: effBest, average: effAvg, attempts: effAttemptsFull } =
                 resolveEffectiveRoundValues(sr.res, u.wcaid, changeMap);
-              const { singleRank, averageRank } = classifyPr({ ...sr.res, b: effBest, a: effAvg }, pb);
+              const { singleRank, averageRank } = classifyPr(sr.res, pb, effBest, effAvg);
               const singleBadge = prBadgeFor(singleRank);
               const averageBadge = prBadgeFor(averageRank);
               const atts = trimEmptyAttempts(effAttemptsFull);
@@ -4090,7 +4064,7 @@ function RoundResultModal({ number, eventId, roundId, data, newsComp, compStartD
 
     const { best: effBest, average: effAvg } = resolveEffectiveRoundValues(result, u.wcaid, changeMap);
     const pb = pbMap[u.wcaid];
-    const { singleRank, averageRank } = classifyPr({ ...result, b: effBest, a: effAvg }, pb);
+    const { singleRank, averageRank } = classifyPr(result, pb, effBest, effAvg);
     const singleTagForCopy = result.sr ? String(result.sr) : (singleRank ? 'PR' : '');
     const avgTagForCopy = result.ar ? String(result.ar) : (averageRank ? 'PR' : '');
 
@@ -4147,7 +4121,7 @@ function RoundResultModal({ number, eventId, roundId, data, newsComp, compStartD
     if (!u || !ev || !rd || !result) return;
     const { best: effBest, average: effAvg } = resolveEffectiveRoundValues(result, u.wcaid, changeMap);
     const pb = pbMap[u.wcaid];
-    const { singleRank, averageRank } = classifyPr({ ...result, b: effBest, a: effAvg }, pb);
+    const { singleRank, averageRank } = classifyPr(result, pb, effBest, effAvg);
     const country = regionToIso2(u.region).toUpperCase();
     const hasOfficialAvgRank = isAvgRankedFormat(rd.f) || isBlindAvgEvent(eventId);
     // PR(rank 1)或带地区纪录标签(sr/ar)都要世界名次:前者显示 PR/WRn,后者显示 记录/WRn。
@@ -4178,7 +4152,7 @@ function RoundResultModal({ number, eventId, roundId, data, newsComp, compStartD
   const { chain, best: effBest, average: effAvg, attempts: effAttemptsFull } =
     resolveEffectiveRoundValues(result, u.wcaid, changeMap);
   const pb = pbMap[u.wcaid];
-  const { singleRank, averageRank } = classifyPr({ ...result, b: effBest, a: effAvg }, pb);
+  const { singleRank, averageRank } = classifyPr(result, pb, effBest, effAvg);
   const singleBadge = prBadgeFor(singleRank);
   const averageBadge = prBadgeFor(averageRank);
   const showAvgSection = shouldShowRoundAverage(eventId, rd.f);
