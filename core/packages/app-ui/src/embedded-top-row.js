@@ -16,6 +16,9 @@
     function firstRow(container) {
       for (const child of container.children) {
         if (!(child instanceof HTMLElement) || child.hidden || child.matches('script, style, link, template, [role="dialog"], [aria-hidden="true"]')) continue;
+        // Fullscreen hides the simulator header. Keep it as the inset target
+        // so a later DOM update cannot move the status-bar margins onto WebGL.
+        if (child.matches('.sim-page > .sim-header')) return child;
         const style = getComputedStyle(child);
         if (style.display === 'none' || style.visibility === 'hidden') continue;
         if (style.display !== 'contents' && !child.getClientRects().length) continue;
