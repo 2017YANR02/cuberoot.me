@@ -4,6 +4,7 @@ import { WcaPersonPicker } from '@/components/WcaPersonPicker';
 import { EventSelect } from '@/components/EventSelect';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
+import { getPerson, WCA_ID_REGEX } from '@/lib/wca-api';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { localizeCompName } from '@/lib/comp-localize';
 import { loadFlagData } from '@/lib/country-flags';
@@ -14,6 +15,31 @@ import { formats, fromCs, parseScore, type Format, type Project } from '@/lib/vi
 
 const roundFormats: Record<string, Format> = { a: 'Ao5', m: 'Mo3', '3': 'Bo3', '2': 'Bo2', '1': 'Single' };
 type History = Awaited<ReturnType<typeof personRoundHistory>>;
+
+function roundTitle(row: WcaResultRow, name: string | undefined, zh: boolean) {
+  return localizeCompName(row.competition_id, name || row.competition_id, zh);
+}
+
+// A link names a public result, never a video. Resolve it when new media is
+// chosen, so opening a saved draft cannot be overwritten by a late response.
+export async function linkedRound(path: string, clips: Project['clips'], zh: boolean): Promise<Partial<Project> | undefined> {
+  const [id, competition, event, round, number] = path.split('/');
+  const attempt = Number(number);
+  if (!WCA_ID_REGEX.test(id) || !WCA_TIMED_EVENT_ORDER.some(e => e === event)
+      || !Number.isInteger(attempt) || attempt < 1 || attempt > 5) return;
+  const [solver, history] = await Promise.all([getPerson(id), personRoundHistory(id), loadFlagData({ persons: false }).catch(() => {})]);
+  const row = history.results.find(r => r.competition_id === competition && r.event_id === event && r.round_type_id === round);
+  if (!solver || !row || !row.attempts[attempt - 1]) return;
+  const single = clips.length === 1;
+  const format = single ? 'Single' : roundFormats[row.format_id];
+  if (!format || clips.length !== formats[format]) return;
+  const values = single ? [row.attempts[attempt - 1]] : row.attempts;
+  return { solver, event, person: displayCuberName(solver.name, zh), iso2: solver.country_iso2,
+    competition: roundTitle(row, history.comps.find(c => c.id === competition)?.name, zh), format,
+    round: resultRoundLabel(row), rank: !single && !row.live && row.pos > 0 ? String(row.pos) : '',
+    result: { competition, round, attempts: values, attempt: single ? attempt : undefined },
+    clips: clips.map((clip, i) => ({ ...clip, score: values[i] ? fromCs(values[i], event) : '' })) };
+}
 
 export function Details({ project: p, change }: { project: Project; change: (patch: Partial<Project>) => void }) {
   const t = useT();
@@ -37,7 +63,7 @@ export function Details({ project: p, change }: { project: Project; change: (pat
     && formats[roundFormats[r.format_id]] >= p.clips.length && r.attempts.some(Boolean))
     .sort((a, b) => Number(matches(b)) - Number(matches(a)) ||
       (comps.get(b.competition_id)?.start_date ?? '').localeCompare(comps.get(a.competition_id)?.start_date ?? ''));
-  const title = (r: WcaResultRow) => localizeCompName(r.competition_id, comps.get(r.competition_id)?.name ?? r.competition_id, zh);
+  const title = (r: WcaResultRow) => roundTitle(r, comps.get(r.competition_id)?.name, zh);
   const summary = (r: WcaResultRow) => [title(r), resultRoundLabel(r), r.live ? t('直播', 'Live') : '',
     r.attempts.map(v => fromCs(v, p.event)).join('  ')].filter(Boolean).join('  ');
   function apply(row: WcaResultRow) {
@@ -60,7 +86,7 @@ export function Details({ project: p, change }: { project: Project; change: (pat
         onChange={solver => {
           setHistory(undefined);
           change({ solver: solver ?? undefined, person: displayCuberName(solver?.name ?? '', zh),
-            iso2: solver?.country_iso2 ?? '', ...manual, competition: '', round: '' });
+            iso2: solver?.country_iso2 ?? '', ...(p.result ? { ...manual, competition: '', round: '' } : {}) });
         }} />
     </div>
     <EventSelect events={[...WCA_TIMED_EVENT_ORDER]} value={p.event} onChange={event => change({

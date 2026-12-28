@@ -55,17 +55,19 @@ export function makePainter(p: Project, art: Artwork) {
     const state = s.summary ? (s.average ? labels.avg : labels.best) :
       s.done ? labels.result : s.running ? labels.solving : labels.ready;
     text(state, 607, 112, 34, accent, 209);
-    text(s.summary ? p.format : (index + 1) + ' / ' + s.cells.length, 1028, 112, 34, muted, 180, 'right');
+    const n = s.cells.length;
+    const sequence = n === 1 ? (p.result?.attempt ? 'S' + p.result.attempt : '') : (index + 1) + ' / ' + n;
+    text(s.summary ? p.format : sequence, 1028, 112, 34, muted, 180, 'right');
     text(s.value, 1029, 224, 147, s.done ? mint : white, 433, 'right', 800);
     if (s.plus) text('+2', 603, 300, 32, gold, 75);
     ctx.fillStyle = '#ffffff24';
     ctx.fillRect(572, 94, 2, 182);
 
     // Default to full bleed. Zooming out preserves a wider view of the table.
-    const top = 334, height = 980;
+    const top = 334, height = n === 1 && !cues[index].length && !p.rank ? 1270 : 980;
     const dims = orientedDimensions(w, h, clip.rotation);
     const fill = Math.max(1080 / dims.width, height / dims.height);
-    const scale = fill * clip.zoom;
+    const scale = Math.min(fill, 1.62 * Math.min(1080 / dims.width, height / dims.height)) * clip.zoom;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, top, 1080, height);
@@ -92,7 +94,6 @@ export function makePainter(p: Project, art: Artwork) {
     const progress = s.done ? 1 : s.running ? (time - start) / (stop - start) : 0;
     ctx.fillRect(0, top - 8, 1080 * progress, 8);
 
-    const n = s.cells.length;
     if (n > 1) {
       const pitch = 994 / n;
       s.cells.forEach((value, i) => {
@@ -115,10 +116,7 @@ export function makePainter(p: Project, art: Artwork) {
       text(key, x, 1579, 34, muted, 97);
       text(value, x + 108, 1579, 51, key === labels.rank ? gold : mint, 192);
     });
-    if (n === 1 && s.complete) {
-      text(s.value, 540, 1464, 122, mint, 845, 'center', 800);
-      if (p.rank) text(labels.rank + '  #' + p.rank, 540, 1579, 45, gold, 860, 'center');
-    }
+    if (n === 1 && s.complete && p.rank) text(labels.rank + '  #' + p.rank, 540, 1500, 62, gold, 860, 'center');
     if (cues[index].length && s.running) {
       ctx.save();
       const size = n === 1 ? 295 : 234;
@@ -133,7 +131,7 @@ export function makePainter(p: Project, art: Artwork) {
     } else if (s.done && totals[index] && !p.note) {
       text(totals[index], 540, 1716, 44, aqua, 940, 'center');
     } else if (p.note) {
-      text(p.note, 540, n === 1 && !s.done ? 1480 : 1716, 44, white, 952, 'center', 500);
+      text(p.note, 540, n === 1 && height === 980 && !s.done ? 1480 : 1716, 44, white, 952, 'center', 500);
     }
     ctx.restore();
   };

@@ -27,6 +27,7 @@ import Link from '@/components/AppLink';
 import { tr } from '@/i18n/tr';
 import { parseHumanResult } from '@/lib/result-watch-api';
 import { maxPenaltySteps, canPenalizeAttempt, PENALTY_STEP_CS } from '@cuberoot/shared/result-penalty';
+import { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { getRecon } from '@/lib/recon-api';
 import type { ReconSolve } from '@cuberoot/shared';
 import { getReconScramble } from '@cuberoot/shared/recon-completion';
@@ -419,6 +420,14 @@ function AttemptPopoverBody({
           >
             <span>{tr({ zh: '复盘', en: 'Reconstruct' })}</span>
             <ChevronRight size={15} style={{ flexShrink: 0, opacity: 0.55 }} />
+          </Link>
+        )}
+
+        {reportPath && WCA_TIMED_EVENT_ORDER.some(id => id === eventId) && (
+          <Link href={`/frame-count?mode=film&attempt=${encodeURIComponent(reportPath)}`} prefetch={false}
+            className="wp-att-menu-action" style={actionStyle} onClick={onClose}>
+            <span>{tr({ zh: '制作比赛视频', en: 'Make a competition film' })}</span>
+            <ChevronRight size={15} aria-hidden />
           </Link>
         )}
 

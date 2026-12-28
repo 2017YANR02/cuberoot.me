@@ -42,10 +42,11 @@ export function Subtitles({ project, index, apply, analyze }: {
     setStatus('');
     void (async () => {
       const records = await listRecons(solver.id);
-      const hit = findReconForAttempt(buildReconAttemptMap(records), row.competition, '333', row.round, index + 1);
+      const attempt = row.attempt ?? index + 1;
+      const hit = findReconForAttempt(buildReconAttemptMap(records), row.competition, '333', row.round, attempt);
       if (!hit) throw new Error('Missing solve');
       const solve = await getRecon(hit.id);
-      if (!solve.solution || solve.personId !== solver.id || solve.compWcaId !== row.competition || solve.solveNum !== index + 1) throw new Error('Mismatched solve');
+      if (!solve.solution || solve.personId !== solver.id || solve.compWcaId !== row.competition || solve.solveNum !== attempt) throw new Error('Mismatched solve');
       if (active) {
         setText(solve.solution);
         setScramble(solve.wcaScramble || solve.scramble || '');
@@ -59,7 +60,7 @@ export function Subtitles({ project, index, apply, analyze }: {
   if (!ready || !score?.raw) return null;
   const cues = timedLines(text, start + offset, stop);
   return <details className="rf-subtitles">
-    <MoreToggle as="summary">{'S' + (index + 1)}　{clip.captions?.length ? t('已添加复盘字幕', 'Reconstruction added') : t('添加复盘字幕', 'Add reconstruction')}</MoreToggle>
+    <MoreToggle as="summary">{'S' + (row?.attempt ?? index + 1)}　{clip.captions?.length ? t('已添加复盘字幕', 'Reconstruction added') : t('添加复盘字幕', 'Add reconstruction')}</MoreToggle>
     <div className="rf-row">
       <button className="rf-soft" onClick={() => analyze(scramble)}>{t('视频复盘', 'Analyze video')}</button>
       {solver && row && <button disabled={loading} onClick={() => setRequest(n => n + 1)}>{t('读取本站复盘', 'Load reconstruction')}</button>}

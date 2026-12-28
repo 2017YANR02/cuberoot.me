@@ -15,7 +15,8 @@ import { downloadBlob } from '@/lib/scramble-dist/download';
 import { readVideoTimeline } from '@/lib/video-tools/video-timeline';
 import { bounds, formats, fromCs, newClip, type Clip, type Project, type Source } from '@/lib/video-tools/round/project';
 import { deleteFilm, openFilm, savedFilms, saveFilm } from './drafts';
-import { Details } from './Details';
+import { useQueryState } from 'nuqs';
+import { Details, linkedRound } from './Details';
 import { Player } from './Player';
 import './film.css';
 
@@ -43,6 +44,7 @@ async function source(file: File): Promise<Source> {
 export default function FilmEditor({ active }: { active: boolean }) {
   const t = useT();
   const zh = useLang() === 'zh';
+  const [attempt, setAttempt] = useQueryState('attempt');
   const [p, setProject] = useState(initial);
   const [keys, setKeys] = useState<string[]>([]);
   const [key, setKey] = useState('');
@@ -62,6 +64,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
   const panel = useRef<HTMLDivElement>(null);
   const { clips } = p;
   const clip = clips[index];
+  const number = p.result?.attempt ?? index + 1;
   useEffect(() => {
     if (!clips.length) void savedFilms().then(setKeys).catch(() => setKeys([]));
   }, [clips.length]);
@@ -75,6 +78,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
   useEffect(() => { if (!active) play(false); }, [active]);
   useEffect(() => {
     setFlag(undefined);
+    if (review) return;
     const node = flagEl.current?.firstElementChild;
     if (!node || !p.iso2) return;
     const url = node instanceof HTMLImageElement ? node.src : getComputedStyle(node).backgroundImage.match(/^url\(["']?(.+?)["']?\)$/)?.[1];
@@ -83,7 +87,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
     image.onload = () => setFlag(image);
     image.src = url;
     return () => { image.onload = null; };
-  }, [p.iso2]);
+  }, [p.iso2, review, active]);
 
   function change(patch: Partial<Project>) {
     setMessage('');
@@ -123,7 +127,12 @@ export default function FilmEditor({ active }: { active: boolean }) {
         })];
         const format = formats[p.format] >= all.length ? p.format :
           all.length === 2 ? 'Bo2' : all.length === 3 ? 'Mo3' : 'Ao5';
-        change({ clips: all, format, ...(format !== p.format ? { rank: '', result: undefined } : {}) });
+        const linked = !clips.length && attempt ? await linkedRound(attempt, all, zh).catch(() => undefined) : undefined;
+        change({ clips: all, format, ...(format !== p.format ? { rank: '', result: undefined } : {}), ...linked });
+        if (attempt) {
+          void setAttempt(null);
+          if (!linked) setMessage(t('未能匹配所选成绩，请核对项目和视频数量', 'Result did not match. Check the event and clip count.'));
+        }
         select(clips.length);
       }
     } catch { setMessage(t('无法读取视频，请检查文件格式', 'Cannot read video. Check the file format.')); }
@@ -140,6 +149,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
     select(to);
   }
   function remove() {
+    if (!window.confirm(t('从成片中移除这段视频？', 'Remove this clip from the film?'))) return;
     const copy = clips.filter((_, i) => i !== index);
     select(Math.max(0, index - 1));
     if (!copy.length) { closeProject(); return; }
@@ -186,7 +196,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
   }
   if (review && clip && active) return <section className="rf rf-review">
     <div className="rf-row">
-      <h3>{'S' + (index + 1)}　{t('复盘字幕', 'Reconstruction captions')}</h3>
+      <h3>{'S' + number}　{t('复盘字幕', 'Reconstruction captions')}</h3>
       <button className="rf-soft" onClick={() => setReview(undefined)}>{t('返回成片', 'Back to film')}</button>
     </div>
     <Review mode="detector" submission={{ ...review, file: clip.source.file, onApply: draft => {
@@ -196,7 +206,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
       setReview(undefined);
     } }} />
   </section>;
-  return <section className="rf"  hidden={!active}
+  return <section className="rf" hidden={!active}
     onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void add(Array.from(e.dataTransfer.files), null); }}>
     <input type="file" hidden multiple accept="video/*,.mov,.m4v" ref={picker} onChange={e => {
       void add(Array.from(e.target.files ?? []), replace.current);
@@ -206,12 +216,14 @@ export default function FilmEditor({ active }: { active: boolean }) {
     {!clip ? <div className="rf-empty">
       <Film size={42} strokeWidth={1.4} />
       <h2>{t('比赛成片', 'Competition film')}</h2>
-      <p>{t('一段完整录像，或按顺序选择多把视频', 'One full recording or separate clips in solve order')}</p>
+      <p>{attempt ? t('选择这一把的录像，或按顺序选择整轮视频', 'Choose this solve or all clips in round order')
+        : t('一段完整录像，或按顺序选择多把视频', 'One full recording or separate clips in solve order')}</p>
       <button className="rf-primary" disabled={busy} onClick={() => choose(null)}><Plus size={18} />{loading ? t('读取中', 'Loading') : t('选择视频', 'Choose videos')}</button>
       {keys.length > 0 && <h3>{t('本机草稿', 'Local drafts')}</h3>}
       {keys.map(k => <div className="rf-row rf-draft" key={k}>
         <button disabled={busy} onClick={() => void draft(async () => {
           const project = await openFilm(k, source);
+          void setAttempt(null);
           setProject(project);
           setKey(k);
           setSaved(true);
@@ -243,10 +255,10 @@ export default function FilmEditor({ active }: { active: boolean }) {
           <div className="rf-attempts">
             {clips.map((c, i) => <div key={i} data-selected={i === index}>
               <button className="rf-clip" aria-pressed={i === index} onClick={() => select(i)}>
-                <b>S{i + 1}</b><span>{c.source.file.name}</span>
+                <b>S{p.result?.attempt ?? i + 1}</b><span>{c.source.file.name}</span>
                 {bounds(c, i === clips.length - 1).ready ? <Check size={17} aria-label={t('已标记', 'Marked')} /> : <small>{t('待标记', 'Mark stop')}</small>}
               </button>
-              <input aria-label={'S' + (i + 1) + ' ' + t('成绩', 'Result')} value={c.score} placeholder="0.00"
+              <input aria-label={'S' + (p.result?.attempt ?? i + 1) + ' ' + t('成绩', 'Result')} value={c.score} placeholder="0.00"
                 onFocus={() => select(i)} onChange={e => edit({ score: e.target.value, captions: undefined }, i)} />
             </div>)}
           </div>
