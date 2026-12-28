@@ -39,10 +39,12 @@ async function click(label: string) {
 it('compares full calendar periods after narrowing the overview and shows faster times as decreases in both tables', async () => {
   const old = solve(1, 15000);
   await open([old, solve(19, 12000), solve(20, 10000)]);
+  expect(document.querySelectorAll('[data-tab]:not([data-tab="overview"])')).toHaveLength(0);
   await click('7d');
   await click('More metrics');
   expect(document.querySelector('.stats-modal-grid')?.textContent).toContain('Count2');
   await click('By day');
+  expect(document.querySelectorAll('[data-tab]:not([data-tab="daily"])')).toHaveLength(0);
   const periods = document.querySelectorAll('.stats-period-table tbody tr');
   expect(periods[2].children[1].textContent).toBe('3');
   expect(periods[0].textContent).toContain('▼ 2.00');
@@ -66,10 +68,26 @@ it('shows and copies the highest-scoring multi-blind solve, even if the other at
   ]);
   await click('More metrics');
   expect(document.querySelector('.stats-modal-grid')?.textContent).toContain('8/10 6:00 (6 pts)');
+  expect(document.querySelector('.stats-modal-grid')?.textContent).not.toMatch(/ao\d+|Mean|σ/);
   await click('Copy text');
+  expect(copy.mock.calls[0][0]).not.toMatch(/ao\d+|Mean|mean=|σ/);
   expect(copy.mock.calls[0][0]).toContain('Best single: 8/10 6:00 (6 pts)');
   expect(copy.mock.calls[0][0]).toContain('Month: n=2  best=8/10 6:00 (6 pts)');
   await click('By day');
   expect(document.querySelector('.stats-period-table')?.textContent).toContain('▲ 2 pts');
+  expect(document.querySelector('.stats-tab-daily')?.textContent).not.toMatch(/ao\d+|Mean/);
   expect(document.querySelector('.dsp-table')?.textContent).toContain('8/10 6:00 (6 pts)▲ 2 pts');
+});
+
+it('keeps FMC values in moves across the overview, copy and case breakdown', async () => {
+  const copy = await open([30, 45, 50, 60, 65].map((n, i) => ({
+    ...solve(10 + i, n * 1000), event: '333fm' as const,
+  })));
+  await click('More metrics');
+  expect(document.querySelector('.stats-modal-grid')?.textContent).toContain('Best single30');
+  await click('Copy text');
+  expect(copy.mock.calls[0][0]).toContain('Best single: 30\n');
+  await click('Cases');
+  expect(document.querySelector('.subx-lbl')?.textContent).toMatch(/^sub-\d+$/);
+  expect(document.querySelectorAll('[data-tab]:not([data-tab="cases"])')).toHaveLength(0);
 });

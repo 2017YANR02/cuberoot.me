@@ -10,6 +10,7 @@ import type { EventId, Solve } from '@cuberoot/shared/timer';
 import { effectiveMs } from '@cuberoot/shared/timer';
 import { eventInfo } from '@cuberoot/shared/timer';
 import {
+  dayKeyOf,
   summarize,
   pbSingleIndex,
   subXBreakdown,
@@ -54,8 +55,6 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
   const [metricsExpanded, setMetricsExpanded] = useState(false);
   const metricsId = useId();
 
-
-
   // The range control only belongs to Overview. Keep its choice when navigating back.
   const activeRange = tab === 'overview' ? range : 'all';
   const solves = useMemo(
@@ -65,63 +64,60 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
 
   const evInfo = eventInfo(event);
   const evName = evInfo ? ((tr({zh: evInfo.nameZh, en: evInfo.nameEn}))) : event;
-  const fmt = eventDefaultFormat(event);
+  const multi = event === '333mbld';
 
   const summary = useMemo(() => summarize(solves, event), [solves, event]);
   /** Event-aware value formatter — FMC values are move counts, not times. */
   const f = (ms: number | null) => formatEventMs(event, ms);
   const pbIdx = useMemo(() => pbSingleIndex(solves, event), [solves, event]);
-  const pbDate = pbIdx >= 0 ? new Date(solves[pbIdx].ts) : null;
+  const pbDate = pbIdx >= 0 ? dayKeyOf(solves[pbIdx].ts) : null;
   // Whole-solve render so a DNS-flavoured row can't come out as a time.
   const pbStr = pbIdx >= 0 ? formatSolveResult(solves[pbIdx]) : '—';
-  const subX = useMemo(() => subXBreakdown(solves), [solves]);
+  const subX = useMemo(() => subXBreakdown(solves, event), [solves, event]);
   const streak = useMemo(() => longestSolveDayStreak(solves), [solves]);
   const best = event === '333mbld' && pbIdx >= 0 ? tr(rankedMultiBlindLabel(solves[pbIdx])) : summary.best;
 
   // Time-period buckets — current and previous period, computed once per render.
   const periods = useMemo(() => timerStatsPeriodPairs(rawSolves, new Date(), event), [rawSolves, event]);
 
-  // Build the lines for both display and copy. Order mimics cstimer's BUTTON_OPTIONS.
-  const lines: Array<[string, string]> = [];
-  lines.push([tr({ zh: '项目', en: 'Event'
-}), evName]);
-  lines.push([tr({ zh: '次数', en: 'Count'
-}), String(summary.count)]);
-  if (summary.count) lines.push([tr({ zh: '最佳单次', en: 'Best single'
-}), best]);
-  if (pbDate) lines.push([tr({ zh: 'PB 日期', en: 'PB date' }), pbDate.toLocaleDateString()]);
-  lines.push([tr({ zh: '平均', en: 'Mean' }), summary.mean]);
-  lines.push(['σ', summary.sd]);
-  // σ suffix (cstimer-style): the std-dev of the times composing an average.
-  const sdSuffix = (ms: number | null): string =>
-    (ms === null || !Number.isFinite(ms)) ? '' : ` (σ ${f(Math.round(ms))})`;
-  const curSd = (n: number) => sdSuffix(sdOfLastN(solves, n));
-  const bestSd = (n: number) => sdSuffix(sdOfBestAoN(solves, n));
-  if (fmt.kind === 'mo3' || event === '333fm') {
-    lines.push(['mo3', summary.mo3 + curSd(3)]);
-    lines.push([tr({ zh: '最佳 mo3', en: 'Best mo3' }), summary.bestMo3]);
-  }
-  if (fmt.kind === 'bo3') {
-    lines.push(['bo3', summary.bo3]);
-    lines.push([tr({ zh: '最佳 bo3', en: 'Best bo3' }), summary.bestBo3]);
-  }
-  lines.push(['ao5', summary.ao5 + curSd(5)]);
-  lines.push(['ao12', summary.ao12 + curSd(12)]);
-  lines.push(['ao50', summary.ao50 + curSd(50)]);
-  lines.push(['ao100', summary.ao100 + curSd(100)]);
-  lines.push(['ao1000', summary.ao1000 + curSd(1000)]);
-  lines.push([tr({ zh: '最佳 ao5', en: 'Best ao5' }), summary.bestAo5 + bestSd(5)]);
-  lines.push([tr({ zh: '最佳 ao12', en: 'Best ao12' }), summary.bestAo12 + bestSd(12)]);
-  lines.push([tr({ zh: '最佳 ao50', en: 'Best ao50' }), summary.bestAo50 + bestSd(50)]);
-  lines.push([tr({ zh: '最佳 ao100', en: 'Best ao100' }), summary.bestAo100 + bestSd(100)]);
-  lines.push([tr({ zh: '最佳 ao1000', en: 'Best ao1000' }), summary.bestAo1000 + bestSd(1000)]);
-  if (streak > 0) lines.push([tr({ zh: '最长连续天数', en: 'Longest streak'
-}), `${streak} ${tr({ zh: '天', en: 'days' })}`]);
+  // Selecting a tab, expanding metrics or copying should never rescan best windows.
+  const language = isZh ? 'zh' : 'en';
+  const lines = useMemo(() => {
+    const label = (copy: {zh: string; en: string}) => copy[language];
+    const rows: Array<[string, string]> = [
+      [label({ zh: '项目', en: 'Event' }), evName],
+      [label({ zh: '次数', en: 'Count' }), String(summary.count)],
+    ];
+    if (summary.count) rows.push([label({ zh: '最佳单次', en: 'Best single' }), best]);
+    if (pbDate) rows.push([label({ zh: 'PB 日期', en: 'PB date' }), pbDate]);
+    if (!multi) {
+      rows.push([label({ zh: '平均', en: 'Mean' }), summary.mean], ['σ', summary.sd]);
+      const suffix = (ms: number | null) => ms === null || !Number.isFinite(ms)
+        ? '' : ` (σ ${formatEventMs(event, Math.round(ms))})`;
+      const fmt = eventDefaultFormat(event);
+      if (fmt.kind === 'mo3' || event === '333fm') {
+        rows.push(['mo3', summary.mo3 + suffix(sdOfLastN(solves, 3))]);
+        rows.push([label({ zh: '最佳 mo3', en: 'Best mo3' }), summary.bestMo3]);
+      }
+      if (fmt.kind === 'bo3') {
+        rows.push(['bo3', summary.bo3]);
+        rows.push([label({ zh: '最佳 bo3', en: 'Best bo3' }), summary.bestBo3]);
+      }
+      const windows = [5, 12, 50, 100, 1000] as const;
+      for (const n of windows) rows.push([`ao${n}`, summary[`ao${n}`] + suffix(sdOfLastN(solves, n))]);
+      for (const n of windows) rows.push([
+        label({ zh: `最佳 ao${n}`, en: `Best ao${n}` }), summary[`bestAo${n}`] + suffix(sdOfBestAoN(solves, n)),
+      ]);
+    }
+    if (streak > 0) rows.push([label({ zh: '最长连续天数', en: 'Longest streak' }),
+      `${streak} ${label({ zh: '天', en: 'days' })}`]);
+    return rows;
+  }, [solves, event, multi, summary, best, pbDate, streak, evName, language]);
 
   // Format helper for a single row of period stats (used by JSX + copy text).
   const fmtBest = (b: BucketStats) => b.bestMbld ? tr(rankedMultiBlindLabel(b.bestMbld)) : f(b.best);
   const fmtBucketRow = (b: BucketStats): string =>
-    `n=${b.count}  best=${fmtBest(b)}  ao5=${f(b.ao5)}  ao12=${f(b.ao12)}  mean=${f(b.mean)}`;
+    multi ? `n=${b.count}  best=${fmtBest(b)}` : `n=${b.count}  best=${fmtBest(b)}  ao5=${f(b.ao5)}  ao12=${f(b.ao12)}  mean=${f(b.mean)}`;
 
   // Period rows in the order shown in the UI.
   const periodLabels = {
@@ -134,29 +130,23 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
     key, label: periodLabels[key][0], vsLabel: periodLabels[key][1], cur: current, prev: previous,
   }));
 
+  const distributionTitle = multi ? tr({ zh: '积分达标占比', en: 'Score thresholds' })
+    : tr({ zh: 'sub-X 分布', en: 'Sub-X breakdown' });
   const textVersion = useMemo(() => {
     const header = `${evName} — ${tr({ zh: '统计', en: 'Stats'
     })} (n=${summary.count})`;
     const body = lines.map(([k, v]) => `${k}: ${v}`).join('\n');
     const subxBody = subX.length
-      ? '\n\n' + tr({ zh: 'sub-X 分布：', en: 'Sub-X breakdown:'
-            }) + '\n' +
+      ? '\n\n' + distributionTitle + '\n' +
           subX.map(s => `  ${s.label}: ${s.pct.toFixed(1)}%`).join('\n')
       : '';
     const periodsBody = '\n\n' + tr({ zh: '时间段：', en: 'Time periods:'
         }) + '\n' +
       periodRows.map(r => `  ${r.label}: ${fmtBucketRow(r.cur)}`).join('\n');
     return header + '\n' + body + subxBody + periodsBody;
-    // `lines` is rebuilt every render but its content is fully determined by
-    // (summary, subX, best, streak, pbDate, fmt.kind, event, isZh). `periodRows`
-    // is determined by `periods` + isZh; `periods` is memoized on `rawSolves`.
+    // periodRows uses the raw session, independent of the overview filter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    evName, isZh, event, fmt.kind,
-    summary, subX, best, streak,
-    pbDate ? pbDate.getTime() : 0,
-    periods,
-  ]);
+  }, [evName, isZh, event, summary, subX, lines, periods, distributionTitle]);
 
   const { copy, feedback } = useClipboardFeedback(textVersion, onCopyText ?? browserClipboardTransport);
   const copied = feedback?.copied;
@@ -194,6 +184,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
             { value: 'cases', label: <><Layers size={14} />{tr({ zh: '案例', en: 'Cases' })}</> },
           ] as const} value={tab} onChange={setTab} />
 
+        {tab === 'overview' && <>
         <div className="modal-section" data-tab="overview">
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
             {(['all', '7d', '30d', '90d', '365d'] as const).map(r => {
@@ -247,6 +238,16 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
           </div>
         )}
 
+        <div data-tab="overview">
+          <RecordsOverlay
+            event={event}
+            solves={solves}
+            isZh={isZh}
+          />
+        </div>
+
+        </>}
+        {tab === 'daily' && <>
         <div className="modal-section" data-tab="daily" data-table-scroll>
           <h3 className="settings-h3">{tr({ zh: '时间段', en: 'Time periods'
         })}</h3>
@@ -256,9 +257,11 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
                 <th style={cellStyle}>{tr({ zh: '段', en: 'Period' })}</th>
                 <th style={numCellStyle}>{tr({zh:'次数',en:'Count'})}</th>
                 <th style={numCellStyle}>{tr({zh:'最佳',en:'Best'})}</th>
+                {!multi && <>
                 <th style={numCellStyle}>ao5</th>
                 <th style={numCellStyle}>ao12</th>
                 <th style={numCellStyle}>{tr({zh:'平均',en:'Mean'})}</th>
+                </>}
                 <th style={cellStyle}>{tr({ zh: '对比', en: 'vs prev'
                 })}</th>
               </tr>
@@ -269,34 +272,28 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
                   <td style={cellStyle}>{r.label}</td>
                   <td style={numCellStyle}>{r.cur.count}</td>
                   <td style={numCellStyle}>{fmtBest(r.cur)}</td>
+                  {!multi && <>
                   <td style={numCellStyle}>{f(r.cur.ao5)}</td>
                   <td style={numCellStyle}>{f(r.cur.ao12)}</td>
                   <td style={numCellStyle}>{f(r.cur.mean)}</td>
+                  </>}
                   <td style={{ ...cellStyle, fontSize: '0.85em' }}>
                     <span style={{ opacity: 0.6, marginRight: 4 }}>vs {r.vsLabel}:</span>
                     <span style={{ marginRight: 8 }}>
                       <span style={{ opacity: 0.7 }}>best</span>
                       {r.cur.bestMbld && r.prev.bestMbld
                         ? renderDelta(mbldPoints(r.cur.bestMbld), mbldPoints(r.prev.bestMbld), true)
-                        : renderDelta(r.cur.best, r.prev.best)}
+                        : !multi && renderDelta(r.cur.best, r.prev.best)}
                     </span>
-                    <span>
+                    {!multi && <span>
                       <span style={{ opacity: 0.7 }}>ao5</span>
                       {renderDelta(r.cur.ao5, r.prev.ao5)}
-                    </span>
+                    </span>}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-
-        <div data-tab="overview">
-          <RecordsOverlay
-            event={event}
-            solves={solves}
-            isZh={isZh}
-          />
         </div>
 
         {/* 按天。上面「时间段」那张回答「最近怎么样」(今日/本周/本月/今年,只有时间);
@@ -306,12 +303,14 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
           <DailyStatsPanel solves={rawSolves} event={event} />
         </div>
 
-        {event === '333' && (
+        </>}
+        {tab === 'cases' && event === '333' && (
           <div className="modal-section" data-tab="cases">
             <CfopCaseStatsPanel event={event} solves={solves} isZh={isZh} />
           </div>
         )}
 
+        {tab === 'charts' && <>
         <div className="modal-section" data-tab="charts">
           <h3 className="settings-h3">{tr({ zh: '图表', en: 'Charts'
         })}</h3>
@@ -330,7 +329,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
             </div>
             <div className="stats-chart-card">
               <p className="stats-chart-title">
-                {tr({ zh: '成绩分布', en: 'Time distribution'
+                {tr({ zh: '成绩分布', en: 'Result distribution'
                 })}
               </p>
               <HistogramChart
@@ -347,7 +346,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
         {solves.filter(s => Number.isFinite(effectiveMs(s))).length >= 10 && (
           <div className="modal-section" data-tab="charts">
             <h3 className="settings-h3">
-              {tr({ zh: '什么时候手感最好？', en: 'When are you fastest?'
+              {tr({ zh: '什么时候手感最好？', en: 'When do you perform best?'
             })}
             </h3>
             <div className="stats-charts">
@@ -363,16 +362,16 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
           </div>
         )}
 
-        {event !== '333' && subX.length === 0 && (
+        </>}
+        {tab === 'cases' && event !== '333' && subX.length === 0 && (
           <div className="modal-section case-stats-empty" data-tab="cases">
             {tr({ zh: '至少需要 5 次分布在不同区间的有效成绩。', en: 'The breakdown needs at least 5 valid solves across different ranges.' })}
           </div>
         )}
 
-        {subX.length > 0 && (
+        {tab === 'cases' && subX.length > 0 && (
           <div className="modal-section" data-tab="cases">
-            <h3 className="settings-h3">{tr({ zh: 'sub-X 分布', en: 'Sub-X breakdown'
-            })}</h3>
+            <h3 className="settings-h3">{distributionTitle}</h3>
             <div className="subx-list">
               {subX.map(s => (
                 <div className="subx-row" key={s.threshold}>

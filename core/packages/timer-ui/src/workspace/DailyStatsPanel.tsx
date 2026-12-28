@@ -165,6 +165,7 @@ export default function DailyStatsPanel({ solves, event }: Props) {
           {wholeDay && <span>{tr({ zh: '较上次', en: 'vs last' })}</span>}
         </div>
         {rows.map(r => {
+          if (event === '333mbld' && r.key !== 'best' && r.key !== 'count') return null;
           const has = r.value !== null && Number.isFinite(r.value);
           const diff = has && r.prev !== null && Number.isFinite(r.prev) ? r.value! - r.prev : null;
           const better = diff === null || diff === 0 ? null : (diff < 0) === r.lowerIsBetter;
