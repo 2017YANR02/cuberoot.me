@@ -204,3 +204,65 @@ it('ends each original movie after the tail, cuts overlapping tails, and discard
     vi.unstubAllGlobals();
   }
 });
+
+it('waits through transient fit errors and transfers the known opening and measured poses to file recovery', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const file = new File(['movie'], 'take.mp4');
+  const completed = vi.fn();
+  const order: string[] = [];
+  let notify!: () => void;
+  let failure = '';
+  const workspace = {
+    getSnapshot: () => ({ timerReady: true, timerReconstructions: {}, poseError: 'one bad fit', mediaError: failure }),
+    startTimerSolve: vi.fn(), stopTimerSolve: vi.fn(), cancelTimerSearch: () => order.push('cancel'),
+    subscribe(listener: () => void) { notify = listener; return () => {}; },
+  } as unknown as VideoWorkspace;
+  const fit = {
+    sourceFrame: 501, pose: { rvec: [0, 0, 0], tvec: [0, 0, 10] },
+    bank: [{ axis: 0, params: [0, 0, 0], angles: [0, 0, 0] }],
+  };
+  const review = {
+    subscribe: (listener: () => void) => { notify = listener; return () => {}; },
+    getSnapshot: () => ({
+      cameraRecordingPhase: 'complete',
+      cameraRecordingReplay: { frames: [{ timestamp: 0.5006, result: { fittedPose: fit } }] },
+      cameraRecordingResult: { status: 'solved',
+        config: { scramble: 'R', fps: 1000, source_fps: 30, requested_start_seconds: 0 },
+        result: { status: 'solved', steps: [{ frame_index: 501, geometry_option_index: 0, state_moves: ["R'"] }] } },
+    }),
+    setScramble: (s: string) => order.push(s),
+    reviewRecordedFile: () => order.push('review'),
+    loadModel: () => notify(),
+    cleanup: vi.fn(),
+  };
+  const create = vi.mocked(createVideoWorkspace).mockClear();
+  create.mockReturnValueOnce(review as unknown as VideoWorkspace);
+  const observe = vi.spyOn(await import('@/lib/video-recon/solve-analysis'), 'observeVideoSolve');
+  let camera!: ReturnType<typeof useCameraTimerCapture>;
+  function Harness() {
+    camera = useCameraTimerCapture(completed);
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  try {
+    act(() => root.render(createElement(Harness)));
+    act(() => camera.attach(workspace));
+    act(() => camera.start('R', 10, file));
+    await act(async () => { camera.stop('333', 1000); });
+    expect(create).not.toHaveBeenCalled();
+    expect(completed).not.toHaveBeenCalled();
+    failure = 'camera ended';
+    await act(async () => {
+      notify();
+      await vi.waitFor(() => expect(completed).toHaveBeenCalledOnce());
+    });
+    expect(order).toEqual(['cancel', 'R', 'review']);
+    expect(observe.mock.calls[0][2]).toMatchObject([{ frame: 501, timestamp: 0.5006, pose: { axis: 0 } }]);
+    expect(completed.mock.calls[0][0]).toMatchObject({ fileRecovery: true, moves: [{m:"R'", ts:501}] });
+    expect(review.cleanup).toHaveBeenCalledOnce();
+  } finally {
+    observe.mockRestore();
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

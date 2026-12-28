@@ -279,7 +279,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     );
     timerPoseOptions.set(id, { scramble: config.scramble, turningStartFrame: config.turning_start_frame, camera: !encoded && !(filming && onReviewFile), video: encoded || filming && !!onReviewFile });
     if (!filming) timerReplayCache.begin(id, !simulatedCamera);
-    timerReplayStore.start(id,start,config.fps,captureStart, !encoded && !(filming && onReviewFile));
+    const poses = timerReplayStore.start(id,start,config.fps,captureStart, !encoded && !(filming && onReviewFile));
     timerPreviewStart = captureStart;
     state.timerCapturePhase='capturing';
     if (encoded) capture?.pause();
@@ -297,6 +297,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     });
     if (config.diagnostics !== false) void recording.setFingerprints(runId, runtimeFingerprints()).catch(() => {});
     state.timerReconstructions = { ...state.timerReconstructions, [id]: { status: 'collecting', diagnosticRunId: runId } };
+    return poses;
   }
   function stopTimerSolve(id: string, clockMs: number, tail = id === state.cameraRecording?.id ? 0 : TIMER_CAMERA_END_VIEW_SECONDS) {
     if (state.cameraClockOriginMs !== undefined) {
@@ -2520,6 +2521,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   }
 
   return {
+    cancelTimerSearch: (id: string, message: string) => timerReconstruction.cancelSolve(id, message),
     selectTab, camera, beginNativeTake, startTimerSolve, stopTimerSolve, deleteTimerSolve, clearTimerSession, openLocalReview, openFile, stopSource, editCrop, applyCrop, closeCrop, setTransform, changeTrim, previewSelection, stepPreview, beginReconstruction, editSolveRange, togglePlayback, changePlaybackSpeed, requestReview, seekReviewIndex, stepReview, downloadTimerDiagnostics, loadModel, cleanup, reviewKeydown,
     drawExportWireframe, drawExportHands, drawTimerMovieWireframe, shareWireframes,
     setShowHands(file: File, enabled: boolean) {

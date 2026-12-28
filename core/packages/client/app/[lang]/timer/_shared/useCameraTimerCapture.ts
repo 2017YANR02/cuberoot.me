@@ -3,17 +3,19 @@ import type { EventId, SolveMove } from '@cuberoot/shared/timer';
 import { closeVideoCamera, requestVideoCamera, type VideoCameraInput } from '@/lib/video-recon/engine/camera-source';
 import { startCameraRecording } from '@/lib/video-recon/engine/camera-recording';
 import { TIMER_CAMERA_END_VIEW_SECONDS, TIMER_TAIL_SECONDS, type TimerReconstructionResult } from '@/lib/video-recon/engine/cube-timer';
+import type { MeasuredCubeFrame } from '@/lib/video-recon/engine/projected-cube';
+import type { TimerReplayFrame } from '@/lib/video-recon/engine/timer-replay';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
 
 type Attempt = {
   id: string; startClockMs: number; workspace: VideoWorkspace; scramble: string;
-  live: boolean; simulatedFile?: File; recorder?: ReturnType<typeof startCameraRecording>;
+  live: boolean; poses?: readonly TimerReplayFrame[]; simulatedFile?: File; recorder?: ReturnType<typeof startCameraRecording>;
 };
 export type CameraTimerResult = { id: string; event: EventId; elapsedMs: number; moves: SolveMove[] | null;
   inferredScramble?: string; fileRecovery?: boolean; liveMessage?: string; simulated?: boolean };
-type Pending = Pick<CameraTimerResult, 'id' | 'event' | 'elapsedMs'> & Pick<Attempt, 'live' | 'simulatedFile' | 'scramble'> & { movie?: Promise<File> };
+type Pending = Pick<CameraTimerResult, 'id' | 'event' | 'elapsedMs'> & Pick<Attempt, 'live' | 'simulatedFile' | 'scramble' | 'poses'> & { movie?: Promise<File> };
 
-export async function cameraTimerMoves(result: TimerReconstructionResult, elapsedMs: number): Promise<SolveMove[] | null> {
+export async function cameraTimerMoves(result: TimerReconstructionResult, elapsedMs: number, poses: readonly TimerReplayFrame[] = []): Promise<SolveMove[] | null> {
   const { config, result: search } = result;
   if (result.status !== 'solved' || !config || !search) return null;
   const stop = config.requested_start_seconds + elapsedMs / 1000;
@@ -22,7 +24,20 @@ export async function cameraTimerMoves(result: TimerReconstructionResult, elapse
   const lastMoveFrame = Math.round((stop + TIMER_TAIL_SECONDS) * config.fps);
   const timedSteps = search.steps.filter(step => step.frame_index <= lastMoveFrame);
   const { observeVideoSolve } = await import('@/lib/video-recon/solve-analysis');
-  const observation = observeVideoSolve(config.scramble, timedSteps, [],
+  const { buildColorTimeline } = await import('@/lib/video-recon/engine/cube-colors');
+  const { measuredCubeFrame } = await import('@/lib/video-recon/engine/projected-cube');
+  const colors = buildColorTimeline(config.scramble, timedSteps.filter(step => step.state_moves.length));
+  const steps = new Map(timedSteps.map(step => [step.frame_index, step]));
+  const measured: MeasuredCubeFrame[] = [];
+  for (const row of poses) {
+    const tick = row.result.fittedPose?.sourceFrame ?? Math.round(row.timestamp * config.fps);
+    if (tick > lastMoveFrame || tick <= (measured.at(-1)?.frame ?? -1)) continue;
+    const sample = measuredCubeFrame(row, colors, {
+      fps: config.fps, solved: true, turningStartFrame: config.turning_start_frame,
+    }, steps.get(tick));
+    if (sample) measured.push(sample);
+  }
+  const observation = observeVideoSolve(config.scramble, timedSteps, measured,
     config.source_fps ?? config.fps, config.requested_start_seconds, stop, config.fps);
   if (!observation.moves.length) return null;
   const { checkReconCompletion } = await import('@cuberoot/shared/recon-completion');
@@ -103,25 +118,25 @@ export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => v
     async function analyze(attempt: Pending, live?: TimerReconstructionResult): Promise<CameraTimerResult> {
       const { id, event, elapsedMs, scramble, simulatedFile } = attempt;
       const outcome = { id, event, elapsedMs, ...(simulatedFile && { simulated: true }) };
-      const moves = live && await cameraTimerMoves(live, elapsedMs).catch(() => null);
+      const moves = live && await cameraTimerMoves(live, elapsedMs, attempt.poses).catch(() => null);
       if (moves) return { ...outcome, moves, ...(live?.result?.inferred_scramble && { inferredScramble: live.result.inferred_scramble }) };
       const file = simulatedFile ?? await attempt.movie;
       if (!file || !active) return { ...outcome, moves: null };
       const review = fileReviews.then(async () => {
         controller.signal.throwIfAborted();
         const { reviewTimedCameraFile } = await import('@/lib/video-recon/engine/review-timed-camera-file');
-        let result = await reviewTimedCameraFile(id, file, controller.signal, workspace => setRecovery({ id, workspace }), !simulatedFile);
+        let result = await reviewTimedCameraFile(id, file, controller.signal, workspace => setRecovery({ id, workspace }), !simulatedFile, scramble);
         if (result?.config && !simulatedFile) {
           // The recorded file starts at timer start. Ignore the file analyzer's
           // inferred start when assigning turns to the ordinary timer's clock.
           result = { ...result, config: { ...result.config, requested_start_seconds: 0 } };
         }
-        if (scramble.trim() && result?.config && result.result) {
+        if (scramble.trim() && result?.config && result.result?.inferred_scramble) {
           const { alignKnownOpening } = await import('@/lib/video-recon/engine/known-opening');
           const checked = await alignKnownOpening(scramble, result.result);
           result = checked ? { ...result, config: { ...result.config, scramble }, result: checked } : undefined;
         }
-        const recovered = result && await cameraTimerMoves(result, elapsedMs);
+        const recovered = result && await cameraTimerMoves(result, elapsedMs, result.poses);
         return { ...outcome, moves: recovered ?? null, inferredScramble: result?.result?.inferred_scramble,
           fileRecovery: !!recovered, liveMessage: live?.message };
       });
@@ -136,7 +151,10 @@ export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => v
         if (resolved.has(attempt.id)) continue;
         if (attempt.live && result?.status !== 'solved' && result?.status !== 'failed') {
           const view = workspace.getSnapshot();
-          if (view.status !== 'error' && !view.poseError && !view.mediaError) continue;
+          // A single bad fit is recoverable. Only a terminal source failure
+          // transfers ownership, after the live worker has been cancelled.
+          if (view.status !== 'error' && !view.mediaError) continue;
+          workspace.cancelTimerSearch(attempt.id, view.mediaError || view.error);
         }
         resolved.add(attempt.id);
         void analyze(attempt, attempt.live ? result : undefined).catch((): CameraTimerResult => ({
@@ -176,8 +194,8 @@ export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => v
       } catch { /* The live fitter can still reconstruct when MediaRecorder is unavailable. */ }
     }
     const startClockMs = performance.timeOrigin + startedAtMs;
-    if (live) workspace.startTimerSolve(id, scramble, startClockMs);
-    activeAttempt.current = { id, startClockMs, workspace, scramble, simulatedFile: file, recorder, live };
+    const poses = live ? workspace.startTimerSolve(id, scramble, startClockMs) : undefined;
+    activeAttempt.current = { id, startClockMs, workspace, scramble, simulatedFile: file, recorder, live, poses };
   }, []);
 
   const stop = useCallback((event: EventId, elapsedMs: number) => {
@@ -195,7 +213,7 @@ export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => v
       const timeout = setTimeout(finish, TIMER_CAMERA_END_VIEW_SECONDS * 1000);
       tail.current = { finish };
     }
-    pending.current.set(id, { id, event, elapsedMs, scramble, simulatedFile, live: live && !disconnected,
+    pending.current.set(id, { id, event, elapsedMs, scramble, simulatedFile, poses: attempt.poses, live: live && !disconnected,
       movie: disconnected ? undefined : recorder?.result });
     setWaiting(true);
     if (live) attempt.workspace.stopTimerSolve(id, attempt.startClockMs + elapsedMs);
