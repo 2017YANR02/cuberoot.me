@@ -310,7 +310,7 @@ export interface MethodCubeHistory { methods: string[]; cubes: string[] }
 export async function fetchMethodCubeHistory(wcaId: string, event: string): Promise<MethodCubeHistory> {
   if (!wcaId || !event) return { methods: [], cubes: [] };
   try {
-    return await apiGet<MethodCubeHistory>('/method-cube-history', { wcaId, event });
+    return await apiGet<MethodCubeHistory>('/method-cube-history', { wcaId, event, v: '3' }, { cache: 'no-store' });
   } catch {
     return { methods: [], cubes: [] };
   }
