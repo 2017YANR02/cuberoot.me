@@ -38,13 +38,14 @@ export class DetectionRecording {
   private readonly searches = new Map<number,{sourceId:number;config:MoveSearchConfig;result:MoveSearchResult}>();
   private readonly runs=new Map<string,{id:string;sourceId:number;config:MoveSearchConfig;metadata:RunMetadata;
     result?:MoveSearchResult;error?:string;actions:SearchAction[];frameSequences:number[]}>();
-  private readonly files=new Map<number,Promise<NonNullable<RunMetadata['source']>>>();
   private readonly readiness=new Map<string,Promise<void>>();
-  setSourceFile(sourceId:number,file:File) {
-    const value={name:file.name,bytes:file.size,lastModified:file.lastModified};
-    const pending=file.arrayBuffer().then(bytes=>crypto.subtle.digest('SHA-256',bytes)).then(hash=>
-      ({...value,sha256:[...new Uint8Array(hash)].map(v=>v.toString(16).padStart(2,'0')).join('')}));
-    this.files.set(sourceId,pending);void pending.catch(()=>{});
+  clear() {
+    this.frames.clear();
+    this.sources.clear();
+    this.searches.clear();
+    this.runs.clear();
+    this.readiness.clear();
+    this.revision++;
   }
   startRun(sourceId:number,config:MoveSearchConfig,metadata:RunMetadata) {
     const id=`${this.startedAt}-${sourceId}-${this.nextRun++}`;
@@ -59,16 +60,13 @@ export class DetectionRecording {
     if(!frame||frame.sourceId!==run.sourceId)throw Error('Run references an absent/different source frame');
     if(!run.frameSequences.includes(sequence)){run.frameSequences.push(sequence);this.revision++;}
   }
-  linkCachedFrame(id:string,timestamp:number,result:FrameResult) {
-    const run=this.runs.get(id);if(!run)return;
-    const frame=[...this.frames.values()].find(row=>row.sourceId===run.sourceId&&row.result===result&&Math.abs(row.timestampSeconds-timestamp)<0.00001);
-    if(!frame)throw Error('Cached reconstruction frame lacks its original raw detection record');
-    this.linkFrame(id,frame.sequence);
-  }
   setFingerprints(id:string,fingerprints:Promise<NonNullable<RunMetadata['fingerprints']>>) {
-    const pending=(async()=>{const run=this.runs.get(id);
-      if(run){run.metadata.fingerprints=await fingerprints;run.metadata.source=await this.files.get(run.sourceId);}
-    })();this.readiness.set(id,pending);return pending;
+    const pending = fingerprints.then(value => {
+      const run = this.runs.get(id);
+      if (run) run.metadata.fingerprints = value;
+    });
+    this.readiness.set(id,pending);
+    return pending;
   }
   readyAll(){return Promise.all([...this.readiness.values()]);}
   ready(id:string){return this.readiness.get(id)??Promise.resolve();}
