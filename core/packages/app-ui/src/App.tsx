@@ -6499,6 +6499,18 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                 if (id === '222') updateScramble222Type('full');
                 selectTimerEvent(id);
               }} />}
+            startTimer={(target, source) => {
+              if (!sourceControlsEnabled || practiceRunning.current) return;
+              const start = () => {
+                invalidateCurrentScramble();
+                setPractice(null);
+                setScrambleSource(source);
+                if (target.type222) updateScramble222Type(target.type222);
+                selectTimerEvent(target.event);
+              };
+              if (source === 'manual') focusManualScrambleEditor(manualScrambleInput, start, host.focusManualScrambleInput);
+              else start();
+            }}
             exit={() => setPractice(null)} tools={openToolsRoute}
             choose={(entry, method) => choosePracticeContent(entry.id, method)} />
         </Suspense>}

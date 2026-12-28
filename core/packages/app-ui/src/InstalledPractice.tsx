@@ -59,6 +59,7 @@ type Props = {
   entries: readonly TimerPracticeContent[]; entry?: TimerPracticeContent;
   nativeMenu?: React.ComponentProps<typeof TimerPracticeContentPicker>['nativeMenu'];
   back: MutableRefObject<(() => void) | null>; running: MutableRefObject<boolean>;
+  startTimer(timer: NonNullable<TimerPracticeContent['timer']>, source: 'random' | 'manual'): void;
   exit(): void; tools(path: string): void; choose(entry: TimerPracticeContent, method: 'train' | 'memo' | 'recognize'): void;
 };
 type Screen = Props & {
@@ -451,14 +452,19 @@ function ScreenContent(props: Props) {
                 if (source === 'rounds') q.set('train.scope',rounds && query.get('scope') || 'zbls');
                 else if (!rounds && !randomLsll && query.has('scope')) q.set('train.scope',query.get('scope')!);
                 tools('/timer?' + encodeTimerPracticeSearch(q));
-              }} /> : mode === 'train' && randomPath && select ? <CompactSelect {...menuProps('source')}
+              }} /> : mode === 'train' && (entry?.timer || randomPath) && select ? <CompactSelect {...menuProps('source')}
               align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked}
               ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)}
               label={randomPair ? tr({ zh: '随机', en: 'Random' }) : tr({ zh: '选定', en: 'Selected' })}
               value={randomPair ? 'random' : 'cases'}
               items={[{ value: 'random', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.randomOption) },
-                { value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) }]}
-              onChange={source => tools(source === 'random' ? randomPath : select)} />
+                { value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) },
+                ...(entry?.timer ? [{ value: 'manual', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.manualOption) }] : [])]}
+              onChange={source => {
+                if (source === 'cases') return tools(select);
+                if (entry?.timer) return props.startTimer(entry.timer, source === 'manual' ? 'manual' : 'random');
+                if (randomPath) tools(randomPath);
+              }} />
             : !recognize && !picking && select && <button className="practice-select timer-practice-settings__action" disabled={locked} onClick={() => route(select, mode)}
               aria-label={tr({ zh: '选定情况', en: 'Selected cases' }) + ' (' + count + ')'}>{tr({ zh: '选定', en: 'Cases' })}</button>}
           </TimerPracticeControl>

@@ -1151,14 +1151,14 @@ describe('installed App GAN lifecycle integration', () => {
     expect(saved()).toHaveLength(0);
   });
 
-  it.each(['Recall', 'manual', 'virtual'])('opens recall or the installed trainer in Timer for PLL (%s)', async method => {
+  it.each(['Recall', 'manual', 'virtual', 'Random state', 'Custom scrambles'])('opens recall or the installed trainer in Timer for PLL (%s)', async method => {
     const { useTrainerStore } = await import('@cuberoot/timer-ui/practice/trainer-store');
     useTrainerStore.getState().resetProfile();
     const item = { name: 'Aa', subgroup: 'Adj', sticker: { kind: 'raw', tag: '', attrs: {} },
       setup: 'R U', algs: [[{ alg: "U' R'" }]] };
     vi.stubGlobal('fetch', vi.fn(async (url: string) => String(url).includes('/alg/sets/3x3/pll')
       ? Response.json({ puzzle: '3x3', set: 'pll', cases: [item] }) : new Response('{}', { status: 503 })));
-    if (method !== 'Recall') localStorage.setItem('guest:trainer:smart-cube-practice', method);
+    if (method === 'manual' || method === 'virtual') localStorage.setItem('guest:trainer:smart-cube-practice', method);
     const openExternal = vi.spyOn(host, 'openExternal');
     const clickText = async (selector: string, text: string) => {
       const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].find(node => node.textContent?.trim() === text)!;
@@ -1181,6 +1181,14 @@ describe('installed App GAN lifecycle integration', () => {
       await clickText('[role="option"]', 'Recall');
     } else {
       await act(async () => container.querySelector<HTMLButtonElement>('.installed-practice [aria-label="Scramble source"]')!.click());
+      if (method === 'Random state' || method === 'Custom scrambles') {
+        await clickText('[role="option"]', method);
+        await settle();
+        expect(container.querySelector('.installed-practice')).toBeNull();
+        expect((memory.data as TimerStoreData).settings.event).toBe('pll');
+        expect(Boolean(container.querySelector('[aria-label="Manual scrambles"]'))).toBe(method === 'Custom scrambles');
+        return;
+      }
       await clickText('[role="option"]', 'Selected cases');
     }
     // InstalledPractice is lazy. Finish loading it inside act before interacting
