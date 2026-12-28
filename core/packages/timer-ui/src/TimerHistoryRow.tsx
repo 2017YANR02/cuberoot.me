@@ -538,7 +538,11 @@ export function TimerHistoryRow({
         <span className="time">
           {formatSolveResult(solve)}
           {timerSolvePenalty(solve) === '+2' && <span className="penalty-flag">(+2)</span>}
-          {solve.comment && <span className="comment-flag" title={solve.comment}>·</span>}
+          {solve.comment && (
+            <span className="comment-flag" title={solve.comment} role="img" aria-label={solve.comment}>
+              <MessageSquare aria-hidden="true" size={14} />
+            </span>
+          )}
           {resultExtras && <span className="sr-only">, </span>}
           {resultExtras}
         </span>

@@ -48,8 +48,8 @@
 .timer-history-row .comment-flag {
   margin-left: 6px;
   color: var(--signal-info, var(--accent));
-  font-size: 14px;
-  font-weight: 700;
+  display: inline-flex;
+  vertical-align: middle;
   cursor: help;
 }
 
