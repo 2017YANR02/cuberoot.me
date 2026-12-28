@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { persistItem } from '@/lib/safe-storage';
 import { useT } from '@/hooks/useT';
 import BoolToggle from '@/components/BoolToggle';
 import MoreToggle from '@/components/MoreToggle';
@@ -38,12 +39,13 @@ export function Signature({ project: p, change }: { project: Project; change: (p
   const [loading, setLoading] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   function save(clear: boolean) {
+    const unavailable = t('本机存储不可用', 'Local storage unavailable');
     try {
       if (clear) localStorage.removeItem(key);
-      else localStorage.setItem(key, JSON.stringify(defaults(p)));
+      else if (!persistItem(key, JSON.stringify(defaults(p)))) return setStatus(unavailable);
       setStatus(clear ? t('已恢复新项目默认设置', 'New project defaults reset') :
         t('新项目将沿用署名、声音和高光设置', 'New films will use this credit, sound and highlight setting.'));
-    } catch { setStatus(t('本机存储不可用', 'Local storage unavailable')); }
+    } catch { setStatus(unavailable); }
   }
   return <details><MoreToggle as="summary">{t('署名、配文和声音', 'Credit, caption and audio')}</MoreToggle>
     <input value={p.note} maxLength={48} placeholder={t('添加一句话', 'Short caption')} aria-label={t('配文', 'Caption')}
