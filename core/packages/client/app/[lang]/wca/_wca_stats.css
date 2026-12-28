@@ -757,6 +757,11 @@
   margin-bottom: 16px;
 }
 
+/* 多盲明细可宽于图表。限制 fit-content，确保 StickyScrollGuard 能检测到真实溢出。 */
+.wca-stats-metric-panels:has(.wr-chart-wrap) .wca-stats-table-wrapper {
+  max-width: 100%;
+}
+
 .wr-chart-wrap canvas {
   width: 100%;
   display: block;
