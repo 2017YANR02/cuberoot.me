@@ -40,7 +40,7 @@ import { MilestoneTableSection } from './_components/components/MilestoneTable';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
 import '@/components/hash-highlight.css';
 import './_components/prediction.css';
-import { tr, useLang } from '@/i18n/tr';
+import { T, tr, useLang } from '@/i18n/tr';
 
 /** 取最后一行 (物理下界单次) 的 T 值 — 优先用显式 t_phys_single, 其次 decomp 末行计算 */
 function physicalFloorSingle(eventId: string): number | null {
@@ -138,7 +138,7 @@ export default function PredictionPage() {
     },
   });
 
-  if (err) return <div className="pred-loading">Failed to load: {err}</div>;
+  if (err) return <div role="alert" className="pred-loading">{tr({ zh: '无法加载成绩预测', en: 'Could not load forecasts' })} ({err})</div>;
   if (!data) return <ClientLoadStatus />;
 
   const currentYear = new Date().getFullYear();
@@ -180,7 +180,7 @@ export default function PredictionPage() {
       if (tPhys === null || s.lastWRval === null) return null;
       // 物理 floor 估计偶尔会高于当前 WR (估计偏保守) — 视为已撞墙, cap 100%
       const raw = tPhys / s.lastWRval * 100;
-      return { id: s.ev.id, name: isZh ? s.ev.name_zh : s.ev.name_en, pct: Math.min(100, raw), pctRaw: raw };
+      return { id: s.ev.id, name: tr({ zh: s.ev.name_zh, en: s.ev.name_en }), pct: Math.min(100, raw), pctRaw: raw };
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
@@ -219,7 +219,7 @@ export default function PredictionPage() {
                 className={`pred-toc-item${activeId === s.id ? ' is-active' : ''}`}
                 onClick={() => setTocOpen(false)}
               >
-                {(isZh ? s.labelZh : s.labelEn)}
+                {tr({ zh: s.labelZh, en: s.labelEn })}
               </a>
             ))}
           </div>
@@ -255,7 +255,7 @@ export default function PredictionPage() {
                 className={`pred-toc-item${activeId === s.id ? ' is-active' : ''}`}
                 onClick={() => setTocOpen(false)}
               >
-                {(isZh ? s.labelZh : s.labelEn)}
+                {tr({ zh: s.labelZh, en: s.labelEn })}
               </a>
             ))}
           </div>
@@ -275,7 +275,7 @@ export default function PredictionPage() {
                   onClick={() => setTocOpen(false)}
                 >
                   <span className="pred-toc-event-num">{(i + 1).toString().padStart(2, '0')}</span>
-                  <span className="pred-toc-event-name">{isZh ? ev.name_zh : ev.name_en}</span>
+                  <span className="pred-toc-event-name">{tr({ zh: ev.name_zh, en: ev.name_en })}</span>
                   {pct !== null && (
                     <span className={`pred-toc-event-pill pred-pill-${lvl}`}>{Math.round(pct)}%</span>
                   )}
@@ -292,7 +292,7 @@ export default function PredictionPage() {
                 className={`pred-toc-item${activeId === s.id ? ' is-active' : ''}`}
                 onClick={() => setTocOpen(false)}
               >
-                {(isZh ? s.labelZh : s.labelEn)}
+                {tr({ zh: s.labelZh, en: s.labelEn })}
               </a>
             ))}
           </div>
@@ -325,17 +325,16 @@ export default function PredictionPage() {
             <h2>{tr({ zh: '一句话结论', en: 'Top Line'
             })}</h2>
             <p className="pred-tldr-lede">
-              {(isZh ? (
-                                          <>
-                                            速拧正在撞墙。<strong>16 个 WCA 项目里有 {closestCount} 个</strong> 当前 WR 已经压到物理下界 (M/TPS+R 步数法) 的 80% 以内 — 余地不到 1.25 倍。
-                                            3x3 单次 WR 在 2026 年首次跌破 3 秒 (Zajder 2.76),物理下界估计落在 <strong>~1.5 秒 (百年可达) 到 ~0.8 秒 (God's number 数学硬墙)</strong> 之间,还有 1.8 到 3.5 倍空间。
-                                          </>
-                                        ) : (
-                                          <>
-                                            Speedcubing is hitting the wall. <strong>{closestCount} of 16 WCA events</strong> sit within 80 % of their physical floor (M/TPS+R first-principles) — about 1.25× compression remains for those.
-                                            Meanwhile the 3x3 single broke 3 s in 2026 (Zajder 2.76) and the physical floor estimate is <strong>~1.5 s (100-year reachable) to ~0.8 s (God's-number math wall)</strong> — still 1.8 to 3.5× of room.
-                                          </>
-                                        ))}
+              <T
+                zh={<>
+                  速拧正在撞墙。<strong>16 个 WCA 项目里有 {closestCount} 个</strong> 当前 WR 已经压到物理下界 (M/TPS+R 步数法) 的 80% 以内 — 余地不到 1.25 倍。
+                  3x3 单次 WR 在 2026 年首次跌破 3 秒 (Zajder 2.76),物理下界估计落在 <strong>~1.5 秒 (百年可达) 到 ~0.8 秒 (God's number 数学硬墙)</strong> 之间,还有 1.8 到 3.5 倍空间。
+                </>}
+                en={<>
+                  Speedcubing is hitting the wall. <strong>{closestCount} of 16 WCA events</strong> sit within 80 % of their physical floor (M/TPS+R first-principles) — about 1.25× compression remains for those.
+                  Meanwhile the 3x3 single broke 3 s in 2026 (Zajder 2.76) and the physical floor estimate is <strong>~1.5 s (100-year reachable) to ~0.8 s (God's-number math wall)</strong> — still 1.8 to 3.5× of room.
+                </>}
+              />
             </p>
             <div className="pred-tldr-grid">
               <div className="pred-tldr-block">
@@ -367,7 +366,7 @@ export default function PredictionPage() {
                 })}</div>
                 <ul className="pred-tldr-list">
                   <li><span>3x3 Single</span> <strong>2.76 s</strong></li>
-                  <li><span>3x3 Ao5 ({isZh ? 'ZB' : 'ZB'})</span> <strong>3.71 s</strong></li>
+                  <li><span>3x3 Ao5 (ZB)</span> <strong>3.71 s</strong></li>
                   <li><span>{tr({ zh: '马拉松首次 sub-2', en: 'Marathon first sub-2'
                 })}</span> <strong>1:59:30</strong></li>
                 </ul>
@@ -423,7 +422,7 @@ export default function PredictionPage() {
               {tr({ zh: '横轴 = 物理下界 / 当前 WR (%)。越靠右 = 剩余空间越小。这个指标比「WR 是多少」更能反映「项目成熟度」: ratio 99% 的项目即使数字看上去吓人 (比如 0.30 秒),也几乎不会再有大幅改写;ratio 50% 的项目即使数字慢 (Wang 3.08 → Zajder 2.76 → 还能 ~1.5),突破才刚开始。', en: 'X-axis = physical floor / current WR (%). Further right = less headroom. This ratio captures "event maturity" better than the raw WR: a 99% event will see very few more WRs even if its absolute number looks impressive; a 50% event still has the steepest part of its curve ahead.'
             })}
             </p>
-            <HeadlineBar eventSummaries={eventSummaries} isZh={isZh} />
+            <HeadlineBar eventSummaries={eventSummaries} />
           </section>
 
           {/* 跨项目总览 */}
@@ -459,7 +458,7 @@ export default function PredictionPage() {
                 return (
                   <a key={s.ev.id} href={`#event-${s.ev.id}`} className="pred-overview-card">
                     <div className="pred-ov-header">
-                      <span className="pred-ov-name">{isZh ? s.ev.name_zh : s.ev.name_en}</span>
+                      <span className="pred-ov-name">{tr({ zh: s.ev.name_zh, en: s.ev.name_en })}</span>
                       <span className="pred-ov-id">{s.ev.id}</span>
                       {pct !== null && (
                         <span className={`pred-ov-headpct pred-pill-${lvl}`}>{Math.round(pct)}%</span>
@@ -506,22 +505,22 @@ export default function PredictionPage() {
           </section>
 
           {/* 数学硬墙 deep dive */}
-          <TheoryDeepDive isZh={isZh} />
+          <TheoryDeepDive />
 
           {/* 方法对比 */}
-          <MethodCompareSection isZh={isZh} />
+          <MethodCompareSection />
 
           {/* 阶数尺度律 (旧 ScalingSection, 给 cube-family) */}
-          <ScalingSection eventSummaries={eventSummaries} isZh={isZh} />
+          <ScalingSection eventSummaries={eventSummaries} />
 
           {/* 生物力学极限 */}
-          <TheoreticalSection isZh={isZh} />
+          <TheoreticalSection />
 
           {/* 跨运动 */}
-          <CrossSportSection isZh={isZh} />
+          <CrossSportSection />
 
           {/* 里程碑预测 */}
-          <MilestoneTableSection isZh={isZh} />
+          <MilestoneTableSection />
 
           {/* 区域格局 */}
           <RegionalSection eventSummaries={eventSummaries} isZh={isZh} />
@@ -539,56 +538,48 @@ export default function PredictionPage() {
             })}</h2>
             <ol>
               <li>
-                <strong>{tr({ zh: '数据源', en: 'Source'
-                })}{isZh ? '。' : '.'}</strong>{' '}
-                {(isZh
-                                                ? `WCA 全量 results dump,装在本机 MySQL 8 (wca_developer_database 库)。涵盖 1982 至 ${new Date().getFullYear()},全部 16 个项目,共 170 万+ 条 3x3 单次成绩 (其他项目数据规模见各章)。`
-                                                : `Full WCA results dump in local MySQL 8 (wca_developer_database db). Covers 1982 to ${new Date().getFullYear()}, all 16 events analyzed, 1.7M+ 333 solves (others vary).`)}
+                <strong>{tr({ zh: '数据源。', en: 'Source.' })}</strong>{' '}
+                {tr({ zh: `WCA 全量 results dump,装在本机 MySQL 8 (wca_developer_database 库)。涵盖 1982 至 ${new Date().getFullYear()},全部 16 个项目,共 170 万+ 条 3x3 单次成绩 (其他项目数据规模见各章)。`, en: `Full WCA results dump in local MySQL 8 (wca_developer_database db). Covers 1982 to ${new Date().getFullYear()}, all 16 events analyzed, 1.7M+ 333 solves (others vary).` })}
               </li>
               <li>
-                <strong>{tr({ zh: '过滤', en: 'Filter'
-                })}{isZh ? '。' : '.'}</strong>{' '}
+                <strong>{tr({ zh: '过滤。', en: 'Filter.' })}</strong>{' '}
                 <code>best &gt; 0</code> {tr({ zh: '排除 DNF (-1) 与 DNS (-2)', en: 'excludes DNF (-1) and DNS (-2)'
-                })}; <code>average &gt; 0</code> {tr({ zh: '同上', en: 'same' })}{isZh ? '。' : '.'} 333mbf {tr({ zh: '编码值无法直接比较,单独处理。', en: 'uses encoded value, treated separately.'
+                })}; <code>average &gt; 0</code> {tr({ zh: '同上。', en: 'same.' })} 333mbf {tr({ zh: '编码值无法直接比较,单独处理。', en: 'uses encoded value, treated separately.'
                 })}
               </li>
               <li>
-                <strong>{tr({ zh: '年化', en: 'Yearly bucketing' })}{isZh ? '。' : '.'}</strong>{' '}
+                <strong>{tr({ zh: '年化。', en: 'Yearly bucketing.' })}</strong>{' '}
                 {tr({ zh: '按 competitions.start_date 的年份归类。当前不完整年份会从拟合数据中自动剔除。', en: 'Grouped by competitions.start_date year. Current year (incomplete) excluded from fits.'
                 })}
               </li>
               <li>
-                <strong>{tr({ zh: '集成模型', en: 'Ensemble'
-                })}{isZh ? '。' : '.'}</strong>{' '}
+                <strong>{tr({ zh: '集成模型。', en: 'Ensemble.' })}</strong>{' '}
                 {tr({ zh: '四个模型并行拟合: 主模型是「指数+下限」T(t)=L+A·exp(-k(t-t₀)),用 Gompertz, 幂律, 纯指数三个作对比。按 R² 加权集成,给出 5/25/50 年外推。L 用网格搜索 (步长 0.05 秒 / 0.5 步),每个候选 L 用 log(T-L) 上的 OLS 解析解出 (A, k);物理约束 L < 所有观测值。', en: 'Four models fit in parallel: exp+floor T(t)=L+A·exp(-k(t-t₀)) primary, Gompertz / power / pure-exp as comparison. R²-weighted ensemble drives 5/25/50-year forecasts. L grid-search (step 0.05 s / 0.5 moves); per candidate L: analytic OLS on log(T-L) for (A, k). Physical constraint: L < all observed.'
                 })}
               </li>
               <li>
-                <strong>{tr({ zh: '物理下界 T_phys', en: 'Physical floor T_phys' })}{isZh ? '。' : '.'}</strong>{' '}
+                <strong>{tr({ zh: '物理下界 T_phys。', en: 'Physical floor T_phys.' })}</strong>{' '}
                 {tr({ zh: '步数法 T = M/TPS + R,其中 M 是有公开复盘的平均 STM,TPS 是顶级选手的持续敲击率,R 是识别 + 切换的余量。每个项目独立填表,见各章节「已验证复盘」。', en: 'Step-count T = M/TPS + R, with M = verified reconstruction average STM, TPS = top-cuber sustained rate, R = recognition + switching residual. Filled per event, see each chapter\'s "Verified reconstructions".'
                 })}
               </li>
               <li>
-                <strong>{tr({ zh: '极值理论 GEV', en: 'Extreme-value GEV'
-                })}{isZh ? '。' : '.'}</strong>{' '}
+                <strong>{tr({ zh: '极值理论 GEV。', en: 'Extreme-value GEV.' })}</strong>{' '}
                 {tr({ zh: '把 WR 单次视为 N 次独立尝试的样本最小值,用 Gumbel 反算 E[min] ≈ μ − σ·√(2 ln N − ln ln N − ln 4π)。这条结果跟拟合, 物理下界三方互校,不依赖单一来源。', en: 'WR single treated as N-sample minimum, Gumbel back-solve E[min] ≈ μ − σ·√(2 ln N − ln ln N − ln 4π). Cross-checked against fit and physical floor — no single-source answer.'
                 })}
               </li>
               <li>
-                <strong>{tr({ zh: '复现', en: 'Reproduce'
-                })}{isZh ? '。' : '.'}</strong>{' '}
+                <strong>{tr({ zh: '复现。', en: 'Reproduce.' })}</strong>{' '}
                 <code>node .tmp/extract_all_events.mjs</code> → <code>stats/prediction/all_events.json</code>
               </li>
             </ol>
           </section>
 
           {/* Caveats */}
-          <CaveatsSection isZh={isZh} />
+          <CaveatsSection />
 
           <footer className="pred-footer">
             <div>
-              {(isZh ? `数据生成: ${data.generated_at}  复现见方法论 §7 末尾`
-                                              : `Data: ${data.generated_at} Reproduce: see Methodology §7`)}
+              {tr({ zh: `数据生成: ${data.generated_at}  复现见方法论 §7 末尾`, en: `Data: ${data.generated_at} Reproduce: see Methodology §7` })}
             </div>
           </footer>
         </article>
@@ -600,7 +591,7 @@ export default function PredictionPage() {
 // ─────────────────────────────────────────────
 // 阶数尺度律 (cube family time-vs-N, 旧版保留)
 // ─────────────────────────────────────────────
-function ScalingSection({ eventSummaries, isZh }: { eventSummaries: any[]; isZh: boolean }) {
+function ScalingSection({ eventSummaries }: { eventSummaries: any[] }) {
   const NCUBE = ['222', '333', '444', '555', '666', '777'];
   const points = NCUBE.map((id, i) => {
     const s = eventSummaries.find((x) => x.ev.id === id);
@@ -636,7 +627,7 @@ function ScalingSection({ eventSummaries, isZh }: { eventSummaries: any[]; isZh:
   if (scalingFit) {
     const fitYs = [2,3,4,5,6,7,8,9,10].map((N) => ({ x: N, y: scalingFit!.a * Math.pow(N, scalingFit!.b) }));
     wrSeries.push({
-      name: (isZh ? `幂律拟合 t = ${scalingFit.a.toFixed(2)}·N^${scalingFit.b.toFixed(2)}` : `Power fit t = ${scalingFit.a.toFixed(2)}·N^${scalingFit.b.toFixed(2)}`),
+      name: tr({ zh: `幂律拟合 t = ${scalingFit.a.toFixed(2)}×N^${scalingFit.b.toFixed(2)}`, en: `Power fit t = ${scalingFit.a.toFixed(2)}×N^${scalingFit.b.toFixed(2)}` }),
       color: '#c2410c',
       dashed: true,
       data: fitYs,
@@ -648,19 +639,18 @@ function ScalingSection({ eventSummaries, isZh }: { eventSummaries: any[]; isZh:
       <h2>{tr({ zh: 'NxN 阶数尺度律: 时间随 N', en: 'NxN Scaling: Time vs Cube Size'
     })}</h2>
       <p>
-        {(isZh ? (
-                        <>
-                          前一节「数学硬墙」已经把「步数 ~ N^1.8」(Demaine 渐近) 和「时间 ~ N^2.5」分开。这里聚焦时间这一侧 — 实测 222 → 777 当前 WR 走出的曲线。
-                          {scalingFit && <> 时间这一维 b ≈ <strong>{scalingFit.b.toFixed(2)}</strong>,R² = {scalingFit.r2.toFixed(3)}。也就是 N 翻一倍,时间增到约 <strong>{(2 ** scalingFit.b).toFixed(1)} 倍</strong>。</>}
-                          步数侧 (n^1.8) 和时间侧 (n^{scalingFit?.b.toFixed(2) ?? '?'}) 之间的差距,就是「大魔方 TPS 明显下降」的代价。
-                        </>
-                      ) : (
-                        <>
-                          The previous "Math Walls" section separated step-count scaling (~N^1.8, Demaine asymptotic) from time scaling. Here we focus on the time side — empirical curve from 222→777 current WRs.
-                          {scalingFit && <> Time exponent b ≈ <strong>{scalingFit.b.toFixed(2)}</strong>, R² = {scalingFit.r2.toFixed(3)}. Doubling N gives <strong>{(2 ** scalingFit.b).toFixed(1)}×</strong> the time.</>}
-                          The gap between the move-count exponent (~1.8) and the time exponent ({scalingFit?.b.toFixed(2) ?? '?'}) is the "big cubes have lower sustained TPS" cost.
-                        </>
-                      ))}
+        <T
+          zh={<>
+            前一节「数学硬墙」已经把「步数 ~ N^1.8」(Demaine 渐近) 和「时间 ~ N^2.5」分开。这里聚焦时间这一侧 — 实测 222 → 777 当前 WR 走出的曲线。
+            {scalingFit && <> 时间这一维 b ≈ <strong>{scalingFit.b.toFixed(2)}</strong>,R² = {scalingFit.r2.toFixed(3)}。也就是 N 翻一倍,时间增到约 <strong>{(2 ** scalingFit.b).toFixed(1)} 倍</strong>。</>}
+            步数侧 (n^1.8) 和时间侧 (n^{scalingFit?.b.toFixed(2) ?? '?'}) 之间的差距,就是「大魔方 TPS 明显下降」的代价。
+          </>}
+          en={<>
+            The previous "Math Walls" section separated step-count scaling (~N^1.8, Demaine asymptotic) from time scaling. Here we focus on the time side — empirical curve from 222→777 current WRs.
+            {scalingFit && <> Time exponent b ≈ <strong>{scalingFit.b.toFixed(2)}</strong>, R² = {scalingFit.r2.toFixed(3)}. Doubling N gives <strong>{(2 ** scalingFit.b).toFixed(1)}×</strong> the time.</>}
+            The gap between the move-count exponent (~1.8) and the time exponent ({scalingFit?.b.toFixed(2) ?? '?'}) is the "big cubes have lower sustained TPS" cost.
+          </>}
+        />
       </p>
       <LineChart
         series={wrSeries}
@@ -676,7 +666,7 @@ function ScalingSection({ eventSummaries, isZh }: { eventSummaries: any[]; isZh:
 // ─────────────────────────────────────────────
 // 生物力学极限 (3x3 核心)
 // ─────────────────────────────────────────────
-function TheoreticalSection({ isZh }: { isZh: boolean }) {
+function TheoreticalSection() {
   return (
     <section className="pred-section" id="theory">
       <h2>{tr({ zh: '生物力学极限 (TPS + 识别 + 切换)', en: 'Biomech Floor (TPS + Recognition + Switching)'
@@ -733,30 +723,28 @@ function TheoreticalSection({ isZh }: { isZh: boolean }) {
       </table>
       </div>
       <p>
-        {(isZh ? (
-                        <>
-                          <strong>「现实」3.6 秒已经被 Zajder 2.76 击穿</strong>,因为 Zajder 用 ZB 跑了 29 步,比「现实」列的 49 步省了 20 步。
-                          乐观 1.5 秒需要同时: 24 STM (近 God's STM 下界,极少打乱) + 17 TPS 持续 (王艺衡当前 14.6 的延展) + 0.05 秒识别 (接近物理反应时间)。
-                          <strong>数学硬墙 (God's number 18 HTM ≈ 16 STM + 22 Hz 双手击鼓 + StackMat 50 ms) 在 ~0.78 秒</strong>,这个数字 100 年内出现的概率接近零。
-                        </>
-                      ) : (
-                        <>
-                          <strong>The "realistic" 3.6 s has already been broken</strong> — Zajder 2.76 used ZB at 29 STM, saving 20 STM vs the realistic column's 49.
-                          Optimistic 1.5 s needs simultaneously: 24 STM (near God's-STM, vanishingly rare scramble) + 17 TPS sustained (an extension of Wang's verified 14.6) + 0.05 s recognition (physical reaction time).
-                          <strong>The math wall (God's number 18 HTM ≈ 16 STM + 22 Hz dual-hand drum + StackMat 50 ms) sits near 0.78 s</strong> — probability ≈ 0 within 100 years.
-                        </>
-                      ))}
+        <T
+          zh={<>
+            <strong>「现实」3.6 秒已经被 Zajder 2.76 击穿</strong>,因为 Zajder 用 ZB 跑了 29 步,比「现实」列的 49 步省了 20 步。
+            乐观 1.5 秒需要同时: 24 STM (近 God's STM 下界,极少打乱) + 17 TPS 持续 (王艺衡当前 14.6 的延展) + 0.05 秒识别 (接近物理反应时间)。
+            <strong>数学硬墙 (God's number 18 HTM ≈ 16 STM + 22 Hz 双手击鼓 + StackMat 50 ms) 在 ~0.78 秒</strong>,这个数字 100 年内出现的概率接近零。
+          </>}
+          en={<>
+            <strong>The "realistic" 3.6 s has already been broken</strong> — Zajder 2.76 used ZB at 29 STM, saving 20 STM vs the realistic column's 49.
+            Optimistic 1.5 s needs simultaneously: 24 STM (near God's-STM, vanishingly rare scramble) + 17 TPS sustained (an extension of Wang's verified 14.6) + 0.05 s recognition (physical reaction time).
+            <strong>The math wall (God's number 18 HTM ≈ 16 STM + 22 Hz dual-hand drum + StackMat 50 ms) sits near 0.78 s</strong> — probability ≈ 0 within 100 years.
+          </>}
+        />
       </p>
       <p>
-        {(isZh ? (
-                        <>
-                          <strong>跨项目类比。</strong> STM × TPS × 切换 这个公式在每个项目都成立,但三个输入随魔方阶数, 单手, 盲拧任务显著不同:
-                        </>
-                      ) : (
-                        <>
-                          <strong>Cross-event analog.</strong> STM × TPS × latency extends to every event, but the three inputs vary by puzzle / mode:
-                        </>
-                      ))}
+        <T
+          zh={<>
+            <strong>跨项目类比。</strong> STM × TPS × 切换 这个公式在每个项目都成立,但三个输入随魔方阶数, 单手, 盲拧任务显著不同:
+          </>}
+          en={<>
+            <strong>Cross-event analog.</strong> STM × TPS × latency extends to every event, but the three inputs vary by puzzle / mode:
+          </>}
+        />
       </p>
       <ul>
         <li>{tr({ zh: 'OH 单手: TPS 减半到 ~7-8,解法同 49 STM → 6.5 秒下界。当前 WR 5.66,已经贴到墙上。', en: 'OH: TPS halves to ~7-8, same 49 STM → 6.5 s floor. Current WR 5.66 — at the wall.'
@@ -833,17 +821,16 @@ function RegionalSection({ eventSummaries, isZh }: { eventSummaries: any[]; isZh
         </table>
       </div>
       <p>
-        {(isZh ? (
-                        <>
-                          <strong>解读。</strong> WR 持有者的集中度反映两层: (a) 训练资源 (顶级选手数量, 教练池, 智能魔方普及),(b) 比赛机会密度。
-                          中, 美两国占近 5 年全球比赛数的 ~45%,也占走了绝大多数 WR 出场机会。但「WR 频率 ≠ 国家平均水平」。
-                        </>
-                      ) : (
-                        <>
-                          <strong>Interpretation.</strong> WR concentration reflects two layers: (a) training resources, (b) comp opportunity density.
-                          China and USA combined account for ~45% of global comps in recent years and most WR attempts. "WR frequency ≠ national average level."
-                        </>
-                      ))}
+        <T
+          zh={<>
+            <strong>解读。</strong> WR 持有者的集中度反映两层: (a) 训练资源 (顶级选手数量, 教练池, 智能魔方普及),(b) 比赛机会密度。
+            中, 美两国占近 5 年全球比赛数的 ~45%,也占走了绝大多数 WR 出场机会。但「WR 频率 ≠ 国家平均水平」。
+          </>}
+          en={<>
+            <strong>Interpretation.</strong> WR concentration reflects two layers: (a) training resources, (b) comp opportunity density.
+            China and USA combined account for ~45% of global comps in recent years and most WR attempts. "WR frequency ≠ national average level."
+          </>}
+        />
       </p>
       {recent333WR.length > 0 && (
         <>
@@ -889,7 +876,7 @@ function RegionalSection({ eventSummaries, isZh }: { eventSummaries: any[]; isZh
 // ─────────────────────────────────────────────
 // Caveats
 // ─────────────────────────────────────────────
-function CaveatsSection({}: { isZh: boolean }) {
+function CaveatsSection() {
   return (
     <section className="pred-section" id="caveats">
       <h2>{tr({ zh: '局限与陷阱', en: 'Caveats & Pitfalls'

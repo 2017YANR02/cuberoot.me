@@ -11,10 +11,9 @@ interface EventSummary {
 
 interface Props {
   eventSummaries: EventSummary[];
-  isZh: boolean;
 }
 
-export function HeadlineBar({ eventSummaries, isZh }: Props) {
+export function HeadlineBar({ eventSummaries }: Props) {
   const rows = eventSummaries
     .map((s) => {
       const lim = THEORETICAL_LIMITS[s.ev.id];
@@ -38,7 +37,7 @@ export function HeadlineBar({ eventSummaries, isZh }: Props) {
       <div className="pred-headline-bar-rows">
         {rows.map((r) => (
           <a key={r.ev.id} href={`#event-${r.ev.id}`} className="pred-headline-row">
-            <span className="pred-headline-name">{isZh ? r.ev.name_zh : r.ev.name_en}</span>
+            <span className="pred-headline-name">{tr({ zh: r.ev.name_zh, en: r.ev.name_en })}</span>
             <span className="pred-headline-track">
               <span
                 className={`pred-headline-fill ${r.pct >= 95 ? 'is-hot' : r.pct >= 80 ? 'is-warm' : r.pct >= 60 ? 'is-mid' : 'is-cool'}`}

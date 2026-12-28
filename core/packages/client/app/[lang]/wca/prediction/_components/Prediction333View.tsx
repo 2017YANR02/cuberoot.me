@@ -169,7 +169,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
                  className={`pred-toc-item${activeId === s.id ? ' is-active' : ''}`}
                  onClick={() => setTocOpen(false)}>
                 <span className="pred-toc-event-num">{(i + 1).toString().padStart(2, '0')}</span>
-                <span className="pred-toc-event-name">{(isZh ? s.labelZh : s.labelEn)}</span>
+                <span className="pred-toc-event-name">{tr({ zh: s.labelZh, en: s.labelEn })}</span>
               </Link>
             ))}
           </div>
@@ -192,7 +192,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
 
           <ActiveSectionContext.Provider value={activeId}>
 
-          <Section id="tldr" titleZh="一句话结论" titleEn="Top Line" isZh={isZh}>
+          <Section id="tldr" titleZh="一句话结论" titleEn="Top Line">
             <div className="pred-tldr pred-tldr-333">
               <p className="pred-tldr-lede">
                 {<T zh={<>三阶魔方单次 WR 在 <strong>2026 年 2 月 8 日</strong> 由 9 岁波兰选手 <strong>Teodor Zajder</strong> 以 <strong>2.76 秒</strong> 拿下,
@@ -240,7 +240,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
             </div>
           </Section>
 
-          <Section id="history" titleZh="23 年 WR 编年史" titleEn="23-Year WR Chronicle" isZh={isZh}>
+          <Section id="history" titleZh="23 年 WR 编年史" titleEn="23-Year WR Chronicle">
             <p>
               {<T zh={<>WCA 2003 年 8 月 23-24 日在多伦多 (Ontario Science Centre) 世锦赛上成立,同时改写了停了 21 年的单次 WR — 美国选手 Dan Knights 用 <strong>16.71 秒</strong> 打破了 Minh Thai 1982 年的 22.95。此后 23 年,单次 WR 一路从 16.71 压到 Zajder 2.76,<strong>缩了 6.06 倍</strong>,平均每年下降 ~7%。注意 1982 那场不在本文趋势模型中 — 中间 21 年的「无数据空窗」对拟合没意义。</>} en={<>The WCA was founded at the August 23-24, 2003 World Championship in Toronto. Dan Knights (USA) ran a <strong>16.71</strong> on opening day — finally breaking Minh Thai's 22.95 from 1982 that had stood for 21 years. Over the next 23 years the single fell to Zajder's 2.76, a <strong>6.06× compression</strong>, ~7% per year compounded. The 1982 mark is excluded from the trend models — different era, 21-year data gap.</>} />}
             </p>
@@ -357,7 +357,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
                       <td className="pred-num">{m.year}</td>
                       <td className="pred-num">{m.date}</td>
                       <td>{m.holder}</td>
-                      <td className="pred-num-small">{(isZh ? m.note_zh : m.note_en)}</td>
+                      <td className="pred-num-small">{tr({ zh: m.note_zh, en: m.note_en })}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -377,7 +377,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
                       <td className="pred-num">{m.year}</td>
                       <td className="pred-num">{m.date}</td>
                       <td>{m.holder}</td>
-                      <td className="pred-num-small">{(isZh ? m.note_zh : m.note_en)}</td>
+                      <td className="pred-num-small">{tr({ zh: m.note_zh, en: m.note_en })}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -389,7 +389,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
             {!isZh && <Longform chapter="competitions_detail" />}
           </Section>
 
-          <Section id="reconstructions" titleZh="著名复盘 (STM / TPS)" titleEn="Famous Reconstructions" isZh={isZh}>
+          <Section id="reconstructions" titleZh="著名复盘 (STM / TPS)" titleEn="Famous Reconstructions">
             <p>
               {<T zh={<>每次单次 WR 都对应一个 (打乱, 解, STM, TPS) 四元组。摆到一起看最清楚: <strong>TPS 一路涨,STM 因为幸运打乱 + 方法跃迁而出现非线性跳水</strong>。Wang 45 STM × 14.61 TPS (高 TPS 路径);Geng 33 STM × 10.81 TPS (高效路径);Zajder 29 STM × 10.50 TPS (高效 + ZBLL 组合)。</>} en={<>Every WR single = (scramble, solution, STM, TPS) signature. Stacked: <strong>TPS rises continuously; STM drops in jumps from lucky scrambles + method shifts</strong>. Wang 45 STM × 14.61 TPS (TPS path); Geng 33 STM × 10.81 TPS (efficient path); Zajder 29 STM × 10.50 TPS (combo path).</>} />}
             </p>
@@ -424,7 +424,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
 
           </Section>
 
-          <Section id="state-space" titleZh="状态空间 4.3×10¹⁹" titleEn="State Space 4.3×10¹⁹" isZh={isZh}>
+          <Section id="state-space" titleZh="状态空间 4.3×10¹⁹" titleEn="State Space 4.3×10¹⁹">
             <p>{<T zh={<>3x3 魔方的可达状态总数 <strong>43,252,003,274,489,856,000 ≈ 4.3 × 10¹⁹</strong>:</>} en={<>3x3 has <strong>43,252,003,274,489,856,000 ≈ 4.3 × 10¹⁹</strong> reachable states:</>} />}</p>
             <pre className="pred-formula">{`|G| = (8! · 3^7) · (12! · 2^11) / 2 = 4.3252 × 10^19
 
@@ -448,7 +448,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             </p>
           </Section>
 
-          <Section id="gods-number" titleZh="God's number 演化 (1981-2010)" titleEn="God's Number Evolution (1981-2010)" isZh={isZh}>
+          <Section id="gods-number" titleZh="God's number 演化 (1981-2010)" titleEn="God's Number Evolution (1981-2010)">
             <p>
               {<T zh={<>「God's number」是魔方群在指定度量下的 Cayley graph 直径,也就是最坏情况下的最优解长度。<strong>1981 年 Thistlethwaite 给出第一个上界 52 HTM</strong>,29 年后 Rokicki / Kociemba / Davidson / Dethridge (2010) 用 ~35 CPU-年的 Google 算力把 HTM 上界证到 <strong>20</strong>,而且至少有一个状态 (superflip composite) 恰好需要 20。</>} en={<>God's number is the Cayley graph diameter of the cube group under the chosen metric. <strong>Thistlethwaite (1981) gave the first upper bound, 52 HTM</strong>. 29 years later Rokicki et al. (2010) used ~35 CPU-years of Google compute to push HTM to <strong>exactly 20</strong>, with at least one position (superflip composite) requiring exactly 20.</>} />}
             </p>
@@ -458,7 +458,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
                 })}</th><th>{tr({ zh: '方法', en: 'Method' })}</th></tr></thead>
                 <tbody>
                   {GODS_NUMBER_HISTORY.map((g) => (
-                    <tr key={g.year}><td>{g.year}</td><td className="pred-num"><strong>{g.bound_htm}</strong></td><td>{g.who}</td><td>{(isZh ? g.note_zh : g.note_en)}</td></tr>
+                    <tr key={g.year}><td>{g.year}</td><td className="pred-num"><strong>{g.bound_htm}</strong></td><td>{g.who}</td><td>{tr({ zh: g.note_zh, en: g.note_en })}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -479,7 +479,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             </p>
           </Section>
 
-          <Section id="optimal-dist" titleZh="随机打乱的最优 HTM 分布" titleEn="Random Scramble Optimal HTM Distribution" isZh={isZh}>
+          <Section id="optimal-dist" titleZh="随机打乱的最优 HTM 分布" titleEn="Random Scramble Optimal HTM Distribution">
             <p>
               {<T zh={<>cube20.org 全状态枚举给出的分布。<strong>67% 的随机打乱需要正好 18 HTM 最优解</strong>,平均 17.92 HTM,中位 18。只有 ~4.9 × 10⁸ 个状态需要 20 HTM (~10⁻¹¹)。</>} en={<>cube20.org full enumeration: <strong>67% need exactly 18 HTM</strong>; mean 17.92, median 18. Only ~4.9 × 10⁸ states need 20 HTM (~10⁻¹¹).</>} />}
             </p>
@@ -497,7 +497,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             {!isZh && <Longform chapter="solver_software" />}
           </Section>
 
-          <Section id="metrics" titleZh="度量学: HTM vs STM vs QTM vs ATM" titleEn="Metrics: HTM vs STM vs QTM vs ATM" isZh={isZh}>
+          <Section id="metrics" titleZh="度量学: HTM vs STM vs QTM vs ATM" titleEn="Metrics: HTM vs STM vs QTM vs ATM">
             <p>{tr({ zh: '不同度量学算不同的事:', en: 'Different metrics count different things:'
             })}</p>
             <div className="pred-method-table-wrap">
@@ -525,7 +525,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             {!isZh && <Longform chapter="math_detail" />}
           </Section>
 
-          <Section id="method-cfop" titleZh="CFOP 解剖学: Cross → F2L → OLL → PLL" titleEn="CFOP Anatomy: Cross → F2L → OLL → PLL" isZh={isZh}>
+          <Section id="method-cfop" titleZh="CFOP 解剖学: Cross → F2L → OLL → PLL" titleEn="CFOP Anatomy: Cross → F2L → OLL → PLL">
             <p>
               {<T zh={<>CFOP 由 Jessica Fridrich 1997 年公开,跟 Hans Dockhorn 和 Anneke Treep 等人 1980 年代的独立工作汇流,共 <strong>119 个核心算法</strong> (41 F2L + 57 OLL + 21 PLL),顶级实际跑 ~<strong>57.5 HTM</strong>。23 年 WR 历程里绝对的主流方法。</>} en={<>CFOP, published by Jessica Fridrich 1997 with 1980s independent work by Hans Dockhorn and Anneke Treep, <strong>119 core algorithms</strong> (41 F2L + 57 OLL + 21 PLL), <strong>~57.5 HTM</strong> at speed. Dominant method behind 23 years of WRs.</>} />}
             </p>
@@ -539,12 +539,12 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
                 <tbody>
                   {CFOP_BREAKDOWN.map((s) => (
                     <tr key={s.step}>
-                      <td><strong>{(isZh ? s.step_zh : s.step)}</strong></td>
+                      <td><strong>{tr({ zh: s.step_zh, en: s.step })}</strong></td>
                       <td className="pred-num">{s.alg_count}</td>
                       <td className="pred-num">{s.avg_stm}</td>
                       <td className="pred-num">{s.recognition_s.toFixed(2)}</td>
                       <td className="pred-num">{s.avg_time_s.toFixed(2)}</td>
-                      <td>{(isZh ? s.description_zh : s.description_en)}</td>
+                      <td>{tr({ zh: s.description_zh, en: s.description_en })}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -563,7 +563,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             {!isZh && <Longform chapter="cfop_detail" />}
           </Section>
 
-          <Section id="method-oll" titleZh="OLL 57 case 全表" titleEn="OLL: All 57 Cases" isZh={isZh}>
+          <Section id="method-oll" titleZh="OLL 57 case 全表" titleEn="OLL: All 57 Cases">
             <p>{<T zh={<><strong>57 种 case</strong>,算法长度 STM 7-14 不等:</>} en={<><strong>57 cases</strong>, alg lengths 7-14 STM:</>} />}</p>
             <LineChart
               series={[{ name: 'cases', color: '#0a8a6b', data: OLL_BY_STM.map((d) => ({ x: d.stm, y: d.case_count })) }]}
@@ -574,7 +574,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             <p>{<T zh={<><strong>双峰</strong>: 9 STM (14 个 case) 和 11 STM (10 个 case) 是高点;14 STM 只 1 个 (Dot OLL #57)。<strong>Sune / Anti-Sune (#26/27) 是经典的 7 步</strong>。</>} en={<><strong>Bimodal</strong>: 9 STM (14) and 11 STM (10) peak; only OLL #57 (Dot) at 14. <strong>Sune / Antisune (#26/27) classic 7-move</strong>.</>} />}</p>
           </Section>
 
-          <Section id="method-pll" titleZh="PLL 21 case 全表" titleEn="PLL: All 21 Cases" isZh={isZh}>
+          <Section id="method-pll" titleZh="PLL 21 case 全表" titleEn="PLL: All 21 Cases">
             <p>{<T zh={<><strong>21 种 case</strong> (4 对镜像 → 17 个独立算法)。均长 12.5 STM:</>} en={<><strong>21 cases</strong> (4 mirror pairs → 17 independent algs). Mean 12.5 STM:</>} />}</p>
             <div className="pred-method-table-wrap">
               <table className="pred-fit-table pred-method-table">
@@ -598,16 +598,16 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             </div>
             <p>{<T zh={<><strong>4 个 PLL 视觉样本</strong>:</>} en={<><strong>4 iconic PLL previews</strong>:</>} />}</p>
             <div className="pred-pll-gallery">
-              <PllPreview letter="T" alg="R U R' U' R' F R2 U' R' U' R U R' F'" isZh={isZh} note_en="Adjacent corner + adjacent edge swap" note_zh="角对角 + 棱相邻换" />
-              <PllPreview letter="Ja" alg="x R2 F R F' R U2 r' U r U2 x'" isZh={isZh} note_en="Adjacent corner swap, no edge cycle" note_zh="角相邻换,无棱循环" />
-              <PllPreview letter="H" alg="M2 U M2 U2 M2 U M2" isZh={isZh} note_en="4-fold symmetric edge swap; rarest PLL" note_zh="4 重对称棱换;最罕见 PLL" />
-              <PllPreview letter="Y" alg="F R U' R' U' R U R' F' R U R' U' R' F R F'" isZh={isZh} note_en="Corner diag + edge diag (Y on side)" note_zh="角斜 + 棱斜 (侧面 Y 形)" />
+              <PllPreview letter="T" alg="R U R' U' R' F R2 U' R' U' R U R' F'" note_en="Adjacent corner + adjacent edge swap" note_zh="角对角 + 棱相邻换" />
+              <PllPreview letter="Ja" alg="x R2 F R F' R U2 r' U r U2 x'" note_en="Adjacent corner swap, no edge cycle" note_zh="角相邻换,无棱循环" />
+              <PllPreview letter="H" alg="M2 U M2 U2 M2 U M2" note_en="4-fold symmetric edge swap; rarest PLL" note_zh="4 重对称棱换;最罕见 PLL" />
+              <PllPreview letter="Y" alg="F R U' R' U' R U R' F' R U R' U' R' F R F'" note_en="Corner diag + edge diag (Y on side)" note_zh="角斜 + 棱斜 (侧面 Y 形)" />
             </div>
 
             {!isZh && <Longform chapter="algorithms_catalog" />}
           </Section>
 
-          <Section id="method-zb" titleZh="ZB / ZBLS / ZBLL — 顶级方法栈" titleEn="ZB / ZBLS / ZBLL — The Elite Stack" isZh={isZh}>
+          <Section id="method-zb" titleZh="ZB / ZBLS / ZBLL — 顶级方法栈" titleEn="ZB / ZBLS / ZBLL — The Elite Stack">
             <p>
               {<T zh={<>ZB 方法把 CFOP 的 OLL + PLL 替换为 <strong>ZBLS (302-303 个 case)</strong> + <strong>ZBLL (493 个 case)</strong>。ZBLS 解最后一对 F2L 的同时把 LL 4 棱朝向也解掉;ZBLL 在 EO 已知的前提下 1 个算法解掉整个 LL。</>} en={<>ZB replaces CFOP's OLL + PLL with <strong>ZBLS (302-303 cases)</strong> + <strong>ZBLL (493 cases)</strong>. ZBLS solves last pair while orienting LL edges; ZBLL solves entire LL in one alg given EO.</>} />}
             </p>
@@ -619,7 +619,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
                 })}</th></tr></thead>
                 <tbody>
                   {ZBLL_GROUPS.map((g) => (
-                    <tr key={g.coll}><td><strong>{g.coll}</strong></td><td className="pred-num">{g.count}</td><td className="pred-num">{g.avg_stm.toFixed(1)}</td><td>{(isZh ? g.description_zh : g.description_en)}</td></tr>
+                    <tr key={g.coll}><td><strong>{g.coll}</strong></td><td className="pred-num">{g.count}</td><td className="pred-num">{g.avg_stm.toFixed(1)}</td><td>{tr({ zh: g.description_zh, en: g.description_en })}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -632,7 +632,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             </p>
           </Section>
 
-          <Section id="method-roux" titleZh="Roux / ZZ / Petrus / Mehta — 非 CFOP 派" titleEn="Roux / ZZ / Petrus / Mehta — Non-CFOP" isZh={isZh}>
+          <Section id="method-roux" titleZh="Roux / ZZ / Petrus / Mehta — 非 CFOP 派" titleEn="Roux / ZZ / Petrus / Mehta — Non-CFOP">
             <p>
               {<T zh={<><strong>Roux (Gilles Roux, 2003)。</strong> 4 步: 左 1×2×3 → 右 1×2×3 → CMLL (42 个算法) → LSE (用 M, U 解最后 6 棱)。平均 <strong>~48 STM</strong>。<strong>单次从未破过 4 秒</strong>;M-slice 持续 TPS &lt; 7。顶级 Roux 用户: Kian Mansour, Sean Patrick Villanueva, Alexey Tsvetkov (3.95 — 唯一一次 sub-4 Roux 单次)。</>} en={<><strong>Roux (Gilles Roux 2003).</strong> 4 steps: left 1x2x3 → right 1x2x3 → CMLL (42) → LSE (M, U for last 6 edges). <strong>~48 STM</strong>. <strong>Never broke sub-4 single</strong>; M-slice sustained TPS &lt; 7. Top Roux: Kian Mansour, Sean Patrick Villanueva, Alexey Tsvetkov (3.95 — only sub-4 Roux ever).</>} />}
             </p>
@@ -647,7 +647,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             </p>
           </Section>
 
-          <Section id="lookahead" titleZh="F2L lookahead — 顶级速度的真正瓶颈" titleEn="F2L Lookahead — The Real Bottleneck" isZh={isZh}>
+          <Section id="lookahead" titleZh="F2L lookahead — 顶级速度的真正瓶颈" titleEn="F2L Lookahead — The Real Bottleneck">
             <p>
               {<T zh={<><strong>Lookahead</strong> = 执行第 N 对的同时,眼睛已经在追第 N+1 对。<strong>故意把执行放慢,给眼睛留出反应时间,总时间反而更快</strong>。Zemdegs 的 CubeSkills 分三阶段:</>} en={<><strong>Lookahead</strong> = executing pair N while eyes track pair N+1. <strong>Deliberately slow execution; total time drops</strong>. Zemdegs CubeSkills splits into 3 stages:</>} />}
             </p>
@@ -659,7 +659,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             <p>{<T zh={<><strong>lookahead 失效的三种情形</strong>: 幸运打乱, multislotting, pseudoslotting。</>} en={<><strong>3 lookahead failure modes</strong>: lucky scrambles, multislotting, pseudoslotting.</>} />}</p>
           </Section>
 
-          <Section id="inspection" titleZh="Inspection 运筹 — 15 秒怎么用" titleEn="Inspection — How to Spend 15 Seconds" isZh={isZh}>
+          <Section id="inspection" titleZh="Inspection 运筹 — 15 秒怎么用" titleEn="Inspection — How to Spend 15 Seconds">
             <p>{<T zh={<><strong>WCA A4d1 和 A4d2</strong> 规定，起表时观察用时达到 15 秒但不足 17 秒加罚 2 秒，达到 17 秒记 DNF。以下是顶尖选手的观察流程。</>} en={<><strong>WCA A4d1 and A4d2</strong> give you less than 15 seconds to start. Starting at 15.00 seconds or later but before 17.00 seconds incurs a +2. At 17.00 seconds or later, the result is a DNF. Here’s how top cubers use inspection.</>} />}</p>
             <ol>
               <li>{<T zh={<><strong>0-5 秒</strong>: 扫色中性,锁定最优 cross 颜色。</>} en={<><strong>0-5 s</strong>: CN scan, lock best cross color.</>} />}</li>
@@ -670,7 +670,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             <p>{<T zh={<><strong>X-cross inspection</strong> 是难度最高也回报最大的。<strong>CN 选手比固定色看到 X-cross 的概率多 ~5 倍</strong>。</>} en={<><strong>X-cross inspection</strong> is the hardest, most rewarding skill. <strong>CN cubers see X-cross ~5× more often</strong>.</>} />}</p>
           </Section>
 
-          <Section id="skips" titleZh="幸运打乱 + skip 概率" titleEn="Lucky Scrambles + Skip Probability" isZh={isZh}>
+          <Section id="skips" titleZh="幸运打乱 + skip 概率" titleEn="Lucky Scrambles + Skip Probability">
             <div className="pred-method-table-wrap">
               <table className="pred-fit-table pred-method-table">
                 <thead><tr><th>{tr({ zh: '事件', en: 'Event' })}</th><th>P</th><th>%</th><th>{tr({ zh: '说明', en: 'Note'
@@ -678,10 +678,10 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
                 <tbody>
                   {SKIP_PROBABILITIES.map((s) => (
                     <tr key={s.event_en}>
-                      <td>{(isZh ? s.event_zh : s.event_en)}</td>
+                      <td>{tr({ zh: s.event_zh, en: s.event_en })}</td>
                       <td className="pred-num"><code>1/{Math.round(1 / s.p)}</code></td>
                       <td className="pred-num"><strong>{s.p_pct.toFixed(3)}%</strong></td>
-                      <td className="pred-num-small">{(isZh ? s.note_zh : s.note_en)}</td>
+                      <td className="pred-num-small">{tr({ zh: s.note_zh, en: s.note_en })}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -692,7 +692,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             </p>
           </Section>
 
-          <Section id="hardware" titleZh="硬件 1980-2026" titleEn="Hardware 1980-2026" isZh={isZh}>
+          <Section id="hardware" titleZh="硬件 1980-2026" titleEn="Hardware 1980-2026">
             <p>
               {<T zh={<>46 年硬件演化分四段: <strong>1980-2010 原始期</strong> (原版 Rubik / Type-A) → <strong>2010-2014 现代速拧诞生</strong> (DaYan GuHong / ZhanChi / MoYu AoLong) → <strong>2016-2020 磁铁革命</strong> (Cubicle Mod / GAN 356 Air UM / GAN 11 M Pro 核心磁) → <strong>2021-2026 磁场网络 + 智能化</strong> (GAN 12-16 MagLev / MoYu Super RS3M)。</>} en={<>46 years in 4 eras: <strong>1980-2010 primitive</strong> → <strong>2010-2014 modern speedcube birth</strong> → <strong>2016-2020 magnet revolution</strong> → <strong>2021-2026 magnetic networks + smart cubes</strong>.</>} />}
             </p>
@@ -740,7 +740,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             {!isZh && <Longform chapter="engineering" />}
           </Section>
 
-          <Section id="smart-cube" titleZh="智能魔方革命 (2019-2026)" titleEn="Smart Cube Revolution (2019-2026)" isZh={isZh}>
+          <Section id="smart-cube" titleZh="智能魔方革命 (2019-2026)" titleEn="Smart Cube Revolution (2019-2026)">
             <p>
               {<T zh={<>智能魔方 = BLE + 陀螺仪 + 电池 + 配套 App。<strong>GAN 356 i (2019)</strong> 是首款大规模商业化的 BLE 速拧魔方。之后有 i2 (2021), i3 (2022), i Carry 2 (2024 — 无底座,700 小时电池)。配套 App: GAN Cube Station, Cubeast (第三方专业级), csTimer (开源,2020+ 支持 BLE)。</>} en={<>Smart cube = BLE + gyro + battery + app. <strong>GAN 356 i (2019)</strong> the first mainstream BLE speedcube. Iterations i2 (2021), i3 (2022), i Carry 2 (2024 — dockless, 700h battery). Apps: GAN Cube Station, Cubeast (3rd-party speedcubing-grade), csTimer (open source, BLE since 2020).</>} />}
             </p>
@@ -754,7 +754,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             </p>
           </Section>
 
-          <Section id="biomech" titleZh="生物力学: TPS 的硬天花板" titleEn="Biomech: The TPS Ceiling" isZh={isZh}>
+          <Section id="biomech" titleZh="生物力学: TPS 的硬天花板" titleEn="Biomech: The TPS Ceiling">
             <p>{tr({ zh: '三个独立的生物力学来源:', en: 'Three independent biomech benchmarks:'
             })}</p>
             <ul>
@@ -787,7 +787,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             {!isZh && <Longform chapter="psychology" />}
           </Section>
 
-          <Section id="cubers" titleZh="顶级选手画像" titleEn="Top Cuber Profiles" isZh={isZh}>
+          <Section id="cubers" titleZh="顶级选手画像" titleEn="Top Cuber Profiles">
             <CuberCard isZh={isZh} name="Feliks Zemdegs" nation="AU" born="1995-12-20"
               accolades_en="121 all-time WRs, 228 continental records, WC2013 + WC2015 champion, longest Ao5 dominance (~9 years)"
               accolades_zh="121 项 WR,228 项洲纪录,2013/2015 双届世锦,Ao5 单人霸榜 ~9 年"
@@ -879,7 +879,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
 
           </Section>
 
-          <Section id="training" titleZh="训练学方法 — 量化的练习路径" titleEn="Training Methodology — Quantitative Practice" isZh={isZh}>
+          <Section id="training" titleZh="训练学方法 — 量化的练习路径" titleEn="Training Methodology — Quantitative Practice">
             <p>{<T zh={<><strong>累计 solves 与 PB 阈值关系</strong> (社区共识):</>} en={<><strong>Cumulative solves vs PB threshold</strong> (community consensus):</>} />}</p>
             <div className="pred-method-table-wrap">
               <table className="pred-fit-table pred-method-table">
@@ -914,7 +914,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             <p>{<T zh={<><strong>训练 PB 与正式比赛 PR 的差距</strong>: 5-10%。原因: 魔方冷启动, 打乱验证延迟, 紧张, 没热身。</>} en={<><strong>Gap between practice PBs and official PRs</strong>: 5-10%. Causes: cube cooldown, scramble verification delay, anxiety, no warmup.</>} />}</p>
           </Section>
 
-          <Section id="stats" titleZh="统计建模: 4 个独立模型" titleEn="Statistical Modeling: 4 Independent Models" isZh={isZh}>
+          <Section id="stats" titleZh="统计建模: 4 个独立模型" titleEn="Statistical Modeling: 4 Independent Models">
             <p>{tr({ zh: '4 个候选模型:', en: 'Four candidate models:'
             })}</p>
             <ol>
@@ -941,7 +941,7 @@ ${tr({ zh: '素因子分解', en: 'Prime factorization' })}: |G| = 2^27 · 3^14 
             <p>{<T zh={<><strong>BMA 结果:</strong> 磁铁时代加速 (post-2017) 让 GEV (重尾) 最准。权重: GEV 0.55, Exp-floor 0.30, Gompertz 0.15。</>} en={<><strong>Key finding.</strong> Magnet-era acceleration (post-2017) makes GEV most accurate. BMA: GEV 0.55, Exp-floor 0.30, Gompertz 0.15.</>} />}</p>
           </Section>
 
-          <Section id="gev" titleZh="GEV 极值理论" titleEn="GEV Extreme Value Theory" isZh={isZh}>
+          <Section id="gev" titleZh="GEV 极值理论" titleEn="GEV Extreme Value Theory">
             <p>{<T zh={<>WR 单次本质上是 <strong>N 次独立尝试的样本最小值</strong>。Gumbel 渐近:</>} en={<>WR single = <strong>sample minimum of N attempts</strong>. Gumbel asymptotic:</>} />}</p>
             <pre className="pred-formula">{`log T_min ≈ μ − σ · √(2 ln N) + σ · (ln ln N + ln 4π) / (2√(2 ln N))
 
@@ -954,7 +954,7 @@ T_min ≈ 4.5 × exp(−0.12 × √(2 × 16.12))
             <p>{<T zh={<><strong>3 个失效模式</strong>: (1) log-normal 下尾被物理 floor 截断,公式没这约束;(2) 各次解不独立 (硬件代际 / 同期组非平稳);(3) N → ∞ 时 Gumbel 不停外推,真实极值受 16-STM 下界硬截。严格建模用 <strong>reverse-Weibull (ξ &lt; 0)</strong>,给出有限端点 τ ≈ 2.0 秒,跟物理 floor 一致。</>} en={<><strong>Three failure modes</strong>: (1) lower tail truncated by physical floor; (2) non-iid (hardware era / cohort non-stationary); (3) Gumbel extrapolates to 0 as N→∞ vs cube20.org 16-STM floor. Rigorous modeling uses <strong>reverse-Weibull (ξ &lt; 0)</strong> giving finite endpoint τ ≈ 2.0 s, matching physical floor.</>} />}</p>
           </Section>
 
-          <Section id="forecast" titleZh="综合预测 — Single + Ao5 (BMA Ensemble)" titleEn="Final Forecast — Single + Ao5 (BMA Ensemble)" isZh={isZh}>
+          <Section id="forecast" titleZh="综合预测 — Single + Ao5 (BMA Ensemble)" titleEn="Final Forecast — Single + Ao5 (BMA Ensemble)">
             <div className="pred-forecast-dash">
               <div className="pred-forecast-col">
                 <h3>{tr({ zh: '单次 WR 预测', en: 'Single WR Forecast'
@@ -1010,7 +1010,7 @@ T_min ≈ 4.5 × exp(−0.12 × √(2 × 16.12))
             {!isZh && <Longform chapter="ai_ml" />}
           </Section>
 
-          <Section id="scenarios" titleZh="情景分析" titleEn="Scenarios" isZh={isZh}>
+          <Section id="scenarios" titleZh="情景分析" titleEn="Scenarios">
             <p>{tr({ zh: '「基线」假设方法 + 硬件按现有趋势演化:', en: '"Baseline" assumes methods + hardware continue current trends:'
             })}</p>
             <div className="pred-method-table-wrap">
@@ -1039,7 +1039,7 @@ T_min ≈ 4.5 × exp(−0.12 × √(2 × 16.12))
             </div>
           </Section>
 
-          <Section id="caveats" titleZh="局限与陷阱" titleEn="Caveats & Pitfalls" isZh={isZh}>
+          <Section id="caveats" titleZh="局限与陷阱" titleEn="Caveats & Pitfalls">
             <ol>
               <li>{<T zh={<><strong>未来的「方法革命」是离散事件。</strong> ZB → 1LLL 或者全新方法不会出现在已有的曲线趋势里。历史上每 8-10 年一次方法革命。</>} en={<><strong>Future "method revolutions" are discrete.</strong> ZB→1LLL or new methods aren't in the trend. Cadence ~8-10 years.</>} />}</li>
               <li>{<T zh={<><strong>极值统计的样本依赖。</strong> N 增长 → 期望最小值下移 1-2% (N = 10⁷)。</>} en={<><strong>Extreme-value sample dependence.</strong> More attempts → expected min drops 1-2% (N = 10⁷).</>} />}</li>
@@ -1060,7 +1060,7 @@ T_min ≈ 4.5 × exp(−0.12 × √(2 × 16.12))
                 <ArrowLeft size={16} />
                 <span>
                   <span className="pred-333-pager-label">{tr({ zh: '上一章', en: 'Previous' })}</span>
-                  <span className="pred-333-pager-title">{(isZh ? prevSection.labelZh : prevSection.labelEn)}</span>
+                  <span className="pred-333-pager-title">{tr({ zh: prevSection.labelZh, en: prevSection.labelEn })}</span>
                 </span>
               </Link>
             ) : <span />}
@@ -1068,7 +1068,7 @@ T_min ≈ 4.5 × exp(−0.12 × √(2 × 16.12))
               <Link href={sectionHref(nextSection.id)} className="pred-333-pager-link pred-333-pager-next">
                 <span>
                   <span className="pred-333-pager-label">{tr({ zh: '下一章', en: 'Next' })}</span>
-                  <span className="pred-333-pager-title">{(isZh ? nextSection.labelZh : nextSection.labelEn)}</span>
+                  <span className="pred-333-pager-title">{tr({ zh: nextSection.labelZh, en: nextSection.labelEn })}</span>
                 </span>
                 <ArrowRightIcon size={16} />
               </Link>
@@ -1085,24 +1085,23 @@ T_min ≈ 4.5 × exp(−0.12 × √(2 × 16.12))
   );
 }
 
-function Section({ id, titleZh, titleEn, isZh, children }: { id: string; titleZh: string; titleEn: string;
- isZh: boolean; children: React.ReactNode }) {
+function Section({ id, titleZh, titleEn, children }: { id: string; titleZh: string; titleEn: string; children: React.ReactNode }) {
   const activeId = useContext(ActiveSectionContext);
   if (id !== activeId) return null;
   return (
     <section className="pred-section" id={id}>
-      <h2>{(isZh ? titleZh : titleEn)}</h2>
+      <h2>{tr({ zh: titleZh, en: titleEn })}</h2>
       {children}
     </section>
   );
 }
 
-function PllPreview({ letter, alg, isZh, note_en, note_zh }: { letter: string; alg: string; isZh: boolean; note_en: string; note_zh: string; }) {
+function PllPreview({ letter, alg, note_en, note_zh }: { letter: string; alg: string; note_en: string; note_zh: string; }) {
   return (
     <div className="pred-pll-card">
       <div className="pred-pll-letter">{letter}-perm</div>
       <VisualCube algorithm={alg} view="pll" size={120} />
-      <p className="pred-pll-note">{(isZh ? note_zh : note_en)}</p>
+      <p className="pred-pll-note">{tr({ zh: note_zh, en: note_en })}</p>
       <code className="pred-pll-alg">{alg}</code>
     </div>
   );
@@ -1132,14 +1131,14 @@ function CuberCard({
         </span>
         <span className="pred-cuber-meta">{countryName(nation, isZh)}&ensp;{tr({ zh: '生', en: 'b.' })} {born}</span>
       </div>
-      <div className="pred-cuber-row"><strong>{tr({ zh: '成就', en: 'Accolades' })}:</strong> {(isZh ? accolades_zh : accolades_en)}</div>
-      <div className="pred-cuber-row"><strong>{tr({ zh: '方法', en: 'Method' })}:</strong> {(isZh ? method_zh : method_en)}</div>
+      <div className="pred-cuber-row"><strong>{tr({ zh: '成就', en: 'Accolades' })}:</strong> {tr({ zh: accolades_zh, en: accolades_en })}</div>
+      <div className="pred-cuber-row"><strong>{tr({ zh: '方法', en: 'Method' })}:</strong> {tr({ zh: method_zh, en: method_en })}</div>
       <div className="pred-cuber-row"><strong>{tr({ zh: '训练', en: 'Training'
-    })}:</strong> {(isZh ? training_zh : training_en)}</div>
+    })}:</strong> {tr({ zh: training_zh, en: training_en })}</div>
       <div className="pred-cuber-row"><strong>{tr({ zh: '硬件', en: 'Hardware'
-    })}:</strong> {(isZh ? hardware_zh : hardware_en)}</div>
+    })}:</strong> {tr({ zh: hardware_zh, en: hardware_en })}</div>
       <div className="pred-cuber-row pred-cuber-current"><strong>{tr({ zh: '现状', en: 'Current'
-    })}:</strong> {(isZh ? current_zh : current_en)}</div>
+    })}:</strong> {tr({ zh: current_zh, en: current_en })}</div>
     </div>
   );
 }
