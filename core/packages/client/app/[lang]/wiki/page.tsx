@@ -17,6 +17,7 @@ import PageBackLink from '@/components/PageBackLink';
 import { memo, startTransition, useMemo, useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pencil, MessageSquarePlus, Plus, Trash2, Link2 } from '@app-foundation/icons/lucide';
+import { userErrorMessage } from '@/lib/user-error';
 import { useDialogMotion, useModalDismiss } from '@/hooks/useModalDismiss';
 import { SearchInput } from '@/components/SearchInput';
 import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
@@ -199,7 +200,7 @@ export default function WikiPage() {
       setData(d);
       setLoadErr(null);
     } catch (e) {
-      setLoadErr(e instanceof Error ? e.message : String(e));
+      setLoadErr(userErrorMessage(e, { zh: '术语加载失败，请重试。', en: 'Could not load the terms. Please try again.' }));
     }
   }, []);
 
@@ -305,9 +306,8 @@ export default function WikiPage() {
         {!q && indexGroups.length > 0 && <WikiAlphabet groups={indexGroups} />}
 
         {loadErr && (
-          <div className="wiki-empty wiki-empty-error">
-            {tr({ zh: '加载失败: ', en: 'Failed to load: '
-            })}{loadErr}
+          <div role="alert" className="wiki-empty wiki-empty-error">
+            {loadErr}
             <button type="button" className="wiki-btn wiki-btn-mini" onClick={() => void reload()}>
               {tr({ zh: '重试', en: 'Retry'
             })}
@@ -490,6 +490,7 @@ export default function WikiPage() {
   );
 }
 
+const saveFailed = { zh: '保存失败，请重试。', en: 'Could not save changes. Please try again.' };
 const termRequired = { zh: '请填写英文术语或中文术语', en: 'Enter a term in English or Chinese.' };
 
 /** 新建与编辑共用的双语术语和释义。 */
@@ -561,7 +562,7 @@ function TermForm(props: {
     setSaving(true);
     setErr(null);
     try { await props.onSave(t); }
-    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    catch (e) { setErr(userErrorMessage(e, saveFailed)); }
     finally { setSaving(false); }
   };
 
@@ -596,7 +597,7 @@ function AdditionForm(props: {
     setSaving(true);
     setErr(null);
     try { await props.onSave(body.trim()); }
-    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    catch (e) { setErr(userErrorMessage(e, saveFailed)); }
     finally { setSaving(false); }
   };
 
@@ -657,7 +658,7 @@ function NewTermModal(props: {
     setSaving(true);
     setErr(null);
     try { await props.onSave(letter, t); }
-    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    catch (e) { setErr(userErrorMessage(e, saveFailed)); }
     finally { setSaving(false); }
   };
 
