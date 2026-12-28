@@ -11,7 +11,7 @@ import { useCalcStore, isMbfForEvent } from '../stores/calc_store';
 import {
   DNF_VALUE,
   formatTime, textToTime, textToMbfScore,
-  CalcEngine,
+  CalcEngine, compareResults,
 } from '../engine/calc_engine';
 import { isWR } from '../engine/wr_data';
 import { recordAndUpdate, nextCell, prevCell, navigateToCell, tryAutoAdvance, shouldAutoAdvance } from './Numpad';
@@ -426,7 +426,7 @@ export function InputGrid({
             if (v > 0) ranked.push({ idx: t, val: v });
           }
           // NOTE: DNF 值排最后
-          ranked.sort((a, b) => a.val - b.val);
+          ranked.sort((a, b) => compareResults(a.val, b.val, isMbf));
         }
 
         return (

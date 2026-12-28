@@ -232,14 +232,12 @@ function calcViewBox(): void {
         hasData = true;
       }
     }
-  }
-
-  // NOTE: 包含 Target Avg 虚线在可见范围内
-  const tavg = state.getTargetAvg(state.seedOn);
-  if (tavg > 0 && tavg < DNF_VALUE) {
-    minVal = Math.min(minVal, tavg);
-    maxVal = Math.max(maxVal, tavg);
-    hasData = true;
+    const target = state.getTargetAvg(state.seedOn + p);
+    if (target > 0 && target < DNF_VALUE) {
+      minVal = Math.min(minVal, target);
+      maxVal = Math.max(maxVal, target);
+      hasData = true;
+    }
   }
 
   // NOTE: 如果没数据，使用默认范围
@@ -324,8 +322,9 @@ function drawGrid(): void {
   }
 
   // NOTE: Target Avg 虚线
-  const tavg = state.getTargetAvg(state.seedOn);
-  if (tavg > 0 && tavg < DNF_VALUE) {
+  const targets = new Set(state.playerEnabled.map((enabled, p) => enabled ? state.getTargetAvg(state.seedOn + p) : 0));
+  for (const tavg of targets) {
+    if (tavg <= 0 || tavg >= DNF_VALUE) continue;
     const ty = valToYCap(tavg);
     const dash = createSvgElement('line', {
       x1: BAR_START, y1: ty, x2: gp.vbW, y2: ty,
@@ -492,12 +491,12 @@ function drawBars(): void {
 function drawGhostBars(): void {
   if (!gBars) return;
   const state = useCalcStore.getState();
-  const tavg = state.getTargetAvg(state.seedOn);
 
   let pSlot = 0;
   for (let p = 0; p < 2; p++) {
     if (!state.playerEnabled[p]) continue;
     const row = state.times[state.seedOn + p];
+    const tavg = state.getTargetAvg(state.seedOn + p);
     const ghost = CalcEngine.getGhostBar(row, tavg);
     if (ghost && ghost.value > 0 && ghost.value < DNF_VALUE) {
       const x = getBarX(ghost.slotIndex, pSlot);
@@ -606,12 +605,12 @@ function drawBarLabels(): void {
 function drawGhostLabels(): void {
   if (!gLabels) return;
   const state = useCalcStore.getState();
-  const tavg = state.getTargetAvg(state.seedOn);
 
   let pSlot = 0;
   for (let p = 0; p < 2; p++) {
     if (!state.playerEnabled[p]) continue;
     const row = state.times[state.seedOn + p];
+    const tavg = state.getTargetAvg(state.seedOn + p);
     const ghost = CalcEngine.getGhostBar(row, tavg);
     if (ghost && ghost.value > 0 && ghost.value < DNF_VALUE) {
       const x = getBarX(ghost.slotIndex, pSlot) + gp.barW / 2;
@@ -665,7 +664,7 @@ function drawStats(): void {
     // NOTE: PA 竖柱 — 填了 4+ 把时内联计算 BPA/WPA（原版 chart.js#936-957）
     // 不依赖 result.complete，4 把时就显示
     if (!mo3) {
-      const filled = row.filter((t: number) => t > 0 && t < DNF_VALUE);
+      const filled = row.filter(t => t > 0);
       const filledCount = filled.length;
       if (filledCount >= 4) {
         // NOTE: 内联计算 BPA/WPA — 假设第 5 把 = 0（最好）和 = DNF（最差）
@@ -760,11 +759,11 @@ function drawNeedBadges(): void {
 
   for (let p = 0; p < 2; p++) {
     if (!state.playerEnabled[p]) continue;
-    const tavg = state.getTargetAvg(state.seedOn);
+    const tavg = state.getTargetAvg(state.seedOn + p);
     if (!tavg || tavg <= 0 || tavg >= DNF_VALUE) continue;
 
     const times = state.times[state.seedOn + p];
-    const filled = times.filter((t: number) => t > 0 && t < DNF_VALUE);
+    const filled = times.filter(t => t > 0);
     if (filled.length < 4) continue;
 
     const th = CalcEngine.computeThresholds(times, tavg);
@@ -899,7 +898,7 @@ function drawAverages(): void {
   for (let p = 0; p < 2; p++) {
     if (!state.playerEnabled[p]) continue;
     const row = state.times[state.seedOn + p];
-    const result = CalcEngine.compute(row, mo3);
+    const result = CalcEngine.compute(row, mo3, isMbfForEvent(state.event));
 
     if (result && result.complete && result.avg !== undefined && result.avg < DNF_VALUE) {
       const avgY = valToYCap(result.avg);
