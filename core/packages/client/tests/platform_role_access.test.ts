@@ -1009,6 +1009,7 @@ it('renders the managed course as a standalone editor without a redundant entity
   expect(reviewButtons()).toHaveLength(0);
   const newQuiz = [...panel.querySelectorAll('button')].find(button => button.textContent === '新建测验')!;
   await act(async () => newQuiz.click());
+  expect(panel.querySelector('dialog[open] form')).not.toBeNull();
   expect(reviewButtons()).toHaveLength(0);
   await fillCourseField('标题', '课后练习', 1);
   expect(reviewButtons()).toHaveLength(0);
@@ -1291,7 +1292,9 @@ it('manages course listing and learner reviews without approval actions', async 
     await renderCourse(false);
     await click('重新上架');
     expect(runAction).toHaveBeenLastCalledWith('admin-save', 'course', { isPublic: true });
-    const note = host.querySelector('textarea')!;
+    expect(host.querySelector('textarea')).toBeNull();
+    await click('隐藏评价');
+    const note = host.querySelector<HTMLTextAreaElement>('dialog[open] textarea')!;
     expect(host.querySelector<HTMLButtonElement>('button[type=submit]')?.disabled).toBe(true);
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note, '  垃圾广告  ');

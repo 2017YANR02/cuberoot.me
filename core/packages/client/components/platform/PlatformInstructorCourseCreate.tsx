@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ClearButton } from '@/components/ClearButton';
-import { useDialogMotion, useModalBackdrop } from '@/hooks/useModalDismiss';
+import { useDialogMotion, useNativeDialogBackdrop } from '@/hooks/useModalDismiss';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import type { PlatformEntity } from '@/lib/platform-types';
@@ -43,15 +43,35 @@ export function InstructorCourseCreateDialog({ onClose, error, ...props }: Cours
   error?: string | null;
 }) {
   const t = useT();
+  const [submissionFailed, setSubmissionFailed] = useState(false);
+  return <CourseManagementDialog title={t('创建课程', 'Create course')} busy={props.busy === 'save-instructor-course'}
+    onClose={onClose} description={
+      <p className="platform-form-action-note">{props.selectAfterCreate
+        ? t('创建草稿后自动上传已选视频，发布课时将同时发布课程。', 'Your video uploads after the draft is created. Publishing the lesson also publishes the course.')
+        : t('可直接发布，也可保存草稿后添加课时。付费课程需先发布一节课时。', 'Publish now or save a draft to add lessons. Paid courses need a published lesson first.')}</p>
+    }>
+    <InstructorCourseCreateForm {...props}
+      submissionError={submissionFailed ? error || t('课程创建未完成，请重试。已填写的资料仍在。', 'Course creation was interrupted. Try again. Your entries are still here.') : null}
+      runAction={async (action, id, payload) => {
+        setSubmissionFailed(false);
+        const result = await props.runAction(action, id, payload);
+        if (!result) setSubmissionFailed(true);
+        return result;
+      }} />
+  </CourseManagementDialog>;
+}
+
+export function CourseManagementDialog({ title, busy, onClose, description, children }: {
+  title: string; busy?: boolean; onClose: () => void; description?: ReactNode; children: ReactNode;
+}) {
+  const t = useT();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const { editor, prompt } = useEditorGuard(dialog);
-  const [submissionFailed, setSubmissionFailed] = useState(false);
-  const saving = props.busy === 'save-instructor-course';
   const { motionRef, close, isClosing } = useDialogMotion(onClose, { surface: true });
-  const disabled = saving || isClosing;
+  const disabled = busy || isClosing;
   const dismiss = () => { if (!disabled && !prompt && !editor.intercept(close)) close(); };
-  const backdrop = useModalBackdrop(dismiss, disabled);
+  const backdrop = useNativeDialogBackdrop(dismiss, disabled);
 
   useEffect(() => {
     const element = dialog.current;
@@ -65,21 +85,12 @@ export function InstructorCourseCreateDialog({ onClose, error, ...props }: Cours
     <div className="platform-course-create-dialog-panel" ref={motionRef}>
       <header>
         <div>
-          <h2 id={titleId}>{t('创建课程', 'Create course')}</h2>
-          <p className="platform-form-action-note">{props.selectAfterCreate
-            ? t('创建草稿后自动上传已选视频，发布课时将同时发布课程。', 'Your video uploads after the draft is created. Publishing the lesson also publishes the course.')
-            : t('可直接发布，也可保存草稿后添加课时。付费课程需先发布一节课时。', 'Publish now or save a draft to add lessons. Paid courses need a published lesson first.')}</p>
+          <h2 id={titleId}>{title}</h2>
+          {description}
         </div>
         <ClearButton variant="standalone" onClick={dismiss} disabled={disabled} ariaLabel={t('关闭', 'Close')} />
       </header>
-      <PlatformEditorContext value={editor}><InstructorCourseCreateForm {...props}
-        submissionError={submissionFailed ? error || t('课程创建未完成，请重试。已填写的资料仍在。', 'Course creation was interrupted. Try again. Your entries are still here.') : null}
-        runAction={async (action, id, payload) => {
-          setSubmissionFailed(false);
-          const result = await props.runAction(action, id, payload);
-          if (!result) setSubmissionFailed(true);
-          return result;
-        }} /></PlatformEditorContext>
+      <PlatformEditorContext value={editor}>{children}</PlatformEditorContext>
     </div>
     {prompt}
   </dialog>;
