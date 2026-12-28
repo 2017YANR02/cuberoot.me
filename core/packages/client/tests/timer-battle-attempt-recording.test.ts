@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
+import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
+import { createSmartCubeGuidanceController } from '@cuberoot/shared/smart-cube/scramble-guidance';
 import { SmartCubeAttemptProducer } from '@cuberoot/shared/timer/smart-cube-attempt';
 import { decodeGyroTrack } from '@cuberoot/shared/smart-cube/gyro-track';
 
@@ -108,6 +110,68 @@ describe('local battle shared attempt', () => {
     h.move(0, "R'", 2_500);
     h.solved(0, 2_500);
     expect(h.appendSolves.mock.calls[0]![1][0].moves).toEqual([{ m: "U'", ts: 0 }, { m: "R'", ts: 500 }]);
+  });
+});
+
+describe('online battle smart cube inputs', () => {
+  function harness(settled = false) {
+    const solve = vi.fn(async () => "L' F' U");
+    const controller = createSmartCubeGuidanceController({ solve, correctionLimit: () => 1 });
+    controller.setConnected(true);
+    controller.setContext({ id: 1, scramble: 'R U', targetFacelets: smartCubeTargetFacelets('R U')! });
+    const record = vi.fn();
+    const context = {
+      phaseRef: ref('idle'), timer: { armFromCube: vi.fn() },
+      overlayOpenRef: ref(false), gateRef: ref(false), startAtRef: ref(null), canSolveRef: ref(true),
+      myResult: settled, roundSettled: settled, roomController: { isAdvancing: false }, advance: vi.fn(),
+      settings: { bluetoothAutoReady: 'scrambled' }, startFromCubeRef: ref(vi.fn()),
+      timerSupportsNetBattleSmartCube: () => true, myEvent: '333',
+      guidanceRef: ref(controller), btSubscribersRef: ref(new Set([record])),
+    };
+    const armFromCube = callback(net, node => ts.isVariableDeclaration(node)
+      && node.name.getText() === 'armFromCube' ? node.initializer : undefined, context);
+    const move = callback(net, node => ts.isPropertyAssignment(node)
+      && node.name.getText() === 'onMove' ? node.initializer : undefined, { ...context, armFromCube });
+    return { ...context, controller, solve, armFromCube, move, record };
+  }
+
+  it('arms only through the cube action, never over inspection or synchronized start', () => {
+    const h = harness();
+    h.move('U', 10, smartCubeTargetFacelets('R U'));
+    expect(h.timer.armFromCube).toHaveBeenCalledOnce();
+    h.phaseRef.current = 'inspecting';
+    h.armFromCube();
+    h.phaseRef.current = 'idle';
+    h.gateRef.current = true;
+    h.armFromCube();
+    expect(h.timer.armFromCube).toHaveBeenCalledOnce();
+  });
+
+  it('guides short deviations first and requests a new route after the limit', () => {
+    const h = harness();
+    h.move('R', 10, smartCubeTargetFacelets('R'));
+    h.move('F', 20, smartCubeTargetFacelets('R F'));
+    expect(h.controller.snapshot().hint?.corrections).toEqual(["F'"]);
+    expect(h.solve).not.toHaveBeenCalled();
+    h.move('L', 30, smartCubeTargetFacelets('R F L'));
+    expect(h.solve).toHaveBeenCalledWith(smartCubeTargetFacelets('R F L'), smartCubeTargetFacelets('R U'));
+  });
+
+  it.each([{ futureHistory: true }, { estimatedTime: true }])('only records recovered turns while running %o', metadata => {
+    const h = harness();
+    h.phaseRef.current = 'running';
+    h.move('U', 10, null, metadata);
+    expect(h.record).toHaveBeenCalledOnce();
+    h.phaseRef.current = 'stopped';
+    h.move('U', 20, smartCubeTargetFacelets('R U'), metadata);
+    expect(h.timer.armFromCube).not.toHaveBeenCalled();
+    expect(h.record).toHaveBeenCalledOnce();
+    expect(h.startFromCubeRef.current).not.toHaveBeenCalled();
+    const settled = harness(true);
+    settled.move('R', 30, null, metadata);
+    expect(settled.advance).not.toHaveBeenCalled();
+    settled.move('R', 40, null);
+    expect(settled.advance).toHaveBeenCalledOnce();
   });
 });
 

@@ -50,7 +50,7 @@ import type { CubeMoveMetadata } from '../_lib/bluetooth';
 
 import { useQueryState } from 'nuqs';
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 
 
@@ -87,9 +87,11 @@ import { useBluetoothCube } from '../_lib/bluetooth';
 import { useAutoReady } from '../_lib/bluetooth/auto_ready';
 import { installFakeCube } from '../_lib/bluetooth/fake_cube';
 import { mirrorForBrand, sensorBasisForBrand, type Quat } from '../_lib/bluetooth/orientation';
-import { hintScramble, type ScrambleHint } from '../_lib/bluetooth/scramble_hint';
+import { createSmartCubeGuidanceController, type SmartCubeGuidanceState } from '@cuberoot/shared/smart-cube/scramble-guidance';
+import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
+import { fixupScramble } from '../_lib/bluetooth/scramble_fixup';
 import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
-import { applyScramble, facesEqual, type CubeFaces } from '../_lib/cube/state';
+import { fromFaceletString } from '../_lib/cube/state';
 import { useNetBattleLiveCube, type NetBattleLiveCubePlayer } from '../_lib/net-battle-live';
 import type { TimerPresenceReport } from '../_lib/presence';
 import { getSettings, updateSettings, useSettings } from '../_lib/settings';
@@ -717,6 +719,13 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     phaseRef.current = 'running';
   };
 
+  const overlayOpen = showStats || showAdmin || bluetoothOpen || renameOpen || qrOpen || settingsOpen;
+  overlayOpenRef.current = overlayOpen;
+  const guidanceRef = useRef<ReturnType<typeof createSmartCubeGuidanceController> | null>(null);
+  const armFromCube = () => {
+    if (overlayOpenRef.current || gateRef.current || startAtRef.current !== null || !canSolveRef.current) return;
+    if (phaseRef.current === 'idle' || phaseRef.current === 'stopped') timer.armFromCube();
+  };
   const bluetoothCube = useBluetoothCube({
     shareConnection: true,
     onGyro: settings.gyroEnabled ? (q) => {
@@ -733,14 +742,20 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
       });
       if (settings.recordGyro && phaseRef.current === 'running') netAttemptRef.current.recordGyro(q, performance.now());
     } : undefined,
-    onMove: (move, ts, _facelets, metadata, clock) => {
+    onMove: (move, ts, facelets, metadata, clock) => {
       if (!timerSupportsNetBattleSmartCube(myEvent)) return;
-      // 双方都交卷后，自己的下一次转动才切到下一轮；另一台设备继续保留结算画面。
-      if (myResult && roundSettled && !roomController.isAdvancing) advance(false);
-      // 先起表,后广播:如果这一手就是起表那一手,下面的录制订阅必须已经看到
-      // 「在计时」。它读的是 `phaseRef`,而上面那行是同步写的 —— 等 React 重渲染
-      // 就会丢掉这一步,而 BLE 可能在同一个调用栈里连给两手。
-      startFromCubeRef.current(ts, clock);
+      // Recovered turns only fill gaps in an active recording and live feed.
+      const recovered = metadata?.futureHistory || metadata?.estimatedTime;
+      if ((recovered || overlayOpenRef.current) && phaseRef.current !== 'running') return;
+      if (!recovered) {
+        if (myResult && roundSettled && !roomController.isAdvancing) advance(false);
+        // Start before broadcasting the first move, even for a synchronous BLE batch.
+        startFromCubeRef.current(ts, clock);
+        const running = phaseRef.current === 'running';
+        guidanceRef.current?.setRunning(running);
+        if (!running && facelets && guidanceRef.current?.observe(facelets, move).completedNow
+          && settings.bluetoothAutoReady === 'scrambled') armFromCube();
+      }
       for (const sub of btSubscribersRef.current) {
         try { sub(move, ts, metadata, clock); } catch (e) { console.error('[bt-broadcast]', e); }
       }
@@ -809,9 +824,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
   ]);
 
   /**
-   * 自动预备:拧完打乱把魔方放稳 2 秒(或 U U' U U')= 替你按一下「预备」。
-   * 注意它并不起表 —— useTimer 收到的是 onPressDown,进的是观察 / hold,真正起表仍
-   * 要松手,与 Solo 同义。
+   * 智能魔方预备只在空闲或停表时进入观察或直接就绪，不打断已有的观察倒计时。
    *
    * 「同时起表」房里必须整段关掉,不是保守,是那个房设下按下的语义变了:
    *   1) 门控期(gate.gated)按下 = toggleReady,向服务端上报「我准备好了」。全员准备
@@ -832,7 +845,8 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
   // 由下面的打乱校验那段直接触发预备。两条路的房间态门控是同一套。
   const autoReadyEnabled =
     (settings.bluetoothAutoReady === 'still' || settings.bluetoothAutoReady === 'double-flick')
-    && !settingsOpen
+    && !overlayOpen
+    && (timer.phase === 'idle' || timer.phase === 'stopped')
     && cubeConnected
     && canSolve
     && !gate.gated
@@ -840,13 +854,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
   useAutoReady({
     enabled: autoReadyEnabled,
     mode: settings.bluetoothAutoReady === 'double-flick' ? 'double-flick' : 'still',
-    onReady: () => {
-      // fire 与判定之间隔着 2 秒静置,期间房间状态可能已经变(别人开了同时起表 /
-      // 倒计时落下来了),这里按 ref 复查一遍,门一合上就作废。
-      if (overlayOpenRef.current || gateRef.current || startAtRef.current !== null || !canSolveRef.current) return;
-      const ph = phaseRef.current;
-      if (ph === 'idle' || ph === 'inspecting' || ph === 'stopped') timer.onPressDown();
-    },
+    onReady: armFromCube,
     onMoveSubscriber: (cb) => {
       const subs = btSubscribersRef.current;
       subs.add(cb);
@@ -856,8 +864,6 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
 
   const btStatusRef = useRef(bluetoothCube.status);
   btStatusRef.current = bluetoothCube.status;
-  const btCubeRef = useRef(bluetoothCube);
-  useEffect(() => { btCubeRef.current = bluetoothCube; }, [bluetoothCube]);
 
   // The 3D live view is driven by a move log, while the flat views use the
   // cube''s authoritative facelets. Anchor the log from that state exactly as
@@ -943,64 +949,29 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
   scrambleForFakeRef.current = myScr ?? '';
 
   // ── 打乱校验 + 逐步提示 ─────────────────────────────────────
-  // 联机房原来没有这个信号,于是全站默认的「打乱正确即预备」在房里等于关着。
-  // 魔方本来就知道自己是什么状态,这是它比按键强的地方,没有理由只在 Solo 用。
-  // 只比三阶:追踪器建模的就是三阶,而 FMC / 多盲的打乱串根本没有可比对象。
-  const scrambleTarget = useMemo<CubeFaces | null>(() => {
-    if (!timerSupportsNetBattleSmartCube(myEvent)) return null;
-    const s = myScr ?? '';
-    if (!s.trim()) return null;
-    const normalized = normalizeWcaScramble(s);
-    if (normalized === null) return null;
-    try { return applyScramble(3, normalized); } catch { return null; }
-  }, [myEvent, myScr]);
-  const [scrambleMatch, setScrambleMatch] = useState<boolean | null>(null);
-  const [scrambleHint, setScrambleHint] = useState<ScrambleHint | null>(null);
-  const scrambleTargetRef = useRef<CubeFaces | null>(null);
-  const scrambleTextRef = useRef('');
-  useEffect(() => {
-    scrambleTargetRef.current = scrambleTarget;
-    scrambleTextRef.current = scrambleTarget ? (myScr ?? '') : '';
-    setScrambleMatch(null);
-    setScrambleHint(null);
-  }, [scrambleTarget, myScr]);
-  useEffect(() => {
-    const subs = btSubscribersRef.current;
-    const verify = (_move: string, _ts: number, metadata?: CubeMoveMetadata) => {
-      if (metadata?.futureHistory) return;
-      const target = scrambleTargetRef.current;
-      if (!target) return;
-      // 计时中魔方本来就不该等于打乱了,这时比对没有意义。
-      if (phaseRef.current === 'running') return;
-      const faces = btCubeRef.current?.getFaces();
-      if (!faces) return;
-      const match = facesEqual(faces, target);
-      setScrambleMatch(match);
-      // 「打乱正确即预备」放在这里而不是放在 scrambleMatch 的 effect 里:它是
-      // 「这一手把打乱拧完了」这个**事件**,不是「等于打乱」这个状态。当成状态的话,
-      // 停表那一次提交也会命中(计时中跳过比对,所以那时的值还是拧完打乱时的 true),
-      // 于是每把结束都会自动预备下一把,下一条打乱的头几手就把表起了。
-      // 房间态门控与 useAutoReady 那段同一套(理由见其上的长注释)。
-      if (match
-        && !overlayOpenRef.current
-        && settings.bluetoothAutoReady === 'scrambled'
-        && !gateRef.current && startAtRef.current === null && canSolveRef.current) {
-        const ph = phaseRef.current;
-        if (ph === 'idle' || ph === 'stopped') timer.onPressDown();
-      }
-      const text = scrambleTextRef.current;
-      if (!text) { setScrambleHint(null); return; }
-      setScrambleHint(hintScramble(text, faces));
-    };
-    subs.add(verify);
-    return () => { subs.delete(verify); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.bluetoothAutoReady]);
-  useEffect(() => {
-    if (cubeConnected) return;
-    setScrambleMatch(null);
-    setScrambleHint(null);
-  }, [cubeConnected]);
+  const [guidance, setGuidance] = useState<SmartCubeGuidanceState>({
+    correctionActive: false, hint: null, match: null,
+  });
+  useLayoutEffect(() => {
+    setGuidance({ correctionActive: false, hint: null, match: null });
+    if (!cubeConnected || !myScr || !canSolve) return;
+    const targetFacelets = smartCubeTargetFacelets(myScr);
+    if (!targetFacelets) return;
+    const controller = createSmartCubeGuidanceController({
+      onChange: setGuidance,
+      correctionLimit: () => settings.smartCubeCorrectionLimit,
+      solve: async (fromFacelets, toFacelets) => {
+        const from = fromFaceletString(fromFacelets), target = fromFaceletString(toFacelets);
+        return from && target ? fixupScramble(from, target) : null;
+      },
+    });
+    controller.setConnected(true);
+    controller.setContext({ id: [room?.code, room?.round, pid, myEvent].join(':'), scramble: myScr, targetFacelets });
+    controller.setRunning(phaseRef.current === 'running');
+    guidanceRef.current = controller;
+    return () => { controller.dispose(); guidanceRef.current = null; };
+  }, [cubeConnected, bluetoothCube.status.deviceId, myScr, canSolve, room?.code, room?.round, pid, myEvent, settings.smartCubeCorrectionLimit]);
+  useLayoutEffect(() => { guidanceRef.current?.setRunning(timer.phase === 'running'); }, [timer.phase]);
 
   // ── 按压接线(pointer 在计时面板 + 空格全局)────────────────────
   const pressDown = useCallback(() => {
@@ -1052,8 +1023,6 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
   // 弹层打开时全局空格不进计时(同 Solo 的 anyModalOpen)。蓝牙弹窗里有 MAC 输入框,
   // 战绩 / 管理面板可以点到背景 —— 焦点一旦不在 button/input 上,空格就会穿透去
   // 「准备」或起表。
-  const overlayOpen = showStats || showAdmin || bluetoothOpen || renameOpen || qrOpen || settingsOpen;
-  overlayOpenRef.current = overlayOpen;
   useEffect(() => {
     if (!inRoom || usesStackmatPads(settings)) return;
     const kd = (e: KeyboardEvent) => {
@@ -1304,8 +1273,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     scramble: {
       font: settings.scrambleFont,
       fontScale: settings.scrambleFontScale,
-      hint: scrambleHint,
-      match: scrambleMatch,
+      ...guidance,
       scramble: displayScramble,
     },
     timing: {
