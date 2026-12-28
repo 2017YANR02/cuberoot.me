@@ -95,8 +95,10 @@ async function notifyMentions(params: {
   excerpt: string;
   link: string;
   exclude?: readonly string[];
+  previousContent?: string;
 }): Promise<void> {
-  const ids = extractMentionUserIds(params.content);
+  const previous = new Set(extractMentionUserIds(params.previousContent ?? ''));
+  const ids = extractMentionUserIds(params.content).filter(id => !previous.has(id));
   if (ids.length === 0) return;
   try {
     const holes = ids.map(() => '?').join(',');
@@ -112,6 +114,8 @@ async function notifyMentions(params: {
     await notifyBestEffort({
       recipients,
       kind: 'forum_mention',
+      // Approval after an edit must not replay notifications for existing mentions.
+      dedupeKey: params.link,
       actorKey: params.actorKey,
       actorName: params.actorName,
       title: params.title,
@@ -239,11 +243,22 @@ const WATCH_WORDS = (process.env.FORUM_WATCH_WORDS ?? '')
 
 type ReviewStatus = 'approved' | 'pending' | 'rejected';
 
+function needsWordReview(text: string): boolean {
+  const lower = text.toLowerCase();
+  return WATCH_WORDS.some(word => lower.includes(word));
+}
+
+async function notifyEditReview(actor: WcaUser, title: string, excerpt: string) {
+  await notifyBestEffort({
+    recipients: adminRecipients(), kind: 'forum_review', actorKey: actor.wcaId,
+    actorName: actor.name, title, excerpt, link: '/forum/review',
+  });
+}
+
 /** 发布门槛:管理员免审 → 敏感词必审 → 已过审帖数不足 N 必审。 */
 async function statusFor(user: WcaUser, text: string): Promise<'approved' | 'pending'> {
   if (isAdmin(user)) return 'approved';
-  const lower = text.toLowerCase();
-  if (WATCH_WORDS.some((w) => lower.includes(w))) return 'pending';
+  if (needsWordReview(text)) return 'pending';
   if (APPROVE_POST_COUNT === 0) return 'approved';
   // LIMIT N 内层:够数就停,不全表数
   const rows = await query<{ n: number }>(
@@ -1041,9 +1056,14 @@ forumRoutes.patch('/forum/posts/:id', async (c) => {
   if (!content) return c.json({ error: 'content is required' }, 400);
   if (content.length > MAX_CONTENT_LEN) return c.json({ error: `content exceeds ${MAX_CONTENT_LEN} characters` }, 400);
 
-  return withPostWrite(id, async query => {
-    const posts = await query<{ author_id: string; is_deleted: boolean; is_locked: boolean; thread_deleted: boolean }>(
-      `SELECT p.author_id, p.is_deleted, t.is_locked, t.is_deleted AS thread_deleted
+  const result = await withPostWrite(id, async (query, threadId) => {
+    const posts = await query<{
+      author_id: string; is_deleted: boolean; is_locked: boolean; thread_deleted: boolean;
+      title: string; content: string; status: ReviewStatus; thread_status: ReviewStatus; post_no: number;
+    }>(
+      `SELECT p.author_id, p.is_deleted, t.is_locked, t.is_deleted AS thread_deleted,
+              t.title, p.content, p.status, t.status AS thread_status,
+              (SELECT COUNT(*)::int FROM forum_posts f WHERE f.thread_id = p.thread_id AND f.id <= p.id) AS post_no
        FROM forum_posts p JOIN forum_threads t ON t.id = p.thread_id WHERE p.id = ?`,
       [id],
     );
@@ -1057,15 +1077,36 @@ forumRoutes.patch('/forum/posts/:id', async (c) => {
       if (posts[0].author_id !== authUser.wcaId) return c.json({ error: 'Cannot edit others post' }, 403);
       if (posts[0].is_locked) return c.json({ error: 'Thread is locked' }, 403);
     }
+    const post = posts[0];
+    const first = post.post_no === 1;
+    const pending = !isAdmin(authUser) && post.status === 'approved'
+      && needsWordReview(first ? post.title + '\n' + content : content);
     const [updated] = await query<{ ai_generated: boolean; ai_detected: boolean }>(
       `UPDATE forum_posts SET content = ?, ai_generated = COALESCE(?, ai_generated),
          ai_detected = ${MARKED_IMAGE} OR EXISTS (
            SELECT 1 FROM forum_videos v WHERE v.post_id = forum_posts.id AND v.ai_check = 'marked'
-         ), edited_at = NOW() WHERE id = ? RETURNING ai_generated, ai_detected`,
+         ), edited_at = NOW()${pending ? ", status = 'pending', review_note = NULL" : ''}
+         WHERE id = ? RETURNING ai_generated, ai_detected`,
       [content, body.aiGenerated ?? null, forumImageIds(content, THUMBNAIL_WIDTHS).join(','), id],
     );
-    return c.json({ ok: true, aiGenerated: updated.ai_generated, aiDetected: updated.ai_detected === true });
+    if (pending) {
+      if (first) await query("UPDATE forum_threads SET status = 'pending', review_note = NULL WHERE id = ?", [threadId]);
+      else await refreshThreadPosts(query, threadId);
+    }
+    return { post, updated, pending, threadId, first };
   });
+  if (result instanceof Response) return result;
+  const { post, updated, pending, threadId, first } = result;
+  const excerpt = forumExcerpt(content, updated.ai_generated, updated.ai_detected);
+  if (pending) await notifyEditReview(authUser, post.title, excerpt);
+  else if (post.status === 'approved' && post.thread_status === 'approved') {
+    await notifyMentions({
+      content, previousContent: post.content, actorKey: authUser.wcaId, actorName: authUser.name,
+      title: post.title, excerpt, link: `/forum/t/${threadId}${first ? '' : forumPostAnchor(id, post.post_no)}`,
+    });
+  }
+  return c.json({ ok: true, status: pending ? 'pending' : post.status,
+    aiGenerated: updated.ai_generated, aiDetected: updated.ai_detected === true });
 });
 
 // ==================== DELETE /v1/forum/posts/:id ====================
@@ -1147,9 +1188,9 @@ forumRoutes.patch('/forum/threads/:id', async (c) => {
   const body = await c.req.json<{ title?: string; isPinned?: boolean; isLocked?: boolean; aiGenerated?: boolean }>();
   if (body.aiGenerated !== undefined && typeof body.aiGenerated !== 'boolean') return c.json({ error: 'aiGenerated must be a boolean' }, 400);
 
-  return withThreadWrite(id, async query => {
-    const threads = await query<{ author_id: string; is_deleted: boolean; is_locked: boolean }>(
-      'SELECT author_id, is_deleted, is_locked FROM forum_threads WHERE id = ?', [id],
+  const result = await withThreadWrite(id, async query => {
+    const threads = await query<{ author_id: string; is_deleted: boolean; is_locked: boolean; status: ReviewStatus }>(
+      'SELECT author_id, is_deleted, is_locked, status FROM forum_threads WHERE id = ?', [id],
     );
     if (threads.length === 0 || threads[0].is_deleted) return c.json({ error: 'Thread not found' }, 404);
 
@@ -1162,8 +1203,8 @@ forumRoutes.patch('/forum/threads/:id', async (c) => {
       if (threads[0].author_id !== authUser.wcaId) return c.json({ error: 'Cannot edit others thread' }, 403);
       if (threads[0].is_locked) return c.json({ error: 'Thread is locked' }, 403);
     }
+    const title = body.title === undefined ? '' : String(body.title).trim();
     if (body.title !== undefined) {
-      const title = String(body.title).trim();
       if (!title) return c.json({ error: 'title is required' }, 400);
       if (title.length > 200) return c.json({ error: 'title exceeds 200 characters' }, 400);
       sets.push('title = ?');
@@ -1182,9 +1223,18 @@ forumRoutes.patch('/forum/threads/:id', async (c) => {
       );
       if (!changed.length) return c.json({ error: 'Post not found' }, 404);
     } else if (!sets.length) return c.json({ error: 'No valid fields to update' }, 400);
+    const pending = !!title && threads[0].status === 'approved' && !isAdmin(authUser) && needsWordReview(title);
+    if (pending) {
+      sets.push("status = 'pending'", "review_note = NULL");
+      await query(`UPDATE forum_posts SET status = 'pending', review_note = NULL
+                   WHERE id = (SELECT MIN(id) FROM forum_posts WHERE thread_id = ?)`, [id]);
+    }
     if (sets.length) await query(`UPDATE forum_threads SET ${sets.join(', ')} WHERE id = ?`, [...params, id]);
-    return c.json({ ok: true, aiGenerated: body.aiGenerated });
+    return { status: pending ? 'pending' : threads[0].status, pendingTitle: pending ? title : null };
   });
+  if (result instanceof Response) return result;
+  if (result.pendingTitle) await notifyEditReview(authUser, result.pendingTitle, result.pendingTitle);
+  return c.json({ ok: true, aiGenerated: body.aiGenerated, status: result.status });
 });
 
 // ==================== POST /v1/forum/posts/:id/react ====================
@@ -1622,9 +1672,9 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
         [newStatus, action === 'reject' ? reason || null : null, id],
       );
       if (changed.length === 0) return null;
-      // Publish/reject the thread and its pending posts atomically.
+      // Only the first post belongs to this decision. Replies have independent reviews.
       await query(
-        `UPDATE forum_posts SET status = ? WHERE thread_id = ? AND status = 'pending'`,
+        `UPDATE forum_posts SET status = ? WHERE id = (SELECT MIN(id) FROM forum_posts WHERE thread_id = ?) AND status = 'pending'`,
         [newStatus, id],
       );
       await refreshThreadPosts(query, id);

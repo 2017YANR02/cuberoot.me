@@ -342,7 +342,7 @@ export async function createPost(
   return apiSend('POST', '/posts', { threadId, content, aiGenerated });
 }
 
-export async function updatePost(id: number, content: string, aiGenerated?: boolean): Promise<{ ok: boolean }> {
+export async function updatePost(id: number, content: string, aiGenerated?: boolean): Promise<{ ok: boolean; status: ForumReviewStatus }> {
   return apiSend('PATCH', `/posts/${id}`, { content, aiGenerated });
 }
 
@@ -356,7 +356,7 @@ export async function deleteThread(id: number): Promise<{ ok: boolean }> {
 
 export async function updateThread(
   id: number, patch: { aiGenerated?: boolean; title?: string; isPinned?: boolean; isLocked?: boolean },
-): Promise<{ ok: boolean }> {
+): Promise<{ ok: boolean; status: ForumReviewStatus }> {
   return apiSend('PATCH', `/threads/${id}`, patch);
 }
 

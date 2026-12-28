@@ -306,6 +306,24 @@ describe('forum API reply', () => {
     expect(queryMock.mock.calls[6][1]).toEqual(['Text', null, '', 44]);
   });
 
+  it('notifies only newly mentioned users after an approved edit and links the exact floor', async () => {
+    queryMock.mockResolvedValueOnce([{ thread_id: '43' }]).mockResolvedValueOnce([{ id: '43' }])
+      .mockResolvedValueOnce([{ author_id: 'u7', status: 'approved', thread_status: 'approved', post_no: 21,
+        title: 'Original thread', content: ':mention[Existing]{id=8}' }])
+      .mockResolvedValueOnce([{ ai_generated: false }])
+      .mockResolvedValueOnce([{ id: '9', wca_id: null }]);
+    const result = await write('/forum/posts/44', {
+      content: ':mention[Renamed]{id=8} :mention[New]{id=9} :mention[New]{id=9}',
+    }, 'PATCH');
+    expect(await result.json()).toMatchObject({ status: 'approved' });
+    expect(queryMock.mock.calls[4][1]).toEqual([9]);
+    expect(notifyMock).toHaveBeenCalledOnce();
+    expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'forum_mention', recipients: ['u9'], link: '/forum/t/43?page=2#post-44',
+      dedupeKey: '/forum/t/43?page=2#post-44',
+    }));
+  });
+
   it.each([[2, ''], [20, ''], [21, '?page=2'], [41, '?page=3']] as const)('links replies and mentions to floor %i and excludes self and duplicate recipients', async (n, page) => {
     queryMock
       .mockResolvedValueOnce([{ id: '43' }])

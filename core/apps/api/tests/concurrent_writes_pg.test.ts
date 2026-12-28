@@ -5,6 +5,9 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.hoisted(() => { vi.stubEnv('FORUM_WATCH_WORDS', 'review-this'); });
+afterAll(() => { vi.unstubAllEnvs(); });
+
 let db: ReturnType<typeof postgres>;
 let afterRead: ((text: string) => Promise<void>) | undefined;
 const rewrite = (text: string) => { let i = 0; return text.replace(/\?/g, () => `$${++i}`); };
@@ -89,7 +92,8 @@ describe.skipIf(!databaseUrl)('concurrent API writes (isolated PostgreSQL)', () 
     await db.unsafe(migration('0066_forum.sql'));
     await db.unsafe(migration('0074_forum_review.sql'));
     // Every post write checks for declared AI content and visible marked attachments.
-    await db.unsafe(`CREATE TABLE app_users (id bigint, wca_id text, public_intro_image_ids jsonb, is_admin boolean);
+    await db.unsafe(`CREATE TABLE app_users (id bigint, wca_id text, public_intro_image_ids jsonb, is_admin boolean,
+        avatar_url text, avatar_preset text, created_at timestamptz, display_name text, forum_banned boolean);
       CREATE TABLE effective_memberships (wca_id text, expires_at timestamptz)`);
     for (const file of ['0026_article.sql', '0163_forum_videos.sql', '0301_gallery_publication.sql',
       '0410_forum_ai_generated.sql', '0411_forum_media_ai_check.sql']) {
@@ -374,6 +378,31 @@ describe.skipIf(!databaseUrl)('concurrent API writes (isolated PostgreSQL)', () 
     expect(thread.last_post_author_id).toBe(posts.at(-1)?.author_id ?? thread.author_id);
     expect(new Date(thread.last_post_at).getTime()).toBe(new Date(posts.at(-1)?.created_at ?? thread.created_at).getTime());
   }
+
+  it('hides edited replies, titles and opening posts from visitors until independently approved', async () => {
+    const id = await forumThread();
+    const first = (await db`SELECT id FROM forum_posts WHERE thread_id = ${id}`)[0].id;
+    const post = await (await reply(id)).json();
+    const visitor = () => app.request('/v1/forum/t/' + id);
+    expect((await (await visitor()).json()).posts[1].content).toBe('Reply');
+    const revised = await call('/forum/posts/' + post.id, 'PATCH', { content: 'REVIEW-THIS reply' });
+    expect(await revised.json()).toMatchObject({ status: 'pending' });
+    expect((await (await visitor()).json()).posts[1]).toMatchObject({ status: 'pending', content: '' });
+    await assertThreadSummary(id);
+    for (const [path, change] of [
+      ['/forum/threads/' + id, { title: 'Review-this title' }],
+      ['/forum/posts/' + first, { content: 'Review-this first post' }],
+    ] as const) {
+      expect(await (await call(path, 'PATCH', change)).json()).toMatchObject({ status: 'pending' });
+      expect((await visitor()).status).toBe(404);
+      expect((await db`SELECT status FROM forum_posts WHERE id = ${first}`)[0].status).toBe('pending');
+      expect((await call('/forum/review/thread/' + id + '/approve', 'POST', {}, true)).status).toBe(200);
+      expect((await (await visitor()).json()).posts[1]).toMatchObject({ status: 'pending', content: '' });
+    }
+    expect((await call('/forum/review/post/' + post.id + '/approve', 'POST', {}, true)).status).toBe(200);
+    expect((await (await visitor()).json()).posts[1].content).toBe('REVIEW-THIS reply');
+    await assertThreadSummary(id);
+  });
 
   it('keeps forum reply counts and latest-post metadata correct across deletion and posting', async () => {
     const id = await forumThread();
