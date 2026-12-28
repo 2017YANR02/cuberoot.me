@@ -51,15 +51,8 @@ import { m2pSolve, prewarm } from '../_lib/m2p-bridge';
 import '../3bld.css';
 import { tr } from '@/i18n/tr';
 
-function isAlphabet(ch: string): boolean {
-  return /^[a-zA-Z]$/.test(ch);
-}
-
-// Strip the optional bracket form: "B[H]" / "BH" -> "BH" (verbatim ltctInputCheck:
-// remove first "[" and first "]"). Upstream does code.replace("[","").replace("]","").
-function stripBrackets(code: string): string {
-  return code.replace('[', '').replace(']', '');
-}
+import { useTrainingPairs } from '../_components/useTrainingPairs';
+import { generationError } from '../_lib/training-codes';
 
 export default function LtctTrainerPage(): JSX.Element {
   const { i18n } = useTranslation();
@@ -72,11 +65,8 @@ export default function LtctTrainerPage(): JSX.Element {
   const [edgeScramble, setEdgeScramble] = useState(true);
   const [cornerScramble, setCornerScramble] = useState(true);
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [codesText, setCodesText] = useState('');
-  const [newCodes, setNewCodes] = useState<string[]>([]);
-  const [modalMsg, setModalMsg] = useState<{ text: string; kind?: 'error' | 'ok' } | undefined>();
-  const [inputSummary, setInputSummary] = useState('');
+  const { modalOpen, setModalOpen, codesText, setCodesText, modalMsg, setModalMsg,
+    confirmCodes, newCodes, inputSummary } = useTrainingPairs('ltct', config);
 
   const [scrambles, setScrambles] = useState<string[]>([]);
   const [info, setInfo] = useState('');
@@ -88,70 +78,6 @@ export default function LtctTrainerPage(): JSX.Element {
 
   const cBuffer = config.cBuf.toUpperCase();
 
-  // Validate the textarea into newCodes[] (verbatim ltctInputCheck logic).
-  const validateCodes = useCallback((): string[] | null => {
-    const lines = codesText.split('\n');
-    const codes: string[] = [];
-    for (const line of lines) {
-      if (line === '') continue;
-      // Corner codes are uppercase A-Z in the chichu alphabet; uppercase here so
-      // validation (posChichu) and generation agree (the corner buffer is upper).
-      codes.push(stripBrackets(line).toUpperCase());
-    }
-
-    const bufPos = posChichu(cBuffer);
-
-    let err = '';
-    for (let i = 0; i < codes.length; i++) {
-      const c = codes[i];
-      if (c.length !== 2) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
-        })}${c}${tr({ zh: '】长度不符要求。', en: '] must contain exactly two letters.'
-        })}\n`;
-        continue;
-      }
-      if (!isAlphabet(c[0]) || !isAlphabet(c[1])) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
-        })}${c}${tr({ zh: '】不是字母。', en: '] must contain only letters.' })}\n`;
-        continue;
-      }
-      if (posChichu(c[0]) === bufPos || posChichu(c[1]) === bufPos) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
-        })}${c}${tr({ zh: '】包含缓冲编码。', en: '] includes a buffer letter.'
-        })}\n`;
-      }
-      if (posChichu(c[0]) === posChichu(c[1])) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
-        })}${c}${tr({ zh: '】存在位置冲突。', en: '] uses the same piece twice.'
-        })}\n`;
-      }
-    }
-    if (codes.length < 5) {
-      err += tr({ zh: '请您至少输入5组编码。\n', en: 'Enter at least 5 letter pairs.\n'
-    });
-    }
-
-    if (err === '') return codes;
-    setModalMsg({ text: err.trim(), kind: 'error' });
-    return null;
-  }, [codesText, cBuffer, isZh]);
-
-  const confirmCodes = useCallback(() => {
-    const codes = validateCodes();
-    if (!codes) return;
-    setNewCodes(codes);
-    setModalOpen(false);
-    setModalMsg(undefined);
-    // Upstream uppercases the corner codes at generation time; keep the entered
-    // text verbatim in the summary (matches ltctInputCheck's slice display).
-    setInputSummary(
-      tr({
-        zh: `已输入 ${codes[0]}, ${codes[1]}, …, ${codes[codes.length - 2]}, ${codes[codes.length - 1]} 共 ${codes.length} 组编码。`,
-        en: `Entered ${codes[0]}, ${codes[1]}, …, ${codes[codes.length - 2]}, ${codes[codes.length - 1]} (${codes.length} pairs).`,
-      }),
-    );
-  }, [validateCodes, isZh]);
-
   const generate = useCallback(async () => {
     if (newCodes.length < 5) {
       setInfo(tr({ zh: '请先输入至少 5 组训练编码。', en: 'Enter at least 5 letter pairs first.'
@@ -161,68 +87,73 @@ export default function LtctTrainerPage(): JSX.Element {
     setBusy(true);
     setScrambles([]);
     setInfo('');
+    try {
+      // newCodes are already uppercase (validateCodes uppercases corner codes).
+      // shuffle() is destructive, so pass a copy to preserve newCodes for reruns.
+      const codeList = shuffle(Array.from(newCodes));
 
-    // newCodes are already uppercase (validateCodes uppercases corner codes).
-    // shuffle() is destructive, so pass a copy to preserve newCodes for reruns.
-    const codeList = shuffle(Array.from(newCodes));
+      const out: string[] = [];
+      let times = 0;
 
-    const out: string[] = [];
-    let times = 0;
+      for (let i = 0; i < codeList.length; i++) {
+        const code = codeList[i];
 
-    for (let i = 0; i < codeList.length; i++) {
-      const code = codeList[i];
+        // 1. parity setup state.
+        let state: string = edgeScramble
+          ? randomEdge(1)
+          : exCode(['a', 'g'], globalState);
 
-      // 1. parity setup state.
-      let state: string = edgeScramble
-        ? randomEdge(1)
-        : exCode(['a', 'g'], globalState);
+        // 2. other-corner noise candidates excluding this code's pieces + the buffer.
+        let algSet = algSetGenerator(Array.from(code + cBuffer));
+        algSet = shuffle(algSet);
 
-      // 2. other-corner noise candidates excluding this code's pieces + the buffer.
-      let algSet = algSetGenerator(Array.from(code + cBuffer));
-      algSet = shuffle(algSet);
-
-      // greedily pick 2 non-colliding corner codes.
-      let codes = cBuffer;
-      const posList: number[] = [];
-      for (let j = 0; j < 2; j++) {
-        for (let k = 0; k < algSet.length; k++) {
-          if (
-            posList.indexOf(posChichu(algSet[k][0])) === -1 &&
-            posList.indexOf(posChichu(algSet[k][1])) === -1
-          ) {
-            posList.push(posChichu(algSet[k][0]));
-            posList.push(posChichu(algSet[k][1]));
-            codes += algSet[k];
-            break;
+        // greedily pick 2 non-colliding corner codes.
+        let codes = cBuffer;
+        const posList: number[] = [];
+        for (let j = 0; j < 2; j++) {
+          for (let k = 0; k < algSet.length; k++) {
+            if (
+              posList.indexOf(posChichu(algSet[k][0])) === -1 &&
+              posList.indexOf(posChichu(algSet[k][1])) === -1
+            ) {
+              posList.push(posChichu(algSet[k][0]));
+              posList.push(posChichu(algSet[k][1]));
+              codes += algSet[k];
+              break;
+            }
           }
         }
+
+        // 3. optionally scramble the other corners.
+        if (cornerScramble) {
+          state = codeTrans(codes, state);
+        }
+
+        // 4. parity + twist swaps anchored on the buffer.
+        state = exCode([cBuffer, code[0]], state);
+        state = exCode([cBuffer, code[1]], state);
+        state = exCode([cBuffer, globalState[3 * posChichu(code[1])]], state);
+
+        // 5. solve.
+        const scr = await m2pSolve(state);
+        out.push(scr);
+        setScrambles([...out]);
+        times += 1;
       }
 
-      // 3. optionally scramble the other corners.
-      if (cornerScramble) {
-        state = codeTrans(codes, state);
-      }
-
-      // 4. parity + twist swaps anchored on the buffer.
-      state = exCode([cBuffer, code[0]], state);
-      state = exCode([cBuffer, code[1]], state);
-      state = exCode([cBuffer, globalState[3 * posChichu(code[1])]], state);
-
-      // 5. solve.
-      const scr = await m2pSolve(state);
-      out.push(scr);
-      setScrambles([...out]);
-      times += 1;
+      setScrambles(out);
+      setInfo(
+        tr({
+          zh: `随机生成 ${times} 条打乱。`,
+          en: `Generated ${times} scrambles.`,
+        }),
+      );
+    } catch {
+      setScrambles([]);
+      setInfo(generationError());
+    } finally {
+      setBusy(false);
     }
-
-    setScrambles(out);
-    setInfo(
-      tr({
-        zh: `随机生成 ${times} 条打乱。`,
-        en: `Generated ${times} scrambles.`,
-      }),
-    );
-    setBusy(false);
   }, [newCodes, cBuffer, edgeScramble, cornerScramble, isZh]);
 
   if (!hydrated) return <div className="bld-trainer-root" />;

@@ -27,7 +27,11 @@ export function getM2pInstance(): Promise<Min2PhaseClass> {
   instancePromise = (async () => {
     await init({ module_or_path: wasmUrl.href });
     return new Min2PhaseClass();
-  })();
+  })().catch(error => {
+    // A transient WASM load failure must not poison every later retry.
+    instancePromise = null;
+    throw error;
+  });
   return instancePromise;
 }
 

@@ -44,6 +44,9 @@ import type { BldConfig, LetterCell } from '../_lib/types';
 import '../3bld.css';
 import { tr } from '@/i18n/tr';
 
+import { useTrainingPairs } from './useTrainingPairs';
+import { fromChichu } from '../_lib/blddb';
+
 type PieceType = 'edge' | 'corner';
 
 interface CodeTrainerProps {
@@ -53,10 +56,6 @@ interface CodeTrainerProps {
 // Top-layer buffers + their U8-class partner stickers (upstream addSample).
 const EDGE_SAMPLE = { primary: 'aceg', partner: 'plrtxz' };
 const CORNER_SAMPLE = { primary: 'ADGJ', partner: 'MNYZPQST' };
-
-function isAlphabet(ch: string): boolean {
-  return /^[a-zA-Z]$/.test(ch);
-}
 
 // Port of scrambler.js getScramble(): 20-move random-move 3x3 scramble, rejecting
 // a candidate that shares a face with the previously kept move OR the one before
@@ -113,11 +112,8 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
   const [randKeepHue, setRandKeepHue] = useState(false);
   const [randSkipCycle, setRandSkipCycle] = useState(false);
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [codesText, setCodesText] = useState('');
-  const [newCodes, setNewCodes] = useState<string[]>([]);
-  const [modalMsg, setModalMsg] = useState<{ text: string; kind?: 'error' | 'ok' } | undefined>();
-  const [inputSummary, setInputSummary] = useState('');
+  const { modalOpen, setModalOpen, codesText, setCodesText, modalMsg, setModalMsg,
+    confirmCodes, newCodes, inputSummary } = useTrainingPairs(pieceType, config);
 
   const [scrambles, setScrambles] = useState<string[]>([]);
   const [info, setInfo] = useState('');
@@ -131,70 +127,6 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
   }, []);
 
   const buffer = isEdge ? config.eBuf : config.cBuf;
-
-  // Validate the textarea into newCodes[] (verbatim edge/cornerInputCheck logic).
-  const validateCodes = useCallback((): string[] | null => {
-    const lines = codesText.split('\n');
-    const codes: string[] = [];
-    for (const line of lines) {
-      if (line === '') continue;
-      codes.push(isEdge ? line.toLowerCase() : line.toUpperCase());
-    }
-
-    const bufNorm = isEdge ? buffer.toLowerCase() : buffer;
-    const bufPos = posChichu(isEdge ? bufNorm.toLowerCase() : bufNorm);
-
-    let err = '';
-    for (let i = 0; i < codes.length; i++) {
-      const c = codes[i];
-      if (c.length !== 2) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
-        })}${c}${tr({ zh: '】长度不符要求。', en: '] must contain exactly two letters.'
-        })}\n`;
-        continue;
-      }
-      if (!isAlphabet(c[0]) || !isAlphabet(c[1])) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
-        })}${c}${tr({ zh: '】不是合法编码。', en: '] must contain only letters.'
-        })}\n`;
-        continue;
-      }
-      const p0 = posChichu(isEdge ? c[0].toLowerCase() : c[0]);
-      const p1 = posChichu(isEdge ? c[1].toLowerCase() : c[1]);
-      if (p0 === bufPos || p1 === bufPos) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
-        })}${c}${tr({ zh: '】包含缓冲编码。', en: '] includes a buffer letter.'
-        })}\n`;
-      }
-      if (p0 === p1) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
-        })}${c}${tr({ zh: '】存在位置冲突。', en: '] uses the same piece twice.'
-        })}\n`;
-      }
-    }
-    if (codes.length < 5) {
-      err += tr({ zh: '请您至少输入5组编码。\n', en: 'Enter at least 5 letter pairs.\n'
-    });
-    }
-
-    if (err === '') return codes;
-    setModalMsg({ text: err.trim(), kind: 'error' });
-    return null;
-  }, [codesText, buffer, isEdge, lang]);
-
-  const confirmCodes = useCallback(() => {
-    const codes = validateCodes();
-    if (!codes) return;
-    setNewCodes(codes);
-    setModalOpen(false);
-    setModalMsg(undefined);
-    setInputSummary(
-      tr({
-        zh: `已输入 ${codes[0]}, ${codes[1]}, …, ${codes[codes.length - 2]}, ${codes[codes.length - 1]} 共 ${codes.length} 组编码。`,
-        en: `Entered ${codes[0]}, ${codes[1]}, …, ${codes[codes.length - 2]}, ${codes[codes.length - 1]} (${codes.length} pairs).`,
-      }),
-    );
-  }, [validateCodes, lang]);
 
   // U8-class sample (addSample): only valid for top-layer buffers.
   const addSample = useCallback(() => {
@@ -213,14 +145,14 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
       if (primary[i] !== bufKey) {
         for (let j = 0; j < partner.length; j++) {
           // Edge upstream uppercases sample letters; corner keeps as-is (already upper).
-          const a = isEdge ? primary[i].toUpperCase() : primary[i];
-          const b = isEdge ? partner[j].toUpperCase() : partner[j];
+          const a = fromChichu(primary[i].toUpperCase(), pieceType, config.scheme);
+          const b = fromChichu(partner[j].toUpperCase(), pieceType, config.scheme);
           add += `${a}${b}\n${b}${a}\n`;
         }
       }
     }
     setCodesText((t) => t + add);
-  }, [buffer, isEdge, lang]);
+  }, [buffer, isEdge, pieceType, config.scheme, lang]);
 
   // ── ACCURATE MODE (edgeAccurateCodes / cornerAccurateCodes) ──
   const generateAccurate = useCallback(async () => {

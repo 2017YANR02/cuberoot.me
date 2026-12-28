@@ -54,6 +54,10 @@ vi.mock('@/lib/alg-sweep-store', () => ({
 }));
 
 import { CodeTrainer } from '@/app/[lang]/alg/3bld/_components/CodeTrainer';
+import ParityPage from '@/app/[lang]/alg/3bld/parity/page';
+import LtctPage from '@/app/[lang]/alg/3bld/ltct/page';
+import { parseTrainingCodes, trainingLetters } from '@/app/[lang]/alg/3bld/_lib/training-codes';
+import { fromChichu } from '@/app/[lang]/alg/3bld/_lib/blddb';
 import BldTimerPage from '@/app/[lang]/alg/3bld/timer/page';
 import AlgProgressPage from '@/app/[lang]/alg/progress/page';
 import { dayKey } from '@/lib/alg-srs';
@@ -117,7 +121,7 @@ describe('3BLD CodeTrainer, BldTimerPage & AlgProgressPage fixes', () => {
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
         textarea,
-        'cd\nef\ngh\nij\nkl',
+        'ce\neg\ngi\nik\nkm',
       );
       textarea.dispatchEvent(new Event('input', { bubbles: true }));
       textarea.dispatchEvent(new Event('change', { bubbles: true }));
@@ -132,7 +136,29 @@ describe('3BLD CodeTrainer, BldTimerPage & AlgProgressPage fixes', () => {
     await vi.waitFor(() => {
       expect(host.querySelector('[data-testid="code-out"]')?.getAttribute('data-busy')).toBe('false');
     });
+    expect(mocks.m2pSolve).toHaveBeenCalledOnce();
     expect(genBtn.disabled).toBe(false);
+  });
+
+  it.each([ParityPage, LtctPage])('allows retry after generation fails in %s', async Page => {
+    await act(async () => root.render(createElement(Page)));
+    const open = host.querySelector<HTMLButtonElement>('button.bld-btn:not(.bld-btn-primary)')!;
+    await act(async () => open.click());
+    const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'dg\ngj\njm\nmp\nps');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => document.querySelector<HTMLButtonElement>('.bld-modal-actions .bld-btn-primary')!.click());
+    const generate = host.querySelector<HTMLButtonElement>('.bld-btn-primary')!;
+    mocks.m2pSolve.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { generate.click(); await new Promise(r => setTimeout(r, 10)); });
+    expect(mocks.m2pSolve).toHaveBeenCalledOnce();
+    expect(generate.disabled).toBe(false);
+    expect(host.querySelector('[data-testid="code-out"]')?.textContent).toMatch(/try again|重试/);
+    mocks.m2pSolve.mockResolvedValue('R U');
+    await act(async () => { generate.click(); await new Promise(r => setTimeout(r, 10)); });
+    expect(host.querySelector('[data-testid="code-out"]')?.getAttribute('data-count')).toBe('5');
   });
 
   it('BldTimerPage disables spacebar timer when scramble list is empty', async () => {
@@ -179,5 +205,25 @@ describe('3BLD CodeTrainer, BldTimerPage & AlgProgressPage fixes', () => {
     // Trigger a parent re-render on the same calendar day (same props/dayKey).
     await act(async () => root.render(createElement(AlgProgressPage)));
     expect(heat.scrollLeft).toBe(123);
+  });
+});
+
+describe('training targets in the configured sticker alphabet', () => {
+  const config = { eBuf: 'A', cBuf: 'J', scheme: 'chichu' } as const;
+  it.each(['parity', 'ltct', 'edge', 'corner'] as const)('validates %s before sticker mapping', kind => {
+    for (const pair of ['uD', 'Dv']) {
+      expect(parseTrainingCodes(pair, kind, config)).toMatchObject({ error: expect.stringMatching(/U.*V/) });
+    }
+  });
+  it('normalizes parity to edge then corner and accepts bracketed LTCT codes', () => {
+    expect(parseTrainingCodes('cd\nef\ngg\nih\nki', 'parity', config)).toMatchObject({ codes: ['cD','eF','gG','iH','kI'] });
+    expect(parseTrainingCodes('a[d]\ndg\ngm\nmp\nps', 'ltct', config)).toMatchObject({ codes: ['AD','DG','GM','MP','PS'] });
+  });
+  it.each(['corner', 'edge'] as const)('round trips all 24 Speffz %s stickers and rejects Y/Z', piece => {
+    const raw = 'ABCDEFGHIJKLMNOPQRSTUVWX';
+    const canonical = trainingLetters(raw, piece, 'speffz')!;
+    expect(canonical).not.toEqual(raw);
+    expect(fromChichu(canonical.toUpperCase(), piece, 'speffz')).toEqual(raw);
+    expect(trainingLetters('YZ', piece, 'speffz')).toBeNull();
   });
 });
