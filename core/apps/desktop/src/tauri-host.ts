@@ -101,9 +101,11 @@ const macPrimaryNavigation: PrimaryNavigation = {
   },
 };
 
+const isMac = /Macintosh|Mac OS X/i.test(navigator.userAgent);
+
 export const desktopHost: InstalledAppHost = {
-  nativePlatform: /Macintosh|Mac OS X/i.test(navigator.userAgent) ? 'macos' : 'windows',
-  nativeAuth: /Macintosh|Mac OS X/i.test(navigator.userAgent) ? {
+  nativePlatform: isMac ? 'macos' : 'windows',
+  nativeAuth: isMac ? {
     async signInWithApple(nonce) {
       try {
         return await invoke<{ identityToken: string; authorizationCode: string } | { cancelled: true }>(
@@ -153,6 +155,11 @@ export const desktopHost: InstalledAppHost = {
   netBattle: desktopNetBattle,
   openExternal: openDesktopExternal,
   print: printDesktopDocument,
+  exportBlob: isMac ? async (blob, filename) => {
+    // Tauri accepts raw bytes. Prefix the body with a NUL-terminated UTF-8 name.
+    const body = await new Blob([filename, '\0', blob]).arrayBuffer();
+    if (!await invoke<boolean>('export_blob', body)) throw new DOMException('Export cancelled', 'AbortError');
+  } : undefined,
   async exportFile(text, filename) {
     if (!await invoke<boolean>('export_file', { text, filename })) throw new DOMException('Export cancelled', 'AbortError');
   },
@@ -172,7 +179,7 @@ export async function loadDesktopHost(): Promise<InstalledAppHost> {
     macPrimaryNavigation.render(null).catch(() => false),
   ]);
   const host = nativeNavigation ? { ...desktopHost, primaryNavigation: macPrimaryNavigation } : desktopHost;
-  const isMacDirect = channel !== 'mac-app-store' && /Macintosh|Mac OS X/i.test(navigator.userAgent);
+  const isMacDirect = channel !== 'mac-app-store' && isMac;
   const withBridge: InstalledAppHost = isMacDirect
     ? {
         ...host,

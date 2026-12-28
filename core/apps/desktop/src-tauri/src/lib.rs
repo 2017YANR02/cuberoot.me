@@ -132,7 +132,7 @@ pub fn run() {
         }
     }
     let layout_script = format!(
-        "(() => {{ const parentOrigins = {}; const styles = {};\n{}\n{}\n(() => {{ {} }})();\n{}\n}})();",
+        "(() => {{ const parentOrigins = {}; const styles = {};\n{}\n{}\n(() => {{ {}\n{} }})();\n{}\n}})();",
         serde_json::json!(parent_origins),
         serde_json::json!(concat!(include_str!("../../../../packages/app-ui/src/embedded-layout.css"), "\n", include_str!("../../../../packages/app-ui/src/installed-page-loading.css"))),
         include_str!("../../../../packages/app-ui/src/embedded-top-row.js"),
@@ -142,6 +142,7 @@ pub fn run() {
             "\n",
             include_str!("../../../../packages/app-ui/src/embedded-layout.table-scroll.js")
         ),
+        if cfg!(target_os = "macos") { include_str!("../../../../packages/app-ui/src/embedded-downloads.js") } else { "" },
         include_str!("tools-input.js")
     );
     tauri::Builder::default()
@@ -215,7 +216,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![timer_storage::timer_storage, inbox_push::desktop_push, inbox_push::pending_push_open, copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, window_appearance::apply_window_appearance, desktop_distribution, apple_sign_in::sign_in_with_apple, open_auth_session, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, secure_storage::secure_get, secure_storage::secure_set, secure_storage::secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, browser_ble_bridge::ble_bridge_status, browser_ble_bridge::ble_bridge_trust_safari_cert, browser_ble_bridge::ble_bridge_revoke_safari_cert, apple_membership::apple_store, apple_membership::apple_membership, apple_membership::apple_membership_mode])
+        .invoke_handler(tauri::generate_handler![timer_storage::timer_storage, inbox_push::desktop_push, inbox_push::pending_push_open, copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, window_appearance::apply_window_appearance, desktop_distribution, apple_sign_in::sign_in_with_apple, open_auth_session, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, file_export::export_blob, secure_storage::secure_get, secure_storage::secure_set, secure_storage::secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, browser_ble_bridge::ble_bridge_status, browser_ble_bridge::ble_bridge_trust_safari_cert, browser_ble_bridge::ble_bridge_revoke_safari_cert, apple_membership::apple_store, apple_membership::apple_membership, apple_membership::apple_membership_mode])
         .run(context)
         .expect("error while running CubeRoot");
 }
