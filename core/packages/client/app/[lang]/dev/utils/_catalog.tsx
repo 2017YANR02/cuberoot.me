@@ -492,6 +492,15 @@ export const CATALOG: UtilEntry[] = [
     en: 'Shared timer-ui backdrop dismissal for Web/App dialogs with an existing keyboard and scroll lifecycle. Pressing and clicking the backdrop closes; dragging from inside to outside does not.',
   },
   {
+    name: 'useNativeDialogBackdrop',
+    sig: 'useNativeDialogBackdrop(close: () => void, disabled?: boolean): backdropProps',
+    imp: "import { useNativeDialogBackdrop } from '@/hooks/useModalDismiss';",
+    usage: 'const backdropProps = useNativeDialogBackdrop(close, saving);\n<dialog {...backdropProps}>...</dialog>',
+    category: 'hook',
+    zh: '原生对话框只有在外部遮罩上按下并点击才会关闭。点击内边距或从内部拖出时保持打开。',
+    en: 'Dismiss a native dialog only when a click starts and ends on its backdrop. Ignore clicks on padding and drags from inside.',
+  },
+  {
     name: 'useSingleLineSolve',
     sig: 'useSingleLineSolve<R>(trimmed: string, lineCount: number, gateOk: boolean, invocation: SolveInvocation<R>): SolveState<R>',
     imp: "import { useSingleLineSolve } from '@/hooks/useSingleLineSolve';",
