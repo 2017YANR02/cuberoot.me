@@ -26,6 +26,9 @@ beforeEach(() => {
   vi.clearAllMocks(); row = fixture();
   mocks.query.mockImplementation(async (sql: string, params: unknown[]) => {
     if (sql.includes('m.role AS member_role')) return [{ ...row, member_role: ['owner', 'editor', 'commenter', 'viewer'].includes(String(params[0])) ? params[0] : null }];
+    if (sql.includes('LEFT JOIN LATERAL')) return [{
+      user_key: 'u11', display_name: 'Private Person', wca_id: '2026TEST01', avatar_url: 'secret.jpg', role: 'viewer',
+    }];
     if (sql.includes('editors_can_share = TRUE RETURNING id')) return row.editors_can_share ? [{ id }] : [];
     return [];
   });
@@ -96,6 +99,34 @@ describe('sharing route', () => {
     mocks.query.mockResolvedValueOnce([{ ...fixture(), member_role: 'owner' }]).mockRejectedValueOnce(new Error('Write failed'));
     expect((await put('owner')).status).toBe(500);
     expect(mocks.closeConnections).not.toHaveBeenCalled();
+  });
+  describe.each(['document', 'spreadsheet'] as const)('%s public links', kind => {
+    beforeEach(() => {
+      row.kind = kind;
+      row.general_access = 'anyone';
+      row.general_role = 'editor';
+      row.editors_can_share = true;
+    });
+    it.each(['', 'signed-in', 'viewer', 'commenter'])('never reveals the roster or delegates sharing to a link editor (%s)', async key => {
+      const response = await app.request(`/v1/documents/${id}`, { headers: key ? { Authorization: key } : {} });
+      const result = await response.json();
+      expect(result).toMatchObject({ document: { kind, role: 'editor' }, canManage: false, members: [] });
+      expect(result.document).not.toHaveProperty('ownerKey');
+      expect(mocks.query.mock.calls.some(([sql]) => sql.includes('LEFT JOIN LATERAL'))).toBe(false);
+      if (key) expect((await put(key, { access: 'restricted', role: 'viewer' })).status).toBe(403);
+    });
+    it.each(['owner', 'editor'])('retains sharing details for a named manager (%s)', async key => {
+      const response = await app.request(`/v1/documents/${id}`, { headers: { Authorization: key } });
+      expect(await response.json()).toMatchObject({
+        document: { kind, ownerKey: 'owner' }, canManage: true,
+        members: [{ key: 'u11', name: 'Private Person', role: 'viewer', avatar: 'secret.jpg' }],
+      });
+    });
+    it('hides the roster from named editors without sharing rights', async () => {
+      row.editors_can_share = false;
+      const response = await app.request(`/v1/documents/${id}`, { headers: { Authorization: 'editor' } });
+      expect(await response.json()).toMatchObject({ canManage: false, members: [] });
+    });
   });
   it('serves anonymous metadata only when link access is enabled', async () => {
     expect((await app.request(`/v1/documents/${id}`)).status).toBe(404);

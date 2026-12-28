@@ -36,6 +36,7 @@ type DocumentRow = {
   title: string;
   kind: DocumentKind;
   owner_key: string;
+  canManage: boolean;
   role: Role;
   created_at: Date | string;
   updated_at: Date | string;
@@ -60,7 +61,7 @@ function documentJson(row: DocumentRow) {
     id: row.id,
     title: row.title,
     kind: row.kind,
-    ownerKey: row.owner_key,
+    ownerKey: row.canManage ? row.owner_key : undefined,
     role: row.role,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -241,7 +242,7 @@ documentRoutes.get('/documents/:id', async (c) => {
   const me = await authenticateUser(c.req.header('Authorization'));
   const doc = await accessFor(c.req.param('id'), me);
   if (!doc) return c.json({ error: 'Document not found' }, 404);
-  const members = await query<MemberRow>(
+  const members = doc.canManage ? await query<MemberRow>(
     `SELECT m.user_key, m.role, u.display_name, u.avatar_url, u.wca_id
      FROM collaborative_document_members m
      LEFT JOIN LATERAL (
@@ -254,7 +255,7 @@ documentRoutes.get('/documents/:id', async (c) => {
      WHERE m.document_id = ?
      ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'editor' THEN 1 ELSE 2 END, m.created_at`,
     [doc.id],
-  );
+  ) : [];
   const subscriptions = me ? await query<SubscriptionRow>(
     `SELECT subscribed, last_seen_at FROM collaborative_document_subscriptions
      WHERE document_id = ? AND user_key = ?`,

@@ -14,7 +14,7 @@ import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib
 import WcaAuth from '@/components/WcaAuth';
 import { T, tr, useLang } from '@/i18n/tr';
 import { websocketApiUrl } from '@/lib/api-base';
-import { getAuthUser, getSessionToken, getWcaToken, useAuthUser } from '@/lib/auth-store';
+import { getAuthUser, getSessionToken, getWcaToken, useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { DocumentApiError, fetchDocument, markDocumentSeen, updateDocumentSubscription, updateDocumentTitle, type DocumentDetails } from '@/lib/document-api';
 import { CollaborativeDocumentEditor, type DocumentEditorSession } from './CollaborativeDocumentEditor';
 import './editor.css';
@@ -27,8 +27,13 @@ function websocketUrl(): string {
 }
 
 export default function DocumentEditorPage() {
-  const lang = useLang();
   const [id] = useQueryState('id', parseAsString.withDefault(''));
+  const viewer = useOwnerKey();
+  return <Editor key={JSON.stringify([id, viewer])} id={id} />;
+}
+
+function Editor({ id }: { id: string }) {
+  const lang = useLang();
   const user = useAuthUser();
   const [details, setDetails] = useState<DocumentDetails | null>(null);
   const [loadState, setLoadState] = useState<CollaborativeLoadState>({ status: 'loading' });
@@ -109,7 +114,7 @@ export default function DocumentEditorPage() {
       if (!cleaned && details) setTitle(details.document.title);
       return;
     }
-    try { await updateDocumentTitle(details.document.id, cleaned); setDetails({ ...details, document: { ...details.document, title: cleaned } }); }
+    try { await updateDocumentTitle(details.document.id, cleaned); setDetails(current => current && { ...current, document: { ...current.document, title: cleaned } }); }
     catch (cause) { setError((cause as Error).message); }
   };
 
@@ -117,7 +122,7 @@ export default function DocumentEditorPage() {
     if (!details) return;
     try {
       const next = await updateDocumentSubscription(details.document.id, subscribed);
-      setDetails({ ...details, subscription: next });
+      setDetails(current => current && { ...current, subscription: next });
       setError('');
     } catch (cause) {
       setError((cause as Error).message);
@@ -138,7 +143,7 @@ export default function DocumentEditorPage() {
           {status === 'connected' && peopleOnline.length > 0 && <span className="doc-presence" title={peopleOnline.join(', ')}>{peopleOnline.length}<T zh=" 人在线" en=" online" /></span>}
         </>}
         <div className="doc-topbar-actions">
-          {details && <button type="button" className="docs-button" onClick={() => setShareOpen(true)}><Share2 size={16} /><span><T zh="共享" en="Share" /></span></button>}
+          {details?.canManage && <button type="button" className="docs-button" aria-label={tr({ zh: '共享', en: 'Share' })} onClick={() => setShareOpen(true)}><Share2 size={16} /><span><T zh="共享" en="Share" /></span></button>}
           <WcaAuth returnTo={returnPath} />
         </div>
       </header>
@@ -149,7 +154,7 @@ export default function DocumentEditorPage() {
               details={publicDocumentReadOnly ? { ...details, document: { ...details.document, role: 'viewer' } } : details} title={title} onError={setError}
               onShare={() => setShareOpen(true)} onSubscriptionChange={changeSubscription} />
           : <CollaborativeAccessState kind="document" id={id} returnPath={returnPath} state={{ status: 'loading' }} />}
-        {shareOpen && <CollaborativeSharePanel id={id} kind="document" details={details} reload={load} close={() => setShareOpen(false)} />}
+        {shareOpen && details.canManage && <CollaborativeSharePanel id={id} kind="document" details={details} reload={load} close={() => setShareOpen(false)} />}
       </> : (
         <CollaborativeAccessState
           kind="document"

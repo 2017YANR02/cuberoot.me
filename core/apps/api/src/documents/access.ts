@@ -24,7 +24,8 @@ export function resolveDocumentAccess(row: DocumentAccess, user: WcaUser | null)
   if (!role) return null;
   return {
     ...row, role,
-    canManage: !!user && (role === 'owner' || role === 'editor' && row.editors_can_share),
+    // A link can grant editing, but delegation applies only to named editors.
+    canManage: member === 'owner' || (member === 'editor' && row.editors_can_share),
     canExport: role === 'owner' || (role === 'editor' ? row.editors_can_export : row.viewers_can_export),
   };
 }

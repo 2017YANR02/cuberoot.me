@@ -9,7 +9,7 @@ export interface CollaborativeDocument {
   id: string;
   title: string;
   kind: DocumentKind;
-  ownerKey: string;
+  ownerKey?: string;
   role: DocumentRole;
   createdAt: string;
   updatedAt: string;

@@ -20,7 +20,7 @@ import WcaAuth from '@/components/WcaAuth';
 import { T, tr, useLang } from '@/i18n/tr';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { websocketApiUrl } from '@/lib/api-base';
-import { getAuthUser, getSessionToken, getWcaToken, useAuthUser } from '@/lib/auth-store';
+import { getAuthUser, getSessionToken, getWcaToken, useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { DocumentApiError, fetchDocument, updateDocumentTitle, type DocumentDetails } from '@/lib/document-api';
 import { buildSpreadsheetPdf, exportSpreadsheetCsv, exportSpreadsheetPdf, exportSpreadsheetXlsx } from '@/lib/spreadsheet-export';
 import { snapshot, SpreadsheetGrid, type SheetMap } from '@app-foundation/collaborative-documents/spreadsheet-grid';
@@ -29,8 +29,13 @@ import './spreadsheet.css';
 type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 type EditorSession = { ydoc: Y.Doc; provider: HocuspocusProvider; undo: Y.UndoManager };
 export default function SpreadsheetEditorPage() {
-  const lang = useLang();
   const [id] = useQueryState('id', parseAsString.withDefault(''));
+  const viewer = useOwnerKey();
+  return <Editor key={JSON.stringify([id, viewer])} id={id} />;
+}
+
+function Editor({ id }: { id: string }) {
+  const lang = useLang();
   const user = useAuthUser();
   const [details, setDetails] = useState<DocumentDetails | null>(null);
   const [loadState, setLoadState] = useState<CollaborativeLoadState>({ status: 'loading' });
@@ -105,7 +110,7 @@ export default function SpreadsheetEditorPage() {
   const saveTitle = async () => {
     if (installedCommunityDisabled() && details?.sharing?.access === 'anyone') return;
     const cleaned = title.trim(); if (details?.document.role !== 'owner' || !cleaned || cleaned === details.document.title) { if (!cleaned && details) setTitle(details.document.title); return; }
-    try { await updateDocumentTitle(details.document.id, cleaned); setDetails({ ...details, document: { ...details.document, title: cleaned } }); }
+    try { await updateDocumentTitle(details.document.id, cleaned); setDetails(current => current && { ...current, document: { ...current.document, title: cleaned } }); }
     catch (cause) { setError((cause as Error).message); }
   };
   const exportFile = async (format: 'xlsx' | 'csv' | 'pdf') => {
@@ -149,7 +154,7 @@ export default function SpreadsheetEditorPage() {
       </>}
       <div className="sheet-topbar-actions">
         {details && <div className="sheet-export-wrap"><button type="button" className="sheet-action" onClick={() => setExportOpen((open) => !open)} disabled={exporting || details.canExport === false}><Download size={16} /><T zh="导出" en="Export" /></button>{exportOpen && <div className="sheet-export-menu"><button type="button" className="sheet-export-option" onClick={() => void exportFile('xlsx')}><Download size={15} />Excel (.xlsx)</button><button type="button" className="sheet-export-option" onClick={() => void exportFile('csv')}><Download size={15} />CSV</button><button type="button" className="sheet-export-option" onClick={() => void exportFile('pdf')}><FileDown size={15} />PDF</button></div>}</div>}
-        {details && <button type="button" className="sheet-action" onClick={() => setShareOpen(true)}><Share2 size={16} /><T zh="共享" en="Share" /></button>}
+        {details?.canManage && <button type="button" className="sheet-action" onClick={() => setShareOpen(true)}><Share2 size={16} /><T zh="共享" en="Share" /></button>}
         <WcaAuth returnTo={returnPath} />
       </div>
     </header>
@@ -162,7 +167,7 @@ export default function SpreadsheetEditorPage() {
             <section className="sheet-comments" aria-label={tr({ zh: '表格批注', en: 'Spreadsheet comments' })}><CollaborativeComments ydoc={session.ydoc} canComment={!publicSheetReadOnly && details.document.role !== 'viewer'} /></section>
           </>
         : <CollaborativeAccessState kind="spreadsheet" id={id} returnPath={returnPath} state={{ status: 'loading' }} />}
-      {shareOpen && <CollaborativeSharePanel id={id} kind="spreadsheet" details={details} reload={load} close={() => setShareOpen(false)} />}
+      {shareOpen && details.canManage && <CollaborativeSharePanel id={id} kind="spreadsheet" details={details} reload={load} close={() => setShareOpen(false)} />}
     </> : (
       <CollaborativeAccessState
         kind="spreadsheet"

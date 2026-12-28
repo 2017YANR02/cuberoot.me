@@ -27,6 +27,16 @@ describe('real-time sharing enforcement', () => {
     expect(context).toMatchObject({ role, token: '', isAdmin: false });
     expect(connectionConfig.readOnly).toBe(role === 'viewer');
   });
+  it.each(['anyone', 'restricted'])('keeps live selections without broadcasting member identifiers (%s)', async access => {
+    row.general_access = access;
+    row.member_role = 'owner';
+    const context = await mocks.hooks.onAuthenticate({ documentName: 'document.test', token: 'signed', connectionConfig: {} });
+    const states = new Map([[42, { cursor: { from: 3 }, spreadsheet: { sheetId: 'A' },
+      user: { key: 'u42', name: 'Member', avatar: 'private', color: 'blue', role: 'owner' } }]]);
+    await mocks.hooks.beforeHandleAwareness({ context, states });
+    expect(states.get(42)).toEqual({ cursor: { from: 3 }, spreadsheet: { sheetId: 'A' },
+      user: { name: access === 'anyone' ? '#42' : 'Member', color: 'blue' } });
+  });
   it('downgrades an existing editor connection before handling another update', async () => {
     row.member_role = 'viewer';
     const context = { ...user, token: 'signed', role: 'editor' };
