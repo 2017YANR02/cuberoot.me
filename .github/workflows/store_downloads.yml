@@ -1,0 +1,70 @@
+name: Store download reports
+
+on:
+  schedule:
+    - cron: '17 12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-downloads
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: app-release-publish
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [apple, play]
+    env:
+      STORE: ${{ matrix.store }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            core/scripts/store-downloads
+            core/packages/shared/src
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Read private checkpoint
+        env:
+          DEPLOY_KEY: ${{ secrets.APP_RELEASE_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.APP_RELEASE_SSH_HOST }}
+          KNOWN_HOSTS: ${{ secrets.APP_RELEASE_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$DEPLOY_KEY" && test -n "$KNOWN_HOSTS"
+          [[ "$DEPLOY_HOST" =~ ^app-release@[a-zA-Z0-9_.-]+$ ]]
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/downloads
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/downloads -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" \
+            "set -eu; umask 077; mkdir -p ~/.local/share/cuberoot-downloads; cd ~/.local/share/cuberoot-downloads; if test -e $STORE.json; then test -s $STORE.json; cat $STORE.json; fi" > "$RUNNER_TEMP/previous.json"
+      - name: Fetch store reports
+        id: fetch
+        env:
+          ASC_REPORTS_ISSUER_ID: ${{ matrix.store == 'apple' && secrets.ASC_REPORTS_ISSUER_ID || '' }}
+          ASC_REPORTS_KEY_ID: ${{ matrix.store == 'apple' && secrets.ASC_REPORTS_KEY_ID || '' }}
+          ASC_REPORTS_PRIVATE_KEY: ${{ matrix.store == 'apple' && secrets.ASC_REPORTS_PRIVATE_KEY || '' }}
+          PLAY_REPORTS_SERVICE_ACCOUNT_JSON: ${{ matrix.store == 'play' && secrets.PLAY_REPORTS_SERVICE_ACCOUNT_JSON || '' }}
+        run: node core/scripts/store-downloads/run.ts "$STORE" "$RUNNER_TEMP/previous.json" "$RUNNER_TEMP/next.json"
+      - name: Save aggregates and last attempt, including store errors
+        if: ${{ !cancelled() && steps.fetch.outcome != 'skipped' }}
+        env:
+          DEPLOY_HOST: ${{ secrets.APP_RELEASE_SSH_HOST }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f ~/.ssh/downloads' EXIT
+          test -s "$RUNNER_TEMP/next.json"
+          ssh -i ~/.ssh/downloads -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" \
+            "set -eu; umask 077; cd ~/.local/share/cuberoot-downloads; f=\$(mktemp); trap 'rm -f \"\$f\"' EXIT; cat > \"\$f\"; test \$(wc -c < \"\$f\") -eq $(wc -c < "$RUNNER_TEMP/next.json"); mv -f \"\$f\" $STORE.json" < "$RUNNER_TEMP/next.json"

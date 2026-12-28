@@ -5,6 +5,7 @@ import { parseAsStringEnum, useQueryState } from 'nuqs';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import { SkeletonBlock } from '@/components/ContentSkeleton';
 import AdminSectionNavigation from '../AdminSectionNavigation';
+import DownloadAnalytics from './DownloadAnalytics';
 import AssistantMonitoring from '../AssistantMonitoring';
 import { DashboardChart } from '../Dashboard';
 import { HelpCircle, RefreshCw } from '@app-foundation/icons/lucide';
@@ -31,7 +32,7 @@ export default function ProductAnalyticsPage() {
   const admin = useIsAdmin();
   const owner = useOwnerKey();
   const [mounted, setMounted] = useState(false);
-  const [tab] = useQueryState('tab', parseAsStringEnum(['usage', 'ai']).withDefault('usage'));
+  const [tab] = useQueryState('tab', parseAsStringEnum(['usage', 'ai', 'downloads']).withDefault('usage'));
   useEffect(() => setMounted(true), []);
 
   if (!mounted) return <main className="admin-hub" />;
@@ -39,10 +40,10 @@ export default function ProductAnalyticsPage() {
     <p className="admin-hub__status">{t('只有管理员可以查看统计数据。', 'Only administrators can view analytics.')}</p>
     <AppLink href="/account" prefetch={false}>{t('前往账号页', 'Go to account')}</AppLink></main>;
 
-  return <main className={`admin-hub admin-hub--dashboard${tab === 'usage' ? ' product-analytics' : ''}`}>
+  return <main className={`admin-hub admin-hub--dashboard${tab !== 'ai' ? ' product-analytics' : ''}`}>
     <AdminSectionNavigation group="analytics" active={tab} />
     <div className="admin-section-body" key={tab}>
-      {tab === 'ai' ? <AssistantMonitoring /> : <ProductAnalyticsContent key={owner} />}
+      {tab === 'ai' ? <AssistantMonitoring /> : tab === 'downloads' ? <DownloadAnalytics key={owner} /> : <ProductAnalyticsContent key={owner} />}
     </div>
   </main>;
 }

@@ -76,11 +76,17 @@ App「我的」页由宿主提供原生版本和渠道：direct 检查官网清�
 
 ## 基础统计
 
-`POST /v1/downloads/events` 接收 `{ "channel": "play" | "apk" | "windows-installer" | "windows-portable", "language": "en" | "zh" }`，返回 `204`。上限 256 字节、每个来源 IP 每分钟 30 次，非法字段返回 `400`，超限返回 `429`。IP 仅用于现有进程内限流，不进入本事件日志。
+管理员在「产品使用分析 → App 下载」查看 `/zh/admin/product-analytics?tab=downloads`。读接口 `GET /v1/admin/downloads?v=2` 与录入接口 `PUT /v1/admin/downloads/store` 均要求管理员登录，响应为 private, no-store。需同时发布 API 和 Web。商店后台、官网文件传输与入口点击分开统计，不能相加。
+
+- Apple 和 Google Play 自动汇总。其他渠道可录入截止日和非负整数，同日更正替换原值。旧手动快照保留在 API 持久目录 `/root/core-api/data/download-stores/`（`APP_DOWNLOAD_STORE_DIR`），仅在自动报表缺失或截止日更早时显示。无数据时显示「—」。
+- 官网按 UTC 显示最近 7、14、30 天内可读的实际日期，首尾日期可能不完整。按轮转日期合并活动日志与 `/var/lib/cuberoot-log-archive` 的副本。只读 PM2 的 `core-api-out.log` 与静态站 `static.cuberoot.me.log`，仅返回聚合结果。手动刷新可复用一分钟内的计算。若没有相应日志显示「—」。
+- 完整传输要求 GET、HTTP 200 和发送字节数等于对应安装包大小。Android 的 latest.apk 同时匹配保留的历史 APK 大小。206 分段请求独立计数，不拼接。更新、脚本与重复请求可能计入，无法据此推断实际安装人数。扫码自动跳转不算手动点击。
+
+`POST /v1/downloads/events` 接收 `{ "channel": "ios" | "macos" | "dmg" | "play" | "apk" | "windows-installer" | "windows-portable", "language": "en" | "zh" }`，返回 `204`。上限 256 字节、每个来源 IP 每分钟 30 次，非法字段返回 `400`，超限返回 `429`。IP 仅用于现有进程内限流，不进入本事件日志。
 
 点击普通链接时独立发送 `keepalive` 请求，不等待统计响应、不带账号凭据；统计故障不阻断商店跳转或文件下载。禁用按钮不记录事件。暂不记录页面浏览、访客 ID、完整 URL、Referer、User-Agent 或安装数据。
 
-后端复用 `diagnosticLog` 输出 JSON 行：`event=download_click`、服务端时间、进程 PID、`platform=android`、渠道、语言。沿用 API 的 PM2 标准输出日志，不新增数据表或常驻统计服务。日志保留周期取决于运行环境轮转策略，此功能不承诺永久保留；已有日志可跨进程重启汇总。尚无后台统计页面。
+后端复用 `diagnosticLog` 输出 JSON 行：`event=download_click`、服务端时间、进程 PID、平台、渠道、语言。沿用 API 的 PM2 标准输出日志，不新增数据表或常驻统计服务。日志保留周期取决于运行环境轮转策略，此功能不承诺永久保留；已有日志可跨进程重启汇总。
 
 先从部署进程的标准输出日志取得所需期间的原始 JSON 行文件，再从 `core/` 执行以下 PowerShell 命令（文件名示例，替换为实际导出的文件）：
 
@@ -91,6 +97,23 @@ Get-Content -LiteralPath C:\logs\core-api-out.log | pnpm --filter @cuberoot/serv
 脚本流式读取标准输入，忽略非下载日志，输出按 UTC 自然日、渠道、语言汇总的 TSV：`date_utc / channel / language / clicks`。输入应使用无 PM2 终端前缀的原始日志；多个轮转日志不能重复导入相同记录。
 
 计数仅代表后端收到的点击事件，重复点击会累加；离线、拦截、限流可能漏计，公开接口也不能杜绝伪造。因此不是独立用户数、完成下载数、安装数或精确转化率。实际文件流量与传输错误在启用托管后看静态服务/CDN 日志，商店安装数据看商店后台。
+
+### 小程序访问
+
+API 服务启动后读取已有的微信和抖音小程序配置，每小时检查是否有新报表。北京时间中午后取前一日数据，失败保留旧报表并重试。只保存最新的日期、累计用户、当日新增、访问用户和打开次数到 `APP_DOWNLOAD_STORE_DIR` 下的 `mini-*.json`。微信使用稳定令牌的非强制刷新模式读取访问趋势和概况。抖音按[行为分析](https://developer.open-douyin.com/docs/resource/zh-CN/mini-app/develop/server/operation/data-analysis/user-analysis/behavior-analysis-datav3)日期行取值，公司应用和原版分别展示。小程序使用数据独立于下载和安装，不能跨应用去重。
+
+### 商店每日同步
+
+`.github/workflows/store_downloads.yml` 计划在每天 12:17 UTC（北京时间 20:17）从 main 执行。两个商店分别运行，失败时保留上次数据，次日重试。可通过 Actions 的 Store download reports 手动重跑，不需要重新录入数字。GitHub 调度可能延迟，[公开仓库连续 60 天无活动会停用定时工作流](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)。Admin 超过 48 小时没有收到运行记录时提示检查任务。任务成功但数据日期落后超过 3 天（Apple）或 8 天（Play）时单独提示报表滞后。
+
+1. 在仅允许 main 的 `app-release-publish` 环境配置以下报表专用 secrets。沿用上文三个 SSH secrets，保持主机指纹校验。不要填写浏览器 cookie，也不复用 Play 发布账号。
+2. Apple 由管理员为 App 6816632957 一次性开启 [Analytics Reports](https://developer.apple.com/documentation/appstoreconnectapi/downloading-analytics-reports)。先确认现有请求，缺少时运行 `asc analytics request --app 6816632957 --access-type ONGOING --reuse-existing` 和 `asc analytics request --app 6816632957 --access-type ONE_TIME_SNAPSHOT --reuse-existing`。日常只读使用 Sales and Reports 团队密钥，在环境配置 `ASC_REPORTS_ISSUER_ID`、`ASC_REPORTS_KEY_ID`、`ASC_REPORTS_PRIVATE_KEY`（完整 PEM）。首次生成通常需要 1–2 天。持续请求停用时重新开通，若历史丢失或中断过长导致无法覆盖，请申请新的历史快照。
+3. Google Play 配置 `PLAY_REPORTS_SERVICE_ACCOUNT_JSON`，使用拥有全局「查看应用信息」权限的专用服务账号。只申请 Storage 只读范围。按 [Google 月报说明](https://support.google.com/googleplay/android-developer/answer/6135870?hl=en)，日数据可能延迟 3–7 天。
+4. 发布工作流、API 和 Web 后运行一次，检查两个任务和 Admin 的截止日期、来源与上次成功时间。初次对账按两个商店各自报表的同一截止日核对。次日确认自动触发及时间推进，报表未变时累计值应保持不变。
+
+Apple 读取 [App Store Downloads Standard](https://developer.apple.com/documentation/analytics-reports/app-download) 的 DAILY 实例，按事件日期汇总 First-time Download，iPhone 与 iPad 合计，Mac 单列。[同一实例多分片相加，后发实例整日替换](https://developer.apple.com/documentation/analytics-reports/data-completeness-corrections)。首次要求历史覆盖 2026-11 上架月。Play 从 2026-10 首个月开始每天重读 me.cuberoot.app 的 installs overview，按日期累加 Daily User Installs。不能使用样本中恒为零的 Total User Installs 或当前活跃设备数。
+
+仅将日汇总与状态经 SSH 原子替换到 API 同机 `/home/app-release/.local/share/cuberoot-downloads/{apple,play}.json`。目录 0700，文件 0600，API 通过 `APP_DOWNLOAD_SYNC_DIR` 可指定读取目录。原始报表、链接、令牌均不写入该目录。若迁移主机，需要同步保存这个目录，确保定时任务写入位置和 API 读取位置一致。
 
 ## 本地验证与发布边界
 

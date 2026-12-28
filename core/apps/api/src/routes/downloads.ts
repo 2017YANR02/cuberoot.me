@@ -1,4 +1,9 @@
 /** @module Anonymous download-entry clicks, recorded in the existing structured log. */
+import { DOWNLOAD_PLATFORMS, automaticStore, type DownloadChannel } from '@cuberoot/shared/product-analytics';
+import { requireAdmin } from '../utils/recon_helpers.js';
+import { miniReports } from '../observability/mini_reports.js';
+import { downloadTotals } from '../observability/downloads.js';
+import { storeReport, parseStoreSnapshot, saveStoreSnapshot } from '../observability/download_stores.js';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { diagnosticLog } from '../observability/request.js';
@@ -24,10 +29,25 @@ downloadRoutes.post('/downloads/events', bodyLimit({ maxSize: 256 }), async (c) 
   }
   const event = body as Record<string, unknown>;
   if (Object.keys(event).some((key) => key !== 'channel' && key !== 'language')
-    || !['play', 'apk', 'windows-installer', 'windows-portable'].includes(event.channel as string)
+    || typeof event.channel !== 'string' || !Object.hasOwn(DOWNLOAD_PLATFORMS, event.channel)
     || !['en', 'zh'].includes(event.language as string)) {
     return c.json({ error: 'Invalid download event' }, 400);
   }
-  diagnosticLog('download_click', { platform: String(event.channel).startsWith('windows-') ? 'windows' : 'android', channel: event.channel, language: event.language });
+  diagnosticLog('download_click', { platform: DOWNLOAD_PLATFORMS[event.channel as DownloadChannel], channel: event.channel, language: event.language });
   return c.body(null, 204);
+});
+
+downloadRoutes.get('/admin/downloads', async c => {
+  c.header('Cache-Control', 'private, no-store');
+  await requireAdmin(c);
+  const [totals, stores, mini] = await Promise.all([downloadTotals(), storeReport(), miniReports()]);
+  return c.json({ ...totals, ...stores, mini });
+});
+
+downloadRoutes.put('/admin/downloads/store', bodyLimit({ maxSize: 512 }), async c => {
+  c.header('Cache-Control', 'private, no-store');
+  await requireAdmin(c);
+  const row = parseStoreSnapshot(await c.req.json().catch(() => null));
+  if (!row || automaticStore(row.channel)) return c.json({ error: 'Invalid store report' }, 400);
+  return c.json(await saveStoreSnapshot(row));
 });

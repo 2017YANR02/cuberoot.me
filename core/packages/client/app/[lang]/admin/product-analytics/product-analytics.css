@@ -19,3 +19,51 @@
   .product-analytics .admin-dashboard__metrics strong { font-size: 1.6rem; }
   .product-analytics .admin-dashboard__panel { padding: 16px; }
 }
+.product-analytics .admin-section-switch { flex-wrap: wrap; }
+.download-report-scroll { overflow-x: auto; }
+.download-report .product-analytics__details { margin-bottom: 28px; }
+.download-report .admin-dashboard-select { width: 9em; }
+.download-report tfoot { font-weight: 600; }
+.download-report-status { display: flex; gap: 8px 28px; flex-wrap: wrap; font-size: .875rem; color: var(--muted-foreground); }
+.download-report h2 { font-size: 1.2rem; margin: 0; }
+.download-report > p { font-size: .875rem; color: var(--muted-foreground); margin: 8px 0; }
+.download-report .admin-dashboard__table + .admin-dashboard__toolbar { margin: 28px 0 8px; }
+.download-report .admin-dashboard__table td { font-variant-numeric: tabular-nums; color: var(--foreground); }
+.product-analytics .download-report .admin-dashboard__metrics > div { grid-row: span 3; }
+.download-report .admin-dashboard__metrics a { color: inherit; }
+.download-report .admin-dashboard__metrics a:is(:hover, :focus-visible) { color: var(--primary); }
+.admin-hub:has(.download-report) h1 { font-size: clamp(2rem, 3vw, 2.5rem); font-weight: 650; }
+.download-report .admin-dashboard__toolbar h2 { margin-right: auto; }
+.download-report .download-refresh { display: inline-flex; gap: 6px; align-items: center; order: 1; }
+.download-report .admin-dashboard__toolbar p, .download-report .product-analytics__details { color: var(--muted-foreground); font-size: .875rem; }
+.download-report .admin-dashboard__metrics > div, .download-trend, .download-report .download-report-scroll {
+  background: var(--card);
+  border: 0;
+  border-radius: 18px;
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.download-report .admin-dashboard__metrics > div { padding: 20px; }
+.download-report .admin-dashboard__metrics span { display: flex; align-items: center; gap: 8px; font-weight: 550; }
+.download-report .admin-dashboard__metrics svg { color: var(--accent); }
+.download-report [data-store="ios"] svg { color: var(--signal-info); }
+.download-report [data-store="macos"] svg { color: var(--article-blue); }
+.download-report [data-store="play"] svg { color: var(--signal-success); }
+.download-report .admin-dashboard__metrics strong { letter-spacing: -.03em; font-weight: 600; }
+.download-report .download-report-source { margin: 0 0 20px; }
+.download-report .download-report-scroll { padding: 6px 14px; }
+.download-report .download-report-scroll :is(th,td) { padding: 10px 6px; border-color: color-mix(in srgb, var(--foreground) 9%, transparent); }
+.download-report .download-report-scroll tbody th { color: var(--foreground); font-weight: 500; }
+.download-report .download-report-scroll thead th { font-size: .8rem; font-weight: 500; }
+.download-report .download-report-scroll :is(tbody:last-child,tfoot) tr:last-child > * { border: 0; }
+.download-report-split { display: grid; gap: 16px; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+.download-trend { padding: 22px; margin: 0; display: flex; flex-direction: column; min-height: 250px; }
+.download-trend figcaption { font-weight: 550; }
+.download-trend-bars { flex: 1; display: flex; padding-top: 12px; }
+.download-trend-bars > div { position: relative; flex: 1; display: flex; justify-content: flex-end; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 26px; }
+.download-trend-bars > div > div { width: 65%; max-width: 40px; border-radius: 6px 6px 2px 2px; background: var(--signal-info); }
+.download-trend-bars span, .download-trend-bars small { font-size: .75rem; font-variant-numeric: tabular-nums; }
+.download-trend-bars small { position: absolute; top: calc(100% + 8px); color: var(--muted-foreground); }
+@container admin-dashboard (max-width: 900px) {
+  .download-report-split { grid-template-columns: minmax(0, 1fr); }
+  .download-report .admin-dashboard__metrics > div { padding: 14px; }
+}
