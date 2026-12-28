@@ -117,6 +117,17 @@ describe('ReconSubmitForm editing', () => {
     memoTime: 3.01, solveNum: 2, dupReason: 'repeat_scramble', tps: 4,
   } as Awaited<ReturnType<typeof getRecon>>;
 
+  it('keeps the unregistered reconstructor on an auth refresh during edit', async () => {
+    vi.mocked(getRecon).mockResolvedValueOnce({ ...solve, reconer: 'Other author' });
+    await render('7');
+    fixture.user = { ...fixture.user!, name: 'Refreshed editor' };
+    await render('7');
+    await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+    expect(updateRecon).toHaveBeenCalledWith(7, expect.objectContaining({
+      reconer: 'Other author', reconerId: '',
+    }));
+  });
+
   it('drops the previous duplicate immediately, ignores late matches and permits a save during debounce', async () => {
     vi.useFakeTimers();
     try {

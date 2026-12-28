@@ -1698,13 +1698,12 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
 
   // ── Auto-fill reconer from auth user (once on login) ──
   useEffect(() => {
-    if (!authUser) return;
-    setForm(p => ({
-      ...p,
-      reconer: p.reconer || authUser.name,
-      reconerId: p.reconerId || authUser.wcaId,
-    }));
-  }, [authUser]);
+    if (!authUser || isEditing) return;
+    // A free-text name without a WCA ID is already a complete identity.
+    setForm(p => p.reconer || p.reconerId ? p : {
+      ...p, reconer: authUser.name, reconerId: authUser.wcaId,
+    });
+  }, [authUser, isEditing]);
 
   // ── Normalized cross toggle ──
   const [normalized, setNormalized] = useState(false);
