@@ -1,3 +1,6 @@
+import { replayRing, ringAngle, ringFraction, type RingStage } from '@cuberoot/timer-ui/reconstruct/timeline-model';
+import { facePermFor, normalizeSolve, type CubeFace } from '@cuberoot/shared/timer/reconstruct/orient';
+import { CUBE_COLOR_LETTER_FOR_FACE } from '@cuberoot/puzzle-render-core/support/cube-colors';
 import type { Solve } from '@cuberoot/shared/timer/types';
 import { encodeReplayPayload } from '@cuberoot/shared/timer/replay-encode';
 import {
@@ -17,6 +20,15 @@ import { nativeTimerGyroPlayback } from './native-timer-gyro';
 import { miniProgramApi } from './platform';
 
 export { shouldAutoRecap };
+
+// Keep the static SVG out of the frame payload. The native layer only moves the cursor.
+function ringImage(ring: ReturnType<typeof replayRing>) {
+  const bars = ring.paths.map(p => `<path fill="${p.fill}" d="${p.d}"/>`).join('');
+  const captions = ring.labels.map(({ text, transform }) =>
+    `<text transform="${transform}" text-anchor="middle" dy="4" font-size="13">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -200 400 400" width="800" height="800" fill="#888888"><path d="${ring.rails.join(' ')}"/><g stroke="#888888" stroke-width=".65" stroke-opacity=".5">${bars}</g>${captions}</svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
 
 /** Native projection of the same raw encoder track shown in the timer report. */
 export function createNativeTimerRecap(
@@ -42,6 +54,28 @@ export function createNativeTimerRecap(
     return { ...step, key: stage?.key ?? String(index), label: stage?.[language] ?? '', endIndex };
   });
   const slots = method === 'cfop' && segments ? computeF2lSlots(solve.scramble, raw, solve.timeMs, segments) : null;
+  const ringStages: RingStage[] = [];
+  const perm = slots && facePermFor(normalizeSolve(solve.scramble, raw).rotation);
+  const sticker = (side: string) => {
+    const face = perm && (Object.keys(perm) as CubeFace[]).find(face => perm[face] === side);
+    return face ? CUBE_COLOR_LETTER_FOR_FACE[face] : '';
+  };
+  let fromMs = 0;
+  function append(kind: string, label: string, index: number | null, comment?: string) {
+    const toMs = index === null ? undefined : moves[index]?.ts;
+    if (toMs === undefined || toMs <= fromMs) return;
+    ringStages.push({ kind, label, comment, fromMs, toMs });
+    fromMs = toMs;
+  }
+  for (const stage of stages) {
+    if (stage.key === 'f2l' && slots) {
+      for (const pair of slots.slots) {
+        append('f2l', 'F' + pair.order, pair.endIdx, [...pair.slot].map(sticker).join(''));
+      }
+    }
+    append(stage.key, stage.label, stage.endIndex, stage.key === 'cross' && perm ? sticker('D') + ' cross' : undefined);
+  }
+  const ring = ringImage(replayRing(ringStages, raw, endMs, method === 'cfop'));
   const slices = sliceReconstruction(raw, solve.timeMs, solve.bld?.memoMs);
   const summary = reconstructionSummary(raw, solve.timeMs, null, walk?.totalExecutionMs ?? metrics?.totalExecutionMs ?? null, solve.bld?.memoMs);
   const waste = metrics ? detectWastedWork(solve.scramble, raw) : null;
@@ -66,10 +100,10 @@ export function createNativeTimerRecap(
     } else if (includeImage && !image) {
       image = nativeTimerPreview(solve.event, setup);
     }
-    return { index, total: moves.length, timeMs, endMs, playing, image: includeImage ? image : '', move: moves[index - 1]?.m ?? '', setup };
+    return { index, total: moves.length, timeMs, endMs, angle: ringAngle(timeMs / Math.max(1, endMs)), playing, image: includeImage ? image : '', move: moves[index - 1]?.m ?? '', setup };
   }
   return {
-    id: solve.id, scramble: solve.scramble, timeMs: solve.timeMs, inspectionMs: solve.inspectionMs ?? null,
+    ring, ringFraction, id: solve.id, scramble: solve.scramble, timeMs: solve.timeMs, inspectionMs: solve.inspectionMs ?? null,
     device: solve.device ?? null, method, rows, stages, slots, slices, summary, ...gyro,
     pickupMs: walk?.pickupMs ?? metrics?.pickupMs ?? null,
     putDownMs: walk ? walk.putDownMs : metrics?.putDownMs ?? null,

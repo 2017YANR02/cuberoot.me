@@ -1254,26 +1254,18 @@
             <view><text>{{copy.recapFluency}}</text><text>{{recapSummary.fluency != null ? recapSummary.fluency + '%' : '–'}}</text></view>
           </view>
           <view class="nt-solver-playback">
-            <view class="nt-live-cube nt-recap-cube">
-              <image wx:if="{{!recapCanvasReady}}" src="{{recapFrame.image}}" mode="aspectFit" aria-label="{{copy.preview}}" />
-              <canvas wx:if="{{recapCanvas}}" type="webgl" id="nt-recap-canvas" class="nt-live-canvas {{recapCanvasReady ? 'nt-live-canvas--ready' : ''}}" aria-label="{{copy.preview}}" />
+            <view id="nt-recap-ring" class="nt-recap-ring" bindtouchstart="recapRingDown" catchtouchmove="seekRecapRing" bindtouchend="recapRingUp" bindtouchcancel="recapRingUp">
+              <image class="nt-recap-band" src="{{recapRing}}" />
+              <image class="nt-recap-band" src="{{recapRing}}" style="-webkit-mask-image:conic-gradient(black {{recapFrame.angle}}deg, transparent 0)" />
+              <view class="nt-recap-needle" style="transform:rotate({{recapPlaying ? recapInitialAngle : recapFrame.angle}}deg);{{recapPlaying ? 'animation:nt-recap-sweep ' + recapAnimationMs + 'ms linear forwards' : ''}}"></view>
+              <view class="nt-live-cube nt-recap-cube">
+                <image wx:if="{{!recapCanvasReady}}" src="{{recapFrame.image}}" mode="aspectFit" aria-label="{{copy.preview}}" />
+                <canvas wx:if="{{recapCanvas}}" type="webgl" id="nt-recap-canvas" class="nt-live-canvas {{recapCanvasReady ? 'nt-live-canvas--ready' : ''}}" aria-label="{{copy.preview}}" />
+              </view>
             </view>
             <view wx:if="{{recapHasGyro && recapCanvasReady}}" class="nt-setting"><text>{{copy.recapGyro}}</text><switch checked="{{recapGyro}}" bindchange="toggleRecapGyro" aria-label="{{copy.recapGyro}}" /></view>
             <view class="nt-setting"><text>{{recapFrame.index}} / {{recapFrame.total}} {{recapFrame.move}}</text>
               <button class="nt-control" bindtap="toggleRecapPlayback" hover-class="press-feedback">{{recapPlaying ? copy.solverPause : copy.solverPlay}}</button>
-            </view>
-            <view wx:if="{{recapSegmented}}" class="nt-recap-position">
-              <view class="nt-recap-track" aria-hidden="true">
-                <view wx:for="{{recapStages}}" wx:key="key" class="nt-recap-tone-{{index}}" style="width:{{item.width}}%"></view>
-              </view>
-              <slider min="0" max="{{recapFrame.total}}" value="{{recapFrame.index}}" block-size="14" active-color="transparent" background-color="transparent" bindchange="seekRecap" aria-label="{{copy.solverPlay}}" />
-            </view>
-            <slider wx:else min="0" max="{{recapFrame.total}}" value="{{recapFrame.index}}" bindchange="seekRecap" aria-label="{{copy.solverPlay}}" />
-          </view>
-          <view wx:if="{{recapStages.length}}" class="nt-recap-labels">
-            <view wx:for="{{recapStages}}" wx:key="key">
-              <view class="nt-recap-tone-{{index}}"></view>
-              <text>{{item.label}}</text><text>{{item.result}}</text>
             </view>
           </view>
           <view class="nt-actions">

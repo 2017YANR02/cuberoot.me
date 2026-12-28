@@ -951,13 +951,26 @@
 }
 .rc-nogyro-fix:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 
-/* ── 时间轴:一步两段,亮 = 在拧,暗 = 在看 ────────────────────────────
-   段的位置就是它在时间上的位置,所以不能用 flex 均分 —— 一律绝对定位。
-   全页只有一根:回放那根(阶段名 + 阶段用时 + 游标,可点着跳)。 */
-.stl { position: relative; width: 100%; }
-.stl-track-wrap { position: relative; }
+/* The centre stays available to the 3D view's orbit gesture. */
+.stl {
+  position: relative; width: min(100%, 440px); aspect-ratio: 1;
+  margin-inline: auto; flex: none;
+}
+.stl .reconstruct-playback-cube {
+  position: absolute; inset: 18%; align-items: center; --cube-h: 100%;
+}
+.stl .reconstruct-playback-cube > * { width: 100%; height: 100%; }
+.stl-track {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; touch-action: none; user-select: none; font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+.stl-hit { pointer-events: stroke; touch-action: none; cursor: pointer; }
+.stl-track:focus-visible { outline: none; }
+.stl-track:focus-visible .stl-cursor { color: var(--accent); }
+.stl-cursor { filter: drop-shadow(0 0 1.5px var(--background)); }
 .stl-tooltip {
-  position: absolute; z-index: 2; bottom: 100%; transform: translateX(-50%);
+  position: absolute; z-index: 2; bottom: 100%; left: 50%; transform: translateX(-50%);
   display: flex; flex-direction: column; gap: 3px;
   width: max-content; max-width: calc(100vw - 16px); box-sizing: border-box;
   margin-bottom: 4px; padding: 6px 8px;
@@ -966,58 +979,6 @@
   font-size: 12px; pointer-events: none;
 }
 .stl-tooltip-moves { font-family: var(--font-mono); overflow-wrap: anywhere; }
-.stl-track {
-  position: relative; width: 100%; height: 12px;
-  border-radius: 6px; overflow: hidden;
-  background: var(--muted);  background: color-mix(in srgb, var(--foreground) 7%, transparent);
-  /* button 复位:这条轨道本身就是 seek 的点击区 */
-  appearance: none; border: 0; padding: 0; display: block;
-}
-button.stl-track { cursor: ew-resize; touch-action: none; user-select: none; }
-.stl-seg {
-  position: absolute; top: 0; bottom: 0;
-  border-radius: 6px;
-  --stl-c: var(--muted-foreground);
-  background: var(--stl-c);
-}
-.stl-seg[data-color='cross'] { --stl-c: var(--rc-stage-cross); }
-.stl-seg[data-color='f2l']   { --stl-c: var(--rc-stage-f2l); }
-.stl-seg[data-color='oll']   { --stl-c: var(--rc-stage-oll); }
-.stl-seg[data-color='pll']   { --stl-c: var(--rc-stage-pll); }
-/* 四对 F2L 同一个蓝但逐对退一档 —— 暗的停顿已经把它们分开了,深浅只是让
-   「第几对」不用数也看得出来。退太多会让第 4 对看着像背景,所以只走到 64%。 */
-.stl-seg[data-color='f2l'][data-shade='1'] { --stl-c: color-mix(in srgb, var(--rc-stage-f2l) 88%, var(--background)); }
-.stl-seg[data-color='f2l'][data-shade='2'] { --stl-c: color-mix(in srgb, var(--rc-stage-f2l) 76%, var(--background)); }
-.stl-seg[data-color='f2l'][data-shade='3'] { --stl-c: color-mix(in srgb, var(--rc-stage-f2l) 64%, var(--background)); }
-/* 停顿:同一个色压暗,所以「这段发呆属于哪一步」不用连线也看得出来。 */
-.stl-seg[data-pause] { background: color-mix(in srgb, var(--stl-c) 26%, transparent); }
-.stl-cursor {
-  position: absolute; top: -2px; bottom: -2px; width: 2px;
-  margin-left: -1px; border-radius: 1px;
-  background: var(--foreground);
-  box-shadow: 0 0 0 1px var(--background);  box-shadow: 0 0 0 1px color-mix(in srgb, var(--background) 70%, transparent);
-}
-
-.stl-row { position: relative; height: 15px; }
-.stl-times { margin-bottom: 3px; }
-.stl-names { margin-top: 3px; }
-.stl-cap {
-  position: absolute; top: 0;
-  text-align: center; white-space: nowrap;
-  /* 不裁:OLL / PLL 常常只占轨道的百分之几,裁掉就成了「0.0」和半个字。宁可让它
-     压出格子一点点 —— 相邻两段同时窄到会打架的情况,时间本来也读不出来。 */
-  overflow: visible;
-  font-size: 11px; line-height: 15px;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted-foreground);
-}
-.stl-times .stl-cap { color: var(--foreground); font-weight: 600; }
-.stl-names .stl-cap { letter-spacing: 0.06em; }
-.stl-names .stl-cap[data-color='cross'] { color: var(--rc-stage-cross); }
-.stl-names .stl-cap[data-color='f2l']   { color: var(--rc-stage-f2l); }
-.stl-names .stl-cap[data-color='oll']   { color: var(--rc-stage-oll); }
-.stl-names .stl-cap[data-color='pll']   { color: var(--rc-stage-pll); }
-
 /* ── 分步动作列表 ─────────────────────────────────────────────────────
    动作 + 标注 + 徽章。没有卡片框,层级全靠留白和字重。 */
 .sml { position: relative; --sml-move-size: 13px; }
@@ -1075,19 +1036,8 @@ button.stl-track { cursor: ew-resize; touch-action: none; user-select: none; }
 
 /* 陀螺仪开关。只在这把真的录到姿态时出现,所以它没有「禁用态」这一说。 */
 .reconstruct-playback-gyro { display: flex; justify-content: flex-end; }
-/* 陀螺仪视图自己撑高度(WebGL 画布靠容器测量),给它一个和展开图差不多的框,
-   免得开关一按整块高度跳一下。 */
-.reconstruct-playback-cube.is-gyro { display: block; height: 220px; }
-.reconstruct-playback-cube.is-gyro > * { width: 100%; height: 100%; }
 .reconstruct-playback-gyro .bool-toggle-label {
   color: var(--muted-foreground); font-size: 11px;
-}
-
-/* Chromium 103 installed hosts: custom properties accept color-mix text even
-   when the paint property cannot, so give timeline colors an explicit fallback. */
-@supports not (color: color-mix(in srgb, white, black)) {
-  .stl-seg[data-color='f2l'][data-shade] { --stl-c: var(--rc-stage-f2l); }
-  .stl-seg[data-pause] { background: var(--stl-c); opacity: 0.26; }
 }
 
 /* Same live analysis as the side panel; one stage directly below the cube. */

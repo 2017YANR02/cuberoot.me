@@ -527,6 +527,7 @@ interface NativePage {
   recapCube?: NativeTimerCubeView;
   recapIndex?: number;
   recapTimeMs?: number;
+  recapDrag?: { x: number; y: number; fraction?: number };
   recapGyro?: boolean;
   recapAnimation?: ReturnType<typeof setInterval>;
   autoRecapId?: string;
@@ -999,7 +1000,7 @@ function disposeRecapView(p: NativePage) {
   if (p.recapAnimation) clearInterval(p.recapAnimation);
   p.recapAnimation = undefined; p.recapIndex = undefined; p.recapTimeMs = undefined;
   p.recapCube?.dispose(); p.recapCube = undefined;
-  p.recap = undefined;
+  p.recap = undefined; p.recapDrag = undefined;
   p.setData({ recapCanvas: false, recapCanvasReady: false });
 }
 function showRecapFrame(p: NativePage, frame: ReturnType<NativeTimerRecap['seek']>, animate = false) {
@@ -4031,20 +4032,13 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         const report = p.recap = createNativeTimerRecap(solve, getMiniProgramLocale()) ?? undefined;
         if (!report) return;
         p.recapGyro = report.hasGyro && t?.settings.gyroEnabled === true;
-        // The native slider seeks by move count, including when several stages finish together.
-        let boundary = 0;
-        const recapStages = report.stages.map(stage => {
-          const start = boundary;
-          if (stage.endIndex != null) boundary = Math.max(start, Math.min(report.total, stage.endIndex + 1));
-          return { ...stage, result: formatMs(stage.stepMs), width: (boundary - start) * 100 / report.total };
-        });
         const useWebGl = timerEventNxnSize(solve.event) === 3 && Boolean(p.createSelectorQuery);
         const initialFrame = report.seek(0, !useWebGl);
         p.recapIndex = initialFrame.index;
         p.recapTimeMs = initialFrame.timeMs;
         this.setData({ recapFrame: initialFrame, recapRows: report.rows, recapHasGyro: report.hasGyro, recapGyro: p.recapGyro,
           recapCanvas: false, recapCanvasReady: false,
-          recapStages, recapSegmented: boundary > 0,
+          recapRing: report.ring,
           recapSummary: { time: formatMs(effectiveMs(solve)), moves: report.summary.stm, tps: report.summary.tps.toFixed(2), fluency: report.summary.fluency },
           recapScramble: report.scramble, recapAlgorithm: report.algorithm,
         });
@@ -4074,13 +4068,32 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       } catch { if (current()) this.setData({ formError: copy().solverUnavailable }); }
       finally { if (current()) this.setData({ recapLoading: false }); }
     },
-    seekRecap(e: WechatMiniprogram.SliderChange) {
-      const p = this as unknown as NativePage;
-      if (p.sheet !== 'recap' || !p.recap) return;
+    recapRingDown(e: WechatMiniprogram.TouchEvent) {
+      const p = this as unknown as NativePage, sample = e.changedTouches[0];
+      const query = p.createSelectorQuery?.() ?? miniProgramApi().createSelectorQuery?.();
+      if (!sample || !query || !p.recap) return;
+      const report = p.recap;
+      query.select('#nt-recap-ring').boundingClientRect();
+      query.exec(rects => {
+        const rect = rects[0];
+        if (!rect?.width || report !== p.recap || p.sheet !== 'recap') return;
+        const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+        if (Math.hypot(sample.clientX - x, sample.clientY - y) < rect.width * .29) return;
+        p.recapDrag = { x, y };
+        this.seekRecapRing(e);
+      });
+    },
+    seekRecapRing(e: WechatMiniprogram.TouchEvent) {
+      const p = this as unknown as NativePage, touch = e.changedTouches[0], drag = p.recapDrag;
+      if (!p.recap || !touch || !drag || p.sheet !== 'recap') return;
       if (p.recapAnimation) clearInterval(p.recapAnimation);
       p.recapAnimation = undefined;
-      showRecapFrame(p, p.recap.seek(e.detail.value, !p.recapCube));
+      drag.fraction = p.recap.ringFraction(touch.clientX - drag.x, touch.clientY - drag.y, drag.fraction);
+      showRecapFrame(p, p.recap.seekRaw(0, drag.fraction * p.recap.endMs, !p.recapCube));
       this.setData({ recapPlaying: false });
+    },
+    recapRingUp() {
+      (this as unknown as NativePage).recapDrag = undefined;
     },
     toggleRecapMoves(e: WechatMiniprogram.TouchEvent) {
       if (e.currentTarget.id === 'nt-recap-moves-backdrop' && e.target.id !== e.currentTarget.id) return;
@@ -4098,12 +4111,15 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const p = this as unknown as NativePage, report = p.recap;
       if (p.sheet !== 'recap' || !report) return;
       if (p.recapAnimation) {
-        clearInterval(p.recapAnimation); p.recapAnimation = undefined; this.setData({ recapPlaying: false }); return;
+        clearInterval(p.recapAnimation); p.recapAnimation = undefined;
+        showRecapFrame(p, report.seekRaw(0, p.recapTimeMs, !p.recapCube));
+        this.setData({ recapPlaying: false }); return;
       }
       const at = p.recapTimeMs ?? Number((this.data.recapFrame as { timeMs?: number } | null)?.timeMs ?? 0);
       const initial = at >= report.endMs ? 0 : at, start = Date.now();
-      showRecapFrame(p, report.advance(initial, !p.recapCube));
-      this.setData({ recapPlaying: true });
+      const firstFrame = report.advance(initial, !p.recapCube);
+      showRecapFrame(p, firstFrame);
+      this.setData({ recapPlaying: true, recapAnimationMs: report.endMs - initial, recapInitialAngle: firstFrame.angle });
       p.recapAnimation = setInterval(() => {
         const frame = report.advance(initial + Date.now() - start, !p.recapCube);
         showRecapFrame(p, frame, true);

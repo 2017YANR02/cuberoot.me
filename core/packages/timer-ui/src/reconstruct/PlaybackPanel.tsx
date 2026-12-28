@@ -9,7 +9,7 @@
  *   │        (3D 魔方)         │  F2L [11.35]             │
  *   │                          │    第 1 组  最优         │
  *   │      5.15 / 18.44        │    ...                   │
- *   │  ▬▬ ▬▬▬ ▬▬ ▬▬▬▬ ▬ ▬▬▬    │  OLL [2.01]   最优       │
+ *   │                          │  OLL [2.01]   最优       │
  *   │   ⏮  ◀  ⏸  ▶  ⏭         │  PLL [3.33]              │
  *   └─────────────────────────┴──────────────────────────┘
  *
@@ -17,7 +17,7 @@
  * 分开放在两个折叠区里的时候,想对着看就得来回开关 —— 而「对着看」正是回放的
  * 全部意义。
  *
- * 进度条是 `SolveTimeline`:一手一个方块、宽度就是那一手的时间,所以拖动之外
+ * 圆环按时间展示阶段和局部手速,除了拖动定位,
  * 它自己还在说「这把慢在哪」。右栏的 `side` 由调用方给(渲染 prop,因为它要读
  * 游标),这样面板不需要知道分步列表是什么。
  *
@@ -260,7 +260,7 @@ export default function PlaybackPanel({
    * 「该播到第几手了」是从 t 反查出来的,跨手才 setIdx(魔方那一下动画照旧)。
    *
    * 游标和计数每帧直接写 DOM,不进 React 状态 —— 60 次/秒的 setState 会把右栏
-   * 那张分步列表也一起重画,为了一个 4px 的位移不值(见 SolveTimeline 文件头注)。
+   * 那张分步列表也一起重画,只需移动指针和裁剪路径。
    */
   useEffect(() => {
     if (!playing || total === 0) return;
@@ -347,7 +347,8 @@ export default function PlaybackPanel({
   return <ReportContent node={reportPlayback(playerRef.current,total,timelineMs,hasGyro,Boolean(side),tr,'menu')} dispatch={dispatchPlayer} slots={{
     speeds: <>{allowLoop && <button type="button" aria-pressed={loop} onClick={()=>{setLoop(!loop);if(!loop && !playing) playFrom(0,0);}}>{tr({zh:'循环',en:'Loop'})}</button>}{allowRearView && <button type="button" aria-pressed={rear} onClick={()=>setRear(previous => !previous)}>{tr({zh:'背面视角',en:'Rear view'})}</button>}<PlaybackSpeedSelect label={tr({ zh: '播放倍速', en: 'Playback speed' })} value={speedMult}
       options={REPLAY_SPEEDS} onChange={value => dispatchPlayer({ type: 'speed', value })} /></>,
-    cube:<div ref={cubeBoxRef} className={`reconstruct-playback-cube${gyroOn ? ' is-gyro' : ''}`}>
+    cube:<div className="stl">
+      <div ref={cubeBoxRef} className={`reconstruct-playback-cube${gyroOn ? ' is-gyro' : ''}`}>
           {isNxn3 ? (cubeNear ? (
             <Suspense fallback={<div className="timer-live-cube-3d" aria-hidden />}><ReplayCube
               twizzle={cubeSettings?.liveCubeView === 'twizzle'}
@@ -379,18 +380,18 @@ export default function PlaybackPanel({
           )) : (
             <CubePreview event={event} scramble={composed} size={20} visualization="3D" />
           )}
-        </div>,
-    elapsed:<span ref={counterRef}>{formatSec(elapsedMs)}</span>,
-    timeline:<SolveTimeline
+        </div>
+      <SolveTimeline
           method={method}
           ref={timelineRef}
           moves={rawMoves}
           totalMs={timelineMs}
           lines={lines ?? []}
-          showLabels
           currentIdx={rawIdx}
           onSeek={seekRaw}
-        />,
+        />
+    </div>,
+    elapsed:<span ref={counterRef}>{formatSec(elapsedMs)}</span>,
     notation:side?.({idx:rawIdx,gesture:useRebuilt ? gestures?.[idx - 1] : undefined,seek:seekRaw,playFrom}),
   }}/>;
 }

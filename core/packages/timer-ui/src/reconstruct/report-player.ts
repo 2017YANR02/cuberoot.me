@@ -53,7 +53,6 @@ export function reportPlayback(state:ReportPlayerState,total:number,totalMs:numb
       ],'reconstruct-playback-controls','row')],'reconstruct-playback-top','row'),
       {id:'cube',kind:'slot'},
       groupNode('counter',[{id:'elapsed',kind:'slot'},textNode('total',' / '+reportSeconds(totalMs))],'reconstruct-playback-counter','row'),
-      {id:'timeline',kind:'slot'},
       groupNode('buttons',[
         control('start',tr({zh:'回到开头',en:'To start'}),{type:'start'},state.index===0,'start'),
         control('back',tr({zh:'上一步',en:'Step back'}),{type:'step',value:-1},state.index===0,'back'),
