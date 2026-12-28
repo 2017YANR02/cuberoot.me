@@ -82,9 +82,8 @@ function FunStatsInner() {
   const [selEvents, setSelEvents] = useState<Set<string>>(new Set());  // A 子集多选
   const [size, setSize] = useState(100);
 
-  const [resp, setResp] = useState<ApiResp | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const [result, setResult] = useState<{ path: string; data: ApiResp; error?: never } |
+    { path: string; error: string; data?: never } | null>(null);
 
   // 加载比赛中文名与举办国兜底映射,完成后重渲染应用 zh 名与国旗
   useFlagData('competitions');
@@ -115,20 +114,25 @@ function FunStatsInner() {
 
   const effectiveTypeAvg = stat.typeToggle && !NO_AVERAGE.has(event) && typeAvg;
 
-  // 主查询
+  // A new board can have an incompatible row shape before the old effect cleans up.
+  const path = funStatsPath(stat, { region, event, year, sort, page, size, typeAvg: !!effectiveTypeAvg, selEvents, availableEvents });
+  const current = result?.path === path ? result : null;
+  const resp = current?.data;
+  const err = current?.error;
   useEffect(() => {
-    let alive = true;
     const controller = new AbortController();
-    const path = funStatsPath(stat,{region,event,year,sort,page,size,typeAvg:!!effectiveTypeAvg,selEvents,availableEvents});
-    setLoading(true); setErr(null);
-    setResp(null);
+    setResult(null);
     fetch(apiUrl(path), { signal: controller.signal })
-      .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.code ?? `HTTP ${r.status}`); return d; })
-      .then((d: ApiResp & { error?: string }) => { if (!alive) return; if (d.error) { setErr(d.error); setResp(null); } else setResp(d); })
-      .catch(e => { if (alive) { setErr(String(e.message ?? e)); setResp(null); } })
-      .finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; controller.abort(); };
-  }, [stat, region, event, effectiveTypeAvg, year, sort, page, size, selEvents, availableEvents]);
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok || data.error) throw new Error(data.code || data.error || `HTTP ${response.status}`);
+        if (!controller.signal.aborted) setResult({ path, data });
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) setResult({ path, error: String(error?.message || error) });
+      });
+    return () => controller.abort();
+  }, [path]);
 
   const selectStat = (id: string) => {
     const nextStat = STAT_BY_ID.get(id) ?? FUN_STATS[0];
@@ -226,7 +230,7 @@ function FunStatsInner() {
           {err && <div className="fun-stats-error" role="alert">{err === 'STATS_NOT_READY'
             ? tr({ zh: '年度分项目数据尚未更新。', en: 'Annual event data is not available yet.' })
             : tr({ zh: '加载失败，请稍后重试。', en: 'Could not load data. Please try again later.' })}</div>}
-          {loading && !resp && <ContentSkeleton variant="table" />}
+          {!current && <ContentSkeleton variant="table" />}
 
           {resp && (
             <FunStatTable
