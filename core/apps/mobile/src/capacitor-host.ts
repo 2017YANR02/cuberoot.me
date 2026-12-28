@@ -10,7 +10,7 @@ import { createMobileNativeAuth } from './native/native-auth';
 import { playUiHaptic } from './native/timer-effects';
 import { watchTimerPort } from './watch-timer';
 import { uuRemote } from './uu-remote';
-import { exportNativeFile, exportNativePdf } from './native-export';
+import { exportNativeFile, exportNativeBlob } from './native-export';
 import { openNativeExternal } from './native-external';
 import { createStackmatMicSource } from '@cuberoot/timer-ui/external';
 import { NativeBleTransport } from './bluetooth/native-ble-transport';
@@ -136,7 +136,7 @@ export const capacitorHost: InstalledAppHost = {
   openExternal: openNativeExternal,
   print: printTimerDocument,
   exportFile: exportNativeFile,
-  exportPdf: platform === 'android' ? exportNativePdf : undefined,
+  exportBlob: exportNativeBlob,
   writeClipboardText: (text) => Clipboard.write({ string: text }),
   useAuth: useMobileAuth,
   useSmartCube,

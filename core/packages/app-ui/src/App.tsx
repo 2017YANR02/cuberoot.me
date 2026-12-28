@@ -395,7 +395,7 @@ import {
   visibleViewportHeight,
 } from './mobile-viewport';
 import type { InstalledAppHost } from './platform';
-import { receivePdfExport } from './file-export';
+import { receiveEmbeddedExport } from './file-export';
 import { NavigationSearchOverlay } from './NavigationSearchOverlay';
 import { COMPETITION_CENTER, competitionEntryId, resolveCompetitionEntryPath, useCompetitionEntry } from './data/competition-entry';
 import { createWebSessionGuard, scheduleWebPreload, startWebSurfaceHandshake } from './web-surface-handshake';
@@ -3089,7 +3089,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         return;
       }
       if ((toolsSource && viewRef.current === publicTab) || (accountSource && viewRef.current === 'account')) {
-        if (receivePdfExport(event, host.exportPdf)) return;
+        if (receiveEmbeddedExport(event, host.exportBlob, () => announce(copy.actionFailed))) return;
       }
       if (event.data?.type === 'cuberoot:mobile:request-init') {
         if (toolsSource && event.data.surface === 'tools') postWebSurfaceInit(publicTab);
@@ -7813,7 +7813,7 @@ children: <>
 
       {(searchOverlayMounted || searchOverlayOpen) && <NavigationSearchOverlay
         open={searchOverlayOpen && canShowNavigation}
-        exportPdf={host.exportPdf}
+        exportBlob={host.exportBlob} onExportError={() => announce(copy.actionFailed)}
         url={installedWebEntryUrl(siteUrl(language), language)} restricted={Boolean(host.generativeAiDisabled)} communityRestricted={communityRestricted}
         appearance={appearance ?? undefined} label={copy.siteSearch} loading={copy.checking}
         error={connection === 'offline' ? copy.offline : copy.actionFailed} retry={copy.retry}

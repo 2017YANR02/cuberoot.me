@@ -18,6 +18,7 @@ if (process.env.CUBEROOT_LIVE_PREVIEW === '1') parentOrigins.push('http://127.0.
 const embeddedStyles = ['embedded-layout.css', 'installed-page-loading.css']
   .map(file => readFileSync(resolve('@cuberoot/app-ui/' + file), 'utf8')).join('\n');
 const embeddedPagePreview = readFileSync(resolve('@cuberoot/app-ui/embedded-page-preview.js'), 'utf8');
+const fileDownloads = readFileSync(resolve('@cuberoot/app-ui/embedded-downloads.js'), 'utf8');
 const embeddedTopRow = readFileSync(resolve('@cuberoot/app-ui/embedded-top-row.js'), 'utf8');
 const embeddedSearchOverlay = readFileSync(resolve('@cuberoot/app-ui/embedded-search-overlay.js'), 'utf8');
 const embeddedLayoutScript = ['embedded-layout.js', 'table-scroll.js']
@@ -90,6 +91,11 @@ export default defineConfig({
         this.emitFile({ type: 'asset', fileName: 'guest-tour.js', source: readFileSync(resolve('@cuberoot/app-ui/guest-tour.js'), 'utf8') });
       }
       this.emitFile({ type: 'asset', fileName: 'startup-mark.svg', source: startupMark() });
+      this.emitFile({
+        type: 'asset',
+        fileName: 'embedded-downloads.js',
+        source: `(() => { const parentOrigins = ${JSON.stringify(parentOrigins)};\n${fileDownloads}\n})();`,
+      });
       this.emitFile({
         type: 'asset',
         fileName: 'embedded-layout.js',

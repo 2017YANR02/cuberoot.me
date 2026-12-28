@@ -286,26 +286,28 @@ export class HarmonyBridge {
     } catch (_) { return failure(); }
   }
 
-  private pdfBuffer?: Uint8Array;
-  private pdfOffset: number = 0;
+  private fileBuffer?: Uint8Array;
+  private fileOffset: number = 0;
 
+  // Preserve the installed IPC name while sharing the binary transport.
   async exportPdfChunk(data: string, offset: number, size: number, filename: string): Promise<string> {
-    const previous = this.pdfBuffer;
-    this.pdfBuffer = undefined;
-    if (!Number.isInteger(size) || size < 5 || size > 32 * 1024 * 1024 ||
-      !filename.toLowerCase().endsWith('.pdf') || !data || data.length > 65536) return failure();
+    const previous = this.fileBuffer;
+    this.fileBuffer = undefined;
+    if (!Number.isInteger(size) || size < 1 || size > 32 * 1024 * 1024 ||
+      !/\.(pdf|txt|csv|json|ics|zip|gz|png|jpg|jpeg|webp|gif|doc|xls|ppt|docx|xlsx|pptx)$/i.test(filename) || !data || data.length > 65536) return failure();
     try {
       const chunk = new util.Base64Helper().decodeSync(data);
       const bytes = offset === 0 ? new Uint8Array(size) : previous;
-      if (!bytes || bytes.length !== size || (offset !== 0 && offset !== this.pdfOffset) ||
+      if (!bytes || bytes.length !== size || (offset !== 0 && offset !== this.fileOffset) ||
         !chunk.length || offset + chunk.length > size) return failure();
       bytes.set(chunk, offset);
-      this.pdfOffset = offset + chunk.length;
-      if (this.pdfOffset < size) {
-        this.pdfBuffer = bytes;
+      this.fileOffset = offset + chunk.length;
+      if (this.fileOffset < size) {
+        this.fileBuffer = bytes;
         return successValue(true);
       }
-      if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]) !== '%PDF-') return failure();
+      if (filename.toLowerCase().endsWith('.pdf') &&
+        String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]) !== '%PDF-') return failure();
       return this.saveBytes(bytes, filename);
     } catch (_) { return failure(); }
   }
