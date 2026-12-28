@@ -2,6 +2,8 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import FlipTrainerPage from '@/app/[lang]/alg/3bld/flip/page';
+import TwistTrainerPage from '@/app/[lang]/alg/3bld/twist/page';
 import { TwoTwoTrainer } from '@/app/[lang]/alg/3bld/_components/TwoTwoTrainer';
 import { algSetGenerator } from '@/app/[lang]/alg/3bld/_lib/state-gen';
 
@@ -76,3 +78,42 @@ it.each([['corner', 'A', 'W'], ['edge', 'a', 'i']] as const)(
     expect(host.querySelector('label.is-on')?.textContent).toBe(target.toUpperCase());
   },
 );
+
+const trainers = [
+  ['2C2C', () => React.createElement(TwoTwoTrainer, { piece: 'corner' })],
+  ['2E2E', () => React.createElement(TwoTwoTrainer, { piece: 'edge' })],
+  ['twist', () => React.createElement(TwistTrainerPage)],
+  ['flip', () => React.createElement(FlipTrainerPage)],
+] as const;
+
+function mount(render: () => React.ReactElement) {
+  act(() => root.render(render()));
+  if (host.querySelector('.bld-input-summary')) pickU();
+  return host.querySelector<HTMLButtonElement>('.bld-btn-primary')!;
+}
+
+it.each(trainers)('%s reports a failure, releases the control and allows a clean retry', async (_, render) => {
+  const button = mount(render);
+  mocks.solve.mockRejectedValueOnce(new Error('WASM unavailable'));
+  act(() => button.click());
+  expect(button.disabled).toBe(true);
+  await act(async () => { await vi.waitFor(() => expect(mocks.solve).toHaveBeenCalledOnce()); });
+  expect(button.disabled).toBe(false);
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('Failed to generate');
+  act(() => button.click());
+  await act(async () => { await vi.waitFor(() => expect(mocks.solve.mock.calls.length).toBeGreaterThan(1)); });
+  await vi.waitFor(() => expect(button.disabled).toBe(false));
+  expect(host.querySelector('[role=alert]')).toBeNull();
+  expect(host.querySelector('output')?.textContent).toContain('Generated');
+});
+
+it.each(trainers)('%s stops dispatching the remaining solves after unmount', async (_, render) => {
+  const button = mount(render);
+  let deliver!: (value: string) => void;
+  mocks.solve.mockImplementationOnce(() => new Promise<string>(resolve => { deliver = resolve; }));
+  act(() => button.click());
+  await vi.waitFor(() => expect(mocks.solve).toHaveBeenCalledOnce());
+  act(() => root.render(null));
+  await act(async () => deliver('OLD'));
+  expect(mocks.solve).toHaveBeenCalledOnce();
+});
