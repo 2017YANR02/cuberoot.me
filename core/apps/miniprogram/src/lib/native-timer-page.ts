@@ -1041,17 +1041,17 @@ function stopLiveCube(p: NativePage) {
 }
 function nativeLiveAnalysisActive(p: NativePage, timer: NativeTimer) {
   return Boolean(p.active && !p.sheet && !p.layoutEditing && !p.localBattle && !p.netMode
-    && timer.cubeConnected && timer.settings.liveSolutionAnalysis && timer.state.phase === 'running');
+    && timer.cubeActive && timer.settings.liveSolutionAnalysis && timer.state.phase === 'running');
 }
 function refreshLiveCube(p: NativePage, timer: NativeTimer) {
   const facelets = timer.facelets;
   const viewMode = nativeTimerLiveView(timer.settings.liveCubeView);
   const deviceOverlay = p.sheet === 'devices' || (p.sheet === 'device-management' && p.deviceManagementKind === 'smart-cube');
-  const wanted = Boolean(p.createSelectorQuery && facelets && timer.cubeConnected && viewMode === '3d'
+  const wanted = Boolean(p.createSelectorQuery && facelets && timer.cubeActive && viewMode === '3d'
     && (!p.sheet || deviceOverlay) && !p.layoutEditing && !p.liveCubeFailed);
   if (!wanted || !facelets) {
     if (p.liveCubeWanted) stopLiveCube(p);
-    if (!timer.cubeConnected || viewMode !== '3d') p.liveCubeFailed = false;
+    if (!timer.cubeActive || viewMode !== '3d') p.liveCubeFailed = false;
     return;
   }
   if (p.liveCubeWanted && p.liveCubeDeviceName !== timer.cubeDeviceName) stopLiveCube(p);
@@ -1455,8 +1455,8 @@ function refresh(page: NativePage, history = false) {
     ? (t.displayMilliseconds() <= targetMs ? 'good' : 'bad') : '';
   const project = nativeTimerProject(t.event, page.events ?? nativeTimerEvents(language), language);
   const previewScramble = applyOrientationPrefix(t.scramble, preScrambleFor(t.event, t.settings.preScr, t.settings.preScrT));
-  const liveFacelets = t.cubeConnected ? t.facelets : null;
-  const showPreview = !t.cubeConnected && t.settings.showCubePreview && !t.settings.soloLayout.hideCubePreview;
+  const liveFacelets = t.facelets;
+  const showPreview = !t.cubeActive && t.settings.showCubePreview && !t.settings.soloLayout.hideCubePreview;
   const previewKey = `${showPreview}|${t.event}|${previewScramble}`;
   const liveMode = nativeTimerLiveView(t.settings.liveCubeView);
   const images: Record<string, unknown> = {};
@@ -1515,7 +1515,7 @@ function refresh(page: NativePage, history = false) {
     manualInputFocused: t.currentSource === 'manual' && !!page.manualEditing,
     manualEditing: t.currentSource === 'manual' && (Boolean(page.manualEditing) || !t.scramble),
     hint: t.state.phase === 'running' ? labels.stop : t.state.phase === 'ready' ? labels.ready : t.state.phase === 'inspecting' ? labels.inspection : labels.hold,
-    cubeConnected: t.cubeConnected, canResetCube: t.canResetCube, calibrating: t.calibrating,
+    cubeConnected: t.cubeActive, canResetCube: t.canResetCube, calibrating: t.calibrating,
     externalConnected: t.externalConnected, externalName: t.externalName, deviceCenter,
     deviceManagement: page.deviceManagementKind ? nativeTimerDeviceManagement(deviceState, page.deviceManagementKind, language) ?? null : null,
     deviceError: page.deviceError ?? '',
@@ -1658,7 +1658,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       timer.onChange = reason => {
         if (reason === 'cube-state' && p.active && !p.netMode && !p.localBattle
           && timer.state.phase === 'running' && p.data.phase === 'running'
-          && timer.cubeConnected && p.data.cubeConnected) {
+          && timer.cubeActive && p.data.cubeConnected) {
           const preview = nativeLivePreviewData(p, timer.facelets, nativeTimerLiveView(timer.settings.liveCubeView));
           if (preview.livePreview !== undefined || preview.previewError !== undefined) p.setData(preview);
           refreshLiveCube(p, timer);
@@ -1825,7 +1825,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       if (e.type === 'touchstart') {
         const t = p.nativeTimer, surface = e.target.dataset.timerSurface;
         if (p.stagePress || !p.active || p.sheet || p.layoutEditing || p.manualEditing || e.touches.length !== 1
-          || !t?.timingEnabled || t.cubeConnected || t.externalConnected || !t.canUseCurrentScramble || this.data.generating) return;
+          || !t?.canPress || this.data.generating) return;
         // The mini-program event exposes the target's dataset, not its ancestor chain.
         // Passive stage nodes opt in. Interactive controls keep their own touch behavior.
         if (surface !== 'stage' && !(surface === 'scramble'
@@ -2027,7 +2027,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       p.draft = '';
       this.setData({ sheet: p.sheet, resultsWorkspace, orientationMenu: null, toolbarMenu: Boolean(menu), toolbarMenuLeaving: false, toolbarMenuStyle: menu ? menuPosition() : '', draft: p.draft, formError: '',
         ...(settings ? { ...nativeSettingsData(p, timer, p.locale ?? getMiniProgramLocale()), settings: timer.settings, cloudError: '',
-          ...nativeLivePreviewData(p, timer.cubeConnected ? timer.facelets : null, nativeTimerLiveView(timer.settings.liveCubeView)),
+          ...nativeLivePreviewData(p, timer.facelets, nativeTimerLiveView(timer.settings.liveCubeView)),
           inspectionAlertsHelp: null, liveShare: p.liveShare?.snapshot() ?? null, liveShareCopy: nativeTimerLiveShareCopy(p.locale),
           liveShareQr: '', liveShareCopied: false, liveShareCopyFailed: false } : {}),
       });
@@ -2438,7 +2438,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const p = this as unknown as NativePage, t = p.nativeTimer;
       const region = TIMER_SOLO_LAYOUT_REGIONS.find(item => item.gap === e.currentTarget.dataset.region);
       if (!p.layoutEditing || !t || t.busy || !region || !('hide' in region)) return;
-      if (region.gap === 'cubeGap' && t.cubeConnected && t.facelets) return;
+      if (region.gap === 'cubeGap' && t.facelets) return;
       p.layoutDrag = undefined;
       p.layoutDraft = undefined;
       t.updateSettings({ soloLayout: { ...t.settings.soloLayout, [region.hide]: true } });

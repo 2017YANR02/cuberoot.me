@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { timerWcaDifficultyMethods, timerWcaDifficultyStagesOf } from '@cuberoot/shared/timer/wca-difficulty';
+import { nativeTimerPreview } from '../src/lib/native-timer-preview';
 import { NativeTimer } from '../src/lib/native-timer';
 import { createNativeTimerPageOptions } from '../src/lib/native-timer-page';
 import { loadNativeCompetitionScrambles, nativeCompetitionCatalog } from '../src/lib/native-timer-wca';
@@ -411,6 +412,105 @@ describe('native timer source sheet lifecycle', () => {
       touch('touchend', 20, 'stage');
       expect(timer.state.phase).toBe('stopped');
       expect(timer.solves).toHaveLength(2);
+    } finally { vi.useRealTimers(); }
+  });
+
+  function connectedProject(id: string) {
+    const { page, timer } = fixture(false, () => Date.now(), false);
+    timer.settings.showCubePreview = true;
+    timer.setManualScrambles('R U\nR U');
+    timer.receiveCube({ type: 'status', phase: 'connected', brand: 'gan-v4' });
+    timer.receiveCube({ type: 'state', facelets: smartCubeTargetFacelets('R')! });
+    page.openSheet(event({ sheet: 'project' }));
+    expect(page.data.livePreview).toBeTruthy();
+    page.selectProject(event({ id }));
+    vi.advanceTimersByTime(20);
+    expect(timer.event).toBe(id);
+    const press = () => {
+      const point = { identifier: 1, clientX: 20, clientY: 20, pageX: 20, pageY: 20 };
+      const target = { id: '', offsetTop: 0, offsetLeft: 0, dataset: { timerSurface: 'stage' } };
+      const touch = { detail: {}, timeStamp: 0, target, currentTarget: target, changedTouches: [point] };
+      page.stageTouch({ ...touch, type: 'touchstart', touches: [point] });
+      vi.advanceTimersByTime(timer.settings.holdMs);
+      page.stageTouch({ ...touch, type: 'touchend', touches: [] });
+    };
+    return { page, timer, press };
+  }
+
+  it.each(['333bld', '333ni'])('starts %s by touch, records turns and stops on solved', id => {
+    vi.useFakeTimers();
+    try {
+      const { page, timer, press } = connectedProject(id);
+      timer.settings.bluetoothAutoReady = 'still';
+      timer.receiveCube({ type: 'move', move: 'U', deviceTs: 1000 });
+      vi.advanceTimersByTime(5000);
+      expect(timer.state.phase).toBe('idle');
+      expect(page.data.livePreview).toBeTruthy();
+      press();
+      expect(timer.state.phase).toBe('running');
+      vi.advanceTimersByTime(800);
+      timer.receiveCube({ type: 'move', move: "U'", deviceTs: 9000 });
+      vi.advanceTimersByTime(200);
+      timer.receiveCube({ type: 'move', move: "R'", deviceTs: 9200 });
+      expect(timer.state.phase).toBe('stopped');
+      expect(timer.solves[0].moves?.map(move => move.m)).toEqual(["U'", "R'"]);
+      expect(timer.solves[0].timeMs).toBe(1000);
+      timer.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each(['222', '444', 'pyra'] as const)('restores %s touch and scramble preview while paired', id => {
+    vi.useFakeTimers();
+    try {
+      const { page, timer, press } = connectedProject(id);
+      expect(timer.cubeConnected).toBe(true);
+      expect(page.data.livePreview).toBe('');
+      expect(page.data.preview).toBeTruthy();
+      expect(page.data.preview).toBe(nativeTimerPreview(id, 'R U'));
+      press();
+      expect(timer.state.phase).toBe('running');
+      timer.receiveCube({ type: 'move', move: "R'", deviceTs: 1000 });
+      expect(timer.liveShareSnapshot().cube.connected).toBe(false);
+      timer.receiveCube({ type: 'status', phase: 'disconnected' });
+      expect(timer.state.phase).toBe('running');
+      press();
+      expect(timer.state.phase).toBe('stopped');
+      expect(timer.solves[0].moves).toBeUndefined();
+      timer.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('lets the external clock own the blind attempt when a cube is also paired', () => {
+    vi.useFakeTimers();
+    try {
+      const { timer } = connectedProject('333bld');
+      timer.receiveExternal({ type: 'status', phase: 'connected', brand: 'stackmat-mic' });
+      timer.receiveExternal({ type: 'timer', event: { state: 'RUNNING' } });
+      vi.advanceTimersByTime(1200);
+      timer.receiveCube({ type: 'move', move: "R'", deviceTs: 1000 });
+      expect(timer.state.phase).toBe('running');
+      timer.receiveExternal({ type: 'timer', event: { state: 'STOPPED', solveTime: 1300 } });
+      expect(timer.solves).toHaveLength(1);
+      expect(timer.solves[0]).toMatchObject({ timeMs: 1300, moves: [{ m: "R'" }] });
+      timer.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('blocks gesture readiness while the device center is open and restores it on close', () => {
+    vi.useFakeTimers();
+    try {
+      const { page, timer } = connectedProject('333');
+      timer.settings.bluetoothAutoReady = 'still';
+      page.openDeviceCenter();
+      expect(page.data.sheet).toBeTruthy();
+      timer.receiveCube({ type: 'move', move: 'U', deviceTs: 1000 });
+      vi.advanceTimersByTime(2500);
+      expect(timer.state.phase).toBe('idle');
+      page.closeSheet();
+      timer.receiveCube({ type: 'move', move: "U'", deviceTs: 4000 });
+      vi.advanceTimersByTime(2500);
+      expect(timer.state.phase).toBe('ready');
+      timer.dispose();
     } finally { vi.useRealTimers(); }
   });
 

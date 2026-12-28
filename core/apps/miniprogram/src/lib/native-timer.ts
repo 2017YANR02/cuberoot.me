@@ -20,7 +20,7 @@ import { normalizeTimerRandomDifficultySettings, trainerSig, trainerSpecOf } fro
 import type { TimerRandomDifficultyResult } from '@cuberoot/shared/timer/random-difficulty-pool';
 import { timerScrambleAllowsEmptySlot } from '@cuberoot/shared/timer/scramble-capabilities';
 import { timerScrambleStatus } from '@cuberoot/shared/timer/scramble-status';
-import { timerSupportsRealWcaScrambles, timerSupportsSmartCubeAutoTiming, timerWcaScrambleEventId } from '@cuberoot/shared/timer/event-catalog';
+import { timerSmartCubeStartsAttemptOnTurn, timerSupportsRealWcaScrambles, timerSupportsSmartCubeAutoTiming, timerWcaScrambleEventId } from '@cuberoot/shared/timer/event-catalog';
 import { localizeCompName } from '@cuberoot/shared/comp-localize';
 import { normalizeTimerTimingSettings, normalizeTimerScrambleClickAction, normalizeTimerScramblePreviewSettings, timerInputMode, timerSupportsStageSplits } from '@cuberoot/shared/timer/settings-contract';
 import { normalizeTimerDisplaySettings } from '@cuberoot/shared/timer/display-settings';
@@ -204,7 +204,16 @@ export class NativeTimer {
         basis: sensorBasisForBrand(this.device?.model), mirror: mirrorForBrand(this.device?.model),
       }) : null;
   }
-  get facelets() { return this.cubeKnown ? this.cube.getFacelets() : null; }
+  // A connected device can stay paired while another puzzle is being timed.
+  get cubeActive() { return this.cubeConnected && timerSupportsSmartCubeAutoTiming(this.event); }
+  get canPress() {
+    // Blind events need the memorization clock before the first turn. Once
+    // running, the solved edge owns the stop just as in a normal cube attempt.
+    const cubeControlsPress = this.cubeActive && (this.state.phase === 'running' || timerSmartCubeStartsAttemptOnTurn(this.event));
+    return !this.externalConnected && !this.autoReadyBlocked && this.timingEnabled
+      && timerCanHandleAttemptPress(this.state.phase, this.canUseCurrentScramble, cubeControlsPress);
+  }
+  get facelets() { return this.cubeActive && this.cubeKnown ? this.cube.getFacelets() : null; }
   get guidance() { return this.solo.getGuidanceSnapshot(); }
   get sessions() { return timerSessionSnapshot(this.store.database); }
   get activeSessionId() { return this.store.database.activeSessionId; }
@@ -374,7 +383,7 @@ export class NativeTimer {
       phase: this.state.phase,
       preference: this.settings.bluetoothAutoReady,
       canStart: this.visible && this.cubeConnected && this.cubeKnown && this.timingEnabled && Boolean(this.scramble)
-        && timerSupportsSmartCubeAutoTiming(this.event),
+        && !this.externalConnected && timerSmartCubeStartsAttemptOnTurn(this.event),
       blocked: this.autoReadyBlocked,
     }), () => { this.dispatch({ type: 'arm-from-cube', nowMs: this.now() }); this.onChange?.(); });
     if (nativeTimerSoundAvailable()) this.sound = createNativeTimerSound(() => this.settings, {
@@ -388,6 +397,7 @@ export class NativeTimer {
       armFromCube: (atMs, clock) => this.dispatch({ type: 'arm-from-cube', nowMs: this.now(), atMs, clock }),
       autoReadyOnScramble: () => this.settings.bluetoothAutoReady === 'scrambled',
       canStartAttempt: () => this.visible && !this.autoReadyBlocked && this.cubeKnown && Boolean(this.scramble),
+      isExternalTimerActive: () => this.externalConnected,
       getPhase: () => this.state.phase,
       isTimingEnabled: () => this.visible && this.timingEnabled,
       solve: this.cubeFixup.solve,
@@ -405,7 +415,7 @@ export class NativeTimer {
       now: this.now,
       onChange: () => this.emitChange('cube-state'),
       onMove: event => {
-        if (!this.visible) return;
+        if (!this.visible || !this.cubeActive) return;
         const outcome = this.solo.move(event);
         if (this.cubeQuaternion) {
           if (outcome.guidancePenultimate && this.settings.autoCalibrateGyro) {
@@ -553,7 +563,7 @@ export class NativeTimer {
       this.liveHistory = timerLiveHistory(this.records, nativeTimerTextBytes);
     }
     const anchor = this.liveCubeAnchor ??= new LiveSmartCubeAnchor({ solve: this.cubeFixup.generate, onChange() {} });
-    anchor.setConnection(this.cubeConnected ? this.device?.name || 'cube' : null);
+    anchor.setConnection(this.cubeActive ? this.device?.name || 'cube' : null);
     anchor.observeFacelets(this.facelets);
     const completion = machine.phase === 'stopped' ? this.lastResult : null;
     const guidance = this.guidance;
@@ -567,9 +577,9 @@ export class NativeTimer {
         precision: settings.precision, runningPrecision: settings.runningPrecision ?? settings.precision,
         controls: { contentId: 'solve', source: this.source },
         appearance: { ...normalizeTimerTypography(settings), soloLayout: settings.soloLayout },
-        ...(this.cubeConnected && { guidance: { hint: guidance.hint ?? null, match: guidance.match, correctionActive: guidance.correctionActive } }),
+        ...(this.cubeActive && { guidance: { hint: guidance.hint ?? null, match: guidance.match, correctionActive: guidance.correctionActive } }),
       },
-      cube: { connected: this.cubeConnected, facelets: this.facelets, quaternion: this.cubePose, ...anchor.getSnapshot() },
+      cube: { connected: this.cubeActive, facelets: this.facelets, quaternion: this.cubeActive ? this.cubePose : null, ...anchor.getSnapshot() },
       attempt: completion ? timerLiveCompletedAttempt({ context, solve: completion }, context, this.event)
         : this.liveAttempt(),
       history: this.liveHistory,
@@ -783,7 +793,7 @@ export class NativeTimer {
     this.sound?.onTransition(result);
     this.metronome?.sync(this.state.phase);
     if (result.effects.includes('run-started')) this.attemptSplits.begin(this.attemptSplitOptions);
-    if (result.effects.includes('run-started') && this.cubeConnected) {
+    if (result.effects.includes('run-started') && this.cubeActive) {
       const initial = this.settings.recordGyro ? this.cubeQuaternion : undefined;
       const reference = this.cubeGripReference;
       this.recording.begin(this.state.startedAtMs ?? this.now(), this.device, reference && initial ? { reference, initial } : undefined, this.state.cubeStart);
@@ -804,8 +814,8 @@ export class NativeTimer {
     } else if (before.phase === 'running' && this.state.phase !== 'running') this.attemptSplits.cancel();
     return result.accepted !== false && before !== this.state;
   }
-  down() { if (!this.externalConnected && this.timingEnabled && timerCanHandleAttemptPress(this.state.phase, this.canUseCurrentScramble, this.cubeConnected)) this.dispatch({ type: 'press-down', nowMs: this.now() }); }
-  up() { if (!this.cubeConnected && !this.externalConnected) this.dispatch({ type: 'press-up', nowMs: this.now() }); }
+  down() { if (this.canPress) this.dispatch({ type: 'press-down', nowMs: this.now() }); }
+  up() { if (this.canPress) this.dispatch({ type: 'press-up', nowMs: this.now() }); }
   hide() {
     this.visible = false;
     this.cubeFixup.release();
@@ -839,7 +849,9 @@ export class NativeTimer {
   /** Existing native driver events feed the shared timer machine, never a second clock. */
   receiveExternal = (event: SmartCubeRelayEvent): void => {
     if (event.type === 'status') {
-      this.externalConnected = event.phase === 'connected'; this.externalName = this.externalConnected ? event.deviceName ?? '' : '';
+      this.externalConnected = event.phase === 'connected';
+      this.autoReady.sync();
+      this.externalName = this.externalConnected ? event.deviceName ?? '' : '';
       if (this.externalConnected) {
         const kind = event.brand;
         this.externalKind = kind === 'qiyi-timer' || kind === 'gan-timer' || kind === 'stackmat-mic' ? kind : 'unknown';
@@ -879,8 +891,8 @@ export class NativeTimer {
   receiveCube = (event: SmartCubeRelayEvent): void => {
     if (event.type === 'gyro') {
       this.cubeQuaternion = event.quaternion;
-      if (this.visible && this.cubeConnected) this.onCubePose?.(this.cubePose);
-      if (this.visible && this.cubeConnected && this.settings.recordGyro && this.state.phase === 'running' && this.state.startedAtMs !== null) {
+      if (this.visible && this.cubeActive) this.onCubePose?.(this.cubePose);
+      if (this.visible && this.cubeActive && this.settings.recordGyro && this.state.phase === 'running' && this.state.startedAtMs !== null) {
         this.recording.recordGyro(event.quaternion, this.now() - this.state.startedAtMs);
       }
       return;
@@ -903,6 +915,7 @@ export class NativeTimer {
     if (event.type === 'status') {
       this.cubeBatchReason = 'full';
       try {
+        const wasActive = this.cubeActive;
         this.cubeConnected = event.phase === 'connected';
         this.canResetCube = !!event.canResetDevice;
         this.calibrating = !!event.calibrating;
@@ -914,8 +927,10 @@ export class NativeTimer {
           this.cubeQuaternion = undefined; this.cubeGripReference = undefined; this.cubeDisplayReference = undefined;
           this.cubeFixup.release();
           this.autoReady.sync();
-          if (this.state.phase === 'running') this.dispatch({ type: 'abort-run', nowMs: this.now() });
-          else this.dispatch({ type: 'cancel-arm' });
+          if (wasActive && !this.externalRunning) {
+            if (this.state.phase === 'running') this.dispatch({ type: 'abort-run', nowMs: this.now() });
+            else this.dispatch({ type: 'cancel-arm' });
+          }
           this.cube.close(); this.lease = undefined; this.recording.reset();
           // GAN can publish its initial state during the handshake, before connected.
           if (event.phase === 'connecting') this.lease = this.cube.open({ publishInitialState: false });
