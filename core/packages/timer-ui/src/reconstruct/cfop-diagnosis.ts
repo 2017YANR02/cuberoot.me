@@ -50,7 +50,7 @@ export interface CfopReplayStage extends CfopReplayRange {
   formula?: CfopFormulaTarget;
 }
 
-export type CfopDataIssue = 'incomplete' | 'clock' | 'boundary' | 'after-timer' | 'shared-timestamp' | 'marked-incorrect';
+export type CfopDataIssue = 'incomplete' | 'clock' | 'boundary' | 'after-timer' | 'shared-timestamp' | 'first-turn' | 'marked-incorrect';
 
 interface CfopLimitedStage {
   label: string;
@@ -86,7 +86,9 @@ export function buildCfopDiagnosis(
   const limited: CfopLimitedStage[] = [];
   const freePairs = columns.filter(column => column.skipped && column.key.startsWith('slot-')).length;
   const skipped = columns.filter(column => column.skipped && !column.key.startsWith('slot-')).map(column => column.label);
-  const result = { stages, limited, freePairs, skipped };
+  // Keep unreliable clocks out of playback. The Agent can still verify the moves.
+  const untimedRanges:Record<string,CfopReplayRange & {column:CfopDiagnosisColumn}> = {};
+  const result = { stages, limited, freePairs, skipped, untimedRanges };
   if (reconOk === false) return { ...result, issue: 'marked-incorrect' as const };
   if (!moves.length || solvedEndIndex !== moves.length - 1) {
     return { ...result, issue: 'incomplete' as const, freePairs: 0, skipped: [] };
@@ -120,9 +122,9 @@ export function buildCfopDiagnosis(
     const sharesStart = firstMoveIndex > 0 && moves[firstMoveIndex].ts === startMs;
     const range = { startMs, endMs, firstMoveIndex, endMoveIndex: endIdx };
     const issues: CfopDataIssue[] = [];
-    // The finish and the last calibrated turn can differ by a few ULPs
-    // after rebasing. A measurable overrun still invalidates the stage.
-    if (endMs - timeMs > 4 * Number.EPSILON * Math.max(endMs,timeMs)) issues.push('after-timer');
+    // Subtracting two absolute encoder timestamps can lose more precision
+    // than a few ULPs of their difference. Allow at most one nanosecond.
+    if (endMs - timeMs > 1e-6) issues.push('after-timer');
     // Recovered untimed moves and genuine batched timestamps look alike in
     // old logs. Withhold timing for the interval and any boundary it touches.
     const clockStart = Math.max(0, startIndex - 1);
@@ -134,7 +136,12 @@ export function buildCfopDiagnosis(
       || Math.abs(endMs - cumulativeMs) > 1 || Math.abs(endMs - startMs - stepMs) > 1) {
       issues.push('boundary');
     }
+    // A one-turn cross has a known move range but no interval before the first packet.
+    if (firstMoveIndex === 0 && endIdx === 0) issues.push('first-turn');
     if (issues.length) {
+      // Keep the actual diagnosed column. A merged last layer has no
+      // corresponding entry in the original OLL and PLL column list.
+      if (!issues.includes('boundary')) untimedRanges[label] = {...range,column};
       limited.push({ label, issues, replay: endMs > startMs && !sharesStart && !sharesEnd && !issues.includes('boundary') ? range : null });
     } else if (endMs > startMs) {
       // If OLL and PLL finish together, the timing could include a combined

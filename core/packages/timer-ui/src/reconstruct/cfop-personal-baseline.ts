@@ -126,6 +126,8 @@ function assessSolve(solve: Solve, segments = computeStageSegments(solve.scrambl
 export function coachLayouts(solve:Solve) {
   return assessSolve(solve).observations.map(({label,situation,replay})=>({
     label, start:situation.stage==='f2l'?situation.start:undefined, group:JSON.stringify(situation), range:replay.range,
+    ...(replay.pairFingerprint && {fingerprint:replay.pairFingerprint}),
+    ...(replay.target && {formula:replay.target}),
   }));
 }
 
@@ -304,7 +306,7 @@ type TrainingWindow = {start:number; end:number; previousEnd?:number; nextStart?
 export type TrainingInterval = {start:number; end:number; caseKey:string};
 
 export function isIndependentAttempt(s:Solve){
-  return eligibleSolve(s) && !!s.scramble && s.reconOk!==false && !s.caseId &&
+  return eligibleSolve(s) && !s.videoReconstruction && !('simulated' in s && s.simulated) && !!s.scramble && s.reconOk!==false && !s.caseId &&
     !s.trainingStartMode && !s.pllChain && s.scrambleSource?.kind!=='manual';
 }
 
@@ -398,13 +400,15 @@ export interface TransferTarget {
 export async function practiceTransfer(history:readonly Solve[], current:Solve, targets:TransferTarget[], load:(set:string)=>Promise<AlgFile>) {
   const values = targets.map(() => [] as number[]);
   const opportunities = targets.map(() => 0);
-  const eligible = history.filter(s => s.id!==current.id && s.scramble.trim()!==current.scramble.trim()
-    && !s.caseId && !s.trainingStartMode && !s.pllChain && s.reconOk!==false && s.scrambleSource?.kind!=='manual'
+  // Deduplicate eligible post-drill observations only, so an earlier
+  // recording cannot consume the first qualifying sample after a drill.
+  const key=(solve:Solve)=>solve.scramble.trim().replace(/\s+/g,' ');
+  const eligible=history.filter(s=>isIndependentAttempt(s) && s.id!==current.id && key(s)!==key(current)
     && (!s.device || !current.device || s.device.model===current.device.model));
   const seen = new Set<string>();
   for (const solve of cfopBaselineCandidates(eligible,current)) {
     const active = targets.map(target=>solve.ts - solve.timeMs > target.since);
-    if (!active.some(Boolean) || seen.has(solve.scramble.trim())) continue;
+    if (!active.some(Boolean) || seen.has(key(solve))) continue;
     const moves = solve.moves!;
     const segs = computeStageSegments(solve.scramble,moves,solve.timeMs);
     if (!segs || segs.solvedEndIdx!==moves.length-1) continue;
@@ -412,7 +416,7 @@ export async function practiceTransfer(history:readonly Solve[], current:Solve, 
     const zbll = needZbll ? await identifyReplayZbll({scramble:solve.scramble,moves,segs},load) : undefined;
     const {observations} = assessSolve(solve,segs,zbll);
     if (!observations.length) continue;
-    seen.add(solve.scramble.trim());
+    seen.add(key(solve));
     targets.forEach((target,i)=>{
       if (!active[i]) return;
       if (target.formula?.set==='zbll' && zbll?.caseName===target.formula.caseName) opportunities[i]++;

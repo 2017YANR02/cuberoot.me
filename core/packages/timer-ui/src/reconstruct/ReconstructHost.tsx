@@ -26,6 +26,9 @@ export interface ReplayPairTrainingInput {
   formula?: CfopFormulaTarget;
   retestCaseKey?: string;
   history?: readonly Solve[];
+  // Timing exclusions can still have trustworthy stage boundaries and moves.
+  untimed?: ReconstructAssistantSummary['stages'];
+  f2lReference?: string;
 }
 
 export interface ReplayTrainingEvidence {
@@ -69,11 +72,14 @@ export interface ReconstructAssistantSummary {
     layout?: keyof typeof import('./replay-coaching').pairStarts;
     retrace?: import('./replay-coaching').VerifiedRetrace;
     transfer?: {previousRounds?:{start:number; comparison:import('./cfop-personal-baseline').F2lTransferComparison}[]; caseId?:number; set?:'f2l'|'adv-f2l'|'oll'|'pll'|'zbll';
-      goals?:{goal:'recognition'|'execution'|'transition'|'routes'; variant:'recorded'|'reference'|'case'; attempts:number; correct:number; medianMs:number|null; entryMs:number|null; deviceEntryMs?:number|null; entryCount?:number; deviceCount?:number; deviceExecutionMs?:number|null; longestGapMs?:number|null}[];
+      goals?:{pair?:string;goal:'recognition'|'execution'|'transition'|'routes'; variant:'recorded'|'reference'|'case'; attempts:number; correct:number; medianMs:number|null; entryMs:number|null; deviceEntryMs?:number|null; entryCount?:number; deviceCount?:number; deviceExecutionMs?:number|null; longestGapMs?:number|null}[];
       name:string; role:'recorded'|'retest'; signal:'recognitionMs'|'executionMs'; count:number;
       medianMs:number|null; originalMs:number|null; opportunities?:number; comparison?:import('./cfop-personal-baseline').F2lTransferComparison}[];
     fullRoute?: {originalTurns:number; turns:number; setup:string; alg:string};
     fingerprint?: string;
+    /** Position alone does not assign the whole last-layer interval to an OLL formula. */
+    position?: CfopFormulaTarget;
+    clockIssues?: readonly ('after-timer'|'shared-timestamp'|'first-turn')[];
     formula?: CfopFormulaTarget;
     instruction?: string;
     longestGap?: {durationMs: number; first: number; last: number};

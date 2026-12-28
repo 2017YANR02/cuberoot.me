@@ -66,7 +66,7 @@ import type { ReplayReportEvidence, ReconstructAssistantSummary } from './Recons
 import type { CfopHistoryAnalysis } from './cfop-personal-baseline';
 import CfopReplayDiagnosis, { cfopReportHistory } from './CfopReplayDiagnosis';
 import { reviewClips } from './replay-coaching';
-import { buildCfopDiagnosis, cfopPracticeSolveId, type CfopReplayRange } from './cfop-diagnosis';
+import { buildCfopDiagnosis, cfopFormulaTarget, cfopPracticeSolveId, type CfopReplayRange } from './cfop-diagnosis';
 
 import { memoize3bld } from '@cuberoot/shared/timer/reconstruct/bld-helper';
 import PlaybackPanel from './PlaybackPanel';
@@ -403,6 +403,7 @@ function ReconstructReportBody({
       return {label,stepMs,recognitionMs,executionMs,turns,cumulativeMs,refTurns,refUserTurns,refSolution,
         slot, original, rawSetup: rawPlayback && !comparison, setup: whole || focus?.label === label ? setup : undefined,
         ...((whole || (stage?.zbll && focus?.label === label)) && {key:column.key, fingerprint:column.caseFingerprint, formula:stage?.formula, instruction,
+          position:column.key==='oll' && diagnosis?.skipped.some(label=>label==='PLL') ? cfopFormulaTarget('oll',stageSegs?.ollCase) : undefined,
           alternatives:slotRef?.alternatives, fullRoute:slotRef?.fullRoute, ...(stage && reviewClips(stage,solve.scramble,moves)),
           longestGap:stage?.longestGap && {durationMs:stage.longestGap.endMs - stage.longestGap.startMs,
             first:stage.longestGap.firstMoveIndex + 1, last:stage.longestGap.endMoveIndex + 1},
@@ -412,6 +413,25 @@ function ReconstructReportBody({
             ? {startMs:cumulativeMs-stepMs, first:start+1, last:end+1} : undefined};
     });
   const wholeStages = makeReportStages(true);
+  const untimed = !diagnosis || diagnosis.issue ? [] : diagnosis.limited.flatMap(({label, issues, replay}) => {
+    const range = diagnosis.untimedRanges[label];
+    const column = range?.column;
+    if (!column || !range || issues.includes('boundary')) return [];
+    const {key, stepMs, cumulativeMs, turns, refTurns, refUserTurns, refSolution} = column;
+    const slot = key.startsWith('slot-') ? key.slice(5) : undefined;
+    const zbll=key==='zbll'?analysis?.zbll:undefined;
+    const formula = zbll ? {set:'zbll' as const,caseName:zbll.caseName}
+      : key === 'oll' && !diagnosis.skipped.includes('PLL') ? cfopFormulaTarget('oll', stageSegs?.ollCase)
+      : key === 'pll' ? cfopFormulaTarget('pll', stageSegs?.pllCase) : undefined;
+    const ref = analysis?.reference?.stages.find(s => s.step === key)?.comparison;
+    const reliableBounds = replay && !issues.includes('after-timer');
+    return [{label,key,slot,formula,zbll,
+      position:key==='oll' && diagnosis.skipped.includes('PLL') ? cfopFormulaTarget('oll',stageSegs?.ollCase) : undefined,
+      clockIssues:issues.filter(i=>i==='shared-timestamp'||i==='after-timer'||i==='first-turn'),stepMs:reliableBounds?stepMs:null,cumulativeMs:reliableBounds?cumulativeMs:null,turns,recognitionMs:null,executionMs:null,
+      fingerprint:column.caseFingerprint,refTurns,refUserTurns,refSolution,
+      playbackReference:slot ? refSolution ?? undefined : zbll?.reference??ref?.reference,
+      range:{first:range.firstMoveIndex+1,last:range.endMoveIndex+1,startMs:range.startMs}}];
+  });
   const assistantDraft = (focus?: ReconstructAssistantSummary['focus'], trainingNotes: string[] = [], retestCaseKey?: string, practiceScope?: string, evidence?: ReplayReportEvidence) => {
     if (!assistantStages || !host.renderAssistantAction) return null;
     const pair = focus
@@ -422,7 +442,9 @@ function ReconstructReportBody({
     const pairPending = Boolean((whole || lastLayer) && pending) || Boolean(pair && analysisInput && (!analysis || analysis.status === 'pending')
       && (!reconText || analysis?.provisional || (pair && analysisInput.scoreable && !analysis?.slotReference)));
     const formula = diagnosis?.stages.find(stage => stage.column.label === focus?.label)?.formula;
-    const pairTraining = whole && (diagnosis || walk) ? {history, origin: {solve, scope: cfopPracticeSolveId(solve)}} : pair || formula ? {
+    const pairTraining = whole && (diagnosis || walk) ? {history, untimed,
+      f2lReference:analysis?.reference?.stages.find(s=>s.step==='f2l' && s.kind==='step-optimal')?.comparison?.reference,
+      origin: {solve, scope: cfopPracticeSolveId(solve)}} : pair || formula ? {
       origin: practiceScope ? { solve, scope: practiceScope } : undefined,
       fingerprint: pair?.caseFingerprint, formula, retestCaseKey,
     } : undefined;
