@@ -4,7 +4,22 @@ import type {CubePose,Quaternion,V3} from './cube-motion';
 import type {MoveStep} from './move-search-types';
 const moveTurns=turns as Record<string,{axis:number;angles:number[]}>;
 const quarter=(angle:number)=>((angle%360)+360)%360;
-const inverse=(q:Quaternion):Quaternion=>[-q[0],-q[1],-q[2],q[3]];
+const minAlignment = Math.cos(30 * Math.PI / 360);
+
+// A wrist flick can cross a quarter-turn and return while both outer
+// layers land. Confirm the same target for 50 ms (shorter than a regrip),
+// including samples during later face turns and just past the final commit.
+function holdsTarget(rows: readonly { frame: number; pose: CubePose }[], start: number, target: Quaternion, fps: number) {
+  for (let i = start; i < rows.length; i++) {
+    const elapsed = rows[i].frame - rows[start].frame;
+    if (elapsed > fps * .12) return false;
+    const rotation = rows[i].pose.rotation;
+    const alignment = Math.abs(target.reduce((sum, v, j) => sum + v * rotation[j], 0));
+    if (!(alignment >= minAlignment)) return false;
+    if (elapsed >= fps * .05 - 1e-9) return true;
+  }
+  return false;
+}
 export interface DisplaySlice {startFrame:number;frame:number;beforeFrame:number;afterFrame:number;sourceFrames:number[];moves:string[];axis:number;coreDegrees:number;coreRotation:string}
 
 /** Resolve only the slice/simultaneous ambiguity, using measured core motion.
@@ -41,10 +56,9 @@ export function displaySliceCommits(input:readonly {frame:number;pose:CubePose}[
   }
   for(let i=last+1;i<rows.length&&rows[i].frame-rows[last].frame<=fps*.085+1e-9;i++){if(committed.has(rows[i].frame))break;after.push(i);}
   for(const a of before)for(const b of after){
-   const delta=multiply(inverse(rows[a].pose.rotation),rows[b].pose.rotation);
-   const jump=2*Math.acos(Math.min(1,Math.abs(delta[3])))*180/Math.PI;
-   const error=2*Math.acos(Math.min(1,Math.abs(expected.reduce((sum,v,i)=>sum+v*delta[i],0))))*180/Math.PI;
-   if(jump>=60&&error<=30){
+   // A pose within 30 degrees of a quarter/half turn already implies
+   // at least 60 degrees of core motion from the lead-in pose.
+   if(holdsTarget(input,b,multiply(rows[a].pose.rotation,expected),fps)){
     const coreRotation = Object.keys(moveTurns).find(move => /^[xyz](?:2|')?$/.test(move)
       && moveTurns[move].axis === axis && quarter(moveTurns[move].angles[0]) === quarter(coreDegrees));
     if (!coreRotation) continue;
