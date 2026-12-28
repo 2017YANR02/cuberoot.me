@@ -17,7 +17,7 @@ import { buildingStarts } from './space-bund-walk';
 import type { FlightAction, FlightPlan } from './space-bund-drone';
 import { localStops, stops, type RideInfo, type RideAction } from './space-bund-journey';
 
-export const travelModes = ['walk','bike','car','drone'] as const;
+export const travelModes = ['walk','bike','car','ship','drone'] as const;
 export type TravelMode = typeof travelModes[number];
 
 export function CruiseChoices({ view, select }: { view: CruiseView; select: (view: CruiseView) => void }) {
@@ -37,25 +37,37 @@ export function CruiseChoices({ view, select }: { view: CruiseView; select: (vie
   </nav>;
 }
 
-export function TravelChoices({ mode, city, select }: {
-  mode:Navigation; city:boolean; select:(mode:Navigation)=>void;
+export function TravelChoices({ mode, city, select, host, tour }: {
+  tour?: () => void;
+  mode:Navigation; city:boolean; select:(mode:Navigation)=>void; host:RefObject<HTMLElement | null>;
 }) {
-  const compact = useMediaQuery('(max-width: 391px), (max-height: 465px)');
+  const compact = useMediaQuery('(max-width: 470px), (max-height: 465px)');
   const options = [
     {value:'orbit', icon:<Compass/>, label:tr({zh:'环绕',en:'Orbit'})},
     {value:'walk', icon:<Footprints/>, label:tr({zh:'步行',en:'Walk'})},
     ...(city ? [
       {value:'bike', icon:<Bike/>, label:tr({zh:'骑车',en:'Bike'})},
       {value:'car', icon:<CarFront/>, label:tr({zh:'乘车',en:'Ride'})},
+      {value:'ship', icon:<Ship/>, label:tr({zh:'轮船',en:'Ship'})},
     ] as const : []),
     {value:'drone', icon:<Drone/>, label:tr({zh:'无人机',en:'Drone'})},
+    ...(tour ? [{value:'tour', icon:<Play/>, label:tr({zh:'导览',en:'Tour'})}] as const : []),
   ] as const;
+  function choose(key: string) {
+    const item = options.find(option => option.value === key);
+    if (item?.value === 'tour') tour?.();
+    else if (item) select(item.value);
+  }
   const label=city ? tr({zh:'上海出行方式',en:'Explore Shanghai'}) : tr({zh:'镜头控制模式',en:'Camera controls'});
-  return <nav className="space-travel-choices" aria-label={label}>
-    {compact ? <LiquidGlassChips ariaLabel={label} value={mode} onChange={select}
+  // Clicking the selected mode emits no change event. Give pointer users
+  // the camera back and keep native arrow navigation for Tab users.
+  return <nav className="space-travel-choices" aria-label={label} onClickCapture={event=>{
+    if (event.detail>0) host.current?.querySelector('canvas')?.focus({preventScroll:true});
+  }}>
+    {compact ? <LiquidGlassChips ariaLabel={label} value={mode} onChange={choose}
       items={options.map(({value,label})=>({value,label}))}/> :
       <GlassTabBar data-corner-shape="native" aria-label={label} items={[...options]} value={mode}
-        onValueChange={key=>{const item=options.find(item=>item.value===key); if (item) select(item.value);}}/>}
+        onValueChange={choose}/>}
   </nav>;
 }
 
@@ -197,6 +209,10 @@ export function RideControls({ride, bike, action, dismount}: {
     </button>
     <button className="space-control" onClick={()=>action('turn')}><RotateCcw size={14}/>{tr({zh:'掉头',en:'Turn around'})}</button>
     <button className="space-control" onClick={()=>action('centre')}>{tr({zh:'看前方',en:'Face forward'})}</button>
+    {!bike && <button className="space-control" aria-keyshortcuts="V" onClick={()=>action('camera')}>
+      {ride.chase?tr({zh:'切回座舱',en:'Cabin view'}):tr({zh:'跟车视角',en:'Chase view'})} <kbd>V</kbd>
+    </button>}
+    <button className="space-control" aria-keyshortcuts="R" onClick={()=>action('recover')}>{tr({zh:'回到路面',en:'Return to road'})} <kbd>R</kbd></button>
     <button className="space-control" onClick={dismount}>{tr({zh:'下车',en:'Get off'})}</button>
   </div>;
 }
@@ -222,6 +238,6 @@ export function FlightControls({city, plan, action}: {
 export function RideHelp({bike}:{bike:boolean}) {
   return <>{bike
     ? tr({zh:'W 蹬车，A 和 D 转向。',en:'W pedals, A and D steer. '})
-    : tr({zh:'W 加速，A 和 D 转向。',en:'W accelerates, A and D steer. '})}
-    {tr({zh:'也可用方向键。按 S 刹车，停稳后按住倒退。空格切换定速前进，拖动环顾，C 看前方，T 掉头，E 下车，Esc 退出。导览中按 WASD 即可接管。',en:'Arrow keys also work. S brakes. Hold it after stopping to reverse. Space toggles cruise control. Drag to look, C faces forward, T turns around, E dismounts and Esc exits. WASD takes over a tour.'})}</>;
+    : tr({zh:'W 加速，A 和 D 转向，V 切换座舱和跟车视角。',en:'W accelerates, A and D steer. V switches between cabin and chase views. '})}
+    {tr({zh:'S 刹车，停稳后倒车。空格切换定速前进。方向键或拖动画面调整视角，C 看前方，T 掉头，R 回到路面，E 下车，Esc 退出。导览中按 WASD 即可接管。',en:'S brakes and reverses from a stop. Space toggles cruise control. Use the arrow keys or drag to look around. C faces forward, T turns around, R returns to the road, E dismounts and Esc exits. WASD takes over a tour.'})}</>;
 }

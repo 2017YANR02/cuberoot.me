@@ -3,6 +3,7 @@ import { Crosshair, Minus, Plus } from '@app-foundation/icons/lucide';
 import { tr } from '@/i18n/tr';
 import type { Navigation, SpaceScene } from './space-scene';
 import type { ShanghaiTerrain } from './space-shanghai-terrain';
+import { regentEntrance } from './space-bund-regent-ground';
 
 const labels = [
   [-1114,849,'丽晶酒店','Regent'],[-1268,900,'外白渡桥','Waibaidu'],[-1291,1390,'外滩','The Bund'],
@@ -10,11 +11,108 @@ const labels = [
   [-3837,9637,'油罐艺术中心','Tank Shanghai'],[174,5106,'南浦大桥','Nanpu Bridge'],[-2160,6928,'卢浦大桥','Lupu Bridge'],
 ] as const;
 type Viewport = {x:number;z:number;span:number};
+export type MapPinLocation={x:number;z:number};
 const W=360,H=273;
 
-// Batch the existing map once, only while this panel is mounted. No tile
-// service, additional downloads or GPU render of the city is needed.
+export function ShanghaiMiniMap({scene,mode,pin,open}:{
+  scene:RefObject<SpaceScene|null>;mode:Navigation;pin?:MapPinLocation;open:()=>void;
+}) {
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const distance=useRef<HTMLSpanElement>(null);
+  useEffect(()=>{
+    const el=canvas.current,app=scene.current,ctx=el?.getContext('2d');
+    if (!el || !ctx || !app) return;
+    // Rasterise an overscanned neighbourhood only on crossing its margin.
+    // The player marker follows rendered frames, without a timer or React updates.
+    const tile=document.createElement('canvas');tile.width=tile.height=512;
+    const map=tile.getContext('2d');
+    if (!map) return;
+    let tx=Infinity,tz=Infinity,stamp=-Infinity;
+    const scale=mode==='walk' ? 1.95 : mode==='drone' ? .21 : mode==='ship' ? .36 : .94;
+    const tokens=getComputedStyle(el);
+    const color=(key:string)=>tokens.getPropertyValue('--'+key).trim();
+    let palette:Record<string,string>={};
+    const paint=(time:number)=>{
+      if (time-stamp<65) return;
+      const location=app.mapOrigin();
+      if (!location) return;
+      const {x,z,yaw,terrain}=location;
+      stamp=time;
+      if (Math.max(Math.abs(x-tx),Math.abs(z-tz))*scale>106) {
+        tx=x;tz=z;
+        palette=Object.fromEntries(['background','foreground','signal-success','signal-info','accent'].map(name=>[name,color(name)]));
+        map.fillStyle=palette.background;map.fillRect(0,0,512,512);
+        map.save();map.translate(256,256);map.scale(scale,scale);map.translate(-x,-z);
+        const shapes=paths(terrain);
+        for (const [key,token,opacity] of [['green','signal-success',.32],['building','foreground',.16],['water','signal-info',.52]] as const) {
+          if (mode==='drone' && key==='building') continue;
+          map.globalAlpha=opacity;map.fillStyle=palette[token];map.fill(shapes[key],'evenodd');
+        }
+        map.lineJoin='round';map.lineCap='round';
+        for (const [path,width] of [[shapes.roads,4],[shapes.bridges,7]] as const) {
+          map.globalAlpha=.36;map.strokeStyle=palette.foreground;map.lineWidth=width/scale;map.stroke(path);
+          map.globalAlpha=1;map.strokeStyle=palette.background;map.lineWidth=(width-2)/scale;map.stroke(path);
+        }
+        map.restore();
+      }
+      ctx.clearRect(0,0,el.width,el.height);
+      ctx.save();ctx.translate(128,128);
+      ctx.drawImage(tile,Math.round((tx-x)*scale-256),Math.round((tz-z)*scale-256));
+      const {foreground,background,accent}=palette;
+      ctx.lineJoin='round';ctx.textAlign='center';ctx.font='700 22px system-ui';
+      ctx.lineWidth=6;ctx.strokeStyle=background;ctx.fillStyle=foreground;
+      ctx.strokeText('N',0,-93);ctx.fillText('N',0,-93);
+      const parked=terrain.parked?.center;
+      if (parked) {
+        const a=(parked.x-x)*scale,b=(parked.z-z)*scale;
+        if (Math.hypot(a,b)>26 && Math.hypot(a,b)<116) {
+          ctx.fillStyle=foreground;ctx.beginPath();ctx.arc(a,b,15,0,2*Math.PI);ctx.fill();
+          ctx.fillStyle=background;ctx.fillText('P',a,b+8);
+        }
+      }
+      const target=pin ?? (mode==='walk' && location.height<4 ? regentEntrance(x,z) : undefined);
+      if (distance.current) distance.current.hidden=!target;
+      if (target) {
+        const dx=target.x-x,dz=target.z-z,d=Math.hypot(dx,dz);
+        const f=Math.min(scale,103/Math.max(1,d)),a=dx*f,b=dz*f;
+        const metres=d>=1000 ? (d/1000).toFixed(1)+' km' : Math.round(d)+' m';
+        if (distance.current) distance.current.textContent=!pin ? tr({zh:'丽晶入口',en:'Regent entry'})+' '+metres :
+          d<6 ? tr({zh:'已到达',en:'Arrived'}) : metres;
+        ctx.save();
+        ctx.strokeStyle=accent;ctx.lineWidth=4;ctx.setLineDash([6,6]);
+        ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(a,b);ctx.stroke();ctx.restore();
+        ctx.fillStyle=accent;ctx.lineWidth=4;
+        ctx.beginPath();ctx.arc(a,b,10,0,Math.PI*2);ctx.fill();ctx.stroke();
+      }
+      ctx.rotate(-yaw);
+      ctx.fillStyle=palette['signal-info'];ctx.globalAlpha=.19;
+      ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,68,-2.13,-1.01);ctx.closePath();ctx.fill();
+      ctx.globalAlpha=1;ctx.beginPath();ctx.moveTo(0,-20);ctx.lineTo(14,13);
+      ctx.lineTo(0,8);ctx.lineTo(-14,13);ctx.closePath();
+      ctx.lineWidth=5;ctx.strokeStyle=background;ctx.stroke();ctx.fill();ctx.restore();
+    };
+    const refresh=()=>{stamp=-Infinity;tx=Infinity;paint(performance.now());};
+    const theme=new MutationObserver(refresh);
+    theme.observe(document.documentElement,{attributes:true,attributeFilter:['class','data-theme','data-palette','data-palette-scheme']});
+    refresh();app.mapFrame=paint;
+    return ()=>{theme.disconnect();if (app.mapFrame===paint) app.mapFrame=undefined;};
+  },[scene,mode,pin]);
+  const label=tr({zh:'打开上海地图',en:'Open Shanghai map'});
+  return <button type="button" className="space-mini-map" aria-keyshortcuts="G" aria-label={label} title={label+' (G)'}
+    data-space-panel="map" onClick={open}>
+    <canvas ref={canvas} width={256} height={256}/>
+    <span ref={distance} hidden aria-live="polite" aria-atomic="true" />
+  </button>;
+}
+
+// Both map scales share the shipped survey. Release all paths with the city.
+const cache=new WeakMap<ShanghaiTerrain,ReturnType<typeof buildPaths>>();
 function paths(terrain:ShanghaiTerrain) {
+  let result=cache.get(terrain);
+  if (!result) { result=buildPaths(terrain);cache.set(terrain,result); }
+  return result;
+}
+function buildPaths(terrain:ShanghaiTerrain) {
   const building=new Path2D(), green=new Path2D(), water=new Path2D(), roads=new Path2D(), bridges=new Path2D();
   const trace=(path:Path2D,points:[number,number][])=>{
     path.moveTo(...points[0]);
@@ -29,8 +127,9 @@ function paths(terrain:ShanghaiTerrain) {
   return {building,green,water,roads,bridges};
 }
 
-export function ShanghaiExploreMap({scene,mode,go}:{
+export function ShanghaiExploreMap({scene,mode,go,pin,mark}:{
   scene:RefObject<SpaceScene|null>;mode:Navigation;go:(x:number,z:number)=>void;
+  pin?:MapPinLocation;mark:(p?:MapPinLocation)=>void;
 }) {
   const canvas=useRef<HTMLCanvasElement>(null);
   const [origin,setOrigin]=useState<ReturnType<SpaceScene['mapOrigin']>>();
@@ -76,15 +175,19 @@ export function ShanghaiExploreMap({scene,mode,go}:{
     }
     ctx.beginPath();ctx.arc(x(origin.x),z(origin.z),5,0,2*Math.PI);
     ctx.fillStyle=color('signal-info');ctx.fill();ctx.strokeStyle=color('background');ctx.lineWidth=2;ctx.stroke();
+    if (pin) {
+      ctx.beginPath();ctx.arc(x(pin.x),z(pin.z),6,0,2*Math.PI);
+      ctx.fillStyle=color('accent');ctx.fill();ctx.stroke();
+    }
     ctx.font='600 11px system-ui';ctx.fillStyle=color('foreground');ctx.fillText('N',W-16,19);
     const metres=10**Math.floor(Math.log10(110/scale));
     ctx.strokeStyle=color('foreground');ctx.beginPath();ctx.moveTo(13,H-12);ctx.lineTo(13+metres*scale,H-12);ctx.stroke();
     ctx.textAlign='left';ctx.fillText(metres>=1000 ? metres/1000+' km' : metres+' m',13,H-18);
-  },[view,origin,shapes]);
+  },[view,origin,shapes,pin]);
   const zoom=(amount:number)=>setView(v=>({...v,span:Math.max(80,Math.min(20800,v.span*amount))}));
   const hint=tr({zh:'点地图或拖动选点，方向键可微调。',en:'Tap or drag the map. Use arrow keys to fine-tune.'});
   const action=mode==='bike' ? tr({zh:'从这里骑车',en:'Bike here'}) : mode==='car' ? tr({zh:'从这里开车',en:'Drive here'}) :
-    mode==='drone' ? tr({zh:'飞到这里',en:'Fly here'}) : tr({zh:'从这里步行',en:'Walk here'});
+    mode==='ship' ? tr({zh:'在附近水域登船',en:'Board on nearby water'}) : mode==='drone' ? tr({zh:'飞到这里',en:'Fly here'}) : tr({zh:'从这里步行',en:'Walk here'});
   return <>
     <div className="space-map-surface">
       <canvas ref={canvas} width={W*2} height={H*2} tabIndex={0} aria-label={hint}
@@ -119,7 +222,7 @@ export function ShanghaiExploreMap({scene,mode,go}:{
         }} onLostPointerCapture={()=>{drag.current=null;}}/>
       <Crosshair aria-hidden="true" size={24}/>
     </div>
-    <p className="space-note">{hint} {mode!=='drone' && !origin?.terrain.passThrough &&
+    <p className="space-note">{hint} {mode!=='drone' && mode!=='ship' && !origin?.terrain.passThrough &&
       tr({zh:'落点会避开楼体和水面。',en:'Landing avoids buildings and water.'})}</p>
     <div className="space-row">
       <button type="button" className="space-icon" aria-label={tr({zh:'缩小地图',en:'Zoom out map'})} disabled={view.span>=20800} onClick={()=>zoom(2)}><Minus size={18}/></button>
@@ -128,5 +231,12 @@ export function ShanghaiExploreMap({scene,mode,go}:{
         onClick={()=>origin && setView({...view,x:origin.x,z:origin.z})}><Crosshair size={18}/></button>
       <button type="button" className="btn-primary space-map-go" disabled={!origin} onClick={()=>go(view.x,view.z)}>{action}</button>
     </div>
+    {mode!=='orbit' && <div className="space-row">
+      <button type="button" className="space-control" disabled={!origin} onClick={()=>mark({x:view.x,z:view.z})}>
+        <Crosshair size={17}/>{tr({zh:'标记目的地',en:'Set waypoint'})}
+      </button>
+      {pin && <button type="button" className="space-control" onClick={()=>mark()}>{tr({zh:'移除标记',en:'Remove waypoint'})}</button>}
+      <span className="space-note">{tr({zh:'小地图显示方向和直线距离。',en:'The minimap shows bearing and straight-line distance.'})}</span>
+    </div>}
   </>;
 }

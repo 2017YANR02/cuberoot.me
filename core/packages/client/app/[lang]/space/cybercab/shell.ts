@@ -36,12 +36,12 @@ function upper(k:CabKit,seal:THREE.Material,porcelain:THREE.Material) {
   };
   cover(front,hood);
   cover(roof,head);
-  if (!k.ride) cover(tail,trunk);
+  cover(tail,trunk);
 
   // Windscreen ceramic frit, narrow A-pillars and a compression gasket.
-  // The cabin omits the clear centre pane to preserve distant visibility.
+  // The centre pane can be hidden from the passenger seat.
   const rim=(z:number)=>.93-.029*THREE.MathUtils.smoothstep(z,doorFront,glassTop);
-  if (!k.ride) skin(glass,k.glass,windshield.map(z=>span.map(t=>crown(z,t*rim(z)))),outward);
+  skin(glass,k.glass,windshield.map(z=>span.map(t=>crown(z,t*rim(z)))),outward);
   for (const s of sides) {
     skin(roof,k.paint,windshield.map(z=>[crown(z,s*(rim(z)+.028)),crown(z,s*.979),crown(z,s)]),outward);
     skin(roof,porcelain,windshield.map(z=>[crown(z,s*(rim(z)+.006),-.021),crown(z,s,-.021)]),[0,-1,0]);
@@ -165,8 +165,6 @@ function sidesOfBody(k:CabKit,seal:THREE.Material,matte:THREE.Material,liner:THR
       return samples(0,1,6).map(t=>shoulder(z,.018+taper*t,.003));
     }),[s,0,0]);
     bead(shell,seal,haunch.map(z=>shoulder(z,0,.002)),.0024);
-    if (k.ride) continue;
-
     for (const axle of axles) {
       arch(k,s,axle,matte,liner);
       const forward=axle.z<0;
@@ -243,8 +241,6 @@ export function buildShell(k:CabKit) {
   const porcelain=finish(0x938f85,.035,.772);
   upper(k,seal,porcelain);
   sidesOfBody(k,seal,matte,liner);
-  if (!k.ride) {
-    fascia(k,seal,matte);
-    storage(k,seal,matte,liner);
-  }
+  if (!k.ride) storage(k,seal,matte,liner);
+  return fascia(k,seal,matte);
 }

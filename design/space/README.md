@@ -10,7 +10,7 @@ Blender 是静态场景的编辑源，Three.js 是网页运行引擎。住宅、
 
 | 内容 | 位置 | Git |
 | --- | --- | --- |
-| 25 份可编辑原工程 | `design/space/scenes/*.blend` | 维护者在 MacBook Pro 内置盘保存实体文件，Git 忽略 |
+| 26 份可编辑原工程 | `design/space/scenes/*.blend` | 维护者在 MacBook Pro 内置盘保存实体文件，Git 忽略 |
 | 首次导入清单 | `design/space/scenes/*.import.json` | 跟踪首次导入，不代表后续编辑状态 |
 | 网页模型、共享纹理 | `core/packages/client/public/assets/space/blender-v1/` | GLB 和纹理单独打包，JSON 清单入库 |
 | Blender 软件 | `blender`（从 `PATH` 查找，可用 `CUBEROOT_BLENDER` 指定） | 仓库外 |
@@ -18,7 +18,7 @@ Blender 是静态场景的编辑源，Three.js 是网页运行引擎。住宅、
 | 新导出中间文件 | 系统临时目录 `cuberoot-space-export-*` | 完成或失败后自动清理 |
 | 检查截图、导出日志 | `.tmp/png/space-blender/` | 临时文件 |
 
-**维护者工作位置（2026-12-24）**　25 份正式工程只在 MacBook Pro 内置盘的 `~/Developer/cuberoot.me/design/space/scenes/` 编辑、保存和导出。上海城市使用 `shanghai.blend`。这项约定取代 12 月 19 日的外置盘编辑流程。Mini 的旧链接已失效，Expansion Y 上的制作快照、展示包和 Pro 文稿中的四塔试验版均不作正式源。双机交接和 Syncthing 均不复制工作工程。
+**维护者工作位置（2026-12-24）**　正式工程只在 MacBook Pro 内置盘的 `~/Developer/cuberoot.me/design/space/scenes/` 编辑、保存和导出。上海城市使用 `shanghai.blend`。这项约定取代 12 月 19 日的外置盘编辑流程。Mini 的旧链接已失效，Expansion Y 上的制作快照、展示包和 Pro 文稿中的四塔试验版均不作正式源。双机交接和 Syncthing 均不复制工作工程。
 
 开始前核对主机、工程的真实路径和挂载卷。若在 Mini，按电脑连接指南转到 Pro 执行。发现链接、路径缺失或工程位于外置盘时，先停止写入并排查。网页运行资源也从 Pro 当前仓库读取，JSON 清单保留仓库相对路径。Pro 安装的 Blender 5.3.1 可在当前终端用以下命令指定：
 
@@ -26,11 +26,32 @@ Blender 是静态场景的编辑源，Three.js 是网页运行引擎。住宅、
 export CUBEROOT_BLENDER="$HOME/Applications/Blender 5.3.1.app/Contents/MacOS/Blender"
 ```
 
-资产名由 8 种风格 `modern / minimal / cyberpunk / vintage / italian / penthouse / japanese / company` 和 3 种环境 `original / island / shanghai` 组成，例如 `italian-island`。另有一份独立的 `shanghai.blend` 城市工程，共 25 份。住宅的 `*-shanghai.blend` 与城市分别加载。
+资产名由 8 种风格 `modern / minimal / cyberpunk / vintage / italian / penthouse / japanese / company` 和 3 种环境 `original / island / shanghai` 组成，例如 `italian-island`。另有上海城市 `shanghai.blend`、连岛渔港 `liandao.blend` 两份独立工程，共 26 份。住宅的 `*-shanghai.blend` 与城市分别加载。
 
 2026-11-03 已按维护者要求从 Windows **剪切迁移**到 Mac：当时 25 份 `.blend` 和 25 份正式 GLB 使用上述仓库路径，初始捕获、历史导出、独立候选及配套截图和报告放在 Mac 的 `CubeRoot-Assets/space/`，历史工作目录位于其 `windows-history/`。保留 2,007 个文件、10,617,111,467 字节，其中 200 个模型文件（包含候选和旧运行资源副本）；逐文件 SHA-256 校验后删除 Windows 对应原件，另重新连接核实 34 个源目录均不存在。
 
 维护者随后明确不保留旧备份，已删除两端的 `.blend1` 等自动备份、旧 `backups/` 目录及 `shanghai-before-*` 操作前快照，共 65 个文件、7,401,188,548 字节。独立候选、恢复版本和烘焙试验工程保留。迁移清单在 Mac 的 `/Users/eula/Documents/CubeRoot-Assets/space/migration-20261103.json`。后文历史记录中的 Windows 备份路径不再代表可恢复文件；代码推送仍不包含这些重资产，未启用 LFS 或发布。
+
+## 阿里巴巴滨江园区 X5 栋 406
+
+选择「我的公司」会进 [406 办公室](http://localhost:3000/zh/space?company=406)。网页把公司与室内环境一起保存，并清掉前一次上海定位和移动模式。旧存档同时勾选「上海黄浦江」和「我的公司」时优先恢复室内。显式的上海地点链接仍能进入城市。公司入口不需要先等上海资源加载。
+
+从[工位近景](http://localhost:3000/zh/space?company=desk)核对三台电脑与平板的位置。公共区可以分别打开[长桌](http://localhost:3000/zh/space?company=lounge)、[电话亭](http://localhost:3000/zh/space?company=booths)、[茶水间](http://localhost:3000/zh/space?company=pantry)和[沙发区](http://localhost:3000/zh/space?company=salon)。[走拍](http://localhost:3000/zh/space?company=tour)在三维场景内按原片时间前进，支持暂停、拖动进度、调速和切换步行。网页不读参考视频。
+
+本机取景手册在 `.local-data/space/x5-406/review/index.html`。同目录下的 `X5-406-tour-v3-4k.mp4` 是 67.44 秒的有声走拍，`X5-406-desk-v4-4k.mp4` 是 3.47 秒的工位近景。两段都有后期制作的立体声环境音。家具间距、遮挡处和相机高度按实拍估算，不能用作测量依据。
+
+主入口使用 `scenes/company-original.blend`。另外两份环境变体为 `company-island` 和 `company-shanghai`，共用 `scripts/refine_company_x5.py` 及各 `x5_*.py` 模块。更新前按上文核对主机和卷。脚本默认预演，写入前须备份并核对当前文件摘要。屏幕内容使用抽象图形，原始视频和拍摄样张仅留本机。
+
+相机位置取自网页的 `space-room-cameras.json`。改动门洞、地面、家具或路径后，在 `core/` 运行 `pnpm exec tsx ../design/space/scripts/x5_walkthrough.mts --check` 核对两端轨迹。在仓库根目录用 Blender 后台执行 `design/space/scripts/export_x5_fallback.py`，附加 `-- --check` 校验轻量版本与正式工程。常规导出仍须按下文核对三份 GLB 与清单。
+
+## 世界地图与连岛渔港
+
+在魔方空间的「更多」中打开「世界地图」，或访问 [中国全景](http://localhost:3000/zh/space/atlas)。点连岛灯塔可从卫星图进入三维场景并听到水声。[地标直链](http://localhost:3000/zh/space/atlas?place=liandao)直接到照片机位，点「声音」开启。照片在浏览器内读取，离开页面即释放。没有定位的相片可手动关联连岛，保留手动标记。手动关联的塔位和实拍相机位置分开处理。
+
+- 地标坐标、堤轴、尺度和参考相机共用 `core/packages/client/app/[lang]/space/atlas/liandao.json`。原点是堤头塔轴的海平面投影。Blender 的 +Y 顺第一段堤指向岸边，+X 指向港池，+Z 向上，单位为米。网页使用 glTF 的 Y 向上坐标。参见[连岛定位、影像来源与误差](references/liandao-positions.md)。
+- 后续编辑直接打开 `scenes/liandao.blend`。保留 `AUTHORING` 内的灯塔、堤身、渔港和村庄以及 `PREVIEW` 的参考相机。消波块和渔船共用网格，保留实例和材质名称。首次建模脚本 `scripts/liandao.py` 仅用于初始化和程序化造型校正，检测到手工保存或缺少初始记录会停止。不要替换记录绕过手工改动保护。
+- 确认 Pro 路径并保存后，在仓库根运行 `"$CUBEROOT_BLENDER" --background design/space/scenes/liandao.blend --python-exit-code 1 --python design/space/scripts/export_scene.py`。同步保留同一版本的 `liandao.glb` 和 `liandao.json` 导出清单，网页按清单校验值区分版本。原工程与二进制模型在本地保存。
+- 本项目单独在地图检查照片机位、俯瞰、渔港、黄昏与返回。网页的 `atlas/sea.ts` 和 `atlas/surf.ts` 复用魔方空间的黄浦江水面、波谱和混音器，港内外分别调整浪高与水色。保留照片原件在本地，公开入口的地标缩略图取自渲染画面。
 
 ## 日常编辑与查看
 
@@ -45,7 +66,7 @@ export CUBEROOT_BLENDER="$HOME/Applications/Blender 5.3.1.app/Contents/MacOS/Ble
    导出全部使用 `--mode all`，仅原环境住宅使用 `--mode original`，海岛及上海住宅使用 `--mode variants`，仅城市使用 `--mode city`。可用 `--blender` 指定其他安装位置，`--plan` 只打印执行计划。脚本按顺序运行，Blender 使用系统可用 CPU 并行度；不会重新导入或保存覆盖 `.blend`。
 
 4. 刷新 [本地魔方空间](http://localhost:3000/zh/space)，选择对应风格与环境。JSON 清单不缓存，模型 URL 带导出内容哈希；同内容纹理共享文件。
-   上海网页默认优先走本地流式包以缩短首屏等待。需要查看最新的程序化建筑细节时，将 `NEXT_PUBLIC_SPACE_STREAMING=0` 启动本地站点，改用完整本地城市路径。流式包尚未包含本轮新增的白玉兰和部分外滩程序化区块，不要用流式画面判断这些区块是否完成。
+   上海网页默认优先走本地流式包以缩短首屏等待。需要查看最新的程序化建筑细节时，将 `NEXT_PUBLIC_SPACE_STREAMING=0` 启动本地站点，改用完整本地城市路径。确认网页版本时，将流式包清单里的源文件摘要和本地上海 GLB 的摘要核对。
 5. 检查外观、室内视角、反射、魔方放置，上海还需检查白天、夜景、交通和水面。文件能导出不代表画面已经合格。
 
 普通网格的移动、缩放、拓扑和 PBR 材质能随导出传入网页。网页专用反射、地形、玻璃和夜景着色由原有 Three.js 材质逻辑接回，Blender 任意节点材质不会自动成为网页 Shader。
@@ -54,9 +75,26 @@ export CUBEROOT_BLENDER="$HOME/Applications/Blender 5.3.1.app/Contents/MacOS/Ble
 
 在正式 `shanghai.blend` 的 3D 视图按 `Z` 选择「渲染」，用场景灯光和世界环境预览。实体模式只显示工作室光照。实时天气和时间在魔方空间网页选择「上海黄浦江」后展开「场景设置」调整。旧四塔试验版的「上海」天气面板随专用启动器加载，正式工程没有这个面板。
 
+### 从浦西看浦东，从浦东看北外滩
+
+从[阿里巴巴滨江园区](http://localhost:3000/zh/space?shanghai=alibabaAcross)看耀华公寓和老码头，向北看[远东宏信与君康金融广场](http://localhost:3000/zh/space?shanghai=alibabaAcrossNorth)，向南看[前滩](http://localhost:3000/zh/space?shanghai=alibabaAcrossSouth)。走近可看[君康中央庭院](http://localhost:3000/zh/space?shanghai=bankAJ10)、[15 号望江驿](http://localhost:3000/zh/space?shanghai=bankAC01)和[高桩码头](http://localhost:3000/zh/space?shanghai=bankQ01)。换到[船厂看北外滩](http://localhost:3000/zh/space?shanghai=bundEastMarinaAcross)后，设晴天 19:25 复看汇山东港池。
+
+[沿岸资料和估算说明](references/riverfront-banks-20261227.json)列出 35 组 353 个取景点。以每条记录的 id 关联网页机位和模型。取景点包括建筑、庭园、湿地和临水构筑物。另有 bankU11 对应 B01、B02、B05、L04、L09 的共用退台基础。地块、实拍或图纸没有覆盖的部分按记录中的说明估算。网页远处仍会用简化模型，不把缺少高度依据的街区统一拔高。离线对照图册在仓库的 `.local-data/space/banks70/index.html`，保留同目录下的图片。
+
+### 轮船与漫游速度
+
+在底部选「轮船」，点船名和节数换船、调车钟、换镜头。点「拆解」可以选取单个部件，用眼睛图标拆下或装回。驾驶与结构查看共用 `app/[lang]/space/vessels/` 下的模型。查看器切换船型不改变正在驾驶的船。
+
+- [驾驶上海之星](http://localhost:3000/zh/space?shanghai=alibabaAcross&travel=ship)。游船尺度按[江苏海事局试航记录](https://js.msa.gov.cn/art/2024/4/16/art_290_1494350.html)，使用及舞台场景参考[上海市文化和旅游局活动资料](https://whlyj.sh.gov.cn/yshd/20240909/abef649a19ee49b5b5be8e3d99282d92.html)。
+- [驾驶安东尼斯](http://localhost:3000/zh/space?shanghai=alibabaAcross&travel=antonis)。散货船尺度依据[入港报道](https://news.sina.com.cn/money/9907/070846.html)和[引航记录](https://www.cnss.com.cn/html/cnss/editor/article/2017/bda50928f421be1528168205bcf9797b.html)。报道未给出 IMO 编号，外观借鉴同年代船舶。两艘船的舱内、设备、运动与声音均有模拟成分。
+- W / S 或上下键改变车钟，松手保持指令。A / D 或左右键转舵，空格下停车令，H 鸣笛，V 换视角，C 回正镜头，R 回到航道，E 上岸。实际航速受惯性和水阻影响。
+- 速度两边的减号和加号调档。键盘用 `[` 和 `]`。点速度数值后可输入、选档或拖动滑杆，回车完成。无人机用米每秒，其余模式用倍率。不同模式分别记住速度和操控偏好。
+
 ### 徐汇滨江和油罐艺术中心
 
-[俯看油罐](http://localhost:3000/zh/space?shanghai=alibabaTanks)时，左上角可以切换空间或搜地点，右上角可以改时间、天气和管理布局。地点按徐汇滨江、外滩、浦东分组。选「徐汇滨江」再点「油罐艺术中心」可以浏览 21 个机位。输入「郁金香」「舷窗」「芒草」「雾喷」可直接查找。底部切换环绕、步行、骑车、乘车和无人机。窄屏把拍照、沉浸和摆放魔方收在右上角的更多操作里。
+沿岸取景可从[国际传媒港连桥](http://localhost:3000/zh/space?shanghai=westBundMediaCrossing)走向[梦中心旧厂房](http://localhost:3000/zh/space?shanghai=westBundFactory)、[逸扉酒店入口](http://localhost:3000/zh/space?shanghai=westBundWharfEntrance)和[滨江阶梯](http://localhost:3000/zh/space?shanghai=westBundWharfTerrace)。对岸可直接进入[友城公园长厅](http://localhost:3000/zh/space?shanghai=qiantanFriendshipHall)。连桥梁底、厂房、酒店水庭和滨江餐饮外观分别参照 [sbp](https://www.sbp.de/en/project/media-port-bridge-on-longteng-avenue/)、[MVRDV](https://www.mvrdv.com/projects/847/gate-m-west-bund-dream-center)、[凯悦图集](https://www.hyatt.com/urcove/en-US/uc061-urcove-shanghai-xuhui-west-riverside/gallery)和[宝莱纳西岸店](https://www.bln-restaurants.com/zh-hans/paulaner/west-bund/)。未实测的尺寸、夜间灯光、室内陈设为近似还原。
+
+[俯看油罐](http://localhost:3000/zh/space?shanghai=alibabaTanks)时，左上角可以切换空间或搜地点，右上角可以改时间、天气和管理布局。地点按徐汇滨江、外滩、浦东分组。选「徐汇滨江」再点「油罐艺术中心」可以浏览 21 个机位。输入「郁金香」「舷窗」「芒草」「雾喷」可直接查找。底部切换环绕、步行、骑车、乘车、轮船和无人机。窄屏把拍照、沉浸和摆放魔方收在右上角的更多操作里。
 
 - [沿花径步行](http://localhost:3000/zh/space?shanghai=tankMeadow&travel=visit)或从左下角「导览」选步行路线。可随时接管镜头。
 - [一号罐郁金香](http://localhost:3000/zh/space?shanghai=tankTulips)、[二号罐螺旋天台](http://localhost:3000/zh/space?shanghai=tankSpiral)、[四号罐芒草穗](http://localhost:3000/zh/space?shanghai=tankPlumes)、[水院](http://localhost:3000/zh/space?shanghai=tankWater)适合近看园艺和材料。
@@ -98,7 +136,7 @@ export CUBEROOT_BLENDER="$HOME/Applications/Blender 5.3.1.app/Contents/MacOS/Ble
 cd core && pnpm space:batch --asset italian-original --preview-camera Bathroom
 ```
 
-住宅相机可用 `Overview`、`"Living room"`、`Study`、`Bedroom`、`Bathroom`、`Courtyard`、`Garage`、`Cinema`、`Gym`；公司工程预置 `Overview`、`"Living room"`、`Study`、`Courtyard`。城市预览可使用 `space-shanghai-cameras.json` 中的网页机位键或英文名称，例如 `jinmaoEntrance`、`jinmaoBase`、`swfcSkywalk`；工程里原有的 `Overview`、`"Jin Mao"`、`"Jin Mao crown"` 等相机按原名继续可用。图片和日志输出到 `.tmp/png/space-blender/`。预览不会保存修改源工程，也不会导出网页资源。
+住宅相机可用 `Overview`、`"Living room"`、`Study`、`Bedroom`、`Bathroom`、`Courtyard`、`Garage`、`Cinema`、`Gym`；公司工程预置 `Overview`、`"Living room"`、`"406 workstation"`、`Study`、`Courtyard`、`"X5 pantry"`、`"X5 lounge"`。城市预览可使用 `space-shanghai-cameras.json` 中的网页机位键或英文名称，例如 `jinmaoEntrance`、`jinmaoBase`、`swfcSkywalk`；工程里原有的 `Overview`、`"Jin Mao"`、`"Jin Mao crown"` 等相机按原名继续可用。图片和日志输出到 `.tmp/png/space-blender/`。预览不会保存修改源工程，也不会导出网页资源。
 
 ```sh
 cd core && pnpm space:batch --asset shanghai --preview-camera jinmaoBase
@@ -134,7 +172,7 @@ cd core && pnpm space:batch --asset shanghai --preview-camera jinmaoBase
 
 单栋照明烘焙研究使用 `probe_facade_bake.py`，仅输出到 `.tmp/png/space-light-bake/`，不修改正式城市或网页资产。现已通过单平面数值与 EXR 方向校准；汇丰通过临时焊接副本改善光照 UV 密度，完成 2K / 4K 烘焙及浏览器正面、斜侧、近景对照。4K 明显改善柱身长黑线，但柱头细缝、暗部噪点和阴影边缘仍未通过近景验收。正式接入、反射和完整夜景待验，不能作为正式导出工具使用。复现步骤、技术来源和待验收项见[实验记录](references/facade-baking.md)。
 
-在仓库根运行 `node design/space/scripts/capture-server.mjs`，再用浏览器访问 `http://127.0.0.1:3016/verify`。它检查完整 25 个场景的几何、表面、反射和城市运行绑定，结果在页面和 `window.verification`。单资产可加 `?asset=modern-original`。该检查不需要 GPU，实际光照效果仍须在 `/zh/space` 检查。
+在仓库根运行 `node design/space/scripts/capture-server.mjs`，再用浏览器访问 `http://127.0.0.1:3016/verify`。它检查原有 25 个空间场景的几何、表面、反射和城市运行绑定，结果在页面和 `window.verification`。单资产可加 `?asset=modern-original`。该检查不需要 GPU，实际光照效果仍须在 `/zh/space` 检查。
 
 打包器检查：`uv run python -m unittest discover -s design/space/scripts -p test_pack_gltf.py`。前端逻辑改动在 `core/` 运行 `pnpm --filter @cuberoot/client typecheck` 及适用的 Space 测试；开发服务器运行时不执行 Next build。
 
@@ -157,11 +195,22 @@ node design/space/scripts/shanghai-stream.mjs build
 node design/space/scripts/shanghai-stream.mjs plan
 node design/space/scripts/shanghai-stream.mjs sync
 node design/space/scripts/shanghai-stream.mjs verify
+node design/space/scripts/shanghai-stream.mjs manifest
 ```
 
 `build` 从当前导出生成 `.local-data/space/shanghai-stream/`，逐网格复核完整几何。外滩、浦东、徐汇滨江、室内等 272 组细节按需加载。先用 `plan` 核对差量，`sync` 只补齐或修复内容变化的对象，最后原子替换本机 `public/assets/space/shanghai-stream/index.json`。旧对象保留给已打开的页面。分片缺失或版本不符时本地回退到完整导出。用 `NEXT_PUBLIC_SPACE_STREAMING=0` 可直接复核整份 GLB。
 
+`manifest` 读取当前 stream index 和 `shanghai.json`，写出 `design/space/references/shanghai-resource-manifest-20261227.json`。它登记唯一 Blender/GLB 来源、base 与 detail LOD、碰撞和音频依赖，并报告 index 是否已包含 tile provenance。该命令不重建 GLB，也不修改网页场景。
+
 `node design/space/scripts/shanghai-stream.mjs delta <上次的index.json>` 只列出差异，不联网。将来单独发布分片时先提供清单列出的哈希文件，核验后再发布对应 `blender-v1/shanghai.json` 与最后的分片索引。确保 `.glb.gz` 按原始压缩字节传输，避免服务端自动解压。确认同域资源可用后再为生产构建启用 `NEXT_PUBLIC_SPACE_STREAMING=1`。如需切换所有房间到 Blender，须另行提供房间 GLB、贴图和清单后再设置 `NEXT_PUBLIC_SPACE_BLENDER=1`。本次不启用外部存储、CDN 或 LFS。
+
+发布前可用只读审计核对资源清单、文件大小、Meshopt、Basis/KTX2 和原生 LOD 扩展：
+
+```sh
+node design/space/scripts/audit-space-assets.mjs --check
+```
+
+加 `--json` 输出机器可读的清单。审计只读取 GLB 的 JSON chunk，不会把整座城市载入内存，也不会修改资源。
 
 Blender 和 glTF 插件来源已加入网页的“来源与致谢”，统一数据在 `credits_data.json`；建筑及天气等既有资料见 [来源记录](../../docs/design/space/space-sources.md)，迁移状态见 [跟踪文档](../../docs/design/space/space-blender-tracker.md)。
 

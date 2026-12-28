@@ -1,5 +1,6 @@
 import { preload } from 'react-dom';
 import { useEffect, useState } from 'react';
+import { companyPlaces } from './space-company';
 import { opensInShanghai } from './space-storage';
 import { silhouetteFile } from './space-shanghai-silhouettes';
 import { ClientLoadStatus } from '@/components/StartupStatus';
@@ -18,7 +19,9 @@ export function ShanghaiPoster({camera}:{camera:string}) {
 export function SpaceLoading() {
   const [camera,setCamera]=useState<string|null>(null);
   useEffect(()=>{
-    const requested = new URLSearchParams(location.search).get('shanghai');
+    const params = new URLSearchParams(location.search);
+    if (companyPlaces.some(place => params.get('company') === place)) return;
+    const requested = params.get('shanghai');
     setCamera(requested ?? (opensInShanghai() ? 'northBund' : null));
   },[]);
   if (camera && posters.has(camera)) {

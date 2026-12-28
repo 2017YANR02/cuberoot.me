@@ -78,7 +78,7 @@ function buildSide(k:CabKit, s:-1|1, m:ReturnType<typeof trimMaterials>) {
     return [s*(x-depth),lerp(bottom,waist(z),t),z-inset];
   };
   const samples=[0,.012,.065,.22,.42,.57,.68,.78,.88,.953,.989,1];
-  if (!k.ride) {
+  {
     const edges=[first,first+.006,...stations.slice(1,-1),last-.006,last];
     section(k.paint,edges.map(z=>samples.map(t=>panel(z,t))));
     section(k.black,edges.map(z=>[lining(z,0),panel(z,0)]),[0,-1,0]);

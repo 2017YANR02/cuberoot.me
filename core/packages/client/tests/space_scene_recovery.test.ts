@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SpaceScene } from '@/app/[lang]/space/space-scene';
 import { INITIAL_LAYOUT, type Environment } from '@/app/[lang]/space/space-state';
+import { companyLayout, restoreRoom } from '@/app/[lang]/space/space-company';
 import type { SpaceAssetProgress } from '@/app/[lang]/space/space-blender';
 
 type Asset = {
@@ -55,7 +56,8 @@ function fixture(environment: Environment = 'original') {
   const weather = { forgetRoom: vi.fn(), patchSurfaces: vi.fn(), set: vi.fn(), setTime: vi.fn(),
     engine: { ready: Promise.resolve(), abort: new AbortController() }, daylight: { day: .2, sun: .1, direction: new THREE.Vector3(0, 1, 0) },
     lighting: () => ({ fog: new THREE.Fog(0, 1, 10), sun: 1, ambient: 1 }), update: vi.fn() };
-  Object.assign(scene, { audio: { enable: vi.fn(), dispose: vi.fn() }, scene: graph, camera, host: { clientWidth: 800 }, disposed: false, contextLost: false,
+  Object.assign(scene, { scene: graph, camera, host: { clientWidth: 800 }, disposed: false, contextLost: false,
+    entrance: { clear: vi.fn() }, parking: new Map(), audio: { enable: vi.fn(), dispose: vi.fn() },
     room: null, city: null, cityPreparation: 0, preparingCity: false, cityCompilation: null,
     weather, renderer, composer: { readBuffer: null }, environment: { texture: new THREE.Texture() },
     hemisphere: new THREE.HemisphereLight(), sun: new THREE.DirectionalLight(), fill: new THREE.DirectionalLight(), bloom: {}, ao: {},
@@ -89,6 +91,27 @@ describe('space asset recovery', () => {
     Object.assign(f.scene, { contextLost: true });
     assets.rooms[1].progress?.({ ...progress, loaded: 75 });
     expect(f.callbacks.assetProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens 406 independently of an abandoned Shanghai load and still recovers on reload', async () => {
+    const f = fixture('shanghai');
+    f.sync();
+    const office = companyLayout(f.layout);
+    expect(restoreRoom({ ...f.layout, room: 'company' })).toEqual(office);
+    expect(office.objects).toBe(f.layout.objects);
+    f.scene.sync(office, f.entry.data.id, 'rotate', true, false);
+    expect(assets.cities[0].dispose).toHaveBeenCalledOnce();
+    expect(f.view).toHaveBeenLastCalledWith('interior', true);
+    expect(f.scene['city']).toBeNull();
+    assets.cities[0].reject(new Error('cancelled'));
+    assets.rooms[0].resolve();
+    assets.rooms[1].resolve();
+    await vi.waitFor(() => expect(f.callbacks.roomState).toHaveBeenLastCalledWith('ready'));
+    expect(f.callbacks.cityState).toHaveBeenLastCalledWith(null);
+    expect(f.scene['room']?.style).toBe('company');
+    expect(f.scene['room']?.environment).toBe('original');
+    expect(f.scene['entries'].get(f.entry.data.id)).toBe(f.entry);
+    expect(f.renderer.compileAsync).not.toHaveBeenCalled();
   });
 
   it('retries a failed room without replacing puzzles, moving the camera or changing the layout', async () => {

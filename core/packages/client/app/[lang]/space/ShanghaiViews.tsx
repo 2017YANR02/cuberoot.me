@@ -67,7 +67,10 @@ const options = keys.map(key => {
   if (key.startsWith('alibaba') && key !== 'alibabaTanks') terms.push('阿里巴巴滨江园区','阿里园区','Alibaba');
   if (key.startsWith('tank') || key === 'alibabaTanks') terms.push('上海油罐艺术中心','油罐中心','Tank Shanghai');
   if (/^westBund(Air|Heli|Apron|Bend)/.test(key)) terms.push('龙华机场','直升机','飞机','heliport','helicopter','Longhua');
-  if (/^westBund(Gate|Dream|Dock|Waves)/.test(key)) terms.push('西岸梦中心','船坞','Gate M','West Bund Dream Center');
+  if (/^westBund(Gate|Dream|Dock|Waves|Factory|Silo|Wharf)/.test(key)) terms.push('西岸梦中心','船坞','Gate M','West Bund Dream Center');
+  if (/^westBundWharf(Hotel|Entrance|Pool)$/.test(key)) terms.push('上海徐汇滨江逸扉酒店','九号楼','UrCove','Hyatt');
+  if (/^westBundWharf(Cafe|Terrace)$/.test(key)) terms.push('十号楼','宝莱纳','Paulaner');
+  if (key.startsWith('qiantanFriendship')) terms.push('前滩友城公园','Friendship Park');
   if (/^westBund(Longteng|Crossing)/.test(key)) terms.push('龙腾大道','单车','骑行','Longteng','Cycling');
   if (key.startsWith('westBundAI')) terms.push('西岸智塔','西岸凤巢','AI Plaza','AI Tower','西岸国际人工智能中心');
   if (key==='westBundAIHotel') terms.push('上海西岸美高梅酒店','MGM Shanghai');
