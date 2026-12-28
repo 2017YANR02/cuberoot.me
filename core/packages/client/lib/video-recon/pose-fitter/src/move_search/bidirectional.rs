@@ -1506,6 +1506,82 @@ mod tests {
     }
 
     #[test]
+    fn video_only_gap_replays_hidden_turns_on_the_full_source_clock() {
+        // Fully observed openings isolate the bridge with a single branch.
+        // In the fourth clip the camera sees only 26 stickers at the start;
+        // the default three-way beam agrees on the same unsupported span.
+        for (scramble, width) in [("U2", 1), ("R U", 1), ("F R U", 1), ("R U", 3)] {
+            let (_, frames) = inputs(scramble);
+            let mut engine = Engine::new(Config {
+                fps: 1000., max_tps: 54., infer_scramble: true, skip_failed_spans: true,
+                expand_flagged_frames: true, state_limit: 3000, branch_widths: vec![width],
+                ..Config::default()
+            }).unwrap();
+            for sequence in 0..24 {
+                let mut frame = match sequence {
+                    0..=3 => frames[0].clone(),
+                    9 if scramble == "F R U" => inputs("F R").1.remove(0),
+                    14 if scramble == "F R U" => inputs("F").1.remove(0),
+                    4..=20 => Frame::default(),
+                    _ => frames[1].clone(),
+                };
+                frame.sequence = sequence;
+                frame.frame = (sequence * 100 + 1) / 3;
+                frame.timestamp_ms = Some(frame.frame as u64);
+                if sequence <= 3 && width == 3 {
+                    let visible = [1, 4, 7, 8, 10, 11, 13, 14, 17, 20, 23, 24, 26, 27, 29, 30, 33, 36, 39, 42, 43, 45, 46, 48, 49, 52];
+                    for (i, valid) in frame.bank[0].valid.iter_mut().enumerate() {
+                        *valid = visible.contains(&i);
+                    }
+                }
+                // The three-turn clip has two partial fits for dense verification,
+                // neither corroborated by a flat pose for blind inference.
+                if matches!(sequence, 9 | 14) && scramble == "F R U" {
+                    frame.bank[0].flat_fallback = false;
+                    frame.bank[0].metrics.layer_inlier_count = 9;
+                    frame.bank[0].angles[0] = 1.;
+                }
+                engine.push(frame).unwrap();
+            }
+            engine.end().unwrap();
+            let result = finish(&mut engine, 16);
+            assert_eq!(result["status"], "solved", "{scramble}/{width}");
+            assert_eq!(result["inferred_scramble"], scramble);
+            assert_eq!(result["skipped_spans"],
+                serde_json::json!([{"from_ms":100,"at_ms":700,"count":17}]));
+            let attempts = result["search_attempts"].as_array().unwrap();
+            assert_eq!(attempts[0]["reason"], "support_gap");
+            assert_eq!(attempts[1]["samples"], 7);
+            assert_eq!(attempts[1]["status"], "solved");
+            let verification = attempts.last().unwrap();
+            assert_eq!(verification["verification"], true);
+            assert_eq!(verification["samples"], 24);
+            assert_eq!(verification["status"], "solved");
+            assert_eq!(result["steps"].as_array().unwrap().len(), 22);
+            assert_eq!(result["solved_anchor_frame"], 700);
+        }
+        eprintln!("video-gap-recovery 4/4");
+    }
+
+    #[test]
+    fn video_only_gap_bounds_apply_only_to_skipped_spans() {
+        let (mut config, frames) = inputs("R");
+        config.infer_scramble = true;
+        config.skip_failed_spans = true;
+        let mut frame = prepared::compile(&Tables::load(), &config, &frames[0]).unwrap();
+        frame.set_motion_budget(&config, 2.);
+        assert_eq!(frame.limit, 180.);
+        frame.gap_bridge = true;
+        frame.set_motion_budget(&config, 2.);
+        assert_eq!(frame.limit, 270.);
+        frame.set_motion_budget(&config, 0.025);
+        assert_eq!(frame.limit, 90.);
+        config.infer_scramble = false;
+        frame.set_motion_budget(&config, 2.);
+        assert_eq!(frame.limit, 270.);
+    }
+
+    #[test]
     fn video_only_resampling_returns_the_verified_source_timeline() {
         // One conflicting opening view exhausts the dense reverse pass.
         // The staggered pass infers R, then independent replay uses every view.
