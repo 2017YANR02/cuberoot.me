@@ -804,13 +804,38 @@ describe('shared TimerHistoryCompare UI', () => {
 
     await act(async () => dialog.click());
     expect(onClose).not.toHaveBeenCalled();
-    await act(async () => document.querySelector<HTMLElement>('.timer-history-compare-backdrop')!.click());
+    const backdrop = document.querySelector<HTMLElement>('.timer-history-compare-backdrop')!;
+    const press = (target: HTMLElement, button = 0) =>
+      target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button }));
+    await act(async () => {
+      press(dialog);
+      backdrop.click();
+      press(backdrop, 2);
+      backdrop.click();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => {
+      press(backdrop);
+      backdrop.click();
+    });
     expect(onClose).toHaveBeenCalledOnce();
     onClose.mockClear();
-    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
-    expect(onClose).toHaveBeenCalledOnce();
-    await act(async () => root.render(null));
-    expect(document.activeElement).toBe(trigger);
+    const closeHistory = vi.fn();
+    window.addEventListener('keydown', closeHistory);
+    try {
+      const escape = () => document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      await act(async () => { escape(); });
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(closeHistory).not.toHaveBeenCalled();
+      await act(async () => root.render(null));
+      expect(document.activeElement).toBe(trigger);
+      escape();
+      expect(closeHistory).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener('keydown', closeHistory);
+    }
     trigger.remove();
   });
 
