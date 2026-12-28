@@ -18,6 +18,7 @@ interface Order {
 interface PaymentState {
   orderId: string; visible: boolean; token: string; polls: number; timer: RuntimeTimer | null;
   refreshRevision: number;
+  checkoutError?: string;
   payableOrder?: Order;
 }
 const states = new WeakMap<object, PaymentState>();
@@ -108,7 +109,8 @@ Page({
     const state = states.get(this);
     if (!state) return;
     state.visible = true;
-    void this.refresh();
+    if (this.currentOrder(state) && state.checkoutError) this.setData({ error: state.checkoutError });
+    void this.syncOrder();
   },
   onHide() {
     const state = states.get(this);
@@ -128,7 +130,15 @@ Page({
       busy: false, message: '', error: accountMismatch() });
     return false;
   },
-  async refresh() {
+  refresh() {
+    const state = states.get(this);
+    if (!state || !this.currentOrder(state)) return;
+    state.polls = 0;
+    state.checkoutError = undefined;
+    this.setData({ error: '' });
+    return this.syncOrder();
+  },
+  async syncOrder() {
     const state = states.get(this);
     if (!state || !this.currentOrder(state)) return;
     // Polls, manual refresh and a return from WeChat can overlap for the same order.
@@ -141,6 +151,7 @@ Page({
       if (!current()) return;
       if (order.id !== state.orderId || !Number.isSafeInteger(Number(order.totalAmountMinor))) throw new Error('Invalid order');
       const paid = ['paid', 'fulfilled', 'partially_fulfilled'].includes(order.status);
+      if (paid) state.checkoutError = undefined;
       const pending = order.status === 'pending_payment';
       const ticketOnly = Array.isArray(order.items) && order.items.length > 0 && order.items.every((item) => item.sellableType === 'event_ticket');
       const canPay = pending && ticketOnly && order.currency === 'CNY' && Number(order.totalAmountMinor) > 0;
@@ -153,10 +164,10 @@ Page({
         message: paid ? tr({ en: 'Payment confirmed. Return to your order to view your entry.', zh: '支付已确认，返回订单查看报名。' })
           : canPay ? tr({ en: 'CubeRoot collects your entry fee. Your entry is confirmed after payment.', zh: '报名费由 CubeRoot 统一收取，支付确认后报名生效。' })
           : tr({ en: 'This order cannot be paid here. Return to your order for details.', zh: '此订单当前无法在这里支付，请返回订单查看详情。' }),
-        error: paid ? '' : this.data.error,
+        error: state.checkoutError ?? '',
       });
       if (pending && state.polls++ < 15) state.timer = scheduleRuntimeTimeout(() => {
-        if (current()) void this.refresh();
+        if (current()) void this.syncOrder();
       }, 2000);
     } catch (error) {
       if (!current()) return;
@@ -185,6 +196,7 @@ Page({
       return amount === this.data.amount && initialPolicy === currentPolicy && (!currentPolicy || this.data.agreed);
     };
     if (!ready()) return;
+    state.checkoutError = undefined;
     this.setData({ busy: true, error: '' });
     try {
       // Revalidate all reserved events on every retry. The API can reuse a live attempt.
@@ -204,12 +216,14 @@ Page({
       }));
       if (this.currentOrder(state)) this.setData({ message: tr({ en: 'Confirming payment…', zh: '正在确认支付结果…' }) });
     } catch (error) {
-      if (this.currentOrder(state)) {
+      // WeChat may deliver the result before the payment page becomes visible again.
+      if (states.get(this) === state && getStoredSession()?.token === state.token) {
         const cancelled = error && typeof error === 'object' && 'errMsg' in error && String(error.errMsg).includes('cancel');
-        this.setData({ error: cancelled ? tr({ en: 'Payment cancelled. You can retry while the order is open.', zh: '已取消支付，订单有效期内可重试。' }) : errorMessage(error) });
+        state.checkoutError = cancelled ? tr({ en: 'Payment cancelled. You can retry while the order is open.', zh: '已取消支付，订单有效期内可重试。' }) : errorMessage(error);
+        if (state.visible) this.setData({ error: state.checkoutError });
       }
     } finally {
-      if (states.get(this) === state) { this.setData({ busy: false }); state.polls = 0; void this.refresh(); }
+      if (states.get(this) === state) { this.setData({ busy: false }); state.polls = 0; void this.syncOrder(); }
     }
   },
   returnToOrder() {

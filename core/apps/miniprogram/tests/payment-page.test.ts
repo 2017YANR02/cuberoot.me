@@ -180,6 +180,30 @@ describe('native competition payment', () => {
     page.onUnload();
   });
 
+  it.each([
+    ['cancel', '已取消支付'],
+    ['network', '暂时无法确认支付'],
+  ])('keeps a hidden %s result until a manual refresh restarts polling', async (reason, message) => {
+    const requestPayment = vi.fn((options: { fail(error: object): void }) => {
+      page.onHide();
+      options.fail({ errMsg: 'requestPayment:fail ' + reason });
+    });
+    const page = await loadPage(requestPayment);
+    page.onLoad({ orderId: id });
+    await page.refresh();
+    await page.pay();
+    expect(page.data.busy).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    page.onShow();
+    await vi.advanceTimersByTimeAsync(32_000);
+    expect(page.data.error).toContain(message);
+    expect(vi.getTimerCount()).toBe(0);
+    await page.refresh();
+    expect(page.data.error).toBe('');
+    expect(vi.getTimerCount()).toBe(1);
+    page.onUnload();
+  });
+
   it('blocks virtual goods and invalid or unauthenticated order entry', async () => {
     const requestPayment = vi.fn();
     const page = await loadPage(requestPayment);
