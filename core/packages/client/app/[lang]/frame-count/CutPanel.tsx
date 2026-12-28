@@ -7,6 +7,7 @@ import { downloadBlob } from '@/lib/scramble-dist/download';
 import { VideoTimingError } from '@/lib/video-tools/export-timing';
 import { canPickVideoFolder, hasVideoHandle, saveCut } from './cut-files';
 import { keptRanges, trimLimits, type Edge, type Segment, type editCuts } from './cut-project';
+import { allowsVideoShortcut } from './frame-shortcuts';
 import './cut.css';
 
 type StripProps = Pick<Props, 'segments' | 'total' | 'frame' | 'current' | 'time' | 'seek' | 'edit'> & {
@@ -109,7 +110,7 @@ function CutMarquee({ segments, total, frame, seek, edit }: Pick<StripProps, 'se
       edit({ type: 'select' });
     }}
     onPointerMove={track} onPointerUp={track} onPointerCancel={cancel} onLostPointerCapture={cancel}
-    onKeyDown={event => { if (event.key === 'Escape') cancel(); }}>
+    onKeyDown={event => { if (event.key === 'Escape' && allowsVideoShortcut(event.nativeEvent)) cancel(); }}>
     {box && <span style={box} />}
   </div>;
 }
@@ -169,6 +170,7 @@ export function CutStrip({ segments, total, frame, current, selection, time, see
       }}
       onPointerMove={move} onPointerUp={move} onLostPointerCapture={cancel} onPointerCancel={cancel}
       onKeyDown={event => {
+        if (!allowsVideoShortcut(event.nativeEvent)) return;
         if (event.key === 'Escape') { cancel(); return; }
         if (disabled || drag.current) return;
         const next = { ArrowLeft: frame - 1, ArrowRight: frame + 1, Home: min, End: max }[event.key];
@@ -272,11 +274,10 @@ export function CutPanel({ file, frame, total, segments, current, history, edit,
   useEffect(() => {
     if (!file || locked) return;
     function shortcut(e: KeyboardEvent) {
-      if (e.defaultPrevented || e.isComposing || e.altKey || e.repeat) return;
-      if (e.target instanceof Element && e.target.closest('select, textarea, input:not([type=range]), [contenteditable], [role=dialog]')) return;
+      if (e.repeat || !allowsVideoShortcut(e, true)) return;
       const key = e.key.toLowerCase();
       if (e.metaKey || e.ctrlKey) {
-        if (key !== 'z') return;
+        if (key !== 'z' || !(e.shiftKey ? history.future : history.past).length) return;
         edit({ type: e.shiftKey ? 'redo' : 'undo' });
       } else if (key === 'i') markIn();
       else if (key === 'o') markOut();
@@ -284,7 +285,8 @@ export function CutPanel({ file, frame, total, segments, current, history, edit,
       else if (e.key === 'Escape' && selection) edit({ type: 'select' });
       else if (e.key === 'Backspace' || e.key === 'Delete') {
         const indices = selection ?? new Set(current >= 0 ? [current] : []);
-        if (indices.size) edit({ type: 'delete', indices, total });
+        if (!indices.size) return;
+        edit({ type: 'delete', indices, total });
       }
       else return;
       e.preventDefault();

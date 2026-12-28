@@ -6,6 +6,7 @@
  * 加载本地视频，逐帧控制，标记帧，计算精确时间差。
  */
 import { CutPanel, CutStrip } from './CutPanel';
+import { allowsVideoShortcut, frameShortcutKey, FRAME_STEPS, PLAY_PAUSE_KEYS, shortcutKey } from './frame-shortcuts';
 import { editCuts, segmentsFor, uncut } from './cut-project';
 import { canPickVideoFolder, droppedVideo, findOriginal, hasVideoHandle, locateVideo, pickVideo, pickVideoFolder } from './cut-files';
 import ReviewCapture, { encodeReviewImage, useReviewTarget, visibleFrameCrop } from './ReviewCapture';
@@ -262,7 +263,7 @@ const SolveSeekMarkers = memo(function SolveSeekMarkers({ solves, active, select
   useEffect(() => {
     if (shiftOffset === null) return;
     const cancel = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') cancelDrag();
+      if (event.key === 'Escape' && allowsVideoShortcut(event)) cancelDrag();
     };
     window.addEventListener('keydown', cancel);
     return () => window.removeEventListener('keydown', cancel);
@@ -425,11 +426,6 @@ const PLAYBACK_RATES = ['frame', 0.25, 0.5, 1, 1.5, 2] as const;
 type PlaybackRate = typeof PLAYBACK_RATES[number];
 
 // action/section 字段是 i18n key 后缀, 在 'frameCount.shortcutsModal.section.*' / 'action.*' 下
-const PLAY_PAUSE_KEYS = [' ', 'K'] as const;
-const FRAME_STEPS = new Map([
-  ['q', -10], ['a', -1], [',', -1],
-  ['e', 10], ['d', 1], ['.', 1],
-]);
 const SHORTCUTS = [
   { section: 'marking' },
   { action: 'addSplitMark', keys: ['M'] },
@@ -1534,40 +1530,22 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
 
   useEffect(() => {
     if (!active) return;
-    const shortcutKey = (e: KeyboardEvent) => {
-      if (e.key === '。' || e.key === '．') return '.';
-      if (e.key === '，') return ',';
-      return e.key.toLowerCase();
-    };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (capturing || shiftPreview) { e.preventDefault(); return; }
-      const target = e.target;
-      const key = shortcutKey(e);
-      if (target instanceof HTMLElement && target.isContentEditable) return;
-      if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
-      if (cutting && ['m', '+', '=', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(key)) return;
-      if (e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && (key === 'arrowleft' || key === 'arrowright')) {
-        if (e.defaultPrevented || e.isComposing || (target instanceof HTMLInputElement && target.type !== 'range')) return;
-        if (target instanceof Element && target.closest('[role="dialog"], [role="menu"]')) return;
+      if (capturing || shiftPreview || cutBusy) return;
+      const key = frameShortcutKey(e, cutting);
+      if (!key) return;
+      if (e.shiftKey && (key === 'arrowleft' || key === 'arrowright')) {
         e.preventDefault();
         shiftSolve(activeSolveIdx, key === 'arrowleft' ? -1 : 1);
         return;
       }
       if (PLAY_PAUSE_KEYS.some(binding => binding.toLowerCase() === key)) {
-        if (!videoRef.current || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
-        if (target instanceof HTMLInputElement && target.type !== 'range') return;
-        // 空格保留按钮的原生激活行为，避免同时触发播放和点击。
-        if (target instanceof Element && target.closest('[role="dialog"], [role="menu"]')) return;
-        if (key === ' ' && target instanceof Element && target.closest('button, [role="button"], [role="tab"]')) return;
+        if (!videoRef.current) return;
         e.preventDefault();
         if (!e.repeat) togglePlay();
         return;
       }
-      // 进度条聚焦时沿用全部跳帧键，方向键等继续由滑块处理。
       const frameStep = FRAME_STEPS.get(key);
-      if (target instanceof HTMLInputElement &&
-          (target.type !== 'range' || (frameStep === undefined && key !== 'm'))) return;
-      if (frameStep !== undefined && (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey)) return;
 
       // 长按 D/A：流畅播放
       if (!frameMode && e.repeat && (frameStep === 1 || frameStep === -1)) {
@@ -1682,7 +1660,6 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
         case '+': case '=': e.preventDefault(); addSolve(); break;
         case 'l': e.preventDefault(); stepSeconds(1); break;
         case 'c': e.preventDefault(); copyToClipboard(String(currentFrame), t('frameCount.toast.labelFrame', { frame: currentFrame })); break;
-        case 'escape': setShowShortcuts(false); break;
         case 'arrowup': e.preventDefault(); navigateMarkGlobal(-1); break;
         case 'arrowdown': e.preventDefault(); navigateMarkGlobal(1); break;
         case 'arrowleft':
@@ -1734,19 +1711,19 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [cutting, capturing, shiftPreview, shiftSolve, activeSolveIdx, timeline, active, frameMode, sourceEnd, startPlayback, togglePlay, stepFrames, stepSeconds, currentFrame, addMark, addSolve, copyToClipboard, videoFps, totalFrames, frameBufferReady, getFrame, prefetch, useCanvasDisplay, navigateMarkGlobal, solves.length, t]);
+  }, [cutting, capturing, cutBusy, shiftPreview, shiftSolve, activeSolveIdx, timeline, active, frameMode, sourceEnd, startPlayback, togglePlay, stepFrames, stepSeconds, currentFrame, addMark, addSolve, copyToClipboard, videoFps, totalFrames, frameBufferReady, getFrame, prefetch, useCanvasDisplay, navigateMarkGlobal, solves.length, t]);
 
   // Shift+滚轮逐帧
   useEffect(() => {
     if (!active) return;
     const onWheel = (e: WheelEvent) => {
-      if (!e.shiftKey || !videoSrc) return;
+      if (!e.shiftKey || !videoSrc || capturing || cutBusy || shiftPreview || !allowsVideoShortcut(e)) return;
       e.preventDefault();
       if (e.deltaY > 0) stepFrames(1); else if (e.deltaY < 0) stepFrames(-1);
     };
     window.addEventListener('wheel', onWheel, { passive: false });
     return () => window.removeEventListener('wheel', onWheel);
-  }, [active, stepFrames, videoSrc]);
+  }, [active, stepFrames, videoSrc, capturing, cutBusy, shiftPreview]);
 
   // ── Timeline trim 拖拽 ──
   useEffect(() => {
