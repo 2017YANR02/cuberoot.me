@@ -3,7 +3,9 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReconSubmitForm from '@/app/[lang]/recon/submit/ReconSubmitForm';
-import { addRecon, checkDuplicate, getRecon, listRecons } from '@/lib/recon-api';
+import AltSubmitForm from '@/app/[lang]/recon/[id]/alt/AltSubmitForm';
+import ReconReuseModal from '@/app/[lang]/recon/submit/ReconReuseModal';
+import { addRecon, checkDuplicate, getRecon, listRecons, updateAlternative, addAlternative, listPersonRecons } from '@/lib/recon-api';
 import { checkReconCompletion } from '@cuberoot/shared/recon-completion';
 
 const fixture = vi.hoisted(() => ({
@@ -34,6 +36,9 @@ vi.mock('@/lib/recon-api', async original => ({
   ...await original<typeof import('@/lib/recon-api')>(),
   addRecon: vi.fn(async () => ({ id: 42 })),
   getRecon: vi.fn(),
+  listPersonRecons: vi.fn(),
+  addAlternative: vi.fn(),
+  updateAlternative: vi.fn(),
   listRecons: vi.fn(async () => []),
   updateRecon: vi.fn(async () => ({ ok: true })),
   deleteRecon: vi.fn(),
@@ -179,5 +184,41 @@ describe('ReconSubmitForm required indicators', () => {
     expect(reasonField?.querySelector('[data-required-badge="true"]')).not.toBeNull();
     expect(reasonField?.classList.contains('submit-field--invalid')).toBe(true);
     expect(addRecon).not.toHaveBeenCalled();
+  });
+});
+
+describe('reconstruction draft protection', () => {
+  const solve = {
+    id: 42, event: '3x3', scramble: 'U',
+    alternatives: [{ solution: 'R', addedById: '2025TEST01', addedBy: 'Solver', createdAt: 123 }],
+  } as Awaited<ReturnType<typeof getRecon>>;
+
+  it.each(['add', 'edit'])('keeps the %s form and input mounted on save failure', async mode => {
+    vi.mocked(getRecon).mockResolvedValueOnce(solve);
+    if (mode === 'add') vi.mocked(addAlternative).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    else vi.mocked(updateAlternative).mockRejectedValueOnce(Object.assign(new Error('Changed'), { status: 409 }));
+    await act(async () => root.render(createElement(AltSubmitForm, { parentId: '42', editIdx: mode === 'edit' ? 0 : undefined })));
+    const editor = host.querySelector<HTMLTextAreaElement>('[data-editor]')!;
+    await act(async () => fixture.changeSolution!("R U R'"));
+    const save = host.querySelector<HTMLButtonElement>('.submit-actions .recon-btn-edit')!;
+    await act(async () => save.click());
+    expect(host.querySelector('[data-editor]')).toBe(editor);
+    expect(editor.value).toBe("R U R'");
+    expect(host.querySelector('[role=alert]')?.textContent).toBeTruthy();
+    expect(save.disabled).toBe(false);
+  });
+
+  it('discards a late reuse response after closing the picker', async () => {
+    const onClose = vi.fn();
+    const onPick = vi.fn();
+    const pending = Promise.withResolvers<typeof solve>();
+    vi.mocked(listPersonRecons).mockResolvedValueOnce([solve]);
+    vi.mocked(getRecon).mockReturnValueOnce(pending.promise);
+    await act(async () => root.render(createElement(ReconReuseModal, { wcaId: '2025TEST01', isZh: true, onClose, onPick })));
+    await act(async () => host.querySelector<HTMLButtonElement>('.rr-card')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.rr-close')!.click());
+    expect(onClose).toHaveBeenCalledOnce();
+    await act(async () => pending.resolve(solve));
+    expect(onPick).not.toHaveBeenCalled();
   });
 });
