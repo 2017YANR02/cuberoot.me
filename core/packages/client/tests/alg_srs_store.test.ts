@@ -58,6 +58,8 @@ vi.mock('@cuberoot/timer-ui/practice/alg-preferred-algs', () => ({
 
 import {
   flushSrs,
+  foldLocalSrs,
+  loadSrsDashboard,
   resetAlgSrsProfile,
   resetSetSrs,
   resetSrsDaily,
@@ -98,6 +100,97 @@ describe('alg-srs-store cloud sync recovery & undo', () => {
     resetAlgSweepProfile();
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  function seedOfflineReviews() {
+    const rec = { d: Date.now(), iv: 1, ef: 2.5, n: 1, l: 0, st: 1, t: Date.now(), h: 2 };
+    const cards = Object.fromEntries(Array.from({ length: 2137 }, (_, i) => [`case${i}`, rec]));
+    localStorage.setItem('srs:recs:3x3/1lll', JSON.stringify(cards));
+    useAlgSrs.getState().loadSrs('3x3', '1lll');
+  }
+
+  it('splits large local merges and retries only the failed chunk without overwriting a newer grade', async () => {
+    const writes: Array<Array<{ k: string; n: number }>> = [];
+    mocks.fetchMock.mockImplementation(async (_url, init) => {
+      if (!init?.body) return okJson({ recs: {} });
+      const { items } = JSON.parse(init.body);
+      if (items) {
+        writes.push(items);
+        if (writes.length === 2) {
+          useAlgSrs.getState().grade(items[0].k, 2);
+          return new Response('offline', { status: 503 });
+        }
+      }
+      return okJson({ ok: true });
+    });
+    seedOfflineReviews();
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(writes.map(chunk => chunk.length)).toEqual([1000, 1000, 137]);
+    expect(new Set(writes.flat().map(item => item.k)).size).toBe(2137);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(writes).toHaveLength(4);
+    expect(writes[3].map(item => item.k)).toEqual(writes[1].map(item => item.k));
+    expect(writes[3][0].n).toBe(2);
+  });
+
+  it('does not send the remaining chunks under a different account', async () => {
+    mocks.fetchMock.mockImplementation(async (_url, init) => {
+      if (init?.method === 'PUT') mocks.token = 'other-account';
+      return okJson({ recs: {} });
+    });
+    seedOfflineReviews();
+    await vi.advanceTimersByTimeAsync(1200);
+    await flushSrs();
+    expect(mocks.fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
+  });
+
+  it('omits folded cards from unsent chunks and keeps daily requests within their separate limit', async () => {
+    const days = Array.from({ length: 401 }, (_, i) => dayKey(new Date(2026, 11, 31 - i, 12).getTime()));
+    localStorage.setItem('srs:daily', JSON.stringify(Object.fromEntries(days.map(day => [day, [1, 0]]))));
+    const sent: string[] = [];
+    let sentDays: string[] = [];
+    mocks.fetchMock.mockImplementation(async (_url, init) => {
+      if (!init?.body) return okJson({ recs: {} });
+      const payload = JSON.parse(init.body);
+      if (payload.days) sentDays = payload.days.map(([day]: [string]) => day);
+      if (payload.items) {
+        if (!sent.length) foldLocalSrs('3x3', '1lll', ['case2136']);
+        sent.push(...payload.items.map((item: { k: string }) => item.k));
+      }
+      return okJson({ ok: true });
+    });
+    seedOfflineReviews();
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(sentDays).toEqual(days.slice(0, 400).reverse());
+    expect(sent).toHaveLength(2136);
+    expect(sent).not.toContain('case2136');
+  });
+
+  it('waits for the debounced upload and any new grades before requesting the progress dashboard', async () => {
+    let finish!: (res: Response) => void;
+    const held = new Promise<Response>(resolve => { finish = resolve; });
+    const events: string[] = [];
+    mocks.fetchMock.mockImplementation(async (url, init) => {
+      if (init?.body) {
+        const { items } = JSON.parse(init.body);
+        if (items) {
+          events.push(items[0].k);
+          if (events.length === 1) return held;
+        }
+      } else if (url.endsWith('/alg/srs')) events.push('dashboard');
+      return okJson({ recs: {} });
+    });
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    await vi.advanceTimersByTimeAsync(0);
+    useAlgSrs.getState().grade('T', 2);
+    await vi.advanceTimersByTimeAsync(1200);
+    useAlgSrs.getState().grade('Y', 2);
+    const dashboard = loadSrsDashboard(Date.now());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events).toEqual(['T']);
+    finish(okJson({ ok: true }));
+    await dashboard;
+    expect(events).toEqual(['T', 'Y', 'dashboard']);
   });
 
   it.each(['other-account', null])('discards pending daily, schedule and sweep writes after switching to %s', async token => {

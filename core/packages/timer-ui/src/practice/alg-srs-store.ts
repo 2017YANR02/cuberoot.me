@@ -29,6 +29,8 @@ const recsKey = (p: string, s: string) => `srs:recs:${p}/${s}`;
 const DAILY_KEY = 'srs:daily';
 /** 每日日志保留天数(热力图画一年 + 一点余量)。 */
 const DAILY_KEEP_DAYS = 400;
+/** Both ordinary uploads and explicit resets stay below the server's 2000-card limit. */
+const MAX_ITEMS_PER_PUT = 1000;
 
 // ── localStorage ────────────────────────────────────────────────────
 
@@ -112,15 +114,14 @@ async function cloudGet<T>(path: string): Promise<T | null> {
 }
 
 async function cloudPut(path: string, body: unknown): Promise<boolean> {
-  if (!cloudEnabled()) return false;
+  // Backoff applies between batches. A failed chunk must not skip its siblings.
   const session = getSessionToken();
+  if (!session) return false;
   try {
     await handleApi(await sessionFetch(apiUrl(path), {
       method: 'PUT', headers: authHeaders(), body: JSON.stringify(body),
     }));
-    if (getSessionToken() !== session) return false;
-    cloudBackoffUntil = 0;
-    return true;
+    return getSessionToken() === session;
   } catch (e) {
     if (getSessionToken() !== session) return false;
     cloudBackoffUntil = Date.now() + CLOUD_BACKOFF_MS;
@@ -132,13 +133,15 @@ async function cloudPut(path: string, body: unknown): Promise<boolean> {
 type SrsUploadItem = SrsPutItem & { force?: boolean };
 
 /** 防抖上传队列:key = `${puzzle}/${set}|${caseKey}`。 */
-let pending = new Map<string, { p: string; s: string; item: SrsUploadItem }>();
+const pending = new Map<string, { p: string; s: string; item: SrsUploadItem }>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let flushing: Promise<void> | null = null;
 let dailyDirty = false;
 let queueSession = '';
 
 function clearQueue() {
   pending.clear();
+  flushing = null;
   dailyDirty = false;
   queueSession = '';
   if (flushTimer) clearTimeout(flushTimer);
@@ -158,47 +161,68 @@ function ensureOnlineRecovery(): void {
 }
 
 async function flushPending(): Promise<void> {
+  if (flushTimer) clearTimeout(flushTimer);
   flushTimer = null;
   const session = getSessionToken();
   if (!session || session !== queueSession) return clearQueue();
+  // A debounce may be uploading already. Wait for its writes, then
+  // pick up any grades entered while the network request was pending.
+  while (flushing) {
+    await flushing;
+    if (session !== getSessionToken() || session !== queueSession) return;
+  }
+  if (!pending.size && !dailyDirty) return;
   if (Date.now() < cloudBackoffUntil) {
-    if (pending.size > 0 || dailyDirty) scheduleFlush(0);
+    scheduleFlush(0);
     return;
   }
+  const work = uploadBatch(session);
+  flushing = work;
+  try {
+    await work;
+  } finally {
+    if (flushing === work) flushing = null;
+  }
+}
+
+async function uploadBatch(session: string): Promise<void> {
   let anyFailed = false;
   if (dailyDirty) {
     dailyDirty = false;
     const daily = loadDaily();
-    const days = Object.entries(daily).map(([d, [n, again]]) => [d, n, again]);
+    const days = Object.keys(daily).sort().slice(-DAILY_KEEP_DAYS).map(d => [d, ...daily[d]]);
     const ok = !days.length || await cloudPut('/v1/alg/srs/daily', { days });
-    if (getSessionToken() !== session) return;
+    if (getSessionToken() !== session || session !== queueSession) return;
     if (!ok) {
       dailyDirty = true;
       anyFailed = true;
     }
   }
   if (pending.size > 0) {
-    const batch = pending;
-    pending = new Map();
     const groups = new Map<string, { p: string; s: string; items: SrsUploadItem[] }>();
-    for (const [, v] of batch) {
+    for (const v of pending.values()) {
       const gk = `${v.p}/${v.s}`;
       const g = groups.get(gk) ?? { p: v.p, s: v.s, items: [] };
       g.items.push(v.item);
       groups.set(gk, g);
     }
-    await Promise.all([...groups.values()].map(async (g) => {
-      const ok = await cloudPut(`/v1/alg/srs/${g.p}/${g.s}`, { items: g.items });
-      // 失败塞回队列,冷却后或下次操作连带重试(不覆盖期间产生的新版本)
-      if (session !== getSessionToken()) return;
-      if (!ok) {
-        anyFailed = true;
-        for (const it of g.items) {
-          const key = `${g.p}/${g.s}|${it.k}`;
-          if (!pending.has(key)) pending.set(key, { p: g.p, s: g.s, item: it });
-        }
+    // The server serializes writes per account. Avoid queuing many simultaneous
+    // transactions when an offline library is merged for the first time.
+    for (const g of groups.values()) {
+      // Keep unsent chunks visible to resets and folds. Only acknowledge the
+      // exact version sent, so an in-flight grade never erases a newer one.
+      const key = (it: SrsUploadItem) => `${g.p}/${g.s}|${it.k}`;
+      const current = (it: SrsUploadItem) => pending.get(key(it))?.item === it;
+      for (let i = 0; i < g.items.length; i += MAX_ITEMS_PER_PUT) {
+        if (session !== getSessionToken() || session !== queueSession) return;
+        const items = g.items.slice(i, i + MAX_ITEMS_PER_PUT).filter(current);
+        if (!items.length) continue;
+        const ok = await cloudPut(`/v1/alg/srs/${g.p}/${g.s}`, { items });
+        if (session !== getSessionToken() || session !== queueSession) return;
+        if (!ok) { anyFailed = true; continue; }
+        for (const it of items) if (current(it)) pending.delete(key(it));
       }
-    }));
+    }
   }
   if (anyFailed && getSessionToken() === session && (pending.size > 0 || dailyDirty)) {
     scheduleFlush(CLOUD_BACKOFF_MS);
@@ -218,7 +242,6 @@ function queueUpload(puzzle: string, set: string, items: SrsUploadItem[]) {
 
 /** 立即冲队列(进度总览页拉聚合前调,避免刚打的分还没上云)。 */
 export async function flushSrs(): Promise<void> {
-  if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
   await flushPending();
 }
 
@@ -496,9 +519,6 @@ export function scanLocalSrsOverview(now: number): { overview: SrsOverview; recs
 }
 
 // ── 重置(/alg/progress 的「重置进度」)────────────────────────────────
-
-/** 一次 PUT 最多带几条(服务端上限 2000,留余量)。 */
-const MAX_ITEMS_PER_PUT = 1000;
 
 /** 丢掉某一套还没发出的防抖条目(重置前调:否则队列里的旧排期会在清空之后又飞上去)。 */
 function dropPendingSrs(puzzle: string, setSlug: string): void {
