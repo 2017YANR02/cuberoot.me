@@ -49,7 +49,7 @@ import { stageReadingAnswer } from './site_assistant_stage_readings.js';
 import { practiceReference } from './site_assistant_practice_reference.js';
 import {formulaFromWorksheet} from './site_assistant_worked_example.js';
 import {catalogRequest,directoryLink,destinationFrames,explicitTrainer,recognitionLink,resolveTrainingLinks,trainingObjective} from './site_assistant_navigation.js';
-import {checkedRoundAnswer,independentRoundInputs} from './site_assistant_calculation.js';
+import {checkedRoundAnswer,independentRoundInputs,indexedSolveEdit,literalRoundList} from './site_assistant_calculation.js';
 import {inspectionVerdicts} from './site_assistant_regulations.js';
 import type {AssistantAnswer,AssistantMessage} from '@cuberoot/shared/site-assistant';
 import {validTaskScope,type AssistantContext,type QueryScope} from './site_assistant_context.js';
@@ -124,9 +124,20 @@ export function verificationInput(context:unknown){
      !requests.every(item=>typeof item==='string'))return context;
   return {...input,prior:requests.slice(0,-1)};
 }
+// A proof accompanied by a checked derivation has two remaining boundaries:
+// do the operands implement the user's request, and does the response use
+// exactly those results? Evidence and the unabridged question stay visible.
+export function proofContext(context:unknown){
+  const input=verificationInput(context);
+  if(!input || typeof input!=='object' || !('question' in input) || typeof input.question!=='string' ||
+    !('answer' in input) || typeof input.answer!=='string' || 'task' in input ||
+    !('state' in input) || !input.state || typeof input.state!=='object' ||
+    Array.isArray(input.state) || !Object.keys(input.state).length)return input;
+  return {...input,task:'先核对题设与 state 是否一致，再校验 state 到答案的关键关系、遗漏和格式。发生冲突判错，不重复应用修订或重写答案。'};
+}
 export async function verifyEvidence(compose:Compose|undefined,context:unknown){
   if(!compose)return false;
-  const raw=(await compose(evidenceCheck,verificationInput(context)))?.trim();
+  const raw=(await compose(evidenceCheck,proofContext(context)))?.trim();
   if(!raw)return false;
   try{
     const verdict=JSON.parse(raw);
@@ -2241,6 +2252,11 @@ const annual:Record<string,Capability<AnnualInput>>={
   },
 };
 
+// These two reads have an exact five-value output. Penalties, restores and
+// ambiguous edits continue through the full review path.
+export const roundTranscription='Transcribe the five attempts in source order, including DNF or DNS. Return only the comma-separated list. Do not sort or average.';
+export const roundReplacement='按原把序在 before 中只替换 request 指明的一项。保留其他项、DNF 和 DNS。只输出逗号分隔的五项，不排序，不计算。';
+
 type AverageInput=Turn & {deep:boolean;compose?:Compose};
 const averages:Record<string,Capability<AverageInput>>={
   average:{
@@ -2280,6 +2296,16 @@ const averages:Record<string,Capability<AverageInput>>={
         scope:round?.scope,
       });
       const review=round?.review;
+      if(deep && compose && round && !review?.before && !review?.original){
+        const request=review?.question??task.evidenceQuestion;
+        const raw=literalRoundList(request);
+        if(raw){
+          const values=await compose(roundTranscription,{raw});
+          if(values===undefined)return;
+          const checked=checkedRoundAnswer(answer,review??{question:request,inputs:round.scope.inputs},values,lang);
+          return calculated(round.scalar?answer:checked);
+        }
+      }
       if(deep && compose && round && !review){
         const extracted=await compose(
           'Extract five attempts in order from the request, preserving DNF and DNS. Apply a parenthesized (+2) once to the preceding time. Reply with five comma-separated results only.',
@@ -2289,6 +2315,14 @@ const averages:Record<string,Capability<AverageInput>>={
       }
       if(!round && deep && compose && !await verifyEvidence(compose,{question:task.evidenceQuestion,answer}))return;
       if(!review || !deep || !compose)return calculated(answer);
+      // An absolute indexed edit needs no undo history or trimming rules.
+      // Ask for an independent vector so the position can still be checked.
+      if(lang==='zh' && review.before?.length===5 && indexedSolveEdit(review.question)){
+        const values=await compose(roundReplacement,
+          {request:review.question,before:review.before});
+        const checked=checkedRoundAnswer(answer,review,values,lang);
+        return calculated(round.scalar?answer:checked);
+      }
       const extracted=await compose(
         'Independently reconstruct the five attempts in original order. Start from before when provided. Apply a parenthesized (+2) in the request once to the preceding time. An explicit replacement time always takes precedence, including after 恢复. Only an undo without a new value copies from original. Unmentioned or excluded positions stay unchanged. Do not calculate the average. Reply with five comma-separated times, DNF or DNS only.',
         independentRoundInputs(review));
@@ -2519,5 +2553,27 @@ export function createTurnCapabilities(turn:Turn) {
     annual:(extra:Omit<AnnualInput,keyof Turn>)=>dispatch({...turn,...extra},annual),
     training:(extra:Omit<TrainingInput,keyof Turn>)=>dispatch({...turn,...extra},training),
     ruling:(extra:Omit<RulingInput,keyof Turn>)=>dispatch({...turn,...extra},rules),
+  };
+}
+
+// Scope the memo to ONE answer invocation. Two routing branches may
+// propose the same proof. Share the verdict only for the exact wire input.
+// Failed transports and malformed verdicts remain eligible for recovery.
+export function turnProofReader(read:Compose|undefined):Compose|undefined {
+  if(!read)return;
+  const pending=new Map<string,ReturnType<Compose>>();
+  return (system,context,verify)=>{
+    if(system!==evidenceCheck || verify)return read(system,context,verify);
+    const key=JSON.stringify(context);
+    if(!key || key.length>32768)return read(system,context,verify);
+    const hit=pending.get(key);
+    if(hit)return hit;
+    const call=read(system,context,verify);
+    pending.set(key,call);
+    const forget=()=>{pending.delete(key);};
+    void call.then(value=>{
+      if(!value || !/^\s*\{\s*"valid"\s*:\s*(?:true|false)\s*\}\s*$/.test(value))forget();
+    },forget);
+    return call;
   };
 }

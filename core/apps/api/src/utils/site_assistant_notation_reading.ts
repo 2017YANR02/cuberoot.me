@@ -1,3 +1,4 @@
+import {layerSymbols} from './site_assistant_layer_symbols.js';
 import { tokenizeMoves, type ParsedMove } from '@cuberoot/shared/alg-notation';
 
 type Message = {role:string; content:string};
@@ -250,7 +251,7 @@ export function facePowers(question:string):string|undefined{
   const viewpoint=/^(?:那|那么)?([URFDLB]2?'?)是(?:从|正对|面对)(自己这(?:一)?面|[上下左右前后顶底背]面)看(逆时针|顺时针)吗[?？]?$/.exec(q);
   if(viewpoint){
     const [,move,observer,direction]=viewpoint;
-    const face=observer.startsWith('自己')?'F':'UDLRFBUDB'['上下左右前后顶底背'.indexOf(observer[0])];
+    const face=observer.startsWith('自己')?'F':layerSymbols[observer[0]];
     const opposite='DURLBF'['UDLRFB'.indexOf(move[0])];
     if(face===move[0] || face===opposite){
       const rule=facePowers(move+'的方向');
@@ -277,7 +278,7 @@ export function facePowers(question:string):string|undefined{
     if(both.every(Boolean))return both.join('');
   }
   const view=/^([URFDLB]2?'?)[，,]?(?:从|正对)(?:魔方的?)?([上下左右前后顶底背])面(?:外侧)?(?:正对着?)?看[，,]?是?(?:逆时针还是顺时针|顺时针还是逆时针|什么方向)[？?。]?$/.exec(q);
-  if(view && 'UDLRFBUDB'['上下左右前后顶底背'.indexOf(view[2])]===view[1][0])
+  if(view && layerSymbols[view[2]]===view[1][0])
     return facePowers(view[1]+'的方向');
   const meaning=/^(?:公式|手顺|转法|只做|只拧|转动)?(?:里|中)?的?([URFDLB]2?'?)(?:一次|，|,|的|要|需要|应该|应|怎样|怎么|如何|按|从|正对|该|哪个|哪一面|视角|判断|看|还是|[上下前后左右顶底]面|才|不容易|弄反|转动|转|拧|是|表示|朝|哪边|哪面|向|方向|角度|多少度|几度|算|顺时针|那|面|这|个|吗|[?？。])+$/.exec(q);
   if(meaning && /方向|多少度|几度|视角/.test(q) && !/顺时针吗|逆时针吗/.test(q)){
@@ -478,9 +479,13 @@ export function axisState(rows:readonly string[]){
       repeats=1;
     }
     if(!face)return;
-    const view=/(?:从|朝|在|到|正对)(?:魔方的?)?([上下左右前后背])(?:面|侧|边|方)|(?:从|回到)([顶底])/.exec(q);
-    if(view){
-      const side=view[1]==='背'?'后':view[1]??(view[2]==='顶'?'上':'下');
+    // The observer's side and the target face are distinct. When
+    // looking up/down, the viewing ray determines the observer position.
+    const vertical=/仰视|仰看|往上看|向上看/.test(q)?'下':/俯视|俯看|往下看|向下看/.test(q)?'上':undefined;
+    const view=/(?:从|朝|在|到|正对)(?:魔方的?)?([上下左右前后背])(?:面|侧|边|方)|(?:从|回到|在|朝|正对)([顶底])/.exec(q);
+    if(vertical||view){
+      const side=vertical??(view?.[1]==='背'?'后':view?.[1]??(view?.[2]==='顶'?'上':'下'));
+      if(view && vertical && (view[1]??(view[2]==='顶'?'上':'下'))!==vertical)return;
       const at=sides.indexOf(face);
       if(side!==labels[at] && side!==labels[at^1])return;
       reverse=side===labels[at^1];

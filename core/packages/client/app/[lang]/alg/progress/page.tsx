@@ -18,7 +18,7 @@ import Link from '@/components/AppLink';
 import { pairName, pairHref, targetOf } from '@cuberoot/timer-ui/practice/lsll/chain';
 import { CircleHelp, Flame, Loader2 } from '@app-foundation/icons/lucide';
 import { Tooltip } from '@/components/Tooltip';
-import { ALG_CATALOG, ALG_PUZZLES, type AlgPuzzle, type AlgCase } from '@cuberoot/shared/alg';
+import { ALG_PUZZLES, type AlgPuzzle, type AlgCase } from '@cuberoot/shared/alg';
 import { virtualAlgSet, VIRTUAL_ALG_SET_PARAMS } from '@/lib/alg-virtual-sets';
 import { flushSweep, readSweep } from '@/lib/alg-sweep-store';
 import { sweptScopes } from '@/lib/alg-sweep';
@@ -29,15 +29,16 @@ import { eventDisplayName } from '@/lib/wca-events';
 import { useTranslation } from 'react-i18next';
 import { getSessionToken } from '@/lib/auth-store';
 import { API_ORIGIN } from '@/lib/api-base';
-import { loadMarkOverview, resetSetMarks, MARK_STATUS_LABEL, type MarkOverview, type SetMarkSummary } from '@/lib/trainer-marks';
+import { loadMarkOverview, resetSetMarks, MARK_STATUS_LABEL, type MarkOverview } from '@/lib/trainer-marks';
 import { loadSrsDashboard, resetSetSrs, resetSrsDaily, type SrsOverview } from '@/lib/alg-srs-store';
 import {
   dueForecast, heatmapGrid, streakDays, dayKey, retention, weakness,
-  emptySrsStat, MASTER_DAYS,
-  type SrsDaily, type SrsRecs, type SrsSetStat,
+  MASTER_DAYS,
+  type SrsDaily, type SrsRecs,
 } from '@/lib/alg-srs';
 import { primaryCaseName } from '@/lib/alg_case_display';
 import { caseKey } from '@/lib/trainer-case-key';
+import { buildRows, progressTotals, type SetRow } from '@/lib/alg-progress-summary';
 import { tr } from '@/i18n/tr';
 import { useTrainingHost } from '@/lib/training-host';
 import '../alg.css';
@@ -51,64 +52,6 @@ async function fetchSetCounts(): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
   for (const r of rows) if (typeof r.count === 'number') out[`${r.puzzle}/${r.setSlug}`] = r.count;
   return out;
-}
-
-interface SetRow {
-  puzzle: AlgPuzzle;
-  slug: string;
-  key: string;             // `${puzzle}/${slug}`
-  name: string;
-  total: number | null;    // null = 分母未知(缓存过期/离线)
-  /**
-   * 枚举出来的虚拟集(LSLL 57 万个)。自己那一行照常显示分母,但**不进跨集合计** ——
-   * 一套顶掉其余全部套的两个数量级,顶部「已掌握 / 总数」和记忆强度条会被它一个人写死。
-   */
-  virtual: boolean;
-  /** 分轮的集:过完几轮 / 一共几轮。57 万个的进度条永远是细线,轮次才看得见。 */
-  rounds: { done: number; total: number } | null;
-  marks: SetMarkSummary;
-  srs: SrsSetStat;
-}
-
-const emptyMarks = (): SetMarkSummary => ({ learning: 0, mastered: 0 });
-
-/** 两张表的 key 并集 → 按 puzzle 分组的行,保持 ALG_CATALOG 里的 set 顺序。 */
-function buildRows(
-  marks: MarkOverview, srs: SrsOverview, counts: Record<string, number>,
-  sweptRounds: Record<string, number>,
-): Map<AlgPuzzle, SetRow[]> {
-  const byPuzzle = new Map<AlgPuzzle, SetRow[]>();
-  const allKeys = new Set([...Object.keys(marks), ...Object.keys(srs)]);
-  for (const p of ALG_PUZZLES) {
-    const rows: SetRow[] = [];
-    const seen = new Set<string>();
-    const push = (slug: string, name: string) => {
-      const key = `${p}/${slug}`;
-      if (seen.has(key) || !allKeys.has(key)) return;
-      seen.add(key);
-      // 虚拟集(LSLL)库里没有行,`/v1/alg/sets` 的 count 数不到它 —— 分母由它自己报
-      const v = virtualAlgSet(p, slug);
-      rows.push({
-        puzzle: p, slug, key, name,
-        total: v?.totalCases ?? counts[key] ?? null,
-        virtual: !!v,
-        rounds: v?.totalRounds ? { done: sweptRounds[key] ?? 0, total: v.totalRounds } : null,
-        marks: marks[key] ?? emptyMarks(),
-        srs: srs[key] ?? emptySrsStat(),
-      });
-    };
-    for (const meta of ALG_CATALOG[p]) push(meta.slug, tr({ zh: meta.zh, en: meta.en }));
-    // catalog 里没有、但有记录的孤儿 set:虚拟集用它自己的名字,真孤儿(set 下线)用 slug
-    for (const key of allKeys) {
-      const [kp, ...rest] = key.split('/');
-      if (kp !== p) continue;
-      const slug = rest.join('/');
-      const virtual = virtualAlgSet(p, slug);
-      push(slug, virtual ? tr(virtual.meta) : slug);
-    }
-    if (rows.length) byPuzzle.set(p, rows);
-  }
-  return byPuzzle;
 }
 
 // ── 小组件 ─────────────────────────────────────────────────────
@@ -505,33 +448,7 @@ export default function AlgProgressPage() {
     [marks, srsOv, counts, sweptRounds],
   );
 
-  const totals = useMemo(() => {
-    const t = {
-      sets: 0, marked: 0, mastered: 0, learning: 0,
-      due: 0, tracked: 0, relearn: 0, young: 0, mature: 0, reviews: 0, lapses: 0,
-      known: 0,        // 分母已知的 set 里一共多少 case
-      knownMarked: 0,  // 其中标过状态的。必须与 known 同口径 —— 拿含虚拟集的 marked 去减会把未学减没
-    };
-    for (const rows of byPuzzle.values()) {
-      for (const r of rows) {
-        const n = r.marks.learning + r.marks.mastered;
-        if (n === 0 && r.srs.tracked === 0) continue;
-        t.sets++;
-        t.marked += n;
-        t.mastered += r.marks.mastered;
-        t.learning += r.marks.learning;
-        t.due += r.srs.due;
-        t.tracked += r.srs.tracked;
-        t.relearn += r.srs.relearn;
-        t.young += r.srs.young;
-        t.mature += r.srs.mature;
-        t.reviews += r.srs.reviews;
-        t.lapses += r.srs.lapses;
-        if (r.total && !r.virtual) { t.known += r.total; t.knownMarked += n; }
-      }
-    }
-    return t;
-  }, [byPuzzle]);
+  const totals = useMemo(() => progressTotals(byPuzzle), [byPuzzle]);
 
   // 未学 = 分母已知的套里,一个状态都没标过的。虚拟集(LSLL)不进分母,否则 57 万把这个数写死
   const untouched = Math.max(0, totals.known - totals.knownMarked);

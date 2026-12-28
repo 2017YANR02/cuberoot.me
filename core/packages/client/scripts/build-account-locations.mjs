@@ -63,4 +63,4 @@ if (!check) {
   console.log(`verified ${expected.size} country location files`);
 }
 
-await writeAccountLocationRequirements(requirements, { check });
+await writeAccountLocationRequirements(requirements, { check, cnStates });

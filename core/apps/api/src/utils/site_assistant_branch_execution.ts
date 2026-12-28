@@ -11,8 +11,9 @@ import {orderBalance} from './site_assistant_quantity_state.js';
 import {documentBindings} from './site_assistant_task_scope.js';
 import type {AssistantAnswer} from '@cuberoot/shared/site-assistant';
 import {recognitionLink} from './site_assistant_navigation.js';
-import {sampleSnapshot} from './site_assistant_sample_state.js';
-import {currentClock,departureState} from './site_assistant_revision_state.js';
+export {positionalSample} from './site_assistant_sample_state.js';
+import {positionalSample} from './site_assistant_sample_state.js';
+import {currentClock,departureState,arrivalState} from './site_assistant_revision_state.js';
 import {inferenceIssues,semanticThread} from './site_assistant_semantic_thread.js';
 import type {Compose} from './site_assistant_public_document.js';
 
@@ -21,6 +22,22 @@ const reference=/先[选挑]|后[选挑]|刚|上次|前面|前者|后者|[前后
 const identification=/识别|认图|辨认|辨识/;
 const destination=/入口|地址|链接|网址|直达|跳转|打开|进去|识别(?:训练|练习)?页/;
 const explanation=/朝向.{0,7}位置|位置.{0,7}朝向|意思|解释|简称|缩写|全称|含义|是什么|干什么|指什么|什么用|调整什么|做什么|作用|调什么/;
+
+// Opposite case families can be separated without inferring a viewing
+// angle or AUF. The corner count refers to the four side faces only.
+export function pllCornerRecognition(question:string,lang:'zh'|'en'):AssistantAnswer|undefined{
+  if(question.length>150 || !/PLL/i.test(question) || !/看错|区分|分辨|混淆|分不清|认错|怎么认|辨别|tell apart|distinguish|mix up|confuse/i.test(question))return;
+  const names=question.match(/\b(?:U[ab]|H|Z|J[ab]|T|R[ab]|F|G[abcd]|A[ab]|E|N[ab]|Y|V)\b/gi);
+  if(names?.length!==2 || /不要|不用|翻译|改写|打乱|转法|指法|链接|网址|代码|公式|为什么|否定|只看|两面|二面|一面|盲拧|表格|只用|只给|只需|列举|OLL|F2L|[三四五六七八九十1-9]句/.test(question))return;
+  const edges=names.find(n=>/^(U[ab]|H|Z)$/i.test(n));
+  const adjacent=names.find(n=>/^(J[ab]|T|R[ab]|F|G[abcd])$/i.test(n));
+  if(!edges||!adjacent)return;
+  const answer={
+    zh:`先看四个侧面顶排两端的角块贴纸，${edges} 的四个侧面都是两端同色，${adjacent} 只有一个侧面两端同色。把这两种情况随机混练，每次随机转动顶层，先报名称再复原，认错时停下来逐面核对。`,
+    en:`Compare the two top corners on each side face. They match on all four sides for ${edges} and on just one side for ${adjacent}. Mix the two cases with random top turns, name each one before solving, then check all four sides after a mistake.`,
+  }[lang];
+  return {answer,sources:[]};
+}
 
 // The cursor and the action are independent. Naming a target moves the
 // cursor, explaining it never replays a previous navigation operation.
@@ -57,36 +74,6 @@ export function recognitionCursor(rows:readonly string[]):AssistantAnswer|undefi
     :'PLL（Permutation of the Last Layer）指顶层排列，保持定向不变，把顶层角块和棱块换到正确位置。',sources:[]};
 }
 
-// Supply arithmetic facts independently of the writer. Keep original
-// order and sorted order separate so corrections still refer to attempts.
-export function positionalSample(rows:readonly string[]){
-  const root=rows[0];
-  if(!root || !/平均|中位数|极差/.test(root) || /Ao\d|去掉|剔除|截尾|DNF|加权|去重|方差|移动平均|分组/i.test(rows.join(' ')))return;
-  const lists=root.match(/\d+(?:\s*[、,，]\s*\d+){2,}/g);
-  if(lists?.length!==1 || /[.负%-]|\d+分/.test(root))return;
-  const original=lists[0].split(/[、,，]/).map(Number);
-  if(original.some(n=>n>1e6) || original.length>30)return;
-  const values=original.slice();
-  for(const line of rows.slice(1)){
-    if(/追加|删|去掉|增加|减少|加上|替换为两|乘以|百分|[.%-]/.test(line))return;
-    const nums=line.match(/\d+/g)?.map(Number)??[];
-    const pos=/第([一二三四五六七八九]|\d+)次/.exec(line)?.[1];
-    if(/撤回|恢复|改回|撤销/.test(line)){
-      if(nums.length!==1 || !/最初|原来|原始/.test(line) || values.filter(n=>n===nums[0]).length!==1)return;
-      const idx=values.indexOf(nums[0]);
-      values[idx]=original[idx];
-    }else if(nums.length){
-      const idx=/最后|末尾/.test(line)?values.length-1:pos?(Number(pos)||'零一二三四五六七八九'.indexOf(pos))-1:-1;
-      if(idx<0 || idx>=values.length || !/错|更正|改|实际|实测|修订/.test(line) ||
-        nums.length!==(pos && Number(pos)?2:1))return;
-      values[idx]=nums.at(-1)!;
-    }else if(!/极差|最[大小快慢]|中位|均|排序|变化|不变|没.*变/.test(line))return;
-  }
-  const sorted=values.slice().sort((a,b)=>a-b),n=values.length;
-  const {mean,median}=sampleSnapshot(values.map((value,i)=>({position:i+1,value})));
-  return {original,values,sorted,mean,median,range:sorted[n-1]-sorted[0]};
-}
-
 const external=/实时|新闻|来源|搜[索一下]|查[询一下]|最新(?!的?(?:计算|减法|差值|结果|间隔|时长|合计|数据组|版本的文稿))|网页|项目页|站内|入口|链接|地址|打开.{0,8}(页面|功能|软件)|视频教程|图表|上传|\bWCA\b|规则|判罚|排名|世界纪录|战队|我的成绩|个人成绩|提醒我|公式库|代码|编程|按键|绑定|设置|图中|图片|截图|文件|导出|成绩单/i;
 const curriculum=/\b(?:CFOP|F2L|OLL|PLL)\b|十字棱|底棱|白十字|底角|中棱/i;
 const notation=/\b[URFDLB](?:2|')?(?![a-z])/;
@@ -100,6 +87,10 @@ const editing=/改|换|调整|推迟|变更|延后|往后|提前|以后|之前|�
 // A premise supplied by the user can be replaced in a later hypothetical.
 // Keep source requests, official regulations and unrelated new topics external.
 export function localImplication(rows:readonly string[]){
+  // A modal question requests a test of sufficiency. It cannot supply
+  // the very implication that would settle it.
+  if(/(?:有没有可能|是否|是不是|难道|能否|可否|会不会)(?:真的|仅仅)?只要/.test(rows[0]??'') &&
+     !/规则|已知|假定|前提|规定/.test(rows[0]??''))return false;
   if(!rows.length || rows.length>8 || !/只有.{1,32}才|只要.{1,32}就|如果.{1,32}那么|[“「"]凡[^，。？！]{1,25}(?:都|皆|均)[^，。？！]{1,25}[”」"]/.test(rows[0]))return false;
   return rows.every(q=>q.length<=155 && !reset.test(q) &&
     !external.test(q.replace(/(?:[这那]条)?[新旧原]?规则|文件(?=只有|只要)/g,'')) &&
@@ -120,12 +111,14 @@ export function branchPlan(rows:readonly string[],thread=semanticThread(rows)){
   let state:object|undefined;
   let scalar:string|undefined;
   let policy:string;
-  const subject=/魔方|三阶|二阶|速拧|换手|底棱|顶层|角块|棱块|十字棱|CFOP|F2L|PLL|OLL/.test(root)?'语境为魔方，保持领域，不引入其他场景。':'';
+  const timing=/公式/.test(root)&&/步数/.test(root)&&/快|慢|速度|用时/.test(root)&&
+    !/数学|迭代|代码|复杂度|编程|计算机|程序|物理|算式/.test(all);
+  const subject=timing?'这里的公式是魔方转动序列。区分步数与实际执行用时，结合指法衔接、换手或熟练度解释。':/魔方|三阶|二阶|速拧|换手|底棱|顶层|角块|棱块|十字棱|CFOP|F2L|PLL|OLL/.test(root)?'语境为魔方，保持领域，不引入其他场景。':'';
   const projection=quantityProjection(rows)??(turns.length ? orderState(rows)??weekdayInterval([...rows])??usageProjection([...rows]) : undefined);
   const split=reimbursement(rows);
   const mean=groupedMean(rows);
   const margin=marginState(rows);
-  const travel=departureState(rows);
+  const travel=departureState(rows),arrival=arrivalState(rows);
   const sample=positionalSample(rows);
   const pair=measuredPair(rows),series=attemptSeries(rows),draw=drawState(rows);
   const simple=!/过程|步骤|为什么|解释|详细|列式|原因|只给|只报|只写|仅|分别|逐|同时|是否|对吗|对不对|除了|还要|并且|如果不是/.test(question);
@@ -200,6 +193,10 @@ export function branchPlan(rows:readonly string[],thread=semanticThread(rows)){
     state=draw;
     scalar=draw.fraction;
     policy='left 和 total 是当前抽样前的有效数量。已移除的物品只扣除一次，放回后恢复原数量。单次等可能抽取按目标数量除以总数，给出最简分数。';
+  }else if(arrival){
+    state=arrival;
+    if(simple)scalar='预计 '+arrival.arrival+' 到达。';
+    policy='从已确定的出发时刻加上路程用时得到到达时刻，出发调整已计入。';
   }else if(travel && turns.every(line=>/时间|时刻|提前|迟|行程|路|集合|出发|预约|分钟|几点/.test(line))){
     state=travel;
     if(simple && !/怎么计算|几分钟|提前多少|要不要|可不可以|到达时间|最早|中途/.test(question)){
@@ -207,6 +204,9 @@ export function branchPlan(rows:readonly string[],thread=semanticThread(rows)){
     }
     policy='按最新时刻倒推，路程和提前量各减一次。只报时刻时用24小时制。';
   }else if(sample && turns.length){
+    // This is supporting evidence for prose. A numeric projection must
+    // reach the typed statistics executor, never a generative branch.
+    if(/(?:只|仅)(?:给|要|报|写|输出|返回)(?:出)?(?:纯)?(?:数字|数值)/.test(question))return;
     state=sample;
     policy='按计算结果回答。值的位置修正只影响该次。解释时检查修改前后排序，不得把被替换的数误称为最大或最小。';
   }else if(margin){
@@ -382,6 +382,7 @@ export function branchPlan(rows:readonly string[],thread=semanticThread(rows)){
      !/判定|比赛|规则|证件|资格|算法|法律|疾病|药品|合同/.test(all) &&
      (thread || turns.every(x=>causal.test(x)||/^(?:如果|即使|哪怕|要是|假如|即便)|甲|乙|丙|丁|条件|题设|确定|假设|期间|训练|情形|反推|正常|影响|实验|波动|统计量|标准差|平均/.test(x)))){
     policy='对假设的变化只说明推断是否改变及缺少的证据，不要评价任何人的水平、表现或趋势。区分观察与推断，不编造论据。若要求推荐一个指标，只给一个并说明解读方式。只按给定事实推断，明确能确定和不能确定的部分。按时间替换已修改的前提，不继承例子中的假设。“只有 A 才 B”中 A 是必要条件，B 推出 A。可直接用箭头说明推导方向，不要重复改写逻辑术语。区分必要与充分，串联可传递的关系。未给出的偏差、变量差异和未测量的影响只可说可能，不能断定有无、大小或来源。反例须满足全部条件。';
+    if(/相关|关联|共变/.test(all))policy+='区分关联的存在、方向和因果。未明确正负时不能指定同向或反向。';
   }else return;
   // One canonical boundary drives both composition and post-validation.
   const inclusive=deadlineBoundary([...rows]);

@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { displayCuberName } from '@cuberoot/shared/cuber-name-display';
 import { EVENT_DISPLAY_ZH, EVENT_DISPLAY_EN } from '@cuberoot/shared/wca-events';
 import { formatWcaResult } from '@cuberoot/shared/wca-format-result';
+import { winnerTable } from './site_assistant_public_results.js';
+import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { withTransaction } from '../db/connection.js';
 import type { AssistantToolCall, JsonReader, ToolResult } from './site_assistant_tools.js';
 
@@ -46,6 +48,20 @@ async function readLocal(call: RoundCall) {
       ${call.people ? 'AND r.wca_id=ANY(?::text[])' : ''}
       ORDER BY r.pos,r.wca_id LIMIT ?`, params);
   });
+}
+
+// Prefer the same published final as the person page. Ask for a full
+// window so a tie at first is never truncated to a single winner.
+export async function importedWinner(id:string,eventId:string,label:string,lang:Lang,load=readLocal){
+  const event=WCA_EVENT_ORDER.find(value=>value===eventId);
+  if(!event||!/^[a-z][a-z0-9]{1,95}$/i.test(id))return;
+  const rows=await load({tool:'competition_round',compId:id,event,round:'final',limit:20});
+  if(!rows.length || !roundTypes.final.includes(rows[0].round_type_id) ||
+    rows.some(r=>r.round_type_id!==rows[0].round_type_id || !roundRowSchema.safeParse(r).success))return;
+  const top=rows.filter(r=>r.pos===1);
+  if(!top.length || top.length>=20 || new Set(top.map(r=>r.wca_id)).size!==top.length ||
+    top.some(r=>!r.name.trim() || r.best<=0))return;
+  return winnerTable(id,event,top,lang,label);
 }
 
 export async function readCompetitionRound(call: RoundCall, read: JsonReader): Promise<RoundRow[]> {

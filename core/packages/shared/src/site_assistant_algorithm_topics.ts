@@ -58,6 +58,19 @@ for (const set of sets) {
 const escape = (s:string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const subject = new RegExp('(^|[^a-z0-9-])('+[...aliases.keys()].sort((a,b)=>b.length-a.length).map(escape).join('|')+')(?![a-z0-9-])','gi');
 
+// Retrieval is independent of the requested action. Shared aliases are
+// the only authority for both the page selection and its definition.
+export function algorithmSubjects(question:string):AlgorithmTopic[]{
+  if(question.length>360)return [];
+  const terms=question.normalize('NFKC').toLowerCase().replace(/顶层定向/g,'oll').replace(/顶层排列/g,'pll');
+  const found=new Set<AlgorithmTopic>();
+  for(const match of terms.matchAll(subject)){
+    const topic=aliases.get(match[2]);
+    if(topic)found.add(topic);
+  }
+  return [...found].map(topic=>({...topic}));
+}
+
 /** Bind named subjects first, then require the remaining sentence to ask a
  * complete supported question. A case number, personal result or extra task
  * left in the sentence keeps it on the normal answer path. */

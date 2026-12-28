@@ -35,6 +35,8 @@ export interface ReplayTrainingEvidence {
 }
 export interface ReplayReportEvidence {
   wholeSolve?: boolean;
+  retraceCheck?: import('./replay-coaching').RetraceCheck;
+  comparisons?: import('./replay-coaching').StageComparison[];
   stageMedians?: Record<string, import('./replay-coaching').ReplayStageMedian>;
   freePairs?: number;
   skipped?: string[];
@@ -64,8 +66,10 @@ export interface ReconstructAssistantSummary {
     alternatives?: {slot:string; turns:number; alg:string}[];
     clips?: {kind:'transition'|'pause'; startMs?:number; endMs?:number; setup:string; alg:string; first:number; last:number; ms:number; beforeExecution:boolean}[];
     gapCount?: number;
+    layout?: keyof typeof import('./replay-coaching').pairStarts;
+    retrace?: import('./replay-coaching').VerifiedRetrace;
     transfer?: {previousRounds?:{start:number; comparison:import('./cfop-personal-baseline').F2lTransferComparison}[]; caseId?:number; set?:'f2l'|'adv-f2l'|'oll'|'pll'|'zbll';
-      goals?:{goal:'recognition'|'execution'|'transition'|'routes'; variant:'recorded'|'reference'|'case'; attempts:number; correct:number; medianMs:number|null; entryMs:number|null; deviceCount?:number; deviceExecutionMs?:number|null; longestGapMs?:number|null}[];
+      goals?:{goal:'recognition'|'execution'|'transition'|'routes'; variant:'recorded'|'reference'|'case'; attempts:number; correct:number; medianMs:number|null; entryMs:number|null; deviceEntryMs?:number|null; entryCount?:number; deviceCount?:number; deviceExecutionMs?:number|null; longestGapMs?:number|null}[];
       name:string; role:'recorded'|'retest'; signal:'recognitionMs'|'executionMs'; count:number;
       medianMs:number|null; originalMs:number|null; opportunities?:number; comparison?:import('./cfop-personal-baseline').F2lTransferComparison}[];
     fullRoute?: {originalTurns:number; turns:number; setup:string; alg:string};

@@ -107,6 +107,24 @@ export function algorithmLearningGoal(question:string) {
   if(asksForDrill.test(text) || drillRequest.test(text))return 'practice';
 }
 
+// A named formula card includes its own practice action. Match only a complete
+// card request, leaving navigation-only, coaching and comparison turns alone.
+export function namedPracticeCard(question:string):string|undefined {
+  if(question.length>180 || !/PLL|OLL/i.test(question))return;
+  const text=question.normalize('NFKC').trim();
+  const match=/(?:PLL\s*(?:[AJNRU][ab]|G[abcd]|[AU][+-]|[EFHLTVYZ])|OLL\s*(?:[1-4]\d|5[0-7]|[1-9]))(?![a-z0-9])/i.exec(text);
+  if(!match)return;
+  const before=text.slice(0,match.index).trim();
+  const after=text.slice(match.index+match[0].length).trim();
+  const subject=match[0].replace(/^(PLL|OLL)\s*/i,'$1 ');
+  if(/^(?:(?:请问|请|麻烦|帮我|给我|我想|我需要|能否|可以|帮忙|再)\s*){0,4}(?:查找|查询|查|看看|看|展示|显示|列出|给出|提供|发我|找|来个)?(?:一下)?\s*(?:三阶|3阶|3[x×]3)?$/i.test(before)
+    && /^(?:号|案例|情况|case)?\s*的?\s*(?:公式|手顺|算法)(?:卡片?)?(?:\s*(?:和|与|以及|及|、|并(?:给出|附上)?|还有)\s*(?:对应的?)?(?:(?:专项)?(?:练习|训练)(?:入口|链接|网址)|状态图|案例图))?\s*(?:吗|吧)?[?。!]*$/i.test(after))
+    return `请展示三阶 ${subject} 的公式卡。`;
+  if(/^(?:please\s*)?(?:(?:show|give|send)(?: me)?\s*)?(?:the\s*)?(?:3[x×]3)?$/i.test(before)
+    && /^(?:case\s+)?(?:algorithm|alg|moves)(?: card)?(?:\s+(?:and|with)\s+(?:(?:a|the|its)\s+)?(?:practice|training)\s+link)?[.!?]*$/i.test(after))
+    return `Show the ${subject} algorithm card.`;
+}
+
 export async function resolveAssistantAlgorithmRequest(question:string,history:AssistantMessage[],lang:'zh'|'en',load:(puzzle:AlgPuzzle,set:string)=>Promise<AlgFile>):Promise<Resolution|undefined> {
   const text=question.normalize('NFKC').trim();
   if(!text || text.length>1000)return;

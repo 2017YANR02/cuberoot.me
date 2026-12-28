@@ -1,9 +1,21 @@
+import { moveClockElapsed, type MoveClockSample } from '@cuberoot/shared/smart-cube/move-clock';
+import { CUBE_ORIENTATIONS } from '@cuberoot/shared/timer/cube-orientation';
+import { conjugateSequence, facePermFor } from '@cuberoot/shared/timer/reconstruct/orient';
+import { metricForRange } from '@cuberoot/shared/timer/reconstruct/step-metrics';
+import { htmMoves } from '@cuberoot/shared/timer/reconstruct/htm';
 import { persistItem } from './safe-storage';
 import type { TrainerSolve } from './trainer-store';
 import type { PracticeGoal } from './replay-training-session';
 
-export type GuidedSample = TrainerSolve & {goal:PracticeGoal; variant:'recorded'|'reference'|'case'; entryMs?:number; turnSpan?:{executionMs:number; longestGapMs:number}};
+export type GuidedSample = TrainerSolve & {goal:PracticeGoal; variant:'recorded'|'reference'|'case'; entryMs?:number; deviceEntryMs?:number; turnSpan?:{executionMs:number; longestGapMs:number}};
 const prefix = 'cfop-guided-attempt:';
+
+// The connection may recalibrate mid-attempt. Use one rate for the entire trace.
+export function practiceTimes(samples:readonly MoveClockSample[]) {
+  const last=samples.at(-1);
+  if (!last) return [];
+  return samples.map(sample=>moveClockElapsed(samples[0],{...sample,rate:last.rate}) ?? NaN);
+}
 
 export function measuredTurnSpan(times:readonly number[]) {
   if (times.length<2) return;
@@ -14,6 +26,20 @@ export function measuredTurnSpan(times:readonly number[]) {
     longestGapMs=Math.max(longestGapMs,gap);
   }
   return {executionMs:times[times.length-1]-times[0],longestGapMs};
+}
+
+// Match the complete encoder trace in one fixed holding frame. A missing
+// move, a different route or a merged turn invalidates the split, not the attempt.
+export function measuredTransition(original:string|undefined, entryAfter:number|undefined, moves:readonly string[], times:readonly number[]) {
+  if (!original || !entryAfter || !Number.isInteger(entryAfter) || entryAfter<1 || entryAfter>=moves.length ||
+    moves.length!==times.length || !measuredTurnSpan(times)) return;
+  const expected=original.trim().split(/\s+/);
+  if(expected.length!==moves.length || !moves.every(m=>/^[URFDLB](?:2'?|'?)$/.test(m))) return;
+  const recorded=moves.join(' ');
+  if(!CUBE_ORIENTATIONS.some(({value})=>conjugateSequence(recorded,facePermFor(value))===original.trim()))return;
+  const trace=expected.map((m,i)=>({m,ts:times[i]}));
+  const {recognitionMs}=metricForRange(trace,htmMoves(trace),entryAfter-1,times[entryAfter-1],trace.length-1);
+  return {deviceEntryMs:recognitionMs,turnSpan:measuredTurnSpan(times.slice(entryAfter))};
 }
 
 export function storeGuidedSample(set:string, sample:GuidedSample) {
@@ -49,6 +75,8 @@ export function goalResults(samples:GuidedSample[]) {
   return [...groups.values()].map(group => {
     const valid = group.filter(row=>row.penalty==='ok');
     return {goal:group[0].goal,variant:group[0].variant, attempts:group.length, correct:valid.length,
+      entryCount:valid.filter(row=>row.deviceEntryMs!=null).length,
+      deviceEntryMs:median(valid.flatMap(row=>row.deviceEntryMs!=null?[row.deviceEntryMs]:[])),
       deviceCount:valid.filter(row=>row.turnSpan).length,
       deviceExecutionMs:median(valid.flatMap(row=>row.turnSpan?[row.turnSpan.executionMs]:[])),
       longestGapMs:median(valid.flatMap(row=>row.turnSpan?[row.turnSpan.longestGapMs]:[])),

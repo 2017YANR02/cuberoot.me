@@ -9,13 +9,7 @@ import { cfopTrainingHref, type CfopReplayRange } from './cfop-diagnosis';
 import { type CfopHistoryAnalysis, analyzeCfopHistory, cfopBaselineCandidates, CFOP_BASELINE_LIMIT, CFOP_BASELINE_MIN, type CfopHistoryIssue, type CfopStageReplay, type CfopTrainingPriority } from './cfop-personal-baseline';
 import type { ReconstructHost, ReconstructLocalize } from './ReconstructHost';
 import { CfopEvidence, CfopPracticePlan, cfopIssueLabels, cfopSeconds as seconds } from './CfopAnalysisDetails';
-const starts = {
-  'paired-top': { zh: '顶层已配对', en: 'Paired in the top layer' },
-  'split-top': { zh: '角块与棱块分居顶层', en: 'Unpaired in the top layer' },
-  'corner-slotted': { zh: '角块在槽内、棱块在顶层', en: 'Corner in the slot, edge in the top layer' },
-  'edge-slotted': { zh: '棱块在槽内、角块在顶层', en: 'Edge in the slot, corner in the top layer' },
-  'both-slotted': { zh: '角块与棱块都在槽内', en: 'Both pieces in the slot' },
-};
+import { pairStarts } from './replay-coaching';
 
 export function trainingPriorityName({ situation }: Pick<CfopTrainingPriority, 'situation'>, tr: ReconstructLocalize, hideAnswer: boolean) {
   if (situation.stage === 'cross') {
@@ -25,7 +19,7 @@ export function trainingPriorityName({ situation }: Pick<CfopTrainingPriority, '
       en: `Cross (${face} face, ${situation.freePairs} F2L pairs in place at completion)`,
     });
   }
-  if (situation.stage === 'f2l') return `F2L ${tr(starts[situation.start])}`;
+  if (situation.stage === 'f2l') return `F2L ${tr(pairStarts[situation.start])}`;
   return hideAnswer ? situation.stage.toUpperCase() : situation.caseName;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { answerSiteQuestion } from '../src/utils/site_assistant.js';
-import { interpretAssistantTask } from '../src/utils/site_assistant_routing.js';
+import { interpretAssistantTask, requestedAssistantEvidence } from '../src/utils/site_assistant_routing.js';
 import { startAssistantMonitor } from '../src/utils/site_assistant_monitor.js';
 import examples from './fixtures/assistant-intent-levels.json';
 
@@ -103,4 +103,31 @@ it('edits an existing translated draft without routing references to its latest 
   const task=interpretAssistantTask({...defaults,history,question:q});
   expect(task.allowComposition).toBe(true);
   expect(interpretAssistantTask({...defaults,history,question:'查询图书馆最新公告，附官方原文。'}).allowComposition).toBe(false);
+});
+
+it('distinguishes the timing conditions of an exercise from operating a timer',async()=>{
+  const q='我在练三盲，怎样在不计时的前提下判断记忆是否准确？';
+  expect(requestedAssistantEvidence(q)).toBe('auto');
+  expect(requestedAssistantEvidence('本站计时器是否支持三盲练习？')).toBe('pages');
+  const reply='先盖住原始记录，默写后逐项核对，标出漏掉或记错的位置。';
+  const send=vi.fn(async()=>new Response('data: '+JSON.stringify({choices:[{index:0,delta:{content:reply},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}}));
+  const result=await answerSiteQuestion(q,'zh',{key:'fixture',model:'deepseek-flash',baseUrl:'https://api.deepseek.com'},
+    AbortSignal.timeout(5000),send,[],undefined,async()=>{});
+  expect(result.answer).toBe(reply);
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it('delivers a translated revision through the full Flash path with the updated day, cube order and venue status',async()=>{
+  const history=[
+    {role:'user' as const,content:'写个两句的训练通知，周一练五阶，场地未定。'},
+    {role:'assistant' as const,content:'周一练习五阶。场地未定。'},
+    {role:'user' as const,content:'改成周六，其他要求不变。'},
+    {role:'assistant' as const,content:'周六练习五阶。场地未定。'},
+  ];
+  const reply='We will practice 5x5 on Saturday. The venue is undecided.';
+  const send=vi.fn(async()=>new Response('data: '+JSON.stringify({choices:[{index:0,delta:{content:reply},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}}));
+  const result=await answerSiteQuestion('再译成英文，保留不确定性。','zh',{key:'fixture',model:'deepseek-flash',baseUrl:'https://api.deepseek.com'},
+    AbortSignal.timeout(5000),send,history,undefined,async()=>{},'Asia/Shanghai',[],'fast');
+  expect(result.answer).toBe(reply);
+  expect(send).toHaveBeenCalledTimes(1);
 });

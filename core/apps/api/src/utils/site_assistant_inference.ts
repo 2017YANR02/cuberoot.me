@@ -312,7 +312,13 @@ function methodRequirements(kind:Inquiry,goal:Operation,root:string,current:stri
         required.push({guide:'说明如何给两组相同的外部加热条件，统一起始温度，在相同时间内比较温升。',
           satisfied:a=>/光照|光源|照射|阳光|日照|太阳|加热|热源|辐照/.test(a) &&
             /相同|等距|同样|一致|同一|统一/.test(a) && /同温|初温|初始温度|起始温度/.test(a)});
-      required.push({guide:'逐组用多个独立样本重复实验并比较组均值，不虚构样本数量，不由两个水平推断连续单调趋势。',satisfied:a=>/独立|重复|若干|各取多|多[只个块组片份张次]|[二三四五六七八九十2-9]+[只个块片份张]样/.test(a)});
+      const practice=/练法|训练方法|练习方法|指法|手法/.test(root) && /速拧|魔方|F2L|PLL|OLL|打乱|复原|换手/i.test(root);
+      if(practice&&/顺序|先后/.test(current)&&!/整套|完整|设计实验/.test(current)){
+        required.push({guide:'只回答顺序安排。用配对平衡或随机化降低顺序效应。',satisfied:a=>/随机|对调|轮换|交替|平衡/.test(a)});
+      }else if(practice){
+        required.push({guide:'两种练法用同一组打乱，等次数交替重复。记录每次用时和错误，比较配对结果。按要求简述即可。',
+          satisfied:a=>/相同|同一|同样|配对|一致/.test(a)&&/重复|多轮|多次|多组|各做|各练|每次|每轮/.test(a)&&/用时|时间|错误|失误|正确率|成功率/.test(a)});
+      }else required.push({guide:'逐组用多个独立样本重复实验并比较组均值，不虚构样本数量，不由两个水平推断连续单调趋势。',satisfied:a=>/独立|重复|若干|各取多|多[只个块组片份张次]|[二三四五六七八九十2-9]+[只个块片份张]样/.test(a)});
       // Measuring a baseline is distinct from controlling it. Require
       // comparable starts unless initial state is the independent variable.
       if(/升温|降温|冷却|变凉/.test(root) && /快慢|速度|速率|更快|更慢/.test(root) &&
@@ -936,4 +942,35 @@ export function surveyScope(requests:string[]){
      !/出口|离场|到场/.test(q) || /全校|全市|全体|改|换|增加|其他|包括|没|不|还要/.test(q)))return;
   return (census?'仍不能保证。即使离场者全部回答，也只解决了受访范围内的无应答问题。':'不能保证。')+
     '只在'+site+'出口调查，可能遗漏没有经过这里的人，不能据此认定结果代表'+target+'。';
+}
+
+// A measured total alone gives a non-strict bound. Missing rest time can
+// include zero, even if the person definitely practised.
+export function unknownPracticeDuration(text:string){
+  if(text.length>110)return;
+  const q=text.normalize('NFKC').replace(/\s/g,'');
+  const total=/^(?:我(?:的)?)?(?:训练|练习)(?:用时|时间|时长)?(?:一共|总共|合计|总计|共)?(?:是|为|了)?([1-9]\d{0,3}(?:\.\d{1,2})?(?:分钟|小时|秒)),(?:但|不过)?(?:没说|没记录|没记|没有记录|不知道|未说明|未记录)(?:中途)?休息(?:了?多久|时间|时长),?(?:请问)?(?:能否|能|可以|能不能)(?:精确|准确)?(?:算出|计算出?|确定|知道)(?:实际|真正|有效)(?:拧魔方|练习|训练|复原)的?(?:时间|用时|时长)(?:吗)?[?。]?$/.exec(q)?.[1];
+  if(!total)return;
+  return {answer:'无法精确计算。实际练习时间最多为'+total+'，还需要知道休息等非练习时间一共占了多久。',total};
+}
+
+// Bind the two predicates and the same individual in a closed one-rule
+// question. Extra facts, negative predicates and changed subjects stay in
+// the general inference reader.
+export function membershipInference(text:string){
+  if(text.length>110 || /否定|不|未|若|只有|或|并且|除外|除了|除非|才|也许|可能|至少|部分|没有|有些|仅限|禁止|无权/.test(text))return;
+  const premise=/^(?:(?:已知|只根据以下信息判断|有如下前提|(?:已知)?在[\p{Script=Han}]{2,10}中),?)?所有([\p{Script=Han}]{2,10})都([\p{Script=Han}]{2,18}),([\p{Script=Han}]{3,26}),(?:能|可以|能否|可否)(?:推出|推断|断定|确定)([\p{Script=Han}]{3,26})吗?[?。]?$/u.exec(text.normalize('NFKC').trim());
+  if(!premise)return;
+  const [,group,action,fact,target]=premise;
+  const membership='是'+group;
+  if(action===membership || /也|都|且|所有|条件|仅|是否/.test(action+group))return;
+  const forward=fact.endsWith(membership),given=forward?membership:action;
+  if(!fact.endsWith(given))return;
+  const subject=fact.slice(0,-given.length),claim=forward?action:membership;
+  const goal=target.replace(/吗$/,'');
+  if(subject.length<2||subject.length>5||/所有|有人|谁|大家|他们/.test(subject)||
+      goal!==subject+claim && goal!==subject+'也'+claim)return;
+  return {state:{group,action,subject,forward},answer:forward
+    ? '可以。'+subject+membership+'，按题设，'+subject+'也'+action+'。'
+    : '不能断定。题设只说明所有'+group+'都'+action+'，没有说明只有'+group+'才会这样。'};
 }

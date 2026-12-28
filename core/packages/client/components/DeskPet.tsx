@@ -16,6 +16,7 @@ import { openInstalledChat } from '@/lib/installed-shell-navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useAssistantWorkspace } from '@/hooks/useAssistantWorkspace';
 import { rememberReplayTraining, replayReturnChannel } from '@/lib/replay-training-session';
+import {rememberAssistantOrigin} from '@/lib/assistant-workspace';
 import { ASSISTANT_PAGE_DRAFT_EVENT, assistantConversations, assistantOwner, type AssistantPageDraft } from '@/lib/assistant-conversations';
 import { SITE_ASSISTANT_QUESTION_MAX_LENGTH } from '@cuberoot/shared/site-assistant-limits';
 import dynamic from 'next/dynamic';
@@ -364,6 +365,9 @@ export default function DeskPet() {
   const homeRoute = /^\/(?:(?:zh|en)\/?)?$/.test(pathname ?? '');
   const router = useRouter();
   const chatRoute = /^\/(?:zh\/|en\/)?chat\/?$/.test(pathname || '');
+  useEffect(()=>{
+    if(!chatRoute)rememberAssistantOrigin(owner,(pathname??'')+window.location.search);
+  },[pathname,chatRoute,owner,workspace.open]);
   const [pageOverlay, setPageOverlay] = useState<{ pathname: string | null; owner: string; trigger?: HTMLButtonElement; origin?: AssistantPageDraft['origin'] } | null>(null);
   const searchOpen = !petOnly && (chatRoute || (pageOverlay !== null && pageOverlay.pathname === pathname && pageOverlay.owner === owner));
   const returnedTriggers = useRef(new WeakSet<HTMLButtonElement>());
@@ -372,6 +376,7 @@ export default function DeskPet() {
   const setSearchOpen = useCallback((open: boolean, draft?: string) => {
     const prefix = pathname?.startsWith('/zh') ? '/zh' : '';
     if (open) {
+      if (!searchOpen&&!chatRoute)rememberAssistantOrigin(owner,window.location.pathname+window.location.search);
       if (!searchOpen && draft === undefined && openInstalledChat()) return;
       if (!searchOpen && (homeRoute || draft !== undefined)) {
         assistantConversations.create(owner, crypto.randomUUID(), draft);

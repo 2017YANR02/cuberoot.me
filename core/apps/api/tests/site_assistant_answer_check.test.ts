@@ -294,3 +294,9 @@ it('does not treat another national ranking as a Chinese ranking',async()=>{
     expect(check('三阶单次中国排名第 16 名')).toBe(country==='CN'?undefined:'profile_rank_scope');
   }
 });
+
+it('groups a single requested drill with its question without dropping extra tasks',()=>{
+  expect(assistantAnswerRequirements('我的十字怎么练？请给一个具体动作，一句话回答。')).toEqual([]);
+  expect(assistantAnswerRequirements('控制转速怎样练习？给我一条训练建议。')).toEqual([]);
+  expect(assistantAnswerRequirements('十字怎么练？请给一个具体动作，再列出两条比赛规则。').length).toBeGreaterThan(1);
+});

@@ -1,9 +1,11 @@
+import { personDataPath } from '@cuberoot/shared/site-assistant';
 import { useEffect, useState } from 'react';
 import { apiUrl } from './api-base';
 import type { CompetitionGroupAwardsResponse } from '@cuberoot/shared/cubing-live';
 export type { CompetitionGroupAward } from '@cuberoot/shared/cubing-live';
 export function useGroupAwards(kind: 'competitions' | 'persons', id: string, cubingSlug?: string, poll = true) {
-  const path = '/v1/group-awards/' + kind + '/' + encodeURIComponent(id) + '?v=1' + (cubingSlug ? '&cubingSlug=' + encodeURIComponent(cubingSlug) : '');
+  const path = kind==='persons' && /^\d{4}[A-Z]{4}\d{2}$/.test(id)
+    ? personDataPath('categories',id) : '/v1/group-awards/' + kind + '/' + encodeURIComponent(id) + '?v=1' + (cubingSlug ? '&cubingSlug=' + encodeURIComponent(cubingSlug) : '');
   const [state, setState] = useState<{ path: string; data?: CompetitionGroupAwardsResponse; error?: boolean }>({ path: '' });
   useEffect(() => {
     if (!id) return;

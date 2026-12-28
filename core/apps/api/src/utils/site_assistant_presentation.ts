@@ -3,7 +3,7 @@ import { formatDateRangeIso, isValidIsoDate } from '@cuberoot/shared/iso-date';
 import { analysisQuerySchema, compileAnalysis, type AnalysisExpr } from './site_assistant_analysis.js';
 import type { AssistantStructuredPlan } from './site_assistant_plan.js';
 
-export type AssistantPresentationContract = { hanTarget?:number; json?: boolean; sentences?: number; localTail?: { sentences:number; request:string; separateParagraph?:boolean } };
+export type AssistantPresentationContract = { outputLanguage?:'zh'|'en'; hanTarget?:number; json?: boolean; sentences?: number; localTail?: { sentences:number; request:string; separateParagraph?:boolean } };
 const sentenceRequest=/(?:用|写|只(?:给|写|用)|仅用)\s*(一|两|二|三|[1-9])\s*句(?:话)?|\b(?:write|give|use|in|using)\s+(?:exactly\s+)?(one|two|three|[1-9])\s+(?:(?:friendly|short|complete|concise)\s+)?sentences?\b/i;
 const chineseSeparateParagraph=String.raw`另起一段|单独(?:成段|一段|写成一段)`;
 const separateParagraph=new RegExp(String.raw`${chineseSeparateParagraph}|\b(?:separate|standalone|fresh|new) paragraph\b|\bits own paragraph\b|\ba paragraph of its own\b`,'i');
@@ -15,12 +15,13 @@ const sentenceNumber=(match:RegExpMatchArray)=>{
   return numbers[value.toLowerCase()]??Number(value);
 };
 /** Only explicit output requests, never a mention of JSON as the subject. */
-export function assistantPresentationContract(question:string, relevantUsers:string[]=[]):AssistantPresentationContract {
+export function assistantPresentationContract(question:string, relevantUsers:string[]=[], priorDraft?:string):AssistantPresentationContract {
   let contract:AssistantPresentationContract={};
   for(const text of [...relevantUsers,question]) {
     if(/(?:不用|不要|取消).{0,8}JSON|\b(?:no|not|stop using) JSON\b|改(?:成|为).{0,5}(?:普通文本|段落)|\b(?:make|change) it (?:a )?(?:paragraph|plain text)\b|\b(?:instead|switch to)\b.{0,12}\b(?:prose|paragraph|plain text)\b/i.test(text))contract={};
     else if(/(?:用|以|按|输出(?:为)?|返回(?:为)?)\s*(?:有效的?)?JSON|\b(?:return|output|respond(?: with| in)?|answer(?: with| in)?|format(?: as)?)\s+(?:only\s+|valid\s+)?JSON\b|\bin JSON(?: format)?\b/i.test(text))contract={json:true};
-    const match=text.match(sentenceRequest);
+    const match=text.match(sentenceRequest) ??
+      text.match(/(?:^|[，,。！？?])\s*(?:请|再|简短|简单)*(?:解释|说明|回答|总结|概括|回复)\s*(一|两|二|三|[1-9])\s*句(?:话)?[。！!]?$/);
     // A final explicitly additive task gets its own count. Do not reinterpret
     // per-step counts, negated requests or another task after that count.
     const addition=[...text.matchAll(additionRequest)].at(-1);
@@ -40,6 +41,23 @@ export function assistantPresentationContract(question:string, relevantUsers:str
   }
   const requestedLength=/^(?:请|帮我)?写(?:一篇|一段)?约\s*(\d{2,4})\s*字的?中文(?:短文|文章|介绍)/.exec(question.trim());
   if(requestedLength && !contract.json && !contract.localTail && !contract.sentences)contract.hanTarget=Number(requestedLength[1]);
+  // A transformation explicitly changes the deliverable language, even in a
+  // Chinese UI. Do not impose a single language for bilingual or quoted work.
+  if(!contract.json && !/双语|对照|中英|(?:不要|不用|别)(?:改成|换成|翻译成|用)?(?:英文|英语|中文|汉语)|保留(?:原文|中文|英文)|[“”"]/.test(question)){
+    const targets=Array.from(question.matchAll(/(?:改成|改为|翻译?成|译为|翻回|转成|换成)\s*(英语|英文|中文|汉语)(?=[\s,，。！!？?]|$)/g));
+    if(targets.length===1)contract.outputLanguage=targets[0][1].startsWith('英')?'en':'zh';
+    else if(!targets.length && !/英文|英语|中文|汉语/.test(question) &&
+        /(?:改|换)(?:成|个|得)|再(?:补|添|加|写)|(?:补|添|加)(?:充|上|写|一句|一段|一行)|更(?:简|短|自然)|润色|语气|说法/.test(question)){
+      // Editing the immediately preceding draft normally keeps its language.
+      // A mixed-language draft is insufficient evidence of a target language.
+      const draft=priorDraft?.trim()??'';
+      const words=draft.match(/\b[A-Za-z]{2,}\b/g)?.length??0;
+      if(words>=4 && !/\p{Script=Han}|https?:|\x60/u.test(draft))contract.outputLanguage='en';
+      const instruction=relevantUsers.at(-1);
+      const language=instruction?.match(/(?:用|改成|翻成|翻回|换回|换成|译成)(英语|英文|中文|汉语)/)?.[1];
+      if(!contract.outputLanguage && language && !(language.startsWith('英') && /\p{Script=Han}/u.test(draft)) && !/双语|中英|对照|不用|不要/.test(instruction!))contract.outputLanguage=language.startsWith('英')?'en':'zh';
+    }
+  }
   return contract;
 }
 export function assistantJsonAnswer(answer:string):boolean {
@@ -98,6 +116,12 @@ export function assistantPlanSupplement(answer:string,activities?:number,plan?:A
 }
 
 export function assistantPresentationViolation(answer:string,contract:AssistantPresentationContract,activities?:number):string|undefined {
+  if(contract.outputLanguage){
+    const han=answer.match(/\p{Script=Han}/gu)?.length??0;
+    const latin=answer.match(/[a-z]/gi)?.length??0;
+    if(contract.outputLanguage==='en' ? han>0 && (!latin || han>=latin) : !han && latin>0)
+      return 'presentation_language';
+  }
   if(contract.json && !assistantJsonAnswer(answer))return 'presentation_json';
   if(contract.hanTarget){
     const chars=[...answer.matchAll(/\p{Script=Han}/gu)].length;
@@ -131,6 +155,11 @@ export function assistantPresentationViolation(answer:string,contract:AssistantP
   }
 }
 export function assistantPresentationInstruction(contract:AssistantPresentationContract):string {
+  if(contract.outputLanguage){
+    const {outputLanguage,...rest}=contract;
+    return 'Write the entire deliverable in '+(outputLanguage==='zh'?'Chinese':'English')+
+      ', including its body. Transform the last draft, not just the title. '+assistantPresentationInstruction(rest);
+  }
   if(contract.hanTarget)return 'Write approximately '+contract.hanTarget+' Chinese characters, counting Han characters without punctuation. Aim within 10 percent. Provide only the requested prose.';
   return contract.json?'The USER-VISIBLE answer string must itself contain one valid JSON object or array, without Markdown fences or text outside it. The outer assistant protocol JSON does not satisfy this request. Preserve any requested keys and put citations inside JSON string values; never append citations after the closing bracket.'
     :contract.localTail?`The final independent task ${JSON.stringify(contract.localTail.request)} requires exactly ${contract.localTail.sentences} sentences in its own final paragraph. Finish the earlier tasks with their evidence and citations before the independent task. If using an activity list, keep its items on separate lines without blank lines between them. Use one blank line before the independent task. The preceding content has no sentence-count limit. Count the entire final task, including greetings such as "Happy birthday!"; integrate greetings into the requested sentences. Do not add another final paragraph, introduction or recap. Never omit the earlier task to satisfy the local count.`

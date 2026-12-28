@@ -629,10 +629,43 @@ const movesOnly = /(?:只|仅)(?:要|给|写|列|输出|返回|显示)?(?:一行
 const noLinks = /(?:不要|不用|别|无需)(?:附|带|给)?(?:上)?链接|(?:no|without) links?/i;
 const noExplanation = /(?:不要|不用|别|无需)解释|(?:no|without) explanation/i;
 
+// When the operand parser has already bound exactly one complete algorithm,
+// classify the remaining speech acts. Do not let a generic prose writer
+// transcribe the computed sequence. A second operation, a modifier with
+// unknown semantics or a dangling negation keeps the compound request open.
+// Decode operators independently of the operand noun and of the output
+// wording. Keep a strict residual check so that a second request (a mirror,
+// a comparison, a negation, an explanation, etc.) is never silently dropped.
+const inverseOperator=/逆向还原(?:序列|操作|手顺)|(?:求|取)逆|反演|逆(?:公式|手顺|序列|序|操作|动作|转法|算法|串|式)|倒放|(?:公式|手顺|动作|转法|算法|序列)的逆/gu;
+function singleInverseIntent(text:string) {
+  const phrase=text.normalize('NFKC').replace(/[\s,，:。?!、]/gu,'');
+  if (!phrase || phrase.length>96 || phrase.includes('#'))return false;
+  // The engine already emits space-delimited cube notation. Those formatting
+  // instructions do not require a second, unverified rewrite of the moves.
+  const normalized=phrase.replace(/^(?:请)?(?:按原样|按顺序)?逐步(?=求|计算|写出)/,'').replace(/^(请)?(?:用|使用|按)(?:标准)?魔方记号/,'$1')
+    .replace(/(?:保留空格|用空格分隔|以空格分隔)$/,'')
+    .replace(inverseOperator,'#');
+  const roles=/#|麻烦|帮忙|帮我|请问|我想知道|想知道|我需要|需要|一次|一下|还有|能不能|能否|可否|可以|想要|我想|我要|给我|这次|这回|现在|接下来|接着|继续|换成|改成|换用|改用|再来|算出|写出|给出|求出|列出|计算|输入|输出|返回|怎么写|是什么|是多少|怎样写|三阶|魔方|下列|下面|以下|这一?|下一?|一|串|条|段|个|组|套|动作|手顺|公式|转法|转动|序列|算法|操作|倒着还原|逆向还原|逆向操作|如何|怎样|要|试|同样|依然|仍然|然后|也|请|再|换|用|将|把|的|求|算|写|给|对|呢|吗|吧/gyu;
+  let operations=0;
+  while(roles.lastIndex<normalized.length){
+    const word=roles.exec(normalized)?.[0];
+    if(!word)return false;
+    if(word==='#')operations++;
+  }
+  return operations===1;
+}
+
 // Only shortcut requests whose remaining vocabulary is covered by this renderer.
 // Other compound questions go to the planner with the engine-checked inverse.
 function supportedInverseWording(text:string) {
+  if(singleInverseIntent(text))return true;
   const extra=text
+    .replace(/求(?=逆(?:公式|操作|动作|转法|算法|序|串))/g,'')
+    .replace(/^(?:请|麻烦)?(?:想知道|请问|帮我)?(?:求|给出|写出|换用|换)?(?:以下|下面|下列|一[组条段套])(?:公式|转法|手顺|动作)?的?(?=逆(?:公式|操作|序|动作|串|转法)|求逆|反演)/,'')
+    .replace(/(?:求|给出|写出|请给出)?(?:以下|下面|下列|这[段条组套])?(?:公式|手顺|动作|转法)的逆(?=\s|[：:,，。]|$)/g,'')
+    // Allow a demonstrative referring to the supplied sequence only. Unknown
+    // operations still require the planner and the verified inverse as evidence.
+    .replace(/(?:求|换成?|再选|改用)?(?:这|下一|那|这一)(?:条|组|套|个|段)(?:手顺|公式|操作|动作)?|反演|(?<!逆|原)公式|呢/g,'')
     .replace(/按可执行的顺序写(?:出)?|整条|从还原态(?:开始)?做|我想|回原样|写出(?!来)|解释为什么|给一个|能直接|这段|本站|或对话内演示/g,'')
     .replace(/给出|手顺|逆串|三阶|魔方|求逆|逆序|逆公式|这串公式|这段转法|给我|逆操作|逆动作|逆算法|逆转法|倒放|原动作|原公式|原序列|第一步|最后一步|转多少度|多少度|转角|角度|哪个面|哪一面|哪面|面转计数|四分之一转计数|各有几步|步数|两个数都写出来|再告诉我|告诉我|只写一行|只给一行|一行|不要链接|不要解释|模拟器|播放|链接|另外|按|转的是|转的|转|把|只|请|给|和|的|是|再|并|也|都/g,'')
     .replace(/\b(?:3[x×]3|inverse|invert|undo|moves?|algorithm|sequence|how|do|i|can|you|please|me|this|the|of|on|in|a|an|one|single|line|only|no|without|explanation|give|show|both|and|htm|qtm|counts?|original|first|last|face|angle|degrees?|describe|what|which|turns?|its|is|does|s|links?|replay|simulator)\b/gi,'')
@@ -657,6 +690,13 @@ function describeEndTurn(text:string, algorithm:string, inverse:string, lang:'zh
 }
 
 /** Undo one complete sequence. Never invert a fragment of malformed notation. */
+// Preserve the exact surrounding instructions for an independent scope
+// review. The simulator checks the operands and the composition itself.
+const inverseChecks=new WeakMap<AssistantAnswer,{request:string;outputs:string[]}>();
+export function inverseScope(question:string,answer:AssistantAnswer){
+  return inverseChecks.get(answer)??{question,answer:answer.answer};
+}
+
 export async function inverseMoveAnswer(question: string, lang: 'en'|'zh', signal: AbortSignal, history:AssistantMessage[]=[], onVerifiedRemainder?:(evidence:string)=>void): Promise<AssistantAnswer|undefined> {
   // Resolve a single explicit edit against the immediately preceding inverse request.
   const edit=/^(?:请)?把原动作的?(第一步|最后一步)(?:换|改)成\s*([URFDLB][2'′]?)\s*[，,。.]?\s*(?:其他条件保持不变|其余不变)?[。.!！]?$/i.exec(question.trim());
@@ -680,8 +720,8 @@ export async function inverseMoveAnswer(question: string, lang: 'en'|'zh', signa
     if(!output || output!==reversed)return;
     return inverseMoveAnswer('求逆 '+output+'，只给一行。',lang,signal,[]);
   }
-  if (!/求逆|逆串|逆序|逆(?:公式|操作|动作|算法|转法)|倒放|倒着(?:做|拧)|\b(?:invert|inverse|undo|play backwards)\b/i.test(question)) return;
-  if (/(?:不要|不用|不需要|别).{0,4}(?:逆序|倒放|求逆)|\b(?:without|do not|don't) (?:undo|invert|reverse)\b/i.test(question)) return;
+  if (!question.match(inverseOperator) && !/倒着(?:做|拧)|\b(?:invert|inverse|undo|play backwards)\b/i.test(question)) return;
+  if (/(?:不要|不用|不需要|别).{0,4}(?:逆|倒放|反演)|\b(?:without|do not|don't) (?:undo|invert|reverse)\b/i.test(question)) return;
   const spans = suppliedSequences(question);
   const call = suppliedMoveCall(question);
   if (!call || call.order !== 3 || call.setup || spans?.length !== 1) return;
@@ -703,15 +743,26 @@ export async function inverseMoveAnswer(question: string, lang: 'en'|'zh', signa
     return;
   }
   const counts = requestedMetrics.map(metric => metric.toUpperCase() + ' ' + countMoves(algorithm, metric) + (lang === 'zh' ? ' 步' : ' moves')).join(', ');
+  const steps=/逐步|分步|一步一步|step.by.step/i.test(rest) && !noExplanation.test(question) && !movesOnly.test(question)
+    ? algorithm.split(/\s+/).reverse().map((move,i)=>move+' → '+inverse.split(/\s+/)[i]).join(lang==='zh'?'，':', ') : '';
   const compact = [inverse, counts, detail].filter(Boolean).join(' ');
-  if (movesOnly.test(question) && (noLinks.test(question) || !/链接|播放|模拟器|\b(?:links?|simulator|replay)\b/i.test(rest))) return {answer:compact,sources:[]};
+  const compactOnly=movesOnly.test(question)||noExplanation.test(question);
+  const checked=(result:AssistantAnswer)=>{
+    inverseChecks.set(result,{
+      request:question.slice(0,spans[0].start)+'[原公式]'+question.slice(spans[0].end),
+      outputs:['逆公式',...(inverse.includes(' ')?['空格分隔']:[]),...requestedMetrics,...(steps?['逐步求逆']:[]),
+        ...(detail?[detail]:[])],
+    });
+    return result;
+  };
+  if (movesOnly.test(question) && (noLinks.test(question) || !/链接|播放|模拟器|\b(?:links?|simulator|replay)\b/i.test(rest))) return checked({answer:compact,sources:[]});
   const actions = noLinks.test(question) ? [] : [
     moveAction(algorithm,'forward',{zh:'播放原动作',en:'Play original moves'}[lang]),
     moveAction(inverse,'inverse',{zh:'从原动作的终点倒放',en:'Play the inverse from the final position'}[lang],algorithm),
   ];
   const answer = { zh: '逆序是 `'+inverse+'`。从最后一步开始逐步撤销：顺、逆时针互换，半转仍是半转。已验证原动作接上逆序后回到起点。',
     en: 'The inverse is `'+inverse+'`. Undo the last move first, reverse each quarter turn and keep each half turn. Applying both sequences restores the starting position.' }[lang];
-  return {answer:noExplanation.test(question)||movesOnly.test(question)?compact:[answer, counts, detail].filter(Boolean).join(' '),actions,sources:actions.map(a=>({...a,read:false}))};
+  return checked({answer:compactOnly?compact:[answer, steps, counts, detail].filter(Boolean).join(' '),actions,sources:actions.map(a=>({...a,read:false}))});
 }
 
 const pocketRotations: Record<string, string> = { R: 'x', L: "x'", U: 'y', D: "y'", F: 'z', B: "z'" };

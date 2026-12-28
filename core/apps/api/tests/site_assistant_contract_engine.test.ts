@@ -215,3 +215,18 @@ it('retains the explicit ordering when a follow-up asks for a position',async()=
   expect(comparisonGraph(q)?.value).toBe('老李、小陈、小白、小马');
   expect(comparisonGraph([...q,'只报第三名'])?.value).toBe('小白');
 });
+
+import {turnProofReader} from '../src/utils/site_assistant_capabilities.js';
+it('shares matching in-flight proof obligations but never caches across turns or after an invalid verdict',async()=>{
+  let count=0;
+  const send=async()=>++count===1?'invalid':'{"valid":true}';
+  const reader=turnProofReader(send);
+  const a={question:'q',requests:['old','q'],answer:'a'};
+  expect(await verifyEvidence(reader,a)).toBe(false);
+  const b={question:'q',answer:'a',prior:['old']};
+  expect(await Promise.all([verifyEvidence(reader,a),verifyEvidence(reader,b)])).toEqual([true,true]);
+  expect(count).toBe(2);
+  await verifyEvidence(reader,{...b,answer:'different'});
+  await verifyEvidence(turnProofReader(send),b);
+  expect(count).toBe(4);
+});

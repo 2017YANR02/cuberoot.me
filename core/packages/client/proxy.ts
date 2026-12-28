@@ -181,6 +181,14 @@ export async function proxy(req: NextRequest) {
     status: 429,
     headers: { 'Cache-Control': 'private, no-store', 'Retry-After': String(retry), 'X-CubeRoot-Crawl': 'wave' },
   });
+  if (req.nextUrl.pathname.startsWith('/v1/alg/sets/3x3/')) {
+    if (process.env.NODE_ENV === 'development' && req.method === 'GET' && !req.nextUrl.search) {
+      const {devPublicAlg} = await import('./lib/dev-public-alg');
+      const data = await devPublicAlg(req.nextUrl.pathname.slice('/v1/alg/sets/3x3/'.length));
+      if (data) return new NextResponse(data.body, { status: data.status, headers: data.headers });
+    }
+    return NextResponse.next();
+  }
   // These rewrites used to skip the language and competition page gates.
   if (req.nextUrl.pathname.startsWith('/v1/')) return NextResponse.next();
   const challenge = await competitionGate(req);

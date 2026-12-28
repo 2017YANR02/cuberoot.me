@@ -318,6 +318,12 @@ jobs:
         working-directory: core
         run: pnpm audit:boundaries
 
+      - name: Verify Agent and page data contracts
+        working-directory: core
+        run: |
+          node scripts/assistant-data-audit.mts
+          node --test scripts/assistant-data-audit.test.mts scripts/assistant-acceptance.test.mts
+
       - name: PostgreSQL 13 final schema snapshot (server)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.server == 'true' }}
         working-directory: core/${{ steps.workspace.outputs.api }}
@@ -357,6 +363,10 @@ jobs:
         working-directory: core
         run: |
           pnpm --filter @cuberoot/client build:deps
+
+      - name: Check Agent response fields against compiled dependencies
+        working-directory: core
+        run: node scripts/assistant-data-contracts.mts --fields
 
       - name: Verify CI scheduling contract (workflow_contract)
         if: ${{ needs.changes.outputs.workflow_contract == 'true' && needs.changes.outputs.client_all_shards != 'true' && github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' }}
@@ -412,7 +422,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d assistant_analysis_test -c 'CREATE EXTENSION vector'
           pnpm --filter @cuberoot/server exec vitest run tests/site_assistant_analysis_pg.test.ts tests/site_assistant_knowledge_pg.test.ts
           createdb -h 127.0.0.1 -U postgres assistant_monitor_test
-          DB_NAME=assistant_monitor_test pnpm --filter @cuberoot/server exec vitest run tests/site_assistant_context_pg.test.ts
+          DB_NAME=assistant_monitor_test pnpm --filter @cuberoot/server exec vitest run tests/site_assistant_context_pg.test.ts tests/site_assistant_page_data_pg.test.ts
           DB_NAME=assistant_monitor_test pnpm --filter @cuberoot/server exec tsx tests/fixtures/site_assistant_monitor_pg.ts
 
       - name: Verify stats-build producer contracts (stats)

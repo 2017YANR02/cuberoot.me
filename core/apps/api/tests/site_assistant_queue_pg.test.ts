@@ -9,9 +9,11 @@ import { checkpointAssistantTool, assistantExecutionBoundary } from '../src/util
 import { assistantStage, AssistantFailure } from '../src/utils/site_assistant_diagnostics.js';
 import { createSiteAssistantRoutes } from '../src/routes/site_assistant.js';
 import type { AssistantDurableInput } from '@cuberoot/shared/site-assistant';
-const enabled=process.env.ASSISTANT_ANALYSIS_PG_TEST==='1' && process.env.DB_HOST==='127.0.0.1' && process.env.DB_NAME==='assistant_monitor_test';
+const socket=process.env.ASSISTANT_PARITY_PG_SOCKET;
+if(socket&&!socket.startsWith('/'))throw Error('Use an absolute socket path');
+const enabled=!!socket || process.env.ASSISTANT_ANALYSIS_PG_TEST==='1' && process.env.DB_HOST==='127.0.0.1' && process.env.DB_NAME==='assistant_monitor_test';
 const schema=`queue_${randomUUID().replaceAll('-','')}`;
-const options={host:'127.0.0.1',port:Number(process.env.DB_PORT ?? 5433),username:process.env.DB_USER ?? 'postgres',database:'assistant_monitor_test',max:4};
+const options=socket?{path:socket,user:'postgres',database:'postgres',max:4}:{host:'127.0.0.1',port:Number(process.env.DB_PORT ?? 5433),username:process.env.DB_USER ?? 'postgres',database:'assistant_monitor_test',max:4};
 const admin=postgres({...options,max:1}),db=postgres({...options,connection:{search_path:schema}});
 const run:QueryRunner=async<T>(statement:string,params:unknown[]=[])=>{
   let n=0;return await db.unsafe(statement.replace(/\?/g,()=>`$${++n}`),params as never[]) as unknown as T[];
@@ -26,6 +28,26 @@ const gate=()=>{let resolve!:()=>void;const promise=new Promise<void>(r=>{resolv
 describe.skipIf(!enabled)('durable assistant inbox and checkpoints',()=>{
   beforeAll(async()=>{await admin.unsafe(`CREATE SCHEMA ${schema}`);await db.unsafe('CREATE TABLE app_users(id BIGINT PRIMARY KEY); INSERT INTO app_users VALUES (7),(8),(9)');await db.unsafe(await readFile(new URL('../migrations/0335_assistant_durable_queue.sql',import.meta.url),'utf8'));});
   afterAll(async()=>{await db.end();await admin.unsafe(`DROP SCHEMA ${schema} CASCADE`);await admin.end();});
+  it('reads the last committed generation during a writer lock and retains empty deltas',async()=>{
+    const conversation=randomUUID(),id=randomUUID();
+    await store.enqueue(7,conversation,id,'queue',input());
+    try {
+      await db.begin(async writer=>{
+        await writer`UPDATE site_assistant_conversations SET paused=true WHERE id=${conversation}`;
+        const reader=assistantQueueStore(run,async()=>{throw Error('unexpected write transaction');});
+        const before=await reader.snapshot(7,conversation);
+        expect(before?.paused).toBe(false);
+        expect(before?.messages.map(m=>m.id)).toEqual([id]);
+        expect(await reader.snapshot(8,conversation,before)).toBeUndefined();
+      });
+      const before=await store.snapshot(7,conversation);
+      expect(before?.paused).toBe(true);
+      await run("UPDATE site_assistant_messages SET state='completed' WHERE id=?",[id]);
+      const completed=await store.snapshot(7,conversation,before);
+      expect(completed?.messages[0].state).toBe('completed');
+      expect(await store.snapshot(7,conversation,completed)).toEqual(completed);
+    } finally { await run('DELETE FROM site_assistant_conversations WHERE id=?',[conversation]); }
+  });
   it('accepts exactly once across workers, owns every read and preserves ordered steering',async()=>{
     const conversation=randomUUID(),id=randomUUID(),steer=randomUUID();
     const other=assistantQueueStore(run,tx);
@@ -51,6 +73,26 @@ describe.skipIf(!enabled)('durable assistant inbox and checkpoints',()=>{
     expect(await store.finish(claim,current.revision,{answer:'corrected',sources:[]})).toBe('completed');
     const second=(await store.claim())!;expect(second.message.id).toBe(next);
     await store.finish(second,(await store.inspect(second)).revision,{answer:'next',sources:[]});
+  });
+  it('scopes every steering revision, acknowledgement and history lookup to its conversation',async()=>{
+    const cid=randomUUID(),id=randomUUID(),other=randomUUID(),unrelated=randomUUID();
+    await store.enqueue(7,cid,id,'queue',input());
+    const claim=(await store.claim())!;
+    // Model an inconsistent historical reference in a different conversation.
+    // A target FK alone does not prove that the correction belongs here.
+    await store.enqueue(8,other,unrelated,'queue',input('unrelated'));
+    await run("UPDATE site_assistant_messages SET target_id=?,mode='steer' WHERE id=?",[id,unrelated]);
+    const revision=Number(claim.message.sequence);
+    expect((await store.controlState(claim)).revision).toBe(revision);
+    expect((await store.inspect(claim)).messages.map(row=>row.id)).toEqual([id]);
+    await store.acknowledge(claim,revision+1);
+    expect((await store.snapshot(8,other))!.messages[0].state).toBe('queued');
+    expect(await store.finish(claim,revision,{answer:'ok',sources:[]})).toBe('completed');
+    await store.enqueue(7,cid,randomUUID(),'queue',input('follow-up'));
+    const next=(await store.claim())!;
+    expect((await store.history(next))[0].updates).toEqual([]);
+    await store.finish(next,Number(next.message.sequence),{answer:'ok',sources:[]});
+    await store.control(8,other,'stop');
   });
   it('keeps stop pending until settlement, pauses the queue, and resumes the saved task',async()=>{
     const conversation=randomUUID(),id=randomUUID(),next=randomUUID();

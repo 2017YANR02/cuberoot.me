@@ -1,3 +1,5 @@
+import {assistantDeadline} from './site_assistant_deadline.js';
+import {calendarDataDate,verifiedCalendarRows} from './site_assistant_calendar.js';
 import { toWcaEventId, WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import {countryName} from '@cuberoot/shared/country-name';
 import type { AssistantAnswer } from '@cuberoot/shared/site-assistant';
@@ -41,7 +43,14 @@ function breakdown(matches:CompetitionRow[]) {
 const base='https://static.cuberoot.me/stats/';
 async function schedules(read:(url:string)=>Promise<unknown>) {
   const [past,upcoming]=await Promise.all([read(base+'all_past_comps.json'),read(base+'all_upcoming_comps.json')]);
-  if (isCatalog(past) && past.length && isCatalog(upcoming)) return mergeCompetitionIndexes(past,upcoming);
+  const verified=verifiedCalendarRows(past,upcoming);
+  if(verified)return verified;
+  if (isCatalog(past) && past.length && isCatalog(upcoming)) {
+    const merged=mergeCompetitionIndexes(past,upcoming);
+    const date=calendarDataDate.get(past);
+    if(date)calendarDataDate.set(merged,date);
+    return merged;
+  }
 }
 
 async function catalogCount(scope:PublicCountRequest,lang:'zh'|'en',read:(url:string)=>Promise<unknown>):Promise<AssistantAnswer|undefined> {
@@ -52,7 +61,8 @@ async function catalogCount(scope:PublicCountRequest,lang:'zh'|'en',read:(url:st
   if (scope.region.kind==='continent') {
     if (!Array.isArray(countries) || !countries.every(c=>typeof c?.iso2==='string' && typeof c.continent_id==='string')) return;
     hosts=new Set(countries.filter(c=>c.continent_id===scope.region.id).map(c=>c.iso2));
-    if (!hosts.size) return;
+    const known=new Set(countries.map(c=>c.iso2));
+    if (!hosts.size||known.size!==countries.length||catalog.some(c=>!known.has(c.country))) return;
   } else if (scope.region.kind==='country') hosts=new Set([scope.region.id]);
   const matches=catalog.filter(c=>c.start_date>=scope.from && c.start_date<scope.before && (!hosts || hosts.has(c.country)));
   const count=matches.length;
@@ -61,16 +71,17 @@ async function catalogCount(scope:PublicCountRequest,lang:'zh'|'en',read:(url:st
     'Each competition is counted once by host location and start date, including future listings and any cancelled competitions still in the catalog.';
   const source={id:'wca:competition-catalog',title:zh?'WCA 比赛目录':'WCA competition catalog',
     href:'https://www.worldcubeassociation.org/competitions',read:true,
-    statistics:{basis,competitionCount:{...countDetails(scope,lang,count),...breakdown(matches)}}};
+    statistics:{basis,dataDate:calendarDataDate.get(catalog),competitionCount:{...countDetails(scope,lang,count),...breakdown(matches)}}};
   const summary=zh ? `${scope.zh}${scope.region.zh}已收录的 WCA 比赛共有 ${count} 场。` :
     `The published calendar lists ${count} WCA competitions starting in ${scope.region.en} during ${scope.en}. `;
   return {answer:summary+basis+' [['+source.id+']]',sources:[source],artifacts:[]};
 }
 
-export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en', signal:AbortSignal, context:{question:string;normalizedQuestion:string},read?:(url:string)=>Promise<unknown>):Promise<AssistantAnswer> {
+export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en', signal:AbortSignal, context:{question:string;normalizedQuestion:string},read?:(url:string)=>Promise<unknown>,preferPublished=false):Promise<AssistantAnswer> {
   const {region,metric,from,before}=scope;
   const fromCatalog=async()=>{
     const count=read && await catalogCount(scope,lang,read).catch(()=>undefined);
+    if(!count&&!signal.aborted)console.warn(JSON.stringify({event:'assistant_calendar',status:'unavailable',metric}));
     signal.throwIfAborted();
     return count;
   };
@@ -78,6 +89,17 @@ export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en'
   if (metric==='competitions' && read && process.env.NODE_ENV!=='production' &&
       process.env.CUBEROOT_LOCAL_DB==='1' && process.env.SITE_ASSISTANT_PUBLISHED_CALENDAR==='1') {
     return await assistantStage('tool',fromCatalog,0,'analysis_query') ?? unavailable();
+  }
+  // Page totals and their breakdown must use one complete, dated catalog.
+  // Keep the imported projection for other metrics and cold or stale feeds.
+  if(metric==='competitions' && read && preferPublished){
+    // The shared reader already bounds a cold refresh (4.1 s). A shorter
+    // deadline here made the first answer use a different import from
+    // subsequent filter edits while the very same refresh was in flight.
+    const page=await assistantDeadline(fromCatalog,signal);
+    signal.throwIfAborted();
+    const date=page?.sources[0]?.statistics?.dataDate;
+    if(page && date && Date.parse(date)>=Date.now()-48*3600_000)return page;
   }
   const measure={
     competitions:{column:'c.id',zh:'WCA 比赛场数',en:'WCA competitions',unit:'场'},

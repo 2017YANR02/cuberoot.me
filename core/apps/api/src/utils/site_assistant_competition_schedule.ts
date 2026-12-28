@@ -1,3 +1,4 @@
+import {displayCalendar,competitionLabel} from './site_assistant_calendar.js';
 import { scopeWords } from './site_assistant_event_scope.js';
 import { isScheduleGroupCode, parseActivityCode, trimWcif, type RawWcif, type ScheduleData } from '@cuberoot/shared/comp-schedule';
 import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH, WCA_EVENT_ORDER, toWcaEventId } from '@cuberoot/shared/wca-events';
@@ -333,7 +334,9 @@ export async function readCompetitionSchedule(call: ScheduleCall, lang: 'zh' | '
   let scheduleState: string | undefined, registrationState: string | undefined;
   let waitlistState: string | undefined;
   let rows: string[][] = [];
-  const title = typeof registration?.name === 'string' && registration.name.trim() ? registration.name.trim().slice(0, 160) : typeof catalog?.name==='string' ? catalog.name : compId;
+  const calendar=await displayCalendar();
+  const display=calendar?competitionLabel(calendar,compId,label('zh','en')==='zh'):undefined;
+  const title = display ?? (typeof registration?.name === 'string' && registration.name.trim() ? registration.name.trim().slice(0, 160) : typeof catalog?.name==='string' ? catalog.name : compId);
   const cancelled = !!registration?.cancelled_at || /^cancel(?:l)?ed$/.test(organizer?.competition?.status ?? '');
   if (call.schedule) {
     const hasGroups = wantsGroups && [organizer?.schedule, cached].some(data => {
@@ -370,8 +373,8 @@ export async function readCompetitionSchedule(call: ScheduleCall, lang: 'zh' | '
     }[scheduleState];
     const scheduleSource = source ?? candidates[0];
     const scheduleVerified = !cancelled && (published || cached === null);
-    out.sources.push({ id: scheduleId, title: groupResult ? label(`${compId} 公开分组赛程`, `${compId} published group schedule`)
-      : label(`${compId} 赛程`, `${compId} schedule`), href: (groupResult ? scheduleSource?.groupsHref : scheduleSource?.href) ?? scheduleHref, read: scheduleVerified,
+    out.sources.push({ id: scheduleId, title: groupResult ? label(`${title} 公开分组赛程`, `${title} published group schedule`)
+      : label(`${title} 赛程`, `${title} schedule`), href: (groupResult ? scheduleSource?.groupsHref : scheduleSource?.href) ?? scheduleHref, read: scheduleVerified,
       ...(scheduleVerified && rows.length && slots ? {statistics:{basis:label(
         `${title}的公开${groupResult ? '分组' : '轮次'}赛程，按场馆当地时间，列出 ${slots.total} 个匹配时段中的 ${rows.length} 个。`,
         `Published ${groupResult ? 'group' : 'round'} schedule for ${title}, in venue local time. Showing ${rows.length} of ${slots.total} matching slots.`)}} : {}) });
@@ -388,7 +391,7 @@ export async function readCompetitionSchedule(call: ScheduleCall, lang: 'zh' | '
     }
     if (!call.registration && registration && (!rows.length || cancelled)) {
       const metadataId = `competition:${compId}`;
-      out.sources.push({ id: metadataId, title: label(`${compId} WCA 赛事资料`, `${compId} WCA competition`), href: officialHref, read: true });
+      out.sources.push({ id: metadataId, title: label(`${title} WCA 赛事资料`, `${title} WCA competition`), href: officialHref, read: true });
       const start = z.iso.date().safeParse(registration.start_date), end = z.iso.date().safeParse(registration.end_date);
       const dates = start.success ? (end.success && end.data > start.data ? `${start.data} – ${end.data}` : start.data) : undefined;
       lines.push((dates && !cancelled ? label(`WCA 公示的比赛日期为 ${dates}。`, `WCA lists the competition date as ${dates}.`)
@@ -430,8 +433,8 @@ export async function readCompetitionSchedule(call: ScheduleCall, lang: 'zh' | '
     const organizerId = `organizer-registration:${compId}`;
     const organizerStatus = organizer ? organizerRegistrationStatus(organizer, now, label) : undefined;
     registrationState = organizerStatus?.state ?? status.state;
-    out.sources.push({ id: registrationId, title: label(`${compId} 官方报名`, `${compId} WCA registration`), href: registrationHref, read: !!registration });
-    if (organizer) out.sources.push({ id: organizerId, title: label(`${compId} 主办方报名`, `${compId} organizer registration`),
+    out.sources.push({ id: registrationId, title: label(`${title} 官方报名`, `${title} WCA registration`), href: registrationHref, read: !!registration });
+    if (organizer) out.sources.push({ id: organizerId, title: label(`${title} 主办方报名`, `${title} organizer registration`),
       href: organizer.registrationHref, read: !!organizer.competition });
     lines.push(organizerStatus
       ? label('WCA 指向主办方报名页。', 'WCA points to the organizer’s registration page.') + ` [[${registrationId}]] `

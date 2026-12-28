@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import PersonLink from '@/components/PersonLink';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { Flag } from '@/components/Flag';
+import { miscSections } from '@cuberoot/shared/site-assistant';
 import { fetchWcaPersonMisc } from '@/lib/wca-person-api';
 import type { WcaPersonMisc, WcaPersonProfile, WcaCompetition } from '@/lib/wca-person-api';
 import { buildRegionStats } from '../logic/person-misc-region';
@@ -44,7 +45,7 @@ export default function MiscTab({ profile, comps, isZh }: Props) {
     <div className="wp-misc">
       {/* 最亲密魔友 */}
       <section className="wp-misc-col">
-        <h3 className="wp-misc-title">{t('最亲密魔友', 'Closest cubers')}</h3>
+        <h3 className="wp-misc-title">{tr(miscSections.closest)}</h3>
         {err ? <div className="wp-empty">{t('加载失败', 'Failed to load')}</div>
           : !misc ? loading
           : misc.closest.length === 0 ? <div className="wp-empty">{t('暂无数据', 'No data')}</div>
@@ -72,7 +73,7 @@ export default function MiscTab({ profile, comps, isZh }: Props) {
 
       {/* 连续在每场比赛刷新或追平至少一项 PB；同场多个项目只计一次。 */}
       <section className="wp-misc-col">
-        <h3 className="wp-misc-title">{tr({ zh: '连续个人纪录', en: 'Personal record streak' })}</h3>
+        <h3 className="wp-misc-title">{tr(miscSections.streak)}</h3>
         {err ? <div className="wp-empty">{tr({ zh: '加载失败', en: 'Failed to load' })}</div>
           : !misc ? loading
           : (
@@ -108,7 +109,7 @@ export default function MiscTab({ profile, comps, isZh }: Props) {
 
       {/* 见过的魔友 */}
       <section className="wp-misc-col">
-        <h3 className="wp-misc-title">{t('见过的魔友', 'Cubers met')}</h3>
+        <h3 className="wp-misc-title">{tr(miscSections.met)}</h3>
         {err ? <div className="wp-empty">{t('加载失败', 'Failed to load')}</div>
           : !misc ? loading
           : misc.distribution.length === 0 ? <div className="wp-empty">{t('暂无数据', 'No data')}</div>
@@ -138,7 +139,7 @@ export default function MiscTab({ profile, comps, isZh }: Props) {
 
       {/* 去过的省份 / 国家 */}
       <section className="wp-misc-col">
-        <h3 className="wp-misc-title">{t('去过的省份', 'Regions visited')}</h3>
+        <h3 className="wp-misc-title">{tr(miscSections.regions)}</h3>
         {!regions ? loading
           : regions.length === 0 ? <div className="wp-empty">{t('暂无数据', 'No data')}</div>
           : (

@@ -1,4 +1,7 @@
-import type {AssistantMessage} from '@cuberoot/shared/site-assistant';
+import {ASSISTANT_ERROR_TEXT, type AssistantMessage} from '@cuberoot/shared/site-assistant';
+
+const serviceErrors=new Set(Object.values(ASSISTANT_ERROR_TEXT).flatMap(({zh,en})=>[zh,en]));
+export function isServiceError(content:string){return serviceErrors.has(content.trim())}
 
 // Only uninterrupted, completed pairs can bind an elliptical follow-up.
 // Assistant text is checked for completion, never used as a factual premise.
@@ -7,7 +10,7 @@ export const restarts=/^(?:请|现在|我们)?(?:新话题|新问题|改问(?:�
 // service failures or an empty refusal sever the user-side event stream.
 export function unavailableReply(content:string){
   const text=content.trim();
-  return !text || /^(?:本轮|本次)?(?:请求失败|查询失败|查询未成功|查询资料时发生错误|问答服务暂时不可用|现有证据未能|暂时无法核实以下请求)/.test(text) ||
+  return !text || serviceErrors.has(text) || /^(?:本轮|本次)?(?:请求失败|查询失败|查询未成功|查询资料时发生错误|问答服务暂时不可用|现有证据未能|暂时无法核实以下请求)/.test(text) ||
     /^(?:抱歉[，, ]*)?(?:目前|暂时|现在)?(?:无法确认|无法回答|没有找到)(?:相关(?:资料|信息|内容|结果))?[。！!，, ]*(?:请稍后(?:再试|重试)[。！!]?)?$/.test(text);
 }
 export function committedHistory(history:readonly AssistantMessage[],question:string,limit=24,allowCitations=false){
@@ -97,7 +100,9 @@ export function incompleteProjection(q:string,value:string){
      !/只给|仅给|只要|只报|不要|不带|省略|写成|转为|改为/.test(q) &&
      /^\s*\d+(?:\.\d+)?[。.]?\s*$/.test(value))return true;
   // A count can be the supplied operand, never the duration requested.
-  if(/多长时间|要多久|用多久|几(?:分(?:钟)?|小时|天|秒)|多少(?:分钟|秒钟?|小时|天)/.test(q) &&
+  // A relative window such as 这几天 is not a request for a duration.
+  const dimensions=q.replace(/(?:这|那|前|过去|最近)几天(?=的?(?:平均|日均|合计|总共|一共|算下来))/g,'');
+  if(/多长时间|要多久|用多久|几(?:分(?:钟)?|小时|天|秒)|多少(?:分钟|秒钟?|小时|天)/.test(dimensions) &&
      !/每|以内|之内|最多|最少|能否|是否|多长时间内|几(?:分钟|小时|天|秒)内/.test(q) &&
      /^\s*\d+(?:\.\d+)?\s*(?:页|个|件|本|人|公里|米|千米|张|箱|台|份|支|辆|圈|次)[。.]?$/.test(value))return true;
   const scalar=/^\s*[+-]?\d+(?:\.\d+)?\s*(?:秒|元|分|分钟|毫秒|人|%|个百分点)?[。.]?$/;
@@ -253,7 +258,7 @@ const bounds=[
   {applies:/实验|测量|测得|对照|控制变量|归因/,rule:'比较实验时控制起始状态、操作、环境、时间和读数方式。区分要改变的因素和它造成的结果，不要求后者预先相同。不能用不同地点替代一个变量。在可比环境中仅操纵目标变量，指明用什么可测结果做对照。'},
   {applies:/干预|随机|对照|分组|基线|混杂|归因|因果/,rule:'随机分配减少系统性差异，单次分组仍可能不平衡。控制某因素或校正基线不能排除其余混杂。未测的因素只说可能不同或需要控制，不能假定自然相同。设计干预时保持其他变量可比，检查干预自身的副作用，使用多份独立样本重复比较同一指标。'},
   {applies:/证明|条件|比较|公平|效果/,rule:'区分观察到的结果与可能的解释。不推断未给出的差异，不能用终点倒推出唯一过程。'},
-  {cubeOnly:true,applies:/预先|动作|拧|预判|执行|规划/,rule:'观察时先规划动作序列，先局部再逐渐增加目标块。记录预案和实际动作，逐步核对首次偏离，另验结果。偏离只能定位步骤，不能据此诊断原因。'},
+  {cubeOnly:true,applies:/预先|动作|拧|预判|执行|规划/,rule:'观察时先规划动作序列，先局部再逐渐增加目标块。记录预案和实际动作，逐步核对首次偏离，另验结果。验收须给出通过判据，包括动作顺序和方向逐步一致且终态正确。偏离只能定位步骤，不能据此诊断原因。'},
   {cubeOnly:true,applies:/识别|辨认|认图|预判/,rule:'分测时遮住提示、独立识别后再核对。PLL 看顶层侧贴的相对排列，不凭顶面判断。从首次看到完整案例到确定解法算识别，给定已知案例从开始动作到完成阶段算执行。名称、编号、解法等可泄露答案。提前看到答案无法测独立识别，不能凭此预言失误率。'},
   {cubeOnly:true,applies:/F2L|配对|入槽/i,rule:'F2L分开测找配对、配对操作和入槽。找对只从看到局面计到指出匹配角棱，计时后复核，不包括转动。给定配对只测操作。位置固定会提供位置线索；顺序固定才提供顺序线索，不能断言时间一定变化。没有唯一的入槽前位置。'},
   {cubeOnly:true,applies:/十字/,rule:'十字棱只有两张贴纸。核对底色朝下和侧色对中心；底色朝下已确定朝向正确，若侧色错就是位置错。不据此推断其他块能否归位。分别指出本轮的已满足项和未满足项。'},

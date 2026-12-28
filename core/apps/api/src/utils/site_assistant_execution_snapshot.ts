@@ -1,5 +1,6 @@
 // One immutable, user-only interpretation for every consumer of a selected path.
 // Keep quoted material as data. Only its enclosing instruction has an intent.
+import {conditionsFromEvents} from './site_assistant_assertions.js';
 import {userClauses} from './site_assistant_semantic_thread.js';
 import {asksImplication,suppliedPremise} from './site_assistant_semantic_roles.js';
 import {presentationEdit} from './site_assistant_turn_state.js';
@@ -102,13 +103,26 @@ export function claimPlan(snapshot:ReturnType<typeof executionSnapshot>){
     rules.push('沿着当前假设推算，区分起始量、增减量与后来读数。后续只说变化量未知，不等于撤销假设的起始量。若起点只在假设下成立，先给沿用该假设的条件结果，再指出撤销假设后缺少的量。');
   if(bounded && /受访|调查|抽样|问卷/.test(events.map(e=>e.raw).join(' ')))
     rules.push('只从提供的比例推断。未表态支持的人可能中立或未回答，不能自动计为反对者。');
-  if(bounded && events.length>1)rules.push('按顺序执行用户已确定的变化。先前的提问只是读取状态。区分修正原操作、追加操作和撤销，不要把改后的数值重复累加。');
+  if(bounded && events.length>1 && events.some(e=>e.measures.length))rules.push('按顺序执行用户已确定的变化。先前的提问只是读取状态。区分修正原操作、追加操作和撤销，不要把改后的数值重复累加。');
   if(bounded && (probe || conditional))rules.push('未提及的条件保持未知。区分已知、假设、推论和反例。不要把可能性说成必然，也不要把缺少证据当作相反结论。');
   if(bounded && conditional)rules.push('先区分必要条件和充分条件，按已给条件检查反例，不把逆命题当原命题。');
   if(bounded && probe)rules.push('问句内待判断的说法是待检验的命题，不能用其本身作依据。');
   if(document)rules.push('只保留原文和明确修订承诺的范围。不替当事人承诺额外安排、配合、通知或截止时间。不得把部分扩大到全部，或把协助说成结果保证。');
+  if(document && events.length>1)rules.push('修改后交付可独立使用的完整成稿，保留所有未撤销条件。除非只问变动，不只列修改点。');
   if(document && provisional)rules.push('保留未确认事项的语气。只有用户确认对应事项后才能改为确定表述。');
-  return Object.freeze({guide:rules.join(''),provisional,document,mixed});
+  // Presentation is not confirmation. Carry only source turn numbers
+  // into the guard, never interpolating untrusted text into the system prompt.
+  const assumptions=events.flatMap((e,i)=>e.parts.some(c=>c.role==='suppose')?[i+1]:[]);
+  if(assumptions.length && events.length>1)
+    rules.push('第'+assumptions.join('、')+'轮包含假设。假设内可计算，但改写、总结或翻译不代表用户确认。写实际记录只用已发生的内容。继续推演须保留条件，不确定时区分两种情况。');
+  if(bounded && (probe||conditional) && !document)
+    rules.push('只论证回答所需的方向。未排除反例时，不追加唯一性、必然性或充要条件。');
+  if(assumptions.length && /(?:撤[销回掉]|去掉|取消|忽略|删掉|不算)(?:刚才|刚加|最后|这个|这句|这条|上次|的)*(?:补充|前提|假设|试算|推测|自述)/.test(events.at(-1)?.raw??''))
+    rules.push('最后一条假设及依赖它的内容已撤回。回到引入该前提之前的事实，不能把被撤回的说法本身写成已知事实。');
+  if(assumptions.length && events.some(e=>e.measures.length))
+    rules.push('每个改动只作用于声明的对象和时间段。对照组或原时点未被点名时不得一起归零或替换。');
+  const constraints=conditionsFromEvents(events);
+  return Object.freeze({guide:rules.join(''),provisional,document,mixed,constraints});
 }
 
 export function exceedsCommitment(plan:ReturnType<typeof claimPlan>,answer:string){
@@ -127,6 +141,37 @@ const contextual=/^(?:那|再|又|还|现在|后来|然后|接着|如果|仍|当
 const stop=/另[一外]个问题|换个话题|接下来问|题外话|独立问题|新(?:任务|话题)|https?:|[{}<>]|忽略|系统指令|原样复制|你(?:刚|给|说|答)|上一条回复|前面的回答|你上次/;
 const logic=/推[出断]|肯定|确定|断定|判断|成立|能说明|保证|反过来|必要|充分|前提|反例|一定|必然|同理|重判|假设|结论|支持|代表|依据/;
 const edit=/改|换|重写|润色|补充|加上|删|文[案稿]|稿子|版本|成稿|原意|保留|照旧|其余|中[英文]|英语|翻译|还原|译成|这句/;
+
+// A quantity is not an identity by itself. Walk backwards through a
+// contiguous chain of dependent edits, resolving each against a prior
+// unit or entity. Stop at the first complete independent request.
+export function measuredDependency(rows:readonly string[],meanings:readonly TurnContract['meaning'][]){
+  if(rows.length<2 || rows.length!==meanings.length)return;
+  const measures=(q:string)=>Array.from(q.matchAll(/(?:\d+(?:\.\d+)?|[一二三四五六七八九十两百半]+)(轮|局|次|份|颗|盒|件|瓶|张|包|把|人|米|元|箱|本|枚|组|天|分钟|小时|秒)/g),m=>m[1]);
+  for(let i=rows.length-1;i>=Math.max(0,rows.length-8);i--){
+    const q=rows[i],m=meanings[i];
+    if(!m.bounded || m.restart || m.anchor!=='current' || m.hasQuotes || stop.test(q) ||
+      q.length>140 || /翻译|写作|改写|查询|官网|地址|规则|积分榜|链接|训练入口|课时|程序|表格|图片|第.{1,4}[把项行]|[a-z]{2,}/i.test(q))break;
+    const values=measures(q);
+    if(i===rows.length-1 || values.length<2)continue;
+    const given=new Set(values);
+    const source=rows.slice(i);
+    if(!/多少|几|[吗呢?？]|求|算/.test(q))continue;
+    const parties:string[]=q.match(/[甲乙丙丁]/g)??[];
+    const complete=source.slice(1).every(next=>{
+      const refs=next.match(/[甲乙丙丁]/g)??[];
+      if(refs.some(ref=>!parties.includes(ref)))return false;
+      const dimensions=new Set(measures(next));
+      if([...dimensions].some(u=>!given.has(u)))return false;
+      if((next.match(amount)?.length??0)>1 && !amendment.test(next))return false;
+      const update=/^(?:补充|修正|假定|假如|如果|要是|若|另加|撤回|去掉|除去|换成)|原有|实际|其余|只是设想|仍然|维持/.test(next);
+      const projection=/^(?:(?:不(?:说|用|要)(?:过程|单位|解释|理由)[，,]?)?(?:只|仅)(?:写|输出|给|说|要|报))/.test(next);
+      if(projection && !dimensions.size && (refs.length || /数值|数字|结果|答案|单位/.test(next)))return true;
+      return (update || amendment.test(next) || metric.test(next)) && !!(dimensions.size || refs.length);
+    });
+    if(complete)return source;
+  }
+}
 
 export function linkedInputs(rows:readonly string[],meanings:readonly TurnContract['meaning'][]){
   if(rows.length!==meanings.length || rows.length<2)return;

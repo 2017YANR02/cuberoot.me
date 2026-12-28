@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Solve } from '@cuberoot/shared/timer/types';
 import CfopPersonalBaseline, { trainingPriorityName } from './CfopPersonalBaseline';
-import type { CfopHistoryAnalysis } from './cfop-personal-baseline';
+import { stageComparisons, type CfopHistoryAnalysis } from './cfop-personal-baseline';
 import { Clock3, GitCompareArrows, Play } from 'lucide-react';
 import { CompactSelect } from '../CompactSelect';
 import { cfopPracticeSolveId, cfopTrainingHref, selectCfopReplayStage, type CfopDiagnosis, type CfopReplayGoal, type CfopReplayRange } from './cfop-diagnosis';
@@ -17,8 +17,60 @@ const goals = {
   turns: { zh: '转动步数（HTM）', en: 'HTM turn count' },
 };
 
-export default function CfopReplayDiagnosis({ diagnosis, tr, onReplay, onCompare, renderTrainingLink, prepareFormula, renderFormula, renderPairTraining, followUp, history, current, renderRetest }: {
+export function cfopReportHistory(baseline:CfopHistoryAnalysis|null, tr:ReconstructLocalize): {
+  baseline:CfopHistoryAnalysis|null; historyNotes:string[]; historyEvidence:ReplayReportEvidence;
+} {
+  const seconds = (ms: number) => tr({ zh: `${cfopSeconds(ms)} 秒`, en: `${cfopSeconds(ms)} s` });
+  const metricName = (value: string) => tr(value === 'recognitionMs'
+    ? {zh:'起手前用时',en:'time before execution'} : {zh:'执行用时',en:'execution time'});
+  const historyNotes = baseline ? [tr({
+    zh: `个人基线取自所选 ${baseline.selected} 局，${baseline.usable} 局有可用阶段，其中 ${baseline.partial} 局部分可用。`,
+    en: `Personal baseline: ${baseline.usable} of ${baseline.selected} selected solves usable, including ${baseline.partial} partial solves.`,
+  }), ...baseline.priorities.slice(0, 3).map(row => {
+    const name = trainingPriorityName(row, tr, false);
+    return tr({zh:`值得长期练：${name}的${metricName(row.signal)}。以往 ${row.baselineCount} 局中位数 ${seconds(row.baselineMs)}，近期 ${row.recentCount} 局中位数 ${seconds(row.recentMs)}，其中 ${row.slowerCount} 局超出基线至少 ${seconds(row.thresholdMs)}。`,
+      en:`Recurring practice target: ${name}, ${metricName(row.signal)}. Earlier median ${seconds(row.baselineMs)} (${row.baselineCount} solves), recent median ${seconds(row.recentMs)} (${row.recentCount} solves); ${row.slowerCount} exceeded baseline by at least ${seconds(row.thresholdMs)}.`});
+  })] : [];
+  if (baseline && !baseline.priorities.length) historyNotes.push(tr(baseline.comparableGroups
+    ? {zh:'样本结论：同类情况尚未出现达到长期训练门槛的重复信号。',en:'History finding: no matching situation reached the recurrence threshold.'}
+    : {zh:'样本结论：同类情况的基线或近期记录不足。',en:'History finding: there are too few comparable earlier or recent solves.'}));
+  const primary = baseline?.priorities[0];
+  const stageFindings: Record<string, string> = {};
+  for (const observation of baseline?.observations ?? []) {
+    const signals = baseline?.comparisons.filter(row =>
+      JSON.stringify(row.situation) === JSON.stringify(observation.situation) && observation[row.signal] != null &&
+      observation[row.signal]! - row.baselineMs >= row.thresholdMs) ?? [];
+    const finding = signals.find(row => row.repeated) ?? signals[0];
+    if (!finding) continue;
+    const metric = metricName(finding.signal);
+    const baselineTime = seconds(finding.baselineMs);
+    const findingText = finding.repeated ? tr({
+      zh:`近期 ${finding.slowerCount}/${finding.recentCount} 局反复偏慢。`,
+      en:`Recurring slowdown in ${finding.slowerCount}/${finding.recentCount} recent solves.`,
+    }) : finding.otherRecentCount && !finding.otherSlowerCount ? tr({
+      zh:`其余 ${finding.otherRecentCount} 局同类片段均在门槛以内，先回看本局。`,
+      en:`Comparable segments in the other ${finding.otherRecentCount} solves stayed within threshold. Review this attempt first.`,
+    }) : tr({zh:'近期重复次数尚未达到长期训练门槛。',en:'Recent repeats are below the recurring-practice threshold.'});
+    stageFindings[observation.label] = tr({zh:`同类情况的${metric}中位数为 ${baselineTime}。${findingText}`,
+      en:`Baseline median for ${metric}: ${baselineTime}. ${findingText}`});
+  }
+  const evidence: ReplayReportEvidence = {
+    stageFindings,
+    comparisons: baseline ? stageComparisons(baseline) : undefined,
+    selected: baseline?.selected,
+    priority: primary && { name: primary.situation.stage === 'cross' ? tr({zh:'十字', en:'Cross'}) : trainingPriorityName(primary, tr, false),
+      metric: metricName(primary.signal), earlier: primary.baselineMs, recent: primary.recentMs,
+      earlierCount: primary.baselineCount, recentCount: primary.recentCount, slowerCount: primary.slowerCount,
+      instruction: tr(cfopPracticeInstruction(primary.situation.stage, primary.signal === 'recognitionMs' ? 'recognition' : 'execution')) },
+    historyFinding: !primary && baseline ? historyNotes.at(-1) : undefined,
+  };
+  return {baseline,historyNotes,historyEvidence:evidence};
+}
+
+export default function CfopReplayDiagnosis({ diagnosis, reportHistory, onAnalysis, tr, onReplay, onCompare, renderTrainingLink, prepareFormula, renderFormula, renderPairTraining, followUp, history, current, renderRetest }: {
   diagnosis: CfopDiagnosis;
+  reportHistory:ReturnType<typeof cfopReportHistory>;
+  onAnalysis:(result:CfopHistoryAnalysis|null)=>void;
   tr: ReconstructLocalize;
   onReplay: (range: CfopReplayRange) => void;
   onCompare?: (slot: string) => void;
@@ -33,7 +85,7 @@ export default function CfopReplayDiagnosis({ diagnosis, tr, onReplay, onCompare
 }) {
   const [goal, setGoal] = useState<CfopReplayGoal>(() => selectCfopReplayStage(diagnosis.stages, 'recognitionMs') ? 'recognitionMs' : 'stepMs');
   const [phase, setPhase] = useState('whole');
-  const [baseline, setBaseline] = useState<CfopHistoryAnalysis | null>(null);
+  const {baseline}=reportHistory;
   const lastLayer = diagnosis.stages.filter(stage => stage.training === 'oll' || stage.training === 'pll');
   const canShowOll = !diagnosis.issue && lastLayer.some(stage => stage.formula?.set === 'oll');
   const canShowPll = !diagnosis.issue && lastLayer.some(stage => stage.formula?.set === 'pll');
@@ -63,17 +115,7 @@ export default function CfopReplayDiagnosis({ diagnosis, tr, onReplay, onCompare
     JSON.stringify(row.situation) === JSON.stringify(observation.situation));
   const metricName = (value: string) => tr(value === 'recognitionMs'
     ? {zh:'起手前用时',en:'time before execution'} : {zh:'执行用时',en:'execution time'});
-  const historyNotes = baseline ? [tr({
-    zh: `个人基线取自所选 ${baseline.selected} 局，${baseline.usable} 局有可用阶段，其中 ${baseline.partial} 局部分可用。`,
-    en: `Personal baseline: ${baseline.usable} of ${baseline.selected} selected solves usable, including ${baseline.partial} partial solves.`,
-  }), ...baseline.priorities.slice(0, 3).map(row => {
-    const name = trainingPriorityName(row, tr, false);
-    return tr({zh:`值得长期练：${name}的${metricName(row.signal)}。以往 ${row.baselineCount} 局中位数 ${seconds(row.baselineMs)}，近期 ${row.recentCount} 局中位数 ${seconds(row.recentMs)}，其中 ${row.slowerCount} 局超出基线至少 ${seconds(row.thresholdMs)}。`,
-      en:`Recurring practice target: ${name}, ${metricName(row.signal)}. Earlier median ${seconds(row.baselineMs)} (${row.baselineCount} solves), recent median ${seconds(row.recentMs)} (${row.recentCount} solves); ${row.slowerCount} exceeded baseline by at least ${seconds(row.thresholdMs)}.`});
-  })] : [];
-  if (baseline && !baseline.priorities.length) historyNotes.push(tr(baseline.comparableGroups
-    ? {zh:'样本结论：同类情况尚未出现达到长期训练门槛的重复信号。',en:'History finding: no matching situation reached the recurrence threshold.'}
-    : {zh:'样本结论：同类情况的基线或近期记录不足。',en:'History finding: there are too few comparable earlier or recent solves.'}));
+  const {historyNotes,historyEvidence}=reportHistory;
   const value = observation?.[signal];
   const above = match && value != null && value - match.baselineMs >= match.thresholdMs;
   const frequency = match && tr(match.repeated
@@ -92,39 +134,13 @@ export default function CfopReplayDiagnosis({ diagnosis, tr, onReplay, onCompare
     en: `The longest gap between recorded moves within ${currentStage.column.label} was ${seconds(gap.endMs - gap.startMs)}, between moves ${gap.firstMoveIndex + 1} and ${gap.endMoveIndex + 1} (${rangeText(gap.startMs, gap.endMs)}).`,
   });
   const practiceScope = (currentStage?.column.key.startsWith('slot-') || currentStage?.column.key === 'zbll') ? JSON.stringify([planSolve, currentStage.column.key]) : undefined;
-  const primary = baseline?.priorities[0];
-  const stageFindings: Record<string, string> = {};
-  for (const observation of baseline?.observations ?? []) {
-    const signals = baseline?.comparisons.filter(row =>
-      JSON.stringify(row.situation) === JSON.stringify(observation.situation) && observation[row.signal] != null &&
-      observation[row.signal]! - row.baselineMs >= row.thresholdMs) ?? [];
-    const finding = signals.find(row => row.repeated) ?? signals[0];
-    if (!finding) continue;
-    const metric = metricName(finding.signal);
-    const baselineTime = seconds(finding.baselineMs);
-    const findingText = finding.repeated ? tr({
-      zh:`近期 ${finding.slowerCount}/${finding.recentCount} 局反复偏慢。`,
-      en:`Recurring slowdown in ${finding.slowerCount}/${finding.recentCount} recent solves.`,
-    }) : finding.otherRecentCount && !finding.otherSlowerCount ? tr({
-      zh:`其余 ${finding.otherRecentCount} 局同类片段均在门槛以内，先回看本局。`,
-      en:`Comparable segments in the other ${finding.otherRecentCount} solves stayed within threshold. Review this attempt first.`,
-    }) : tr({zh:'近期重复次数尚未达到长期训练门槛。',en:'Recent repeats are below the recurring-practice threshold.'});
-    stageFindings[observation.label] = tr({zh:`同类情况的${metric}中位数为 ${baselineTime}。${findingText}`,
-      en:`Baseline median for ${metric}: ${baselineTime}. ${findingText}`});
-  }
-  const evidence: ReplayReportEvidence = {
-    stageFindings,
-    wholeSolve: phase === 'whole', freePairs: diagnosis.freePairs, skipped: diagnosis.skipped,
-    selected: baseline?.selected,
+  const evidence:ReplayReportEvidence = {
+    ...historyEvidence,
+    wholeSolve:phase==='whole',freePairs:diagnosis.freePairs,skipped:diagnosis.skipped,
+    excluded:diagnosis.limited.map(stage=>stage.label),
     observationNote: !match ? scope : undefined,
-    excluded: diagnosis.limited.map(stage => stage.label),
     observation: match && value != null ? { metric: metricName(signal), current: value, baseline: match.baselineMs,
       slower: !!above, note: frequency || '' } : undefined,
-    priority: primary && { name: primary.situation.stage === 'cross' ? tr({zh:'十字', en:'Cross'}) : trainingPriorityName(primary, tr, false),
-      metric: metricName(primary.signal), earlier: primary.baselineMs, recent: primary.recentMs,
-      earlierCount: primary.baselineCount, recentCount: primary.recentCount, slowerCount: primary.slowerCount,
-      instruction: tr(cfopPracticeInstruction(primary.situation.stage, primary.signal === 'recognitionMs' ? 'recognition' : 'execution')) },
-    historyFinding: !primary && baseline ? historyNotes.at(-1) : undefined,
   };
   const ask = (retest?: string, retestCaseKey?: string, training?: ReplayTrainingEvidence) => followUp(focus, [...historyNotes, ...(currentStage ? [scope] : []), ...(rhythm ? [rhythm] : []), ...(retest ? [retest] : [])], retestCaseKey, practiceScope, {...evidence, training});
 
@@ -273,7 +289,7 @@ export default function CfopReplayDiagnosis({ diagnosis, tr, onReplay, onCompare
       </>}
       {currentStage && <p className="cfop-note">{scope}</p>}
       {history && <CfopPersonalBaseline history={history} current={current} tr={tr} renderTrainingLink={renderTrainingLink}
-        prepareFormula={prepareFormula} renderFormula={renderFormula} renderPairTraining={renderPairTraining} onAnalysis={setBaseline}
+        prepareFormula={prepareFormula} renderFormula={renderFormula} renderPairTraining={renderPairTraining} onAnalysis={onAnalysis}
         renderRetest={renderRetest && ((priority, label) => renderRetest({key: JSON.stringify([priority.situation, priority.signal]),
           legacyKey: JSON.stringify([current.device?.model, current.device?.name, priority.situation, priority.signal]),
           set: priority.situation.stage, label, metric: priority.signal === 'recognitionMs' ? 'recognition' : 'execution', formula: priority.replay?.target}, (result, _, training) => result ? followUp(undefined, [...historyNotes, result], undefined, undefined, {...evidence, wholeSolve: false, observation: undefined, training}) : null))}/>}

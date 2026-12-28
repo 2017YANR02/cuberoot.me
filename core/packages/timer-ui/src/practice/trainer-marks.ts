@@ -440,7 +440,7 @@ export function scanLocalOverview(): MarkOverview {
 }
 
 /** 拉云端跨 set 聚合(需登录)。 */
-async function fetchCloudOverview(): Promise<MarkOverview> {
+export async function fetchCloudOverview(): Promise<MarkOverview> {
   const data = await handleApi<{ sets: Array<{ puzzle: string; set: string } & SetMarkSummary> }>(
     await sessionFetch(apiUrl('/v1/alg/marks?v=3'), { headers: authHeaders(false) }),
   );

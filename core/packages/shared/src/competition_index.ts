@@ -81,3 +81,20 @@ export function mergeCompetitionIndexes<T extends CompetitionIndexRow>(
   }
   return [...merged.values()];
 }
+
+export const CANCELLED_BUFFER_DAYS = 60;
+
+export function defaultCancelledCutoffIso(now = Date.now()): string {
+  const d = new Date(now);
+  d.setUTCDate(d.getUTCDate() - CANCELLED_BUFFER_DAYS);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Historical heuristic only. A missing event list is unknown, not evidence of cancellation. */
+export function isCancelledComp(
+  c: { end_date?: string; start_date: string; events?: string[] },
+  cutoffIso: string = defaultCancelledCutoffIso(),
+): boolean {
+  const endIso = c.end_date || c.start_date;
+  return !!endIso && endIso < cutoffIso && c.events?.length === 0;
+}

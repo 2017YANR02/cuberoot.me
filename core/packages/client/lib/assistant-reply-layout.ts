@@ -62,6 +62,13 @@ export function groupAssistantResults(artifacts: AssistantArtifact[] = []) {
   return groups;
 }
 
+export function isNumericColumn(table: AssistantTable, column: number) {
+  const kind = table.columnKinds?.[column];
+  return kind !== 'date' && kind !== 'country' &&
+    table.rows.every(row => /^(?:[+-]?[0-9][0-9,.:]*%?|DNF|DNS|—|-|)$/.test(row[column] ?? '')) &&
+    table.rows.some(row => /[0-9]/.test(row[column] ?? ''));
+}
+
 export function profileMetrics(table: AssistantTable) {
   if (!/^\/wca\/persons\/\d{4}[A-Z]{4}\d{2}$/.test(table.titleHref ?? '') ||
     !/^(项目|Event)$/i.test(table.columns[0]) || !table.rows.length || table.rows.some(row => row.length !== table.columns.length)

@@ -106,7 +106,25 @@ export function proceduralIssue(question:string,answer:string){
   }
 }
 
+// Only validate assertions about the total sample. The retained or valid
+// subset of a trimmed average can be smaller, as can a remaining quota.
+function incompleteAverageSample(answer:string){
+  const text=answer.normalize('NFKC').replace(/\*\*|[ \t]/g,'');
+  if(!/ao\d/i.test(text))return false;
+  for(const sentence of text.split(/[。！？；\n]/)){
+    if(/(?:还差|再做|剩下|去掉|剔除|有效.{0,5}以外|DNF|无法|不够|不能|不足|错误|不成立|假设|如果只)/i.test(sentence))continue;
+    const size=sentence.match(/ao([1-9]\d{0,4})/gi);
+    if(size?.length!==1)continue;
+    const sample=/(?:^|[，：])(?:只用|只需|总共|共|仅需|用|取|收集|记录|每)?(\d{1,5}|[一二两三四五六七八九十])(?:把|次|个)(?:练习|尝试|用时|成绩|数据|结果)?(?:里|中|就|即可|便|可以|能|足以|来|计算|算|取|求|组成|构成|为|得到|形成|一组|一个|[，：])+ao\d/i.exec(sentence);
+    if(!sample)continue;
+    const n=Number(sample[1])||'零一二三四五六七八九十'.indexOf(sample[1].replace('两','二'));
+    if(n>0 && n<Number(size[0].slice(2)))return true;
+  }
+  return false;
+}
+
 export function countInvariant(rows:readonly string[],answer:string){
+  if(incompleteAverageSample(answer))return '核对平均样本总数。AoN 需要完整的 N 次尝试，去尾后参与平均的次数另计。';
   const source=rows.join('');
   if(!/单循环/.test(source) || /轮空|弃权|加赛|复赛|双循环|季后赛|对比|举例|另外|假设改为|淘汰/.test(source))return;
   const participants=/(?<![零一二两三四五六七八九十百千万\d])([一二两三四五六七八九十]|\d{1,4})(?:个)?(?:人|队|名选手|支队伍)(?:进行|打|参加|的)?单循环/.exec(source);
@@ -128,6 +146,13 @@ export function dependsOnInput(child:string,source:string){
   if(premiseUpdate(child))return true;
   const quantities=(s:string):string[]=>s.match(/\d+(?:\.\d+)?/g)??[];
   const from=quantities(source),to=quantities(child);
+  // An explicit plural reference is a dependency when its cardinality
+  // matches the preceding measurements. Never import arbitrary earlier
+  // operands or reinterpret a new measured subject as a positional edit.
+  const ref=/(?:这|那|上述|前面)([两二三四五六七八九2-9])(?:项|组|个数|次|把|条|种|位)/.exec(child);
+  const count=ref && (Number(ref[1])||'零一二三四五六七八九'.indexOf(ref[1].replace('两','二')));
+  if(count && count===from.length && !/\d+(?:秒|米|元|人|天|件)/.test(child) &&
+     /比较|判断|稳定|更[快慢稳好]|能说|差异|确定|说明|结论|证[明实]/.test(child))return true;
   const shared=to.some(n=>from.includes(n));
   const edit=from.length>=2 && to.length>0 && /改|替|换|更正|修正|不变|照旧|仍按|其余/.test(child);
   if(edit && (shared || /其余|其他不变|照旧|同上/.test(child)))return true;
@@ -135,8 +160,70 @@ export function dependsOnInput(child:string,source:string){
   const parent=parts(source);
   const overlap=[...parts(child)].some(a=>parent.has(a) &&
     !/多少|可以|不能|如何|如果|假如|什么|还能|能否|会不|这样|这个|一个|没有|现在|还是|知道/.test(a));
+  // Keep a domain through successive transformations when the same
+  // object is explicitly named. A generic verb or question prefix cannot
+  // be the only link. An unrelated request with a new object starts over.
+  const topical=(s:string)=>s.match(/[一-龥]{2,}(?=时|后|之后|之前|的时候|过程中|里面)/g)??[];
+  if(overlap && /怎么|如何|办法|方法|目标|检查|判断|换|变化/.test(child) &&
+     topical(child).some(noun=>Array.from(parent).some(term=>
+       noun.endsWith(term) && !/这个|那个|上次|什么|一样|如果|想要|怎样|怎么|之前|以后|时间|时候|过程|情况|完成|知道/.test(term))))return true;
   if(!overlap)return false;
   if(edit && /不变/.test(child))return true;
   return /^(?:那|若|再|如果|假如|改|仅|只|保留|沿用|更正|又)/.test(child) &&
     /只要|只有|就|能否|条件|规定|所有|如果|则|确定|推[断出]|每个|必须|可以|能反推/.test(source);
+}
+
+// Earlier milestones cannot witness a later state. Keep the source names
+// and supported conclusion together so generation and validation agree.
+const milestones=[
+  {target:/到场|出席|到会/,label:'实际出席',prior:/预计|报名|分组|入选|参赛名单|确认参赛/,
+   weak:/(?:报名|录取|参赛|确认|分组)(?:表|记录|名单|人数)/,witness:'本人签到、现场检录或经核实的出席记录'},
+  {target:/收到|收货|签收/,label:'收件人收到',prior:/出库|寄出|发货|揽收|派送/,
+   weak:/出库单|发货单|揽收记录|寄件凭证|派送记录/,witness:'收件人确认或与对应收件人匹配的签收凭据'},
+  {target:/退款到账|实际到账|收到退款/,label:'款项到账',prior:/申请退款|退款申请|受理|审批/,
+   weak:/申请记录|受理记录|审批记录/,witness:'到账流水或收款方确认'},
+];
+function lifecycle(rows:readonly string[]){
+  const text=rows.join(' ');
+  if(text.length>800 || /小说|编造|虚构|翻译|代码|网址|查询我的|我想查/.test(text))return;
+  const matches=milestones.filter(x=>x.target.test(text) && x.prior.test(text));
+  return matches.length===1?matches[0]:undefined;
+}
+// Extend only across transitions of the same entity lifecycle. The
+// final operation can ask for a witness or a summary without repeating
+// intermediate facts. A new query, separate entity or URL ends the path.
+export function milestoneTrail(rows:readonly string[]){
+  const tail=rows.slice(-6);
+  for(let i=0;i<tail.length-1;i++){
+    const chain=tail.slice(i),stage=lifecycle(chain);
+    if(!stage || !stage.prior.test(chain[0]) ||
+      chain.some(q=>q.length>128 || /换个|另外|新问题|改问|查询|查一下|检索|核实一下|官方|网站|链接|http|来源|原文|[{}<>]|[a-z]{4}\d{2}/i.test(q)))continue;
+    if(!stage.target.test(chain[0]) && !stage.target.test(chain[1]))continue;
+    if(chain.slice(1).every((q,j)=>stage.prior.test(q)||stage.target.test(q)||
+      (j===chain.length-2 && /现有|目前|上述|刚才|已知/.test(q) && /概括|总结|转述|写|拟/.test(q) &&
+        !/数字|名单|报道|[0-9]/.test(q))))return chain;
+  }
+}
+export function milestoneGuide(rows:readonly string[]){
+  const stage=lifecycle(rows);
+  if(stage)return '核实'+stage.label+'需要'+stage.witness+'。计划、意向、名单及上游处理只能证明对应步骤，不能单独作为终态依据。未实测不得当成已发生。';
+}
+export function milestoneConflict(rows:readonly string[],answer:string){
+  const stage=lifecycle(rows);
+  if(!stage || /引号|原话|引用|反例/.test(rows.at(-1)??''))return false;
+  // Each alternative must independently prove the target. A sentence
+  // negating the premise can still recommend it as sufficient after a comma.
+  const clauses=answer.replace(/“[^”]*”/g,'').split(/[。！；\n]/);
+  if(clauses.some(s=>{
+    if(!stage.target.test(s+rows.at(-1)) || /除非|如果|应当核对|不能以|是否以/.test(s))return false;
+    const source=/(?:^|[，,：:]|应|须|需|仍|可|请)以([^，。；]{2,56})为准/.exec(s)?.[1];
+    return !!source && source.split(/或(?:者)?|、/).some(option=>
+      stage.weak.test(option) && !/现场核实|签到|检录|出席|签收|到账|确认收到|核验/.test(option));
+  }))return true;
+  return clauses.some(sentence=>
+    stage.weak.test(sentence) &&
+    !/不能|不应|并非|无法|不足|不可|未必|不能仅凭|不代表|不等于|没有|而不是|区别|是否|如果|除非|分别|已签到|签收人/.test(sentence) &&
+    /以.{1,48}为准|足以证明|直接证明|可证明|作为.{0,9}凭据|可以确认|即可确认/.test(sentence) &&
+    (stage.target.test(sentence) || (stage.target.test(rows.at(-1)??'') &&
+      /^(?:请)?以.{1,32}为准$/.test(sentence.trim()) && !/签到|签收|到账|检录|确认收到/.test(sentence))));
 }

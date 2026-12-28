@@ -15,6 +15,7 @@ const CLIENT_TESTS_DIR = resolve(CORE_ROOT, 'packages/client/tests');
 const EXTRA_STATIC_GUARDS = new Set([
   'account_delete.test.ts',
   'assistant_content_index.test.ts',
+  'browser-regexp-compat.test.ts',
   'css-no-bare-interactive-descendant.test.ts',
   'dev-catalog-sync.test.ts',
   'dev-guards-drift.test.ts',

@@ -70,6 +70,10 @@ export function assistantAnswerRequirements(question: string): string[] {
     if (requestedUnit(clause)) return [clause.trim()];
     return /^(?:另外|同时|再|请|给出|列出|解释|比较|说明|计算|(?:also |then |please )?(?:give|list|explain|compare|calculate|suggest|include|describe)\b)/i.test(sentence.trim()) ? [sentence.trim()] : [];
   });
+  // The requested drill specifies how to answer the training question.
+  // Keep a second subject, extra deliverables or a new constraint intact.
+  if(parts.length===2 && /(?:怎么|如何|怎样)(?:练习?|训练|提高|改善|加强)[呢啊吗]?[？?]?$/.test(parts[0]) &&
+    /^(?:请)?(?:只|仅)?给(?:出|我)?一(?:个|条|项)(?:具体的?|实用的?|能照做的)?(?:动作|练法|练习|训练建议|练习建议)(?:[，,](?:请)?(?:只用|用|限)?一句话(?:回答|说明|说清楚)?)?[。！!？?]?$/.test(parts[1]))return [];
   // A measure is the requested representation of the quantity, not
   // a second independent task requiring a duplicate numbered answer.
   if(parts.length===2 && /^(?:怎么|如何)(?:量化|衡量|度量)/.test(parts[0]) &&

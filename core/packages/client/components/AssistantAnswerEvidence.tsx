@@ -48,6 +48,7 @@ export function AssistantAnswerEvidence({ sources, linkedSources }: { sources: A
         </li>)}</ul>}
         {Array.from(groups,([date,bases])=><div key={date}>
           {groups.size>1 && date && <p>{updated} {date}</p>}
+          {!date && <p>{tr({zh:'来源未标注数据更新日期。',en:'No dataset date was provided.'})}</p>}
           {Array.from(bases,basis=><p key={basis}>{remaining.length>1 && <strong>{scope} </strong>}{basis}</p>)}
         </div>)}
       </details>

@@ -18,7 +18,7 @@ it('keeps unconfirmed actions in the active turn, never in an archived bookmark'
   expect(state.read('formula')).toBeUndefined();
   expect(bookmark(scope)).not.toHaveProperty('pending');
   expect(state.read('sample')?.pending).toEqual({old:1,next:4});
-  expect(Object.keys(scopePolicy).filter(k=>!scopePolicy[k as QueryScope['kind']].subject).sort()).toEqual(['annual-pending','publisher']);
+  expect(Object.keys(scopePolicy).filter(k=>!scopePolicy[k as QueryScope['kind']].subject).sort()).toEqual(['annual-pending','fun-board','home-events','owner-data','person-data','podium','progress','publisher']);
 });
 
 it('requires two matching input positions even when numeric tokens have different precision',()=>{

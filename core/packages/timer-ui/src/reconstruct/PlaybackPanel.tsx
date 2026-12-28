@@ -131,6 +131,8 @@ interface Props {
   stages?: ReconstructAssistantSummary['stages'];
   recordedView?: { rotation: string; slot?: string; label?: string };
   allowRearView?: boolean;
+  allowLoop?: boolean;
+  seekTimeRef?: Ref<(timeMs:number)=>void>;
   replayRangeRef?: Ref<(range: CfopReplayRange) => void>;
 }
 
@@ -138,7 +140,7 @@ interface Props {
 const formatSec = reportSeconds;
 
 export default function PlaybackPanel({
-  method, event, scramble, moves: rawMoves, totalMs, lines, rotations, side, gyro, deviceModel, viewRotation, inspection, replayRangeRef, allowRearView, stages, recordedView,
+  method, event, scramble, moves: rawMoves, totalMs, lines, rotations, side, gyro, deviceModel, viewRotation, inspection, replayRangeRef, seekTimeRef, allowRearView, allowLoop, stages, recordedView,
 }: Props) {
   const { localize: tr, cubeSettings } = useReconstructHost();
   const finish = cubeSettings?.liveCubeView === '3d' ? cubeSettings.liveCubeFinish : 'original';
@@ -155,6 +157,7 @@ export default function PlaybackPanel({
   const timelineRef = useRef<SolveTimelineHandle | null>(null);
   const counterRef = useRef<HTMLSpanElement | null>(null);
   const playbackQuatRef = useRef<Quat | null>(null);
+  const [loop,setLoop]=useState(false);
   const [rear, setRear] = useState(false);
   const viewOrbitRef = useRef<{ x: number; y: number; z: number } | null>(null);
 
@@ -273,12 +276,19 @@ export default function PlaybackPanel({
       timelineRef.current?.setPlayhead(at);
       if (counterRef.current) counterRef.current.textContent = formatSec(at);
       setIdx(frame.index);
-      if (!frame.playing) { setPlaying(false); return; }
+      if (!frame.playing) {
+        if (allowLoop && loop && lastTs>0) {
+          playFromRef.current=0;
+          setIdx(0);
+          setPlaybackRun(n=>n+1);
+        } else setPlaying(false);
+        return;
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, playbackRun, speedMult, total, moves, lastTs, poseAt, rangeEndMs]);
+  }, [playing, playbackRun, speedMult, total, moves, lastTs, poseAt, rangeEndMs, allowLoop, loop]);
 
   const dispatchPlayer=(action:ReportAction, track = moves)=>{
     if (method === 'training' && action.type === 'end') action = { type: 'time', value: lastTs };
@@ -305,6 +315,7 @@ export default function PlaybackPanel({
     cubeBoxRef.current?.scrollIntoView({ block: 'nearest' });
   };
   useImperativeHandle(replayRangeRef, () => playRange);
+  useImperativeHandle(seekTimeRef, () => (value:number)=>dispatchPlayer({type:'time',value}));
 
   // The inspection rotation is a fixed prefix before reconstructed notation.
   // New gestures append after it; recorded playback instead gets external pose.
@@ -334,7 +345,7 @@ export default function PlaybackPanel({
     : !stageRecording && !useRebuilt && !posed ? viewRotation ?? '' : '';
   const animate = position.track === moves && idx !== seekIdx;
   return <ReportContent node={reportPlayback(playerRef.current,total,timelineMs,hasGyro,Boolean(side),tr,'menu')} dispatch={dispatchPlayer} slots={{
-    speeds: <>{allowRearView && <button type="button" aria-pressed={rear} onClick={()=>setRear(previous => !previous)}>{tr({zh:'背面视角',en:'Rear view'})}</button>}<PlaybackSpeedSelect label={tr({ zh: '播放倍速', en: 'Playback speed' })} value={speedMult}
+    speeds: <>{allowLoop && <button type="button" aria-pressed={loop} onClick={()=>{setLoop(!loop);if(!loop && !playing) playFrom(0,0);}}>{tr({zh:'循环',en:'Loop'})}</button>}{allowRearView && <button type="button" aria-pressed={rear} onClick={()=>setRear(previous => !previous)}>{tr({zh:'背面视角',en:'Rear view'})}</button>}<PlaybackSpeedSelect label={tr({ zh: '播放倍速', en: 'Playback speed' })} value={speedMult}
       options={REPLAY_SPEEDS} onChange={value => dispatchPlayer({ type: 'speed', value })} /></>,
     cube:<div ref={cubeBoxRef} className={`reconstruct-playback-cube${gyroOn ? ' is-gyro' : ''}`}>
           {isNxn3 ? (cubeNear ? (

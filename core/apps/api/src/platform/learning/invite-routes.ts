@@ -169,6 +169,12 @@ export function registerInviteRoutes(platformLearningRoutes: Hono): void {
   platformLearningRoutes.get('/admin/invites', async (c) => {
     await requirePlatformAdmin(c);
     const { page, pageSize, offset } = pagination(c);
+    if (c.req.query('countOnly') === '1') {
+      privateNoStore(c);
+      const [summary] = await platformQuery<{total:number}>(platformDb(),
+        'SELECT COUNT(*)::int AS total FROM platform_invite_codes');
+      return c.json({total:summary.total,items:[],page,pageSize});
+    }
     const rows = await platformQuery(platformDb(), `
       SELECT invite.id::text, invite.label, invite.status,
              invite.distribution_type AS "distributionType",
