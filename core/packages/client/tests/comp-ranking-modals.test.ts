@@ -1,3 +1,4 @@
+import { computePodiumGroups, type LiveResult, type PodiumSnapshot } from '@/lib/competition-podium';
 import { describe, expect, it } from 'vitest';
 import {
   buildDualRows,
@@ -227,4 +228,36 @@ it('keeps tied best singles together at an average cutoff even with different in
     res({ n: 3, a: -2, b: -2, v: [-2] }), res({ n: 4, a: -1, b: -1, v: [-1] })];
   expect(computePlaces(rows, true)).toEqual([1, 1, 3, 3]);
   expect(computeOverallAdvancers(rows, 'a', new Set(), false, 1)).toEqual(new Set([1, 2]));
+});
+
+function finalSnapshot(scores: number[], dual = false): PodiumSnapshot {
+  const round = (i: string) => ({ i, e: '333bf', f: '3', co: 0, tl: 0, n: 0, s: 1, rn: 1, tt: 3, name: i });
+  const rows = scores.map((b, index): LiveResult => ({
+    i: index, c: 1, n: index + 1, e: '333bf', r: 'f', f: '3', b, a: -1, v: [b, -1, -1], sr: '', ar: '',
+  }));
+  return {
+    slug: 'TestComp2026',
+    events: [{ i: '333bf', name: 'Blind', dual, rs: dual ? [round('1'), round('f')] : [round('f')] }],
+    users: { '1': { number: 1, name: 'Test', wcaid: '2020TEST01', region: 'CN' } },
+    resultsByRound: { '333bf:f': rows, '333bf:1': [{ ...rows[0], r: '1', b: 500, v: [500] }] },
+  };
+}
+
+describe('competition podium eligibility', () => {
+  it.each([[], [710], [710, 820], [710, 820, 930, 930]].map(scores => ({ scores })))('keeps valid singles $scores including ties and drops all failures', ({ scores }) => {
+    const data = finalSnapshot([...scores, -1, -2, 0, -1]);
+    expect(computePodiumGroups(data, 2026, undefined).flatMap(g => g.rows.map(r => r.b))).toEqual(scores);
+  });
+
+  it('takes the better valid round after approval, without counting a pending edit', () => {
+    const data = finalSnapshot([710, 820], true);
+    const changes = new Map<string, ResultChange[]>(['1', 'f'].map(r =>
+      [personRoundChangeKey('2020TEST01', '333bf', r), [approvedChange({
+        status: r === '1' ? 'approved' : 'pending', fields: [{ field: 'best', old: 500, new: -1 }],
+      })]]));
+    expect(computePodiumGroups(data, 2026, undefined, changes)[0].rows.map(r => r.r)).toEqual(['f', 'f']);
+    data.events[0].dual = false;
+    changes.get(personRoundChangeKey('2020TEST01', '333bf', 'f'))![0].status = 'approved';
+    expect(computePodiumGroups(data, 2026, undefined, changes)[0].rows.map(r => r.n)).toEqual([2]);
+  });
 });
