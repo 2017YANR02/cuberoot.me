@@ -117,9 +117,9 @@ function ProgressCases() {
     return () => { alive = false; };
   }, []);
 
-  /** `?set=` 限定的那一套;没限定就是全部有记录的套。 */
+  /** Unscoped totals count catalog algorithms. LSLL is available through its own row. */
   const scopedSets = useMemo(
-    () => (data ? data.sets.filter(s => !scope || `${s.puzzle}/${s.set}` === scope) : []),
+    () => (data ? data.sets.filter(s => scope ? `${s.puzzle}/${s.set}` === scope : !virtualAlgSet(s.puzzle, s.set)) : []),
     [data, scope],
   );
 

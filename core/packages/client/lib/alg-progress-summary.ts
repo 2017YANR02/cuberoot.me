@@ -67,6 +67,8 @@ export function progressTotals(byPuzzle: Map<AlgPuzzle, SetRow[]>) {
     const t = {
       sets: 0, marked: 0, mastered: 0, learning: 0,
       due: 0, tracked: 0, relearn: 0, young: 0, mature: 0, reviews: 0, lapses: 0,
+      complete: true,
+      knownTracked: 0,
       known: 0,        // 分母已知的 set 里一共多少 case
       knownMarked: 0,  // 其中标过状态的。必须与 known 同口径 —— 拿含虚拟集的 marked 去减会把未学减没
     };
@@ -74,18 +76,25 @@ export function progressTotals(byPuzzle: Map<AlgPuzzle, SetRow[]>) {
       for (const r of rows) {
         const n = r.marks.learning + r.marks.mastered;
         if (n === 0 && r.srs.tracked === 0) continue;
+        // Active sets and review reminders still include virtual drills. Their
+        // combinations are not individual algorithms in the catalog.
         t.sets++;
+        t.due += r.srs.due;
+        if (r.virtual) continue;
         t.marked += n;
         t.mastered += r.marks.mastered;
         t.learning += r.marks.learning;
-        t.due += r.srs.due;
         t.tracked += r.srs.tracked;
         t.relearn += r.srs.relearn;
         t.young += r.srs.young;
         t.mature += r.srs.mature;
         t.reviews += r.srs.reviews;
         t.lapses += r.srs.lapses;
-        if (r.total && !r.virtual) { t.known += r.total; t.knownMarked += n; }
+        if (r.total) {
+          t.known += r.total;
+          t.knownMarked += n;
+          t.knownTracked += r.srs.tracked;
+        } else t.complete = false;
       }
     }
     return t;

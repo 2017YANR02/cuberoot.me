@@ -304,8 +304,7 @@ interface WeakEntry { ps: string; puzzle: AlgPuzzle; set: string; key: string; l
  */
 function WeakCards({ recs }: { recs: Record<string, SrsRecs> }) {
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [byPs, setByPs] = useState<Record<string, AlgCase[]>>({});
+  const [loaded, setLoaded] = useState<{ entries: WeakEntry[]; byPs: Record<string, AlgCase[]> } | null>(null);
 
   const top = useMemo<WeakEntry[]>(() => {
     const out: WeakEntry[] = [];
@@ -324,12 +323,11 @@ function WeakCards({ recs }: { recs: Record<string, SrsRecs> }) {
     return out.sort((a, b) => b.score - a.score).slice(0, 18);
   }, [recs]);
 
-  const reveal = useCallback(() => {
-    setOpen(true);
+  useEffect(() => {
+    if (!open || !top.length) return;
+    let cancelled = false;
     const sets = [...new Set(top.map(t => t.ps))];
-    if (sets.length === 0) return;
-    setLoading(true);
-    Promise.all(sets.map(ps => {
+    void Promise.all(sets.map(ps => {
       const [p, ...rest] = ps.split('/');
       const slug = rest.join('/');
       const virtual = virtualAlgSet(p as AlgPuzzle, slug);
@@ -344,10 +342,10 @@ function WeakCards({ recs }: { recs: Record<string, SrsRecs> }) {
         .then(f => [ps, f.cases] as const)
         .catch(() => [ps, [] as AlgCase[]] as const);
     })).then(pairs => {
-      setByPs(Object.fromEntries(pairs));
-      setLoading(false);
+      if (!cancelled) setLoaded({ entries: top, byPs: Object.fromEntries(pairs) });
     });
-  }, [top]);
+    return () => { cancelled = true; };
+  }, [open, top]);
 
   if (top.length === 0) return null;
 
@@ -355,15 +353,15 @@ function WeakCards({ recs }: { recs: Record<string, SrsRecs> }) {
     <section className="alg-prog-section">
       <h2 className="alg-prog-h2">{tr({ zh: '最该回头看的', en: 'Worth another look' })}</h2>
       {!open ? (
-        <button type="button" className="alg-prog-reveal" onClick={reveal}>
+        <button type="button" className="alg-prog-reveal" onClick={() => setOpen(true)}>
           {tr({ zh: `显示 ${top.length} 个薄弱公式`, en: `Show ${top.length} shaky algorithms` })}
         </button>
-      ) : loading ? (
+      ) : loaded?.entries !== top ? (
         <div className="alg-prog-loading"><Loader2 size={15} className="alg-prog-spin" /> {tr({ zh: '加载中…', en: 'Loading…' })}</div>
       ) : (
         <div className="alg-prog-weak-grid">
           {top.map(w => {
-            const cs = byPs[w.ps] ?? [];
+            const cs = loaded.byPs[w.ps] ?? [];
             const c = cs.find(x => caseKey(x) === w.key);
             const pair = targetOf(c);
             const label = w.set === 'lsll' ? pairName(pair) ?? 'ZBLS → ZBLL' : c ? primaryCaseName(w.puzzle, w.set, c) : w.key.split('|').pop() ?? w.key;
@@ -557,7 +555,7 @@ function Progress() {
           <>
             <div className="alg-prog-tiles">
               <StatTile n={totals.mastered} label={tr({ zh: '已掌握', en: 'Mastered' })} tone="ok"
-                sub={totals.known > 0 ? `/ ${totals.known}` : undefined}
+                sub={totals.complete && totals.known > 0 ? `/ ${totals.known}` : undefined}
                 href={totals.mastered > 0 ? '/alg/progress/cases?mark=mastered' : undefined} />
               {/* 「待复习」不做成清单链接:到期的该去练,不是该去看 —— 动作在每套那行的「复习 N」 */}
               <StatTile n={totals.due} label={tr({ zh: '待复习', en: 'Due now' })} tone={totals.due > 0 ? 'due' : undefined} />
@@ -615,7 +613,7 @@ function Progress() {
               <section className="alg-prog-section">
                 <h2 className="alg-prog-h2">{tr({ zh: '记忆强度', en: 'Memory strength' })}</h2>
                 <MaturityBar
-                  neverStudied={Math.max(0, totals.known - totals.tracked)}
+                  neverStudied={Math.max(0, totals.known - totals.knownTracked)}
                   relearn={totals.relearn}
                   young={totals.young}
                   mature={totals.mature}
@@ -647,7 +645,7 @@ function Progress() {
               <Heatmap daily={daily} />
             </section>
 
-            {totals.tracked > 0 && (
+            {Object.keys(recs).length > 0 && (
               <section className="alg-prog-section">
                 <h2 className="alg-prog-h2">{tr({ zh: '未来两周', en: 'Next two weeks' })}</h2>
                 <DueForecast recs={recs} />
