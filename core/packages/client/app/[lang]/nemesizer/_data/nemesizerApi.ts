@@ -9,6 +9,8 @@ export type RelationView =
   | 'onlyJustMe'
   | 'iOnlyJust';
 
+export type Order = 'id' | 'name' | 'nemeses' | 'nemesized';
+export type Direction = 'up' | 'down';
 export type Scope = 'world' | 'continent' | 'country';
 
 export interface NemPersonRow {
@@ -109,8 +111,8 @@ export function fetchPerson(wcaId: string, signal?: AbortSignal): Promise<Person
   return getJson(`/v1/nemesizer/person?wcaId=${encodeURIComponent(wcaId)}`, signal);
 }
 
-export function fetchNemeses(wcaId: string, view: RelationView, scope: Scope, signal?: AbortSignal): Promise<NemesesResponse> {
-  const qs = new URLSearchParams({ wcaId, view, scope }).toString();
+export function fetchNemeses(wcaId: string, view: RelationView, scope: Scope, order: Order, direction: Direction, signal?: AbortSignal): Promise<NemesesResponse> {
+  const qs = new URLSearchParams({ wcaId, view, scope, order, direction }).toString();
   return getJson(`/v1/nemesizer/nemeses?${qs}`, signal);
 }
 

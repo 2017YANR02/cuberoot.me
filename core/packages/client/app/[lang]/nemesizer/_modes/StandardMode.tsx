@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useQueryStates, parseAsString } from 'nuqs';
+import { useQueryStates, parseAsString, parseAsStringEnum } from 'nuqs';
 import NemesizerPersonPicker from '../_components/NemesizerPersonPicker';
 import { AnalysisError } from '../_components/AnalysisError';
 import { Flag } from '@/components/Flag';
@@ -12,7 +12,8 @@ import {
   type NemesesResponse,
   type RelationView,
   type Scope,
-  type NemPersonRow,
+  type Order,
+  type Direction,
 } from '../_data/nemesizerApi';
 import RelationPicker from '../_components/RelationPicker';
 import { ListSelect } from '@/components/ListSelect';
@@ -22,10 +23,7 @@ import { tr } from '@/i18n/tr';
 
 interface Props { isZh: boolean; }
 
-
 type ShowMode = 'people' | 'countries';
-type Order = 'id' | 'name' | 'nemeses' | 'nemesized';
-type Direction = 'up' | 'down';
 
 export default function StandardMode({ isZh }: Props) {
   // 选手 / 筛选 / 排序均为页内瞬时态 → replace,不堆历史
@@ -35,8 +33,8 @@ export default function StandardMode({ isZh }: Props) {
       view: parseAsString,
       scope: parseAsString,
       show: parseAsString,
-      order: parseAsString,
-      direction: parseAsString,
+      order: parseAsStringEnum<Order>(['id', 'name', 'nemeses', 'nemesized']),
+      direction: parseAsStringEnum<Direction>(['up', 'down']),
     },
     { history: 'replace', scroll: false },
   );
@@ -45,19 +43,20 @@ export default function StandardMode({ isZh }: Props) {
   const view = (q.view as RelationView) || 'myNem';
   const scope = (q.scope as Scope) || 'world';
   const showMode = (q.show as ShowMode) || 'people';
-  const order = (q.order as Order) || 'id';
-  const direction = (q.direction as Direction) || 'up';
+  const order = q.order || 'id';
+  const direction = q.direction || 'up';
 
   const setParam = (key: string, value: string) => {
     setQ({ [key]: value || null });
   };
   const pick = (wcaId: string) => setParam('person', wcaId);
 
-  const [response, setData] = useState<NemesesResponse | null>(null);
+  const [response, setData] = useState<NemesesResponse & { order: Order; direction: Direction } | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
-  const data = response?.ref.wcaId === person && response.view === view && response.scope === scope ? response : null;
+  const data = response?.ref.wcaId === person && response.view === view && response.scope === scope
+    && response.order === order && response.direction === direction ? response : null;
 
   useEffect(() => {
     if (!person) { setData(null); setErr(null); return; }
@@ -65,15 +64,15 @@ export default function StandardMode({ isZh }: Props) {
     setData(null);
     setLoading(true);
     setErr(null);
-    fetchNemeses(person, view, scope, ctl.signal)
-      .then(r => { if (!ctl.signal.aborted) { setData(r); setLoading(false); } })
+    fetchNemeses(person, view, scope, order, direction, ctl.signal)
+      .then(r => { if (!ctl.signal.aborted) { setData({ ...r, order, direction }); setLoading(false); } })
       .catch(e => {
         if (ctl.signal.aborted) return;
         setLoading(false);
         setErr(e instanceof Error ? e.message : String(e));
       });
     return () => ctl.abort();
-  }, [person, view, scope, retry]);
+  }, [person, view, scope, order, direction, retry]);
 
   if (!person) {
     return (
@@ -117,7 +116,7 @@ export default function StandardMode({ isZh }: Props) {
             </div>
           )}
           {showMode === 'people'
-            ? <PeopleTable data={data} isZh={isZh} order={order} direction={direction} />
+            ? <PeopleTable data={data} isZh={isZh} />
             : <CountriesTable data={data} isZh={isZh} />}
         </>
       )}
@@ -154,19 +153,8 @@ function ShowPicker({ mode, onChange }: { mode: ShowMode; onChange: (m: ShowMode
     getLabel={v => v === 'people' ? tr({ zh: '选手', en: 'People' }) : tr({ zh: '国家', en: 'Countries' })} />;
 }
 
-function PeopleTable({ data, isZh, order, direction }: {
-  data: NemesesResponse; isZh: boolean; order: Order; direction: Direction;
-}) {
-  const sign = direction === 'down' ? -1 : 1;
-  const cmp = (a: NemPersonRow, b: NemPersonRow): number => {
-    switch (order) {
-      case 'id':        return sign * a.wcaId.localeCompare(b.wcaId);
-      case 'name':      return sign * a.name.localeCompare(b.name);
-      case 'nemeses':   return sign * (a.nemesisCount - b.nemesisCount);
-      case 'nemesized': return sign * (a.nemesizedCount - b.nemesizedCount);
-    }
-  };
-  const sorted = [...data.persons].sort(cmp);
+function PeopleTable({ data, isZh }: { data: NemesesResponse; isZh: boolean }) {
+  const sorted = data.persons;
   return (
     <div className="wse-table-wrapper sticky-scroll nemesizer-table-wrap">
       <table className="wse-table sticky-thead">

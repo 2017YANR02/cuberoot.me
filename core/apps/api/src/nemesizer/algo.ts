@@ -89,6 +89,7 @@ function computeINem(ds: NemesizerDataset, p: number, pRanks: RankRef[]): Nemesi
   for (let q = 0; q < N; q++) {
     if (q === p) continue;
     const lo = ds.rbpOff[q], hi = ds.rbpOff[q + 1];
+    if (lo === hi) continue; // No active results to compare against.
     let ok = true;
     for (let j = lo; j < hi; j++) {
       const ek = ds.rbpEv[j] * 2 + ds.rbpKind[j];
