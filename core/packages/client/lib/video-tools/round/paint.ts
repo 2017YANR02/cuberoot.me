@@ -76,8 +76,11 @@ export function makePainter(p: Project, art: Artwork) {
     text(p.person || title, left, 194, 86, ink, (p.person && p.competition ? 666 : 1024) - left, 'left', serif, 600);
     if (p.person && p.competition) text(title, 1024, 197, 49, ink, 332, 'right', sans, 600);
 
-    const top = 292, height = n === 1 && (cover || !cues[index].length) ? 1150 : 926;
     const dims = orientedDimensions(w, h, clip.rotation);
+    // Give a landscape single the same crop budget as a full round. Spend
+    // the remaining height on the clock instead of blurred duplicate footage.
+    const single = n === 1 && (cover || !cues[index].length);
+    const top = 292, height = single ? Math.min(1150, Math.max(926, Math.floor(1080 * 1.62 * dims.height / dims.width))) : 926;
     const fill = Math.max(1080 / dims.width, height / dims.height);
     const scale = Math.min(fill, 1.62 * Math.min(1080 / dims.width, height / dims.height)) * clip.zoom;
     ctx.save();
@@ -109,12 +112,20 @@ export function makePainter(p: Project, art: Artwork) {
     const state = s.summary ? (s.average ? labels.avg : labels.best) :
       s.done ? labels.result : s.running ? labels.solving : labels.ready;
     const sequence = s.summary ? p.format : n > 1 || p.result?.attempt ? 'S' + (p.result?.attempt ?? index + 1) : '';
-    text([sequence, state, s.plus ? '+2' : ''].filter(Boolean).join('  '), 59, base + 73, 40, accent, 500, 'left', sans, 600);
-    text(s.value, 48, base + 186, 156, s.done ? accent : ink, 542, 'left', mono);
+    const label = [sequence, state, s.plus ? '+2' : ''].filter(Boolean).join('  ');
+    if (single) {
+      const center = (base + 1730) / 2;
+      const rank = s.complete && p.rank ? '    ' + labels.rank + '  #' + p.rank : '';
+      text(label + rank, 540, center - 96, 45, accent, 934, 'center', sans, 600);
+      text(s.value, 540, center + 50, 204, s.done ? accent : ink, 946, 'center', mono);
+    } else {
+      text(label, 59, base + 73, 40, accent, 500, 'left', sans, 600);
+      text(s.value, 48, base + 186, 156, s.done ? accent : ink, 542, 'left', mono);
+    }
 
     const stats = n > 1 ? [[labels.best, s.best]] : [];
     if (s.prediction) stats.push(['BPA', s.prediction[0]], ['WPA', s.prediction[1]]);
-    if (s.complete && p.rank) stats.push([labels.rank, '#' + p.rank]);
+    if (!single && s.complete && p.rank) stats.push([labels.rank, '#' + p.rank]);
     if (s.average && !s.summary) stats.push([labels.avg, s.average]);
     stats.forEach(([key, value], i) => {
       const y = base + 149 + (i - (stats.length - 1) / 2) * 75;
