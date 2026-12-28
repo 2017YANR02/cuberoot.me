@@ -6,6 +6,7 @@
  */
 'use client';
 
+import { localizedCompetitionHref } from '@/lib/comp-link';
 import LangToggle from '@/components/LangToggle';
 import PageHeading from '@/components/PageHeading';
 import { useEffect, useState, useContext, createContext } from 'react';
@@ -70,12 +71,12 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === 'ArrowLeft' && prevSection) router.push(sectionHref(prevSection.id));
-      if (e.key === 'ArrowRight' && nextSection) router.push(sectionHref(nextSection.id));
+      if (e.key === 'ArrowLeft' && prevSection) router.push(localizedCompetitionHref(sectionHref(prevSection.id), isZh));
+      if (e.key === 'ArrowRight' && nextSection) router.push(localizedCompetitionHref(sectionHref(nextSection.id), isZh));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [prevSection, nextSection, router]);
+  }, [prevSection, nextSection, router, isZh]);
 
   // ── WR 时间序列 ─────────────────────
   const singleSeries: Series[] = [{

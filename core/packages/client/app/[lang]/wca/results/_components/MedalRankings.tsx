@@ -7,6 +7,7 @@ import PersonLink, { personHref } from '@/components/PersonLink';
 import { WcaPersonIdentity } from '@/components/WcaPersonIdentity';
 import { Flag } from '@/components/Flag';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
+import { useCompetitionPath } from '@/components/competitions/useCompetitionPath';
 import BarRaceChart from '@/components/wca-stats/BarRaceChart';
 import Paginator from '@/components/wca-stats/Paginator';
 import RegionCountrySelect from '@/components/wca-stats/RegionCountrySelect';
@@ -43,6 +44,7 @@ interface Props {
 
 export default function MedalRankings({ medal, eventId, country, countries, isZh, page, size,
   leadingControls, teamFilter, teamControl, onMedalChange, onEventChange, onCountryChange, onPageChange, onSizeChange }: Props) {
+  const prefix = useCompetitionPath(isZh);
   const event = EVENTS.has(eventId) ? eventId : '';
   const params = new URLSearchParams({ type: event ? 'event' : 'all', event, region: country || 'world',
     medal, page: String(page), size: String(size), v: '2' });
@@ -102,7 +104,7 @@ export default function MedalRankings({ medal, eventId, country, countries, isZh
         <BarRaceChart axisMax={axis.max} ticks={axis.ticks} tickLabel={String} rowH={44}
           showN={current.leaders.length} barFrac={75}
           rows={current.leaders.map(row => ({
-            key: row.wcaId, href: personHref(row.wcaId), name: displayCuberName(row.name, isZh),
+            key: row.wcaId, href: prefix + personHref(row.wcaId), name: displayCuberName(row.name, isZh),
             iso2: row.iso2, country: row.countryId, value: row[medal], valueLabel: String(row[medal]), rankLabel: row.rank,
             label: <WcaPersonIdentity wcaId={row.wcaId} linked={false}
               flag={row.iso2 && <Flag iso2={row.iso2} className="t10h-bar-flag" />}>
