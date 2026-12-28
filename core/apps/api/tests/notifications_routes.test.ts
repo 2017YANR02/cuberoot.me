@@ -27,6 +27,16 @@ describe('notification inbox filtering and unread toggle', () => {
     mocks.requireAuth.mockReset().mockResolvedValue({ uid: 7, wcaId: 'u7', name: 'Test User', isAdmin: false });
   });
 
+  it('rejects malformed page sizes before SQL and caps large pages', async () => {
+    for (const limit of ['', 'NaN', 'Infinity', '0', '-1', '1.5', '2e2', '9007199254740993']) {
+      expect((await notificationRoutes.request('/notifications?limit=' + limit)).status).toBe(400);
+    }
+    expect(mocks.query).not.toHaveBeenCalled();
+    mocks.query.mockResolvedValueOnce([]);
+    expect((await notificationRoutes.request('/notifications?limit=500')).status).toBe(200);
+    expect(mocks.query.mock.calls[0][1]).toEqual(['u7', 100]);
+  });
+
   it('filters unread notifications and category kinds on GET /notifications', async () => {
     mocks.query.mockResolvedValueOnce([{
       id: '101',
