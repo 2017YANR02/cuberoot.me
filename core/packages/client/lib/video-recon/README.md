@@ -26,7 +26,7 @@ identify the assets used by this integration. The CPU pipeline includes CubeRoot
 | --- | --- |
 | Cube bounding-box ONNX | `eb8735b0c9b90b6eb2c8612681ad005bbdcc003b0f8c2a2f35d632e7eef17382` |
 | Cube pose ONNX | `1a86b6967d44313662a8d4dc784fd638634f0949c724dc9fdc4830cff06d91aa` |
-| CPU pipeline WASM | `781d15d6641d98cfd0e52e7a906a63f08a8f2ee9ddec67e0d5f5bd7cc81192bf` |
+| CPU pipeline WASM | `ce2ccf506724912d65d3743b45ae6c2838437528ee17f5636a16359776dd2859` |
 | OpenCV PnP WASM | `83e9da3fbae4564ded4fb316d4853892e407979ac18881bb09f1c4edc9f8d96b` |
 
 The maintainer confirmed on 2026-12-12 that permission for the source and
@@ -136,7 +136,9 @@ The file review option `skip_failed_spans` is experimental and off by default.
 It applies to video-only scramble inference. If all rejected candidates identify
 the same support gap, retry without its interior frames (at least two), retaining
 both boundary frames. Repeat for further unanimous gaps within the original
-search budget. Only this inference pass shortens the clock. A successful retry
+search budget. The retry retains up to 500 ms between the boundary frames,
+with at most 270 degrees of travel across that gap. The ordinary video-only
+limit remains 180 degrees. Only this inference pass shortens the clock. A successful retry
 must also match a bidirectional search on the full original timeline. The UI
 uses those full-frame steps and logs `skippedSpans` with original boundary times
 and counts. Other failures retain the existing sampling fallback.
