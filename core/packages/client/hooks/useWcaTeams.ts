@@ -1,4 +1,5 @@
 'use client';
+import { loadRelationBatches } from '@/lib/wca-relation-batches';
 import { useEffect, useState } from 'react';
 import { useIsAdmin } from '@/lib/auth-store';
 import type { WcaTeamsResponse } from '@/lib/wca-teams-api';
@@ -17,9 +18,10 @@ export function useWcaTeams(wcaIds: string[]) {
     setResolvedKey(null);
 
     const ids = key ? key.split(',') : [];
-    const requests = key ? [] : [fetchWcaTeamDirectory([])];
-    for (let i = 0; i < ids.length; i += 100) requests.push(fetchWcaTeamDirectory(ids.slice(i, i + 100)));
-    Promise.all(requests).then(groups => {
+    const requests = key
+      ? loadRelationBatches(ids, fetchWcaTeamDirectory, () => cancelled)
+      : Promise.all([fetchWcaTeamDirectory([])]);
+    requests.then(groups => {
       if (cancelled) return;
       setData({ teams: groups[0].teams, assignments: groups.flatMap(group => group.assignments) });
       setResolvedKey(key);

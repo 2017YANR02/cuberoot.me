@@ -2,6 +2,7 @@
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useWcaTeams } from '@/hooks/useWcaTeams';
+import { fetchTeamMemberIds } from '@/lib/wca-teams-api';
 import { ListSelect } from '@/components/ListSelect';
 import { wcaTeamSelectItems } from '@/components/wca-team-select-items';
 import { currentEntryHref } from '@/lib/entry-navigation';
@@ -3228,16 +3229,33 @@ interface PsychSheetProps {
 function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetProps) {
   const user = useAuthUser();
   const [teamFilter, setTeamFilter] = useState('');
-  const directory = useWcaTeams(Object.values(data.users).flatMap(u => u.wcaid ? [u.wcaid] : []));
-  const filteredTeamMembers = new Set(directory.assignments.filter(a => String(a.teamId) === teamFilter).map(a => a.wcaId));
-  const matchesTeam = (u: User) => !teamFilter || filteredTeamMembers.has(u.wcaid ?? '');
-  const teamSelector = <ListSelect
-    value={teamFilter} onChange={setTeamFilter}
-    items={wcaTeamSelectItems(directory.teams)}
-    allLabel={tr({ zh: '全部战队', en: 'All teams' })}
-    ariaLabel={tr({ zh: '战队', en: 'Team' })}
-    disabled={!directory.ready} searchable
-  />;
+  const directory = useWcaTeams([]);
+  const [membership, setMembership] = useState<{ team: string; ids: Set<string> | null } | null>(null);
+  const [teamRetry, setTeamRetry] = useState(0);
+  useEffect(() => {
+    setMembership(null);
+    if (!teamFilter) return;
+    const controller = new AbortController();
+    fetchTeamMemberIds(teamFilter, controller.signal).then(ids => {
+      if (!controller.signal.aborted) setMembership({ team: teamFilter, ids });
+    }).catch(() => {
+      if (!controller.signal.aborted) setMembership({ team: teamFilter, ids: null });
+    });
+    return () => controller.abort();
+  }, [teamFilter, teamRetry]);
+  const filteredTeamMembers = membership?.team === teamFilter ? membership.ids : undefined;
+  const matchesTeam = (u: User) => !teamFilter || filteredTeamMembers?.has(u.wcaid ?? '');
+  const teamSelector = directory.failed
+    ? <button type="button" className="btn-secondary" onClick={directory.retry}>
+        {tr({ zh: '战队加载失败，重试', en: 'Team lookup failed. Retry' })}
+      </button>
+    : <ListSelect
+        value={teamFilter} onChange={setTeamFilter}
+        items={wcaTeamSelectItems(directory.teams)}
+        allLabel={tr({ zh: '全部战队', en: 'All teams' })}
+        ariaLabel={tr({ zh: '战队', en: 'Team' })}
+        disabled={!directory.ready} searchable
+      />;
 
   // 0 项 = 报名名单; 1 项 = 单项预排名; 2+ 项 = 名次和 (下方 sorRows 分支).
   const eventId = eventIds.length === 1 ? eventIds[0]! : '';
@@ -3331,6 +3349,18 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
       return dir === 'asc' ? va - vb : vb - va;
     });
   }, [psychRows, sort]);
+
+  if (teamFilter && !filteredTeamMembers) {
+    return <div className="comp-selectors">
+      {teamSelector}
+      {filteredTeamMembers === null
+        ? <button type="button" className="btn-secondary"
+            onClick={() => setTeamRetry(value => value + 1)}>
+            {tr({ zh: '战队加载失败，重试', en: 'Team lookup failed. Retry' })}
+          </button>
+        : <LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator>}
+    </div>;
+  }
 
   if (eventIds.length >= 2) {
     let prevSorPos = 0;
