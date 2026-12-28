@@ -12,6 +12,7 @@ import { Flag } from '@/components/Flag';
 import { countryName } from '@/lib/country-name';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { userErrorMessage } from '@/lib/user-error';
+import { NO_AVERAGE } from '@cuberoot/shared/site-assistant';
 import { apiUrl } from '@/lib/api-base';
 import RegionCountrySelect from '@/components/wca-stats/RegionCountrySelect';
 import { useCountries } from '@/components/wca-stats/useCountries';
@@ -54,7 +55,7 @@ function CohortRanksPageInner() {
   const parsedCohort = parseInt(q.cohort ?? String(currentYear), 10);
   const cohort = Number.isFinite(parsedCohort) && parsedCohort >= 1982 && parsedCohort <= currentYear + 1 ? parsedCohort : currentYear;
   const event = EVENTS_SET.has(q.event ?? '') ? (q.event as string) : '333';
-  const allowAvg = event !== '333mbf';
+  const allowAvg = !NO_AVERAGE.has(event);
   const type: 'single' | 'average' = allowAvg && q.type === 'average' ? 'average' : 'single';
   const country = q.country ?? '';
   const parsedPage = parseInt(q.page ?? '1', 10);
@@ -115,7 +116,7 @@ function CohortRanksPageInner() {
         <WcaEventSelector
           availableEvents={EVENTS_SET}
           selectedEvent={event}
-          onSelect={v => setQ({ event: v || null, page: null, ...(v === '333mbf' ? { type: 'single' } : {}) })}
+          onSelect={v => setQ({ event: v || null, page: null, ...(NO_AVERAGE.has(v) ? { type: 'single' } : {}) })}
           isZh={isZh}
         />
         <div className="wse-filter">

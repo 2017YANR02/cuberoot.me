@@ -31,3 +31,9 @@ it('preserves stored country ranks and filters both queries by the same country'
   expect(countParams).toEqual([2019, '333', true, 'China']);
   expect(params).toEqual([...countParams, 100, 0]);
 });
+
+it.each(['333mbf', '333mbo'])('rejects the unsupported %s average before querying', async event => {
+  const response = await wcaStatsExtraRoutes.request(`/wca/cohort-ranks?cohort=2019&event=${event}&type=average`);
+  expect(response.status).toBe(400);
+  expect(mocks.query).not.toHaveBeenCalled();
+});

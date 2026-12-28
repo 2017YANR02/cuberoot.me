@@ -1145,7 +1145,7 @@ wcaStatsExtraRoutes.get('/wca/cohort-ranks', async (c) => {
   }
   if (!VALID_EVENTS.has(event)) return c.json({ error: 'Invalid event' }, 400);
   if (type !== 'single' && type !== 'average') return c.json({ error: 'Invalid type' }, 400);
-  if (event === '333mbf' && type === 'average') return c.json({ error: 'No average for 333mbf' }, 400);
+  if (NO_AVERAGE.has(event) && type === 'average') return c.json({ error: `No average for ${event}` }, 400);
   const cn = await resolveCountry(country);
   if (!cn.ok) return c.json({ error: cn.err }, 400);
 
