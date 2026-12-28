@@ -12,6 +12,14 @@ import { readVideoTimeline } from '@/lib/video-tools/video-timeline';
 import type { SolveRange } from './engine/solve-range';
 import type { PixelCrop } from './engine/source-crop';
 
+// Scale the exact selected pixels into an AVC-compatible target. Rounding the
+// source rectangle instead would add a border or remove part of the selection.
+export function reconOutputSize(width: number, height: number, transform: VideoImageTransform, crop?: PixelCrop) {
+  const area = crop ?? transformVideoDimensions(width, height, transform);
+  const even = (value: number) => Math.max(2, 2 * Math.floor(value / 2));
+  return { width: even(area.width), height: even(area.height) };
+}
+
 /**
  * Render an MP4 with pixel-level rotation/flip applied before overlays.
  * Crop coordinates are in the transformed full-video pixel space.
@@ -39,6 +47,10 @@ export async function renderTransformedReconVideo(
   signal.throwIfAborted();
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
   try {
+    const [track] = await input.getVideoTracks();
+    if (!track) throw new Error('Empty video');
+    const { width: targetW, height: targetH } = reconOutputSize(
+      await track.getDisplayWidth(), await track.getDisplayHeight(), transform, crop);
     const target = new BufferTarget();
     const output = new Output({ format: new Mp4OutputFormat(), target });
     const conversion = await Conversion.init({
@@ -48,14 +60,14 @@ export async function renderTransformedReconVideo(
       audio: origin > 0 ? { forceTranscode: true } : undefined,
       video: {
         codec: 'avc',
+        processedWidth: targetW,
+        processedHeight: targetH,
         forceTranscode: true,
         allowTransformationMetadata: false,
         process(sample) {
           const rawW = sample.displayWidth;
           const rawH = sample.displayHeight;
           const full = transformVideoDimensions(rawW, rawH, transform);
-          const targetW = crop ? crop.width : full.width;
-          const targetH = crop ? crop.height : full.height;
           if (canvas.width !== targetW || canvas.height !== targetH) {
             canvas.width = targetW;
             canvas.height = targetH;
