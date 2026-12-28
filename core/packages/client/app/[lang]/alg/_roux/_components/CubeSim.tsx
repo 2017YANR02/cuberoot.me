@@ -15,6 +15,7 @@ import React, { useEffect } from 'react'
 import { FaceletCubeT, Face } from '@/lib/roux/Defs';
 import * as THREE from 'three';
 import { arrayEqual } from '@/lib/roux/Math';
+import { allowsTrainingShortcut } from '@/lib/training-shortcut';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 type Config = {
@@ -478,40 +479,31 @@ function CubeSim(props: Config) {
     const enableControl = true
 
     useEffect( () => {
-        let dom = window //painter.getRenderer().domElement
-        function downHandler ( event: KeyboardEvent){
-            let suppressLogging = 0
-            // intercept keyboard event for local control
-            if (event.key === "1") {
-                setCameraState(CameraState.PEEK_DFL);
-            }
-            if (event.key === "2") {
-                setCameraState(CameraState.PEEK_DFR);
-            }
-            if (event.key === "3") {
-                setCameraState(CameraState.PEEK_UFL);
-            }
-            if (event.key === "9") {
-                setCameraState(CameraState.PEEK_UBL);
-            }
-            if (event.key === "0") {
-                setCameraState(CameraState.PEEK_UBR);
-            }
-            else {
-                suppressLogging = 1
-            }
-            if (~suppressLogging) {
-                //console.log("CubeSim camera rotateion with key ", event.key)
-            }
+        const views = new Map([
+            ['1', CameraState.PEEK_DFL], ['2', CameraState.PEEK_DFR],
+            ['3', CameraState.PEEK_UFL], ['9', CameraState.PEEK_UBL], ['0', CameraState.PEEK_UBR],
+        ]);
+        let held: string | undefined;
+        function downHandler(event: KeyboardEvent) {
+            const view = views.get(event.key);
+            if (view === undefined || event.repeat || !allowsTrainingShortcut(event)) return;
+            held = event.code || event.key;
+            setCameraState(view);
         }
-        function upHandler () {
+        function resetCamera() {
+            held = undefined;
             setCameraState(CameraState.HOME);
         }
-        dom.addEventListener('keydown', downHandler);
-        dom.addEventListener('keyup', upHandler);
+        function upHandler(event: KeyboardEvent) {
+            if (held === (event.code || event.key)) resetCamera();
+        }
+        window.addEventListener('keydown', downHandler);
+        window.addEventListener('keyup', upHandler);
+        window.addEventListener('blur', resetCamera);
         return () => {
-            dom.removeEventListener('keydown', downHandler);
-            dom.removeEventListener('keyup', upHandler);
+            window.removeEventListener('keydown', downHandler);
+            window.removeEventListener('keyup', upHandler);
+            window.removeEventListener('blur', resetCamera);
         };
     }, []);
 

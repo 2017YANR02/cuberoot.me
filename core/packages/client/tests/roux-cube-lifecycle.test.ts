@@ -147,3 +147,23 @@ it('removes both keyboard listeners when returning from Roux to another trainer'
   act(() => root!.render(null));
   expectReleased();
 });
+
+it('only switches camera for a deliberate digit press outside controls', () => {
+  act(() => root!.render(view()));
+  const field = document.createElement('input');
+  host.appendChild(field);
+  field.focus();
+  const press = (target: Element, key: string, init: KeyboardEventInit = {}, type = 'keydown') => {
+    act(() => { target.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, ...init })); });
+  };
+  press(field, '2');
+  field.blur();
+  press(host, '2', { ctrlKey: true });
+  press(host, '2', { metaKey: true });
+  expect(resources.renderers).toHaveLength(1);
+  press(host, '2');
+  press(host, '1', {}, 'keyup');
+  expect(resources.renderers).toHaveLength(2);
+  press(host, '2', {}, 'keyup');
+  expect(resources.renderers).toHaveLength(3);
+});
