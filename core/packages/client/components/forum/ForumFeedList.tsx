@@ -136,7 +136,7 @@ export function ForumFeedList<T extends ForumFeedThread>({ threads, compact = fa
                   ))}
                 </div>
               )}
-              {!compact && videos.map((video) => <ForumVideoPlayer key={video.id} video={video} />)}
+              {!compact && videos.map((video) => <ForumVideoPlayer key={video.id} video={video} pending={thread.status === 'pending'} />)}
               <div className="community-feed-meta">
                 <button
                   type="button"

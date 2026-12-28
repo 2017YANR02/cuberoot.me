@@ -389,21 +389,35 @@ async function videosForPosts(postIds: number[]): Promise<Map<number, ForumVideo
 }
 
 async function serveForumVideo(c: Context, headOnly: boolean): Promise<Response> {
+  noStore(c);
   const token = c.req.param('token');
   if (!token || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token)) {
     return c.json({ error: 'Not found' }, 404);
   }
-  const rows = await query<ForumVideoRow & { ai_generated: boolean; ai_check: string | null }>(
-    `SELECT v.id, p.ai_generated, v.ai_check, v.public_token, v.storage_key, v.mime, v.size_bytes, v.duration_ms
+  const rows = await query<ForumVideoRow & {
+    ai_generated: boolean; ai_check: string | null;
+    post_status: ReviewStatus; thread_status: ReviewStatus;
+    post_author: string; thread_author: string;
+  }>(
+    `SELECT p.status AS post_status, t.status AS thread_status, p.author_id AS post_author, t.author_id AS thread_author,
+            v.id, p.ai_generated, v.ai_check, v.public_token, v.storage_key, v.mime, v.size_bytes, v.duration_ms
      FROM forum_videos v
      JOIN forum_posts p ON p.id = v.post_id
      JOIN forum_threads t ON t.id = p.thread_id
-     WHERE v.public_token = ? AND NOT p.is_deleted AND p.status = 'approved'
-       AND NOT t.is_deleted AND t.status = 'approved'`,
+     WHERE v.public_token = ? AND NOT p.is_deleted AND p.status IN ('approved', 'pending')
+       AND NOT t.is_deleted AND t.status IN ('approved', 'pending')`,
     [token],
   );
   if (rows.length === 0) return c.json({ error: 'Not found' }, 404);
   const row = rows[0];
+  if (row.post_status !== 'approved' || row.thread_status !== 'approved') {
+    const viewer = await authenticateUser(c.req.header('Authorization')).catch(() => null);
+    const canView = (status: ReviewStatus, author: string) =>
+      status === 'approved' || (status === 'pending' && viewer && (isAdmin(viewer) || viewer.wcaId === author));
+    if (!canView(row.post_status, row.post_author) || !canView(row.thread_status, row.thread_author)) {
+      return c.json({ error: 'Not found' }, 404);
+    }
+  }
   if (path.basename(row.storage_key) !== row.storage_key) return c.json({ error: 'Not found' }, 404);
   const filePath = path.join(FORUM_VIDEO_DIR, row.storage_key);
   const stat = await fs.stat(filePath).catch(() => null);
@@ -1529,14 +1543,14 @@ forumRoutes.get('/forum/review', async (c) => {
   if (!isAdmin(authUser)) return c.json({ error: 'Admin access required' }, 403);
 
   const threads = await query<{
-    id: string; title: string; author_id: string; author_name: string; created_at: Date;
+    id: string; post_id: string; title: string; author_id: string; author_name: string; created_at: Date;
     content: string; ai_generated: boolean; ai_detected: boolean; forum_name_en: string; forum_name_zh: string;
   }>(
-    `SELECT t.id, t.title, t.author_id, t.author_name, t.created_at, p.content, p.ai_generated, p.ai_detected,
+    `SELECT t.id, p.id AS post_id, t.title, t.author_id, t.author_name, t.created_at, p.content, p.ai_generated, p.ai_detected,
             f.name_en AS forum_name_en, f.name_zh AS forum_name_zh
      FROM forum_threads t
      JOIN forum_forums f ON f.id = t.forum_id
-     JOIN LATERAL (SELECT content, ai_generated, ai_detected FROM forum_posts WHERE thread_id = t.id ORDER BY id LIMIT 1) p ON TRUE
+     JOIN LATERAL (SELECT id, content, ai_generated, ai_detected FROM forum_posts WHERE thread_id = t.id ORDER BY id LIMIT 1) p ON TRUE
      WHERE t.status = 'pending' AND NOT t.is_deleted
      ORDER BY t.created_at LIMIT 100`,
   );
@@ -1552,6 +1566,10 @@ forumRoutes.get('/forum/review', async (c) => {
        AND t.status = 'approved' AND NOT t.is_deleted
      ORDER BY p.created_at LIMIT 100`,
   );
+  const videos = await videosForPosts([
+    ...threads.map(r => Number(r.post_id)),
+    ...posts.map(r => Number(r.id)),
+  ]);
   const userIds = await publicUserIdsForOwnerKeys([
     ...threads.map((r) => r.author_id),
     ...posts.map((r) => r.author_id),
@@ -1559,12 +1577,14 @@ forumRoutes.get('/forum/review', async (c) => {
 
   const items = [
     ...threads.map((r) => ({
+      videos: videos.get(Number(r.post_id)) ?? [],
       type: 'thread' as const, id: Number(r.id), threadId: Number(r.id),
       threadTitle: r.title, forumNameEn: r.forum_name_en, forumNameZh: r.forum_name_zh,
       authorId: r.author_id, authorName: r.author_name, authorUserId: userIds.get(r.author_id) ?? null,
       content: r.content, aiGenerated: r.ai_generated === true, aiDetected: r.ai_detected === true, createdAt: r.created_at,
     })),
     ...posts.map((r) => ({
+      videos: videos.get(Number(r.id)) ?? [],
       type: 'post' as const, id: Number(r.id), threadId: Number(r.thread_id),
       threadTitle: r.thread_title, forumNameEn: null, forumNameZh: null,
       authorId: r.author_id, authorName: r.author_name, authorUserId: userIds.get(r.author_id) ?? null,

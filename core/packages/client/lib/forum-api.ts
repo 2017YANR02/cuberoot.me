@@ -324,6 +324,14 @@ export async function deleteForumVideo(id: number): Promise<{ ok: boolean }> {
   return apiSend('DELETE', `/video/${id}`);
 }
 
+export async function fetchPendingVideo(token: string, signal: AbortSignal): Promise<Blob> {
+  const response = await sessionFetch(forumVideoUrl(token), {
+    headers: authHeaders(false), signal, cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('Video unavailable');
+  return response.blob();
+}
+
 export function forumVideoUrl(token: string): string {
   return `${API_BASE}/video/${encodeURIComponent(token)}?crMedia=1`;
 }
@@ -390,7 +398,7 @@ export async function reportPost(id: number, reason: string): Promise<{ ok: bool
 }
 
 export async function fetchReports(all: boolean): Promise<{ reports: ForumReport[] }> {
-  return apiGet<{ reports: ForumReport[] }>('/reports', all ? { all: '1', v: '2' } : { v: '2' });
+  return apiGet<{ reports: ForumReport[] }>('/reports', all ? { all: '1', v: '3' } : { v: '3' });
 }
 
 export async function resolveReport(id: number): Promise<{ ok: boolean }> {
@@ -399,6 +407,7 @@ export async function resolveReport(id: number): Promise<{ ok: boolean }> {
 
 // ── 审核队列(管理员)─────────────────────────────────────────────────────────
 export interface ReviewItem {
+  videos: ForumVideo[];
   aiGenerated?: boolean;
   aiDetected?: boolean;
   type: 'thread' | 'post';
@@ -416,7 +425,7 @@ export interface ReviewItem {
 }
 
 export async function fetchReviewQueue(): Promise<{ items: ReviewItem[] }> {
-  return apiGet<{ items: ReviewItem[] }>('/review');
+  return apiGet<{ items: ReviewItem[] }>('/review', { v: '3' });
 }
 
 export async function moderateReview(

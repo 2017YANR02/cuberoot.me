@@ -1,5 +1,6 @@
 'use client';
 import { forumPostAnchor } from '@cuberoot/shared/forum';
+import { ForumVideoPlayer } from '@/components/forum/ForumVideoPlayer';
 import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import '@cuberoot/timer-ui/compact-select.css';
 
@@ -151,6 +152,7 @@ export default function ForumReviewPage() {
                 <div className="forum-review-item-body forum-post-body">
                   <ForumAiNotice declared={item.aiGenerated} detected={item.aiDetected} />
                   {renderArticleMarkdown(item.content)}
+                  {item.videos?.map(video => <ForumVideoPlayer key={video.id} video={video} pending />)}
                 </div>
                 <div className="forum-review-item-actions">
                   <button

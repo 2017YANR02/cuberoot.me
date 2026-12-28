@@ -42,7 +42,7 @@ export function ForumPostBody({ post }: { post: ForumPost }) {
               ? forumDistributionUrl(src, post.aiGenerated ? post.id : undefined) : src} />
           ),
         })}
-        {(post.videos ?? []).map(video => <ForumVideoPlayer key={video.id} video={video} />)}
+        {(post.videos ?? []).map(video => <ForumVideoPlayer key={video.id} video={video} pending={post.status === 'pending'} />)}
       </>}
     </div>
   );
