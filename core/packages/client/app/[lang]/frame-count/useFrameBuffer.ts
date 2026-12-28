@@ -95,6 +95,7 @@ export interface FrameBufferHook {
   samples: SampleInfo[];
   /** VideoDecoder 配置（供导出使用） */
   decoderConfig: VideoDecoderConfig | null;
+  trackRotation: VideoRotation;
 }
 
 // ── LRU 帧缓存 ──────────────────────────────────────────────────────────────
@@ -960,5 +961,6 @@ export function useFrameBuffer(
     getFrame, prefetch, getKeyFrameThumb, keyFrameThumbs, isReady, decoderDead, loadProgress, parseFailed, audioInfo, vfrInfo, dispose,
     samples: samplesRef.current,
     decoderConfig: configRef.current,
+    trackRotation: trackRotationRef.current,
   };
 }

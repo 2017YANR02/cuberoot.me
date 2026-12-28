@@ -48,6 +48,7 @@ async function loadMediaInfo() {
 import { readVideoTimeline, type VideoTimeline } from '@/lib/video-tools/video-timeline';
 import { planVideoExport, verifyVideoExport } from '@/lib/video-tools/export-timing';
 import { encodeVideoFrame, exportVideoClip, exportVideoFrame } from '@/lib/video-tools/export';
+import { encodeCrop } from './encode-crop';
 import { requestPausedPreview } from './seek-preview';
 import { useFrameBuffer, IS_MOBILE } from './useFrameBuffer';
 import { VideoInfoButton, DecodeErrorCard, LoadingProgressOverlay } from './VideoInfoPanels';
@@ -625,6 +626,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   const playheadRef = useRef<HTMLDivElement>(null);
   const playheadTooltipRef = useRef<HTMLSpanElement>(null);
 
+  const cropExport = useRef<AbortController>(undefined);
   const [exporting, setExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -658,7 +660,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   // 把 file 交给 WebCodecs, 避免抢读. videoFirstFrameReady 在下面声明, 但 React hooks 顺序无所谓
   // (useState 一次性返回, 不在乎彼此声明位置).
   const [videoFirstFrameReady, setVideoFirstFrameReady] = useState(false);
-  const { getFrame, prefetch, getKeyFrameThumb, keyFrameThumbs, isReady: frameBufferReady, decoderDead, loadProgress, parseFailed, audioInfo, vfrInfo, samples: fbSamples, decoderConfig: fbDecoderConfig } = useFrameBuffer(videoFirstFrameReady ? videoFile : null, videoFps, timeline);
+  const { getFrame, prefetch, getKeyFrameThumb, keyFrameThumbs, isReady: frameBufferReady, decoderDead, loadProgress, parseFailed, audioInfo, vfrInfo, samples: fbSamples, decoderConfig: fbDecoderConfig, trackRotation } = useFrameBuffer(videoFirstFrameReady ? videoFile : null, videoFps, timeline);
 
   // 帧号始终指向可见画面。只有缺少逐帧数据时才按平均帧率估算。
   const frameTime = (frame: number) => timeline?.timeAt(frame) ?? frame / videoFps;
@@ -796,6 +798,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   useEffect(() => () => {
     loadSequenceRef.current++;
     pendingDragPlayback.current?.abort();
+    cropExport.current?.abort();
     if (ownedVideoUrl.current) URL.revokeObjectURL(ownedVideoUrl.current);
   }, []);
   useEffect(() => () => {
@@ -1272,6 +1275,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     if (!sameVideo) {
       pendingDragPlayback.current?.abort();
       setReadyFile(null);
+      cropExport.current?.abort();
       setMediaFailed(false);
       // Let the video element decode its first frame before WebCodecs reads the new blob.
       setVideoFirstFrameReady(false);
@@ -1926,98 +1930,19 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
         }
         while (keyIdx > 0 && !fbSamples[keyIdx].isSync) keyIdx--;
 
-        // Set up mp4-muxer
-        const { Muxer, ArrayBufferTarget } = await import('mp4-muxer');
-        const muxTarget = new ArrayBufferTarget();
-        const muxer = new Muxer({
-          target: muxTarget,
-          video: {
-            codec: 'avc',
-            width: cropW,
-            height: cropH,
-          },
-          fastStart: 'in-memory',
-          firstTimestampBehavior: 'offset',
+        const controller = new AbortController();
+        cropExport.current = controller;
+        const mp4Buf = await encodeCrop({
+          samples: fbSamples, keyIdx, lastDecode, tsMap, config: fbDecoderConfig,
+          displayWidth: vw, displayHeight: vh, rotation: trackRotation,
+          width: cropW, height: cropH, left: cx, top: cy, fps: videoFps,
+          outputTime: i => Math.round((frameTime(i) - frameTime(startIdx)) * 1_000_000),
+          onProgress: count => setExportProgress(Math.round((count / exportCount) * 100)),
+          signal: controller.signal,
         });
-
-        // OffscreenCanvas for crop drawing
-        const cvs = new OffscreenCanvas(cropW, cropH);
-        const ctx2d = cvs.getContext('2d')!;
-
-        const outputTime = (i: number) => Math.round((frameTime(i) - frameTime(startIdx)) * 1_000_000);
-
-        // VideoEncoder → muxer
-        const encoder = new VideoEncoder({
-          output: (chunk, meta) => { muxer.addVideoChunk(chunk, meta ?? undefined); },
-          error: (e) => console.error('[Export] Encoder error:', e),
-        });
-        encoder.configure({
-          codec: 'avc1.640033', // H.264 High Profile Level 5.1 (supports up to 4K crop)
-          width: cropW,
-          height: cropH,
-          bitrate: 16_000_000,
-          framerate: videoFps,
-        });
-
-        // VideoDecoder → crop → encode
-        let processedCount = 0;
-        await new Promise<void>((resolveExport, rejectExport) => {
-          const decoder = new VideoDecoder({
-            output: (frame: VideoFrame) => {
-              try {
-                const idx = tsMap.get(frame.timestamp);
-                if (idx === undefined || idx < startIdx || idx > endIdx) {
-                  frame.close(); // pre-roll frame, skip
-                  return;
-                }
-                // Draw cropped region
-                ctx2d.drawImage(frame as any, cx, cy, cropW, cropH, 0, 0, cropW, cropH);
-                frame.close();
-
-                // Create new VideoFrame from cropped canvas with exact original timestamp
-                const croppedFrame = new VideoFrame(cvs, {
-                  timestamp: outputTime(idx),
-                  duration: outputTime(idx + 1) - outputTime(idx),
-                });
-                encoder.encode(croppedFrame, { keyFrame: processedCount % 60 === 0 });
-                croppedFrame.close();
-
-                processedCount++;
-                setExportProgress(Math.round((processedCount / exportCount) * 100));
-              } catch (e) {
-                rejectExport(e as Error);
-              }
-            },
-            error: (e) => rejectExport(new Error(`Decoder error: ${e.message}`)),
-          });
-
-          decoder.configure(fbDecoderConfig);
-
-          // Feed encoded samples from keyframe through end
-          for (let i = keyIdx; i <= lastDecode; i++) {
-            const s = fbSamples[i];
-            decoder.decode(new EncodedVideoChunk({
-              type: s.isSync ? 'key' : 'delta',
-              timestamp: s.timestamp,
-              duration: s.duration,
-              data: s.data,
-            }));
-          }
-
-          decoder.flush().then(async () => {
-            decoder.close();
-            await encoder.flush();
-            encoder.close();
-            resolveExport();
-          }).catch(rejectExport);
-        });
-
-        // Finalize MP4 and download
-        muxer.finalize();
-        const mp4Buf = muxTarget.buffer;
-        console.log('[Export] WebCodecs output:', mp4Buf.byteLength, 'bytes,', processedCount, 'frames');
         const blob = new File([mp4Buf], `${baseName}_crop.mp4`, { type: 'video/mp4' });
         await verifyVideoExport(blob, timeline && planVideoExport(timeline, { start: frameTime(es), end: frameTime(ee) }));
+        controller.signal.throwIfAborted();
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -2029,13 +1954,15 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       }
       showToast(t('frameCount.toast.exportComplete'));
     } catch (err) {
+      if (cropExport.current?.signal.aborted) return;
       console.error('Export failed:', err);
       showToast(t('frameCount.toast.exportFailed', { msg: userErrorMessage(err, { zh: '请稍后重试', en: 'Please try again' }) }));
     } finally {
+      cropExport.current = undefined;
       setExporting(false);
       setExportProgress(0);
     }
-  }, [timeline, videoFile, videoSrc, exporting, trimStart, trimEnd, totalFrames, videoFps, cropRect, showToast, frameBufferReady, fbSamples, fbDecoderConfig, t]);
+  }, [timeline, videoFile, videoSrc, exporting, trimStart, trimEnd, totalFrames, videoFps, cropRect, showToast, frameBufferReady, fbSamples, fbDecoderConfig, trackRotation, t]);
 
   const exportCurrentFrame = useCallback(async () => {
     const video = videoRef.current;

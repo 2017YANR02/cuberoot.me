@@ -52,14 +52,18 @@ export function drawOrientedFrame(
   width: number,
   height: number,
   rotation: VideoRotation,
+  // Crop origin in the displayed (already rotated) coordinate space.
+  left = 0,
+  top = 0,
 ): void {
   const output = orientedDimensions(width, height, rotation);
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.clearRect(0, 0, output.width, output.height);
 
-  if (rotation === 90) context.setTransform(0, 1, -1, 0, output.width, 0);
-  else if (rotation === 180) context.setTransform(-1, 0, 0, -1, output.width, output.height);
-  else if (rotation === 270) context.setTransform(0, -1, 1, 0, 0, output.height);
+  if (rotation === 90) context.setTransform(0, 1, -1, 0, output.width - left, 0 - top);
+  else if (rotation === 180) context.setTransform(-1, 0, 0, -1, output.width - left, output.height - top);
+  else if (rotation === 270) context.setTransform(0, -1, 1, 0, 0 - left, output.height - top);
+  else if (left || top) context.setTransform(1, 0, 0, 1, -left, -top);
 
   context.drawImage(source, 0, 0, width, height);
   context.setTransform(1, 0, 0, 1, 0, 0);
