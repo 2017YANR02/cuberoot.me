@@ -242,8 +242,11 @@ function scoreOpeningGrip(result: ReconTextResult) {
     .map(movesFor);
   const lastFormula = lastLayer.slice().reverse().find(moves => moves.some(move => !/^[Uxyz](?:2'?|')?$/.test(move)));
   if (!lastFormula) return;
+  const pairs = result.lines.filter(line => line.kind === 'f2l').flatMap(movesFor);
+  // A camera facing the solver can swap front and back. Opposite grips tie
+  // on F+B, so prefer pairs inserted from the front without favoring a hand.
   return [frontBackTurns(lastFormula), frontBackTurns(lastLayer.flat()),
-    frontBackTurns(result.lines.filter(line => line.kind === 'f2l').flatMap(movesFor))];
+    frontBackTurns(pairs), pairs.filter(move => /^b/i.test(move)).length];
 }
 
 function withVideoLines(result: VideoReconText, lines: ReconTextLine[]): VideoReconText {
@@ -416,8 +419,8 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
       const uncertainFromMs = Math.min(Infinity, ...uncertain.map(gap => gap.startMs),
         ...core.events.filter(e => e.token === '?').map(e => e.startMs ?? e.tMs));
       const matched = await formulaOpeningGrips(grips, observed, moves, uncertainFromMs, load);
-      // Multiple compatible openings, or inconsistent stages, cannot displace
-      // an already verified estimate. Manual selections never enter this path.
+      // Only one unambiguous formula match can bypass grip scoring.
+      // Manual selections never enter this path.
       const preferred = matched?.length === 1 ? matched[0] : undefined;
       if (preferred !== undefined && (!best || compactCubeRotations(result.openingRotation) !== compactCubeRotations(preferred))) {
         const input = prepare(preferred, text);
@@ -427,7 +430,7 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
           if (anchored) { best = anchored; bestSource = source; }
         }
       }
-      if (matched === undefined || !best) {
+      if (preferred === undefined || !best) {
         let score = best && scoreOpeningGrip(best);
         // For Roux the two blocks determine the slice axis, even when the camera is tilted.
         // Other methods keep the estimated up face. Ties retain the earlier grip.
