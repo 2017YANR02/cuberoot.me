@@ -48,6 +48,8 @@ export interface RecentRecord {
   countryIso2: string;
   countryName: string;
   competitionId: string;
+  competitionName: string;
+  competitionNameZh: string | null;
   /** WCA Live 录入成绩的时间(ISO);中国比赛推断纪录只有开赛日 yyyy-mm-dd. */
   recordedAt?: string;
   /** 被刷新的上一条同级纪录;基线不早于本场或缺失时省略. */
@@ -68,7 +70,7 @@ let inflight: Promise<void> | null = null;
 // 按 record.id 缓存格式化文案 — WCA Live 同一条记录的 id 稳定
 const formattedCache = new Map<string, { cn: string; en: string }>();
 // 比赛元数据缓存 — comp.iso2 走 DB 查;nameZh 走静态 stats/comp_names_zh.json (CI 周更)
-interface CompMeta { iso2: string; nameZh: string | null }
+interface CompMeta { iso2: string; nameEn: string; nameZh: string | null }
 const compMetaCache = new Map<string, CompMeta>();
 
 // stats/comp_names_zh.json — key = comp name (英文,含前导空格), value = 中文名。
@@ -144,20 +146,23 @@ async function getCompMeta(compId: string, compNameEn: string, personIso2: strin
   let meta = compMetaCache.get(compId);
   if (meta) return meta;
   let iso2 = personIso2;
+  let nameEn = compNameEn.trim();
   try {
-    const rows = await query<{ iso2: string | null }>(
-      `SELECT cc.iso2 AS iso2
+    const rows = await query<{ iso2: string | null; name: string }>(
+      `SELECT cc.iso2 AS iso2, comp.name
        FROM wca_competitions comp
        LEFT JOIN wca_countries cc ON cc.id = comp.country_id
        WHERE comp.id = ?`,
       [compId],
     );
     if (rows[0]?.iso2) iso2 = rows[0].iso2;
+    // The live overlay may only know the WCA ID before the local snapshot arrives.
+    if ((!nameEn || nameEn === compId) && rows[0]?.name) nameEn = rows[0].name.trim();
   } catch { /* DB 错就 fallback 到 personIso2 */ }
   const zhMap = await loadCompNamesZh();
-  const nameZh = zhMap.get(compNameEn.trim()) ?? null;
-  meta = { iso2: iso2.toLowerCase(), nameZh };
-  compMetaCache.set(compId, meta);
+  const nameZh = zhMap.get(nameEn) ?? null;
+  meta = { iso2: iso2.toLowerCase(), nameEn, nameZh };
+  if (nameEn && nameEn !== compId) compMetaCache.set(compId, meta);
   return meta;
 }
 
@@ -199,30 +204,31 @@ async function renderCached(id: string, events: RecordEvent[]): Promise<{ cn: st
 }
 
 /** tag 进缓存键:同一条 feed 记录被 Reg 9i2 改判后(WR→NR)文案必须重渲,不能吃旧的。 */
-async function formatRecord(r: RawRecord, tag: string): Promise<{ cn: string; en: string }> {
+async function formatRecord(r: RawRecord, tag: string) {
   const compId = r.result.round.competitionEvent.competition.wcaId;
   const compNameEn = r.result.round.competitionEvent.competition.name;
   const personIso2 = (r.result.person.country.iso2 || '').toUpperCase();
   const meta = await getCompMeta(compId, compNameEn, personIso2);
-  return renderCached(`${r.id}|${tag}`, [{
+  const text = await renderCached(`${r.id}|${tag}`, [{
     tag,
     rec_type: r.type,
     attempt_result: r.attemptResult,
     event_id: r.result.round.competitionEvent.event.id,
     person_name: r.result.person.name,
     person_iso2: personIso2,
-    comp_name: meta.nameZh || compNameEn,
-    comp_name_en: compNameEn,
+    comp_name: meta.nameZh || meta.nameEn,
+    comp_name_en: meta.nameEn,
     comp_iso2: meta.iso2.toUpperCase(),
     url: `${SITE_BASE}/wca/comp/${compId}`,
     previous_pr: null,
     pr_rank: null,
   }]);
+  return { ...text, competitionName: meta.nameEn, competitionNameZh: meta.nameZh };
 }
 
 /** 中国比赛(cubing.com)推断纪录的格式化 — 走与 WCA Live 同款 format_cli 模板 + getCompMeta.
  *  缓存键包含主纪录与同轮 PR,补齐/订正成绩后自动重算. */
-export async function formatInferred(rec: InferredRecord): Promise<{ cn: string; en: string }> {
+export async function formatInferred(rec: InferredRecord) {
   const personIso2 = rec.personIso2.toUpperCase();
   const meta = await getCompMeta(rec.compId, rec.compNameEn, personIso2);
   const event: RecordEvent = {
@@ -233,8 +239,8 @@ export async function formatInferred(rec: InferredRecord): Promise<{ cn: string;
     event_id: rec.eventId,
     person_name: rec.personName,
     person_iso2: personIso2,
-    comp_name: meta.nameZh || rec.compNameEn,
-    comp_name_en: rec.compNameEn,
+    comp_name: meta.nameZh || meta.nameEn,
+    comp_name_en: meta.nameEn,
     comp_iso2: meta.iso2.toUpperCase(),
     url: `${SITE_BASE}/wca/comp/${rec.compId}`,
     previous_pr: null,
@@ -247,7 +253,8 @@ export async function formatInferred(rec: InferredRecord): Promise<{ cn: string;
     ...event, tag: 'PR', rec_type: companion.type, tied: undefined,
     attempt_result: companion.attemptResult, pr_rank: 1,
   });
-  return renderCached(`${rec.id}|${rec.tied ? 'tied' : 'untied'}|${JSON.stringify(companion ?? null)}`, events);
+  const text = await renderCached(`${rec.id}|${rec.tied ? 'tied' : 'untied'}|${JSON.stringify(companion ?? null)}`, events);
+  return { ...text, competitionName: meta.nameEn, competitionNameZh: meta.nameZh };
 }
 
 /** 取 cubing.com 中国比赛缓存里的推断纪录,排序 + 截断 + 格式化成 RecentRecord. */
@@ -276,6 +283,8 @@ async function buildInferredRecords(): Promise<RecentRecord[]> {
       recordedAt: rec.startDate ?? undefined,
       previousResult: previousRecordValue(rec.tag, rec.attemptResult, rec.eventId,
         rec.type === 'average', rec.personIso2, rec.startDate),
+      competitionName: f.competitionName,
+      competitionNameZh: f.competitionNameZh,
       formattedCn: f.cn,
       formattedEn: f.en,
     });
@@ -323,6 +332,8 @@ async function fetchOnce(): Promise<void> {
       previousResult: previousRecordValue(tag, r.attemptResult, r.result.round.competitionEvent.event.id,
         r.type === 'average', r.result.person.country.iso2 || '',
         r.result.round.competitionEvent.competition.startDate),
+      competitionName: formatted.competitionName,
+      competitionNameZh: formatted.competitionNameZh,
       formattedCn: formatted.cn,
       formattedEn: formatted.en,
     });
