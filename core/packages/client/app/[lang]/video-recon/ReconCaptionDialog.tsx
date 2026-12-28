@@ -312,7 +312,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     setOutput(undefined);
     setProgress(undefined);
     return () => { task.current?.abort(); };
-  }, [file, style, prepared, cube, useCube, crop, solidFoundation, paintWireframe, paintHands, labels, subtitles, movieSelection, activeTransform]);
+  }, [file, style, prepared, cube, useCube, crop, solidFoundation, paintWireframe, paintHands, labels, subtitles, movieSelection, activeTransform, solveRange.start, solveRange.end]);
   const paint = useCallback((time: number) => {
     const layer = canvas.current, player = video.current;
     const ctx = layer?.getContext('2d');
@@ -497,10 +497,11 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     downloadBlob(file.name.replace(/\.[^.]+$/, '') + '.ass', new Blob(['\uFEFF', content], { type: 'text/plain;charset=utf-8' }));
   }
   const [customExport, setCustomExport] = useState<File>();
-  async function render(useOutput = false, selection?: ReconExportSelection) {
+  const solveSelection = { range: solveRange, crop };
+  async function render(useOutput: boolean, selection: ReconExportSelection) {
     if (task.current || !valid || !ready) return;
-    const matchesPreview = !!movie || !selection || (selection.captions !== false && selection.crop === crop
-      && selection.range.start === 0 && selection.range.end === duration);
+    const matchesPreview = selection.captions !== false && selection.crop === crop
+      && selection.range.start === solveRange.start && selection.range.end === solveRange.end;
     if (output && matchesPreview) {
       if (useOutput) onUse?.(output);
       else downloadBlob(output.name, output);
@@ -511,21 +512,20 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     try {
       controller.signal.throwIfAborted();
       cube?.setSolidFoundation?.(solidFoundation);
-      const overlays = selection?.captions !== false;
+      const overlays = selection.captions !== false;
       const paintOverlay = !overlays ? undefined : paintHands ? (ctx: CanvasRenderingContext2D, time: number, exportCrop?: PixelCrop) => {
         paintWireframe?.(ctx, time, exportCrop);
         paintHands(ctx, time, exportCrop);
       } : paintWireframe;
-      const selectedCrop = selection ? selection.crop : crop;
       const result = hasTransform
         ? await (await import('@/lib/video-recon/export-transformed')).renderTransformedReconVideo(
             file, activeTransform, overlays && subtitles ? prepared : [], style, percent => {
               if (!controller.signal.aborted) setProgress(Math.min(percent, 99));
-            }, controller.signal, overlays ? cube : undefined, selectedCrop, selection?.range, paintOverlay, movie ? labels : undefined)
+            }, controller.signal, overlays ? cube : undefined, selection.crop, selection.range, paintOverlay, movie ? labels : undefined)
         : await (await import('@/lib/video-tools/export')).renderReconVideo(
             file, overlays && subtitles ? prepared : [], style, percent => {
               if (!controller.signal.aborted) setProgress(Math.min(percent, 99));
-            }, controller.signal, overlays ? cube : undefined, selectedCrop, selection?.range, paintOverlay, movie ? labels : undefined);
+            }, controller.signal, overlays ? cube : undefined, selection.crop, selection.range, paintOverlay, movie ? labels : undefined);
       if (controller.signal.aborted) return;
       if (matchesPreview) setOutput(result);
       setProgress(100);
@@ -692,7 +692,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       {busy ? <button type="button" className="btn-secondary" onClick={() => task.current?.abort()}>
         {t('取消导出', 'Cancel export')} {progress}%</button> : <>
         <button type="button" className="btn-primary" disabled={!valid || !ready}
-          onClick={() => { video.current?.pause(); void render(false, { range: solveRange, crop }); }}>
+          onClick={() => { video.current?.pause(); void render(false, solveSelection); }}>
           {output ? t('保存 MP4', 'Save MP4') : t('导出 MP4', 'Export MP4')}</button>
         {output && navigator.canShare?.({ files: [output] }) && <button type="button" className="btn-primary"
           onClick={async () => {
@@ -728,7 +728,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
         items={useOptions} disabled={busy} triggerClassName="btn-primary" unstyledTrigger showArrow keyboardListNavigation
         onChange={value => {
           if (value === 'solution') onApply?.();
-          else void render(true);
+          else void render(true, solveSelection);
         }} />}
       {busy ? <button type="button" className="btn-secondary" onClick={() => task.current?.abort()}>
         {t('取消导出', 'Cancel export')}
@@ -742,7 +742,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
         ]} onChange={value => {
           if (value === 'source') downloadBlob(file.name, file);
           else if (value === 'custom') setCustomExport(file);
-          else void render(false, value === 'solve' ? { range: solveRange, crop } : { range: { start: 0, end: duration } });
+          else void render(false, value === 'solve' ? solveSelection : { range: { start: 0, end: duration } });
         }} />}
       <button type="button" className="btn-secondary" onClick={downloadAss}
         disabled={!valid || framing?.file !== file || !media.width || !media.height || busy}>{t('下载 ASS 字幕', 'Download ASS subtitles')}</button>

@@ -52,8 +52,9 @@ it('previews and exports the verified cues from one review surface, and drops st
   const onApply = vi.fn();
   const setSolidFoundation = vi.fn();
   let tracking = false;
+  let solveStart = 0, solveEnd = 2;
   function show(presentedTimestamp: number, recognized = true, cubeEngine: VideoReviewSurface['cubeEngine'] = 'three', solidFoundation = false, running = false) {
-    const view = { presentedTimestamp, running, showWireframe: tracking, handStatus: tracking ? 'ready' : undefined, position: 1.9, duration: 2, videoSize: { width: 480, height: 640 } } as VideoReviewSurface['view'];
+    const view = { presentedTimestamp, running, solveStart, solveEnd, showWireframe: tracking, handStatus: tracking ? 'ready' : undefined, position: 1.9, duration: 2, videoSize: { width: 480, height: 640 } } as VideoReviewSurface['view'];
     return act(async () => root.render(createElement(ReconCaptionEditor, {
       file, solution: '', scramble: "R'", event: '3x3', recognition: recognized ? draft : undefined, review: { view, workspace, overlay, settings, playerMenu, cubeEngine, solidFoundation, setSolidFoundation }, onUse, onApply: recognized ? onApply : undefined,
     })));
@@ -207,6 +208,22 @@ it('previews and exports the verified cues from one review surface, and drops st
     expect(renderReconVideo).toHaveBeenCalledTimes(2);
     expect(onUse).toHaveBeenCalledTimes(2);
     expect(downloadBlob).toHaveBeenCalledOnce();
+
+    // Attaching the solve after a full export must discard the old full-length MP4.
+    solveStart = .5;
+    solveEnd = 1.65;
+    await show(1.2, true, 'cubing', true);
+    const clip = new File(['clip'], 'solve.mp4');
+    vi.mocked(renderReconVideo).mockResolvedValueOnce(clip);
+    await selectUse('Reconstruction and video');
+    expect(vi.mocked(renderReconVideo).mock.lastCall?.[7]).toEqual({ start: .5, end: 1.65 });
+    expect(onUse).toHaveBeenLastCalledWith(clip);
+    await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Export"]')!.click());
+    const solveExport = [...dialog.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+      .find(item => item.textContent === 'Solve clip with captions');
+    await act(async () => solveExport!.click());
+    expect(downloadBlob).toHaveBeenLastCalledWith(clip.name, clip);
+    expect(renderReconVideo).toHaveBeenCalledTimes(3);
 
     // Custom exports must not reuse a preview containing tracking layers.
     tracking = true;
