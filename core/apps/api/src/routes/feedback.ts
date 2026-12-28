@@ -18,6 +18,7 @@
  * (Authentication→401, Cannot→403, Rate limit→429, Validation/invalid→400)。
  */
 import { Hono } from 'hono';
+import { feedbackPageUrl } from '@cuberoot/shared/feedback-url';
 import { getIp } from '../utils/analytics_helpers.js';
 import { bodyLimit } from 'hono/body-limit';
 import { promises as fs } from 'node:fs';
@@ -179,6 +180,12 @@ feedbackRoutes.post('/feedback', async (c) => {
     throw new Error('Validation: invalid json');
   }
 
+  if (!body || typeof body !== 'object') return c.json({ error: 'Invalid feedback' }, 400);
+  const pageUrl = feedbackPageUrl(body.pageUrl);
+  if (body.pageUrl != null && !pageUrl && (typeof body.pageUrl !== 'string' || body.pageUrl.trim())) {
+    return c.json({ error: 'Invalid feedback page URL' }, 400);
+  }
+
   const kind = typeof body.kind === 'string' && KINDS.has(body.kind) ? body.kind : 'other';
   const text = typeof body.body === 'string' ? body.body.trim() : '';
   if (!text) throw new Error('Validation: body is required');
@@ -204,7 +211,7 @@ feedbackRoutes.post('/feedback', async (c) => {
      RETURNING id`,
     [
       kind, text, user.wcaId, user.name ?? '',
-      str(body.contact, CONTACT_MAX), str(body.pageUrl, 500),
+      str(body.contact, CONTACT_MAX), pageUrl,
       str(body.lang, 8), str(body.theme, 16), str(body.viewport, 24), str(body.userAgent, 500),
     ],
   );
@@ -600,7 +607,7 @@ feedbackRoutes.get('/feedback', async (c) => {
     wcaName: r.wca_name,
     userId: userIds.get(r.wca_id) ?? null,
     contact: r.contact,
-    pageUrl: r.page_url,
+    pageUrl: feedbackPageUrl(r.page_url),
     lang: r.lang,
     theme: r.theme,
     viewport: r.viewport,

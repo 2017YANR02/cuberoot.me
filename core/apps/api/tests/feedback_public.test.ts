@@ -18,6 +18,7 @@ vi.mock('../src/utils/recon_helpers.js', () => ({
   checkRateLimit: vi.fn(),
   ADMIN_WCA_IDS: ['2017ADMIN01'],
 }));
+vi.mock('../src/utils/monitor_alerts.js', () => ({ notifyMonitorOwner: vi.fn(async () => {}) }));
 vi.mock('../src/monitors/bark.js', () => ({ sendBark: mocks.sendBark }));
 vi.mock('../src/utils/account.js', () => ({ publicUserIdsForOwnerKeys: mocks.publicUserIdsForOwnerKeys }));
 
@@ -161,5 +162,39 @@ describe('public feedback', () => {
       42, 'user', '2018REPLY01', 'Reply User', 'Community reply',
     ]);
     expect(mocks.sendBark).toHaveBeenCalledOnce();
+  });
+});
+
+
+describe('feedback page source', () => {
+  function submit(pageUrl: unknown) {
+    mocks.requireAuth.mockResolvedValue({ wcaId: 'u20', name: 'Owner' });
+    return feedbackRoutes.request('/feedback', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: 'Issue', pageUrl }),
+    });
+  }
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it.each([
+    'javascript:alert(1)', 'data:text/plain,hello', '//other.example', '/\\other.example',
+    '/a/..//other.example', 'https:///other.example', 'https://user@other.example',
+    'http://', 'https://a..b', '/path%zz', 'not a URL', 'https://a.test/\nb', '/'+ 'x'.repeat(500), 5,
+  ])('rejects malformed or misleading URL %s before writing', async value => {
+    const response = await submit(value);
+    expect(response.status).toBe(400);
+    expect(mocks.query).not.toHaveBeenCalled();
+    expect(mocks.sendBark).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['/zh/feedback?id=1#thread', '/zh/feedback?id=1#thread'],
+    ['HTTP://Example.com/path', 'http://example.com/path'],
+    ['https://例子.test/path', 'https://xn--fsqu00a.test/path'],
+    ['', null], [null, null],
+  ])('stores the canonical source for %s', async (source, expected) => {
+    mocks.query.mockResolvedValueOnce([{ n: 0 }]).mockResolvedValueOnce([{ id: 42 }]);
+    expect((await submit(source)).status).toBe(200);
+    expect(mocks.query.mock.calls[1][1][5]).toBe(expected);
   });
 });

@@ -7,6 +7,7 @@
  * (immutable 长缓存)。双主题走 globals.css token。文案本地 t(简,en)。
  */
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { feedbackPageUrl } from '@cuberoot/shared/feedback-url';
 import MoreToggle from '@/components/MoreToggle';
 import { useCallback, useEffect, useState } from 'react';
 import { useT } from '@/hooks/useT';
@@ -138,6 +139,7 @@ export default function FeedbackAdminPage() {
       <div className="fba-list">
         {items?.map((it) => {
           const Icon = KIND_ICON[it.kind];
+          const source = feedbackPageUrl(it.pageUrl);
           const expanded = open.has(it.id);
           return (
             <article key={it.id} className={`fba-card fba-status-${it.status}${it.unread ? ' is-unread' : ''}`}>
@@ -162,9 +164,9 @@ export default function FeedbackAdminPage() {
                 <span className="fba-who">{displayCuberName(it.wcaName, isZh) || it.wcaId}</span>
                 <UserIdLabel contact userId={it.userId} />
                 {it.contact && <span className="fba-contact">{it.contact}</span>}
-                {it.pageUrl && (
-                  <a className="fba-pageurl" href={it.pageUrl} target="_blank" rel="noreferrer">
-                    {t('查看反馈页面', 'View reported page')} <ExternalLink size={11} />
+                {source && (
+                  <a className="fba-pageurl" href={source} target="_blank" rel="noopener noreferrer">
+                    <bdi dir="ltr">{source}</bdi> <ExternalLink size={13} aria-hidden />
                   </a>
                 )}
               </div>

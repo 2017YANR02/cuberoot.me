@@ -75,3 +75,22 @@ it('exposes team editing based on the same account role', async () => {
   await setAdmin(true);
   expect(host.textContent).toBe('edit');
 });
+
+it('shows the actual feedback destination and discards unsafe legacy links', async () => {
+  const item = {
+    body: 'Issue', kind: 'bug' as const, wcaId: 'u7', wcaName: 'Owner', userId: null, contact: null,
+    lang: 'en', theme: null, viewport: null, userAgent: null, status: 'new' as const,
+    createdAt: '2026-01-01', updatedAt: '2026-01-01', lastReplyAt: null, lastReplyRole: null, media: [],
+  };
+  vi.mocked(fetchFeedbackList).mockResolvedValueOnce(
+    ['javascript:alert(1)', '//other.example', 'https://Other.example/help', '/zh/timer'].map((pageUrl, id) => ({ ...item, id, pageUrl })),
+  );
+  await setAdmin(true);
+  await act(async () => root.render(createElement(FeedbackAdminPage)));
+  const links = [...host.querySelectorAll('a.fba-pageurl')];
+  expect(links.map(a => a.textContent?.trim())).toEqual(['https://other.example/help', '/zh/timer']);
+  for (const a of links) {
+    expect(a.getAttribute('href')).toBe(a.textContent?.trim());
+    expect(a.getAttribute('rel')).toContain('noreferrer');
+  }
+});

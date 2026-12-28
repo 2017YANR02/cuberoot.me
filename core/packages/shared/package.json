@@ -367,6 +367,7 @@
       "./draw": "runtime-neutral",
       "./draw/words": "runtime-neutral",
       "./draw/controller": "runtime-neutral",
+      "./feedback-url": "runtime-neutral",
       "./user-error": "runtime-neutral"
     }
   },
@@ -1271,6 +1272,11 @@
       "types": "./src/draw/controller.ts",
       "node": "./dist/draw/controller.js",
       "default": "./src/draw/controller.ts"
+    },
+    "./feedback-url": {
+      "types": "./src/feedback-url.ts",
+      "node": "./dist/feedback-url.js",
+      "default": "./src/feedback-url.ts"
     },
     "./user-error": {
       "types": "./src/user-error.ts",
