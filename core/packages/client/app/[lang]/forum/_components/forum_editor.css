@@ -31,7 +31,7 @@
   cursor: pointer;
   transition: background 0.12s ease, color 0.12s ease;
 }
-.forum-editor-tool:hover {
+.forum-editor-tool:is(:hover, :focus-visible) {
   background: var(--muted);
   color: var(--foreground);
 }
@@ -285,5 +285,12 @@
     width: 100%;
     margin-left: 0;
     order: 10;
+  }
+}
+
+@media (pointer: coarse) {
+  .forum-editor-tool {
+    min-width: 44px;
+    min-height: 44px;
   }
 }

@@ -1027,3 +1027,11 @@
     transition: none;
   }
 }
+
+@media (pointer: coarse) {
+  .teaching-advanced-action {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .teaching-advanced-actions { flex-wrap: wrap; }
+}
