@@ -81,7 +81,7 @@ const controlKeys = new Set<string>([
   'autoSessionForEvent', 'autoEventForSession', 'wcaUseOptimal',
   'timerFont', 'timerFontScale', 'scrambleFont', 'scrambleFontScale', 'compactScramble', 'showCubePreview',
   'scrambleClickAction', 'hideAllUiWhileRunning', 'autoBackupEvery', 'bluetoothAutoReady', 'autoRecap', 'smartCubeCorrectionLimit',
-  'gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveCubeTurnSound', 'liveSolutionAnalysis', 'preScr',
+  'gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveCubeTurnSound', 'liveSolutionAnalysis', 'preScr', 'preScrT',
   'soundsEnabled', 'volume', 'voiceInspection', 'inspectionBeepAt', 'metronomeOn', 'metronomeBpm', 'cnMode',
 ] satisfies readonly (keyof TimerStoreSettings)[]);
 
@@ -214,8 +214,8 @@ function settingsControl(
     const index = NATIVE_TIMER_LIVE_VIEWS.indexOf(nativeTimerLiveView(timer.settings.liveCubeView));
     return { ...base, kind: 'picker' as const, ariaLabel: tr(TIMER_SMART_CUBE_LIVE_VIEW_LABEL, language), labels, index, value: labels[index] };
   }
-  if (key === 'preScr') {
-    const value = timer.settings.preScr;
+  if (key === 'preScr' || key === 'preScrT') {
+    const value = timer.settings[key];
     const option = CUBE_ORIENTATIONS.find(option => option.value === value) ?? { value, label: value };
     return { ...base, kind: 'orientation' as const, orientation: nativeTimerOrientationOption(option, language) };
   }
@@ -327,7 +327,7 @@ const soloSettingsSections = {
   ],
   'smart-cube': [
     { id: 'smart-cube-ready', title: TIMER_SMART_CUBE_SECTION_COPY.ready, keys: ['bluetoothAutoReady', 'smartCubeCorrectionLimit'] },
-    { id: 'smart-cube-live', title: TIMER_SMART_CUBE_SECTION_COPY.live, keys: ['gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveCubeTurnSound', 'liveSolutionAnalysis'] },
+    { id: 'smart-cube-live', title: TIMER_SMART_CUBE_SECTION_COPY.live, keys: ['gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveCubeTurnSound', 'preScrT', 'liveSolutionAnalysis'] },
     { id: 'smart-cube-after-solve', title: TIMER_SMART_CUBE_SECTION_COPY.solved, keys: ['autoRecap'] },
   ],
   appearance: [
@@ -578,9 +578,9 @@ export function nativeTimerSettingPatch(
   const field = settingFieldStates(timer, context)
     .find(candidate => settingStorageKey(candidate) === key && candidate.category === category && candidate.visible && !candidate.disabled);
   if (!field) return;
-  if (key === 'preScr') {
+  if (key === 'preScr' || key === 'preScrT') {
     return typeof selection === 'string' && CUBE_ORIENTATIONS.some(option => option.value === selection)
-      ? { preScr: selection } : undefined;
+      ? { [key]: selection } : undefined;
   }
   if (key === 'inspectionBeepAt') return typeof selection === 'string' ? { inspectionBeepAt: parseInspectionBeepInput(selection) } : undefined;
   if (key === 'smartCubeCorrectionLimit') {

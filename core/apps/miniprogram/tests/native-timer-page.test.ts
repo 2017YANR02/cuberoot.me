@@ -89,6 +89,8 @@ function fixture(useWca = false, now?: () => number, solutionHints = true) {
     markAttemptSplit(event: WechatMiniprogram.TouchEvent): void;
     openSheet(event: WechatMiniprogram.TouchEvent): void;
     openDeviceCenter(): void;
+    openScrambleOrientation(): void;
+    selectScrambleOrientation(event: WechatMiniprogram.TouchEvent): void;
     clearWca(event: WechatMiniprogram.TouchEvent): void;
     closeSheet(): void;
     chooseSource(event: WechatMiniprogram.TouchEvent): void;
@@ -264,6 +266,30 @@ describe('native timer source sheet lifecycle', () => {
       vi.advanceTimersByTime(20);
       expect(page.data).toMatchObject({ timingEnabled: true, display: '0.000' });
     } finally { vi.useRealTimers(); }
+  });
+
+  it('keeps smart-cube training and ordinary scramble grips independent', () => {
+    const { page, timer } = fixture();
+    page.openSheet(event({ sheet: 'settings' }));
+    const select = (category: string, value: string) => {
+      selectSettingsCategory(page, category);
+      page.openScrambleOrientation();
+      const menu = page.data.orientationMenu as { options: { value: string }[] };
+      const index = menu.options.findIndex(option => option.value === value);
+      expect(index).toBeGreaterThanOrEqual(0);
+      page.selectScrambleOrientation(event({ index: String(index) }));
+      expect(page.data.orientationMenu).toBeNull();
+    };
+    select('scramble', 'x');
+    select('smart-cube', 'z2');
+    expect(timer.settings).toMatchObject({ preScr: 'x', preScrT: 'z2' });
+    page.openScrambleOrientation();
+    expect(page.data.orientationMenu).toMatchObject({
+      options: expect.arrayContaining([expect.objectContaining({ selected: true, value: 'z2' })]),
+    });
+    selectSettingsCategory(page, 'scramble');
+    page.selectScrambleOrientation(event({ index: '0' }));
+    expect(timer.settings).toMatchObject({ preScr: 'x', preScrT: 'z2' });
   });
 
   it('groups settings and hides only surrounding controls during a run', () => {

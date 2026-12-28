@@ -141,6 +141,7 @@ describe('native timer settings adapters', () => {
       { key: 'liveCubeView', kind: 'picker', index: 0, labels: ['cuberoot.js', 'q2Look', '展开图', '立体图'] },
       { key: 'liveCubeFinish', kind: 'picker', index: 0, labels: ['原版', '亮面 UV', '磨砂（雾面）'] },
       { key: 'liveCubeTurnSound', kind: 'switch', checked: true },
+      { key: 'preScrT', kind: 'orientation', label: '训练朝向' },
     ]);
     expect(nativeTimerSettingPatch(timer, 'smart-cube', 'liveCubeTurnSound', false, capability)).toEqual({ liveCubeTurnSound: false });
     expect(nativeTimerSettingPatch(timer, 'smart-cube', 'gyroEnabled', false, capability)).toEqual({ gyroEnabled: false });

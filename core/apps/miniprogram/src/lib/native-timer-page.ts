@@ -1384,6 +1384,12 @@ function ensureNativeTimer(p: NativePage) {
   return timer;
 }
 
+function orientationField(category: unknown) {
+  const field = TIMER_SETTING_FIELD_CONTRACTS.find(item => item.category === category && item.value.kind === 'orientation');
+  const key = field?.storagePath;
+  if (field && (key === 'preScr' || key === 'preScrT')) return { key, category: field.category };
+}
+
 function nativeSettingsData(page: NativePage, t: NativeTimer, language: MiniProgramLocale) {
   const model = nativeTimerSettingsModel(t, nativeSettingsContext(page), language);
   const offLabel = copy(language).off;
@@ -3185,12 +3191,13 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     },
     openScrambleOrientation() {
       const p = this as unknown as NativePage, timer = p.nativeTimer;
-      if (p.sheet !== 'settings' || this.data.settingsCategory !== 'scramble' || !timer || timer.busy) return;
-      const options = nativeTimerOrientationOptions(timer.settings.preScr);
+      const field = orientationField(this.data.settingsCategory);
+      if (p.sheet !== 'settings' || !field || !timer || timer.busy) return;
+      const options = nativeTimerOrientationOptions(timer.settings[field.key]);
       const viewport = p.soloViewport ?? nativeContentViewport() ?? { width: 393, height: 658 };
       const generation = p.sheetGeneration;
       const show = (anchor?: { left: number; top: number; bottom: number }) => {
-        if (p.sheetGeneration !== generation || this.data.settingsCategory !== 'scramble' || timer.busy) return;
+        if (p.sheetGeneration !== generation || this.data.settingsCategory !== field.category || timer.busy) return;
         const width = Math.min(124, viewport.width - 16), gap = 6;
         const belowTop = (anchor?.bottom ?? viewport.height / 2) + gap;
         const below = viewport.height - belowTop - 8;
@@ -3198,7 +3205,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         const height = Math.max(0, Math.max(above, below));
         const top = below >= height ? belowTop : 8 + above - height;
         const left = Math.max(8, Math.min(anchor?.left ?? viewport.width - width - 18, viewport.width - width - 8));
-        this.setData({ orientationMenu: { options, current: options.findIndex(option => option.selected),
+        this.setData({ orientationMenu: { key: field.key, options, current: options.findIndex(option => option.selected),
           style: `left:${left}px;top:${top}px;width:${width}px;height:${height}px` } });
       };
       const query = p.createSelectorQuery?.();
@@ -3209,9 +3216,11 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     closeScrambleOrientation() { this.setData({ orientationMenu: null }); },
     selectScrambleOrientation(e: WechatMiniprogram.TouchEvent) {
       const p = this as unknown as NativePage, timer = p.nativeTimer;
-      if (p.sheet !== 'settings' || this.data.settingsCategory !== 'scramble' || !this.data.orientationMenu || !timer) return;
-      const option = nativeTimerOrientationOptions(timer.settings.preScr)[Number(e.currentTarget.dataset.index)];
-      const patch = nativeTimerSettingPatch(timer, 'scramble', 'preScr', option?.value);
+      const field = orientationField(this.data.settingsCategory);
+      const menu = this.data.orientationMenu;
+      if (p.sheet !== 'settings' || !field || !timer || !menu || typeof menu !== 'object' || !('key' in menu) || menu.key !== field.key) return;
+      const option = nativeTimerOrientationOptions(timer.settings[field.key])[Number(e.currentTarget.dataset.index)];
+      const patch = nativeTimerSettingPatch(timer, field.category, field.key, option?.value);
       if (patch) timer.updateSettings(patch);
       this.closeScrambleOrientation();
       refresh(p, true);
