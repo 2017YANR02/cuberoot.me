@@ -300,6 +300,8 @@ import {
   browserPrintTransport,
   useGestureWheel,
   type TimerPrintControllerHandle,
+  type TimerOverlayId,
+  type TimerOverlayOpenChangeDetails,
 } from '@cuberoot/timer-ui';
 import SolveRecapPlaceholder from '@cuberoot/timer-ui/solve-recap-placeholder';
 import '@cuberoot/timer-ui/solve-recap.css';
@@ -2709,7 +2711,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     onPressCancel: () => { if (!smartCubeInputBlocked()) cancelPress(); },
     onPressUp: () => { if (padMode) return; if (!timingOn()) { nextScramble(); return; } onPressUp(); },
     onArmCancel: () => { if (!smartCubeInputBlocked()) cancelArm(); },
-    ignoreTarget: shouldIgnoreTimerTarget,
+    ignoreTarget: target => anyModalOpenRef.current || shouldIgnoreTimerTarget(target),
   });
 
   // Mouse handlers on the React node are now redundant (pointerdown covers
@@ -3038,7 +3040,13 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const panelFullscreen = panelTab !== null && !isDesktop;
   const [difficultyOpen, setDifficultyOpen] = useState(false);
   const confirmOpen = useTimerConfirmOpen();
-  const otherModalOpen = difficultyOpen || confirmOpen || (settings.scrambleSource === 'manual' && manualEditing) || !!assessment?.blocked || !!videoReview || layoutEditing || solverBlocking ||
+  const [deviceMenuOpen, setDeviceMenuOpen] = useState(false);
+  const [toolbarMenu, setToolbarMenu] = useState<TimerOverlayId | null>(null);
+  const changeToolbarMenu = useCallback((open: boolean, { id }: TimerOverlayOpenChangeDetails) => {
+    // A closing picker must not unblock a second picker opened in the same interaction.
+    setToolbarMenu(current => open ? id : current === id ? null : current);
+  }, []);
+  const otherModalOpen = deviceMenuOpen || toolbarMenu !== null || difficultyOpen || confirmOpen || (settings.scrambleSource === 'manual' && manualEditing) || !!assessment?.blocked || !!videoReview || layoutEditing || solverBlocking ||
     settingsOpen || bluetoothOpen || devices.open ||
     trainerSubsetOpen !== null || statsModalOpen || historyOverlayOpen ||
     manualEntryOpen || solverOpen || bulkScrambleOpen ||
@@ -3763,7 +3771,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
               }}>
               <Video size={16} aria-hidden />
             </button>}
-          <WebTimerDeviceCenter
+          <WebTimerDeviceCenter onMenuOpenChange={setDeviceMenuOpen}
             triggerRef={bluetoothButtonRef}
             className="shell-topbar-device-center"
             cube={supportsSmartCube ? bluetoothCube : undefined}
@@ -3788,11 +3796,11 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
               />
             )}
           </WebTimerDeviceCenter>
-          <TimerTrainingMenu assessment={guided} assignedContent={competition?.sourceLabel ?? lesson?.contentLabel} currentEvent={event} onTimerEventChange={selectEvent}
+          <TimerTrainingMenu onOpenChange={changeToolbarMenu} assessment={guided} assignedContent={competition?.sourceLabel ?? lesson?.contentLabel} currentEvent={event} onTimerEventChange={selectEvent}
             disabled={!sourceControlsEnabled} showProject
             onAdvancedSettings={() => setSettingsOpen(true)}
             sourceControl={competition || isPllChain ? () => null : onSelectCases => <span className="timer-practice-control">
-          <TimerScrambleSourceSelect
+          <TimerScrambleSourceSelect onOpenChange={changeToolbarMenu}
             readOnly={guided} showArrow={false}
             disabled={!sourceControlsEnabled}
             className="shell-scramble-source-select"
