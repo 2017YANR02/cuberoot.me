@@ -144,6 +144,21 @@ describe('shared compact TimerStatsPanel', () => {
       node.getAttribute('data-stat-row')
     ))).toEqual(['time']);
     expect(container.querySelector('.rolling-stats-column-pickers')).toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('.stats-expand-toggle')!.click());
+    expect(container.querySelector('.stats-grid')?.textContent).toBe('best6 pts');
+    expect(container.querySelector('.stats-foot')?.textContent).not.toContain('σ');
+  });
+
+  it('renders move thresholds and single values in FMC', async () => {
+    const solves = [30, 40, 50, 55, 60].map(n => solve(String(n), n * 1000, { event: '333fm' }));
+    await act(async () => root.render(createElement(TimerStatsPanel, {
+      event: '333fm', labels, onRollingColumnsChange: vi.fn(), rollingColumns: [], solves,
+    })));
+    const row = container.querySelector('[data-stat-row="time"]')!;
+    expect(row.querySelector('.st-label')?.textContent).toBe('Moves');
+    expect(row.querySelector('.st-cur')?.textContent).toBe('60');
+    expect(row.querySelector('.st-best')?.textContent).toBe('30');
+    expect(container.querySelector('.subx-lbl')?.textContent).toMatch(/^sub-\d+$/);
   });
 });
 

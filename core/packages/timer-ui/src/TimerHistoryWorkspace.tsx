@@ -969,7 +969,7 @@ export function TimerHistoryWorkspace({
             picker={visibleStatColumns.length > 0
               ? minimal ? <div className="rolling-stats-column-pickers rolling-stats-column-pickers--header">{visibleStatColumns.map(key => <span key={key}>{key}</span>)}</div> : <TimerRollingStatsPicker columns={rollingStatColumns} triggerColumns={visibleStatColumns} labels={rollingPickerLabels} onColumnsChange={onRollingColumnsChange} viewportBottomInset={viewportBottomInset} />
               : undefined}
-            resultLabel={panelEvent === '333mbld'
+            resultLabel={panelEvent === '333fm' ? tr({ zh: '步数', en: 'Moves' }) : panelEvent === '333mbld'
               ? tr({ zh: '成绩', en: 'Result' })
               : tr({ zh: '时间', en: 'Time' })}
           />

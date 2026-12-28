@@ -1,5 +1,7 @@
 'use client';
 
+import { TimerWorkspaceLanguage, useWorkspaceText } from './workspace/localization';
+import { multiBlindPointsLabel } from './workspace/stats-labels';
 import MoreToggle from './MoreToggle';
 import {
   bestBestOfN,
@@ -12,6 +14,7 @@ import {
   formatMbldResult,
   formatMs,
   formatSolveResult,
+  mbldPoints,
   meanOfAll,
   meanOfN,
   parseRollingStatKey,
@@ -26,7 +29,7 @@ import {
   type RollingStatKey,
   type Solve,
 } from '@cuberoot/shared/timer';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useContext, useMemo, useState, type ReactNode } from 'react';
 
 import {
   TimerRollingStatsPicker,
@@ -96,6 +99,11 @@ export function TimerStatsPanel({
   solves,
   viewportBottomInset = 0,
 }: TimerStatsPanelProps) {
+  const tr = useWorkspaceText();
+  const language = useContext(TimerWorkspaceLanguage);
+  const singleLabel = event === '333fm' ? tr({ zh: '步数', en: 'Moves' })
+    : event === '333mbld' ? tr({ zh: '成绩', en: 'Result' }) : labels.single;
+  const multi = event === '333mbld';
   const [expanded, setExpanded] = useState(defaultExpanded);
   const columns = useMemo(
     () => summaryOnly
@@ -109,7 +117,7 @@ export function TimerStatsPanel({
     const last = solves.length ? solves[solves.length - 1] : null;
     const rows: StatsTableRow[] = [{
       key: 'time',
-      label: labels.single,
+      label: singleLabel,
       current: last ? formatSolveResult(last) : '-',
       best: event === '333mbld'
         ? (() => {
@@ -128,12 +136,16 @@ export function TimerStatsPanel({
       });
     }
     return rows;
-  }, [columns, event, labels.single, solves]);
+  }, [columns, event, singleLabel, solves]);
 
-  const sd = useMemo(() => summaryOnly ? null : stdDev(solves), [solves, summaryOnly]);
-  const subX = useMemo(() => summaryOnly ? [] : subXBreakdown(solves), [solves, summaryOnly]);
+  const sd = useMemo(() => summaryOnly || multi ? null : stdDev(solves), [solves, summaryOnly, multi]);
+  const subX = useMemo(() => summaryOnly ? [] : subXBreakdown(solves, event), [solves, summaryOnly, event]);
   const extras = useMemo(() => {
     if (summaryOnly || !expanded) return [];
+    if (event === '333mbld') {
+      const best = bestMbldSolve(solves);
+      return [{ label: labels.best, value: best ? multiBlindPointsLabel(mbldPoints(best)!)[language] : '—' }];
+    }
     const format = (ms: number | null) => (event ? formatEventMs(event, ms) : formatMs(ms));
     const rows: Array<{ label: string; value: string }> = [
       { label: labels.mean, value: format(meanOfAll(solves)) },
@@ -153,7 +165,7 @@ export function TimerStatsPanel({
       }
     }
     return rows;
-  }, [columns, event, labels.bestBo3, labels.bestMo3, labels.mean, labels.worst, solves, expanded, summaryOnly]);
+  }, [columns, event, language, labels.best, labels.bestBo3, labels.bestMo3, labels.mean, labels.worst, solves, expanded, summaryOnly]);
 
   return (
     <div className={['stats-panel', className].filter(Boolean).join(' ')}>
@@ -191,7 +203,7 @@ export function TimerStatsPanel({
       </div>
 
       {!summaryOnly && <><div className="stats-foot">
-        <span>σ {sd === null ? '—' : (event ? formatEventMs(event, Math.round(sd)) : formatMs(Math.round(sd)))}</span>
+        {!multi && <span>σ {sd === null ? '—' : (event ? formatEventMs(event, Math.round(sd)) : formatMs(Math.round(sd)))}</span>}
         <span>{labels.count} {solves.length}</span>
       </div>
 
@@ -216,7 +228,7 @@ export function TimerStatsPanel({
 
       {subX.length > 0 && (
         <section className="subx-section">
-          <h3>{labels.subX}</h3>
+          <h3>{multi ? tr({ zh: '积分达标占比', en: 'Score thresholds' }) : labels.subX}</h3>
           <div className="subx-list">
             {subX.map(item => (
               <div className="subx-row" key={item.threshold}>
