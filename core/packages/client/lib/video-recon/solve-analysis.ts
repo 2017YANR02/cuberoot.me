@@ -67,7 +67,9 @@ export function observeVideoSolve(scramble: string, steps: readonly MoveStep[], 
     for (const m of step.state_moves) moves.push({ m: m.replaceAll('’', "'"), ts });
     moveEndByFrame.set(step.frame_index, moves.length - 1);
   }
-  const firstTurn = commits[0]?.frame_index ?? Infinity;
+  // Known-scramble alignment can prepend a whole-cube rotation to the
+  // first stationary frame. Only a layer turn closes the opening window.
+  const firstTurn = turns[0]?.frame_index ?? Infinity;
   const lastTurn = commits.at(-1)?.frame_index ?? -Infinity;
   const lastTurnTime = measuredTimes.get(lastTurn) ?? lastTurn / clockFps;
   const opening = rows.findLast(row => row.frame < firstTurn && row.timestamp <= start)
