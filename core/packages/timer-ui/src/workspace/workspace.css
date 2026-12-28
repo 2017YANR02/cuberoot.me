@@ -1,5 +1,7 @@
 /* --- StatsModal --- */
 .stats-modal { max-width: 600px; }
+/* Leave 16px inside the dialog for the segmented control shadow. */
+.stats-modal-body > .segment-viewport { max-width: calc(100% - 16px); }
 .stats-modal-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
