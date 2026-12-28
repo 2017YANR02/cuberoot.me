@@ -8,7 +8,7 @@
  *   id, event, ts, scramble, time_ms, penalty, effective_time_ms, comment,
  *   move_count, htm, qtm,
  *   cross_ms, f2l_ms, oll_ms, pll_ms,
- *   oll_case, pll_case, cross_side
+ *   oll_case, pll_case, cross_side, mbld_solved, mbld_attempted
  *
  * Stage durations / HTM / case labels prefer `stageSegments` (rich, computed
  * by the recognizer) over the legacy `stages` field (three numbers the user
@@ -40,6 +40,8 @@ const COLUMNS = [
   'oll_case',
   'pll_case',
   'cross_side',
+  'mbld_solved',
+  'mbld_attempted',
 ] as const;
 
 /** Quote-escape one field per RFC 4180. */
@@ -112,15 +114,15 @@ function stageDurations(s: Solve): {
   }
   const st = s.stages;
   if (!st) return { crossMs: null, f2lMs: null, ollMs: null, pllMs: null };
-  const cross = typeof st.cross === 'number' ? st.cross : null;
-  const f2l = typeof st.f2l === 'number' ? st.f2l : null;
-  const oll = typeof st.oll === 'number' ? st.oll : null;
-  const pll = typeof st.pll === 'number' ? st.pll : null;
+  // Cumulative checkpoints cannot tell us a stage duration without its start.
+  const elapsed = (start?: number, end?: number) =>
+    start !== undefined && end !== undefined && start >= 0 && start <= end && end <= s.timeMs
+      ? end - start : null;
   return {
-    crossMs: cross,
-    f2lMs: cross !== null && f2l !== null ? f2l - cross : f2l,
-    ollMs: f2l !== null && oll !== null ? oll - f2l : null,
-    pllMs: oll !== null && pll !== null ? pll - oll : null,
+    crossMs: elapsed(0, st.cross),
+    f2lMs: elapsed(st.cross, st.f2l),
+    ollMs: elapsed(st.f2l, st.oll),
+    pllMs: elapsed(st.oll, st.pll),
   };
 }
 
@@ -155,6 +157,8 @@ function rowFor(s: Solve): string {
     ollCase ?? '',
     pllCase ?? '',
     crossSide ?? '',
+    numOrEmpty(s.mbld?.solved),
+    numOrEmpty(s.mbld?.attempted),
   ];
   return fields.map(csvEscape).join(',');
 }

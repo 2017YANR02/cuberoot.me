@@ -48,7 +48,8 @@ import { useMetronome, setMetronome, tapTempo } from '@/lib/metronome';
 import { CountryInput } from '@/components/CountryInput';
 
 import SharedBoolToggle from '@/components/BoolToggle';
-import { TimerResetSettings, TimerExportSettings } from '@cuberoot/timer-ui';
+import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
+import { TimerResetSettings, TimerExportSettings, type TimerExportFormat } from '@cuberoot/timer-ui';
 import { tr } from '@/i18n/tr';
 
 
@@ -158,73 +159,54 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
     const a = document.createElement('a');
     a.href = url;
     a.download = fileName;
-    a.click();
-    URL.revokeObjectURL(url);
+    try { a.click(); }
+    finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
   }
 
-  function onCubeRootExport(): void {
-    const date = new Date().toISOString().slice(0, 10);
-    downloadText(exportJson(), 'application/json', `cuberoot-timer-${date}.json`);
-    flashIoMsg(tr({ zh: 'CubeRoot 备份已导出', en: 'CubeRoot backup exported' }));
-  }
-
-  async function onCstimerExport(): Promise<void> {
+  async function onExport(format: TimerExportFormat): Promise<void> {
     try {
-      const { json, solveCount, sessionCount } = await exportCstimerJson();
-      if (solveCount === 0) {
-        alert(tr({ zh: '当前没有可导出的成绩。', en: 'No solves to export.'
+      const date = toLocalIsoDate();
+      if (format === 'cuberoot') {
+        downloadText(exportJson(), 'application/json', `cuberoot-timer-${date}.json`);
+        flashIoMsg(tr({ zh: 'CubeRoot 备份已导出', en: 'CubeRoot backup exported' }));
+        return;
+      }
+      if (format === 'speedstacks') {
+        const solves = loadAll()[event] ?? [];
+        if (!solves.length) {
+          flashIoMsg(tr({ zh: '当前项目没有可导出的成绩。', en: 'No solves to export for this event.' }));
+          return;
+        }
+        downloadText(exportSpeedstacks(solves), 'text/plain;charset=utf-8', `cuberoot-timer-${event}-${date}.ss.txt`);
+        flashIoMsg(tr({
+          zh: `已导出当前项目的 ${solves.length} 条成绩`,
+          en: `Exported ${solves.length} ${solves.length === 1 ? 'solve' : 'solves'} from this event`,
         }));
         return;
       }
-      const d = new Date();
-      const yyyy = d.getFullYear();
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      downloadText(json, 'application/json', `cuberoot-export-${yyyy}-${mm}-${dd}.json`);
-      flashIoMsg(tr({
-        zh: `已导出 ${solveCount} 条成绩（${sessionCount} 个分组）`,
-        en: `Exported ${solveCount} ${solveCount === 1 ? 'solve' : 'solves'} from ${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'}`,
-      }));
+      const result = format === 'cstimer' ? await exportCstimerJson() : exportSolvesCsv();
+      const { solveCount } = result;
+      if (!solveCount) {
+        flashIoMsg(tr({ zh: '当前没有可导出的成绩。', en: 'No solves to export.' }));
+        return;
+      }
+      if ('json' in result) {
+        const { sessionCount } = result;
+        downloadText(result.json, 'application/json', `cuberoot-export-${date}.json`);
+        flashIoMsg(tr({
+          zh: `已导出 ${solveCount} 条成绩（${sessionCount} 个分组）`,
+          en: `Exported ${solveCount} ${solveCount === 1 ? 'solve' : 'solves'} from ${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'}`,
+        }));
+      } else {
+        downloadText(result.csv, 'text/csv;charset=utf-8', `cuberoot-solves-${date}.csv`);
+        flashIoMsg(tr({
+          zh: `已导出 ${solveCount} 条成绩`,
+          en: `Exported ${solveCount} ${solveCount === 1 ? 'solve' : 'solves'}`,
+        }));
+      }
     } catch {
-      alert(tr({ zh: '导出失败。', en: 'Export failed.'
-    }));
+      flashIoMsg(tr({ zh: '导出失败。', en: 'Export failed.' }));
     }
-  }
-
-  function onCsvExport(): void {
-    try {
-      const { csv, solveCount } = exportSolvesCsv();
-      const d = new Date();
-      const yyyy = d.getFullYear();
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      downloadText(csv, 'text/csv;charset=utf-8', `cuberoot-solves-${yyyy}-${mm}-${dd}.csv`);
-      flashIoMsg(tr({
-        zh: `已导出 ${solveCount} 条成绩`,
-        en: `Exported ${solveCount} ${solveCount === 1 ? 'solve' : 'solves'}`,
-      }));
-    } catch {
-      alert(tr({ zh: '导出失败。', en: 'Export failed.'
-    }));
-    }
-  }
-
-  function onSpeedstacksExport(): void {
-    const solves = loadAll()[event] ?? [];
-    if (solves.length === 0) {
-      alert(tr({ zh: '当前项目没有可导出的成绩。', en: 'No solves to export for this event.' }));
-      return;
-    }
-    const date = new Date().toISOString().slice(0, 10);
-    downloadText(
-      exportSpeedstacks(solves),
-      'text/plain;charset=utf-8',
-      `cuberoot-timer-${event}-${date}.ss.txt`,
-    );
-    flashIoMsg(tr({
-      zh: `已导出当前项目的 ${solves.length} 条成绩`,
-      en: `Exported ${solves.length} ${solves.length === 1 ? 'solve' : 'solves'} from this event`,
-    }));
   }
 
   const settingStates = timerSettingFieldStates({
@@ -391,12 +373,7 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
             catch { setUndoFailed(true); }
           }}>{undo.label}</button>}
           {undoFailed && <p role="alert">{tr({zh:'撤销失败，已保留原记录。',en:'Undo failed. Your data was kept.'})}</p>}
-          <TimerExportSettings localize={tr} onExport={format => {
-            if (format === 'cuberoot') onCubeRootExport();
-            else if (format === 'cstimer') void onCstimerExport();
-            else if (format === 'csv') onCsvExport();
-            else onSpeedstacksExport();
-          }} />
+          <TimerExportSettings localize={tr} onExport={onExport} />
           {ioMsg !== null && (
             <p className="hint" role="status" aria-live="polite">{ioMsg}</p>
           )}
