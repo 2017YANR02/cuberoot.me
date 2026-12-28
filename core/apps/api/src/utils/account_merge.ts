@@ -169,6 +169,9 @@ export async function mergeAccounts(sourceUserId: number, targetUserId: number, 
           END,
           region_code = COALESCE(target.region_code, source.region_code),
           city_name = COALESCE(target.city_name, source.city_name),
+          store_renewal_contact = COALESCE(target.store_renewal_contact, source.store_renewal_contact),
+          store_renewal_contact_kind = CASE WHEN target.store_renewal_contact IS NULL
+            THEN source.store_renewal_contact_kind ELSE target.store_renewal_contact_kind END,
           public_intro = COALESCE(target.public_intro, source.public_intro),
           public_intro_image_ids = CASE
             WHEN target.public_intro_image_ids = '[]'::jsonb THEN source.public_intro_image_ids
@@ -196,6 +199,7 @@ export async function mergeAccounts(sourceUserId: number, targetUserId: number, 
         UPDATE app_users SET
           display_name = '', avatar_url = NULL, avatar_source = 'auto', avatar_preset = NULL,
           wca_id = NULL, is_admin = FALSE, full_name = NULL, birth_date = NULL, gender = NULL,
+          store_renewal_contact = NULL, store_renewal_contact_kind = NULL,
           country_iso2 = NULL, region_code = NULL, city_name = NULL, public_intro = NULL,
           public_intro_image_ids = '[]'::jsonb, show_in_member_list = FALSE,
           password_hash = NULL, password_updated_at = NULL, email_notify = FALSE, lang = NULL, site_settings = NULL,

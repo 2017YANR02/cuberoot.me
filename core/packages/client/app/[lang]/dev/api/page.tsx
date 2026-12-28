@@ -1043,7 +1043,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'membership', m: 'PUT', p: '/v1/membership/gallery/:id/visibility', g: 'login', c: 'no-store', zh: '申请公开、撤回或改为私密', en: 'Request publication, withdraw, or make private' },
   { d: 'membership', m: 'GET', p: '/v1/membership/gallery/review', g: 'admin', c: 'no-store', zh: '照片公开申请队列', en: 'Photo publication review queue' },
   { d: 'membership', m: 'POST', p: '/v1/membership/gallery/:id/review', g: 'admin', c: 'no-store', zh: '通过或拒绝公开申请', en: 'Approve or decline photo publication' },
-  { d: 'membership', m: 'PUT', p: '/v1/membership/me/contact', g: 'login', zh: '改联系方式', en: 'Update contact' },
+  { d: 'membership', m: 'PUT', p: '/v1/membership/me/contact', g: 'login', zh: '更新本人网站或商店会员续费联系方式', en: 'Update my web or store membership renewal contact' },
   { d: 'membership', m: 'POST', p: '/v1/membership/orders', g: 'login', zh: '创建订单', en: 'Create order' },
   { d: 'membership', m: 'GET', p: '/v1/membership/orders/:no', g: 'login', zh: '查订单状态', en: 'Order status' },
   { d: 'membership', m: 'POST', p: '/v1/membership/notify/alipay', g: 'webhook', c: 'no-store', zh: '支付宝异步回调(验签)', en: 'Alipay notify (signed)' },

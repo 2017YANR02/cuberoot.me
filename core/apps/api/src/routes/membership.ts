@@ -176,6 +176,8 @@ interface MembershipRow {
   last_order_no: string | null;
   contact: string | null;
   contact_kind: string | null;
+  store_renewal_contact?: string | null;
+  store_renewal_contact_kind?: string | null;
   note: string | null;
   public_intro?: string | null;
   public_intro_image_ids?: unknown;
@@ -211,6 +213,7 @@ function isActive(expiresAt: Date | null): boolean {
 }
 
 function membershipToJson(m: MembershipRow) {
+  const store = m.source === 'apple' || m.source === 'google';
   return {
     wcaId: m.wca_id,
     vipId: m.vip_number == null ? undefined : formatVipId(m.vip_number),
@@ -222,8 +225,8 @@ function membershipToJson(m: MembershipRow) {
     lifetime: m.expires_at == null,
     active: isActive(m.expires_at),
     source: m.source,
-    contact: m.contact ?? undefined,
-    contactKind: m.contact_kind ?? undefined,
+    contact: (store ? m.store_renewal_contact : m.contact) ?? undefined,
+    contactKind: (store ? m.store_renewal_contact_kind : m.contact_kind) ?? undefined,
     profileIntro: m.public_intro ?? undefined,
     profileImageIds: profileImageIds(m.public_intro_image_ids),
     showInMemberList: m.show_in_member_list !== false,
@@ -339,7 +342,8 @@ membershipRoutes.get('/membership/me', async (c) => {
   c.header('Cache-Control', 'no-store');
   const user = await requireAuth(c);
   const rows = await query<MembershipRow>(
-    `SELECT m.*, u.public_intro, u.public_intro_image_ids, u.show_in_member_list
+    `SELECT m.*, u.public_intro, u.public_intro_image_ids, u.show_in_member_list,
+            u.store_renewal_contact, u.store_renewal_contact_kind
        FROM effective_memberships m
        LEFT JOIN app_users u ON UPPER(COALESCE(u.wca_id, 'u' || u.id::text)) = UPPER(m.wca_id)
       WHERE m.wca_id = ?`,
@@ -455,15 +459,29 @@ membershipRoutes.put('/membership/me/contact', async (c) => {
   const note = b.note != null && b.note !== '' ? String(b.note).slice(0, 500) : null;
 
   const rows = await query<MembershipRow>(
-    `UPDATE memberships m
-        SET contact = ?, contact_kind = ?, note = ?
-       FROM app_users u
-      WHERE m.wca_id = ? AND UPPER(u.wca_id) = UPPER(m.wca_id)
-      RETURNING m.*, u.public_intro, u.public_intro_image_ids, u.show_in_member_list`,
-    [contact, kind, note, user.wcaId],
+    // Save against the same effective grant as GET /me. A store subscription
+    // can outlast a web purchase, or exist without any web purchase at all.
+    `WITH member AS (
+       SELECT m.*, u.id AS uid, u.public_intro, u.public_intro_image_ids, u.show_in_member_list
+         FROM effective_memberships m
+         JOIN app_users u ON UPPER(COALESCE(u.wca_id, 'u' || u.id::text)) = UPPER(m.wca_id)
+        WHERE m.wca_id = ? AND (m.expires_at IS NULL OR m.expires_at > NOW())
+     ), website AS (
+       UPDATE memberships w SET contact = ?, contact_kind = ?, note = ?
+         FROM member m
+        WHERE w.wca_id = m.wca_id AND m.source NOT IN ('apple', 'google')
+        RETURNING w.wca_id
+     ), store AS (
+       UPDATE app_users u SET store_renewal_contact = ?, store_renewal_contact_kind = ?
+         FROM member m
+        WHERE u.id = m.uid AND m.source IN ('apple', 'google')
+        RETURNING u.id
+     )
+     SELECT * FROM member WHERE EXISTS (SELECT FROM website) OR EXISTS (SELECT FROM store)`,
+    [user.wcaId, contact, kind, note, contact, kind],
   );
   if (!rows.length) return c.json({ error: 'no membership' }, 404);
-  return c.json({ membership: membershipToJson(rows[0]) });
+  return c.json({ membership: { ...membershipToJson(rows[0]), contact: contact ?? undefined, contactKind: kind ?? undefined } });
 });
 
 // ─────────────────────────── 登录:下单 ───────────────────────────

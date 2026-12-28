@@ -61,13 +61,18 @@ function planUnit(plan: MembershipPlan): string {
 }
 
 export default function MembershipPage() {
+  const user = useAuthUser();
+  // Do not retain another member's private contact or pending save across accounts.
+  return <MembershipContent key={user?.uid ?? user?.wcaId ?? 'guest'} user={user} />;
+}
+
+function MembershipContent({ user }: { user: ReturnType<typeof useAuthUser> }) {
   const { content: benefits, setContent: setBenefits } = useMembershipBenefits();
   const benefitMap = new Map(benefits.items.map(item => [item.id, item]));
   const router = useRouter();
   const lang = useLang();
   const isZh = lang !== 'en';
 
-  const user = useAuthUser();
   const hasAppBack = useInstalledAccountDetailNavigation();
   const login = authActions.login;
   const [mounted, setMounted] = useState(false);

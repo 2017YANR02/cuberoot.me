@@ -462,6 +462,8 @@ CREATE INDEX IF NOT EXISTS idx_battle_rooms_updated ON battle_rooms(updated_at);
 -- Platform depends on the canonical account and public teacher-directory
 -- identities, so their final table definitions precede the Platform schema.
 CREATE TABLE app_users (
+  store_renewal_contact VARCHAR(200),
+  store_renewal_contact_kind VARCHAR(12),
   site_settings JSONB CHECK (jsonb_typeof(site_settings) = 'object'),
   teacher_signature_mode VARCHAR(16) NOT NULL DEFAULT 'name' CHECK (teacher_signature_mode IN ('name', 'organization', 'both')),
   teacher_signature_organization VARCHAR(160) NOT NULL DEFAULT '' CHECK (CHAR_LENGTH(teacher_signature_organization) <= 40),
