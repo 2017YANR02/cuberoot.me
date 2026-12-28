@@ -1,7 +1,15 @@
 import { animationWindows, prepareCaptions } from '../recon-captions';
+import { manualCues } from './manual-timing';
 import { bounds, type Clip } from './project';
 
+export function filmCues(clip: Clip) {
+  if (!clip.replay?.manual) return clip.captions ?? [];
+  const { start, stop } = bounds(clip, false);
+  return manualCues(clip.replay.manual, start, stop);
+}
+
 export function canSimulate(clip: Clip) {
+  if (clip.replay?.manual) return !!clip.replay.manual.stages.length;
   return !!clip.replay?.captured?.rows.length && !!clip.captions?.some(c => c.marks?.some(Boolean));
 }
 
@@ -18,7 +26,7 @@ export function tableVariation(key: string) {
 
 export function performanceTrack(clip: Clip) {
   const { start, stop, score } = bounds(clip, false);
-  const cues = prepareCaptions(clip.captions ?? []);
+  const cues = prepareCaptions(filmCues(clip));
   const moves = cues.flatMap((cue, stage) => cue.turns.map(turn => ({ ...turn, stage })))
     .filter(m => Number.isFinite(m.from) && Number.isFinite(m.to));
   const turns = animationWindows(moves).map((window, i) => ({ ...window, text: moves[i].text, stage: moves[i].stage }));

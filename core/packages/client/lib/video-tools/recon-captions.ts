@@ -18,15 +18,18 @@ export const initialCaptionStyle: CaptionStyle = {
   font: 'CaptionPixter', size: 64, stroke: 6, x: .5, y: .30, comments: false,
 };
 
-export function solutionCues(solution: string, start: number): CaptionCue[] {
-  const rows = solution.split(/\r?\n/).map(row => row.trim()).filter(Boolean).map(text => {
+export function solutionLines(solution: string) {
+  return solution.split(/\r?\n/).map(row => row.trim()).filter(Boolean).map(text => {
     const comment = text.split('//').slice(1).join('//');
     const match = comment.match(/\((\d+(?:\.\d+)?)(?:\s*\+\s*(\d+(?:\.\d+)?))?\)\s*$/);
     return { text, inspection: /^\s*(?:insp(?:ection)?|观察)\s*$/i.test(comment),
       seconds: match ? Number(match[1]) + Number(match[2] ?? 0) : undefined };
   });
+}
+
+export function solutionCues(solution: string, start: number): CaptionCue[] {
   let cursor = start;
-  return rows.filter(row => !row.inspection).map(row => {
+  return solutionLines(solution).filter(row => !row.inspection).map(row => {
     const from = cursor;
     cursor = Math.round((cursor + (row.seconds ?? NaN)) * 1000) / 1000;
     return { text: row.text, start: from, end: cursor };

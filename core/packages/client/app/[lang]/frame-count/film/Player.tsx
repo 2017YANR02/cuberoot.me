@@ -178,7 +178,7 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
           const pos = point(video.current!.currentTime);
           seek(pos);
           const inside = clip.estimated && pos <= to && pos - (score?.raw ?? 0) >= from;
-          edit({ stop: pos, estimated: false, from: inside ? from : undefined, to: inside ? to : undefined, ...(clip.replay?.captured ? {} : { captions: undefined }) });
+          edit({ stop: pos, estimated: false, from: inside ? from : undefined, to: inside ? to : undefined, ...(clip.replay?.captured || clip.replay?.manual ? {} : { captions: undefined }) });
         }}>{t('标记拍表', 'Mark stop')}</button>
       </div>
       {clip.stop != null && <div className="rf-row">

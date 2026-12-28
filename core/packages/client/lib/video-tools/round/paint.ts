@@ -5,6 +5,7 @@ import { tr } from '@/i18n/tr';
 import { eventDisplayName } from '../../wca-events';
 import { orientedDimensions } from '../orientation';
 import { initialCaptionStyle, paintCaption, prepareCaptions } from '../recon-captions';
+import { filmCues } from './simulation';
 import { bounds, scoreboard, type Project } from './project';
 
 // Snapshot the classic site palette. The editor itself follows the device,
@@ -36,11 +37,11 @@ export async function prepareArtwork(art: Artwork, { person, signature, logo }: 
 export function makePainter(p: Project, art: Artwork) {
   const { paper, ink, muted, rule, accent, sans, mono, serif } = art;
   const event = eventDisplayName(p.event, art.zh);
-  const cues = p.clips.map(c => prepareCaptions(c.captions ?? []));
-  const totals = p.clips.map((clip, i) => clip.captions?.length
-    ? buildCaptionHeader(clip.captions.map(c => c.text).join('\n'), bounds(clip, i === p.clips.length - 1).score?.raw ?? 0, '3x3') : '');
+  const cues = p.clips.map(c => prepareCaptions(filmCues(c)));
+  const totals = cues.map((lines, i) => lines.length
+    ? buildCaptionHeader(lines.map(c => c.text).join('\n'), bounds(p.clips[i], false).score?.raw ?? 0, p.event) : '');
   const metrics = cues.map((lines, i) => {
-    const stm = computeStm(lines.map(line => line.text).join('\n'), '3x3');
+    const stm = computeStm(lines.map(line => line.text).join('\n'), p.event);
     const raw = bounds(p.clips[i], false).score?.raw ?? 0;
     const tps = computeTps(stm, raw);
     return [stm + ' STM', tps ? tps.toFixed(2) + ' TPS' : ''].filter(Boolean).join('     ');
