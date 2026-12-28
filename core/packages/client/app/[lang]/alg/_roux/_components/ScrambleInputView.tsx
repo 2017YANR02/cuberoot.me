@@ -5,7 +5,7 @@
 // scrambles / a solution (one per line); the two action buttons dispatch
 // `scrambleInput` (raw, or inverted "use as solution"). Logic / dispatch / state
 // preserved. MUI: Button→button, TextField(multiline)→textarea, Dialog→../ui
-// Modal, EditIcon→lucide Pencil. useMediaQuery(up('sm'))→!useIsMobile(599).
+// Modal, EditIcon→lucide Pencil.
 // react-ga removed (was not present here). props: { display, scrambles, dispatch }.
 
 import React from 'react';
@@ -13,7 +13,6 @@ import { Pencil } from '@app-foundation/icons/lucide';
 
 import { Action } from '@/lib/roux/Types';
 import { MoveSeq } from '@/lib/roux/CubeLib';
-import { useIsMobile } from '@/hooks/useIsMobile';
 
 import { Modal } from './ui';
 import { useRT } from '../i18n';
@@ -58,8 +57,6 @@ export function ScrambleInputView(props: {
     setValue(props.scrambles.join('\n'));
   }, [props.scrambles]);
 
-  const gt_sm = !useIsMobile(599);
-
   return (
     <>
       <div>
@@ -70,8 +67,8 @@ export function ScrambleInputView(props: {
           }
           onClick={toggleEdit}
         >
-          <Pencil size={gt_sm ? 16 : 18} />
-          {gt_sm && <span>{t('Input')}</span>}
+          <Pencil size={16} />
+          <span>{t('Input')}</span>
         </button>
       </div>
 

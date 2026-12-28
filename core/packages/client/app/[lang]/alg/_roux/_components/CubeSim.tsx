@@ -150,6 +150,8 @@ function createPainter() {
     const enableBorder = true
     const renderer = new THREE.WebGLRenderer({ antialias: true })
     renderer.setPixelRatio(window.devicePixelRatio)
+    renderer.domElement.style.display = 'block'
+    renderer.domElement.style.width = '100%'
     const controls = new OrbitControls(camera, renderer.domElement)
     const render = () => renderer.render(scene, camera)
     controls.addEventListener('change', render)
@@ -364,7 +366,7 @@ function createPainter() {
         const resetCamera = !cubeG || (config.hintDistance ?? 3) !== hintDistance
         clearCube()
         hintDistance = config.hintDistance ?? 3
-        renderer.setSize(config.width, config.height)
+        renderer.setSize(config.width, config.height, false)
         camera.aspect = config.width / config.height
         camera.updateProjectionMatrix()
         renderer.setClearColor(config.theme === 'bright' ? '#eeeeef' : '#252525')
@@ -433,7 +435,7 @@ function CubeSim(props: Config) {
 
     return <div
         ref={mount}
-        style={{ width: props.width, height: props.height, zIndex: 1 }}
+        style={{ width: props.width, maxWidth: '100%', zIndex: 1 }}
     />;
 }
 
