@@ -21,7 +21,7 @@ import { T, tr, useLang } from '@/i18n/tr';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { websocketApiUrl } from '@/lib/api-base';
 import { getAuthUser, getSessionToken, getWcaToken, useAuthUser, useOwnerKey } from '@/lib/auth-store';
-import { DocumentApiError, fetchDocument, updateDocumentTitle, type DocumentDetails } from '@/lib/document-api';
+import { normalizeDocumentId, DocumentApiError, fetchDocument, updateDocumentTitle, type DocumentDetails } from '@/lib/document-api';
 import { buildSpreadsheetPdf, exportSpreadsheetCsv, exportSpreadsheetPdf, exportSpreadsheetXlsx } from '@/lib/spreadsheet-export';
 import { snapshot, SpreadsheetGrid, type SheetMap } from '@app-foundation/collaborative-documents/spreadsheet-grid';
 import { repairSpreadsheetSheets } from '@/lib/spreadsheet-yjs';
@@ -29,7 +29,8 @@ import './spreadsheet.css';
 type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 type EditorSession = { ydoc: Y.Doc; provider: HocuspocusProvider; undo: Y.UndoManager };
 export default function SpreadsheetEditorPage() {
-  const [id] = useQueryState('id', parseAsString.withDefault(''));
+  const [rawId] = useQueryState('id', parseAsString.withDefault(''));
+  const id = normalizeDocumentId(rawId);
   const viewer = useOwnerKey();
   return <Editor key={JSON.stringify([id, viewer])} id={id} />;
 }

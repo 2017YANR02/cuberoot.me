@@ -3,7 +3,7 @@ import { Database } from '@hocuspocus/extension-database';
 import { ADMIN_WCA_IDS, BANNED_WCA_IDS } from '@cuberoot/shared/admin';
 import { query } from '../db/connection.js';
 import { authenticateUser, type WcaUser } from '../utils/recon_helpers.js';
-import { documentAccessFor, type DocumentRole } from './access.js';
+import { documentAccessFor, isDocumentId, type DocumentRole } from './access.js';
 import { assertCommentOnlyUpdate } from './comment-permissions.js';
 import { notify } from '../utils/notify.js';
 
@@ -12,7 +12,9 @@ const accessTimers = new Map<string, ReturnType<typeof setInterval>>();
 type DocumentContext = WcaUser & { role: DocumentRole; token: string; linkShared: boolean };
 
 function documentId(name: string): string {
-  return name.startsWith('document.') ? name.slice('document.'.length) : '';
+  const id = name.startsWith('document.') ? name.slice('document.'.length) : '';
+  // Use a single room per UUID so revocations always reach every connection.
+  return isDocumentId(id) && id === id.toLowerCase() ? id : '';
 }
 
 type SubscriberRow = { user_key: string; title: string; kind: 'document' | 'spreadsheet' };
@@ -78,7 +80,8 @@ export const collaborativeDocuments = new Hocuspocus<DocumentContext>({
   ],
   async onAuthenticate({ documentName, token, connectionConfig }) {
     const id = documentId(documentName);
-    const user = id ? await authenticateUser(token ? `Bearer ${token}` : undefined) : null;
+    if (!id) throw new Error('Document not found');
+    const user = await authenticateUser(token ? `Bearer ${token}` : undefined);
     if (token && !user || user && BANNED_WCA_IDS.includes(user.wcaId)) throw new Error('Authentication required');
     const access = await documentAccessFor(id, user);
     if (!access) throw new Error('Document access denied');

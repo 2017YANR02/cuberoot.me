@@ -15,7 +15,7 @@ import WcaAuth from '@/components/WcaAuth';
 import { T, tr, useLang } from '@/i18n/tr';
 import { websocketApiUrl } from '@/lib/api-base';
 import { getAuthUser, getSessionToken, getWcaToken, useAuthUser, useOwnerKey } from '@/lib/auth-store';
-import { DocumentApiError, fetchDocument, markDocumentSeen, updateDocumentSubscription, updateDocumentTitle, type DocumentDetails } from '@/lib/document-api';
+import { normalizeDocumentId, DocumentApiError, fetchDocument, markDocumentSeen, updateDocumentSubscription, updateDocumentTitle, type DocumentDetails } from '@/lib/document-api';
 import { CollaborativeDocumentEditor, type DocumentEditorSession } from './CollaborativeDocumentEditor';
 import './editor.css';
 
@@ -27,7 +27,8 @@ function websocketUrl(): string {
 }
 
 export default function DocumentEditorPage() {
-  const [id] = useQueryState('id', parseAsString.withDefault(''));
+  const [rawId] = useQueryState('id', parseAsString.withDefault(''));
+  const id = normalizeDocumentId(rawId);
   const viewer = useOwnerKey();
   return <Editor key={JSON.stringify([id, viewer])} id={id} />;
 }

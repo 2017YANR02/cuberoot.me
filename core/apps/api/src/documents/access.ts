@@ -29,7 +29,10 @@ export function resolveDocumentAccess(row: DocumentAccess, user: WcaUser | null)
     canExport: role === 'owner' || (role === 'editor' ? row.editors_can_export : row.viewers_can_export),
   };
 }
+export const isDocumentId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
 export async function documentAccessFor(id: string, user: WcaUser | null) {
+  if (!isDocumentId(id)) return null;
   const rows = await query<DocumentAccess>(
     `SELECT ${DOCUMENT_ACCESS_COLUMNS} FROM collaborative_documents d
      LEFT JOIN collaborative_document_members m ON m.document_id = d.id AND m.user_key = ?

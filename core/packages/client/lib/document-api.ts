@@ -64,6 +64,10 @@ export async function fetchDocuments(kind: DocumentKind | 'all' = 'document', se
   return (await fetchDocumentLibrary(kind, search, signal)).documents;
 }
 
+export function normalizeDocumentId(id: string): string {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id.toLowerCase() : '';
+}
+
 export class DocumentApiError extends Error {
   readonly status: number;
   constructor(message: string, status: number) {

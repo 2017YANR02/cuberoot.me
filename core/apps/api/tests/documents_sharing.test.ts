@@ -136,3 +136,15 @@ describe('sharing route', () => {
     expect(await response.json()).toMatchObject({ document: { role: 'commenter' }, canManage: false });
   });
 });
+
+describe('malformed document and spreadsheet links', () => {
+  it.each([
+    ['GET', ''], ['DELETE', ''], ['PATCH', ''], ['POST', '/seen'], ['PUT', '/subscription'],
+    ['PUT', '/sharing'], ['POST', '/members'], ['PATCH', '/members/u11'], ['DELETE', '/members/u11'],
+  ])('returns 404 before querying PostgreSQL for %s /:id%s', async (method, suffix) => {
+    const response = await app.request('/v1/documents/' + id.slice(1) + suffix, {method, headers:{Authorization:'owner'}});
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({error:'Document not found'});
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+});

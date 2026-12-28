@@ -15,7 +15,7 @@ import {
   requireAuth,
   type WcaUser,
 } from '../utils/recon_helpers.js';
-import { documentAccessFor, sharingJson, type DocumentRole } from '../documents/access.js';
+import { documentAccessFor, isDocumentId, sharingJson, type DocumentRole } from '../documents/access.js';
 import { listAccessibleDocuments } from '../documents/search.js';
 import { canCreateDocuments, documentCreatorPredicate, documentCreatorParams } from '../documents/create-access.js';
 import { collaborativeDocuments } from '../documents/realtime.js';
@@ -237,6 +237,15 @@ documentRoutes.get('/documents/people', async (c) => {
   });
 });
 
+// Register after the named routes, before all reads and writes (including direct deletes).
+documentRoutes.use('/documents/:id/*', async (c, next) => {
+  if (!isDocumentId(c.req.param('id'))) {
+    c.header('Cache-Control', NO_STORE);
+    return c.json({ error: 'Document not found' }, 404);
+  }
+  await next();
+});
+
 documentRoutes.get('/documents/:id', async (c) => {
   c.header('Cache-Control', NO_STORE);
   const me = await authenticateUser(c.req.header('Authorization'));
@@ -325,7 +334,7 @@ documentRoutes.delete('/documents/:id', async (c) => {
     [id, me.wcaId],
   );
   if (!rows.length) return c.json({ error: 'Document not found or not owned by you' }, 404);
-  collaborativeDocuments.closeConnections(`document.${id}`);
+  collaborativeDocuments.closeConnections(`document.${id.toLowerCase()}`);
   return c.json({ ok: true });
 });
 
@@ -372,7 +381,7 @@ documentRoutes.put('/documents/:id/sharing', async (c) => {
       WHERE id = ? AND editors_can_share = TRUE RETURNING id`, [body.access, body.role, id]);
     if (!updated.length) return c.json({ error: 'Cannot manage document sharing' }, 403);
   }
-  collaborativeDocuments.closeConnections(`document.${id}`);
+  collaborativeDocuments.closeConnections(`document.${id.toLowerCase()}`);
   return c.json({ ok: true });
 });
 
@@ -398,7 +407,7 @@ documentRoutes.post('/documents/:id/members', async (c) => {
      WHERE collaborative_document_members.role <> 'owner'`,
     [id, userKey, role, me.wcaId],
   );
-  collaborativeDocuments.closeConnections(`document.${id}`);
+  collaborativeDocuments.closeConnections(`document.${id.toLowerCase()}`);
   return c.json({ ok: true });
 });
 
@@ -415,7 +424,7 @@ documentRoutes.patch('/documents/:id/members/:userKey', async (c) => {
      WHERE document_id = ? AND user_key = ? AND role <> 'owner' RETURNING user_key`,
     [body.role, id, c.req.param('userKey')],
   );
-  if (rows.length) collaborativeDocuments.closeConnections(`document.${id}`);
+  if (rows.length) collaborativeDocuments.closeConnections(`document.${id.toLowerCase()}`);
   return rows.length ? c.json({ ok: true }) : c.json({ error: 'Member not found' }, 404);
 });
 
@@ -430,6 +439,6 @@ documentRoutes.delete('/documents/:id/members/:userKey', async (c) => {
      WHERE document_id = ? AND user_key = ? AND role <> 'owner' RETURNING user_key`,
     [id, c.req.param('userKey')],
   );
-  if (rows.length) collaborativeDocuments.closeConnections(`document.${id}`);
+  if (rows.length) collaborativeDocuments.closeConnections(`document.${id.toLowerCase()}`);
   return rows.length ? c.json({ ok: true }) : c.json({ error: 'Member not found' }, 404);
 });
