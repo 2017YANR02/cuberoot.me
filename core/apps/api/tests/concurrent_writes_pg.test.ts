@@ -83,11 +83,18 @@ describe.skipIf(!databaseUrl)('concurrent API writes (isolated PostgreSQL)', () 
     await db.unsafe('CREATE FUNCTION trg_set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at = NOW(); RETURN NEW; END $$');
     await db.unsafe(migration('0066_forum.sql'));
     await db.unsafe(migration('0074_forum_review.sql'));
+    // Every post write checks for declared AI content and visible marked attachments.
+    await db.unsafe(`CREATE TABLE app_users (id bigint, wca_id text, public_intro_image_ids jsonb, is_admin boolean);
+      CREATE TABLE effective_memberships (wca_id text, expires_at timestamptz)`);
+    for (const file of ['0026_article.sql', '0163_forum_videos.sql', '0301_gallery_publication.sql',
+      '0410_forum_ai_generated.sql', '0411_forum_media_ai_check.sql']) {
+      await db.unsafe(migration(file));
+    }
     await db.unsafe(migration('0055_paint_drawings.sql'));
   });
   beforeEach(async () => {
     afterRead = undefined;
-    await db.unsafe('TRUNCATE comments, edits, recons, quiz_question_reports, quiz_questions, alg_case_marks, alg_case_srs, alg_set_progress, forum_reports, forum_reactions, forum_posts, forum_threads, paint_drawings RESTART IDENTITY');
+    await db.unsafe('TRUNCATE comments, edits, recons, quiz_question_reports, quiz_questions, alg_case_marks, alg_case_srs, alg_set_progress, forum_reports, forum_reactions, forum_videos, forum_posts, forum_threads, paint_drawings RESTART IDENTITY');
     await db`INSERT INTO recons (id, alternatives) VALUES (1, '[]'), (2, '[]')`;
     await db`INSERT INTO comments (id, recon_id) VALUES (11, 1), (12, 1), (21, 2)`;
   });
