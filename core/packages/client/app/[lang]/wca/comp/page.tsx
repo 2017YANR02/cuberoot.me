@@ -1325,7 +1325,7 @@ function CalendarPageInner() {
                   </div>
                   <label
                     className="comp-filters-row comp-filters-row--select"
-                    title={tr({ zh: '首秀：国家＝只显示每个国家有史以来的第一场 WCA 比赛；项目＝只显示每个项目有史以来第一次出现的那场比赛（配合左侧国家 / 下方项目筛选可锁定某国或某项目，日期列点「最早在前」按时间看登场顺序）', en: 'Debuts: Country = each country’s first-ever WCA competition; Event = each event’s first-ever appearance (combine with the country filter or event chips to focus one, click the date header for oldest-first)' })}
+                    title={tr({ zh: '首秀：国家＝只显示每个国家有史以来的第一场 WCA 比赛；项目＝只显示每个项目有史以来第一次出现的那场比赛（配合左侧国家 / 下方项目筛选可锁定某国或某项目，日期列点「最早在前」按时间看登场顺序）', en: 'Debuts: Country = each country\'s first-ever WCA competition; Event = each event\'s first-ever appearance (combine with the country filter or event chips to focus one, click the date header for oldest-first)' })}
                   >
                     <span className="comp-filters-label">{tr({ zh: '首秀', en: 'Debuts' })}</span>
                     <select

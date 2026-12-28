@@ -99,7 +99,7 @@ export default function SharedCalendarClient() {
 
   // 分享页的标题只有客户端知道(服务端拿不到 token),所以这里保留 useDocumentTitle。
   const pageTitle = data?.title
-    || (data?.ownerName ? tr({ zh: `${data.ownerName} 的日历`, en: `${data.ownerName}’s calendar` }) : '');
+    || (data?.ownerName ? tr({ zh: `${data.ownerName} 的日历`, en: `${data.ownerName}'s calendar` }) : '');
   useDocumentTitle(
     pageTitle || tr({ zh: '共享日历', en: 'Shared calendar' }),
     pageTitle || 'Shared calendar',
