@@ -134,3 +134,30 @@ describe('Double ZBLL trainer', () => {
     vi.clearAllTimers(); vi.useRealTimers();
   });
 });
+
+it('resumes solve grading after returning from a longer double ZBLL history', async () => {
+  const { useAlgSrs } = await import('@/lib/alg-srs-store');
+  useAlgSrs.getState().loadSrs('3x3', 'zbll');
+  vi.useFakeTimers();
+  try {
+    boot(4);
+    const st = store.getState;
+    st().setSrsFromSolves(true);
+    const attempt = () => {
+      st().startTimer(1000);
+      st().stopTimer(2000);
+      st().setTimerState(TimerState.NOT_RUNNING);
+    };
+    attempt();
+    expect(st().solves[0].bottomKey).toBeTruthy();
+    expect(useAlgSrs.getState().recs).toEqual({});
+    st().setDoubleZbll(false);
+    expect(st().solves).toHaveLength(0);
+    const key = st().currentKey!;
+    attempt();
+    expect(useAlgSrs.getState().recs[key]?.n).toBe(1);
+  } finally {
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+  }
+});

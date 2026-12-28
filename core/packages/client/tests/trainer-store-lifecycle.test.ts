@@ -357,3 +357,32 @@ describe('progress-page drills', () => {
     }
   });
 });
+
+describe('solve-driven memory schedule', () => {
+  it('only grades newly committed attempts, including after deletion and clearing', async () => {
+    const { useAlgSrs } = await import('@/lib/alg-srs-store');
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    state().setMode('recap');
+    const attempt = (key: string) => {
+      state().setScope([key]);
+      expect(state().currentKey).toBe(key);
+      state().startTimer(1000);
+      state().stopTimer(2000);
+      state().setTimerState(TimerState.NOT_RUNNING);
+    };
+    state().setSrsFromSolves(false);
+    attempt(keys[0]);
+    state().setSrsFromSolves(true);
+    attempt(keys[1]);
+    expect(Object.keys(useAlgSrs.getState().recs)).toEqual([keys[1]]);
+    state().deleteSolve(0);
+    attempt(keys[2]);
+    state().clearSolves();
+    attempt(keys[3]);
+    expect(Object.keys(useAlgSrs.getState().recs)).toEqual(keys.slice(1, 4));
+    state().setMode('train');
+    attempt(keys[4]);
+    state().setMode('recap');
+    expect(Object.keys(useAlgSrs.getState().recs)).toEqual(keys.slice(1, 4));
+  });
+});

@@ -74,9 +74,8 @@ import OrientationPicker from './OrientationPicker';
 import TrainerSplitScreen from './TrainerSplitScreen';
 import { hasScrambleSolution, puzzleHasSmartCube, scrambleSolution } from './smartcube';
 import { resolveAlgPuzzle } from '@cuberoot/shared/timer/training-events';
-import { useAlgSrs, autoMarkFromSrs } from './alg-srs-store';
+import { useAlgSrs } from './alg-srs-store';
 import { useAlgSweep } from './alg-sweep-store';
-import { gradeFromSolve } from '@cuberoot/shared/practice/alg-srs';
 import './trainer.css';
 import './memory.css';
 
@@ -1171,39 +1170,6 @@ export function StandardTrainer<C extends PracticeCube>({
       window.removeEventListener('blur', cancel);
     };
   }, [advanceScramble]);
-
-  /**
-   * 计时成绩也算一次「复习」—— 手上做出来了就是记得住,这一把该喂回记忆调度里,
-   * 否则计时练一整晚,记忆模式明天还当你没碰过。
-   *
-   * 去重:只有**当前到期**(或从没练过)的 case 才计分。同一个 case 在一场里连做十把,
-   * 第一把之后它已经被排到未来了,后面九把不再改期 —— 这正是间隔重复要的语义。
-   * 快慢基线取本场全部成功成绩的中位数(见 gradeFromSolve)。
-   */
-  const gradeSrs = useAlgSrs(s => s.grade);
-  const lastGradedSolve = useRef(-1);
-  // Restored solves are history, not new attempts in this mounting of the trainer.
-  useEffect(() => { lastGradedSolve.current = solves.length - 1; }, [storePuzzle, storeSet]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!sessionReady || !srsFromSolves || solves.length === 0) return;
-    // 训练模式(随机抽)不产生任何持久进度:LSLL 一套 149,188 个 case,随机刷出来的
-    // 排期既过不完一轮、也永远抽不全,只会把每用户 20,000 条的记录额度白白吃掉。
-    // 指针照常前进 —— 否则中途切到复习模式会把之前随机刷的那一串补记一遍。
-    const skip = mode === 'train';
-    const okMs = solves.filter(s => !s.bottomKey && s.penalty === 'ok').map(s => s.ms).sort((a, b) => a - b);
-    const median = okMs.length >= 3 ? okMs[Math.floor(okMs.length / 2)] : null;
-    const now = Date.now();
-    for (let i = Math.max(0, lastGradedSolve.current + 1); i < solves.length; i++) {
-      const sv = solves[i];
-      lastGradedSolve.current = i;
-      if (skip || sv.bottomKey || sv.chain?.missed) continue;
-      const rec = useAlgSrs.getState().recs[sv.caseKey];
-      if (rec && rec.n > 0 && rec.d > now) continue;   // 这张卡今天已经排过期了
-      const g = gradeFromSolve(sv.ms, sv.penalty, median);
-      const next = gradeSrs(sv.caseKey, g);
-      if (useTrainerStore.getState().srsAutoMark) autoMarkFromSrs(sv.caseKey, next, g);
-    }
-  }, [sessionReady, solves, srsFromSolves, gradeSrs, mode]);
 
   // ── 成绩驱动的标记升降级建议(只建议不自动改,标记主权在用户)──
   // 升:该 case 近 5 把全成功,且这 5 把的中位数不慢于本 session 全部成功成绩的中位数

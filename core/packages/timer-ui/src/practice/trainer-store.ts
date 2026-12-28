@@ -3,6 +3,8 @@
 
 import { practiceStorage } from './services';
 import { create } from 'zustand';
+import { gradeFromSolve } from '@cuberoot/shared/practice/alg-srs';
+import { useAlgSrs, autoMarkFromSrs } from './alg-srs-store';
 import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
 import {
   generateScramble, cstimerStyleScramble, F2L_SLOTS, f2lFinalAdjustmentVariants,
@@ -618,6 +620,22 @@ function doublePllSelection(st: Pick<TrainerState, 'cases' | 'selected' | 'scope
     selected: select(st.selected),
     scope: st.scope === null ? null : select(st.scope),
   };
+}
+
+// Grade only the committed attempt. Replacing the history (including switching
+// double ZBLL), editing penalties and changing preferences are never attempts.
+function gradeAttempt(st: TrainerState, solve: TrainerSolve, history: TrainerSolve[]) {
+  if (!st.srsFromSolves || st.mode === 'train' || solve.bottomKey || solve.chain?.missed) return;
+  const srs = useAlgSrs.getState();
+  const sameSet = srs.sets ? mixSessionId(srs.sets) === st.set : srs.set === st.set?.split(':', 1)[0];
+  if (srs.puzzle !== st.puzzle || !sameSet) return;
+  const rec = srs.recs[solve.caseKey];
+  if (rec && rec.n > 0 && rec.d > Date.now()) return;
+  const okMs = history.filter(s => !s.bottomKey && s.penalty === 'ok').map(s => s.ms).sort((a, b) => a - b);
+  const median = okMs.length >= 3 ? okMs[Math.floor(okMs.length / 2)] : null;
+  const grade = gradeFromSolve(solve.ms, solve.penalty, median);
+  const next = srs.grade(solve.caseKey, grade);
+  if (st.srsAutoMark) autoMarkFromSrs(solve.caseKey, next, grade);
 }
 
 export const useTrainerStore = create<TrainerState>((set, get) => {
@@ -2153,6 +2171,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         timerState: TimerState.STOPPING,
         observingIdx: newSolves.length - 1,
       });
+      gradeAttempt(settings, newSolve, newSolves);
       if (missed) {
         // Re-arm the same scramble with a fresh attempt identity. Never consume a queued target.
         const { idx, list } = settings.hist;
