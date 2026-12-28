@@ -85,6 +85,21 @@ import { ClientLoadStatus } from './PracticeHost';
 import { SettingsPopover } from './TrainingSettings';
 
 
+// Keep the animation clock below session, cube and history subscriptions.
+// External devices can report an already-running attempt on the first frame.
+function RunningTrainerClock({ startedAt, font }: { startedAt: number; font: string }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    let frame = requestAnimationFrame(tick);
+    function tick() {
+      setNow(Date.now());
+      frame = requestAnimationFrame(tick);
+    }
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return <TimerDisplay state={TimerState.RUNNING} ms={Math.max(0, now - startedAt)} font={font} />;
+}
+
 // The light bulb answers the exact scramble, including randomized turns. The
 // library link still opens every alternative from its original reference state.
 function PracticeAnswer({ puzzle, set, item, scramble }: {
@@ -541,19 +556,6 @@ export function StandardTrainer<C extends PracticeCube>({
   const setSolvePenalty = useTrainerStore(s => s.setSolvePenalty);
   const deleteSolve = useTrainerStore(s => s.deleteSolve);
   const clearSolves = useTrainerStore(s => s.clearSolves);
-
-  // allow-hydration-volatile-state: now is invisible in the SSR idle timer and starts changing only while running.
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (timerState !== TimerState.RUNNING) return;
-    let raf = 0;
-    const tick = () => {
-      setNow(Date.now());
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [timerState]);
 
   useEvidence({ timerState, solves, puzzle, setSlug, mode });
   // 偏好(pre-AUF / 计时 / 模式 / 字体)只在挂载后补水 —— SSG 壳渲染默认值,避免水合不一致
@@ -1436,7 +1438,6 @@ export function StandardTrainer<C extends PracticeCube>({
   if (emptySelection && !trainingHost) return <div className="trainer-root">{emptySelection}</div>;
 
   const ms =
-    timerState === TimerState.RUNNING ? now - timerStarted :
     timerState === TimerState.READY || timerState === TimerState.AWAITING_READY ? 0 :
     solves.length > 0 ? solves[solves.length - 1].ms : 0;
 
@@ -2371,8 +2372,9 @@ export function StandardTrainer<C extends PracticeCube>({
               />
             </div>
           )}
-          {timing && (
-            <TimerDisplay
+          {timing && (timerState === TimerState.RUNNING
+            ? <RunningTrainerClock key={timerStarted} startedAt={timerStarted} font={timerFont} />
+            : <TimerDisplay
               state={timerState}
               ms={ms}
               penalty={solves.length > 0 ? solves[solves.length - 1].penalty : undefined}

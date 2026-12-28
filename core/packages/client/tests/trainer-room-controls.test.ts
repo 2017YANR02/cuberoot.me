@@ -71,7 +71,7 @@ vi.mock('@/app/[lang]/alg/_trainer/useTrainerCube', () => ({
   }),
 }));
 vi.mock('@cuberoot/timer-ui/practice/trainer-components', () => ({
-  TimerDisplay: () => null, ScrambleHeader: () => null, SolveCard: () => null,
+  TimerDisplay: ({ ms }: { ms: number }) => createElement('output', { 'data-clock': true }, ms), ScrambleHeader: () => null, SolveCard: () => null,
   TrainerSummary: () => null, StatsList: () => null, HistoryList: () => null, CaseMarkBar: () => null, DoubleZbllThumb: () => null,
 }));
 vi.mock('@/components/CaseThumb', () => ({ CaseThumb: () => null }));
@@ -345,6 +345,29 @@ it.each(['bluetooth', 'stackmat'] as const)('records only the owning %s timer an
   expect(state().solves).toHaveLength(count + 1);
   expect(state().solves.at(-1)?.ms).toBe(1234);
   expect(state().hist.idx).toBe(idx + 1);
+});
+
+it('updates only the live digits across animation frames and cancels the clock at stop', async () => {
+  await renderTrainer(true);
+  const callbacks = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { callbacks.set(++id, cb); return id; });
+  vi.stubGlobal('cancelAnimationFrame', (key: number) => callbacks.delete(key));
+  const date = vi.spyOn(Date, 'now').mockReturnValue(5000);
+  await act(async () => useTrainerStore.getState().startTimer(4600));
+  const clock = () => container.querySelector('[data-clock]')?.textContent;
+  expect(clock()).toBe('400');
+  cubeEnabled.mockClear();
+  for (let i = 1; i <= 60; i++) {
+    date.mockReturnValue(5000 + 16 * i);
+    const frames = [...callbacks.values()];
+    callbacks.clear();
+    await act(async () => frames.forEach(callback => callback(i * 16)));
+  }
+  expect(clock()).toBe('1360');
+  expect(cubeEnabled).not.toHaveBeenCalled();
+  await act(async () => useTrainerStore.getState().setTimerState(TimerState.NOT_RUNNING));
+  expect(callbacks.size).toBe(0);
 });
 
 it('gates cube, key and touch input behind a hosted toolbar menu without discarding the session', async () => {
