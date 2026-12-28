@@ -1,6 +1,6 @@
 'use client';
 import { useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
-import { Settings } from 'lucide-react';
+import { Minimize, Settings } from 'lucide-react';
 import { SolverTriggerContext } from './solver-trigger-context';
 import { TimerTopbar, type TimerTopbarProps } from './TimerChrome';
 import { TimerStageLayout, type TimerStageLayoutProps } from './TimerStageLayout';
@@ -49,6 +49,7 @@ export function TimerSoloControls({ project, content, method, source, afterSourc
 }
 
 export interface TimerSoloPageProps {
+  fullscreenExit?: { label: string; onExit: () => void };
   title?: string;
   resizeLabel?: string;
   topbar: Omit<TimerTopbarProps, 'actions'> & { liveStatus?: string };
@@ -65,7 +66,7 @@ export interface TimerSoloPageProps {
 }
 /** Canonical Solo view. Routing, stores and device transports stay with hosts;
  * this component owns responsive placement and renders exactly one solver. */
-export function TimerSoloPage({ title, resizeLabel = 'Resize panel', topbar, stage, timing, keepPreviewInline, solver, capturePreview, afterTiming, narrowRecap, hints, history, tools }: TimerSoloPageProps) {
+export function TimerSoloPage({ fullscreenExit, title, resizeLabel = 'Resize panel', topbar, stage, timing, keepPreviewInline, solver, capturePreview, afterTiming, narrowRecap, hints, history, tools }: TimerSoloPageProps) {
   const host = useHostViewportLayout();
   const hinge = host?.hinge;
   const wide = useTimerWideLayout();
@@ -89,6 +90,11 @@ export function TimerSoloPage({ title, resizeLabel = 'Resize panel', topbar, sta
       className={`timer-solo-main timer-workspace-main timer-solver-stage${stage.className ? ` ${stage.className}` : ''}`}>
       {title && <h1 className="sr-only">{title}</h1>}
       <TimingSurface {...canvas} surfaceRef={canvasRef} layout="solo" previewHost={keepPreviewInline ? null : previewHost} />
+      {stage.fullscreen && fullscreenExit && (timing.phase === 'idle' || timing.phase === 'stopped') &&
+        <button type="button" data-no-timer className="timer-solo-exit-fullscreen"
+          aria-label={fullscreenExit.label} onClick={fullscreenExit.onExit}>
+          <Minimize size={20} aria-hidden="true" />
+        </button>}
       {capturePreview && <div className="timer-solo-capture-preview" data-no-timer>{capturePreview}</div>}
       {!wide && narrowRecap && <div data-no-timer style={{ display: 'contents' }}>{narrowRecap}</div>}
       <div className="timer-solo-after-timing surface-chrome" data-no-timer hidden={stage.fullscreen}>

@@ -109,6 +109,27 @@ it('BLD preserves per-cube selection and resets it for a new scramble', async ()
   await act(async () => root.render(createElement(Bld, { ...props, scramble: 'Solve 1 of 2: F\nSolve 2 of 2: L' })));
   expect(trigger.textContent).toBe('1 / 2');
 });
+it('Solo exposes a separate fullscreen exit only before and after a solve', async () => {
+  const onExit = vi.fn();
+  const render = async (fullscreen: boolean, phase: 'idle' | 'inspecting' | 'holding' | 'ready' | 'running' | 'stopped') => {
+    await act(async () => root.render(createElement(TimerSoloPage, {
+      topbar: { controls: null }, stage: { fullscreen },
+      fullscreenExit: { label: 'Exit fullscreen', onExit },
+      timing: { phase, digits: '0.00', colorClass: '', surfaceRef: { current: null } },
+    })));
+    return container.querySelector<HTMLButtonElement>('button[aria-label="Exit fullscreen"]');
+  };
+  expect(await render(false, 'idle')).toBeNull();
+  for (const phase of ['idle', 'stopped'] as const) {
+    const button = await render(true, phase);
+    expect(shouldIgnoreTimerTarget(button!)).toBe(true);
+    button!.click();
+  }
+  expect(onExit).toHaveBeenCalledTimes(2);
+  for (const phase of ['holding', 'ready', 'inspecting', 'running'] as const) {
+    expect(await render(true, phase)).toBeNull();
+  }
+});
 it('Solo keeps one solver host mounted across viewport changes, preserving source/timing/footer order', async () => {
   const props = { topbar: { controls: createElement('button', null, 'source') },
     stage: { source: 'configuration', statistics: 'statistics', devices: 'devices' },

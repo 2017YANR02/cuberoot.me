@@ -14,6 +14,24 @@
   grid-column: 3;
 }
 .shell-topbar.timer-solo-topbar--fullscreen { display: none; }
+.timer-solo-exit-fullscreen {
+  position: fixed;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.timer-solo-exit-fullscreen:is(:hover, :focus-visible) { color: var(--accent); outline: none; }
+.timer-workspace[data-wide-layout] .timer-solo-exit-fullscreen { position: absolute; }
 :is(.timer-solo-topbar, .timer-training-workspace__toolbar) :is(button, a) {
   touch-action: manipulation;
 }

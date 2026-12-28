@@ -1,5 +1,5 @@
 'use client';
-import { canRequestPageFullscreen, fullscreenElement, observeFullscreen, togglePageFullscreen } from '@/lib/page-fullscreen';
+import { fullscreenElement, observeFullscreen, togglePageFullscreen } from '@/lib/page-fullscreen';
 import { hasTrainingSolution, timerSupportsStageSolver, timerManualEntryCopy } from '@cuberoot/shared/timer';
 import { useTimerLiveShare, useTimerSessionHistory, TimerLiveShareSettings, TimerLiveShareStatus } from '@cuberoot/timer-ui/live-share';
 import { useInstalledCommunityDisabled } from '@/lib/installed-content';
@@ -2978,14 +2978,18 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const [fullscreen, setFullscreen] = useState(false);
   const [miniProgramFullscreen, setMiniProgramFullscreen] = useState(false);
   const toggleFullscreen = useCallback(() => {
-    const inMiniProgram = isMiniProgramWebView();
-    setMiniProgramFullscreen(inMiniProgram);
-    if (inMiniProgram && !canRequestPageFullscreen(document.documentElement)) {
-      setFullscreen(current => !current);
+    // In-app fullscreen may be the only option in an embedded browser. Exit
+    // that layout directly instead of asking the browser to enter it again.
+    if (fullscreen && !fullscreenElement()) {
+      setFullscreen(false);
       return;
     }
-    void togglePageFullscreen(document.documentElement, msg => setInfoToast({ msg }));
-  }, [setInfoToast]);
+    setMiniProgramFullscreen(isMiniProgramWebView());
+    void togglePageFullscreen(document.documentElement, msg => {
+      if (fullscreenElement()) setInfoToast({ msg });
+      else setFullscreen(true);
+    });
+  }, [fullscreen, setInfoToast]);
   useEffect(() => observeFullscreen(() => setFullscreen(Boolean(fullscreenElement()))), []);
 
   // ── Keyboard shortcuts ──────────────────────────────────────────
@@ -3684,7 +3688,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       />
 
       {/* ── Topbar ──────────────────────────────────────────── */}
-      <TimerSoloPage keepPreviewInline={showTrainingCubes} resizeLabel={tr({ zh: '拖动调整侧栏宽度', en: 'Drag to resize panel' })} tools={{
+      <TimerSoloPage fullscreenExit={{ label: tr({ zh: '退出全屏', en: 'Exit fullscreen' }), onExit: toggleFullscreen }}
+        keepPreviewInline={showTrainingCubes} resizeLabel={tr({ zh: '拖动调整侧栏宽度', en: 'Drag to resize panel' })} tools={{
           tool: tool,
           event: event,
           scramble: scramble,

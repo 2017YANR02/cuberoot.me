@@ -9,7 +9,7 @@
 }
 /* Space the home link and the controls as one row so both outer gaps match. */
 @media (min-width: 561px) {
-  .timer-workspace .shell-topbar.timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions]):has(.shell-topbar-home),
+  .timer-workspace .shell-topbar.timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions], .timer-solo-topbar--fullscreen):has(.shell-topbar-home),
   .timer-training-workspace__toolbar:has(.timer-training-workspace__settings) {
     display: flex;
     justify-content: space-evenly;
