@@ -71,10 +71,19 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
     if (!active || disabled) { el.pause(); return; }
     if (!playing) return;
     let cancelled = false;
-    el.currentTime = from;
-    void el.play().catch(() => { if (!cancelled) play(false); });
-    return () => { cancelled = true; el.pause(); };
-  }, [active, playing, from, play, disabled]);
+    // WebKit may discard a pre-metadata seek when the next attempt loads.
+    function begin() {
+      el.currentTime = from;
+      void el.play().catch(() => { if (!cancelled) play(false); });
+    }
+    if (el.readyState >= HTMLMediaElement.HAVE_METADATA) begin();
+    else el.addEventListener('loadedmetadata', begin, { once: true });
+    return () => {
+      cancelled = true;
+      el.removeEventListener('loadedmetadata', begin);
+      el.pause();
+    };
+  }, [file, active, playing, from, play, disabled]);
 
   useEffect(() => {
     const el = video.current!;
