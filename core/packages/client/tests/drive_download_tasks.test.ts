@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, createElement, StrictMode } from 'react';
+import { act, createElement, StrictMode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,7 +25,10 @@ vi.mock('@/components/HeaderToggles', () => ({ default: () => null }));
 vi.mock('@/components/AppLink', () => ({ default: () => null }));
 vi.mock('nuqs', async (importOriginal) => ({
   ...await importOriginal<typeof import('nuqs')>(),
-  useQueryState: (key: string) => [key === 'view' ? mocks.view : key === 'folder' ? mocks.folder : null, vi.fn()],
+  useQueryState(key: string) {
+    const preview = useState<string | null>(null);
+    return key === 'preview' ? preview : [key === 'view' ? mocks.view : mocks.folder, vi.fn()];
+  },
 }));
 vi.mock('@/lib/drive-api', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/drive-api')>(),
@@ -35,7 +38,7 @@ vi.mock('@/lib/drive-api', async (importOriginal) => ({
     allowed: true, isAdmin: false, uploads: [], breadcrumbs: [],
     quota: { limitBytes: 1024, usedBytes: 8, reservedBytes: 0 },
     nodes: [{ id: 'video', name: 'test.mp4', kind: 'file', mimeType: 'video/mp4', sizeBytes: 8,
-      parentId: null, shared: false, createdAt: '2026-09-07', updatedAt: '2026-09-07' }],
+      parentId: null, shared: false, canCompress: true, createdAt: '2026-09-07', updatedAt: '2026-09-07' }],
   })),
 }));
 
@@ -94,6 +97,40 @@ describe('Drive workspace', () => {
     });
     expect(host.querySelector('.drive-file-row')?.textContent).toContain('test.mp4');
     expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('locks background scrolling until Escape dismisses each preview', async () => {
+    const previousOverflow = document.body.style.overflow;
+    for (let i = 0; i < 2; i++) {
+      await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="预览 test.mp4"]')!.click());
+      expect(host.querySelector('.drive-preview video')).not.toBeNull();
+      expect(document.body.style.overflow).toBe('hidden');
+      await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+      expect(host.querySelector('.drive-preview')).toBeNull();
+      expect(document.body.style.overflow).toBe(previousOverflow);
+    }
+  });
+
+  it.each(['分享', '压缩视频'])('dismisses %s only on a primary press and release outside', async (label) => {
+    await navigate('files', null);
+    await act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="${label} test.mp4"]`)!.click());
+    const backdrop = host.querySelector<HTMLElement>('.drive-preview-backdrop')!;
+    const inside = backdrop.querySelector('.drive-preview')!;
+    await act(async () => {
+      backdrop.dispatchEvent(new MouseEvent('pointerdown', { button: 2, bubbles: true }));
+      backdrop.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true }));
+    });
+    expect(backdrop.isConnected).toBe(true);
+    await act(async () => {
+      inside.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      backdrop.click();
+    });
+    expect(backdrop.isConnected).toBe(true);
+    await act(async () => {
+      backdrop.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      backdrop.click();
+    });
+    expect(backdrop.isConnected).toBe(false);
   });
 
   function clickDownload() {
