@@ -226,3 +226,30 @@ test('binary export saves empty files, respects cancellation and limits IPC with
   });
   assert.deepEqual(Buffer.concat(chunks), Buffer.from(bytes));
 });
+
+test('timer import drains one file at a time across startup, page readiness, shares and interrupted reads', async () => {
+  const { listenForTimerFiles } = await import('../src/timer-files.ts');
+  const input = [ok({ data: 'AAE=', size: 4 }), ok({ data: '/v8=', size: 4 }), ok(null), fail(),
+    ok({ data: 'AQ==', size: 128 * 1024 * 1024 + 1 }), ok({ data: 'YQ==', size: 1 })];
+  const calls = [];
+  const files = [];
+  const signal = () => fakeWindow.dispatchEvent(new Event('cuberoot:timer-file'));
+  const stop = listenForTimerFiles({
+    async readTimerFileChunk(offset) {
+      calls.push(offset);
+      if (calls.length === 1) signal();
+      return input.shift();
+    },
+  }, 128 * 1024 * 1024, file => files.push(file));
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await settle();
+  assert.deepEqual(calls, [0, 2, 0]);
+  assert.equal(files.length, 1);
+  assert.deepEqual(new Uint8Array(await files[0].arrayBuffer()), new Uint8Array([0, 1, 254, 255]));
+  for (let i = 0; i < 3; i++) { signal(); await settle(); }
+  assert.deepEqual(files.slice(1, 3), [null, null]);
+  assert.equal(await files[3].text(), 'a');
+  stop();
+  signal();
+  assert.equal(calls.length, 6);
+});

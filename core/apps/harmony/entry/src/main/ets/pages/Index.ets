@@ -259,6 +259,7 @@ struct Index {
     this.updateSafeArea();
     DeepLinkInbox.shared().setListener((url: string) => {
       if (url.startsWith('me.cuberoot.app://notification/')) this.dispatch('cuberoot:notification-open', true);
+      else if (url === 'timer-file') this.dispatch('cuberoot:timer-file', true);
       else this.dispatch('cuberoot:launch-url', true);
     });
     this.startNetworkListener();
@@ -400,6 +401,7 @@ struct Index {
               'secureRemove',
               'takeLaunchUrls',
               'takeNotificationOpen',
+              'readTimerFileChunk',
               'pushStart',
               'pushStatus',
               'pushStop',
@@ -449,6 +451,7 @@ struct Index {
             this.dispatch('cuberoot:launch-url', true);
             // A tap can arrive after the host's initial inbox read but before webReady.
             this.dispatch('cuberoot:notification-open', true);
+            this.dispatch('cuberoot:timer-file', true);
             this.emitNetwork();
           })
       }

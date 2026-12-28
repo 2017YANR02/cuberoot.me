@@ -1,9 +1,11 @@
-import { configureTimerStorage, mountInstalledApp } from '@cuberoot/app-ui';
+import { MAX_TIMER_BACKUP_BYTES } from '@cuberoot/shared/timer';
+import { configureTimerStorage, mountInstalledApp, receiveTimerFile } from '@cuberoot/app-ui';
 
 import '@cuberoot/app-ui/app.css';
 import { LoadingBrandMark } from '@cuberoot/app-ui/loading-brand';
 
 import { bridgeCall, readTimerSnapshot } from './harmony-native';
+import { listenForTimerFiles } from './timer-files';
 import { harmonyHost } from './harmony-host';
 
 void mountInstalledApp(async () => {
@@ -12,5 +14,6 @@ void mountInstalledApp(async () => {
     read: () => readTimerSnapshot(bridge),
     commit: async patch => { await bridgeCall(bridge.timerRecords(JSON.stringify(patch))); },
   });
+  if (bridge?.readTimerFileChunk) listenForTimerFiles(bridge, MAX_TIMER_BACKUP_BYTES, receiveTimerFile);
   return harmonyHost;
 }, <LoadingBrandMark src={`${import.meta.env.BASE_URL}startup-mark.svg`} />);

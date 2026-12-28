@@ -16,6 +16,7 @@ import { DeepLinkInbox } from './DeepLinkInbox';
 import { HarmonyBle, type BleEventSink, type SelectedBleDevice } from './HarmonyBle';
 import { SecureAuthStore } from './SecureAuthStore';
 
+interface TimerFileChunk { data: string; size: number; }
 interface TimerPatch { expected: string; revision: string; put: string[][]; remove: string[]; }
 interface SystemAppearance { dark?: boolean; background?: string; }
 
@@ -146,6 +147,7 @@ export class HarmonyBridge {
     this.eventSink = undefined;
     this.appearanceSink = undefined;
     this.controller = undefined;
+    await this.closeIncoming();
     await this.bluetooth.release();
     await this.setKeepScreenOn('false');
   }
@@ -284,6 +286,52 @@ export class HarmonyBridge {
       }
       return success();
     } catch (_) { return failure(); }
+  }
+
+  private incoming: fileIo.File | undefined = undefined;
+  private incomingSize: number = 0;
+  private incomingOffset: number = 0;
+
+  private async closeIncoming(): Promise<void> {
+    const file = this.incoming;
+    this.incoming = undefined;
+    if (file) {
+      try { await fileIo.close(file); } catch (_) {}
+    }
+  }
+
+  // Only consume the single OS-supplied file. The page cannot choose a URI.
+  async readTimerFileChunk(offset: number): Promise<string> {
+    try {
+      if (offset === 0) {
+        await this.closeIncoming();
+        const uri = DeepLinkInbox.shared().takeTimerUri();
+        if (uri === undefined) return successValue(null);
+        if (!uri || !this.context) return failure();
+        this.incoming = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
+        const stat = await fileIo.stat(this.incoming.fd);
+        if (!stat.isFile() || stat.size <= 0 || stat.size > 128 * 1024 * 1024) {
+          throw new Error('Invalid backup file');
+        }
+        this.incomingSize = stat.size;
+        this.incomingOffset = 0;
+      }
+      const file = this.incoming;
+      if (!file || offset !== this.incomingOffset) throw new Error('Invalid backup offset');
+      const buffer = new ArrayBuffer(Math.min(48 * 1024, this.incomingSize - offset));
+      const count = await fileIo.read(file.fd, buffer);
+      if (count <= 0) throw new Error('Truncated backup');
+      const chunk: TimerFileChunk = {
+        data: new util.Base64Helper().encodeToStringSync(new Uint8Array(buffer, 0, count)),
+        size: this.incomingSize
+      };
+      this.incomingOffset += count;
+      if (this.incomingOffset === this.incomingSize) await this.closeIncoming();
+      return successValue(chunk);
+    } catch (_) {
+      await this.closeIncoming();
+      return failure();
+    }
   }
 
   private fileBuffer?: Uint8Array;

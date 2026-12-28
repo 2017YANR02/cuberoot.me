@@ -31,6 +31,7 @@ interface CubeRootHarmonyBridge {
   pushStart(): Promise<string>;
   pushStatus(): Promise<string>;
   pushStop(): Promise<string>;
+  readTimerFileChunk(offset: number): Promise<string>;
   takeNotificationOpen(): Promise<string>;
   takeLaunchUrls(): Promise<string>;
 }

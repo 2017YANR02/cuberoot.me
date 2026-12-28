@@ -1,3 +1,4 @@
+import { stripTypeScriptTypes } from 'node:module';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -23,7 +24,7 @@ test('page readiness wakes the notification inbox after an early tap', () => {
     dispatch(name) { if (this.webReady) events.push(name); },
   };
   runInNewContext(onPageEnd, page);
-  assert.deepEqual(events, ['cuberoot:launch-url', 'cuberoot:notification-open']);
+  assert.deepEqual(events, ['cuberoot:launch-url', 'cuberoot:notification-open', 'cuberoot:timer-file']);
   assert.match(bridgeSource, /DeepLinkInbox\.shared\(\)\.takeNotification\(\)/);
   assert.match(read('../src/harmony-host.ts'), /window\.addEventListener\('cuberoot:notification-open', receive\);\s*receive\(\)/);
 });
@@ -132,4 +133,36 @@ test('clipboard writes use the text-only native pasteboard and expose no clipboa
   assert.match(bridgeSource, /await pasteboard\.getSystemPasteboard\(\)\.setData\(data\)/);
   assert.doesNotMatch(bridgeSource, /pasteboard\.getSystemPasteboard\(\)\.getData/);
   assert.match(read('../src/harmony-host.ts'), /await bridgeCall<void>\(bridge\.writeClipboardText\(text\)\)/);
+});
+
+test('Harmony opens only an external backup, consumes it once and ignores late shares', async () => {
+  const source = read('../entry/src/main/ets/bridge/DeepLinkInbox.ets').replace(/^import .*$/gm, '').replace(/export /g, '');
+  const systemShare = { getSharedData: async want => ({ getRecords: () => want.records }) };
+  const inbox = runInNewContext(stripTypeScriptTypes(source) + '\nDeepLinkInbox.shared()', { systemShare });
+  const open = uri => inbox.acceptWant({ action: 'ohos.want.action.viewData', uri });
+  const share = records => inbox.acceptWant({ action: 'ohos.want.action.sendData', records });
+  const json = 'file://docs/storage/Users/currentUser/Download/backup.json';
+  open(json);
+  assert.equal(inbox.takeTimerUri(), json);
+  assert.equal(inbox.takeTimerUri(), undefined);
+  for (const bad of ['file:///data/storage/private.db', 'file://me.cuberoot.app/private.txt',
+    'file://docs/foo/%2e%2e/backup.db', 'file://docs/photo.png']) {
+    open(bad);
+    assert.equal(inbox.takeTimerUri(), '');
+  }
+  const uri = 'file://other.app/exports/timer.sqlite3';
+  share([{ uri }]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(inbox.takeTimerUri(), uri);
+  share([{ uri }]);
+  open(json);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(inbox.takeTimerUri(), json);
+  assert.equal(inbox.takeAll().length, 0);
+  const module = read('../entry/src/main/module.json5');
+  for (const utd of ['general.json', 'general.plain-text', 'org.sqlite.database']) {
+    assert.ok(module.includes('"' + utd + '", "linkFeature": "FileOpen"'));
+    assert.ok(module.includes('"' + utd + '", "maxFileSupported": 1'));
+  }
+  assert.match(indexSource, /'readTimerFileChunk'/);
 });
