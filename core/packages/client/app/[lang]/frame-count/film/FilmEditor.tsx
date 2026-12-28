@@ -12,6 +12,7 @@ import MoreToggle from '@/components/MoreToggle';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { readVideoTimeline } from '@/lib/video-tools/video-timeline';
 import { bounds, formats, fromCs, newClip, type Clip, type Project, type Source } from '@/lib/video-tools/round/project';
+import { deleteFilm, openFilm, savedFilms, saveFilm } from './drafts';
 import { Details } from './Details';
 import { Player } from './Player';
 import './film.css';
@@ -39,6 +40,9 @@ export default function FilmEditor({ active }: { active: boolean }) {
   const t = useT();
   const zh = useLang() === 'zh';
   const [p, setProject] = useState(initial);
+  const [keys, setKeys] = useState<string[]>([]);
+  const [key, setKey] = useState('');
+  const [saved, setSaved] = useState(false);
   const [index, select] = useState(0);
   const [playing, play] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -53,6 +57,9 @@ export default function FilmEditor({ active }: { active: boolean }) {
   const panel = useRef<HTMLDivElement>(null);
   const { clips } = p;
   const clip = clips[index];
+  useEffect(() => {
+    if (!clips.length) void savedFilms().then(setKeys).catch(() => setKeys([]));
+  }, [clips.length]);
   const busy = percent !== undefined || loading;
   const ready = clips.length === formats[p.format] && clips.every((c, i) => bounds(c, i === clips.length - 1).ready);
   const next = useCallback(() => {
@@ -75,6 +82,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
 
   function change(patch: Partial<Project>) {
     setMessage('');
+    setSaved(false);
     setProject(prev => ({ ...prev, ...patch }));
   }
   function edit(patch: Partial<Clip>, at = index) {
@@ -128,7 +136,30 @@ export default function FilmEditor({ active }: { active: boolean }) {
   function remove() {
     const copy = clips.filter((_, i) => i !== index);
     select(Math.max(0, index - 1));
+    if (!copy.length) { closeProject(); return; }
     change({ clips: copy, format: copy.length <= 1 ? 'Single' : p.format, result: undefined, rank: '' });
+  }
+  async function draft(task: () => Promise<void>) {
+    setLoading(true);
+    setMessage('');
+    try { await task(); }
+    catch { setMessage(t('无法读写本机草稿，请检查浏览器存储空间', 'Could not access local drafts. Check browser storage.')); }
+    finally { setLoading(false); }
+  }
+  function save() {
+    void draft(async () => {
+      const name = key || [Date.now(), p.person, p.competition, clips[0].source.file.name].filter(Boolean).join(' ');
+      await saveFilm(p, name);
+      setKey(name);
+      setSaved(true);
+    });
+  }
+  function closeProject() {
+    select(0);
+    setProject(initial);
+    setKey('');
+    setSaved(false);
+    setMessage('');
   }
   async function encode() {
     const controller = new AbortController();
@@ -159,10 +190,24 @@ export default function FilmEditor({ active }: { active: boolean }) {
       <h2>{t('比赛成片', 'Competition film')}</h2>
       <p>{t('一段完整录像，或按顺序选择多把视频', 'One full recording or separate clips in solve order')}</p>
       <button className="rf-primary" disabled={busy} onClick={() => choose(null)}><Plus size={18} />{loading ? t('读取中', 'Loading') : t('选择视频', 'Choose videos')}</button>
+      {keys.length > 0 && <h3>{t('本机草稿', 'Local drafts')}</h3>}
+      {keys.map(k => <div className="rf-row rf-draft" key={k}>
+        <button disabled={busy} onClick={() => void draft(async () => {
+          const project = await openFilm(k, source);
+          setProject(project);
+          setKey(k);
+          setSaved(true);
+        })}>{k.slice(k.indexOf(' ') + 1)}</button>
+        <button disabled={busy} className="rf-delete" aria-label={t('删除草稿', 'Delete draft')} onClick={() => {
+          if (window.confirm(t('删除本机保存的这份草稿和视频副本？', 'Delete this local draft and its video copies?'))) {
+            void draft(async () => { await deleteFilm(k); setKeys(await savedFilms()); });
+          }
+        }}><Trash2 size={16} /></button>
+      </div>)}
     </div> : <div className="rf-layout" ref={panel}>
       <div className="rf-view">
         <Player key={index + ':' + clip.source.file.name + ':' + clip.source.file.lastModified}
-          project={p} art={art} index={index} edit={edit} active={active && !busy} playing={playing} play={play} next={next} />
+          project={p} art={art} index={index} edit={edit} active={active} disabled={busy} playing={playing} play={play} next={next} />
       </div>
       <ResizeDivider className="rf-divider" label={t('调整预览宽度', 'Resize preview')}
         getSize={el => el.previousElementSibling!.getBoundingClientRect().width}
@@ -208,6 +253,12 @@ export default function FilmEditor({ active }: { active: boolean }) {
           <div className="rf-row rf-actions">
             <button disabled={!ready} className="rf-soft" onClick={() => { select(0); play(true); }}><Play size={16} />{t('预览成片', 'Preview film')}</button>
             <button disabled={!ready} className="rf-primary" onClick={encode}><Download size={17} />{t('导出 MP4', 'Export MP4')}</button>
+          </div>
+          <div className="rf-row rf-drafts">
+            <button disabled={saved} onClick={save}>{saved ? t('已保存到本机', 'Saved locally') : t('保存本机草稿（含视频）', 'Save local draft with videos')}</button>
+            <button onClick={() => {
+              if (saved || window.confirm(t('未保存的剪辑将丢失，仍要关闭吗？', 'Close and discard unsaved edits?'))) closeProject();
+            }}>{t('关闭', 'Close')}</button>
           </div>
         </fieldset>
         {percent !== undefined && <div className="rf-row"><progress max={100} value={percent} />{percent}%

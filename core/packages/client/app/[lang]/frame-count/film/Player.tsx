@@ -12,12 +12,13 @@ interface Props {
   index: number;
   edit: (patch: Partial<Clip>) => void;
   active: boolean;
+  disabled: boolean;
   playing: boolean;
   play: (value: boolean) => void;
   next: () => void;
 }
 
-export function Player({ project, art, index, edit, active, playing, play, next }: Props) {
+export function Player({ project, art, index, edit, active, disabled, playing, play, next }: Props) {
   const t = useT();
   const clip = project.clips[index];
   const { file, duration, timeline } = clip.source;
@@ -52,13 +53,13 @@ export function Player({ project, art, index, edit, active, playing, play, next 
 
   useEffect(() => {
     const el = video.current!;
-    if (!active) { el.pause(); return; }
+    if (!active || disabled) { el.pause(); return; }
     if (!playing) return;
     let cancelled = false;
     el.currentTime = from;
     void el.play().catch(() => { if (!cancelled) play(false); });
     return () => { cancelled = true; el.pause(); };
-  }, [active, playing, from, play]);
+  }, [active, playing, from, play, disabled]);
 
   useEffect(() => {
     const el = video.current!;
@@ -100,19 +101,19 @@ export function Player({ project, art, index, edit, active, playing, play, next 
     <canvas className="rf-canvas" width={540} height={960} ref={canvas}
       aria-label={t('成片预览', 'Film preview')} data-adjust={adjust}
       onPointerDown={e => {
-        if (!adjust) return;
+        if (!adjust || disabled) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         drag.current = { x: e.clientX, y: e.clientY, left: clip.x, top: clip.y };
       }}
       onPointerMove={e => {
         const d = drag.current;
-        if (!d || !adjust) return;
+        if (!d || !adjust || disabled) return;
         const clamp = (v: number) => Math.max(0, Math.min(1, v));
         edit({ x: clamp(d.left + (d.x - e.clientX) / 180), y: clamp(d.top + (d.y - e.clientY) / 180) });
       }} onLostPointerCapture={() => { drag.current = null; }} />
     {error && <p role="alert">{t('无法播放该视频，请换用 H.264 MP4', 'Cannot play this file. Try H.264 MP4.')}</p>}
     {playing ? <button className="rf-soft" onClick={() => play(false)}><Pause size={16} />{t('停止预览', 'Stop preview')}</button> :
-    <div className="rf-transport">
+    <fieldset className="rf-transport" disabled={disabled}>
       <div className="rf-bar">
         <input type="range" min={0} max={last} step="any" value={Math.min(time, last)}
           aria-label={t('视频位置', 'Video position')} onChange={e => seek(e.target.valueAsNumber)} />
@@ -150,6 +151,6 @@ export function Player({ project, art, index, edit, active, playing, play, next 
           <button onClick={() => edit({ from: undefined, to: undefined, zoom: 1, rotation: 0, x: .5, y: .5 })}>{t('重置', 'Reset')}</button>
         </div>
       </>}
-    </div>}
+    </fieldset>}
   </>;
 }

@@ -68,3 +68,7 @@
   .video-tools-page .fc-header .site-segment-label > svg { display: none; }
   .rf-row { gap: .15rem; }
 }
+.rf .rf-transport { margin: 0; padding: 0; border: 0; }
+.rf-draft { max-width: 100%; }
+.rf-draft button:first-child { flex: 1; overflow-wrap: anywhere; }
+.rf-drafts button { font-size: .82rem; color: var(--muted-foreground); }
