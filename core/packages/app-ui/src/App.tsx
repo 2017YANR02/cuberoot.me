@@ -1258,6 +1258,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const historyDetailSolve = historyDetail?.context === historyContext
     ? solves.find((solve) => solve.id === historyDetail.solveId) ?? null
     : null;
+  // Imported PLL chains record moves without a single scramble or a CFOP solve.
+  const showDetailPreview = historyDetailSolve?.event !== 'pll-chain';
+  const showDetailReport = showDetailPreview && Boolean(historyDetailSolve?.moves?.length);
   const historyDetailIndex = historyDetailSolve
     ? solves.findIndex((solve) => solve.id === historyDetailSolve.id)
     : -1;
@@ -6505,7 +6508,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           controls: (
                 <>
                   {communityAvailable && <TimerLiveShareStatus controller={liveShare} language={language} />}
-                  <button type="button" className="timer-solo-control" data-no-timer aria-haspopup="dialog"
+                  {!training && <button type="button" className="timer-solo-control" data-no-timer aria-haspopup="dialog"
                     aria-label={{ zh: '视频复盘', en: 'Video review' }[language]}
                     disabled={!sourceControlsEnabled}
                     onClick={() => {
@@ -6513,7 +6516,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                       setOpenOverlay(TIMER_OVERLAY_IDS.videoReview);
                     }}>
                     <Video size={18} aria-hidden="true" />
-                  </button>
+                  </button>}
                   {smartCubeDeviceCenter}
                   <TimerSoloControls
                     project={<TimerPuzzlePicker
@@ -7471,7 +7474,7 @@ children: <>
                 autoFocusComment={historyDetail?.autoFocusComment}
                 closeRequested={historyDetail?.closeRequested}
                 onEntered={historyDetail?.autoRecap ? () => autoRecapDismissGestureRef.current.markDisplayed() : undefined}
-                fullHeaderActions={historyDetailSolve.moves?.length ? (
+                fullHeaderActions={showDetailReport ? (
                   <Suspense fallback={null}>
                     <ReconstructActions host={reconstructionHost} solve={historyDetailSolve}
                       snapshot={detailReview?.id === historyDetailSolve.id ? detailReview.snapshot : null}
@@ -7496,15 +7499,15 @@ children: <>
                   });
                 }}
                 onUseScramble={useReconstructionScramble}
-                preview={(
+                preview={showDetailPreview ? (
                   <TimerCubePreview
                     ariaLabel={copy.cubeState}
                     event={historyDetailSolve.event}
                     scramble={historyDetailSolve.scramble}
                   />
-                )}
+                ) : undefined}
                 solve={historyDetailSolve}
-                report={historyDetailSolve.moves?.length ? (
+                report={showDetailReport ? (
                   <Suspense fallback={loading}>
                     <ReconstructReport
                       hideDate
@@ -7695,8 +7698,8 @@ children: <>
             {trainerSubsetOpen && <TimerTrainerSubsetModal kind={trainerSubsetOpen} language={language} value={store!.settings[trainerSubsetOpen === 'oll' ? 'ollSubset' : 'pllSubset']} onClose={() => setTrainerSubsetOpen(null)} onSave={value => updateSettings(trainerSubsetOpen === 'oll' ? { ollSubset: value } : { pllSubset: value })} />}
             {settingsCategory === 'advanced' && <TimerSyncSeedSettings value={store!.settings} language={language} disabled={!sourceControlsEnabled} onReset={seed => updateSettings(current => resetTimerSyncSeed(current, seed))} />}
             {settingsCategory === 'advanced' && <TimerKeymapSettings value={store!.settings.keymap} onChange={update => updateSettings(current => ({ keymap: update(current.keymap) }))} localize={value => value[language]} />}
-            {settingsCategory === 'data' && <>
-            <div className="settings-section">
+            <div className="settings-section" hidden={settingsCategory !== 'data'}>
+              {settingsCategory === 'data' && <>
               <TimerImportSettings language={language} database={store!.database} incoming={incomingFile}
                 onIncomingRead={() => setIncomingFile(undefined)} disabled={!sourceControlsEnabled} importSessions={async (sessions, canCommit) => {
                 const saved = repository.importSessions(sessions, () => canCommit() && canCommitSettingsData());
@@ -7743,16 +7746,16 @@ children: <>
                   await restoreDatabaseBackup(() => repository.importJson(data.blob, () => canCommit() && canCommitSettingsData() && token === backupTokenRef.current));
                   return true;
                 } }} />
-              <TimerReanalyzeSettings language={language} disabled={!sourceControlsEnabled} run={async () => {
+              </>}
+              {/* Keep the pending write and its result across category changes. */}
+              <TimerReanalyzeSettings active={settingsCategory === 'data'} language={language} disabled={!sourceControlsEnabled} run={async () => {
                 const revision = storeSnapshotGateRef.current.beginMutation();
                 const result = await repository.reanalyze(store!.database.activeSessionId);
                 storeSnapshotGateRef.current.commitIfLatest(revision, result.data, applyStoreSnapshot);
                 return result;
               }} />
-              <TimerExportSettings onExport={exportFormat} localize={value => value[language]} />
+              {settingsCategory === 'data' && <TimerExportSettings onExport={exportFormat} localize={value => value[language]} />}
             </div>
-
-            </>}
           </TimerSettingsPanel>
           </Suspense>
         )}
