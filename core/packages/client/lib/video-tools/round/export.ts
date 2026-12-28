@@ -1,7 +1,8 @@
 import { ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, CanvasSink,
   CanvasSource, getFirstEncodableAudioCodec, Input, Mp4OutputFormat, Output } from 'mediabunny';
 import { audioBlockWindows, frameSampleTime } from './timing';
-import { bestAttempt, bounds, formats, roundFrames, type Project } from './project';
+import { bestAttempt, bounds, filmTableKey, formats, roundFrames, type Project } from './project';
+import { simulated } from './simulation';
 import { filmCube } from './cube';
 import { makePainter, type Artwork } from './paint';
 
@@ -78,7 +79,7 @@ export async function exportRound(project: Project, art: Artwork, signal: AbortS
       if (!track) throw new Error('Missing video');
       const sink = new CanvasSink(track, { poolSize: 2 });
       const firstTimestamp = span.clip.source.timeline ? 0 : await track.getFirstTimestamp();
-      const cube = await filmCube(span.clip, signal);
+      const cube = await filmCube(span.clip, signal, filmTableKey(project));
       const pictures = async () => {
         let i = 0;
         for await (const frame of sink.canvasesAtTimestamps(sampleTimes(span, fps, firstTimestamp))) {
@@ -129,7 +130,10 @@ export async function exportCover(project: Project, art: Artwork, signal: AbortS
     const canvas = document.createElement('canvas');
     canvas.width = 1080;
     canvas.height = 1920;
-    makePainter(project, art)(canvas.getContext('2d')!, frame.canvas, index, time, undefined, true);
+    const cube = simulated(clip) ? await filmCube(clip, signal, filmTableKey(project)) : undefined;
+    try {
+      makePainter(project, art)(canvas.getContext('2d')!, frame.canvas, index, time, cube, true);
+    } finally { cube?.dispose(); }
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob(
       blob => blob ? resolve(blob) : reject(new Error('Missing cover')), 'image/jpeg', .95));
   } finally { input.dispose(); }

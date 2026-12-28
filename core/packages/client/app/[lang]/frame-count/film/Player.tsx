@@ -3,9 +3,9 @@ import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from '@app-foundatio
 import { useT } from '@/hooks/useT';
 import { timecode } from '@/lib/video-recon/engine/solve-range';
 import { filmCube } from '@/lib/video-tools/round/cube';
-import type { CaptionCube } from '@/lib/video-tools/caption-cube';
+import type { FilmCube } from '@/lib/video-tools/round/cube';
 import { makePainter, type Artwork } from '@/lib/video-tools/round/paint';
-import { bounds, playbackRange, type Clip, type Project } from '@/lib/video-tools/round/project';
+import { bounds, filmTableKey, playbackRange, type Clip, type Project } from '@/lib/video-tools/round/project';
 import type { VideoRotation } from '@/lib/video-tools/orientation';
 
 interface Props {
@@ -26,19 +26,22 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
   const { file, duration, timeline } = clip.source;
   const { start, stop, from, to, length, score, ready } = playing ? playbackRange(project, index) : bounds(clip, index === project.clips.length - 1);
   const paint = useMemo(() => makePainter(project, art), [project, art]);
-  const [model, setModel] = useState<{ clip: Clip; cube: CaptionCube }>();
+  const tableKey = filmTableKey(project);
+  const [sceneError, setSceneError] = useState(false);
+  const [model, setModel] = useState<{ clip: Clip; cube: FilmCube }>();
   useEffect(() => {
+    setSceneError(false);
     if (!active || !clip.replay) return;
     const ctrl = new AbortController();
-    let instance: CaptionCube | undefined;
-    void filmCube(clip, ctrl.signal).then(cube => {
+    let instance: FilmCube | undefined;
+    void filmCube(clip, ctrl.signal, tableKey).then(cube => {
       if (!cube) return;
       if (ctrl.signal.aborted) { cube.dispose(); return; }
       instance = cube;
       setModel({ clip, cube });
-    });
+    }).catch(() => { if (!ctrl.signal.aborted) setSceneError(true); });
     return () => { ctrl.abort(); instance?.dispose(); setModel(undefined); };
-  }, [clip, active]);
+  }, [clip.replay, clip.captions, clip.score, clip.stop, active, tableKey]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [time, setTime] = useState(0);
@@ -109,7 +112,7 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
     const el = video.current!;
     const ctx = canvas.current!.getContext('2d');
     if (!ctx || !active) return;
-    const draw = () => { if (el.readyState >= 2) paint(ctx, el, index, time, model?.clip === clip ? model.cube : undefined); };
+    const draw = () => { if (el.readyState >= 2) paint(ctx, el, index, time, model && model.clip.replay === clip.replay ? model.cube : undefined); };
     draw();
     el.addEventListener('seeked', draw);
     return () => el.removeEventListener('seeked', draw);
@@ -135,6 +138,7 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
         const clamp = (v: number) => Math.max(0, Math.min(1, v));
         edit({ x: clamp(d.left + (d.x - e.clientX) / 180), y: clamp(d.top + (d.y - e.clientY) / 180) });
       }} onLostPointerCapture={() => { drag.current = null; }} />
+    {sceneError && <p role="alert">{t('仿真场景加载失败，请检查 WebGL 或关闭仿真复盘。', 'Could not load the scene. Check WebGL or turn off simulated replay.')}</p>}
     {error && <p role="alert">{t('无法播放该视频，请换用 H.264 MP4', 'Cannot play this file. Try H.264 MP4.')}</p>}
     {playing ? <button className="rf-button rf-soft" onClick={() => play(false)}><Pause size={16} />{t('停止预览', 'Stop preview')}</button> :
     <fieldset className="rf-transport" disabled={disabled}>

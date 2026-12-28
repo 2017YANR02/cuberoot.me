@@ -100,6 +100,29 @@ export function prepareCaptions(cues: CaptionCue[]) {
 }
 export type PreparedCaptions = ReturnType<typeof prepareCaptions>;
 
+// A single detected frame marks completion, not a zero-duration twist.
+// Borrow only idle time before that frame. Moves sharing a completion
+// (e.g. a rewritten gesture) need consecutive windows in notation order.
+export function animationWindows(turns: PreparedCaptions[number]['turns']) {
+  const windows: { start: number; end: number }[] = [];
+  const finish = (i: number) => turns[i].commit ? turns[i].from : turns[i].to;
+  let previous = 0;
+  for (let i = 0; i < turns.length;) {
+    const end = finish(i);
+    let next = i + 1;
+    while (next < turns.length && finish(next) <= end) next++;
+    const count = next - i;
+    const start = Math.max(previous, Math.min(turns[i].from, end - .09 * count));
+    const step = (end - start) / count;
+    for (let j = 0; j < count; j++) {
+      windows.push({ start: start + j * step, end: j + 1 === count ? end : start + (j + 1) * step });
+    }
+    previous = end;
+    i = next;
+  }
+  return windows;
+}
+
 export function paintCaption(ctx: CanvasRenderingContext2D, cues: PreparedCaptions, time: number, width: number, height: number, style: CaptionStyle) {
   const cue = cues.find(c => c.start <= time && time < c.end);
   if (!cue) return;

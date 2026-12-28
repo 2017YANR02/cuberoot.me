@@ -21,7 +21,7 @@ export interface Clip {
   y: number;
   rotation: VideoRotation;
   captions?: CaptionCue[];
-  replay?: { solution: string; scramble: string; captured?: CapturedCubeReplay };
+  replay?: { solution: string; scramble: string; captured?: CapturedCubeReplay; simulation?: boolean };
 }
 export interface Project {
   solver?: import('@cuberoot/shared/wca-person').WcaPersonLite;
@@ -39,6 +39,10 @@ export interface Project {
   clips: Clip[];
   mute: boolean;
   highlights?: boolean;
+}
+
+export function filmTableKey(project: Project) {
+  return project.competition.trim() || project.clips[0]?.source.file.name || '';
 }
 
 export function newClip(source: Source): Clip {

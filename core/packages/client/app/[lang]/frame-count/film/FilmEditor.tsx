@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { canSimulate } from '@/lib/video-tools/round/simulation';
 import { Subtitles } from './Subtitles';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Download, Film, Play, Plus, Trash2 } from '@app-foundation/icons/lucide';
@@ -321,6 +322,9 @@ export default function FilmEditor({ active }: { active: boolean }) {
               const { from, to, start, stop } = bounds(clip, index === clips.length - 1);
               setReview({ scramble, range: { start: Math.max(from, start - .2), end: Math.min(to, stop + .15) } });
             }} />}
+          {p.event === '333' && canSimulate(clip) && clip.replay && <BoolToggle
+            label={t('仿真复盘', 'Simulated replay')} value={!!clip.replay.simulation}
+            onChange={simulation => edit({ replay: { ...clip.replay!, simulation } })} />}
           <Signature project={p} change={change} />
           {!ready && <small>{clips.length < formats[p.format] ? t('请补齐本轮视频，或调整赛制', 'Add missing clips or change the format') :
             t('填写成绩并逐把标记拍表。罚时可写 4.11+2，也可填 DNF 或 DNS。', 'Enter results and mark each stop. Use 4.11+2, DNF or DNS for penalties.')}</small>}

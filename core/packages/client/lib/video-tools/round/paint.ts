@@ -1,5 +1,6 @@
-import type { CaptionCube } from '../caption-cube';
-import { buildCaptionHeader } from '../../recon-stats';
+import type { FilmCube } from './cube';
+import { computeTps } from '@cuberoot/timer-ui/recon/caption-time';
+import { buildCaptionHeader, computeStm } from '../../recon-stats';
 import { tr } from '@/i18n/tr';
 import { eventDisplayName } from '../../wca-events';
 import { orientedDimensions } from '../orientation';
@@ -38,12 +39,19 @@ export function makePainter(p: Project, art: Artwork) {
   const cues = p.clips.map(c => prepareCaptions(c.captions ?? []));
   const totals = p.clips.map((clip, i) => clip.captions?.length
     ? buildCaptionHeader(clip.captions.map(c => c.text).join('\n'), bounds(clip, i === p.clips.length - 1).score?.raw ?? 0, '3x3') : '');
+  const metrics = cues.map((lines, i) => {
+    const stm = computeStm(lines.map(line => line.text).join('\n'), '3x3');
+    const raw = bounds(p.clips[i], false).score?.raw ?? 0;
+    const tps = computeTps(stm, raw);
+    return [stm + ' STM', tps ? tps.toFixed(2) + ' TPS' : ''].filter(Boolean).join('     ');
+  });
   const labels = {
+    seat: tr({ zh: '选手视角', en: 'Solver view' }),
     best: tr({ zh: '最佳', en: 'BEST' }), rank: tr({ zh: '名次', en: 'RANK' }),
     avg: tr({ zh: '平均', en: 'AVG' }), ready: tr({ zh: '准备', en: 'READY' }),
     solving: tr({ zh: '还原中', en: 'SOLVING' }), result: tr({ zh: '单次', en: 'RESULT' }),
   };
-  return (ctx: CanvasRenderingContext2D, image: HTMLVideoElement | HTMLCanvasElement | OffscreenCanvas, index: number, time: number, cube?: CaptionCube, cover = false) => {
+  return (ctx: CanvasRenderingContext2D, image: HTMLVideoElement | HTMLCanvasElement | OffscreenCanvas, index: number, time: number, cube?: FilmCube, cover = false) => {
     const clip = p.clips[index];
     const s = cover ? scoreboard(p, p.clips.length - 1, Infinity) : scoreboard(p, index, time);
     const w = 'videoWidth' in image ? image.videoWidth : image.width;
@@ -64,25 +72,32 @@ export function makePainter(p: Project, art: Artwork) {
 
     const n = s.cells.length;
     const title = [event, p.round].filter(Boolean).join('  ');
-    text(p.competition || (p.person ? title : ''), 56, 87, 41, muted, 684);
+    const table = cube && 'drawTable' in cube ? cube : undefined;
+    if (table) {
+      const left = p.person && art.flag ? 125 : 44;
+      if (p.person && art.flag) ctx.drawImage(art.flag, 44, 34, 64, 48);
+      text(p.person || title, left, 58, 53, ink, 370, 'left', serif, 600);
+      text([p.competition, p.person ? title : ''].filter(Boolean).join('  '), left + 386, 59, 32, muted, 790 - left - 386);
+    } else text(p.competition || (p.person ? title : ''), 56, 87, 41, muted, 684);
     if (art.logo) {
       const k = Math.min(250 / art.logo.width, 72 / art.logo.height);
       const width = art.logo.width * k, height = art.logo.height * k;
-      ctx.drawImage(art.logo, 1024 - width, 86 - height / 2, width, height);
-    } else text(p.signature?.trim() || 'CubeRoot', 1024, 86, 48, accent, 250, 'right', serif, 600);
-    const flag = art.flag && p.person;
-    if (art.flag && flag) ctx.drawImage(art.flag, 57, 166, 72, 54);
-    const left = flag ? 155 : 54;
-    text(p.person || title, left, 194, 86, ink, (p.person && p.competition ? 666 : 1024) - left, 'left', serif, 600);
-    if (p.person && p.competition) text(title, 1024, 197, 49, ink, 332, 'right', sans, 600);
-
+      ctx.drawImage(art.logo, 1024 - width, (table ? 58 : 86) - height / 2, width, height);
+    } else text(p.signature?.trim() || 'CubeRoot', 1024, table ? 58 : 86, 48, accent, 250, 'right', serif, 600);
+    if (!table) {
+      const flag = art.flag && p.person;
+      if (art.flag && flag) ctx.drawImage(art.flag, 57, 166, 72, 54);
+      const left = flag ? 155 : 54;
+      text(p.person || title, left, 194, 86, ink, (p.person && p.competition ? 666 : 1024) - left, 'left', serif, 600);
+      if (p.person && p.competition) text(title, 1024, 197, 49, ink, 332, 'right', sans, 600);
+    }
     const dims = orientedDimensions(w, h, clip.rotation);
     // Give a landscape single the same crop budget as a full round. Spend
     // the remaining height on the clock instead of blurred duplicate footage.
     const single = n === 1 && (cover || !cues[index].length);
-    const top = 292, height = single ? Math.min(1150, Math.max(926, Math.floor(1080 * 1.62 * dims.height / dims.width))) : 926;
+    const top = table ? 116 : 292, height = table ? 608 : single ? Math.min(1150, Math.max(926, Math.floor(1080 * 1.62 * dims.height / dims.width))) : 926;
     const fill = Math.max(1080 / dims.width, height / dims.height);
-    const scale = Math.min(fill, 1.62 * Math.min(1080 / dims.width, height / dims.height)) * clip.zoom;
+    const scale = Math.min(fill, 1.62 * Math.min(1080 / dims.width, height / dims.height)) * clip.zoom * (table?.zoom ?? 1);
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, top, 1080, height);
@@ -113,6 +128,31 @@ export function makePainter(p: Project, art: Artwork) {
       s.done ? labels.result : s.running ? labels.solving : labels.ready;
     const sequence = s.summary ? p.format : n > 1 || p.result?.attempt ? 'S' + (p.result?.attempt ?? index + 1) : '';
     const label = [sequence, state, s.plus ? '+2' : ''].filter(Boolean).join('  ');
+    if (table) {
+      const rank = s.complete && p.rank ? '  #' + p.rank : '';
+      const cue = cues[index].find(c => c.start <= time && time < c.end);
+      const stage = s.running && !cover && cue?.text.split('//')[1]?.replace(/\s*\([\d.]+\)\s*$/, '').trim();
+      text(labels.seat, 45, base + 54, 36, accent, 255, 'left', sans, 600);
+      text(stage || label + rank, 540, base + 54, 38, ink, 450, 'center', sans, 600);
+      text(s.value, 1035, base + 54, 68, ink, 253, 'right', mono);
+      const turns = (cue?.turns ?? []).filter(turn => Number.isFinite(turn.from));
+      if (s.running && !cover && turns.length) {
+        const active = Math.max(0, turns.findLastIndex(turn => turn.from <= time));
+        const first = Math.max(0, Math.min(active - 2, turns.length - 6));
+        const group = turns.slice(first, first + 6);
+        group.forEach((turn, i) => {
+          const current = first + i === active;
+          text(turn.text, 540 + 154 * (i - (group.length - 1) / 2), base + 145, current ? 76 : 64, current ? accent : ink, 142, 'center', sans, 600);
+        });
+      } else {
+        const detail = s.done ? p.note || metrics[index] : p.note || title;
+        text(detail, 540, base + 145, 56, ink, 970, 'center', sans, 600);
+      }
+      ctx.translate(0, 932);
+      table.drawTable(ctx, time);
+      ctx.restore();
+      return;
+    }
     if (single) {
       const center = (base + 1730) / 2;
       const rank = s.complete && p.rank ? '    ' + labels.rank + '  #' + p.rank : '';
@@ -147,7 +187,7 @@ export function makePainter(p: Project, art: Artwork) {
       ctx.save();
       const size = n === 1 ? 295 : 204;
       const y = n === 1 ? 1510 : 1688;
-      const model = cube?.capture(time, size);
+      const model = cube && 'capture' in cube && cube.capture(time, size);
       if (model) ctx.drawImage(model, 28, y, size, size);
       const left = model ? size + 38 : 30;
       ctx.translate(left, y);
