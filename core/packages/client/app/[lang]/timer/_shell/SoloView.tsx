@@ -218,6 +218,7 @@ import type { EventId, Penalty, Solve } from '../_lib/types';
 import { eventInfo, isBldEvent, isTimerCustomCube, isTimerEventId } from '../_lib/types';
 import {
   deleteTimerHistorySolve,
+  bindSessionUndo,
   restoreTimerHistorySolve,
   timerHistoryMoveTargets,
   updateTimerHistorySolve,
@@ -586,6 +587,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const reloadActiveSession = useCallback(() => {
     skipNextSaveRef.current = true;
     setByEvent(loadAll());
+    setInfoToastState(current => current?.undo ? null : current);
     setLastPenalty(null);
   }, []);
 
@@ -2730,15 +2732,15 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     setInfoToast({
       msg: tr({ zh: '已删除最后一次成绩', en: 'Deleted last solve'
     }),
-      undo: () => {
+      undo: bindSessionUndo(activeSessionId, getActiveSessionId, () => {
         setByEvent(prev => {
           const result = restoreTimerHistorySolve(prev[ev] ?? [], last);
           return result.changed ? { ...prev, [ev]: result.solves as Solve[] } : prev;
         });
         setLastPenalty(last.penalty);
-      },
+      }),
     });
-  }, [solves, event, deleteSolve, isZh]);
+  }, [solves, event, deleteSolve, activeSessionId]);
 
   const confirmDialog = useTimerConfirm();
   const clearAll = useCallback(() => {

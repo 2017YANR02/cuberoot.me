@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { bindSessionUndo } from '../app/[lang]/timer/_lib/history';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -391,6 +392,7 @@ describe('shared timer history mutations and Web consumers', () => {
 
     expect(soloSource).toContain('updateTimerHistorySolve(prev[event] ?? [], solveId, patch)');
     expect(soloSource).toContain('deleteTimerHistorySolve(prev[event] ?? [], solveId)');
+    expect(soloSource).toContain('undo: bindSessionUndo(activeSessionId, getActiveSessionId,');
     expect(soloSource).toContain('restoreTimerHistorySolve(prev[ev] ?? [], last)');
     expect(soloSource).toContain('timerHistoryMoveTargets(sessionSnapshot.sessions, activeSessionId)');
     expect(soloSource).toContain('<TimerInfoToast');
@@ -497,4 +499,16 @@ describe('shared timer history comparison', () => {
     expect(historySource).toContain('<TimerHistoryCompareModal');
     expect(historySource).not.toContain('CompareSolvesModal');
   });
+});
+
+it('ignores a stale swipe undo callback after switching sessions', () => {
+  let active = 'first';
+  const restored: string[] = [];
+  const undo = bindSessionUndo(active, () => active, () => restored.push(active));
+  active = 'second';
+  undo();
+  expect(restored).toEqual([]);
+  const currentUndo = bindSessionUndo(active, () => active, () => restored.push(active));
+  currentUndo();
+  expect(restored).toEqual(['second']);
 });

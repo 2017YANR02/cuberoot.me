@@ -28,3 +28,11 @@ export {
   type TimerHistoryQuickActionId,
   type TimerSolveDetailActionId,
 } from '@cuberoot/shared/timer';
+
+/** Web undo updates the currently mounted list. The session may already have
+ * switched in storage before React processes the session change. */
+export function bindSessionUndo(sessionId: string, activeSession: () => string, restore: () => void) {
+  return () => {
+    if (activeSession() === sessionId) restore();
+  };
+}
