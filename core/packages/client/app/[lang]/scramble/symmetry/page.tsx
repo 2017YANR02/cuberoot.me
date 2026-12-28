@@ -1,4 +1,5 @@
 'use client';
+import { startSearchWorker } from '../_search-worker';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useCopy } from '@/hooks/useCopy';
 import PageHeading from '@/components/PageHeading';
@@ -243,7 +244,10 @@ function SearchView({ t, typeIdx, setTypeIdx }: {
   const [error, setError] = useState<string | null>(null);
   const workerRef = useRef<Worker | null>(null);
 
-  useEffect(() => () => workerRef.current?.terminate(), []);
+  useEffect(() => () => {
+    workerRef.current?.terminate();
+    workerRef.current = null;
+  }, []);
 
   const { sym, asym } = useMemo(
     () => closureWithAnti(symSeeds, selfInverse ? [...asymSeeds, 0] : asymSeeds),
@@ -287,6 +291,13 @@ function SearchView({ t, typeIdx, setTypeIdx }: {
     setTypeIdx(32); // C1
   };
 
+  const stop = useCallback(() => {
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    setRunning(false);
+    setPhase('done');
+  }, []);
+
   const start = useCallback(() => {
     if (running) return;
     setResults([]);
@@ -295,36 +306,7 @@ function SearchView({ t, typeIdx, setTypeIdx }: {
     setError(null);
     setRunning(true);
     setPhase('searching');
-    const worker = new Worker(new URL('./_sym_search.worker.ts', import.meta.url), { type: 'module' });
-    workerRef.current = worker;
-    worker.onmessage = (ev: MessageEvent<WorkerRes>) => {
-      const msg = ev.data;
-      if (msg.type === 'phase') setPhase(msg.phase);
-      else if (msg.type === 'result') {
-        setResults((prev) => [...prev, { facelet: msg.facelet }]);
-      } else if (msg.type === 'generator') {
-        setResults((prev) => prev.map((r, i) => (i === msg.index ? { ...r, generator: msg.generator } : r)));
-      } else if (msg.type === 'progress') {
-        setNodes(msg.nodes);
-      } else if (msg.type === 'searched') {
-        setNodes(msg.nodes);
-        setTruncated(msg.truncated);
-      } else if (msg.type === 'done') {
-        setNodes(msg.nodes);
-        setTruncated(msg.truncated);
-        setPhase('done');
-        setRunning(false);
-        worker.terminate();
-        workerRef.current = null;
-      } else if (msg.type === 'error') {
-        setError(msg.message);
-        setPhase('done');
-        setRunning(false);
-        worker.terminate();
-        workerRef.current = null;
-      }
-    };
-    worker.postMessage({
+    const input = {
       op: 'start',
       symMask: sym.toString(),
       asymMask: asym.toString(),
@@ -338,16 +320,35 @@ function SearchView({ t, typeIdx, setTypeIdx }: {
       isoIncludeInverse: isoInv,
       findGenerators,
       maxResults: MAX_RESULTS,
-    });
-  }, [running, sym, asym, exactSym, exactAsym, noSelfInverse, colorCounts, permMode,
-    continuous, allowIso, isoInv, findGenerators]);
+    };
+    const onMessage = (msg: WorkerRes) => {
+      if (msg.type === 'phase') setPhase(msg.phase);
+      else if (msg.type === 'result') {
+        setResults((prev) => [...prev, { facelet: msg.facelet }]);
+      } else if (msg.type === 'generator') {
+        setResults((prev) => prev.map((r, i) => (i === msg.index ? { ...r, generator: msg.generator } : r)));
+      } else if (msg.type === 'progress') {
+        setNodes(msg.nodes);
+      } else if (msg.type === 'searched') {
+        setNodes(msg.nodes);
+        setTruncated(msg.truncated);
+      } else if (msg.type === 'done') {
+        setNodes(msg.nodes);
+        setTruncated(msg.truncated);
+        stop();
+      } else if (msg.type === 'error') {
+        setError(msg.message);
+        stop();
+      }
+    };
+    const onFailure = () => {
+      stop();
+      setError(t('搜索中断，请重试。', 'Search interrupted. Please try again.'));
+    };
+    startSearchWorker(workerRef, () => new Worker(new URL('./_sym_search.worker.ts', import.meta.url), { type: 'module' }), input, onMessage, onFailure);
 
-  const stop = useCallback(() => {
-    workerRef.current?.terminate();
-    workerRef.current = null;
-    setRunning(false);
-    setPhase('done');
-  }, []);
+  }, [stop, t, running, sym, asym, exactSym, exactAsym, noSelfInverse, colorCounts, permMode,
+    continuous, allowIso, isoInv, findGenerators]);
 
   const info = curType >= 0 ? SYM_TYPES[curType] : null;
   const noColor = colorCounts.every((c) => !c);

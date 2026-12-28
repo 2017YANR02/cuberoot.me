@@ -1,4 +1,5 @@
 'use client';
+import { startSearchWorker } from '../../_search-worker';
 
 /**
  * /scramble/pattern/search — Cube Explorer "Pattern Editor" 图案搜索(issue #39)。
@@ -135,7 +136,10 @@ export default function PatternSearchPage() {
     setQ(curQ === DEFAULT_Q ? null : curQ);
   }, [curQ, setQ]);
 
-  useEffect(() => () => workerRef.current?.terminate(), []);
+  useEffect(() => () => {
+    workerRef.current?.terminate();
+    workerRef.current = null;
+  }, []);
 
   const paint = (j: number, i: number) => {
     setPatterns((prev) => {
@@ -230,6 +234,13 @@ export default function PatternSearchPage() {
     return out;
   }, [patterns, assign]);
 
+  const stop = useCallback(() => {
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    setRunning(false);
+    setPhase('done');
+  }, []);
+
   const start = useCallback(() => {
     if (running || uncoveredFaces.length > 0) return;
     // 空图案自动摘除面分配(上游 FindPatterns 行为,UI 同步)
@@ -241,10 +252,15 @@ export default function PatternSearchPage() {
     setRunning(true);
     setPhase(findGenerators ? 'tables' : 'searching');
 
-    const worker = new Worker(new URL('./_search.worker.ts', import.meta.url), { type: 'module' });
-    workerRef.current = worker;
-    worker.onmessage = (ev: MessageEvent<WorkerRes>) => {
-      const msg = ev.data;
+    const input = {
+      op: 'start',
+      patterns,
+      faceAssign: assign,
+      continuous,
+      findGenerators,
+      maxResults: MAX_RESULTS,
+    };
+    const onMessage = (msg: WorkerRes) => {
       if (msg.type === 'phase') setPhase('tables');
       else if (msg.type === 'result') {
         setPhase('searching');
@@ -255,34 +271,19 @@ export default function PatternSearchPage() {
       } else if (msg.type === 'done') {
         setNodes(msg.nodes);
         setTruncated(msg.truncated);
-        setPhase('done');
-        setRunning(false);
-        worker.terminate();
-        workerRef.current = null;
+        stop();
       } else if (msg.type === 'error') {
         setWorkerError(msg.message);
-        setPhase('done');
-        setRunning(false);
-        worker.terminate();
-        workerRef.current = null;
+        stop();
       }
     };
-    worker.postMessage({
-      op: 'start',
-      patterns,
-      faceAssign: assign,
-      continuous,
-      findGenerators,
-      maxResults: MAX_RESULTS,
-    });
-  }, [running, uncoveredFaces, patterns, assign, continuous, findGenerators]);
+    const onFailure = () => {
+      stop();
+      setWorkerError(t('搜索中断，请重试。', 'Search interrupted. Please try again.'));
+    };
+    startSearchWorker(workerRef, () => new Worker(new URL('./_search.worker.ts', import.meta.url), { type: 'module' }), input, onMessage, onFailure);
 
-  const stop = useCallback(() => {
-    workerRef.current?.terminate();
-    workerRef.current = null;
-    setRunning(false);
-    setPhase('done');
-  }, []);
+  }, [stop, t, running, uncoveredFaces, patterns, assign, continuous, findGenerators]);
 
   const nodesLabel = nodes >= 1e6 ? `${(nodes / 1e6).toFixed(0)}M` : String(nodes);
 

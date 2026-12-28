@@ -1,4 +1,5 @@
 'use client';
+import { startSearchWorker } from '../_search-worker';
 
 /**
  * /scramble/batch-solver — trangium Batch Solver 移植(引擎见 lib/batch-solver.ts,
@@ -321,6 +322,7 @@ export default function BatchSolverPage() {
 
   useEffect(() => () => {
     workerRef.current?.terminate();
+    workerRef.current = null;
     if (flushTimerRef.current !== null) clearInterval(flushTimerRef.current);
   }, []);
 
@@ -443,10 +445,20 @@ export default function BatchSolverPage() {
       renderCases();
     };
 
-    const worker = createBatchSolverWorker();
-    workerRef.current = worker;
-    worker.onmessage = (e: MessageEvent<BatchSolverMessage>) => {
-      const msg = e.data;
+    const input: BatchSolverInput = {
+      puzzle: puzzleDef,
+      ignore: uoe,
+      solve: scramble,
+      preAdjust,
+      postAdjust,
+      subgroups: subgroups.map((r) => ({ subgroup: r.subgroup, prune: r.prune, search: r.search })),
+      sorting: sorting.map((r) => ({ type: r.type, pieces: r.pieces })),
+      esq: genEsqMode === 'match' ? rankEsq : genEsqMode === 'default' ? '' : genEsq,
+      rankesq: rankEsq,
+      showPost,
+      optimise: firstOnly,
+    };
+    const onMessage = (msg: BatchSolverMessage) => {
       if (msg.type === 'stop') {
         if (msg.value === null) finalizeCase();
         else setError(msg.value);
@@ -469,21 +481,11 @@ export default function BatchSolverPage() {
         setDepth(msg.value);
       }
     };
-
-    const input: BatchSolverInput = {
-      puzzle: puzzleDef,
-      ignore: uoe,
-      solve: scramble,
-      preAdjust,
-      postAdjust,
-      subgroups: subgroups.map((r) => ({ subgroup: r.subgroup, prune: r.prune, search: r.search })),
-      sorting: sorting.map((r) => ({ type: r.type, pieces: r.pieces })),
-      esq: genEsqMode === 'match' ? rankEsq : genEsqMode === 'default' ? '' : genEsq,
-      rankesq: rankEsq,
-      showPost,
-      optimise: firstOnly,
+    const onFailure = () => {
+      stopSearch();
+      setError(t('搜索中断，请重试。', 'Search interrupted. Please try again.'));
     };
-    worker.postMessage(input);
+    if (!startSearchWorker(workerRef, createBatchSolverWorker, input, onMessage, onFailure)) return;
     flushTimerRef.current = setInterval(flushBuffer, 250);
   };
 
