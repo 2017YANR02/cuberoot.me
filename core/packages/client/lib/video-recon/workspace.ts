@@ -10,8 +10,6 @@ import {
 } from '@cuberoot/timer-ui/video/image-tools';
 import { HandSkeleton, type HandStatus } from './engine/hand-skeleton';
 import { FramePresenter, type OverlayPainter } from "./engine/frame-presenter";
-import { compactDetectionCapture } from "./engine/diagnostic-capture";
-import { DetectionRecording } from "./engine/detection-recording";
 import type { RecordingContext } from "./engine/detection-recording";
 import type {
   FrameResult,
@@ -47,10 +45,9 @@ import { buildCubeReplayTimelines, measuredCubeFrame, projectedCubeAtFrame } fro
 import { reviewIndex, steppedTimestamp, frameArrow } from "./engine/frame-review";
 import { PLAYBACK_SPEEDS, ReviewPlaybackClock } from "./engine/playback-timing";
 import type { PlaybackSpeed } from "./engine/playback-timing";
-import {createSearchConfig,ADMISSION_CAPACITY,poseWorkerCount,POLICY_VERSION,MEDIA_CLOCK_HZ} from "./pose-fitter/runtime/reconstruction-policy.mjs";
+import {createSearchConfig,ADMISSION_CAPACITY,MEDIA_CLOCK_HZ} from "./pose-fitter/runtime/reconstruction-policy.mjs";
 import { TimerReconstruction } from './engine/timer-reconstruction';
 import { TIMER_CAMERA_END_VIEW_SECONDS, type TimerReconstructionResult } from './engine/cube-timer';
-import { TimerDiagnostics } from './engine/timer-diagnostics';
 import type {CameraCaptureMetrics} from './engine/camera-metrics';
 import {TimerReplayStore,replayReconstruction,recordedFileReplay,type TimerReplay} from './engine/timer-replay';
 import {LocalReplayStorage,TimerReplayCache} from './engine/timer-replay-cache';
@@ -196,19 +193,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   });
   const timerCaptureGate=new TimerCaptureGate();
   const timerPoseOptions = new Map<string, PoseFittingOptions>();
-  const archivedDiagnostics = new Map<string, Promise<Blob>>();
 
   const timerReconstruction = new TimerReconstruction(
-    (config, onResult, onError, id) => {
-      const search = new MoveSearch(baseUrl, config, (value, ended) => {
-        timerDiagnostics.search(id, config, value, search.actions, ended);
-        onResult(value, ended);
-      }, onError, config.frame_clock === 'video_milliseconds');
-      return search;
-    },
+    (config, onResult, onError) => new MoveSearch(baseUrl, config, onResult, onError, config.frame_clock === 'video_milliseconds'),
     (id, value) => {
       state.timerReconstructions = {
-        ...state.timerReconstructions, [id]: id === state.cameraRecording?.id ? value : timerDiagnostics.update(id, value),
+        ...state.timerReconstructions, [id]: value,
       };
     },
     id=>{
@@ -220,15 +210,6 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       }
       timerReplayCache.finish(id, playback);
       state.timerReconstructions = { ...state.timerReconstructions, [id]: playback };
-      if (disposed) return;
-      const pending = timerDiagnosticBlob(id);
-      archivedDiagnostics.set(id, pending);
-      void pending.then(async () => {
-        if (disposed || archivedDiagnostics.get(id) !== pending) return;
-        await timerDiagnostics.finish(id);
-      }).catch(() => {
-        if (archivedDiagnostics.get(id) === pending) archivedDiagnostics.delete(id);
-      });
     });
   function selectTab(tab: WorkspaceTab) {
     if (state.timerBusy || tab === state.activeTab) return;
@@ -274,7 +255,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     const captureStart = encoded ? 0 : timerCaptureGate.start(id, start, filming ? 0 : undefined);
     if (filming && onReviewFile) liveObservations = { takeId: id, origin: captureStart, movieClock: encoded, wireframes: [] };
     const config = timerReconstruction.start(
-      id, scramble, start, state.sourceFps || 30, !filming && state.searchDiagnostics,
+      id, scramble, start, state.sourceFps || 30, false,
       captureStart, filming, filming || !!simulatedCamera, !filming, encoded || filming && !!onReviewFile,
     );
     timerPoseOptions.set(id, { scramble: config.scramble, turningStartFrame: config.turning_start_frame, camera: !encoded && !(filming && onReviewFile), video: encoded || filming && !!onReviewFile });
@@ -289,14 +270,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       if (simulation === simulatedCamera) state.mediaError = error instanceof Error ? error.message : String(error);
     });
     if (filming) return;
-    const runId = timerDiagnostics.start(id, generation, config, {
-      policyVersion: POLICY_VERSION, appOrigin: location.origin, poseWorkers: poseWorkerCount(navigator.hardwareConcurrency),
-      admissionCapacity: ADMISSION_CAPACITY,
-      detector: { poseSize: size, backend, preprocessing: detectorPreprocessing, settings: settings(), models: detectorIdentity },
-      timer: { solveId: id, startClockMs: clockMs, cameraClockOriginMs: state.cameraClockOriginMs },
-    });
-    if (config.diagnostics !== false) void recording.setFingerprints(runId, runtimeFingerprints()).catch(() => {});
-    state.timerReconstructions = { ...state.timerReconstructions, [id]: { status: 'collecting', diagnosticRunId: runId } };
+    state.timerReconstructions = { ...state.timerReconstructions, [id]: { status: 'collecting' } };
     return poses;
   }
   function stopTimerSolve(id: string, clockMs: number, tail = id === state.cameraRecording?.id ? 0 : TIMER_CAMERA_END_VIEW_SECONDS) {
@@ -559,15 +533,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     timerReconstruction.closeInput(message);
   }
   function deleteTimerSolve(id:string){
-    archivedDiagnostics.delete(id);
     timerReconstruction.cancelSolve(id);timerReplayStore.remove(id);timerReplayCache.remove(id);
-    void timerDiagnostics.forget(id).catch(error=>{state.mediaError=String(error);});
     const remaining={...state.timerReconstructions};delete remaining[id];state.timerReconstructions=remaining;
   }
   function clearTimerSession(ids:string[]){
     timerReconstruction.cancel('Session cleared');timerReplayStore.clear();timerReplayCache.clear();
-    archivedDiagnostics.clear();
-    for (const id of ids) { timerReplayCache.remove(id); void timerDiagnostics.forget(id); }
+    for (const id of ids) timerReplayCache.remove(id);
     state.timerReconstructions={};
   }
 
@@ -602,8 +573,6 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   let previewVersion = 0, searchOriginTimestamp = 0;
 
 
-  const recording = new DetectionRecording();
-  const timerDiagnostics = new TimerDiagnostics(recording, async () => {});
 
 
   let acquireMs = 0,
@@ -1153,13 +1122,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     state.presentedTimestamp=completed.timestamp;
     if (completed.recording.sourceKind === "video" && (!completed.fitPose || packet.result.fittedPose))
       videoResults.put(completed.cacheKey, completed.timestamp, packet.result);
-    // Only timer solves export a diagnostic journal. File reviews already own
-    // their frame results in videoResults, including every fitted mesh.
     if (completed.camera && state.timerCamera) {
-      if (state.activeTab !== 'record' && timerReconstruction.includes(completed.timestamp)) {
-        const sequence = recording.append(packet.result, completed.recording);
-        for (const id of timerReconstruction.solveIds(completed.timestamp)) timerDiagnostics.frame(id, sequence);
-      }
       const snapshot = completed.snapshot;
       timerReplayStore.capture(completed.timestamp, packet.result, snapshot
         ? () => snapshot.convertToBlob({type:'image/jpeg',quality:.8}) : undefined);
@@ -2150,28 +2113,6 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   function redrawOverlay() {
     presenter.redraw(stage, overlays(state.trimming ? state.position : state.presentedTimestamp, state.result));
   }
-  async function timerDiagnosticBlob(id: string) {
-    const run = timerDiagnostics.runId(id);
-    if (!run) throw new Error('Diagnostics are unavailable for this solve');
-    await recording.ready(run);
-    const capture = compactDetectionCapture(timerDiagnostics.export(id));
-    return new Blob([JSON.stringify({ ...capture, model: state.manifest })], { type: 'application/json' });
-  }
-
-  async function downloadTimerDiagnostics(id: string) {
-    try {
-      const blob = await (archivedDiagnostics.get(id) ?? timerDiagnosticBlob(id));
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `cube-timer-diagnostics-${id}.json`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (cause) {
-      state.mediaError = cause instanceof Error ? cause.message : String(cause);
-    }
-  }
-
   async function requestReview(timestamp:number) {
     if(!derived.reconstructionComplete||state.trimming)return;
     requestedReviewTimestamp=timestamp;
@@ -2288,8 +2229,6 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     timerReplayStore.clear();timerReplayCache.clear();
     timerCaptureGate.clear();
     timerPoseOptions.clear();
-    archivedDiagnostics.clear();
-    recording.clear();
     state.timerReconstructions = {};
     state.timerReplays = {};
     worker?.terminate();
@@ -2522,7 +2461,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
   return {
     cancelTimerSearch: (id: string, message: string) => timerReconstruction.cancelSolve(id, message),
-    selectTab, camera, beginNativeTake, startTimerSolve, stopTimerSolve, deleteTimerSolve, clearTimerSession, openLocalReview, openFile, stopSource, editCrop, applyCrop, closeCrop, setTransform, changeTrim, previewSelection, stepPreview, beginReconstruction, editSolveRange, togglePlayback, changePlaybackSpeed, requestReview, seekReviewIndex, stepReview, downloadTimerDiagnostics, loadModel, cleanup, reviewKeydown,
+    selectTab, camera, beginNativeTake, startTimerSolve, stopTimerSolve, deleteTimerSolve, clearTimerSession, openLocalReview, openFile, stopSource, editCrop, applyCrop, closeCrop, setTransform, changeTrim, previewSelection, stepPreview, beginReconstruction, editSolveRange, togglePlayback, changePlaybackSpeed, requestReview, seekReviewIndex, stepReview, loadModel, cleanup, reviewKeydown,
     drawExportWireframe, drawExportHands, drawTimerMovieWireframe, shareWireframes,
     setShowHands(file: File, enabled: boolean) {
       if (!disposed) hands.toggle(file, enabled);
