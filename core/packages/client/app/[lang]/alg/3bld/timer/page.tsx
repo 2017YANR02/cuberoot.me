@@ -1,5 +1,6 @@
 'use client';
 
+import { useTimerConfirmController } from '@cuberoot/timer-ui/confirm-dialog';
 import PageHeading from '@/components/PageHeading';
 import TrainingStatsPanel from '@/components/TrainingStatsPanel';
 import { useTrainingStats } from '@/hooks/useTrainingStats';
@@ -46,6 +47,7 @@ interface Solve {
 
 export default function BldTimerPage(): JSX.Element {
 
+  const confirmation = useTimerConfirmController(tr({ zh: 'zh', en: 'en' }));
   const { record } = useTrainingStats('bld-timer');
   const recorded = useRef(false);
   const [scrambles, setScrambles] = useState<string[]>([]);
@@ -137,7 +139,7 @@ export default function BldTimerPage(): JSX.Element {
   const { onTouchStart, onTouchEnd } = useSpaceHoldTimer({
     state: timerState,
     delayMs: HOLD_MS,
-    enabled: scrambles.length > 0,
+    enabled: scrambles.length > 0 && !confirmation.open,
     getTimerReady,
     startTimer,
     stopTimer,
@@ -171,9 +173,12 @@ export default function BldTimerPage(): JSX.Element {
     advance();
   };
 
-  const clearSolves = () => {
-    if (typeof window !== 'undefined' && !window.confirm(tr({ zh: '清空所有成绩?', en: 'Clear all solves?'
-    }))) return;
+  const clearSolves = async () => {
+    if (!await confirmation.confirm({
+      message: tr({ zh: '清空所有成绩？', en: 'Clear all solves?' }),
+      confirmLabel: tr({ zh: '清空', en: 'Clear' }),
+      destructive: true,
+    })) return;
     setSolves([]);
     setLastMs(0);
   };
@@ -207,7 +212,7 @@ export default function BldTimerPage(): JSX.Element {
             <div className="bld-timer-scr-head">
               <button
                 type="button"
-                className="bld-timer-nav"
+                className="bld-timer-nav touch-target"
                 onClick={goPrev}
                 disabled={!idle}
                 aria-label={tr({ zh: '上一条', en: 'Previous'
@@ -220,7 +225,7 @@ export default function BldTimerPage(): JSX.Element {
               </span>
               <button
                 type="button"
-                className="bld-timer-nav"
+                className="bld-timer-nav touch-target"
                 onClick={goNext}
                 disabled={!idle}
                 aria-label={tr({ zh: '下一条', en: 'Next'
@@ -237,7 +242,7 @@ export default function BldTimerPage(): JSX.Element {
             </div>
 
             <div className="bld-timer-help">
-              {tr({ zh: '按住空格 / 长按屏幕预备，松开开始,再按停止。', en: 'Hold Space / touch to ready, release to start, press to stop.'
+              {tr({ zh: '按住空格 / 长按屏幕预备，松开开始，再按停止。', en: 'Hold Space / touch to ready, release to start, press to stop.'
             })}
             </div>
           </div>
@@ -249,7 +254,7 @@ export default function BldTimerPage(): JSX.Element {
                 })} ({solves.length})
               </span>
               {solves.length > 0 && (
-                <button type="button" className="bld-btn bld-btn-ghost bld-helper-random" onClick={clearSolves}>
+                <button type="button" className="bld-btn bld-btn-ghost bld-helper-random" disabled={!idle} onClick={clearSolves}>
                   <Trash2 size={14} />
                   {tr({ zh: '清空', en: 'Clear' })}
                 </button>
@@ -294,6 +299,7 @@ export default function BldTimerPage(): JSX.Element {
           </div>
         </>
       )}
+      {confirmation.dialog}
       <TrainingStatsPanel group="bld-timer" />
     </div>
   );

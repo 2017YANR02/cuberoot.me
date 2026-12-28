@@ -70,8 +70,8 @@ export function useSpaceHoldTimer(opts: SpaceHoldTimerOptions): SpaceHoldTimerHa
     };
   }, [handleKeyDown, handleKeyUp]);
 
-  const onTouchStart = useCallback((_e: React.TouchEvent) => {
-    if (!enabled) return;
+  const onTouchStart = useCallback((e: React.TouchEvent) => {
+    if (!enabled || shouldIgnoreTimerTarget(e.target)) return;
     if (state === RUNNING) {
       stopTimer();
     } else if (state === NOT_RUNNING) {
@@ -79,8 +79,8 @@ export function useSpaceHoldTimer(opts: SpaceHoldTimerOptions): SpaceHoldTimerHa
     }
   }, [enabled, state, delayMs, getTimerReady, stopTimer]);
 
-  const onTouchEnd = useCallback((_e: React.TouchEvent) => {
-    if (!enabled) return;
+  const onTouchEnd = useCallback((e: React.TouchEvent) => {
+    if (!enabled || shouldIgnoreTimerTarget(e.target)) return;
     if (state === READY) {
       startTimer();
     } else if (state === AWAITING_READY) {
