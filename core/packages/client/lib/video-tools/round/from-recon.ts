@@ -1,5 +1,6 @@
 import type { ReconSolve } from '@cuberoot/shared';
 import { getReconScramble } from '@cuberoot/shared/recon-completion';
+import { localizeCompName } from '@/lib/comp-localize';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { formatReconSingle, formatRound } from '@/lib/recon-utils';
 import { toWcaEventId } from '@/lib/wca-events';
@@ -23,7 +24,8 @@ export async function filmFromRecon(solve: ReconSolve, clip: Clip, zh: boolean):
     && parseScore(precise)?.cs === published.cs ? precise : published ? value : clip.score;
   return {
     event, person: displayCuberName(solve.person ?? '', zh), iso2: solve.personCountry ?? '',
-    competition: solve.comp || solve.compWcaId || '', round: formatRound(solve.round, solve.solveNum),
+    competition: solve.compWcaId ? localizeCompName(solve.compWcaId, solve.comp || solve.compWcaId, zh) : solve.comp || '',
+    round: formatRound(solve.round, solve.solveNum),
     format: 'Single', clips: [{ ...clip, score, replay }],
   };
 }

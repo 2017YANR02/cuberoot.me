@@ -78,7 +78,10 @@ export function makePainter(p: Project, art: Artwork) {
       const left = p.person && art.flag ? 125 : 44;
       if (p.person && art.flag) ctx.drawImage(art.flag, 44, 34, 64, 48);
       text(p.person || title, left, 58, 53, ink, 370, 'left', serif, 600);
-      text([p.competition, p.person ? title : ''].filter(Boolean).join('  '), left + 386, 59, 32, muted, 790 - left - 386);
+      // A short name leaves more space for long competition and round names.
+      // Reserve the full signature/logo width, including a readable gutter.
+      const infoLeft = left + Math.min(370, ctx.measureText(p.person || title).width) + 32;
+      text([p.competition, p.person ? title : ''].filter(Boolean).join('  '), infoLeft, 59, 32, muted, 744 - infoLeft);
     } else text(p.competition || (p.person ? title : ''), 56, 87, 41, muted, 684);
     if (art.logo) {
       const k = Math.min(250 / art.logo.width, 72 / art.logo.height);
