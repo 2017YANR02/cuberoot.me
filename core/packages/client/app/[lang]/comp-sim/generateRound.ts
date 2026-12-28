@@ -2,6 +2,8 @@ import { roundAttempts, type RoundConfig } from '@cuberoot/shared/timer';
 import type { PracticeRound } from '@/lib/comp-sim';
 import { tr } from '@/i18n/tr';
 
+export class PracticePreparationError extends Error {}
+
 export async function generateRound(
   eventId: string,
   config: RoundConfig,
@@ -13,7 +15,7 @@ export async function generateRound(
     if (cancelled()) return null;
     const scramble = await pooledScramble(eventId);
     if (!scramble)
-      throw new Error(
+      throw new PracticePreparationError(
         tr({ zh: '打乱生成失败，请重试。', en: 'Scramble generation failed. Please try again.' }),
       );
     scrambles.push({

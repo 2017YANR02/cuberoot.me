@@ -1,5 +1,6 @@
 'use client';
 
+import { toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import { CUBING_TERMS } from '@cuberoot/shared/site-directory';
 import MoreToggle from '@/components/MoreToggle';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -29,7 +30,7 @@ import { ClientLoadStatus } from '@/components/StartupStatus';
 import { AttemptNotes } from './AttemptNotes';
 import { TimerPenaltyActions } from '@cuberoot/timer-ui';
 import '@cuberoot/timer-ui/timer-penalty-actions.css';
-import { generateRound } from './generateRound';
+import { generateRound, PracticePreparationError } from './generateRound';
 
 import { HistoricalComparison } from './HistoricalComparison';
 import { useAuthUser, authActions } from '@/lib/auth-store';
@@ -285,7 +286,7 @@ export default function CompSimPage() {
                 cutoffAttempts: cutoffMs ? (format === 'ao5' ? 2 : 1) : 0,
               } satisfies RoundConfig);
         if (!config)
-          throw new Error(t('暂不支持该赛制或跨轮累计时限。', 'Unsupported format or shared time limit.'));
+          throw new PracticePreparationError(t('暂不支持该赛制或跨轮累计时限。', 'Unsupported format or shared time limit.'));
         const generated = await generateRound(eventId, config, () => token !== requestId.current);
         if (!generated || token !== requestId.current) return;
         if (source === 'planned') {
@@ -300,7 +301,7 @@ export default function CompSimPage() {
           fetchCompWcif(competition.id),
         ]);
         if (!data?.rounds.length || !scrambles?.length)
-          throw new Error(
+          throw new PracticePreparationError(
             tr({
               zh: '该项目尚无完整的已发布成绩和打乱，请选择另一场比赛。',
               en: 'Published results and scrambles are missing. Choose another competition.',
@@ -308,7 +309,7 @@ export default function CompSimPage() {
           );
         const matched = matchPublishedCompSimRounds(wcif.roundDetails[eventId] ?? [], data.rounds);
         if (!matched)
-          throw new Error(
+          throw new PracticePreparationError(
             tr({
               zh: '比赛规则与成绩轮次无法对应。',
               en: 'Round rules could not be matched to published results.',
@@ -318,7 +319,7 @@ export default function CompSimPage() {
           const config = roundConfigFromWcif(detail);
           const attempts = expectedAttemptCount(detail.format);
           if (!config || !attempts || hasCrossRoundCumulativeLimit(detail))
-            throw new Error(
+            throw new PracticePreparationError(
               tr({
                 zh: '这场比赛包含暂不支持的赛制或跨轮累计时限。',
                 en: 'This competition includes an unsupported format or a cumulative limit shared across rounds.',
@@ -326,7 +327,7 @@ export default function CompSimPage() {
             );
           const group = selectPlayableScrambleGroup(scrambles, eventId, officialRound.roundTypeId, attempts);
           if (!group)
-            throw new Error(
+            throw new PracticePreparationError(
               tr({
                 zh: '部分轮次缺少完整打乱，请选择另一场比赛。',
                 en: 'A round is missing a complete scramble set. Choose another competition.',
@@ -348,7 +349,7 @@ export default function CompSimPage() {
         records = { single: personal?.single?.best ?? null, average: personal?.average?.best ?? null };
       }
       if (token !== requestId.current) return;
-      if (!loaded.length) throw new Error(tr({ zh: '没有可用轮次。', en: 'No rounds are available.' }));
+      if (!loaded.length) throw new PracticePreparationError(tr({ zh: '没有可用轮次。', en: 'No rounds are available.' }));
       setSession({
         version: PRACTICE_VERSION,
         id: crypto.randomUUID(),
@@ -376,7 +377,7 @@ export default function CompSimPage() {
     } catch (caught) {
       if (token === requestId.current)
         setError(
-          caught instanceof Error
+          caught instanceof PracticePreparationError
             ? caught.message
             : tr({ zh: '训练准备失败，请重试。', en: 'Could not prepare this practice. Try again.' }),
         );
@@ -1035,7 +1036,7 @@ export default function CompSimPage() {
                     <strong>{eventDisplayName(record.eventId, isZh)}</strong>&ensp;
                     {sourceName(record)}
                     <small>
-                      {new Date(record.at).toLocaleString(isZh ? 'zh-CN' : 'en-US')}{' '}
+                      {toLocalIsoDateTime(record.at)}{' '}
                       {record.competition
                         ? roundTypeName(record.roundTypeId, isZh)
                         : tr({ zh: '一轮练习', en: 'Practice round' })}
