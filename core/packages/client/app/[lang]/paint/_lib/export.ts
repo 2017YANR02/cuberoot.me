@@ -16,7 +16,7 @@ import type {
 } from './types';
 import { persistItem } from '@/lib/safe-storage';
 import { aabbOfRotated, boundsCenter, unionBounds } from './geometry';
-import { smoothPath, translatePathD } from './registry';
+import { pointsAttr, polygonVerts, roundedPolyPath, smoothPath, starVerts, translatePathD } from './registry';
 import { DEFAULT_PAPER } from './paper';
 
 export const DOC_KEY = 'paint:doc:v1';
@@ -31,9 +31,10 @@ function esc(s: string): string {
 
 function strokeAttrs(s: Shape): string {
   const parts: string[] = [];
-  parts.push(`fill="${s.fill === 'none' ? 'none' : esc(s.fill)}"`);
+  const unfilled = s.type === 'line' || s.type === 'freehand' || (s.type === 'path' && !s.closed);
+  parts.push(`fill="${unfilled ? 'none' : esc(s.fill)}"`);
   parts.push(`stroke="${s.stroke === 'none' ? 'none' : esc(s.stroke)}"`);
-  if (s.strokeWidth) parts.push(`stroke-width="${s.strokeWidth}"`);
+  parts.push(`stroke-width="${s.strokeWidth}"`);
   if (s.strokeDash && s.strokeDash.length)
     parts.push(`stroke-dasharray="${s.strokeDash.join(' ')}"`);
   if (s.strokeLinecap) parts.push(`stroke-linecap="${s.strokeLinecap}"`);
@@ -48,7 +49,8 @@ function rotateWrap(s: Shape, inner: string): string {
   return `<g transform="rotate(${s.rotation} ${c.x} ${c.y})">${inner}</g>`;
 }
 
-function shapeToSvg(s: Shape): string {
+function shapeToSvg(s: Shape, doc: PaintDoc, ancestors: Set<string>): string {
+  if (s.hidden || ancestors.has(s.id)) return '';
   const a = strokeAttrs(s);
   switch (s.type) {
     case 'rect': {
@@ -71,19 +73,18 @@ function shapeToSvg(s: Shape): string {
         : [s.x, s.y, s.x + s.width, s.y + s.height];
       return rotateWrap(
         s,
-        `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${a} fill="none"/>`
+        `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${a}/>`
       );
     }
     case 'path': {
       const p = s as PathShape;
       const d = translatePathD(p.d, s.x, s.y);
-      const fillAttr = p.closed && s.fill !== 'none' ? '' : ' fill="none"';
-      return rotateWrap(s, `<path d="${esc(d)}" ${a}${fillAttr}/>`);
+      return rotateWrap(s, `<path d="${esc(d)}" ${a}/>`);
     }
     case 'freehand': {
       const f = s as FreehandShape;
       const d = smoothPath(f.pts.map(([px, py]) => [s.x + px, s.y + py] as [number, number]));
-      return rotateWrap(s, `<path d="${esc(d)}" ${a} fill="none"/>`);
+      return rotateWrap(s, `<path d="${esc(d)}" ${a}/>`);
     }
     case 'text': {
       const t = s as TextShape;
@@ -117,12 +118,22 @@ function shapeToSvg(s: Shape): string {
         `<text x="${tx}" y="${baseY}" font-size="${t.fontSize}" font-family="${esc(family)}" font-weight="${t.fontWeight}" text-anchor="${anchor}" fill="${s.fill === 'none' ? 'none' : esc(s.fill)}"${strokeAttr} ${s.opacity !== 1 ? `opacity="${s.opacity}"` : ''}>${body}</text>`
       );
     }
-    default:
-      // freehand/polygon/star/group placeholders: bbox rect.
-      return rotateWrap(
-        s,
-        `<rect x="${s.x}" y="${s.y}" width="${s.width}" height="${s.height}" ${a}/>`
-      );
+    case 'polygon':
+    case 'star': {
+      const pts = s.type === 'polygon' ? polygonVerts(s) : starVerts(s);
+      return rotateWrap(s, s.rx && s.rx > 0
+        ? `<path d="${roundedPolyPath(pts, s.rx)}" ${a}/>`
+        : `<polygon points="${pointsAttr(pts)}" ${a}/>`);
+    }
+    case 'group': {
+      ancestors.add(s.id);
+      const body = s.children.map(id => {
+        const child = doc.shapes[id];
+        return child ? shapeToSvg(child, doc, ancestors) : '';
+      }).join('');
+      ancestors.delete(s.id);
+      return rotateWrap(s, `<g opacity="${s.opacity}">${body}</g>`);
+    }
   }
 }
 
@@ -152,7 +163,7 @@ export function toSvgString(doc: PaintDoc, pad = 8): string {
   const body = doc.order
     .map((id) => doc.shapes[id])
     .filter((s): s is Shape => !!s && !s.hidden)
-    .map(shapeToSvg)
+    .map(s => shapeToSvg(s, doc, new Set()))
     .join('\n  ');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}">\n  ${body}\n</svg>`;
 }
