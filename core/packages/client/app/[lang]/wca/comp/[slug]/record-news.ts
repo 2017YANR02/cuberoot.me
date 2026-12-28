@@ -1,7 +1,17 @@
+import { localizeCompName } from '@/lib/comp-localize';
 import { eventDisplayName } from '@/lib/wca-events';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { countryToIso2 } from '@/lib/country-flags';
 import { CR_ABBR_CN, enrich, formatCombinedRecords, type RecordEvent } from '@cuberoot/shared/record-news';
+
+// Keep both languages available for copy and share, even before the weekly directory refresh.
+export function recordCompetition(id: string, name: string, nameZh: string | null | undefined, iso2: string) {
+  return {
+    zh: localizeCompName(id, name, true, { explicitNameZh: nameZh }),
+    en: localizeCompName(id, name, false),
+    iso2: iso2.toLowerCase(),
+  };
+}
 
 /** Bark's template without the competition suffix, which the copy button adds once. */
 function recordMessage(event: RecordEvent): { zh: string; en: string } {

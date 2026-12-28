@@ -121,7 +121,7 @@ import { expandContinentRecord } from '@/lib/recon-utils';
 import '../comp.css';
 import { tr } from '@/i18n/tr';
 import i18n from '@/i18n/i18n-client';
-import { competitionRecordNews, withNewcomerRecords, type NewcomerRecord } from './record-news';
+import { recordCompetition, competitionRecordNews, withNewcomerRecords, type NewcomerRecord } from './record-news';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 // 「打乱」tab:把 /scramble/gen 的比赛模式整套内嵌进来。重(WASM 求解器 + 打乱引擎),
@@ -749,7 +749,14 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   }
   // The keyed competition mounts after hydration. Reuse public header data on its first paint.
   const [cubingZh, setCubingZh] = useState<CubingZhMeta | null>(() => isZh ? cachedCubingZh(slug) : null);
-  const compNameTitle = data ? localizeCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh }) : slug;
+  const [infoResult, setInfoResult] = useState<CompInfo | null | undefined>(() => cachedCompInfo(slug) ?? undefined);
+  const compInfoSettled = infoResult !== undefined && !infoResult?.provisional;
+  const compInfo = infoResult ?? null;
+  const [countryHint, setCountryHint] = useState(() => compFlagIso2(slug));
+  const newsComp = recordCompetition(slug, data ? decodeEntities(data.name) : slug, cubingZh?.nameZh,
+    compInfo?.country_iso2 || countryHint || compFlagIso2(slug));
+  const compIso2 = newsComp.iso2;
+  const compNameTitle = tr({ zh: newsComp.zh, en: newsComp.en });
   useDocumentTitle(compNameTitle, compNameTitle);
   const { copied: nameCopied, copy: copyName } = useCopy({ scope: slug });
   const copyCompName = useCallback(() => {
@@ -829,11 +836,6 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
       onResultPathChange(parseCompResultPath(href));
     }
   }, [recordParam, data, slug, fullLoaded, eventParam, isZh, onResultPathChange]);
-  const [infoResult, setInfoResult] = useState<CompInfo | null | undefined>(() => cachedCompInfo(slug) ?? undefined);
-  const compInfoSettled = infoResult !== undefined && !infoResult?.provisional;
-  const compInfo = infoResult ?? null;
-  const [countryHint, setCountryHint] = useState(() => compFlagIso2(slug));
-  const compIso2 = compInfo?.country_iso2 || countryHint || compFlagIso2(slug);
   useEffect(() => {
     if (!slug) return;
     let cancel = false;
@@ -842,7 +844,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     return () => { cancel = true; stop(); };
   }, [slug]);
   useEffect(() => {
-    if (!isZh || !slug || compIso2.toLowerCase() !== 'cn') {
+    if (!isZh || !slug || compIso2 !== 'cn') {
       if (!isZh || compIso2) setCubingZh(null);
       return;
     }
@@ -873,7 +875,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   );
   const [venue, setVenue] = useState<{ slug: string; zone?: string }>();
   const venueZone = venue?.slug === slug ? venue.zone : undefined;
-  const timing = useCompetitionWindow(data, compInfo, venueZone || (compIso2.toLowerCase() === 'cn' ? 'Asia/Shanghai' : undefined));
+  const timing = useCompetitionWindow(data, compInfo, venueZone || (compIso2 === 'cn' ? 'Asia/Shanghai' : undefined));
   // Skip result-only requests until the first round. The window wakes at the scheduled
   // start and an early score always wins over the scheduled time.
   const awaitingStart = timing.upcoming && !hasResults;
@@ -1660,7 +1662,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
       tz={zone}
       slug={slug}
       compName={name}
-      compIso2={compInfo?.country_iso2?.toLowerCase() || compFlagIso2(slug)}
+      compIso2={compIso2}
       info={compInfo}
       isZh={isZh}
     />
@@ -1856,7 +1858,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
             {(() => {
               // 国家旗:compInfo(权威,来自比赛详情)优先,回退 slug 推断 —— 当天刚公示的比赛
               // compFlagIso2 还没数据,会丢旗 + 丢 cubing.com 图标,故用 compInfo 兜底。
-              const iso2 = compInfo?.country_iso2?.toLowerCase() || compFlagIso2(slug);
+              const iso2 = compIso2;
               const cubingSlug = data.cubingSlug || nameToCubingSlug(data.name) || wcaIdToCubingSlug(data.slug);
               // WCA Live 链接用内部数字 id(不含比赛名):有比赛 id 时深链到当前选中的轮次
               // (/competitions/<compLiveId>/rounds/<roundLiveId>),否则回退首页。
@@ -2043,7 +2045,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                     className="comp-modal-copy-btn"
                     onClick={() => newsCopy.copy(recordNews.map((news, index) => {
                       const message = tr(news.message);
-                      return index === 0 ? `${message} | ${compNameTitle}${countryFlag(compFlagIso2(slug))}` : stripRecordNewsPrefix(message);
+                      return index === 0 ? `${message} | ${compNameTitle}${countryFlag(compIso2)}` : stripRecordNewsPrefix(message);
                     }).join('\n'), slug)}
                     title={tr({ zh: '复制全部纪录快讯', en: 'Copy all record news' })}
                     aria-label={tr({ zh: '复制全部纪录快讯', en: 'Copy all record news' })}
@@ -2058,8 +2060,8 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                     id: `${slug}-${index}`,
                     eventId: news.event,
                     competitionId: slug,
-                    formattedCn: `${news.message.zh} | ${compNameTitle}${countryFlag(compFlagIso2(slug))}`,
-                    formattedEn: `${news.message.en} | ${compNameTitle}${countryFlag(compFlagIso2(slug))}`,
+                    formattedCn: `${news.message.zh} | ${newsComp.zh}${countryFlag(compIso2)}`,
+                    formattedEn: `${news.message.en} | ${newsComp.en}${countryFlag(compIso2)}`,
                     href: `/wca/comp/${slug}?view=result&event=${news.event}${news.round ? `&round=${news.round}` : ''}`,
                   }))}
                 />
@@ -2085,7 +2087,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
               users={data.users}
               isZh={isZh}
               pbMap={pbMap}
-              compIso2={compFlagIso2(slug)}
+              compIso2={compIso2}
               changeMap={changeMap}
               compId={slug}
               compName={compNameTitle}
@@ -2120,7 +2122,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                     sr: matching ? original.sr : '', ar: matching ? original.ar : '' };
                 });
                 return <ResultsTable results={results} users={users} round={round} awardedPlaces={awardedPlaces}
-                  isZh={isZh} pbMap={pbMap} compIso2={compFlagIso2(slug)} compId={slug} compName={compNameTitle}
+                  isZh={isZh} pbMap={pbMap} compIso2={compIso2} compId={slug} compName={compNameTitle}
                   loggedIn={loggedIn} meWcaId={meWcaId} reconMap={reconMap}
                   onClickCuber={number => {
                     if (number > 0) setModal({ kind: 'round', number, eventId: first.eventId, roundId });
@@ -2177,7 +2179,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                 search={resultSearch}
                 isZh={isZh}
                 pbMap={pbMap}
-                compIso2={compFlagIso2(slug)}
+                compIso2={compIso2}
                 changeMap={changeMap}
                 memberSet={filterMemberSet}
                 onClickCuber={n => setModal({ kind: 'all', number: n })}
@@ -2192,7 +2194,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                 pbMap={pbMap}
                 advancers={advancers}
                 sortable
-                compIso2={compFlagIso2(slug)}
+                compIso2={compIso2}
                 changeMap={changeMap}
                 compId={slug}
                 compName={compNameTitle}
@@ -2234,9 +2236,8 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
           eventId={modal.eventId}
           roundId={modal.roundId}
           data={data}
-          compName={compNameTitle}
+          newsComp={newsComp}
           compStartDate={compInfo?.start_date ? compInfo.start_date.slice(0, 10) : ''}
-          compIso2={compInfo?.country_iso2?.toLowerCase() || compFlagIso2(slug)}
           isZh={isZh}
           pbMap={pbMap}
           changeMap={changeMap}
@@ -4102,11 +4103,9 @@ interface RoundResultModalProps {
   eventId: string;
   roundId: string;
   data: CompData;
-  compName: string;
+  newsComp: ReturnType<typeof recordCompetition>;
   /** 比赛首日 ISO 日期(yyyy-mm-dd),副标题第一行用 */
   compStartDate?: string;
-  /** 比赛所在国家 iso2(小写),副标题第一行国旗用 */
-  compIso2?: string;
   isZh: boolean;
   pbMap: Record<string, PbByEvent | null>;
   changeMap?: Map<string, ResultChange[]>;
@@ -4114,7 +4113,9 @@ interface RoundResultModalProps {
   onClose: () => void;
 }
 
-function RoundResultModal({ number, eventId, roundId, data, compName, compStartDate, compIso2, isZh, pbMap, changeMap, onShowAll, onClose }: RoundResultModalProps) {
+function RoundResultModal({ number, eventId, roundId, data, newsComp, compStartDate, isZh, pbMap, changeMap, onShowAll, onClose }: RoundResultModalProps) {
+  const { zh: compNameZh, en: compNameEn, iso2: compIso2 } = newsComp;
+  const compName = tr({ zh: compNameZh, en: compNameEn });
   const backdropProps = useModalBackdrop(onClose);
   const { copied, copy } = useCopy();
   const [copying, setCopying] = useState(false);
@@ -4149,9 +4150,6 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
     const avgTagForCopy = result.ar ? String(result.ar) : (averageRank ? 'PR' : '');
 
     const personIso2 = regionToIso2(u.region).toUpperCase();
-    const compNameZh = localizeCompName(data.slug, decodeEntities(data.name), true);
-    const compNameEn = localizeCompName(data.slug, decodeEntities(data.name), false);
-    const compIso2 = compFlagIso2(data.slug);
     const url = typeof window !== 'undefined' ? window.location.href : '';
     const events: Array<Record<string, unknown>> = [];
     const newcomerSource = (type: 'single' | 'average') => data.newcomerRecords?.find(record =>
@@ -4193,7 +4191,7 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
         return json.error ? null : json;
       })
       .catch(() => null);
-  }, [data, number, eventId, roundId, pbMap, changeMap]);
+  }, [data, number, eventId, roundId, pbMap, changeMap, compNameZh, compNameEn, compIso2]);
 
   useEffect(() => {
     const u = data.users[String(number)];
