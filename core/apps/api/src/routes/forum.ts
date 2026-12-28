@@ -19,7 +19,7 @@ import {
 } from '../utils/recon_helpers.js';
 import type { WcaUser } from '../utils/recon_helpers.js';
 import { notify, adminRecipients } from '../utils/notify.js';
-import { isForumReplyProfileComplete, ownerKey } from '@cuberoot/shared/account';
+import { isForumReplyProfileComplete, isWcaIdFormat, ownerKey } from '@cuberoot/shared/account';
 import { publicUserIdsForOwnerKeys, getAccountBasicProfile, findUserByWcaId } from '../utils/account.js';
 import {
   FORUM_VIDEO_MAX_DURATION_MS, FORUM_POSTS_PER_PAGE, forumPostAnchor,
@@ -479,7 +479,7 @@ async function authorProfilesFor(authorNames: Map<string, string>): Promise<Reco
   );
   const postCounts = new Map(countRows.map((r) => [r.author_id, r.n]));
 
-  const wcaKeys = authorIds.filter((a) => !/^u\d+$/.test(a));
+  const wcaKeys = authorIds.filter(isWcaIdFormat);
   const uidKeys = authorIds.filter((a) => /^u\d+$/.test(a));
   const profile = new Map<string, { id: string; avatar_url: string | null; avatar_preset: string | null; created_at: Date; display_name: string; is_admin: boolean; forum_banned: boolean }>();
   if (wcaKeys.length > 0) {
@@ -505,7 +505,7 @@ async function authorProfilesFor(authorNames: Map<string, string>): Promise<Reco
       avatarPreset: p?.avatar_preset ?? null,
       joinedAt: p?.created_at ?? null,
       postCount: postCounts.get(authorId) ?? 0,
-      wcaId: /^u\d+$/.test(authorId) ? null : authorId,
+      wcaId: isWcaIdFormat(authorId) ? authorId : null,
       userId: p ? Number(p.id) : null,
       isAdmin: p?.is_admin === true || ADMIN_WCA_IDS.includes(authorId),
       forumBanned: p?.forum_banned === true,
