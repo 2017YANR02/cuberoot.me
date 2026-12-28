@@ -51,7 +51,7 @@
 }
 .pred-recon-date {
   font-size: 11.5px;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
 .pred-recon-meta {
@@ -186,7 +186,7 @@
 }
 .pred-cuber-meta {
   font-size: 12px;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
 .pred-cuber-row {
@@ -254,7 +254,7 @@
   text-align: right;
 }
 .pred-forecast-ci {
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   font-size: 11.5px;
 }
 .pred-fc-soon { background: color-mix(in srgb, var(--accent) 6%, transparent); }
@@ -265,8 +265,8 @@
   margin-top: 6px;
   padding-top: 6px;
 }
-.pred-fc-asymp .pred-forecast-val { color: #0a8a6b; }
-.pred-fc-wall .pred-forecast-val { color: #d13636; }
+.pred-fc-asymp .pred-forecast-val { color: color-mix(in srgb, var(--signal-success) 56%, var(--foreground)); }
+.pred-fc-wall .pred-forecast-val { color: color-mix(in srgb, var(--signal-danger) 56%, var(--foreground)); }
 
 /* ── Longform chapter prose ──────────────────────────── */
 .pred-longform {

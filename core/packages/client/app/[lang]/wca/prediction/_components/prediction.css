@@ -65,9 +65,9 @@
 }
 
 .pred-loading {
-  padding: 80px;
+  padding: 80px 16px;
   text-align: center;
-  color: var(--faint-foreground);
+  color: color-mix(in srgb, var(--destructive) 56%, var(--foreground));
 }
 
 /* ── Layout: sidebar + main ───────────────────────────── */
@@ -93,7 +93,7 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   margin-bottom: 8px;
 }
 .pred-toc-group {
@@ -105,7 +105,7 @@
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   margin: 6px 6px 4px;
   font-weight: 600;
 }
@@ -220,7 +220,7 @@
   font-size: 10.5px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   font-weight: 600;
   margin-bottom: 6px;
 }
@@ -245,8 +245,8 @@
   font-weight: 700;
   font-size: 12px;
 }
-.pred-tldr-pct.is-hot { color: #d13636; }
-.pred-tldr-pct.is-warm { color: #c2410c; }
+.pred-tldr-pct.is-hot { color: color-mix(in srgb, var(--signal-danger) 56%, var(--foreground)); }
+.pred-tldr-pct.is-warm { color: color-mix(in srgb, var(--signal-warning) 56%, var(--foreground)); }
 .pred-tldr-pct.is-cool { color: var(--muted-foreground); }
 .pred-tldr-note {
   margin: 14px 0 0;
@@ -398,7 +398,7 @@
 .pred-event-summary-hint {
   margin-left: auto;
   font-size: 11px;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   font-style: italic;
 }
 .pred-event-details[open] .pred-event-summary-hint::after { content: attr(data-collapse); }
@@ -411,7 +411,7 @@
 .pred-event-title-id {
   font-family: Menlo, monospace;
   font-size: 13px;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   font-weight: 400;
   background: var(--muted);
   padding: 2px 8px;
@@ -435,7 +435,7 @@
   font-size: 10.5px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   font-weight: 600;
 }
 .pred-card-value {
@@ -529,7 +529,7 @@
   font-variant-numeric: tabular-nums;
 }
 .pred-achieved { color: var(--signal-success); font-weight: 600; }
-.pred-never { color: var(--faint-foreground); font-style: italic; }
+.pred-never { color: var(--muted-foreground); font-style: italic; }
 .pred-event-list {
   font-size: 12px;
   color: var(--muted-foreground);
@@ -574,7 +574,7 @@
 .pred-ov-id {
   font-family: Menlo, monospace;
   font-size: 10.5px;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   margin-bottom: 6px;
   border-bottom: 1px dashed var(--border-default);
   padding-bottom: 5px;
@@ -586,7 +586,7 @@
   padding-top: 16px;
   border-top: 1px solid var(--border-default);
   font-size: 11.5px;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   word-break: break-all;
 }
 
@@ -640,7 +640,7 @@
   border-color: #16a34a !important;
 }
 .pred-lucky-cta .pred-333-cta-eyebrow,
-.pred-lucky-cta .pred-333-cta-arrow { color: #16a34a; }
+.pred-lucky-cta .pred-333-cta-arrow { color: color-mix(in srgb, var(--signal-success) 56%, var(--foreground)); }
 
 /* TOC sub-page links — 让 sidebar 上的子页跳转更醒目 */
 .pred-toc-subpage {
@@ -772,7 +772,7 @@
 }
 .pred-pill-hot { color: #fff; background: #d13636; }
 .pred-pill-warm { color: #fff; background: #c2410c; }
-.pred-pill-mid { color: var(--foreground); background: color-mix(in srgb, #e8b97a 60%, var(--background)); }
+.pred-pill-mid { color: var(--foreground); background: color-mix(in srgb, var(--signal-warning) 26%, var(--background)); }
 .pred-pill-cool { color: var(--muted-foreground); background: color-mix(in srgb, var(--foreground) 8%, transparent); }
 
 .pred-ov-line {
@@ -784,7 +784,7 @@
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   font-weight: 600;
 }
 .pred-ov-line-nums {
@@ -804,8 +804,8 @@
   font-size: 11.5px;
   margin-left: auto;
 }
-.pred-ov-fit { color: #c2410c; }
-.pred-ov-phys { color: #0a8a6b; font-weight: 600; }
+.pred-ov-fit { color: color-mix(in srgb, var(--signal-warning) 56%, var(--foreground)); }
+.pred-ov-phys { color: color-mix(in srgb, var(--signal-success) 56%, var(--foreground)); font-weight: 600; }
 .pred-ov-foot {
   display: flex;
   flex-wrap: wrap;
@@ -873,20 +873,20 @@
 }
 .pred-cross-pct[data-level='hot'] { background: #d13636; color: #fff; }
 .pred-cross-pct[data-level='warm'] { background: #c2410c; color: #fff; }
-.pred-cross-pct[data-level='mid'] { background: color-mix(in srgb, #e8b97a 70%, var(--background)); color: var(--foreground); }
+.pred-cross-pct[data-level='mid'] { background: color-mix(in srgb, var(--signal-warning) 26%, var(--background)); color: var(--foreground); }
 .pred-cross-pct[data-level='cool'] { background: color-mix(in srgb, var(--foreground) 10%, transparent); color: var(--muted-foreground); }
 
 .pred-milestone-table td a { color: var(--foreground); text-decoration: none; }
 .pred-milestone-table td a:hover { color: var(--accent); }
-.pred-mile-id { font-family: Menlo, monospace; font-size: 11px; color: var(--faint-foreground); }
-.pred-mile-year { font-size: 11px; color: var(--faint-foreground); }
+.pred-mile-id { font-family: Menlo, monospace; font-size: 11px; color: var(--muted-foreground); }
+.pred-mile-year { font-size: 11px; color: var(--muted-foreground); }
 
 /* ── Per-event chapter number badge ───────────────────── */
 .pred-event-chapter-num {
   font-family: Menlo, monospace;
   font-size: 11px;
   font-weight: 600;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   padding: 2px 7px;
   border-radius: 3px;
   background: var(--muted);
@@ -900,7 +900,7 @@
 .pred-toc-event-num {
   font-family: Menlo, monospace;
   font-size: 10px;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   min-width: 18px;
   text-align: right;
 }
