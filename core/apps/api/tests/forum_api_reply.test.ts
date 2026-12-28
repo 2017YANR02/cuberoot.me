@@ -249,23 +249,32 @@ describe('forum API reply', () => {
   it('exposes declarations to reviewers for the specific posts under review and report', async () => {
     requireAuthMock.mockResolvedValue({ uid: 7, wcaId: 'u7', name: 'Moderator', isAdmin: true });
     const row = { author_id: 'u8', created_at: new Date(), content: 'Test' };
-    queryMock.mockResolvedValueOnce([{ ...row, id: '43', ai_generated: true }])
+    queryMock.mockResolvedValueOnce([{ ...row, id: '43', post_id: '40', ai_generated: true }])
       .mockResolvedValueOnce([{ ...row, id: '44', thread_id: '42', ai_generated: false }])
-      .mockResolvedValueOnce([{ ...row, post_id: '45', ai_generated: true }]);
+      .mockResolvedValueOnce([{ post_id: '40', id: '9', public_token: 'preview' }])
+      .mockResolvedValueOnce([{ ...row, post_id: '45', post_no: 21, ai_generated: true }]);
     const review = await (await forumRoutes.request('/forum/review')).json();
-    expect(review.items).toMatchObject([{ type: 'thread', aiGenerated: true }, { type: 'post', aiGenerated: false }]);
+    expect(review.items).toMatchObject([{ type: 'thread', aiGenerated: true, videos: [{ token: 'preview' }] }, { type: 'post', aiGenerated: false, videos: [] }]);
     const reports = await (await forumRoutes.request('/forum/reports')).json();
-    expect(reports.reports).toMatchObject([{ postId: 45, aiGenerated: true }]);
+    expect(reports.reports).toMatchObject([{ postId: 45, postNo: 21, aiGenerated: true }]);
+  });
+
+  it('sends report recipients to the correct floor', async () => {
+    queryMock.mockResolvedValueOnce([{ thread_id: '43', post_no: 41, author_id: 'u8', status: 'approved' }])
+      .mockResolvedValueOnce([]);
+    expect((await write('/forum/posts/44/report', { reason: 'report' })).status).toBe(200);
+    expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ link: '/forum/t/43?page=3#post-44' }));
   });
 
   it.each(['approve', 'reject'])('labels only a quoted reply on %s, never an admin reason', async action => {
     requireAuthMock.mockResolvedValue({ uid: 7, wcaId: 'u7', name: 'Moderator', isAdmin: true });
     queryMock.mockResolvedValueOnce([{ thread_id: '43' }]).mockResolvedValueOnce([{ id: '43' }])
-      .mockResolvedValueOnce([{ title: 'Topic', author_id: 'u9' }])
+      .mockResolvedValueOnce([{ title: 'Topic', author_id: 'u9', post_no: 21 }])
       .mockResolvedValueOnce([{ content: 'Reply', author_id: 'u8', ai_generated: true }]);
     const res = await write('/forum/review/post/44/' + action, { reason: 'Moderator feedback' });
     expect(res.status).toBe(200);
     expect(queryMock.mock.calls[2][0]).toContain("status = 'approved'");
+    for (const [input] of notifyMock.mock.calls) expect(input.link).toBe('/forum/t/43?page=2#post-44');
     if (action === 'approve') {
       expect(notifyMock).toHaveBeenCalledTimes(2);
       for (const [input] of notifyMock.mock.calls) expect(input.excerpt).toMatch(/^\[作者声明.*AI-generated.*\] Reply$/);
