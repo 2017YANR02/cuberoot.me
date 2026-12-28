@@ -19,6 +19,8 @@ import {
   type TimerSolveDetailActionId,
   type TimerSolveDetailStageId,
 } from '@cuberoot/shared/timer';
+import { ScrambleCopyButton } from './ScrambleCopyButton';
+import { browserClipboardTransport } from './browser-clipboard';
 import { X } from 'lucide-react';
 import { pllCommentName } from '@cuberoot/shared/recon/alg-case-display';
 import {
@@ -111,6 +113,7 @@ export interface TimerSolveDetailModalProps {
   onEntered?: () => void;
   onMoveToSession?: (targetSessionId: string) => void;
   /** Retry from the compact detail. The host applies the scramble and handles dismissal. */
+  writeClipboardText?: (text: string) => Promise<void>;
   onUseScramble?: (scramble: string) => void;
   preview?: ReactNode;
   /** Show a bounded replay window with the shared report and no history editing controls. */
@@ -171,6 +174,7 @@ export function TimerSolveDetailModal({
   onDelete,
   onEntered,
   onMoveToSession,
+  writeClipboardText = browserClipboardTransport,
   onUseScramble,
   preview,
   readOnlyReport = false,
@@ -185,6 +189,8 @@ export function TimerSolveDetailModal({
   const hasEnteredCallback = onEntered !== undefined;
   const [closing, setClosing] = useState(false);
   const [editing, setEditing] = useState(false);
+  const copyScramble = solve.scramble.trim() && <ScrambleCopyButton text={solve.scramble}
+    localize={localize} writeText={writeClipboardText} />;
   const titleId = useId();
   const closeCompletedRef = useRef(false);
   const closeStartedRef = useRef(false);
@@ -509,6 +515,7 @@ export function TimerSolveDetailModal({
                   )}
                 </div>
                 {!replayWindow && penalty}
+                {!replayWindow && copyScramble}
                 {fullHeaderActions && (
                   <div className="timer-solve-detail-header-actions">{fullHeaderActions}</div>
                 )}
@@ -551,6 +558,7 @@ export function TimerSolveDetailModal({
             {solve.scramble && <section className="timer-solve-detail-section">
               <div className="timer-solve-detail-header-actions">
                 <span>{localize(COPY.scramble)}</span>
+                {copyScramble}
                 {onUseScramble && solve.scramble.trim() && (
                   <button
                     className="timer-solve-detail-action"

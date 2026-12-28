@@ -1,0 +1,49 @@
+.timer-scramble-copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.timer-scramble-copy:is(:hover, :focus-visible) { color: var(--accent); }
+.timer-scramble-copy[data-feedback="false"] { color: var(--destructive); }
+.scramble-strip .scramble-text.has-copy {
+  position: relative;
+  box-sizing: border-box;
+  padding-inline: 32px;
+}
+.scramble-text .scramble-activate {
+  position: absolute;
+  inset: 0 32px;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.scramble-text .scramble-activate:focus-visible + .scramble-moves { color: var(--accent); }
+.scramble-copied-tail .timer-scramble-copy {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: calc(100% + 4px);
+  transform: translateY(-50%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .scramble-strip:not(:hover):not(:focus-within) .timer-scramble-copy:not([data-feedback]) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (pointer: coarse) {
+  .scramble-strip .scramble-text.has-copy { padding-inline: 44px; }
+  .scramble-text .scramble-activate { inset-inline: 44px; }
+  .scramble-copied-tail .timer-scramble-copy { left: calc(100% + 8px); }
+  .timer-solve-detail-header-actions .timer-scramble-copy { width: 44px; }
+}

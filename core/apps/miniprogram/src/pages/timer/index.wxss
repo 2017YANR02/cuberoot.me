@@ -1214,3 +1214,11 @@
 @media (prefers-reduced-motion: reduce) {
   .nt-sheet.nt-sheet--popover, .nt-sheet.nt-sheet--popover.nt-sheet--leaving { animation: none; }
 }
+
+.nt-scramble-line { display: flex; justify-content: center; padding-inline: 44px; }
+.nt-scramble-wrap { position: relative; min-width: 0; max-width: 100%; }
+.nt-detail-scramble { display: flex; align-items: center; }
+.nt-detail-scramble .nt-result-scramble { min-width: 0; }
+.nt-copy-scramble { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
+.nt-copy-scramble .nt-icon { width: 16px; height: 16px; opacity: .75; }
+.nt-scramble-wrap .nt-copy-scramble { position: absolute; left: 100%; bottom: calc(.75em - 22px); }

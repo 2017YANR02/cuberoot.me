@@ -343,6 +343,7 @@ function buildCopy(language: MiniProgramLocale) {
   dataTransferError: tr({ en: 'Transfer failed. Try again.', zh: '操作失败，请重试。' }),
   dataInvalid: tr({ en: 'Invalid or unsupported backup file.', zh: '备份文件无效或格式不受支持。' }),
   cloudUpload: tr({ en: 'Back up results to account', zh: '备份成绩到账户' }), cloudDownload: tr({ en: 'Restore account backup', zh: '恢复账户备份' }),
+  copyScramble: tr(TIMER_HISTORY_QUICK_ACTION_COPY['history.quick.copy-scramble']),
   comment: tr(TIMER_HISTORY_QUICK_ACTION_COPY['history.quick.comment']),
   commentPlaceholder: tr({ en: 'Comment', zh: '注释' }),
   calibrate: tr({ en: 'Calibrate cube state', zh: '校准魔方状态' }),
@@ -540,6 +541,8 @@ interface NativePage {
   solverPausedByUser?: boolean;
   solverStepNotation?: ReturnType<typeof timer333StepNotation>;
   solverStepCache?: { scramble: string; methods: Map<MethodId, SolveResult> };
+  scrambleCopyTimer?: ReturnType<typeof setTimeout>;
+  scrambleCopyRequest?: number;
   solverNotationCopyTimer?: ReturnType<typeof setTimeout>;
   solverCube?: NativeTimerCubeView;
   solverCanvasTicket?: number;
@@ -766,7 +769,7 @@ function setSolverPlayback(p: NativePage, playback: NativeStageSolverPlayback, s
 const SOLVER_REVEAL_STORAGE = 'timer.solverHints.progressiveReveal';
 const SOLVER_STEP_METHOD_STORAGE = 'timer.solverHints.method';
 
-function copySolverNotation(text: string, success?: () => void) {
+function copyTimerNotation(text: string, success?: () => void) {
   const api = miniProgramApi();
   const fail = () => api.showToast({ title: tr(TIMER_333_STEP_COPY.copyFailed), icon: 'none' });
   try { api.setClipboardData({ data: text, success, fail }); }
@@ -1568,7 +1571,7 @@ function showDetail(p: NativePage): boolean {
     penaltyIndex: TIMER_HISTORY_PENALTIES.indexOf(solve.penalty),
     penaltyLabels: ['✓', '+2', 'DNF', 'DNS'],
     moveTargets: timerHistoryMoveTargets(t.sessions.sessions, t.sessions.activeSessionId),
-    resultActions: TIMER_HISTORY_QUICK_ACTION_IDS.filter(action => !timerHistoryQuickActionPenalty(action)).map(action => ({ id: action, title: tr(TIMER_HISTORY_QUICK_ACTION_COPY[action]) })),
+    resultActions: TIMER_HISTORY_QUICK_ACTION_IDS.filter(action => action !== 'history.quick.copy-scramble' && !timerHistoryQuickActionPenalty(action)).map(action => ({ id: action, title: tr(TIMER_HISTORY_QUICK_ACTION_COPY[action]) })),
   });
   return true;
 }
@@ -1744,6 +1747,9 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     },
     onHide() {
       const p = this as unknown as NativePage;
+      clearTimeout(p.scrambleCopyTimer);
+      p.scrambleCopyRequest = (p.scrambleCopyRequest ?? 0) + 1;
+      this.setData({ copiedScramble: '' });
       p.externalTimerScan?.controller.abort();
       p.externalTimerMac = undefined;
       p.stackmatSnapshot = undefined;
@@ -1861,12 +1867,27 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     },
     timerUp() { const p = this as unknown as NativePage; if (p.layoutEditing) return; cancelHold(p); p.nativeTimer?.up(); refresh(p, true); },
     timerCancel() { const p = this as unknown as NativePage; cancelHold(p); p.nativeTimer?.dispatch({ type: 'cancel-press' }); refresh(p); },
+    copyDisplayedScramble() {
+      const p = this as unknown as NativePage, timer = p.nativeTimer;
+      if (!timer || timer.busy) return;
+      if (!p.sheet && (p.layoutEditing || p.manualEditing || timer.loading)) return;
+      const id = p.sheet === 'detail' ? p.resultId : undefined;
+      const text = id ? timer.records.find(solve => solve.id === id)?.scramble : timer.scramble;
+      if (!text || (p.sheet && !id)) return;
+      const request = p.scrambleCopyRequest = (p.scrambleCopyRequest ?? 0) + 1;
+      copyTimerNotation(text, () => {
+        if (!p.active || request !== p.scrambleCopyRequest) return;
+        this.setData({ copiedScramble: id || text });
+        clearTimeout(p.scrambleCopyTimer);
+        p.scrambleCopyTimer = setTimeout(() => this.setData({ copiedScramble: '' }), 1500);
+      });
+    },
     scrambleTap() {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || p.layoutEditing || this.data.generating || t.state.phase === 'running') return;
       const action = !t.timingEnabled && t.settings.scrambleClickAction === 'start' ? 'next' : t.settings.scrambleClickAction;
       const effect = timerScrambleClickEffect(action, Boolean(t.scramble), !this.data.generating, false, t.settings.manualInput);
-      if (effect === 'copy') miniProgramApi().setClipboardData({ data: t.scramble });
+      if (effect === 'copy') this.copyDisplayedScramble();
       else if (effect === 'next') generate(p);
     },
     nextScramble() { generate(this as unknown as NativePage); },
@@ -2951,21 +2972,21 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const p = this as unknown as NativePage;
       const row = p.solverStepNotation?.lines[Number(e.currentTarget.dataset.index)];
       if (p.sheet !== 'solver' || this.data.solverView !== 1 || !row?.moves.length) return;
-      copySolverNotation(row.text.trim());
+      copyTimerNotation(row.text.trim());
       this.moveSolverPlayback({ detail: { value: row.fromIdx } });
       if (!p.solverPausedByUser) this.toggleSolverPlayback();
     },
     copySolverScramble() {
       const p = this as unknown as NativePage;
       if (p.sheet === 'solver' && this.data.solverView === 1 && p.solverStepNotation && p.solverScramble) {
-        copySolverNotation(p.solverScramble);
+        copyTimerNotation(p.solverScramble);
       }
     },
     copySolverSteps() {
       const p = this as unknown as NativePage;
       const notation = p.solverStepNotation;
       if (p.sheet !== 'solver' || this.data.solverView !== 1 || !p.solverScramble || !notation?.lines.length) return;
-      copySolverNotation(`${p.solverScramble}\n\n${notation.text}`, () => {
+      copyTimerNotation(`${p.solverScramble}\n\n${notation.text}`, () => {
         if (!p.active || p.solverStepNotation !== notation) return;
         this.setData({ solverNotationCopied: true });
         clearTimeout(p.solverNotationCopyTimer);
@@ -4195,7 +4216,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       else if (action === 'history.quick.comment') {
           p.resultId = id; p.sheet = 'comment'; p.draft = t.records.find(s => s.id === id)?.comment ?? '';
           this.setData({ sheet: p.sheet, draft: p.draft, formError: '' });
-      } else if (action === 'history.quick.copy-scramble') miniProgramApi().setClipboardData({ data: t.records.find(s => s.id === id)?.scramble ?? '' });
+      } else if (action === 'history.quick.copy-scramble') this.copyDisplayedScramble();
       else miniProgramApi().showModal({ title: tr({ en: 'Delete this result?', zh: '删除这条成绩？' }), content: tr({ en: 'This cannot be undone.', zh: '删除后无法恢复。' }), success: r => { if (r.confirm && p.active && !t.busy && p.resultId === id && p.sheet === 'detail') { t.remove(id); this.closeSheet(); refresh(p, true); } } });
       refresh(p, true);
     },

@@ -4884,6 +4884,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       : descriptor.retryable;
     return { ...descriptor, retryable };
   })();
+  const scrambleClipboard = !layoutEditing && timerCanSwitchScramble(timer.machine.phase)
+    ? { localize: (text: { en: string; zh: string }) => text[language], writeText: host.writeClipboardText } : undefined;
   const scrambleText = scrambleSource === 'manual' && scramble.length === 0
     ? ''
     : activeEvent === 'custom' && scramble.length === 0
@@ -6973,7 +6975,7 @@ scrambleSlot: (training || scrambleSource !== 'manual' || fullscreen || smartCub
                             {(position === 0 ? { zh: '下一颗', en: 'Up next' } : { zh: '已就绪', en: 'Ready' })[language]}
                           </strong>}
                         </div>
-                        <TimerScrambleStrip compact={store!.settings.compactScramble} font={store!.settings.scrambleFont}
+                        <TimerScrambleStrip clipboard={scrambleClipboard} compact={store!.settings.compactScramble} font={store!.settings.scrambleFont}
                           fontScale={store!.settings.scrambleFontScale} copiedLabel={copy.copied}
                           correctionActive={slot.guidance.correctionActive} hint={slot.guidance.hint} match={slot.guidance.match}
                           scramble={slot.context?.scramble ?? ''} fallback={trainingCubeStatusLabel('idle')[language]} fallbackKind="empty"
@@ -6981,7 +6983,7 @@ scrambleSlot: (training || scrambleSource !== 'manual' || fullscreen || smartCub
                             correctionTitle: copy.scrambleCorrectionTitle, mismatch: copy.scrambleMismatch, ready: copy.scrambleReady }} />
                       </section>;
                     })}
-                  </div> : (!training || training.scrambleId) && <TimerScrambleStrip compact={store!.settings.compactScramble}
+                  </div> : (!training || training.scrambleId) && <TimerScrambleStrip clipboard={scrambleClipboard} compact={store!.settings.compactScramble}
                     font={store!.settings.scrambleFont}
                     fontScale={store!.settings.scrambleFontScale}
                     copiedLabel={copy.copied}
@@ -7549,6 +7551,7 @@ children: <>
                       placement="detail" onUseScramble={useReconstructionScramble} />
                   </Suspense>
                 ) : undefined}
+                writeClipboardText={host.writeClipboardText}
                 index={historyDetailIndex}
                 key={historyDetailSolve.id}
                 localize={(text) => text[language]}

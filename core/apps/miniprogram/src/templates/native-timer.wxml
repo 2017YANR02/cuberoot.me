@@ -210,7 +210,12 @@
     <view wx:if="{{manualEditing && !layoutEditing}}">
       <textarea class="nt-draft" focus="{{manualInputFocused}}" selection-start="{{manualInputFocused ? 0 : -1}}" selection-end="{{manualSelectionEnd}}" value="{{manualText}}" bindinput="inputManualScrambles" bindblur="finishManualScrambles" maxlength="-1" placeholder="{{copy.queuePlaceholder}}" aria-label="{{copy.manualScrambles}}" />
     </view>
-    <button wx:else hover-class="press-feedback" class="nt-scramble nt-scramble-font--{{soloScrambleFont}} {{compactScramble ? 'nt-scramble--compact' : ''}}" style="--nt-scramble-scale: {{soloScrambleScale}}; --nt-scramble-length: {{soloScrambleLengthScale}}" bindtap="scrambleTap" data-timer-surface="scramble" disabled="{{manualInput || generating || (phase === 'running' && settings.scrambleClickAction !== 'start')}}" aria-label="{{scramble}}">{{generating ? copy.loading : event === 'custom' && !scramble ? '—' : scramble}}</button>
+    <view wx:else class="nt-scramble-line" data-timer-surface="stage">
+      <view class="nt-scramble-wrap" data-timer-surface="stage">
+        <button hover-class="press-feedback" class="nt-scramble nt-scramble-font--{{soloScrambleFont}} {{compactScramble ? 'nt-scramble--compact' : ''}}" style="--nt-scramble-scale: {{soloScrambleScale}}; --nt-scramble-length: {{soloScrambleLengthScale}}" bindtap="scrambleTap" data-timer-surface="scramble" disabled="{{manualInput || generating || (phase === 'running' && settings.scrambleClickAction !== 'start')}}" aria-label="{{scramble}}">{{generating ? copy.loading : event === 'custom' && !scramble ? '—' : scramble}}</button>
+        <button wx:if="{{scramble && !generating && !busy && !layoutEditing}}" class="nt-copy-scramble" catchtap="copyDisplayedScramble" aria-label="{{copy.copyScramble}}" hover-class="press-feedback"><template is="nt-solver-icon" data="{{icon: copiedScramble === scramble ? 'check' : 'copy'}}" /></button>
+      </view>
+    </view>
     <button wx:if="{{source === 'manual' && !manualEditing && !layoutEditing}}" class="nt-control {{busy ? 'nt-solo-chrome-hidden' : ''}}" aria-hidden="{{busy}}" bindtap="editManualScrambles" hover-class="press-feedback">{{copy.manualScrambles}}</button>
     <template wx:if="{{layoutEditing}}" is="nt-layout-handles" data="{{region: 'scrambleGap', copy: copy}}" />
   </view>
@@ -1216,7 +1221,11 @@
         <view wx:if="{{detail.inspection}}" class="nt-setting"><text>{{copy.inspectionTime}}</text><text>{{detail.inspection}}</text></view>
         <view wx:if="{{detail.deviceName}}" class="nt-setting"><text>{{copy.device}}</text><text>{{detail.deviceName}}</text></view>
         <view wx:if="{{detail.source}}" class="nt-setting"><text>{{copy.source}}</text><text>{{detail.source}}</text></view>
-        <text class="nt-result-scramble" selectable="{{true}}">{{detail.scramble}}</text><text wx:if="{{detail.comment}}" class="nt-comment" selectable="{{true}}">{{detail.comment}}</text>
+        <view wx:if="{{detail.scramble}}" class="nt-detail-scramble">
+          <text class="nt-result-scramble" selectable="{{true}}">{{detail.scramble}}</text>
+          <button class="nt-copy-scramble" catchtap="copyDisplayedScramble" aria-label="{{copy.copyScramble}}" hover-class="press-feedback"><template is="nt-solver-icon" data="{{icon: copiedScramble === detail.id ? 'check' : 'copy'}}" /></button>
+        </view>
+        <text wx:if="{{detail.comment}}" class="nt-comment" selectable="{{true}}">{{detail.comment}}</text>
         <view wx:if="{{detailPreview}}" class="nt-previews"><view class="nt-preview"><image mode="aspectFit" src="{{detailPreview}}" binderror="detailImageError" aria-label="{{copy.preview}}" /></view></view>
         <text wx:if="{{detailPreviewError}}" class="nt-error">{{detailPreviewError}}</text>
         <block wx:if="{{detail.stages.length}}">

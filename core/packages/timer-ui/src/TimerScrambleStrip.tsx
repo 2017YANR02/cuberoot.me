@@ -1,6 +1,7 @@
 'use client';
 
 import './scramble-hint.css';
+import { ScrambleCopyButton, type ScrambleClipboard } from './ScrambleCopyButton';
 
 import { CopySuccessIcon } from './CopySuccessIcon';
 import {
@@ -60,6 +61,7 @@ export interface TimerScrambleStripProps {
   editor?: ReactNode;
   className?: string;
   compact?: boolean;
+  clipboard?: ScrambleClipboard;
   copied?: boolean;
   copiedLabel: string;
   correctionActive?: boolean;
@@ -141,6 +143,7 @@ function ScrambleHintMoves({ moves, tailExtra }: { moves: HintMove[]; tailExtra?
  */
 export function TimerScrambleStrip({
   children,
+  clipboard,
   editor,
   className,
   compact = false,
@@ -176,9 +179,12 @@ export function TimerScrambleStrip({
     : null;
   const liveHint = hint && !hint.complete ? hint : completedHint;
   const moves = useHintMoves(liveHint, scramble);
-  const copiedCheck = copied && !correctionActive
-    ? <CopySuccessIcon size={24} className="scramble-copied-check" aria-label={copiedLabel} />
-    : null;
+  const showCopy = clipboard && !editor && !status && Boolean(scramble.trim());
+  const tailAction = showCopy
+    ? <ScrambleCopyButton text={scramble} {...clipboard} />
+    : copied && !correctionActive
+      ? <CopySuccessIcon size={24} className="scramble-copied-check" aria-label={copiedLabel} />
+      : null;
   // Preserve the user's preferred size for short scrambles; reduce long ones
   // smoothly instead of making the move list an independently scrolling view.
   const displayedScramble = liveHint
@@ -199,8 +205,8 @@ export function TimerScrambleStrip({
     ? <>
         <span className="scramble-moves">
           {liveHint
-            ? <ScrambleHintMoves moves={moves} tailExtra={copiedCheck} />
-            : <TimerScramblePlainText scramble={scramble} tailExtra={copiedCheck} />}
+            ? <ScrambleHintMoves moves={moves} tailExtra={tailAction} />
+            : <TimerScramblePlainText scramble={scramble} tailExtra={tailAction} />}
         </span>
         {nonOptimal && <span className="scramble-nonopt" data-no-timer title={nonOptimal.title}>{nonOptimal.label}</span>}
       </>
@@ -220,7 +226,14 @@ export function TimerScrambleStrip({
       style={style}
       title={title}
     >
-      {stripActivate
+      {showCopy ? (
+        <span className="scramble-text has-copy">
+          {stripActivate && <button type="button" className="scramble-activate"
+            aria-label={activationLabel ?? title ?? scramble} onClick={stripActivate}
+            onKeyDown={stopTimingKey} onKeyUp={stopTimingKey} />}
+          {scrambleContent}
+        </span>
+      ) : stripActivate
         ? <button type="button" className="scramble-text" aria-label={activationLabel ?? (scramble ? undefined : title)}
             onClick={stripActivate} onKeyDown={stopTimingKey} onKeyUp={stopTimingKey}>{scrambleContent}</button>
         : <span className="scramble-text">{scrambleContent}</span>}
@@ -298,7 +311,7 @@ function TimerScramblePlainText({
   tailExtra?: ReactNode;
 }) {
   const splitAt = scramble.lastIndexOf(' ');
-  if (splitAt < 0) return <>{scramble}{tailExtra}</>;
+  if (splitAt < 0) return <span className="scramble-copied-tail">{scramble}{tailExtra}</span>;
   const head = scramble.slice(0, splitAt + 1);
   const tail = scramble.slice(splitAt + 1);
   return <>{head}<span className="scramble-copied-tail">{tail}{tailExtra}</span></>;

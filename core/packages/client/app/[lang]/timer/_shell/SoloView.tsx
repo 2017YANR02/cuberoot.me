@@ -3649,6 +3649,9 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // Only submitting a lesson attempt advances its assigned scramble.
   const scrambleClickEffect = lesson && requestedScrambleAction === 'next' ? 'none' : requestedScrambleAction;
 
+  const scrambleClipboard = !layoutEditing && timerCanSwitchScramble(timer.phase)
+    ? { localize: tr, writeText: browserTimerToolTransport.copy } : undefined;
+
   const panelCube = trainingCubes.handlesRef.current.get(bluetoothPanelCubeId) ?? bluetoothCube;
   const trainingCubeLabel = (id: string | null) => {
     const index = listedCubes.findIndex(cube => cube.id === id);
@@ -3928,7 +3931,7 @@ scrambleSlot: isPllChain ? <>
                       {position === 0 ? tr({ zh: '下一颗', en: 'Up next' }) : tr({ zh: '已就绪', en: 'Ready' })}
                     </strong>}
                   </div>
-                  <TimerScrambleStrip key={cube?.context?.id ?? 'pending'}
+                  <TimerScrambleStrip clipboard={scrambleClipboard} key={cube?.context?.id ?? 'pending'}
                     compact={settings.compactScramble} font={settings.scrambleFont} fontScale={settings.scrambleFontScale}
                     copiedLabel={tr({ zh: '已复制', en: 'Copied' })} timingEnabled={false}
                     correctionActive={cube?.guidance.correctionActive} hint={cube?.guidance.hint} match={cube?.guidance.match}
@@ -3947,6 +3950,7 @@ scrambleSlot: isPllChain ? <>
               </span>)}
             </div>}
             {!parallel && (!multiEnabled || Boolean(multiSnapshot.scrambleId)) && <TimerScrambleStrip
+              clipboard={scrambleClipboard}
               editor={manualEditor}
               compact={settings.compactScramble}
               copiedLabel={tr({ zh: '已复制', en: 'Copied' })}

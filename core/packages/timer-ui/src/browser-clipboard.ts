@@ -28,6 +28,7 @@ const COPY_SUCCESS_DURATION_MS = 1000;
 export type ClipboardFeedbackOptions = {
   /** Persist a manual-copy instruction or a text-only confirmation until reset. */
   persist?: 'failure' | 'all';
+  successDurationMs?: number;
   failureDurationMs?: number;
 };
 
@@ -35,7 +36,7 @@ export type ClipboardFeedbackOptions = {
 export function useClipboardFeedback(
   scope: string,
   writeText?: (text: string) => Promise<void>,
-  { persist, failureDurationMs = 1200 }: ClipboardFeedbackOptions = {},
+  { persist, successDurationMs = COPY_SUCCESS_DURATION_MS, failureDurationMs = 1200 }: ClipboardFeedbackOptions = {},
 ) {
   const [feedback, setFeedback] = useState<{ scope: string; target: string; copied: boolean } | null>(null);
   const activeScope = useRef<string | null>(null);
@@ -72,11 +73,11 @@ export function useClipboardFeedback(
       clearTimeout(timer.current);
       setFeedback({ scope, target, copied });
       if (persist !== 'all' && (copied || persist !== 'failure')) {
-        timer.current = setTimeout(() => setFeedback(null), copied ? COPY_SUCCESS_DURATION_MS : failureDurationMs);
+        timer.current = setTimeout(() => setFeedback(null), copied ? successDurationMs : failureDurationMs);
       }
     }
     return copied;
-  }, [scope, persist, failureDurationMs]);
+  }, [scope, persist, successDurationMs, failureDurationMs]);
   const copy = useCallback((text: string, target = text) =>
     writeText ? copyWith(() => writeText(text), target) : Promise.resolve(false), [copyWith, writeText]);
 
