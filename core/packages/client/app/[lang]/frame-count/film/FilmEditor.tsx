@@ -1,5 +1,6 @@
 'use client';
 
+import type { FilmHandoff } from './handoff';
 import dynamic from 'next/dynamic';
 import { canSimulate } from '@/lib/video-tools/round/simulation';
 import { Subtitles } from './Subtitles';
@@ -14,7 +15,7 @@ import BoolToggle from '@/components/BoolToggle';
 import { Signature, filmDefaults } from './Signature';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { readVideoTimeline } from '@/lib/video-tools/video-timeline';
-import { bounds, formats, fromCs, newClip, parseScore, withScore, type Clip, type Project, type Source } from '@/lib/video-tools/round/project';
+import { bounds, formats, fromCs, newClip, parseScore, reviewedClip, withScore, type Clip, type Project, type Source } from '@/lib/video-tools/round/project';
 import { deleteFilm, openFilm, savedFilms, saveFilm } from './drafts';
 import { useQueryState } from 'nuqs';
 import { Details, linkedRound } from './Details';
@@ -43,7 +44,9 @@ async function source(file: File): Promise<Source> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export default function FilmEditor({ active }: { active: boolean }) {
+export default function FilmEditor({ active, incoming, consume }: {
+  active: boolean; incoming?: FilmHandoff; consume?: (solve?: FilmHandoff) => void;
+}) {
   const t = useT();
   const zh = useLang() === 'zh';
   const [attempt, setAttempt] = useQueryState('attempt');
@@ -81,6 +84,26 @@ export default function FilmEditor({ active }: { active: boolean }) {
     if (!clips.length) void savedFilms().then(setKeys).catch(() => setKeys([]));
   }, [clips.length]);
   const busy = percent !== undefined || loading;
+  // Consume once, including in Strict Mode. Keep the previous edit intact if
+  // reading the file fails, or the owner opts to finish it first.
+  const importing = useRef<FilmHandoff | undefined>(undefined);
+  useEffect(() => {
+    if (!incoming) { importing.current = undefined; return; }
+    if (!active || busy || importing.current === incoming) return;
+    importing.current = incoming;
+    consume?.();
+    if ((review || clips.length && !saved) && !window.confirm(t('打开新复盘会关闭未保存的成片，继续吗？',
+      'Close the unsaved film and open this reconstruction?'))) return;
+    setLoading(true);
+    void source(incoming.file).then(media => {
+      const solve = reviewedClip(media, incoming.captions, incoming.replay);
+      setReview(undefined);
+      closeProject();
+      setProject({ ...initial, ...filmDefaults(), clips: [{ ...solve, ...incoming.transform }] });
+      if (attempt) void setAttempt(null);
+    }).catch(() => setMessage(t('无法读取复盘视频', 'Could not read the reconstruction video')))
+      .finally(() => setLoading(false));
+  }, [active, incoming, consume, busy, clips.length, saved, review, t, attempt, setAttempt]);
   const canLocate = clips.some(c => c.stop == null && parseScore(c.score)?.raw);
   const ready = clips.length === formats[p.format] && clips.every((c, i) => bounds(c, i === clips.length - 1).ready);
   const next = useCallback(() => {
@@ -315,7 +338,8 @@ export default function FilmEditor({ active }: { active: boolean }) {
             }}>{t('同一视频再选一把', 'Reuse video')}</button>}
             <button className="rf-button rf-delete" aria-label={t('移除', 'Remove')} onClick={remove}><Trash2 size={17} /></button>
           </div>
-          {clips.some(c => c.estimated) && <small>{t('已按画面动作和成绩估计时间。请核对拍表帧，需要调整时重新标记。', 'Estimates use motion and results. Check each stop frame and mark again to adjust.')}</small>}
+          {clip.estimated && clip.replay?.captured ? <small>{t('请核对成绩和估计的拍表位置，可逐帧调整。', 'Check the result and estimated stop. You can adjust it frame by frame.')}</small> :
+            clips.some(c => c.estimated) && <small>{t('已按画面动作和成绩估计时间。请核对拍表帧，需要调整时重新标记。', 'Estimates use motion and results. Check each stop frame and mark again to adjust.')}</small>}
           {p.event === '333' && <Subtitles project={p} index={index}
             key={[index, clip.source.file.name, clip.source.file.lastModified, p.solver?.id, p.result?.competition, p.result?.round].join(':')}
             apply={captions => edit({ captions })} analyze={scramble => {

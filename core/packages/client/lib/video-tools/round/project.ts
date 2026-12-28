@@ -20,6 +20,8 @@ export interface Clip {
   x: number;
   y: number;
   rotation: VideoRotation;
+  flipH?: boolean;
+  flipV?: boolean;
   captions?: CaptionCue[];
   replay?: { solution: string; scramble: string; captured?: CapturedCubeReplay; simulation?: boolean };
 }
@@ -52,6 +54,15 @@ export function newClip(source: Source): Clip {
   return { source, score: hint?.[1] ?? '', zoom: 1, x: .5, y: .5, rotation: 0 };
 }
 
+// A review interval measures turns, not a competition time. Keep the result
+// empty unless supplied by the filename, and ask the user to verify the stop.
+export function reviewedClip(source: Source, captions: NonNullable<Clip['captions']>, replay: NonNullable<Clip['replay']>): Clip {
+  const clip = newClip(source);
+  const last = captions.at(-1)!.end;
+  const stop = Math.min(source.duration, Math.max(parseScore(clip.score)?.raw ?? 0, last + .14));
+  return { ...clip, captions, replay, stop, estimated: true };
+}
+
 export function fromCs(cs: number, event: string) {
   return formatWcaResult(cs, event, 'single');
 }
@@ -73,7 +84,7 @@ export function parseScore(input: string) {
 // An estimated interval depends on the entered time. A manual stop is a
 // physical frame and stays valid when the published result is corrected.
 export function withScore(clip: Clip, score: string): Clip {
-  const reset = clip.estimated && parseScore(clip.score)?.raw !== parseScore(score)?.raw;
+  const reset = clip.estimated && !clip.replay?.captured && parseScore(clip.score)?.raw !== parseScore(score)?.raw;
   // Detector anchors are absolute source times. Correcting the result does
   // not invalidate those, unlike a manually distributed subtitle track.
   return { ...clip, score, ...(!clip.replay?.captured && { captions: undefined, replay: undefined }),

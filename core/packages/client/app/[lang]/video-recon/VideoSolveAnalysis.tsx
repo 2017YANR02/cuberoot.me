@@ -1,3 +1,4 @@
+import { SendToFilm } from '../frame-count/film/handoff';
 import MoreToggle from '@/components/MoreToggle';
 import { movieTrack } from '@/lib/video-tools/movie-layout';
 import SettingsDialog from '@/components/SettingsDialog';
@@ -9,7 +10,7 @@ import { packCubeReplay } from '@/lib/video-recon/pack-replay';
 import { directApiUrl } from '@/lib/api-base';
 import { getSessionToken } from '@/lib/auth-store';
 import { sessionFetch } from '@/lib/session-fetch';
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlgorithmInputRow, type SimAlgHighlightSpan } from '@/components/AlgorithmInputRow';
 import { ReviewCrossControl, ReviewOpeningControl, ReviewEditorLink } from '@cuberoot/timer-ui/video/notation-controls';
 import { editTimeline } from '@cuberoot/timer-ui/video/solve-notation';
@@ -316,6 +317,7 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
     };
     onReviewComplete(review, id, Math.max(0, start - shareMovie.origin));
   }, [onReviewComplete, current, verified, value, result, shareMovie, observation, options, start, end, displayScramble, recorded, openingMs, scramble, captionHeader, clockFps, fps, inferredScramble]);
+  const sendToFilm = useContext(SendToFilm);
   const createVideo = creation && !editing && verifiedDraft?.cues?.length ? () => {
     creation.pause();
     setCreating({ draft: verifiedDraft, track: movieTrack(shareMovie?.wireframes?.()) });
@@ -378,6 +380,15 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
       </p>}
       {creation && creating && creating.draft === verifiedDraft && <SettingsDialog heading label={t('制作视频', 'Make video')}
         panelClassName="recon-movie-panel" onClose={() => setCreating(undefined)}>
+        {sendToFilm && creating.draft.cues?.length && <div className="video-recon-actions">
+          <button type="button" className="btn-primary" onClick={() => {
+            const { captured, solution } = filmDraft(creating.draft);
+            sendToFilm({ file: creation.file, transform: creation.transform, captions: creating.draft.cues!,
+              replay: { solution, scramble: displayScramble, captured, simulation: !!captured } });
+            setCreating(undefined);
+          }}>{shareMovie?.frames.length && manual === undefined
+            ? t('制作仿真复盘成片', 'Make a simulated replay') : t('制作比赛成片', 'Make a competition film')}</button>
+        </div>}
         <Suspense fallback={<ContentSkeleton variant="text" label={t('正在准备预览', 'Preparing preview')} />}>
           <CaptionEditor file={creation.file} recognition={creating.draft} solution={solution} scramble={displayScramble} event="3x3"
             movie={{ start, end, fps, track: creating.track, thumbnails: creation.thumbnails, crop: creation.crop, transform: creation.transform,

@@ -107,6 +107,7 @@ export function makePainter(p: Project, art: Artwork) {
       ctx.translate(540 + Math.max(0, dims.width * k - 1080) * (.5 - x),
         top + height / 2 + Math.max(0, dims.height * k - height) * (.5 - y));
       ctx.rotate(clip.rotation * Math.PI / 180);
+      ctx.scale(clip.flipH ? -1 : 1, clip.flipV ? -1 : 1);
       ctx.drawImage(image, -w * k / 2, -h * k / 2, w * k, h * k);
       ctx.restore();
     }

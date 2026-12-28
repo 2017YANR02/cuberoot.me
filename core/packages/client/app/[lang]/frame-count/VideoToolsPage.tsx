@@ -13,6 +13,7 @@ import { Tooltip } from '@/components/Tooltip';
 import { useT } from '@/hooks/useT';
 import { T } from '@/i18n/tr';
 import type { VideoReconHandoff } from '../video-recon/VideoReconClient';
+import { SendToFilm, type FilmHandoff } from './film/handoff';
 import FrameCountPage from './FrameCountPage';
 
 const VideoReconWorkspace = dynamic(
@@ -45,6 +46,7 @@ export default function VideoToolsPage({ title }: { title: string }) {
   const [handoff, setHandoff] = useState<VideoReconHandoff>();
   const [timerBusy, setTimerBusy] = useState(false);
   const [reviewBarSlot, setReviewBarSlot] = useState<HTMLDivElement | null>(null);
+  const [incoming, setIncoming] = useState<FilmHandoff>();
   const [hasOpenedFilm, setHasOpenedFilm] = useState(false);
   const film = mode === 'film';
   const editing = mode === 'frames' || mode === 'cut';
@@ -99,10 +101,12 @@ export default function VideoToolsPage({ title }: { title: string }) {
       setHandoff(next);
       void setMode('detector');
     }} />}
-    {(film || hasOpenedFilm) && <FilmEditor active={film} />}
+    {(film || hasOpenedFilm) && <FilmEditor active={film} incoming={incoming} consume={setIncoming} />}
     <div className="fc-review" data-mode={mode} hidden={editing || film}>
-      {((!editing && !film) || hasOpenedRecon) && <VideoReconWorkspace mode={editing || film ? null : mode}
-        handoff={handoff} onModeChange={setMode} onTimerBusyChange={setTimerBusy} />}
+      <SendToFilm.Provider value={solve => { setIncoming(solve); void setMode('film'); }}>
+        {((!editing && !film) || hasOpenedRecon) && <VideoReconWorkspace mode={editing || film ? null : mode}
+          handoff={handoff} onModeChange={setMode} onTimerBusyChange={setTimerBusy} />}
+      </SendToFilm.Provider>
       <aside className="fc-panel fc-review-guide" data-site-surface="panel">
         <div className="fc-marks-empty">
           <h2 className="fc-marks-empty-heading">{t('怎么复盘', 'How to reconstruct a solve')}</h2>
