@@ -1949,6 +1949,34 @@ it.each([{ timingEnabled: false }, { manualInput: true }])('rejects external sta
   await expectExternalStartBlocked();
 });
 
+it.each([false, true])('keeps desktop assistant refresh in the active document and respects restrictions (%s)', async restricted => {
+  let command!: Parameters<NonNullable<InstalledAppHost['listenDesktopNavigation']>>[1];
+  await act(async () => root.render(<App host={{ ...host,
+    getNetworkStatus: async () => true, deferToolsUntilOpened: true, generativeAiDisabled: restricted,
+    listenDesktopNavigation: async (_, cb) => {
+      command = cb;
+      return { remove: async () => undefined };
+    },
+  }} />));
+  await act(async () => command('chat'));
+  const activeFrame = () => container.querySelector<HTMLIFrameElement>('.web-surface:not([hidden]) iframe');
+  if (restricted) {
+    expect(activeFrame()).toBeNull();
+    expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Timer');
+    return;
+  }
+  const frame = activeFrame()!;
+  expect(new URL(frame.src).pathname).toBe('/en/chat');
+  await act(async () => window.dispatchEvent(new MessageEvent('message', {
+    origin: 'https://cuberoot.me', source: frame.contentWindow,
+    data: { type: 'cuberoot:mobile:navigation', surface: 'tools', href: frame.src, depth: 0 },
+  })));
+  const post = vi.spyOn(frame.contentWindow!, 'postMessage');
+  await act(async () => command('refresh'));
+  expect(post).toHaveBeenCalledWith({ type: 'cuberoot:desktop:refresh-chat' }, 'https://cuberoot.me');
+  expect(activeFrame()).toBe(frame);
+});
+
 it('pauses timer inputs for desktop search and refuses search during an attempt', async () => {
   let command!: Parameters<NonNullable<InstalledAppHost['listenDesktopNavigation']>>[1];
   await act(async () => root.render(<App host={{ ...host, listenDesktopNavigation: async (_, cb) => {
