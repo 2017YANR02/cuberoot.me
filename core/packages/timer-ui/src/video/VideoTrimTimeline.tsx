@@ -45,6 +45,12 @@ export function VideoTrimTimeline({
     event.preventDefault();
     event.stopPropagation();
     const { clientX, pointerId } = event;
+    // The transparent handle hit areas overlap for very short selections.
+    // Pick the nearest boundary, independent of which handle stacks on top.
+    if (side !== 'seek') {
+      side = (clientX - bounds.left) / bounds.width * total <= (start + end) / 2 ? 'left' : 'right';
+      startVal = side === 'left' ? start : end;
+    }
     const value = side === 'seek' ? clamp(snap((clientX - bounds.left) / bounds.width * total), start, end) : startVal;
     if (side === 'seek') onSeek(value);
     const next = { side, startX: clientX, startVal: value };
@@ -97,7 +103,7 @@ export function VideoTrimTimeline({
     <div className="video-timeline-border" style={{ left: `${percentage(start)}%`, width: `${percentage(end - start)}%` }} />
     <div className="video-timeline-handle video-timeline-handle-left" style={{ left: `calc(${percentage(start)}% - 14px)` }}
       {...control('left', start, labels.start, 0, end)}><ChevronLeft size={14} aria-hidden /></div>
-    <div className="video-timeline-handle video-timeline-handle-right" style={{ left: `${total ? percentage(end) : 100}%` }}
+    <div className="video-timeline-handle video-timeline-handle-right" style={{ left: `calc(${total ? percentage(end) : 100}% - 30px)` }}
       {...control('right', end, labels.end, start, total)}><ChevronRight size={14} aria-hidden /></div>
     {total > 0 && <div ref={playheadRef} className="video-timeline-playhead" style={{
       left: `${percentage(playhead)}%`, '--time-label-shift': `${-percentage(playhead)}%`,

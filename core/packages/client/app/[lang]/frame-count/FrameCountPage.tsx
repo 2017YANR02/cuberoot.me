@@ -1754,7 +1754,9 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       if (ph && totalFrames > 0) {
         const effEnd = trimEnd || totalFrames;
         const clampedFrame = Math.max(trimStart, Math.min(f, effEnd));
-        ph.style.left = `${(clampedFrame / totalFrames) * 100}%`;
+        const percent = clampedFrame / totalFrames * 100;
+        ph.style.left = `${percent}%`;
+        ph.style.setProperty('--time-label-shift', `${-percent}%`);
       }
       if (tip && videoFps > 0) {
         // 不能用 textContent —— 会把 React 跟踪的 text node 替换掉,之后 React 的 setState 更新写到 detached node,DOM 卡死
@@ -2035,7 +2037,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   const thumbnails = !active ? null : timelineThumbs.length > 0
     ? timelineThumbs.map(({ bitmap }, i) => <ThumbnailCanvas key={i} bitmap={bitmap} />)
     : videoSrc && <VideoSourceFilmstrip source={videoSrc} count={timelineThumbCount} />;
-  const filmstrip = <div className="fc-seek-filmstrip" data-trailing={currentFrame > totalFrames / 2}>
+  const filmstrip = <div className="fc-seek-filmstrip">
     {/* Mark 三角标,贴在时间轴上方,单击跳到对应帧 */}
     {totalFrames > 0 && activeSolve.marks.length > 0 && (
       <div className="fc-mark-tri-row">
