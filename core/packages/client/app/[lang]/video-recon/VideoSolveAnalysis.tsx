@@ -317,7 +317,7 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
         analysis: {
           ...value,
           result,
-          cameraOpeningRotation: openingRotation,
+          cameraOpeningRotation: openingRotation ?? value.cameraOpeningRotation,
           crossNotation: manual === undefined && mode !== 'single' && crossNotation
             ? { ...crossNotation, preferred: crossNotation.variants.indexOf(result) } : undefined,
         },
