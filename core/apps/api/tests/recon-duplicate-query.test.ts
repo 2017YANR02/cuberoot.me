@@ -23,6 +23,8 @@ describe('buildDuplicateQuery (same player + same scramble)', () => {
     const dup = buildDuplicateQuery({ person_id: '2015ABCD01', wca_scramble: SCR });
     expect(dup).not.toBeNull();
     expect(dup!.sql).toContain('person_id = ?');
+    expect(dup!.sql).toContain("AND visibility = 'public'");
+    expect(dup!.sql).not.toContain('added_by_id');
     expect(dup!.sql).toContain('"wca_scramble" = ?');
     expect(dup!.params).toEqual(['2015ABCD01', SCR]);
   });
@@ -79,14 +81,21 @@ describe('buildDuplicateQuery (same player + same scramble)', () => {
     expect(buildDuplicateQuery({ person: '   ', wca_scramble: SCR })).toBeNull();
   });
 
+  it('uses the authenticated owner, never a supplied owner or elevated visibility', () => {
+    const viewer = { wcaId: 'u7', isAdmin: true };
+    const dup = buildDuplicateQuery({ person: 'Solver', scramble: SCR, added_by_id: 'u8' }, { viewer, excludeId: 7 });
+    expect(dup!.sql).toContain("AND (visibility = 'public' OR added_by_id = ?) AND id != ? LIMIT 1");
+    expect(dup!.params).toEqual(['Solver', SCR, 'u7', 7]);
+  });
+
   it('excludes self in edit mode', () => {
-    const dup = buildDuplicateQuery({ person_id: '2015X', wca_scramble: SCR }, 42);
+    const dup = buildDuplicateQuery({ person_id: '2015X', wca_scramble: SCR }, { excludeId: 42 });
     expect(dup!.sql).toContain('AND id != ?');
     expect(dup!.params).toEqual(['2015X', SCR, 42]);
   });
 
   it('ignores a non-finite excludeId', () => {
-    const dup = buildDuplicateQuery({ person_id: '2015X', wca_scramble: SCR }, NaN);
+    const dup = buildDuplicateQuery({ person_id: '2015X', wca_scramble: SCR }, { excludeId: NaN });
     expect(dup!.sql).not.toContain('AND id != ?');
     expect(dup!.params).toEqual(['2015X', SCR]);
   });

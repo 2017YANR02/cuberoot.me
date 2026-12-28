@@ -386,6 +386,8 @@ reconRoutes.get('/recon/today', async (c) => {
 // NOTE: 放在 /:id 之前，否则 'check-duplicate' 会被当作 :id 参数
 
 reconRoutes.get('/recon/check-duplicate', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  const viewer = await optionalAuth(c);
   // 判重口径 = 同选手 + 同打乱(见 buildDuplicateQuery);与 POST/PUT 的拒绝逻辑同源,
   // 保证前端「已存在」提示和后端实际拒绝完全一致。
   const excludeId = c.req.query('excludeId');
@@ -395,7 +397,7 @@ reconRoutes.get('/recon/check-duplicate', async (c) => {
     wca_scramble: c.req.query('wcaScramble'),
     optimal_scramble: c.req.query('optimalScramble'),
     scramble: c.req.query('scramble'),
-  }, excludeId ? Number(excludeId) : undefined);
+  }, { viewer, excludeId: excludeId ? Number(excludeId) : undefined });
 
   if (!dup) return c.json({ exists: false });
 
@@ -1300,7 +1302,7 @@ reconRoutes.post('/recon', async (c) => {
 
   // 同选手 + 同打乱:允许提交,但必须带合法 dup_reason 说明原因(重复打乱 / 不同比赛),
   // 否则拒收(前端 check-duplicate 同口径预警 + 弹出二选一选择器)。占位打乱已在 buildDuplicateQuery 豁免。
-  const dup = buildDuplicateQuery(row);
+  const dup = buildDuplicateQuery(row, { viewer: authUser });
   if (dup) {
     const existing = await query<{ id: number }>(dup.sql, dup.params);
     if (existing.length > 0 && !(DUP_REASONS as readonly string[]).includes(String(row.dup_reason ?? ''))) {
@@ -1379,7 +1381,7 @@ reconRoutes.put('/recon/:id', async (c) => {
 
   // 编辑成与别的复盘同选手 + 同打乱:同样允许,但需合法 dup_reason;排除自身。
   // NOTE: 仅当本次 PUT 带了选手与打乱字段时才判(buildDuplicateQuery 缺字段返回 null)。
-  const dup = buildDuplicateQuery(row, Number(id));
+  const dup = buildDuplicateQuery(row, { viewer: authUser, excludeId: Number(id) });
   if (dup) {
     const existing = await query<{ id: number }>(dup.sql, dup.params);
     if (existing.length > 0 && !(DUP_REASONS as readonly string[]).includes(String(row.dup_reason ?? ''))) {

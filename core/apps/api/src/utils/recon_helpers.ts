@@ -594,12 +594,12 @@ export function isRealScramble(s: unknown): boolean {
  *   选手 = person_id(优先 WCA ID)否则 person 名;
  *   打乱 = wca_scramble(优先 WCA 真实打乱)否则 optimal_scramble,最后回退普通 scramble。
  * 打乱为占位/空(isRealScramble=false)或选手为空 → 无法判重(返回 null,直接放行)。
- * @param excludeId 编辑模式排除自身
+ * 判重只提示公开记录和查看者本人提交的记录，管理员也不例外。编辑时用 excludeId 排除自身。
  * @returns {sql, params} 查到行即重复,null = 不判重
  */
 export function buildDuplicateQuery(
   row: Record<string, unknown>,
-  excludeId?: number,
+  { viewer, excludeId }: { viewer?: Pick<WcaUser, 'wcaId'> | null; excludeId?: number } = {},
 ): { sql: string; params: unknown[] } | null {
   const personId = typeof row.person_id === 'string' ? row.person_id.trim() : '';
   const person = typeof row.person === 'string' ? row.person.trim() : '';
@@ -620,6 +620,12 @@ export function buildDuplicateQuery(
   params.push(personId || person);
   let sql = `SELECT id FROM recons WHERE ${personClause} AND "${scrambleCol}" = ?`;
   params.push(scrambleVal);
+  if (viewer?.wcaId) {
+    sql += " AND (visibility = 'public' OR added_by_id = ?)";
+    params.push(viewer.wcaId);
+  } else {
+    sql += " AND visibility = 'public'";
+  }
   if (excludeId != null && Number.isFinite(Number(excludeId))) {
     sql += ' AND id != ?';
     params.push(Number(excludeId));
