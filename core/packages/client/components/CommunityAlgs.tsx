@@ -443,10 +443,10 @@ export default function CommunityAlgs({
                   </PersonLink>
                   {canEdit && (
                     <span className="alg-community-actions">
-                      <button type="button" className="alg-community-action-btn" onClick={() => startEdit(s)} title={tr({ zh: '编辑', en: 'Edit' })} aria-label={tr({ zh: '编辑', en: 'Edit' })}>
+                      <button type="button" className="alg-community-action-btn" disabled={busy} onClick={() => startEdit(s)} title={tr({ zh: '编辑', en: 'Edit' })} aria-label={tr({ zh: '编辑', en: 'Edit' })}>
                         <Pencil size={12} />
                       </button>
-                      <button type="button" className="alg-community-action-btn" onClick={() => handleDelete(s.id)} title={tr({ zh: '删除', en: 'Delete' })} aria-label={tr({ zh: '删除', en: 'Delete' })}>
+                      <button type="button" className="alg-community-action-btn" disabled={busy} onClick={() => handleDelete(s.id)} title={tr({ zh: '删除', en: 'Delete' })} aria-label={tr({ zh: '删除', en: 'Delete' })}>
                         <Trash2 size={12} />
                       </button>
                     </span>
