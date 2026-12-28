@@ -33,7 +33,7 @@ import './result-watch.css';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
 import { ResultPlacementReason } from '@/components/persons/ResultPlacementReason';
 
-const FIELD_ORDER = ['best', 'average', 'attempts', 'pos', 'regional_single_record', 'regional_average_record'];
+import { orderedFields, fieldLabel } from './result-fields';
 
 export default function ResultWatchClient() {
   const { i18n } = useTranslation();
@@ -371,23 +371,6 @@ function ChangeCard({ change: c, isZh, t, admin, onModerated }: {
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────────
-
-function orderedFields(fields: ResultChange['fields']): NonNullable<ResultChange['fields']> {
-  if (!fields) return [];
-  return [...fields].sort((a, b) => FIELD_ORDER.indexOf(a.field) - FIELD_ORDER.indexOf(b.field));
-}
-
-function fieldLabel(field: string, t: (zh: string, en: string) => string): string {
-  switch (field) {
-    case 'best': return t('单次', 'Single');
-    case 'average': return t('平均', 'Average');
-    case 'attempts': return t('各次', 'Solves');
-    case 'pos': return t('名次', 'Place');
-    case 'regional_single_record': return t('单次纪录', 'Single record');
-    case 'regional_average_record': return t('平均纪录', 'Average record');
-    default: return field;
-  }
-}
 
 function absoluteTime(iso: string): string {
   if (isValidIsoDate(iso)) return iso;
