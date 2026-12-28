@@ -1,4 +1,5 @@
 'use client';
+import { ownerKey } from '@cuberoot/shared/account';
 import { reconMethod } from '@/lib/recon-labels';
 import { currentEntryHref } from '@/lib/entry-navigation';
 import PageHeading from '@/components/PageHeading';
@@ -64,10 +65,11 @@ export default function ReconPersonClient() {
   const isZh = i18n.language === 'zh';
 
   const user = useAuthUser();
+  const myKey = ownerKey(user?.uid, user?.wcaId);
   const { requestSignOut, signOutDialog } = useSignOutConfirmation(
     (zh, en) => tr({ zh, en }), user?.uid ?? user?.wcaId, authActions.logout,
   );
-  const isSelf = !!user && user.wcaId === wcaId;
+  const isSelf = !!myKey && myKey === wcaId;
 
   const [solves, setSolves] = useState<ReconSolve[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,13 +88,14 @@ export default function ReconPersonClient() {
     if (!wcaId) return;
     let alive = true;
     setLoading(true);
+    setSolves([]);
     setDisplayCount(PAGE_SIZE);
     listPersonRecons(wcaId)
       .then(rows => { if (alive) { setSolves(rows); setError(null); } })
       .catch(e => { if (alive) setError((e as Error).message); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [wcaId]);
+  }, [wcaId, myKey]);
 
   const roleOf = useCallback((s: ReconSolve): RoleFlags => ({
     ...reconRoles(s, wcaId),

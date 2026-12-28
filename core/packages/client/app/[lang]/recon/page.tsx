@@ -1,4 +1,5 @@
 'use client';
+import { ownerKey } from '@cuberoot/shared/account';
 
 import { reconLocation, reconMethod } from '@/lib/recon-labels';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
@@ -253,6 +254,7 @@ export default function ReconListPage() {
     }
   };
   const user = useAuthUser();
+  const myKey = ownerKey(user?.uid, user?.wcaId);
   const owner = String(user?.uid ?? '');
   const ownerRef = useRef(owner);
   ownerRef.current = owner;
@@ -1007,7 +1009,7 @@ export default function ReconListPage() {
               <TestTube2 size={17} />
             </Link>
           ) : null}
-          <WcaAuth href={user?.wcaId ? `/recon/person/${user.wcaId}` : '/account'} />
+          <WcaAuth href={myKey ? `/recon/person/${myKey}` : '/account'} />
         </div>
         <Link href="/recon/submit" className="btn-primary recon-submit-link">
           <Plus size={16} aria-hidden="true" />
