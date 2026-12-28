@@ -23,26 +23,54 @@ function attempt(config: TimerMachineConfig = { inspectionSec: 0 }) {
   return { clock, producer, dispatch, state: () => machine, result: () => result };
 }
 
+function connectCube(h: ReturnType<typeof attempt>, now: () => number) {
+  // The host can only advance its phase ref from an accepted action until React renders.
+  let phase = h.state().phase;
+  function dispatch(action: TimerMachineAction) {
+    const accepted = h.dispatch(action);
+    if (accepted) phase = h.state().phase;
+    return accepted;
+  }
+  const solo = new SmartCubeSoloTimerController({
+    armFromCube: (atMs, clock) => dispatch({ type: 'arm-from-cube', nowMs: now(), atMs, clock }),
+    startFromCube: (atMs, clock) => dispatch({ type: 'start-from-cube', nowMs: now(), atMs, clock }),
+    stopFromCube: (atMs, clock) => dispatch({ type: 'stop-from-cube', nowMs: now(), atMs, clock }),
+    autoReadyOnScramble: () => true, canStartAttempt: () => true, isTimingEnabled: () => true,
+    getPhase: () => phase, solve: async () => null,
+    recordMove: event => { h.producer.recordMove(event.move, event.timestamp, event.clock); },
+  });
+  const session = new SmartCubeSessionController<SmartCubeSoloMoveMetadata>({
+    now, onMove: event => { solo.move(event); },
+    onSolved: (atMs, clock) => { solo.solved(atMs, clock); },
+  });
+  const lease = session.open();
+  solo.setContext({ event: '333', id: 1, scramble: 'F', targetFacelets: smartCubeTargetFacelets('F')! });
+  solo.setConnected(true);
+  return { solo, lease, dispatch, getPhase: () => phase };
+}
+
 describe('calibrated smart-cube timing through production controllers', () => {
+  it('accepts inspection before the first solve turn in the same Bluetooth packet', () => {
+    const h = attempt({ inspectionSec: 15 });
+    const { solo, lease, getPhase } = connectCube(h, () => 500);
+    lease.adoptFacelets(smartCubeTargetFacelets('')!);
+    lease.move('F', 100);
+    expect(getPhase()).toBe('inspecting');
+    lease.move('R', 200);
+    expect(getPhase()).toBe('running');
+    lease.move("R'", 300);
+    lease.move("F'", 400);
+    expect(getPhase()).toBe('stopped');
+    expect(h.producer.finish().moves.map(move => move.m)).toEqual(['R', "R'", "F'"]);
+    solo.dispose();
+  });
+
   it.each([0.95, 0.993, 1.007, 1.05])('corrects a cold first solve with device rate %s and preserves its saved timeline', rate => {
     const h = attempt();
     let now = 20;
-    const solo = new SmartCubeSoloTimerController({
-      armFromCube: (atMs, clock) => h.dispatch({ type: 'arm-from-cube', nowMs: now, atMs, clock }),
-      autoReadyOnScramble: () => true, canStartAttempt: () => true, isTimingEnabled: () => true,
-      getPhase: () => h.state().phase, solve: async () => null,
-      startFromCube: (atMs, clock) => h.dispatch({ type: 'start-from-cube', nowMs: now, atMs, clock }),
-      stopFromCube: (atMs, clock) => h.dispatch({ type: 'stop-from-cube', nowMs: now, atMs, clock }),
-      recordMove: event => { h.producer.recordMove(event.move, event.timestamp, event.clock); },
-    });
-    const session = new SmartCubeSessionController<SmartCubeSoloMoveMetadata>({ now: () => now,
-      onMove: event => { solo.move(event); }, onSolved: (atMs, clock) => { solo.solved(atMs, clock); } });
-    const lease = session.open();
-    const facelets = smartCubeTargetFacelets('F')!;
-    solo.setContext({ event: '333', id: 1, scramble: 'F', targetFacelets: facelets });
-    solo.setConnected(true);
-    lease.adoptFacelets(facelets);
-    h.dispatch({ type: 'arm-from-cube', nowMs: now });
+    const { solo, lease, dispatch } = connectCube(h, () => now);
+    lease.adoptFacelets(smartCubeTargetFacelets('F')!);
+    dispatch({ type: 'arm-from-cube', nowMs: now });
     for (let i = 0; i <= 100; i++) {
       // Four turns share one callback arrival; the last batch has one turn.
       now = Math.min(100, Math.floor(i / 4) * 4 + 3) * 100 + 20;
