@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { front, length, localFace, removeCollinearCaps, type Face, type Plan, type Point } from './space-shanghai-block';
+import {
+  between, front, length, localFace, removeCollinearCaps, scaled, type Face, type Plan, type Point,
+} from './space-shanghai-block';
 import { rotaryDoor } from './space-shanghai-tower-fittings';
 import {
   bow, bowPath, ceiling, frontX, frontZ, ground, level, lobby, pair, pi, podium, rear, wing, xyz, type Marine,
@@ -164,14 +166,52 @@ function sideEntrances(k:Marine) {
   }
 }
 
-function rearDoors(k:Marine) {
-  const {m,bar,box,slab,sheet,door,drum}=k;
-  const doorZ=-16.7;
-  const head=6.68;
+// https://www.lezubangong.com/loupan/l2922 — the three banks of recessed
+// lights follow the folds of the drop-off canopy. Joint widths estimated.
+function canopy(k:Marine,head:number) {
+  const {m,slab}=k;
   const lintel:Plan=[[-14.48,-13.34],[-14.48,-16.46],[-2.95,-20.13],[2.95,-20.13],
     [14.48,-16.94],[14.48,-13.78]];
   slab(m.granite,lintel,head,head+.575);
-  slab(m.white,lintel,head-.072,head-.01);
+  slab(m.mullion,scaled(lintel,.9995,[0,-16]),head-.044,head+.006);
+  const atX=(a:Point,b:Point,x:number)=>between(a,b,(x-a[0])/(b[0]-a[0]));
+  const back=[atX(rear[0],rear[1],lintel[1][0]),...rear.slice(1,-1),atX(rear[4],rear[5],lintel[4][0])];
+  const lip=[lintel[1],atX(lintel[1],lintel[2],back[1][0]),lintel[2],
+    lintel[3],atX(lintel[3],lintel[4],back[4][0]),lintel[4]];
+  for(let i=0;i<lip.length-1;i++) {
+    const lit=i>0&&i<lip.length-2, bays=lit?6:3;
+    const point=(u:number,v:number)=>between(between(back[i],back[i+1],u),between(lip[i],lip[i+1],u),v);
+    const gap=.012/length(lip[i],lip[i+1]);
+    for(let j=0;j<bays;j++) for(let row=0;row<3;row++) {
+      const l=j/bays+gap,r=(j+1)/bays-gap,a=row/3+.004,b=(row+1)/3-.004;
+      const corners=[point(l,a),point(l,b),point(r,b),point(r,a)];
+      const bottom=corners.map(p=>xyz(p,head-.072));
+      const top=corners.map(p=>xyz(p,head-.041));
+      m.white.quad(bottom[0],bottom[1],bottom[2],bottom[3]);
+      for(let n=0;n<4;n++) {
+        const next=(n+1)%4;
+        m.white.quad(bottom[n],top[n],top[next],bottom[next]);
+      }
+      if(!lit) continue;
+      // A flared dark throat sets the diffuser back above the metal rim.
+      const [x,z]=point((l+r)/2,(a+b)/2);
+      const ring=(t:number,radius:number,drop:number)=>xyz([x+radius*Math.cos(t),z+radius*Math.sin(t)],head-drop);
+      for(let n=0;n<8;n++) {
+        const p=n*pi/4,q=(n+1)*pi/4;
+        const s=ring(p,.084,.081),t=ring(q,.084,.081),u=ring(p,.106,.108),v=ring(q,.106,.108);
+        m.lamp.triangle([x,head-.081,z],s,t);
+        m.mullion.quad(s,u,v,t);
+        m.metal.quad(u,ring(p,.128,.071),ring(q,.128,.071),v);
+      }
+    }
+  }
+}
+
+function rearDoors(k:Marine) {
+  const {m,bar,box,slab,sheet,door}=k;
+  const doorZ=-16.7;
+  const head=6.68;
+  canopy(k,head);
   for(let i=0;i<rear.length-1;i++) {
     const a=rear[i],b=rear[i+1],w=length(a,b),f=front(a,b);
     const doors=i===2, edge=i===0||i===4;
@@ -190,12 +230,6 @@ function rearDoors(k:Marine) {
     sheet(m.obsidian,f,0,head,ceiling,-.083,w,i*6,2,6,2);
     for(const y of [7.216,10.25,12.85]) bar(m.basalt,f,0,y,-.054,w,y>12?.55:.85,.349);
     for(let j=0;j<4;j++) bar(m.basalt,f,(j/4-.5)*w,9.901,0,.253,6.361,.273);
-    if(!edge) {
-      for(let j=0;j<6;j++) for(const d of [.626,1.69,2.695]) {
-        const [x,,z]=f(w*((j+.5)/6-.5),0,d);
-        drum(m.lamp,x,head-.084,z,.088,.027,.088,8);
-      }
-    }
   }
   for(const s of pair) {
     box(m.marble,s*3.326,3.631,-16.141,.95,6.084,.786,-s*.287);

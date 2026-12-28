@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
-import { between, block, length, type Lot } from './space-shanghai-block';
+import { between, block, length, type Lot, type Point } from './space-shanghai-block';
 import { bakeInterior } from './space-bund-regent-interiors-light';
 import type { MaterialFactory } from './space-shanghai-geometry';
 import { auraNorthwest, auraWest, head, hotelLevel, sill } from './space-shanghai-ritz-lobby-apertures';
@@ -19,6 +19,7 @@ export function ritzLobby(lots: Lot, material: MaterialFactory, font: Font) {
   const rise = .18, floor = y0 + rise;
   const angle = Math.atan2(pivot[1] - south[1], pivot[0] - south[0]);
   const diagonal = Math.atan2(rim[4][1] - pivot[1], rim[4][0] - pivot[0]) - angle;
+  const mitre = Math.tan(diagonal/2);
   const at = (y: number) => (y-10)/(237.12-10);
   const west = (y: number) => length(south, pivot) * (1 - .213*at(y));
   const cut = (y: number) => length(rim[4], pivot) * (1 - .533*(1-at(y))) *
@@ -44,11 +45,11 @@ export function ritzLobby(lots: Lot, material: MaterialFactory, font: Font) {
         const y = top ? high : low;
         return [t*cut(y), y-floor, 0];
       });
-      windowFrame(k, 0, cut(floor+1.65), 4, false);
+      windowFrame(k, 0, cut(floor+1.65), auraNorthwest.end-auraNorthwest.start, mitre, false);
     });
     // Leave the end jambs behind the moving outside corners at their
     // narrowest (upper) edge, even at the ends of the brass trims.
-    windowFrame(k, x0-west(y1)+.038, x0, auraWest.bays, true, x0-west(floor+1.65));
+    windowFrame(k, x0-west(y1)+.038, x0, auraWest.bays, mitre, true, x0-west(floor+1.65));
     envelope(k);
     reception(k);
     aura(k);
@@ -82,21 +83,59 @@ export function ritzLobby(lots: Lot, material: MaterialFactory, font: Font) {
   return group;
 }
 
-function windowFrame(k: Ritz, start: number, end: number, count: number, main: boolean, line = start) {
+function windowFrame(k: Ritz, start: number, end: number, count: number, mitre: number, main: boolean, line = start) {
   const { box, m } = k;
   const span = end-start, mid = (start+end)/2;
+  // The west wall turns towards the Pearl. Cut the projecting sections
+  // on the same bisector so each pair meets without overlapping end caps.
+  const run = edge.north-edge.bend, returnLength = Math.hypot(run, edge.corner);
+  const station = (u: number, depth: number) => {
+    // Only taper the end bays. Keep the other joints on the mullions
+    // and take the deep cornice all the way into the north wall.
+    const first = Math.max(0, 1-u*count), last = Math.max(0, 1-(1-u)*count);
+    const extension = Math.max(0, returnLength + depth*edge.corner/run + .012 - end);
+    return line + (end-line)*u + (start-line)*first +
+      (main ? -last*depth*mitre : first*depth*mitre + last*extension);
+  };
+  function rail(mat: THREE.Material, section: Point[]) {
+    for (let j = 1; j < section.length; j++) {
+      k.strip(mat, count, (u, top) => {
+        const [depth, y] = section[top ? j : j-1];
+        return [station(u, depth), y, depth];
+      });
+    }
+  }
+
   box(m.wenge, mid, .192, .094, span, .384, .175, .67);
   box(m.piano, mid, .394, .127, span, .044, .246);
-  box(m.gold, mid, .41, .242, span, .015, .018);
-  box(m.bronze, mid, .643, .112, span, .021, .022);
+  rail(m.gold, [[.245,.398],[.256,.403],[.256,.411],[.249,.416]]);
+  rail(m.bronze, [[.086,.631],[.116,.631],[.125,.638],[.125,.648],[.116,.655],[.086,.655],[.086,.631]]);
   box(m.wenge, mid, 3.605, .132, span, .45, .249);
-  box(m.gold, mid, 3.392, .256, span, .031, .021);
-  box(m.glow, mid, 3.542, .264, span, .121, .028);
+  // AURA night view (hotel presentation p. 57). The lit pelmet has
+  // vertical folds between dark dividers. Pitch and reveals are estimates.
+  rail(m.gold, [[.24,3.38],[.324,3.375],[.339,3.39],[.339,3.408],[.313,3.418]]);
+  rail(m.piano, [[.313,3.418],[.313,3.448],[.269,3.463],[.255,3.463]]);
+  const folds = 10*count;
+  k.strip(m.glow, 4*folds, (u, top) => {
+    const depth = .277-.013*Math.cos(2*pi*folds*u);
+    return [station(u, depth), top ? 3.627 : 3.452, depth];
+  });
+  rail(m.bronze, [[.255,3.625],[.304,3.625],[.327,3.642],[.327,3.661],[.255,3.661]]);
   for (let i = 0; i <= count; i++) {
     const x = !i ? start : line + (end-line)*i/count - (main && i === count ? .031 : 0);
     if (!i && !main) continue;
-    box(m.bronze, x, 1.894, .041, .059, 2.996, .074);
-    box(m.silver, x, 1.894, .082, .034, 2.993, .011);
+    // Recess the nickel face between the bronze shoulders. The low rail
+    // beds into the face instead of hovering in front of the mullions.
+    k.slab(m.bronze, [
+      [x-.0295,.004],[x+.0295,.004],[x+.0295,.085],[x+.023,.1],
+      [x+.018,.1],[x+.018,.076],[x-.018,.076],[x-.018,.1],[x-.023,.1],[x-.0295,.085],
+    ], .412, 2.973);
+    k.slab(m.silver, [
+      [x-.016,.075],[x+.016,.075],[x+.016,.091],[x+.011,.095],[x-.011,.095],[x-.016,.091],
+    ], .414, 2.969);
+    if (i && i < count && i%4) {
+      k.slab(m.bronze, [[x-.022,.255],[x+.022,.255],[x+.014,.309],[x-.014,.309]], 3.457, .17);
+    }
     if (i%4 || i === 0 || i === count) continue;
     box(m.wenge, x, 1.904, .303, .474, 3.808, .493, .49);
     for (const y of [.16, 1.23, 2.36, 3.32]) box(m.gold, x, y, .308, .489, .026, .507);

@@ -1,12 +1,30 @@
 import * as THREE from 'three';
-import { bundJunctions, junctionSpeed, sampleJunction, type Junction } from './space-shanghai-traffic-junctions';
+import {
+  bundJunctions,
+  junctionSpeed,
+  sampleJunction,
+  trafficSignals,
+  trafficSignalKey,
+  trafficSignalPhase,
+  type Junction,
+  type TrafficSignal,
+} from './space-shanghai-traffic-junctions';
 import { CityGeometry, type MaterialFactory } from './space-shanghai-geometry';
 import { shanghaiRoadElevations, type ShanghaiRoad } from './space-shanghai-bridges';
 import { shanghaiRoadWidth } from './space-shanghai-streets';
 import { zhapuBridgeTrack } from './space-shanghai-bund-zhapu-bridge-grade';
 import { postBridgeTrack } from './space-shanghai-bund-post-bridge-grade';
 
-type Track = { road: number; points: THREE.Vector3[]; distances: number[]; length: number; offset: number; next: number[] };
+type Track = {
+  road: number;
+  points: THREE.Vector3[];
+  distances: number[];
+  length: number;
+  offset: number;
+  laneCount: number;
+  laneWidth: number;
+  next: number[];
+};
 const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
 
 // OSM supplies the street alignment and mapped travel direction, not live traffic.
@@ -25,8 +43,14 @@ export function shanghaiTrafficTracks(roads: ShanghaiRoad[]): Track[] {
       // Lüshun Road now has a reversible middle lane. The mapped 6 m
       // residential width predates the new kerbs outside Magnolia Plaza.
       const lushun = road.id === 1068447145 || road.id === 71521593;
-      const offset = road.oneway ? 0 : lushun ? 2.95 : Math.min(shanghaiRoadWidth(road) / 4, 3.3);
-      tracks.push({ road: ri, points, distances, length: distances.at(-1)!, offset, next: [] });
+      const width = shanghaiRoadWidth(road);
+      const totalLanes = Math.max(1, Math.min(4, Math.round(width / 3.2)));
+      // A bidirectional way contributes half its mapped lanes to this
+      // directed track.  The centre offset keeps opposing traffic separated.
+      const laneCount = road.oneway ? totalLanes : Math.max(1, Math.floor(totalLanes / 2));
+      const laneWidth = width / Math.max(2, totalLanes);
+      const offset = road.oneway ? 0 : lushun ? 2.95 : Math.min(width / 4, 3.3);
+      tracks.push({ road: ri, points, distances, length: distances.at(-1)!, offset, laneCount, laneWidth, next: [] });
     }
   });
   const key = (p: THREE.Vector3) => `${p.x},${p.y.toFixed(2)},${p.z}`, starts = new Map<string, number[]>();
@@ -47,7 +71,7 @@ export function sampleShanghaiTraffic(track: Track, distance: number, position: 
 
 // A moving car can reuse its segment direction until the next road vertex.
 // Reset the cursor on every change of track, including dead-end respawns.
-function sampleSegment(track: Track, distance: number, position: THREE.Vector3, direction: THREE.Vector3, previous: number) {
+function sampleSegment(track: Track, distance: number, position: THREE.Vector3, direction: THREE.Vector3, previous: number, laneOffset = 0) {
   const d = THREE.MathUtils.clamp(distance, 0, track.length);
   let lo = 1, hi = track.distances.length - 1;
   if (previous && d <= track.distances[previous]) lo = hi = previous;
@@ -55,13 +79,25 @@ function sampleSegment(track: Track, distance: number, position: THREE.Vector3, 
   const a = track.points[lo - 1], b = track.points[lo], segment = track.distances[lo] - track.distances[lo - 1];
   position.lerpVectors(a, b, (d - track.distances[lo - 1]) / segment);
   if (lo !== previous) direction.subVectors(b, a).normalize();
-  position.x -= direction.z * track.offset; position.z += direction.x * track.offset;
+  position.x -= direction.z * (track.offset + laneOffset); position.z += direction.x * (track.offset + laneOffset);
   return lo;
 }
 
+function laneKey(track: number, lane: number) { return `${track}:${lane}`; }
+
+function gapAhead(car: Car, leader: Car, length: number) {
+  const raw = leader.distance - car.distance;
+  return raw > 0 ? raw : raw + length;
+}
+
 const TRAFFIC_RANGE = 2480;
+const LOW_DENSITY_SPACING = 68;
+type VehicleKind = 'car' | 'bus';
 type Car = {
-  track: number; distance: number; speed: number; seed: number; fadeIn: boolean;
+  track: number; distance: number; speed: number; velocity: number; seed: number; fadeIn: boolean;
+  kind: VehicleKind; length: number; lane: number; laneOffset: number; laneTarget: number;
+  laneChangeCooldown: number; busStop: number; busDwell: number; busServed: boolean;
+  leader?: Car;
   entry?: Junction; exit?: Junction; roll: number;
   position: THREE.Vector3; direction: THREE.Vector3; segment: number; turn: boolean; visibility: number;
 };
@@ -71,6 +107,7 @@ export class ShanghaiTraffic {
   readonly tracks: Track[];
   private cars: Car[] = [];
   private readonly junction: ReturnType<typeof bundJunctions>;
+  private readonly signals: Map<string, TrafficSignal>;
   private meshes: THREE.InstancedMesh[] = [];
   private matrices: THREE.InstancedBufferAttribute;
   private visibility: THREE.InstancedBufferAttribute;
@@ -80,6 +117,7 @@ export class ShanghaiTraffic {
   private lastEye?: THREE.Vector3;
   private paints?: THREE.InstancedBufferAttribute;
   private readonly palette=[0xe0ddd2,0x1e2934,0x829398,0xb9c4cd,0x342f35,0x527b83,0x754039].map(hex=>new THREE.Color(hex));
+  private readonly busColor = new THREE.Color(0xad3b3b);
   private lastTime: number | null = null;
   private slots: Car[] = [];
   private front: Car[] = [];
@@ -95,13 +133,21 @@ export class ShanghaiTraffic {
     this.root.name = 'Shanghai road traffic';
     this.tracks = shanghaiTrafficTracks(roads);
     this.junction = bundJunctions(roads, this.tracks, sampleShanghaiTraffic);
+    this.signals = trafficSignals(this.tracks);
     // Deterministic spread, with the dense central waterfront loaded first.
     const order = this.tracks.map((t, i) => ({ i, priority: Math.min(...t.points.map(p => Math.hypot(p.x + 650, (p.z - 1900) * .7))) })).sort((a, b) => a.priority - b.priority);
     for (const { i } of order) {
-      const track = this.tracks[i], count = Math.floor(track.length / 48);
-      for (let j = 0; j < count && this.cars.length < (narrow ? 420 : 1200); j++) {
+      const track = this.tracks[i], count = Math.floor(track.length / LOW_DENSITY_SPACING);
+      for (let j = 0; j < count && this.cars.length < (narrow ? 300 : 820); j++) {
         const seed = (i * 37 + j * 19) % 997;
-        this.cars.push({ track: i, distance: (j + .25 + seed % 17 / 34) * track.length / count, speed: 6 + seed % 5, seed, fadeIn: false,
+        const kind: VehicleKind = track.length > 180 && seed % 17 === 0 ? 'bus' : 'car';
+        const speed = kind === 'bus' ? 6.7 + seed % 3 * .35 : 6 + seed % 5;
+        const lane = seed % track.laneCount;
+        const laneOffset = (lane - (track.laneCount - 1) / 2) * track.laneWidth * .72;
+        this.cars.push({ track: i, distance: (j + .25 + seed % 17 / 34) * track.length / count, speed, velocity: speed, seed, fadeIn: false,
+          kind, length: kind === 'bus' ? 11.8 : 4.7, lane, laneOffset, laneTarget: laneOffset,
+          laneChangeCooldown: seed % 11, busStop: kind === 'bus' ? track.length * (.42 + seed % 3 * .12) : Infinity,
+          busDwell: 0, busServed: false,
           entry: undefined, exit: this.junction(track, seed), roll: 0, position: new THREE.Vector3(),
           direction: new THREE.Vector3(), segment: 0, turn: false, visibility: 1 });
       }
@@ -109,6 +155,9 @@ export class ShanghaiTraffic {
     this.matrices = new THREE.InstancedBufferAttribute(new Float32Array(this.cars.length * 16), 16).setUsage(THREE.DynamicDrawUsage);
     this.visibility = new THREE.InstancedBufferAttribute(new Float32Array(this.cars.length).fill(1), 1).setUsage(THREE.DynamicDrawUsage);
     this.root.userData.cars = this.cars.length; this.root.userData.tracks = this.tracks.length;
+    this.root.userData.trafficDensity = 'low';
+    this.root.userData.trafficAi = 'lane-following-signals-avoidance-bus-v1';
+    this.root.userData.signals = this.signals.size;
     if (!this.cars.length) return;
 
     const parts = authored?.children.filter((o): o is THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> => o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && !o.material.userData.spaceRuntimeShader);
@@ -225,6 +274,44 @@ export class ShanghaiTraffic {
     return this.scratch.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(world);
   }
 
+  private laneGroups() {
+    const groups = new Map<string, Car[]>();
+    for (const car of this.cars) {
+      const key = laneKey(car.track, car.lane), group = groups.get(key) ?? [];
+      group.push(car); groups.set(key, group);
+    }
+    for (const group of groups.values()) {
+      group.sort((a, b) => a.distance - b.distance);
+      for (let i = 0; i < group.length; i++) group[i].leader = group.length > 1 ? group[(i + 1) % group.length] : undefined;
+    }
+    return groups;
+  }
+
+  /** Try a neighbouring lane only when both its forward and rear gaps are safe. */
+  private tryLaneChange(car: Car, track: Track, groups: Map<string, Car[]>) {
+    if (car.laneChangeCooldown > 0 || track.laneCount < 2 || car.entry || car.exit) return false;
+    const order = car.seed % 2 ? [1, -1] : [-1, 1];
+    for (const side of order) {
+      const lane = car.lane + side;
+      if (lane < 0 || lane >= track.laneCount) continue;
+      const group = groups.get(laneKey(car.track, lane)) ?? [];
+      let ahead = Infinity, behind = Infinity;
+      for (const other of group) {
+        const delta = other.distance - car.distance;
+        if (delta >= 0) ahead = Math.min(ahead, delta);
+        else behind = Math.min(behind, -delta);
+      }
+      const needAhead = car.length + 5 + car.velocity * 1.15;
+      const needBehind = car.length + 4 + car.velocity * .45;
+      if (ahead < needAhead || behind < needBehind) continue;
+      car.lane = lane;
+      car.laneTarget = (lane - (track.laneCount - 1) / 2) * track.laneWidth * .72;
+      car.laneChangeCooldown = 4.2;
+      return true;
+    }
+    return false;
+  }
+
   update(elapsed: number, viewer?: THREE.Vector3, eye?: THREE.Vector3, camera?: THREE.Camera) {
     if (camera) {
       camera.updateWorldMatrix(true, false);
@@ -241,11 +328,54 @@ export class ShanghaiTraffic {
     this.lastViewer = viewer ? (this.lastViewer ?? new THREE.Vector3()).copy(viewer) : undefined;
     const dt = this.lastTime === null ? 0 : THREE.MathUtils.clamp(elapsed - this.lastTime, 0, .1);
     this.lastTime = elapsed;
+    const groups = this.laneGroups();
     let front = 0, outside = 0;
     for (const car of this.cars) {
       let track = this.tracks[car.track];
-      car.distance += dt * (car.entry || car.exit
-        ? junctionSpeed(car.speed, car.distance, track.length - car.distance, car.entry, car.exit) : car.speed);
+      car.laneChangeCooldown = Math.max(0, car.laneChangeCooldown - dt);
+      const oldLaneOffset = car.laneOffset;
+      car.laneOffset = THREE.MathUtils.damp(car.laneOffset, car.laneTarget, 4.5, dt);
+      let targetSpeed = car.entry || car.exit
+        ? junctionSpeed(car.speed, car.distance, track.length - car.distance, car.entry, car.exit) : car.speed;
+      // The traveller is a real obstacle for the road controller even though
+      // the draw pass fades vehicles close to the camera.  Use a narrow
+      // forward cone so a person beside the kerb does not stop both lanes.
+      if (viewer) {
+        const dx = viewer.x - car.position.x, dz = viewer.z - car.position.z;
+        const forward = dx * car.direction.x + dz * car.direction.z;
+        const lateral = Math.abs(dx * car.direction.z - dz * car.direction.x);
+        if (forward > -3 && forward < 14 && lateral < 2.25) targetSpeed = 0;
+      }
+      const signal = this.signals.get(trafficSignalKey(track.points.at(-1)!, car.track));
+      if (signal && track.next.length && track.length - car.distance < Math.max(9, car.length + 5)) {
+        const phase = trafficSignalPhase(signal, elapsed);
+        // Amber is treated as a stop for the low-speed city fleet. This avoids
+        // a late acceleration through a junction and leaves a deterministic
+        // release on the next green phase.
+        if (phase !== 'green') targetSpeed = 0;
+      }
+      if (car.kind === 'bus') {
+        car.busDwell = Math.max(0, car.busDwell - dt);
+        if (!car.busServed && car.distance >= car.busStop && car.busStop < track.length - 8) {
+          car.busServed = true;
+          car.busDwell = 1.8 + (car.seed % 3) * .45;
+        }
+        if (car.busDwell > 0) targetSpeed = 0;
+      }
+      const leader = car.leader;
+      if (leader && leader !== car) {
+        const gap = gapAhead(car, leader, track.length);
+        const required = car.length * .65 + 3.8 + car.velocity * 1.15;
+        if (gap < required * 1.35 && leader.velocity + .45 < car.velocity && this.tryLaneChange(car, track, groups)) {
+          // The lateral move is eased below. Keep the current speed while the
+          // vehicle enters the open lane instead of braking in two directions.
+        } else if (gap < required) {
+          targetSpeed = Math.min(targetSpeed, Math.max(0, (gap - car.length * .65) * 1.35));
+        }
+      }
+      const acceleration = targetSpeed >= car.velocity ? (car.kind === 'bus' ? 1.25 : 1.9) : 4.5;
+      car.velocity = THREE.MathUtils.damp(car.velocity, Math.max(0, targetSpeed), acceleration, dt);
+      car.distance += dt * car.velocity;
       if (car.distance >= track.length) {
         car.distance -= track.length;
         car.fadeIn = !track.next.length;
@@ -254,6 +384,8 @@ export class ShanghaiTraffic {
         car.entry = car.exit;
         car.exit = this.junction(track, car.seed);
         car.segment = 0;
+        car.busStop = car.kind === 'bus' ? track.length * (.42 + car.seed % 3 * .12) : Infinity;
+        car.busServed = false;
       }
       // Include the short reach into the next lane when testing the range.
       // Advance distant cars, then resample on their return.
@@ -268,13 +400,14 @@ export class ShanghaiTraffic {
         const turn = entering ? car.entry : car.exit && track.length - car.distance < car.exit.before ? car.exit : undefined;
         if (turn) {
           car.roll = sampleJunction(turn, entering ? car.distance : car.distance - track.length, car.position, car.direction);
+          car.position.x -= car.direction.z * car.laneOffset; car.position.z += car.direction.x * car.laneOffset;
           car.segment = -1; // Curved pose, no reusable straight segment.
         } else {
           car.roll = 0;
-          car.segment = sampleSegment(track, car.distance, car.position, car.direction, Math.max(0, previous));
+          car.segment = sampleSegment(track, car.distance, car.position, car.direction, Math.max(0, previous), car.laneOffset);
         }
       }
-      car.turn = car.segment !== previous || (!frozen && car.segment === -1);
+      car.turn = car.segment !== previous || (!frozen && car.segment === -1) || Math.abs(oldLaneOffset - car.laneOffset) > .0001;
       const d = eye ? eye.distanceToSquared(car.position) : 0;
       if (d >= TRAFFIC_RANGE ** 2) continue;
       const fade = 1 - THREE.MathUtils.smoothstep(d, 1710 ** 2, TRAFFIC_RANGE ** 2);
@@ -295,13 +428,15 @@ export class ShanghaiTraffic {
       const changed = this.slots[slot] !== car;
       if (changed) {
         this.slots[slot] = car;
-        const rgb = this.palette[car.seed % this.palette.length];
+        const rgb = car.kind === 'bus' ? this.busColor : this.palette[car.seed % this.palette.length];
         this.paints?.setXYZ(slot, rgb.r, rgb.g, rgb.b);
         reordered = true;
       }
       if (changed || car.turn) {
         this.transform.position.copy(car.position);
         this.transform.rotation.set(-Math.asin(car.direction.y), Math.atan2(car.direction.x, car.direction.z), car.roll, 'YXZ');
+        if (car.kind === 'bus') this.transform.scale.set(1.14, 1.05, 2.05);
+        else this.transform.scale.set(1, 1, 1);
         this.transform.updateMatrix();
         this.transform.matrix.toArray(this.matrices.array, slot * 16);
       } else if (!frozen) car.position.toArray(this.matrices.array, slot * 16 + 12);

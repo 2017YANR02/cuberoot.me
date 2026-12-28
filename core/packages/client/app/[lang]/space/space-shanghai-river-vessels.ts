@@ -82,6 +82,53 @@ const headingReadout=`
   }
 `;
 
+// Two low-poly workboat silhouettes fill the near-water hierarchy without
+// adding another draw call per instance. They use the same finish attribute
+// as the authored passenger vessel, so the existing night and glass shader
+// keeps their windows coherent with the parent fleet.
+function riverWorkboatGeometry(kind: 0 | 1) {
+  const positions:number[] = [], colors:number[] = [], finishes:number[] = [], uvs:number[] = [], indices:number[] = [];
+  const hullColor = kind===0 ? new THREE.Color(0x35515a) : new THREE.Color(0x5d5044);
+  const trimColor = kind===0 ? new THREE.Color(0xd6d7c8) : new THREE.Color(0xb8a17d);
+  const glassColor = new THREE.Color(0x20475a);
+  function box(x:number,y:number,z:number,w:number,h:number,d:number,color:THREE.Color,finish:[number,number,number]) {
+    const x0=x-w/2,x1=x+w/2,y0=y-h/2,y1=y+h/2,z0=z-d/2,z1=z+d/2;
+    const corners=[[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],
+      [x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]];
+    const faces=[[0,1,2,3],[5,4,7,6],[4,5,1,0],[3,2,6,7],[1,5,6,2],[4,0,3,7]];
+    for (const face of faces) {
+      const start=positions.length/3;
+      for (let j=0;j<4;j++) {
+        positions.push(...corners[face[j]]);
+        colors.push(color.r,color.g,color.b);
+        finishes.push(...finish);
+        uvs.push(j===0||j===3 ? 0 : 1,j<2 ? 0 : 1);
+      }
+      indices.push(start,start+1,start+2,start,start+2,start+3);
+    }
+  }
+  if (kind===0) {
+    box(0,.72,-3.4,4.8,1.08,12.8,hullColor,[.72,.28,0]);
+    box(0,1.35,-3.4,4.35,.18,12.2,trimColor,[.48,.38,0]);
+    box(0,2.02,-1.55,3.12,1.22,5.45,glassColor,[.62,.42,-1]);
+    box(0,2.68,-1.55,3.34,.13,5.68,trimColor,[.42,.4,0]);
+  } else {
+    box(0,.77,-2.5,5.7,1.2,15.6,hullColor,[.86,.35,0]);
+    box(0,1.47,-2.5,5.25,.2,14.9,trimColor,[.52,.4,0]);
+    box(0,2.08,1.05,2.68,1.32,4.25,glassColor,[.64,.43,-1]);
+    box(0,2.8,1.05,2.92,.14,4.45,trimColor,[.45,.42,0]);
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setIndex(indices);
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.setAttribute('vesselFinish',new THREE.Float32BufferAttribute(finishes,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 // Keep the city's PBR environment, rain, snow, fog and water reflection.
 // One vertex finish controls roughness, metalness and local night output.
 function vesselPaint(night: Scalar, time: Scalar) {
@@ -178,10 +225,14 @@ export function installRiverVessels(boats: THREE.InstancedMesh, night: Scalar, n
   const shades=['Short sunshade','Split sail canopy','Glazed observation canopy']
     .map((name,k)=>batch(name,riverVesselAwning(k)));
   const close=batch('Life rings, cafe and helm fittings',riverVesselFittings());
+  const launch=batch('Near-water utility launches',riverWorkboatGeometry(0));
+  const barge=batch('Low cargo workboats',riverWorkboatGeometry(1));
   group.visible=false;
 
-  const meshes=[shell,...shades,close];
-  const matrix=new THREE.Matrix4(), eye=new THREE.Vector3(), inverse=new THREE.Matrix4();
+  const meshes=[shell,...shades,close,launch,barge];
+  const matrix=new THREE.Matrix4(), detailMatrix=new THREE.Matrix4(), eye=new THREE.Vector3(), inverse=new THREE.Matrix4();
+  const launchOffset=new THREE.Matrix4().makeTranslation(7.25,.18,-10.8);
+  const bargeOffset=new THREE.Matrix4().makeTranslation(-7.15,.16,-8.5);
   const centre=new THREE.Vector3(), cachedEye=new THREE.Vector3(Infinity,0,0);
   const rangeState=new Uint8Array(capacity);
   let previousRange=0, previousVersion=-1, previousCount=0;
@@ -218,7 +269,13 @@ export function installRiverVessels(boats: THREE.InstancedMesh, night: Scalar, n
       shell.setMatrixAt(shell.count++,matrix);
       const shade=shades[i%3];
       shade.setMatrixAt(shade.count++,matrix);
-      if (rangeState[i]===2) close.setMatrixAt(close.count++,matrix);
+      if (rangeState[i]===2) {
+        close.setMatrixAt(close.count++,matrix);
+        // Keep the small craft on the parent vessel's surveyed side deck,
+        // instead of z-fighting inside its main hull.
+        if (i%4===0) launch.setMatrixAt(launch.count++,detailMatrix.copy(matrix).multiply(launchOffset));
+        if (i%5===1) barge.setMatrixAt(barge.count++,detailMatrix.copy(matrix).multiply(bargeOffset));
+      }
     }
     group.visible=shell.count>0;
     for (const mesh of meshes) {

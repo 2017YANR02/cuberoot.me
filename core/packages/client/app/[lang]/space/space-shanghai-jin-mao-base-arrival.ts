@@ -1,5 +1,5 @@
 import { type Vec3 } from './space-state';
-import { localFace, wordmark } from './space-shanghai-block';
+import { localFace, wordmark, type Face } from './space-shanghai-block';
 import { court, ground, pair, type Arcade } from './space-shanghai-jin-mao-base-kit';
 import { firstJamb, lastJamb } from './space-shanghai-jin-mao-base-openings';
 
@@ -160,14 +160,82 @@ function centreDisplay(k: Arcade) {
   }
 }
 
+// Franshion's 2008 annual report p.36 shows the metal soffit curving
+// across the stair axis, with transverse joints. Fit the arc to the
+// existing headroom and register the joints with the five light bays.
+const ceiling = 6.475, lightPitch = 1.864, lightStart = 2.669;
+function curvedSoffit({ m, stock }: Arcade) {
+  const half = 1.684, sag = .19, radius = (half*half+sag*sag)/(2*sag);
+  const arc = Array.from({ length: 17 }, (_, i) => {
+    const z = (i-8)*half/8;
+    return { z: axis+z, y: 6.215+radius-Math.sqrt(radius*radius-z*z) };
+  });
+  // Fold both shoulders out to the original brass edging at ±1.755 m.
+  const hem = (z: number) => ({ z: axis+z, y: 6.417 });
+  const profile = [hem(-1.779),hem(-1.731),...arc,hem(1.731),hem(1.779)];
+  const section = (x: number, lift: number) => profile.map(({y,z}): Vec3 =>
+    [x, Math.min(ceiling,y+lift), z]);
+  const start = lightStart-lightPitch/2, end = 11.319;
+  let a = section(start, .3);
+  function fold(x: number, lift: number, finish: typeof m.inox) {
+    const b = section(x,lift);
+    const edge = b.length-1;
+    for (let i=0; i<edge; i++) {
+      const trim = (i===0 || i===edge-1) && finish===m.inox;
+      stock(trim ? m.brass : finish).quad(a[i],b[i],b[i+1],a[i+1],a[i][2],0,a[i+1][2],
+        Math.hypot(x-a[i][0], b[i][1]-a[i][1]));
+    }
+    if (x > a[0][0]) {
+      const top = ([u,,z]: Vec3): Vec3 => [u,ceiling,z];
+      stock(m.silver).quad(top(a[0]),top(b[0]),b[0],a[0]);
+      stock(m.silver).quad(a[edge],b[edge],top(b[edge]),top(a[edge]));
+    }
+    a = b;
+  }
+  fold(start,0,m.silver);
+  for (let j=1; j<5; j++) {
+    const x = start+j*lightPitch;
+    fold(x-.024,0,m.inox);
+    fold(x-.015,.022,m.silver);
+    fold(x+.015,.022,m.joint);
+    fold(x+.024,0,m.silver);
+  }
+  fold(end,0,m.inox);
+  fold(end,.3,m.silver);
+}
+
+// The fine warm rim and deep centre mullion are visible above the
+// escalators in the 2010 report (p.23). Mitre the folds at all corners.
+function fascia({ m, stock }: Arcade, sign: Face) {
+  const rim = (inset: number, depth: number) => {
+    const w = 4.76-inset, h = .4265-inset;
+    return [sign(-w,6.035-h,depth),sign(w,6.035-h,depth),
+      sign(w,6.035+h,depth),sign(-w,6.035+h,depth)];
+  };
+  let a = rim(0,-.05);
+  function fold(inset: number, depth: number, finish: typeof m.bronze) {
+    const b = rim(inset,depth);
+    for (let i=0; i<4; i++) {
+      const j=(i+1)%4;
+      stock(finish).quad(a[i],a[j],b[j],b[i]);
+    }
+    a=b;
+  }
+  fold(.018,.023,m.bronze);
+  fold(.042,.023,m.brass);
+  fold(.055,-.008,m.bronze);
+  fold(.083,-.008,m.joint);
+  stock(m.grip).quad(a[0],a[1],a[2],a[3]);
+}
+
 function procession(k: Arcade) {
   const { g, font, m, box, rod } = k;
   // Warm latticed soffit underneath the black J-Life fascia, as in the
   // ground-level podium view in the owner's 2008 and 2010 photography.
   const x=.94;
   box(m.bronze,x,6.035,axis,1.408,.853,9.52);
-  box(m.grip,x+.717,6.046,axis,.059,.721,9.496);
   const sign = localFace(x+.754,axis,-Math.PI/2);
+  fascia(k,sign);
   wordmark(g,sign,font,'J-LIFE',[0,6.142,0],2.094,.317,m.opal,{depth:.034,weight:0});
   // The shared sign subset omits 活. Make that one character with cut
   // strips in the same 147 mm channel as the seven neighbouring letters.
@@ -183,7 +251,9 @@ function procession(k: Arcade) {
   box(m.opal,x,5.582,axis,1.396,.054,9.482);
   for (let j=0; j<=32; j++) {
     const z=axis+(j-16)*.294;
-    rod(m.bronze,[x-.702,5.546,z],[x+.698,5.546,z],.024,4,.033);
+    const mullion = j%8===0;
+    rod(m.bronze,[x-.702,5.546,z],[x+.698,5.546,z],mullion ? .081 : .024,4,mullion ? .106 : .033);
+    if (mullion) rod(m.brass,[x-.702,5.491,z],[x+.698,5.491,z],.058,4,.008);
   }
   for (let j=0; j<5; j++) rod(m.bronze,[x-.67+j*.334,5.543,axis-4.742],[x-.67+j*.334,5.543,axis+4.742],.029);
   for (const dir of pair) {
@@ -199,24 +269,16 @@ export function arrival(k: Arcade) {
   deck(m.stone,[[0,-7.2],[11.4,-7.3],[11.5,11],[0,11]],ground,.318);
   for (const z of [-6.91,-2.484,7.183,10.691]) rod(m.bronze,[.087,.322,z],[11.368,.322,z],.048,4,.005);
   for (const x of [6.419,11.117]) rod(m.bronze,[x,.322,-7.134],[x,.322,10.827],.066,4,.006);
-  slab(m.inox,.026,11.379,-7.195,10.982,6.593,.118);
-  // A long, gently folded sheet over the approach, with recessed luminaires
-  // flanking the central folded metal band.
-  for (let j=0; j<8; j++) {
-    const z=axis+(j-3.5)*.421;
-    const h=6.258+.015*(j-3.5)**2;
-    box(m.inox,6.733,h,z,9.166,.09,.418);
-    rod(m.silver,[2.15,h-.052,z-.208],[11.319,h-.052,z-.208],.032);
-  }
+  slab(m.inox,.026,11.379,-7.195,10.982,ceiling+.118,.118);
+  curvedSoffit(k);
   for (const dir of pair) {
     const z=axis+dir*2.537;
     for (let j=0; j<5; j++) {
-      const x=2.669+j*1.864;
+      const x=lightStart+j*lightPitch;
       box(m.joint,x,6.448,z,1.736,.089,.37);
       box(m.opal,x,6.391,z,1.628,.047,.292);
       for (let t=0; t<4; t++) box(m.bronze,x+(t-1.5)*.387,6.36,z,.021,.022,.314);
     }
-    rod(m.brass,[1.72,6.415,axis+dir*1.755],[11.118,6.415,axis+dir*1.755],.048);
   }
   lifts(k);
   for (const z of lanes) flight(k,z);

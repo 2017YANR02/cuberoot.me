@@ -1,10 +1,11 @@
 import type { Plan, Point } from './space-shanghai-block';
-import { pathLight, slattedSeat, utilityCover } from './space-xuhui-elements';
+import { pathLight, slattedSeat, utilityCover, warningPlacard, wayfindingSign } from './space-xuhui-elements';
 import { offset, ring, tau } from './space-xuhui-kit';
 import type { Plot } from './space-xuhui-plot';
 import { between, cubic, mix, plaza as y, polar, polar3 } from './space-xuhui-survey';
 import { leaf, Plants, type Species } from './space-xuhui-botany';
 import { bollard } from './space-xuhui-land';
+import signs from './space-shanghai-inscriptions.json';
 
 // Green glass drum opposite the museum, way 863990761. Aerial images show
 // a detached crescent screen and an open pocket garden. No assumed tenant.
@@ -239,6 +240,13 @@ function greenRooms(p:Plot,plants:Plants) {
   }
 }
 
+function pavilionSigns(p:Plot) {
+  wayfindingSign(p,14.347,-219.554,floor+.075,Math.PI*.5,
+    signs.xuhuiPlaza,signs.xuhuiPlazaEn,4.28,1.04);
+  warningPlacard(p,-22.48,-74.77,floor+.074,Math.PI*.5,
+    signs.xuhuiEmergencyExit,signs.xuhuiEmergencyExitEn,2.73,.8);
+}
+
 export function greenPavilion(p:Plot) {
   const plants=new Plants(p);
   entranceSquare(p,plants);
@@ -246,6 +254,7 @@ export function greenPavilion(p:Plot) {
   outerGlass(p);
   crescent(p,plants);
   greenRooms(p,plants);
+  pavilionSigns(p);
   plants.flush();
 }
 

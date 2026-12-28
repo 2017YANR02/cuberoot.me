@@ -8,6 +8,31 @@ type Track = ReturnType<typeof shanghaiTrafficTracks>[number];
 type Pose = { p: THREE.Vector3; d: THREE.Vector3; roll: number };
 export type Junction = { before: number; after: number; poses: Pose[]; speedSq: number };
 
+/**
+ * A signal is attached to a graph endpoint rather than to a mesh.  This keeps
+ * the traffic controller usable with both the streamed road graph and the
+ * authored Blender road surface.  Durations are seconds and the offset makes
+ * neighbouring junctions avoid a perfectly synchronous parade.
+ */
+export type TrafficSignal = {
+  cycle: number;
+  green: number;
+  amber: number;
+  offset: number;
+};
+
+export function trafficSignalKey(point: THREE.Vector3, approach?: number) {
+  const key = `${point.x.toFixed(2)},${point.y.toFixed(2)},${point.z.toFixed(2)}`;
+  return approach === undefined ? key : `${key}|${approach}`;
+}
+
+export function trafficSignalPhase(signal: TrafficSignal, elapsed: number): 'green' | 'amber' | 'red' {
+  const t = ((elapsed + signal.offset) % signal.cycle + signal.cycle) % signal.cycle;
+  if (t < signal.green) return 'green';
+  if (t < signal.green + signal.amber) return 'amber';
+  return 'red';
+}
+
 // Directed OSM ways already connected in the traffic graph. Allow a short
 // steering arc only on mapped road segments with room for the sedan's swept
 // footprint. The run on each side (m) and handle/run ratio are estimates.
@@ -126,6 +151,37 @@ export function bundJunctions(roads: ShanghaiRoad[], tracks: Track[], sample: ty
     }));
   }
   return (track: Track, seed: number) => turns.get(track)?.[seed % track.next.length];
+}
+
+/**
+ * Build deterministic signal phases from the directed road graph.  A signal
+ * is only created where a road has an outgoing connection and at least one
+ * competing approach or exit.  Dead-end fades and ordinary two-road joins
+ * therefore keep flowing without an artificial stop.
+ */
+export function trafficSignals(tracks: Track[]) {
+  const starts = new Map<string, number[]>();
+  const incoming = new Map<string, number>();
+  for (const [index, track] of tracks.entries()) {
+    const start = trafficSignalKey(track.points[0]);
+    const end = trafficSignalKey(track.points.at(-1)!);
+    (starts.get(start) ?? (starts.set(start, []), starts.get(start)!)).push(index);
+    incoming.set(end, (incoming.get(end) ?? 0) + 1);
+  }
+  const signals = new Map<string, TrafficSignal>();
+  for (const [index, track] of tracks.entries()) {
+    const key = trafficSignalKey(track.points.at(-1)!);
+    const exits = starts.get(key);
+    const approaches = incoming.get(key) ?? 0;
+    if (!exits?.length || (approaches < 2 && exits.length < 2 && track.next.length < 2)) continue;
+    // Keep the period long enough for a bus to clear the junction, while
+    // varying the offset by position so a wide avenue does not pulse as one.
+    const hash = Math.abs(Math.round(track.points.at(-1)!.x * 13 + track.points.at(-1)!.z * 7));
+    const direction = track.points.at(-1)!.clone().sub(track.points.at(-2)!);
+    const axis = Math.abs(direction.x) > Math.abs(direction.z) ? 0 : 29;
+    signals.set(trafficSignalKey(track.points.at(-1)!, index), { cycle: 58, green: 31, amber: 4, offset: (hash + axis) % 58 });
+  }
+  return signals;
 }
 
 // Brake at 3 m/s² on the approach and recover the cruising speed on exit.

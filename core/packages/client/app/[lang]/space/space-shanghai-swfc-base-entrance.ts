@@ -1,7 +1,53 @@
+import * as THREE from 'three';
 import { type Hall, floor, frontage, lite, panel, podium, spot } from './space-shanghai-swfc-base-kit';
 
 const axis = -7.35;
 const pitch = 3.58;
+
+// Sweep a closed metal section along the frontage. The section is drawn
+// in local (depth, height), with the street on the negative depth side.
+function section(k: Hall, metal: THREE.Material, x: number, width: number, profile: [number, number][]) {
+  const shape=new THREE.Shape(profile.map(([z,y])=>new THREE.Vector2(-z,y)));
+  const rail=new THREE.ExtrudeGeometry(shape,{depth:width,bevelEnabled:false});
+  k.add(metal,rail.rotateY(Math.PI/2),x-width/2);
+}
+
+// Match the dark outer edge and the lower, separate sign band in the
+// Century Avenue photograph. Folds, joints and recess depths are estimated.
+// https://img.jxtxzzw.com/i/2024/01/22/ceppar.png
+function canopy(k: Hall) {
+  const {m}=k;
+  const center=-5.224;
+  panel(k,m.graphite,center,5.22,-.93,14.905,.411,2.049);
+  // A turned-down lip shades the row of recessed lamps. Stop the rear
+  // return short of the lamp apertures and leave the lenses exposed.
+  section(k,m.bronze,center,14.952,[
+    [-2.015,5.428],[-2.015,4.96],[-1.991,4.936],[-1.955,4.936],
+    [-1.955,4.973],[-1.879,4.973],[-1.879,5.025],[-1.931,5.025],[-1.931,5.428],
+  ]);
+  section(k,m.nickel,center,14.988,[
+    [-2.032,5.404],[-2.032,5.452],[-2.007,5.467],[-1.842,5.456],
+    [-1.842,5.424],[-2.011,5.424],[-2.011,5.404],
+  ]);
+  for(let j=0;j<7;j++)spot(k,-11.523+j*1.978,5.008,-1.751,.065);
+
+  // The lower soffit turns up on both sides of a recessed lining. Its
+  // two broad centre panels line up with the glazed door banks below.
+  section(k,m.bronze,axis,9.299,[
+    [-1.474,5.023],[-1.474,4.244],[-1.381,4.244],[-1.311,4.314],
+    [-1.311,4.362],[.013,4.362],[.013,4.314],[.076,4.251],[.154,4.251],[.154,5.023],
+  ]);
+  for(const side of [-1,1]) {
+    for(const [offset,width] of [[pitch/2,pitch],[(pitch+4.63)/2,4.63-pitch]]) {
+      section(k,m.nickel,axis+side*offset,width-.021,[
+        [-1.276,4.368],[-1.276,4.329],[-1.247,4.3],[-.054,4.3],[-.025,4.329],[-.025,4.368],
+      ]);
+    }
+  }
+  panel(k,m.graphite,axis,4.621,-1.511,9.315,.783,.092);
+  for(const s of [-1,1])for(let j=0;j<10;j++)
+    panel(k,m.bronze,axis+s*(3.695+j*.087),4.648,-1.589,.035,.731,.067);
+}
 
 // Door sets seen from Century Avenue. The two successive banks are shown
 // retracted so the walking mesh can cross each threshold in either direction.
@@ -21,7 +67,13 @@ function bank(k: Hall, inner: boolean) {
   }
   for(const s of [-1,1]) {
     const x=axis+s*pitch/2;
-    panel(k,m.steel,x,3.165,z,pitch-.006,.358,.429);
+    // Rebate the drive cover above the two sliding tracks so the shadow
+    // joint reads from inside the vestibule as well as from the pavement.
+    section(k,m.steel,x,pitch-.006,[
+      [z-.2145,3.09],[z-.2145,3.311],[z-.18,3.346],[z+.18,3.346],
+      [z+.2145,3.311],[z+.2145,3.09],[z+.178,3.09],[z+.178,3.053],
+      [z-.178,3.053],[z-.178,3.09],
+    ]);
     panel(k,m.graphite,x,3.025,z,pitch-.19,.095,.46);
     panel(k,m.bronze,x,2.955,z,2.33,.052,.297);
     panel(k,m.enamel,x,2.965,z-.156,.31,.032,.022);
@@ -60,15 +112,21 @@ export function entrance(k: Hall) {
       const w=(b-a)/count;
       for(let i=0;i<count;i++) {
         const u=a+(i+.5)*w;
-        lite(k,u,.217,w-.007,floor,3.091,.055,.093);
         lite(k,u,.217,w-.007,3.097,4.994,.046,.113);
-        panel(k,m.steel,u,1.079,.156,w-.08,.035,.052);
-        panel(k,m.nickel,u,.14,.189,w-.069,.153,.084);
-        if(i===1) {
-          for(const s of [-1,1]) {
-            panel(k,m.nickel,u+s*.044,1.255,.121,.024,.38,.042);
-            panel(k,m.steel,u+s*.044,1.255,.095,.028,.33,.023);
-          }
+        // Keep the side pair closed. Each pull returns to its own glass
+        // leaf; the kick rails and safety bands stop at the meeting stile.
+        const leaves=i===1?2:1, span=w/leaves, glass=.217;
+        for(let j=0;j<leaves;j++) {
+          const x=u+(j-(leaves-1)/2)*span;
+          lite(k,x,glass,span-.007,floor,3.091,leaves===2 ? .035 : .055,.093);
+          panel(k,m.steel,x,1.079,glass-.003,span-.08,.035,.008);
+          panel(k,m.nickel,x,.14,.189,span-.069,.153,.084);
+          if(leaves!==2)continue;
+          const hand=u+(j?1:-1)*.094, front=glass-.108, back=glass+.108;
+          for(const depth of [front,back])
+            k.rod(m.steel,[hand,1.117,depth],[hand,1.5,depth],.031);
+          for(const y of [1.165,1.452])
+            k.rod(m.nickel,[hand,y,front],[hand,y,back],.026);
         }
       }
     }
@@ -120,18 +178,9 @@ export function entrance(k: Hall) {
     for(let j=0;j<=8;j++)panel(k,m.nickel,-12.616+1.8*j,9.966,-.583,.027,.037,1.293);
     panel(k,m.nickel,-10.538,10.27,-1.061,4.848,.071,.245);
 
-    // Outer charcoal beam projects beyond the glass. Its lettering is
-    // separate metal channel geometry, using only glyphs in sign-font.
-    panel(k,m.graphite,-5.224,5.22,-.93,14.905,.411,2.049);
-    panel(k,m.bronze,-5.224,5.181,-1.973,14.952,.49,.084);
-    panel(k,m.nickel,-5.224,5.449,-1.961,14.988,.036,.119);
+    canopy(k);
     panel(k,m.graphite,-12.368,2.552,-.97,.4,5.066,2.018);
     panel(k,m.bronze,-12.133,2.548,-.971,.058,5.013,1.984);
-    panel(k,m.bronze,axis,4.638,-.66,9.299,.744,1.628);
-    panel(k,m.graphite,axis,4.621,-1.511,9.315,.783,.092);
-    for(const s of [-1,1])for(let j=0;j<10;j++)
-      panel(k,m.bronze,axis+s*(3.695+j*.087),4.648,-1.589,.035,.731,.067);
-    for(let j=0;j<7;j++)spot(k,-11.523+j*1.978,5.008,-1.751,.065);
     for(const u of [-12.365,-11.597,-3.262,.829]) {
       panel(k,m.bronze,u,4.95,-.304,.154,.13,1.694);
       panel(k,m.nickel,u,4.89,-.967,.17,.027,.4);

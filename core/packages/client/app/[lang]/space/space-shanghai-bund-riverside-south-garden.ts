@@ -39,6 +39,47 @@ function spray(q:Quay,x:number,y:number,z:number,i:number,reed=false) {
   q.plants.tuft(kind,x,y,z,w,h,i%3?2:3,.259);
 }
 
+type TreeSpecies='camphor'|'lime'|'plane'|'willow';
+
+/**
+ * Add a surveyed row of trees beside a quay edge. The row is deliberately
+ * parameterised by the edge rather than by a free world-space line so it
+ * follows the changing river wall and street kerb through the south section.
+ * A small underplanting pair keeps the trunks out of the walking clearway.
+ */
+export function riversideTreeRow(q:Quay,a:number,b:number,edge:'river'|'street',spacing:number,
+  setback:number,heightScale:number,radius:number,species:readonly TreeSpecies[]) {
+  const count=Math.max(1,Math.floor((b-a)/spacing)+1);
+  const start=count===1?(a+b)*.5:a+(b-a)/(count*2);
+  for(let i=0;i<count;i++) {
+    const u=start+i*(b-a)/count;
+    const v=edge==='river'?river(u)+setback:street(u)-setback;
+    const y=height(u)+.235;
+    const h=heightScale*(.94+.055*(i%3));
+    const r=radius*(.93+.07*(i%2));
+    q.plants.tree(species[i%species.length],u,y,v,h,r);
+    q.light.shade([u,height(u)+.015,v],r*1.17,r*.86,(i%2)*.18,.43);
+    // Keep the low layer in the same edge strip as its tree. The offset is
+    // along U so neither shrub intrudes into the route's centre line.
+    for(const side of [-1,1]) {
+      const shrubU=Math.max(a+.7,Math.min(b-.7,u+side*1.22));
+      const shrubV=edge==='river'?river(shrubU)+setback*.78:street(shrubU)-setback*.78;
+      q.plants.bush(shrubU,height(shrubU)+.2,shrubV,.62+.08*((i+side+2)%2),
+        .57+.06*(i%2),side>0);
+    }
+  }
+}
+
+function riverEdgeTransition(q:Quay,a:number,b:number,spacing:number,setback:number,accent:boolean) {
+  const count=Math.max(2,Math.ceil((b-a)/spacing));
+  for(let i=0;i<count;i++) {
+    const u=a+(i+.5)*(b-a)/count;
+    const v=river(u)+setback;
+    const y=height(u)+.205;
+    q.plants.layeredBed(u,y,v,1.14,.56,accent&&i%2===0);
+  }
+}
+
 // A low stone plinth with a fine reveal, wildflowers and a few woody
 // shrubs. Tree planting on the roof is confined to the seating courts.
 export function bed(q:Quay,a:number,b:number,v:number,d:number,y:number,h=.39,bow=0) {
@@ -222,5 +263,13 @@ export function southGarden(q:Quay) {
       if (j>1 && j<n-2) spray(q,x,y,mix(A,z,.54),j,front);
     }
   }
+
+  // The mapped street-side strips are wide enough for a loose row of
+  // camphor and plane trees. The river-facing strip stays lower so the
+  // flood route and the ferry approach remain visible from the water.
+  riversideTreeRow(q,533,555,'street',8.6,2.6,6.08,1.78,['camphor','lime','plane']);
+  riversideTreeRow(q,565,584,'street',8.1,2.65,5.82,1.72,['camphor','plane']);
+  riversideTreeRow(q,545,575,'river',8.9,2.42,5.34,1.48,['willow','lime']);
+  riverEdgeTransition(q,545,575,4.7,1.31,true);
   for (const x of [531,551,575,591]) lantern(q,x,height(x),pathCentre(x)+2.81);
 }

@@ -1,5 +1,5 @@
 import type { Plan } from './space-shanghai-block';
-import { pathLight, slattedSeat, utilityCover } from './space-xuhui-elements';
+import { numberPlate, pathLight, slattedSeat, utilityCover, warningPlacard, wayfindingSign } from './space-xuhui-elements';
 import { arc, offset } from './space-xuhui-kit';
 import { bollard, northLimit, pathSide, stations } from './space-xuhui-land';
 import type { Plot } from './space-xuhui-plot';
@@ -8,6 +8,7 @@ import { leaf, Plants } from './space-xuhui-botany';
 import { ap, heading as fieldAngle } from './space-xuhui-airfield-apron';
 import { airFence } from './space-xuhui-airfield-depot';
 import { towerPoint } from './space-xuhui-airfield-tower';
+import signs from './space-shanghai-inscriptions.json';
 
 export const courtAngle=.0795;
 export const court=(u:number,v:number)=>offset(132.36,.271,courtAngle,u,v);
@@ -63,8 +64,24 @@ function pumpParking(p:Plot){
     p.strip('granite-pavers',map([[c,-7.665],[c,-9.816]]),drive-.016,2.49);
     p.strip('granite-pavers',map([[c,7.665],[c,c>20?11.228:16.208]]),drive-.016,2.49);
   }
+  for(const [c,label] of [[aisle(1),'P1'],[aisle(10),'P2']] as const){
+    const [x,z]=court(c,6.813);
+    numberPlate(p,x,z,drive+.036,courtAngle,label,.69,.53);
+  }
   for(let i=0;i<6;i++)p.strip('chalk',map([[6.021+i*3.51,0],[7.765+i*3.51,0]]),drive+.021,.091);
   p.strip('sand-pavers',[[120.583,-10.212],[123.671,-10.054],...map([[4.145,-9.811],[28.553,-9.691]])],drive-.023,1.571);
+}
+
+function approachSigns(p:Plot) {
+  const [museumX,museumZ]=court(3.82,-7.88);
+  wayfindingSign(p,museumX,museumZ,drive+.045,courtAngle,
+    signs.xuhuiMuseum,signs.xuhuiMuseumEn,3.35,1.03);
+  const [plazaX,plazaZ]=court(30.96,7.87);
+  wayfindingSign(p,plazaX,plazaZ,drive+.045,courtAngle+Math.PI,
+    signs.xuhuiPlaza,signs.xuhuiPlazaEn,4.05,1.03);
+  const [slowX,slowZ]=court(39.31,-22.86);
+  warningPlacard(p,slowX,slowZ,drive+.052,courtAngle+Math.PI,
+    signs.xuhuiSlow,signs.xuhuiSlowEn,2.02,.7);
 }
 
 // The two stairs on the rising museum roof project into this narrow
@@ -123,6 +140,10 @@ function forecourtTrees(p:Plot,plants:Plants) {
       if((Math.abs(u+22.516)<2.181&&v<-60)||pathDistance(u,v,path)<1.92||pathDistance(u,v,lane)<3.041)continue;
       const tile=flowers?index%3===0?leaf.gold:leaf.panicle:index%2===0?leaf.privet:leaf.spiraea;
       plants.tuft(tile,u,drive-.111,v,size+.349*p.random(),size*.771+.257*p.random(),3);
+      if(index%3===1){
+        const bed=Math.min(size*.43,.421);
+        plants.layeredBed(u,drive-.104,v,bed,size*.79,flowers);
+      }
       index++;
     }
   };
@@ -171,6 +192,9 @@ function stairGardens(p:Plot,plants:Plants) {
     const tile=wave>.61?j%3?leaf.verbena:leaf.purple:
       wave>.38?j%4?leaf.silver:leaf.gold:wave>.21?leaf.panicle:j%3?leaf.blade:leaf.nemophila;
     plants.tuft(tile,u,soil,v,size*(.873+.178*p.random()),size*(.479+.426*wave),3,.22);
+    if(j%4===1&&pathDistance(u,v,path)>2.62&&pathDistance(u,v,lane)>3.54){
+      plants.layeredBed(u,soil,v,Math.min(size*.37,.49),size*.67,wave>.38);
+    }
   };
   for(let j=0;j<3;j++){
     for(let i=0;i<168;i++){
@@ -199,6 +223,9 @@ function stairGardens(p:Plot,plants:Plants) {
   for(const [i,[x,z,h]] of crowns.entries()) {
     const width=1.324+h*.16;
     plants.tree(i%3?'camphor':'lime',x,soil,z,h,width,i%4===2);
+    if(pathDistance(x,z,path)>3.12&&pathDistance(x,z,lane)>4.05){
+      plants.layeredBed(x,soil,z,Math.min(width*.25,.61),h*.37,i%3===0);
+    }
     for(let j=0;j<28;j++){
       const u=x+(p.random()-.5)*4.231,v=z+(p.random()-.5)*2.317;
       clump(u,v,1.154,j);
@@ -236,7 +263,11 @@ function perimeter(p:Plot,plants:Plants) {
   ];
   for(const row of rows){
     for(const [i,[u,v]] of stations(row,6.6).entries()){
-      plants.tree(i%3?'camphor':'willow',u,y-.061,v,4.534+p.random()*1.626,1.891+.519*p.random());
+      const height=4.534+p.random()*1.626;
+      plants.tree(i%3?'camphor':'willow',u,y-.061,v,height,1.891+.519*p.random());
+      if(pathDistance(u,v,path)>2.7&&pathDistance(u,v,lane)>3.5){
+        plants.layeredBed(u,y-.067,v,.51,height*.14,i%2===0);
+      }
       for(let j=0;j<4;j++)plants.bush(u+p.random()*3-1.52,y-.074,v+p.random()*3-1.42,.818,.644,j===0);
     }
   }
@@ -247,6 +278,9 @@ function perimeter(p:Plot,plants:Plants) {
   p.line('lip',pathSide(hedge,.528),drive+.067,.121,.133);
   for(const [i,[x,z]] of stations(hedge,.723).entries()){
     plants.tuft(i%5?leaf.privet:leaf.spiraea,x,drive+.039,z,1.179,.603+p.random()*.29);
+    if(i%3===1&&pathDistance(x,z,path)>2.11&&pathDistance(x,z,lane)>3.23){
+      plants.layeredBed(x,drive+.047,z,.39,.47,i%5===0);
+    }
     if(i%2)plants.tuft(leaf.blade,x-.233,drive+.057,z+.037,.576,.37,2);
   }
   // Small signal drums on the service side of the apron.
@@ -268,6 +302,7 @@ export function airApproach(p:Plot){
   forecourtTrees(p,plants);
   perimeter(p,plants);
   stairGardens(p,plants);
+  approachSigns(p);
   plants.flush();
 }
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { both, pi, type Hotel } from './space-shanghai-conference-lobby-kit';
-import { entry, reception } from './space-shanghai-conference-lobby-plan';
+import { entry, floor, reception } from './space-shanghai-conference-lobby-plan';
 import { blossom, chair, palm, table, tea } from './space-shanghai-conference-lobby-furniture';
 
 // A plaster transition from the edge strip into the continuous light ceiling.
@@ -60,6 +60,59 @@ function sconces(k: Hotel, width: number) {
   }
   box(m.shell,0,4.493,0,width+7.188,.363,.727);
   box(m.glow,0,4.293,.359,width+7.172,.023,.026);
+}
+
+// Gate 3, registered to the original door in space-shanghai-convention-entrance.
+// The drum and glass stay in the exterior mesh. Section depths are estimates.
+function gateJoinery(k: Hotel) {
+  const { m, place, turn, add, panel } = k;
+  const door = -8.381, drum = 1.271;
+  // Work in the exterior shell's heights, before the lobby floor offset.
+  place(entry,-floor,door,0,()=>{
+    // Match the 32 facets of the existing tread and head. The tapered apron
+    // returns the raised outside edge of the plate to the granite landing.
+    turn(m.silver,0,0,drum,[[1.685,floor-.003],[1.602,.639],[1.58,.648],[1.539,.648],[1.539,.636]],1,32);
+    turn(m.gold,0,0,drum,[[1.512,3.294],[1.512,3.258],[1.546,3.245],
+      [1.608,3.245],[1.641,3.271],[1.641,3.313],[1.615,3.329]],1,32);
+    turn(m.wenge,0,0,drum,[[1.613,3.441],[1.633,3.452],[1.633,3.499],[1.616,3.516]],1,32);
+    turn(m.silver,0,0,drum,[[1.619,3.518],[1.649,3.533],[1.649,3.563],[1.62,3.577]],1,32);
+
+    // Only the two fixed glass sides have curved shoes. Terminate each
+    // one inside the end stiles, leaving both openings clear of cross rails.
+    const arc = pi*.547;
+    for (const s of both) {
+      const start = s*pi/2-arc/2;
+      turn(m.gold,0,0,drum,[[1.502,.637],[1.502,.73],[1.489,.755],
+        [1.452,.755],[1.443,.743],[1.443,.637]],1,11,arc,start);
+      turn(m.gold,0,0,drum,[[1.445,3.294],[1.445,3.215],[1.456,3.198],
+        [1.487,3.198],[1.502,3.215],[1.502,3.294]],1,11,arc,start);
+    }
+
+    // Folded channels receive the ends of the existing vertical screens.
+    // Leave a shadow gap behind the projecting lip on the pavement side.
+    const width = 3.843;
+    const section = new THREE.Shape();
+    section.moveTo(-.124,-.004);
+    section.lineTo(-.447,-.004);
+    section.lineTo(-.447,.048);
+    section.lineTo(-.412,.063);
+    section.lineTo(-.412,.106);
+    section.lineTo(-.435,.106);
+    section.lineTo(-.435,.129);
+    section.lineTo(-.405,.146);
+    section.lineTo(-.124,.146);
+    section.closePath();
+    for (const side of both) {
+      const x = side*4.882;
+      for (const end of both) {
+        const y = end>0 ? floor : 4.303;
+        const channel = new THREE.ExtrudeGeometry(section,{depth:width,bevelEnabled:false});
+        channel.rotateY(pi/2).rotateZ(end>0 ? 0 : pi);
+        add(m.wenge,channel,x-end*width/2,y,0);
+        panel(m.gold,x,y+end*.117,.437,width,.021);
+      }
+    }
+  });
 }
 
 function doors(k: Hotel) {
@@ -265,4 +318,5 @@ export function arrival(k: Hotel) {
   palm(k,entry-6.809,-17.513,.913);
   palm(k,entry+6.578,-35.221,.9);
   palm(k,entry-6.552,-35.117,.78);
+  gateJoinery(k);
 }

@@ -6,9 +6,12 @@ import { ease, local, mix } from './space-xuhui-survey';
 // The two cycleways diverge around the western mouth of Longyao Road.
 export const longteng=[[233044104],[1077374326,233044103],[1117845247],[1117845245]] as const;
 export const avenueStart=-278, avenueEnd=452;
+export const mediaAvenueEnd=686;
 export const curbTop=-.365;
 export function bedRise(z:number) {
-  return ease(avenueStart,avenueStart+6,z)*ease(avenueEnd,avenueEnd-6,z);
+  // Match the original southern tile at the zero-height expansion joint.
+  const start=z>avenueEnd?avenueEnd:avenueStart,end=z>avenueEnd?mediaAvenueEnd:avenueEnd;
+  return ease(start,start+6,z)*ease(end,end-6,z);
 }
 export function streetRise(z:number,cycle:boolean) {
   return bedRise(z)*(cycle?.155:.037);
@@ -18,6 +21,8 @@ export const junctions=[
   {z:-117.4,r:9,sign:''},
   {z:-3.3,r:10,sign:''},
   {z:149,r:16.6,sign:'Longyao'},
+  {z:518.11,r:10.4,sign:'Longwen'},
+  {z:650.77,r:11.25,sign:'Longtai'},
 ];
 export function clearOfJunction(z:number,margin=0){
   return junctions.every(j=>Math.abs(z-j.z)>j.r+margin);
@@ -29,7 +34,7 @@ function sampleLine(roads:ShanghaiRoad[],ids:readonly number[]){
     if(!road)throw Error('Missing Longteng road '+id);
     for(const [x,z] of road.points) {
       const pt=local(x,z);
-      if(pt[1]>avenueStart-105 && pt[1]<avenueEnd+105)points.push(pt);
+      if(pt[1]>avenueStart-105 && pt[1]<mediaAvenueEnd+105)points.push(pt);
     }
   }
   points.sort((a,b)=>a[1]-b[1]);

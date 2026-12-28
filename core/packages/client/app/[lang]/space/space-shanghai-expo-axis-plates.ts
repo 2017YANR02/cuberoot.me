@@ -14,7 +14,7 @@ const crown:Plan=[
   [-36.523,-42.477],[-14.792,-30.28],[18.042,-30.15],[40.069,-40.787],
   [53.7,-40.785],[53.909,-5.954],[49.929,-5.884],[49.867,20.046],
 ];
-const wall=38.36;
+const wall=38.36, rampHalfWidth=4.06;
 export const doors=[55,86,233,378,523,564,715,795,835];
 const deckPlan=(w:number,s:number):Plan=>[
   [-w,20.27],...crown,[w,20.046],[w,s],[-w,s],
@@ -104,6 +104,9 @@ function breast(k:Gallery,sign:number,n:number,s:number) {
     for(const level of [2,4,6,8]) {
       const [a,y]=ledges[level-1],[b,h]=ledges[level];
       const x=(b+a)*.5, r=(b-a)*.454,d=(width/hedge)*.61;
+      // Only the upper hedge reaches the bridge deck. Keep its whole
+      // crown clear of each ramp, including the ends at street level.
+      if (level===ledges.length-1 && doors.some(door=>Math.abs(door-z)<rampHalfWidth+d)) continue;
       const centre=point(x,h+.497+.123*Math.sin(2*z+level),z);
       const mat=(j+level/2)%4?m.moss:m.lime;
       const path=[point(x-r,y-.156,z),point(x,y-.182,z-d),point(x+r,y-.16,z),point(x,y-.123,z+d)];
@@ -112,7 +115,7 @@ function breast(k:Gallery,sign:number,n:number,s:number) {
   }
 }
 function ramp(k:Gallery,sign:number,z:number){
-  const {m}=k, d=4.06;
+  const {m}=k, d=rampHalfWidth;
   const start=sign*wall, stop=sign*55.65;
   const l=sign>0?start:stop,r=sign>0?stop:start;
   const level=(x:number)=>x===start?grade:-.28;
@@ -136,9 +139,9 @@ function shoulders(k:Gallery) {
       };
       let before=min;
       for(const centre of doors.filter(z=>z>min&&z<s)) {
-        run(before,centre-4.06);
+        run(before,centre-rampHalfWidth);
         ramp(k,sign,centre);
-        before=centre+4.06;
+        before=centre+rampHalfWidth;
       }
       run(before,s);
       breast(k,sign,n,s);

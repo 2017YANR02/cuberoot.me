@@ -1,10 +1,29 @@
 import { MathUtils, Matrix4, Vector3, Vector4, type InstancedMesh, type PerspectiveCamera } from 'three';
+import { vesselRippleEdges } from './space-vessel-quays';
 
 // Hull coordinates are in metres, +Z at the bow, as in ShanghaiScene.makeBoats.
 // Keep one small track per actual hull, including those outside the camera.
 // The shader only sees a few nearby tracks, sampled up to 36 m apart.
 const slots = 4, knots = 6, reach = 180, step = 3;
 const vectors = (n:number) => Array.from({length:n},()=>new Vector4());
+
+// Return the closest surveyed working edge and its unit tangent. The wake
+// shader only needs one edge per selected boat, so this stays a small CPU
+// query instead of a shoreline texture or a second distance-field pass.
+function nearestRippleEdge(x:number,z:number,out:Vector4) {
+  let best=Infinity;
+  for (const [x0,z0,x1,z1] of vesselRippleEdges) {
+    const dx=x1-x0, dz=z1-z0, len2=dx*dx+dz*dz;
+    const t=MathUtils.clamp(((x-x0)*dx+(z-z0)*dz)/len2,0,1);
+    const px=x0+dx*t, pz=z0+dz*t, d2=(x-px)*(x-px)+(z-pz)*(z-pz);
+    if (d2<best) {
+      best=d2;
+      const len=Math.sqrt(len2);
+      out.set(px,pz,dx/len,dz/len);
+    }
+  }
+  return Math.sqrt(best);
+}
 
 class Track {
   readonly pose = new Vector4();
@@ -17,6 +36,8 @@ class Track {
   age = 0;
   score = Infinity;
   weight = 0;
+  readonly shore = new Vector4();
+  shoreDistance = Infinity;
 
   sample(world:Matrix4,dt:number) {
     const m=world.elements;
@@ -29,6 +50,7 @@ class Track {
     const reset=!this.scale || moved>Math.max(2,dt*34) || hx*this.pose.z+hz*this.pose.w<.8;
     this.pose.set(x,z,hx,hz);
     this.scale=scale;
+    this.shoreDistance=Infinity;
     this.stern.set(x-24*scale*hx,z-24*scale*hz,hx,hz);
     if (reset) {
       this.speed=this.age=this.travelled=this.gap=0;
@@ -85,6 +107,7 @@ export class HuangpuWakes {
   readonly uniforms={
     wakeCount:{value:0}, wakeWeight:{value:new Float32Array(slots)}, wakePose:{value:vectors(slots)},
     wakeState:{value:vectors(slots)}, wakeTrail:{value:vectors(slots*knots)},
+    wakeShore:{value:vectors(slots)}, wakeShoreDistance:{value:new Float32Array(slots)},
   };
 
   constructor(private narrow:boolean) {}
@@ -109,6 +132,9 @@ export class HuangpuWakes {
         MathUtils.smoothstep(track.speed,.55,6.8)*MathUtils.smoothstep(track.travelled,0,3) *
         (1-MathUtils.smoothstep(track.age,4,12));
       if (track.weight<.001) continue;
+      // Shore reflections are only evaluated for candidates that survived
+      // camera culling. This keeps the per-frame segment search bounded.
+      track.shoreDistance=nearestRippleEdge(track.pose.x,track.pose.y,track.shore);
       track.score=d2-.31*ahead*ahead;
       selected.push(track);
     }
@@ -119,6 +145,8 @@ export class HuangpuWakes {
       uniforms.wakeWeight.value[i]=t.weight;
       uniforms.wakePose.value[i].copy(t.pose);
       uniforms.wakeState.value[i].set(t.scale,t.speed,t.age,t.travelled);
+      uniforms.wakeShore.value[i].copy(t.shore);
+      uniforms.wakeShoreDistance.value[i]=t.shoreDistance;
       t.write(uniforms.wakeTrail.value,i*knots);
     }
   }
@@ -136,7 +164,8 @@ export class HuangpuWakes {
 const wakeSource = `
   uniform int wakeCount;
   uniform float wakeWeight[${slots}];
-  uniform vec4 wakePose[${slots}], wakeState[${slots}], wakeTrail[${slots*knots}];
+  uniform float wakeShoreDistance[${slots}];
+  uniform vec4 wakePose[${slots}], wakeState[${slots}], wakeTrail[${slots*knots}], wakeShore[${slots}];
 
   #ifdef VESSEL_HEIGHT
     #define WAKE_FIELD float
@@ -204,7 +233,9 @@ const wakeSource = `
       float width=.76*scale+.026*d+.22*age;
       float edge=beam+spread*d+.23*age*speed;
       float q=(r-edge)/width;
-      float envelope=exp(-.5*q*q-.014*d-.55*age)*smoothstep(0.,2.5,d);
+      float breakup=.84+.16*smoothstep(.12,.88,texture2D(normalSampler,
+        (position+vec2(.31,-.44)*timeSeconds)*.0047).g);
+      float envelope=exp(-.5*q*q-.014*d-.55*age)*smoothstep(0.,2.5,d)*breakup;
       float crest=.22*scale*envelope;
       #ifdef VESSEL_HEIGHT
         float field=crest*cos(1.53*q);
@@ -219,9 +250,36 @@ const wakeSource = `
       float ratio=r/max(reach,1.);
       float k0=9.80665/max(speed*speed,4.);
       float root=sqrt(max(0.,1.-8.*ratio*ratio));
-      float bands=smoothstep(8.,29.,d)*(1.-smoothstep(.33,.394,ratio))*exp(-.12*age-.006*d);
+      float bands=smoothstep(8.,29.,d)*(1.-smoothstep(.33,.394,ratio))*exp(-.12*age-.006*d)*breakup;
       field+=bands*(.28*wakePhase(2.*ratio/(1.+root),k0,reach,r,h,outward,footprint)
         +.13*smoothstep(.08,.24,ratio)*wakePhase((1.+root)/max(.42,4.*ratio),k0,reach,r,h,outward,footprint));
+
+      // A working quay returns a low, broad packet instead of a second
+      // mirror boat. The packet is strongest on the water side of the edge,
+      // follows the surveyed tangent, and is cheap enough for the four
+      // selected tracks. The vertex and optical passes share this phase.
+      float shoreDistance=wakeShoreDistance[i];
+      if (shoreDistance<96.) {
+        vec4 shore=wakeShore[i];
+        vec2 tangent=normalize(shore.zw);
+        vec2 bankNormal=vec2(-tangent.y,tangent.x);
+        if (dot(pose.xy-shore.xy,bankNormal)<0.) bankNormal=-bankNormal;
+        vec2 fromBank=position-shore.xy;
+        float bank=dot(fromBank,bankNormal);
+        float along=dot(fromBank,tangent)-dot(pose.xy-shore.xy,tangent);
+        float packet=exp(-.5*pow(along/(13.+.32*shoreDistance),2.))
+          *exp(-max(bank,0.)/(18.+.52*shoreDistance))
+          *smoothstep(-1.,4.,bank)*(1.-smoothstep(8.,96.,shoreDistance));
+        float phase=bank*(.64+.026*speed)-timeSeconds*(.31+.024*speed)+along*.041;
+        float packetBreakup=.82+.18*smoothstep(.16,.86,texture2D(normalSampler,
+          (position+timeSeconds*vec2(.19,-.27))*.0091).r);
+        float ripple=.027*scale*packet*packetBreakup*sin(phase);
+        #ifdef VESSEL_HEIGHT
+          field+=ripple;
+        #else
+          field+=bankNormal*(ripple*(.64+.026*speed));
+        #endif
+      }
 
       #ifdef VESSEL_HEIGHT
       result+=field*strength;
@@ -251,7 +309,7 @@ const wakeSource = `
       #endif
     }
     #ifndef VESSEL_HEIGHT
-    result.z=min(result.z,1.);
+    result.z=min(result.z,.72);
     #endif
     return result;
   }

@@ -19,6 +19,19 @@ function curtain(k:OrbitKit,upper:boolean){
     const top=(t:number)=>upper?R-.87:firstCornice(t)-1.404;
     const base=(t:number)=>opening?(upper?L+2.81:G+3.28):bottom(t);
     const h0=base(a),h1=base(b);
+    // Keep a shallow dark room behind each curtain bay. The setback follows
+    // the circular wall, so the glazing reads as depth from a moving camera.
+    const mid=(a+b)*.5, radius=(r+s)*.5-.145;
+    const roomBottom=(h0+h1)*.5, roomTop=(top(a)+top(b))*.5-.075;
+    const bayWidth=Math.max(.16,radius*pitch-.045);
+    k.box(Math.cos(mid)*radius,(roomBottom+roomTop)*.5,Math.sin(mid)*radius,
+      bayWidth,Math.max(.12,roomTop-roomBottom),.034,m.dark,mid+pi/2);
+    // A sparse warm strip gives the gallery a lived-in interior without
+    // turning the facade into a uniformly lit ring.
+    if ((i*17+(upper?5:0))%19===6) {
+      k.box(Math.cos(mid)*(radius+.026),roomBottom+(roomTop-roomBottom)*.53,
+        Math.sin(mid)*(radius+.026),bayWidth*.66,.026,.018,m.warm,mid+pi/2);
+    }
     // Successive glass lights step back at a fin. The visible dark
     // return closes each sawtooth rather than hiding it with a transom.
     glass.quad(polar(a,r-.139,h0),polar(a,r-.139,top(a)),

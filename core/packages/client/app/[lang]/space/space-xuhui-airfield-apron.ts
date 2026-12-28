@@ -1,10 +1,11 @@
 import type { Plan } from './space-shanghai-block';
-import { facade } from './space-xuhui-elements';
+import { facade, numberPlate, warningPlacard, wayfindingSign } from './space-xuhui-elements';
 import { arc, offset, tau } from './space-xuhui-kit';
 import type { Plot } from './space-xuhui-plot';
 import { cubic, plaza as y, right } from './space-xuhui-survey';
 import { fieldAngle, fieldOrigin, pad, ringDashes, ringLightRadius, rotorStand, towerAngle } from './space-xuhui-airfield-layout';
 import { towerPoint } from './space-xuhui-airfield-tower';
+import signs from './space-shanghai-inscriptions.json';
 
 // The seven circles in SFAP's vertical photo are not uniformly spaced:
 // northern bays are compact and the last bay has a larger turning radius.
@@ -55,10 +56,25 @@ function standPaint(p:Plot) {
       const wear:Plan=[[x-1.78,z+1.021*d],[x-.612,z+d],[x+.61,z+1.023*d],[x+1.85,z+1.026*d]];
       p.strip('rubber',mapApron(wear),tarmac+.008,.093);
     }
+    // Low bay plates make the stand sequence readable from the access path.
+    const [plateX,plateZ]=ap(x-size*.56,z-size*.34);
+    numberPlate(p,plateX,plateZ,stripe+.041,heading,String(i+1),.67,.53);
   }
   // Sweep from the stand line onto the circular touchdown neck.
   p.strip(yellow,mapApron(cubic([10.44,144.886],[10.44,150.08],[13.884,155.15],[20.236,155.15],20)),stripe+.006,.189);
   p.strip(yellow,mapApron([[20.114,155.15],[44.99,155.15],[cx-10.705,cz+.408]]),stripe+.008,.19);
+}
+
+function apronSigns(p:Plot) {
+  const [entryX,entryZ]=ap(-24.92,29.28);
+  wayfindingSign(p,entryX,entryZ,tarmac+.035,heading+right,
+    signs.xuhuiApronEntry,signs.xuhuiApronEntryEn,3.16,1.08);
+  const [padX,padZ]=ap(28.38,173.08);
+  wayfindingSign(p,padX,padZ,tarmac+.035,heading,
+    signs.xuhuiHelipad,signs.xuhuiHelipadEn,2.48,.91);
+  const [fenceX,fenceZ]=ap(-27.32,36.22);
+  warningPlacard(p,fenceX,fenceZ,tarmac+.035,heading+right,
+    signs.xuhuiNoEntry,signs.xuhuiNoEntryEn,3.48,.82);
 }
 
 function touchdown(p:Plot){
@@ -170,5 +186,6 @@ function grass(p:Plot){
 export function airApron(p:Plot){
   grass(p);
   apronDeck(p);
+  apronSigns(p);
 }
 

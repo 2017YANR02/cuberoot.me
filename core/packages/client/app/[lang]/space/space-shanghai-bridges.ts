@@ -4,6 +4,10 @@ import { isShanghaiWalkway, shanghaiRoadWidth, shanghaiStreetMaterial } from './
 import { waibaiduDeck, waibaiduLevel } from './space-bund-waibaidu-grade';
 import { zhapuBridgeDrives } from './space-shanghai-bund-zhapu-bridge-grade';
 import { postBridgeDrives } from './space-shanghai-bund-post-bridge-grade';
+import { attachNanpuLighting } from './space-shanghai-nanpu-lighting';
+import { createNanpuBridgePrecisionDetail } from './space-shanghai-nanpu-detail';
+import { createLupuBridgeDetail } from './space-shanghai-lupu-detail';
+import { createWaibaiduBridgeEnhancement } from './space-bund-waibaidu-enhancement';
 import type { Vec3 } from './space-state';
 
 type Point = [number, number];
@@ -84,6 +88,11 @@ export function createShanghaiBridges(material: MaterialFactory) {
   const concrete = material(0xd0cec2, .06, .76), steel = material(0xdce0db, .36, .42), historicSteel = material(0x7c8883, .5, .5);
   const asphalt = material(0x373c3d, .02, .95), paint = material(0xdad5bc, .05, .8), cable = material(0xbcc3bf, .5, .36);
   const light = material(0xf6d69a, .1, .35, 2.2);
+  // Narrow under-deck service members stay outside the traffic envelope. They
+  // are structural cues for the river camera, rather than a second walkable
+  // surface. The low-intensity markers make the maintenance edge legible at
+  // night without competing with the existing bridge-edge light strips.
+  const serviceSteel = material(0x66716e, .52, .5), serviceMarker = material(0xe6b878, .08, .4, .42);
   // Baked facade wash approximates architectural floodlights at night; no measured
   // fixture photometry is available. Keep it off the road surface and foundations.
   const towerWash = material(0xd0cec2, .06, .76, .24), archWash = material(0xdce0db, .36, .42, .18);
@@ -100,6 +109,22 @@ export function createShanghaiBridges(material: MaterialFactory) {
       for (const railY of [.4, 1.05]) g.box([.08, .08, b.length], [side * (half - .18), y + railY, 0], steel);
       for (let z = -b.length / 2; z <= b.length / 2; z += 3) g.box([.085, 1.12, .085], [side * (half - .18), y + .56, z], steel);
       g.box([.12, .12, b.length], [side * (half - .1), y - .4, 0], light);
+      if (!small) {
+        const catwalkX = side * (half - 1.38), catwalkLength = b.length - 18;
+        g.box([.54, .12, catwalkLength], [catwalkX, y - 1.14, 0], serviceSteel);
+        g.box([.08, .08, catwalkLength], [catwalkX, y - .56, 0], serviceSteel);
+        for (let z = -catwalkLength / 2 + 10; z < catwalkLength / 2 - 8; z += 8) {
+          g.box([.07, .52, .07], [catwalkX, y - .85, z], serviceSteel);
+          g.box([.08, .05, .08], [catwalkX, y - .98, z], serviceMarker);
+        }
+        // Three short access ladders tie the deck edge to the maintenance
+        // level. They sit at the side fascia and leave the river channel open.
+        for (const z of [-catwalkLength / 2 + 16, 0, catwalkLength / 2 - 16]) {
+          g.box([.10, 1.46, .10], [catwalkX, y - .38, z], serviceSteel);
+          for (let rung = 0; rung < 4; rung++)
+            g.box([.52, .07, .07], [catwalkX, y - .92 + rung * .30, z], serviceSteel);
+        }
+      }
       const lanes = small ? 1 : 3;
       for (let lane = 1; lane < lanes; lane++) for (let z = -b.length / 2 + 4; z < b.length / 2 - 4; z += 12)
         g.box([.15, .025, 5], [side * roadHalf * lane / lanes, y + .025, z], paint);
@@ -196,7 +221,14 @@ export function createShanghaiBridges(material: MaterialFactory) {
       }
       for (const z of [-53.5, 0, 53.5]) g.box([19, 5.2, z ? 4 : 5.5], [0, 1.5, z], concrete);
     }
-    root.add(g.finish());
+    const bridgeRoot = g.finish();
+    if (id === 'nanpu') {
+      attachNanpuLighting(bridgeRoot);
+      root.add(createNanpuBridgePrecisionDetail(material));
+    }
+    if (id === 'lupu') root.add(createLupuBridgeDetail(material));
+    if (id === 'waibaidu') root.add(createWaibaiduBridgeEnhancement(material));
+    root.add(bridgeRoot);
   }
   return root;
 }

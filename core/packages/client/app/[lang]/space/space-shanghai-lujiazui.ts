@@ -136,6 +136,7 @@ import { aurora, citigroup } from './space-shanghai-waterfront';
 import { bundAdditions, pudongAdditions, xuhuiAdditions } from './space-shanghai-riverfront-additions';
 import { bundLandmarks, pudongLandmarks } from './space-shanghai-riverfront';
 import { attachMandarinLighting } from './space-shanghai-mandarin-lighting';
+import { yuSites } from './space-shanghai-yu';
 
 // A site may contain an outline of the whole development AND multiple
 // building:part polygons. Consume all of them together or retain the complete
@@ -146,7 +147,7 @@ export type ShanghaiSite = {
   // exterior. Only the exterior owns the old footprint faces.
   requires?: (number | string)[];
   walks?: number[]; openings?: Plan[]; replanted?: string[]; greens?: string[];
-  build(lots: Lot, material: MaterialFactory, font: Font, roads: ShanghaiRoad[]): ReturnType<typeof aurora>;
+  build(lots: Lot, material: MaterialFactory, font: Font, roads: ShanghaiRoad[], map?: ShanghaiPolygon[], source?: 'bootstrap' | 'blender'): ReturnType<typeof aurora>;
 };
 const regentWays = [293504479, 446933512, 405326599];
 const xuhui: ShanghaiSite[] = [
@@ -167,6 +168,7 @@ const xuhui: ShanghaiSite[] = [
   ...mediaSites,
 ];
 const bundSites: ShanghaiSite[] = [
+  ...yuSites,
   ...bundHeritageSites,
   ...bundLandmarks,
   ...bundAdditions,
@@ -302,7 +304,7 @@ export function lujiazuiSites(polygons: ShanghaiPolygon[], roads: ShanghaiRoad[]
     const ids = ways.map(osm);
     if (!ids.every(id => lots.has(id))) return [];
     const create = (material: MaterialFactory, font: Font) => {
-      const group = build(lots, material, font, roads);
+      const group = build(lots, material, font, roads, polygons);
       if (key === 'mandarin') attachMandarinLighting(group);
       if (district === 'bund' || district === 'xuhui') group.userData.spaceBundSite = key;
       else group.userData.spacePudongSite = key;

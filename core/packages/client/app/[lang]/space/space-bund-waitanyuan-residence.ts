@@ -1,5 +1,5 @@
 import { front, length, wall, type Face, type Plan } from './space-shanghai-block';
-import { base, belt, coping, lower, middle, frontage, pair, type Estate } from './space-bund-waitanyuan-kit';
+import { base, belt, coping, lower, middle, frontage, pair, type Estate, type Mat } from './space-bund-waitanyuan-kit';
 import { residenceOpening } from './space-shanghai-bund-33-hall-layout';
 import { casement, cornice } from './space-bund-waitanyuan-front';
 
@@ -10,6 +10,14 @@ const southEnd=middle+frontage;
 const galleryAxis=-9.659;
 const balconyTop=belt-.196;
 const projection:Plan=[[69.74,11.04],[67.78,14.57],[59.87,14.93],[58.15,east]];
+
+// The projecting entrance keeps the door leaves against the jambs. The
+// resulting centre opening remains wider than the walking body's diameter.
+const entranceRadius=1.899;
+const entranceLeafWidth=.48;
+const entranceLeafOffset=entranceRadius+.28;
+export const WAITANYUAN_ENTRY_CLEAR_WIDTH =
+  2 * (entranceLeafOffset - entranceLeafWidth / 2);
 
 function capital(h:Estate,f:Face,x:number,top:number,z:number) {
   const {m,box,lathe,ellipsoid}=h;
@@ -99,9 +107,12 @@ function residenceWindow(h:Estate,f:Face,width:number,index:number,raised:boolea
   // The transparent panes and swung doors share these exact stations
   // with the residence interior. Retain every closed sash and muntin.
   if(!opening?.door) {
-    const frame:Estate=opening ? {...h,box(face,x,y,z,w,height,d,mat) {
-      if(mat!==m.clear && mat!==m.glow)box(face,x,y,z,w,height,d,mat);
-    }} : h;
+    const frame:Estate=opening ? {
+      ...h,
+      box(face:Face,x:number,y:number,z:number,w:number,height:number,d:number,mat:Mat) {
+        if(mat!==m.clear && mat!==m.glow) box(face,x,y,z,w,height,d,mat);
+      },
+    } : h;
     casement(frame,glaze,2*r-.045,sill,spring-.042,index%5!==0,!raised,true);
   }
   if(!(raised && opening?.door)) {
@@ -130,11 +141,17 @@ function residenceWindow(h:Estate,f:Face,width:number,index:number,raised:boolea
 // entrance leaves and a lower grated opening below the raised landing.
 function entranceBay(h:Estate,f:Face,w:number) {
   const {m,box,move,arch,slab,arc,lamp,rod}=h;
-  const depth=2.208, r=1.899, rise=.433, spring=4.456;
+  const depth=2.208, r=entranceRadius, rise=.433, spring=4.456;
   const gap=w/2-r;
   const frame=move(f,0,-depth+.094);
   box(f,0,(lower+belt)/2,-depth-.263,2*r,belt-lower,.526,m.reveal);
-  casement(h,frame,2.466,lower+.091,4.413,true,true,true);
+  // Keep the entry visually open. A full transparent pane is still indexed by
+  // BundWalk as a solid triangle, so two narrow leaves sit against the jambs
+  // and leave the centre continuously clear for a person and the Cybercab.
+  for (const s of pair) {
+    const leaf=move(frame,s*entranceLeafOffset);
+    casement(h,leaf,entranceLeafWidth,lower+.091,4.413,true,true,true,true);
+  }
   box(frame,0,4.47,.092,2.773,.213,.177,m.oak);
   for (const s of pair) {
     box(f,s*(r+gap/2),.5*(belt+lower),-1.133,gap,belt-lower,2.268,m.brick);
@@ -227,7 +244,10 @@ export function residence(h:Estate) {
       for(let j=0;j<n;j++)h.lamp(side,(j+.5-n/2)*w/n,5.476,-1.636);
       for(let j=0;j<7;j++) {
         const height=lower-.157*j;
-        box(side,0,.5*height-.039,.208+j*.353,w-.43+j*.081,height+.078,.363,m.granite);
+        // Keep every nosing in place. The upper tread must meet the plinth
+        // at depth zero so short walking steps cannot land in a 26.5 mm gap.
+        const nose=.208+j*.353+.363/2, back=j===0 ? 0 : nose-.363;
+        box(side,0,.5*height-.039,(nose+back)/2,w-.43+j*.081,height+.078,nose-back,m.granite);
         box(side,0,height-.036,.411+j*.353,w-.363+j*.081,.079,.124,m.carved);
       }
       for(const s of pair){

@@ -39,6 +39,12 @@ float wmnGrid(vec2 p,vec2 scale) {
   vec2 q=abs(fract(p/scale+.5)-.5)*2.;
   return 1.-smoothstep(.63,.94,max(q.x,q.y));
 }
+float wmnNoise(vec2 p) {
+  // Stable cell noise keeps office lights from becoming a perfectly regular
+  // billboard while remaining deterministic across WebGL and Blender views.
+  p=floor(p);
+  return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);
+}
 float wmnRibbon(vec2 p,float y,float span,float width) {
   float a=smoothstep(width,0.,abs(p.y-y));
   float b=1.-smoothstep(span*.76,span,abs(p.x));
@@ -77,7 +83,8 @@ if (wmnPart==0) {
   vec2 p=wmnP.xz-vec2(108.,888.);
   float row=wmnGrid(p,vec2(4.8,3.05));
   float curtain=wmnBell(sin(p.x*.086)+cos(p.y*.041),.75);
-  float glow=row*(.66+.34*curtain)*smoothstep(3.,12.,wmnP.y);
+  float occupied=mix(.48,1.04,wmnNoise(p/vec2(4.8,3.05)));
+  float glow=row*occupied*(.66+.34*curtain)*smoothstep(3.,12.,wmnP.y);
   totalEmissiveRadiance += wmnNight*wmnAmber*(.11*glow);
 } else if (wmnPart==2) {
   // Riverside podium and the public entrance. Warm pools fade toward the
@@ -86,7 +93,8 @@ if (wmnPart==0) {
   float canopy=wmnBell(p.x*.05,.56)*wmnBell(p.y*.15,.81);
   float entry=wmnBell(p.x*.14,.72)*wmnBell((p.y-5.)*.09,.92)*smoothstep(0.,1.,wmnP.y);
   float edge=wmnRibbon(p,wmnP.y-18.,67.,.16);
-  totalEmissiveRadiance += wmnNight*wmnAmber*(.82*canopy+.63*entry+.21*edge);
+  float bay=wmnGrid(p+vec2(1.2,2.4),vec2(3.9,2.8));
+  totalEmissiveRadiance += wmnNight*wmnAmber*(.82*canopy+.63*entry+.21*edge+.08*bay);
 } else {
   // Flat water receives a single analytic reflection instead of a cube map.
   // It is evaluated only on the water role and therefore adds no city-wide

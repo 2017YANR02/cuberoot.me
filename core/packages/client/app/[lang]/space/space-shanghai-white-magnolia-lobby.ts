@@ -3,7 +3,7 @@ import {
   between, localFace, panel, ribbon, roundedPlan, scaled, wall,
   type Plan, type Point,
 } from './space-shanghai-block';
-import { atHeight, bays, both, ground, loop, plate, printFace, soffit, type Magnolia } from './space-shanghai-white-magnolia-kit';
+import { atHeight, bays, both, ground, loop, magnoliaPortal, plate, printFace, soffit, type Magnolia } from './space-shanghai-white-magnolia-kit';
 import type { Vec3 } from './space-state';
 
 function entrySign({ g, m, font }: Magnolia, x: number, z: number) {
@@ -23,8 +23,7 @@ function entrySign({ g, m, font }: Magnolia, x: number, z: number) {
 
 function entrance(k: Magnolia, ring: Plan) {
   const { g, m, rod, line } = k;
-  const half = -ring[6][0], outer = ring[6][1], z = outer + .76;
-  const lintel = 3.73;
+  const { half, z, lintel } = magnoliaPortal(ring);
   const fixed = ring.slice(6, bays - 5);
   wall(g, fixed, ground, lintel, m.clear, fixed, false);
   wall(g, ring, lintel, soffit, m.clear);

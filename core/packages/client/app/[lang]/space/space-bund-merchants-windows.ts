@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { between, length, onFace, ribbon, type Face, type Plan, type Point } from './space-shanghai-block';
+import { centralBays, loggiaLevels, loggiaZ, pairedBays, pairedRadius } from './space-bund-merchants-layout';
 import { opening, pair, pi, steps, type MerchantsModel, type Opening } from './space-bund-merchants-model';
 
 type Wall = 'sandstone' | 'loggia' | 'red' | 'service';
@@ -140,7 +141,8 @@ export function merchantsWindows(model: MerchantsModel) {
       [[x + radius, bottom], ...arc(x, spring, radius, rise, wall === 'service' ? 10 : radius > 1.2 ? 30 : radius > .9 ? 22 : 14),
         [x - radius, bottom]];
     const outer = apertures.map(w =>
-      wall === 'loggia' && Math.abs(w.x) < 5 ? opening(w.x, w.bottom, w.spring, w.spring > 9 ? .889 : 1.013) : w);
+      wall === 'loggia' && Math.abs(w.x) < 5
+        ? opening(w.x, w.bottom, w.spring, loggiaLevels[w.spring > 9 ? 1 : 0].niche) : w);
     const cut = outer.map(path);
     const mat = wall === 'sandstone' ? (f === street ? m.stone : m.ashlar) : wall === 'loggia' ? m.arcade : m.brick;
     const plane: Plan = [[left, bottom], [right, bottom], [right, top], [left, top]];
@@ -219,12 +221,13 @@ export function merchantsWindows(model: MerchantsModel) {
   }
   // Paired arched doors behind each pediment, three broad single doors
   // behind the central paired columns. The upper openings are shorter.
-  const gallery = faceAt(0, -2.36);
-  const centres = [-8.885, -7.176, -3.528, 0, 3.528, 7.176, 8.885];
+  const gallery = faceAt(0, loggiaZ);
+  const centres = [-pairedBays[1], -pairedBays[0], ...centralBays, ...pairedBays];
   for (const high of [false, true]) {
     const floor = high ? 9.412 : 4.83, ceiling = high ? 12.662 : 8.79;
+    const { spring, door } = loggiaLevels[high ? 1 : 0];
     run(gallery, -half + .155, half - .155, floor - .048, ceiling, 'loggia',
-      centres.map(x => opening(x, floor + .14, high ? 11.208 : 7.166, Math.abs(x) > 5 ? .517 : high ? .524 : .707)), high ? 2 : 6);
+      centres.map(x => opening(x, floor + .14, spring, Math.abs(x) > 5 ? pairedRadius : door)), high ? 2 : 6);
     const pierBrick = high ? m.arcade : m.brick;
     for (const s of pair) {
       box(street, s * (half - .202), (floor + ceiling) / 2, -1.064, .38, ceiling - floor + .03, 2.613, m.brick);

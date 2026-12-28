@@ -2,6 +2,7 @@ import type { Point } from './space-shanghai-block';
 import type { Plot } from './space-xuhui-plot';
 import { Plants, leaf } from './space-xuhui-botany';
 import { insidePark, northLimit, parkGrade, parkPaths } from './space-xuhui-land';
+import { tau } from './space-xuhui-kit';
 import { clamp, drums, ease, mix, polar, segmentDistance } from './space-xuhui-survey';
 import { flowers, bloomPalette } from './space-xuhui-wildflowers';
 
@@ -111,6 +112,18 @@ export function meadow(p:Plot,sector:0|1|2) {
       const layer=low||purple?'flower':bush?'shrub':'reed';
       plants.spray(tile,layer,x+dx,parkGrade(x+dx,z+dz)+height*.291,z+dz,width*.937,
         height*rand(.32,.54)-sink,angle,width*.619,rand(-.17,.172));
+    }
+    // Build a softer bank edge from low blades through a middle shrub layer
+    // into the existing field. The footprint is bounded by the measured
+    // clearance, so it cannot spill back onto a path or stair landing.
+    if(edge>.82&&edge<2.25&&p.random()<.083){
+      const a=rand(0,tau),reach=Math.min(width*.44,(edge-.54)*.31);
+      const [u,v]=polar(x,z,reach,a);
+      const bedEdge=boundary(u,v);
+      if(reach>.14&&bedEdge>reach+.31){
+        const bedY=parkGrade(u,v);
+        plants.layeredBed(u,bedY,v,Math.min(reach*.9,bedEdge*.24),height*(.71+.18*p.random()),purple||low);
+      }
     }
     if(purple&&p.random()<.389)plants.tuft(leaf.verbena,x,y-sink,z,.739,height*1.65,2,.196);
     if((low||tile===leaf.poppies)&&p.random()<.217)plants.tuft(leaf.poppy,x,y-sink,z,.618,.676,1,.138);

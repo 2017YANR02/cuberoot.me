@@ -84,7 +84,7 @@ function fanCanopy(k: Kit) {
   const r=17.61, z=7.88, angle=.824, n=18, outer=r+.031;
   const y=canopyY;
   // The back edge starts inside the forward arc of the glazed lobby.
-  // Taper the rafters towards the side piers under the cantilever.
+  // Section sizes are estimated from the Century Avenue entrance photos.
   const cross=(t:number,v:number,h:number):[number,number,number]=>{
     const q=t*angle;
     const x0=t*10.219,z0=Math.max(14.627,pivot+Math.sqrt(radius**2-x0**2)-.186);
@@ -92,13 +92,17 @@ function fanCanopy(k: Kit) {
   };
   for(let i=0;i<=n;i++) {
     const u=i*2/n-1;
-    m.mullion.strut(cross(u,0,y-.197),cross(u,1,y-.197),.174,4,.36);
-    m.alloy.strut(cross(u,0,y-.023),cross(u,1,y-.023),.079,4,.082);
+    // The shadow line between the flanges reads from below the fan.
+    // Seat the web on the curved rear beam and take the cap up to the glass.
+    m.mullion.strut(cross(u,.041,y-.194),cross(u,1,y-.194),.078,4,.35);
+    m.sill.strut(cross(u,.041,y-.372),cross(u,1,y-.372),.208,4,.048);
+    m.alloy.strut(cross(u,.041,y+.017),cross(u,1,y+.017),.152,4,.102);
     const [x,,v]=cross(u,.786,y);
     round(m.mullion,x,v,y-.561,y-.336,.083,.094,8);
     round(m.lamp,x,v,y-.582,y-.547,.078,.078,8);
     if(i===0) continue;
     const l=u-2/n;
+    m.mullion.strut(cross(l,.041,y-.184),cross(u,.041,y-.184),.212,4,.472);
     m.canopy.quad(cross(l,0,y+.061),cross(l,1,y+.061),cross(u,1,y+.061),cross(u,0,y+.061));
     for(let j=1;j<=3;j++) {
       const t=j*.25;
@@ -111,12 +115,27 @@ function fanCanopy(k: Kit) {
       }
     }
   }
-  arch(m.alloy,0,z,y-.189,outer,.32,.656,-angle,angle,36);
-  arch(m.mullion,0,z,y-.502,outer+.015,.337,.067,-angle,angle,36);
-  arch(m.canopy,0,z,y+.201,outer-.068,.033,.181,-angle,angle,36);
+  // Fold the fascia back under the beam ends. The recessed dark joint
+  // separates the sloped soffit from the curved face of the sign.
+  const rim=outer+.09;
+  const fold: Point[]=[[rim,y-.483],[rim,y+.203],[outer-.324,y+.203],
+    [outer-.324,y-.417],[outer-.228,y-.417],[outer-.228,y-.513],
+    [rim+.023,y-.588],[rim+.023,y-.544],[rim-.064,y-.544],[rim-.064,y-.483]];
+  sweep(m.alloy,0,z,fold.slice(0,5),-angle,angle,36);
+  sweep(m.sill,0,z,fold.slice(4,8),-angle,angle,36);
+  sweep(m.mullion,0,z,[...fold.slice(7),fold[0]],-angle,angle,36);
+  for(const s of pair) {
+    const end=localFace(0,z,-s*angle);
+    const p=fold.map(([r,h])=>end(0,h,r));
+    for(const [a,b,c,d] of [[1,2,3,4],[1,4,9,0],[4,5,8,9],[5,6,7,8]]) {
+      if(s<0) m.sill.quad(p[a],p[b],p[c],p[d]);
+      else m.sill.quad(p[d],p[c],p[b],p[a]);
+    }
+  }
+  arch(m.canopy,0,z,y+.276,outer-.068,.033,.164,-angle,angle,36);
   for(let i=-9;i<=9;i++) {
     const a=angle*i/9;
-    round(m.sill,outer*Math.sin(a),z+outer*Math.cos(a),y-.506,y+.157,.015,.018,6);
+    round(m.sill,rim*Math.sin(a),z+rim*Math.cos(a),y-.482,y+.199,.015,.018,6);
   }
   for (const u of [-.389,0,.389]) {
     const start=cross(u,.814,y+.045), tip:[number,number,number]=[u*7.26,spring-.381,17.749];
@@ -146,18 +165,43 @@ function fanCanopy(k: Kit) {
   }
 }
 
-// The service drive faces a straight, two-tie glass awning and parked
-// sliding leaves. A deep stone frame supports the middle three windows.
-function driveEntry(k: Kit) {
-  const {m,box,panel,sheet}=k, z=17.512, top=6.336;
-  box(m.stone,0,(spring+top)/2,-17.597,20.54,spring-top,1.866);
+// Recess the five paired lights above the service drive in the same
+// granite plane as the shaft. Return the sill over the glass canopy.
+function driveWindows(k: Kit, base: number) {
+  const {m,panel,sheet}=k;
+  const face=18.53, glass=face-.248, back=glass-.162, half=1.044, step=3.712;
+  const sill=6.666, lintel=13.683;
+  // Keep the continuous lobby-side finish behind the recessed frames.
+  panel(m.stone,north,0,(base+spring)/2,(back+16.664)/2,20.54,spring-base,back-16.664);
+  const stone=(left:number,right:number,lo:number,hi:number)=>
+    panel(m.stone,north,(left+right)/2,(lo+hi)/2,(face+back)/2,right-left,hi-lo,face-back);
+  let last=-10.27;
   for(let i=-2;i<=2;i++) {
-    const x=3.712*i;
-    panel(m.mullion,north,x,10.175,18.549,2.088,7.015,.156);
-    sheet(m.pane,north,x,6.687,18.637,1.935,13.633,320+i*2,2,2,2);
-    panel(m.alloy,north,x,10.162,18.682,.072,6.972,.069);
-    for(const h of [8.9,10.491,11.573]) panel(m.mullion,north,x,h,18.704,1.981,.126,.071);
+    const x=step*i, l=x-half, r=x+half;
+    stone(last,l,base,spring);
+    stone(l,r,base,sill);
+    stone(l,r,lintel,spring);
+    last=r;
+    panel(m.mullion,north,x,(sill+lintel)/2,(glass+back)/2-.006,2*half,lintel-sill,glass-back-.012);
+    sheet(m.pane,north,x,sill+.061,glass,1.935,lintel-.05,320+i*2,2,2,2);
+    panel(m.alloy,north,x,10.162,glass+.045,.072,6.972,.069);
+    for(const h of [8.9,10.491,11.573]) panel(m.mullion,north,x,h,glass+.067,1.981,.126,.071);
+    for(const s of pair) panel(m.mullion,north,x+s*(half-.037),10.174,glass+.044,.074,7.015,.143);
+    const lip=face+.042;
+    m.rose.quad(north(l,sill+.06,glass),north(l,sill+.013,lip),
+      north(r,sill+.013,lip),north(r,sill+.06,glass));
+    sheet(m.rose,north,x,sill-.063,lip,2*half,sill+.013);
+    m.rose.quad(north(l,sill-.063,lip),north(l,sill-.063,face),
+      north(r,sill-.063,face),north(r,sill-.063,lip));
   }
+  stone(last,10.27,base,spring);
+}
+
+// The service drive faces a straight, two-tie glass awning and parked
+// sliding leaves. The tie shoes bear on the granite beside each window.
+function driveEntry(k: Kit) {
+  const {m,box,sheet}=k, z=17.512, top=6.336;
+  driveWindows(k,top);
   for (const s of pair) {
     box(m.stone,s*8.378,(top+foyer)/2,-17.561,3.787,top-foyer,1.936);
     for(const x of [1.894,3.355,4.922,6.481])
@@ -185,8 +229,9 @@ function driveEntry(k: Kit) {
   for(let i=0;i<4;i++) box(m.sill,0,top-.118,-18.536-i*1.302,14.942,.203,.107);
   box(m.alloy,0,top-.212,-22.72,15.121,.589,.246);
   for(const s of pair) {
-    m.alloy.strut([s*5.918,top,-22.604],[s*4.337,10.003,-18.53],.089,8);
-    box(m.alloy,s*4.337,10,-18.542,.18,.292,.271);
+    const anchor=s*4.978;
+    m.alloy.strut([s*5.918,top,-22.604],[anchor,10.003,-18.61],.089,8);
+    box(m.alloy,anchor,10,-18.542,.18,.292,.271);
   }
 }
 

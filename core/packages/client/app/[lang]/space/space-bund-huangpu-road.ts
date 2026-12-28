@@ -10,6 +10,62 @@ type Mat = THREE.Material;
 type World = (x:number,y:number,z:number)=>Vec3;
 const seq=(n:number)=>Array.from({length:n},(_,i)=>i);
 
+type GroundPoint = [number,number];
+export type HuangpuGroundPatch = {
+  points: GroundPoint[];
+  surface: (x:number,z:number)=>number;
+};
+
+const frontageXs=[-1239.88,-1236.15,-1228,-1220,-1212,-1200.6,-1196,-1187,-1183.59] as const;
+const frontageU=(x:number)=>THREE.MathUtils.clamp((-x-1200.6)/40.1,0,1);
+const frontageZ=(x:number,t:number)=>THREE.MathUtils.lerp(
+  812+(x+1240)*10.2/56.7+3.822,
+  831-4.3*frontageU(x)-3.324,
+  t,
+);
+const frontageY=(x:number,t:number)=>THREE.MathUtils.lerp(-.552,-.568+1.491*frontageU(x),t);
+const frontageOutline:GroundPoint[]=[
+  ...frontageXs.map(x=>[x,frontageZ(x,0)] as GroundPoint),
+  ...[...frontageXs].reverse().map(x=>[x,frontageZ(x,1)] as GroundPoint),
+];
+
+const containsGroundPoint=(points:GroundPoint[],x:number,z:number)=>{
+  let inside=false;
+  for(let i=0,j=points.length-1;i<points.length;j=i++) {
+    const [ax,az]=points[i],[bx,bz]=points[j];
+    const dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;
+    const t=THREE.MathUtils.clamp(((x-ax)*dx+(z-az)*dz)/(len2||1),0,1);
+    if(Math.hypot(x-(ax+t*dx),z-(az+t*dz))<.06)return true;
+    if((az>z)!==(bz>z)&&x<ax+(bx-ax)*(z-az)/(bz-az))inside=!inside;
+  }
+  return inside;
+};
+const slabPatch=(points:GroundPoint[],y:number):HuangpuGroundPatch=>({
+  points,
+  surface:(x,z)=>containsGroundPoint(points,x,z)?y:-Infinity,
+});
+
+// Keep the CPU floor on the same shallow slabs as the visible Huangpu Road
+// forecourt. These patches cover authored paving and leave the Astor shell
+// outside the entrance seam as an ordinary collision wall.
+export const huangpuGroundPatches:readonly HuangpuGroundPatch[]=[
+  {
+    points:frontageOutline,
+    surface:(x,z)=>{
+      if(!containsGroundPoint(frontageOutline,x,z))return -Infinity;
+      const t=(z-frontageZ(x,0))/(frontageZ(x,1)-frontageZ(x,0)||1);
+      return frontageY(x,THREE.MathUtils.clamp(t,0,1));
+    },
+  },
+  slabPatch([[-1168.58,826.98],[-1166.8,809.69],[-1163.64,793.38],[-1149.94,784.83],
+    [-1102,785.21],[-1080.6,792.51],[-1111.92,816.62],[-1118.58,821.17],
+    [-1127.67,823.56],[-1154.38,827.49]],-.534),
+  slabPatch([[-1161.25,802.38],[-1157.23,783.8],[-1143.07,774.23],[-1141.53,798.1],
+    [-1152.63,812.6]],-.49),
+  slabPatch([[-1163.87,825.26],[-1161.42,811.43],[-1151.4,809.2],[-1118.49,806.01],
+    [-1114.83,815.31],[-1126.28,821.38]],-.39),
+];
+
 // The right-hand paving, street furniture and drainage are modelled at eye
 // level. The gaps at Jinshan Road and the service entrances are intentional.
 export function huangpuRoad(g:CityGeometry,font:Font,m:QuayPalette,world:World,
@@ -24,13 +80,9 @@ export function huangpuRoad(g:CityGeometry,font:Font,m:QuayPalette,world:World,
   // Taper the entrance forecourt between the museum sill (-.52) and
   // the ramp. No floating curbs or gap where the two gradients meet.
   const frontage = (x:number,t:number,dy=0):Vec3=>{
-    const u=THREE.MathUtils.clamp((-x-1200.6)/40.1,0,1);
-    const pavement=812+(x+1240)*10.2/56.7+3.822;
-    const edge=831-4.3*u-3.324;
-    return point(x,THREE.MathUtils.lerp(pavement,edge,t),
-      THREE.MathUtils.lerp(-.552,-.568+1.491*u,t)+dy);
+    return point(x,frontageZ(x,t),frontageY(x,t)+dy);
   };
-  const xs=[-1239.88,-1236.15,-1228,-1220,-1212,-1200.6,-1196,-1187,-1183.59];
+  const xs=frontageXs;
   const strip=(a:number,b:number,y:number,m:Mat)=>ribbon(g,xs.map(x=>frontage(x,a,y)),xs.map(x=>frontage(x,b,y)),m);
   strip(0,1,0,m.paving);
   strip(.863,.947,.004,m.basalt);

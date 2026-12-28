@@ -1,9 +1,10 @@
 import type { Vec3 } from './space-state';
 import { towerAngle as a, towerOrigin } from './space-xuhui-airfield-layout';
-import { facade, type Facade } from './space-xuhui-elements';
+import { facade, type Facade, warningPlacard, wayfindingSign } from './space-xuhui-elements';
 import type { Plot } from './space-xuhui-plot';
 import { offset, tau } from './space-xuhui-kit';
 import { mix, right } from './space-xuhui-survey';
+import signs from './space-shanghai-inscriptions.json';
 
 // Longhua heliport on the quay. Match the stepped river end of way
 // 863990760 and the south elevation photographed by West Bund, April 2025.
@@ -343,6 +344,72 @@ function apronWalls(f:Walls){
   rail(f,10.664,18.687,10.45,.063);
 }
 
+// The service core roof is visible from the river walk and the heliport
+// approach.  Keep the plant low, with a raised plinth, screened coils and
+// short exhaust cowls so it reads as building equipment instead of another
+// storey.  The positions stay in the tower's existing local facade frame.
+function roofEquipment(f:Walls){
+  const {box,beam,pole}=f;
+  const deck=14.53;
+  box('precast',13.24,deck+.078,7.72,4.72,.156,6.18);
+  box('liner',13.24,deck+.164,7.72,4.39,.046,5.83);
+  const units=[[11.93,6.24,1.34,1.22],[14.55,9.18,1.23,1.46]] as const;
+  for(const [u,v,w,d] of units){
+    box('panel',u,deck+.477,v,w,.748,d);
+    box('liner',u,deck+.514,v+d*.5+.018,w-.12,.651,.046);
+    for(let i=0;i<9;i++){
+      const h=deck+.208+i*.064;
+      box('zinc',u,h,v+d*.5+.046,w-.18,.022,.023);
+    }
+    for(const side of [-1,1]){
+      const x=u+side*(w*.5+.035);
+      beam('steel',[x,deck+.16,v-d*.5],[x,deck+.92,v-d*.5],.037,5);
+      beam('steel',[x,deck+.16,v+d*.5],[x,deck+.92,v+d*.5],.037,5);
+    }
+    box('slate',u,deck+.914,v,w+.08,.058,d+.08);
+  }
+  // Two capped flues and a service pipe break up the broad roof plane.
+  for(const [u,v,h] of [[12.84,8.07,1.32],[15.03,6.52,1.04]] as const){
+    pole('steel',u,v,deck+.17,deck+h,.092,8);
+    box('zinc',u,deck+h+.041,v,.34,.082,.34);
+    box('liner',u,deck+h+.097,v,.22,.032,.22);
+  }
+  pole('zinc',13.83,10.13,deck+.17,deck+1.12,.048,6);
+  beam('zinc',[13.83,deck+1.08,10.13],[14.25,deck+1.08,10.13],.041,5);
+}
+
+// Give the south entrance a readable threshold, jamb depth and pull bars.
+// The existing windowBay remains the source of the glass and transoms.
+function entranceHardware(f:Walls){
+  const {box,beam}=f;
+  const out=14.095;
+  box('precast',6.633,2.986,out+.167,5.724,.121,.594);
+  box('liner',6.633,2.898,out+.194,5.413,.046,.083);
+  for(const u of [3.687,9.579]){
+    box('oxide',u,1.354,out+.111,.118,3.03,.276);
+    box('zinc',u,1.346,out+.269,.052,2.846,.031);
+  }
+  box('lip',6.633,.019,out+.214,5.806,.087,.083);
+  for(const u of [4.39,5.31,7.95,8.87]){
+    box('steel',u,1.318,out+.218,.034,1.527,.049);
+    box('zinc',u,1.318,out+.254,.054,.071,.028);
+  }
+  for(const side of [-1,1]){
+    const u=6.633+side*2.12;
+    beam('steel',[u,2.845,out+.249],[u+side*.17,2.705,out+.249],.042,5);
+    box('honey',u+side*.116,1.414,out+.253,.046,.083,.041);
+  }
+}
+
+function towerSigns(p:Plot,f:Facade) {
+  const [sx,,sz]=f.at(6.633,0,14.34);
+  wayfindingSign(p,sx,sz,3.37,a,
+    signs.xuhuiLonghuaHeliport,signs.xuhuiLonghuaHeliportEn,3.82,.96);
+  const [wx,,wz]=f.at(10.74,0,14.27);
+  warningPlacard(p,wx,wz,.34,a,
+    signs.xuhuiNoEntry,signs.xuhuiNoEntryEn,2.72,.76);
+}
+
 export function tower(p:Plot) {
   p.surface(red,'terracotta',0x9e584d,.047,.832,.014);
   p.surface('oxide','terracotta',0x824b3e,.118,.696,.008);
@@ -360,6 +427,9 @@ export function tower(p:Plot) {
   riverWing(f);
   apronWalls(f);
   lookout(f);
+  roofEquipment(f);
+  entranceHardware(f);
   insignia(p,f);
+  towerSigns(p,f);
 }
 

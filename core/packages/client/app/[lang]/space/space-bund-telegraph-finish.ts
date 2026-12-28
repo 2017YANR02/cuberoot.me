@@ -46,6 +46,7 @@ float tgLine(float d,float w) {
 const surface = /* glsl */ `
 #include <roughnessmap_fragment>
 vec3 tgWash=vec3(0.);
+vec3 tgDay=vec3(0.);
 vec3 nT=normalize(tgN);
 float xT=abs(tgP.x), yT=tgP.y;
 float eastT=smoothstep(-3.6,-1.,tgP.z);
@@ -69,6 +70,12 @@ if (tgRole==tg_hedge) {
   float hedge=mix(.595,.099+1.38*leaf+blade,1.-smoothstep(.005,.053,pixelT));
   float shade=.62+.43*smoothstep(.46,1.33,yT);
   diffuseColor.rgb*=shade*hedge*(.81+.43*tgCloud(uvT*8.9));
+  if(eastT>.99 && xT<6.65) {
+    // Woody stems show through the clipped leaves behind the low guards.
+    float branch=tgCloud(uvT*vec2(34.,4.6)+.47*sin(uvT.y*17.));
+    float tips=smoothstep(.67,1.26,yT);
+    diffuseColor.rgb*=mix(vec3(.89,.414,.32),vec3(.584,.627,.641),smoothstep(.26,.84,branch+.21*tips));
+  }
   tgWash=vec3(.085,.092,.064);
 } else if(tgRole==tg_office) {
   // Direct views of the third-floor office have a cool lower band with
@@ -114,8 +121,26 @@ if (tgRole==tg_hedge) {
 } else if(tgRole==tg_gilt) {
   // Narrow returned faces of the gilt letters read as oxidised bronze.
   float rim=.23+.77*max(0.,nT.z);
-  diffuseColor.rgb=mix(diffuseColor.rgb,diffuse,.612)*vec3(.971,.87,.713)*rim;
+  // The Thai and English fascia has a coppery face in recent street
+  // views. Keep the Chinese characters, Garuda and two side emblems gilt.
+  bool fascia=xT<6.85 && yT>4.73 && yT<5.55 && tgP.z>.275;
+  bool copper=fascia && tgP.x>-2.2;
+  vec3 faceTone=copper?vec3(.731,.637,1.814):vec3(.971,.87,.713);
+  diffuseColor.rgb=mix(diffuseColor.rgb,diffuse,.612)*faceTone*rim;
   tgWash=vec3(.627,.443,.238)*rim*(.53+.47*tgSpot(xT-4.7,1.49));
+  if(fascia) {
+    // Only the street-facing caps of the letters pick up the bright sky.
+    vec3 eye=normalize(vViewPosition*mat3(viewMatrix));
+    float high=smoothstep(-.05,.412,-eye.y);
+    tgDay=(copper?vec3(.16,.077,.057):vec3(.262,.184,.083))*rim*rim*(.54+.46*high);
+  }
+} else if(tgRole==tg_granite && xT<1.19 && yT>.11 && yT<.295 && tgP.z>-1.025 && tgP.z<.5) {
+  // Polished dark stone confined to the original entrance slab and nosing.
+  diffuseColor.rgb*=vec3(.021,.032,.051);
+  bhSlope*=.16;
+  bhRough*=.18;
+  roughnessFactor=.143+.044*tgCloud(uvT*6.2);
+  tgWash=vec3(.061,.073,.084);
 } else if(tgRole==tg_zinc) {
   float rim=1.-abs(nT.y);
   float panel=tgCloud(uvT*vec2(6.1,2.96));
@@ -143,6 +168,13 @@ if (tgRole==tg_hedge) {
   float relief=mix(back,.56+.44*abs(nT.z),shaft*eastT);
   float occlude=(1.-.463*under)*reveal*relief*(1.-.427*incise*joints);
   diffuseColor.rgb*=vec3(.973,.979,1.012)*wear*occlude;
+  if(tgRole==tg_granite && xT>1.88 && xT<6.61 && tgP.z>.428 && yT<.64) {
+    // Rain traces under the coping, above the recessed foot of the planters.
+    float grain=tgCloud(uvT*vec2(30.,3.6));
+    float stain=1.-.37*tgSpot(yT-.533,.074)-.42*tgSpot(yT-.283,.017);
+    float salt=smoothstep(.46,.88,grain)*tgCloud(uvT*vec2(12.,7.));
+    diffuseColor.rgb*=vec3(.789,.861,.934)*(stain+.489*salt*fineT);
+  }
   // 2024 night views show neutral light at street level, a blue-white
   // spot behind the warrant and warmer light aimed up the paired shafts.
   vec3 amber=vec3(1.,.598,.261);
@@ -190,7 +222,7 @@ export function telegraphFinish<T extends Material>(m: T, role: Finish): T {
         #include <lights_fragment_end>
         bool tgDirect=tgRole==tg_office||tgRole==tg_linen||tgRole==tg_guard||tgRole==tg_lobby;
         vec3 tgEmission=tgDirect?tgWash:tgWash*diffuseColor.rgb;
-        totalEmissiveRadiance=mix(totalEmissiveRadiance,tgEmission,tgNight);`);
+        totalEmissiveRadiance=mix(totalEmissiveRadiance+tgDay,tgEmission,tgNight);`);
   };
   m.userData.spaceShaderKey=key(role);
   m.customProgramCacheKey=()=>program;

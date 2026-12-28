@@ -16,7 +16,7 @@ export function district(key: ShanghaiView): District {
   if (/^(alibaba|tank|westBund|xuhui|xujiahui)/.test(key)) return 'west';
   if (SHANGHAI_VIEWS[key].tour === 'waibaidu' ||
       /^(whiteMagnolia|magnoliaMall|wShanghai|bellagio|chartered|fenghua|fosunArt|powerArt)/.test(key) ||
-      /^(northBund|bund|waibaidu|peace|hsbc|customs|commercialBank|westTunnel|shiliupu)/.test(key)) return 'bund';
+      /^(northBund|bund|waibaidu|peace|hsbc|customs|commercialBank|westTunnel|shiliupu|yuGarden)/.test(key)) return 'bund';
   return 'pudong';
 }
 
@@ -38,10 +38,10 @@ export const places: Record<District, Place[]> = {
     place('alibabaCourt', '阿里巴巴滨江园区', 'Alibaba Riverside Campus', /^alibaba/),
     place('westBundDome', '西岸穹顶艺术中心', 'West Bund Dome', /^westBundDome/),
     place('westBundTheatre', '西岸大剧院', 'West Bund Grand Theatre', /^westBundTheatre/),
-    place('westBundDream', '西岸梦中心', 'Gate M Dream Center', /^westBund(Gate|Dream|Dock|Waves)/),
+    place('westBundDream', '西岸梦中心', 'Gate M Dream Center', /^westBund(Gate|Dream|Dock|Waves|Factory|Silo|Wharf)/),
     place('westBundApron', '龙华机场', 'Longhua Airport', /^westBund(Air|Heli|Apron|Bend)/),
     place('westBundAI', '西岸智塔与凤巢', 'AI Tower and AI Plaza', /^westBundAI/),
-    place('westBundMediaStair', '西岸传媒港', 'West Bund Media Port', /^westBundMedia/),
+    place('westBundMediaPort', '西岸传媒港', 'West Bund Media Port', /^westBundMedia/),
     place('westBundLumina', '星扬西岸中心', 'Lumina Shanghai', /^westBundLumina/),
     place('westBundRun', '滨江步道与街区', 'Waterfront and streets', /.*/),
   ],
@@ -94,6 +94,7 @@ export const places: Record<District, Place[]> = {
     place('consulate', '领事馆与外滩源', 'Consulates and Waitanyuan', /^(consulate|union|waitanyuan)/),
     place('suzhouQuay', '苏州河与黄浦公园', 'Suzhou Creek and Huangpu Park', /^(suzhou|quay|creek|heroes)/),
     place('redHall', '北外滩与世界会客厅', 'North Bund and Grand Halls', /^(redHall|reception|northBund)/),
+    place('yuGarden', '豫园', 'Yu Garden', /^yuGarden/),
     place('bund', '外滩建筑与江景', 'Bund landmarks and river views', /.*/),
   ],
   pudong: [
@@ -150,9 +151,10 @@ export const placeForView = new Map<ShanghaiView, Place>();
 // A single building can have separate entrances for the lobby and upper floors.
 for (const entry of riverfront) {
   const area = entry.district as District;
-  const views = entry.views as ShanghaiView[];
+  const views = entry.views.filter((key): key is ShanghaiView => Object.hasOwn(SHANGHAI_VIEWS, key));
+  if (!views.length) continue;
   const group: Place = {
-    cover: entry.cover as ShanghaiView,
+    cover: views.find(key => key === entry.cover) ?? views[0],
     title: { zh: entry.zh, en: entry.en },
     views,
   };

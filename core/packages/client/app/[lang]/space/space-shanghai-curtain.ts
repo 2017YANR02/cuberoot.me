@@ -1,3 +1,4 @@
+import { gridFilter } from './space-shanghai-grid-filter';
 import * as THREE from 'three';
 import { guestroomShader } from './space-shanghai-hotel-materials';
 import { cityReflectionUniforms, skylineShader } from './space-shanghai-reflections';
@@ -101,27 +102,20 @@ export function curtain(m: THREE.Material, id: System) {
         return fract((p.x+p.y)*p.z);
       }
       ${skylineShader}
-      // Derivative filtering conserves the average coverage of even the
-      // thinnest joints across the river and at oblique incidence.
-      float pdLine(float coord,float width) {
-        float dx=max(fwidth(coord),.0001);
-        float dist=abs(fract(coord+.5)-.5);
-        float cover=clamp(.5+(.5*width-dist)/dx,0.,1.);
-        return mix(min(cover,width/dx),width,smoothstep(.28,.85,dx));
-      }
+      ${gridFilter}
     ` + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec2 pdCell=(pdST-vec2(0.,pdGrid.z))/pdGrid.xy;
       vec2 pdPixel=fwidth(pdCell);
-      float pdSharp=1.-smoothstep(.12,.75,max(pdPixel.x,pdPixel.y));
+      float pdSharp=1.-smoothstep(.16,.54,max(pdPixel.x,pdPixel.y));
       vec2 pdRoom=floor(pdCell)+pdSeed;
       float pdSheet=pdNoise(pdRoom);
       float pdSuite=pdNoise(vec2(floor(pdRoom.x/4.),pdRoom.y));
       float pdFloor=pdNoise(vec2(pdSeed,pdRoom.y));
-      float pdCover=pdLine(pdCell.y,pdGrid.w);
-      float pdPost=pdLine(pdCell.x,.041);
-      float pdJoint=pdLine(pdCell.y,.027);
-      float pdSill=pdLine(pdCell.y-.5*pdGrid.w,.021);
+      float pdCover=gridLine(pdCell.y,pdGrid.w);
+      float pdPost=gridLine(pdCell.x,.041);
+      float pdJoint=gridLine(pdCell.y,.027);
+      float pdSill=gridLine(pdCell.y-.5*pdGrid.w,.021);
       float pdRim=max(pdPost*.67,max(pdJoint,pdSill*.76));
       vec3 pdEye=normalize(cameraPosition-pdPoint);
       vec3 pdReflect=reflect(-pdEye,normalize(pdNormal));
@@ -136,24 +130,24 @@ export function curtain(m: THREE.Material, id: System) {
       diffuseColor.rgb*=pdDepth*(1.+pdVariation+.45*pdFresnel);
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(pdTint,vec3(.53,.54,.51),.2),pdCover*.86);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.59,.59,.56),pdRim);
-      diffuseColor.rgb*=1.-.36*pdLine(pdCell.y+.5*pdGrid.w,.037);
+      diffuseColor.rgb*=1.-.36*gridLine(pdCell.y+.5*pdGrid.w,.037);
       float pdMirrorArea=(1.-pdCover*.63)*(1.-pdRim*.83)*(1.-pdFascia*.68);
-      float pdSilhouette=pdCityHit.z*pdMirrorArea*(.86-.16*pdBlinds);
+      float pdSilhouette=pdCityHit.z*pdMirrorArea*(.86-.16*mix(.14,pdBlinds,pdSharp));
       diffuseColor.rgb*=mix(1.,pdCityHit.x,pdSilhouette);
       float pdRoomOn=smoothstep(.59,.72,.35*pdFloor+.5*pdSuite+.15*pdSheet);
-      float pdResolution=1.-smoothstep(.23,1.5,max(pdPixel.x*.42,pdPixel.y));
+      float pdResolution=1.-smoothstep(.23,.85,max(pdPixel.x*.42,pdPixel.y));
       pdRoomOn=mix(.23,pdRoomOn,pdResolution);
       float pdCurtain=mix(.86,.2,pdCover)*(1.-.85*pdRim);
       float pdGlow=1.-pdSharp*.42*(1.-smoothstep(.22,.8,fract(pdCell.y)));
       float pdWarm=pdNoise(vec2(floor(pdRoom.x/5.)+9.,pdRoom.y-3.));
       vec3 pdLamp=mix(vec3(.57,.78,1.),vec3(1.,.65,.33),mix(mix(.6,pdWarm,pdResolution),1.,pdLobby));
-      vec3 pdLight=pdLamp*pdCurtain*pdGlow*(mix(.013+.21*pdRoomOn*(.73+pdSheet*.68),.18+.19*pdRoomOn,pdLobby));
+      vec3 pdLight=pdLamp*pdCurtain*pdGlow*(mix(.013+.21*pdRoomOn*(.73+mix(.5,pdSheet,pdSharp)*.68),.18+.19*pdRoomOn,pdLobby));
       if(pdCafe>.5){
         // Restaurant glazing has lights at ceiling height and darker
         // furniture near the sill. Filter the fine points as they recede.
         float pdCafeLight=pdNoise(vec2(floor(pdRoom.x/2.61),pdRoom.y-.15));
         float pdWindow=smoothstep(.04,.157,fract(pdCell.y))*smoothstep(.015,.241,1.-fract(pdCell.y));
-        float pdFittings=pdLine(pdST.x*.866+.412*pdSuite,.129)*pdLine(pdCell.y-.615,.047);
+        float pdFittings=gridLine(pdST.x*.866+.412*pdSuite,.129)*gridLine(pdCell.y-.615,.047);
         float pdLampShine=exp(-9.*abs(fract(pdCell.y)-.51));
         float pdTable=step(.36,pdNoise(floor(pdST*vec2(2.32,.783))))*pdWindow;
         float pdSeat=1.-.636*pdTable*(1.-smoothstep(.231,.461,fract(pdCell.y)));
@@ -162,7 +156,7 @@ export function curtain(m: THREE.Material, id: System) {
         float pdShopLamp=pdSeat*(.021+.423*pdWarmth*pdWarmth*pdWindow*pdLampShine)+1.135*pdFittings;
         pdLight=pdCounter*pdCurtain*(.024+pdShopLamp*1.713);
         float pdWavelet=.5+.5*cos(.213*pdST.x+1.783*sin(.182*pdST.y));
-        float pdStrips=pdLine((pdST.y-15.379)/1.275,.101)*smoothstep(15.84,18.33,pdST.y);
+        float pdStrips=gridLine((pdST.y-15.379)/1.275,.101)*smoothstep(15.84,18.33,pdST.y);
         pdLight+=pdPier*pdStrips*vec3(1.,.693,.271)*(.149+1.323*pdWavelet);
       }
       if(pdCafe>1.5){
@@ -217,10 +211,10 @@ export function curtain(m: THREE.Material, id: System) {
                            : vec2(.5-pdST.x/43.2,pdCell.y/34.);
         vec2 pdMask=smoothstep(vec2(0.),vec2(.025),min(pdUV,1.-pdUV));
         float pdWave=pdUV.y+.12*sin(pdUV.x*4.25+pdArt)+.04*cos(pdUV.x*7.-pdUV.y*3.);
-        float pdTrail=pdLine(16.*pdWave+pdUV.x*2.,.28);
+        float pdTrail=gridLine(16.*pdWave+pdUV.x*2.,.28);
         float pdMist=exp(-pow(abs(pdWave-.54)*3.8,2.));
         float pdVeil=pdMist*(.38+pdTrail*.85)+.24*exp(-abs(pdWave-.32)*24.);
-        float pdPixelFill=(1.-pdLine(pdST.x*3.45,.2))*(1.-pdLine(pdST.y*3.45,.17));
+        float pdPixelFill=(1.-gridLine(pdST.x*3.45,.2))*(1.-gridLine(pdST.y*3.45,.17));
         vec3 pdInk=pdArt<1.5 ? mix(vec3(.77,.027,.028),vec3(1.,.78,.26),pdMist)
                             : mix(vec3(.016,.065,.42),vec3(.16,.81,1.),pdMist);
         vec3 pdDisplay=pdInk*(.21+pdVeil)*pdPixelFill*(1.-.53*pdRim-.25*pdCover);
@@ -236,7 +230,7 @@ export function curtain(m: THREE.Material, id: System) {
       // Exterior diamond panes reflect the city at their own angle. The
       // rectangular office lights are emitted by the inner wall.
       diffuseColor.a=clamp(.542+.361*pdFresnel+.146*pdSilhouette-.351*cityNight,.15,.93);
-      float pdSail=max(pdLine(pdCell.x,.069),pdLine(pdCell.y,.046)*.36);
+      float pdSail=max(gridLine(pdCell.x,.069),gridLine(pdCell.y,.046)*.36);
       pdLight=vec3(.55,.799,1.)*(.013+.504*pdSail)*(.42+.58*pdSharp);
       ` : ''}
       float pdShimmer=.76+.24*pdSharp*pdSheet+.19*pdSuite*pdSharp;

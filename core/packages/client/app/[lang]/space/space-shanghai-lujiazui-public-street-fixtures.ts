@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { length, panel, ribbon, type Face, type Point } from './space-shanghai-block';
+import { length, onFace, panel, ribbon, type Face, type Point } from './space-shanghai-block';
 import { span, type AvenueKit } from './space-shanghai-lujiazui-public-street-kit';
 
 // The original door schedule is in the court's own local axes. The four
@@ -46,6 +46,44 @@ export function suspended(k:AvenueKit,f:Face,y:number,ceiling:number,zh:string,e
   for(const i of [1,2,4]) k.beam(m.lamp,f(arrow[i-1][0],y+arrow[i-1][1],.061),f(arrow[i][0],y+arrow[i][1],.061),.022);
 }
 
+// The transport hall and the shorter Jin Mao flight share a glass newel.
+// Estimated return radius, kept inside the original 550 mm landing extension.
+function escalatorGuard(k:AvenueKit,f:Face,u:number,bottom:number,top:number,run:number) {
+  const {g,m}=k;
+  const axis=.142, center=.602, inner=.346, outer=.405, half=.042;
+  // Trace the belt in side elevation from its lower re-entry to the upper
+  // one. The glass is cut from the same inner edge as the rubber belt.
+  const outline=(radius:number)=>{
+    const arc=(z:number,y:number,offset:number)=>Array.from({length:13},(_,i)=>{
+      const a=offset+i*Math.PI/12;
+      return new THREE.Vector2(z+radius*Math.sin(a),y+center+radius*Math.cos(a));
+    });
+    return [...arc(-axis,bottom,-Math.PI),new THREE.Vector2(0,bottom+center+radius),
+      new THREE.Vector2(run,top+center+radius),...arc(run+axis,top,0)];
+  };
+  const rim=outline(inner),crown=outline(outer);
+  const edge=(line:THREE.Vector2[],x:number)=>line.map(p=>f(u+x,p.y,p.x));
+  const belt=[edge(crown,half),edge(crown,-half),edge(rim,-half),edge(rim,half)];
+  belt.forEach((line,i)=>ribbon(g,line,belt[(i+1)%belt.length],m.graphite));
+  const sill=center-inner;
+  const pane=new THREE.Shape([...rim,new THREE.Vector2(run,top+sill),new THREE.Vector2(0,bottom+sill)]);
+  onFace(g,(z,y)=>f(u,y,z),new THREE.ShapeGeometry(pane),m.glass);
+
+  // Fold the steel skirt over the step ends. Its bevel seats the glass
+  // and the dark channel receives the returning belt below both newels.
+  const lip=center-outer;
+  const foot:Point[]=[[.047,-.09],[.047,.177],[half,lip],[-half,lip],[-.047,.177],[-.047,-.09]];
+  const section=[...foot.slice(0,3),[half,sill],[-half,sill],...foot.slice(3)].map(([x,h])=>[
+    f(u+x,bottom+h,-axis),f(u+x,bottom+h),f(u+x,top+h,run),f(u+x,top+h,run+axis),
+  ]);
+  [m.nickel,m.mirror,m.nickel,m.graphite,m.nickel,m.mirror,m.nickel].forEach((mat,i)=>
+    ribbon(g,section[i],section[i+1],mat));
+  const end=new THREE.Shape(foot.map(([x,h])=>new THREE.Vector2(x,h)));
+  for(const [y,z] of [[bottom,-axis],[top,run+axis]]) {
+    onFace(g,(x,h)=>f(u+(z<0?-x:x),y+h,z),new THREE.ShapeGeometry(end),m.nickel);
+  }
+}
+
 export function stair(k:AvenueKit,f:Face,bottom:number,top:number,n:number,run:number,width:number,moving:boolean) {
   const {g,m,beam}=k, pitch=run/n,h=(top-bottom)/n;
   const plate=moving?m.slate:m.pearl;
@@ -57,7 +95,7 @@ export function stair(k:AvenueKit,f:Face,bottom:number,top:number,n:number,run:n
     profile.push([pitch*i,y],[pitch*(i+1),y]);
     panel(g,f,[width-.065,.009,moving?.037:.024],[0,y+.005,pitch*i+.023],moving?m.gold:m.slate);
     if(moving) for(const x of [-1,1])
-      panel(g,f,[.018,.008,pitch-.057],[x*(width/2-.048),y+.005,pitch*(i+.57)],m.gold);
+      panel(g,f,[.018,.008,pitch-.057],[x*(width/2-.08),y+.005,pitch*(i+.57)],m.gold);
   }
   const side=(x:number)=>profile.map(([z,y])=>f(x,y,z));
   ribbon(g,side(width/2),side(-width/2),plate);
@@ -83,17 +121,14 @@ export function stair(k:AvenueKit,f:Face,bottom:number,top:number,n:number,run:n
     ribbon(g,sign<0?rise:under,sign<0?under:rise,m.nickel);
     beam(moving?m.graphite:m.nickel,f(x,bottom-.187),f(x,top-.187,run),.094,.217);
     const u=sign*(width/2-.021);
-    const rail=(rise:number)=>[f(u,bottom+rise,-.55),f(u,bottom+rise,0),f(u,top+rise,run),f(u,top+rise,run+.55)];
     if (moving) {
-      const lo=rail(.109),hi=rail(.976);
-      ribbon(g,lo,hi,m.glass);
-      for(const j of [0,3]) beam(m.nickel,lo[j],hi[j],.051,.051,true);
-    } else {
-      for(let i=0;i<=n;i+=4) beam(m.nickel,f(u,bottom+i*h,i*pitch),f(u,bottom+i*h+.975,i*pitch),.043,.043,true);
+      escalatorGuard(k,f,u,bottom,top,run);
+      continue;
     }
-    for(const v of moving?[.117,.984]:[.608,.975]) {
-      const path=rail(v);
-      for(let j=1;j<path.length;j++) beam(moving?m.graphite:m.mirror,path[j-1],path[j],moving?.084:.058,moving?.064:.058,!moving);
+    for(let i=0;i<=n;i+=4) beam(m.nickel,f(u,bottom+i*h,i*pitch),f(u,bottom+i*h+.975,i*pitch),.043,.043,true);
+    for(const v of [.608,.975]) {
+      const path=[f(u,bottom+v,-.55),f(u,bottom+v),f(u,top+v,run),f(u,top+v,run+.55)];
+      for(let j=1;j<path.length;j++) beam(m.mirror,path[j-1],path[j],.058,.058,true);
     }
   }
   if(moving) for(const [y,z] of [[bottom,-.381],[top,run+.381]]) {

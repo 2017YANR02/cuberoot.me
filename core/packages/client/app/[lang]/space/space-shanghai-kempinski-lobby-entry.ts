@@ -3,6 +3,85 @@ import { blend, levelEdge, type Lift } from './space-shanghai-loft';
 import { axes, floorY, ground, hotel, pair, pi, type Lobby } from './space-shanghai-kempinski-lobby-kit';
 import type { Vec3 } from './space-state';
 
+// Keep the drum centres and fixed leaves of the original ground plan
+// (Architecture Design Data Set 5, p. 121). The shell's bottom rails are
+// below the lobby paving. Fit folded shoes to the glass, leaving both
+// openings and the swept circle of the three rotating wings clear.
+function drumJoinery(k: Lobby, door: Lift, cx: number, cz: number) {
+  const { batch, m } = k;
+  const cap = hotel.trim.find(t => t.id === door.id.replace('lobby-door', 'door-cap'))!;
+  const radius = cap.size[0] / 2, top = cap.lines[0][0][1] + cap.size[1] / 2;
+  const bottom = top - cap.size[1];
+  // Match the fixed-glass cutoff in revolvingDoor, using the surveyed
+  // entrance normal for its axis. The metal depths are estimates.
+  const [nx, nz] = ground.front[7] as Lift['front'][number];
+  const fixed = door.front.map(([x, z]) => Math.abs(nx * x + nz * z) <= .768);
+  const n = door.base.length;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, [x, z] = door.base[i];
+    // Straight lengths of fascia stop at their own perpendicular cuts.
+    // Close only the exposed wedge at each bend with a chamfered joint.
+    const corner = (edge: number, y: number): Vec3 => {
+      const [u, v] = door.front[edge];
+      return [x + u * radius, y, z + v * radius];
+    };
+    const prev = (i + n - 1) % n;
+    const a = corner(prev, bottom), b = corner(i, bottom);
+    const c = corner(prev, top), d = corner(i, top);
+    batch(m.trim).quad(a, c, d, b);
+    batch(m.gold).triangle([x, top, z], d, c);
+    batch(m.bronze).triangle([x, bottom, z], a, b);
+
+    const at = (index: number, offset: number, y: number): Vec3 => {
+      const [u, v] = door.base[index], f = offset / Math.hypot(u - cx, v - cz);
+      return [u + (u - cx) * f, y, v + (v - cz) * f];
+    };
+    const fold = (mat: typeof m.trim, r0: number, y0: number, r1: number, y1: number) =>
+      batch(mat).quad(at(i, r0, y0), at(i, r1, y1), at(j, r1, y1), at(j, r0, y0));
+    fold(m.bronze, 0, bottom - .095, .043, bottom - .075);
+    fold(m.gold, .043, bottom - .075, .043, bottom - .034);
+    fold(m.trim, .043, bottom - .034, .069, bottom);
+    if (!fixed[i]) continue;
+    fold(m.bronze, .065, floorY, .065, floorY + .107);
+    fold(m.gold, .065, floorY + .107, .041, floorY + .139);
+    fold(m.trim, .041, floorY + .139, -.016, floorY + .139);
+    fold(m.bronze, -.016, floorY + .139, -.016, floorY);
+    for (const end of [i, j]) {
+      if (end === i ? fixed[prev] : fixed[j]) continue;
+      const edge = [at(end, -.016, floorY), at(end, .065, floorY),
+        at(end, .065, floorY + .107), at(end, .041, floorY + .139), at(end, -.016, floorY + .139)];
+      if (end === i) edge.reverse();
+      for (let t = 1; t < 4; t++) batch(m.trim).triangle(edge[0], edge[t], edge[t + 1]);
+    }
+    // The shell supplies a stile only at the start of each fixed pane.
+    if (!fixed[j]) {
+      batch(m.trim).strut(at(j, .024, floorY), at(j, .024, door.y[1] - .344), .082, 8);
+    }
+  }
+}
+
+// The existing octagonal light barrels are open on the underside and
+// stop short of the canopy. Seat each one against the soffit and finish
+// its lower lip with a recessed lens, without adding any light sources.
+function marqueeLights({ batch, m }: Lobby) {
+  const lights = hotel.trim.find(t => t.id === 'kh-marquee-dots')!;
+  const ceiling = hotel.parts.find(p => p.id === 'kh-marquee')!.y[0];
+  const r = lights.size[0] / 2;
+  for (const [[x, top, z], [, bottom]] of lights.lines) {
+    const rim = (i: number, radius: number, y: number): Vec3 =>
+      [x + radius * Math.cos(i * pi / 4), y, z + radius * Math.sin(i * pi / 4)];
+    const lens = bottom + .016;
+    for (let i = 0; i < 8; i++) {
+      const j = i + 1;
+      batch(m.bronze).quad(rim(i, r, top), rim(i, r + .036, ceiling),
+        rim(j, r + .036, ceiling), rim(j, r, top));
+      const a = rim(i, r - .019, lens), b = rim(j, r - .019, lens);
+      batch(m.gold).quad(rim(i, r, bottom), rim(j, r, bottom), b, a);
+      batch(m.beam).triangle([x, lens, z], a, b);
+    }
+  }
+}
+
 // The four openings share the podium's surveyed breaks. The three original
 // bronze drums remain in the shell. The second opening is the passage beside
 // the drums, with both leaves parked open under the illuminated header.
@@ -13,8 +92,12 @@ export function street(k: Lobby) {
   const [x0, z0] = axes(...wall.base[4]), [x1, z1] = axes(...wall.base[5]);
   const mid = (x0 + x1) / 2, span = Math.hypot(x1 - x0, z1 - z0);
   const pass = k.frame(mid, (z0 + z1) / 2, Math.atan2(z1 - z0, x1 - x0));
+  marqueeLights(k);
   const rotors = hotel.parts.filter(p => p.id.startsWith('kh-lobby-door-')).map(q => {
-    const center = q.base.reduce((sum, [x, z]) => sum + axes(x, z)[0] / q.base.length, 0);
+    const [cx, cz] = q.base.reduce(([u, v], [x, z]) =>
+      [u + x / q.base.length, v + z / q.base.length], [0, 0]);
+    drumJoinery(k, q as unknown as Lift, cx, cz);
+    const center = axes(cx, cz)[0];
     return [center - 1.57, center + 1.57];
   });
   if (rotors.length !== 3 || Math.abs(span - 4.663) > .01 ||

@@ -1,6 +1,6 @@
 import type { Plan, Point } from './space-shanghai-block';
 import type { Vec3 } from './space-state';
-import { facade, type Facade, slattedSeat } from './space-xuhui-elements';
+import { facade, pathLight, steps, type Facade, slattedSeat } from './space-xuhui-elements';
 import { offset } from './space-xuhui-kit';
 import type { Plot } from './space-xuhui-plot';
 import { mix, plaza } from './space-xuhui-survey';
@@ -15,6 +15,31 @@ const half=15.523,length=52,bays=9;
 const station=(i:number)=>length*i/bays;
 const crest=(z:number)=>14.821-2.411*Math.pow(Math.abs(z)/half,1.56);
 const y=plaza+.024;
+
+function mooringCleat(p:Plot,x:number,z:number,a:number) {
+  const f=facade(p,x,z,a);
+  f.box('liner',0,y+.075,0,.68,.15,.43);
+  for(const side of [-1,1]) {
+    f.pole('ink',side*.19,0,y+.11,y+.42,.145,8);
+    f.pole('oxide',side*.19,0,y+.405,y+.477,.19,8);
+  }
+  f.box('ink',0,y+.45,0,.51,.085,.17);
+  f.box('steel',0,y+.502,0,.36,.035,.12);
+}
+
+function dockServiceCabin(p:Plot,x:number,z:number,a:number) {
+  const f=facade(p,x,z,a);
+  // A compact maintenance and life-safety cabinet sits against the apron,
+  // leaving the centre of the slipway open for the public route.
+  f.box('shell',0,y+1.14,0,2.45,2.28,1.86);
+  f.box('lid',0,y+2.34,0,2.68,.14,2.08);
+  f.box('panel',0,y+1.25,-.95,2.08,1.78,.045);
+  f.box('pane',-.47,y+1.48,-.985,.61,.72,.052);
+  f.box('pane',.42,y+1.48,-.985,.61,.72,.052);
+  f.box('liner',0,y+.78,-.989,.54,1.17,.055);
+  f.box('honey',0,y+1.93,-1.02,.42,.055,.03);
+  f.box('zinc',-.83,y+1.18,.03,.08,1.31,.08);
+}
 
 // Retain the recessed U and the projecting concrete fingers beyond the
 // end portal. Only the enclosed opening needs local water. Beyond it the
@@ -72,7 +97,24 @@ function dock(p:Plot,f:Facade){
       const [x,z]=site(u,s>0?17.861:-18.948);
       slattedSeat(p,x,y,z,3.605,s>0?axis:axis+Math.PI,true);
     }
+    for(const u of [18.2,31.4,44.6]){
+      const [x,z]=site(u,s*18.82);
+      mooringCleat(p,x,z,axis+(s<0?Math.PI:0));
+    }
+    for(const u of [21.4,36.1,50.1]){
+      const [x,z]=site(u,s*11.98);
+      rescue(p,x,y,z,axis+(s<0?Math.PI:0));
+    }
+    for(const u of [9.2,41.8]){
+      const [x,z]=site(u,s*20.08);
+      pathLight(p,x,y,z,2.45,axis+(s<0?Math.PI:0));
+    }
   }
+  for(const u of [6.2,49.7]){
+    steps(p,site(u,-22.25),site(u,-18.85),y-.49,y,2.05,8,true);
+  }
+  const [serviceX,serviceZ]=site(6.1,16.45);
+  dockServiceCabin(p,serviceX,serviceZ,axis);
   for(let i=0;i<bays;i++){
     const u=station(i+.5);
     for(const v of [-14.314,-17.156,14.312,17.194]){

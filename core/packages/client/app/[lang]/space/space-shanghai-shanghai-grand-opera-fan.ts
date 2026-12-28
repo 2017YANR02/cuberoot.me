@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { between, length, type Point, type Plan } from './space-shanghai-block';
-import { add, angle, deg, point, radius, ray, type Opera } from './space-shanghai-shanghai-grand-opera-kit';
+import type { ShanghaiSite } from './space-shanghai-lujiazui';
+import { add, angle, deg, operaSite, point, radius, ray, type Opera } from './space-shanghai-shanghai-grand-opera-kit';
 
 // The design team's ACI section uses 68 structural leaves (410 mm), three
 // tread heights per leaf. Public access counts include one additional
@@ -12,6 +13,7 @@ export const deck = leaves*.410;
 export const axis = 157.5*deg;
 const bay = sweep/leaves;
 const wallRadius = (t: number) => 12.5+4.5*t;
+const stairWidth = (i: number) => 12.9+Math.sin(i*1.29)*2.3+Math.sin(i*.48)*2.1;
 const bore = 1.08;
 const beamDepth = .92;
 const offset = (r: number, parallel: number) => add(ray(axis,r),axis+Math.PI/2,parallel);
@@ -103,7 +105,6 @@ export function doubleHelix(k: Opera) {
     const r = 53.8+23.8*t - 3.7*Math.exp(-((x/22)**2))+2.4*Math.exp(-(((x-145)/18)**2));
     return Math.min(r,edge.distance(a)-.4);
   };
-  const inside = (i: number) => 12.9+Math.sin(i*1.29)*2.3+Math.sin(i*.48)*2.1;
 
   // Structural expansion gap, scalloped eave and metal-clad unoccupied roof.
   function roof(i: number, a: number, b: number, u: Point, v: Point, h: number, prev: number) {
@@ -173,8 +174,8 @@ export function doubleHelix(k: Opera) {
         face(m.chalk,root,hub,web,y,web-1.64,y);
       }
 
-      const midA=short ? outerA : ray(a,u+inside(i));
-      const midB=short ? outerB : ray(b,v+inside(i+1));
+      const midA=short ? outerA : ray(a,u+stairWidth(i));
+      const midB=short ? outerB : ray(b,v+stairWidth(i+1));
       if (!short) {
         // A continuous broad stone tier provides the seat beside each
         // group of three lower risers. Vary the width of the stair runs.
@@ -279,3 +280,132 @@ export function doubleHelix(k: Opera) {
     rail(k,offset((d-.4)*sign,-2.3),offset((d-.4)*sign,2.3),deck,deck,true);
   }
 }
+
+// Snøhetta's completed fan, photographs by Yumeng Zhu (N744, N780, N783).
+// https://www.snohetta.com/projects/shanghai-grand-opera-house
+// Fold the panel joints across the soffit of the short stair. The narrow
+// V sections meet the slab along both edges, even on the sloping leaves.
+// Joint spacing, fixture sections and the warm reflected light are estimated.
+function soffitJoints({ m, quad }: Opera, i: number, h: number) {
+  const web = underside(h, 1.21), outer = underside(h, .765);
+  const a = fanStart + Math.PI + i * bay, b = a + bay;
+  const t = i / leaves, next = (i + 1) / leaves;
+  const p = ray(a, wallRadius(t)), q = ray(a, 22 + 10 * t);
+  const r = ray(b, 22 + 10 * next), s = ray(b, wallRadius(next));
+  const joint = (from: Point, to: Point, f: number) => {
+    const at = (u: number, depth = 0) => point(between(from, to, u), web + (outer - web) * u - depth);
+    return [at(f - .00083), at(f, .012), at(f + .00083)];
+  };
+  // The chords widen with radius. Split the joints on the slab's actual
+  // p-r diagonal so neither side cuts across a non-planar quadrilateral.
+  for (const f of [.2, .4, .6, .8]) {
+    const stations = [joint(p, q, f), joint(p, r, f), joint(s, r, f)];
+    for (const j of [0, 1]) {
+      const u = stations[j], v = stations[j + 1];
+      quad(m.seam, u[0], u[1], v[1], v[0]);
+      quad(m.seam, u[1], u[2], v[2], v[1]);
+    }
+  }
+}
+
+// A recessed light on the return of the inner shell. Its lower bevel
+// faces the forecourt. Stop before the separate cantilever lights in
+// southOperaDetail and keep the long flight inside the curved glazing.
+function foldLight({ m, quad }: Opera, a: number, u: number, web: number, short: boolean) {
+  const edge = (r: number, scale: number) => {
+    const y = web - .133 - 1.64 * Math.max(0, (u - r) / (u - bore));
+    const at = (out: number, rise: number) =>
+      point(add(ray(a, r), a + Math.PI / 2, out * scale), y + rise * scale);
+    return [at(0, -.074), at(.066, -.017), at(.066, .021), at(0, .083)];
+  };
+  const start = edge(4.22, .23);
+  const run = [start, edge(u, 1)];
+  if (!short) run.push(edge(19.6 + 11.8 * Math.max(0, Math.sin(a)) ** 2, .41));
+  for (let i = 1; i < run.length; i++) {
+    const p = run[i - 1], q = run[i];
+    for (let j = 0; j < 3; j++) {
+      quad(j === 0 ? m.glow : m.ivory, q[j], q[j + 1], p[j + 1], p[j]);
+    }
+  }
+  const end = run[run.length - 1];
+  quad(m.ivory, start[0], start[1], start[2], start[3]);
+  quad(m.ivory, end[3], end[2], end[1], end[0]);
+}
+
+// Small hooded guides beside the three-tread runs. The fitting sits
+// entirely on the 410 mm terrace riser, outside the narrow walking lane.
+function terraceGuide({ m, quad }: Opera, a: number, r: number, h: number) {
+  const corner = (s: number, out: number, drop: number) =>
+    point(add(ray(a, r + s), a - Math.PI / 2, out), h - drop);
+  const side = (s: number) => [
+    corner(s, 0, .012), corner(s, .055, .012), corner(s, .055, .05), corner(s, 0, .089),
+  ];
+  const p = side(.14), q = side(.43);
+  quad(m.seam, p[0], p[1], p[2], p[3]);
+  quad(m.seam, q[3], q[2], q[1], q[0]);
+  quad(m.seam, p[0], q[0], q[1], p[1]);
+  quad(m.seam, p[1], q[1], q[2], p[2]);
+  quad(m.glow, p[2], q[2], q[3], p[3]);
+}
+
+// Connect the 45 mm handrail stubs to the preceding parapet chord. The
+// parapet stops rising just below the bridge, so the final shoes are deeper.
+function railShoe({ m, quad }: Opera, i: number, a: number, h: number) {
+  const r = wallRadius(i / leaves);
+  const p = ray(a, r), prev = ray(a - bay, wallRadius((i - 1) / leaves));
+  const stem = ray(a, r + .115), seat = h + .766;
+  const top = Math.min(seat - .048, deck - beamDepth - .055);
+  const side = (t: number) => {
+    const heel = between(p, prev, (.021 - t) / length(p, prev));
+    const end = add(stem, a + Math.PI / 2, t);
+    return [point(heel, top - .039), point(add(end, a, .014), seat),
+      point(add(end, a, -.014), seat), point(heel, top)];
+  };
+  const left = side(-.014), right = side(.014);
+  quad(m.seam, right[0], right[1], right[2], right[3]);
+  quad(m.seam, left[3], left[2], left[1], left[0]);
+  quad(m.seam, left[0], left[1], right[1], right[0]);
+  quad(m.seam, left[2], left[3], right[3], right[2]);
+}
+
+export const grandOperaFanDetails: ShanghaiSite = {
+  key: 'shanghaiGrandOperaFanDetails',
+  ways: [],
+  requires: [1316877742],
+  build(lots, material) {
+    const k = operaSite(lots, material);
+    k.g.group.name = 'Shanghai Grand Opera folded stair fittings';
+    // Match the exported fan's Float32 origin. At Z = 8067 m a double
+    // position would shift the contact edges across the slab diagonals.
+    const anchor = k.g.group.position;
+    anchor.set(Math.fround(anchor.x), Math.fround(anchor.y), Math.fround(anchor.z));
+    k.m.seam.name = 'Opera fan joints and stair hardware';
+    k.m.ivory.name = 'Opera fan cove returns';
+    k.m.glow = material(0xffe9cc, .075, .5, .36);
+    k.m.glow.name = 'Opera fan reflected light';
+    const threshold = deck / (3 * leaves + 1);
+    for (let i = 1; i < leaves; i++) {
+      const a = fanStart + i * bay, u = wallRadius(i / leaves);
+      const next = (i + 1) / leaves;
+      const h = deck * next, short = threshold + (deck - threshold) * next;
+      terraceGuide(k, a, u + stairWidth(i), h);
+      // At the landing the guard's lower rail occupies the same space.
+      if (i < leaves - 3) {
+        railShoe(k, i, a, deck * i / leaves);
+        railShoe(k, i, a + Math.PI, threshold + (deck - threshold) * i / leaves);
+      }
+      if (short > 3) soffitJoints(k, i, short);
+      // Allow for the extra 1.64 m of shell depth above the ground floor.
+      if (h < 6.5) continue;
+      foldLight(k, a, u, underside(h, 1.83), false);
+      foldLight(k, a + Math.PI, u, underside(short, 1.21), true);
+    }
+    // The shell already casts the shadow above these recessed reflectors.
+    // Keep the exposed hardware in the shadow pass.
+    const group = k.group();
+    for (const mesh of group.children) {
+      if (mesh instanceof THREE.Mesh && mesh.material !== k.m.seam) mesh.castShadow = false;
+    }
+    return group;
+  },
+};

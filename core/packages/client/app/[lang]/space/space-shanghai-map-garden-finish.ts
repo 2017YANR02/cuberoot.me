@@ -68,7 +68,7 @@ function flowers(ctx: Brush, r: Random, gold: boolean, top: boolean) {
   }
 }
 
-function gardenTexture(r: Random) {
+export function gardenTexture(r: Random) {
   const canvas=document.createElement('canvas');
   canvas.width=4*tile; canvas.height=2*tile;
   const ctx=canvas.getContext('2d');

@@ -3,6 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CityGeometry, type MaterialFactory, type ShanghaiPolygon } from './space-shanghai-geometry';
 import { Members } from './space-shanghai-tower-members';
 import { outerBridge, type Crossing } from './space-shanghai-outer-bridges';
+import { createYangpuBridgeDetail } from './space-shanghai-yangpu-bridge-detail';
+import { enhanceXupuBridge } from './space-shanghai-xupu-detail';
+import templeSite from './space-shanghai-jingan-site.json';
 import type { Vec3 } from './space-state';
 
 type Point = [number,number];
@@ -162,8 +165,11 @@ function field(data:Skyline,material:MaterialFactory){
     strip(top,road,-.64,road.elevations);
   }
   const roofFacets=new Set<string>();
+  // The temple occupies these existing OSM blocks. Keep the neighbouring
+  // commercial buildings and the row of shops facing West Nanjing Road.
+  const templeBuildings = new Set(templeSite.replaces);
   for(const p of data.buildings){
-    if(p.height<=p.minHeight)continue;
+    if(p.height<=p.minHeight || templeBuildings.has(p.id))continue;
     // Use the OSM identifier even on clipped pieces. Do not deduplicate
     // multiple fragments of the same source building at a tile boundary.
     const seed=Number(p.id.split('/')[1])%9973, tag=data.colors[p.id];
@@ -233,7 +239,15 @@ export function skylinePart(key:string,data:Skyline,material:MaterialFactory) {
   if(key==='skyline')return field(data,material);
   const b=data.bridges.find(b=>b.id===key);
   if(!b)throw new Error('Unknown Shanghai crossing '+key);
-  return outerBridge(b,material);
+  const base=outerBridge(b,material);
+  if (b.id==='xupu') return enhanceXupuBridge(base,material);
+  if (b.id==='yangpu') {
+    const combined=new THREE.Group();
+    combined.name='Yangpu Bridge silhouette and close detail';
+    combined.add(base,createYangpuBridgeDetail(material));
+    return combined;
+  }
+  return base;
 }
 
 export function riverExtension(mesh:THREE.Mesh) {

@@ -8,6 +8,55 @@ import labels from './space-shanghai-inscriptions.json';
 type EntryKit=Record<'steel'|'metal'|'shadow'|'clear'|'lobby'|'lamps'|'ivory'|'bronze'|'warm'|'ink'|
   'pavement'|'hedge',THREE.Material>;
 
+// Two IFC drop-off and west lobby. The soffit follows the six-bay door
+// grid and original canopy envelope. Fold depths and joints are estimates.
+function portalSoffit(g:CityGeometry,face:Face,width:number,kit:EntryKit) {
+  const {bronze,shadow,steel,warm}=kit;
+  const bays=Math.round(width/1.342),pitch=(width-.14)/bays;
+  panel(g,face,[width-.074,.044,3.88],[0,3.637,.45],shadow);
+  // Fold the returns up to the dark carrier. Leave the two long slots
+  // behind the lower lips, instead of illuminating the entire soffit.
+  for(const [back,front] of [[-1.465,.724],[.846,2.156],[2.263,2.387]]){
+    for(let i=0;i<bays;i++){
+      const tray=new THREE.CylinderGeometry(1,.955,.035,4)
+        .rotateY(Math.PI/4).scale((pitch-.019)/Math.SQRT2,1,(front-back)/Math.SQRT2)
+        .translate((i+.5-bays/2)*pitch,3.606,(back+front)/2);
+      onFace(g,face,tray,bronze);
+    }
+  }
+  for(const d of [.785,2.21])panel(g,face,[width-.212,.018,.066],[0,3.611,d],warm);
+  panel(g,face,[width-.067,.076,.058],[0,3.622,2.409],steel);
+  panel(g,face,[width+.012,.086,.045],[0,4.247,2.456],shadow);
+  panel(g,face,[width+.026,.043,.107],[0,4.319,2.458],steel);
+}
+
+// The south tower has a fixed glazed vestibule. The north tower's open
+// bypass lanes and door leaves belong to the separate walkable lobby.
+function southVestibule(g:CityGeometry,face:Face,kit:EntryKit) {
+  const {clear,shadow,steel,bronze,warm}=kit;
+  const pitch=1.342,span=6*pitch;
+  // Keep the sills level with the stone apron. The metal shoes and gaskets
+  // share the same six openings as the handle mounts and outer posts.
+  panel(g,face,[span+.14,.044,.48],[0,.101,.428],steel);
+  panel(g,face,[span+.16,.343,.324],[0,3.414,.402],bronze);
+  panel(g,face,[span+.11,.055,.057],[0,3.293,.575],shadow);
+  for(let i=0;i<6;i++){
+    const u=(i-2.5)*pitch;
+    panel(g,face,[pitch-.125,3.034,.032],[u,1.709,.407],clear);
+    panel(g,face,[pitch-.139,.128,.089],[u,.194,.413],steel);
+    panel(g,face,[pitch-.139,.06,.08],[u,3.174,.422],steel);
+    for(const side of [-1,1]){
+      const x=u+side*(pitch/2-.078);
+      panel(g,face,[.024,2.892,.052],[x,1.701,.407],shadow);
+      for(const y of [.342,2.991])panel(g,face,[.09,.086,.064],[x,y,.453],steel);
+    }
+    // One recessed slot per leaf, set into the bright soffit.
+    panel(g,face,[pitch-.026,.053,1.344],[u,3.573,1.267],bronze);
+    panel(g,face,[.936,.014,.116],[u,3.543,1.062],shadow);
+    panel(g,face,[.879,.009,.051],[u,3.534,1.062],warm);
+  }
+}
+
 export function ifcLobby(g:CityGeometry,font:Font,north:boolean,ring:Plan,kit:EntryKit) {
   const {steel,metal,shadow,lobby,lamps,ivory,bronze,warm,pavement,hedge}=kit;
   const recessed=scaled(ring,.933);
@@ -49,11 +98,19 @@ export function ifcLobby(g:CityGeometry,font:Font,north:boolean,ring:Plan,kit:En
   function portals(face:Face,width:number) {
     panel(g,face,[width,.691,3.983],[0,4.02,.458],bronze);
     panel(g,face,[width,.117,3.994],[0,3.71,.45],steel);
-    panel(g,face,[width,.079,3.85],[0,3.63,.462],warm);
+    if(north)portalSoffit(g,face,width,kit);
+    else {
+      panel(g,face,[width,.079,3.85],[0,3.63,.462],warm);
+      southVestibule(g,face,kit);
+    }
     for(let k=-3;k<=3;k++){
-      panel(g,face,[.139,3.61,.198],[1.342*k,1.889,.42],steel);
+      const u=1.342*k;
+      panel(g,face,[.139,3.61,.198],[u,1.889,.42],steel);
       if(Math.abs(k)===3)continue;
-      panel(g,face,[.052,.988,.19],[1.342*k+.125,1.531,.59],bronze);
+      // Return the pulls to the stiles. The bypass lanes on either side
+      // of the revolving doors stay clear through the full opening.
+      for(const y of [1.138,1.924])g.beam(face(u+.038,y,.466),face(u+.125,y,.633),.037,steel);
+      g.beam(face(u+.125,1.037,.633),face(u+.125,2.025,.633),.052,bronze,.052,true);
     }
     for(const j of [-1,1]){
       panel(g,face,[4.35,.064,.153],[j*2.045,3.214,.536],lamps);

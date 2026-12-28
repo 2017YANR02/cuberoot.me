@@ -139,6 +139,42 @@ function approach(p:Plot,{north,south,entry,exit,from,to}:Link){
   p.stick('liner',entry,exit,deck+.018,.042,.128);
 }
 
+// Low berths project from the river edge of the wharf. They are deliberately
+// shallow and evenly spaced so the main deck, its rails and the water opening
+// remain legible from above and from the promenade.
+function outerBerths(p:Plot) {
+  const a=heading(sea,outer);
+  for(const [index,t] of [.21,.52,.83].entries()) {
+    const edge=between(sea,outer,t),width=index===1?4.18:3.72,depth=index===1?4.08:3.62;
+    const plan:Plan=[
+      offset(...edge,a,-width*.5,-.34),
+      offset(...edge,a,width*.5,-.34),
+      offset(...edge,a,width*.5,-depth),
+      offset(...edge,a,-width*.5,-depth),
+    ];
+    p.slab('weathered',plan,deck-.56,deck-.3);
+    p.slab('plank',plan,deck-.3,deck-.13);
+    p.stick('lip',plan[3],plan[2],deck-.07,.12,.216);
+    cableRail(p,plan[0],plan[3],deck+.015);
+    cableRail(p,plan[1],plan[2],deck+.015);
+    cableRail(p,plan[2],plan[3],deck+.015);
+    for(const u of [-width*.31,width*.31]) {
+      const [x,z]=offset(...edge,a,u,-depth+.28);
+      p.pole('precast',x,z,deck-.84,deck-.28,.3,8);
+      p.pole('ink',x,z,deck-.12,deck+.46,.14,8);
+      p.box('zinc',x,deck+.47,z,.2,.074,.2,a);
+    }
+    if(index===1) {
+      const [sx,sz]=offset(...edge,a,0,-.96);
+      slattedSeat(p,sx,deck-.13,sz,2.72,a+Math.PI,true);
+      const [lx,lz]=offset(...edge,a,0,-depth+.38);
+      quayLamp(p,lx,deck-.12,lz,4.48);
+      const [rx,rz]=offset(...edge,a,width*.36,-depth+.24);
+      rescue(p,rx,deck-.12,rz,a+Math.PI);
+    }
+  }
+}
+
 export function riverPier(p:Plot){
   p.paint('weathered',0x887867,.173,.782,.025);
   p.paint('oxide',0x674332,.34,.746,.017);
@@ -174,6 +210,7 @@ export function riverPier(p:Plot){
     }
   }
   for(const link of links)approach(p,link);
+  outerBerths(p);
   waterfront(p);
 }
 

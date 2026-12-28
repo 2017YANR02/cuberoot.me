@@ -63,8 +63,8 @@ import { butterfieldSwire22 } from './space-bund-fenghua';
 function frontage(key: string, number: number, ways: number[], create: ShanghaiSite['build']): ShanghaiSite {
   return {
     key, ways,
-    build(lots, material, font, roads) {
-      const group = create(lots, material, font, roads);
+    build(lots, material, font, roads, polygons) {
+      const group = create(lots, material, font, roads, polygons);
       bindBundFrontage(group, lots, number);
       return group;
     },

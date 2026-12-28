@@ -31,13 +31,18 @@ export function arc(x: number, y: number, rx: number, ry: number, count = 16, st
   });
 }
 
-export function yesongYard(lots: Lot, material: MaterialFactory) {
+export function yesongBlock(name: string, lots: Lot, material: MaterialFactory) {
   const { points: [ne,se,sw,nw] } = lots.get('way/446939505')!;
-  const site = block('Yesong Shanghai Dock and Engineering Co', [
+  const site = block(name, [
     (ne[0]+nw[0]+se[0]+sw[0])/4, (ne[1]+nw[1]+se[1]+sw[1])/4,
   ], lots, material);
   const angle = Math.atan2(ne[1]-nw[1]+se[1]-sw[1], ne[0]-nw[0]+se[0]-sw[0]);
-  const { g, finish } = site;
+  return { ...site, angle };
+}
+
+export function yesongYard(lots: Lot, material: MaterialFactory) {
+  const site = yesongBlock('Yesong Shanghai Dock and Engineering Co', lots, material);
+  const { g, finish, angle } = site;
   const heritage = (name: string, role: Parameters<typeof heritageFinish>[1], color: number,
     metal: number, rough: number, glow: number) => heritageFinish(finish(name,color,metal,rough,glow),role);
   const m = {

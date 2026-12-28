@@ -1,11 +1,20 @@
 import type { Material } from 'three';
 import type { Vec3 } from './space-state';
-import { faces, pi, podium, roof, parapet, gallery, portal, side, type Kit } from './space-shanghai-qiantan-center-kit';
+import { block, localFace } from './space-shanghai-block';
+import type { ShanghaiSite } from './space-shanghai-lujiazui';
+import { outlineLight } from './space-shanghai-outline-light';
+import { Members } from './space-shanghai-tower-members';
+import { angle, grade, origin, faces, pi, podium, roof, parapet, gallery, portal, side, type Kit } from './space-shanghai-qiantan-center-kit';
 
 // Fifteen full three-metre bays between tangencies. Three shorter
 // bays follow each radiused corner. Half-stations divide the glazing.
 const glass = 26.36;
 const nose = 27.24;
+const finHalfWidth = .351;
+const gardenRails = [
+  [1.14,.03,.05],[3.05,.082,.064],[4.18,.39,.135],[7.29,.084,.064],[8.39,.41,.135],
+  [11.54,.087,.064],[12.6,.41,.135],[15.77,.084,.064],[16.51,.38,.135],
+] as const;
 export function at(i:number, n:number, y:number, out=glass, shift=0):Vec3 {
   if (n<0) return at((i+3)%4,n+18,y,out,shift);
   if (n>=18) return at((i+1)%4,n-18,y,out,shift);
@@ -71,7 +80,7 @@ function fins({m,quad}:Kit) {
       const y=opening&&index===0?portal:h;
       const n = row[j];
       const p = (out:number,shift:number) => at(i,n,y,out,shift);
-      const half = n>15||n<0 ? .295 : .351;
+      const half = n>15||n<0 ? .295 : finHalfWidth;
       return [p(glass-.025,-half), p(nose,-half), p(nose,half), p(glass-.025,half),
         p(nose+.005,-.018),p(nose+.005,.018)] as const;
     });
@@ -117,7 +126,7 @@ function shaft({m,quad}:Kit) {
     zone(m.pane,floor(first),roof-.36,first,57);
     zone(m.frame,roof-.36,roof,0,1);
     // The blue-hour view shows a lit ribbon behind the first bends.
-    // The actual fins remain unlit and silhouette against the sky garden.
+    // The detachable night detail handles the slender lights on the fins.
     for (const [a,b] of [[0,15],[15,15.5],[15.5,16],[16,16.5],[16.5,17],[17,17.5],[17.5,18]]) {
       const p=(n:number,y:number)=>at(i,n,spring+4.5+y,glass+.021);
       quad(m.night,p(a,.68),p(a,3.19),p(b,3.19),p(b,.68));
@@ -144,10 +153,7 @@ function gardenGlass({m,quad,rod,disc}:Kit) {
           rod(m.reveal,near(h,-off),near(h,-.04),.093);
       }
     }
-    for (const [h,width,offset] of [
-      [1.14,.03,.05],[3.05,.082,.064],[4.18,.39,.135],[7.29,.084,.064],[8.39,.41,.135],
-      [11.54,.087,.064],[12.6,.41,.135],[15.77,.084,.064],[16.51,.38,.135],
-    ]) {
+    for (const [h,width,offset] of gardenRails) {
       const rail=(a:number,b:number) => {
         const p=(n:number,d:number,h0:number)=>at(i,n,low+h+h0,glass-d);
         const depth=width>.2?.25:.072;
@@ -175,3 +181,121 @@ export function centerFacade(k:Kit) {
   fins(k);
   gardenGlass(k);
 }
+
+// The four elevations share one set of light paths. Retain every section
+// across the curved corners. On a flat face join nearly straight runs if
+// the centre line stays within 54 mm of every original fin station.
+function finLightPaths() {
+  const levels = sections().slice(1);
+  return regular.map(bay => {
+    if (bay === 0 || bay >= 14) return levels;
+    let start = 0;
+    return levels.filter((_, k) => {
+      if (k === 0 || k === levels.length - 1) return true;
+      const [lo, a] = levels[start], [hi, b] = levels[k + 1];
+      for (let j = start + 1; j <= k; j++) {
+        const [h, row] = levels[j];
+        const n = a[bay] + (b[bay] - a[bay]) * (h - lo) / (hi - lo);
+        if (Math.abs(n - row[bay]) * 3 > .054) {
+          start = k;
+          return true;
+        }
+      }
+      return false;
+    });
+  });
+}
+
+// KPF's 3 m bays and the four illuminated tiers in TOTO's dusk photograph.
+// The folded profiles and luminaire positions are estimates. The original
+// tower owns the curved fins, glass, louvres and the light band below them.
+// https://www.kpf.com/project/qiantan-center
+// https://www.toto.com/en/project/pdf/Shangri-La_Qiantan.pdf
+export const qiantanCenterFacadeDetails: ShanghaiSite = {
+  key: 'qiantanCenterFacadeDetails',
+  ways: [],
+  requires: [1540167631],
+  build(lots, material) {
+    const { g, finish, group } = block('Qiantan Center facade details', origin, lots, material);
+    const trim = new Members(g, finish('folded aluminium', 0x778a94, .48, .35, .064));
+    const diffuser = new Members(g, finish('garden cove diffusers', 0xffe9c2, .04, .46, 1.08));
+    const trace = new Members(g, outlineLight(finish('fin lighting', 0xeff5ff, .03, .455, .535)));
+    const rails = gardenRails.filter(([, width]) => width > .2);
+    const paths = finLightPaths();
+    const place = localFace(0, 0, angle);
+
+    for (const i of faces) for (let bay = 0; bay < 18; bay++) {
+      // The dusk view past the Shangri-La shows a fine white light on
+      // each fin. Include the soft spill on the rib in the strip width
+      // and lower its radiance so it survives subpixel travel views.
+      let last: [Vec3, Vec3] | undefined;
+      for (const [h, row] of paths[bay]) {
+        const n = row[bay];
+        const half = n > 15 || n < 0 ? .12 : .15;
+        const edge = (d: number) => place(...at(i, n, h + grade, nose + .059, d));
+        const next: [Vec3, Vec3] = [edge(-half), edge(half)];
+        if (last) trace.quad(last[0], next[0], next[1], last[1]);
+        last = next;
+      }
+
+      // The glass and transoms use two chords per corner bay. Interpolate
+      // on those chords so the sill feet meet the actual wall, not an arc.
+      const corner = bay >= 15;
+      function point(t: number, h: number, offset: number) {
+        const n = bay + t;
+        if (!corner) return place(...at(i, n, h + grade, glass + offset));
+        const a = Math.floor(n * 2) / 2;
+        const [x, , z] = at(i, a, h, glass + offset);
+        const [u, , v] = at(i, a + .5, h, glass + offset);
+        const f = 2 * (n - a);
+        return place(x + f * (u - x), h + grade, z + f * (v - z));
+      }
+
+      // Section order is wall contact, folded edge, wall contact. Omit the
+      // hidden face against the vent or the underside of the transom.
+      type Section = [Vec3, Vec3, Vec3];
+      function fold(start: number, end: number, section: (t: number) => Section, outer: Members, caps = true) {
+        const left = section(start), right = section(end);
+        if (caps) {
+          trim.triangle(left[0], left[2], left[1]);
+          trim.triangle(...right);
+        }
+        function span(a: Section, b: Section) {
+          trim.quad(a[0], a[1], b[1], b[0]);
+          outer.quad(a[1], a[2], b[2], b[1]);
+        }
+        if (corner) {
+          const mid = section(.5);
+          span(left, mid);
+          span(mid, right);
+        } else span(left, right);
+      }
+
+      // Flat runs end on the fin returns, leaving no internal end caps.
+      const gap = corner ? .21 : finHalfWidth / 3;
+      for (const level of refuges) {
+        const bottom = floor(level);
+        for (const h of [bottom + .24, bottom + extra - .07]) {
+          fold(gap, 1 - gap, t => [
+            point(t, h - .174, 0), point(t, h - .127, .297), point(t, h, 0),
+          ], trim, corner);
+        }
+      }
+
+      // A downward-facing opal lens hangs directly below each deep rail.
+      // The inner return clears the posts; the outer edge misses the glass.
+      if (!corner && bay % 3 !== 0) continue;
+      for (const [h, width] of rails) {
+        const underside = roof + h - width / 2;
+        fold(corner ? .105 : .04, corner ? .895 : 2.96, t => [
+          point(t, underside, -.24), point(t, underside - .314, -.349),
+          point(t, underside, -.097),
+        ], diffuser);
+      }
+    }
+    trim.flush();
+    diffuser.flush();
+    trace.flush();
+    return group();
+  },
+};

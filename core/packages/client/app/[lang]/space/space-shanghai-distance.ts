@@ -22,6 +22,13 @@ function trimLimit(parent:string,part:string) {
   return 0;
 }
 
+// Streamed Pudong groups carry their site key on the owning group. Keep the
+// authored tower envelope together when a camera is on the opposite bank so a
+// facade does not collapse to a bare OSM block before its crown is resolved.
+function pudongTowerSite(site:string) {
+  return /(?:swfc|tower|jinmao|grand|citigroup|mirae|aurora|finance|standardChartered|marineTower|huaneng|worldFinance|merchantsTower|infoTower|sseTower|cdbTower|insuranceTower|hangSeng|regentPudong)/i.test(site);
+}
+
 // A few thin rails spread over a whole block have a large bounding box.
 // Measure the far mesh once. Counting both faces, including hidden ones,
 // and using the largest world scale keeps the projected coverage conservative.
@@ -56,8 +63,11 @@ export function skylineDetail(root:THREE.Group) {
     if (!(mesh instanceof THREE.Mesh) || mesh instanceof THREE.InstancedMesh ||
         mesh instanceof THREE.SkinnedMesh || !mesh.parent || !mesh.layers.isEnabled(0) || mesh.type==='Reflector') return;
     const parent=mesh.parent.name.replaceAll('_',' ');
-    const trim=trimLimit(parent,mesh.name.replaceAll('_',' '));
-    if (!trim && !mesh.userData.spaceId && !mesh.parent.userData.spaceId) return;
+    const part=mesh.name.replaceAll('_',' ');
+    const site=String(mesh.userData.spacePudongSite ?? mesh.parent.userData.spacePudongSite ?? '');
+    const towerSite=pudongTowerSite(site);
+    const trim=trimLimit(parent,part) || (towerSite ? 3420 : 0);
+    if (!trim && !mesh.userData.spaceId && !mesh.parent.userData.spaceId && !towerSite) return;
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
     box.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
     if (box.isEmpty()) return;

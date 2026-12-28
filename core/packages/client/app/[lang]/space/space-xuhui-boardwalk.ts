@@ -6,10 +6,32 @@ import { stations } from './space-xuhui-land';
 import { runningPath } from './space-xuhui-running';
 import { ease, heading, plaza } from './space-xuhui-survey';
 import { cableRail, quayLamp, rescue } from './space-xuhui-theatre-pier';
-import { facade, slattedSeat } from './space-xuhui-elements';
+import { facade, pathLight, slattedSeat, steps } from './space-xuhui-elements';
 
 const y=plaza+.018;
 const elevation=(v:number)=>y+1.247*ease(-98.83,-71,v)*ease(14.21,-16,v);
+
+function mooringCleat(p:Plot,x:number,y:number,z:number,a:number) {
+  const f=facade(p,x,z,a);
+  f.box('liner',0,y+.075,0,.64,.15,.4);
+  for(const side of [-1,1]) {
+    f.pole('ink',side*.18,0,y+.11,y+.41,.14,8);
+    f.pole('russet',side*.18,0,y+.395,y+.466,.18,8);
+  }
+  f.box('ink',0,y+.44,0,.48,.08,.15);
+  f.box('steel',0,y+.49,0,.34,.035,.1);
+}
+
+function boardwalkServiceCabin(p:Plot,x:number,y:number,z:number,a:number) {
+  const f=facade(p,x,z,a);
+  f.box('shell',0,y+1.02,0,2.2,2.04,1.62);
+  f.box('lid',0,y+2.1,0,2.42,.14,1.84);
+  f.box('panel',0,y+1.12,-.83,1.86,1.56,.045);
+  f.box('pane',-.4,y+1.34,-.86,.5,.58,.05);
+  f.box('pane',.37,y+1.34,-.86,.5,.58,.05);
+  f.box('liner',0,y+.7,-.865,.47,1.03,.055);
+  f.box('honey',0,y+1.72,-.89,.36,.05,.03);
+}
 
 export function runner(p:Plot) {
   p.paint('running-track',0xb96859,0,.842,.024);
@@ -68,6 +90,7 @@ export function runner(p:Plot) {
         const [x,,z]=B(2.374*side);
         p.pole('pontoon',x,z,-2.61,h-.44,.651,12);
         p.pole('zinc',x,z,h-.693,h-.512,.737,10);
+        mooringCleat(p,x,h,z,a+(side<0?Math.PI:0));
       }
     }
     if(j%5===0)p.beam('pontoon',B(-3.412,-.523),B(3.412,-.523),.35,4,.193);
@@ -75,9 +98,27 @@ export function runner(p:Plot) {
       const [x,,z]=B(-2.985);
       quayLamp(p,x,h-.063,z,3.131);
     }
-    if(j%31===8) {
+    if(j%13===4) {
       const [x,,z]=B(3.223);
       rescue(p,x,h-.012,z,a);
+    }
+    if(j%17===6) {
+      const [x,,z]=B(-2.54);
+      pathLight(p,x,h-.012,z,2.18,a+Math.PI);
+    }
+    // A few widened bays break up the long straight run. The extra planks
+    // stay inside the existing guard line and give the river side a useful
+    // seat without changing the route or its elevation profile.
+    if(j%23===8) {
+      const bayA=A(-3.18,-.036),bayB=B(-3.18,-.036),bayC=B(3.18,-.036),bayD=A(3.18,-.036);
+      p.quad('plank',bayA,bayB,bayC,bayD);
+      p.quad('joint',A(-.018,-.045),B(-.018,-.045),B(.018,-.045),A(.018,-.045));
+      for(const side of [-1,1]) {
+        const [x,yy,z]=B(side*2.57,-.57);
+        p.pole('pontoon',x,z,yy-.7,yy-.04,.24,8);
+      }
+      const [sx,sy,sz]=B(2.45,.018);
+      slattedSeat(p,sx,sy,sz,2.24,a+Math.PI,true);
     }
   }
 }
@@ -125,6 +166,28 @@ export function landing(p:Plot){
     for(const [top,end] of [[hi,right],[lo,left]]){
       p.beam('seam',toXYZ(top,start-.134),toXYZ(end,high-.134),.282,4,.264);
       cableRail(p,top,end,start,high);
+    }
+  }
+  // A short edge stair serves the lower maintenance landing. It stays
+  // outside the 9.4 m clear deck and does not interrupt the through route.
+  steps(p,pt(4.25,4.67),pt(4.25,7.58),high-.53,high,1.78,8,true);
+  for(const u of [10.6,22.4,34.6]){
+    const [x,z]=pt(u,4.17);
+    pathLight(p,x,high-.012,z,2.25,a);
+  }
+  for(const u of [15.3,30.2]){
+    const [x,z]=pt(u,4.7);
+    mooringCleat(p,x,high,z,a);
+  }
+  rescue(p,...toXYZ(pt(24.2,4.18),high),a);
+  const [serviceX,serviceZ]=pt(33.25,5.72);
+  boardwalkServiceCabin(p,serviceX,high,serviceZ,a+Math.PI);
+  // The long landing reads as a supported wharf from the river side. Keep
+  // the piers sparse so the open water remains visible between them.
+  for(const u of [5.38,16.92,29.46,36.18]) {
+    for(const s of [-1,1]) {
+      const [x,z]=pt(u,s*3.47);
+      p.pole('precast',x,z,-.87,high-.18,.31,8);
     }
   }
 }

@@ -3,7 +3,7 @@ import { type Lot, type Plan, type Face, wall } from './space-shanghai-block';
 import type { MaterialFactory } from './space-shanghai-geometry';
 import { base, bay, belt, coping, archRadius, pitch, estate, frontage, lower, middle, pair, sides, type Estate } from './space-bund-waitanyuan-kit';
 import { cornice, portico, windowBay } from './space-bund-waitanyuan-front';
-import { residence } from './space-bund-waitanyuan-residence';
+import { residence, WAITANYUAN_ENTRY_CLEAR_WIDTH } from './space-bund-waitanyuan-residence';
 import { garden } from './space-bund-waitanyuan-garden';
 
 const east=-4.51, west=-49.14, loggia=east-1.91;
@@ -285,6 +285,7 @@ export function waitanyuan(lots:Lot,material:MaterialFactory) {
   Object.assign(estateRoot.userData, {
     frontage:2*frontage, groundBayPitch:pitch, groundOpeningWidth:2*archRadius,
     facadeLighting:{width:2*frontage, height:coping},
+    spaceWalkClearance:{entryWidth:WAITANYUAN_ENTRY_CLEAR_WIDTH, doorLeaves:'jamb-open', thresholdHeight:.086},
     reconstruction:'Former British Consulate compound. Arcade, timber shutters, residence and landscaped grounds from photographs. Estimated dimensions.',
   });
   return estateRoot;

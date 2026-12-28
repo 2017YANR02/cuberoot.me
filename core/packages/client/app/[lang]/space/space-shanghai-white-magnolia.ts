@@ -3,7 +3,7 @@ import type { Font } from 'three/addons/loaders/FontLoader.js';
 import type { Vec3 } from './space-state';
 import type { MaterialFactory } from './space-shanghai-geometry';
 import { block, ribbon, scaled, wall, type Lot, type Plan, type Point } from './space-shanghai-block';
-import { atHeight, bays, ceiling, floor, loop, magnoliaKit, office, section, soffit, type Magnolia } from './space-shanghai-white-magnolia-kit';
+import { atHeight, bays, ceiling, floor, loop, magnoliaBearing, magnoliaKit, office, section, soffit, type Magnolia } from './space-shanghai-white-magnolia-kit';
 import { magnoliaLobby } from './space-shanghai-white-magnolia-lobby';
 import { magnoliaOffice } from './space-shanghai-white-magnolia-office';
 import { whiteMagnoliaStage } from './space-shanghai-white-magnolia-stage';
@@ -136,14 +136,14 @@ export function whiteMagnolia(lots: Lot, material: MaterialFactory, font: Font) 
   // The mapped polygon includes the links to both retail wings. Use its
   // short edges to align the office axes, and its entire perimeter for the
   // paving. The actual office plate is the four-sided plan seen from above.
-  const extreme = (axis: 0 | 1, s: number) => outline.reduce((a, b) => s * a[axis] > s * b[axis] ? a : b);
-  const sw = extreme(0, -1), se = extreme(1, 1), nw = extreme(1, -1), ne = extreme(0, 1);
-  const angle = Math.atan2(se[1] - sw[1] + ne[1] - nw[1], se[0] - sw[0] + ne[0] - nw[0]);
+  const angle = magnoliaBearing(outline);
   const c = Math.cos(angle), s = Math.sin(angle);
   const local = outline.map(([x, z]): Point => [x * c + z * s, z * c - x * s]);
   const k = magnoliaKit(site, font);
   tower(k);
   crown(k);
+  // The retail wings belong to magnoliaMall. Enclosing this survey polygon
+  // would wall off the drop-off and both sides of the lobby threshold.
   magnoliaLobby(k, local);
   magnoliaOffice(k);
   const group = site.group();

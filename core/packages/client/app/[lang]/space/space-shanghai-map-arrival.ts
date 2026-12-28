@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
-import { block, localFace, type Lot } from './space-shanghai-block';
+import { block, localFace, ribbon, type Lot } from './space-shanghai-block';
 import type { MaterialFactory } from './space-shanghai-geometry';
 import { arrivalKit, at, ceiling, galleryFloor, lobbyFloor as floor, type ArrivalKit } from './space-shanghai-map-arrival-kit';
 import { ticketHall } from './space-shanghai-map-arrival-service';
@@ -10,11 +10,55 @@ import { mapStone } from './space-shanghai-map-stone';
 import { spanDeck } from './space-shanghai-walkway';
 import plan from './space-shanghai-map-plan.json';
 
+// AJN describes the metal-lined stone points and the paving ending at
+// the doors: https://www.jeannouvel.com/en/projects/shanghai-pudong-art-museum/
+// Estimated folds, fitted to the existing 227 mm stone skin and steel jambs.
+function stoneReturn({g,m}:ArrivalKit, a:number,b:number,base:number,top:number) {
+  // Follow the entire opening with a mitred section. Positive d runs
+  // inwards from the wall. Leave the head light and sill uncovered.
+  const edge = (inset:number,d:number) => [
+    at(a+inset,d,base), at(a+inset,d,top-inset),
+    at(b-inset,d,top-inset), at(b-inset,d,base),
+  ];
+  const face=edge(-.146,-.031), arris=edge(-.024,-.031), fold=edge(.017,-.009);
+  const throat=edge(.03,.109), rebate=edge(.03,.129);
+  ribbon(g,edge(-.162,0),face,m.shadow);
+  ribbon(g,face,arris,m.grey);
+  ribbon(g,arris,fold,m.steel);
+  ribbon(g,fold,throat,m.grey);
+  ribbon(g,throat,rebate,m.shadow);
+  ribbon(g,rebate,edge(.03,.187),m.steel);
+}
+
+// Carry the broken granite joints up each sloping approach. Every segment
+// stays on one plane, ending at the change in grade before the door track.
+function approach({g,m}:ArrivalKit, left:number,right:number,sill:number) {
+  const foot=-3.33, toe=.0626, crest=-.077;
+  const edge=(u:number)=>[at(u,foot,toe),at(u,crest,sill),at(u,.383,sill),at(u,2.49,floor+.0007)];
+  spanDeck(g,m.stone,edge(left),edge(right),.09);
+  const point = (s:number,t:number) =>
+    at(left+(right-left)*s,foot+(crest-foot)*t,toe+(sill-toe)*t+.004);
+  // Oblique cuts meet at shared nodes, with a broader edge at the two
+  // raised sides. The centre joint appears only on the double-width walk.
+  const wide=right-left>3, trim=.026/(right-left);
+  for (const s of [0,1-trim]) ribbon(g,[point(s,0),point(s,1)],[point(s+trim,0),point(s+trim,1)],m.steel);
+  const rows=[[.27,.39,.24],[.73,.62,.8]];
+  for(const [l,c,r] of rows) {
+    const cut=(dt:number)=>[point(trim,l+dt),point(.46,c+dt),point(1-trim,r+dt)];
+    ribbon(g,cut(.0027),cut(-.0027),m.shadow);
+  }
+  if (wide) {
+    const line=(s:number)=>[point(.595+s,0),point(.46+s,rows[0][1]),point(.46+s,rows[1][1]),point(.308+s,1)];
+    ribbon(g,line(-.0023),line(.0023),m.shadow);
+  }
+}
+
 // Replacement for just four *sheets* of the east curtain wall in museumPudong.
 // Keep its original sill, jambs, transom, pulls and intermediate mullions.
 // The public entrance is the tall southern opening. Two other doors open
 // out of the shop, on the opposite side of the ticket and security line.
-function streetDoors({g,m,slab,box,pane,label,bar}:ArrivalKit) {
+function streetDoors(kit:ArrivalKit) {
+  const {m,slab,box,pane,label,bar}=kit;
   const openings = [
     [4.285,12.12,.21,8.322,4,1,3],
     [32.095,38.75,.167,4.97,4,0,0],
@@ -45,8 +89,7 @@ function streetDoors({g,m,slab,box,pane,label,bar}:ArrivalKit) {
       for (const y of [.935,1.746]) bar(m.steel,at(v,e-.14,y),at(v-s*.102,e-.14,y),.023);
     }
     // The kerb-free stone walk rises gently to the existing metal sill.
-    const edge=(u:number)=>[at(u,-3.33,.0626),at(u,-.077,sill),at(u,.383,sill),at(u,2.49,floor+.0007)];
-    spanDeck(g,m.stone,edge(x+.012),edge(z-.012),.09);
+    approach(kit,x+.012,z-.012,sill);
     box(m.steel,mid,.183,sill+.002,z-x-.027,.23,.007);
     if (main) {
       box(m.white,mid,-.025,head+.294,1.39,.082,.351);
@@ -71,6 +114,7 @@ function streetDoors({g,m,slab,box,pane,label,bar}:ArrivalKit) {
   slab(m.plaster,4.31,12.1,.31,4.204,8.213,8.32);
   slab(m.shadow,5.678,10.728,2.56,5.49,floor+.001,floor+.012);
   for(let i=0;i<29;i++) box(m.grey,8.203,2.607+i*.101,floor+.014,5.045,.015,.007);
+  for (const [a,b,base,top] of openings) stoneReturn(kit,a,b,base,top);
 }
 
 // Long section through Entrance 1. Only the lower part of the suspended

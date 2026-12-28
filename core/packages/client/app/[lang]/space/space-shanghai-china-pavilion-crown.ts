@@ -1,6 +1,7 @@
-import { CylinderGeometry } from 'three';
+import { CylinderGeometry, DoubleSide, Mesh } from 'three';
 import { localFace, panel, type Face } from './space-shanghai-block';
-import { faces, piers, rectangle, signs, wellCut, west, type Paint, type Pavilion } from './space-shanghai-china-pavilion-kit';
+import { east, faces, pavilion, piers, rectangle, signs, wellCut, west, type Paint, type Pavilion } from './space-shanghai-china-pavilion-kit';
+import type { ShanghaiSite } from './space-shanghai-lujiazui';
 
 // Reading the southern and western elevations from the two street views.
 // A pencil of struts above each column gives way to staggered cantilevers.
@@ -22,6 +23,8 @@ const westRafters = [
   [-47.25,-35.1,-6.75,13.5,35.1,47.25],
   [-51.3,-41.85,-27,-13.5,5.4,20.25,41.85,51.3],
 ];
+const braceAxes = [-32.4,-19.2,19.2,32.4];
+const parapetPosts = [-35.1,-16.2,16.2,35.1];
 
 // S, W, N, E vent grilles. The seal motifs are built in relief against
 // a shaded cavity. No external typeface is needed for the four directions.
@@ -90,7 +93,7 @@ function brackets(k: Pavilion) {
       quad(m.steel,edge(u-.046,y),edge(u+.046,y),edge(u+.046,60.3),edge(u-.046,60.3));
     }
     // Sixteen inclined braces along the edges, four on the diagonals.
-    for (const u of [-32.4,-19.2,19.2,32.4]) {
+    for (const u of braceAxes) {
       g.beam(f(u,32.3,33.4),f(u,60.3,60.3),.8,m.steel,1.5);
     }
     g.beam(f(33.4,32.3,33.4),f(60.3,60.3,60.3),.8,m.steel,1.5);
@@ -192,7 +195,7 @@ function upperRoof(k: Pavilion) {
         quad(m.steel,f(u,60.094,z),f(u,60.094,t),f(u,60.554,t),f(u,60.554,z));
       }
     }
-    for (const p of [-35.1,-16.2,16.2,35.1]) {
+    for (const p of parapetPosts) {
       panel(g,f,[2.7,2.21,4.91],[p,61.399,63.96],m.reds[3]);
     }
     plane(f,-15.91,15.91,58.95,69.22,15.91,m.walls);
@@ -234,3 +237,121 @@ export function crown(k: Pavilion) {
   brackets(k);
   upperRoof(k);
 }
+
+// The original lighting illuminates the reveals from within, leaving the
+// rafter ends dark. The beam axes and glazing are already in the baked shell.
+// https://commons.wikimedia.org/wiki/File:Expo_2010_China_Pavilion_at_Night.jpg
+// https://commons.wikimedia.org/wiki/File:Expo_2010_China_Pavilion_(Nighttime)_4.jpg
+// https://www.cernet.edu.cn/rd/special_topic/expo2010/201006/t20100603_481755.shtml
+function galleryCoves(k: Pavilion, f: Face, slots: number[], row: number, opal: Paint, returnLight: Paint) {
+  // The first, fourth and sixth glazing ribbons run into a 770 mm slab.
+  // Place the high edge on the slab soffit or the head of the sloping glass.
+  const low = 30.6 + row * 5.4;
+  const h = low + 2.7 - (row === 0 || row === 3 || row === 5 ? .77 : 0);
+  const depth = row === 0 ? 1.76 : 2.53;
+  const limit = Math.min(low+1.14,h+2.7-depth-1.35);
+  // The visible section turns into the room, clear of the glazing plane.
+  // Depths and colour changes on the folded reflector are estimates.
+  function bay(a: number, b: number) {
+    if (b-a < .64) return;
+    const at = (drop: number, inset: number) => (u: number) => f(u,h-drop,h+2.7-inset);
+    const seat=at(0,0), nose=at(.102,.242), fold=at(.417,.801);
+    const back=at(.915,depth), hem=at(.819,depth+.044);
+    const strip = (mat: Paint, front: typeof seat, rear: typeof seat) =>
+      k.quad(mat,front(a),rear(a),rear(b),front(b));
+    strip(k.m.steel,seat,nose);
+    strip(opal,nose,fold);
+    strip(returnLight,fold,back);
+    strip(k.m.steel,back,hem);
+  }
+  // Stop at the real 2.7 m rafters and the inclined steel braces. Keep
+  // the corner mitres and the view below the reflector completely open.
+  const cuts = slots.map(u => [u-1.384,u+1.384]);
+  // CityGeometry.beam rotates a world-aligned 800 x 1500 mm section.
+  // On the east and west returns the long dimension spans the opening.
+  const clear = (f===west || f===east ? 1.5 : .8)/2 + .04;
+  for (const u of braceAxes) cuts.push([u-clear,u+clear]);
+  let start = -limit;
+  for (const [a,b] of cuts.sort(([x],[y]) => x-y)) {
+    bay(start,Math.min(limit,a));
+    start = Math.max(start,b);
+  }
+  bay(start,limit);
+}
+
+function eaveRecesses(k: Pavilion, f: Face, rafters: number[], lamp: Paint) {
+  const solid = [...rafters,...parapetPosts];
+  for (let j=-5; j<5; j++) {
+    // Centre each shallow housing in an opening of the original 1.35 m
+    // sunscreen. Shift by complete openings around the last rafter ends.
+    const u = [0,1,-1,2,-2,3,-3].map(i => (j+.5)*12.15 + i*1.35)
+      .find(x => solid.every(r => Math.abs(r-x)>1.95));
+    if (u===undefined) continue;
+    const edge = (w: number, d: number, h: number) =>
+      [[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,z]) => f(u+w*x,h,65.42+d*z));
+    const outer=edge(.5365,.412,60.254), inner=edge(.318,.267,60.157);
+    for (let i=0; i<4; i++) {
+      const next=(i+1)%4;
+      k.quad(k.m.steel,outer[i],outer[next],inner[next],inner[i]);
+    }
+    // The roof camera sees the back of each fitting, never a second beam.
+    k.quad(k.m.steel,outer[3],outer[2],outer[1],outer[0]);
+    k.quad(lamp,inner[0],inner[1],inner[2],inner[3]);
+  }
+}
+
+function pierReveals(k: Pavilion, bounce: Paint, warm: Paint) {
+  // The photographs show warm light along the two slots on the outer
+  // faces of each core. Turn the light up from the existing foot channel.
+  // Keep the vent blade field open between the paired narrow returns.
+  for (const x of piers) for (const z of piers) {
+    for (const side of [x>0 ? 3 : 1, z>0 ? 0 : 2]) {
+      const f=localFace(x,z,side*Math.PI/2);
+      for (const bank of [-3.415,3.415]) for (const sign of signs) {
+        // The baked cladding already supplies three 46 mm silver stiles
+        // at offsets -1.31, 0 and +1.31. Meet their inside corners only.
+        for (const [u,dir] of [[.023,1],[1.287,-1]]) {
+          const edge = (offset: number, depth: number) => (y: number) =>
+            f(bank+sign*(u+dir*offset),y,depth);
+          const seat=edge(0,9.405),turn=edge(.072,9.465),lip=edge(.238,9.361);
+          const low=9.54,high=27.79;
+          k.quad(bounce,seat(low),seat(high),turn(high),turn(low));
+          k.quad(warm,turn(low),turn(high),lip(high),lip(low));
+        }
+      }
+    }
+  }
+}
+
+export const chinaPavilionCrownDetails: ShanghaiSite = {
+  key: 'chinaPavilionCrownDetails',
+  ways: [],
+  requires: [206382288],
+  build(lots, material) {
+    const k=pavilion(lots,material);
+    const opal=material(0xcab58c,.048,.41,2.24);
+    const returnLight=material(0xb8a283,.063,.45,1.96);
+    const lamp=material(0xffefcf,.064,.27,1.67);
+    opal.name='China Pavilion gallery cove diffusers';
+    returnLight.name='China Pavilion reflected light shelves';
+    lamp.name='China Pavilion eave and pier lighting';
+    k.m.steel.name='China Pavilion recessed housings';
+    for (const m of [opal,returnLight,lamp,k.m.steel]) m.side=DoubleSide;
+    pierReveals(k,returnLight,lamp);
+    faces.forEach((f,side) => {
+      const registers=side%2 ? westRafters : southRafters;
+      registers.forEach((slots,row) => {
+        const rafters=side<2 ? slots : slots.map(u => -u);
+        galleryCoves(k,f,rafters,row,opal,returnLight);
+        if (row===5) eaveRecesses(k,f,rafters,lamp);
+      });
+    });
+    k.g.group.name='China Art Museum inner crown lighting';
+    const group=k.build();
+    // The roof, columns and closed housings already shade the reflectors.
+    for (const child of group.children) {
+      if (child instanceof Mesh && child.material!==k.m.steel) child.castShadow=false;
+    }
+    return group;
+  },
+};

@@ -175,7 +175,9 @@ function makeBoat(route: RiverTrafficRoute, y: number, materials: Map<number, TH
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(.035, .045, route.bridge ? 1.55 : .9, 6), cabin);
   mast.position.set(length * .22, route.bridge ? 1.42 : 1.12, 0);
   object.add(mast);
-  const wakeMaterial = new THREE.MeshBasicMaterial({ color: 0xa8d8df, transparent: true, opacity: .2, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  // Keep the low-poly traffic wake as a subdued translucent cue. Additive
+  // blending made overlapping planes turn into white rectangles at night.
+  const wakeMaterial = new THREE.MeshBasicMaterial({ color: 0x84aeb7, transparent: true, opacity: .11, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide });
   const wake = new THREE.Mesh(new THREE.PlaneGeometry(length * 1.8, beam * 1.8), wakeMaterial);
   wake.rotation.x = -Math.PI / 2;
   wake.position.set(-length * .88, -.015, 0);
@@ -240,6 +242,7 @@ export class RiverBoatTraffic {
 
 const waterShaderNoise = /* glsl */ `
   float rwHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float rwHash2(vec2 p) { return fract(sin(dot(p, vec2(41.73, 289.19))) * 15731.743); }
   float rwNoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
@@ -251,6 +254,17 @@ const waterShaderNoise = /* glsl */ `
     float ring = 1.0 - smoothstep(.03, .12, abs(length(q) - phase * .46));
     float edge = 1.0 - smoothstep(.38, .5, length(q));
     return ring * edge;
+  }
+  float rwShoreRipple(vec2 p, vec4 shore, float t, float wind) {
+    float strength=max(0.,shore.w);
+    if (strength<.001) return 0.;
+    vec2 d=p-shore.xy;
+    float distanceToShore=length(d);
+    float envelope=exp(-distanceToShore*.085)*smoothstep(.8,2.8,distanceToShore);
+    float wavelength=mix(6.5,9.5,rwHash2(shore.xy));
+    float phase=rwHash(shore.xy+vec2(2.7,9.1))*6.28318+shore.z;
+    float ring=sin(distanceToShore*6.28318/wavelength-t*(.48+.16*wind)+phase);
+    return ring*envelope*strength;
   }
 `;
 
@@ -315,19 +329,29 @@ export class HuangpuRiverWater {
           float waveB = rwNoise(flow * 11.0 - vec2(rwTime * .29, rwTime * .23));
           vec2 distortion = (vec2(waveA, waveB) - .5) * (.0012 + .0036 * rwRainAmount);
           vec3 reflected = texture2D(tDiffuse, clamp(projected + distortion, .002, .998)).rgb;
+          float reflectionLuma = dot(reflected, vec3(.2126, .7152, .0722));
+          reflected *= 1.0 / (1.0 + max(reflectionLuma - .76, 0.0) * .62);
           float grazing = pow(1.0 - abs(normalize(rwWorld - cameraPosition).y), 2.0);
           vec3 waterTint = mix(vec3(.47, .68, .74), vec3(.16, .29, .38), rwNight);
           vec3 result = mix(reflected, reflected * waterTint, .56 + .2 * grazing);
           float rain = rwRain(flow * 2.2, rwTime) * rwRainAmount;
           float shorelineGlow = 0.0;
+          float shorelineRipple = 0.0;
           for (int i = 0; i < 8; i++) {
             float distanceToLamp = distance(rwWorld.xz, rwShore[i].xy);
-            shorelineGlow += rwShore[i].w * exp(-distanceToLamp * distanceToLamp * .0019);
+            shorelineGlow += rwShore[i].w * exp(-distanceToLamp * distanceToLamp * .0026);
+            shorelineRipple += rwShoreRipple(rwWorld.xz, rwShore[i], rwTime, rwWind);
           }
-          float laneGlow = (1.0 - smoothstep(.12, .48, abs(fract(rwUv.x * 9.0 + rwTime * .006) - .5))) * rwNight;
-          vec3 amber = vec3(1.0, .31, .08) * (shorelineGlow * .31 + laneGlow * .15) * rwNight;
-          vec3 blue = vec3(.22, .61, .78) * rain * .34;
-          gl_FragColor = vec4(result + amber + blue, 1.0);`,
+          shorelineGlow = min(shorelineGlow, 1.65);
+          float glintField = rwNoise(rwWorld.xz * .086 + vec2(rwTime * .018, -rwTime * .011));
+          float glintGate = smoothstep(.74, .93, glintField) * (1.0 - smoothstep(420.0, 1080.0, length(rwWorld - cameraPosition)));
+          float rippleGate = smoothstep(.08, .54, abs(shorelineRipple));
+          vec3 amber = vec3(1.0, .31, .08) * (shorelineGlow * .19 + glintGate * .085 + rippleGate * .04) * rwNight;
+          vec3 blue = vec3(.22, .61, .78) * (rain * .25 + abs(shorelineRipple) * .024);
+          vec3 lit = result + amber + blue;
+          float litLuma = dot(lit, vec3(.2126, .7152, .0722));
+          lit *= 1.0 / (1.0 + max(litLuma - .84, 0.0) * .48);
+          gl_FragColor = vec4(lit, 1.0);`,
       );
     material.uniforms.rwTime = this.time;
     material.uniforms.rwNight = this.night;

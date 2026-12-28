@@ -28,7 +28,21 @@ const correction = new Map([
   ['way/865171639', 150.21],
   ['way/1376876640', 19.1],
   ['way/745277168', 16.628],
+  ['way/865171642', 47],
+  ['way/865171643', 47],
+  ['way/865171644', 70],
+  ['way/865171645', 70],
+  ['way/865171646', 40],
   ['way/865171647', 35.64],
+  ['way/865171648', 24],
+  ['way/865171649', 30],
+  ['way/863990748', 26.59],
+  ['way/865171656', 16.72],
+  ['way/865171657', 15.48],
+  ['way/865171652', 14.02],
+  ['way/865171653', 14.02],
+  ['way/865171654', 14.02],
+  ['way/865171655', 14.02],
   ['way/307455604', 14.676],
   ['way/1271909276', 14.73],
   ['way/307448822', 41.35],
@@ -344,6 +358,9 @@ export function cityReflectionUniforms(m: THREE.Material) {
 export const skylineShader = /* glsl */ `
   uniform sampler2D pdCity, pdGround;
   uniform vec4 pdAnchor;
+  float pdWindowHash(vec2 p) {
+    return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);
+  }
   vec4 pdBand(vec2 rel,vec2 ray,float rise,float depth,float row,float pixel) {
     // Shift a lookup from the building's centre to this particular pane.
     // The sampled depth supplies a more precise vertical intersection.
@@ -357,11 +374,15 @@ export const skylineShader = /* glsl */ `
     float h=y/3.95;
     float s=wall.w/2.3;
     float resolve=1.-smoothstep(.45,4.5,pixel*wall.x);
-    float strip=1.-smoothstep(.32,.47,abs(fract(h)-.5));
-    float pane=strip*(1.-smoothstep(.36,.49,abs(fract(s)-.5)));
-    float warm=pdNoise(floor(vec2(s*.5,h)));
-    float day=wall.z*(.72-.22*resolve*(pane-.39)+.095*(warm-.5)*resolve);
-    float night=mix(.06,.015+.63*step(.73,warm)*pane,resolve);
+    float floorIndex=floor(max(0.,h));
+    float rowHash=pdWindowHash(vec2(floorIndex+wall.w*.11,wall.x*.013));
+    float bayHash=pdWindowHash(vec2(floor(s)+wall.w*.037,floorIndex*1.37+wall.x*.007));
+    float strip=1.-smoothstep(.29+.05*rowHash,.47+.04*rowHash,abs(fract(h)-.5));
+    float pane=strip*(1.-smoothstep(.34+.05*bayHash,.49+.03*bayHash,abs(fract(s)-.5)));
+    float warm=pdNoise(floor(vec2(s*.5+wall.z*3.,h+rowHash*.37)));
+    float tone=mix(.88,1.08,pdWindowHash(vec2(wall.z*17.+wall.w*.013,floorIndex*.71)));
+    float day=wall.z*tone*(.72-.22*resolve*(pane-.39)+.095*(warm-.5)*resolve);
+    float night=mix(.06,.015+.63*step(.73,warm)*pane*mix(.72,1.08,rowHash),resolve);
     float depthFade=1.-.61*smoothstep(140.,2070.,wall.x);
     return vec4(day,night,depthFade,mask);
   }

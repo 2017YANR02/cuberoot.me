@@ -66,6 +66,67 @@ export const contour=(t:Office,out=0,cut=0):Plan=>Array.from({length:t.n},(_,i)=
 
 export const gateIndex=(t:Office)=>(t.index===2?0:t.n/2)+3+t.bays/2;
 
+// Add the parts that remain legible when the Origin New Bund towers are
+// viewed from the river.  The base curtain is intentionally continuous, so
+// these are shallow, independent overlays rather than a second solid wall.
+// A stable hash keeps the occupied rooms and mullions fixed between frames.
+function facadeDetails(k:Port,t:Office,stop:number,bands:number) {
+  const { g, band, panes, m } = k;
+  const glowHash = (floor:number, bay:number) =>
+    (floor * 37 + bay * 19 + t.index * 23 + ((floor + 3 * bay) % 7) * 11) % 29;
+
+  // Every floor has a shallow recessed slab edge.  The existing truss spans
+  // two floors at a time, while this darker line restores the individual
+  // storey rhythm along the straight elevations and around the corners.
+  for (let floor = 0; floor < bands * 2; floor++) {
+    const y = deck + floor * t.rise;
+    if (y >= stop - .02) break;
+    band(loop(contour(t, .058)), y - .035, .061, m.shadow);
+    if (floor % 3 === 1) band(loop(contour(t, .082)), y + .041, .024, m.edge);
+  }
+
+  // Slim mullions sit behind the projecting white ribs.  They are sampled at
+  // bay centres and stop just short of each slab so the dark joints read as
+  // window frames instead of a new opaque facade.
+  for (let floor = 0; floor < bands * 2; floor++) {
+    const low = deck + floor * t.rise + .48;
+    const high = Math.min(stop - .37, low + t.rise - .94);
+    if (high <= low) continue;
+    for (let bay = 0; bay < t.n; bay++) {
+      if ((bay + floor * 2 + t.index) % 3 === 1) {
+        const p = profile(t, bay + .5, .092);
+        g.beam([p[0], low, p[1]], [p[0], high, p[1]], .045, m.shadow);
+      }
+      // A sparse, deterministic set of warm rooms breaks up the perfectly
+      // regular glass shader.  The narrow pane leaves the dark mullion and
+      // the curtain texture visible on both sides.
+      if (glowHash(floor, bay) < 4) {
+        const a = profile(t, bay + .12, .118);
+        const b = profile(t, bay + .83, .118);
+        panes([a, b], low + .06, Math.max(.38, high - low - .12),
+          m.cove, 1.43, 40 + floor, 1);
+      } else if (glowHash(floor, bay) === 7) {
+        const a = profile(t, bay + .19, .121);
+        const b = profile(t, bay + .48, .121);
+        panes([a, b], low + .18, Math.max(.28, high - low - .34),
+          m.strip, 1.43, 70 + floor, 1);
+      }
+    }
+  }
+
+  // A narrow illuminated line under the crown and a second return at the
+  // parapet make the two towers read as separate caps at night.  Planting and
+  // plant equipment remain behind these lines in `plant()` below.
+  band(loop(contour(t, .71)), t.ridge - .27, .065, m.shadow);
+  band(loop(contour(t, .74)), t.ridge - .198, .032, m.strip);
+  band(loop(contour(t, .76)), t.ridge - .11, .045, m.edge);
+  for (let bay = 0; bay < t.n; bay += 4) {
+    const p = profile(t, bay + .5, .78);
+    g.beam([p[0], t.ridge - .22, p[1]], [p[0], t.ridge - .03, p[1]],
+      .052, bay % 8 === 0 ? m.cove : m.gold);
+  }
+}
+
 type Vertex=[x:number,y:number,z:number];
 // Batch the mitres and quarter-elliptical returns in one buffer. There
 // are no coplanar rear pieces on the glass. Each flared end terminates
@@ -233,5 +294,6 @@ export function tower(k:Port,t:Office) {
   k.rail(loop(contour(t,-.21)),t.vent+1.237,false,.944);
   band(loop(contour(t,.655)),t.vent-.43,.074,m.strip);
   finish();
+  facadeDetails(k,t,stop,bands);
   plant(k,t);
 }

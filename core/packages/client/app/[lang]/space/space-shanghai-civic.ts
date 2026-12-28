@@ -4,7 +4,7 @@ import type { Vec3 } from './space-state';
 import type { CityGeometry, MaterialFactory } from './space-shanghai-geometry';
 import { block, front, length, localFace, onFace, panel, wordmark, type Lot, type Plan, type Point } from './space-shanghai-block';
 import { avenueTree, type Crown } from './space-shanghai-avenue';
-import { tree } from './space-shanghai-planting';
+import { crownUnderstory, tree } from './space-shanghai-planting';
 import { avenueLamp, signalHead, type AvenueLamp, type SignalHead } from './space-shanghai-crossings';
 import { civicFinishes } from './space-shanghai-civic-materials';
 import { picnicTable, planter, riverBed } from './space-shanghai-furnishing';
@@ -132,6 +132,14 @@ function buildSchedule(site: CivicWorks, data: Schedule) {
   const leaf=['maple','privet','tallow','bamboo','willow','cedar','camphor','magnolia','ginkgo'];
   for (const row of data.crowns ?? []) {
     avenueTree(g,row,surface(row[8]===3?'bamboo-culm':'bark'),surface(leaf[row[8]]+'-leaves'));
+  }
+  // Crown-only Pudong river plans carry surveyed trees without slab
+  // schedules. Add small seasonal understory islands beneath those rows
+  // only. Existing slab plans already own their beds, and the sparse spacing
+  // leaves the river walk and its clear approaches untouched.
+  const crowns = data.crowns;
+  if (!data.slabs?.length && crowns?.length) {
+    crownUnderstory(g, crowns, surface, crowns.length % 7);
   }
   for (const lamp of data.lamps ?? []) avenueLamp(site,lamp);
   for (const signal of data.signals ?? []) signalHead(site,signal);

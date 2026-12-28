@@ -9,6 +9,9 @@ type Material = THREE.Material;
 export type Opening = { x: number; y: number; w: number; h: number; cols: number };
 export type Bank = ReturnType<typeof bankKit>;
 export const hands = [-1, 1] as const;
+// The existing clear skin carries the sky reflection. Broaden the stone's
+// specular response under the wall washers without whitening the doorway.
+export const communicationsMarble = { color: 0x384447, roughness: .36 };
 
 // All facade dimensions are in metres above the present pavement. Across runs
 // left to right from the street. Positive out points towards the observer.
@@ -31,7 +34,7 @@ export function bankKit(lots: Lot, material: MaterialFactory, font: Font) {
     lime: heritageFinish(finish('pale relief', 0xebe4d6, .02, .78, .051), 'trim'),
     rebate: heritageFinish(finish('chamfered reveals', 0xb2ab9d, .03, .78, .034), 'granite'),
     shadow: finish('recesses and joints', 0x292727, .04, .85, .018),
-    marble: heritageFinish(finish('black marble slabs', 0x20252a, .16, .155, .023), 'granite'),
+    marble: heritageFinish(finish('black marble slabs', communicationsMarble.color, .16, communicationsMarble.roughness, .023), 'granite'),
     steel: heritageFinish(finish('steel casements', 0x202528, .32, .45, .023), 'bronze'),
     zinc: heritageFinish(finish('weathered metal', 0x656259, .39, .49, .027), 'bronze'),
     brass: heritageFinish(finish('patinated brass', 0x926633, .49, .32, .12), 'bronze'),

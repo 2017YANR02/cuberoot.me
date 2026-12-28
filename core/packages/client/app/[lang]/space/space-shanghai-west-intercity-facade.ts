@@ -25,10 +25,20 @@ function shades(k:IC) {
       for (let f=2;f<8;f++) {
         const lo=floor[f],hi=floor[f+1];
         const view=f===7 && (main&&j>=41 || i===1&&j<8);
+        // A narrow dark room box sits behind the curtain plane. It gives
+        // oblique river views a real setback instead of a single pasted
+        // colour, while leaving the existing guest-window material visible.
+        if (b-a>.16) pane(m.shadow,at,a+.055,b-.055,lo+.055,hi-.055,-.078);
         if (view) {
           pane(m.glass,at,a,b,lo,lo+3.11);
           pane(m.black,at,a,b,lo+3.11,hi);
         } else pane(m.window,at,a,b,lo,hi,0,j,f);
+        // Only a few rooms show a warm interior line. The deterministic
+        // spacing avoids the regular LED-band look of the earlier pass.
+        if ((i*19+j*7+f*3)%13===4) {
+          const lightLo=lo+(hi-lo)*.27, lightHi=lo+(hi-lo)*.72;
+          rect(m.amber,(a+b)/2,lightLo,lightHi,.012,Math.max(.14,b-a-.18),.024);
+        }
       }
       // The blade fixing is on the pane joint. Keep a clear strip of glass
       // at the two street corners, visible under the roof inscription.
@@ -48,6 +58,10 @@ function shades(k:IC) {
         const at=lo+(hi-lo)*(split*.78+.22*split*split*(3-2*split));
         slot(m.fin,at,hi);
         slot(m.dark,lo,at);
+        // Small external drip/shade blades interrupt the six-storey fins
+        // and break the otherwise continuous horizontal highlight.
+        if (j%3===1 && f>=3 && f<=6)
+          rect(m.steel,stem,hi-.095,hi-.035,.56,Math.max(.12,b-a-.16),.042);
         if (main||flank) {
           const light=main?m.amber:m.azure;
           const cut=odd?at:lo;

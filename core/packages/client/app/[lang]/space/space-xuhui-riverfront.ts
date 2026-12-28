@@ -1,7 +1,7 @@
 import type { Point, Plan } from './space-shanghai-block';
 import { plot, type Plot } from './space-xuhui-plot';
 import { Plants, leaf } from './space-xuhui-botany';
-import { slattedSeat, utilityCover, facade } from './space-xuhui-elements';
+import { pathLight, slattedSeat, steps, utilityCover, facade } from './space-xuhui-elements';
 import { offset, tau } from './space-xuhui-kit';
 import { heading, between, mix, polar, plaza as y } from './space-xuhui-survey';
 import { cableRail, rescue, quayLamp } from './space-xuhui-theatre-pier';
@@ -20,6 +20,34 @@ function shore(z:number):Point {
     if(z<=b[1])return [mix(a[0],b[0],(z-a[1])/(b[1]-a[1])),z];
   }
   return bank[bank.length-1];
+}
+
+function shoreHeading(z:number) {
+  return heading(shore(z-.6),shore(z+.6));
+}
+
+function mooringCleat(p:Plot,x:number,y:number,z:number,a:number) {
+  const f=facade(p,x,z,a);
+  f.box('liner',0,y+.076,0,.67,.15,.42);
+  for(const side of [-1,1]) {
+    f.pole('ink',side*.19,0,y+.11,y+.42,.145,8);
+    f.pole('russet',side*.19,0,y+.405,y+.477,.19,8);
+  }
+  f.box('ink',0,y+.45,0,.5,.085,.16);
+  f.box('steel',0,y+.502,0,.35,.035,.11);
+}
+
+function riverServiceCabin(p:Plot,x:number,y:number,z:number,a:number) {
+  const f=facade(p,x,z,a);
+  // Keep this service hut shallow and outside the running line. It reads as
+  // a pump and first-aid store without becoming another riverside building.
+  f.box('shell',0,y+1.05,0,2.35,2.1,1.72);
+  f.box('lid',0,y+2.16,0,2.58,.14,1.94);
+  f.box('panel',0,y+1.16,-.88,1.98,1.62,.045);
+  f.box('pane',-.43,y+1.37,-.915,.54,.61,.05);
+  f.box('pane',.4,y+1.37,-.915,.54,.61,.05);
+  f.box('liner',0,y+.72,-.92,.5,1.08,.055);
+  f.box('honey',0,y+1.78,-.95,.39,.05,.03);
 }
 function dike(p:Plot) {
   const levels=[...bank.map(([,z])=>z),-123.628,-120.794,-114.184,-108.677,-94.172,-80.663,-32.516,
@@ -49,6 +77,58 @@ function dike(p:Plot) {
     const [x]=shore(z);
     if(z< -83||z>6)quayLamp(p,x-5.864,y,z,5.013);
     if(z>7||z<-140)rescue(p,x-.569,y,z,1.36);
+  }
+  // Low cleats and additional rings sit on the water side of the coping.
+  // They are spaced away from the continuous running line behind the dike.
+  for(const z of [-193,-151,-112,-61,-18,24,56]){
+    const edge=shore(z),a=shoreHeading(z),[x,v]=offset(...edge,a,0,-1.73);
+    mooringCleat(p,x,y,v,a+Math.PI);
+    const [rx,rz]=offset(...edge,a,0,-.72);
+    rescue(p,rx,y,rz,a+Math.PI);
+  }
+  // The -87 m break carries the elevated running path. Both stair rails
+  // and a low platform here would cross the bend at runner height.
+  for(const z of [-117,10,71]){
+    const edge=shore(z),a=shoreHeading(z);
+    const top=offset(...edge,a,0,-.34),bottom=offset(...edge,a,0,-3.72);
+    steps(p,bottom,top,y-.56,y,2.18,8,true);
+  }
+}
+
+// Lower decks in the two southern flood wall openings.
+function riverPlatforms(p:Plot) {
+  const stations=[
+    {z:10.94,width:3.78,depth:4.12,hasLampAndRing:true},
+    {z:71.64,width:3.24,depth:3.68,hasLampAndRing:false},
+  ];
+  for(const {z,width,depth,hasLampAndRing} of stations) {
+    const edge=shore(z),a=heading(shore(z-.45),shore(z+.45));
+    const plan:Plan=[
+      offset(...edge,a,-width*.5,-.44),
+      offset(...edge,a,width*.5,-.44),
+      offset(...edge,a,width*.5,-depth),
+      offset(...edge,a,-width*.5,-depth),
+    ];
+    p.slab('precast',plan,y-.64,y-.39);
+    p.slab('granite-pavers',plan,y-.39,y-.15);
+    p.stick('lip',plan[3],plan[2],y-.095,.13,.236);
+    cableRail(p,plan[0],plan[3],y-.025);
+    cableRail(p,plan[1],plan[2],y-.025);
+    cableRail(p,plan[2],plan[3],y-.025);
+    for(const u of [-width*.32,width*.32]) {
+      const [x,z0]=offset(...edge,a,u,-depth+.31);
+      p.pole('precast',x,z0,y-.92,y-.37,.31,8);
+      p.pole('ink',x,z0,y-.17,y+.48,.146,8);
+      p.box('zinc',x,y+.49,z0,.206,.073,.206,a);
+    }
+    const [sx,sz]=offset(...edge,a,0,-.94);
+    slattedSeat(p,sx,y-.15,sz,width-1.04,a+Math.PI,true);
+    if(hasLampAndRing) {
+      const [lx,lz]=offset(...edge,a,0,-depth+.39);
+      quayLamp(p,lx,y-.14,lz,4.34);
+      const [rx,rz]=offset(...edge,a,width*.37,-depth+.26);
+      rescue(p,rx,y-.14,rz,a+Math.PI);
+    }
   }
 }
 
@@ -88,6 +168,7 @@ function riverside(p:Plot) {
     [[218.23,13.68],[220.47,22.64],[227.574,49.23]],
   ] as Plan[])p.strip('verge',segment,y+.015,2.116);
   dike(p);
+  riverPlatforms(p);
   runner(p);
   landing(p);
   pierSign(p,225.831,27.425,1.354);
@@ -96,6 +177,13 @@ function riverside(p:Plot) {
     const [x]=shore(v);
     utilityCover(p,x-7.23,y,v,.239);
   }
+  for(const z of [-182,-96,-8,48]){
+    const edge=shore(z),a=shoreHeading(z),[x,v]=offset(...edge,a,0,-2.35);
+    pathLight(p,x,y,v,2.62,a+Math.PI);
+  }
+  const cabinEdge=shore(-55.4),cabinAngle=shoreHeading(-55.4);
+  const [cabinX,cabinZ]=offset(...cabinEdge,cabinAngle,0,4.7);
+  riverServiceCabin(p,cabinX,y,cabinZ,cabinAngle+Math.PI);
 }
 
 function shoreBeds(p:Plot) {

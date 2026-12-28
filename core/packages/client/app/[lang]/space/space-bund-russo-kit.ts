@@ -7,6 +7,7 @@ import type { Vec3 } from './space-state';
 type Mat = THREE.Material;
 type Finish = (role: string, color: number, metal?: number, rough?: number, light?: number) => Mat;
 
+export const russoGold = { color: 0xefbe64, metalness: .79, roughness: .31 };
 export const both = [-1, 1];
 export const steps = (count: number) => Array.from({ length: count }, (_, i) => i);
 export const offset = (f: Face, x: number, y = 0, z = 0): Face => (u, h, out = 0) => f(u + x, h + y, out + z);
@@ -36,7 +37,7 @@ export function bankKit(g: CityGeometry, finish: Finish) {
     graphite: heritageFinish(finish('cast leaves', 0x675a4d, .45, .43, .074), 'bronze'),
     frame: heritageFinish(finish('anodised sashes', 0x37393a, .54, .41, .035), 'bronze'),
     bronze: heritageFinish(finish('door brass', 0xb39a63, .58, .37, .15), 'bronze'),
-    gilding: heritageFinish(finish('gilded letters', 0xfbd078, .47, .24, .084), 'bronze'),
+    gilding: heritageFinish(finish('gilded letters', russoGold.color, russoGold.metalness, russoGold.roughness, .084), 'bronze'),
     dark: heritageFinish(finish('shaded glazing', 0x21303a, .19, .29, .021), 'window'),
     blue: heritageFinish(finish('sky glass', 0x4d6572, .21, .27, .047), 'window'),
     drape: heritageFinish(finish('drawn sheers', 0x707978, .11, .43, .083), 'window'),

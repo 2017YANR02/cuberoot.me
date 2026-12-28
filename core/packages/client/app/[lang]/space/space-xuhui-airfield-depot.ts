@@ -1,9 +1,10 @@
 import type { Plan } from './space-shanghai-block';
 import { ap, apronEnd, heading, mapApron } from './space-xuhui-airfield-apron';
-import { facade } from './space-xuhui-elements';
+import { facade, numberPlate, warningPlacard, wayfindingSign } from './space-xuhui-elements';
 import { arc, ring } from './space-xuhui-kit';
 import type { Plot } from './space-xuhui-plot';
 import { between, mix, plaza as y, right } from './space-xuhui-survey';
+import signs from './space-shanghai-inscriptions.json';
 
 const lane=y+.006;
 const paint=lane+.022;
@@ -124,6 +125,8 @@ function loadingBays(p:Plot){
       p.lathe('chalk',u,v,[[.099,level+.318],[.066,level+.457]],8);
       p.lathe('signal',u,v,[[.066,level+.457],[.034,level+.608],[.019,level+.608]],8);
     }
+    const [plateX,plateZ]=ap(-69.2,end-.91);
+    numberPlate(p,plateX,plateZ,level+.036,heading,end<60?'A1':'A2',.72,.54);
   }
 }
 
@@ -301,6 +304,9 @@ function serviceShelter(p:Plot) {
     for(let i=0;i<=8;i++)f.box('zinc',d*2.483,base+.791+i*.162,2.765,4.45,.079,.132);
     for(const v of [-2.611,2.611])f.box('steel',d*8.023,base+1.455,v,.096,2.966,.109);
   }
+  const [x,z]=ap(-54.182,-19.082);
+  wayfindingSign(p,x,z,base+1.98,heading+right,
+    signs.xuhuiServiceExit,signs.xuhuiServiceExitEn,3.92,.91);
 }
 
 function gate(p:Plot) {
@@ -323,6 +329,9 @@ function gate(p:Plot) {
     box('slate',d*4.916,.271,.919,.384,1.228,.388);
     box('amber',d*4.921,.936,.908,.296,.114,.27);
   }
+  const [boardX,boardZ]=ap(-22.36,29.36);
+  warningPlacard(p,boardX,boardZ,lane+.08,heading+right,
+    signs.xuhuiNoEntry,signs.xuhuiNoEntryEn,3.48,.82);
 }
 export function airDepot(p:Plot){
   road(p);
