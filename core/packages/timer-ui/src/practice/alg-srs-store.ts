@@ -483,10 +483,9 @@ export function autoMarkFromSrs(key: string, next: SrsRec, grade: SrsGrade): voi
 export type SrsOverview = Record<string, SrsSetStat>;
 
 /** 扫本地所有 `srs:recs:*`。 */
-export function scanLocalSrsOverview(now: number): { overview: SrsOverview; recs: Record<string, SrsRecs> } {
-  const overview: SrsOverview = {};
+function scanLocalSrsRecords(): Record<string, SrsRecs> {
   const all: Record<string, SrsRecs> = {};
-  if (typeof window === 'undefined') return { overview, recs: all };
+  if (typeof window === 'undefined') return all;
   const prefix = 'srs:recs:';
   const keys: string[] = [];
   try {
@@ -494,7 +493,7 @@ export function scanLocalSrsOverview(now: number): { overview: SrsOverview; recs
       const k = practiceStorage.key(i);
       if (k && k.startsWith(prefix)) keys.push(k);
     }
-  } catch { return { overview, recs: all }; }
+  } catch { return all; }
   for (const k of keys) {
     const ps = k.slice(prefix.length);
     try {
@@ -511,11 +510,28 @@ export function scanLocalSrsOverview(now: number): { overview: SrsOverview; recs
       if (isSq1CsTarget(puzzle, setSlug) && JSON.stringify(recs) !== JSON.stringify(parsed)) {
         persistItem(k, JSON.stringify(recs));
       }
-      const stat = summarizeSrs(recs, now);
-      if (stat.tracked > 0) { overview[ps] = stat; all[ps] = recs; }
+      all[ps] = recs;
     } catch { /* 坏 JSON 跳过 */ }
   }
-  return { overview, recs: all };
+  return all;
+}
+
+// 重置记录仍需要参与跨设备的时间戳合并，只在交给进度页时去掉。
+function scheduledOverview(all: Record<string, SrsRecs>, now: number) {
+  const overview: SrsOverview = {};
+  const recs: Record<string, SrsRecs> = {};
+  for (const ps in all) {
+    const cards = Object.fromEntries(Object.entries(all[ps] ?? {}).filter(([, card]) => card?.n > 0));
+    const stat = summarizeSrs(cards, now);
+    if (!stat.tracked) continue;
+    overview[ps] = stat;
+    recs[ps] = cards;
+  }
+  return { overview, recs };
+}
+
+export function scanLocalSrsOverview(now: number) {
+  return scheduledOverview(scanLocalSrsRecords(), now);
 }
 
 // ── 重置(/alg/progress 的「重置进度」)────────────────────────────────
@@ -635,7 +651,7 @@ export async function resetSrsDaily(): Promise<void> {
 
 export interface SrsDashboardData {
   overview: SrsOverview;
-  /** 每套 set 的完整记录(算到期预测 / 薄弱卡用)。 */
+  /** 每套 set 的已排期记录(算到期预测 / 薄弱卡用)。 */
   recs: Record<string, SrsRecs>;
   daily: SrsDaily;
   /** 云端是否供了数据(false = 纯本地,UI 提示登录同步)。 */
@@ -653,10 +669,10 @@ export async function loadSrsDashboard(now: number, options?: { readOnly?: boole
   }
   const session = getSessionToken();
   const stale = { overview: {}, recs: {}, daily: {}, fromCloud: false };
-  const local = scanLocalSrsOverview(now);
+  const local = scanLocalSrsRecords();
   const localDaily = loadDaily();
   if (!cloudEnabled()) {
-    return { overview: local.overview, recs: local.recs, daily: localDaily, fromCloud: false };
+    return { ...scheduledOverview(local, now), daily: localDaily, fromCloud: false };
   }
   if (!options?.readOnly) await flushSrs();
   if (session !== getSessionToken()) return stale;
@@ -665,9 +681,8 @@ export async function loadSrsDashboard(now: number, options?: { readOnly?: boole
     daily: Array<[string, number, number]>;
   }>('/v1/alg/srs');
   if (session !== getSessionToken()) return stale;
-  if (!data) return { overview: local.overview, recs: local.recs, daily: localDaily, fromCloud: false };
+  if (!data) return { ...scheduledOverview(local, now), daily: localDaily, fromCloud: false };
 
-  const recs: Record<string, SrsRecs> = { ...local.recs };
   for (const s of data.sets ?? []) {
     const ps = `${s.puzzle}/${s.set}`;
     const cloud = normalizeStoredSq1CsRecord(
@@ -676,16 +691,11 @@ export async function loadSrsDashboard(now: number, options?: { readOnly?: boole
       s.recs ?? {},
       (current, incoming) => current.t > incoming.t ? current : incoming,
     );
-    recs[ps] = mergeSrs(local.recs[ps] ?? {}, cloud).merged;
-  }
-  const overview: SrsOverview = {};
-  for (const ps in recs) {
-    const stat = summarizeSrs(recs[ps], now);
-    if (stat.tracked > 0) overview[ps] = stat;
+    local[ps] = mergeSrs(local[ps] ?? {}, cloud).merged;
   }
   const cloudDaily: SrsDaily = {};
   for (const [d, n, again] of data.daily ?? []) cloudDaily[d] = [n, again];
-  return { overview, recs, daily: mergeDaily(localDaily, cloudDaily), fromCloud: true };
+  return { ...scheduledOverview(local, now), daily: mergeDaily(localDaily, cloudDaily), fromCloud: true };
 }
 
 export function resetAlgSrsProfile() {

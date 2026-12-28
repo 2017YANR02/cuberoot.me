@@ -4,7 +4,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AlgCase } from '@cuberoot/shared/alg';
-import { dayKey } from '@cuberoot/shared/practice/alg-srs';
+import { dayKey, newSrsRec, scheduleNext } from '@cuberoot/shared/practice/alg-srs';
 
 const mocks = vi.hoisted(() => ({
   token: 'test-session-token' as string | null,
@@ -18,7 +18,8 @@ vi.mock('@cuberoot/timer-ui/practice/services', async () => {
       getItem: (k: string) => localStorage.getItem(k),
       setItem: (k: string, v: string) => localStorage.setItem(k, v),
       removeItem: (k: string) => localStorage.removeItem(k),
-      keys: () => Object.keys(localStorage),
+      get length() { return localStorage.length; },
+      key: (i: number) => localStorage.key(i),
     },
     persistItem: (k: string, v: string) => { localStorage.setItem(k, v); return true; },
     sessionFetch: (input: RequestInfo | URL, init?: RequestInit) => mocks.fetchMock(input, init),
@@ -101,6 +102,26 @@ describe('alg-srs-store cloud sync recovery & undo', () => {
     resetAlgSweepProfile();
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('merges resets before excluding unscheduled cards and fully reset sets from progress', async () => {
+    const now = Date.now();
+    const reset = { ...newSrsRec(), t: now };
+    const graded = scheduleNext(undefined, 0, now - 100);
+    localStorage.setItem('srs:recs:3x3/oll', JSON.stringify({ A: reset }));
+    localStorage.setItem('srs:recs:3x3/pll', JSON.stringify({ T: graded, Y: graded, Z: reset }));
+    mocks.fetchMock.mockResolvedValue(okJson({ sets: [
+      { puzzle: '3x3', set: 'oll', recs: { A: graded } },
+      { puzzle: '3x3', set: 'pll', recs: { T: reset } },
+      { puzzle: '3x3', set: 'f2l', recs: { B: reset } },
+    ] }));
+    const dashboard = await loadSrsDashboard(now);
+    expect(dashboard.recs).toEqual({ '3x3/pll': { Y: graded } });
+    expect(Object.keys(dashboard.overview)).toEqual(['3x3/pll']);
+    expect(dashboard.overview['3x3/pll'].due).toBe(1);
+
+    mocks.token = null;
+    expect((await loadSrsDashboard(now)).recs).toEqual({ '3x3/pll': { T: graded, Y: graded } });
   });
 
   function seedOfflineReviews() {
