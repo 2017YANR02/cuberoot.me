@@ -31,7 +31,7 @@ function statusLabel(track: ManagedTrack): string {
     ? tr({ zh: '已下架', en: 'Removed' })
     : tr({ zh: '静态曲库', en: 'Library' });
   if (track.status === 'published') return tr({ zh: '已发布', en: 'Published' });
-  if (track.status === 'rejected') return tr({ zh: '未通过', en: 'Needs changes' });
+  if (track.status === 'rejected') return tr({ zh: '退回修改', en: 'Needs changes' });
   return tr({ zh: '待审核', en: 'Pending review' });
 }
 
@@ -60,9 +60,10 @@ export default function MusicManagePage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
   const selected = tracks.find((track) => track.id === selectedId) ?? null;
-  const canEdit = isAdmin || (selected?.source === 'upload' && selected.status === 'pending');
+  const resubmitting = !isAdmin && selected?.source === 'upload' && selected.status === 'rejected';
+  const canEdit = isAdmin || resubmitting || (selected?.source === 'upload' && selected.status === 'pending');
 
   useEffect(() => {
     if (membershipLoading || !isMember) return;
@@ -111,14 +112,13 @@ export default function MusicManagePage() {
     setStatus(selected.status);
     setReviewNote(selected.reviewNote ?? '');
     setCoverFile(null);
-    setSaved(false);
     setError(null);
   }, [selected]);
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (!selected || !canEdit || !draft.title.trim()) return;
-    setBusy(true); setError(null); setSaved(false);
+    if (!selected || busy || !canEdit || !draft.title.trim()) return;
+    setBusy(true); setError(null); setSaved(null);
     try {
       if (selected.source === 'static' && selected.staticId) {
         const updated = await updateAdminMusicStaticTrack(selected.staticId, { ...cleanDraft(draft), hidden: !!selected.hidden });
@@ -128,13 +128,15 @@ export default function MusicManagePage() {
           genre: updated.genre === undefined ? track.genre : updated.genre,
         } : track));
       } else {
+        // Keep the review note and returned status if a replacement cover fails.
+        if (resubmitting && coverFile) await putMusicTrackCover(selected.id, coverFile);
         let updated = isAdmin
           ? await updateAdminMusicTrack(selected.id, { ...cleanDraft(draft), status, reviewNote: reviewNote.trim() })
           : await updateMyMusicTrack(selected.id, cleanDraft(draft));
-        if (coverFile) updated = await putMusicTrackCover(selected.id, coverFile);
+        if (!resubmitting && coverFile) updated = await putMusicTrackCover(selected.id, coverFile);
         setTracks((current) => current.map((track) => track.id === updated.id ? { ...updated, source: 'upload' } : track));
       }
-      setSaved(true);
+      setSaved(selected.id);
       void loadMusicLibrary(true);
     } catch {
       setError(tr({ zh: '保存失败', en: 'Save failed' }));
@@ -185,7 +187,7 @@ export default function MusicManagePage() {
     <header className="music-header">
       <div>
         <h1>{isAdmin ? tr({ zh: '审核与管理', en: 'Review & manage' }) : tr({ zh: '我的上传', en: 'My uploads' })}</h1>
-        <p>{isAdmin ? tr({ zh: '管理静态曲库与 Pro 上传内容。', en: 'Manage the library and Pro uploads.' }) : tr({ zh: '查看审核状态、修改待审核内容，或删除自己上传的音乐（包括已发布曲目）。', en: 'Check review status, edit pending uploads, or delete your own music, including published tracks.' })}</p>
+        <p>{isAdmin ? tr({ zh: '管理静态曲库与 Pro 上传内容。', en: 'Manage the library and Pro uploads.' }) : tr({ zh: '可以修改待审核或已退回的投稿，也可以删除自己上传的音乐（包括已发布曲目）。', en: 'Edit pending or returned uploads, or delete your own music, including published tracks.' })}</p>
         <AppLink href="/music" className="music-credits-link">{tr({ zh: '打开音乐播放器', en: 'Open music player' })}<span aria-hidden="true">→</span></AppLink>
       </div>
     </header>
@@ -215,7 +217,7 @@ export default function MusicManagePage() {
                 return applied;
               }}
             />
-            {selected && <form className="music-editor" onSubmit={save}>
+            {selected && <form className="music-editor" onSubmit={save} onChange={() => setSaved(null)}>
               <div className="music-editor-grid">
                 <label><span>{tr({ zh: '歌曲名', en: 'Title' })}</span><input className="music-editor-control" value={draft.title} required readOnly={!canEdit} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
                 <label><span>{tr({ zh: '艺术家', en: 'Artist' })}</span><input className="music-editor-control" value={draft.artist} readOnly={!canEdit} onChange={(event) => setDraft({ ...draft, artist: event.target.value })} /></label>
@@ -229,14 +231,14 @@ export default function MusicManagePage() {
                   <label><span>{tr({ zh: '审核说明', en: 'Review note' })}</span><input autoComplete="off" className="music-editor-control" value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} /></label>
                 </div>}
                 {selected.reviewNote && !isAdmin && <p className="music-review-note"><strong>{tr({ zh: '审核说明：', en: 'Review note: ' })}</strong>{selected.reviewNote}</p>}
-                {canEdit && <label className="music-file-picker is-secondary"><ImagePlus aria-hidden="true" /><span>{coverFile?.name ?? tr({ zh: '更换封面（可选）', en: 'Replace cover art (optional)' })}</span><input className="music-file-input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => setCoverFile(event.target.files?.[0] ?? null)} /></label>}
+                {canEdit && <label className="music-file-picker is-secondary"><ImagePlus aria-hidden="true" /><span>{coverFile?.name ?? tr({ zh: '更换封面（可选）', en: 'Replace cover art (optional)' })}</span><input className="music-file-input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { setCoverFile(event.target.files?.[0] ?? null); event.target.value = ''; }} /></label>}
               </>}
               {error && <p className="music-form-error" role="alert">{error}</p>}
-              {saved && <p className="music-form-success" role="status">{tr({ zh: '更改已保存', en: 'Changes saved' })}</p>}
+              {saved === selected.id && <p className="music-form-success" role="status">{tr({ zh: '更改已保存', en: 'Changes saved' })}</p>}
               <div className="music-dialog-actions">
                 {isAdmin && selected.source === 'static' && <button type="button" className="music-text-button" onClick={() => { void toggleStatic(); }} disabled={busy}>{selected.hidden && <RotateCcw aria-hidden="true" />}{selected.hidden ? tr({ zh: '恢复上架', en: 'Restore' }) : tr({ zh: '下架', en: 'Unpublish' })}</button>}
                 {(isAdmin || (isMember && selected.source === 'upload')) && <button type="button" className="music-danger-button" onClick={() => { void removeTrack(); }} disabled={busy}><Trash2 aria-hidden="true" />{tr({ zh: '永久删除', en: 'Delete permanently' })}</button>}
-                {canEdit && <button type="submit" className="music-primary-button" disabled={busy}>{busy ? tr({ zh: '正在保存…', en: 'Saving…' }) : tr({ zh: '保存更改', en: 'Save changes' })}</button>}
+                {canEdit && <button type="submit" className="music-primary-button" disabled={busy}>{busy ? tr({ zh: '正在保存…', en: 'Saving…' }) : resubmitting ? tr({ zh: '保存并重新送审', en: 'Save and resubmit' }) : tr({ zh: '保存更改', en: 'Save changes' })}</button>}
               </div>
             </form>}
           </div>}
