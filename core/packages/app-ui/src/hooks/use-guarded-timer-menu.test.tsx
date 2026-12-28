@@ -10,6 +10,7 @@ it('serializes presentations, discards stale choices and unblocks on cancellatio
   document.body.append(host);
   const root = createRoot(host);
   let running = false;
+  const key = (type: string) => window.dispatchEvent(new KeyboardEvent(type, { code: 'Space', cancelable: true }));
   let finish!: (result?: string) => void;
   const present = vi.fn(() => new Promise<string | undefined>(resolve => { finish = resolve; }));
   let guarded!: ReturnType<typeof useGuardedTimerMenu>;
@@ -29,6 +30,8 @@ it('serializes presentations, discards stale choices and unblocks on cancellatio
         await expect(open()).resolves.toBeUndefined();
       });
       expect(guarded.open).toBe(true);
+      expect(key('keydown')).toBe(false);
+      expect(key('keyup')).toBe(false);
       expect(present).toHaveBeenCalledTimes(1);
       present.mockClear();
       trigger.disabled = reason === 'disabled';
@@ -40,6 +43,8 @@ it('serializes presentations, discards stale choices and unblocks on cancellatio
       trigger.disabled = false;
       running = false;
       expect(guarded.open).toBe(false);
+      expect(key('keydown')).toBe(true);
+      expect(key('keyup')).toBe(true);
       expect(guarded.pending.current).toBe(false);
     }
     present.mockRejectedValueOnce(new Error('presentation failed'));
