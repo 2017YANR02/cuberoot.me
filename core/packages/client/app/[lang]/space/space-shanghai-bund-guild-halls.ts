@@ -1,3 +1,4 @@
+import inscriptions from './space-shanghai-inscriptions.json';
 import { court, front, hall, hallSide, porch, shaft, sides, tau, west, type Kit, type V } from './space-shanghai-bund-guild-kit';
 import { basket, bracket, lintel, windows } from './space-shanghai-bund-guild-joinery';
 import { backEave, backRidge, backRun, backTop, section } from './space-shanghai-bund-guild-roof';
@@ -39,7 +40,7 @@ function porchFrame(k:Kit) {
   box(m.wood,x-.05,y,0,.127,.812,2.476);
   box(m.gold,x+.036,y,0,.076,.759,2.407);
   box(m.blue,x+.092,y,0,.054,.697,2.324);
-  inscription(m.gold,'安民泰國',x+.118,y,0,2.121,.403,.025);
+  inscription(m.gold,inscriptions.bundGuildHalls,x+.118,y,0,2.121,.403,.025);
   for(const side of sides) {
     const zz=side*1.263;
     for(const yy of [y-.289,y+.289]) box(m.gold,x+.091,yy,zz,.042,.061,.188);

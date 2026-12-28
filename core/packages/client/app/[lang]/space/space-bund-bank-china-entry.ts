@@ -1,3 +1,4 @@
+import inscriptions from './space-shanghai-inscriptions.json';
 import { localFace, type Face, type Plan } from './space-shanghai-block';
 import { east, frontPlane, pair, range, shift, shoulderInset, sideProjection, type BankKit, type Opening } from './space-bund-bank-china-kit';
 import { flowerScreen, reliefProcession, ruyi, stroke } from './space-bund-bank-china-ornament';
@@ -251,7 +252,7 @@ export function bankEntrance(k: BankKit, half: number) {
     sheet(f,Math.min(s*gateway,-s*4.037),Math.max(s*gateway,-s*4.037),-.626,sill,0,m.shade);
   }
   for (const i of range(4))
-    text(east,'行銀國中'[i],[(i-1.5)*1.93,11.411,gateway-.008],1.322,1.174,m.carving,.136,.08,.071);
+    text(east,inscriptions.bundBocCarving[i],[(i-1.5)*1.93,11.411,gateway-.008],1.322,1.174,m.carving,.136,.08,.071);
   reliefProcession(k,gateway+.016,9.842);
   portalStairs(k);
   for (const side of pair) {

@@ -1,3 +1,4 @@
+import inscriptions from './space-shanghai-inscriptions.json';
 import { court, east, lower, sides, tau, theatreSide, type Kit, type Sign, type V } from './space-shanghai-bund-guild-kit';
 import { frieze } from './space-shanghai-bund-guild-joinery';
 
@@ -122,7 +123,7 @@ export function gateway(k:Kit) {
   box(m.pale,face+.14,cy,0,.074,.741,2.854);
   box(m.stone,face+.185,cy,0,.036,.598,2.569);
   // Reverse reading order follows the recorded stone and wood inscriptions.
-  inscription(m.pale,'館會船商',face+.201,cy,0,2.386,.333,.048);
+  inscription(m.pale,inscriptions.bundGuildGate,face+.201,cy,0,2.386,.333,.048);
   for(const dir of sides) {
     frieze(k,m.dark,face+.092,cy+dir*.464,0,.094,3.202,26);
     for(let i=-3;i<=3;i++) {

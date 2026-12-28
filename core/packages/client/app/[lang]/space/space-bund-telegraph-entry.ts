@@ -1,3 +1,4 @@
+import inscriptions from './space-shanghai-inscriptions.json';
 import * as THREE from 'three';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
 import { lettering, onFace, removeCollinearCaps, wordmark, type Face, type Point } from './space-shanghai-block';
@@ -308,7 +309,7 @@ export function bankEntry(k: Telegraph,font: Font) {
   box(f,0,5.178,.308,4.525,1.047,.847,m.trim);
   box(f,0,4.667,.257,13.811,.079,.711,m.aged);
   for(const s of signs) box(f,s*4.536,4.615,.403,4.14,.022,.043,m.lamp);
-  [...'盤谷銀行'].forEach((letter,i)=>inscription(k,f,font,letter,-6.144+i*1.067,5.167,.634,.55,.552,true));
+  [...inscriptions.bundBangkokCarving].forEach((letter,i)=>inscription(k,f,font,letter,-6.144+i*1.067,5.167,.634,.55,.552,true));
   thaiName(k,f);
   wordmark(g,f,font,'Bangkok Bank',[4.55,5.159,.59],4.319,.569,m.brass,{depth:.087,weight:.023,spacing:.056,curveSegments:3});
   const arc = (h:number,w:number) => {

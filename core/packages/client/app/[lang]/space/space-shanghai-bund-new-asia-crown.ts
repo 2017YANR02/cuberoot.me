@@ -1,3 +1,4 @@
+import inscriptions from './space-shanghai-inscriptions.json';
 import type { Face } from './space-shanghai-block';
 import { windows } from './space-shanghai-bund-new-asia-facade';
 import { bow, highRoof, lowRoof, nose, podium, signs, type NewAsia } from './space-shanghai-bund-new-asia-kit';
@@ -132,7 +133,7 @@ function lattice(k: NewAsia) {
     }
   }
   sign(f,'新',[0,base+4.947,-1.99],3.425,2.837,m.neon,.118);
-  sign(f,'亞',[0,base+1.869,-1.99],3.399,2.593,m.neon,.118);
+  sign(f,inscriptions.bundNewAsia[1],[0,base+1.869,-1.99],3.399,2.593,m.neon,.118);
   box(f,[.042,2.861,.042],[0,base+6.66,-2.129],m.roof);
 }
 

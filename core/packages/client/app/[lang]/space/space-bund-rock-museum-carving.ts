@@ -5,7 +5,7 @@ import { half, pair, range, street as f, type Kit } from './space-bund-rock-muse
 // The seal script reads right to left. Stroke paths follow the rubbing-like
 // shadows in the west elevation, instead of modern printed Chinese type.
 const seals: Plan[][] = [
-  [ // 會
+  [ // hui (traditional)
     [[-.4,.11],[-.305,.242],[0,.5],[.308,.232],[.396,.112]],
     [[-.265,.189],[-.183,.239],[.165,.239],[.261,.172]],
     [[-.314,.147],[-.312,.014],[-.26,-.045],[-.036,-.046],[-.036,.132]],
@@ -26,7 +26,7 @@ const seals: Plan[][] = [
       [[u-.095,.052],[u-.025,.111],[u+.061,.077],[u+.073,.007],[u+.014,-.067],[u-.017,-.16],[u-.017,-.441]],
     ]),
   ],
-  [ // 亞
+  [ // ya (traditional)
     [[-.355,.386],[-.316,.429],[.291,.429],[.346,.386]],
     [[-.354,-.389],[-.244,-.389]],[[-.163,-.389],[.146,-.389]],[[.24,-.389],[.349,-.389]],
     ...pair.flatMap((s):Plan[]=>[

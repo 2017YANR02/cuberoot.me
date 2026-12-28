@@ -1,3 +1,4 @@
+import inscriptions from './space-shanghai-inscriptions.json';
 import * as THREE from 'three';
 import { front, length, onFace, planPoint, type Face, type Plan, type Point } from './space-shanghai-block';
 import {
@@ -139,8 +140,8 @@ function entrance(k: NewAsia) {
   }
   box(f,[6.009,.057,.773],[0,ground-.029,-.253],m.roof);
   canopy(k,f,8.113,4.096,1.016);
-  sign(f,'新亞大酒店',[-.241,5.437,.109],5.956,.681,m.iron,.055);
-  sign(f,'新亞大酒店',[-.272,5.472,.166],5.956,.681);
+  sign(f,inscriptions.bundNewAsia,[-.241,5.437,.109],5.956,.681,m.iron,.055);
+  sign(f,inscriptions.bundNewAsia,[-.272,5.472,.166],5.956,.681);
   sign(f,'GOLDEN TULIP',[1.192,4.496,.946],3.90,.412,m.iron,.048);
   sign(f,'GOLDEN TULIP',[1.171,4.512,.996],3.90,.412);
   monogram(f,3.632,4.559,1.065,.672);

@@ -1,3 +1,4 @@
+import inscriptions from './space-shanghai-inscriptions.json';
 import * as THREE from 'three';
 import { onFace, wordmark, type Face, type Point } from './space-shanghai-block';
 import { pair, pi, scrollBand, steps, type MerchantsModel } from './space-bund-merchants-model';
@@ -67,7 +68,7 @@ export function merchantsPortal(model: MerchantsModel) {
   scrollBand(model, f, -1.314, 1.314, 3.898, .79, .208, 9, m.trim);
   box(f, 0, 4.391, .779, 3.084, .387, .083, m.grey);
   // Read right to left, as on the original lintel.
-  wordmark(g, f, font, '局總商招船輪', [0, 4.4, .82], 2.98, .286, m.gilt, { depth: .024, weight: 0, spacing: .47 });
+  wordmark(g, f, font, inscriptions.bundMerchantsLintel, [0, 4.4, .82], 2.98, .286, m.gilt, { depth: .024, weight: 0, spacing: .47 });
   for (const s of pair) {
     box(f, s * 1.661, 4.373, .773, .217, .411, .084, m.stone);
     for (const v of [1.506, 1.683]) box(f, s * v, 4.573, .861, .08, .093, .115, m.trim);

@@ -1,3 +1,4 @@
+import inscriptions from './space-shanghai-inscriptions.json';
 import * as THREE from 'three';
 import { localFace, type Face } from './space-shanghai-block';
 import { end, length, lobby, sides, street, west, type Hospital } from './space-shanghai-bund-qin-hospital-kit';
@@ -20,7 +21,7 @@ function streetFurniture(k:Hospital){
       k.plate(m.iron,f,0,2.428,0,3.549,.079,.232);
       for(const t of sides){
         const a=localFace(-15.277,z,t*Math.PI/2);
-        label(k,a,m.white,'黃浦碼頭',[0,3.127,.104],2.073,.367);
+        label(k,a,m.white,inscriptions.bundHuangpuWharf,[0,3.127,.104],2.073,.367);
         label(k,a,m.white,'S.M.R. Wharf',[0,2.718,.105],2.289,.174);
       }
     }else{

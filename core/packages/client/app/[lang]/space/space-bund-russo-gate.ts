@@ -22,7 +22,7 @@ export function bankDoors(k: BankKit, sculpture: ReturnType<typeof bankReliefs>,
     letters.center().scale(width/size.x,height/size.y,1).translate(0,y,z);
     onFace(g,f,letters,mat);
   }
-  // Both gilt inscriptions use the older 國 and 滙 forms. The second
+  // Both gilt inscriptions use the older guo and hui forms. The second
   // 中 reaches down to the moulding, while the final 心 is much flatter.
   // Fit the stock sign glyphs independently to their photographic bounds.
   function dedication(f: Face, lintel = false) {
