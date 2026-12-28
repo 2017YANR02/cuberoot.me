@@ -18,3 +18,28 @@ export function requestPausedPreview(
   attempt();
   return () => cancelAnimationFrame(raf);
 }
+
+// A no-op seek (notably rewinding to frame zero) may never dispatch seeked.
+// Stop waiting on a missing event and let subsequent previews cancel this one.
+export function finishFrameHold(
+  video: Pick<HTMLVideoElement, 'currentTime' | 'seeking' | 'addEventListener' | 'removeEventListener'>,
+  seconds: number,
+  reveal: () => void,
+) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cancel = () => {
+    clearTimeout(timer);
+    video.removeEventListener('seeked', finish);
+  };
+  function finish() {
+    cancel();
+    reveal();
+  }
+  if (video.currentTime !== seconds) video.currentTime = seconds;
+  if (!video.seeking) reveal();
+  else {
+    video.addEventListener('seeked', finish);
+    timer = setTimeout(finish, 500);
+  }
+  return cancel;
+}

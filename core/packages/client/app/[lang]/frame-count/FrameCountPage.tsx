@@ -19,7 +19,7 @@ import {
   Download as IconExport,
   ArrowLeft, ArrowRight, CirclePlus, Volume1, Volume2, VolumeX, X,
 } from '@app-foundation/icons/lucide';
-import { memo, useReducer, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
+import { memo, useReducer, useState, useRef, useEffect, useEffectEvent, useLayoutEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { VideoCropSelection } from '@/components/VideoCropSelection';
 import { isIdentityVideoTransform } from '@cuberoot/timer-ui/video/image-tools';
@@ -51,7 +51,7 @@ import { readVideoTimeline, type VideoTimeline } from '@/lib/video-tools/video-t
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { encodeVideoFrame, exportVideoClip, exportVideoFrame } from '@/lib/video-tools/export';
 import { encodeCrop } from './encode-crop';
-import { requestPausedPreview } from './seek-preview';
+import { finishFrameHold, requestPausedPreview } from './seek-preview';
 import { useFrameBuffer, IS_MOBILE } from './useFrameBuffer';
 import { VideoInfoButton, DecodeErrorCard, LoadingProgressOverlay } from './VideoInfoPanels';
 import { FrameCountDiag } from './FrameCountDiag';
@@ -1529,190 +1529,194 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
 
   // ── 快捷键 ──
 
+  const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (capturing || shiftPreview || cutBusy) return;
+    const key = frameShortcutKey(e, cutting);
+    if (!key) return;
+    if (e.shiftKey && (key === 'arrowleft' || key === 'arrowright')) {
+      e.preventDefault();
+      shiftSolve(activeSolveIdx, key === 'arrowleft' ? -1 : 1);
+      return;
+    }
+    if (PLAY_PAUSE_KEYS.some(binding => binding.toLowerCase() === key)) {
+      if (!videoRef.current) return;
+      e.preventDefault();
+      if (!e.repeat) togglePlay();
+      return;
+    }
+    const frameStep = FRAME_STEPS.get(key);
+
+    // 长按 D/A：流畅播放
+    if (!frameMode && e.repeat && (frameStep === 1 || frameStep === -1)) {
+      e.preventDefault();
+      const video = videoRef.current;
+      if (video && !holdPlayingRef.current) {
+        holdPlayingRef.current = true;
+        video.muted = true;
+        cancelPreview.current?.();
+        if (frameStep === -1) {
+          // 向后：WebCodecs 帧缓冲 + seeked 链 fallback
+          // 关键：保持统一节奏，不在 rAF 和 seeked 之间交替
+          let hitCount = 0, missCount = 0, waiting = 0;
+
+          // prefetch 全偏后退方向。lowestPrefetched 跟踪已请求 prefetch 到的最低帧,
+          // 避免每 10 帧无脑触发,导致正在跑的 decode 反复被新请求 supersede。
+          console.log(`[StepBack] START frame=${currentFrameRef.current}, bufferReady=${frameBufferReady}`);
+          // 按 fps 自适应预取,但封顶 120 帧/批,防止单次 decode 过大导致首次响应慢
+          // triggerLead 设在 range 的 ~80%,较早触发下一批,给 decoder 充裕时间
+          // 启动时并排派 2 批 —— useFrameBuffer 内部有 2 路并发 decoder 池,两批同时解
+          const prefetchRange = Math.min(120, Math.max(60, Math.round(videoFps)));
+          const triggerLead = Math.round(prefetchRange * 0.8);
+          let lowestPrefetched = currentFrameRef.current;
+          if (frameBufferReady) {
+            prefetch(currentFrameRef.current, prefetchRange, 'backward');
+            lowestPrefetched = currentFrameRef.current - prefetchRange;
+            if (lowestPrefetched > 0) {
+              prefetch(lowestPrefetched, prefetchRange, 'backward');
+              lowestPrefetched -= prefetchRange;
+            }
+          }
+
+          // 基于真实时间+累加器计算步进，保持 1x 速（高 FPS 视频在 60Hz 屏幕上会跳帧显示）
+          let lastTime = performance.now();
+          let frameBudget = 0; // 积累未消费的"帧数预算"，防止 floor 截断导致的长期速度偏差
+          const stepBack = (now?: number) => {
+            if (!holdPlayingRef.current) {
+              console.log(`[StepBack] STOP — hits: ${hitCount}, misses: ${missCount}`);
+              return;
+            }
+            const t = now ?? performance.now();
+            const elapsed = (t - lastTime) / 1000;
+            lastTime = t;
+            // 用 video.playbackRate 实时读取,支持长按中切换倍速
+            frameBudget += elapsed * videoFps * (video.playbackRate || 1);
+            // 限制上限防止切到后台后积攒过多帧预算
+            if (frameBudget > 4) frameBudget = 4;
+            const step = Math.max(1, Math.floor(frameBudget));
+            const f = Math.max(0, currentFrameRef.current - step);
+
+            const bitmap = frameBufferReady ? getFrame(f) : null;
+            // 精确帧命中 → 高清渲染; 未命中则尝试用最近 I 帧缩略图作为"低分辨率垫图"
+            // 让 playhead + 画面持续推进, 高 fps 视频下宁可画面颗粒也不要完全冻住
+            const thumb = !bitmap && frameBufferReady ? getKeyFrameThumb(f) : null;
+            const drawable: ImageBitmap | null = bitmap ?? thumb;
+            if (drawable) {
+              waiting = 0;
+              frameBudget -= step;
+              currentFrameRef.current = f;
+              setCurrentFrame(f);
+              if (bitmap) hitCount++; else missCount++;
+              const canvas = canvasRef.current;
+              const ctx = canvas?.getContext('2d');
+              if (ctx && canvas) {
+                canvas.width = drawable.width;
+                canvas.height = drawable.height;
+                ctx.drawImage(drawable, 0, 0);
+              }
+              setUseCanvasDisplay(true);
+
+              // 接近 prefetch 边界(剩余 triggerLead 帧)时触发下一段,留时间给后台解码
+              if (frameBufferReady && f - triggerLead <= lowestPrefetched && lowestPrefetched > 0) {
+                const newCenter = lowestPrefetched;
+                prefetch(newCenter, prefetchRange, 'backward');
+                lowestPrefetched = newCenter - prefetchRange;
+              }
+              if (f > 0) reverseRaf.current = requestAnimationFrame(stepBack);
+            } else if (frameBufferReady && f > 0 && ++waiting < 120) {
+              // 连缩略图都没有 (极早期还没解出任何 I 帧) — 保持当前画面,rAF 重试
+              missCount++;
+              if (missCount <= 3) {
+                console.log(`[StepBack] WAIT frame=${f}, no thumb yet...`);
+              }
+              if (f > 0) reverseRaf.current = requestAnimationFrame(stepBack);
+            } else {
+              // WebCodecs 不可用 — 传统 seeked 链 fallback
+              frameBudget -= step;
+              currentFrameRef.current = f;
+              setCurrentFrame(f);
+              missCount++;
+              setUseCanvasDisplay(false);
+              if (f > 0) {
+                const next = () => stepBack();
+                video.addEventListener('seeked', next, { once: true });
+                cancelPreview.current = () => video.removeEventListener('seeked', next);
+              }
+              video.currentTime = timeline?.midpoint(f) ?? f / videoFps;
+            }
+          };
+          stepBack();
+        } else {
+          // 长按前进到末尾应停住，不能触发浏览器的自动重播。
+          if (currentFrameRef.current < sourceEnd && !video.ended) startPlayback(video);
+        }
+      }
+      return;
+    }
+
+    if (frameStep !== undefined) {
+      e.preventDefault();
+      stepFrames(frameStep);
+      return;
+    }
+    switch (key) {
+      case 'm': e.preventDefault(); addMark(); break;
+      case '+': case '=': e.preventDefault(); addSolve(); break;
+      case 'l': e.preventDefault(); stepSeconds(1); break;
+      case 'c': e.preventDefault(); copyToClipboard(String(currentFrame), t('frameCount.toast.labelFrame', { frame: currentFrame })); break;
+      case 'arrowup': e.preventDefault(); navigateMarkGlobal(-1); break;
+      case 'arrowdown': e.preventDefault(); navigateMarkGlobal(1); break;
+      case 'arrowleft':
+        e.preventDefault();
+        setActiveSolveIdx(i => Math.max(0, i - 1));
+        setSelectedMarkIdx(null);
+        break;
+      case 'arrowright':
+        e.preventDefault();
+        setActiveSolveIdx(i => Math.min(solves.length - 1, i + 1));
+        setSelectedMarkIdx(null);
+        break;
+    }
+  });
+
+  const onKeyUp = useEffectEvent((e: KeyboardEvent) => {
+    const frameStep = FRAME_STEPS.get(shortcutKey(e));
+    if ((frameStep === 1 || frameStep === -1) && holdPlayingRef.current) {
+      holdPlayingRef.current = false;
+      cancelAnimationFrame(reverseRaf.current);
+      const video = videoRef.current;
+      if (video) {
+        video.pause();
+        video.muted = true;
+        setIsPlaying(false);
+
+        if (frameStep === -1) {
+          const f = currentFrameRef.current;
+          cancelPreview.current?.();
+          cancelPreview.current = finishFrameHold(video, timeline?.midpoint(f) ?? f / videoFps,
+            () => setUseCanvasDisplay(false));
+        } else {
+          const f = Math.min(sourceEnd, timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps));
+          currentFrameRef.current = f;
+          setCurrentFrame(f);
+        }
+
+        // 触发 prefetch 以备下次后退
+        if (frameBufferReady) {
+          prefetch(currentFrameRef.current, 30);
+        }
+      }
+    }
+  });
+
   useEffect(() => {
     if (!active) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (capturing || shiftPreview || cutBusy) return;
-      const key = frameShortcutKey(e, cutting);
-      if (!key) return;
-      if (e.shiftKey && (key === 'arrowleft' || key === 'arrowright')) {
-        e.preventDefault();
-        shiftSolve(activeSolveIdx, key === 'arrowleft' ? -1 : 1);
-        return;
-      }
-      if (PLAY_PAUSE_KEYS.some(binding => binding.toLowerCase() === key)) {
-        if (!videoRef.current) return;
-        e.preventDefault();
-        if (!e.repeat) togglePlay();
-        return;
-      }
-      const frameStep = FRAME_STEPS.get(key);
-
-      // 长按 D/A：流畅播放
-      if (!frameMode && e.repeat && (frameStep === 1 || frameStep === -1)) {
-        e.preventDefault();
-        const video = videoRef.current;
-        if (video && !holdPlayingRef.current) {
-          holdPlayingRef.current = true;
-          video.muted = true;
-          cancelPreview.current?.();
-          if (frameStep === -1) {
-            // 向后：WebCodecs 帧缓冲 + seeked 链 fallback
-            // 关键：保持统一节奏，不在 rAF 和 seeked 之间交替
-            let hitCount = 0, missCount = 0, waiting = 0;
-
-            // prefetch 全偏后退方向。lowestPrefetched 跟踪已请求 prefetch 到的最低帧,
-            // 避免每 10 帧无脑触发,导致正在跑的 decode 反复被新请求 supersede。
-            console.log(`[StepBack] START frame=${currentFrameRef.current}, bufferReady=${frameBufferReady}`);
-            // 按 fps 自适应预取,但封顶 120 帧/批,防止单次 decode 过大导致首次响应慢
-            // triggerLead 设在 range 的 ~80%,较早触发下一批,给 decoder 充裕时间
-            // 启动时并排派 2 批 —— useFrameBuffer 内部有 2 路并发 decoder 池,两批同时解
-            const prefetchRange = Math.min(120, Math.max(60, Math.round(videoFps)));
-            const triggerLead = Math.round(prefetchRange * 0.8);
-            let lowestPrefetched = currentFrameRef.current;
-            if (frameBufferReady) {
-              prefetch(currentFrameRef.current, prefetchRange, 'backward');
-              lowestPrefetched = currentFrameRef.current - prefetchRange;
-              if (lowestPrefetched > 0) {
-                prefetch(lowestPrefetched, prefetchRange, 'backward');
-                lowestPrefetched -= prefetchRange;
-              }
-            }
-
-            // 基于真实时间+累加器计算步进，保持 1x 速（高 FPS 视频在 60Hz 屏幕上会跳帧显示）
-            let lastTime = performance.now();
-            let frameBudget = 0; // 积累未消费的"帧数预算"，防止 floor 截断导致的长期速度偏差
-            const stepBack = (now?: number) => {
-              if (!holdPlayingRef.current) {
-                console.log(`[StepBack] STOP — hits: ${hitCount}, misses: ${missCount}`);
-                return;
-              }
-              const t = now ?? performance.now();
-              const elapsed = (t - lastTime) / 1000;
-              lastTime = t;
-              // 用 video.playbackRate 实时读取,支持长按中切换倍速
-              frameBudget += elapsed * videoFps * (video.playbackRate || 1);
-              // 限制上限防止切到后台后积攒过多帧预算
-              if (frameBudget > 4) frameBudget = 4;
-              const step = Math.max(1, Math.floor(frameBudget));
-              const f = Math.max(0, currentFrameRef.current - step);
-
-              const bitmap = frameBufferReady ? getFrame(f) : null;
-              // 精确帧命中 → 高清渲染; 未命中则尝试用最近 I 帧缩略图作为"低分辨率垫图"
-              // 让 playhead + 画面持续推进, 高 fps 视频下宁可画面颗粒也不要完全冻住
-              const thumb = !bitmap && frameBufferReady ? getKeyFrameThumb(f) : null;
-              const drawable: ImageBitmap | null = bitmap ?? thumb;
-              if (drawable) {
-                waiting = 0;
-                frameBudget -= step;
-                currentFrameRef.current = f;
-                setCurrentFrame(f);
-                if (bitmap) hitCount++; else missCount++;
-                const canvas = canvasRef.current;
-                const ctx = canvas?.getContext('2d');
-                if (ctx && canvas) {
-                  canvas.width = drawable.width;
-                  canvas.height = drawable.height;
-                  ctx.drawImage(drawable, 0, 0);
-                }
-                setUseCanvasDisplay(true);
-
-                // 接近 prefetch 边界(剩余 triggerLead 帧)时触发下一段,留时间给后台解码
-                if (frameBufferReady && f - triggerLead <= lowestPrefetched && lowestPrefetched > 0) {
-                  const newCenter = lowestPrefetched;
-                  prefetch(newCenter, prefetchRange, 'backward');
-                  lowestPrefetched = newCenter - prefetchRange;
-                }
-                if (f > 0) reverseRaf.current = requestAnimationFrame(stepBack);
-              } else if (frameBufferReady && f > 0 && ++waiting < 120) {
-                // 连缩略图都没有 (极早期还没解出任何 I 帧) — 保持当前画面,rAF 重试
-                missCount++;
-                if (missCount <= 3) {
-                  console.log(`[StepBack] WAIT frame=${f}, no thumb yet...`);
-                }
-                if (f > 0) reverseRaf.current = requestAnimationFrame(stepBack);
-              } else {
-                // WebCodecs 不可用 — 传统 seeked 链 fallback
-                frameBudget -= step;
-                currentFrameRef.current = f;
-                setCurrentFrame(f);
-                missCount++;
-                setUseCanvasDisplay(false);
-                if (f > 0) video.addEventListener('seeked', () => stepBack(), { once: true });
-                video.currentTime = timeline?.midpoint(f) ?? f / videoFps;
-              }
-            };
-            stepBack();
-          } else {
-            // 长按前进到末尾应停住，不能触发浏览器的自动重播。
-            if (currentFrameRef.current < sourceEnd && !video.ended) startPlayback(video);
-          }
-        }
-        return;
-      }
-
-      if (frameStep !== undefined) {
-        e.preventDefault();
-        stepFrames(frameStep);
-        return;
-      }
-      switch (key) {
-        case 'm': e.preventDefault(); addMark(); break;
-        case '+': case '=': e.preventDefault(); addSolve(); break;
-        case 'l': e.preventDefault(); stepSeconds(1); break;
-        case 'c': e.preventDefault(); copyToClipboard(String(currentFrame), t('frameCount.toast.labelFrame', { frame: currentFrame })); break;
-        case 'arrowup': e.preventDefault(); navigateMarkGlobal(-1); break;
-        case 'arrowdown': e.preventDefault(); navigateMarkGlobal(1); break;
-        case 'arrowleft':
-          e.preventDefault();
-          setActiveSolveIdx(i => Math.max(0, i - 1));
-          setSelectedMarkIdx(null);
-          break;
-        case 'arrowright':
-          e.preventDefault();
-          setActiveSolveIdx(i => Math.min(solves.length - 1, i + 1));
-          setSelectedMarkIdx(null);
-          break;
-      }
-    };
-
-    const onKeyUp = (e: KeyboardEvent) => {
-      const frameStep = FRAME_STEPS.get(shortcutKey(e));
-      if ((frameStep === 1 || frameStep === -1) && holdPlayingRef.current) {
-        holdPlayingRef.current = false;
-        cancelAnimationFrame(reverseRaf.current);
-        const video = videoRef.current;
-        if (video) {
-          video.pause();
-          video.muted = true;
-          setIsPlaying(false);
-
-          if (useCanvasDisplay) {
-            // 从 canvas 回到 video：先 seek，等 seeked 后再切换，避免闪烁
-            const f = currentFrameRef.current;
-            video.addEventListener('seeked', () => setUseCanvasDisplay(false), { once: true });
-            video.currentTime = timeline?.midpoint(f) ?? f / videoFps;
-          } else {
-            const f = Math.min(sourceEnd, timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps));
-            currentFrameRef.current = f;
-            setCurrentFrame(f);
-          }
-
-          // 触发 prefetch 以备下次后退
-          if (frameBufferReady) {
-            prefetch(currentFrameRef.current, 30);
-          }
-        }
-      }
-    };
-
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [cutting, capturing, cutBusy, shiftPreview, shiftSolve, activeSolveIdx, timeline, active, frameMode, sourceEnd, startPlayback, togglePlay, stepFrames, stepSeconds, currentFrame, addMark, addSolve, copyToClipboard, videoFps, totalFrames, frameBufferReady, getFrame, prefetch, useCanvasDisplay, navigateMarkGlobal, solves.length, t]);
+  }, [active]);
 
   // Shift+滚轮逐帧
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { requestPausedPreview } from '@/app/[lang]/frame-count/seek-preview';
+import { finishFrameHold, requestPausedPreview } from '@/app/[lang]/frame-count/seek-preview';
 
 function preview() {
   const video = { paused: true };
@@ -43,5 +43,36 @@ describe('paused frame preview', () => {
     tick();
     expect(draw).toHaveBeenCalledOnce();
     expect(fallback).not.toHaveBeenCalled();
+  });
+});
+
+describe('releasing a held frame key', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  it('reveals frame zero even when no seeked event is dispatched', () => {
+    const video = Object.assign(new EventTarget(), { currentTime: 0, seeking: false });
+    const reveal = vi.fn();
+    finishFrameHold(video, 0, reveal);
+    expect(reveal).toHaveBeenCalledOnce();
+  });
+  it('waits for a real seek but does not strand the overlay on a missing event', () => {
+    vi.useFakeTimers();
+    const video = Object.assign(new EventTarget(), { currentTime: 1, seeking: true });
+    const reveal = vi.fn();
+    finishFrameHold(video, 0, reveal);
+    expect(video.currentTime).toBe(0);
+    expect(reveal).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(500);
+    video.dispatchEvent(new Event('seeked'));
+    expect(reveal).toHaveBeenCalledOnce();
+  });
+  it('a stale seek must not clear the next preview', () => {
+    vi.useFakeTimers();
+    const video = Object.assign(new EventTarget(), { currentTime: 2, seeking: true });
+    const reveal = vi.fn();
+    const cancel = finishFrameHold(video, 0, reveal);
+    cancel();
+    video.dispatchEvent(new Event('seeked'));
+    vi.runAllTimers();
+    expect(reveal).not.toHaveBeenCalled();
   });
 });
