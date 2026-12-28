@@ -63,7 +63,7 @@ import {
   resetSrsDaily,
   useAlgSrs,
 } from '@cuberoot/timer-ui/practice/alg-srs-store';
-import { flushSweep, resetAlgSweepProfile, useAlgSweep } from '@cuberoot/timer-ui/practice/alg-sweep-store';
+import { flushSweep, readSweep, resetAlgSweepProfile, useAlgSweep } from '@cuberoot/timer-ui/practice/alg-sweep-store';
 import { useTrainerMarks, markStatus, resetSetMarks } from '@cuberoot/timer-ui/practice/trainer-marks';
 import { useTrainerStore } from '@cuberoot/timer-ui/practice/trainer-store';
 import { caseKey } from '@cuberoot/shared/practice/trainer-case-key';
@@ -111,6 +111,21 @@ describe('alg-srs-store cloud sync recovery & undo', () => {
     mocks.token = token;
     await vi.advanceTimersByTimeAsync(2000);
     expect(mocks.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('does not let a slow overview response erase a round completed after entering the trainer', async () => {
+    let finish!: (response: Response) => void;
+    mocks.fetchMock.mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(okJson({ sweeps: {} }));
+    const overview = readSweep('3x3', 'pll');
+    useAlgSweep.getState().loadSweep('3x3', 'pll');
+    await vi.advanceTimersByTimeAsync(0);
+    useAlgSweep.getState().recordSweep(null, []);
+    finish(okJson({ sweeps: {} }));
+    expect((await overview).counts).toEqual({ '': 1 });
+    mocks.fetchMock.mockResolvedValueOnce(okJson({ sweeps: { '': 1 } }));
+    await flushSweep();
+    expect(JSON.parse(mocks.fetchMock.mock.calls.at(-1)![1].body).sweeps).toEqual({ '': 1 });
   });
 
   it('recovers after a failed read and retries a failed write without dropping rapid set changes', async () => {

@@ -242,11 +242,12 @@ export const useAlgSweep = create<AlgSweepState>((set, get) => ({
  * 先给本地那份(同步,首屏就能画),登录时再拉云端覆盖。
  */
 export async function readSweep(puzzle: string, setSlug: string): Promise<SetSweep> {
-  const local = loadLocal(puzzle, setSlug);
   const session = getSessionToken();
-  const localSweep: SetSweep = { counts: local.counts, cursor: local.cursor, t: local.t };
   const wire = await cloudGet(puzzle, setSlug);
   if (session !== getSessionToken()) return emptySweep();
+  // The hub may have unmounted and a new round started during this read.
+  const local = loadLocal(puzzle, setSlug);
+  const localSweep: SetSweep = { counts: local.counts, cursor: local.cursor, t: local.t };
   if (!wire) return localSweep;
   const { merged } = mergeSweep(localSweep, { counts: countsFor(setSlug, wire.sweeps), cursor: wire.cursor ?? null, t: wire.t ?? 0 });
   persistLocal(puzzle, setSlug, { ...merged, foldedAt: Math.max(local.foldedAt, wire.foldedAt ?? 0) });
