@@ -146,10 +146,11 @@ export const usePreferredAlgs = create<PreferredAlgState>((set, get) => ({
     loadTokens.set(key, token);
     const local = readLocal(puzzle, setSlug);
     if (local) set(state => ({ snapshots: { ...state.snapshots, [key]: local } }));
-    if (!getSessionToken()) return;
+    const session = getSessionToken();
+    if (!session) return;
     return (async () => {
       const cloud = await fetchCloud(puzzle, setSlug);
-      if (loadTokens.get(key) !== token) return;
+      if (loadTokens.get(key) !== token || session !== getSessionToken()) return;
       const current = get().snapshots[key] ?? local;
       const winner = newerPreferredAlgs(current ?? null, cloud);
       if (!winner) return;

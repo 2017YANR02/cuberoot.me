@@ -1,4 +1,5 @@
 'use client';
+import { useOwnerKey } from '@/lib/auth-store';
 
 /**
  * /alg/progress/cases — 「不熟 / 已掌握 / 未学」点开之后的那张清单。
@@ -77,6 +78,10 @@ interface PageData {
 }
 
 export default function AlgProgressCasesPage() {
+  return <ProgressCases key={useOwnerKey()} />;
+}
+
+function ProgressCases() {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
   const [filter, setFilter] = useQueryState(

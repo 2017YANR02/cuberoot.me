@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CaseMarks } from '@/lib/trainer-marks';
 
 const mocks = vi.hoisted(() => ({ token: 'owner-a', request: vi.fn<typeof fetch>() }));
-vi.mock('@/lib/auth-store', () => ({ getSessionToken: () => mocks.token, getWcaToken: () => '' }));
+vi.mock('@/lib/auth-store', () => ({ getAuthUser: () => ({ uid: 1 }), subscribeAuthUser: vi.fn(), getSessionToken: () => mocks.token, getWcaToken: () => '' }));
 vi.mock('@/lib/session-fetch', () => ({ sessionFetch: mocks.request }));
 vi.mock('@/lib/api-base', () => ({ apiUrl: (path: string) => path }));
 vi.mock('@/i18n/tr', () => ({ tr: (value: { en: string }) => value.en }));
@@ -15,7 +15,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 const response = (data: unknown) => new Response(JSON.stringify(data));
-const localKey = 'trainer:marks:3x3/pll';
+const localKey = 'practice:u1:trainer:marks:3x3/pll';
 
 describe('trainer mark async ownership', () => {
   let marks: typeof import('@/lib/trainer-marks');

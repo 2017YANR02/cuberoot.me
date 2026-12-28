@@ -61,6 +61,7 @@ import {
   resetAlgSrsProfile,
   useAlgSrs,
 } from '@cuberoot/timer-ui/practice/alg-srs-store';
+import { flushSweep, resetAlgSweepProfile, useAlgSweep } from '@cuberoot/timer-ui/practice/alg-sweep-store';
 import { useTrainerMarks, markStatus } from '@cuberoot/timer-ui/practice/trainer-marks';
 import { useTrainerStore } from '@cuberoot/timer-ui/practice/trainer-store';
 import { caseKey } from '@cuberoot/shared/practice/trainer-case-key';
@@ -86,13 +87,45 @@ describe('alg-srs-store cloud sync recovery & undo', () => {
     mocks.token = 'test-session-token';
     mocks.fetchMock.mockReset();
     resetAlgSrsProfile();
+    resetAlgSweepProfile();
     useTrainerMarks.setState({ puzzle: '3x3', set: 'pll', sets: null, marks: {} });
   });
 
   afterEach(() => {
     resetAlgSrsProfile();
+    resetAlgSweepProfile();
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it.each(['other-account', null])('discards pending daily, schedule and sweep writes after switching to %s', async token => {
+    mocks.fetchMock.mockImplementation(async () => okJson({ recs: {}, sweeps: {} }));
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    useAlgSweep.getState().loadSweep('3x3', 'pll');
+    await vi.advanceTimersByTimeAsync(0);
+    useAlgSrs.getState().grade('T', 2);
+    useAlgSweep.getState().recordSweep(null, []);
+    mocks.fetchMock.mockClear();
+    mocks.token = token;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(mocks.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('recovers after a failed read and retries a failed write without dropping rapid set changes', async () => {
+    mocks.fetchMock.mockRejectedValueOnce(new Error('offline')).mockImplementation(async (_url, init) =>
+      okJson(init?.body ? JSON.parse(init.body) : { sweeps: {} }));
+    useAlgSweep.getState().loadSweep('3x3', 'pll');
+    await vi.advanceTimersByTimeAsync(0);
+    useAlgSweep.getState().recordSweep(null, []);
+    useAlgSweep.getState().loadSweep('3x3', 'oll');
+    useAlgSweep.getState().recordSweep(null, []);
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.fetchMock.mockRejectedValueOnce(new Error('connection lost'));
+    await flushSweep();
+    await flushSweep();
+    const writes = mocks.fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT');
+    expect(writes.map(([url]) => url.split('/').pop())).toEqual(['pll', 'oll', 'pll']);
+    for (const [, init] of writes) expect(JSON.parse(init.body).sweeps).toEqual({ '': 1 });
   });
 
   it('sends force: true on restore() for both brand-new and previously reviewed cards and decrements daily counts', async () => {
@@ -173,6 +206,7 @@ describe('MemoryTrainer undo mark restoration & async cloud hydration', () => {
     mocks.token = 'test-session-token';
     mocks.fetchMock.mockReset();
     resetAlgSrsProfile();
+    resetAlgSweepProfile();
     useTrainerStore.setState({ srsNewLimit: 20, srsSessionLimit: 20, srsAutoMark: true, srsFillExtra: false });
     useTrainerMarks.setState({ puzzle: '3x3', set: 'pll', sets: null, marks: {} });
     host = document.createElement('div');
@@ -184,6 +218,7 @@ describe('MemoryTrainer undo mark restoration & async cloud hydration', () => {
     await act(async () => root.unmount());
     host.remove();
     resetAlgSrsProfile();
+    resetAlgSweepProfile();
     vi.restoreAllMocks();
   });
 

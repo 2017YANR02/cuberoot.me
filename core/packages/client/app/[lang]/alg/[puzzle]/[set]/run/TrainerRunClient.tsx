@@ -37,7 +37,7 @@ export default function TrainerRunClient() {
   const session = useMemo(()=>linkedReplayPractice(token,owner,set,caseId),[token,owner,set,caseId]);
   const assignment = !!parseTrainingAssignmentDestination(query?.toString() ?? '');
   if (session?.drill) return <GoalTrainer key={session.id} owner={owner} set={set} caseId={caseId} session={{...session,drill:session.drill}}/>;
-  return <WebTimerDevices><StandardTrainer
+  return <WebTimerDevices><StandardTrainer key={owner}
     getSettings={getSettings} updateSettings={updateSettings}
     useTrainerCube={useTrainerCube} useTimerDeviceInput={useTimerDeviceInput}
     TrainerLiveCube={TrainerLiveCube} SmartCubeRow={SmartCubeRow} AlgCaseMetaModal={AlgCaseMetaModal}

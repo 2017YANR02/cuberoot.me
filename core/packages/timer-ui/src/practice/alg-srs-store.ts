@@ -97,11 +97,14 @@ function scheduleFlush(minDelayMs = 1200): void {
 
 async function cloudGet<T>(path: string): Promise<T | null> {
   if (!cloudEnabled()) return null;
+  const session = getSessionToken();
   try {
     const data = await handleApi<T>(await sessionFetch(apiUrl(path), { headers: authHeaders(false) }));
+    if (getSessionToken() !== session) return null;
     cloudBackoffUntil = 0;
     return data;
   } catch (e) {
+    if (getSessionToken() !== session) return null;
     cloudBackoffUntil = Date.now() + CLOUD_BACKOFF_MS;
     console.warn('[alg-srs] cloud unavailable, backing off temporarily', e);
     return null;
@@ -110,13 +113,16 @@ async function cloudGet<T>(path: string): Promise<T | null> {
 
 async function cloudPut(path: string, body: unknown): Promise<boolean> {
   if (!cloudEnabled()) return false;
+  const session = getSessionToken();
   try {
     await handleApi(await sessionFetch(apiUrl(path), {
       method: 'PUT', headers: authHeaders(), body: JSON.stringify(body),
     }));
+    if (getSessionToken() !== session) return false;
     cloudBackoffUntil = 0;
     return true;
   } catch (e) {
+    if (getSessionToken() !== session) return false;
     cloudBackoffUntil = Date.now() + CLOUD_BACKOFF_MS;
     console.warn('[alg-srs] cloud put failed, will retry later', e);
     return false;
@@ -129,6 +135,15 @@ type SrsUploadItem = SrsPutItem & { force?: boolean };
 let pending = new Map<string, { p: string; s: string; item: SrsUploadItem }>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let dailyDirty = false;
+let queueSession = '';
+
+function clearQueue() {
+  pending.clear();
+  dailyDirty = false;
+  queueSession = '';
+  if (flushTimer) clearTimeout(flushTimer);
+  flushTimer = null;
+}
 let onlineListenerBound = false;
 
 function ensureOnlineRecovery(): void {
@@ -145,7 +160,7 @@ function ensureOnlineRecovery(): void {
 async function flushPending(): Promise<void> {
   flushTimer = null;
   const session = getSessionToken();
-  if (!session) return;
+  if (!session || session !== queueSession) return clearQueue();
   if (Date.now() < cloudBackoffUntil) {
     if (pending.size > 0 || dailyDirty) scheduleFlush(0);
     return;
@@ -191,7 +206,10 @@ async function flushPending(): Promise<void> {
 }
 
 function queueUpload(puzzle: string, set: string, items: SrsUploadItem[]) {
-  if (!getSessionToken()) return;
+  const session = getSessionToken();
+  if (!session) return;
+  if (queueSession !== session) clearQueue();
+  queueSession = session;
   ensureOnlineRecovery();
   for (const it of items) pending.set(`${puzzle}/${set}|${it.k}`, { p: puzzle, s: set, item: it });
   dailyDirty = true;
@@ -245,17 +263,18 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
 
   loadSrs: (puzzle, setSlug) => {
     const token = ++loadToken;
+    const session = getSessionToken();
     ensureOnlineRecovery();
     clearCloudBackoff();
     set({ puzzle, set: setSlug, sets: null, recs: loadLocalRecs(puzzle, setSlug), daily: loadDaily() });
     if (!cloudEnabled()) return;
     void (async () => {
       await flushSrs();
-      if (token !== loadToken) return;
+      if (token !== loadToken || session !== getSessionToken()) return;
       const data = await cloudGet<{ recs: SrsRecs; daily?: Array<[string, number, number]> }>(
         `/v1/alg/srs/${puzzle}/${setSlug}`,
       );
-      if (!data || token !== loadToken) return;
+      if (!data || token !== loadToken || session !== getSessionToken()) return;
       const st = get();
       if (st.puzzle !== puzzle || st.set !== setSlug) return;
       const { merged, toUpload } = mergeSrs(st.recs, data.recs ?? {});
@@ -274,6 +293,7 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
 
   loadSrsMulti: (puzzle, sets) => {
     const token = ++loadToken;
+    const session = getSessionToken();
     ensureOnlineRecovery();
     clearCloudBackoff();
     const prefixed = (slug: string, r: SrsRecs): SrsRecs => {
@@ -287,7 +307,7 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
     if (!cloudEnabled()) return;
     void (async () => {
       await flushSrs();
-      if (token !== loadToken) return;
+      if (token !== loadToken || session !== getSessionToken()) return;
       // 每个成员 set 各自合并回自己那张表 —— 云端结构不变,合练不引入新表
       const results = await Promise.all(sets.map(async slug => ({
         slug,
@@ -295,7 +315,7 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
           `/v1/alg/srs/${puzzle}/${slug}`,
         ),
       })));
-      if (token !== loadToken) return;
+      if (token !== loadToken || session !== getSessionToken()) return;
       let anyHydrated = false;
       const merged: SrsRecs = { ...get().recs };
       let daily = get().daily;
@@ -396,12 +416,14 @@ function writeRec(
 // One LSLL card counts once in the daily total, with independent component schedules.
 export function gradeChainStep(step: { set: string; key: string }, grade: SrsGrade) {
   const { set, key } = step;
+  const session = getSessionToken();
   const records = loadLocalRecs('3x3', set);
   const previous = records[key];
   const rec = scheduleNext(previous, grade, Date.now(), Math.random() * 2 - 1);
   persistLocalRecs('3x3', set, { ...records, [key]: rec });
   queueUpload('3x3', set, [{ k: key, ...rec }]);
   return () => {
+    if (session !== getSessionToken()) return;
     const latest = loadLocalRecs('3x3', set);
     if (latest[key]?.t !== rec.t) return;
     if (previous) latest[key] = previous;
@@ -646,12 +668,7 @@ export async function loadSrsDashboard(now: number, options?: { readOnly?: boole
 
 export function resetAlgSrsProfile() {
   ++loadToken;
-  pending.clear();
-  dailyDirty = false;
+  clearQueue();
   clearCloudBackoff();
-  if (flushTimer) {
-    clearTimeout(flushTimer);
-    flushTimer = null;
-  }
   useAlgSrs.setState(useAlgSrs.getInitialState(), true);
 }
