@@ -125,3 +125,11 @@ test('WeChat returns allow 1200 ms for a callback and cancel only the matching l
   assert.match(login, /!login\.wentToWechat[\s\S]*login\.grace = setTimeout\(\(\) => login\.finish\(\{ cancelled: true \}\), 1200\)/);
   assert.match(login, /if \(WechatLogin\.current !== this\) return;/);
 });
+
+test('clipboard writes use the text-only native pasteboard and expose no clipboard reader', () => {
+  assert.match(indexSource, /'writeClipboardText'/);
+  assert.match(bridgeSource, /pasteboard\.createData\(pasteboard\.MIMETYPE_TEXT_PLAIN, text\)/);
+  assert.match(bridgeSource, /await pasteboard\.getSystemPasteboard\(\)\.setData\(data\)/);
+  assert.doesNotMatch(bridgeSource, /pasteboard\.getSystemPasteboard\(\)\.getData/);
+  assert.match(read('../src/harmony-host.ts'), /await bridgeCall<void>\(bridge\.writeClipboardText\(text\)\)/);
+});

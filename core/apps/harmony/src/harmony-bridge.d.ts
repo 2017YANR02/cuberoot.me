@@ -1,5 +1,6 @@
 interface CubeRootHarmonyBridge {
   exportPdfChunk(data: string, offset: number, size: number, filename: string): Promise<string>;
+  writeClipboardText(text: string): Promise<string>;
   exportFile(text: string, filename: string): Promise<string>;
   bleConnect(deviceId: string, connectionId: string): Promise<string>;
   bleDisconnect(deviceId: string, connectionId: string): Promise<string>;

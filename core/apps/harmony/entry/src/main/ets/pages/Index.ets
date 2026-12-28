@@ -406,6 +406,7 @@ struct Index {
               'wechatLogin',
               'openExternal',
               'checkStoreUpdate',
+              'writeClipboardText',
               'exportFile',
               'exitApp',
               'printDocument',

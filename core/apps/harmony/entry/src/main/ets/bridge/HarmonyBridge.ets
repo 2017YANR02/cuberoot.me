@@ -9,7 +9,7 @@ import { pushService } from '@kit.PushKit';
 import { vibrator } from '@kit.SensorServiceKit';
 import { window } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
-import { print } from '@kit.BasicServicesKit';
+import { pasteboard, print } from '@kit.BasicServicesKit';
 
 import { WechatLogin } from './WechatLogin';
 import { DeepLinkInbox } from './DeepLinkInbox';
@@ -315,6 +315,15 @@ export class HarmonyBridge {
       if (filename.toLowerCase().endsWith('.pdf') &&
         String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]) !== '%PDF-') return failure();
       return this.saveBytes(bytes, filename);
+    } catch (_) { return failure(); }
+  }
+
+  async writeClipboardText(text: string): Promise<string> {
+    if (typeof text !== 'string') return failure();
+    try {
+      const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+      await pasteboard.getSystemPasteboard().setData(data);
+      return success();
     } catch (_) { return failure(); }
   }
 

@@ -183,7 +183,11 @@ export const harmonyHost: InstalledAppHost = {
   async exportFile(text, filename) {
     if (!await bridgeCall<boolean>(nativeBridge().exportFile(text, filename))) throw new DOMException('Export cancelled', 'AbortError');
   },
-  writeClipboardText: browserClipboardTransport,
+  async writeClipboardText(text) {
+    const bridge = window.cubeRootHarmony;
+    if (!bridge?.writeClipboardText) return browserClipboardTransport(text);
+    await bridgeCall<void>(bridge.writeClipboardText(text));
+  },
   useAuth: (language) => useInboxPushAuth(useInstalledAuth(language, harmonyAuthPort), inboxPush),
   useSmartCube: (options) => useInstalledSmartCube(() => new HarmonyBleTransport(), options),
   useTimerEffects: useHarmonyTimerEffects,
