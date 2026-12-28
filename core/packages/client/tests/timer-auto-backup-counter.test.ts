@@ -103,6 +103,26 @@ describe('auto-backup save counter', () => {
     expect(g.localStorage!.getItem(COUNTER_KEY)).toBe('25');
   });
 
+  it('counts one write for each successful bulk delete or session move, including a reload', async () => {
+    const db = await reload();
+    const destination = db.createAndActivateSession('Other', '333');
+    db.setActiveSession('s1');
+    const solves = [1, 2, 3].map(n => db.makeSolve({ event: '333', timeMs: n * 1000, scramble: 'R' }));
+    db.saveAll({ '333': solves });
+    const spy = vi.spyOn(g.localStorage!, 'setItem');
+    try {
+      expect(db.deleteSessionSolves('s1', '333', solves.slice(0, 2).map(solve => solve.id))).toBe(true);
+      expect(db.loadAll()['333']).toEqual([solves[2]]);
+      expect(db.moveSolveToSession(solves[2].id, destination)).toBe(true);
+      expect(db.loadAll()['333'] ?? []).toHaveLength(0);
+      expect(db.moveSolveToSession(solves[2].id, destination)).toBe(false);
+      expect(spy.mock.calls.filter(([key]) => key === DB_KEY)).toHaveLength(2);
+      expect(g.localStorage!.getItem(COUNTER_KEY)).toBe('3');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('writes no backup when the setting is 0, but still counts', async () => {
     setAutoBackupEvery(0);
     const db = await reload();

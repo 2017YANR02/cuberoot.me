@@ -571,28 +571,30 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     if (testing || typeof window === 'undefined') return {};
     return loadAll();
   });
-  // Skip the very first save (loadAll → saveAll round-trip is a no-op) and any
-  // save triggered by a session switch (we just re-loaded the active session's
-  // data; writing it straight back is harmless but pointless).
-  const skipNextSaveRef = useRef(true);
+  // A reload already reflects a durable mutation. Compare the actual snapshot
+  // so a new solve batched into the same render cannot be skipped by mistake.
+  const storedSession = useRef(byEvent);
+  const refreshSession = useCallback(() => {
+    storedSession.current = loadAll();
+    setByEvent(storedSession.current);
+  }, []);
   useEffect(() => testing ? undefined : subscribeNetSolveSaved((sessionId, solve) => {
     if (getActiveSessionId() !== sessionId) return;
     setByEvent(current => ({ ...current, [solve.event]: upsertNetRecordedSolve(current[solve.event] ?? [], solve) }));
   }), [testing]);
   useEffect(() => {
-    if (testing) return;
-    if (skipNextSaveRef.current) { skipNextSaveRef.current = false; return; }
+    if (testing || byEvent === storedSession.current) return;
     saveAll(byEvent);
+    storedSession.current = byEvent;
   }, [byEvent, testing]);
 
   // Re-load the active session's solves after a session switch / clear / delete.
   // db.setActiveSession() has already persisted the new active id, so loadAll()
   // now returns that session's byEvent. Suppress the resulting save effect.
   const reloadActiveSession = useCallback(() => {
-    skipNextSaveRef.current = true;
-    setByEvent(loadAll());
+    refreshSession();
     setInfoToastState(current => current?.undo ? null : current);
-  }, []);
+  }, [refreshSession]);
 
   // 项目进 URL(?event=,nuqs,clearOnDefault:false 强制写默认值也显式展示,不再只落
   // localStorage)。history:'replace' 不污染后退(换项目很频繁,不该像换人数那样入栈)。
@@ -3448,7 +3450,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           onRowClick={(s, idx) => setModalSolve({ s, idx })}
           onQuickPenalty={(id, p) => updateSolve(id, { penalty: p })}
           onQuickDelete={(id) => deleteSolve(id)}
-          onBulkDelete={ids => { if (!deleteSessionSolves(getActiveSessionId(), event, ids)) return false; setByEvent(loadAll()); return true; }}
+          onBulkDelete={ids => { if (!deleteSessionSolves(getActiveSessionId(), event, ids)) return false; reloadActiveSession(); return true; }}
           onQuickComment={(s, idx) => setModalSolve({ s, idx })}
         />
       );
@@ -4212,7 +4214,7 @@ children: <>
             moveTargets={modalSolve.simulated ? undefined : timerHistoryMoveTargets(sessionSnapshot.sessions, activeSessionId)}
             onMoveToSession={modalSolve.simulated ? undefined : (toId) => {
               if (moveSolveToSession(modalSolve.s.id, toId)) {
-                setByEvent(loadAll());
+                reloadActiveSession();
                 setModalSolve(null);
                 if (modalSolve.autoRecap) setRecapId(null);
               }
@@ -4251,8 +4253,7 @@ children: <>
         reanalyzeBusy={reanalyzeBusy} setReanalyzeBusy={setReanalyzeBusy}
         onStagesUpdated={() => {
           // Stage metadata alone must not reset the current round or last penalty.
-          skipNextSaveRef.current = true;
-          setByEvent(loadAll());
+          refreshSession();
         }}
         onViewGroup={async (id, importedEvent) => {
           setActiveSession(id);

@@ -342,7 +342,13 @@ function bumpSaveCounter(): number {
 export function saveAll(byEvent: Record<string, Solve[]>): void {
   const db = loadRaw();
   db.dataBySession[db.activeSessionId] = byEvent as ByEvent;
-  if (!saveRaw(db)) return;
+  saveSolveChange(db);
+}
+
+// Include bulk mutations in the backup cadence without writing the same data
+// back through the active session a second time.
+function saveSolveChange(db: DbShapeV3): boolean {
+  if (!saveRaw(db)) return false;
   if (runtime.records && !runtime.persistRequested) {
     runtime.persistRequested = true;
     void navigator.storage?.persist?.().catch(() => false);
@@ -352,6 +358,7 @@ export function saveAll(byEvent: Record<string, Solve[]>): void {
   if (every > 0 && n > 0 && n % every === 0) {
     void runtime.writes.then(() => pushBackup()).catch(() => {}); // fire-and-forget:备份失败不影响保存本体
   }
+  return true;
 }
 
 /* ---------- Public API: sessions ---------- */
@@ -522,7 +529,7 @@ export function moveSolveToSession(solveId: string, targetSessionId: string): bo
   const db = loadRaw();
   const result = moveTimerSolveToSession(db, solveId, targetSessionId);
   if (!result.changed) return false;
-  return saveRaw(result.database);
+  return saveSolveChange(result.database);
 }
 
 /* ---------- Auto-backup ----------
@@ -807,8 +814,12 @@ export function deleteSessionSolves(sessionId: string, event: EventId, ids: read
   const db = loadRaw();
   const current = db.dataBySession[sessionId];
   if (!current) return false;
+  const rows = current[event];
+  if (!rows?.length) return false;
   const selected = new Set(ids);
-  return saveRaw({...db, dataBySession:{...db.dataBySession,[sessionId]:{...current,[event]:(current[event] ?? []).filter(solve => !selected.has(solve.id))}}});
+  const kept = rows.filter(solve => !selected.has(solve.id));
+  if (kept.length === rows.length) return false;
+  return saveSolveChange({ ...db, dataBySession: { ...db.dataBySession, [sessionId]: { ...current, [event]: kept } } });
 }
 
 /** Captured-session patch: late analysis must not write into the newly active group. */
