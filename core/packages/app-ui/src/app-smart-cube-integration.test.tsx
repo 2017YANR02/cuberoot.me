@@ -17,6 +17,7 @@ import type { InstalledAppHost, InstalledAppSmartCube, InstalledAppSmartCubeOpti
 import { writeRealScrambleCache } from './data/real-scramble-pool';
 import { useCompetitionEntry } from './data/competition-entry';
 import { readAppearancePreferences } from './appearance';
+import { COPY } from './copy';
 
 const memory = vi.hoisted(() => ({ data: undefined as unknown,
   fixup: vi.fn<(from: string, to: string) => Promise<string | null>>(),
@@ -534,22 +535,30 @@ describe('installed App GAN lifecycle integration', () => {
       },
     };
     await act(async () => root.render(<App host={onlineHost} />));
-    await settle();
-    await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Tools"]')!.click());
-    const frame = container.querySelector<HTMLIFrameElement>('.web-surface[aria-label="Tools"] iframe')!;
+    const tools = await vi.waitFor(() => {
+      const button = container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Tools"]');
+      expect(button?.disabled).toBe(false);
+      return button!;
+    });
+    await act(async () => tools.click());
+    const source = await vi.waitFor(() => {
+      const frame = container.querySelector<HTMLIFrameElement>('.web-surface[aria-label="Tools"]:not([hidden]) iframe');
+      expect(frame?.contentWindow).toBeTruthy();
+      return frame!.contentWindow!;
+    });
     await act(async () => {
       window.dispatchEvent(new MessageEvent('message', {
-        origin: 'https://cuberoot.me', source: frame.contentWindow,
+        origin: 'https://cuberoot.me', source,
         data: { type: 'cuberoot:mobile:practice', href: 'https://cuberoot.me/zh/timer?players=net&room=0123' },
       }));
     });
     await act(async () => vi.dynamicImportSettled());
-    await settle();
     if (restricted) {
+      await vi.waitFor(() => expect(container.querySelector('.toast')?.textContent).toBe(COPY.en.actionFailed));
       expect(joinNetRoom).not.toHaveBeenCalled();
       expect(container.querySelector('.timer-room-lobby')).toBeNull();
     } else {
-      expect(joinNetRoom).toHaveBeenCalledExactlyOnceWith('0123', expect.any(Object));
+      await vi.waitFor(() => expect(joinNetRoom).toHaveBeenCalledExactlyOnceWith('0123', expect.any(Object)));
       expect(container.querySelector('.timer-room-lobby h2')?.textContent).toContain('0123');
     }
   });
