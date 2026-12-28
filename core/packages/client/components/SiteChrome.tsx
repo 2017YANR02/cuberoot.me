@@ -6,6 +6,7 @@ import { isConfirmedMiniProgramWebView, miniProgramTab } from '@/lib/miniprogram
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { useDevDashboardFrame, useEmployeeWorkspaceDesktop } from '@/lib/dev-dashboard-frame';
+import { MOBILE_PRACTICE_SHEET } from '@cuberoot/shared/mobile-embed';
 import { isInstalledWebsiteSurface } from '@/lib/installed-content';
 import { isContractReaderPath } from '@/lib/contract-reader-route';
 
@@ -25,10 +26,12 @@ export default function SiteChrome({ children }: { children: ReactNode }) {
 
 const MobileEmbedBridge = dynamic(() => import('./MobileEmbedBridge'));
 
-// Only installed Tools and Account frames need native messaging and BLE.
+// Installed surfaces and the single-use PDF frame need native messaging.
 // The bridge requests host initialization after registering its listeners.
 export function InstalledFrameBridge() {
-  const installed = useSyncExternalStore(subscribe, isInstalledWebsiteSurface, () => false);
+  const installed = useSyncExternalStore(subscribe,
+    () => isInstalledWebsiteSurface() || (window.parent !== window && window.name === MOBILE_PRACTICE_SHEET),
+    () => false);
   return installed ? <MobileEmbedBridge /> : null;
 }
 

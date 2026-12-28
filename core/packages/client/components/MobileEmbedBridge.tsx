@@ -9,6 +9,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { TimerConfirmDialog } from '@cuberoot/timer-ui/confirm-dialog';
 import {
+  MOBILE_PRACTICE_SHEET,
   decodeMobileEmbedAuthClear,
   decodeMobileEmbedAccountManageResult,
   decodeMobileEmbedBack,
@@ -80,6 +81,38 @@ export default function MobileEmbedBridge() {
 
   useEffect(() => {
     if (window.parent === window) return;
+    // A dedicated one-shot frame renders printable training sheets. It never
+    // receives an account ticket or participates in the Tools navigation stack.
+    if (window.name === MOBILE_PRACTICE_SHEET) {
+      let active = true;
+      const render = async (event: MessageEvent) => {
+        if (event.source !== window.parent || !MOBILE_PARENT_ORIGINS.has(event.origin)
+          || event.data?.type !== MOBILE_PRACTICE_SHEET || !event.ports[0]) return;
+        window.removeEventListener('message', render);
+        const port = event.ports[0];
+        try {
+          const [{ trainerSheetFromCases }, { buildAlgSheet }] = await Promise.all([
+            import('@/lib/alg_pdf/from_trainer'), import('@/lib/alg_pdf/sheet'),
+          ]);
+          const sheet = await trainerSheetFromCases(event.data.options);
+          const doc = await buildAlgSheet({
+            ...sheet,
+            theme: event.data.theme === 'dark' ? 'dark' : 'light',
+            url: event.data.url,
+            shouldCancel: () => !active,
+            onProgress: (done, total) => port.postMessage(Math.round(100 * done / total)),
+          });
+          if (active) port.postMessage(doc?.output('blob') ?? null);
+        } catch {
+          if (active) port.postMessage(null);
+        } finally {
+          port.close();
+        }
+      };
+      window.addEventListener('message', render);
+      window.parent.postMessage({ type: MOBILE_PRACTICE_SHEET }, '*');
+      return () => { active = false; window.removeEventListener('message', render); };
+    }
     const surface = mobileEmbedSurfaceFromFrameName(window.name);
     if (!surface) return;
     const generativeAiDisabled = mobileEmbedDisablesGenerativeAi(window.name);

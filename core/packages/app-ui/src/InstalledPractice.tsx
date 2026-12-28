@@ -29,6 +29,7 @@ import LsllSelection from '@cuberoot/timer-ui/practice/LsllSelection';
 import { assetUrl, bindPractice, installPracticeLoader } from './practice-data';
 import { mobileApiUrl } from './data/api-url';
 import { solveMobileSmartCubeFixup } from './smart-cube/fixup';
+import { exportPracticeSheet } from './practice-sheet';
 import './installed-practice.css';
 
 const brandMark = new URL('../../../assets/brand/CubeRoot-mark.svg', import.meta.url).href;
@@ -292,6 +293,41 @@ export default function InstalledPractice(props: Props) {
   return ready ? <ScreenContent {...props} /> : null;
 }
 
+function PracticePdf({ options, title }: React.ComponentProps<NonNullable<React.ComponentProps<typeof StandardTrainer>['PdfButton']>>) {
+  const { sheetPage, exportBlob, destination, query } = useScreen();
+  const [progress, setProgress] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+  const job = useRef<AbortController | null>(null);
+  useEffect(() => () => job.current?.abort(), []);
+  const run = async (theme: 'light' | 'dark') => {
+    if (job.current) return;
+    const controller = job.current = new AbortController();
+    setProgress(0);
+    setFailed(false);
+    try {
+      const params = new URLSearchParams({ training: destination.target!.path });
+      for (const [key, value] of query) params.set('train.' + key, value);
+      const page = new URL(sheetPage);
+      const url = page.origin + (page.pathname === '/zh' ? '/zh' : '') + '/timer?' + encodeTimerPracticeSearch(params);
+      await exportPracticeSheet(sheetPage, options, theme, url, exportBlob, controller.signal, setProgress);
+    } catch (error) {
+      if (!controller.signal.aborted && !(error instanceof DOMException && error.name === 'AbortError')) setFailed(true);
+    } finally {
+      setProgress(null);
+      job.current = null;
+    }
+  };
+  return <>
+    {progress === null ? <CompactSelect<'light' | 'dark'> label="PDF" ariaLabel={title} title={title}
+      items={[{ value: 'light', label: tr({ zh: '浅色纸', en: 'Light' }) },
+        { value: 'dark', label: tr({ zh: '深色纸', en: 'Dark' }) }]} onChange={run} />
+      : <button type="button" className="trainer-opts-btn is-ghost" onClick={() => job.current?.abort()}>
+        {progress}% {tr({ zh: '取消', en: 'Cancel' })}
+      </button>}
+    {failed && <span role="alert">{tr({ zh: '无法生成 PDF，请联网后重试', en: 'Could not export PDF. Check your connection and try again.' })}</span>}
+  </>;
+}
+
 function ScreenContent(props: Props) {
   const section = useRef<HTMLElement>(null);
   const { language, destination, entry, nativeMenu, active, back, running, tools } = props;
@@ -304,6 +340,20 @@ function ScreenContent(props: Props) {
     onOpenChange: (open: boolean) => setMenu(current => open ? id : current === id ? null : current),
   });
   const blocked = props.blocked || menu !== null;
+  useLayoutEffect(() => {
+    if (!menu) return;
+    // Dismiss before document capture closes the picker and lets the same
+    // pointerdown reach the trainer's document-level press handler.
+    const dismiss = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !section.current?.contains(event.target)
+        || event.target.closest('.timer-training-workspace__toolbar')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setMenu(null);
+    };
+    window.addEventListener('pointerdown', dismiss, true);
+    return () => window.removeEventListener('pointerdown', dismiss, true);
+  }, [menu]);
   useEffect(() => { if (!active) setMenu(null); }, [active]);
   useLayoutEffect(() => {
     // A Tools button retaining keyboard focus would consume Space as another tab switch.
@@ -412,7 +462,7 @@ function ScreenContent(props: Props) {
         <div className="timer-training-workspace__content" inert={menu !== null}>
           {recognize ? <RecognizeTrainer algSetId={target.params.algSetId} />
             : lsll ? <LsllSelection installed group={target.params.group} /> : picking ? <TrainerSetClient />
-            : <StandardTrainer active={active} getSettings={() => props.settings} updateSettings={props.updateSettings}
+            : <StandardTrainer active={active} PdfButton={PracticePdf} getSettings={() => props.settings} updateSettings={props.updateSettings}
               inviteHref={'https://cuberoot.me/timer?' + encodeTimerPracticeSearch(invite)}
               useTrainerCube={useInstalledCube} useTimerDeviceInput={useInstalledTimerDeviceInput}
               SmartCubeRow={CubeSettings} TrainerLiveCube={CubePreview} AlgCaseMetaModal={CaseDetails} />}
