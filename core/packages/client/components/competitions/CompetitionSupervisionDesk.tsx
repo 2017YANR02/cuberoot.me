@@ -259,7 +259,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
               ordinary={selected.device === 'ordinary'} project={selected.project} connected={chosen.camera === true}
               onApplied={() => { setRulingRevision(value => value + 1); onRuling(); }} />}
           {liveGame && chosen?.id && !assigned.has(chosen.id) &&
-            <p className="competition-muted">{t(`${chosen.name} 由其他裁判负责`, `${chosen.name} Another judge is assigned`)}</p>}
+            <p className="competition-muted">{t(`${chosen.name} 由其他裁判负责`, `Another judge is assigned to ${chosen.name}.`)}</p>}
         </div>
         {(selected.status === 'ready' || selected.status === 'in_progress') && <div className="competition-judge-controls">
           {players(selected).filter(person => person.id && assigned.has(person.id)).map(person => <div key={person.side} data-side={person.side}>

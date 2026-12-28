@@ -1200,6 +1200,22 @@ describe('online competition views', () => {
     expect(host.querySelector('.competition-registrations, .competition-supervision-desk')).toBeNull();
   });
 
+  it('shows the host one payment notice and one pending draw action', async () => {
+    api.user = { uid: 7, isAdmin: true };
+    const competition = fixture('draw-pending', {
+      canManage: true, isEntrant: false, format: 'advancement',
+      registrationClosesAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    api.listCompetitionRegistrations.mockResolvedValue({ registrations: [{
+      ...smartEntry('reservation'), userId: 8, status: 'reserved', reservationExpiresAt: new Date(Date.now() + 300_000).toISOString(),
+    }] });
+    api.getCompetitionBrackets.mockResolvedValue({ generated: false, matches: [], standings: [] });
+    await renderWorkspace(['manage', competition.id]);
+    expect(host.textContent?.match(/仍有待付款名额。/g)).toHaveLength(1);
+    expect(host.textContent?.match(/签表尚未生成，查看桌台/g)).toHaveLength(1);
+  });
+
   it('keeps workspace navigation in the sidebar and quick test creation on overview only', async () => {
     api.user = { uid: 7, isAdmin: true };
     const managed = fixture('managed', { canManage: true, isEntrant: false });

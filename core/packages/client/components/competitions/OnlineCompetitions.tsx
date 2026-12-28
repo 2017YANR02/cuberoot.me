@@ -1101,9 +1101,9 @@ function CompetitionDetail({ id, view }: {
     {view === 'manage' && !settingUp && <>
       {registrations.some(item => item.status === 'reserved' && !competitionReservationExpired(item, now)) &&
         <p role="status" className="competition-muted">{t('仍有待付款名额。', 'Some reservations are awaiting payment.')}
-          {duelRoster && t('待付款名额全部确认或释放后才能出签。', 'The draw will wait for all reservations to be confirmed or released.')}</p>}
+          {duelRoster && t('待付款名额全部确认或释放后才能出签。', ' The draw will wait for all reservations to be confirmed or released.')}</p>}
       {duelRoster && bracket.brackets && !bracket.brackets.generated && now >= Date.parse(competition.registrationClosesAt) &&
-        <button type="button" className="competition-secondary" onClick={() => setHostTab('tables')}>{t('签表尚未生成，查看桌台', 'Draw pending View tables')}</button>}
+        <button type="button" className="competition-secondary" onClick={() => setHostTab('tables')}>{t('签表尚未生成，查看桌台', 'Draw pending. View tables')}</button>}
       <dl className="competition-host-kpis">
         <div><dt>{t('已报名', 'Registered')}</dt><dd>{registrations.filter(item => ['confirmed', 'attended'].includes(item.status)).length}</dd></div>
         <div><dt>{t('已检录', 'Checked in')}</dt><dd>{registrations.filter(item => item.checkedInAt).length}</dd></div>
@@ -1124,13 +1124,7 @@ function CompetitionDetail({ id, view }: {
         { value: 'tables', label: duelRoster ? t('桌台与签表', 'Tables and bracket') : t('成绩与申诉', 'Results and appeals') },
         { value: 'results', label: t('赛后处理与结算', 'Results and settlement') },
       ] as const} value={hostTab} onChange={setHostTab} />
-    </>}
-    {view === 'manage' && !settingUp && <>
-      {registrations.some(item => item.status === 'reserved' && !competitionReservationExpired(item, now)) &&
-        <p role="status" className="competition-muted">{t('仍有待付款名额。', 'Some reservations are awaiting payment.')}
-          {duelRoster && t('待付款名额全部确认或释放后才能出签。', 'The draw will wait for all reservations to be confirmed or released.')}</p>}
-      {duelRoster && bracket.brackets && !bracket.brackets.generated && now >= Date.parse(competition.registrationClosesAt) &&
-        <button type="button" className="competition-secondary" onClick={() => setHostTab('tables')}>{t('签表尚未生成，查看桌台', 'Draw pending View tables')}</button>}{hostTab === 'roster' && entries}{hostTab === 'tables' && participation}</>}
+      {hostTab === 'roster' && entries}{hostTab === 'tables' && participation}</>}
     {view === 'supervise' && competition.supervisorPool && competition.canSupervise && <CompetitionPoolQueue
       competitionId={competition.id} duel={competition.format === 'advancement'} onChange={assignment => {
         if (competition.format === 'advancement') { void setActiveMatch(assignment?.id ?? null); bracket.refresh(); }
