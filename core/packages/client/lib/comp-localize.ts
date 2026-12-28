@@ -10,6 +10,30 @@ import { compNameEnFromZh, compNameZh } from './country-flags';
 import { localizeCity } from './city-localize';
 import type { CompInfo, CubingZhMeta } from './comp-wcif';
 
+export function decodeEntities(s: string): string {
+  if (!s) return s;
+  return s
+    .replace(/&#0?39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+/** Keep the public schedule usable before a result snapshot exists. */
+export function competitionPresentation(
+  id: string, resultName: string | undefined,
+  info: Pick<CompInfo, 'name' | 'city' | 'country_iso2' | 'venue_address'> | null,
+  meta: Pick<CubingZhMeta, 'nameZh' | 'location'> | null, isZh: boolean,
+) {
+  const name = decodeEntities(resultName || info?.name || id);
+  const explicitNameZh = meta?.nameZh ? decodeEntities(meta.nameZh) : undefined;
+  const title = resolveCompName(id, name, isZh, { explicitNameZh });
+  const location = resolveCompLocation(info, meta, isZh).text;
+  return { name, explicitNameZh, calendar: { title, location } };
+}
+
 /** Use the complete Chinese venue when available; otherwise retain WCA location data. */
 export function resolveCompLocation(
   info: Pick<CompInfo, 'city' | 'country_iso2' | 'venue_address'> | null | undefined,
@@ -17,12 +41,12 @@ export function resolveCompLocation(
   isZh: boolean,
 ) {
   const localizedAddress = isZh ? cubingZh?.location || '' : '';
-  const rawAddress = localizedAddress || info?.venue_address || '';
+  const rawAddress = decodeEntities(localizedAddress || info?.venue_address || '');
   // Keep spaces in Latin venue names, but join Chinese address segments.
   const address = isZh && info?.country_iso2 === 'CN'
     ? rawAddress.replace(/([\u3400-\u9fff\d])\s+(?=[\u3400-\u9fff\d])/g, '$1')
     : rawAddress;
-  const city = localizeCity(info?.city || '', isZh, info?.country_iso2);
+  const city = localizeCity(decodeEntities(info?.city || ''), isZh, info?.country_iso2);
   return {
     address,
     hasLocalizedAddress: !!localizedAddress,

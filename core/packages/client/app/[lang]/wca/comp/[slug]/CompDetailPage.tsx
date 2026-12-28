@@ -44,7 +44,7 @@ import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { countryToIso2, loadCompCountries, loadFlagData, compFlagIso2 } from '@/lib/country-flags';
 import { countryName } from '@/lib/country-name';
-import { compMapAddress, localizeCompName, resolveCompName, resolveCompLocation, stripCompYear } from '@/lib/comp-localize';
+import { compMapAddress, competitionPresentation, decodeEntities, localizeCompName, resolveCompLocation, stripCompYear } from '@/lib/comp-localize';
 import { nameToCubingSlug, wcaIdToCubingSlug } from '@cuberoot/shared/cubing-slug';
 import { fetchRankForWca, getCachedRankForWca, prefetchRanksForWca, type RankResult } from '@/lib/rank-client';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -546,17 +546,6 @@ function regionDisplay(region: string, isZh: boolean): string {
   return region;
 }
 
-function decodeEntities(s: string): string {
-  if (!s) return s;
-  return s
-    .replace(/&#0?39;/g, "'")
-    .replace(/&apos;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
-}
-
 // 「相似比赛」列表 —— 每行一场比赛(旗 + 全名带年份 + 日期 + 地点),点进对应比赛页。
 // 用全名(保留年份/版本号)而非精简名:年份/版本号正是区分同系列各场的关键。
 // showPlace=false 用于「同城市」分区:地点整段恒等于分区标题,逐行重复只是噪声。
@@ -753,18 +742,19 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   const compInfoSettled = infoResult !== undefined && !infoResult?.provisional;
   const compInfo = infoResult ?? null;
   const [countryHint, setCountryHint] = useState(() => compFlagIso2(slug));
-  const newsComp = recordCompetition(slug, data ? decodeEntities(data.name) : slug, cubingZh?.nameZh,
+  const presentation = competitionPresentation(slug, data?.name, compInfo, cubingZh, isZh);
+  const newsComp = recordCompetition(slug, presentation.name, presentation.explicitNameZh,
     compInfo?.country_iso2 || countryHint || compFlagIso2(slug));
   const compIso2 = newsComp.iso2;
   const compNameTitle = tr({ zh: newsComp.zh, en: newsComp.en });
+  const heading = stripCompYear(compNameTitle, compInfo?.start_date);
   useDocumentTitle(compNameTitle, compNameTitle);
   const { copied: nameCopied, copy: copyName } = useCopy({ scope: slug });
   const copyCompName = useCallback(() => {
     if (!data) return;
     // 复制原始全名(中文不剥 WCA 前缀):2026WCA黄冈魔方公开赛
-    const full = resolveCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh });
-    void copyName(full).then(ok => { if (!ok) console.error('[comp copy name] failed'); });
-  }, [copyName, data, slug, isZh, cubingZh]);
+    void copyName(presentation.calendar.title).then(ok => { if (!ok) console.error('[comp copy name] failed'); });
+  }, [copyName, data, presentation.calendar.title]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1658,11 +1648,11 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
       <img src="/icons/upstream/wca.svg" alt="" /> WCA
     </a>
   );
-  const scheduleContent = (name: string) => schedView === 'poster' ? (
+  const scheduleContent = () => schedView === 'poster' ? (
     <CompPoster
       tz={zone}
       slug={slug}
-      compName={name}
+      compName={heading}
       compIso2={compIso2}
       info={compInfo}
       isZh={isZh}
@@ -1672,7 +1662,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
       tz={zone}
       slug={slug}
       isZh={isZh}
-      compName={name}
+      compName={compNameTitle}
       view={schedView}
       detailsExpanded={schedDetailsExpanded}
       eventFilter={schedSelectedSet}
@@ -1693,7 +1683,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         </span>
       </span>
       <CompetitionCalendarButton key={slug} cancelled competition={{
-        id: slug, title: compInfo.name, location: compInfo.city,
+        id: slug, ...presentation.calendar,
         startDate: compInfo.start_date, endDate: compInfo.end_date,
       }} />
     </div>
@@ -1705,7 +1695,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         <PageHeading backHref="/wca/comp" titleClassName="comp-detail-title">
           <span className="comp-title-main">
             <Flag iso2={compInfo.country_iso2} className="comp-flag comp-title-flag" />
-            {localizeCompName(slug, decodeEntities(compInfo.name), isZh, { date: compInfo.start_date, explicitNameZh: cubingZh?.nameZh })}
+            {heading}
           </span>
           {wcaLink && <CompetitionActions key={slug}>{wcaLink}</CompetitionActions>}
         </PageHeading>
@@ -1746,7 +1736,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
           )}
           {isSimilar ? (
             <SimilarCompsView series={similarComps} sameCity={sameCityComps} isZh={isZh} lang={isZh ? 'zh' : 'en'} />
-          ) : showPublicSchedule ? scheduleContent(compInfo?.name ?? compNameTitle) : loading || refreshing ? (
+          ) : showPublicSchedule ? scheduleContent() : loading || refreshing ? (
             <div className="comp-loading" role="status">
               <div className="comp-loading-label">{stepLabel} {progress ? `(${progress.done}/${progress.total})` : ''}</div>
               <div className="comp-loading-bar"><div className="comp-loading-bar-fill" style={{ width: `${pct}%` }} /></div>
@@ -1883,7 +1873,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                     >
                       {/* 标题下面紧跟着「日期」字段 —— 名字里的年号是重复信息,剥掉(issue #65)。
                           复制走 resolveCompName 的原始全名、tab 标题走 compNameTitle,两处都仍带年号。 */}
-                      {localizeCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh, date: compInfo?.start_date })}
+                      {heading}
                     </button>
                     {nameCopied && <CopySuccessIcon size={18} className="comp-title-name-check" />}
                   </span>
@@ -1913,10 +1903,9 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                     />
                     {!compInfo?.cancelled_at && <CompetitionCalendarButton showLabel competition={{
                       id: slug,
-                      title: resolveCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh }),
+                      ...presentation.calendar,
                       startDate: compInfo?.provisional ? '' : compInfo?.start_date ?? '',
                       endDate: compInfo?.end_date ?? '',
-                      location: resolveCompLocation(compInfo, cubingZh, isZh).text,
                     }} />}
                     <DisplayTimeZoneSelect compact venueZone={venueZone}
                       onOpen={() => setZoneMenuSlug(slug)} />
@@ -2032,7 +2021,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         ) : isSimilar ? (
           <SimilarCompsView series={similarComps} sameCity={sameCityComps} isZh={isZh} lang={isZh ? 'zh' : 'en'} />
         ) : isSchedule ? (
-          scheduleContent(compNameTitle)
+          scheduleContent()
         ) : isPodium ? (
           <>
             {recordCounts && Object.values(recordCounts).some(count => count > 0) && <div className="comp-record-counts" title={tr({ zh: '全场所有轮次，单次与平均分别按最高纪录级别计数；新人世界纪录按首次还原与首场比赛另计', en: 'All rounds; each single and average counts at its highest record level. Newcomer WRs count separately for first solve and first competition.' })}>
