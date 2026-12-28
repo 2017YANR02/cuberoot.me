@@ -6,9 +6,10 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 app="$stage/CubeRoot Mini.app"
 mkdir -p "$app/Contents/"{MacOS,Resources,Helpers}
+xcrun swiftc -O ../desktop-bridge/ImageClipboard.swift -o "$app/Contents/Helpers/ImageClipboard"
 xcrun swiftc -O -import-objc-header Bridge.h MiniPrimary.swift -o "$app/Contents/Helpers/MiniPrimary"
 xcrun swiftc -O -import-objc-header Bridge.h Protocol.swift WindowDrag.swift Input.swift Capture.swift WindowsOutput.swift Host.swift -o "$app/Contents/MacOS/CubeRootMini"
-cp relay.py autocast.py "$app/Contents/Resources/"
+cp relay.py autocast.py ../desktop-bridge/projection.py "$app/Contents/Resources/"
 cp ../../assets/brand/CubeRoot-Dev.icns "$app/Contents/Resources/"
 plist="$app/Contents/Info.plist"
 plutil -create xml1 "$plist"
@@ -31,6 +32,7 @@ if [[ -z "$identity" || "$identity" == "-" ]]; then
     echo "需要固定的开发签名。请通过 MINI_SIGN_IDENTITY 指定本机签名证书，未替换 Mini 上的程序。" >&2
     exit 1
 fi
+codesign --force --timestamp=none --sign "$identity" "$app/Contents/Helpers/ImageClipboard"
 codesign --force --timestamp=none --sign "$identity" "$app/Contents/Helpers/MiniPrimary"
 codesign --force --timestamp=none --sign "$identity" "$app"
 codesign --verify --strict "$app"

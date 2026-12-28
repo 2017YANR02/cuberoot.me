@@ -6,6 +6,8 @@ import Combine
 struct MiniStudioPanel: View {
     var showsMap = false
     var studio = false
+    @ObservedObject var projection = WindowsProjection()
+    var transferring = false
     @State private var expanded = false
     @State private var previous: (enabled: Bool, paused: Bool)?
     private static let folder = FileManager.default.homeDirectoryForCurrentUser
@@ -55,6 +57,8 @@ struct MiniStudioPanel: View {
     }
 
     private var status: String {
+        if projection.active { return projection.message }
+        if report?.phase == "projecting" { return localized("正在恢复原模式", "Restoring previous mode") }
         guard enabled else { return localized("已关闭", "Off") }
         if paused { return localized("本次已停止", "Paused for this connection") }
         switch report?.phase {
@@ -80,6 +84,11 @@ struct MiniStudioPanel: View {
     private var sources: [DesktopScreen: DesktopComputer] {
         var result: [DesktopScreen: DesktopComputer] = [:]
         if studio { result[.studio] = .mini }
+        if projection.active {
+            if projection.presenting { result[.studio] = .windows }
+            result[.windows] = .windows
+            return result
+        }
         switch report?.phase {
         case "live": result[.windows] = .mini
         case "paused", "disabled": result[.windows] = .windows
@@ -90,7 +99,11 @@ struct MiniStudioPanel: View {
 
     private func detail(_ screen: DesktopScreen) -> String {
         switch screen {
-        case .studio: return studio ? localized("Mac Mini · 直连", "Mac Mini · Direct") : status
+        case .studio:
+            if projection.presenting {
+                return projection.mirroring ? localized("Alienware 镜像", "Alienware mirror") : localized("Alienware 扩展桌面", "Alienware extended desktop")
+            }
+            return studio ? localized("Mac Mini 直连", "Mac Mini direct") : status
         case .windows: return sources[.windows] == .windows ? "Alienware" : status
         case .builtIn: return localized("在 MacBook Pro 上管理", "Managed on MacBook Pro")
         }
@@ -101,8 +114,13 @@ struct MiniStudioPanel: View {
             return detail(.builtIn)
         }
         if route.screen == .studio {
-            return studio && route.source == .mini ? nil : localized("请通过雷雳线连接 Studio Display", "Connect Studio Display via Thunderbolt")
+            guard studio else { return localized("请先连接 Studio Display", "Connect Studio Display first") }
+            if route.source == .mini { return nil }
+            if transferring { return localized("文件正在传输，请稍后切换。", "Wait for the file transfer to finish.") }
+            if ["book", "occupied", "unreachable", "cable"].contains(report?.phase ?? "") { return status }
+            return nil
         }
+        if projection.active { return localized("先停止 Windows 投到 Studio Display。", "Stop Windows projection to Studio Display first.") }
         if route.source == .windows && connecting { return nil }
         if sources[.windows] == route.source { return nil }
         guard studio else { return localized("请先连接 Studio Display", "Connect Studio Display first") }
@@ -111,7 +129,14 @@ struct MiniStudioPanel: View {
     }
 
     private func request(_ route: DisplayRoute) {
-        guard route.screen == .windows, blocked(route) == nil,
+        guard blocked(route) == nil else { return }
+        if route.screen == .studio {
+            previous = nil
+            if route.source == .windows { projection.startOnMini() }
+            else { projection.stop() }
+            return
+        }
+        guard route.screen == .windows,
               (connecting ? .mini : sources[.windows]) != route.source else { return }
         previous = (enabled, paused)
         if route.source == .mini {
@@ -123,6 +148,13 @@ struct MiniStudioPanel: View {
     }
 
     private func disconnect(_ route: DisplayRoute) -> DesktopDeviceMap.Disconnect? {
+        if route.screen == .studio && route.source == .windows && projection.active {
+            return .init(fallback: .init(source: .mini, screen: .studio),
+                         label: localized("停止投屏", "Stop projection")) {
+                projection.stop()
+                return nil
+            }
+        }
         guard route.screen == .windows, route.source == .mini, enabled, !paused else { return nil }
         let target = DisplayRoute(source: .windows, screen: .windows)
         return .init(fallback: target, label: localized("切回 Alienware", "Return to Alienware")) {
@@ -132,6 +164,7 @@ struct MiniStudioPanel: View {
     }
 
     private var undo: (() -> Void)? {
+        if projection.active { return { projection.stop() } }
         guard let saved = previous, studio, report != nil, report?.phase != "book" else { return nil }
         return {
             previous = nil
@@ -149,9 +182,14 @@ struct MiniStudioPanel: View {
     }
 
     private var connecting: Bool {
-        enabled && !paused && studio &&
+        !projection.active && enabled && !paused && studio &&
             (["ready", "connecting", "retry", "disabled", "paused"].contains(report?.phase ?? "") ||
              (report?.phase == "book" && allowWithBook))
+    }
+
+    private var pending: [DesktopScreen: DesktopComputer] {
+        if projection.active && !projection.presenting { return [.studio: .windows] }
+        return connecting ? [.windows: .mini] : [:]
     }
 
     var body: some View {
@@ -159,9 +197,15 @@ struct MiniStudioPanel: View {
             if showsMap {
                 DesktopDeviceMap(disconnect: disconnect, sources: sources, detail: detail, blocked: blocked,
                                  connect: request, undo: undo,
-                                 summary: !expanded && !connecting && sources[.windows] == nil ? status : "",
-                                 pending: connecting ? [.windows: .mini] : [:],
+                                 summary: projection.active ? projection.message : !expanded && !connecting && sources[.windows] == nil ? status : "",
+                                 studioCable: studio ? .mini : nil, pending: pending,
                                  displayMode: { route in
+                    if route.source == .windows, route.screen == .studio, projection.presenting {
+                        return .init(mirror: projection.mirroring, enabled: !transferring) { choice in
+                            projection.stop()
+                            projection.startOnMini(mirror: choice)
+                        }
+                    }
                     guard route.source == .mini, route.screen == .windows,
                           report?.phase == "live", enabled, !paused else { return nil }
                     return .init(mirror: mirror, enabled: true) { choice in
@@ -169,9 +213,12 @@ struct MiniStudioPanel: View {
                     }
                 })
                     .id(allowWithBook)
+                if !projection.active && !projection.message.isEmpty {
+                    Text(projection.message).foregroundStyle(.secondary)
+                }
                 Divider()
                 DisclosureGroup(isExpanded: $expanded) {
-                    controls.padding(.top, 14)
+                    controls.disabled(projection.active).padding(.top, 14)
                 } label: {
                     Text(localized("更多设置", "More settings")).font(.headline)
                 }
@@ -224,7 +271,7 @@ struct MiniStudioPanel: View {
             if enabled && (paused || ["ready", "connecting", "live", "retry", "occupied", "unreachable"].contains(report?.phase ?? "")) {
                 HStack {
                     if !paused, report?.phase == "live", let fps = report?.fps {
-                        Text("1920 × 1080  ·  " + (fps == 0 ? localized("画面静止", "Static") : localized("\(fps) 帧/秒", "\(fps) fps")))
+                        Text("1920 × 1080  " + (fps == 0 ? localized("画面静止", "Static") : localized("\(fps) 帧/秒", "\(fps) fps")))
                             .foregroundStyle(.secondary)
                     }
                     Spacer()

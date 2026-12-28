@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Text;
 using System.Windows.Forms;
 
 partial class Cross {
@@ -13,8 +14,55 @@ partial class Cross {
     [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
 
     bool ImageSession(){
-        return !quitting&&connected&&pointerEnabled&&state==3&&!projecting&&
+        return !quitting&&connected&&((pointerEnabled&&state==3)||(localPointer&&input&&state==10))&&!projecting&&
             unchecked(Environment.TickCount-lastBeat)<1700&&DesktopAvailable();
+    }
+    // Studio text is only exchanged on an explicit editing shortcut.
+    // A sequence change alone never authorizes sending clipboard contents.
+    const int MaxStudioText=256*1024;
+    readonly UTF8Encoding studioUTF8=new UTF8Encoding(false,true);
+    uint studioSequence,copySource,copyBefore;
+    IntPtr copyTarget;
+    int copyStarted;
+    void WatchStudioCopy(uint source){
+        copyTarget=GetForegroundWindow();
+        copySource=source;
+        copyBefore=GetClipboardSequenceNumber();
+        copyStarted=Environment.TickCount;
+    }
+    void PollStudioClipboard(bool first){
+        uint current=GetClipboardSequenceNumber();
+        if(first||studioSequence!=current){
+            studioSequence=current;
+            Send("clip "+current);
+        }
+        if(copyTarget==IntPtr.Zero)return;
+        if(first||unchecked(Environment.TickCount-copyStarted)>600||GetForegroundWindow()!=copyTarget){
+            copyTarget=IntPtr.Zero;return;
+        }
+        if(current==copyBefore)return;
+        try{
+            var item=Clipboard.GetDataObject();
+            if(item==null)return;
+            copyTarget=IntPtr.Zero;
+            if(item.GetDataPresent(DataFormats.FileDrop,false)||
+               item.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing",false)||
+               !item.GetDataPresent(DataFormats.UnicodeText,false))return;
+            string value=item.GetData(DataFormats.UnicodeText,false) as string;
+            if(String.IsNullOrEmpty(value)||value.Length>MaxStudioText)return;
+            byte[] bytes=studioUTF8.GetBytes(value);
+            if(bytes.Length<=MaxStudioText&&current==GetClipboardSequenceNumber()&&LocalSurface())
+                Send("copied "+copySource+" "+Convert.ToBase64String(bytes));
+        }catch(ExternalException){}catch(ArgumentException){}
+    }
+    bool InstallStudioText(byte[] bytes,uint expected){
+        copyTarget=IntPtr.Zero;
+        try{
+            string value=studioUTF8.GetString(bytes);
+            if(value.IndexOf((char)0)>=0||expected!=GetClipboardSequenceNumber())return false;
+            Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText,value),true,0,0);
+            return true;
+        }catch(ExternalException){return false;}catch(ArgumentException){return false;}
     }
     static bool ImageSize(int w,int h){
         return w>0&&h>0&&w<=16384&&h<=16384&&(long)w*h<=32000000;

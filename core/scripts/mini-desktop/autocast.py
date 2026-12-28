@@ -1,9 +1,12 @@
 """Mini-only, user-session supervisor for a paired physical Studio Display."""
+from contextlib import closing
 import ctypes as c
+import fcntl
 import json
 import os
 from pathlib import Path
 import selectors
+import signal
 import select
 import shlex
 import socket
@@ -22,6 +25,7 @@ PAUSE = HOME / 'paused'
 DISABLE = HOME / 'disabled'
 ALLOW_BOOK = HOME / 'allow-with-book'
 WINDOWS_INPUT = HOME / 'windows-input'
+PROJECT = HOME / 'project.lock'
 CG = c.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
 
 
@@ -66,6 +70,15 @@ def network(interface):
     return result.stdout if result.returncode == 0 else ''
 
 
+def projecting():
+    with PROJECT.open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
 def topology():
     if os.stat('/dev/console').st_uid != os.getuid():
         return 'away'
@@ -74,6 +87,8 @@ def topology():
         return 'waiting'
     if not found:
         return 'display'
+    if projecting():
+        return 'projecting'
     # An unknown Thunderbolt state never gives the Mini permission to take over.
     bridge = network('bridge0')
     connected = 'status: active' in bridge
@@ -195,29 +210,108 @@ def session(check=False, lease=None):
                 try:
                     return maintain(channel, bridge, expected, lease)
                 finally:
-                    if bridge.poll() is None:
-                        bridge.terminate()
-                        try:
-                            bridge.wait(1)
-                        except subprocess.TimeoutExpired:
-                            bridge.kill()
-                            bridge.wait()
+                    stop_bridge(bridge)
+
+
+def stop_bridge(bridge):
+    if bridge.poll() is None:
+        bridge.terminate()
+        try:
+            bridge.wait(1)
+        except subprocess.TimeoutExpired:
+            bridge.kill()
+            bridge.wait()
+
+
+def project(extend):
+    from projection import stream_windows
+
+    def connect():
+        return subprocess.Popen(WINDOWS_SSH + [r'%LOCALAPPDATA%\CubeRootCross\CubeRootCross.exe bridge'],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+    # The viewer owns a temporary lease, not a change to Auto or Pause.
+    # Wait for the supervisor to retire the opposite stream, then exclude
+    # manual casts too. Both locks are released even if the viewer crashes.
+    with PROJECT.open('a') as lock, (HOME.parent / 'windows.lock').open('a') as output:
+        deadline = time.monotonic() + 7
+        for handle in (lock, output):
+            while True:
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        return 2
+                    time.sleep(.08)
+        if not paired_display() or os.stat('/dev/console').st_uid != os.getuid():
+            return 6
+        return stream_windows(extend, connect, stop_bridge)
+
+
+def windows_view(command):
+    try:
+        result = subprocess.run(WINDOWS_SSH + [r'%LOCALAPPDATA%\CubeRootCross\CubeRootCross.exe view ' + command],
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=2)
+        return result.stdout.strip() if result.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+restore_local = False
+
+
+class ClipboardImages:
+    """Keep the Pro's independent PNG channel tied to the Studio pointer."""
+    def __init__(self):
+        self.processes = []
+        self.enabled = False
+        self.retry = 0
+
+    def close(self):
+        while self.processes:
+            stop_bridge(self.processes.pop())
+
+    def poll(self, now):
+        if not self.enabled:
+            self.close()
+            self.retry = 0
+            return
+        if now < self.retry or (self.processes and all(p.poll() is None for p in self.processes)):
+            return
+        self.retry = now + 4
+        self.close()
+        try:
+            link = subprocess.Popen(WINDOWS_SSH + [r'%LOCALAPPDATA%\CubeRootCross\CubeRootCross.exe images'],
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            self.processes.append(link)
+            with link.stdin, link.stdout:
+                self.processes.append(subprocess.Popen([APP / 'Contents/Helpers/ImageClipboard'],
+                                                       stdin=link.stdout, stdout=link.stdin))
+        except OSError:
+            self.close()
 
 
 def maintain(channel, bridge, expected, lease):
+    global restore_local
     deadline = time.monotonic() + 12
     mirror = (HOME / "mirror").exists()
     painted = input_denied = False
+    restore_attempts = 0
     check_at = ping_at = 0
     channel.settimeout(1)
-    with selectors.DefaultSelector() as ready:
+    with selectors.DefaultSelector() as ready, closing(ClipboardImages()) as images:
         ready.register(channel, selectors.EVENT_READ)
         while time.monotonic() < deadline:
             now = time.monotonic()
             if now >= check_at:
                 state = topology()
                 if state != expected:
-                    return 'waiting'
+                    if state == 'projecting':
+                        view = windows_view('status')
+                        if view is not None:
+                            restore_local = view == b'local'
+                    return state
                 if lease:
                     if lease.poll() is not None:
                         return 'unreachable'
@@ -225,6 +319,7 @@ def maintain(channel, bridge, expected, lease):
                 if (HOME / "mirror").exists() != mirror:
                     return 'waiting'
                 check_at = now + 1
+            images.poll(now)
             if now >= ping_at:
                 send(channel, receiver_input=painted and WINDOWS_INPUT.exists())
                 ping_at = now + 0.5
@@ -233,11 +328,19 @@ def maintain(channel, bridge, expected, lease):
                 if reply == 'pause' or reply.startswith('mode '):
                     PAUSE.touch()
                     return 'paused'
+                if reply in ('images-on', 'images-off'):
+                    images.enabled = reply == 'images-on'
+                    continue
                 if reply == 'pointer unavailable':
                     # A permission failure must not interrupt the video stream.
                     input_denied = True
                     continue
                 if reply == 'live' or reply.startswith('fps '):
+                    if painted and restore_local:
+                        # The first frame can precede completion of the Windows
+                        # desktop transition. Retry only during initial startup.
+                        restore_attempts += 1
+                        restore_local = windows_view('local') != b'local' and restore_attempts < 3
                     painted = True
                     status('live', int(reply[4:]) if reply.startswith('fps ') else None, input_denied)
                     input_denied = False
@@ -270,6 +373,7 @@ def maintain_primary(worker, state):
 
 
 def main():
+    global restore_local
     os.umask(0o077)
     HOME.mkdir(parents=True, mode=0o700, exist_ok=True)
     if (HOME / 'check').exists():
@@ -297,6 +401,8 @@ def main():
     while True:
         try:
             state = topology()
+            if state not in ('projecting', 'ready', 'wired', 'waiting'):
+                restore_local = False
             try:
                 primary = maintain_primary(primary, state)
             except OSError:
@@ -321,7 +427,7 @@ def main():
                 retry = time.monotonic() + backoff
                 backoff = min(60, backoff * 2)
             elif not available or now < since + 2:
-                last = 'disabled' if DISABLE.exists() else state
+                last = state if state == 'projecting' or not DISABLE.exists() else 'disabled'
             status('ready' if last == 'wired' else last)
         except ERRORS:
             status('waiting')
@@ -329,4 +435,8 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    if sys.argv[1:] in (['--extend'], ['--project']):
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit())
+        sys.exit(project(sys.argv[1] == '--extend'))
+    elif not sys.argv[1:]:
+        main()

@@ -1,6 +1,30 @@
 import ScreenCaptureKit
 import CoreImage
 import ImageIO
+import AppKit
+
+// A real key window on the virtual display resigns the previous editor.
+// Only events delivered to this window can go to Windows.
+private final class StudioKeyboardWindow: NSWindow {
+    var forward: ((NSEvent) -> Void)?
+    var lostFocus: (() -> Void)?
+    override var canBecomeKey: Bool { true }
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .keyDown, .keyUp, .flagsChanged: forward?(event)
+        default: super.sendEvent(event)
+        }
+    }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard isKeyWindow, event.type == .keyDown else { return false }
+        forward?(event)
+        return true
+    }
+    override func resignKey() {
+        super.resignKey()
+        lostFocus?()
+    }
+}
 
 // A second, wired destination for the Mini's real display. Only the
 // authenticated control session talks to the Pro. Pixels go straight to the
@@ -27,7 +51,187 @@ final class MiniWindowsOutput: NSObject, SCStreamDelegate, SCStreamOutput {
     func grantInput(_ enabled: Bool) {
         guard granted != enabled else { return }
         granted = enabled
+        if !enabled { updatePointer(false) }
         if connected && !closed { sendMode() }
+    }
+    // In a direct Studio cast the virtual display stays connected even
+    // when the user switches the Alienware back to its Windows desktop.
+    private let studioExtension: Bool
+    private var tap: CFMachPort?
+    private var localUntil: TimeInterval = 0
+    private var mouse = CRWindowsMouse()
+    private var driving = false
+    private var supportsKeys = false
+    private var supportsClipboard = false
+    private var windowsRevision: UInt32?
+    private var localRevision = 0
+    private var copyRevision: UInt32?
+    private static let maxText = 256 * 1024
+    private var keyboard: StudioKeyboardWindow?
+    private var held = Set<Int>()
+    private var commandKeys = Set<Int>()
+
+    private func focusWindows() {
+        guard supportsKeys, keyboard == nil, let screen = NSScreen.screens.first(where: {
+            $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 == display.displayID
+        }) else { return }
+        let frame = NSRect(x: screen.frame.midX, y: screen.frame.midY, width: 2, height: 2)
+        let panel = StudioKeyboardWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .ignoresCycle]
+        panel.forward = { [weak self] in self?.routeKey($0) }
+        panel.lostFocus = { [weak self] in self?.releaseKeyboard(restore: false) }
+        keyboard = panel
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    private func releaseKeyboard(restore: Bool) {
+        guard let panel = keyboard else { return }
+        keyboard = nil
+        panel.lostFocus = nil
+        held.removeAll()
+        commandKeys.removeAll()
+        sendInput([14, 0, 0])
+        if restore && NSApp.isActive { NSApp.hide(nil) }
+        panel.orderOut(nil)
+    }
+
+    private func routeKey(_ event: NSEvent) {
+        guard keyboard?.isKeyWindow == true, NSApp.isActive, driving, granted, pointerReady,
+              ProcessInfo.processInfo.systemUptime < localUntil else { releasePointer(); return }
+        if event.keyCode == 53 && event.modifierFlags.contains(.control) {
+            releasePointer()
+            let main = CGDisplayBounds(CGMainDisplayID())
+            CGWarpMouseCursorPosition(CGPoint(x: main.midX, y: main.midY))
+            return
+        }
+        let phase = event.type == .flagsChanged ? 2 : event.type == .keyDown ? 1 : 0
+        let flags = CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue))
+        guard let (code, down) = WindowsKey.mapped(Int(event.keyCode), phase: phase, flags: flags) else { return }
+        if phase == 1 && event.isARepeat && !held.contains(code) { return }
+        // A modifier may already be held when this window takes focus.
+        // AppKit can also consume keyUp for a Command key equivalent.
+        if phase == 1 {
+            for (mask, vk): (CGEventFlags, Int) in [(.maskCommand, 17), (.maskShift, 16), (.maskAlternate, 18), (.maskControl, 91)] {
+                if flags.contains(mask), held.insert(vk).inserted { sendInput([14, Int32(vk), 1]) }
+            }
+            if flags.contains(.maskCommand) { commandKeys.insert(code) }
+        } else if !down && code == 17 {
+            for key in commandKeys where held.remove(key) != nil { sendInput([14, Int32(key), 0]) }
+            commandKeys.removeAll()
+        } else if !down {
+            commandKeys.remove(code)
+        }
+        if down {
+            if !held.insert(code).inserted && phase == 2 { return }
+        } else if held.remove(code) == nil { return }
+        if down && held.contains(17) && !held.contains(18) && !held.contains(91) && !held.contains(16),
+           routeClipboard(code) { return }
+        sendInput([14, Int32(code), down ? 1 : 0])
+    }
+
+    // Leave the Windows clipboard alone until an explicit paste. Only a
+    // copy/cut sent from this window can return text to the Mac.
+    private func routeClipboard(_ code: Int) -> Bool {
+        guard supportsClipboard, let expected = windowsRevision, [67, 88, 86].contains(code) else { return false }
+        let board = NSPasteboard.general
+        let revision = board.changeCount
+        var data = Data()
+        if code == 86 {
+            guard revision != localRevision else { return false }
+            let types = board.types ?? []
+            if types.contains(.fileURL) { return true }
+            guard types.contains(.string) else { return false }
+            guard !types.contains(where: { ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType",
+                                            "org.nspasteboard.AutoGeneratedType"].contains($0.rawValue) }),
+                  let value = board.string(forType: .string), !value.isEmpty,
+                  value.utf8.count <= Self.maxText, revision == board.changeCount else { return true }
+            let windows = value.replacingOccurrences(of: "\r\n", with: "\n")
+                .replacingOccurrences(of: "\n", with: "\r\n")
+            guard windows.utf8.count <= Self.maxText else { return true }
+            data = Data(windows.utf8)
+        } else {
+            copyRevision = UInt32(truncatingIfNeeded: revision)
+        }
+        sendInput([15, Int32(code), Int32(truncatingIfNeeded: revision), Int32(bitPattern: expected), Int32(data.count)], data)
+        return true
+    }
+
+    private func receiveCopy(_ line: String) {
+        let fields = line.split(separator: " ", maxSplits: 2)
+        let board = NSPasteboard.general
+        guard fields.count == 3, let source = UInt32(fields[1]), source == copyRevision,
+              source == UInt32(truncatingIfNeeded: board.changeCount), granted, tap != nil,
+              ProcessInfo.processInfo.systemUptime < localUntil,
+              let data = Data(base64Encoded: String(fields[2])), data.count <= Self.maxText,
+              let value = String(data: data, encoding: .utf8) else { return }
+        copyRevision = nil
+        board.prepareForNewContents(with: .currentHostOnly)
+        board.setString(value.replacingOccurrences(of: "\r\n", with: "\n"), forType: .string)
+        localRevision = board.changeCount
+    }
+
+    private func sendPointer(_ x: Int32, _ y: Int32 = 0) {
+        // Same big-endian type 6 packet as the Pro, serialized with video.
+        sendInput([6, x, y, mouse.buttons, mouse.vertical, mouse.horizontal])
+    }
+    private func sendInput(_ fields: [Int32], _ payload: Data = Data()) {
+        let packet = fields.map { $0.bigEndian }.withUnsafeBytes { Data($0) } + payload
+        wire.async { [weak self] in self?.write(packet) }
+    }
+    private func releasePointer() {
+        guard driving else { return }
+        releaseKeyboard(restore: true)
+        driving = false
+        mouse = CRWindowsMouse()
+        sendPointer(-1)
+    }
+    private func routePointer(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        guard type != .tapDisabledByTimeout, type != .tapDisabledByUserInput,
+              granted, pointerReady, ProcessInfo.processInfo.systemUptime < localUntil,
+              CRExtensionEvent(type, event, CGDisplayBounds(display.displayID), &mouse) else {
+            releasePointer()
+            return false
+        }
+        driving = true
+        sendPointer(Int32(mouse.position.x), Int32(mouse.position.y))
+        if type == .leftMouseDown || type == .rightMouseDown { focusWindows() }
+        return true
+    }
+    private func updatePointer(_ local: Bool) {
+        guard studioExtension else { return }
+        guard local, granted, pointerReady else {
+            localUntil = 0
+            releasePointer()
+            copyRevision = nil
+            windowsRevision = nil
+            if let tap {
+                CFMachPortInvalidate(tap)
+                self.tap = nil
+                if supportsClipboard { report("images-off") }
+            }
+            return
+        }
+        localUntil = ProcessInfo.processInfo.systemUptime + 1.15
+        if let tap {
+            if !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
+            return
+        }
+        MiniAllowContinuousMotion()
+        guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap,
+            options: .defaultTap, eventsOfInterest: CRExtensionMask(), callback: { _, type, event, info in
+                let owner = Unmanaged<MiniWindowsOutput>.fromOpaque(info!).takeUnretainedValue()
+                return owner.routePointer(type, event) ? nil : Unmanaged.passUnretained(event)
+            }, userInfo: Unmanaged.passUnretained(self).toOpaque()),
+            let source = CFMachPortCreateRunLoopSource(nil, port, 0) else { return }
+        tap = port
+        if supportsClipboard { report("images-on") }
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
     }
     private func sendMode() {
         // Legacy receivers understand only the original view-only heartbeat.
@@ -74,11 +278,12 @@ final class MiniWindowsOutput: NSObject, SCStreamDelegate, SCStreamOutput {
     private var outstanding = 0
     private var awaitingAckSince: TimeInterval = 0
 
-    init(_ display: SCDisplay, apps: [SCRunningApplication], warm: Bool = false,
+    init(_ display: SCDisplay, apps: [SCRunningApplication], warm: Bool = false, studioExtension: Bool,
          report: @escaping (String) -> Void, finish: @escaping (String) -> Void) {
         self.display = display
         self.apps = apps
         self.warm = warm
+        self.studioExtension = studioExtension
         self.report = report
         self.finish = finish
     }
@@ -92,14 +297,14 @@ final class MiniWindowsOutput: NSObject, SCStreamDelegate, SCStreamOutput {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var data = Data()
             do {
-                while let bytes = try MiniWire.readChunk(socket, size: 512) {
+                while let bytes = try MiniWire.readChunk(socket, size: 16384) {
                     data.append(bytes)
                     while let newline = data.firstIndex(of: 10) {
                         let line = String(decoding: data[..<newline], as: UTF8.self)
                         data.removeSubrange(...newline)
                         DispatchQueue.main.async { [weak self] in self?.receive(line) }
                     }
-                    if data.count > 128 { break }
+                    if data.count > Self.maxText * 4 / 3 + 64 { break }
                 }
             } catch {}
             DispatchQueue.main.async { [weak self] in self?.fail("receiver") }
@@ -122,6 +327,17 @@ final class MiniWindowsOutput: NSObject, SCStreamDelegate, SCStreamOutput {
                 if warm { DispatchQueue.main.async { self.report("standby") } }
                 pump()
             }
+        } else if line == "local-pointer" || line == "viewer" {
+            updatePointer(line == "local-pointer")
+        } else if line == "mini-clipboard", studioExtension {
+            supportsClipboard = true
+        } else if supportsClipboard, line.hasPrefix("clip "), let version = UInt32(line.dropFirst(5)) {
+            windowsRevision = version
+            localRevision = NSPasteboard.general.changeCount
+        } else if supportsClipboard, line.hasPrefix("copied ") {
+            receiveCopy(line)
+        } else if line == "mini-keys" {
+            supportsKeys = true
         } else if line == "mini-input" && !supportsInput {
             supportsInput = true
             sendMode()
@@ -164,6 +380,7 @@ final class MiniWindowsOutput: NSObject, SCStreamDelegate, SCStreamOutput {
     private func pulse() {
         guard !closed else { return }
         let now = ProcessInfo.processInfo.systemUptime
+        if tap != nil && (now >= localUntil || !pointerReady) { updatePointer(false) }
         guard now - lastReply < (connected ? 3 : 9) else { fail("heartbeat"); return }
         guard connected else { return }
         captureQueue.async { [weak self] in
@@ -340,6 +557,7 @@ final class MiniWindowsOutput: NSObject, SCStreamDelegate, SCStreamOutput {
     }
     func stop() {
         guard !closed else { return }
+        updatePointer(false)
         closed = true
         timer?.invalidate()
         stream?.stopCapture { _ in }

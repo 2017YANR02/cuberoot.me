@@ -2,31 +2,12 @@ import AppKit
 import Carbon.HIToolbox
 import IOKit
 
-// Keep the same Command ↔ Ctrl convention as the original Windows viewer.
-enum WindowsKey {
-    private static let inverse: [Int:Int] = {
-        var keys = [Int:Int]()
-        for vk in 1...254 {
-            let code = Int(crossMacKeyCode(Int32(vk)))
-            if code >= 0 && keys[code] == nil { keys[code] = vk }
-        }
-        return keys
-    }()
+extension WindowsKey {
     static func convert(_ payload: String) -> String? {
         guard payload.hasPrefix("key ") else { return payload == "r" ? payload : nil }
         let parts = RouteWire.fields(payload)
         guard parts.count == 5, let k = Int(parts[1]), let f = UInt64(parts[3]) else { return nil }
-        let flags = CGEventFlags(rawValue:f)
-        let code: Int, down: Bool
-        switch k {
-        case 55,54: code = 17; down = flags.contains(.maskCommand)
-        case 56,60: code = 16; down = flags.contains(.maskShift)
-        case 58,61: code = 18; down = flags.contains(.maskAlternate)
-        case 59,62: code = 91; down = flags.contains(.maskControl)
-        default:
-            guard let mapped = inverse[k], parts[2] != "2" else { return nil }
-            code = mapped; down = parts[2] == "1"
-        }
+        guard let phase = Int(parts[2]), let (code, down) = mapped(k, phase: phase, flags: CGEventFlags(rawValue:f)) else { return nil }
         return "k \(code) \(down ? 1 : 0)"
     }
 }

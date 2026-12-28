@@ -24,6 +24,7 @@ if agent.exists():
  assert plistlib.loads(agent.read_bytes())==spec
  subprocess.run(['launchctl','bootout',domain,str(agent)])
 shutil.copy2('transfer.py',base/'transfer.py')
+shutil.copy2('projection.py',base/'projection.py')
 shutil.copy2('agent.py',base/'agent.py')
 agent.write_bytes(plistlib.dumps(spec))
 subprocess.run(['launchctl','bootstrap',domain,str(agent)],check=True)

@@ -366,7 +366,8 @@ final class MiniHost: NSObject, NSApplicationDelegate {
                 sourceSize = CGSize(width:mode.pixelWidth,height:mode.pixelHeight)
                 if !localStudio { scale = MiniDesktopScale(display, current: mode, owner: windows) }
                 if windows {
-                    let output = MiniWindowsOutput(source, apps: content.applications, warm: warm, report: { [weak self] in
+                    let output = MiniWindowsOutput(source, apps: content.applications, warm: warm,
+                                                   studioExtension: localStudio && extended, report: { [weak self] in
                         if $0 == "standby" { self?.scale?.standby() }
                         if warm && ($0 == "live" || $0 == "standby") {
                             status.button?.title = $0 == "live" ? text("正投到 Windows", "Casting to Windows") : text("Windows 待命", "Windows standby")

@@ -1,3 +1,4 @@
+#import "../desktop-bridge/extension-pointer.h"
 #import "../desktop-bridge/windows-keys.h"
 #import "../desktop-bridge/virtual-display.h"
 
@@ -38,4 +39,9 @@ static inline CGVirtualDisplay * _Nullable MiniCreateOutput(MiniOutput output) {
     settings.hiDPI = 1;
     settings.modes = @[[[CGVirtualDisplayMode alloc] initWithWidth:(studio ? 2560 : 1920) height:(studio ? 1440 : 1080) refreshRate:60]];
     return [screen applySettings:settings] ? screen : nil;
+}
+
+// Swift's instance property can't set the default (NULL) event source.
+static inline void MiniAllowContinuousMotion(void) {
+    CGEventSourceSetLocalEventsSuppressionInterval(NULL, 0);
 }

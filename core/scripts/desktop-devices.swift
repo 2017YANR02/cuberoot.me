@@ -763,7 +763,7 @@ struct DesktopDevices: View {
         let pending = pendingSources
         return VStack(alignment: .leading, spacing: 14) {
             DesktopDeviceMap(disconnect: disconnectAction, sources: displayed, detail: routeDetail, blocked: blocked,
-                             connect: applyRoute, undo: undoRoute, summary: routeSummary, studioOnBook: studio,
+                             connect: applyRoute, undo: undoRoute, summary: routeSummary, studioCable: studio ? .book : nil,
                              pending: pending, displayMode: displayMode)
             // Pending cables have the same × control as live sessions.
             if projection.active && displayed[.studio] != .windows && pending[.studio] != .windows {
@@ -853,7 +853,7 @@ struct DesktopDevices: View {
                                      independentWindows:book && phase == "off" && sharing && !miniCast.active && !projection.active,
                                      arrangingBlocked:transferring || !pendingSources.isEmpty)
                             if book { screens }
-                            else { MiniStudioPanel(showsMap: true, studio: studio) }
+                            else { MiniStudioPanel(showsMap: true, studio: studio, projection: projection, transferring: transferring) }
                             if !router.message.isEmpty { Text(router.message).foregroundStyle(.secondary) }
                         case .files: FileTransfersView()
                         case .audio:
@@ -920,12 +920,12 @@ private extension DesktopDevices {
         let mini = router.graph[.mini]
         let fromMini = mini?.miniPhase == "live"
         let keepDisplays = !book && ["display","book","occupied"].contains(mini?.miniPhase ?? "")
-        let localWindows: DesktopComputer? = fromMini ? .mini : keepDisplays ? .book :
+        let localWindows: DesktopComputer? = projection.presenting ? .windows : fromMini ? .mini : keepDisplays ? .book :
             (["disabled","paused"].contains(mini?.miniPhase ?? "") ? .windows : nil)
         guard scene == nil, pendingSources.isEmpty,
               !router.graph.sessions.values.contains(where:{ !$0.ready }),
               let win = book ? windowsSource : localWindows else { return nil }
-        var saved = DeviceScene(name:"",windows:win,studio:book ? sources[.studio] : studioHost,
+        var saved = DeviceScene(name:"",windows:win,studio:book ? sources[.studio] : projection.presenting ? .windows : studioHost,
                                 studioCable:studioHost,mode:mode,layout:SceneLayout.capture())
         if book {
             saved.fullScreen = miniDesktop.fullScreen
@@ -940,6 +940,7 @@ private extension DesktopDevices {
             saved.bookMirror = liveBookMirror
             saved.studioMirror = projection.active ? projection.mirroring : miniDesktop.active ? miniDesktop.requestedMirror : physicalMirror
         } else {
+            saved.studioMirror = projection.presenting && projection.mirroring
             saved.keepDisplays = keepDisplays
             saved.miniAuto = mini?.automatic
             saved.miniPaused = mini?.paused
@@ -994,6 +995,24 @@ private extension DesktopDevices {
                 return
             }
             if stage == 0 {
+                if projection.active && (plan.studio != .windows || projection.mirroring != (plan.studioMirror == true)) {
+                    projection.stop()
+                }
+                if plan.studio == .windows {
+                    if !projection.active { projection.startOnMini(mirror: plan.studioMirror == true) }
+                    nextStage(1)
+                } else {
+                    nextStage(2)
+                }
+            }
+            if stage == 1 {
+                guard projection.presenting else {
+                    if !projection.active { scene = nil; router.message = projection.message }
+                    return
+                }
+                nextStage(5)
+            }
+            if stage == 2 {
                 if plan.windows == .mini && router.graph[.mini]?.miniPhase == "book" &&
                     plan.allowWithBook != true && router.graph[.mini]?.allowWithBook != true {
                     scene = nil
@@ -1006,11 +1025,13 @@ private extension DesktopDevices {
                 router.policy("mirror",plan.mirror)
                 router.policy("paused",plan.miniPaused ?? (plan.windows != .mini))
                 router.policy("disabled",plan.miniAuto == false && plan.windows != .mini)
-                nextStage(1)
+                nextStage(3)
             }
-            let state = router.graph[.mini]?.miniPhase ?? ""
-            guard plan.windows == .mini ? state == "live" : ["disabled","paused","display","book"].contains(state) else { return }
-            nextStage(5)
+            if stage == 3 {
+                let state = router.graph[.mini]?.miniPhase ?? ""
+                guard plan.windows == .mini ? state == "live" : ["disabled","paused","display","book"].contains(state) else { return }
+                nextStage(5)
+            }
         }
         if stage == 0 {
             let mirror = plan.studioMirror == true

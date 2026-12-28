@@ -265,7 +265,7 @@ struct DisplayRoute: Hashable {
 // Derive current and proposed connections the same way for both gestures and ×.
 struct DisplayWiring {
     let sources: [DesktopScreen: DesktopComputer]
-    let studioOnBook: Bool
+    let studioCable: DesktopComputer?
     var destinations: [DesktopComputer:OutputPort]?
     var roaming: [DesktopComputer:[OutputPort]] = [:]
 
@@ -291,8 +291,8 @@ struct DisplayWiring {
                     result.append(DisplayRoute(source:.windows,screen:.windows))
                 }
             }
-            if studioOnBook && screen == .studio && source != .book {
-                result.append(DisplayRoute(source: .book, screen: .studio))
+            if let studioCable, screen == .studio && source != studioCable {
+                result.append(DisplayRoute(source: studioCable, screen: .studio))
             }
             if let source { result.append(DisplayRoute(source: source, screen: screen)) }
         }
@@ -358,7 +358,7 @@ struct DesktopDeviceMap: View {
     let connect: (DisplayRoute) -> Void
     let undo: (() -> Void)?
     let summary: String
-    var studioOnBook = false
+    var studioCable: DesktopComputer? = nil
     @StateObject private var presentation = WindowsPresentation()
     private var sharedWindows: Bool {
         devices == nil && sources[.windows].map { $0 != .windows } == true
@@ -373,7 +373,7 @@ struct DesktopDeviceMap: View {
     var devices: DevicePatch?
     var outputs: [OutputPort] = OutputPort.columns
     private var wiring: DisplayWiring {
-        DisplayWiring(sources: sources.merging(pending) { _, requested in requested }, studioOnBook: studioOnBook,
+        DisplayWiring(sources: sources.merging(pending) { _, requested in requested }, studioCable: studioCable,
                       destinations: devices?.destinations, roaming:devices?.roaming ?? [:])
     }
     private func waiting(_ route: DisplayRoute) -> Bool {
@@ -434,20 +434,18 @@ struct DesktopDeviceMap: View {
         return CGPoint(x: box.midX, y: node.source ? box.minY : box.maxY)
     }
 
-    // Give the physical cable its own blue socket while a second source is
+    // Give the physical cable its own socket while a second source is
     // present. Keep the socket in place until a disconnect actually commits.
     private func splitStudio(_ preview: DisplayRoute?) -> Bool {
-        studioOnBook && (wiring.sources[.studio].map { $0 != .book } == true ||
-                         (preview?.screen == .studio && preview?.source != .book))
+        guard let studioCable else { return false }
+        return wiring.sources[.studio].map { $0 != studioCable } == true ||
+               (preview?.screen == .studio && preview?.source != studioCable)
     }
     private let socketGap: CGFloat = 30
     // Keep the physical cable centered on the Studio Display card.
     private func studioOffset(_ source: DesktopComputer) -> CGFloat {
-        switch source {
-        case .windows: return -socketGap
-        case .book: return 0
-        case .mini: return socketGap
-        }
+        if source == studioCable { return 0 }
+        return source == .windows ? -socketGap : socketGap
     }
     private func screenPort(_ route: DisplayRoute, _ width: CGFloat, preview: DisplayRoute? = nil) -> CGPoint {
         var point = port(.screen(route.output), width)
@@ -663,7 +661,7 @@ struct DesktopDeviceMap: View {
         let connected: Bool
         switch node {
         case .computer(let pc):
-            let count = DisplayWiring(sources: sources, studioOnBook: studioOnBook).routes().filter { $0.source == pc }.count
+            let count = DisplayWiring(sources: sources, studioCable: studioCable).routes().filter { $0.source == pc }.count
             connected = wiring.routes(preview: preview).contains { $0.source == pc && !waiting($0) }
             caption = devices?.caption(pc) ?? (count > 0 ? localized("使用 \(count) 块屏幕", count == 1 ? "1 display" : "\(count) displays") : localized("未使用屏幕", "No displays"))
             tint = pc.routeColor
@@ -723,14 +721,14 @@ struct DesktopDeviceMap: View {
                             .opacity(wiring.routes(preview:preview).contains(route) ? 1 : 0.3)
                             .offset(x:screenPort(route,width,preview:preview).x - frame.midX,y:5.5)
                     }
-                } else if node == .screen(OutputPort(.studio)) && splitStudio(preview) {
+                } else if let studioCable, node == .screen(OutputPort(.studio)) && splitStudio(preview) {
                     let proposed = preview?.screen == .studio ? preview?.source : nil
-                    let remote = proposed == .book ? wiring.sources[.studio] : proposed ?? wiring.sources[.studio]
-                    if let remote, remote != .book {
+                    let remote = proposed == studioCable ? wiring.sources[.studio] : proposed ?? wiring.sources[.studio]
+                    if let remote, remote != studioCable {
                         socket(remote.routeColor, connected: connected)
-                            .opacity(proposed == .book ? 0.3 : 1).offset(x: studioOffset(remote), y: 5.5)
+                            .opacity(proposed == studioCable ? 0.3 : 1).offset(x: studioOffset(remote), y: 5.5)
                     }
-                    socket(DesktopComputer.book.routeColor, connected: true).offset(y: 5.5)
+                    socket(studioCable.routeColor, connected: true).offset(y: 5.5)
                 } else {
                     socket(tint, connected: connected).offset(y: node.source ? -5.5 : 5.5)
                 }
