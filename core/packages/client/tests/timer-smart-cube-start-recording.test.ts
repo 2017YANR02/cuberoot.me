@@ -7,7 +7,7 @@ import { SmartCubeSoloTimerController, type SmartCubeSoloTimerControllerOptions 
 import { SmartCubeAttemptProducer } from '@cuberoot/shared/timer/smart-cube-attempt';
 import { shouldAutoRecap } from '@cuberoot/shared/timer/reconstruct/recap';
 import {
-  initialTimerMachineState, timerSmartCubeAttemptScramble, timerSmartCubeTrainingOrientation,
+  initialTimerMachineState, timerCanHandleAttemptPress, timerSmartCubeStartsAttemptOnTurn, timerSmartCubeAttemptScramble, timerSmartCubeTrainingOrientation,
   timerSupportsStageSplits, transitionTimer, type Solve, type TimerMachineAction,
 } from '@cuberoot/shared/timer';
 
@@ -121,10 +121,10 @@ describe('Web solo attempt recording lifecycle', () => {
     expect(clearLiveSolve).toHaveBeenCalledTimes(2);
   });
 
-  it.each(['Bluetooth', 'Stackmat'])('saves the exact %s result with the cube recording and start orientation', (input) => {
+  function connectedHost(event: 'pll' | '333bld' | '333ni') {
     const ref = <T>(current: T) => ({ current });
     const producer = new SmartCubeAttemptProducer();
-    const phaseSnapshotRef = ref('ready');
+    const phaseSnapshotRef = ref('idle');
     const scrambleAtStartRef = ref('');
     const quat = { w: 1, x: 0, y: 0, z: 0 };
     const entry = { scramble: 'R', wca: null, scrambleSource: null, caseId: 'fixture' };
@@ -133,6 +133,7 @@ describe('Web solo attempt recording lifecycle', () => {
     const dispatch = (action: TimerMachineAction) => {
       const transition = transitionTimer(machine, action, { inspectionSec: 0 });
       machine = transition.state;
+      phaseSnapshotRef.current = machine.phase;
       if (transition.effects.includes('run-started')) onStart(machine.startedAtMs, machine.cubeStart);
       if (transition.solve) recordSolve(transition.solve);
     };
@@ -141,7 +142,12 @@ describe('Web solo attempt recording lifecycle', () => {
       startNow: vi.fn((elapsedMs = 0) => dispatch({ type: 'start-now', nowMs: 1_000, elapsedMs })),
       stopExternal: vi.fn((timeMs: number, inspectionMs?: number) => dispatch({ type: 'stop-external', timeMs, inspectionMs })),
       reset: vi.fn(() => dispatch({ type: 'reset' })),
-      stopFromCube: vi.fn(),
+      onPressDown: () => dispatch({ type: 'press-down', nowMs: 600 }),
+      onPressUp: () => dispatch({ type: 'press-up', nowMs: 1_000 }),
+      stopFromCube: vi.fn((atMs: number) => {
+        dispatch({ type: 'stop-from-cube', nowMs: atMs });
+        return machine.phase === 'stopped';
+      }),
     };
     const anyModalOpenRef = ref(false);
     const prefs = { preScrT: 'z2', timingEnabled: true, manualInput: false };
@@ -150,12 +156,14 @@ describe('Web solo attempt recording lifecycle', () => {
       anyModalOpenRef,
       timingOn: () => prefs.timingEnabled, assessmentRef: ref(undefined),
       timer, phaseSnapshotRef, scrambleAtStartRef,
-      event: 'pll', isPllChain: false, supportsSmartCube: true,
+      event, isPllChain: false, supportsSmartCube: true, ordinaryLessonActive: false, lesson: undefined,
+      cubeStartedRef: ref(false), trainingTimingModeRef: ref(() => undefined), timerSmartCubeStartsAttemptOnTurn,
+      timerCanHandleAttemptPress, warmupSound: vi.fn(),
       attemptCanStartRef: ref(true), layoutEditingRef: ref(false), multiEnabledRef: ref(false),
-      externalTimerActiveRef: ref(true), externalTimerOwnerRef: ref(null),
+      externalTimerActiveRef: ref(event === 'pll'), externalTimerOwnerRef: ref(null),
       scrambleHistRef: ref({ list: [entry], idx: 0 }),
       wcaAtStartRef: ref(null), scrambleSourceAtStartRef: ref(null), caseIdAtStartRef: ref(null),
-      eventAtStartRef: ref('pll'), simulationAttempt: ref(false), simulationFile: undefined, cameraOpen: false,
+      eventAtStartRef: ref(event), simulationAttempt: ref(false), simulationFile: undefined, cameraOpen: false,
       attemptStartedAtRef: ref(0), gyroStartRef: ref(0), liveCompletionRef: ref(null),
       settings: { bldMemo: false, multiStage: true, recordGyro: true, autoRecap: false },
       getSettings: () => prefs,
@@ -185,11 +193,41 @@ describe('Web solo attempt recording lifecycle', () => {
     }, context)() as SmartCubeSoloTimerControllerOptions;
     const cube = new SmartCubeSoloTimerController(options);
     cube.setConnected(true);
-    cube.setContext({ event: 'pll', id: 1, scramble: 'R', targetFacelets: smartCubeTargetFacelets('L') });
+    cube.setContext({ event, id: 1, scramble: entry.scramble,
+      targetFacelets: smartCubeTargetFacelets(entry.scramble, timerSmartCubeTrainingOrientation(event, prefs.preScrT)) });
     context.smartCubeSoloController = cube;
     for (const name of ['claimExternalAttempt', 'setExternalCubeRunning', 'cancelExternalAttempt', 'stopExternalAttempt']) {
       context[name] = callback(declaration(name), context);
     }
+    return { context, dispatch, cube, timer, anyModalOpenRef, prefs, options, scrambleAtStartRef,
+      get machine() { return machine; }, get byEvent() { return byEvent; } };
+  }
+
+  it.each(['333bld', '333ni'] as const)('accepts the web manual press for connected %s and records until solved', event => {
+    const host = connectedHost(event);
+    const { context, cube, dispatch } = host;
+    const pressHandler = (name: string) => callback(node => {
+      const initializer = declaration(name)(node);
+      return initializer && ts.isCallExpression(initializer) ? initializer.arguments[0] : undefined;
+    }, context);
+    context.smartCubeInputBlocked = pressHandler('smartCubeInputBlocked');
+    const down = pressHandler('onPressDown');
+    const up = pressHandler('onPressUp');
+    expect(down(true)).toBe(true);
+    dispatch({ type: 'hold-ready' });
+    expect(cube.move({ move: 'R', timestamp: 925, facelets: smartCubeTargetFacelets('R') }).started).toBe(false);
+    expect(host.machine.phase).toBe('ready');
+    expect(up()).toBe(true);
+    expect(host.machine.phase).toBe('running');
+    expect(down()).toBe(false);
+    expect(cube.move({ move: "R'", timestamp: 1_750, facelets: smartCubeTargetFacelets('') }).recorded).toBe(true);
+    expect(cube.solved(1_750)).toBe(true);
+    expect(host.byEvent[event]).toMatchObject([{ timeMs: 750, moves: [{ m: "R'", ts: 750 }] }]);
+  });
+
+  it.each(['Bluetooth', 'Stackmat'])('saves the exact %s result with the cube recording and start orientation', (input) => {
+    const host = connectedHost('pll');
+    const { context, dispatch, cube, timer, anyModalOpenRef, prefs, options, scrambleAtStartRef } = host;
     const start = callback(hookOption('useTimerDeviceInput', 'onStart'), context);
     const externalStop = context.stopExternalAttempt as (kind: string, ms: number, inspection?: number) => void;
     dispatch({ type: 'arm-from-cube', nowMs: 900 });
@@ -203,7 +241,7 @@ describe('Web solo attempt recording lifecycle', () => {
       stop(0);
       expect(timer.startNow).not.toHaveBeenCalled();
       expect(timer.cancelArm).not.toHaveBeenCalled();
-      expect(byEvent).toEqual({});
+      expect(host.byEvent).toEqual({});
       if (mode !== 'disabled') expect(options.isInputBlocked?.()).toBe(true);
     }
     prefs.manualInput = false;
@@ -213,30 +251,30 @@ describe('Web solo attempt recording lifecycle', () => {
     expect(cube.move({ facelets: smartCubeTargetFacelets(''), move: "L'", timestamp: 1_150 }).recorded).toBe(true);
     expect(cube.solved(1_150)).toBe(false);
     expect(timer.stopFromCube).not.toHaveBeenCalled();
-    expect(byEvent).toEqual({});
+    expect(host.byEvent).toEqual({});
     run();
     expect(timer.startNow).toHaveBeenCalledOnce();
     externalStop(input === 'Bluetooth' ? 'stackmat' : 'bluetooth', 5_000);
-    expect(machine.phase).toBe('running');
-    expect(byEvent).toEqual({});
+    expect(host.machine.phase).toBe('running');
+    expect(host.byEvent).toEqual({});
 
     stop(1_234);
     stop(1_234);
-    expect(machine.phase).toBe('stopped');
-    expect(byEvent.pll).toHaveLength(1);
-    expect(byEvent.pll[0]).toMatchObject({
+    expect(host.machine.phase).toBe('stopped');
+    expect(host.byEvent.pll).toHaveLength(1);
+    expect(host.byEvent.pll[0]).toMatchObject({
       timeMs: 1_234, scramble: 'L', moves: [{ m: "L'", ts: input === 'Bluetooth' ? 170 : 150 }],
       device: { model: 'gan-v4', name: 'GAN16ui' }, gyro: expect.any(String),
       stageSegments: { solvedMs: 1_234 },
     });
-    expect(byEvent.pll[0].trainingStartMode).toBeUndefined();
+    expect(host.byEvent.pll[0].trainingStartMode).toBeUndefined();
     expect(cube.move({ facelets: null, move: 'U', timestamp: 2_500 }).recorded).toBe(false);
 
     // The same hardware callbacks must route stage solves only to the test.
     const stage = { solves: [] as Solve[], blocked: false, onSolve: vi.fn() };
-    context.assessmentRef = ref(stage);
+    context.assessmentRef = { current: stage };
     context.event = '333';
-    const before = { ...byEvent };
+    const before = { ...host.byEvent };
     vi.mocked(context.nextScramble as () => void).mockClear();
     run();
     stop(12_345);
@@ -252,7 +290,7 @@ describe('Web solo attempt recording lifecycle', () => {
     stop(12_347);
     expect(stage.onSolve).toHaveBeenCalledTimes(2);
     expect(context.submitTimerTrainingEvidence).toHaveBeenCalledTimes(1);
-    expect(byEvent).toEqual(before);
+    expect(host.byEvent).toEqual(before);
   });
 });
 
