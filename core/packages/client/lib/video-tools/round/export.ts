@@ -1,0 +1,102 @@
+import { ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, CanvasSink,
+  CanvasSource, getFirstEncodableAudioCodec, Input, Mp4OutputFormat, Output } from 'mediabunny';
+import { formats, roundFrames, type Project } from './project';
+import { makePainter, type Artwork } from './paint';
+
+type Span = ReturnType<typeof roundFrames>[number];
+const rate = 48000;
+
+// Render bounded blocks on one sample clock, including silent holds. Source clips
+// can have different sample rates, channel counts or no audio at all.
+async function sound(input: Input, audio: AudioBufferSource, span: Span, fps: number, signal: AbortSignal) {
+  const track = await input.getPrimaryAudioTrack();
+  const sink = track && new AudioBufferSink(track);
+  const length = Math.round(span.count * rate / fps);
+  for (let offset = 0; offset < length; offset += rate * 8) {
+    signal.throwIfAborted();
+    const ctx = new OfflineAudioContext(2, Math.min(length - offset, rate * 8), rate);
+    const start = span.from + offset / rate;
+    const end = Math.min(span.to, start + ctx.length / rate);
+    if (sink && start < end) {
+      for await (const { buffer, timestamp } of sink.buffers(start, end)) {
+        signal.throwIfAborted();
+        const a = Math.max(timestamp, start);
+        const b = Math.min(timestamp + buffer.duration, end);
+        if (a >= b) continue;
+        const node = ctx.createBufferSource();
+        node.buffer = buffer;
+        node.connect(ctx.destination);
+        node.start(a - start, a - timestamp, b - a);
+      }
+    }
+    await audio.add(await ctx.startRendering());
+  }
+}
+
+function* sampleTimes(span: Span, fps: number) {
+  const timeline = span.clip.source.timeline;
+  for (let i = 0; i < span.count; i++) {
+    const t = Math.min(span.from + i / fps, span.to - .00001);
+    yield timeline ? timeline.decoderTime(t) + .000001 : t;
+  }
+}
+
+export async function exportRound(project: Project, art: Artwork, signal: AbortSignal,
+  progress: (percent: number) => void) {
+  const fps = project.clips.some(c => (c.source.timeline?.fps ?? 0) > 35) ? 60 : 30;
+  const spans = roundFrames(project.clips, fps);
+  if (spans.length !== formats[project.format] || spans.some(s => !s.ready)) throw new Error('Incomplete round');
+  const total = spans.reduce((n, s) => n + s.count, 0);
+  const paint = makePainter(project, art);
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080;
+  canvas.height = 1920;
+  const ctx = canvas.getContext('2d', { alpha: false })!;
+  const target = new BufferTarget();
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target });
+  const video = new CanvasSource(canvas, { codec: 'avc', bitrate: 8_000_000 });
+  output.addVideoTrack(video, { frameRate: fps });
+  const inputs = new Map<File, Input>();
+  try {
+    for (const { clip: { source: { file } } } of spans) {
+      if (!inputs.has(file)) inputs.set(file, new Input({ formats: ALL_FORMATS, source: new BlobSource(file) }));
+    }
+    const withAudio = !project.mute && (await Promise.all([...inputs.values()].map(i => i.getPrimaryAudioTrack()))).some(Boolean);
+    const codec = withAudio && await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: rate });
+    if (withAudio && !codec) throw new Error('Missing audio encoder');
+    const audio = codec ? new AudioBufferSource({ codec, bitrate: 160000 }) : null;
+    if (audio) output.addAudioTrack(audio);
+    signal.throwIfAborted();
+    await output.start();
+    for (const [index, span] of spans.entries()) {
+      const input = inputs.get(span.clip.source.file)!;
+      const track = await input.getPrimaryVideoTrack();
+      if (!track) throw new Error('Missing video');
+      const sink = new CanvasSink(track, { poolSize: 2 });
+      const pictures = async () => {
+        let i = 0;
+        for await (const frame of sink.canvasesAtTimestamps(sampleTimes(span, fps))) {
+          signal.throwIfAborted();
+          if (!frame) throw new Error('Missing frame');
+          paint(ctx, frame.canvas, index, span.from + i / fps);
+          await video.add((span.first + i) / fps, 1 / fps);
+          progress(Math.floor(99 * (span.first + ++i) / total));
+        }
+        if (i !== span.count) throw new Error('Incomplete video');
+      };
+      await Promise.all([pictures(), audio && sound(input, audio, span, fps, signal)]);
+    }
+    signal.throwIfAborted();
+    video.close();
+    audio?.close();
+    await output.finalize();
+    signal.throwIfAborted();
+    if (!target.buffer) throw new Error('Missing output');
+    return new Blob([target.buffer], { type: 'video/mp4' });
+  } catch (error) {
+    if (output.state === 'started') await output.cancel().catch(() => {});
+    throw error;
+  } finally {
+    for (const input of inputs.values()) input.dispose();
+  }
+}
