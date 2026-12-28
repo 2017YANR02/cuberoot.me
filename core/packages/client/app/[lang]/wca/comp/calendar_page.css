@@ -232,9 +232,10 @@
     font-size: 0.8rem;
     text-align: center;
 }
-.calendar-page .mode-status.is-error {
-    background: #FCE9E3;
-    color: #A04A2E;
+.calendar-page .mode-status.is-error,
+.calendar-page .modal-cancelled-tag {
+    background: color-mix(in srgb, var(--destructive) 12%, var(--background));
+    color: color-mix(in srgb, var(--destructive) 45%, var(--foreground));
 }
 
 .calendar-page .event-chips {
@@ -1002,8 +1003,6 @@
     padding: 2px 8px;
     font-size: 0.7rem;
     font-weight: 600;
-    color: #A04A2E;
-    background: #FCE9E3;
     border-radius: 6px;
     vertical-align: middle;
     letter-spacing: 0.02em;
