@@ -975,6 +975,14 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     expect(await get(b)).toMatchObject({ activeGame: {
       opponentResult: { centiseconds: 400, penalty: 'none' }, opponentMetrics: metrics, ownMetrics: null,
     } });
+    // Legacy supervised game with a direct judge ruling while the other player is still solving.
+    await db.unsafe('UPDATE platform_competition_match_games SET judge_verification=false WHERE match_id=$1 AND game_number=1', [match.id]);
+    await db.unsafe("UPDATE platform_competitions SET supervision_mode='supervised' WHERE event_id=$1", [eventId]);
+    await db.unsafe("UPDATE platform_competition_sessions SET session_kind='supervised',supervisor_user_id=1 WHERE event_id=$1", [eventId]);
+    const ruling = await post(seat + '/supervision', { gameNumber: 1, side: 'a', action: '+2' }, 1);
+    expect(ruling.status, await ruling.clone().text()).toBe(200);
+    await db.unsafe("UPDATE platform_competition_sessions SET session_kind='self_service',supervisor_user_id=NULL WHERE event_id=$1", [eventId]);
+    await db.unsafe("UPDATE platform_competitions SET supervision_mode='self_service' WHERE event_id=$1", [eventId]);
     const lost = await post(seat + '/phase', { gameNumber: 1, phase: 'disconnected', disconnected: true }, b);
     expect(lost.status, await lost.clone().text()).toBe(200);
     expect(await get(a)).toMatchObject({ gameNumber: 2, scramble: null, ownScore: 1,
@@ -982,7 +990,9 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
         opponentResult: { penalty: 'DNF', dnfReason: 'disconnected' } } });
     expect(await get(b)).toMatchObject({ lastGame: { gameNumber: 1, ownMetrics: null, opponentMetrics: metrics } });
     const replays = await app.request(telemetry, { headers: { 'Test-User': String(b) } }).then(res => res.json());
-    expect(replays).toMatchObject({ own: null, opponent: { inspectionMs: 16300, durationMs: 4000 } });
+    expect(replays).toMatchObject({ own: null, opponent: { inspectionMs: 16300, durationMs: 4000, penalty: '+2' } });
+    expect((await get(a)).history).toMatchObject([{ ownReplay: true, opponentReplay: false }]);
+    expect((await get(b)).history).toMatchObject([{ ownReplay: false, opponentReplay: true }]);
     await shift(2, 110);
     const second = await get(a);
     const secondRun = await post(seat + '/games/2/telemetry/start', {

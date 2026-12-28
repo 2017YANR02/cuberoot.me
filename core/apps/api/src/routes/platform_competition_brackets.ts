@@ -426,8 +426,9 @@ platformCompetitionBracketRoutes.get('/platform/competitions/:eventId/matches/:i
 });
 
 type GameMetrics = Record<`metrics_${PlayerSide}`, { moveCount: number; durationMs: number } | null>;
+const scoredGame = (side: PlayerSide) => `result_${side}->>'penalty' IN ('none', '+2')`;
 const GAME_METRICS = PLAYER_SIDES.map(side => `CASE
-      WHEN result_${side}->>'penalty' IN ('none', '+2')
+      WHEN ${scoredGame(side)}
         AND jsonb_typeof(report_${side}->'moves')='array' AND jsonb_typeof(report_${side}->'durationMs')='number'
       THEN jsonb_build_object('moveCount',jsonb_array_length(report_${side}->'moves'),'durationMs',report_${side}->'durationMs')
     END AS metrics_${side}`).join(',');
@@ -446,8 +447,8 @@ async function readSeatSnapshot(id: string) {
       WHERE match_id=m.id AND resolved_at IS NOT NULL AND start_at IS NOT NULL ORDER BY game_number DESC LIMIT 1
     ) g) AS last,
     COALESCE((SELECT jsonb_agg(g ORDER BY game_number) FROM (
-      SELECT game_number,result_a,result_b,winner_registration_id,report_a IS NOT NULL AND result_a->>'penalty'='none' AS replay_a,
-        report_b IS NOT NULL AND result_b->>'penalty'='none' AS replay_b
+      SELECT game_number,result_a,result_b,winner_registration_id,report_a IS NOT NULL AND ${scoredGame('a')} AS replay_a,
+        report_b IS NOT NULL AND ${scoredGame('b')} AS replay_b
       FROM platform_competition_match_games WHERE match_id=m.id AND resolved_at IS NOT NULL AND start_at IS NOT NULL
     ) g),'[]'::jsonb) AS history
     FROM (${MATCH_DETAILS}) m`, [id]);
