@@ -1,5 +1,6 @@
 'use client';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
+import { useRankingPage } from './useRankingPage';
 import { userErrorMessage } from '@/lib/user-error';
 import '@cuberoot/timer-ui/compact-select.css';
 
@@ -94,45 +95,10 @@ const RANK_EVENTS = [...ACTIVE_EVENTS, ...CANCELLED_EVENTS];
 const RANK_EVENT_SET = new Set(RANK_EVENTS);
 const PAGE_SIZE_OPTIONS = [50, 100, 200];
 
-// ---- 单项视图行 ----
-interface ResultRow {
-  resultId: string;
-  rank: number; value: number; wcaId: string; name: string;
-  countryId: string; iso2: string | null;
-  compId: string; compName: string | null; compDate: string | null;
-  attempts: number[];
-  record: string | null;
-}
-interface PersonRow {
-  rank: number; wcaId: string; name: string;
-  value: number | null;
-  countryId: string; iso2: string | null;
-  compId: string | null; compName: string | null; compDate: string | null;
-  attempts: number[];
-}
-type SingleData =
-  | { mode: 'results'; rows: ResultRow[]; total: number }
-  | { mode: 'persons'; rows: PersonRow[]; total: number };
-
 // ---- 空态「分布」:姓名统计(复用 /wca/name_stats 的可视化) ----
 type NameStatsPayload = NameStatsData & { note?: string; noteZh?: string };
 // ---- 空态「名录」:全选手 A-Z 行 ----
 interface DirRow { wcaId: string; name: string; countryId: string; iso2: string | null; former?: string[]; }
-
-// ---- 名次和视图行 ----
-interface SorRow {
-  rank: number;
-  wcaId: string; name: string;
-  countryId: string; iso2: string | null;
-  eventsDone: number;
-  totalWorldRank?: number;
-  totalCountryRank?: number;
-  subsetTotal?: number;
-  ranks: number[];
-  bestRank?: number | null;
-  bestYear?: number | null;
-  bestTotal?: number | null;
-}
 
 function AllResultsPageInner() {
   const { i18n } = useTranslation();
@@ -350,16 +316,33 @@ function AllResultsPageInner() {
     return ys;
   }, [currentYear]);
 
-  const [data, setData] = useState<SingleData | null>(null);
   const [nameStats, setNameStats] = useState<NameStatsPayload | null>(null);
   const [nameStatsLoading, setNameStatsLoading] = useState(false);
   const [nameStatsError, setNameStatsError] = useState<string | null>(null);
   const [dirData, setDirData] = useState<{ rows: DirRow[]; total: number } | null>(null);
   const [dirLoading, setDirLoading] = useState(false);
   const [dirError, setDirError] = useState<string | null>(null);
-  const [sorData, setSorData] = useState<{ rows: SorRow[]; total: number; events: string[] } | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const rankingMode = view !== 'rank' || mode === 'empty' ? null : mode === 'sor' ? 'sor' : show;
+  const params = new URLSearchParams({ type: effType, page: String(page), size: String(size), v: '5' });
+  if (teamFilter) params.set('team', teamFilter);
+  if (teacherFilter) params.set('teacherFilter', teacherFilter);
+  if (country) params.set('country', country);
+  if (mode === 'sor') {
+    if (sorEventsParam) params.set('events', sorEventsParam);
+    if (hidePodium) params.set('hidePodium', '1');
+    if (ssort !== 'total') params.set('sort', ssort);
+    if (sdir !== 'asc') params.set('dir', sdir);
+  } else {
+    params.set('event', singleEvent);
+    if (gender !== 'all') params.set('gender', gender);
+    if (year > 0) params.set('year', String(year));
+    if (basis === 'period' && month > 0) params.set('month', String(month));
+    if (qFromUrl) { params.set('q', qFromUrl); params.set('nameMode', qMode); }
+    params.set('basis', basis);
+  }
+  const { ranking, loading, error } = useRankingPage(rankingMode, params);
+  const data = ranking?.mode === 'sor' ? null : ranking;
+  const sorData = ranking?.mode === 'sor' ? ranking : null;
   const singleAttemptCols = useMemo(
     () => data ? Math.min(5, data.rows.reduce((m, r) => Math.max(m, r.attempts?.length ?? 0), 0)) : 0,
     [data],
@@ -372,48 +355,6 @@ function AllResultsPageInner() {
   const barRaceCountryName = barRaceCountryOpt
     ? (barRaceCountryOpt.iso2 ? countryName(barRaceCountryOpt.iso2, isZh) : barRaceCountryOpt.name)
     : '';
-
-  // 单项数据
-  useEffect(() => {
-    if (view !== 'rank' || mode !== 'single') return;
-    const controller = new AbortController();
-    setLoading(true); setError(null);
-    const qs = new URLSearchParams();
-    qs.set('event', singleEvent);
-    if (teamFilter) qs.set('team', teamFilter);
-    if (teacherFilter) qs.set('teacherFilter', teacherFilter);
-    qs.set('v', '5');
-    qs.set('type', effType);
-    qs.set('page', String(page));
-    qs.set('size', String(size));
-    if (country) qs.set('country', country);
-    if (gender !== 'all') qs.set('gender', gender);
-    if (show === 'persons' && basis === 'cumulative' && !qFromUrl) {
-      qs.set('year', String(year));
-      fetch(apiUrl(`/v1/wca/historical-ranks?${qs.toString()}`), { signal: controller.signal })
-        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-        .then((j: { rows: PersonRow[]; total: number }) => { if (!controller.signal.aborted) setData({ mode: 'persons', rows: j.rows, total: j.total }); })
-        .catch(e => { if (!controller.signal.aborted) setError(userErrorMessage(e, { zh: '成绩加载失败，请重试。', en: 'Could not load results.' })); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    } else if (show === 'persons') {
-      qs.set('group', 'person'); qs.set('basis', basis); qs.set('year', String(year));
-      if (month > 0) qs.set('month', String(month));
-      if (qFromUrl) { qs.set('q', qFromUrl); qs.set('nameMode', qMode); }
-      fetch(apiUrl(`/v1/wca/all-results?${qs.toString()}`), { signal: controller.signal })
-        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-        .then((j: { rows: PersonRow[]; total: number }) => { if (!controller.signal.aborted) setData({ mode: 'persons', rows: j.rows, total: j.total }); })
-        .catch(e => { if (!controller.signal.aborted) setError(userErrorMessage(e, { zh: '成绩加载失败，请重试。', en: 'Could not load results.' })); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    } else {
-      qs.set('basis', basis);
-      if (year > 0) qs.set('year', String(year));
-      if (basis === 'period' && month > 0) qs.set('month', String(month));
-      if (qFromUrl) { qs.set('q', qFromUrl); qs.set('nameMode', qMode); }
-      fetch(apiUrl(`/v1/wca/all-results?${qs.toString()}`), { signal: controller.signal })
-        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-        .then((j: { rows: ResultRow[]; total: number }) => { if (!controller.signal.aborted) setData({ mode: 'results', rows: j.rows, total: j.total }); })
-        .catch(e => { if (!controller.signal.aborted) setError(userErrorMessage(e, { zh: '成绩加载失败，请重试。', en: 'Could not load results.' })); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    }
-    return () => controller.abort();
-  }, [view, mode, show, basis, singleEvent, effType, country, gender, year, month, qFromUrl, qMode, page, size, teamFilter, teacherFilter]);
 
   // 空态「分布」:姓名统计(静态 JSON,缓存一次;独立 loading/error 避免与名录请求竞态)
   useEffect(() => {
@@ -458,29 +399,6 @@ function AllResultsPageInner() {
       .finally(() => { if (!controller.signal.aborted) setDirLoading(false); });
     return () => controller.abort();
   }, [view, mode, psort, pdir, pname, plmin, plmax, country, gender, page, size, teamFilter]);
-
-  // 名次和数据
-  useEffect(() => {
-    if (view !== 'rank' || mode !== 'sor') return;
-    const controller = new AbortController();
-    setLoading(true); setError(null);
-    const qs = new URLSearchParams();
-    qs.set('type', type);
-    if (teamFilter) qs.set('team', teamFilter);
-    if (teacherFilter) qs.set('teacherFilter', teacherFilter);
-    qs.set('page', String(page));
-    qs.set('size', String(size));
-    if (country) qs.set('country', country);
-    if (sorEventsParam) qs.set('events', sorEventsParam);
-    if (hidePodium) qs.set('hidePodium', '1');
-    if (ssort !== 'total') qs.set('sort', ssort);
-    if (sdir !== 'asc') qs.set('dir', sdir);
-    qs.set('v', '5');
-    fetch(apiUrl(`/v1/wca/sum-of-ranks?${qs.toString()}`), { signal: controller.signal })
-      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then(j => { if (!controller.signal.aborted) setSorData(j); }).catch(e => { if (!controller.signal.aborted) setError(userErrorMessage(e, { zh: '成绩加载失败，请重试。', en: 'Could not load results.' })); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [view, mode, type, country, sorEventsParam, hidePodium, ssort, sdir, page, size, teamFilter, teacherFilter]);
 
   const teacherStudentIds = useMemo(() => {
     if (view !== 'rank') return [];
@@ -803,7 +721,7 @@ function AllResultsPageInner() {
           {!teamFilter && <><h2 className="wse-section-title">{tr({ zh: '姓名分布', en: 'Name distribution' })}</h2>
           <div className="wse-table-wrapper">
             {nameStatsLoading && !nameStats && <ContentSkeleton variant="table" />}
-            {nameStatsError && !nameStats && <div className="wse-state wse-state-error">Error: {nameStatsError}</div>}
+            {nameStatsError && !nameStats && <div className="wse-state wse-state-error">{nameStatsError}</div>}
             {nameStats && (
               <>
                 {(nameStats.note || nameStats.noteZh) && (
@@ -857,7 +775,7 @@ function AllResultsPageInner() {
           </div>
           <div className="wse-table-wrapper sticky-scroll">
             {dirLoading && !dirData && <ContentSkeleton variant="table" />}
-            {dirError && !dirData && <div className="wse-state wse-state-error">Error: {dirError}</div>}
+            {dirError && !dirData && <div className="wse-state wse-state-error">{dirError}</div>}
             {dirData && (
               <>
                 <div className="wse-result-meta">{tr({ zh: `共 ${dirData.total.toLocaleString()} 人`, en: `${dirData.total.toLocaleString()} cubers` })}</div>
@@ -920,7 +838,7 @@ function AllResultsPageInner() {
 
           <div className="wse-table-wrapper sticky-scroll wse-refresh-region" aria-busy={loading}>
             {loading && (data ? <div className="wse-refresh-status" role="status"><LoadingIndicator>{tr({ zh: '加载中...', en: 'Loading...' })}</LoadingIndicator></div> : <ContentSkeleton variant="table" />)}
-            {error && <div className="wse-state wse-state-error">Error: {error}</div>}
+            {error && <div className="wse-state wse-state-error">{error}</div>}
             {data && data.mode === show && data.mode === 'results' && (
               <>
                 <table className="wse-table sticky-thead">

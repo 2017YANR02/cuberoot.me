@@ -127,7 +127,8 @@ describe('/wca/results — 老师分享视图', () => {
   it('用 URL 保留具体老师 ID,并将筛选交给排名接口', () => {
     expect(src).toContain('teacherFilter: parseAsString');
     expect(src).toContain('setQuery({ teacherFilter: myTeacherId, myStudents: null, page: null })');
-    expect(src.match(/if \(teacherFilter\) qs.set\('teacherFilter', teacherFilter\)/g)).toHaveLength(2);
+    expect(src).toContain("if (teacherFilter) params.set('teacherFilter', teacherFilter)");
+    expect(src).toContain('useRankingPage(rankingMode, params)');
     expect(src.match(/<WcaTeacherColumnHeader filter=\{teacherColumnFilter\}/g)).toHaveLength(3);
     expect(src).not.toContain('visibleTeacherWcaId=');
   });
