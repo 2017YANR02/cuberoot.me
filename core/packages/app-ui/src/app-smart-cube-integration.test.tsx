@@ -1925,3 +1925,21 @@ it.each(['.pp-trigger', '.timer-scramble-source-trigger', '.shell-device-center-
     expect(phase).toBe('running');
   },
 );
+
+it('pauses automatic starts while the shared device menu is open and resumes on dismissal', async () => {
+  const trigger = container.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!;
+  await act(async () => trigger.click());
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  await act(async () => move('R', 1100));
+  await act(async () => move('U', 1200));
+  expect(phase).toBe('idle');
+  await expectExternalStartBlocked();
+  await act(async () => move("U'", 1250));
+  await act(async () => move("R'", 1270));
+  await act(async () => trigger.click());
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => move('R', 1300));
+  expect(phase).toBe('ready');
+  await act(async () => move('U', 1400));
+  expect(phase).toBe('running');
+});
