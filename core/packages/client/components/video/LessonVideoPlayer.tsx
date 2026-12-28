@@ -1,4 +1,5 @@
 'use client';
+import { useNativeDialogBackdrop } from '@/hooks/useModalDismiss';
 
 import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
 import { PlaybackSpeedSelect } from '@cuberoot/timer-ui/PlaybackBar';
@@ -73,6 +74,7 @@ export function LessonVideoPlayer({ src, variant = 'lesson', ariaLabel, poster, 
   const [notice, setNotice] = useState('');
   const [theater, setTheater] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
+  const shortcutBackdrop = useNativeDialogBackdrop(() => setShortcuts(false));
   const shortcutDialog = useRef<HTMLDialogElement>(null);
   const frameDuration = useRef(1 / 30);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
@@ -515,13 +517,8 @@ export function LessonVideoPlayer({ src, variant = 'lesson', ariaLabel, poster, 
         <button className="lesson-video-button" type="button" onClick={() => void copy(JSON.stringify(readStats(), null, 2))}>{t('复制调试信息', 'Copy debug info')}</button>
       </div>}
     </div>}
-    {/* allow-static-onclick: native dialog backdrop clicks are retargeted to the dialog. */}
     {shortcuts && <dialog ref={shortcutDialog} className="lesson-video-shortcuts" aria-label={t('键盘快捷键', 'Keyboard shortcuts')}
-      onClick={event => {
-        if (event.target !== event.currentTarget) return;
-        const bounds = event.currentTarget.getBoundingClientRect();
-        if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) setShortcuts(false);
-      }}
+      {...shortcutBackdrop}
       onCancel={event => { event.preventDefault(); setShortcuts(false); }}>
       <h2>{t('键盘快捷键', 'Keyboard shortcuts')}</h2>
       <div className="lesson-video-shortcut-groups">{shortcutGroups.map(group => <section key={group.title}>

@@ -1533,3 +1533,28 @@ it.each([true, false])('syncs assignment progress between the outline and the en
     localStorage.removeItem('cuberoot:platform:last-task-lesson:u5');
   }
 });
+
+it('dismisses shortcuts only for a full backdrop press, including after reopening', async () => {
+  HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
+  HTMLDialogElement.prototype.close ??= function () { this.open = false; };
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(LessonVideoPlayer, { src: '/test', onError: vi.fn(), onLoadedMetadata: vi.fn() })));
+    for (let n = 0; n < 2; n++) {
+      await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: '?' })); });
+      const dialog = host.querySelector<HTMLDialogElement>('dialog')!;
+      dialog.getBoundingClientRect = () => new DOMRect(50, 50, 200, 200);
+      const press = (element: Element, x: number) => {
+        element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: x }));
+        dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 }));
+      };
+      await act(async () => press(dialog.querySelector('h2')!, 100));
+      await act(async () => press(dialog, 51));
+      expect(dialog.isConnected).toBe(true);
+      await act(async () => press(dialog, 5));
+      expect(dialog.isConnected).toBe(false);
+    }
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
