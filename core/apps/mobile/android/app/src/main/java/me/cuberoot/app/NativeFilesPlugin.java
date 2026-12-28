@@ -7,33 +7,42 @@ import com.getcapacitor.*;
 import com.getcapacitor.annotation.*;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.function.Function;
 
 @CapacitorPlugin(name = "NativeFiles")
 public class NativeFilesPlugin extends Plugin {
     private volatile boolean busy = false;
+
+    // Capacitor serializes the call options twice when the picker opens. Keep
+    // only the cache filename in that state, even for plain-text backups.
+    static void writePayload(File file, Function<String, Object> removeOption) throws IOException {
+        Object encoded = removeOption.apply("fileBase64");
+        Object text = removeOption.apply("text");
+        if (encoded instanceof String) {
+            Files.write(file.toPath(), android.util.Base64.decode((String) encoded, android.util.Base64.DEFAULT));
+        } else if (text instanceof String) {
+            try (Writer writer = Files.newBufferedWriter(file.toPath(), StandardCharsets.UTF_8)) {
+                writer.write((String) text);
+            }
+        }
+    }
+
     @PluginMethod
     public void exportFile(PluginCall call) {
-        // Capacitor serializes plugin options twice in the activity state. A large file
-        // would exceed Binder's transaction limit as soon as the picker opens.
         call.getData().remove("cachedFile");
-        String encoded = call.getString("fileBase64");
-        if (encoded != null) {
-            call.getData().remove("fileBase64");
-            try {
-                File file = File.createTempFile("export-", ".bin", getContext().getCacheDir());
-                call.getData().put("cachedFile", file.getName());
-                try (OutputStream out = new FileOutputStream(file)) {
-                    out.write(android.util.Base64.decode(encoded, android.util.Base64.DEFAULT));
-                }
-            } catch (IOException | RuntimeException error) {
-                discardFile(call);
-                call.reject("Could not prepare file", error);
-                return;
-            }
+        try {
+            File file = File.createTempFile("export-", ".bin", getContext().getCacheDir());
+            call.getData().put("cachedFile", file.getName());
+            writePayload(file, call.getData()::remove);
+        } catch (IOException | RuntimeException error) {
+            discardFile(call);
+            call.reject("Could not prepare file", error);
+            return;
         }
         getActivity().runOnUiThread(() -> {
             if (busy) { discardFile(call); call.reject("File export already open"); return; }
@@ -67,17 +76,17 @@ public class NativeFilesPlugin extends Plugin {
             busy = false; discardFile(call); call.resolve(new JSObject().put("completed", false)); return;
         }
         getBridge().execute(() -> {
-            try (OutputStream output = getContext().getContentResolver().openOutputStream(result.getData().getData(), "wt")) {
-                if (output == null) throw new java.io.IOException("No output stream");
+            try {
                 File cached = cachedFile(call);
-                if (cached != null) {
-                    try (FileInputStream in = new FileInputStream(cached)) {
-                        byte[] buffer = new byte[16384];
-                        int size;
-                        while ((size = in.read(buffer)) != -1) output.write(buffer, 0, size);
-                    }
-                } else output.write(call.getString("text", "").getBytes(StandardCharsets.UTF_8));
-                output.flush();
+                if (cached == null) throw new IOException("No cached file");
+                try (FileInputStream in = new FileInputStream(cached);
+                     OutputStream output = getContext().getContentResolver().openOutputStream(result.getData().getData(), "wt")) {
+                    if (output == null) throw new IOException("No output stream");
+                    byte[] buffer = new byte[16384];
+                    int size;
+                    while ((size = in.read(buffer)) != -1) output.write(buffer, 0, size);
+                    output.flush();
+                }
                 call.resolve(new JSObject().put("completed", true));
             } catch (Exception error) { call.reject("File export failed", error); }
             finally { discardFile(call); busy = false; }
