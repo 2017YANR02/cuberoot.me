@@ -22,6 +22,9 @@ import { competitionMatchCameraStatus, competitionMatchVideoReady, retireCompeti
 export const platformCompetitionBracketRoutes = platformRouter();
 
 const SCRAMBLE_LIMIT_MS = COMPETITION_STAGE_LIMIT_MS;
+// Ordinary timers stop locally. Leave time for confirmation and transport before
+// polling or the sweeper settles the game, without extending the solve itself.
+const ORDINARY_SUBMISSION_LIMIT_MS = COMPETITION_STAGE_LIMIT_MS + 5_000;
 const INSPECTION_SECONDS = 15;
 const MATCH_START_BATCH_SIZE = 4;
 const DNF = { centiseconds: null, penalty: 'DNF' } as const;
@@ -122,12 +125,12 @@ function needsJudge(match: SeatMatch, game: Game | GameSnapshot) {
   return game.judge_verification && (!match.automatic_scoring || !!game.claim_a || !!game.claim_b);
 }
 
-function timingExpired(game: Game | GameSnapshot, side: PlayerSide, now: Date, smart = false) {
+function timingExpired(game: Game | GameSnapshot, side: PlayerSide, now: Date, smart = false, ordinarySolveWindowMs = ORDINARY_SUBMISSION_LIMIT_MS) {
   if (!game.start_at) return false;
   const inspected = game[`inspect_${side}_at`] ?? (smart ? game[`run_${side}_at`] : null);
   const solve = game[`solve_${side}_at`];
   if (smart) return arenaDnfReason(new Date(game.start_at), inspected ? new Date(inspected) : null, solve ? new Date(solve) : null, now, true, game[`late_device_connection_${side}`]) !== null;
-  if (solve) return +now - +new Date(solve) >= COMPETITION_STAGE_LIMIT_MS;
+  if (solve) return +now - +new Date(solve) >= ordinarySolveWindowMs;
   return inspected ? inspectionPenalty(+now - +new Date(inspected), INSPECTION_SECONDS) === 'DNF'
     : +now - +new Date(game.start_at) >= SCRAMBLE_LIMIT_MS;
 }
@@ -930,7 +933,7 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/phase'
         [id, number, phase]);
       return { status: 200, body: { phase, inspectAt, solveAt } };
     }
-    if (timingExpired(game, side, now)) {
+    if (timingExpired(game, side, now, false, COMPETITION_STAGE_LIMIT_MS)) {
       await save(DNF);
       return { status: 200, body: { inspectAt, solveAt, result: DNF } };
     }
@@ -957,7 +960,8 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/result
     let official = result;
     const solveAt = game[`solve_${side}_at`];
     const timed = timedOrdinaryGame(match, game);
-    if (timed && timingExpired(game, side, now)) {
+    if (timed && (timingExpired(game, side, now)
+      || (result.centiseconds !== null && result.centiseconds * 10 >= COMPETITION_STAGE_LIMIT_MS))) {
       official = DNF;
     } else if (timed && result.centiseconds !== null) {
       const inspectAt = game[`inspect_${side}_at`];
@@ -1087,7 +1091,7 @@ export async function closeExpiredCompetitionGames(db: PlatformDb) {
     (CASE WHEN g.late_device_connection_${side} THEN g.start_at ELSE
       COALESCE(g.solve_${side}_at,COALESCE(g.inspect_${side}_at,g.run_${side}_at)+$2*INTERVAL '1 millisecond',g.start_at)
     END)+$1*INTERVAL '1 millisecond'
-    ELSE COALESCE(g.solve_${side}_at+$1*INTERVAL '1 millisecond',g.inspect_${side}_at+INTERVAL '17 seconds',g.start_at+$1*INTERVAL '1 millisecond') END`;
+    ELSE COALESCE(g.solve_${side}_at+${ORDINARY_SUBMISSION_LIMIT_MS}*INTERVAL '1 millisecond',g.inspect_${side}_at+INTERVAL '17 seconds',g.start_at+$1*INTERVAL '1 millisecond') END`;
   const expired = `(m.status='in_progress' AND g.start_at IS NOT NULL
       AND (t.competition_device='smart' OR g.authoritative_timing)
       AND ((g.result_a IS NULL AND g.claim_a IS NULL AND ${deadline('a')}<=clock_timestamp())

@@ -912,6 +912,39 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     expect(await (await get(a)).json()).toMatchObject({ activeGame: { gameNumber: 3, scramble: null }, lastGame: { gameNumber: 2, winner: 'draw', opponentResult: { penalty: 'DNF' } } });
   }, 30_000);
 
+  it('allows time to confirm a stopped ordinary duel without extending the two-minute solve limit', async () => {
+    const { base, post, read } = await createBracket('duel-confirmation', [2, 3]);
+    const match = (await read()).matches.find((row: { status: string }) => row.status === 'ready');
+    const [a, b] = await Promise.all([match.playerA, match.playerB].map(async (id: string) =>
+      Number((await db.unsafe('SELECT user_id FROM platform_event_registrations WHERE id=$1', [id]))[0].user_id)));
+    const seat = base + '/matches/' + match.id;
+    for (const player of [a, b]) expect((await post(seat + '/ready', { gameNumber: 1 }, player)).status).toBe(200);
+    async function solve(gameNumber: number, age: number) {
+      await db.unsafe("UPDATE platform_competition_match_games SET start_at=NOW()-INTERVAL '3 seconds' WHERE match_id=$1 AND game_number=$2",
+        [match.id, gameNumber]);
+      for (const player of [a, b]) expect((await post(seat + '/phase', { gameNumber, phase: 'solving' }, player)).status).toBe(200);
+      await db.unsafe(`UPDATE platform_competition_match_games SET start_at=NOW()-make_interval(secs=>$3::double precision+3),
+        inspect_a_at=NOW()-make_interval(secs=>$3),solve_a_at=NOW()-make_interval(secs=>$3),
+        inspect_b_at=NOW()-make_interval(secs=>$3),solve_b_at=NOW()-make_interval(secs=>$3)
+        WHERE match_id=$1 AND game_number=$2`, [match.id, gameNumber, age]);
+    }
+    await solve(1, 121);
+    const { closeExpiredCompetitionGames } = await import('../src/routes/platform_competition_brackets.js');
+    const { platformTransaction } = await import('../src/platform/db.js');
+    await platformTransaction(closeExpiredCompetitionGames);
+    const poll = await app.request(seat, { headers: { 'Test-User': String(b) } });
+    expect(await poll.json()).toMatchObject({ gameNumber: 1, ownResult: null, opponentFinished: false });
+    const result = async (player: number, gameNumber: number, centiseconds: number) =>
+      (await post(seat + '/result', { gameNumber, centiseconds, penalty: 'none' }, player)).json();
+    expect(await result(a, 1, 11800)).toMatchObject({ result: { centiseconds: 11800, penalty: 'none' } });
+    expect(await result(b, 1, 12000)).toMatchObject({ result: { centiseconds: null, penalty: 'DNF' } });
+    await solve(2, 126);
+    expect(await result(a, 2, 11800)).toMatchObject({ result: { centiseconds: null, penalty: 'DNF' } });
+    await platformTransaction(closeExpiredCompetitionGames);
+    const settled = await app.request(seat, { headers: { 'Test-User': String(b) } });
+    expect(await settled.json()).toMatchObject({ lastGame: { gameNumber: 2, ownResult: { penalty: 'DNF' } } });
+  }, 30_000);
+
   it('records a voluntary duel DNF on the current game only', async () => {
     const { base, post, read } = await createBracket('abandoned-duel', [2, 3]);
     const match = (await read()).matches.find((row: { status: string }) => row.status === 'ready');
