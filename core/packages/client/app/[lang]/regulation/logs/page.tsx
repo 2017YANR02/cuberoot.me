@@ -37,7 +37,8 @@ export default function RegulationLogs() {
   }, [state.kind, state.q]);
   const selected = entries.find((e) => e.id === state.entry) ?? entries[0];
   const kind = KINDS.find((k) => k.id === state.kind)!;
-  const canonicalPath = i18n.language.startsWith('zh') ? '/zh/regulation/logs' : '/regulation/logs';
+  const lang = i18n.language.startsWith('zh') ? 'zh' : 'en';
+  const regulationUrl = SITE_URL + { zh: '/zh', en: '' }[lang] + '/regulation';
   const compare = state.view === 'compare';
 
   return <div className="reg-page reg-logs-page"><div className="reg-wrap reg-logs-wrap">
@@ -61,7 +62,7 @@ export default function RegulationLogs() {
         {!entries.length && <p>{t('没有匹配的日志。', 'No matching entries.')}</p>}
       </aside>
       {selected && <article className="reg-logs-article" key={selected.id}>
-        <JsonLd data={articleJsonLd({ headline: tr(selected.title), description: tr(kind.title), url: `${SITE_URL}${canonicalPath}?kind=${state.kind}&entry=${encodeURIComponent(selected.id)}`, lang: i18n.language.startsWith('zh') ? 'zh' : 'en', partOfName: t('竞赛规则', 'Regulations'), partOfUrl: `${SITE_URL}/regulation` })} />
+        <JsonLd data={articleJsonLd({ headline: tr(selected.title), description: tr(kind.title), url: `${regulationUrl}/logs?kind=${state.kind}&entry=${encodeURIComponent(selected.id)}`, lang, partOfName: t('竞赛规则', 'Regulations'), partOfUrl: regulationUrl })} />
         <div className="reg-logs-meta"><time dateTime={selected.date}>{selected.date}</time><a href={selected.sourceUrl} target="_blank" rel="noopener noreferrer">{t('官方原文', 'Official source')}<ExternalLink size={13} /></a></div>
         <h2>{tr(selected.title)}</h2>
         <div className={`reg-logs-columns${compare ? ' reg-logs-columns-compare' : ''}`}>
