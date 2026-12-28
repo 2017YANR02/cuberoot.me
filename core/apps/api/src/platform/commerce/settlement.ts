@@ -1,6 +1,6 @@
 import { type PlatformDb, platformQuery, enqueuePlatformEvent, lockUserMemberships } from '../db.js';
 import { conflict } from '../errors.js';
-import { safeMoney } from './amounts.js';
+import { allocateDiscount, basisPoints, safeMoney } from './amounts.js';
 import { refreshOrderFulfillmentStatus } from './fulfillment-service.js';
 import { addMembershipPeriod, membershipPeriodBase } from '../membership-period.js';
 import { type OrderRow, type SellableType, type FulfillmentType } from './types.js';
@@ -19,7 +19,13 @@ export async function settlePaidOrder(db: PlatformDb, order: OrderRow): Promise<
            sellable_snapshot, revenue_share_snapshot
     FROM platform_order_items WHERE order_id = $1::uuid ORDER BY line_number FOR UPDATE
   `, [order.id]);
-  for (const item of items) {
+  // Pending orders created before line discounts were stored only retain an
+  // order-wide total. Allocate their remaining discount across all lines once.
+  const amounts = items.map(item => safeMoney(item.line_total_amount_minor));
+  const gross = amounts.reduce((sum, value) => sum + value, 0);
+  const remaining = Math.max(0, gross - safeMoney(order.total_amount_minor));
+  const legacyDiscounts = allocateDiscount(amounts, remaining);
+  for (const [index, item] of items.entries()) {
     if (item.product_variant_id) {
       await platformQuery(db, `
         INSERT INTO platform_inventory_ledger (product_variant_id, entry_type, delta_on_hand, delta_reserved, order_item_id)
@@ -50,7 +56,7 @@ export async function settlePaidOrder(db: PlatformDb, order: OrderRow): Promise<
         VALUES ($1::uuid, 'purchase', 1, NOW(), $2::uuid)
       `, [entitlement[0].id, item.id]);
       for (const share of item.revenue_share_snapshot ?? []) {
-        const amount = Math.floor(safeMoney(item.line_total_amount_minor) * Number(share.shareBps) / 10_000);
+        const amount = basisPoints(amounts[index] - legacyDiscounts[index], Number(share.shareBps));
         if (amount > 0) {
           await platformQuery(db, `
             INSERT INTO platform_instructor_revenue_ledger (

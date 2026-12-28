@@ -56,21 +56,20 @@ export function couponEligibility(raw: Record<string, unknown>): CouponEligibili
   return result;
 }
 
-export function couponEligibleSubtotal(items: PricedItem[], eligibility: CouponEligibility, member: boolean): number {
+export function couponEligibleAmounts(items: PricedItem[], eligibility: CouponEligibility, member: boolean): number[] {
   if (eligibility.memberOnly && !member) badRequest('Coupon is available to active members only');
   const hasResourceRules = COUPON_ELIGIBILITY_LISTS.some((key) => eligibility[key].length > 0);
-  if (!hasResourceRules) return items.reduce((sum, item) => sum + item.amountMinor * item.quantity, 0);
-  const eligible = items.reduce((sum, item) => {
+  const eligible = items.map(item => {
     const snapshot = item.snapshot;
-    const matches = (item.courseId != null && eligibility.courseIds.includes(item.courseId))
+    const matches = !hasResourceRules || (item.courseId != null && eligibility.courseIds.includes(item.courseId))
       || (item.productVariantId != null && eligibility.productVariantIds.includes(item.productVariantId))
       || (typeof snapshot.productId === 'string' && eligibility.productIds.includes(snapshot.productId))
       || (item.eventTicketTypeId != null && eligibility.eventTicketTypeIds.includes(item.eventTicketTypeId))
       || (typeof snapshot.eventId === 'string' && eligibility.eventIds.includes(snapshot.eventId))
       || (item.membershipPlanId != null && eligibility.membershipPlanIds.includes(item.membershipPlanId));
-    return matches ? sum + item.amountMinor * item.quantity : sum;
-  }, 0);
-  if (eligible === 0) badRequest('Coupon does not apply to any order item');
+    return matches ? item.amountMinor * item.quantity : 0;
+  });
+  if (hasResourceRules && !eligible.some(Boolean)) badRequest('Coupon does not apply to any order item');
   return eligible;
 }
 

@@ -24,8 +24,8 @@ describe.skipIf(!url)('commerce completion against PostgreSQL',()=>{
  await db.unsafe(migration('0142_teaching_foundation.sql').split('CREATE TABLE student_profiles')[0]);for(const file of ['0167_platform_core.sql','0183_platform_physical_bundle_codes.sql','0219_platform_lesson_grants.sql','0224_online_competitions.sql','0228_platform_provider_refunds.sql','0260_platform_commerce_completion.sql','0296_wechat_instructor_payouts.sql','0349_platform_content_reviews.sql','0365_competition_test_mode.sql','0401_platform_course_visibility.sql','0414_competition_base_fee.sql'])await db.unsafe(migration(file));await db.unsafe('INSERT INTO app_users VALUES(1)');},60000);
  afterAll(async()=>{vi.unstubAllEnvs();await db?.end();if(admin){await admin.unsafe(`DROP SCHEMA "${schema}" CASCADE`);await admin.end();}});
  const write=(path:string,body:unknown)=>app.request(path,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':randomUUID()},body:JSON.stringify(body)});
- async function pendingOrderPayment(items: unknown[]) {
-  const response = await write('/v1/platform/orders', { items });
+ async function pendingOrderPayment(items: unknown[], couponCode?: string) {
+  const response = await write('/v1/platform/orders', { items, couponCode });
   const order = await response.json(); expect(response.status, JSON.stringify(order)).toBe(201);
   const payment = await write(`/v1/platform/orders/${order.id}/payment-attempts`, { provider: 'wechat', clientType: 'pc' });
   expect(payment.status, await payment.clone().text()).toBe(201);
@@ -586,5 +586,66 @@ describe.skipIf(!url)('commerce completion against PostgreSQL',()=>{
   expect((await archive('protected-activity')).status).toBe(200);
   expect((await db`SELECT status FROM platform_events WHERE id=${competition}`)[0].status).toBe('published');
   expect((await db`SELECT status FROM platform_events WHERE id=${activity}`)[0].status).toBe('archived');
+ });
+
+ async function revenueCourse(price: number) {
+  const courseId = randomUUID(), lessonId = randomUUID();
+  await db.begin(async tx => {
+   await tx`INSERT INTO app_users(id) VALUES(5991) ON CONFLICT DO NOTHING`;
+   await tx`INSERT INTO platform_instructors(user_id,display_name_snapshot) VALUES(5991,'Author') ON CONFLICT DO NOTHING`;
+   await tx`INSERT INTO platform_courses(id,slug,status,current_revision,base_amount_minor,currency,published_at)
+     VALUES(${courseId},${'checkout-'+courseId},'published',1,${price},'CNY',NOW())`;
+   await tx`INSERT INTO platform_course_revisions(course_id,revision,title_zh,title_en,status,content_hash,published_at)
+     VALUES(${courseId},1,'课程','Course','published',decode(repeat('ab',32),'hex'),NOW())`;
+   await tx`INSERT INTO platform_course_owners(course_id,instructor_id,role,revenue_share_bps) SELECT ${courseId},id,'owner',8000 FROM platform_instructors WHERE user_id=5991`;
+   await tx`INSERT INTO platform_lessons(id,course_id,slug,ordinal,status,current_revision)
+     VALUES(${lessonId},${courseId},'first',1,'published',1)`;
+   await tx`INSERT INTO platform_lesson_revisions(lesson_id,revision,title_en,status,content_hash,published_at)
+     VALUES(${lessonId},1,'First','published',decode(repeat('cd',32),'hex'),NOW())`;
+  });
+
+  return { courseId };
+ }
+
+ it('splits only the eligible discount cents and books instructor sales on the net price', async () => {
+  state.userId = 1;
+  vi.stubEnv('WECHAT_MCHID','fixture-merchant');
+  state.create.mockReset().mockResolvedValue({qrCodeDataUrl:'data:image/png;base64,fixture'});
+  const settle = async (items: {courseId:string}[], couponCode?: string) => {
+   const {order,event} = await pendingOrderPayment(items,couponCode);
+   state.notify.mockResolvedValue(event);
+   const response = await write('/v1/platform/payments/wechat/notify',{});
+   expect(response.status, await response.clone().text()).toBe(200);
+   return db`SELECT discount_amount_minor::int discount, line_total_amount_minor::int net, l.delta_amount_minor::int share
+     FROM platform_order_items i LEFT JOIN platform_instructor_revenue_ledger l ON l.order_item_id=i.id
+     WHERE i.order_id=${order.id} ORDER BY line_number`;
+  };
+  expect(await settle([await revenueCourse(1000)])).toEqual([{discount:0,net:1000,share:800}]);
+  const coupons = '/v1/platform/admin/coupons';
+  expect((await write(coupons,{code:'NET50',status:'active',discountType:'percent',discountBps:5000})).status).toBe(201);
+  expect(await settle([await revenueCourse(1000)],'NET50')).toEqual([{discount:500,net:500,share:400}]);
+  const items = [await revenueCourse(1000),await revenueCourse(2000),await revenueCourse(3000)];
+  expect((await write(coupons,{code:'NETFIX',status:'active',discountType:'fixed',discountAmountMinor:101,
+   currency:'CNY',eligibility:{courseIds:items.slice(0,2).map(i => i.courseId)}})).status).toBe(201);
+  expect(await settle(items,'NETFIX')).toEqual([
+   {discount:34,net:966,share:772},{discount:67,net:1933,share:1546},{discount:0,net:3000,share:2400},
+  ]);
+ });
+
+ async function freeCourseOrder() {
+  state.userId = 1;
+  const item = await revenueCourse(1000);
+  const couponCode = randomUUID();
+  expect((await write('/v1/platform/admin/coupons',{code:couponCode,status:'active',discountType:'percent',discountBps:10000})).status).toBe(201);
+  const response = await write('/v1/platform/orders',{items:[item],couponCode});
+  expect(response.status, await response.clone().text()).toBe(201);
+  const order = await response.json();
+  expect(order).toMatchObject({totalAmountMinor:0,status:'fulfilled'});
+  return { orderId:order.id, courseId:item.courseId };
+ }
+
+ it('does not accrue instructor revenue on a fully discounted course',async () => {
+  const {orderId} = await freeCourseOrder();
+  expect(await db`SELECT id FROM platform_instructor_revenue_ledger WHERE order_id=${orderId}`).toHaveLength(0);
  });
 });
