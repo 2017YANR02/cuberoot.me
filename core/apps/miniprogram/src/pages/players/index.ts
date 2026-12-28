@@ -1,6 +1,6 @@
 import { takePlayer } from './selection';
 import { localizeCity } from '@cuberoot/shared/city-localize';
-import { localizeCompName } from '@cuberoot/shared/comp-localize';
+import { loadLookupNames, lookupCompetitionName } from '../../lib/lookup-competition-name';
 import { countryName } from '@cuberoot/shared/country-name';
 import { displayCuberName } from '@cuberoot/shared/cuber-name-display';
 import { formatDateRangeIso } from '@cuberoot/shared/iso-date';
@@ -56,7 +56,7 @@ function identity(item: Match) {
 function historyRow(comp: PersonPage['comps'][number]) {
   return {
     id: comp.id,
-    name: localizeCompName(comp.id, comp.name, zh, { date: comp.start_date }),
+    name: lookupCompetitionName(comp.id, comp.name, zh, comp.start_date),
     detail: [formatDateRangeIso(comp.start_date, comp.end_date), localizeCity(comp.city, zh, comp.country_iso2)].filter(Boolean).join(' '),
   };
 }
@@ -124,7 +124,9 @@ Page({
     try {
       const id = q.toUpperCase();
       if (WCA_ID_REGEX.test(id)) {
-        const response = await publicQuery<PersonPage>('/wca/person-page?wcaId=' + id);
+        const [response] = await Promise.all([
+          publicQuery<PersonPage>('/wca/person-page?wcaId=' + id), loadLookupNames(zh),
+        ]);
         if (seq !== this.sequence) return;
         this.competitions = response.comps.slice().sort((a, b) => b.start_date.localeCompare(a.start_date));
         this.setData({ detail: summarize(id, response.profile, this.competitions), loading: false });
