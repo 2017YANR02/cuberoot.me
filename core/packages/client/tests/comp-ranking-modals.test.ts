@@ -1,7 +1,9 @@
+import { correctedCompetitionResults, computeCompRecords } from '@/app/[lang]/wca/comp/[slug]/record-news';
 import { computePodiumGroups, type LiveResult, type PodiumSnapshot } from '@/lib/competition-podium';
 import { describe, expect, it } from 'vitest';
 import {
   buildDualRows,
+  classifyPr,
   computeOverallAdvancers,
   computePlaces,
   computePsychTieRanks,
@@ -259,5 +261,36 @@ describe('competition podium eligibility', () => {
     data.events[0].dual = false;
     changes.get(personRoundChangeKey('2020TEST01', '333bf', 'f'))![0].status = 'approved';
     expect(computePodiumGroups(data, 2026, undefined, changes)[0].rows.map(r => r.n)).toEqual([2]);
+  });
+});
+
+describe('effective scores for competitor dialogs, attempt columns and records', () => {
+  it.each([-1, 870])('discards obsolete ranks and uses approved attempts when the best becomes %s', best => {
+    const data = finalSnapshot([710, 820]);
+    const original = data.resultsByRound['333bf:f'][0];
+    Object.assign(original, { pS: 1, sr: 'WR' });
+    const changes = new Map([[personRoundChangeKey('2020TEST01', '333bf', 'f'), [
+      approvedChange({ fields: [
+        { field: 'best', old: 710, new: best },
+        { field: 'attempts', old: [710, -1, -1], new: [best, -1, -1] },
+        { field: 'regional_single_record', old: 'WR', new: best < 0 ? null : 'NR' },
+      ] }),
+      approvedChange({ status: 'pending', fields: [{ field: 'best', old: best, new: 590 }] }),
+    ]]]);
+    const corrected = { ...data, ...correctedCompetitionResults(data, changes) };
+    const row = corrected.resultsByRound['333bf:f'][0];
+    expect(row.v[0]).toBe(best);
+    expect(classifyPr(row, null).singleRank).toBeNull();
+    const records = computeCompRecords(corrected).flatMap(g => g.rows);
+    if (best < 0) expect(records).toEqual([]);
+    else expect(records).toMatchObject([{ tag: 'NR', value: best, res: { v: [best, -1, -1] } }]);
+    expect(original).toMatchObject({ b: 710, pS: 1, sr: 'WR', v: [710, -1, -1] });
+  });
+
+  it('sorts newcomer WR alongside female WR before continental and national records', () => {
+    const data = finalSnapshot([710, 820, 920, 970, 1100]);
+    const rows = data.resultsByRound['333bf:f'];
+    ['WR', 'AsR', 'NR', 'NWR', 'FWR'].forEach((tag, i) => { rows[i].sr = tag; });
+    expect(computeCompRecords(data)[0].rows.map(row => row.tag)).toEqual(['WR', 'NWR', 'FWR', 'AsR', 'NR']);
   });
 });

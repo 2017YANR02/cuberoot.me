@@ -24,6 +24,7 @@ export interface CompRankResult {
   b: number;
   a: number;
   v: number[];
+  rankSource?: { b: number; a: number };
 }
 
 export type EffRank<R extends CompRankResult = CompRankResult> = (r: R) => { b: number; a: number };
@@ -90,12 +91,13 @@ type RankedResult = CompRankResult & { pS?: number; pA?: number };
 
 export function classifyPr(result: RankedResult, pb: PbByEvent | null, best = result.b, average = result.a) {
   // 预计算名次只对原始成绩有效。单次和平均独立更正，保留未变一项的历史名次。
+  const original = result.rankSource ?? result;
   const hasRanks = result.pS !== undefined || result.pA !== undefined;
   const rank = (value: number, previousBest?: number) =>
     pb && value > 0 && value <= (previousBest ?? Infinity) ? 1 : null;
   return {
-    singleRank: hasRanks && best === result.b ? result.pS ?? null : rank(best, pb?.[result.e]?.single?.best),
-    averageRank: hasRanks && average === result.a ? result.pA ?? null : rank(average, pb?.[result.e]?.average?.best),
+    singleRank: hasRanks && best === original.b && best > 0 ? result.pS ?? null : rank(best, pb?.[result.e]?.single?.best),
+    averageRank: hasRanks && average === original.a && average > 0 ? result.pA ?? null : rank(average, pb?.[result.e]?.average?.best),
   };
 }
 

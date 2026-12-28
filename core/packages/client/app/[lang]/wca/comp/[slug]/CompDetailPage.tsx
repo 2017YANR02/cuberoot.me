@@ -111,7 +111,7 @@ import { useCompetitionRecheck, useCompetitionWindow } from './useCompetitionRec
 import { useDisplayTimeZone } from '@/lib/display-time-zone';
 import { DisplayTimeZoneSelect } from '@/components/DisplayTimeZoneSelect';
 import { CompetitionCalendarButton } from '@/components/CompetitionCalendarButton';
-import { personRoundChangeKey, changeChainOldValues, effectiveFieldValue, effectiveAttempts, attemptOldValues, effectiveAttemptPenalties, effectiveAttemptPenaltyNote, effectiveAttemptVideos, recordAttemptEdit, recordAttemptOriginal, recordAttemptPenalty, recordAttemptVideos, splitChainByStatus } from '@/lib/result-watch-api';
+import { personRoundChangeKey, changeChainOldValues, attemptOldValues, effectiveAttemptPenalties, effectiveAttemptPenaltyNote, effectiveAttemptVideos, recordAttemptEdit, recordAttemptOriginal, recordAttemptPenalty, recordAttemptVideos } from '@/lib/result-watch-api';
 import { AttemptPopover } from '@/components/persons/sections/results/AttemptPopover';
 import { SolveValue } from '@/components/persons/sections/results/SolveValue';
 import { listReconsByComp } from '@/lib/recon-api';
@@ -126,7 +126,7 @@ import { judgeRecordTag, refutesTag, type KeatonedInfo, type RecordsSnapshot } f
 import { expandContinentRecord } from '@/lib/recon-utils';
 import '../comp.css';
 import { tr } from '@/i18n/tr';
-import { recordCompetition, competitionRecordNews, withNewcomerRecords, type NewcomerRecord } from './record-news';
+import { recordCompetition, competitionRecordNews, correctedCompetitionResults, computeCompRecords, type CompRecordGroup, type CompRecordEntry, type NewcomerRecord } from './record-news';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 // 「打乱」tab:把 /scramble/gen 的比赛模式整套内嵌进来。重(WASM 求解器 + 打乱引擎),
@@ -249,65 +249,6 @@ function ResultRecordBadge({ tag, keatoned, iso2, fallback, eventId, isAvg }: {
   if (tag) return <RecordBadge record={tag} variant="inline" iso2={iso2} />;
   if (fallback) return <RecordBadge record={fallback} variant="inline" />;
   return null;
-}
-
-// ── 比赛纪录 (WR / 大洲 / NR) ──────────────────────────────────────────────
-// 记录标志已由上游 (sr / ar) 给定且为最终码 (WR、AsR/NAR/ER/…、NR),无需再推断。
-interface CompRecordEntry {
-  ev: EventMeta;
-  res: LiveResult;
-  roundId: string; // 纪录所在轮次 (点击行打开该轮成绩详情)
-  type: 'single' | 'average';
-  tag: string;   // WR / AsR / NR / ...
-  value: number; // single→best, average→effectiveAvg
-}
-interface CompRecordGroup { ev: EventMeta; rows: CompRecordEntry[]; }
-
-// 纪录等级排序:世界 → 大洲 → 国家。
-function recordTagRank(tag: string): number {
-  if (tag === 'WR') return 0;
-  if (tag === 'FWR') return 0.5;
-  if (tag === 'NR') return 2;
-  return 1; // 大洲纪录 (AsR / NAR / ER / OcR / SAR / AfR)
-}
-
-// 扫所有轮次,收集本场产生的所有官方纪录 (单次 sr / 平均 ar)。同一 (项目, 选手, 单次|平均)
-// 只留最好一条 (跨轮多次破纪录时);项目按本场最高纪录等级 WR→大洲→NR 分组,
-// 同等级保持 comp.events 顺序;组内同样 WR→大洲→NR、单次先于平均。
-function computeCompRecords(data: CompData): CompRecordGroup[] {
-  const best = new Map<string, CompRecordEntry>();
-  for (const ev of data.events) {
-    for (const rd of ev.rs) {
-      for (const res of data.resultsByRound[roundKey(ev.i, rd.i)] || []) {
-        const push = (type: 'single' | 'average', tag: string, value: number) => {
-          if (!tag || value <= 0) return;
-          const key = `${ev.i}|${res.n}|${type}`;
-          const prev = best.get(key);
-          if (!prev || value < prev.value) best.set(key, { ev, res, roundId: rd.i, type, tag, value });
-        };
-        push('single', res.sr, res.b);
-        push('average', String(res.ar || ''), effectiveAvg(res));
-      }
-    }
-  }
-  const byEvent = new Map<string, CompRecordEntry[]>();
-  for (const e of best.values()) {
-    const arr = byEvent.get(e.ev.i) || [];
-    arr.push(e);
-    byEvent.set(e.ev.i, arr);
-  }
-  const out: CompRecordGroup[] = [];
-  for (const ev of data.events) {
-    const rows = byEvent.get(ev.i);
-    if (!rows || rows.length === 0) continue;
-    rows.sort((a, b) =>
-      (recordTagRank(a.tag) - recordTagRank(b.tag))
-      || (a.type === b.type ? 0 : a.type === 'single' ? -1 : 1)
-      || (a.value - b.value),
-    );
-    out.push({ ev, rows });
-  }
-  return out.sort((a, b) => recordTagRank(a.rows[0].tag) - recordTagRank(b.rows[0].tag));
 }
 
 // URL 的轮次统一用数字 1,2,3,4(第几轮),不再用 WCA round_type_id 字母('d'/'f'/...)。
@@ -556,16 +497,13 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   }, [rawSlug, slug, router]);
 
   const [rawData, setData] = useState<CompData | null>(null);
-  const data = useMemo(() => rawData ? { ...rawData,
-    resultsByRound: withNewcomerRecords(rawData.resultsByRound, rawData.newcomerRecords),
-  } : null, [rawData]);
   // 首屏分片:URL 已经指明「看成绩」时,先只拉当前项目(?only=<event>,几 KB)把表格渲出来,
   // 完整数据(领奖台 / 预排名 / 纪录 / 选手弹窗要用)随后台请求补齐 —— 大比赛全量 gzip 后
   // 仍有 380KB,跨洋要好几秒。没有 ?view= 的裸链默认视图还取决于全量(结束的比赛默认领奖台),
   // 拿不准就照旧一次拉全;?source= / 手动刷新走 SSE,也只有全量。
   // 只在 URL 已经带上 event 时分片(?only=<event>):老后端不认这个参数会直接回全量,
   // 客户端认响应里的 partial 标记,所以前后端谁先上线都不会错。
-  const fullLoaded = !!data && !data.partial;
+  const fullLoaded = !!rawData && !rawData.partial;
   const [partialFailed, setPartialFailed] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const acceptSnapshot = useCallback((next: CompData) => {
@@ -582,10 +520,28 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   const compInfoSettled = infoResult !== undefined && !infoResult?.provisional;
   const compInfo = infoResult ?? null;
   const [countryHint, setCountryHint] = useState(() => compFlagIso2(slug));
-  const presentation = competitionPresentation(slug, data?.name, compInfo, cubingZh, isZh);
+  const presentation = competitionPresentation(slug, rawData?.name, compInfo, cubingZh, isZh);
   const newsComp = recordCompetition(slug, presentation.name, presentation.explicitNameZh,
     compInfo?.country_iso2 || countryHint || compFlagIso2(slug));
   const compIso2 = newsComp.iso2;
+  // 未来/未开始比赛无任何成绩 → 默认显示预排名;报名开始前(连预排名都还没人报名)默认显示赛程;
+  // 有成绩或用户显式选择则按选择.
+  const hasResults = useMemo(
+    () => !!rawData && Object.values(rawData.resultsByRound).some(arr => arr.length > 0),
+    [rawData],
+  );
+  const [venue, setVenue] = useState<{ slug: string; zone?: string }>();
+  const venueZone = venue?.slug === slug ? venue.zone : undefined;
+  const timing = useCompetitionWindow(rawData, compInfo, venueZone || (compIso2 === 'cn' ? 'Asia/Shanghai' : undefined));
+  // Skip result-only requests until the first round. The window wakes at the scheduled
+  // start and an early score always wins over the scheduled time.
+  const awaitingStart = timing.upcoming && !hasResults;
+  // 成绩变更(取消 / 修正,可多次):整场比赛一次拉取,按 (wcaId|event|轮) 索引;
+  // 行内在当前值前划掉历次旧值,编辑/提议全在点成绩弹窗内做。compId 即 WCA 比赛 id(规整后 slug)。
+  const { map: changeMap, refresh: refreshChanges } = useCompRowChangeMap(awaitingStart ? null : slug);
+  const data = useMemo(() => rawData ? {
+    ...rawData, ...correctedCompetitionResults(rawData, changeMap),
+  } : null, [rawData, changeMap]);
   const compNameTitle = tr({ zh: newsComp.zh, en: newsComp.en });
   const heading = stripCompYear(compNameTitle, compInfo?.start_date);
   useDocumentTitle(compNameTitle, compNameTitle);
@@ -696,21 +652,6 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     if (ev?.rs.some(r => r.i === roundUrlParam)) return roundUrlParam;
     return '';
   }, [roundUrlParam, data, eventParam]);
-  // 未来/未开始比赛无任何成绩 → 默认显示预排名;报名开始前(连预排名都还没人报名)默认显示赛程;
-  // 有成绩或用户显式选择则按选择.
-  const hasResults = useMemo(
-    () => !!data && Object.values(data.resultsByRound).some(arr => arr.length > 0),
-    [data],
-  );
-  const [venue, setVenue] = useState<{ slug: string; zone?: string }>();
-  const venueZone = venue?.slug === slug ? venue.zone : undefined;
-  const timing = useCompetitionWindow(data, compInfo, venueZone || (compIso2 === 'cn' ? 'Asia/Shanghai' : undefined));
-  // Skip result-only requests until the first round. The window wakes at the scheduled
-  // start and an early score always wins over the scheduled time.
-  const awaitingStart = timing.upcoming && !hasResults;
-  // 成绩变更(取消 / 修正,可多次):整场比赛一次拉取,按 (wcaId|event|轮) 索引;
-  // 行内在当前值前划掉历次旧值,编辑/提议全在点成绩弹窗内做。compId 即 WCA 比赛 id(规整后 slug)。
-  const { map: changeMap, refresh: refreshChanges } = useCompRowChangeMap(awaitingStart ? null : slug);
   useEffect(() => {
     let alive = true;
     setReconMap(null);
@@ -2793,7 +2734,7 @@ const ResultsTableRow = memo(function ResultsTableRow({
       className={`${cls} comp-row-clickable`}
       onClick={() => onClickCuber(r.n)}
     >
-      <td className={`td-place${place === 1 ? ' is-gold' : place === 2 ? ' is-silver' : place === 3 ? ' is-bronze' : ''}`}>
+      <td className={`td-place${effBest <= 0 ? '' : place === 1 ? ' is-gold' : place === 2 ? ' is-silver' : place === 3 ? ' is-bronze' : ''}`}>
         {place ?? '-'}
         {calcHref && (
           <Link
@@ -3676,22 +3617,13 @@ function CuberModal({ number, data, isZh, pbMap, changeMap, personal = false, lo
       for (const rd of ev.rs) {
         const arr = data.resultsByRound[roundKey(ev.i, rd.i)] || [];
         const hit = arr.find(r => r.n === number);
-        if (hit) {
-          const { approved: chain } = splitChainByStatus(u.wcaid
-            ? changeMap?.get(personRoundChangeKey(u.wcaid, ev.i, rd.i)) : undefined);
-          evRows.push({ ev, rd, result: {
-            ...hit,
-            b: effectiveFieldValue(chain, 'best', hit.b),
-            a: effectiveFieldValue(chain, 'average', hit.a),
-            v: effectiveAttempts(chain, hit.v),
-          } });
-        }
+        if (hit) evRows.push({ ev, rd, result: hit });
       }
       evRows.reverse();
       out.push(...evRows);
     }
     return out;
-  }, [u, data, number, changeMap]);
+  }, [u, data, number]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };

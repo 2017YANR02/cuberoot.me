@@ -48,6 +48,7 @@ export interface LiveResult {
   i: number; c: number; n: number; e: string; r: string; f: string;
   b: number; a: number; v: number[]; sr: string; ar: string | number;
   pS?: number; pA?: number;
+  rankSource?: { b: number; a: number };
   // 「日掩」:够到了该级地区纪录,但同一日历日已有更快的(Reg 9i2).服务端 enrich 时填.
   sk?: KeatonedInfo | null; ak?: KeatonedInfo | null;
 }
