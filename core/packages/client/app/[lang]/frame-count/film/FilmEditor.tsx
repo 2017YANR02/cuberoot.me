@@ -2,6 +2,8 @@
 
 import type { FilmHandoff } from './handoff';
 import dynamic from 'next/dynamic';
+import { getRecon } from '@/lib/recon-api';
+import { takeReconstruction } from '@/lib/video-tools/round/recon-handoff';
 import { filmPuzzle } from '@/lib/video-tools/round/manual-timing';
 import { canSimulate } from '@/lib/video-tools/round/simulation';
 import { Subtitles } from './Subtitles';
@@ -174,10 +176,8 @@ export default function FilmEditor({ active, incoming, consume }: {
           try {
             const id = Number(recon);
             if (!Number.isSafeInteger(id) || id < 1) throw Error('Invalid reconstruction');
-            const [{ getRecon }, { filmFromRecon }] = await Promise.all([
-              import('@/lib/recon-api'), import('@/lib/video-tools/round/from-recon'),
-            ]);
-            const solve = await getRecon(id);
+            const { filmFromRecon } = await import('@/lib/video-tools/round/from-recon');
+            const solve = takeReconstruction(id) ?? await getRecon(id);
             if (solve.id !== id) throw Error('Mismatched reconstruction');
             change({ ...filmDefaults(), ...await filmFromRecon(solve, all[0], zh) });
           } catch {

@@ -2,6 +2,7 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
+import { handoffReconstruction, takeReconstruction } from '@/lib/video-tools/round/recon-handoff';
 import { Subtitles } from '@/app/[lang]/frame-count/film/Subtitles';
 import { newClip, type Project } from '@/lib/video-tools/round/project';
 
@@ -40,5 +41,18 @@ test('reloading unchanged notation applies the new pickup offset and imports the
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();
+  }
+});
+
+test('a film receives only the matching public reconstruction once across document navigation', () => {
+  const solve = { id: 42, event: '4x4', official: 'wca', solution: 'Rw', optimalScramble: "Rw'", wcaScramble: 'U' } as const;
+  handoffReconstruction(solve);
+  expect(takeReconstruction(42)).toMatchObject({ scramble: "Rw'", solution: 'Rw' });
+  expect(takeReconstruction(42)).toBeUndefined();
+  handoffReconstruction(solve);
+  expect(takeReconstruction(43)).toBeUndefined();
+  for (const visibility of ['private', 'unlisted'] as const) {
+    handoffReconstruction({ ...solve, visibility });
+    expect(takeReconstruction(42)).toBeUndefined();
   }
 });

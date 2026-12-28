@@ -23,6 +23,7 @@ import { useParams } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useTranslation } from 'react-i18next';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
+import { handoffReconstruction } from '@/lib/video-tools/round/recon-handoff';
 import { filmPuzzle } from '@/lib/video-tools/round/manual-timing';
 import { Clapperboard, Box, PenLine, Calendar, UserPlus, StickyNote, Video, TriangleAlert, Pencil, Trash2, Pin, PinOff, Plus, Key, Maximize2, Minimize2, Lock, Link2, LogIn, ExternalLink, Share2 } from '@app-foundation/icons/lucide';
 import type { ReconSolve, ReconComment, ReconAlternative } from '@cuberoot/shared';
@@ -435,6 +436,7 @@ function ReconDetailBody({ children, scramble, solutionText, solve, setAlternati
           imageRef={imageRef} imageName={`recon-${solve.id}`}>
           {solve.id > 0 && solutionText.trim() && filmPuzzle(toWcaEventId(solve.event)) &&
             <Link href={`/frame-count?mode=film&recon=${solve.id}`} prefetch={false}
+              onNavigate={() => handoffReconstruction(solve)}
               className="detail-source-copy" title={filmLabel} aria-label={filmLabel}>
               <Clapperboard size={15} aria-hidden />
             </Link>}
