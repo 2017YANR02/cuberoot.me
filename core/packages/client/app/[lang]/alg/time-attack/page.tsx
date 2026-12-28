@@ -5,15 +5,13 @@ import PageHeading from '@/components/PageHeading';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTrainingPathname as usePathname, useTrainingQueryStates as useQueryStates, useTrainingHref } from '@/lib/training-host';
-import { parseAsString, parseAsStringEnum } from 'nuqs';
+import { parseAsString } from 'nuqs';
 import { RotateCcw, Shuffle } from '@app-foundation/icons/lucide';
 import {
   ALG_CATALOG,
-  ALG_PUZZLES,
   getAlgSetMeta,
   type AlgCase,
   type AlgFile,
-  type AlgPuzzle,
 } from '@cuberoot/shared';
 import { loadTrainingAlg as loadAlg } from '@/lib/alg_case_alignment';
 import { AlgCaseOrderGrid } from '@/components/AlgCaseOrderGrid';
@@ -27,6 +25,8 @@ import {
   canonicalTimeAttackCases,
   casesForTimeAttackScope,
   timeAttackScopes,
+  timeAttackPuzzles,
+  resolveTimeAttackSelection,
 } from '@/lib/alg-time-attack-order';
 import { displayZbllToken } from '@/lib/alg_case_display';
 import { caseKey } from '@/lib/trainer-case-key';
@@ -47,22 +47,20 @@ export default function AlgTimeAttackPage() {
   const pathname = usePathname();
   const trainingHref = useTrainingHref();
   const user = useAuthUser();
-  const [{ puzzle, set: requestedSetSlug, scope }, setQuery] = useQueryStates({
-    puzzle: parseAsStringEnum<AlgPuzzle>([...ALG_PUZZLES]).withDefault('3x3'),
+  const [{ puzzle: requestedPuzzle, set: requestedSetSlug, scope: requestedScope }, setQuery] = useQueryStates({
+    puzzle: parseAsString.withDefault('3x3'),
     set: parseAsString.withDefault('oll'),
     scope: parseAsString.withDefault(''),
   });
-  const availableSets = ALG_CATALOG[puzzle];
-  const setSlug = getAlgSetMeta(puzzle, requestedSetSlug)
-    ? requestedSetSlug
-    : availableSets[0].slug;
-  const [data, setData] = useState<AlgFile | null>(null);
+  const { puzzle, availableSets, setSlug, scope } = resolveTimeAttackSelection(requestedPuzzle, requestedSetSlug, requestedScope);
+  const [loaded, setLoaded] = useState<{ puzzle: string; setSlug: string; data: AlgFile } | null>(null);
+  const data = loaded?.puzzle === puzzle && loaded.setSlug === setSlug ? loaded.data : null;
   const [loadError, setLoadError] = useState(false);
   const isZh = i18n.language.startsWith('zh');
   const puzzlePickerGroups = useMemo<readonly PuzzlePickerGroup[]>(() => [{
     id: 'algorithm-puzzles',
     label: '',
-    items: ALG_PUZZLES.map((item) => ({
+    items: timeAttackPuzzles.map((item) => ({
       id: item,
       label: eventDisplayName(item, isZh),
       iconClass: item === 'fto' ? 'unofficial-fto' : `event-${PUZZLE_EVENT[item]}`,
@@ -71,10 +69,10 @@ export default function AlgTimeAttackPage() {
 
   useEffect(() => {
     let active = true;
-    setData(null);
+    setLoaded(null);
     setLoadError(false);
     void loadAlg(puzzle, setSlug).then((next) => {
-      if (active) setData(next);
+      if (active) setLoaded({ puzzle, setSlug, data: next });
     }).catch(() => {
       if (active) setLoadError(true);
     });
@@ -82,9 +80,9 @@ export default function AlgTimeAttackPage() {
   }, [puzzle, setSlug]);
 
   useEffect(() => {
-    if (requestedSetSlug === setSlug) return;
-    void setQuery({ set: setSlug, scope: '' });
-  }, [requestedSetSlug, setQuery, setSlug]);
+    if (requestedPuzzle === puzzle && requestedSetSlug === setSlug) return;
+    void setQuery({ puzzle, set: setSlug, scope });
+  }, [puzzle, requestedPuzzle, requestedSetSlug, scope, setQuery, setSlug]);
 
   const sortedCases = useMemo(() => {
     if (!data) return [];
@@ -147,8 +145,8 @@ export default function AlgTimeAttackPage() {
             selectedEvent={puzzle}
             groups={puzzlePickerGroups}
             onSelect={(id) => {
-              if (!(ALG_PUZZLES as readonly string[]).includes(id)) return;
-              const nextPuzzle = id as AlgPuzzle;
+              const nextPuzzle = timeAttackPuzzles.find(item => item === id);
+              if (!nextPuzzle) return;
               void setQuery({ puzzle: nextPuzzle, set: ALG_CATALOG[nextPuzzle][0].slug, scope: '' });
             }}
           />

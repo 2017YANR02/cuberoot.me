@@ -1,5 +1,5 @@
 import { sessionFetch } from '@/lib/session-fetch';
-import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
+import { ALG_CATALOG, ALG_PUZZLES, type AlgCase, type AlgPuzzle } from '@cuberoot/shared/alg';
 import { sortByCp } from './alg_cp_order';
 import { sortAlgItemsBySignedLabel } from './alg_group_order';
 import { primaryCaseName } from './alg_case_display';
@@ -8,6 +8,21 @@ import { authHeaders, handleApi } from './admin-api';
 import { persistItem } from './safe-storage';
 import { caseKey } from './trainer-case-key';
 import { isSq1CsTarget, normalizeStoredSq1CsKeys } from './sq1-cs-storage';
+
+// The full puzzle catalog also includes puzzles without any training sets.
+export const timeAttackPuzzles = ALG_PUZZLES.filter(puzzle => ALG_CATALOG[puzzle].length > 0);
+
+export function resolveTimeAttackSelection(requestedPuzzle: string, requestedSet: string, scope: string) {
+  const puzzle = timeAttackPuzzles.find(id => id === requestedPuzzle) ?? '3x3';
+  const availableSets = ALG_CATALOG[puzzle];
+  const selected = availableSets.find(set => set.slug === (puzzle === requestedPuzzle ? requestedSet : 'oll'));
+  return {
+    puzzle,
+    availableSets,
+    setSlug: (selected ?? availableSets[0]).slug,
+    scope: selected && puzzle === requestedPuzzle ? scope : '',
+  };
+}
 
 export interface TimeAttackOrderSnapshot {
   keys: string[];
