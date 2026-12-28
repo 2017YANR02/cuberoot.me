@@ -277,13 +277,21 @@ function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, in
   type SubsetTriple = { sowr: SorMetricCell | null; socr: SorMetricCell | null; sonr: SorMetricCell | null };
   const [subset, setSubset] = useState<{ single: SubsetTriple | null; average: SubsetTriple | null } | null>(null);
   const [subsetLoading, setSubsetLoading] = useState(false);
+  const [subsetTimedOut, setSubsetTimedOut] = useState(false);
   useEffect(() => {
-    if (selEvents.size === 0) { setSubset(null); setSubsetLoading(false); return; }
+    setSubset(null);
+    setSubsetTimedOut(false);
+    if (historical || selEvents.size < 2) { setSubsetLoading(false); return; }
     setSubsetLoading(true);
     const ctrl = new AbortController();
     const events = ALL_EVENT_IDS.filter(e => selEvents.has(e)); // RANK_EVENTS 顺序 → URL 唯一保缓存命中
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const debounce = setTimeout(() => {
-      const timer = setTimeout(() => ctrl.abort(), 20000);
+      timer = setTimeout(() => {
+        ctrl.abort();
+        setSubsetLoading(false);
+        setSubsetTimedOut(true);
+      }, 20000);
       Promise.all([false, true].map(avg =>
         fetchPersonSubset(wcaId, events, avg, ctrl.signal).catch(() => null),
       )).then(([s, a]) => {
@@ -295,8 +303,8 @@ function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, in
         setSubsetLoading(false);
       }).finally(() => clearTimeout(timer));
     }, 450);
-    return () => { clearTimeout(debounce); ctrl.abort(); };
-  }, [selEvents, wcaId]);
+    return () => { clearTimeout(debounce); clearTimeout(timer); ctrl.abort(); };
+  }, [selEvents, wcaId, historical]);
 
   // 现算进度(无真实 sub-progress,按经过时间渐近到 95%,结果到了 pending 转 false 自然补满消失)
   const [calc, setCalc] = useState<{ pct: number; secs: number } | null>(null);
@@ -310,7 +318,7 @@ function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, in
     tick();
     const id = setInterval(tick, 120);
     return () => clearInterval(id);
-  }, [subsetLoading]);
+  }, [subsetLoading, selEvents, wcaId]);
 
   if (!sor) return null;
   // 17 口径全空 = 选手无 SOR → 整块隐藏;21 口径空(_21 列未填充)时保留行显示占位,不让开关把块切没
@@ -382,6 +390,14 @@ function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, in
       {!historical && selEvents.size > 1 && (() => {
         // 自选组合三行:与上方主行同构(SoWR/SoCR/SoNR 各一行,列对齐),person-subset 现算;
         // socr 在 ranks_continent 灌数据前为 null(该行留 —,stats 管道跑完自动点亮)
+        if (subsetTimedOut) return (
+          <tr className="wp-sor-row wp-sor-custom">
+            <td colSpan={showPodium ? 13 : 10}>
+              <span role="status">{t('自选排名计算超时，请重新选择项目。', 'Custom ranking timed out. Reselect events to retry.')}</span>
+              <ClearButton variant="standalone" onClick={onClearSel} title={t('清除所选项目', 'Clear selection')} />
+            </td>
+          </tr>
+        );
         const pending = subsetLoading || !subset;
         // 重算期间(增删项目)不留旧值原地误导 — 整组回到 … 占位,新结果到了一起换
         const toDisp = (cell: SorMetricCell | null | undefined): Disp | null =>

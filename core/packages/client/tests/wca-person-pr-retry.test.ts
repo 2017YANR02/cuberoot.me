@@ -162,3 +162,28 @@ it('shows unofficial Mo3 only for the event with three completed attempts', asyn
     await act(async () => root.unmount());
   }
 });
+
+it('stops both subset requests and the progress clock on timeout, then recovers on selection change', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  mocks.fetchPersonSor.mockResolvedValue({ single: {} });
+  mocks.fetchPlayerBest.mockResolvedValue({ best: { single: { combos: [['333', '222']] } } });
+  mocks.fetchPersonSubset.mockImplementation(() => new Promise(() => {}));
+  try {
+    await act(async () => root.render(createElement(PersonPRTable, { profile: PROFILE, mode: 'current', inclCancelled: false, isZh: false, results: [] })));
+    await act(async () => vi.advanceTimersByTimeAsync(20449).then(() => {}));
+    expect(host.querySelector('.wp-sor-custom-progress')).toBeTruthy();
+    await act(async () => vi.advanceTimersByTimeAsync(1).then(() => {}));
+    expect(mocks.fetchPersonSubset).toHaveBeenCalledTimes(2);
+    for (const call of mocks.fetchPersonSubset.mock.calls) expect(call[3].aborted).toBe(true);
+    expect(host.querySelector('.wp-sor-custom-progress')).toBeNull();
+    expect(host.textContent).toContain('timed out');
+    await act(async () => host.querySelector<HTMLTableRowElement>('.wp-row-selectable')!.click());
+    expect(host.textContent).not.toContain('timed out');
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  }
+});
