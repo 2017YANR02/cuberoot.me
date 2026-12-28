@@ -39,12 +39,12 @@ export interface ColpiWord {
   updatedAt: string;
 }
 
-export async function fetchWords(lang: string = 'all'): Promise<Record<string, ColpiWord[]>> {
-  return handleApi(await optionalSessionGet(`${BASE}/words?lang=${encodeURIComponent(lang)}`, { headers: authHeaders(false) }));
+export async function fetchWords(lang: string = 'all', signal?: AbortSignal): Promise<Record<string, ColpiWord[]>> {
+  return handleApi(await optionalSessionGet(`${BASE}/words?lang=${encodeURIComponent(lang)}`, { headers: authHeaders(false), signal }));
 }
 
-export async function fetchRecent(limit = 20): Promise<ColpiWord[]> {
-  return handleApi(await optionalSessionGet(`${BASE}/recent?limit=${limit}`, { headers: authHeaders(false) }));
+export async function fetchRecent(limit = 20, signal?: AbortSignal): Promise<ColpiWord[]> {
+  return handleApi(await optionalSessionGet(`${BASE}/recent?limit=${limit}`, { headers: authHeaders(false), signal }));
 }
 
 export interface SubmitInput {

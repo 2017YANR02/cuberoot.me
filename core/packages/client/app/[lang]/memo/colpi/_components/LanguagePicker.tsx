@@ -37,7 +37,7 @@ export function LangPopup({
       <div className="colpi-langpicker-popup-head">
         <span>{title ?? tr({ zh: '选择语言', en: 'Select words language'
                       })}</span>
-        <button type="button" className="colpi-langpicker-close" onClick={onClose} aria-label="Close">
+        <button type="button" className="colpi-langpicker-close" onClick={onClose} aria-label={tr({ zh: '关闭', en: 'Close' })}>
           <X size={14} />
         </button>
       </div>

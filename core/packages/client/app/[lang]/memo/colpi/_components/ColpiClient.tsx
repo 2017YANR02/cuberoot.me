@@ -14,7 +14,7 @@
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { userErrorMessage } from '@/lib/user-error';
 import { ChevronDown } from '@app-foundation/icons/lucide';
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useTransition } from 'react';
 import { useParams, usePathname } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useTranslation } from 'react-i18next';
@@ -26,7 +26,8 @@ import WcaAuth from '@/components/WcaAuth';
 import BackHome from '@/components/BackHome';
 import { SearchInput } from '@/components/SearchInput';
 import { Flag } from '@/components/Flag';
-import { displayCuberName } from '@/lib/cuber-name-display';
+import PersonLink from '@/components/PersonLink';
+import { ownerDisplayName } from '@/lib/cuber-name-display';
 import { persistItem } from '@/lib/safe-storage';
 import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { ownerKey as computeOwnerKey } from '@cuberoot/shared/account';
@@ -39,7 +40,6 @@ import { LANG_MAP, langDisplay } from '../_lib/langs';
 import { getAlphabet, defaultPairFor } from '../_lib/data';
 import '../colpi.css';
 import { tr } from '@/i18n/tr';
-import i18n from '@/i18n/i18n-client';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 type LangFilter = string;
@@ -48,14 +48,19 @@ type ViewMode = 'all' | 'mine';
 const LANG_FILTER_KEY = 'colpi_lang_filter_v1';
 const VIEW_MODE_KEY = 'colpi_view_mode_v1';
 
-function readLangFilter(): LangFilter {
-  if (typeof window === 'undefined') return 'en';
-  const v = localStorage.getItem(LANG_FILTER_KEY) ?? 'en';
-  return LANG_MAP[v] ? v : 'en';
+function readPreference(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
 }
-function readViewMode(): ViewMode {
-  if (typeof window === 'undefined') return 'all';
-  return localStorage.getItem(VIEW_MODE_KEY) === 'mine' ? 'mine' : 'all';
+
+function Submitter({ person, isZh }: { person: NonNullable<ColpiWord['submitter']>; isZh: boolean }) {
+  const name = ownerDisplayName(person.wcaId, person.name, isZh) || person.wcaId;
+  return (
+    <span className="colpi-submitter">
+      <PersonLink wcaId={person.wcaId} title={name}
+        className="colpi-submitter-name"
+        flag={person.country && <Flag iso2={person.country} className="colpi-submitter-flag" />}>{name}</PersonLink>
+    </span>
+  );
 }
 
 const CATEGORY_DOT: Record<Category, string> = {
@@ -116,22 +121,15 @@ export default function ColpiClient() {
   const myKey = user ? computeOwnerKey(user.uid, user.wcaId) : '';
   const router = useRouter();
   const pathname = usePathname();
-  const params = useParams<{ pair?: string | string[] }>();
-  const paramPairRaw = params?.pair;
-  const paramPair: string | undefined = Array.isArray(paramPairRaw) ? paramPairRaw[0] : paramPairRaw;
-  // '_' is the prerendered sentinel ([pair]/page.tsx + next.config rewrite) —
-  // the real pair only exists in the browser URL. Resolve it in an effect
-  // (keyed on pathname so in-page router.replace navigation stays in sync) so
-  // hydration matches the sentinel-rendered HTML.
-  const sentinel = paramPair === '_';
-  const [resolvedPair, setResolvedPair] = useState<string | null>(null);
-  useEffect(() => {
-    if (!sentinel) return;
-    const m = window.location.pathname.match(/\/memo\/colpi\/([^/?#]+)/);
-    setResolvedPair(m ? m[1] : '');
-  }, [sentinel, pathname]);
-  const pairPending = sentinel && resolvedPair === null;
-  const urlPair: string | undefined = sentinel ? (resolvedPair ?? undefined) : paramPair;
+  const { lang } = useParams<{ lang: string }>();
+  const prefix = lang === 'zh' ? '/zh' : '';
+  // The static shell sees "_". Read the real pair and the saved alphabet together after hydration.
+  const [ready, setReady] = useState(false);
+  const [switching, startSwitch] = useTransition();
+  const urlPair = ready ? pathname.match(/\/memo\/colpi\/([^/?#]+)/)?.[1] : undefined;
+  const setActivePair = useCallback((pair: string) => {
+    router.replace(`${prefix}/memo/colpi/${encodeURIComponent(pair)}`, { scroll: false });
+  }, [router, prefix]);
 
   // ── data state ──
   const [wordsByPair, setWordsByPair] = useState<Record<string, ColpiWord[]>>({});
@@ -139,36 +137,40 @@ export default function ColpiClient() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [langFilter, setLangFilterState] = useState<LangFilter>(() => readLangFilter());
-
-  // Re-read langFilter from localStorage on mount in case SSR returned 'en' default.
-  useEffect(() => {
-    const v = readLangFilter();
-    if (v !== langFilter) setLangFilterState(v);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const refetchAll = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const [bulk, rec] = await Promise.all([fetchWords(langFilter), fetchRecent(20)]);
-      setWordsByPair(bulk);
-      setRecent(rec);
-    } catch (e) {
-      setLoadError(userErrorMessage(e, { zh: '编码表加载失败，请重试。', en: 'Could not load letter scheme.' }));
-    } finally {
-      setLoading(false);
-    }
-  }, [langFilter]);
-
-  useEffect(() => { void refetchAll(); }, [refetchAll, myKey]);
-
-  // ── ui state ──
+  const [langFilter, setLangFilterState] = useState<LangFilter>('en');
+  const [viewMode, setViewModeState] = useState<ViewMode>('all');
   const [search, setSearch] = useState('');
   const [hideOffensive, setHideOffensive] = useState(true);
-  const [viewMode, setViewModeState] = useState<ViewMode>(() => readViewMode());
+
+  useEffect(() => {
+    const saved = readPreference(LANG_FILTER_KEY);
+    if (saved && Object.hasOwn(LANG_MAP, saved)) setLangFilterState(saved);
+    if (readPreference(VIEW_MODE_KEY) === 'mine') setViewModeState('mine');
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    setLoadError(null);
+    setWordsByPair({});
+    Promise.all([fetchWords(langFilter, signal), fetchRecent(20, signal)])
+      .then(([bulk, rec]) => {
+        if (signal.aborted) return;
+        setWordsByPair(bulk);
+        setRecent(rec);
+      })
+      .catch(e => {
+        if (!signal.aborted) setLoadError(userErrorMessage(e, { zh: '编码表加载失败，请重试。', en: 'Could not load letter scheme.' }));
+      })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [ready, langFilter, myKey]);
+
   const setLangFilter = (v: LangFilter) => {
+    setSearch('');
     setLangFilterState(v);
     persistItem(LANG_FILTER_KEY, v);
   };
@@ -195,18 +197,17 @@ export default function ColpiClient() {
   const activePair: string | null = decoded && isValidPair(decoded, ALPHABET) ? decoded : null;
 
   useEffect(() => {
-    if (pairPending) return; // sentinel route, real pair not yet read from URL
-    if (urlPair === undefined) {
-      router.replace(`/memo/colpi/${encodeURIComponent(DEFAULT_PAIR)}`);
-    } else if (decoded && !isValidPair(decoded, ALPHABET)) {
-      router.replace(`/memo/colpi/${encodeURIComponent(DEFAULT_PAIR)}`);
-    }
-  }, [pairPending, urlPair, decoded, router, DEFAULT_PAIR, ALPHABET]);
+    if (ready && !switching && !activePair) setActivePair(DEFAULT_PAIR);
+  }, [ready, switching, activePair, setActivePair, DEFAULT_PAIR]);
 
-  const setActivePair = (p: string | null) => {
-    if (p === null) router.replace('/memo/colpi');
-    else router.replace(`/memo/colpi/${encodeURIComponent(p)}`);
+  const openRecent = (word: ColpiWord) => {
+    // Change both at once so the previous alphabet cannot reset the destination.
+    startSwitch(() => {
+      setLangFilter(word.language);
+      setActivePair(word.pair);
+    });
   };
+
   const [welcomeOpen, setWelcomeOpen] = useState(true);
   const [langPickerOpen, setLangPickerOpen] = useState(false);
   const cornerRef = useRef<HTMLTableCellElement | null>(null);
@@ -251,7 +252,7 @@ export default function ColpiClient() {
     setFormWord('');
     setFormNote('');
     setFormCategory('unspecified');
-  }, [activePair]);
+  }, [activePair, langFilter]);
   // Default new submissions to whatever lang the user is browsing.
   useEffect(() => {
     if (!editingId) setFormLang(langFilter);
@@ -266,17 +267,11 @@ export default function ColpiClient() {
     detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [activePair]);
 
-  const onSearch = () => {
-    const q = shouldUppercase(ALPHABET) ? search.trim().toUpperCase() : search.trim();
+  const onSearch = (value: string, explicit = false) => {
+    const q = shouldUppercase(ALPHABET) ? value.trim().toUpperCase() : value.trim();
     if (isValidPair(q, ALPHABET)) setActivePair(q);
-    else showToast(tr({ zh: '不在当前语言字母表里', en: 'Not in current alphabet'
-    }));
+    else if (explicit) showToast(tr({ zh: '不在当前语言字母表里', en: 'Not in current alphabet' }));
   };
-
-  useEffect(() => {
-    const q = shouldUppercase(ALPHABET) ? search.trim().toUpperCase() : search.trim();
-    if (isValidPair(q, ALPHABET)) setActivePair(q);
-  }, [ALPHABET, search]);
 
   // Apply all filters once into a derived map; everything (grid cell fill,
   // active-pair list, totals) reads from this so filters stay in sync.
@@ -409,9 +404,7 @@ export default function ColpiClient() {
   // ── delete ──
   const handleDelete = async (w: ColpiWord) => {
     if (!canEdit(w)) return;
-    const confirmMsg = (isZh
-          ? `确认删除"${w.word}"?`
-          : `Delete "${w.word}"?`);
+    const confirmMsg = tr({ zh: `确认删除"${w.word}"?`, en: `Delete "${w.word}"?` });
     if (!window.confirm(confirmMsg)) return;
     try {
       await deleteWord(w.id);
@@ -466,14 +459,14 @@ export default function ColpiClient() {
             inputClassName="colpi-search-input"
             type="text"
             value={search}
-            onChange={setSearch}
+            onChange={value => { setSearch(value); onSearch(value); }}
             placeholder="LP"
             maxLength={2}
             ariaLabel={tr({ zh: '搜索字母对', en: 'Search letter pair'
             })}
           />
           {/* allow-manual-search: Valid pairs search automatically; the button also explains invalid input. */}
-          <button className="colpi-search-btn" onClick={onSearch} title={tr({ zh: '搜索', en: 'Search'
+          <button className="colpi-search-btn" onClick={() => onSearch(search, true)} title={tr({ zh: '搜索', en: 'Search'
         })} aria-label={tr({ zh: '搜索', en: 'Search'
         })}><Search size={14} /></button>
         </div>
@@ -518,7 +511,7 @@ export default function ColpiClient() {
             })}
             </p>
           </div>
-          <button className="colpi-welcome-close" onClick={() => setWelcomeOpen(false)} aria-label="Close">
+          <button className="colpi-welcome-close" onClick={() => setWelcomeOpen(false)} aria-label={tr({ zh: '关闭', en: 'Close' })}>
             <X size={16} />
           </button>
         </section>
@@ -528,9 +521,7 @@ export default function ColpiClient() {
       {/* === Letter-pair grid === */}
       <section className="colpi-grid-wrap">
         <div className="colpi-section-h">
-          {(isZh
-                                  ? `字母对网格 (${langDisplay(langFilter, true)})`
-                                  : `Language table (${langDisplay(langFilter, false).toLowerCase()} scheme)`)}
+          {tr({ zh: `字母对网格 (${langDisplay(langFilter, true)})`, en: `Language table (${langDisplay(langFilter, false).toLowerCase()} scheme)` })}
         </div>
         <div className="colpi-grid-scroll" data-table-scroll>
           <table className="colpi-grid">
@@ -592,10 +583,8 @@ export default function ColpiClient() {
               ? <LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…'
                                           })}</LoadingIndicator>
               : loadError
-                ? ((isZh ? `加载失败: ${loadError}` : `Load failed: ${loadError}`))
-                : (isZh
-                                                    ? `共 ${filledPairs} 对 / ${totalWordCount} 个词`
-                                                    : `${filledPairs} pairs / ${totalWordCount} words`)}
+                ? loadError
+                : tr({ zh: `共 ${filledPairs} 对 / ${totalWordCount} 个词`, en: `${filledPairs} pairs / ${totalWordCount} words` })}
           </span>
         </div>
       </section>
@@ -636,17 +625,7 @@ export default function ColpiClient() {
                   />
                   <span className="colpi-detail-word">{w.word}</span>
                   {w.note && <span className="colpi-detail-note">{w.note}</span>}
-                  {w.submitter && (
-                    <span
-                      className="colpi-submitter"
-                      title={(w.submitter.name && displayCuberName(w.submitter.name, isZh)) || w.submitter.wcaId}
-                    >
-                      {w.submitter.country && <Flag iso2={w.submitter.country} className="colpi-submitter-flag" />}
-                      <span className="colpi-submitter-name">
-                        {(w.submitter.name && displayCuberName(w.submitter.name, isZh)) || w.submitter.wcaId}
-                      </span>
-                    </span>
-                  )}
+                  {w.submitter && <Submitter person={w.submitter} isZh={isZh} />}
                   {w.score !== 0 && (
                     <span className={`colpi-score ${w.score > 0 ? 'pos' : 'neg'}`}>
                       {w.score > 0 ? `+${w.score}` : w.score}
@@ -728,7 +707,7 @@ export default function ColpiClient() {
               {recent.map(w => (
                 <tr key={w.id}>
                   <td>
-                    <button type="button" className="colpi-pair-chip" onClick={() => setActivePair(w.pair)}>{w.pair}</button>
+                    <button type="button" className="colpi-pair-chip" onClick={() => openRecent(w)}>{w.pair}</button>
                   </td>
                   <td>
                     <span
@@ -737,43 +716,43 @@ export default function ColpiClient() {
                       title={tr(CATEGORY_LABEL[w.category])}
                     />
                   </td>
-                  <td className="colpi-recent-word">
-                    {w.word}
-                    {w.note && <span className="colpi-detail-note">{w.note}</span>}
-                    {w.submitter && (
-                      <span className="colpi-submitter" title={w.submitter.name || w.submitter.wcaId}>
-                        {w.submitter.country && <Flag iso2={w.submitter.country} className="colpi-submitter-flag" />}
-                        <span className="colpi-submitter-name">{w.submitter.name || w.submitter.wcaId}</span>
-                      </span>
-                    )}
-                    {w.offensive && (
-                      <button
-                        className="colpi-flag-btn"
-                        title={tr({ zh: '已被标记为不雅', en: 'Flagged offensive'
-                        })} aria-label={tr({ zh: '已被标记为不雅', en: 'Flagged offensive'
-                        })}
-                      >
-                        <FlagIcon size={11} />
-                      </button>
-                    )}
+                  <td>
+                    <div className="colpi-recent-word">
+                      {w.word}
+                      {w.note && <span className="colpi-detail-note">{w.note}</span>}
+                      {w.submitter && <Submitter person={w.submitter} isZh={isZh} />}
+                      {w.offensive && (
+                        <span
+                          role="img"
+                          className="colpi-offensive-status"
+                          title={tr({ zh: '已被标记为不雅', en: 'Flagged offensive'
+                          })} aria-label={tr({ zh: '已被标记为不雅', en: 'Flagged offensive'
+                          })}
+                        >
+                          <FlagIcon size={11} aria-hidden="true" />
+                        </span>
+                      )}
+                    </div>
                   </td>
-                  <td className="colpi-recent-vote">
-                    <button
-                      className={`colpi-recent-vote-btn ${w.myVote === 1 ? 'is-voted-up' : ''}`}
-                      onClick={() => handleVote(w, 1)}
-                      title={tr({ zh: '有用', en: 'Useful' })} aria-label={tr({ zh: '有用', en: 'Useful' })}
-                    >
-                      <ThumbsUp size={12} />
-                    </button>
-                    <button
-                      className={`colpi-recent-vote-btn ${w.myVote === -1 ? 'is-voted-down' : ''}`}
-                      onClick={() => handleVote(w, -1)}
-                      title={tr({ zh: '不合适', en: 'Misused'
-                    })} aria-label={tr({ zh: '不合适', en: 'Misused'
-                    })}
-                    >
-                      <ThumbsDown size={12} />
-                    </button>
+                  <td>
+                    <div className="colpi-recent-vote">
+                      <button
+                        className={`colpi-recent-vote-btn ${w.myVote === 1 ? 'is-voted-up' : ''}`}
+                        onClick={() => handleVote(w, 1)}
+                        title={tr({ zh: '有用', en: 'Useful' })} aria-label={tr({ zh: '有用', en: 'Useful' })}
+                      >
+                        <ThumbsUp size={12} />
+                      </button>
+                      <button
+                        className={`colpi-recent-vote-btn ${w.myVote === -1 ? 'is-voted-down' : ''}`}
+                        onClick={() => handleVote(w, -1)}
+                        title={tr({ zh: '不合适', en: 'Misused'
+                      })} aria-label={tr({ zh: '不合适', en: 'Misused'
+                      })}
+                      >
+                        <ThumbsDown size={12} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -860,12 +839,12 @@ function FormFields({
         aria-label={tr({ zh: '类别', en: 'Category'
         })}
       >
-        <option value="unspecified">{CATEGORY_LABEL.unspecified[(i18n.language.startsWith('zh') ? 'zh' : 'en')]}</option>
-        <option value="object">{CATEGORY_LABEL.object[(i18n.language.startsWith('zh') ? 'zh' : 'en')]}</option>
-        <option value="person">{CATEGORY_LABEL.person[(i18n.language.startsWith('zh') ? 'zh' : 'en')]}</option>
-        <option value="action">{CATEGORY_LABEL.action[(i18n.language.startsWith('zh') ? 'zh' : 'en')]}</option>
-        <option value="place">{CATEGORY_LABEL.place[(i18n.language.startsWith('zh') ? 'zh' : 'en')]}</option>
-        <option value="other">{CATEGORY_LABEL.other[(i18n.language.startsWith('zh') ? 'zh' : 'en')]}</option>
+        <option value="unspecified">{tr(CATEGORY_LABEL.unspecified)}</option>
+        <option value="object">{tr(CATEGORY_LABEL.object)}</option>
+        <option value="person">{tr(CATEGORY_LABEL.person)}</option>
+        <option value="action">{tr(CATEGORY_LABEL.action)}</option>
+        <option value="place">{tr(CATEGORY_LABEL.place)}</option>
+        <option value="other">{tr(CATEGORY_LABEL.other)}</option>
       </select>
       <LanguagePicker value={lang} onChange={setLang} isZh={isZh} />
       <button className="colpi-detail-add" onClick={onConfirm}>{confirmLabel}</button>

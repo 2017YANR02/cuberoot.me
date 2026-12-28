@@ -419,6 +419,9 @@
 }
 .colpi-detail-list li {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 6px;
   background: var(--c-bg);
@@ -436,8 +439,7 @@
   flex: 1 1 100%;
   min-width: 0;
 }
-/* Vote buttons in the detail panel: hidden until row hover (matches the
- * submitter-name hover-reveal behavior). Owner / admin actions follow suit
+/* Vote buttons in the detail panel: hidden until row hover. Owner / admin actions follow suit
  * — keeps each row visually quiet by default. */
 .colpi-detail-vote {
   display: inline-flex;
@@ -464,8 +466,7 @@
   opacity: 1;
 }
 .colpi-detail-vote .colpi-vote-btn,
-.colpi-recent-vote .colpi-recent-vote-btn,
-.colpi-flag-btn {
+.colpi-recent-vote .colpi-recent-vote-btn {
   border: 1px solid var(--c-border);
   background: #fff;
   border-radius: 3px;
@@ -547,11 +548,7 @@
 }
 .colpi-detail-cancel:hover { background: var(--c-grey); }
 
-/* === Submitter chip ===
- * Default: only the country flag is visible (subtle hint that a user
- * submitted the word). Hover: name slides in. Tooltip (`title`) is the
- * authoritative copy for keyboard / a11y users.
- */
+/* === Submitter === */
 .colpi-submitter {
   display: inline-flex;
   align-items: center;
@@ -561,20 +558,12 @@
   font-weight: 400;
   margin-left: 4px;
   white-space: nowrap;
-  cursor: help;
 }
 .colpi-submitter-flag { width: 14px; flex-shrink: 0; }
 .colpi-submitter-name {
-  max-width: 0;
+  max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
-  opacity: 0;
-  transition: max-width 0.18s ease, opacity 0.12s ease;
-}
-.colpi-submitter:hover .colpi-submitter-name,
-.colpi-submitter:focus-within .colpi-submitter-name {
-  max-width: 140px;
-  opacity: 1;
 }
 
 /* === Score badge === */
@@ -638,8 +627,8 @@
   height: 12px;
   border-radius: 50%;
 }
-.colpi-recent-word { font-weight: 600; display: flex; align-items: center; gap: 6px; }
-.colpi-flag-btn { padding: 2px 4px; }
+.colpi-recent-word { font-weight: 600; display: flex; flex-wrap: wrap; overflow-wrap: anywhere; align-items: center; gap: 6px; }
+.colpi-offensive-status { display: inline-flex; padding: 2px 4px; color: var(--c-muted); }
 .colpi-recent-vote { display: flex; gap: 4px; justify-content: flex-end; }
 
 /* === Footer === */
@@ -692,8 +681,7 @@ html:not([data-theme=light]) .colpi-page .colpi-detail-submit .colpi-submit-sele
 html:not([data-theme=light]) .colpi-page .colpi-detail-cancel,
 html:not([data-theme=light]) .colpi-page .colpi-owner-actions .colpi-owner-btn,
 html:not([data-theme=light]) .colpi-page .colpi-detail-vote .colpi-vote-btn:not(.is-voted-up):not(.is-voted-down),
-html:not([data-theme=light]) .colpi-page .colpi-recent-vote .colpi-recent-vote-btn:not(.is-voted-up):not(.is-voted-down),
-html:not([data-theme=light]) .colpi-page .colpi-flag-btn {
+html:not([data-theme=light]) .colpi-page .colpi-recent-vote .colpi-recent-vote-btn:not(.is-voted-up):not(.is-voted-down) {
     background: var(--card);
   }
 }html[data-theme=dark] .colpi-page .colpi-search .colpi-search-input,
@@ -704,8 +692,7 @@ html[data-theme=dark] .colpi-page .colpi-detail-submit .colpi-submit-select,
 html[data-theme=dark] .colpi-page .colpi-detail-cancel,
 html[data-theme=dark] .colpi-page .colpi-owner-actions .colpi-owner-btn,
 html[data-theme=dark] .colpi-page .colpi-detail-vote .colpi-vote-btn:not(.is-voted-up):not(.is-voted-down),
-html[data-theme=dark] .colpi-page .colpi-recent-vote .colpi-recent-vote-btn:not(.is-voted-up):not(.is-voted-down),
-html[data-theme=dark] .colpi-page .colpi-flag-btn {
+html[data-theme=dark] .colpi-page .colpi-recent-vote .colpi-recent-vote-btn:not(.is-voted-up):not(.is-voted-down) {
   background: var(--card);
 }
 
