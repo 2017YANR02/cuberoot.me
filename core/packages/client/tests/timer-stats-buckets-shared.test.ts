@@ -15,6 +15,8 @@ import {
   groupSolvesByLocalDay,
   longestSolveDayStreak,
   solveDayKeys,
+  timerStatsDaily,
+  timerStatsPeriodPairs,
   type Solve,
 } from '@cuberoot/shared/timer';
 
@@ -58,6 +60,21 @@ describe('shared timer calendar buckets', () => {
       ao12: null,
       mean: 3_000,
     });
+  });
+
+  it('keeps the points winner and distinguishes empty and failed multi-blind days', () => {
+    const now = new Date(2026, 7, 30, 12);
+    const attempt = (solved: number, time: number, day: number): Solve => ({
+      ...solve(String(solved), time, new Date(2026, 7, day, 11).getTime()),
+      event: '333mbld', mbld: { solved, attempted: 6 },
+    });
+    const winner = attempt(6, 2100000, 30);
+    const solves = [attempt(1, 1000000, 29), attempt(5, 1800000, 30), winner];
+    const periods = timerStatsPeriodPairs(solves, now, '333mbld');
+    expect(periods[0].current).toMatchObject({ best: winner.timeMs, bestMbld: winner });
+    expect(periods[0].previous).toMatchObject({ best: Infinity, bestMbld: null });
+    expect(periods[2].previous).toMatchObject({ best: null, bestMbld: null });
+    expect(timerStatsDaily(solves, '333mbld', false).current.bestMbld).toBe(winner);
   });
 
   it('uses local ISO weeks and calendar constructors across month/year edges', () => {

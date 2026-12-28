@@ -5,13 +5,15 @@
  * half-open `[from, toExclusive)`, and ISO weeks start on Monday.
  */
 
-import { averageOfN, bestSingle, meanOfAll } from './stats';
+import { averageOfN, bestMbldSolve, bestSingle, meanOfAll } from './stats';
 import { averageSolveMetrics } from './solve-metrics';
 import { effectiveMs, type EventId, type Solve } from './types';
 
 export interface TimerBucketStats {
   count: number;
   best: number | null;
+  /** Multi-blind ranks by points, so retain the winning result for display. */
+  bestMbld?: Solve | null;
   ao5: number | null;
   ao12: number | null;
   mean: number | null;
@@ -52,16 +54,23 @@ function filterTimerBucketWindow(
   return solves.filter((solve) => solve.ts >= lowerBound && solve.ts < upperBound);
 }
 
+function bucketBest(solves: Solve[], event?: EventId): Pick<TimerBucketStats, 'best' | 'bestMbld'> {
+  if (event !== '333mbld') return { best: bestSingle(solves, event) };
+  const bestMbld = bestMbldSolve(solves);
+  return { best: bestMbld ? effectiveMs(bestMbld) : solves.length ? Infinity : null, bestMbld };
+}
+
 /** Compute the Web timer's exact summary for one local-calendar window. */
 export function bucketStats(
   solves: readonly Solve[],
   from: Date,
   toExclusive: Date,
+  event?: EventId,
 ): TimerBucketStats {
   const windowSolves = filterTimerBucketWindow(solves, from, toExclusive);
   return {
     count: windowSolves.length,
-    best: bestSingle(windowSolves),
+    ...bucketBest(windowSolves, event),
     ao5: averageOfN(windowSolves, 5),
     ao12: averageOfN(windowSolves, 12),
     mean: meanOfAll(windowSolves),
@@ -189,13 +198,14 @@ export function bucketBoundaries(now: Date): TimerBucketBoundaries {
   };
 }
 
-export function timerStatsPeriodPairs(solves: readonly Solve[], now = new Date()) {
+export function timerStatsPeriodPairs(solves: readonly Solve[], now = new Date(), event?: EventId) {
   const b = bucketBoundaries(now);
+  const period = (from: Date, until: Date) => bucketStats(solves, from, until, event);
   return [
-    { key: 'today', current: bucketStats(solves, b.todayStart, b.tomorrowStart), previous: bucketStats(solves, b.yesterdayStart, b.todayStart) },
-    { key: 'week', current: bucketStats(solves, b.weekStart, b.nextWeekStart), previous: bucketStats(solves, b.prevWeekStart, b.weekStart) },
-    { key: 'month', current: bucketStats(solves, b.monthStart, b.nextMonthStart), previous: bucketStats(solves, b.prevMonthStart, b.monthStart) },
-    { key: 'year', current: bucketStats(solves, b.yearStart, b.nextYearStart), previous: bucketStats(solves, b.prevYearStart, b.yearStart) },
+    { key: 'today', current: period(b.todayStart, b.tomorrowStart), previous: period(b.yesterdayStart, b.todayStart) },
+    { key: 'week', current: period(b.weekStart, b.nextWeekStart), previous: period(b.prevWeekStart, b.weekStart) },
+    { key: 'month', current: period(b.monthStart, b.nextMonthStart), previous: period(b.prevMonthStart, b.monthStart) },
+    { key: 'year', current: period(b.yearStart, b.nextYearStart), previous: period(b.prevYearStart, b.yearStart) },
   ] as const;
 }
 
@@ -207,7 +217,7 @@ export function timerStatsDaily(solves: readonly Solve[], event: EventId, total:
   const day = total ? null : days[index] ?? null;
   const previousDay = total ? null : days[index - 1] ?? null;
   const statistic = (list: Solve[]) => ({
-    mean: meanOfAll(list), best: bestSingle(list, event), count: list.length, metrics: averageSolveMetrics(list),
+    mean: meanOfAll(list), ...bucketBest(list, event), count: list.length, metrics: averageSolveMetrics(list),
   });
   return {
     days: days.length, day, previousDay, offset,
