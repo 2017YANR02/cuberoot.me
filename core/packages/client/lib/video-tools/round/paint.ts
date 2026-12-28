@@ -131,18 +131,17 @@ export function makePainter(p: Project, art: Artwork) {
     const label = [sequence, state, s.plus ? '+2' : ''].filter(Boolean).join('  ');
     if (table) {
       const rank = s.complete && p.rank ? '  #' + p.rank : '';
-      const cue = cues[index].find(c => c.start <= time && time < c.end);
-      const stage = s.running && !cover && cue?.text.split('//')[1]?.replace(/\s*\([\d.]+\)\s*$/, '').trim();
+      const cue = s.running && !cover ? table.caption(time) : undefined;
       text(labels.seat, 45, base + 54, 36, accent, 255, 'left', sans, 600);
-      text(stage || label + rank, 540, base + 54, 38, ink, 450, 'center', sans, 600);
+      text(cue?.name || label + rank, 540, base + 54, 38, ink, 450, 'center', sans, 600);
       text(s.value, 1035, base + 54, 68, ink, 253, 'right', mono);
-      const turns = (cue?.turns ?? []).filter(turn => Number.isFinite(turn.from));
-      if (s.running && !cover && turns.length) {
-        const active = Math.max(0, turns.findLastIndex(turn => turn.from <= time));
+      if (cue) {
+        const turns = cue.moves;
+        const active = turns.findLastIndex(turn => turn.start <= time);
         const first = Math.max(0, Math.min(active - 2, turns.length - 6));
         const group = turns.slice(first, first + 6);
         group.forEach((turn, i) => {
-          const current = first + i === active;
+          const current = first + i === active && time <= turn.end + .025;
           text(turn.text, 540 + 154 * (i - (group.length - 1) / 2), base + 145, current ? 76 : 64, current ? accent : ink, 142, 'center', sans, 600);
         });
       } else {

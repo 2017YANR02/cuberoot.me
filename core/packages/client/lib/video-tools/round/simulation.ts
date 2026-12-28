@@ -18,9 +18,19 @@ export function tableVariation(key: string) {
 
 export function performanceTrack(clip: Clip) {
   const { start, stop, score } = bounds(clip, false);
-  const moves = prepareCaptions(clip.captions ?? []).flatMap(c => c.turns)
+  const cues = prepareCaptions(clip.captions ?? []);
+  const moves = cues.flatMap((cue, stage) => cue.turns.map(turn => ({ ...turn, stage })))
     .filter(m => Number.isFinite(m.from) && Number.isFinite(m.to));
-  const turns = animationWindows(moves).map((window, i) => ({ ...window, text: moves[i].text }));
+  const turns = animationWindows(moves).map((window, i) => ({ ...window, text: moves[i].text, stage: moves[i].stage }));
+  // Keep the notation in place between measured turns. Shared commit frames
+  // use the same ordered windows as sound, including rewritten gestures.
+  const lines = cues.map((cue, i) => ({
+    name: cue.text.split('//')[1]?.replace(/\s*\([\d.]+\)\s*$/, '').trim(),
+    moves: turns.filter(turn => turn.stage === i),
+  })).filter(line => line.moves.length);
+  function caption(time: number) {
+    return lines.findLast(line => line.moves[0].start <= time) ?? lines[0];
+  }
   const first = turns[0]?.start ?? start;
   const last = turns.at(-1)?.end ?? stop;
   // Contact and release are estimates, constrained by the last measured twist.
@@ -36,7 +46,7 @@ export function performanceTrack(clip: Clip) {
     const seconds = ((ms % 60000) / 1000).toFixed(done ? precision : 3);
     return minutes ? minutes + ':' + (ms % 60000 < 10000 ? '0' : '') + seconds : seconds;
   }
-  return { start, stop, pickup, release, impact, turns, reading };
+  return { start, stop, pickup, release, impact, turns, reading, caption };
 }
 
 export type PerformanceTrack = ReturnType<typeof performanceTrack>;

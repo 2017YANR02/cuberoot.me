@@ -60,11 +60,12 @@ export function Subtitles({ project, index, apply, analyze }: {
   if (!ready || !score?.raw) return null;
   const cues = timedLines(text, start + offset, stop);
   return <details className="rf-subtitles">
-    <MoreToggle as="summary">{'S' + (row?.attempt ?? index + 1)}　{clip.captions?.length ? t('已添加复盘字幕', 'Reconstruction added') : t('添加复盘字幕', 'Add reconstruction')}</MoreToggle>
+    <MoreToggle as="summary">{'S' + (row?.attempt ?? index + 1)}　{clip.captions?.length ? t('已添加复盘字幕', 'Reconstruction added') : t('复盘字幕与仿真复盘', 'Captions and simulated replay')}</MoreToggle>
     <div className="rf-row">
       <button className="rf-button rf-soft" onClick={() => analyze(scramble)}>{t('视频复盘', 'Analyze video')}</button>
       {solver && row && <button className="rf-button" disabled={loading} onClick={() => setRequest(n => n + 1)}>{t('读取本站复盘', 'Load reconstruction')}</button>}
     </div>
+    {!clip.replay?.captured && <small>{t('通过视频复盘识别转动后，可开启仿真复盘。', 'Analyze the video to enable simulated replay with measured turns.')}</small>}
     <input className="rf-field" placeholder={t('打乱（可留空）', 'Scramble (optional)')} aria-label={t('打乱', 'Scramble')} value={scramble} onChange={e => setScramble(e.target.value)} />
     <textarea className="rf-text" rows={4} aria-label={t('解法', 'Solution')} value={text} placeholder={t('也可粘贴解法，每行一个阶段', 'Or paste your solution, one stage per line')}
       onChange={e => setText(e.target.value)} />
@@ -74,6 +75,7 @@ export function Subtitles({ project, index, apply, analyze }: {
       {clip.captions && <button className="rf-button rf-delete" onClick={() => apply()}>{t('移除字幕', 'Remove captions')}</button>}
       <button disabled={!cues.length || loading} className="rf-button rf-soft" onClick={() => {
         const previous = clip.captions;
+        if (clip.replay?.captured && previous?.map(c => c.text).join('\n') === text) return;
         // Reloading the same notation may change pickup or segment times.
         // Leave measured turn marks intact for a genuinely unchanged cue.
         if (previous?.length === cues.length && cues.every(({ text, start, end }, i) =>

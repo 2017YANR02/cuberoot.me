@@ -70,6 +70,10 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
   camera.setViewOffset(1080, 988, 180, 0, 720, 810);
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });
   renderer.setSize(720, 810, false);
+  const shutter = document.createElement('canvas');
+  shutter.width = renderer.domElement.width;
+  shutter.height = renderer.domElement.height;
+  const composite = shutter.getContext('2d')!;
   const scene = new Scene();
   const model = new Group();
   const cube = new Cube(3);
@@ -102,7 +106,8 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
     const lift = smooth((time - pickup) / .16) * (1 - drop ** 2);
     const age = time - impact;
     const lean = .18 * Math.cos(Math.max(0, age) * 65) * Math.exp(-Math.max(0, age) * 21);
-    driver.draw(sample(time * 1000));
+    const pose = sample(time * 1000);
+    driver.draw(pose);
     const q = seat.clone().multiply(cube.quaternion);
     q.slerp(level(q), 1 - smooth((time - pickup + .02) / .16));
     q.slerp(new Quaternion().setFromAxisAngle(edge, lean).multiply(rest), smooth((age + .1) / .09));
@@ -117,12 +122,51 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
     const shadow = new Vector3(x, y, 0).project(gate);
     ctx.drawImage(plate, 0, 0);
     drawShadow(ctx, (1 + shadow.x) * 540, (1 - shadow.y) * 494, lift);
+    if (lift < .15) {
+      // Only the loaded edge touches the mat during the first rocking motion.
+      const half = mag * 3.008;
+      const down = axes.map(axis => axis.clone().applyQuaternion(q))
+        .reduce((a, b) => Math.abs(a.z) > Math.abs(b.z) ? a : b);
+      const normal = down.z < 0 ? down.negate() : down;
+      const floor = axes.map(axis => axis.clone().applyQuaternion(q)).filter(v => Math.abs(v.dot(normal)) < .5);
+      ctx.save();
+      ctx.beginPath();
+      for (const [a, b] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+        const p = model.position.clone().addScaledVector(normal, -half)
+          .addScaledVector(floor[0], a * half).addScaledVector(floor[1], b * half);
+        p.z = 0;
+        p.project(gate);
+        ctx.lineTo((1 + p.x) * 540, (1 - p.y) * 494);
+      }
+      ctx.globalAlpha = .61 * (1 - lift / .15) * (1 - bounce);
+      ctx.shadowBlur = 16;
+      ctx.shadowColor = ctx.fillStyle = '#09142b';
+      ctx.fill();
+      ctx.restore();
+    }
     drawTimer(ctx, track, time);
-    renderer.render(scene, camera);
-    ctx.drawImage(renderer.domElement, 180, 0);
+    // Integrate a short exposure only during a moving layer. Keep the wrist,
+    // static blocks, table and LCD sharp. Preview uses a single real-time sample.
+    if (ctx.canvas.width >= 1080 && pose?.angles.some(angle => Math.abs(angle) > 2)) {
+      const orientation = cube.quaternion.clone();
+      composite.clearRect(0, 0, shutter.width, shutter.height);
+      composite.globalCompositeOperation = 'lighter';
+      composite.globalAlpha = 1 / 3;
+      for (const ms of [-2, 2, 0]) {
+        driver.draw(ms ? sample(time * 1000 + ms) : pose);
+        cube.quaternion.copy(orientation);
+        cube.updateMatrix();
+        renderer.render(scene, camera);
+        composite.drawImage(renderer.domElement, 0, 0);
+      }
+      ctx.drawImage(shutter, 180, 0);
+    } else {
+      renderer.render(scene, camera);
+      ctx.drawImage(renderer.domElement, 180, 0);
+    }
   }
   function sound(ctx: BaseAudioContext, from: number, to: number) {
     scheduleEffects(ctx, track, from, to);
   }
-  return { drawTable, dispose, zoom, sound };
+  return { drawTable, dispose, zoom, sound, caption: track.caption };
 }
