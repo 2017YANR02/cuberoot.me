@@ -53,10 +53,15 @@ describe.skipIf(!database)('employee document creation and search against Postgr
     await sql.unsafe('SET search_path TO ' + schema);
     await sql.unsafe(`CREATE FUNCTION trg_set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN NEW.updated_at=now(); RETURN NEW; END $$;
-      CREATE TABLE app_users (id int PRIMARY KEY,forum_banned boolean DEFAULT false,merged_into_user_id int);
+      CREATE TABLE app_users (id int PRIMARY KEY,forum_banned boolean DEFAULT false,merged_into_user_id int,
+        display_name text,wca_id text,avatar_url text);
+      CREATE TABLE user_blocks(blocker_user_id int, blocked_user_id int);
       CREATE TABLE workspace_members(user_id int,active boolean,admin_access boolean);
       CREATE TABLE role_preview_profiles(user_id int);
       INSERT INTO app_users(id) VALUES (1),(2),(3),(4);
+      INSERT INTO app_users(id,display_name,merged_into_user_id) VALUES
+        (5,'CubeOne',null),(6,'CubeTwo',null),(7,'CubeOld',5),(8,'Cube!_%',null);
+      INSERT INTO user_blocks VALUES(1,5),(6,1);
       INSERT INTO workspace_members VALUES(1,true,false),(2,false,true),(4,true,false);
       INSERT INTO role_preview_profiles VALUES(4);`);
     for (const name of ['0122_collaborative_documents','0123_collaborative_resource_kinds','0315_document_sharing','0402_collaborative_document_search'])
@@ -93,5 +98,46 @@ describe.skipIf(!database)('employee document creation and search against Postgr
     await sql`UPDATE collaborative_documents SET ydoc_state=${Buffer.from(documentState('新字段'))} WHERE id=${richId}`;
     expect(await (await call(3,'跨界')).json()).toMatchObject({documents:[]});
     expect(await (await call(3,'新字段')).json()).toMatchObject({documents:[{id:richId}]});
+  });
+
+  const search = (uid: number, q: string, documentId?: string) => {
+    const params = new URLSearchParams({q});
+    if (documentId) params.set('documentId', documentId);
+    return app.request('/v1/documents/people?' + params, {headers:{Authorization:String(uid)}});
+  };
+
+  it('requires creation rights or a specific file with delegated sharing', async () => {
+    const {id} = await (await create(1,{title:'Shared'})).json() as {id: string};
+    expect((await search(0,'Cube')).status).toBe(401);
+    expect((await search(2,'Cube')).status).toBe(403);
+    expect((await search(2,'Cube','broken')).status).toBe(404);
+    await sql`INSERT INTO collaborative_document_members(document_id,user_key,role,added_by) VALUES(${id},'u2','viewer','u1')`;
+    expect((await search(2,'Cube',id)).status).toBe(403);
+    await sql`UPDATE collaborative_document_members SET role='editor' WHERE document_id=${id} AND user_key='u2'`;
+    expect((await search(2,'Cube',id)).status).toBe(403);
+    await sql`UPDATE collaborative_documents SET editors_can_share=TRUE WHERE id=${id}`;
+    expect((await search(2,'Cube',id)).status).toBe(200);
+  });
+
+  it('uses literal text and removes merged accounts and blocks in either direction', async () => {
+    for (const term of ['%%','__']) expect(await (await search(1,term)).json()).toEqual({people:[]});
+    for (const term of ['Cube','!_%']) {
+      expect(await (await search(1,term)).json()).toMatchObject({people:[{key:'u8'}]});
+    }
+  });
+
+  it('enforces the same restrictions for direct grants and role changes', async () => {
+    const {id} = await (await create(1,{title:'Access'})).json() as {id: string};
+    const grant = (userKey: string, edit = false) => app.request(`/v1/documents/${id}/members` + (edit ? '/' + userKey : ''), {
+      method: edit ? 'PATCH' : 'POST', headers:{Authorization:'1','Content-Type':'application/json'},
+      body: JSON.stringify({userKey,role:edit ? 'editor' : 'viewer'}),
+    });
+    for (const key of ['u5','u6','u7']) expect((await grant(key)).status).toBe(404);
+    expect((await grant('u8')).status).toBe(200);
+    expect((await grant('u8',true)).status).toBe(200);
+    await sql`INSERT INTO collaborative_document_members(document_id,user_key,role,added_by) VALUES(${id},'u7','viewer','u1')`;
+    expect((await grant('u7',true)).status).toBe(404);
+    const rows = await sql`SELECT user_key,role FROM collaborative_document_members WHERE document_id=${id} ORDER BY user_key`;
+    expect([...rows]).toEqual([{user_key:'u1',role:'owner'},{user_key:'u7',role:'viewer'},{user_key:'u8',role:'editor'}]);
   });
 });

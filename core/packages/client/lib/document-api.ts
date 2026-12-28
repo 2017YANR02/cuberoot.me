@@ -128,9 +128,9 @@ export async function updateDocumentTitle(id: string, title: string): Promise<vo
   }));
 }
 
-export async function searchDocumentPeople(q: string): Promise<DocumentPerson[]> {
+export async function searchDocumentPeople(id: string, q: string): Promise<DocumentPerson[]> {
   const result = await handleApi<{ people: DocumentPerson[] }>(await sessionFetch(
-    apiUrl(`/v1/documents/people?q=${encodeURIComponent(q)}`),
+    apiUrl(`/v1/documents/people?documentId=${encodeURIComponent(id)}&q=${encodeURIComponent(q)}`),
     { headers: authHeaders(false), cache: 'no-store' },
   ));
   return result.people;

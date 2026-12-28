@@ -214,18 +214,32 @@ documentRoutes.post('/documents/import', async (c) => {
   return c.json({ id, warnings: converted.messages.map((message) => message.message) }, 201);
 });
 
+// Search and grants must agree, including direct invitations by account key.
+const availableRecipient = `u.merged_into_user_id IS NULL AND u.id <> ?
+  AND NOT EXISTS (
+    SELECT 1 FROM user_blocks b
+    WHERE (b.blocker_user_id = ? AND b.blocked_user_id = u.id)
+       OR (b.blocker_user_id = u.id AND b.blocked_user_id = ?)
+  )`;
+
 documentRoutes.get('/documents/people', async (c) => {
   c.header('Cache-Control', NO_STORE);
   checkRateLimit(getIp(c), { bucket: 'document-people', max: 60 });
-  await requireAuth(c);
+  const me = await requireAuth(c);
+  const id = c.req.query('documentId');
+  if (id !== undefined && !isDocumentId(id)) return c.json({ error: 'Document not found' }, 404);
+  const allowed = id ? await canManage(id, me) : await canCreateDocuments(query, me);
+  if (!me.uid || !allowed) return c.json({ error: 'Cannot invite document members' }, 403);
   const q = (c.req.query('q') || '').trim().slice(0, 40);
   if (q.length < 2) return c.json({ people: [] });
+  const literal = q.replace(/[!%_]/g, '!$&');
   const rows = await query<{ wca_id: string | null; uid: number; display_name: string; avatar_url: string | null }>(
-    `SELECT wca_id, id AS uid, display_name, avatar_url FROM app_users
-     WHERE display_name ILIKE ? OR wca_id ILIKE ?
-     ORDER BY (wca_id IS NOT NULL) DESC, display_name
+    `SELECT wca_id, id AS uid, display_name, avatar_url FROM app_users u
+     WHERE ${availableRecipient}
+       AND (display_name ILIKE ? ESCAPE '!' OR wca_id ILIKE ? ESCAPE '!')
+     ORDER BY (wca_id IS NOT NULL) DESC, display_name, id
      LIMIT 8`,
-    [`%${q}%`, `${q}%`],
+    [me.uid, me.uid, me.uid, `%${literal}%`, `${literal}%`],
   );
   return c.json({
     people: rows.map((row) => ({
@@ -395,18 +409,16 @@ documentRoutes.post('/documents/:id/members', async (c) => {
   const userKey = typeof body.userKey === 'string' ? body.userKey.trim().slice(0, 20) : '';
   const role = typeof body.role === 'string' && ROLES.has(body.role) ? body.role : 'editor';
   if (!userKey || userKey === me.wcaId) return c.json({ error: 'Choose another registered user' }, 400);
-  const users = await query<{ found: boolean }>(
-    `SELECT TRUE AS found FROM app_users WHERE COALESCE(wca_id, 'u' || id::text) = ? LIMIT 1`,
-    [userKey],
-  );
-  if (!users.length) return c.json({ error: 'User not found' }, 404);
-  await query(
+  const rows = await query(
     `INSERT INTO collaborative_document_members (document_id, user_key, role, added_by)
-     VALUES (?, ?, ?, ?)
+     SELECT ?, ?, ?, ? FROM app_users u
+     WHERE COALESCE(u.wca_id, 'u' || u.id::text) = ? AND ${availableRecipient}
      ON CONFLICT (document_id, user_key) DO UPDATE SET role = EXCLUDED.role, added_by = EXCLUDED.added_by
-     WHERE collaborative_document_members.role <> 'owner'`,
-    [id, userKey, role, me.wcaId],
+     WHERE collaborative_document_members.role <> 'owner'
+     RETURNING user_key`,
+    [id, userKey, role, me.wcaId, userKey, me.uid, me.uid, me.uid],
   );
+  if (!rows.length) return c.json({ error: 'User not found' }, 404);
   collaborativeDocuments.closeConnections(`document.${id.toLowerCase()}`);
   return c.json({ ok: true });
 });
@@ -421,8 +433,11 @@ documentRoutes.patch('/documents/:id/members/:userKey', async (c) => {
   if (typeof body.role !== 'string' || !ROLES.has(body.role)) return c.json({ error: 'Invalid member role' }, 400);
   const rows = await query(
     `UPDATE collaborative_document_members SET role = ?
-     WHERE document_id = ? AND user_key = ? AND role <> 'owner' RETURNING user_key`,
-    [body.role, id, c.req.param('userKey')],
+     WHERE document_id = ? AND user_key = ? AND role <> 'owner'
+       AND EXISTS (SELECT 1 FROM app_users u
+         WHERE COALESCE(u.wca_id, 'u' || u.id::text) = user_key AND ${availableRecipient})
+     RETURNING user_key`,
+    [body.role, id, c.req.param('userKey'), me.uid, me.uid, me.uid],
   );
   if (rows.length) collaborativeDocuments.closeConnections(`document.${id.toLowerCase()}`);
   return rows.length ? c.json({ ok: true }) : c.json({ error: 'Member not found' }, 404);
