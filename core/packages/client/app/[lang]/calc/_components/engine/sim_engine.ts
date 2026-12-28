@@ -162,7 +162,7 @@ export interface SimResult {
   probB?: number;
   winnerA?: boolean;   // A 是否获胜
   winnerB?: boolean;
-  error?: string;
+  error?: { zh: string; en: string };
 }
 
 // NOTE: 单选手模拟 — 估计 p 后用公式算理论中位数
@@ -170,13 +170,16 @@ export interface SimResult {
 export function simulateForPlayer(p: number): SimResult {
   const state = useCalcStore.getState();
   const target = state.getTargetAvg(state.seedOn + p);
-  if (target <= 0) return { mode: 'geo', error: 'Please set a Target Avg first.' };
-  if (!state.playerEnabled[p]) return { mode: 'geo', error: 'Player is not enabled.' };
+  if (target <= 0) return { mode: 'geo', error: { zh: '请先设置目标平均。', en: 'Set a target average first.' } };
+  if (!state.playerEnabled[p]) return { mode: 'geo', error: { zh: '请先启用这名选手。', en: 'Enable this player first.' } };
 
   // NOTE: 估计达标概率 p̂
   const prob = estimateP(p, target);
   if (prob <= 0) {
-    return { mode: 'geo', error: `Target too hard — 0 out of ${SIM_ESTIMATE_N.toLocaleString()} simulations beat the target.` };
+    return { mode: 'geo', error: {
+      zh: `${SIM_ESTIMATE_N.toLocaleString()} 次模拟都未达标，请调整目标。`,
+      en: `None of the ${SIM_ESTIMATE_N.toLocaleString()} simulations reached the target. Try a different target.`,
+    } };
   }
 
   // NOTE: 理论中位数
@@ -205,7 +208,7 @@ export function simulateForPlayer(p: number): SimResult {
 export function simulateRace(): SimResult {
   const state = useCalcStore.getState();
   if (!state.playerEnabled[0] || !state.playerEnabled[1]) {
-    return { mode: 'winrate', error: 'Both players must be enabled.' };
+    return { mode: 'winrate', error: { zh: '请先启用两名选手。', en: 'Enable both players first.' } };
   }
 
   const isMbf = isMbfForEvent(state.event);
@@ -243,7 +246,10 @@ export function simulateRace(): SimResult {
 
   const total = winsA + winsB;
   if (total === 0) {
-    return { mode: 'winrate', error: 'All 100,000 rounds ended in a draw!' };
+    return { mode: 'winrate', error: {
+      zh: `${SIM_ESTIMATE_N.toLocaleString()} 轮模拟全部平局。`,
+      en: `All ${SIM_ESTIMATE_N.toLocaleString()} rounds ended in a draw.`,
+    } };
   }
 
   const rateA = winsA / total;

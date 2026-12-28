@@ -108,7 +108,7 @@ function tryAutoAdvance(rawVal: string, p: number, t: number) {
 
 interface NumpadProps {
   /** 按"随机"键时调用 — CalcPage 用它在没有 override 时按需加载世界 TOP 2 KDE 数据 */
-  onEnsureWrTop2Loaded?: () => Promise<void>;
+  onEnsureWrTop2Loaded?: () => Promise<boolean>;
 }
 
 export function Numpad({ onEnsureWrTop2Loaded }: NumpadProps = {}) {
@@ -294,7 +294,7 @@ export function Numpad({ onEnsureWrTop2Loaded }: NumpadProps = {}) {
   // NOTE: 用户没指定选手时,自动 fall back 到世界 TOP 2 — 等 onEnsureWrTop2Loaded 拉数据后再采样
   const pressRand = useCallback(async () => {
     if (navigator.vibrate) navigator.vibrate(10);
-    if (onEnsureWrTop2Loaded) await onEnsureWrTop2Loaded();
+    if (onEnsureWrTop2Loaded && !await onEnsureWrTop2Loaded()) return;
     // 拿最新 state — 上面 await 期间 store 可能已被 setTargetAvg 等改过
     const s = useCalcStore.getState();
     s.fillAttempts(p => sampleKDE(s.event, p));
@@ -400,6 +400,8 @@ export function Numpad({ onEnsureWrTop2Loaded }: NumpadProps = {}) {
   // ── 全局键盘监听 ──
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || document.querySelector('[aria-modal="true"], dialog[open]')) return;
+      if (e.target instanceof Element && e.target.closest('button, a, select, summary, [role="button"], [contenteditable="true"]')) return;
       // 文本输入框（非 time-cell）中不拦截
       if (e.target instanceof HTMLInputElement && !((e.target as HTMLInputElement).classList.contains('time-cell'))) return;
       if (e.target instanceof HTMLTextAreaElement) return;

@@ -5,7 +5,7 @@
 // 布局顺序与原版 index.html 一致:
 // 比赛名 → 图表 → 输入网格 → 控制按钮 → 进度滑杆 → 数字键盘 → 项目选择器 → 统计表
 
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { useQueryState, useQueryStates, parseAsString, parseAsStringEnum } from 'nuqs';
 import Link from '@/components/AppLink';
 import BackHome from '@/components/BackHome';
@@ -27,6 +27,7 @@ import { SimButtons } from './_components/components/SimButtons';
 import { ProgressSliders } from './_components/components/ProgressSliders';
 import AverageMode from './_components/average_mode/AverageMode';
 import { useCalcLive } from './_components/live/useCalcLive';
+import { useTimerConfirmController } from '@cuberoot/timer-ui/confirm-dialog';
 import { RoomQrModal } from '@/components/RoomQrModal';
 import { EventIcon } from '@/components/EventIcon';
 import { eventDisplayName } from '@/lib/wca-events';
@@ -40,7 +41,7 @@ import {
   type CalcCompetitionData,
 } from '@/lib/calc-competition-source';
 import './calc.css';
-import { tr } from '@/i18n/tr';
+import { tr, useLang } from '@/i18n/tr';
 
 type CalcTab = 'compare' | 'average';
 
@@ -50,11 +51,15 @@ const subscribeCalcLive = (listener: () => void) => useCalcStore.subscribe(liste
 function CalcPage() {
   const { i18n } = useTranslation();
   const isZh = i18n.language === 'zh';
+  const { confirm, dialog } = useTimerConfirmController(useLang());
+  const showError = useCallback((message: string) => {
+    void confirm({ message, alertOnly: true });
+  }, [confirm]);
   const event = useCalcStore(s => s.event);
   const loadFromUrl = useCalcStore(s => s.loadFromUrl);
   const initDone = useRef(false);
   // NOTE: 防止 event useEffect 在首次挂载时清空 URL 恢复的数据
-  const eventInitRef = useRef(false);
+  const lastEvent = useRef(event);
   // URL 恢复与直播快照都属于外部完整状态，事件变化时不能再走“手动切项目清空成绩”。
   const preservingExternalEventRef = useRef<string | null>(null);
 
@@ -121,11 +126,24 @@ function CalcPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   // NOTE: 当前搜索目标 player 索引（0 或 1）
   const pickerTargetRef = useRef(0);
+  const playerRequests = useRef([0, 0]);
+  const defaultRequest = useRef(0);
+  useEffect(() => {
+    const requests = playerRequests.current;
+    return () => {
+      requests[0]++;
+      requests[1]++;
+      defaultRequest.current++;
+      clearPlayerOverride(0);
+      clearPlayerOverride(1);
+    };
+  }, [event, isLiveViewer]);
 
   // 比赛成绩跳转保留普通计算模式，仅补充对应选手的 WCA 头像。
   useEffect(() => {
     if (!sourceContext.wcaId || sourceContext.sourceEvent !== event || liveCode) return;
 
+    const request = playerRequests.current[0];
     let cancelled = false;
     setAvatarState(prev => {
       if (prev[0]?.active) return prev;
@@ -134,7 +152,7 @@ function CalcPage() {
       return next;
     });
     void fetchAvatar(sourceContext.wcaId).then(avatarUrl => {
-      if (cancelled || !avatarUrl) return;
+      if (cancelled || !avatarUrl || request !== playerRequests.current[0]) return;
       setAvatarState(prev => {
         if (prev[0]?.active) return prev;
         const next = [...prev];
@@ -176,20 +194,15 @@ function CalcPage() {
     setMoveCntMode(event === '333fm');
     setMbfMode(event === '333mbf' || event === '333mbo');
 
+    // StrictMode 会重复挂载，未切项目时不能写回旧 URL 干扰正在切换的页签。
+    if (lastEvent.current === event) return;
+    lastEvent.current = event;
     if (preservingExternalEventRef.current === event) {
       preservingExternalEventRef.current = null;
-      eventInitRef.current = true;
-      return;
-    }
-
-    if (!eventInitRef.current) {
-      eventInitRef.current = true;
       return;
     }
 
     // 不同项目的选手分布不能混用。成绩、焦点和格数由 setEvent 一次重置。
-    clearPlayerOverride(0);
-    clearPlayerOverride(1);
     setAvatarState([{ active: false }, { active: false }]);
     // NOTE: 同步 URL 中的 event= 参数
     useCalcStore.getState().saveToUrl();
@@ -277,41 +290,36 @@ function CalcPage() {
 
   // NOTE: 按需加载世界 TOP 2 — 当两侧都没有 override 时,首次"随机"会触发这个;
   // 拉 KDE 数据 + 填 Target(仅当为 0)+ 激活头像。返回 Promise 给 Numpad await。
-  const ensureWrTop2Loaded = useCallback((): Promise<void> => {
-    if (getPlayerOverride(0) || getPlayerOverride(1)) return Promise.resolve();
+  const ensureWrTop2Loaded = useCallback(async (): Promise<boolean> => {
+    if (getPlayerOverride(0) || getPlayerOverride(1)) return true;
     const eventId = useCalcStore.getState().event;
-    return loadWrIds().then(() => new Promise<void>((resolve) => {
-      loadDefaults(eventId, (players) => {
-        const s = useCalcStore.getState();
-        // 填 Target = WR Average #1/#2 (仅当用户未手动设置)
-        const wr12 = getAvgWR12(eventId);
-        if (wr12) {
-          for (let p = 0; p < 2; p++) {
-            if (s.getTargetAvg(s.seedOn + p) === 0) {
-              s.setTargetAvg(s.seedOn + p, wr12[p]);
-            }
-          }
+    const request = ++defaultRequest.current;
+    const isCurrent = () => request === defaultRequest.current && useCalcStore.getState().event === eventId;
+    await loadWrIds();
+    if (!isCurrent()) return false;
+    await loadDefaults(eventId, (players) => {
+      if (!isCurrent()) return;
+      const s = useCalcStore.getState();
+      const wr12 = getAvgWR12(eventId);
+      if (wr12) {
+        for (let p = 0; p < 2; p++) {
+          if (s.getTargetAvg(s.seedOn + p) === 0) s.setTargetAvg(s.seedOn + p, wr12[p]);
         }
-        // 激活头像 — 让用户知道 KDE 数据来源是世界 #1/#2
-        if (players) {
-          players.forEach((pl, i) => {
-            if (!pl) return;
-            fetchAvatar(pl.wca_id).then(url => {
-              const ov = getPlayerOverride(i);
-              if (ov && ov.name === pl.name) {
-                setAvatarState(prev => {
-                  const next = [...prev];
-                  next[i] = { active: true, avatarUrl: url || '', wcaId: pl.wca_id };
-                  return next;
-                });
-              }
-            });
+      }
+      players.forEach((pl, i) => {
+        if (!pl) return;
+        void fetchAvatar(pl.wca_id).then(url => {
+          if (!isCurrent() || getPlayerOverride(i)?.name !== pl.name) return;
+          setAvatarState(prev => {
+            const next = [...prev];
+            next[i] = { active: true, avatarUrl: url || '', wcaId: pl.wca_id };
+            return next;
           });
-        }
-        s.saveToUrl();
-        resolve();
+        });
       });
-    }));
+      s.saveToUrl();
+    }, isCurrent);
+    return isCurrent();
   }, []);
 
   // ── 秒表 — 原版 app.js#441-503 ──
@@ -327,11 +335,15 @@ function CalcPage() {
     const p = s.timeLive[0];
     const t = s.timeLive[1];
 
-    // NOTE: 临时写入 state 以便图表渲染（不触发完整 onChange）— 原版 app.js#494
-    s.times[s.seedOn + p][t] = cs;
-
-    // NOTE: 重绘图表 — 原版 app.js#500
-    chartRender({ skipViewBox: true });
+    // 临时值仅用于同步绘图，不能让未停表的半把成绩进入分享或下一次访问。
+    const row = s.times[s.seedOn + p];
+    const original = row[t];
+    try {
+      row[t] = cs;
+      chartRender({ skipViewBox: true });
+    } finally {
+      row[t] = original;
+    }
 
     animFrameRef.current = requestAnimationFrame(tickStopwatch);
   }, []);
@@ -343,7 +355,7 @@ function CalcPage() {
     const p = s.timeLive[0];
     const t = s.timeLive[1];
 
-    if (animFrameRef.current) {
+    if (animFrameRef.current !== null) {
       cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = null;
     }
@@ -373,20 +385,29 @@ function CalcPage() {
     }
   }, [startStopwatch, stopStopwatch]);
 
-  // NOTE: 空格键触发秒表 — 原版 app.js#190
-  useEffect(() => {
+  // 在新页签可见前解绑，避免切换后的第一下空格被上一页的监听器处理。
+  useLayoutEffect(() => {
+    if (activeTab !== 'compare' || isLiveViewer) return;
     const handler = (e: KeyboardEvent) => {
-      if (isLiveViewer) return;
-      if (e.code === 'Space' && !(e.target instanceof HTMLInputElement)) {
-        e.preventDefault();
-        toggleStopwatch();
-      }
+      if (e.code !== 'Space' || e.defaultPrevented || e.repeat || e.isComposing
+        || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || pickerOpen || qrUrl) return;
+      if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
+      if (e.target instanceof Element && e.target.closest(
+        'input, textarea, select, button, a, summary, [role="button"], [contenteditable="true"]',
+      )) return;
+      e.preventDefault();
+      toggleStopwatch();
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [isLiveViewer, toggleStopwatch]);
+  }, [activeTab, isLiveViewer, pickerOpen, qrUrl, toggleStopwatch]);
 
-
+  useLayoutEffect(() => () => {
+    if (animFrameRef.current === null) return;
+    cancelAnimationFrame(animFrameRef.current);
+    animFrameRef.current = null;
+    useCalcStore.setState({ timeLive: [-1, -1], timeLiveStart: -1 });
+  }, [activeTab, event, isLiveViewer]);
 
   // NOTE: rand-fill 辅助 — 只填空格子，原版 app.js#226-260
   const doRandFill = useCallback(() => {
@@ -403,6 +424,8 @@ function CalcPage() {
     const override = getPlayerOverride(p);
     if (!override) return;
 
+    playerRequests.current[p]++;
+    defaultRequest.current++;
     clearPlayerOverride(p);
     setAvatarState(prev => {
       const next = [...prev];
@@ -425,8 +448,10 @@ function CalcPage() {
   const handlePersonSelect = useCallback(async (person: { wcaId: string; name: string; avatarUrl?: string }) => {
     setPickerOpen(false);
     const p = pickerTargetRef.current;
-    let avatarUrl = person.avatarUrl || '';
     const state = useCalcStore.getState();
+    const request = ++playerRequests.current[p];
+    defaultRequest.current++;
+    clearPlayerOverride(p);
 
     // 身份先落到计算器状态和分享 URL；即使该项目暂无成绩，仍可从头像进入个人成绩页。
     state.setNames(state.seedOn + p, person.name);
@@ -435,19 +460,22 @@ function CalcPage() {
     // NOTE: loading 状态 — 按钮显示 ⏳
     setAvatarState(prev => {
       const next = [...prev];
-      next[p] = { active: false, loading: '⏳', avatarUrl, wcaId: person.wcaId };
+      next[p] = { active: false, loading: '⏳', avatarUrl: person.avatarUrl, wcaId: person.wcaId };
       return next;
     });
 
-    const data = await fetchUserTimes(person.wcaId, state.event);
+    const [data, avatarUrl] = await Promise.all([
+      fetchUserTimes(person.wcaId, state.event).catch(() => null),
+      person.avatarUrl || fetchAvatar(person.wcaId),
+    ]);
+    if (request !== playerRequests.current[p] || state.event !== useCalcStore.getState().event) return;
     if (!data) {
-      if (!avatarUrl) avatarUrl = await fetchAvatar(person.wcaId);
       setAvatarState(prev => {
         const next = [...prev];
         next[p] = { active: false, avatarUrl, wcaId: person.wcaId };
         return next;
       });
-      alert(tr({
+      showError(tr({
         zh: `未找到 ${person.wcaId} 该项目的数据。`,
         en: `No data found for ${person.wcaId} in this event.`,
       }));
@@ -474,11 +502,6 @@ function CalcPage() {
       state.setTargetAvg(state.seedOn + p, data.averagePR);
     }
 
-    // NOTE: 获取选手头像（搜索结果可能无头像）— 原版 app.js#412-414
-    if (!avatarUrl) {
-      avatarUrl = await fetchAvatar(person.wcaId);
-    }
-
     setAvatarState(prev => {
       const next = [...prev];
       next[p] = { active: true, avatarUrl, wcaId: person.wcaId };
@@ -487,7 +510,7 @@ function CalcPage() {
 
     doRandFill();
     state.saveToUrl();
-  }, [doRandFill]);
+  }, [doRandFill, showError]);
 
   // NOTE: 搜索 modal 关闭（点击遮罩/Esc）
   const handlePickerClose = useCallback(() => {
@@ -587,7 +610,7 @@ function CalcPage() {
           )}
 
           {/* 控制按钮 */}
-          {!isLiveViewer && <SimButtons />}
+          {!isLiveViewer && <SimButtons onError={showError} />}
 
           {/* 进步幅度滑杆 */}
           {!isLiveViewer && <ProgressSliders />}
@@ -665,6 +688,7 @@ function CalcPage() {
           <CalcTable />
         </div>
       )}
+      {dialog}
       {qrUrl && live.code && (
         <RoomQrModal
           url={live.currentInviteUrl() ?? qrUrl}

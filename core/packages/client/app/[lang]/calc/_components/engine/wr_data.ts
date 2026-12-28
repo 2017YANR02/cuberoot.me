@@ -99,6 +99,7 @@ export async function load(): Promise<void> {
 export async function loadDefaults(
   eventId: string,
   onReady?: (players: (PlayerInfo | null)[]) => void,
+  isCurrent: () => boolean = () => true,
 ): Promise<void> {
   // NOTE: 已有缓存 → 重新建立 playerOverride 后回调
   // 用户可能曾用人物搜索覆盖过 override,再次"加载世界 TOP 2"必须把 override 重置回 WR 数据
@@ -139,6 +140,7 @@ export async function loadDefaults(
       wcaIds.map((id: string) => fetchUserTimes(id, eventId)),
     );
 
+    if (!isCurrent()) return;
     // NOTE: 存入 wrData 缓存 + 设置 playerOverride
     const players: (PlayerInfo | null)[] = [];
     for (let i = 0; i < timesResults.length; i++) {
