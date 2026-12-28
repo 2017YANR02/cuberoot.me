@@ -21,8 +21,10 @@ function evidence({ audio, video }: Signals, length: number) {
   }
   const frames = video?.values ?? [];
   const sorted = [...frames].sort((a, b) => a - b);
-  const top = sorted[Math.floor(sorted.length * .8)] ?? 0;
   const floor = sorted[Math.floor(sorted.length * .1)] ?? 0;
+  // Slow turns and long pickups can occupy less than a fifth of the clip.
+  const typical = sorted[Math.floor(sorted.length * .8)] ?? 0;
+  const top = typical > Math.max(.035, floor * 1.3) ? typical : sorted[Math.floor(sorted.length * .93)] ?? 0;
   const visible = top > .035 && top > floor * 1.3;
   const audible = peaks >= Math.max(2, length / ticks);
   if (!visible && !audible) return;
@@ -61,11 +63,15 @@ export function alignTurns(plan: ManualPlan, start: number, stop: number, signal
   const rows: { lo: number; prev: Int32Array }[] = [];
   // Use the first sustained sticker motion to refine pickup when the
   // author hasn't timed it. Exclude the loud mat impact at the other end.
-  let pickup = .25;
+  const duration = stop - start;
+  // Start just before the first sustained motion. A short solve may already
+  // be turning at 100 ms, while a slow pickup can take most of a second.
+  // Leave at least three timing bins per move plus the landing interval.
+  const limit = Math.max(0, Math.min(1.5, duration - n * 3 / ticks - .08));
+  let pickup = Math.min(.21, duration / (n + 1), limit);
   if (method !== 'audio') {
-    const onset = visual.findIndex((v, i) => v > .35 && visual[i + 2] > .35);
-    // Ignore later pauses and keep the first visible twist in the window.
-    if (onset >= 0 && onset < .35 * ticks) pickup = Math.max(pickup, onset / ticks + .04);
+    const onset = visual.findIndex((v, i) => v > .35 && visual[i + 1] > .35 && visual[i + 2] > .35);
+    if (onset >= 0 && onset <= limit * ticks) pickup = Math.max(0, (onset - 1) / ticks);
   }
   // A line break with no duration is a caption boundary, not a timing
   // constraint. Fit adjacent untimed stages together, then split for display.
