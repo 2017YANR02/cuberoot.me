@@ -72,6 +72,19 @@ describe('round metrics by competition format', () => {
     expect(variance.computeMetric([100, 200, -1])).toBeNull();
   });
 
+  it('retains zero variance ties without inventing a percentage from zero', async () => {
+    queryMock.mockImplementation(async (sql: string) => sql.includes("event_id = 'clock'") ?
+      ['100,200,300,400,500', '100,100,100,100,100', '200,200,200,200,200'].map((attempts, day) => ({
+        attempts, person_id: 'p' + day, start_date: '2024-01-0' + (day + 1),
+        average: 200, best: 100, person_link: 'P', competition_link: 'C',
+      })) : []);
+    const json = await new WrVariance().toJson();
+    const clock = json.panels?.find(panel => panel.id === 'history')?.sections.find(section => section.title === "Rubik's Clock");
+    expect(clock?.rows.map(row => row.slice(0, 2))).toEqual([
+      ['0.000', ''], ['0.000', '100.0%'], ['2.500', ''],
+    ]);
+  });
+
   it('keeps a derived WR from a round whose official average was not a WR', async () => {
     queryMock.mockImplementation(async (sql: string) => sql.includes("event_id = 'clock'") ? [{
       person_id: '2017CHAM09',

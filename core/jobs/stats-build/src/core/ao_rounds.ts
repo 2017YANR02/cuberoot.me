@@ -18,7 +18,7 @@ import { GroupedStatistic } from './grouped_statistic.js';
 import { EVENTS_WITH_AVERAGE, headerZh, eventZh } from './events.js';
 import { SolveTime } from './solve_time.js';
 import { query as dbQuery } from './database.js';
-import { formatDate, calcDays, filterWrHistory } from './format_date.js';
+import { formatDate, calcDays, filterWrHistory, formatRecordGain } from './format_date.js';
 import type { StatJson, StatPanel, Alignment, TableHeader } from './statistic.js';
 import type { RowDataPacket } from 'mysql2';
 
@@ -343,7 +343,7 @@ function buildWrHistory(computed: ComputedEntry[], eventId: string): unknown[][]
     let gainStr = '';
     if (i > 0) {
       const prev = wrRecords[i - 1].metric;
-      gainStr = `${((prev - c.metric) / prev * 100).toFixed(1)}%`;
+      gainStr = formatRecordGain(prev, c.metric);
     }
 
     // NOTE: 天数——用共享 calcDays 工具

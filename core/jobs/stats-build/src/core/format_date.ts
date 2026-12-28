@@ -35,6 +35,14 @@ export function calcDays(currDate: unknown, nextDate: unknown | null): string {
   return String(Math.round((next - curr) / 86400000));
 }
 
+// A zero baseline has no relative change. Match the blank first-record cell
+// without discarding the record itself or a valid improvement down to zero.
+export function formatRecordGain(previous: number, current: number, decimals = 1): string {
+  if (!Number.isFinite(previous) || previous <= 0) return '';
+  const gain = (previous - current) / previous * 100;
+  return Number.isFinite(gain) ? `${gain.toFixed(decimals)}%` : '';
+}
+
 /**
  * WR 历史过滤：按日期正序排序，保留使 metric 创新低（<=）的记录
  * @param items 待过滤的记录数组

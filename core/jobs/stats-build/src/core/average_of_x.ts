@@ -9,7 +9,7 @@ import { GroupedStatistic } from './grouped_statistic.js';
 import { EVENTS, EVENTS_ENTRIES, headerZh, eventZh } from './events.js';
 import { SolveTime } from './solve_time.js';
 import { ATTEMPTS_SUBQUERY, query as dbQuery } from './database.js';
-import { formatDate } from './format_date.js';
+import { formatDate, formatRecordGain } from './format_date.js';
 import type { StatJson, StatPanel } from './statistic.js';
 import type { RowDataPacket } from 'mysql2';
 import { roundTimedAverageMs } from '@cuberoot/shared/timer';
@@ -308,7 +308,7 @@ export abstract class AverageOfX extends GroupedStatistic {
         if (i > 0) {
           const prevVal = wrRecords[i - 1].aox.wca_value;
           const currVal = r.aox.wca_value;
-          gainStr = `${((prevVal - currVal) / prevVal * 100).toFixed(1)}%`;
+          gainStr = formatRecordGain(prevVal, currVal);
         }
 
         let daysStr: string;
