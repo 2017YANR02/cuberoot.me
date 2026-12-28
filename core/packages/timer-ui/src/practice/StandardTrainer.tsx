@@ -26,7 +26,7 @@ import { Tooltip } from '@cuberoot/timer-ui/tooltip';
 import { ALG_CATALOG, getAlgSetMeta, type AlgCase } from '@cuberoot/shared/alg';
 import { loadTrainingAlg as loadAlg } from './practice-loader';
 import {
-  useTrainerStore, TimerState, canGradeTrainerSolve, trainerPool, trainerScramblesReady, mixSessionId,
+  useTrainerStore, TimerState, canGradeTrainerSolve, trainerPool, trainerScreenEntries, trainerScramblesReady, mixSessionId,
   completedRecapCount, readSessionSelection, subscribeTrainerHistory, type TrainerMode, type TrainerSolve,
 } from './trainer-store';
 import { timerHidesRunningUi } from '@cuberoot/shared/timer';
@@ -808,20 +808,12 @@ export function StandardTrainer<C extends PracticeCube>({
     if (!sessionReadyRef.current) return;
     const n = multiRef.current ? 3 : 1;
     const st = useTrainerStore.getState();
-    // 三条一屏必须三条全部就绪才整屏推进;单条只等当前题。先拦再自动标记,
-    // 否则点加载中的空白也会被误记成「已掌握」。store.nextScramble 另有单题兜底。
+    // 本轮末屏可能不足三题，只标记已经显示且打乱就绪的题目。
     if (!trainerScramblesReady(st, n)) return;
-    {
-      // 三条一屏:走掉的是屏上那三条(当前 + 预抽的 peek / peek2),三条一起标。
-      markPassedAsMastered(multiRef.current
-        ? [st.currentKey, st.hist.list[st.hist.idx]?.bottomKey, st.peek?.key, st.peek?.bottomKey, st.peek2?.key, st.peek2?.bottomKey]
-        : [st.currentKey, st.hist.list[st.hist.idx]?.bottomKey]);
-    }
-    // 房间协同:领取是异步网络往返,连调 nextScramble 会被 roomBusy 串行化吞掉后两次 ——
-    // 交给单一 roomAdvance(n) 内部按序 await 领 n 步(三条一屏 = 切下一屏三条)。
-    if (st.room) { void st.roomAdvance(n); return; }
-    for (let i = 0; i < n; i++) nextScramble();
-  }, [nextScramble]);
+    const entries = trainerScreenEntries(st, n);
+    markPassedAsMastered(entries.flatMap(entry => [entry.key, entry.bottomKey]));
+    nextScramble(n);
+  }, [markPassedAsMastered, nextScramble]);
 
   /** 邀请二维码弹窗(建房后自动弹一次)。 */
   const [qrOpen, setQrOpen] = useState(false);
@@ -1452,19 +1444,8 @@ export function StandardTrainer<C extends PracticeCube>({
   // 与智能魔方那边同一份(它在提前 return 之前就要算),别各算一次免得漂
   const currentCase = cubeCase;
 
-  // 屏上的下一条(三条一屏的第 2 条 / 单条模式下的离屏预取目标):
-  // 回看过就是历史里 idx+1 那条,否则是预抽的 peek。
-  const nextEntry = (hist.idx >= 0 && hist.idx < hist.list.length - 1)
-    ? hist.list[hist.idx + 1]
-    : peek;
+  const [, nextEntry, next2Entry] = trainerScreenEntries({ hist, peek, peek2 }, 3);
   const nextCase = nextEntry ? findCaseByKey(cases, nextEntry.key) ?? null : null;
-
-  // 再往后一格(三条一屏的第 3 条):在队尾 = 二级预抽 peek2,队尾前一格 = peek,
-  // 更靠前 = 历史里 idx+2 那条(已看过、已缓存)。
-  const next2Entry =
-    (hist.idx >= 0 && hist.idx + 2 <= hist.list.length - 1) ? hist.list[hist.idx + 2]
-    : (hist.idx >= 0 && hist.idx + 1 <= hist.list.length - 1) ? peek
-    : peek2;
   const next2Case = next2Entry ? findCaseByKey(cases, next2Entry.key) ?? null : null;
 
   // 三条一屏只在不计时模式下成立(计时是一把一把的,一屏三条无从计时)。房间协同同样支持:
