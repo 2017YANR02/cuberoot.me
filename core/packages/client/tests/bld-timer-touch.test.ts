@@ -8,7 +8,8 @@ vi.mock('@/app/[lang]/alg/3bld/_components/FloatTrainer', () => ({ BLD_TIMER_SCR
 vi.mock('@/app/[lang]/alg/_trainer/trainer-components', () => ({ formatMs: String }));
 vi.mock('@/components/PageHeading', () => ({ default: () => null }));
 vi.mock('@/components/AppLink', () => ({ default: () => null }));
-vi.mock('@/components/TrainingStatsPanel', () => ({ default: () => null }));
+const renderStats = vi.hoisted(() => vi.fn(() => null));
+vi.mock('@/components/TrainingStatsPanel', () => ({ default: renderStats }));
 vi.mock('@/hooks/useTrainingStats', () => ({ useTrainingStats: () => ({ record: vi.fn() }) }));
 vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));
 
@@ -78,6 +79,10 @@ it.each(['keyboard', 'touch'])('cancels interrupted %s holds without stopping a 
     release();
     interrupt();
     expect(display.classList.contains('is-running')).toBe(true);
+    const statsRenders = renderStats.mock.calls.length;
+    act(() => { vi.advanceTimersByTime(250); });
+    expect(Number(display.textContent)).toBeGreaterThan(200);
+    expect(renderStats).toHaveBeenCalledTimes(statsRenders);
     press();
     interrupt();
     expect(display.classList.contains('is-idle')).toBe(true);

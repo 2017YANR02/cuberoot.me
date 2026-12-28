@@ -26,6 +26,7 @@ import {
 import Link from '@/components/AppLink';
 import { RotateCcw, Trash2, ChevronLeft, ChevronRight } from '@app-foundation/icons/lucide';
 import { useSpaceHoldTimer } from '@/hooks/useSpaceHoldTimer';
+import RunningPracticeTime from '../../_trainer/RunningPracticeTime';
 import { formatMs } from '@/app/[lang]/alg/_trainer/trainer-components';
 import { BLD_TIMER_SCRAMBLES_KEY } from '../_components/FloatTrainer';
 import '../3bld.css';
@@ -56,7 +57,6 @@ export default function BldTimerPage(): JSX.Element {
 
   const [timerState, setTimerState] = useState(NOT_RUNNING);
   const [startedAt, setStartedAt] = useState(0);
-  const [now, setNow] = useState(0);
   const [lastMs, setLastMs] = useState(0);
 
   const holdTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -75,18 +75,6 @@ export default function BldTimerPage(): JSX.Element {
       /* corrupt / unavailable storage — start empty */
     }
   }, []);
-
-  // rAF clock while running.
-  useEffect(() => {
-    if (timerState !== RUNNING) return;
-    let raf = 0;
-    const tick = () => {
-      setNow(Date.now());
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [timerState]);
 
   const clearHold = useCallback(() => {
     if (holdTimeout.current) {
@@ -109,7 +97,6 @@ export default function BldTimerPage(): JSX.Element {
     const t = Date.now();
     recorded.current = false;
     setStartedAt(t);
-    setNow(t);
     setTimerState(RUNNING);
   }, [clearHold]);
 
@@ -149,7 +136,6 @@ export default function BldTimerPage(): JSX.Element {
   useEffect(() => () => clearHold(), [clearHold]);
 
   const displayMs =
-    timerState === RUNNING ? now - startedAt :
     timerState === READY || timerState === AWAITING_READY ? 0 :
     lastMs;
 
@@ -239,7 +225,9 @@ export default function BldTimerPage(): JSX.Element {
             <div className="bld-timer-scramble">{currentScramble}</div>
 
             <div className={`bld-timer-display ${stateCls}`}>
-              {formatMs(displayMs)}
+              {timerState === RUNNING
+                ? <RunningPracticeTime read={() => formatMs(Math.max(0, Date.now() - startedAt))} />
+                : formatMs(displayMs)}
             </div>
 
             <div className="bld-timer-help">

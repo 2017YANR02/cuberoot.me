@@ -15,6 +15,7 @@ import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
 import { Layers, RotateCcw, Eye, TimerReset, ArrowRight } from '@app-foundation/icons/lucide';
 import AlgPuzzlePicker from '@/components/AlgPuzzlePicker';
+import RunningPracticeTime from '../_trainer/RunningPracticeTime';
 import { useSkewbTrainer, type SkewbMode } from './_lib/useSkewbTrainer';
 import FirstLayerPanel from './_components/FirstLayerPanel';
 import AlgPanel from './_components/AlgPanel';
@@ -140,7 +141,7 @@ export default function SkewbTrainerPage() {
         {/* shared timer */}
         <div className="sk-timer-wrap">
           <div className={t.timerState === 'running' ? 'sk-timer is-running' : 'sk-timer is-stopped'}>
-            {t.timeText}
+            {t.timerState === 'running' ? <RunningPracticeTime read={t.readTime} /> : t.readTime()}
           </div>
           <div className="sk-timer-actions">
             <button type="button" className="sk-timer-btn" onClick={t.toggleTimer}>
