@@ -16,7 +16,7 @@
   display:grid; grid-template-columns:1.7fr .6fr .9fr 1fr 1fr 1.25fr; align-items:center; gap:10px; text-align:right; width:100%;
   padding:7px 10px; box-sizing:border-box; border-radius:9px; border:0; background:none; font-variant-numeric:tabular-nums;
 }
-.rr-review button { color:inherit; cursor:pointer; font:inherit; }
+.rr-review :where(.rr-action, .rr-task, .rr-sequence, .rr-more, .rr-interval, .rr-gap-link, button.rr-data-row) { color:inherit; cursor:pointer; font:inherit; }
 .rr-review button.rr-data-row { min-height:40px; font-size:.94rem; }
 .rr-review .rr-data-row span:first-child { text-align:left; }
 .rr-review .rr-data-row small { margin-inline-start:6px; font-size:.75rem; }
@@ -25,7 +25,7 @@
 .rr-review button.rr-data-row span:last-child { background:var(--muted); border-radius:5px; }
 .rr-review .rr-data-row[data-stage=F2L] { font-weight:600; box-shadow:0 -1px 0 var(--border-default); }
 .rr-review button.rr-data-row:hover,.rr-review .rr-task:hover { background:var(--muted); }
-.rr-review .rr-data-row[aria-pressed=true],.rr-review .rr-sequences button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent); font-weight:650; }
+.rr-review .rr-data-row[aria-pressed=true],.rr-review .rr-sequences .rr-sequence[aria-pressed=true] { background:var(--accent-soft); color:var(--accent); font-weight:650; }
 .rr-review .rr-method,.rr-review .rr-plan,.rr-review .rr-session { padding:0; border:0; margin:0; }
 .rr-review .rr-method summary,.rr-review .rr-plan summary,.rr-review .rr-session summary { min-height:40px; font-size:.85rem; font-weight:500; }
 .rr-review .rr-limits { display:block; margin:4px 0; }
@@ -33,8 +33,8 @@
 .rr-review .rr-compare { display:grid; grid-template-columns:132px minmax(0,1fr); align-items:center; gap:18px; margin:12px 0; }
 .rr-review .rr-compare>:first-child { justify-self:center; }
 .rr-review .rr-sequences { display:grid; min-width:0; gap:6px; }
-.rr-review .rr-sequences button { text-align:left; border:0; border-radius:12px; font-size:.82rem; padding:10px 13px; background:var(--muted); color:var(--muted-foreground); }
-.rr-review .rr-sequences button>span { display:flex; gap:5px; align-items:center; }
+.rr-review .rr-sequences :where(.rr-sequence, .rr-more) { text-align:left; border:0; border-radius:12px; font-size:.82rem; padding:10px 13px; background:var(--muted); color:var(--muted-foreground); }
+.rr-review .rr-sequences .rr-sequence>span { display:flex; gap:5px; align-items:center; }
 .rr-review code { color:var(--foreground); white-space:normal; overflow-wrap:anywhere; font:500 .9rem/1.55 ui-monospace,monospace; }
 .rr-review .rr-sequences code { display:flex; flex-wrap:wrap; gap:1px 4px; padding:0; margin-top:4px; background:transparent; }
 .rr-review .rr-sequences code span { border-radius:4px; padding:0 2px; }
@@ -74,9 +74,9 @@
 .rr-review .rr-pattern { display:grid; gap:3px; margin:10px 0; font-size:.89rem; }
 .rr-review .rr-sequences .rr-more { color:var(--foreground); background:none; padding-block:7px; }
 .rr-review .rr-intervals>div { display:flex; gap:2px; overflow-x:auto; padding:3px; }
-.rr-review .rr-intervals button { min-width:20px; background:none; border:0; flex-basis:0; padding:10px 0; }
+.rr-review .rr-intervals .rr-interval { min-width:20px; background:none; border:0; flex-basis:0; padding:10px 0; }
 .rr-review .rr-intervals i,.rr-review .rr-intervals em { display:block; overflow:hidden; height:12px; border-radius:3px; background:var(--muted-foreground); }
 .rr-review .rr-intervals em { background:var(--accent); }
 .rr-review .rr-intervals [aria-pressed=true] i { outline:2px solid var(--foreground); outline-offset:1px; }
-.rr-review button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.rr-review :where(.rr-action, .rr-task, .rr-sequence, .rr-more, .rr-interval, .rr-gap-link, button.rr-data-row):focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .rr-review .rr-drill,.rr-review .rr-actions,.rr-review .rr-session { scroll-margin-bottom:calc(10rem + env(safe-area-inset-bottom)); }

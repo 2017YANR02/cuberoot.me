@@ -198,7 +198,7 @@ function Inspection({row,report,onReplay}:Pick<Props,'report'|'onReplay'>&{row:R
       <VisualCube local size={132} view="iso" scheme={visualCubeSchemeForOrientation('')}
         setup={[row.setup,...moves.slice(0,step)].join(' ')} alt={name+' '+step+'/'+end}/>
       <div className="rr-sequences">
-        {alternatives.filter(l=>more||l===suggested||l.kind==='original').map(l=><button key={l.kind} type="button" data-line={l.kind} aria-pressed={l===line}
+        {alternatives.filter(l=>more||l===suggested||l.kind==='original').map(l=><button key={l.kind} type="button" className="rr-sequence" data-line={l.kind} aria-pressed={l===line}
           onClick={()=>{setLine(l);seek(0);}}>
           <span>{l===line && <Check size={14} aria-hidden/>}{referenceName(l.kind,t)}　{l.htm} HTM
             {l.kind==='original' && row.last-row.first+1!==l.htm && t(`，${row.last-row.first+1} 次记录`,`, ${row.last-row.first+1} records`)}

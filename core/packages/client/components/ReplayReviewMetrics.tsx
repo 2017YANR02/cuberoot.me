@@ -100,7 +100,7 @@ export function ReviewIntervals({row,recording,median,threshold,active,onSeek}:{
   if(!info)return null;
   return <div className="rr-intervals">
     <div role="group" aria-label={t('按转动查看原解','Inspect recorded turns')}>
-      {steps.map(({gap,pause},i)=><button type="button" key={i} style={{flexGrow:gap}} onClick={()=>onSeek(i+1)}
+      {steps.map(({gap,pause},i)=><button type="button" className="rr-interval" key={i} style={{flexGrow:gap}} onClick={()=>onSeek(i+1)}
         aria-pressed={active===i+1} aria-label={t(`第 ${row.first+i} 次转动，间隔 ${seconds(gap)} 秒`,`Turn ${row.first+i}, gap ${seconds(gap)} s`)}>
         <i><em style={{width:gap?100*pause/gap+'%':'0%'}}/></i>
       </button>)}
