@@ -148,14 +148,23 @@ describe('shared WCA difficulty UI', () => {
     }));
     try {
       const update = vi.fn(async (_config: object) => {});
-      await act(async () => root.render(createElement(TimerWcaDifficultyConfig, {
-        adapter: adapter(), language: 'en', labels, onChange: vi.fn(), wcaEventId: '333',
+      const dismiss = vi.fn(async () => {});
+      const onOpenChange = vi.fn();
+      const props = {
+        adapter: adapter(), language: 'en' as const, labels, onChange: vi.fn(), wcaEventId: '333', onOpenChange,
         settings: { ...DEFAULT_TIMER_WCA_SOURCE_SETTINGS, wcaDifficultyOn: true },
-        nativeDifficulty: { update, dismiss: async () => {}, listen: async () => ({ remove: async () => {} }) },
-      })));
+        nativeDifficulty: { update, dismiss, listen: async () => ({ remove: async () => {} }) },
+      };
+      await act(async () => root.render(createElement(TimerWcaDifficultyConfig, props)));
       await open();
       const payload = update.mock.lastCall?.[0] as { rows: { fields: { id: string; options: unknown }[] }[] };
       expect(payload.rows[0].fields.find(field => field.id === 'method')?.options).toEqual(expected);
+      expect(onOpenChange).toHaveBeenLastCalledWith(true);
+      await act(async () => root.render(createElement(TimerWcaDifficultyConfig, { ...props, disabled: true })));
+      expect(dismiss).toHaveBeenCalledOnce();
+      expect(onOpenChange).toHaveBeenLastCalledWith(false);
+      await act(async () => root.render(createElement(TimerWcaDifficultyConfig, props)));
+      expect(host.querySelector('.timer-difficulty-trigger')?.getAttribute('aria-expanded')).toBe('false');
     } finally {
       canvas.mockRestore();
     }

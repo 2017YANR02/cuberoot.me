@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, type RefObject } from 'react';
+import { Fragment, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import {
   TIMER_COLOR_HEX, TIMER_COLOR_NAMES, TIMER_COLOR_SWATCH_ORDER, timerColorSubsetGroups,
   timerColorSubsetOption, timerInclusiveRange, type TimerColorLetter,
@@ -11,6 +11,23 @@ import { CompactSelect } from './CompactSelect';
 import './compact-select.css';
 import { TimerDifficultyHelp } from './TimerDifficultyHelp';
 import { TimerDifficultySlider, type TimerDifficultyRange } from './TimerRangeSlider';
+
+// Both native and web editors must release the input guard on unmount, even
+// when the source changes without going through Apply or Cancel.
+export function useDifficultyVisibility(open: boolean, blocked: boolean, discard: (value: null) => void,
+  onOpenChange?: (open: boolean) => void) {
+  const notify = useRef(onOpenChange);
+  notify.current = onOpenChange;
+  useLayoutEffect(() => {
+    if (!open) return;
+    if (blocked) {
+      discard(null);
+      return;
+    }
+    notify.current?.(true);
+    return () => notify.current?.(false);
+  }, [blocked, discard, open]);
+}
 
 type Option = { id: string; label: string; disabled?: boolean; children?: readonly Option[]; colors?: string[]; group?: string };
 interface Field {
