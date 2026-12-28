@@ -1,6 +1,7 @@
 'use client';
 
-import { tr } from '@/i18n/tr';
+import { useTimerConfirmController } from '@cuberoot/timer-ui/confirm-dialog';
+import { tr, useLang } from '@/i18n/tr';
 import { saveBlob } from '@/lib/puzzle-image/image-export';
 import MoreToggle from '@/components/MoreToggle';
 import { useRef, useState } from 'react';
@@ -23,6 +24,7 @@ function hexToRgb(hex: string): RGB {
 
 export default function PaletteStage() {
   const { t } = useTranslation();
+  const confirmation = useTimerConfirmController(useLang());
   const palette = useMosaicStore(s => s.palette);
   const setPalette = useMosaicStore(s => s.setPalette);
   const resetPalette = useMosaicStore(s => s.resetPalette);
@@ -64,9 +66,14 @@ export default function PaletteStage() {
 
   return (
     <div>
+      {confirmation.dialog}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-        <button className="mosaic-btn mosaic-btn-danger" onClick={() => {
-          if (window.confirm(t('mosaic.palette.resetConfirm'))) resetPalette();
+        <button className="mosaic-btn mosaic-btn-danger" onClick={async () => {
+          if (await confirmation.confirm({
+            message: t('mosaic.palette.resetConfirm'),
+            confirmLabel: t('mosaic.palette.reset'),
+            destructive: true,
+          })) resetPalette();
         }}>
           ↺ {t('mosaic.palette.reset')}
         </button>
