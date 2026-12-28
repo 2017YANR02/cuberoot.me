@@ -542,7 +542,7 @@ export default function Cube3Solver() {
         setProgress(-1);
       } else if (d.cmd === 'upload table') {
         if (d.code !== 0) {
-          alert(t('文件大小不匹配,请用对应 .dat', 'Wrong file size — use the matching .dat'));
+          setWorkerError(t('文件大小不匹配，请选择对应的 .dat 文件。', 'Wrong file size — use the matching .dat'));
           setReadyState('need-init');
         } else {
           setReadyState('ready');
@@ -557,7 +557,7 @@ export default function Cube3Solver() {
         setReadyState('ready');
       } else if (d.cmd === 'download table fileapi') {
         if (d.code !== 0) {
-          alert(t('写入文件失败,请重试或换默认下载', 'Failed to write file — retry or use default download'));
+          setWorkerError(t('写入文件失败，请重试或改用默认下载。', 'Failed to write file — retry or use default download'));
         }
         setReadyState('ready');
         setProgress(-1);
@@ -633,6 +633,7 @@ export default function Cube3Solver() {
 
   const generateTable = async () => {
     if (readyState !== 'need-init') return;
+    setWorkerError(null);
     // Let the user choose where to save the table before the (long) build kicks
     // off. Runs inside the click gesture so showDirectoryPicker keeps activation.
     const picker = (window as unknown as {
@@ -653,6 +654,7 @@ export default function Cube3Solver() {
   };
   const downloadTable = async () => {
     if (readyState !== 'ready') return;
+    setWorkerError(null);
     const dir = saveDirRef.current;
     // Preferred: stream the table straight to the chosen folder in 64MB chunks
     // (worker's 'download table fileapi') — no full-size in-memory copy, which
@@ -688,11 +690,12 @@ export default function Cube3Solver() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.name !== solverInfo?.table_name) {
-      alert(t(`文件名应为 ${solverInfo?.table_name}`, `Expected ${solverInfo?.table_name}`));
+      setWorkerError(t(`文件名应为 ${solverInfo?.table_name}`, `Expected ${solverInfo?.table_name}`));
       e.target.value = '';
       return;
     }
     setReadyState('busy');
+    setWorkerError(null);
     setProgress(0);
     workerRef.current?.postMessage({ cmd: 'upload table', data: file });
     e.target.value = '';
@@ -701,7 +704,8 @@ export default function Cube3Solver() {
   const doSolveNow = (explicit?: string) => {
     const cleanedLines = (explicit ?? scrambles)
       .split('\n').map(s => s.trim()).filter(s => s.length > 0);
-    if (!cleanedLines.length) { alert(t('打乱不能为空', 'No scrambles')); return; }
+    if (!cleanedLines.length) { setWorkerError(t('打乱不能为空', 'No scrambles')); return; }
+    setWorkerError(null);
     const cleaned = cleanedLines.join('\n');
     setReadyState('busy');
     setLogs('');
@@ -722,7 +726,7 @@ export default function Cube3Solver() {
     }
     if (readyState === 'need-init') {
       const cleaned = (explicit ?? scrambles).split('\n').map(s => s.trim()).filter(Boolean).join('\n');
-      if (!cleaned) { alert(t('打乱不能为空', 'No scrambles')); return; }
+      if (!cleaned) { setWorkerError(t('打乱不能为空', 'No scrambles')); return; }
       pendingSolveScrambleRef.current = explicit;
       pendingSolveRef.current = true;
       generateTable();
@@ -738,10 +742,10 @@ export default function Cube3Solver() {
   const cloudSolve = async (explicitLines?: string[]) => {
     const lines = (Array.isArray(explicitLines) ? explicitLines : scrambles.split('\n').map(s => s.trim()))
       .filter(Boolean);
-    if (!lines.length) { alert(t('打乱不能为空', 'No scrambles')); return; }
+    if (!lines.length) { setCloudStatus(t('打乱不能为空', 'No scrambles')); return; }
     const bad = lines.find(l => l.split(/\s+/).some(tok => !HTM_TOKEN.test(tok)));
-    if (bad) { alert(t('云端求解无法识别打乱。', 'The cloud solver could not parse the scramble. ') + faceTurnHelp); return; }
-    if (lines.length > CLOUD_MAX) { alert(t(`云端一次最多 ${CLOUD_MAX} 条(本地下载表则不限)。`, `Cloud solve takes at most ${CLOUD_MAX} scrambles at once (local mode is unlimited).`)); return; }
+    if (bad) { setCloudStatus(t('云端求解无法识别打乱。', 'The cloud solver could not parse the scramble. ') + faceTurnHelp); return; }
+    if (lines.length > CLOUD_MAX) { setCloudStatus(t(`云端一次最多 ${CLOUD_MAX} 条。本地求解没有条数限制。`, `Cloud solve takes at most ${CLOUD_MAX} scrambles at once (local mode is unlimited).`)); return; }
     if (!user) { setCloudStatus(t('云端最优求解需要登录,请使用上方登录入口。', 'Cloud optimal solving requires sign-in. Use the sign-in link above.')); return; }
 
     setCloudBusy(true);
@@ -1021,7 +1025,7 @@ export default function Cube3Solver() {
       )}
 
       {!cloudMode && workerError && (
-        <div className="cubeopt-warn">{workerError}</div>
+        <div role="alert" className="cubeopt-warn">{workerError}</div>
       )}
 
       {!cloudMode && isMobile && (
@@ -1108,7 +1112,10 @@ export default function Cube3Solver() {
                 rows={4}
                 spellCheck={false}
                 value={scrambles}
-                onChange={(e) => setScrambles(e.target.value)}
+                onChange={(e) => {
+                  setScrambles(e.target.value);
+                  if (!cloudBusy) setCloudStatus(null);
+                }}
                 placeholder={t('每行一个打乱', 'One scramble per line')}
               />
               {scrambleState.err ? (

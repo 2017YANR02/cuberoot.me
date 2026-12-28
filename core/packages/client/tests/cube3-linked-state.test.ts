@@ -9,7 +9,7 @@ const query = new URLSearchParams();
 vi.mock('next/navigation', () => ({ usePathname: () => '/zh/scramble/solver', useSearchParams: () => query }));
 vi.mock('nuqs', () => ({
   parseAsStringEnum: () => ({ withDefault: (value: string) => value }),
-  useQueryState: (_key: string, fallback: string) => [fallback, vi.fn()],
+  useQueryState: (key: string, fallback: string) => [query.get(key) ?? fallback, vi.fn()],
 }));
 vi.mock('@/hooks/useDocumentTitle', () => ({ useDocumentTitle: vi.fn() }));
 vi.mock('@/hooks/useT', () => ({ useT: () => (zh: string) => zh }));
@@ -52,6 +52,8 @@ beforeEach(() => {
   query.set('state', state);
 });
 afterEach(() => {
+  query.delete('view');
+  query.delete('scramble');
   act(() => root.unmount());
   vi.unstubAllGlobals();
 });
@@ -97,4 +99,16 @@ it('aborts an in-flight cloud request when leaving the document', async () => {
   expect(signal?.aborted).toBe(false);
   await act(async () => { window.dispatchEvent(new Event('pagehide')); });
   expect(signal?.aborted).toBe(true);
+});
+
+it('reports an oversized cloud batch inline before sending anything', async () => {
+  query.delete('state');
+  query.set('view', 'scramble');
+  query.set('scramble', 'R|U|D|B|L|F');
+  vi.mocked(sessionFetch).mockClear();
+  await render();
+  await act(async () => host.querySelector<HTMLButtonElement>('.move-input-actions .solve-action')!.click());
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('云端一次最多 5 条');
+  expect(vi.mocked(sessionFetch)).not.toHaveBeenCalled();
+  expect(requests).toHaveLength(0);
 });
