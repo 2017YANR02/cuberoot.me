@@ -9,7 +9,7 @@ import { CompactSelect } from '@/components/CompactSelect';
 import { SettingsPopover } from '@/components/TrainingSettings';
 import { Tooltip } from '@/components/Tooltip';
 import { runPlayerFullscreenTransition } from '@/lib/view-transition';
-import { simSpeedToTps, simTpsToSpeed } from '@/lib/sim_timing';
+import { SIM_MAX_TPS, SIM_MIN_TPS, simSpeedToTps, simTpsToSpeed } from '@/lib/sim_timing';
 import { Slider, Toggle, type SimSettings, type SliderUnit } from './SettingDrawer';
 import type World from './engine/world';
 import tweener, { type Tween } from './engine/tweener';
@@ -18,7 +18,7 @@ import './sim.css';
 
 // Match the compact playback rules in player-controls.css; keep hydration deterministic.
 const COMPACT_PLAYBACK = '(pointer: coarse) and (max-width: 767px), (pointer: coarse) and (orientation: landscape) and (min-width: 560px) and (max-height: 600px)';
-const UNIT_TPS: SliderUnit = { to: simSpeedToTps, from: simTpsToSpeed, min: 0.5, max: 6, step: 0.1, decimals: 1 };
+const UNIT_TPS: SliderUnit = { to: simSpeedToTps, from: simTpsToSpeed, min: SIM_MIN_TPS, max: SIM_MAX_TPS, rangeInUnits: true, step: 0.1, decimals: 1 };
 
 type PlaybackProps = Omit<ComponentProps<typeof PlaybackBar>, 'layout' | 'leading' | 'trailing' | 'labels'> & {
   settings: SimSettings;
@@ -29,13 +29,14 @@ type PlaybackProps = Omit<ComponentProps<typeof PlaybackBar>, 'layout' | 'leadin
   options?: ReactNode;
   fullscreenButton?: ReactNode;
   settingsButtonRef?: RefObject<HTMLButtonElement | null>;
+  preparation?: number | null;
   lesson?: boolean;
   endAnchor?: boolean;
 };
 
 export function SimPlaybackControls({
   settings, onSettingsChange, backViewButton, onResetView, canvasTools, options, fullscreenButton, settingsButtonRef,
-  lesson = false, endAnchor = true, ...transport
+  preparation, lesson = false, endAnchor = true, ...transport
 }: PlaybackProps) {
   const t = useT();
   const controls = useRef<HTMLDivElement>(null);
@@ -73,6 +74,9 @@ export function SimPlaybackControls({
   </div>;
   return (
     <div ref={controls} className="sim-stage-controls" data-compact={compactPlayback || undefined}>
+      {preparation != null && <output className="sim-preparing">
+        {t('正在准备手部动作', 'Preparing hand movements')} {Math.min(99, Math.round(preparation * 100))}%
+      </output>}
       <PlaybackBar layout={compactPlayback ? 'wide' : 'balanced'}
         {...transport}
         leading={compactPlayback ? undefined : speedControl}

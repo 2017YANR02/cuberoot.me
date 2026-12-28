@@ -3,7 +3,7 @@ import { GRIP_MARK_SPLIT, hasBalancedGrouping, parseGripMark, stripUpstreamMarks
 import { cleanReconAlgForPlayer as cleanForPlayer, expandReconGroupRepeats } from '@cuberoot/shared/recon-completion';
 import { TwistAction } from './engine/nxn/twister';
 import type { FingerAnnotation } from '@/lib/alg-finger-marks';
-import type { GripName, HandSide, PinSpec } from './engine/hands/handsRig';
+import type { Axis, GripName, HandSide, PinSpec } from './engine/hands/handsRig';
 import type { FormulaLesson } from './grips/techniqueLessons';
 import { FTN_TOKEN, parseFtnPin } from './engine/hands/ftn';
 import { PUSH_TOKEN } from './alg-manipulation';
@@ -11,7 +11,7 @@ import { PUSH_TOKEN } from './alg-manipulation';
 import type { UpperFrontRelay } from './engine/hands/nextFingerPreparation';
 import type { WristStroke } from './engine/hands/frontUpperWideGrip';
 
-export type NxnPlayItem = { kind: 'move'; action: TwistAction; push?: boolean; pin?: PinSpec; ftn?: string; annotation?: FingerAnnotation; lesson?: FormulaLesson; wristStroke?: WristStroke; wristConnection?: 'hold-front-index' | 'land-down'; wideColumnHold?: HandSide; upperFrontRelay?: UpperFrontRelay } | { kind: 'grip'; grip: GripName; side: HandSide };
+export type NxnPlayItem = { kind: 'move'; action: TwistAction; inspectionAxis?: Axis; push?: boolean; pin?: PinSpec; ftn?: string; annotation?: FingerAnnotation; lesson?: FormulaLesson; wristStroke?: WristStroke; wristConnection?: 'hold-front-index' | 'land-down'; wideColumnHold?: HandSide; upperFrontRelay?: UpperFrontRelay } | { kind: 'grip'; grip: GripName; side: HandSide };
 
 /** A prescribed finger path or wrist stroke owns its direction during grip reconstruction. */
 export function hasWrittenWristArc(item: Extract<NxnPlayItem, { kind: 'move' }>): boolean {
@@ -42,9 +42,22 @@ export function oppositePushDirection(upper: NxnPlayItem, lower?: NxnPlayItem): 
 /** NxN 解法串 → 播放项(move + 换手记号)。坏 token 由 Alg 抛错,调用方 catch。
  *  注释先剥(cleanForPlayer 在记号切分之后才跑,注释里的 ↑/↓/· 不能算步)。 */
 export function parseNxnItems(text: string): NxnPlayItem[] {
+  // Only explicitly labelled opening rotations set the inspection orientation.
+  // Keep them on the cube timeline, including when stepping or scrubbing.
+  let opening = true;
+  let inspectionCount = 0;
   const noComments = text.replace(/[′‘＇’]/g, "'")
     .split(/\r?\n/)
-    .map((l) => { const i = l.indexOf('//'); return i >= 0 ? l.slice(0, i) : l; })
+    .map(line => {
+      const i = line.indexOf('//');
+      const moves = i < 0 ? line : line.slice(0, i);
+      if (opening && moves.trim()) {
+        opening = i >= 0 && /^(?:insp(?:ection)?|观察)$/i.test(line.slice(i + 2).trim())
+          && /^(?:[xyz](?:2'?|'2?)?\s*)+$/i.test(moves.trim());
+        if (opening) inspectionCount += moves.match(/[xyz]/gi)?.length ?? 0;
+      }
+      return moves;
+    })
     .join('\n');
   const items: NxnPlayItem[] = [];
   // Expand counted groups before a grip can split their opening and closing parentheses.
@@ -123,6 +136,12 @@ export function parseNxnItems(text: string): NxnPlayItem[] {
       buf += chunk;
     }
     flush();
+  }
+  for (let i = 0; i < inspectionCount && i < items.length; i++) {
+    const item = items[i];
+    if (item.kind !== 'move') break;
+    const axis = item.action.sign;
+    if (axis === 'x' || axis === 'y' || axis === 'z') item.inspectionAxis = axis;
   }
   return items;
 }

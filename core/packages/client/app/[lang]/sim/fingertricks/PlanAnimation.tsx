@@ -23,7 +23,7 @@ type Phase = HandsLoadState['hands'] | 'webgl' | 'unavailable';
 
 function planSettings(saved: SimSettings): SimSettings {
   return resolveBackViewOptions({
-    ...saved, hands: true, fullBody: false, showSmplxBody: false, viewMode: 'cube',
+    ...saved, hands: true, hint: false, fullBody: false, showSmplxBody: false, viewMode: 'cube',
     roomTheme: 'off', pictureCube: false, debugIsolate: 'off', pointerTurns: false, dragEmpty: 'view',
     viewAngle: DEFAULT_SETTINGS.viewAngle, viewGradient: DEFAULT_SETTINGS.viewGradient, playbackMode: 'algorithm',
   });

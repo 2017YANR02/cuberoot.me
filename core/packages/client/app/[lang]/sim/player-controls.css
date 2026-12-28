@@ -1269,6 +1269,14 @@
 .sim-settings-section .sim-puzzle-body { padding: 8px 0; }
 
 .sim-stage-controls { width: 100%; min-width: 0; }
+.sim-preparing {
+  display: block;
+  text-align: center;
+  padding-bottom: 4px;
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
 .sim-preview-notice {
   display: flex;
   align-items: center;

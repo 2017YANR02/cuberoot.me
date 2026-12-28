@@ -72,7 +72,7 @@ describe('sim TPS timing', () => {
     expect(play([8, 44, 19, 54])).toBeCloseTo(play([125]), 10);
   });
 
-  it.each([0.5, 2, 6])('includes finger preparation in each beat at %s TPS', tps => {
+  it.each([0.5, 2, 6, 12])('includes finger preparation in each beat at %s TPS', tps => {
     for (const cadence of [[1000 / 60], [1000 / 120], [1000 / 144], [8, 19, 75, 11, 42]]) {
       const cube = new Cube(3);
       let readyMs = 0;
@@ -108,6 +108,53 @@ describe('sim TPS timing', () => {
         stop();
         cube.dispose();
       }
+    }
+  });
+
+  it('presents the solved hand frame with its matching half turn, even across a missed paint', () => {
+    const cube = new Cube(3);
+    const start = cube.serialize();
+    const layer = cube.table.groups.x[2];
+    let pose = 0, shown = 0, published = 0;
+    const surface = { bytes: 8, read: () => pose, display: (angle: number) => { shown = angle; } };
+    const hands = {
+      isEnabled: true,
+      playbackSurface: () => surface,
+      samplePlayback: (source: Cube, run: () => void) => {
+        hands.tick = () => { pose = source.table.groups.x[2].angle; };
+        run();
+      },
+      tick: () => {},
+    };
+    const world: World = Object.assign(Object.create(World.prototype), { cube, hands });
+    vi.useFakeTimers();
+    vi.stubGlobal('window', globalThis);
+    try {
+      cube.twister.halfTurnDirection = () => -1;
+      const stop = world.bufferHandPlayback(cube, 5, 0, 1, (_, rehearsal) => {
+        if (!rehearsal || rehearsal.step) return false;
+        rehearsal.step++;
+        rehearsal.publish(() => published++);
+        rehearsal.cube.twister.twist(new TwistAction('R2'), false, false, 60);
+      }, vi.fn(), vi.fn(), vi.fn());
+      vi.runAllTimers();
+      expect(published).toBe(0);
+      expect(cube.serialize()).toBe(start);
+      cube.twister.halfTurnDirection = () => 1;
+      world.tickHands(16);
+      expect(published).toBe(1);
+      expect(layer.angle).toBeLessThan(0);
+      expect(shown).toBe(layer.angle);
+      world.tickHands(1000 / 30);
+      expect(shown).toBe(layer.angle);
+      world.tickHands(100);
+      expect(cube.busy).toBe(false);
+      expect(cube.serialize()).not.toBe(start);
+      stop?.();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+      cube.dispose();
     }
   });
 
@@ -173,12 +220,12 @@ describe('sim TPS timing', () => {
     expect(simSpeedToTicks(0)).toBe(120);
     expect(simSpeedToTps(0)).toBe(0.5);
     expect(simStepDurationMs(0.5)).toBe(2000);
-    expect(simSpeedToTicks(100)).toBe(10);
-    expect(simSpeedToTps(100)).toBe(6);
+    expect(simSpeedToTicks(100)).toBe(5);
+    expect(simSpeedToTps(100)).toBe(12);
     expect(simStepDurationMs(6)).toBeCloseTo(1000 / 6);
     expect(simTpsToSpeed(0.5)).toBe(0);
-    expect(simTpsToSpeed(6)).toBe(100);
-    expect(simSpeedToTicks(Number.NaN)).toBe(65);
+    expect(simTpsToSpeed(12)).toBe(100);
+    expect(simSpeedToTicks(Number.NaN)).toBe(62.5);
     expect(simSpeedToTps(simTpsToSpeed(SIM_DEFAULT_TPS))).toBeCloseTo(1.0, 12);
     expect(simSpeedToTps(DEFAULT_SETTINGS.speed)).toBeCloseTo(1.0, 12);
   });

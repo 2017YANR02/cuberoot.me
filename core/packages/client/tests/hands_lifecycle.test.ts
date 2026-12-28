@@ -14,7 +14,7 @@ import { SIZE } from '@/app/[lang]/sim/engine/define';
 import { homeLeft, homeRight } from '@/app/[lang]/sim/engine/hands/handPoses';
 import { findGripMarks } from '@cuberoot/shared/alg-notation';
 import { HalfPalmPose } from '@/app/[lang]/sim/engine/hands/halfPalmPose';
-import { FingerSurfaceSampler } from '@/app/[lang]/sim/engine/hands/fingerCollision';
+import { FingerSurfaceSampler, FINGER_NAMES } from '@/app/[lang]/sim/engine/hands/fingerCollision';
 import { measureIndexContact, readDiagnosticPieces } from '@/app/[lang]/sim/engine/hands/uContactGeometry';
 import { UContactRecorder } from '@/app/[lang]/sim/engine/hands/uContactRecorder';
 
@@ -163,39 +163,75 @@ describe('hand playback and loading lifecycle', () => {
     expect(frame.grips).toEqual({R: 'home', L: 'home'});
     expect(frame.models.L.group.quaternion.clone().normalize().angleTo(homeLeft().quat.clone().normalize())).toBeLessThan(1e-6);
   });
-  it.each([['x', -1], ['x', 1], ['y', -1], ['y', 1]] as const)(
-    'carries both palms through a formula %s turn (%i) in playback and seek', async (axis, dir) => {
-      const { rig, cube } = createRig();
+  it('exchanges support mid-turn and lands on the same grips as seeking', async () => {
+    const { rig, cube } = createRig();
+    await ready(rig);
+    let frame!: HandDiagnosticFrame;
+    rig.subscribeDiagnostics(value => { frame = value; });
+    rig.tick(0);
+    const layers = [0, 1, 2];
+    for (const axis of ['x', 'y', 'z'] as const) for (const dir of [1, -1] as const) {
+      const initial = { R: frame.models.R.group.quaternion.clone(), L: frame.models.L.group.quaternion.clone() };
+      rig.stageFollowing({ axis, layers, dir, quarters: 1 });
+      for (const group of cube.table.groups[axis]) group.angle = dir * Math.PI / 4;
+      rig.tick(16, false, false);
+      // At the handoff the wrists face opposite ways around the same axis.
+      const rotation = (side: 'L' | 'R') => frame.models[side].group.quaternion.clone().multiply(initial[side].clone().invert());
+      expect(rotation('L').angleTo(rotation('R'))).toBeCloseTo(Math.PI / 2, 3);
+      for (const group of cube.table.groups[axis]) group.angle = dir * Math.PI / 2;
+      rig.tick(16, false, false);
+      for (const group of cube.table.groups[axis]) group.angle = 0;
+      rig.tick(16, false, false);
+      const sought = simulateGrips([{ axis, layers, quarters: dir }], 3);
+      for (const side of ['L', 'R'] as const) {
+        expect(frame.grips[side]).toBe('home');
+        expect(rotation(side).angleTo(sought[side])).toBeLessThan(.001);
+      }
+    }
+  });
+
+  it.runIf(haveManoHands)('keeps a supporting grip during formula rotations', async () => {
+    await useManoHands();
+    const { rig } = createRig(), cube = new Cube(3);
+    try {
+      const { x, y, z } = cube.table.groups;
+      rig.attachCube({ order: 3, table: { groups: { x, y, z } }, twister: cube.twister });
       await ready(rig);
       let frame!: HandDiagnosticFrame;
-      rig.subscribeDiagnostics(value => { frame = value; });
-      const layers = [0, 1, 2];
-      const pose = simulateGrips([{ axis, layers, quarters: dir }], 3);
-      rig.stageFollowing({ axis, layers, dir, quarters: 1 });
-      const groups = cube.table.groups[axis];
-      for (let degrees = 1; degrees <= 90; degrees++) {
-        for (const group of groups) group.angle = dir * degrees * Math.PI / 180;
-        rig.tick(4);
-      }
-      const carried = { R: frame.models.R.group.quaternion.clone(), L: frame.models.L.group.quaternion.clone() };
-      for (const group of groups) group.angle = 0;
-      for (let i = 0; i < 35; i++) {
-        rig.tick(16, false, false);
-        for (const side of ['L', 'R'] as const) {
-          expect(frame.models[side].group.quaternion.angleTo(carried[side])).toBeLessThan(.001);
+      rig.subscribeDiagnostics(next => { frame = next; });
+      rig.tick(0);
+      const skin = { R: new FingerSurfaceSampler(frame.models.R), L: new FingerSurfaceSampler(frame.models.L) };
+      for (const axis of ['x', 'y', 'z'] as const) for (const dir of [1, -1] as const) {
+        const preview = cube.twister.previewTurn(new TwistAction(axis, dir < 0))!;
+        rig.stageFollowing({ axis, dir, layers: [0, 1, 2], quarters: 1 });
+        const errors: string[] = [];
+        for (let degree = 1; degree <= 90; degree++) {
+          preview.seek(degree / 90);
+          rig.tick(10, false, false);
+          const pieces = readDiagnosticPieces(cube);
+          let supported = 0;
+          for (const side of ['R', 'L'] as const) {
+            let contacts = 0;
+            for (const finger of FINGER_NAMES) {
+              const info = measureIndexContact(skin[side].samplePoints(finger), pieces);
+              if (info.penetration.depthU > 1e-4) errors.push(degree + side + finger + '-' + info.penetration.depthU.toFixed(2));
+              if (info.contacts.length) contacts++;
+            }
+            supported = Math.max(supported, contacts);
+          }
+          const left = FINGER_NAMES.map(name => skin.L.liveSurface(name));
+          for (const r of FINGER_NAMES) {
+            const finger = skin.R.liveSurface(r);
+            if (left.some(other => finger.crosses(other))) errors.push(degree + 'R' + r);
+          }
+          if (supported < 2) errors.push('unsupported ' + degree);
         }
+        expect(errors, axis + dir).toEqual([]);
+        preview.release();
+        rig.tick(16, false, false);
       }
-      const seek = createRig().rig;
-      seek.setGrips(pose.R, pose.L, pose.wristAngles);
-      await ready(seek);
-      let sought!: HandDiagnosticFrame;
-      seek.subscribeDiagnostics(value => { sought = value; });
-      seek.tick(0);
-      for (const side of ['L', 'R'] as const) {
-        expect(sought.models[side].group.quaternion.angleTo(carried[side])).toBeLessThan(.001);
-        if (axis === 'x') expect(frame.grips[side]).toBe(dir < 0 ? 'down' : 'up');
-      }
-    });
+    } finally { cube.dispose(); }
+  }, 30000);
 
   it.each([['x', -1, 1, 'down'], ['y', 1, 1, 'up'], ['z', -1, 2, 'halfDown']] as const)(
     'lands a whole %s turn directly in its written grips', async (axis, dir, quarters, grip) => {

@@ -12,7 +12,7 @@ import { SlidersHorizontal } from '@app-foundation/icons/lucide';
 import CollapsibleSection from './CollapsibleSection';
 import SimAppearancePresets from './SimAppearancePresets';
 import PictureCubeEditor, { PictureFaceMiniNet } from './PictureCubeEditor';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type World from './engine/world';
 import { canSpreadPart, defaultTurnResponse, speedCubeExtent, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
@@ -323,7 +323,7 @@ const UNIT_YAW_TWISTY: SliderUnit = { to: (v) => (50 - v) * 3.6, from: (d) => 50
 // 上下(pitch):(50−v)·1.8 本就「上 = 正 = 俯视」,默认 33 → +31°,符号无需翻。
 const UNIT_PITCH: SliderUnit = { to: (v) => (50 - v) * 1.8, from: (d) => 50 - d / 1.8, min: -90, max: 90, step: 1, decimals: 0, suffix: '°' };
 
-export default function SimAppearancePanel({
+function SimAppearancePanel({
   open = true, onToggle,
   world, handLoad,
   order, puzzleKind,
@@ -764,8 +764,11 @@ export default function SimAppearancePanel({
                 (面板形状仍保持每拼图一致:控件常显,只是不可点)。 */}
             {caps.supports.thickness && (<Toggle label={t('立体贴片', 'Sticker thickness')} value={settings.thickness} onChange={(v) => set('thickness', v)} disabled={!caps.supports.thickness} title={hint(caps.supports.thickness)} />)}
             {caps.supports.hollow && (<Toggle label={t('镂空', 'Hollow')} value={settings.hollow} onChange={(v) => set('hollow', v)} disabled={!caps.supports.hollow} title={hint(caps.supports.hollow)} />)}
-            {/* 提示贴片(hint)两条路径都支持(引擎 hint / cubing.js hintFacelets)→ 不灰。 */}
-            {caps.supports.hint && (<Toggle label={t('提示贴片', 'Hint facelets')} value={settings.hint} onChange={(v) => set('hint', v)} disabled={!caps.supports.hint} title={hint(caps.supports.hint)} />)}
+            {caps.supports.hint && (
+              <Toggle label={t('提示贴片', 'Hint facelets')} value={settings.hint} onChange={(v) => set('hint', v)}
+                disabled={handsEnabled}
+                title={handsEnabled ? t('关闭手指后可开启提示贴片', 'Turn off Hands to enable Hint facelets') : undefined} />
+            )}
             {/* 箭头贴片仅 NxN 引擎生效(cube.arrow),非 NxN 拼图无此属性 → 仅 NxN 显示。
                 用户指定的唯一例外。 */}
             {caps.supports.arrow && (
@@ -1071,3 +1074,6 @@ export default function SimAppearancePanel({
     </CollapsibleSection>
   );
 }
+
+// Changes to the current playback step do not affect the appearance controls.
+export default memo(SimAppearancePanel);

@@ -20,7 +20,7 @@ import { studioPreview } from './engine/hands/humanoit';
 import { DEFAULT_SKIN_TONE, isSkinTone, type SkinTone } from './engine/hands/skinTone';
 import { puzzleCaps, resolveCaps, type IsolateKind } from './simCaps';
 import { timing } from './engine/tweenTiming';
-import { SIM_DEFAULT_TPS, simSpeedToTicks, simTpsToSpeed } from '@/lib/sim_timing';
+import { SIM_DEFAULT_TPS, SIM_TICKS_PER_SECOND, simSpeedToTicks, simTpsToSpeed } from '@/lib/sim_timing';
 import Cubelet from './engine/nxn/cubelet';
 import { MIRROR_DEFAULT_COLOR, mirrorFaces } from '@/components/puzzle-models/mirror/mirrorGeometry';
 export { MIRROR_DEFAULT_COLOR } from '@/components/puzzle-models/mirror/mirrorGeometry';
@@ -327,8 +327,11 @@ export function loadSettings(): SimSettings {
       ?? window.localStorage.getItem(STORAGE_KEY);
     const preview = studio ? { hands: true, humanoit: true, fullBody: true, faceLabels: false } : {};
     if (!raw) return { ...DEFAULT_SETTINGS, pictureFaces, ...preview };
-    const parsed = JSON.parse(raw) as Partial<SimSettings> & { checkeredBg?: boolean };
+    const parsed = JSON.parse(raw) as Partial<SimSettings> & { checkeredBg?: boolean; speedVersion?: number };
     const merged = { ...DEFAULT_SETTINGS, ...parsed, pictureFaces };
+    // Stored speeds used 120..10 ticks before the 12 TPS range.
+    if (!parsed.speedVersion && typeof parsed.speed === 'number')
+      merged.speed = simTpsToSpeed(SIM_TICKS_PER_SECOND / (120 - 1.1 * Math.max(0, Math.min(100, parsed.speed))));
     // Upgrade the old core appearance once without changing saved face colours.
     if (parsed.cuberAppearanceVersion !== DEFAULT_SETTINGS.cuberAppearanceVersion) {
       if (parsed.coreColor?.toLowerCase() === '#202020') merged.coreColor = CUBER_APPEARANCE.core;
@@ -400,7 +403,7 @@ export function loadSettings(): SimSettings {
 export function saveSettings(s: SimSettings): boolean {
   if (typeof window === 'undefined') return false;
   const { pictureFaces, ...compactSettings } = s;
-  const saved = persistItem(studioPreview() ? STUDIO_STORAGE_KEY : STORAGE_KEY, JSON.stringify(compactSettings));
+  const saved = persistItem(studioPreview() ? STUDIO_STORAGE_KEY : STORAGE_KEY, JSON.stringify({ ...compactSettings, speedVersion: 2 }));
   // Image payloads are large. Slider / camera updates create a new settings object but
   // preserve this nested reference, so only a real upload/remove rewrites the payload.
   if (pictureFaces !== lastSavedPictureFaces) {
@@ -466,8 +469,9 @@ export function applySettings(world: World, s: RenderSettings, prev?: RenderSett
   // 手指(指法演示):意愿写进 world,实际显隐由 world.syncHands 按拼图门控
   // (标准二、三阶);内部已含 resize,所以放最前,后面的 resize 拿到的取景已是最终值。
   // 手模资产先于开关:切资产要销毁重建 rig,先设好再 syncHands 免得建完又拆。
-  world.setHandsWanted(supports.hands && s.hands === true);
-  const characterAvailable = world.puzzleKind === 3 && supports.hands && s.hands === true;
+  const handsEnabled = supports.hands && s.hands === true;
+  world.setHandsWanted(handsEnabled);
+  const characterAvailable = world.puzzleKind === 3 && handsEnabled;
   const fullBody = characterAvailable && s.fullBody === true;
   world.hands?.setHumanoit(characterAvailable && s.humanoit === true, fullBody);
   world.setHandsFullBody(fullBody);
@@ -541,7 +545,7 @@ export function applySettings(world: World, s: RenderSettings, prev?: RenderSett
     const coreColor = supports.coreColor ? s.coreColor : DEFAULT_SETTINGS.coreColor;
     cube.instancedRenderer.setCoreAppearance(coreColor, cuberLighting ? CUBER_APPEARANCE.specular : COLORS.Gray);
     cube.instancedRenderer.hollow = supports.hollow && s.hollow;
-    cube.instancedRenderer.hint = supports.hint && s.hint && !roomsActive;
+    cube.instancedRenderer.hint = supports.hint && s.hint && !handsEnabled && !roomsActive;
     if (hintBg) cube.instancedRenderer.setHintBackdrop(hintBg);
     // 内核色: frame (CORE + CORE_BASIC,前者 Phong 后者 Basic) + 内层 slice 填充板共享
     Cubelet.CORE.color.set(coreColor);
@@ -670,6 +674,7 @@ export interface SliderUnit {
   max: number;
   step: number;
   decimals: number;
+  rangeInUnits?: boolean;
   /** 单位后缀(× / °),不设则不显示 */
   suffix?: string;
 }
@@ -721,6 +726,7 @@ export function ValueField({ display, decimals, min, max, step, suffix, disabled
 }
 
 export function Slider({ label, value, onChange, disabled, title, unit }: { label: string; value: number; onChange: (v: number) => void; disabled?: boolean; title?: string; unit?: SliderUnit }) {
+  const range = unit?.rangeInUnits ? unit : undefined;
   return (
     <Tooltip content={title ?? ''}>{tip => <label {...tip} className={'sim-slider' + (disabled ? ' sim-slider--disabled' : '')} aria-disabled={disabled || undefined}>
       <div className="sim-slider-row">
@@ -747,11 +753,12 @@ export function Slider({ label, value, onChange, disabled, title, unit }: { labe
         type="range"
         aria-label={label}
         aria-valuetext={unit ? unit.to(value).toFixed(unit.decimals) + (unit.suffix ?? '') : undefined}
-        min={0}
-        max={100}
-        value={value}
+        min={range?.min ?? 0}
+        max={range?.max ?? 100}
+        step={range?.step}
+        value={range ? range.to(value) : value}
         disabled={disabled}
-        onChange={(e) => onChange(Number(e.target.value))}
+        onChange={(e) => onChange(range ? range.from(e.target.valueAsNumber) : e.target.valueAsNumber)}
       />
     </label>}</Tooltip>
   );

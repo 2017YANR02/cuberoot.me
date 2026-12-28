@@ -455,7 +455,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     return n;
   }, [requested.puzzle]);
 
-  const [settings, setSettings] = useState<SimSettings>(() => {
+  const [storedSettings, setSettings] = useState<SimSettings>(() => {
     const saved = resolveBackViewOptions(seed?.settings ?? { ...loadSettings(), viewMode: 'cube' as const });
     if (!requested.anchor) return saved;
     return { ...saved, playbackMode: requested.anchor === 'end' ? 'algorithm' : 'moves' };
@@ -463,8 +463,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   // Resolve the actual model before sharing or snapshotting. A saved picture
   // or room still needs the simple renderer, as do standalone drawing views.
   const defaultMatte = animationMode && supportsSpeedCube(puzzleParam)
-    && !roomCubeActive(puzzleParam, settings.roomTheme)
-    && !(typeof puzzleParam === 'number' && settings.pictureCube);
+    && !roomCubeActive(puzzleParam, storedSettings.roomTheme)
+    && !(typeof puzzleParam === 'number' && storedSettings.pictureCube);
   const query = useMemo(() => {
     if (requested.hardware === 'cuberoot' && requested.edition === 'original' && requested.renderer === 'speed') {
       // A legacy workshop URL carries a real recipe. Keep its controls on a modeled edition.
@@ -748,6 +748,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   // Publish only after setPuzzle + settings have completed. The URL changes before
   // that parent effect; children must not replay the new puzzle on the old cube.
   const [activeCube, setActiveCube] = useState<World['cube'] | null>(null);
+  // Normalize old saves and embedded presets too. Puzzles without a hand
+  // model can still use hints even if the hand preference is remembered.
+  const supportsHands = resolveCaps(puzzleKind, selectedRenderer, exploded, speedCube?.uncap).supports.hands;
+  const settings = useMemo(() => supportsHands && storedSettings.hands && storedSettings.hint
+    ? { ...storedSettings, hint: false } : storedSettings, [storedSettings, supportsHands]);
   const roomsActive = !twisty && !speedActive && roomCubeActive(puzzleParam, settings.roomTheme);
   const netMode = !blind && !showLesson && !roomsActive && !speedActive && settings.viewMode === 'net' && typeof puzzleParam === 'number';
   const clockMode = puzzleParam === 'clock' && !speedActive;
@@ -2833,7 +2838,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         {animationMode && (puzzleKind === 2 || puzzleKind === 3 || puzzleKind === 4) && <AppLink href={puzzleKind === 3 ? '/sim/grips' : '/sim/grips?order=' + puzzleKind} prefetch={false} className="sim-open-recon">
           {t('起手与手法', 'Grip & turn atlas')}
         </AppLink>}
-        {animationMode && resolveCaps(puzzleKind, selectedRenderer, exploded, speedCube?.uncap).supports.hands && (
+        {animationMode && supportsHands && (
           <AppLink className="sim-open-recon" href={`/sim/hand?tone=${settings.skinTone}`} prefetch={false} target="_blank" rel="noopener">
             {t('手部调试', 'Hand Studio')}
           </AppLink>

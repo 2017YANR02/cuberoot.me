@@ -20,7 +20,7 @@ import { bindPalmArch } from './palmArch';
 import { blendWristSurface } from './wristSurface';
 import * as THREE from "three";
 import { createNormalKernel, loadPalmModule } from '@/wasm/half-palm/accelerator';
-import { staticUrl } from "@/lib/stats-base";
+import { BROWSER_STATIC_ORIGIN, staticUrl } from "@/lib/stats-base";
 import { adaptGltfHand, JOINT_CHAINS } from "./handModelGltf";
 import { bindFingerAnatomy, controlRotation } from './fingerAnatomy';
 import { type FingerName, type HandModel } from "./handModel";
@@ -411,7 +411,7 @@ function makePoseCorrective(model: HandModel, geo: THREE.BufferGeometry, data: M
  *  = 旧缓存静默降级,2026-07-12 焊臂实测教训)。 */
 export async function loadManoHand(side: 1 | -1, skinMat: THREE.Material, signal?: AbortSignal): Promise<HandModel> {
   const name = side === -1 ? "right" : "left";
-  const url = staticUrl(`/sim/hands/mano/${name}.mano.json`) + "?v=5";
+  const url = `${BROWSER_STATIC_ORIGIN}/sim/hands/mano/${name}.mano.json?v=5`;
   const res = await fetch(url, { signal });
   if (!res.ok) throw new Error(`mano hand asset missing (${res.status} ${url}) — run scripts/convert-mano.py`);
   const data = (await res.json()) as ManoHandData;
