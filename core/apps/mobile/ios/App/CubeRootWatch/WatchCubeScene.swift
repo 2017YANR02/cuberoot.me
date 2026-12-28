@@ -47,6 +47,7 @@ private final class SceneWorker {
     private var engine: OpaquePointer?
     private var replayLoaded = false
     private var cacheVersion = ""
+    private var algorithmKeys = Set<String>()
     private var cachedRevision = -1
     deinit { cw_destroy(engine) }
     func evaluate(_ source: String) throws -> String {
@@ -78,8 +79,10 @@ private final class SceneWorker {
                 _ = try evaluate(String(contentsOf: script, encoding: .utf8))
                 let data = try String(contentsOf: dataURL, encoding: .utf8)
                 let metadata = try JSONSerialization.jsonObject(with: Data(data.utf8)) as? [String: Any]
-                guard let version = metadata?["analysisVersion"] as? String else { throw NSError(domain: "WatchReplayCacheVersion", code: 1) }
+                guard let version = metadata?["analysisVersion"] as? String,
+                      let keys = metadata?["algorithmKeys"] as? [String] else { throw NSError(domain: "WatchReplayCacheVersion", code: 1) }
                 cacheVersion = version
+                algorithmKeys = Set(keys)
                 _ = try evaluate("WatchReplay.configureOffline(\(data))")
                 if let url = try? WatchTimerDisk.url("watch-replay-cache.json"), let bytes = try? Data(contentsOf: url),
                    let saved = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
@@ -121,8 +124,7 @@ private final class SceneWorker {
         let requests = try JSONDecoder().decode([String].self, from: Data(evaluate("WatchReplay.requests()").utf8))
         for key in requests {
             let set = String(key.split(separator: "/").last ?? "")
-            let allowed = ["oll", "pll", "zbll", "ollcp", "1lll", "coll", "ell", "zbls", "vls", "wv", "sv", "cmll"]
-            let url = allowed.contains(set) ? Bundle.main.url(forResource: set, withExtension: "json", subdirectory: "WatchAlgorithms") : nil
+            let url = algorithmKeys.contains(key) ? Bundle.main.url(forResource: set, withExtension: "json", subdirectory: "WatchAlgorithms") : nil
             let contents = try url.map { try String(contentsOf: $0, encoding: .utf8) } ?? "null"
             let keyJSON = String(decoding: try JSONEncoder().encode(key), as: UTF8.self)
             let indexURL = url?.deletingPathExtension().appendingPathExtension("index.json")

@@ -91,5 +91,6 @@ export async function buildReviewAlgorithms(outDir: string) {
     }
     await writeFile(stamp, indexVersion);
   }
-  return { version: indexVersion, algorithmFile };
+  // Some sets (F2L) have no case index but must still be available offline.
+  return { version: indexVersion, algorithmFile, algorithmKeys: Object.keys(files) };
 }
