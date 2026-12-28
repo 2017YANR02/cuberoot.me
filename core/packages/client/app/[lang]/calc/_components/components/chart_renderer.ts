@@ -140,6 +140,19 @@ function createSvgElement<K extends keyof SVGElementTagNameMap>(
   return el;
 }
 
+// The imperative SVG is redrawn on every drag. Reuse the React-rendered
+// badge without creating a React root for each bar and each frame.
+function drawRecordBadge(group: SVGGElement, x: number, y: number): void {
+  const badge = chartContainer?.querySelector('[hidden] > .record-badge');
+  if (!badge) return;
+  const box = createSvgElement('foreignObject', {
+    x: x - 15, y: y - 8, width: 30, height: 16, 'pointer-events': 'none',
+  });
+  box.style.cssText = 'text-align:center;line-height:0';
+  box.appendChild(badge.cloneNode(true));
+  group.appendChild(box);
+}
+
 // ── 坐标映射 ──
 
 /** centiseconds → SVG Y 坐标 */
@@ -582,22 +595,8 @@ function drawBarLabels(): void {
       label.textContent = labelText;
       gLabels.appendChild(label);
 
-      // NOTE: WR badge — 白字红底圆角框
       if (isWR(state.event, 'single', val)) {
-        const wrY = Math.max(Y_MARGIN_TOP, y) - 14;
-        const wrW = 22, wrH = 12, wrR = 3;
-        gLabels.appendChild(createSvgElement('rect', {
-          x: x - wrW / 2, y: wrY - wrH / 2,
-          width: wrW, height: wrH, rx: wrR,
-          fill: PAL.danger,
-        }));
-        const badge = createSvgElement('text', {
-          x, y: wrY + 3.5,
-          'text-anchor': 'middle', fill: PAL.onColor,
-          'font-size': 8, 'font-weight': '700',
-        });
-        badge.textContent = 'WR';
-        gLabels.appendChild(badge);
+        drawRecordBadge(gLabels, x, Math.max(8, y - 21));
       }
     }
     pSlot++;
@@ -940,22 +939,8 @@ function drawAverages(): void {
 
       gAvg.appendChild(avgBadgeGroup);
 
-      // NOTE: WR badge — 白字红底圆角框
       if (isWR(state.event, 'average', result.avg)) {
-        const wrX = rx - 12, wrY = cy - fontSize / 2 - 4;
-        const wrW = 22, wrH = 12, wrR = 3;
-        gAvg.appendChild(createSvgElement('rect', {
-          x: wrX, y: wrY - wrH / 2,
-          width: wrW, height: wrH, rx: wrR,
-          fill: PAL.danger,
-        }));
-        const wrLabel = createSvgElement('text', {
-          x: wrX + wrW / 2, y: wrY + 3.5,
-          'text-anchor': 'middle', fill: PAL.onColor,
-          'font-size': 8, 'font-weight': '700',
-        });
-        wrLabel.textContent = 'WR';
-        gAvg.appendChild(wrLabel);
+        drawRecordBadge(gAvg, rx - 1, Math.max(8, cy - fontSize / 2 - 10));
       }
     } else if (result && result.complete && result.avg !== undefined && result.avg >= DNF_VALUE) {
       // DNF average — 纯文字

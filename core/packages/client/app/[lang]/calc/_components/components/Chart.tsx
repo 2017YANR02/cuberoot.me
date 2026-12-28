@@ -4,6 +4,7 @@
 // 通过 useEffect 驱动 initChart/render，通过 useCalcStore 订阅状态变更
 
 import { useEffect, useRef } from 'react';
+import { RecordBadge } from '@/components/RecordBadge';
 import { useCalcStore } from '../stores/calc_store';
 import {
   initChart, destroyChart,
@@ -45,7 +46,9 @@ export function Chart({ readOnly = false, recordsReady }: { readOnly?: boolean; 
   }, [times, seedOn, event, playerEnabled, names, targetAvgs, readOnly, recordsReady]);
 
   return (
-    <div id="chart-container" ref={containerRef} />
+    <div id="chart-container" ref={containerRef}>
+      <span hidden><RecordBadge record="WR" /></span>
+    </div>
   );
 }
 

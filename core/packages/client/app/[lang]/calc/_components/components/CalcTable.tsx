@@ -3,6 +3,7 @@
 // NOTE: 指标对比表格 — 从 calc_table.js 迁移
 // 显示 Best/Worst/Average/BPA/WPA/Mo2~Mo4 等所有计算指标
 
+import { displayCuberName } from '@/lib/cuber-name-display';
 import MoreToggle from '@/components/MoreToggle';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -97,9 +98,9 @@ export function CalcTable() {
           <tr>
             <th>{tr({ zh: '指标', en: 'Metric'
             })}</th>
-            <th>{state.names[state.seedOn] || 'A'}</th>
+            <th>{displayCuberName(state.names[state.seedOn] || 'A', isZh)}</th>
             {state.playerEnabled[1] && (
-              <th>{state.names[state.seedOn + 1] || 'B'}</th>
+              <th>{displayCuberName(state.names[state.seedOn + 1] || 'B', isZh)}</th>
             )}
           </tr>
         </thead>

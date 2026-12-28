@@ -17,6 +17,7 @@ import { isWR } from '../engine/wr_data';
 import { recordAndUpdate, nextCell, prevCell, navigateToCell, tryAutoAdvance, shouldAutoAdvance } from './Numpad';
 import { tr } from '@/i18n/tr';
 import { displayCuberName } from '@/lib/cuber-name-display';
+import { RecordBadge } from '@/components/RecordBadge';
 import PersonLink from '@/components/PersonLink';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
@@ -171,9 +172,6 @@ export function InputGrid({
   const isMove = state.event === '333fm';
   const isMo3 = sc === 3;
 
-  // NOTE: 当前聚焦的输入框 [playerIdx, solveIdx]
-  const inputRefs = useRef<(HTMLInputElement | null)[][]>([[], []]);
-
   // NOTE: 输入框值变更处理
   const handleBlur = useCallback((p: number, t: number, rawValue: string) => {
     if (readOnly) return;
@@ -190,14 +188,12 @@ export function InputGrid({
 
   // NOTE: 鼠标滚轮微调 — 每步 ±1 centisecond（0.01秒）
   // 必须用原生事件（非 passive）才能阻止页面滚动，React onWheel 默认 passive
-  const wheelHandlers = useRef<Map<HTMLInputElement, (e: WheelEvent) => void>>(new Map());
   const bindWheel = useCallback((el: HTMLInputElement | null, p: number, t: number) => {
-    // NOTE: 清理旧监听器
-    if (!el) return;
-    const prev = wheelHandlers.current.get(el);
-    if (prev) return; // 已绑定
+    if (!el || readOnly) return;
     const handler = (e: WheelEvent) => {
-      if (readOnly) return;
+      if (e.ctrlKey || e.metaKey || !e.deltaY) return;
+      const state = useCalcStore.getState();
+      if (!state.playerEnabled[p]) return;
       e.preventDefault();
       const absIdx = state.seedOn + p;
       const cur = state.times[absIdx]?.[t];
@@ -207,8 +203,8 @@ export function InputGrid({
       state.saveToUrl();
     };
     el.addEventListener('wheel', handler, { passive: false });
-    wheelHandlers.current.set(el, handler);
-  }, [state, readOnly]);
+    return () => el.removeEventListener('wheel', handler);
+  }, [readOnly]);
 
   // NOTE: tavg 提交（无小数点也按 textToTime 解析，1234 → 12.34）
   const commitTavg = useCallback((p: number, raw: string) => {
@@ -516,14 +512,10 @@ export function InputGrid({
                     </span>
                   )}
                   {/* WR badge */}
-                  {wrSingle && <span className="wr-badge">WR</span>}
+                  {wrSingle && <RecordBadge record="WR" />}
                   <input
                     autoComplete="off"
-                    ref={el => {
-                      if (!inputRefs.current[p]) inputRefs.current[p] = [];
-                      inputRefs.current[p][t] = el;
-                      bindWheel(el, p, t);
-                    }}
+                    ref={el => bindWheel(el, p, t)}
                     className="time-cell calc-input"
                     type="text"
                     inputMode="none"
