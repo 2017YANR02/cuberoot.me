@@ -61,8 +61,12 @@ fn desktop_distribution() -> &'static str {
 #[tauri::command]
 async fn open_auth_session(window: tauri::WebviewWindow, url: String) -> Result<bool, String> {
     let url = tauri::Url::parse(&url).map_err(|_| "Invalid login URL")?;
+    let binding = url.path() == "/auth/callback" && url.query().is_none()
+        && url.fragment().and_then(|hash| hash.strip_prefix("app_link=")).is_some_and(|ticket| {
+            ticket.len() == 43 && ticket.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+        });
     if window.label() != "main" || url.origin().ascii_serialization() != "https://cuberoot.me"
-        || url.path() != "/auth/mobile" || !url.username().is_empty() || url.password().is_some() {
+        || (url.path() != "/auth/mobile" && !binding) || !url.username().is_empty() || url.password().is_some() {
         return Err("Unsupported login URL".into());
     }
     #[cfg(target_os = "macos")]
@@ -80,7 +84,7 @@ async fn open_auth_session(window: tauri::WebviewWindow, url: String) -> Result<
         };
     }
     // Standalone Windows binaries have no installer to register their login callback.
-    // Register only when signing in, not every time a second installation is launched.
+    // Register only when signing in or linking an account, not every time a second installation is launched.
     // MSIX owns protocol registration through AppxManifest.xml. Never overwrite
     // that association with the executable's versioned WindowsApps path.
     #[cfg(all(target_os = "windows", not(feature = "microsoft-store")))]
