@@ -272,6 +272,7 @@ import {
   type TimerKeyboardModalState,
 } from '../_lib/keymap';
 import { useAutoReady } from '../_lib/bluetooth/auto_ready';
+import type { TimerHistoryWorkspaceHandle } from '@cuberoot/timer-ui/history-workspace';
 import HistoryPanel from '../_components/HistoryPanel';
 import { decodeReplayParam, solveFromReplay } from '../_lib/share/decode';
 
@@ -3413,6 +3414,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const [diffSlot, setDiffSlot] = useState<HTMLSpanElement | null>(null);
   const [wcaSourceSlot, setWcaSourceSlot] = useState<HTMLDivElement | null>(null);
   const [mergeSlot, setMergeSlot] = useState<HTMLDivElement | null>(null);
+  const historyWorkspaceRef = useRef<TimerHistoryWorkspaceHandle>(null);
   const [historyQuery, setHistoryQuery] = useState('');
 
   // Keep the scrambler's workspace stable as soon as multiple cubes are
@@ -3448,7 +3450,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const renderPanelBody = (tab: PanelTab) => {
     if (tab === 'times') {
       return (
-        <HistoryPanel onMigrate={guided ? undefined : () => { setMigrating(true); setSettingsOpen(true); }} onBlockingChange={setHistoryOverlayOpen}
+        <HistoryPanel ref={historyWorkspaceRef} onMigrate={guided ? undefined : () => { setMigrating(true); setSettingsOpen(true); }} onBlockingChange={setHistoryOverlayOpen}
           minimal
           searchQuery={historyQuery}
           onSearchQueryChange={setHistoryQuery}
@@ -3459,7 +3461,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           onRowClick={(s, idx) => setModalSolve({ s, idx })}
           onQuickPenalty={(id, p) => updateSolve(id, { penalty: p })}
           onQuickDelete={(id) => deleteSolve(id)}
-          onBulkDelete={ids => { if (!deleteSessionSolves(getActiveSessionId(), event, ids)) return false; reloadActiveSession(); return true; }}
+          onBulkDelete={ids => { if (!deleteSessionSolves(activeSessionId, event, ids)) return false; reloadActiveSession(); return true; }}
           onQuickComment={(s, idx) => setModalSolve({ s, idx })}
         />
       );
@@ -4146,6 +4148,7 @@ children: <>
           <TimerResultsBody value={visiblePanelTab} context={`${activeSessionId}|${event}`}
             query={historyQuery} toolbar={(
               <SessionSwitcher
+                onSelectSolves={!assessment && solves.length ? () => historyWorkspaceRef.current?.selectSolves() : undefined}
                 query={historyQuery}
                 onQueryChange={setHistoryQuery}
                 isZh={isZh}

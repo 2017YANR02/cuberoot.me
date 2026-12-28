@@ -983,7 +983,7 @@
           <button hover-class="press-feedback" class="nt-bulk-button {{bulkGenerating ? 'is-disabled' : ''}}" bindtap="generateBulkScrambles" disabled="{{bulkGenerating}}">{{bulkGenerating ? copy.bulkGenerating : copy.bulkGenerate}}</button>
         </view>
         <text wx:if="{{formError}}" class="nt-error" aria-role="alert">{{formError}}</text>
-        <view wx:for="{{bulkBatch.rows}}" wx:key="number" class="nt-bulk-row"><text class="nt-solve-number">{{item.number}}</text><text>{{item.scramble}}</text></view>
+        <view wx:for="{{bulkBatch.rows}}" wx:key="number" class="nt-bulk-row"><view class="nt-results-number"><view wx:if="{{selecting}}" class="nt-selection-mark"><template wx:if="{{item.selected}}" is="nt-settings-icon" data="{{icon: 'check'}}" /></view><text class="nt-solve-number">{{item.number}}</text></view><text>{{item.scramble}}</text></view>
         <text wx:if="{{bulkExportError}}" class="nt-error" aria-role="alert">{{bulkExportError}}</text>
       </block>
       <block wx:elif="{{sheet === 'project'}}">
@@ -1082,20 +1082,25 @@
       </block>
       <block wx:elif="{{sheet === 'history'}}">
         <view class="timer-results-panel-body">
-          <view class="nt-results-toolbar">
+          <view wx:if="{{selecting}}" class="nt-results-selection">
+            <button bindtap="selectHistorySolves" data-action="cancel" hover-class="press-feedback">{{copy.cancelSelection}}</button>
+            <button bindtap="selectHistorySolves" data-action="all" hover-class="press-feedback">{{copy.selectAll}} ({{summary.filteredCount}})</button>
+            <button class="nt-danger" bindtap="deleteSelectedSolves" disabled="{{!selectedCount}}" hover-class="press-feedback">{{copy.deleteSelected}} ({{selectedCount}})</button>
+          </view>
+          <view wx:else class="nt-results-toolbar">
             <picker class="nt-results-groups" range="{{sessions}}" range-key="name" value="{{sessionIndex}}" bindchange="selectSession" aria-label="{{copy.session}}">
               <view class="nt-results-group"><text>{{sessions[sessionIndex].name}}</text><template is="nt-settings-icon" data="{{icon: 'chevron-down'}}" /></view>
             </picker>
-            <button wx:if="{{!historySearchOpen}}" class="nt-results-action" bindtap="sessionAction" data-action="create" aria-label="{{copy.newSession}}" hover-class="press-feedback">{{copy.resultsPanel.newGroup}}</button>
+            <button class="nt-results-icon nt-manage-sessions" bindtap="toggleSessionManager" aria-label="{{copy.manageSessions}}" aria-expanded="{{sessionManager}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: 'settings'}}" /></button>
             <input wx:if="{{historySearchOpen}}" class="nt-results-search" value="{{historyQuery}}" placeholder="{{copy.resultsPanel.query}}" aria-label="{{copy.resultsPanel.search}}" focus="{{historySearchOpen}}" bindinput="searchHistory" />
             <button class="nt-results-icon" bindtap="toggleHistorySearch" aria-label="{{historySearchOpen ? copy.close : copy.resultsPanel.search}}" aria-expanded="{{historySearchOpen}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: historySearchOpen ? 'x' : 'search'}}" /></button>
             <button wx:if="{{!historySearchOpen}}" class="nt-results-icon" bindtap="openHistoryActions" aria-label="{{copy.resultsPanel.actions}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: 'ellipsis'}}" /></button>
           </view>
           <text wx:if="{{!summary.count}}" class="nt-hint">{{copy.empty}}</text>
           <text wx:elif="{{!summary.filteredCount}}" class="nt-hint">{{copy.noMatches}}</text>
-          <view wx:else class="nt-results-table" style="--results-rolling-columns: {{summary.rolling.length + 1}}">
+          <view wx:else class="nt-results-table {{selecting ? 'is-selecting' : ''}}" style="--results-rolling-columns: {{summary.rolling.length + 1}}">
             <view class="nt-results-row nt-results-columns"><text>#</text><text>{{event === '333mbld' ? copy.resultsPanel.result : copy.resultsPanel.time}}</text><text wx:for="{{summary.rolling}}" wx:key="key">{{item.key}}</text></view>
-            <button class="nt-results-record" wx:for="{{summary.rows}}" wx:key="id" data-id="{{item.id}}" bindtap="editResult" hover-class="press-feedback">
+            <button class="nt-results-record {{item.selected ? 'is-selected' : ''}}" aria-pressed="{{item.selected}}" wx:for="{{summary.rows}}" wx:key="id" data-id="{{item.id}}" bindtap="editResult" hover-class="press-feedback">
               <view class="nt-results-row">
                 <text>{{item.number}}</text>
                 <view class="nt-results-time"><text>{{item.result}}</text><text wx:if="{{item.penalty === '+2'}}" class="nt-results-mark"> (+2)</text><text wx:if="{{item.hasComment}}" class="nt-results-mark"> ·</text></view><!-- /* allow-middot: 成绩已添加备注的状态标记 */ -->
@@ -1353,6 +1358,24 @@
         <button wx:if="{{bulkBatch}}" class="nt-bulk-button" bindtap="exportBulkScrambles" data-action="download" hover-class="press-feedback">{{copy.bulkDownload}}</button>
         <button class="nt-bulk-button" bindtap="closeSheet" hover-class="press-feedback">{{copy.close}}</button>
       </view>
+    </view>
+  </view>
+  <view wx:if="{{sheet === 'history' && sessionManager}}" class="nt-settings-popover-layer nt-session-layer">
+    <view class="nt-settings-popover-dismiss" bindtap="toggleSessionManager" />
+    <view class="nt-session-manager">
+      <view class="nt-session-head">
+        <text>{{copy.manageSessions}}</text>
+        <button wx:if="{{summary.count}}" class="nt-danger" bindtap="selectHistorySolves" data-action="start" hover-class="press-feedback">{{copy.bulkDelete}}</button>
+      </view>
+      <scroll-view scroll-y="{{true}}" class="nt-session-list">
+        <view wx:for="{{sessions}}" wx:key="id" class="nt-session-row">
+          <button class="nt-session-name {{index === sessionIndex ? 'is-current' : ''}}" aria-pressed="{{index === sessionIndex}}" bindtap="sessionAction" data-id="{{item.id}}" data-action="activate" hover-class="press-feedback">{{item.name}}</button>
+          <button class="nt-results-icon" bindtap="sessionAction" data-id="{{item.id}}" data-action="rename" aria-label="{{copy.rename}} {{item.name}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: 'pencil'}}" /></button>
+          <button class="nt-results-icon" bindtap="sessionAction" data-id="{{item.id}}" data-action="clear" aria-label="{{copy.clearSession}} {{item.name}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: 'eraser'}}" /></button>
+          <button class="nt-results-icon" bindtap="sessionAction" data-id="{{item.id}}" data-action="delete" disabled="{{sessions.length < 2}}" aria-label="{{copy.deleteSession}} {{item.name}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: 'trash-2'}}" /></button>
+        </view>
+      </scroll-view>
+      <button class="nt-session-create" bindtap="sessionAction" data-action="create" hover-class="press-feedback">{{copy.newSession}}</button>
     </view>
   </view>
   <view wx:if="{{sheet === 'settings' && orientationMenu}}" class="nt-settings-popover-layer">

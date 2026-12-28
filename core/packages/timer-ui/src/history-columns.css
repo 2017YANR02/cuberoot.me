@@ -131,3 +131,33 @@
     grid-column: 3;
   }
 }
+
+.timer-history-workspace--minimal .timer-history-row--select {
+  grid-template-columns: 14px var(--history-columns);
+}
+.timer-history-workspace--minimal .timer-history-row--select > .timer-history-rolling-cells { display: contents; }
+.timer-history-bulk {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  padding-inline: 14px;
+  background: var(--card);
+}
+.timer-history-bulk button {
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+.timer-history-bulk .timer-history-delete { color: var(--destructive); }
+.timer-history-bulk button:disabled { color: var(--faint-foreground); cursor: default; }
+.timer-history-bulk button:focus-visible { color: var(--foreground); }

@@ -22,6 +22,7 @@ import {
 
 interface Props {
   query?: string;
+  onSelectSolves?: () => void;
   onQueryChange?(query: string): void;
   isZh: boolean;
   event: EventId;
@@ -32,7 +33,7 @@ interface Props {
 }
 
 export default function SessionSwitcher({
-  query = '', onQueryChange,
+  query = '', onQueryChange, onSelectSolves,
   event,
   isZh,
   onOpenChange,
@@ -79,6 +80,7 @@ export default function SessionSwitcher({
   return (
     <SharedTimerSessionSwitcher
       language={isZh ? 'zh' : 'en'} query={query} onQueryChange={onQueryChange ?? (() => {})}
+      onSelectSolves={onSelectSolves}
       activeSessionId={state.activeSessionId}
       event={event}
       host={host}

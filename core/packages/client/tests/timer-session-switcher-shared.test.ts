@@ -72,11 +72,20 @@ describe('shared TimerSessionSwitcher interaction contract', () => {
     };
   });
 
-  it('keeps toolbar operations outside the picker and scopes them to the active session', async () => {
+  it('keeps the picker simple and manages any session or starts bulk selection from settings', async () => {
     const confirm = vi.fn().mockResolvedValue(true);
-    await render({ inlineActions: true, confirm });
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label^="Clear session"]')!.click());
-    expect(host.clear).toHaveBeenCalledWith('a');
+    const onSelectSolves = vi.fn();
+    await render({ inlineActions: true, confirm, onSelectSolves });
+    const settings = container.querySelector<HTMLButtonElement>('[aria-label="Manage sessions"]')!;
+    await act(async () => settings.click());
+    const panel = document.querySelector<HTMLElement>('.tsession-panel')!;
+    expect(panel.querySelectorAll('.tsession-actions')).toHaveLength(2);
+    await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Clear session solves: Pocket"]')!.click());
+    expect(host.clear).toHaveBeenCalledWith('b');
+    expect(host.activate).not.toHaveBeenCalled();
+    await act(async () => panel.querySelector<HTMLButtonElement>('.tsession-bulk')!.click());
+    expect(onSelectSolves).toHaveBeenCalledOnce();
+    expect(document.querySelector('.tsession-panel')).toBeNull();
     const trigger = container.querySelector<HTMLButtonElement>('.tsession-trigger')!;
     const rect = trigger.getBoundingClientRect();
     vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({ ...rect, width: 80, right: rect.left + 80 });
@@ -91,7 +100,7 @@ describe('shared TimerSessionSwitcher interaction contract', () => {
     expect(document.querySelector<HTMLElement>('.tsession-panel')!.style.maxHeight).toBe('150px');
     await render({ inlineActions: true, hideActions: true });
     expect(container.querySelector('.tsession-actions')?.hasAttribute('inert')).toBe(true);
-    expect(container.querySelectorAll('.tsession-actions button')).toHaveLength(3);
+    expect(container.querySelectorAll('.tsession-actions button')).toHaveLength(1);
   });
 
   afterEach(async () => {

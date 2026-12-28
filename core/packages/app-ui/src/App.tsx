@@ -7497,6 +7497,7 @@ children: <>
             <TimerResultsBody value={historyTab === 'history' ? 'times' : 'stats'} context={historyContext}
               query={historyQuery} toolbar={(
                 <TimerResultsSessionBar
+                  onSelectSolves={solves.length ? () => historyWorkspaceRef.current?.selectSolves() : undefined}
                   language={language} query={historyQuery} onQueryChange={setHistoryQuery}
                   activeSessionId={store!.database.activeSessionId}
                   event={activeEvent}

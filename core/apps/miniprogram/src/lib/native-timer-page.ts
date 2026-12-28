@@ -3,7 +3,7 @@ import { exportTimerSolvesCsv } from '@cuberoot/shared/timer/export-csv';
 import { confirmNativeTimerLink, type NativeTimerLink } from './native-timer-link';
 import { exportTimerCstimerJson } from '@cuberoot/shared/timer/export-cstimer';
 import { exportSpeedstacks } from '@cuberoot/shared/timer/export-speedstacks';
-import { TIMER_SESSION_UI_COPY, timerSessionDeleteConfirmation, timerSessionClearConfirmation } from '@cuberoot/shared/timer/session';
+import { TIMER_SESSION_UI_COPY, timerBulkDeleteConfirmation, timerSessionDeleteConfirmation, timerSessionClearConfirmation } from '@cuberoot/shared/timer/session';
 import { TIMER_QUICK_KEYS, timerQuickTimeText, checkTimerFmcSolvedness, createTimerManualEntryDraft, timerManualEntryCopy, timerManualEntryKind, validateTimerManualEntry, type TimerManualEntryDraft } from '@cuberoot/shared/timer/manual-entry';
 import { TIMER_MORE_ACTION_COPY } from '@cuberoot/shared/timer/more-actions';
 import { normalizeSolverScrambleDraft, TIMER_MANUAL_SCRAMBLE_EMPTY_COPY, TIMER_SOLVER_SCRAMBLE_EDITOR_COPY } from '@cuberoot/shared/timer/manual-scramble-queue';
@@ -235,6 +235,9 @@ function buildCopy(language: MiniProgramLocale) {
   bulkSaved: tr({ en: 'Saved in this mini program', zh: '已保存到本小程序' }),
   empty: tr({ en: 'No results yet', zh: '暂无成绩' }), local: tr({ en: 'Results are saved on this device. Load more to see older results; exports include the entire group.', zh: '成绩保存在本机，可加载更多；导出包含整个分组。' }),
   off: tr({ en: 'Off', zh: '关闭' }),
+  manageSessions: tr(TIMER_SESSION_UI_COPY.manageSessions), bulkDelete: tr(TIMER_SESSION_UI_COPY.bulkDelete),
+  selectAll: tr({ en: 'Select all', zh: '全选' }), cancelSelection: tr({ en: 'Cancel', zh: '取消' }),
+  deleteSelected: tr({ en: 'Delete', zh: '删除' }),
   session: tr(TIMER_SESSION_UI_COPY.sessions), newSession: tr(TIMER_SESSION_UI_COPY.newSession),
   clear: tr(TIMER_SESSION_UI_COPY.clear),
   rename: tr(TIMER_SESSION_UI_COPY.rename), deleteSession: tr(TIMER_SESSION_UI_COPY.deleteSession), clearSession: tr(TIMER_SESSION_UI_COPY.clearSolves),
@@ -458,6 +461,8 @@ interface NativePage {
   manualSelectionEnd?: number;
   resultId?: string;
   historyLimit?: number;
+  renameSessionId?: string;
+  selection?: { sessionId: string; event: NativeTimer['event']; ids: Set<string> };
   statisticsOptions?: NativeTimerStatisticsOptions;
   statisticsExpanded?: boolean;
   cloudBusy?: boolean;
@@ -1452,6 +1457,9 @@ function refresh(page: NativePage, history = false) {
   const labels = copy(language);
   const deviceState = nativeDeviceState(page, t);
   const deviceCenter = nativeTimerDeviceCenter(deviceState, language);
+  if (page.selection && (page.sheet !== 'history' || page.selection.event !== t.event || page.selection.sessionId !== t.activeSessionId)) {
+    page.selection = undefined;
+  }
   const summary = history ? t.summary(page.historyLimit, page.sheet === 'history') : undefined;
   const targetMs = t.settings.targetMsByEvent[t.event] ?? null;
   const targetPulse = t.state.phase === 'stopped' && targetMs !== null
@@ -1524,7 +1532,9 @@ function refresh(page: NativePage, history = false) {
     deviceError: page.deviceError ?? '',
     targetPulse, hasTrainingTarget: targetMs !== null,
     showStageSplits: t.attemptSplitOptions.multiStage, showMemoSplit: t.attemptSplitOptions.bldMemo,
-    ...(summary ? { summary, soloStatRows: timerSoloStatRailRows(summary), settings: t.settings,
+    ...(summary ? { selecting: Boolean(page.selection), selectedCount: page.selection?.ids.size ?? 0,
+      summary: page.selection ? { ...summary, rows: summary.rows.map(row => ({ ...row, selected: page.selection!.ids.has(row.id) })) } : summary,
+      soloStatRows: timerSoloStatRailRows(summary), settings: t.settings,
       trainingGoal: t.settings.dailySolveGoal === null ? null : localizeTimerGoalProgress(timerGoalProgress(t.records, t.settings.dailySolveGoal), tr),
       trainingRound: timerRoundProgress(t.trainingRoundSolves, t.settings.round, targetMs, t.event, t.settings.precision, tr),
       sessions: t.sessions.sessions, sessionIndex: t.sessions.sessions.findIndex(s => s.id === t.sessions.activeSessionId),
@@ -2019,6 +2029,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       p.localBattle?.cancelTouches();
       p.detailPreviewController?.abort(); p.detailPreviewController = undefined;
       const previousSheet = p.sheet;
+      p.selection = undefined;
       p.sheet = sheet;
       const resultsWorkspace = p.sheet === 'history'
         || (previousSheet === 'history' && (p.sheet === 'statistics' || p.sheet === 'manual'));
@@ -2046,7 +2057,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       p.replayRequest?.abort(); p.replayRequest = undefined;
       p.difficultyPress = undefined;
       p.draft = '';
-      this.setData({ sheet: p.sheet, resultsWorkspace, orientationMenu: null, toolbarMenu: Boolean(menu), toolbarMenuLeaving: false, toolbarMenuStyle: menu ? menuPosition() : '', draft: p.draft, formError: '',
+      this.setData({ sheet: p.sheet, resultsWorkspace, sessionManager: false, orientationMenu: null, toolbarMenu: Boolean(menu), toolbarMenuLeaving: false, toolbarMenuStyle: menu ? menuPosition() : '', draft: p.draft, formError: '',
         ...(settings ? { ...nativeSettingsData(p, timer, p.locale ?? getMiniProgramLocale()), settings: timer.settings, cloudError: '',
           ...nativeLivePreviewData(p, timer.facelets, nativeTimerLiveView(timer.settings.liveCubeView)),
           inspectionAlertsHelp: null, liveShare: p.liveShare?.snapshot() ?? null, liveShareCopy: nativeTimerLiveShareCopy(p.locale),
@@ -2163,7 +2174,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         if (!fromLink && showDetail(p)) return;
       }
       if (p.sheet === 'comment' && showDetail(p)) return;
-      if (p.sheet === 'detail' || (this.data.resultsWorkspace && (p.sheet === 'manual' || p.sheet === 'create'))) {
+      if (p.sheet === 'detail' || (this.data.resultsWorkspace && (p.sheet === 'manual' || p.sheet === 'create' || p.sheet === 'rename'))) {
         this.openSheet({ currentTarget: { dataset: { sheet: 'history' } } }); return;
       }
       stopNativeSolver(p, true);
@@ -3121,6 +3132,34 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       this.setData({ historySearchOpen: open });
       if (!open) this.clearHistorySearch();
     },
+    toggleSessionManager() {
+      this.setData({ sessionManager: !this.data.sessionManager });
+    },
+    selectHistorySolves(e: WechatMiniprogram.TouchEvent) {
+      const p = this as unknown as NativePage, t = p.nativeTimer;
+      if (!t || p.sheet !== 'history' || t.busy) return;
+      const action = e.currentTarget.dataset.action;
+      if (action === 'start') {
+        p.selection = { sessionId: t.activeSessionId, event: t.event, ids: new Set() };
+        this.setData({ sessionManager: false });
+      } else if (action === 'cancel') p.selection = undefined;
+      else if (action === 'all' && p.selection) {
+        for (const solve of t.matchingSolves()) p.selection.ids.add(solve.id);
+      }
+      refresh(p, true);
+    },
+    deleteSelectedSolves() {
+      const p = this as unknown as NativePage, t = p.nativeTimer, selection = p.selection;
+      if (!t || !selection || !selection.ids.size || t.busy || p.sheet !== 'history') return;
+      const ids = new Set(selection.ids);
+      miniProgramApi().showModal({ title: copy().bulkDelete, content: tr(timerBulkDeleteConfirmation(ids.size)),
+        success: result => {
+          if (!result.confirm || !p.active || p.sheet !== 'history' || p.selection !== selection || t.busy) return;
+          if (t.deleteSelectedSolves(selection.sessionId, selection.event, ids)) p.selection = undefined;
+          else miniProgramApi().showToast({ title: tr(TIMER_SESSION_UI_COPY.operationFailed), icon: 'none' });
+          refresh(p, true);
+        } });
+    },
     openHistoryActions() {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || t.busy || p.sheet !== 'history') return;
@@ -3622,17 +3661,29 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     sessionAction(e: WechatMiniprogram.TouchEvent) {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || t.busy) return;
-      const action = String(e.currentTarget.dataset.action), active = t.sessions.sessions.find(s => s.id === t.sessions.activeSessionId)!;
+      const { action, id = t.activeSessionId } = e.currentTarget.dataset;
+      const target = t.sessions.sessions.find(session => session.id === id);
+      if (!target) return;
+      if (action === 'activate') {
+        if (target.id !== t.activeSessionId) t.selectSession(target.id);
+        this.setData({ sessionManager: false });
+        refresh(p, true);
+        return;
+      }
       if (action === 'create' || action === 'rename') {
-        p.sheet = action; p.draft = action === 'rename' ? active.name : '';
+        p.renameSessionId = target.id;
+        p.sheet = action; p.draft = action === 'rename' ? target.name : '';
         this.setData({ sheet: action, draft: p.draft, formError: '' }); return;
       }
+      if (action !== 'delete' && action !== 'clear') return;
+      const generation = p.sheetGeneration;
       miniProgramApi().showModal({ title: tr(action === 'delete' ? TIMER_SESSION_UI_COPY.deleteSession : TIMER_SESSION_UI_COPY.clearSolves),
-        content: tr(action === 'delete' ? timerSessionDeleteConfirmation(active.name) : timerSessionClearConfirmation(active.name)),
+        content: tr(action === 'delete' ? timerSessionDeleteConfirmation(target.name) : timerSessionClearConfirmation(target.name)),
         success: r => {
-          if (!r.confirm || t.busy) return;
-          const ok = action === 'delete' ? t.deleteSession() : t.clearSession();
-          if (!ok) miniProgramApi().showToast({ icon: 'none', title: tr(TIMER_SESSION_UI_COPY.keepOneSession) });
+          if (!r.confirm || !p.active || p.sheetGeneration !== generation || t.busy) return;
+          const ok = action === 'delete' ? t.deleteSession(target.id) : t.clearSession(target.id);
+          if (!ok) miniProgramApi().showToast({ icon: 'none', title: tr(action === 'delete' && t.sessions.sessions.length < 2
+            ? TIMER_SESSION_UI_COPY.keepOneSession : TIMER_SESSION_UI_COPY.operationFailed) });
           refresh(p, true);
         } });
     },
@@ -3707,8 +3758,11 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
           this.setData({ formError: timerManualEntryCopy(getMiniProgramLocale()).error(entry?.error ?? 'time-invalid') }); return;
         }
       }
-      if (p.sheet === 'create') t.createSession(value);
-      if (p.sheet === 'rename' && !t.renameSession(value)) return;
+      if ((p.sheet === 'create' && !t.createSession(value))
+        || (p.sheet === 'rename' && !t.renameSession(value, p.renameSessionId))) {
+        this.setData({ formError: tr(TIMER_SESSION_UI_COPY.operationFailed) });
+        return;
+      }
       if (p.sheet === 'comment' && p.resultId) { t.updateComment(p.resultId, value); showDetail(p); refresh(p, true); return; }
       this.closeSheet(); refresh(p, true);
     },
@@ -4196,6 +4250,12 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     editResult(e: WechatMiniprogram.TouchEvent) {
       const p = this as unknown as NativePage, t = p.nativeTimer, id = String(e.currentTarget.dataset.id);
       if (!t || t.busy) return;
+      if (p.selection && p.sheet === 'history') {
+        const ids = p.selection.ids;
+        if (ids.has(id)) ids.delete(id); else ids.add(id);
+        refresh(p, true);
+        return;
+      }
       const solve = t.records.find(s => s.id === id);
       if (!solve) return;
       p.resultId = id; showDetail(p);
