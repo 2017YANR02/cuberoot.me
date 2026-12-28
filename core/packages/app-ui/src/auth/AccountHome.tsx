@@ -1,6 +1,6 @@
 import { sessionAvatarUrl } from '@cuberoot/shared/account-avatar';
 import { useTimerHaptic } from '@cuberoot/timer-ui';
-import { Bell, ChevronRight, LogOut, Settings, Shield, UserRound } from 'lucide-react';
+import { Bell, ChevronRight, LogOut, MessageCircle, Settings, Shield, UserRound } from 'lucide-react';
 import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { COPY, type SupportedLanguage } from '../copy';
 import { mobileApiUrl } from '../data/api-url';
@@ -17,7 +17,7 @@ import './account-home.css';
 import { AccountBack, type AccountPage, type LocalAccountPage } from './account-back';
 export { AccountBack, type AccountPage } from './account-back';
 
-export function AccountHome({ auth, language, page, onNavigate, choiceBack, onLinkWca, linkWaiting, cancelLink, onSettings, onLogout, openPolicy, nativePlatform, nativeAuth }: {
+export function AccountHome({ auth, language, page, onNavigate, choiceBack, onLinkWca, linkWaiting, cancelLink, onAssistant, onSettings, onLogout, openPolicy, nativePlatform, nativeAuth }: {
   auth: InstalledAppAuth;
   language: SupportedLanguage;
   page: LocalAccountPage;
@@ -26,6 +26,7 @@ export function AccountHome({ auth, language, page, onNavigate, choiceBack, onLi
   linkWaiting?: boolean;
   cancelLink?: () => void;
   onLinkWca: (uid: number) => Promise<void>;
+  onAssistant?: () => void;
   onSettings: () => void;
   onLogout: () => void;
   openPolicy: (policy: 'terms' | 'privacy') => void;
@@ -55,6 +56,7 @@ export function AccountHome({ auth, language, page, onNavigate, choiceBack, onLi
     }
   };
   const avatarUrl = sessionAvatarUrl(user, 'https://cuberoot.me', false);
+  const assistantAction = onAssistant && <AccountAction icon={<MessageCircle />} label={t('聊天助手', 'Chat assistant')} onClick={onAssistant} />;
   const settingsAction = <AccountAction icon={<Settings />} label={t('设置', 'Settings')} onClick={onSettings} />;
   const announcementsAction = <AccountAction icon={<Bell />} label={COPY[language].competitionAnnouncements}
     onClick={() => onNavigate(user ? 'competition-announcements' : 'guest-competition-announcements')} />;
@@ -136,6 +138,7 @@ export function AccountHome({ auth, language, page, onNavigate, choiceBack, onLi
             <AccountAction icon={<Bell />} label={t('消息', 'Notifications')} onClick={() => onNavigate('notifications')} />
           </>}
           {(user || (!auth.loading && !auth.accountReadError)) && announcementsAction}
+          {assistantAction}
           {settingsAction}
           {user && <AccountAction icon={<LogOut />} label={t('退出登录', 'Sign out')} onClick={onLogout} disabled={auth.busy} />}
         </div>

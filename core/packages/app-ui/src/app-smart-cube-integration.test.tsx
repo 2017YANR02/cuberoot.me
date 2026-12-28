@@ -374,6 +374,24 @@ describe('installed App GAN lifecycle integration', () => {
     expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Me');
   });
 
+  it.each([true, false])('opens chat from Me only on eligible hosts (disabled=%s)', async disabled => {
+    const online = {...host, generativeAiDisabled:disabled, getNetworkStatus:async () => true, deferToolsUntilOpened:true};
+    await act(async () => root.render(<App host={online} />));
+    await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
+    await act(async () => vi.dynamicImportSettled());
+    const chat = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
+      .find(button => button.textContent?.trim() === 'Chat assistant');
+    if (disabled) {
+      expect(chat).toBeUndefined();
+      return;
+    }
+    expect(chat).toBeDefined();
+    await act(async () => chat!.click());
+    await act(async () => vi.dynamicImportSettled());
+    const src = container.querySelector<HTMLIFrameElement>('.web-surface:not(.web-surface--account) iframe')?.src;
+    expect(src).toMatch(/^https:\/\/cuberoot\.me\/en\/chat(?:[/?#]|$)/);
+  });
+
   it('applies Account settings through the bundled appearance screen', async () => {
     await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
     await act(async () => vi.dynamicImportSettled());

@@ -7247,6 +7247,7 @@ children: <>
               choiceBack={accountChoiceBackRef}
               linkWaiting={linkWaiting} cancelLink={cancelAccountLink}
               onLinkWca={uid => openAccountLink(mobileEmbedAccountManageMessage(uid, 'account-home-wca', 'wca'))}
+              onAssistant={host.generativeAiDisabled ? undefined : () => openToolsRoute('/chat')}
               onSettings={openAppAppearance} onLogout={requestSignOut}
               nativePlatform={host.nativePlatform} nativeAuth={host.nativeAuth}
               openPolicy={(policy) => void host.openExternal(siteRouteUrl(language, `/${policy}`)).catch(() => announce(copy.actionFailed))} />
