@@ -51,7 +51,7 @@ import {
 } from '../_store/bld-config-store';
 import { codereader } from '../_lib/read-engine';
 import { scramble333 } from '@cuberoot/shared/timer/seeded/nxnxn';
-import type { LetterCell } from '../_lib/types';
+import { memoPairs, recallPairs } from '../_lib/memo-pairs';
 import '../3bld.css';
 import { tr } from '@/i18n/tr';
 
@@ -61,7 +61,7 @@ type PieceSet = 'both' | 'corner' | 'edge';
 interface MemoGroup {
   /** 'corner' | 'edge' */
   kind: 'corner' | 'edge';
-  /** 2-letter pairs, e.g. ['DE','GA',...]. */
+  /** Pairs with an optional final parity target, e.g. ['DE','GA',...]. */
   pairs: string[];
 }
 
@@ -73,15 +73,6 @@ interface MathProblem {
 }
 
 // ── helpers ──
-
-// Group a LetterCell[] (one cell per letter) into space-free 2-letter UPPER pairs.
-function cellsToPairs(cells: LetterCell[]): string[] {
-  const pairs: string[] = [];
-  for (let i = 0; i + 1 < cells.length; i += 2) {
-    pairs.push((cells[i].letter + cells[i + 1].letter).toUpperCase());
-  }
-  return pairs;
-}
 
 // Three simple arithmetic problems (single-digit operands, non-negative result).
 function makeMathProblems(rng: () => number): MathProblem[] {
@@ -177,10 +168,10 @@ export default function MemoRecallPage(): JSX.Element {
 
     const next: MemoGroup[] = [];
     if (pieceSet === 'corner' || pieceSet === 'both') {
-      next.push({ kind: 'corner', pairs: cellsToPairs(read.corners) });
+      next.push({ kind: 'corner', pairs: memoPairs(read.corners, 'corner', config.scheme) });
     }
     if (pieceSet === 'edge' || pieceSet === 'both') {
-      next.push({ kind: 'edge', pairs: cellsToPairs(read.edges) });
+      next.push({ kind: 'edge', pairs: memoPairs(read.edges, 'edge', config.scheme) });
     }
 
     // Guard against an empty read (already-solved piece set): regenerate a few
@@ -191,8 +182,8 @@ export default function MemoRecallPage(): JSX.Element {
       const scr2 = scramble333(Math.random);
       const read2 = codereader(scr2, config);
       const retry: MemoGroup[] = [];
-      if (pieceSet === 'corner' || pieceSet === 'both') retry.push({ kind: 'corner', pairs: cellsToPairs(read2.corners) });
-      if (pieceSet === 'edge' || pieceSet === 'both') retry.push({ kind: 'edge', pairs: cellsToPairs(read2.edges) });
+      if (pieceSet === 'corner' || pieceSet === 'both') retry.push({ kind: 'corner', pairs: memoPairs(read2.corners, 'corner', config.scheme) });
+      if (pieceSet === 'edge' || pieceSet === 'both') retry.push({ kind: 'edge', pairs: memoPairs(read2.edges, 'edge', config.scheme) });
       setScramble(scr2);
       setGroups(retry);
     } else {
@@ -234,59 +225,9 @@ export default function MemoRecallPage(): JSX.Element {
   }, []);
 
   // ── scoring ──
-  // Parse the recall textarea into per-group pair lists. Each non-empty token of
-  // 2 alpha chars is a pair; we split corner/edge groups by line when there are
-  // two groups (one line per group), else flatten everything.
-  const parsedRecall = useMemo(() => {
-    const tokens = recallText
-      .toUpperCase()
-      .replace(/[^A-Z\n]/g, ' ')
-      .split('\n')
-      .map((line) =>
-        line
-          .trim()
-          .split(/\s+/)
-          .join('')
-          .match(/.{1,2}/g) ?? [],
-      );
-    return tokens; // string[][] per line
-  }, [recallText]);
-
-  // Map parsed lines onto groups: if there are N groups, line i -> group i.
-  // If the user put everything on one line, fall back to sequential consumption.
   const scored = useMemo(() => {
     if (phase !== 'score') return null;
-
-    // Build the flat expected sequence + per-group boundaries.
-    const expectedGroups = groups.map((g) => g.pairs);
-
-    // Decide assignment of recall lines to groups.
-    let recallGroups: string[][];
-    const nonEmptyLines = parsedRecall.filter((l) => l.length > 0);
-    if (groups.length > 1 && nonEmptyLines.length >= groups.length) {
-      // one line per group
-      recallGroups = [];
-      let li = 0;
-      for (let gi = 0; gi < groups.length; gi++) {
-        // skip blank lines while seeking the gi-th non-empty line
-        while (li < parsedRecall.length && parsedRecall[li].length === 0) li++;
-        recallGroups.push(parsedRecall[li] ?? []);
-        li++;
-      }
-    } else {
-      // flatten: sequentially carve the single stream into the group sizes
-      const flat = parsedRecall.flat();
-      recallGroups = [];
-      let idx = 0;
-      for (const exp of expectedGroups) {
-        recallGroups.push(flat.slice(idx, idx + exp.length));
-        idx += exp.length;
-      }
-      // any leftover typed pairs get appended to the last group as extras
-      if (idx < flat.length && recallGroups.length > 0) {
-        recallGroups[recallGroups.length - 1] = recallGroups[recallGroups.length - 1].concat(flat.slice(idx));
-      }
-    }
+    const recallGroups = recallPairs(recallText, groups.map(group => group.pairs));
 
     let correct = 0;
     let totalExpected = 0;
@@ -309,7 +250,7 @@ export default function MemoRecallPage(): JSX.Element {
 
     const accuracy = totalExpected > 0 ? (correct / totalExpected) * 100 : 0;
     return { detail, correct, totalExpected, accuracy };
-  }, [phase, groups, parsedRecall]);
+  }, [phase, groups, recallText]);
 
   const statsGroup = `bld-memo:${pieceSet}:${useDistractor ? 'delay' : 'direct'}`;
   const { record } = useTrainingStats(statsGroup);
@@ -685,7 +626,7 @@ export default function MemoRecallPage(): JSX.Element {
                     className={'bld-memo-diff-cell ' + (c.ok ? 'is-correct' : 'is-wrong')}
                     key={i}
                   >
-                    <span className="bld-memo-diff-got">{c.typed || '··'}</span>
+                    <span className="bld-memo-diff-got">{c.typed || '—'}</span>
                     {!c.ok && (
                       <span className="bld-memo-diff-exp">
                         {c.expected ? (
