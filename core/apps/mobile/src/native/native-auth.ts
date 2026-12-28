@@ -16,25 +16,18 @@ export const nativeAuthPlugin = Capacitor.isPluginAvailable('NativeAuth')
 export function createMobileNativeAuth(): InstalledNativeAuth | undefined {
   if (!nativeAuthPlugin) return undefined;
   const platform = Capacitor.getPlatform();
-  const social: InstalledNativeAuth = {
+  if (platform !== 'ios' && platform !== 'android') return undefined;
+  return {
+    // The host is created before initializeDistribution resolves. Keep the getter
+    // on the returned object so a spread cannot snapshot the default channel.
     get socialPlatform() {
       if (platform === 'ios') return 'ios' as const;
       return usesAppGalleryUpdates() ? 'huawei' as const : 'android' as const;
     },
     signInWithSocial: options => nativeAuthPlugin.signInWithSocial(options),
+    signInWithGoogle: options => nativeAuthPlugin.signInWithGoogle(options),
+    ...(platform === 'ios' ? {
+      signInWithApple: (nonce: string) => nativeAuthPlugin.signInWithApple({ nonce }),
+    } : {}),
   };
-  if (platform === 'ios') {
-    return {
-      ...social,
-      signInWithGoogle: options => nativeAuthPlugin.signInWithGoogle(options),
-      signInWithApple: (nonce) => nativeAuthPlugin.signInWithApple({ nonce }),
-    };
-  }
-  if (platform === 'android') {
-    return {
-      ...social,
-      signInWithGoogle: (options) => nativeAuthPlugin.signInWithGoogle(options),
-    };
-  }
-  return undefined;
 }
