@@ -102,7 +102,10 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
   };
 
   const [fullColumns, setFullColumns] = useState(false);
-  const [bundle, setBundle] = useState<Bundle | null>(null);
+  // The aggregate panel owns its data. Never reuse a previous region's rows for lookups.
+  const source = sorScope || derived || canShowHistoryDetails ? null : regionUrl(region, gender);
+  const [loaded, setLoaded] = useState<{ source: string; bundle: Bundle } | null>(null);
+  const bundle = loaded?.source === source ? loaded.bundle : null;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [manifest, setManifest] = useState<{ countries: string[] } | null>(null);
@@ -131,21 +134,21 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
   }, [manifest, genderManifest, gender, isZh, i18n.language]);
 
   useEffect(() => {
-    if (sorScope || derived) return;
+    if (!source) return;
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    setBundle(null);
-    fetch(statsUrl(regionUrl(region, gender)), { signal: controller.signal })
+    setLoaded(null);
+    fetch(statsUrl(source), { signal: controller.signal })
       .then(r => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       })
-      .then((j: Bundle) => { if (!controller.signal.aborted) setBundle(j); })
+      .then((j: Bundle) => { if (!controller.signal.aborted) setLoaded({ source, bundle: j }); })
       .catch(err => { if (!controller.signal.aborted) setError(userErrorMessage(err, { zh: '纪录加载失败，请重试。', en: 'Could not load records. Please try again.' })); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [region, gender, sorScope, derived]);
+  }, [source]);
 
   // 选中地区在新性别下没有纪录时,回到世界;等待 manifest 加载后再判断深链.
   useEffect(() => {
@@ -164,14 +167,14 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
   }, [bundle, event, gender, metric, derived, sorScope]);
 
   const availableEvents = useMemo(() => {
-    if (sorScope || derived) return new Set(ALL_EVENT_IDS);
+    if (!source) return new Set(ALL_EVENT_IDS);
     if (!bundle) return new Set<string>();
     return new Set(bundle.rows.map(r => r.e));
-  }, [bundle, sorScope, derived]);
+  }, [bundle, source]);
 
   // A single event/type has nothing to interleave. Single + average still has
   // two groups, even when only one event is selected.
-  const canArrangeHistory = !sorScope && show !== 'current' && (derived
+  const canArrangeHistory = !sorScope && show !== 'current' && (derived || canShowHistoryDetails
     ? !event && region === 'world' && gender === 'all'
     : !loading && new Set(visibleRows.map(r => `${r.e}:${r.t}`)).size > 1);
 
