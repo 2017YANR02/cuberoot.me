@@ -48,6 +48,7 @@ import { TimerBattleSourceSettings } from '@cuberoot/timer-ui';
 import { indexNetRecordedReplays, NetRecordingOutbox, uploadNetRecordedAttempt } from '@cuberoot/shared/timer';
 import { createNetOutboxStorage, TimerNetOutboxNotice } from '@cuberoot/timer-ui';
 import { BluetoothTimerModal, StackmatModal } from '@cuberoot/timer-ui/external';
+import { installedLivePresentation } from './installed-live-presentation';
 import { useExternalDevices } from './hooks/use-external-devices';
 import { installedContentUnavailable, isInstalledCommunityHref } from '@cuberoot/shared/installed-content';
 import { useInstalledCommunityAvailability } from './hooks/use-installed-community-availability';
@@ -902,7 +903,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     host.nativeTimerEventMenu,
     () => timerPhaseRef.current === 'running' || practiceRunning.current || battleModeActiveRef.current,
   );
-  const timerOverlayBlocking = timerPanelBlocking || openOverlay !== null || nativeMenuOpen;
+  const [difficultyOpen, setDifficultyOpen] = useState(false);
   const topbarPickerOpen = openOverlay === TIMER_OVERLAY_IDS.practiceContent
     || openOverlay === TIMER_OVERLAY_IDS.practiceMethod
     || openOverlay === TIMER_OVERLAY_IDS.puzzlePicker
@@ -1057,6 +1058,17 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const bldMemoActive = (store?.settings.bldMemo ?? true) && isBldEvent(activeEvent);
   const timingEnabled = store?.settings.timingEnabled ?? true;
   timingEnabledRef.current = timingEnabled;
+  const timerDialogOpen = confirmController.open || difficultyOpen || searchOverlayOpen || trainerSubsetOpen !== null;
+  const timerOverlayBlocking = timerPanelBlocking || openOverlay !== null || nativeMenuOpen || timerDialogOpen;
+  const timerDialogRef = useRef(timerDialogOpen);
+  timerDialogRef.current = timerDialogOpen;
+  // BLE listeners outlive the render that registered them. Read the current
+  // blockers, including the interval before UIKit presents or React re-renders.
+  const hardwareBlocked = useCallback(() => nativeMenuPending.current || timerDialogRef.current
+    || searchOverlayOpenRef.current || manualEntryOpenRef.current || openOverlayRef.current !== null
+    || statsOpenRef.current || historyModalOpenRef.current || replayBlockingRef.current
+    || solverBlockingRef.current || layoutEditingRef.current || timerContextMutationBusyRef.current
+    || viewRef.current === 'settings' || !timingEnabledRef.current || !!storeRef.current?.settings.manualInput, []);
   const hideRunningTime = store?.settings.hideTime ?? false;
   const displaySettings = useMemo(() => normalizeStackmatDisplaySettings(store?.settings), [store?.settings]);
   const padMode = usesStackmatPads(displaySettings);
@@ -2828,10 +2840,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setCompetitionEntryRoute(null);
   }, [competitionOwner]);
 
+  const navigationBlocked = useCallback(() => practiceRunning.current || timingRunningRef.current
+    || timerPhaseRef.current === 'running' || battleModeActiveRef.current || timerContextMutationBusyRef.current, []);
   const selectPrimaryView = useCallback((next: PrimaryView) => {
-    if (practiceRunning.current || timingRunningRef.current
-      || battleModeActiveRef.current
-      || timerContextMutationBusyRef.current) {
+    if (navigationBlocked()) {
       announce(copy.finishAttemptFirst);
       return false;
     }
@@ -2925,7 +2937,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     triggerHaptic('selection');
     setView(next);
     return true;
-  }, [announce, clearWebSurfaceHandshake, connection, copy.finishAttemptFirst, navigateAccount, retryWebSurface, returnCompetitionToHome, triggerHaptic,
+  }, [announce, clearWebSurfaceHandshake, connection, copy.finishAttemptFirst, navigationBlocked, navigateAccount, retryWebSurface, returnCompetitionToHome, triggerHaptic,
     webSurfaceStatus.tools, webSurfaceStatus.chat, webSurfaceStatus.competition]);
 
   const openAppAppearance = useCallback(() => {
@@ -4104,7 +4116,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const timerRef = useRef(timer);
   timerRef.current = timer;
   const external = useExternalDevices(host, language, (kind, event) => {
-    if (event.state === 'RUNNING' && nativeMenuPending.current) return;
+    // Choosing manual scrambles focuses the inline queue automatically. It can
+    // coexist with cube-guided training, but cannot start an external timer.
+    if (event.state === 'RUNNING' && (hardwareBlocked()
+      || (manualScrambleInput.current !== null && document.activeElement === manualScrambleInput.current))) return;
     if (practiceActive.current) {
       const targetKind = kind === 'smart-timer' ? 'bluetooth' : 'stackmat';
       const handlers = practiceExternalInputRef.current;
@@ -4136,7 +4151,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }
     if (event.state === 'RUNNING') {
       if (attempt || timerPhaseRef.current === 'running' || timerMode !== 1 || !timerVisible || view === 'settings'
-        || timerContextMutationBusy || statsOpen || historyModalOpen || replayBlocking || !attemptCanStartRef.current) return;
+        || !attemptCanStartRef.current) return;
       const sessionId = storeRef.current?.database.activeSessionId;
       const entry = scrambleHistoryRef.current.list[scrambleHistoryRef.current.idx];
       if (!sessionId || !entry) return;
@@ -4220,8 +4235,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     },
     autoReadyOnScramble: () => trainingRef.current ? true : trainingTimingMode() ? trainingTimingMode() !== 'manual'
       : storeRef.current?.settings.bluetoothAutoReady === 'scrambled',
-    isInputBlocked: () => nativeMenuPending.current,
-    canStartAttempt: () => !nativeMenuPending.current && (trainingRef.current ? Boolean(trainingRef.current.active()?.context) && !layoutEditingRef.current : attemptCanStartRef.current),
+    isInputBlocked: hardwareBlocked,
+    canStartAttempt: () => !hardwareBlocked() && (trainingRef.current ? Boolean(trainingRef.current.active()?.context) && !layoutEditingRef.current : attemptCanStartRef.current),
     isExternalTimerActive: () => externalActiveRef.current || externalAttemptRef.current !== null,
     getPhase: () => timerPhaseRef.current,
     correctionLimit: () => storeRef.current?.settings.smartCubeCorrectionLimit,
@@ -4332,7 +4347,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (id !== owner.current) return;
       smartCubeAnchorController.move(move, timestamp);
       if (timerModeRef.current !== 1) {
-        if (!futureHistory) battleSmartCubeHandlersRef.current?.onMove(move, timestamp, facelets, clock);
+        battleSmartCubeHandlersRef.current?.onMove(move, timestamp, facelets, clock, futureHistory || !!metadata?.delayed);
         return;
       }
       if (reviewCube) { reviewCube.move(move, timestamp, facelets, clock); return; }
@@ -4441,7 +4456,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       && !timerContextMutationBusy
       && (store?.settings.bluetoothAutoReady === 'still' || store?.settings.bluetoothAutoReady === 'double-flick'),
     mode: store?.settings.bluetoothAutoReady === 'double-flick' ? 'double-flick' : 'still',
-    onReady: () => { if (!externalActiveRef.current && !nativeMenuPending.current) timer.armFromCube(); },
+    onReady: () => { if (!externalActiveRef.current && !hardwareBlocked()) timer.armFromCube(); },
     onMoveSubscriber: (callback) => {
       smartCubeMoveSubscribersRef.current.add(callback);
       return () => { smartCubeMoveSubscribersRef.current.delete(callback); };
@@ -4673,12 +4688,17 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     });
   };
   let timerInstruction: string = timingEnabled ? copy.holdToArm : copy.nextScramble;
+  const liveContentId = useMemo(() => menuEvent === activeEvent ? practiceContent?.id
+    : selectedTimerPracticeContent(timerPracticeContents(activeEvent), activeEvent, scramble222Type, null)?.id,
+  [menuEvent, activeEvent, practiceContent?.id, scramble222Type]);
   const liveShareApiUrl = mobileApiUrl;
   const liveShare = useTimerLiveShare({ apiUrl: liveShareApiUrl, websocketUrl: liveShareApiUrl('/v1/timer/live-shares/socket').replace(/^http/, 'ws') }, {
     snapshot: () => {
       const machine = timer.machine, now = performance.now();
       return {
         state: { context: store?.database.activeSessionId ?? '', sessionName: activePrintSessionName ?? '', event: activeEvent, scramble,
+          ...installedLivePresentation(liveContentId, scrambleSource, store?.settings,
+            smartCube.phase === 'connected' ? smartCubeGuidance : null, smartCubeScrambleMatch),
           phase: machine.phase, elapsedMs: machine.phase === 'running' ? Math.max(0, now - (machine.startedAtMs ?? now)) : machine.lastMs ?? 0,
           inspectionMs: machine.inspectionStartedAtMs === null ? 0 : Math.max(0, now - machine.inspectionStartedAtMs),
           inspectionSec: machine.inspectionSec ?? store?.settings.inspectionSec ?? 0, sampledAt: Date.now(), lastPenalty,
@@ -5638,7 +5658,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       || !timerVisibleRef.current
       || (openOverlayRef.current !== null && openOverlayRef.current !== TIMER_OVERLAY_IDS.stageSolver)
       || solverBlockingRef.current || statsOpenRef.current || historyModalOpenRef.current || replayBlockingRef.current
-      || manualEntryOpenRef.current,
+      || manualEntryOpenRef.current || timerDialogRef.current || nativeMenuPending.current || searchOverlayOpenRef.current,
       openOverlayRef.current === TIMER_OVERLAY_IDS.stageSolver
     );
     const execute = (
@@ -5835,6 +5855,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const inlineSearchExpanded = hasInlineToolsSearch && toolsSearchOpen;
   const toolsSearchExpanded = inlineSearchExpanded || (searchOverlayOpen && canShowNavigation);
   const activateSiteSearch = (toggle: boolean) => {
+    if (navigationBlocked()) {
+      announce(copy.finishAttemptFirst);
+      return;
+    }
     if (!canShowNavigation || videoReviewOpen) return;
     if (toolsSearchExpanded && toggle) {
       setToolsSearchOpen(false);
@@ -5843,6 +5867,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       setToolsSearchOpen(true);
       if (inlineSearchExpanded) webFrameRefs.current.tools?.contentWindow?.postMessage({ type: 'cuberoot:desktop:focus-search' }, SITE_ORIGIN);
     } else {
+      searchOverlayOpenRef.current = true;
       setSearchOverlayOpen(true);
     }
   };
@@ -6263,7 +6288,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   </Suspense> : null;
 
   return (
-    <NativeTimerMenuContext.Provider value={host.nativeTimerEventMenu}>
+    <NativeTimerMenuContext.Provider value={timerMenu}>
     <TimerHapticContext.Provider value={triggerHaptic}>
     <TimerConfirmContext.Provider value={confirmController.confirm}>
     {pool.links}
@@ -6606,6 +6631,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                       wcaEventId={timerWcaScrambleEventId(activeEvent)}
                     />, wcaSourceSlot)}
                     <TimerWcaDifficultyConfig nativeDifficulty={host.nativeDifficulty}
+                      onOpenChange={setDifficultyOpen}
                       adapter={mobileTimerWcaDifficultyAdapter}
                       disabled={!sourceControlsEnabled}
                       language={language}
@@ -6626,6 +6652,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                     disabled={!sourceControlsEnabled}
                   >
                     <TimerRandomDifficultyConfig nativeDifficulty={host.nativeDifficulty}
+                      onOpenChange={setDifficultyOpen}
                       disabled={!sourceControlsEnabled}
                       language={language}
                       onChange={updateRandomDifficultySettings}

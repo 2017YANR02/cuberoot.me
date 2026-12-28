@@ -1116,6 +1116,7 @@ describe('installed App GAN lifecycle integration', () => {
       .find(button => button.textContent?.includes(TIMER_SCRAMBLE_SOURCE_COPY.manualOption.en))!.click());
     await settle();
     await act(async () => setRadio({ ...radio, phase: 'connected', deviceName: 'GAN16ui', facelets: SOLVED_3X3 }));
+    await expectExternalStartBlocked();
     for (const [token, timestamp] of [['D', 2000], ['L2', 2100], ['L', 3000], ['L', 3250]] as const) {
       await act(async () => move(token, timestamp));
     }
@@ -1707,6 +1708,48 @@ describe('installed App GAN lifecycle integration', () => {
   });
 });
 
+const expectExternalStartBlocked = async () => {
+  expect(stackmatListeners.size).toBeGreaterThan(0);
+  await act(async () => { for (const listener of stackmatListeners) listener({ state: 'RUNNING' }); });
+  expect(phase).toBe('idle');
+  await act(async () => { for (const listener of stackmatListeners) listener({ state: 'STOPPED', solveTime: 20 }); });
+  await settle();
+  expect(saved()).toHaveLength(0);
+};
+
+it.each([{ timingEnabled: false }, { manualInput: true }])('rejects external starts with %o', async settings => {
+  const data = memory.data as TimerStoreData;
+  data.settings = { ...data.settings, ...settings };
+  await act(async () => root.render(<App key="blocked" host={host} />));
+  await settle();
+  await expectExternalStartBlocked();
+});
+
+it('pauses timer inputs for desktop search and refuses search during an attempt', async () => {
+  let command!: Parameters<NonNullable<InstalledAppHost['listenDesktopNavigation']>>[1];
+  await act(async () => root.render(<App host={{ ...host, listenDesktopNavigation: async (_, cb) => {
+    command = cb;
+    return { remove: async () => undefined };
+  } }} />));
+  const overlay = () => document.querySelector('.navigation-search-overlay:not([hidden])');
+  await act(async () => command('search'));
+  expect(overlay()).not.toBeNull();
+  await expectExternalStartBlocked();
+  await act(async () => move('R', 1100));
+  await act(async () => move('U', 1200));
+  expect(phase).toBe('idle');
+  await act(async () => move("U'", 1250));
+  await act(async () => move("R'", 1270));
+  await act(async () => backListener?.());
+  expect(overlay()).toBeNull();
+  await act(async () => move('R', 1300));
+  await act(async () => move('U', 1400));
+  expect(phase).toBe('running');
+  await act(async () => command('search'));
+  expect(overlay()).toBeNull();
+  expect(phase).toBe('running');
+});
+
 it('records one exact Stackmat reading with its starting scramble and keeps the panel reset-free', async () => {
   await act(async () => setRadio({...radio, phase: 'idle', deviceName: ''}));
   await act(async () => container.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!.click());
@@ -1716,6 +1759,7 @@ it('records one exact Stackmat reading with its starting scramble and keeps the 
   expect(dialog).not.toBeNull();
   expect(dialog.textContent).not.toContain('Reset cube');
   expect(dialog.textContent).toContain('Stop listening');
+  await expectExternalStartBlocked();
   await act(async () => backListener?.());
   expect(document.querySelector('.stackmat-modal')).toBeNull();
   await act(async () => { for(const listener of stackmatListeners) listener({state:'RUNNING'}); });
@@ -1741,6 +1785,7 @@ it('lets Stackmat stop a solve while the connected cube supplies the replay', as
   expect(disconnect).not.toHaveBeenCalled();
   expect(phase).toBe('idle');
 
+  await act(async () => backListener?.());
   const emit = async (event: ExternalTimerEvent) => act(async () => {
     for (const listener of stackmatListeners) listener(event);
   });
@@ -1788,6 +1833,7 @@ it('blocks cube starts in full statistics and Back closes the dialog before hist
 it('opens a tool from the gear, blocks cube starts, and routes Back through its nested picker', async () => {
   expect(container.querySelector('.more-menu-btn')).toBeNull();
   await act(async () => container.querySelector<HTMLButtonElement>('.timer-solo-topbar .settings-popover-trigger')!.click());
+  await expectExternalStartBlocked();
   const scrambleBtn = document.querySelector<HTMLButtonElement>('.settings-category-button[data-category="scramble"]')!;
   await act(async () => scrambleBtn.click());
   await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.timer-settings-action')].find(button => button.textContent === 'Bulk scrambles')!.click());
@@ -1807,14 +1853,20 @@ it('opens a tool from the gear, blocks cube starts, and routes Back through its 
   expect(container.querySelector('.timer-solo-main')).not.toBeNull();
 });
 
-it.each(['.pp-trigger', '.timer-scramble-source-trigger', '.shell-device-center-trigger'])(
+it.each(['.pp-trigger', '.timer-scramble-source-trigger', '.shell-device-center-trigger', '.shell-players-select .compact-select-trigger'])(
   'blocks smart cube and external starts while the iOS menu is open on %s', async selector => {
     let dismiss!: () => void;
     const menu = vi.fn(() => new Promise<undefined>(resolve => { dismiss = () => resolve(undefined); }));
     await act(async () => root.render(<App host={{ ...host, nativeTimerEventMenu: menu }} />));
-    const button = container.querySelector<HTMLButtonElement>(selector + '.timer-native-menu-trigger')!;
+    const inSettings = selector.startsWith('.shell-players-select');
+    if (inSettings) await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!.click());
+    const button = document.querySelector<HTMLButtonElement>(selector + '.timer-native-menu-trigger')!;
     await act(async () => { button.click(); button.click(); });
     expect(menu).toHaveBeenCalledTimes(1);
+    for (const type of ['keydown', 'keyup']) {
+      const shortcut = new KeyboardEvent(type, { code: 'KeyF', key: 'f', cancelable: true, bubbles: true });
+      expect(button.dispatchEvent(shortcut)).toBe(false);
+    }
     await act(async () => move('R', 1100));
     await act(async () => move('U', 1200));
     expect(phase).toBe('idle');
@@ -1824,6 +1876,7 @@ it.each(['.pp-trigger', '.timer-scramble-source-trigger', '.shell-device-center-
     await act(async () => move("U'", 1250));
     await act(async () => move("R'", 1270));
     await act(async () => dismiss());
+    if (inSettings) await act(async () => document.querySelector<HTMLButtonElement>('.settings-modal-close')!.click());
     await act(async () => move('R', 1300));
     expect(phase).toBe('ready');
     await act(async () => move('U', 1400));
