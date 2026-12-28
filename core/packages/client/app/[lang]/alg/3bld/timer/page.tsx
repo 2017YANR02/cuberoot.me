@@ -136,7 +136,7 @@ export default function BldTimerPage(): JSX.Element {
     setTimerState(NOT_RUNNING);
   }, [clearHold]);
 
-  const { onTouchStart, onTouchEnd } = useSpaceHoldTimer({
+  const { onTouchStart, onTouchEnd, onTouchCancel } = useSpaceHoldTimer({
     state: timerState,
     delayMs: HOLD_MS,
     enabled: scrambles.length > 0 && !confirmation.open,
@@ -208,6 +208,7 @@ export default function BldTimerPage(): JSX.Element {
             className="bld-timer-stage"
             onTouchStart={onTouchStart}
             onTouchEnd={onTouchEnd}
+            onTouchCancel={onTouchCancel}
           >
             <div className="bld-timer-scr-head">
               <button

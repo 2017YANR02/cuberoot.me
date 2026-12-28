@@ -45,3 +45,47 @@ it('keeps both navigation buttons usable during a long touch without arming the 
     vi.unstubAllGlobals();
   }
 });
+
+it.each(['keyboard', 'touch'])('cancels interrupted %s holds without stopping a live solve', (source) => {
+  vi.stubGlobal('React', React);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  localStorage.setItem('bld-timer-scrambles', JSON.stringify(['R', 'U']));
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    act(() => root.render(React.createElement(BldTimerPage)));
+    const display = host.querySelector('.bld-timer-display')!;
+    const dispatch = (key: string, touch: string) => act(() => {
+      if (source === 'keyboard') window.dispatchEvent(new KeyboardEvent(key, { code: 'Space' }));
+      else display.dispatchEvent(new Event(touch, { bubbles: true }));
+    });
+    const press = () => dispatch('keydown', 'touchstart');
+    const release = () => dispatch('keyup', 'touchend');
+    const interrupt = () => dispatch('blur', 'touchcancel');
+    for (const ms of [100, 500]) {
+      press();
+      act(() => { vi.advanceTimersByTime(ms); });
+      expect(display.classList.contains(ms < 400 ? 'is-awaiting' : 'is-ready')).toBe(true);
+      interrupt();
+      act(() => { vi.advanceTimersByTime(500); });
+      expect(display.classList.contains('is-idle')).toBe(true);
+      release();
+      expect(display.classList.contains('is-idle')).toBe(true);
+    }
+    press();
+    act(() => { vi.advanceTimersByTime(500); });
+    release();
+    interrupt();
+    expect(display.classList.contains('is-running')).toBe(true);
+    press();
+    interrupt();
+    expect(display.classList.contains('is-idle')).toBe(true);
+    expect(host.querySelector('.bld-timer-scramble')?.textContent).toBe('U');
+  } finally {
+    act(() => root.unmount());
+    localStorage.removeItem('bld-timer-scrambles');
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
