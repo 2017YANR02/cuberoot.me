@@ -123,12 +123,12 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
   // Seeded from the server-fetched recon (page.tsx) so the first paint has data
   // (no flash of loading), then check the API: ISR can belong to another
   // deployment or predate an edit made while this tab was closed.
-  const { solve, loading, error } = useReconDetailData(id, initialSolve);
+  const commentViewer = useAuthUser();
+  const { solve, loading, error, setAlternatives } = useReconDetailData(id, initialSolve, commentViewer?.uid);
   const communityDisabled = useInstalledCommunityDisabled();
   const [comments, setComments] = useState<ReconComment[]>([]);
   const [commentsRevision, setCommentsRevision] = useState(0);
   const refreshComments = useCallback(() => setCommentsRevision(revision => revision + 1), []);
-  const commentViewer = useAuthUser();
   useEffect(() => {
     setComments([]);
   }, [id, commentViewer?.uid]);
@@ -217,6 +217,7 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
         scramble={scramble}
         solutionText={solutionText}
         solve={solve}
+        setAlternatives={setAlternatives}
         comments={comments}
         onUpdate={refreshComments}
         initialSameScramble={initialSameScramble}
@@ -298,11 +299,12 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
   );
 }
 
-function ReconDetailBody({ children, scramble, solutionText, solve, comments, onUpdate, initialSameScramble, fullscreenButton, communityDisabled }: {
+function ReconDetailBody({ children, scramble, solutionText, solve, setAlternatives, comments, onUpdate, initialSameScramble, fullscreenButton, communityDisabled }: {
   children: ReactNode;
   scramble: string;
   solutionText: string;
   solve: ReconSolve;
+  setAlternatives: (rows: ReconAlternative[]) => void;
   comments: ReconComment[];
   onUpdate: () => void;
   initialSameScramble?: ReconSolve[];
@@ -322,7 +324,6 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
   const sourceView = sourceViewId === solve.id;
   const sourceText = [scramble, solutionText].filter(Boolean).join('\n');
   const imageRef = useRef<HTMLDivElement>(null);
-  const [alts, setAlts] = useState<ReconAlternative[]>(solve.alternatives ?? []);
 
   const canToggle = useMemo(
     () => hasNormalizableCrossMove(solutionText),
@@ -537,8 +538,8 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
 
         {!communityDisabled && <AlternativesSection
           reconId={solve.id}
-          alts={alts}
-          setAlts={setAlts}
+          alts={solve.alternatives ?? []}
+          setAlts={setAlternatives}
           solveTime={(isBldEvent(solve.event) ? solve.execTime : solve.rawTime)}
           event={solve.event}
         />}
@@ -1025,7 +1026,6 @@ function ao5Mean(vals: number[]): number {
 
 function SameCompEventTable({ solve, onHasRows }: { solve: ReconSolve; onHasRows: (v: boolean) => void }) {
   const { i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
   const [official, setOfficial] = useState<WcaResultsRow[] | null>(null);
   const [officialComps, setOfficialComps] = useState<WcaCompetition[] | null>(null);
   const [live, setLive] = useState<{ results: WcaResultsRow[]; comps: WcaCompetition[] } | null>(null);
@@ -1181,7 +1181,7 @@ function SameCompEventTable({ solve, onHasRows }: { solve: ReconSolve; onHasRows
                   <span className="wp-th-info">
                     {tr({ zh: '轮次', en: 'Round'
                     })}
-                    <InfoTooltip content={(isZh ? ROUND_HINT_ZH : ROUND_HINT_EN)} />
+                    <InfoTooltip content={tr({ zh: ROUND_HINT_ZH, en: ROUND_HINT_EN })} />
                   </span>
                 </th>
                 <th className="wp-th-narrow">{tr({ zh: '排名', en: 'Pos' })}</th>
@@ -1697,7 +1697,7 @@ function AlternativesSection({ reconId, alts, setAlts, solveTime, event }: {
   // 非空即已登录,故同时兼作「是否登录」门控与「是不是我的评论/另解」判定。
   const myKey = user ? computeOwnerKey(user.uid, user.wcaId) : '';
   const isAdminUser = useIsAdmin();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
 
   const handleDelete = async (idx: number) => {
@@ -1729,9 +1729,9 @@ function AlternativesSection({ reconId, alts, setAlts, solveTime, event }: {
           </Link>
         </div>
       ) : (
-        <div className="detail-comment-login-hint" onClick={() => authActions.login()} style={{ cursor: 'pointer' }}>
+        <button type="button" className="detail-comment-login-hint" onClick={() => authActions.login()}>
           <Key size={16} /> {t('recon.loginToAddAlternative')}
-        </div>
+        </button>
       )}
 
       {alts.length > 0 && (
@@ -1775,7 +1775,7 @@ function AlternativesSection({ reconId, alts, setAlts, solveTime, event }: {
                   <ItemMenu items={[
                     ...(canEdit ? [{
                       icon: <Pencil size={14} />, label: t('recon.edit'),
-                      onClick: () => router.push(`/recon/${reconId}/alt/${idx}/edit`),
+                      onClick: () => router.push(`${i18n.language === 'zh' ? '/zh' : ''}/recon/${reconId}/alt/${idx}/edit`),
                     }] : []),
                     ...(canDelete ? [{
                       icon: <Trash2 size={14} />, label: t('recon.delete'),

@@ -70,3 +70,20 @@ it('retains the first paint during transient failure and recovers on focus', asy
   await act(async () => window.dispatchEvent(new Event('focus')));
   expect(host.textContent).toBe(fresh.solution);
 });
+
+it('refreshes alternatives without restoring a deletion from an older focus request', async () => {
+  const alt = { solution: 'U', addedById: 'u1', addedBy: 'A', createdAt: 1 };
+  const stale = pending();
+  vi.mocked(getRecon).mockResolvedValueOnce({ ...old, alternatives: [alt] })
+    .mockReturnValueOnce(stale.promise)
+    .mockResolvedValueOnce({ ...fresh, alternatives: [{ ...alt, solution: 'R' }] });
+  await act(async () => root.render(createElement(Probe)));
+  expect(current.solve?.alternatives).toEqual([alt]);
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  await act(async () => current.setAlternatives([]));
+  await act(async () => stale.resolve({ ...fresh, alternatives: [alt] }));
+  expect(current.solve?.alternatives).toEqual([]);
+  expect(current.solve?.solution).toBe(fresh.solution);
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(current.solve?.alternatives?.[0].solution).toBe('R');
+});

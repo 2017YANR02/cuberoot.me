@@ -1,15 +1,16 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getRecon } from '@/lib/recon-api';
 
 type ReconSolve = Awaited<ReturnType<typeof getRecon>>;
 
 /** This page's ISR seed is a first paint, not proof of freshness. */
-export function useReconDetailData(id: string, initialSolve?: ReconSolve) {
+export function useReconDetailData(id: string, initialSolve?: ReconSolve, viewerId?: number) {
   const [solve, setSolve] = useState<ReconSolve | null>(initialSolve ?? null);
   const [loading, setLoading] = useState(!initialSolve);
   const [error, setError] = useState<string | null>(null);
+  const alternativesRevision = useRef(0);
   useEffect(() => {
     if (!id) return;
     let active = true;
@@ -20,11 +21,15 @@ export function useReconDetailData(id: string, initialSolve?: ReconSolve) {
     setError(null);
     const refresh = async () => {
       const version = ++requestVersion;
+      const revision = alternativesRevision.current;
       try {
         const fresh = await getRecon(Number(id));
         if (!active || version !== requestVersion) return;
         hasSolve = true;
-        setSolve(fresh);
+        const changed = revision !== alternativesRevision.current;
+        setSolve(current => changed && current && current.id === fresh.id
+          ? { ...fresh, alternatives: current.alternatives }
+          : fresh);
         setError(null);
       } catch (err) {
         if (!active || version !== requestVersion) return;
@@ -47,7 +52,14 @@ export function useReconDetailData(id: string, initialSolve?: ReconSolve) {
       active = false;
       window.removeEventListener('focus', onFocus);
     };
-  }, [id, initialSolve]);
+  }, [id, initialSolve, viewerId]);
 
-  return { solve, loading, error };
+  // A focus refresh started before the delete may still contain the deleted row.
+  const setAlternatives = (alternatives: NonNullable<ReconSolve['alternatives']>) => {
+    if (!solve || String(solve.id) !== id) return;
+    setSolve(current => current?.id === solve.id ? { ...current, alternatives } : current);
+    alternativesRevision.current++;
+  };
+
+  return { solve, loading, error, setAlternatives };
 }
