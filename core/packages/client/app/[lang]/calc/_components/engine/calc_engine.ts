@@ -336,6 +336,14 @@ export const CalcEngine = {
       complete: false,
     };
 
+    // Compute the fifth-attempt bounds before the full-round checks. The
+    // hypothetical zero is discarded as best, including when one attempt failed.
+    if (!mo3Mode && n === 5 && filled.length >= 4) {
+      const firstFour = filled.slice(0, 4);
+      result.bpa = getAverage([...firstFour, 0], true);
+      result.wpa = getAverage([...firstFour, DNF_VALUE], true);
+    }
+
     if (filled.length < n) {
       return result;
     }
@@ -362,24 +370,6 @@ export const CalcEngine = {
       // ── Mo5 — 5 次算术均值 ──
       result.mo5 = (dnfCount > 0) ? DNF_VALUE
         : Math.round(filled.reduce((s, v) => s + v, 0) / 5);
-
-      // ── BPA / WPA ──
-      if (times.length === 5) {
-        const baseForPa = filled.slice(0, 4);
-        if (baseForPa.length === 4) {
-          const bpaArr = [...baseForPa, 0].sort((a, b) => a - b);
-          const bpaDnf = bpaArr.filter(t => t >= DNF_VALUE).length;
-          result.bpa = (bpaDnf >= 2) ? DNF_VALUE
-            : Math.round((bpaArr[1] + bpaArr[2] + bpaArr[3]) / 3);
-          const wpaArr = [...baseForPa, DNF_VALUE].sort((a, b) => a - b);
-          const wpaDnf = wpaArr.filter(t => t >= DNF_VALUE).length;
-          result.wpa = (wpaDnf >= 2) ? DNF_VALUE
-            : Math.round((wpaArr[1] + wpaArr[2] + wpaArr[3]) / 3);
-        } else {
-          result.bpa = null;
-          result.wpa = null;
-        }
-      }
 
       // ── BestC / Median / WorstC — 计入成绩的最好/中位/最差 ──
       if (dnfCount >= 2) {

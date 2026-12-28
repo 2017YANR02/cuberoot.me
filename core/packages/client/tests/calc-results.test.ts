@@ -40,3 +40,15 @@ describe('calculator results', () => {
     expect(CalcEngine.getGhostBar([500, 500, 500, 500, 0], 500)?.type).toBe('any');
   });
 });
+
+it('shows fifth-attempt bounds before completion even with a missing middle attempt or a DNF', () => {
+  expect(CalcEngine.compute([500, 600, 700, 800, 0], false))
+    .toMatchObject({ complete: false, bpa: 600, wpa: 700 });
+  expect(CalcEngine.compute([dnf, 500, 600, 0, 700], false))
+    .toMatchObject({ complete: false, bpa: 600, wpa: dnf });
+  expect(CalcEngine.compute([dnf, dnf, 500, 600, 0], false))
+    .toMatchObject({ bpa: dnf, wpa: dnf });
+  expect(CalcEngine.compute([500, 600, 700, 800, 900], false))
+    .toMatchObject({ complete: true, avg: 700, bpa: 600, wpa: 700 });
+  expect(CalcEngine.compute([500, 600, 700, 0, 0], false)?.bpa).toBeUndefined();
+});
