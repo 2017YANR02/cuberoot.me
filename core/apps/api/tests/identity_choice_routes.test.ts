@@ -270,16 +270,19 @@ describe('unified provider account-choice routes', () => {
     expect(mocks.sign).not.toHaveBeenCalled();
     expect(mocks.capture).not.toHaveBeenCalled();
   });
-  it('legacy WCA callback returns a noncached choice instead of creating or redirecting with a session', async () => {
-    vi.stubGlobal('fetch', vi.fn()
-      .mockResolvedValueOnce(Response.json({ access_token: 'wca-only', refresh_token: 'wca-refresh', expires_in: 600 }))
-      .mockResolvedValueOnce(Response.json({ me: { id: 123, wca_id: '2017TEST01', name: 'Name', avatar: {} } })));
-    const response = await app.request('/v1/auth/callback?code=code');
-    expect(response.status).toBe(409);
-    expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(response.headers.get('location')).toBeNull();
-    expect(mocks.sign).not.toHaveBeenCalled();
-  });
+  it.each(['/auth/login', '/auth/callback?code=code', '/auth/callback'])(
+    'keeps retired WCA GET %s unavailable without contacting WCA or issuing credentials', async path => {
+      const upstream = vi.fn();
+      vi.stubGlobal('fetch', upstream);
+      const response = await app.request('/v1' + path);
+      expect(response.status).toBe(404);
+      expect(response.headers.get('location')).toBeNull();
+      expect(response.headers.get('set-cookie')).toBeNull();
+      expect(upstream).not.toHaveBeenCalled();
+      expect(mocks.begin).not.toHaveBeenCalled();
+      expect(mocks.sign).not.toHaveBeenCalled();
+    },
+  );
   it('explicit create needs the pending credential but not an existing session', async () => {
     mocks.complete.mockResolvedValue({ user, isNew: true });
     const response = await post('/auth/identity/complete', { ticket, action: 'create' });

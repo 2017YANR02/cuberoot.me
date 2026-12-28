@@ -12,7 +12,6 @@ import { JWT_SECRET, signSession, signBrowserAccessSession, verifySession, getAc
 import { requireAuth } from '../utils/recon_helpers.js';
 import { captureAccountDevice } from '../utils/account_device.js';
 import {
-  findUserByWcaId,
   findUserForLegacyWcaSession,
   getUserById,
   publicUser,
@@ -21,18 +20,9 @@ import {
 } from '../utils/account.js';
 import { beginIdentityLogin } from '../utils/identity_choice.js';
 
-const WCA_CLIENT_ID = process.env.WCA_CLIENT_ID || '';
-const WCA_CLIENT_SECRET = process.env.WCA_CLIENT_SECRET || '';
-const WCA_REDIRECT_URI = process.env.WCA_REDIRECT_URI || 'http://localhost:3000/auth/callback';
 const ROLE_PREVIEW_TTL_SECONDS = 30 * 60;
 
-/**
- * WCA OAuth + JWT 认证路由
- *
- * GET  /v1/auth/login    — 重定向到 WCA OAuth 授权页
- * GET  /v1/auth/callback — WCA 回调，换取 token，签发 JWT
- * GET  /v1/auth/me       — 验证 JWT，返回用户信息
- */
+// Browser OAuth returns to the website; this API only accepts the POST exchange.
 export const authRoutes = new Hono();
 
 /** Browser access is a data credential, never a grant to mint durable credentials. */
@@ -159,98 +149,6 @@ authRoutes.delete('/auth/role-preview/:id', async (c) => {
   await sql`UPDATE role_preview_sessions SET ended_at = COALESCE(ended_at, NOW())
     WHERE id::text = ${c.req.param('id')} AND actor_user_id = ${actor.uid}`;
   return c.json({ ok: true });
-});
-
-// 跳转到 WCA OAuth
-authRoutes.get('/auth/login', (c) => {
-  const url = `https://www.worldcubeassociation.org/oauth/authorize?`
-    + `client_id=${WCA_CLIENT_ID}`
-    + `&redirect_uri=${encodeURIComponent(WCA_REDIRECT_URI)}`
-    + `&response_type=code`
-    + `&scope=public`;
-  return c.redirect(url);
-});
-
-// WCA 回调
-authRoutes.get('/auth/callback', async (c) => {
-  c.header('Cache-Control', 'no-store');
-  c.header('Referrer-Policy', 'no-referrer');
-  const code = c.req.query('code');
-
-  // 用 code 换取 access_token
-  const tokenRes = await fetch('https://www.worldcubeassociation.org/oauth/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      grant_type: 'authorization_code',
-      code,
-      client_id: WCA_CLIENT_ID,
-      client_secret: WCA_CLIENT_SECRET,
-      redirect_uri: WCA_REDIRECT_URI,
-    }),
-  });
-
-  if (!tokenRes.ok) {
-    return c.json({ error: 'Failed to exchange code for token' }, 401);
-  }
-
-  const tokenData = await tokenRes.json() as {
-    access_token: string;
-    refresh_token: string;
-    expires_in: number;
-  };
-
-  // 用 access_token 获取用户信息
-  const meRes = await fetch('https://www.worldcubeassociation.org/api/v0/me', {
-    headers: { Authorization: `Bearer ${tokenData.access_token}` },
-  });
-
-  if (!meRes.ok) {
-    return c.json({ error: 'Failed to fetch user info' }, 401);
-  }
-
-  const meData = await meRes.json() as {
-    me: { id: number; wca_id: string; name: string; country_iso2?: string; gender?: unknown; avatar: { url: string } };
-  };
-
-  const user = meData.me;
-  const wcaId = user.wca_id;
-  const countryIso2 = typeof user.country_iso2 === 'string'
-    ? normalizeCountryIso2(user.country_iso2)
-    : null;
-  const verifiedCountryIso2 = countryIso2 && isValidCountryIso2(countryIso2) ? countryIso2 : null;
-
-  // 缓存到数据库
-  await query(
-    `INSERT INTO wca_users (wca_id, name, avatar_url, access_token, refresh_token, token_expires_at)
-     VALUES (?, ?, ?, ?, ?, NOW() + make_interval(secs => ?))
-     ON CONFLICT (wca_id) DO UPDATE SET
-       name = EXCLUDED.name,
-       avatar_url = EXCLUDED.avatar_url,
-       access_token = EXCLUDED.access_token,
-       refresh_token = EXCLUDED.refresh_token,
-       token_expires_at = EXCLUDED.token_expires_at,
-       updated_at = NOW()`,
-    [wcaId, user.name, user.avatar?.url, tokenData.access_token, tokenData.refresh_token, tokenData.expires_in],
-  );
-
-  // 建/取内部账号 + wca 身份,签发会话 JWT（365 天）
-  const result = await beginIdentityLogin({ provider: 'wca', providerUid: wcaId, profile: {
-    name: user.name,
-    avatar: user.avatar?.url ?? null,
-    wcaId,
-    countryIso2: verifiedCountryIso2,
-    ...normalizeWcaBasicProfile(user),
-  } });
-  if ('pending' in result) return c.json(result, 409);
-  const { user: account } = result;
-  await captureAccountDevice(account.id, c.req.header('User-Agent'));
-  const jwtToken = signSession({ uid: account.id, wcaId: account.wca_id, name: account.display_name });
-
-  // 重定向回前端，带上 JWT
-  return c.redirect(
-    `${WCA_REDIRECT_URI.replace('/auth/callback', '')}?token=${jwtToken}`,
-  );
 });
 
 // 验证 JWT 获取用户信息
