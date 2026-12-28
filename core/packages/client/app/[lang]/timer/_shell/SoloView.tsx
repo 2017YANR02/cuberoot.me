@@ -12,7 +12,8 @@ import { assessmentInspectionSec } from './assessmentInspection';
 import { assessmentSettings } from './assessmentSettings';
 import PageBackLink from '@/components/PageBackLink';
 import { usesStackmatPads } from '@/components/stackmat-catalog';
-import TimerReadout from '../_components/TimerReadout';
+import { SoloDigits, SoloTarget } from '../_components/TimerReadout';
+import { createRunningClock } from '../_shared/runningClock';
 import { PllChainProgress } from '../_components/PllChainProgress';
 import { usePllChain } from '../_shared/usePllChain';
 import { pllChainBeforeMove, resolvePllChainOrigin } from '@/lib/pll-chain';
@@ -44,7 +45,7 @@ import { VideoReconAnalysisProgress, videoFileFrameProgress } from '../../video-
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
 import { WebTimerDevices, WebTimerDeviceCenter, useTimerDeviceInput, useWebCubePicker, type ExternalTimerInput } from '../_shared/WebTimerDevices';
 import { timerHidesRunningUi, upsertNetRecordedSolve, timerSupportsTrainingTiming, type SolveResult } from '@cuberoot/shared/timer';
-import { useTimerRound, TimerTargetTime, useTimerTargetFeedback } from '@cuberoot/timer-ui';
+import { useTimerRound, useTimerTargetFeedback } from '@cuberoot/timer-ui';
 
 import { TimerWorkspace, useTimerConfirm, useTimerConfirmOpen, useTimerWideLayout } from '@cuberoot/timer-ui';
 
@@ -1569,7 +1570,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const [attemptSplitRecorder] = useState(() => new TimerAttemptSplitRecorder(setAttemptSplitState));
   const attemptStartedAtRef = useRef(0);
   const liveCompletionRef = useRef<TimerLiveCompletion | null>(null);
-  const timerDisplayMsRef = useRef(0);
+  const [runningClock] = useState(createRunningClock);
 
   const [videoReview, setVideoReview] = useQueryState('video', parseAsBoolean.withDefault(false));
   const [reviewScramble] = useQueryState('scramble', parseAsString);
@@ -1784,7 +1785,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   }, () => ({
     trainingStartMode: trainingTimingModeRef.current(),
     ...(guided && { inspectionSec: guidedInspection(), holdMs: settings.holdMs }),
-  }), roundSound);
+  }), roundSound, runningClock.update);
   useEffect(() => {
     if (timer.phase === 'idle') cancelCameraCapture();
   }, [timer.phase, cancelCameraCapture]);
@@ -1795,7 +1796,6 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     }
   }, [cameraOpen, simulationFile, timedCameraAllowed, closeCamera, timer.reset, timer.snapshot]);
   cancelArmForScrambleChangeRef.current = timer.cancelArm;
-  timerDisplayMsRef.current = timer.displayMs;
 
   // Set when the smart cube started this attempt. That path has already done
   // the bookkeeping below — at the true start instant, with the turn that
@@ -2808,7 +2808,11 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     const v = settings.targetMsByEvent?.[event];
     return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
   }, [settings.targetMsByEvent, event]);
-  const targetFeedbackClass = useTimerTargetFeedback(timer.phase, timer.displayMs, targetMs);
+  // The surface only needs a render when crossing the target, not on every tick.
+  const targetExceeded = useSyncExternalStore(runningClock.subscribe,
+    () => timer.phase === 'running' && targetMs !== null && runningClock.read() > targetMs, () => false);
+  const feedbackMs = timer.phase === 'running' ? (targetExceeded ? runningClock.read() : 0) : timer.displayMs;
+  const targetFeedbackClass = useTimerTargetFeedback(timer.phase, feedbackMs, targetMs);
   const practiceChoices = useTimerPracticeChoices(activeSessionId, event, targetMs);
 
   // ── Modals ──────────────────────────────────────────────────────
@@ -3166,10 +3170,10 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           reset();
           return;
         case 'mark-stage':
-          attemptSplitRecorder.markStage(command.stage, timerDisplayMsRef.current);
+          attemptSplitRecorder.markStage(command.stage, runningClock.read());
           return;
         case 'mark-bld-memo':
-          attemptSplitRecorder.markMemo(timerDisplayMsRef.current);
+          attemptSplitRecorder.markMemo(runningClock.read());
           return;
         case 'delete-last':
           swipeDeleteLast();
@@ -3354,9 +3358,9 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   }, [timer.phase, timer.inspectionDisplayMs, inspectionLimit, lastPenalty, trainingTimingActive]);
 
   const resumed = timer.phase === 'idle' ? assessment?.solves.at(-1) : undefined;
-  const digitsText = useMemo(() => {
+  const digitsText = useCallback(() => {
     return formatTimerTimingDisplay({
-      displayMs: resumed?.timeMs ?? timer.displayMs,
+      displayMs: resumed?.timeMs ?? (timer.phase === 'running' ? runningClock.read() : timer.displayMs),
       hideTime: settings.hideTime,
       inspectionDisplayMs: timer.inspectionDisplayMs,
       inspectionLimitSec: inspectionLimit,
@@ -3367,7 +3371,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       runningPrecision: settings.runningPrecision,
       timingEnabled: settings.timingEnabled,
     });
-  }, [resumed, timer.phase, timer.inspectionDisplayMs, timer.displayMs, inspectionLimit, lastPenalty, settings.hideTime, settings.precision, settings.runningPrecision, settings.timingEnabled, trainingTimingActive]);
+  }, [runningClock, resumed, timer.phase, timer.inspectionDisplayMs, timer.displayMs, inspectionLimit, lastPenalty, settings.hideTime, settings.precision, settings.runningPrecision, settings.timingEnabled, trainingTimingActive]);
 
 
   // 短按进入 holding 时屏幕仍显示上一把成绩,排名徽章也应保持不动；长按到 ready
@@ -3891,7 +3895,7 @@ digits: settings.manualInput ? <TimerManualInput
                 nextScramble();
                 return true;
               }}
-            /> : <TimerReadout text={digitsText} padHost={guided ? undefined : {
+            /> : <SoloDigits clock={runningClock} format={digitsText} padHost={guided ? undefined : {
               down: () => onPressDown(true), up: onPressUp, cancel: timer.cancelPress,
               running: () => phaseSnapshotRef.current === 'running', indicator: timer.phase === 'ready' ? 'ready' : timer.phase === 'holding' ? 'holding' : 'idle',
               enabled: !anyModalOpen && !layoutEditing && settings.timingEnabled && !smartCubeInputBlocked() && !externalTimerActive,
@@ -4050,7 +4054,7 @@ children: <>
           </div>}
           <TimerTrainingTimingStatus event={guided ? undefined : event} mode={!isPllChain && trainingTimingActive ? settings.trainingStartMode : undefined}
             phase={timer.phase} matched={(multiEnabled ? activeTrainingCube?.guidance.match : scrambleGuidance.match) === true} language={isZh ? 'zh' : 'en'} />
-          {timer.phase === 'running' && <TimerTargetTime targetMs={targetMs} displayMs={timer.displayMs} localize={tr} />}
+          {timer.phase === 'running' && targetMs !== null && <SoloTarget clock={runningClock} targetMs={targetMs} />}
           {!trainingTimingActive && timer.phase === 'inspecting' && inspectionIllegalCount > 0 && (
             <div className="inspection-illegal-warn" title={tr({ zh: 'WCA 4d: 观察期间只允许整体旋转 (x/y/z)，转面会判 DNF', en: 'WCA 4d: only rotations (x/y/z) are legal during inspection — face turns are DNF'
             })}>
@@ -4069,8 +4073,8 @@ children: <>
               bldMemoActive={bldMemoActive}
               localize={tr}
               multiStageActive={multiStageActive}
-              onMarkMemo={() => attemptSplitRecorder.markMemo(timerDisplayMsRef.current)}
-              onMarkStage={(stage) => attemptSplitRecorder.markStage(stage, timerDisplayMsRef.current)}
+              onMarkMemo={() => attemptSplitRecorder.markMemo(runningClock.read())}
+              onMarkStage={(stage) => attemptSplitRecorder.markStage(stage, runningClock.read())}
               precision={settings.precision}
               state={attemptSplitState}
             />

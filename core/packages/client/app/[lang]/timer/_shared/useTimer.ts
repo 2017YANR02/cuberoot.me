@@ -29,7 +29,7 @@ export interface TimerHandle {
   /** Capture the canonical clock without depending on rendering cadence. */
   snapshot: () => TimerMachineState;
   phase: TimerPhase;
-  /** Live elapsed ms while running; final ms after stop. */
+  /** Final ms after stop. Running ticks may instead be routed to the readout. */
   displayMs: number;
   /** Live inspection ms while inspecting or arming (0 otherwise). */
   inspectionDisplayMs: number;
@@ -72,6 +72,7 @@ export function useTimer(
   onStart?: (startedAtMs: number, cubeStart?: TimerMachineState['cubeStart']) => void,
   configOverride?: () => Partial<TimerMachineConfig> & { holdMs?: number },
   sound: Parameters<typeof useTimerSoundFeedback>[0] = timerSound,
+  onRunningTick?: (elapsedMs: number) => void,
 ): TimerHandle {
   const onSoundTransition = useTimerSoundFeedback(sound);
   const initial = useRef<TimerMachineState>(initialTimerMachineState());
@@ -135,12 +136,13 @@ export function useTimer(
     stopInspectionTick();
     stopTick();
     setInspectionDisplayMs(0);
-    setDisplayMs(Math.max(0, performance.now() - startedAtMs));
+    const tick = onRunningTick ?? setDisplayMs;
+    tick(Math.max(0, performance.now() - startedAtMs));
     tickRef.current = window.setInterval(() => {
       const startedAt = machineRef.current.startedAtMs;
-      if (startedAt !== null) setDisplayMs(Math.max(0, performance.now() - startedAt));
+      if (startedAt !== null) tick(Math.max(0, performance.now() - startedAt));
     }, TICK_MS);
-  }, [stopHoldTimer, stopInspectionTick, stopTick]);
+  }, [onRunningTick, stopHoldTimer, stopInspectionTick, stopTick]);
 
   const runEffects = useCallback((
     effects: TimerMachineEffect[],
@@ -273,9 +275,10 @@ export function useTimer(
     stopHoldTimer();
   }, [stopHoldTimer, stopInspectionTick, stopTick]);
 
+  const snapshot = useCallback(() => machineRef.current, []);
   return {
     phase,
-    snapshot: () => machineRef.current,
+    snapshot,
     displayMs,
     inspectionDisplayMs,
     lastMs,
