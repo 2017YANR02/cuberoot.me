@@ -77,10 +77,10 @@ import { fetchAttempts, fetchCubingAttempts, fetchResultRow, fetchCubingPrRanks,
 import { fetchAttemptPrRank } from '@/lib/recon-attempt-pr-rank';
 import { fetchPb, type PbByEvent } from '@/lib/wca-pb';
 import {
-  fetchWcaPersonResults, fetchWcaPersonCompetitions, fetchWcaPersonLiveResults, wcaResultRowKey,
+  wcaResultRowKey,
   type WcaResultRow, type WcaCompetition,
 } from '@/lib/wca-person-api';
-import { mergePersonLive } from '@/lib/person-live-merge';
+import { personRoundHistory } from '@/lib/person-round-history';
 import { computePrRank } from '@/components/persons/logic/progress';
 import { syncReconPlayerCursorFromText, findIllegalNotationChars } from '@/lib/recon-alg-utils';
 import { buildNormalizedSolution, hasNormalizableCrossMove } from '@/lib/recon-norm-cross-extract';
@@ -873,13 +873,8 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   useEffect(() => {
     if (!form.personId) { setPersonMerged(null); return; }
     let cancelled = false;
-    Promise.all([
-      fetchWcaPersonResults(form.personId).catch(() => []),
-      fetchWcaPersonCompetitions(form.personId).catch(() => []),
-      fetchWcaPersonLiveResults(form.personId).catch(() => null),
-    ]).then(([official, comps, live]) => {
-      if (cancelled) return;
-      setPersonMerged(mergePersonLive(official, comps, live?.results ?? [], live?.comps ?? []));
+    void personRoundHistory(form.personId).then(history => {
+      if (!cancelled) setPersonMerged(history);
     });
     return () => { cancelled = true; };
   }, [form.personId]);

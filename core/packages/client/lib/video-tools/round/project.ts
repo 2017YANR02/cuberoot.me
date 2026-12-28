@@ -21,6 +21,8 @@ export interface Clip {
   captions?: CaptionCue[];
 }
 export interface Project {
+  solver?: import('@cuberoot/shared/wca-person').WcaPersonLite;
+  result?: { competition: string; round: string; attempts: number[] };
   competition: string;
   person: string;
   iso2: string;
