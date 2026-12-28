@@ -293,8 +293,14 @@ export class HarmonyBridge {
   async exportPdfChunk(data: string, offset: number, size: number, filename: string): Promise<string> {
     const previous = this.fileBuffer;
     this.fileBuffer = undefined;
-    if (!Number.isInteger(size) || size < 1 || size > 32 * 1024 * 1024 ||
-      !/\.(pdf|txt|csv|json|ics|zip|gz|png|jpg|jpeg|webp|gif|doc|xls|ppt|docx|xlsx|pptx)$/i.test(filename) || !data || data.length > 65536) return failure();
+    if (!Number.isInteger(size) || size < 0 || size > 32 * 1024 * 1024 ||
+      !/\.(pdf|txt|csv|json|ics|zip|gz|png|jpg|jpeg|webp|gif|doc|xls|ppt|docx|xlsx|pptx)$/i.test(filename) || typeof data !== 'string' || data.length > 65536 ||
+      !Number.isInteger(offset) || offset < 0) return failure();
+    if (size === 0) {
+      if (offset !== 0 || data !== '' || filename.toLowerCase().endsWith('.pdf')) return failure();
+      return this.saveBytes(new Uint8Array(0), filename);
+    }
+    if (!data) return failure();
     try {
       const chunk = new util.Base64Helper().decodeSync(data);
       const bytes = offset === 0 ? new Uint8Array(size) : previous;

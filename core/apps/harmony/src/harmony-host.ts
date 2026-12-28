@@ -20,7 +20,7 @@ import {
   addNetworkEventListener,
 } from './harmony-events';
 import { HarmonyBleTransport } from './harmony-ble-transport';
-import { bridgeCall, harmonySecureStorage, nativeBridge } from './harmony-native';
+import { bridgeCall, exportHarmonyBlob, harmonySecureStorage, nativeBridge } from './harmony-native';
 import {
   harmonyNetBattleClient,
   harmonyNetBattleSessionStore,
@@ -179,23 +179,7 @@ export const harmonyHost: InstalledAppHost = {
     if (!bridge?.printDocument) return browserPrintTransport(title);
     await bridgeCall<void>(bridge.printDocument(title));
   },
-  async exportBlob(blob, filename) {
-    if (blobExportActive) throw new Error('File export in progress');
-    blobExportActive = true;
-    try {
-      const bridge = nativeBridge();
-      // Keep each encoded argument below ArkWeb's IPC limit.
-      const step = 48 * 1024;
-      for (let offset = 0; offset < blob.size; offset += step) {
-        const bytes = new Uint8Array(await blob.slice(offset, offset + step).arrayBuffer());
-        const encoded = btoa(String.fromCharCode(...bytes));
-        const saved = await bridgeCall<boolean>(bridge.exportPdfChunk(encoded, offset, blob.size, filename));
-        if (!saved) throw new DOMException('Export cancelled', 'AbortError');
-      }
-    } finally {
-      blobExportActive = false;
-    }
-  },
+  exportBlob: exportHarmonyBlob,
   async exportFile(text, filename) {
     if (!await bridgeCall<boolean>(nativeBridge().exportFile(text, filename))) throw new DOMException('Export cancelled', 'AbortError');
   },
@@ -205,5 +189,3 @@ export const harmonyHost: InstalledAppHost = {
   useTimerEffects: useHarmonyTimerEffects,
   version: packageInfo.version,
 };
-
-let blobExportActive = false;

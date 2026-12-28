@@ -63,7 +63,7 @@ test('only a trusted parent receives local downloads, including detached anchors
 test('Harmony injects shared downloads and keeps PDF validation on the bounded binary channel', () => {
   assert.match(read('../vite.config.ts'), /@cuberoot\/app-ui\/embedded-downloads\.js/);
   assert.match(read('../entry/src/main/ets/pages/Index.ets'), /'exportPdfChunk'/);
-  assert.match(read('../src/harmony-host.ts'), /bridge\.exportPdfChunk\(/);
+  assert.match(read('../src/harmony-native.ts'), /bridge\.exportPdfChunk\(/);
   const bridge = read('../entry/src/main/ets/bridge/HarmonyBridge.ets');
   assert.ok(bridge.includes("!== '%PDF-'"));
   assert.ok(bridge.includes('size > 32 * 1024 * 1024'));

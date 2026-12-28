@@ -200,3 +200,29 @@ test('harmony-events delivers back and network events and stops after removal', 
   }));
   assert.deepEqual(observedFoldFrames, [{ width: 800, height: 600, expanded: true }]);
 });
+
+test('binary export saves empty files, respects cancellation and limits IPC without spreading large chunks', async () => {
+  const { exportHarmonyBlob } = await import('../src/harmony-native.ts');
+  const parts = [];
+  let allow = false;
+  fakeWindow.cubeRootHarmony = {
+    async exportPdfChunk(data, offset, size, filename) {
+      assert.ok(data.length <= 65536);
+      parts.push([data, offset, size, filename]);
+      return ok(allow);
+    },
+  };
+  await assert.rejects(exportHarmonyBlob(new Blob(), 'empty.csv'), { name: 'AbortError' });
+  allow = true;
+  await exportHarmonyBlob(new Blob(), 'empty.csv');
+  assert.deepEqual(parts.splice(0), [['', 0, 0, 'empty.csv'], ['', 0, 0, 'empty.csv']]);
+  const bytes = Uint8Array.from({length: 1024 * 1024 + 1}, (_, i) => i % 256);
+  const saved = exportHarmonyBlob(new Blob([bytes]), 'a.zip');
+  await assert.rejects(exportHarmonyBlob(new Blob(), 'b.zip'), /in progress/);
+  await saved;
+  const chunks = parts.map(([data, offset, size, filename], i) => {
+    assert.deepEqual([offset, size, filename], [i * 49152, bytes.length, 'a.zip']);
+    return Buffer.from(data, 'base64');
+  });
+  assert.deepEqual(Buffer.concat(chunks), Buffer.from(bytes));
+});
