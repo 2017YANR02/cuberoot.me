@@ -7,7 +7,10 @@ import { FloatTrainer, BLD_TIMER_SCRAMBLES_KEY } from '@/app/[lang]/alg/3bld/_co
 const mocks = vi.hoisted(() => ({ solve: vi.fn(), persist: vi.fn(), codeTrans: vi.fn((_code: string, state: string) => state) }));
 vi.mock('@/app/[lang]/alg/3bld/_lib/m2p-bridge', () => ({ m2pSolve: mocks.solve, prewarm: vi.fn() }));
 vi.mock('@/lib/safe-storage', () => ({ persistItem: mocks.persist }));
-vi.mock('@/app/[lang]/alg/3bld/_store/bld-config-store', () => ({ useBldConfigHydrated: () => true }));
+vi.mock('@/app/[lang]/alg/3bld/_store/bld-config-store', () => ({
+  useBldConfigHydrated: () => true,
+  useBldConfigStore: () => 'chichu',
+}));
 vi.mock('@/hooks/useDocumentTitle', () => ({ useDocumentTitle() {} }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' } }) }));
 vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));
@@ -112,7 +115,24 @@ it('never concatenates "undefined" when parity has no eligible otherpos', async 
     paritySelect.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await click('Generate float training');
-  expect(mocks.solve).toHaveBeenCalledTimes(1);
-  const calledCodes = mocks.codeTrans.mock.calls.map(([code]) => String(code));
-  expect(calledCodes.every((c) => !c.includes('undefined'))).toBe(true);
+  expect(mocks.solve).not.toHaveBeenCalled();
+  expect(mocks.codeTrans).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('Leave at least two pieces');
+});
+
+it('blocks invalid buffers and exclusions, then recovers from solver failure', async () => {
+  await changeInput('#bld-floatorder', 'AU');
+  await click('Generate float training');
+  expect(host.textContent).toContain('U and V');
+  await changeInput('#bld-floatorder', '');
+  await changeInput('#bld-ejectpos', 'V');
+  await click('Generate float training');
+  expect(mocks.solve).not.toHaveBeenCalled();
+  await changeInput('#bld-ejectpos', 'G');
+  mocks.solve.mockRejectedValueOnce(new Error('offline'));
+  await click('Generate float training');
+  expect(host.textContent).toContain('try again');
+  await changeInput('#bld-floatorder', 'AE');
+  await click('Generate float training');
+  expect(mocks.solve).toHaveBeenCalledTimes(2);
 });

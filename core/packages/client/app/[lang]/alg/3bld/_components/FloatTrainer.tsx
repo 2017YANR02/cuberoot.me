@@ -36,7 +36,9 @@ import { ClearButton } from '@/components/ClearButton';
 import BoolToggle from '@/components/BoolToggle';
 import { BldConfigBar } from './BldConfigBar';
 import { ScrambleOutput } from './ScrambleOutput';
-import { useBldConfigHydrated } from '../_store/bld-config-store';
+import { fromChichu } from '../_lib/blddb';
+import { generationError, letteringError, trainingLetters } from '../_lib/training-codes';
+import { useBldConfigStore, useBldConfigHydrated } from '../_store/bld-config-store';
 import {
   algSetGenerator,
   codeTrans,
@@ -90,8 +92,11 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
   const hydrated = useBldConfigHydrated();
 
   // Upstream defaults: edge AE / G, corner GD / J.
-  const [floatOrder, setFloatOrder] = useState(isEdge ? 'AE' : 'GD');
-  const [ejectPos, setEjectPos] = useState(isEdge ? 'G' : 'J');
+  const scheme = useBldConfigStore(s => s.config.scheme);
+  const [orderInput, setFloatOrder] = useState<string>();
+  const [excludeInput, setEjectPos] = useState<string>();
+  const floatOrder = orderInput ?? fromChichu(isEdge ? 'AE' : 'GD', piece, scheme);
+  const ejectPos = excludeInput ?? fromChichu(isEdge ? 'G' : 'J', piece, scheme);
   // Opposite-piece scramble: edge page = "打乱角块"; corner page = "打乱棱块".
   const [oppScramble, setOppScramble] = useState(false);
   const [parityMode, setParityMode] = useState<ParityMode>(0);
@@ -114,25 +119,10 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
   }, []);
 
   // ── normalfloat ──────────────────────────────────────────────────────────
-  const normalfloat = useCallback(async (request: number): Promise<string[]> => {
-    // Upstream splits the float order to a char array and concatenates with the
-    // eject string; algSetGenerator works on the resulting string verbatim.
-    const bufferList = (isEdge ? floatOrder.trim().toLowerCase() : floatOrder.trim().toUpperCase()).split('');
-    if (bufferList.length < 2) {
-      setInfo(tr({
-        zh: '浮动顺序需要留空（排除模式）或输入 2 个缓冲编码。',
-        en: 'Leave Float order blank (exclude mode) or enter 2 buffer letters.',
-      }));
-      return [];
-    }
-    const ejectList = (isEdge ? ejectPos.toLowerCase() : ejectPos.toUpperCase()).split('');
-
-    // Both worklists start as a shuffled copy of the full alg set.
-    // Upstream passes `Array.from(bufferList + ejectList)` where `+` coerces the
-    // arrays to comma-joined strings; replicate that coercion char-for-char.
-    const coerced = Array.from(String(bufferList) + String(ejectList));
-    const algAllList1: string[][] = [shuffle(algSetGenerator(coerced))];
-    const algAllList0: string[][] = [shuffle(algSetGenerator(Array.from(String(bufferList) + String(ejectList))))];
+  const normalfloat = useCallback(async (request: number, bufferList: string[], ejectList: string[]): Promise<string[]> => {
+    const excluded = [...bufferList, ...ejectList];
+    const algAllList1: string[][] = [shuffle(algSetGenerator(excluded))];
+    const algAllList0: string[][] = [shuffle(algSetGenerator(excluded))];
 
     const out: string[] = [];
     let times = 0;
@@ -236,17 +226,16 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
     }
 
     setScrambles([...out]);
-    const subBuffer = String(bufferList[1] ?? '').toUpperCase();
+    const subBuffer = floatOrder[1];
     setInfo(tr({
       zh: `已生成遍历副缓冲 ${subBuffer} 全部公式的 ${times} 条打乱。`,
       en: `Generated ${times} scrambles covering every alg of sub-buffer ${subBuffer}.`,
     }));
     return out;
-  }, [isEdge, floatOrder, ejectPos, oppScramble, parityMode]);
+  }, [isEdge, floatOrder, oppScramble, parityMode]);
 
   // ── ejectfloat ───────────────────────────────────────────────────────────
-  const ejectfloat = useCallback(async (request: number): Promise<string[]> => {
-    const ejectList = (isEdge ? ejectPos.toLowerCase() : ejectPos.toUpperCase()).split('');
+  const ejectfloat = useCallback(async (request: number, ejectList: string[]): Promise<string[]> => {
     const out: string[] = [];
     let lastFlush = performance.now();
 
@@ -284,7 +273,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
     }),
     );
     return out;
-  }, [isEdge, ejectPos, oppScramble, parityMode]);
+  }, [isEdge, oppScramble, parityMode]);
 
   const generate = useCallback(async () => {
     const request = ++requestId.current;
@@ -292,17 +281,31 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
     setScrambles([]);
     setInfo('');
     try {
-      if (floatOrder.trim() === '') {
-        await ejectfloat(request);
-      } else {
-        await normalfloat(request);
+      const order = trainingLetters(floatOrder, piece, scheme);
+      const exclude = trainingLetters(ejectPos, piece, scheme);
+      if (order === null || exclude === null) return setInfo(letteringError(scheme));
+      if (order && order.length !== 2) return setInfo(tr({
+        zh: '浮动顺序需要留空（排除模式）或输入 2 个缓冲编码。',
+        en: 'Leave Float order blank (exclude mode) or enter 2 buffer letters.',
+      }));
+      const positions = new Set(Array.from(order + exclude, posChichu));
+      if (positions.size !== order.length + exclude.length) return setInfo(tr({
+        zh: '浮动顺序与排除位置不能重复使用同一个块。', en: 'Use distinct pieces for buffers and exclusions.',
+      }));
+      if (positions.size > (isEdge ? 12 : 8) - 2) return setInfo(tr({
+        zh: '请至少留出两个可用块。', en: 'Leave at least two pieces available.',
+      }));
+      if (order) await normalfloat(request, [...order], [...exclude]);
+      else await ejectfloat(request, [...exclude]);
+    } catch {
+      if (request === requestId.current) {
+        setScrambles([]);
+        setInfo(generationError());
       }
-    } catch (error) {
-      if (request === requestId.current) throw error;
     } finally {
       if (request === requestId.current) setBusy(false);
     }
-  }, [floatOrder, ejectfloat, normalfloat]);
+  }, [floatOrder, ejectPos, piece, scheme, isEdge, ejectfloat, normalfloat]);
 
   // ── timer handoff (edge only) ─────────────────────────────────────────────
   const openJump = useCallback(() => {
@@ -349,8 +352,11 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
       if (request !== requestId.current) return;
       setJumpOpen(false);
       setNavReady(true);
-    } catch (error) {
-      if (request === requestId.current) throw error;
+    } catch {
+      if (request === requestId.current) {
+        setJumpOpen(false);
+        setInfo(generationError());
+      }
     } finally {
       if (request === requestId.current) setBusy(false);
     }
