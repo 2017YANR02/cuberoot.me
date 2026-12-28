@@ -13,15 +13,7 @@ function floorIndex(times: Float64Array, seconds: number) {
   return lo - 1;
 }
 
-/** Keep decode order intact. Only presentation timestamps inside the half-open
- * edit intervals get a frame number. Empty edits advance the movie clock. */
-export function buildVideoTimeline(samples: readonly Timing[], scale: number, movieScale: number, edits: readonly Edit[] = []) {
-  if (!samples.length || !(scale > 0 && movieScale > 0)) return null;
-  const sampleCount = samples.length;
-  const order = Int32Array.from({ length: sampleCount }, (_, i) => i).sort((a, b) => samples[a].cts - samples[b].cts);
-  const last = samples[order[order.length - 1]];
-  const rawEnd = last.cts + last.duration;
-  if (!(rawEnd > 0)) return null;
+function editMap(edits: readonly Edit[], scale: number, movieScale: number) {
   const spans: { start: number; end: number; movie: number }[] = [];
   let movieTicks = 0;
   for (const edit of edits) {
@@ -35,15 +27,50 @@ export function buildVideoTimeline(samples: readonly Timing[], scale: number, mo
     }
     movieTicks += length;
   }
-  if (!edits.length) spans.push({ start: 0, end: rawEnd, movie: 0 });
+
   if (!spans.length) return null;
+  // Mediabunny applies only the first nonempty edit's offset to the whole track.
+  const offset = spans[0].start - Math.round(spans[0].movie * scale);
+  const windows = spans.map(span => ({
+    start: span.movie, end: span.movie + (span.end - span.start) / scale,
+    shift: (span.start - offset) / scale - span.movie,
+  }));
+  return { spans, offset, windows, duration: movieTicks / movieScale };
+}
+
+type EditWindow = { start: number; end: number; shift: number };
+
+/** Intersect on the movie clock, then seek on the decoder clock. Each track
+ * has its own edit list, even when the original camera captured both together. */
+export function decodeWindows(windows: readonly EditWindow[] | undefined, start: number, end: number) {
+  if (!windows) return [{ start, end, shift: 0 }];
+  return windows.flatMap(window => {
+    const a = Math.max(start, window.start);
+    const b = Math.min(end, window.end);
+    return b > a + 1e-9 ? [{ start: a + window.shift, end: b + window.shift, shift: window.shift }] : [];
+  });
+}
+
+/** Keep decode order intact. Only presentation timestamps inside the half-open
+ * edit intervals get a frame number. Empty edits advance the movie clock. */
+export function buildVideoTimeline(samples: readonly Timing[], scale: number, movieScale: number, edits: readonly Edit[] = [],
+  audioTracks: readonly Pick<Track, 'timescale' | 'edits'>[] = []) {
+  if (!samples.length || !(scale > 0 && movieScale > 0)) return null;
+  const sampleCount = samples.length;
+  const order = Int32Array.from({ length: sampleCount }, (_, i) => i).sort((a, b) => samples[a].cts - samples[b].cts);
+  const last = samples[order[order.length - 1]];
+  const rawEnd = last.cts + last.duration;
+  if (!(rawEnd > 0)) return null;
+  const map = editMap(edits, scale, movieScale);
+  if (edits.length && !map) return null;
+  const spans = map?.spans ?? [{ start: 0, end: rawEnd, movie: 0 }];
+  const audioMaps = audioTracks.map(track => editMap(track.edits ?? [], track.timescale, movieScale));
   const decodeToFrame = new Int32Array(samples.length).fill(-1);
   const visible: number[] = [];
   const times: number[] = [];
   const ends: number[] = [];
   const decoderTimes: number[] = [];
-  // Mediabunny applies the first media edit's offset to every decoded sample.
-  const offset = spans[0].start - Math.round(spans[0].movie * scale);
+  const offset = map?.offset ?? 0;
   let cursor = 0;
   // Inclusive indices in presentation order, before the edits renumber visible frames.
   const hiddenRanges: { first: number; last: number; firstMs: number; lastMs: number }[] = [];
@@ -79,10 +106,15 @@ export function buildVideoTimeline(samples: readonly Timing[], scale: number, mo
   const source = Float64Array.from(decoderTimes);
   const count = pts.length;
   const legacyRate = sampleCount * scale / rawEnd;
-  const duration = edits.length ? movieTicks / movieScale : rawEnd / scale;
+  const duration = map?.duration ?? rawEnd / scale;
   const frameAt = (time: number) => Math.max(0, floorIndex(pts, time));
   return {
     count, sampleCount, hiddenRanges, duration, fps: count / mediaDuration, pts, decodeToFrame,
+    videoWindows: map?.windows,
+    audioWindows: audioMaps.map(m => m?.windows),
+    canCopy: edits.length <= 1 && audioTracks.every(track => (track.edits?.length ?? 0) <= 1) &&
+      count === sampleCount && pts[0] === 0 &&
+      Math.abs(ends[count - 1] - (rawEnd - offset) / scale) < 1e-9,
     tick: 1 / scale, lastEnd: ends[count - 1],
     frameToDecode: Int32Array.from(visible),
     frameAt,
@@ -140,7 +172,7 @@ async function readTables(file: File, trackNumber: number): Promise<VideoTimelin
     ready = true;
     const track = info.videoTracks[trackNumber - 1];
     if (!track || info.isFragmented) return;
-    result = buildVideoTimeline(parser.getTrackSamplesInfo(track.id), track.timescale, info.timescale, track.edits);
+    result = buildVideoTimeline(parser.getTrackSamplesInfo(track.id), track.timescale, info.timescale, track.edits, info.audioTracks);
   };
   let pos = 0;
   while (!ready && pos < file.size) {

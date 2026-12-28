@@ -1,10 +1,10 @@
 import {
   ALL_FORMATS, AudioSampleSink, AudioSampleSource, BlobSource, BufferTarget, EncodedPacketSink,
   EncodedVideoPacketSource, getFirstEncodableAudioCodec, Input, Mp4OutputFormat, Output, QUALITY_HIGH,
-  VideoSampleSink, VideoSampleSource, type InputVideoTrack,
+  VideoSample, VideoSampleSink, VideoSampleSource, type InputVideoTrack,
 } from 'mediabunny';
 import { checkJoinedTiming, planVideoExport } from './export-timing';
-import { readVideoTimeline } from './video-timeline';
+import { decodeWindows, readVideoTimeline } from './video-timeline';
 
 interface Span { start: number; end: number; offset: number }
 
@@ -27,23 +27,26 @@ async function copyPlan(track: InputVideoTrack, spans: Span[], lastEnd: number) 
   return { codec, decoderConfig, groups, packets };
 }
 
-export async function renderCuts(file: File, ranges: { start: number; end: number }[],
-  onProgress: (fraction: number) => void, signal: AbortSignal) {
+export async function renderCuts(file: File, ranges: { start: number; end: number }[] | undefined,
+  onProgress: (fraction: number) => void, signal: AbortSignal,
+  paint?: (sample: VideoSample, movieTime: number) => HTMLCanvasElement) {
   const timeline = await readVideoTimeline(file);
-  const plans = timeline && ranges.map(range => planVideoExport(timeline, range));
-  let duration = 0;
-  const spans = (plans ?? ranges).map(({ start, end }) => {
-    const offset = duration - start;
-    duration += end - start;
-    return { start, end, offset };
-  });
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
   const target = new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target });
   try {
+    signal.throwIfAborted();
+    const selected = ranges ?? [{ start: 0, end: timeline?.duration ?? await input.computeDuration() }];
+    const plans = timeline && selected.map(range => planVideoExport(timeline, range));
+    let duration = 0;
+    const spans = (plans ?? selected).map(({ start, end }) => {
+      const offset = duration - start;
+      duration += end - start;
+      return { start, end, offset };
+    });
     const [track] = await input.getVideoTracks();
     if (!track || !(duration > 0)) throw new Error('Empty video');
-    const copy = timeline && timeline.count === timeline.sampleCount
+    const copy = !paint && timeline?.canCopy
       ? await copyPlan(track, spans, timeline.lastEnd) : null;
     const pumps: (() => Promise<void>)[] = [];
     const metadata = { transformationMatrix: await track.getTransformationMatrix() };
@@ -64,21 +67,31 @@ export async function renderCuts(file: File, ranges: { start: number; end: numbe
     } else {
       const sink = new VideoSampleSink(track);
       const video = new VideoSampleSource({ codec: 'avc', bitrate: QUALITY_HIGH });
-      output.addVideoTrack(video, metadata);
+      output.addVideoTrack(video, paint ? {} : metadata);
       pumps.push(async () => {
         for (const { start, end, offset } of spans) {
-          // Seek slightly before the boundary to allow for microsecond rounding.
-          for await (const sample of sink.samples(start - 0.000002, end)) {
-            try {
-              signal.throwIfAborted();
-              const pts = timeline ? timeline.movieTime(sample.timestamp) : sample.timestamp;
-              if (pts === null || pts < start - 1e-7 || pts >= end - 1e-7) continue;
-              const next = timeline ? timeline.timeAt(timeline.frameAt(pts) + 1) : pts + sample.duration;
-              sample.setDuration(Math.min(end, next) - pts);
-              sample.setTimestamp(Math.max(0, pts + offset));
-              await video.add(sample);
-              onProgress(sample.timestamp / duration);
-            } finally { sample.close(); }
+          for (const window of decodeWindows(timeline?.videoWindows, start, end)) {
+            // Decode slightly beyond either edge for integer microsecond rounding.
+            for await (const sample of sink.samples(window.start - 0.000002, window.end + 0.000002)) {
+              try {
+                signal.throwIfAborted();
+                const pts = timeline ? timeline.movieTime(sample.timestamp) : sample.timestamp;
+                if (pts === null || pts < window.start - window.shift - 1e-9 ||
+                    pts >= window.end - window.shift - 1e-9) continue;
+                const next = timeline ? timeline.timeAt(timeline.frameAt(pts) + 1) : pts + sample.duration;
+                const timestamp = Math.max(0, pts + offset);
+                const frameDuration = Math.min(end, next) - pts;
+                if (paint) {
+                  const frame = new VideoSample(paint(sample, pts), { timestamp, duration: frameDuration });
+                  try { await video.add(frame); } finally { frame.close(); }
+                } else {
+                  sample.setDuration(frameDuration);
+                  sample.setTimestamp(timestamp);
+                  await video.add(sample);
+                }
+                onProgress(timestamp / duration);
+              } finally { sample.close(); }
+            }
           }
         }
         video.close();
@@ -95,18 +108,20 @@ export async function renderCuts(file: File, ranges: { start: number; end: numbe
       output.addAudioTrack(audio);
       pumps.push(async () => {
         for (const { start, end, offset } of spans) {
-          for await (const sample of sink.samples(start, end)) {
-            try {
-              signal.throwIfAborted();
-              const from = Math.max(0, Math.round((start - sample.timestamp) * sample.sampleRate));
-              const to = Math.min(sample.numberOfFrames, Math.round((end - sample.timestamp) * sample.sampleRate));
-              if (from >= to) continue;
-              const part = sample.trim(from, to);
+          for (const window of decodeWindows(timeline?.audioWindows[audioTrack.number - 1], start, end)) {
+            for await (const sample of sink.samples(window.start, window.end)) {
               try {
-                part.setTimestamp(Math.max(0, part.timestamp + offset));
-                await audio.add(part);
-              } finally { part.close(); }
-            } finally { sample.close(); }
+                signal.throwIfAborted();
+                const from = Math.max(0, Math.round((window.start - sample.timestamp) * sample.sampleRate));
+                const to = Math.min(sample.numberOfFrames, Math.round((window.end - sample.timestamp) * sample.sampleRate));
+                if (from >= to) continue;
+                const part = sample.trim(from, to);
+                try {
+                  part.setTimestamp(Math.max(0, part.timestamp - window.shift + offset));
+                  await audio.add(part);
+                } finally { part.close(); }
+              } finally { sample.close(); }
+            }
           }
         }
         audio.close();
@@ -118,8 +133,10 @@ export async function renderCuts(file: File, ranges: { start: number; end: numbe
     signal.throwIfAborted();
     await output.finalize();
     if (!target.buffer) throw new Error('No video output');
-    const result = new File([target.buffer], 'cut.mp4', { type: 'video/mp4' });
+    const result = new File([target.buffer], paint ? file.name.replace(/\.[^.]+$/, '') + '-sub.mp4' : 'cut.mp4', { type: 'video/mp4' });
     if (plans) checkJoinedTiming(plans, await readVideoTimeline(result));
+    signal.throwIfAborted();
+    onProgress(1);
     return result;
   } catch (error) {
     if (output.state === 'started') await output.cancel().catch(() => {});

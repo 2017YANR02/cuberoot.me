@@ -51,6 +51,12 @@ async function convertVideoClip(
 ) {
   const { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output } = await import('mediabunny');
   const timeline = await readVideoTimeline(file);
+  if (timeline && !timeline.canCopy) {
+    const { renderCuts } = await import('./export-cuts');
+    const result = await renderCuts(file, range ? [range] : undefined,
+      fraction => onProgress(Math.round(fraction * 100)), new AbortController().signal);
+    return new File([result], file.name.replace(/\.[^.]+$/, '') + '_export.mp4', { type: result.type });
+  }
   const plan = timeline && planVideoExport(timeline, range);
   const trim = plan && range ? { start: plan.start, end: plan.end } : range;
   const origin = trim?.start ?? 0;

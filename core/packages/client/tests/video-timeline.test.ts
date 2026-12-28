@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { buildVideoTimeline } from '@/lib/video-tools/video-timeline';
+import { buildVideoTimeline, decodeWindows } from '@/lib/video-tools/video-timeline';
 import { checkExportTiming, planVideoExport, VideoTimingError } from '@/lib/video-tools/export-timing';
 import { parseSplits, serializeSplits } from '@/app/[lang]/frame-count/splits-file';
 
@@ -78,4 +78,35 @@ it('uses visible VFR timestamps for both edges and verifies the exported sequenc
     expect(() => checkExportTiming(plan, output)).toThrow(VideoTimingError);
   }
   expect(() => planVideoExport(source, { start: 0.051, end: 0.066 })).toThrow(VideoTimingError);
+});
+
+it('maps cut ranges into independent audio and video decoder windows, keeping captions on the movie clock', () => {
+  const frames = Array.from({ length: 96 }, (_, i) => ({ cts: 1024 + i * 512, duration: 512 }));
+  // B-frame lead-in, half a second of empty movie time and a one-second jump.
+  const videoEdits = [edit(-1, 500), edit(1024 + 6144, 1000), edit(1024 + 30720, 1000)];
+  const audioEdits = [edit(-1, 500), edit(1024 + 24000, 1000), edit(1024 + 96000, 1000)];
+  const timeline = buildVideoTimeline(frames, 12288, 1000, videoEdits, [
+    { timescale: 48000, edits: audioEdits },
+    { timescale: 48000 },
+  ])!;
+  const plan = planVideoExport(timeline, { start: .75, end: 2.25 });
+  expect(plan.count).toBe(36);
+  expect(timeline.canCopy).toBe(false);
+  const video = decodeWindows(timeline.videoWindows, plan.start, plan.end);
+  expect(video).toEqual([{ start: .75, end: 1.5, shift: 0 }, { start: 2.5, end: 3.25, shift: 1 }]);
+  expect(decodeWindows(timeline.audioWindows[0], plan.start, plan.end)).toEqual([
+    { start: .75, end: 1.5, shift: 0 }, { start: 2, end: 2.75, shift: .5 },
+  ]);
+  expect(decodeWindows(timeline.audioWindows[1], plan.start, plan.end)).toEqual([{ start: .75, end: 2.25, shift: 0 }]);
+  const overlays = video.flatMap(({ start, end }) =>
+    Array.from({ length: Math.round((end - start) * 24) }, (_, i) => timeline.movieTime(start + i / 24)));
+  expect(overlays).toEqual([...timeline.pts.slice(plan.first, plan.first + plan.count)]);
+  expect(timeline.movieTime(2)).toBeNull();
+  expect(decodeWindows(timeline.videoWindows, 1.75, 2.25)).toEqual([{ start: 2.75, end: 3.25, shift: 1 }]);
+});
+
+it('does not copy a full set of frames when an empty edit shifts the movie clock', () => {
+  const frames = [0, 10, 20, 30].map(sample);
+  expect(buildVideoTimeline(frames, 100, 1000, [edit(-1, 500), edit(0, 400)])?.canCopy).toBe(false);
+  expect(buildVideoTimeline(frames, 100, 1000, [edit(0, 400)])?.canCopy).toBe(true);
 });
