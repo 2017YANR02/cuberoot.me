@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
 import { timecode } from '@/lib/video-recon/engine/solve-range';
-import { filmCube } from '@/lib/video-tools/round/cube';
-import type { FilmCube } from '@/lib/video-tools/round/cube';
+import { simulated } from '@/lib/video-tools/round/simulation';
+import { filmCube, type FilmCube } from '@/lib/video-tools/round/cube';
 import { makePainter, type Artwork } from '@/lib/video-tools/round/paint';
 import { bounds, filmTableKey, playbackRange, type Clip, type Project } from '@/lib/video-tools/round/project';
 import type { VideoRotation } from '@/lib/video-tools/orientation';
@@ -42,6 +42,7 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
     }).catch(() => { if (!ctrl.signal.aborted) setSceneError(true); });
     return () => { ctrl.abort(); instance?.dispose(); setModel(undefined); };
   }, [clip.replay, clip.captions, clip.score, clip.stop, active, tableKey]);
+  const scene = model && model.clip.replay === clip.replay && 'sound' in model.cube ? model.cube : undefined;
   const canvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [time, setTime] = useState(0);
@@ -71,7 +72,25 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
 
   useEffect(() => {
     const el = video.current!;
-    if (!active || disabled) { el.pause(); return; }
+    if (!scene || project.mute || !active || !playing || disabled || typeof AudioContext === 'undefined') return;
+    const audio = new AudioContext();
+    el.volume = .42;
+    const begin = () => {
+      void audio.resume().catch(() => {});
+      scene.sound(audio, el.currentTime - audio.currentTime, from + length);
+    };
+    el.addEventListener('playing', begin, { once: true });
+    return () => {
+      el.volume = 1;
+      el.removeEventListener('playing', begin);
+      void audio.close();
+    };
+  }, [scene, playing, active, disabled, project.mute, from, length]);
+
+  const waiting = simulated(clip) && !scene && !sceneError;
+  useEffect(() => {
+    const el = video.current!;
+    if (!active || disabled || waiting) { el.pause(); return; }
     if (!playing) return;
     let cancelled = false;
     // WebKit may discard a pre-metadata seek when the next attempt loads.
@@ -86,11 +105,11 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
       el.removeEventListener('loadedmetadata', begin);
       el.pause();
     };
-  }, [file, active, playing, from, play, disabled]);
+  }, [file, active, playing, from, play, disabled, waiting]);
 
   useEffect(() => {
     const el = video.current!;
-    if (!active || !loaded) return;
+    if (!active || !loaded || waiting) return;
     let request = 0;
     let hold = 0;
     function tick() {
@@ -106,7 +125,7 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
     }
     if (!paused || playing) request = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(request);
-  }, [active, paused, playing, loaded, next, from, to, length]);
+  }, [active, paused, playing, loaded, next, from, to, length, waiting]);
 
   useEffect(() => {
     const el = video.current!;

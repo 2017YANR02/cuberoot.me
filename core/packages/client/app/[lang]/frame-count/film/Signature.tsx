@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { persistItem } from '@/lib/safe-storage';
 import { useT } from '@/hooks/useT';
 import BoolToggle from '@/components/BoolToggle';
+import { simulated } from '@/lib/video-tools/round/simulation';
 import MoreToggle from '@/components/MoreToggle';
 import type { Project } from '@/lib/video-tools/round/project';
 
@@ -50,7 +51,7 @@ export function Signature({ project: p, change }: { project: Project; change: (p
   return <details><MoreToggle as="summary">{t('署名、配文和声音', 'Credit, caption and audio')}</MoreToggle>
     <input className="rf-field" value={p.note} maxLength={48} placeholder={t('添加一句话', 'Short caption')} aria-label={t('配文', 'Caption')}
       onChange={e => change({ note: e.target.value })} />
-    <BoolToggle label={t('保留原声', 'Keep original audio')} value={!p.mute} onChange={v => change({ mute: !v })} />
+    <BoolToggle label={p.clips.some(simulated) ? t('原声和仿真音效', 'Original audio and simulation sounds') : t('保留原声', 'Keep original audio')} value={!p.mute} onChange={v => change({ mute: !v })} />
     <div className="rf-row rf-credit">
       {!p.logo && <input className="rf-field" value={p.signature ?? ''} maxLength={18} placeholder={t('个人或战队署名', 'Personal or team credit')}
         aria-label={t('署名', 'Credit')} onChange={e => change({ signature: e.target.value })} />}

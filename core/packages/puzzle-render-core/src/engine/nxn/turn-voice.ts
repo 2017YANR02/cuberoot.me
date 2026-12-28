@@ -16,6 +16,9 @@ function grain(ctx: BaseAudioContext, contact: boolean, fast: boolean, tone: Tim
   return buffer;
 }
 
+// Offline export advances a source clock while scheduling the live mechanism.
+interface VoiceSchedule { now(): number; destination: AudioNode }
+
 export class TurnVoice {
   private timbre?: Timbre;
   private readonly impacts: AudioBuffer[] = [];
@@ -38,9 +41,10 @@ export class TurnVoice {
   private lastMotionTime = 0;
 
   constructor(private readonly ctx: BaseAudioContext, protected readonly order: number, public tuning?: MaglevSettings,
-              public factory?: FactoryHardware, private readonly toneFor = (_settings?: MaglevSettings): Timbre => gan16Ui) {
+              public factory?: FactoryHardware, private readonly toneFor = (_settings?: MaglevSettings): Timbre => gan16Ui,
+              private readonly schedule?: VoiceSchedule) {
     this.output = ctx.createGain();
-    this.output.connect(ctx.destination);
+    this.output.connect(schedule?.destination ?? ctx.destination);
   }
 
   /** The travelling pin loads the same plate as the wheels. It has only
@@ -49,9 +53,11 @@ export class TurnVoice {
     if (this.factoryTone?.wheel) this.play(true, .32, 0, true);
   }
 
+  private now() { return this.schedule?.now() ?? this.ctx.currentTime; }
+
   private play(hit: boolean, level: number, delay = 0, pin = false) {
     const { ctx, tuning, order } = this;
-    const fast = hit ? this.speed > .58 && ctx.currentTime - this.lastHit < .27 : this.speed > .4;
+    const fast = hit ? this.speed > .58 && this.now() - this.lastHit < .27 : this.speed > .4;
     const tone = this.factoryTone ?? this.toneFor(tuning);
     if (this.timbre !== tone) {
       this.timbre = tone;
@@ -80,7 +86,7 @@ export class TurnVoice {
     const contactMs = fast ? tone.contact : tone.stop ?? tone.contact;
     // Isolated turns on smooth rails have a quieter lead-in than a run
     // of flicks. Leave the magnetic landing at full level in both cases.
-    const rest = Math.min(1, Math.max(0, (ctx.currentTime - this.lastHit - .14) / .19));
+    const rest = Math.min(1, Math.max(0, (this.now() - this.lastHit - .14) / .19));
     const slideGain = 1 - (tone.glide ?? 0) * (.06 + .46 * rest) + (tone.roll ?? 0) * (.18 + rest * .34);
     // The lower-friction black runner has less rail noise than the
     // regular white resin. No independent recording of this edition yet.
@@ -93,7 +99,9 @@ export class TurnVoice {
       : random(.47, .89) * (1 + loose * .24));
     src.connect(gain);
     gain.connect(this.output);
-    src.start(ctx.currentTime + delay);
+    const at = this.now() + delay;
+    if (at >= 0) src.start(at);
+    else if (-at < src.buffer.duration) src.start(0, -at);
   }
 
   // Explicit instantaneous actions only. Timeline seeks can replay hundreds
@@ -101,7 +109,7 @@ export class TurnVoice {
   instant(cube: Cube, action: TwistAction) {
     const slices = cube.table.convert(action);
     if (!slices.length || slices.length === cube.order || !slices[0].twist) return;
-    const now = this.ctx.currentTime;
+    const now = this.now();
     if (now - this.lastHit < .025) return;
     this.speed = .8;
     this.force = random(.54, 1.14);
@@ -120,7 +128,7 @@ export class TurnVoice {
     this.landed = undefined;
     const delta = Math.abs(to - from);
     if (!delta) return;
-    const now = this.ctx.currentTime;
+    const now = this.now();
     // Preserve the difference between a flick and a fast sequence even
     // when both cross more than ten quarter turns per second.
     const rate = 1 - Math.exp(-85 * delta / Math.max(4, dt));
@@ -193,7 +201,7 @@ export class TurnVoice {
   }
 
   motion(angle: number, target: number | undefined, step: number, done = false) {
-    const now = this.ctx.currentTime;
+    const now = this.now();
     if (done && target == null) return this.finish();
     if (!(step > 0)) return;
     this.target = target == null ? undefined : target / step;
@@ -229,6 +237,6 @@ export class TurnVoice {
   disconnect() { this.output.disconnect(); }
 }
 
-export function createLiveTurnVoice(ctx: BaseAudioContext) {
-  return new TurnVoice(ctx, 3, maglevSettings({ model: 'gan16-ui' }));
+export function createLiveTurnVoice(ctx: BaseAudioContext, schedule?: VoiceSchedule) {
+  return new TurnVoice(ctx, 3, maglevSettings({ model: 'gan16-ui' }), undefined, undefined, schedule);
 }

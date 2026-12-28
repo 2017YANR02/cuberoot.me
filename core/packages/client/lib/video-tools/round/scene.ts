@@ -10,6 +10,7 @@ import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 import { detectVideoBars } from '@/lib/video-recon/engine/source-crop';
 import { frameSampleTime } from './timing';
 import type { Clip } from './project';
+import { scheduleEffects } from './effects';
 import { performanceTrack, tableVariation } from './simulation';
 import { drawShadow, drawTimer } from './table';
 
@@ -120,5 +121,8 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
     renderer.render(scene, camera);
     ctx.drawImage(renderer.domElement, 180, 0);
   }
-  return { drawTable, dispose, zoom };
+  function sound(ctx: BaseAudioContext, from: number, to: number) {
+    scheduleEffects(ctx, track, from, to);
+  }
+  return { drawTable, dispose, zoom, sound };
 }

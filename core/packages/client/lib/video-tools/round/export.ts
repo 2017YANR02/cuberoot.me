@@ -3,7 +3,7 @@ import { ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarg
 import { audioBlockWindows, frameSampleTime } from './timing';
 import { bestAttempt, bounds, filmTableKey, formats, roundFrames, type Project } from './project';
 import { simulated } from './simulation';
-import { filmCube } from './cube';
+import { filmCube, type FilmCube } from './cube';
 import { makePainter, type Artwork } from './paint';
 
 type Span = ReturnType<typeof roundFrames>[number];
@@ -11,7 +11,7 @@ const rate = 48000;
 
 // Render bounded blocks on one sample clock, including silent holds. Source clips
 // can have different sample rates, channel counts or no audio at all.
-async function sound(input: Input, audio: AudioBufferSource, span: Span, fps: number, signal: AbortSignal) {
+async function sound(input: Input, audio: AudioBufferSource, span: Span, fps: number, signal: AbortSignal, cube?: FilmCube) {
   const track = await input.getPrimaryAudioTrack();
   const sink = track && new AudioBufferSink(track);
   const length = Math.round(span.count * rate / fps);
@@ -20,6 +20,16 @@ async function sound(input: Input, audio: AudioBufferSource, span: Span, fps: nu
     const ctx = new OfflineAudioContext(2, Math.min(length - offset, rate * 8), rate);
     const start = span.from + offset / rate;
     const end = Math.min(span.to, start + ctx.length / rate);
+    const original = ctx.createGain();
+    if (cube && 'sound' in cube) {
+      // Phone clips often end a few frames after the stop. Fade the room
+      // recording into the simulated table resonance across the cut.
+      const cut = span.to - start;
+      original.gain.setValueAtTime(.42, Math.max(0, cut - .095));
+      original.gain.linearRampToValueAtTime(0, Math.max(0, cut));
+      cube.sound(ctx, start, start + ctx.length / rate);
+    }
+    original.connect(ctx.destination);
     if (track && sink && start < end) {
       for (const window of audioBlockWindows(span.clip.source.timeline, track.number, start, end)) {
         for await (const { buffer, timestamp } of sink.buffers(window.start, window.end)) {
@@ -29,7 +39,7 @@ async function sound(input: Input, audio: AudioBufferSource, span: Span, fps: nu
           if (a >= b) continue;
           const node = ctx.createBufferSource();
           node.buffer = buffer;
-          node.connect(ctx.destination);
+          node.connect(original);
           node.start(window.blockOffset + (a - window.start), a - timestamp, b - a);
         }
       }
@@ -66,7 +76,8 @@ export async function exportRound(project: Project, art: Artwork, signal: AbortS
     for (const { clip: { source: { file } } } of spans) {
       if (!inputs.has(file)) inputs.set(file, new Input({ formats: ALL_FORMATS, source: new BlobSource(file) }));
     }
-    const withAudio = !project.mute && (await Promise.all([...inputs.values()].map(i => i.getPrimaryAudioTrack()))).some(Boolean);
+    const withAudio = !project.mute && (project.clips.some(simulated)
+      || (await Promise.all([...inputs.values()].map(i => i.getPrimaryAudioTrack()))).some(Boolean));
     const codec = withAudio && await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: rate });
     if (withAudio && !codec) throw new Error('Missing audio encoder');
     const audio = codec ? new AudioBufferSource({ codec, bitrate: 160000 }) : null;
@@ -92,7 +103,7 @@ export async function exportRound(project: Project, art: Artwork, signal: AbortS
         if (i !== span.count) throw new Error('Incomplete video');
       };
       try {
-        await Promise.all([pictures(), audio && sound(input, audio, span, fps, signal)]);
+        await Promise.all([pictures(), audio && sound(input, audio, span, fps, signal, cube)]);
       } finally { cube?.dispose(); }
     }
     signal.throwIfAborted();
