@@ -16,6 +16,9 @@ import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import EventScrambleOptions from './EventScrambleOptions';
 import { BATCH_SCRAMBLE_MAX } from '@cuberoot/shared/site-assistant';
 import NumberCommitInput from '@/components/NumberCommitInput';
+import { use222Mode } from '@/lib/scramble-222-mode';
+import { use333Mode } from '@/lib/scramble-333-mode';
+import { use555Mode } from '@/lib/scramble-555-mode';
 import { useIvyMode } from '@/hooks/useIvyMode';
 import { useRediMode } from '@/lib/scramble-redi-mode';
 import { EventIcon } from '@/components/EventIcon';
@@ -161,24 +164,31 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
   const lastCountRef = useRef(count);
   const lastTickRef = useRef(tick);
   const [ivyMode] = useIvyMode();
-  const lastIvyModeRef = useRef(ivyMode);
   const [rediMode] = useRediMode();
-  const lastRediModeRef = useRef(rediMode);
+  const [mode222] = use222Mode();
+  const [mode333] = use333Mode();
+  const [mode555] = use555Mode();
+  const modes = useMemo<Record<string, string>>(() => ({
+    '222': mode222, '333': mode333, '333ft': mode333, '333mbo': mode333,
+    '555': mode555, ivy: ivyMode, redi_cube: rediMode,
+  }), [mode222, mode333, mode555, ivyMode, rediMode]);
+  const lastModesRef = useRef(modes);
   useEffect(() => {
     if (subMode !== 'batch') return;
     const fullRegen = count !== lastCountRef.current || tick !== lastTickRef.current;
     const requestedByUser = tick !== lastTickRef.current;
-    const ivyChanged = ivyMode !== lastIvyModeRef.current;
-    lastIvyModeRef.current = ivyMode;
-    const rediChanged = rediMode !== lastRediModeRef.current;
-    lastRediModeRef.current = rediMode;
+    const previousModes = lastModesRef.current;
+    lastModesRef.current = modes;
     lastCountRef.current = count;
     lastTickRef.current = tick;
 
     const existing = generated;
     const toGenerate = fullRegen
       ? eventsOrdered
-      : eventsOrdered.filter((ev) => !(ev in existing) || (ev === 'redi_cube' && rediChanged) || (ev === 'ivy' && ivyChanged));
+      : eventsOrdered.filter((ev) => {
+        const source = isShapeModEvent(ev) ? shapeModSourceEvent(ev)! : ev;
+        return !(ev in existing) || modes[source] !== previousModes[source];
+      });
     const toKeep = fullRegen
       ? new Set<string>()
       : new Set(eventsOrdered.filter((ev) => ev in existing && !toGenerate.includes(ev)));
@@ -210,11 +220,11 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
     setLoading(true);
     setFailedEvents((prev) => prev.filter((ev) => toKeep.has(ev)));
     resetCopy();
-    if (fullRegen) {
-      setGenerated({});
-      setTiming({});
-      setBatchWallMs(null);
-    }
+    // Drop invalidated rows before awaiting the engine. A second settings
+    // change must not mistake the old batch for a completed new one.
+    setGenerated((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => toKeep.has(id))));
+    setTiming((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => toKeep.has(id))));
+    if (fullRegen) setBatchWallMs(null);
     const total = toGenerate.length * count;
     let done = 0;
     setGenProgress({ done: 0, total });
@@ -307,7 +317,7 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
       setGenProgress(null);
     });
     return () => { reqIdRef.current++; };
-  }, [subMode, eventsKey, count, tick, rediMode, ivyMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [subMode, eventsKey, count, tick, modes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const regenerate = () => setTick((n) => n + 1);
 
