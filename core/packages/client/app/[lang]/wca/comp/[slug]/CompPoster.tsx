@@ -16,10 +16,11 @@ import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { formatDateRangeIso, formatCompDateTime, weekdayRangeLabel } from '@/lib/wca-date';
 import {
   fetchCompSchedule, computeDayColumns, localizeActivityName, eventOfActivity,
-  dayHeaderLabel, roundIdOf, getRoundTypeId, roundTypeShort,
+  dayHeaderLabel, localParts, roundIdOf, getRoundTypeId, roundTypeShort,
   type ScheduleData,
 } from '@/lib/comp-schedule';
 import { eventDisplayName } from '@/lib/wca-events';
+import { decodeEntities } from '@/lib/comp-localize';
 import { localizeCity } from '@/lib/city-localize';
 import { encode as encodeQr } from 'uqr';
 import type { CompInfo } from '@/lib/comp-wcif';
@@ -171,12 +172,24 @@ export default function CompPoster({ tz, slug, compName, compIso2, info, isZh }:
   const [fit, setFit] = useState(1);
   const [schedFit, setSchedFit] = useState(1);
   const fitIter = useRef(0);
-  useLayoutEffect(() => { fitIter.current = 0; setFit(1); setSchedFit(1); }, [data, isZh, info]);
+  // A time-zone change can put the same events into different day columns.
+  // Measure only after both old scale factors have been cleared.
+  const resetFit = useRef(true);
+  useLayoutEffect(() => { resetFit.current = true; }, [days, isZh, info, compName]);
   useLayoutEffect(() => {
     if (loading || days.length === 0) return;
     const main = mainRef.current;
     const daysEl = daysRef.current;
     if (!main || !daysEl) return;
+    if (resetFit.current) {
+      resetFit.current = false;
+      fitIter.current = 0;
+      if (fit !== 1 || schedFit !== 1) {
+        setFit(1);
+        setSchedFit(1);
+        return;
+      }
+    }
     if (fitIter.current >= 12) return;
     // 行宽:行内容全部 flex:none 不收缩(轮次标签必须显示全,禁省略号),
     // 溢出栏宽时 row.scrollWidth > clientWidth,按最大溢出比例一次性把 schedFit 压回去
@@ -197,11 +210,9 @@ export default function CompPoster({ tz, slug, compName, compIso2, info, isZh }:
     if (ratio >= 1 && ratio <= 1.04) return;
     fitIter.current += 1;
     setFit(f => Math.min(2, Math.max(0.55, f * ratio)));
-  }, [fit, schedFit, loading, days, isZh]);
+  }, [fit, schedFit, loading, days, isZh, info, compName]);
 
-  const t24 = (iso: string) => new Intl.DateTimeFormat('en-GB', {
-    timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false,
-  }).format(new Date(iso));
+  const t24 = (iso: string) => localParts(iso, tz).hhmm;
 
   const dateStr = info?.start_date ? formatDateRangeIso(info.start_date, info.end_date) : '';
   const dateWd = info?.start_date ? weekdayRangeLabel(info.start_date, info.end_date, isZh) : '';
@@ -290,7 +301,7 @@ export default function CompPoster({ tz, slug, compName, compIso2, info, isZh }:
                   {info?.city && (
                     <div className="comp-poster-fact">
                       <dt>{tr({ zh: '城市', en: 'City' })}</dt>
-                      <dd>{localizeCity(info.city, isZh, info.country_iso2)}</dd>
+                      <dd>{localizeCity(decodeEntities(info.city), isZh, info.country_iso2)}</dd>
                     </div>
                   )}
                 </dl>

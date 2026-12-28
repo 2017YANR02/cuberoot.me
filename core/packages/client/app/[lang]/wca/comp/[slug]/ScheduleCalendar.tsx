@@ -155,8 +155,8 @@ export default function ScheduleCalendar({
         eventShortHeight={0}
         defaultRangeSeparator="–"
         height="auto"
-        slotLabelFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
-        eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
+        slotLabelFormat={{ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }}
+        eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }}
         timeZone={tz}
         events={events}
         dayHeaderContent={(arg) => {

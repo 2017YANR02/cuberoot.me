@@ -486,7 +486,7 @@ function formatter(locale: string, options: Intl.DateTimeFormatOptions) {
   };
 }
 const partsFormat = formatter('en-CA', {
-  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 const labels = (['en-US', 'zh-CN'] as const).map(locale => ({
   header: formatter(locale, { weekday: 'short', month: 'short', day: 'numeric' }),
