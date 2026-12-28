@@ -73,12 +73,12 @@ const KIND_HINTS: Record<CardKind, { zh: string; en: string }> = {
 const fmt = (ms: number) => formatTimePlain(ms, 2);
 
 function StroopPage() {
-  const [kind, setKind] = useQueryState(
+  const [selectedKind, setKind] = useQueryState(
     'card', parseAsStringEnum<CardKind>([...CARD_KINDS]).withDefault('incongruent'),
   );
   const [rawCount, setCount] = useQueryState('n', parseAsInteger.withDefault(20));
   // URL 是用户能手改的,越界值钳回选项集,免得算出一张 0 格的卡。
-  const count: CellCount = (CELL_COUNTS as readonly number[]).includes(rawCount)
+  const selectedCount: CellCount = (CELL_COUNTS as readonly number[]).includes(rawCount)
     ? rawCount as CellCount : 20;
 
   // 卡片只在客户端生成(随机),SSR 首帧留空格子,避免 hydration 不一致。
@@ -87,36 +87,31 @@ function StroopPage() {
   const [lastRun, setLastRun] = useState<StroopRun | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   // 停表回调里要知道这一局用的是哪张卡的参数(而不是回调触发后 state 的新值)。
-  const runningCfgRef = useRef({ kind, count });
+  const [runConfig, setRunConfig] = useState({ kind: selectedKind, count: selectedCount });
 
   useEffect(() => { setRuns(loadRuns()); }, []);
 
   const recordRun = useCallback((ms: number) => {
-    const cfg = runningCfgRef.current;
-    const run: StroopRun = { ...cfg, ms, ts: Date.now() };
+    const run: StroopRun = { ...runConfig, ms, ts: Date.now() };
     setLastRun(run);
     setRuns(prev => {
       const next = addRun(prev, run);
       saveRuns(next);
       return next;
     });
-  }, []);
+  }, [runConfig]);
 
   const timer = useTimer(useCallback((r: { timeMs: number }) => recordRun(r.timeMs), [recordRun]));
   const { phase, displayMs, startNow, onPressDown } = timer;
   const running = phase === 'running';
 
+  // Browser history may change the query even when the buttons are disabled.
+  const kind = running ? runConfig.kind : selectedKind;
+  const count = running ? runConfig.count : selectedCount;
   const deal = useCallback(() => {
     setCard(generateCard(kind, count));
   }, [kind, count]);
-
-  // 换设置(或首次挂载)就重发一张;计时中不动,免得手一抖把正在读的卡换掉。
-  useEffect(() => {
-    if (phase === 'running') return;
-    setCard(generateCard(kind, count));
-    // phase 只作守卫,不该因为 stopped→idle 之类的翻转再洗一次牌。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, count]);
+  useEffect(deal, [deal]);
 
   /** 空格 / 点屏:running 时停表,否则换一张新卡并立刻起表(不走观察和长按)。 */
   const toggle = useCallback(() => {
@@ -124,20 +119,20 @@ function StroopPage() {
       onPressDown();
       return;
     }
-    runningCfgRef.current = { kind, count };
+    setRunConfig({ kind, count });
     setLastRun(null);
-    setCard(generateCard(kind, count));
+    deal();
     startNow();
-  }, [phase, onPressDown, startNow, kind, count]);
+  }, [phase, onPressDown, startNow, kind, count, deal]);
 
   // 全局空格 —— 不用先点一下页面。焦点在舞台上时交给舞台自己的 onKeyDown 处理,
   // 否则会起表 + 停表连着触发两次。
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code !== 'Space' || e.defaultPrevented || e.isComposing || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (t === stageRef.current) return;
-      if (t?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (t?.closest('button, a, input, textarea, select, [contenteditable="true"]')) return;
       e.preventDefault();  // 顺带压掉空格滚页
       toggle();
     };
@@ -171,20 +166,20 @@ function StroopPage() {
         <div className="stroop-control">
           <span>{tr({ zh: '卡片', en: 'Card' })}</span>
           <LiquidGlassChips<CardKind>
-            items={CARD_KINDS} value={kind} onChange={(v) => void setKind(v)}
-            getLabel={(k) => tr(KIND_LABELS[k])}
+            items={CARD_KINDS.map(value => ({ value, label: tr(KIND_LABELS[value]), disabled: running }))}
+            value={kind} onChange={(v) => void setKind(v)}
             ariaLabel={tr({ zh: '卡片类型', en: 'Card type' })}
           />
         </div>
         <div className="stroop-control">
           <span>{tr({ zh: '格数', en: 'Cells' })}</span>
           <LiquidGlassChips<number>
-            items={CELL_COUNTS} value={count} onChange={(v) => void setCount(v)}
-            getLabel={(n) => String(n)}
+            items={CELL_COUNTS.map(value => ({ value, label: String(value), disabled: running }))}
+            value={count} onChange={(v) => void setCount(v)}
             ariaLabel={tr({ zh: '格数', en: 'Cells' })}
           />
         </div>
-        <button type="button" className="stroop-deal" onClick={deal}>
+        <button type="button" className="stroop-deal" disabled={running} onClick={deal}>
           <RefreshCw size={14} aria-hidden />
           {tr({ zh: '换一张', en: 'New card' })}
         </button>
@@ -198,7 +193,7 @@ function StroopPage() {
         aria-label={tr({ zh: '按空格开始或停止计时', en: 'Press space to start or stop the timer' })}
         onClick={toggle}
         onKeyDown={(e) => {
-          if (e.repeat) return;
+          if (e.repeat || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
           if (e.key !== ' ' && e.key !== 'Enter') return;
           e.preventDefault();
           toggle();
