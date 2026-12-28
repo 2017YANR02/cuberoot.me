@@ -602,7 +602,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       timerSound.dispose();
     };
   }, [timerSound, metronome]);
-  const [lastPenalty, setLastPenalty] = useState<Penalty | null>(null);
+  const [readout, setReadout] = useState<(TimerLiveCompletion & { pending?: boolean }) | null>(null);
   const [recapSolveId, setRecapSolveId] = useState<string | null>(null);
   const recapAttemptRevisionRef = useRef(0);
   const [loadError, setLoadError] = useState<Error | null>(null);
@@ -793,7 +793,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const [pendingSolves, setPendingSolves] = useState<Array<{
     ownerAtSaveStart: string;
     sessionId: string;
-    solve: Omit<Solve, 'id' | 'ts'>;
+    solve: Solve;
   }>>([]);
   const retryingPendingSolveRef = useRef(false);
   const [retryingPendingSolve, setRetryingPendingSolve] = useState(false);
@@ -3877,7 +3877,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const [attemptSplitState, setAttemptSplitState] = useState<TimerAttemptSplitState>({ stages: {} });
   const [attemptSplitRecorder] = useState(() => new TimerAttemptSplitRecorder(setAttemptSplitState));
   const attemptStartedAtRef = useRef(0);
-  const liveCompletionRef = useRef<TimerLiveCompletion | null>(null);
   const { solve: liveSolve, publish: publishLiveSolve, clear: clearLiveSolve } = useLiveSmartCubeAttempt(
     smartCubeAttemptProducerRef.current, () => timerPhaseRef.current === 'running' && attemptRef.current
       ? { startedAt: attemptStartedAtRef.current, event: attemptRef.current.event, scramble: attemptRef.current.scramble }
@@ -3887,7 +3886,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const [externalConnectAttempt, setExternalConnectAttempt] = useState<{kind: 'smart-timer' | 'stackmat'; promise: Promise<void>} | null>(null);
   const completeSolve = useCallback((result: SolveResult) => {
     clearLiveSolve();
-    setLastPenalty(result.autoPenalty);
     const splitResult = attemptSplitRecorder.finish(result.timeMs);
     const displayedEntry = currentScrambleEntry;
     const attempt = attemptRef.current
@@ -3903,7 +3901,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const multiAttempt = Boolean(trainingRef.current);
     if (!multiAttempt) advanceDisplayedScramble();
     const revision = storeSnapshotGateRef.current.beginMutation();
-    const solve: Omit<Solve, 'id' | 'ts'> = {
+    const solve = repository.prepareSolve({
       ...(attempt.caseId ? { caseId: attempt.caseId } : {}),
       event: attempt.event,
       inspectionMs: result.inspectionMs || undefined,
@@ -3914,13 +3912,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       scramble: attempt.scramble,
       scrambleSource: attempt.scrambleSource,
       timeMs: result.timeMs,
-    };
+    });
     Object.assign(solve, smartCubeAttemptProducerRef.current.finishSolveFields(solve));
-    liveCompletionRef.current = { context: sessionId, solve: { ...solve, id: crypto.randomUUID(), ts: Date.now() } };
+    setReadout({ context: sessionId, solve, pending: true });
     const ownerAtSaveStart = wcaAutoMarkOwnerKey(authSessionRef.current);
     const recapRevision = recapAttemptRevisionRef.current;
-    const priorSolveIds = new Set((storeRef.current?.database.dataBySession[sessionId]?.[solve.event] ?? []).map((item) => item.id));
-    void repository.addSolve(solve, sessionId).then((data) => {
+    void repository.savePreparedSolve(solve, sessionId).then((data) => {
       storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot);
       markSavedWcaSolve(solve, ownerAtSaveStart);
       if (!multiAttempt && recapRevision === recapAttemptRevisionRef.current
@@ -3933,8 +3930,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         && storeRef.current?.database.activeSessionId === sessionId
         && activeEventRef.current === solve.event && viewRef.current === 'timer'
         && shouldAutoRecap(solve, storeRef.current?.settings ?? {})) {
-        const saved = [...(data.database.dataBySession[sessionId]?.[solve.event] ?? [])].reverse().find((item) => !priorSolveIds.has(item.id)
-          && item.timeMs === solve.timeMs && item.scramble === solve.scramble);
+        const saved = data.database.dataBySession[sessionId]?.[solve.event]?.find(item => item.id === solve.id);
         if (saved) {
           // Match Web: narrow screens open full detail over the timer; wide
           // screens keep the completed reconstruction in the workspace rail.
@@ -3966,7 +3962,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     retryingPendingSolveRef.current = true;
     setRetryingPendingSolve(true);
     const revision = storeSnapshotGateRef.current.beginMutation();
-    void repository.addSolve(pending.solve, pending.sessionId).then((data) => {
+    void repository.savePreparedSolve(pending.solve, pending.sessionId).then((data) => {
       setPendingSolves((current) => current.filter((candidate) => candidate !== pending));
       storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot);
       markSavedWcaSolve(pending.solve, pending.ownerAtSaveStart);
@@ -3989,6 +3985,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     canManualArmTraining: () => smartCubeGuidance.match === true,
     onTransition: transition => {
       timerPhaseRef.current = transition.state.phase;
+      if (transition.effects.includes('reset')) setReadout(null);
       onTimerSoundTransition(transition);
     },
     canStart: training ? Boolean(training.activeId) : attemptCanStart,
@@ -4003,6 +4000,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     onComplete: completeSolve,
     onStart: (startedAtMs, cubeStart) => {
       recapAttemptRevisionRef.current++;
+      setReadout(null);
       setRecapSolveId(null);
       const entry = trainingRef.current ? trainingRef.current.active()?.context?.entry
         : scrambleHistoryRef.current.list[scrambleHistoryRef.current.idx];
@@ -4019,7 +4017,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         };
       }
       attemptStartedAtRef.current = startedAtMs;
-      liveCompletionRef.current = null;
       clearLiveSolve();
       smartCubeAttemptDeviceRef.current = connectedSmartCubeRef.current;
       attemptSplitRecorder.begin({
@@ -4668,6 +4665,25 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const handle = window.setTimeout(() => setTargetOvershot(true), Math.ceil(remaining) + 1);
     return () => window.clearTimeout(handle);
   }, [timer.machine.phase, timer.machine.startedAtMs, targetMs]);
+  // Manual entries may follow a timed solve, even with exactly the same time.
+  // Keep the pending stop visible until its first committed snapshot arrives.
+  const readoutSession = store?.database.activeSessionId;
+  const completion = useMemo(() => {
+    if (!readout || readout.context !== readoutSession || readout.solve.event !== activeEvent) return null;
+    const newest = solves.at(-1);
+    const current = newest?.id === readout.solve.id ? newest : solves.find(item => item.id === readout.solve.id);
+    if (current) return { context: readout.context, solve: current };
+    return readout.pending ? readout : null;
+  }, [activeEvent, readout, readoutSession, solves]);
+  const lastPenalty = completion?.solve.penalty ?? null;
+  useLayoutEffect(() => {
+    if (!readout) return;
+    if (completion) {
+      if (readout.pending && completion !== readout) setReadout(completion);
+    } else if (timer.machine.phase === 'stopped') {
+      timer.reset();
+    }
+  }, [completion, readout, timer.machine.phase, timer.reset]);
   const feedbackDisplayMs = timer.machine.phase === 'running'
     ? (targetOvershot && targetMs !== null ? targetMs + 1 : 0)
     : timer.machine.lastMs ?? 0;
@@ -4709,7 +4725,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           quaternion: smartCube.phase === 'connected' && store?.settings.gyroEnabled && smartCubeQuatRef.current
             ? applyOrientation(smartCubeQuatRef.current, calibrationReferenceRef.current,
               { basis: sensorBasisForBrand(smartCube.model), mirror: mirrorForBrand(smartCube.model) }) : null },
-        attempt: machine.phase === 'stopped' ? timerLiveCompletedAttempt(liveCompletionRef.current, store?.database.activeSessionId ?? '', activeEvent) : captureTimerLiveAttempt(smartCubeAttemptProducerRef.current, machine.phase === 'running' && attemptRef.current ? {
+        attempt: machine.phase === 'stopped' ? timerLiveCompletedAttempt(completion, store?.database.activeSessionId ?? '', activeEvent) : captureTimerLiveAttempt(smartCubeAttemptProducerRef.current, machine.phase === 'running' && attemptRef.current ? {
           startedAt: attemptStartedAtRef.current, event: attemptRef.current.event, scramble: attemptRef.current.scramble,
           trainingStartMode: machine.trainingStartMode } : null), history: sessionHistory.live(),
       };
@@ -5065,7 +5081,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const committed = storeSnapshotGateRef.current.commitIfLatest(revision, data, (latest) => {
         invalidateCurrentScramble();
         timer.reset();
-        setLastPenalty(null);
         applyStoreSnapshot(latest);
       });
       if (committed && !timerSupportsSmartCubeAutoTiming(nextEvent) && smartCube.phase === 'connected') {
@@ -5134,11 +5149,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   };
 
   const updateSolve = useCallback((solve: Solve, changes: Partial<Pick<Solve, 'penalty' | 'comment' | 'bld' | 'reconOk'>>) => {
-    const last = solvesRef.current[solvesRef.current.length - 1];
     if (changes.penalty && changes.penalty !== solve.penalty) {
       triggerHaptic(changes.penalty === 'DNF' || changes.penalty === 'DNS' ? 'warning' : 'selection');
     }
-    if (last?.id === solve.id && changes.penalty) setLastPenalty(changes.penalty);
     const revision = storeSnapshotGateRef.current.beginMutation();
     void repository.updateSolve(solve.event, solve.id, changes)
       .then((data) => {
@@ -5344,25 +5357,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }
   }, [announce, applyStoreSnapshot, copy.actionFailed, recoverLatestStoreSnapshot]);
 
-  // Follow committed history, including bulk deletes and session clears. Never
-  // reset a new attempt if an older deletion completes while it is running.
-  const sessionIdForReadout = store?.database.activeSessionId;
-  const previousTail = useRef<{ session?: string; event: string; id?: string }>({ event: activeEvent });
-  useLayoutEffect(() => {
-    const prev = previousTail.current;
-    const id = solves.at(-1)?.id;
-    previousTail.current = { session: sessionIdForReadout, event: activeEvent, id };
-    if (timerPhaseRef.current !== 'stopped') return;
-    if (prev.session === sessionIdForReadout && prev.event === activeEvent &&
-        (!prev.id || prev.id === id || solves.some(item => item.id === prev.id))) return;
-    timer.reset();
-    setLastPenalty(null);
-  }, [activeEvent, sessionIdForReadout, solves, timer.reset]);
-
   const quickDeleteSolve = useCallback((solve: Solve, lastOnly = false) => {
     const sessionId = store?.database.activeSessionId;
     if (!sessionId) return;
-    const wasLast = solvesRef.current.at(-1)?.id === solve.id;
+    const wasDisplayed = timerPhaseRef.current === 'stopped' && completion?.solve.id === solve.id;
     const attempt = recapAttemptRevisionRef.current;
     void deleteSolveNow(solve).then((committed) => {
       if (!committed) return;
@@ -5373,10 +5371,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           const revision = storeSnapshotGateRef.current.beginMutation();
           void repository.restoreSolve(sessionId, solve).then((data) => {
             if (!storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot)) return;
-            if (wasLast && attempt === recapAttemptRevisionRef.current
+            const restored = activeTimerSolves(data, solve.event).find(item => item.id === solve.id);
+            if (wasDisplayed && restored && attempt === recapAttemptRevisionRef.current
               && data.database.activeSessionId === sessionId && data.settings.event === solve.event
-              && activeTimerSolves(data, solve.event).at(-1)?.id === solve.id
-              && timer.restoreLastTime(solve.timeMs)) setLastPenalty(solve.penalty);
+              && timer.restoreLastTime(restored.timeMs)) setReadout({ context: sessionId, solve: restored });
           }).catch(() => {
             void recoverLatestStoreSnapshot(revision).catch(() => undefined);
             announce(copy.actionFailed);
@@ -5385,7 +5383,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       });
     });
   }, [announce, applyStoreSnapshot, copy.actionFailed, copy.deletedLastSolve, copy.deletedSolve, deleteSolveNow, recoverLatestStoreSnapshot,
-    store?.database.activeSessionId, timer.restoreLastTime]);
+    completion, store?.database.activeSessionId, timer.restoreLastTime]);
 
   const changeLastPenalty = useCallback((penalty: Penalty) => {
     const last = solvesRef.current[solvesRef.current.length - 1];
@@ -5699,6 +5697,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           }
           attemptRef.current = null;
           smartCubeAttemptProducerRef.current.reset();
+          recapAttemptRevisionRef.current++;
           clearLiveSolve();
           timer.reset();
           return;
