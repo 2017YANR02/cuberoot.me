@@ -13,11 +13,11 @@ import { VisualCube } from './VisualCube';
 const DeviceCheck=dynamic(()=>import('./ReplayRouteCheck'),{ssr:false});
 type Mode='home'|'review'|'drill'|'device'|'result';
 
-export default function ReplayRouteCoach({coach,plan,owner,scramble,first,slot}:{
-  coach:ReturnType<typeof wholeSolveCoaching>;plan:VerifiedRetrace;owner?:string;scramble?:string;first:number;slot?:string;
+export default function ReplayRouteCoach({coach,plan,owner,scramble,first,slot,onExit}:{
+  onExit?:()=>void;coach:Pick<ReturnType<typeof wholeSolveCoaching>,"heading"|"advice"|"review">;plan:VerifiedRetrace;owner?:string;scramble?:string;first:number;slot?:string;
 }){
   const t=useT();
-  const [mode,setMode]=useState<Mode>('home');
+  const [mode,setMode]=useState<Mode>(onExit?'drill':'home');
   const [step,setStep]=useState(0);
   const [result,setResult]=useState<TurnResult>();
   const [device,setDevice]=useState(false);
@@ -38,6 +38,7 @@ export default function ReplayRouteCoach({coach,plan,owner,scramble,first,slot}:
   const figure=[setup,...shown].join(' ');
   useEffect(()=>{setPrevious(owner && group?practiceMark(owner,group)?.result:undefined);},[owner,group]);
   function change(next:Mode,index=0){
+    if(next==='home' && onExit){onExit();return;}
     setMode(next);setStep(index);
     requestAnimationFrame(()=>{
       primary.current?.focus({preventScroll:true});
@@ -52,18 +53,18 @@ export default function ReplayRouteCoach({coach,plan,owner,scramble,first,slot}:
     }
     change('result');
   }
-  const heading=home?coach.heading:review?t('看看这段是怎样折返的','Trace the return')
+  const heading=home?coach.heading:review?t('回看这段多余转动','Trace the return')
     :drill?complete?t('你能连续做完吗？','Could you finish without going back?'):t('照着局面，逐步跟练','Follow the shorter route')
     :!finished?t('用智能魔方核对','Check with a smart cube')
     :success?t('下一次，换个局面试试','Try a fresh scramble')
     :result==='uncertain'?t('这次无法确认','Could not verify this attempt')
-    :result==='wrong'?t('段末局面不同','The final position differs'):t('拆开练习折返附近的动作','Practise the join separately');
+    :result==='wrong'?t('段末局面不同','The final position differs'):t('拆开练习多余转动前后的动作','Practise the join separately');
   const advice=home?coach.advice:review?(complete?t('和这段开始前的局面完全相同。','The position matches the start of this sequence.'):
     t('逐步对照转动前后的色块位置。','Compare the stickers after each turn.'))
     :drill?complete?t('对照终点。以下选择只记录你的自评。','Check the ending position. Your response is a self-assessment.')
       :t('先确认第一步，再连做后续动作。','Plan the first turn, then connect the remaining moves.')
-    :!finished?null:success && layout?t(`换新打乱，遇到「${layout.zh}」时，先确定第一步，再检查有没有折返。`,`Look for this setup on a fresh scramble: ${layout.en}. Plan the first turn and check for returns.`)
-    :success?t('换新打乱，遇到同类局面时，先确定第一步，再检查是否还有折返。','On a fresh scramble, plan the first turn and check for returns in similar cases.')
+    :!finished?null:success && layout?t(`换新打乱，遇到「${layout.zh}」时，先确定第一步，再检查有没有多余转动。`,`Look for this setup on a fresh scramble: ${layout.en}. Plan the first turn and check for returns.`)
+    :success?t('换新打乱，遇到同类局面时，先确定第一步，再检查是否还有多余转动。','On a fresh scramble, plan the first turn and check for returns in similar cases.')
     :result==='uncertain'?t('核对起始局面与连接。记录不完整或过短的反向转动不计入结论。','Check setup and connection. Missing data or brief reversals cannot confirm the result.')
     :result==='wrong'?t('重新核对起点和朝向，再逐步跟练。','Check the starting position and grip, then follow the steps again.')
     :!offset && layout && plan.layout==='edge-slotted'?t('找到槽内的棱块，慢做下方动作，跟住这条棱，再试完整路线。','Locate the edge in the slot. Track it through these turns before trying the full route.')
@@ -71,7 +72,7 @@ export default function ReplayRouteCoach({coach,plan,owner,scramble,first,slot}:
   const excerpt=retry?shorter.slice(join,offset+3):shorter.slice(0,3);
   const visible=drill||review?line:excerpt;
   const caption=home?slot && /^F[1-4]$/.test(coach.review?.label??'')?t(`第 ${coach.review!.label[1]} 对起点，目标槽在右前方`,`Pair ${coach.review!.label[1]}, slot at front right`):t('起始局面','Starting position'):finished && success?t('完成局面','End position')
-    :drill||review?t(`${review?'折返':'跟练'}　${step} / ${line.length}`,`${review?'Recorded':'Drill'}　${step} / ${line.length}`)
+    :drill||review?t(`${review?'多余转动':'跟练'}　${step} / ${line.length}`,`${review?'Recorded':'Drill'}　${step} / ${line.length}`)
     :retry && join?t('衔接前的局面','Before the join'):t('重新摆好起点','Restore the setup');
   const grip=slot?t('目标槽已转到右前方','Target slot at front right'):t('按图示朝向练习','Use the grip shown');
   const main=(text:string,fn:()=>void)=><button ref={primary} type="button" className="rr-action rr-time-primary" onClick={fn}>{text}</button>;
@@ -100,7 +101,7 @@ export default function ReplayRouteCoach({coach,plan,owner,scramble,first,slot}:
         :finished?<>{main(success?t('回到复盘','Back to review'):t('重新跟练','Try again'),()=>success?change('home'):start())}
           {!success && back}</>
         :drill&&complete?<>{main(t('已连做成功','Completed cleanly'),()=>finish('clean',false))}
-          <button type="button" className="rr-action" onClick={()=>finish('return',false)}>{t('还有折返','Still retracing')}</button>
+          <button type="button" className="rr-action" onClick={()=>finish('return',false)}>{t('还有多余转动','Still retracing')}</button>
           {verify}{back}</>
         :<><button type="button" className="rr-action" disabled={!step} onClick={()=>change(mode,step-1)}>{t('上一步','Previous')}</button>
           {complete?main(t('开始跟练','Practise'),start):main(t('下一步','Next'),()=>change(mode,step+1))}
@@ -111,7 +112,7 @@ export default function ReplayRouteCoach({coach,plan,owner,scramble,first,slot}:
     {finished && <small role="status">{device?t('智能魔方核对','Cube check'):t('手动自评','Self-assessment')}
       {!saved && t('，设备存储不可用',' — local storage unavailable')}</small>}
     {home && previous && <small>{previous==='clean'?t('已练过，下一次用新打乱检验。','Practised. Check it on a fresh scramble.'):
-      t('上次未连做成功，先练折返附近的动作。','Start with the join that was difficult last time.')}</small>}
+      t('上次未连做成功，先练多余转动前后的动作。','Start with the join that was difficult last time.')}</small>}
   </section>;
 }
 

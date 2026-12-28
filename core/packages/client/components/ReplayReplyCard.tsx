@@ -113,7 +113,7 @@ export default function ReplayReplyCard({report,recordedAction,retestAction,chil
   };
   const rows=(label:string,times:string[],key:string)=><tr key={key}><th scope="row">{label}</th><td>{times.join(' ') || '—'}</td></tr>;
   return <section className="replay-reply" aria-label={t('复盘报告','Solve report')}>
-    {view==='analysis' && coach && stages.length ? <header className="rr-compact">
+    {view==='analysis' && report.review && coach && stages.length ? null : view==='analysis' && coach && stages.length ? <header className="rr-compact">
       <div className="rr-kicker">{t('智能复盘','Solve review')} &ensp;{summary.method}</div>
       <strong className="rr-time"><small>{t('整局','Solve')}</small> {seconds(summary.timeMs)} <small>{t('秒','s')} {summary.penalty!=='ok' && summary.penalty}</small></strong>
     </header> : <>

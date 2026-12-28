@@ -1,10 +1,12 @@
+import { compareLine, reviewNotes } from './replay-review-reading';
+import type { SolveReview } from './replay-breakdown';
 import { retraceReading, MIN_TRANSFER_SOLVES, transferReading, wholeSolveCoaching } from '@cuberoot/timer-ui/reconstruct/replay-coaching';
 import type { ReconstructAssistantSummary } from '@cuberoot/timer-ui/reconstruct-report';
 import { wholeReplayPrompt, assistantReplayPrompt, type ReplayF2lCases } from '@cuberoot/shared/site-assistant-replay';
 
 type Localize = (text: { zh: string; en: string }) => string;
 
-export function formatReplayAssistantDraft(summary: ReconstructAssistantSummary, t: Localize, cases?: ReplayF2lCases): string {
+export function formatReplayAssistantDraft(summary: ReconstructAssistantSummary, t: Localize, cases?: ReplayF2lCases, review?:SolveReview): string {
   const seconds = (ms: number) => (ms / 1000).toFixed(3);
   const time = (ms: number | null) => ms !== null && Number.isFinite(ms) && ms >= 0 ? seconds(ms) : null;
   const rows = summary.stages.flatMap(stage => {
@@ -26,10 +28,14 @@ export function formatReplayAssistantDraft(summary: ReconstructAssistantSummary,
   const evidence = summary.stages.flatMap(stage => {
     if (!stage.range) return [];
     const {startMs, first, last} = stage.range;
-    const ref = stage.refTurns != null && stage.refUserTurns != null
+    const checked=review?.rows.find(row=>row.label===stage.label);
+    if(review && !checked)return [];
+    const suggested=checked && compareLine(checked);
+    const reference=suggested?.kind==='original'?undefined:suggested;
+    const ref = checked ? (reference ? ` HTM ${checked.localTurns}/${reference.htm}` : '') : stage.refTurns != null && stage.refUserTurns != null
       ? ` HTM ${stage.refUserTurns}/${stage.refTurns}` : '';
-    const original = stage.slot && stage.original && stage.original.length <= 1024 && /^[URFDLB2' ]+$/.test(stage.original) ? ` | ${stage.original}` : '';
-    return [`@ ${stage.label}${stage.slot ? ' [' + stage.slot + ']' : ''} ${seconds(startMs)} s #${first}–${last}${ref}${ref && stage.refSolution ? ' ' + stage.refSolution : ''}${original}`];
+    const original = checked?.slot ? ' | '+checked.lines[0].alg : stage.slot && stage.original && stage.original.length <= 1024 && /^[URFDLB2' ]+$/.test(stage.original) ? ` | ${stage.original}` : '';
+    return [`@ ${stage.label}${stage.slot ? ' [' + stage.slot + ']' : ''} ${seconds(startMs)} s #${first}–${last}${ref}${reference?' '+reference.alg:ref && stage.refSolution ? ' ' + stage.refSolution : ''}${original}`];
   });
   const coach = summary.evidence?.wholeSolve && wholeSolveCoaching(summary,t);
   const stageNotes = summary.stages.flatMap(stage => [
@@ -84,7 +90,7 @@ export function formatReplayAssistantDraft(summary: ReconstructAssistantSummary,
       const item = cases?.[kind];
       return item && summary.focus ? [`@case ${summary.focus.label} ${kind} ${item.set}/${item.id}`] : [];
     }),
-    ...[...(coach ? [coach.priority,summary.evidence?.retraceCheck && retraceReading(summary.evidence.retraceCheck,t),coach.f2lReading,coach.strength,coach.timing] : []),...stageNotes].filter(Boolean).map(line=>'* '+line),
+    ...[...(review ? reviewNotes(review,(zh,en)=>t({zh,en})) : coach ? [coach.priority,summary.evidence?.retraceCheck && retraceReading(summary.evidence.retraceCheck,t),coach.f2lReading,coach.strength,coach.timing] : []),...(review && summary.evidence?.retraceCheck?[retraceReading(summary.evidence.retraceCheck,t)]:[]),...stageNotes].filter(Boolean).map(line=>'* '+line),
     ...(summary.notes ?? []).flatMap(note => note.split('\n').filter(Boolean).map(line => '* ' + line)),
     summary.focus ? `> ${summary.focus.label} / ${summary.focus.goal}` : '',
   ].filter(Boolean).join('\n');
