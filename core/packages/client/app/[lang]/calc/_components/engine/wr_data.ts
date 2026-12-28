@@ -4,6 +4,7 @@
 
 import { fetchUserTimes } from '@cuberoot/shared';
 import type { WcaUserTimes } from '@cuberoot/shared';
+import { useCalcStore } from '../stores/calc_store';
 import { statsUrl } from '@/lib/stats-base';
 
 // ── 类型 ──
@@ -39,36 +40,27 @@ export interface PlayerOverrideData {
 // NOTE: 每个 eventId 的缓存
 const wrData: Record<string, WrEventCache> = {};
 
-// NOTE: 个人数据覆盖 — playerOverride[0/1] = data | null
-// 设置后，sampleKDE / getAo100 自动使用个人数据
-const playerOverride: (PlayerOverrideData | null)[] = [null, null];
-
-/** 覆盖指定 player 的 KDE 数据源为用户个人数据 */
-export function setPlayerOverride(playerIdx: number, data: PlayerOverrideData): void {
-  playerOverride[playerIdx] = data;
-  // NOTE: 清除该 player 的带宽和衰减权重缓存 — 新数据需要重新计算
+/** Publish a new sampling source only after invalidating its derived caches. */
+export function setPlayerOverride(playerIdx: number, data: PlayerOverrideData | null): void {
   for (const key in bandwidthCache) {
     if (key.endsWith('_' + playerIdx)) delete bandwidthCache[key];
   }
   for (const key in decayCache) {
     if (key.endsWith('_' + playerIdx)) delete decayCache[key];
   }
+  useCalcStore.setState(s => {
+    const playerOverrides = s.playerOverrides.slice();
+    playerOverrides[playerIdx] = data;
+    return { playerOverrides };
+  });
 }
 
-/** 清除指定 player 的覆盖，恢复世界 #1/#2 数据 */
 export function clearPlayerOverride(playerIdx: number): void {
-  playerOverride[playerIdx] = null;
-  for (const key in bandwidthCache) {
-    if (key.endsWith('_' + playerIdx)) delete bandwidthCache[key];
-  }
-  for (const key in decayCache) {
-    if (key.endsWith('_' + playerIdx)) delete decayCache[key];
-  }
+  setPlayerOverride(playerIdx, null);
 }
 
-/** 获取指定 player 的覆盖数据（用于 UI 显示用户名等） */
 export function getPlayerOverride(playerIdx: number): PlayerOverrideData | null {
-  return playerOverride[playerIdx];
+  return useCalcStore.getState().playerOverrides[playerIdx];
 }
 
 // NOTE: wr_ids.json 全局缓存 — 所有 event 共享一份文件
@@ -215,15 +207,9 @@ export function getAvgWR12(eventId: string): [number, number] | null {
   return [a1, a2];
 }
 
-/** NOTE: 获取 Ao100 世界第 1 和第 2 的值 */
-export function getAo100(eventId: string): [number, number] | null {
-  // NOTE: 支持混合源 — 每个 player 独立判断 override
-  const a1 = playerOverride[0] ? playerOverride[0].ao100
-    : (wrData[eventId] ? wrData[eventId].ao100_1 : undefined);
-  const a2 = playerOverride[1] ? playerOverride[1].ao100
-    : (wrData[eventId] ? wrData[eventId].ao100_2 : undefined);
-  if (!a1 || !a2) return null;
-  return [a1, a2];
+// One player can have a personal preset while the other has no data.
+export function getAo100(eventId: string, p: number): number | undefined {
+  return getPlayerOverride(p)?.ao100 ?? wrData[eventId]?.[p === 0 ? 'ao100_1' : 'ao100_2'];
 }
 
 // ── KDE 采样 ──
@@ -246,8 +232,9 @@ export function sampleKDE(eventId: string, playerIdx: number): number | null {
   // NOTE: 优先使用 playerOverride，fallback 到 wrData
   let times: number[] | undefined;
   let useDecay = false;
-  if (playerOverride[playerIdx]) {
-    times = playerOverride[playerIdx]!.times;
+  const override = getPlayerOverride(playerIdx);
+  if (override) {
+    times = override.times;
     useDecay = true; // NOTE: 个人数据按时间倒序排列，可用衰减加权
   } else if (wrData[eventId]) {
     times = wrData[eventId][playerIdx === 0 ? 'times_1' : 'times_2'];

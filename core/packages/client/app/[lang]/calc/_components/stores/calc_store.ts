@@ -1,6 +1,7 @@
 // NOTE: Calc 模块集中状态管理 — 合并 state.js + url_sync.js
 // 使用 Zustand 替代手动观察者模式，React 组件自动响应状态变更
 
+import type { PlayerOverrideData } from '../engine/wr_data';
 import { create } from 'zustand';
 import { parseCalcLiveSnapshot, type CalcLiveSnapshot } from '@cuberoot/shared';
 import {
@@ -49,6 +50,8 @@ export interface CalcState {
   timeLiveStart: number;     // 秒表开始时间戳
   sortedCache: number[];     // 按平均值排序的选手索引
   playerEnabled: boolean[];  // 选手启用状态
+  progress: number[];
+  playerOverrides: (PlayerOverrideData | null)[];
   targetAvgs: Record<number, number>; // 每个 seed 的目标平均值
   // NOTE: 用户当前聚焦的输入格 [playerIdx, solveIdx]，[-1,-1] 表示无聚焦
   // InputGrid focus 事件写入，Numpad/Drum 读取
@@ -116,6 +119,8 @@ export const useCalcStore = create<CalcState>((set, get) => ({
   focusedCell: [-1, -1] as [number, number],
   playerEnabled: [true, false],
   targetAvgs: {},
+  progress: [0, 0],
+  playerOverrides: [null, null],
 
   // ── 派生查询 ──
   solveCount: () => solveCountForEvent(get().event),
@@ -169,6 +174,7 @@ export const useCalcStore = create<CalcState>((set, get) => ({
       timeLive: [-1, -1],
       timeLiveStart: -1,
       targetAvgs: {},
+      progress: [0, 0],
     };
   }),
   setNames: (idx, name) => {
@@ -219,6 +225,7 @@ export const useCalcStore = create<CalcState>((set, get) => ({
       timeLive: [-1, -1],
       timeLiveStart: -1,
       targetAvgs: {},
+      progress: [0, 0],
     });
   },
 
@@ -360,6 +367,7 @@ export const useCalcStore = create<CalcState>((set, get) => ({
       seedOn: 0,
       playerEnabled: [true, params.has('t1') || params.has('name1')],
       targetAvgs: newTargetAvgs,
+      progress: [0, 0],
       timeLive: [-1, -1],
       timeLiveStart: -1,
       focusedCell: [-1, -1],
