@@ -2924,6 +2924,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const handlePasteReplay = useCallback(() => setReplayImportOpen(true), []);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reanalyzeBusy, setReanalyzeBusy] = useState(false);
   const [migrating, setMigrating] = useState(false);
   const closeSettings = useCallback(() => { setSettingsOpen(false); setMigrating(false); }, []);
   const [bluetoothOpen, setBluetoothOpen] = useState(false);
@@ -4214,6 +4215,12 @@ children: <>
         hideableRegions={hasLiveCubePreview ? ['sourceGap'] : ['sourceGap', 'cubeGap']}
         onDone={finishLayoutEditing} />}
       {settingsOpen && <SettingsPanel migrate={migrating} assessment={guided}
+        reanalyzeBusy={reanalyzeBusy} setReanalyzeBusy={setReanalyzeBusy}
+        onStagesUpdated={() => {
+          // Stage metadata alone must not reset the current round or last penalty.
+          skipNextSaveRef.current = true;
+          setByEvent(loadAll());
+        }}
         onViewGroup={async (id, importedEvent) => {
           setActiveSession(id);
           await flushTimerWrites();

@@ -22,7 +22,8 @@ import { TimerKeymapSettings, TimerGoalSettings, TimerRoundSettings, TimerSettin
 import { warmupSound, play, playInspectionBeep } from '../_lib/sound';
 import { isVoiceAvailable } from '../_lib/sound/voice';
 import { resetTimerSyncSeed } from '@cuberoot/shared/timer/sync-seed';
-import { exportJson, exportSpeedstacks, restoreTimerJson, inspectImportJson, listBackups, migrateSessions, currentTimerDatabase, timerUndoAction, undoTimerImport, loadAll, pushBackup, restoreBackup } from '../_lib/storage/db';
+import { reanalyzeAll } from '../_lib/storage/reanalyze';
+import { flushTimerWrites, exportJson, exportSpeedstacks, restoreTimerJson, inspectImportJson, listBackups, migrateSessions, currentTimerDatabase, timerUndoAction, undoTimerImport, loadAll, pushBackup, restoreBackup } from '../_lib/storage/db';
 
 
 
@@ -49,7 +50,7 @@ import { CountryInput } from '@/components/CountryInput';
 
 import SharedBoolToggle from '@/components/BoolToggle';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
-import { TimerResetSettings, TimerExportSettings, type TimerExportFormat } from '@cuberoot/timer-ui';
+import { TIMER_REANALYZE_SETTING_FIELD_IDS, TimerReanalyzeSettings, TimerResetSettings, TimerExportSettings, type TimerExportFormat } from '@cuberoot/timer-ui';
 import { tr } from '@/i18n/tr';
 
 
@@ -72,6 +73,9 @@ interface Props {
   mergeSlotRef: (element: HTMLDivElement | null) => void;
   /** Called after the local DB is wholesale-replaced (cloud restore) so the host can refresh. */
   onDataReplaced?: () => void;
+  reanalyzeBusy: boolean;
+  setReanalyzeBusy: (busy: boolean) => void;
+  onStagesUpdated: () => void;
 }
 
 interface SettingsSectionProps {
@@ -97,7 +101,7 @@ function SettingsSection({ category, activeCategory, title, children, headerCont
   );
 }
 
-export default function SettingsPanel({ migrate, onViewGroup, assessment, layoutAction, onClose, event, actions, presenceControl, playersControl, mergeSlotRef, onDataReplaced, liveShare }: Props) {
+export default function SettingsPanel({ migrate, onViewGroup, assessment, layoutAction, onClose, event, actions, presenceControl, playersControl, mergeSlotRef, onDataReplaced, reanalyzeBusy, setReanalyzeBusy, onStagesUpdated, liveShare }: Props) {
   const preferences = useSettings();
   const s = assessment ? assessmentSettings(preferences) : preferences;
   const fixedInspection = assessment ? embeddedInspectionSec() : undefined;
@@ -114,6 +118,20 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
   const [activeCategory, setActiveCategory] = useState<TimerSettingCategoryId>(migrate ? 'data' : 'timer');
   const [undoAction, setUndoAction] = useState(timerUndoAction);
   const undo = undoAction && timerUndoCopy(undoAction, tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh');
+  async function reanalyzeStages() {
+    setReanalyzeBusy(true);
+    try {
+      const result = await reanalyzeAll();
+      if (result.updated) {
+        await flushTimerWrites();
+        setUndoAction(timerUndoAction());
+        onStagesUpdated();
+      }
+      return result;
+    } finally {
+      setReanalyzeBusy(false);
+    }
+  }
   const [undoFailed, setUndoFailed] = useState(false);
   const dataReplaced = () => {
     setUndoAction(timerUndoAction());
@@ -228,7 +246,7 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
     importUnresolved: false,
     cloudBusy: false,
     importBusy: false,
-    reanalyzeBusy: false,
+    reanalyzeBusy,
     syncSeedDraft: s.syncSeed ?? '',
     activeSyncSeed: s.syncSeed,
   });
@@ -347,7 +365,7 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
           title={tr({ zh: '导入与导出', en: 'Import and export'
         })}
         >
-          <TimerImportSettings web onViewGroup={onViewGroup} database={activeCategory === 'data' ? currentTimerDatabase() : undefined} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} importSessions={async (sessions, canCommit) => {
+          <TimerImportSettings web disabled={reanalyzeBusy} onViewGroup={onViewGroup} database={activeCategory === 'data' ? currentTimerDatabase() : undefined} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} importSessions={async (sessions, canCommit) => {
             const saved = await migrateSessions(sessions, canCommit);
             dataReplaced();
             return saved;
@@ -363,7 +381,7 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
             dataReplaced();
             return true;
           }} />
-          {undo && <button className="hint-btn" type="button" onClick={async () => {
+          {undo && <button className="hint-btn" type="button" disabled={reanalyzeBusy} onClick={async () => {
             if (!await confirmDialog({
               message: undo.message,
               destructive: true,
@@ -378,7 +396,7 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
             <p className="hint" role="status" aria-live="polite">{ioMsg}</p>
           )}
         </SettingsSection>
-        {activeCategory === 'data' && <TimerBackupSettings language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} every={s.autoBackupEvery} onEveryChange={autoBackupEvery => updateSettings({ autoBackupEvery })}
+        {activeCategory === 'data' && <TimerBackupSettings disabled={reanalyzeBusy} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} every={s.autoBackupEvery} onEveryChange={autoBackupEvery => updateSettings({ autoBackupEvery })}
           uid={user?.uid} owner={getSessionToken()} login={login} local={{ create: pushBackup, list: listBackups, restore: async (key, canCommit) => {
             if (!await restoreBackup(key, canCommit)) throw new Error('Restore failed'); dataReplaced();
           } }} cloud={{ meta: fetchBackupMeta, upload: uploadBackup, restore: async canCommit => {
@@ -387,6 +405,10 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
             if (result === 'ok') { dataReplaced(); }
             return result === 'ok';
           } }} />}
+
+        {/* Keep the result available when switching categories during a write. */}
+        <TimerReanalyzeSettings active={activeCategory === 'data'} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'}
+          running={settingState(TIMER_REANALYZE_SETTING_FIELD_IDS[0]).disabled} run={reanalyzeStages} />
 
         {activeCategory === 'appearance' && (
           <TimerSoloAppearanceSections language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'}
