@@ -956,6 +956,16 @@
   position: relative; width: min(100%, 440px); aspect-ratio: 1;
   margin-inline: auto; flex: none;
 }
+@media (min-width: 761px) {
+  .reconstruct-playback.has-side .stl { max-width: 300px; }
+  .reconstruct-playback.has-side .reconstruct-playback-main { gap: 6px; }
+  /* A single speed selector fits in the empty corner outside the ring. */
+  .reconstruct-playback.has-side .reconstruct-playback-top:has(.playback-speed-select:only-child) {
+    height: 0;
+    align-items: flex-start;
+    z-index: 1;
+  }
+}
 .stl .reconstruct-playback-cube {
   position: absolute; inset: 18%; align-items: center; --cube-h: 100%;
 }
@@ -989,6 +999,8 @@
 }
 .sml-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .sml-head > .rc-feedback { margin: 0; }
+.sml-review-toolbar > div:empty { display: none; }
+.sml-review-toolbar .sml-head { margin: 0; }
 .sml-group + .sml-group { margin-top: 12px; }
 .sml-group-head {
   display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;

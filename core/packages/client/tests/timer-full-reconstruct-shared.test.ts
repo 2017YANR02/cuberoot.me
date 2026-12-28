@@ -89,8 +89,12 @@ describe('the complete shared reconstruction report', () => {
       solve, isZh: false, host: withAssistant, hideActions,
     })));
     expect(container.querySelectorAll('[data-review-entry]')).toHaveLength(1);
+    const trigger = container.querySelector('[data-review-entry]');
     await act(async () => finish());
     expect(container.querySelectorAll('[data-review-entry]')).toHaveLength(1);
+    const toolbar = container.querySelector('.reconstruct-playback-side .sml-review-toolbar');
+    expect(toolbar?.querySelector('[data-review-entry]')).toBe(trigger);
+    expect(toolbar?.querySelector('.sml-copy')).toBeTruthy();
   });
 
   it('automatically recognizes the method and ignores the old manual preference', async () => {

@@ -1,6 +1,5 @@
 'use client';
 
-import type { ReactNode } from 'react';
 import { useClipboardFeedback } from '../browser-clipboard';
 import ReportContent from './ReportContent';
 import { buttonNode, reportActions, initialReportUI } from './report-content';
@@ -14,13 +13,12 @@ interface ReconstructActionsProps {
   solve: Solve;
   onUseScramble?: (scramble: string) => void;
   placement: 'detail' | 'report' | 'recap';
-  assistant?: ReactNode;
   snapshot?: ReconSnapshot | null;
 }
 
 /** Share, submit-recon, and retry actions shared by the inline recap, full detail, and report. */
 export default function ReconstructActions({
-  host, solve, onUseScramble, placement, assistant, snapshot = null,
+  host, solve, onUseScramble, placement, snapshot = null,
 }: ReconstructActionsProps) {
   const { copy, feedback } = useClipboardFeedback(solve.id, host.writeClipboardText);
   const ui = { ...initialReportUI(), copied: feedback?.copied ? feedback.target : null };
@@ -36,8 +34,7 @@ export default function ReconstructActions({
   if (placement === 'report' && intakeActions) {
     actions.children = [...(actions.children ?? []), { id: 'intake-actions', kind: 'slot' }];
   }
-  if (assistant) actions.children = [...(actions.children ?? []), {id:'agent-review',kind:'slot'}];
-  return <><ReportContent node={actions} slots={{ 'intake-actions': intakeActions, 'agent-review': assistant }} dispatch={action=>{
+  return <><ReportContent node={actions} slots={{ 'intake-actions': intakeActions }} dispatch={action=>{
     if(action.type==='use-scramble')onUseScramble?.(solve.scramble);
     if(action.type==='submit-recon')host.onSubmitRecon?.(solve, snapshot);
     if(action.type==='share')void (async()=>{
