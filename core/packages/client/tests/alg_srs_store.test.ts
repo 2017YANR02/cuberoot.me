@@ -9,6 +9,7 @@ import { dayKey } from '@cuberoot/shared/practice/alg-srs';
 const mocks = vi.hoisted(() => ({
   token: 'test-session-token' as string | null,
   fetchMock: vi.fn(),
+  scramble: vi.fn(() => "R U R' U'"),
 }));
 
 vi.mock('@cuberoot/timer-ui/practice/services', async () => {
@@ -44,7 +45,7 @@ vi.mock('@cuberoot/timer-ui/practice/trainer-components', () => ({
 
 vi.mock('@cuberoot/timer-ui/practice/trainer-scramble', async (importOriginal) => ({
   ...await importOriginal<typeof import('@cuberoot/timer-ui/practice/trainer-scramble')>(),
-  generateScramble: () => "R U R' U'",
+  generateScramble: mocks.scramble,
   purifyScramble: (_puzzle: string, s: string) => s,
 }));
 
@@ -359,6 +360,33 @@ describe('MemoryTrainer undo mark restoration & async cloud hydration', () => {
     resetAlgSrsProfile();
     resetAlgSweepProfile();
     vi.restoreAllMocks();
+  });
+
+  it.each(['button', 'keyboard'])('restores the revealed answer and exact scramble via %s undo', async mode => {
+    mocks.scramble.mockClear().mockReturnValueOnce('R U').mockReturnValueOnce('F R');
+    mocks.token = null;
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    await act(async () => root.render(createElement(MemoryTrainer, {
+      puzzle: '3x3', set: 'pll', cases: CASES, pool: CASES.map(caseKey), scrambleKind: 'inv', onExit: vi.fn(),
+    })));
+    const click = (selector: string) => act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
+    await click('.srs-reveal-btn');
+    const answer = host.querySelector('.srs-answer')!.textContent;
+    expect(host.querySelector('.srs-scramble')?.textContent).toBe('R U');
+    await click('.srs-grade.is-good');
+    expect(host.querySelector('.srs-scramble')?.textContent).toBe('F R');
+    if (mode === 'keyboard') {
+      await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyU' })); });
+    } else {
+      const undo = [...host.querySelectorAll<HTMLButtonElement>('.srs-card-foot button')].find(b => /Undo|撤销/.test(b.textContent ?? ''));
+      await act(async () => undo!.click());
+    }
+    expect(host.querySelector('.srs-answer')?.textContent).toBe(answer);
+    expect(host.querySelector('.srs-scramble')?.textContent).toBe('R U');
+    expect(mocks.scramble).toHaveBeenCalledTimes(2);
+    await click('.srs-grade.is-good');
+    expect(host.querySelector('.srs-reveal-btn')).not.toBeNull();
+    expect(mocks.scramble).toHaveBeenCalledTimes(3);
   });
 
   it('restores previous mark state and daily count when undoing a grade in MemoryTrainer', async () => {

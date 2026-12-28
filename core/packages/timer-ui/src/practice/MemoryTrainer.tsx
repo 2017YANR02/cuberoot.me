@@ -67,6 +67,8 @@ type SessionTally = Record<SrsGrade, number>;
 const emptyTally = (): SessionTally => ({ 0: 0, 1: 0, 2: 0, 3: 0 });
 
 interface UndoFrame {
+  scramble: string;
+  chain: Chain | null;
   key: string;
   prev: SrsRec | undefined;
   grade: SrsGrade;
@@ -113,6 +115,7 @@ export default function MemoryTrainer({
   const [pos, setPos] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [tally, setTally] = useState<SessionTally>(emptyTally);
+  const [restoredPrompt, setRestoredPrompt] = useState(false);
   const [undo, setUndo] = useState<UndoFrame | null>(null);
   /** 本场卡片总数的初始值(队列会因重学而变长,进度分母固定用它更稳)。 */
   const [plannedTotal, setPlannedTotal] = useState(0);
@@ -131,6 +134,7 @@ export default function MemoryTrainer({
     setPos(0);
     setRevealed(false);
     setTally(emptyTally());
+    setRestoredPrompt(false);
     setUndo(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [puzzle, set, poolSig, newLimit, sessionLimit, fillExtra, reviewSingleCase]);
@@ -221,6 +225,8 @@ export default function MemoryTrainer({
   const [scramble, setScramble] = useState('');
   const failedSetup = useTrainerStore(s => c && s.caseResolveErrors[caseKey(c)]);
   useEffect(() => {
+    // Undo restores the graded prompt, even if preferences finish loading later.
+    if (restoredPrompt) return;
     setRevealed(false);
     if (!c) { setScramble(''); return; }
     // 记忆模式一律不加首尾 AUF —— 与 store 的 `aufOpts` 同一条规矩:这里是「看着图把公式
@@ -248,7 +254,7 @@ export default function MemoryTrainer({
     // 虚拟集(LSLL):打乱是现算的,这张卡还没解出来 —— 解完(setup / 公式已写回 case)再补上
     void resolveCase(c).then(() => { if (!stale) setScramble(gen()); });
     return () => { stale = true; };
-  }, [alternativeSolutions, c, pos, primary, preferenceSet, puzzle, scrambleKind, resolveCase, reload]);
+  }, [alternativeSolutions, c, pos, primary, preferenceSet, puzzle, scrambleKind, resolveCase, reload, restoredPrompt]);
 
   const shownScramble = pureScramble ? purifyScramble(puzzle, scramble) : scramble;
   const previews = useMemo(() => previewIntervals(rec, Date.now()), [rec]);
@@ -269,7 +275,7 @@ export default function MemoryTrainer({
   const [chainFailed, setChainFailed] = useState(false);
   const undoSteps = useRef<Array<() => void>>([]);
   useEffect(() => {
-    if (set !== 'lsll') return;
+    if (set !== 'lsll' || restoredPrompt) return;
     setFirstGrade(null);
     setRevealed(false);
     setChain(null);
@@ -280,7 +286,7 @@ export default function MemoryTrainer({
       if (active) { setChain(value); setChainFailed(!value); }
     }, () => { if (active) setChainFailed(true); });
     return () => { active = false; };
-  }, [set, c, pos, scramble, reload]);
+  }, [set, c, pos, scramble, reload, restoredPrompt]);
   const answer = useCallback((g: SrsGrade) => {
     if (!card) return;
     if (set === 'lsll') {
@@ -318,10 +324,11 @@ export default function MemoryTrainer({
       });
       requeuedAt = at;
     }
-    setUndo({ key: card.key, prev: rec, grade: g, gradedAt: next.t, prevMark, requeuedAt, pos });
+    setRestoredPrompt(false);
+    setUndo({ scramble, chain, key: card.key, prev: rec, grade: g, gradedAt: next.t, prevMark, requeuedAt, pos });
     setPos(p => p + 1);
     setRevealed(false);
-  }, [card, gradeCase, autoMark, queue.length, pos, rec, set, chain, firstGrade]);
+  }, [card, gradeCase, autoMark, queue.length, pos, rec, set, chain, firstGrade, scramble]);
 
   const doUndo = useCallback(() => {
     if (!undo) return;
@@ -342,6 +349,11 @@ export default function MemoryTrainer({
       });
     }
     setTally(t => ({ ...t, [undo.grade]: Math.max(0, t[undo.grade] - 1) }));
+    setRestoredPrompt(true);
+    setScramble(undo.scramble);
+    setChain(undo.chain);
+    setChainFailed(false);
+    setFirstGrade(null);
     setPos(undo.pos);
     setRevealed(true);
     setUndo(null);
@@ -357,6 +369,7 @@ export default function MemoryTrainer({
    */
   const skip = useCallback(() => {
     if (!card) return;
+    setRestoredPrompt(false);
     setPos(p => p + 1);
     setRevealed(false);
   }, [card]);
