@@ -24,6 +24,11 @@ export interface ParsedTimerEntry {
  * still needs the penalty. Colon-delimited minute/second fields stay below 60.
  */
 export function parseTimerEntry(input: string): ParsedTimerEntry | null {
+  const result = parseTimerEntryResult(input);
+  return result === 'plus-two-under-two' ? null : result;
+}
+
+function parseTimerEntryResult(input: string): ParsedTimerEntry | 'plus-two-under-two' | null {
   let value = input.trim();
   if (!value) return null;
   if (/^dnf$/i.test(value)) return { ms: 0, penalty: 'DNF' };
@@ -63,7 +68,7 @@ export function parseTimerEntry(input: string): ParsedTimerEntry | null {
   const displayedMs = hours * 3_600_000 + minutes * 60_000 + Math.round(seconds * 1000);
   if (!Number.isSafeInteger(displayedMs) || displayedMs <= 0) return null;
   if (plusTwoIsDisplayedTotal) {
-    if (displayedMs < 2000) return null;
+    if (displayedMs < 2000) return 'plus-two-under-two';
     return { ms: displayedMs - 2000, penalty };
   }
   return { ms: displayedMs, penalty };
@@ -469,15 +474,12 @@ export function validateTimerManualEntry(draft: TimerManualEntryDraft): TimerMan
     };
   }
 
-  const time = parseTimerEntry(draft.time);
   if (!draft.time.trim()) {
     return { error: 'time-required', fmc: null, kind, mbld: null, value: null };
   }
-  if (!time) {
-    const error = /^\+2\s+/i.test(draft.time.trim())
-      ? 'plus-two-under-two'
-      : 'time-invalid';
-    return { error, fmc: null, kind, mbld: null, value: null };
+  const time = parseTimerEntryResult(draft.time);
+  if (time === null || time === 'plus-two-under-two') {
+    return { error: time ?? 'time-invalid', fmc: null, kind, mbld: null, value: null };
   }
   const penalty = time.penalty === 'ok' ? draft.penalty : time.penalty;
   return {

@@ -113,6 +113,9 @@ describe('shared timer manual-entry rules', () => {
   it('returns stable error codes for every normal-time failure', () => {
     expect(validateTimerManualEntry(draft()).error).toBe('time-required');
     expect(validateTimerManualEntry(draft({ time: '1:60' })).error).toBe('time-invalid');
+    for (const time of ['+2 abc', '+2 1:60', '+2 +2 1.99']) {
+      expect(validateTimerManualEntry(draft({ time })).error).toBe('time-invalid');
+    }
     expect(validateTimerManualEntry(draft({ time: '+2 1.99' })).error).toBe('plus-two-under-two');
     expect(validateTimerManualEntry(draft({ time: '0' })).error).toBe('time-invalid');
   });
