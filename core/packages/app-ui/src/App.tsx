@@ -553,12 +553,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }
     return toolsBleDrainRef.current;
   }, []);
-  useEffect(() => {
-    if (!host.netBattle) return;
-    const { client, sessions } = host.netBattle;
-    netRecordingOutbox.setUploader(record => uploadNetRecordedAttempt(record, client, sessions));
-    void netRecordingOutbox.retry();
-  }, [host.netBattle]);
   const timerDeviceRegistry = useMemo(() => createTimerDeviceRegistry({
     adapterIds: ['smart-cube', ...(host.createBleTransport ? ['smart-timer'] : []), ...(host.createStackmatSource ? ['stackmat'] : [])],
     registrations: TIMER_DEVICE_REGISTRATIONS,
@@ -603,7 +597,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const [lastPenalty, setLastPenalty] = useState<Penalty | null>(null);
   const [recapSolveId, setRecapSolveId] = useState<string | null>(null);
   const recapAttemptRevisionRef = useRef(0);
+  const storeLoaded = store !== null;
   const [loadError, setLoadError] = useState<Error | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [slowLaunch, setSlowLaunch] = useState(false);
+  const shellReady = storeLoaded || !!loadError || slowLaunch || loadAttempt > 0;
   const [pageView, setView] = useState<AppView>('timer');
   const [practice, setPractice] = useState<PracticeDestination | null>(null);
   const practiceBack = useRef<(() => void) | null>(null);
@@ -683,7 +681,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   wideLayoutRef.current = wideLayout;
   const compactSoloLayout = useTimerSoloCompactLayout();
   const dockHistory = wideLayout && view === 'history' && timerMode === 1;
-  const timerVisible = !practice && (view === 'timer' || view === 'settings' || dockHistory);
+  const timerVisible = storeLoaded && !practice && (view === 'timer' || view === 'settings' || dockHistory);
   const foldPaneVisible = Boolean(hostViewport?.hinge) && timerMode === 1 && timerVisible;
   const timerVisibleRef = useRef(timerVisible);
   timerVisibleRef.current = timerVisible;
@@ -1223,7 +1221,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const wcaSourceSignature = `${activeRealSourceKey}|unindexed:${
     wcaDifficultyCoverage === 'unindexed' ? 1 : 0
   }`;
-  const storeLoaded = store !== null;
   const solves = store ? activeTimerSolves(store, activeEvent) : [];
   const trainingSettings = store?.settings ?? normalizeTimerTrainingSettings();
   const targetMs = trainingSettings.targetMsByEvent[activeEvent] ?? null;
@@ -1415,7 +1412,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, []);
 
   const applyStoreSnapshot = useCallback((data: TimerStoreData) => {
-    storeRef.current = data;
     keymapRef.current = resolveKeymap(data.settings.keymap);
     activeEventRef.current = data.settings.event;
     scramble222ModeRef.current = data.settings.scramble222Mode;
@@ -1432,6 +1428,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     );
     manualScramblesRef.current = data.settings.manualScrambles;
     wcaSourceSettingsRef.current = data.settings;
+    storeRef.current = data;
     setStore(data);
     // Migrate old timer preferences once; subsequent timer snapshots cannot
     // overwrite the App-level appearance (including after imports/sign-in).
@@ -2928,6 +2925,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       announce(copy.finishAttemptFirst);
       return;
     }
+    if (!appearanceRef.current) {
+      const next = installedAppearance(readAppearancePreferences({ locale: preferredLanguage() }));
+      appearanceRef.current = next;
+      setAppearance(next);
+    }
     if (viewRef.current !== 'appearance') appearanceReturnRef.current = viewRef.current;
     cancelTimerArmRef.current();
     triggerHaptic('selection');
@@ -3000,6 +3002,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }
     if (!selectPrimaryView('timer')) return;
     setOnlineExercise(false);
+    if (!storeRef.current) return;
     cancelTimerArmRef.current();
     setOpenOverlay(null);
     setTimerMode(1);
@@ -3068,7 +3071,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const height = frame?.height ?? 0;
     const inset = floatingNavigation && frame && height > 0 ? viewportHeight - frame.top : height;
     setPrimaryNavBottomInset(sideNavigation || (wideLayout && !floatingNavigation) ? 0 : inset);
-  }, [floatingNavigation, fullscreen, storeLoaded, viewportHeight, wideLayout, sideNavigation]);
+  }, [floatingNavigation, fullscreen, shellReady, viewportHeight, wideLayout, sideNavigation]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -3738,7 +3741,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, []);
 
   useEffect(() => {
-    if (!host.watchTimer) return;
+    if (!storeLoaded || !host.netBattle) return;
+    const { client, sessions } = host.netBattle;
+    netRecordingOutbox.setUploader(record => uploadNetRecordedAttempt(record, client, sessions));
+    void netRecordingOutbox.retry();
+  }, [host.netBattle, storeLoaded]);
+
+  useEffect(() => {
+    if (!host.watchTimer || !storeLoaded) return;
     return startWatchTimerSync(host.watchTimer, repository, async (operation) => {
       const revision = storeSnapshotGateRef.current.beginMutation();
       try {
@@ -3749,21 +3759,67 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         throw error;
       }
     });
-  }, [host, applyStoreSnapshot]);
+  }, [host, applyStoreSnapshot, storeLoaded]);
+
+  // A slow native read must not block unrelated tabs. Never race a pending
+  // transaction with a second repository or substitute an empty database.
+  useEffect(() => {
+    if (storeLoaded) return;
+    let active = true;
+    let retry: number | undefined;
+    const reveal = window.setTimeout(() => setSlowLaunch(true), 2000);
+    const open = async (attempt: number) => {
+      if (!active || storeRef.current) return;
+      try {
+        const data = await repository.open();
+        if (active && !storeRef.current) applyStoreSnapshot(data);
+      } catch (error) {
+        if (!active || storeRef.current) return;
+        const invalid = error instanceof CorruptTimerStoreError;
+        if (!invalid && attempt < 2) {
+          retry = window.setTimeout(() => void open(attempt + 1), attempt === 0 ? 250 : 750);
+          return;
+        }
+        window.clearTimeout(reveal);
+        setLoadError(error instanceof Error ? error : new Error('Timer storage unavailable'));
+        if (!invalid && loadAttempt === 0 && viewRef.current === 'timer' && !shellRef.current) {
+          // Account home is bundled and works even when the device is offline.
+          setView('account');
+          announce(COPY[preferredLanguage()].timerUnavailable);
+        }
+      }
+    };
+    // StrictMode disposes its probe before the first native request.
+    queueMicrotask(() => void open(0));
+    return () => {
+      active = false;
+      window.clearTimeout(reveal);
+      window.clearTimeout(retry);
+    };
+  }, [announce, applyStoreSnapshot, loadAttempt, storeLoaded]);
+
+  const retryTimerLoad = useCallback(() => {
+    setToast(current => current === COPY[preferredLanguage()].timerUnavailable ? '' : current);
+    setLoadError(null);
+    setLoadAttempt(current => current + 1);
+  }, []);
+  useEffect(() => {
+    if (storeLoaded || !loadError || loadError instanceof CorruptTimerStoreError) return;
+    const resume = () => {
+      if (document.visibilityState === 'visible') retryTimerLoad();
+    };
+    document.addEventListener('visibilitychange', resume);
+    return () => document.removeEventListener('visibilitychange', resume);
+  }, [loadError, retryTimerLoad, storeLoaded]);
 
   useEffect(() => {
+    if (!storeLoaded) return;
     let active = true;
-    void repository.load().then((data) => {
-      if (!active) return;
-      applyStoreSnapshot(data);
-      void repository.importRecoveryAction().then((available) => {
-        if (active) setUndoAction(available);
-      });
-    }).catch((error: unknown) => {
-      if (active) setLoadError(error instanceof Error ? error : new Error('load failed'));
-    });
+    void repository.importRecoveryAction().then(available => {
+      if (active) setUndoAction(available);
+    }).catch(() => { /* An unavailable undo snapshot must not block startup. */ });
     return () => { active = false; };
-  }, [applyStoreSnapshot]);
+  }, [storeLoaded]);
 
   useEffect(() => {
     let active = true;
@@ -4807,6 +4863,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [activeEvent, sourceControlsEnabled, scrambleSource, invalidateCurrentScramble]);
 
   const updateSettings = useCallback((changes: TimerSettingsUpdate) => {
+    if (!storeRef.current) return;
     const revision = storeSnapshotGateRef.current.beginMutation();
     void repository.updateSettings(changes).then((data) => {
       storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot);
@@ -5466,11 +5523,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     void (async () => {
       const text = await file.text();
       const preview = await repository.previewImport(text);
+      if (storeRef.current) return;
       if (!await confirmControllerRef.current.confirm({
-        message: copy.importConfirm(preview.incoming.solveCount, preview.current.solveCount),
+        message: copy.recoveryConfirm(preview.incoming.solveCount),
         destructive: true,
         confirmLabel: { zh: '恢复', en: 'Restore' }[language],
       })) return;
+      if (storeRef.current) return;
       if (timer.machine.phase === 'running') {
         announce(copy.finishAttemptFirst);
         return;
@@ -5482,7 +5541,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const data = await repository.importJson(text);
       commitImportedStore(revision, data);
       setLoadError(null);
-      setUndoAction(await repository.importRecoveryAction());
       announce(COPY[data.settings.language].importSuccess);
     })().catch(async () => {
       if (revision) await recoverLatestStoreSnapshot(revision).catch(() => undefined);
@@ -5490,7 +5548,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }).finally(() => {
       if (ownsContextMutation) endTimerContextMutation();
     });
-  }, [announce, beginTimerContextMutation, commitImportedStore, copy.actionFailed, copy.finishAttemptFirst, copy.importConfirm, copy.importTooLarge, endTimerContextMutation, language, recoverLatestStoreSnapshot, timer.cancelArm, timer.machine.phase]);
+  }, [announce, beginTimerContextMutation, commitImportedStore, copy.actionFailed, copy.finishAttemptFirst, copy.recoveryConfirm, copy.importTooLarge, endTimerContextMutation, language, recoverLatestStoreSnapshot, timer.cancelArm, timer.machine.phase]);
 
   const undoImport = useCallback(() => {
     if (!undoCopy) return;
@@ -5801,7 +5859,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const hideRunningChrome = timerMode === 1 && store && timerHidesRunningUi(timer.machine.phase, store.settings);
   const signingIn = view === 'account' && (accountPage === 'sign-in' || accountPage === 'recover-password');
-  const canShowNavigation = Boolean(store && !fullscreen && !hideRunningChrome && (!floatingNavigation
+  const canShowNavigation = Boolean(shellReady && !fullscreen && !hideRunningChrome && (!floatingNavigation
     || (view !== 'settings' && !signingIn && !timerCoversNavigation && !manualEntryOpen && !toolsBlePicker)));
   const hasInlineToolsSearch = Boolean(floatingNavigation && (toolsSearchReady || webChrome.tools) && canShowNavigation && view === 'tools'
     && connection === 'online' && webSurfaceStatus.tools === 'ready'
@@ -6067,23 +6125,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }
   }, [floatingNavigation, frameInsetByHost, embeddedTopBar?.offset, embeddedTopBar?.depth, embeddedTopBar?.left, embeddedTopBar?.right, embeddedBottom, inlineSearchExpanded, searchKeyboardVisible, postWebSurfaceInit]);
 
-  if (!store && !loadError) {
+  if (!shellReady) {
     return <main className="loading-screen">{loadingMark ?? <strong>{copy.title}</strong>}</main>;
   }
 
-  if (!store && loadError) {
-    return (
-      <main className="recovery-screen">
-        <h1>{copy.corruptTitle}</h1>
-        <p>{loadError instanceof CorruptTimerStoreError ? copy.corruptDetail : copy.actionFailed}</p>
-        <label className="primary-action">
-          {copy.importData}
-          <input accept="application/json,.json" hidden onChange={importData} type="file" />
-        </label>
-        <p aria-live="polite" className="toast">{toast}</p>
-      </main>
-    );
-  }
+  const invalidTimerData = loadError instanceof CorruptTimerStoreError;
 
   const scrambleClickEffect = timerScrambleClickEffect(
     store?.settings.scrambleClickAction ?? 'start',
@@ -6407,7 +6453,22 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
               <span>{copy.version} {host.version}</span>
             </div>
           )} /></Suspense>}
-        {practice && <Suspense fallback={view === 'timer' ? <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>{loading}</div> : null}>
+        {!store && (view === 'timer' || view === 'settings' || view === 'history') && (
+          <section className="recovery-screen" data-no-timer aria-busy={!loadError}>
+            {!loadError ? loading : <>
+              <h1>{invalidTimerData ? copy.corruptTitle : copy.timerUnavailable}</h1>
+              <p role="status">{invalidTimerData ? copy.corruptDetail : copy.timerReadFailed}</p>
+              <div className="timer-recovery-actions">
+                <button className="primary-action" type="button" disabled={timerContextMutationBusy} onClick={retryTimerLoad}>{copy.retry}</button>
+                {invalidTimerData && <label className="secondary-action">
+                  {copy.importData}
+                  <input accept="application/json,.json" className="sr-only" onChange={importData} type="file" />
+                </label>}
+              </div>
+            </>}
+          </section>
+        )}
+        {store && practice && <Suspense fallback={view === 'timer' ? <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>{loading}</div> : null}>
           <InstalledPractice key={practice.route + '/' + (auth.session?.user.uid ?? 'guest')}
             turn={practiceTurn} gyro={{ quatRef: smartCubeQuatRef, sensorBasis: sensorBasisForBrand(smartCube.model),
               mirror: mirrorForBrand(smartCube.model), calibrateToken: smartCubeCalibration }}
@@ -7019,7 +7080,7 @@ children: <>
         )}
 
         <Suspense fallback={loading}>
-        {view === 'timer' && typeof timerMode === 'number' && timerMode >= 2 && (
+        {store && view === 'timer' && typeof timerMode === 'number' && timerMode >= 2 && (
           <LocalBattleMode
             createExtraCubeTransport={host.multipleSmartCubes ? host.createBleTransport : undefined}
             liveCubeSettings={store!.settings}
@@ -7119,7 +7180,7 @@ children: <>
           />
         )}
 
-        {view === 'timer' && timerMode === 'net' && communityAvailable && (
+        {store && view === 'timer' && timerMode === 'net' && communityAvailable && (
           <NetBattleMode
             displaySettings={displaySettings}
             sound={timerSound}
@@ -7355,7 +7416,7 @@ children: <>
           );
         })}
 
-        {showHistoryPanel && (
+        {store && showHistoryPanel && (
           <section className="history-view timer-workspace-panel" aria-label={copy.history} data-no-timer>
             <TimerResultsTabs value={historyTab === 'history' ? 'times' : 'stats'} language={language}
               onChange={tab => { historyWorkspaceRef.current?.dismiss(); setHistoryTab(tab === 'times' ? 'history' : 'stats'); }}
@@ -7460,7 +7521,7 @@ children: <>
               />
             )}
 
-        {view === 'settings' && (
+        {store && view === 'settings' && (
           <Suspense fallback={null}>
           <TimerSettingsPanel language={language} activeCategory={settingsCategory}
             onCategoryChange={setSettingsCategory} onClose={() => setView('timer')}
@@ -7705,7 +7766,7 @@ children: <>
       {replayImportOpen && <TimerReplayImportModal language={language} onClose={() => setReplayImportOpen(false)}
         load={(input, signal) => readTimerReplay(input, sessionHistory.solves(), { apiUrl: mobileApiUrl, fetcher: fetch }, signal)}
         onOpen={setReplaySolve} />}
-      {replaySolve && <Suspense fallback={null}><ReconstructModal solve={replaySolve} history={store!.database.dataBySession[store!.database.activeSessionId]?.[replaySolve.event] ?? []}
+      {store && replaySolve && <Suspense fallback={null}><ReconstructModal solve={replaySolve} history={store!.database.dataBySession[store!.database.activeSessionId]?.[replaySolve.event] ?? []}
         host={reconstructionHost} isZh={language === 'zh'} onUseScramble={useReconstructionScramble}
         onReconFeedback={reconOk => setReplaySolve(current => current ? { ...current, reconOk } : null)} onClose={() => setReplaySolve(null)} /></Suspense>}
       {toolsBlePicker && <TimerSmartCubeDeviceModal
@@ -7874,11 +7935,11 @@ children: <>
       )}
 
       <p aria-live="polite" className="toast">{toast}</p>
-    <TimerNetOutboxNotice outbox={netRecordingOutbox} language={language} viewportBottomInset={primaryNavBottomInset} suppressed={pendingSolves.length > 0 || Boolean(undoToast)}
+    {store && <TimerNetOutboxNotice outbox={netRecordingOutbox} language={language} viewportBottomInset={primaryNavBottomInset} suppressed={pendingSolves.length > 0 || Boolean(undoToast)}
       onSaved={() => {
         const revision = storeSnapshotGateRef.current.beginMutation();
         void repository.load().then(data => storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot)).catch(() => announce(copy.actionFailed));
-      }} />
+      }} />}
     </main>
     </TimerConfirmContext.Provider>
     </TimerHapticContext.Provider>

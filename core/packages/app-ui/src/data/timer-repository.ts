@@ -36,6 +36,8 @@ import {
 } from '@cuberoot/shared/timer';
 
 export interface TimerStoreDriver {
+  /** Forget in-memory rows only. A new launch/retry must read the durable revision. */
+  invalidate?(): void;
   createBackup?(data: TimerStoreData): Promise<void>;
   listBackups?(): Promise<TimerLocalBackupEntry[]>;
   readBackup?(key: string): Promise<string | undefined>;
@@ -201,6 +203,13 @@ export class TimerRepository {
         ? { ...data.settings, event: effectiveEvent }
         : data.settings,
     }, { previous: data });
+  }
+
+  open(): Promise<TimerStoreData> {
+    return this.run(() => {
+      this.driver.invalidate?.();
+      return this.loadUnlocked();
+    });
   }
 
   load(): Promise<TimerStoreData> {
@@ -710,6 +719,10 @@ export function configureTimerStorage(rows?: TimerRows) { installedRows = rows; 
 export class IndexedDbTimerStoreDriver implements TimerStoreDriver {
   private records?: TimerRecordStore;
   private committed?: TimerStoreData;
+  invalidate() {
+    this.records = undefined;
+    this.committed = undefined;
+  }
   lastValidated() { return this.committed; }
   private get current() {
     return this.records ??= new TimerRecordStore(installedRows
@@ -722,8 +735,7 @@ export class IndexedDbTimerStoreDriver implements TimerStoreDriver {
     } catch (error) {
       // A conflict or a lost native acknowledgement can leave both the row
       // revision and the decoded snapshot stale. Read back before retrying.
-      this.records = undefined;
-      this.committed = undefined;
+      this.invalidate();
       throw error;
     }
   }

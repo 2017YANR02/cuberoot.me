@@ -345,7 +345,7 @@ describe('mobile scramble-source parity contract', () => {
 
   it('disables global timer input when hidden, in settings, or behind overlays or context writes', () => {
     expect(app).toContain("const dockHistory = wideLayout && view === 'history' && timerMode === 1;");
-    expect(app).toContain("const timerVisible = !practice && (view === 'timer' || view === 'settings' || dockHistory);");
+    expect(app).toContain("const timerVisible = storeLoaded && !practice && (view === 'timer' || view === 'settings' || dockHistory);");
     expect(app).toMatch(
       /canStart: training \? Boolean\(training\.activeId\) : attemptCanStart,[\s\S]*?enabled: view !== 'settings' && timerVisible\s+&& timerMode === 1\s+&& timingEnabled\s+&& !manualEntryOpen\s+&& !timerOverlayBlocking\s+&& !timerContextMutationBusy/,
     );

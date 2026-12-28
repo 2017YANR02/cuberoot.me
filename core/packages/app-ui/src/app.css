@@ -1078,6 +1078,16 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
   justify-items: start;
 }
 
+.view-container > .recovery-screen {
+  min-height: 100%;
+}
+
+.timer-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -1204,13 +1214,19 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
 :root[data-host-viewport] .mobile-timer-stage { min-height: 0; overflow: auto; }
 :root[data-host-viewport] .app-titlebar { padding-inline: 18px; }
 :root[data-host-viewport] .shell-topbar.timer-solo-topbar { padding-inline: 4px; }
-/* A single pane may be phone-sized even when the full window is wide. */
+/* Keep the shared evenly spaced row. A fold pane needs phone-sized touch
+   targets even when the full viewport matches the desktop breakpoint. */
 .timer-workspace[data-fold-axis="vertical"] .timer-solo-topbar .shell-topbar-left {
-  justify-content: safe center;
-  column-gap: 0;
-}
-.timer-workspace[data-fold-axis="vertical"] .timer-solo-topbar .timer-difficulty-trigger {
-  padding-inline: 4px;
+  --timer-topbar-control-size: 44px;
+
+  & :is(.timer-solo-control, .shell-device-center-trigger, .pp-trigger, .compact-select-trigger,
+        .timer-scramble-source-trigger, .timer-difficulty-trigger, .solver-light-trigger) {
+    box-sizing: border-box;
+    min-inline-size: var(--timer-topbar-control-size);
+    min-block-size: var(--timer-topbar-control-size);
+    padding-inline: 5px;
+    justify-content: center;
+  }
 }
 /* Reserve the actual label width at large system font scales. Let whole
    controls wrap when even the compact row would overlap. */
