@@ -15,3 +15,9 @@ export function audioBlockWindows(timeline: VideoTimeline | null, trackNumber: n
 export function sceneCutTime(timeline: VideoTimeline | null, decoded: number, requested: number) {
   return timeline ? timeline.movieTime(decoded) ?? requested : decoded;
 }
+
+// Some containers start the video track after the audio. Hold the first picture
+// over that gap without shifting any later frames, captions or sound.
+export function frameSampleTime(timeline: VideoTimeline | null, time: number, firstTimestamp: number) {
+  return timeline ? timeline.decoderTime(time) + .000001 : Math.max(time, firstTimestamp);
+}

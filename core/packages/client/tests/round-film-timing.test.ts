@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { audioBlockWindows, sceneCutTime } from '../lib/video-tools/round/timing';
+import { audioBlockWindows, frameSampleTime, sceneCutTime } from '../lib/video-tools/round/timing';
 import { buildVideoTimeline } from '../lib/video-tools/video-timeline';
 
 const edit = (media_time: number, segment_duration: number) => ({
@@ -28,4 +28,10 @@ test('scene detection compares a skipped video segment with stop marks on the mo
   expect(sceneCutTime(timeline, 11.5, 8.52)).toBe(8.5);
   expect(sceneCutTime(timeline, 11.4999, 8.52)).toBe(8.52);
   expect(sceneCutTime(null, 8.5, 8.52)).toBe(8.5);
+});
+
+test('a late first picture fills only the leading gap in containers without timeline metadata', () => {
+  expect([0, 1 / 30, 2 / 30].map(t => frameSampleTime(null, t, .04))).toEqual([.04, .04, 2 / 30]);
+  expect(frameSampleTime(null, 0, -.1)).toBe(0);
+  expect(frameSampleTime(timeline, 8.52, 0)).toBeCloseTo(11.5, 5);
 });

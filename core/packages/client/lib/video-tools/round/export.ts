@@ -1,6 +1,6 @@
 import { ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, CanvasSink,
   CanvasSource, getFirstEncodableAudioCodec, Input, Mp4OutputFormat, Output } from 'mediabunny';
-import { audioBlockWindows } from './timing';
+import { audioBlockWindows, frameSampleTime } from './timing';
 import { bestAttempt, bounds, formats, roundFrames, type Project } from './project';
 import { filmCube } from './cube';
 import { makePainter, type Artwork } from './paint';
@@ -37,11 +37,11 @@ async function sound(input: Input, audio: AudioBufferSource, span: Span, fps: nu
   }
 }
 
-function* sampleTimes(span: Span, fps: number) {
+function* sampleTimes(span: Span, fps: number, firstTimestamp: number) {
   const timeline = span.clip.source.timeline;
   for (let i = 0; i < span.count; i++) {
     const t = Math.min(span.from + i / fps, span.to - .00001);
-    yield timeline ? timeline.decoderTime(t) + .000001 : t;
+    yield frameSampleTime(timeline, t, firstTimestamp);
   }
 }
 
@@ -77,10 +77,11 @@ export async function exportRound(project: Project, art: Artwork, signal: AbortS
       const track = await input.getPrimaryVideoTrack();
       if (!track) throw new Error('Missing video');
       const sink = new CanvasSink(track, { poolSize: 2 });
+      const firstTimestamp = span.clip.source.timeline ? 0 : await track.getFirstTimestamp();
       const cube = await filmCube(span.clip, signal);
       const pictures = async () => {
         let i = 0;
-        for await (const frame of sink.canvasesAtTimestamps(sampleTimes(span, fps))) {
+        for await (const frame of sink.canvasesAtTimestamps(sampleTimes(span, fps, firstTimestamp))) {
           signal.throwIfAborted();
           if (!frame) throw new Error('Missing frame');
           paint(ctx, frame.canvas, index, span.from + i / fps, cube);
@@ -122,7 +123,7 @@ export async function exportCover(project: Project, art: Artwork, signal: AbortS
     if (!track) throw new Error('Missing video');
     const sink = new CanvasSink(track);
     const time = (start + stop) / 2;
-    const frame = await sink.getCanvas(timeline ? timeline.decoderTime(time) + .000001 : time);
+    const frame = await sink.getCanvas(frameSampleTime(timeline, time, timeline ? 0 : await track.getFirstTimestamp()));
     signal.throwIfAborted();
     if (!frame) throw new Error('Missing frame');
     const canvas = document.createElement('canvas');
