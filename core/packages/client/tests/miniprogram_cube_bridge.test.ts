@@ -72,6 +72,19 @@ function stubMiniProgram(navigateTo: MiniProgramNavigateTo = () => {}): void {
 }
 
 describe('mini-program smart-cube bridge', () => {
+  it('ends pending pairing when the native scan page closes before connection', async () => {
+    stubMiniProgram();
+    const pending = connectMiniProgramCubeBridge({ onBattery: vi.fn(), onGyro: vi.fn(), onMove: vi.fn(), onState: vi.fn(), onStatus: vi.fn() });
+    await vi.waitFor(() => expect(FakeWebSocket.instance).not.toBeNull());
+    const socket = FakeWebSocket.instance!;
+    socket.emitOpen();
+    socket.emitMessage({ type: 'ready', role: 'sink', lastMoveSeq: 0 });
+    socket.emitMessage({ type: 'status', phase: 'scanning' });
+    socket.emitMessage({ type: 'status', phase: 'disconnected' });
+    expect(socket.readyState).toBe(FakeWebSocket.CLOSED);
+    await expect(pending).rejects.toThrow('TIMER_CONNECTION_CANCELLED');
+  });
+
   it('correlates calibration ACKs, surfaces failures and cancels on relay loss without replay', async () => {
     stubMiniProgram();
     const onState = vi.fn(); const onMove = vi.fn();

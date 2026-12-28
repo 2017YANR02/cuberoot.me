@@ -42,6 +42,7 @@ interface SmartCubePageInstance {
   active?: boolean;
   autoReturnAttempted?: boolean;
   connectionAttempt?: number;
+  pairingGeneration?: number;
   latestPhase?: SmartCubeSessionSnapshot['phase'];
   returnUnlockTimer?: ReturnType<typeof setTimeout>;
   returningToTimer?: boolean;
@@ -81,9 +82,17 @@ async function startConnection(page: SmartCubePageInstance): Promise<void> {
   const attempt = (page.connectionAttempt ?? 0) + 1;
   page.connectionAttempt = attempt;
   try {
-    if (!page.nativeTimer) await getSmartCubeSession().start(page.token ?? '');
-    if (page.simulator) await getSmartCubeSession().connect('simulator');
-    else await getSmartCubeSession().scan(page.nativeTimer ? { scanTimeoutMs: 30_000 } : undefined);
+    const session = getSmartCubeSession();
+    const previous = session.pairingGeneration;
+    const start = page.nativeTimer ? undefined : session.start(page.token ?? '');
+    const generation = session.pairingGeneration;
+    // Only a valid new relay has claimed the session before its handshake resolves.
+    if (generation !== previous) page.pairingGeneration = generation;
+    if (start) await start;
+    if (!page.active || page.connectionAttempt !== attempt || generation !== session.pairingGeneration) return;
+    page.pairingGeneration = generation;
+    if (page.simulator) await session.connect('simulator');
+    else await session.scan(page.nativeTimer ? { scanTimeoutMs: 30_000 } : undefined);
     if (
       page.active
       && page.connectionAttempt === attempt
@@ -204,6 +213,9 @@ Page<SmartCubePageData, WechatMiniprogram.Page.CustomOption>({
     clearReturnUnlockTimer(page);
     page.unsubscribe?.();
     page.unsubscribe = undefined;
+    if (page.pairingGeneration !== undefined && page.latestPhase !== 'connected') {
+      void getSmartCubeSession().cancelPairing(page.pairingGeneration);
+    }
   },
 
   retryConnection() {

@@ -208,6 +208,33 @@ export class SmartCubeSession {
     if (this.localReceiver === receiver) this.localReceiver = null;
   }
 
+  get pairingGeneration(): number {
+    return this.socketGeneration;
+  }
+
+  /** The timer takes over a confirmed connection. Abandoned pairing owns nothing after unload. */
+  async cancelPairing(generation: number): Promise<void> {
+    if (generation !== this.socketGeneration || this.snapshot.phase === 'connected') return;
+    ++this.socketGeneration;
+    ++this.connectionGeneration;
+    const cleanup = this.disconnectHardware();
+    const cancelStart = this.cancelPendingStart;
+    const socket = this.socket;
+    this.cancelPendingStart = null;
+    this.socket = null;
+    this.socketOpen = false;
+    this.token = '';
+    this.discoveredDevices.clear();
+    const receiver = this.localReceiver;
+    this.localReceiver = null;
+    this.setSnapshot({ ...INITIAL_SNAPSHOT });
+    receiver?.({ type: 'status', phase: 'disconnected' });
+    // Closing the source also delivers disconnected to the WebView sink.
+    if (cancelStart) cancelStart();
+    else socket?.close({ code: 1000, reason: 'pairing cancelled' });
+    await cleanup;
+  }
+
   get relayOpen(): boolean {
     return this.localReceiver !== null || this.socketOpen;
   }
@@ -237,13 +264,13 @@ export class SmartCubeSession {
     this.socket = null;
     this.socketOpen = false;
     previousSocket?.close({ code: 1000, reason: 'new relay session' });
+    this.setSnapshot({ ...INITIAL_SNAPSHOT });
     await this.disconnectHardware();
     if (socketGeneration !== this.socketGeneration) {
       throw new Error(tr({ en: 'The timer connection was replaced by a new session', zh: '计时器连接已被新的会话替代' }));
     }
     this.token = token;
     this.discoveredDevices.clear();
-    this.setSnapshot({ ...INITIAL_SNAPSHOT });
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;
@@ -350,12 +377,7 @@ export class SmartCubeSession {
 
   async scan(options: { scanTimeoutMs?: number } = {}): Promise<void> {
     if (!this.relayOpen) throw new Error(tr({ en: 'Open the connection page from the timer first', zh: '请先从计时器打开连接页' }));
-    if (this.snapshot.phase === 'connected') {
-      await this.disconnectHardware();
-      this.discoveredDevices.clear();
-      this.setSnapshot({ ...INITIAL_SNAPSHOT, phase: 'scanning' });
-      this.send({ type: 'status', phase: 'scanning' });
-    } else if (this.snapshot.phase === 'scanning' || this.snapshot.phase === 'connecting') {
+    if (this.snapshot.phase === 'scanning' || this.snapshot.phase === 'connecting') {
       return;
     }
 

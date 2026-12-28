@@ -148,6 +148,54 @@ describe('SmartCubeSession', () => {
     await startPromise;
   }
 
+  it.each([true, false])('aborts discovery and releases its transport on pairing exit (native: %s)', async native => {
+    const session = new SmartCubeSession();
+    const receive = vi.fn();
+    if (native) await session.startLocal(receive);
+    else await startSession(session);
+    const close = vi.spyOn(socket, 'close');
+    const cancelled = vi.fn();
+    driverMocks.discoverSmartCubeDriver.mockImplementation(({ signal }) => new Promise((_resolve, reject) => {
+      signal.onAbort(() => {
+        cancelled();
+        reject(new Error('cancelled'));
+      });
+    }));
+    const scan = session.scan();
+    await vi.waitFor(() => expect(driverMocks.discoverSmartCubeDriver).toHaveBeenCalledOnce());
+    await session.cancelPairing(session.pairingGeneration);
+    await scan;
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(session.relayOpen).toBe(false);
+    if (native) expect(receive).toHaveBeenCalledWith({ type: 'status', phase: 'disconnected' });
+    else expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('closes an unfinished handshake and ignores a late ready message on exit', async () => {
+    const session = new SmartCubeSession();
+    const close = vi.spyOn(socket, 'close');
+    const start = expect(session.start('a'.repeat(32))).rejects.toThrow();
+    await vi.waitFor(() => expect(wx.connectSocket).toHaveBeenCalledOnce());
+    socket.open();
+    await session.cancelPairing(session.pairingGeneration);
+    socket.ready();
+    await start;
+    expect(close).toHaveBeenCalledOnce();
+    expect(session.relayOpen).toBe(false);
+  });
+
+  it('keeps newer pairing and confirmed connections alive on stale page exit', async () => {
+    const session = new SmartCubeSession();
+    await session.startLocal(vi.fn());
+    const previous = session.pairingGeneration;
+    await session.startLocal(vi.fn());
+    await session.cancelPairing(previous);
+    await session.connect('simulator');
+    await session.cancelPairing(session.pairingGeneration);
+    expect(session.relayOpen).toBe(true);
+    await session.stopLocal();
+  });
+
   it('delivers native connection and moves without opening a WebSocket', async () => {
     const session = new SmartCubeSession();
     const receive = vi.fn();
