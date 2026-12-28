@@ -1,3 +1,4 @@
+import { compareRoundScores, isAvgRankedFormat } from '@cuberoot/shared/wca-round';
 import { isAo5Bracketed, trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
 import { isMbldEvent, computeMbfMo3 } from '@/lib/mbf-average';
 import {
@@ -39,10 +40,7 @@ export function isBlindAvgEvent(eventId: string): boolean {
   return BLIND_AVG_EVENTS.has(eventId);
 }
 
-/** Rounds ranked by average: Ao5 ('a'), Mo3 ('m'), or legacy unknown (''). BLD bo3/bo5 rank by best single (Reg 9f6/9f8). */
-export function isAvgRankedFormat(formatId: string): boolean {
-  return formatId === 'a' || formatId === 'm' || formatId === '';
-}
+export { isAvgRankedFormat };
 
 /** Whether to display the Average column/section (independent from ranking format!). */
 export function shouldShowRoundAverage(eventId: string, formatId: string): boolean {
@@ -107,20 +105,8 @@ export function rankComparator<R extends CompRankResult>(
   byAvg: boolean,
   eff?: EffRank<R>,
 ): (x: R, y: R) => number {
-  const rankKey = (v: number) => (v > 0 ? v : Infinity);
-  const cmp = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0);
-  const bOf = (r: R) => (eff ? eff(r).b : r.b);
-  const aOf = (r: R) => (eff ? eff(r).a : effectiveAvg(r));
   const att = (r: R) => (trimEmptyAttempts(r.v).length > 0 ? 1 : 0);
-  return (x, y) => {
-    const primary = byAvg
-      ? cmp(rankKey(aOf(x)), rankKey(aOf(y)))
-      : cmp(rankKey(bOf(x)), rankKey(bOf(y)));
-    if (primary !== 0) return primary;
-    const secondary = cmp(rankKey(bOf(x)), rankKey(bOf(y)));
-    if (secondary !== 0) return secondary;
-    return att(y) - att(x);
-  };
+  return (x, y) => compareDualResults(x, y, byAvg, eff) || att(y) - att(x);
 }
 
 export function computePlaces<R extends CompRankResult>(
@@ -170,16 +156,8 @@ export function compareDualResults<R extends CompRankResult>(
   byAvg: boolean,
   eff?: EffRank<R>,
 ): number {
-  const k = (v: number) => (v > 0 ? v : Infinity);
-  const bOf = (r: R) => (eff ? eff(r).b : r.b);
-  const aOf = (r: R) => (eff ? eff(r).a : effectiveAvg(r));
-  const pa = byAvg ? k(aOf(a)) : k(bOf(a));
-  const pb = byAvg ? k(aOf(b)) : k(bOf(b));
-  if (pa !== pb) return pa - pb;
-  const sa = k(bOf(a));
-  const sb = k(bOf(b));
-  if (sa === sb) return 0;
-  return sa - sb;
+  const score = (r: R) => eff ? eff(r) : { b: r.b, a: byAvg ? effectiveAvg(r) : 0 };
+  return compareRoundScores(score(a), score(b), byAvg);
 }
 
 export interface DualRow<R extends CompRankResult = CompRankResult> {
@@ -267,17 +245,15 @@ export function computeOverallAdvancers<R extends CompRankResult>(
 ): Set<number> {
   const byAvg = isAvgRankedFormat(formatId);
   const bOf = (r: R) => (eff ? eff(r).b : r.b);
-  const aOf = (r: R) => (eff ? eff(r).a : effectiveAvg(r));
-  const keyOf = (r: R) => (byAvg ? `${aOf(r)}|${bOf(r)}` : `${bOf(r)}`);
   const topN = (n: number): Set<number> => {
     const out = new Set<number>();
     const valid = allRoundSorted.filter(r => bOf(r) > 0);
     if (valid.length === 0 || n <= 0) return out;
     const limit = Math.min(n, valid.length);
-    const cutoffKey = keyOf(valid[limit - 1]);
+    const cutoff = valid[limit - 1];
     for (let i = 0; i < valid.length; i++) {
       if (i < limit) out.add(valid[i].n);
-      else if (keyOf(valid[i]) === cutoffKey) out.add(valid[i].n);
+      else if (compareDualResults(valid[i], cutoff, byAvg, eff) === 0) out.add(valid[i].n);
       else break;
     }
     return out;

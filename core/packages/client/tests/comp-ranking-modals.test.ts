@@ -201,3 +201,10 @@ describe('comp-ranking single source of truth', () => {
     expect(safeDecodeURIComponent('%')).toBe('%');
   });
 });
+
+it('keeps tied best singles together at an average cutoff even with different invalid averages', () => {
+  const rows = [res({ n: 1, a: -1, b: 800, v: [800, -1, -1] }), res({ n: 2, a: 0, b: 800, v: [800] }),
+    res({ n: 3, a: -2, b: -2, v: [-2] }), res({ n: 4, a: -1, b: -1, v: [-1] })];
+  expect(computePlaces(rows, true)).toEqual([1, 1, 3, 3]);
+  expect(computeOverallAdvancers(rows, 'a', new Set(), false, 1)).toEqual(new Set([1, 2]));
+});

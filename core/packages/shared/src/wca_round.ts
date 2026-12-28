@@ -51,3 +51,23 @@ export function roundBucket(rt: string): RoundBucket {
 export function roundLabel(rt: string): string {
   return { first: 'R1', second: 'R2', third: 'R3', final: 'Fi' }[roundBucket(rt)];
 }
+
+/** Rounds ranked by average: Ao5 ('a'), Mo3 ('m'), or legacy unknown (''). BLD bo3/bo5 rank by best single (Reg 9f6/9f8). */
+export function isAvgRankedFormat(formatId: string): boolean {
+  return formatId === 'a' || formatId === 'm' || formatId === '';
+}
+
+// DNS, DNF and pending results all lack a score. Never use the sentinel
+// itself (or a competitor number) to break a tie for places or advancement.
+function compareScore(x: number, y: number): number {
+  if (x > 0 && y > 0) return x - y;
+  return Number(y > 0) - Number(x > 0);
+}
+
+export function compareRoundScores(
+  x: { a: number; b: number },
+  y: { a: number; b: number },
+  byAverage: boolean,
+): number {
+  return (byAverage && compareScore(x.a, y.a)) || compareScore(x.b, y.b);
+}

@@ -7,6 +7,7 @@
  * v=5 携带赛程和快照状态，only=status 仅返回状态。按比赛阶段刷新 L1 和 PostgreSQL 快照。
  */
 import { recordResultHref, tiedBeforeResult, type RecordResultTarget } from '../utils/record_result_link.js';
+import { compareRoundScores, isAvgRankedFormat } from '@cuberoot/shared/wca-round';
 import { Hono } from 'hono';
 import { cubingHttp, fetchCubingLiveRound, fetchCubingCompetitors, fetchCubingCompetitions, findCubingCompetition } from '../utils/cubing_source.js';
 import type { CubingRegistration } from '@cuberoot/shared/cubing-live';
@@ -362,18 +363,6 @@ function setL1AndL2(key: string, data: CompData): Promise<void> {
 // 不挂在 setL1AndL2:近期比赛绝大多数 prewarm 周期命中 L1/L2 缓存、走 cache.set 直返,
 // 根本不经过 setL1AndL2,挂那里会几乎永不触发(2026-06-15 踩到:部署后表恒 0 行)。
 
-/** 轮内成绩比较:<0 = a 严格更好(只比时间,忽略号码;DNF/0 垫底)。移植自 useLiveStream 的 compareResult。 */
-function liveResultBetter(a: LiveResult, b: LiveResult, fmt: string): number {
-  if (fmt === 'a' || fmt === 'm') {
-    if (a.a > 0 && b.a <= 0) return -1;
-    if (b.a > 0 && a.a <= 0) return 1;
-    if (a.a !== b.a) return a.a - b.a;
-  }
-  if (a.b > 0 && b.b <= 0) return -1;
-  if (b.b > 0 && a.b <= 0) return 1;
-  return a.b - b.b;
-}
-
 const PERSON_LIVE_RECENT_DAYS = 45;        // 比赛开始日距今超过这个就不再写入(官方早该到了)
 
 
@@ -405,11 +394,11 @@ async function syncPersonLiveResults(data: CompData): Promise<void> {
     const rowMap = new Map<string, Row>();
     for (const arr of Object.values(data.resultsByRound)) {
       if (!arr.length) continue;
-      const format = arr[0].f;
-      const ranked = [...arr].sort((a, b) => liveResultBetter(a, b, format));
+      const byAverage = isAvgRankedFormat(arr[0].f);
+      const ranked = [...arr].sort((a, b) => compareRoundScores(a, b, byAverage));
       let pos = 1;
       for (const [index, r] of ranked.entries()) {
-        if (index && liveResultBetter(ranked[index - 1], r, format) !== 0) pos = index + 1;
+        if (index && compareRoundScores(ranked[index - 1], r, byAverage) !== 0) pos = index + 1;
         if (!hasPersonLiveResult(r.b, r.a, r.v)) continue;
         const wcaid = data.users[String(r.n)]?.wcaid;
         if (!wcaid) continue;

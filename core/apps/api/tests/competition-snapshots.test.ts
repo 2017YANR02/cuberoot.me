@@ -145,6 +145,21 @@ it('indexes a fresh competition once with tied positions and leaves subsequent s
   expect(wcaFetch).not.toHaveBeenCalled();
 });
 
+it.each([
+  { format: 'a', scores: [[-2, -2], [-1, 800], [0, 700]], order: [3, 2, 1], places: [1, 2, 3] },
+  { format: '3', scores: [[-2, -2], [-1, -1], [0, 700]], order: [3, 1, 2], places: [1, 2, 2] },
+])('indexes invalid scores by best single and preserves ties in $format', async ({ format, scores, order, places }) => {
+  const payload = saved('Invalid' + format + '2026', 20_000, true);
+  payload.resultsByRound['333:f']!.forEach((row, i) => {
+    const [a, b] = scores[i];
+    Object.assign(row, { a, b, v: [b], f: format });
+  });
+  setup(payload, today);
+  await fastPrewarmOngoing();
+  const [[, params]] = indexWrites();
+  expect(params?.[4]).toEqual(order.map((n, i) => expect.objectContaining({ wcaid: '2020TEST0' + n, pos: places[i] })));
+});
+
 // Opt in with the socket of a local test cluster. Only temporary tables are writable.
 it.runIf(process.env.COMPETITION_SNAPSHOTS_TEST_SOCKET)('keeps identical rows, withdraws missing rows and rolls back a failed replacement in PostgreSQL', async () => {
   const { default: postgres } = await import('postgres');
