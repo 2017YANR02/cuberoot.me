@@ -3,7 +3,7 @@ import { exportTimerSolvesCsv } from '@cuberoot/shared/timer/export-csv';
 import { confirmNativeTimerLink, type NativeTimerLink } from './native-timer-link';
 import { exportTimerCstimerJson } from '@cuberoot/shared/timer/export-cstimer';
 import { exportSpeedstacks } from '@cuberoot/shared/timer/export-speedstacks';
-import { TIMER_SESSION_UI_COPY, timerBulkDeleteConfirmation, timerSessionDeleteConfirmation, timerSessionClearConfirmation } from '@cuberoot/shared/timer/session';
+import { TIMER_SESSION_COLUMNS, TIMER_SESSION_ORDER, orderTimerSessions, TIMER_SESSION_UI_COPY, timerBulkDeleteConfirmation, timerSessionDeleteConfirmation, timerSessionClearConfirmation } from '@cuberoot/shared/timer/session';
 import { TIMER_QUICK_KEYS, timerQuickTimeText, checkTimerFmcSolvedness, createTimerManualEntryDraft, timerManualEntryCopy, timerManualEntryKind, validateTimerManualEntry, type TimerManualEntryDraft } from '@cuberoot/shared/timer/manual-entry';
 import { TIMER_MORE_ACTION_COPY } from '@cuberoot/shared/timer/more-actions';
 import { normalizeSolverScrambleDraft, TIMER_MANUAL_SCRAMBLE_EMPTY_COPY, TIMER_SOLVER_SCRAMBLE_EDITOR_COPY } from '@cuberoot/shared/timer/manual-scramble-queue';
@@ -235,6 +235,9 @@ function buildCopy(language: MiniProgramLocale) {
   bulkSaved: tr({ en: 'Saved in this mini program', zh: '已保存到本小程序' }),
   empty: tr({ en: 'No results yet', zh: '暂无成绩' }), local: tr({ en: 'Results are saved on this device. Load more to see older results; exports include the entire group.', zh: '成绩保存在本机，可加载更多；导出包含整个分组。' }),
   off: tr({ en: 'Off', zh: '关闭' }),
+  sessionOrder: TIMER_SESSION_ORDER.map(tr), sessionEvent: tr(TIMER_SESSION_COLUMNS.currentEvent),
+  sessionAttempts: tr(TIMER_SESSION_COLUMNS.attempts), sessionMean: tr(TIMER_SESSION_COLUMNS.mean),
+  sessionTotal: tr(TIMER_SESSION_COLUMNS.total), sessionLatest: tr(TIMER_SESSION_COLUMNS.latest),
   manageSessions: tr(TIMER_SESSION_UI_COPY.manageSessions), bulkDelete: tr(TIMER_SESSION_UI_COPY.bulkDelete),
   selectAll: tr({ en: 'Select all', zh: '全选' }), cancelSelection: tr({ en: 'Cancel', zh: '取消' }),
   deleteSelected: tr({ en: 'Delete', zh: '删除' }),
@@ -400,6 +403,7 @@ interface NativePage {
   locale?: MiniProgramLocale;
   events?: ReturnType<typeof nativeTimerEvents>;
   data: {
+    sessionManager?: boolean; sessionOrder?: number;
     solutionHints?: boolean; phase?: string; cubeConnected?: boolean; display?: string;
     soloReadoutSize?: number; soloReadoutTextSize?: number;
     appearanceStyle?: string; appearanceScheme?: 'light' | 'dark';
@@ -1537,6 +1541,9 @@ function refresh(page: NativePage, history = false) {
       soloStatRows: timerSoloStatRailRows(summary), settings: t.settings,
       trainingGoal: t.settings.dailySolveGoal === null ? null : localizeTimerGoalProgress(timerGoalProgress(t.records, t.settings.dailySolveGoal), tr),
       trainingRound: timerRoundProgress(t.trainingRoundSolves, t.settings.round, targetMs, t.event, t.settings.precision, tr),
+      ...(page.data.sessionManager && page.sheet === 'history' ? {
+        sessionRows: orderTimerSessions(t.sessionOverview, page.data.sessionOrder ?? 0, language),
+      } : {}),
       sessions: t.sessions.sessions, sessionIndex: t.sessions.sessions.findIndex(s => s.id === t.sessions.activeSessionId),
       activeSessionName: timerSoloStatRailSessionLabel(t.sessions.sessions.find(s => s.id === t.sessions.activeSessionId)?.name),
       ...(page.sheet === 'settings' ? nativeSettingsData(page, t, language) : {}) } : {}),
@@ -3133,7 +3140,16 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       if (!open) this.clearHistorySearch();
     },
     toggleSessionManager() {
-      this.setData({ sessionManager: !this.data.sessionManager });
+      const t = (this as unknown as NativePage).nativeTimer;
+      if (!t) return;
+      if (this.data.sessionManager) this.setData({ sessionManager: false });
+      else this.setData({ sessionManager: true, sessionOrder: 0, sessionRows: t.sessionOverview });
+    },
+    sortSessions(e: WechatMiniprogram.PickerChange) {
+      const t = (this as unknown as NativePage).nativeTimer;
+      if (!t || !this.data.sessionManager) return;
+      const sessionOrder = Number(e.detail.value);
+      this.setData({ sessionOrder, sessionRows: orderTimerSessions(t.sessionOverview, sessionOrder, getMiniProgramLocale()) });
     },
     selectHistorySolves(e: WechatMiniprogram.TouchEvent) {
       const p = this as unknown as NativePage, t = p.nativeTimer;

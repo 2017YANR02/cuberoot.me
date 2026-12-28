@@ -42,7 +42,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tsession-panel .tsession-name-text { white-space: normal; overflow-wrap: anywhere; overflow: visible; }
+:is(.tsession-panel, .tsession-manager) .tsession-name-text { white-space: normal; overflow-wrap: anywhere; overflow: visible; }
 
 .tsession-trigger-caret,
 .tsession-check {
@@ -167,6 +167,7 @@
 
 .tsession-icon-btn:disabled,
 .tsession-name-btn:disabled,
+.tsession-create:disabled,
 .tsession-add-btn:disabled {
   opacity: 0.45;
 }
@@ -184,6 +185,7 @@
   line-height: 1.35;
 }
 
+.tsession-create,
 .tsession-add-btn {
   display: flex;
   width: 100%;
@@ -258,27 +260,133 @@
   }
 }
 
-.tsession-management {
+/* Only the gear opens a modal. Keep the name picker anchored. */
+.timer-room-overlay.tsession-overlay {
+  z-index: 200;
+}
+.timer-room-dialog.tsession-dialog {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(100%, 860px);
+  overflow: hidden;
+  padding: 10px 16px;
+}
+.tsession-dialog .timer-room-dialog-head { margin: 0 0 0 8px; }
+.tsession-manager { display: flex; flex-direction: column; min-height: 0; }
+.tsession-management, .tsession-event, .tsession-dialog .tsession-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 0 8px;
-  padding: 0 14px;
-  min-height: 44px;
+}
+.tsession-management {
+  justify-content: space-between;
+  padding: 0 8px;
   font-size: 13px;
 }
-.tsession-management + .tsession-list .tsession-icon-btn--danger,
-.tsession-management .tsession-bulk { color: var(--destructive); }
-.tsession-management .tsession-bulk {
+.tsession-event { min-height: 36px; }
+.tsession-event > span:first-child { color: var(--muted-foreground); }
+.tsession-event svg { width: 18px; height: 18px; }
+.tsession-order {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+}
+.tsession-order select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
+.tsession-order:is(:hover, :focus-within) { color: var(--accent); }
+.tsession-dialog .tsession-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.tsession-headings, .tsession-dialog .tsession-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 116px 110px 96px 116px 134px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  text-align: right;
+}
+.tsession-headings {
+  flex: none;
+  min-height: 24px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--border-default);
+}
+.tsession-headings > :first-child { text-align: left; padding-left: 8px; }
+.tsession-dialog .tsession-name-btn { font-size: 14px; font-weight: 500; }
+.tsession-dialog .tsession-edit { grid-column: 1 / -1; box-sizing: border-box; }
+.tsession-metrics { display: contents; font-size: 14px; }
+.tsession-metrics > span { overflow-wrap: anywhere; }
+.tsession-metrics > span:nth-child(n+3) { color: var(--muted-foreground); }
+.tsession-metrics small {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.tsession-dialog .tsession-footer { justify-content: flex-end; padding: 10px 0 0; }
+.tsession-dialog .tsession-error { width: 100%; }
+.tsession-dialog .tsession-icon-btn--danger,
+.tsession-dialog .tsession-bulk { color: var(--destructive); }
+.tsession-dialog .tsession-bulk {
   border: 0;
   background: transparent;
-  padding: 0;
+  padding: 0 8px;
   font: inherit;
   min-height: 44px;
+  margin-right: auto;
   cursor: pointer;
 }
-.tsession-management .tsession-bulk:focus-visible,
+.tsession-dialog .tsession-create {
+  width: auto;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  padding: 0 18px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+@media (max-width: 779px) {
+  .timer-room-dialog.tsession-dialog { padding: 8px; }
+  .tsession-headings { display: none; }
+  .tsession-dialog .tsession-item {
+    border-radius: 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0;
+    padding: 0 0 10px;
+    border-top: 1px solid var(--border-default);
+  }
+  .tsession-metrics {
+    display: grid;
+    grid-area: 2 / 1 / 3 / -1;
+    grid-template-columns: 1fr 0.9fr 1fr auto;
+    gap: 4px;
+    text-align: left;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .tsession-metrics > span { display: flex; flex-direction: column; justify-content: space-between; }
+  .tsession-metrics small { position: static; width: auto; height: auto; clip-path: none; display: block; font-size: 11px; color: var(--muted-foreground); }
+}
+@media (max-width: 390px) {
+  .tsession-metrics { grid-template-columns: 1fr 1fr; }
+}
+.tsession-dialog .tsession-create:is(:focus-visible, :hover) { background: var(--accent); color: var(--accent-foreground); }
+.tsession-dialog button:not(.tsession-create):focus-visible,
 .tsession-panel .tsession-icon-btn:focus-visible,
 .tsession--toolbar .tsession-icon-btn:focus-visible { color: var(--accent); }
 @media (pointer: coarse) {

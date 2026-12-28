@@ -26,7 +26,7 @@ import { normalizeTimerTimingSettings, normalizeTimerScrambleClickAction, normal
 import { normalizeTimerDisplaySettings } from '@cuberoot/shared/timer/display-settings';
 import { normalizeTimerTypography } from '@cuberoot/shared/timer/typography';
 import { timerCanSwitchScramble, timerCanHandleAttemptPress } from '@cuberoot/shared/timer/input-contract';
-import { activateTimerSession, createAndActivateTimerSession, renameTimerSession, deleteTimerSessionSolves, deleteTimerSession, clearTimerSession, clearTimerSessionEvent, timerSessionSnapshot, timerSessionSelectedEvent, TIMER_SESSION_UI_COPY, type TimerSessionMutationResult, selectTimerEventSession, moveTimerSolveToSession } from '@cuberoot/shared/timer/session';
+import { activateTimerSession, createAndActivateTimerSession, renameTimerSession, deleteTimerSessionSolves, deleteTimerSession, clearTimerSession, clearTimerSessionEvent, timerSessionSnapshot, timerSessionOverview, timerSessionSelectedEvent, TIMER_SESSION_UI_COPY, type TimerSessionMutationResult, selectTimerEventSession, moveTimerSolveToSession } from '@cuberoot/shared/timer/session';
 import { parseTimerEntry, timerManualEntryKind, type TimerManualEntryValue } from '@cuberoot/shared/timer/manual-entry';
 import { parseManualScrambleQueue, takeManualScramble } from '@cuberoot/shared/timer/manual-scramble-queue';
 import { averageOfN, bestMbldSolve, bestSingle, meanOfAll, meanOfN, worstSingle, stdDev, formatMs, formatEventMs, formatMbldResult, formatSolveResult, buildTimerHistogramBuckets } from '@cuberoot/shared/timer/stats';
@@ -216,6 +216,10 @@ export class NativeTimer {
   get facelets() { return this.cubeActive && this.cubeKnown ? this.cube.getFacelets() : null; }
   get guidance() { return this.solo.getGuidanceSnapshot(); }
   get sessions() { return timerSessionSnapshot(this.store.database); }
+  get sessionOverview() {
+    const { sessions, dataBySession } = this.store.database;
+    return timerSessionOverview(sessions, dataBySession, this.event, this.settings.precision);
+  }
   get activeSessionId() { return this.store.database.activeSessionId; }
   get currentSource() { return this.source; }
   get officialAvailable() { return timerSupportsRealWcaScrambles(this.event); }

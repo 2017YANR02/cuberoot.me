@@ -7500,6 +7500,8 @@ children: <>
                   onSelectSolves={solves.length ? () => historyWorkspaceRef.current?.selectSolves() : undefined}
                   language={language} query={historyQuery} onQueryChange={setHistoryQuery}
                   activeSessionId={store!.database.activeSessionId}
+                  sessionData={store!.database.dataBySession}
+                  precision={store!.settings.precision}
                   event={activeEvent}
                   host={sessionHost}
                   labels={sessionLabels}

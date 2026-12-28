@@ -1367,12 +1367,24 @@
         <text>{{copy.manageSessions}}</text>
         <button wx:if="{{summary.count}}" class="nt-danger" bindtap="selectHistorySolves" data-action="start" hover-class="press-feedback">{{copy.bulkDelete}}</button>
       </view>
+      <view class="nt-session-head">
+        <text>{{copy.sessionEvent}} {{eventName}}</text>
+        <picker range="{{copy.sessionOrder}}" value="{{sessionOrder}}" bindchange="sortSessions">
+          <view class="nt-session-order">{{copy.sessionOrder[sessionOrder]}}<template is="nt-settings-icon" data="{{icon: 'chevron-down'}}" /></view>
+        </picker>
+      </view>
       <scroll-view scroll-y="{{true}}" class="nt-session-list">
-        <view wx:for="{{sessions}}" wx:key="id" class="nt-session-row">
-          <button class="nt-session-name {{index === sessionIndex ? 'is-current' : ''}}" aria-pressed="{{index === sessionIndex}}" bindtap="sessionAction" data-id="{{item.id}}" data-action="activate" hover-class="press-feedback">{{item.name}}</button>
+        <view wx:for="{{sessionRows}}" wx:key="id" class="nt-session-row">
+          <button class="nt-session-name {{item.id === sessions[sessionIndex].id ? 'is-current' : ''}}" aria-pressed="{{item.id === sessions[sessionIndex].id}}" bindtap="sessionAction" data-id="{{item.id}}" data-action="activate" hover-class="press-feedback">{{item.name}}</button>
           <button class="nt-results-icon" bindtap="sessionAction" data-id="{{item.id}}" data-action="rename" aria-label="{{copy.rename}} {{item.name}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: 'pencil'}}" /></button>
           <button class="nt-results-icon" bindtap="sessionAction" data-id="{{item.id}}" data-action="clear" aria-label="{{copy.clearSession}} {{item.name}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: 'eraser'}}" /></button>
           <button class="nt-results-icon" bindtap="sessionAction" data-id="{{item.id}}" data-action="delete" disabled="{{sessions.length < 2}}" aria-label="{{copy.deleteSession}} {{item.name}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: 'trash-2'}}" /></button>
+          <view class="nt-session-metrics">
+            <view><text>{{copy.sessionAttempts}}</text>{{item.solved}}/{{item.count}}</view>
+            <view><text>{{copy.sessionMean}}</text>{{item.mean}}</view>
+            <view><text>{{copy.sessionTotal}}</text>{{item.total}}</view>
+            <view><text>{{copy.sessionLatest}}</text>{{item.date}}</view>
+          </view>
         </view>
       </scroll-view>
       <button class="nt-session-create" bindtap="sessionAction" data-action="create" hover-class="press-feedback">{{copy.newSession}}</button>

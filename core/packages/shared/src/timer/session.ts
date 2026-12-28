@@ -1,5 +1,7 @@
 import type { TimerDatabase, TimerSessionMeta, TimerSolvesByEvent } from './persistence';
-import type { EventId, Solve } from './types';
+import { effectiveMs, type EventId, type Solve } from './types';
+import { formatEventMs, meanOfAll, timerSessionSummary } from './stats';
+import { toLocalIsoDate } from '../iso-date';
 
 export type TimerSessionMutationFailure =
   | 'duplicate-session-id'
@@ -76,6 +78,55 @@ export function timerSessionSnapshot(database: TimerDatabase): TimerSessionSnaps
     sessions: database.sessions.map((session) => ({ ...session })),
     activeSessionId: database.activeSessionId,
   };
+}
+
+export const TIMER_SESSION_ORDER = [
+  { id: 'default', en: 'Default order', zh: '默认顺序' },
+  { id: 'latest', en: 'Most recent', zh: '最近练习' },
+  { id: 'total', en: 'Most attempts', zh: '全组把数最多' },
+  { id: 'name', en: 'Name', zh: '分组名称' },
+] as const;
+
+export const TIMER_SESSION_COLUMNS = {
+  currentEvent: { en: 'Current event', zh: '当前项目' },
+  attempts: { en: 'Solved / total', zh: '有效 / 总把数' },
+  mean: { en: 'Mean', zh: '有效平均' },
+  total: { en: 'All events', zh: '全组把数' },
+  latest: { en: 'Last practice', zh: '最近练习' },
+  order: { en: 'Sort sessions', zh: '分组排序' },
+} as const;
+
+/** Only the selected event has comparable results. Activity covers the entire
+ * session, including other events and unsuccessful attempts. */
+export function timerSessionOverview(
+  sessions: readonly TimerSessionMeta[], data: TimerDatabase['dataBySession'],
+  event: EventId, precision: 0 | 1 | 2 | 3 = 2,
+) {
+  return sessions.map(session => {
+    const events = data[session.id] ?? {};
+    let total = 0, latest = 0;
+    for (const records of Object.values(events)) {
+      if (!records) continue;
+      total += records.length;
+      for (const solve of records) if (solve.ts > latest) latest = solve.ts;
+    }
+    const attempts = events[event] ?? [];
+    const valid = event === '333mbld' ? null : attempts.filter(solve => Number.isFinite(effectiveMs(solve)));
+    const solved = valid?.length ?? timerSessionSummary(attempts, event).solved;
+    return {
+      ...session, total, latest, date: latest ? toLocalIsoDate(new Date(latest)) : '—',
+      solved, count: attempts.length,
+      mean: valid?.length ? formatEventMs(event, meanOfAll(valid), precision) : '—',
+    };
+  });
+}
+
+export function orderTimerSessions(rows: ReturnType<typeof timerSessionOverview>, order: number, language: 'zh' | 'en') {
+  const field = TIMER_SESSION_ORDER[order]?.id;
+  if (field === 'latest') return [...rows].sort((a, b) => b.latest - a.latest);
+  if (field === 'total') return [...rows].sort((a, b) => b.total - a.total);
+  if (field === 'name') return [...rows].sort((a, b) => a.name.localeCompare(b.name, language, { numeric: true }));
+  return rows;
 }
 
 /** Explicit association, or a safe inference for a legacy single-event session. */

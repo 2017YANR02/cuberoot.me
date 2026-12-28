@@ -75,17 +75,25 @@ describe('shared TimerSessionSwitcher interaction contract', () => {
   it('keeps the picker simple and manages any session or starts bulk selection from settings', async () => {
     const confirm = vi.fn().mockResolvedValue(true);
     const onSelectSolves = vi.fn();
-    await render({ inlineActions: true, confirm, onSelectSolves });
+    const solve = { id: '1', event: '333', timeMs: 10000, ts: new Date(2026, 11, 27).getTime(),
+      scramble: '', penalty: 'ok' } as const;
+    await render({ inlineActions: true, confirm, onSelectSolves, sessionData: {
+      a: { 333: [solve, { ...solve, id: '2', penalty: '+2' }, { ...solve, id: '3', penalty: 'DNF' }],
+        222: [{ ...solve, id: '4', event: '222', ts: new Date(2026, 11, 28).getTime() }] },
+    } });
     const settings = container.querySelector<HTMLButtonElement>('[aria-label="Manage sessions"]')!;
     await act(async () => settings.click());
-    const panel = document.querySelector<HTMLElement>('.tsession-panel')!;
+    const panel = document.querySelector<HTMLElement>('.tsession-dialog[role="dialog"]')!;
+    const metrics = [...panel.querySelectorAll('.tsession-metrics')].map(row =>
+      [...row.children].map(cell => cell.lastChild?.textContent));
+    expect(metrics).toEqual([['2/3', '11.00', '4', '2026-12-28'], ['0/0', '—', '0', '—']]);
     expect(panel.querySelectorAll('.tsession-actions')).toHaveLength(2);
     await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Clear session solves: Pocket"]')!.click());
     expect(host.clear).toHaveBeenCalledWith('b');
     expect(host.activate).not.toHaveBeenCalled();
     await act(async () => panel.querySelector<HTMLButtonElement>('.tsession-bulk')!.click());
     expect(onSelectSolves).toHaveBeenCalledOnce();
-    expect(document.querySelector('.tsession-panel')).toBeNull();
+    expect(document.querySelector('.tsession-dialog')).toBeNull();
     const trigger = container.querySelector<HTMLButtonElement>('.tsession-trigger')!;
     const rect = trigger.getBoundingClientRect();
     vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({ ...rect, width: 80, right: rect.left + 80 });
