@@ -1,5 +1,6 @@
 'use client';
 
+import { localizedCompetitionHref as localizeHref } from '@/lib/comp-link';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { CalendarDays, PieChart } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
@@ -184,7 +185,7 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
   const homeCompetitionHref = (target: Partial<Parameters<typeof competitionCalendarHref>[0]>) =>
     competitionCalendarHref({ month: currentMonth, view: HOME_COMPETITION_VIEW, ...target });
   const localizedCompetitionHref = (target: Parameters<typeof homeCompetitionHref>[0]) =>
-    (isZh ? '/zh' : '') + homeCompetitionHref(target);
+    localizeHref(homeCompetitionHref(target), isZh);
   const openCompetitions = (target: Parameters<typeof homeCompetitionHref>[0]) =>
     window.open(localizedCompetitionHref(target), '_blank', 'noopener');
   const pickedCompetition = (comp: Pick<Comp, 'start_date' | 'country' | 'id'>) => ({

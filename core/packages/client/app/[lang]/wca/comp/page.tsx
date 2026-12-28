@@ -64,6 +64,7 @@ import { CubingIcon, EventIcon } from '@/components/EventIcon';
 import { getPerson, WCA_ID_REGEX, type WcaPersonLite } from '@/lib/wca-api';
 import { usePersonCompetitionIds } from '@/hooks/usePersonCompetitionIds';
 import dynamic from 'next/dynamic';
+import { localizedCompetitionHref } from '@/lib/comp-link';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { CompCardWithRounds, wcaRoundsSeed } from '@/components/CompCardWithRounds';
 import OnThisDayModal from './_components/OnThisDayModal';
@@ -1258,7 +1259,7 @@ function CalendarPageInner() {
           search={{
             query: compQuery,
             onQueryChange: setCompQuery,
-            onUrlPaste: (id) => router.push(`/wca/comp/${id}`),
+            onUrlPaste: (id) => router.push(localizedCompetitionHref(`/wca/comp/${id}`)),
             cuber: selectedCuber,
             onCuberChange: setSelectedCuber,
             staticCubers,

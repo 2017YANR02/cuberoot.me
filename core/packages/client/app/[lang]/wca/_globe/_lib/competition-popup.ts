@@ -1,13 +1,12 @@
 import { flagHtml } from '@/components/Flag';
-import { compHref } from '@/lib/comp-link';
+import { compHref, localizedCompetitionHref } from '@/lib/comp-link';
 import { localizeCity } from '@/lib/city-localize';
 import { decodeEntities } from '@/lib/comp-localize';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import { tr } from '@/i18n/tr';
 
 export function globeHref(id: string, zh: boolean): string {
-  const prefix = zh ? '/zh' : /^\/en(?:\/|$)/.test(window.location.pathname) ? '/en' : '';
-  return prefix + compHref(encodeURIComponent(id));
+  return localizedCompetitionHref(compHref(encodeURIComponent(id)), zh);
 }
 
 // MapLibre owns these nodes. Append competition data as text, even after entity decoding.

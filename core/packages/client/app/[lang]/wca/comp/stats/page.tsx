@@ -17,7 +17,7 @@ import { loadComps, type Comp } from '@/lib/comp-search';
 import { countryName } from '@/lib/country-name';
 import { localizeCompName } from '@/lib/comp-localize';
 import { localizeCity } from '@/lib/city-localize';
-import { compHref } from '@/lib/comp-link';
+import { compHref, localizedCompetitionHref } from '@/lib/comp-link';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import { eventDisplayName, toWcaEventId } from '@/lib/wca-events';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
@@ -62,7 +62,7 @@ function CompetitionDistributions() {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
   const router = useRouter();
-  const navigate = (to: string) => router.push(to);
+  const navigate = (to: string) => router.push(localizedCompetitionHref(to));
   const [comps, setComps] = useState<Comp[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
