@@ -19,6 +19,7 @@
 // 是本站按同一套记号自己实现的。
 
 import { mirrorMoveString } from '@cuberoot/shared/alg-mirror';
+import { tr, type Lang } from '@/i18n/tr';
 import { staticUrl } from '@/lib/stats-base';
 import { nearcorner, nearedge } from './lettering';
 import { CHICHU_SCHEME, SPEFFZ_SCHEME, type SchemeId } from './scheme-presets';
@@ -81,13 +82,13 @@ function joinThumb(code: string | undefined, pick: (v: (typeof THUMB_LABELS)[str
 }
 
 /** 一条公式的起手编码 → 短标签(多个可行起手用 `/` 连)。算不出来给 null。 */
-export function thumbLabel(code: string | undefined, isZh: boolean): string | null {
-  return joinThumb(code, (v) => (isZh ? v.zh : v.en));
+export function thumbLabel(code: string | undefined, lang: Lang): string | null {
+  return joinThumb(code, (v) => tr(v, lang));
 }
 
 /** 同上,展开成完整说明 —— 挂 title 用。 */
-export function thumbTitle(code: string | undefined, isZh: boolean): string | null {
-  return joinThumb(code, (v) => (isZh ? v.fullZh : v.fullEn));
+export function thumbTitle(code: string | undefined, lang: Lang): string | null {
+  return joinThumb(code, (v) => tr({ zh: v.fullZh, en: v.fullEn }, lang));
 }
 
 /** 人名 → 各套公式表的公开链接(按 codeType 分,带 3bld / bld 兜底)。 */

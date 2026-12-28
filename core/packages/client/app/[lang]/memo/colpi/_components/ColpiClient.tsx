@@ -521,7 +521,7 @@ export default function ColpiClient() {
       {/* === Letter-pair grid === */}
       <section className="colpi-grid-wrap">
         <div className="colpi-section-h">
-          {tr({ zh: `字母对网格 (${langDisplay(langFilter, true)})`, en: `Language table (${langDisplay(langFilter, false).toLowerCase()} scheme)` })}
+          {tr({ zh: `字母对网格 (${langDisplay(langFilter, 'zh')})`, en: `Language table (${langDisplay(langFilter, 'en').toLowerCase()} scheme)` })}
         </div>
         <div className="colpi-grid-scroll" data-table-scroll>
           <table className="colpi-grid">
@@ -605,7 +605,6 @@ export default function ColpiClient() {
               {activeWords.map(w => editingId === w.id ? (
                 <li key={w.id} className="colpi-detail-edit-row">
                   <FormFields
-                    isZh={isZh}
                     word={formWord} setWord={setFormWord}
                     note={formNote} setNote={setFormNote}
                     category={formCategory} setCategory={setFormCategory}
@@ -676,7 +675,6 @@ export default function ColpiClient() {
           ) : (
             <div className="colpi-detail-submit">
               <FormFields
-                isZh={isZh}
                 word={formWord} setWord={setFormWord}
                 note={formNote} setNote={setFormNote}
                 category={formCategory} setCategory={setFormCategory}
@@ -785,10 +783,9 @@ export default function ColpiClient() {
 
 // ── shared input form for submit + edit ──
 function FormFields({
-  isZh, word, setWord, note, setNote, category, setCategory, lang, setLang,
+  word, setWord, note, setNote, category, setCategory, lang, setLang,
   onConfirm, onCancel, confirmLabel,
 }: {
-  isZh: boolean;
   word: string;
   setWord: (s: string) => void;
   note: string;
@@ -846,7 +843,7 @@ function FormFields({
         <option value="place">{tr(CATEGORY_LABEL.place)}</option>
         <option value="other">{tr(CATEGORY_LABEL.other)}</option>
       </select>
-      <LanguagePicker value={lang} onChange={setLang} isZh={isZh} />
+      <LanguagePicker value={lang} onChange={setLang} />
       <button className="colpi-detail-add" onClick={onConfirm}>{confirmLabel}</button>
       <button className="colpi-detail-cancel" onClick={onCancel}>
         {tr({ zh: '取消', en: 'Cancel' })}

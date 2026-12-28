@@ -25,14 +25,13 @@ import PageHeading from '@/components/PageHeading';
 import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
 import { parseAsStringEnum } from 'nuqs';
 import { useTrainingQueryState as useQueryState } from '@/lib/training-host';
-import { useTranslation } from 'react-i18next';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { Copy, ExternalLink, Users, Video } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
 import { SearchInput } from '@/components/SearchInput';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { useCopy } from '@/hooks/useCopy';
-import { tr } from '@/i18n/tr';
+import { tr, useLang, type Lang } from '@/i18n/tr';
 import { commutatorPost } from '../../commutator/engine';
 import {
   BIGBLD_TYPES,
@@ -160,7 +159,7 @@ function AlgLine({
   finger,
   primary,
   highlight,
-  isZh,
+  lang,
   videos,
   onPlay,
 }: {
@@ -169,18 +168,18 @@ function AlgLine({
   finger?: string;
   primary?: boolean;
   highlight: boolean;
-  isZh: boolean;
+  lang: Lang;
   videos?: AlgToUrl;
   onPlay: (alg: string, raw: string) => void;
 }): JSX.Element {
   const { copied, copy } = useCopy();
   const hasVideo = (videos?.[raw]?.length ?? 0) > 0;
-  const thumb = thumbLabel(finger, isZh);
+  const thumb = thumbLabel(finger, lang);
   return (
     <div className={`bld-db-alg${primary ? ' is-primary' : ''}${highlight ? ' is-hit' : ''}`}>
       <span className="bld-db-alg-text">{alg}</span>
       {thumb && (
-        <span className="bld-db-alg-thumb" title={thumbTitle(finger, isZh) ?? undefined}>{thumb}</span>
+        <span className="bld-db-alg-thumb" title={thumbTitle(finger, lang) ?? undefined}>{thumb}</span>
       )}
       <button
         type="button"
@@ -262,7 +261,7 @@ function CaseBlock({
   type,
   scheme,
   wingAlt,
-  isZh,
+  lang,
   isInverse,
   highlight,
   sourceUrl,
@@ -276,7 +275,7 @@ function CaseBlock({
   type: BlddbType;
   scheme: SchemeId;
   wingAlt: boolean;
-  isZh: boolean;
+  lang: Lang;
   isInverse: boolean;
   highlight: string;
   sourceUrl: SourceToUrl | null;
@@ -318,7 +317,7 @@ function CaseBlock({
                   finger={row.fingers[i]}
                   primary={i === 0}
                   highlight={highlight !== '' && (row.raw[i] === highlight || alg === highlight)}
-                  isZh={isZh}
+                  lang={lang}
                   videos={videos ?? undefined}
                   onPlay={onPlay}
                 />
@@ -413,8 +412,7 @@ function buildRows(
 }
 
 export default function BlddbLookupPage(): JSX.Element {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language.startsWith('zh');
+  const lang = useLang();
 
   const hydrated = useBldConfigHydrated();
   const prefsHydrated = useBlddbPrefsHydrated();
@@ -574,7 +572,7 @@ export default function BlddbLookupPage(): JSX.Element {
   );
 
   const ready = code.length > 0 && !problem;
-  const playList = playing && videos?.[playing.raw] ? orderVideos(videos[playing.raw], isZh) : [];
+  const playList = playing && videos?.[playing.raw] ? orderVideos(videos[playing.raw], lang === 'zh') : [];
 
   return (
     <div className="bld-trainer-root bld-lookup-page">
@@ -711,7 +709,7 @@ export default function BlddbLookupPage(): JSX.Element {
           type={type}
           scheme={scheme}
           wingAlt={prefs.wingAlt}
-          isZh={isZh}
+          lang={lang}
           isInverse={b.isInverse}
           highlight={highlight}
           sourceUrl={sourceUrl}
