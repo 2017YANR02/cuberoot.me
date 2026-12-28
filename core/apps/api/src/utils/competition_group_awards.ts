@@ -7,7 +7,12 @@ const category = z.object({ type: z.enum(['age', 'female', 'newcomer']), age: z.
 const competitor = z.object({ id: z.number().int().positive(), number: z.number().int().positive(), name: z.string().min(1), localName: z.string().optional(), wcaId: z.union([z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/), z.literal('')]).nullish(), regionIso2: z.string().optional() });
 const result = z.object({ competitionId: z.number().int(), eventId: z.string(), roundNumber: z.number().int(), position: z.number().int().positive(), competitor, best: z.number().int(), average: z.number().int(), attempts: z.array(z.number().int()).max(5) });
 const podiumSchema = z.object({ data: z.array(z.object({ eventId: z.string().min(1), roundNumber: z.number().int().positive(), group: category.optional(), groupIndex: z.number().int().nonnegative().optional(), results: z.array(result) })) });
-const competitionSchema = z.object({ id: z.number().int().positive(), alias: z.string().min(1), wcaCompetitionId: z.string().nullish(), name: z.string(), nameZh: z.string(), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), endDate: z.string().nullable(), podiums: z.array(z.object({ number: z.number().int().positive(), events: z.array(z.string()), categories: z.array(category) })) });
+const competitionSchema = z.object({
+  id: z.number().int().positive(), alias: z.string().min(1), wcaCompetitionId: z.string().nullish(),
+  name: z.string(), nameZh: z.string(), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), endDate: z.string().nullable(),
+  // Cubing returns null for competitions with only overall podiums. A missing field is still invalid.
+  podiums: z.array(z.object({ number: z.number().int().positive(), events: z.array(z.string()), categories: z.array(category) })).nullable(),
+});
 const roundsSchema = z.array(z.object({ competitionId: z.number().int(), eventId: z.string(), roundNumber: z.number().int(), status: z.string(), round: z.object({ format: z.string() }) }));
 export function parseCompetitionGroupAwards(rawCompetition: unknown, rawPodiums: unknown, rawRounds: unknown, fetchedAt: string): CompetitionGroupAward[] {
   const comp = competitionSchema.parse(rawCompetition);
@@ -19,7 +24,7 @@ export function parseCompetitionGroupAwards(rawCompetition: unknown, rawPodiums:
     if (!podium.group) continue;
     const group = podium.group;
     if (group.type === 'age' && (group.age === undefined || group.under === undefined)) throw new Error('Incomplete age category');
-    const rules = comp.podiums[podium.groupIndex ?? -1];
+    const rules = comp.podiums?.[podium.groupIndex ?? -1];
     if (!rules?.events.includes(podium.eventId) || !rules.categories.some(c => c.type === group.type && c.age === group.age && c.under === group.under)) throw new Error('Unknown category rules');
     const round = rounds.find(r => r.competitionId === comp.id && r.eventId === podium.eventId && r.roundNumber === podium.roundNumber);
     if (!round) throw new Error('Missing award round');

@@ -3,6 +3,14 @@ import fixture from './fixtures/jiangmen-group-awards.json';
 import { parseCompetitionGroupAwards } from '../src/utils/competition_group_awards.js';
 const parse = (f = structuredClone(fixture)) => parseCompetitionGroupAwards(f.competition, f.podiums, f.rounds, '2026-11-01T10:00:00.000Z');
 describe('organizer category awards', () => {
+  it('accepts null rules only for overall podiums, as in FMC Zhengzhou 2026', () => {
+    const competition = { ...fixture.competition, podiums: null };
+    const overall = { data: fixture.podiums.data.filter(p => !p.group) };
+    expect(overall.data.length).toBeGreaterThan(0);
+    expect(parseCompetitionGroupAwards(competition, overall, fixture.rounds, '')).toEqual([]);
+    expect(() => parseCompetitionGroupAwards(competition, fixture.podiums, fixture.rounds, '')).toThrow('Unknown category rules');
+  });
+
   it('keeps Jiangmen category positions separate from official podiums', () => {
     const rows = parse();
     expect(rows).toHaveLength(33);
