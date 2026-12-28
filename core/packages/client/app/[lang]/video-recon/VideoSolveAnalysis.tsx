@@ -35,6 +35,7 @@ import {
   singleLayerCross, analyzeVideoSolve, compactVideoScramble, observeVideoSolve, playerGrip, videoGripOptions, videoNotationRanges, videoNotationTimeline, type VideoSolveObservation,
 } from '@/lib/video-recon/solve-analysis';
 
+import { stageCues } from '@/lib/video-recon/stage-cues';
 import { measuredGestureTimes } from '@/lib/video-recon/gesture-times';
 import { findTokenPositions } from '@/lib/recon-alg-utils';
 import { editedCaptionCues, type CaptionCue } from '@/lib/video-tools/recon-captions';
@@ -143,20 +144,9 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
           });
           offset += text.length + 1;
           if (/\/\/\s*(?:insp(?:ection)?|观察)\s*$/i.test(text)) return [];
-          const observed = marks.filter(m => m !== null);
-          if (!observed.length) return [];
-          return [{ text, marks, start: Math.min(...observed.map(m => m.start)),
-            end: Math.max(...observed.map(m => m.end ?? m.start)) }];
+          return [{ text, marks }];
         });
-        const ordered = stages.flatMap(stage => stage.marks).filter(mark => mark !== null);
-        for (let i = 0; i + 1 < ordered.length; i++) {
-          const mark = ordered[i], next = ordered[i + 1];
-          if (mark.end !== undefined && next.start > mark.start) mark.end = Math.min(mark.end, next.start);
-        }
-        // Include the last commit frame. Line-to-line cuts follow the next stage's first observed turn.
-        if (stages.length === result.lines.length) draft.cues = stages.map((stage, i) => ({
-          ...stage, end: Math.min(stages[i + 1]?.start ?? end, stage.end + 1 / fps),
-        }));
+        if (stages.length === result.lines.length) draft.cues = stageCues(stages, start, end, fps);
       }
       if (active) setAnalysis({ observation, grip: selection, language, value, draftScramble, draft, inferred: inferredScramble, verifiedInferredScramble });
     }).catch(() => {
