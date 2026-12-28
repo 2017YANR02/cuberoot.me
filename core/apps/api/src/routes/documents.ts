@@ -429,5 +429,6 @@ documentRoutes.delete('/documents/:id/members/:userKey', async (c) => {
      WHERE document_id = ? AND user_key = ? AND role <> 'owner' RETURNING user_key`,
     [id, c.req.param('userKey')],
   );
+  if (rows.length) collaborativeDocuments.closeConnections(`document.${id}`);
   return rows.length ? c.json({ ok: true }) : c.json({ error: 'Member not found' }, 404);
 });

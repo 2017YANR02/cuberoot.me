@@ -59,6 +59,19 @@ describe('document access policy', () => {
   });
 });
 describe('sharing route', () => {
+  it.each(['document', 'spreadsheet'] as const)('disconnects idle readers immediately after removal from a %s', async kind => {
+    mocks.query.mockResolvedValueOnce([{ ...fixture(), kind, member_role: 'owner' }])
+      .mockResolvedValueOnce([{ user_key: 'viewer' }]);
+    const response = await app.request(`/v1/documents/${id}/members/viewer`, { method: 'DELETE', headers: { Authorization: 'owner' } });
+    expect(response.status).toBe(200);
+    expect(mocks.query.mock.calls[1][1]).toEqual([id, 'viewer']);
+    expect(mocks.closeConnections).toHaveBeenCalledExactlyOnceWith(`document.${id}`);
+  });
+  it('leaves live readers connected when no membership was removed', async () => {
+    const response = await app.request(`/v1/documents/${id}/members/owner`, { method: 'DELETE', headers: { Authorization: 'owner' } });
+    expect(response.status).toBe(404);
+    expect(mocks.closeConnections).not.toHaveBeenCalled();
+  });
   it('saves owner settings and disconnects live sessions to reauthenticate', async () => {
     expect((await put('owner')).status).toBe(200);
     expect(mocks.query.mock.calls[1][1]).toEqual(['admins', 'commenter', false, true, false, id]);
