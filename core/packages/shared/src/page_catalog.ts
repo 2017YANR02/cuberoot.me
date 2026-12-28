@@ -975,6 +975,13 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     title: { zh: '魔方空间', en: 'Cube Space' },
     description: { zh: '在开放的三维空间中摆放、移动和旋转魔方，自由切换视角并保存布局。', en: 'Arrange, move and rotate puzzles in an open 3D space. Explore every angle and save your layout.' },
   },
+  'space/atlas': {
+    title: { zh: '世界地图', en: 'World Map' },
+    description: {
+      zh: '在地球上定位照片，从中国东海岸飞往连岛，近看彩色防波堤和渔港灯塔。',
+      en: 'Locate photos on the globe and fly to the coast of China to explore Liandao’s lighthouse and fishing harbour in 3D.',
+    },
+  },
   'sim/finger-annotations': {
     title: { zh: '进阶指法注解', en: 'Advanced Finger Annotations' },
     description: {

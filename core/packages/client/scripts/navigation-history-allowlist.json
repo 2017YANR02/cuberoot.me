@@ -1,5 +1,10 @@
 [
   {
+    "path": "app/[lang]/space/atlas/page.tsx",
+    "call": "useQueryState('place') history='push'",
+    "reason": "从世界地图进入可分享的三维地标，返回地图时保留已选照片"
+  },
+  {
     "path": "app/[lang]/space/page.tsx",
     "call": "useQueryState('vehicle') history='push'",
     "reason": "进入可分享的全屏车辆拆解视图，返回时保留上海场景和乘车位置"

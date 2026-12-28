@@ -1,0 +1,17 @@
+{
+  "lon": 119.42843,
+  "lat": 34.77575,
+  "uncertaintyMetres": 15,
+  "bearing": 55.57,
+  "first": 250,
+  "turn": 29.86,
+  "second": 715,
+  "head": 24.6,
+  "outside": 20.5,
+  "inside": 16,
+  "deck": 6.8,
+  "tower": 13.1,
+  "eye": [10.6, 29.4, 71],
+  "target": [10.6, 10.65, 0],
+  "focalLength": 29.5
+}
