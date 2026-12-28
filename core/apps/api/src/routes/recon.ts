@@ -13,7 +13,7 @@ import { getIp } from '../utils/analytics_helpers.js';
 import { query, withTransaction } from '../db/connection.js';
 import {
   rowToJson, jsonToRow, validateRow, assertReconTextLengths, normalizeReconCompetitionCountry,
-  requireAuth, requireAdmin, optionalAuth, checkRateLimit,
+  requireAuth, requireAdmin, optionalAuth, checkRateLimit, type WcaUser,
   visibilityDiscoverFilter, visibilityOwnerFilter,
   buildInsert, buildUpdate, buildDuplicateQuery, buildSameScrambleQuery, DUP_REASONS,
 } from '../utils/recon_helpers.js';
@@ -122,6 +122,12 @@ async function reconNotifyMeta(reconId: number): Promise<{ title: string; link: 
   return { title, link: `/recon/${reconId}` };
 }
 
+type ReconAccess = { visibility: string | null; added_by_id: string | null };
+
+function mayAccessRecon(row: ReconAccess, user: WcaUser | null): boolean {
+  return row.visibility !== 'private' || !!user && (user.isAdmin || user.wcaId === row.added_by_id);
+}
+
 /**
  * 派生读端点(评论 / 编辑历史)的私享鉴权:
  *   父 recon 私享(private)且查看者非添加者本人、非管理员 → 返回 true(调用方应回 403)。
@@ -129,12 +135,11 @@ async function reconNotifyMeta(reconId: number): Promise<{ title: string; link: 
  * 端点因此按查看者变化,务必配 no-store(否则共享缓存会把私享派生数据泄露给匿名)。
  */
 async function privateReconForbidden(c: Context, reconId: string | number): Promise<boolean> {
-  const rows = await query<{ visibility: string | null; added_by_id: string | null }>(
+  const rows = await query<ReconAccess>(
     'SELECT visibility, added_by_id FROM recons WHERE id = ?', [reconId],
   );
   if (rows[0]?.visibility !== 'private') return false;
-  const me = await optionalAuth(c);
-  return !(me && (me.wcaId === rows[0].added_by_id || me.isAdmin));
+  return !mayAccessRecon(rows[0], await optionalAuth(c));
 }
 
 // ==================== GET /v1/recon/list ====================
@@ -554,42 +559,38 @@ reconRoutes.post('/recon/comments', async (c) => {
     return c.json({ error: 'content exceeds 2000 characters' }, 400);
   }
 
-  // NOTE: 回复模式 — 校验 parent 存在、属同 recon、且本身是顶层(单层嵌套,YouTube 风格)
-  let parentId: number | null = null;
-  if (body.parentId != null) {
-    const parent = await query<{ recon_id: number; parent_id: number | null }>(
-      'SELECT recon_id, parent_id FROM comments WHERE id = ?', [body.parentId]
+  // Lock visibility through the insert. A public thread may have become private
+  // after the author of the original comment posted it.
+  const saved = await withTransaction(async run => {
+    const [recon] = await run<ReconAccess>(
+      'SELECT visibility, added_by_id FROM recons WHERE id = ? FOR SHARE', [body.reconId],
     );
-    if (parent.length === 0) {
-      return c.json({ error: 'Parent comment not found' }, 400);
-    }
-    if (Number(parent[0].recon_id) !== Number(body.reconId)) {
-      return c.json({ error: 'Parent comment does not belong to this recon' }, 400);
-    }
-    if (parent[0].parent_id != null) {
-      return c.json({ error: 'Cannot reply to a reply (single-level threading)' }, 400);
-    }
-    parentId = Number(body.parentId);
-  }
+    if (!recon) throw new HTTPException(404, { message: 'Not found' });
+    if (!mayAccessRecon(recon, authUser)) throw new HTTPException(403, { message: 'This reconstruction is private' });
 
-  const result = await query<{ id: number }>(
-    `INSERT INTO comments (recon_id, author_id, author_name, content, created_at, parent_id)
-     VALUES (?, ?, ?, ?, ?, ?)
-     RETURNING id`,
-    [body.reconId, authUser.wcaId, authUser.name, content, Math.floor(Date.now() / 1000), parentId]
-  );
+    let parentAuthor: string | null = null;
+    if (body.parentId != null) {
+      const [parent] = await run<{ author_id: string; parent_id: number | null }>(
+        'SELECT author_id, parent_id FROM comments WHERE id = ? AND recon_id = ? FOR SHARE', [body.parentId, body.reconId],
+      );
+      if (!parent) throw new HTTPException(400, { message: 'Parent comment not found' });
+      if (parent.parent_id != null) throw new HTTPException(400, { message: 'Cannot reply to a reply (single-level threading)' });
+      if (recon.visibility !== 'private' || parent.author_id === recon.added_by_id) parentAuthor = parent.author_id;
+    }
+
+    const [comment] = await run<{ id: number }>(
+      `INSERT INTO comments (recon_id, author_id, author_name, content, created_at, parent_id)
+       VALUES (?, ?, ?, ?, ?, ?)
+       RETURNING id`,
+      [body.reconId, authUser.wcaId, authUser.name, content, Math.floor(Date.now() / 1000), body.parentId ?? null],
+    );
+    return { id: Number(comment.id), parentAuthor };
+  });
 
   // 通知:被回复者收「回复」,管理员收「新评论」。两者互斥去重(admin 恰是被回复者时只收回复)。
-  // 整段 best-effort —— 通知挂了不能连累已经落库的评论。
   try {
     const { title, link } = await reconNotifyMeta(Number(body.reconId));
-    let parentAuthor: string | null = null;
-    if (parentId != null) {
-      const rows = await query<{ author_id: string }>(
-        'SELECT author_id FROM comments WHERE id = ?', [parentId]
-      );
-      parentAuthor = rows[0]?.author_id ?? null;
-    }
+    const { parentAuthor } = saved;
     const base = { actorKey: authUser.wcaId, actorName: authUser.name, title, excerpt: content, link };
     if (parentAuthor) {
       await notify({ ...base, kind: 'recon_reply', recipients: [parentAuthor] });
@@ -603,7 +604,7 @@ reconRoutes.post('/recon/comments', async (c) => {
     console.warn('[recon] comment notify failed:', (e as Error).message);
   }
 
-  return c.json({ ok: true, id: Number(result[0].id) });
+  return c.json({ ok: true, id: saved.id });
 });
 
 // PUT /v1/recon/comments/:id
@@ -623,10 +624,13 @@ reconRoutes.put('/recon/comments/:id', async (c) => {
   }
 
   // NOTE: 权限检查——本人或管理员
-  const target = await query<{ author_id: string }>('SELECT author_id FROM comments WHERE id = ?', [id]);
+  const target = await query<ReconAccess & { author_id: string }>(
+    'SELECT c.author_id, r.visibility, r.added_by_id FROM comments c JOIN recons r ON r.id = c.recon_id WHERE c.id = ?', [id],
+  );
   if (target.length === 0) {
     return c.json({ error: 'Comment not found' }, 404);
   }
+  if (!mayAccessRecon(target[0], authUser)) return c.json({ error: 'This reconstruction is private' }, 403);
   if (!authUser.isAdmin && target[0].author_id !== authUser.wcaId) {
     return c.json({ error: 'Cannot edit others comment' }, 403);
   }
@@ -643,10 +647,13 @@ reconRoutes.delete('/recon/comments/:id', async (c) => {
   const authUser = await requireAuth(c);
   const id = c.req.param('id');
 
-  const target = await query<{ author_id: string }>('SELECT author_id FROM comments WHERE id = ?', [id]);
+  const target = await query<ReconAccess & { author_id: string }>(
+    'SELECT c.author_id, r.visibility, r.added_by_id FROM comments c JOIN recons r ON r.id = c.recon_id WHERE c.id = ?', [id],
+  );
   if (target.length === 0) {
     return c.json({ error: 'Comment not found' }, 404);
   }
+  if (!mayAccessRecon(target[0], authUser)) return c.json({ error: 'This reconstruction is private' }, 403);
   if (!authUser.isAdmin && target[0].author_id !== authUser.wcaId) {
     return c.json({ error: 'Cannot delete others comment' }, 403);
   }
@@ -1419,7 +1426,7 @@ reconRoutes.delete('/recon/:id', async (c) => {
 });
 
 // ==================== Alternatives (另解) ====================
-// 任何登录用户都可以给 parent solve 投另解;每条另解只有作者(addedById)和 admin 能改/删。
+// 有权查看复盘的登录用户可以投另解;每条另解只有作者(addedById)和 admin 能改/删。
 // 存储:recons.alternatives JSON 列,数组 [{solution, addedById, addedBy, createdAt}, ...]。
 // 操作单元用数组下标(0-based),不分配独立 id。
 
@@ -1450,12 +1457,13 @@ async function alternativesToJson(alts: AlternativeEntry[]) {
   }));
 }
 
-async function updateAlternatives(id: string, update: (alts: AlternativeEntry[]) => void): Promise<AlternativeEntry[]> {
+async function updateAlternatives(id: string, authUser: WcaUser, update: (alts: AlternativeEntry[]) => void): Promise<AlternativeEntry[]> {
   const alts = await withTransaction(async run => {
-    const rows = await run<{ alternatives: string | null }>(
-      'SELECT alternatives FROM recons WHERE id = ? FOR UPDATE', [id],
+    const rows = await run<ReconAccess & { alternatives: string | null }>(
+      'SELECT alternatives, visibility, added_by_id FROM recons WHERE id = ? FOR UPDATE', [id],
     );
     if (!rows.length) throw new HTTPException(404, { message: 'Not found' });
+    if (!mayAccessRecon(rows[0], authUser)) throw new HTTPException(403, { message: 'This reconstruction is private' });
     const raw = rows[0].alternatives;
     let current: AlternativeEntry[] = [];
     if (typeof raw === 'string') {
@@ -1485,7 +1493,7 @@ reconRoutes.post('/recon/:id/alternatives', async (c) => {
   if (!solution) return c.json({ error: 'solution required' }, 400);
   if (Buffer.byteLength(solution, 'utf8') > 65535) return c.json({ error: 'solution too long' }, 400);
 
-  const alts = await updateAlternatives(id, current => {
+  const alts = await updateAlternatives(id, authUser, current => {
     current.push({
       solution,
       ...(solutionHtml ? { solutionHtml } : {}),
@@ -1531,7 +1539,7 @@ reconRoutes.put('/recon/:id/alternatives/:idx', async (c) => {
   if (Buffer.byteLength(solution, 'utf8') > 65535) return c.json({ error: 'solution too long' }, 400);
   if (!Number.isInteger(idx) || idx < 0) return c.json({ error: 'Invalid alternative index' }, 400);
 
-  const alts = await updateAlternatives(id, current => {
+  const alts = await updateAlternatives(id, authUser, current => {
     assertExpectedAlternative(current[idx], body.expected);
     if (!authUser.isAdmin && current[idx].addedById !== authUser.wcaId) {
       throw new HTTPException(403, { message: 'Cannot edit others alternative' });
@@ -1551,7 +1559,7 @@ reconRoutes.delete('/recon/:id/alternatives/:idx', async (c) => {
   if (!Number.isInteger(idx) || idx < 0) return c.json({ error: 'Invalid alternative index' }, 400);
   const body = await c.req.json<{ expected?: unknown }>().catch(() => ({} as { expected?: unknown }));
 
-  const alts = await updateAlternatives(id, current => {
+  const alts = await updateAlternatives(id, authUser, current => {
     assertExpectedAlternative(current[idx], body.expected);
     if (!authUser.isAdmin && current[idx].addedById !== authUser.wcaId) {
       throw new HTTPException(403, { message: 'Cannot delete others alternative' });

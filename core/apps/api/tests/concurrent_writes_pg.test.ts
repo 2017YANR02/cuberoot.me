@@ -67,7 +67,7 @@ describe.skipIf(!databaseUrl)('concurrent API writes (isolated PostgreSQL)', () 
     await observer.unsafe(`CREATE SCHEMA "${schema}"`);
     db = postgres(databaseUrl!, { max: 4, connection: { search_path: schema, application_name: applicationName } });
     await db.unsafe(`CREATE TABLE recons (id integer PRIMARY KEY, alternatives text, person text, event text, comp text,
-      added_by_id text DEFAULT 'u7', note text, completion_status text);
+      added_by_id text DEFAULT 'u7', visibility text DEFAULT 'public', note text, completion_status text);
       CREATE TABLE comments (id integer PRIMARY KEY, recon_id integer REFERENCES recons(id), pinned smallint NOT NULL DEFAULT 0)`);
     await db.unsafe(migration('0100_quiz_questions.sql'));
     for (const file of ['0076_alg_case_marks.sql', '0093_drop_paused_mark.sql', '0120_drop_alg_mark_starred.sql', '0287_alg_mark_tombstones.sql']) {
@@ -125,6 +125,19 @@ describe.skipIf(!databaseUrl)('concurrent API writes (isolated PostgreSQL)', () 
   async function alternatives() {
     return JSON.parse((await db`SELECT alternatives FROM recons WHERE id = 1`)[0].alternatives);
   }
+
+  it('refuses all comment and alternative writes by non-viewers after a reconstruction becomes private', async () => {
+    const prior = alt('F', 'u8');
+    await db`UPDATE recons SET alternatives = ${JSON.stringify([prior])}, visibility = 'private' WHERE id = 1`;
+    const other = (path: string, method: string, body: unknown) => call(path, method, body, false, 'u8');
+    expect((await other('/recon/comments', 'POST', { reconId: 1, content: 'Comment' })).status).toBe(403);
+    expect((await other('/recon/1/alternatives', 'POST', { solution: 'R' })).status).toBe(403);
+    expect((await other('/recon/1/alternatives/0', 'PUT', { solution: 'U', expected: prior })).status).toBe(403);
+    expect((await other('/recon/1/alternatives/0', 'DELETE', { expected: prior })).status).toBe(403);
+    expect(await alternatives()).toEqual([prior]);
+    expect((await call('/recon/1/alternatives', 'POST', { solution: 'R' })).status).toBe(200);
+    expect((await call('/recon/1/alternatives/0', 'DELETE', { expected: prior }, true, 'admin')).status).toBe(200);
+  });
 
   it('keeps both simultaneous alternative additions', async () => {
     await overlap(text => text.startsWith('SELECT alternatives'),
