@@ -69,6 +69,11 @@ for (const [json, sql] of Object.entries(FIELD_MAP_JSON_TO_SQL)) {
   FIELD_MAP_SQL_TO_JSON[sql] = json;
 }
 
+/** Legacy overlays may contain either public names or raw database column names. */
+export function reconOverlayKeys(row: Record<string, unknown>): string[] {
+  return [...new Set(Object.keys(row).flatMap(col => [col, FIELD_MAP_SQL_TO_JSON[col] ?? col]))];
+}
+
 // NOTE: 允许 INSERT/UPDATE 的列白名单（防止前端注入非数据库字段）
 const ALLOWED_COLUMNS = new Set([
   'record_type', 'pickup_time', 'putdown_time',

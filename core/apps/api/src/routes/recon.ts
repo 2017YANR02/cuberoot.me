@@ -12,7 +12,7 @@ import path from 'node:path';
 import { getIp } from '../utils/analytics_helpers.js';
 import { query, withTransaction } from '../db/connection.js';
 import {
-  rowToJson, jsonToRow, validateRow, assertReconTextLengths, normalizeReconCompetitionCountry,
+  rowToJson, jsonToRow, reconOverlayKeys, validateRow, assertReconTextLengths, normalizeReconCompetitionCountry,
   requireAuth, requireAdmin, optionalAuth, checkRateLimit, type WcaUser,
   visibilityDiscoverFilter, visibilityOwnerFilter,
   buildInsert, buildUpdate, buildDuplicateQuery, buildSameScrambleQuery, DUP_REASONS,
@@ -743,38 +743,35 @@ reconRoutes.post('/recon/save-edit', async (c) => {
   if (!current.length) return c.json({ error: 'Not found' }, 404);
   normalizeReconSolutionRow(normalizedFields, current[0]);
   if ('solution_html' in normalizedFields) { normalizedFields.solutionHtml = normalizedFields.solution_html; delete normalizedFields.solution_html; }
-  const validationErrors = validateRow(jsonToRow(normalizedFields), current[0]);
-  if (validationErrors.length) return c.json({ error: 'Validation failed', fields: validationErrors }, 400);
+  delete normalizedFields.id;
+  if ('video_url' in normalizedFields) {
+    normalizedFields.videoUrl = normalizedFields.video_url;
+    delete normalizedFields.video_url;
+  }
   const competitionRow = jsonToRow(normalizedFields);
+  const validationErrors = validateRow(competitionRow, current[0]);
+  if (validationErrors.length) return c.json({ error: 'Validation failed', fields: validationErrors }, 400);
   await normalizeReconCompetitionCountry(competitionRow, current[0]);
   if ('country' in competitionRow) normalizedFields.country = competitionRow.country;
   const enriched = { ...normalizedFields, _editedAt: now };
 
-  // 字段级合并:PG jsonb || 是浅合并,右覆盖左(等价 MariaDB JSON_MERGE_PATCH 的扁平场景)
-  // postgres@3 自带 jsonb 序列化器,这里直接传对象,driver 单次 stringify 即可。
-  // 之前手动 JSON.stringify 会被 driver 再编码一次,落地变 jsonb 字符串字面量。
-  await query(
-    `INSERT INTO edits (solve_id, fields, edited_at) VALUES (?, ?::jsonb, ?)
-     ON CONFLICT (solve_id) DO UPDATE SET
-       fields = edits.fields || EXCLUDED.fields,
-       edited_at = EXCLUDED.edited_at`,
-    [solveId, enriched, now]
-  );
-
-  // NOTE: 同步更新 recons 主表——只写非内部字段
-  if (fields) {
-    const publicFields: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(normalizedFields)) {
-      if (!k.startsWith('_')) publicFields[k] = v;
+  // All writers lock the reconstruction before touching the legacy overlay.
+  // A concurrent delete must not leave an orphaned edit.
+  await withTransaction(async run => {
+    const [parent] = await run<{ id: number }>('SELECT id FROM recons WHERE id = ? FOR UPDATE', [solveId]);
+    if (!parent) throw new HTTPException(404, { message: 'Not found' });
+    if (Object.keys(competitionRow).length) {
+      const { sql, values } = buildUpdate('recons', competitionRow, 'id', parent.id);
+      await run(sql, values);
     }
-    if (Object.keys(publicFields).length > 0) {
-      const row = jsonToRow(publicFields);
-      if (Object.keys(row).length > 0) {
-        const { sql, values } = buildUpdate('recons', row, 'id', solveId);
-        await query(sql, values);
-      }
-    }
-  }
+    await run(
+      `INSERT INTO edits (solve_id, fields, edited_at) VALUES (?, ?::jsonb, ?)
+       ON CONFLICT (solve_id) DO UPDATE SET
+         fields = edits.fields || EXCLUDED.fields,
+         edited_at = EXCLUDED.edited_at`,
+      [String(parent.id), enriched, now],
+    );
+  });
 
   await revalidateReconPages(solveId);
   return c.json({ ok: true });
@@ -1351,6 +1348,7 @@ reconRoutes.put('/recon/:id', async (c) => {
   // The full edit form contains the alternatives snapshot it loaded. Only the
   // dedicated locked/CAS endpoints may mutate this independently edited array.
   delete row.alternatives;
+  delete row.id;
   assertReconTextLengths(row);
   normalizeReconScrambleRow(row, existing[0].event);
   normalizeReconSolutionRow(row, existing[0]);
@@ -1396,7 +1394,18 @@ reconRoutes.put('/recon/:id', async (c) => {
 
   await normalizeReconCompetitionCountry(row, existing[0]);
   const { sql, values } = buildUpdate('recons', row, 'id', id);
-  await query(sql, values);
+  await withTransaction(async run => {
+    const [updated] = await run<{ id: number }>(sql + ' RETURNING id', values);
+    if (!updated) throw new HTTPException(404, { message: 'Not found' });
+    // A partial update must retain unrelated legacy corrections. Include fields
+    // reset to null, which disappear from the normal rowToJson conversion.
+    const keys = reconOverlayKeys(row);
+    await run(
+      `UPDATE edits SET fields = fields - ARRAY[${keys.map(() => '?').join(', ')}]::text[]
+       WHERE solve_id = ? AND jsonb_typeof(fields) = 'object'`,
+      [...keys, String(updated.id)],
+    );
+  });
   await revalidateReconPages(id);
   return c.json({ ok: true });
 });
@@ -1420,7 +1429,10 @@ reconRoutes.delete('/recon/:id', async (c) => {
     }
   }
 
-  await query('DELETE FROM recons WHERE id = ?', [id]);
+  await withTransaction(async run => {
+    const [deleted] = await run<{ id: number }>('DELETE FROM recons WHERE id = ? RETURNING id', [id]);
+    if (deleted) await run('DELETE FROM edits WHERE solve_id = ?', [String(deleted.id)]);
+  });
   await revalidateReconPages(id);
   return c.json({ ok: true });
 });

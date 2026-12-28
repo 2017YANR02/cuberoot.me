@@ -23,6 +23,10 @@ vi.mock('../src/utils/recon_helpers.js', async original => ({
   requireAuth: async (c: { req: { header: (key: string) => string | undefined } }) => ({
     wcaId: c.req.header('Test-Owner') ?? 'u7', uid: 7, name: 'Writer', isAdmin: c.req.header('Test-Admin') === '1',
   }),
+  requireAdmin: async (c: { req: { header: (key: string) => string | undefined } }) => {
+    if (c.req.header('Test-Admin') !== '1') throw new HTTPException(403);
+    return { wcaId: 'admin', isAdmin: true };
+  },
   checkRateLimit: vi.fn(),
 }));
 vi.mock('../src/utils/account.js', () => ({
@@ -67,7 +71,8 @@ describe.skipIf(!databaseUrl)('concurrent API writes (isolated PostgreSQL)', () 
     await observer.unsafe(`CREATE SCHEMA "${schema}"`);
     db = postgres(databaseUrl!, { max: 4, connection: { search_path: schema, application_name: applicationName } });
     await db.unsafe(`CREATE TABLE recons (id integer PRIMARY KEY, alternatives text, person text, event text, comp text,
-      added_by_id text DEFAULT 'u7', visibility text DEFAULT 'public', note text, completion_status text);
+      added_by_id text DEFAULT 'u7', visibility text DEFAULT 'public', note text, completion_status text, video_url text);
+      CREATE TABLE edits (solve_id text PRIMARY KEY, fields jsonb, edited_at bigint);
       CREATE TABLE comments (id integer PRIMARY KEY, recon_id integer REFERENCES recons(id), pinned smallint NOT NULL DEFAULT 0)`);
     await db.unsafe(migration('0100_quiz_questions.sql'));
     for (const file of ['0076_alg_case_marks.sql', '0093_drop_paused_mark.sql', '0120_drop_alg_mark_starred.sql', '0287_alg_mark_tombstones.sql']) {
@@ -82,7 +87,7 @@ describe.skipIf(!databaseUrl)('concurrent API writes (isolated PostgreSQL)', () 
   });
   beforeEach(async () => {
     afterRead = undefined;
-    await db.unsafe('TRUNCATE comments, recons, quiz_question_reports, quiz_questions, alg_case_marks, alg_case_srs, alg_set_progress, forum_reports, forum_reactions, forum_posts, forum_threads, paint_drawings RESTART IDENTITY');
+    await db.unsafe('TRUNCATE comments, edits, recons, quiz_question_reports, quiz_questions, alg_case_marks, alg_case_srs, alg_set_progress, forum_reports, forum_reactions, forum_posts, forum_threads, paint_drawings RESTART IDENTITY');
     await db`INSERT INTO recons (id, alternatives) VALUES (1, '[]'), (2, '[]')`;
     await db`INSERT INTO comments (id, recon_id) VALUES (11, 1), (12, 1), (21, 2)`;
   });
@@ -177,6 +182,23 @@ describe.skipIf(!databaseUrl)('concurrent API writes (isolated PostgreSQL)', () 
     expect((await call('/recon/1/alternatives/0', 'DELETE')).status).toBe(409);
     expect((await call('/recon/1/alternatives/0', 'PUT', { solution: 'B' })).status).toBe(409);
     expect((await alternatives()).map((entry: { solution: string }) => entry.solution)).toEqual(['L', 'U']);
+  });
+
+  it('shows the latest partial edit on reload and removes the overlay on deletion', async () => {
+    await db`INSERT INTO recons (id, alternatives) VALUES (3, '[]')`;
+    const fields = { note: 'Old', videoUrl: 'https://example.org/old', person: 'Historical correction' };
+    expect((await call('/recon/save-edit', 'POST', { solveId: '3', fields }, true)).status).toBe(200);
+    expect((await db`SELECT fields FROM edits WHERE solve_id = '3'`)[0].fields).toMatchObject(fields);
+    expect((await call('/recon/3', 'PUT', { note: 'New', videoUrl: '' })).status).toBe(200);
+    const overlay = (await db`SELECT fields FROM edits WHERE solve_id = '3'`)[0].fields;
+    expect(overlay).toMatchObject({ person: fields.person });
+    expect(overlay).not.toHaveProperty('note');
+    expect(overlay).not.toHaveProperty('videoUrl');
+    const reloaded = await (await call('/recon/3', 'GET')).json();
+    expect(reloaded).toMatchObject({ note: 'New', person: 'Historical correction' });
+    expect(reloaded).not.toHaveProperty('videoUrl');
+    expect((await call('/recon/3', 'DELETE')).status).toBe(200);
+    expect(await db`SELECT * FROM edits WHERE solve_id = '3'`).toHaveLength(0);
   });
 
   it('preserves newly added alternatives when an older full reconstruction form saves', async () => {
