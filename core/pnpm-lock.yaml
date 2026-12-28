@@ -983,6 +983,9 @@ importers:
       svg2pdf.js:
         specifier: ^2.7.0
         version: 2.7.0(jspdf@4.2.1)
+      svgpath:
+        specifier: ^2.6.0
+        version: 2.6.0
       three:
         specifier: ^0.183.2
         version: 0.183.2
@@ -1080,9 +1083,6 @@ importers:
       svg-path-properties:
         specifier: ^2.1.0
         version: 2.1.0
-      svgpath:
-        specifier: ^2.6.0
-        version: 2.6.0
       tailwindcss:
         specifier: ^4.2.2
         version: 4.3.0

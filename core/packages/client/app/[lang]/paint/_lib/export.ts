@@ -5,6 +5,7 @@
 // render() exactly.
 
 import type {
+  BaseShape,
   Bounds,
   FreehandShape,
   LineShape,
@@ -15,8 +16,10 @@ import type {
   TextShape,
 } from './types';
 import { persistItem } from '@/lib/safe-storage';
-import { aabbOfRotated, boundsCenter, unionBounds } from './geometry';
+import { aabbOfRotated, boundsCenter, rotatePoint, unionBounds } from './geometry';
 import { pointsAttr, polygonVerts, roundedPolyPath, smoothPath, starVerts, translatePathD } from './registry';
+import { shapeTree } from './shape-tree';
+import { importPath } from './svg-path';
 import { DEFAULT_PAPER } from './paper';
 
 export const DOC_KEY = 'paint:doc:v1';
@@ -232,128 +235,111 @@ export async function toThumbnail(doc: PaintDoc, maxDim = 360): Promise<string |
   }
 }
 
-// Best-effort import. Parses rect/ellipse/circle/line/polygon/path/text into our
-// model. Tolerates anything it cannot map (skips it).
-export function fromSvgString(svg: string): Partial<PaintDoc> {
+// Only restore editable geometry, never insert the source DOM into the page.
+export function fromSvgString(svg: string): PaintDoc {
   const out: PaintDoc = { shapes: {}, order: [], paper: DEFAULT_PAPER };
   if (typeof DOMParser === 'undefined') return out;
-  let dom: Document;
-  try {
-    dom = new DOMParser().parseFromString(svg, 'image/svg+xml');
-  } catch {
-    return out;
-  }
-  if (dom.querySelector('parsererror')) return out;
+  // Older pencil, line and open pen exports appended a second fill="none".
+  const xml = svg.replace(/<(line|path)\b[^<>]*\sfill="none"\s*\/>/g, tag =>
+    tag.replace(/\sfill="[^"]*"(?=[^<>]*\sfill="none")/, ''));
+  const dom = new DOMParser().parseFromString(xml, 'image/svg+xml');
+  if (dom.querySelector('parsererror') || dom.documentElement.localName !== 'svg') return out;
 
   let n = 0;
-  const add = (s: Shape | null) => {
-    if (!s) return;
-    out.shapes[s.id] = s;
-    out.order.push(s.id);
+  const read = (el: Element, depth: number): Shape | null => {
+    if (depth > 64 || el.getAttribute('display') === 'none') return null;
+    const num = (key: string, fallback = 0) => {
+      const v = parseFloat(el.getAttribute(key) ?? '');
+      return Number.isFinite(v) ? v : fallback;
+    };
+    const cap = el.getAttribute('stroke-linecap');
+    const join = el.getAttribute('stroke-linejoin');
+    const common: Omit<BaseShape, 'type' | keyof Bounds> = {
+      id: `${el.localName}_imp${n++}`,
+      rotation: 0,
+      fill: el.getAttribute('fill') ?? '#cbd5e1',
+      stroke: el.getAttribute('stroke') ?? 'none',
+      strokeWidth: num('stroke-width', 1),
+      opacity: num('opacity', 1),
+      strokeDash: el.getAttribute('stroke-dasharray')?.split(/[ ,]+/).map(Number).filter(Number.isFinite),
+      strokeLinecap: cap === 'round' || cap === 'square' || cap === 'butt' ? cap : undefined,
+      strokeLinejoin: join === 'round' || join === 'bevel' || join === 'miter' ? join : undefined,
+    };
+    switch (el.localName) {
+      case 'g': {
+        const children = Array.from(el.children, child => visit(child, depth + 1))
+          .filter((s): s is Shape => s != null);
+        if (children.length === 1) {
+          children[0].opacity *= common.opacity;
+          return children[0];
+        }
+        const bounds = unionBounds(children.map(child => aabbOfRotated(child, child.rotation)));
+        return bounds && { ...common, ...bounds, type: 'group', fill: 'none', stroke: 'none', strokeWidth: 0,
+          children: children.map(child => child.id) };
+      }
+      case 'rect':
+        return { ...common, type: 'rect', x: num('x'), y: num('y'), width: num('width'), height: num('height'), rx: num('rx') };
+      case 'ellipse':
+      case 'circle': {
+        const rx = num('rx', num('r')), ry = num('ry', num('r'));
+        return { ...common, type: 'ellipse', x: num('cx') - rx, y: num('cy') - ry, width: 2 * rx, height: 2 * ry };
+      }
+      case 'line': {
+        const x1 = num('x1'), x2 = num('x2'), y1 = num('y1'), y2 = num('y2');
+        return { ...common, type: 'line', x: Math.min(x1, x2), y: Math.min(y1, y2),
+          width: Math.abs(x2 - x1), height: Math.abs(y2 - y1), flipped: (x2 - x1) * (y2 - y1) < 0, fill: 'none' };
+      }
+      case 'polygon':
+      case 'polyline':
+      case 'path': {
+        const source = el.localName === 'path' ? el.getAttribute('d')
+          : `M ${el.getAttribute('points')} ${el.localName === 'polygon' ? 'Z' : ''}`;
+        if (!source) return null;
+        const parsed = importPath(source);
+        if (!parsed) return null;
+        const { sceneD, ...box } = parsed;
+        return { ...common, type: 'path', ...box, d: translatePathD(sceneD, -box.x, -box.y) };
+      }
+      case 'text': {
+        const fs = num('font-size', 16);
+        const anchor = el.getAttribute('text-anchor');
+        const lines = el.children.length ? Array.from(el.children, child => child.textContent ?? '') : [el.textContent ?? ''];
+        const width = lines.reduce((max, line) => Math.max(max, line.length), 0) * fs * 0.55;
+        return { ...common, type: 'text', text: lines.join('\n'), fontSize: fs,
+          x: num('x') - (anchor === 'middle' ? width / 2 : anchor === 'end' ? width : 0),
+          y: num('y') - fs * 0.82, width, height: lines.length * fs * 1.25,
+          fontFamily: el.getAttribute('font-family') ?? 'sans-serif', fontWeight: num('font-weight', 400),
+          textAlign: anchor === 'middle' ? 'center' : anchor === 'end' ? 'right' : 'left',
+          fill: el.getAttribute('fill') ?? '#171717' };
+      }
+      default:
+        return null;
+    }
   };
-  const id = (p: string) => `${p}_imp${n++}`;
-  const num = (v: string | null, d = 0) => {
-    const f = v == null ? NaN : parseFloat(v);
-    return Number.isFinite(f) ? f : d;
-  };
-  const common = (el: Element) => ({
-    rotation: 0,
-    fill: el.getAttribute('fill') ?? '#cbd5e1',
-    stroke: el.getAttribute('stroke') ?? 'none',
-    strokeWidth: num(el.getAttribute('stroke-width'), 1),
-    opacity: num(el.getAttribute('opacity'), 1),
-  });
-
-  dom.querySelectorAll('rect').forEach((el) => {
-    add({
-      id: id('rect'),
-      type: 'rect',
-      x: num(el.getAttribute('x')),
-      y: num(el.getAttribute('y')),
-      width: num(el.getAttribute('width')),
-      height: num(el.getAttribute('height')),
-      rx: num(el.getAttribute('rx')),
-      ...common(el),
-    } as RectShape);
-  });
-  dom.querySelectorAll('ellipse').forEach((el) => {
-    const rx = num(el.getAttribute('rx'));
-    const ry = num(el.getAttribute('ry'));
-    add({
-      id: id('ell'),
-      type: 'ellipse',
-      x: num(el.getAttribute('cx')) - rx,
-      y: num(el.getAttribute('cy')) - ry,
-      width: rx * 2,
-      height: ry * 2,
-      ...common(el),
-    } as Shape);
-  });
-  dom.querySelectorAll('circle').forEach((el) => {
-    const r = num(el.getAttribute('r'));
-    add({
-      id: id('ell'),
-      type: 'ellipse',
-      x: num(el.getAttribute('cx')) - r,
-      y: num(el.getAttribute('cy')) - r,
-      width: r * 2,
-      height: r * 2,
-      ...common(el),
-    } as Shape);
-  });
-  dom.querySelectorAll('line').forEach((el) => {
-    const x1 = num(el.getAttribute('x1'));
-    const y1 = num(el.getAttribute('y1'));
-    const x2 = num(el.getAttribute('x2'));
-    const y2 = num(el.getAttribute('y2'));
-    add({
-      id: id('line'),
-      type: 'line',
-      x: Math.min(x1, x2),
-      y: Math.min(y1, y2),
-      width: Math.abs(x2 - x1),
-      height: Math.abs(y2 - y1),
-      flipped: (x2 - x1) * (y2 - y1) < 0,
-      ...common(el),
-      fill: 'none',
-    } as LineShape);
-  });
-  dom.querySelectorAll('path').forEach((el) => {
-    const d = el.getAttribute('d') ?? '';
-    if (!d) return;
-    add({
-      id: id('path'),
-      type: 'path',
-      x: 0,
-      y: 0,
-      width: 0,
-      height: 0,
-      d,
-      closed: /z\s*$/i.test(d.trim()),
-      ...common(el),
-    } as PathShape);
-  });
-  dom.querySelectorAll('text').forEach((el) => {
-    const x = num(el.getAttribute('x'));
-    const y = num(el.getAttribute('y'));
-    const fs = num(el.getAttribute('font-size'), 16);
-    add({
-      id: id('text'),
-      type: 'text',
-      x,
-      y: y - fs,
-      width: (el.textContent?.length ?? 4) * fs * 0.55,
-      height: fs * 1.3,
-      text: el.textContent ?? '',
-      fontSize: fs,
-      fontFamily: el.getAttribute('font-family') ?? 'sans-serif',
-      fontWeight: num(el.getAttribute('font-weight'), 400),
-      textAlign: 'left',
-      ...common(el),
-      fill: el.getAttribute('fill') ?? '#171717',
-    } as TextShape);
-  });
-
+  function visit(el: Element, depth: number): Shape | null {
+    const shape = read(el, depth);
+    if (!shape) return null;
+    out.shapes[shape.id] = shape;
+    // SVG rotates about any pivot. Move the model centre to its transformed
+    // position first, then let the editor rotate around the new centre.
+    const ops = (el.getAttribute('transform') ?? '').matchAll(/(rotate|translate)\s*\(([^)]*)\)/g);
+    for (const [, type, values] of Array.from(ops).reverse()) {
+      const [a, b = 0, c = 0] = values.trim().split(/[\s,]+/).map(Number);
+      if (![a, b, c].every(Number.isFinite)) continue;
+      const center = boundsCenter(shape);
+      const dest = type === 'rotate' ? rotatePoint(center, { x: b, y: c }, a) : { x: center.x + a, y: center.y + b };
+      if (type === 'rotate') shape.rotation += a;
+      for (const child of shapeTree(out.shapes, [shape.id])) {
+        child.x += dest.x - center.x;
+        child.y += dest.y - center.y;
+      }
+    }
+    return shape;
+  }
+  for (const el of Array.from(dom.documentElement.children)) {
+    const shape = visit(el, 0);
+    if (shape) out.order.push(shape.id);
+  }
   return out;
 }
 

@@ -157,6 +157,7 @@
     "sql.js": "^1.14.2",
     "sr-visualizer": "^1.0.13",
     "svg2pdf.js": "^2.7.0",
+    "svgpath": "^2.6.0",
     "three": "^0.183.2",
     "three-bvh-csg": "^0.0.18",
     "unist-util-visit": "^5.1.0",
@@ -192,7 +193,6 @@
     "jsdom": "^30.0.1",
     "linkedom": "0.18.12",
     "svg-path-properties": "^2.1.0",
-    "svgpath": "^2.6.0",
     "tailwindcss": "^4.2.2",
     "typescript": "^5",
     "vitest": "^4.1.12"
