@@ -2638,7 +2638,10 @@ export default function PlayerControls({
   const tool = (transform: (s: string) => string) => () => {
     // Algorithm tools edit the solution; setup remains a separate playback anchor.
     if ((marked || hasHandNotation(algDraft))) return;
-    editDrafts(setupDraft, transform(algDraft));
+    const next = transform(algDraft);
+    // Some parsers signal invalid input with an empty result. Keep the draft
+    // and any previous undo action until the user finishes the expression.
+    if (next.trim() && next !== algDraft) editDrafts(setupDraft, next);
   };
 
   // Per-puzzle "消步" (cancel redundant moves) + invert. SQ1 has its own token
@@ -2679,11 +2682,20 @@ export default function PlayerControls({
   }, [isSq1, squareFamilySpec, isIvy, corner, isTwistyMode, squareFormat, order, puzzleKind]);
 
   const invertForPuzzle = useCallback((s: string): string => {
+    if (algError) return s;
     if (isPgInteractionPuzzleId(puzzleKind)) {
       try { return parseNativePuzzleAlg(puzzleKind, s).invert().toString(); } catch { return s; }
     }
+    // The cube parser splits compact NxN strings such as DR into two moves.
+    // Twisty families and Sarah grips/macros must remain single editor tokens.
+    if (isTwistyMode || (puzzleKind === 'skewb' && skewbNotation === 'sarah')) {
+      try { return new Alg(s).invert().toString(); } catch { return s; }
+    }
     if (corner) {
       try {
+        // Playback may skip unknown moves. Never silently drop them on edit.
+        if (corner.parseGroups) corner.parseGroups(s);
+        if (puzzleKind === 'megaminx' && s.trim().split(/\s+/).some(token => !corner.parse(token).length)) return s;
         return corner.invertText?.(s) ?? corner.toString(corner.invert(corner.parse(s)));
       } catch { return s; }
     }
@@ -2701,7 +2713,7 @@ export default function PlayerControls({
       );
     }
     return invertCubeAlg(s); // The tool entry rejects hand notation instead of discarding it.
-  }, [isSq1, squareFamilySpec, corner, squareFormat, puzzleKind, invertCubeAlg]);
+  }, [algError, isSq1, squareFamilySpec, corner, squareFormat, puzzleKind, invertCubeAlg, isTwistyMode, skewbNotation]);
 
   // 消步 = 实时消步开关(settings.liveReduce);开启时手势 / 键盘追加自动消步。
   // 拨到开还顺手把当前解法消一次步(兼顾原一次性按钮:手敲 / 粘贴后开开关即整理)。

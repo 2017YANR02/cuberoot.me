@@ -276,6 +276,19 @@ describe('sim playback across active cube changes', () => {
   });
 
   it.each([
+    [3, 'R (U'],
+    ['megaminx', 'DR ?'],
+    ['fto', 'BL ?'],
+  ] as const)('keeps incomplete %s solutions when requesting an inverse', async (kind, source) => {
+    const onChange = vi.fn();
+    await mount(kind, true, onChange);
+    await act(async () => publishAlg(source));
+    await act(async () => button('Invert').click());
+    expect(host.querySelector<HTMLTextAreaElement>('#sim-alg')?.value).toBe(source);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ['dino', 'UFR', 'DFL'], ['redi', 'F', 'l'], ['rex', 'UBL', 'DBR'],
   ] as const)('uses %s notation in the editor, playback timeline and algorithm tools', async (kind, a, b) => {
     await mount(kind);

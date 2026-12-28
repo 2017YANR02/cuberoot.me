@@ -103,9 +103,9 @@ describe('Kilominx simulator controls', () => {
     vi.unstubAllGlobals();
   });
 
-  async function mount(deferUrlUpdates = false, initialAlg = 'U R2', initialPlaybackMode: 'moves' | 'algorithm' = 'moves') {
+  async function mount(deferUrlUpdates = false, initialAlg = 'U R2', initialPlaybackMode: 'moves' | 'algorithm' = 'moves', initialKind: SimPuzzle = 'kilominx') {
     function Harness() {
-      const [kind, setKind] = useState<SimPuzzle>('kilominx');
+      const [kind, setKind] = useState<SimPuzzle>(initialKind);
       const [activeWorld, setWorld] = useState<World | null>(null);
       const [setup, setSetup] = useState('R');
       const [alg, setAlg] = useState(initialAlg);
@@ -143,7 +143,7 @@ describe('Kilominx simulator controls', () => {
         order: 3,
         puzzleKind: kind,
         // Bare simulator URLs default to group, but Kilominx has no local engine.
-        renderer: 'group', twistyPlayerRef: playerRef, userMoveRef,
+        renderer: initialKind === 'kilominx' ? 'group' : 'cubing', twistyPlayerRef: playerRef, userMoveRef,
         twistyPlaybackPlayer: kind === 'kilominx' ? player as unknown as TwistyPlaybackPlayer : null,
         toPlaybackText: (text) => toCubingKilominx(text, notation),
         settings, onSettingsChange: (next) => { settingsChanges(next); setSettings(next); }, canUseCustomLogo: false,
@@ -195,6 +195,20 @@ describe('Kilominx simulator controls', () => {
     expect(select).not.toBeNull();
     return select!;
   }
+
+  it.each([
+    ['kilominx', "DR DBL'", "DBL DR'"],
+    ['skewb', "UL UR'", "UR UL'"],
+    ['fto', "BL BR'", "BR BL'"],
+    ['megaminx', "DL BR'", "BR DL'"],
+    ['kilominx', 'DR (U', 'DR (U'],
+  ] as const)('preserves %s move families when inverting %s', async (kind, source, expected) => {
+    await mount(false, source, 'moves', kind);
+    await act(async () => button('Invert').click());
+    expect(text('Solution')).toBe(expected);
+    expect(text('Scramble')).toBe('R');
+    if (source === expected) expect(algChanges).not.toHaveBeenCalled();
+  });
 
   it('changes the anchor through the shared custom menu', async () => {
     await mount(false, 'U R2', 'algorithm');
