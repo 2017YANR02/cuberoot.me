@@ -2,6 +2,7 @@
 
 import type { FilmHandoff } from './handoff';
 import dynamic from 'next/dynamic';
+import { filmPuzzle } from '@/lib/video-tools/round/manual-timing';
 import { canSimulate } from '@/lib/video-tools/round/simulation';
 import { Subtitles } from './Subtitles';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -340,13 +341,24 @@ export default function FilmEditor({ active, incoming, consume }: {
           </div>
           {clip.estimated && clip.replay?.captured ? <small>{t('请核对成绩和估计的拍表位置，可逐帧调整。', 'Check the result and estimated stop. You can adjust it frame by frame.')}</small> :
             clips.some(c => c.estimated) && <small>{t('已按画面动作和成绩估计时间。请核对拍表帧，需要调整时重新标记。', 'Estimates use motion and results. Check each stop frame and mark again to adjust.')}</small>}
-          {p.event === '333' && <Subtitles project={p} index={index}
-            key={[index, clip.source.file.name, clip.source.file.lastModified, p.solver?.id, p.result?.competition, p.result?.round].join(':')}
+          {filmPuzzle(p.event) && <Subtitles project={p} index={index}
+            key={[p.event, index, clip.source.file.name, clip.source.file.lastModified, p.solver?.id, p.result?.competition, p.result?.round].join(':')}
+            simulate={async input => {
+              setLoading(true);
+              try {
+                const { manualReplay } = await import('@/lib/video-tools/round/manual');
+                edit({ replay: await manualReplay(input), captions: undefined });
+              } finally { setLoading(false); }
+            }}
             apply={captions => edit({ captions })} analyze={scramble => {
               const { from, to, start, stop } = bounds(clip, index === clips.length - 1);
               setReview({ scramble, range: { start: Math.max(from, start - .2), end: Math.min(to, stop + .15) } });
             }} />}
-          {p.event === '333' && canSimulate(clip) && clip.replay && <BoolToggle
+          {clip.replay?.manual && <small>
+            {t('人工复盘按阶段用时和步数估算转动时间。', 'Manual replay estimates turn times from stage durations and move counts.')}
+            {!clip.replay.scramble && t('起始状态由解法反推。', ' The starting state is inferred from the solution.')}
+          </small>}
+          {filmPuzzle(p.event) && canSimulate(clip) && clip.replay && <BoolToggle
             label={t('仿真复盘', 'Simulated replay')} value={!!clip.replay.simulation}
             onChange={simulation => edit({ replay: { ...clip.replay!, simulation } })} />}
           <Signature project={p} change={change} />

@@ -4,12 +4,16 @@ import { bounds, type Clip } from './project';
 
 export function filmCues(clip: Clip) {
   if (!clip.replay?.manual) return clip.captions ?? [];
-  const { start, stop } = bounds(clip, false);
+  const { start, stop, ready, score } = bounds(clip, false);
+  if (!ready || !score?.raw) return [];
   return manualCues(clip.replay.manual, start, stop);
 }
 
 export function canSimulate(clip: Clip) {
-  if (clip.replay?.manual) return !!clip.replay.manual.stages.length;
+  if (clip.replay?.manual) {
+    const { ready, score } = bounds(clip, false);
+    return ready && !!score?.raw && !!clip.replay.manual.stages.length;
+  }
   return !!clip.replay?.captured?.rows.length && !!clip.captions?.some(c => c.marks?.some(Boolean));
 }
 
