@@ -9,7 +9,7 @@ import { HTTPException } from 'hono/http-exception';
 import jwt from 'jsonwebtoken';
 import { query } from '../db/connection.js';
 import { countryToIso2 } from '@cuberoot/shared/country-flag';
-import { validateReconTiming } from '@cuberoot/shared/recon-completion';
+import { validateReconTiming, validateReconVideoUrls } from '@cuberoot/shared/recon-completion';
 import { ADMIN_WCA_IDS, BANNED_WCA_IDS, isAdminWcaId } from '@cuberoot/shared/admin';
 export { ADMIN_WCA_IDS } from '@cuberoot/shared/admin';
 import { getActiveRolePreview, JWT_SECRET } from './session.js';
@@ -186,6 +186,8 @@ export function jsonToRow(json: Record<string, unknown>): Record<string, unknown
  */
 export function validateRow(row: Record<string, unknown>, existing: Record<string, unknown> = {}): string[] {
   const errors: string[] = [];
+  const videoError = validateReconVideoUrls(row.video_url);
+  if (videoError) errors.push(videoError.en);
   const timingRow = { ...jsonToRow(rowToJson(existing)), ...row };
   const timingError = validateReconTiming({
     recordType: timingRow.record_type, pickupTime: timingRow.pickup_time, putdownTime: timingRow.putdown_time, solution: timingRow.solution || timingRow.recon,

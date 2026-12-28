@@ -1,3 +1,4 @@
+import { isReconVideoUrl } from '@cuberoot/shared/recon-completion';
 import { videoCoverInfo } from '@/lib/recon-video-cover';
 
 /** Canonicalize known video links without changing uploads or other providers. */
@@ -36,8 +37,9 @@ export function splitReconVideoGroups(value: string): string[] {
 }
 
 export function reconVideoGroups(value: string): string[][] {
+  if (typeof value !== 'string') return [];
   return splitReconVideoGroups(value)
-    .map(group => [...new Set(group.split('\n').map(url => url.trim()).filter(Boolean))])
+    .map(group => [...new Set(group.split('\n').map(url => url.trim()).filter(isReconVideoUrl))])
     .filter(group => group.length > 0);
 }
 

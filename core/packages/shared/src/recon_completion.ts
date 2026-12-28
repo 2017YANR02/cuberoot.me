@@ -15,6 +15,20 @@ import type { StickerDat } from 'cubing/puzzle-geometry';
 import { isFtoEifSolved, parseFtoEifAlgorithm } from './fto_notation';
 import { applySq1Move, applySq1Scramble, isSq1Solved, parseSq1Algorithm } from './sq1_notation';
 
+// Each nonempty line is a source. Empty lines separate groups of videos.
+export function isReconVideoUrl(value: string): boolean {
+  if (!/^https?:\/\//i.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch { return false; }
+}
+
+export function validateReconVideoUrls(value: unknown): { zh: string; en: string } | null {
+  if (value == null || (typeof value === 'string' && value.split(/[\r\n]/).every(line => !line.trim() || isReconVideoUrl(line.trim())))) return null;
+  return { zh: '请每行填写一个有效的 HTTP 或 HTTPS 视频链接。', en: 'Enter one valid HTTP or HTTPS video URL per line.' };
+}
+
 export function validateReconTiming(input: {
   recordType?: unknown; pickupTime?: unknown; putdownTime?: unknown; solution?: unknown;
 }): { zh: string; en: string } | null {

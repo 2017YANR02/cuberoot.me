@@ -91,6 +91,7 @@ import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
 import {
   checkReconCompletion,
   validateReconTiming,
+  validateReconVideoUrls,
   getReconScramble,
   normalizeReconScrambleSpacing,
   normalizeReconSolution,
@@ -1825,6 +1826,11 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     const solution = normalizeReconSolution(form.solution || '');
     if (!timingOnly && !solution.trim()) {
       setSubmitError({ field: 'solution', message: tr({ zh: '请填写解法。', en: 'Enter a solution.' }) });
+      return;
+    }
+    const videoError = validateReconVideoUrls(form.videoUrl);
+    if (videoError) {
+      setSubmitError({ field: 'videoUrl', message: tr(videoError) });
       return;
     }
     const timingError = validateReconTiming({ ...form, recordType: timingOnly ? 'timing' : 'reconstruction' });
