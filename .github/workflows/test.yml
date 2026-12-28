@@ -856,6 +856,7 @@ jobs:
         run: |
           pnpm --filter @cuberoot/app-ui test
           pnpm --filter @cuberoot/mobile test
+          pnpm --filter @cuberoot/harmony test
 
       - name: Build Harmony ArkWeb bundle
         working-directory: core

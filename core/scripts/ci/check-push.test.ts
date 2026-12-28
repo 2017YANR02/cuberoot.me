@@ -78,7 +78,7 @@ test('buildPushCheckPlan selects mobile and harmony checks when those hosts chan
   assert.deepEqual(mobile.tasks.map(t => t.id), ['mobile-typecheck', 'mobile-tests']);
 
   const harmony = buildPushCheckPlan(['core/apps/harmony/src/harmony-host.ts'], [], {}, []);
-  assert.deepEqual(harmony.tasks.map(t => t.id), ['harmony-native-config', 'harmony-typecheck']);
+  assert.deepEqual(harmony.tasks.map(t => t.id), ['harmony-native-config', 'harmony-typecheck', 'harmony-tests']);
 });
 
 test('detects the misplaced forum directive without flagging comments or server actions', () => {
