@@ -6,9 +6,7 @@ import { filmMotion } from './film-motion';
 import { resetFactory, selectFactory } from '@/app/[lang]/sim/factorySelection';
 import { capMark, loadLogoTexture } from '@/app/[lang]/sim/engine/nxn/logo';
 import { products } from '@/lib/wca-hardware/wca-three';
-import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
-import { detectVideoBars } from '@/lib/video-recon/engine/source-crop';
-import { frameSampleTime } from './timing';
+import { contentZoom } from './content-zoom';
 import type { Clip } from './project';
 import { scheduleEffects } from './effects';
 import { filmSeed, performanceTrack, tableVariation } from './simulation';
@@ -25,27 +23,6 @@ function level(q: Quaternion) {
   const normals = axes.map(v => v.clone().applyQuaternion(q));
   const normal = normals.reduce((a, b) => Math.abs(a.z) > Math.abs(b.z) ? a : b);
   return new Quaternion().setFromUnitVectors(normal.z < 0 ? normal.negate() : normal, up).multiply(q);
-}
-
-// Sample the same frame in the preview, still cover and offline render.
-const framing = new WeakMap<File, number>();
-async function contentZoom({ file, timeline }: Clip['source'], time: number) {
-  const cached = framing.get(file);
-  if (cached) return cached;
-  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
-  try {
-    const track = await input.getPrimaryVideoTrack();
-    if (!track) return 1;
-    const frame = await new CanvasSink(track, { width: 480 }).getCanvas(frameSampleTime(timeline, time, await track.getFirstTimestamp()));
-    if (!frame) return 1;
-    const bitmap = await createImageBitmap(frame.canvas);
-    try {
-      const bars = detectVideoBars(bitmap);
-      const zoom = bars ? Math.min(1.32, 1 / Math.min(bars.width, bars.height)) : 1;
-      framing.set(file, zoom);
-      return zoom;
-    } finally { bitmap.close(); }
-  } catch { return 1; } finally { input.dispose(); }
 }
 
 export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey: string) {

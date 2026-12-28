@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { getRecon } from '@/lib/recon-api';
 import { takeReconstruction } from '@/lib/video-tools/round/recon-handoff';
 import { useTurnSync } from './useTurnSync';
+import { framingKey } from '@/lib/video-tools/round/framing';
 import { currentSync, filmPuzzle } from '@/lib/video-tools/round/manual-timing';
 import { canSimulate } from '@/lib/video-tools/round/simulation';
 import { Subtitles } from './Subtitles';
@@ -92,7 +93,7 @@ export default function FilmEditor({ active, incoming, consume }: {
   const { syncing, skip } = useTurnSync(clips, active && !busy && !review && !playing, setProject, setSaved);
   const timing = clip && bounds(clip, false);
   const synced = clip?.replay?.manual && timing?.ready && timing.score?.raw
-    ? currentSync(clip.replay.manual, timing.start, timing.stop) : undefined;
+    ? currentSync(clip.replay.manual, timing.start, timing.stop, framingKey(clip)) : undefined;
   // Consume once, including in Strict Mode. Keep the previous edit intact if
   // reading the file fails, or the owner opts to finish it first.
   const importing = useRef<FilmHandoff | undefined>(undefined);
@@ -393,7 +394,7 @@ export default function FilmEditor({ active, incoming, consume }: {
             {t('原解法无法直接仿真。标记拍表后，可展开复盘核对打乱和解法。', 'Replay unavailable. Mark the stop and open the reconstruction to check the scramble and solution.')}
           </small>}
           {syncing >= 0 && <div className="rf-row">
-            <small role="status">S{p.result?.attempt ?? syncing + 1}　{t('正在对齐实拍转动', 'Aligning turns to the video')}</small>
+            <small role="status">S{p.result?.attempt ?? syncing + 1}　{t('正在对齐实拍转动，立即预览或导出将使用估算时间。', 'Aligning turns. Previewing or exporting now uses estimated times.')}</small>
             <button className="rf-button" onClick={skip}>{t('跳过', 'Skip')}</button>
           </div>}
           {clip.replay?.manual && <small>
@@ -414,12 +415,12 @@ export default function FilmEditor({ active, incoming, consume }: {
             {p.highlights && <small className="rf-highlight-info">{t('完整保留最快一把，其他只留拍表前 1.5 秒和成绩。', 'Keep the fastest solve in full and the last 1.5 seconds and result of each other solve.')}</small>}
           </div>}
           <div className="rf-row rf-actions">
-            <button disabled={!ready || syncing >= 0} className="rf-button rf-soft" onClick={() => { select(0); play(true); }}><Play size={16} />{t('预览成片', 'Preview film')}</button>
-            <button className="rf-button" disabled={!ready || syncing >= 0} onClick={() => encode(true)}>{t('下载封面', 'Save cover')}</button>
-            <button disabled={!ready || syncing >= 0} className="rf-button rf-primary" onClick={() => encode()}><Download size={17} />{t('导出 MP4', 'Export MP4')}</button>
+            <button disabled={!ready} className="rf-button rf-soft" onClick={() => { select(0); play(true); }}><Play size={16} />{t('预览成片', 'Preview film')}</button>
+            <button className="rf-button" disabled={!ready} onClick={() => encode(true)}>{t('下载封面', 'Save cover')}</button>
+            <button disabled={!ready} className="rf-button rf-primary" onClick={() => encode()}><Download size={17} />{t('导出 MP4', 'Export MP4')}</button>
           </div>
           <div className="rf-row rf-drafts">
-            <button className="rf-button" disabled={saved || syncing >= 0} onClick={save}>{saved ? t('已保存到本机', 'Saved locally') : t('保存本机草稿（含视频）', 'Save local draft with videos')}</button>
+            <button className="rf-button" disabled={saved} onClick={save}>{saved ? t('已保存到本机', 'Saved locally') : t('保存本机草稿（含视频）', 'Save local draft with videos')}</button>
             <button className="rf-button" onClick={() => {
               if (saved || window.confirm(t('未保存的剪辑将丢失，仍要关闭吗？', 'Close and discard unsaved edits?'))) closeProject();
             }}>{t('关闭', 'Close')}</button>

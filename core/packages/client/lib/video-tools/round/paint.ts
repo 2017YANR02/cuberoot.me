@@ -3,6 +3,7 @@ import { computeTps } from '@cuberoot/timer-ui/recon/caption-time';
 import { buildCaptionHeader, computeStm } from '../../recon-stats';
 import { tr } from '@/i18n/tr';
 import { eventDisplayName } from '../../wca-events';
+import { filmScale } from './framing';
 import { orientedDimensions } from '../orientation';
 import { initialCaptionStyle, paintCaption, prepareCaptions } from '../recon-captions';
 import { filmCues } from './simulation';
@@ -100,8 +101,7 @@ export function makePainter(p: Project, art: Artwork) {
     // the remaining height on the clock instead of blurred duplicate footage.
     const single = n === 1 && (cover || !cues[index].length);
     const top = table ? 116 : 292, height = table ? 608 : single ? Math.min(1150, Math.max(926, Math.floor(1080 * 1.62 * dims.height / dims.width))) : 926;
-    const fill = Math.max(1080 / dims.width, height / dims.height);
-    const scale = Math.min(fill, 1.62 * Math.min(1080 / dims.width, height / dims.height)) * clip.zoom * (table?.zoom ?? 1);
+    const { fill, scale } = filmScale(dims.width, dims.height, height, clip.zoom * (table?.zoom ?? 1));
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, top, 1080, height);

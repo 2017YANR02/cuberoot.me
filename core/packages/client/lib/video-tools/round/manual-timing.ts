@@ -10,6 +10,7 @@ export type TurnAlignment = { method: 'audio' | 'video' | 'both'; ends: number[]
 export interface ManualSync {
   start: number;
   stop: number;
+  view?: string;
   alignment?: TurnAlignment;
 }
 
@@ -24,17 +25,18 @@ export interface ManualPlan {
 
 // A fit belongs to one solve interval. Never reuse it after a stop or
 // score correction. Changing the outer trims leaves the interval intact.
-export function currentSync(plan: ManualPlan, start: number, stop: number) {
+export function currentSync(plan: ManualPlan, start: number, stop: number, view?: string) {
+  if (view && view !== plan.sync?.view) return;
   return plan.sync?.start === start && plan.sync.stop === stop ? plan.sync : undefined;
 }
 
 // Manual timing is relative to the solve, unlike measured camera anchors.
 // Rebuild it on the source clock after score changes, trims and stop edits.
-export function manualCues(plan: ManualPlan, start: number, stop: number): CaptionCue[] {
+export function manualCues(plan: ManualPlan, start: number, stop: number, view?: string): CaptionCue[] {
   const duration = stop - start;
   if (!(duration > 0)) return [];
   const { stages } = plan;
-  const ends = currentSync(plan, start, stop)?.alignment?.ends;
+  const ends = currentSync(plan, start, stop, view)?.alignment?.ends;
   if (ends && ends.length === stages.reduce((n, s) => n + s.moves.length, 0)) {
     let index = 0;
     return stages.map(({ moves, comment }) => {

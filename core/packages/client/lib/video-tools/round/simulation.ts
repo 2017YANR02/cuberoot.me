@@ -1,4 +1,5 @@
 import { animationWindows, prepareCaptions } from '../recon-captions';
+import { framingKey } from './framing';
 import { manualCues } from './manual-timing';
 import { bounds, type Clip } from './project';
 
@@ -6,7 +7,7 @@ export function filmCues(clip: Clip) {
   if (!clip.replay?.manual) return clip.captions ?? [];
   const { start, stop, ready, score } = bounds(clip, false);
   if (!ready || !score?.raw) return [];
-  return manualCues(clip.replay.manual, start, stop);
+  return manualCues(clip.replay.manual, start, stop, framingKey(clip));
 }
 
 export function canSimulate(clip: Clip) {
