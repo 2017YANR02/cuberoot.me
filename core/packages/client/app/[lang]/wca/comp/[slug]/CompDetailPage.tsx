@@ -3585,7 +3585,7 @@ interface CuberModalProps {
   onClose: () => void;
 }
 
-function CuberModal({ number, data, isZh, pbMap, changeMap, personal = false, loading = false, onSelectRound, onClose }: CuberModalProps) {
+export function CuberModal({ number, data, isZh, pbMap, changeMap, personal = false, loading = false, onSelectRound, onClose }: CuberModalProps) {
   const [search, setSearch] = useState('');
   const backdropProps = useModalBackdrop(onClose);
   const [downloadState, setDownloadState] = useState<'idle' | 'busy' | 'error'>('idle');

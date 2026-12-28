@@ -1,6 +1,8 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { correctedCompetitionResults, computeCompRecords } from '@/app/[lang]/wca/comp/[slug]/record-news';
 import { computePodiumGroups, type LiveResult, type PodiumSnapshot } from '@/lib/competition-podium';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildDualRows,
   classifyPr,
@@ -19,6 +21,8 @@ import {
   type CompRankUser,
 } from '@/app/[lang]/wca/comp/[slug]/comp-ranking';
 import { personRoundChangeKey, type ResultChange } from '@/lib/result-watch-api';
+
+vi.mock('@/components/LangToggle', () => ({ default: () => null }));
 
 function res(overrides: Partial<CompRankResult> & { n: number }): CompRankResult {
   return {
@@ -265,6 +269,32 @@ describe('competition podium eligibility', () => {
 });
 
 describe('effective scores for competitor dialogs, attempt columns and records', () => {
+  it('renders corrected places, attempts, PRs and the same averages in the competitor dialog and Ao2R', async () => {
+    const { CuberModal } = await import('@/app/[lang]/wca/comp/[slug]/CompDetailPage');
+    const data = finalSnapshot([710, 820], true);
+    data.events[0].dual = false;
+    const final = data.resultsByRound['333bf:f'][0];
+    Object.assign(final, { a: 740, v: [710, 740, 770], pS: 1, pA: 1 });
+    Object.assign(data.resultsByRound['333bf:1'][0], { b: 905, a: 1000, v: [905, 1000, 1095] });
+    const changes = new Map([[personRoundChangeKey('2020TEST01', '333bf', 'f'), [
+      approvedChange({ eventId: '333bf', roundTypeId: 'f', fields: [
+        { field: 'best', old: 710, new: 870 },
+        { field: 'average', old: 740, new: 880 },
+        { field: 'attempts', old: final.v, new: [870, 880, 890] },
+      ] }),
+    ]]]);
+    const ranks = { world_rank: 20, continental_rank: 5, national_rank: 2 };
+    const html = renderToStaticMarkup(createElement(CuberModal, {
+      data: { ...data, ...correctedCompetitionResults(data, changes), compId: 1, name: 'Test', type: 'wca', fetchedAt: 0 },
+      number: 1, changeMap: changes, isZh: false,
+      pbMap: { '2020TEST01': { '333bf': { single: { best: 800, ...ranks }, average: { best: 900, ...ranks } } } },
+      onClose() {}, onSelectRound() {},
+    }));
+    const rows = Array.from(html.matchAll(/<tr[^>]*>(.*?)<\/tr>/g), m => m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+    expect(rows.find(row => row.includes('8.70'))).toContain('2 8.70 8.80 PR 8.70 8.80 8.90');
+    expect(rows).toContain('Ao2R 9.40');
+  });
+
   it.each([-1, 870])('discards obsolete ranks and uses approved attempts when the best becomes %s', best => {
     const data = finalSnapshot([710, 820]);
     const original = data.resultsByRound['333bf:f'][0];
