@@ -89,6 +89,17 @@ describe('mobile timer controller source invalidation', () => {
     });
   };
 
+  it('rejects fresh external starts while disabled but lets an active timer finish', async () => {
+    await render(false, 0);
+    await act(async () => { expect(controller.startExternal(0)).toBe(false); });
+    expect(controller.machine.phase).toBe('idle');
+    await render(true, 0);
+    await act(async () => { expect(controller.startExternal(0)).toBe(true); });
+    await render(false, 0);
+    await act(async () => { controller.stopExternal(1); });
+    expect(controller.machine.phase).toBe('stopped');
+  });
+
   it('blocks manual presses without blocking the smart-cube attempt', async () => {
     await act(async () => root.render(<Probe canStart enabled inspectionSec={0}
       smartCubeActive={() => true} onController={value => { controller = value; }} />));

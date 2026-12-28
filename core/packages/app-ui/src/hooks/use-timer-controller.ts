@@ -249,7 +249,7 @@ export function useTimerController({
     reset,
     restoreLastTime,
     startNow,
-    startExternal: (elapsedMs = 0) => canStartRef.current && apply({type: 'start-now', nowMs: performance.now(), elapsedMs}).effects.includes('run-started'),
+    startExternal: (elapsedMs = 0) => enabledRef.current && canStartRef.current && apply({type: 'start-now', nowMs: performance.now(), elapsedMs}).effects.includes('run-started'),
     startFromCube,
     stopFromCube,
     stopExternal: (timeMs, inspectionMs) => apply({type: 'stop-external', timeMs, inspectionMs}).accepted === true,
