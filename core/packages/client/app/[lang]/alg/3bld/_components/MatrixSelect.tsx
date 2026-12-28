@@ -1,17 +1,18 @@
 'use client';
 
 // 24-letter checkbox matrix popup for picking 2C2C / 2E2E target codes.
-// Letters come from the engine globalState (corner slice 0..23 / edge slice 24..47,
-// uppercased) so the option set stays faithful to upstream (no U/V; corner order
-// has W after L, edge order is alphabetical A..T then W..Z).
+// Keep physical sticker IDs stable when the displayed alphabet changes.
 
 import { useEffect, useMemo, type JSX } from 'react';
 import { CheckCheck, Eraser } from '@app-foundation/icons/lucide';
+import { fromChichu } from '../_lib/blddb';
+import type { SchemeId } from '../_lib/scheme-presets';
 import { globalState } from '../_lib/lettering';
 import { tr } from '@/i18n/tr';
 
 interface MatrixSelectProps {
   pieceType: 'corner' | 'edge';
+  scheme: SchemeId;
   value: string[];
   onChange: (next: string[]) => void;
 }
@@ -23,7 +24,7 @@ function lettersFor(pieceType: 'corner' | 'edge'): string[] {
   return raw.toUpperCase().split('');
 }
 
-export function MatrixSelect({ pieceType, value, onChange }: MatrixSelectProps): JSX.Element {
+export function MatrixSelect({ pieceType, scheme, value, onChange }: MatrixSelectProps): JSX.Element {
   const letters = useMemo(() => lettersFor(pieceType), [pieceType]);
   const selected = useMemo(() => new Set(value), [value]);
 
@@ -72,7 +73,7 @@ export function MatrixSelect({ pieceType, value, onChange }: MatrixSelectProps):
                 checked={on}
                 onChange={() => toggle(letter)}
               />
-              <span>{letter}</span>
+              <span>{fromChichu(letter, pieceType, scheme)}</span>
             </label>
           );
         })}

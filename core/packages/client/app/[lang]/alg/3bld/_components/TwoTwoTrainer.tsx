@@ -13,6 +13,7 @@ import { Plus, Play, X } from '@app-foundation/icons/lucide';
 import BoolToggle from '@/components/BoolToggle';
 import { BldConfigBar } from './BldConfigBar';
 import { ScrambleOutput } from './ScrambleOutput';
+import { fromChichu } from '../_lib/blddb';
 import { MatrixSelect } from './MatrixSelect';
 import { useBldConfigStore, useBldConfigHydrated } from '../_store/bld-config-store';
 import {
@@ -213,12 +214,12 @@ export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null
 
   if (!hydrated) return null;
 
-  const displayCodes = usableCodes.map((c) => c.toUpperCase()).join('');
+  const displayCodes = fromChichu(usableCodes.join('').toUpperCase(), piece, config.scheme);
   const inputSummary =
     usableCodes.length > 0
       ? tr({
         zh: `已选择 ${displayCodes} 共 ${usableCodes.length} 个编码`,
-        en: `Selected ${displayCodes} (${usableCodes.length} letters)`,
+        en: `Selected ${displayCodes} (${usableCodes.length})`,
       })
       : tr({ zh: '尚未选择训练编码', en: 'No letters selected'
     });
@@ -310,7 +311,7 @@ export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null
               </button>
             </div>
 
-            <MatrixSelect pieceType={piece} value={draft} onChange={setDraft} />
+            <MatrixSelect pieceType={piece} scheme={config.scheme} value={draft} onChange={setDraft} />
 
             <div className="bld-modal-actions">
               <button type="button" className="bld-btn" onClick={() => setModalOpen(false)}>
