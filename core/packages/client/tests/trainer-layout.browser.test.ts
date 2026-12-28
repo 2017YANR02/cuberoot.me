@@ -157,3 +157,33 @@ it.each([
     await page.close();
   }
 });
+
+it.each(['zh', 'en'])('only clears trainer results after confirming in %s', async lang => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 760 }, hasTouch: true });
+  page.setDefaultTimeout(4000);
+  try {
+    await page.route('**/*', route => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/' + lang + '/timer') return route.fulfill({ contentType: 'text/html', body: `<!doctype html>
+        <html lang="${lang}"><link rel="stylesheet" href="/trainer-layout.css">
+        <div id="app" data-installed-route></div><script type="module" src="/trainer-layout.js"></script></html>` });
+      const body = assets.get(pathname);
+      if (body) return route.fulfill({ body, contentType: pathname.endsWith('.css') ? 'text/css' : 'text/javascript' });
+      return route.abort();
+    });
+    await page.goto('http://127.0.0.1:3000/' + lang + '/timer?source=cases&content=zbll&timed=1');
+    await page.locator('.timer-training-stats-toggle').tap();
+    const clear = page.locator('.trainer-results-clear');
+    const confirm = page.getByRole('alertdialog');
+    await clear.tap();
+    await confirm.waitFor();
+    await page.keyboard.press('Escape');
+    await confirm.waitFor({ state: 'hidden' });
+    await clear.tap();
+    await confirm.locator('[data-confirm-accept]').tap();
+    await clear.waitFor({ state: 'hidden' });
+    expect(await page.getByRole('dialog').isVisible()).toBe(true);
+  } finally {
+    await page.close();
+  }
+}, 15_000);

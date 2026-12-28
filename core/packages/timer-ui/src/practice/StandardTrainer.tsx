@@ -19,6 +19,7 @@ import {
   useTrainingSearchParams,
 } from './PracticeHost';
 import { useLang } from './messages';
+import { TimerConfirmDialog } from '../TimerConfirmDialog';
 import { CopySuccessIcon } from '@cuberoot/timer-ui/copy-success-icon';
 import { LayoutTemplate, Copy, HelpCircle, QrCode, RotateCcw, SkipForward, X } from 'lucide-react';
 import { Tooltip } from '@cuberoot/timer-ui/tooltip';
@@ -300,7 +301,8 @@ export function StandardTrainer<C extends PracticeCube>({
   const params = useParams<{ puzzle: string; set: string }>();
   const puzzleParam = (Array.isArray(params?.puzzle) ? params.puzzle[0] : params?.puzzle) ?? '';
   const setSlug = (Array.isArray(params?.set) ? params.set[0] : params?.set) ?? '';
-  const isZh = useLang() === 'zh';
+  const language = useLang();
+  const isZh = language === 'zh';
   const router = useRouter();
 
   // 训练范围:subgroup 页的训练按钮带 ?scope=<组slug> 进来,只练该组(筛选/默认 replace)
@@ -869,7 +871,13 @@ export function StandardTrainer<C extends PracticeCube>({
     onCancel: finishExternal,
     onConnectionLost: () => finishExternal('bluetooth'),
   });
-  const practicePaused = layoutEditing || qrOpen || solution != null || metaCase != null || resultSolve != null || optsOpen || historyOpen || (trainingHost != null && statsExpanded);
+  const [pendingClear, setPendingClear] = useState<typeof solves | null>(null);
+  // A new solve or session invalidates the destructive action the user saw.
+  const confirmingClear = active && sessionReady && pendingClear === solves;
+  useEffect(() => {
+    if (!confirmingClear) setPendingClear(null);
+  }, [confirmingClear]);
+  const practicePaused = confirmingClear || layoutEditing || qrOpen || solution != null || metaCase != null || resultSolve != null || optsOpen || historyOpen || (trainingHost != null && statsExpanded);
   // Device panels block page shortcuts, but the live cube must keep receiving moves.
   const overlayOpen = !active || devices.open || deviceOpen || practicePaused;
   const overlayOpenRef = useRef(false);
@@ -1630,9 +1638,7 @@ export function StandardTrainer<C extends PracticeCube>({
     restartRecapRound();
   };
 
-  const confirmClearSolves = () => {
-    if (confirm(tr({ zh: '清空所有成绩?', en: 'Clear all solves?' }))) clearSolves();
-  };
+  const confirmClearSolves = () => setPendingClear(solves);
 
   const solutionTrigger = !isMemo && !splitActive && !multi && !doubleZbll && currentCase && currentScramble
     ? <SolverLightTrigger label={tr({ zh: '解法', en: 'Solution' })} expanded={!!solution || metaCase === currentCase}
@@ -1728,6 +1734,17 @@ export function StandardTrainer<C extends PracticeCube>({
     <div data-lsll={virtual ? (isMemo ? 'memory' : 'practice') : undefined} data-timer-hide-ui={timerHidesRunningUi(timerState === TimerState.RUNNING ? 'running' : 'idle', settings) ? '' : undefined}
       data-layout-editing={layoutEditing ? '' : undefined} style={trainerLayoutStyle(settings)} className={`trainer-root trainer-root--adjustable${trainingHost && !isMemo && !splitActive && !emptySelection ? ' trainer-root--fixed' : ''}${multi ? ' trainer-root--multi' : ''}`}>
       {devices.dialogs}
+      {confirmingClear && <TimerConfirmDialog
+        language={language}
+        message={tr({ zh: '清空本组所有成绩？此操作无法撤销。', en: 'Clear all solves in this session? This cannot be undone.' })}
+        confirmLabel={tr({ zh: '清空', en: 'Clear' })}
+        destructive
+        onResolve={accepted => {
+          setPendingClear(null);
+          const current = useTrainerStore.getState();
+          if (accepted && current.puzzle === puzzle && current.set === sessionId && current.solves === pendingClear) clearSolves();
+        }}
+      />}
       {SmartCubeRow && !isMemo && !splitActive && <SmartCubeRow supported={cubeSupported} externalTimerActive={devices.active}
         state={trainerCube} isZh={isZh} open={deviceOpen} onOpenChange={setDeviceOpen}
         devicePortal={trainingHost?.devicePortal} settingsPortal={cubeSettingsPortal}
