@@ -175,6 +175,48 @@ afterEach(async () => {
 });
 
 describe('installed App GAN lifecycle integration', () => {
+  it.each(['333bld', '333ni'] as const)('starts %s manually and records through cube completion', async event => {
+    await act(async () => root.unmount());
+    const data = createTimerStoreData(Date.now(), 'blind-session', 'en');
+    data.settings = { ...data.settings, event, language: 'en', manualScrambles: 'R',
+      bluetoothAutoReady: 'scrambled', inspectionSec: 0, autoRecap: false };
+    memory.data = data;
+    root = createRoot(container);
+    await act(async () => root.render(<App host={host} />));
+    await settle();
+    await act(async () => container.querySelector<HTMLButtonElement>('.timer-scramble-source-trigger')!.click());
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.timer-scramble-source-option')]
+      .find(button => button.textContent?.includes(TIMER_SCRAMBLE_SOURCE_COPY.manualOption.en))!.click());
+    await settle();
+    await act(async () => setRadio({ ...radio, phase: 'connected', deviceName: 'GAN16ui', facelets: SOLVED_3X3 }));
+    await act(async () => move('R', 1_100));
+    expect(phase).toBe('idle');
+    const press = async (down: boolean) => act(async () => {
+      if (event === '333bld') {
+        document.body.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code: 'Space', bubbles: true }));
+      } else {
+        const input = new Event(down ? 'pointerdown' : 'pointerup', { bubbles: true, cancelable: true });
+        Object.assign(input, { pointerType: 'touch', pointerId: 1, button: 0, clientX: 100, clientY: 100 });
+        container.querySelector('.timer-display-value')!.dispatchEvent(input);
+      }
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await press(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(650); });
+    expect(phase).toBe('ready');
+    now = 2_000;
+    await press(false);
+    vi.useRealTimers();
+    expect(phase).toBe('running');
+    await act(async () => move("R'", 2_750));
+    await act(async () => options.onSolved?.(2_750));
+    await settle();
+    expect(phase).toBe('stopped');
+    expect(activeTimerSolves(memory.data as TimerStoreData, event)).toMatchObject([
+      { timeMs: 750, moves: [{ m: "R'", ts: 750 }] },
+    ]);
+  });
+
   it('retains in-app fullscreen after OS denial and exposes an iOS edge return to the timer', async () => {
     const request = vi.fn().mockRejectedValue(new DOMException('Denied'));
     Object.defineProperty(document.documentElement, 'requestFullscreen', { configurable: true, value: request });
