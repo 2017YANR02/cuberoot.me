@@ -767,8 +767,13 @@ export function createWebViewPageOptions(
       }
       if (messages.some((message) => decodeMiniProgramSessionMessage(message))) {
         const token = sessionsAtOpen.get(this);
-        if (token && isCurrentAttempt(this, Number(event.currentTarget?.dataset?.attempt))
-          && getStoredSessionSnapshot().session?.token === token) clearStoredSession();
+        // A root tab may deliver its final queued logout just after onUnload
+        // invalidates background work. Only trust its last mounted document.
+        const attempt = Number(event.currentTarget?.dataset?.attempt);
+        const matches = disposedPages.has(this)
+          ? this.data.viewAttempt === attempt
+          : isCurrentAttempt(this, attempt);
+        if (token && matches && getStoredSessionSnapshot().session?.token === token) clearStoredSession();
       }
     },
 

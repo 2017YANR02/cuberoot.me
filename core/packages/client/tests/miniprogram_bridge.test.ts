@@ -108,10 +108,29 @@ describe('Mini Program web-view bridge', () => {
     expect(postMessage).toHaveBeenCalledWith({
       data: { type: 'cuberoot:session', action: 'logout' },
     });
-    expect(navigateBack).toHaveBeenCalledWith({ delta: 1 });
+    expect(navigateBack).toHaveBeenCalledWith({ delta: 1, fail: expect.any(Function) });
     expect(postMessage.mock.invocationCallOrder[0]).toBeLessThan(
       navigateBack.mock.invocationCallOrder[0],
     );
+  });
+
+  it.each(['tools', 'timer', 'no-stack', 'throw'] as const)('flushes logout by recreating the account tab at a root page: %s', async scenario => {
+    const postMessage = vi.fn();
+    const reLaunch = vi.fn();
+    const navigateBack = vi.fn(({ fail }) => {
+      if (scenario === 'throw') throw new Error('no parent');
+      fail({ errMsg: 'no parent' });
+    });
+    vi.stubGlobal('sessionStorage', { getItem: (key: string) => key === 'cuberoot.native-tab' ? scenario : null });
+    vi.stubGlobal('window', {
+      addEventListener: vi.fn(), clearTimeout, setTimeout, navigator: { userAgent: 'MicroMessenger miniProgram' },
+      wx: { miniProgram: { navigateBack, navigateTo: vi.fn(), postMessage, reLaunch } },
+    });
+    const { notifyMiniProgramLogout } = await import('@/lib/miniprogram-bridge');
+    await expect(notifyMiniProgramLogout()).resolves.toBe(true);
+    expect(navigateBack).toHaveBeenCalledTimes(scenario === 'tools' || scenario === 'timer' ? 0 : 1);
+    expect(reLaunch).toHaveBeenCalledWith({ url: '/pages/account/index' });
+    expect(postMessage.mock.invocationCallOrder[0]).toBeLessThan(reLaunch.mock.invocationCallOrder[0]);
   });
 
   it('does nothing in an ordinary browser', async () => {

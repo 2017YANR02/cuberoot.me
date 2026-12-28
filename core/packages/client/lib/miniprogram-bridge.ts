@@ -208,8 +208,22 @@ export async function notifyMiniProgramLogout(): Promise<boolean> {
 
   try {
     miniProgram.postMessage({ data: MINI_PROGRAM_LOGOUT_MESSAGE });
-    miniProgram.navigateBack?.({ delta: 1 });
-    return true;
+    // WeChat delivers queued messages when the WebView is destroyed. Root
+    // tabs have no back stack, and switching tabs alone keeps them mounted.
+    const restart = () => {
+      if (!miniProgram.reLaunch || isDouyinWebViewCandidate()) return false;
+      try {
+        miniProgram.reLaunch({ url: '/pages/account/index' });
+        return true;
+      } catch { return false; }
+    };
+    const tab = miniProgramTab();
+    if ((tab === 'tools' || tab === 'timer') && restart()) return true;
+    if (!miniProgram.navigateBack) return restart();
+    try {
+      miniProgram.navigateBack({ delta: 1, fail: restart });
+      return true;
+    } catch { return restart(); }
   } catch {
     return false;
   }
