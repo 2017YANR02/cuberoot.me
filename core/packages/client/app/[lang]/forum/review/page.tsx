@@ -14,7 +14,7 @@ import BoolToggle from '@/components/BoolToggle';
 import { UserIdLabel } from '@/components/UserIdLabel';
 import { tr, T, useLang } from '@/i18n/tr';
 import { useIsAdmin } from '@/lib/auth-store';
-import { renderArticleMarkdown } from '@/lib/article-markdown';
+import { renderForumMarkdown } from '@/components/forum/ForumPostBody';
 import { ownerDisplayName } from '@/lib/cuber-name-display';
 import {
   fetchReviewQueue, moderateReview, fetchReports, resolveReport,
@@ -151,7 +151,7 @@ export default function ForumReviewPage() {
                 </Link>
                 <div className="forum-review-item-body forum-post-body">
                   <ForumAiNotice declared={item.aiGenerated} detected={item.aiDetected} />
-                  {renderArticleMarkdown(item.content)}
+                  {renderForumMarkdown(item.content)}
                   {item.videos?.map(video => <ForumVideoPlayer key={video.id} video={video} pending />)}
                 </div>
                 <div className="forum-review-item-actions">

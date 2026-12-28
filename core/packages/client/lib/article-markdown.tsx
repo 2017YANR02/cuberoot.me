@@ -213,6 +213,10 @@ function articleDirectives() {
     });
 
     if (hasInlinePlayer) {
+      // Keep each table cell intact. Only its inline wrappers can split.
+      visit(tree as MarkdownRoot, 'tableCell', cell => {
+        if (cell.children) cell.children = cell.children.flatMap(splitAroundPlayers);
+      });
       visit(tree as MarkdownRoot, ['paragraph', 'heading'], (node, index, parent) => {
         if (!parent || index === undefined) return;
         const parts = splitAroundPlayers(node);
