@@ -24,7 +24,7 @@ function fixture() {
   const render = vi.fn(() => scene['scheduleRender']());
   const callbacks = { place: vi.fn(), change: vi.fn(), select: vi.fn() };
   const transform = { dragging: false, enabled: true, reset: vi.fn(), pointerUp: vi.fn() };
-  Object.assign(scene, {
+  Object.assign(scene, { audio: { enable: vi.fn(), dispose: vi.fn() },
     scene: new THREE.Scene(), renderer: { domElement: canvas }, composer: { render: vi.fn() },
     inViewport: true, frame: 0, navigation: 'orbit', room: null, city: null,
     surfaces: [], snap: false, touches: new Map(), walkKeys: new Map(),

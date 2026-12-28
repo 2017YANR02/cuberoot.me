@@ -2,10 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { loadSpaceBlender } from '@/app/[lang]/space/space-blender';
 
 const loader = vi.hoisted(() => ({ load: vi.fn() }));
-vi.mock('three/addons/loaders/GLTFLoader.js', () => ({ GLTFLoader: class { loadAsync = loader.load; } }));
+vi.mock('three/addons/loaders/GLTFLoader.js', () => ({ GLTFLoader: class { loadAsync = loader.load; parseAsync = loader.load; } }));
 afterEach(() => { vi.unstubAllGlobals(); loader.load.mockReset(); });
 
-const manifest = { asset: 'shanghai', schemaVersion: 2, sha256: 'a'.repeat(64), bytes: 1_000_000 };
+const manifest = { asset: 'minimal-original', schemaVersion: 2, sha256: 'a'.repeat(64), bytes: 1_000_000 };
 
 it('reports decoded download bytes without treating a complete download as a ready scene', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => manifest })));
@@ -14,9 +14,9 @@ it('reports decoded download bytes without treating a complete download as a rea
   loader.load.mockImplementation((_url, notify) => { progress = notify; return new Promise(done => { resolve = done; }); });
   const report = vi.fn();
   let ready = false;
-  const pending = loadSpaceBlender('shanghai', report).then(model => { ready = true; return model; });
+  const pending = loadSpaceBlender('minimal-original', report).then(model => { ready = true; return model; });
   await vi.waitFor(() => expect(loader.load).toHaveBeenCalledOnce());
-  expect(loader.load.mock.calls[0][0]).toBe(`/assets/space/blender-v1/shanghai.glb?v=${manifest.sha256}`);
+  expect(loader.load.mock.calls[0][0]).toBe(`/assets/space/blender-v1/minimal-original.glb?v=${manifest.sha256}`);
   // Content-Length may describe compressed bytes; use the manifest's decoded size.
   progress({ loaded: 500_000, total: 100_000 });
   progress({ loaded: 500_100, total: 100_000 });
@@ -34,9 +34,24 @@ it('handles cached loads without progress events and rejects a missing manifest 
   const fetch = vi.fn(async () => ({ ok: true, json: async () => manifest })); vi.stubGlobal('fetch', fetch);
   loader.load.mockResolvedValue({ scene: {} });
   const report = vi.fn();
-  await loadSpaceBlender('shanghai', report);
+  await loadSpaceBlender('minimal-original', report);
   expect(report).toHaveBeenLastCalledWith({ phase: 'prepare', loaded: 1_000_000, total: 1_000_000 });
   fetch.mockResolvedValue({ ok: true, json: async () => ({ ...manifest, bytes: 0 }) });
-  await expect(loadSpaceBlender('shanghai')).rejects.toThrow('Invalid Blender manifest');
+  await expect(loadSpaceBlender('minimal-original')).rejects.toThrow('Invalid Blender manifest');
+  expect(loader.load).toHaveBeenCalledOnce();
+});
+
+it('decodes Shanghai only after the complete stream arrives', async () => {
+  const meta = { ...manifest, asset: 'shanghai', bytes: 4 };
+  const fetch = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => meta })
+    .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3, 4])))
+    .mockResolvedValueOnce({ ok: true, json: async () => meta })
+    .mockResolvedValueOnce(new Response(new Uint8Array([1, 2])));
+  vi.stubGlobal('fetch', fetch);
+  const report = vi.fn();
+  await loadSpaceBlender('shanghai', report);
+  expect(loader.load).toHaveBeenCalledWith(new Uint8Array([1, 2, 3, 4]).buffer, '/assets/space/blender-v1/');
+  expect(report).toHaveBeenLastCalledWith({ phase: 'prepare', loaded: 4, total: 4 });
+  await expect(loadSpaceBlender('shanghai')).rejects.toThrow('Incomplete Shanghai GLB');
   expect(loader.load).toHaveBeenCalledOnce();
 });
