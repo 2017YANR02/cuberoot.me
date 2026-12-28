@@ -24,11 +24,11 @@ export function SpeedControl({mode,settings,change,limit,open,expanded}:Options 
   const step=(sign:number)=>change({speed:nextSpeed(mode,value,sign)});
   // Keep focus on the canvas so tapping + while holding W does not stop travel.
   return <div className="space-speed-control" role="group" aria-label={label(mode)}>
-    <button type="button" disabled={nextSpeed(mode,value,-1)===value} onPointerDown={e=>e.preventDefault()}
+    <button type="button" className="space-speed-button" disabled={nextSpeed(mode,value,-1)===value} onPointerDown={e=>e.preventDefault()}
       aria-label={tr({zh:'降低速度',en:'Decrease speed'})} aria-keyshortcuts="[" onClick={()=>step(-1)}><Minus size={16}/></button>
-    <button type="button" className="space-speed-value" data-space-panel="pace" onClick={open}
+    <button type="button" className="space-speed-button space-speed-value" data-space-panel="pace" onClick={open}
       aria-expanded={expanded} aria-label={label(mode)+' '+text}>{text}</button>
-    <button type="button" disabled={limit!==undefined && value>=limit || nextSpeed(mode,value,1)===value}
+    <button type="button" className="space-speed-button" disabled={limit!==undefined && value>=limit || nextSpeed(mode,value,1)===value}
       onPointerDown={e=>e.preventDefault()} aria-label={tr({zh:'提高速度',en:'Increase speed'})}
       aria-keyshortcuts="]" onClick={()=>step(1)}><Plus size={16}/></button>
   </div>;
@@ -53,7 +53,7 @@ export function TravelSpeed({mode,settings,change,limit,zoom,setZoom,resetLens,d
   return <div className="space-pace-options">
     <label className="space-pace-caption">
       <strong>{label(mode)}</strong>
-      <NumberCommitInput value={settings.speed} min={min} max={max} step="any" allowDecimal inputMode="decimal"
+      <NumberCommitInput className="space-pace-input" value={settings.speed} min={min} max={max} step="any" allowDecimal inputMode="decimal"
         aria-label={label(mode)} onCommit={setSpeed}
         onKeyDown={event=>{if (event.key==='Enter' || event.key==='Escape') done();}}/>
       <span>{flight?'m/s':'×'}</span>

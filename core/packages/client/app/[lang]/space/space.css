@@ -407,7 +407,7 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
   border-radius: 999px;
   white-space: nowrap;
 }
-.space-speed-control button {
+.space-speed-control .space-speed-button {
   display: grid;
   place-content: center;
   min-width: 40px;
@@ -416,14 +416,14 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
   touch-action: manipulation;
 }
 .space-speed-control .space-speed-value { font-weight: 620; padding-inline: 4px; min-width: 54px; }
-.space-speed-control button:is(:focus-visible,:hover,:active) { color: var(--accent); }
-.space-speed-control button:disabled { opacity: .36; }
+.space-speed-control .space-speed-button:is(:focus-visible,:hover,:active) { color: var(--accent); }
+.space-speed-control .space-speed-button:disabled { opacity: .36; }
 .space-pace-options { display: grid; gap: 12px; padding: 4px 10px; font-variant-numeric: tabular-nums; }
 .space-pace-line, .space-pace-caption, .space-pace-footer, .space-speed-presets {
   display: flex; align-items: center; gap: 8px; font-size: 13px;
 }
 .space-pace-caption strong { flex: 1; font-size: 14px; }
-.space-pace-caption input { width: 8ch; text-align: right; font-size: 16px; }
+.space-pace-caption .space-pace-input { width: 8ch; text-align: right; font-size: 16px; }
 .space-pace-line > :nth-child(2) { flex: 1; min-width: 60px; }
 .space-pace-line output { min-width: 5ch; text-align: right; }
 .space-speed-presets { gap: 3px; }
@@ -432,7 +432,7 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
 .space-pace-footer { justify-content: space-between; flex-wrap: wrap; }
 .space-pace-footer span { color: var(--muted-foreground); }
 .space-pace-footer .space-control { color: var(--accent); }
-@media(pointer:coarse) { .space-speed-control button { min-width: 44px; min-height: 44px; } }
+@media(pointer:coarse) { .space-speed-control .space-speed-button { min-width: 44px; min-height: 44px; } }
 @media(max-width:1020px) {
   .space-travel-status { right: var(--space-right); left: auto; transform: none; max-width: calc(100% - 262px); flex-wrap: wrap; justify-content: flex-end; }
 }

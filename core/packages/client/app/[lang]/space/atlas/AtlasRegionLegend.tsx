@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { Glass } from '@cuberoot/app-ui/appearance';
 import { trFor, useLang } from '@/i18n/tr';
 import { atlasRegions, type AtlasRegionId } from './regions';
@@ -15,7 +16,7 @@ export function AtlasRegionLegend({ active }: { active?: AtlasRegionId }) {
   return <Glass className="atlas-region-legend" variant="regular" role="region"
     aria-label={t({ zh: '地图分区', en: 'Map regions' })}>
     <details open>
-      <summary>{t({ zh: '地图分区', en: 'Map regions' })}</summary>
+      <MoreToggle as="summary">{t({ zh: '地图分区', en: 'Map regions' })}</MoreToggle>
       <p className="atlas-region-heading">{t({ zh: '地理层级', en: 'Geographic levels' })}</p>
       <ul>
         {regions.map(region => <li key={region.id} data-active={region.id === active || undefined}>

@@ -55,12 +55,12 @@
 }
 
 .atlas-photo-scroll ul:empty { display: none; }
-.atlas-photo-scroll button { min-height: 44px; min-width: 44px; }
-.atlas-photo-scroll button:enabled { cursor: pointer; }
+.atlas-photo-scroll :is(.btn-primary, .btn-secondary, .atlas-photo-clear, .atlas-photo-item) { min-height: 44px; min-width: 44px; }
+.atlas-photo-scroll :is(.btn-primary, .btn-secondary, .atlas-photo-clear, .atlas-photo-item):enabled { cursor: pointer; }
 .atlas-photo-scroll .btn-secondary { padding-inline: 12px; font-size: 13px; }
 .atlas-photo-scroll .btn-primary { padding-inline: 16px; }
 .atlas-photo-scroll .btn-primary:disabled { opacity: .6; }
-.atlas-photos button:focus-visible, .atlas-photo-pin:focus-visible { outline: none; }
+.atlas-photos :is(.atlas-photo-trigger, .btn-primary, .btn-secondary, .atlas-photo-clear, .atlas-photo-item):focus-visible, .atlas-photo-pin:focus-visible { outline: none; }
 .atlas-photo-scroll .btn-secondary:focus-visible { color: var(--accent); }
 .atlas-photo-scroll .btn-primary:focus-visible {
   color: color-mix(in srgb, var(--primary-foreground) 58%, var(--accent));
@@ -141,7 +141,7 @@
 
 .atlas-photo-pin img { border-radius: 9px; }
 .atlas-photo-pin:is(:focus-visible, :hover) { background: var(--accent); color: var(--accent-foreground); }
-.atlas-photo-pin:active, .atlas-photo-scroll button:enabled:active { opacity: .75; }
+.atlas-photo-pin:active, .atlas-photo-scroll :is(.btn-primary, .btn-secondary, .atlas-photo-clear, .atlas-photo-item):enabled:active { opacity: .75; }
 
 @media (max-width: 360px) {
   .atlas-photos .atlas-photo-trigger { padding-inline: 11px; font-size: 13px; }

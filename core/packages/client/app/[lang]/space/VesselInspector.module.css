@@ -140,11 +140,11 @@
 .list h3 { margin: 12px 12px 3px; font-size: 12px; color: var(--muted-foreground); font-weight: 550; }
 .list > :first-child h3 { margin-top: 2px; }
 .row { gap: 1px; }
-.row > button:first-child { text-align: start; flex: 1; min-width: 0; min-height: 44px; overflow-wrap: anywhere; }
+.row > :global(.space-shortcut) { text-align: start; flex: 1; min-width: 0; min-height: 44px; overflow-wrap: anywhere; }
 .row small { flex: none; min-width: 2ch; }
-.row > button:last-child, .row[data-removed] { color: var(--muted-foreground); }
-.row[data-removed] > button:first-child { text-decoration: line-through; }
-.row > button:focus-visible small, .row > button[aria-pressed="true"] small { color: inherit; }
+.row > :global(.space-icon), .row[data-removed] { color: var(--muted-foreground); }
+.row[data-removed] > :global(.space-shortcut) { text-decoration: line-through; }
+.row > :global(.space-shortcut):focus-visible small, .row > :global(.space-shortcut)[aria-pressed="true"] small { color: inherit; }
 .details { padding: 6px 12px 0; }
 .details dl { margin: 0; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .details dt, .details p { margin: 0; font-size: 12px; color: var(--muted-foreground); }
