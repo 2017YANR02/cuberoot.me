@@ -1110,9 +1110,10 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
       retryBusy(seconds, retry);
     };
 
+    const failUpdate = () => failWith(tr({ zh: '暂时无法更新，请稍后重试。', en: 'Unable to update right now. Please try again later.' }));
     const startSse = async (resume = false) => {
       try { await ensureCompetitionAccess(); } catch (error) {
-        if (!(error instanceof CompetitionVerificationRequired)) failWith((error as Error).message);
+        if (!(error instanceof CompetitionVerificationRequired)) failWith(tr({ zh: '验证暂时不可用，请稍后重试。', en: 'Verification is temporarily unavailable. Please try again later.' }));
         return;
       }
       if (done || apiAbort.signal.aborted) return;
@@ -1135,13 +1136,13 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                 await handleLimit(r, fallback);
                 return;
               }
-              const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
-              throw new Error(j.error || `HTTP ${r.status}`);
+              failUpdate();
+              return;
             }
             return r.json();
           })
           .then(j => { if (j) finishWith(j); })
-          .catch(e => { if ((e as Error).name !== 'AbortError') failWith((e as Error).message); });
+          .catch(e => { if ((e as Error).name !== 'AbortError') failUpdate(); });
       };
       es.addEventListener('progress', (ev) => {
         if (done) return;
@@ -1151,8 +1152,8 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         try {
           const j = JSON.parse((ev as MessageEvent).data) as CompData;
           finishWith(j);
-        } catch (e) {
-          failWith((e as Error).message);
+        } catch {
+          failUpdate();
         }
       });
       es.addEventListener('error', (ev) => {
@@ -1166,11 +1167,11 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
               retryBusy(j.retryAfter, startSse);
               return;
             }
-            if (j.error) { failWith(j.error); return; }
+            if (j.error) { failUpdate(); return; }
           }
         } catch { /* ignore */ }
         if (resume) {
-          failWith(tr({ zh: '暂时无法更新，请稍后重试。', en: 'Unable to update right now. Please try again later.' }));
+          failUpdate();
           return;
         }
         fallback();
@@ -1211,7 +1212,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
           finishWith(await response.json());
         } catch (e) {
           if (e instanceof CompetitionVerificationRequired || (e as Error).name === 'AbortError' || done) return;
-          failWith(tr({ zh: '暂时无法更新，请稍后重试。', en: 'Unable to update right now. Please try again later.' }));
+          failUpdate();
         }
       };
       // Strict Mode may discard this mount before any browser request is needed.
@@ -1715,9 +1716,10 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
       if (!progress) return tr({ zh: '加载中…', en: 'Loading…'
     });
       const f = progress.filter ? ` ${progress.filter}` : '';
-      const map: Record<string, string> = (isZh
-              ? { 'meta': '读取比赛元数据', 'cubing.results': '加载成绩', 'cubing.filter': '加载分组成员', 'wca.fetch': '从 WCA 拉取', 'wca.transform': '解析 WCA 数据', 'wca_live.results': '从 WCA Live 拉取', 'wca_db.query': '从 WCA 数据库读取', 'wca_db.transform': '解析 WCA 数据' }
-              : { 'meta': 'Reading metadata', 'cubing.results': 'Loading results', 'cubing.filter': 'Loading filters', 'wca.fetch': 'Fetching WCA data', 'wca.transform': 'Parsing WCA data', 'wca_live.results': 'Loading from WCA Live', 'wca_db.query': 'Querying WCA database', 'wca_db.transform': 'Parsing WCA data' });
+      const map = tr<Record<string, string>>({
+        zh: { 'meta': '读取比赛元数据', 'cubing.results': '加载成绩', 'cubing.filter': '加载分组成员', 'wca.fetch': '从 WCA 拉取', 'wca.transform': '解析 WCA 数据', 'wca_live.results': '从 WCA Live 拉取', 'wca_db.query': '从 WCA 数据库读取', 'wca_db.transform': '解析 WCA 数据' },
+        en: { 'meta': 'Reading metadata', 'cubing.results': 'Loading results', 'cubing.filter': 'Loading filters', 'wca.fetch': 'Fetching WCA data', 'wca.transform': 'Parsing WCA data', 'wca_live.results': 'Loading from WCA Live', 'wca_db.query': 'Querying WCA database', 'wca_db.transform': 'Parsing WCA data' },
+      });
       return (map[progress.step] || progress.step) + f;
     })();
     return (
@@ -1753,7 +1755,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
             <div className="comp-err comp-err-block">
               <div className="comp-err-title">{tr({ zh: '加载失败', en: 'Failed to load' })}</div>
               <div className="comp-err-detail">{error || tr({ zh: '暂无比赛数据', en: 'Competition data is unavailable' })}</div>
-              <button type="button" className="comp-go-btn" onClick={refresh}>{tr({ zh: '重试', en: 'Retry' })}</button>
+              <button type="button" className="btn-primary" onClick={refresh}>{tr({ zh: '重试', en: 'Retry' })}</button>
             </div>
           )}
         </div>
@@ -1977,7 +1979,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
             items={[
               ...(hasPodiumTab ? [{ value: 'podium' as const, label: compRecords.length || recordNews.length
                 ? tr({ zh: '纪录和领奖台', en: 'Records & Podiums' }) : tr({ zh: '领奖台', en: 'Podiums' }) }] : []),
-              { value: 'result', label: isZh ? '成绩' : isWca ? 'Results' : 'Live' },
+              { value: 'result', label: tr({ zh: '成绩', en: isWca ? 'Results' : 'Live' }) },
               { value: 'psych', label: tr({ zh: '预排名', en: 'Psych Sheet' }) },
               { value: 'schedule', label: tr({ zh: '赛程', en: 'Schedule' }) },
               ...(showScramblesTab ? [{ value: 'scramble' as const, label: tr({ zh: '打乱', en: 'Scrambles' }) }] : []),
@@ -2154,7 +2156,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                 onChange={e => onChangeFilter(e.target.value)}
               >
                 {filterOptions.map(f => (
-                  <option key={f.value} value={f.value}>{(isZh ? f.labelZh : f.labelEn)}</option>
+                  <option key={f.value} value={f.value}>{tr({ zh: f.labelZh, en: f.labelEn })}</option>
                 ))}
               </select>}
               {hasMyResults && (
@@ -2611,7 +2613,7 @@ function CompInfoRows({
           <dd className="comp-info-value">
             {r.value}
             {i === 0 && pastRows.length > 0 && (
-              <PastRowsPopover rows={pastRows} isZh={isZh} />
+              <PastRowsPopover rows={pastRows} />
             )}
           </dd>
         </div>
@@ -2620,9 +2622,7 @@ function CompInfoRows({
   );
 }
 
-function PastRowsPopover({
-  rows, isZh,
-}: { rows: { label: string; value: React.ReactNode }[]; isZh: boolean }) {
+function PastRowsPopover({ rows }: { rows: { label: string; value: React.ReactNode }[] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -2648,7 +2648,7 @@ function PastRowsPopover({
         type="button"
         className="comp-info-past-trigger"
         onClick={() => setOpen(o => !o)}
-        aria-label={(isZh ? `已过期 ${rows.length} 项` : `${rows.length} past`)}
+        aria-label={tr({ zh: `已过期 ${rows.length} 项`, en: `${rows.length} past` })}
       >
         <Info size={14} />
       </button>
@@ -3326,7 +3326,7 @@ function CombinedDualRoundsTable({ data, ev, r1, r2, search = '', isZh, pbMap, c
             <th className="th-dual-round">
               <span className="wp-th-info">
                 {tr({ zh: '轮次', en: 'Round' })}
-                <InfoTooltip content={(isZh ? ROUND_HINT_ZH : ROUND_HINT_EN)} />
+                <InfoTooltip content={tr({ zh: ROUND_HINT_ZH, en: ROUND_HINT_EN })} />
               </span>
             </th>
             {(() => {
@@ -4006,11 +4006,11 @@ function CuberModal({ number, data, isZh, pbMap, changeMap, personal = false, lo
               <Download size={14} />
             </button>
           </div>
-          <button type="button" className="comp-modal-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="comp-modal-close" onClick={onClose} aria-label={tr({ zh: '关闭', en: 'Close' })}>
             <XIcon size={18} />
           </button>
         </header>
-        <div className="comp-modal-body">
+        <div className="comp-modal-body" data-table-scroll>
           {loading ? (
             <div className="comp-empty" role="status"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>
           ) : groups.length === 0 ? (
@@ -4322,7 +4322,7 @@ function RoundResultModal({ number, eventId, roundId, data, newsComp, compStartD
     try {
       const json = await prefetchRef.current;
       if (!json) throw new Error('prefetch failed');
-      const text = `${isZh ? json.cn : json.en}\n${json.url}`;
+      const text = `${tr({ zh: json.cn, en: json.en })}\n${json.url}`;
       if (!await copy(text)) console.error('[comp copy] clipboard write failed');
     } catch (error) {
       console.error('[comp copy] failed:', error);
@@ -4380,7 +4380,7 @@ function RoundResultModal({ number, eventId, roundId, data, newsComp, compStartD
               flag={<><Flag iso2={iso2} className="comp-flag" />{' '}</>} />
             {place !== null && <span className="comp-round-modal-place">#{place}</span>}
           </div>
-          <button type="button" className="comp-modal-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="comp-modal-close" onClick={onClose} aria-label={tr({ zh: '关闭', en: 'Close' })}>
             <XIcon size={18} />
           </button>
         </header>

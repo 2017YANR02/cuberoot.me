@@ -13,7 +13,7 @@ import {
   advancementText, dayHeaderLabel, fullDateLabel, roundIdOf,
   type ScheduleData,
 } from '@/lib/comp-schedule';
-import { tr } from '@/i18n/tr';
+import { T, tr } from '@/i18n/tr';
 import BoolToggle from '@/components/BoolToggle';
 import H2hMarker from './H2hMarker';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
@@ -223,11 +223,12 @@ function TableView({ data, tz, isZh, compName, detailsExpanded }: {
                   <CalendarPlus size={19} />
                 </a>
               )}
-              {(isZh
-                                    ? `${fullDateLabel(d.dateKey, true)} 赛程`
-                                    : `Schedule for ${fullDateLabel(d.dateKey, false)}`)}
+              {tr({
+                zh: `${fullDateLabel(d.dateKey, true)} 赛程`,
+                en: `Schedule for ${fullDateLabel(d.dateKey, false)}`,
+              })}
             </h2>
-            <div className="sched-table-wrap">
+            <div className="sched-table-wrap" data-table-scroll>
               <table className={`sched-table${detailsExpanded ? '' : ' sched-table--details-hidden'}`}>
                 <thead>
                   <tr>
@@ -304,17 +305,17 @@ function TableView({ data, tz, isZh, compName, detailsExpanded }: {
         );
       })}
 
-      <ScheduleLegend isZh={isZh} hasCutoff={hasCutoff} />
+      <ScheduleLegend hasCutoff={hasCutoff} />
     </div>
   );
 }
 
 // Explanatory legend below the tables — targets of the "Time limit" / "Cutoff"
 // column-header links, mirroring the WCA competition page.
-function ScheduleLegend({ isZh, hasCutoff }: { isZh: boolean; hasCutoff: boolean }) {
+function ScheduleLegend({ hasCutoff }: { hasCutoff: boolean }) {
   const reg = (n: string) => (
     <a href={`${WCA_REGS}#${n}`} target="_blank" rel="noreferrer">
-      {(isZh ? `规则 ${n}` : `Regulation ${n}`)}
+      {tr({ zh: `规则 ${n}`, en: `Regulation ${n}` })}
     </a>
   );
   return (
@@ -322,11 +323,10 @@ function ScheduleLegend({ isZh, hasCutoff }: { isZh: boolean; hasCutoff: boolean
       <h4 id="sched-time-limit">{tr({ zh: '还原时限', en: 'Time limit'
     })}</h4>
       <p>
-        {(isZh ? (
-                        <>若你在还原过程中达到还原时限,裁判会喊停,你的成绩将记为 DNF(见 {reg('A1a4')})。</>
-                      ) : (
-                        <>If you reach the time limit during your solve, the judge will stop you and your result will be DNF (see {reg('A1a4')}).</>
-                      ))}
+        <T
+          zh={<>若你在还原过程中达到还原时限,裁判会喊停,你的成绩将记为 DNF(见 {reg('A1a4')})。</>}
+          en={<>If you reach the time limit during your solve, the judge will stop you and your result will be DNF (see {reg('A1a4')}).</>}
+        />
       </p>
 
       {hasCutoff && (
@@ -334,11 +334,10 @@ function ScheduleLegend({ isZh, hasCutoff }: { isZh: boolean; hasCutoff: boolean
           <h4 id="sched-cutoff">{tr({ zh: '及格线', en: 'Cutoff'
         })}</h4>
           <p>
-            {(isZh ? (
-                                    <>及格线是进入第二阶段所需达到的成绩(见 {reg('9g')})。</>
-                                  ) : (
-                                    <>The result to beat to proceed to the second phase of a cutoff round (see {reg('9g')}).</>
-                                  ))}
+            <T
+              zh={<>及格线是进入第二阶段所需达到的成绩(见 {reg('9g')})。</>}
+              en={<>The result to beat to proceed to the second phase of a cutoff round (see {reg('9g')}).</>}
+            />
           </p>
         </>
       )}
@@ -346,11 +345,10 @@ function ScheduleLegend({ isZh, hasCutoff }: { isZh: boolean; hasCutoff: boolean
       <h4 id="sched-format">{tr({ zh: '赛制', en: 'Format'
     })}</h4>
       <p>
-        {(isZh ? (
-                        <>赛制规定如何依据成绩对选手排名。每个项目允许的赛制见 {reg('9b')},各赛制的说明见 {reg('9f')}。</>
-                      ) : (
-                        <>The format describes how to determine the ranking of competitors based on their results. The list of allowed formats per event is described in {reg('9b')}. See {reg('9f')} for a description of each format.</>
-                      ))}
+        <T
+          zh={<>赛制规定如何依据成绩对选手排名。每个项目允许的赛制见 {reg('9b')},各赛制的说明见 {reg('9f')}。</>}
+          en={<>The format describes how to determine the ranking of competitors based on their results. The list of allowed formats per event is described in {reg('9b')}. See {reg('9f')} for a description of each format.</>}
+        />
       </p>
 
       <h4 id="sched-advancement">{tr({ zh: '晋级条件', en: 'Advancement Condition'

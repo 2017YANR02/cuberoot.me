@@ -490,7 +490,7 @@ const partsFormat = formatter('en-CA', {
 });
 const labels = (['en-US', 'zh-CN'] as const).map(locale => ({
   header: formatter(locale, { weekday: 'short', month: 'short', day: 'numeric' }),
-  date: formatter(locale, { weekday: locale === 'zh-CN' ? 'short' : 'long', month: 'long', day: 'numeric', year: 'numeric' }),
+  weekday: formatter(locale, { weekday: 'short' }),
   clock: formatter(locale, { hour: 'numeric', minute: '2-digit' }),
 }));
 
@@ -669,12 +669,10 @@ export function dayHeaderLabel(dateKey: string, _timeZone: string, isZh: boolean
   return labels[isZh ? 1 : 0].header('UTC').format(dt);
 }
 
-// Full localized date for the WCA-style table heading "Schedule for <date>".
-// en mirrors luxon DATE_HUGE ("Wednesday, June 3, 2026");zh 用短星期(周三,issue #33
-// 站内统一「周X」不用「星期X」)-> "2026年6月3日周三"。
+// The selected zone already determined the day key. Do not shift it a second time.
 export function fullDateLabel(dateKey: string, isZh: boolean): string {
   const dt = new Date(`${dateKey}T00:00:00Z`);
-  return labels[isZh ? 1 : 0].date('UTC').format(dt);
+  return `${dateKey} ${labels[isZh ? 1 : 0].weekday('UTC').format(dt)}`;
 }
 
 // Locale-aware clock label like the WCA table (luxon TIME_SIMPLE):
