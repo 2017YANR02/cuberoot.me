@@ -20,6 +20,7 @@ import {
   type Sq1AlgTrainerRound,
   type Sq1MiddleStrategy,
 } from '@/lib/sq1-alg-trainer';
+import { allowsTrainingShortcut } from '@/lib/training-shortcut';
 import { persistItem } from '@/lib/safe-storage';
 import styles from './Sq1AlgorithmTrainer.module.css';
 
@@ -52,11 +53,6 @@ function readPreferences(): { selected: Set<string>; middle: Sq1MiddleStrategy }
   } catch {
     return { selected: new Set(ALL_IDS), middle: 'random' };
   }
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.matches('input, textarea, select, button, [contenteditable="true"]');
 }
 
 export default function Sq1AlgorithmTrainer() {
@@ -116,7 +112,7 @@ export default function Sq1AlgorithmTrainer() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== 'Space' || event.repeat || isTypingTarget(event.target)) return;
+      if (event.code !== 'Space' || event.repeat || event.shiftKey || !allowsTrainingShortcut(event)) return;
       event.preventDefault();
       generate();
     };

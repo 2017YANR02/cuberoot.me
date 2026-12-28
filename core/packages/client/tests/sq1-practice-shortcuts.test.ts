@@ -2,6 +2,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import Sq1AlgorithmTrainer from '@/components/Sq1AlgorithmTrainer';
 import { Sq1ParityGame, Sq1ShapeTrainer } from '@/components/Sq1PracticeTools';
 
 const { generate, record } = vi.hoisted(() => ({
@@ -15,14 +16,16 @@ vi.mock('@/lib/sq1-tools', async original => ({
   ...await original<typeof import('@/lib/sq1-tools')>(), generateSq1ShapeScramble: generate,
 }));
 vi.mock('@/hooks/useTrainingStats', () => ({ useTrainingStats: () => ({ record }) }));
-vi.mock('@/components/TrainingStatsPanel', () => ({ default: () => null, TrainingSelfPractice: () => null }));
+vi.mock('@/components/TrainingStatsPanel', () => ({ default: () => null, TrainingSelfPractice: () => null, TrainingSelfCheck: () => null }));
 vi.mock('@/components/TrainingSettings', () => ({ SettingsPopover: () => null }));
 vi.mock('@/components/CaseThumb', () => ({ CaseThumb: () => null }));
 vi.mock('@/components/BoolToggle', () => ({ default: () => null }));
 vi.mock('@/components/StartupStatus', () => ({ ClientLoadStatus: () => null }));
-vi.mock('@/components/AppLink', () => ({ default: () => null }));
-vi.mock('@/components/MoreToggle', () => ({ default: () => null }));
-vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));
+vi.mock('@/components/AppLink', () => ({ default: 'a' }));
+vi.mock('@/components/ListSelect', () => ({ ListSelect: () => null }));
+vi.mock('@/components/Sq1StateSvg', () => ({ Sq1StateSvg: () => null }));
+vi.mock('@/components/MoreToggle', () => ({ default: 'summary' }));
+vi.mock('@/i18n/tr', () => ({ useLang: () => 'en', tr: ({ en }: { en: string }) => en }));
 
 let root: ReturnType<typeof createRoot>;
 let host: HTMLDivElement;
@@ -34,6 +37,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root.unmount());
+  host.remove();
+  localStorage.removeItem('sq1:algorithm-trainer:v1');
   localStorage.removeItem('sq1:shape-trainer');
   vi.clearAllMocks();
   vi.unstubAllGlobals();
@@ -73,4 +78,30 @@ it('ignores held exclusions and reveals the current case by Space or button duri
   expect(generate).toHaveBeenCalledTimes(2);
   await press(' ', { shiftKey: true });
   expect(host.textContent).toContain('No shape pairs match');
+});
+
+it('keeps the SQ1 algorithm round when Space belongs to a summary, link or shortcut', () => {
+  document.body.append(host);
+  localStorage.setItem('sq1:algorithm-trainer:v1', JSON.stringify({ selectedIds: ['permute-last-layer:even:3'] }));
+  act(() => root.render(React.createElement(Sq1AlgorithmTrainer)));
+  const link = host.querySelector('a')!;
+  const initial = link.href;
+  expect(initial).toContain('?alg=');
+  // Clear the pool so an unintended new round deterministically removes the current scramble.
+  act(() => [...host.querySelectorAll('button')].find(button => button.textContent === 'None')!.click());
+  function space(target: HTMLElement, options: KeyboardEventInit = {}) {
+    target.focus();
+    const event = new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true, ...options });
+    act(() => { target.dispatchEvent(event); });
+    return event.defaultPrevented;
+  }
+  expect(space(host.querySelector('summary')!)).toBe(false);
+  expect(space(link)).toBe(false);
+  link.blur();
+  for (const key of ['ctrlKey', 'altKey', 'shiftKey', 'metaKey', 'repeat', 'isComposing']) {
+    expect(space(document.body, { [key]: true })).toBe(false);
+  }
+  expect(link.href).toBe(initial);
+  expect(space(document.body)).toBe(true);
+  expect(link.href).not.toContain('?alg=');
 });
