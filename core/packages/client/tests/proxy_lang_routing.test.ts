@@ -47,7 +47,7 @@ describe('retired architecture URLs', () => {
 
 it.each([
   ['/zh/competitions/admin/review', {}, '/zh/competitions/workspace/review'],
-  ['/en/competitions/admin/review', {}, '/competitions/workspace/review'],
+  ['/en/competitions/admin/review', { 'accept-language': 'zh-CN' }, '/en/competitions/workspace/review'],
   ['/competitions/admin/review', { cookie: 'lang=en' }, '/competitions/workspace/review'],
   ['/competitions/admin/review', { 'accept-language': 'zh-CN' }, '/zh/competitions/workspace/review'],
 ] as const)('redirects the legacy review alias %s before rendering', async (path, headers, target) => {

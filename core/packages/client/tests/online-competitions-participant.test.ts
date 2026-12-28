@@ -1272,10 +1272,10 @@ describe('online competition views', () => {
   it.each([
     { lang: 'zh', segments: ['supervise'], query: {}, target: '/zh/competitions/workspace/supervise' },
     { lang: 'en', segments: ['supervise', 'session'], query: { match: 'table', tag: ['a', 'b'] },
-      target: '/competitions/workspace/supervise/session?match=table&tag=a&tag=b' },
+      target: '/en/competitions/workspace/supervise/session?match=table&tag=a&tag=b' },
     { lang: 'zh', segments: ['admin', 'review'], query: {}, target: '/zh/competitions/workspace/review' },
     { lang: 'en', segments: ['admin', 'organizer-applications'], query: { tab: 'events' },
-      target: '/competitions/workspace/review?tab=organizers' },
+      target: '/en/competitions/workspace/review?tab=organizers' },
   ])('redirects legacy $lang entry $segments to $target', async ({ lang, segments, query, target }) => {
     await expect(CompetitionPage({
       params: Promise.resolve({ lang, segments }), searchParams: Promise.resolve(query),

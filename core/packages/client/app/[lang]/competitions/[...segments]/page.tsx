@@ -41,7 +41,7 @@ export default async function CompetitionPage({ params, searchParams }: RoutePar
       }
     }
     if (segments[1] === 'organizer-applications') query.set('tab', 'organizers');
-    const prefix = lang === 'zh' ? '/zh' : '';
+    const prefix = lang === 'zh' ? '/zh' : '/en';
     redirect(`${prefix}${competitionWorkspaceHref(match.mode, match.id)}${query.size ? `?${query}` : ''}`);
   }
   const title = match.mode === 'apply' ? COMPETITION_WORKSPACES.apply.title[lang === 'zh' ? 'zh' : 'en'] : undefined;
