@@ -7,14 +7,14 @@
  */
 import PageHeading from '@/components/PageHeading';
 import { userErrorMessage } from '@/lib/user-error';
-import { useEffect, useState, useRef, useMemo } from 'react';
+import { useRef, useMemo } from 'react';
 import Link from '@/components/AppLink';
 import { useParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { TriangleAlert } from '@app-foundation/icons/lucide';
-import type { ReconSolve } from '@cuberoot/shared';
 import { getReconScramble } from '@cuberoot/shared/recon-completion';
-import { getRecon } from '@/lib/recon-api';
+import { useOwnerKey } from '@/lib/auth-store';
+import { useReconDetailData } from '../../useReconDetailData';
 import { ownerDisplayName } from '@/lib/cuber-name-display';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import ReconPlayerCanvas from '@/components/recon/ReconPlayerCanvas';
@@ -39,19 +39,10 @@ export default function ReconAltViewClient() {
   useDocumentTitle('替代解', 'Alternative Solution');
   const isMobile = useIsMobile();
 
-  const [parent, setParent] = useState<ReconSolve | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
+  const viewer = useOwnerKey();
+  const { solve: parent, loading, error } = useReconDetailData(parentId, undefined, viewer);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const playerRef = useRef<any>(null);
-
-  useEffect(() => {
-    if (!parentId) return;
-    getRecon(Number(parentId))
-      .then(p => { setParent(p); setLoading(false); })
-      .catch((e: unknown) => { setError(userErrorMessage(e, { zh: '解法加载失败，请重试。', en: 'Could not load alternative solution.' })); setLoading(false); });
-  }, [parentId]);
 
   const idx = altIdxStr ? Number(altIdxStr) : -1;
   const alt = parent?.alternatives?.[idx];
@@ -68,7 +59,7 @@ export default function ReconAltViewClient() {
   if (error || !parent) {
     return (
       <div className="recon-page">
-        <div className="recon-error"><TriangleAlert size={16} /> {error || t('recon.notFound')}</div>
+        <div className="recon-error"><TriangleAlert size={16} /> {error ? userErrorMessage(error, { zh: '解法加载失败，请重试。', en: 'Could not load alternative solution.' }) : t('recon.notFound')}</div>
       </div>
     );
   }

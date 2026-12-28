@@ -6,7 +6,8 @@ import { getRecon } from '@/lib/recon-api';
 type ReconSolve = Awaited<ReturnType<typeof getRecon>>;
 
 /** This page's ISR seed is a first paint, not proof of freshness. */
-export function useReconDetailData(id: string, initialSolve?: ReconSolve, viewerId?: number) {
+export function useReconDetailData(id: string, initialSolve?: ReconSolve, viewerId?: string | number) {
+  const [scope, setScope] = useState({ id, viewerId });
   const [solve, setSolve] = useState<ReconSolve | null>(initialSolve ?? null);
   const [loading, setLoading] = useState(!initialSolve);
   const [error, setError] = useState<string | null>(null);
@@ -16,6 +17,7 @@ export function useReconDetailData(id: string, initialSolve?: ReconSolve, viewer
     let active = true;
     let requestVersion = 0;
     let hasSolve = !!initialSolve && String(initialSolve.id) === id;
+    setScope({ id, viewerId });
     setSolve(hasSolve ? initialSolve! : null);
     setLoading(!hasSolve);
     setError(null);
@@ -61,5 +63,9 @@ export function useReconDetailData(id: string, initialSolve?: ReconSolve, viewer
     alternativesRevision.current++;
   };
 
+  // Effects run after paint. Never expose the previous viewer's data during that render.
+  if (scope.id !== id || scope.viewerId !== viewerId) {
+    return { solve: null, loading: true, error: null, setAlternatives };
+  }
   return { solve, loading, error, setAlternatives };
 }
