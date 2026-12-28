@@ -353,6 +353,12 @@ export function buildPushCheckPlan(
     }
   }
 
+  if (all || hasPrefix(['core/packages/shared/src/assistant_resources.ts', 'core/packages/client/app/[lang]/dev/api/page.tsx',
+    'core/scripts/assistant-data-audit.', 'core/scripts/assistant-acceptance.'])) {
+    tasks.push({ id: 'assistant-data-contracts', label: 'Assistant resource and API catalog contracts',
+      command: process.execPath, args: ['--test', 'scripts/assistant-data-audit.test.mts', 'scripts/assistant-acceptance.test.mts'], cwd: CORE_ROOT });
+  }
+
   if (touchesCiScripts) {
     const ciDir = resolve(CORE_ROOT, 'scripts/ci');
     const ciTests = readdirSync(ciDir)
