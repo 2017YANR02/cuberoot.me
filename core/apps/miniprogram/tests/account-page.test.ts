@@ -273,6 +273,34 @@ describe('mini program account page', () => {
     },
   );
 
+  it.each(['encoded', 'decoded', 'mismatched', 'foreign', 'malformed', 'open-failed'] as const)(
+    'validates WCA handoff after decoding and copies only the matching ticket URL: %s', async scenario => {
+      const ticket = 'a'.repeat(43);
+      const url = 'https://cuberoot.me/auth/miniprogram/wca-link?ticket=' + ticket;
+      const openUrl = vi.fn(({ success, fail }) => scenario === 'open-failed' ? fail() : success());
+      const setClipboardData = vi.fn(({ success }) => success());
+      const showModal = vi.fn();
+      const page = await loadPage({
+        getStorageSync: (key: string) => key === 'cuberoot:session'
+          ? { token: 't'.repeat(20), user: { uid: 12, name: 'Member', wcaId: null } } : null,
+        getLaunchOptionsSync: normalLaunchOptions, setNavigationBarTitle: vi.fn(),
+        showShareMenu: vi.fn(), openUrl, setClipboardData, showModal,
+      });
+      const wcaUrl = scenario === 'decoded' ? url : scenario === 'malformed' ? '%xx'
+        : encodeURIComponent(scenario === 'foreign' ? url.replace('cuberoot.me', 'example.org')
+          : scenario === 'mismatched' ? url.replace(ticket, 'b'.repeat(43)) : url);
+      page.onLoad({ wcaLink: ticket, wcaUrl });
+      if (['mismatched', 'foreign', 'malformed'].includes(scenario)) {
+        expect(openUrl).not.toHaveBeenCalled();
+        expect(page.data.accountError).toContain('WCA');
+      } else expect(openUrl).toHaveBeenCalledWith(expect.objectContaining({ url }));
+      if (scenario === 'open-failed') {
+        await vi.waitFor(() => expect(showModal).toHaveBeenCalledOnce());
+        expect(setClipboardData).toHaveBeenCalledWith(expect.objectContaining({ data: url }));
+      } else expect(setClipboardData).not.toHaveBeenCalled();
+    },
+  );
+
   it('does not open or copy a legacy WCA browser authorization in Douyin', async () => {
     const openUrl = vi.fn(), setClipboardData = vi.fn(), request = vi.fn();
     const page = await loadPage({

@@ -45,15 +45,7 @@ export async function openExternalUrl(url: string): Promise<boolean> {
       fail?(error: { errMsg?: string }): void;
     }) => void;
   };
-  if (typeof api.openUrl !== 'function') {
-    api.setClipboardData({ data: url });
-    api.showModal({
-      title: '请在浏览器打开',
-      content: '绑定 WCA 需要使用系统浏览器，链接已复制。',
-      showCancel: false,
-    });
-    return false;
-  }
+  if (typeof api.openUrl !== 'function') return false;
   return new Promise((resolve) => {
     api.openUrl!({ url, success: () => resolve(true), fail: () => resolve(false) });
   });

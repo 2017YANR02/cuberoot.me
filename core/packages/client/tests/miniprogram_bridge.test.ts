@@ -45,6 +45,24 @@ describe('Mini Program web-view bridge', () => {
     expect(switchTab).not.toHaveBeenCalled();
   });
 
+  it.each(['success', 'fail'] as const)('reopens the WeChat account tab for WCA linking on iOS: %s', async result => {
+    const navigateTo = vi.fn();
+    const reLaunch = vi.fn((options: { url: string; success(): void; fail(): void }) => options[result]());
+    const ticket = 'a'.repeat(43);
+    const url = 'https://cuberoot.me/auth/miniprogram/wca-link?ticket=' + ticket;
+    const getEnv = vi.fn((cb: (env: object) => void) => cb({ miniprogram: true }));
+    vi.stubGlobal('window', {
+      addEventListener: vi.fn(), clearTimeout, setTimeout, navigator: { userAgent: 'iPhone MicroMessenger' },
+      wx: { miniProgram: { navigateTo, reLaunch, getEnv } },
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ticket, url })));
+    const { openMiniProgramWcaLink } = await import('@/lib/miniprogram-bridge');
+    await expect(openMiniProgramWcaLink('native-session')).resolves.toBe(result === 'success');
+    expect(getEnv).toHaveBeenCalledOnce();
+    expect(navigateTo).not.toHaveBeenCalled();
+    expect(reLaunch.mock.calls[0][0].url).toBe(`/pages/account/index?wcaLink=${ticket}&wcaUrl=${encodeURIComponent(url)}`);
+  });
+
   it('opens native WeChat order checkout without forwarding credentials or an arbitrary URL', async () => {
     const navigateTo = vi.fn((options: { success(): void }) => options.success());
     vi.stubGlobal('window', { addEventListener: vi.fn(), clearTimeout, setTimeout, navigator: { userAgent: 'MicroMessenger miniProgram' }, wx: { miniProgram: { navigateTo } } });
