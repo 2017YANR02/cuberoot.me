@@ -1,4 +1,5 @@
-import { createWaveField, type WaterSource } from './home-water';
+import { createWaveField } from './wave-field';
+import type { WaterSource } from './home-water';
 
 // Observe the same water from a low camera, with a diffuse white screen
 // under the tank. Grid units are independent of the viewport and device DPR.
