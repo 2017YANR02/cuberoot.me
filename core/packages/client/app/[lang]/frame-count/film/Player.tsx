@@ -28,7 +28,10 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
   const paint = useMemo(() => makePainter(project, art), [project, art]);
   const tableKey = filmTableKey(project);
   const [sceneError, setSceneError] = useState(false);
-  const [model, setModel] = useState<{ clip: Clip; cube: FilmCube }>();
+  // A new clock can reuse the notation object. Tie drawing and audio to
+  // the exact renderer lifetime, including seeks during an alignment scan.
+  const sceneKey = useMemo(() => ({}), [clip.source, clip.replay, clip.captions, clip.score, clip.stop, active, tableKey]);
+  const [model, setModel] = useState<{ key: object; cube: FilmCube }>();
   useEffect(() => {
     setSceneError(false);
     if (!active || !clip.replay) return;
@@ -38,11 +41,12 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
       if (!cube) return;
       if (ctrl.signal.aborted) { cube.dispose(); return; }
       instance = cube;
-      setModel({ clip, cube });
+      setModel({ key: sceneKey, cube });
     }).catch(() => { if (!ctrl.signal.aborted) setSceneError(true); });
     return () => { ctrl.abort(); instance?.dispose(); setModel(undefined); };
-  }, [clip.replay, clip.captions, clip.score, clip.stop, active, tableKey]);
-  const scene = model && model.clip.replay === clip.replay && 'sound' in model.cube ? model.cube : undefined;
+  }, [sceneKey]);
+  const cube = model?.key === sceneKey ? model.cube : undefined;
+  const scene = cube && 'sound' in cube ? cube : undefined;
   const canvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [time, setTime] = useState(0);
@@ -131,11 +135,11 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
     const el = video.current!;
     const ctx = canvas.current!.getContext('2d');
     if (!ctx || !active) return;
-    const draw = () => { if (el.readyState >= 2) paint(ctx, el, index, time, model && model.clip.replay === clip.replay ? model.cube : undefined); };
+    const draw = () => { if (el.readyState >= 2) paint(ctx, el, index, time, cube); };
     draw();
     el.addEventListener('seeked', draw);
     return () => el.removeEventListener('seeked', draw);
-  }, [paint, time, index, active, loaded, model, clip]);
+  }, [paint, time, index, active, loaded, cube]);
 
   return <>
     <video playsInline hidden ref={video} preload="auto" muted={project.mute}
