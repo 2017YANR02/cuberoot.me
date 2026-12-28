@@ -28,6 +28,12 @@ test('manual playback validates a supplied scramble and refuses to drop broken n
   await expect(manualReplay({ ...input, scramble: '', solution: '5Rw U' })).rejects.toThrow();
 });
 
+test('cross-stage cancellation brackets keep stage boundaries and distinguish wide and inner turns', async () => {
+  const replay = await manualReplay({ event: '666', scramble: '',
+    solution: "3r (R // Center (1.2)\nR) 3R (F U)2 // Edges" });
+  expect(replay.manual?.stages.map(s => s.moves)).toEqual([['3Rw', 'R'], ['R', '3R', 'F', 'U', 'F', 'U']]);
+});
+
 test.each(['222', '333', '444', '555', '666', '777'])('the %s display engine lands solved even after a backward seek', async event => {
   const solution = event === '222' ? "x U F' R" : event === '333' ? "r U' M2 R F y" : "Rw U 2R 3Uw' F2 x L";
   const replay = await manualReplay({ event, scramble: '', solution });

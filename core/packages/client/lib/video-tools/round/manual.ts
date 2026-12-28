@@ -25,7 +25,10 @@ export async function manualReplay(input: ManualInput): Promise<NonNullable<Clip
     const moves: string[] = [];
     if (!code) return moves;
     for (const node of parseCubeAlg(code).experimentalExpand()) {
-      const move = node.toString().replace(/^([XYZ])/, c => c.toLowerCase());
+      // Historical big-cube records mix 3r (three layers) and 3R (only
+      // the third layer). Canonicalize the former without changing the latter.
+      const move = node.toString().replace(/^(\d+(?:-\d+)?)([urfdlb])/, (_, n, face) => n + face.toUpperCase() + 'w')
+        .replace(/^([XYZ])/, c => c.toLowerCase());
       if (!move.trim()) continue;
       if (--remaining < 0 || !supportsReplayMove(move, order)) throw Error('Unsupported turn');
       moves.push(move);
@@ -34,8 +37,21 @@ export async function manualReplay(input: ManualInput): Promise<NonNullable<Clip
   }
   const stages: ManualPlan['stages'] = [];
   const inspection: string[] = [];
-  for (const { text, inspection: opening, seconds } of solutionLines(solution)) {
-    const moves = expand(text);
+  const rows = solutionLines(solution);
+  // Historical reconstructions bracket cancellations across stage boundaries.
+  // Ignore only matched, unmodified cross-line pairs. Keep (R U)2 intact.
+  const codes = rows.map(row => row.text.split('//')[0].split(''));
+  const stack: [number, number][] = [];
+  codes.forEach((line, i) => line.forEach((char, j) => {
+    if (char === '(') stack.push([i, j]);
+    if (char !== ')') return;
+    const open = stack.pop();
+    if (open && open[0] !== i && !/[0-9']/.test(line[j + 1] ?? '')) {
+      codes[open[0]][open[1]] = line[j] = ' ';
+    }
+  }));
+  for (const [i, { text, inspection: opening, seconds }] of rows.entries()) {
+    const moves = expand(codes[i].join(''));
     if (!moves.length) continue;
     if (opening) {
       if (stages.length || moves.some(m => !/^[xyz]/.test(m))) throw Error('Invalid inspection');
