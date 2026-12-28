@@ -719,6 +719,12 @@
   border-bottom: 1px solid var(--border-default);
   white-space: nowrap;
 }
+/* A horizontal scrollport prevents viewport sticking. Keeping each column
+   sticky there makes WebKit repaint the table during vertical scrolling. */
+.comp-table-wrap.stk-overflow .comp-table thead th { position: static; }
+@media (max-width: 767px), (any-pointer: coarse) {
+  .comp-table-wrap .comp-table thead th { position: static; }
+}
 .comp-table tbody td {
   padding: 7px 10px;
   white-space: nowrap;
