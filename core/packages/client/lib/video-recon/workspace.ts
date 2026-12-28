@@ -931,6 +931,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   function changeTrim(edge: "start" | "end", value: number) {
     const range = trimRange({ start: state.solveStart, end: state.solveEnd }, edge, value, state.duration, state.sourceFps);
     state.solveStart = range.start; state.solveEnd = range.end;
+    hands.trim(range.start, range.end);
     void previewTrim(edge === "start" ? state.solveStart : Math.max(state.solveStart, state.solveEnd - 1 / 1_000_000));
   }
   async function makeThumbnails(token: number) {
@@ -2464,7 +2465,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     selectTab, camera, beginNativeTake, startTimerSolve, stopTimerSolve, deleteTimerSolve, clearTimerSession, openLocalReview, openFile, stopSource, editCrop, applyCrop, closeCrop, setTransform, changeTrim, previewSelection, stepPreview, beginReconstruction, editSolveRange, togglePlayback, changePlaybackSpeed, requestReview, seekReviewIndex, stepReview, loadModel, cleanup, reviewKeydown,
     drawExportWireframe, drawExportHands, drawTimerMovieWireframe, shareWireframes,
     setShowHands(file: File, enabled: boolean) {
-      if (!disposed) hands.toggle(file, enabled);
+      if (disposed) return;
+      const trimmed = state.uploadedFile === file && state.solveEnd > state.solveStart;
+      hands.toggle(file, enabled, trimmed ? state.solveStart : 0, trimmed ? state.solveEnd : Infinity);
     },
     setShowWireframe(value: boolean) {
       state.showWireframe = value;

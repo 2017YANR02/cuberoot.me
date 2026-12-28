@@ -1,9 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { HandSkeleton, type HandPacket } from '@/lib/video-recon/engine/hand-skeleton';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-it('pauses the current file without restarting detection or letting late packets turn it back on', () => {
+it('terminates immediately on disable, ignores late results and restarts only for the final trimmed interval', () => {
+  vi.useFakeTimers();
   const status = vi.fn();
   const skeleton = new HandSkeleton(status);
   const workers: FakeWorker[] = [];
@@ -15,39 +16,50 @@ it('pauses the current file without restarting detection or letting late packets
   }
   vi.stubGlobal('Worker', FakeWorker);
   const file = new File([], 'first.mp4');
-  skeleton.toggle(file, true);
-  skeleton.toggle(file, true);
+  skeleton.trim(1, 2);
+  vi.advanceTimersByTime(500);
+  expect(workers).toHaveLength(0);
+  skeleton.toggle(file, true, 1, 2);
+  skeleton.toggle(file, true, 1, 2);
+  expect(workers).toHaveLength(1);
   const worker = workers[0];
+  expect(worker.postMessage).toHaveBeenCalledWith({ file, start: 1, end: 2 });
   worker.onmessage({ data: { frames: [], progress: 20 } });
   skeleton.toggle(file, false);
-  worker.onmessage({ data: { frames: [], progress: 25 } });
-  expect(status).toHaveBeenLastCalledWith('off');
-  skeleton.toggle(file, true);
-  expect(status).toHaveBeenLastCalledWith(25);
-  expect(worker.postMessage.mock.calls).toEqual([[file], ['pause'], ['resume']]);
-  skeleton.toggle(file, false);
+  expect(worker.terminate).toHaveBeenCalledOnce();
   worker.onmessage({ data: { frames: [], progress: 100 } });
   expect(status).toHaveBeenLastCalledWith('off');
-  skeleton.toggle(file, true);
-  expect(status).toHaveBeenLastCalledWith('ready');
-  expect(workers).toHaveLength(1);
-  skeleton.toggle(new File([], 'second.mp4'), true);
-  expect(workers).toHaveLength(2);
-  skeleton.reset();
+  skeleton.toggle(file, true, 1, 2);
+  expect(status).toHaveBeenLastCalledWith(0);
+  skeleton.trim(1.3, 2);
   expect(workers[1].terminate).toHaveBeenCalledOnce();
+  skeleton.trim(1.4, 2);
+  vi.advanceTimersByTime(500);
+  expect(workers).toHaveLength(3);
+  expect(workers[2].postMessage).toHaveBeenCalledWith({ file, start: 1.4, end: 2 });
+  skeleton.trim(1.6, 2);
+  skeleton.toggle(file, false);
+  vi.advanceTimersByTime(500);
+  expect(workers).toHaveLength(3);
 });
 
-it('feeds strictly increasing detector milliseconds but returns original submillisecond frame times', async () => {
+it('samples at 24 fps only inside the requested clip on the edited movie clock', async () => {
   const detect = vi.fn(() => ({ landmarks: [] }));
   const packets: HandPacket[] = [];
-  const times = [0, 0.0001, 0.0001, 0.0003, 0.04];
-  const send = (data: File | string) => self.onmessage!({ data } as MessageEvent);
+  const requests: number[] = [];
+  const dispose = vi.fn();
   const scope = {
     location: { href: 'https://example.org/workers/hand-skeleton.js' },
     postMessage(packet: HandPacket) { packets.push(packet); },
   };
   vi.stubGlobal('self', scope);
-  vi.doMock('@/lib/video-tools/video-timeline', () => ({ readVideoTimeline: async () => null }));
+  vi.doMock('@/lib/video-tools/video-timeline', async original => ({
+    ...await original<typeof import('@/lib/video-tools/video-timeline')>(),
+    readVideoTimeline: async () => ({
+      videoWindows: [{ start: 0, end: 5, shift: 4 }],
+      duration: 5, movieTime: (timestamp: number) => timestamp - 4,
+    }),
+  }));
   vi.doMock('@mediapipe/tasks-vision', () => ({
     FilesetResolver: { forVisionTasks: vi.fn() },
     HandLandmarker: { createFromOptions: () => ({ detectForVideo: detect, close: vi.fn() }) },
@@ -58,23 +70,24 @@ it('feeds strictly increasing detector milliseconds but returns original submill
       getPrimaryVideoTrack() {
         return { canDecode: () => true, getDisplayWidth: () => 320, getDisplayHeight: () => 240, computeDuration: () => 1 };
       }
-      dispose() {}
+      dispose = dispose;
     },
     CanvasSink: class {
-      async *canvases() {
+      async *canvasesAtTimestamps(times: Iterable<number>) {
         for (const timestamp of times) {
-          if (timestamp === 0.0003) send('pause');
-          yield { timestamp, duration: 0.0001 };
+          requests.push(timestamp);
+          yield { timestamp, duration: 1 / 120 };
         }
       }
     },
   }));
   await import('@/lib/video-recon/engine/hand-skeleton.worker');
-  send(new File([], 'test.mp4'));
-  await new Promise(resolve => setTimeout(resolve, 0));
-  expect(detect).toHaveBeenCalledTimes(2);
-  send('resume');
+  self.onmessage!({ data: { file: new File([], 'test.mp4'), start: 1, end: 2 } } as MessageEvent);
   await vi.waitFor(() => expect(packets.at(-1)).toMatchObject({ progress: 100 }));
-  expect(detect.mock.calls.map(args => (args as unknown[])[1])).toEqual([0, 1, 2, 40]);
-  expect(packets.flatMap(packet => 'frames' in packet ? packet.frames.map(f => f.time) : [])).toEqual([0, 0.0001, 0.0003, 0.04]);
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(requests).toEqual(Array.from({ length: 24 }, (_, i) => 5 + i / 24));
+  expect(detect.mock.calls.map(args => (args as unknown[])[1])).toEqual(requests.map(time => Math.round((time - 4) * 1000)));
+  const frames = packets.flatMap(packet => 'frames' in packet ? packet.frames : []);
+  expect(frames.map(f => f.time)).toEqual(requests.map(time => time - 4));
+  expect(frames.at(-1)!.time + frames.at(-1)!.duration).toBeCloseTo(2);
 });
