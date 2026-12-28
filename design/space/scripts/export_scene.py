@@ -16,7 +16,7 @@ from archive_geometry import check_export_tree
 
 scene = bpy.context.scene
 key = scene.get('space_asset')
-if not isinstance(key, str) or not re.fullmatch(r'shanghai|(minimal|modern|cyberpunk|vintage|italian|penthouse|japanese|company)-(original|island|shanghai)', key):
+if not isinstance(key, str) or not re.fullmatch(r'shanghai|liandao|(minimal|modern|cyberpunk|vintage|italian|penthouse|japanese|company)-(original|island|shanghai)', key):
     raise RuntimeError('Unknown Space asset key')
 # The author may have mounted the large files outside this checkout.
 # Keep the manifest portable even when Blender opens the physical file.

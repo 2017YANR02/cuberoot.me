@@ -18,10 +18,107 @@ const source=staged?resolve(root,'.local-data/space/shanghai-stage'):published;
 const library=resolve(root,'.local-data/space/shanghai-stream');
 const incrementDir=resolve(root,'.local-data/space/shanghai-increment');
 const local=join(assets,'shanghai-stream');
+const resourceManifest=resolve(root,'design/space/references/shanghai-resource-manifest-20261227.json');
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const read=p=>JSON.parse(readFileSync(p,'utf8'));
 const filename=f=>f.sha256+'.'+f.format;
 const index='index.json';
+// Keep runtime dependencies in the stream manifest instead of making each
+// district guess which source owns its collision and sound data.  These are
+// repository-relative paths for auditability plus the URLs used by the web
+// runtime.  The city GLB remains the only visual source for a streamed layer.
+const sourcePaths=Object.freeze({
+  blend:'design/space/scenes/shanghai.blend',
+  export:'core/packages/client/public/assets/space/blender-v1/shanghai.glb',
+  sidecar:'core/packages/client/public/assets/space/blender-v1/shanghai.json',
+  runtimeGlb:'/assets/space/blender-v1/shanghai.glb',
+  runtimeSidecar:'/assets/space/blender-v1/shanghai.json',
+});
+const collisionDependency=Object.freeze({
+  kind:'procedural',
+  map:'core/packages/client/public/assets/space/shanghai-v1/huangpu.json',
+  runtime:'/assets/space/shanghai-v1/huangpu.json',
+  builder:'core/packages/client/app/[lang]/space/space-shanghai-terrain.ts',
+  contract:'ShanghaiTerrain-v1',
+});
+const audioDependency=Object.freeze({
+  kind:'shared-city',
+  root:'core/packages/client/public/assets/space/sounds',
+  runtime:'/assets/space/sounds/',
+  pattern:'/assets/space/sounds/{clip}.mp3',
+  loader:'core/packages/client/app/[lang]/space/space-sound-mixer.ts',
+  clips:['steps','wind','street','leaves','bank','rain','ship','thunder','drive','cycle','rubber','cabin'],
+});
+
+function provenance(sourceHash, base, mode='base') {
+  const source=mode==='base' ? {kind:'blender',...sourcePaths} : {
+    kind:'increment',
+    export:'.local-data/space/shanghai-increment/shanghai.glb',
+    sidecar:'.local-data/space/shanghai-increment/shanghai.json',
+    runtimePrefix:'/assets/space/shanghai-stream/',
+  };
+  return {
+    version:1,
+    source:{...source,sha256:sourceHash},
+    lod:{
+      strategy:'exclusive-base-with-detail-replacement',
+      base:{record:filename(base),role:'far',source:'export'},
+      detail:{role:'close',generator:'splitCity',input:mode==='base'?'export':'increment export',replaces:'base geometry'},
+    },
+    collision:{...collisionDependency,ownership:'shared-city',loadedWith:'huangpu.json'},
+    audio:{...audioDependency,ownership:'shared-city',loadedOnDemand:true},
+  };
+}
+
+function tileProvenance(tile, sourceHash, mode='base') {
+  return {
+    source:{kind:'splitCity',parent:mode==='base'?'blender-v1/shanghai.glb':'shanghai-increment/shanghai.glb',sha256:sourceHash},
+    glb:filename(tile),
+    lod:{far:'base',close:'detail',replacement:'mesh geometry only'},
+    collision:{...collisionDependency,ownership:'shared-city',loadedWith:'huangpu.json'},
+    audio:{...audioDependency,ownership:'shared-city',loadedOnDemand:true},
+  };
+}
+
+function annotateTiles(tiles, sourceHash, mode='base') {
+  return tiles.map(tile=>({...tile,provenance:tileProvenance(tile,sourceHash,mode)}));
+}
+
+function validateLayer(layer, label='Shanghai layer', seenTiles=new Set(), seenMeshes=new Set()) {
+  assert(layer && Array.isArray(layer.tiles),label+' tiles missing');
+  for(const tile of layer.tiles) {
+    assert(typeof tile.id==='string' && tile.id.length>0,label+' tile id missing');
+    assert(!seenTiles.has(tile.id), 'Duplicate Shanghai tile '+tile.id);
+    seenTiles.add(tile.id);
+    assert(Array.isArray(tile.ids) && tile.ids.length>0,'Empty Shanghai tile '+tile.id);
+    for(const id of tile.ids) {
+      assert(typeof id==='string' && id.length>0,'Invalid Shanghai mesh id');
+      assert(!seenMeshes.has(id),'Duplicate Shanghai mesh '+id);
+      seenMeshes.add(id);
+    }
+    if(tile.provenance) {
+      assert(tile.provenance.source?.sha256===layer.source,'Tile source provenance mismatch '+tile.id);
+      assert(tile.provenance.glb===filename(tile),'Tile GLB provenance mismatch '+tile.id);
+      assert(tile.provenance.lod?.far==='base' && tile.provenance.lod?.close==='detail',
+        'Tile LOD provenance mismatch '+tile.id);
+      assert(tile.provenance.collision?.kind==='procedural' && tile.provenance.audio?.kind==='shared-city',
+        'Tile dependency provenance missing '+tile.id);
+    }
+  }
+}
+
+function validateManifest(pack) {
+  const seenTiles=new Set(), seenMeshes=new Set();
+  validateLayer(pack,'Shanghai base layer',seenTiles,seenMeshes);
+  if(pack.increment)validateLayer(pack.increment,'Shanghai increment layer',seenTiles,seenMeshes);
+  if(pack.provenance) {
+    assert(pack.provenance.version===1,'Unsupported Shanghai manifest provenance');
+    assert(pack.provenance.source?.sha256===pack.source,'Shanghai source provenance mismatch');
+    assert(pack.provenance.lod?.base?.record===filename(pack.base),'Shanghai base LOD provenance mismatch');
+    assert(pack.provenance.collision?.kind==='procedural' && pack.provenance.audio?.kind==='shared-city',
+      'Shanghai manifest dependencies missing');
+  }
+}
 // Node's readFileSync rejects a regular file above 2 GiB - 1 byte, while
 // GLB v2 uses a uint32 length. Keep one contiguous source for zero-copy
 // bufferView slices and limit each file read and hash update to 16 MiB.
@@ -85,15 +182,19 @@ async function build() {
     img.uri=filename(record);
     textures.set(img.uri,record);
   }
-  const {base,tiles}=splitCity(scene,b=>({...save(gzipSync(b,{level:6}),'glb.gz'),decoded:b.length}));
+  const {base,tiles:rawTiles}=splitCity(scene,b=>({...save(gzipSync(b,{level:6}),'glb.gz'),decoded:b.length}));
+  const tiles=annotateTiles(rawTiles,input.sha256);
   assert(tiles.length && tiles.some(t=>t.site==='regentInteriors'));
   assert.deepEqual(read(join(source,'shanghai.json')),input,'Export changed while packing');
   const pack={version:1,source:input.sha256,base,tiles,textures:[...textures.values()]};
+  pack.provenance=provenance(input.sha256,base);
+  validateManifest(pack);
   atomic(library,index,Buffer.from(JSON.stringify(pack)+'\n'));
   console.log('Source',file.length,'base',base.bytes,'base decoded',base.decoded,'detail groups',tiles.length);
 }
 function files(pack) {
   assert(pack.version===1&&/^[a-f0-9]{64}$/.test(pack.source));
+  validateManifest(pack);
   const all=[pack.base,...pack.tiles,...pack.textures];
   if(pack.increment)all.push(pack.increment.base,...pack.increment.tiles);
   if(pack.meshoptBase) {
@@ -251,8 +352,11 @@ function installIncrement() {
   assert.deepEqual({...active,increment:null},{...pack,increment:null},'Local stream needs sync first');
   assert.equal(pack.source,read(join(source,'shanghai.json')).sha256,'Stale export');
   const {glb,meta}=readIncrement(pack);
-  const {base,tiles}=splitCity(glb,b=>({...save(gzipSync(b,{level:6}),'glb.gz'),decoded:b.length}));
+  const {base,tiles:rawTiles}=splitCity(glb,b=>({...save(gzipSync(b,{level:6}),'glb.gz'),decoded:b.length}));
+  const tiles=annotateTiles(rawTiles,meta.sha256,'increment');
   const increment={version:1,source:meta.sha256,base,tiles,textures:[]};
+  increment.provenance=provenance(meta.sha256,base,'increment');
+  validateManifest(increment);
   for(const [name,file] of files(increment))atomic(local,name,checked(library,file));
   const bytes=verifyGeometry(local,increment,readIncrement(pack,meta.sha256).glb);
   assert(readFileSync(join(library,index)).equals(previous),'Library changed while packing');
@@ -313,6 +417,135 @@ function sync(dir,dry) {
   }
   console.log(dry?'Pending':'Synced',count,'of',all.size,'objects',bytes,'bytes');
 }
+
+// Write the auditable, single-source inventory without rebuilding the 4 GiB
+// Blender export. The runtime index is immutable content-addressed data, so
+// this command only reads it and records its current provenance state.
+function writeResourceManifest() {
+  const input=read(join(source,'shanghai.json'));
+  const streamIndex=join(local,index);
+  const libraryIndex=join(library,index);
+  const indexPath=staged?libraryIndex:(existsSync(streamIndex)?streamIndex:libraryIndex);
+  assert(existsSync(indexPath),'Shanghai stream index missing');
+  const pack=read(indexPath);
+  assert(pack.version===1&&pack.source===input.sha256,'Shanghai stream source mismatch');
+  files(pack);
+  validateManifest(pack);
+  const ids=pack.tiles.flatMap(tile=>tile.ids);
+  const authored=pack.tiles.filter(tile=>tile.id.startsWith('authored/')).length;
+  const indoor=pack.tiles.filter(tile=>tile.indoor).length;
+  const sourceIndexProvenance=pack.provenance?'inline':'derived';
+  const collisionPath=resolve(root,collisionDependency.map);
+  assert(existsSync(collisionPath),'Shanghai collision dependency missing');
+  const collisionMeta=read(collisionPath);
+  const audioClips=audioDependency.clips.map(clip=>{
+    const path=resolve(root,audioDependency.root,clip+'.mp3');
+    assert(existsSync(path),'Shanghai audio dependency missing '+clip);
+    const data=readFileSync(path);
+    return {id:clip,path:audioDependency.root+'/'+clip+'.mp3',runtime:audioDependency.runtime+clip+'.mp3',status:'published',bytes:data.length,sha256:hash(data)};
+  });
+  const collision={
+    kind:collisionDependency.kind,
+    status:'published',
+    source:collisionDependency.map,
+    runtime:collisionDependency.runtime,
+    builder:collisionDependency.builder,
+    contract:collisionDependency.contract,
+    ownership:collisionDependency.kind==='procedural'?'shared-city':'unknown',
+    sourceAttribution:collisionMeta.source,
+    license:collisionMeta.license,
+    acquired:collisionMeta.acquired,
+    counts:collisionMeta.counts,
+  };
+  const audio={
+    kind:audioDependency.kind,
+    status:'published',
+    source:audioDependency.root,
+    runtime:audioDependency.runtime,
+    pattern:audioDependency.pattern,
+    loader:audioDependency.loader,
+    clips:audioClips,
+  };
+  const manifest={
+    version:'2026-12-27',
+    kind:'shanghai-city-resource-manifest',
+    schemaVersion:1,
+    sceneId:'shanghai',
+    coordinateSystem:'Shanghai web Y-up metres',
+    sourceAssessment:{
+      status:'mixed',
+      visualEvidence:'Blender is the sole visual source. Building dimensions and facade fidelity retain their per-asset measured, photo-compared or estimated evidence.',
+      oneToOne:false,
+      note:'This manifest proves lineage and runtime ownership. It does not upgrade an estimated asset to 1:1 accuracy.',
+    },
+    authoritativeVisualSource:{
+      status:'single',
+      blender:{
+        status:'authoritative',
+        path:sourcePaths.blend,
+        evidence:'shanghai.json.source',
+      },
+      glb:{
+        status:'sidecar-verified',
+        path:sourcePaths.export,
+        runtime:sourcePaths.runtimeGlb,
+        sidecar:sourcePaths.sidecar,
+        runtimeSidecar:sourcePaths.runtimeSidecar,
+        sha256:input.sha256,
+        bytes:input.bytes,
+        objects:input.objects,
+        blender:input.blender,
+      },
+      duplicatePolicy:'Do not load base, overlay and fallback visual copies for one footprint. The Blender export is the only visual source.',
+    },
+    streaming:{
+      status:'published',
+      index:indexPath.startsWith(root)?indexPath.slice(root.length).replace(/^\//,''):indexPath,
+      runtime:'/assets/space/shanghai-stream/index.json',
+      sourceSha256:pack.source,
+      indexProvenance:sourceIndexProvenance,
+      indexProvenanceNote:sourceIndexProvenance==='inline'
+        ?'The index records tile provenance inline.'
+        :'The index predates inline provenance fields. This manifest derives the same source and LOD contract from the index and shanghai-stream.mjs. Re-run build and sync after the next Blender export to inline tile provenance.',
+      base:{...pack.base,status:'published',role:'far',source:'blender export'},
+      meshoptBase:pack.meshoptBase?{...pack.meshoptBase,status:'published',role:'far compact fallback',source:'same Blender export'}:null,
+      detail:{
+        role:'close',
+        generator:'splitCity',
+        replacement:'mesh geometry only',
+        tileCount:pack.tiles.length,
+        authoredTileCount:authored,
+        indoorTileCount:indoor,
+        meshIdCount:ids.length,
+      },
+      tiles:pack.tiles.map(tile=>({
+        id:tile.id,
+        site:tile.site??null,
+        indoor:Boolean(tile.indoor),
+        status:'published',
+        ids:tile.ids,
+        file:filename(tile),
+        sha256:tile.sha256,
+        bytes:tile.bytes,
+        decoded:tile.decoded,
+        source:{kind:'splitCity',parent:'blender-v1/shanghai.glb',sha256:pack.source,status:'derived-from-authoritative-export'},
+        lod:{far:'base',close:'detail',replacement:'mesh geometry only'},
+      })),
+    },
+    collision,
+    audio,
+    validation:{
+      duplicateFootprintCheck:'shanghai-stream.mjs validateManifest',
+      geometryCheck:'node design/space/scripts/shanghai-stream.mjs verify',
+      sourceCheck:'pack.source equals shanghai.json.sha256',
+      status:'recorded-from-current-local-index',
+    },
+  };
+  const dir=resolve(root,'design/space/references');
+  folder(dir);
+  atomic(dir,resourceManifest.split('/').pop(),Buffer.from(JSON.stringify(manifest,null,2)+'\n'));
+  console.log('Wrote',resourceManifest,'tiles',pack.tiles.length,'source',pack.source,'index provenance',sourceIndexProvenance);
+}
 const [command,target,...extra]=process.argv.slice(2);
 assert(!extra.length);
 if(command==='build'&&!target) {
@@ -323,6 +556,7 @@ else if(command==='verify-base'&&!target) await verifyBase(local);
 else if(command==='verify'&&!target) await verify(local);
 else if(command==='increment'&&!target) installIncrement();
 else if(command==='sync'&&!target) sync(local,false);
+else if(command==='manifest'&&!target) writeResourceManifest();
 else if(command==='plan'&&!target) sync(local,true);
 else if(command==='delta'&&target) {
   // Compare to the manifest of an already published release. No network.
@@ -336,4 +570,4 @@ else if(command==='delta'&&target) {
     send.push(name);
   }
   console.log(JSON.stringify({source:manifest.source,send,publishLast:index},null,2));
-} else throw Error('Usage: node design/space/scripts/shanghai-stream.mjs build | compact | increment | plan | sync | verify-base | verify | delta <previous-index.json>');
+} else throw Error('Usage: node design/space/scripts/shanghai-stream.mjs build | compact | increment | plan | sync | manifest | verify-base | verify | delta <previous-index.json>');

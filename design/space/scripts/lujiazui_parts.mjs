@@ -59,6 +59,18 @@ function part(mesh) {
   mesh.updateMatrix();
   const geometry = lib.mergeVertices(mesh.geometry.clone().applyMatrix4(mesh.matrix), 1e-5);
   const { position, normal, uv } = geometry.attributes;
+  // Blender rejects duplicate polygons even when adjacent rails are
+  // authored separately. Check after welding, before serialising the city.
+  const indices = geometry.index.array;
+  const faces = new Set();
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a,b,c] = [indices[i], indices[i+1], indices[i+2]].sort((x,y) => x-y);
+    const key = a+','+b+','+c;
+    if (a===b || b===c || faces.has(key)) {
+      throw Error(mesh.name+' has a collapsed or repeated triangle at '+i/3);
+    }
+    faces.add(key);
+  }
   const m = mesh.material;
   if (!uv || !normal || uv.count !== position.count || normal.count !== position.count) throw Error(mesh.name);
   return {
