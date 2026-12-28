@@ -34,15 +34,41 @@ interface Props {
 }
 
 export default function AltSubmitForm({ parentId, editIdx }: Props) {
-  const isMobile = useIsMobile();
   const isEditing = editIdx != null;
-  const router = useRouter();
   const { t, i18n } = useTranslation();
   const detailHref = `${i18n.language === 'zh' ? '/zh' : ''}/recon/${parentId}`;
   const title = isEditing ? t('recon.editAlternative') : t('recon.addAlternative');
   const user = useAuthUser();
   const login = authActions.login;
 
+  if (!user) {
+    return (
+      <div className="recon-page">
+        <div className="recon-page-header"><PageHeading backHref={detailHref}>{title}</PageHeading></div>
+        <div style={{ padding: 24, textAlign: 'center' }}>
+          <p style={{ marginBottom: 16 }}>{isEditing
+            ? tr({ zh: '请先登录再编辑另解。', en: 'Sign in to edit this alternative.' })
+            : tr({ zh: '请先登录再添加另解。', en: 'Sign in to add an alternative.' })}</p>
+          <button type="button" className="recon-btn" onClick={() => login()}>
+            <LogIn size={14} /> {tr({ zh: '登录', en: 'Sign in'
+            })}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Only mount an editor for the signed-in viewer. A late guest response
+  // during hydration must never overwrite a draft or a private solve.
+  return <AlternativeEditor key={`${user.uid ?? user.wcaId}:${parentId}:${editIdx ?? 'new'}`}
+    parentId={parentId} editIdx={editIdx} title={title} detailHref={detailHref} />;
+}
+
+function AlternativeEditor({ parentId, editIdx, title, detailHref }: Props & { title: string; detailHref: string }) {
+  const { t } = useTranslation();
+  const isMobile = useIsMobile();
+  const isEditing = editIdx != null;
+  const router = useRouter();
   const [parent, setParent] = useState<ReconSolve | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -56,12 +82,6 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
 
   useEffect(() => {
     if (!parentId) { setLoading(false); return; }
-    setLoading(true);
-    setError(null);
-    setSaveError(null);
-    setParent(null);
-    setSolution('');
-    setSolutionHtml('');
     let cancelled = false;
     getRecon(Number(parentId))
       .then(p => {
@@ -76,7 +96,7 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
       })
       .catch((e: unknown) => { if (!cancelled) { setError(userErrorMessage(e, { zh: '复盘加载失败，请重试。', en: 'Could not load reconstruction.' })); setLoading(false); } });
     return () => { cancelled = true; };
-  }, [parentId, isEditing, editIdx, user?.uid]);
+  }, [parentId, isEditing, editIdx]);
 
   const scramble = parent ? getReconScramble(parent) : '';
   const displayScramble = parent?.event === 'sq1' ? formatScrambleForEvent('sq1', scramble) : scramble;
@@ -122,23 +142,6 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
       </div>
     );
   }
-  if (!user) {
-    return (
-      <div className="recon-page">
-        <div className="recon-page-header"><PageHeading backHref={detailHref}>{title}</PageHeading></div>
-        <div style={{ padding: 24, textAlign: 'center' }}>
-          <p style={{ marginBottom: 16 }}>{isEditing
-            ? tr({ zh: '请先登录再编辑另解。', en: 'Sign in to edit this alternative.' })
-            : tr({ zh: '请先登录再添加另解。', en: 'Sign in to add an alternative.' })}</p>
-          <button type="button" className="recon-btn" onClick={() => login()}>
-            <LogIn size={14} /> {tr({ zh: '登录', en: 'Sign in'
-            })}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="recon-page submit-page">
       <div className="submit-header">

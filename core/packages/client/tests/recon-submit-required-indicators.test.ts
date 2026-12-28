@@ -193,6 +193,19 @@ describe('reconstruction draft protection', () => {
     alternatives: [{ solution: 'R', addedById: '2025TEST01', addedBy: 'Solver', createdAt: 123 }],
   } as Awaited<ReturnType<typeof getRecon>>;
 
+  it('waits for a signed-in viewer before reading the parent or seeding the editor', async () => {
+    const user = fixture.user;
+    fixture.user = null;
+    vi.mocked(getRecon).mockResolvedValueOnce(solve);
+    const renderEditor = () => act(async () => root.render(createElement(AltSubmitForm, { parentId: '42', editIdx: 0 })));
+    await renderEditor();
+    expect(getRecon).not.toHaveBeenCalled();
+    fixture.user = user;
+    await renderEditor();
+    expect(getRecon).toHaveBeenCalledOnce();
+    expect(host.querySelector<HTMLTextAreaElement>('[data-editor]')?.value).toBe('R');
+  });
+
   it.each(['add', 'edit'])('keeps the %s form and input mounted on save failure', async mode => {
     vi.mocked(getRecon).mockResolvedValueOnce(solve);
     if (mode === 'add') vi.mocked(addAlternative).mockRejectedValueOnce(new TypeError('Failed to fetch'));
