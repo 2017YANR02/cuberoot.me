@@ -6016,6 +6016,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const desktopCommand = useRef<(command: string) => void>(() => {});
   useLayoutEffect(() => {
     desktopCommand.current = command => {
+      if (command === 'chat' && host.generativeAiDisabled) return;
       if (command === 'timer' || command === 'tools' || command === 'chat' || command === 'account' || command === 'competition') {
         if (navigationInteractive) selectPrimaryView(command);
         return;
@@ -6031,7 +6032,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         return;
       }
       if (view === 'chat') {
-        if (command === 'refresh') retryWebSurface(view);
+        if (command === 'refresh') {
+          if (webSurfaceStatus.chat === 'ready') {
+            webFrameRefs.current.chat?.contentWindow?.postMessage({ type: 'cuberoot:desktop:refresh-chat' }, SITE_ORIGIN);
+          } else if (webSurfaceStatus.chat === 'error') retryWebSurface(view);
+        }
         if (command === 'back' && webDepthRef.current[view] > 0) {
           webFrameRefs.current[view]?.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
         }
