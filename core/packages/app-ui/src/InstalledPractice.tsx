@@ -42,7 +42,10 @@ export type PracticeExternalInputHandlers = {
 type Props = {
   destination: PracticeDestination; language: 'zh' | 'en'; active: boolean; settings: TimerStoreSettings;
   owner: string; token?: string; facelets?: string | null; orientation: string;
-  project: React.ReactNode; device: React.ReactNode; blocked: boolean;
+  project(control: { open: boolean; onOpenChange(open: boolean): void }): React.ReactNode;
+  device: React.ReactNode; blocked: boolean;
+  sheetPage: string;
+  exportBlob?: import('./platform').InstalledAppHost['exportBlob'];
   externalTimer?: {
     bluetooth: boolean;
     stackmat: boolean;
@@ -291,7 +294,17 @@ export default function InstalledPractice(props: Props) {
 
 function ScreenContent(props: Props) {
   const section = useRef<HTMLElement>(null);
-  const { language, destination, entry, nativeMenu, active, blocked, back, running, tools } = props;
+  const { language, destination, entry, nativeMenu, active, back, running, tools } = props;
+  // Solo overlays are retired when practice replaces the solo view. Own the
+  // toolbar here so a late close from one picker cannot unlock a second one.
+  type Menu = 'project' | 'content' | 'method' | 'source';
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const menuProps = (id: Menu) => ({
+    open: menu === id,
+    onOpenChange: (open: boolean) => setMenu(current => open ? id : current === id ? null : current),
+  });
+  const blocked = props.blocked || menu !== null;
+  useEffect(() => { if (!active) setMenu(null); }, [active]);
   useLayoutEffect(() => {
     // A Tools button retaining keyboard focus would consume Space as another tab switch.
     if (active && !blocked) section.current?.focus({ preventScroll: true });
@@ -310,7 +323,7 @@ function ScreenContent(props: Props) {
   const [settingsPortal, settings] = useState<HTMLDivElement | null>(null);
   const [contextPortal, context] = useState<HTMLDivElement | null>(null);
   const [solutionPortal, setSolutionPortal] = useState<HTMLSpanElement | null>(null);
-  const portals = useMemo(() => ({ settingsPortal, contextPortal, solutionPortal }), [settingsPortal, contextPortal, solutionPortal]);
+  const portals = useMemo(() => ({ settingsPortal, contextPortal, solutionPortal, inputBlocked: blocked }), [settingsPortal, contextPortal, solutionPortal, blocked]);
   const locked = useTrainerStore(s => s.timerState === TimerState.RUNNING);
   const count = useTrainerStore(s => s.randomPairKeys?.length ?? trainerPool(s.selected, s.scope).length);
   const route = (path: string, method: string) => {
@@ -347,7 +360,7 @@ function ScreenContent(props: Props) {
   });
   const invite = new URLSearchParams({ training: target.path });
   for (const [k, v] of query) invite.set('train.' + k, v);
-  return <Context.Provider value={{ ...props, query, portals, params: { lang: language, ...target.params, ...(lsll ? { puzzle: '3x3', set: 'lsll' } : {}) } }}>
+  return <Context.Provider value={{ ...props, blocked, query, portals, params: { lang: language, ...target.params, ...(lsll ? { puzzle: '3x3', set: 'lsll' } : {}) } }}>
     <LocalPracticeQuery searchParams={query} updateUrl={next => setQuery(new URLSearchParams(next))}>
       <section ref={section} tabIndex={-1} className="installed-practice timer-training-workspace" hidden={!active} data-timer-training>
         <TrainerToolbar home={<button className="shell-topbar-home" aria-label={tr({ zh: '返回', en: 'Back' })} disabled={locked} onClick={goBack}>
@@ -356,13 +369,13 @@ function ScreenContent(props: Props) {
           device={mode === 'train' && !picking && <div className="timer-training-workspace__settings" inert={locked}>{props.device}</div>}
           context={<div className="timer-training-workspace__context" ref={context} />}
           settings={<div className="timer-training-workspace__settings" ref={settings} />}>
-          <div inert={locked}>{props.project}</div>
-          <TimerPracticeContentPicker entries={props.entries} selectedId={entry?.id} label={(entry?.title ?? target.title)[language]}
+          <div inert={locked}>{props.project(menuProps('project'))}</div>
+          <TimerPracticeContentPicker {...menuProps('content')} entries={props.entries} selectedId={entry?.id} label={(entry?.title ?? target.title)[language]}
             language={language} nativeMenu={nativeMenu} disabled={locked} onSelect={id => {
               const next = props.entries.find(e => e.id === id);
               if (next && next !== entry) props.choose(next, mode);
             }} />
-          {entry?.runPath && <TimerPracticeMethodPicker language={language} nativeMenu={nativeMenu} disabled={locked}
+          {entry?.runPath && <TimerPracticeMethodPicker {...menuProps('method')} language={language} nativeMenu={nativeMenu} disabled={locked}
             value={mode} recall recognize={!!entry.recognizePath} onChange={next => {
               if (next === mode) return;
               if (randomLsll && next === 'memo') return tools('/timer?content=lsll&source=cases&view=select&method=recall');
@@ -374,7 +387,7 @@ function ScreenContent(props: Props) {
               } else if (next === 'recognize' && entry.recognizePath) tools(entry.recognizePath);
               else if (entry.runPath) route(picking && select ? select : entry.runPath, next);
             }} />}
-          {entry?.set === 'lsll' ? <CompactSelect align="center" variant="plain" dataNoTimer disabled={locked}
+          {entry?.set === 'lsll' ? <CompactSelect {...menuProps('source')} align="center" variant="plain" dataNoTimer disabled={locked}
             ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)} label={randomLsll ? tr({zh:'随机',en:'Random'}) : rounds ? tr({zh:'分轮',en:'Rounds'}) : tr({zh:'选定',en:'Selected'})}
             value={randomLsll ? 'random' : rounds ? 'rounds' : 'cases'}
             items={[{value:'random',label:tr({zh:'随机训练',en:'Random practice'})},
@@ -385,7 +398,7 @@ function ScreenContent(props: Props) {
               if (source === 'rounds') q.set('train.scope',rounds && query.get('scope') || 'zbls');
               else if (!rounds && !randomLsll && query.has('scope')) q.set('train.scope',query.get('scope')!);
               tools('/timer?' + encodeTimerPracticeSearch(q));
-            }} /> : mode === 'train' && randomPath && select ? <CompactSelect
+            }} /> : mode === 'train' && randomPath && select ? <CompactSelect {...menuProps('source')}
             align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked}
             ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)}
             label={randomPair ? tr({ zh: '随机', en: 'Random' }) : tr({ zh: '选定', en: 'Selected' })}
@@ -396,10 +409,10 @@ function ScreenContent(props: Props) {
           : !recognize && !picking && select && <button className="practice-select" disabled={locked} onClick={() => route(select, mode)}
             aria-label={tr({ zh: '选定情况', en: 'Selected cases' }) + ' (' + count + ')'}>{tr({ zh: '选定', en: 'Cases' })}</button>}
         </TrainerToolbar>
-        <div className="timer-training-workspace__content">
+        <div className="timer-training-workspace__content" inert={menu !== null}>
           {recognize ? <RecognizeTrainer algSetId={target.params.algSetId} />
             : lsll ? <LsllSelection installed group={target.params.group} /> : picking ? <TrainerSetClient />
-            : <StandardTrainer active={active && !blocked} getSettings={() => props.settings} updateSettings={props.updateSettings}
+            : <StandardTrainer active={active} getSettings={() => props.settings} updateSettings={props.updateSettings}
               inviteHref={'https://cuberoot.me/timer?' + encodeTimerPracticeSearch(invite)}
               useTrainerCube={useInstalledCube} useTimerDeviceInput={useInstalledTimerDeviceInput}
               SmartCubeRow={CubeSettings} TrainerLiveCube={CubePreview} AlgCaseMetaModal={CaseDetails} />}
