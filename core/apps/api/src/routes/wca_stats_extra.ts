@@ -538,29 +538,29 @@ wcaStatsExtraRoutes.get('/wca/all-results', async (c) => {
   // rows + count 互不依赖,并行跑 — 冷启动 38s → ~19s.
   const [rows, totalRow] = await Promise.all([
     query<{
-      value: number; wca_id: string; person_country_id: string;
+      rnk: string; id: string; value: number; wca_id: string; person_country_id: string;
       iso2: string | null; comp_id: string; comp_name: string | null; comp_date: string | null;
       attempts: number[] | null; person_name: string; record_tag: string | null;
     }>(
       `
-      SELECT q.value, q.wca_id, t.person_country_id,
+      SELECT q.rnk, q.id, q.value, q.wca_id, t.person_country_id,
              co.iso2 AS iso2,
              t.comp_id, c.name AS comp_name, t.comp_date,
              t.attempts, p.name AS person_name,
              t.record_tag
       FROM (
-        SELECT t.id, t.value, t.wca_id
+        SELECT t.id, t.value, t.wca_id, RANK() OVER (ORDER BY t.value) AS rnk
         FROM wca_results_flat t
         ${genderJoin}
         WHERE ${where.join(' AND ')}
-        ORDER BY t.value ASC, t.wca_id ASC
+        ORDER BY t.value ASC, t.wca_id ASC, t.id ASC
         LIMIT ? OFFSET ?
       ) q
       JOIN wca_results_flat t ON t.id = q.id
       JOIN wca_persons p ON p.wca_id = t.wca_id
       LEFT JOIN wca_countries co ON co.id = t.person_country_id
       LEFT JOIN wca_competitions c ON c.id = t.comp_id
-      ORDER BY q.value ASC, q.wca_id ASC
+      ORDER BY q.value ASC, q.wca_id ASC, q.id ASC
       `,
       dataParams,
     ),
@@ -574,8 +574,8 @@ wcaStatsExtraRoutes.get('/wca/all-results', async (c) => {
   c.header('Cache-Control', relation.active ? 'no-store' : CACHE_HEADER);
   return c.json({
     event, type, country: cn.id, year, month, q, nameMode, gender, page, size, total,
-    rows: rows.map((r, i) => ({
-      rank: offset + i + 1, value: r.value,
+    rows: rows.map(r => ({
+      resultId: String(r.id), rank: Number(r.rnk), value: r.value,
       wcaId: r.wca_id, name: r.person_name,
       countryId: r.person_country_id, iso2: r.iso2,
       compId: r.comp_id, compName: r.comp_name, compDate: r.comp_date,
@@ -1407,6 +1407,8 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
     where.push(`(pr.best_final_pos = 0 OR pr.best_final_pos > 3)`);
   }
 
+  // 同分只比较选中的排序列，选手编号仅用于保证分页稳定。
+  const eventSort = `NULLIF(pr.${ranksCol}[${sortEvIdx + 1}], 0)`;
   // 如果是默认全 17 项 — 走索引,直接 ORDER BY 聚合好的 total
   if (orderCol) {
     const offset = (page - 1) * size;
@@ -1416,8 +1418,9 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
     const bestScope = isContinentMode ? 'continent' : isCountryMode ? 'country' : 'world';
     const dataParams = [isAvg, bestScope, ...params, size, offset];
 
+    const order = sortKey === 'best' ? 'shb.best_rank' : sortKey === 'event' ? eventSort : orderCol;
     const rows = await query<{
-      wca_id: string; country_id: string;
+      rnk: string; wca_id: string; country_id: string;
       iso2: string | null;
       events_done: number; total_world_rank: number; total_country_rank: number; total_continent_rank: number;
       ranks_world: number[]; ranks_country: number[]; ranks_continent: number[];
@@ -1425,7 +1428,7 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
       best_rank: number | null; best_year: number | null; best_total: number | null;
     }>(
       `
-      SELECT pr.wca_id, pr.country_id,
+      SELECT RANK() OVER (ORDER BY ${order} ${dir} NULLS LAST) AS rnk, pr.wca_id, pr.country_id,
              co.iso2 AS iso2,
              pr.events_done, pr.total_world_rank, pr.total_country_rank, pr.total_continent_rank,
              pr.ranks_world, pr.ranks_country, pr.ranks_continent,
@@ -1437,11 +1440,7 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
       LEFT JOIN sor_historical_best shb
         ON shb.wca_id = pr.wca_id AND shb.is_avg = ? AND shb.scope = ?
       WHERE ${where.join(' AND ')}
-      ORDER BY ${
-        sortKey === 'best' ? 'shb.best_rank'
-        : sortKey === 'event' ? `NULLIF(pr.${ranksCol}[${sortEvIdx + 1}], 0)`
-        : orderCol
-      } ${dir} NULLS LAST, pr.wca_id ASC
+      ORDER BY ${order} ${dir} NULLS LAST, pr.wca_id ASC
       LIMIT ? OFFSET ?
       `,
       dataParams,
@@ -1457,7 +1456,7 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
       type, country: cn.continentId ?? cn.id, hidePodium, page, size, total,
       events: RANK_EVENTS,
       rows: rows.map(r => ({
-        wcaId: r.wca_id, name: r.person_name,
+        rank: Number(r.rnk), wcaId: r.wca_id, name: r.person_name,
         countryId: r.country_id, iso2: r.iso2,
         eventsDone: r.events_done,
         totalWorldRank: r.total_world_rank,
@@ -1490,8 +1489,9 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
   const dataParams = [...cteParams, ...params, size, offset];
   const totalParams = [...params];
 
+  const subsetOrder = sortKey === 'event' ? eventSort : `(${sumExpr})`;
   const rows = await query<{
-    wca_id: string; country_id: string;
+    rnk: string; wca_id: string; country_id: string;
     iso2: string | null;
     events_done: number; subset_total: number;
     ranks_world: number[]; ranks_country: number[]; ranks_continent: number[];
@@ -1503,7 +1503,7 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
       FROM wca_person_ranks
       WHERE ${cteWhere.join(' AND ')}
     )
-    SELECT pr.wca_id, pr.country_id,
+    SELECT RANK() OVER (ORDER BY ${subsetOrder} ${dir} NULLS LAST) AS rnk, pr.wca_id, pr.country_id,
            co.iso2 AS iso2,
            pr.events_done,
            (${sumExpr}) AS subset_total,
@@ -1514,7 +1514,7 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
     JOIN wca_persons p ON p.wca_id = pr.wca_id
     LEFT JOIN wca_countries co ON co.id = pr.country_id
     WHERE ${where.join(' AND ')}
-    ORDER BY ${sortKey === 'event' ? `NULLIF(pr.${ranksCol}[${sortEvIdx + 1}], 0)` : 'subset_total'} ${dir} NULLS LAST, pr.wca_id ASC
+    ORDER BY ${subsetOrder} ${dir} NULLS LAST, pr.wca_id ASC
     LIMIT ? OFFSET ?
     `,
     dataParams,
@@ -1531,7 +1531,7 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
     events: RANK_EVENTS,
     selectedEvents: eventIdxs!.map(i => RANK_EVENTS[i]),
     rows: rows.map(r => ({
-      wcaId: r.wca_id, name: r.person_name,
+      rank: Number(r.rnk), wcaId: r.wca_id, name: r.person_name,
       countryId: r.country_id, iso2: r.iso2,
       eventsDone: r.events_done,
       subsetTotal: r.subset_total,

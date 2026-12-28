@@ -96,6 +96,7 @@ const PAGE_SIZE_OPTIONS = [50, 100, 200];
 
 // ---- 单项视图行 ----
 interface ResultRow {
+  resultId: string;
   rank: number; value: number; wcaId: string; name: string;
   countryId: string; iso2: string | null;
   compId: string; compName: string | null; compDate: string | null;
@@ -120,6 +121,7 @@ interface DirRow { wcaId: string; name: string; countryId: string; iso2: string 
 
 // ---- 名次和视图行 ----
 interface SorRow {
+  rank: number;
   wcaId: string; name: string;
   countryId: string; iso2: string | null;
   eventsDone: number;
@@ -380,7 +382,7 @@ function AllResultsPageInner() {
     qs.set('event', singleEvent);
     if (teamFilter) qs.set('team', teamFilter);
     if (teacherFilter) qs.set('teacherFilter', teacherFilter);
-    qs.set('v', '4');
+    qs.set('v', '5');
     qs.set('type', effType);
     qs.set('page', String(page));
     qs.set('size', String(size));
@@ -473,7 +475,7 @@ function AllResultsPageInner() {
     if (hidePodium) qs.set('hidePodium', '1');
     if (ssort !== 'total') qs.set('sort', ssort);
     if (sdir !== 'asc') qs.set('dir', sdir);
-    qs.set('v', '4');
+    qs.set('v', '5');
     fetch(apiUrl(`/v1/wca/sum-of-ranks?${qs.toString()}`), { signal: controller.signal })
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(j => { if (!controller.signal.aborted) setSorData(j); }).catch(e => { if (!controller.signal.aborted) setError(userErrorMessage(e, { zh: '成绩加载失败，请重试。', en: 'Could not load results.' })); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -935,7 +937,7 @@ function AllResultsPageInner() {
                   </thead>
                   <tbody>
                     {data.rows.map(r => (
-                      <tr key={`${r.rank}-${r.wcaId}-${r.compId}`}>
+                      <tr key={r.resultId}>
                         <td className="wse-rank-col">{r.rank}</td>
                         <td>
                           <PersonLink wcaId={r.wcaId} name={r.name} isZh={isZh}
@@ -1041,9 +1043,9 @@ function AllResultsPageInner() {
                     </tr>
                   </thead>
                   <tbody>
-                    {sorData.rows.map((r, i) => (
+                    {sorData.rows.map(r => (
                       <tr key={r.wcaId}>
-                        <td className="wse-rank-col">{(page - 1) * size + i + 1}</td>
+                        <td className="wse-rank-col">{r.rank}</td>
                         <td>
                           <PersonLink wcaId={r.wcaId} name={r.name} isZh={isZh}
                             flag={<>{r.iso2 && <Flag iso2={r.iso2} spanClassName="country-flag" imgClassName="country-flag-ct" />}{' '}</>} />
