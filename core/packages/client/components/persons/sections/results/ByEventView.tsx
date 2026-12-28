@@ -226,7 +226,7 @@ const EventRoundsList = memo(function EventRoundsList({
   const myWcaId = viewer?.wcaId;
   const admin = hasAdminAccess(viewer);
   const isOwner = !!myWcaId && myWcaId === wcaId;
-  const loggedIn = !!myWcaId;
+  const loggedIn = viewer !== null;
   // 多盲非官方平均的区域纪录(WR/大洲/NR)查表;仅本项目是多盲时拉取。
   const mbldAvgRecords = useMbldAvgRecords(isMbldEvent(eventId));
   const [editTarget, setEditTarget] = useState<ResultChangeTarget | null>(null);

@@ -68,7 +68,7 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
   const myWcaId = viewer?.wcaId;
   const admin = hasAdminAccess(viewer);
   const isOwner = !!myWcaId && myWcaId === wcaId;
-  const loggedIn = !!myWcaId;
+  const loggedIn = viewer !== null;
   // 多盲非官方平均的区域纪录(WR/大洲/NR)查表;仅有多盲行时拉取。
   const mbldAvgRecords = useMbldAvgRecords(!!results?.some((r) => isMbldEvent(r.event_id)));
   const [editTarget, setEditTarget] = useState<ResultChangeTarget | null>(null);
