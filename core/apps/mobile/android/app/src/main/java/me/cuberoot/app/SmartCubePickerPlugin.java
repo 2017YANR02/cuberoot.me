@@ -51,6 +51,7 @@ public class SmartCubePickerPlugin extends Plugin {
     private Runnable scanTimeout;
     private PluginCall pendingCall;
     private List<String> excludedDeviceIds = Collections.emptyList();
+    private List<String> serviceIds = Collections.emptyList();
     private List<String> normalizedPrefixes = Collections.emptyList();
     private String availableDevicesLabel = "Available devices";
     private String noDeviceFoundLabel = "No device found";
@@ -74,7 +75,9 @@ public class SmartCubePickerPlugin extends Plugin {
 
         List<String> prefixes;
         List<String> exclusions;
+        List<String> services;
         try {
+            services = readNormalizedStrings(call, "services");
             prefixes = readNormalizedStrings(call, "namePrefixes");
             exclusions = readNormalizedStrings(call, "excludedDeviceIds");
         } catch (JSONException error) {
@@ -117,6 +120,7 @@ public class SmartCubePickerPlugin extends Plugin {
 
         pendingCall = call;
         normalizedPrefixes = prefixes;
+        serviceIds = services;
         excludedDeviceIds = exclusions;
         availableDevicesLabel = call.getString("availableDevices", "Available devices");
         noDeviceFoundLabel = call.getString("noDeviceFound", "No device found");
@@ -192,9 +196,8 @@ public class SmartCubePickerPlugin extends Plugin {
             ScanRecord record = result.getScanRecord();
             String name = record == null ? null : record.getDeviceName();
             if (name == null || name.trim().isEmpty()) name = device.getName();
-            if (name == null) return;
-            name = name.trim();
-            if (!matchesKnownPrefix(name)) return;
+            name = name == null ? "" : name.trim();
+            if (!matchesKnownPrefix(name) && !matchesService(record)) return;
 
             String address = device.getAddress();
             if (address == null || address.isEmpty()) return;
@@ -204,7 +207,7 @@ public class SmartCubePickerPlugin extends Plugin {
             DeviceCandidate candidate = new DeviceCandidate(address, name);
             devicesByAddress.put(addressKey, candidate);
             devices.add(candidate);
-            deviceRows.add(name);
+            deviceRows.add(name.isEmpty() ? address : name);
             if (sheet != null) {
                 sheet.setTitle(availableDevicesLabel, scanning);
                 sheet.setDevices(deviceRows);
@@ -212,6 +215,21 @@ public class SmartCubePickerPlugin extends Plugin {
         } catch (SecurityException error) {
             rejectCurrent("Bluetooth permission is required", error);
         }
+    }
+
+    private boolean matchesService(ScanRecord record) {
+        if (record == null || serviceIds.isEmpty()) return false;
+        if (record.getServiceUuids() != null) {
+            for (android.os.ParcelUuid uuid : record.getServiceUuids()) {
+                if (serviceIds.contains(uuid.toString().toUpperCase(Locale.US))) return true;
+            }
+        }
+        if (record.getServiceData() != null) {
+            for (android.os.ParcelUuid uuid : record.getServiceData().keySet()) {
+                if (serviceIds.contains(uuid.toString().toUpperCase(Locale.US))) return true;
+            }
+        }
+        return false;
     }
 
     private boolean matchesKnownPrefix(String deviceName) {
@@ -262,6 +280,7 @@ public class SmartCubePickerPlugin extends Plugin {
         deviceRows.clear();
         devicesByAddress.clear();
         normalizedPrefixes = Collections.emptyList();
+        serviceIds = Collections.emptyList();
         excludedDeviceIds = Collections.emptyList();
         return call;
     }

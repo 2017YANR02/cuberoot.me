@@ -13,6 +13,7 @@ final class SmartCubePickerPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManager
     private var picker: SmartCubePickerController?
     private var navigation: UINavigationController?
     private var excludedDeviceIds = Set<UUID>()
+    private var serviceIds = Set<CBUUID>()
     private var prefixes: [String] = []
     private var timeout: DispatchWorkItem?
     private var backgroundObserver: NSObjectProtocol?
@@ -32,6 +33,9 @@ final class SmartCubePickerPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManager
         }
         pending = call
         prefixes = names
+        serviceIds = Set((call.getArray("services", String.self) ?? []).compactMap { value in
+            UUID(uuidString: value).map { CBUUID(string: $0.uuidString) }
+        })
         excludedDeviceIds = Set((call.getArray("excludedDeviceIds", String.self) ?? []).compactMap(UUID.init(uuidString:)))
         let controller = SmartCubePickerController(style: .plain)
         controller.title = call.getString("scanning")
@@ -87,7 +91,13 @@ final class SmartCubePickerPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManager
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let name = (advertised?.isEmpty == false ? advertised : peripheral.name)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !name.isEmpty, prefixes.contains(where: { name.uppercased().hasPrefix($0) }) else { return }
+        let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
+        let overflow = advertisementData[CBAdvertisementDataOverflowServiceUUIDsKey] as? [CBUUID] ?? []
+        let data = advertisementData[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data]
+        guard prefixes.contains(where: { name.uppercased().hasPrefix($0) })
+            || !serviceIds.isDisjoint(with: services)
+            || !serviceIds.isDisjoint(with: overflow)
+            || data?.keys.contains(where: serviceIds.contains) == true else { return }
         picker?.upsert(id: peripheral.identifier.uuidString, name: name)
         picker?.title = call.getString("availableDevices")
     }
@@ -105,6 +115,7 @@ final class SmartCubePickerPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManager
         picker?.onSelect = nil
         picker = nil
         prefixes = []
+        serviceIds.removeAll()
         excludedDeviceIds.removeAll()
         let nav = navigation
         navigation = nil
@@ -141,7 +152,8 @@ private final class SmartCubePickerController: UITableViewController {
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "device") ?? UITableViewCell(style: .default, reuseIdentifier: "device")
         var content = cell.defaultContentConfiguration()
-        content.text = devices[indexPath.row].name
+        let device = devices[indexPath.row]
+        content.text = device.name.isEmpty ? device.id : device.name
         content.textProperties.numberOfLines = 0
         cell.contentConfiguration = content
         return cell
