@@ -1406,7 +1406,7 @@ describe('installed App GAN lifecycle integration', () => {
     const data = createTimerStoreData(Date.now(), 'imported', 'en');
     data.settings.event = event;
     data.database.dataBySession[data.database.activeSessionId] = {
-      [event]: [{ id: 'imported-solve', event, ts: Date.now(), timeMs: 3400, penalty: 'ok',
+      [event]: [{ id: 'imported-solve', event, ts: Date.now(), timeMs: 3400, penalty: 'ok' as const,
         scramble: event === '333' ? 'R' : '', moves: [{ m: "R'", ts: 100 }] }],
     };
     memory.data = data;
