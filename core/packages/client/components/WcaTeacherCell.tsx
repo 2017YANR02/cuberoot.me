@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { createPortal } from 'react-dom';
 import { Pencil } from '@app-foundation/icons/lucide';
 import { useModalBackdrop } from '@/hooks/useModalDismiss';
-import { isAdminWcaId } from '@cuberoot/shared/admin';
 import { loadPersonsIndex } from '@cuberoot/shared/persons-index';
 import type { WcaPersonLite } from '@/lib/wca-api';
 import { EventIcon } from '@/components/EventIcon';
@@ -16,7 +15,7 @@ import WcaEventSelector from '@/components/WcaEventSelector';
 import { ClearButton } from '@/components/ClearButton';
 import { WcaPersonPicker } from '@/components/WcaPersonPicker';
 import { CountryInput } from '@/components/CountryInput/CountryInput';
-import { useAuthUser } from '@/lib/auth-store';
+import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { useWcaInstitutions } from '@/hooks/useWcaInstitutions';
 import { WcaInstitutionSelect } from '@/components/WcaInstitutionSelect';
 import { getMyMembership } from '@/lib/membership-api';
@@ -178,7 +177,7 @@ export function canAddWcaTeacherStudent(
 export function useWcaTeachers(studentWcaIds: string[], eventIds: string[], namedStudentIds: string[] = []): WcaTeacherDirectory {
   const institutions = useWcaInstitutions([...studentWcaIds, ...namedStudentIds.map(id => `named:${id}`)]);
   const user = useAuthUser();
-  const isAdmin = isAdminWcaId(user?.wcaId);
+  const isAdmin = hasAdminAccess(user);
   const [teachers, setTeachers] = useState<Map<string, WcaTeacher>>(() => new Map());
   const [loadState, setLoadState] = useState<'ready' | 'loading' | 'error'>('ready');
   const [resolvedLookupKey, setResolvedLookupKey] = useState('');

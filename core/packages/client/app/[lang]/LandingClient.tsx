@@ -35,7 +35,7 @@ import { ClearButton } from '@/components/ClearButton';
 import OnboardingGuideModal from '@/components/OnboardingGuideModal';
 import { isOnboardingGuided, markOnboardingGuided } from '@/lib/onboarding';
 import './home-background.css';
-import { useAuthUser, nextQuery, authActions } from '@/lib/auth-store';
+import { useAuthUser, useIsAdmin, nextQuery, authActions } from '@/lib/auth-store';
 import { fmtVipId } from '@/lib/membership-format';
 import FilmPreview from './films/FilmPreview';
 import LandingSearch from '@/components/LandingSearch';
@@ -88,7 +88,6 @@ import {
   type BentoVariant,
 } from '@/lib/landing-bento';
 import { trFor, useLang } from '@/i18n/tr';
-import { isAdminWcaId } from '@cuberoot/shared/admin';
 import { fetchPageNotices, type PageNotice } from '@/lib/page-notices-api';
 import { colorFor, homepageNoticeTitle, iconFor } from '@/lib/page-notice-visuals';
 import { displayCuberName } from '@/lib/cuber-name-display';
@@ -344,7 +343,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
   const [selectedSection, setSelectedSection] = useRetainedState('home:section', 'home');
   const selectHome = useCallback(() => setSelectedSection('home'), [setSelectedSection]);
   const personalLoading = Boolean(user && (!compFollows.loaded || personalReadyKey !== personalKey));
-  const isAdmin = Boolean(user?.isAdmin || isAdminWcaId(user?.wcaId));
+  const isAdmin = useIsAdmin();
   const activeSection = selectedSection === 'admin' && !isAdmin ? 'home' : selectedSection;
   useHomeScrollRestoration(activeSection !== 'home' || !personalLoading, activeSection);
   const shortcutGridRef = useShortcutScrollColor(activeSection === 'home' && !douyin);

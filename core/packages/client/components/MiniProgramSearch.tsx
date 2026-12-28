@@ -2,9 +2,8 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Search, X } from '@app-foundation/icons/lucide';
-import { isAdminWcaId } from '@cuberoot/shared/admin';
 import { tr, useLang } from '@/i18n/tr';
-import { useAuthUser } from '@/lib/auth-store';
+import { useIsAdmin } from '@/lib/auth-store';
 import { SEARCH_CARDS, isLandingSearchCardVisible } from '@/lib/landing-sections';
 import LandingSearch from './LandingSearch';
 
@@ -12,7 +11,7 @@ export default function MiniProgramSearch() {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const lang = useLang() === 'en' ? 'en' : 'zh';
-  const user = useAuthUser();
+  const admin = useIsAdmin();
   useLayoutEffect(() => {
     document.documentElement.toggleAttribute('data-mini-search-toggle', true);
     return () => document.documentElement.removeAttribute('data-mini-search-toggle');
@@ -50,7 +49,7 @@ export default function MiniProgramSearch() {
     };
   }, [open]);
   return <div className="miniprogram-search-host" data-no-timer ref={container}>
-    {open && <LandingSearch cards={SEARCH_CARDS.filter(card => isLandingSearchCardVisible(card, isAdminWcaId(user?.wcaId)))}
+    {open && <LandingSearch cards={SEARCH_CARDS.filter(card => isLandingSearchCardVisible(card, admin))}
       lang={lang} workspaceEntry showChatLink />}
     {/* allow-component-reimplementation: One persistent search toggle retains focus and aria-expanded as its icon changes. */}
     <button type="button" className="miniprogram-tab-search" data-site-surface="popover"

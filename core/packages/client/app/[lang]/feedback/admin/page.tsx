@@ -2,7 +2,7 @@
 
 /**
  * /feedback/admin — admin 审核反馈(需求 / Bug / 其他)。
- * 仅 admin 可见(isAdminWcaId 门控,登录态读自 auth-store);非 admin / 未登录早返。
+ * 仅 admin 可见(useIsAdmin 门控,登录态读自 auth-store);非 admin / 未登录早返。
  * 媒体(截图/短视频)经公开 GET /v1/feedback/media/:id 直接做 <img>/<video> 的 src
  * (immutable 长缓存)。双主题走 globals.css token。文案本地 t(简,en)。
  */
@@ -15,8 +15,7 @@ import { Trash2, Lightbulb, Bug, MessageSquare, ExternalLink } from '@app-founda
 import PageBackLink from '@/components/PageBackLink';
 import FeedbackConversation from '@/components/FeedbackConversation';
 import { UserIdLabel } from '@/components/UserIdLabel';
-import { useAuthUser } from '@/lib/auth-store';
-import { isAdminWcaId } from '@cuberoot/shared/admin';
+import { useIsAdmin } from '@/lib/auth-store';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import {
   fetchFeedbackList, updateFeedbackStatus, deleteFeedback, feedbackMediaUrl,
@@ -49,9 +48,8 @@ export default function FeedbackAdminPage() {
   const isZh = i18n.language.startsWith('zh');
   const t = useT();
 
-  const user = useAuthUser();
+  const admin = useIsAdmin();
   const [mounted, setMounted] = useState(false);
-  const admin = isAdminWcaId(user?.wcaId);
 
   const [filter, setFilter] = useState<FeedbackStatus | 'all'>('all');
   const [items, setItems] = useState<AdminFeedbackItem[] | null>(null);
