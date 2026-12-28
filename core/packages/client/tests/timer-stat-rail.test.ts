@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { TimerStatRail } from '@cuberoot/timer-ui';
+import { timerSessionSummary } from '@cuberoot/shared/timer';
 
 describe('shared timer statistics entry copy', () => {
   const summary = { count: 6, solved: 5, mean: '12.34', best: '9.87', mo3: '11.23', ao5: '12.00', ao12: '—' };
@@ -31,6 +32,17 @@ describe('shared timer statistics entry copy', () => {
     ])).toEqual([
       ['', '0/0'], ['best', '-'], ['ao5', '-'], ['ao12', '-'],
     ]);
+  });
+
+  it('shows only the count and points-ranked best result for multi-blind', () => {
+    const summary = timerSessionSummary(Array.from({ length: 12 }, (_, i) => ({
+      id: String(i), ts: i, event: '333mbld', scramble: '', penalty: 'ok',
+      timeMs: i ? 300000 : 360000, mbld: i ? { solved: 4, attempted: 4 } : { solved: 8, attempted: 10 },
+    })), '333mbld');
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(createElement(TimerStatRail, { language: 'en', summary }));
+    expect([...host.querySelectorAll('.shell-stat-val')].map(n => n.textContent))
+      .toEqual(['12/12', '8/10 6:00']);
   });
 
   it('retains the statistics entry when every solve is DNF', () => {

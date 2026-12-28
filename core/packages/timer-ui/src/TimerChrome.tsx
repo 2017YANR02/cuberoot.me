@@ -1,5 +1,6 @@
 'use client';
 
+import type { EventId } from '@cuberoot/shared/timer';
 import { TIMER_TRAINING_COPY } from '@cuberoot/shared/timer/training-settings';
 import { TIMER_RESULTS_TABS_COPY, toggleTimerResultsPanel } from '@cuberoot/shared/timer/history';
 import { timerSoloStatRailSessionLabel } from '@cuberoot/shared/timer/persistence';
@@ -148,6 +149,7 @@ export interface TimerStatRailProps {
   language: 'en' | 'zh';
   sessionName?: string;
   summary: {
+    event?: EventId;
     count: number;
     solved: number;
     mean: string;
