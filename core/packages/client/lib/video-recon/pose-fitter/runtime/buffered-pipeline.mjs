@@ -37,6 +37,17 @@ export class BufferedPosePipeline {
     entry.workerQueueMs+=value.queueMs??0;
     return value;
   }
+  compactHistory() {
+    // Consumed references are finalized. Keep the prior initial neighbor
+    // and the entire 180ms window of the oldest unscheduled recovery.
+    const batch=64;
+    if(Math.min(this.referenceCursor,this.initialCursor-2,this.finalScan)<batch)return;
+    const first=this.entries[this.finalScan]??this.entries.at(-1);
+    if(first.meta.frame/this.config.fps-this.entries[batch-1].meta.frame/this.config.fps<=0.18)return;
+    this.entries.splice(0,batch);
+    this.startupCursor-=batch;this.referenceCursor-=batch;this.initialCursor-=batch;
+    this.orientCursor-=batch;this.finalScan-=batch;this.finished-=batch;
+  }
   async pumpStartup() {
     if(this.closed||this.startupBusy)return;
     this.startupBusy=true;
@@ -46,7 +57,8 @@ export class BufferedPosePipeline {
         // Only use the fixed eligible prefix, even if faster workers already
         // finalized newer poses. Recovery needs <=180ms plus the next initial
         // neighbor, so eligible frames cannot depend on this startup selection.
-        while(this.hasStartup&&this.referenceCursor+1<this.startupCursor&&
+        while(this.referenceCursor+1<this.startupCursor&&
+          (this.hasStartup||this.entries[this.referenceCursor].finalized)&&
           entry.meta.frame/this.config.fps-this.entries[this.referenceCursor].meta.frame/this.config.fps>0.18) {
           const value=await this.entries[this.referenceCursor].result;
           if(this.closed)return;
@@ -56,8 +68,9 @@ export class BufferedPosePipeline {
           }
           this.referenceCursor++;
         }
+        this.compactHistory();
         const value=await this.job({type:'select_startup',frame:entry.frame,candidates:entry.candidates,
-          references:[...this.startupReferences]},entry);
+          references:this.hasStartup?[...this.startupReferences]:[]},entry);
         if(this.closed)return;
         entry.source=value.source;entry.anchor=value.anchor;entry.prepared=true;
         entry.startupReferenceCore=value.reference_core??null;
