@@ -588,7 +588,6 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     skipNextSaveRef.current = true;
     setByEvent(loadAll());
     setInfoToastState(current => current?.undo ? null : current);
-    setLastPenalty(null);
   }, []);
 
   // 项目进 URL(?event=,nuqs,clearOnDefault:false 强制写默认值也显式展示,不再只落
@@ -1662,7 +1661,6 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     // Inspection actually used (0 when inspection was off / never entered).
     if (res.inspectionMs > 0) solve.inspectionMs = Math.round(res.inspectionMs);
     liveCompletionRef.current = { context: getActiveSessionId(), solve };
-    setLastPenalty(solve.penalty);
 
     // 破纪录(单次/Ao5/Ao12)时桌宠开心一下;不再弹横幅,纪录改在统计面板用 PR 标体现。
     {
@@ -1834,10 +1832,35 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     previousEvent.current = event;
     if (guided || timer.snapshot().phase === 'running') return;
     timer.reset();
+    liveCompletionRef.current = null;
     setLastPenalty(null);
   }, [event, guided, timer.reset, timer.snapshot]);
   const phaseSnapshotRef = useRef(timer.phase);
-  useEffect(() => { phaseSnapshotRef.current = timer.phase; }, [timer.phase]);
+  useLayoutEffect(() => {
+    phaseSnapshotRef.current = timer.phase;
+    // Manual entries may follow the timed solve. Reconcile against its ID,
+    // never the last row or the elapsed time (both can be ambiguous).
+    if (testing) return;
+    const completed = liveCompletionRef.current;
+    if (!completed || timer.phase === 'idle') {
+      liveCompletionRef.current = null;
+      setLastPenalty(null);
+      return;
+    }
+    const newest = solves.at(-1);
+    const current = completed.context === activeSessionId && completed.solve.event === event
+      ? newest?.id === completed.solve.id ? newest : solves.find(row => row.id === completed.solve.id)
+      : undefined;
+    if (current) {
+      liveCompletionRef.current = { context: activeSessionId, solve: current };
+      setLastPenalty(current.penalty);
+    } else if (timer.phase === 'stopped') {
+      liveCompletionRef.current = null;
+      setLastPenalty(null);
+      timer.reset();
+      phaseSnapshotRef.current = 'idle';
+    }
+  }, [activeSessionId, event, solves, testing, timer.phase, timer.reset]);
   useLayoutEffect(() => {
     if (assignedRound === undefined) return;
     timer.reset();
@@ -2721,27 +2744,34 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     const last = solves[solves.length - 1];
     if (!last) return;
     updateSolve(last.id, { penalty: p });
-    setLastPenalty(p);
   }, [solves, updateSolve]);
 
-  // Swipe-delete: no confirm dialog (gesture intent is clear), restore via
-  // the undo toast instead.
+  // Swipe and keyboard delete use the same session-bound undo toast.
   const swipeDeleteLast = useCallback(() => {
     if (assessmentRef.current) return;
     const last = solves[solves.length - 1];
     if (!last) return;
     const ev = event;
+    const completed = liveCompletionRef.current;
+    const restoreReadout = completed?.context === activeSessionId && completed.solve.id === last.id
+      ? timerHandleRef.current.discardStopped() : undefined;
+    if (restoreReadout) {
+      liveCompletionRef.current = null;
+      phaseSnapshotRef.current = 'idle';
+    }
     deleteSolve(last.id);
-    setLastPenalty(null);
     setInfoToast({
       msg: tr({ zh: '已删除最后一次成绩', en: 'Deleted last solve'
     }),
       undo: bindSessionUndo(activeSessionId, getActiveSessionId, () => {
+        if (previousEvent.current === ev && solvesRef.current.at(-1)?.id === solves.at(-2)?.id && restoreReadout?.()) {
+          liveCompletionRef.current = completed;
+          phaseSnapshotRef.current = 'stopped';
+        }
         setByEvent(prev => {
           const result = restoreTimerHistorySolve(prev[ev] ?? [], last);
           return result.changed ? { ...prev, [ev]: result.solves as Solve[] } : prev;
         });
-        setLastPenalty(last.penalty);
       }),
     });
   }, [solves, event, deleteSolve, activeSessionId]);
@@ -2758,7 +2788,6 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     }).then(accepted => {
       if (!accepted) return;
       setByEvent(prev => ({ ...prev, [event]: [] }));
-      setLastPenalty(null);
     });
   }, [confirmDialog, event, isZh, solves.length]);
 
@@ -2883,13 +2912,13 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     gestureActionsRef.current = {
       'next-scramble': nextScramble,
       'penalty-ok': () => changeLastPenalty('ok'),
-      'toggle-plus2': () => changeLastPenalty(lastPenalty === '+2' ? 'ok' : '+2'),
-      'toggle-dnf': () => changeLastPenalty(lastPenalty === 'DNF' ? 'ok' : 'DNF'),
+      'toggle-plus2': () => changeLastPenalty(solves.at(-1)?.penalty === '+2' ? 'ok' : '+2'),
+      'toggle-dnf': () => changeLastPenalty(solves.at(-1)?.penalty === 'DNF' ? 'ok' : 'DNF'),
       'prev-scramble': prevScramble,
       'comment-last': commentLast,
       'delete-last': swipeDeleteLast,
     };
-  }, [nextScramble, prevScramble, changeLastPenalty, lastPenalty, commentLast, swipeDeleteLast]);
+  }, [nextScramble, prevScramble, changeLastPenalty, solves, commentLast, swipeDeleteLast]);
 
   // ?replay= is a consume-once deep link: decode it into an ephemeral solve, open
   // the reconstruct modal, then strip the param. nuqs owns it (replace — clearing
@@ -3087,7 +3116,6 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
         if (!last) return;
         const next: Penalty = last.penalty === penalty ? 'ok' : penalty;
         updateSolve(last.id, { penalty: next });
-        setLastPenalty(next);
       };
 
       switch (command.id) {
@@ -3130,10 +3158,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           attemptSplitRecorder.markMemo(timerDisplayMsRef.current);
           return;
         case 'delete-last':
-          if (last) {
-            deleteSolve(last.id);
-            setLastPenalty(null);
-          }
+          swipeDeleteLast();
           return;
         case 'toggle-plus2':
           togglePenalty('+2');
@@ -3190,7 +3215,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [onPressDown, onPressUp, reset, resetLessonSensor, smartCubeInputBlocked, smartCubeSoloController, updateSolve, deleteSolve, nextScramble, prevScramble,
+  }, [onPressDown, onPressUp, reset, resetLessonSensor, smartCubeInputBlocked, smartCubeSoloController, updateSolve, swipeDeleteLast, nextScramble, prevScramble,
     sheetNextScramble, sheetPrevScramble, toggleFullscreen, multiStageActive, bldMemoActive, timingOn, padMode]);
 
   // 计时进行中:点屏幕任何地方都停表。计时面板内由 useGestureWheel(surfaceRef)处理,
@@ -3855,7 +3880,6 @@ digits: settings.manualInput ? <TimerManualInput
                 }
                 if (currentScrambleEntry.caseId) solve.caseId = currentScrambleEntry.caseId;
                 setByEvent(prev => ({ ...prev, [event]: [...(prev[event] ?? []), solve] }));
-                setLastPenalty(solve.penalty);
                 nextScramble();
                 return true;
               }}
@@ -4129,7 +4153,6 @@ children: <>
       {modalSolve && (() => {
         const liveIdx = solves.findIndex(x => x.id === modalSolve.s.id);
         const displayIdx = liveIdx >= 0 ? liveIdx : modalSolve.idx;
-        const isLatest = liveIdx >= 0 && liveIdx === solves.length - 1;
         const displaySolve = modalSolve.simulated && simulationResult?.solve.id === modalSolve.s.id ? simulationResult.solve
           : modalSolve.s.videoReconstruction ? solves[liveIdx] ?? modalSolve.s : modalSolve.s;
         const detailSource = cameraReplayId === displaySolve.id ? cameraSourceVideo : undefined;
@@ -4155,7 +4178,6 @@ children: <>
             onChangePenalty={modalSolve.simulated ? undefined : (p) => {
               updateSolve(modalSolve.s.id, { penalty: p });
               setModalSolve({ ...modalSolve, s: { ...modalSolve.s, penalty: p } });
-              if (isLatest) setLastPenalty(p);
             }}
             onChangeComment={modalSolve.simulated ? undefined : (text) => {
               updateSolve(modalSolve.s.id, { comment: text });
@@ -4165,7 +4187,6 @@ children: <>
               deleteSolve(modalSolve.s.id);
               setModalSolve(null);
               if (modalSolve.autoRecap) setRecapId(null);
-              if (isLatest) setLastPenalty(null);
             }}
             history={modalSolve.simulated ? [] : byEvent[modalSolve.s.event] ?? []}
             onUseScramble={!modalSolve.simulated && modalSolve.s.event === event
@@ -4188,7 +4209,6 @@ children: <>
                 setByEvent(loadAll());
                 setModalSolve(null);
                 if (modalSolve.autoRecap) setRecapId(null);
-                if (isLatest) setLastPenalty(null);
               }
             }}
           />
@@ -4275,7 +4295,6 @@ children: <>
               return;
             }
             setByEvent(prev => ({ ...prev, [solve.event]: [...(prev[solve.event] ?? []), solve] }));
-            setLastPenalty(solve.penalty);
             setManualEntryOpen(false);
             if (settings.manualInput && solve.scramble === displayScramble) nextScramble();
           }}

@@ -40,6 +40,8 @@ export interface TimerHandle {
   /** Cancel a pointer press while preserving an active inspection. */
   cancelPress: () => void;
   reset: () => void;
+  /** Clear a completed readout and return an undo valid only until the next clock transition. */
+  discardStopped: () => (() => boolean) | undefined;
   /** End the running attempt once, preserving elapsed time and recording DNF. */
   abortRun: () => boolean;
   /** Start immediately for a synchronized countdown, optionally backdated. */
@@ -241,6 +243,22 @@ export function useTimer(
     dispatch({ type: 'reset' });
   }, [dispatch]);
 
+  const discardStopped = useCallback(() => {
+    const stopped = machineRef.current;
+    if (stopped.phase !== 'stopped' || stopped.lastMs === null) return;
+    const timeMs = stopped.lastMs;
+    reset();
+    const cleared = machineRef.current;
+    return () => {
+      // Replaying a stop would record a duplicate solve. Identity also guards
+      // against another attempt starting and resetting back to idle.
+      if (machineRef.current !== cleared) return false;
+      commitState(stopped);
+      setDisplayMs(timeMs);
+      return true;
+    };
+  }, [commitState, reset]);
+
   const abortRun = useCallback(() => {
     return dispatch({ type: 'abort-run', nowMs: performance.now() }).accepted === true;
   }, [dispatch]);
@@ -265,6 +283,7 @@ export function useTimer(
     onPressUp,
     cancelPress,
     reset,
+    discardStopped,
     abortRun,
     startNow,
     stopExternal,

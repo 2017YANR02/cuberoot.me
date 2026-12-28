@@ -17,15 +17,15 @@ const source = ts.createSourceFile('SoloView.tsx', readFileSync(
 
 // Execute the Web adapter's own callbacks: producer-only tests cannot catch a
 // host resetting the recording immediately after useTimer invokes onStart.
-function callback(find: (node: ts.Node) => ts.Node | undefined, context: Record<string, unknown>) {
+function callback(find: (node: ts.Node) => ts.Node | undefined, context: Record<string, unknown>, file = source) {
   let match: ts.Node | undefined;
   const visit = (node: ts.Node) => {
     match ??= find(node);
     if (!match) ts.forEachChild(node, visit);
   };
-  visit(source);
+  visit(file);
   if (!match) throw new Error('Web timer recording callback not found');
-  const { outputText } = ts.transpileModule(`(${match.getText(source)})`, {
+  const { outputText } = ts.transpileModule(`(${match.getText(file)})`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   });
   return runInNewContext(outputText, context) as (...args: unknown[]) => unknown;
@@ -167,7 +167,7 @@ describe('Web solo attempt recording lifecycle', () => {
       attemptSplitRecorder: { begin: vi.fn(), observeMoves: vi.fn(), finish: () => ({}) },
       makeSolve: (fields: object) => ({ id: 'external-solve', ...fields }),
       stopCameraCapture: vi.fn(), reconstructionAnalyzer: { handoff: vi.fn() }, getActiveSessionId: () => 'session',
-      setLastPenalty: vi.fn(), byEventRef: ref(byEvent), bestSingle: () => null, bestAverageOfN: () => null,
+      byEventRef: ref(byEvent), bestSingle: () => null, bestAverageOfN: () => null,
       setByEvent: (update: (previous: typeof byEvent) => typeof byEvent) => { byEvent = update(byEvent); },
       trackFeatureUse: vi.fn(), submitTimerTrainingEvidence: vi.fn(), trainingDestinationRef: ref(null),
       abortingSmartCubeRef: ref(false), shouldAutoRecap, autoRecapDismissGestureRef: ref({ reset: vi.fn() }),
@@ -253,5 +253,55 @@ describe('Web solo attempt recording lifecycle', () => {
     expect(stage.onSolve).toHaveBeenCalledTimes(2);
     expect(context.submitTimerTrainingEvidence).toHaveBeenCalledTimes(1);
     expect(byEvent).toEqual(before);
+  });
+});
+
+describe('Web solo stopped readout', () => {
+  const hook = ts.createSourceFile('useTimer.ts', readFileSync(
+    new URL('../app/[lang]/timer/_shared/useTimer.ts', import.meta.url), 'utf8',
+  ), ts.ScriptTarget.Latest, true);
+  const timed = { event: '333', id: 'timed', penalty: 'DNF', timeMs: 0 };
+  const manual = { ...timed, id: 'manual', penalty: '+2' };
+  it.each([
+    { operation: 'append manual +2', solves: [timed, manual], expected: 'DNF' },
+    { operation: 'edit displayed penalty', solves: [{ ...timed, penalty: '+2' }, manual], expected: '+2' },
+    { operation: 'delete or move displayed solve', solves: [manual], expected: null },
+    { operation: 'bulk clear', solves: [], expected: null },
+  ])('$operation', ({ solves, expected }) => {
+    const timer = { phase: 'stopped', reset: vi.fn() };
+    const setLastPenalty = vi.fn();
+    const liveCompletionRef = { current: { context: 'solo', solve: timed } };
+    const phaseSnapshotRef = { current: 'stopped' };
+    const reconcile = callback(node => ts.isCallExpression(node) && node.expression.getText(source) === 'useLayoutEffect'
+      && node.arguments[0]?.getText(source).includes('liveCompletionRef.current') && node.arguments[0]?.getText(source).includes('solves.find')
+      ? node.arguments[0] : undefined, {
+      timer, setLastPenalty, liveCompletionRef, phaseSnapshotRef, solves, testing: false, activeSessionId: 'solo', event: '333',
+    });
+    reconcile();
+    expect(setLastPenalty).toHaveBeenCalledWith(expected);
+    expect(timer.reset).toHaveBeenCalledTimes(expected ? 0 : 1);
+    expect(phaseSnapshotRef.current).toBe(expected ? 'stopped' : 'idle');
+    expect(liveCompletionRef.current).toEqual(expected ? { context: 'solo', solve: { ...timed, penalty: expected } } : null);
+  });
+
+  it.each([0, 1, 2345])('restores %d ms only until the next clock transition', lastMs => {
+    const stopped = { ...initialTimerMachineState(), phase: 'stopped' as const, lastMs };
+    const machineRef = { current: { ...stopped } as ReturnType<typeof initialTimerMachineState> };
+    const setDisplayMs = vi.fn();
+    const discard = callback(node => ts.isVariableDeclaration(node) && node.name.getText(hook) === 'discardStopped'
+      && node.initializer && ts.isCallExpression(node.initializer) ? node.initializer.arguments[0] : undefined, {
+      machineRef, setDisplayMs,
+      reset: () => { machineRef.current = initialTimerMachineState(); },
+      commitState: (next: typeof machineRef.current) => { machineRef.current = next; },
+    }, hook) as () => (() => boolean);
+    const restore = discard();
+    expect(machineRef.current.lastMs).toBeNull();
+    expect(restore()).toBe(true);
+    expect(machineRef.current).toEqual(stopped);
+    expect(setDisplayMs).toHaveBeenCalledWith(lastMs);
+    const staleRestore = discard();
+    machineRef.current = initialTimerMachineState();
+    expect(staleRestore()).toBe(false);
+    expect(setDisplayMs).toHaveBeenCalledOnce();
   });
 });
