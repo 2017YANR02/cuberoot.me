@@ -1,8 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryStates, parseAsString } from 'nuqs';
 import NemesizerPersonPicker from '../_components/NemesizerPersonPicker';
+import { AnalysisError } from '../_components/AnalysisError';
+import { Flag } from '@/components/Flag';
+import { countryName } from '@/lib/country-name';
 import PersonCell from '../_components/PersonCell';
 import {
   fetchNemeses,
@@ -50,16 +53,16 @@ export default function StandardMode({ isZh }: Props) {
   };
   const pick = (wcaId: string) => setParam('person', wcaId);
 
-  const [data, setData] = useState<NemesesResponse | null>(null);
+  const [response, setData] = useState<NemesesResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const inflight = useRef<AbortController | null>(null);
+  const [retry, setRetry] = useState(0);
+  const data = response?.ref.wcaId === person && response.view === view && response.scope === scope ? response : null;
 
   useEffect(() => {
     if (!person) { setData(null); setErr(null); return; }
-    inflight.current?.abort();
     const ctl = new AbortController();
-    inflight.current = ctl;
+    setData(null);
     setLoading(true);
     setErr(null);
     fetchNemeses(person, view, scope, ctl.signal)
@@ -70,7 +73,7 @@ export default function StandardMode({ isZh }: Props) {
         setErr(e instanceof Error ? e.message : String(e));
       });
     return () => ctl.abort();
-  }, [person, view, scope]);
+  }, [person, view, scope, retry]);
 
   if (!person) {
     return (
@@ -81,21 +84,6 @@ export default function StandardMode({ isZh }: Props) {
         })}
       />
     );
-  }
-
-  if (err) {
-    if (err.startsWith('404')) {
-      return (
-        <NemesizerPersonPicker showSelectedPerson showSelfButton
-          isZh={isZh}
-          initialQuery={person}
-          onPick={pick}
-          placeholder={tr({ zh: '没找到该选手,重试', en: 'Person not found, try again'
-        })}
-        />
-      );
-    }
-    return <div className="nemesizer-loading" style={{ color: 'var(--destructive)' }}>{err}</div>;
   }
 
   return (
@@ -114,6 +102,7 @@ export default function StandardMode({ isZh }: Props) {
         />
       )}
       </div>
+      {err && <AnalysisError notFound={err.startsWith('404')} onRetry={() => setRetry(r => r + 1)} />}
       {loading && !data && <div className="nemesizer-loading">{tr({ zh: '计算中…', en: 'Computing…'
     })}</div>}
       {data && (
@@ -130,7 +119,6 @@ export default function StandardMode({ isZh }: Props) {
           {showMode === 'people'
             ? <PeopleTable data={data} isZh={isZh} order={order} direction={direction} />
             : <CountriesTable data={data} isZh={isZh} />}
-          {loading && <div className="nemesizer-small-muted" style={{ textAlign: 'center', padding: 8 }}>{tr({ zh: '更新中…', en: 'Updating…' })}</div>}
         </>
       )}
     </>
@@ -208,14 +196,14 @@ function PeopleTable({ data, isZh, order, direction }: {
       </table>
       {data.truncated && (
         <p className="nemesizer-small-muted" style={{ textAlign: 'center', padding: '12px' }}>
-          {(isZh ? `仅显示前 ${sorted.length} 行（共 ${data.totalCount}）。` : `Showing first ${sorted.length} of ${data.totalCount}.`)}
+          {tr({ zh: `仅显示前 ${sorted.length} 行（共 ${data.totalCount}）。`, en: `Showing first ${sorted.length} of ${data.totalCount}.` })}
         </p>
       )}
     </div>
   );
 }
 
-function CountriesTable({ data }: { data: NemesesResponse; isZh: boolean }) {
+function CountriesTable({ data, isZh }: { data: NemesesResponse; isZh: boolean }) {
   const sorted = Object.entries(data.countryTally).sort((a, b) => b[1] - a[1]);
   return (
     <div className="wse-table-wrapper sticky-scroll nemesizer-table-wrap">
@@ -225,7 +213,7 @@ function CountriesTable({ data }: { data: NemesesResponse; isZh: boolean }) {
         })}</th></tr></thead>
         <tbody>
           {sorted.map(([iso, n]) => (
-            <tr key={iso}><td>{iso.toUpperCase()}</td><td>{n}</td></tr>
+            <tr key={iso}><td><Flag iso2={iso} className="nemesizer-flag-icon" />{countryName(iso, isZh)}</td><td>{n}</td></tr>
           ))}
         </tbody>
       </table>
