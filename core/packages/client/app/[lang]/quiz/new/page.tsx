@@ -11,13 +11,12 @@ import { useEffect, useState } from 'react';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsInteger } from 'nuqs';
 import { Key } from '@app-foundation/icons/lucide';
-import type { QuizDraft } from '@cuberoot/shared/quiz';
 import PageBackLink from '@/components/PageBackLink';
 import Link from '@/components/AppLink';
 import { tr, useLang } from '@/i18n/tr';
 import { useAuthUser, authActions } from '@/lib/auth-store';
 import { createQuestion, fetchMyQuestions, updateQuestion } from '@/lib/quiz-api';
-import QuestionEditor, { draftFromRow, draftProblem, emptyDraft, errorText } from '../_components/QuestionEditor';
+import QuestionEditor, { draftFromRow, draftProblem, emptyDraft, errorText, toQuizDraft, type EditorDraft } from '../_components/QuestionEditor';
 import '../quiz.css';
 
 export default function QuizNewPage() {
@@ -26,7 +25,7 @@ export default function QuizNewPage() {
   const user = useAuthUser();
   const [editId] = useQueryState('edit', parseAsInteger);
 
-  const [draft, setDraft] = useState<QuizDraft>(emptyDraft);
+  const [draft, setDraft] = useState<EditorDraft>(emptyDraft);
   // 编辑模式要先把原题读回来 —— 读到之前不能让人改,否则一提交就把原题覆盖成空的。
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -55,8 +54,9 @@ export default function QuizNewPage() {
     setSaving(true);
     setError('');
     try {
-      if (editId === null) await createQuestion(draft);
-      else await updateQuestion(editId, draft);
+      const question = toQuizDraft(draft);
+      if (editId === null) await createQuestion(question);
+      else await updateQuestion(editId, question);
       router.push(`${lang === 'zh' ? '/zh' : ''}/quiz/mine`);
     } catch (e) {
       // 服务端把校验错误码放在 message 里(`Invalid question: <code>`),翻成人话再显示。
