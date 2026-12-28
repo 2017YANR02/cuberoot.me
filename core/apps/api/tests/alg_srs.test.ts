@@ -22,6 +22,7 @@ vi.mock('../src/utils/analytics_helpers.js', () => ({
 }));
 
 import { algSrsRoutes } from '../src/routes/alg_srs';
+import { algSweepRoutes } from '../src/routes/alg_sweep';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -99,5 +100,34 @@ describe('PUT /alg/srs/:puzzle/:set', () => {
     expect(inserts[0]![1][3]).toBe('Ua');
     expect(inserts[1]![0]).not.toContain('WHERE alg_case_srs.reviewed_at <= EXCLUDED.reviewed_at');
     expect(inserts[1]![1][3]).toBe('Ub');
+  });
+});
+
+describe('practice progress validation', () => {
+  it('coalesces duplicate dates using the same maxima as cloud merges', async () => {
+    const res = await algSrsRoutes.request('/alg/srs/daily', {
+      method: 'PUT',
+      body: JSON.stringify({ days: [['2024-02-29', 5, 1], ['2024-02-29', 3, 2]] }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, days: 1 });
+    expect(mocks.query.mock.calls[0][1]).toEqual(['2020TEST01', '2024-02-29', 5, 2]);
+  });
+
+  it.each(['2023-02-29', '2024-04-31', '0000-01-01'])('rejects %s before SQL', async day => {
+    const res = await algSrsRoutes.request('/alg/srs/daily', {
+      method: 'PUT', body: JSON.stringify({ days: [[day, 1, 0]] }),
+    });
+    expect(res.status).toBe(400);
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+
+  it('folds legacy SQ1 keys with the same canonical names used for marks and schedules', async () => {
+    const canonical = '4 Slices|Paired edges / Left pawn';
+    const res = await algSweepRoutes.request('/alg/sweep/sq1/cs/fold', {
+      method: 'POST', body: JSON.stringify({ keys: ['4 Slices|Pair / Left paw', canonical] }),
+    });
+    expect(res.status).toBe(200);
+    expect(mocks.query.mock.calls[0][1]).toEqual(['2020TEST01', 'sq1', 'cs', canonical]);
   });
 });

@@ -1,3 +1,4 @@
+import { normalizeCaseKeysForSet } from '../utils/sq1_cs.js';
 import { Hono } from 'hono';
 import { getIp } from '../utils/analytics_helpers.js';
 import { query } from '../db/connection.js';
@@ -176,14 +177,15 @@ algSweepRoutes.post('/alg/sweep/:puzzle/:set/fold', async (c) => {
 
   let body: { keys?: unknown };
   try { body = await c.req.json(); } catch { return c.json({ error: 'invalid json' }, 400); }
-  const keys = Array.isArray(body.keys) ? body.keys : null;
+  const keys = Array.isArray(body?.keys) ? body.keys : null;
   if (!keys || keys.length === 0) return c.json({ error: 'keys required' }, 400);
   if (keys.length > MAX_FOLD_KEYS) return c.json({ error: 'too many keys' }, 400);
   for (const k of keys) if (!validCaseKey(k)) return c.json({ error: 'invalid case key' }, 400);
 
   // 保险:有手动标记的 case 一律不折。客户端已经滤过一遍,这里不信它 ——
   // 折叠是删除,判据错一次就是把用户自己标的东西扔了。
-  const ph = keys.map(() => '?').join(', ');
+  const normalized = normalizeCaseKeysForSet(puzzle, setSlug, keys);
+  const ph = normalized.map(() => '?').join(', ');
   const res = await query<{ case_key: string }>(
     `DELETE FROM alg_case_srs s
       WHERE s.wca_id = ? AND s.puzzle = ? AND s.set_slug = ? AND s.case_key IN (${ph})
@@ -194,7 +196,7 @@ algSweepRoutes.post('/alg/sweep/:puzzle/:set/fold', async (c) => {
              AND m.status IS NOT NULL
         )
       RETURNING s.case_key`,
-    [authUser.wcaId, puzzle, setSlug, ...keys],
+    [authUser.wcaId, puzzle, setSlug, ...normalized],
   );
 
   // 记下折叠时刻 —— 别的设备本地还留着这批记录,靠它判定「早于最后一次折叠且无标记」
