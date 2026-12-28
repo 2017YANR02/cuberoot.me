@@ -1,6 +1,7 @@
 'use client';
 
 // Ported from packages/client-vite/src/pages/wca_stats/SuccessRatePage.tsx.
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { Suspense, useEffect, useState } from 'react';
 import PersonLink from '@/components/PersonLink';
 import { useQueryStates, parseAsString } from 'nuqs';
@@ -62,6 +63,7 @@ function SuccessRatePageInner() {
 
   const [data, setData] = useState<{ rows: Row[]; total: number } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [retryRevision, retry] = useWcaRetry();
   const [error, setError] = useState<string | null>(null);
   const countries = useCountries();
 
@@ -81,7 +83,7 @@ function SuccessRatePageInner() {
       .catch(e => { if (!controller.signal.aborted) setError(userErrorMessage(e, { zh: '数据加载失败，请重试。', en: 'Could not load data.' })); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [event, country, minAttempted, page, size]);
+  }, [event, country, minAttempted, page, size, retryRevision]);
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / size)) : 1;
 
@@ -112,7 +114,7 @@ function SuccessRatePageInner() {
 
       <WcaStatsTableSection>
         {loading && <ContentSkeleton variant="table" />}
-        {error && <div className="wse-state wse-state-error">Error: {error}</div>}
+        {error && <WcaLoadError message={error} onRetry={retry} />}
         {data && !loading && (
           <>
             <div className="wse-result-meta">{tr({ zh: `共 ${data.total.toLocaleString()} 人`, en: `${data.total.toLocaleString()} cubers` })}</div>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { Suspense, useEffect, useState } from 'react';
 import { parseAsString, useQueryStates } from 'nuqs';
 import AppLink from '@/components/AppLink';
@@ -51,6 +52,7 @@ function PersonalRecordStreakPageInner() {
   const size = PAGE_SIZE_OPTIONS.includes(Number(query.size)) ? Number(query.size) : 100;
   const [data, setData] = useState<Data | null>(null);
   const [loading, setLoading] = useState(true);
+  const [retryRevision, retry] = useWcaRetry();
   const [error, setError] = useState(false);
 
   useEffect(() => {
@@ -70,7 +72,7 @@ function PersonalRecordStreakPageInner() {
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [country, page, size]);
+  }, [country, page, size, retryRevision]);
 
   const update = (patch: Record<string, string | null>) => {
     setQuery({ ...patch, page: patch.page === undefined ? null : patch.page });
@@ -94,7 +96,7 @@ function PersonalRecordStreakPageInner() {
       </div>
       <div className="wse-table-wrapper sticky-scroll">
         {loading && <ContentSkeleton variant="table" />}
-        {error && <div className="wse-state wse-state-error">{tr({ zh: '加载失败,请稍后重试', en: 'Failed to load. Please try again.' })}</div>}
+        {error && <WcaLoadError onRetry={retry} />}
         {data && !loading && !error && (
           <>
             <div className="wse-result-meta">

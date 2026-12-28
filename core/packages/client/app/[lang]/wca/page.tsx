@@ -10,6 +10,7 @@
  * box and renders only the curated category cards + Tools tab.
  * TODO: port useSiteSearch + SEARCH_CARDS once LandingPage is migrated.
  */
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { useEffect, useRef, useState } from 'react';
 import { userErrorMessage } from '@/lib/user-error';
 import Link from '@/components/AppLink';
@@ -76,6 +77,7 @@ export default function WcaStatsIndex() {
   const { i18n } = useTranslation();
   const isAdmin = useIsAdmin();
   const [data, setData] = useState<StatIndex | null>(null);
+  const [retryRevision, retry] = useWcaRetry();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeKey, setActiveKey] = useState<string>(LOOKUP);
@@ -87,6 +89,8 @@ export default function WcaStatsIndex() {
 
   useEffect(() => {
     const ac = new AbortController();
+    setLoading(true);
+    setError(null);
     fetchWcaStatIndex(ac.signal)
       .then(json => {
         setData(json);
@@ -98,7 +102,7 @@ export default function WcaStatsIndex() {
         setLoading(false);
       });
     return () => ac.abort();
-  }, []);
+  }, [retryRevision]);
 
   // scroll-spy:分区顶部进入判定线(距视口顶 LINE)即高亮,到页底则兜底最后一个。LINE 取得比最矮
   // 分区还小,保证点 chip 跳转(分区置顶到 84)后判定仍落在该分区、不回弹;footer 自然高度,底部零空白。
@@ -164,11 +168,7 @@ export default function WcaStatsIndex() {
   if (error || !data) {
     return (
       <div className="wca-stats-index">
-        <div className="wca-stats-index-status wca-stats-index-status-error">
-          <h2>{tr({ zh: '加载失败', en: 'Failed to load'
-        })}</h2>
-          <p>{error || 'Unknown error'}</p>
-        </div>
+        <WcaLoadError className="wca-stats-index-status wca-stats-index-status-error" message={error} onRetry={retry} />
       </div>
     );
   }

@@ -74,3 +74,19 @@ it.each([Kinch, AllEvents])('clears %s on query changes and ignores late respons
   expect(host.querySelector('.kinch-summary, tbody')).toBeNull();
   expect(host.textContent).not.toContain('Previous');
 });
+
+it('retries a failed ranking request with the same filters without reloading the page', async () => {
+  query.current = { event: '444bf', country: 'JP', page: '2' };
+  const request = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ total: 0, rows: [] }));
+  vi.stubGlobal('fetch', request);
+  await act(async () => root.render(createElement(SuccessRate)));
+  const button = host.querySelector<HTMLButtonElement>('[role="alert"] button');
+  expect(button?.textContent).toBe('Retry');
+  await act(async () => button!.click());
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls[1][0]).toEqual(request.mock.calls[0][0]);
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(host.querySelector('tbody')).not.toBeNull();
+});

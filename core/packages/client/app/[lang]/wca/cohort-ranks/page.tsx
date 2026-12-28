@@ -1,6 +1,7 @@
 'use client';
 
 // Ported from packages/client-vite/src/pages/wca_stats/CohortRanksPage.tsx.
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import PersonLink from '@/components/PersonLink';
 import { useQueryStates, parseAsString } from 'nuqs';
@@ -75,6 +76,7 @@ function CohortRanksPageInner() {
 
   const [data, setData] = useState<{ rows: Row[]; total: number } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [retryRevision, retry] = useWcaRetry();
   const [error, setError] = useState<string | null>(null);
   const countries = useCountries();
 
@@ -95,7 +97,7 @@ function CohortRanksPageInner() {
       .catch(e => { if (active) setError(userErrorMessage(e, { zh: '排名加载失败，请重试。', en: 'Could not load rankings.' })); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [cohort, event, type, country, page, size]);
+  }, [cohort, event, type, country, page, size, retryRevision]);
 
   const years = useMemo(() => {
     const ys: number[] = [];
@@ -143,7 +145,7 @@ function CohortRanksPageInner() {
 
       <WcaStatsTableSection>
         {loading && <ContentSkeleton variant="table" />}
-        {error && <div className="wse-state wse-state-error">Error: {error}</div>}
+        {error && <WcaLoadError message={error} onRetry={retry} />}
         {data && !loading && (
           <>
             <WcaStatsTable>

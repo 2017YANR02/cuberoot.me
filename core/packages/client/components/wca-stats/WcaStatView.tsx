@@ -10,6 +10,7 @@
 // This file is the orchestrator only. The data-shape types, the pure cell/markdown
 // render helpers, and the 8 sub-view components live in the sibling
 // WcaStatView.{types,cells,views} modules (split out 2026-07 — no behavior change).
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import BoolToggle from '@/components/BoolToggle';
 import { userErrorMessage } from '@/lib/user-error';
 import PageHeading from '@/components/PageHeading';
@@ -73,6 +74,7 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
   const [result, setResult] = useState<{ path: string; data: StatData } | null>(null);
   const data = result?.data;
   const loadData = useMemo(() => createStatDataLoader(statId), [statId]);
+  const [retryRevision, retry] = useWcaRetry();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const isCompetitionStreak = statId === 'competition_streaks';
@@ -149,7 +151,7 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
         setLoading(false);
       });
     return () => { active = false; };
-  }, [statId, k, loadData, dataPath]);
+  }, [statId, k, loadData, dataPath, retryRevision]);
 
   // 受控指标:宿主页(/wca/results 顶层「类型」下拉)传 metricId 时,跟随它切换面板,免重挂载/闪烁。
   useEffect(() => {
@@ -276,12 +278,7 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
   if (error || !data) {
     return (
       <div className={wrapperClass}>
-        <div className="wca-stats-error">
-          <h2>{tr({ zh: '加载失败', en: 'Failed to load'
-        })}</h2>
-          <p>{error || tr({ zh: '未知错误', en: 'Unknown error'
-                        })}</p>
-        </div>
+        <WcaLoadError className="wca-stats-error" message={error} onRetry={retry} />
       </div>
     );
   }

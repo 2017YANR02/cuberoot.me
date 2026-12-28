@@ -1,6 +1,7 @@
 'use client';
 
 import LiquidGlassChips from '@/components/LiquidGlassChips';
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { userErrorMessage } from '@/lib/user-error';
 import { selectCurrentRecords } from '@cuberoot/shared/wca-records';
 
@@ -107,6 +108,7 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
   const [loaded, setLoaded] = useState<{ source: string; bundle: Bundle } | null>(null);
   const bundle = loaded?.source === source ? loaded.bundle : null;
   const [loading, setLoading] = useState(false);
+  const [retryRevision, retry] = useWcaRetry();
   const [error, setError] = useState<string | null>(null);
   const [manifest, setManifest] = useState<{ countries: string[] } | null>(null);
   const [genderManifest, setGenderManifest] = useState<{ countries: Record<'m' | 'f', string[]> } | null>(null);
@@ -148,7 +150,7 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
       .catch(err => { if (!controller.signal.aborted) setError(userErrorMessage(err, { zh: '纪录加载失败，请重试。', en: 'Could not load records. Please try again.' })); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [source]);
+  }, [source, retryRevision]);
 
   // 选中地区在新性别下没有纪录时,回到世界;等待 manifest 加载后再判断深链.
   useEffect(() => {
@@ -313,7 +315,7 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
 
       {!sorScope && !derived && !canShowHistoryDetails && <div className="wse-table-wrapper sticky-scroll">
         {loading && <ContentSkeleton variant="table" />}
-        {error && <div className="wse-state wse-state-error">Error: {error}</div>}
+        {error && <WcaLoadError message={error} onRetry={retry} />}
         {bundle && !loading && teamFilter && !teamDirectory.ready && (teamDirectory.failed
           ? <button type="button" className="btn-secondary" onClick={teamDirectory.retry}>{tr({ zh: '战队加载失败，重试', en: 'Team lookup failed. Retry' })}</button>
           : <ContentSkeleton variant="table" />)}

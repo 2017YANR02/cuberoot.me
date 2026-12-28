@@ -1,4 +1,5 @@
 'use client';
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ReactECharts from 'echarts-for-react';
 import type { EChartsType } from 'echarts';
@@ -24,6 +25,7 @@ export default function SorCensus({ type }: { type: 'single' | 'average' }) {
   const [census, setCensus] = useState<Census | null>(null);
   const [censusYear, setCensusYear] = useState<number | null>(null);
   const [timeline, setTimeline] = useState<TimelinePoint[] | null>(null);
+  const [retryRevision, retry] = useWcaRetry();
   const [error, setError] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -37,7 +39,7 @@ export default function SorCensus({ type }: { type: 'single' | 'average' }) {
       .then(d => { if (!controller.signal.aborted) setCensus(d); })
       .catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
-  }, [type, includeCancelled, hidePodium, censusYear]);
+  }, [type, includeCancelled, hidePodium, censusYear, retryRevision]);
   useEffect(() => {
     setTimeline(null);
     if (hidePodium) return;
@@ -49,7 +51,7 @@ export default function SorCensus({ type }: { type: 'single' | 'average' }) {
       .then(d => { if (!controller.signal.aborted) setTimeline(d?.points ?? null); })
       .catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
-  }, [type, includeCancelled, hidePodium]);
+  }, [type, includeCancelled, hidePodium, retryRevision]);
   const selYear = census?.year ?? null;
   const censusYearLabel = census ? (census.year ?? census.years?.[census.years.length - 1] ?? null) : null;
   const chartOption = useMemo(() => {
@@ -130,7 +132,7 @@ export default function SorCensus({ type }: { type: 'single' | 'average' }) {
               <div className="sor-census-chart-hint">{tr({ zh: '各年快照中获计第一的不同选手人数（非历年累计）', en: 'Distinct credited leaders in each annual snapshot (not cumulative)' })}</div>
             </div>
           )}
-          {error && <p role="alert">{tr({ zh: '统计加载失败，请刷新页面重试。', en: 'Could not load statistics. Refresh the page to retry.' })}</p>}
+          {error && <WcaLoadError onRetry={retry} />}
           {!census && !error && <ContentSkeleton variant="table" />}
           {census && (
             <>
