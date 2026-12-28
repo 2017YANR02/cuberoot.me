@@ -1,3 +1,4 @@
+import { createGanV1Session, GAN_V1_SERVICE_UUID, GAN_V1_META_SERVICE_UUID } from '@cuberoot/shared/smart-cube/gan-v1';
 import { createDeviceStateReset } from '@cuberoot/shared/smart-cube/device-reset';
 import { miniProgramApi } from '../platform';
 import { tr } from '../i18n';
@@ -53,6 +54,7 @@ import {
   describeBleDevice,
   getBleSubscriptionType,
   ignoreBleFailure,
+  invokeBle,
   invokeBleCleanupForLease,
   invokeBleForLease,
   invokeBleWithLateCleanupForLease,
@@ -75,13 +77,14 @@ import {
 } from './ble-api';
 
 // Keep the historical v4 file/API name stable for session callers; this adapter
-// now selects the compatible GAN v2, v3, or v4 protocol from the discovered GATT service.
+// now selects the compatible GAN v1 through v4 protocol from the discovered GATT service.
 export interface GanV4BleConnection {
   readonly deviceId: string;
   readonly deviceName: string;
   disconnect(): Promise<void>;
   requestBattery(): Promise<number | null>;
-  resetDeviceState(): Promise<void>;
+  readonly hasGyro?: boolean;
+  resetDeviceState?(): Promise<void>;
 }
 
 export interface ConnectGanV4Options {
@@ -119,7 +122,7 @@ export class GanV4BleError extends Error {
 
 interface GanDiscovery {
   device: DiscoveredDevice;
-  mac: Uint8Array;
+  mac: Uint8Array | null;
 }
 
 type GanProtocolFamily = 'v2' | 'v3' | 'v4';
@@ -184,7 +187,7 @@ async function findGan(
   diagnostic.info('start', { selected: selectedDevice ? describeBleDevice(selectedDevice) : null });
   if (selectedDevice) {
     const mac = ganMac(selectedDevice);
-    if (!selectedDevice.deviceId || !mac) {
+    if (!selectedDevice.deviceId) {
       throw new GanV4BleError(
         'mac-unavailable',
         tr({
@@ -238,7 +241,9 @@ async function findGan(
           || !(matchesGanName(device.name) || matchesGanName(device.localName))) continue;
         sawGan = true;
         const mac = ganMac(device) ?? (selectedDevice ? ganMac(selectedDevice) : null);
-        if (mac) {
+        // A Gen1 cube uses its GATT hardware ID, not an advertised address.
+        // Keep waiting for manufacturer data when scanning modern GAN devices.
+        if (mac || selectedDevice || [device.name, device.localName].some(name => /^GAN[ -]?356[ -]?i(?![0-9])/i.test(name ?? ''))) {
           finish({ device, mac });
           return;
         }
@@ -475,6 +480,89 @@ export async function connectGanV4(
     diagnostic.info('gatt-services', { result: JSON.stringify(services.services) });
     const protocol = GAN_PROTOCOLS.find((candidate) => services.services.some((serviceCandidate) =>
       normalizeBleUuid(serviceCandidate.uuid) === candidate.serviceUuid));
+    const gen1Services = [GAN_V1_META_SERVICE_UUID, GAN_V1_SERVICE_UUID].map(uuid =>
+      services.services.find(candidate => normalizeBleUuid(candidate.uuid) === uuid));
+    if (!protocol && gen1Services.every(service => !!service)) {
+      if (!api.readBLECharacteristicValue) {
+        throw new GanV4BleError('gatt-unavailable', tr({ en: 'Bluetooth reads are unavailable', zh: '当前设备不支持蓝牙读取' }));
+      }
+      // Discover both services and preserve the platform's short UUIDs on native calls.
+      const endpoints = new Map<string, { serviceId: string; characteristicId: string }>();
+      for (const { uuid } of gen1Services) {
+        const { characteristics } = await raceBleAbort(invokeBleForLease<{ characteristics: BleCharacteristic[] }>(
+          lease, callbacks => api.getBLEDeviceCharacteristics({
+            ...callbacks, deviceId: discovery.device.deviceId, serviceId: uuid,
+          }),
+        ), options.signal);
+        for (const entry of characteristics) {
+          if (entry.properties?.read === false) continue;
+          endpoints.set(normalizeBleUuid(uuid) + '/' + normalizeBleUuid(entry.uuid),
+            { serviceId: uuid, characteristicId: entry.uuid });
+        }
+      }
+
+      // WeChat delivers the payload via onBLECharacteristicValueChange separately
+      // from the read acknowledgement. Either may arrive first.
+      let cancelRead: (() => void) | undefined;
+      let acceptValue: ((value: CharacteristicValueChange) => void) | undefined;
+      notificationListener = event => acceptValue?.(event);
+      api.onBLECharacteristicValueChange(notificationListener);
+      const session = createGanV1Session(async (service, characteristic) => {
+        if (!active) throw new BleOperationAbortedError();
+        const endpoint = endpoints.get(service + '/' + characteristic);
+        if (!endpoint) throw new GanV4BleError('gatt-unavailable', tr({
+          en: 'GAN communication characteristic is unavailable', zh: 'GAN 通信特征不可用',
+        }));
+        const value = invokeBle<DataView>(callbacks => {
+          cancelRead = () => callbacks.fail?.({ errMsg: 'GAN read cancelled' });
+          acceptValue = event => {
+            if (active && event.deviceId === connectedDeviceId
+              && normalizeBleUuid(event.serviceId) === service
+              && normalizeBleUuid(event.characteristicId) === characteristic) {
+              callbacks.success?.(new DataView(event.value));
+            }
+          };
+        });
+        try {
+          const ack = invokeBleForLease(lease, callbacks => api.readBLECharacteristicValue?.({
+            ...callbacks, ...endpoint, deviceId: discovery.device.deviceId,
+          }));
+          const [view] = await raceBleAbort(Promise.all([value, ack]), options.signal);
+          return view;
+        } finally {
+          cancelRead?.();
+          cancelRead = undefined;
+          acceptValue = undefined;
+        }
+      }, {
+        onState: state => safeBleCallback(() => options.onState?.(state)),
+        onMove: (move, time) => safeBleCallback(() => options.onMove?.(move, time)),
+        onBattery: battery => {
+          lastBattery = battery;
+          safeBleCallback(() => options.onBattery?.(battery));
+        },
+        onError: () => reportUnexpectedDisconnect(tr({
+          en: 'Unable to read GAN moves. Reconnect the cube.', zh: '读取 GAN 转动失败，请重新连接魔方',
+        })),
+      });
+      protocolCleanup = () => { session.dispose(); cancelRead?.(); };
+      try {
+        await session.start();
+      } catch (error) {
+        if (error instanceof BleOperationAbortedError || error instanceof GanV4BleError) throw error;
+        throw new GanV4BleError('protocol-error', tr({
+          en: 'Keep the GAN cube still and reconnect.', zh: '请保持 GAN 魔方静止后重新连接',
+        }), { cause: error });
+      }
+      return {
+        deviceId: discovery.device.deviceId, deviceName, disconnect, hasGyro: false,
+        async requestBattery() { return lastBattery; },
+      };
+    }
+    if (!discovery.mac) throw new GanV4BleError('mac-unavailable', tr({
+      en: 'The selected GAN did not provide its device address. Keep the cube awake and search again.',
+      zh: '所选 GAN 未提供设备地址，请让魔方保持唤醒后重新扫描',
+    }));
     const service = protocol
       ? services.services.find((candidate) =>
         normalizeBleUuid(candidate.uuid) === protocol.serviceUuid)

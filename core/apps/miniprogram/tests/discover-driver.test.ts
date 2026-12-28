@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   classifySmartCubeDriver,
@@ -9,6 +10,23 @@ import type {
 } from '../src/lib/smart-cube/ble-api';
 
 describe('classifySmartCubeDriver', () => {
+  it('routes all shared GAN generations through the relay and tracks new shared protocols', () => {
+    const shared = JSON.parse(readFileSync(new URL('../../../packages/shared/package.json', import.meta.url), 'utf8'));
+    const generations = Object.keys(shared.exports).filter(key => /^\.\/smart-cube\/gan-v\d+$/.test(key)).sort();
+    const devices = new Map([
+      ['./smart-cube/gan-v1', 'GAN356i_1234'],
+      ['./smart-cube/gan-v2', 'GAN356 i Carry'],
+      ['./smart-cube/gan-v3', 'GAN356 i3'],
+      ['./smart-cube/gan-v4', 'GAN16ui_C2AF'],
+    ]);
+    expect(generations).toEqual([...devices.keys()]);
+    const driver = readFileSync(new URL('../src/lib/smart-cube/gan-v4-ble.ts', import.meta.url), 'utf8');
+    for (const [path, name] of devices) {
+      expect(classifySmartCubeDriver(name)).toBe('gan-v4'); // Historical relay driver ID for all four versions.
+      expect(driver).toContain('@cuberoot/shared' + path.slice(1));
+    }
+  });
+
   it.each([
     ['GAN16ui_C2AF', 'gan-v4'],
     ['GAN356 i Carry 2', 'gan-v4'],

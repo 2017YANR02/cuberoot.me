@@ -64,6 +64,7 @@ interface SocketTaskLike {
 }
 
 interface CubeConnectionLike {
+  readonly hasGyro?: boolean;
   readonly deviceName?: string;
   disconnect(): Promise<void>;
   requestBattery(): Promise<number | null>;
@@ -444,7 +445,7 @@ export class SmartCubeSession {
 
   private async connectSelected(kind: SmartCubeDriverKind, selectedDevice?: DiscoveredDevice): Promise<void> {
     const deviceName = kind === 'gan-v4'
-      ? tr({ en: 'GAN v2, v3 or v4 device', zh: 'GAN v2、v3、v4 协议设备' })
+      ? tr({ en: 'GAN v1 to v4 device', zh: 'GAN v1 至 v4 协议设备' })
       : kind === 'gocube'
         ? tr({ en: "GoCube or Rubik's Connected", zh: "GoCube、Rubik's Connected" })
         : kind === 'giiker'
@@ -579,7 +580,7 @@ export class SmartCubeSession {
         brand: kind,
         deviceName: connectedName,
         canResetDevice: !!connection.resetDeviceState,
-        hasGyro: supportsGyro(kind),
+        hasGyro: connection.hasGyro ?? supportsGyro(kind),
       });
       void connection.requestBattery()
         .then((level) => {
@@ -716,7 +717,7 @@ export class SmartCubeSession {
     const connection = this.connection;
     const status = (calibrating: boolean): SmartCubeRelayEvent => ({
       type: 'status', phase: 'connected', brand: this.snapshot.brand,
-      deviceName: this.snapshot.deviceName, hasGyro: supportsGyro(this.snapshot.brand as SmartCubeDriverKind),
+      deviceName: this.snapshot.deviceName, hasGyro: connection?.hasGyro ?? supportsGyro(this.snapshot.brand as SmartCubeDriverKind),
       canResetDevice: !!connection?.resetDeviceState, calibrating,
     });
     try {
