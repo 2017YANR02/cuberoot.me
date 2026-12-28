@@ -533,10 +533,10 @@ describe('SmartCubeSession', () => {
   });
 
   it.each([
-    { driver: 'gocube', name: 'GoCube Edge', reuseAdapter: false, connectDriver: driverMocks.connectGoCube },
-    { driver: 'gan-v4', name: 'GAN16ui', reuseAdapter: true, connectDriver: driverMocks.connectGanV4 },
-    { driver: 'qiyi', name: 'QY-QYSC-S-0BE5', reuseAdapter: true, connectDriver: driverMocks.connectQiyi },
-  ] as const)('waits for incremental scan cleanup before connecting $driver', async ({ driver, name, reuseAdapter, connectDriver }) => {
+    { driver: 'gocube', name: 'GoCube Edge', connectDriver: driverMocks.connectGoCube },
+    { driver: 'gan-v4', name: 'GAN16ui', connectDriver: driverMocks.connectGanV4 },
+    { driver: 'qiyi', name: 'QY-QYSC-S-0BE5', connectDriver: driverMocks.connectQiyi },
+  ] as const)('waits for incremental scan cleanup before connecting $driver', async ({ driver, name, connectDriver }) => {
     const session = new SmartCubeSession();
     await startSession(session, 'v'.repeat(32));
     const found = {
@@ -589,12 +589,8 @@ describe('SmartCubeSession', () => {
     expect(connectDriver).toHaveBeenCalledWith(expect.objectContaining({
       device: found.device,
     }));
-    if (reuseAdapter) {
-      expect(connectDriver).toHaveBeenCalledWith(expect.objectContaining({ adapter }));
-      expect(closeAdapter).not.toHaveBeenCalled();
-    } else {
-      expect(closeAdapter).toHaveBeenCalledOnce();
-    }
+    expect(connectDriver).toHaveBeenCalledWith(expect.objectContaining({ adapter }));
+    expect(closeAdapter).not.toHaveBeenCalled();
   });
 
   it.each(['relay', 'local'])('hands a retained scan adapter to GAN and releases it if selection is cancelled (%s)', async (transport) => {

@@ -472,7 +472,8 @@ export class SmartCubeSession {
     });
 
     const generation = ++this.connectionGeneration;
-    const reuseScanAdapter = Boolean(selectedDevice) && (kind === 'gan-v4' || kind === 'qiyi');
+    // iOS invalidates discovered device IDs if the adapter closes before connection.
+    const reuseScanAdapter = Boolean(selectedDevice) && kind !== 'simulator';
     await this.disconnectHardware(reuseScanAdapter);
     if (generation !== this.connectionGeneration) return;
     const adapter = reuseScanAdapter ? this.discoveryAdapter ?? undefined : undefined;
@@ -480,6 +481,7 @@ export class SmartCubeSession {
     const cancellation = createBleCancellation();
     this.pendingConnection = cancellation;
 
+    const transport = { adapter, device: selectedDevice, signal: cancellation.signal };
     let connection: CubeConnectionLike | null = null;
     try {
       if (kind === 'simulator') {
@@ -490,9 +492,7 @@ export class SmartCubeSession {
         };
       } else if (kind === 'gan-v4') {
         const operation = connectGanV4({
-          adapter,
-          device: selectedDevice,
-          signal: cancellation.signal,
+          ...transport,
           onDisconnect: (message) => this.handleHardwareDisconnect(generation, kind, message),
           onMove: (move, deviceTs) => this.publishMove(generation, move, deviceTs),
           onState: (facelets) => this.publishFor(generation, { type: 'state', facelets }),
@@ -505,8 +505,7 @@ export class SmartCubeSession {
         connection = await operation;
       } else if (kind === 'gocube') {
         const operation = connectGoCube({
-          device: selectedDevice,
-          signal: cancellation.signal,
+          ...transport,
           onDisconnect: (message) => this.handleHardwareDisconnect(generation, kind, message),
           onMove: (move) => this.publishMove(generation, move),
           onState: (facelets) => this.publishFor(generation, { type: 'state', facelets }),
@@ -517,8 +516,7 @@ export class SmartCubeSession {
         connection = await operation;
       } else if (kind === 'giiker') {
         const operation = connectGiiker({
-          device: selectedDevice,
-          signal: cancellation.signal,
+          ...transport,
           onDisconnect: (message) => this.handleHardwareDisconnect(generation, kind, message),
           onMove: (move) => this.publishMove(generation, move),
           onState: (facelets) => this.publishFor(generation, { type: 'state', facelets }),
@@ -528,8 +526,7 @@ export class SmartCubeSession {
         connection = await operation;
       } else if (kind === 'moyu') {
         const operation = connectMoyu({
-          device: selectedDevice,
-          signal: cancellation.signal,
+          ...transport,
           onDisconnect: (message) => this.handleHardwareDisconnect(generation, kind, message),
           onMove: (move) => this.publishMove(generation, move),
         });
@@ -537,8 +534,7 @@ export class SmartCubeSession {
         connection = await operation;
       } else if (kind === 'moyu32') {
         const operation = connectMoyu32({
-          device: selectedDevice,
-          signal: cancellation.signal,
+          ...transport,
           onDisconnect: (message) => this.handleHardwareDisconnect(generation, kind, message),
           onMove: (move, deviceTs) => this.publishMove(generation, move, deviceTs),
           onState: (facelets) => this.publishFor(generation, { type: 'state', facelets }),
@@ -549,9 +545,7 @@ export class SmartCubeSession {
         connection = await operation;
       } else {
         const operation = connectQiyi({
-          adapter,
-          device: selectedDevice,
-          signal: cancellation.signal,
+          ...transport,
           onDisconnect: (message) => this.handleHardwareDisconnect(generation, kind, message),
           onMove: (move, deviceTs, metadata) => {
             this.publishMove(generation, move, deviceTs, metadata);
