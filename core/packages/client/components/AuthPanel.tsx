@@ -19,7 +19,7 @@ import type { MobileAuthProvider } from '@cuberoot/shared/auth/web-session';
 import AppLink from '@/components/AppLink';
 import { CredentialUsername, PasswordInput, rememberBrowserPassword } from '@/components/PasswordInput';
 import { ClearButton } from '@/components/ClearButton';
-import { applySession, useAuthUser, authActions, getAuthUser } from '@/lib/auth-store';
+import { applySession, useAuthUser, authActions, getAuthUser, getSessionToken } from '@/lib/auth-store';
 import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
 import {
@@ -741,8 +741,18 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
     setError(null);
     setUnlinking(true);
     try {
-      await unlinkIdentity(provider, providerUid);
+      const current = () => currentUid !== undefined && getAuthUser()?.uid === currentUid;
+      const marker = getSessionToken();
+      if (!current() || !marker) throw new Error('account changed');
+      const result = await unlinkIdentity(provider, providerUid);
+      // The account proxy already rotated the cookie. Adopt the new identity
+      // even when the user has since navigated away from this panel.
+      if (!current() || getSessionToken() !== marker) return;
+      if (!result.token || !result.user || result.user.uid !== currentUid ||
+          !(await applySession(result.token, result.user, current))) throw new Error('session storage failed');
+      if (!mounted.current || !current()) return;
       setConfirmKey(null);
+      setIdentities(result.identities);
       await reload();
     } catch (e) {
       setError(authErrorText(e instanceof Error ? e.message : String(e), t));
