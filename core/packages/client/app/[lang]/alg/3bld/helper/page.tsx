@@ -42,6 +42,8 @@ import {
   useBldConfigHydrated,
 } from '../_store/bld-config-store';
 import type { BldConfig, CodeReadResult } from '../_lib/types';
+import { fromChichu } from '../_lib/blddb';
+import { letteringError, trainingLetters } from '../_lib/training-codes';
 import { codereader } from '../_lib/read-engine';
 import { posChichu, globalState } from '../_lib/lettering';
 import { codeTrans } from '../_lib/state-gen';
@@ -64,19 +66,12 @@ interface RowDef {
 
 // Upstream li1..li5 order (edge / corner / parity / flip / twist).
 const ROW_DEFS: RowDef[] = [
-  { id: 'edge', zh: '棱块还原', en: 'Edges', hintZh: '例:XY 为缓冲块-X-Y 的三棱换', hintEn: 'e.g. XY = buffer-X-Y edge 3-cycle'
-},
-  { id: 'corner', zh: '角块还原', en: 'Corners', hintZh: '例:ZY 为缓冲块-Z-Y 的三角换', hintEn: 'e.g. ZY = buffer-Z-Y corner 3-cycle'
-},
-  { id: 'parity', zh: '奇偶还原', en: 'Parity', hintZh: '先棱后角,例:MX 为棱缓冲与 M 交换、角缓冲与 X 交换', hintEn: 'edge then corner, e.g. MX swaps edge-buffer↔M, corner-buffer↔X'
-},
-  { id: 'flip', zh: '翻棱编码', en: 'Edge flips', hintZh: '例:NM 为缓冲块与 MN 块翻棱', hintEn: 'e.g. NM = flip buffer with the MN edge'
-},
-  { id: 'twist', zh: '翻角编码', en: 'Corner twists', hintZh: '例:ZX 为缓冲块逆翻与 XYZ 块顺翻', hintEn: 'e.g. ZX = CCW-twist buffer, CW-twist the XYZ corner'
-},
+  { id: 'edge', zh: '棱块还原', en: 'Edges', hintZh: '依次输入两个不同棱块的编码。', hintEn: 'Enter two different edge targets in order.' },
+  { id: 'corner', zh: '角块还原', en: 'Corners', hintZh: '依次输入两个不同角块的编码。', hintEn: 'Enter two different corner targets in order.' },
+  { id: 'parity', zh: '奇偶还原', en: 'Parity', hintZh: '先输入棱块编码，再输入角块编码。', hintEn: 'Enter the edge target first, then the corner target.' },
+  { id: 'flip', zh: '翻棱编码', en: 'Edge flips', hintZh: '输入同一棱块的两个编码。', hintEn: 'Enter both letters of the same edge.' },
+  { id: 'twist', zh: '翻角编码', en: 'Corner twists', hintZh: '输入同一角块的两个编码。', hintEn: 'Enter two letters of the same corner.' },
 ];
-
-const isAlphabet = (c: string): boolean => /^[A-Za-z]$/.test(c);
 
 /**
  * Map config.orientation (0-23) to the visual-player rotation prefix.
@@ -140,41 +135,38 @@ async function solveRow(
   id: RowId,
   raw: string,
   cfg: BldConfig,
-  isZh: boolean,
+  cancelled: () => boolean,
 ): Promise<RowResult> {
-  const code = raw.replace(/\s/g, '').toUpperCase();
-  const eBuf = cfg.eBuf.toUpperCase();
-  const cBuf = cfg.cBuf.toUpperCase();
+  const first = id === 'corner' || id === 'twist' ? 'corner' : 'edge';
+  const second = id === 'parity' ? 'corner' : first;
+  const code = [...raw.replace(/\s/g, '')].map((letter, i) =>
+    trainingLetters(letter, i % 2 ? second : first, cfg.scheme));
+  if (code.some(letter => !letter)) {
+    return { moves: '', comms: [], error: letteringError(cfg.scheme) };
+  }
+  if (code.length % 2 !== 0) {
+    return { moves: '', comms: [], error: tr({ zh: '请成对输入编码。', en: 'Enter letters in pairs.' }) };
+  }
 
+  const eBuf = cfg.eBuf.toLowerCase();
+  const cBuf = cfg.cBuf.toUpperCase();
   const moves: string[] = [];
   const comms: string[] = [];
   let error: string | undefined;
-
   const setErr = (zh: string, en: string) => {
-    if (!error) error = isZh ? zh : en;
+    error ??= tr({ zh, en });
   };
 
-  // Upstream loops i < ~~(len/2)*2 step 2, so a trailing odd char is ignored.
-  if (code.length % 2 === 1) {
-    setErr('不能出现单数编码', 'Odd number of letters');
-  }
-
-  const pairCount = Math.trunc(code.length / 2) * 2;
-  for (let i = 0; i < pairCount; i += 2) {
-    const a = code[i];
-    const b = code[i + 1];
-
-    if (!isAlphabet(a) || !isAlphabet(b)) {
-      setErr('输入非法编码', 'Invalid letter');
-      continue;
-    }
+  for (let i = 0; i < code.length; i += 2) {
+    const a = code[i]!;
+    const b = code[i + 1]!;
 
     let state: string | null = null;
 
     if (id === 'edge' || id === 'flip') {
-      const pa = posChichu(a.toLowerCase());
-      const pb = posChichu(b.toLowerCase());
-      const pBuf = posChichu(eBuf.toLowerCase());
+      const pa = posChichu(a);
+      const pb = posChichu(b);
+      const pBuf = posChichu(eBuf);
       if (pa === pBuf || pb === pBuf) {
         setErr('不能出现缓冲块编码', 'Leave out the buffer piece');
         continue;
@@ -187,8 +179,7 @@ async function solveRow(
         setErr('翻棱只能出现同位置编码', 'Both letters must refer to the same edge');
         continue;
       }
-      // codeTrans((eBuf + b + a).toLowerCase(), globalState)
-      state = codeTrans((eBuf + b + a).toLowerCase(), globalState);
+      state = codeTrans(eBuf + b + a, globalState);
     } else if (id === 'corner' || id === 'twist') {
       const pa = posChichu(a);
       const pb = posChichu(b);
@@ -208,13 +199,13 @@ async function solveRow(
       state = codeTrans(cBuf + b + a, globalState);
     } else {
       // parity: a -> edge, b -> corner (chained state1 -> state2)
-      const pEdge = posChichu(a.toLowerCase());
+      const pEdge = posChichu(a);
       const pCorner = posChichu(b);
-      if (pEdge === posChichu(eBuf.toLowerCase()) || pCorner === posChichu(cBuf)) {
+      if (pEdge === posChichu(eBuf) || pCorner === posChichu(cBuf)) {
         setErr('不能出现缓冲块编码', 'Leave out the buffer piece');
         continue;
       }
-      const state1 = codeTrans((eBuf + a).toLowerCase(), globalState);
+      const state1 = codeTrans(eBuf + a, globalState);
       state = codeTrans(cBuf + b, state1);
     }
 
@@ -222,6 +213,7 @@ async function solveRow(
 
     // eslint-disable-next-line no-await-in-loop
     const solved = (await m2pSolve(state)).trim();
+    if (cancelled()) break;
     if (solved.length > 0) {
       moves.push(solved);
       // commutator notation for this pair (fast = first found; degrade gracefully)
@@ -261,7 +253,6 @@ export default function HelperPage(): JSX.Element {
   // Execution order of the five rows (drag to reorder). Upstream uses DOM li order.
   const [order, setOrder] = useState<RowId[]>(ROW_DEFS.map((r) => r.id));
 
-  const [read, setRead] = useState<CodeReadResult>(EMPTY_READ);
   const [rowResults, setRowResults] = useState<Partial<Record<RowId, RowResult>>>({});
   const [solving, setSolving] = useState(false);
 
@@ -277,45 +268,54 @@ export default function HelperPage(): JSX.Element {
 
   const scramble = useMemo(() => normalizeScramble(rawScramble), [rawScramble]);
 
-  // ── read-code (synchronous, cheap) — recompute whenever scramble/config changes
-  useEffect(() => {
-    if (scramble.length === 0) {
-      setRead(EMPTY_READ);
-      return;
-    }
+  // Tracing and buffers use Chichu internally. Convert only the readout,
+  // preserving each cycle marker and the spaces between orientation pairs.
+  const read = useMemo(() => {
+    if (!scramble) return EMPTY_READ;
     try {
-      setRead(codereader(scramble, config));
+      const result = codereader(scramble, config);
+      const display = (letters: string, kind: 'edge' | 'corner') =>
+        fromChichu(letters, kind, config.scheme);
+      return {
+        edges: result.edges.map(cell => ({ ...cell, letter: display(cell.letter, 'edge') })),
+        corners: result.corners.map(cell => ({ ...cell, letter: display(cell.letter, 'corner') })),
+        flips: display(result.flips, 'edge'),
+        twists: display(result.twists, 'corner'),
+      };
     } catch {
-      setRead(EMPTY_READ);
+      return EMPTY_READ;
     }
   }, [scramble, config]);
 
-  // ── comms solve (async WASM) — debounced, recompute on codes/order/config change
-  const solveSeq = useRef(0);
   useEffect(() => {
-    const anyCode = order.some((id) => codes[id].replace(/\s/g, '').length > 0);
-    if (!anyCode) {
-      setRowResults({});
-      setSolving(false);
-      return;
-    }
-    const seq = ++solveSeq.current;
-    setSolving(true);
+    let cancelled = false;
+    const activeRows = order.filter(id => codes[id].trim());
+    setRowResults({});
+    setSolving(activeRows.length > 0);
+    if (!activeRows.length) return;
     const t = setTimeout(async () => {
       const results: Partial<Record<RowId, RowResult>> = {};
-      for (const id of order) {
-        const raw = codes[id];
-        if (raw.replace(/\s/g, '').length === 0) continue;
-        // eslint-disable-next-line no-await-in-loop
-        const r = await solveRow(id, raw, config, isZh);
-        if (seq !== solveSeq.current) return; // superseded by a newer edit
-        results[id] = r;
+      try {
+        for (const id of activeRows) {
+          try {
+            results[id] = await solveRow(id, codes[id], config, () => cancelled);
+          } catch {
+            results[id] = { moves: '', comms: [], error: tr({
+              zh: '推导还原失败，请检查编码后重试。',
+              en: 'Failed to solve. Check your letters and try again.',
+            }) };
+          }
+          if (cancelled) return;
+        }
+        setRowResults(results);
+      } finally {
+        if (!cancelled) setSolving(false);
       }
-      if (seq !== solveSeq.current) return;
-      setRowResults(results);
-      setSolving(false);
     }, 280);
-    return () => clearTimeout(t);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [codes, order, config, isZh]);
 
   // Concatenated comms (moves) in execution order — drives the cube animation.
@@ -336,7 +336,7 @@ export default function HelperPage(): JSX.Element {
   );
 
   const setCode = (id: RowId, v: string) =>
-    setCodes((c) => ({ ...c, [id]: v.toUpperCase() }));
+    setCodes((c) => ({ ...c, [id]: v.replace(/[a-z]/g, c => c.toUpperCase()) }));
 
   // ── random scramble (clears codes, like upstream randomScramble())
   const randomScramble = useCallback(() => {
@@ -552,7 +552,7 @@ export default function HelperPage(): JSX.Element {
             </span>
           )}
           {errors.map((msg, i) => (
-            <p key={i} className="bld-modal-msg is-error">{msg}</p>
+            <p key={i} role="alert" className="bld-modal-msg is-error">{msg}</p>
           ))}
         </section>
 
