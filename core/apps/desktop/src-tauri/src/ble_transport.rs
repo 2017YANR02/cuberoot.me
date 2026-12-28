@@ -63,6 +63,7 @@ static BLE: LazyLock<Bluetooth> = LazyLock::new(Bluetooth::default);
 pub struct Advertisement {
     address: String,
     name: String,
+    service_match: bool,
     rssi: Option<i16>,
     manufacturer_data: HashMap<u16, Vec<u8>>,
 }
@@ -99,10 +100,24 @@ pub async fn ble_initialize() -> Result<(), String> {
     }
 }
 
+fn matches_service<'a>(filters: &[Uuid], advertised: impl Iterator<Item = &'a Uuid>) -> bool {
+    advertised.into_iter().any(|uuid| filters.contains(uuid))
+}
+
+#[test]
+fn matches_only_requested_advertised_services() {
+    let cube = Uuid::from_u128(1);
+    let other = Uuid::from_u128(2);
+    assert!(matches_service(&[cube], [other, cube].iter()));
+    assert!(!matches_service(&[cube], [other].iter()));
+    assert!(!matches_service(&[], [other].iter()));
+}
+
 #[tauri::command]
 pub async fn ble_start_scan(
     scan_id: String,
     prefixes: Vec<String>,
+    services: Vec<String>,
     on_devices: Channel<Vec<Advertisement>>,
 ) -> Result<(), String> {
     let adapter = adapter().await?;
@@ -115,6 +130,7 @@ pub async fn ble_start_scan(
         .into_iter()
         .map(|prefix| prefix.to_lowercase())
         .collect();
+    let services: Vec<_> = services.iter().filter_map(|s| Uuid::parse_str(s).ok()).collect();
     let mut events = bounded(adapter.events()).await?;
     bounded(adapter.start_scan(ScanFilter::default())).await?;
     let (stop, stopped) = oneshot::channel();
@@ -129,6 +145,8 @@ pub async fn ble_start_scan(
                     CentralEvent::DeviceDiscovered(id)
                     | CentralEvent::DeviceUpdated(id)
                     | CentralEvent::ManufacturerDataAdvertisement { id, .. }
+                    | CentralEvent::ServicesAdvertisement { id, .. }
+                    | CentralEvent::ServiceDataAdvertisement { id, .. }
                     | CentralEvent::RssiUpdate { id, .. } => id,
                     _ => continue,
                 };
@@ -138,11 +156,13 @@ pub async fn ble_start_scan(
                 let Ok(Some(properties)) = peripheral.properties().await else {
                     continue;
                 };
-                let Some(name) = properties.local_name.or(properties.advertisement_name) else {
-                    continue;
-                };
+                let name = properties.local_name.filter(|n| !n.trim().is_empty())
+                    .or(properties.advertisement_name).unwrap_or_default();
+                let service_match = matches_service(&services,
+                    properties.services.iter().chain(properties.service_data.keys()));
                 let normalized = name.trim().to_lowercase();
-                if !prefixes.iter().any(|prefix| normalized.starts_with(prefix)) {
+                if !service_match && (normalized.is_empty() ||
+                    !prefixes.iter().any(|prefix| normalized.starts_with(prefix))) {
                     continue;
                 }
                 #[cfg(target_vendor = "apple")]
@@ -154,6 +174,7 @@ pub async fn ble_start_scan(
                     .send(vec![Advertisement {
                         address,
                         name,
+                        service_match,
                         rssi: properties.rssi,
                         manufacturer_data: properties.manufacturer_data,
                     }])

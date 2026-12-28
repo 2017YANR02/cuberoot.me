@@ -9,6 +9,7 @@ import type {
 interface BleDevice {
   address: string;
   name: string;
+  serviceMatch?: boolean;
   rssi: number | null;
   manufacturerData: Record<string, number[]>;
 }
@@ -60,7 +61,7 @@ export function namedDevices(devices: BleDevice[], prefixes: readonly string[]):
   const byAddress = new Map<string, BleDevice>();
   for (const device of devices) {
     const name = device.name.trim();
-    if (!name || !normalized.some((prefix) => name.toLocaleLowerCase().startsWith(prefix))) continue;
+    if (!device.serviceMatch && (!name || !normalized.some((prefix) => name.toLocaleLowerCase().startsWith(prefix)))) continue;
     const previous = byAddress.get(device.address);
     if (!previous || (device.rssi ?? -Infinity) > (previous.rssi ?? -Infinity)) byAddress.set(device.address, { ...device, name });
   }
@@ -109,12 +110,14 @@ export class TauriBleTransport implements BleTransport {
         const previous = seen.get(device.address);
         seen.set(device.address, {
           ...device,
+          name: device.name.trim() || previous?.name || '',
+          serviceMatch: device.serviceMatch || previous?.serviceMatch,
           manufacturerData: { ...previous?.manufacturerData, ...device.manufacturerData },
         });
       }
       onDevices(namedDevices([...seen.values()], prefixes).map(toDeviceRef));
     };
-    await invoke('ble_start_scan', { scanId, prefixes, onDevices: onDevicesChannel });
+    await invoke('ble_start_scan', { scanId, prefixes, services: options.services ?? [], onDevices: onDevicesChannel });
     return async () => {
       if (!active) return;
       active = false;
