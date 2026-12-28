@@ -170,7 +170,8 @@ export function PlatformResourceRouteView({
   const [pendingAction, setActionBusy] = useState<string | null>(null);
   const editorWriting = useRef(false);
   const [openingOrder, startOrderNavigation] = useTransition();
-  const actionBusy = openingOrder ? 'create-order' : pendingAction;
+  const [openingMembership, startMembershipNavigation] = useTransition();
+  const actionBusy = openingOrder ? 'create-order' : openingMembership ? 'redeem-invite' : pendingAction;
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const instructorApplicationFlow = instructorApplication || definition.id === 'admin-application';
   const [reviewMessage, setReviewMessage] = useState<{ text: string; error?: boolean } | null>(null);
@@ -522,6 +523,11 @@ export function PlatformResourceRouteView({
         return response;
       }
       if (action === 'redeem-invite') {
+        if (response.membershipId) {
+          setActionMessage(t('课程会员已生效。', 'Your course membership is active.'));
+          startMembershipNavigation(() => router.replace(`${lang === 'zh' ? '/zh' : ''}/platform/account/membership`));
+          return response;
+        }
         let courseId = response.courseId;
         if (!courseId && response.entitlementId) {
           const { items } = await loadPlatformResource('entitlements', { params: {} });

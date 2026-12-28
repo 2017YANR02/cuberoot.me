@@ -2509,6 +2509,28 @@ it('shows learner progress, retries certificate issuance with the same operation
   expect([...host.querySelectorAll('button')].some(button=>button.textContent==='签发证书')).toBe(false);
 });
 
+it.each([
+  ['zh', '/zh/platform/account/membership', '课程会员已生效。'],
+  ['en', '/platform/account/membership', 'Your course membership is active.'],
+] as const)('opens the signed-in membership after redeeming a plan (%s)', async (lang, path, message) => {
+  state.locale = lang;
+  state.execute.mockResolvedValueOnce({ membershipId: 'membership', courseId: null, entitlementId: null });
+  await render('account-invites');
+  await act(async () => { await state.action!('redeem-invite', undefined, { code: 'PLAN' }); });
+  expect(host.querySelector('[role=status]')?.textContent).toBe(message);
+  expect(state.replace).toHaveBeenCalledWith(path);
+  expect(state.load).not.toHaveBeenCalled();
+});
+
+it('still opens a redeemed course directly', async () => {
+  state.execute.mockResolvedValueOnce({ courseId: 'course-id', membershipId: null });
+  await render('account-invites');
+  state.entry.mockReturnValueOnce('#redeemed');
+  await act(async () => { await state.action!('redeem-invite', undefined, { code: 'COURSE' }); });
+  expect(state.entry).toHaveBeenCalledWith('/zh/platform/courses/course-id', 'replace');
+  expect(state.replace).not.toHaveBeenCalled();
+});
+
 it('does not continue a former account redemption after its response arrives', async () => {
   let finish!: (result: PlatformActionResult) => void;
   state.execute.mockImplementation(() => new Promise(resolve => { finish = resolve; }));

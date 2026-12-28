@@ -205,6 +205,7 @@ export interface PlatformActionResult {
   quiz?: { id?: string; status?: string; editStatus?: string; unchanged?: boolean };
   id?: string;
   entitlementId?: string | null;
+  membershipId?: string | null;
   courseId?: string | null;
   code?: string;
   status?: string;
