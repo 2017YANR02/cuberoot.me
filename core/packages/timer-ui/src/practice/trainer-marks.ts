@@ -229,6 +229,8 @@ interface TrainerMarksState {
    */
   sets: string[] | null;
   marks: CaseMarks;
+  /** Pending single-set cloud merge. Only a successful merge (or local-only mode) permits pruning. */
+  foldReady: boolean | Promise<void>;
   /** 进 select/run 页调用:装本地,登录则再拉云端合并(带竞态 token)。 */
   loadMarks: (puzzle: string, set: string) => void;
   /** 合练版:一次装 N 个 set,合并成一张带前缀的表。 */
@@ -262,23 +264,24 @@ export const useTrainerMarks = create<TrainerMarksState>((set, get) => ({
   set: null,
   sets: null,
   marks: {},
+  foldReady: false,
 
   loadMarks: (puzzle, setSlug) => {
     const token = ++loadToken;
     const session = getSessionToken();
-    set({ puzzle, set: setSlug, sets: null, marks: loadLocalClean(puzzle, setSlug) });
-    if (!session) return;
-    void (async () => {
-      const cloud = await fetchSetMarks(puzzle, setSlug, session);
-      if (!cloud || token !== loadToken || getSessionToken() !== session) return;
+    const marks = loadLocalClean(puzzle, setSlug);
+    const foldReady = !session || fetchSetMarks(puzzle, setSlug, session).then(cloud => {
+      if (token !== loadToken || getSessionToken() !== session) return;
+      if (!cloud) { set({ foldReady: false }); return; }
       // 合并基准用「此刻」的本地(拉取期间用户可能已经涂了几个)
       const st = get();
       if (st.puzzle !== puzzle || st.set !== setSlug) return;
       const { merged, toUpload } = mergeMarks(st.marks, cloud);
       persistLocal(puzzle, setSlug, merged);
-      set({ marks: merged });
+      set({ marks: merged, foldReady: true });
       if (toUpload.length > 0) queueUpload(puzzle, setSlug, toUpload);
-    })();
+    });
+    set({ puzzle, set: setSlug, sets: null, marks, foldReady });
   },
 
   loadMarksMulti: (puzzle, sets) => {
@@ -291,7 +294,7 @@ export const useTrainerMarks = create<TrainerMarksState>((set, get) => ({
     };
     const local: CaseMarks = {};
     for (const slug of sets) Object.assign(local, prefixed(slug, loadLocalClean(puzzle, slug)));
-    set({ puzzle, set: sets.join('+'), sets: [...sets], marks: local });
+    set({ puzzle, set: sets.join('+'), sets: [...sets], marks: local, foldReady: false });
     if (!session) return;
     void (async () => {
       // 每个成员 set 各自合并、各自回传 —— 云端仍是「一套 set 一张表」,合练不引入新表

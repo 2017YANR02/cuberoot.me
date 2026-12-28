@@ -142,6 +142,28 @@ describe('alg-srs-store cloud sync recovery & undo', () => {
     }
   });
 
+  it.each(['same', 'switched', 'failed'])('protects late cloud marks when a remote sweep arrives first (%s)', async outcome => {
+    const now = Date.now();
+    const old = scheduleNext(undefined, 2, now - 1000);
+    const storage = 'srs:recs:3x3/lsll';
+    localStorage.setItem(storage, JSON.stringify({ T: old, Y: old }));
+    let finish!: (response: Response) => void;
+    mocks.fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/marks/3x3/lsll')) return new Promise<Response>(resolve => { finish = resolve; });
+      if (url.includes('/marks/')) return okJson({ marks: {} });
+      return okJson({ sweeps: { zbls: 1 }, foldedAt: now });
+    });
+    useTrainerMarks.getState().loadMarks('3x3', 'lsll');
+    useAlgSweep.getState().loadSweep('3x3', 'lsll');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useAlgSweep.getState().foldedAt).toBe(now);
+    expect(JSON.parse(localStorage.getItem(storage)!)).toEqual({ T: old, Y: old });
+    if (outcome === 'switched') useTrainerMarks.getState().loadMarks('3x3', 'oll');
+    finish(outcome === 'failed' ? new Response(null, { status: 503 }) : okJson({ marks: { T: { s: 'mastered', t: now } } }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(JSON.parse(localStorage.getItem(storage)!)).toEqual(outcome === 'same' ? { T: old } : { T: old, Y: old });
+  });
+
   function seedOfflineReviews() {
     const rec = { d: Date.now(), iv: 1, ef: 2.5, n: 1, l: 0, st: 1, t: Date.now(), h: 2 };
     const cards = Object.fromEntries(Array.from({ length: 2137 }, (_, i) => [`case${i}`, rec]));

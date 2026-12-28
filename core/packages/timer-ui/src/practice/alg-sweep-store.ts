@@ -134,8 +134,10 @@ function adopt(p: string, s: string, sw: SetSweep, foldedAt: number) {
 }
 
 /** 当前有手动状态标记的 case key —— 折叠永远绕开它们。 */
-function markedKeys(): Set<string> {
-  const { marks } = useTrainerMarks.getState();
+function markedKeys(puzzle: string, slug: string): Set<string> | null {
+  const state = useTrainerMarks.getState();
+  if (state.puzzle !== puzzle || state.set !== slug || state.sets || state.foldReady !== true) return null;
+  const { marks } = state;
   const out = new Set<string>();
   for (const k in marks) if (marks[k].s) out.add(k);
   return out;
@@ -192,8 +194,12 @@ export const useAlgSweep = create<AlgSweepState>((set, get) => ({
       const foldedAt = Math.max(st.foldedAt, wire.foldedAt ?? 0);
       adopt(puzzle, setSlug, merged, foldedAt);
       // 别的设备折叠过 ⟹ 本地那批陈旧记录要跟着掉,否则下次合并又飞回云端
-      pruneFoldedSrs(puzzle, setSlug, foldedAt, markedKeys());
       if (dirty) queuePut(puzzle, setSlug);
+      if (!foldedAt) return;
+      await useTrainerMarks.getState().foldReady;
+      if (token !== loadToken || session !== getSessionToken()) return;
+      const marked = markedKeys(puzzle, setSlug);
+      if (marked) pruneFoldedSrs(puzzle, setSlug, foldedAt, marked);
     })();
   },
 
@@ -207,8 +213,10 @@ export const useAlgSweep = create<AlgSweepState>((set, get) => ({
     queuePut(puzzle, setSlug);
 
     // 折叠:水位以下一个都不折(库内集永远走这条,行为与今天完全一致)
-    const recs = useAlgSrs.getState().recs;
-    const keys = foldableKeys(roundKeys, k => k in recs, markedKeys(), Object.keys(recs).length);
+    const marked = markedKeys(puzzle, setSlug);
+    const srs = useAlgSrs.getState();
+    if (!marked || srs.loading || srs.puzzle !== puzzle || srs.set !== setSlug || srs.sets) return;
+    const keys = foldableKeys(roundKeys, k => k in srs.recs, marked, Object.keys(srs.recs).length);
     if (keys.length === 0) return;
     foldLocalSrs(puzzle, setSlug, keys);
     if (!cloudEnabled()) return;
