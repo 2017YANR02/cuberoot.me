@@ -21,9 +21,8 @@ import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { useAuthUser } from '@/lib/auth-store';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import {
-  fetchWcaPerson,
-  fetchWcaPersonResults,
-  type WcaPersonProfile,
+  fetchStudentMetadata,
+  type StudentMeta,
 } from '@/lib/wca-person-api';
 import {
   listWcaNamedStudents,
@@ -43,12 +42,6 @@ interface StudentSeed {
   name?: string;
   average333: number | null;
   eventIds: string[];
-}
-
-interface StudentMeta {
-  countryIso2: string;
-  competedEventIds: string[];
-  personalRecords: WcaPersonProfile['personal_records'];
 }
 
 export default function PersonStudents({ teacherWcaId, teacherCountryIso2, isZh, mode = 'overview' }: {
@@ -145,34 +138,16 @@ export default function PersonStudents({ teacherWcaId, teacherCountryIso2, isZh,
       return;
     }
     const ids = studentIdsKey ? studentIdsKey.split(',') : [];
-    let cancelled = false;
+    const request = new AbortController();
     setStudentMeta(new Map());
     setStudentMetaKey('');
-    if (ids.length === 0) {
-      setStudentMetaKey(studentIdsKey);
-      return;
-    }
-    Promise.all(ids.map(async (wcaId) => {
-      try {
-        const [profile, results] = await Promise.all([
-          fetchWcaPerson(wcaId),
-          fetchWcaPersonResults(wcaId),
-        ]);
-        const competedEvents = new Set(results.map((result) => result.event_id));
-        return [wcaId, {
-          countryIso2: profile.person.country_iso2,
-          competedEventIds: ALL_EVENT_IDS.filter((eventId) => competedEvents.has(eventId)),
-          personalRecords: profile.personal_records,
-        }] as const;
-      } catch {
-        return [wcaId, null] as const;
-      }
-    })).then((entries) => {
-      if (cancelled) return;
-      setStudentMeta(new Map(entries.filter((entry): entry is readonly [string, StudentMeta] => entry[1] !== null)));
+    if (!ids.length) return;
+    void fetchStudentMetadata(ids, request.signal).then(summaries => {
+      if (request.signal.aborted) return;
+      setStudentMeta(summaries);
       setStudentMetaKey(studentIdsKey);
     });
-    return () => { cancelled = true; };
+    return () => request.abort();
   }, [mode, studentIdsKey]);
 
   const students = useMemo(() => studentSeeds.flatMap((student) => {

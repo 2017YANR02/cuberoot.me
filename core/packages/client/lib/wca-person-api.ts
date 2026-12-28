@@ -12,6 +12,7 @@ import { personDataPath, officialPersonMisc, validPersonMisc, type PersonMisc } 
 
 import { API_ORIGIN, apiUrl } from './api-base';
 import { persistItem } from './safe-storage';
+import { ALL_EVENT_IDS } from './event-constants';
 
 const BASE = 'https://www.worldcubeassociation.org/api/v0';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -101,7 +102,7 @@ export interface PersonPageBundle {
 const MIRROR_TIMEOUT_MS = 10 * 1000;
 const _mirrorInflight = new Map<string, Promise<PersonPageBundle | null>>();
 
-function mirrorBundle(wcaId: string): Promise<PersonPageBundle | null> {
+function mirrorBundle(wcaId: string, retain = true): Promise<PersonPageBundle | null> {
   const hit = _mirrorInflight.get(wcaId);
   if (hit) return hit;
   const ctrl = new AbortController();
@@ -118,7 +119,10 @@ function mirrorBundle(wcaId: string): Promise<PersonPageBundle | null> {
   _mirrorInflight.set(wcaId, p);
   // 合流只覆盖「同一次开页的并发调用」:软导航到别人主页再回来要重新取,
   // 否则这个 Map 会把整个会话的数据钉死(直播成绩当天会变)。
-  void p.then(() => { setTimeout(() => _mirrorInflight.delete(wcaId), 30_000); });
+  void p.then(() => {
+    if (retain) setTimeout(() => _mirrorInflight.delete(wcaId), 30_000);
+    else _mirrorInflight.delete(wcaId);
+  });
   return p;
 }
 
@@ -166,6 +170,10 @@ export async function fetchWcaPerson(
     enhanceFromOfficial(`wca:person:${wcaId}`, () => officialProfile(wcaId), onFresh);
     return bundle.profile;
   }
+  return fallbackProfile(wcaId, onFresh);
+}
+
+function fallbackProfile(wcaId: string, onFresh?: (p: WcaPersonProfile) => void) {
   return cachedFetch(`wca:person:${wcaId}`, () => officialProfile(wcaId), onFresh);
 }
 
@@ -247,18 +255,56 @@ export async function fetchWcaPersonResults(
   wcaId: string,
   onFresh?: (rows: WcaResultRow[]) => void,
 ): Promise<WcaResultRow[]> {
-  const path = `/persons/${encodeURIComponent(wcaId)}/results`;
-  const cacheKey = `wca:results:v3:${wcaId}`;
   const bundle = await mirrorBundle(wcaId);
   if (bundle) {
-    enhanceFromOfficial(cacheKey, () => officialResults(path), onFresh);
+    enhanceFromOfficial(`wca:results:v3:${wcaId}`, () => officialResults(`/persons/${encodeURIComponent(wcaId)}/results`), onFresh);
     return bundle.results;
   }
+  return fallbackResults(wcaId, onFresh);
+}
+
+async function fallbackResults(wcaId: string, onFresh?: (rows: WcaResultRow[]) => void) {
+  const path = `/persons/${encodeURIComponent(wcaId)}/results`;
+  const cacheKey = `wca:results:v3:${wcaId}`;
   try {
     return await cachedFetch(cacheKey, () => officialResults(path), onFresh);
   } catch {
     return cachedFetch(`wca:results:v2:${wcaId}`, async () => normalizeOfficialResults(await wcaJson<OfficialResult[]>(path)), onFresh);
   }
+}
+
+export interface StudentMeta {
+  countryIso2: string;
+  competedEventIds: string[];
+  personalRecords: WcaPersonProfile['personal_records'];
+}
+
+/** Retain summaries only. A student who has only DNFs can still have competed in an event. */
+export async function fetchStudentMetadata(ids: string[], signal: AbortSignal) {
+  const summaries = new Map<string, StudentMeta>();
+  const queue = new Set(ids).values();
+  const worker = async () => {
+    while (!signal.aborted) {
+      const next = queue.next();
+      if (next.done) return;
+      const id = next.value;
+      try {
+        const bundle = await mirrorBundle(id, false);
+        if (signal.aborted) return;
+        const profile = bundle?.profile ?? await fallbackProfile(id);
+        if (signal.aborted) return;
+        const results = bundle?.results ?? await fallbackResults(id);
+        const events = new Set(results.map(r => r.event_id));
+        summaries.set(id, {
+          countryIso2: profile.person.country_iso2,
+          competedEventIds: ALL_EVENT_IDS.filter(event => events.has(event)),
+          personalRecords: profile.personal_records,
+        });
+      } catch { /* A missing student profile should not hide other students. */ }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(ids.length, 4) }, worker));
+  return summaries;
 }
 
 // 历史身份(曾用名 / 曾用国籍)。WCA 公开 API 不含此项,走我们后端的 wca_person_aka 小表。
