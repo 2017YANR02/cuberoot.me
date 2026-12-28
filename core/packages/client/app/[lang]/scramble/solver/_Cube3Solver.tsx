@@ -15,7 +15,7 @@ import { sessionFetch } from '@/lib/session-fetch';
  *   - InteractiveCubeNet + CubingPreview vendored as ./_InteractiveCubeNet.tsx and
  *     ./_CubingPreview2D.tsx (smaller versions sufficient for 3x3 solver).
  *   - cubeopt-wasm assets live verbatim at /public/cubeopt/ (wasm-worker.js + cube48opt[1-9].{mjs,wasm}).
- *     COOP/COEP headers are set globally by next.config.ts so SharedArrayBuffer / crossOriginIsolated
+ *     COOP/COEP headers are set for this document by next.config.ts so SharedArrayBuffer / crossOriginIsolated
  *     is active automatically — no service worker needed.
  */
 
@@ -118,28 +118,6 @@ export default function Cube3Solver() {
     setIsMobile(mobile);
     if (mobile) setSolverName('cube48opt1');
   }, []);
-
-  // COEP self-heal: soft-navigating into this page lands WITHOUT the
-  // Cross-Origin-Embedder-Policy header (Next doesn't re-fetch the document on a
-  // client-side navigation), so crossOriginIsolated is false, SharedArrayBuffer
-  // is unavailable, and the multithreaded cubeopt wasm worker throws deep inside
-  // an emscripten pthread (NOT on the main thread, so onerror never fires) and
-  // the page sticks on "忙" forever. One hard reload re-fetches the document WITH
-  // the COEP header (next.config headers()), restoring isolation. sessionStorage
-  // guards against a reload loop if the header is genuinely absent. (2026-06-15)
-  useEffect(() => {
-    if (!mounted || typeof window === 'undefined') return;
-    try {
-      if (window.crossOriginIsolated) { sessionStorage.removeItem('cubeopt.coiReload'); return; }
-      if (sessionStorage.getItem('cubeopt.coiReload')) return;
-      sessionStorage.setItem('cubeopt.coiReload', '1');
-    } catch {
-      // Sandboxed iframe / locked-down privacy mode: without a persistable guard
-      // a reload could loop, so bail and let the warning + cloud fallback show.
-      return;
-    }
-    window.location.reload();
-  }, [mounted]);
 
   const [solverInfo, setSolverInfo] = useState<SolverInfo | null>(null);
   const [readyState, setReadyState] = useState<ReadyState>('no-solver');
@@ -268,8 +246,18 @@ export default function Cube3Solver() {
   const cloudPhaseStartRef = useRef(0);
   const cloudTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const user = useAuthUser();
-  // Tidy the live timer if we unmount mid-solve.
-  useEffect(() => () => { if (cloudTimerRef.current) clearInterval(cloudTimerRef.current); }, []);
+  useEffect(() => {
+    // Hard document navigation may freeze the page without unmounting React.
+    const abort = () => {
+      cloudAbortRef.current?.abort();
+      if (cloudTimerRef.current !== null) clearInterval(cloudTimerRef.current);
+    };
+    window.addEventListener('pagehide', abort);
+    return () => {
+      window.removeEventListener('pagehide', abort);
+      abort();
+    };
+  }, []);
 
   // Read all localStorage-backed prefs post-mount; persist on change.
   useEffect(() => {
@@ -297,7 +285,7 @@ export default function Cube3Solver() {
   const kociembaCancelRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    const scrParam = searchParams.get('scramble');
+    const scrParam = !searchParams.has('state') && searchParams.get('scramble');
     if (scrParam) {
       const decoded = scrParam.replace(/\+/g, ' ').replace(/_/g, ' ').replace(/\\n/g, '\n').replace(/\|/g, '\n').trim();
       if (decoded) {
@@ -305,19 +293,42 @@ export default function Cube3Solver() {
         if (!searchParams.get('view')) void setViewMode('scramble');
       }
     }
-    const stateParam = searchParams.get('state');
-    if (stateParam) {
-      runKociembaForState(stateParam).catch((e: Error) => {
-        setStateInfo(t(`从状态求解失败:${e.message}`, `Solve from state failed: ${e.message}`));
-      });
-    }
-    return () => { kociembaRef.current?.terminate(); kociembaRef.current = null; };
+    return () => {
+      kociembaCancelRef.current?.();
+      kociembaRef.current?.terminate();
+      kociembaRef.current = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const stateParam = searchParams.get('state');
+  useEffect(() => {
+    if (!mounted || !stateParam) return;
+    let active = true;
+    // The worker returns a scramble. Show the inverse for the Solve action
+    // and paint canonical URFDLB colors even for a nonstandard color scheme.
+    void runKociembaForState(stateParam, 'solution', true).then((solution) => {
+      if (active && solution) logResultLine('solution', solution, false);
+    }).catch((error: Error) => {
+      if (active) reportStateError(error);
+    });
+    return () => {
+      active = false;
+      kociembaCancelRef.current?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mounted, stateParam]);
+
+  function reportStateError(error: unknown) {
+    if (error instanceof Error && error.name === 'AbortError') return;
+    const message = error instanceof Error ? error.message : String(error);
+    setStateInfo(t(`从状态求解失败：${message}`, `Solve from state failed: ${message}`));
+  }
+
   async function runKociembaForState(
     facelet: string,
-    mode: 'scramble' | 'solution' = 'scramble',
+    mode: 'scramble' | 'solution',
+    paint = false,
   ): Promise<string | null> {
     const errMsg = validateFacelet(facelet);
     if (errMsg) {
@@ -325,22 +336,24 @@ export default function Cube3Solver() {
       return null;
     }
     const state = faceletToCubie(facelet);
+    if (paint) setPaintFacelet(cubieToFacelet(state));
     if (isSolvedCubie(state)) {
       setStateInfo(t('状态已是还原态,无需打乱。', 'State is already solved.'));
       return null;
     }
     setStateInfo(t('状态合法,Kociemba 求解中(首次需 ~3s 建表)…', 'State valid, solving with Kociemba (first call needs ~3s to build tables)…'));
     setKociembaBusy(true);
-    if (!kociembaRef.current) kociembaRef.current = spawnKociembaWorker();
-    const w = kociembaRef.current;
-    const id = Date.now();
     try {
+      const w = kociembaRef.current ??= spawnKociembaWorker();
+      const id = Date.now();
       const sol: string = await new Promise((resolve, reject) => {
         const TIMEOUT = 30_000;
         let tid: ReturnType<typeof setTimeout> | null = null;
         const cleanup = () => {
           if (tid) clearTimeout(tid);
           w.removeEventListener('message', onMsg);
+          w.removeEventListener('error', onError);
+          w.removeEventListener('messageerror', onError);
           kociembaCancelRef.current = null;
         };
         const onMsg = (ev: MessageEvent) => {
@@ -349,20 +362,19 @@ export default function Cube3Solver() {
           if (ev.data.ok && typeof ev.data.sol === 'string') resolve(ev.data.sol);
           else reject(new Error(ev.data.err || 'kociemba failed'));
         };
-        w.addEventListener('message', onMsg);
-        kociembaCancelRef.current = () => {
+        const fail = (error: Error) => {
           cleanup();
           w.terminate();
           kociembaRef.current = null;
-          reject(new Error('cancelled'));
+          reject(error);
         };
-        tid = setTimeout(() => {
-          cleanup();
-          w.terminate();
-          kociembaRef.current = null;
-          reject(new Error('timeout — 状态可能不可解'));
-        }, TIMEOUT);
-        w.postMessage({ id, op: 'solve', state });
+        const onError = () => fail(new Error(t('求解器加载失败，请重试。', 'Solver failed to load. Please retry.')));
+        w.addEventListener('message', onMsg);
+        w.addEventListener('error', onError);
+        w.addEventListener('messageerror', onError);
+        kociembaCancelRef.current = () => fail(new DOMException('Cancelled', 'AbortError'));
+        tid = setTimeout(() => fail(new Error(t('求解超时。', 'Solve timed out.'))), TIMEOUT);
+        try { w.postMessage({ id, op: 'solve', state }); } catch { onError(); }
       });
       const out = mode === 'solution' ? formatMoves(invertSequence(parseMoves(sol))) : sol;
       // The derived maneuver + its step count now live in the Logs box, so clear
@@ -370,7 +382,7 @@ export default function Cube3Solver() {
       setStateInfo(null);
       return out;
     } finally {
-      setKociembaBusy(false);
+      if (!kociembaCancelRef.current) setKociembaBusy(false);
     }
   }
 
@@ -403,7 +415,7 @@ export default function Cube3Solver() {
       const out = await runKociembaForState(fc, 'scramble');
       if (out) logResultLine('scramble', out, false);
     } catch (e) {
-      setStateInfo(t(`从状态求解失败:${(e as Error).message}`, `Solve from state failed: ${(e as Error).message}`));
+      reportStateError(e);
     }
   };
 
@@ -417,7 +429,7 @@ export default function Cube3Solver() {
     try {
       scr = await runKociembaForState(fc, 'scramble');
     } catch (e) {
-      setStateInfo(t(`从状态求解失败:${(e as Error).message}`, `Solve from state failed: ${(e as Error).message}`));
+      reportStateError(e);
       return;
     }
     if (!scr) return; // invalid or already solved — stateInfo already set
@@ -434,7 +446,7 @@ export default function Cube3Solver() {
       const out = await runKociembaForState(fc, 'solution');
       if (out) logResultLine('solution', out, false);
     } catch (e) {
-      setStateInfo(t(`从状态求解失败:${(e as Error).message}`, `Solve from state failed: ${(e as Error).message}`));
+      reportStateError(e);
     }
   };
 
@@ -448,7 +460,7 @@ export default function Cube3Solver() {
     try {
       scr = await runKociembaForState(fc, 'scramble');
     } catch (e) {
-      setStateInfo(t(`从状态求解失败:${(e as Error).message}`, `Solve from state failed: ${(e as Error).message}`));
+      reportStateError(e);
       return;
     }
     if (!scr) return; // invalid or already solved — stateInfo already set
@@ -463,7 +475,10 @@ export default function Cube3Solver() {
     // forever (the upstream worker's select-solver promise never resolves).
     // Most common cause: COEP header missing on the worker script — see
     // next.config.ts headers().
-    w.onerror = () => {
+    w.onerror = w.onmessageerror = () => {
+      if (workerRef.current !== w) return;
+      w.terminate();
+      workerRef.current = null;
       setWorkerError(t(
         'Solver worker 加载失败(多线程 wasm 起不来)。请刷新页面重试;若反复出现请反馈。',
         'Solver worker failed to load (multithreaded wasm could not start). Reload the page; report if it persists.'
@@ -550,16 +565,29 @@ export default function Cube3Solver() {
     };
   };
 
+  function createCubeoptWorker() {
+    try {
+      const w = new Worker('/cubeopt/wasm-worker.js');
+      workerRef.current = w;
+      bindCubeoptWorker(w);
+      return w;
+    } catch {
+      workerRef.current = null;
+      setReadyState('no-solver');
+      setWorkerError(t('本地求解器启动失败，请刷新页面或切换到云端。', 'Local solver failed to start. Reload or switch to cloud solving.'));
+      return null;
+    }
+  }
+
   useEffect(() => {
-    const w = new Worker('/cubeopt/wasm-worker.js');
-    workerRef.current = w;
-    bindCubeoptWorker(w);
+    if (!sabAvailable) return;
+    createCubeoptWorker();
     return () => {
-      w.terminate();
+      workerRef.current?.terminate();
       workerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [sabAvailable]);
 
   const cancelCubeopt = () => {
     if (!workerRef.current) return;
@@ -569,9 +597,8 @@ export default function Cube3Solver() {
     optimalResultKindRef.current = 'solution';
     setProgress(-1);
     setLogs((prev) => prev + '[cancelled by user]\n');
-    const w = new Worker('/cubeopt/wasm-worker.js');
-    workerRef.current = w;
-    bindCubeoptWorker(w);
+    const w = createCubeoptWorker();
+    if (!w) return;
     setReadyState('busy');
     w.postMessage({ cmd: 'select solver', data: solverName });
   };
@@ -589,7 +616,6 @@ export default function Cube3Solver() {
   useEffect(() => {
     if (!mounted || !workerRef.current) return;
     setReadyState('busy');
-    setLogs('');
     setProgress(-1);
     pendingSolveRef.current = false;
     workerRef.current.postMessage({ cmd: 'select solver', data: solverName });
@@ -860,7 +886,7 @@ export default function Cube3Solver() {
       }
       setStateInfo(null);
     } catch (e) {
-      setStateInfo(t(`从状态求解失败:${(e as Error).message}`, `Solve from state failed: ${(e as Error).message}`));
+      reportStateError(e);
     }
   };
 

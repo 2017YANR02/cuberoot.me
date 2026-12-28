@@ -10,10 +10,9 @@
 
 import { useMemo, type ReactNode } from 'react';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
-import { useTranslation } from 'react-i18next';
 import BoolToggle from '@/components/BoolToggle';
 import { useT } from '@/hooks/useT';
-import { tr } from '@/i18n/tr';
+import { tr, useLang } from '@/i18n/tr';
 import {
   COLOR_HEX, CUBE3_PAINT, EMPTY_COLOR_HEX,
   type PaintColor, type FaceLetter, type PaintSpec,
@@ -99,9 +98,8 @@ export function PaintActions({
   facelet, spec = CUBE3_PAINT, onChange, onSolve, solveLabel, solveTitle, onSecondaryAction, secondaryActionLabel, secondaryActionTitle,
   secondaryBusy, optimalToggle, actionsTrailing, rejectMsg, hideSolve, plainSolve,
 }: PaintActionsProps) {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const isZh = useLang() === 'zh';
+  const t = useT();
   const router = useRouter();
 
   const hasEmpty = useMemo(() => facelet.includes('X'), [facelet]);
@@ -115,7 +113,7 @@ export function PaintActions({
   const goSolve = () => {
     if (solveBlocked) return;
     if (onSolve) onSolve(facelet);
-    else router.push(`/scramble/solver?state=${facelet}`);
+    else router.push(`${isZh ? '/zh' : ''}/scramble/solver?state=${encodeURIComponent(facelet)}`);
   };
 
   return (
