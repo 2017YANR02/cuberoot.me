@@ -34,7 +34,6 @@ import { trackFeatureUse } from '@/lib/analytics-signal';
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { useTranslation } from 'react-i18next';
 import { useT } from '@/hooks/useT';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { FlipHorizontal2, FlipVertical2, Eraser, Link2, Keyboard, Grid3x3, PencilLine } from '@app-foundation/icons/lucide';
@@ -1041,11 +1040,7 @@ export default function PlayerControls({
     algAutoSpaceSafe ? true : cornerKind === 'gear' ? 'simple' : false;
   // "Derive scramble from solution" (cubedb-style) is 3x3-only — the solver is.
   const is3x3 = !isSquarePuzzle && !isIvy && !corner && !isTwistyMode && order === 3;
-  const tr = useT();
-
-  const { i18n } = useTranslation();
-  const isZh = i18n.language.startsWith('zh');
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
 
   const authUser = useAuthUser();
   const authLogin = authActions.login;
@@ -1656,16 +1651,16 @@ export default function PlayerControls({
   const layerError = (spans: typeof invalidAlgLayers) => {
     const move = spans?.find(span => span.bad)?.text;
     if (!move) return '';
-    if (checkedOrder === 4) return tr(`四阶层号应为 1 至 4，无法执行 ${move}。`, `Layer numbers on a 4×4 run from 1 to 4. Cannot play ${move}.`);
+    if (checkedOrder === 4) return t(`四阶层号应为 1 至 4，无法执行 ${move}。`, `Layer numbers on a 4×4 run from 1 to 4. Cannot play ${move}.`);
     return /[MESmes]/.test(move)
-      ? tr(`二阶没有独立中层，无法执行 ${move}。`, `A 2×2 has no middle slice for ${move}.`)
-      : tr(`二阶只有两层，无法执行 ${move}。`, `${move} exceeds the two layers of a 2×2.`);
+      ? t(`二阶没有独立中层，无法执行 ${move}。`, `A 2×2 has no middle slice for ${move}.`)
+      : t(`二阶只有两层，无法执行 ${move}。`, `${move} exceeds the two layers of a 2×2.`);
   };
   const slashError = (step?: number) => step
-    ? tr(`第 ${step} 步的 / 会切到角块，请先对齐上下层。`, `The slash at step ${step} cuts through a corner. Align both layers first.`)
+    ? t(`第 ${step} 步的 / 会切到角块，请先对齐上下层。`, `The slash at step ${step} cuts through a corner. Align both layers first.`)
     : '';
   const setupError = layerError(invalidSetupLayers) || nativeSetupError || slashError(sq1Plan?.setupBlocked) || describeInvalid(setupValidationSpans);
-  const algError = layerError(invalidAlgLayers) || (nxnParsed.annotationError ? tr('指法标记冲突、只覆盖部分动作，或当前序列尚不支持带标记播放。', 'Finger marks conflict, cover only part of a move, or are unsupported in this sequence.') : '') || nativeAlgError || slashError(sq1Plan?.algBlocked) || describeInvalid(algValidationSpans);
+  const algError = layerError(invalidAlgLayers) || (nxnParsed.annotationError ? t('指法标记冲突、只覆盖部分动作，或当前序列尚不支持带标记播放。', 'Finger marks conflict, cover only part of a move, or are unsupported in this sequence.') : '') || nativeAlgError || slashError(sq1Plan?.algBlocked) || describeInvalid(algValidationSpans);
   useEffect(() => { if (!cornerCanPlay || !squareFamilyCanPlay) setPlaying(false); }, [cornerCanPlay, squareFamilyCanPlay]);
 
   // One move list for whichever corner-turn engine puzzle is active (empty otherwise).
@@ -3475,7 +3470,7 @@ export default function PlayerControls({
           )}
           {puzzleKind === 'pyraminx_duo' && (
             <div className="sim-player-status">
-              {tr('使用 U、L、R、B 及其逆转（加撇号），每次转动 120°。', 'Use U, L, R, B and their inverses (with a prime); each turn is 120°.')}
+              {t('使用 U、L、R、B 及其逆转（加撇号），每次转动 120°。', 'Use U, L, R, B and their inverses (with a prime); each turn is 120°.')}
             </div>
           )}
           {puzzleKind === 'ghost' && (
@@ -3486,10 +3481,10 @@ export default function PlayerControls({
                 world.cube.twister.finish();
                 const text = ghostMovesToString(ghostAlignmentMoves(world.cube.pose));
                 if (text) { world.cube.twister.push(text); appendUserMove(text); }
-              }}>{tr('对齐切层', 'Align layers')}</button>
+              }}>{t('对齐切层', 'Align layers')}</button>
               <span>{cornerCanPlay
-                ? tr('先对齐再转侧层；字母表示内部转轴。', 'Align before side turns; letters refer to internal axes.')
-                : tr('记号无效或切层未对齐。还原态先输入 U29° D35°。', 'Invalid notation or misaligned layers. From solved, start with U29° D35°.')}</span>
+                ? t('先对齐再转侧层；字母表示内部转轴。', 'Align before side turns; letters refer to internal axes.')
+                : t('记号无效或切层未对齐。还原态先输入 U29° D35°。', 'Invalid notation or misaligned layers. From solved, start with U29° D35°.')}</span>
             </div>
           )}
         </>}
@@ -3589,10 +3584,10 @@ export default function PlayerControls({
             {handPlaybackError === 'model-unavailable'
               ? t('手部模型加载失败，已停在这一步。', 'The hand model could not load. Playback stopped here.')
               : handPlaybackError === 'invalid-start'
-              ? tr('当前手指未能到达标记要求的接触位置，已停在这一步。', 'The finger could not reach the required contact position. Playback stopped at this move.')
+              ? t('当前手指未能到达标记要求的接触位置，已停在这一步。', 'The finger could not reach the required contact position. Playback stopped at this move.')
               : stoppedPush
                 ? t('这个推法需要双手中起手，且该步只带推法后缀。', 'This push requires both hands in home grip and a move marked only with p.')
-              : tr('当前起手还没有适合这一步标记的手部动作。可调整起手或标记后继续。', 'No hand gesture is available for this mark in the current grip. Adjust the grip or mark to continue.')}
+              : t('当前起手还没有适合这一步标记的手部动作。可调整起手或标记后继续。', 'No hand gesture is available for this mark in the current grip. Adjust the grip or mark to continue.')}
             {' '}<button type="button" className="skewb-guide-restore" onClick={() => {
               world?.setHandsWanted(false);
               onSettingsChange({ ...settings, hands: false });
