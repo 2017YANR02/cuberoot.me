@@ -464,7 +464,7 @@ reconRoutes.get('/recon/method-cube-history', async (c) => {
   if (!wcaId || !event) return c.json({ methods: [], cubes: [] });
 
   const rows = await query<{ method: string | null; cube: string | null }>(
-    `SELECT method, cube FROM recons WHERE person_id = ? AND event = ? ORDER BY id DESC`,
+    `SELECT method, cube FROM recons WHERE person_id = ? AND event = ? AND visibility = 'public' ORDER BY id DESC`,
     [wcaId, event],
   );
 
@@ -479,7 +479,7 @@ reconRoutes.get('/recon/method-cube-history', async (c) => {
     if (cb && !cubeSeen.has(cb)) { cubeSeen.add(cb); cubes.push(cb); }
   }
 
-  c.header('Cache-Control', 'public, max-age=300');
+  c.header('Cache-Control', 'no-store');
   return c.json({ methods, cubes });
 });
 

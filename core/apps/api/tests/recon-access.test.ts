@@ -71,3 +71,13 @@ it('allows guest name lookups without leaking non-public rows or falling back to
   await app.request('/v1/recon/list?related=1&event=3x3&person=Example');
   expect(db).toHaveBeenCalledWith(expect.stringContaining("event = ? AND person = ? AND visibility = 'public'"), ['3x3', 'Example']);
 });
+
+it('only suggests methods and cubes from currently public solves, including for a signed-in viewer', async () => {
+  db.mockResolvedValue([{ method: 'CFOP', cube: 'GAN' }, { method: 'CFOP', cube: null }]);
+  for (const headers of [undefined, { 'Test-Viewer': 'owner' }]) {
+    const res = await app.request('/v1/recon/method-cube-history?wcaId=u7&event=333', { headers });
+    expect(db).toHaveBeenLastCalledWith(expect.stringMatching(/AND visibility = 'public' ORDER BY id DESC/), ['u7', '333']);
+    expect(res.headers.get('cache-control')).toContain('no-store');
+    expect(await res.json()).toEqual({ methods: ['CFOP'], cubes: ['GAN'] });
+  }
+});
