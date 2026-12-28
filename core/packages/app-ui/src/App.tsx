@@ -7031,6 +7031,8 @@ children: <>
         <Suspense fallback={loading}>
         {view === 'timer' && typeof timerMode === 'number' && timerMode >= 2 && (
           <LocalBattleMode
+            autoReady={store!.settings.bluetoothAutoReady}
+            correctionLimit={store!.settings.smartCubeCorrectionLimit}
             createExtraCubeTransport={host.multipleSmartCubes ? host.createBleTransport : undefined}
             liveCubeSettings={store!.settings}
             onOpenPrimaryCube={anchor => {
@@ -7131,6 +7133,8 @@ children: <>
 
         {view === 'timer' && timerMode === 'net' && communityAvailable && (
           <NetBattleMode
+            calibrationToken={smartCubeCalibration}
+            calibrationReference={calibrationReferenceRef.current}
             displaySettings={displaySettings}
             sound={timerSound}
             timingSettings={{
