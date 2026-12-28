@@ -33,6 +33,7 @@ import { PlatformNavigationContext, PlatformInstructorAccessRefreshContext, useP
 import { isPlatformPaymentAttemptResult, type PlatformActionId, type PlatformActionResult, type PlatformEntity, type PlatformResourceResult, type PlatformRouteDefinition } from '@/lib/platform-types';
 import { PlatformEmptyView, PlatformState } from './PlatformState';
 import dynamic from 'next/dynamic';
+import { OrderQuoteConflict } from '@/lib/platform-checkout';
 import type { OrderAttempt } from './PlatformPurchaseForm';
 import { instructorApplicationStatus, titleFor } from './PlatformRouteHelpers';
 import { PlatformAboutView, PlatformOrganizationAdmission, PlatformOfflineView, PlatformAccountView, PlatformCanonicalView } from './PlatformInfoViews';
@@ -576,6 +577,9 @@ export function PlatformResourceRouteView({
               ? t('申请状态已变化，请刷新页面查看最新结果。', 'The application status changed. Refresh to see the latest result.')
               : applicationStart ? t('提交未完成，已填内容已保留，请稍后重试。', 'Submission failed. Your entries are preserved — please try again.')
               : t('操作未完成，已保留输入内容，请稍后重试。', 'The action did not complete. Your input is preserved; try again shortly.'));
+        } else if (action === 'create-order' && !courseCheckout && payload.expectedTotalAmountMinor != null && reason instanceof OrderQuoteConflict) {
+          setActionMessage(t(reason.copy.zh, reason.copy.en));
+          return { status: 'requote' };
         } else if (action === 'create-order' && courseCheckout) {
           const reasonText = reason instanceof Error ? reason.message : '';
           setActionMessage(reasonText === 'Order total changed'

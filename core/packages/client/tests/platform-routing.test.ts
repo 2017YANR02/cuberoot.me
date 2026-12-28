@@ -81,7 +81,7 @@ const actionContracts: ActionContract[] = [
   { action: 'update-progress', input: { resourceId: 'lesson id', payload: { progressPercent: 50 } }, method: 'PUT', path: '/v1/platform/me/progress/lesson%20id' },
   { action: 'submit-quiz', input: { resourceId: 'lesson id', payload: { quizId: 'quiz-1', answers: { question1: ['choice1'] } } }, method: 'POST', path: '/v1/platform/learning/lessons/lesson%20id/quiz' },
   { action: 'enroll', input: { resourceId: 'course id' }, method: 'POST', path: '/v1/platform/courses/course%20id/enrollment' },
-  { action: 'create-order', input: { payload: { sellableType: 'course', sellableId: 'course-1', quantity: 1 } }, method: 'POST', path: '/v1/platform/orders' },
+  { action: 'create-order', input: { payload: { sellableType: 'course', sellableId: 'course-1', quantity: 1, expectedCurrency: 'CNY', expectedTotalAmountMinor: 1200 } }, method: 'POST', path: '/v1/platform/orders' },
   { action: 'start-payment', input: { resourceId: 'order id', payload: { provider: 'wechat' } }, method: 'POST', path: '/v1/platform/orders/order%20id/payment-attempts' },
   { action: 'cancel-order', input: { resourceId: 'order id' }, method: 'POST', path: '/v1/platform/orders/order%20id/cancel' },
   { action: 'apply-instructor', input: { payload: { experience: 'Teaching', specialties: ['3x3'], contact: 'mail@example.com', pledgeAccepted: true, pledgeVersion: PLATFORM_INSTRUCTOR_PLEDGE_VERSION } }, method: 'POST', path: '/v1/platform/instructor/applications' },

@@ -10,7 +10,7 @@ import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { nextQuery, useAuthUser } from '@/lib/auth-store';
 import { executePlatformAction, loadPlatformResource, localizePlatformEntity } from '@/lib/platform-gateway';
-import { createPlatformOrder, quotePlatformOrder, type PlatformQuote } from '@/lib/platform-checkout';
+import { createPlatformOrder, OrderQuoteConflict, orderPriceLock, quotePlatformOrder, type PlatformQuote } from '@/lib/platform-checkout';
 import { PLATFORM_ROUTES } from '@/lib/platform-routes';
 import { SHOP_ROOT, productHref, productVariants, type CartLine, type ShopVariant } from '@/lib/shop';
 import { removePurchasedShopItems, setShopCartQuantity, useShopCart } from '@/lib/shop-cart';
@@ -125,29 +125,35 @@ function CheckoutForm({ cart, valid, physical }: { cart: CartLine[]; valid: bool
     catch (reason) { setError(userErrorMessage(reason, { zh: '地址保存失败，请重试。', en: 'Could not save the address. Please retry.' })); }
     finally { setBusy(null); }
   };
-  async function review() {
+  async function review(notice = '') {
     if (!canQuote || busy) return;
     request.current?.abort(); const controller = new AbortController(); request.current = controller;
-    setBusy('quote'); setError(''); setQuote(null);
+    setBusy('quote'); setError(notice); setQuote(null);
     const requestedSignature = signature;
     try {
       const result = await quotePlatformOrder(payload.items, coupon, controller.signal);
       if (!controller.signal.aborted && signatureRef.current === requestedSignature) setQuote({ value: result, signature: requestedSignature });
-    } catch (reason) { if (!controller.signal.aborted) setError(userErrorMessage(reason, { zh: '金额确认失败，请重试。', en: 'Could not confirm the total. Try again.' })); }
+    } catch (reason) { if (!controller.signal.aborted) setError(reason instanceof OrderQuoteConflict ? t(reason.copy.zh, reason.copy.en) : userErrorMessage(reason, { zh: '金额确认失败，请重试。', en: 'Could not confirm the total. Try again.' })); }
     finally { if (!controller.signal.aborted) setBusy(null); }
   }
   async function placeOrder() {
-    if (!confirmed || submitting.current || busy) return;
+    if (!confirmed || !quote || submitting.current || busy) return;
     submitting.current = true; setBusy('order'); setError('');
-    if (attempt.current?.signature !== signature) attempt.current = { signature, key: orderAttempt(signature) };
+    const price = orderPriceLock(quote.value.totalAmountMinor, quote.value.currency);
+    const orderSignature = JSON.stringify([signature, price]);
+    if (attempt.current?.signature !== orderSignature) attempt.current = { signature: orderSignature, key: orderAttempt(orderSignature) };
     try {
-      const result = await createPlatformOrder(payload, attempt.current.key);
+      const result = await createPlatformOrder({ ...payload, ...price }, attempt.current.key);
       const id = result.orderId ?? result.id;
       if (!id) throw new Error(t('无法确认订单结果，请重试或查看我的订单。', 'Could not confirm the order. Retry or check your orders.'));
       removePurchasedShopItems(cart);
       try { sessionStorage.removeItem(ATTEMPT_KEY); } catch { /* Optional persistence. */ }
       router.push(`${lang === 'zh' ? '/zh' : ''}/platform/orders/${encodeURIComponent(id)}`);
-    } catch (reason) { setError(userErrorMessage(reason, { zh: '订单未确认，请重试。', en: 'Order not confirmed. Please retry.' })); }
+    } catch (reason) {
+      if (signatureRef.current !== signature) return;
+      if (reason instanceof OrderQuoteConflict) await review(t(reason.copy.zh, reason.copy.en));
+      else setError(userErrorMessage(reason, { zh: '订单未确认，请重试。', en: 'Order not confirmed. Please retry.' }));
+    }
     finally { submitting.current = false; setBusy(null); }
   }
   if (!user) return <div className="shop-checkout-login" data-site-surface="panel"><h2>{t('登录后继续结算', 'Sign in to check out')}</h2><p>{t('购物车会保留在此浏览器中。', 'Your bag will stay in this browser.')}</p><AppLink className="shop-button shop-button-primary" href={`/account${nextQuery(`${lang === 'zh' ? '/zh' : ''}${SHOP_ROOT}/checkout`)}`} prefetch={false}>{t('登录 CubeRoot', 'Sign in to CubeRoot')}<ArrowRight size={17} aria-hidden /></AppLink></div>;

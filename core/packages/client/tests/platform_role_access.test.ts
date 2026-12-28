@@ -3,6 +3,7 @@ import { act, createElement, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PLATFORM_INSTRUCTOR_PLEDGE_VERSION } from '@cuberoot/shared/platform';
+import { OrderQuoteConflict } from '@/lib/platform-checkout';
 import type { PlatformActionId, PlatformActionResult } from '@/lib/platform-types';
 import type { TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
 
@@ -2803,6 +2804,18 @@ it.each([
   await act(async () => { await state.action!('create-order'); });
   expect(state.push).toHaveBeenCalledWith(target);
   expect(state.load).not.toHaveBeenCalled();
+});
+
+it('shows a changed ticket price and requests a fresh quote without navigating', async () => {
+  state.load.mockResolvedValue({ items: [{ id: 'event', title: 'Sample' }] });
+  state.execute.mockRejectedValueOnce(new OrderQuoteConflict('Order total changed'));
+  await render('event-detail');
+  await act(async () => {
+    const next = await state.action!('create-order', undefined, { expectedCurrency: 'CNY', expectedTotalAmountMinor: 500 });
+    expect(next).toEqual({ status: 'requote' });
+  });
+  expect(host.textContent).toContain('价格已变动，请重新确认。');
+  expect(state.push).not.toHaveBeenCalled();
 });
 
 it('keeps the checkout step separate and sends guests back to it after signing in', async () => {
