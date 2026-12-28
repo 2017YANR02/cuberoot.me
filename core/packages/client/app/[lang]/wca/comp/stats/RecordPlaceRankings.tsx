@@ -106,9 +106,9 @@ function RecordDetailModal({ iso2, city, metric, eventIds, isZh, placeName, onCl
     })),
     [rows],
   );
-  const teacherStudentIds = useMemo(() => tableRows.map((row) => row.p), [tableRows]);
-  const teacherEventIds = useMemo(() => tableRows.map((row) => row.e), [tableRows]);
-  const teacherDirectory = useWcaTeachers(teacherStudentIds, teacherEventIds);
+  const [lookupLimit, setLookupLimit] = useState(DETAIL_BATCH_SIZE);
+  const lookupRows = useMemo(() => tableRows.slice(0, lookupLimit), [tableRows, lookupLimit]);
+  const teacherDirectory = useWcaTeachers(lookupRows.map(row => row.p), lookupRows.map(row => row.e));
   const titleMetrics = metric === null ? RECORD_METRICS : [metric];
 
   if (typeof document === 'undefined') return null;
@@ -154,6 +154,7 @@ function RecordDetailModal({ iso2, city, metric, eventIds, isZh, placeName, onCl
                 <WcaRecordRowsTable
                   rows={tableRows}
                   initialLimit={DETAIL_BATCH_SIZE}
+                  onLookupLimitChange={count => setLookupLimit(current => Math.max(count, current))}
                   isZh={isZh}
                   showEvent
                   showRank={false}

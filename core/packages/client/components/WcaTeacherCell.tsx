@@ -38,8 +38,7 @@ import { displayCuberName } from '@/lib/cuber-name-display';
 import './wca-teacher-cell.css';
 import { WcaRelationColumnHeader, type WcaColumnFilter } from '@/components/WcaRelationColumnHeader';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
-
-const LOOKUP_CHUNK_SIZE = 100;
+import { loadRelationBatches } from '@/lib/wca-relation-batches';
 const MAX_BATCH_STUDENTS = 1000;
 const MAX_NAMED_STUDENT_NAME_LENGTH = 160;
 
@@ -202,11 +201,7 @@ export function useWcaTeachers(studentWcaIds: string[], eventIds: string[], name
       return;
     }
     setLoadState('loading');
-    const requests: Promise<WcaTeacher[]>[] = [];
-    for (let i = 0; i < ids.length; i += LOOKUP_CHUNK_SIZE) {
-      requests.push(listWcaTeachers(ids.slice(i, i + LOOKUP_CHUNK_SIZE), events));
-    }
-    Promise.all(requests)
+    loadRelationBatches(ids, batch => listWcaTeachers(batch, events), () => cancelled)
       .then((groups) => {
         if (cancelled) return;
         setTeachers(new Map(groups.flat().map((teacher) => [

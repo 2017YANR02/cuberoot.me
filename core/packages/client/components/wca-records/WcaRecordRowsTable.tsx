@@ -28,6 +28,7 @@ interface WcaRecordRowsTableProps {
   showEvent: boolean;
   showRank?: boolean;
   initialLimit?: number;
+  onLookupLimitChange?: (count: number) => void;
   teacherDirectory: WcaTeacherDirectory;
 }
 
@@ -37,6 +38,7 @@ export function WcaRecordRowsTable({
   showEvent,
   showRank = true,
   initialLimit,
+  onLookupLimitChange,
   teacherDirectory,
 }: WcaRecordRowsTableProps) {
   const teacherFilter = useTeacherTableFilter(teacherDirectory, isZh);
@@ -72,7 +74,12 @@ export function WcaRecordRowsTable({
           <th className="wse-value-col">{tr({ zh: '单次', en: 'Single' })}</th>
           <th className="wse-value-col">{tr({ zh: '平均', en: 'Average' })}</th>
           <th className="wse-name-col wca-person-column">{tr({ zh: '选手', en: 'Person' })}</th>
-          <WcaTeacherColumnHeader className="records-extra-column" filter={{ ...teacherFilter.filter, onChange: value => { teacherFilter.filter.onChange(value); setExtra(0); } }} />
+          <WcaTeacherColumnHeader className="records-extra-column" filter={{
+            ...teacherFilter.filter,
+            // Search must see teachers beyond the currently expanded rows.
+            onOpen: () => onLookupLimitChange?.(rows.length),
+            onChange: value => { teacherFilter.filter.onChange(value); setExtra(0); },
+          }} />
           <th className="wse-name-col">{tr({ zh: '比赛', en: 'Competition' })}</th>
           <th className="records-extra-column">{tr({ zh: '日期', en: 'Date' })}</th>
           <AttemptHeaderCells count={attemptCols} />
@@ -122,7 +129,11 @@ export function WcaRecordRowsTable({
         })}
       </tbody>
     </ResultsTable>
-    {limit < filteredRows.length && <button type="button" className="cs-record-detail-more" onClick={() => setExtra(value => value + (initialLimit ?? 100))}>{tr({ zh: '显示更多', en: 'Show more' })}</button>}
+    {limit < filteredRows.length && <button type="button" className="cs-record-detail-more" onClick={() => {
+      const step = initialLimit ?? 100;
+      setExtra(extra + step);
+      onLookupLimitChange?.(limit + step);
+    }}>{tr({ zh: '显示更多', en: 'Show more' })}</button>}
     </>
   );
 }

@@ -13,6 +13,7 @@ export interface WcaColumnFilter {
   items: ListSelectItem[];
   disabled?: boolean;
   selectedLabel?: ReactNode;
+  onOpen?: () => void;
 }
 
 export function WcaRelationColumnHeader({ label, resetLabel, filter, className, filterLabel = label }: { label: string; resetLabel: string; filter: WcaColumnFilter; className?: string; filterLabel?: string }) {
@@ -21,7 +22,7 @@ export function WcaRelationColumnHeader({ label, resetLabel, filter, className, 
   return <th className={className}>
     <ListSelect portal showArrow={false} className="wca-relation-filter" ariaLabel={filterLabel} allLabel={label} searchable clearable={false}
       searchPlaceholder={tr({ zh: '搜索', en: 'Search' })}
-      value={filter.value} onChange={filter.onChange}
+      value={filter.value} onChange={filter.onChange} onOpen={filter.onOpen}
       selectedLabel={filter.value ? filter.selectedLabel : label}
       items={[{ value: '', label: resetLabel }, ...items]} />
   </th>;

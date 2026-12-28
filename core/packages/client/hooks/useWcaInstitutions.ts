@@ -1,4 +1,5 @@
 'use client';
+import { loadRelationBatches } from '@/lib/wca-relation-batches';
 import { useEffect, useMemo, useState } from 'react';
 import { listWcaInstitutions, saveWcaInstitution, type WcaInstitutionsResponse } from '@/lib/wca-institutions-api';
 
@@ -17,9 +18,7 @@ export function useWcaInstitutions(studentKeys: string[]) {
       return;
     }
     const ids = key.split(',');
-    const batches = [];
-    for (let i = 0; i < ids.length; i += 100) batches.push(listWcaInstitutions(ids.slice(i, i + 100)));
-    Promise.all(batches).then(groups => {
+    loadRelationBatches(ids, listWcaInstitutions, () => cancelled).then(groups => {
       if (cancelled) return;
       setData({ institutions: groups[0].institutions, assignments: groups.flatMap(group => group.assignments) });
       setResolvedKey(key);
