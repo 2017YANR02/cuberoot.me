@@ -14,6 +14,7 @@ export class MoveSearch {
   private worker:Worker|ParallelMoveSearch;private sequence=0;private seen=new Set<number>();private lastSequence=-1;
   private lastVideoBucket=-1;
   private lastVideoFrame=-1;
+  private cameraQueue = Promise.resolve();
   private pending=new Set<Promise<void>>();private closed=false;private ended=false;private endRequested=false;
   private solutionFound=false;
   private deadline:ReturnType<typeof setTimeout>|undefined;
@@ -52,16 +53,32 @@ export class MoveSearch {
   }
   private onError:(message:string)=>void;
   submit(timestamp:number,frame:FrameResult,fitting:Promise<FittedPose>){
-    if(this.closed||this.ended||this.solutionFound)return;
+    if(this.closed||this.ended||this.endRequested||this.solutionFound)return;
+    const camera = this.config.frame_clock === 'camera_milliseconds';
+    if (camera) {
+      // Fit in parallel, but number live frames only after successful fitting
+      // in capture order. A rejected frame is a gap in time, not in ordinals.
+      const fitted = fitting.catch(() => undefined);
+      const task = this.cameraQueue.then(async () => {
+        const pose = await fitted;
+        if (pose && !this.closed && !this.solutionFound) await this.admit(timestamp, frame, Promise.resolve(pose));
+      });
+      this.cameraQueue = task;
+      this.track(task);
+      return;
+    }
+    this.track(this.admit(timestamp, frame, fitting));
+  }
+  private async admit(timestamp: number, frame: FrameResult, fitting: Promise<FittedPose>) {
     const identity=videoFrameIdentity(timestamp,this.config),sourceFrame=identity.sourceFrame;
-    const timestampedVideo = this.video && this.config.frame_clock === 'video_milliseconds';
-    const denseVideo = this.video && (timestampedVideo || this.config.infer_scramble);
+    const timestamped = this.config.frame_clock === 'camera_milliseconds' || this.config.frame_clock === 'video_milliseconds';
+    const denseVideo = timestamped || (this.video && this.config.infer_scramble);
     if(denseVideo){
       // A VFR source can skip buckets. Keep motion timing in sourceFrame and
       // give each accepted observation a queue ordinal with no gaps.
       // Timestamped files have already been sampled by FrameSelector. Adjacent
       // decoded frames can share a nominal bucket while having distinct ticks.
-      if(sourceFrame<=this.lastVideoFrame || (!timestampedVideo && identity.sequence<=this.lastVideoBucket))return;
+      if(sourceFrame<=this.lastVideoFrame || (!timestamped && identity.sequence<=this.lastVideoBucket))return;
       this.lastVideoBucket=identity.sequence;
       this.lastVideoFrame=sourceFrame;
     }
@@ -70,16 +87,18 @@ export class MoveSearch {
     if(this.seen.has(sequence))return;
     this.seen.add(sequence);this.lastSequence=Math.max(this.lastSequence,sequence);
     this.preview?.submit(timestamp, frame, fitting);
-    const task=fitting.then(pose=>{
-      if(this.closed||this.ended||this.solutionFound)return;
-      let landmarkCount=0;const colors:string[]=[];
-      for(const point of frame.detections){if(point.classId<3)landmarkCount++;else colors.push(COLORS[point.classId]);}
-      this.worker.postMessage({type:"frame",frame:{sequence,frame:sourceFrame,bank:pose.bank,
-        ...(denseVideo?{timestamp_ms:Math.round(timestamp*1000)}:{}),
-        landmark_count:landmarkCount,colors,
-        flagged:pose.pose_flag_reason===undefined?undefined:pose.pose_flag_reason!==null,
-        geometry_flagged:pose.pose_geometry_flag_reason===undefined?undefined:pose.pose_geometry_flag_reason!==null}});
-    }).catch(cause=>{
+    const pose = await fitting;
+    if(this.closed||this.ended||this.solutionFound)return;
+    let landmarkCount=0;const colors:string[]=[];
+    for(const point of frame.detections){if(point.classId<3)landmarkCount++;else colors.push(COLORS[point.classId]);}
+    this.worker.postMessage({type:"frame",frame:{sequence,frame:sourceFrame,bank:pose.bank,
+      ...(denseVideo?{timestamp_ms:Math.round(timestamp*1000)}:{}),
+      landmark_count:landmarkCount,colors,
+      flagged:pose.pose_flag_reason===undefined?undefined:pose.pose_flag_reason!==null,
+      geometry_flagged:pose.pose_geometry_flag_reason===undefined?undefined:pose.pose_geometry_flag_reason!==null}});
+  }
+  private track(input: Promise<void>) {
+    const task=input.catch(cause=>{
       if(!this.closed&&!this.solutionFound){this.dispose();this.onError(cause instanceof Error?cause.message:String(cause));}
     });
     this.pending.add(task);void task.finally(()=>{this.pending.delete(task);this.maybeEnd();}).catch(()=>{});

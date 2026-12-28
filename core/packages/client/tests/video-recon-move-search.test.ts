@@ -163,3 +163,33 @@ it.each(['exhausted', 'state_limit', 'solved'])('retains the forward %s status w
   await vi.waitFor(() => expect(results.at(-1)).toBe(status));
   expect(errors).not.toHaveBeenCalled();
 });
+
+it('keeps live recovery ticks ordered and dense across duplicate milliseconds and failed fits', async () => {
+  const postMessage = vi.fn();
+  vi.stubGlobal('Worker', class { postMessage = postMessage; terminate() {} });
+  const error = vi.fn();
+  const config = createSearchConfig({ camera: true, scramble: '', inferScramble: true, fps: 30 });
+  const search = new MoveSearch('http://localhost/', config, vi.fn(), error);
+  const fit = { bank: [] } as unknown as FittedPose;
+  const first = Promise.withResolvers<FittedPose>();
+  const frame = { detections: [] } as unknown as FrameResult;
+  try {
+    search.submit(4, frame, first.promise);
+    search.submit(4.0003, frame, Promise.resolve(fit));
+    search.submit(4.038, frame, Promise.reject(new Error('one bad frame')));
+    search.submit(4.076, frame, Promise.resolve(fit));
+    search.submit(4.101, frame, Promise.resolve(fit));
+    const ended = search.end();
+    first.resolve(fit);
+    await ended;
+    expect(error).not.toHaveBeenCalled();
+    const frames = postMessage.mock.calls.map(([m]) => m).filter(m => m.type === 'frame');
+    expect(frames.map(({frame}) => [frame.sequence, frame.frame, frame.timestamp_ms])).toEqual([
+      [0, 4000, 4000], [1, 4076, 4076], [2, 4101, 4101],
+    ]);
+    expect(postMessage).toHaveBeenLastCalledWith({ type: 'end' });
+  } finally {
+    search.dispose();
+    vi.unstubAllGlobals();
+  }
+});

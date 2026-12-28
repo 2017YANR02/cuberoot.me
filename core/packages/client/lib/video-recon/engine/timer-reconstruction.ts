@@ -74,7 +74,7 @@ export class TimerReconstruction {
       const window=this.windows.get(id)!;
       if(!this.register(window,timestamp)||window.failure||window.disposed||this.terminal(window.result))continue;
       const observed=fitting.catch(error=>{
-        if(!window.disposed&&!this.terminal(window.result))this.fail(window,
+        if(window.config.frame_clock!=='camera_milliseconds'&&!window.disposed&&!this.terminal(window.result))this.fail(window,
           `Pose fitting failed at ${timestamp.toFixed(3)}s: ${error instanceof Error?error.message:String(error)}`);
         throw error;
       });
@@ -94,11 +94,12 @@ export class TimerReconstruction {
       if(window.end!==undefined&&timestamp>=window.end){this.close(window);continue;}
       window.processedThrough = Math.max(window.processedThrough ?? window.start, timestamp);
       if(!frame.fittedPose){
+        if (window.config.frame_clock === 'camera_milliseconds') continue;
         this.register(window,timestamp);
         if(!this.terminal(window.result))this.fail(window,`Pose fitting failed at ${timestamp.toFixed(3)}s: ${frame.fittingError??'Fitted result missing; no fitter error was reported'}`);
         continue;
       }
-      if(!window.submitted.has(timestamp))this.submit(timestamp,frame,Promise.resolve(frame.fittedPose));
+      if(!window.submitted.has(Math.round(timestamp * window.config.fps)))this.submit(timestamp,frame,Promise.resolve(frame.fittedPose));
     }
   }
   /** Disconnecting capture cannot invalidate an already closed, immutable solve. */
@@ -120,9 +121,10 @@ export class TimerReconstruction {
   }
   private terminal(result:MoveSearchResult|undefined){return !!result&&['solved','already_solved','exhausted','state_limit'].includes(result.status);}
   private register(window:Window,timestamp:number){
-    if(window.submitted.has(timestamp))return false;
+    const tick = Math.round(timestamp * window.config.fps);
+    if(!Number.isFinite(tick) || window.submitted.has(tick))return false;
     if(!window.frames)window.config.source_origin_seconds=timestamp;
-    window.submitted.add(timestamp);window.frames++;return true;
+    window.submitted.add(tick);window.frames++;return true;
   }
   private report(window:Window,status:TimerReconstructionResult['status'],message?:string) {
     const config=window.config;
@@ -181,7 +183,8 @@ export class TimerReconstruction {
     window.search?.dispose();
     window.result = undefined;
     window.searchReady = false;
-    window.config = { ...window.config, scramble: opening.scramble, infer_scramble: undefined, bidirectional: true };
+    window.config = { ...window.config, scramble: opening.scramble, infer_scramble: undefined, bidirectional: true,
+      turning_start_frame: Math.floor((window.config.requested_start_seconds ?? window.start) * window.config.fps) };
     try {
       this.open(window);
       if (window.paused) window.search?.pause?.();
