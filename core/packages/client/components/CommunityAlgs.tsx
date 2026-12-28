@@ -23,6 +23,7 @@ import { hasAdminAccess, useAuthUser, authActions } from '@/lib/auth-store';
 import { ownerKey as computeOwnerKey } from '@cuberoot/shared/account';
 import { ownerDisplayName } from '@/lib/cuber-name-display';
 import { tr } from '@/i18n/tr';
+import { useAlgWriteFeedback } from '@/hooks/useAlgWriteFeedback';
 import { CompactSelect } from '@/components/CompactSelect';
 import AlgTagLabel from '@/components/AlgTagLabel';
 import { ALG_TAGS, algTagLabel } from '@/lib/alg_tags';
@@ -212,6 +213,7 @@ export default function CommunityAlgs({
 }: Props) {
   const { i18n } = useTranslation(); // subscribe to language changes; text via tr()
   const isZh = i18n.language.startsWith('zh');
+  const feedback = useAlgWriteFeedback();
   const user = useAuthUser();
   const login = authActions.login;
   const isAdmin = allowAdminActions && hasAdminAccess(user);
@@ -255,7 +257,7 @@ export default function CommunityAlgs({
       : prepared.kind === 'invalid'
         ? tr({ zh: '公式校验未通过,未提交', en: 'Validation failed; not submitted' })
         : tr({ zh: '暂时无法校验公式,未提交', en: 'Could not validate; not submitted' });
-    alert(`${heading}${prepared.reason ? `: ${prepared.reason}` : ''}`);
+    feedback.report(prepared.reason ? `${heading} (${prepared.reason})` : heading);
     return null;
   };
 
@@ -288,7 +290,7 @@ export default function CommunityAlgs({
       setDraftTags([]);
       setAdding(false);
     } catch (e) {
-      alert(`${tr({ zh: '提交失败', en: 'Submit failed' })}: ${(e as Error).message}`);
+      feedback.report(tr({ zh: '提交失败', en: 'Submit failed' }), e);
     } finally {
       setBusy(false);
     }
@@ -313,20 +315,24 @@ export default function CommunityAlgs({
       onPatch({ type: 'update', submission: updated });
       setEditingId(null);
     } catch (e) {
-      alert(`${tr({ zh: '保存失败', en: 'Save failed' })}: ${(e as Error).message}`);
+      feedback.report(tr({ zh: '保存失败', en: 'Save failed' }), e);
     } finally {
       setBusy(false);
     }
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm(tr({ zh: '确定删除?', en: 'Delete this alg?' }))) return;
+    if (!await feedback.confirm({
+      message: tr({ zh: '删除这条公式？', en: 'Delete this algorithm?' }),
+      confirmLabel: tr({ zh: '删除', en: 'Delete' }),
+      destructive: true,
+    })) return;
     setBusy(true);
     try {
       await deleteSubmission(id);
       onPatch({ type: 'delete', id });
     } catch (e) {
-      alert(`${tr({ zh: '删除失败', en: 'Delete failed' })}: ${(e as Error).message}`);
+      feedback.report(tr({ zh: '删除失败', en: 'Delete failed' }), e);
     } finally {
       setBusy(false);
     }
@@ -344,6 +350,7 @@ export default function CommunityAlgs({
 
   return (
     <div className={`alg-community${compact ? ' is-compact' : ''}`}>
+      {feedback.dialog}
       {submissions.map((s, index) => {
         const keys = new Set([s.alg, alignedSubmissions.get(s)?.alg ?? s.alg].map(duplicateAlgKey));
         const duplicate = standardAlgs.some(e => keys.has(duplicateAlgKey(e.alg)) || keys.has(duplicateAlgKey(sourceCaseEntry(e).alg)))

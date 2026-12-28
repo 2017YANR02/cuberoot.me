@@ -52,6 +52,7 @@ import { useIsAdmin } from '@/lib/auth-store';
 import '../3bld.css';
 import '../../alg.css';
 import { tr } from '@/i18n/tr';
+import { useAlgWriteFeedback } from '@/hooks/useAlgWriteFeedback';
 
 type Kind = 'corner' | 'edge';
 type AssocMap = Record<string, string>;
@@ -84,6 +85,7 @@ function CommAlgRow({ entry, invalid }: { entry: AlgEntry; invalid?: string }): 
 export default function CommLibraryPage(): JSX.Element {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
+  const feedback = useAlgWriteFeedback();
   const isAdmin = useIsAdmin();
 
   const [kind, setKind] = useTrainingQueryState('kind', parseAsStringEnum<Kind>(['corner', 'edge']).withDefault('corner'));
@@ -214,7 +216,7 @@ export default function CommLibraryPage(): JSX.Element {
     swap(after);
     reorderCaseAlgs(PUZZLE, SET_SLUG[kind], c, after).catch((err: Error) => {
       console.error('reorder algs failed', err);
-      alert(`Reorder failed: ${err.message}`);
+      feedback.reorderFailed(err);
       swap(before);
     });
   };
@@ -229,6 +231,7 @@ export default function CommLibraryPage(): JSX.Element {
 
   return (
     <div className="bld-trainer-root">
+      {feedback.dialog}
       <div className="bld-topbar">
         <PageHeading backHref="/alg/3bld">{tr({ zh: '3BLD 公式库', en: '3BLD Commutator Library' })}</PageHeading>
       </div>

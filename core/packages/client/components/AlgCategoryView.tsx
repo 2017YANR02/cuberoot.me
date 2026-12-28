@@ -119,6 +119,7 @@ import {
 } from '@/lib/sq1-ep-parity';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { tr } from '@/i18n/tr';
+import { useAlgWriteFeedback } from '@/hooks/useAlgWriteFeedback';
 import {
   SQ1_NOTATION_MODES,
   sq1NotationText,
@@ -386,6 +387,7 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
   const refreshKey = useContentRefreshKey(!initialData);
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
+  const feedback = useAlgWriteFeedback();
   const narrow = useIsMobile(480);
   const validPuzzle = isPuzzle(puzzleParam);
   const isSq1Ep = puzzleParam === 'sq1' && set === 'ep';
@@ -635,7 +637,7 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
     swap(after);
     reorderCaseAlgs(puzzleParam, set, c, after).catch(err => {
       console.error('reorder algs failed', err);
-      alert(`Reorder failed: ${err.message}`);
+      feedback.reorderFailed(err);
       swap(before);
     });
   };
@@ -661,7 +663,7 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
     const ids = reordered.map(c => c.id).filter((x): x is number => typeof x === 'number');
     reorderCases(puzzleParam, set, ids).catch(err => {
       console.error('reorder failed', err);
-      alert(`Reorder failed: ${err.message}`);
+      feedback.reorderFailed(err);
       setData(d => d ? { ...d, cases: all } : d);
     });
   };
@@ -1355,6 +1357,7 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
         }
         captureAlgCaseNavigation(event);
       }}>
+      {feedback.dialog}
       <div className="alg-cat-header alg-cat-header--list">
         <div className="alg-cat-actions">
           <PageHeading backHref={backTo} titleClassName="alg-cat-title">
