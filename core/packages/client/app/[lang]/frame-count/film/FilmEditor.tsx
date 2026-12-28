@@ -10,14 +10,14 @@ import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
 import { Flag } from '@/components/Flag';
 import BoolToggle from '@/components/BoolToggle';
-import MoreToggle from '@/components/MoreToggle';
+import { Signature, filmDefaults } from './Signature';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { readVideoTimeline } from '@/lib/video-tools/video-timeline';
 import { bounds, formats, fromCs, newClip, parseScore, withScore, type Clip, type Project, type Source } from '@/lib/video-tools/round/project';
 import { deleteFilm, openFilm, savedFilms, saveFilm } from './drafts';
 import { useQueryState } from 'nuqs';
 import { Details, linkedRound } from './Details';
-import { filmTheme, loadFilmFonts } from '@/lib/video-tools/round/paint';
+import { filmTheme, prepareArtwork, type Artwork } from '@/lib/video-tools/round/paint';
 import { Player } from './Player';
 import './film.css';
 
@@ -62,13 +62,13 @@ export default function FilmEditor({ active }: { active: boolean }) {
   const [theme, setTheme] = useState<ReturnType<typeof filmTheme>>();
   useEffect(() => { setTheme(filmTheme()); }, []);
   const art = useMemo(() => theme && ({ ...theme, zh, flag }), [theme, zh, flag]);
-  const [previewArt, setPreviewArt] = useState<typeof art>();
+  const [previewArt, setPreviewArt] = useState<Artwork>();
   useEffect(() => {
     if (!art) return;
     let current = true;
-    void loadFilmFonts(art, p.person).then(() => { if (current) setPreviewArt({ ...art }); });
+    void prepareArtwork(art, p).then(value => { if (current) setPreviewArt(value); });
     return () => { current = false; };
-  }, [art, p.person]);
+  }, [art, p.person, p.signature, p.logo]);
   const abort = useRef<AbortController | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const replace = useRef<number | null>(null);
@@ -141,7 +141,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
         const format = formats[p.format] >= all.length ? p.format :
           all.length === 2 ? 'Bo2' : all.length === 3 ? 'Mo3' : 'Ao5';
         const linked = !clips.length && attempt ? await linkedRound(attempt, all, zh).catch(() => undefined) : undefined;
-        change({ clips: all, format, ...(format !== p.format ? { rank: '', result: undefined } : {}), ...linked });
+        change({ ...(!clips.length ? filmDefaults() : {}), clips: all, format, ...(format !== p.format ? { rank: '', result: undefined } : {}), ...linked });
         if (attempt) {
           void setAttempt(null);
           if (!linked) setMessage(t('未能匹配所选成绩，请核对项目和视频数量', 'Result did not match. Check the event and clip count.'));
@@ -219,8 +219,8 @@ export default function FilmEditor({ active }: { active: boolean }) {
     progress(0);
     try {
       const { exportRound, exportCover } = await import('@/lib/video-tools/round/export');
-      await loadFilmFonts(art, p.person);
-      const blob = cover ? await exportCover(p, art, controller.signal) : await exportRound(p, art, controller.signal, progress);
+      const artwork = await prepareArtwork(art, p);
+      const blob = cover ? await exportCover(p, artwork, controller.signal) : await exportRound(p, artwork, controller.signal, progress);
       controller.signal.throwIfAborted();
       const name = [p.person, p.competition, p.event, p.round, p.format, p.highlights && clips.length > 1 && t('高光', 'Highlights')].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]/g, '-');
       downloadBlob(name + (cover ? '.jpg' : '.mp4'), blob);
@@ -321,16 +321,12 @@ export default function FilmEditor({ active }: { active: boolean }) {
               const { from, to, start, stop } = bounds(clip, index === clips.length - 1);
               setReview({ scramble, range: { start: Math.max(from, start - .2), end: Math.min(to, stop + .15) } });
             }} />}
-          <details><MoreToggle as="summary">{t('配文和声音', 'Text and audio')}</MoreToggle>
-            <input value={p.note} maxLength={48} placeholder={t('添加一句话', 'Short caption')} aria-label={t('配文', 'Caption')}
-              onChange={e => change({ note: e.target.value })} />
-            <BoolToggle label={t('保留原声', 'Keep original audio')} value={!p.mute} onChange={v => change({ mute: !v })} />
-          </details>
+          <Signature project={p} change={change} />
           {!ready && <small>{clips.length < formats[p.format] ? t('请补齐本轮视频，或调整赛制', 'Add missing clips or change the format') :
             t('填写成绩并逐把标记拍表。罚时可写 4.11+2，也可填 DNF 或 DNS。', 'Enter results and mark each stop. Use 4.11+2, DNF or DNS for penalties.')}</small>}
           {clips.length > 1 && <div>
             <BoolToggle label={t('高光合集', 'Highlights')} value={!!p.highlights} onChange={highlights => change({ highlights })} />
-            {p.highlights && <small>{t('完整保留最快一把，其他只留拍表前 1.5 秒和成绩。', 'Keep the fastest solve in full and the last 1.5 seconds and result of each other solve.')}</small>}
+            {p.highlights && <small className="rf-highlight-info">{t('完整保留最快一把，其他只留拍表前 1.5 秒和成绩。', 'Keep the fastest solve in full and the last 1.5 seconds and result of each other solve.')}</small>}
           </div>}
           <div className="rf-row rf-actions">
             <button disabled={!ready} className="rf-soft" onClick={() => { select(0); play(true); }}><Play size={16} />{t('预览成片', 'Preview film')}</button>

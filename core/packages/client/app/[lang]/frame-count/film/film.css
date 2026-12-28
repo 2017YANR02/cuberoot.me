@@ -21,7 +21,7 @@
 .rf .rf-solver .cuber-search { max-width: 100%; width: 100%; }
 .rf .rf-solver .cuber-search-chip { max-width: 100%; }
 .rf .rf-solver .cuber-search-chip-name { overflow: hidden; text-overflow: ellipsis; }
-.rf-fields > input, .rf select, .rf-attempts input, .rf details > input {
+.rf-fields > input, .rf select, .rf-attempts input, .rf details > input, .rf-credit input {
   box-sizing: border-box; width: 100%; min-width: 0; font: inherit; padding: .55rem .7rem;
   background: var(--muted); color: var(--foreground); border: 0; border-radius: .65rem;
 }
@@ -75,3 +75,7 @@
 .rf-review { margin-block: 0; }
 .rf-subtitles textarea { display: block; width: 100%; font-size: 1rem; color: var(--foreground); background: var(--muted); resize: vertical; border-radius: .7rem; padding: .6rem; }
 .rf-subtitles .rf-row { margin-top: .55rem; }
+
+.rf-credit { margin-block: .75rem; }
+.rf-credit input { flex: 1; }
+.rf-highlight-info { display: block; margin-top: .3rem; }

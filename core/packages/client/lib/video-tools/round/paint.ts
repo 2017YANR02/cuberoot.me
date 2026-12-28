@@ -17,15 +17,19 @@ export function filmTheme() {
   return { paper, ink, muted: mix(62), rule: mix(15), accent: token('classic-light-accent', '#c15f3c'),
     sans: token('font-sans', 'system-ui'), mono: token('font-mono', 'monospace'), serif: token('font-serif', 'serif') };
 }
-export type Artwork = ReturnType<typeof filmTheme> & { flag?: HTMLImageElement; zh: boolean };
+export type Artwork = ReturnType<typeof filmTheme> & { flag?: HTMLImageElement; logo?: HTMLImageElement; zh: boolean };
 
-export async function loadFilmFonts(art: Artwork, name: string) {
+export async function prepareArtwork(art: Artwork, { person, signature, logo }: Project): Promise<Artwork> {
+  const mark = logo ? new Image() : undefined;
+  if (mark && logo) mark.src = logo;
   await Promise.allSettled([
     document.fonts.load('500 52px ' + art.mono, '0123456789DNF'),
     document.fonts.load('500 42px ' + art.sans, 'S1'),
     document.fonts.load('600 42px ' + art.sans, 'S1'),
-    document.fonts.load('600 76px ' + art.serif, name + 'CubeRoot'),
+    document.fonts.load('600 76px ' + art.serif, person + (signature || 'CubeRoot')),
+    mark?.decode(),
   ]);
+  return { ...art, logo: mark?.naturalWidth ? mark : undefined };
 }
 
 export function makePainter(p: Project, art: Artwork) {
@@ -61,7 +65,11 @@ export function makePainter(p: Project, art: Artwork) {
     const n = s.cells.length;
     const title = [event, p.round].filter(Boolean).join('  ');
     text(p.competition || (p.person ? title : ''), 56, 87, 41, muted, 684);
-    text('CubeRoot', 1024, 86, 48, accent, 250, 'right', serif, 600);
+    if (art.logo) {
+      const k = Math.min(250 / art.logo.width, 72 / art.logo.height);
+      const width = art.logo.width * k, height = art.logo.height * k;
+      ctx.drawImage(art.logo, 1024 - width, 86 - height / 2, width, height);
+    } else text(p.signature?.trim() || 'CubeRoot', 1024, 86, 48, accent, 250, 'right', serif, 600);
     const flag = art.flag && p.person;
     if (art.flag && flag) ctx.drawImage(art.flag, 57, 166, 72, 54);
     const left = flag ? 155 : 54;

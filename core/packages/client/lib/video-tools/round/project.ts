@@ -32,6 +32,8 @@ export interface Project {
   round: string;
   rank: string;
   note: string;
+  signature?: string;
+  logo?: string;
   format: Format;
   clips: Clip[];
   mute: boolean;
