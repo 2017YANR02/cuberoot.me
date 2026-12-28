@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   user: { id: 1 },
+  view: 'members',
+  folder: null as string | null,
   t: (zh: string) => zh,
   access: vi.fn(),
   download: vi.fn(),
@@ -23,7 +25,7 @@ vi.mock('@/components/HeaderToggles', () => ({ default: () => null }));
 vi.mock('@/components/AppLink', () => ({ default: () => null }));
 vi.mock('nuqs', async (importOriginal) => ({
   ...await importOriginal<typeof import('nuqs')>(),
-  useQueryState: (key: string) => [key === 'view' ? 'members' : null, vi.fn()],
+  useQueryState: (key: string) => [key === 'view' ? mocks.view : key === 'folder' ? mocks.folder : null, vi.fn()],
 }));
 vi.mock('@/lib/drive-api', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/drive-api')>(),
@@ -37,9 +39,10 @@ vi.mock('@/lib/drive-api', async (importOriginal) => ({
   })),
 }));
 
+import { fetchDrive } from '@/lib/drive-api';
 import DrivePage from '@/app/[lang]/drive/page';
 
-describe('Drive download task startup', () => {
+describe('Drive workspace', () => {
   let host: HTMLDivElement;
   let root: Root;
   let seek: ReturnType<typeof vi.fn>;
@@ -47,6 +50,8 @@ describe('Drive download task startup', () => {
   beforeEach(async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.clearAllMocks();
+    mocks.view = 'members';
+    mocks.folder = null;
     seek = vi.fn();
     mocks.access.mockResolvedValue({ url: 'https://example.test/video' });
     mocks.picker.mockResolvedValue({ createWritable: vi.fn(async () => ({ seek })) });
@@ -65,6 +70,30 @@ describe('Drive download task startup', () => {
     await act(async () => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
+  });
+
+  async function navigate(view: string, folder: string | null) {
+    mocks.view = view;
+    mocks.folder = folder;
+    await act(async () => root.render(createElement(StrictMode, null, createElement(DrivePage))));
+  }
+
+  it.each(['files', 'trash'])('ignores old folder results and errors after switching to %s', async (view) => {
+    const initial: Awaited<ReturnType<typeof fetchDrive>> = await vi.mocked(fetchDrive).mock.results[0].value;
+    const old = Promise.withResolvers<typeof initial>();
+    const stale = Promise.withResolvers<typeof initial>();
+    vi.mocked(fetchDrive).mockReturnValueOnce(old.promise).mockReturnValueOnce(stale.promise);
+    await navigate('files', 'first');
+    const signal = vi.mocked(fetchDrive).mock.lastCall![4];
+    await navigate('all', null);
+    await navigate(view, view === 'trash' ? null : 'second');
+    expect(signal?.aborted).toBe(true);
+    await act(async () => {
+      old.resolve({ ...initial, nodes: [] });
+      stale.reject(new Error('previous directory'));
+    });
+    expect(host.querySelector('.drive-file-row')?.textContent).toContain('test.mp4');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
   function clickDownload() {

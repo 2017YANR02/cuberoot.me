@@ -9,6 +9,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -346,34 +347,49 @@ function DrivePageContent() {
     setDownloadTasks(downloadTasksRef.current);
   }, []);
 
-  const load = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    setError(null);
-    try {
-      setSnapshot(await fetchDrive(view === 'trash' ? null : folderId, view === 'trash', view === 'members', view === 'all'));
-    } catch {
-      setSnapshot(null);
-      setError(t('网盘加载失败，请稍后重试。', 'Could not load Drive. Try again later.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [folderId, t, user, view]);
+  // Uploads can finish after navigation. Their refresh must target the active folder.
+  const reloadRef = useRef<(() => Promise<void>) | null>(null);
+  const load = useCallback(async () => { await reloadRef.current?.(); }, []);
+
+  useLayoutEffect(() => {
+    setSnapshot(null);
+    if (!mounted || !user) return;
+    let active: AbortController | undefined;
+    reloadRef.current = async () => {
+      active?.abort();
+      active = new AbortController();
+      const { signal } = active;
+      setLoading(true);
+      setError(null);
+      try {
+        const next = await fetchDrive(view === 'trash' ? null : folderId, view === 'trash', view === 'members', view === 'all', signal);
+        if (!signal.aborted) setSnapshot(next);
+      } catch {
+        if (signal.aborted) return;
+        setSnapshot(null);
+        setError(t('网盘加载失败，请稍后重试。', 'Could not load Drive. Try again later.'));
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      reloadRef.current = null;
+      active?.abort();
+    };
+  }, [folderId, load, mounted, t, user, view]);
 
   useEffect(() => {
-    if (mounted && user) void load();
-  }, [load, mounted, user]);
-
-  useEffect(() => {
-    if (!user || !snapshot?.nodes.some((node) => node.compressions?.some((job) => !['ready', 'failed'].includes(job.status)))) return;
-    let cancelled = false;
+    if (loading || !user || !snapshot?.nodes.some((node) => node.compressions?.some((job) => !['ready', 'failed'].includes(job.status)))) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     const timer = window.setTimeout(() => {
-      fetchDrive(view === 'trash' ? null : folderId, view === 'trash', view === 'members', view === 'all')
-        .then((next) => { if (!cancelled) setSnapshot(next); })
-        .catch(() => { if (!cancelled) setError(t('压缩进度暂时无法刷新，请重新加载页面。', 'Could not refresh compression progress. Reload the page.')); });
+      fetchDrive(view === 'trash' ? null : folderId, view === 'trash', view === 'members', view === 'all', signal)
+        .then((next) => { if (!signal.aborted) setSnapshot(next); })
+        .catch(() => { if (!signal.aborted) setError(t('压缩进度暂时无法刷新，请重新加载页面。', 'Could not refresh compression progress. Reload the page.')); });
     }, 5000);
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [folderId, snapshot, t, user, view]);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [folderId, loading, snapshot, t, user, view]);
 
   const runUpload = useCallback(async (taskId: string) => {
     let current = tasksRef.current.find((task) => task.id === taskId);
