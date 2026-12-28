@@ -27,12 +27,12 @@ export function getGradPalette(palette: PaletteColor[]): RGB[] {
 }
 
 /** Palettes with each "tryDitherWo" color removed — for producing diffusion variants. */
-export function getPalettesExcludingColors(palette: PaletteColor[]): Array<{ colors: RGB[]; excludedName: string }> {
-  const out: Array<{ colors: RGB[]; excludedName: string }> = [];
+export function getPalettesExcludingColors(palette: PaletteColor[]): Array<{ colors: RGB[]; excludedIndex: number }> {
+  const out: Array<{ colors: RGB[]; excludedIndex: number }> = [];
   palette.forEach((c, i) => {
     if (!c.available || !c.tryDitherWo) return;
     const colors = palette.filter((p, j) => p.available && j !== i).map(p => p.rgb);
-    out.push({ colors, excludedName: c.name });
+    out.push({ colors, excludedIndex: i });
   });
   return out;
 }
@@ -49,7 +49,7 @@ export function getPalettesReplacingDarkest(palette: PaletteColor[]): Array<{ co
   return darkIdx.map(idx => {
     const rest: RGB[] = [];
     for (let i = 0; i < avail.length; i++) if (i !== idx) rest.push(avail[i].rgb);
-    return { colors: [avail[idx].rgb, ...rest], darkColor: avail[idx].name };
+    return { colors: [avail[idx].rgb, ...rest], darkColor: avail[idx].name.trim() || avail[idx].notation };
   });
 }
 
@@ -59,8 +59,8 @@ export function buildColorLookup(palette: PaletteColor[]) {
   const letterMap = new Map<string, string>();
   for (const p of palette) {
     const key = p.rgb.join(';');
-    nameMap.set(key, p.name);
-    letterMap.set(key, p.notation);
+    nameMap.set(key, p.name.trim() || p.notation || key);
+    letterMap.set(key, p.notation?.trim() || '?');
   }
   return {
     name: (rgb: RGB) => nameMap.get(rgb.join(';')) ?? rgb.join(';'),
@@ -82,7 +82,7 @@ export function validatePalette(data: unknown): { valid: true } | { valid: false
     if (!Array.isArray(rgb) || rgb.length !== 3 || rgb.some(v => typeof v !== 'number')) {
       return { valid: false, msg: `Color #${i} has invalid RGB` };
     }
-    if (typeof c.name !== 'string' || c.name.length < 1 || c.name.length > 25) {
+    if (typeof c.name !== 'string' || c.name.length > 25) {
       return { valid: false, msg: `Color #${i} has invalid name` };
     }
     if (c.notation !== undefined && (typeof c.notation !== 'string' || (c.notation as string).length > 5)) {

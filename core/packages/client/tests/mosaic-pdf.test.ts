@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { generatePdf } from '@/app/[lang]/mosaic/_components/pdf/composer';
-import { DEFAULT_PALETTE } from '@/app/[lang]/mosaic/_components/engine/palette';
+import { buildChooseSets } from '@/app/[lang]/mosaic/_components/engine/chooseSets';
+import { buildColorLookup, DEFAULT_PALETTE, validatePalette } from '@/app/[lang]/mosaic/_components/engine/palette';
 import { DEFAULT_PDF_CONFIG } from '@/app/[lang]/mosaic/_components/state/types';
 import { saveBlob } from '@/lib/puzzle-image/image-export';
 
@@ -31,4 +32,16 @@ it('prints black labels on white cells, continues past Z and dates the download 
   expect(pdf).toContain('(AA1) Tj');
   // Read actual uncompressed PDF drawing commands for each black sticker (D).
   expect(pdf.match(/1\. g\n[^\n]+ re\nB\nBT\n[^\n]+ Tf\n[^\n]+ TL\n0\. g\n[^\n]+ Td\n\(D\) Tj/g)).toHaveLength(27);
+});
+
+it('round-trips Chinese and blank names without colliding variants or losing printed labels', () => {
+  const colors = DEFAULT_PALETTE.slice(0, 3).map((color, i) => ({
+    ...color, available: true, name: i === 0 ? '炭黑' : '',
+  }));
+  expect(validatePalette(JSON.parse(JSON.stringify(colors))).valid).toBe(true);
+  const lookup = buildColorLookup(colors);
+  expect(lookup.name([0, 0, 0])).toBe('炭黑');
+  expect(lookup.name([0, 0, 255])).toBe('B');
+  const ids = buildChooseSets(colors).map(set => set.id);
+  expect(new Set(ids).size).toBe(ids.length);
 });

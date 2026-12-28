@@ -244,7 +244,24 @@ function drawHeader(doc: jsPDF, mosaic: ImageData, cubeDimen: number, rect: Rect
 
 function drawFooter(doc: jsPDF, mosaic: ImageData, cubeDimen: number, palette: PaletteColor[], rect: Rect) {
   const text = nearlySolvedText(mosaic, cubeDimen, palette) + 'Made with Rubik\'s cube mosaic tool';
-  drawTextInMidRect(doc, text, rect, 12);
+  if (/^[\x20-\x7e\n]*$/.test(text)) {
+    drawTextInMidRect(doc, text, rect, 12);
+    return;
+  }
+  // jsPDF's built-in Helvetica cannot render Chinese palette names.
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(rect.width * 10);
+  canvas.height = Math.ceil(rect.height * 10);
+  const ctx = canvas.getContext('2d')!;
+  ctx.font = `${12 * PT2MM * 10}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lines = text.split('\n');
+  lines.forEach((line, i) => {
+    const y = canvas.height / 2 + (i - (lines.length - 1) / 2) * 60;
+    ctx.fillText(line, canvas.width / 2, y, canvas.width);
+  });
+  doc.addImage(canvas, 'PNG', rect.x, rect.y, rect.width, rect.height);
 }
 
 function nearlySolvedText(mosaic: ImageData, cubeDimen: number, palette: PaletteColor[]): string {
