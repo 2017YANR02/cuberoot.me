@@ -87,6 +87,27 @@ function failure(): string {
 }
 
 const APP_GALLERY_DETAIL = 'store://appgallery.huawei.com/app/detail?id=me.cuberoot.app';
+const RAILWAY_SEARCH_URL = 'https://kyfw.12306.cn/otn/leftTicket/init';
+const RAILWAY_APP_FRAGMENT = '#open-railway-app';
+
+async function openWebLink(context: common.UIAbilityContext, url: string): Promise<void> {
+  const hash = url.indexOf('#');
+  const base = hash < 0 ? url : url.slice(0, hash);
+  const endpoint = base.split('?')[0];
+  const railway = endpoint === RAILWAY_SEARCH_URL && hash >= 0 && url.slice(hash) === RAILWAY_APP_FRAGMENT;
+  const target = railway ? base : url;
+  if (railway || endpoint === 'https://uri.amap.com/search' || endpoint === 'https://api.map.baidu.com/geocoder'
+    || endpoint === 'https://www.google.com/maps/search/') {
+    // Let the system verify the installed app. Never launch a scheme supplied by a page.
+    try {
+      await context.openLink(target, { appLinkingOnly: true });
+      return;
+    } catch (_) {
+      // No verified handler. Keep the original search parameters for the browser.
+    }
+  }
+  await context.openLink(target, { appLinkingOnly: false });
+}
 
 interface HarmonyStoreUpdate {
   versionName: string;
@@ -429,7 +450,7 @@ export class HarmonyBridge {
           }
         } else {
           if (!isExternalUrl(url)) return failure();
-          await this.context.openLink(url, { appLinkingOnly: false });
+          await openWebLink(this.context, url);
         }
       }
       return success();

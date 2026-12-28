@@ -166,3 +166,35 @@ test('Harmony opens only an external backup, consumes it once and ignores late s
   }
   assert.match(indexSource, /'readTimerFileChunk'/);
 });
+
+test('Harmony routes railway and map searches to verified apps, preserving browser fallback', async () => {
+  const helpers = bridgeSource.slice(bridgeSource.indexOf('const APP_GALLERY_DETAIL'), bridgeSource.indexOf('const PRINT_WAIT_MS'));
+  const external = bridgeSource.slice(bridgeSource.indexOf('  async openExternal('), bridgeSource.indexOf('  async printDocument('));
+  const open = runInNewContext(stripTypeScriptTypes(`${helpers}
+    const success = () => true, failure = () => false;
+    (class Bridge { ${external} }).prototype.openExternal`));
+  const calls = [];
+  const context = { async openLink(url, { appLinkingOnly }) {
+    calls.push([url, appLinkingOnly]);
+    if (appLinkingOnly && !installed) throw new Error('no verified app');
+  } };
+  let installed = false;
+  const railway = 'https://kyfw.12306.cn/otn/leftTicket/init?fs=Shanghai&date=2026-12-31';
+  const fragment = '#open-railway-app';
+  for (const url of [railway, 'https://uri.amap.com/search?keyword=station', 'https://api.map.baidu.com/geocoder?address=station',
+    'https://www.google.com/maps/search/?query=station']) {
+    const input = url === railway ? url + fragment : url;
+    installed = false;
+    assert.equal(await open.call({ context }, input), true);
+    assert.deepEqual(calls.splice(0), [[url, true], [url, false]]);
+    installed = true;
+    assert.equal(await open.call({ context }, input), true);
+    assert.deepEqual(calls.splice(0), [[url, true]]);
+  }
+  for (const ordinary of [railway, railway + '#details', railway.replace('kyfw.12306.cn', 'example.org') + fragment]) {
+    assert.equal(await open.call({ context }, ordinary), true);
+    assert.deepEqual(calls.splice(0), [[ordinary, false]]);
+  }
+  assert.equal(await open.call({ context }, 'file:///private'), false);
+  assert.deepEqual(calls, []);
+});
