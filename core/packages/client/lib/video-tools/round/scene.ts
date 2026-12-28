@@ -1,6 +1,7 @@
 import { Group, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer } from 'three';
 import Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
 import { setSpeedCube } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import { manualWrist } from './wrist';
 import { filmMotion } from './film-motion';
 import { resetFactory, selectFactory } from '@/app/[lang]/sim/factorySelection';
 import { capMark, loadLogoTexture } from '@/app/[lang]/sim/engine/nxn/logo';
@@ -18,17 +19,6 @@ const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), up];
 const radians = Math.PI / 180;
 const clamp = (t: number) => Math.min(1, Math.max(0, t));
 const smooth = (x: number) => clamp(x) ** 2 * (3 - 2 * clamp(x));
-
-// Smooth, seekable wrist angles. Sample in solve time so shutter samples,
-// replays and exports are independent of the number of frames drawn.
-function wrist(seed: number, time: number) {
-  function knot(index: number) {
-    const n = Math.imul(index ^ seed, 0x9e3779b1);
-    return Math.imul(n ^ (n >>> 16), 0x85ebca6b) / 0x80000000;
-  }
-  const i = Math.floor(time);
-  return knot(i) + (knot(i + 1) - knot(i)) * smooth(time - i);
-}
 
 // Align the nearest face with the mat without changing which face is on top.
 function level(q: Quaternion) {
@@ -63,7 +53,6 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
   const puzzle = replay.manual?.puzzle ?? '333';
   const track = performanceTrack(clip);
   const { cloth, landing } = tableVariation(tableKey);
-  const grip = filmSeed(clip.source.file.name + replay.solution);
   const plate = new Image();
   plate.src = '/images/round-film/' + cloth + '.webp';
   const selection = puzzle === '333'
@@ -93,6 +82,7 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
   const scene = new Scene();
   const model = new Group();
   const cube = new Cube(Number(puzzle[0]));
+  let wrist: ReturnType<typeof manualWrist> | undefined;
   let driver: ReturnType<typeof filmMotion>;
   const dispose = () => {
     driver?.dispose();
@@ -103,6 +93,9 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
   };
   try {
     driver = filmMotion(cube, replay, track);
+    if (replay.manual && !replay.captured) {
+      wrist = manualWrist(cube, track, filmSeed(clip.source.file.name + replay.solution));
+    }
     setSpeedCube(cube, { factory: hardware, maglev: legacy, spread: 0, finish: 'stock',
       decal: mark && texture ? { ...mark, texture } : undefined });
   } catch (error) { dispose(); throw error; }
@@ -124,13 +117,9 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
     const age = time - impact;
     const lean = .18 * Math.cos(Math.max(0, age) * 65) * Math.exp(-Math.max(0, age) * 21);
     const turning = driver.draw(time);
-    const q = seat.clone().multiply(cube.quaternion);
-    if (replay.manual && lift > 0) {
-      const held = time - pickup;
-      q.premultiply(new Quaternion().setFromAxisAngle(axes[0], (-12 + 3 * wrist(grip, held * 2.4)) * radians * lift));
-      q.premultiply(new Quaternion().setFromAxisAngle(axes[1], 2 * wrist(grip + 17, held * 2.9) * radians * lift));
-      q.premultiply(new Quaternion().setFromAxisAngle(up, 4 * wrist(grip + 31, held * 2.1) * radians * lift));
-    }
+    const q = seat.clone();
+    if (wrist && lift > 0) q.slerp(wrist(time), lift);
+    q.multiply(cube.quaternion);
     q.slerp(level(q), 1 - smooth((time - pickup + .02) / .16));
     q.slerp(new Quaternion().setFromAxisAngle(edge, lean).multiply(rest), smooth((age + .1) / .09));
     model.quaternion.copy(q).multiply(cube.quaternion.clone().invert());
