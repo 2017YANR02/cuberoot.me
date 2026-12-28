@@ -159,6 +159,19 @@ describe('ReconSubmitForm editing', () => {
     }
   });
 
+  it('clears every derived statistic when removing a solution to keep only timing', async () => {
+    vi.mocked(getRecon).mockResolvedValueOnce({ ...solve, pickupTime: 0.1, putdownTime: 0.2, stm: 1, pll: 'A' });
+    await render('7');
+    await act(async () => fixture.changeSolution!(''));
+    await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+    expect(updateRecon).toHaveBeenCalledWith(7, expect.objectContaining({
+      recordType: 'timing', solution: '', pickupTime: 0.1, putdownTime: 0.2,
+      stm: null, tps: null, oll: null, pll: null, ollShort: null, pllShort: null, freePair: null,
+      yRot: null, regrip: null, lockup: null, crossType: null, crossStm: null, f2l: null,
+      ll: null, sMove: null, crossColor: null,
+    }));
+  });
+
   it('submits explicit clears for the result, blind times, solve number, obsolete duplicate reason and TPS', async () => {
     vi.mocked(getRecon).mockResolvedValueOnce(solve);
     await render('7');

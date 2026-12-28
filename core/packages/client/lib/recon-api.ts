@@ -1,3 +1,4 @@
+import type { EMPTY_RECON_SOLUTION_STATS } from '@cuberoot/shared/recon-completion';
 import { optionalSessionGet, sessionFetch } from '@/lib/session-fetch';
 // Full port of packages/client-vite/src/utils/recon_api.ts to client.
 // Auth + write endpoints included.
@@ -145,7 +146,7 @@ export async function addRecon(solve: Partial<ReconSolve>): Promise<ReconSolve> 
 }
 
 // On edits an omitted key preserves the column. Explicit null clears it.
-type ClearableField = 'rawTime' | 'average' | 'execTime' | 'memoTime' | 'solveNum' | 'dupReason' | 'tps';
+type ClearableField = 'rawTime' | 'average' | 'execTime' | 'memoTime' | 'solveNum' | 'dupReason' | keyof typeof EMPTY_RECON_SOLUTION_STATS;
 type ReconEdit = Partial<Omit<ReconSolve, ClearableField>> & { [K in ClearableField]?: ReconSolve[K] | null };
 export async function updateRecon(id: number, fields: ReconEdit): Promise<{ ok: boolean }> {
   return apiPut<{ ok: boolean }>(`/${id}`, fields);

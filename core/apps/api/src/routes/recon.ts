@@ -26,7 +26,7 @@ import {
 import { fetchCubingAttempts } from '../utils/cubing_proxy.js';
 import { wcaIdToCubingSlug, nameToCubingSlug } from '@cuberoot/shared/cubing-slug';
 import { matchingAlgHtml } from '@cuberoot/shared/alg-html';
-import { normalizeReconSolution } from '@cuberoot/shared/recon-completion';
+import { EMPTY_RECON_SOLUTION_STATS, normalizeReconSolution } from '@cuberoot/shared/recon-completion';
 import { reconLocation } from '@cuberoot/shared/comp-localize';
 import { notify, adminRecipients } from '../utils/notify.js';
 import {
@@ -1297,6 +1297,7 @@ reconRoutes.post('/recon', async (c) => {
   assertReconTextLengths(row);
   normalizeReconScrambleRow(row);
   normalizeReconSolutionRow(row);
+  if (row.record_type === 'timing') Object.assign(row, jsonToRow(EMPTY_RECON_SOLUTION_STATS));
   const errors = validateRow(row);
   if (errors.length > 0) {
     return c.json({ error: 'Validation failed', fields: errors }, 400);
@@ -1371,6 +1372,9 @@ reconRoutes.put('/recon/:id', async (c) => {
   normalizeReconSolutionRow(row, existing[0]);
   if (Object.keys(row).length === 0) {
     return c.json({ error: 'No valid fields to update' }, 400);
+  }
+  if ((row.record_type ?? existing[0].record_type) === 'timing') {
+    Object.assign(row, jsonToRow(EMPTY_RECON_SOLUTION_STATS));
   }
   const errs = validateRow(row, existing[0]);
   if (errs.length > 0) {

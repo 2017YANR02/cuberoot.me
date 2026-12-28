@@ -90,6 +90,7 @@ import { simPuzzleForReconEvent, buildSimQuery } from '@/lib/sim-recon-link';
 import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
 import {
   checkReconCompletion,
+  EMPTY_RECON_SOLUTION_STATS,
   validateReconTiming,
   validateReconVideoUrls,
   getReconScramble,
@@ -1981,6 +1982,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
           solveNum: data.solveNum ?? null,
           dupReason: data.dupReason ?? null,
           tps: statsTime > 0 ? data.tps ?? null : null,
+          ...(timingOnly ? EMPTY_RECON_SOLUTION_STATS : {}),
         });
         // Bust the detail page's 24h ISR/Data cache (server) so it doesn't show
         // stale fields, then router.refresh() drops the client Router Cache.

@@ -29,6 +29,13 @@ export function validateReconVideoUrls(value: unknown): { zh: string; en: string
   return { zh: '请每行填写一个有效的 HTTP 或 HTTPS 视频链接。', en: 'Enter one valid HTTP or HTTPS video URL per line.' };
 }
 
+// A timing-only record has no solution. Explicit nulls remove any previously derived values.
+export const EMPTY_RECON_SOLUTION_STATS = {
+  stm: null, tps: null, oll: null, pll: null, ollShort: null, pllShort: null,
+  freePair: null, yRot: null, regrip: null, lockup: null, crossType: null, crossStm: null,
+  f2l: null, ll: null, sMove: null, crossColor: null,
+} as const;
+
 export function validateReconTiming(input: {
   recordType?: unknown; pickupTime?: unknown; putdownTime?: unknown; solution?: unknown;
 }): { zh: string; en: string } | null {
