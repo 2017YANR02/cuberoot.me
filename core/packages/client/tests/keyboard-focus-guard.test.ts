@@ -32,7 +32,7 @@ describe('keyboard focus without extra frames', () => {
 
   it.each(['app/[lang]/membership', 'app/[lang]/learn', 'components/platform'])('%s uses text or icon color for focus', root => {
     const dir = join(client, root);
-    const files = readdirSync(dir, { recursive: true }).filter(file => file.endsWith('.css'));
+    const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.css'));
     expect(files.length).toBeGreaterThan(0);
     const violations = files.flatMap(file => focusRings(readFileSync(join(dir, file), 'utf8')).map(rule => file + ': ' + rule));
     expect(violations).toEqual([]);
