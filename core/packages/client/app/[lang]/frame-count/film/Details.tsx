@@ -11,7 +11,7 @@ import { loadFlagData } from '@/lib/country-flags';
 import { personRoundHistory } from '@/lib/person-round-history';
 import { resultRoundLabel } from '@/lib/wca-round-meta';
 import { wcaResultRowKey, type WcaResultRow } from '@/lib/wca-person-api';
-import { formats, fromCs, parseScore, type Format, type Project } from '@/lib/video-tools/round/project';
+import { formats, fromCs, parseScore, withScore, type Format, type Project } from '@/lib/video-tools/round/project';
 
 const roundFormats: Record<string, Format> = { a: 'Ao5', m: 'Mo3', '3': 'Bo3', '2': 'Bo2', '1': 'Single' };
 type History = Awaited<ReturnType<typeof personRoundHistory>>;
@@ -70,12 +70,12 @@ export function Details({ project: p, change }: { project: Project; change: (pat
     const format = roundFormats[row.format_id];
     const count = formats[format];
     const clips = p.clips.length === 1 && count > 1
-      ? Array.from({ length: count }, (_, i) => i ? { ...p.clips[0], stop: undefined, from: undefined, to: undefined } : p.clips[0])
+      ? Array.from({ length: count }, (_, i) => i ? { ...p.clips[0], estimated: false, stop: undefined, from: undefined, to: undefined } : p.clips[0])
       : p.clips;
     change({ competition: title(row), round: resultRoundLabel(row), format,
       rank: !row.live && row.pos > 0 ? String(row.pos) : '',
       result: { competition: row.competition_id, round: row.round_type_id, attempts: row.attempts },
-      clips: clips.map((c, i) => ({ ...c, replay: undefined, captions: undefined, score: row.attempts[i] ? fromCs(row.attempts[i], p.event) : '' })) });
+      clips: clips.map((c, i) => withScore(c, row.attempts[i] ? fromCs(row.attempts[i], p.event) : '')) });
   }
   const manual = { result: undefined, rank: '' };
   return <div className="rf-fields">

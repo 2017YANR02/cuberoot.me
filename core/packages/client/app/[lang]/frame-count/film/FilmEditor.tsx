@@ -13,7 +13,7 @@ import BoolToggle from '@/components/BoolToggle';
 import MoreToggle from '@/components/MoreToggle';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { readVideoTimeline } from '@/lib/video-tools/video-timeline';
-import { bounds, formats, fromCs, newClip, type Clip, type Project, type Source } from '@/lib/video-tools/round/project';
+import { bounds, formats, fromCs, newClip, parseScore, withScore, type Clip, type Project, type Source } from '@/lib/video-tools/round/project';
 import { deleteFilm, openFilm, savedFilms, saveFilm } from './drafts';
 import { useQueryState } from 'nuqs';
 import { Details, linkedRound } from './Details';
@@ -55,6 +55,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
   const [playing, play] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [scanning, setScanning] = useState(false);
   const [percent, progress] = useState<number>();
   const [flag, setFlag] = useState<HTMLImageElement>();
   const flagEl = useRef<HTMLSpanElement>(null);
@@ -79,6 +80,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
     if (!clips.length) void savedFilms().then(setKeys).catch(() => setKeys([]));
   }, [clips.length]);
   const busy = percent !== undefined || loading;
+  const canLocate = clips.some(c => c.stop == null && parseScore(c.score)?.raw);
   const ready = clips.length === formats[p.format] && clips.every((c, i) => bounds(c, i === clips.length - 1).ready);
   const next = useCallback(() => {
     if (index + 1 < clips.length) select(index + 1);
@@ -105,6 +107,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
     setProject(prev => ({ ...prev, ...patch }));
   }
   function edit(patch: Partial<Clip>, at = index) {
+    if (patch.score != null) patch = withScore(clips[at], patch.score);
     if ('captions' in patch && !patch.replay) patch = { ...patch, replay: undefined };
     change({ clips: clips.map((c, i) => i === at ? { ...c, ...patch } : c),
       ...(patch.score != null ? { rank: '', result: undefined } : {}) });
@@ -152,8 +155,8 @@ export default function FilmEditor({ active }: { active: boolean }) {
     const copy = clips.slice();
     [copy[index], copy[to]] = [copy[to], copy[index]];
     if (p.result) {
-      copy[to] = { ...copy[to], score: clips[to].score, captions: undefined, replay: undefined };
-      copy[index] = { ...copy[index], score: clips[index].score, captions: undefined, replay: undefined };
+      copy[to] = withScore(copy[to], clips[to].score);
+      copy[index] = withScore(copy[index], clips[index].score);
     }
     change({ clips: copy });
     select(to);
@@ -186,6 +189,26 @@ export default function FilmEditor({ active }: { active: boolean }) {
     setKey('');
     setSaved(false);
     setMessage('');
+  }
+  async function detect() {
+    const controller = new AbortController();
+    abort.current = controller;
+    setMessage('');
+    setScanning(true);
+    progress(0);
+    try {
+      const { detectStops } = await import('@/lib/video-tools/round/detect');
+      const next = await detectStops(clips, controller.signal, progress);
+      if (controller.signal.aborted) return;
+      const first = next.findIndex((c, i) => c !== clips[i]);
+      if (first >= 0) {
+        change({ clips: next });
+        select(first);
+      }
+      if (next.some(c => c.stop == null)) setMessage(t('部分拍表位置无法确定，请检查成绩或手动标记。', 'Check times or mark the remaining stops manually.'));
+    } catch {
+      if (!controller.signal.aborted) setMessage(t('无法分析视频，请手动标记拍表。', 'Could not analyze the video. Mark stops manually.'));
+    } finally { setScanning(false); progress(undefined); abort.current = null; }
   }
   async function encode() {
     if (!art) return;
@@ -249,7 +272,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
       </div>)}
     </div> : <div className="rf-layout" ref={panel}>
       <div className="rf-view">
-        {art && <Player key={index + ':' + clip.source.file.name + ':' + clip.source.file.lastModified}
+        {art && <Player key={index + ':' + clip.source.file.name + ':' + clip.source.file.lastModified + ':' + !!clip.estimated}
           project={p} art={previewArt ?? art} index={index} edit={edit} active={active} disabled={busy} playing={playing} play={play} next={next} />}
       </div>
       <ResizeDivider className="rf-divider" label={t('调整预览宽度', 'Resize preview')}
@@ -263,13 +286,14 @@ export default function FilmEditor({ active }: { active: boolean }) {
           <Details project={p} change={change} />
           <div className="rf-row">
             <h3>{t('单次成绩', 'Results')}</h3>
+            {canLocate && <button className="rf-soft" onClick={detect}>{t('自动定位起表和拍表', 'Find starts and stops')}</button>}
             {clips.length < 5 && <button className="rf-soft" onClick={() => choose(null)}><Plus size={16} />{t('添加视频', 'Add video')}</button>}
           </div>
           <div className="rf-attempts">
             {clips.map((c, i) => <div key={i} data-selected={i === index}>
               <button className="rf-clip" aria-pressed={i === index} onClick={() => select(i)}>
                 <b>S{p.result?.attempt ?? i + 1}</b><span>{c.source.file.name}</span>
-                {bounds(c, i === clips.length - 1).ready ? <Check size={17} aria-label={t('已标记', 'Marked')} /> : <small>{t('待标记', 'Mark stop')}</small>}
+                {c.estimated ? <small>{t('估计', 'Estimated')}</small> : bounds(c, i === clips.length - 1).ready ? <Check size={17} aria-label={t('已标记', 'Marked')} /> : <small>{t('待标记', 'Mark stop')}</small>}
               </button>
               <input aria-label={'S' + (p.result?.attempt ?? i + 1) + ' ' + t('成绩', 'Result')} value={c.score} placeholder="0.00"
                 onFocus={() => select(i)} onChange={e => edit({ score: e.target.value, captions: undefined }, i)} />
@@ -279,6 +303,9 @@ export default function FilmEditor({ active }: { active: boolean }) {
             <button disabled={!index} aria-label={t('上移', 'Move up')} onClick={() => move(index - 1)}><ArrowUp size={17} /></button>
             <button disabled={index === clips.length - 1} aria-label={t('下移', 'Move down')} onClick={() => move(index + 1)}><ArrowDown size={17} /></button>
             <button onClick={() => choose(index)}>{t('替换', 'Replace')}</button>
+            {clips.length === 1 && formats[p.format] > 1 && <button onClick={() => change({
+              clips: Array.from({ length: formats[p.format] }, (_, i) => i ? { ...newClip(clip.source), score: '' } : clip),
+            })}>{t('整轮用这段视频', 'Use this video for the round')}</button>}
             {clips.length < 5 && <button onClick={() => {
               const copy = [...clips, { ...newClip(clip.source), score: '', zoom: clip.zoom, rotation: clip.rotation, x: clip.x, y: clip.y }];
               change({ clips: copy, format: formats[p.format] < copy.length ? 'Ao5' : p.format, result: undefined, rank: '' });
@@ -286,6 +313,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
             }}>{t('同一视频再选一把', 'Reuse video')}</button>}
             <button className="rf-delete" aria-label={t('移除', 'Remove')} onClick={remove}><Trash2 size={17} /></button>
           </div>
+          {clips.some(c => c.estimated) && <small>{t('已按画面动作和成绩估计时间。请核对拍表帧，需要调整时重新标记。', 'Estimates use motion and results. Check each stop frame and mark again to adjust.')}</small>}
           {p.event === '333' && <Subtitles project={p} index={index}
             key={[index, clip.source.file.name, clip.source.file.lastModified, p.solver?.id, p.result?.competition, p.result?.round].join(':')}
             apply={captions => edit({ captions })} analyze={scramble => {
@@ -311,7 +339,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
           </div>
         </fieldset>
         {percent !== undefined && <div className="rf-row"><progress max={100} value={percent} />{percent}%
-          <button onClick={() => abort.current?.abort()}>{t('取消导出', 'Cancel export')}</button></div>}
+          <button onClick={() => abort.current?.abort()}>{scanning ? t('取消分析', 'Cancel analysis') : t('取消导出', 'Cancel export')}</button></div>}
       </div>
     </div>}
     {message && <p role="alert">{message}</p>}
