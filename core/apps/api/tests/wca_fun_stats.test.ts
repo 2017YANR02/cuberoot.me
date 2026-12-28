@@ -91,6 +91,7 @@ describe('wca_fun_stats routes', () => {
     mocks.query
       .mockResolvedValueOnce([
         {
+          rank: 1,
           event_id: '333bf',
           is_avg: false,
           wca_id: '2015TEST01',
@@ -109,12 +110,13 @@ describe('wca_fun_stats routes', () => {
           standing_days: 1000,
         },
       ])
-      .mockResolvedValueOnce([{ n: '1' }]);
+      .mockResolvedValueOnce([{ n: '2' }]);
 
-    const res = await wcaFunStatsRoutes.request('/wca/fun/oldest-records?scope=_Asia');
+    const res = await wcaFunStatsRoutes.request('/wca/fun/oldest-records?scope=_Asia&page=2&size=1');
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.rows[0]).toMatchObject({
+      rank: 1,
       eventId: '333bf',
       type: 'single',
       iso2: 'CN',
