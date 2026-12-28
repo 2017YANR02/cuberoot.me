@@ -11,7 +11,7 @@
 import { memo, useMemo } from 'react';
 import type { Solve } from '@cuberoot/shared/timer';
 import { chartValue, chartRange, tickMargin, useChartLabel } from './chart-values';
-import { averageOfN } from '@cuberoot/shared/timer';
+import { scanTimerAverages } from '@cuberoot/shared/timer';
 import './charts.css';
 import { useWorkspaceText } from '../localization';
 
@@ -61,36 +61,47 @@ function buildSeries(solves: Solve[], kind: CurveKind): Array<number | null> {
     }
     return out;
   }
-  const n = CURVE_N[kind];
-  // Pass only the last-n window into averageOfN (it slices internally too,
-  // but a smaller input keeps allocations bounded for 5000+ solves).
-  for (let i = n - 1; i < solves.length; i++) {
-    const window = solves.slice(i - n + 1, i + 1);
-    const v = averageOfN(window, n);
-    out[i] = v !== null && Number.isFinite(v) ? v : null;
-  }
+  scanTimerAverages(solves, CURVE_N[kind], (end, value) => {
+    if (Number.isFinite(value)) out[end] = value;
+  });
   return out;
 }
 
 /** Build an SVG `d` string for a series, breaking on null gaps. */
 function seriesToPath(
   series: Array<number | null>,
+  width: number,
   xAt: (i: number) => number,
   yAt: (v: number) => number,
 ): string {
   const parts: string[] = [];
-  let pen = false;
-  for (let i = 0; i < series.length; i++) {
-    const v = series[i];
-    if (v === null) {
-      pen = false;
-      continue;
-    }
-    const x = xAt(i);
-    const y = yAt(v);
-    parts.push(`${pen ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`);
-    pen = true;
+  // Keep extrema in chronological order within each pixel column. Inspect
+  // skipped samples too, so an omitted DNF never bridges two separate runs.
+  const size = series.length > 1000 ? Math.ceil(series.length / Math.max(1, width)) : 1;
+  let previous = -1;
+  function emit(i: number) {
+    if (i <= previous || series[i] === null) return;
+    let draw = previous >= 0;
+    for (let j = previous + 1; draw && j < i; j++) draw = series[j] !== null;
+    parts.push(`${draw ? 'L' : 'M'}${xAt(i).toFixed(1)} ${yAt(series[i]!).toFixed(1)}`);
+    previous = i;
   }
+  let last = -1;
+  for (let start = 0; start < series.length; start += size) {
+    let low = -1, high = -1;
+    const end = Math.min(start + size, series.length);
+    for (let i = start; i < end; i++) {
+      const v = series[i];
+      if (v === null) continue;
+      if (previous < 0) emit(i);
+      if (low < 0 || v < series[low]!) low = i;
+      if (high < 0 || v > series[high]!) high = i;
+      last = i;
+    }
+    emit(Math.min(low, high));
+    emit(Math.max(low, high));
+  }
+  emit(last);
   return parts.join(' ');
 }
 
@@ -235,7 +246,7 @@ function TrendChart({
         .map(k => {
           const s = seriesMap.get(k);
           if (!s) return null;
-          const d = seriesToPath(s, xAt, yAt);
+          const d = seriesToPath(s, innerW, xAt, yAt);
           if (!d) return null;
           return (
             <path

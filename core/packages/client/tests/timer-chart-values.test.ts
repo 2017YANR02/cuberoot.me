@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { TimerTrendChart, TimerHourChart, TimerHistogramChart, TimerScatterChart } from '@cuberoot/timer-ui/workspace';
-import type { Solve } from '@cuberoot/shared/timer';
+import { averageOfN, type Solve } from '@cuberoot/shared/timer';
 
 it('reuses trend data on timer ticks and resizes but reacts to a new session list', async () => {
   const root = createRoot(document.createElement('div'));
@@ -83,4 +83,36 @@ it('keeps valid zero points and excludes DNS and one-solved attempts from score 
   expect(charts.querySelectorAll('.scatter-dot-dnf')).toHaveLength(2);
   expect(charts.querySelector('.scatter-pb-label')?.textContent).toBe('PB 0 pts');
   expect(charts.innerHTML).not.toMatch(/NaN|Infinity/);
+});
+
+it('bounds dense trend paths and retains peaks, troughs, and breaks in each rolling curve', () => {
+  const solves: Solve[] = Array.from({ length: 3000 }, (_, i) => ({
+    id: String(i), event: '333', penalty: i >= 1500 && i < 1510 ? 'DNF' : 'ok', ts: i, scramble: '',
+    timeMs: i === 1100 ? 100 : i === 2700 ? 30000 : 15000 + (i * 137) % 5000,
+  }));
+  function render(width: number) {
+    return renderToStaticMarkup(createElement(TimerTrendChart, {
+      solves, isZh: false, width, curves: ['single', 'ao5', 'ao12', 'ao100'],
+    }));
+  }
+  const paths = (width: number) => Array.from(render(width).matchAll(/<path[^>]* d="([^"]+)"/g), m => m[1]);
+  const dense = paths(320);
+  const full = paths(4000);
+  expect(dense).toHaveLength(4);
+  for (const [i, path] of dense.entries()) {
+    const values = (d: string) => Array.from(d.matchAll(/[ML][\d.]+ ([\d.]+)/g), m => Number(m[1]));
+    const selected = values(path);
+    const raw = values(full[i]);
+    // This fixture's axis is bounded by the 100 ms single and 30 s outlier.
+    const n = [1, 5, 12, 100][i];
+    const hi = 30000 + (30000 - 100) * 0.06;
+    const expected = solves.map((_, j) => j + 1 < n ? null : averageOfN(solves.slice(j + 1 - n, j + 1), n))
+      .filter((v): v is number => Number.isFinite(v))
+      .map(v => Number((124 - v / hi * 106).toFixed(1)));
+    expect(raw).toEqual(expected);
+    expect(selected.length).toBeLessThanOrEqual(2 * 320 + 2);
+    expect(Math.min(...selected)).toBe(Math.min(...raw));
+    expect(Math.max(...selected)).toBe(Math.max(...raw));
+    expect(path.match(/M/g)).toHaveLength(2);
+  }
 });
