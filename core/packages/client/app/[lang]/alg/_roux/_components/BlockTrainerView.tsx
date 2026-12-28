@@ -143,10 +143,10 @@ function BlockTrainerView(props: { state: AppState; dispatch: React.Dispatch<Act
   // Add event listeners
   React.useEffect(() => {
     function downHandler(event: KeyboardEvent) {
+      if (!state.keyMapping.handle(event, dispatch)) return;
       if (event.key === ' ' && spaceButtonText === 'Next') {
         setFav(false);
       }
-      state.keyMapping.handle(event, dispatch);
     }
     window.addEventListener('keydown', downHandler);
     return () => {

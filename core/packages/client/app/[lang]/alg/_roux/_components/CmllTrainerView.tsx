@@ -228,7 +228,7 @@ export function CmllTrainerView(props: { state: AppState; dispatch: React.Dispat
 
   React.useEffect(() => {
     function downHandler(event: KeyboardEvent) {
-      state.keyMapping.handle(event, dispatch);
+      if (!state.keyMapping.handle(event, dispatch)) return;
       // intercept keyboard event for local control
       if (event.key === '/') {
         setReveal(true);
@@ -418,7 +418,7 @@ export function OllcpTrainerView(props: { state: AppState; dispatch: React.Dispa
 
   React.useEffect(() => {
     function downHandler(event: KeyboardEvent) {
-      state.keyMapping.handle(event, dispatch);
+      if (!state.keyMapping.handle(event, dispatch)) return;
       // intercept keyboard event for local control
       if (event.key === '/') {
         setReveal(true);

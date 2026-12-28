@@ -1,5 +1,6 @@
 import type * as React from "react";
-import { Action } from "./Types";
+import type { Action } from "./Types";
+import { allowsTrainingShortcut } from "../training-shortcut";
 
 const defaultKeyMapping : { [key: string]: string } = {
     "I": "R",
@@ -58,31 +59,25 @@ const lseKeyMapping : { [key: string]: string } = {
 
 
 export abstract class KeyMapping {
-    abstract handle(evt: KeyboardEvent, dispatch: React.Dispatch<Action>) : void;
+    protected abstract readonly bindings: Readonly<Record<string, string>>;
+
+    handle(event: KeyboardEvent, dispatch: React.Dispatch<Action>): boolean {
+        const key = event.key.toUpperCase();
+        if (!Object.hasOwn(this.bindings, key) || !allowsTrainingShortcut(event)) return false;
+        const content = this.bindings[key];
+        if (content.startsWith("#")) {
+            event.preventDefault();
+            if (event.repeat) return false;
+        }
+        dispatch({ type: "key", content });
+        return true;
+    }
 }
 
 export class DefaultKeyMapping extends KeyMapping {
-    handle(evt: KeyboardEvent, dispatch: React.Dispatch<Action>) {
-        // do nothing if modifier key is pressed
-        if (evt.altKey || evt.ctrlKey || evt.metaKey) return;
-        let key = evt.key.toUpperCase();
-        if (defaultKeyMapping.hasOwnProperty(key)) {
-            dispatch({
-              type: "key", content: defaultKeyMapping[key]
-            });
-        }
-    }
+    protected readonly bindings = defaultKeyMapping;
 }
 
-export class LSEKeyMapping {
-    handle(evt: KeyboardEvent, dispatch: React.Dispatch<Action>) {
-        // do nothing if modifier key is pressed
-        if (evt.altKey || evt.ctrlKey || evt.metaKey) return;
-        let key = evt.key.toUpperCase();
-        if (lseKeyMapping.hasOwnProperty(key)) {
-            dispatch({
-              type: "key", content: lseKeyMapping[key]
-            });
-        }
-    }
+export class LSEKeyMapping extends KeyMapping {
+    protected readonly bindings = lseKeyMapping;
 }
