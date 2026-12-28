@@ -148,13 +148,13 @@ export default function MemoryTrainer({
   queueRef.current = queue;
   const posRef = useRef(pos);
   posRef.current = pos;
-  const revealedForHydrateRef = useRef(revealed);
-  revealedForHydrateRef.current = revealed;
+  const revealedRef = useRef(revealed);
+  revealedRef.current = revealed;
   const lastCloudRevRef = useRef(cloudRev);
   useEffect(() => {
     if (cloudRev === lastCloudRevRef.current) return;
     lastCloudRevRef.current = cloudRev;
-    if (!hasAnsweredRef.current && posRef.current === 0 && !revealedForHydrateRef.current) {
+    if (!hasAnsweredRef.current && posRef.current === 0 && !revealedRef.current) {
       rebuild();
       return;
     }
@@ -225,9 +225,9 @@ export default function MemoryTrainer({
   const [scramble, setScramble] = useState('');
   const failedSetup = useTrainerStore(s => c && s.caseResolveErrors[caseKey(c)]);
   useEffect(() => {
-    // Undo restores the graded prompt, even if preferences finish loading later.
-    if (restoredPrompt) return;
-    setRevealed(false);
+    // Reveal belongs to the queue position, not the preferred algorithm.
+    // A late preference may update the answer without rerolling the prompt.
+    if (restoredPrompt || revealedRef.current) return;
     if (!c) { setScramble(''); return; }
     // 记忆模式一律不加首尾 AUF —— 与 store 的 `aufOpts` 同一条规矩:这里是「看着图把公式
     // 回忆出来」,题面必须与揭示的那条公式逐字对得上。随机 U 不改 case,却会让揭示出来的公式
@@ -245,7 +245,7 @@ export default function MemoryTrainer({
       setScramble(c.setup);
       void validateStoredAlgCase(s, primary.alg, c.sticker, puzzle, preferenceSet,
         { fixedOrientation: puzzle === '2x2' || puzzle === '4x4' || puzzle === '5x5' || puzzle === '6x6' })
-        .then(result => { if (!stale && result.ok) setScramble(s); })
+        .then(result => { if (!stale && !revealedRef.current && result.ok) setScramble(s); })
         .catch(() => { /* Keep the verified reference setup. */ });
       return () => { stale = true; };
     }
@@ -375,10 +375,9 @@ export default function MemoryTrainer({
   }, [card]);
 
   const done = !card && queue.length > 0;
-  const doneRef = useRef(done);
-  doneRef.current = done;
-  const revealedRef = useRef(revealed);
-  revealedRef.current = revealed;
+  // A keypress during LSLL setup must not lock an unfinished prompt as revealed.
+  const readyRef = useRef(false);
+  readyRef.current = !!c && (set !== 'lsll' || !!chain);
 
   // 键盘:空格/回车揭示 → 1-4 评分;U 撤销。输入框内不接管。
   const pausedRef = useRef(paused);
@@ -390,7 +389,7 @@ export default function MemoryTrainer({
       if (shouldIgnoreTimerTarget(e.target)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.code === 'KeyU' && !e.repeat) { e.preventDefault(); doUndo(); return; }
-      if (doneRef.current) return;
+      if (!readyRef.current) return;
       if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
         e.preventDefault();
         if (!e.repeat && !revealedRef.current) setRevealed(true);

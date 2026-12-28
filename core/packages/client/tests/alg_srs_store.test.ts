@@ -50,14 +50,7 @@ vi.mock('@cuberoot/timer-ui/practice/trainer-scramble', async (importOriginal) =
   purifyScramble: (_puzzle: string, s: string) => s,
 }));
 
-vi.mock('@cuberoot/timer-ui/practice/alg-preferred-algs', () => ({
-  findPreferredAlg: () => null,
-  nonPreferredSolutions: (algs: unknown[]) => algs,
-  preferredAlgSlot: () => null,
-  usePreferredAlgs: (sel: (s: { snapshots: Record<string, unknown>; load: () => void }) => unknown) =>
-    sel({ snapshots: {}, load: vi.fn() }),
-}));
-
+import { preferredAlgRef, preferredAlgSlot, usePreferredAlgs } from '@cuberoot/timer-ui/practice/alg-preferred-algs';
 import {
   flushSrs,
   foldLocalSrs,
@@ -410,6 +403,8 @@ describe('MemoryTrainer undo mark restoration & async cloud hydration', () => {
     resetAlgSweepProfile();
     useTrainerStore.setState({ srsNewLimit: 20, srsSessionLimit: 20, srsAutoMark: true, srsFillExtra: false });
     useTrainerMarks.setState({ puzzle: '3x3', set: 'pll', sets: null, marks: {} });
+    usePreferredAlgs.setState({ snapshots: {} });
+    mocks.fetchMock.mockImplementation(async () => okJson({ items: {}, updatedAt: 0 }));
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
@@ -421,6 +416,34 @@ describe('MemoryTrainer undo mark restoration & async cloud hydration', () => {
     resetAlgSrsProfile();
     resetAlgSweepProfile();
     vi.restoreAllMocks();
+  });
+
+  it('keeps the revealed card and scramble when the preferred algorithm arrives, then conceals the next card', async () => {
+    const preferred = { alg: "R U R' U' R' F R2 U' R' U' R U R' F'" };
+    const t = CASES[0]!;
+    const cases = [{ ...t, algs: [[...t.algs[0]!, preferred]] }, CASES[1]!];
+    let deliver!: (res: Response) => void;
+    const response = new Promise<Response>(resolve => { deliver = resolve; });
+    mocks.fetchMock.mockReturnValueOnce(response);
+    mocks.scramble.mockClear();
+    await act(async () => root.render(createElement(MemoryTrainer, {
+      puzzle: '3x3', set: 'pll', cases, pool: cases.map(caseKey), scrambleKind: 'inv', onExit: vi.fn(),
+    })));
+    expect(mocks.fetchMock.mock.calls[0]?.[0]).toContain('/preferred-algs/3x3/pll');
+    const click = (selector: string) => act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
+    await click('.srs-reveal-btn');
+    const answer = () => host.querySelector('.srs-answer-alg')?.textContent;
+    expect(answer()).toBeTruthy();
+    expect(answer()).not.toBe(preferred.alg);
+    await act(async () => deliver(okJson({
+      items: { [preferredAlgSlot(t)]: preferredAlgRef(preferred) },
+      updatedAt: Date.now(),
+    })));
+    expect(answer()).toBe(preferred.alg);
+    expect(mocks.scramble).toHaveBeenCalledTimes(1);
+    await click('.srs-grade.is-good');
+    expect(answer()).toBeUndefined();
+    expect(mocks.scramble).toHaveBeenCalledTimes(2);
   });
 
   it.each(['button', 'keyboard'])('restores the revealed answer and exact scramble via %s undo', async mode => {
