@@ -47,6 +47,7 @@ import {
   mbldPoints,
   pbSingleIndex,
   summarize,
+  timerSessionSummary,
 } from '@/app/[lang]/timer/_lib/stats';
 
 let seq = 0;
@@ -346,6 +347,11 @@ describe('formatPrimary / formatBestPrimary / summarize', () => {
 
   it('formatBestPrimary is DNF when no attempt ranks', () => {
     expect(formatBestPrimary([mbld(1, 5, 10)], fmt, '333mbld')).toBe('DNF');
+  });
+
+  it('distinguishes an empty multi-blind session from one with only unranked attempts', () => {
+    expect(timerSessionSummary([], '333mbld').best).toBe('-');
+    expect(timerSessionSummary([mbld(1, 5, 10)], '333mbld').best).toBe('DNF');
   });
 
   it('summarize().best is the WCA result string for MBLD', () => {

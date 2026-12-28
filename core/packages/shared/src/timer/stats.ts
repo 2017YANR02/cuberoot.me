@@ -889,9 +889,8 @@ export function timerSessionSummary(solves: Solve[], event?: EventId) {
   const f = (ms: number | null) => (event ? formatEventMs(event, ms) : formatMs(ms));
   // MBLD's best is ranked on points, not time, and prints as a result string.
   // Every other row below is a time statistic and stays event-agnostic.
-  const bestMbld = event === '333mbld' ? bestMbldSolve(solves) : null;
   const bestStr = event === '333mbld'
-    ? (bestMbld === null ? 'DNF' : formatMbldResult(bestMbld))
+    ? formatBestPrimary(solves, eventDefaultFormat(event), event)
     : f(bestSingle(solves, event));
   return {
     count: solves.length,
