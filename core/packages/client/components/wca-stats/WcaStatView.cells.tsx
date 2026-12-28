@@ -2,6 +2,7 @@
 
 // Pure cell / markdown rendering + row helpers for the WCA stat renderer.
 // Extracted verbatim from WcaStatView.tsx — no component state, no hooks.
+import { historyImprovement } from '@/lib/wca-stat-values';
 import MoreToggle from '@/components/MoreToggle';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { formatDateRangeIso } from '@cuberoot/shared/iso-date';
@@ -165,6 +166,7 @@ function renderLinkedSegment(segment: string, segIdx: number, isZh: boolean | un
 }
 
 export function renderCell(value: unknown, columnKey?: string, isZh?: boolean, personCountry?: string): React.ReactNode {
+  if (columnKey === 'improvement' && typeof value === 'string') value = historyImprovement(value);
   if (columnKey === 'city_route' && typeof value === 'string') {
     return <ol className="wca-city-route">
       {value.split(' → ').map((city, i) => {
