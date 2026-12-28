@@ -6,12 +6,26 @@ export function filmPuzzle(event: string) {
   return event === '333oh' ? '333' : puzzles.find(id => event === id);
 }
 
+export type TurnAlignment = { method: 'audio' | 'video' | 'both'; ends: number[] };
+export interface ManualSync {
+  start: number;
+  stop: number;
+  alignment?: TurnAlignment;
+}
+
 export interface ManualPlan {
+  sync?: ManualSync;
   puzzle: FilmPuzzle;
   setup: string[];
   stages: { moves: string[]; comment: string; seconds?: number }[];
   pickup?: number;
   putdown?: number;
+}
+
+// A fit belongs to one solve interval. Never reuse it after a stop or
+// score correction. Changing the outer trims leaves the interval intact.
+export function currentSync(plan: ManualPlan, start: number, stop: number) {
+  return plan.sync?.start === start && plan.sync.stop === stop ? plan.sync : undefined;
 }
 
 // Manual timing is relative to the solve, unlike measured camera anchors.
@@ -20,6 +34,20 @@ export function manualCues(plan: ManualPlan, start: number, stop: number): Capti
   const duration = stop - start;
   if (!(duration > 0)) return [];
   const { stages } = plan;
+  const ends = currentSync(plan, start, stop)?.alignment?.ends;
+  if (ends && ends.length === stages.reduce((n, s) => n + s.moves.length, 0)) {
+    let index = 0;
+    return stages.map(({ moves, comment }) => {
+      const marks = moves.map(() => {
+        const previous = index ? ends[index - 1] : start;
+        const end = ends[index++];
+        // Leave the cube at rest through observed pauses. A turn occupies
+        // only the final part of the interval preceding its click.
+        return { start: Math.max(previous, end - .09), end };
+      });
+      return { text: moves.join(' ') + comment, start: marks[0].start, end: marks.at(-1)!.end, marks };
+    });
+  }
   const known = stages.reduce((sum, s) => sum + (s.seconds ?? 0), 0);
   const untimed = stages.reduce((n, s) => n + (s.seconds ? 0 : s.moves.length), 0);
   // Preserve supplied splits and use the remaining time for untimed moves.
