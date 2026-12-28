@@ -75,12 +75,18 @@ export class ParallelSearch {
       ...(this.fallback?{bidirectional_fallback:this.fallback}:{}),
       pending:this.snapshots.reduce((n,s)=>n+(s?.pending??0),0),deferred:this.snapshots.reduce((n,s)=>n+(s?.deferred??0),0),ended:true};
   }
+  finishUnsolved(){
+    // A failed reverse search contributes diagnostics, not a terminal verdict.
+    const active=this.fallback ? this.snapshots.slice(0,1) : this.snapshots;
+    const limited=active.some(side=>side?.status==='state_limit'||side?.stats?.evaluated_states>=this.config.state_limit);
+    this.finish(this.snapshot(limited?'state_limit':'exhausted'));
+  }
   pump(direction){
     if(!this.ready||this.paused||this.stopped||this.finishing||this.finished[direction]||this.inflight[direction])return;
     // Each direction retains its full allowance. Reverse work must never spend
     // the original forward frontier's budget or stop it before its usual cap.
     const remaining=this.config.state_limit-(this.snapshots[direction]?.stats?.evaluated_states??0);
-    if(remaining<=0){this.finished[direction]=true;if(this.finished.every(Boolean))this.finish(this.snapshot('state_limit'));return;}
+    if(remaining<=0){this.finished[direction]=true;if(this.finished.every(Boolean))this.finishUnsolved();return;}
     const budget=Math.min(128,remaining);this.reserved[direction]=budget;
     const request={type:'advance_side',direction,budget};
     const promise=this.workers[direction].request(request);this.inflight[direction]=promise;
@@ -92,10 +98,10 @@ export class ParallelSearch {
       if(direction===0&&['solved','already_solved'].includes(result.status)){
         this.finishing=true;void this.directResult(result).catch(error=>this.fail(error));return;
       }
-      const meeting=this.meet(direction,result.meeting_buffer,result.meeting_states);
+      const meeting=!this.fallback&&this.meet(direction,result.meeting_buffer,result.meeting_states);
       if(meeting){this.finishing=true;void this.join(meeting).catch(error=>this.fail(error));return;}
       if(['exhausted','state_limit'].includes(result.status)||result.stats.evaluated_states>=this.config.state_limit)this.finished[direction]=true;
-      if(this.finished.every(Boolean)){this.finish(this.snapshot(this.snapshots.some(s=>s?.stats?.evaluated_states>=this.config.state_limit)?'state_limit':'exhausted'));return;}
+      if(this.finished.every(Boolean)){this.finishUnsolved();return;}
       this.publish(this.snapshot());this.pump(direction);this.pump(1-direction);
     }).catch(error=>{
       this.inflight[direction]=null;this.reserved[direction]=0;
@@ -103,8 +109,9 @@ export class ParallelSearch {
       if(direction===1 && error?.message!==SEARCH_MEMORY_ERROR){
         // A failed reverse worker must not take the independent forward search down with it.
         this.finished[1]=true;this.fallback='Backward worker stopped; continuing forward';
-        this.workers[1].dispose();this.publish(this.snapshot(),true);
-        if(this.finished[0])this.finish(this.snapshot('state_limit'));else this.pump(0);
+        this.workers[1].dispose();this.seen[0].clear();this.seen[1].clear();
+        if(this.finished[0]){this.finishUnsolved();return;}
+        this.publish(this.snapshot(),true);this.pump(0);
       }else this.fail(error);
     });
   }

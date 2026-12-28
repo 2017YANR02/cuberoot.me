@@ -137,3 +137,29 @@ it('terminates an unresponsive file search at its original deadline', async () =
     expect(error).toHaveBeenCalledWith(RECONSTRUCTION_TIMEOUT_MESSAGE);
   } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
 });
+
+it.each(['exhausted', 'state_limit', 'solved'])('retains the forward %s status when the reverse search fails later', async status => {
+  const { ParallelSearch } = await import('@/lib/video-recon/pose-fitter/runtime/parallel-search.mjs');
+  const results: string[] = [];
+  const errors = vi.fn();
+  let rejectBackward!: (reason: Error) => void;
+  const reverse = new Promise<never>((_, reject) => { rejectBackward = reject; });
+  const driver = new ParallelSearch({
+    report: ({ result }) => results.push(result.status),
+    error: errors,
+    spawn: direction => ({
+      dispose() {},
+      async request(request) {
+        if (request.type !== 'advance_side') return { stats: { evaluated_states: 0 } };
+        if (direction === 1) return reverse;
+        return { status, stats: { evaluated_states: 3 }, steps: [] };
+      },
+    }),
+  });
+  driver.request({ type: 'init', config: { state_limit: 100 } });
+  driver.request({ type: 'end' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  rejectBackward(Error('Worker unavailable'));
+  await vi.waitFor(() => expect(results.at(-1)).toBe(status));
+  expect(errors).not.toHaveBeenCalled();
+});
