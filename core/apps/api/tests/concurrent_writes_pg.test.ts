@@ -49,6 +49,7 @@ import { quizRoutes } from '../src/routes/quiz.js';
 import { algMarksRoutes } from '../src/routes/alg_marks.js';
 import { algSweepRoutes } from '../src/routes/alg_sweep.js';
 import { forumRoutes } from '../src/routes/forum.js';
+import { notify } from '../src/utils/notify.js';
 import { paintRoutes } from '../src/routes/paint.js';
 import { algSrsRoutes } from '../src/routes/alg_srs.js';
 const app = new Hono().route('/v1', reconRoutes).route('/v1', quizRoutes).route('/v1', algMarksRoutes)
@@ -402,6 +403,27 @@ describe.skipIf(!databaseUrl)('concurrent API writes (isolated PostgreSQL)', () 
     expect((await call('/forum/review/post/' + post.id + '/approve', 'POST', {}, true)).status).toBe(200);
     expect((await (await visitor()).json()).posts[1].content).toBe('REVIEW-THIS reply');
     await assertThreadSummary(id);
+  });
+
+  it('blocks public interactions on approved replies when the topic returns to review or is rejected', async () => {
+    const thread = await forumThread();
+    const { id } = await (await reply(thread)).json();
+    const react = () => call(`/forum/posts/${id}/react`, 'POST', { kind: 'like' }, false, 'u8');
+    const report = () => call(`/forum/posts/${id}/report`, 'POST', { reason: 'Spam' }, false, 'u8');
+    const assertHidden = async () => {
+      expect((await db`SELECT status FROM forum_posts WHERE id = ${id}`)[0].status).toBe('approved');
+      vi.mocked(notify).mockClear();
+      expect((await react()).status).toBe(404);
+      expect((await report()).status).toBe(404);
+      expect(await db`SELECT * FROM forum_reactions`).toHaveLength(0);
+      expect(await db`SELECT * FROM forum_reports`).toHaveLength(0);
+      expect(notify).not.toHaveBeenCalled();
+    };
+    const edit = await call(`/forum/threads/${thread}`, 'PATCH', { title: 'Review-this title' });
+    expect(await edit.json()).toMatchObject({ status: 'pending' });
+    await assertHidden();
+    expect((await call(`/forum/review/thread/${thread}/reject`, 'POST', {}, true)).status).toBe(200);
+    await assertHidden();
   });
 
   it('keeps forum reply counts and latest-post metadata correct across deletion and posting', async () => {

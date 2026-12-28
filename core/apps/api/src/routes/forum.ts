@@ -1237,6 +1237,12 @@ forumRoutes.patch('/forum/threads/:id', async (c) => {
   return c.json({ ok: true, aiGenerated: body.aiGenerated, status: result.status });
 });
 
+// Moderating a thread leaves each reply's approval intact. Resolve both
+// under the thread lock before accepting any public interaction.
+const PUBLIC_POST_TARGET = `FROM forum_posts p JOIN forum_threads t ON t.id = p.thread_id
+  WHERE p.id = ? AND NOT p.is_deleted AND NOT t.is_deleted
+    AND p.status = 'approved' AND t.status = 'approved'`;
+
 // ==================== POST /v1/forum/posts/:id/react ====================
 // kind = null 或与现有相同 → 取消;否则 upsert 换 kind。返回该帖最新反应聚合。
 forumRoutes.post('/forum/posts/:id/react', async (c) => {
@@ -1252,12 +1258,8 @@ forumRoutes.post('/forum/posts/:id/react', async (c) => {
   if (kind !== null && !REACTION_KINDS.includes(kind)) return c.json({ error: 'Invalid reaction kind' }, 400);
 
   await withPostWrite(id, async query => {
-    const posts = await query<{ is_deleted: boolean; thread_deleted: boolean; status: ReviewStatus }>(
-      `SELECT p.is_deleted, t.is_deleted AS thread_deleted, p.status
-       FROM forum_posts p JOIN forum_threads t ON t.id = p.thread_id WHERE p.id = ?`,
-      [id],
-    );
-    if (posts.length === 0 || posts[0].is_deleted || posts[0].thread_deleted || posts[0].status !== 'approved') {
+    const posts = await query(`SELECT p.id ${PUBLIC_POST_TARGET}`, [id]);
+    if (!posts.length) {
       throw new HTTPException(404, { message: 'Post not found' });
     }
 
@@ -1501,28 +1503,25 @@ forumRoutes.post('/forum/posts/:id/report', async (c) => {
   if (!reason) return c.json({ error: 'reason is required' }, 400);
   if (reason.length > 500) return c.json({ error: 'reason exceeds 500 characters' }, 400);
 
-  const posts = await query<{
-    author_id: string; is_deleted: boolean; thread_deleted: boolean; status: ReviewStatus;
-    thread_id: string; thread_title: string; post_no: number;
-  }>(
-    `SELECT p.author_id, p.is_deleted, t.is_deleted AS thread_deleted, p.status,
-            t.id AS thread_id, t.title AS thread_title,
-            (SELECT COUNT(*)::int FROM forum_posts f WHERE f.thread_id = p.thread_id AND f.id <= p.id) AS post_no
-     FROM forum_posts p JOIN forum_threads t ON t.id = p.thread_id WHERE p.id = ?`,
-    [id],
-  );
-  // 非公开楼层(待审/驳回)对举报者本就不可见,不受理
-  if (posts.length === 0 || posts[0].is_deleted || posts[0].thread_deleted || posts[0].status !== 'approved') {
-    return c.json({ error: 'Post not found' }, 404);
-  }
-  if (posts[0].author_id === authUser.wcaId) return c.json({ error: 'Cannot report your own post' }, 400);
-
-  await query(
-    `INSERT INTO forum_reports (post_id, reporter_id, reporter_name, reason) VALUES (?, ?, ?, ?)
-     ON CONFLICT (post_id, reporter_id)
-     DO UPDATE SET reason = EXCLUDED.reason, created_at = NOW(), resolved_at = NULL`,
-    [id, authUser.wcaId, authUser.name, reason],
-  );
+  const target = await withPostWrite(id, async (run, threadId) => {
+    const [post] = await run<{ author_id: string; title: string; post_no: number }>(
+      `SELECT p.author_id, t.title,
+              (SELECT COUNT(*)::int FROM forum_posts f WHERE f.thread_id = p.thread_id AND f.id <= p.id) AS post_no
+       ${PUBLIC_POST_TARGET}`,
+      [id],
+    );
+    if (!post) return null;
+    if (post.author_id === authUser.wcaId) return 'own' as const;
+    await run(
+      `INSERT INTO forum_reports (post_id, reporter_id, reporter_name, reason) VALUES (?, ?, ?, ?)
+       ON CONFLICT (post_id, reporter_id)
+       DO UPDATE SET reason = EXCLUDED.reason, created_at = NOW(), resolved_at = NULL`,
+      [id, authUser.wcaId, authUser.name, reason],
+    );
+    return { threadId, title: post.title, postNo: post.post_no };
+  });
+  if (!target) return c.json({ error: 'Post not found' }, 404);
+  if (target === 'own') return c.json({ error: 'Cannot report your own post' }, 400);
 
   // 举报 → 管理员。没人盯的举报等于没举报,所以这条必须推,不能只躺在 /forum/reports 列表里。
   await notifyBestEffort({
@@ -1530,9 +1529,9 @@ forumRoutes.post('/forum/posts/:id/report', async (c) => {
     kind: 'forum_report',
     actorKey: authUser.wcaId,
     actorName: authUser.name,
-    title: posts[0].thread_title,
+    title: target.title,
     excerpt: reason,
-    link: `/forum/t/${Number(posts[0].thread_id)}${forumPostAnchor(id, posts[0].post_no)}`,
+    link: `/forum/t/${target.threadId}${forumPostAnchor(id, target.postNo)}`,
   });
   return c.json({ ok: true });
 });

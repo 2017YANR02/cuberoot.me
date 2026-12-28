@@ -260,7 +260,8 @@ describe('forum API reply', () => {
   });
 
   it('sends report recipients to the correct floor', async () => {
-    queryMock.mockResolvedValueOnce([{ thread_id: '43', post_no: 41, author_id: 'u8', status: 'approved' }])
+    queryMock.mockResolvedValueOnce([{ thread_id: '43' }]).mockResolvedValueOnce([{ id: '43' }])
+      .mockResolvedValueOnce([{ title: 'Topic', post_no: 41, author_id: 'u8' }])
       .mockResolvedValueOnce([]);
     expect((await write('/forum/posts/44/report', { reason: 'report' })).status).toBe(200);
     expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ link: '/forum/t/43?page=3#post-44' }));
