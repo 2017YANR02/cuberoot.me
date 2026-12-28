@@ -1,4 +1,5 @@
 'use client';
+import { forumPostAnchor } from '@cuberoot/shared/forum';
 import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import '@cuberoot/timer-ui/compact-select.css';
 
@@ -206,7 +207,7 @@ export default function ForumReviewPage() {
                         </span>
                       )}
                     </div>
-                    <Link href={`/forum/t/${r.threadId}#post-${r.postId}`} prefetch={false} className="forum-review-item-title">
+                    <Link href={`/forum/t/${r.threadId}${forumPostAnchor(r.postId, r.postNo)}`} prefetch={false} className="forum-review-item-title">
                       {r.threadTitle}
                       <ExternalLink size={12} aria-hidden="true" />
                     </Link>

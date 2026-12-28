@@ -157,3 +157,11 @@ export function forumDistributionUrl(value: string, declaredPostId?: number): st
   if (declaredPostId) url.searchParams.set('crPost', String(declaredPostId));
   return value.startsWith('/') && !value.startsWith('//') ? url.pathname + url.search + url.hash : url.href;
 }
+
+export const FORUM_POSTS_PER_PAGE = 20;
+
+/** Deleted and moderated posts retain their floor, just as in the thread view. */
+export function forumPostAnchor(postId: number, postNo: number): string {
+  const page = Math.ceil(postNo / FORUM_POSTS_PER_PAGE);
+  return `${page > 1 ? `?page=${page}` : ''}#post-${postId}`;
+}

@@ -9,7 +9,7 @@ import { usePathname } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsInteger } from 'nuqs';
 import { Pin, PinOff, Lock, LockOpen, Trash2, Pencil, Hourglass, CircleX, Check } from '@app-foundation/icons/lucide';
-import { formatForumMention } from '@cuberoot/shared/forum';
+import { formatForumMention, forumPostAnchor, FORUM_POSTS_PER_PAGE as SIZE_DEFAULT } from '@cuberoot/shared/forum';
 import Paginator from '@/components/wca-stats/Paginator';
 import { tr, T, useLang } from '@/i18n/tr';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -34,8 +34,6 @@ import { ContentSkeleton } from '@/components/ContentSkeleton';
 import { ForumIconButton } from '@/components/forum/ForumIconButton';
 import PageBackLink from '@/components/PageBackLink';
 import { platformSharedPathname } from '@/lib/platform-navigation';
-
-const SIZE_DEFAULT = 20;
 
 export default function ThreadClient() {
   const pathname = usePathname();
@@ -188,10 +186,7 @@ export default function ThreadClient() {
 
   // Canonical page under the DEFAULT size — a shared link must not embed the
   // viewer's personal ?size, or it points at the wrong page for everyone else.
-  const canonicalQsFor = (post: ForumPost) => {
-    const p = Math.max(1, Math.ceil(post.postNo / SIZE_DEFAULT));
-    return `${p > 1 ? `?page=${p}` : ''}#post-${post.id}`;
-  };
+  const canonicalQsFor = (post: ForumPost) => forumPostAnchor(post.id, post.postNo);
   const permalinkFor = (post: ForumPost) =>
     `${window.location.origin}${window.location.pathname}${canonicalQsFor(post)}`;
 

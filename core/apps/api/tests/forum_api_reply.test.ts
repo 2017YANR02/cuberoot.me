@@ -297,12 +297,12 @@ describe('forum API reply', () => {
     expect(queryMock.mock.calls[6][1]).toEqual(['Text', null, '', 44]);
   });
 
-  it('notifies newly mentioned users while excluding self and already-notified thread author', async () => {
+  it.each([[2, ''], [20, ''], [21, '?page=2'], [41, '?page=3']] as const)('links replies and mentions to floor %i and excludes self and duplicate recipients', async (n, page) => {
     queryMock
       .mockResolvedValueOnce([{ id: '43' }])
       .mockResolvedValueOnce([{ is_locked: false, is_deleted: false, title: 'Mention Topic', author_id: 'u8', status: 'approved' }])
       .mockResolvedValueOnce([{ id: '44' }])
-      .mockResolvedValueOnce([{ n: 2 }])
+      .mockResolvedValueOnce([{ n }])
       .mockResolvedValueOnce([
         { id: '7', wca_id: null },
         { id: '8', wca_id: null },
@@ -319,14 +319,14 @@ describe('forum API reply', () => {
     expect(notifyMock).toHaveBeenNthCalledWith(1, expect.objectContaining({
       kind: 'forum_reply',
       recipients: ['u8'],
-      link: '/forum/t/43#post-44',
+      link: `/forum/t/43${page}#post-44`,
     }));
     expect(notifyMock).toHaveBeenNthCalledWith(2, expect.objectContaining({
       kind: 'forum_mention',
       actorKey: 'u7',
       recipients: ['2022BOB01'],
       title: 'Mention Topic',
-      link: '/forum/t/43#post-44',
+      link: `/forum/t/43${page}#post-44`,
     }));
   });
 });

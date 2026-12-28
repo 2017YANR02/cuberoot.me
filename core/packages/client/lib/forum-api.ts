@@ -366,6 +366,7 @@ export async function trackThreadView(id: number): Promise<void> {
 }
 
 export interface ForumReport {
+  postNo: number;
   aiGenerated?: boolean;
   aiDetected?: boolean;
   id: number;
@@ -389,7 +390,7 @@ export async function reportPost(id: number, reason: string): Promise<{ ok: bool
 }
 
 export async function fetchReports(all: boolean): Promise<{ reports: ForumReport[] }> {
-  return apiGet<{ reports: ForumReport[] }>('/reports', all ? { all: '1' } : {});
+  return apiGet<{ reports: ForumReport[] }>('/reports', all ? { all: '1', v: '2' } : { v: '2' });
 }
 
 export async function resolveReport(id: number): Promise<{ ok: boolean }> {

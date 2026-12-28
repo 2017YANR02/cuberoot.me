@@ -22,7 +22,7 @@ import { notify, adminRecipients } from '../utils/notify.js';
 import { isForumReplyProfileComplete, ownerKey } from '@cuberoot/shared/account';
 import { publicUserIdsForOwnerKeys, getAccountBasicProfile, findUserByWcaId } from '../utils/account.js';
 import {
-  FORUM_VIDEO_MAX_DURATION_MS,
+  FORUM_VIDEO_MAX_DURATION_MS, FORUM_POSTS_PER_PAGE, forumPostAnchor,
   excerptFromMarkdown,
   extractMentionUserIds,
 } from '@cuberoot/shared/forum';
@@ -738,7 +738,7 @@ forumRoutes.get('/forum/t/:id', async (c) => {
   const id = Number(c.req.param('id'));
   if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'Invalid thread id' }, 400);
   const page = posInt(c.req.query('page'), 1, 1, 100000);
-  const size = posInt(c.req.query('size'), 20, 1, 100);
+  const size = posInt(c.req.query('size'), FORUM_POSTS_PER_PAGE, 1, 100);
 
   // 鉴权前置:非公开主题(待审/驳回)只有作者与管理员可看;帖子掩码也要用 viewer
   const viewer = await authenticateUser(c.req.header('Authorization')).catch(() => null);
@@ -996,7 +996,7 @@ forumRoutes.post('/forum/posts', async (c) => {
         actorName: authUser.name,
         title: thread.title,
         excerpt: replyExcerpt,
-        link: `/forum/t/${threadId}#post-${newId}`,
+        link: `/forum/t/${threadId}${forumPostAnchor(newId, postNo)}`,
       });
   if (status === 'approved') {
     await notifyMentions({
@@ -1005,7 +1005,7 @@ forumRoutes.post('/forum/posts', async (c) => {
       actorName: authUser.name,
       title: thread.title,
       excerpt: replyExcerpt,
-      link: `/forum/t/${threadId}#post-${newId}`,
+      link: `/forum/t/${threadId}${forumPostAnchor(newId, postNo)}`,
       exclude: [thread.author_id, ...admins],
     });
   }
@@ -1439,10 +1439,11 @@ forumRoutes.post('/forum/posts/:id/report', async (c) => {
 
   const posts = await query<{
     author_id: string; is_deleted: boolean; thread_deleted: boolean; status: ReviewStatus;
-    thread_id: string; thread_title: string;
+    thread_id: string; thread_title: string; post_no: number;
   }>(
     `SELECT p.author_id, p.is_deleted, t.is_deleted AS thread_deleted, p.status,
-            t.id AS thread_id, t.title AS thread_title
+            t.id AS thread_id, t.title AS thread_title,
+            (SELECT COUNT(*)::int FROM forum_posts f WHERE f.thread_id = p.thread_id AND f.id <= p.id) AS post_no
      FROM forum_posts p JOIN forum_threads t ON t.id = p.thread_id WHERE p.id = ?`,
     [id],
   );
@@ -1467,7 +1468,7 @@ forumRoutes.post('/forum/posts/:id/report', async (c) => {
     actorName: authUser.name,
     title: posts[0].thread_title,
     excerpt: reason,
-    link: `/forum/t/${Number(posts[0].thread_id)}`,
+    link: `/forum/t/${Number(posts[0].thread_id)}${forumPostAnchor(id, posts[0].post_no)}`,
   });
   return c.json({ ok: true });
 });
@@ -1482,9 +1483,10 @@ forumRoutes.get('/forum/reports', async (c) => {
   const rows = await query<{
     id: string; post_id: string; reporter_id: string; reporter_name: string; reason: string;
     created_at: Date; resolved_at: Date | null;
-    thread_id: string; thread_title: string; post_author_id: string; post_author_name: string; content: string; ai_generated: boolean; ai_detected: boolean;
+    thread_id: string; thread_title: string; post_no: number; post_author_id: string; post_author_name: string; content: string; ai_generated: boolean; ai_detected: boolean;
   }>(
     `SELECT r.id, r.post_id, r.reporter_id, r.reporter_name, r.reason, r.created_at, r.resolved_at,
+            (SELECT COUNT(*)::int FROM forum_posts f WHERE f.thread_id = p.thread_id AND f.id <= p.id) AS post_no,
             p.thread_id, t.title AS thread_title, p.author_id AS post_author_id, p.author_name AS post_author_name, p.content, p.ai_generated, p.ai_detected
      FROM forum_reports r
      JOIN forum_posts p ON p.id = r.post_id
@@ -1495,7 +1497,7 @@ forumRoutes.get('/forum/reports', async (c) => {
   const userIds = await publicUserIdsForOwnerKeys(rows.flatMap((r) => [r.reporter_id, r.post_author_id]));
   return c.json({
     reports: rows.map((r) => ({
-      id: Number(r.id), postId: Number(r.post_id), threadId: Number(r.thread_id),
+      id: Number(r.id), postId: Number(r.post_id), postNo: r.post_no, threadId: Number(r.thread_id),
       threadTitle: r.thread_title, postAuthorId: r.post_author_id, postAuthorName: r.post_author_name,
       postAuthorUserId: userIds.get(r.post_author_id) ?? null,
       excerpt: r.content.slice(0, 200), aiGenerated: r.ai_generated === true, aiDetected: r.ai_detected === true,
@@ -1636,8 +1638,10 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
 
   // type === 'post'
   const result = await withPostWrite(id, async (query, threadId) => {
-    const threads = await query<{ title: string; author_id: string; is_deleted: boolean }>(
-      "SELECT title, author_id, is_deleted FROM forum_threads WHERE id = ? AND status = 'approved'", [threadId],
+    const threads = await query<{ title: string; author_id: string; is_deleted: boolean; post_no: number }>(
+      `SELECT title, author_id, is_deleted,
+              (SELECT COUNT(*)::int FROM forum_posts WHERE thread_id = ? AND id <= ?) AS post_no
+       FROM forum_threads WHERE id = ? AND status = 'approved'`, [threadId, id, threadId],
     );
     if (!threads.length || threads[0].is_deleted) throw new HTTPException(404, { message: 'Thread not found' });
     const flipped = await query<{ thread_id: string; author_id: string; author_name: string; content: string; ai_generated: boolean; ai_detected: boolean }>(
@@ -1651,6 +1655,7 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
   });
   if (!result) return c.json({ error: 'Not pending' }, 404);
   const { post, thread, threadId } = result;
+  const link = `/forum/t/${threadId}${forumPostAnchor(id, thread.post_no)}`;
 
   if (action === 'approve') {
     const approvedExcerpt = forumExcerpt(post.content, post.ai_generated, post.ai_detected);
@@ -1662,7 +1667,7 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
       actorName: post.author_name,
       title: thread.title,
       excerpt: approvedExcerpt,
-      link: `/forum/t/${threadId}#post-${id}`,
+      link,
     });
     await notifyMentions({
       content: post.content,
@@ -1670,7 +1675,7 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
       actorName: post.author_name,
       title: thread.title,
       excerpt: approvedExcerpt,
-      link: `/forum/t/${threadId}#post-${id}`,
+      link,
       exclude: [thread.author_id],
     });
   }
@@ -1681,7 +1686,7 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
     actorName: authUser.name,
     title: thread.title,
     excerpt: action === 'reject' && reason ? reason : forumExcerpt(post.content, post.ai_generated, post.ai_detected),
-    link: `/forum/t/${threadId}`,
+    link,
   });
   return c.json({ ok: true });
 });
