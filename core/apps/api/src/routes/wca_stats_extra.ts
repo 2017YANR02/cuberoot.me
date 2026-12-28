@@ -426,10 +426,12 @@ wcaStatsExtraRoutes.get('/wca/all-results', async (c) => {
       // 截至:到该年末为止(月份在截至口径下无意义,前端置灰,这里忽略)
       where.push(`t.comp_year <= ?`); params.push(year);
     } else {
-      // 当期:仅该自然年(+ 可选月份;表达式与 wrf_month 索引对齐才能走索引)
       where.push(`t.comp_year = ?`); params.push(year);
-      if (month) { where.push(`(EXTRACT(MONTH FROM t.comp_date))::int = ?`); params.push(month); }
     }
+  }
+  // 当期允许跨年按月筛选，表达式与 wrf_month 索引对齐。
+  if (basis === 'period' && month) {
+    where.push(`(EXTRACT(MONTH FROM t.comp_date))::int = ?`); params.push(month);
   }
 
   if (q) {

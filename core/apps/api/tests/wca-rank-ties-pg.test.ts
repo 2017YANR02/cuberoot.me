@@ -40,8 +40,9 @@ describe.skipIf(!path)('WCA rankings across page boundaries', () => {
 
       CREATE TEMP TABLE wca_results_flat(id bigint, wca_id text, value int, event_id text default '333',
         is_avg boolean default false, person_country_id text, comp_id text default 'same', comp_date date,
-        attempts int[], record_tag text);
-      INSERT INTO wca_results_flat(id,wca_id,value) VALUES (11,'a',500),(10,'a',500),(12,'b',600);
+        comp_year int, attempts int[], record_tag text);
+      INSERT INTO wca_results_flat(id,wca_id,value,comp_date,comp_year)
+        VALUES (11,'a',500,'2024-06-15',2024),(10,'a',500,'2024-03-09',2024),(12,'b',600,'2025-03-22',2025);
 
       CREATE TEMP TABLE sor_historical_best(wca_id text, is_avg boolean, scope text, best_rank int, best_year int, best_total int);
       CREATE TEMP TABLE wca_person_ranks(wca_id text, total_world_rank int, ranks_world int[], country_id text,
@@ -53,6 +54,20 @@ describe.skipIf(!path)('WCA rankings across page boundaries', () => {
     `);
   });
   afterAll(async () => { await pg?.end(); });
+
+  it.each([
+    ['basis=period&month=3', ['10', '12']],
+    ['basis=period&year=0&month=3', ['10', '12']],
+    ['basis=period&year=2024&month=3', ['10']],
+    ['basis=cumulative&year=2024&month=3', ['10', '11']],
+    ['basis=cumulative&month=3', ['10', '11', '12']],
+  ] as const)('filters results and count consistently for %s', async (filters, ids) => {
+    const response = await wcaStatsExtraRoutes.request('/wca/all-results?event=333&' + filters);
+    expect(response.status).toBe(200);
+    const { rows, total } = await response.json();
+    expect(rows.map((row: { resultId: string }) => row.resultId)).toEqual(ids);
+    expect(total).toBe(ids.length);
+  });
 
   it('excludes both unofficial multi-blind means from subset penalties', async () => {
     const get = async (events: string) => (await wcaStatsExtraRoutes.request('/wca/sum-of-ranks?type=average&events=' + events)).json();
