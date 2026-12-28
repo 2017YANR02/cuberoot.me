@@ -480,7 +480,7 @@ export function triggerCsTimerImport(store: ReturnType<typeof useBattleStore.get
         onDone('Import failed: ' + result.error);
       } else {
         const locale = store.locale;
-        onDone(locale === 'zh' ? `已导入 ${result.count} 条` : `Imported ${result.count} solves`);
+        onDone(tr({ zh: `已导入 ${result.count} 条`, en: `Imported ${result.count} solves` }, locale === 'zh' ? 'zh' : 'en'));
       }
     };
     reader.readAsText(file);

@@ -137,6 +137,6 @@ export function formatRelativeDate(isoDate: string, locale: string): string {
     d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0');
 
   if (diff === 0) return timeStr;
-  if (diff === 1) return (locale === 'zh' ? '昨天 ' : 'Yesterday ') + timeStr;
+  if (diff === 1) return ({ zh: '昨天 ', en: 'Yesterday ' })[locale === 'zh' ? 'zh' : 'en'] + timeStr;
   return d.getMonth() + 1 + '/' + d.getDate() + ' ' + timeStr;
 }

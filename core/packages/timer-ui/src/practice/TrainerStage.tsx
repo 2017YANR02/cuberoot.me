@@ -100,12 +100,15 @@ export function TrainerToolbar({ home, solutionRef, device, children, context, s
 export function TrainerResultsToggle({ language, expanded, disabled, onClick }: {
   language: 'zh' | 'en'; expanded: boolean; disabled: boolean; onClick(): void;
 }) {
-  const label = language === 'zh' ? '成绩' : 'Results';
+  const copy = {
+    zh: { results: '成绩', collapse: '收起', collapseResults: '收起成绩' },
+    en: { results: 'Results', collapse: 'Collapse', collapseResults: 'Collapse results' },
+  }[language];
   return <MoreToggle className="trainer-progress-link timer-training-stats-toggle" data-no-timer
     expanded={expanded} aria-controls={expanded ? 'trainer-results' : undefined}
-    aria-label={expanded ? language === 'zh' ? '收起成绩' : 'Collapse results' : label}
+    aria-label={expanded ? copy.collapseResults : copy.results}
     disabled={disabled} onClick={onClick}>
-    {expanded ? language === 'zh' ? '收起' : 'Collapse' : label}
+    {expanded ? copy.collapse : copy.results}
   </MoreToggle>;
 }
 
