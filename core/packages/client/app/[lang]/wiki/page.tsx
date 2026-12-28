@@ -17,6 +17,7 @@ import PageBackLink from '@/components/PageBackLink';
 import { memo, startTransition, useMemo, useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pencil, MessageSquarePlus, Plus, Trash2, Link2 } from '@app-foundation/icons/lucide';
+import { useDialogMotion, useModalDismiss } from '@/hooks/useModalDismiss';
 import { SearchInput } from '@/components/SearchInput';
 import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { ownerKey as computeOwnerKey } from '@cuberoot/shared/account';
@@ -634,6 +635,14 @@ function NewTermModal(props: {
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
+  const { motionRef, close, isClosing } = useDialogMotion(props.onCancel);
+  const backdrop = useModalDismiss(close, saving);
+  useEffect(() => {
+    const previous = document.activeElement;
+    motionRef.current?.querySelector('input')?.focus();
+    return () => { if (previous instanceof HTMLElement) previous.focus(); };
+  }, [motionRef]);
+
   // 依英文标题首字母自动归组(A..Z / 非字母→#);用户手动改过后不再自动
   useEffect(() => {
     if (letterTouched) return;
@@ -653,9 +662,9 @@ function NewTermModal(props: {
   };
 
   return (
-    <div className="wiki-modal-backdrop" onClick={props.onCancel}>
-      <div className="wiki-modal" onClick={e => e.stopPropagation()}>
-        <h3 className="wiki-modal-title">{tr({ zh: '新建术语', en: 'New term' })}</h3>
+    <div ref={motionRef} className="wiki-modal-backdrop" {...backdrop}>
+      <div className="wiki-modal" role="dialog" aria-modal="true" aria-labelledby="wiki-new-term-title">
+        <h3 id="wiki-new-term-title" className="wiki-modal-title">{tr({ zh: '新建术语', en: 'New term' })}</h3>
 
         <BilingualFields v={v} set={set} />
 
@@ -670,13 +679,13 @@ function NewTermModal(props: {
           </select>
         </label>
 
-        {err && <div className="wiki-form-err">{err}</div>}
+        {err && <div role="alert" className="wiki-form-err">{err}</div>}
 
         <div className="wiki-form-actions">
-          <button type="button" className="wiki-btn wiki-btn-ghost" onClick={props.onCancel} disabled={saving}>
+          <button type="button" className="wiki-btn wiki-btn-ghost" onClick={close} disabled={saving || isClosing}>
             {tr({ zh: '取消', en: 'Cancel' })}
           </button>
-          <button type="button" className="wiki-btn wiki-btn-primary" onClick={() => void onSubmit()} disabled={saving}>
+          <button type="button" className="wiki-btn wiki-btn-primary" onClick={() => void onSubmit()} disabled={saving || isClosing}>
             {saving ? tr({ zh: '保存中…', en: 'Saving…' }) : tr({ zh: '创建', en: 'Create' })}
           </button>
         </div>
