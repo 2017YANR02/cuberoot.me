@@ -58,7 +58,7 @@ it('leaves browser history chords alone and scores each arrow press once', async
 
 it('ignores held exclusions and reveals the current case by Space or button during inspection', async () => {
   localStorage.setItem('sq1:shape-trainer', JSON.stringify({ inspection: true }));
-  await act(async () => root.render(React.createElement(Sq1ShapeTrainer)));
+  await act(async () => root.render(React.createElement(React.StrictMode, null, React.createElement(Sq1ShapeTrainer))));
   await press(' ');
   await press(' ', { repeat: true, shiftKey: true });
   await press(' ', { repeat: true });

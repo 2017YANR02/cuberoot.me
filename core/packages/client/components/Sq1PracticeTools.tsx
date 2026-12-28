@@ -266,19 +266,24 @@ export function Sq1ShapeTrainer() {
     } catch { /* Invalid local data should not block training. */ }
     setLoading(true);
     setError(false);
+    let active = true;
     Promise.all([loadAlg('sq1', 'cs'), loadAlg('sq1', 'csp')])
       .then((files) => {
+        if (!active) return;
         setCases(files.flatMap((file) => file.cases.map(parseTrainingCase).filter((item): item is TrainingCase => item !== null)));
         setLoading(false);
       })
-      .catch(() => { setError(true); setLoading(false); });
+      .catch(() => { if (active) { setError(true); setLoading(false); } });
+    return () => { active = false; };
   }, [allNames, reloadKey]);
 
   useEffect(() => {
+    // Never replace saved preferences with the first render's defaults.
+    if (loading || error) return;
     persistItem('sq1:shape-trainer', JSON.stringify({
       top: [...selectedTop], bottom: [...selectedBottom], inspection, excluded: [...excluded], middle: middleMode,
     }));
-  }, [excluded, inspection, middleMode, selectedBottom, selectedTop]);
+  }, [error, excluded, inspection, loading, middleMode, selectedBottom, selectedTop]);
 
   useEffect(() => {
     if (countdown == null || countdown <= 0) return;
