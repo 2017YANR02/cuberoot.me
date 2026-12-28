@@ -108,7 +108,7 @@ export default function LsllGroupClient() {
   if (!cat) {
     return <div className="alg-root"><div className="alg-empty">{tr({ zh: '未知大类', en: 'Unknown family' })}</div></div>;
   }
-  // O 类的对子已经归位且朝向正确,最后一槽没事可做 —— 它那 3,916 个局面就是 1LLL 的全部,
+  // O 类的对子已经归位且朝向正确,最后一槽没事可做 —— 它那 3,916 个状态就是 1LLL 的全部,
   // 所以 LSLL 不列不练(首页也不出这张卡);直链进来就说清楚,并把人送到 1LLL。
   if (cat.pureLL) {
     return (
@@ -120,7 +120,7 @@ export default function LsllGroupClient() {
         <p className="lsll-intro">
           <T
             zh={<>{cat.letter} 类的对子已经在槽里、朝向也正确,最后一槽没事可做 ——
-              剩下的纯粹是顶层,3,916 个局面正是 <Link href="/alg/3x3/1lll">1LLL</Link> 那 3,916 个。
+              剩下的纯粹是顶层,3,916 个状态正是 <Link href="/alg/3x3/1lll">1LLL</Link> 那 3,916 个。
               LSLL 不重复收录它。</>}
             en={<>In family {cat.letter} the pair is already in the slot and correctly oriented, so
               the last slot needs nothing — only a last layer is left, and its 3,916 cases are
