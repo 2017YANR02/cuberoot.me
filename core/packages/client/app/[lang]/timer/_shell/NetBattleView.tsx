@@ -1,5 +1,6 @@
 'use client';
 import { useCopy } from '@/hooks/useCopy';
+import { useBattleToolbar, useBattleMenuPressGuard, type BattlePlayersControl } from './useBattleToolbar';
 import PageBackLink from '@/components/PageBackLink';
 import type { MoveClockSample } from '@cuberoot/shared/smart-cube/move-clock';
 import { STACKMAT_PAD_HOLD_MS, usesStackmatPads } from '@/components/stackmat-catalog';
@@ -207,7 +208,7 @@ const NET_SELECTOR_EVENTS = NET_EVENTS.map(netEventToSelectorId);
 
 interface NetBattleViewProps {
   /** 人数下拉(TimerShell 构建),注入到顶栏 */
-  playersControl?: ReactNode;
+  playersControl?: BattlePlayersControl;
   presenceControl?: ReactNode;
   onPresenceChange?: (report: TimerPresenceReport) => void;
   /** 彻底退出联机模式(清 room + 人数回单人)。 */
@@ -719,8 +720,11 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     phaseRef.current = 'running';
   };
 
+  const eventLocked = !!myResult || !inRoundRoster;
+  const toolbar = useBattleToolbar(eventLocked);
   const [deviceMenuOpen, setDeviceMenuOpen] = useState(false);
-  const overlayOpen = deviceMenuOpen || showStats || showAdmin || bluetoothOpen || renameOpen || qrOpen || settingsOpen;
+  const overlayOpen = toolbar.active !== null || deviceMenuOpen || showStats || showAdmin || bluetoothOpen || renameOpen || qrOpen || settingsOpen;
+  useBattleMenuPressGuard(toolbar.active !== null);
   overlayOpenRef.current = overlayOpen;
   const guidanceRef = useRef<ReturnType<typeof createSmartCubeGuidanceController> | null>(null);
   const armFromCube = () => {
@@ -1010,7 +1014,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     const el = surfaceRef.current;
     if (!el) return;
     const down = (e: PointerEvent) => {
-      if (overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
+      if (e.defaultPrevented || overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
       e.preventDefault();
       pressDownRef.current();
     };
@@ -1159,14 +1163,15 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     brand: <PageBackLink fallback="/" className="tb-btn shell-topbar-home" data-no-timer />,
     controls: <>
       {room && <TimerNetBattleEvent picker={{
+        ...toolbar.menu('event'),
         dataNoTimer: true,
         groups: eventPickerGroups,
         puzzleLabel: tr({ en: 'Puzzle', zh: '项目' }),
         selectedEvent: netEventToSelectorId(myEvent),
         onSelect: changeEvent
-      }} locked={!!myResult || !inRoundRoster} />}
-      {playersControl}
-      <TimerTrainingMenu currentEvent={netEventToSelectorId(room ? myEvent : lobbyEvent)} />
+      }} locked={eventLocked} />}
+      {playersControl?.(toolbar.menu('players'))}
+      <TimerTrainingMenu onOpenChange={toolbar.onTrainingChange} currentEvent={netEventToSelectorId(room ? myEvent : lobbyEvent)} />
     </>,
     actions: presenceControl
   };

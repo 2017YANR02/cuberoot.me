@@ -1,4 +1,5 @@
 'use client';
+import { useBattleToolbar, useBattleMenuPressGuard, type BattlePlayersControl } from './useBattleToolbar';
 import PageBackLink from '@/components/PageBackLink';
 import { usesStackmatPads, STACKMAT_PAD_HOLD_MS } from '@/components/stackmat-catalog';
 
@@ -381,7 +382,7 @@ export function TimerArea({ playerId, rotated, hideScramble, cellClass, layoutEd
     if (!el || layoutEditing || padMode || inputBlocked) return;
 
     const onDown = (e: PointerEvent) => {
-      if (shouldIgnoreTimerTarget(e.target)) return;
+      if (e.defaultPrevented || shouldIgnoreTimerTarget(e.target)) return;
       const curr = useBattleStore.getState();
       const p = curr.players[playerId];
       if (p.pointerId !== null) return;
@@ -597,7 +598,7 @@ interface BattleViewProps {
  * Web adapter for the shared local battle layout, player controls and dialogs.
  * The battle store, RAF timer nodes, WCA source and device transports stay here.
  */
-  playersControl?: React.ReactNode;
+  playersControl?: BattlePlayersControl;
   onPracticeSelect?(content: TimerPracticeContent, event: EventId): void;
   presenceControl?: React.ReactNode;
   onPresenceChange?: (report: TimerPresenceReport) => void;
@@ -634,9 +635,12 @@ export default function BattleView({ playerCount, playersControl, presenceContro
     setConnectAttempt(null);
   }, [resolveMac]);
   useEffect(() => () => { macResolverRef.current?.(null); }, []);
+  const toolbar = useBattleToolbar();
   const [deviceMenuOpen, setDeviceMenuOpen] = useState(false);
-  const overlayOpen = deviceMenuOpen || settingsOpen || vsHistoryOpen || layoutEditing || cubeSlot !== null
+  const blockingOverlay = deviceMenuOpen || settingsOpen || vsHistoryOpen || layoutEditing || cubeSlot !== null
     || store.eventPickerOpen.some(Boolean);
+  const overlayOpen = blockingOverlay || toolbar.active !== null;
+  useBattleMenuPressGuard(toolbar.active !== null || store.eventPickerOpen.some(Boolean));
   const cubes = useBattleCubes({
     suspended: overlayOpen,
     onNeedMac: (slot, deviceName, isWrongKey) => new Promise(resolve => {
@@ -845,8 +849,9 @@ export default function BattleView({ playerCount, playersControl, presenceContro
       eventControl: <BattleEventButton playerId={0} />,
       onSettings: handleSettingsClick,
       onHistory: () => setVsHistoryOpen(true),
-      controls: <>{playersControl}<TimerBattlePracticeControls event={battleToTimerEvent(store.puzzleIds[0])}
-        language={language} disabled={layoutBusy || overlayOpen}
+      controls: <>{playersControl?.(toolbar.menu('players'))}<TimerBattlePracticeControls event={battleToTimerEvent(store.puzzleIds[0])}
+        language={language} disabled={layoutBusy || blockingOverlay}
+        contentMenu={toolbar.menu('content')} sourceMenu={toolbar.menu('source')}
         source={settings.scrambleSource === 'wca' ? 'wca' : 'random'}
         onSourceChange={scrambleSource => updateSettings({ scrambleSource })}
         onPracticeSelect={onPracticeSelect} />{presenceControl}</>,
