@@ -140,7 +140,8 @@ export default function PayModal({ plan, channels, isZh, onClose, onPaid, renewa
           locale: isZh ? 'zh' : 'en',
         });
         if (!payments) {
-          throw new Error(tr({ zh: '银行卡收银台初始化失败', en: 'Card checkout failed to initialize' }));
+          if (active.current && getAuthUser()?.uid === startingUid) setErr(tr({ zh: '银行卡收银台初始化失败', en: 'Card checkout failed to initialize' }));
+          return;
         }
         const checkoutUrl = payments.redirectToCheckout({
           env: checkout.env,
@@ -166,9 +167,11 @@ export default function PayModal({ plan, channels, isZh, onClose, onPaid, renewa
       // 否则(微信 Native / 虎皮椒 PC)弹窗内展示二维码扫码 + 轮询查单。
       setOrder(info);
       pollStatus(info.outTradeNo);
-    } catch (e) {
+    } catch {
       if (!active.current || getAuthUser()?.uid !== startingUid) return;
-      setErr(renewalTermsVersion ? tr({ zh: '暂时无法发起支付，请检查已有付款和自动续费记录后重试。', en: 'Unable to start checkout. Check your existing payment and renewal authorization before retrying.' }) : e instanceof Error ? e.message : String(e));
+      setErr(renewalTermsVersion
+        ? tr({ zh: '暂时无法发起支付，请检查已有付款和自动续费记录后重试。', en: 'Unable to start checkout. Check your existing payment and renewal authorization before retrying.' })
+        : tr({ zh: '暂时无法发起支付，请检查付款记录后重试。', en: 'Unable to start checkout. Check your payment history before trying again.' }));
     } finally {
       if (active.current && getAuthUser()?.uid === startingUid) setCreating(false);
     }

@@ -58,6 +58,15 @@ describe('membership WeChat checkout environment', () => {
     expect(mocks.createOrder).not.toHaveBeenCalled();
   });
 
+  it('keeps the checkout failure readable after a rejected order', async () => {
+    mocks.mobile = false;
+    mocks.createOrder.mockRejectedValueOnce(new Error('internal upstream exception'));
+    await render(); await clickWechat();
+    expect(host.querySelector('.mem-pay-err')?.textContent).toContain('检查付款记录');
+    expect(host.textContent).not.toContain('internal upstream exception');
+    expect(host.querySelector<HTMLButtonElement>('.mem-pay-ch-wechat')?.disabled).toBe(false);
+  });
+
   it('keeps H5 checkout available in an external mobile browser', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone) Version/18.0 Mobile Safari/604.1');
     await render(); await clickWechat();
