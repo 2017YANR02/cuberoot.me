@@ -14,7 +14,6 @@ import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { compLinkProps } from '@/lib/comp-link';
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
-import { computePrRank } from '../../logic/progress';
 import { computeAoxr, aoxrKey, type AoxrCell } from '../../logic/aoxr';
 import { AoxrValue, aoxrHint } from './AoxrValue';
 import { useAoxrWorldRecords } from '../../logic/use-aoxr-records';
@@ -29,9 +28,10 @@ import { useMbldAvgRecords, mbldAvgRecordKey } from '@/lib/mbld-avg-records';
 import { wcaResultRowKey, type WcaResultRow, type WcaCompetition } from '@/lib/wca-person-api';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
 import { resolveResultRow, resultRowHash, resultRowIndex } from '@/lib/wca-result-anchor';
-import { rowChangeKey, changeChainOldValues, effectiveFieldValue, effectiveAttempts, attemptOldValues, effectiveAttemptPenalties, effectiveAttemptPenaltyNote, effectiveAttemptVideos, pendingAttemptVideos, recordAttemptEdit, recordAttemptOriginal, recordAttemptPenalty, recordAttemptVideos, splitChainByStatus } from '@/lib/result-watch-api';
+import { rowChangeKey, changeChainOldValues, attemptOldValues, effectiveAttemptPenalties, effectiveAttemptPenaltyNote, effectiveAttemptVideos, pendingAttemptVideos, recordAttemptEdit, recordAttemptOriginal, recordAttemptPenalty, recordAttemptVideos, splitChainByStatus } from '@/lib/result-watch-api';
 import { useRowChangeMap } from '../../logic/use-row-change-map';
 import { useProgressiveCount } from '../../logic/use-progressive-count';
+import { usePersonRankings } from '../../logic/use-person-rankings';
 import { useLivePrRanks } from '../../logic/use-live-pr-ranks';
 import { personResultRecord } from '@/lib/person-achievements';
 import { ResultChangeChain } from './ChangedResultValue';
@@ -77,33 +77,8 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
   const searchParams = useSearchParams();
   const search = searchParams ? `?${searchParams.toString()}` : '';
 
-  // PR / 名次时间序口径用「订正后」有效值(同 ByEventView):某把被加 +2(4.43→6.43)后,它的名次
-  // 要按 6.43 算,后续成绩也不被那个其实没发生的 4.43 压名次 → 先叠加变更链再喂 computePrRank。
-  const effResultsForRank = useMemo(() => (results ?? []).map((r) => {
-    const chain = splitChainByStatus(changeMap.get(rowChangeKey(r.competition_id, r.event_id, r.round_type_id))).approved;
-    // MBLD 无官方平均 → 用非官方 Mo3 当 average 喂 computePrRank,否则平均列拿不到 PR 名次。
-    const baseAvg = effectiveMbldAverage(r, r.event_id);
-    if (chain.length === 0) return baseAvg === r.average ? r : { ...r, average: baseAvg };
-    return {
-      ...r,
-      attempts: effectiveAttempts(chain, r.attempts),
-      best: effectiveFieldValue(chain, 'best', r.best),
-      average: effectiveFieldValue(chain, 'average', baseAvg),
-    };
-  }), [results, changeMap]);
-  // PR / 名次染色只算官方成绩:直播(非官方)行不参与,也不挤掉官方 PR 标记
-  const prRank = useMemo(() =>
-    comps ? computePrRank(effResultsForRank.filter((r) => !r.live), comps) : new Map(),
-    [effResultsForRank, comps],
-  );
-  // 直播行另算一份「官方 + 直播」的时间序名次,使直播行的单次/平均/逐把 PR 与官方行同一口径
-  // 口径且彼此自洽(最好那把 == 单次列)。只取直播行用,不读官方行 → 不污染官方 PR 标记。
-  const prRankLive = useMemo(() =>
-    results && comps && results.some((r) => r.live) ? computePrRank(results, comps) : null,
-    [results, comps],
-  );
-  // 直播行的区域纪录标志(WR/CR/NR)单独从 cubing-live 源取(与 /wca/comp 领奖台同口径);
-  // 名次数字优先用本地 prRankLive,cubing pS/pA 仅作兜底(本地无效时,如缺把数)。
+  const { effResultsForRank, effectiveRows, prRank, prRankLive } = usePersonRankings(results, comps, changeMap);
+  // 直播区域纪录从 cubing-live 获取，改错后的成绩只用本地重算的名次。
   const livePrRanks = useLivePrRanks(results, wcaId);
 
   // AoXR(跨轮平均)按 (比赛 × 项目) 聚合,与单次/平均同用「订正后」的有效值。
@@ -190,20 +165,21 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
         </tr>
         {rows.map((r, ri) => {
             const rowKey = wcaResultRowKey(r);
+            const { best: effBest, average: effAvg, attempts: effAttempts, pos: effPos } = effectiveRows.get(rowKey) ?? r;
             const rank = r.live ? prRankLive?.get(rowKey) : prRank.get(rowKey);
             const liveRank = r.live ? livePrRanks.get(rowKey) : null;
             // 直播区域纪录异步返回前不先画 PR,否则 ER/AsR 等会短暂显示成错误的 PR。
             // useLivePrRanks 即使查无区域纪录也会写入空结果,届时才恢复正常 PR 兜底。
             const liveInfoReady = !r.live || livePrRanks.has(rowKey);
-            const singleRank = liveInfoReady ? (rank?.singleRank ?? liveRank?.pS ?? null) : null;
-            const averageRank = liveInfoReady ? (rank?.averageRank ?? liveRank?.pA ?? null) : null;
+            const singleRank = liveInfoReady ? rank?.singleRank ?? null : null;
+            const averageRank = liveInfoReady ? rank?.averageRank ?? null : null;
             // 直播行的区域纪录(NR/WR/CR)与 /wca/comp 结果表同口径,优先于 PR 标志。
-            const baseSingleRecord = r.regional_single_record || (liveRank?.singleTag || null);
+            const baseSingleRecord = r.live && effBest !== r.best ? null : r.regional_single_record || liveRank?.singleTag || null;
             // 多盲非官方平均:查站内自算的 WR/大洲/NR 标签(WCA 不记多盲平均纪录)。
             const mbldAvgRec = isMbldEvent(r.event_id)
               ? mbldAvgRecords?.get(mbldAvgRecordKey(wcaId, comp.id, r.event_id, r.round_type_id)) ?? null
               : null;
-            const baseAverageRecord = r.regional_average_record || mbldAvgRec || (liveRank?.averageTag || null);
+            const baseAverageRecord = r.live && effAvg !== effectiveMbldAverage(r, r.event_id) ? null : r.regional_average_record || mbldAvgRec || liveRank?.averageTag || null;
             const showEvent = r.event_id !== lastEvent;
             lastEvent = r.event_id;
             // 拆 status:approved 进有效值;pending 仅作「待审核」标记。
@@ -211,17 +187,12 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
             const oldBest = changeChainOldValues(chain, 'best');
             const oldAvg = changeChainOldValues(chain, 'average');
             const oldPos = changeChainOldValues(chain, 'pos');
-            const effPos = effectiveFieldValue(chain, 'pos', r.pos);
             const hasChange = chain.length > 0;
-            // 当前有效值 = WCA 值叠加变更链最新(行内改某次后即时反映)
-            const effBest = effectiveFieldValue(chain, 'best', r.best);
-            const effAvg = effectiveFieldValue(chain, 'average', r.average);
             const singleRecord = personResultRecord(femaleRecordLookup, r, 's', effBest, baseSingleRecord);
             const averageRecord = personResultRecord(femaleRecordLookup, r, 'a', effAvg, baseAverageRecord);
             // Official or matched historical records supersede provisional live suppression.
-            const singleKeatoned = r.regional_single_record || singleRecord !== baseSingleRecord ? null : (liveRank?.singleKeatoned ?? null);
-            const averageKeatoned = r.regional_average_record || averageRecord !== baseAverageRecord ? null : (liveRank?.averageKeatoned ?? null);
-            const effAttempts = effectiveAttempts(chain, r.attempts);
+            const singleKeatoned = effBest !== r.best || r.regional_single_record || singleRecord !== baseSingleRecord ? null : (liveRank?.singleKeatoned ?? null);
+            const averageKeatoned = effAvg !== r.average || r.regional_average_record || averageRecord !== baseAverageRecord ? null : (liveRank?.averageKeatoned ?? null);
             // 「#」开 + 该轮有复盘(带 stm/tps)→ 详细成绩下补 STM/TPS 两行,轮次列同步出两行标签。
             const hasReconStats = showAttemptRanks && rowHasReconStats(reconLookup, comp.id, r.event_id, r.round_type_id, effAttempts.length);
             const hasTimingStats = showAttemptRanks && effAttempts.some((_, i) => {
@@ -403,7 +374,7 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
           })}
       </tbody>
     );
-  }, [isZh, prRankLive, prRank, livePrRanks, mbldAvgRecords, wcaId, changeMap,
+  }, [isZh, effectiveRows, prRankLive, prRank, livePrRanks, mbldAvgRecords, wcaId, changeMap,
     showAttemptRanks, reconLookup, femaleRecordLookup, handleRowClick, buildAnchorHref,
     setHash, admin, refreshChanges, personCountry, aoxrMap, isOwner, loggedIn, personName]);
 
