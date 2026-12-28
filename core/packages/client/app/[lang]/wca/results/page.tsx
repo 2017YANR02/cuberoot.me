@@ -34,6 +34,7 @@ import { CompCell } from '@/components/CompCell/CompCell';
 import { ClearButton } from '@/components/ClearButton';
 import { SearchInput } from '@/components/SearchInput';
 import { AttemptHeaderCells, AttemptCells } from '@/components/wca-results/AttemptsGrid';
+import { isMbldEvent } from '@/lib/mbf-average';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import PersonLink from '@/components/PersonLink';
 import { RecordBadge } from '@/components/RecordBadge';
@@ -234,7 +235,7 @@ function AllResultsPageInner() {
   };
   // 多盲平均 = 非官方 Mo3(builder 现算进 wca_results_flat,有 is_avg 行),单项可排;名次和不计入。
   // 333mbf(新)+ 333mbo(旧,仅极少数完成过 3 轮)同口径。
-  const isMbldAvg = singleEvent === '333mbf' || singleEvent === '333mbo';
+  const isMbldAvg = isMbldEvent(singleEvent);
   const effType: 'single' | 'average' = type === 'average' ? 'average' : 'single';
   // 单项 bar race 的指标标签(single/average 必在 WR_METRICS 内);复用同一份口径表,免再写语言三元
   const effMetricMeta = WR_METRICS.find(m => m.id === effType)!;
@@ -689,7 +690,7 @@ function AllResultsPageInner() {
           <RegionCountrySelect hideLabel countries={countries} value={country} isZh={isZh} onChange={v => update('country', v)} />
           {teamSelect}
           {/* 单次 / 平均 由「类型」下拉统一控制(单次 / 平均 → 排名,派生指标 → 指标视图);此处仅保留「多盲平均不计入名次和」提示 */}
-          {type === 'average' && selectedSet.has('333mbf') && (
+          {type === 'average' && [...selectedSet].some(isMbldEvent) && (
             <div className="wse-filter wse-filter-show">
               <span className="wse-sor-note">{tr({ zh: '多盲平均(非官方 Mo3)不计入名次和', en: 'Multi-Blind average (unofficial Mo3) is not counted in the sum of ranks' })}</span>
             </div>
@@ -839,6 +840,7 @@ function AllResultsPageInner() {
           <div className="wse-table-wrapper sticky-scroll wse-refresh-region" aria-busy={loading}>
             {loading && (data ? <div className="wse-refresh-status" role="status"><LoadingIndicator>{tr({ zh: '加载中...', en: 'Loading...' })}</LoadingIndicator></div> : <ContentSkeleton variant="table" />)}
             {error && <div className="wse-state wse-state-error">{error}</div>}
+            {!loading && !error && data?.rows.length === 0 && <div className="wse-state">{tr({ zh: '没有符合条件的成绩', en: 'No matching results' })}</div>}
             {data && data.mode === show && data.mode === 'results' && (
               <>
                 <table className="wse-table sticky-thead">
@@ -926,6 +928,7 @@ function AllResultsPageInner() {
           <div className="wse-table-wrapper sticky-scroll wse-refresh-region" aria-busy={loading}>
             {loading && (sorData ? <div className="wse-refresh-status" role="status"><LoadingIndicator>{tr({ zh: '加载中...', en: 'Loading...' })}</LoadingIndicator></div> : <ContentSkeleton variant="table" />)}
             {error && <div className="wse-state wse-state-error">{error}</div>}
+            {!loading && !error && sorData?.rows.length === 0 && <div className="wse-state">{tr({ zh: '没有符合条件的成绩', en: 'No matching results' })}</div>}
             {sorData && (
               <>
                 <table className="wse-table sticky-thead">

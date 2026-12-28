@@ -25,6 +25,7 @@
  * 数据日更可变,浏览器层一旦钉住坏/旧响应,nginx purge 与站点清数据都够不到,只能等过期(踩过 24h).
  */
 import { Hono } from 'hono';
+import { NO_AVERAGE } from '@cuberoot/shared/site-assistant';
 import { query } from '../db/connection.js';
 import { wcaPersonTeamFilter, wcaRelationFilter } from '../utils/wca_relation_filters.js';
 import { hasPersonLiveResult } from '../utils/person_live_result.js';
@@ -1385,7 +1386,14 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
     const idxs = [...idxSet].sort((a, b) => a - b);
     // 恰好 = 活跃 17 项(sorted distinct,长度 17 且最大 index 16 ⟺ {0..16})
     const isDefaultAll = idxs.length === ACTIVE_EVENTS.length && idxs[idxs.length - 1] === ACTIVE_EVENTS.length - 1;
-    if (!isDefaultAll) eventIdxs = idxs;
+    // Multi-Blind Mo3 is unofficial. Do not charge a missing-event penalty for it.
+    if (!isDefaultAll) {
+      eventIdxs = type === 'average' ? idxs.filter(i => !NO_AVERAGE.has(RANK_EVENTS[i])) : idxs;
+      if (!eventIdxs.length) return c.json({
+        type, country: cn.continentId ?? cn.id, hidePodium, page, size,
+        total: 0, events: RANK_EVENTS, selectedEvents: [], rows: [],
+      });
+    }
   }
 
   // scope:大洲(continent_id 过滤,total_continent_rank / ranks_continent 已由 builder 预算入 wca_person_ranks)
@@ -1746,7 +1754,8 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks/person-subset', async (c) => {
     if (i >= 0) idxSet.add(i);
   }
   if (idxSet.size === 0) return c.json({ error: 'Invalid events list' }, 400);
-  const idxs = [...idxSet].sort((a, b) => a - b);
+  const idxs = [...idxSet].filter(i => !isAvg || !NO_AVERAGE.has(RANK_EVENTS[i])).sort((a, b) => a - b);
+  if (!idxs.length) return c.json({ wcaId, isAvg, events: [], eventsDone: 0, sowr: null, socr: null, sonr: null, total: null, rank: null });
   const events = idxs.map(i => RANK_EVENTS[i]);
 
   // 取该选手的三个名次数组 + scope 桶(轻查,顺带确认选手存在)

@@ -42,9 +42,18 @@ describe.skipIf(!path)('WCA rankings across page boundaries', () => {
         ranks_country int[], ranks_continent int[]);
       INSERT INTO wca_person_ranks(wca_id,total_world_rank,ranks_world)
         VALUES ('a',10,'{1,2}'),('b',10,'{2,1}'),('c',20,'{3,3}');
+      INSERT INTO wca_person_ranks(wca_id,total_world_rank,ranks_world,is_avg) VALUES ('a',3,'{1,2}',true);
     `);
   });
   afterAll(async () => { await pg?.end(); });
+
+  it('excludes both unofficial multi-blind means from subset penalties', async () => {
+    const get = async (events: string) => (await wcaStatsExtraRoutes.request('/wca/sum-of-ranks?type=average&events=' + events)).json();
+    expect(await get('333,333mbf,333mbo')).toMatchObject({ selectedEvents: ['333'], rows: [{ subsetTotal: 1 }] });
+    expect(await get('333mbf,333mbo')).toMatchObject({ selectedEvents: [], total: 0, rows: [] });
+    const person = await wcaStatsExtraRoutes.request('/wca/sum-of-ranks/person-subset?wcaId=2017YANR02&isAvg=1&events=333mbf,333mbo');
+    expect(await person.json()).toMatchObject({ events: [], total: null, rank: null });
+  });
 
   it.each([
     '/wca/historical-ranks?year=2025&country=_Asia',
