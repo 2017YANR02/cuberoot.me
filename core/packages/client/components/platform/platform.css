@@ -3944,11 +3944,19 @@ body:has(.platform-shell) :is(.clawd-deskpet, .deskpet-compact) { display: none;
 .platform-application-confirm-body li + li { margin-top: 5px; }
 .platform-application-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .platform-application-confirm-actions .platform-button { min-height: 44px; border-radius: 999px; border: 0; background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+.platform-free-course-reversal .platform-domain-form .platform-button-primary {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  border: 0;
+}
+.platform-free-course-reversal .platform-domain-form .platform-button-primary,
 .platform-application-confirm-actions .platform-application-destructive {
   color: var(--destructive);
   background: transparent;
   font-weight: 400;
 }
+.platform-free-course-reversal .platform-domain-form .platform-button-primary:is(:hover, :focus-visible),
 .platform-application-confirm-actions .platform-application-destructive:is(:hover, :focus-visible) {
   color: var(--destructive);
   background: color-mix(in srgb, var(--destructive) 10%, transparent);

@@ -648,4 +648,42 @@ describe.skipIf(!url)('commerce completion against PostgreSQL',()=>{
   const {orderId} = await freeCourseOrder();
   expect(await db`SELECT id FROM platform_instructor_revenue_ledger WHERE order_id=${orderId}`).toHaveLength(0);
  });
+
+ it('reverses zero-total access and historical sale once without inventing a payment or refund',async () => {
+  const {courseId,orderId} = await freeCourseOrder();
+  const payload = {reverseFreeCourse:true,reasonCode:'issued_in_error'};
+  const path = `/v1/platform/admin/orders/${orderId}/refund`;
+  const key = randomUUID();
+  const reverse = () => app.request(path,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify(payload)});
+  const access = async () => (await db`SELECT status FROM platform_course_entitlements WHERE course_id=${courseId}`)[0].status;
+  expect(await access()).toBe('active');
+  // Reproduce an already credited course from before the net split fix.
+  await db`INSERT INTO platform_instructor_revenue_ledger
+    (instructor_id,order_id,order_item_id,entry_type,delta_amount_minor,currency,share_bps_snapshot)
+    SELECT o.instructor_id,i.order_id,i.id,'sale',800,'CNY',8000 FROM platform_order_items i
+    JOIN platform_course_owners o ON o.course_id=i.course_id WHERE i.order_id=${orderId}`;
+  const response = await reverse();
+  expect(response.status,await response.clone().text()).toBe(200);
+  expect((await reverse()).status).toBe(200);
+  expect((await write(path,payload)).status).toBe(409);
+  expect(await access()).toBe('revoked');
+  expect(await db`SELECT status FROM platform_orders WHERE id=${orderId}`).toEqual([{status:'refunded'}]);
+  expect(await db`SELECT count(*)::int entries, sum(delta_amount_minor)::int net FROM platform_instructor_revenue_ledger
+   WHERE order_id=${orderId}`).toEqual([{entries:2,net:0}]);
+  expect(await db`SELECT id FROM platform_payment_attempts WHERE order_id=${orderId}`).toHaveLength(0);
+  expect(await db`SELECT id FROM platform_refunds WHERE order_id=${orderId}`).toHaveLength(0);
+  expect(await db`SELECT reason_code FROM platform_audit_events WHERE resource_id=${orderId}
+   AND action='commerce.order.free_course_reversed'`).toEqual([{reason_code:payload.reasonCode}]);
+ });
+
+ it('rejects a free reversal on a paid course', async () => {
+  state.userId = 1;
+  vi.stubEnv('WECHAT_MCHID','fixture-merchant');
+  state.create.mockReset().mockResolvedValue({qrCodeDataUrl:'data:image/png;base64,fixture'});
+  const {order,event} = await pendingOrderPayment([await revenueCourse(1000)]);
+  state.notify.mockResolvedValue(event);
+  expect((await write('/v1/platform/payments/wechat/notify',{})).status).toBe(200);
+  expect((await write(`/v1/platform/admin/orders/${order.id}/refund`,{reverseFreeCourse:true,reasonCode:'invalid'})).status).toBe(409);
+  expect(await db`SELECT status FROM platform_orders WHERE id=${order.id}`).toEqual([{status:'fulfilled'}]);
+ });
 });

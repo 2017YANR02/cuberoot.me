@@ -152,11 +152,23 @@ export function PlatformAdminOrderActions(props: CommonProps) {
   const status = typeof entity?.data?.status === 'string' ? entity.data.status : entity?.status;
   const rawItems = Array.isArray(entity?.data?.items) ? entity.data.items : [];
   const items = rawItems.flatMap((raw) => raw && typeof raw === 'object' && !Array.isArray(raw) ? [raw as Record<string, unknown>] : []);
+  const total = entity?.data?.totalAmountMinor;
+  const freeCourse = status === 'fulfilled' && (total === 0 || total === '0')
+    && items.length > 0 && items.length === rawItems.length && items.every(item => item.fulfillmentType === 'course_entitlement');
   const canFulfill = status === 'paid' || status === 'partially_fulfilled';
   const canReturn = status === 'partially_refunded' || status === 'refunded';
   const canRefund = ['paid', 'partially_fulfilled', 'fulfilled'].includes(status ?? '');
   return (
     <div className="platform-domain-stack platform-fulfillment">
+      {freeCourse && <div className="platform-free-course-reversal">
+        <DomainForm key={orderId} definition={definition} resourceId={orderId} busy={busy} runAction={runAction} spec={{
+          title: text('撤销零元课程订单', 'Reverse zero-total course order'),
+          action: 'admin-refund',
+          payloadBase: { reverseFreeCourse: true },
+          fields: [field('reasonCode', '撤销原因', 'Reason for reversal', { required: true, maxLength: 64 })],
+          submit: text('确认撤销本单课程权益并冲销分成', 'Revoke course access and reverse earnings for this order'),
+        }} />
+      </div>}
       <PlatformOrderRefunds key={orderId} entity={entity} orderId={orderId} admin onSaved={props.onSaved} manualFallback={canRefund ? <DomainForm definition={definition} entity={entity} resourceId={orderId} busy={busy} runAction={runAction} spec={{
         title: text('登记已完成的全额退款', 'Record a completed full refund'),
         action: 'admin-refund',

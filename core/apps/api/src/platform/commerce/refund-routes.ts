@@ -16,6 +16,13 @@ export function registerRefundRoutes(platformCommerceRoutes: Hono): void {
     const id = resourceId(c.req.param('id'));
     const body = await readJsonObject(c);
     const reasonCode = stringField(body, 'reasonCode', { required: true, max: 64 })!;
+    if (body.reverseFreeCourse === true) {
+      const result = await withIdempotency(c, actor, `commerce.reverse_free_course:${id}`, body, async (db) => {
+        await completePlatformFullRefund(db, actor, id, { reasonCode }, hashReference(reasonCode));
+        return { status: 200, body: { id, orderId: id, status: 'refunded' }, resourceType: 'platform_order', resourceId: id };
+      });
+      return sendMutation(c, result);
+    }
     const providerRefundId = stringField(body, 'providerRefundId', { required: true, max: 200 })!;
     const evidenceReference = stringField(body, 'evidenceReference', { required: true, max: 240 })!;
     const evidenceReferenceHash = hashReference(evidenceReference);
