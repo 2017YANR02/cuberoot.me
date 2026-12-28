@@ -36,12 +36,8 @@
 .timer-training-workspace__toolbar {
   display: grid;
   grid-template-columns: minmax(32px, 1fr) minmax(0, auto) minmax(32px, 1fr);
-  align-items: center;
   gap: 10px;
-  box-sizing: border-box;
-  min-block-size: calc(48px + var(--toolbar-safe-top, 0px));
-  padding-block: var(--toolbar-safe-top, 0px) 0;
-  padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  padding-inline: max(12px, var(--sal, env(safe-area-inset-left))) max(12px, var(--sar, env(safe-area-inset-right)));
   flex-wrap: wrap;
 }
 
@@ -62,17 +58,6 @@
 .timer-training-workspace__toolbar > .shell-topbar-home {
   justify-self: start;
   flex-shrink: 0;
-}
-/* Distribute the individual controls, including those mounted through portals. */
-@media (min-width: 561px) {
-  .timer-training-workspace__toolbar[data-has-settings] {
-    display: flex;
-    justify-content: space-evenly;
-    column-gap: 0;
-  }
-  .timer-training-workspace__toolbar[data-has-settings] .timer-training-workspace__navigation {
-    display: contents;
-  }
 }
 .timer-training-workspace__toolbar :is(.timer-training-workspace__settings, .timer-training-workspace__context, .timer-practice-control):empty {
   display: none;
@@ -112,24 +97,11 @@
   display: contents;
 }
 @media (max-width: 767px) {
-  .timer-training-workspace__toolbar {
+  .timer-training-workspace__toolbar:not([data-has-settings]) {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-evenly;
+    justify-content: flex-start;
     gap: 3px;
     padding-inline: 4px;
-    --page-heading-font-size: clamp(16px, 4.2vw, 22px);
-  }
-  .timer-training-workspace__navigation {
-    display: contents;
-    flex: 1;
-  }
-  .timer-training-workspace__toolbar:not([data-has-settings]) {
-    justify-content: flex-start;
-  }
-  .timer-training-workspace__toolbar:not([data-has-settings]) .timer-training-workspace__navigation {
-    display: flex;
-    flex-wrap: wrap;
   }
   .timer-training-workspace__toolbar .timer-practice-control,
   .timer-training-workspace__toolbar .timer-training-workspace__settings {
@@ -159,6 +131,9 @@
   }
   .timer-training-workspace__toolbar .pp-trigger-label {
     white-space: nowrap;
+  }
+  .timer-training-workspace__navigation :is(.pp-trigger, .compact-select-trigger, .trainer-opts-gear, .trainer-layout-toggle) {
+    min-height: 44px;
   }
   /* Reserve the real tap area so the last icon cannot extend past the viewport. */
   .timer-training-workspace__toolbar .trainer-opts-gear {
@@ -249,9 +224,10 @@
 .trainer-root--fixed .trainer-run > .trainer-stage {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
   padding: 4px 0;
-  flex-shrink: 0;
+  flex: 1 0 auto;
+  justify-content: safe center;
 }
 .trainer-root--fixed .trainer-stage :is(img, svg):not(.lucide) {
   max-height: var(--trainer-figure-height);
@@ -263,8 +239,7 @@
   max-width: var(--trainer-figure-height);
 }
 .trainer-root--fixed .trainer-stage .trainer-scramble-text {
-  font-size: calc(clamp(16px, 3.4vh, 28px) * var(--trainer-scramble-scale, 1));
-  font-size: calc(clamp(16px, 3.4dvh, 28px) * var(--trainer-scramble-scale, 1));
+  font-size: calc(clamp(16px, 4cqw, 28px) * var(--solo-scramble-scale, 1));
   margin-block: 8px;
 }
 
@@ -291,23 +266,29 @@
   width: fit-content;
   max-width: 100%;
   margin-inline: auto;
-  margin-top: var(--trainer-cube-gap);
-  zoom: var(--trainer-cube-scale);
+  /* zoom scales offsets too. Keep the saved vertical distance in CSS pixels. */
+  top: calc(var(--solo-cube-offset-y) / var(--solo-cube-scale));
+  margin-top: calc(var(--solo-cube-gap) / var(--solo-cube-scale));
+  zoom: var(--solo-cube-scale);
 }
 .trainer-root--adjustable .trainer-layout-cube:empty { display: none; }
 .trainer-root--adjustable .trainer-scramble-line {
   position: relative;
-  margin-top: var(--trainer-scramble-gap);
+  top: var(--solo-scramble-offset-y);
+  margin-top: var(--solo-scramble-gap);
 }
 .trainer-root--adjustable .trainer-timer {
   position: relative;
-  margin-top: var(--trainer-timer-gap);
-  zoom: var(--trainer-timer-scale);
+  top: var(--solo-timer-offset-y);
+  margin: var(--solo-timer-gap) auto 0;
+  width: fit-content;
+  max-width: 100%;
+  font-size: calc(6rem * var(--solo-timer-scale));
 }
 .trainer-root--adjustable:not(.trainer-root--fixed) .trainer-stage .trainer-scramble-text {
-  font-size: calc(1.6rem * var(--trainer-scramble-scale));
+  font-size: calc(1.6rem * var(--solo-scramble-scale));
 }
-.trainer-root--adjustable .trainer-stage[data-layout-editing] { padding: 54px 16px 18px; touch-action: pan-y; }
+.trainer-root--adjustable .trainer-stage[data-layout-editing] { padding: 54px 16px; touch-action: pan-y; }
 
 /* 关掉打乱图后，学习星标与公式共用一行；整组居中，星标紧贴公式左侧。 */
 .trainer-scramble-line {
@@ -346,15 +327,16 @@
 .trainer-root--fixed > .trainer-topbar { display: flex; align-items: center; }
 .trainer-root--fixed .trainer-stage { container-type: inline-size; }
 .trainer-root--fixed .trainer-timer {
-  font-size: min(6rem, 16vw);
-  font-size: min(6rem, 23cqw);
+  --timer-readout-max-size: min(20vh, 22cqw);
+  font-size: min(calc(clamp(48px, 10vw, 132px) * var(--solo-timer-scale)), var(--timer-readout-max-size));
+  line-height: 1;
   white-space: nowrap;
 }
-.trainer-root--fixed .trainer-timer:has(.timer-colon) { font-size: min(6rem, 16cqw); }
+.trainer-root--fixed .trainer-timer:has(.timer-colon) { --timer-readout-max-size: min(20vh, 16cqw); }
 
 .trainer-root--fixed.trainer-root--multi .trainer-stage .trainer-scramble-text {
-  font-size: calc(clamp(14px, 2.5vh, 22px) * var(--trainer-scramble-scale, 1));
-  font-size: calc(clamp(14px, 2.5dvh, 22px) * var(--trainer-scramble-scale, 1));
+  font-size: calc(clamp(14px, 2.5vh, 22px) * var(--solo-scramble-scale, 1));
+  font-size: calc(clamp(14px, 2.5dvh, 22px) * var(--solo-scramble-scale, 1));
   margin-block: 4px;
 }
 .trainer-root--fixed .trainer-scramble-multi {
@@ -441,10 +423,6 @@
 }
 
 @media (max-width: 380px) {
-  .timer-training-workspace__toolbar {
-    gap: 2px;
-    --timer-topbar-control-size: 26px;
-  }
   .timer-training-workspace__toolbar .pp-trigger {
     padding-inline: 0;
   }
@@ -560,10 +538,4 @@
     margin-inline-end: -10px;
   }
   .trainer-keyboard-hint, .srs-reveal-btn kbd, .srs-grade kbd { display: none; }
-}
-@media (max-width: 767px) {
-  .timer-training-workspace__context:has(.trainer-recap-progress) {
-    order: 1;
-    flex-basis: 100%;
-  }
 }

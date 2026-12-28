@@ -155,15 +155,18 @@
 }
 
 @media (max-width: 560px) {
-  .shell-topbar.timer-solo-topbar {
+  .shell-topbar.timer-solo-topbar,
+  .timer-training-workspace__toolbar[data-has-settings] {
     column-gap: 0;
     padding-inline: max(4px, var(--sal, env(safe-area-inset-left))) max(4px, var(--sar, env(safe-area-inset-right)));
   }
-  .shell-topbar.timer-solo-topbar .shell-topbar-home {
+  .shell-topbar.timer-solo-topbar .shell-topbar-home,
+  .timer-training-workspace__toolbar[data-has-settings] .shell-topbar-home {
     width: 44px;
     height: 44px;
   }
-  .shell-topbar.timer-solo-topbar .shell-topbar-left {
+  .shell-topbar.timer-solo-topbar .shell-topbar-left,
+  .timer-training-workspace__toolbar[data-has-settings] .timer-training-workspace__navigation {
     --timer-topbar-control-size: 44px;
     gap: 0;
   }
@@ -302,10 +305,12 @@
   height: 1em;
 }
 
-.timer-workspace .shell-topbar.timer-solo-topbar:not([data-use-top-bar]) {
+.timer-workspace .shell-topbar.timer-solo-topbar:not([data-use-top-bar]),
+.timer-training-workspace__toolbar[data-has-settings] {
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
-.timer-workspace .timer-solo-topbar:not([data-use-top-bar]) .shell-topbar-left {
+.timer-workspace .timer-solo-topbar:not([data-use-top-bar]) .shell-topbar-left,
+.timer-training-workspace__toolbar[data-has-settings] .timer-training-workspace__navigation {
   justify-self: stretch;
   justify-content: space-evenly;
   min-width: 0;
@@ -327,7 +332,8 @@
   border-inline-width: 0;
 }
 
-.timer-workspace .timer-solo-topbar:not([data-use-top-bar]) {
+.timer-workspace .timer-solo-topbar:not([data-use-top-bar]),
+.timer-training-workspace__toolbar {
   box-sizing: border-box;
   min-block-size: calc(48px + var(--toolbar-safe-top, 0px));
   padding-block: var(--toolbar-safe-top, 0px) 0;
@@ -337,13 +343,15 @@
 /* Space the home link and the controls as one row so both outer gaps match. */
 @media (min-width: 561px) {
   .timer-workspace .timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions]) .shell-topbar-left { column-gap: 0; }
-  .timer-workspace .shell-topbar.timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions], .timer-solo-topbar--fullscreen)[data-topbar-brand] {
+  .timer-workspace .shell-topbar.timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions], .timer-solo-topbar--fullscreen)[data-topbar-brand],
+  .timer-training-workspace__toolbar[data-has-settings] {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-evenly;
     column-gap: 0;
   }
-  .timer-workspace .timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions])[data-topbar-brand] .shell-topbar-left {
+  .timer-workspace .timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions])[data-topbar-brand] .shell-topbar-left,
+  .timer-training-workspace__toolbar[data-has-settings] .timer-training-workspace__navigation {
     display: contents;
   }
   .timer-workspace .timer-solo-topbar:not([data-topbar-actions]) .shell-topbar-right:empty {

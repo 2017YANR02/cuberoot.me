@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode, type Ref, type RefObject } from 'react';
 import type { TimerSoloLayoutSettings } from '@cuberoot/shared/timer/solo-layout';
+import { soloLayoutStyle } from '../solo-spacing-fit';
 import { TimerSoloLayoutEditor } from '../TimerSoloLayoutEditor';
 import MoreToggle from '../MoreToggle';
 import { formatTimerTimingDisplay, type TimerStoreSettings, type Penalty } from '@cuberoot/shared/timer';
@@ -70,17 +71,19 @@ export function ScrambleHeader({ scramble, label, font = 'sans', placeholder, hi
   );
 }
 
-const TRAINER_LAYOUT_REGIONS = { scrambleGap: '.trainer-scramble-line', timerGap: '.trainer-timer', cubeGap: '.trainer-layout-cube:not(:empty)' };
+// Portaled editing handles alone must not keep a hidden preview editable.
+const TRAINER_LAYOUT_REGIONS = {
+  scrambleGap: '.trainer-scramble-line',
+  timerGap: '.trainer-timer',
+  cubeGap: '.trainer-layout-cube:has(> :not(.solo-layout-handles))',
+};
 
 export function trainerLayoutStyle(settings: TimerSoloLayoutSettings) {
   return {
-      '--trainer-cube-scale': settings.soloLayout.cubeScale,
-      '--trainer-scramble-scale': settings.scrambleFontScale,
-      '--trainer-timer-scale': settings.timerFontScale,
-      '--trainer-cube-gap': `${settings.soloLayout.cubeGap}px`,
-      '--trainer-scramble-gap': `${settings.soloLayout.scrambleGap}px`,
-      '--trainer-timer-gap': `${settings.soloLayout.timerGap}px`,
-    } as CSSProperties;
+    ...soloLayoutStyle(settings.soloLayout),
+    '--solo-scramble-scale': settings.scrambleFontScale,
+    '--solo-timer-scale': settings.timerFontScale,
+  } as CSSProperties;
 }
 
 // Keep portals in their hosts, while sharing control order and the responsive toolbar.

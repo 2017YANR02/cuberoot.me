@@ -2306,6 +2306,7 @@ export function StandardTrainer<C extends PracticeCube>({
         left={!trainingHost && leftShown} right={!trainingHost && statsVisible}
         sidebar={!trainingHost && reviewContent}
         editor={layoutEditing ? { contentKey: `${currentKey}-${multi}-${timing}-${showStageThumb}-${scramblePending}`,
+          hideableRegions: separateThumb || showLiveTrainerCube ? [] : ['cubeGap'],
           getSettings, updateSettings, language: isZh ? 'zh' : 'en', onDone: finishLayoutEditing } : undefined}
         head={<>
           {virtual && solves.at(-1)?.chain?.missed && solves.at(-1)?.scramble === currentScramble && timerState === TimerState.NOT_RUNNING &&

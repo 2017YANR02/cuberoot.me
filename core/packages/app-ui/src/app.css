@@ -995,7 +995,8 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
 /* Native geometry already excludes the system regions. */
 :root[data-host-viewport] .mobile-timer-stage { min-height: 0; overflow: auto; }
 :root[data-host-viewport] .app-titlebar { padding-inline: 18px; }
-:root[data-host-viewport] .shell-topbar.timer-solo-topbar { padding-inline: 4px; }
+:root[data-host-viewport] .shell-topbar.timer-solo-topbar,
+:root[data-host-viewport] .timer-training-workspace__toolbar[data-has-settings] { padding-inline: 4px; }
 /* A single pane may be phone-sized even when the full window is wide. */
 .timer-workspace[data-fold-axis="vertical"] .timer-solo-topbar .shell-topbar-left {
   justify-content: safe center;

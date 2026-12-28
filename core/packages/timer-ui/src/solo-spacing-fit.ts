@@ -1,5 +1,21 @@
 import type { SoloLayout } from '@cuberoot/shared/timer';
 
+/** The timer and trainer render the same saved geometry and editor previews. */
+export function soloLayoutStyle(soloLayout: SoloLayout) {
+  return {
+    '--solo-scramble-gap': `${soloLayout.scrambleGap}px`,
+    '--solo-source-gap': `${soloLayout.sourceGap}px`,
+    '--solo-timer-gap': `${soloLayout.timerGap}px`,
+    '--solo-cube-gap': `${soloLayout.cubeGap}px`,
+    '--solo-scramble-offset-y': `${soloLayout.scrambleOffsetY}px`,
+    '--solo-source-offset-y': `${soloLayout.sourceOffsetY}px`,
+    '--solo-timer-offset-y': `${soloLayout.timerOffsetY}px`,
+    '--solo-cube-offset-y': `${soloLayout.cubeOffsetY}px`,
+    '--solo-source-scale': soloLayout.sourceScale,
+    '--solo-cube-scale': soloLayout.cubeScale,
+  };
+}
+
 const gapProperties = {
   scrambleGap: '--solo-scramble-gap', sourceGap: '--solo-source-gap',
   timerGap: '--solo-timer-gap', cubeGap: '--solo-cube-gap',
