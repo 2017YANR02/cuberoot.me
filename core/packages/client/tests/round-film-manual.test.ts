@@ -1,3 +1,5 @@
+import Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
+import { filmMotion } from '@/lib/video-tools/round/film-motion';
 import { expect, test } from 'vitest';
 import { manualReplay } from '@/lib/video-tools/round/manual';
 import { filmCues, performanceTrack, simulated } from '@/lib/video-tools/round/simulation';
@@ -24,4 +26,24 @@ test('manual playback validates a supplied scramble and refuses to drop broken n
   await expect(manualReplay({ ...input, solution: "U' Rw'" })).rejects.toThrow();
   await expect(manualReplay({ ...input, solution: "2R' nope U' Rw'" })).rejects.toThrow();
   await expect(manualReplay({ ...input, scramble: '', solution: '5Rw U' })).rejects.toThrow();
+});
+
+test.each(['222', '333', '444', '555', '666', '777'])('the %s display engine lands solved even after a backward seek', async event => {
+  const solution = event === '222' ? "x U F' R" : event === '333' ? "r U' M2 R F y" : "Rw U 2R 3Uw' F2 x L";
+  const replay = await manualReplay({ event, scramble: '', solution });
+  const cube = new Cube(Number(event[0]));
+  const track = performanceTrack({ ...clip, replay });
+  const driver = filmMotion(cube, replay, track);
+  try {
+    driver.draw(4);
+    const initial = cube.serialize();
+    expect(cube.complete).toBe(false);
+    driver.draw(10);
+    driver.draw(14);
+    expect(cube.complete).toBe(true);
+    driver.draw(4);
+    expect(cube.serialize()).toBe(initial);
+    driver.draw(14);
+    expect(cube.complete).toBe(true);
+  } finally { driver.dispose(); cube.dispose(); }
 });

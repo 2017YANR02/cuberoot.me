@@ -1,8 +1,7 @@
 import { Group, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer } from 'three';
 import Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
 import { setSpeedCube } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
-import { capturedCubeSampler } from '@cuberoot/timer-ui/video/captured-cube-replay';
-import { createVideoPoseDriver } from '@cuberoot/timer-ui/video/cube-view-engines';
+import { filmMotion } from './film-motion';
 import { resetFactory, selectFactory } from '@/app/[lang]/sim/factorySelection';
 import { capMark, loadLogoTexture } from '@/app/[lang]/sim/engine/nxn/logo';
 import { products } from '@/lib/wca-hardware/wca-three';
@@ -49,13 +48,18 @@ async function contentZoom({ file, timeline }: Clip['source'], time: number) {
 }
 
 export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey: string) {
-  const captured = clip.replay!.captured!;
-  const sample = capturedCubeSampler(captured);
+  const replay = clip.replay!;
+  const puzzle = replay.manual?.puzzle ?? '333';
   const track = performanceTrack(clip);
   const { cloth, landing } = tableVariation(tableKey);
   const plate = new Image();
   plate.src = '/images/round-film/' + cloth + '.webp';
-  const { hardware, legacy } = selectFactory(products, '333', { ...resetFactory, hardware: '333-gan16', edition: 'max', film: null })!;
+  const selection = puzzle === '333'
+    ? selectFactory(products, puzzle, { ...resetFactory, hardware: '333-gan16', edition: 'max', film: null })
+    : selectFactory((await import('@/lib/wca-hardware/wca-layers')).products, puzzle,
+      { ...resetFactory, hardware: null, edition: null, film: null });
+  if (!selection) throw Error('Missing cube model');
+  const { hardware, legacy } = selection;
   const mark = capMark(legacy, hardware);
   const texture = mark && loadLogoTexture(mark.src, () => {});
   const [zoom] = await Promise.all([contentZoom(clip.source, track.pickup), plate.decode()]);
@@ -76,25 +80,26 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
   const composite = shutter.getContext('2d')!;
   const scene = new Scene();
   const model = new Group();
-  const cube = new Cube(3);
-  const driver = createVideoPoseDriver(cube);
+  const cube = new Cube(Number(puzzle[0]));
+  let driver: ReturnType<typeof filmMotion>;
   const dispose = () => {
-    driver.dispose();
+    driver?.dispose();
     setSpeedCube(cube, null);
     cube.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
   };
   try {
+    driver = filmMotion(cube, replay, track);
     setSpeedCube(cube, { factory: hardware, maglev: legacy, spread: 0, finish: 'stock',
       decal: mark && texture ? { ...mark, texture } : undefined });
   } catch (error) { dispose(); throw error; }
   model.add(cube);
   scene.add(model);
-  // The camera faces the solver. Rotate y2 about the table normal, never mirror the notation.
-  const seat = new Quaternion().setFromAxisAngle(up, Math.PI + 8 * radians)
-    .multiply(new Quaternion().setFromAxisAngle(axes[0], 73 * radians));
-  driver.draw(sample(captured.rows.at(-1)!.frame));
+  // Only measured poses face the solver. Manual notation is already in
+  // solver coordinates, with U toward the ceiling and F toward the player.
+  const seat = new Quaternion().setFromAxisAngle(up, (replay.manual ? -24 : 188) * radians)
+    .multiply(new Quaternion().setFromAxisAngle(axes[0], (replay.manual ? 90 : 73) * radians));
   const rest = level(seat.clone().multiply(cube.quaternion));
   const edge = axes.map(v => v.clone().applyQuaternion(rest)).reduce((a, b) => Math.abs(a.y) > Math.abs(b.y) ? a : b);
   if (edge.y < 0) edge.negate();
@@ -106,9 +111,12 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
     const lift = smooth((time - pickup) / .16) * (1 - drop ** 2);
     const age = time - impact;
     const lean = .18 * Math.cos(Math.max(0, age) * 65) * Math.exp(-Math.max(0, age) * 21);
-    const pose = sample(time * 1000);
-    driver.draw(pose);
+    const turning = driver.draw(time);
     const q = seat.clone().multiply(cube.quaternion);
+    if (replay.manual && lift > 0) {
+      q.premultiply(new Quaternion().setFromAxisAngle(axes[0], (-12 + 3 * Math.sin(time * 4)) * radians * lift));
+      q.premultiply(new Quaternion().setFromAxisAngle(up, Math.sin(time * 3.5) * .08 * lift));
+    }
     q.slerp(level(q), 1 - smooth((time - pickup + .02) / .16));
     q.slerp(new Quaternion().setFromAxisAngle(edge, lean).multiply(rest), smooth((age + .1) / .09));
     model.quaternion.copy(q).multiply(cube.quaternion.clone().invert());
@@ -147,13 +155,13 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
     drawTimer(ctx, track, time);
     // Integrate a short exposure only during a moving layer. Keep the wrist,
     // static blocks, table and LCD sharp. Preview uses a single real-time sample.
-    if (ctx.canvas.width >= 1080 && pose?.angles.some(angle => Math.abs(angle) > 2)) {
+    if (ctx.canvas.width >= 1080 && turning) {
       const orientation = cube.quaternion.clone();
       composite.clearRect(0, 0, shutter.width, shutter.height);
       composite.globalCompositeOperation = 'lighter';
       composite.globalAlpha = 1 / 3;
       for (const ms of [-2, 2, 0]) {
-        driver.draw(ms ? sample(time * 1000 + ms) : pose);
+        driver.draw(time + ms / 1000);
         cube.quaternion.copy(orientation);
         cube.updateMatrix();
         renderer.render(scene, camera);

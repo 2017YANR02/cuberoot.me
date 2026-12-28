@@ -5,7 +5,7 @@ import { prepareCaptions } from '../recon-captions';
 
 export type FilmCube = CaptionCube | Awaited<ReturnType<typeof import('./scene').createFilmScene>>;
 
-// Only verified reconstructions with real per-move timing drive an animation.
+// The small overlay is for measured 3×3 captions only.
 // A missing renderer or gesture time leaves the subtitle track intact.
 export async function filmCube(clip: Clip, signal: AbortSignal, tableKey: string): Promise<FilmCube | undefined> {
   if (simulated(clip)) {
@@ -13,7 +13,7 @@ export async function filmCube(clip: Clip, signal: AbortSignal, tableKey: string
     signal.throwIfAborted();
     return createFilmScene(clip, signal, tableKey);
   }
-  if (!clip.replay || !clip.captions?.length) return;
+  if (!clip.replay || clip.replay.manual || !clip.captions?.length) return;
   const { solution, scramble } = clip.replay;
   try {
     const { createCaptionCube } = await import('../caption-cube');
