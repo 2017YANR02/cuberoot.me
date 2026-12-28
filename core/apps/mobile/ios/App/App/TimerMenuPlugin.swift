@@ -97,10 +97,11 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
             let button = touchButton ?? TimerMenuButton(type: .custom)
             var delivered = false
             let choose: (String) -> Void = { [weak self, weak button] id in
-                guard !delivered else { return }
+                guard !delivered, let button else { return }
                 delivered = true
                 self?.closingButton = button
-                call.resolve(["id": id])
+                // Keep timer input blocked through UIKit's closing animation.
+                button.afterDismissal.append { call.resolve(["id": id]) }
             }
             let selection = call.getString("selected")
             var sections: [UIMenuElement] = groups.flatMap { group -> [UIMenuElement] in

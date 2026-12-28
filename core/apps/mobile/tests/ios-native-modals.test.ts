@@ -22,6 +22,12 @@ describe('iOS native modal appearance override and manual entry sync', () => {
     expect(plugin).toContain('field.id == "scramble" ? (model.scramblePlaceholder ?? field.placeholder) : field.placeholder');
   });
 
+  it('returns the timer menu choice only once the dismissal animation finishes', () => {
+    const menu = readSwift('TimerMenuPlugin.swift');
+    expect(menu).toContain('button.afterDismissal.append { call.resolve(["id": id]) }');
+    expect(menu).toContain('animator.addCompletion(complete)');
+  });
+
   it('uses each device checkmark while keeping the single-choice fallback', () => {
     const menu = readSwift('TimerMenuPlugin.swift');
     expect(menu).toContain('let checked = item["checked"] as? Bool ?? (selection == id)');
