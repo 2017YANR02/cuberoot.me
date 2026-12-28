@@ -41,7 +41,7 @@ function useLocalBattleCubeSlot(index: number, createTransport: () => BleTranspo
     language,
     onMove(move, at, facelets, metadata, clock) {
       anchor.move(move, at);
-      if (!metadata?.futureHistory) handlers.current[index]?.onMove(move, at, facelets, clock);
+      handlers.current[index]?.onMove(move, at, facelets, clock, !!(metadata?.futureHistory || metadata?.delayed));
     },
     onSolved: (at, clock) => handlers.current[index]?.onSolved(at, clock),
     onGyro(q, at) {

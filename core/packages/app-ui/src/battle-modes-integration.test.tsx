@@ -623,6 +623,18 @@ describe('installed app multiplayer modes', () => {
     return { props, current, nextNetRound };
   }
 
+  it.each(['local', 'net'])('ignores recovered scramble completion while idle in %s battles', async variant => {
+    const { props, current } = connectedRoom();
+    await act(async () => root.render(variant === 'net'
+      ? <NetBattleMode {...props} />
+      : <LocalBattleMode {...props} playerCount={2} />));
+    const target = smartCubeTargetFacelets("R U R'")!;
+    await act(async () => current.handlers!.onMove("R'", 10, target, undefined, true));
+    expect(host.querySelector('.timer-display.ready')).toBeNull();
+    await act(async () => current.handlers!.onMove("R'", 20, target));
+    expect(host.querySelector('.timer-display.ready')).not.toBeNull();
+  });
+
   it.each(['local', 'net'])('uses the preferred gesture and disarms on disconnect in %s battles', async variant => {
     const { props, current } = connectedRoom();
     await act(async () => root.render(variant === 'net'
@@ -661,7 +673,7 @@ describe('installed app multiplayer modes', () => {
     expect(host.querySelector('.timer-display.ready')).toBeNull();
   });
 
-  it.each(['tap', 'turn', 'waiting'])('advances a settled online round only after everyone finishes (%s)', async action => {
+  it.each(['tap', 'turn', 'waiting', 'recovered'])('advances a settled online round only after everyone finishes (%s)', async action => {
     const state = roomState();
     state.results['1'].abcdef = { t: 999, p: 'ok' };
     if (action === 'waiting') state.players.ghijkl = { ...state.players.abcdef, name: 'Other' };
@@ -669,9 +681,9 @@ describe('installed app multiplayer modes', () => {
     await act(async () => root.render(<NetBattleMode {...props} />));
     await act(async () => {
       if (action === 'tap') dispatchPointer(host.querySelector('.timer-room-stage .timing-surface')!, 'pointerdown', 1);
-      else current.handlers!.onMove('R', 1, SOLVED_3X3);
+      else current.handlers!.onMove('R', 1, SOLVED_3X3, undefined, action === 'recovered');
     });
-    expect(nextNetRound).toHaveBeenCalledTimes(action === 'waiting' ? 0 : 1);
+    expect(nextNetRound).toHaveBeenCalledTimes(action === 'waiting' || action === 'recovered' ? 0 : 1);
   });
 
   it('publishes calibrated live orientation independently of recording, and clears it on disconnect', async () => {
@@ -783,7 +795,7 @@ describe('installed app multiplayer modes', () => {
     await act(async () => {
       clock = startedAt + 510;
       handlers!.onGyro?.({ w: 1, x: 0, y: 0, z: 0 }, clock);
-      handlers!.onMove("U'", clock, 'U'.repeat(54));
+      handlers!.onMove("U'", clock, 'U'.repeat(54), undefined, true);
       clock = startedAt + 1010;
       handlers!.onMove("R'", clock, SOLVED_3X3);
       handlers!.onSolved(clock);
@@ -924,6 +936,8 @@ describe('installed app multiplayer modes', () => {
       await act(async () => others[0].onMove('R', now, target));
       now = start + 300;
       await act(async () => others[0].onMove('L', now, 'L'.repeat(54)));
+      now = start + 500;
+      await act(async () => others[0].onMove('B', now, SOLVED_3X3, undefined, true));
       now = start + 1_000;
       await act(async () => others[0].onSolved(now));
       expect(host.querySelector('[data-player-id="0"] .timer-penalty-actions')).toBeNull();
@@ -933,7 +947,7 @@ describe('installed app multiplayer modes', () => {
       const [round] = JSON.parse(localStorage.getItem('cuberoot_local_battle_rounds_v1')!);
       expect(round.attempts).toMatchObject([
         { playerId: 0, solve: { timeMs: expect.closeTo(1100), device: { name: 'GAN16ui-A' }, moves: [{ m: 'U' }] } },
-        { playerId: 1, solve: { timeMs: expect.closeTo(700), device: { name: 'GAN16ui-B' }, moves: [{ m: 'L' }] } },
+        { playerId: 1, solve: { timeMs: expect.closeTo(700), device: { name: 'GAN16ui-B' }, moves: [{ m: 'L' }, { m: 'B' }] } },
       ]);
     } finally {
       time.mockRestore();

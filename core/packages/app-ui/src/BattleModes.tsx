@@ -267,7 +267,7 @@ export interface LocalBattleModeProps extends BattleModeBaseProps {
 export interface BattleSmartCubeHandlers {
   onConnectionLost?(): void;
   onGyro?(quaternion: Quat, timestamp: number): void;
-  onMove(move: string, timestamp: number, facelets: string, clock?: MoveClockSample): void;
+  onMove(move: string, timestamp: number, facelets: string, clock?: MoveClockSample, recovered?: boolean): void;
   onSolved(timestamp: number, clock?: MoveClockSample): void;
 }
 
@@ -561,11 +561,12 @@ export function LocalBattleMode({
         guidanceRef.current[owner]?.disconnect();
         if (owner >= 0) dispatch({ type: 'player-timer', playerId: owner, action: { type: 'cancel-arm' } });
       },
-      onMove(move, timestamp, facelets, clock) {
+      onMove(move, timestamp, facelets, clock, recovered) {
         const holder = ownerForSlot(slot);
         const player = stateRef.current.players[holder];
         if (!player || player.id >= stateRef.current.playerCount
           || !timerSupportsLocalBattleSmartCube(player.event)) return;
+        if (recovered && player.timer.phase !== 'running') return;
         if (player.timer.phase !== 'running' && !inputBlockedRef.current) {
           dispatch({
             type: 'player-timer',
@@ -1449,8 +1450,8 @@ export function NetBattleMode({
         if (smartCubeSettings.gyroEnabled) broadcastGyro(quaternion);
         if (recordGyro && cubeAttemptRef.current && netTimerPhaseRef.current === 'running') netAttemptRef.current.recordGyro(quaternion, timestamp);
       },
-      onMove(move, timestamp, facelets, clock) {
-        if (!netSmartCubeSupported) return;
+      onMove(move, timestamp, facelets, clock, recovered) {
+        if (!netSmartCubeSupported || (recovered && netTimerPhaseRef.current !== 'running')) return;
         if (mayAdvance && !roomController.isAdvancing) advanceRound(false);
         liveAnchor.move(move, timestamp);
         publishLiveMove(move);
