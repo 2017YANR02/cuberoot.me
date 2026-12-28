@@ -62,6 +62,7 @@ export class HandSkeleton {
   private file?: File;
   private worker?: Worker;
   private visible = false;
+  private progress = 0;
   constructor(private readonly update: (status: HandStatus) => void) {}
 
   reset() {
@@ -69,26 +70,33 @@ export class HandSkeleton {
     this.worker = undefined;
     this.file = undefined;
     this.frames = [];
+    this.progress = 0;
     this.visible = false;
   }
 
   toggle(file: File, enabled: boolean) {
     if (!enabled) {
-      if (this.worker) this.reset();
+      if (this.visible) this.worker?.postMessage('pause');
       this.visible = false;
       this.update('off');
       return;
     }
-    if (this.file === file && !this.worker) {
+    if (this.file === file) {
+      if (this.visible) return;
       this.visible = true;
-      this.update('ready');
+      this.worker?.postMessage('resume');
+      this.update(this.worker ? this.progress : 'ready');
       return;
     }
     this.reset();
     this.file = file;
     this.visible = true;
     this.update(0);
-    const fail = () => { this.reset(); this.update('error'); };
+    const fail = () => {
+      const notify = this.visible;
+      this.reset();
+      if (notify) this.update('error');
+    };
     try {
       const worker = this.worker = new Worker(VIDEO_RECON_ASSETS + 'workers/hand-skeleton.js');
       worker.onerror = () => { if (worker === this.worker) fail(); };
@@ -96,11 +104,12 @@ export class HandSkeleton {
         if (worker !== this.worker) return;
         if ('error' in data) return fail();
         this.frames.push(...data.frames);
+        this.progress = data.progress;
         if (data.progress === 100) {
           worker.terminate();
           this.worker = undefined;
-          this.update('ready');
-        } else this.update(data.progress);
+        }
+        if (this.visible) this.update(this.worker ? this.progress : 'ready');
       };
       worker.postMessage(file);
     } catch { fail(); }
