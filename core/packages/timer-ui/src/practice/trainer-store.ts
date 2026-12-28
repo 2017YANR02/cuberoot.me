@@ -24,7 +24,7 @@ import {
   normalizeStoredSq1CsKeys,
   normalizeStoredSq1CsName,
 } from './sq1-cs-storage';
-import { histBack, histForward, histPush, type ScrambleHist } from '@cuberoot/shared/timer';
+import { effectiveMs, histBack, histForward, histPush, type ScrambleHist } from '@cuberoot/shared/timer';
 import { caseOrbit } from './alg_probability';
 import { practiceOwner } from './services';
 
@@ -2189,8 +2189,11 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         return;
       }
       // Celebrate a new fastest single across the session (never on a DNF / abandoned rep).
-      const okSolves = solves.filter(s => s.penalty !== 'DNF');
-      if (penalty === 'ok' && okSolves.length > 0 && ms < Math.min(...okSolves.map(s => s.ms))) petReact('happy');
+      if (penalty === 'ok') {
+        const best = solves.reduce((previous, s) =>
+          Math.min(previous, effectiveMs({ timeMs: s.ms, penalty: s.penalty })), Infinity);
+        if (Number.isFinite(best) && ms < best) petReact('happy');
+      }
       // 停表即自动出下一题(cstimer 式):把预抽的下一题(peek)扶正为 current 再预抽一条。
       // 主屏随之显示「下一个要 solve 的把 + 它的图」,计时数字停留在刚做完这把的成绩 ——
       // 不然连续 solve 时 current/peek 都不动,屏上冻住。

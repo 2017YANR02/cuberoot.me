@@ -30,6 +30,7 @@ const { useTrainerStore, TimerState, canGradeTrainerSolve, presetSessionSelectio
 const { caseKey } = await import('@/lib/trainer-case-key');
 const api = await import('@cuberoot/timer-ui/practice/trainer-room-api');
 const { cstimerStyleScramble } = await import('@cuberoot/timer-ui/practice/trainer-scramble');
+const { petReact } = await import('@/lib/deskpet');
 const state = useTrainerStore.getState;
 const cases = ['A', 'B', 'C', 'D', 'E', 'F'].map(name => ({
   subgroup: 'T', name, standard: "R U R' U'", setup: "U R U' R'",
@@ -73,6 +74,20 @@ beforeEach(() => {
   boot();
 });
 afterEach(() => { release(); vi.useRealTimers(); });
+
+it('compares a clean solve to the previous penalized best and ignores DNFs and ties', () => {
+  state().nextScramble();
+  for (const [ms, penalty, celebrations] of [
+    [500, 'DNF', 0], [1000, '+2', 0], [3000, 'ok', 0], [2900, 'ok', 1], [2950, 'ok', 1],
+  ] as const) {
+    state().startTimer(1000);
+    state().stopTimer(1000 + ms, 'manual', penalty);
+    expect(petReact).toHaveBeenCalledTimes(celebrations);
+    state().setTimerState(TimerState.NOT_RUNNING);
+    vi.advanceTimersByTime(1);
+  }
+  expect(petReact).toHaveBeenCalledWith('happy');
+});
 
 describe('training surface ownership', () => {
   it('restores the same set, assigned scramble and upcoming tickets after another set', () => {
