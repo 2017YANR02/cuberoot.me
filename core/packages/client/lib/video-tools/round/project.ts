@@ -1,3 +1,4 @@
+import type { CapturedCubeReplay } from '@cuberoot/shared/timer/video-share';
 import { timedAverageBreakdown } from '@cuberoot/shared/timer/stats';
 import { formatWcaResult } from '../../wca-format-result';
 import { parseTimeInput } from '../../recon-utils';
@@ -20,7 +21,7 @@ export interface Clip {
   y: number;
   rotation: VideoRotation;
   captions?: CaptionCue[];
-  replay?: { solution: string; scramble: string };
+  replay?: { solution: string; scramble: string; captured?: CapturedCubeReplay };
 }
 export interface Project {
   solver?: import('@cuberoot/shared/wca-person').WcaPersonLite;
@@ -69,7 +70,9 @@ export function parseScore(input: string) {
 // physical frame and stays valid when the published result is corrected.
 export function withScore(clip: Clip, score: string): Clip {
   const reset = clip.estimated && parseScore(clip.score)?.raw !== parseScore(score)?.raw;
-  return { ...clip, score, captions: undefined, replay: undefined,
+  // Detector anchors are absolute source times. Correcting the result does
+  // not invalidate those, unlike a manually distributed subtitle track.
+  return { ...clip, score, ...(!clip.replay?.captured && { captions: undefined, replay: undefined }),
     ...(reset ? { estimated: false, stop: undefined, from: undefined, to: undefined } : {}) };
 }
 

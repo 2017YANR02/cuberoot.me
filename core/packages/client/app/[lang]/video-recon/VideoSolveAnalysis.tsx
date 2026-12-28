@@ -45,6 +45,7 @@ export interface VerifiedVideoDraft {
   cues?: CaptionCue[];
   solution: string;
   inferredScramble?: string;
+  captured?: ReturnType<typeof packCubeReplay>;
 }
 
 export interface VideoSolveAnalysisProps {
@@ -201,7 +202,13 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
   }, [current, verified, onAnalysisResolved]);
   const onDraftReady = draftTarget?.onReady;
   const onDraftApply = draftTarget?.onApply;
-  const applyButton = onDraftApply && verifiedDraft && <button type="button" className="btn-primary" onClick={() => onDraftApply(verifiedDraft)}>
+  // Pack only at handoff, never on every video frame. A rewritten solution
+  // can differ from the measured moves and must not drive a measured replay.
+  function filmDraft(draft: VerifiedVideoDraft): VerifiedVideoDraft {
+    if (!shareMovie?.frames.length || manual !== undefined) return draft;
+    return { ...draft, captured: packCubeReplay(shareMovie.frames, clockFps ?? fps, 0, {}) };
+  }
+  const applyButton = onDraftApply && verifiedDraft && <button type="button" className="btn-primary" onClick={() => onDraftApply(filmDraft(verifiedDraft))}>
     {t('使用', 'Apply')}
   </button>;
   useEffect(() => {

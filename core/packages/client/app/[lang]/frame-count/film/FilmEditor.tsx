@@ -238,7 +238,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
     </div>
     <Review mode="detector" submission={{ ...review, file: clip.source.file, onApply: draft => {
       const scramble = draft.inferredScramble || review.scramble;
-      if (draft.cues?.length) edit({ captions: draft.cues, replay: scramble ? { scramble, solution: draft.solution } : undefined });
+      if (draft.cues?.length) edit({ captions: draft.cues, replay: scramble ? { scramble, solution: draft.solution, captured: draft.captured } : undefined });
       else setMessage(t('未获得分段时间，请粘贴解法', 'No stage times available. Paste the solution instead.'));
       setReview(undefined);
     } }} />
@@ -297,7 +297,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
                 {c.estimated ? <small>{t('估计', 'Estimated')}</small> : bounds(c, i === clips.length - 1).ready ? <Check size={17} aria-label={t('已标记', 'Marked')} /> : <small>{t('待标记', 'Mark stop')}</small>}
               </button>
               <input className="rf-field" aria-label={'S' + (p.result?.attempt ?? i + 1) + ' ' + t('成绩', 'Result')} value={c.score} placeholder="0.00"
-                onFocus={() => select(i)} onChange={e => edit({ score: e.target.value, captions: undefined }, i)} />
+                onFocus={() => select(i)} onChange={e => edit({ score: e.target.value }, i)} />
             </div>)}
           </div>
           <div className="rf-row">
