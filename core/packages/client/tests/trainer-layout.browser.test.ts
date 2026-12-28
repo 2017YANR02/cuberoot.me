@@ -88,6 +88,23 @@ it.each([
     const history = frame.getByRole('button', { name: lang === 'zh' ? '历史' : 'History', exact: true });
     await stage.locator('.trainer-scramble-text').first().waitFor();
     expect(await history.count()).toBe(0);
+    if (!mix) {
+      // Document capture can close the picker before the stage receives that
+      // same pointerdown. Neither that press nor keyboard input may advance.
+      const pickers = toolbar.locator('.pp-trigger, .compact-select-trigger');
+      expect(await pickers.count()).toBe(4);
+      const initial = await progress.textContent();
+      for (const picker of await pickers.all()) {
+        await picker.click();
+        await expect.poll(() => picker.getAttribute('aria-expanded')).toBe('true');
+        await stage.evaluate(el => el.ownerDocument.defaultView!.dispatchEvent(
+          new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true })));
+        const rect = (await stage.boundingBox())!;
+        await page.mouse.click(rect.x + 4, Math.min(rect.y + rect.height - 20, height - bottom - 20));
+        await expect.poll(() => picker.getAttribute('aria-expanded')).toBe('false');
+        expect(await progress.textContent()).toBe(initial);
+      }
+    }
     for (let i = 1; i <= 3; i++) {
       await stage.tap({ position: { x: 4, y: 4 } });
       await expect.poll(() => progress.textContent()).toBe(mix ? i * 3 + '/493' : i + '/472');

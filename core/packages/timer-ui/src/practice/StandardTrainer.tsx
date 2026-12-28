@@ -869,7 +869,7 @@ export function StandardTrainer<C extends PracticeCube>({
   useEffect(() => {
     if (!confirmingClear) setPendingClear(null);
   }, [confirmingClear]);
-  const practicePaused = confirmingClear || layoutEditing || qrOpen || solution != null || metaCase != null || resultSolve != null || optsOpen || historyOpen || (trainingHost != null && statsExpanded);
+  const practicePaused = trainingHost?.inputBlocked || confirmingClear || layoutEditing || qrOpen || solution != null || metaCase != null || resultSolve != null || optsOpen || historyOpen || (trainingHost != null && statsExpanded);
   // Device panels block page shortcuts, but the live cube must keep receiving moves.
   const overlayOpen = !active || devices.open || deviceOpen || practicePaused;
   const overlayOpenRef = useRef(false);

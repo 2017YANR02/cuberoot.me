@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useTimerSearchParams as useSearchParams } from '@/lib/timer-practice-url-adapter';
 import { useQueryState } from 'nuqs';
@@ -11,6 +11,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { tr } from '@/i18n/tr';
 import AppLink from '@/components/AppLink';
 import { parseTrainingAssignmentDestination } from '@/lib/training-evidence';
+import type { TimerOverlayId, TimerOverlayOpenChangeDetails } from '@cuberoot/timer-ui';
 import { TrainerToolbar } from '@cuberoot/timer-ui/practice/TrainerStage';
 import PageBackLink from '@/components/PageBackLink';
 import { TIMER_TRAINING_HELP } from '@/lib/timer-training-help';
@@ -67,7 +68,24 @@ export default function TimerTrainingWorkspace() {
     acceptsPath: path => !!resolveTrainingTarget(path),
   }), [pathname, search, target?.path]);
 
+  const [toolbarMenu, setToolbarMenu] = useState<TimerOverlayId | null>(null);
+  const menuGeneration = useRef(0);
+  const changeToolbarMenu = useCallback((open: boolean, { id }: TimerOverlayOpenChangeDetails) => {
+    if (open) {
+      menuGeneration.current++;
+      setToolbarMenu(id);
+      return;
+    }
+    // Outside presses close the picker during document capture. Keep the stage
+    // locked for the rest of that press, including its native gesture handlers.
+    const generation = menuGeneration.current;
+    setTimeout(() => {
+      if (menuGeneration.current === generation) setToolbarMenu(current => current === id ? null : current);
+    }, 0);
+  }, []);
+  const inputBlocked = toolbarMenu !== null;
   const host = useMemo(() => target ? {
+    inputBlocked,
     path: target.path,
     params: target.params,
     mapHref,
@@ -75,7 +93,7 @@ export default function TimerTrainingWorkspace() {
     contextPortal,
     solutionPortal,
     devicePortal,
-  } : null, [target, mapHref, settingsPortal, contextPortal, solutionPortal, devicePortal]);
+  } : null, [inputBlocked, target, mapHref, settingsPortal, contextPortal, solutionPortal, devicePortal]);
 
   return (
     <main className="timer-training-workspace" data-timer-training>
@@ -84,7 +102,7 @@ export default function TimerTrainingWorkspace() {
         device={target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setDevicePortal} />}
         context={target?.kind === 'alg-run' && <div className="timer-training-workspace__context" ref={setContextPortal} />}
         settings={target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setSettingsPortal} />}>
-        <TimerTrainingMenu />
+        <TimerTrainingMenu onOpenChange={changeToolbarMenu} />
       </TrainerToolbar>
       {homework?.assignmentId && target?.kind.startsWith('alg-') && <div className="timer-training-homework" data-no-timer>
         <span>{target.kind === 'alg-run'
