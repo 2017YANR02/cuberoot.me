@@ -97,7 +97,9 @@ cubeoptSolveRoutes.post('/scramble/optimal-solve', async (c) => {
     let loadMs = 0;
     let ok = 0;
     let fail = 0;
-    let aborted = false;
+    const requestSignal = c.req.raw.signal;
+    const batch = new AbortController();
+    const disconnect = () => stream.abort();
     let phase = 'loading';
     diagnosticLog('cubeopt_request_started', { requestId, count: scrambles.length, warm: isReady() });
     const slowTimer = setTimeout(() => {
@@ -106,14 +108,16 @@ cubeoptSolveRoutes.post('/scramble/optimal-solve', async (c) => {
     }, 10_000);
     slowTimer.unref();
     stream.onAbort(() => {
-      aborted = true;
+      batch.abort();
+      clearTimeout(slowTimer);
+      clearInterval(heartbeat);
       diagnosticLog('cubeopt_request_aborted', { requestId, elapsedMs: Math.round(performance.now() - received), ok, fail }, true);
     });
     // Serialize SSE writes — the onState callback + heartbeat fire asynchronously
     // while we await a solve, and hono's stream isn't parallel-safe.
     let chain: Promise<void> = Promise.resolve();
     const safeWrite = (msg: Parameters<typeof stream.writeSSE>[0]): Promise<void> => {
-      chain = chain.then(() => stream.writeSSE(msg)).catch(() => {});
+      chain = chain.then(() => batch.signal.aborted ? undefined : stream.writeSSE(msg)).catch(() => {});
       return chain;
     };
     // Heartbeat: a request can sit silent for ~1min (queued behind another solve,
@@ -127,19 +131,25 @@ cubeoptSolveRoutes.post('/scramble/optimal-solve', async (c) => {
     const heartbeat = setInterval(() => { void safeWrite({ event: 'ping', data: '' }); }, 10_000);
 
     try {
+      requestSignal.addEventListener('abort', disconnect, { once: true });
+      if (requestSignal.aborted) disconnect();
+      if (batch.signal.aborted) return;
       // Tell the client whether the table is already in memory (warm) or has to
       // be loaded first (cold, ~20s) — shown live instead of a frozen request.
       const wasReady = isReady();
       if (!wasReady) await safeWrite({ event: 'loading', data: JSON.stringify({}) });
       try {
+        if (batch.signal.aborted) return;
         await ensureDaemon();
       } catch (e) {
+        if (batch.signal.aborted) return;
         fail = scrambles.length;
         const msg = e instanceof Error ? e.message : String(e);
         await safeWrite({ event: 'error', data: JSON.stringify({ i: -1, phase: 'load', error: msg }) });
         await safeWrite({ event: 'done', data: JSON.stringify({ ok: 0, fail: scrambles.length }) });
         return;
       }
+      if (batch.signal.aborted) return;
       loadMs = Math.round(performance.now() - received);
       phase = 'queued';
       // warm: loadMs absent; cold: the real spawn→READY time of the load just done.
@@ -148,6 +158,7 @@ cubeoptSolveRoutes.post('/scramble/optimal-solve', async (c) => {
       // Solve sequentially — the daemon is serial anyway, and sequential keeps the
       // queue shallow + results ordered by completion (client re-sorts by index).
       for (let i = 0; i < scrambles.length; i++) {
+        if (batch.signal.aborted) return;
         try {
           const { htm, solution } = await solveOptimal(scrambles[i]!, (state) => {
             phase = state.phase === 'queued' ? 'queued' : 'solving';
@@ -155,10 +166,12 @@ cubeoptSolveRoutes.post('/scramble/optimal-solve', async (c) => {
             // its solve has actually STARTED — so "排队中" vs "求解中" is honest.
             if (state.phase === 'queued') void safeWrite({ event: 'queued', data: JSON.stringify({ i, ahead: state.ahead }) });
             else void safeWrite({ event: 'solving', data: JSON.stringify({ i }) });
-          });
+          }, batch.signal);
+          if (batch.signal.aborted) return;
           ok++;
           await safeWrite({ data: JSON.stringify({ i, htm, solution }) });
         } catch (e) {
+          if (batch.signal.aborted) return;
           fail++;
           const msg = e instanceof Error ? e.message : String(e);
           await safeWrite({ event: 'error', data: JSON.stringify({ i, error: msg }) });
@@ -166,6 +179,8 @@ cubeoptSolveRoutes.post('/scramble/optimal-solve', async (c) => {
       }
       await safeWrite({ event: 'done', data: JSON.stringify({ ok, fail }) });
     } finally {
+      requestSignal.removeEventListener('abort', disconnect);
+      const aborted = batch.signal.aborted;
       clearInterval(heartbeat);
       clearTimeout(slowTimer);
       diagnosticLog('cubeopt_request_finished', { requestId, count: scrambles.length, ok, fail, aborted,
