@@ -11,6 +11,23 @@ const indexSource = read('../entry/src/main/ets/pages/Index.ets');
 const viteConfig = read('../vite.config.ts');
 const syncAssets = read('../scripts/sync-web-assets.mjs');
 
+test('page readiness wakes the notification inbox after an early tap', () => {
+  const onPageEnd = indexSource.match(/\.onPageEnd\(\(\) => \{([\s\S]*?)\}\)/)?.[1];
+  assert.ok(onPageEnd);
+  const events = [];
+  const page = {
+    webReady: false,
+    refreshGeometry() {},
+    updateFold() {},
+    emitNetwork() {},
+    dispatch(name) { if (this.webReady) events.push(name); },
+  };
+  runInNewContext(onPageEnd, page);
+  assert.deepEqual(events, ['cuberoot:launch-url', 'cuberoot:notification-open']);
+  assert.match(bridgeSource, /DeepLinkInbox\.shared\(\)\.takeNotification\(\)/);
+  assert.match(read('../src/harmony-host.ts'), /window\.addEventListener\('cuberoot:notification-open', receive\);\s*receive\(\)/);
+});
+
 test('HarmonyBle supports GAN Gen1 Device Information service 0000180a', () => {
   const servicesLine = bleSource.match(/const SUPPORTED_SERVICES:[\s\S]*?;/)?.[0] ?? '';
   assert.match(servicesLine, /0000180a-0000-1000-8000-00805f9b34fb/);

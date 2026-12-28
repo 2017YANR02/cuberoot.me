@@ -446,6 +446,8 @@ struct Index {
             this.webReady = true;
             this.refreshGeometry();
             this.dispatch('cuberoot:launch-url', true);
+            // A tap can arrive after the host's initial inbox read but before webReady.
+            this.dispatch('cuberoot:notification-open', true);
             this.emitNetwork();
           })
       }
