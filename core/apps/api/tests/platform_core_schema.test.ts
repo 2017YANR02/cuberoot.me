@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { readLocalModuleSource } from '../../../scripts/read-local-module-source.mjs';
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
+import { PURGE_TABLES } from '../src/utils/account_ownership.js';
 import { workspaceFixturePath } from './workspace-fixture-path';
 
 async function read(relativePath: string): Promise<string> {
@@ -142,7 +143,8 @@ describe('main-site Platform PostgreSQL schema', () => {
     expect(fixture).toContain('IS DISTINCT FROM ROW(57, 48, 53, 4, 0)');
     expect(fixture).toContain('direct append-only update unexpectedly succeeded');
     expect(fixture).toContain('legacy outbox account identifiers survived deletion');
-    expect(accountDelete).toContain("['platform_idempotency_requests', 'actor_key']");
+    expect(PURGE_TABLES).toContainEqual(['platform_idempotency_requests', 'actor_key']);
+    expect(accountDelete).toContain('of PURGE_TABLES');
     expect(accountDelete).toContain('PLATFORM_ACCOUNT_DELETE_TABLES');
     expect(accountDelete).not.toContain("set_config('cuberoot.account_delete_tombstone'");
     expect(learning).toContain('randomUUID()');

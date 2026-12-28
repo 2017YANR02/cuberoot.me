@@ -79,6 +79,7 @@ it.each([
       }
       return route.abort();
     });
+    await page.addInitScript(() => localStorage.setItem('trainer:manual-timing', 'off'));
     await page.goto('http://127.0.0.1:1420/');
     const frame = page.frameLocator('iframe');
     const stage = frame.locator('.trainer-stage');

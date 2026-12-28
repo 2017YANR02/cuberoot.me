@@ -122,7 +122,7 @@ export const assistantResources: readonly AssistantResource[] = [
   entry("/v1/platform/teachers/:id/courses", "public", "platform/teachers", "read", "", "主站讲师名录关联的已发布课程", "Published courses owned by a main-site teacher"),
   entry("/v1/cubing-zh/:wcaId", "public", "wca", "read", "", "国内选手中文信息", "CN cuber Chinese info"),
   entry("/v1/group-awards/competitions/:id", "public", "wca/comp", "read", "cubingSlug", "比赛分组领奖台；独立缓存粗饼来源", "Competition category podiums persisted from Cubing China"),
-  entry("/v1/wca/all-events-done", "public", "wca/all-events-done", "read", "country onlyDone order page size", "全项目完成者", "All-events finishers"),
+  entry("/v1/wca/all-events-done", "public", "wca/all-events-done", "read", "country onlyDone order page size", "全项目达成榜", "All-events finishers"),
   entry("/v1/wca/cohort-ranks", "public", "wca/cohort-ranks", "read", "cohort country event page size type", "同期选手名次", "Cohort ranks"),
   entry("/v1/wca/comp/:id/schedule", "public", "wca/comp", "read", "", "比赛赛程(服务端缓存)", "Competition schedule (cached)"),
   entry("/v1/wca/comp/:id/trip", "public", "wca/comp", "read", "arriveBy flight lang leaveAt origin", "按出发城市和比赛赛程计算往返路线，不调用大模型", "Plan round trips by origin city and competition schedule without model calls"),
