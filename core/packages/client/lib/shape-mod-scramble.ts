@@ -5,9 +5,7 @@
  * see it labeled correctly, while routing scramble generation back to the
  * 333 pool — no extra scramble engine work.
  *
- * (Mastermorphix is the 3x3 shape mod; the 2x2 cousin "Pyramorphix" uses
- * 2x2 scramble — kept here for the 3x3 cubing-icons glyph but routed
- * carefully. We skip the 2x2 mod for now since it's rarely demanded.)
+ * Mastermorphix uses 333. Pyramorphix uses the 222 scramble pool.
  */
 
 export interface ShapeModEvent {
@@ -23,7 +21,7 @@ export const SHAPE_MOD_EVENTS: ReadonlyArray<ShapeModEvent> = [
   { id: 'sphere',          scrambleSourceId: '333', zh: '球形',     en: 'Sphere Cube',     iconClass: 'puzzle-sphere' },
   { id: 'mirror_333',       scrambleSourceId: '333', zh: '镜面',     en: 'Mirror Blocks',   iconClass: 'unofficial-333_mirror_blocks'
 },
-  { id: 'pyramorphix',      scrambleSourceId: '222', zh: '二阶金字塔',   en: 'Pyramorphix',     iconClass: 'unofficial-pyramorphix'
+  { id: 'pyramorphix',      scrambleSourceId: '222', zh: '魔金',   en: 'Pyramorphix',     iconClass: 'unofficial-pyramorphix'
 },
   { id: 'mastermorphix',    scrambleSourceId: '333', zh: '三阶魔粽',     en: 'Mastermorphix',   iconClass: 'puzzle-mastermorphix-shape'
 },
