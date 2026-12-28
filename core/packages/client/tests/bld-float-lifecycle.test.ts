@@ -51,6 +51,16 @@ async function click(text: string) {
   await act(async () => button!.click());
 }
 
+async function generateToCompletion() {
+  await click('Generate float training');
+  const button = host.querySelector<HTMLButtonElement>('.bld-generate-row .bld-btn-primary')!;
+  const limit = Date.now() + 4000;
+  while (button.disabled && Date.now() < limit) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  }
+  expect(button.disabled).toBe(false);
+}
+
 async function changeInput(selector: string, value: string) {
   const input = host.querySelector<HTMLInputElement>(selector)!;
   await act(async () => {
@@ -61,7 +71,7 @@ async function changeInput(selector: string, value: string) {
 }
 
 it('does not overwrite the next trainer timer list when an old padded handoff resolves late', async () => {
-  await click('Generate float training');
+  await generateToCompletion();
   const batchSize = mocks.solve.mock.calls.length;
   expect(batchSize).toBeGreaterThan(1);
   await click('Practice timer');
@@ -75,7 +85,7 @@ it('does not overwrite the next trainer timer list when an old padded handoff re
   act(() => root.render(null));
   act(() => root.render(React.createElement(FloatTrainer, { piece: 'edge' })));
   mocks.solve.mockClear();
-  await click('Generate float training');
+  await generateToCompletion();
   await click('Practice timer');
   await click('Build & go to timer');
   expect(mocks.persist).toHaveBeenCalledExactlyOnceWith(BLD_TIMER_SCRAMBLES_KEY, JSON.stringify(mocks.solve.mock.calls.map(() => 'R U')));
@@ -96,9 +106,29 @@ it('stops scheduling the remaining eject-mode solves after departure', async () 
   expect(mocks.persist).not.toHaveBeenCalled();
 });
 
+it.each(['edge', 'corner'] as const)('yields to navigation during 500 warm %s solves', async piece => {
+  act(() => root.render(React.createElement(FloatTrainer, { piece, key: piece })));
+  await changeInput('#bld-floatorder', '');
+  vi.useFakeTimers();
+  try {
+    await click('Generate float training');
+    const completed = mocks.solve.mock.calls.length;
+    expect(completed).toBeGreaterThan(0);
+    expect(completed).toBeLessThan(500);
+    await act(async () => { await vi.advanceTimersToNextTimerAsync(); });
+    const afterYield = mocks.solve.mock.calls.length;
+    expect(afterYield).toBeGreaterThan(completed);
+    act(() => root.render(null));
+    await act(async () => { await vi.runAllTimersAsync(); });
+    expect(mocks.solve).toHaveBeenCalledTimes(afterYield);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('rejects a 1-character floatOrder cleanly without crashing', async () => {
   await changeInput('#bld-floatorder', 'A');
-  await click('Generate float training');
+  await generateToCompletion();
   expect(mocks.solve).not.toHaveBeenCalled();
   expect(host.querySelector('[data-testid="bld-info"]')?.textContent)
     .toContain('enter 2 buffer letters');
@@ -115,15 +145,15 @@ async function setParity(mode: '1' | '2') {
 it('reserves a separate target for parity in addition to the pair', async () => {
   await changeInput('#bld-ejectpos', 'CGIKMOQSW');
   await setParity('1');
-  await click('Generate float training');
+  await generateToCompletion();
   expect(mocks.solve).not.toHaveBeenCalled();
   expect(host.textContent).toContain('Leave at least two pieces');
   await changeInput('#bld-ejectpos', 'CGIKMOQS');
-  await click('Generate float training');
+  await generateToCompletion();
   expect(mocks.solve).not.toHaveBeenCalled();
   expect(host.textContent).toContain('at least three pieces');
   await changeInput('#bld-ejectpos', 'CGIKMOQ');
-  await click('Generate float training');
+  await generateToCompletion();
   expect(mocks.solve).toHaveBeenCalledTimes(24);
 });
 
@@ -157,7 +187,7 @@ for (const piece of ['corner', 'edge'] as const) {
       act(() => root.render(React.createElement(FloatTrainer, { piece, key: piece })));
       if (piece === 'edge') await changeInput('#bld-floatorder', 'CE');
       await setParity(mode);
-      await click('Generate float training');
+      await generateToCompletion();
       expect(host.textContent).toContain('covering every alg');
       const states = mocks.solve.mock.calls.map(([state]) => state as string);
       expect(states.length).toBeGreaterThan(50);
@@ -179,18 +209,18 @@ for (const piece of ['corner', 'edge'] as const) {
 
 it('blocks invalid buffers and exclusions, then recovers from solver failure', async () => {
   await changeInput('#bld-floatorder', 'AU');
-  await click('Generate float training');
+  await generateToCompletion();
   expect(host.textContent).toContain('U and V');
   await changeInput('#bld-floatorder', '');
   await changeInput('#bld-ejectpos', 'V');
-  await click('Generate float training');
+  await generateToCompletion();
   expect(mocks.solve).not.toHaveBeenCalled();
   await changeInput('#bld-ejectpos', 'G');
   mocks.solve.mockRejectedValueOnce(new Error('offline'));
-  await click('Generate float training');
+  await generateToCompletion();
   expect(host.textContent).toContain('try again');
   await changeInput('#bld-floatorder', 'AE');
-  await click('Generate float training');
+  await generateToCompletion();
   expect(mocks.solve.mock.calls.length).toBeGreaterThan(2);
   expect(host.textContent).toContain('covering every alg');
 });

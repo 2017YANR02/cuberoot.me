@@ -51,7 +51,8 @@ import {
   posChichu,
   globalState,
 } from '../_lib/state-gen';
-import { m2pSolve, prewarm } from '../_lib/m2p-bridge';
+import { createBatchSolver } from './useScrambleBatch';
+import { prewarm } from '../_lib/m2p-bridge';
 import '../3bld.css';
 import { tr } from '@/i18n/tr';
 
@@ -129,6 +130,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
 
     const out: string[] = [];
     let times = 0;
+    const solve = createBatchSolver(() => request === requestId.current);
     let lastFlush = performance.now();
 
     for (let i = 0; i < 10000; i++) {
@@ -204,7 +206,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
 
       state = codeTrans(codes[1], state);
       state = codeTrans(codes[0], state);
-      const scr = await m2pSolve(state);
+      const scr = await solve(state);
       if (request !== requestId.current) return [];
       out.push(scr);
       times += 1;
@@ -228,6 +230,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
   // ── ejectfloat ───────────────────────────────────────────────────────────
   const ejectfloat = useCallback(async (request: number, ejectList: string[]): Promise<string[]> => {
     const out: string[] = [];
+    const solve = createBatchSolver(() => request === requestId.current);
     let lastFlush = performance.now();
 
     for (let i = 0; i < 500; i++) {
@@ -240,7 +243,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
         else if (parity) state1 = codeTrans('JG', state1);
         const state2 = randomEdge1(parity, ejectList, globalState);
         const state = mergeState(state1, state2);
-        out.push(await m2pSolve(state));
+        out.push(await solve(state));
       } else {
         // state1 = edges (opposite piece), state2 = corners via randomCorner1.
         let state1: string = globalState;
@@ -248,7 +251,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
         else if (parity) state1 = codeTrans('ag', state1);
         const state2 = randomCorner1(parity, ejectList, globalState);
         const state = mergeState(state2, state1);
-        out.push(await m2pSolve(state));
+        out.push(await solve(state));
       }
       if (request !== requestId.current) return [];
       const now = performance.now();
@@ -318,6 +321,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
     const perc = percent;
     const otherNum = perc > 0 ? Math.trunc((scrambles.length / perc) * (100 - perc)) : 0;
     const padded = [...scrambles];
+    const solve = createBatchSolver(() => request === requestId.current);
 
     for (let i = 0; i < otherNum; i++) {
       const parity = resolveParity(jumpParity);
@@ -328,7 +332,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
       if (jumpEdge) state2 = randomEdge(parity);
       else if (parity) state2 = codeTrans('ag', state2);
       const state = mergeState(state1, state2);
-      padded.push(await m2pSolve(state));
+      padded.push(await solve(state));
       if (request !== requestId.current) return null;
     }
 

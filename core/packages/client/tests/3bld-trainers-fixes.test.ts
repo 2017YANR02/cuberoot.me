@@ -91,6 +91,55 @@ describe('3BLD CodeTrainer, BldTimerPage & AlgProgressPage fixes', () => {
     vi.restoreAllMocks();
   });
 
+  async function enterTrainingPairs(text: string) {
+    const enterBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.includes('输入训练编码') || b.textContent?.includes('Enter letter pairs'),
+    )!;
+    await act(async () => enterBtn.click());
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        textarea,
+        text,
+      );
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      textarea.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const confirmBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.bld-modal-actions button')).find(
+      (b) => b.classList.contains('bld-btn-primary'),
+    )!;
+    await act(async () => confirmBtn.click());
+  }
+
+  it.each(['unmount', 'mode change'])('interrupts warm targeted solves on %s', async action => {
+    await act(async () => root.render(createElement(CodeTrainer, { pieceType: 'edge' })));
+    await enterTrainingPairs('ce\n'.repeat(120));
+    mocks.m2pSolve.mockResolvedValue('R U');
+    vi.useFakeTimers();
+    try {
+      const generate = host.querySelector<HTMLButtonElement>('.bld-btn-primary')!;
+      await act(async () => generate.click());
+      const completed = mocks.m2pSolve.mock.calls.length;
+      expect(completed).toBeGreaterThan(0);
+      expect(completed).toBeLessThan(120);
+      if (action === 'unmount') {
+        act(() => root.render(null));
+      } else {
+        const select = host.querySelector<HTMLSelectElement>('#bld-mode')!;
+        act(() => {
+          select.value = '1';
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        expect(generate.disabled).toBe(false);
+      }
+      await act(async () => { await vi.runAllTimersAsync(); });
+      expect(mocks.m2pSolve).toHaveBeenCalledTimes(completed);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('CodeTrainer guards empty newCodes in Random mode and resets busy in try/finally when m2pSolve rejects', async () => {
     await act(async () => root.render(createElement(CodeTrainer, { pieceType: 'edge' })));
 
@@ -112,25 +161,7 @@ describe('3BLD CodeTrainer, BldTimerPage & AlgProgressPage fixes', () => {
       modeSelect.value = '0';
       modeSelect.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    const enterBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
-      (b) => b.textContent?.includes('输入训练编码') || b.textContent?.includes('Enter letter pairs'),
-    )!;
-    await act(async () => enterBtn.click());
-
-    const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
-        textarea,
-        'ce\neg\ngi\nik\nkm',
-      );
-      textarea.dispatchEvent(new Event('input', { bubbles: true }));
-      textarea.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    const confirmBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.bld-modal-actions button')).find(
-      (b) => b.classList.contains('bld-btn-primary'),
-    )!;
-    await act(async () => confirmBtn.click());
-
+    await enterTrainingPairs('ce\neg\ngi\nik\nkm');
     mocks.m2pSolve.mockRejectedValueOnce(new Error('worker crashed'));
     await act(async () => genBtn.click());
     await vi.waitFor(() => {

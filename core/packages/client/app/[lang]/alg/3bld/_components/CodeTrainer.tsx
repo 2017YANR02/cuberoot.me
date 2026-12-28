@@ -39,7 +39,8 @@ import {
   globalState,
 } from '../_lib/state-gen';
 import { readEdges, readCorners } from '../_lib/read-engine';
-import { m2pSolve, prewarm } from '../_lib/m2p-bridge';
+import { createBatchSolver } from './useScrambleBatch';
+import { prewarm } from '../_lib/m2p-bridge';
 import type { BldConfig, LetterCell } from '../_lib/types';
 import '../3bld.css';
 import { tr } from '@/i18n/tr';
@@ -172,6 +173,7 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
       let inputCodeNum = 0;
       let otherCodeNum = 0;
       const out: string[] = [];
+      const solve = createBatchSolver(() => genTokenRef.current === token);
       let lastFlush = Date.now();
 
       for (let i = 0; i < 10000; i++) {
@@ -221,7 +223,7 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
         }
 
         state = codeTrans(codes, state);
-        const scr = await m2pSolve(state);
+        const scr = await solve(state);
         if (genTokenRef.current !== token) return;
         out.push(scr);
         srcNum += 1;
@@ -392,7 +394,13 @@ export function CodeTrainer({ pieceType }: CodeTrainerProps): JSX.Element {
             id="bld-mode"
             className="bld-select"
             value={mode}
-            onChange={(e) => setMode(Number(e.target.value) as 0 | 1)}
+            onChange={(e) => {
+              genTokenRef.current++;
+              setBusy(false);
+              setInfo('');
+              setScrambles([]);
+              setMode(Number(e.target.value) as 0 | 1);
+            }}
           >
             <option value={0}>{tr({ zh: '精准生成模式', en: 'Targeted'
             })}</option>
