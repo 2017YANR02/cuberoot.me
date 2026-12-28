@@ -64,6 +64,13 @@ export async function listRecons(wcaId?: string): Promise<ReconSolve[]> {
   return apiGet<ReconSolve[]>('/list', wcaId ? { wcaId } : {}, { viewer: 'optional' });
 }
 
+export async function listRelatedRecons({ personId, person, compWcaId, event }: Pick<ReconSolve, 'personId' | 'person' | 'compWcaId' | 'event'>): Promise<ReconSolve[]> {
+  if (!event || !(personId || person || compWcaId)) return [];
+  return apiGet<ReconSolve[]>('/list', {
+    related: '1', event, wcaId: personId || '', person: personId ? '' : person || '', comp: compWcaId || '',
+  }, { viewer: 'optional', cache: 'no-store' });
+}
+
 // 某场比赛的全部 recon(/wca/comp 逐把成绩→复盘跳转用)。
 // 服务端按 comp_wca_id 过滤;旧后端(尚未部署 comp 参数)会忽略它返回全量,
 // 故客户端再防御性按 compWcaId 过滤,保证部署前后都只拿本场数据。

@@ -264,7 +264,22 @@ reconRoutes.get('/recon/list', async (c) => {
   //   · 定向查询(?wcaId,喂个人页 + 提交表单自动填充):本人额外看到自己添加的非公开。
   //   · 纯发现面(社区总表 / 比赛页):其余人一律只看 public——与 YouTube 一致,你的非公开不进公共流。
   let rows: Record<string, unknown>[];
-  if (wcaId) {
+  if (c.req.query('related') === '1') {
+    // The detail page is an owner-aware lookup, never an unfiltered discovery feed.
+    const person = c.req.query('person');
+    const event = c.req.query('event');
+    if (!event || !(wcaId || person || comp)) return c.json([]);
+    const { clause, params } = visibilityOwnerFilter(me);
+    const filters = ['event = ?'];
+    const values = [event];
+    if (wcaId) { filters.push('person_id = ?'); values.push(wcaId); }
+    else if (person) { filters.push('person = ?'); values.push(person); }
+    if (comp) { filters.push('comp_wca_id = ?'); values.push(comp); }
+    rows = await query(
+      `SELECT ${LIST_COLUMNS}, created_at FROM recons WHERE ${filters.join(' AND ')} AND ${clause} ORDER BY id DESC`,
+      [...values, ...params],
+    );
+  } else if (wcaId) {
     const { clause, params } = visibilityOwnerFilter(me);
     rows = await query(
       `SELECT ${LIST_COLUMNS} FROM recons WHERE person_id = ? AND ${clause} ORDER BY id DESC`,

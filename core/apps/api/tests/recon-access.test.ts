@@ -9,6 +9,8 @@ vi.mock('../src/db/connection.js', () => ({
 }));
 vi.mock('../src/utils/recon_helpers.js', async original => ({
   ...await original<typeof import('../src/utils/recon_helpers.js')>(),
+  optionalAuth: async (c: { req: { header: (key: string) => string | undefined } }) =>
+    c.req.header('Test-Viewer') ? { wcaId: 'u7', name: 'Owner', uid: 7 } : null,
   requireAuth: async () => ({ wcaId: 'u7', name: 'Owner', uid: 7 }),
   requireAdmin: async () => ({ wcaId: 'admin', isAdmin: true }),
   checkRateLimit: vi.fn(),
@@ -52,4 +54,20 @@ it.each(['private', 'public'])('limits reply notifications to current viewers of
   expect(res.status).toBe(200);
   const recipients = notify.mock.calls.flatMap(([notification]) => notification.recipients);
   expect(recipients).toEqual(visibility === 'private' ? ['admin'] : ['u8', 'admin']);
+});
+
+it('scopes related reconstructions to the person, event and competition and includes owner-only rows', async () => {
+  db.mockResolvedValue([]);
+  const res = await app.request('/v1/recon/list?related=1&event=3x3&wcaId=2017TEST01&comp=TestOpen', { headers: { 'Test-Viewer': 'owner' } });
+  expect(res.status).toBe(200);
+  expect(res.headers.get('cache-control')).toContain('no-store');
+  expect(db).toHaveBeenCalledWith(expect.stringContaining("event = ? AND person_id = ? AND comp_wca_id = ? AND (visibility = 'public' OR added_by_id = ?)"),
+    ['3x3', '2017TEST01', 'TestOpen', 'u7']);
+});
+it('allows guest name lookups without leaking non-public rows or falling back to the global feed', async () => {
+  db.mockResolvedValue([]);
+  await app.request('/v1/recon/list?related=1&event=3x3');
+  expect(db).not.toHaveBeenCalled();
+  await app.request('/v1/recon/list?related=1&event=3x3&person=Example');
+  expect(db).toHaveBeenCalledWith(expect.stringContaining("event = ? AND person = ? AND visibility = 'public'"), ['3x3', 'Example']);
 });
