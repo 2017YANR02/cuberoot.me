@@ -11,16 +11,27 @@
   padding-bottom: 16px;
 }
 
-/* cube canvas — upstream Paper with fixed 350 height, cube centered. */
+/* Preserve the 400 × 350 drawing buffer and scale both canvas renderers uniformly. */
 .roux-cmll-canvas {
+  contain: inline-size;
   display: flex;
   justify-content: center;
   align-items: center;
-  height: 350px;
-  overflow: auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 8 / 7;
+  max-height: 352px;
   background: var(--card);
   border: 1px solid var(--border-default);
   border-radius: 8px;
+}
+
+.roux-cmll-canvas > div,
+.roux-cmll-canvas canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
 }
 
 /* the scramble / case card (upstream Paper elevation 2). */
