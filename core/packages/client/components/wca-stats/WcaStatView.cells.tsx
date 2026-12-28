@@ -41,7 +41,7 @@ export function getAllPanelsFromMetric(mp: MetricPanel): StatPanel[] {
   return [];
 }
 
-function eventIdFromSectionTitle(title: string): string | undefined {
+export function eventIdFromSectionTitle(title: string): string | undefined {
   const direct = EVENT_NAME_TO_ID[title];
   if (direct) return direct;
   if (!title.includes(' - ')) return undefined;
