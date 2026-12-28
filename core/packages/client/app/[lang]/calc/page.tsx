@@ -181,11 +181,16 @@ function CalcPage() {
     setCurrentEvent(eventId);
     setMoveCntMode(eventId === '333fm');
     setMbfMode(eventId === '333mbf' || eventId === '333mbo');
-
-    // NOTE: 仅预加载 wr_ids.json(同源静态文件,极快)以支持 isWR 标记;
-    // 不调 loadDefaults,避免拉取选手 100 把 + 设置 override
-    loadWrIds();
   }, [loadFromUrl]);
+
+  const [recordsReady, setRecordsReady] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void loadWrIds().then(ready => {
+      if (current) setRecordsReady(ready);
+    });
+    return () => { current = false; };
+  }, [event]);
 
   // NOTE: 项目切换时重置数据 + 重新加载 WR 默认数据（原版 app.js#138-187）
   // 首次挂载跳过 — 此时 loadFromUrl 已恢复 URL 数据，不应被清空
@@ -589,7 +594,7 @@ function CalcPage() {
       ) : (
         <div className={`calc-compare${isLiveViewer ? ' calc-compare--viewer' : ''}`}>
           {/* SVG 图表 */}
-          <Chart readOnly={isLiveViewer} />
+          <Chart recordsReady={recordsReady} readOnly={isLiveViewer} />
 
           {/* 输入网格 */}
           <InputGrid

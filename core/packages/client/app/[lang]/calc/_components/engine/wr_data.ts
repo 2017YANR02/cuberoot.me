@@ -72,23 +72,33 @@ export function getPlayerOverride(playerIdx: number): PlayerOverrideData | null 
 }
 
 // NOTE: wr_ids.json 全局缓存 — 所有 event 共享一份文件
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let wrIdsCache: Record<string, any> | null = null;
+interface RecordEntry {
+  single?: number;
+  avg_1?: number;
+  avg_2?: number;
+  avg_id_1?: string;
+  avg_id_2?: string;
+}
+let wrIdsCache: Record<string, RecordEntry> | null = null;
+let pending: Promise<boolean> | undefined;
 
-/**
- * NOTE: 同步初始化 — 仅创建空壳，不阻塞 UI
- * 保持向后兼容：app.js 中 wrData.load().then(...) 仍然有效
- */
-export async function load(): Promise<void> {
-  // NOTE: 预加载 wr_ids.json — 同源请求，极快
-  if (!wrIdsCache) {
-    try {
-      const resp = await fetch(statsUrl('/stats/wr_ids.json'));
-      if (resp.ok) wrIdsCache = await resp.json();
-    } catch (e) {
-      console.warn('wr_ids.json load failed:', e);
+// Populate records independently of the optional player comparison. Loading
+// badges must never replace the current players, inputs or target averages.
+export function load(): Promise<boolean> {
+  if (wrIdsCache) return Promise.resolve(true);
+  pending ??= fetch(statsUrl('/stats/wr_ids.json')).then(async resp => {
+    if (!resp.ok) return false;
+    const records: Record<string, RecordEntry> = await resp.json();
+    for (const [eventId, ids] of Object.entries(records)) {
+      wrData[eventId] = { single: ids.single, average: ids.avg_1, average_2: ids.avg_2 };
     }
-  }
+    wrIdsCache = records;
+    return true;
+  }).catch(error => {
+    console.warn('wr_ids.json load failed:', error);
+    return false;
+  }).finally(() => { pending = undefined; });
+  return pending;
 }
 
 /**
@@ -126,16 +136,9 @@ export async function loadDefaults(
     return;
   }
 
-  wrData[eventId] = wrData[eventId] || {};
-
-  // NOTE: 存储 WR 值（用于 isWR / getWR / getAvgWR12）
-  if (ids.single) wrData[eventId].single = ids.single;
-  if (ids.avg_1) wrData[eventId].average = ids.avg_1;
-  if (ids.avg_2) wrData[eventId].average_2 = ids.avg_2;
-
   try {
     // NOTE: 并行加载前 2 名选手的 100 把 singles（WCA API，有 CORS 支持）
-    const wcaIds: string[] = [ids.avg_id_1, ids.avg_id_2].filter(Boolean);
+    const wcaIds: string[] = [ids.avg_id_1, ids.avg_id_2].filter((id): id is string => !!id);
     const timesResults = await Promise.all(
       wcaIds.map((id: string) => fetchUserTimes(id, eventId)),
     );

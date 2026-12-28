@@ -240,8 +240,13 @@ function calcViewBox(): void {
     }
   }
 
-  // NOTE: 如果没数据，使用默认范围
-  if (!hasData) {
+  // Include the reference lines even on the empty chart for slower events.
+  const records = getAvgWR12(state.event);
+  if (records) {
+    minVal = hasData ? Math.min(minVal, ...records) : 0;
+    maxVal = Math.max(maxVal, ...records);
+  }
+  if (!hasData && !records) {
     minVal = 0;
     maxVal = 1000;
   }

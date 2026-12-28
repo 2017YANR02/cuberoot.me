@@ -11,7 +11,7 @@ import {
 } from './chart_renderer';
 import { initDrag, onAfterRender as dragAfterRender } from './chart_drag_handler';
 
-export function Chart({ readOnly = false }: { readOnly?: boolean }) {
+export function Chart({ readOnly = false, recordsReady }: { readOnly?: boolean; recordsReady: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   // NOTE: 挂载 SVG + 拖动交互
@@ -42,7 +42,7 @@ export function Chart({ readOnly = false }: { readOnly?: boolean }) {
   useEffect(() => {
     chartRender();
     if (!readOnly) dragAfterRender();
-  }, [times, seedOn, event, playerEnabled, names, targetAvgs, readOnly]);
+  }, [times, seedOn, event, playerEnabled, names, targetAvgs, readOnly, recordsReady]);
 
   return (
     <div id="chart-container" ref={containerRef} />
