@@ -60,7 +60,7 @@ export interface AttemptsListProps {
 }
 
 export function AttemptsList({
-  attempts, best, eventId, compId, roundTypeId, reconLookup, isZh, admin, isOwner, canEdit, showReconStats, showTimingStats,
+  attempts, best, eventId, compId, roundTypeId, reconLookup, admin, isOwner, canEdit, showReconStats, showTimingStats,
   personId, personName, personCountry, compName, compCountry, compDate,
   attemptOlds, penalties, penaltyNote, attemptVideos, pendingVideos, onAddVideo,
   attemptRanks, singleRecord, cols, onEdit, onSetOriginal, onSetPenalty, onEditRecord,
@@ -75,7 +75,6 @@ export function AttemptsList({
   const wrapped = atts.length > colCount;
   const validNums = atts.filter((x) => x > 0);
   const minValid = validNums.length > 0 ? Math.min(...validNums) : 0;
-  const langQuery = (isZh && '?lang=zh') || '';   // recon 详情页读 ?lang;AppLink 另管 /zh 前缀
   const fmt = (v: number) => formatWcaResult(v, eventId, 'single');
   // 逐把复盘信息(id 跳详情 + stm/tps 展示);下标对齐 atts。
   const recs = atts.map((_, i) => findReconForAttempt(reconLookup, compId, eventId, roundTypeId, i + 1));
@@ -101,7 +100,7 @@ export function AttemptsList({
         const reconId = recs[i]?.id;
         // 复盘目标:有复盘→详情页(所有人可看);没复盘→/recon/submit 预填好身份字段。
         const reconHref = reconId
-          ? `/recon/${reconId}${langQuery}`
+          ? `/recon/${reconId}`
           : buildReconSubmitHref({
               wcaEventId: eventId, roundTypeId, solveNum: i + 1,
               personId, personName, personCountry, compId, compName, compCountry, compDate,
