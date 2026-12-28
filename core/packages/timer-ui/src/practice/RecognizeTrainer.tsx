@@ -189,19 +189,26 @@ export default function RecognizeTrainer({
   const hint = useRef<HTMLDivElement>(null);
   const handleKeyPress = useCallback(
     (e: KeyboardEvent) => {
-      if (scopeDraft !== null) return;
+      if (scopeDraft !== null || host?.inputBlocked || e.defaultPrevented || e.isComposing) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || (e.shiftKey && !/^\S$/.test(e.key))) return;
       if (typeof document !== 'undefined' && (document.querySelector('.modal.show') || document.querySelector('.noteInput:focus'))) {
         return;
       }
+      const pending = pendingRef.current;
       if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select, [contenteditable="true"], [role="button"]')) {
-        // Keep native button activation, but allow a physical answer after
-        // picking a letter on the trainer's on-screen keyboard.
-        if (!e.target.closest('.on-screen-keyboard') || e.key === ' ' || e.key === 'Enter') return;
+        // 有未提交的实体键盘输入时，回车确认编号，避免再次点击上一个屏幕按键。
+        if (!e.target.closest('.on-screen-keyboard') || (!pending && (e.key === ' ' || e.key === 'Enter'))) return;
       }
 
-      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-
-      const pending = pendingRef.current;
+      const phase = useStore.getState().gameState;
+      if (phase !== 'playing') {
+        if (phase === 'paused' && e.key === ' ') {
+          setPendingKey(null);
+          resumePlay();
+          e.preventDefault();
+        }
+        return;
+      }
 
       if (e.key === 'Escape') {
         setPendingKey(null);
@@ -220,14 +227,16 @@ export default function RecognizeTrainer({
         e.preventDefault();
         return;
       }
-      // 空格只在暂停时是「继续」;答题中它不该顶掉一个半截的编号。
-      if (e.key === ' ' && !pending) {
-        resumePlay();
+      if (e.key === ' ') {
         e.preventDefault();
         return;
       }
 
       const step = recog.step(pending, e.key);
+      // 两位编号会直接交卷。后续按回车也不能再激活旧的屏幕按键。
+      if (step.kind !== 'ignore' && e.target instanceof Element && e.target.closest('.on-screen-keyboard')) {
+        hint.current?.focus({ preventScroll: true });
+      }
       if (step.kind === 'answer') {
         submitAnswer(step.answer);
         setPendingKey(null);
@@ -239,10 +248,9 @@ export default function RecognizeTrainer({
         e.preventDefault();
         return;
       }
-      // 已经攒了前缀时,别让无关键落到别处去(原 PLL 逻辑就是这么拦的)。
-      if (pending) e.preventDefault();
+      if (pending && (e.key.length === 1 || e.key === 'Enter')) e.preventDefault();
     },
-    [setPendingKey, pausePlay, resumePlay, submitAnswer, giveUpOnCase, recog, scopeDraft]
+    [setPendingKey, pausePlay, resumePlay, submitAnswer, giveUpOnCase, recog, scopeDraft, host?.inputBlocked, useStore]
   );
 
   useEffect(() => {
