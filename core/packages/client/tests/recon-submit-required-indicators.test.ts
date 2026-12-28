@@ -117,6 +117,37 @@ describe('ReconSubmitForm editing', () => {
     memoTime: 3.01, solveNum: 2, dupReason: 'repeat_scramble', tps: 4,
   } as Awaited<ReturnType<typeof getRecon>>;
 
+  it('drops the previous duplicate immediately, ignores late matches and permits a save during debounce', async () => {
+    vi.useFakeTimers();
+    try {
+      const late = Promise.withResolvers<{ exists: boolean; id: number }>();
+      vi.mocked(checkDuplicate)
+        .mockResolvedValueOnce({ exists: true, id: 11 })
+        .mockReturnValueOnce(late.promise)
+        .mockResolvedValueOnce({ exists: false });
+      vi.mocked(getRecon).mockResolvedValueOnce({ ...solve, dupReason: undefined });
+      await render('7');
+      const change = (value: string) => act(async () =>
+        setNativeValue(host.querySelector<HTMLTextAreaElement>('.submit-scramble-textarea')!, value));
+      const waitForCheck = () => act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      await waitForCheck();
+      expect(host.querySelector('.submit-dup-reason')?.textContent).toContain('#11');
+      await change('U');
+      expect(host.querySelector('.submit-dup-reason')).toBeNull();
+      await waitForCheck();
+      await change('F');
+      expect(vi.mocked(checkDuplicate).mock.calls[1][1]?.aborted).toBe(true);
+      await waitForCheck();
+      await act(async () => late.resolve({ exists: true, id: 12 }));
+      expect(host.querySelector('.submit-dup-reason')).toBeNull();
+      await change('D');
+      await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+      expect(updateRecon).toHaveBeenCalledWith(7, expect.objectContaining({ wcaScramble: 'D', dupReason: null }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('submits explicit clears for the result, blind times, solve number, obsolete duplicate reason and TPS', async () => {
     vi.mocked(getRecon).mockResolvedValueOnce(solve);
     await render('7');

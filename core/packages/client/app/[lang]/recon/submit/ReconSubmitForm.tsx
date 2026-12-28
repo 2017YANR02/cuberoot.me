@@ -427,7 +427,20 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   const [timeInput, setTimeInput] = useState('');
   const [avgInput, setAvgInput] = useState('');
   const [execInput, setExecInput] = useState('');
-  const [dupId, setDupId] = useState<number | null>(null);
+  // Scope the warning to this exact request, including the debounce window and A → B → A edits.
+  const duplicateQuery = useMemo(() => ({
+    viewer: editViewerKey,
+    params: {
+      personId: form.personId,
+      person: form.person,
+      wcaScramble: form.wcaScramble,
+      optimalScramble: form.optimalScramble,
+      scramble: form.scramble,
+      excludeId: isEditing && editId ? Number(editId) : undefined,
+    },
+  }), [editViewerKey, form.personId, form.person, form.wcaScramble, form.optimalScramble, form.scramble, isEditing, editId]);
+  const [duplicate, setDuplicate] = useState<{ query: typeof duplicateQuery; id: number } | null>(null);
+  const dupId = duplicate?.query === duplicateQuery ? duplicate.id : null;
   const [unsolvedSubmissionKey, setUnsolvedSubmissionKey] = useState<string | null>(null);
   const [avgUserTouched, setAvgUserTouched] = useState(false);
   const [avgAutoSource, setAvgAutoSource] = useState<string | null>(null);
@@ -1581,27 +1594,23 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
 
   // ── Duplicate detection(同选手 + 同打乱;与后端拒绝口径一致)──
   useEffect(() => {
-    const scramble = getReconScramble(form);
-    const personKey = form.personId || form.person;
-    if (!scramble || !personKey) {
-      setDupId(null);
-      return;
-    }
+    const { params } = duplicateQuery;
+    setSubmitError(error => error?.field === 'dupReason' ? null : error);
+    if (!getReconScramble(params) || !(params.personId || params.person)) return;
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const result = await checkDuplicate({
-          personId: form.personId,
-          person: form.person,
-          wcaScramble: form.wcaScramble,
-          optimalScramble: form.optimalScramble,
-          scramble: form.scramble,
-          excludeId: isEditing && editId ? Number(editId) : undefined,
-        });
-        setDupId(result.exists ? (result.id ?? null) : null);
-      } catch { setDupId(null); }
+        const result = await checkDuplicate(params, controller.signal);
+        if (!controller.signal.aborted && result.exists && result.id != null) {
+          setDuplicate({ query: duplicateQuery, id: result.id });
+        }
+      } catch { /* Submit still enforces duplicates if this advisory request failed. */ }
     }, 500);
-    return () => clearTimeout(timer);
-  }, [form.wcaScramble, form.optimalScramble, form.scramble, form.personId, form.person, isEditing, editId]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [duplicateQuery]);
 
   // ── Person picker handlers ──
   const handleSolverPick = useCallback((p: WcaPersonLite | null) => {
