@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { hz, locate } from '../lib/video-tools/round/locate';
 import { bounds, newClip, scoreboard, type Project } from '../lib/video-tools/round/project';
 
 function round(scores: string[]): Project {
@@ -29,4 +30,17 @@ test('penalties do not move the start, failures and ties keep their attempt indi
   expect(scoreboard(p, 4, 9).value).toBe('DNF');
   p.clips[0].score = '9.11';
   expect(bounds(p.clips[0], false).ready).toBe(false);
+});
+
+test('shared recording uses ordered non-overlapping stops and respects cuts and hand marks', () => {
+  const motion = Array(180).fill(0);
+  for (const i of [5, 88]) {
+    motion.fill(4, i + 1, i + 6);
+    motion.fill(6, i + 47, i + 51);
+  }
+  const pair = [{ duration: 2 }, { duration: 2 }];
+  expect(locate(motion, [], pair)).toEqual([55 / hz, 138 / hz]);
+  expect(locate(motion, [1], pair)).toBeUndefined();
+  expect(locate(motion, [], [{ duration: 2, stop: 2.24 }, pair[1]])).toEqual([2.24, 138 / hz]);
+  expect(locate(motion.fill(0), [], pair)).toBeUndefined();
 });

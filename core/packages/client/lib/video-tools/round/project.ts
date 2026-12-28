@@ -12,6 +12,7 @@ export interface Clip {
   source: Source;
   score: string;
   stop?: number;
+  estimated?: boolean;
   from?: number;
   to?: number;
   zoom: number;
@@ -59,6 +60,14 @@ export function parseScore(input: string) {
   const plus = !!m[2];
   const cs = Math.floor(raw * 100 + 1e-6) + (plus ? 200 : 0);
   return { raw, plus, cs };
+}
+
+// An estimated interval depends on the entered time. A manual stop is a
+// physical frame and stays valid when the published result is corrected.
+export function withScore(clip: Clip, score: string): Clip {
+  const reset = clip.estimated && parseScore(clip.score)?.raw !== parseScore(score)?.raw;
+  return { ...clip, score, captions: undefined, replay: undefined,
+    ...(reset ? { estimated: false, stop: undefined, from: undefined, to: undefined } : {}) };
 }
 
 export function bounds(clip: Clip, last: boolean) {
