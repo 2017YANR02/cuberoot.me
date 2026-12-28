@@ -118,7 +118,7 @@ export async function fetchReconForSeo(id: string): Promise<ReconSolve | 'privat
  *  /list download). Returns [] on any failure. */
 export async function fetchSameScrambleForSeo(id: string): Promise<ReconSolve[]> {
   try {
-    const res = await fetch(apiUrl(`/v1/recon/${encodeURIComponent(id)}/same-scramble?v=2`), {
+    const res = await fetch(apiUrl(`/v1/recon/${encodeURIComponent(id)}/same-scramble?v=3`), {
       headers: SITE_READER_HEADERS,
       next: { revalidate: REVALIDATE, tags: [reconCacheTag(id), RECON_SAME_SCRAMBLE_TAG] },
     });

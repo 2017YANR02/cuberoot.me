@@ -309,7 +309,7 @@ reconRoutes.get('/recon/list', async (c) => {
 // 注:path depth 与 /recon/:id 不同,注册顺序无冲突。
 reconRoutes.get('/recon/:id/same-scramble', async (c) => {
   const id = c.req.param('id');
-  const match = buildSameScrambleQuery(id, LIST_COLUMNS);
+  const match = buildSameScrambleQuery(id, LIST_COLUMNS + ', exec_time');
   const rows = await query<Record<string, unknown>>(match.sql, match.params);
   // 可变数据每次核对版本(SSR 已给首屏,客户端再刷新求新)。
   c.header('Cache-Control', 'public, no-cache, must-revalidate');
