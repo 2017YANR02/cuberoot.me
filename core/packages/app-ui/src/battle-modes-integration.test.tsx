@@ -975,6 +975,37 @@ describe('installed app multiplayer modes', () => {
     }
   });
 
+  it.each(['history', 'admin', 'rename', 'qr', 'device'] as const)('starts through the %s overlay at the server deadline', async overlay => {
+    vi.useFakeTimers();
+    let state = { ...roomState(), syncStart: true, now: Date.now(), roundRoster: ['abcdef'] };
+    const credentials = { playerId: 'abcdef', playerToken: 'x'.repeat(48) };
+    const postNetStatus = vi.fn(async () => ({ ...state, now: Date.now() }));
+    const capability: InstalledAppNetBattle = {
+      client: { getNetRoom: async () => ({ ...state, now: Date.now() }), postNetStatus } as unknown as NetBattleClient,
+      sessions: { load: async () => ({ code: state.code, name: 'Cuber', ...credentials }), save: async () => {}, clear: async () => {} },
+    };
+    const closeDevice = vi.fn();
+    function Fixture() {
+      const [deviceOpen, setDeviceOpen] = useState(overlay === 'device');
+      return <NetBattleMode {...baseProps} capability={capability} inputBlocked={deviceOpen}
+        onSynchronizedStart={() => { closeDevice(); setDeviceOpen(false); }} />;
+    }
+    await act(async () => root.render(<Fixture />));
+    const selector = { history: '[aria-label="Scramble history and results"]', admin: '[aria-label="Room settings"]',
+      rename: '.timer-room-player-name', qr: '[aria-label="Room QR code"]', device: '' }[overlay];
+    if (selector) {
+      await act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
+      expect(document.querySelector('[aria-modal="true"]')).not.toBeNull();
+    }
+    state = { ...state, revision: 2, startAt: Date.now() + 500 };
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    await act(async () => vi.advanceTimersByTimeAsync(501));
+    expect(closeDevice).toHaveBeenCalledOnce();
+    expect(document.querySelector('[aria-modal="true"]')).toBeNull();
+    expect(host.querySelector('.timer-room-stage .timer-display.running')).not.toBeNull();
+    expect(postNetStatus).toHaveBeenCalledWith(state.code, credentials, 'solving');
+  });
+
   it('keeps manual input disabled while the server owns a synchronized countdown', async () => {
     vi.useFakeTimers();
     const playSound = vi.fn();

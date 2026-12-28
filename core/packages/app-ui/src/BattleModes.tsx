@@ -1083,6 +1083,7 @@ const emptySubscribe = () => () => { };
 const emptySnapshot = () => null;
 
 export interface NetBattleModeProps extends BattleModeBaseProps {
+  onSynchronizedStart?(): void;
   displaySettings?: StackmatDisplaySettings;
   calibrationToken?: number;
   calibrationReference?: Quat | null;
@@ -1124,6 +1125,7 @@ export function NetBattleMode({
   smartCubeSettings = { liveCubeView: 'net', liveCubeFinish: 'original', gyroEnabled: true },
   sessionId, recordGyro, onRecordSolve, recordingOutbox, renderRecordedSolve, historyReplays, renderAttemptReplay, timingSettings, sound = SILENT_BATTLE_SOUND,
   accountIdentity,
+  onSynchronizedStart,
   capability,
   copy,
   deviceControls,
@@ -1304,7 +1306,9 @@ export function NetBattleMode({
   const timer = useTimerController({
     onTransition: onSoundTransition,
     smartCubeActive: () => cubeConnected || cubeAttemptRef.current,
-    canStart: !overlayOpen && Boolean(room && credentials && scramble && !myResult),
+    // Only the server deadline may start through an overlay. Manual and
+    // smart-cube events still require an unobstructed, ungated room.
+    canStart: (synchronizedStart || !overlayOpen) && Boolean(room && credentials && scramble && !myResult),
     holdMs: effectiveHoldMs,
     inspectionSec,
     onComplete,
@@ -1329,11 +1333,18 @@ export function NetBattleMode({
   const countdown = useNetBattleCountdown({
     scope: room && credentials ? [room.code, room.round, credentials.playerId].join(':') : null,
     startAt: room?.startAt ?? null,
-    eligible: inRoundRoster && !myResult,
+    eligible: inRoundRoster && !myResult && !!scramble,
     offset: offsetRef,
     play: sound.play,
     onStart: late => {
-      if (netTimerPhaseRef.current !== 'running') timer.startNow(late);
+      if (netTimerPhaseRef.current === 'running' || !timer.startNow(late)) return;
+      setShowAdmin(false);
+      setShowHistory(false);
+      setInspectRound(null);
+      setShowTimerSettings(false);
+      setRenameOpen(false);
+      setQrOpen(false);
+      onSynchronizedStart?.();
     },
   });
   const gate = room && credentials
@@ -1591,7 +1602,7 @@ export function NetBattleMode({
       return;
     }
     if (previousRoundRef.current !== null && room.round > previousRoundRef.current
-      && (timer.machine.phase === 'idle' || timer.machine.phase === 'stopped')) {
+      && (netTimerPhaseRef.current === 'idle' || netTimerPhaseRef.current === 'stopped')) {
       timer.reset();
     }
     previousRoundRef.current = room.round;
