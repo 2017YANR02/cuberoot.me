@@ -49,7 +49,7 @@ export function Subtitles({ project, index, apply, analyze }: {
       if (!solve.solution || solve.personId !== solver.id || solve.compWcaId !== row.competition || solve.solveNum !== attempt) throw new Error('Mismatched solve');
       if (active) {
         setText(solve.solution);
-        setScramble(solve.wcaScramble || solve.scramble || '');
+        setScramble(solve.wcaScramble?.trim() || solve.optimalScramble?.trim() || solve.scramble || '');
         setOffset(solve.pickupTime ?? 0);
       }
     })().catch(() => {
@@ -73,7 +73,12 @@ export function Subtitles({ project, index, apply, analyze }: {
     <div className="rf-row">
       {clip.captions && <button className="rf-delete" onClick={() => apply()}>{t('移除字幕', 'Remove captions')}</button>}
       <button disabled={!cues.length || loading} className="rf-soft" onClick={() => {
-        if (text !== clip.captions?.map(c => c.text).join('\n')) apply(cues);
+        const previous = clip.captions;
+        // Reloading the same notation may change pickup or segment times.
+        // Leave measured turn marks intact for a genuinely unchanged cue.
+        if (previous?.length === cues.length && cues.every(({ text, start, end }, i) =>
+          text === previous[i].text && start === previous[i].start && end === previous[i].end)) return;
+        apply(cues);
       }}>{t('应用字幕', 'Apply captions')}</button>
     </div>
   </details>;
