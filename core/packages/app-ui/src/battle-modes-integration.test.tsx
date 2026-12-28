@@ -101,24 +101,24 @@ describe('installed app multiplayer modes', () => {
       close() { this.readyState = 3; }
     });
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    const captures = new WeakMap<HTMLElement, Set<number>>();
-    Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', {
+    const captures = new WeakMap<Element, Set<number>>();
+    Object.defineProperty(Element.prototype, 'setPointerCapture', {
       configurable: true,
-      value: vi.fn(function setPointerCapture(this: HTMLElement, pointerId: number) {
+      value: vi.fn(function setPointerCapture(this: Element, pointerId: number) {
         const ids = captures.get(this) ?? new Set<number>();
         ids.add(pointerId);
         captures.set(this, ids);
       }),
     });
-    Object.defineProperty(HTMLElement.prototype, 'hasPointerCapture', {
+    Object.defineProperty(Element.prototype, 'hasPointerCapture', {
       configurable: true,
-      value: vi.fn(function hasPointerCapture(this: HTMLElement, pointerId: number) {
+      value: vi.fn(function hasPointerCapture(this: Element, pointerId: number) {
         return captures.get(this)?.has(pointerId) ?? false;
       }),
     });
-    Object.defineProperty(HTMLElement.prototype, 'releasePointerCapture', {
+    Object.defineProperty(Element.prototype, 'releasePointerCapture', {
       configurable: true,
-      value: vi.fn(function releasePointerCapture(this: HTMLElement, pointerId: number) {
+      value: vi.fn(function releasePointerCapture(this: Element, pointerId: number) {
         captures.get(this)?.delete(pointerId);
       }),
     });
@@ -260,8 +260,8 @@ describe('installed app multiplayer modes', () => {
     const media = Object.assign(new EventTarget(), { matches: false });
     vi.stubGlobal('matchMedia', vi.fn(() => media));
     if (!captureSupported) {
-      Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: undefined });
-      Object.defineProperty(HTMLElement.prototype, 'hasPointerCapture', { configurable: true, value: undefined });
+      Object.defineProperty(Element.prototype, 'setPointerCapture', { configurable: true, value: undefined });
+      Object.defineProperty(Element.prototype, 'hasPointerCapture', { configurable: true, value: undefined });
     }
     await act(async () => root.render(<LocalBattleMode {...baseProps} playerCount={2} />));
     vi.useFakeTimers();
@@ -554,6 +554,33 @@ describe('installed app multiplayer modes', () => {
     await solve(1000);
     expect(upload.mock.calls.map(([record]) => record.context.round)).toEqual([1, 1]);
     expect(upload.mock.calls[1][0].solve.timeMs).toBe(1000);
+  });
+
+  it.each(['keyboard', 'touch'])('starts and stops online Stackmat pads by %s', async input => {
+    vi.useFakeTimers();
+    const state = roomState();
+    const postNetResult = vi.fn(async () => state);
+    const capability: InstalledAppNetBattle = {
+      client: { getNetRoom: async () => state, ensureNetScramble: async () => state,
+        postNetStatus: async () => state, postNetResult } as unknown as NetBattleClient,
+      sessions: { clear: async () => {}, load: async () => ({
+        code: state.code, name: 'Cuber', playerId: 'abcdef', playerToken: 'x'.repeat(48),
+      }), save: async () => {} },
+    };
+    await act(async () => root.render(<NetBattleMode {...baseProps} capability={capability}
+      displaySettings={{ timerDisplayMode: 'stackmat-g5', stackmatSkin: 'classic', stackmatInputMode: '2-pad' }} />));
+    const pads = host.querySelectorAll('[data-pad]');
+    expect(pads).toHaveLength(2);
+    const press = (direction: 'down' | 'up') => pads.forEach((pad, i) => {
+      if (input === 'touch') dispatchPointer(pad, 'pointer' + direction, i + 1);
+      else window.dispatchEvent(new KeyboardEvent('key' + direction, { code: i ? 'KeyF' : 'KeyA' }));
+    });
+    await act(async () => { press('down'); await vi.advanceTimersByTimeAsync(550); });
+    expect(host.querySelector('.timer-display.ready')).not.toBeNull();
+    await act(async () => { press('up'); });
+    expect(host.querySelector('.timer-display.running')).not.toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); press('down'); press('up'); });
+    expect(postNetResult).toHaveBeenCalledOnce();
   });
 
   it('allows manual timing on unsupported events while a previous cube disconnect is pending', async () => {

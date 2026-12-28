@@ -1871,7 +1871,7 @@ export function NetBattleMode({
                 cancel: () => timer.cancelPress(),
                 running: () => netTimerPhaseRef.current === 'running',
                 indicator: timer.machine.phase === 'ready' ? 'ready' : timer.machine.phase === 'holding' ? 'holding' : 'idle',
-                enabled: Boolean(!padMode && !overlayOpen && scramble && !currentResult && inRoundRoster && !cubeConnected && (
+                enabled: Boolean(padMode && !overlayOpen && scramble && !currentResult && inRoundRoster && !cubeConnected && (
                   gate.gated || canManuallyStart || timerPhase === 'running'
                 )),
               }}
