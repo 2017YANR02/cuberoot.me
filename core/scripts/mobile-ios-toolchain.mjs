@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { simulatorSourcePackages } from './mobile-ios-preview-cache.mjs';
 
 const MOBILE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'mobile');
 const XCODE_PROJECT = join(MOBILE_ROOT, 'ios', 'App', 'App.xcodeproj');
@@ -58,6 +59,9 @@ function buildSimulator(watch = false) {
     '-destination', watch ? 'generic/platform=watchOS Simulator' : 'generic/platform=iOS Simulator',
     'ARCHS=arm64',
     '-derivedDataPath', join(tmpdir(), 'cuberoot-mobile-ios-derived-data'),
+    // Keep SwiftPM's extracted frameworks out of the system temp directory.
+    // The workbench still locates built apps under the original products path.
+    '-clonedSourcePackagesDirPath', simulatorSourcePackages(MOBILE_ROOT),
     // Simulator Keychain needs the application-identifier entitlement that
     // Xcode generates during signing. Ad-hoc signing uses no certificate and
     // keeps the project's existing Team and per-target entitlements.
