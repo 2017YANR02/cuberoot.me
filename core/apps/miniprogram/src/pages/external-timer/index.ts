@@ -117,7 +117,15 @@ Page({
       if (!this.active) { await disconnectExternalTimer(); return; }
       this.setData({ connected: true, showMacInput: false });
       this.returning = true;
-      miniProgramApi().switchTab({ url: '/pages/timer/index', fail: () => { this.returning = false; void disconnectExternalTimer(); } });
+      // The relay belongs to the page that opened this picker, including nested tools.
+      const manualReturn = () => {
+        if (this.active) this.setData({ error: tr({
+          en: 'Connected. Go back to the previous page manually.',
+          zh: '已连接，请手动返回上一页。',
+        }) });
+      };
+      try { miniProgramApi().navigateBack({ fail: manualReturn }); }
+      catch { manualReturn(); }
     } catch (error) {
       if (!this.active) return;
       if (kind === 'stackmat-mic') {
@@ -129,5 +137,5 @@ Page({
       }
     } finally { if (this.active) this.setData({ busy: false }); }
   },
-  disconnect() { void disconnectExternalTimer(); this.setData({ connected: false }); },
+  disconnect() { this.returning = false; void disconnectExternalTimer(); this.setData({ connected: false, error: '' }); },
 });
