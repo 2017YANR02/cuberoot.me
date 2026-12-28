@@ -327,18 +327,29 @@ export interface ChampionshipPodiumRow {
   averageRecord: string | null;
 }
 
+const pendingPodiums = new Map<string, Promise<ChampionshipPodiumRow[]>>();
+
 export async function fetchWcaPersonChampionshipPodiums(wcaId: string): Promise<ChampionshipPodiumRow[]> {
-  // v2:数据由管道异步灌库,早期空表会被缓存成 []。bump key 作废旧空缓存;且只缓存非空结果,
-  // 避免「暂未灌库」的空数组被缓存 导致数据到位后仍显示「暂无」。
-  const key = `wca:champPodiums:v2:${wcaId}`;
-  const cached = cacheGet<ChampionshipPodiumRow[]>(key);
-  if (cached) return cached;
-  const res = await fetch(apiUrl(personDataPath('podiums', wcaId)));
-  if (!res.ok) throw new Error(`person-championship-podiums ${res.status}`);
-  const json = (await res.json()) as { rows?: ChampionshipPodiumRow[] };
-  const out = Array.isArray(json.rows) ? json.rows : [];
-  if (out.length) cacheSet(key, out);
-  return out;
+  const id = wcaId.trim().toUpperCase();
+  const key = `wca:champPodiums:v2:${id}`;
+  const hit = cacheRead<ChampionshipPodiumRow[]>(key);
+  // A missing podium can mean the statistics import is still in progress.
+  if (hit && Array.isArray(hit.v) && hit.age >= 0 && hit.age < (hit.v.length ? REVALIDATE_AFTER_MS : 30_000)) {
+    return hit.v;
+  }
+  const pending = pendingPodiums.get(id);
+  if (pending) return pending;
+  const request = fetch(apiUrl(personDataPath('podiums', id)), { signal: AbortSignal.timeout(WCA_TIMEOUT_MS) })
+    .then(async res => {
+      if (!res.ok) throw new Error(`person-championship-podiums ${res.status}`);
+      const json = (await res.json()) as { rows?: ChampionshipPodiumRow[] };
+      if (!Array.isArray(json.rows)) return [];
+      cacheSet(key, json.rows);
+      return json.rows;
+    })
+    .finally(() => pendingPodiums.delete(id));
+  pendingPodiums.set(id, request);
+  return request;
 }
 
 export interface WcaCompetition {

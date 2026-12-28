@@ -189,9 +189,8 @@ const PersonAchievements = memo(function PersonAchievements({ credits, wcaId, is
       });
     };
     refresh();
-    const interval = window.setInterval(refresh, 60_000);
     document.addEventListener('visibilitychange', refresh);
-    return () => { controller?.abort(); window.clearInterval(interval); document.removeEventListener('visibilitychange', refresh); };
+    return () => { controller?.abort(); document.removeEventListener('visibilitychange', refresh); };
   }, [wcaId]);
   const [extra, setExtra] = useState<{ wcaId: string; rows: ExplorerAchievement[] } | null>(null);
   const [podiums, setPodiums] = useState<{ wcaId: string; rows: ChampionshipPodiumRow[] } | null>(null);
