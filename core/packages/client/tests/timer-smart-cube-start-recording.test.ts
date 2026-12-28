@@ -143,9 +143,12 @@ describe('Web solo attempt recording lifecycle', () => {
       reset: vi.fn(() => dispatch({ type: 'reset' })),
       stopFromCube: vi.fn(),
     };
+    const anyModalOpenRef = ref(false);
+    const prefs = { preScrT: 'z2', timingEnabled: true, manualInput: false };
     const context: Record<string, unknown> = {
       syncedCameraAttempt: ref(false),
-      timingOn: () => true, assessmentRef: ref(undefined),
+      anyModalOpenRef,
+      timingOn: () => prefs.timingEnabled, assessmentRef: ref(undefined),
       timer, phaseSnapshotRef, scrambleAtStartRef,
       event: 'pll', isPllChain: false, supportsSmartCube: true,
       attemptCanStartRef: ref(true), layoutEditingRef: ref(false), multiEnabledRef: ref(false),
@@ -155,7 +158,7 @@ describe('Web solo attempt recording lifecycle', () => {
       eventAtStartRef: ref('pll'), simulationAttempt: ref(false), simulationFile: undefined, cameraOpen: false,
       attemptStartedAtRef: ref(0), gyroStartRef: ref(0), liveCompletionRef: ref(null),
       settings: { bldMemo: false, multiStage: true, recordGyro: true, autoRecap: false },
-      getSettings: () => ({ preScrT: 'z2' }),
+      getSettings: () => prefs,
       timerSmartCubeAttemptScramble, timerSmartCubeTrainingOrientation, timerSupportsStageSplits,
       bluetoothCubeRef: ref({ status: { connected: true, brand: 'gan-v4', deviceName: 'GAN16ui' } }),
       scrambleGyroRef: ref(quat), gyroQuatRef: ref(quat), bluetoothSubscribersRef: ref(new Set()),
@@ -192,6 +195,18 @@ describe('Web solo attempt recording lifecycle', () => {
     dispatch({ type: 'arm-from-cube', nowMs: 900 });
     const run = () => input === 'Bluetooth' ? start('bluetooth', 20) : start('stackmat', 0);
     const stop = (ms: number) => input === 'Bluetooth' ? externalStop('bluetooth', ms, 300) : externalStop('stackmat', ms);
+    for (const mode of ['covered', 'disabled', 'manual']) {
+      anyModalOpenRef.current = mode === 'covered';
+      prefs.timingEnabled = mode !== 'disabled';
+      prefs.manualInput = mode === 'manual';
+      run();
+      stop(0);
+      expect(timer.startNow).not.toHaveBeenCalled();
+      expect(timer.cancelArm).not.toHaveBeenCalled();
+      expect(byEvent).toEqual({});
+      if (mode !== 'disabled') expect(options.isInputBlocked?.()).toBe(true);
+    }
+    prefs.manualInput = false;
     run();
     expect(timer.cancelArm).toHaveBeenCalledOnce();
     expect(scrambleAtStartRef.current).toBe('L');

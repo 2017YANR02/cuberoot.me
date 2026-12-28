@@ -46,7 +46,7 @@ import { WebTimerDevices, WebTimerDeviceCenter, useTimerDeviceInput, useWebCubeP
 import { timerHidesRunningUi, upsertNetRecordedSolve, timerSupportsTrainingTiming, type SolveResult } from '@cuberoot/shared/timer';
 import { useTimerRound, TimerTargetTime, useTimerTargetFeedback } from '@cuberoot/timer-ui';
 
-import { TimerWorkspace, useTimerConfirm, useTimerWideLayout } from '@cuberoot/timer-ui';
+import { TimerWorkspace, useTimerConfirm, useTimerConfirmOpen, useTimerWideLayout } from '@cuberoot/timer-ui';
 
 /**
  * SoloView — the redesigned Solo timer (Phase 1 shell).
@@ -1367,6 +1367,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     scramble,
     sourceMatches: scrambleGeneratorAtHistoryResetRef.current === genScramble,
   });
+  const anyModalOpenRef = useRef(false);
   const attemptCanStartRef = useRef(attemptCanStart);
   attemptCanStartRef.current = attemptCanStart;
 
@@ -1990,7 +1991,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     canStartAttempt: () => !layoutEditingRef.current && (multiEnabledRef.current
       ? !multiResetPendingRef.current && scrambleSourceCurrentRef.current
         && Boolean(multiTrainingRef.current?.active()?.context?.scramble) : attemptCanStartRef.current),
-    isInputBlocked: () => autoRecapInputBlockedRef.current,
+    isInputBlocked: () => autoRecapInputBlockedRef.current
+      || (phaseSnapshotRef.current !== 'running' && (anyModalOpenRef.current || (!assessmentRef.current && getSettings().manualInput))),
     isExternalTimerActive: () => externalTimerActiveRef.current || externalTimerOwnerRef.current !== null,
     getPhase: () => phaseSnapshotRef.current,
     correctionLimit: () => getSettings().smartCubeCorrectionLimit,
@@ -2146,6 +2148,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       // lesson knows which intermediate state ends this particular scramble.
       const sensor = assessmentRef.current?.lesson?.sensor;
       if (sensor && attemptCanStartRef.current && !externalTimerActiveRef.current
+        && (!anyModalOpenRef.current || cubeStartedRef.current)
         && !assessmentRef.current?.blocked && !layoutEditingRef.current) {
         const run = sensor.move(move, ts, facelets, metadata, clock);
         if (run?.status === 'invalid') {
@@ -2557,7 +2560,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // Both devices use the normal attempt recorder. The first RUNNING edge owns
   // the attempt until that same device stops or resets it.
   const claimExternalAttempt = (kind: ExternalTimerInput): boolean => {
-    if (assessmentRef.current?.lesson?.smartCubeOnly) return false;
+    if (assessmentRef.current?.lesson?.smartCubeOnly || !timingOn() || anyModalOpenRef.current
+      || (!assessmentRef.current && getSettings().manualInput)) return false;
     const phase = phaseSnapshotRef.current;
     if (externalTimerOwnerRef.current !== null || phase === 'running'
       || (multiEnabledRef.current && !multiTraining.active()?.context)) return false;
@@ -3000,7 +3004,9 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // 成绩 / 图表面板在非桌面宽度下是整屏的(桌面是右侧常驻栏,不挡计时器),所以只有
   // 整屏那一形态要算进「有东西盖住计时器」—— 否则空格会穿到后面预备计时。
   const panelFullscreen = panelTab !== null && !isDesktop;
-  const otherModalOpen = !!assessment?.blocked || !!videoReview || layoutEditing || solverBlocking ||
+  const [difficultyOpen, setDifficultyOpen] = useState(false);
+  const confirmOpen = useTimerConfirmOpen();
+  const otherModalOpen = difficultyOpen || confirmOpen || (settings.scrambleSource === 'manual' && manualEditing) || !!assessment?.blocked || !!videoReview || layoutEditing || solverBlocking ||
     settingsOpen || bluetoothOpen || devices.open ||
     trainerSubsetOpen !== null || statsModalOpen || historyOverlayOpen ||
     manualEntryOpen || solverOpen || bulkScrambleOpen ||
@@ -3016,20 +3022,19 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   }, [panelFullscreen, sessionSwitcherOpen]);
 
   const anyModalOpen = otherModalOpen || hintsSheetOpen || pllChain.orderOpen;
-  const anyModalOpenRef = useRef(anyModalOpen);
-  useEffect(() => { anyModalOpenRef.current = anyModalOpen; }, [anyModalOpen]);
+  useLayoutEffect(() => { anyModalOpenRef.current = anyModalOpen; }, [anyModalOpen]);
   useAutoReady({
     // A subscription belongs to one armable attempt. Leaving that phase or
     // covering the timer cancels gestures; returning starts a fresh lifetime.
     // Multi-cube handoff is driven by each ticket's scramble verification;
     // single-cube gestures must not arm a different cube's waiting attempt.
-    enabled: !lesson && !externalTimerActive && !isPllChain && !multiEnabled && !trainingTimingActive && settings.timingEnabled && attemptCanStart && !anyModalOpen
+    enabled: !lesson && !externalTimerActive && !isPllChain && !multiEnabled && !trainingTimingActive && settings.timingEnabled && !settings.manualInput && attemptCanStart && !anyModalOpen
       && (timer.phase === 'idle' || timer.phase === 'inspecting' || timer.phase === 'stopped')
       && (settings.bluetoothAutoReady === 'still' || settings.bluetoothAutoReady === 'double-flick')
       && cubeConnected,
     mode: settings.bluetoothAutoReady === 'double-flick' ? 'double-flick' : 'still',
     onReady: () => {
-      if (externalTimerActiveRef.current || multiEnabledRef.current || !timingOn() || anyModalOpenRef.current) return;
+      if (externalTimerActiveRef.current || multiEnabledRef.current || !timingOn() || getSettings().manualInput || anyModalOpenRef.current) return;
       const ph = phaseSnapshotRef.current;
       if (ph === 'idle' || ph === 'stopped') {
         warmupSound();
@@ -3815,7 +3820,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           rankings: !assessment && settings.rankScopes.length > 0 && rankBadgePhase && solves.length > 0 ? (
             <RankBadge eventId={event} centis={rankCentis} type="single" country={rankCountry} isZh={isZh} scopes={settings.rankScopes} wcaId={authUser?.wcaId} />
           ) : undefined,
-          source: competition ? null : assessment?.progress ?? (!guided && !douyin && !isPllChain && <ScrambleSourceBar disabled={!sourceControlsEnabled} event={event} isZh={isZh} diffSlot={diffSlot} mergeSlot={mergeSlot} wcaSourceSlot={wcaSourceSlot} />),
+          source: competition ? null : assessment?.progress ?? (!guided && !douyin && !isPllChain && <ScrambleSourceBar onDifficultyOpenChange={setDifficultyOpen} disabled={!sourceControlsEnabled || !timerCanSwitchScramble(timer.phase)} event={event} isZh={isZh} diffSlot={diffSlot} mergeSlot={mergeSlot} wcaSourceSlot={wcaSourceSlot} />),
           devices: !lesson || timer.phase === 'idle' ? assessment?.devices : undefined,
           statistics: assessment ? assessment.statistics : <TimerStatRail
             ariaExpanded={panelTab != null}

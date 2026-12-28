@@ -43,6 +43,12 @@ const DEFAULT_COPY = {
   en: { confirm: 'Confirm', cancel: 'Cancel', ok: 'OK' },
 } as const;
 
+const TimerConfirmOpenContext = createContext(false);
+
+export function useTimerConfirmOpen(): boolean {
+  return useContext(TimerConfirmOpenContext);
+}
+
 const TimerConfirmContext = createContext<TimerConfirmFn | null>(null);
 
 function normalizeConfirmInput(input: TimerConfirmInput): TimerConfirmOptions {
@@ -267,7 +273,7 @@ export function TimerConfirmProvider({
   const controller = useTimerConfirmController(language, onHaptic ?? inheritedHaptic);
   return (
     <TimerConfirmContext.Provider value={controller.confirm}>
-      {children}
+      <TimerConfirmOpenContext.Provider value={controller.open}>{children}</TimerConfirmOpenContext.Provider>
       {controller.dialog}
     </TimerConfirmContext.Provider>
   );

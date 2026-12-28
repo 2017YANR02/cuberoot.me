@@ -5,6 +5,7 @@ import type { GenDiffSettings } from '../_lib/scramble/trainer-source';
 
 interface Props {
   disabled?: boolean;
+  onDifficultyOpenChange?(open: boolean): void;
   isZh: boolean;
   settings: GenDiffSettings;
   updateSettings: (patch: Partial<GenDiffSettings>) => void;
@@ -12,10 +13,11 @@ interface Props {
   toggleSlot?: HTMLElement | null;
 }
 
-export default function GenDiffConfig({ disabled, isZh, settings, updateSettings, toggleSlot }: Props) {
+export default function GenDiffConfig({ disabled, onDifficultyOpenChange, isZh, settings, updateSettings, toggleSlot }: Props) {
   return (
     <TimerRandomDifficultyConfig
       disabled={disabled}
+      onOpenChange={onDifficultyOpenChange}
       language={isZh ? 'zh' : 'en'}
       onChange={updateSettings}
       settings={settings}
