@@ -31,3 +31,12 @@ it('makes English explicit even when an installed tools frame starts on a bare p
     Object.defineProperty(window, 'parent', { configurable: true, value: parent });
   }
 });
+
+it.each(['', '/en', '/zh'])('preserves the registration selection through the login query for %j', async prefix => {
+  const { competitionLoginHref } = await import('@/components/competitions/useCompetitionPath');
+  const path = '/competitions/test?project=333%2C222&session=night';
+  const link = new URL(competitionLoginHref(prefix, path), location.origin);
+  expect(competitionLoginHref(prefix, '/en' + path)).toBe(link.pathname + link.search);
+  expect(link.pathname).toBe('/account');
+  expect(link.searchParams.get('next')).toBe(prefix + path);
+});

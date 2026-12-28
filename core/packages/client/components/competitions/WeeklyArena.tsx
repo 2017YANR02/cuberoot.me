@@ -1,5 +1,6 @@
 'use client';
 
+import { competitionLoginHref, useCompetitionPath } from './useCompetitionPath';
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
@@ -18,7 +19,7 @@ import { CompetitionHostAccessContext } from '@/hooks/useCompetitionRole';
 import { useT } from '@/hooks/useT';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { tr, useLang } from '@/i18n/tr';
-import { nextQuery, useAuthUser, useOwnerKey } from '@/lib/auth-store';
+import { useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { persistItem } from '@/lib/safe-storage';
 import { COMPETITION_HOST_PATH, COMPETITIONS_PATH, WEEKLY_ARENA_PATH } from '@/lib/competition-links';
 import {
@@ -62,7 +63,7 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
   const narrow = useIsMobile(959);
   const searchParams = useSearchParams();
   const search = searchParams.toString();
-  const accountHref = '/account' + nextQuery((isZh ? '/zh' : '') + WEEKLY_ARENA_PATH + (search ? `?${search}` : ''));
+  const accountHref = competitionLoginHref(useCompetitionPath(isZh), WEEKLY_ARENA_PATH + (search ? `?${search}` : ''));
   const { meta, now, failed: metaFailed } = useWeeklyArenaClock();
   const [query, setQuery] = useQueryStates(parsers, { history: 'replace' });
   const [focus, setFocus] = useState(false);

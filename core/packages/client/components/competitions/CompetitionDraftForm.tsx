@@ -1,5 +1,6 @@
 'use client';
 
+import { localizedCompetitionHref } from '@/lib/comp-link';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Check } from '@app-foundation/icons/lucide';
 import { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
@@ -345,7 +346,7 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
       }
       setSaved(submit ? admin ? t('比赛已发布。', 'Competition published.') : t('已提交平台审核。', 'Submitted for review.') : t('草稿已保存。', 'Draft saved.'));
       if (competition) onSaved?.();
-      else router.push((lang === 'zh' ? '/zh' : '') + competitionWorkspaceHref('manage', draftId));
+      else router.push(localizedCompetitionHref(competitionWorkspaceHref('manage', draftId), lang === 'zh'));
     } catch (cause) {
       const fallback = !submit ? t('草稿保存失败，请重试。', 'Could not save the draft. Try again.')
         : admin ? t('比赛发布失败，请重试。', 'Could not publish the competition. Try again.')

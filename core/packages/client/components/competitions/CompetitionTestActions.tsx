@@ -1,5 +1,6 @@
 'use client';
 
+import { localizedCompetitionHref } from '@/lib/comp-link';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, FlaskConical, Trophy } from '@app-foundation/icons/lucide';
 import { competitionProjectSupported } from '@cuberoot/shared/timer';
@@ -137,7 +138,7 @@ function CreateTestDialog({ onClose }: { onClose: () => void }) {
         ? `${competitionHref(result.slug)}?entry=${encodeURIComponent(result.registrationId)}`
         : competitionWorkspaceHref('manage', result.id);
       close();
-      router.push((lang === 'zh' ? '/zh' : '') + href);
+      router.push(localizedCompetitionHref(href, lang === 'zh'));
     } catch (cause) {
       setError(testError(cause, t));
     } finally {
@@ -255,7 +256,7 @@ export function CompetitionTestControls({ competition, canStart, onStarted }: {
         setNotice(t('测试赛已开始', 'Test competition started'));
       } else {
         await cleanupCompetitionTest(competition.id, key);
-        router.push((lang === 'zh' ? '/zh' : '') + competitionWorkspaceHref('manage'));
+        router.push(localizedCompetitionHref(competitionWorkspaceHref('manage'), lang === 'zh'));
       }
     } catch (cause) {
       setError(testError(cause, t));

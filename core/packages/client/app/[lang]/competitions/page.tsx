@@ -1,5 +1,6 @@
 'use client';
 
+import { competitionLoginHref, useCompetitionPath } from '@/components/competitions/useCompetitionPath';
 import MoreToggle from '@/components/MoreToggle';
 import { Suspense } from 'react';
 import { parseAsBoolean, useQueryState } from 'nuqs';
@@ -11,7 +12,7 @@ import { WeeklyArenaLobbyCard } from '@/components/competitions/WeeklyArenaLobby
 import { CompetitionListSkeleton, OnlineCompetitions, type CompetitionLobbyRecommendation } from '@/components/competitions/OnlineCompetitions';
 import { useCompetitionRole } from '@/hooks/useCompetitionRole';
 import { useT } from '@/hooks/useT';
-import { hasAdminAccess, nextQuery, useAuthUser, useOwnerKey } from '@/lib/auth-store';
+import { hasAdminAccess, useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { COMPETITION_HOST_PATH, COMPETITION_HOST_TITLE, COMPETITION_WORKSPACES, competitionWorkspaceHref } from '@/lib/competition-links';
 import { CompetitionHeader } from './_components/CompetitionHeader';
 import { FeaturedCompetition, MY_COMPETITIONS_PANEL_ID, MyCompetitions, useMyCompetitions } from './_components/MyCompetitions';
@@ -24,6 +25,7 @@ export default function CompetitionCenter() {
 function CompetitionLobby() {
   const t = useT();
   const currentPath = usePathname() ?? '/competitions';
+  const prefix = useCompetitionPath(currentPath.startsWith('/zh/'));
   const user = useAuthUser();
   const entries = useMyCompetitions(!!user);
   const [personalOpen, setPersonalOpen] = useQueryState('mine', parseAsBoolean.withDefault(false));
@@ -39,7 +41,7 @@ function CompetitionLobby() {
     {user ? <MoreToggle type="button" className="competition-secondary competition-lobby-personal"
       aria-controls={MY_COMPETITIONS_PANEL_ID} expanded={personalOpen} onClick={() => { void setPersonalOpen(!personalOpen); }}>
       <CircleUserRound size={16} aria-hidden="true" />{t('我的比赛', 'My competitions')}
-    </MoreToggle> : <AppLink href={`/account${nextQuery(currentPath)}`} prefetch={false} className="competition-secondary competition-lobby-personal">
+    </MoreToggle> : <AppLink href={competitionLoginHref(prefix, currentPath)} prefetch={false} className="competition-secondary competition-lobby-personal">
       {t('登录', 'Sign in')}
     </AppLink>}
   </>;

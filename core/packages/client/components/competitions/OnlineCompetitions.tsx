@@ -1,5 +1,7 @@
 'use client';
 
+import { localizedCompetitionHref } from '@/lib/comp-link';
+import { competitionLoginHref, useCompetitionPath } from './useCompetitionPath';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
@@ -47,7 +49,7 @@ import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import { competitionErrorMessage } from './competition-error';
 import { persistItem } from '@/lib/safe-storage';
 import { CompetitionHostAccessContext, useCompetitionRole } from '@/hooks/useCompetitionRole';
-import { hasAdminAccess, nextQuery, useAuthUser } from '@/lib/auth-store';
+import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { useLang } from '@/i18n/tr';
 import { eventDisplayName } from '@/lib/wca-events';
 import { formatWcaResult } from '@/lib/wca-format-result';
@@ -167,7 +169,7 @@ export function OnlineCompetitions({ id, mode = 'browse', initialReview = 'event
   id?: string; mode?: CompetitionMode; initialReview?: 'events' | 'organizers'; registeredIds?: ReadonlySet<string>; renderLobbyLead?: RenderLobbyLead;
 }) {
   const t = useT();
-  const lang = useLang();
+  const prefix = useCompetitionPath(useLang() === 'zh');
   const user = useAuthUser();
   const admin = hasAdminAccess(user);
   const insideHost = useContext(CompetitionHostAccessContext);
@@ -176,11 +178,11 @@ export function OnlineCompetitions({ id, mode = 'browse', initialReview = 'event
     : null;
   const access = useCompetitionRole(requiredRole);
   if (mode !== 'browse' && !user) {
-    return <PlatformState kind="permission" compact={mode === 'apply'} permissionHref={`/account${nextQuery((lang === 'zh' ? '/zh' : '') + workspaceHref(mode, id))}`} />;
+    return <PlatformState kind="permission" compact={mode === 'apply'} permissionHref={competitionLoginHref(prefix, workspaceHref(mode, id))} />;
   }
   if (mode === 'browse' && id && isCompetitionTestSlug(id) && !user) {
     return <PlatformState kind="permission" compact message={t('登录后可参加这场测试赛。', 'Sign in to join this test competition.')}
-      permissionHref={'/account' + nextQuery((lang === 'zh' ? '/zh' : '') + href(id))} />;
+      permissionHref={competitionLoginHref(prefix, href(id))} />;
   }
   if (access.failed) return <PlatformState kind="error" onRetry={access.retry} />;
   if (!access.ready) return <PlatformState kind="loading" />;
@@ -666,7 +668,7 @@ function CompetitionDetail({ id, view }: {
     refresh();
     const order = added[0];
     if (order && !order.confirmed && order.totalAmountMinor > 0) {
-      router.push((lang === 'zh' ? '/zh' : '') + '/platform/orders/' + encodeURIComponent(order.orderId));
+      router.push(localizedCompetitionHref('/platform/orders/' + encodeURIComponent(order.orderId), lang === 'zh'));
     }
   }
 
