@@ -34,9 +34,17 @@ export function structureSnapshot(roots: string[]): string {
       if (ignored(item.name)) continue;
       const path = join(root, item.name);
       if (item.isDirectory()) {
-        if (nested || sourceDirs.has(item.name)) { entries.push(path + '/'); walk(path, true); }
+        if (nested || sourceDirs.has(item.name)) {
+          // Recursive watchers cover new subdirectories. Only a new source root needs reattachment.
+          if (!nested) entries.push(path + '/');
+          walk(path, true);
+        }
       } else if (item.isFile()) {
         if (!nested && (item.name === 'next-env.d.ts' || !/\.(?:[cm]?[jt]sx?|css|scss|sass|less|json)$/.test(item.name))) continue;
+        // Next tracks JS/TS module and route changes. Restarting here disconnects
+        // active requests and drops the entire dev cache for every added helper.
+        // Keep stylesheet, package export and workspace-level config recovery.
+        if (nested && /\.[cm]?[jt]sx?$/.test(item.name)) continue;
         entries.push(path);
         if (!nested && item.name === 'package.json') entries.push(readFileSync(path, 'utf8'));
       }
