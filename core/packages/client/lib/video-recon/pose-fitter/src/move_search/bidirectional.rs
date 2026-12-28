@@ -1071,6 +1071,9 @@ impl Bidirectional {
     pub(super) fn take_events(&mut self) -> Vec<usize> {
         std::mem::take(&mut self.events)
     }
+    pub(super) fn anchor_depth(&self) -> usize {
+        self.length
+    }
     pub(super) fn anchor_frame(&self, frames: &[Prepared]) -> usize {
         frames[self.length - 1].frame
     }
@@ -1500,6 +1503,42 @@ mod tests {
             assert_eq!(result["deferred"], 0);
             assert_eq!(result["steps"][2]["state_moves"], serde_json::json!(["R'"]));
         }
+    }
+
+    #[test]
+    fn video_only_resampling_returns_the_verified_source_timeline() {
+        // One conflicting opening view exhausts the dense reverse pass.
+        // The staggered pass infers R, then independent replay uses every view.
+        let (_, frames) = inputs("R");
+        let (_, conflict) = inputs("U");
+        let views = [&frames[0], &conflict[0], &frames[0], &frames[0], &frames[0],
+            &frames[1], &frames[2], &frames[3]];
+        let mut engine = Engine::new(Config {
+            fps: 60., infer_scramble: true, state_limit: 3000, branch_widths: vec![1, 3],
+            ..Config::default()
+        }).unwrap();
+        for (sequence, mut frame) in views.into_iter().cloned().enumerate() {
+            frame.sequence = sequence;
+            frame.frame = sequence * 2;
+            frame.timestamp_ms = Some((sequence as u64 * 100 + 1) / 3);
+            engine.push(frame).unwrap();
+        }
+        engine.end().unwrap();
+        let result = finish(&mut engine, 16);
+        assert_eq!(result["status"], "solved");
+        assert_eq!(result["inferred_scramble"], "R");
+        let attempts = result["search_attempts"].as_array().unwrap();
+        assert_eq!(attempts[0]["status"], "exhausted");
+        assert!(attempts.iter().any(|a| a["status"] == "solved"
+            && a["samples"].as_u64().unwrap() < views.len() as u64));
+        let verification = attempts.last().unwrap();
+        assert_eq!(verification["verification"], true);
+        assert_eq!(verification["samples"], views.len());
+        // Two trailing solved views confirm the anchor, outside the solve itself.
+        let timeline: Vec<_> = result["steps"].as_array().unwrap().iter()
+            .map(|step| step["frame_index"].as_u64().unwrap()).collect();
+        assert_eq!(timeline, [0, 2, 4, 6, 8, 10]);
+        assert_eq!(result["solved_frame_index"], result["solved_anchor_frame"]);
     }
 
     #[test]

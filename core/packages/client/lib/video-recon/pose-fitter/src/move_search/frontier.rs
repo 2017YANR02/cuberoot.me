@@ -563,6 +563,7 @@ pub struct Frontier {
     serial: usize,
     stage_start: usize,
     pub winner: Option<usize>,
+    pub(super) minimum_solution_depth: usize,
     best: usize,
     pub status: String,
     pub colors: Vec<String>,
@@ -628,6 +629,7 @@ impl Frontier {
             serial: 0,
             stage_start: 0,
             winner: None,
+            minimum_solution_depth: 0,
             best: 0,
             status: "waiting_for_frames".into(),
             colors,
@@ -790,7 +792,7 @@ impl Frontier {
             let node = self.nodes[id].clone();
             self.nodes[id].status = 2;
             self.stats.furthest_frames = self.stats.furthest_frames.max(node.context.depth);
-            if t.solved(&node.context.state, &self.colors) {
+            if node.context.depth >= self.minimum_solution_depth && t.solved(&node.context.state, &self.colors) {
                 self.winner = Some(id);
                 self.status = "solved".into();
                 break;

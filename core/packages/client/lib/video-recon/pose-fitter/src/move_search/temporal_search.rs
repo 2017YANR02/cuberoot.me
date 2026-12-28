@@ -71,7 +71,13 @@ impl TemporalSearch {
             if self.next == self.replay.len() {
                 if engine.end().is_err() {
                     self.finish(None);
-                } else if self.candidate.is_none() && self.replay.len() == self.frames.len() {
+                } else if self.candidate.is_some() {
+                    // A forward-only win on an ambiguous early view would truncate
+                    // the replay even though the reverse anchor is much later.
+                    if let Some(search) = &engine.bidirectional {
+                        engine.frontier.minimum_solution_depth = search.anchor_depth();
+                    }
+                } else if self.replay.len() == self.frames.len() {
                     // Full-density evidence retry only. It must pass the same
                     // independent, unmodified bidirectional replay as other retries.
                     if let Some(search) = engine.bidirectional.as_mut() {
@@ -165,7 +171,7 @@ impl TemporalSearch {
         let mut config = self.config.clone();
         config.state_limit = remaining;
 
-        if let Some(candidate) = self.candidate.take() {
+        if let Some(mut candidate) = self.candidate.take() {
             // Reaching the solved state is insufficient. Both searches must
             // independently describe the same moves, allowing adjacent turns
             // of the same axis to combine or cancel.
@@ -173,15 +179,13 @@ impl TemporalSearch {
                 && result["solved_anchor_frame"].is_number()
                 && same_turns(&engine.tables, &candidate, &result)
             {
+                // Both cadence retries and gap retries can omit source frames.
+                // Only the scramble comes from the candidate, never its timeline.
+                result["inferred_scramble"] = candidate["inferred_scramble"].take();
                 if let Some(trial) = self.gap_trial.take() {
-                    // Use the verified source timeline, including moves inside
-                    // skipped spans. Do not export the accelerated candidate.
-                    result["inferred_scramble"] = candidate["inferred_scramble"].clone();
                     result["skipped_spans"] = Value::Array(trial.spans);
-                    self.finish(Some(result));
-                } else {
-                    self.finish(Some(candidate));
                 }
+                self.finish(Some(result));
                 return;
             }
             self.gap_trial = None;
