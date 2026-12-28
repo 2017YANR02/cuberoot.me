@@ -3,6 +3,7 @@
 // 前两个走后端 /v1/wca/person-misc(SQL over wca_results_flat);省份用 comps + 静态 comp→省份表客户端算.
 // 复刻 cubingchina results/p 的 closestCubers / seenCubers / visitedProvinces.
 
+import { useT } from '@/hooks/useT';
 import { useEffect, useMemo, useState } from 'react';
 import PersonLink from '@/components/PersonLink';
 import { CompCell } from '@/components/CompCell/CompCell';
@@ -22,7 +23,7 @@ interface Props {
 }
 
 export default function MiscTab({ profile, comps, isZh }: Props) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   const wcaId = profile.person.wca_id;
   const [misc, setMisc] = useState<WcaPersonMisc | null>(null);
   const [err, setErr] = useState(false);

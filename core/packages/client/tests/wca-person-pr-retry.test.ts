@@ -41,6 +41,7 @@ vi.mock('@/components/LoadingIndicator', () => ({
   LoadingIndicator: ({ children }: { children?: unknown }) => createElement('span', {}, String(children ?? '')),
 }));
 vi.mock('@/i18n/tr', () => ({
+  useLang: () => 'en',
   tr: (text: { en: string }) => text.en,
 }));
 

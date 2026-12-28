@@ -3,6 +3,7 @@
 // 切换 当前 / 历史最佳排名 (历史从 server 拉 historical_ranks_snapshot 衍生数据).
 // 复选框:显示排名 / 显示领奖台.
 
+import { useT } from '@/hooks/useT';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RankCell } from '../RankCell';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
@@ -40,7 +41,7 @@ interface Props {
 }
 
 export default function PersonPRTable({ profile, results, isZh, inclCancelled, mode }: Props) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   const [hist, setHist] = useState<PersonBestRanksResponse | null>(null);
   const [histLoading, setHistLoading] = useState(false);
   const [histError, setHistError] = useState<string | null>(null);
@@ -259,7 +260,7 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
 //   跟随页头「当前 / 历史最佳排名」toggle:historical=true 时整块显示历史最佳(名次 + 年份),否则显示当前.
 //   SoCR 数据未填充(socr=null)时该行显示占位 —,不误显.数据 lazy fetch;整块无数据时不渲染.
 function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, inclCancelled, selEvents, onClearSel }: { wcaId: string; isZh: boolean; showPodium: boolean; countryIso2: string; historical: boolean; inclCancelled: boolean; selEvents: ReadonlySet<string>; onClearSel: () => void }) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   const [sor, setSor] = useState<PersonSorResponse | null>(null);
   // 历史最佳只有 17 口径(sor_historical_best 无废止维度)→ historical 模式忽略开关,免得三行全空
   const effCancelled = inclCancelled && !historical;

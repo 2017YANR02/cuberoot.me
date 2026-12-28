@@ -4,6 +4,7 @@
 //   2. 趋势 (成绩趋势折线 + 排名历史曲线,两图叠放)
 //   3. 分布 动态分布可视化 (DistributionViz)
 
+import { useT } from '@/hooks/useT';
 import { memo, useState, useEffect, useMemo, useCallback } from 'react';
 import { useResultMetricTransition } from './useResultMetricTransition';
 import Link from '@/components/AppLink';
@@ -82,7 +83,7 @@ type ReconFilter = 'all' | 'recon' | 'timing';
 const RESULT_BATCH_SIZE = 10;
 
 export default function ByEventView({ profile, results, comps, reconLookup, eventId, isZh, showAttemptRanks, onToggleAttemptRanks, femaleRecordLookup }: Props) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   // 3 选一:成绩(轮次表)/ 趋势(成绩+排名两图)/ 分布。
   // 默认落「成绩」—— 打开项目即见结果表,且 #r- 深链锚点所在的表默认已挂载。
   const [view, setView] = useState<SubSub>('all');
@@ -165,7 +166,7 @@ export default function ByEventView({ profile, results, comps, reconLookup, even
             <div className="wp-trend-h">{t('排名趋势', 'Rank Trend')}</div>
             {histLoading && <ContentSkeleton variant="table" />}
             {!histLoading && hist && hist.rows.length > 0 && (
-              <RankChart hist={hist} isZh={isZh} />
+              <RankChart hist={hist} />
             )}
             {!histLoading && hist && hist.rows.length === 0 && (
               <div className="wp-empty">{t('暂无年度排名数据', 'No yearly rank data')}</div>
@@ -221,7 +222,7 @@ const EventRoundsList = memo(function EventRoundsList({
   isZh: boolean;
   showAttemptRanks: boolean;
 }) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   const { map: changeMap, refresh: refreshChanges } = useRowChangeMap(wcaId);
   const viewer = useAuthUser();
   const myWcaId = viewer?.wcaId;
@@ -888,7 +889,7 @@ function BestChart({
   compById: Map<string, WcaCompetition>;
   isZh: boolean;
 }) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   const isMbld = eventId === '333mbf';
   const isFmc  = eventId === '333fm';
 
@@ -1037,8 +1038,8 @@ function formatTime(sec: number): string {
 // ─── 历史成绩排名 折线图 ──────────────────────────────────────────────
 // echarts 版,直接 fork 自 cubing.pro `ResultWIthEventRankingTimers.tsx` (GPL-3.0)
 // 6 条 series (NR/CR/WR × single/avg) + dataZoom slider + 触摸 + tooltip
-function RankChart({ hist, isZh }: { hist: PersonRankHistoryResponse; isZh: boolean }) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+function RankChart({ hist }: { hist: PersonRankHistoryResponse }) {
+  const t = useT();
 
   const rows = hist.rows.slice().sort(
     (a, b) => (a.year * 12 + (a.month ?? 0)) - (b.year * 12 + (b.month ?? 0))

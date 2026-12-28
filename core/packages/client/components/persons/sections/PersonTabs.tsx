@@ -111,7 +111,7 @@ export default function PersonTabs({ profile, results, comps, liveResults, liveC
             <CompetitionGroupAwards key={profile.person.wca_id} rows={awards.data?.rows ?? []} personal isZh={isZh} error={awards.error} stale={awards.data?.stale} />
             {!awards.error && awards.data?.rows.length === 0 && <p>{t('暂无已收录的分组获奖记录', 'No category awards collected yet')}</p>}
           </> : <LoadingIndicator>{t('加载中…', 'Loading…')}</LoadingIndicator>)}
-          {effectiveActive === 'events' && <EventStatsTab results={results} comps={comps} isZh={isZh} />}
+          {effectiveActive === 'events' && <EventStatsTab results={results} comps={comps} />}
           {effectiveActive === 'milestones' && <MilestonesTab profile={profile} results={results} comps={comps} isZh={isZh} />}
           {effectiveActive === 'cities' && <LitCitiesTab profile={profile} comps={comps} isZh={isZh} />}
           {effectiveActive === 'misc' && <MiscTab profile={profile} comps={comps} isZh={isZh} />}

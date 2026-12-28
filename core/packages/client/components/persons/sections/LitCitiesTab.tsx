@@ -2,6 +2,7 @@
 // 点亮城市 tab:列表 + 跳到 /globe(maplibre 矢量地球,已支持 ?wcaId= 进入 cuber 模式).
 // 之前内嵌 react-globe.gl 的 3D 球已废弃 — 体验和 /globe 重复且贴图丑.
 
+import { useT } from '@/hooks/useT';
 import { useEffect, useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
 import { Globe2 } from '@app-foundation/icons/lucide';
@@ -20,7 +21,7 @@ interface Props {
 }
 
 export default function LitCitiesTab({ profile, comps, isZh }: Props) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   const [canonicalCities, setCanonicalCities] = useState<{
     comps: WcaCompetition[];
     labels: Map<string, string>;

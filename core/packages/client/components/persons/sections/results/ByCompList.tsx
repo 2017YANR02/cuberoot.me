@@ -2,6 +2,7 @@
 // 按比赛:每场比赛一组,每行 (项目 / 轮次 / 排名 / 单次 / 平均 / 各次尝试).
 // 进步(PB)染色 + regional record 标签.
 
+import { useT } from '@/hooks/useT';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { tr } from '@/i18n/tr';
 import Link from '@/components/AppLink';
@@ -62,7 +63,7 @@ interface CompetitionGroup {
 // 轮次显示元数据走 utils/wca_round_meta (ByEventView / 复盘页同场比赛表也用)
 
 export default function ByCompList({ wcaId, personName, personCountry, results, comps, reconLookup, isZh, showAttemptRanks, onToggleAttemptRanks, femaleRecordLookup }: Props) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   const { map: changeMap, refresh: refreshChanges } = useRowChangeMap(wcaId);
   const viewer = useAuthUser();
   const myWcaId = viewer?.wcaId;
