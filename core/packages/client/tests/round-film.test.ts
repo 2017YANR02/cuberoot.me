@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { hz, locate } from '../lib/video-tools/round/locate';
-import { bounds, newClip, scoreboard, type Project } from '../lib/video-tools/round/project';
+import { bounds, newClip, playbackRange, scoreboard, type Project } from '../lib/video-tools/round/project';
 
 function round(scores: string[]): Project {
   return { format: 'Ao5', competition: '', event: '333', person: '', iso2: '', round: '', rank: '2', note: '', mute: false,
@@ -43,4 +43,14 @@ test('shared recording uses ordered non-overlapping stops and respects cuts and 
   expect(locate(motion, [1], pair)).toBeUndefined();
   expect(locate(motion, [], [{ duration: 2, stop: 2.24 }, pair[1]])).toEqual([2.24, 138 / hz]);
   expect(locate(motion.fill(0), [], pair)).toBeUndefined();
+});
+
+test('highlights keep the fastest published result in full without retiming the source', () => {
+  const p = round(['3.00+2', '3.61', 'DNF', '4.63', '4.00']);
+  p.highlights = true;
+  expect(playbackRange(p, 0).length).toBeCloseTo(2.2);
+  expect(playbackRange(p, 1).from).toBeCloseTo(7.95 - 3.61 - .35);
+  expect(playbackRange(p, 4).length).toBeCloseTo(3.35);
+  expect(playbackRange(p, 4).start).toBeCloseTo(3.95);
+  expect(p.clips[4].from).toBeUndefined();
 });

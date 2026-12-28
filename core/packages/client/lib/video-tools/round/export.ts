@@ -45,7 +45,7 @@ function* sampleTimes(span: Span, fps: number) {
 export async function exportRound(project: Project, art: Artwork, signal: AbortSignal,
   progress: (percent: number) => void) {
   const fps = project.clips.some(c => (c.source.timeline?.fps ?? 0) > 35) ? 60 : 30;
-  const spans = roundFrames(project.clips, fps);
+  const spans = roundFrames(project, fps);
   if (spans.length !== formats[project.format] || spans.some(s => !s.ready)) throw new Error('Incomplete round');
   const total = spans.reduce((n, s) => n + s.count, 0);
   const paint = makePainter(project, art);

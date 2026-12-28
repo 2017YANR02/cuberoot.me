@@ -35,6 +35,7 @@ export interface Project {
   format: Format;
   clips: Clip[];
   mute: boolean;
+  highlights?: boolean;
 }
 
 export function newClip(source: Source): Clip {
@@ -84,10 +85,29 @@ export function bounds(clip: Clip, last: boolean) {
   return { start, stop, score, from, to, length, ready };
 }
 
-export function roundFrames(clips: Clip[], fps: number) {
+export function bestAttempt(clips: Clip[]) {
+  const scores = clips.map(c => parseScore(c.score)?.cs ?? 0).map(cs => cs > 0 ? cs : Infinity);
+  return scores.indexOf(Math.min(...scores));
+}
+
+// Shorten only the playback window. Scoreboard time, reconstruction cues and
+// user edits all stay on the original source clock, including in the preview.
+export function playbackRange(project: Project, index: number) {
+  const { clips } = project;
+  const last = index === clips.length - 1;
+  const range = bounds(clips[index], last);
+  if (!project.highlights || clips.length === 1 || !range.ready) return range;
+  const best = bestAttempt(clips) === index;
+  const from = Math.max(range.from, best ? range.start - .35 : range.stop - 1.5);
+  const to = Math.min(range.to, range.stop + (last ? 1.85 : .7));
+  return { ...range, from, to, length: range.stop + (last ? 1.85 : .7) - from };
+}
+
+export function roundFrames(project: Project, fps: number) {
+  const { clips } = project;
   let cursor = 0;
   return clips.map((clip, i) => {
-    const range = bounds(clip, i === clips.length - 1);
+    const range = playbackRange(project, i);
     const count = Math.ceil(range.length * fps - 1e-6);
     const first = cursor;
     cursor += count;

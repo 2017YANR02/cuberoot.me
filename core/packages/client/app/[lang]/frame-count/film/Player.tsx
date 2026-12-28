@@ -5,7 +5,7 @@ import { timecode } from '@/lib/video-recon/engine/solve-range';
 import { filmCube } from '@/lib/video-tools/round/cube';
 import type { CaptionCube } from '@/lib/video-tools/caption-cube';
 import { makePainter, type Artwork } from '@/lib/video-tools/round/paint';
-import { bounds, type Clip, type Project } from '@/lib/video-tools/round/project';
+import { bounds, playbackRange, type Clip, type Project } from '@/lib/video-tools/round/project';
 import type { VideoRotation } from '@/lib/video-tools/orientation';
 
 interface Props {
@@ -24,7 +24,7 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
   const t = useT();
   const clip = project.clips[index];
   const { file, duration, timeline } = clip.source;
-  const { start, stop, from, to, length, score, ready } = bounds(clip, index === project.clips.length - 1);
+  const { start, stop, from, to, length, score, ready } = playing ? playbackRange(project, index) : bounds(clip, index === project.clips.length - 1);
   const paint = useMemo(() => makePainter(project, art), [project, art]);
   const [model, setModel] = useState<{ clip: Clip; cube: CaptionCube }>();
   useEffect(() => {

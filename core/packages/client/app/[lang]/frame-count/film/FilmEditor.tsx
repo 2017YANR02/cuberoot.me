@@ -221,7 +221,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
       const { exportRound } = await import('@/lib/video-tools/round/export');
       await loadFilmFonts(art, p.person);
       const blob = await exportRound(p, art, controller.signal, progress);
-      const name = [p.person, p.competition, p.event, p.round, p.format].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]/g, '-');
+      const name = [p.person, p.competition, p.event, p.round, p.format, p.highlights && clips.length > 1 && t('高光', 'Highlights')].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]/g, '-');
       downloadBlob(name + '.mp4', blob);
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -327,6 +327,10 @@ export default function FilmEditor({ active }: { active: boolean }) {
           </details>
           {!ready && <small>{clips.length < formats[p.format] ? t('请补齐本轮视频，或调整赛制', 'Add missing clips or change the format') :
             t('填写成绩并逐把标记拍表。罚时可写 4.11+2，也可填 DNF 或 DNS。', 'Enter results and mark each stop. Use 4.11+2, DNF or DNS for penalties.')}</small>}
+          {clips.length > 1 && <div>
+            <BoolToggle label={t('高光合集', 'Highlights')} value={!!p.highlights} onChange={highlights => change({ highlights })} />
+            {p.highlights && <small>{t('完整保留最快一把，其他只留拍表前 1.5 秒和成绩。', 'Keep the fastest solve in full and the last 1.5 seconds and result of each other solve.')}</small>}
+          </div>}
           <div className="rf-row rf-actions">
             <button disabled={!ready} className="rf-soft" onClick={() => { select(0); play(true); }}><Play size={16} />{t('预览成片', 'Preview film')}</button>
             <button disabled={!ready} className="rf-primary" onClick={encode}><Download size={17} />{t('导出 MP4', 'Export MP4')}</button>
