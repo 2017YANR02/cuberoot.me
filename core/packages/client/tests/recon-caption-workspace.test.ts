@@ -43,15 +43,17 @@ it('previews and exports the verified cues from one review surface, and drops st
   dialog.append(host, frame, settings, playerMenu);
   document.body.append(dialog);
   const readReviewPlaybackTime = vi.fn((now: number) => 1.2 + now * .25 / 1000);
-  const workspace = { setPreviewFraming: vi.fn(), readReviewPlaybackTime } as unknown as VideoReviewSurface['workspace'];
+  const drawExportWireframe = vi.fn(), drawExportHands = vi.fn();
+  const workspace = { setPreviewFraming: vi.fn(), readReviewPlaybackTime, drawExportWireframe, drawExportHands } as unknown as VideoReviewSurface['workspace'];
   const file = new File(['movie'], 'source.mp4');
   const output = new File(['encoded'], 'source-sub.mp4');
   const draft = { solution: 'R', cues: [{ text: 'R', start: .6, end: 1.5, marks: [{ start: .78, end: 1.24 }] }] };
   const onUse = vi.fn();
   const onApply = vi.fn();
   const setSolidFoundation = vi.fn();
+  let tracking = false;
   function show(presentedTimestamp: number, recognized = true, cubeEngine: VideoReviewSurface['cubeEngine'] = 'three', solidFoundation = false, running = false) {
-    const view = { presentedTimestamp, running, position: 1.9, duration: 2, videoSize: { width: 480, height: 640 } } as VideoReviewSurface['view'];
+    const view = { presentedTimestamp, running, showWireframe: tracking, handStatus: tracking ? 'ready' : undefined, position: 1.9, duration: 2, videoSize: { width: 480, height: 640 } } as VideoReviewSurface['view'];
     return act(async () => root.render(createElement(ReconCaptionEditor, {
       file, solution: '', scramble: "R'", event: '3x3', recognition: recognized ? draft : undefined, review: { view, workspace, overlay, settings, playerMenu, cubeEngine, solidFoundation, setSolidFoundation }, onUse, onApply: recognized ? onApply : undefined,
     })));
@@ -205,6 +207,35 @@ it('previews and exports the verified cues from one review surface, and drops st
     expect(renderReconVideo).toHaveBeenCalledTimes(2);
     expect(onUse).toHaveBeenCalledTimes(2);
     expect(downloadBlob).toHaveBeenCalledOnce();
+
+    // Custom exports must not reuse a preview containing tracking layers.
+    tracking = true;
+    await show(1.2, true, 'cubing', true);
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL() { return 'blob:preview'; }
+      static revokeObjectURL() {}
+    });
+    const customExport = async (includeOverlays: boolean) => {
+      vi.mocked(renderReconVideo).mockClear().mockResolvedValueOnce(output);
+      await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Export"]')!.click());
+      await act(async () => [...dialog.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        .find(item => item.textContent === 'Custom trim and crop')!.click());
+      const editor = document.querySelector('[aria-label="Custom export"] .recon-caption-editor')!;
+      if (!includeOverlays) await act(async () => editor.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+      await act(async () => { editor.querySelector<HTMLButtonElement>('button.btn-primary')!.click(); await vi.dynamicImportSettled(); });
+      expect(renderReconVideo).toHaveBeenCalledOnce();
+      return vi.mocked(renderReconVideo).mock.lastCall!;
+    };
+    const withTracking = await customExport(true);
+    const ctx = layer.getContext('2d')!;
+    withTracking[8]!(ctx, 1.2);
+    expect(drawExportWireframe).toHaveBeenCalledWith(ctx, 1.2, undefined);
+    expect(drawExportHands).toHaveBeenCalledWith(ctx, 1.2, undefined);
+    const clean = await customExport(false);
+    expect(clean[1]).toEqual([]);
+    expect(clean[5]).toBeUndefined();
+    expect(clean[8]).toBeUndefined();
+
     await show(0, false);
     await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Export"]')!.click());
     const exportOptions = [...dialog.querySelectorAll<HTMLButtonElement>('[role="option"]')];

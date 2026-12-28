@@ -512,7 +512,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       controller.signal.throwIfAborted();
       cube?.setSolidFoundation?.(solidFoundation);
       const overlays = selection?.captions !== false;
-      const paintOverlay = paintHands ? (ctx: CanvasRenderingContext2D, time: number, exportCrop?: PixelCrop) => {
+      const paintOverlay = !overlays ? undefined : paintHands ? (ctx: CanvasRenderingContext2D, time: number, exportCrop?: PixelCrop) => {
         paintWireframe?.(ctx, time, exportCrop);
         paintHands(ctx, time, exportCrop);
       } : paintWireframe;
