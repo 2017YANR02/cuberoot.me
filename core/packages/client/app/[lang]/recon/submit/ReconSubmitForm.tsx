@@ -434,12 +434,13 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     params: {
       personId: form.personId,
       person: form.person,
-      wcaScramble: form.wcaScramble,
-      optimalScramble: form.optimalScramble,
-      scramble: form.scramble,
+      event: form.event,
+      wcaScramble: normalizeReconScrambleSpacing(form.event || '', form.wcaScramble || ''),
+      optimalScramble: normalizeReconScrambleSpacing(form.event || '', form.optimalScramble || ''),
+      scramble: normalizeReconScrambleSpacing(form.event || '', form.scramble || ''),
       excludeId: isEditing && editId ? Number(editId) : undefined,
     },
-  }), [editViewerKey, form.personId, form.person, form.wcaScramble, form.optimalScramble, form.scramble, isEditing, editId]);
+  }), [editViewerKey, form.event, form.personId, form.person, form.wcaScramble, form.optimalScramble, form.scramble, isEditing, editId]);
   const [duplicate, setDuplicate] = useState<{ query: typeof duplicateQuery; id: number } | null>(null);
   const dupId = duplicate?.query === duplicateQuery ? duplicate.id : null;
   const [unsolvedSubmissionKey, setUnsolvedSubmissionKey] = useState<string | null>(null);
@@ -1878,9 +1879,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     submitting.current = true;
     setSaving(true);
     try {
-      const wcaScramble = normalizeReconScrambleSpacing(form.event || '', form.wcaScramble || '');
-      const optimalScramble = normalizeReconScrambleSpacing(form.event || '', form.optimalScramble || '');
-      const scramble = normalizeReconScrambleSpacing(form.event || '', form.scramble || '');
+      const { wcaScramble, optimalScramble, scramble } = duplicateQuery.params;
       if (solution !== (form.solution || '') || wcaScramble !== (form.wcaScramble || '') || optimalScramble !== (form.optimalScramble || '') || scramble !== (form.scramble || '')) {
         setForm(previous => ({ ...previous, solution, wcaScramble, optimalScramble, scramble }));
       }

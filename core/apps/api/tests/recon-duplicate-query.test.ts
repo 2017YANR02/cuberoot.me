@@ -25,7 +25,7 @@ describe('buildDuplicateQuery (same player + same scramble)', () => {
     expect(dup!.sql).toContain('person_id = ?');
     expect(dup!.sql).toContain("AND visibility = 'public'");
     expect(dup!.sql).not.toContain('added_by_id');
-    expect(dup!.sql).toContain('"wca_scramble" = ?');
+    expect(dup!.sql).toContain('ARRAY[wca_scramble, optimal_scramble, scramble]');
     expect(dup!.params).toEqual(['2015ABCD01', SCR]);
   });
 
@@ -43,7 +43,7 @@ describe('buildDuplicateQuery (same player + same scramble)', () => {
 
   it('falls back to optimal_scramble when no wca_scramble', () => {
     const dup = buildDuplicateQuery({ person_id: '2015X', optimal_scramble: SCR2 });
-    expect(dup!.sql).toContain('"optimal_scramble" = ?');
+    expect(dup!.sql).toContain('ARRAY[wca_scramble, optimal_scramble, scramble]');
     expect(dup!.params).toEqual(['2015X', SCR2]);
   });
 
@@ -54,14 +54,14 @@ describe('buildDuplicateQuery (same player + same scramble)', () => {
       optimal_scramble: '',
       scramble: SCR2,
     });
-    expect(dup!.sql).toContain('"scramble" = ?');
+    expect(dup!.sql).toContain('ARRAY[wca_scramble, optimal_scramble, scramble]');
     expect(dup!.params).toEqual(['2015X', SCR2]);
   });
 
-  it('prefers wca_scramble over optimal_scramble', () => {
-    const dup = buildDuplicateQuery({ person_id: '2015X', wca_scramble: SCR, optimal_scramble: SCR2 });
-    expect(dup!.sql).toContain('"wca_scramble" = ?');
-    expect(dup!.params).toEqual(['2015X', SCR]);
+  it('retains all distinct representations after whitespace normalization', () => {
+    const dup = buildDuplicateQuery({ person_id: '2015X', wca_scramble: SCR, optimal_scramble: SCR2, scramble: SCR.replace(/ /g, "\n   ") });
+    expect(dup!.sql).toContain('ARRAY[wca_scramble, optimal_scramble, scramble]');
+    expect(dup!.params).toEqual(['2015X', SCR, SCR2]);
   });
 
   it('returns null for placeholder scrambles (e.g. "?") — they are NOT duplicates', () => {

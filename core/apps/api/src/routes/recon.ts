@@ -406,13 +406,16 @@ reconRoutes.get('/recon/check-duplicate', async (c) => {
   // 判重口径 = 同选手 + 同打乱(见 buildDuplicateQuery);与 POST/PUT 的拒绝逻辑同源,
   // 保证前端「已存在」提示和后端实际拒绝完全一致。
   const excludeId = c.req.query('excludeId');
-  const dup = buildDuplicateQuery({
+  const row = {
+    event: c.req.query('event'),
     person_id: c.req.query('personId'),
     person: c.req.query('person'),
     wca_scramble: c.req.query('wcaScramble'),
     optimal_scramble: c.req.query('optimalScramble'),
     scramble: c.req.query('scramble'),
-  }, { viewer, excludeId: excludeId ? Number(excludeId) : undefined });
+  };
+  normalizeReconScrambleRow(row);
+  const dup = buildDuplicateQuery(row, { viewer, excludeId: excludeId ? Number(excludeId) : undefined });
 
   if (!dup) return c.json({ exists: false });
 

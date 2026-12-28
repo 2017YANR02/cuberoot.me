@@ -128,6 +128,22 @@ describe('ReconSubmitForm editing', () => {
     }));
   });
 
+  it('preflights the same normalized scramble as the final edit', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(getRecon).mockResolvedValueOnce(solve);
+      await render('7');
+      await act(async () => setNativeValue(host.querySelector<HTMLTextAreaElement>('.submit-scramble-textarea')!, ' RU  F\n   B '));
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      const params = vi.mocked(checkDuplicate).mock.calls.at(-1)![0];
+      expect(params.wcaScramble).toBe('R U F\nB');
+      await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+      expect(updateRecon).toHaveBeenCalledWith(7, expect.objectContaining({ wcaScramble: params.wcaScramble }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('drops the previous duplicate immediately, ignores late matches and permits a save during debounce', async () => {
     vi.useFakeTimers();
     try {

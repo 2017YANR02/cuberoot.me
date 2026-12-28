@@ -583,7 +583,7 @@ export function isRealScramble(s: unknown): boolean {
  * 构建「同选手 + 同打乱」去重查询(命中即重复)。
  * 同一打乱所有选手共用,所以选手 + 打乱必须同时相同才算重复(光打乱相同是同组不同人)。
  *   选手 = person_id(优先 WCA ID)否则 person 名;
- *   打乱 = wca_scramble(优先 WCA 真实打乱)否则 optimal_scramble,最后回退普通 scramble。
+ *   打乱 = 有效的官方、最优和普通打乱任一跨栏匹配。
  * 打乱为占位/空(isRealScramble=false)或选手为空 → 无法判重(返回 null,直接放行)。
  * 判重只提示公开记录和查看者本人提交的记录，管理员也不例外。编辑时用 excludeId 排除自身。
  * @returns {sql, params} 查到行即重复,null = 不判重
@@ -594,23 +594,19 @@ export function buildDuplicateQuery(
 ): { sql: string; params: unknown[] } | null {
   const personId = typeof row.person_id === 'string' ? row.person_id.trim() : '';
   const person = typeof row.person === 'string' ? row.person.trim() : '';
-  const wcaScramble = typeof row.wca_scramble === 'string' ? row.wca_scramble : '';
-  const optScramble = typeof row.optimal_scramble === 'string' ? row.optimal_scramble : '';
-  const scramble = typeof row.scramble === 'string' ? row.scramble : '';
+  // Compare every supplied representation with every stored one, including
+  // legacy rows where consecutive spaces or line breaks were preserved.
+  const scrambles = [...new Set([row.wca_scramble, row.optimal_scramble, row.scramble]
+    .map(value => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '')
+    .filter(isRealScramble))];
+  if (!scrambles.length || (!personId && !person)) return null;
 
-  // 打乱:优先 WCA 真实打乱,占位/空则退回最优打乱和普通打乱;都不是真打乱 → 不判重
-  let scrambleCol = '';
-  let scrambleVal = '';
-  if (isRealScramble(wcaScramble)) { scrambleCol = 'wca_scramble'; scrambleVal = wcaScramble; }
-  else if (isRealScramble(optScramble)) { scrambleCol = 'optimal_scramble'; scrambleVal = optScramble; }
-  else if (isRealScramble(scramble)) { scrambleCol = 'scramble'; scrambleVal = scramble; }
-  if (!scrambleCol || (!personId && !person)) return null;
-
-  const params: unknown[] = [];
+  const params: unknown[] = [personId || person, ...scrambles];
   const personClause = personId ? 'person_id = ?' : 'person = ?';
-  params.push(personId || person);
-  let sql = `SELECT id FROM recons WHERE ${personClause} AND "${scrambleCol}" = ?`;
-  params.push(scrambleVal);
+  let sql = `SELECT id FROM recons WHERE ${personClause} AND EXISTS (
+    SELECT 1 FROM unnest(ARRAY[wca_scramble, optimal_scramble, scramble]) AS candidate(s)
+    WHERE btrim(regexp_replace(candidate.s, '\\s+', ' ', 'g')) IN (${scrambles.map(() => '?').join(', ')})
+  )`;
   if (viewer?.wcaId) {
     sql += " AND (visibility = 'public' OR added_by_id = ?)";
     params.push(viewer.wcaId);

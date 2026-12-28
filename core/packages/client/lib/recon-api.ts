@@ -262,8 +262,9 @@ export async function deleteComment(commentId: number): Promise<{ ok: boolean }>
 interface DuplicateResult { exists: boolean; id?: number }
 
 // 判重口径 = 同选手 + 同打乱(与后端 buildDuplicateQuery 同源)。
-// 选手 = personId(优先)否则 person 名;打乱 = wcaScramble(优先),再回退 optimalScramble / scramble。
+// 选手 = personId(优先)否则 person 名;打乱 = 官方、最优、普通三栏交叉匹配。
 export async function checkDuplicate(params: {
+  event?: string;
   person?: string;
   personId?: string;
   wcaScramble?: string;
@@ -272,6 +273,7 @@ export async function checkDuplicate(params: {
   excludeId?: number;
 }, signal?: AbortSignal): Promise<DuplicateResult> {
   const queryParams: Record<string, string> = {};
+  if (params.event) queryParams.event = params.event;
   if (params.personId) queryParams.personId = params.personId;
   if (params.person) queryParams.person = params.person;
   if (params.wcaScramble) queryParams.wcaScramble = params.wcaScramble;
