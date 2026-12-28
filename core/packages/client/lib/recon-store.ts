@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { wcaToReconEvent } from './wca-events';
 import type { ReconSolve } from '@cuberoot/shared';
 import { listRecons } from './recon-api';
-import { loadCachedSolves, saveCachedSolves } from './recon-cache';
+import { observeReconViewer, reconViewerRevision } from './recon-cache';
 import {
   formatTime, formatReconSingle, formatAvg, formatAoXR, formatResult, formatRound, truncateCs,
 } from './recon-utils';
@@ -141,6 +141,7 @@ const DEFAULT_FILTERS: ReconFilters = {
 };
 
 const PAGE_SIZE = 50;
+let request = 0;
 
 export const useReconStore = create<ReconStoreState & ReconStoreActions>()((set, get) => ({
   allSolves: [],
@@ -153,24 +154,16 @@ export const useReconStore = create<ReconStoreState & ReconStoreActions>()((set,
   pageSize: PAGE_SIZE,
 
   loadAll: async (wcaId?: string) => {
-    // NOTE: stale-while-revalidate——有缓存就先渲染，再后台 fetch 替换
-    const cached = loadCachedSolves(wcaId);
-    if (cached) {
-      set({ allSolves: cached, loading: false, error: null, displayCount: PAGE_SIZE });
-    } else {
-      set({ loading: true, error: null });
-    }
+    const viewer = reconViewerRevision();
+    const current = ++request;
+    set({ loading: true, error: null });
     try {
       const solves = await listRecons(wcaId);
-      set({ allSolves: solves, loading: false, error: null, displayCount: PAGE_SIZE });
-      saveCachedSolves(solves, wcaId);
+      if (viewer !== reconViewerRevision() || current !== request) return;
+      set({ allSolves: solves, loading: false, displayCount: PAGE_SIZE });
     } catch (err) {
-      // NOTE: 有缓存兜底就只静默失败；没缓存才 surface error
-      if (cached) {
-        // 保留缓存数据，不切换到 error 状态
-      } else {
-        set({ error: (err as Error).message, loading: false });
-      }
+      if (viewer !== reconViewerRevision() || current !== request) return;
+      set({ error: (err as Error).message, loading: false });
     }
   },
 
@@ -527,3 +520,7 @@ export const useReconStore = create<ReconStoreState & ReconStoreActions>()((set,
       .sort((a, b) => b.count - a.count);
   },
 }));
+
+observeReconViewer(() => {
+  useReconStore.setState(useReconStore.getInitialState(), true);
+});

@@ -1,44 +1,52 @@
-/**
- * Recon 列表 localStorage 缓存——stale-while-revalidate.
- * Ported 1:1 from packages/client-vite/src/utils/recon_cache.ts.
- */
-import type { ReconSolve } from '@cuberoot/shared';
-import { persistItem } from './safe-storage';
+// A list response can contain unpublished solves. Keep it in the current
+// document only, and retire all derived indexes when viewer privileges change.
+import { useSyncExternalStore } from 'react';
+import { getAuthUser, getRolePreview, subscribeAuthUser } from './auth-store';
 
-const CACHE_VERSION = 2;
-const CACHE_KEY = `recon_list_cache:v${CACHE_VERSION}`;
-const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const listeners = new Set<() => void>();
+let revision = 0;
+let observing = false;
 
-interface CacheEntry {
-  ts: number;
-  wcaId: string;
-  data: ReconSolve[];
+function viewerKey() {
+  const user = getAuthUser();
+  const preview = getRolePreview();
+  return JSON.stringify([user?.uid, user?.wcaId, user?.isAdmin, preview?.id, preview?.role]);
 }
 
-export function loadCachedSolves(wcaId?: string): ReconSolve[] | null {
-  if (typeof window === 'undefined') return null;
+function clearLegacyCache() {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return null;
-    const entry: CacheEntry = JSON.parse(raw);
-    if (entry.wcaId !== (wcaId ?? '')) return null;
-    if (Date.now() - entry.ts > MAX_AGE_MS) return null;
-    return entry.data;
-  } catch {
-    return null;
-  }
+    localStorage.removeItem('recon_list_cache:v2');
+    localStorage.removeItem('recon_list_cache:v1');
+  } catch { /* Storage may be disabled. Never read the old keys. */ }
 }
 
-export function saveCachedSolves(solves: ReconSolve[], wcaId?: string): void {
-  if (typeof window === 'undefined') return;
-  try {
-    const entry: CacheEntry = {
-      ts: Date.now(),
-      wcaId: wcaId ?? '',
-      data: solves,
-    };
-    persistItem(CACHE_KEY, JSON.stringify(entry));
-  } catch {
-    // Quota exceeded → silent
+export function observeReconViewer(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function reconViewerRevision() {
+  if (!observing && typeof window !== 'undefined') {
+    observing = true;
+    clearLegacyCache();
+    let key = viewerKey();
+    subscribeAuthUser(() => {
+      const next = viewerKey();
+      if (next === key) return;
+      key = next;
+      revision++;
+      clearLegacyCache();
+      for (const notify of listeners) notify();
+    });
   }
+  return revision;
+}
+
+function subscribe(listener: () => void) {
+  reconViewerRevision();
+  return observeReconViewer(listener);
+}
+
+export function useReconViewerRevision() {
+  return useSyncExternalStore(subscribe, () => revision, () => 0);
 }

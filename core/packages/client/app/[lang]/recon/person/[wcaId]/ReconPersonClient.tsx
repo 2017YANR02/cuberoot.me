@@ -18,6 +18,7 @@ import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useTranslation } from 'react-i18next';
 import { Bookmark, LogOut, TriangleAlert } from '@app-foundation/icons/lucide';
 import type { ReconSolve } from '@cuberoot/shared';
+import { useReconViewerRevision } from '@/lib/recon-cache';
 import { listPersonRecons } from '@/lib/recon-api';
 import {
   formatAvg, formatRound, formatReconSingle,
@@ -49,6 +50,10 @@ interface RoleFlags { solver: boolean; reconer: boolean; adder: boolean }
 const PAGE_SIZE = 60;
 
 export default function ReconPersonClient() {
+  return <ViewerPersonList key={useReconViewerRevision()} />;
+}
+
+function ViewerPersonList() {
   // Route ships as ONE prerendered sentinel shell ("_") reused for every wcaId (see
   // page.tsx + next.config rewrite): the real id can't come from useParams (yields
   // "_"), so derive it from the browser path. usePathname is the dep so this re-runs
