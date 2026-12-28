@@ -262,6 +262,33 @@ describe('installed App GAN lifecycle integration', () => {
     expect(renders.mock.calls.some(([state]) => state === null)).toBe(false);
   });
 
+  it('resets a keyboard-only run on Escape without creating a solve', async () => {
+    await act(async () => setRadio({ ...radio, phase: 'idle', deviceName: '', facelets: '' }));
+    await settle();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await pressKey('Space');
+    await act(async () => { await vi.advanceTimersByTimeAsync(650); });
+    await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true })); });
+    vi.useRealTimers();
+    expect(phase).toBe('running');
+    await pressKey('Escape');
+    expect(phase).toBe('idle');
+    expect(saved()).toHaveLength(0);
+  });
+
+  it('finishes the smart cube recording exactly once on Escape', async () => {
+    await act(async () => move('R', 1_000));
+    await act(async () => move('U', 2_000));
+    expect(phase).toBe('running');
+    now = 3_000;
+    await pressKey('Escape');
+    await settle();
+    expect(phase).toBe('stopped');
+    expect(saved()[0]).toMatchObject({ penalty: 'DNF', timeMs: 1000, moves: [{ m: 'U', ts: 0 }] });
+    await act(async () => options.onSolved?.(3_100));
+    expect(saved()).toHaveLength(1);
+  });
+
   it.each([false, true])('stops from the visible button and saves one DNF (disconnected: %s)', async (disconnected) => {
     const stopButton = () => [...container.querySelectorAll<HTMLButtonElement>('button')]
       .find(button => button.getAttribute('aria-label') === 'Stop (DNF)');
@@ -1651,7 +1678,11 @@ it('records one exact Stackmat reading with its starting scramble and keeps the 
   expect(dialog).not.toBeNull();
   expect(dialog.textContent).not.toContain('Reset cube');
   expect(dialog.textContent).toContain('Stop listening');
+  await act(async () => backListener?.());
+  expect(document.querySelector('.stackmat-modal')).toBeNull();
   await act(async () => { for(const listener of stackmatListeners) listener({state:'RUNNING'}); });
+  expect(phase).toBe('running');
+  await pressKey('Escape');
   expect(phase).toBe('running');
   await act(async () => { for(const listener of stackmatListeners) listener({state:'STOPPED',solveTime:12345}); });
   await settle();

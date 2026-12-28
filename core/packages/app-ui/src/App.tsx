@@ -3869,6 +3869,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const externalOperationRef = useRef(0);
   const [externalConnectAttempt, setExternalConnectAttempt] = useState<{kind: 'smart-timer' | 'stackmat'; promise: Promise<void>} | null>(null);
   const completeSolve = useCallback((result: SolveResult) => {
+    clearLiveSolve();
     setLastResult(result);
     setLastPenalty(result.autoPenalty);
     const splitResult = attemptSplitRecorder.finish(result.timeMs);
@@ -3937,6 +3938,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     applyStoreSnapshot,
     attemptSplitRecorder,
     currentScrambleEntry,
+    clearLiveSolve,
     markSavedWcaSolve,
     openHistorySolveDetail,
     recoverLatestStoreSnapshot,
@@ -5548,6 +5550,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     } catch { /* Older WebViews may reject the call synchronously. */ }
   }, []);
 
+  const abortCubeAttempt = useCallback(() => {
+    if (externalAttemptRef.current || externalActiveRef.current) return;
+    if (timer.abortRun()) smartCubeSoloController.setRunning(false);
+  }, [smartCubeSoloController, timer.abortRun]);
+
   const openManualEntry = useCallback(() => {
     timer.cancelArm();
     setManualEntryOpen(true);
@@ -5663,6 +5670,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           timer.pressUp();
           return;
         case 'reset':
+          if (externalAttemptRef.current || externalActiveRef.current) return;
+          if (timerPhaseRef.current === 'running' && smartCubeAttemptDeviceRef.current) {
+            abortCubeAttempt();
+            return;
+          }
+          attemptRef.current = null;
+          smartCubeAttemptProducerRef.current.reset();
+          clearLiveSolve();
           timer.reset();
           return;
         case 'mark-stage':
@@ -5731,6 +5746,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       window.removeEventListener('keyup', onKeyUp);
     };
   }, [
+    abortCubeAttempt,
+    clearLiveSolve,
     attemptSplitRecorder,
     bldMemoActive,
     changeLastPenalty,
@@ -6295,9 +6312,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       <SiteCorners exclude=".maplibregl-map, [data-floating-navigation] > .primary-nav, .tools-search-toggle" containers=".cg-card, .rc-card, .recon-card, .sortable-card, .timer-workspace-panel" />
       {view === 'timer' && timerMode === 1 && timer.machine.phase === 'running' && !externalActive && smartCubeAttemptDeviceRef.current && (
         <button type="button" className="smart-cube-abort" data-no-timer aria-label={copy.stopSmartCube}
-          onClick={() => {
-            if (timer.abortRun()) smartCubeSoloController.setRunning(false);
-          }}>
+          onClick={abortCubeAttempt}>
           <X size={24} aria-hidden="true" />
         </button>
       )}
