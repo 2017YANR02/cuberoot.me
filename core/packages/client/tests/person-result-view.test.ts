@@ -7,7 +7,7 @@ import type { ResultChange } from '@/lib/result-watch-api';
 import type { WcaPersonProfile, WcaResultRow } from '@/lib/wca-person-api';
 
 const data = vi.hoisted(() => ({
-  viewer: null as null | { isAdmin: boolean; wcaId: string | null },
+  viewer: null as null | { isAdmin: boolean; wcaId: string },
   changes: new Map<string, ResultChange[]>(),
   attempt: vi.fn(),
 }));
@@ -47,7 +47,7 @@ function row(id: string, attempts: number[], event = '333'): WcaResultRow {
 describe.each(['event', 'competition'] as const)('person results by %s', mode => {
   beforeEach(() => { data.changes.clear(); data.viewer = null; });
   it.each([null, false, true])('allows signed-in people without WCA IDs to propose corrections and add videos (admin %s)', admin => {
-    data.viewer = admin == null ? null : { isAdmin: admin, wcaId: null };
+    data.viewer = admin == null ? null : { isAdmin: admin, wcaId: '' };
     data.attempt.mockClear();
     render(mode, [row('First2026', [534])]);
     expect(data.attempt).toHaveBeenCalledWith(expect.objectContaining({
