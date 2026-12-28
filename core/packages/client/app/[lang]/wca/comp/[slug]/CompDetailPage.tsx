@@ -94,6 +94,7 @@ import {
   type EffRank,
   type DualRow,
 } from './comp-ranking';
+import { buildPsychRoster, sumPsychRanks } from './psych-roster';
 import { UnofficialMark } from '@/components/UnofficialMark';
 import { useLiveStream, applyResultPatch, mergeLiveRoundRows, type LivePatch, type WsStatus } from '@/hooks/useLiveStream';
 import { useWcaLiveStream, normalizeLiveRound, type WcaLiveRoundUpdate } from '@/hooks/useWcaLiveStream';
@@ -3429,26 +3430,17 @@ function rankEventPsych(
   data: CompData,
   eventId: string,
   pbMap: Record<string, PbByEvent | null>,
-): { rankOf: Map<number, number>; participants: number } {
-  const numbers = new Set<number>();
-  for (const rd of data.events.find(e => e.i === eventId)?.rs ?? []) {
-    for (const r of data.resultsByRound[`${eventId}:${rd.i}`] ?? []) numbers.add(r.n);
-  }
-  if (numbers.size === 0) {
-    for (const u of Object.values(data.users)) {
-      if (u.eventIds?.includes(eventId)) numbers.add(u.number);
-    }
-  }
+  numbers: ReadonlySet<number> | undefined,
+): Map<number, number> {
   const ev = data.events.find(e => e.i === eventId);
   const fmt = ev?.rs[ev.rs.length - 1]?.f ?? '';
   const singleRanked = isBlindAvgEvent(eventId) || !isAvgRankedFormat(fmt);
-  const arr = [...numbers].map(n => {
+  const arr = [...(numbers ?? [])].map(n => {
     const u = data.users[String(n)];
     const pb = u?.wcaid ? pbMap[u.wcaid] : null;
     return { n, single: pb?.[eventId]?.single?.best, average: pb?.[eventId]?.average?.best };
   });
-  const rankOf = computePsychTieRanks(arr, singleRanked);
-  return { rankOf, participants: arr.length };
+  return computePsychTieRanks(arr, singleRanked);
 }
 
 interface PsychSheetProps {
@@ -3481,25 +3473,7 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
     if (u.wcaid) router.push(`/${(i18n.language.startsWith('zh') ? 'zh' : 'en')}/wca/persons/${u.wcaid}`);
     else onClickCuber(u.number);
   };
-  const userEvents = useMemo(() => {
-    const map = new Map<number, string[]>();
-    for (const ev of data.events) {
-      const inEvent = new Set<number>();
-      for (const rd of ev.rs) {
-        for (const r of data.resultsByRound[`${ev.i}:${rd.i}`] ?? []) inEvent.add(r.n);
-      }
-      for (const n of inEvent) {
-        if (!map.has(n)) map.set(n, []);
-        map.get(n)!.push(ev.i);
-      }
-    }
-    if (map.size === 0) {
-      for (const u of Object.values(data.users)) {
-        if (u.eventIds?.length) map.set(u.number, [...u.eventIds]);
-      }
-    }
-    return map;
-  }, [data]);
+  const { userEvents, entrants } = useMemo(() => buildPsychRoster(data), [data]);
 
   // 按单次排名的项目 (盲拧 + bo1/bo2/bo3 等非平均赛制):预排名也按单次排序、单次列在前.
   const singleRanked = useMemo(() => {
@@ -3512,17 +3486,8 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
 
   const psychRows = useMemo(() => {
     if (!eventId) return [];
-    const numbers = new Set<number>();
-    for (const rd of data.events.find(e => e.i === eventId)?.rs ?? []) {
-      for (const r of data.resultsByRound[`${eventId}:${rd.i}`] ?? []) {
-        numbers.add(r.n);
-      }
-    }
-    if (numbers.size === 0) {
-      for (const u of Object.values(data.users)) {
-        if (u.eventIds?.includes(eventId)) numbers.add(u.number);
-      }
-    }
+    const numbers = entrants.get(eventId);
+    if (!numbers) return [];
     const rankKey = (v: number | undefined) => (v && v > 0 ? v : Infinity);
     const cmp = (a: number, b: number) => a < b ? -1 : a > b ? 1 : 0;
     const arr = [...numbers]
@@ -3548,7 +3513,7 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
       return cmp(rankKey(x.single), rankKey(y.single));
     });
     return arr;
-  }, [data, eventId, pbMap, singleRanked]);
+  }, [data, entrants, eventId, pbMap, singleRanked]);
 
   const rosterRows = useMemo(() => {
     if (eventId) return [];
@@ -3561,26 +3526,17 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
   // (比该项倒数第一再差一名), 与 /wca/sum-of-ranks 口径一致. 全程用已加载的 pbMap, 不发请求.
   const sorRows = useMemo(() => {
     if (eventIds.length < 2) return [];
-    const perEvent = eventIds.map(e => ({ e, ...rankEventPsych(data, e, pbMap) }));
+    const perEvent = eventIds.map(e => rankEventPsych(data, e, pbMap, entrants.get(e)));
     const numbers = new Set<number>();
-    for (const pe of perEvent) for (const n of pe.rankOf.keys()) numbers.add(n);
+    for (const pe of perEvent) for (const n of pe.keys()) numbers.add(n);
     const rows = [...numbers].map(n => {
       const u = data.users[String(n)];
       if (!u) return null;
-      let total = 0;
-      let done = 0;
-      const ranks = perEvent.map(pe => {
-        const rk = pe.rankOf.get(n);
-        if (rk != null) { total += rk; done += 1; return { rank: rk, missing: false }; }
-        const penalty = pe.participants + 1;
-        total += penalty;
-        return { rank: penalty, missing: true };
-      });
-      return { n, u, ranks, total, done };
+      return { n, u, ...sumPsychRanks(n, perEvent) };
     }).filter((x): x is NonNullable<typeof x> => x !== null);
     rows.sort((a, b) => a.total - b.total || b.done - a.done || a.n - b.n);
     return rows;
-  }, [data, eventIds, pbMap]);
+  }, [data, entrants, eventIds, pbMap]);
 
   // 单项预排名:点「平均 / 单次」列头排序(升→降→取消);无成绩(无 PB)恒垫底,默认 null=按预排名序。
   const [sort, setSort] = useState<{ key: 'average' | 'single' | null; dir: 'asc' | 'desc' }>({ key: null, dir: 'asc' });

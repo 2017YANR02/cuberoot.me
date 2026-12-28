@@ -1384,7 +1384,7 @@ async function loadFromCubing(wcaId: string, onProgress?: ProgressFn, prefetched
 
   let { users, resultsByRound, membersByFilter } = await collectCompData(cubingSlug, meta.events, onProgress);
 
-  // API 未返回报名表时,保留 HTML 兜底。
+  // 首次读取报名表失败时再补拉一次，同时保留未出场的报名选手。
   if (Object.keys(users).length === 0) {
     try {
       users = await scrapeCompetitors(cubingSlug, onProgress);
@@ -1392,13 +1392,12 @@ async function loadFromCubing(wcaId: string, onProgress?: ProgressFn, prefetched
       console.warn(`[cubing-live] competitors scrape failed for ${cubingSlug}:`, (e as Error).message);
     }
   } else if (Object.values(users).some(user => !user.eventIds)) {
-    // 成绩中的 users 没 eventIds — Psych Sheet 还没出成绩的项目按报名表过滤靠这个字段.
-    // 进行中的比赛 (有部分轮成绩) 抓一份 /competitors HTML 把 eventIds 合并进 WS users.
     try {
       const scraped = await scrapeCompetitors(cubingSlug);
-      for (const [num, u] of Object.entries(users)) {
-        const s = scraped[num];
-        if (s?.eventIds && !u.eventIds) u.eventIds = s.eventIds;
+      for (const [num, registration] of Object.entries(scraped)) {
+        const user = users[num];
+        if (!user) users[num] = registration;
+        else if (!user.eventIds?.length) user.eventIds = registration.eventIds;
       }
     } catch { /* 已有 users,enrich 失败不影响 */ }
   }
