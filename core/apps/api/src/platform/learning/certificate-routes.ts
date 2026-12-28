@@ -1,3 +1,4 @@
+import { learningDate } from '../learning_completion.js';
 import { requirePlatformActor } from '../auth.js';
 import { encryptPlatformPrivateData, decryptPlatformPrivateData } from '../data_encryption.js';
 import {
@@ -33,13 +34,15 @@ export function registerCertificateRoutes(platformLearningRoutes: Hono): void {
     `, [hash]);
     const asset = rows[0];
     if (!asset) {
-      const certs=await platformQuery(platformDb(),`SELECT recipient_name_snapshot AS name,course_title_snapshot AS course,issued_at::date::text AS date FROM platform_certificates WHERE verification_code_hash=decode($1,'hex') AND status='issued'`,[hash]);
+      const certs=await platformQuery(platformDb(),`SELECT recipient_name_snapshot AS name,course_title_snapshot AS course,issued_at AS "issuedAt",issued_at::date::text AS date FROM platform_certificates WHERE verification_code_hash=decode($1,'hex') AND status='issued'`,[hash]);
       if(!certs[0]) notFound('Certificate image');
       const escape=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[char]!));
       const cert=certs[0];
+      const timezone = c.req.query('timezone');
+      const date = timezone ? learningDate(timezone, new Date(String(cert.issuedAt))) : cert.date;
       c.header('Content-Type','image/svg+xml; charset=utf-8'); c.header('Cache-Control','public, max-age=60, s-maxage=300');
       c.header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'");
-      return c.body(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800"><rect width="1200" height="800" fill="#faf8f2"/><rect x="30" y="30" width="1140" height="740" fill="none" stroke="#89734b" stroke-width="3"/><g text-anchor="middle" fill="#302b20" font-family="sans-serif"><text x="600" y="160" font-size="36">CubeRoot 结课证书</text><text x="600" y="230" font-size="22">Certificate of completion</text><text x="600" y="345" font-size="42">${escape(cert.name)}</text><text x="600" y="425" font-size="26">${escape(cert.course)}</text><text x="600" y="560" font-size="22">${escape(cert.date)}</text><text x="600" y="665" font-size="15">${escape(code)}</text></g></svg>`);
+      return c.body(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800"><rect width="1200" height="800" fill="#faf8f2"/><rect x="30" y="30" width="1140" height="740" fill="none" stroke="#89734b" stroke-width="3"/><g text-anchor="middle" fill="#302b20" font-family="sans-serif"><text x="600" y="160" font-size="36">CubeRoot 结课证书</text><text x="600" y="230" font-size="22">Certificate of completion</text><text x="600" y="345" font-size="42">${escape(cert.name)}</text><text x="600" y="425" font-size="26">${escape(cert.course)}</text><text x="600" y="560" font-size="22">${escape(date)}</text><text x="600" y="665" font-size="15">${escape(code)}</text></g></svg>`);
     }
     return servePlatformMedia(c, {
       storageKey: asset.storage_key,

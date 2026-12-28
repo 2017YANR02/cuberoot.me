@@ -1,4 +1,4 @@
-import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
+import { isValidIsoDate, toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import type { useT } from '@/hooks/useT';
 
 export function commerceRecord(value: unknown): Record<string, unknown> {
@@ -9,7 +9,15 @@ export function commerceMoney(value: unknown, currency: unknown, locale?: string
   if (!Number.isFinite(amount) || !/^[A-Z]{3}$/.test(String(currency))) return '—';
   return new Intl.NumberFormat(locale ?? (currency === 'CNY' ? 'zh-CN' : undefined), { style: 'currency', currency: String(currency) }).format(amount / 100);
 }
+export function platformDate(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  if (isValidIsoDate(value)) return value;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? toLocalIsoDate(date) : '';
+}
+
 export function commerceDateTime(value: unknown): string {
+  if (typeof value === 'string' && isValidIsoDate(value)) return value;
   const date = new Date(String(value));
   return Number.isFinite(date.getTime()) ? `${toLocalIsoDate(date)} ${date.toTimeString().slice(0, 5)}` : '—';
 }

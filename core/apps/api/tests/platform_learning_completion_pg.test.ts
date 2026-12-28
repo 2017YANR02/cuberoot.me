@@ -136,6 +136,10 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
   const issued=await json(await write('/me/certificates',{courseId:course}),201);const repeated=await json(await write('/me/certificates',{courseId:course}));expect(repeated).toEqual(issued);
   const own=await json(await app.request('/me/certificates'));expect(own.items.find((item:{id:string})=>item.id===issued.id).verificationCode).toBe(issued.verificationCode);
   await json(await app.request(`/certificates/${issued.verificationCode}`));expect((await app.request(`/certificates/${issued.verificationCode}/image`)).headers.get('content-type')).toContain('image/svg+xml');
+  await db.unsafe("UPDATE platform_certificates SET issued_at='2026-01-01T16:01Z' WHERE id=$1", [issued.id]);
+  const image = `/certificates/${issued.verificationCode}/image?timezone=`;
+  expect(await (await app.request(image + 'Asia%2FShanghai')).text()).toContain('>2026-01-02<');
+  expect(await (await app.request(image + 'America%2FLos_Angeles')).text()).toContain('>2026-01-01<');
   const rewards=await db.unsafe("SELECT COUNT(*)::int n,SUM(delta_points)::int points FROM platform_point_ledger WHERE user_id=$1 AND reason LIKE 'learning:lesson:%'",[first]);expect(rewards[0]).toEqual({n:2,points:16});
  });
  it('keeps private notes and answer history scoped to the authenticated learner',async()=>{

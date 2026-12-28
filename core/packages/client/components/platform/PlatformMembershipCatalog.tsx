@@ -1,5 +1,6 @@
 'use client';
 
+import { platformDate } from '@/lib/platform-commerce-format';
 import { useEffect, useState } from 'react';
 import { CheckCircle2 } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
@@ -124,7 +125,7 @@ export function PlatformMembershipCatalog({ definition, entities, busy, runActio
                 <div key={membership.id} data-active={membership.isActive}>
                   <strong>{t(membership.planNameZh, membership.planNameEn)}</strong>
                   <span className="platform-member-status">{membership.isActive && <CheckCircle2 aria-hidden size={16} />}{membership.isActive ? t('生效中', 'Active') : membership.status === 'active' && Date.parse(membership.validFrom) > Date.now() ? t('尚未生效', 'Not active yet') : t('已失效', 'Inactive')}</span>
-                  <span>{t('有效期', 'Validity')}: {membership.validFrom.slice(0, 10)} – {membership.validUntil?.slice(0, 10) ?? t('永久', 'Lifetime')}</span>
+                  <span>{t('有效期', 'Validity')}: {platformDate(membership.validFrom)} – {membership.validUntil ? platformDate(membership.validUntil) : t('永久', 'Lifetime')}</span>
                 </div>
               ))}
             </div>

@@ -1,4 +1,6 @@
 'use client';
+import { localZone } from '@cuberoot/shared/tz';
+import { platformDate } from '@/lib/platform-commerce-format';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { useCopy } from '@/hooks/useCopy';
 
@@ -543,6 +545,25 @@ export function PlatformLearningPath({ entity }: { entity: PlatformEntity }) {
   </section>;
 }
 
-export function PlatformCertificate({entity,code}:{entity:PlatformEntity;code:string}){
-  const t=useT();const { copied, copy, feedback } = useCopy({ scope: code, persist: 'all' });const data=entity.data??{};const valid=data.status==='issued';return <section className="platform-learning-workspace"><h2>{valid?t('证书有效','Valid certificate'):t('证书已撤销','Certificate revoked')}</h2><p className="platform-inline-facts"><span>{text(data.recipientName)}</span><span>{entity.title}</span></p><time>{text(data.issuedAt)?.slice(0,10)}</time>{valid?<><img className="platform-learning-certificate" src={apiUrl(`/v1/platform/certificates/${encodeURIComponent(code)}/image?v=3`)} alt={t('结课证书','Certificate of completion')}/><div className="platform-write-actions"><a className="platform-button" href={apiUrl(`/v1/platform/certificates/${encodeURIComponent(code)}/image?v=3`)} download>{t('下载证书','Download certificate')}</a><button className="platform-button" type="button" onClick={() => copy(window.location.href)}>{copied?t('已复制','Copied'):t('复制验证链接','Copy verification link')}</button></div>{feedback?.copied === false ? <p role="alert">{t('复制失败，请从地址栏复制链接。', 'Copy failed. Copy the link from the address bar.')}</p> : null}</>:null}</section>;
+export function PlatformCertificate({ entity, code }: { entity: PlatformEntity; code: string }) {
+  const t = useT();
+  const { copied, copy, feedback } = useCopy({ scope: code, persist: 'all' });
+  const data = entity.data ?? {};
+  const valid = data.status === 'issued';
+  const image = apiUrl(`/v1/platform/certificates/${encodeURIComponent(code)}/image?v=4&timezone=${encodeURIComponent(localZone())}`);
+  return <section className="platform-learning-workspace">
+    <h2>{valid ? t('证书有效', 'Valid certificate') : t('证书已撤销', 'Certificate revoked')}</h2>
+    <p className="platform-inline-facts"><span>{text(data.recipientName)}</span><span>{entity.title}</span></p>
+    <time>{platformDate(data.issuedAt)}</time>
+    {valid && <>
+      <img className="platform-learning-certificate" src={image} alt={t('结课证书', 'Certificate of completion')} />
+      <div className="platform-write-actions">
+        <a className="platform-button" href={image} download>{t('下载证书', 'Download certificate')}</a>
+        <button className="platform-button" type="button" onClick={() => copy(window.location.href)}>
+          {copied ? t('已复制', 'Copied') : t('复制验证链接', 'Copy verification link')}
+        </button>
+      </div>
+      {feedback?.copied === false && <p role="alert">{t('复制失败，请从地址栏复制链接。', 'Copy failed. Copy the link from the address bar.')}</p>}
+    </>}
+  </section>;
 }
