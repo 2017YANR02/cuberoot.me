@@ -152,6 +152,25 @@ in the original file because sampling is capped at 30 fps. The cap selects
 source timestamps only. During file analysis the decoder, detector and bounded
 fitting queue set the processing rate. Review playback uses the media clock.
 
+## Offline video checks
+
+From `core/`, run `pnpm --filter @cuberoot/client test:video-recon` after
+installing the workspace and caching the pinned Cargo dependencies. This
+runs the browser-side unit tests, Rust search tests and CPU parity fixtures
+without uploading media or downloading weights.
+
+`video-known-orientation` reports hits for the opening grip, whole-cube
+rotation, wide turn and single-frame slice, each with the same denominator
+of 24 rigid orientations. Each track contains one expected action of each
+type. The `video-gap-recovery` cases use 24 synthetic observations and
+require a second search over all original frames. The half turn and two-
+and three-turn sequences isolate motion limits with one candidate branch.
+A separate two-turn sequence exercises the three-branch setting. Recovery
+requires unanimous evidence of a gap. Camera retries, equal-frame caption
+boundaries and edited MP4 timestamps are separate regression checks.
+These controlled inputs measure the individual stages. Use the real clips
+below to assess end-to-end reconstruction.
+
 ## File review benchmark
 
 Use the five MP4s in `~/Sync/test/video-recon/L连允之/` in numerical order

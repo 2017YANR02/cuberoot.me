@@ -31,6 +31,7 @@
     "check:account-locations": "node scripts/build-account-locations.mjs --check",
     "test": "vitest run --exclude tests/cross_trainer_reach.test.ts && vitest run tests/cross_trainer_reach.test.ts",
     "test:recon-ground-truth": "node scripts/recon-ground-truth-gate.mjs run",
+    "test:video-recon": "vitest run --maxWorkers=2 --silent=false --reporter=verbose tests/video-known-orientation.test.ts tests/video-recon- tests/video-hand-skeleton.test.ts tests/recon-caption-timing.test.ts && cargo test --manifest-path lib/video-recon/pose-fitter/Cargo.toml --offline --locked --features cpu-pipeline --lib --test cpu_parity -- --nocapture --test-threads=2",
     "test:watch": "vitest",
     "test:alg-layout": "vitest run --config vitest.alg-layout.config.ts",
     "test:slow": "node scripts/test-slow.mjs",
