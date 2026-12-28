@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { renewalAvailability, enrollMembershipSubscription, createMembershipMiniLink, type MembershipPlan } from '@/lib/membership-api';
 import PayModal from './PayModal';
 import { SiWechat } from 'react-icons/si';
@@ -55,6 +55,7 @@ export default function AutoRenewModal({ price, period, planSlug, priceCents, on
       const url = new URL(result.redirectUrl);
       if (url.protocol !== 'https:' || url.hostname !== 'payapp.weixin.qq.com' || url.username || url.password || url.port) throw new Error('invalid redirect');
       window.location.assign(url.href);
+      setBusy(false);
     } catch { setFailed(true); setBusy(false); }
   }
   const copy = period === 'year'
@@ -67,7 +68,6 @@ export default function AutoRenewModal({ price, period, planSlug, priceCents, on
         unit: { zh: '月', en: 'month' },
       };
 
-  const backdropProps = useModalDismiss(onClose);
   const loading = Boolean(planSlug && !availability && !availabilityFailed);
 
   if (availability?.channel === 'payment' && available && plan) return <PayModal
@@ -76,12 +76,13 @@ export default function AutoRenewModal({ price, period, planSlug, priceCents, on
       wechatH5: availability.paymentChannels?.wechatH5 === true, cardCn: false, cardGlobal: false }} />;
 
   return (
-    <div className="mem-pay-backdrop" {...backdropProps}>
+    <RenewalBackdrop onClose={onClose} busy={busy}>
       <section className={`mem-pay ${loading ? 'mem-pay-renewal' : 'mem-autorenew-modal'}`} role="dialog" aria-modal="true" aria-labelledby="mem-autorenew-title" aria-busy={loading}>
         <ClearButton
           variant="standalone"
           className="mem-pay-close"
           ariaLabel={tr({ zh: '关闭', en: 'Close' })}
+          disabled={busy}
           onClick={onClose}
         />
 
@@ -121,6 +122,12 @@ export default function AutoRenewModal({ price, period, planSlug, priceCents, on
         </p>
         </>}
       </section>
-    </div>
+    </RenewalBackdrop>
   );
+}
+
+// Only the visible modal owns Escape and scroll lock when checkout replaces enrollment.
+function RenewalBackdrop({ onClose, busy, children }: { onClose: () => void; busy: boolean; children: ReactNode }) {
+  const backdropProps = useModalDismiss(onClose, busy);
+  return <div className="mem-pay-backdrop" {...backdropProps}>{children}</div>;
 }

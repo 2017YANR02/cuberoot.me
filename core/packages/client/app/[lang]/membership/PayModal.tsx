@@ -70,7 +70,7 @@ export default function PayModal({ plan, channels, isZh, onClose, onPaid, renewa
 
   useEffect(() => { setNeedsExternalBrowser(isMobile && isInWeChat()); }, [isMobile]);
 
-  const backdropProps = useModalDismiss(onClose);
+  const backdropProps = useModalDismiss(onClose, creating);
   // Stop the pending查单 poll when the modal unmounts (its own concern, not part of dismiss).
   useEffect(() => {
     active.current = true;
@@ -223,7 +223,7 @@ export default function PayModal({ plan, channels, isZh, onClose, onPaid, renewa
   return (
     <div className="mem-pay-backdrop" {...backdropProps}>
       <div className={`mem-pay${renewalTermsVersion ? ' mem-pay-renewal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="mem-pay-title">
-        <ClearButton variant="standalone" className="mem-pay-close" onClick={onClose}
+        <ClearButton variant="standalone" className="mem-pay-close" disabled={creating} onClick={onClose}
           ariaLabel={tr({ zh: '关闭', en: 'Close' })} />
         <h2 className="mem-pay-title" id="mem-pay-title">{tr({ zh: plan.nameZh, en: plan.nameEn })}</h2>
         <div className="mem-pay-price">{fmtPrice(plan.priceCents, plan.currency)}

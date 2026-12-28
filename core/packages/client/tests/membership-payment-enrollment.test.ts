@@ -21,9 +21,9 @@ const plan = { slug: 'monthly_auto_renew', nameZh: '连续包月', nameEn: 'Mont
   currency: 'CNY', period: 'month' as const, periodCount: 1, perks: [] };
 let host: HTMLDivElement, root: Root;
 const onPaid = vi.fn();
-async function render() {
+async function render(onClose = vi.fn()) {
   await act(async () => root.render(createElement(AutoRenewModal, { plan, isZh: true, planSlug: plan.slug,
-    priceCents: 2999, price: '¥29.99', period: 'month', onClose: vi.fn(), onPaid })));
+    priceCents: 2999, price: '¥29.99', period: 'month', onClose, onPaid })));
 }
 async function start() {
   await act(async () => host.querySelector<HTMLInputElement>('input')!.click());
@@ -124,4 +124,30 @@ it('opens the direct Android WeChat cashier after consent and rechecks the subsc
   expect(state.status).toHaveBeenCalledTimes(2);
   expect(state.status).toHaveBeenLastCalledWith('Cfixture');
   expect(onPaid).not.toHaveBeenCalled();
+});
+
+it('blocks backdrop, Escape and close while the nested checkout is being created, then unlocks on failure', async () => {
+  const close = vi.fn();
+  let reject!: (error: Error) => void;
+  state.checkout.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  await render(close);
+  await start();
+  const backdrop = host.querySelector<HTMLElement>('.mem-pay-backdrop')!;
+  const outside = () => {
+    backdrop.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }));
+    backdrop.click();
+  };
+  const escape = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  await act(async () => {
+    outside();
+    escape();
+    host.querySelector<HTMLButtonElement>('.mem-pay-close')!.click();
+  });
+  expect(close).not.toHaveBeenCalled();
+  await act(async () => reject(new Error('offline')));
+  expect(host.textContent).toContain('暂时无法发起支付');
+  await act(async () => { escape(); });
+  expect(close).toHaveBeenCalledTimes(1);
+  await act(async () => outside());
+  expect(close).toHaveBeenCalledTimes(2);
 });
