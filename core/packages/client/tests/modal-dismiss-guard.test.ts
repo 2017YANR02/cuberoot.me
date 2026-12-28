@@ -22,11 +22,16 @@ describe('modal backdrop dismissal guard', () => {
     expect(scanModalDismiss('<div className="modal-backdrop" onClick={undefined} />')).toHaveLength(1);
     expect(scanModalDismiss('<div className="modal-backdrop" {...unrelated} />')).toHaveLength(1);
   });
-  it('accepts shared backdrop wiring and existing explicit handlers', () => {
+  it('accepts shared wiring or press handlers and rejects bare clicks', () => {
     for (const hook of ['useModalDismiss', 'useModalBackdrop']) {
       expect(scanModalDismiss(`const props = ${hook}(close, busy); <div className="modal-backdrop" {...props} />`)).toEqual([]);
     }
-    expect(scanModalDismiss('<div className="modal-backdrop" onClick={close} />')).toEqual([]);
+    expect(scanModalDismiss('<div className="modal-backdrop" onClick={close} />')).toHaveLength(1);
+    expect(scanModalDismiss('<dialog onCancel={close} />')).toHaveLength(1);
+    expect(scanModalDismiss('<dialog onClick={close} />')).toHaveLength(1);
+    expect(scanModalDismiss('const props = useNativeDialogBackdrop(close); <dialog {...props} />')).toEqual([]);
+    expect(scanModalDismiss('const props = useModalBackdrop(close); <dialog {...props} onClick={close} />')).toHaveLength(1);
+    expect(scanModalDismiss('const props = useModalBackdrop(close); <dialog><div {...props}><section /></div></dialog>')).toEqual([]);
     expect(scanModalDismiss('<div className="modal-backdrop" onPointerDown={close} />')).toEqual([]);
     expect(scanModalDismiss('<div className="modal-backdrop" onMouseDown={close} />')).toEqual([]);
   });
@@ -47,13 +52,34 @@ describe('modal backdrop dismissal guard', () => {
   });
   it('checks reconstructed edits and keeps unrelated paths out of scope', () => {
     const file = 'D:/cube/cuberoot.me/core/packages/client/components/Demo.tsx';
-    const source = '<div className="modal-backdrop" onClick={close} />';
-    expect(violationsFromHookPayload({ tool_input: { file_path: file, old_string: ' onClick={close}', new_string: '' } }, () => source)).toHaveLength(1);
+    const source = '<div className="modal-backdrop" onPointerDown={close} />';
+    expect(violationsFromHookPayload({ tool_input: { file_path: file, old_string: ' onPointerDown={close}', new_string: '' } }, () => source)).toHaveLength(1);
     expect(violationsFromHookPayload({ tool_input: { file_path: file.replace('/components/', '/tests/'), content: source.replace(' onClick={close}', '') } }, () => '')).toEqual([]);
   });
-  it('finds no unwired recognizable modal backdrops across all client pages and components', () => {
+  it('allows no new unguarded backdrops in any client page or component', () => {
+    // Existing screens outside the learning/payment scope, pinned by path, handler
+    // kind and class. The hook still scans each one; a second occurrence fails CI.
+    const existing = new Set([
+      'native app/[lang]/space/cybercab/CybercabWorkshop.tsx cab-workshop',
+      'native components/OnboardingGuideModal.tsx onboarding-guide-layer',
+      'bare-click app/[lang]/alg/3bld/_components/AlgVideoModal.tsx bld-db-video-backdrop',
+      'bare-click app/[lang]/alg/_roux/_components/ui.tsx roux-modal-overlay',
+      'bare-click app/[lang]/alg/skewb-trainer/_components/HintModal.tsx sk-modal-overlay',
+      'bare-click app/[lang]/music/page.tsx music-dialog',
+      'bare-click app/[lang]/scramble/pattern/page.tsx pat-modal-overlay',
+      'bare-click app/[lang]/site/SiteEditor.tsx site-editor-backdrop',
+      'bare-click app/[lang]/support/SupportContent.tsx sponsor-editor-backdrop',
+      'bare-click app/[lang]/tutorial-legacy/_components/CfopTutorialView.tsx cfop-toc-scrim',
+      'bare-click components/AdminSubmissionsPanel.tsx alg-subnotify-backdrop',
+      'bare-click components/AlgDeleteConfirm.tsx alg-admin-modal-backdrop alg-del-backdrop',
+      'bare-click components/InfoTooltip/InfoTooltip.tsx info-modal-overlay',
+      'bare-click components/persons/sections/PersonHero.tsx wp-member-dialog',
+      'bare-click components/persons/sections/results/ResultChangeEditor.tsx wp-rce-overlay',
+    ]);
     const hits = ['app', 'components'].flatMap(dir => walk(join(root, dir))).flatMap(file =>
-      scanModalDismiss(readFileSync(file, 'utf8'), file).map(hit => `${relative(root, file)}:${hit.line} ${hit.className}`));
+      scanModalDismiss(readFileSync(file, 'utf8'), file).filter(hit =>
+        !existing.delete(`${hit.kind} ${relative(root, file).replaceAll('\\', '/')} ${hit.className.replaceAll('"', '')}`))
+        .map(hit => `${relative(root, file)}:${hit.line} ${hit.className}`));
     expect(hits).toEqual([]);
   });
   it('is registered in both Codex command variants', () => {
