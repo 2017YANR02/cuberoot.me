@@ -198,6 +198,24 @@ describe('mobile timer repository contract', () => {
     expect(activeTimerSolves(await repo.load(), '333').map((solve) => solve.timeMs)).toEqual([1_000, 2_000]);
   });
 
+  it.each(['video-clip', 'legacy'])('updates the same %s recording after editing its grip and solution', async id => {
+    const { repo, driver } = repository();
+    const session = (await repo.load()).database.activeSessionId;
+    const solved = { id, ts: 100, timeMs: 1000, event: '333' as const, scramble: "R'", moves: [{m: 'R', ts: 1000}],
+      penalty: '+2' as const, videoReconstruction: 'solved' as const };
+    await repo.saveVideoSolve(session, solved);
+    const save = (text: string, grip: string) => repo.saveVideoSolve(session, {
+      ...solved, id: 'video-clip', ts: 200, penalty: 'ok', videoNotation: { method: 'cfop', grip,
+        result: { text, scramble: "R'", inspection: grip, turns: 1, stm: 1, seconds: 1, tps: 1, rotations: [],
+          lines: [], blindPairs: 0, cameraNotation: true } },
+    });
+    await save('R', '');
+    await save("y F", 'y');
+    const rows = activeTimerSolves(await repository(driver).repo.load(), '333');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id, ts: 100, penalty: '+2', videoNotation: { grip: 'y', result: { text: 'y F' } } });
+  });
+
   it('retains the timed solve identity across delayed retries and identical manual additions', async () => {
     const { driver, repo } = repository();
     const session = (await repo.load()).database.activeSessionId;

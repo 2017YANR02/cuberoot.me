@@ -357,19 +357,29 @@ export class TimerRepository {
     });
   }
 
+  // Older recordings were keyed by the timed solve, not by clip ID. Remember
+  // the match for subsequent edits after the first write fills videoNotation.
+  private linkedVideo?: { clip: string; id: string };
+
   saveVideoSolve(sessionId: string, solve: Solve): Promise<TimerStoreData> {
     return this.run(async () => {
       const data = await this.currentSnapshot();
-      const byEvent = data.database.dataBySession[sessionId];
+      const linked = this.linkedVideo?.clip === solve.id ? this.linkedVideo.id : solve.id;
+      const match = locateSolve(data, linked);
+      const target = match?.sessionId ?? sessionId;
+      const byEvent = data.database.dataBySession[target];
       if (!byEvent) throw new TimerSessionRepositoryError('unknown-session');
-      const solves = byEvent[solve.event] ?? [];
-      const previous = solves.find(item => item.id === solve.id) ?? solves.find(item =>
+      const event = match?.solve.event ?? solve.event;
+      const solves = byEvent[event] ?? [];
+      const previous = match?.solve ?? solves.find(item =>
         item.videoReconstruction === 'solved' && !item.videoNotation && item.timeMs === solve.timeMs
         && item.scramble === solve.scramble && JSON.stringify(item.moves) === JSON.stringify(solve.moves));
+      if (previous && previous.videoReconstruction !== 'solved') return data;
+      if (previous && previous.id !== solve.id) this.linkedVideo = { clip: solve.id, id: previous.id };
       const updated = previous
         ? solves.map(item => item === previous ? { ...item, videoNotation: solve.videoNotation, gyro: solve.gyro } : item)
         : [...restoreTimerHistorySolve(solves, solve).solves];
-      return this.writeSessionData(replaceEventSolves(data, sessionId, solve.event, updated), { previous: data });
+      return this.writeSessionData(replaceEventSolves(data, target, event, updated), { previous: data });
     });
   }
 
