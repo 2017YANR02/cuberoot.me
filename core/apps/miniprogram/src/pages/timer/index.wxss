@@ -1229,7 +1229,7 @@
 .nt-copy-scramble .nt-icon { width: 16px; height: 16px; opacity: .75; }
 .nt-scramble-wrap .nt-copy-scramble { position: absolute; left: 100%; bottom: calc(.75em - 22px); }
 
-.nt-session-layer { display: flex; align-items: center; justify-content: center; }
+.nt-session-layer { background: var(--timer-settings-scrim, color-mix(in srgb, var(--cr-dark-bg) 50%, transparent)); display: flex; align-items: center; justify-content: center; }
 .nt-session-manager {
   position: relative; width: min(520px, 94vw); padding: 4px 12px; box-sizing: border-box;
   border: 1px solid var(--cr-line); border-radius: 12px; background: var(--cr-surface);

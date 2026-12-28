@@ -12,5 +12,7 @@
   --classic-dark-card: #1f1f1f;
   --classic-dark-accent: #d97757;
   --classic-dark-switch: #30d158;
+  /* Dim the timer even when the foreground is white in dark mode. */
+  --timer-settings-scrim: rgb(0 0 0 / 50%);
   --timer-solver-scrim: color-mix(in srgb, var(--classic-light-foreground) 32%, transparent);
 }

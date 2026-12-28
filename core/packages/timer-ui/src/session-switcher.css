@@ -263,6 +263,7 @@
 /* Only the gear opens a modal. Keep the name picker anchored. */
 .timer-room-overlay.tsession-overlay {
   z-index: 200;
+  background: var(--timer-settings-scrim, rgb(0 0 0 / 50%));
 }
 .timer-room-dialog.tsession-dialog {
   display: flex;
