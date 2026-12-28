@@ -35,7 +35,7 @@ def z_up(values):
     return np.column_stack((values[:, 0], -values[:, 2], values[:, 1]))
 
 
-def add_part(part, parent, collection, *, revision=REVISION):
+def part_mesh(part):
     name = part['name']
     positions = z_up(unpack(part, 'position', 3))
     normals = z_up(unpack(part, 'normal', 3))
@@ -54,6 +54,12 @@ def add_part(part, parent, collection, *, revision=REVISION):
     layer = data.uv_layers.new(name='UVMap')
     layer.data.foreach_set('uv', uv[faces].ravel())
     data.normals_split_custom_set_from_vertices(normals.tolist())
+    return data
+
+
+def add_part(part, parent, collection, *, revision=REVISION):
+    name = part['name']
+    data = part_mesh(part)
     obj = bpy.data.objects.new(name, data)
     collection.objects.link(obj)
     obj.parent = parent
@@ -81,7 +87,18 @@ def add_part(part, parent, collection, *, revision=REVISION):
     mat.diffuse_color = node.inputs['Base Color'].default_value = (*part['color'], 1)
     mat.metallic = node.inputs['Metallic'].default_value = part['metal']
     mat.roughness = node.inputs['Roughness'].default_value = part['rough']
-    if glazed:
+    if 'transparent' in part:
+        # The current handoff records the actual shader settings. In particular
+        # night outlines can be transparent with opacity 1, unlike window glass.
+        obj['spaceCastShadow'] = bool(part['castShadow'])
+        obj['spaceReceiveShadow'] = bool(part['receiveShadow'])
+        obj['spaceRenderOrder'] = int(part['renderOrder'])
+        mat['spaceDepthWrite'] = bool(part['depthWrite'])
+        if part['transparent']:
+            mat.surface_render_method = 'DITHERED'
+            mat.diffuse_color = (*part['color'], part['opacity'])
+            node.inputs['Alpha'].default_value = part['opacity']
+    elif glazed:
         mat.use_backface_culling = False
         mat.surface_render_method = 'DITHERED'
         mat.diffuse_color = (*part['color'], .23)
@@ -91,19 +108,14 @@ def add_part(part, parent, collection, *, revision=REVISION):
 
 
 def archive_children(root, archive, *, selected=None):
+    from archive_geometry import archive_branch
     holder = bpy.data.objects.new(root.name + ' imported geometry', None)
     archive.objects.link(holder)
     holder.matrix_world = root.matrix_world.copy()
     holder['space_export'] = False
     for obj in list(root.children) if selected is None else selected:
-        for c in list(obj.users_collection):
-            c.objects.unlink(obj)
-        archive.objects.link(obj)
+        archive_branch(obj, archive)
         obj.parent = holder
-        obj['archivedSpaceId'] = obj['spaceId']
-        del obj['spaceId']
-        obj['space_export'] = False
-        obj.hide_render = True
 
 
 def prepare(scene):

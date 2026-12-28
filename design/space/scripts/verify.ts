@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { verifyNorthBund } from './verify-north-bund';
+import { verifyRiverfront } from './verify-riverfront';
 import { SpaceRoom } from '../../../core/packages/client/app/[lang]/space/space-room';
 import { ROOMS, type RoomStyle, type Environment } from '../../../core/packages/client/app/[lang]/space/space-state';
 import { ShanghaiScene } from '../../../core/packages/client/app/[lang]/space/space-shanghai';
@@ -8,29 +9,50 @@ import { ShanghaiScene } from '../../../core/packages/client/app/[lang]/space/sp
 const results: unknown[] = [];
 const errors: string[] = [];
 THREE.DefaultLoadingManager.onError = url => errors.push(url);
-const requested = new URLSearchParams(location.search).get('asset');
+const params = new URLSearchParams(location.search);
+const requested = params.get('asset');
 const keys = requested ? [requested] : [...Object.keys(ROOMS).flatMap(style => ['original', 'island', 'shanghai'].map(env => `${style}-${env}`)), 'shanghai'];
 const status = document.querySelector('pre')!;
 try {
   for (const key of keys) {
     if (key === 'shanghai') {
-      const city = new ShanghaiScene(false, () => {});
+      // Acceptance must inspect the full local export even if the website
+      // defaults to its streamed or procedural preview.
+      const city = new ShanghaiScene(false, () => {}, 'blender', undefined, false);
       await city.ready;
+      if (city.root.userData.spaceSource !== 'blender') throw new Error('Full Blender city not loaded');
       const internal = city as any, before = new THREE.Matrix4(), after = new THREE.Matrix4();
       const camera = new THREE.PerspectiveCamera(); camera.position.set(-1165, 64, 1475); camera.lookAt(-1345, 36, 1367);
       city.setWeather('sunny', 0, new THREE.Vector3(0, 1, 0), 'huangpu', '09:00');
       city.update(1000, true, camera, new THREE.Vector3());
       internal.boats.getMatrixAt(0, before);
-      const clocks: THREE.Object3D[] = [];
-      city.root.traverse(o => { if (o.name === 'Customs hour hand') clocks.push(o); });
-      const rotations = clocks.map(o => o.rotation.z);
+      const clocks: THREE.Object3D[] = [], minutes: THREE.Object3D[] = [];
+      city.root.traverse(o => {
+        if (o.name === 'Customs hour hand') clocks.push(o);
+        if (o.name === 'Customs minute hand') minutes.push(o);
+      });
+      const verifyTime = (time: number) => {
+        const wrong = (hand: THREE.Object3D, period: number) =>
+          Math.abs(Math.sin((hand.rotation.z + time * 2 * Math.PI / period) / 2)) > 1e-5;
+        if (clocks.length !== 4 || minutes.length !== 4 || new Set(clocks.map(c => c.parent)).size !== 4 ||
+          clocks.some(c => wrong(c, 720) || !minutes.some(m => m.parent === c.parent)) ||
+          minutes.some(m => wrong(m, 60))) throw new Error('Customs clock lost a hand or shows the wrong time');
+      };
+      verifyTime(9 * 60);
       city.setWeather('thunderstorm', 1, new THREE.Vector3(0, -1, 0), 'tahiti', '21:30');
       city.update(1100, true, camera, new THREE.Vector3()); internal.boats.getMatrixAt(0, after);
-      if (!clocks.length || clocks.some((o, i) => o.rotation.z === rotations[i]) || before.equals(after)) throw new Error('Clock or boat animation lost');
+      verifyTime(21 * 60 + 30);
+      if (before.equals(after)) throw new Error('Boat animation lost');
       if (!internal.water || internal.water.material.uniforms.riverSlope.value !== .9 || !internal.traffic.root.children.length || errors.length) throw new Error('Water, traffic or texture lost');
       let meshes = 0, shaderMaterials = 0, buildingAttributes = 0;
       const seen = new Set<THREE.Material>();
+      const roots = new Map<string, THREE.Object3D>();
       city.root.traverse(o => {
+        const id = o.userData.spaceId;
+        if (id) {
+          if (roots.has(id)) throw new Error('Duplicate Shanghai spaceId: ' + id);
+          roots.set(id, o);
+        }
         if (!(o instanceof THREE.Mesh)) return;
         meshes++; if (o.geometry.getAttribute('buildingData')) buildingAttributes++;
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
@@ -44,12 +66,11 @@ try {
       });
       if (!buildingAttributes || shaderMaterials < 50) throw new Error('Building attributes or night shaders lost');
       // glTF sanitizes imported names; the authoring contract uses stable IDs.
-      let jinMao: THREE.Object3D | undefined;
-      city.root.traverse(o => { if (o.userData.spaceId === 'root/132/0') jinMao = o; });
+      city.root.updateMatrixWorld(true);
+      const jinMao = roots.get('root/132/0');
       if (!jinMao) throw new Error('Jin Mao runtime root lost');
       let authoredJinMao: unknown = null;
       if (jinMao?.userData.spaceAuthoringRevision) {
-        city.root.updateMatrixWorld(true);
         const height = new THREE.Box3().setFromObject(jinMao).getSize(new THREE.Vector3()).y;
         const metalwork = jinMao.getObjectByName('Jin Mao crown metalwork');
         if (Math.abs(height - 420.5) > .1 || jinMao.userData.reconstruction?.floors !== 88 || !metalwork) throw new Error('Authored Jin Mao height, floors or crown lost');
@@ -61,12 +82,22 @@ try {
         });
         authoredJinMao = {revision: jinMao.userData.spaceAuthoringRevision, height, floors: 88, facadeMeshes};
       }
-      const roots = new Map<string, THREE.Object3D>();
-      city.root.traverse(o => { if (o.userData.spaceId) roots.set(o.userData.spaceId, o); });
-      const northBund = verifyNorthBund(roots);
+      const scene = roots.get('root')?.parent;
+      if (scene?.userData.space_asset !== 'shanghai' || scene.userData.space_contract !== 2)
+        throw new Error('Shanghai Blender scene metadata lost');
+      const northBund = verifyNorthBund(roots, scene.userData);
+      const riverfront = verifyRiverfront(roots, scene.userData);
+      const replaced = new Set(northBund?.heritage?.replaced ?? []);
+      // An archived parent does not prevent its surviving children from
+      // being exported at scene level, outside the replacement's subtree.
+      const retired = [...roots.keys()].filter(id => {
+        const owner = id.match(/(?:^|\/)(root\/147\/8\/\d+)\//)?.[1];
+        return owner !== undefined && replaced.has(owner);
+      });
       const revision = 'shanghai-landmarks-20260908';
       const financial = roots.get('root/132/1'), tower = roots.get('root/132/2');
       if (!financial || !tower) throw new Error('Supertall runtime roots lost');
+      if (replaced.size && financial.userData.spaceAuthoringRevision !== revision) throw new Error('Shanghai landmark revision lost');
       let authoredLandmarks: unknown = null;
       if (financial.userData.spaceAuthoringRevision === revision) {
         if (tower.userData.spaceAuthoringRevision !== revision) throw new Error('Shanghai Tower revision lost');
@@ -102,6 +133,10 @@ try {
         const bundIds = [...Array.from({length: 21}, (_, i) => `root/147/8/${i}`), 'root/147/4', 'root/147/5', 'root/147/6'];
         let stoneMeshes = 0, fittedWindows = 0;
         for (const id of bundIds) {
+          // Nineteen complete replacements have their own inventory and
+          // geometry checks above. No. 6, No. 33 and the three hero buildings
+          // still use the earlier stone maps and fitted-window accounting.
+          if (replaced.has(id)) continue;
           const building = roots.get(id);
           if (building?.userData.spaceAuthoringRevision !== revision) throw new Error(`Bund authoring revision lost: ${id}`);
           fittedWindows += building.userData.spaceFacadeDetail.fittedWindows;
@@ -119,7 +154,7 @@ try {
           if (surfaces !== building.userData.spaceFacadeDetail.stoneMeshes) throw new Error(`Stone surface count changed: ${id}`);
           stoneMeshes += surfaces;
         }
-        authoredLandmarks = {revision, towerHeight, bundBuildings: bundIds.length, fittedWindows, stoneMeshes, apertureRays: 4};
+        authoredLandmarks = {revision, towerHeight, bundBuildings: bundIds.length, rebuiltFrontages: replaced.size, fittedWindows, stoneMeshes, apertureRays: 4};
       }
       let authoredEntrances: unknown = null;
       const asia = roots.get('root/147/8/0'), club = roots.get('root/147/8/1');
@@ -574,8 +609,15 @@ try {
         probe('smooth dome', [0, cy + 10, 40.5], [0, -1, 0], 'dome', 10 - 8.3 * Math.sqrt(1 - ((40.5 - 37.9) / 5.312) ** 2));
         authoredHsbcDrum = {revision, surfaceRays: surfaceChecks.length, surfaceChecks, retainedDomeId: 'root/147/6/5', runtimeLightingVerified: false, estimatedDimensions: true};
       }
-      results.push({key, source: city.root.userData.spaceSource, meshes, shaderMaterials, buildingAttributes, clocks: clocks.length, traffic: internal.traffic.root.userData.cars, boats: internal.boats.count, northBund, authoredJinMao, authoredLandmarks, authoredEntrances, authoredGalleries, authoredWindows, authoredHeroDetails, authoredFrontages, authoredPeaceRiverfront, authoredCustomsRoof, authoredPeaceCrown, authoredCustomsJunctions, authoredHsbcDrum});
-      city.dispose(); continue;
+      results.push({key, source: city.root.userData.spaceSource, meshes, shaderMaterials, buildingAttributes, clocks: clocks.length, traffic: internal.traffic.root.userData.cars, boats: internal.boats.count, northBund, riverfront, retired, authoredJinMao, authoredLandmarks, authoredEntrances, authoredGalleries, authoredWindows, authoredHeroDetails, authoredFrontages, authoredPeaceRiverfront, authoredCustomsRoof, authoredPeaceCrown, authoredCustomsJunctions, authoredHsbcDrum});
+      city.dispose();
+      if (retired.length) throw new Error('Retired Bund geometry still exported: ' + retired.join(', '));
+      if (params.get('riverfront') === 'complete') {
+        if (!northBund?.heritage) throw new Error('Missing Bund heritage district');
+        if (riverfront.pending.length) throw new Error('Missing riverfront sites: ' + riverfront.pending.join(', '));
+      }
+      status.textContent = JSON.stringify({results, errors}, null, 2);
+      continue;
     }
     const [style, env] = key.split('-') as [RoomStyle, Environment];
     if (!(style in ROOMS) || !['original', 'island', 'shanghai'].includes(env)) throw new Error(`Invalid asset: ${key}`);

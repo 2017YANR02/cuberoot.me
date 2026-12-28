@@ -2,28 +2,33 @@
 // accessors. Keep animation, materials, transforms and semantic attributes on
 // the base scene. Detail GLBs only replace geometry on existing objects.
 import assert from 'node:assert/strict';
+import interiors from '../../../core/packages/client/app/[lang]/space/space-shanghai-interiors.json' with { type: 'json' };
 
-export function readGLB(file) {
+export function readGLB(file, compact = false) {
   assert.equal(file.toString('ascii',0,4), 'glTF');
   assert.equal(file.readUInt32LE(4), 2);
   assert.equal(file.readUInt32LE(8), file.length);
   const end = 20 + file.readUInt32LE(12);
   const json = JSON.parse(file.toString('utf8',20,end));
   assert.equal(file.readUInt32LE(end+4), 0x004e4942);
-  assert.equal(json.buffers.length, 1);
+  assert.equal(json.buffers.length, compact ? 2 : 1);
   const bin = file.subarray(end+8);
   assert.equal(bin.length,file.readUInt32LE(end));
   return {json,bin};
 }
 
 const padded = n => Math.ceil(n/4)*4;
-function encode(json, blocks) {
+export function encode(json, blocks, fallback) {
+  // A compressed view addresses an empty fallback buffer. Only its
+  // extension addresses the real bytes in the GLB binary chunk.
+  const target=i=>(fallback && json.bufferViews[i].extensions?.EXT_meshopt_compression) || json.bufferViews[i];
   let length=0;
   for (const [i,block] of blocks.entries()) {
-    Object.assign(json.bufferViews[i], {byteOffset:length,byteLength:block.length});
+    Object.assign(target(i), {byteOffset:length,byteLength:block.length});
     length+=padded(block.length);
   }
   json.buffers=[{byteLength:length}];
+  if(fallback)json.buffers.push(fallback);
   const data=Buffer.from(JSON.stringify(json));
   const header=padded(data.length);
   const result=Buffer.alloc(28+header+length);
@@ -32,7 +37,7 @@ function encode(json, blocks) {
   result.fill(32,20+data.length,20+header);
   result.writeUInt32LE(length,20+header);
   result.writeUInt32LE(0x004e4942,24+header);
-  for (const [i,block] of blocks.entries()) block.copy(result,28+header+json.bufferViews[i].byteOffset);
+  for (const [i,block] of blocks.entries()) block.copy(result,28+header+target(i).byteOffset);
   return result;
 }
 
@@ -82,6 +87,7 @@ function simplify(pos, indices, grid) {
 // gap in the tree. Keep whole, unmodified sprays in the distant mesh.
 const thinning = new Map([
   ['xuhui-tree-v1',4], ['xuhui-shrub-v1',9], ['xuhui-reed-v1',21], ['xuhui-flower-v1',37],
+  ['pudong-branches-v1',4],
 ]);
 function sparsePlanting(pos,indices,stride) {
   if (indices.length%6) return; // preserve edited, non-paired meshes in full
@@ -121,16 +127,20 @@ export function splitCity({json,bin}, emit) {
     const p=primitives[0];
     if(n.extensions || p.extensions || p.targets || !p.attributes || n.children?.length) continue;
     const layout=Object.keys(p.attributes).sort().join();
-    if(layout!=='NORMAL,POSITION,TEXCOORD_0' && layout!=='NORMAL,POSITION,TEXCOORD_0,_BUNDBUILDINGID,_BUNDLIGHTTOP') continue;
+    if(layout!=='NORMAL,POSITION' && layout!=='NORMAL,POSITION,TEXCOORD_0' &&
+       layout!=='NORMAL,POSITION,TEXCOORD_0,_BUNDBUILDINGID,_BUNDLIGHTTOP') continue;
     if(accessors[p.indices].count<384) continue;
     const shader=json.materials[p.material]?.extras?.spaceShaderKey??'';
     if(/mirror|vanity|spa-v1|traffic|horizon|skyline|water/.test(shader)) continue;
     const parent=parents.get(i);
     if(!parent) continue;
     const id=parent.extras.spaceId;
-    if(!/^authored\/(bund\/|pudong\/|alibaba-)|^root\/(132|147)\//.test(id) ||
+    if(!/^authored\/(bund\/|pudong\/|xuhui\/|alibaba-)|^root\/(132|147)\//.test(id) ||
        id==='authored/pudong/skyline'||id==='root/132/1'||/^(swfc-|.*Customs.*hand)/i.test(n.extras.spaceId)) continue;
-    if(!groups.has(id))groups.set(id,{site:parent.extras.spaceBundSite,entries:[]});
+    if(!groups.has(id))groups.set(id,{
+      site:parent.extras.spaceBundSite??parent.extras.spacePudongSite,
+      bund:!!parent.extras.spaceBundSite, entries:[],
+    });
     groups.get(id).entries.push({n,p});
   }
   const shared=new Set(), used=new Set();
@@ -139,12 +149,12 @@ export function splitCity({json,bin}, emit) {
     used.add(a.bufferView);
   }
   const tiles=[];
-  for(const [id,{site,entries}] of groups) {
+  for(const [id,{site,bund,entries}] of groups) {
     const detail={asset:{version:'2.0'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],accessors:[],bufferViews:[]};
     const chunks=[];
     const ids=[];
     let full=0, far=0;
-    const indoor=id==='authored/bund/regentInteriors'||id==='authored/pudong/jinmaoGallery';
+    const indoor=Object.hasOwn(interiors, site ?? id.split('/').at(-1));
     for(const {n,p} of entries) {
       const attr={...p.attributes,indices:p.indices};
       if(Object.values(attr).some(k=>modified.has(k)||shared.has(accessors[k].bufferView)))continue;
@@ -157,7 +167,9 @@ export function splitCity({json,bin}, emit) {
         assert(type && width && b.length===a.count*width*type.BYTES_PER_ELEMENT);
         data[semantic]=new type(b.buffer,b.byteOffset,a.count*width);
       }
-      const grid=indoor?2.25:site?1.04:1.85;
+      // A site name pins the walking geometry on either bank. Its presence
+      // must not accidentally select the denser heritage grid across Pudong.
+      const grid=indoor?2.25:bund?1.04:1.85;
       const stride=thinning.get(json.materials[p.material]?.extras?.spaceShaderKey);
       const coarse=stride?sparsePlanting(data.POSITION,data.indices,stride):simplify(data.POSITION,data.indices,grid);
       if (!coarse) continue;
@@ -185,7 +197,14 @@ export function splitCity({json,bin}, emit) {
             const j=first&&semantic==='POSITION'?first[vertices[i]]:vertices[i];
             for(let l=0;l<width;l++)replacement[i*width+l]=field[j*width+l];
           }
-          if(semantic==='POSITION') Object.assign(a,ranges(replacement));
+          if(semantic==='POSITION') {
+            // A whole interior may collapse to one triangle at distance.
+            // Selection still needs its true extent, in local coordinates.
+            // Keep glTF accessor bounds accurate for the *coarse* geometry.
+            const original=a.min&&a.max?a:ranges(field);
+            n.extras.spaceDetailBounds=[...original.min,...original.max];
+            Object.assign(a,ranges(replacement));
+          }
           else { delete a.min; delete a.max; }
           a.count=vertices.length;
         }

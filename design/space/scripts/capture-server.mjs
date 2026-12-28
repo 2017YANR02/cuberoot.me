@@ -1,5 +1,7 @@
 import { createServer } from 'node:http';
-import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { writeFile, mkdir, stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import { resolve, dirname, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -35,6 +37,13 @@ createServer(async (req, res) => {
     const path = url.pathname === '/capture.js' ? bundle : url.pathname === '/verify.js' ? verificationBundle : resolve(publicRoot, '.' + decodeURIComponent(url.pathname));
     if (path !== bundle && path !== verificationBundle && !path.startsWith(publicRoot + sep)) { res.writeHead(403).end(); return; }
     res.setHeader('Content-Type', mime[extname(path)] ?? 'application/octet-stream');
-    res.setHeader('Content-Length', (await stat(path)).size); res.end(await readFile(path));
-  } catch (error) { res.writeHead(500).end(String(error)); }
+    // The complete Shanghai GLB can exceed the single-read limit of Node.
+    // Backpressure also stops disk reads when a verification tab closes.
+    res.setHeader('Content-Length', (await stat(path)).size);
+    await pipeline(createReadStream(path), res);
+  } catch (error) {
+    if (res.destroyed) return;
+    if (res.headersSent) res.destroy(error);
+    else res.writeHead(500).end(String(error));
+  }
 }).listen(3016, '127.0.0.1', () => console.log(`Space Blender capture http://127.0.0.1:3016; cache ${cache}`));
