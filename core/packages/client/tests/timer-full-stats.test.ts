@@ -1,0 +1,60 @@
+// @vitest-environment jsdom
+import { dayKeyOf, type Solve } from '@cuberoot/shared/timer';
+import { TimerStatsModal } from '@cuberoot/timer-ui/workspace';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+let root: Root;
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 3, 20, 12));
+  root = createRoot(document.createElement('div'));
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function solve(day: number, timeMs: number): Solve {
+  return { id: String(day), event: '222', timeMs, penalty: 'ok', scramble: '', ts: new Date(2026, 3, day, 10).getTime() };
+}
+
+async function open(solves: Solve[]) {
+  const onCopyText = vi.fn(async (_text: string) => {});
+  await act(async () => root.render(createElement(TimerStatsModal, {
+    event: solves[0].event, solves, isZh: false, onClose: vi.fn(), onCopyText,
+  })));
+  return onCopyText;
+}
+
+async function click(label: string) {
+  const button = Array.from(document.querySelectorAll('.stats-modal button')).find(b => b.textContent === label);
+  expect(button, label).toBeTruthy();
+  await act(async () => (button as HTMLButtonElement).click());
+}
+
+it('compares full calendar periods after narrowing the overview and shows faster times as decreases in both tables', async () => {
+  const old = solve(1, 15000);
+  await open([old, solve(19, 12000), solve(20, 10000)]);
+  await click('7d');
+  await click('More metrics');
+  expect(document.querySelector('.stats-modal-grid')?.textContent).toContain('Count2');
+  await click('By day');
+  const periods = document.querySelectorAll('.stats-period-table tbody tr');
+  expect(periods[2].children[1].textContent).toBe('3');
+  expect(periods[0].textContent).toContain('▼ 2.00');
+  expect(document.querySelector('.dsp-table')?.textContent).toContain('▼ 2.00');
+  const previous = document.querySelector<HTMLButtonElement>('[aria-label="Previous day with solves"]')!;
+  await act(async () => previous.click());
+  await act(async () => previous.click());
+  expect(document.querySelector('.dsp-day')?.textContent).toBe(dayKeyOf(old.ts));
+});
+
+it('explains why a small non-3x3 session has no case breakdown', async () => {
+  await open([solve(20, 10000)]);
+  await click('Cases');
+  expect(document.querySelector('.stats-tab-cases .case-stats-empty')?.textContent).toContain('5 valid solves');
+});

@@ -168,7 +168,6 @@
 .stats-modal .modal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .stats-modal .modal-action-btn { padding: 6px 10px; background: var(--muted); color: var(--foreground); border: 0; border-radius: 999px; cursor: pointer; }
 .stats-modal .modal-action-btn.primary { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
-.stats-modal .stats-tab-bar { position: relative; top: auto; }
 .stats-modal :is(button, select, input) { font-family: inherit; }
 .stats-modal .stats-modal-grid { margin-top: 8px; }
 .stats-modal .stats-range-button {

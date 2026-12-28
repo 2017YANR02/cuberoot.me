@@ -21,8 +21,7 @@ import {
   formatSolveResult,
 } from '@cuberoot/shared/timer';
 import {
-  bucketStats,
-  bucketBoundaries,
+  timerStatsPeriodPairs,
   filterSolvesByStatsDateRange,
   longestSolveDayStreak,
   type BucketStats,
@@ -57,10 +56,11 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
 
 
 
-  // Apply date-range filter before any aggregate computation.
+  // The range control only belongs to Overview. Keep its choice when navigating back.
+  const activeRange = tab === 'overview' ? range : 'all';
   const solves = useMemo(
-    () => filterSolvesByStatsDateRange(rawSolves, range),
-    [rawSolves, range],
+    () => activeRange === 'all' ? rawSolves : filterSolvesByStatsDateRange(rawSolves, activeRange),
+    [rawSolves, activeRange],
   );
 
   const evInfo = eventInfo(event);
@@ -79,19 +79,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
   const best = bestSingle(solves, event);
 
   // Time-period buckets — current and previous period, computed once per render.
-  const periods = useMemo(() => {
-    const b = bucketBoundaries(new Date());
-    return {
-      today:     bucketStats(solves, b.todayStart, b.tomorrowStart),
-      yesterday: bucketStats(solves, b.yesterdayStart, b.todayStart),
-      week:      bucketStats(solves, b.weekStart, b.nextWeekStart),
-      prevWeek:  bucketStats(solves, b.prevWeekStart, b.weekStart),
-      month:     bucketStats(solves, b.monthStart, b.nextMonthStart),
-      prevMonth: bucketStats(solves, b.prevMonthStart, b.monthStart),
-      year:      bucketStats(solves, b.yearStart, b.nextYearStart),
-      prevYear:  bucketStats(solves, b.prevYearStart, b.yearStart),
-    };
-  }, [solves]);
+  const periods = useMemo(() => timerStatsPeriodPairs(rawSolves), [rawSolves]);
 
   // Build the lines for both display and copy. Order mimics cstimer's BUTTON_OPTIONS.
   const lines: Array<[string, string]> = [];
@@ -135,14 +123,15 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
     `n=${b.count}  best=${f(b.best)}  ao5=${f(b.ao5)}  ao12=${f(b.ao12)}  mean=${f(b.mean)}`;
 
   // Period rows in the order shown in the UI.
-  const periodRows: Array<{ key: 'today' | 'week' | 'month' | 'year'; label: string; vsLabel: string; cur: BucketStats; prev: BucketStats }> = [
-    { key: 'today', label: tr({ zh: '今日', en: 'Today' }),  vsLabel: tr({ zh: '昨日', en: 'yesterday' }), cur: periods.today, prev: periods.yesterday },
-    { key: 'week',  label: tr({ zh: '本周', en: 'Week'
-    }),   vsLabel: tr({ zh: '上周', en: 'last week'
-    }), cur: periods.week,  prev: periods.prevWeek },
-    { key: 'month', label: tr({ zh: '本月', en: 'Month' }),  vsLabel: tr({ zh: '上月', en: 'last month' }), cur: periods.month, prev: periods.prevMonth },
-    { key: 'year',  label: tr({ zh: '今年', en: 'Year' }),   vsLabel: tr({ zh: '去年', en: 'last year' }), cur: periods.year,  prev: periods.prevYear },
-  ];
+  const periodLabels = {
+    today: [tr({ zh: '今日', en: 'Today' }), tr({ zh: '昨日', en: 'yesterday' })],
+    week: [tr({ zh: '本周', en: 'Week' }), tr({ zh: '上周', en: 'last week' })],
+    month: [tr({ zh: '本月', en: 'Month' }), tr({ zh: '上月', en: 'last month' })],
+    year: [tr({ zh: '今年', en: 'Year' }), tr({ zh: '去年', en: 'last year' })],
+  };
+  const periodRows = periods.map(({ key, current, previous }) => ({
+    key, label: periodLabels[key][0], vsLabel: periodLabels[key][1], cur: current, prev: previous,
+  }));
 
   const textVersion = useMemo(() => {
     const header = `${evName} — ${tr({ zh: '统计', en: 'Stats'
@@ -159,7 +148,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
     return header + '\n' + body + subxBody + periodsBody;
     // `lines` is rebuilt every render but its content is fully determined by
     // (summary, subX, best, streak, pbDate, fmt.kind, event, isZh). `periodRows`
-    // is determined by `periods` + isZh; `periods` is memoized on `solves`.
+    // is determined by `periods` + isZh; `periods` is memoized on `rawSolves`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     evName, isZh, event, fmt.kind,
@@ -184,7 +173,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
     const diff = Math.abs(cur - prev);
     return (
       <span style={{ color: better ? 'var(--signal-success)' : 'var(--destructive)', marginLeft: 4 }}>
-        {better ? '▲' : '▼'} {f(diff)}
+        {better ? '▼' : '▲'} {f(diff)}
       </span>
     );
   };
@@ -257,7 +246,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
           </div>
         )}
 
-        <div className="modal-section" data-tab="daily">
+        <div className="modal-section" data-tab="daily" data-table-scroll>
           <h3 className="settings-h3">{tr({ zh: '时间段', en: 'Time periods'
         })}</h3>
           <table className="stats-period-table" style={{ borderCollapse: 'collapse', fontSize: '0.9em', width: '100%' }}>
@@ -311,7 +300,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
             这张回答「那一天怎么样」,能往回翻,并且带上智能魔方才有的步数/TPS/流畅。 */}
         <div className="modal-section" data-tab="daily">
           <h3 className="settings-h3">{tr({ zh: '按天', en: 'By day' })}</h3>
-          <DailyStatsPanel solves={solves} event={event} />
+          <DailyStatsPanel solves={rawSolves} event={event} />
         </div>
 
         {event === '333' && (
@@ -368,6 +357,12 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
                 />
               </div>
             </div>
+          </div>
+        )}
+
+        {event !== '333' && subX.length === 0 && (
+          <div className="modal-section case-stats-empty" data-tab="cases">
+            {tr({ zh: '至少需要 5 次分布在不同区间的有效成绩。', en: 'The breakdown needs at least 5 valid solves across different ranges.' })}
           </div>
         )}
 
