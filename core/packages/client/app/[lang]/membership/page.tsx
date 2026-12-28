@@ -49,16 +49,15 @@ function intersectPerks(plans: MembershipPlan[]): string[] {
     plans.slice(1).every((plan) => plan.perks.includes(perk)));
 }
 
-function planUnit(plan: MembershipPlan, isZh: boolean): string {
-  if (plan.period === 'lifetime') return isZh ? '一次性' : 'one-time';
+function planUnit(plan: MembershipPlan): string {
+  if (plan.period === 'lifetime') return tr({ zh: '一次性', en: 'one-time' });
   const u: Record<string, { zh: string; en: string }> = {
     month: { zh: '月', en: 'mo' }, year: { zh: '年', en: 'yr' },
     week: { zh: '周', en: 'wk' }, day: { zh: '天', en: 'day' },
   };
   const unit = u[plan.period] ?? { zh: plan.period, en: plan.period };
   const n = plan.periodCount;
-  if (isZh) return n > 1 ? `${n} ${unit.zh}` : unit.zh;
-  return n > 1 ? `${n} ${unit.en}` : unit.en;
+  return n > 1 ? `${n} ${tr(unit)}` : tr(unit);
 }
 
 export default function MembershipPage() {
@@ -287,11 +286,11 @@ export default function MembershipPage() {
           ? Math.round(100 * (1 - plan.priceCents / (12 * monthly.priceCents))) : 0;
         return { id: plan.slug, price: fmtPrice(plan.priceCents, plan.currency),
           shortCaption: plan.periodCount === 1 && (annual || plan.period === 'month')
-            ? tr(annual ? { zh: '年付', en: 'Yearly' } : { zh: '月付', en: 'Monthly' }) : planUnit(plan, isZh),
+            ? tr(annual ? { zh: '年付', en: 'Yearly' } : { zh: '月付', en: 'Monthly' }) : planUnit(plan),
           caption: plan.periodCount === 1 && (annual || plan.period === 'month')
             ? renewal ? tr(annual ? { zh: '按年计费', en: 'Billed annually' } : { zh: '按月计费', en: 'Billed monthly' })
               : tr(annual ? { zh: '一年', en: 'One year' } : { zh: '一个月', en: 'One month' })
-            : planUnit(plan, isZh),
+            : planUnit(plan),
           savings: savings > 0 && savings < 100 ? savings : null };
       })} onSelect={slug => {
         const plan = options.find(option => option.slug === slug);
