@@ -3,6 +3,7 @@ import { parseTimerEntry, roundResult, type Solve } from '@cuberoot/shared/timer
 import {
   advancesFromRound,
   buildCompSimLeaderboard,
+  comparisonPagination,
   COMP_SIM_ACTIVE_VERSION,
   expectedAttemptCount,
   filterNextRoundOfficialRows,
@@ -627,4 +628,13 @@ describe('competition practice records', () => {
     ).toBe(false);
     expect(isPracticeRecord({ ...practiceRecord(completed), solves: [{}] })).toBe(false);
   });
+});
+
+it('keeps historical comparisons on valid pages and locates the practice row across a tied page break', () => {
+  expect(comparisonPagination(0, 50, -1, null)).toEqual({ page: 1, totalPages: 1, offset: 0 });
+  expect(comparisonPagination(50, 50, 49, null)).toEqual({ page: 1, totalPages: 1, offset: 0 });
+  expect(comparisonPagination(51, 50, 50, null)).toEqual({ page: 2, totalPages: 2, offset: 50 });
+  expect(comparisonPagination(51, 25, 50, null)).toEqual({ page: 3, totalPages: 3, offset: 50 });
+  expect(comparisonPagination(51, 25, 50, 1).page).toBe(1);
+  expect(comparisonPagination(24, 25, 0, 3).page).toBe(1);
 });
