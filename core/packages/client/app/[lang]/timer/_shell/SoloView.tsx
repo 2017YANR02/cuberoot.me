@@ -212,6 +212,7 @@ import {
   type ScrambleMark,
 } from '../_lib/marks';
 import { getLastPickedCase, type TrainerKind } from '../_lib/scramble/training';
+import { makeManualSolve } from '../_lib/manual-entry';
 import { useTimer, type TimerPhase } from '../_shared/useTimer';
 import { inspectionPenalty } from '../_shared/inspection';
 import { formatMs, bestSingle, bestAverageOfN, bestMbldSolve, compareMbld, timerSessionSummary } from '../_lib/stats';
@@ -3883,13 +3884,7 @@ digits: settings.manualInput ? <TimerManualInput
               disabled={layoutEditing || !attemptCanStart}
               onOpen={() => setManualEntryOpen(true)}
               onSubmit={value => {
-                const solve = makeSolve(value);
-                if (currentScrambleEntry.wca?.slot) {
-                  solve.scrambleSource = { kind: 'wca', identity: currentScrambleEntry.wca.slot };
-                } else if (currentScrambleEntry.scrambleSource) {
-                  solve.scrambleSource = currentScrambleEntry.scrambleSource;
-                }
-                if (currentScrambleEntry.caseId) solve.caseId = currentScrambleEntry.caseId;
+                const solve = makeManualSolve(value, currentScrambleEntry, displayScramble);
                 setByEvent(prev => ({ ...prev, [event]: [...(prev[event] ?? []), solve] }));
                 nextScramble();
                 return true;
@@ -4295,6 +4290,7 @@ children: <>
 
       {manualEntryOpen && (
         <ManualEntryModal
+          slot={currentScrambleEntry}
           event={event}
           currentScramble={displayScramble}
           competition={!!competition}
@@ -4307,7 +4303,7 @@ children: <>
             }
             setByEvent(prev => ({ ...prev, [solve.event]: [...(prev[solve.event] ?? []), solve] }));
             setManualEntryOpen(false);
-            if (settings.manualInput && solve.scramble === displayScramble) nextScramble();
+            if (settings.manualInput && solve.scramble === currentScrambleEntry.scramble) nextScramble();
           }}
         />
       )}
