@@ -1009,40 +1009,43 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
 
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const inRoom = !!room;
+  // PK 模式切换会重新挂载计时区，需要在新节点上重新绑定。
+  const pkStage = Boolean(activePkLock);
   useEffect(() => {
-    if (!inRoom || usesStackmatPads(settings)) return;
+    if (!inRoom || overlayOpen || usesStackmatPads(settings)) return;
     const el = surfaceRef.current;
     if (!el) return;
+    let held: number | 'Space' | null = null;
+    const release = () => {
+      const pointer = held;
+      held = null;
+      if (typeof pointer === 'number' && el.hasPointerCapture?.(pointer)) el.releasePointerCapture(pointer);
+    };
+    const cancelPress = () => {
+      if (held === null) return;
+      release();
+      pressCancelRef.current();
+    };
+    const hidden = () => { if (document.hidden) cancelPress(); };
     const down = (e: PointerEvent) => {
-      if (e.defaultPrevented || overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
+      if (held !== null || e.button !== 0 || e.defaultPrevented || overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
       e.preventDefault();
+      held = e.pointerId;
+      // 不支持捕获或指针已离开文档时，仍由窗口接收松手或失焦事件。
+      try { el.setPointerCapture?.(e.pointerId); } catch { /* window fallback */ }
       pressDownRef.current();
     };
     const up = (e: PointerEvent) => {
-      if (overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
+      if (held !== e.pointerId) return;
+      if (overlayOpenRef.current) return cancelPress();
+      release();
       pressUpRef.current();
     };
-    const cancel = () => {
-      pressCancelRef.current();
+    const cancel = (e: PointerEvent) => {
+      if (held === e.pointerId) cancelPress();
     };
-    el.addEventListener('pointerdown', down);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', cancel);
-    return () => {
-      el.removeEventListener('pointerdown', down);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', cancel);
-    };
-  }, [inRoom, settings.timerDisplayMode, settings.stackmatInputMode]);
-
-  // 弹层打开时全局空格不进计时(同 Solo 的 anyModalOpen)。蓝牙弹窗里有 MAC 输入框,
-  // 战绩 / 管理面板可以点到背景 —— 焦点一旦不在 button/input 上,空格就会穿透去
-  // 「准备」或起表。
-  useEffect(() => {
-    if (!inRoom || usesStackmatPads(settings)) return;
     const kd = (e: KeyboardEvent) => {
-      if (overlayOpenRef.current) return;
-      if (shouldIgnoreTimerTarget(e.target)) return;
+      if (held !== null || e.repeat || e.defaultPrevented || overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
       if (phaseRef.current === 'running') {
         if (isNetBattleIgnoredRunningKey(e)) return;
         e.preventDefault();
@@ -1051,18 +1054,37 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
       }
       if (e.code === 'Space' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
-        if (!e.repeat) pressDownRef.current();
+        held = 'Space';
+        pressDownRef.current();
       }
     };
     const ku = (e: KeyboardEvent) => {
-      if (overlayOpenRef.current) return;
-      if (shouldIgnoreTimerTarget(e.target)) return;
-      if (e.code === 'Space') { e.preventDefault(); pressUpRef.current(); }
+      if (held !== 'Space' || e.code !== 'Space') return;
+      if (overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return cancelPress();
+      e.preventDefault();
+      release();
+      pressUpRef.current();
     };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointercancel', cancel);
+    el.addEventListener('lostpointercapture', cancel);
+    window.addEventListener('pointerup', up, true);
     window.addEventListener('keydown', kd);
     window.addEventListener('keyup', ku);
-    return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
-  }, [inRoom, settings.timerDisplayMode, settings.stackmatInputMode]);
+    window.addEventListener('blur', cancelPress);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      cancelPress();
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointercancel', cancel);
+      el.removeEventListener('lostpointercapture', cancel);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('keydown', kd);
+      window.removeEventListener('keyup', ku);
+      window.removeEventListener('blur', cancelPress);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, [inRoom, overlayOpen, pkStage, settings.timerDisplayMode, settings.stackmatInputMode]);
 
   // ── 罚时调整(交卷后可改,改 = 重交同一时间新罚时)──────────────
   const adjustPenalty = useCallback((p: NetPenalty) => {

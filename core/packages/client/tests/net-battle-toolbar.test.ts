@@ -46,7 +46,8 @@ vi.mock('@/lib/battle-room-api', async importOriginal => ({
 
 const { default: NetBattleView } = await import('@/app/[lang]/timer/_shell/NetBattleView');
 
-it('suspends online keyboard, pointer and cube starts until the active picker closes', async () => {
+async function withRoom(check: (host: HTMLElement, surface: HTMLElement) => void | Promise<void>) {
+  vi.clearAllMocks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
@@ -61,6 +62,16 @@ it('suspends online keyboard, pointer and cube starts until the active picker cl
     })));
     const surface = host.querySelector<HTMLElement>('.timing-surface')!;
     expect(surface, host.textContent ?? '').toBeTruthy();
+    await check(host, surface);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+}
+
+it('suspends online keyboard, pointer and cube starts until the active picker closes', async () => {
+  await withRoom(async (host, surface) => {
     const press = () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' }));
     const move = () => device.onMove?.('U', 1000, smartCubeTargetFacelets('R U')!);
     const tap = () => surface.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
@@ -74,12 +85,39 @@ it('suspends online keyboard, pointer and cube starts until the active picker cl
       expect(timer.startFromCube).not.toHaveBeenCalled();
       expect(trigger.getAttribute('aria-expanded')).toBe('false');
     }
-    act(() => { press(); tap(); move(); });
+    act(() => { press(); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' })); tap(); move(); });
     expect(timer.onPressDown).toHaveBeenCalledTimes(2);
     expect(timer.startFromCube).toHaveBeenCalledOnce();
-  } finally {
-    act(() => root.unmount());
-    host.remove();
-    vi.unstubAllGlobals();
-  }
+  });
+});
+
+it('releases only the captured pointer outside the surface and cancels lost holds without starting', async () => {
+  await withRoom((_, surface) => {
+    surface.setPointerCapture = vi.fn();
+    const pointer = (type: string, id = 4, target: EventTarget = surface) => {
+      target.dispatchEvent(new PointerEvent(type, { pointerId: id, bubbles: true, cancelable: true }));
+    };
+    pointer('pointerdown');
+    expect(surface.setPointerCapture).toHaveBeenCalledWith(4);
+    pointer('pointerup', 7, window);
+    expect(timer.onPressUp).not.toHaveBeenCalled();
+    pointer('pointerup', 4, document.body);
+    pointer('lostpointercapture');
+    expect(timer.onPressUp).toHaveBeenCalledOnce();
+    expect(timer.cancelPress).not.toHaveBeenCalled();
+    for (const event of ['pointercancel', 'lostpointercapture', 'blur']) {
+      pointer('pointerdown');
+      if (event === 'blur') window.dispatchEvent(new Event('blur'));
+      else pointer(event);
+      pointer('pointerup');
+    }
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }));
+    expect(timer.cancelPress).toHaveBeenCalledTimes(4);
+    expect(timer.onPressUp).toHaveBeenCalledOnce();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }));
+    expect(timer.onPressUp).toHaveBeenCalledTimes(2);
+  });
 });
