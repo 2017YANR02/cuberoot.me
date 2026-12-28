@@ -50,6 +50,7 @@ public class SmartCubePickerPlugin extends Plugin {
     private ScanCallback scanCallback;
     private Runnable scanTimeout;
     private PluginCall pendingCall;
+    private List<String> excludedDeviceIds = Collections.emptyList();
     private List<String> normalizedPrefixes = Collections.emptyList();
     private String availableDevicesLabel = "Available devices";
     private String noDeviceFoundLabel = "No device found";
@@ -72,10 +73,12 @@ public class SmartCubePickerPlugin extends Plugin {
         }
 
         List<String> prefixes;
+        List<String> exclusions;
         try {
-            prefixes = readPrefixes(call);
+            prefixes = readNormalizedStrings(call, "namePrefixes");
+            exclusions = readNormalizedStrings(call, "excludedDeviceIds");
         } catch (JSONException error) {
-            call.reject("Invalid smart cube name prefixes", error);
+            call.reject("Invalid smart cube filters", error);
             return;
         }
         if (prefixes.isEmpty()) {
@@ -114,6 +117,7 @@ public class SmartCubePickerPlugin extends Plugin {
 
         pendingCall = call;
         normalizedPrefixes = prefixes;
+        excludedDeviceIds = exclusions;
         availableDevicesLabel = call.getString("availableDevices", "Available devices");
         noDeviceFoundLabel = call.getString("noDeviceFound", "No device found");
         devices.clear();
@@ -195,7 +199,7 @@ public class SmartCubePickerPlugin extends Plugin {
             String address = device.getAddress();
             if (address == null || address.isEmpty()) return;
             String addressKey = address.toUpperCase(Locale.US);
-            if (devicesByAddress.containsKey(addressKey)) return;
+            if (excludedDeviceIds.contains(addressKey) || devicesByAddress.containsKey(addressKey)) return;
 
             DeviceCandidate candidate = new DeviceCandidate(address, name);
             devicesByAddress.put(addressKey, candidate);
@@ -218,14 +222,14 @@ public class SmartCubePickerPlugin extends Plugin {
         return false;
     }
 
-    private List<String> readPrefixes(PluginCall call) throws JSONException {
-        JSArray values = call.getArray("namePrefixes", new JSArray());
-        List<String> prefixes = new ArrayList<>();
+    private List<String> readNormalizedStrings(PluginCall call, String key) throws JSONException {
+        JSArray values = call.getArray(key, new JSArray());
+        List<String> normalized = new ArrayList<>();
         for (int index = 0; index < values.length(); index++) {
-            String prefix = values.getString(index).trim();
-            if (!prefix.isEmpty()) prefixes.add(prefix.toUpperCase(Locale.US));
+            String value = values.getString(index).trim();
+            if (!value.isEmpty()) normalized.add(value.toUpperCase(Locale.US));
         }
-        return prefixes;
+        return normalized;
     }
 
     private void selectDevice(int index) {
@@ -258,6 +262,7 @@ public class SmartCubePickerPlugin extends Plugin {
         deviceRows.clear();
         devicesByAddress.clear();
         normalizedPrefixes = Collections.emptyList();
+        excludedDeviceIds = Collections.emptyList();
         return call;
     }
 

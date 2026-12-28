@@ -54,6 +54,7 @@ export interface NativeSmartCubePickerPort {
   requestDevice(options: {
     availableDevices: string;
     cancel: string;
+    excludedDeviceIds: string[];
     namePrefixes: string[];
     noDeviceFound: string;
     scanning: string;
@@ -144,6 +145,7 @@ export class NativeBleTransport implements BleTransport {
     const device = (this.platform === 'ios' || this.platform === 'android') && requiresMultiplePrefixes
       ? await this.smartCubePicker.requestDevice({
           namePrefixes: [...namePrefixes],
+          excludedDeviceIds: [...(options.excludedDeviceIds ?? [])],
           ...options.pickerLabels,
         })
       : await this.client.requestDevice({

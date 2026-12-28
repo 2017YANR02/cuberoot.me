@@ -12,6 +12,7 @@ final class SmartCubePickerPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManager
     private var pending: CAPPluginCall?
     private var picker: SmartCubePickerController?
     private var navigation: UINavigationController?
+    private var excludedDeviceIds = Set<UUID>()
     private var prefixes: [String] = []
     private var timeout: DispatchWorkItem?
     private var backgroundObserver: NSObjectProtocol?
@@ -31,6 +32,7 @@ final class SmartCubePickerPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManager
         }
         pending = call
         prefixes = names
+        excludedDeviceIds = Set((call.getArray("excludedDeviceIds", String.self) ?? []).compactMap(UUID.init(uuidString:)))
         let controller = SmartCubePickerController(style: .plain)
         controller.title = call.getString("scanning")
         controller.navigationItem.leftBarButtonItem = UIBarButtonItem(
@@ -80,6 +82,7 @@ final class SmartCubePickerPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManager
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
         guard central === self.central, central.isScanning, let call = pending else { return }
+        guard !excludedDeviceIds.contains(peripheral.identifier) else { return }
         let advertised = (advertisementData[CBAdvertisementDataLocalNameKey] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let name = (advertised?.isEmpty == false ? advertised : peripheral.name)?
@@ -102,6 +105,7 @@ final class SmartCubePickerPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManager
         picker?.onSelect = nil
         picker = nil
         prefixes = []
+        excludedDeviceIds.removeAll()
         let nav = navigation
         navigation = nil
         nav?.dismiss(animated: true) {

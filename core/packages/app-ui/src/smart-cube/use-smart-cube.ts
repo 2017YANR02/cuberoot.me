@@ -50,6 +50,7 @@ function requestOptions(
 ): BleRequestOptions {
   return {
     captureManufacturerData: true,
+    excludedDeviceIds: [...occupiedCubeIds],
     namePrefix: 'GAN',
     ...(supportsServiceDiscovery ? {
       namePrefixes: [...SMART_CUBE_NAME_PREFIXES],
