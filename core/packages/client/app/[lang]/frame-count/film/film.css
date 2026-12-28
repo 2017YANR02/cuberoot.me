@@ -72,3 +72,6 @@
 .rf-draft { max-width: 100%; }
 .rf-draft button:first-child { flex: 1; overflow-wrap: anywhere; }
 .rf-drafts button { font-size: .82rem; color: var(--muted-foreground); }
+.rf-review { margin-block: 0; }
+.rf-subtitles textarea { display: block; width: 100%; font-size: 1rem; color: var(--foreground); background: var(--muted); resize: vertical; border-radius: .7rem; padding: .6rem; }
+.rf-subtitles .rf-row { margin-top: .55rem; }

@@ -1,3 +1,4 @@
+import { buildCaptionHeader } from '../../recon-stats';
 import { tr } from '@/i18n/tr';
 import { eventDisplayName } from '../../wca-events';
 import { orientedDimensions } from '../orientation';
@@ -13,6 +14,8 @@ export interface Artwork { flag?: HTMLImageElement; zh: boolean }
 export function makePainter(p: Project, art: Artwork) {
   const event = eventDisplayName(p.event, art.zh);
   const cues = p.clips.map(c => prepareCaptions(c.captions ?? []));
+  const totals = p.clips.map((clip, i) => clip.captions?.length
+    ? buildCaptionHeader(clip.captions.map(c => c.text).join('\n'), bounds(clip, i === p.clips.length - 1).score?.raw ?? 0, '3x3') : '');
   const labels = {
     best: tr({ zh: '最佳', en: 'BEST' }), rank: tr({ zh: '名次', en: 'RANK' }),
     avg: tr({ zh: '平均', en: 'AVG' }), ready: tr({ zh: '准备', en: 'READY' }),
@@ -119,8 +122,10 @@ export function makePainter(p: Project, art: Artwork) {
       ctx.save();
       ctx.translate(30, n === 1 ? 1330 : 1630);
       paintCaption(ctx, cues[index], time, 1020, n === 1 ? 375 : 220,
-        { ...initialCaptionStyle, font: 'system-ui', y: .5, size: n === 1 ? 165 : 230, stroke: 8 });
+        { ...initialCaptionStyle, font: 'system-ui', y: .5, size: n === 1 ? 165 : 255, stroke: 0, highlight: gold });
       ctx.restore();
+    } else if (s.done && totals[index] && !p.note) {
+      text(totals[index], 540, 1716, 44, aqua, 940, 'center');
     } else if (p.note) {
       text(p.note, 540, n === 1 && !s.done ? 1480 : 1716, 44, white, 952, 'center', 500);
     }

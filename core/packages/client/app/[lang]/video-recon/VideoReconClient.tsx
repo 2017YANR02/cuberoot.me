@@ -87,7 +87,7 @@ export interface VideoReviewSurface {
 export function VideoReconWorkspace({ mode, handoff, submission: submitReview, onModeChange, onTimerBusyChange, onWorkspace, simulatedCamera, timedCameraControls, timerSource }: {
   mode: WorkspaceTab | null;
   handoff?: VideoReconHandoff;
-  submission?: NonNullable<VideoSolveAnalysisProps['draftTarget']> & { file: File; captions?: (surface: VideoReviewSurface) => ReactNode };
+  submission?: NonNullable<VideoSolveAnalysisProps['draftTarget']> & { file: File; range?: TimeRange; captions?: (surface: VideoReviewSurface) => ReactNode };
   onModeChange?: (mode: Exclude<WorkspaceTab, 'timer'>) => void;
   onWorkspace?: (workspace: VideoWorkspace | undefined) => void;
   onTimerBusyChange?: (busy: boolean) => void;
@@ -172,6 +172,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const processingFile = timerFileStarted && !view.reconstructionComplete && !view.mediaError && !view.poseError && view.status !== 'error';
   const finishedTake = processingFile ? undefined : timerFileStarted ? timerFile : liveMovie;
   const takeCamera = timerSource?.takeCamera;
+  const submissionRange = submitReview?.range;
   const submissionFile = submitReview?.file ?? timerFile;
   const submissionScramble = submitReview?.scramble ?? timerScramble;
   const [captionSettings, setCaptionSettings] = useState<HTMLDivElement | null>(null);
@@ -260,8 +261,8 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
 
   useEffect(() => {
     if (!workspace || !submissionFile || submissionScramble === undefined) return;
-    void workspace.openLocalReview({ file: submissionFile, scramble: submissionScramble, autoStart });
-  }, [workspace, submissionFile, submissionScramble, autoStart]);
+    void workspace.openLocalReview({ file: submissionFile, scramble: submissionScramble, autoStart, range: submissionRange });
+  }, [workspace, submissionFile, submissionScramble, autoStart, submissionRange]);
 
   const beginReconstruction = useCallback(() => {
     if (!workspace || starting.current === workspace) return;

@@ -1,5 +1,7 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+import { Subtitles } from './Subtitles';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Download, Film, Play, Plus, Trash2 } from '@app-foundation/icons/lucide';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
@@ -16,6 +18,8 @@ import { deleteFilm, openFilm, savedFilms, saveFilm } from './drafts';
 import { Details } from './Details';
 import { Player } from './Player';
 import './film.css';
+
+const Review = dynamic(() => import('../../video-recon/VideoReconClient').then(m => m.VideoReconWorkspace));
 
 const initial: Project = { person: '', iso2: '', competition: '', event: '333', round: '', rank: '', note: '', format: 'Single', mute: false, clips: [] };
 
@@ -44,6 +48,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
   const [key, setKey] = useState('');
   const [saved, setSaved] = useState(false);
   const [index, select] = useState(0);
+  const [review, setReview] = useState<{ scramble: string; range: { start: number; end: number } }>();
   const [playing, play] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -178,7 +183,18 @@ export default function FilmEditor({ active }: { active: boolean }) {
       }
     } finally { progress(undefined); abort.current = null; }
   }
-  return <section className="rf" hidden={!active}
+  if (review && clip && active) return <section className="rf rf-review">
+    <div className="rf-row">
+      <h3>{'S' + (index + 1)}　{t('复盘字幕', 'Reconstruction captions')}</h3>
+      <button className="rf-soft" onClick={() => setReview(undefined)}>{t('返回成片', 'Back to film')}</button>
+    </div>
+    <Review mode="detector" submission={{ ...review, file: clip.source.file, onApply: draft => {
+      if (draft.cues?.length) edit({ captions: draft.cues });
+      else setMessage(t('未获得分段时间，请粘贴解法', 'No stage times available. Paste the solution instead.'));
+      setReview(undefined);
+    } }} />
+  </section>;
+  return <section className="rf"  hidden={!active}
     onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void add(Array.from(e.dataTransfer.files), null); }}>
     <input type="file" hidden multiple accept="video/*,.mov,.m4v" ref={picker} onChange={e => {
       void add(Array.from(e.target.files ?? []), replace.current);
@@ -243,6 +259,12 @@ export default function FilmEditor({ active }: { active: boolean }) {
             }}>{t('同一视频再选一把', 'Reuse video')}</button>}
             <button className="rf-delete" aria-label={t('移除', 'Remove')} onClick={remove}><Trash2 size={17} /></button>
           </div>
+          {p.event === '333' && <Subtitles project={p} index={index}
+            key={[index, clip.source.file.name, clip.source.file.lastModified, p.solver?.id, p.result?.competition, p.result?.round].join(':')}
+            apply={captions => edit({ captions })} analyze={scramble => {
+              const { from, to, start, stop } = bounds(clip, index === clips.length - 1);
+              setReview({ scramble, range: { start: Math.max(from, start - .2), end: Math.min(to, stop + .15) } });
+            }} />}
           <details><MoreToggle as="summary">{t('配文和声音', 'Text and audio')}</MoreToggle>
             <input value={p.note} maxLength={48} placeholder={t('添加一句话', 'Short caption')} aria-label={t('配文', 'Caption')}
               onChange={e => change({ note: e.target.value })} />
