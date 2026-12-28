@@ -570,7 +570,7 @@ function useBattleSettingsProps(onClose: () => void): React.ComponentProps<typeo
     hideTime: { value: !store.showTime, onChange: () => store.toggleShowTime() },
     source: <TimerBattleSourceSettings language={tr({ en: 'en' as const, zh: 'zh' as const })}
       value={settings.scrambleSource === 'wca' ? 'wca' : 'random'} onChange={scrambleSource => updateSettings({ scrambleSource })}>
-      <WcaSourceConfig isZh={isZh} event={battleToTimerEvent(store.puzzleIds[0])} settings={settings} updateSettings={updateSettings} />
+      <WcaSourceConfig showDifficulty={false} isZh={isZh} event={battleToTimerEvent(store.puzzleIds[0])} settings={settings} updateSettings={updateSettings} />
     </TimerBattleSourceSettings>, children: <> <TimerDisplayModeSetting /> <TimerBattleAppearanceSettings language={tr({ en: 'en' as const, zh: 'zh' as const })} playerCount={store.playerCount}
       value={{ bgColors: store.bgColors, bgImages: store.bgImages, bgOpacity: store.bgOpacity, scrambleScale: store.scrambleScale }}
       onChange={patch => {
@@ -634,7 +634,8 @@ export default function BattleView({ playerCount, playersControl, presenceContro
     setConnectAttempt(null);
   }, [resolveMac]);
   useEffect(() => () => { macResolverRef.current?.(null); }, []);
-  const overlayOpen = settingsOpen || vsHistoryOpen || layoutEditing || cubeSlot !== null;
+  const overlayOpen = settingsOpen || vsHistoryOpen || layoutEditing || cubeSlot !== null
+    || store.eventPickerOpen.some(Boolean);
   const cubes = useBattleCubes({
     suspended: overlayOpen,
     onNeedMac: (slot, deviceName, isWrongKey) => new Promise(resolve => {
