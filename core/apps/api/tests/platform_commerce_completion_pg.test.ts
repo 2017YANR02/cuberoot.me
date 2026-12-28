@@ -564,4 +564,27 @@ describe.skipIf(!url)('commerce completion against PostgreSQL',()=>{
    expect(await eligible.json()).toMatchObject({ member: true, totalAmountMinor: 500 });
   } finally { state.userId = 1; }
  });
+ it('protects online competitions in the activity list and archive route by slug and ID', async () => {
+  const competition = randomUUID(), activity = randomUUID(), organization = randomUUID();
+  await db`INSERT INTO organizations(id,slug,name) VALUES (${organization},'protected-org','Fixture')`;
+  await db`INSERT INTO platform_events(id,slug,title_en,status,starts_at,ends_at,timezone,published_at) VALUES
+    (${competition},'protected-competition','Protected competition','published',NOW()+INTERVAL '2 days',NOW()+INTERVAL '3 days','UTC',NOW()),
+    (${activity},'protected-activity','Protected activity','published',NOW()+INTERVAL '2 days',NOW()+INTERVAL '3 days','UTC',NOW())`;
+  await db`INSERT INTO platform_competitions(event_id,organization_id,registration_opens_at,registration_closes_at)
+    VALUES (${competition},${organization},NOW(),NOW()+INTERVAL '1 day')`;
+  expect(await (await app.request('/v1/platform/admin/activities?q=Protected')).json()).toMatchObject({
+    events: [{ id: activity }], total: 1,
+  });
+  const archive = (id: string) => app.request(`/v1/platform/admin/events/${id}`, {
+    method: 'DELETE', headers: { 'Idempotency-Key': randomUUID() },
+  });
+  for (const id of [competition, 'protected-competition']) {
+    const response = await archive(id);
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.message).toContain('competition workflow');
+  }
+  expect((await archive('protected-activity')).status).toBe(200);
+  expect((await db`SELECT status FROM platform_events WHERE id=${competition}`)[0].status).toBe('published');
+  expect((await db`SELECT status FROM platform_events WHERE id=${activity}`)[0].status).toBe('archived');
+ });
 });

@@ -4,6 +4,7 @@ import { requirePlatformAdmin } from '../platform/auth.js';
 import {
   isPostgresConflict,
   publicCourse,
+  type PlatformDb,
   platformDb,
   platformQuery,
   sendMutation,
@@ -244,6 +245,17 @@ platformContentRoutes.get('/platform/admin/events/:id',(c) => listAdminEvents(c)
 platformContentRoutes.get('/platform/admin/activities',(c) => listAdminEvents(c, true));
 platformContentRoutes.get('/platform/admin/activities/:id',(c) => listAdminEvents(c, true));
 
+async function requireStandaloneActivity(db: PlatformDb, id: string): Promise<string> {
+  // Lock the parent before checking its competition FK so concurrent writes cannot slip through.
+  const events = await platformQuery<{id:string}>(db,
+    'SELECT id::text AS id FROM platform_events WHERE id::text=$1 OR slug=$1 ORDER BY id::text=$1 DESC LIMIT 1 FOR UPDATE', [id]);
+  if (!events[0]) notFound('Event');
+  const eventId = events[0].id;
+  const competitions = await platformQuery(db, 'SELECT event_id FROM platform_competitions WHERE event_id=$1::uuid', [eventId]);
+  if (competitions.length) conflict('Use the competition workflow to manage this event');
+  return eventId;
+}
+
 async function saveEvent(c: Context,creating:boolean):Promise<Response>{
   const actor=await requirePlatformAdmin(c); const id=creating?null:requiredParam(c,'id');
   const body=await readJsonObject(c); const input=eventFields(body,creating);
@@ -251,22 +263,19 @@ async function saveEvent(c: Context,creating:boolean):Promise<Response>{
   if(input.startsAt&&input.endsAt&&Date.parse(input.endsAt)<=Date.parse(input.startsAt))badRequest('endsAt must be after startsAt');
   const result=await withIdempotency(c,actor,`platform.admin.event.${creating?'create':'update'}:${id??'new'}`,body,async(db)=>{
     let eventId:string;
-    if (!creating) {
-      const competitions = await platformQuery(db, `SELECT c.event_id FROM platform_competitions c JOIN platform_events e ON e.id=c.event_id WHERE e.id::text=$1 OR e.slug=$1`, [id]);
-      if (competitions.length) conflict('Use the competition workflow to edit or publish this event');
-    }
     try{
       if(creating){const status=input.status??'draft';const rows=await platformQuery<{id:string}>(db,`
         INSERT INTO platform_events(slug,title_zh,title_en,description_zh,description_en,status,starts_at,ends_at,timezone,venue_snapshot,created_by_user_id,published_at)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,CASE WHEN $6::varchar='published' THEN NOW() ELSE NULL END) RETURNING id::text AS id
       `,[input.slug,input.titleZh??'',input.titleEn??'',input.descriptionZh??'',input.descriptionEn??'',status,input.startsAt,input.endsAt,input.timezone,input.venue??{},actor.userId]);eventId=rows[0].id;}
-      else{const rows=await platformQuery<{id:string}>(db,`
+      else{const activityId = await requireStandaloneActivity(db, requiredParam(c,'id'));
+        const rows=await platformQuery<{id:string}>(db,`
         UPDATE platform_events SET slug=COALESCE($2,slug),title_zh=COALESCE($3,title_zh),title_en=COALESCE($4,title_en),
           description_zh=COALESCE($5,description_zh),description_en=COALESCE($6,description_en),status=COALESCE($7,status),
           starts_at=COALESCE($8,starts_at),ends_at=COALESCE($9,ends_at),timezone=COALESCE($10,timezone),
           venue_snapshot=COALESCE($11::jsonb,venue_snapshot),published_at=CASE WHEN COALESCE($7,status)='published' THEN COALESCE(published_at,NOW()) ELSE published_at END
-        WHERE id::text=$1 OR slug=$1 RETURNING id::text AS id
-      `,[id,input.slug??null,input.titleZh??null,input.titleEn??null,input.descriptionZh??null,input.descriptionEn??null,input.status??null,
+        WHERE id=$1::uuid RETURNING id::text AS id
+      `,[activityId,input.slug??null,input.titleZh??null,input.titleEn??null,input.descriptionZh??null,input.descriptionEn??null,input.status??null,
         input.startsAt??null,input.endsAt??null,input.timezone??null,input.venue??null]);if(!rows[0])notFound('Event');eventId=rows[0].id;}
       await platformQuery(db,`UPDATE platform_events SET category=COALESCE($2,category),program=COALESCE($3::jsonb,program) WHERE id=$1::uuid`,[eventId,input.category??null,input.program??null]);
       if(input.tickets){
@@ -393,7 +402,9 @@ platformContentRoutes.post('/platform/admin/products',(c)=>saveProduct(c,true));
 
 async function archive(c:Context,table:'platform_events'|'platform_news_articles'|'platform_products',status:string,resourceType:string):Promise<Response>{
   const actor=await requirePlatformAdmin(c);const id=requiredParam(c,'id');const result=await withIdempotency(c,actor,`platform.admin.${resourceType}.archive:${id}`,{},async(db)=>{
-    const rows=await platformQuery<{id:string}>(db,`UPDATE ${table} SET status=$2 WHERE id::text=$1 OR slug=$1 RETURNING id::text AS id`,[id,status]);
+    const activityId = table === 'platform_events' ? await requireStandaloneActivity(db, id) : null;
+    const selector = activityId ? 'id=$1::uuid' : 'id::text=$1 OR slug=$1';
+    const rows=await platformQuery<{id:string}>(db,`UPDATE ${table} SET status=$2 WHERE ${selector} RETURNING id::text AS id`,[activityId ?? id,status]);
     if(!rows[0])notFound(resourceType);return{status:200,body:{[resourceType]:rows[0]},resourceType,resourceId:rows[0].id};});return sendMutation(c,result);}
 platformContentRoutes.delete('/platform/admin/events/:id',(c)=>archive(c,'platform_events','archived','event'));
 platformContentRoutes.delete('/platform/admin/news/:id',(c)=>archive(c,'platform_news_articles','archived','news_article'));
