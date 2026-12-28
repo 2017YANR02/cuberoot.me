@@ -45,7 +45,7 @@ beforeEach(() => {
   root = createRoot(host);
   mocks.mount.mockImplementation(() => ({
     world: {
-      cube: {}, scene: { add() {} },
+      cube: { twister: { setup: vi.fn(), push: vi.fn(), busy: false } }, scene: { add() {} },
       faceHints: { setCameraOverlay() { if (mocks.failSetup) throw new Error('setup failed'); } },
     },
     renderer: { domElement: document.createElement('canvas') },
@@ -55,6 +55,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -93,4 +94,29 @@ it('releases an acquired world when initialization fails before a painter is rea
   act(() => root.render(null));
   expect(mocks.dispose).toHaveBeenCalledOnce();
   expect(mocks.timing.frames).toBe(30);
+});
+
+it('waits for the last sticker turn to finish before starting the next-question delay', async () => {
+  mocks.finishImport();
+  const cancel = vi.fn();
+  const onReplayEnd = vi.fn(() => cancel);
+  const props = { puzzle, labels: [], moves: ['R', 'U'], onSticker() {}, onReplayEnd };
+  const render = (step: number) => act(() => root.render(React.createElement(PredictBoard, { ...props, step })));
+  await act(async () => { root.render(React.createElement(PredictBoard, props)); });
+  await vi.waitFor(() => expect(mocks.collect).toHaveBeenCalledOnce());
+  const { twister } = mocks.mount.mock.results[0].value.world.cube;
+  vi.useFakeTimers();
+  render(1);
+  vi.advanceTimersByTime(1000);
+  expect(onReplayEnd).not.toHaveBeenCalled();
+  twister.busy = true;
+  render(2);
+  expect(twister.push).toHaveBeenLastCalledWith('U');
+  vi.advanceTimersByTime(1000);
+  expect(onReplayEnd).not.toHaveBeenCalled();
+  twister.busy = false;
+  vi.advanceTimersByTime(100);
+  expect(onReplayEnd).toHaveBeenCalledOnce();
+  render(0);
+  expect(cancel).toHaveBeenCalledOnce();
 });

@@ -612,12 +612,14 @@ function PredictPageInner({ scope }: { scope: string }) {
     return () => clearTimeout(id);
   }, [playing, step, totalSteps]);
 
-  // Let the replay finish before auto-advancing. Manual review stays on this question.
-  useEffect(() => {
-    if (!canAdvancePair(quiz, selected, reviewingHistory) || playing || step !== totalSteps) return;
+  // Sticker and pair answers share the board's actual end of playback.
+  const advanceAfterReplay = useCallback(() => {
     autoAdvance.schedule(nextQuestion);
     return autoAdvance.cancel;
-  }, [quiz, selected, reviewingHistory, playing, step, totalSteps, autoAdvance, nextQuestion]);
+  }, [autoAdvance, nextQuestion]);
+  const shouldAdvance = autoAdvance.enabled && !playing && (
+    quiz ? canAdvancePair(quiz, selected, reviewingHistory) : solved && !reviewingHistory
+  );
 
   const choosePair = (index: number) => {
     if (!quiz || selected !== null) return;
@@ -637,11 +639,8 @@ function PredictPageInner({ scope }: { scope: string }) {
     setFeedback({ kind: 'correct' });
     const nextFound = found.map((v, i) => (i === hit ? true : v));
     setFound(nextFound);
-    if (nextFound.every(Boolean)) {
-      recordPrediction(true);
-      if (!reviewingHistory) autoAdvance.schedule(nextQuestion);
-    }
-  }, [autoAdvance, ch, found, nextQuestion, reviewingHistory, recordPrediction]);
+    if (nextFound.every(Boolean)) recordPrediction(true);
+  }, [ch, found, recordPrediction]);
 
   /**
    * 每一格的引擎色标签 = **起点盘面的真实颜色**(按朝向翻译)。
@@ -896,6 +895,7 @@ function PredictPageInner({ scope }: { scope: string }) {
             bright={bright}
             dim={dim}
             onSticker={onSticker}
+            onReplayEnd={shouldAdvance ? advanceAfterReplay : undefined}
             moves={ch?.moves}
             step={step}
             transparent={transparent}
