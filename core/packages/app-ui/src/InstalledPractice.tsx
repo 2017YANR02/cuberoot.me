@@ -261,7 +261,7 @@ function CubePreview({ state, idle, trainingMask }: { state: InstalledCube; idle
       ? <FaceletsCube fd={liveCubeFacelets(state.position, state.orientation, trainingMask).toLowerCase()}
           deviceColors={!!trainingMask} size={140} view={view} />
       : <div className="timer-live-cube"><LiveCubeState {...gyro} useGyro={settings.gyroEnabled}
-          mode={!state.armed ? '2d' : view === 'timer' ? settings.liveCubeView : '3d'} finish={settings.liveCubeFinish}
+          mode={!state.armed ? '2d' : view === 'timer' ? settings.liveCubeView : '3d'} finish={settings.liveCubeFinish} turnSound={settings.liveCubeTurnSound}
           trainingMask={trainingMask} displayOrientation={state.orientation} facelets={state.position} moves={state.moves} algAnchored={state.armed} /></div>}
   </div>;
 }

@@ -51,6 +51,7 @@
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 
+import { useCubeTurnSound } from './useCubeTurnSound';
 import { Spinner } from './Spinner';
 import './live-cube.css';
 import { readDevQuatSource } from './dev-quat-source';
@@ -128,6 +129,7 @@ export interface LiveCubeStateProps {
   moves: readonly string[];
   /** Direct physical move stream; React still owns controls and flat previews. */
   liveSource?: LiveSmartCubeDisplaySource;
+  turnSound?: boolean;
   /**
    * False when the state is NOT expressible as `moves` from solved — i.e. the
    * cube was already turned when we started tracking it. The 3D view is
@@ -197,6 +199,16 @@ export default function LiveCubeState(props: LiveCubeStateProps): JSX.Element {
   } = props;
 
   const tr = (copy: { en: string; zh: string }) => copy[language];
+  const playTurn = useCubeTurnSound(props.turnSound === true);
+  useEffect(() => liveSource?.subscribe(event => playTurn(event.move)), [liveSource, playTurn]);
+  const previous = useRef(moves);
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = moves;
+    if (!liveSource && algAnchored && moves.length === before.length + 1 && before.every((m, i) => moves[i] === m)) {
+      playTurn(moves.at(-1));
+    }
+  }, [liveSource, moves, algAnchored, playTurn]);
   const wants3d = mode === '3d' || mode === 'twizzle';
   const CubeView = mode === 'twizzle' ? TwizzleCubeView : SimCubeView;
   const devQuat = useSyntheticQuat(wants3d && useGyro && enableDevSource);

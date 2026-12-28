@@ -36,6 +36,7 @@
  * 一致时成立,拿新 ρ 去共轭老状态是错的。
  */
 
+import { invertMoveString } from '../alg_notation';
 import { cubeMove, faceTurnToken, SOLVED_3X3 } from '@cuberoot/puzzle-solvers/timer-333-cube';
 import { sliceSplitTable } from '../recon_slice';
 import { conjugateSequence, facePermFor } from './reconstruct/gyro_orient';
@@ -190,6 +191,23 @@ export function planSimUpdate(
   // ρ⁻¹ · m · ρ —— 认不出来的记号整串放弃共轭,退回 setup。押一个猜出来的记号会
   // 转错层,而瞬切只是少一段动画。
   return appendedPlan(appended, next.pose, full);
+}
+
+// A seek can skip an arbitrary number of gestures. Rebase immediately before
+// the final visible turn, reversing the next gesture when scrubbing backwards.
+export function planReplaySeek(prev: SimLogState, next: SimLogState) {
+  if (prev.pose !== next.pose || prev.turns === next.turns) return null;
+  const back = !next.turns || prev.turns.startsWith(next.turns + ' ');
+  if (!back && prev.turns && !next.turns.startsWith(prev.turns + ' ')) return null;
+  const source = back ? prev.turns.slice(next.turns.length).trim().split(' ')[0]
+    : next.turns.slice(next.turns.lastIndexOf(' ') + 1);
+  const turns = back ? [next.turns, source].filter(Boolean).join(' ')
+    : next.turns.slice(0, Math.max(0, next.turns.lastIndexOf(' ')));
+  try {
+    const turn = appendedPlan(back ? invertMoveString(source) : source, next.pose, composed(next));
+    if (turn.mode !== 'push') return null;
+    return { setup: composed({ turns, pose: next.pose }), turn: turn.exp };
+  } catch { return null; }
 }
 
 /**

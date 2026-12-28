@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SimCubeViewProps } from './SimCubeView';
 import { mountTwistyPlayer, type MountedTwistyPlayer } from './mount-twisty-player';
 import type { LiveSmartCubeDisplayEvent } from '@cuberoot/shared/smart-cube/anchor';
-import { LiveTurnCadence, planLiveSimUpdate, planSimUpdate } from '@cuberoot/shared/timer/sim-log';
+import { LiveTurnCadence, planLiveSimUpdate, planReplaySeek, planSimUpdate } from '@cuberoot/shared/timer/sim-log';
 import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
 import { invertAlg } from '@cuberoot/shared/alg-transform';
 import {
@@ -93,6 +93,13 @@ export default function TwizzleCubeView(props: SimCubeViewProps) {
         if (!realtime) {
           if (replay.turns === turns && replay.pose === pose) return;
           const next = { turns, pose };
+          const seek = latest.current.scrub && planReplaySeek(replay, next);
+          if (seek) {
+            reset(seek.setup);
+            append(seek.turn);
+            replay = next;
+            return;
+          }
           const plan = planSimUpdate(replay, next, !!animate);
           if (plan.mode === 'push') append(plan.exp);
           else reset(plan.exp);

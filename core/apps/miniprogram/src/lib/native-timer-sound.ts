@@ -1,3 +1,4 @@
+import { speedCubeTurnSamples, turnSampleRate } from '@cuberoot/puzzle-render-core/engine/nxn/turn-grain';
 import type { TimerMachineTransition } from '@cuberoot/shared/timer/machine';
 import type { TimerStoreSettings } from '@cuberoot/shared/timer/persistence';
 import {
@@ -146,6 +147,35 @@ export function createNativeTimerSound(
   let queued: Playback[] = [];
   let active: Playback | undefined;
   let disposed = false;
+  // Keep the short overlapping turns independent of the voice/cue queue.
+  const turns = new Map<number, NativeAudio>();
+  let lastTurn = -Infinity;
+  let voice = 0;
+  function playCubeTurn() {
+    const now = options.now();
+    if (disposed || !options.isVisible() || now - lastTurn < 25) return;
+    const fast = now - lastTurn < 270;
+    lastTurn = now;
+    const key = fast ? 1 + voice++ % 3 : 0;
+    try {
+      let player = turns.get(key);
+      if (!player) {
+        const files = nativeTimerAudioFiles(api);
+        if (!files) return;
+        const pcm = speedCubeTurnSamples(fast);
+        const wav = createNativeTimerPcmWave(pcm.length, turnSampleRate);
+        pcm.forEach((value, i) => wav.setInt16(NATIVE_WAV_HEADER_BYTES + i * 2,
+          Math.round(Math.max(-1, Math.min(1, value)) * 32767), true));
+        const file = `${files.path}/turn-${key}.wav`;
+        try { files.fs.mkdirSync(files.path); } catch { /* Already present. */ }
+        files.fs.writeFileSync(file, wav.buffer);
+        player = api.createInnerAudioContext();
+        turns.set(key, player);
+        player.src = file;
+      }
+      player.play();
+    } catch { /* Audio output is optional. */ }
+  }
 
   function releaseContext() {
     const audio = context;
@@ -218,10 +248,14 @@ export function createNativeTimerSound(
   function hide() {
     queued.length = 0;
     releaseContext();
+    for (const player of turns.values()) player.destroy();
+    turns.clear();
+    lastTurn = -Infinity;
     feedback.dispose();
   }
 
   return {
+    playCubeTurn,
     onTransition(result: TimerMachineTransition) {
       if (!disposed && options.isVisible()) feedback.onTransition(result);
     },

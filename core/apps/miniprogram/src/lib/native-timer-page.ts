@@ -1,3 +1,4 @@
+import { planReplaySeek } from '@cuberoot/shared/timer/sim-log';
 import { exportTimerSolvesCsv } from '@cuberoot/shared/timer/export-csv';
 import { confirmNativeTimerLink, type NativeTimerLink } from './native-timer-link';
 import { exportTimerCstimerJson } from '@cuberoot/shared/timer/export-cstimer';
@@ -526,6 +527,7 @@ interface NativePage {
   replaySolve?: Solve;
   recapCube?: NativeTimerCubeView;
   recapIndex?: number;
+  recapSetup?: string;
   recapTimeMs?: number;
   recapDrag?: { x: number; y: number; fraction?: number };
   recapGyro?: boolean;
@@ -998,25 +1000,34 @@ async function connectExternalTimerCandidate(p: NativePage, t: NativeTimer, pick
 }
 function disposeRecapView(p: NativePage) {
   if (p.recapAnimation) clearInterval(p.recapAnimation);
-  p.recapAnimation = undefined; p.recapIndex = undefined; p.recapTimeMs = undefined;
+  p.recapAnimation = undefined; p.recapIndex = undefined; p.recapSetup = undefined; p.recapTimeMs = undefined;
   p.recapCube?.dispose(); p.recapCube = undefined;
   p.recap = undefined; p.recapDrag = undefined;
   p.setData({ recapCanvas: false, recapCanvasReady: false });
 }
-function showRecapFrame(p: NativePage, frame: ReturnType<NativeTimerRecap['seek']>, animate = false) {
+function showRecapFrame(p: NativePage, frame: ReturnType<NativeTimerRecap['seek']>, animate = false, scrub = false) {
   const report = p.recap, view = p.recapCube;
   const previousIndex = p.recapIndex;
   const indexChanged = frame.index !== previousIndex;
+  if ((scrub || animate) && previousIndex !== undefined && indexChanged) {
+    p.nativeTimer?.playCubeTurn(report?.moveAt(frame.index > previousIndex ? frame.index : frame.index + 1)?.token);
+  }
   if (report && view) {
-    if (animate && previousIndex !== undefined && frame.index >= previousIndex && frame.index - previousIndex <= 2) {
+    const seek = scrub && indexChanged && p.recapSetup !== undefined &&
+      planReplaySeek({ turns: p.recapSetup, pose: '' }, { turns: frame.setup, pose: '' });
+    if (seek) {
+      view.replaySetup(seek.setup);
+      view.replayMove(seek.turn, 5);
+    } else if (animate && previousIndex !== undefined && frame.index >= previousIndex && frame.index - previousIndex <= 2) {
       for (let index = previousIndex + 1; index <= frame.index; index++) {
         const move = report.moveAt(index);
         if (move) view.replayMove(move.token, move.durationTicks);
       }
-    } else if (!animate || indexChanged) view.replaySetup(frame.setup);
+    } else if ((!scrub && !animate) || indexChanged) view.replaySetup(frame.setup);
     const pose = p.recapGyro ? report.poseAt(frame.timeMs) : null;
     if (pose) view.pose(pose);
   }
+  p.recapSetup = frame.setup;
   p.recapIndex = frame.index;
   p.recapTimeMs = frame.timeMs;
   if (animate && !indexChanged && frame.playing) return;
@@ -1659,6 +1670,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         }
       };
       timer.onCubeMove = (move, facelets, timestamp) => {
+        if (p.active) timer.playCubeTurn(move);
         if (nativeLiveAnalysisActive(p, timer)) {
           p.liveAnalysis ??= createNativeTimerLiveAnalysis(view => {
             if (p.active && (!view || nativeLiveAnalysisActive(p, timer))) {
@@ -4034,6 +4046,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         p.recapGyro = report.hasGyro && t?.settings.gyroEnabled === true;
         const useWebGl = timerEventNxnSize(solve.event) === 3 && Boolean(p.createSelectorQuery);
         const initialFrame = report.seek(0, !useWebGl);
+        p.recapSetup = initialFrame.setup;
         p.recapIndex = initialFrame.index;
         p.recapTimeMs = initialFrame.timeMs;
         this.setData({ recapFrame: initialFrame, recapRows: report.rows, recapHasGyro: report.hasGyro, recapGyro: p.recapGyro,
@@ -4089,7 +4102,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       if (p.recapAnimation) clearInterval(p.recapAnimation);
       p.recapAnimation = undefined;
       drag.fraction = p.recap.ringFraction(touch.clientX - drag.x, touch.clientY - drag.y, drag.fraction);
-      showRecapFrame(p, p.recap.seekRaw(0, drag.fraction * p.recap.endMs, !p.recapCube));
+      showRecapFrame(p, p.recap.seekRaw(0, drag.fraction * p.recap.endMs, !p.recapCube), false, true);
       this.setData({ recapPlaying: false });
     },
     recapRingUp() {
@@ -4119,7 +4132,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const initial = at >= report.endMs ? 0 : at, start = Date.now();
       const firstFrame = report.advance(initial, !p.recapCube);
       showRecapFrame(p, firstFrame);
-      this.setData({ recapPlaying: true, recapAnimationMs: report.endMs - initial, recapInitialAngle: firstFrame.angle });
+      this.setData({ recapPlaying: true, recapInitialMs: initial, recapAnimationMs: report.endMs - initial, recapInitialAngle: firstFrame.angle });
       p.recapAnimation = setInterval(() => {
         const frame = report.advance(initial + Date.now() - start, !p.recapCube);
         showRecapFrame(p, frame, true);

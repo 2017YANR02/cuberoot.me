@@ -1228,7 +1228,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
       : myScr) : '';
   const renderRemoteCubeSlot = (playerId: string, live: NetBattleLiveCubePlayer, ownerLabel?: string, reconnecting = false) => (
     <TimerRemoteLiveCube playerId={playerId} live={live} ownerLabel={ownerLabel} reconnecting={reconnecting}
-      mode={settings.liveCubeView} finish={settings.liveCubeFinish} language={language} />);
+      mode={settings.liveCubeView} finish={settings.liveCubeFinish} turnSound={settings.liveCubeTurnSound} language={language} />);
   const ownLiveCubeSlot = bluetoothCube.facelets ? (
     <div className="shell-corner-net">
       <div className="shell-corner-net-imgbox">
@@ -1242,7 +1242,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
             facelets={bluetoothCube.facelets}
             moves={[...liveMoves]}
             algAnchored={algAnchored}
-            mode={settings.liveCubeView} finish={settings.liveCubeFinish}
+            mode={settings.liveCubeView} finish={settings.liveCubeFinish} turnSound={settings.liveCubeTurnSound}
             useGyro={settings.gyroEnabled}
             quatRef={settings.gyroEnabled ? gyroQuatRef : undefined}
             calibrateToken={calibrateNonce}
@@ -1381,7 +1381,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
       stage: ownTimingStage,
       renderStage: (ownTimingSurface) => (activePkLock ? (
         <TimerNetPkArena room={room} pid={pid!} lock={activePkLock} liveCubePlayers={liveCubePlayers}
-          ownStatus={ownPkStatus} onRename={openRename} language={language} liveCubeView={settings.liveCubeView} liveCubeFinish={settings.liveCubeFinish}
+          ownStatus={ownPkStatus} onRename={openRename} language={language} liveCubeView={settings.liveCubeView} liveCubeFinish={settings.liveCubeFinish} liveCubeTurnSound={settings.liveCubeTurnSound}
           timerFont={settings.timerFont} timerFontScale={settings.timerFontScale} fontSize={fontSize}
           precision={settings.precision} clockOffsetMs={offsetRef.current}>{ownTimingSurface}</TimerNetPkArena>
       ) : ownTimingSurface),

@@ -60,6 +60,7 @@ import type { HumanRotation } from '@cuberoot/shared/timer/reconstruct/humanize'
 import type { ReconTextLine } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import type { SolveMove } from '@cuberoot/shared/timer/reconstruct/stage-segments';
 import type { ReconstructionType } from '@cuberoot/shared/timer/reconstruct/recon-text';
+import { useCubeTurnSound } from '../useCubeTurnSound';
 import SolveTimeline from './SolveTimeline';
 import type { ReconstructAssistantSummary } from './ReconstructHost';
 import type { SolveTimelineHandle } from './SolveTimeline';
@@ -150,6 +151,8 @@ export default function PlaybackPanel({
   const [playing, setPlaying] = useState(false);
   const [playbackRun, setPlaybackRun] = useState(0);
   const [seekIdx, setSeekIdx] = useState(0);
+  const [scrub, setScrub] = useState(false);
+  const playTurn = useCubeTurnSound(cubeSettings?.liveCubeTurnSound !== false && rawMoves.length > 0);
   const [speedMult, setSpeedMult] = useState(1);
   const [gyroOn, setGyroOn] = useState(false);
   /** 播放头(ms):从这里接着播。播放中由每帧的时钟推,暂停 / 拖动时跟着 idx 走。 */
@@ -187,6 +190,14 @@ export default function PlaybackPanel({
   // The rebuilt track emits one entry per displayed gesture, including
   // rotations that consume no encoder event and therefore share a raw index.
   const gestures = useMemo(() => lines?.flatMap(line => line.moveRanges?.map((_, index) => ({ line, index })) ?? []), [lines]);
+  const lastSoundPosition = useRef({ moves, idx });
+  useEffect(() => {
+    const before = lastSoundPosition.current;
+    lastSoundPosition.current = { moves, idx };
+    if (moves !== before.moves || idx === before.idx || (idx === seekIdx && !scrub)) return;
+    playTurn(moves[idx > before.idx ? idx - 1 : idx]?.m);
+  }, [moves, idx, seekIdx, scrub, playTurn]);
+
   const rawIdx = idx > 0 ? moves[idx - 1].rawAfter : 0;
   const playerRef=useRef<ReportPlayerState>({index:0,timeMs:0,playing:false,speed:1,posed:false,run:0});
   const rangeEndMs = playerRef.current.rangeEndMs;
@@ -297,7 +308,9 @@ export default function PlaybackPanel({
     const next=result.state;playerRef.current=next;
     playFromRef.current=next.timeMs;playbackQuatRef.current=poseAt(next.timeMs);
     setPosition({track, index:next.index});setPlaying(next.playing);setSpeedMult(next.speed);setGyroOn(next.posed);setPlaybackRun(next.run);
-    if(result.jump)setSeekIdx(next.index);
+    setScrub(action.type === 'time' || (action.type === 'step' && result.jump));
+    if (result.jump) setSeekIdx(next.index);
+    else if (action.type === 'step' || next.playing) setSeekIdx(-1);
     timelineRef.current?.setPlayhead(next.timeMs);
     if(counterRef.current)counterRef.current.textContent=formatSec(next.timeMs);
   };
@@ -343,7 +356,7 @@ export default function PlaybackPanel({
   const reviewQuat = useMemo(() => correction === undefined ? undefined : notationQuaternion(correction), [correction]);
   const simPose = teaching ? (useRebuilt ? '' : rotation)
     : !stageRecording && !useRebuilt && !posed ? viewRotation ?? '' : '';
-  const animate = position.track === moves && idx !== seekIdx;
+  const animate = position.track === moves && (scrub || idx !== seekIdx);
   return <ReportContent node={reportPlayback(playerRef.current,total,timelineMs,hasGyro,Boolean(side),tr,'menu')} dispatch={dispatchPlayer} slots={{
     speeds: <>{allowLoop && <button type="button" aria-pressed={loop} onClick={()=>{setLoop(!loop);if(!loop && !playing) playFrom(0,0);}}>{tr({zh:'循环',en:'Loop'})}</button>}{allowRearView && <button type="button" aria-pressed={rear} onClick={()=>setRear(previous => !previous)}>{tr({zh:'背面视角',en:'Rear view'})}</button>}<PlaybackSpeedSelect label={tr({ zh: '播放倍速', en: 'Playback speed' })} value={speedMult}
       options={REPLAY_SPEEDS} onChange={value => dispatchPlayer({ type: 'speed', value })} /></>,
@@ -365,9 +378,9 @@ export default function PlaybackPanel({
               quatRef={teaching || useRebuilt ? undefined : playbackQuatRef}
               sensorBasis={posed && !calibrated ? sensorBasisForBrand(deviceModel) : 'identity'}
               mirror={posed && !calibrated ? mirrorForBrand(deviceModel) : false}
-              // 播放 / 下一步是纯追加,那几手会转给你看;拖时间轴、上一步是跳,瞬切。
+              scrub={scrub}
               animate={animate}
-              moveDurationTicks={moveDurationTicks}
+              moveDurationTicks={scrub ? 5 : moveDurationTicks}
               ariaLabel={tr({
                 zh: '这把的三维回放',
                 en: '3D replay of this solve',

@@ -41,7 +41,8 @@ export function replayRing(stages: RingStage[], moves: SolveMove[], totalMs: num
   const span = Math.max(1, totalMs);
   const cross = crossColorFromLabels(stages.map(stage => stage.comment));
   const top = TIMER_COLOR_DUAL_PAIRS.find(pair => cross && pair.letters.includes(cross))?.letters.find(c => c !== cross);
-  const paths: { d: string; fill: string }[] = [];
+  const bars: { start: number; mid: number; width: number; height: number; fills: string[] }[] = [];
+  const paths: { start: number; d: string; preview: string; fill: string }[] = [];
   const labels: { text: string; transform: string; pause: boolean }[] = [];
   const rails: string[] = [];
   function caption(start: number, end: number, name: string, pause = false) {
@@ -106,10 +107,13 @@ export function replayRing(stages: RingStage[], moves: SolveMove[], totalMs: num
         while (right < times.length && times[right] <= mid * span + 200) right++;
         const height = 9 + 35 * (1 - Math.exp(-(right - left) / 4));
         const half = width / 2 - Math.min(.00065, width * .08);
-        fills.forEach((fill, k) => paths.push({ fill, d: ringSector(mid - half, mid + half,
-          150 + height * k / fills.length, 150 + height * (k + 1) / fills.length) }));
+        // Keep both stickers visible at a uniform height until the playhead passes.
+        const band = (h: number, k: number) => ringSector(mid - half, mid + half,
+          150 + h * k / fills.length, 150 + h * (k + 1) / fills.length);
+        bars.push({ start: mid - half, mid, width: half * 2, height, fills });
+        fills.forEach((fill, k) => paths.push({ start: mid - half, fill, d: band(height, k), preview: band(6, k) }));
       }
     }
   }
-  return { paths, rails, labels };
+  return { paths, bars, rails, labels };
 }

@@ -36,27 +36,48 @@ export default function SolveTimeline({
   const { segs, stages } = useMemo(() => reconstructionTimeline(lines, moves, method, tr), [lines, moves, method, tr]);
   const hovered = hover === null ? undefined : timelineExecutionAt(segs, hover);
 
+  const played = useRef<SVGGElement>(null);
+  const lastFraction = useRef(0);
+  const ring = useMemo(() => replayRing(stages.map(s => ({ ...s, kind: s.color })), moves, span, method === 'cfop'),
+    [stages, moves, span, method]);
   const artwork = useMemo(() => {
-    const ring = replayRing(stages.map(s => ({ ...s, kind: s.color })), moves, span, method === 'cfop');
     return <>
       <defs>
-        <g id={id + '-bars'} stroke="currentColor" strokeOpacity=".28" strokeWidth=".65">
-          {ring.paths.map(({ d, fill }, i) => <path key={i} d={d} fill={fill} />)}
-        </g>
         <clipPath id={id + '-played'}><path ref={mask} /></clipPath>
       </defs>
       <path d={ring.rails.join(' ')} fill="currentColor" opacity=".42" />
-      <use href={'#' + id + '-bars'} opacity=".62" />
-      <use href={'#' + id + '-bars'} clipPath={`url(#${id}-played)`} />
+      <g stroke="currentColor" strokeOpacity=".28" strokeWidth=".65">
+        <g opacity=".5">
+          {ring.paths.map(({ preview, fill }, i) => <path key={i} d={preview} fill={fill} />)}
+        </g>
+        <g ref={played} clipPath={`url(#${id}-played)`}>
+          {ring.paths.map(({ d, fill }, i) => <path key={i} style={{ transformOrigin: 'center' }} d={d} fill={fill} />)}
+        </g>
+      </g>
       {ring.labels.map(({ text, transform, pause }, i) =>
         <text key={i} transform={transform} fill="currentColor" opacity={pause ? .75 : 1}
           fontSize={pause ? 12 : 13} fontWeight={pause ? 400 : 550} textAnchor="middle" dy=".34em">{text}</text>)}
     </>;
-  }, [id, stages, moves, span, method]);
+  }, [id, ring]);
 
   // Keep frame updates off React's render path, including time between turns.
   function place(ms: number | null) {
     const t = Math.max(0, Math.min(1, (ms ?? moves[currentIdx - 1]?.ts ?? 0) / span));
+    const from = lastFraction.current;
+    lastFraction.current = t;
+    if (t > from && played.current && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      // Skip stale bars on long seeks. Both halves of a pair lift together.
+      const children = played.current.children;
+      const threshold = Math.max(from, t - .015);
+      ring.paths.forEach(({ start }, i) => {
+        if (start < threshold || start >= t) return;
+        children[i]?.animate?.([
+          { transform: 'scale(.94)', opacity: .45 },
+          { transform: 'scale(1.024)', opacity: 1, offset: .55 },
+          { transform: 'scale(1)' },
+        ], { duration: 165, easing: 'ease-out' });
+      });
+    }
     cursor.current?.setAttribute('transform', `rotate(${ringAngle(t)})`);
     mask.current?.setAttribute('d', t ? ringSector(0, t, 140, 200) : '');
   }

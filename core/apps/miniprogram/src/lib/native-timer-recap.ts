@@ -22,8 +22,8 @@ import { miniProgramApi } from './platform';
 export { shouldAutoRecap };
 
 // Keep the static SVG out of the frame payload. The native layer only moves the cursor.
-function ringImage(ring: ReturnType<typeof replayRing>) {
-  const bars = ring.paths.map(p => `<path fill="${p.fill}" d="${p.d}"/>`).join('');
+function ringImage(ring: ReturnType<typeof replayRing>, layer: 'preview' | 'd') {
+  const bars = ring.paths.map(p => `<path fill="${p.fill}" d="${p[layer]}"/>`).join('');
   const captions = ring.labels.map(({ text, transform }) =>
     `<text transform="${transform}" text-anchor="middle" dy="4" font-size="13">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`).join('');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -200 400 400" width="800" height="800" fill="#888888"><path d="${ring.rails.join(' ')}"/><g stroke="#888888" stroke-width=".65" stroke-opacity=".5">${bars}</g>${captions}</svg>`;
@@ -75,7 +75,16 @@ export function createNativeTimerRecap(
     }
     append(stage.key, stage.label, stage.endIndex, stage.key === 'cross' && perm ? sticker('D') + ' cross' : undefined);
   }
-  const ring = ringImage(replayRing(ringStages, raw, endMs, method === 'cfop'));
+  const artwork = replayRing(ringStages, raw, endMs, method === 'cfop');
+  // Schedule lightweight spokes against the same native clock as the needle.
+  const ring = {
+    preview: ringImage(artwork, 'preview'), played: ringImage(artwork, 'd'),
+    bars: artwork.bars.map(({ start, mid, width, height, fills }) => ({
+      at: Math.round(start * endMs), angle: ringAngle(mid), height: height / 4,
+      width: width * 354 * Math.PI / 180 * (150 + height / 2) / 4,
+      fill: fills.length === 1 ? fills[0] : `linear-gradient(to top,${fills[0]} 50%,${fills[1]} 50%)`,
+    })),
+  };
   const slices = sliceReconstruction(raw, solve.timeMs, solve.bld?.memoMs);
   const summary = reconstructionSummary(raw, solve.timeMs, null, walk?.totalExecutionMs ?? metrics?.totalExecutionMs ?? null, solve.bld?.memoMs);
   const waste = metrics ? detectWastedWork(solve.scramble, raw) : null;

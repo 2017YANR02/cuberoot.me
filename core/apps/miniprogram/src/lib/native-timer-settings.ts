@@ -81,7 +81,7 @@ const controlKeys = new Set<string>([
   'autoSessionForEvent', 'autoEventForSession', 'wcaUseOptimal',
   'timerFont', 'timerFontScale', 'scrambleFont', 'scrambleFontScale', 'compactScramble', 'showCubePreview',
   'scrambleClickAction', 'hideAllUiWhileRunning', 'autoBackupEvery', 'bluetoothAutoReady', 'autoRecap', 'smartCubeCorrectionLimit',
-  'gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveSolutionAnalysis', 'preScr',
+  'gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveCubeTurnSound', 'liveSolutionAnalysis', 'preScr',
   'soundsEnabled', 'volume', 'voiceInspection', 'inspectionBeepAt', 'metronomeOn', 'metronomeBpm', 'cnMode',
 ] satisfies readonly (keyof TimerStoreSettings)[]);
 
@@ -92,6 +92,7 @@ const controlAvailability: Partial<Record<string, keyof NativeTimerSettingsConte
   autoCalibrateGyro: 'smartCubeReadyAvailable',
   liveCubeView: 'smartCubeReadyAvailable',
   liveCubeFinish: 'smartCubeReadyAvailable',
+  liveCubeTurnSound: 'smartCubeReadyAvailable',
   liveSolutionAnalysis: 'liveAnalysisAvailable',
   smartCubeCorrectionLimit: 'correctionAvailable',
   autoRecap: 'recapAvailable',
@@ -326,7 +327,7 @@ const soloSettingsSections = {
   ],
   'smart-cube': [
     { id: 'smart-cube-ready', title: TIMER_SMART_CUBE_SECTION_COPY.ready, keys: ['bluetoothAutoReady', 'smartCubeCorrectionLimit'] },
-    { id: 'smart-cube-live', title: TIMER_SMART_CUBE_SECTION_COPY.live, keys: ['gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveSolutionAnalysis'] },
+    { id: 'smart-cube-live', title: TIMER_SMART_CUBE_SECTION_COPY.live, keys: ['gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveCubeTurnSound', 'liveSolutionAnalysis'] },
     { id: 'smart-cube-after-solve', title: TIMER_SMART_CUBE_SECTION_COPY.solved, keys: ['autoRecap'] },
   ],
   appearance: [

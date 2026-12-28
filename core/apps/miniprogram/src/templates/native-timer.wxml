@@ -1255,8 +1255,13 @@
           </view>
           <view class="nt-solver-playback">
             <view id="nt-recap-ring" class="nt-recap-ring" bindtouchstart="recapRingDown" catchtouchmove="seekRecapRing" bindtouchend="recapRingUp" bindtouchcancel="recapRingUp">
-              <image class="nt-recap-band" src="{{recapRing}}" />
-              <image class="nt-recap-band" src="{{recapRing}}" style="-webkit-mask-image:conic-gradient(black {{recapFrame.angle}}deg, transparent 0)" />
+              <image class="nt-recap-band" src="{{recapRing.preview}}" />
+              <block wx:if="{{recapPlaying}}">
+                <view wx:for="{{recapRing.bars}}" wx:key="angle" class="nt-recap-band" style="transform:rotate({{item.angle}}deg)">
+                  <view class="nt-recap-bar" style="height:{{item.height}}%;width:{{item.width}}%;background:{{item.fill}};animation-delay:{{item.at - recapInitialMs}}ms"></view>
+                </view>
+              </block>
+              <image wx:else class="nt-recap-band" src="{{recapRing.played}}" style="-webkit-mask-image:conic-gradient(black {{recapFrame.angle}}deg, transparent 0)" />
               <view class="nt-recap-needle" style="transform:rotate({{recapPlaying ? recapInitialAngle : recapFrame.angle}}deg);{{recapPlaying ? 'animation:nt-recap-sweep ' + recapAnimationMs + 'ms linear forwards' : ''}}"></view>
               <view class="nt-live-cube nt-recap-cube">
                 <image wx:if="{{!recapCanvasReady}}" src="{{recapFrame.image}}" mode="aspectFit" aria-label="{{copy.preview}}" />

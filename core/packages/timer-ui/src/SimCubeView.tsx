@@ -72,7 +72,7 @@ import type Controller from '@cuberoot/puzzle-render-core/engine/nxn/controller'
 import type { SimMount } from '@cuberoot/puzzle-render-core/sim/mountSimWorld';
 import { isTrackpadSwipe, liveCubeSceneRotation as sceneRotation, ORBIT_K, orbitScene } from '@cuberoot/puzzle-render-core/engine/viewControls';
 import {
-  appendedSlicePair,
+  appendedSlicePair, planReplaySeek,
   planLiveSimUpdate,
   planSimUpdate,
   LiveTurnCadence,
@@ -241,6 +241,7 @@ export interface SimCubeViewProps {
    * `realtime`; replay callers keep the ordinary /sim animation contract.
    */
   animate?: boolean;
+  scrub?: boolean;
   /**
    * Duration of the next appended move in the engine's nominal 60 Hz ticks.
    * Replay caps this at normal turn speed and shortens it for dense moves;
@@ -304,6 +305,7 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
     sensorBasis = sensorBasisForBrand(null),
     mirror = mirrorForBrand(null),
     animate = false,
+    scrub = false,
     moveDurationTicks,
     realtime = false,
     stickering = '',
@@ -624,6 +626,15 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
     if (liveSource && realtime) return;
     const twister = (world.cube as NxnCube).twister;
     const next = { turns, pose };
+    if (!realtime && hasShownRef.current && shownRef.current.turns === turns && shownRef.current.pose === pose) return;
+    const seek = scrub && !realtime && hasShownRef.current && planReplaySeek(shownRef.current, next);
+    if (seek) {
+      twister.setup(seek.setup);
+      twister.push(seek.turn, false, 1, 5, 'ease-out');
+      shownRef.current = next;
+      mountRef.current?.invalidate();
+      return;
+    }
     const durationMs = cadenceRef.current.durationMs(undefined, performance.now());
     const durationTicks = durationMs * LIVE_TICKS_PER_MS;
     if (realtime) twister.accelerateRealtime(durationTicks);
@@ -654,7 +665,7 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
       twister.setup(plan.exp);
     }
     mountRef.current?.invalidate();
-  }, [ready, turns, pose, animate, realtime, liveSource]);
+  }, [ready, turns, pose, animate, scrub, realtime, liveSource]);
 
   // Physical commands arrive here before the parent React commit. A resync uses
   // a verified complete anchor; ordinary turns never reparse the whole history.

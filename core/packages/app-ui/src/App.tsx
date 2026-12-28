@@ -2344,6 +2344,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       currentSession: () => authSessionRef.current,
       openExternal: href => host.openExternal(href),
       language: accountEntryLocale, nativeAuth: host.nativeAuth, signal: controller.signal, appScheme: auth.appScheme,
+      listenForLinkReturn: auth.listenForLinkReturn,
       waiting: () => setLinkWaiting(true),
       confirm: label => {
         const source = label ? name + ' (' + label + ')' : name;
@@ -2372,7 +2373,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         setLinkWaiting(false);
       }
     });
-  }, [accountEntryLocale, announce, auth.appScheme, auth.refreshAccountSession, host, loadAccountDetails]);
+  }, [accountEntryLocale, announce, auth.appScheme, auth.listenForLinkReturn, auth.refreshAccountSession, host, loadAccountDetails]);
 
   const navigateAccount = useCallback((page: AccountPage, notificationRoute?: string) => {
     const previousPage = accountPageRef.current;
@@ -6734,7 +6735,7 @@ cornerSlot: training && pool.connected.length > 0 ? (
                       <div className="timer-live-cube">
                         <TrainingPreview id={id} anchors={anchors.current} deviceName={cube.deviceName}
                           facelets={cube.facelets} language={language} displayOrientation={trainingOrientation} trainingMask={trainingMask}
-                          mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish}
+                          mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish} turnSound={store!.settings.liveCubeTurnSound}
                           useGyro={store!.settings.gyroEnabled} quatRef={poseFor(id)}
                           calibrateToken={calibrations[id] ?? 0}
                           sensorBasis={sensorBasisForBrand(cube.model)} mirror={mirrorForBrand(cube.model)} />
@@ -6756,7 +6757,7 @@ cornerSlot: training && pool.connected.length > 0 ? (
                       calibrationReference={calibrationReferenceRef.current}
                       facelets={smartCube.facelets || (smartCubeAttemptDeviceRef.current ? smartCubeLastFaceletsRef.current : null)}
                       language={language}
-                      mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish}
+                      mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish} turnSound={store!.settings.liveCubeTurnSound}
                       moves={[...smartCubeAnchor.moves]}
                       liveSource={smartCubeAnchorController}
                       onViewChange={setSmartCubeRenderedView}
@@ -7087,7 +7088,7 @@ children: <>
               <LiveCubeState deviceName={smartCube.deviceName} facelets={facelets} algAnchored={smartCubeAnchor.algAnchored} moves={smartCubeAnchor.moves}
                 liveSource={smartCubeAnchorController} calibrateToken={smartCubeCalibration}
                 calibrationReference={calibrationReferenceRef.current} language={language}
-                mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish} useGyro={store!.settings.gyroEnabled}
+                mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish} turnSound={store!.settings.liveCubeTurnSound} useGyro={store!.settings.gyroEnabled}
                 quatRef={smartCubeQuatRef} sensorBasis={sensorBasisForBrand(smartCube.model)}
                 mirror={mirrorForBrand(smartCube.model)} />
             </div>}
