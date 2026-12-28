@@ -5,8 +5,7 @@
 // 仅管理员渲染(调用方已门控,内部再防御一次)。写接口走 requireAdminOrApiKey。
 
 import { useMemo, useState } from 'react';
-import { isAdminWcaId } from '@cuberoot/shared/admin';
-import { useAuthUser } from '@/lib/auth-store';
+import { useIsAdmin } from '@/lib/auth-store';
 import { DateInput } from '@/components/DateInput';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { computeWcaBestAverage, canRecompute } from '@/lib/wca-compute';
@@ -169,7 +168,7 @@ function fieldLabel(field: string): string {
 }
 
 export function ResultChangeEditor({ target, existingChanges, onClose, onSaved }: Props) {
-  const admin = isAdminWcaId(useAuthUser()?.wcaId);
+  const admin = useIsAdmin();
   const [editingId, setEditingId] = useState<number | null>(null); // null = 新增表单关闭/打开靠 showForm
   const [showForm, setShowForm] = useState(existingChanges.length === 0);
   const [form, setForm] = useState<FormState>(() => emptyForm(target));

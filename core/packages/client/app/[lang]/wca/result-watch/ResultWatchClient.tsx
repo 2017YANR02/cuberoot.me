@@ -20,8 +20,7 @@ import { useFlagData } from '@/hooks/useFlagData';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { eventDisplayName } from '@/lib/wca-events';
 import { useT } from '@/hooks/useT';
-import { useAuthUser } from '@/lib/auth-store';
-import { isAdminWcaId } from '@cuberoot/shared/admin';
+import { useIsAdmin } from '@/lib/auth-store';
 import {
   fetchResultWatchStatus, fetchResultChanges, fetchPendingChanges, canonicalRound, formatChangeFieldValue,
   approveResultChange, rejectResultChange,
@@ -49,8 +48,7 @@ export default function ResultWatchClient() {
     'view',
     parseAsStringEnum(['all', 'pending']).withDefault('all').withOptions({ history: 'replace', scroll: false }),
   );
-  const myWcaId = useAuthUser()?.wcaId;
-  const admin = isAdminWcaId(myWcaId);
+  const admin = useIsAdmin();
 
   const [status, setStatus] = useState<ResultWatchStatus | null>(null);
   const [changes, setChanges] = useState<ResultChange[] | null>(null);

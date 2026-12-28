@@ -37,8 +37,7 @@ import { personResultRecord } from '@/lib/person-achievements';
 import { ResultChangeChain } from './ChangedResultValue';
 import { PendingProposals } from './PendingProposals';
 import { ResultChangeEditor, type ResultChangeTarget } from './ResultChangeEditor';
-import { isAdminWcaId } from '@cuberoot/shared/admin';
-import { useAuthUser } from '@/lib/auth-store';
+import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
 
 interface Props {
@@ -65,8 +64,9 @@ interface CompetitionGroup {
 export default function ByCompList({ wcaId, personName, personCountry, results, comps, reconLookup, isZh, showAttemptRanks, onToggleAttemptRanks, femaleRecordLookup }: Props) {
   const t = (zh: string, en: string) => (isZh ? zh : en);
   const { map: changeMap, refresh: refreshChanges } = useRowChangeMap(wcaId);
-  const myWcaId = useAuthUser()?.wcaId;
-  const admin = isAdminWcaId(myWcaId);
+  const viewer = useAuthUser();
+  const myWcaId = viewer?.wcaId;
+  const admin = hasAdminAccess(viewer);
   const isOwner = !!myWcaId && myWcaId === wcaId;
   const loggedIn = !!myWcaId;
   // 多盲非官方平均的区域纪录(WR/大洲/NR)查表;仅有多盲行时拉取。

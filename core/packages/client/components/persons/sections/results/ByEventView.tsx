@@ -46,9 +46,8 @@ import { useProgressiveCount } from '../../logic/use-progressive-count';
 import { ResultChangeChain } from './ChangedResultValue';
 import { PendingProposals } from './PendingProposals';
 import { ResultChangeEditor, type ResultChangeTarget } from './ResultChangeEditor';
-import { isAdminWcaId } from '@cuberoot/shared/admin';
 import { roundChronologicalOrder } from '@cuberoot/shared/wca-round';
-import { useAuthUser } from '@/lib/auth-store';
+import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { SortArrow } from '@/components/SortArrow';
 import { CompactSelect } from '@/components/CompactSelect';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
@@ -223,8 +222,9 @@ const EventRoundsList = memo(function EventRoundsList({
 }) {
   const t = (zh: string, en: string) => (isZh ? zh : en);
   const { map: changeMap, refresh: refreshChanges } = useRowChangeMap(wcaId);
-  const myWcaId = useAuthUser()?.wcaId;
-  const admin = isAdminWcaId(myWcaId);
+  const viewer = useAuthUser();
+  const myWcaId = viewer?.wcaId;
+  const admin = hasAdminAccess(viewer);
   const isOwner = !!myWcaId && myWcaId === wcaId;
   const loggedIn = !!myWcaId;
   // 多盲非官方平均的区域纪录(WR/大洲/NR)查表;仅本项目是多盲时拉取。
