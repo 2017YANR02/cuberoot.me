@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {validateCalendar,competitionLabel,competitionPresentation,responseLanguage,calendarReader,feeds} from '../src/utils/site_assistant_calendar.js';
+import {validateCalendar,competitionLabel,competitionMetadata,competitionPresentation,responseLanguage,calendarReader,feeds} from '../src/utils/site_assistant_calendar.js';
 import {executePodium} from '../src/utils/site_assistant_meet.js';
 import {publicCountRequest} from '../src/utils/site_assistant_competition_scope.js';
 import {progressRequest} from '../src/utils/site_assistant_public_results.js';
@@ -73,4 +73,19 @@ describe('competition calendar',()=>{
       }
     }finally{vi.unstubAllEnvs();}
   });
+});
+
+it('uses the verified Chinese title on the first request as well as subsequent hits',async()=>{
+  const get=vi.fn(async()=>{
+    await new Promise(resolve=>setTimeout(resolve,470));
+    return snapshot;
+  });
+  const cold=await competitionMetadata({peek:()=>undefined,get},row.id,true,signal);
+  expect(cold).toEqual({title:'示例赛2024',events:['fm']});
+  expect(await competitionMetadata({peek:()=>snapshot,get},row.id,true,signal)).toEqual(cold);
+  expect(get).toHaveBeenCalledTimes(1);
+  const controller=new AbortController();
+  const pending=competitionMetadata({peek:()=>undefined,get:()=>new Promise(()=>{})},row.id,true,controller.signal);
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({name:'AbortError'});
 });

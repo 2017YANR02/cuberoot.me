@@ -74,6 +74,16 @@ export function competitionLabel(snapshot:Snapshot,id:string,zh:boolean,date?:st
   if(!c)return;
   return localizeCompName(id,c.name,zh && c.country==='CN',{date,resolveNameZh:n=>snapshot.data.names[n]??n});
 }
+// The first lookup may still be verifying the schedule and the Chinese name
+// index. A warm lookup never waits, and cancelling one turn leaves the shared
+// refresh available to other readers.
+export async function competitionMetadata(calendar:Pick<ReturnType<typeof calendarReader>,'peek'|'get'>,
+  id:string,zh:boolean,signal:AbortSignal){
+  const snapshot=calendar.peek()??await assistantDeadline(()=>calendar.get(),
+    AbortSignal.any([signal,AbortSignal.timeout(zh?1500:400)])).catch(()=>undefined);
+  signal.throwIfAborted();
+  if(snapshot)return {title:competitionLabel(snapshot,id,zh),events:snapshot.index.get(id)?.events};
+}
 type Reader=(url:string,signal?:AbortSignal)=>Promise<any>;
 type Entry={snapshot?:Snapshot;pending?:Promise<Snapshot|undefined>;until:number;disk?:Promise<Snapshot|undefined>};
 const stores=new Map<string,Entry>();

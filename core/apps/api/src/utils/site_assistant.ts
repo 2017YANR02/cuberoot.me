@@ -1,6 +1,6 @@
 import {compareAttendance} from './site_assistant_attendance.js';
 import {longFormAnswer,proseAllowance} from './site_assistant_long_form.js';
-import {calendarReader,competitionLabel,competitionPresentation,responseLanguage} from './site_assistant_calendar.js';
+import {calendarReader,competitionMetadata,competitionPresentation,responseLanguage} from './site_assistant_calendar.js';
 import {singleDrill,drillAnswer,drillGuide,drillFallback} from './site_assistant_drill.js';
 import {foreignPrivateRead} from './site_assistant_privacy.js';
 import {selectionFor,publishedTableAnswer,publishedTableUrl,validPublicTable} from './site_assistant_public_tables.js';
@@ -761,13 +761,7 @@ export async function answerSiteQuestion(
   const calendar=fetcher===fetch && (process.env.NODE_ENV!=='test'||process.env.SITE_ASSISTANT_CALENDAR_DIR)
     ? calendarReader(nativeRead,signal,refreshPublic) : undefined;
   const read=calendar?.read??nativeRead;
-  const meetLabel=async(id:string)=>{
-    if(!calendar)return;
-    const snapshot=calendar.peek()??await assistantDeadline(()=>calendar.get(),
-      AbortSignal.any([signal,AbortSignal.timeout(400)])).catch(()=>undefined);
-    signal.throwIfAborted();
-    if(snapshot)return {title:competitionLabel(snapshot,id,lang==='zh'),events:snapshot.index.get(id)?.events};
-  };
+  const meetLabel=async(id:string)=>calendar && competitionMetadata(calendar,id,lang==='zh',signal);
   const observations: AssistantObservation[] = [];
   const boundedScheduleRead = (url: string) => {
     const compId = /^https:\/\/www\.worldcubeassociation\.org\/api\/v0\/competitions\/([A-Za-z0-9_-]+)\/wcif\/public$/.exec(url)?.[1];
