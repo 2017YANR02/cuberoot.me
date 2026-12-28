@@ -172,7 +172,9 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const [fontMenuOpen, setFontMenuOpen] = useState(false);
   const [progress, setProgress] = useState<number>();
   const [error, setError] = useState('');
-  const [output, setOutput] = useState<File>();
+  const [cachedOutput, setOutput] = useState<{ file: File; hands: boolean }>();
+  // A scan completing mid-export must not cancel or alter the export already in flight.
+  const output = cachedOutput?.hands === !!paintHands ? cachedOutput.file : undefined;
   const recognized = useMemo(() => {
     const timed = recognition?.cues;
     if (!timed?.length || !recognition) return;
@@ -288,7 +290,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   useEffect(() => { if (!canEditCaption) closeStyleEditor(); }, [canEditCaption, closeStyleEditor]);
   useEffect(() => { if (styleEditorVisible) stylePanel.current?.focus({ preventScroll: true }); }, [styleEditorVisible]);
   useEffect(closeStyleEditor, [file, closeStyleEditor]);
-  const ready = (!movie || !labels.watermark || !!labels.logo) && typeof handStatus !== 'number' && (!review || !!review.overlay) && framing?.file === file && fontReady === style.font && !loadingFont && (!enableCube || !!cube);
+  const ready = (!movie || !labels.watermark || !!labels.logo) && (!review || !!review.overlay) && framing?.file === file && fontReady === style.font && !loadingFont && (!enableCube || !!cube);
   useEffect(() => {
     const url = workspace ? undefined : URL.createObjectURL(file);
     const faces = customFaces.current;
@@ -312,7 +314,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     setOutput(undefined);
     setProgress(undefined);
     return () => { task.current?.abort(); };
-  }, [file, style, prepared, cube, useCube, crop, solidFoundation, paintWireframe, paintHands, labels, subtitles, movieSelection, activeTransform, solveRange.start, solveRange.end]);
+  }, [file, style, prepared, cube, useCube, crop, solidFoundation, paintWireframe, labels, subtitles, movieSelection, activeTransform, solveRange.start, solveRange.end]);
   const paint = useCallback((time: number) => {
     const layer = canvas.current, player = video.current;
     const ctx = layer?.getContext('2d');
@@ -533,7 +535,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
               if (!controller.signal.aborted) setProgress(Math.min(percent, 99));
             }, controller.signal, overlays ? cube : undefined, selection.crop, selection.range, paintOverlay, movie ? labels : undefined);
       if (controller.signal.aborted) return;
-      if (matchesPreview) setOutput(result);
+      if (matchesPreview) setOutput({ file: result, hands: !!paintHands });
       setProgress(100);
       if (useOutput) onUse?.(result);
       else downloadBlob(result.name, result);
@@ -722,6 +724,9 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     {duration > 0 && !valid && <p role="alert">{t('分段时间超出视频范围，请返回复盘核对。', 'Check the stage times against the source video.')}</p>}
     {error && <p role="alert">{error}</p>}
   </> : <>
+    {typeof handStatus === 'number' && !busy && <small className="video-recon-muted" role="status">
+      {t(`手指识别中 ${handStatus}%，现在导出的视频不含手指骨架。`, `Tracking hands ${handStatus}%. Export now without the hand skeleton.`)}
+    </small>}
     {!review && <div className="recon-caption-actions">
       {([-1, 1] as const).map(d => <button type="button" className="submit-reuse-btn" key={d} disabled={!duration || stepping} onClick={() => void stepFrame(d)}>
         {d < 0 ? t('上一帧', 'Previous frame') : t('下一帧', 'Next frame')}</button>)}

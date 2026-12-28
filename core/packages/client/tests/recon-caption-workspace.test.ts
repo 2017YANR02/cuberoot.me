@@ -52,9 +52,10 @@ it('previews and exports the verified cues from one review surface, and drops st
   const onApply = vi.fn();
   const setSolidFoundation = vi.fn();
   let tracking = false;
+  let handStatus: number | 'ready' | undefined;
   let solveStart = 0, solveEnd = 2;
   function show(presentedTimestamp: number, recognized = true, cubeEngine: VideoReviewSurface['cubeEngine'] = 'three', solidFoundation = false, running = false) {
-    const view = { presentedTimestamp, running, solveStart, solveEnd, showWireframe: tracking, handStatus: tracking ? 'ready' : undefined, position: 1.9, duration: 2, videoSize: { width: 480, height: 640 } } as VideoReviewSurface['view'];
+    const view = { presentedTimestamp, running, solveStart, solveEnd, showWireframe: tracking, handStatus, position: 1.9, duration: 2, videoSize: { width: 480, height: 640 } } as VideoReviewSurface['view'];
     return act(async () => root.render(createElement(ReconCaptionEditor, {
       file, solution: '', scramble: "R'", event: '3x3', recognition: recognized ? draft : undefined, review: { view, workspace, overlay, settings, playerMenu, cubeEngine, solidFoundation, setSolidFoundation }, onUse, onApply: recognized ? onApply : undefined,
     })));
@@ -224,6 +225,24 @@ it('previews and exports the verified cues from one review surface, and drops st
     await act(async () => solveExport!.click());
     expect(downloadBlob).toHaveBeenLastCalledWith(clip.name, clip);
     expect(renderReconVideo).toHaveBeenCalledTimes(3);
+
+    // Finishing the scan cannot cancel an export that started without the skeleton.
+    handStatus = 31;
+    solveStart = .6;
+    await show(1.2, true, 'cubing', true);
+    expect(settings.textContent).toContain('Tracking hands 31%');
+    vi.mocked(renderReconVideo).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await selectUse('Reconstruction and video');
+    const pending = vi.mocked(renderReconVideo).mock.lastCall!;
+    expect(pending[8]).toBeUndefined();
+    handStatus = 'ready';
+    await show(1.2, true, 'cubing', true);
+    expect(pending[4]?.aborted).toBe(false);
+    await act(async () => finish(output));
+    expect(onUse).toHaveBeenLastCalledWith(output);
+    vi.mocked(renderReconVideo).mockResolvedValueOnce(clip);
+    await selectUse('Reconstruction and video');
+    expect(vi.mocked(renderReconVideo).mock.lastCall![8]).toBeTypeOf('function');
 
     // Custom exports must not reuse a preview containing tracking layers.
     tracking = true;
