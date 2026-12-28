@@ -14,6 +14,7 @@ export function callbackVerificationError(reason: 'missing_token' | 'invalid_sta
 }
 
 interface AuthCallbackStatusProps {
+  lang?: string;
   pendingLabel: string;
   error?: string;
   success?: string;
@@ -21,7 +22,7 @@ interface AuthCallbackStatusProps {
   pendingActions?: ReactNode;
 }
 
-export function AuthCallbackStatus({ pendingLabel, error = '', success = '', children, pendingActions }: AuthCallbackStatusProps) {
+export function AuthCallbackStatus({ lang, pendingLabel, error = '', success = '', children, pendingActions }: AuthCallbackStatusProps) {
   useEffect(() => {
     const root = document.documentElement;
     const previous = root.style.overflow;
@@ -30,7 +31,7 @@ export function AuthCallbackStatus({ pendingLabel, error = '', success = '', chi
   }, []);
 
   return (
-    <main className="auth-callback-status">
+    <main className="auth-callback-status" lang={lang}>
       {error ? (
         <div className="auth-callback-status__result" role="alert" aria-live="assertive">
           <p className="auth-callback-status__error">
@@ -50,7 +51,7 @@ export function AuthCallbackStatus({ pendingLabel, error = '', success = '', chi
       ) : (
         <div className="auth-callback-status__result" role="status" aria-live="polite">
           <span className="auth-callback-status__spinner" aria-hidden="true" />
-          <p>{pendingLabel}</p>
+          {pendingLabel && <p>{pendingLabel}</p>}
           {pendingActions}
         </div>
       )}

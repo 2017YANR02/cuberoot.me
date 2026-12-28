@@ -293,9 +293,8 @@ accountAuthRoutes.post('/auth/app-link/:action', bodyLimit({ maxSize: 16 * 1024 
         await declineAppLink(field('state'), browser);
         return c.json({ ok: true });
       }
-      await verifyAppLink(browser, { state: field('state'), code: field('code'), codeVerifier: field('codeVerifier'),
-        accessToken: field('accessToken'), assertion: field('assertion') });
-      return c.json({ ok: true });
+      return c.json(await verifyAppLink(browser, { state: field('state'), code: field('code'), codeVerifier: field('codeVerifier'),
+        accessToken: field('accessToken'), assertion: field('assertion') }));
     } catch (error) {
       if (error instanceof MissingWcaId) return c.json(webSessionError('WCA_ID_REQUIRED', 'WCA ID required'), 400);
       return c.json({ error: 'invalid or expired authorization' }, 400);
@@ -309,9 +308,11 @@ accountAuthRoutes.post('/auth/app-link/:action', bodyLimit({ maxSize: 16 * 1024 
     max: action === 'status' ? 300 : 60 }, String(uid));
   if (limited) return limited;
   try {
-    if (action === 'start' && isMobileAuthProvider(body.provider)) return c.json(await startAppLink(uid, body.provider, field('returnScheme')));
+    if (action === 'start' && isMobileAuthProvider(body.provider)) {
+      return c.json(await startAppLink(uid, body.provider, field('returnScheme'), field('language'), body.autoReturn === true));
+    }
     if (action === 'status' || action === 'confirm' || action === 'cancel') {
-      return c.json(await manageAppLink(uid, field('claim'), action));
+      return c.json(await manageAppLink(uid, field('claim'), action, field('receipt')));
     }
     return c.json({ error: 'invalid request' }, 400);
   } catch (error) { return identityChoiceErrorResponse(c, error); }

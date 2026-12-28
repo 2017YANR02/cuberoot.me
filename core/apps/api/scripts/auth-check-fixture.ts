@@ -99,6 +99,7 @@ export async function startFixture(matrix = false) {
       '0214_account_merge', '0231_auth_apple_token', '0232_auth_identity_pending',
       '0234_auth_identity_choice_providers', '0243_auth_code_delivery', '0247_auth_identity_pending_attempts',
       '0265_home_onboarding', '0300_account_deskpet_selection', '0311_teacher_signature', '0371_account_site_settings', '0441_app_identity_links',
+      '0443_app_link_return',
     ]) {
       await sql.unsafe(await readFile(new URL(`../migrations/${migration}.sql`, import.meta.url), 'utf8'));
     }

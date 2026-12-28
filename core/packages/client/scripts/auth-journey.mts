@@ -161,7 +161,7 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch, contin
       assert.deepEqual(await fixture.users(), []);
       await page.locator('.auth-agreement input').check();
       await button('Create a new account').click();
-      await button("I don't have one yet").click();
+      await button("Not now").click();
       await page.locator('.account-id-row').first().waitFor();
       const id = await uid();
       assert.ok(id);
@@ -237,7 +237,7 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch, contin
       await code.fill(fixture.code(phone));
       await page.locator('.auth-agreement input').check();
       await button('创建新账号').click();
-      await button('我还没有 WCA ID').click();
+      await button('稍后再说').click();
       await page.locator('.account-id-row').first().waitFor();
       const second = await uid();
       assert.ok(second && second !== id);

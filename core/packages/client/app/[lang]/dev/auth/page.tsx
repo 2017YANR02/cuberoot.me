@@ -94,12 +94,12 @@ export default function AuthFlowPage() {
           <li id="existing-account">{t('首次使用这个登录方式时，如果你已有 CubeRoot 账号，选择「登录已有账号」并验证原身份，再确认绑定。误选时，在验证原账号前点「返回上一步」即可重新选择。', 'If this is your first time using the method and you already have a CubeRoot account, choose the existing-account option, verify it, then confirm linking. To change your choice, go back before verifying that account.')}</li>
           <li>{t('需要新账号时，阅读并同意用户协议与隐私政策，再确认创建。', 'To create an account, read and agree to the User Agreement and Privacy Policy, then confirm creation.')}</li>
         </ol>
-        <p>{t('在网站或 App 注册后，如果已有 WCA ID，可以按提示绑定。也可以先跳过，以后在「我的」选择「绑定 WCA 账号」。', 'After signing up on the website or in the app, you can link your WCA ID or skip this step. To link later, open My account and select Link WCA account.')}</p>
+        <p>{t('在网站或 App 注册后，如果已有 WCA ID，可以按提示绑定。也可以点「稍后再说」，以后在「我的」选择「绑定 WCA 账号」。', 'After signing up on the website or in the app, you can link your WCA ID or choose Not now. To link later, open My account and select Link WCA account.')}</p>
         <p>{t('忘记密码时，选择「忘记密码」，用已绑定的邮箱或手机号验证后设置新密码。', 'If you forget your password, select Forgot password and verify a linked email address or phone number before setting a new one.')}</p>
       </AccountChapter>
 
       <AccountChapter id="linking" title={t('绑定与解绑', 'Link and unlink')} summary={t('给当前账号增减登录方式。', 'Add or remove sign-in methods on your current account.')}>
-        <p>{t('在「账号与安全」打开「登录方式」，选择需要绑定的方式。App 优先使用原生授权。若打开浏览器，只需授权第三方账号，核对目标账号后点「继续」，返回 App 确认绑定。无需在浏览器再次登录 CubeRoot。绑定后，新旧登录方式都能进入原账号。', 'In Account & security, open Sign-in methods and choose a method to link. The app uses native authorization when available. If a browser opens, authorize the provider, check the target account, select Continue and return to the app to confirm. You can keep your website session as it is. Both sign-in methods will open the original account.')}</p>
+        <p>{t('在「账号与安全」的「登录方式」中选择要绑定的账号。App 优先使用原生授权。若打开浏览器，授权后会尝试自动返回，无需再次登录 CubeRoot。若仍停留在网页，点「返回 CubeRoot」。在 App 内核对账号并确认绑定。旧版可能先要求在网页确认。', 'Choose a method under Account & security, then Sign-in methods. The app uses native authorization when available. After browser authorization, the app tries to reopen without another CubeRoot sign-in. If needed, select Return to CubeRoot. Check the accounts and confirm in the app. Older versions may ask for browser confirmation first.')}</p>
         <ul>
           <li>{t('只剩一个登录方式时，先添加其他方式，再解绑旧方式。', 'If only one sign-in method remains, add another before removing it.')}</li>
           <li>{t('如果新身份已属于另一个账号，请先确认两个账号都归你使用，再查看合并条件。', 'If the identity already belongs to another account, verify that both accounts are yours before considering a merge.')}</li>

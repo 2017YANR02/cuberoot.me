@@ -38,6 +38,26 @@ function setup(provider = 'apple') {
 }
 
 describe('installed account management Browser handoff', () => {
+  it('keeps the receipt in memory and requires explicit confirmation after return', async () => {
+    const deps = setup('wca');
+    const receipt = 'r'.repeat(43);
+    const release = vi.fn();
+    let receive!: (value: string) => void;
+    deps.openExternal.mockImplementation(async () => { receive(receipt); });
+    const link = mobileEmbedAccountManageMessage(42, 'request-1234', 'wca');
+    const result = await openInstalledAccountManagement(link, 'https://cuberoot.me/account', {
+      ...deps, appScheme: async () => 'me.cuberoot.app',
+      listenForLinkReturn: callback => { receive = callback; return release; },
+    });
+    expect(result).toBe(true);
+    expect(deps.calls[0].body).toMatchObject({ language: 'zh', autoReturn: true, returnScheme: 'me.cuberoot.app' });
+    expect(deps.confirm).toHaveBeenCalledOnce();
+    expect(deps.calls.slice(1)).toEqual(['/app-link/status', '/app-link/confirm'].map(path => ({
+      path, body: { claim, expectedUid: 42, receipt },
+    })));
+    expect(release).toHaveBeenCalledOnce();
+  });
+
   it('releases a hung native browser request before the embedded acknowledgement expires', async () => {
     vi.useFakeTimers();
     try {

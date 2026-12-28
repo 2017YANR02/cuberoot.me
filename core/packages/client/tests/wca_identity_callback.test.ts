@@ -12,7 +12,7 @@ vi.mock('@/lib/account-api', () => ({ loginWca: mocks.loginWca, linkWca: mocks.l
 vi.mock('@/lib/auth-store', () => ({ applySession: mocks.applySession, getAuthUser: () => ({ uid: 42 }), getRolePreview: () => null, getSessionToken: mocks.getSessionToken, markPostLoginRedirect: mocks.markPostLoginRedirect }));
 vi.mock('@/components/AppLink', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => createElement('a', { href }, children) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace }) }));
-vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));
+vi.mock('@/i18n/tr', () => ({ tr: (copy: Record<'zh' | 'en', string>, language: 'zh' | 'en' = 'en') => copy[language] }));
 let root: Root; let host: HTMLDivElement;
 
 const identityHandle = 'h'.repeat(43);
@@ -160,6 +160,34 @@ describe('WCA canonical-only first identity callback', () => {
 });
 
 describe('installed App WCA request', () => {
+  it('returns automatically once, and keeps a localized manual action when the browser blocks it', async () => {
+    const state = 'app_link_automatic';
+    const receipt = 'r'.repeat(43);
+    const browser = 'b'.repeat(43);
+    sessionStorage.setItem('cuberoot.app-link.' + state, JSON.stringify({ browser }));
+    const replace = vi.fn(() => { throw new Error('user gesture required'); });
+    const assign = vi.fn();
+    vi.stubGlobal('location', { pathname: '/auth/callback', hash: '#access_token=test-proof&state=' + state, replace, assign });
+    const requests = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(init?.credentials).toBe('omit');
+      return Response.json(String(input).endsWith('/target')
+        ? { provider: 'wca', language: 'zh', autoReturn: true, returnScheme: 'me.cuberoot.app' }
+        : { ok: true, receipt });
+    });
+    stubIdentityRequests(requests);
+    await render();
+    const expected = 'me.cuberoot.app://auth/callback?app_link=return#receipt=' + receipt;
+    expect(replace).toHaveBeenCalledExactlyOnceWith(expected);
+    expect(host.querySelector('main')?.lang).toBe('zh');
+    expect(host.querySelector('button')?.textContent).toBe('返回 CubeRoot');
+    await act(async () => host.querySelector('button')!.click());
+    expect(assign).toHaveBeenCalledExactlyOnceWith(expected);
+    expect(requests).toHaveBeenCalledTimes(2);
+    expect(mocks.applySession).not.toHaveBeenCalled();
+    expect(mocks.loginWca).not.toHaveBeenCalled();
+    expect(mocks.linkWca).not.toHaveBeenCalled();
+  });
+
   it('confirms the App account without touching another website session or its pending sign-in', async () => {
     const state = 'app_link_test';
     sessionStorage.setItem('cuberoot.app-link.' + state, JSON.stringify({ browser: 'opaque' }));

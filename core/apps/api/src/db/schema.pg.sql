@@ -3568,6 +3568,14 @@ CREATE TABLE auth_app_links (
   claim_hash CHAR(64) PRIMARY KEY,
   browser_hash CHAR(64) UNIQUE NOT NULL,
   return_scheme TEXT,
+  app_language TEXT CHECK (app_language IN ('zh', 'en')),
+  auto_return BOOLEAN NOT NULL DEFAULT FALSE,
+  return_receipt_hash CHAR(64),
+  CONSTRAINT app_link_return_guard CHECK (
+    (NOT auto_return AND return_receipt_hash IS NULL)
+    OR (auto_return AND return_scheme IS NOT NULL AND
+        (provider_uid IS NULL) = (return_receipt_hash IS NULL))
+  ),
   declined BOOLEAN NOT NULL DEFAULT FALSE,
   state_hash CHAR(64) UNIQUE,
   user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,

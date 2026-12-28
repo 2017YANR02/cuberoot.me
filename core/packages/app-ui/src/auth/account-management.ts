@@ -7,11 +7,13 @@ import { isNativeUnavailable, nativeAuthorization } from './native-authorization
 
 export const ACCOUNT_MANAGEMENT_OPEN_TIMEOUT_MS = 10_000;
 
-function nextCheck(signal: AbortSignal) {
+function nextCheck(signal: AbortSignal, returned: AbortSignal) {
   return new Promise<void>(resolve => {
+    if (signal.aborted || returned.aborted) return resolve();
     const done = () => {
       clearTimeout(timer);
       signal.removeEventListener('abort', done);
+      returned.removeEventListener('abort', done);
       window.removeEventListener('focus', done);
       window.removeEventListener('pageshow', done);
       document.removeEventListener('visibilitychange', done);
@@ -19,6 +21,7 @@ function nextCheck(signal: AbortSignal) {
     };
     const timer = setTimeout(done, document.hidden ? 30_000 : 3000);
     signal.addEventListener('abort', done, { once: true });
+    returned.addEventListener('abort', done, { once: true });
     window.addEventListener('focus', done);
     window.addEventListener('pageshow', done);
     document.addEventListener('visibilitychange', done);
@@ -30,6 +33,7 @@ export async function openInstalledAccountManagement(
   accountUrl: string,
   dependencies: {
     appScheme?(): Promise<string>;
+    listenForLinkReturn?(listener: (receipt: string) => void): () => void;
     currentSession(): WebSession | null;
     openExternal(href: string): Promise<void>;
     language: SupportedLanguage;
@@ -77,11 +81,21 @@ export async function openInstalledAccountManagement(
     }
   }
 
-  const { browser, claim, expiresIn } = await post('/app-link/start', { provider, returnScheme: await dependencies.appScheme?.().catch(() => undefined) });
+  const returnScheme = await dependencies.appScheme?.().catch(() => undefined);
+  const { browser, claim, expiresIn } = await post('/app-link/start', {
+    provider, language, returnScheme, autoReturn: !!returnScheme && !!dependencies.listenForLinkReturn,
+  });
   if (!isWebSessionTicket(browser) || !isWebSessionTicket(claim) || typeof expiresIn !== 'number'
     || expiresIn <= 0 || expiresIn > 600) throw new Error('invalid link request');
   const until = Date.now() + expiresIn * 1000;
   let completed = false;
+  let receipt: string | undefined;
+  let returned = new AbortController();
+  const unsubscribe = dependencies.listenForLinkReturn?.(value => {
+    if (!isWebSessionTicket(value) || signal.aborted || receipt === value) return;
+    receipt = value;
+    returned.abort();
+  });
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     // No UID, JWT, redirect target or claim can be obtained from this URL.
@@ -96,22 +110,25 @@ export async function openInstalledAccountManagement(
     dependencies.waiting();
     while (Date.now() < until) {
       check();
+      if (returned.signal.aborted) returned = new AbortController();
       if (!document.hidden) {
-        const result = await post('/app-link/status', { claim });
+        const proof = receipt ? { claim, receipt } : { claim };
+        const result = await post('/app-link/status', proof);
         if (result.provider !== provider) throw new Error('invalid link response');
         if (result.declined === true) return false;
         if (result.ready === true) {
           if (!await dependencies.confirm(typeof result.label === 'string' ? result.label : '')) return false;
-          const response = await post('/app-link/confirm', { claim });
+          const response = await post('/app-link/confirm', proof);
           if (response.ok !== true) throw new Error('invalid link response');
           completed = true;
           return true;
         }
       }
-      await nextCheck(signal);
+      await nextCheck(signal, returned.signal);
     }
     throw new Error('link expired');
   } finally {
+    unsubscribe?.();
     clearTimeout(timeout);
     // Logout, cancellation and a failed launch invalidate only this attempt.
     if (!completed) void accountRequest('/app-link/cancel', language, { token, body: { expectedUid, claim } }).catch(() => {});

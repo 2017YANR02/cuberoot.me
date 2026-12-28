@@ -274,10 +274,12 @@ export function decodeMobileAuthRequest(search: string): MobileAuthRequest | nul
   return { codeChallenge, state, callbackUrl, language, provider };
 }
 
-// Launch hint only. Never accepted by the session-ticket decoder.
-export function appLinkReturnHref(scheme: unknown): string | null {
+// The optional receipt proves return only. Never include OAuth credentials,
+// the private claim, an account ID or an arbitrary destination in the URL.
+export function appLinkReturnHref(scheme: unknown, receipt?: string): string | null {
   const allowed = MOBILE_AUTH_CALLBACK_SCHEMES.find(item => item === scheme);
-  return allowed ? allowed + '://auth/callback?app_link=return' : null;
+  if (!allowed || (receipt !== undefined && !isWebSessionTicket(receipt))) return null;
+  return allowed + '://auth/callback?app_link=return' + (receipt ? '#receipt=' + receipt : '');
 }
 
 export function decodeMobileAuthCallback(value: string): MobileAuthCallback | null {

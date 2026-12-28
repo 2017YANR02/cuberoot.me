@@ -72,6 +72,23 @@ function setup(fetcher = vi.fn<typeof fetch>()) {
 }
 
 describe('mobile auth', () => {
+  it('delivers a receipt only to the active binding in the same app and never signs in', async () => {
+    const { client, closeBrowser, fetcher, storage } = setup();
+    const url = 'me.cuberoot.app://auth/callback?app_link=return#receipt=' + TICKET;
+    const receive = vi.fn();
+    const stop = client.listenForLinkReturn(receive);
+    await client.finish(url.replace('.app:', '.app.huawei:'));
+    await client.finish(url + '&code=extra');
+    expect(closeBrowser).not.toHaveBeenCalled();
+    expect(await client.finish(url)).toBeNull();
+    stop();
+    await client.finish(url);
+    expect(receive).toHaveBeenCalledExactlyOnceWith(TICKET);
+    expect(closeBrowser).toHaveBeenCalledOnce();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(storage.values.size).toBe(0);
+  });
+
   it('accepts a binding return only to dismiss this App browser and never exchange a session', async () => {
     const { client, closeBrowser, fetcher, storage } = setup();
     await client.finish('me.cuberoot.app.huawei://auth/callback?app_link=return');
