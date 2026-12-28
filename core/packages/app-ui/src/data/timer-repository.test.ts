@@ -198,6 +198,20 @@ describe('mobile timer repository contract', () => {
     expect(activeTimerSolves(await repo.load(), '333').map((solve) => solve.timeMs)).toEqual([1_000, 2_000]);
   });
 
+  it('retains the timed solve identity across delayed retries and identical manual additions', async () => {
+    const { driver, repo } = repository();
+    const session = (await repo.load()).database.activeSessionId;
+    const input = { timeMs: 0, penalty: 'ok' as const, scramble: 'R', event: '333' as const };
+    const timed = repo.prepareSolve(input);
+    driver.failWritesRemaining = 2;
+    await expect(repo.savePreparedSolve(timed, session)).rejects.toThrow('transient write failure');
+    await repo.addSolve(input, session);
+    await repo.savePreparedSolve(timed, session);
+    const solves = activeTimerSolves(await repo.savePreparedSolve(timed, session), '333');
+    expect(solves).toHaveLength(2);
+    expect(solves.filter(s => s.id === timed.id)).toEqual([timed]);
+  });
+
   it('can save once after a persistent failure is cleared', async () => {
     const { driver, repo } = repository();
     await repo.load();

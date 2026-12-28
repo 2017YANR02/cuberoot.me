@@ -253,16 +253,18 @@ export class TimerRepository {
     });
   }
 
-  addSolve(
-    input: Omit<Solve, 'id' | 'ts'>,
-    targetSessionId?: string,
-  ): Promise<TimerStoreData> {
+  // Assign the ID at stop time so a pending write, live share, retry and
+  // persisted history all refer to the same attempt, even for identical times.
+  prepareSolve(input: Omit<Solve, 'id' | 'ts'>): Solve {
+    return { ...input, id: this.environment.createId(), ts: this.environment.now() };
+  }
+
+  addSolve(input: Omit<Solve, 'id' | 'ts'>, targetSessionId?: string): Promise<TimerStoreData> {
+    return this.savePreparedSolve(this.prepareSolve(input), targetSessionId);
+  }
+
+  savePreparedSolve(solve: Solve, targetSessionId?: string): Promise<TimerStoreData> {
     return this.run(async () => {
-      const solve: Solve = {
-        ...input,
-        id: this.environment.createId(),
-        ts: this.environment.now(),
-      };
       let sessionId = targetSessionId;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const data = await this.currentSnapshot();
@@ -270,13 +272,13 @@ export class TimerRepository {
         sessionId ??= data.database.activeSessionId;
         const byEvent = data.database.dataBySession[sessionId];
         if (!byEvent) throw new TimerSessionRepositoryError('unknown-session');
-        const solves = byEvent[input.event] ?? [];
+        const solves = byEvent[solve.event] ?? [];
         if (solves.some((entry) => entry.id === solve.id)) return data;
-        const validated = decodeTimerSolve(solve, input.event);
+        const validated = decodeTimerSolve(solve, solve.event);
         if (!validated) throw new CorruptTimerStoreError();
         const list = [...solves, validated];
         if (solves.length && solves[solves.length - 1].ts > validated.ts) list.sort((a,b) => a.ts - b.ts);
-        const decoded = replaceEventSolves(data, sessionId, input.event, list);
+        const decoded = replaceEventSolves(data, sessionId, solve.event, list);
         try {
           await this.driver.write(decoded);
           return decoded;
@@ -284,7 +286,7 @@ export class TimerRepository {
           if (attempt === 1) {
             const confirmed = await this.loadUnlocked().catch(() => null);
             const confirmedSolves = confirmed?.database
-              .dataBySession[sessionId]?.[input.event] ?? [];
+              .dataBySession[sessionId]?.[solve.event] ?? [];
             if (confirmed && confirmedSolves.some((entry) => entry.id === solve.id)) {
               return confirmed;
             }
