@@ -55,7 +55,9 @@ import { YearMonthPickerPopover } from '@/components/YearMonthPickerPopover';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { WcaPersonTeamBadge } from '@/components/WcaPersonTeamBadge';
 import { formatDateRangeIso } from '@/lib/wca-date';
-import { Flag, flagHtml } from '@/components/Flag';
+import { decodeEntities } from '@/lib/comp-localize';
+import { competitionPopup, globeHref } from './_lib/competition-popup';
+import { Flag } from '@/components/Flag';
 import { compHref } from '@/lib/comp-link';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { exportTrailVideo, isVideoExportSupported } from './_lib/trail_video';
@@ -172,8 +174,7 @@ function buildSatelliteStyle(): maplibregl.StyleSpecification {
 }
 
 
-// NOTE: 国旗 HTML 统一在 components/Flag.tsx
-const popupFlagHtml = (iso2: string): string => flagHtml(iso2, { spanClassName: 'flag-span', imgClassName: 'flag-img' });
+
 
 const CUBER_SOURCE_POINTS = 'cuber-points';
 const CUBER_SOURCE_ARCS = 'cuber-arcs';
@@ -806,8 +807,9 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
     }
   }, [isZh, nameZhMap, compNameEnToZh]);
 
-  const localizeCompName = useCallback((id: string, name: string, zh = isZh): string => {
-    return localizeSharedCompName(id, name, zh, {
+  const localizeCompName = useCallback((id: string, name: string, zh = isZh, date?: string): string => {
+    return localizeSharedCompName(id, decodeEntities(name), zh, {
+      date,
       explicitNameZh: nameZhMap?.get(id)?.name_zh,
       resolveNameZh: (canonicalName) => {
         const mappedName = compNameEnToZh?.[canonicalName] || compNameZh(canonicalName);
@@ -819,8 +821,11 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
       },
     });
   }, [isZh, nameZhMap, compNameEnToZh]);
-  const localizeCompNameRef = useRef(localizeCompName);
-  useEffect(() => { localizeCompNameRef.current = localizeCompName; }, [localizeCompName]);
+  const buildPopup = useCallback((p: Record<string, unknown>, link = false) =>
+    competitionPopup(p, isZh, localizeCompName, nameZhMap?.get(String(p.id))?.city_zh,
+      link ? href => navigateRef.current(href) : undefined), [isZh, localizeCompName, nameZhMap]);
+  const popupContent = useRef(buildPopup);
+  useEffect(() => { popupContent.current = buildPopup; }, [buildPopup]);
 
   type GeoResult = { display_name: string; lat: string; lon: string; boundingbox?: [string, string, string, string] };
   const [searchQuery, setSearchQuery] = useState('');
@@ -865,14 +870,14 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
     for (const c of (comps ?? [])) {
       if (inRegion(c.country) && isHit(c.id, c.name, c.city, c.country)) {
         seen.add(c.id);
-        matches.push({ id: c.id, name: c.name, city: c.city, country: c.country, lng: c.longitude_degrees, lat: c.latitude_degrees, date: c.start_date, tag: 'upcoming' });
+        matches.push({ id: c.id, name: c.name, city: c.city, country: c.country, lng: c.longitude_degrees, lat: c.latitude_degrees, date: formatDateRangeIso(c.start_date, c.end_date), tag: 'upcoming' });
       }
     }
     for (const c of (pastComps ?? [])) {
       if (seen.has(c.id)) continue;
       if (c.latitude_degrees == null || c.longitude_degrees == null) continue;
       if (inRegion(c.country) && isHit(c.id, c.name, c.city, c.country)) {
-        matches.push({ id: c.id, name: c.name, city: c.city, country: c.country, lng: c.longitude_degrees, lat: c.latitude_degrees, date: c.start_date, tag: 'past' });
+        matches.push({ id: c.id, name: c.name, city: c.city, country: c.country, lng: c.longitude_degrees, lat: c.latitude_degrees, date: formatDateRangeIso(c.start_date, c.end_date), tag: 'past' });
       }
     }
     matches.sort((a, b) => {
@@ -1331,11 +1336,10 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
     }
     const features = Array.from(groups.values()).map((group) => {
       const head = group[0];
-      const url = compHref(head.id);
       const props: Record<string, unknown> = {
         id: head.id, name: head.name, city: head.city,
         country: head.country,
-        start_date: head.start_date, end_date: head.end_date, url,
+        start_date: head.start_date, end_date: head.end_date,
         stack_count: group.length,
       };
       if (group.length > 1) {
@@ -1523,7 +1527,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
       properties: {
         index: i, id: c.id, name: c.name, city: c.city,
         city_label: localizeCity(c.city, isZh, c.country_iso2),
-        country_iso2: c.country_iso2, start_date: c.start_date, url: compHref(c.id),
+        country_iso2: c.country_iso2, start_date: c.start_date, end_date: c.end_date,
       },
     })),
   }), [cuberComps, isZh]);
@@ -2052,24 +2056,17 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
             return;
           } catch { /* fall through */ }
         }
-        const url = typeof p.url === 'string' ? p.url : '';
+        if (!p.id) return;
         if (isTouch) {
           const coords = (f.geometry as GeoJSON.Point).coordinates.slice() as [number, number];
-          const city = String(p.city ?? '');
-          const localized = localizeCompNameRef.current(String(p.id ?? ''), String(p.name ?? ''));
-          const safeName = localized.replace(/</g, '&lt;');
-          const html = `<div class="mlp">
-            <a class="mlp-name mlp-name-link" href="${url}" target="_blank" rel="noopener noreferrer">${popupFlagHtml(String(p.country ?? ''))} ${safeName}</a>
-            <div class="mlp-meta">${city}<br><span class="mlp-date">${formatDateRangeIso(String(p.start_date), String(p.end_date))}</span></div>
-          </div>`;
-          if (popupRef.current) popupRef.current.remove();
+          popupRef.current?.remove();
           popupRef.current = new maplibregl.Popup({ closeButton: false, closeOnClick: true, offset: 12 })
             .setLngLat(coords)
-            .setHTML(html)
+            .setDOMContent(popupContent.current(p, true))
             .addTo(map);
           return;
         }
-        if (url) window.open(url, '_blank', 'noopener,noreferrer');
+        navigateRef.current(globeHref(String(p.id), isZhRef.current));
       });
       map.on('mouseenter', 'clusters', () => { map.getCanvas().style.cursor = 'pointer'; });
       map.on('mouseleave', 'clusters', () => { map.getCanvas().style.cursor = ''; });
@@ -2081,17 +2078,9 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
         const p = f.properties as Record<string, unknown>;
         const coords = (f.geometry as GeoJSON.Point).coordinates.slice() as [number, number];
         if (popupRef.current) popupRef.current.remove();
-        const stackCount = typeof p.stack_count === 'number' ? p.stack_count : 1;
-        const zh = isZhRef.current;
-        const city = String(p.city ?? '');
-        const iso2 = String(p.country ?? '');
-        const localizedName = localizeCompNameRef.current(String(p.id ?? ''), String(p.name ?? '')).replace(/</g, '&lt;');
-        const html = stackCount > 1
-          ? `<div class="mlp"><div class="mlp-name">${popupFlagHtml(iso2)} ${zh ? `${stackCount} 场比赛` : `${stackCount} competitions`}</div><div class="mlp-meta">${city}</div></div>`
-          : `<div class="mlp"><div class="mlp-name">${popupFlagHtml(iso2)} ${localizedName}</div><div class="mlp-meta">${city}<br><span class="mlp-date">${formatDateRangeIso(String(p.start_date), String(p.end_date))}</span></div></div>`;
         popupRef.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12 })
           .setLngLat(coords)
-          .setHTML(html)
+          .setDOMContent(popupContent.current(p))
           .addTo(map);
       });
       map.on('mouseleave', 'unclustered-point', () => {
@@ -2117,7 +2106,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
         const f = e.features?.[0];
         if (!f) return;
         const p = f.properties as Record<string, unknown>;
-        if (p.id) navigateRef.current(compHref(String(p.id)));
+        if (p.id) navigateRef.current(globeHref(String(p.id), isZhRef.current));
       });
       map.on('mouseenter', 'past-clusters', () => { map.getCanvas().style.cursor = 'pointer'; });
       map.on('mouseleave', 'past-clusters', () => { map.getCanvas().style.cursor = ''; });
@@ -2128,13 +2117,9 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
         const p = f.properties as Record<string, unknown>;
         const coords = (f.geometry as GeoJSON.Point).coordinates.slice() as [number, number];
         if (popupRef.current) popupRef.current.remove();
-        const city = String(p.city ?? '');
-        const iso2 = String(p.country ?? '');
-        const dateStr = formatDateRangeIso(String(p.start_date), String(p.end_date));
-        const pastLocalized = localizeCompNameRef.current(String(p.id ?? ''), String(p.name ?? '')).replace(/</g, '&lt;');
         popupRef.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12 })
           .setLngLat(coords)
-          .setHTML(`<div class="mlp"><div class="mlp-name">${popupFlagHtml(iso2)} ${pastLocalized}</div><div class="mlp-meta">${city}<br><span class="mlp-date">${dateStr}</span></div></div>`)
+          .setDOMContent(popupContent.current(p))
           .addTo(map);
       });
       map.on('mouseleave', 'past-unclustered-point', () => {
@@ -2150,10 +2135,9 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
         const p = f.properties as Record<string, string>;
         const coords = (f.geometry as GeoJSON.Point).coordinates.slice() as [number, number];
         if (popupRef.current) popupRef.current.remove();
-        const cuberLocalized = localizeCompNameRef.current(String(p.id ?? ''), String(p.name ?? '')).replace(/</g, '&lt;');
         popupRef.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12 })
           .setLngLat(coords)
-          .setHTML(`<div class="mlp"><div class="mlp-name">${popupFlagHtml(String(p.country_iso2 ?? ''))} #${Number(p.index) + 1} ${cuberLocalized}</div><div class="mlp-meta">${p.city_label ?? p.city ?? ''}<br><span class="mlp-date">${p.start_date}</span></div></div>`)
+          .setDOMContent(popupContent.current(p))
           .addTo(map);
       });
       map.on('mouseleave', CUBER_LAYER_DOT, () => {
@@ -2166,25 +2150,15 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
         const f = e.features?.[0];
         if (!f) return;
         const p = f.properties as Record<string, string>;
-        const href = p.url || compHref(String(p.id ?? ''));
+        if (!p.id) return;
+        const href = globeHref(String(p.id), isZhRef.current);
         if (isTouch) {
           const coords = (f.geometry as GeoJSON.Point).coordinates.slice() as [number, number];
-          const safeName = localizeCompNameRef.current(String(p.id ?? ''), String(p.name ?? '')).replace(/</g, '&lt;');
-          const html = `<div class="mlp">
-            <a class="mlp-name mlp-name-link" data-spa-href="${href}" href="${href}">${popupFlagHtml(String(p.country_iso2 ?? ''))} #${Number(p.index) + 1} ${safeName}</a>
-            <div class="mlp-meta">${p.city_label ?? p.city ?? ''}<br><span class="mlp-date">${p.start_date}</span></div>
-          </div>`;
-          if (popupRef.current) popupRef.current.remove();
-          const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: true, offset: 12 })
+          popupRef.current?.remove();
+          popupRef.current = new maplibregl.Popup({ closeButton: false, closeOnClick: true, offset: 12 })
             .setLngLat(coords)
-            .setHTML(html)
+            .setDOMContent(popupContent.current(p, true))
             .addTo(map);
-          popupRef.current = popup;
-          const el = popup.getElement().querySelector('a[data-spa-href]') as HTMLAnchorElement | null;
-          if (el) el.addEventListener('click', (ev) => {
-            ev.preventDefault();
-            navigateRef.current(el.dataset.spaHref || href);
-          });
           return;
         }
         navigateRef.current(href);
@@ -2791,8 +2765,8 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
       index: i,
       total: cuberComps.length,
       cuberName: cuber ? displayCuberName(cuber.name, isZh) : '',
-      compName: c ? localizeCompName(c.id, c.name) : '',
-      compMeta: c ? `${city}, ${country} ${c.start_date}` : '',
+      compName: c ? localizeCompName(c.id, c.name, isZh, c.start_date) : '',
+      compMeta: c ? `${city}, ${country} ${formatDateRangeIso(c.start_date, c.end_date)}` : '',
     };
   }, [cuberComps, cuber, isZh, localizeCompName, nameZhMap]);
 
@@ -3227,7 +3201,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
                 {compResults.map((c) => (
                   <button key={c.id} className="globe-search-item" onClick={() => goToCompResult(c)}>
                     <span className="globe-search-item-main">
-                      {localizeCompName(c.id, c.name)}
+                      {localizeCompName(c.id, c.name, isZh, c.date)}
                       <span className={`globe-search-item-tag globe-search-item-tag-${c.tag}`}>{c.tag === 'upcoming' ? tr({ zh: '近期', en: 'upcoming' }) : tr({ zh: '历史', en: 'past'
                                                 })}</span>
                     </span>
@@ -3563,7 +3537,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
                   <span className="nearby-item-row">
                     <span className="nearby-item-name">
                       <Flag iso2={c.country} className="nearby-item-flag" />
-                      {localizeCompName(c.id, c.name)}
+                      {localizeCompName(c.id, c.name, isZh, c.start_date)}
                     </span>
                     <span className="nearby-item-dist">{fmtDistance(km, isZh)}</span>
                   </span>
@@ -3591,9 +3565,9 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
           <div className="cuber-step-count">{t('globe.step', { current: currentIndex + 1, total: cuberComps.length })}</div>
           <div className="cuber-step-name is-selectable">
             {currentComp.country_iso2 && <Flag iso2={currentComp.country_iso2} className="cuber-step-flag" />}
-            <span>{localizeCompName(currentComp.id, currentComp.name)}</span>
+            <span>{localizeCompName(currentComp.id, currentComp.name, isZh, currentComp.start_date)}</span>
           </div>
-          <div className="cuber-step-meta is-selectable">{(nameZhMap?.get(currentComp.id)?.city_zh && isZh) ? nameZhMap.get(currentComp.id)!.city_zh : localizeCity(currentComp.city, isZh, currentComp.country_iso2)}{tr({ zh: '，', en: ', ' })}{countryName(currentComp.country_iso2, isZh)}&ensp;{currentComp.start_date}</div>
+          <div className="cuber-step-meta is-selectable">{(nameZhMap?.get(currentComp.id)?.city_zh && isZh) ? nameZhMap.get(currentComp.id)!.city_zh : localizeCity(currentComp.city, isZh, currentComp.country_iso2)}{tr({ zh: '，', en: ', ' })}{countryName(currentComp.country_iso2, isZh)}&ensp;{formatDateRangeIso(currentComp.start_date, currentComp.end_date)}</div>
           {prevComp && (
             <div className="cuber-step-leg is-selectable">
               {fmtDistance(legKm, isZh)}&ensp;{(isZh ? `距上场 ${legDays} 天` : `${legDays}d since prev`)}
@@ -3776,17 +3750,17 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
             <button className="bin-panel-close" onClick={() => setSelectedComps(null)} aria-label="Close">×</button>
             <h2 className="bin-panel-title">
               {selectedComps.length === 1
-                ? <a href={selectedComps[0].url} target="_blank" rel="noopener noreferrer" className="bin-panel-title-link"><Flag iso2={selectedComps[0].country} className="bin-panel-flag" />{localizeCompName(selectedComps[0].id, selectedComps[0].name)}</a>
-                : ((isZh ? `${selectedComps.length} 场比赛` : `${selectedComps.length} competitions`))}
+                ? <Link href={compHref(selectedComps[0].id)} prefetch={false} className="bin-panel-title-link"><Flag iso2={selectedComps[0].country} className="bin-panel-flag" />{localizeCompName(selectedComps[0].id, selectedComps[0].name, isZh, selectedComps[0].start_date)}</Link>
+                : tr({ zh: `${selectedComps.length} 场比赛`, en: `${selectedComps.length} competitions` })}
             </h2>
             <div className="bin-panel-list">
               {selectedComps.map((c, idx) => (
                 <div key={`${c.id}-${idx}`} className="bin-panel-item">
                   {selectedComps.length > 1 && (
-                    <a href={c.url} target="_blank" rel="noopener noreferrer" className="bin-panel-item-title">
+                    <Link href={compHref(c.id)} prefetch={false} className="bin-panel-item-title">
                       <Flag iso2={c.country} className="bin-panel-flag" />
-                      {localizeCompName(c.id, c.name)}
-                    </a>
+                      {localizeCompName(c.id, c.name, isZh, c.start_date)}
+                    </Link>
                   )}
                   <div className="bin-panel-meta">
                     {localizeCity(c.city, isZh, c.country)}&ensp;{formatDateRangeIso(c.start_date, c.end_date)}
