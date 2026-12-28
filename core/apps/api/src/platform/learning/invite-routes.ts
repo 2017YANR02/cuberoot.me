@@ -300,12 +300,13 @@ export function registerInviteRoutes(platformLearningRoutes: Hono): void {
     const actor = await requirePlatformAdmin(c);
     const id = resourceId(c.req.param('id'));
     const body = await readJsonObject(c);
-    const label = stringField(body, 'label', { max: 160 });
+    const label = nullableStringField(body, 'label', { max: 160 });
     const status = enumField(body, 'status', ['active', 'paused', 'expired', 'archived'] as const);
-    const maxRedemptions = integerField(body, 'maxRedemptions', { min: 1, max: 1_000_000_000 });
+    const maxRedemptions = body.maxRedemptions === null ? null
+      : integerField(body, 'maxRedemptions', { min: 1, max: 1_000_000_000 });
     const expiresAt = isoTimestampField(body, 'expiresAt');
     const benefit = body.benefit != null || body.benefitSnapshot != null ? inviteBenefit(body) : undefined;
-    if (label == null && status == null && maxRedemptions == null && expiresAt === undefined && benefit == null) badRequest('No invitation fields were provided');
+    if (label === undefined && status == null && maxRedemptions === undefined && expiresAt === undefined && benefit == null) badRequest('No invitation fields were provided');
     const result = await withIdempotency(c, actor, `learning.admin.invite.update:${id}`, body, async (db) => {
       if (benefit) await validateInviteLessons(db, benefit);
       const current = await platformQuery<{ distribution_type: string }>(db, `
@@ -325,8 +326,8 @@ export function registerInviteRoutes(platformLearningRoutes: Hono): void {
         WHERE id = $1::uuid
         RETURNING id::text, label, status, max_redemptions AS "maxRedemptions",
                   expires_at AS "expiresAt", benefit_snapshot AS "benefitSnapshot"
-      `, [id, label != null, label ?? null, status != null, status ?? null,
-        maxRedemptions != null, maxRedemptions ?? null, expiresAt !== undefined, expiresAt ?? null,
+      `, [id, label !== undefined, label ?? '', status != null, status ?? null,
+        maxRedemptions !== undefined, maxRedemptions ?? null, expiresAt !== undefined, expiresAt ?? null,
         benefit != null, benefit ?? null]);
       if (!rows[0]) notFound('Invitation');
       return { status: 200, body: rows[0], resourceType: 'platform_invite_code', resourceId: id };

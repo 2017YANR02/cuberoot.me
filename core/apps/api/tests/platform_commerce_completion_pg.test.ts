@@ -23,7 +23,7 @@ describe.skipIf(!url)('commerce completion against PostgreSQL',()=>{
  await db.unsafe(`CREATE FUNCTION trg_set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at=NOW(); RETURN NEW; END $$;CREATE TABLE app_users(id BIGINT PRIMARY KEY);CREATE TABLE teacher_directory_entries(id BIGINT PRIMARY KEY);`);
  await db.unsafe(migration('0142_teaching_foundation.sql').split('CREATE TABLE student_profiles')[0]);for(const file of ['0167_platform_core.sql','0183_platform_physical_bundle_codes.sql','0219_platform_lesson_grants.sql','0224_online_competitions.sql','0228_platform_provider_refunds.sql','0260_platform_commerce_completion.sql','0296_wechat_instructor_payouts.sql','0349_platform_content_reviews.sql','0365_competition_test_mode.sql','0401_platform_course_visibility.sql','0414_competition_base_fee.sql'])await db.unsafe(migration(file));await db.unsafe('INSERT INTO app_users VALUES(1)');},60000);
  afterAll(async()=>{vi.unstubAllEnvs();await db?.end();if(admin){await admin.unsafe(`DROP SCHEMA "${schema}" CASCADE`);await admin.end();}});
- const write=(path:string,body:unknown)=>app.request(path,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':randomUUID()},body:JSON.stringify(body)});
+ const write=(path:string,body:unknown,method='POST')=>app.request(path,{method,headers:{'Content-Type':'application/json','Idempotency-Key':randomUUID()},body:JSON.stringify(body)});
  async function pendingOrderPayment(items: unknown[], couponCode?: string) {
   const response = await write('/v1/platform/orders', { items, couponCode });
   const order = await response.json(); expect(response.status, JSON.stringify(order)).toBe(201);
@@ -686,4 +686,23 @@ describe.skipIf(!url)('commerce completion against PostgreSQL',()=>{
   expect((await write(`/v1/platform/admin/orders/${order.id}/refund`,{reverseFreeCourse:true,reasonCode:'invalid'})).status).toBe(409);
   expect(await db`SELECT status FROM platform_orders WHERE id=${order.id}`).toEqual([{status:'fulfilled'}]);
  });
+
+ it('distinguishes blank invitation fields from omitted fields when patching a code', async () => {
+  const [plan] = await db.unsafe(`INSERT INTO platform_membership_plans(slug,name_en,status,period_unit,period_count,amount_minor,currency)
+    VALUES($1,'Editable membership','active','day',1,0,'CNY') RETURNING id`, [`membership-${randomUUID()}`]);
+  const endpoint = '/v1/platform/admin/invites';
+  const created = await write(endpoint, {label:'Note', maxRedemptions:3, benefit:{membershipPlanId:plan.id}});
+  expect(created.status).toBe(201);
+  const {id} = await created.json();
+  const update = (body:unknown) => write(`${endpoint}/${id}`, body, 'PATCH');
+  const read = async () => (await db.unsafe('SELECT label, max_redemptions, status FROM platform_invite_codes WHERE id=$1', [id]))[0];
+  expect((await update({status:'paused'})).status).toBe(200);
+  expect(await read()).toEqual({label:'Note', max_redemptions:3, status:'paused'});
+  expect((await update({maxRedemptions:0})).status).toBe(400);
+  expect((await update({maxRedemptions:null})).status).toBe(200);
+  expect(await read()).toEqual({label:'Note', max_redemptions:null, status:'paused'});
+  expect((await update({label:null})).status).toBe(200);
+  expect(await read()).toEqual({label:'', max_redemptions:null, status:'paused'});
+ });
+
 });
