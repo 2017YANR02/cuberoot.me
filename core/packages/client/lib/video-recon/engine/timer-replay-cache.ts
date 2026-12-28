@@ -6,13 +6,19 @@ export interface ReplayStorage {
   load(id:string):Promise<TimerReplay|undefined>;
   remove(id:string):Promise<void>;
 }
+// Bound both solve count and the geometry retained for long solves. A separate
+// order list keeps eviction atomic with writes without loading old frame data.
+const MAX_CLIPS = 50;
+const MAX_FRAMES = 18_000;
+type ReplayEntry = { id: string; frames: number };
 export class LocalReplayStorage implements ReplayStorage {
   private database?:Promise<IDBDatabase>;
   private open(){return this.database??=new Promise<IDBDatabase>((resolve,reject)=>{
-    const request=indexedDB.open('live-recognition-replays',2);
+    const request=indexedDB.open('live-recognition-replays',3);
     request.onupgradeneeded=event=>{
+      request.result.createObjectStore('metadata');
       if(event.oldVersion===0)request.result.createObjectStore('clips',{keyPath:'id'});
-      else {
+      else if(event.oldVersion===1) {
         // Migrate existing replays without losing their projected-cube geometry.
         const cursor=request.transaction!.objectStore('clips').openCursor();
         cursor.onsuccess=()=>{const row=cursor.result;if(!row)return;row.update(replayWithoutImages(row.value));row.continue();};
@@ -24,14 +30,43 @@ export class LocalReplayStorage implements ReplayStorage {
   });}
   private async transaction<T>(mode:IDBTransactionMode,run:(store:IDBObjectStore)=>IDBRequest<T>):Promise<T>{
     const db=await this.open();return new Promise((resolve,reject)=>{
-      const transaction=db.transaction('clips',mode),request=run(transaction.objectStore('clips'));
+      const transaction=db.transaction(mode==='readonly'?'clips':['clips','metadata'],mode),request=run(transaction.objectStore('clips'));
       transaction.oncomplete=()=>resolve(request.result);
       transaction.onabort=transaction.onerror=()=>reject(transaction.error??request.error??new Error('Replay storage failed'));
     });
   }
-  async save(clip:TimerReplay){await this.transaction('readwrite',store=>store.put(replayWithoutImages(clip)));}
+  private update(id:string,clip?:TimerReplay){
+    return this.transaction('readwrite',store=>{
+      const metadata=store.transaction.objectStore('metadata');
+      const order=metadata.get('order');
+      const apply=(previous:ReplayEntry[])=>{
+        const entries=previous.filter(entry=>entry.id!==id);
+        if(clip && clip.frames.length<=MAX_FRAMES){
+          entries.push({id,frames:clip.frames.length});
+          store.put(replayWithoutImages(clip));
+        }else store.delete(id);
+        let frames=0,first=entries.length;
+        while(first>0 && entries.length-first<MAX_CLIPS){
+          frames+=entries[first-1].frames;
+          if(frames>MAX_FRAMES)break;
+          first--;
+        }
+        for(const entry of entries.slice(0,first))store.delete(entry.id);
+        metadata.put(entries.slice(first),'order');
+      };
+      order.onsuccess=()=>{
+        if(order.result)return apply(order.result);
+        // v2 did not record insertion times or frame counts. Bound old entries
+        // by count; avoid decoding every old mesh on the first new save.
+        const keys=store.getAllKeys();
+        keys.onsuccess=()=>apply(keys.result.map(key=>({id:String(key),frames:0})));
+      };
+      return order;
+    });
+  }
+  async save(clip:TimerReplay){await this.update(clip.id,clip);}
   load(id:string):Promise<TimerReplay|undefined>{return this.transaction('readonly',store=>store.get(id));}
-  async remove(id:string){await this.transaction('readwrite',store=>store.delete(id));}
+  async remove(id:string){await this.update(id);}
 }
 
 /** Persist geometry-only replays. Keep camera frames for the latest solve in

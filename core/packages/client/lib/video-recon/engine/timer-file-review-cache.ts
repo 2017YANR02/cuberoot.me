@@ -18,8 +18,17 @@ export interface TimerFileReview {
 const storageKey = 'cuberoot.timer-file-review.v1';
 export async function reviewFileDigest(file: File) {
   if (file.size > 64 * 1024 * 1024 || !crypto.subtle) return;
-  const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+  // Cache identity must include the entire movie, including edits in its
+  // middle. Digest slices sequentially and retain only their fixed-size hashes.
+  const block = 1024 * 1024;
+  const hashes = new Uint8Array(Math.ceil(file.size / block) * 32);
+  for (let offset = 0; offset < file.size; offset += block) {
+    const data = await file.slice(offset, offset + block).arrayBuffer();
+    const hash = await crypto.subtle.digest('SHA-256', data);
+    hashes.set(new Uint8Array(hash), offset / block * 32);
+  }
+  const hash = await crypto.subtle.digest('SHA-256', hashes);
+  return 'blocks:' + Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export function readTimerFileReview(key: string): TimerFileReview | undefined {
