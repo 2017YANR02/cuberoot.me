@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { Suspense, useState } from 'react';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
+import SpaceRecoveryBoundary from './SpaceRecoveryBoundary';
 import { SpaceLoading } from './ShanghaiLoading';
 import { CybercabWorkshop } from './cybercab/CybercabWorkshop';
 import './space.css';
@@ -29,4 +30,4 @@ function SpaceEntry() {
   }}/>;
 }
 
-export default function Page() { return <Suspense fallback={null}><SpaceEntry/></Suspense>; }
+export default function Page() { return <Suspense fallback={null}><SpaceRecoveryBoundary><SpaceEntry/></SpaceRecoveryBoundary></Suspense>; }
