@@ -117,6 +117,7 @@ describe('native smart-cube page', () => {
     const { page, session } = await loadPage(vi.fn(), idleSnapshot, scan, undefined, native);
     page.onLoad(native ? { native: '1' } : { token: 'relay-token' });
     await vi.waitFor(() => expect(scan).toHaveBeenCalledOnce());
+    expect(scan).toHaveBeenCalledWith(native ? { scanTimeoutMs: 30_000 } : undefined);
     page.onUnload();
     expect(session.cancelPairing).toHaveBeenCalledWith(7);
   });
