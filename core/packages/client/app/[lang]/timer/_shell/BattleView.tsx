@@ -491,7 +491,7 @@ export function TimerArea({ playerId, rotated, hideScramble, cellClass, layoutEd
         onChange: penalty => store.handlePenalty(playerId, penalty),
       } : undefined} timing={{
         phase: player.isTiming ? 'running' : player.isInspecting ? 'inspecting' : 'idle',
-        colorClass: "",
+        colorClass: `tf-${settings.timerFont}`,
         surfaceRef: surfaceRef,
         digits: <BattleTimeReadout playerId={playerId} className={timeClasses} inputBlocked={inputBlocked || layoutEditing}
           live={player.isTiming || player.isInspecting} html={renderTimeContent()} />,

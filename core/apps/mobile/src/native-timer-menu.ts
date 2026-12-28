@@ -67,9 +67,10 @@ export async function initializeTimerMenuAnchors() {
     }
   });
   new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, attributes: true,
-    attributeFilter: ['class', 'disabled', 'hidden', 'style', 'open', 'data-theme', 'aria-label'] });
+    attributeFilter: ['class', 'disabled', 'hidden', 'inert', 'data-timer-hide-ui', 'data-use-top-bar', 'style', 'open', 'data-theme', 'aria-label'] });
   window.addEventListener('scroll', schedule, true);
   window.addEventListener('resize', schedule);
+  window.visualViewport?.addEventListener('resize', schedule);
   document.addEventListener('transitionend', schedule);
   schedule();
 }

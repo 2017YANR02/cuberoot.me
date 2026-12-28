@@ -26,6 +26,10 @@ final class TimerDifficultyPlugin: CAPPlugin, CAPBridgedPlugin, UIPopoverPresent
                 popover.sourceView = web
                 popover.delegate = self
                 popover.permittedArrowDirections = []
+                editor.emit = { [weak self] payload in self?.notifyListeners("change", data: payload) }
+                self.page = editor
+            }
+            if let popover = editor.popoverPresentationController {
                 popover.sourceRect = CGRect(x: call.getDouble("x") ?? 0, y: call.getDouble("y") ?? 0,
                     width: call.getDouble("width") ?? 1, height: call.getDouble("height") ?? 1)
                 if popover.sourceRect.maxY < web.bounds.midY {
@@ -33,9 +37,9 @@ final class TimerDifficultyPlugin: CAPPlugin, CAPBridgedPlugin, UIPopoverPresent
                     let anchor = web.convert(popover.sourceRect, to: parent.view)
                     let safeTop = parent.view.safeAreaLayoutGuide.layoutFrame.minY
                     popover.popoverLayoutMargins.top = max(0, anchor.maxY + 6 - safeTop)
+                } else {
+                    popover.popoverLayoutMargins.top = 0
                 }
-                editor.emit = { [weak self] payload in self?.notifyListeners("change", data: payload) }
-                self.page = editor
             }
             editor.overrideUserInterfaceStyle = call.getBool("dark") == true ? .dark : .light
             editor.configure(call, viewport: web.bounds.size)

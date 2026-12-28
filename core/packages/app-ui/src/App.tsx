@@ -6297,7 +6297,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     ? <TimerTrainingSolution key={JSON.stringify([activeEvent, scramble, store?.settings.cnMode])}
         event={activeEvent} scramble={scramble} mode={store?.settings.cnMode ?? 'none'} language={language}
         onBlockingChange={setSolverBlocking} onDismissChange={registerSolverDismiss} />
-    : hasStageSolver ? <Suspense fallback={loading}>
+    : hasStageSolver ? <Suspense fallback={null}>
     <StageSolverDialog renderLink={(path, label, content) => renderToolsLink(path, content, { 'aria-label': label })}
       official={scrambleSource === 'wca' ? currentReal : null} suppressRail={timer.machine.phase === 'running' && !idleSolverWide.current && !foldPaneVisible} dockSelection={foldPaneVisible ? {
         open: foldSolverOpen,
@@ -6600,7 +6600,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         value={scrambleSource}
                       />}
                     afterSource={<span
-                        className="mobile-wca-shared-controls"
+                        className="shell-topbar-diff"
                         data-no-timer
                         ref={setWcaDifficultyToggleSlot}
                       />}

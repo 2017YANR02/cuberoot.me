@@ -137,29 +137,6 @@
   font-size: 12px;
 }
 
-/* 字号是本文件唯一还生效的 .timer-display 声明 —— 字体 / 颜色 / 发光 / 过渡,以及全部状态色
-   (holding / ready / inspection 各档)都由 shell.css 的 .timing-surface .timer-display 接管
-   (那边有 --timer-idle / -holding / -warn8 等专用 token,特异性更高)。 */
-.timer-display {
-  font-size: clamp(64px, 14vw, 192px);
-}
-/* 分钟冒号(Segment7 的 ':' 是横杠)统一走 @cuberoot/timer-ui 的 SegmentTime + CSS,
-   .timer-colon —— /timer 与训练器共用一份,不再各存一份。 */
-
-/* 检查计时进入 +2 档的闪烁:shell.css 只负责换颜色,动画留在这里。 */
-.timer-display.inspection-plus2 { animation: inspection-flash 0.5s steps(2, end) infinite; }
-@keyframes inspection-flash {
-  0%, 100% { opacity: 1; }
-  50%      { opacity: 0.4; }
-}
-
-/* Face-turn-during-inspection warning (smartcube only)。排版 + 底色 + 文字色全部由 shell.css
-   的 .timing-surface .inspection-illegal-warn(0,2,0)接管,这里只剩它没设的边框和字距。 */
-.inspection-illegal-warn {
-  border: 1px solid color-mix(in srgb, var(--destructive) 45%, transparent);
-  font-family: inherit;
-  letter-spacing: 0.02em;
-}
 .inspection-illegal-warn svg { flex-shrink: 0; }
 
 /* 文字色 / code 底色由 shell.css 的 .timing-surface .timer-hint 定。 */
@@ -298,48 +275,6 @@
 }
 
 /* Live smart-cube styles are owned by @cuberoot/timer-ui/live-cube.css. */
-
-/* --- Mobile (touch + narrow) --- */
-@media (max-width: 540px) {
-  .scramble-strip:not(.timing-surface--solo .scramble-strip) { padding: 10px 12px; font-size: 14px; }
-  .timer-display:not(.timing-surface--local .timer-display, .timing-surface--solo .timer-display) { font-size: clamp(48px, 18vw, 120px) !important; }
-
-  /* Modals fill the screen on small phones. */
-  .timer-modal:where(:not(.bt-timer-modal)) {
-    max-width: 100%;
-    max-height: 92dvh;
-    border-radius: 6px;
-    padding: 14px;
-  }
-  .timer-modal.stackmat-modal {
-    --stackmat-modal-height: min(450px, calc(100dvh - 16px));
-  }
-  /* .settings-row flex-wrap override lives in _components/wca-source.css */
-
-}
-
-@media (max-width: 480px) {
-  .timer-modal.stackmat-modal {
-    --stackmat-modal-height: min(550px, calc(100dvh - 16px));
-  }
-  .timer-modal .stackmat-health-guidance { height: 4.5em; }
-
-  /* Live smart-cube state stays VISIBLE on phones — it owns the box the
-     scramble preview would otherwise be in, so hiding it would leave a hole.
-     What phones don't get is WebGL: LiveCubeState checks this same 480px
-     breakpoint in JS and serves the flat net instead of mounting a three.js
-     context next to a running timer. Keep the two numbers in sync. */
-  /* Target indicator: shrink padding/font so it doesn't push into the
-     timer display. Stay visible — it's the whole point of the running phase
-     when a target is set. */
-
-  /* Inspection illegal warning: keep visible (safety) but compact. */
-  .inspection-illegal-warn {
-    padding: 3px 8px;
-    font-size: 11px;
-    margin-top: 6px;
-  }
-}
 
 /* 外观整体由 shell.css 的 .trainer-subset-btn 定(同特异性、加载在后);这里只补它没设的过渡
    和 hover 描边。 */

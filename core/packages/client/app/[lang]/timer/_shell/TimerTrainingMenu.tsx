@@ -263,8 +263,8 @@ export default function TimerTrainingMenu({ onOpenChange, assessment = false, as
   ];
 
   const reportSource = (open: boolean) => onOpenChange?.(open, { id: TIMER_OVERLAY_IDS.scrambleSource, reason: 'trigger' });
-  const practiceSource = hasPractice && method !== 'recognize' && !(method === 'memo' && target?.kind === 'alg-select') && <span className="timer-practice-control">
-    {lsll && content?.selectPath ? <CompactSelect onOpenChange={reportSource} align="center" variant="plain" showArrow={false} dataNoTimer
+  const practiceSource = hasPractice && method !== 'recognize' && !(method === 'memo' && target?.kind === 'alg-select') && (
+    lsll && content?.selectPath ? <CompactSelect onOpenChange={reportSource} align="center" variant="plain" showArrow={false} dataNoTimer
       ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)} disabled={sourceLocked}
       label={randomLsll ? tr({zh:'随机', en:'Random'}) : rounds ? tr({zh:'分轮', en:'Rounds'}) : tr({zh:'选定', en:'Selected'})}
       value={randomLsll ? 'random' : rounds ? 'rounds' : 'cases'}
@@ -297,12 +297,11 @@ export default function TimerTrainingMenu({ onOpenChange, assessment = false, as
             else if (source === 'cases') startTraining(content, method, !fullPool, true);
             else startTimer(content, true, source === 'manual' ? 'manual' : 'random');
           }} />}
-    </>}
-  </span>;
+    </>
+  );
 
   return <TimerSoloControls
-    project={(showProject || training) && <span className="timer-practice-control">
-      <TimerPuzzlePicker onOpenChange={onOpenChange}
+    project={(showProject || training) && <TimerPuzzlePicker onOpenChange={onOpenChange}
         showArrow={false}
         customOrderLanguage={tr({ zh: 'zh', en: 'en' }) as 'zh' | 'en'}
         readOnly={assessment} disabled={navigationDisabled} puzzleLabel={tr({ zh: '项目', en: 'Puzzle' })}
@@ -317,8 +316,7 @@ export default function TimerTrainingMenu({ onOpenChange, assessment = false, as
           if (next === '222') setType222('full');
           navigate(null, next, false);
         }}
-      />
-    </span>}
+      />}
     content={<TimerPracticeContentPicker onOpenChange={onOpenChange} readOnly={assessment} entries={contents} selectedId={content?.id} label={assignedContent ?? contentLabel}
       disabled={navigationDisabled} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} onSelect={chooseContent} />}
     method={hasPractice && !fixedPracticeMethod && (content?.runPath || content?.recognizePath) && <TimerPracticeMethodPicker

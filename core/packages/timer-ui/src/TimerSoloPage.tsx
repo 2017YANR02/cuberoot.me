@@ -33,14 +33,19 @@ function markPracticeToolbar(selectors: HTMLDivElement | null) {
   return () => row.removeAttribute('data-practice-toolbar');
 }
 
+export function TimerPracticeControl({ children, inert }: { children: ReactNode; inert?: boolean }) {
+  return children ? <span className="timer-practice-control" inert={inert}>{children}</span> : null;
+}
+
 export function TimerSoloControls({ project, content, method, source, afterSource, settings }: TimerSoloControlsProps) {
+  const sourceControl = <TimerPracticeControl>{source}</TimerPracticeControl>;
   return <>
-    {project}
+    <TimerPracticeControl>{project}</TimerPracticeControl>
     {method ? <div className="timer-solo-practice-selectors" ref={markPracticeToolbar}>
       {content}
       {method}
-      {source}
-    </div> : <>{content}{source}</>}
+      {sourceControl}
+    </div> : <>{content}{sourceControl}</>}
     {afterSource}
     {settings && <button type="button" className="timer-solo-control settings-popover-trigger" data-no-timer
       aria-label={settings.label} aria-haspopup="dialog" disabled={settings.disabled}

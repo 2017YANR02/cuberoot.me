@@ -35,11 +35,14 @@
 
 .timer-training-workspace__toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(32px, 1fr) minmax(0, auto) minmax(32px, 1fr);
   align-items: center;
   gap: 10px;
-  min-height: 48px;
-  padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  box-sizing: border-box;
+  min-block-size: calc(48px + var(--toolbar-safe-top, 0px));
+  padding-block: var(--toolbar-safe-top, 0px) 0;
+  padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  flex-wrap: wrap;
 }
 
 /* Keep portal targets mounted while the trainer loads its controls. */
@@ -53,13 +56,42 @@
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 4px var(--page-toolbar-gap, 4px);
   min-width: 0;
 }
 .timer-training-workspace__toolbar > .shell-topbar-home {
   justify-self: start;
   flex-shrink: 0;
 }
+/* Distribute the individual controls, including those mounted through portals. */
+@media (min-width: 561px) {
+  .timer-training-workspace__toolbar[data-has-settings] {
+    display: flex;
+    justify-content: space-evenly;
+    column-gap: 0;
+  }
+  .timer-training-workspace__toolbar[data-has-settings] .timer-training-workspace__navigation {
+    display: contents;
+  }
+}
+.timer-training-workspace__toolbar :is(.timer-training-workspace__settings, .timer-training-workspace__context, .timer-practice-control):empty {
+  display: none;
+}
+.timer-training-workspace .timer-training-workspace__navigation :is(.trainer-opts-gear, .trainer-layout-toggle) {
+  inline-size: max-content;
+  padding-inline: 0;
+}
+@media (min-width: 768px) {
+  .timer-training-workspace__toolbar[data-has-settings] .shell-topbar-home {
+    width: 32px;
+  }
+  .timer-training-workspace__navigation .trainer-progress-link {
+    font-size: var(--timer-topbar-label-size, var(--page-heading-font-size));
+    font-weight: 300;
+    line-height: 1.2;
+  }
+}
+
 /* Portal wrappers must not group controls into a single flex item. */
 .timer-training-workspace__navigation .solver-trigger-slot:empty { display: none; }
 @media (pointer: coarse) {
@@ -68,7 +100,7 @@
     min-block-size: 44px;
   }
 }
-.timer-training-workspace__context:has(.trainer-progress-link) {
+.timer-training-workspace__context:not(:empty) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -90,6 +122,14 @@
   }
   .timer-training-workspace__navigation {
     display: contents;
+    flex: 1;
+  }
+  .timer-training-workspace__toolbar:not([data-has-settings]) {
+    justify-content: flex-start;
+  }
+  .timer-training-workspace__toolbar:not([data-has-settings]) .timer-training-workspace__navigation {
+    display: flex;
+    flex-wrap: wrap;
   }
   .timer-training-workspace__toolbar .timer-practice-control,
   .timer-training-workspace__toolbar .timer-training-workspace__settings {
@@ -102,7 +142,7 @@
     gap: 6px;
     flex-shrink: 0;
   }
-  .timer-training-workspace__toolbar .timer-training-workspace__settings:has(.trainer-layout-toggle) {
+  .timer-training-workspace__toolbar .timer-training-workspace__actions {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -305,7 +345,11 @@
 .trainer-stage[data-layout-editing] > .solo-layout-toolbar { top: 2px; bottom: auto; }
 .trainer-root--fixed > .trainer-topbar { display: flex; align-items: center; }
 .trainer-root--fixed .trainer-stage { container-type: inline-size; }
-.trainer-root--fixed .trainer-timer { font-size: min(6rem, 23cqw); white-space: nowrap; }
+.trainer-root--fixed .trainer-timer {
+  font-size: min(6rem, 16vw);
+  font-size: min(6rem, 23cqw);
+  white-space: nowrap;
+}
 .trainer-root--fixed .trainer-timer:has(.timer-colon) { font-size: min(6rem, 16cqw); }
 
 .trainer-root--fixed.trainer-root--multi .trainer-stage .trainer-scramble-text {
@@ -333,7 +377,7 @@
 .trainer-root--fixed .trainer-scramble-row > .trainer-scramble-line {
   grid-area: 2 / 1 / auto / -1;
 }
-.trainer-root--fixed .alg-admin-modal-backdrop:has(> .trainer-review-dialog) {
+.trainer-root--fixed .trainer-review-backdrop {
   box-sizing: border-box;
   padding-bottom: var(--trainer-bottom-inset);
 }
@@ -426,8 +470,8 @@
 }
 
 /* Give both trailing actions the same spacing as the other toolbar controls. */
-.timer-training-workspace__settings:has(.trainer-layout-toggle),
-.timer-training-workspace__settings .trainer-opts:has(.trainer-layout-toggle) {
+.timer-training-workspace__actions,
+.timer-training-workspace__actions .trainer-opts {
   display: contents;
 }
 

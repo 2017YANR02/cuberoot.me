@@ -3806,8 +3806,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           <TimerTrainingMenu onOpenChange={changeToolbarMenu} assessment={guided} assignedContent={competition?.sourceLabel ?? lesson?.contentLabel} currentEvent={event} onTimerEventChange={selectEvent}
             disabled={!sourceControlsEnabled} showProject
             onAdvancedSettings={() => setSettingsOpen(true)}
-            sourceControl={competition || isPllChain ? () => null : onSelectCases => <span className="timer-practice-control">
-          <TimerScrambleSourceSelect onOpenChange={changeToolbarMenu}
+            sourceControl={competition || isPllChain ? () => null : onSelectCases => <TimerScrambleSourceSelect onOpenChange={changeToolbarMenu}
             readOnly={guided} showArrow={false}
             disabled={!sourceControlsEnabled}
             className="shell-scramble-source-select"
@@ -3839,8 +3838,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
             }}
             realValue="wca"
             realMenuContent={<div ref={setWcaSourceSlot} />}
-          />
-            </span>}
+          />}
             beforeSettings={<>
           {isPllChain && <Tooltip content={tr({ zh: '调整顺序', en: 'Edit order' })}>{tip => (
             <button {...tip} type="button" className="tb-btn" data-no-timer

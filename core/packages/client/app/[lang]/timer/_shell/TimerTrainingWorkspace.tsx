@@ -98,10 +98,10 @@ export default function TimerTrainingWorkspace() {
   return (
     <main className="timer-training-workspace" data-timer-training>
       <TrainerToolbar home={<PageBackLink fallback="/" className="tb-btn shell-topbar-home" data-no-timer />}
-        solutionRef={target?.kind === 'alg-run' ? setSolutionPortal : undefined}
-        device={target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setDevicePortal} />}
-        context={target?.kind === 'alg-run' && <div className="timer-training-workspace__context" ref={setContextPortal} />}
-        settings={target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setSettingsPortal} />}>
+        run={target?.kind === 'alg-run' ? {
+          solutionRef: setSolutionPortal, deviceRef: setDevicePortal,
+          contextRef: setContextPortal, settingsRef: setSettingsPortal,
+        } : undefined}>
         <TimerTrainingMenu onOpenChange={changeToolbarMenu} />
       </TrainerToolbar>
       {homework?.assignmentId && target?.kind.startsWith('alg-') && <div className="timer-training-homework" data-no-timer>

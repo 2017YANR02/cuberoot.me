@@ -1,3 +1,50 @@
+/* Difficulty is portalled into the row. An empty slot must not consume a gap. */
+.shell-topbar-diff { display: contents; }
+.shell-topbar-diff .settings-row-tight-group { font-size: 13px; }
+/* Fade only the controls, so their menus retain full opacity and material. */
+.shell-topbar-left :is(.shell-players-select, .pp-trigger, .compact-select-trigger,
+  .settings-popover-trigger, .shell-device-center-trigger, .timer-difficulty-trigger):not(:disabled) {
+  opacity: 0.8;
+  transition: opacity 150ms ease;
+}
+.shell-topbar-left :is(.shell-players-select, .pp-trigger, .compact-select-trigger,
+  .settings-popover-trigger, .timer-difficulty-trigger):not(:disabled):is(:hover, :focus-visible, [aria-expanded='true']) {
+  opacity: 1;
+}
+
+/* Keep text and icon controls on one toolbar axis. */
+.shell-topbar-left {
+  --timer-topbar-control-size: 32px;
+}
+.shell-topbar-left .settings-popover-trigger,
+.shell-topbar-left .solo-layout-toggle {
+  width: var(--timer-topbar-control-size);
+  height: var(--timer-topbar-control-size);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
+}
+.shell-topbar-left .timer-difficulty-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--timer-topbar-control-size);
+  min-height: var(--timer-topbar-control-size);
+  padding: 0 6px;
+  margin: 0;
+}
+.shell-topbar-left .shell-players-select,
+.shell-topbar-left .timer-difficulty-trigger {
+  font-family: inherit;
+  box-sizing: border-box;
+}
+.shell-topbar-left .pp-trigger-label {
+  line-height: 20px;
+}
+
 @import './range-input.css';
 
 .shell-topbar {
@@ -450,17 +497,17 @@
 }
 
 /* Keep the home affordance in the first column at every viewport width. */
-.shell-topbar:has(.shell-topbar-home) {
+.shell-topbar[data-topbar-brand] {
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 .shell-topbar .shell-topbar-home {
   grid-column: 1;
   justify-self: start;
 }
-.shell-topbar:has(.shell-topbar-home) .shell-topbar-left {
+.shell-topbar[data-topbar-brand] .shell-topbar-left {
   grid-column: 2;
 }
-.shell-topbar:has(.shell-topbar-home) .shell-topbar-right {
+.shell-topbar[data-topbar-brand] .shell-topbar-right {
   grid-column: 3;
 }
 

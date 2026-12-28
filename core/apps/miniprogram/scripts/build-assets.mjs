@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { TIMER_INSPECTION_VOICE_COPY, TIMER_INSPECTION_VOICE_PHRASES } from '@cuberoot/shared/timer/sound-feedback';
 
@@ -44,6 +45,10 @@ export const BUILD_ASSETS = [
     source: resolve(import.meta.dirname, '..', 'assets', 'contact', name),
     output: `assets/contact/${name}`,
   })),
+  {
+    source: fileURLToPath(import.meta.resolve('@cuberoot/shared/timer/external-timer.css')),
+    output: 'templates/external-timer.wxss',
+  },
 ];
 
 export const DOUYIN_TIMER_VOICE_ASSETS = Object.keys(TIMER_INSPECTION_VOICE_COPY)

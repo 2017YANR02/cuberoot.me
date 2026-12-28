@@ -1,1 +1,21 @@
-/* Shared page typography and button feedback come from app.wxss. */
+@import "../../templates/external-timer.wxss";
+
+.bt-timer-modal {
+  --primary: var(--cr-text);
+  --primary-foreground: var(--cr-bg);
+}
+.bt-timer-content {
+  max-width: 360px;
+}
+.bt-timer-modal .bt-timer-content { margin: 0 auto; }
+.bt-timer-content .page-title { font-size: 18px; }
+.bt-timer-content .page-intro,
+.bt-timer-content .status-text { margin-top: 0; }
+.bt-timer-content input {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--cr-line);
+  border-radius: 8px;
+}
+.bt-timer-content .bt-remove { color: var(--cr-danger); }

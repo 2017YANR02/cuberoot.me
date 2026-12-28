@@ -1,0 +1,28 @@
+.bt-timer-modal .bt-timer-content,
+.bt-timer-modal .bt-timer-content > .modal-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.bt-timer-modal .bt-connect-btn {
+  min-height: 44px;
+  justify-content: center;
+  max-width: 100%;
+}
+.bluetooth-modal .bt-install-btn,
+.bluetooth-modal .bt-connect-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--primary);
+  border: 0;
+  color: var(--primary-foreground);
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  text-decoration: none;
+  font-weight: 600;
+}

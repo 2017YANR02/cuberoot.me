@@ -167,7 +167,7 @@
     --timer-topbar-control-size: 44px;
     gap: 0;
   }
-  .shell-topbar.timer-solo-topbar .timer-practice-control :is(.timer-practice-control, .pp, .timer-scramble-source-select) {
+  .shell-topbar.timer-solo-topbar .timer-practice-control :is(.pp, .timer-scramble-source-select) {
     width: 100%;
     min-width: 0;
   }
@@ -308,7 +308,9 @@
 .timer-workspace .timer-solo-topbar:not([data-use-top-bar]) .shell-topbar-left {
   justify-self: stretch;
   justify-content: space-evenly;
-  column-gap: 0;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 0 var(--page-toolbar-gap, 6px);
 }
 .shell-topbar.timer-solo-topbar .shell-topbar-left > :not(.shell-topbar-diff),
 .timer-training-workspace .timer-training-workspace__navigation > .timer-practice-control {
@@ -330,4 +332,38 @@
   min-block-size: calc(48px + var(--toolbar-safe-top, 0px));
   padding-block: var(--toolbar-safe-top, 0px) 0;
   align-items: center;
+}
+
+/* Space the home link and the controls as one row so both outer gaps match. */
+@media (min-width: 561px) {
+  .timer-workspace .timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions]) .shell-topbar-left { column-gap: 0; }
+  .timer-workspace .shell-topbar.timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions], .timer-solo-topbar--fullscreen)[data-topbar-brand] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-evenly;
+    column-gap: 0;
+  }
+  .timer-workspace .timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions])[data-topbar-brand] .shell-topbar-left {
+    display: contents;
+  }
+  .timer-workspace .timer-solo-topbar:not([data-topbar-actions]) .shell-topbar-right:empty {
+    display: none;
+  }
+}
+
+/* A shared content row keeps both sides centered below any safe-area inset. */
+:is(.timer-workspace .timer-solver-rail .solver-panel[data-open='true'] .solver-panel-headrow,
+    .solver-sheet-head) {
+  box-sizing: border-box;
+  min-block-size: calc(48px + var(--toolbar-safe-top, 0px));
+  padding-block: var(--toolbar-safe-top, 0px) 0;
+  align-items: center;
+}
+.solver-sheet-head { --toolbar-safe-top: var(--sat, env(safe-area-inset-top)); }
+:is(.solver-sheet-head, .solver-panel-headrow) .solver-view-select {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-block: 0;
+  line-height: 1;
 }

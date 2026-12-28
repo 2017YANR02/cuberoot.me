@@ -86,7 +86,7 @@
   display: flex;
   align-items: center;
 }
-.timer-history-workspace .history-search .timer-history-workspace .history-search-input {
+.timer-history-workspace .history-search .history-search-input {
   flex: 1;
   min-width: 0;
   padding: 6px 26px 6px 10px;
@@ -98,7 +98,7 @@
   font-size: 12px;
   box-sizing: border-box;
 }
-.timer-history-workspace .history-search .timer-history-workspace .history-search-input::placeholder { color: var(--faint-foreground); }
+.timer-history-workspace .history-search .history-search-input::placeholder { color: var(--faint-foreground); }
 .timer-history-workspace .history-search-count {
   flex-shrink: 0;
   font-size: 11px;

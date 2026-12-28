@@ -84,15 +84,28 @@ export function trainerLayoutStyle(settings: TimerSoloLayoutSettings) {
 }
 
 // Keep portals in their hosts, while sharing control order and the responsive toolbar.
-export function TrainerToolbar({ home, solutionRef, device, children, context, settings }: {
-  solutionRef?: Ref<HTMLSpanElement>;
-  home: ReactNode; device: ReactNode; children: ReactNode; context: ReactNode; settings: ReactNode;
+/** Selection and recognition pages have no running controls or empty portal slots. */
+export function TrainerToolbar({ home, children, run }: {
+  home: ReactNode;
+  children: ReactNode;
+  run?: {
+    solutionRef?: Ref<HTMLSpanElement>;
+    device?: ReactNode;
+    deviceRef?: Ref<HTMLDivElement>;
+    deviceLocked?: boolean;
+    contextRef: Ref<HTMLDivElement>;
+    settingsRef: Ref<HTMLDivElement>;
+  };
 }) {
-  return <div className="timer-training-workspace__toolbar" data-no-timer>
+  return <div className="timer-training-workspace__toolbar" data-has-settings={run ? '' : undefined} data-no-timer>
     {home}
     <div className="timer-training-workspace__navigation">
-      {solutionRef && <span className="solver-trigger-slot" ref={solutionRef} />}
-      {device}{children}{context}{settings}
+      {run?.solutionRef && <span className="solver-trigger-slot" ref={run.solutionRef} />}
+      {run && (run.deviceRef || run.device) && <div className="timer-training-workspace__settings"
+        inert={run.deviceLocked} ref={run.deviceRef}>{run.device}</div>}
+      {children}
+      {run && <div className="timer-training-workspace__context" ref={run.contextRef} />}
+      {run && <div className="timer-training-workspace__settings timer-training-workspace__actions" ref={run.settingsRef} />}
     </div>
   </div>;
 }

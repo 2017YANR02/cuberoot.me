@@ -151,7 +151,11 @@ describe('mini program release check', () => {
     }
   });
   it('builds public images from their canonical Mini Program assets', async () => {
-    expect(BUILD_ASSETS).toHaveLength(16);
+    expect(BUILD_ASSETS.filter(asset => /\.(png|jpg)$/.test(asset.output))).toHaveLength(16);
+    expect(BUILD_ASSETS).toContainEqual({
+      source: expect.stringMatching(/external-timer\.css$/),
+      output: 'templates/external-timer.wxss',
+    });
     expect(BUILD_ASSETS[0].output).toBe('assets/cuberoot-logo.png');
     expect(BUILD_ASSETS[0].source.replaceAll('\\', '/')).toMatch(
       /\/assets\/brand\/icon-192\.png$/,

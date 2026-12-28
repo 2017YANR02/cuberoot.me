@@ -1,9 +1,56 @@
+import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { expect, it } from 'vitest';
 
 // Run against the Mobile preview and/or the website's /zh/timer page.
 // Chromium controls env(), while Capacitor updates the root properties independently.
 for (const [host, url] of [['App', process.env.TIMER_APP_URL], ['Web', process.env.TIMER_WEB_URL]] as const) {
+  it.runIf(url)(`${host} keeps ZBLL controls on one desktop row and wraps without overlap`, async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1337, height: 935 }, locale: 'zh-CN' });
+      const data = new URL('../public/data/double-zbll/', import.meta.url);
+      const { casesFile } = JSON.parse(readFileSync(new URL('manifest.json', data), 'utf8'));
+      await page.route('**/v1/alg/sets/3x3/zbll*', route => route.fulfill({
+        contentType: 'application/json', body: readFileSync(new URL(casesFile, data)),
+      }));
+      if (host === 'App') await page.addInitScript(androidGuest);
+      const target = new URL(url!);
+      if (host === 'Web') target.search = 'content=zbll&source=random';
+      await page.goto(target.href, { waitUntil: 'domcontentloaded' });
+      if (host === 'App') {
+        await page.locator('.timer-practice-control--content button:visible').first().click();
+        for (const item of ['ZB', 'ZBLL']) await page.locator('[role=menuitem]').getByText(item, { exact: true }).first().click();
+      }
+      const bar = page.locator('.timer-training-workspace__toolbar:visible');
+      await bar.locator('.trainer-progress-link').waitFor();
+      await bar.locator('.trainer-layout-toggle').waitFor();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      for (const width of [1337, 768, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        // Resizing can also load a different font face and reposition portal controls.
+        await expect.poll(() => bar.evaluate(el => {
+          const controls = Array.from(el.querySelectorAll([
+            '.shell-topbar-home', '.solver-light-trigger', '.shell-device-center-trigger',
+            '.pp-trigger', '.compact-select-trigger', '.trainer-progress-link', '.trainer-opts-gear', '.trainer-layout-toggle',
+          ].join(','))).map(node => node.getBoundingClientRect()).filter(rect => rect.width);
+          const centers = controls.map(r => r.top + r.height / 2);
+          return {
+            visible: controls.length >= 8,
+            overflow: el.scrollWidth - el.clientWidth,
+            overlap: controls.some((a, i) => controls.slice(i + 1).some(b =>
+              a.right > b.left + 1 && b.right > a.left + 1 && a.bottom > b.top + 1 && b.bottom > a.top + 1)),
+            oneRow: Math.max(...centers) - Math.min(...centers) <= 1,
+          };
+        }), { message: host + ' ZBLL at ' + width + 'px' }).toMatchObject({
+          visible: true, overflow: 0, overlap: false, ...(width >= 768 ? { oneRow: true } : {}),
+        });
+      }
+    } finally {
+      await browser.close();
+    }
+  });
+
   it.runIf(url)(`${host} keeps the timer toolbar below the cutout exactly once`, async () => {
     const browser = await chromium.launch();
     try {
@@ -61,6 +108,7 @@ function androidGuest() {
     Capacitor: {
       PluginHeaders: [
         { name: 'SecureStorage', methods: ['getPrefixedKeys', 'internalGetItem'].map(name => ({ name, rtype: 'promise' })) },
+        { name: 'TimerStorage', methods: [{ name: 'records', rtype: 'promise' }, { name: 'addListener', rtype: 'callback' }] },
         { name: 'ViewportLayout', methods: [{ name: 'getLayout', rtype: 'promise' }, { name: 'addListener', rtype: 'callback' }] },
       ],
       nativeCallback: (_: string, method: string, options: { eventName: string }, callback: (frame: unknown) => void) => {
@@ -70,6 +118,7 @@ function androidGuest() {
         return method;
       },
       nativePromise: async (_: string, method: string) => {
+        if (method === 'records') return { rows: [] };
         if (method === 'getLayout') return { width: 412, height: 910, expanded: false };
         return method === 'getPrefixedKeys' ? { keys: [] } : { data: null };
       },
@@ -79,7 +128,7 @@ function androidGuest() {
 
 function harmonyGuest() {
   Object.assign(window, { cubeRootHarmony: new Proxy({}, {
-    get: (_, method) => async () => JSON.stringify({ ok: true, value: method === 'takeLaunchUrls' ? [] : null }),
+    get: (_, method) => async () => JSON.stringify({ ok: true, value: method === 'takeLaunchUrls' || method === 'timerRecords' ? [] : null }),
   }) });
 }
 
@@ -123,10 +172,10 @@ for (const [host, url] of [['Android', process.env.TIMER_APP_URL], ['Harmony', p
         await page.locator('.app-shell[data-side-navigation]').waitFor();
         if (hinge) await page.locator(`[data-fold-axis="${axis}"]`).waitFor();
         const nav = (await page.locator('.primary-nav').boundingBox())!;
-        const search = (await page.locator('.tools-search-toggle').boundingBox())!;
+        const tools = (await page.locator('.primary-nav [data-destination="tools"]').boundingBox())!;
         const main = (await page.locator('.timer-solo-main').boundingBox())!;
         const bar = (await toolbar.boundingBox())!;
-        for (const box of [nav, search]) {
+        for (const box of [nav, tools]) {
           expect(box.x + box.width).toBeLessThanOrEqual(main.x);
           expect(box.y + box.height).toBeLessThanOrEqual(height);
           if (axis === 'horizontal') expect(box.y).toBeGreaterThanOrEqual(start + gap);
