@@ -220,6 +220,7 @@ import {
   timerSupportsRealWcaScrambles,
   timerSupportsStageSplits,
   timerSupportsSmartCubeAutoTiming,
+  timerSmartCubeStartsAttemptOnTurn,
   TimerAttemptSplitRecorder,
   timerTracksTrainerCase,
   type EventId,
@@ -3982,7 +3983,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const timer = useTimerController({
     inputBlocked: () => externalActiveRef.current || nativeMenuPending.current,
-    smartCubeActive: () => Boolean(connectedSmartCubeRef.current || smartCubeAttemptDeviceRef.current),
+    smartCubeActive: () => Boolean(smartCubeAttemptDeviceRef.current
+      || (connectedSmartCubeRef.current && timerSmartCubeStartsAttemptOnTurn(activeEventRef.current))),
     trainingStartMode: trainingTimingMode,
     canManualArmTraining: () => smartCubeGuidance.match === true,
     onTransition: transition => {
@@ -4449,7 +4451,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   useAutoReady({
     enabled: !training && view !== 'settings' && timerVisible && timerMode === 1 && smartCube.phase === 'connected' && timingEnabled
       && !externalActive
-      && !trainingTimingMode()
+      && timerSmartCubeStartsAttemptOnTurn(activeEvent) && !trainingTimingMode()
       && attemptCanStart
       && !manualEntryOpen && !timerOverlayBlocking
       && (timer.machine.phase === 'idle' || timer.machine.phase === 'inspecting' || timer.machine.phase === 'stopped')
@@ -6840,7 +6842,7 @@ digits: store!.settings.manualInput ? <TimerManualInput
                     enabled: view !== 'settings' && timerVisible && timerMode === 1 && timingEnabled && attemptCanStart
                       && !manualEntryOpen && !timerOverlayBlocking && !timerContextMutationBusy && !layoutEditing
                       && !externalActive && !training
-                      && (smartCube.phase !== 'connected' || trainingTimingMode() === 'manual')
+                      && (smartCube.phase !== 'connected' || !timerSmartCubeStartsAttemptOnTurn(activeEvent) || trainingTimingMode() === 'manual')
                       && !smartCubeAttemptDeviceRef.current,
                   }}
                 />,

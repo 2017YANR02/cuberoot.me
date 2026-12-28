@@ -130,6 +130,7 @@ import {
   timerEventSupportsDrill,
   timerSupportsStageSplits,
   timerSupportsSmartCubeAutoTiming,
+  timerSmartCubeStartsAttemptOnTurn,
   timerCanUseGestureWheel,
   timerGestureActionAt,
   timerGestureActionStates,
@@ -1875,9 +1876,11 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // started on the ordinary timing surface while the cube was offline.
   const ordinaryLessonActive = !!lesson && !cubeStartedRef.current && timer.phase !== 'idle' && timer.phase !== 'stopped';
   const smartCubeInputBlocked = useCallback(() => Boolean(
-    assessmentRef.current?.lesson?.smartCubeOnly || multiEnabledRef.current || (supportsSmartCube && !ordinaryLessonActive && bluetoothCubeRef.current?.status.connected)
+    assessmentRef.current?.lesson?.smartCubeOnly || multiEnabledRef.current || (supportsSmartCube && !ordinaryLessonActive
+      && bluetoothCubeRef.current?.status.connected
+      && (lesson || timerSmartCubeStartsAttemptOnTurn(event) || phaseSnapshotRef.current === 'running'))
       || cubeStartedRef.current
-  ), [supportsSmartCube, ordinaryLessonActive]);
+  ), [supportsSmartCube, ordinaryLessonActive, event, lesson]);
   const onPressDown = useCallback((withWarmup = false): boolean => {
     if (assessmentRef.current?.lesson?.smartCubeOnly) return false;
     if (assessmentRef.current?.competition && assessmentRef.current.blocked) return false;
@@ -3060,7 +3063,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     enabled: !lesson && !externalTimerActive && !isPllChain && !multiEnabled && !trainingTimingActive && settings.timingEnabled && !settings.manualInput && attemptCanStart && !anyModalOpen
       && (timer.phase === 'idle' || timer.phase === 'inspecting' || timer.phase === 'stopped')
       && (settings.bluetoothAutoReady === 'still' || settings.bluetoothAutoReady === 'double-flick')
-      && cubeConnected,
+      && cubeConnected && timerSmartCubeStartsAttemptOnTurn(event),
     mode: settings.bluetoothAutoReady === 'double-flick' ? 'double-flick' : 'still',
     onReady: () => {
       if (externalTimerActiveRef.current || multiEnabledRef.current || !timingOn() || getSettings().manualInput || anyModalOpenRef.current) return;
