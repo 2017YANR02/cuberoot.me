@@ -430,10 +430,12 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     const player = video.current;
     if (!player || stepping) return;
     player.pause(); setStepping(true);
+    const stepError = t('无法读取相邻帧，可用画面时间定位。', 'Adjacent frames are unavailable. Use the time field to seek.');
+    const pending = frameReader.current ??= import('@/lib/video-recon/engine/frame-stream').then(({ openVideoFile }) => openVideoFile(file));
     try {
-      frameReader.current ??= import('@/lib/video-recon/engine/frame-stream').then(({ openVideoFile }) => openVideoFile(file));
-      const reader = await frameReader.current;
-      if (!video.current) return;
+      const reader = await pending;
+      if (pending !== frameReader.current || player !== video.current) return;
+      setError(previous => previous === stepError ? '' : previous);
       // Get the displayed sample first, even if the playhead is between two timestamps.
       const current = await reader.preview(player.currentTime);
       if (!current) return;
@@ -446,12 +448,16 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
         next.bitmap.close();
         timestamp = next.timestamp;
       }
-      if (timestamp !== current.timestamp) {
+      if (timestamp !== current.timestamp && pending === frameReader.current && player === video.current) {
         presentedTime.current = timestamp;
         locate(timestamp + .000001);
       }
-    } catch { setError(t('无法读取相邻帧，可用画面时间定位。', 'Adjacent frames are unavailable. Use the time field to seek.')); }
-    finally { setStepping(false); }
+    } catch {
+      if (pending !== frameReader.current) return;
+      frameReader.current = undefined;
+      void pending.then(reader => reader.close()).catch(() => {});
+      setError(stepError);
+    } finally { setStepping(false); }
   }
   async function loadFont(picked: File) {
     setLoadingFont(true);

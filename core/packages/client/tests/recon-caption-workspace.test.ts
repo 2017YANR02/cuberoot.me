@@ -301,3 +301,48 @@ it('scales the review frame by the same pinch ratio as the overlays, once per ge
     vi.unstubAllGlobals();
   }
 });
+
+it('retries a failed frame reader on the next step and reuses the successful reader', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL() { return 'blob:test'; }
+    static revokeObjectURL() {}
+  });
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { load: async () => [] } });
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(vi.fn().mockReturnValue({ clearRect: vi.fn() }));
+  const close = vi.fn();
+  const frame = (timestamp: number) => ({ timestamp, bitmap: { close: vi.fn() } });
+  const open = vi.fn().mockRejectedValueOnce(new Error('Temporary read failure')).mockResolvedValue({
+    preview: async (seconds: number) => frame(seconds),
+    previewAdjacent: async (seconds: number) => frame(seconds + 0.04),
+    close,
+  });
+  vi.doMock('@/lib/video-recon/engine/frame-stream', () => ({ openVideoFile: open }));
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(ReconCaptionEditor, {
+      file: new File(['movie'], 'source.mp4'), solution: '', scramble: '',
+    })));
+    const player = host.querySelector('video')!;
+    Object.defineProperty(player, 'duration', { value: 3 });
+    await act(async () => { player.dispatchEvent(new Event('loadedmetadata')); });
+    const next = Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Next frame')!;
+    await act(async () => { next.click(); await vi.dynamicImportSettled(); });
+    expect(host.textContent).toContain('Adjacent frames are unavailable');
+    await act(async () => { next.click(); await vi.dynamicImportSettled(); });
+    expect(host.textContent).not.toContain('Adjacent frames are unavailable');
+    expect(player.currentTime).toBeCloseTo(0.04);
+    await act(async () => { next.click(); await vi.dynamicImportSettled(); });
+    expect(player.currentTime).toBeCloseTo(0.08);
+    expect(open).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => root.unmount());
+    vi.doUnmock('@/lib/video-recon/engine/frame-stream');
+    Reflect.deleteProperty(document, 'fonts');
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+  expect(close).toHaveBeenCalledOnce();
+});
