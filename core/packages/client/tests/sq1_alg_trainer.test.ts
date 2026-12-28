@@ -23,7 +23,7 @@ function valuesRandom(values: readonly number[]): () => number {
 }
 
 describe('Square-1 algorithm trainer data', () => {
-  it('keeps Squanmate’s five groups and all 232 parity-aware cases', () => {
+  it('keeps five Squanmate groups and all 232 parity-aware cases', () => {
     expect(SQ1_ALG_TRAINER_GROUPS.map((group) => [group.label, group.cases.length])).toEqual([
       ['Cubeshape', 2],
       ['Edge permutation (EP)', 99],
@@ -45,14 +45,23 @@ describe('Square-1 algorithm trainer data', () => {
     ]);
   });
 
+  it('shows standard primes and uses the same Z solution for PLL and EP', () => {
+    for (const { id, algorithm } of SQ1_ALG_TRAINER_CASES) {
+      expect(algorithm, id).not.toMatch(/[\u2018\u2019\u2032\uff07]|\bM2\s+M2\b/);
+    }
+    const formula = (id: string) => SQ1_ALG_TRAINER_CASES.find(item => item.id === id)?.algorithm;
+    expect(formula('permute-last-layer:even:3')).toBe("M2 U' M2 U M2");
+    expect(formula('permute-last-layer:even:3')).toBe(formula('edge-permutation:even:5'));
+  });
+
   it('normalizes M2, U/D aliases, curly primes, stars, and top-only turns', () => {
-    const normalized = normalizeSquanmateSq1Algorithm("M2 U’ D2 U' D * / -1");
+    const normalized = normalizeSquanmateSq1Algorithm("M2 U\u2019 D2 U' D * / -1");
     expect(normalized).toContain('(1, 0) / (-1, -1) / (0, 1)');
     expect(normalized).toContain('(-3, 0)');
     expect(normalized).toContain('(0, 6)');
     expect(normalized).toContain('(0, 3)');
     expect(normalized).toContain('(-1, 0)');
-    expect(normalized).not.toMatch(/[MUD*’]/);
+    expect(normalized).not.toMatch(/[MUD*\u2019]/);
     expect(() => normalizeSquanmateSq1Algorithm('R2')).toThrow('Unsupported Squanmate notation');
   });
 
