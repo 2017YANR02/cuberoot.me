@@ -185,14 +185,23 @@ export function isBldEvent(id: EventId): boolean {
   return BLD_EVENT_IDS.has(id);
 }
 
+// FMC stores whole moves in the time field. Never treat it as elapsed time.
+export function timerEventUsesStopwatch(event?: EventId): boolean {
+  return event !== '333fm';
+}
+
+export function timerSolvePenalty(s: Pick<Solve, 'penalty'> & Partial<Pick<Solve, 'event'>>): Penalty {
+  return s.penalty === '+2' && !timerEventUsesStopwatch(s.event) ? 'ok' : s.penalty;
+}
+
 /** Effective time after penalty (Infinity for DNS / DNF). */
-export function effectiveMs(s: Pick<Solve, 'timeMs' | 'penalty'>): number {
+export function effectiveMs(s: Pick<Solve, 'timeMs' | 'penalty'> & Partial<Pick<Solve, 'event'>>): number {
   // DNS first: it must never fall through to the +2 / raw branches. Returning
   // Infinity here is what makes DNS behave as DNF in every stat — stats.ts
   // only ever looks at effective times, never at `penalty` itself.
   if (s.penalty === 'DNS') return Infinity;
   if (s.penalty === 'DNF') return Infinity;
-  if (s.penalty === '+2') return s.timeMs + 2000;
+  if (timerSolvePenalty(s) === '+2') return s.timeMs + 2000;
   return s.timeMs;
 }
 

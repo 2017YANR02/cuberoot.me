@@ -128,6 +128,7 @@ import {
   timerClearCurrentEventConfirmation,
   timerCanHandleAttemptPress,
   timerCanStartAttempt,
+  timerEventUsesStopwatch,
   timerEventSupportsDrill,
   timerSupportsStageSplits,
   timerSupportsSmartCubeAutoTiming,
@@ -606,6 +607,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       .withOptions({ history: 'replace', clearOnDefault: false }),
   );
   const event: EventId = competition?.event ?? lesson?.event ?? assessment?.assessmentRound?.event ?? queryEvent;
+  const manualEntryOnly = !timerEventUsesStopwatch(event);
+  const manualEntryEnabled = settings.manualInput || manualEntryOnly;
   const isPllChain = event === 'pll-chain';
   const pllChain = usePllChain(isPllChain);
   const pllChainRef = useRef(pllChain); pllChainRef.current = pllChain;
@@ -1887,7 +1890,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       || cubeStartedRef.current
   ), [supportsSmartCube, ordinaryLessonActive, event, lesson]);
   const onPressDown = useCallback((withWarmup = false): boolean => {
-    if (assessmentRef.current?.lesson?.smartCubeOnly) return false;
+    if (manualEntryOnly || assessmentRef.current?.lesson?.smartCubeOnly) return false;
     if (assessmentRef.current?.competition && assessmentRef.current.blocked) return false;
     if (externalTimerActiveRef.current || layoutEditingRef.current) return false;
     if (simulationFile && phaseSnapshotRef.current !== 'running' &&
@@ -1917,7 +1920,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     if (withWarmup) warmupSound();
     timer.onPressDown();
     return true;
-  }, [isPllChain, timingOn, smartCubeInputBlocked, timer.onPressDown, timer.armFromCube, simulationFile, timedCameraAllowed, cameraWaiting, cameraWorkspace]);
+  }, [manualEntryOnly, isPllChain, timingOn, smartCubeInputBlocked, timer.onPressDown, timer.armFromCube, simulationFile, timedCameraAllowed, cameraWaiting, cameraWorkspace]);
   const onPressUp = useCallback((): boolean => {
     if (externalTimerActiveRef.current || layoutEditingRef.current || smartCubeInputBlocked()) return false;
     if (!multiEnabledRef.current && !attemptCanStartRef.current && phaseSnapshotRef.current !== 'running') {
@@ -2023,7 +2026,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       ? !multiResetPendingRef.current && scrambleSourceCurrentRef.current
         && Boolean(multiTrainingRef.current?.active()?.context?.scramble) : attemptCanStartRef.current),
     isInputBlocked: () => autoRecapInputBlockedRef.current
-      || (phaseSnapshotRef.current !== 'running' && (anyModalOpenRef.current || (!assessmentRef.current && getSettings().manualInput))),
+      || (phaseSnapshotRef.current !== 'running' && (anyModalOpenRef.current || manualEntryOnly || (!assessmentRef.current && getSettings().manualInput))),
     isExternalTimerActive: () => externalTimerActiveRef.current || externalTimerOwnerRef.current !== null,
     getPhase: () => phaseSnapshotRef.current,
     correctionLimit: () => getSettings().smartCubeCorrectionLimit,
@@ -2592,7 +2595,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // the attempt until that same device stops or resets it.
   const claimExternalAttempt = (kind: ExternalTimerInput): boolean => {
     if (assessmentRef.current?.lesson?.smartCubeOnly || !timingOn() || anyModalOpenRef.current
-      || (!assessmentRef.current && getSettings().manualInput)) return false;
+      || manualEntryOnly || (!assessmentRef.current && getSettings().manualInput)) return false;
     const phase = phaseSnapshotRef.current;
     if (externalTimerOwnerRef.current !== null || phase === 'running'
       || (multiEnabledRef.current && !multiTraining.active()?.context)) return false;
@@ -2686,7 +2689,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // Radial press-and-drag dial (idle/stopped) — shared with the /alg trainer run page via the
   // useGestureWheel hook. A plain hold still times; only a drag fires a slot.
   const { wheelRef: gestureWheelRef } = useGestureWheel({
-    manualInput: settings.manualInput,
+    manualInput: manualEntryEnabled,
     surfaceRef,
     canGesture: () => {
       if (assessmentRef.current?.blocked || layoutEditingRef.current || padMode) return false;
@@ -2695,6 +2698,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     },
     enabledFor: () => {
       return timerGestureActionStates({
+        event,
         hasLastSolve: solvesRef.current.length > 0,
         hasPreviousScramble: scrambleHistRef.current.idx > 0,
       }).map((action) => action.enabled && action.id !== 'copy-scramble'
@@ -2726,6 +2730,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
 
   // ── Solve mutators ──────────────────────────────────────────────
   const updateSolve = useCallback((solveId: string, patch: Partial<Solve>) => {
+    if (patch.penalty === '+2' && !timerEventUsesStopwatch(event)) return;
     if (assessmentRef.current) {
       if (patch.penalty && !assessmentRef.current.blocked) assessmentRef.current.onPenalty?.(solveId, patch.penalty);
       return;
@@ -3075,13 +3080,13 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     // covering the timer cancels gestures; returning starts a fresh lifetime.
     // Multi-cube handoff is driven by each ticket's scramble verification;
     // single-cube gestures must not arm a different cube's waiting attempt.
-    enabled: !lesson && !externalTimerActive && !isPllChain && !multiEnabled && !trainingTimingActive && settings.timingEnabled && !settings.manualInput && attemptCanStart && !anyModalOpen
+    enabled: !lesson && !externalTimerActive && !isPllChain && !multiEnabled && !trainingTimingActive && settings.timingEnabled && !manualEntryEnabled && attemptCanStart && !anyModalOpen
       && (timer.phase === 'idle' || timer.phase === 'inspecting' || timer.phase === 'stopped')
       && (settings.bluetoothAutoReady === 'still' || settings.bluetoothAutoReady === 'double-flick')
       && cubeConnected && timerSmartCubeStartsAttemptOnTurn(event),
     mode: settings.bluetoothAutoReady === 'double-flick' ? 'double-flick' : 'still',
     onReady: () => {
-      if (externalTimerActiveRef.current || multiEnabledRef.current || !timingOn() || getSettings().manualInput || anyModalOpenRef.current) return;
+      if (externalTimerActiveRef.current || multiEnabledRef.current || !timingOn() || manualEntryEnabled || anyModalOpenRef.current) return;
       const ph = phaseSnapshotRef.current;
       if (ph === 'idle' || ph === 'stopped') {
         warmupSound();
@@ -3208,6 +3213,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       if (padMode && e.code !== 'Escape') return;
       const modal: TimerKeyboardModalState = timerSoloModalState(anyModalOpenRef.current && !hintsOnlyRef.current, hintsOnlyRef.current);
       executeKeyboardDecision(timerKeyDownDecision({
+        event,
         input: e,
         target: timerKeyboardTargetContext(e.target),
         modal,
@@ -3221,6 +3227,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     };
     const onKeyUp = (e: KeyboardEvent) => {
       executeKeyboardDecision(timerKeyUpDecision({
+        event,
         input: e,
         target: timerKeyboardTargetContext(e.target),
         modalOpen: anyModalOpenRef.current,
@@ -3639,7 +3646,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     displayScramble.length > 0,
     attemptCanStart,
     scrambleStatus?.retryable === true,
-    settings.manualInput,
+    manualEntryEnabled,
   );
   // Only submitting a lesson attempt advances its assigned scramble.
   const scrambleClickEffect = lesson && requestedScrambleAction === 'next' ? 'none' : requestedScrambleAction;
@@ -3878,7 +3885,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
 phase: timer.phase,
 colorClass: `${colorClass} tf-${settings.timerFont}`.trim(),
 fontScale: settings.timerFontScale,
-digits: settings.manualInput ? <TimerManualInput
+digits: manualEntryEnabled ? <TimerManualInput
               key={JSON.stringify([activeSessionId, event])}
               entryId={currentScrambleEntryId}
               active={!anyModalOpen && !manualEditing}
@@ -4306,7 +4313,7 @@ children: <>
             }
             setByEvent(prev => ({ ...prev, [solve.event]: [...(prev[solve.event] ?? []), solve] }));
             setManualEntryOpen(false);
-            if (settings.manualInput && solve.scramble === currentScrambleEntry.scramble) nextScramble();
+            if (manualEntryEnabled && solve.scramble === currentScrambleEntry.scramble) nextScramble();
           }}
         />
       )}

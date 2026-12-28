@@ -4,6 +4,7 @@ import { getUsableViewport } from './host-viewport';
 import {
   TIMER_HISTORY_QUICK_ACTION_CONTRACTS,
   formatSolveResult,
+  timerSolvePenalty,
   timerHistoryQuickActionStates,
   type Penalty,
   type Solve,
@@ -162,7 +163,8 @@ function TimerHistoryQuickMenu({
   const [sheetMaxHeight, setSheetMaxHeight] = useState<number | null>(null);
   const actionStates = timerHistoryQuickActionStates({
     menuOpen: true,
-    currentPenalty: solve.penalty,
+    currentPenalty: timerSolvePenalty(solve),
+    event: solve.event,
     canChangePenalty: !!actions.onChangePenalty,
     canComment: !!actions.onComment,
     canDelete: !!actions.onDelete,
@@ -535,7 +537,7 @@ export function TimerHistoryRow({
         <span aria-label={`# ${index + 1},`} className="idx">{index + 1}</span>
         <span className="time">
           {formatSolveResult(solve)}
-          {solve.penalty === '+2' && <span className="penalty-flag">(+2)</span>}
+          {timerSolvePenalty(solve) === '+2' && <span className="penalty-flag">(+2)</span>}
           {solve.comment && <span className="comment-flag" title={solve.comment}>·</span>}
           {resultExtras && <span className="sr-only">, </span>}
           {resultExtras}

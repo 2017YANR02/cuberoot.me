@@ -1,3 +1,4 @@
+import { timerEventUsesStopwatch, type EventId } from './types';
 import type { TimerPhase } from './machine';
 
 /**
@@ -248,6 +249,7 @@ export interface TimerKeyboardDecision {
 }
 
 export interface TimerKeyDownContext {
+  event?: EventId;
   input: TimerKeyboardInput;
   target: TimerKeyboardTargetContext;
   modal: TimerKeyboardModalState;
@@ -260,6 +262,7 @@ export interface TimerKeyDownContext {
 }
 
 export interface TimerKeyUpContext {
+  event?: EventId;
   input: TimerKeyboardInput;
   target: TimerKeyboardTargetContext;
   modalOpen: boolean;
@@ -308,6 +311,7 @@ export function timerKeyDownDecision(context: TimerKeyDownContext): TimerKeyboar
   // Focus left on a switch/button must not give Space back to the browser.
   // Text entry and modal guards above still own their keyboard interaction.
   if (input.code === 'Space') {
+    if (!timerEventUsesStopwatch(context.event)) return decision();
     if (input.repeat) return decision({ id: 'none' }, true);
     if (!context.timingEnabled) {
       return decision({ id: 'next-scramble' }, true, true);
@@ -360,6 +364,7 @@ export function timerKeyDownDecision(context: TimerKeyDownContext): TimerKeyboar
 
   const binding = bindingForEvent(input);
   const action = binding ? keymap[binding] : undefined;
+  if (action === 'toggle-plus2' && !timerEventUsesStopwatch(context.event)) return decision();
   if (action) {
     return decision(
       { id: action },
@@ -383,7 +388,7 @@ export function timerKeyUpDecision(context: TimerKeyUpContext): TimerKeyboardDec
   if (context.modalOpen || context.target.textEntry) {
     return decision();
   }
-  if (context.input.code !== 'Space') return decision();
+  if (!timerEventUsesStopwatch(context.event) || context.input.code !== 'Space') return decision();
   if (!context.timingEnabled) return decision({ id: 'none' }, true);
   return decision({ id: 'press-up' }, true);
 }
@@ -424,6 +429,7 @@ export const TIMER_GESTURE_ACTION_CONTRACTS: readonly TimerGestureActionContract
 ] as const;
 
 export interface TimerGestureActionContext {
+  event?: EventId;
   hasLastSolve: boolean;
   hasPreviousScramble: boolean;
 }
@@ -437,9 +443,9 @@ export function timerGestureActionStates(
 ): readonly TimerGestureActionState[] {
   return TIMER_GESTURE_ACTION_CONTRACTS.map((contract) => ({
     ...contract,
-    enabled: contract.enabledWhen === 'always'
+    enabled: (contract.id !== 'toggle-plus2' || timerEventUsesStopwatch(context.event)) && (contract.enabledWhen === 'always'
       || (contract.enabledWhen === 'has-last-solve' && context.hasLastSolve)
-      || (contract.enabledWhen === 'has-previous-scramble' && context.hasPreviousScramble),
+      || (contract.enabledWhen === 'has-previous-scramble' && context.hasPreviousScramble)),
   }));
 }
 

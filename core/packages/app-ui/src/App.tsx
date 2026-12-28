@@ -184,6 +184,7 @@ import {
   timerHistoryMoveTargets,
   timerClearCurrentEventConfirmation,
   timerCanStartAttempt,
+  timerEventUsesStopwatch,
   timerCanUseGestureWheel,
   timerCanSwitchScramble,
   timerShouldStopFromExternalPointer,
@@ -1070,7 +1071,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     || searchOverlayOpenRef.current || manualEntryOpenRef.current || openOverlayRef.current !== null
     || statsOpenRef.current || historyModalOpenRef.current || replayBlockingRef.current
     || solverBlockingRef.current || layoutEditingRef.current || timerContextMutationBusyRef.current
-    || viewRef.current === 'settings' || !timingEnabledRef.current || !!storeRef.current?.settings.manualInput, []);
+    || viewRef.current === 'settings' || !timingEnabledRef.current || !!storeRef.current?.settings.manualInput || !timerEventUsesStopwatch(storeRef.current?.settings.event), []);
   const hideRunningTime = store?.settings.hideTime ?? false;
   const displaySettings = useMemo(() => normalizeStackmatDisplaySettings(store?.settings), [store?.settings]);
   const padMode = usesStackmatPads(displaySettings);
@@ -3825,6 +3826,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     activeEvent,
     scrambleSource,
   );
+  const manualEntryEnabled = !timerEventUsesStopwatch(activeEvent) || !!store?.settings.manualInput;
   const attemptCanStart = timerCanStartAttempt({
     availability: scrambleAvailability === 'ready'
       ? 'ready'
@@ -4001,7 +4003,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (transition.effects.includes('reset')) setReadout(null);
       onTimerSoundTransition(transition);
     },
-    canStart: training ? Boolean(training.activeId) : attemptCanStart,
+    canStart: training ? Boolean(training.activeId) : attemptCanStart && timerEventUsesStopwatch(activeEvent),
     enabled: view !== 'settings' && timerVisible
       && timerMode === 1
       && timingEnabled
@@ -5170,6 +5172,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   };
 
   const updateSolve = useCallback((solve: Solve, changes: Partial<Pick<Solve, 'penalty' | 'comment' | 'bld' | 'reconOk'>>) => {
+    if (changes.penalty === '+2' && !timerEventUsesStopwatch(solve.event)) return;
     if (changes.penalty && changes.penalty !== solve.penalty) {
       triggerHaptic(changes.penalty === 'DNF' || changes.penalty === 'DNS' ? 'warning' : 'selection');
     }
@@ -5349,7 +5352,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const addManualSolve = useCallback(async (value: TimerManualEntryValue) => {
     const revision = storeSnapshotGateRef.current.beginMutation();
     try {
-      const inline = storeRef.current?.settings.manualInput && value.scramble === scramble;
+      const inline = (storeRef.current?.settings.manualInput || !timerEventUsesStopwatch(value.event)) && value.scramble === scramble;
       const data = await repository.addSolve(inline ? {
         ...value,
         scrambleSource: currentScrambleEntry?.sourceSnapshot ?? undefined,
@@ -5357,7 +5360,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       } : value);
       const current = storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot);
       setManualEntryOpen(false);
-      if (current && data.settings.manualInput && value.scramble === scramble) advanceDisplayedScramble();
+      if (current && inline) advanceDisplayedScramble();
       return true;
     } catch {
       void recoverLatestStoreSnapshot(revision).catch(() => undefined);
@@ -5762,6 +5765,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const onKeyDown = (event: KeyboardEvent) => {
       if (padMode && event.code !== 'Escape') return;
       execute(timerKeyDownDecision({
+        event: activeEventRef.current,
         bldMemoActive,
         input: event,
         keymap: keymapRef.current,
@@ -5775,6 +5779,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     };
     const onKeyUp = (event: KeyboardEvent) => {
       execute(timerKeyUpDecision({
+        event: activeEventRef.current,
         input: event,
         modalOpen: modalState() !== 'none',
         target: timerKeyboardTargetContext(event.target),
@@ -5822,7 +5827,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   };
 
   const { wheelRef: gestureWheelRef } = useGestureWheel({
-    manualInput: store?.settings.manualInput,
+    manualInput: manualEntryEnabled,
     active: storeLoaded
       && view !== 'settings'
       && timerVisible
@@ -5831,6 +5836,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     surfaceRef,
     canGesture: () => !padMode && timerCanUseGestureWheel(timerPhaseRef.current),
     enabledFor: () => timerGestureActionStates({
+      event: activeEvent,
       hasLastSolve: solvesRef.current.length > 0,
       hasPreviousScramble: scrambleHistoryRef.current.idx > 0,
     }).map((action) => action.enabled && action.id !== 'copy-scramble'),
@@ -6152,7 +6158,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     scramble.length > 0,
     scrambleReady,
     scrambleStatus?.retryable === true && currentScrambleEntry !== undefined,
-    store?.settings.manualInput,
+    manualEntryEnabled,
   );
   const connectExternalTimer = async () => {
     const token = ++externalOperationRef.current;
@@ -6840,7 +6846,7 @@ cornerSlot: training && pool.connected.length > 0 ? (
                     visualization={store!.settings.prefer3D ? '3D' : '2D'}
                   />
                 ) : undefined,
-digits: store!.settings.manualInput ? <TimerManualInput
+digits: manualEntryEnabled ? <TimerManualInput
                   key={JSON.stringify([store!.database.activeSessionId, activeEvent])}
                   entryId={currentScrambleEntry?.id}
                   active={timerVisible && view !== 'settings' && !timerOverlayBlocking && !manualEntryOpen && !layoutEditing}
@@ -6872,7 +6878,7 @@ digits: store!.settings.manualInput ? <TimerManualInput
                       && !smartCubeAttemptDeviceRef.current,
                   }}
                 />,
-                interactive: !padMode && scrambleReady && !store!.settings.manualInput,
+                interactive: !padMode && scrambleReady && !manualEntryEnabled,
 onContextMenu: (event) => event.preventDefault(),
 phase: timer.machine.phase,
 // The manual editor shows the queue, while the strip carries live cube guidance.

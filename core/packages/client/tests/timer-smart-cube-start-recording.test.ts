@@ -156,7 +156,7 @@ describe('Web solo attempt recording lifecycle', () => {
       anyModalOpenRef,
       timingOn: () => prefs.timingEnabled, assessmentRef: ref(undefined),
       timer, phaseSnapshotRef, scrambleAtStartRef,
-      event, isPllChain: false, supportsSmartCube: true, ordinaryLessonActive: false, lesson: undefined,
+      event, manualEntryOnly: false, isPllChain: false, supportsSmartCube: true, ordinaryLessonActive: false, lesson: undefined,
       cubeStartedRef: ref(false), trainingTimingModeRef: ref(() => undefined), timerSmartCubeStartsAttemptOnTurn,
       timerCanHandleAttemptPress, warmupSound: vi.fn(),
       attemptCanStartRef: ref(true), layoutEditingRef: ref(false), multiEnabledRef: ref(false),
