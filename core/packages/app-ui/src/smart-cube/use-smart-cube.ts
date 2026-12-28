@@ -1,12 +1,6 @@
-import { GIIKER_DATA_SERVICE_UUID, GIIKER_RW_SERVICE_UUID } from '@cuberoot/shared/smart-cube/giiker';
-import { GOCUBE_SERVICE_UUID } from '@cuberoot/shared/smart-cube/gocube';
-import { MOYU_SERVICE_UUID } from '@cuberoot/shared/smart-cube/moyu';
+import { CUBE_GATT_SERVICES, DISCOVERABLE_CUBE_SERVICES, discoverCube } from './discovery';
 import { LegacyCubeConnection, type LegacyCubeStatus } from './legacy-cube';
-import { GAN_V2_SERVICE_UUID } from '@cuberoot/shared/smart-cube/gan-v2';
-import { GAN_V3_SERVICE_UUID } from '@cuberoot/shared/smart-cube/gan-v3';
 import { GAN_V4_SERVICE_UUID } from '@cuberoot/shared/smart-cube/gan-v4';
-import { MOYU32_SERVICE_UUID } from '@cuberoot/shared/smart-cube/moyu32';
-import { QIYI_SERVICE_UUID } from '@cuberoot/shared/smart-cube/qiyi';
 import { normalizeMac } from '@cuberoot/shared/timer/external/mac';
 import { formatBluetoothError, isBluetoothSelectionCancelled } from '@cuberoot/shared/user-error';
 import { SmartCubeSessionController, SMART_CUBE_RECONNECT_DELAYS } from '@cuberoot/shared/smart-cube/session';
@@ -26,15 +20,6 @@ import { QiyiCubeConnection, type QiyiCubeStatus } from './qiyi-cube';
 import type { BleDeviceRef, BleRequestOptions, BleTransport } from './transport';
 
 import { modelForDeviceName, type InstalledCubeModel } from './models';
-
-const DISCOVERABLE_CUBE_SERVICES = [
-  GAN_V2_SERVICE_UUID,
-  GAN_V3_SERVICE_UUID,
-  GAN_V4_SERVICE_UUID,
-  MOYU32_SERVICE_UUID,
-  QIYI_SERVICE_UUID,
-  GIIKER_DATA_SERVICE_UUID, GIIKER_RW_SERVICE_UUID, GOCUBE_SERVICE_UUID, MOYU_SERVICE_UUID,
-] as const;
 
 const SMART_CUBE_NAME_PREFIXES = [
   'GAN', 'MG', 'AiCube', 'Gi',
@@ -57,7 +42,7 @@ function requestOptions(
       services: [...DISCOVERABLE_CUBE_SERVICES],
     } : {}),
     optionalServices: supportsServiceDiscovery
-      ? [...DISCOVERABLE_CUBE_SERVICES]
+      ? [...CUBE_GATT_SERVICES]
       : [GAN_V4_SERVICE_UUID],
     pickerLabels: language === 'zh' ? {
       scanning: '正在扫描智能魔方…',
@@ -99,7 +84,7 @@ export function useInstalledSmartCube(
   }, []);
   const calibratingRef = useRef(false);
   const cleanupRef = useRef<Promise<void>>(Promise.resolve());
-  const releaseDeviceRef = useRef<(() => void) | null>(null);
+  const releaseDeviceRef = useRef<(() => Promise<void>) | null>(null);
   const scannedDevicesRef = useRef(new Map<string, BleDeviceRef>());
   const scanGenerationRef = useRef(0);
   const scanStopRef = useRef<(() => Promise<void>) | null>(null);
@@ -289,18 +274,27 @@ export function useInstalledSmartCube(
       const deviceId = device.id.toLowerCase();
       if (occupiedCubeIds.has(deviceId)) throw new Error('Smart cube already in use');
       occupiedCubeIds.add(deviceId);
-      releaseDeviceRef.current = () => occupiedCubeIds.delete(deviceId);
+      let discovery: ReturnType<typeof discoverCube> | undefined;
+      releaseDeviceRef.current = async () => {
+        try { await discovery?.close(); } finally { occupiedCubeIds.delete(deviceId); }
+      };
       setPhase('connecting');
       setDeviceName(device.name);
-      const namedModel = modelForDeviceName(device.name);
-      setModel(namedModel);
-      if (namedModel === 'moyu32' || namedModel?.startsWith('gan-')) {
+      let selectedModel = modelForDeviceName(device.name);
+      if (!selectedModel && supportsServiceDiscovery) {
+        discovery = discoverCube(transport, device.id);
+        selectedModel = await discovery.model;
+        if (!current()) throw new Error('smart cube connection closed');
+      }
+      const driverTransport = discovery?.transport ?? transport;
+      setModel(selectedModel);
+      if (selectedModel === 'moyu32' || selectedModel === 'qiyi' || selectedModel?.startsWith('gan-')) {
         const macAddress = await transport.getDeviceMac?.(device.id);
         if (!current()) throw new Error('smart cube connection closed');
         if (macAddress) device = { ...device, macAddress };
       }
       // Old MoYu is a turn-only protocol; its software baseline starts solved, like Web.
-      const session = sessionController.open({ publishInitialState: namedModel === 'moyu' });
+      const session = sessionController.open({ publishInitialState: selectedModel === 'moyu' });
       let connection!: SmartCubeConnection;
       let readyForReconnect = false;
       let resolveReady!: () => void;
@@ -312,7 +306,7 @@ export function useInstalledSmartCube(
       cancelReadyRef.current = cancelReady;
       let suppliedMac: string | null = null;
       const macKey = 'cuberoot.moyu32.mac.' + device.id;
-      if (namedModel === 'moyu32' && !device.macAddress) {
+      if (selectedModel === 'moyu32' && !device.macAddress) {
         let cached = knownMacsRef.current.get(device.id);
         try { cached ??= localStorage.getItem(macKey) ?? undefined; } catch { /* optional storage */ }
         device = { ...device, macAddress: cached };
@@ -326,12 +320,12 @@ export function useInstalledSmartCube(
         onNeedMac: async (deviceName: string): Promise<string | null> => {
           if (!current()) throw new Error('smart cube connection closed');
           if (retryDevice) return knownMacsRef.current.get(device.id) ?? null;
-          if (namedModel === 'moyu32') {
+          if (selectedModel === 'moyu32') {
             knownMacsRef.current.delete(device.id);
             try { localStorage.removeItem(macKey); } catch { /* optional storage */ }
           }
           const cached = knownMacsRef.current.get(device.id);
-          if (cached && namedModel !== 'moyu32') { suppliedMac = cached; return cached; }
+          if (cached && selectedModel !== 'moyu32') { suppliedMac = cached; return cached; }
           const mac = await new Promise<string | null>((resolve) => {
             const finish = (value: string | null) => {
               if (cancelMacRef.current !== cancel) return;
@@ -399,21 +393,21 @@ export function useInstalledSmartCube(
           setModel(nextStatus.protocol);
         },
       };
-      if (namedModel === 'giiker' || namedModel === 'gocube' || namedModel === 'moyu') {
-        connection = new LegacyCubeConnection(transport, connectionCallbacks, namedModel);
-      } else if (namedModel === 'moyu32') {
-        connection = new Moyu32CubeConnection(transport, connectionCallbacks);
-      } else if (namedModel === 'qiyi') {
-        connection = new QiyiCubeConnection(transport, connectionCallbacks);
+      if (selectedModel === 'giiker' || selectedModel === 'gocube' || selectedModel === 'moyu') {
+        connection = new LegacyCubeConnection(driverTransport, connectionCallbacks, selectedModel);
+      } else if (selectedModel === 'moyu32') {
+        connection = new Moyu32CubeConnection(driverTransport, connectionCallbacks);
+      } else if (selectedModel === 'qiyi') {
+        connection = new QiyiCubeConnection(driverTransport, connectionCallbacks);
       } else if (supportsServiceDiscovery) {
-        connection = new GanCubeConnection(transport, connectionCallbacks);
+        connection = new GanCubeConnection(driverTransport, connectionCallbacks);
       } else {
-        connection = new GanV4CubeConnection(transport, connectionCallbacks);
+        connection = new GanV4CubeConnection(driverTransport, connectionCallbacks);
       }
       connectionRef.current = connection;
       try {
         await connection.connect(device);
-        if (namedModel === 'moyu') resolveReady();
+        if (selectedModel === 'moyu') resolveReady();
         if (!current()) throw new Error('smart cube connection closed');
         let timeout: ReturnType<typeof setTimeout> | undefined;
         try {
@@ -427,7 +421,7 @@ export function useInstalledSmartCube(
         if (suppliedMac) knownMacsRef.current.delete(device.id);
         // Without the old address probe, a failed ordinary handshake must also
         // evict stale saved addresses so UUID hosts can ask again on retry.
-        if (current() && namedModel === 'moyu32') {
+        if (current() && selectedModel === 'moyu32') {
           knownMacsRef.current.delete(device.id);
           try { localStorage.removeItem(macKey); } catch { /* optional storage */ }
         }
@@ -438,7 +432,7 @@ export function useInstalledSmartCube(
       if (suppliedMac) knownMacsRef.current.set(device.id, suppliedMac);
       if (connectionRef.current !== connection) throw new Error('smart cube connection closed');
       if (connection instanceof GanCubeConnection) {
-        setModel(connection.getProtocol() ?? namedModel);
+        setModel(connection.getProtocol() ?? selectedModel);
       }
       scannedDevicesRef.current = new Map();
       setAvailableDevices([]);

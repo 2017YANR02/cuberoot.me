@@ -53,3 +53,10 @@ it.each(['gan'] as const)('uses native macAddress without changing the Apple UUI
   expect(device.id).toBe('11111111-2222-3333-4444-555555555555');
   expect(prompt).not.toHaveBeenCalled();
 });
+
+it('does not use the final 12 digits of an Apple UUID displayed as the name as a MAC', async () => {
+  const id = '11111111-2222-3333-4444-555555555555';
+  const prompt = vi.fn(async () => 'AB:CD:EF:01:23:45');
+  expect(await resolveCubeMac({ id, name: id }, 'gan', prompt)).toEqual(Uint8Array.of(0xab, 0xcd, 0xef, 1, 0x23, 0x45));
+  expect(prompt).toHaveBeenCalledOnce();
+});

@@ -6,7 +6,6 @@ import {
   createQiyiCipher,
   createQiyiHelloCommand,
   decodeQiyiNotification,
-  matchesQiyiName,
   QIYI_CHARACTERISTIC_UUID,
   QIYI_OP_HELLO,
   QIYI_OP_STATE,
@@ -38,6 +37,7 @@ export interface QiyiCubeStatus {
 
 export interface QiyiCubeCallbacks {
   onDisconnect(): void;
+  onNeedMac?(deviceName: string): Promise<string | null>;
   onMove(move: string, deviceTimestamp?: number, metadata?: QiyiCubeMoveMetadata): void;
   onProtocolError(): void;
   onState?(facelets: string): void;
@@ -101,13 +101,6 @@ export class QiyiCubeConnection {
   }
 
   private async connectDevice(device: BleDeviceRef): Promise<void> {
-    if (!matchesQiyiName(device.name)) throw new Error('unsupported QiYi protocol');
-    const deviceMac = macBytesFromString(device.id);
-    const nameMac = macBytesFromString(qiyiDefaultMac(device.name));
-    const initialMac = deviceMac ?? nameMac;
-    if (!initialMac) throw new Error('QiYi MAC unavailable');
-    const fallbackMac = nameMac && !sameMac(nameMac, initialMac) ? nameMac : null;
-
     this.deviceId = device.id;
     const generation = ++this.generation;
     const current = () => this.generation === generation && this.deviceId === device.id;
@@ -142,6 +135,12 @@ export class QiyiCubeConnection {
         : null;
     if (!writeCharacteristic) throw new Error('QiYi write characteristic unavailable');
 
+    const nameMac = macBytesFromString(qiyiDefaultMac(device.name));
+    const initialMac = macBytesFromString(device.macAddress) ?? macBytesFromString(device.id)
+      ?? nameMac ?? macBytesFromString(await this.callbacks.onNeedMac?.(device.name));
+    if (!current()) throw new Error('smart cube connection closed');
+    if (!initialMac) throw new Error('QiYi MAC unavailable');
+    const fallbackMac = nameMac && !sameMac(nameMac, initialMac) ? nameMac : null;
     const cipher = createQiyiCipher();
     let writeTail: Promise<void> = Promise.resolve();
     const send = (command: Uint8Array, strict = true, begin?: () => boolean): Promise<void> => {

@@ -69,7 +69,7 @@ function hasService(services: ReadonlyArray<BleServiceRef>, uuid: string): boole
   return services.some((service) => service.uuid.toLowerCase() === uuid.toLowerCase());
 }
 
-function protocolForService(services: ReadonlyArray<BleServiceRef>): GanCubeProtocol | null {
+export function ganProtocolForServices(services: ReadonlyArray<BleServiceRef>): GanCubeProtocol | null {
   // Prefer the newest service if a firmware exposes stale compatibility services.
   if (hasService(services, GAN_V4_SERVICE_UUID)) return 'gan-v4';
   if (hasService(services, GAN_V3_SERVICE_UUID)) return 'gan-v3';
@@ -111,7 +111,7 @@ export class GanCubeConnection {
     if (this.forcedProtocol && namedProtocol !== this.forcedProtocol) {
       throw new Error('unsupported GAN protocol');
     }
-    if (!this.forcedProtocol && !namedProtocol) throw new Error('unsupported GAN protocol');
+    if (!this.forcedProtocol && !namedProtocol && !this.transport.getServices) throw new Error('unsupported GAN protocol');
 
     const generation = ++this.generation;
 
@@ -205,7 +205,7 @@ export class GanCubeConnection {
     namedProtocol: GanCubeProtocol | null,
   ): Promise<GanCubeProtocol> {
     const services = await this.transport.getServices?.(device.id);
-    const discovered = services ? protocolForService(services) : null;
+    const discovered = services ? ganProtocolForServices(services) : null;
     // Native hosts are expected to expose discovery. Name fallback keeps older
     // test/host adapters usable and mirrors Web's family-name fallback.
     return discovered ?? namedProtocol ?? (() => { throw new Error('unsupported GAN protocol service'); })();
