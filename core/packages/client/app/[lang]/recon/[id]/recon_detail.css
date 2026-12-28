@@ -717,6 +717,8 @@
 
 .same-round-item {
   display: inline-flex;
+  overflow-wrap: anywhere;
+  text-align: center;
   align-items: center;
   justify-content: center;
   padding: 5px 8px;
@@ -745,6 +747,7 @@
 }
 
 .same-round-missing {
+  hyphens: auto;
   background: transparent;
   border-style: dashed;
   border-color: color-mix(in srgb, var(--foreground) 18%, transparent);
