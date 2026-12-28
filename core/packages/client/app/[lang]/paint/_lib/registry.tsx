@@ -207,7 +207,7 @@ const lineUtil: ShapeUtil<LineShape> = {
 // --- polygon / star -----------------------------------------------------
 // Vertices are inscribed in the shape's bbox ellipse: angle 0 = top (-90deg),
 // then evenly spaced clockwise. Outer radius = (width/2, height/2).
-function polygonVerts(s: PolygonShape): Point[] {
+export function polygonVerts(s: PolygonShape): Point[] {
   const cx = s.x + s.width / 2;
   const cy = s.y + s.height / 2;
   const rx = s.width / 2;
@@ -221,7 +221,7 @@ function polygonVerts(s: PolygonShape): Point[] {
   return pts;
 }
 
-function starVerts(s: StarShape): Point[] {
+export function starVerts(s: StarShape): Point[] {
   const cx = s.x + s.width / 2;
   const cy = s.y + s.height / 2;
   const rx = s.width / 2;
@@ -237,7 +237,7 @@ function starVerts(s: StarShape): Point[] {
   return pts;
 }
 
-function pointsAttr(pts: Point[]): string {
+export function pointsAttr(pts: Point[]): string {
   return pts.map((p) => `${round2(p.x)},${round2(p.y)}`).join(' ');
 }
 function round2(n: number): number {
@@ -246,7 +246,7 @@ function round2(n: number): number {
 
 // Rounded-corner closed path through `pts` with corner radius `r` (scene units),
 // clamped to half the shorter adjacent edge per corner.
-function roundedPolyPath(pts: Point[], r: number): string {
+export function roundedPolyPath(pts: Point[], r: number): string {
   const n = pts.length;
   if (n < 3 || r <= 0) return '';
   let d = '';
