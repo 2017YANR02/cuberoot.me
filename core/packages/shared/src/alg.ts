@@ -9,7 +9,7 @@
 
 import { y2GripNotation } from './alg_mirror_core';
 import { invert as invertSkewb } from './skewb_notation';
-import type { AlgPuzzle } from './alg_catalog';
+import { ALG_CATALOG, type AlgPuzzle } from './alg_catalog';
 import { canonicalize3x3WideMoves, duplicateAlgKey } from './alg_notation';
 // Sanitizer-free: the catalog is already canonical markup, so alg.ts never bundles sanitize-html.
 import { canonicalizeInitialU2Trusted, correctOllFrontFlickHtml } from './alg-html-core';
@@ -163,10 +163,32 @@ interface PracticeFileCache {
   match(url: string): Promise<Response | undefined>;
 }
 
-interface AlgLoadOptions { fresh?: boolean; signal?: AbortSignal; practiceCache?: boolean }
+interface AlgLoadOptions { fresh?: boolean; signal?: AbortSignal; practiceCache?: boolean; publicSnapshotOnForbidden?: boolean }
 export type AlgFileLoader = (puzzle: AlgPuzzle, set: string, opts?: AlgLoadOptions) => Promise<AlgFile>;
 let algFileLoader: AlgFileLoader | null = null;
 export function configureAlgFileLoader(loader: AlgFileLoader | null): void { algFileLoader = loader; }
+
+export function isPublicTrainingSlug(set: string) {
+  return ALG_CATALOG['3x3'].some(row => row.slug === set);
+}
+
+// Both site and worker reads must validate before persisting a public set.
+export function isPublicTrainingSet(value: unknown, set: string): value is AlgFile {
+  const file = value as AlgFile;
+  if (!isPublicTrainingSlug(set) || file?.puzzle !== '3x3' || file.set !== set ||
+      !Array.isArray(file.cases) || !file.cases.length) return false;
+  if ((set === 'pll' && file.cases.length !== 21) || (set === 'oll' && file.cases.length !== 57)) return false;
+  const ids = new Set<number>();
+  return file.cases.every(c => {
+    if (!c?.id || !Number.isSafeInteger(c.id) || c.id < 1 || ids.has(c.id) ||
+        typeof c.name !== 'string' || !c.name.trim() || !Array.isArray(c.algs) ||
+        !c.algs.some(group => Array.isArray(group) && group.length) ||
+        !c.algs.every(group => Array.isArray(group) &&
+          group.every(item => typeof item?.alg === 'string' && item.alg.trim()))) return false;
+    ids.add(c.id);
+    return true;
+  });
+}
 
 async function fetchAlgFile(puzzle: AlgPuzzle, set: string, opts?: AlgLoadOptions): Promise<AlgFile> {
   // NOTE: 用 build-time NODE_ENV 而不是 hostname 检查 — 走 LAN IP / 隧道域名(dev.cuberoot.me)
@@ -214,6 +236,19 @@ async function fetchAlgFile(puzzle: AlgPuzzle, set: string, opts?: AlgLoadOption
   }
   try {
     const res = await fetch(url, init);
+    if (res.status === 403 && opts?.publicSnapshotOnForbidden && !opts.fresh &&
+        puzzle === '3x3' && isPublicTrainingSlug(set)) {
+      // The site also publishes anonymous, versioned JSON via its own reader.
+      // Never forward API credentials or substitute private or forced reads.
+      await res.body?.cancel();
+      const snapshot = await fetch(`/api/alg/snapshot/3x3/${set}`, { ...init, credentials: 'omit' });
+      if (!snapshot.ok) throw new Error(`Alg snapshot ${set}: HTTP ${snapshot.status}`);
+      const file = await snapshot.json() as AlgFile;
+      if (!isPublicTrainingSet(file, set)) {
+        throw new Error(`Invalid alg snapshot ${set}`);
+      }
+      return file;
+    }
     if (!res.ok) throw new Error(`Failed to load alg ${puzzle}/${set}: HTTP ${res.status}`);
     const file = await res.json() as AlgFile;
     if (offline && (file.puzzle !== puzzle || file.set !== set || !file.cases?.length)) throw new Error('Invalid practice set');
