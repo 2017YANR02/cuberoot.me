@@ -22,7 +22,6 @@ type Config = {
     cube: FaceletCubeT, width: number, height: number, colorScheme: Array<string>, facesToReveal: Face[],
     theme: string,
     hintDistance?: number,
-    enableControl? : boolean,
     obscureNonLR? : boolean,
     obscureStickerWidth?: string,
     obscureCornerMask?: boolean
@@ -83,11 +82,6 @@ enum CameraState {
     PEEK_UBR,
     PEEK_UBL
 }
-type ConfigT = {width: number, height: number, colorScheme: Array<string>, mode?: string,
-    faces?: Face[], theme?: string, hintDistance?: number,     enableControl? : boolean,
-    cameraState?: CameraState, obscureNonLR?: boolean, obscureStickerWidth?: string, obscureCornerMask?: boolean
-}
-
 const roundedFace = ((rounded?: number[], cornerRadius?: number, ) => {
     cornerRadius = cornerRadius || 0.1
     rounded = rounded || [1, 1, 1, 1]
@@ -148,46 +142,30 @@ const getCameraPosFromState = function (cstate: CameraState) : [number[], THREE.
         default: return [cameraPosUBR, upVecLookingDownUB]
     }
 }
-const redraw_cube = function (cube: FaceletCubeT, config: ConfigT ) {
-    let { width, height, colorScheme, mode, faces, theme} = config
-    let hintDistance = config.hintDistance || 3
-    const bgColor = theme === "bright" ? "#eeeeef" : '#252525'
-
-    mode = mode || "FRU"
-    let facesToReveal = faces || [Face.L, Face.B, Face.D]
-    //facesToReveal = [Face.L]
-
+function createPainter() {
     const scene = new THREE.Scene()
     const angle = 50
-    const camera = new THREE.PerspectiveCamera(angle, width / height, 0.1, 1000)
-
+    const camera = new THREE.PerspectiveCamera(angle, 1, 0.1, 1000)
     const alpha = 0.5
     const enableBorder = true
-
     const renderer = new THREE.WebGLRenderer({ antialias: true })
-    renderer.setSize(width, height, true);
-    //renderer.setViewport( 0, 0, width * window.devicePixelRatio, height * window.devicePixelRatio);
-    renderer.setClearColor(bgColor) // #70788a') //#5a606e') // '#373B43') // '#eeeeee')
     renderer.setPixelRatio(window.devicePixelRatio)
-    let controls = new OrbitControls( camera, renderer.domElement );
-    controls.enabled = !!config.enableControl
+    const controls = new OrbitControls(camera, renderer.domElement)
+    const render = () => renderer.render(scene, camera)
+    controls.addEventListener('change', render)
+    renderer.domElement.addEventListener('webglcontextrestored', render)
 
-    const angleScale = Math.sin(70 / 180 * Math.PI)  /  Math.sin(angle / 180 * Math.PI)
-    const scale = (hintDistance > 5) ? .96 * angleScale : .9 * angleScale
-
-    const cameraState = config.cameraState || CameraState.HOME
-    const [cameraPositionRaw, cameraUp] = getCameraPosFromState(cameraState)
-    const cameraPosition = (mode === "FRU") ?
-        new THREE.Vector3(cameraPositionRaw[0] * scale,
-                          cameraPositionRaw[1] * scale,
-                          cameraPositionRaw[2] * scale) :
-        new THREE.Vector3(0 / 1.1, 3 / 1.1, 3 / 1.1)
-
-    //console.log("Setting camera up ", cameraUp, " camera pos", cameraPosition)
-    camera.up.copy(cameraUp)
-    camera.position.copy(cameraPosition)
-    camera.aspect = width / height;
-    camera.lookAt(new THREE.Vector3(0, 0, 0))
+    let hintDistance = 3
+    let view = CameraState.HOME
+    const setCamera = (state: CameraState) => {
+        view = state
+        const [position, up] = getCameraPosFromState(state)
+        const scale = Math.sin(70 / 180 * Math.PI) / Math.sin(angle / 180 * Math.PI)
+        camera.up.copy(up)
+        camera.position.fromArray(position).multiplyScalar((hintDistance > 5 ? .96 : .9) * scale)
+        controls.target.set(0, 0, 0)
+        if (!controls.update()) render()
+    }
 
     let stickers_tmpl: THREE.Mesh[], stickerwrap_tmpl: THREE.Mesh
     let obscured_stickers_tmpl: THREE.Group[]
@@ -217,7 +195,6 @@ const redraw_cube = function (cube: FaceletCubeT, config: ConfigT ) {
             default: return 0.92 // Default to Medium
         }
     }
-    const fill_scale = getFillScale(config.obscureStickerWidth)
     const rounded_patterns = [
         [0, 0, 0, 1],
         [0, 0, 1, 1],
@@ -230,8 +207,9 @@ const redraw_cube = function (cube: FaceletCubeT, config: ConfigT ) {
         [0, 1, 0, 0]
     ];
 
-    function drawCube(faces: FaceletCubeT, colorScheme: Array<string>): THREE.Group {
-        //console.log("update color scheme ", colorScheme_)
+    function drawCube(config: Config): THREE.Group {
+        const { cube: faces, colorScheme, theme, facesToReveal } = config
+        const fill_scale = getFillScale(config.obscureStickerWidth)
         let materials = Array(7).fill(0).map((_, i) => {
             let mat = new THREE.MeshBasicMaterial({ color: colorScheme[i], side: THREE.DoubleSide });
             mat.alphaTest = alpha;
@@ -372,113 +350,51 @@ const redraw_cube = function (cube: FaceletCubeT, config: ConfigT ) {
         return cube
     }
 
-    let cubeG = drawCube(cube, colorScheme)
-    scene.add(cubeG)
-
-    const render = () => {
-        controls.update();
-        renderer.render(scene, camera)
-    }
-    render()
-
-    let frameID = -1
-    const animate = () => {
-        frameID = requestAnimationFrame(animate)
-        renderer.render(scene, camera)
-    }
-    animate()
-
+    let cubeG: THREE.Group | undefined
     const clearCube = () => {
-        scene.remove(cubeG)
-        cubeG.clear()
+        if (cubeG) {
+            scene.remove(cubeG)
+            cubeG.clear()
+        }
         geos.splice(0).forEach(g => g.dispose())
         cubeMaterials.splice(0).forEach(material => material.dispose())
     }
 
-    const updateCubeAndColor = (cube: FaceletCubeT, colorScheme: Array<string>) => {
+    const update = (config: Config) => {
+        const resetCamera = !cubeG || (config.hintDistance ?? 3) !== hintDistance
         clearCube()
-        cubeG = drawCube(cube, colorScheme)
+        hintDistance = config.hintDistance ?? 3
+        renderer.setSize(config.width, config.height)
+        camera.aspect = config.width / config.height
+        camera.updateProjectionMatrix()
+        renderer.setClearColor(config.theme === 'bright' ? '#eeeeef' : '#252525')
+        cubeG = drawCube(config)
         scene.add(cubeG)
-        renderer.render(scene, camera)
-        return renderer
+        if (resetCamera) setCamera(view)
+        else render()
     }
 
     const cleanup = () => {
-        cancelAnimationFrame(frameID)
+        controls.removeEventListener('change', render)
+        renderer.domElement.removeEventListener('webglcontextrestored', render)
         clearCube()
         materials_border.dispose()
         geo_border.dispose()
         controls.dispose()
         renderer.dispose()
+        renderer.forceContextLoss()
     }
-    return {
-        updateCubeAndColor,
-        getRenderer: () => renderer,
-        cleanupFunc: cleanup,
-        renderControls: render
-    }
-    //let defaultColorScheme = [ 0x00ff00, 0x0000ff, 0xff0000,0xff8800,0xffff00, 0xffffff]
-}
-
-let drawCube = (function(){
-    let config_cache : ConfigT | null = null
-    let painter : Painter | null = null
-    let func = (cube: FaceletCubeT, config: ConfigT) => {
-        if (config_cache === null) {
-            painter?.cleanupFunc()
-
-            painter = redraw_cube(cube, config)
-            config_cache = config
-            return painter
-        }
-        else if (config.width === config_cache.width && config.height === config_cache.height &&
-            arrayEqual(config.faces || [], config_cache.faces || []) && config.theme === config_cache.theme &&
-            config.hintDistance === config_cache.hintDistance && config.enableControl === config_cache.enableControl
-            && config.cameraState === config_cache.cameraState && config.obscureNonLR === config_cache.obscureNonLR
-            && config.obscureStickerWidth === config_cache.obscureStickerWidth && config.obscureCornerMask === config_cache.obscureCornerMask) {
-
-            painter?.updateCubeAndColor(cube, config.colorScheme)
-            config_cache = config
-            return painter!
-        } else {
-            painter?.cleanupFunc()
-            painter = redraw_cube(cube, config)
-            config_cache = config
-            return painter!
-        }
-    }
-    return {
-        draw: func,
-        cleanup: () => {
-            painter?.cleanupFunc()
-            painter = null
-            config_cache = null
-        }
-    }
-})
-
-type Painter = {
-    updateCubeAndColor: (cube: FaceletCubeT, scheme: Array<string>) => THREE.WebGLRenderer,
-    getRenderer: () => THREE.WebGLRenderer,
-    cleanupFunc: () => void,
-    renderControls: () => void
-
+    return { canvas: renderer.domElement, update, setCamera, cleanup }
 }
 
 function CubeSim(props: Config) {
     const mount = React.useRef<HTMLDivElement | null>(null)
-    const [cameraState, setCameraState] = React.useState<CameraState>(CameraState.HOME);
-    let { width, height, colorScheme, facesToReveal, hintDistance, theme, obscureNonLR, obscureStickerWidth, obscureCornerMask} = props
-    let cubePainter = React.useMemo(drawCube, [])
-    // obscureNonLR defaults to false for non-SS modes, true only for SS mode when enabled
-
-    // Drag-orbit enabled on every viewport. Upstream gated it to >= sm (desktop),
-    // but on touch the OrbitControls constructor sets `touch-action: none` on the
-    // canvas only, so dragging rotates the cube while page scroll still works
-    // anywhere outside it. Mobile users asked to be able to spin the cube.
-    const enableControl = true
+    const painter = React.useRef<ReturnType<typeof createPainter> | null>(null)
 
     useEffect( () => {
+        const instance = createPainter()
+        painter.current = instance
+        mount.current!.appendChild(instance.canvas)
         const views = new Map([
             ['1', CameraState.PEEK_DFL], ['2', CameraState.PEEK_DFR],
             ['3', CameraState.PEEK_UFL], ['9', CameraState.PEEK_UBL], ['0', CameraState.PEEK_UBR],
@@ -488,11 +404,12 @@ function CubeSim(props: Config) {
             const view = views.get(event.key);
             if (view === undefined || event.repeat || !allowsTrainingShortcut(event)) return;
             held = event.code || event.key;
-            setCameraState(view);
+            instance.setCamera(view);
         }
         function resetCamera() {
+            if (held === undefined) return;
             held = undefined;
-            setCameraState(CameraState.HOME);
+            instance.setCamera(CameraState.HOME);
         }
         function upHandler(event: KeyboardEvent) {
             if (held === (event.code || event.key)) resetCamera();
@@ -504,23 +421,15 @@ function CubeSim(props: Config) {
             window.removeEventListener('keydown', downHandler);
             window.removeEventListener('keyup', upHandler);
             window.removeEventListener('blur', resetCamera);
+            instance.canvas.remove()
+            instance.cleanup()
+            painter.current = null
         };
     }, []);
 
-    // Create WebGL resources only after commit. Rendering may be abandoned or
-    // repeated by React; neither may leave a detached animation loop behind.
-    useEffect( () => {
-        let dom = mount.current!
-        const painter = cubePainter.draw(props.cube, {
-            width, height, colorScheme, faces: facesToReveal, theme, hintDistance, enableControl,
-            cameraState, obscureNonLR, obscureStickerWidth, obscureCornerMask})
-        dom.appendChild(painter.getRenderer().domElement) //renderer.domElement)
-        return () => {
-            dom.removeChild(painter.getRenderer().domElement)
-        }
-    })
-
-    useEffect(() => () => cubePainter.cleanup(), [cubePainter])
+    useEffect(() => {
+        painter.current?.update(props)
+    }, [props])
 
     return <div
         ref={mount}
@@ -528,4 +437,11 @@ function CubeSim(props: Config) {
     />;
 }
 
-export default CubeSim
+// Roux selectors regenerate facelets and colors on unrelated parent renders.
+export default React.memo(CubeSim, (a, b) =>
+    a.width === b.width && a.height === b.height && a.theme === b.theme &&
+    a.hintDistance === b.hintDistance && a.obscureNonLR === b.obscureNonLR &&
+    a.obscureStickerWidth === b.obscureStickerWidth && a.obscureCornerMask === b.obscureCornerMask &&
+    arrayEqual(a.facesToReveal, b.facesToReveal) && arrayEqual(a.colorScheme, b.colorScheme) &&
+    a.cube.length === b.cube.length && a.cube.every((face, index) => arrayEqual(face, b.cube[index]))
+)
