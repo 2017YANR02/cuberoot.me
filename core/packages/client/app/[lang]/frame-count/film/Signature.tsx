@@ -48,11 +48,11 @@ export function Signature({ project: p, change }: { project: Project; change: (p
     } catch { setStatus(unavailable); }
   }
   return <details><MoreToggle as="summary">{t('署名、配文和声音', 'Credit, caption and audio')}</MoreToggle>
-    <input value={p.note} maxLength={48} placeholder={t('添加一句话', 'Short caption')} aria-label={t('配文', 'Caption')}
+    <input className="rf-field" value={p.note} maxLength={48} placeholder={t('添加一句话', 'Short caption')} aria-label={t('配文', 'Caption')}
       onChange={e => change({ note: e.target.value })} />
     <BoolToggle label={t('保留原声', 'Keep original audio')} value={!p.mute} onChange={v => change({ mute: !v })} />
     <div className="rf-row rf-credit">
-      {!p.logo && <input value={p.signature ?? ''} maxLength={18} placeholder={t('个人或战队署名', 'Personal or team credit')}
+      {!p.logo && <input className="rf-field" value={p.signature ?? ''} maxLength={18} placeholder={t('个人或战队署名', 'Personal or team credit')}
         aria-label={t('署名', 'Credit')} onChange={e => change({ signature: e.target.value })} />}
       <input ref={input} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={async e => {
         const file = e.target.files?.[0];
@@ -66,12 +66,12 @@ export function Signature({ project: p, change }: { project: Project; change: (p
         } catch { setStatus(t('请选择 PNG、JPEG 或 WebP 图片', 'Choose a PNG, JPEG or WebP image.')); }
         finally { setLoading(false); }
       }} />
-      {p.logo ? <button className="rf-delete" onClick={() => change({ logo: undefined })}>{t('移除标志', 'Remove logo')}</button> :
-        <button disabled={loading} onClick={() => input.current?.click()}>{t('使用标志', 'Use logo')}</button>}
+      {p.logo ? <button className="rf-button rf-delete" onClick={() => change({ logo: undefined })}>{t('移除标志', 'Remove logo')}</button> :
+        <button className="rf-button" disabled={loading} onClick={() => input.current?.click()}>{t('使用标志', 'Use logo')}</button>}
     </div>
     <div className="rf-row">
-      <button disabled={loading} onClick={() => save(false)}>{t('存为本机默认设置', 'Save as local defaults')}</button>
-      <button onClick={() => save(true)}>{t('恢复默认设置', 'Reset defaults')}</button>
+      <button className="rf-button" disabled={loading} onClick={() => save(false)}>{t('存为本机默认设置', 'Save as local defaults')}</button>
+      <button className="rf-button" onClick={() => save(true)}>{t('恢复默认设置', 'Reset defaults')}</button>
     </div>
     {status && <small role="status">{status}</small>}
   </details>;

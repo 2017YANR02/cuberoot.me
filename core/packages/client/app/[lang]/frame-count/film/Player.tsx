@@ -136,22 +136,22 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
         edit({ x: clamp(d.left + (d.x - e.clientX) / 180), y: clamp(d.top + (d.y - e.clientY) / 180) });
       }} onLostPointerCapture={() => { drag.current = null; }} />
     {error && <p role="alert">{t('无法播放该视频，请换用 H.264 MP4', 'Cannot play this file. Try H.264 MP4.')}</p>}
-    {playing ? <button className="rf-soft" onClick={() => play(false)}><Pause size={16} />{t('停止预览', 'Stop preview')}</button> :
+    {playing ? <button className="rf-button rf-soft" onClick={() => play(false)}><Pause size={16} />{t('停止预览', 'Stop preview')}</button> :
     <fieldset className="rf-transport" disabled={disabled}>
       <div className="rf-bar">
-        <input type="range" min={0} max={last} step="any" value={Math.min(time, last)}
+        <input className="rf-range" type="range" min={0} max={last} step="any" value={Math.min(time, last)}
           aria-label={t('视频位置', 'Video position')} onChange={e => seek(e.target.valueAsNumber)} />
         {clip.stop != null && [start, stop].map((v, i) => <i key={i} style={{ left: Math.max(0, v / duration * 100) + '%' }} />)}
       </div>
       <div className="rf-row">
-        <button aria-label={t('上一帧', 'Previous frame')} onClick={() => step(-1)}><ChevronLeft size={20} /></button>
-        <button aria-label={paused ? t('播放', 'Play') : t('暂停', 'Pause')} onClick={() => {
+        <button className="rf-button" aria-label={t('上一帧', 'Previous frame')} onClick={() => step(-1)}><ChevronLeft size={20} /></button>
+        <button className="rf-button" aria-label={paused ? t('播放', 'Play') : t('暂停', 'Pause')} onClick={() => {
           const el = video.current!;
           if (el.paused) void el.play().catch(() => setError(true)); else el.pause();
         }}>{paused ? <Play size={18} /> : <Pause size={18} />}</button>
-        <button aria-label={t('下一帧', 'Next frame')} onClick={() => step(1)}><ChevronRight size={20} /></button>
+        <button className="rf-button" aria-label={t('下一帧', 'Next frame')} onClick={() => step(1)}><ChevronRight size={20} /></button>
         <output>{timecode(time)}</output>
-        <button className="rf-soft" disabled={!loaded} onClick={() => {
+        <button className="rf-button rf-soft" disabled={!loaded} onClick={() => {
           const pos = point(video.current!.currentTime);
           seek(pos);
           const inside = clip.estimated && pos <= to && pos - (score?.raw ?? 0) >= from;
@@ -159,21 +159,21 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
         }}>{t('标记拍表', 'Mark stop')}</button>
       </div>
       {clip.stop != null && <div className="rf-row">
-        <button onClick={() => seek(start)}>{t('起表', 'Start')} {timecode(start)}</button>
-        <button onClick={() => seek(stop)}>{t('拍表', 'Stop')} {timecode(stop)}</button>
-        <button onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>{t('剪辑', 'Edit')}</button>
+        <button className="rf-button" onClick={() => seek(start)}>{t('起表', 'Start')} {timecode(start)}</button>
+        <button className="rf-button" onClick={() => seek(stop)}>{t('拍表', 'Stop')} {timecode(stop)}</button>
+        <button className="rf-button" onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>{t('剪辑', 'Edit')}</button>
       </div>}
       {clip.stop != null && !ready && <div role="alert">{!score ? t('请输入单次成绩', 'Enter a result') :
         t('计时超出选段，请核对拍表位置和成绩', 'Time outside the clip. Check the stop and result.')}</div>}
       {adjust && <>
         <div className="rf-row">
-          <button disabled={time > start} onClick={() => edit({ from: point(time) })}>{t('设为片头', 'Trim start')} {timecode(from)}</button>
-          <button disabled={time < stop} onClick={() => edit({ to: timeline ? timeline.timeAt(timeline.frameAt(time) + 1) : time })}>{t('设为片尾', 'Trim end')} {timecode(to)}</button>
-          <button aria-label={t('旋转', 'Rotate')} onClick={() => edit({ rotation: (clip.rotation + 90) % 360 as VideoRotation })}><RotateCw size={16} /></button>
+          <button className="rf-button" disabled={time > start} onClick={() => edit({ from: point(time) })}>{t('设为片头', 'Trim start')} {timecode(from)}</button>
+          <button className="rf-button" disabled={time < stop} onClick={() => edit({ to: timeline ? timeline.timeAt(timeline.frameAt(time) + 1) : time })}>{t('设为片尾', 'Trim end')} {timecode(to)}</button>
+          <button className="rf-button" aria-label={t('旋转', 'Rotate')} onClick={() => edit({ rotation: (clip.rotation + 90) % 360 as VideoRotation })}><RotateCw size={16} /></button>
         </div>
         <div className="rf-row">
-          <label>{t('缩放后拖动画面', 'Zoom and drag')}<input type="range" min=".5" max="3" step=".01" value={clip.zoom} onChange={e => edit({ zoom: e.target.valueAsNumber })} /></label>
-          <button onClick={() => edit({ from: undefined, to: undefined, zoom: 1, rotation: 0, x: .5, y: .5 })}>{t('重置', 'Reset')}</button>
+          <label>{t('缩放后拖动画面', 'Zoom and drag')}<input className="rf-range" type="range" min=".5" max="3" step=".01" value={clip.zoom} onChange={e => edit({ zoom: e.target.valueAsNumber })} /></label>
+          <button className="rf-button" onClick={() => edit({ from: undefined, to: undefined, zoom: 1, rotation: 0, x: .5, y: .5 })}>{t('重置', 'Reset')}</button>
         </div>
       </>}
     </fieldset>}

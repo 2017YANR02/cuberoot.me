@@ -234,7 +234,7 @@ export default function FilmEditor({ active }: { active: boolean }) {
   if (review && clip && active) return <section className="rf rf-review">
     <div className="rf-row">
       <h3>{'S' + number}　{t('复盘字幕', 'Reconstruction captions')}</h3>
-      <button className="rf-soft" onClick={() => setReview(undefined)}>{t('返回成片', 'Back to film')}</button>
+      <button className="rf-button rf-soft" onClick={() => setReview(undefined)}>{t('返回成片', 'Back to film')}</button>
     </div>
     <Review mode="detector" submission={{ ...review, file: clip.source.file, onApply: draft => {
       const scramble = draft.inferredScramble || review.scramble;
@@ -255,17 +255,17 @@ export default function FilmEditor({ active }: { active: boolean }) {
       <h2>{t('比赛成片', 'Competition film')}</h2>
       <p>{attempt ? t('选择这一把的录像，或按顺序选择整轮视频', 'Choose this solve or all clips in round order')
         : t('一段完整录像，或按顺序选择多把视频', 'One full recording or separate clips in solve order')}</p>
-      <button className="rf-primary" disabled={busy} onClick={() => choose(null)}><Plus size={18} />{loading ? t('读取中', 'Loading') : t('选择视频', 'Choose videos')}</button>
+      <button className="rf-button rf-primary" disabled={busy} onClick={() => choose(null)}><Plus size={18} />{loading ? t('读取中', 'Loading') : t('选择视频', 'Choose videos')}</button>
       {keys.length > 0 && <h3>{t('本机草稿', 'Local drafts')}</h3>}
       {keys.map(k => <div className="rf-row rf-draft" key={k}>
-        <button disabled={busy} onClick={() => void draft(async () => {
+        <button className="rf-button" disabled={busy} onClick={() => void draft(async () => {
           const project = await openFilm(k, source);
           void setAttempt(null);
           setProject(project);
           setKey(k);
           setSaved(true);
         })}>{k.slice(k.indexOf(' ') + 1)}</button>
-        <button disabled={busy} className="rf-delete" aria-label={t('删除草稿', 'Delete draft')} onClick={() => {
+        <button disabled={busy} className="rf-button rf-delete" aria-label={t('删除草稿', 'Delete draft')} onClick={() => {
           if (window.confirm(t('删除本机保存的这份草稿和视频副本？', 'Delete this local draft and its video copies?'))) {
             void draft(async () => { await deleteFilm(k); setKeys(await savedFilms()); });
           }
@@ -287,32 +287,32 @@ export default function FilmEditor({ active }: { active: boolean }) {
           <Details project={p} change={change} />
           <div className="rf-row">
             <h3>{t('单次成绩', 'Results')}</h3>
-            {canLocate && <button className="rf-soft" onClick={detect}>{t('自动定位起表和拍表', 'Find starts and stops')}</button>}
-            {clips.length < 5 && <button className="rf-soft" onClick={() => choose(null)}><Plus size={16} />{t('添加视频', 'Add video')}</button>}
+            {canLocate && <button className="rf-button rf-soft" onClick={detect}>{t('自动定位起表和拍表', 'Find starts and stops')}</button>}
+            {clips.length < 5 && <button className="rf-button rf-soft" onClick={() => choose(null)}><Plus size={16} />{t('添加视频', 'Add video')}</button>}
           </div>
           <div className="rf-attempts">
             {clips.map((c, i) => <div key={i} data-selected={i === index}>
-              <button className="rf-clip" aria-pressed={i === index} onClick={() => select(i)}>
+              <button className="rf-button rf-clip" aria-pressed={i === index} onClick={() => select(i)}>
                 <b>S{p.result?.attempt ?? i + 1}</b><span>{c.source.file.name}</span>
                 {c.estimated ? <small>{t('估计', 'Estimated')}</small> : bounds(c, i === clips.length - 1).ready ? <Check size={17} aria-label={t('已标记', 'Marked')} /> : <small>{t('待标记', 'Mark stop')}</small>}
               </button>
-              <input aria-label={'S' + (p.result?.attempt ?? i + 1) + ' ' + t('成绩', 'Result')} value={c.score} placeholder="0.00"
+              <input className="rf-field" aria-label={'S' + (p.result?.attempt ?? i + 1) + ' ' + t('成绩', 'Result')} value={c.score} placeholder="0.00"
                 onFocus={() => select(i)} onChange={e => edit({ score: e.target.value, captions: undefined }, i)} />
             </div>)}
           </div>
           <div className="rf-row">
-            <button disabled={!index} aria-label={t('上移', 'Move up')} onClick={() => move(index - 1)}><ArrowUp size={17} /></button>
-            <button disabled={index === clips.length - 1} aria-label={t('下移', 'Move down')} onClick={() => move(index + 1)}><ArrowDown size={17} /></button>
-            <button onClick={() => choose(index)}>{t('替换', 'Replace')}</button>
-            {clips.length === 1 && formats[p.format] > 1 && <button onClick={() => change({
+            <button className="rf-button" disabled={!index} aria-label={t('上移', 'Move up')} onClick={() => move(index - 1)}><ArrowUp size={17} /></button>
+            <button className="rf-button" disabled={index === clips.length - 1} aria-label={t('下移', 'Move down')} onClick={() => move(index + 1)}><ArrowDown size={17} /></button>
+            <button className="rf-button" onClick={() => choose(index)}>{t('替换', 'Replace')}</button>
+            {clips.length === 1 && formats[p.format] > 1 && <button className="rf-button" onClick={() => change({
               clips: Array.from({ length: formats[p.format] }, (_, i) => i ? { ...newClip(clip.source), score: '' } : clip),
             })}>{t('整轮用这段视频', 'Use this video for the round')}</button>}
-            {clips.length < 5 && <button onClick={() => {
+            {clips.length < 5 && <button className="rf-button" onClick={() => {
               const copy = [...clips, { ...newClip(clip.source), score: '', zoom: clip.zoom, rotation: clip.rotation, x: clip.x, y: clip.y }];
               change({ clips: copy, format: formats[p.format] < copy.length ? 'Ao5' : p.format, result: undefined, rank: '' });
               select(clips.length);
             }}>{t('同一视频再选一把', 'Reuse video')}</button>}
-            <button className="rf-delete" aria-label={t('移除', 'Remove')} onClick={remove}><Trash2 size={17} /></button>
+            <button className="rf-button rf-delete" aria-label={t('移除', 'Remove')} onClick={remove}><Trash2 size={17} /></button>
           </div>
           {clips.some(c => c.estimated) && <small>{t('已按画面动作和成绩估计时间。请核对拍表帧，需要调整时重新标记。', 'Estimates use motion and results. Check each stop frame and mark again to adjust.')}</small>}
           {p.event === '333' && <Subtitles project={p} index={index}
@@ -329,19 +329,19 @@ export default function FilmEditor({ active }: { active: boolean }) {
             {p.highlights && <small className="rf-highlight-info">{t('完整保留最快一把，其他只留拍表前 1.5 秒和成绩。', 'Keep the fastest solve in full and the last 1.5 seconds and result of each other solve.')}</small>}
           </div>}
           <div className="rf-row rf-actions">
-            <button disabled={!ready} className="rf-soft" onClick={() => { select(0); play(true); }}><Play size={16} />{t('预览成片', 'Preview film')}</button>
-            <button disabled={!ready} onClick={() => encode(true)}>{t('下载封面', 'Save cover')}</button>
-            <button disabled={!ready} className="rf-primary" onClick={() => encode()}><Download size={17} />{t('导出 MP4', 'Export MP4')}</button>
+            <button disabled={!ready} className="rf-button rf-soft" onClick={() => { select(0); play(true); }}><Play size={16} />{t('预览成片', 'Preview film')}</button>
+            <button className="rf-button" disabled={!ready} onClick={() => encode(true)}>{t('下载封面', 'Save cover')}</button>
+            <button disabled={!ready} className="rf-button rf-primary" onClick={() => encode()}><Download size={17} />{t('导出 MP4', 'Export MP4')}</button>
           </div>
           <div className="rf-row rf-drafts">
-            <button disabled={saved} onClick={save}>{saved ? t('已保存到本机', 'Saved locally') : t('保存本机草稿（含视频）', 'Save local draft with videos')}</button>
-            <button onClick={() => {
+            <button className="rf-button" disabled={saved} onClick={save}>{saved ? t('已保存到本机', 'Saved locally') : t('保存本机草稿（含视频）', 'Save local draft with videos')}</button>
+            <button className="rf-button" onClick={() => {
               if (saved || window.confirm(t('未保存的剪辑将丢失，仍要关闭吗？', 'Close and discard unsaved edits?'))) closeProject();
             }}>{t('关闭', 'Close')}</button>
           </div>
         </fieldset>
         {percent !== undefined && <div className="rf-row"><progress max={100} value={percent} />{percent}%
-          <button onClick={() => abort.current?.abort()}>{scanning ? t('取消分析', 'Cancel analysis') : t('取消导出', 'Cancel export')}</button></div>}
+          <button className="rf-button" onClick={() => abort.current?.abort()}>{scanning ? t('取消分析', 'Cancel analysis') : t('取消导出', 'Cancel export')}</button></div>}
       </div>
     </div>}
     {message && <p role="alert">{message}</p>}

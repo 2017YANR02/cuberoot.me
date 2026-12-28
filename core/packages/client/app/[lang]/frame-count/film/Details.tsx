@@ -94,25 +94,25 @@ export function Details({ project: p, change }: { project: Project; change: (pat
     })} />
     {id && <div className="rf-wide">
       {!history ? <span role="status">{t('正在查找成绩', 'Finding results')}</span> : rows.length ?
-        <select aria-label={t('导入整轮成绩', 'Import round results')} value="" onChange={e => {
+        <select className="rf-field" aria-label={t('导入整轮成绩', 'Import round results')} value="" onChange={e => {
           const row = rows.find(r => wcaResultRowKey(r) === e.target.value);
           if (row) apply(row);
         }}>
           <option value="" disabled>{t('导入整轮成绩', 'Import round results')}</option>
           {rows.map(r => <option key={wcaResultRowKey(r)} value={wcaResultRowKey(r)}>{summary(r)}</option>)}
         </select> : <span>{t('未找到对应成绩，可手动填写', 'No results found. Enter times manually.')}</span>}
-      {!p.result && rows[0] && matches(rows[0]) && <button type="button" className="rf-match" onClick={() => apply(rows[0])}>
+      {!p.result && rows[0] && matches(rows[0]) && <button type="button" className="rf-button rf-match" onClick={() => apply(rows[0])}>
         {t('使用匹配成绩', 'Use matching results')}　{title(rows[0])} {resultRoundLabel(rows[0])}</button>}
     </div>}
-    <input aria-label={t('比赛', 'Competition')} placeholder={t('比赛名称', 'Competition name')} maxLength={64} value={p.competition}
+    <input className="rf-field" aria-label={t('比赛', 'Competition')} placeholder={t('比赛名称', 'Competition name')} maxLength={64} value={p.competition}
       onChange={e => change({ competition: e.target.value })} />
-    <select value={p.format} aria-label={t('赛制', 'Format')} onChange={e => change({ format: e.target.value as Format, ...manual })}>
+    <select className="rf-field" value={p.format} aria-label={t('赛制', 'Format')} onChange={e => change({ format: e.target.value as Format, ...manual })}>
       {Object.entries(formats).map(([format, n]) => <option key={format} disabled={p.clips.length > n} value={format}>
         {format === 'Single' ? t('单次', 'Single') : format}</option>)}
     </select>
-    <input placeholder={t('轮次', 'Round')} aria-label={t('轮次', 'Round')} maxLength={18} value={p.round}
+    <input className="rf-field" placeholder={t('轮次', 'Round')} aria-label={t('轮次', 'Round')} maxLength={18} value={p.round}
       onChange={e => change({ round: e.target.value })} />
-    <input placeholder={t('名次', 'Place')} aria-label={t('名次', 'Place')} inputMode="numeric" maxLength={5} value={p.rank}
+    <input className="rf-field" placeholder={t('名次', 'Place')} aria-label={t('名次', 'Place')} inputMode="numeric" maxLength={5} value={p.rank}
       onChange={e => change({ rank: e.target.value.replace(/\D/g, '') })} />
   </div>;
 }

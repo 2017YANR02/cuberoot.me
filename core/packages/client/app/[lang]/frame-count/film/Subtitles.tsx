@@ -62,17 +62,17 @@ export function Subtitles({ project, index, apply, analyze }: {
   return <details className="rf-subtitles">
     <MoreToggle as="summary">{'S' + (row?.attempt ?? index + 1)}　{clip.captions?.length ? t('已添加复盘字幕', 'Reconstruction added') : t('添加复盘字幕', 'Add reconstruction')}</MoreToggle>
     <div className="rf-row">
-      <button className="rf-soft" onClick={() => analyze(scramble)}>{t('视频复盘', 'Analyze video')}</button>
-      {solver && row && <button disabled={loading} onClick={() => setRequest(n => n + 1)}>{t('读取本站复盘', 'Load reconstruction')}</button>}
+      <button className="rf-button rf-soft" onClick={() => analyze(scramble)}>{t('视频复盘', 'Analyze video')}</button>
+      {solver && row && <button className="rf-button" disabled={loading} onClick={() => setRequest(n => n + 1)}>{t('读取本站复盘', 'Load reconstruction')}</button>}
     </div>
-    <input placeholder={t('打乱（可留空）', 'Scramble (optional)')} aria-label={t('打乱', 'Scramble')} value={scramble} onChange={e => setScramble(e.target.value)} />
-    <textarea rows={4} aria-label={t('解法', 'Solution')} value={text} placeholder={t('也可粘贴解法，每行一个阶段', 'Or paste your solution, one stage per line')}
+    <input className="rf-field" placeholder={t('打乱（可留空）', 'Scramble (optional)')} aria-label={t('打乱', 'Scramble')} value={scramble} onChange={e => setScramble(e.target.value)} />
+    <textarea className="rf-text" rows={4} aria-label={t('解法', 'Solution')} value={text} placeholder={t('也可粘贴解法，每行一个阶段', 'Or paste your solution, one stage per line')}
       onChange={e => setText(e.target.value)} />
     {text && <small>{t('行末可写阶段用时，如 // F2L (0.62)。缺少用时则均分。', 'End lines with stage times, e.g. // F2L (0.62). Otherwise lines share time equally.')}</small>}
     {status && <small role="status">{status}</small>}
     <div className="rf-row">
-      {clip.captions && <button className="rf-delete" onClick={() => apply()}>{t('移除字幕', 'Remove captions')}</button>}
-      <button disabled={!cues.length || loading} className="rf-soft" onClick={() => {
+      {clip.captions && <button className="rf-button rf-delete" onClick={() => apply()}>{t('移除字幕', 'Remove captions')}</button>}
+      <button disabled={!cues.length || loading} className="rf-button rf-soft" onClick={() => {
         const previous = clip.captions;
         // Reloading the same notation may change pickup or segment times.
         // Leave measured turn marks intact for a genuinely unchanged cue.
