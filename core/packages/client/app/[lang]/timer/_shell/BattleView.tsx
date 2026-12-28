@@ -634,7 +634,8 @@ export default function BattleView({ playerCount, playersControl, presenceContro
     setConnectAttempt(null);
   }, [resolveMac]);
   useEffect(() => () => { macResolverRef.current?.(null); }, []);
-  const overlayOpen = settingsOpen || vsHistoryOpen || layoutEditing || cubeSlot !== null
+  const [deviceMenuOpen, setDeviceMenuOpen] = useState(false);
+  const overlayOpen = deviceMenuOpen || settingsOpen || vsHistoryOpen || layoutEditing || cubeSlot !== null
     || store.eventPickerOpen.some(Boolean);
   const cubes = useBattleCubes({
     suspended: overlayOpen,
@@ -831,7 +832,7 @@ export default function BattleView({ playerCount, playersControl, presenceContro
         updateSettings: updateBattleLayoutSettings,
       }} toolbar={{
       language: i18n.language === 'zh' ? 'zh' : 'en',
-      devices: cubeSupported && <TimerDeviceCenter triggerRef={cubeButtonRef}
+      devices: cubeSupported && <TimerDeviceCenter onMenuOpenChange={setDeviceMenuOpen} triggerRef={cubeButtonRef}
         ariaLabel={tr({ en: 'Timer devices', zh: '计时设备' })} menuLabel={tr({ en: 'Timer devices', zh: '计时设备' })}
         triggerLabel={tr({ en: 'Devices', zh: '设备' })}
         items={cubes.handles.slice(0, playerCount).map((cube, slot) => ({

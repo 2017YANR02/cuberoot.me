@@ -150,7 +150,7 @@ export function WebTimerDeviceCenter({ cube, cubeOnly = false, onCube, extraItem
   cubeOnly?: boolean;
   onCube(): void;
   extraItems?: TimerDeviceCenterProps['items'];
-} & Pick<TimerDeviceCenterProps, 'className' | 'children' | 'triggerRef'>) {
+} & Pick<TimerDeviceCenterProps, 'className' | 'children' | 'triggerRef' | 'onMenuOpenChange'>) {
   const { bluetooth, stackmat, connectExternalBluetooth, connectStackmat } = useContext(Devices)!;
   const actions = {
     'smart-cube': { active: !!cube?.status.connected, detail: cube?.status.deviceName ?? tr(TIMER_DEVICE_CENTER_LABELS.connected), onSelect: onCube },

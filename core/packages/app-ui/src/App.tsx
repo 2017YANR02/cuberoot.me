@@ -1059,7 +1059,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const bldMemoActive = (store?.settings.bldMemo ?? true) && isBldEvent(activeEvent);
   const timingEnabled = store?.settings.timingEnabled ?? true;
   timingEnabledRef.current = timingEnabled;
-  const timerDialogOpen = confirmController.open || difficultyOpen || searchOverlayOpen || trainerSubsetOpen !== null;
+  const [deviceMenuOpen, setDeviceMenuOpen] = useState(false);
+  const timerDialogOpen = deviceMenuOpen || confirmController.open || difficultyOpen || searchOverlayOpen || trainerSubsetOpen !== null;
   const timerOverlayBlocking = timerPanelBlocking || openOverlay !== null || nativeMenuOpen || timerDialogOpen;
   const timerDialogRef = useRef(timerDialogOpen);
   timerDialogRef.current = timerDialogOpen;
@@ -3579,6 +3580,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     void host.addBackButtonListener((source) => {
       if (!active) return;
       if (confirmControllerRef.current.dismiss()) return;
+      if (bluetoothButtonRef.current?.getAttribute('aria-expanded') === 'true') {
+        bluetoothButtonRef.current.click();
+        return;
+      }
       if (toolsBlePickerRef.current) { toolsBlePickerRef.current.cancel(); return; }
       // Back closes search first; never leave to Timer or exit the app from it.
       if (searchOverlayOpenRef.current || toolsSearchOpenRef.current) {
@@ -4598,6 +4603,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     if (pool.adding && panelCube.phase !== 'connected') pool.remove(pool.adding);
   };
 
+  const dismissSynchronizedDevice = useCallback(() => {
+    const trigger = bluetoothButtonRef.current;
+    if (trigger?.getAttribute('aria-expanded') === 'true') trigger.click();
+    if (openOverlayRef.current !== TIMER_OVERLAY_IDS.smartCubeDevice) return;
+    closeDeviceOverlayRef.current();
+    openOverlayRef.current = null;
+    setOpenOverlay(current => current === TIMER_OVERLAY_IDS.smartCubeDevice ? null : current);
+  }, []);
   const scanSmartCubes = useCallback(async () => {
     const token = ++externalOperationRef.current;
     try {
@@ -6213,7 +6226,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     />
   );
   const smartCubeDeviceCenter = (
-    <TimerDeviceCenter nativeMenu={timerMenu}
+    <TimerDeviceCenter onMenuOpenChange={setDeviceMenuOpen} nativeMenu={timerMenu}
       triggerRef={bluetoothButtonRef}
       ariaLabel={TIMER_DEVICE_CENTER_LABELS.title[language]}
       items={timerDeviceRegistry.list()
@@ -7161,6 +7174,7 @@ children: <>
 
         {view === 'timer' && timerMode === 'net' && communityAvailable && (
           <NetBattleMode
+            onSynchronizedStart={dismissSynchronizedDevice}
             calibrationToken={smartCubeCalibration}
             calibrationReference={calibrationReferenceRef.current}
             displaySettings={displaySettings}

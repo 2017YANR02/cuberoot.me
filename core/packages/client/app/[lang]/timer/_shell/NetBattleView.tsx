@@ -719,7 +719,8 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     phaseRef.current = 'running';
   };
 
-  const overlayOpen = showStats || showAdmin || bluetoothOpen || renameOpen || qrOpen || settingsOpen;
+  const [deviceMenuOpen, setDeviceMenuOpen] = useState(false);
+  const overlayOpen = deviceMenuOpen || showStats || showAdmin || bluetoothOpen || renameOpen || qrOpen || settingsOpen;
   overlayOpenRef.current = overlayOpen;
   const guidanceRef = useRef<ReturnType<typeof createSmartCubeGuidanceController> | null>(null);
   const armFromCube = () => {
@@ -1307,7 +1308,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
       ? <ReconstructReport key={recordedSolve.solve.id} solve={recordedSolve.solve} isZh={isZh} hideDate />
       : null}
     room={{
-      devices: timerSupportsNetBattleSmartCube(myEvent) ? <TimerDeviceCenter triggerRef={bluetoothButtonRef} ariaLabel={tr({ en: 'Timer devices', zh: '计时设备' })}
+      devices: timerSupportsNetBattleSmartCube(myEvent) ? <TimerDeviceCenter onMenuOpenChange={setDeviceMenuOpen} triggerRef={bluetoothButtonRef} ariaLabel={tr({ en: 'Timer devices', zh: '计时设备' })}
         menuLabel={tr({ en: 'Timer devices', zh: '计时设备' })} triggerLabel={tr({ en: 'Devices', zh: '设备' })}
         items={[{
           id: 'smart-cube', kind: 'smart-cube', active: cubeConnected,

@@ -23,6 +23,8 @@ export interface TimerDeviceCenterItem {
 }
 
 export interface TimerDeviceCenterProps {
+  /** Web menu only. UIKit blocking belongs to the guarded native presenter. */
+  onMenuOpenChange?(open: boolean): void;
   nativeMenu?: import('./native-timer-menu').NativeTimerMenu;
   triggerRef?: RefObject<HTMLButtonElement | null>;
   ariaLabel: string;
@@ -46,7 +48,7 @@ export interface TimerDeviceCenterProps {
  * A connected smart cube opens directly when it is the sole action.
  */
 export function TimerDeviceCenter({
-  nativeMenu, triggerRef: suppliedTriggerRef,
+  nativeMenu, onMenuOpenChange, triggerRef: suppliedTriggerRef,
   ariaLabel,
   className,
   children,
@@ -56,6 +58,8 @@ export function TimerDeviceCenter({
   triggerContent,
   hideTooltip = false,
 }: TimerDeviceCenterProps) {
+  const reportMenu = useRef(onMenuOpenChange);
+  reportMenu.current = onMenuOpenChange;
   const menuRef = useRef<HTMLDivElement>(null);
   const [card, setCard] = useState<HTMLDivElement | null>(null);
   const ownTriggerRef = useRef<HTMLButtonElement>(null);
@@ -73,11 +77,28 @@ export function TimerDeviceCenter({
     triggerRef.current = trigger;
     trigger.classList.add('shell-device-center-trigger');
     if (!hideTooltip) trigger.title = ariaLabel;
+    let expanded = false;
     const syncCard = () => {
+      // Glisse keeps the card mounted through its exit animation.
+      const next = trigger.getAttribute('aria-expanded') === 'true';
+      if (next !== expanded) {
+        expanded = next;
+        reportMenu.current?.(next);
+      }
       const panel = menu.querySelector<HTMLDivElement>('.lg-menu-card[data-phase="open"]');
       if (panel) panel.setAttribute('aria-label', menuLabel);
       panelRef.current = panel;
       setCard(panel);
+    };
+    // Glisse closes on document capture. Otherwise the same press reaches the
+    // surface after React has already removed the menu blocker.
+    const dismissFromTimer = (event: PointerEvent) => {
+      if (!expanded || !(event.target instanceof Element) || menu.contains(event.target)
+        || !event.target.closest('.timing-surface, .timer-battle-player')
+        || event.target.closest('[data-no-timer]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      trigger.click();
     };
     const escapeOutsideCard = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && trigger.getAttribute('aria-expanded') === 'true'
@@ -94,18 +115,21 @@ export function TimerDeviceCenter({
       }
     };
     menu.addEventListener('touchstart', preventMenuTapThrough, { passive: false });
+    window.addEventListener('pointerdown', dismissFromTimer, true);
     document.addEventListener('keydown', escapeOutsideCard);
     syncCard();
     const observer = new MutationObserver(syncCard);
-    observer.observe(menu, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-phase'] });
+    observer.observe(menu, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-phase', 'aria-expanded'] });
     return () => {
       observer.disconnect();
+      if (expanded) reportMenu.current?.(false);
       menu.removeEventListener('touchstart', preventMenuTapThrough);
+      window.removeEventListener('pointerdown', dismissFromTimer, true);
       document.removeEventListener('keydown', escapeOutsideCard);
       if (triggerRef.current === trigger) triggerRef.current = null;
       trigger.removeAttribute('title');
     };
-  }, [hasMenu, triggerRef, hideTooltip, ariaLabel, menuLabel]);
+  }, [hasMenu, nativeMenu, triggerRef, hideTooltip, ariaLabel, menuLabel]);
   usePanelClamp(Boolean(card && hasMenu), panelRef);
 
   if (!items.length) return null;
