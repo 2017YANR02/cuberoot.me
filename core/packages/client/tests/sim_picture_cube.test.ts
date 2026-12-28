@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { Texture } from 'three';
+import { describe, expect, it, vi } from 'vitest';
 import Cube from '@/app/[lang]/sim/engine/nxn/cube';
 import { FACE } from '@/app/[lang]/sim/engine/define';
 import { OUTLINE_DEFAULT } from '@/app/[lang]/sim/engine/nxn/stickerOutline';
@@ -8,6 +9,7 @@ import {
   buildPictureSlotAttributes,
   countPictureFaces,
   emptyPictureFaces,
+  injectPictureCube,
   normalizePictureCrop,
   normalizePictureFaces,
   panPictureCropBy,
@@ -20,6 +22,26 @@ import {
 } from '@/app/[lang]/sim/engine/nxn/pictureCube';
 
 describe('picture cube face data', () => {
+  it('rebinds the neutral texture on clear and releases both textures at teardown', () => {
+    const controller = injectPictureCube([], 3);
+    const fallback = controller.atlas.value;
+    const image = new Texture();
+    const releaseImage = vi.spyOn(image, 'dispose');
+    const releaseFallback = vi.spyOn(fallback, 'dispose');
+    controller.setAtlas(image);
+    controller.setAtlas();
+    expect(controller.atlas.value).toBe(fallback);
+    expect(releaseImage).toHaveBeenCalledTimes(1);
+    expect(releaseFallback).not.toHaveBeenCalled();
+    const next = new Texture();
+    const releaseNext = vi.spyOn(next, 'dispose');
+    controller.setAtlas(next);
+    controller.dispose();
+    expect(releaseImage).toHaveBeenCalledTimes(1);
+    expect(releaseNext).toHaveBeenCalledTimes(1);
+    expect(releaseFallback).toHaveBeenCalledTimes(1);
+  });
+
   it('normalizes only browser-safe image data URLs', () => {
     expect(normalizePictureFaces({
       U: 'data:image/webp;base64,AAA',
