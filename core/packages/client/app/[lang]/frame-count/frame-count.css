@@ -8,9 +8,9 @@
   --classic-dark-background: #171717;
 }
 
-/* 数帧工作区本身占满一屏，禁用根容器滚动。 */
-html:has(.frame-count-page) {
-  overflow: hidden;
+/* Only the side-by-side workspace scrolls inside the panels. */
+@media (min-width: 769px), (min-width: 640px) and (max-height: 500px) {
+  html:has(.frame-count-page) { overflow: hidden; }
 }
 
 /* ── 页面基础 ── */
