@@ -295,6 +295,15 @@ export const CATALOG: UtilEntry[] = [
     usage: 'const { record } = useTrainingStats("color:relations"); record(true, 1500);',
   },
   {
+    name: 'useAlgWriteFeedback',
+    sig: 'useAlgWriteFeedback()',
+    imp: "import { useAlgWriteFeedback } from '@/hooks/useAlgWriteFeedback';",
+    category: 'hook',
+    zh: '为社区公式提供操作确认、错误提示和排序失败提示。',
+    en: 'Show confirmations and error messages for community algorithm changes and reordering.',
+    usage: 'const { confirm, dialog, report, reorderFailed } = useAlgWriteFeedback();',
+  },
+  {
     name: 'useTimeAttackOrder',
     sig: 'useTimeAttackOrder(puzzle, setSlug, scope, canonicalKeys)',
     imp: "import { useTimeAttackOrder } from '@/hooks/useTimeAttackOrder';",
