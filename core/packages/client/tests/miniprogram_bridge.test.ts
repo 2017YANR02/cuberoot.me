@@ -45,9 +45,9 @@ describe('Mini Program web-view bridge', () => {
     expect(switchTab).not.toHaveBeenCalled();
   });
 
-  it.each(['success', 'fail'] as const)('reopens the WeChat account tab for WCA linking on iOS: %s', async result => {
+  it.each(['success', 'fail', 'switched'] as const)('reopens the WeChat account tab for WCA linking on iOS: %s', async result => {
     const navigateTo = vi.fn();
-    const reLaunch = vi.fn((options: { url: string; success(): void; fail(): void }) => options[result]());
+    const reLaunch = vi.fn((options: { url: string; success(): void; fail(): void }) => options[result === 'success' ? 'success' : 'fail']());
     const ticket = 'a'.repeat(43);
     const url = 'https://cuberoot.me/auth/miniprogram/wca-link?ticket=' + ticket;
     const getEnv = vi.fn((cb: (env: object) => void) => cb({ miniprogram: true }));
@@ -55,11 +55,25 @@ describe('Mini Program web-view bridge', () => {
       addEventListener: vi.fn(), clearTimeout, setTimeout, navigator: { userAgent: 'iPhone MicroMessenger' },
       wx: { miniProgram: { navigateTo, reLaunch, getEnv } },
     });
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ticket, url })));
-    const { openMiniProgramWcaLink } = await import('@/lib/miniprogram-bridge');
-    await expect(openMiniProgramWcaLink('native-session')).resolves.toBe(result === 'success');
+    let marker = 'native-session';
+    vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'cuberoot_web_session_marker' ? marker : null });
+    const removeItem = vi.fn();
+    vi.stubGlobal('sessionStorage', { getItem: (key: string) => key === 'wca_oauth_intent' ? 'link' : null, removeItem });
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      if (result === 'switched') marker = 'different-session';
+      return Response.json({ ticket, url });
+    }));
+    const { authActions } = await import('@/lib/auth-store');
+    const pending = authActions.loginWithWca();
+    if (result === 'success') await expect(pending).resolves.toBeUndefined();
+    else await expect(pending).rejects.toThrow('WCA link unavailable');
+    expect(removeItem).toHaveBeenCalledWith('wca_oauth_intent');
     expect(getEnv).toHaveBeenCalledOnce();
     expect(navigateTo).not.toHaveBeenCalled();
+    if (result === 'switched') {
+      expect(reLaunch).not.toHaveBeenCalled();
+      return;
+    }
     expect(reLaunch.mock.calls[0][0].url).toBe(`/pages/account/index?wcaLink=${ticket}&wcaUrl=${encodeURIComponent(url)}`);
   });
 

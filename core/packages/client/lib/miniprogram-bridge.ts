@@ -230,18 +230,24 @@ export async function notifyMiniProgramLogout(): Promise<boolean> {
 }
 
 /** Start WCA linking in the system browser, then return to the native account page. */
-export async function openMiniProgramWcaLink(sessionToken: string | null): Promise<boolean> {
-  if (!sessionToken || !mayUseMiniProgramBridge()) return false;
-  const miniProgram = await loadMiniProgramNavigationApi();
-  if (!miniProgram?.reLaunch || !await confirmMiniProgramEnvironment(miniProgram)) return false;
+export async function openMiniProgramWcaLink(
+  sessionToken: string,
+  current: () => boolean,
+): Promise<boolean | 'browser'> {
   try {
+    const miniProgram = await loadMiniProgramNavigationApi();
+    if (!miniProgram || !await confirmMiniProgramEnvironment(miniProgram)) {
+      // Never fall back to off-domain OAuth in a known embedded document.
+      return isMiniProgramWebView() || miniProgramTab() ? false : 'browser';
+    }
+    if (!miniProgram.reLaunch || !current()) return false;
     const response = await sessionFetch(apiUrl('/v1/auth/wechat/wca-link/start'), {
       method: 'POST',
       cache: 'no-store',
       headers: { Authorization: `Bearer ${sessionToken}` },
     });
     const data = await response.json().catch(() => ({})) as { ticket?: unknown; url?: unknown };
-    if (!response.ok || typeof data.ticket !== 'string' || typeof data.url !== 'string') return false;
+    if (!current() || !response.ok || typeof data.ticket !== 'string' || typeof data.url !== 'string') return false;
     const ticket = data.ticket;
     const url = data.url;
     if (!/^[A-Za-z0-9_-]{43}$/.test(ticket)) return false;

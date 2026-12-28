@@ -21,7 +21,7 @@ import { openInstalledAccount } from './installed-shell-navigation';
 import { webSessionStorageKey } from './embedded-session-scope';
 import { persistItem } from './safe-storage';
 import { resolveAccountAvatar } from './account-avatar';
-import { isConfirmedMiniProgramWebView, mayUseMiniProgramBridge, miniProgramTab, openMiniProgramWcaLink } from './miniprogram-bridge';
+import { mayUseMiniProgramBridge, openMiniProgramWcaLink } from './miniprogram-bridge';
 
 export { ADMIN_WCA_IDS };
 export { safeNext } from './safe-next';
@@ -243,19 +243,11 @@ export const useAuthStore = create<AuthState & AuthActions>()((set) => ({
     };
     if (intent !== 'link' || !mayUseMiniProgramBridge()) return startBrowserOAuth();
     const marker = getSessionToken();
-    return isConfirmedMiniProgramWebView().then(async confirmed => {
-      try {
-        if (!marker || getSessionToken() !== marker) throw new Error('account changed');
-        if (!confirmed && !miniProgramTab()) return startBrowserOAuth();
-        if (confirmed && await openMiniProgramWcaLink(marker)) {
-          sessionStorage.removeItem('wca_oauth_intent');
-          return;
-        }
-        throw new Error('WCA link unavailable');
-      } catch (error) {
-        sessionStorage.removeItem('wca_oauth_intent');
-        throw error;
-      }
+    const current = () => Boolean(marker) && getSessionToken() === marker;
+    return openMiniProgramWcaLink(marker, current).then(result => {
+      if (result === 'browser' && current()) return startBrowserOAuth();
+      sessionStorage.removeItem('wca_oauth_intent');
+      if (result !== true) throw new Error('WCA link unavailable');
     });
   },
 
