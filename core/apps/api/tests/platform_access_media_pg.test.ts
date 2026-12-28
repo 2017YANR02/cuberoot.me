@@ -809,6 +809,15 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     expect([introResult.status, trialResult.status]).toEqual([201, 201]);
     const { lesson: { id: intro } } = await introResult.json();
     const { lesson: { id: trial } } = await trialResult.json();
+    for (const edit of [{ slug: 'intro-qa' }, { ordinal: 4 }, { status: 'working_draft', slug: 'intro-qa' }]) {
+      const response = await write(`${editor}/lessons/${trial}`, 3, edit, 'PATCH');
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        error: { code: 'CONFLICT', message: 'Lesson slug or order conflicts with an existing lesson' },
+      });
+    }
+    expect(await db.unsafe('SELECT slug, ordinal, current_revision FROM platform_lessons WHERE id=$1', [trial]))
+      .toEqual([{ slug: 'free-qa', ordinal: 9, current_revision: 1 }]);
     const quiz = { titleEn: 'After reading', status: 'published', passingScoreBps: 6000,
       questions: [{ type: 'boolean', promptEn: 'Read the notes?', answerKey: true, explanation: 'The lesson includes written notes.' }] };
     expect(await db.unsafe(`SELECT count(*)::int AS count FROM platform_outbox_events

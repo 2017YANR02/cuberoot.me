@@ -592,6 +592,8 @@ export function PlatformResourceRouteView({
         } else if (reason instanceof PlatformCourseEditConflict) {
           setActionMessage(t('课程已有更新。请保留本页输入，在新标签页重新打开课程，核对最新内容后再保存。',
             'This course has changed. Keep this tab open, reopen the course in a new tab, and review the latest version before saving.'));
+        } else if (reason instanceof Error && reason.message === 'Lesson slug or order conflicts with an existing lesson') {
+          setActionMessage(t('课时别名或排序已被占用，请修改后再保存。', 'This lesson slug or order is already taken. Choose another and save again.'));
         } else if (reason instanceof Error && reason.message === 'Course URL identifier is already in use') {
           setActionMessage(t('课程未能保存，请重新打开页面后重试。', 'Could not save the course. Reopen the page and try again.'));
         } else if (reason instanceof Error && reason.message === 'Publish at least one lesson before publishing a paid course') {
