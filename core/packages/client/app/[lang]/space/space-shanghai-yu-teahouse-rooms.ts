@@ -1,4 +1,5 @@
-import { offset, type Finish, type YFrame, type YuKit } from './space-shanghai-yu-kit';
+import inscriptions from './space-shanghai-inscriptions.json';
+import { rightToLeft, offset, type Finish, type YFrame, type YuKit } from './space-shanghai-yu-kit';
 
 const signs = [-1, 1];
 
@@ -95,7 +96,7 @@ function bar(k: YuKit, f: YFrame) {
       }
     }
   }
-  k.sign(shelf, '樓茶一第上海', [0, shelfTop + .304, .116], 2.917, .506, 'gold', 'black');
+  k.sign(shelf, rightToLeft(inscriptions.yuFirst), [0, shelfTop + .304, .116], 2.917, .506, 'gold', 'black');
   for (const s of signs) {
     k.panel('ebony', shelf, [s * 1.418, 2.751, -.039], [.082, .316, .251]);
     k.panel('amber', shelf, [s * 1.633, 1.224, -.106], [.033, .337, .018]);

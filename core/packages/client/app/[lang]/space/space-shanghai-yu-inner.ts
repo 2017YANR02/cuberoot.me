@@ -1,4 +1,5 @@
-import { frame, offset, type P, type YFrame, type YuKit } from './space-shanghai-yu-kit';
+import inscriptions from './space-shanghai-inscriptions.json';
+import { rightToLeft, frame, offset, type P, type YFrame, type YuKit } from './space-shanghai-yu-kit';
 import { roof } from './space-shanghai-yu-roof';
 import { rock, shrub, tree } from './space-shanghai-yu-flora';
 import { fret, theatreCourt } from './space-shanghai-yu-inner-gallery';
@@ -61,7 +62,7 @@ function innerGate(k:YuKit,f:YFrame) {
       k.panel('tileEdge',f,[x,4.091,.392],[.268,.101,.543]);
     }
   }
-  k.sign(f,'園內',[0,3.456,.337],.844,.472,'gold','tile');
+  k.sign(f,rightToLeft(inscriptions.yuInner),[0,3.456,.337],.844,.472,'gold','tile');
   k.panel('tile',f,[0,4.152,0],[2.874,.103,1.038]);
   roof(k,f,3.64,1.852,4.23,.872,{style:'xie',kick:.472,wood:'tile',detail:1});
   for(const s of sides){
@@ -154,7 +155,7 @@ function jingguan(k:YuKit,f:YFrame){
   k.panel('wood',f,[0,4.401,2.483],[9.759,.341,.286]);
   fret(k,f,0,3.853,2.451,9.517,.447);
   k.panel('wood',f,[0,4.461,-.237],[7.798,.213,4.497]);
-  k.sign(f,'觀靜',[0,3.748,.924],1.731,.628,'ebony','gold');
+  k.sign(f,rightToLeft(inscriptions.yuQuiet),[0,3.748,.924],1.731,.628,'ebony','gold');
   k.panel('wood',f,[0,4.142,.816],[3.379,.638,.168]);
   pendant(k,f,0,.059,4.418,1.138);
   studyFurniture(k,offset(f,0,.467,-1.665),true);
@@ -191,7 +192,7 @@ function keyiguan(k:YuKit,f:YFrame){
   }
   k.panel('wood',f,[0,3.322,2.137],[5.963,.541,.192]);
   k.panel('wood',f,[0,3.355,-1.837],[4.583,.477,.208]);
-  k.sign(f,'觀以可',[0,3.291,-1.694],1.41,.491,'ebony','cedar');
+  k.sign(f,rightToLeft(inscriptions.yuLook),[0,3.291,-1.694],1.41,.491,'ebony','cedar');
   studyFurniture(k,offset(f,0,.157,-1.744),false);
   roof(k,f,6.961,5.534,e,1.579,{style:'xie',kick:.669,detail:1});
 }
@@ -221,7 +222,7 @@ function passages(k:YuKit,f:YFrame) {
       }
     }
     if(east) {
-      k.sign(g,'天有別',[0,2.866,-1.144],1.671,.416,'black','stone');
+      k.sign(g,rightToLeft(inscriptions.yuHeaven),[0,2.866,-1.144],1.671,.416,'black','stone');
       vaseDoor(k,offset(g,-w/2,0,0,-halfPi),2.918,3.061);
     }
     roof(k,g,w+.517,3.802,3.216,1.076,{style:'round',kick:.104,detail:0});

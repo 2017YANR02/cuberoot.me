@@ -1,4 +1,5 @@
-import { frame, offset, type YuKit, type Finish, type YFrame } from './space-shanghai-yu-kit';
+import inscriptions from './space-shanghai-inscriptions.json';
+import { rightToLeft, frame, offset, type YuKit, type Finish, type YFrame } from './space-shanghai-yu-kit';
 import { roof } from './space-shanghai-yu-roof';
 import { rock, shrub } from './space-shanghai-yu-flora';
 
@@ -89,10 +90,10 @@ function shou(k:YuKit,f:YFrame) {
 
 export function library(k:YuKit) {
   const n=frame(-1079.5,2740.8,-.195),s=frame(-1075.4,2754,-.195);
-  hall(k,offset(n,.55,0,-2.54),16.55,12.15,8.15,1,'堂藻綺');
-  hall(k,offset(s,-.145,0,2.08),19.18,6.59,8.01,-1,'樓書藏');
+  hall(k,offset(n,.55,0,-2.54),16.55,12.15,8.15,1,rightToLeft(inscriptions.yuSilk));
+  hall(k,offset(s,-.145,0,2.08),19.18,6.59,8.01,-1,rightToLeft(inscriptions.yuBooks));
   shou(k,offset(n,.55,0,3.54));
-  k.sign(n,'樓月得',[.55,7.31,3.858],2.24,.65);
+  k.sign(n,rightToLeft(inscriptions.yuMoon),[.55,7.31,3.858],2.24,.65);
   // Low side galleries surround the open central light well. The west
   // return is also the white boundary seen from across the zigzag bridge.
   for (const side of signs) {

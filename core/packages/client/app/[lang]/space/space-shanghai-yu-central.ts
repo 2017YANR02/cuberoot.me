@@ -1,4 +1,5 @@
-import { frame, offset, type Finish, type P, type V, type YFrame, type YuKit } from './space-shanghai-yu-kit';
+import inscriptions from './space-shanghai-inscriptions.json';
+import { rightToLeft, frame, offset, type Finish, type P, type V, type YFrame, type YuKit } from './space-shanghai-yu-kit';
 import { rock, shrub, tree } from './space-shanghai-yu-flora';
 import { roof } from './space-shanghai-yu-roof';
 import { jadeCourt } from './space-shanghai-yu-central-stones';
@@ -282,7 +283,7 @@ function study(k:YuKit) {
   }
   k.panel('paving',g,[1.701,.047,10.493],[9.592,.159,2.36]);
   k.rail(g,[-3.03,11.456],[6.411,11.456],.125,.544,'stone','stone');
-  k.sign(f,'華玉',[0,2.923,-1.848],1.431,.598);
+  k.sign(f,rightToLeft(inscriptions.yuJade),[0,2.923,-1.848],1.431,.598);
   k.panel('wood',f,[0,3.177,-1.978],[11.486,.413,.189]);
   for(const s of sides) {
     k.panel('wood',f,[s*1.783,1.575,-1.976],[.164,3.152,.216]);

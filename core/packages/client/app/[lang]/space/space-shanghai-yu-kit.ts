@@ -9,6 +9,9 @@ import { plantMaterial } from './space-shanghai-planting';
 import { gardenLighting, yuFinish } from './space-shanghai-yu-lighting';
 import { lantern, lattice, rail, wall } from './space-shanghai-yu-woodwork';
 
+// Plaques are stored in reading order. The mesh draws glyphs from left to right.
+export const rightToLeft = (text: string) => Array.from(text).reverse().join('');
+
 export type V = [number, number, number];
 export type P = [number, number];
 export type YFrame = (x: number, y: number, z: number) => V;

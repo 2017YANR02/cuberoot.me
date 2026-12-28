@@ -1,4 +1,5 @@
-import { frame, offset, type Finish, type P, type V, type YFrame, type YuKit } from './space-shanghai-yu-kit';
+import inscriptions from './space-shanghai-inscriptions.json';
+import { rightToLeft, frame, offset, type Finish, type P, type V, type YFrame, type YuKit } from './space-shanghai-yu-kit';
 import { roof } from './space-shanghai-yu-roof';
 import { rock, shrub, tree } from './space-shanghai-yu-flora';
 
@@ -392,7 +393,7 @@ function shrineBay(k:YuKit,f:YFrame,hexu:boolean) {
     k.panel('plaster',f,[s*.946,1.855,.116],[.201,1.878,.013]);
   }
   k.panel('ebony',f,[0,3.419,.165],[4.24,.582,.224]);
-  k.sign(f,hexu?'堂煦和':'堂春點',[0,3.446,.312],2.34,.697,'black',hexu?'plaster':'gold');
+  k.sign(f,hexu?'堂煦和':rightToLeft(inscriptions.yuSpring),[0,3.446,.312],2.34,.697,'black',hexu?'plaster':'gold');
   k.panel('ebony',f,[0,1.94,.093],[1.302,2.101,.067]);
   k.panel('marble',f,[0,1.94,.134],[1.21,2.031,.02]);
   // Ink landscape in relief, with just the dominant mound and foliage masses.
@@ -623,7 +624,7 @@ function theatre(k:YuKit) {
     k.panel('wood',f,[x,4.642,-.08],[.215,.237,6.132]);
     k.panel('ebony',f,[3.093*s,4.586,0],[.222,.335,4.186]);
     k.panel('wine',f,[x,2.676,2.886],[.155,2.444,.019]);
-    const verse=s>0?'遙望樓臺斜倚夕陽添暮境':'閒談風月同浮大白趁良辰';
+    const verse=s>0?inscriptions.yuSunset:inscriptions.yuWine;
     [...verse].forEach((ch,i)=>k.sign(f,ch,[x,3.756-i*.216,2.896],.138,.189,'lime',null));
     k.panel('granite',f,[x,2.676,-3.087],[.137,2.444,.019]);
     // Pierced gilt pendants at each end of the proscenium.
@@ -774,7 +775,7 @@ function kuai(k:YuKit) {
     k.rail(f,[3.567*s,-2.164],[3.567*s,2.164],6.423,.624,'wine');
   }
   k.panel('ebony',f,[0,8.785,1.986],[6.908,.327,.213]);
-  k.sign(f,'樓快',[0,8.731,2.109],1.314,.49,'marble','cedar');
+  k.sign(f,rightToLeft(inscriptions.yuKuai),[0,8.731,2.109],1.314,.49,'marble','cedar');
   roof(k,f,8.952,5.697,9.149,1.678,{style:'xie',kick:1.081,wood:'ebony',detail:1});
 
   // Distinctive cusped pediment and badge above the upper floor. Each side

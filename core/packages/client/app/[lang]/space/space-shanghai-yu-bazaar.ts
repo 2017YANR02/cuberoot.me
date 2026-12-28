@@ -1,4 +1,5 @@
-import { frame, offset, type Finish, type P, type YFrame, type YuKit } from './space-shanghai-yu-kit';
+import inscriptions from './space-shanghai-inscriptions.json';
+import { rightToLeft, frame, offset, type Finish, type P, type YFrame, type YuKit } from './space-shanghai-yu-kit';
 import { roof } from './space-shanghai-yu-roof';
 import { rock, tree } from './space-shanghai-yu-flora';
 
@@ -288,7 +289,7 @@ function westDoor(k:YuKit,f:YFrame) {
         f(s*1.39,y-t*.454,.535),f(s*1.65,y-t*.454,.535)],.066);
     }
   }
-  for (let i=0;i<3;i++) roundel(k,f,10.54-2.02*i,'綠波廊'[i]);
+  for (let i=0;i<3;i++) roundel(k,f,10.54-2.02*i,inscriptions.yuLubolang[i]);
   k.panel('ebony',f,[0,1.72,.412],[3.84,3.27,.21]);
   sashes(k,offset(f,0,0,.514),0,1.39,3.46,1.72,6,'wood','glass',true);
   k.panel('amber',f,[0,3.24,.642],[3.58,.067,.053]);
@@ -412,7 +413,7 @@ function lubolang(k:YuKit) {
         const x=b*i;
         k.panel('black',face,[x,5.88,.49],[1.72,1.12,.12]);
         k.panel('tile',face,[x,6.44,.57],[1.45,.08,.11]);
-        k.sign(face,'綠波廊'[i-1],[x,5.88,.555],1.05,.865,'light',null);
+        k.sign(face,inscriptions.yuLubolang[i-1],[x,5.88,.555],1.05,.865,'light',null);
       }
       // Four short rail panels on a two-bay hanging gallery.
       const ledge=offset(face,w*.75,0,1.28);
@@ -503,7 +504,7 @@ function yixiu(k:YuKit,f:YFrame) {
   roof(k,offset(f,w/2,0,.53),b+1.027,5.69,15.51,1.48,{kick:1.14,lit:true,wood:'wine'});
   k.panel('wine',centre,[0,15.08,-.93],[b,.88,2.02]);
   k.panel('wine',centre,[0,15.28,.39],[b+.29,.31,1.5]);
-  k.sign(centre,'樓秀挹',[0,14.77,1.156],3.41,1.29,'light');
+  k.sign(centre,rightToLeft(inscriptions.yuYixiu),[0,14.77,1.156],3.41,1.29,'light');
   for (let i=-5;i<=5;i++) k.beam('lime',centre(i*.25,14.621,-1.59),centre(i*.25,14.621,1.11),.069);
   for (const s of [-1,1]) {
     k.panel('wine',centre,[s*1.32,14.95,.58],[.18,.19,1.24]);
@@ -572,7 +573,7 @@ function nanxiangDoor(k:YuKit,f:YFrame) {
   }
   visor(k,offset(f,0,0,.16),3.65,1.15,3.268,.085);
   sashes(k,f,0,4.57,3.57,1.96,6,'wine','paper',true);
-  k.sign(f,'南翔饅頭店',[0,signY,.197],3.99,1.11,'light');
+  k.sign(f,inscriptions.yuNanxiang,[0,signY,.197],3.99,1.11,'light');
   k.panel('light',f,[0,signY+.531,.25],[3.81,.038,.034]);
   for (const u of [-1.21,1.21]) k.panel('gold',f,[u,6.883,.27],[.295,.148,.083]);
   for (const s of [-1,1]) {
@@ -666,7 +667,7 @@ function nanxiang(k:YuKit,f:YFrame) {
         ridge(u+.36,10.56,.17),ridge(u-.1,10.56,.17),ridge(u-.1,10.712,.17)],.063);
     }
   }
-  k.sign(f,'南翔饅頭店',[10.48,7.85,.359],4.71,1.039,'light');
+  k.sign(f,inscriptions.yuNanxiang,[10.48,7.85,.359],4.71,1.039,'light');
   k.panel('light',f,[10.48,8.343,.416],[4.67,.037,.061]);
   for (const x of [8.94,12.02]) k.panel('gold',f,[x,7.34,.406],[.247,.097,.067]);
   k.panel('plaster',f,[16.9,1.94,-1.119],[3.28,3.32,2.329]);
@@ -716,7 +717,7 @@ function hubin(k:YuKit,f:YFrame) {
   for (const s of [-1,1]) {
     const u=w/2+s*.89;
     k.panel('lime',face,[u,6.495,.052],[1,.943,.124]);
-    k.sign(face,s===-1?'湖':'濱',[u,6.496,.12],.805,.77,'gold',null);
+    k.sign(face,s===-1?'湖':inscriptions.yuLakeside[1],[u,6.496,.12],.805,.77,'gold',null);
   }
   const cap=offset(face,w/2,0,-2.41);
   roof(k,cap,12.14,7.53,9.27,1.64,{kick:.93,lit:true,wood:'ebony'});

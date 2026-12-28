@@ -1,3 +1,4 @@
+import inscriptions from './space-shanghai-inscriptions.json';
 import { frame, offset, type Finish, type P, type V, type YFrame, type YuKit } from './space-shanghai-yu-kit';
 import { rock, shrub, tree } from './space-shanghai-yu-flora';
 import { roof } from './space-shanghai-yu-roof';
@@ -178,7 +179,7 @@ function gateFace(k: YuKit, f: YFrame, street: boolean) {
   k.panel('stone',f,[0,4.829,1.063],[4.185,.142,.205]);
   k.panel('marble',f,[0,3.626,.825],[.951,.552,.061]);
   if (street) {
-    k.sign(f,'園',[-.228,3.626,.858],.356,.329,'granite',null);
+    k.sign(f,inscriptions.yuGate[1],[-.228,3.626,.858],.356,.329,'granite',null);
     k.sign(f,'豫',[.228,3.626,.858],.356,.329,'granite',null);
   }
 }
@@ -468,7 +469,7 @@ function sansuiInterior(k: YuKit, f: YFrame) {
   // Recede in three planes to retain the sightline under each preceding
   // board, including at ordinary standing eye height on the entrance sill.
   tablet(k,f,'三穗堂',[0,3.553,-3.535],3.23,.832,'black','plaster');
-  tablet(k,f,'靈臺經始',[0,4.012,-1.113],3.197,.759,'gold','wood');
+  tablet(k,f,inscriptions.yuSpirit,[0,4.012,-1.113],3.197,.759,'gold','wood');
   tablet(k,f,'城市山林',[0,4.276,.937],2.954,.72,'gold','blue');
   for (const z of [-3.732,-1.295,.757,2.044,3.934]) k.panel('ebony',f,[0,4.567,z],[12.126,.211,.22]);
   for (const s of sides) {
@@ -791,7 +792,7 @@ function waterside(k: YuKit, f: YFrame) {
     tree(k,bank(s*1.213,0,-.78),5.452,4.946,s>0?'maple':'pine',928+s);
   }
   for (const z of [-3.121,2.096]) fret(k,f,[0,3.166,z],3.19,.291,'wood',8);
-  tablet(k,offset(f,0,0,0,Math.PI),'此地有崇山峻嶺',[0,3.213,3.257],2.576,.462,'marble','wood');
+  tablet(k,offset(f,0,0,0,Math.PI),inscriptions.yuMountain,[0,3.213,3.257],2.576,.462,'marble','wood');
   const sill=stepped(6.42,2.992,-2.748,2.937,4.202);
   foldedEave(k,f,stepped(7.916,3.716,-3.804,5.126,6.578),sill,3.486,.731,.762);
   floorPlate(k,'ebony',f,sill,3.791,.431);

@@ -1,3 +1,4 @@
+import inscriptions from './space-shanghai-inscriptions.json';
 import { offset, type Finish, type V, type YFrame, type YuKit } from './space-shanghai-yu-kit';
 
 const sides = [-1, 1];
@@ -234,7 +235,7 @@ function stageFront(k: YuKit, f: YFrame) {
       k.panel('stone',f,[x,(top+.418)/2,2.25],[.347,top-.418,.341]);
       k.panel('gold',f,[x,2.008,2.46],[.099,.193,.09]);
     }
-    const couplet=s>0?'天增歲月人增壽':'雲想衣裳花想容';
+    const couplet=s>0?inscriptions.yuRight:inscriptions.yuLeft;
     Array.from(couplet).forEach((c,i)=>k.sign(f,c,[s*2.62,4.275-.281*i,2.422],.166,.173,'gold',null));
     k.panel('gold',f,[s*2.62,5.256,2.283],[.374,.19,.421]);
     k.panel('wood',f,[s*2.775,4.855,2.29],[.199,.639,.31]);
@@ -334,7 +335,7 @@ export function opera(k:YuKit, f:YFrame): void {
     }
     k.panel('gold',f,[s*1.919,4.118,-2.174],[1.138,.41,.092]);
     k.panel('cedar',f,[s*1.919,4.386,-2.176],[1.187,.146,.109]);
-    k.sign(f,s===1?'入相':'出將',[s*1.919,4.117,-2.119],.627,.275,'black',null);
+    k.sign(f,s===1?'入相':inscriptions.yuEnter,[s*1.919,4.117,-2.119],.627,.275,'black',null);
   }
   // Short tie posts bear on the upper returns, holding up the side slopes.
   for(const s of sides) for(const i of [-1,0,1]) {

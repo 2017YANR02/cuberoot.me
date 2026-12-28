@@ -1,4 +1,5 @@
-import { frame, offset, type P, type V, type YFrame, type YuKit } from './space-shanghai-yu-kit';
+import inscriptions from './space-shanghai-inscriptions.json';
+import { rightToLeft, frame, offset, type P, type V, type YFrame, type YuKit } from './space-shanghai-yu-kit';
 import { roof } from './space-shanghai-yu-roof';
 import { rock, shrub } from './space-shanghai-yu-flora';
 
@@ -141,7 +142,7 @@ function gradual(k: YuKit) {
   k.panel('stone',f,[.463,.441,-5.85],[.742,.105,.721]);
   rock(k,f(.457,1.572,-5.857),[.409,1.158,.382],193,2);
   k.panel('ebony',f,[0,2.616,-2.154],[2.038,.225,.224]);
-  k.sign(f,'境佳入漸',[0,2.578,-2.009],1.515,.387,'lime','wood');
+  k.sign(f,rightToLeft(inscriptions.yuWay),[0,2.578,-2.009],1.515,.387,'lime','wood');
   for (const z of [-3.23,-7.69,-10.44]) {
     k.beam('wood',f(0,2.773,z),f(0,2.59,z),.034);
     k.lantern(f(0,2.399,z),.165,.384,'silk');
@@ -164,7 +165,7 @@ function gradual(k: YuKit) {
   });
   const gate=frame(-1114.55,2658,-.858);
   arch(k,gate,4.27,.966,1.433,3.209,false);
-  k.sign(gate,'賞清山溪',[0,2.775,.164],1.666,.411,'black','stone');
+  k.sign(gate,rightToLeft(inscriptions.yuStream),[0,2.775,.164],1.666,.411,'black','stone');
   // Planting and the paired outcrops gather the edges of the opening.
   rock(k,gate(-1.942,.818,.224),[.691,.969,.682],295,1);
   shrub(k,gate(1.976,0,-.443),.891,1.249,287);
@@ -246,7 +247,7 @@ function fish(k: YuKit) {
   k.post('tileEdge',f(0,5.88,0),.149,.203,8,.076);
   k.beam('wood',f(0,3.092,0),f(0,2.871,0),.033);
   k.lantern(f(0,2.675,0),.209,.435,'silk');
-  k.sign(offset(f,0,0,0,Math.PI/2),'榭樂魚',[0,2.75,1.649],1.231,.39);
+  k.sign(offset(f,0,0,0,Math.PI/2),rightToLeft(inscriptions.yuFish),[0,2.75,1.649],1.231,.39);
   k.panel('stone',f,[3.921,.069,0],[.357,.167,2.194]);
   k.panel('stone',f,[-3.858,.106,0],[.412,.161,2.185]);
   const link=frame(-1099.013,2658.162,-.094);
@@ -299,7 +300,7 @@ function doubleGallery(k: YuKit) {
   const west=frame(-1095.99,2656.833,-.133);
   roof(k,west,4.602,4.632,3.364,1.411,{style:'pyramid',kick:.629,wood:'ebony'});
   k.post('tileEdge',west(0,4.732,0),.141,.22,7,.095);
-  k.sign(offset(west,0,0,0,Math.PI/2),'遠不心會',[.872,2.688,1.522],1.439,.356,'lime','wood');
+  k.sign(offset(west,0,0,0,Math.PI/2),rightToLeft(inscriptions.yuHeart),[.872,2.688,1.522],1.439,.356,'lime','wood');
   const liangYi=frame(-1088.13,2654.49,-.137);
   k.panel('paving',liangYi,[0,.052,1.165],[3.163,.223,2.082]);
   k.panel('wood',liangYi,[0,.624,2.138],[3.05,.957,.144]);
@@ -312,7 +313,7 @@ function doubleGallery(k: YuKit) {
     k.lattice(offset(liangYi,s*1.52,0,1.432,-s*Math.PI/2),[0,1.979,0],1.31,1.789,'diamond','ebony',null);
   }
   roof(k,offset(liangYi,0,0,.832,Math.PI/2),3.792,4.223,3.151,1.163,{style:'roundXie',kick:.628});
-  k.sign(liangYi,'軒宜兩',[0,2.673,2.02],1.242,.401);
+  k.sign(liangYi,rightToLeft(inscriptions.yuTwo),[0,2.673,2.02],1.242,.401);
 }
 
 export function watersideWalks(k: YuKit): void {
