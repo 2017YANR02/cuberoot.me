@@ -217,10 +217,13 @@ export function useFrameBuffer(
   // 并发主要用途: A 倒退连续播放时,stepBack 到达 batch 底部时,下一 batch 正好解完 → 无边界停顿
   const MAX_CONCURRENT_DECODES = IS_MOBILE ? 1 : 2;
   const activeDecodesRef = useRef(0);
-  const decodeQueueRef = useRef<Array<() => Promise<void>>>([]);
+  // A new scrub or rewind position supersedes any pending range. Keep the
+  // active decoders running so sustained input cannot starve frame output.
+  const pendingDecodeRef = useRef<(() => Promise<void>) | null>(null);
   const pumpQueue = useCallback(() => {
-    while (activeDecodesRef.current < MAX_CONCURRENT_DECODES && decodeQueueRef.current.length > 0) {
-      const job = decodeQueueRef.current.shift()!;
+    if (activeDecodesRef.current < MAX_CONCURRENT_DECODES && pendingDecodeRef.current) {
+      const job = pendingDecodeRef.current;
+      pendingDecodeRef.current = null;
       activeDecodesRef.current++;
       job().finally(() => {
         activeDecodesRef.current--;
@@ -251,7 +254,7 @@ export function useFrameBuffer(
     // A late codec callback from a previous file must not disable the new one.
     if (seq !== prefetchSeqRef.current) return;
     prefetchSeqRef.current++;
-    decodeQueueRef.current = [];
+    pendingDecodeRef.current = null;
     setDecoderDead(true);
     setIsReady(false);
   }, []);
@@ -425,7 +428,7 @@ export function useFrameBuffer(
       decodeToPresentationRef.current = new Int32Array(0);
       cache.clear();
       // 清空 decode 队列,避免残留任务在下一视频里跑
-      decodeQueueRef.current = [];
+      pendingDecodeRef.current = null;
       prefetchSeqRef.current++; // bump seq 让正在跑的 decoder 立即 break
       // 清理 I 帧缩略图
       for (const bmp of keyThumbsRef.current.values()) bmp.close();
@@ -892,15 +895,11 @@ export function useFrameBuffer(
     }
     if (allCached) return;
 
-    // 注意: 只有"会互相 supersede 的请求"才 bump seq (drag 场景). 播放期的 prefetch
-    // 是并排排队、互不替代的, 不能 bump 否则队列里前面的批次全被当过期跳过.
-    // 这里用 cache 命中率已经过滤了重复请求,直接沿用当前 seq 即可.
     const seq = prefetchSeqRef.current;
-
-    decodeQueueRef.current.push(() => decodeRange(from, to, seq).catch(error => {
+    pendingDecodeRef.current = () => decodeRange(from, to, seq).catch(error => {
       stopDecoder(seq);
       console.warn('[FrameBuffer] exact decoder unavailable:', error);
-    }));
+    });
     pumpQueue();
   }, [isReady, decodeRange, pumpQueue, stopDecoder]);
 

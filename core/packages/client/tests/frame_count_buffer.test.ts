@@ -92,3 +92,38 @@ it('keeps dark-centred frames and releases samples, surfaces and decode caches w
     await act(async () => root.unmount());
   }
 });
+
+it.each([390, 1280])('bounds pending work and runs the latest rewind after a scrub burst at %ipx', async width => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('innerWidth', width);
+  vi.stubGlobal('EncodedVideoChunk', class {});
+  const batches: number[] = [];
+  vi.stubGlobal('VideoDecoder', class {
+    state = 'configured';
+    count = 0;
+    configure() {}
+    decode() { this.count++; }
+    async flush() { batches.push(this.count); }
+    close() { this.state = 'closed'; }
+  });
+  const { useFrameBuffer } = await import('@/app/[lang]/frame-count/useFrameBuffer');
+  const file = recording();
+  let buffer!: ReturnType<typeof useFrameBuffer>;
+  function Editor() {
+    buffer = useFrameBuffer(file, 30, null);
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  try {
+    await act(async () => root.render(createElement(Editor)));
+    batches.length = 0; // Ignore thumbnail generation.
+    await act(async () => {
+      for (let i = 0; i < 500; i++) buffer.prefetch(0, 1, 'forward');
+      buffer.prefetch(0, 1, 'backward');
+    });
+    // Active ranges decode both samples. Only the final request ends at frame zero.
+    expect(batches).toEqual(width === 390 ? [2, 1] : [2, 2, 1]);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
