@@ -175,6 +175,7 @@ it.each([
       expect(persisted?.moves).toEqual(raw.map((m, i) => ({ m, ts: ticks[i] })));
       expect(decodeGyroTrack(persisted?.gyro)).toMatchObject(motion.map(tMs => ({ frame: 'scramble', tMs })));
       const result = persisted!.videoNotation!.result;
+      expect(result).toMatchObject({ seconds: 2.75, solveStartMs: 0, cameraNotation: true });
       // Automatic grip selection can rename axes. Verify the physical turn
       // type and replay the saved notation from its actual opening.
       expect(result.lines.flatMap(line => line.moves).join(' ')).toMatch(kind === 'wide' ? /\b[urfdlb]'/ : /[MES]'/);

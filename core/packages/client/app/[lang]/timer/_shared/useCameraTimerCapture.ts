@@ -55,7 +55,11 @@ async function cameraTimerReview(result: TimerReconstructionResult, elapsedMs: n
   if (!observation.moves.length) return null;
   // The same verified formatter as file review consumes the measured layer
   // motion. The raw face turns alone cannot reconstruct wide or slice turns.
-  const analysis = await analyzeVideoSolve(observation, undefined, language, !!search.inferred_scramble, undefined, () => {});
+  // File review normally rebases text to the first gesture. Here the timer
+  // owns the clock, including pickup, so timestamps must match moves and gyro.
+  const moves = observation.moves.map(move => ({ ...move, ts: Math.min(elapsedMs, move.ts) }));
+  const analysis = await analyzeVideoSolve({ ...observation, moves, solveStartMs: 0, timeMs: elapsedMs },
+    undefined, language, !!search.inferred_scramble, undefined, () => {});
   if (!analysis?.solved || !analysis.result.text) return null;
 
   const { GyroRecorder, encodeGyroTrack } = await import('@cuberoot/shared/smart-cube/gyro-track');
@@ -74,8 +78,9 @@ async function cameraTimerReview(result: TimerReconstructionResult, elapsedMs: n
   }
   const gyro = encodeGyroTrack(track.take(), 'scramble');
   return {
-    moves: observation.moves.map(move => ({ ...move, ts: Math.min(elapsedMs, move.ts) })),
-    videoNotation: { method: analysis.method, grip: analysis.result.openingRotation, result: analysis.result },
+    moves,
+    videoNotation: { method: analysis.method, grip: analysis.result.openingRotation,
+      result: { ...analysis.result, cameraNotation: true } },
     ...(gyro && { gyro }),
   };
 }
