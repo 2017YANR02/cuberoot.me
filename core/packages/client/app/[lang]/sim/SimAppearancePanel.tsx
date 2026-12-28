@@ -4,7 +4,7 @@ import MaglevControls from './MaglevControls';
 import Workshop from './workshop/Workshop';
 import Showroom, { ShowroomActions, type View } from './experience/Showroom';
 import { hasKit } from '@/lib/wca-hardware/kits';
-import FactoryControls, { ModelPicker, PartialTurnHint } from './FactoryControls';
+import FactoryControls, { ModelPicker, PartialTurnToggle } from './FactoryControls';
 import SimMenuSelect from './SimMenuSelect';
 import { Tooltip } from '@/components/Tooltip';
 import MoreToggle from '@/components/MoreToggle';
@@ -587,14 +587,14 @@ export default function SimAppearancePanel({
             <details className="sim-ges" open>
               <MoreToggle as="summary">{t('魔方调校', 'Puzzle tuning')}</MoreToggle>
               <ModelPicker puzzle={puzzleKind} active={open} stock={speedCube?.stock}
-                finish={design?.edition === 'original' ? undefined : design?.edition ?? speedCube?.finish}
+                finish={design?.edition ?? speedCube?.finish}
                 choose={(model, edition, target) => {
                   onRendererChange('group', model, edition);
                   if (target && settings.autoUnbox && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                     launch('unbox', target);
                   } else setExperience(null);
                 }} />
-              {puzzleKind === 3 && !speedCube?.stock && <Workshop controls={speedCube} change={onRendererChange}
+              {puzzleKind === 3 && speedCube && !speedCube.stock && <Workshop controls={speedCube} change={onRendererChange}
                 sound={settings.turnSound} onSound={enabled => set('turnSound', enabled)} plainCaps={plainCaps}
                 hold={settings.holdPartialTurn} setHold={enabled => set('holdPartialTurn', enabled)}
                 turns={settings.pointerTurns !== false} enableTurns={() => set('pointerTurns', true)} onOpen={onExperienceOpen}/>}
@@ -611,12 +611,10 @@ export default function SimAppearancePanel({
               />}
             </details>
           )}
-          {untunedOrder && !exploded && settings.pointerTurns !== false && <>
-            <Toggle label={t('半转停', 'Hold partial turn')} value={settings.holdPartialTurn}
-              onChange={v => set('holdPartialTurn', v)} />
-            {settings.holdPartialTurn && <PartialTurnHint response={defaultTurnResponse(90, untunedOrder)}
+          {untunedOrder && !exploded && settings.pointerTurns !== false &&
+            <PartialTurnToggle value={settings.holdPartialTurn} onChange={v => set('holdPartialTurn', v)}
+              response={defaultTurnResponse(90, untunedOrder)}
               inner={untunedOrder > 2 ? defaultTurnResponse(90, untunedOrder, true) : undefined} />}
-          </>}
           <div className="sim-view-settings" data-speed-cube={speedCube ? true : undefined}>
           <div className="sim-puzzle-sliders">
             {speedCube && canSpreadPart(speedCube.factory, speedCube.part, speedCube.bare) && <Slider label={t('拆解程度', 'Spread')} value={speedCube.spread}

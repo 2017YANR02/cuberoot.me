@@ -35,7 +35,7 @@ export default function WeiLongSelector({ value, onChange }: {
   const groups = [t('常规版', 'Standard'), t('特别版', 'Special editions'), 'SE', 'PiCube', t('智能魔方', 'Smart cubes')];
   const group = (item: typeof v) => item.ai ? 4 : item.picube ? 3 : item.se ? 2
     : item.anniversary || item.color === 'blue' || item.ferrocore ? 1 : 0;
-  return <div className="sim-ges-row">
+  return <>
     <label>{t('版本', 'Edition')}
       <select className="sim-puzzle-select" value={v.id}
         onChange={event => onChange(weiLongVersion(event.target.value).id)}>
@@ -53,5 +53,5 @@ export default function WeiLongSelector({ value, onChange }: {
       {v.edgeRepulsion && t('，带棱斥', ', repelling edge magnets')}
       {v.spring ? t('，弹簧回弹', ', springs') : t('，磁悬浮回弹', ', MagLev')}
     </small>
-  </div>;
+  </>;
 }

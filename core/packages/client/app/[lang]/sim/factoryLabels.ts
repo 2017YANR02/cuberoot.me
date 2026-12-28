@@ -4,6 +4,10 @@ import type { FactoryChoice } from './factorySelection';
 
 type Translate = (zh: string, en: string) => string;
 
+export function cubeRootEditions(t: Translate) {
+  return { original: t('贴纸', 'Stickers'), matte: t('磨砂', 'Matte'), uv: t('亮面', 'Glossy') };
+}
+
 export function magneticRods(t: Translate, model: MaglevSettings['model'] | undefined, limited = false) {
   return limited
     ? [t('弱', 'Weak'), t('中', 'Medium'), t('强', 'Strong')]

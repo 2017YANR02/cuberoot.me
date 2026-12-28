@@ -92,10 +92,10 @@
 .cut-add {
   align-self: flex-start;
   font-size: 12px;
-  color: var(--accent);
+  color: var(--primary);
   padding: 2px 4px;
 }
-.cut-add:hover { color: color-mix(in srgb, var(--accent) 80%, var(--foreground)); }
+.cut-add:hover { text-decoration: underline; }
 
 .cut-desc-row {
   display: flex;

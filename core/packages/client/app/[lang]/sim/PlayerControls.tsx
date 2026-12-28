@@ -3352,7 +3352,7 @@ export default function PlayerControls({
     <ResetDefaultsButton
       onReset={() => {
         onSettingsChange(DEFAULT_SETTINGS);
-        if (speedCube) onRendererChange?.('group');
+        if (caps.hasModelChoice) onRendererChange?.('group');
         getNativePgSoftwareView(twistyPlayerRef?.current)?.resetView?.();
         if (world) resetWorldView(world, DEFAULT_SETTINGS);
       }}
@@ -3376,7 +3376,7 @@ export default function PlayerControls({
     }}>{t('撤销', 'Undo')}</button>}</Tooltip>
   );
   const endTools = <>
-    <Tooltip content={t('清空公式', 'Clear algorithm')}>{tip => <button {...tip} onClick={() => editDrafts(setupDraft, '')}><Eraser size={13} />{t('清空公式', 'Clear algorithm')}</button>}</Tooltip>
+    <Tooltip content={t('清空公式', 'Clear algorithm')}>{tip => <button {...tip} className="sim-danger" onClick={() => editDrafts(setupDraft, '')}><Eraser size={13} />{t('清空公式', 'Clear algorithm')}</button>}</Tooltip>
     <Tooltip content={t('重置为还原态', 'Reset to solved')}>{tip => <button {...tip} type="button" onClick={() => editDrafts('', '')}>{t('重置', 'Reset')}</button>}</Tooltip>
     <Tooltip content={t('复制本页链接(含打乱 / 解法)', 'Copy this page link (with scramble / solution)')}>{tip => <button {...tip}
       onClick={handleCopyLink}

@@ -8,27 +8,9 @@
   gap: 10px;
 }
 
-.sim-player-row button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 38px;
-  height: 38px;
-  padding: 0 10px;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--foreground);
-  font-size: 15px;
-  cursor: pointer;
-}
-.sim-player-row button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--foreground) 8%, transparent);
-}
-.sim-player-row button:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
+/* The textarea draws the glyphs over this highlight, so keep it translucent. */
+.sim-page .sim-player-hl .current { background: color-mix(in srgb, var(--foreground) 23%, transparent); }
+.sim-page .sim-player-input--formatted { --accent: var(--foreground); }
 
 .sim-player-moves {
   display: flex;
@@ -44,12 +26,12 @@
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 .sim-player-moves span.done {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
   color: var(--foreground);
 }
 .sim-player-moves span.current {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--primary);
+  color: var(--primary-foreground);
   font-weight: 600;
 }
 
@@ -101,23 +83,17 @@
 
 .sim-stickering-clear {
   padding: 2px 6px;
-  border: 1px solid var(--border-default);
-  border-radius: 4px;
+  border: 0;
+  border-radius: 999px;
   background: transparent;
-  color: var(--muted-foreground);
+  color: var(--destructive);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
-
-.sim-stickering-clear:hover {
-  border-color: var(--destructive);
-  color: var(--destructive);
-}
-
-.sim-stickering-clear.sim-stickering-history { display: inline-flex; align-items: center; }
-.sim-stickering-clear.sim-stickering-history:hover:not(:disabled) { border-color: var(--border-strong); color: var(--foreground); }
-.sim-stickering-clear.sim-stickering-history:disabled { border-color: var(--border-default); color: var(--faint-foreground); cursor: default; }
+.sim-stickering-clear.sim-stickering-history { display: inline-flex; align-items: center; color: var(--foreground); }
+.sim-stickering-clear:enabled:hover { background: var(--menu-row-hover); }
+.sim-stickering-clear:disabled { color: var(--faint-foreground); cursor: default; }
 
 .sim-player-tools {
   display: flex;
@@ -134,29 +110,48 @@
   gap: 8px;
   font-size: 14px;
 }
-/* 只命中工具行的直接子按钮(逆 / 清空 / 复制链接 / 镜像);消步的 PillToggle 是
-   .sim-toggle 的孙级,用 `>` 排除掉,否则方框/边框会把圆滑钮压扁。 */
+/* Only direct actions share the pill style. Nested switches keep their own track. */
 .sim-player-tools > button,
-.sim-person-avatar > button {
+.sim-person-avatar > button,
+.sim-player-scramble {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   height: 34px;
   padding: 0 14px;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--foreground);
   font-size: 14px;
   cursor: pointer;
 }
-.sim-player-tools > button:hover,
-.sim-person-avatar > button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+.sim-player-tools > button:not(.btn-primary),
+.sim-person-avatar > button,
+.sim-player-scramble {
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--foreground);
+}
+.sim-player-scramble { min-width: 38px; height: 38px; padding-inline: 10px; }
+.sim-player-tools > button.sim-danger {
+  background: transparent;
+  color: var(--destructive);
+}
+.sim-player-tools > button:where(:not(.btn-primary)):enabled:hover,
+.sim-person-avatar > button:enabled:hover,
+.sim-player-scramble:enabled:hover { background: var(--menu-row-pressed); }
+.sim-player-tools > button:enabled:active,
+.sim-person-avatar > button:enabled:active,
+.sim-player-scramble:enabled:active { opacity: .68; }
+.sim-player-tools > button:where(:not(.btn-primary)):focus-visible,
+.sim-person-avatar > button:focus-visible,
+.sim-player-scramble:focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: var(--menu-row-pressed);
 }
 .sim-player-tools > button.sim-link-copied,
 .sim-player-tools > button.sim-link-copied:hover {
-  border-color: var(--signal-success);
   color: var(--signal-success);
   background: color-mix(in srgb, var(--signal-success) 12%, transparent);
 }
@@ -166,20 +161,23 @@
   max-width: 100%;
   height: 34px;
   padding: 0 8px;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
   color: var(--foreground);
   font: inherit;
   font-size: 14px;
   cursor: pointer;
 }
 .sim-transform-select option { background: var(--background); color: var(--foreground); }
-.sim-player-tools > button.sim-transform-active {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-soft);
+.sim-player-tools > button.sim-transform-active,
+.sim-player-tools > button.sim-transform-active:enabled:hover,
+.sim-person-avatar > button[aria-pressed="true"],
+.sim-person-avatar > button[aria-pressed="true"]:enabled:hover {
+  color: var(--primary-foreground);
+  background: var(--primary);
 }
+.sim-player-scramble:disabled,
 .sim-transform-select:disabled,
 .sim-player-tools > button:disabled { opacity: 0.45; cursor: default; }
 /* Edit mode occupies the existing solution field; no second algorithm panel. */
@@ -211,8 +209,8 @@
 .sim-inline-moves .sim-move-token { padding: 0 2px; border-radius: 3px; }
 .sim-inline-moves .sim-move-start { padding: 0 4px; font-size: 12px; color: var(--muted-foreground); }
 .sim-inline-moves button:hover,
-.sim-move-menu button:hover { background: var(--muted); }
-.sim-inline-moves button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.sim-move-menu button:hover { background: var(--menu-row-pressed); }
+.sim-inline-moves button[aria-pressed="true"] { background: var(--menu-row-pressed); color: var(--primary); }
 .sim-move-menu {
   /* Fixed body portal; AlgTransformPanel clamps both axes to the visual viewport. */
   position: fixed;
@@ -238,7 +236,7 @@
 .sim-move-menu-heading button { display: inline-flex; padding: 4px; }
 .sim-move-rotations { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .sim-move-rotations button,
-.sim-move-menu > button { padding: 7px; border: 1px solid var(--border-default); border-radius: 5px; }
+.sim-move-menu > button { padding: 7px; border-radius: 999px; background: var(--muted); }
 .sim-move-note { flex-basis: 100%; color: var(--muted-foreground); font-size: 12px; }
 .sim-player-tools > .sim-move-note { order: 1; }
 
@@ -333,32 +331,6 @@
   .sim-appearance-presets .compact-select-trigger { min-height: 44px; height: auto; }
 }
 
-.sim-player-scramble {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 38px;
-  padding: 0 12px;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--foreground);
-  font-size: 14px;
-  cursor: pointer;
-}
-.sim-player-scramble:hover {
-  background: color-mix(in srgb, var(--foreground) 8%, transparent);
-}
-.sim-player-scramble:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.sim-player-scramble:disabled:hover {
-  background: transparent;
-}
-.sim-player-scramble-optimal:hover {
-  background: transparent;
-}
 .sim-spin {
   animation: sim-spin 0.8s linear infinite;
 }
@@ -428,7 +400,7 @@
   border: 0;
   padding: 2px 0;
   background: none;
-  color: var(--accent);
+  color: var(--primary);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -651,14 +623,13 @@
   padding: 6px 12px;
   font: inherit;
   color: var(--foreground);
-  background: none;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
+  background: var(--muted);
+  border: 0;
+  border-radius: 999px;
   cursor: pointer;
 }
 .sim-picture-toolbar > button:hover {
-  border-color: var(--border-strong);
-  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  background: var(--menu-row-pressed);
 }
 .sim-picture-toolbar > button:disabled,
 .sim-picture-face-main:disabled {
@@ -669,11 +640,8 @@
   flex: none;
   width: 44px;
   padding: 0;
-  color: var(--muted-foreground);
-  border: 0;
-}
-.sim-picture-toolbar > .sim-picture-clear-all:hover:not(:disabled) {
   color: var(--destructive);
+  background: transparent;
 }
 .sim-picture-toolbar > .sim-picture-clear-all:disabled {
   cursor: default;
@@ -781,8 +749,8 @@
   flex: none;
   width: 30px;
   height: 30px;
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--primary);
+  background: var(--menu-row-pressed);
   border-radius: 8px;
 }
 .sim-picture-crop-heading h3 {
@@ -1111,15 +1079,15 @@
   height: 22px;
 }
 .sim-swatch:hover .sim-swatch-box {
-  border-color: var(--accent-foreground);
+  border-color: var(--foreground);
 }
 .sim-swatch.active .sim-swatch-box {
-  outline: 2px solid var(--accent-foreground);
+  outline: 2px solid var(--foreground);
   outline-offset: 1px;
 }
 .sim-swatch:hover .ccc-chip,
 .sim-swatch.active .ccc-chip {
-  --chip-edge: var(--accent-foreground);
+  --chip-edge: var(--foreground);
 }
 .sim-swatch-input {
   position: absolute;
@@ -1136,15 +1104,15 @@
   padding: 0 8px;
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--background);
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
   color: var(--foreground);
   cursor: pointer;
   align-self: flex-end;
 }
 .sim-face-color-reset:hover {
-  background: var(--accent);
+  background: var(--menu-row-pressed);
 }
 
 .sim-keyboard-section {
@@ -1232,9 +1200,9 @@
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 .skewb-guide-chip.is-active {
-  color: var(--accent-foreground);
-  background: var(--accent);
-  border-color: var(--accent);
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: var(--primary);
 }
 .skewb-guide-restore {
   align-self: flex-start;
@@ -1245,9 +1213,9 @@
   font: inherit;
   font-size: 12px;
   color: var(--muted-foreground);
-  background: none;
-  border: 1px solid var(--border-default);
-  border-radius: 5px;
+  background: var(--muted);
+  border: 0;
+  border-radius: 999px;
   cursor: pointer;
 }
 .skewb-guide-restore:hover {
@@ -1331,8 +1299,8 @@
   padding: 4px;
 }
 .sim-view-tools .playback-bar-btn[aria-pressed="true"]:not(.playback-bar-backview-btn) {
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--primary);
+  background: var(--menu-row-pressed);
 }
 .sim-playback-speed { width: min(140px, 100%); min-width: 0; justify-self: start; }
 .sim-playback-speed > .sim-slider { width: 100%; min-width: 0; }
@@ -1359,9 +1327,9 @@
 .sim-research-enable button {
   font: inherit;
   color: var(--foreground);
-  background: transparent;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
+  background: var(--muted);
+  border: 0;
+  border-radius: 999px;
   padding: 6px 10px;
   cursor: pointer;
 }
@@ -1446,7 +1414,11 @@
   box-sizing: border-box;
 }
 .sim-edit-tools .sim-transform-select { text-align: center; }
-.sim-edit-tools .compact-select-trigger {
+.sim-transform-scope { display: flex; align-items: center; gap: 6px; }
+.sim-transform-scope > .sim-menu-select { flex: 1; }
+.sim-edit-tools .sim-menu-select > .compact-select-trigger {
+  border: 0;
+  border-radius: 999px;
   width: 100%;
   min-height: 34px;
   justify-content: center;
@@ -1647,15 +1619,16 @@
   min-height: 36px;
   padding: 5px 12px;
   color: var(--foreground);
-  border-color: var(--border-strong);
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
   font-size: inherit;
   font-weight: 600;
   text-decoration: none;
 }
 .finger-guide-annotation-links .finger-guide-example-link {
-  background: var(--accent);
-  color: var(--accent-foreground);
-  border-color: transparent;
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 .finger-guide-annotation-links a:hover { text-decoration: underline; }
 .finger-guide .skewb-guide-chip { font-family: inherit; }
@@ -1804,7 +1777,7 @@
   box-shadow: 0 0 0 3px var(--background);
 }
 .finger-guide-stage-caption:is([data-phase='turn'], [data-phase='prepare'], [data-phase='regrip'], [data-phase='settle'], [data-phase='handoff']) {
-  --finger-guide-dot: var(--accent);
+  --finger-guide-dot: var(--primary);
 }
 .finger-guide-stage-caption:is([data-phase='pose'], [data-phase='end']) {
   --finger-guide-dot: color-mix(in srgb, var(--signal-success) 65%, var(--foreground));

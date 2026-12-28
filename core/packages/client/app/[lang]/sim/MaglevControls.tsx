@@ -3,7 +3,7 @@
 import { factoryResponse, maglevClearance, maglevResponse, type MaglevSettings, type WeiLongLight } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import { useT } from '@/hooks/useT';
 import { Toggle } from './SettingDrawer';
-import { AlignmentNote, PartialTurnHint, SkinToggle, type HardwarePanelProps } from './FactoryControls';
+import { TuningInfo, PartialTurnToggle, SkinToggle, type HardwarePanelProps } from './FactoryControls';
 import type { SpeedCubeControls } from './simCaps';
 import HardwareDial from './HardwareDial';
 import { magneticRods } from './factoryLabels';
@@ -19,6 +19,13 @@ export default function MaglevControls({ controls, holdPartial, onHoldChange, po
   const rods = magneticRods(t, model, !!limited);
   const limits = maglevClearance(maglev);
   const hardware = controls.stock?.selected.hardware;
+  const instructions = drive === 'moyu'
+    ? t('顺时针调轴距，逆时针调弹力。轻点外圈或内圈可进一档。', 'Drag clockwise for travel or counterclockwise for tension. Tap either ring for one click.')
+    : drive === 'mfg'
+      ? t('逆时针调轴距，顺时针调弹力。外侧指针读轴距，内侧指针读弹力。', 'Turn counterclockwise for travel and clockwise for tension. Read travel at the outer mark and tension at the inner mark.')
+      : drive === 'tornado'
+        ? t('逆时针调轴距，顺时针调弹力。圆孔读轴距，外侧标记读弹力。', 'Turn counterclockwise for travel and clockwise for tension. Read travel in the round window and tension at the outer mark.')
+        : t('内圈调轴距，外圈调弹力。轻点或顺时针拖动，六面同步。', 'The inner dial sets travel and the outer dial sets tension. Tap or drag clockwise to adjust all six faces.');
   const change = (patch: Partial<MaglevSettings>) => {
     dials.sync(patch, true);
     if (patch.edgeMagnet != null && maglev.edgeMagnet != null) dials.edgeRodChanged(maglev.edgeMagnet, patch.edgeMagnet);
@@ -80,30 +87,18 @@ export default function MaglevControls({ controls, holdPartial, onHoldChange, po
       {(!part || part === 'center') && <Toggle label={t('中心盖', 'Center caps')} value={!uncap} onChange={on => onMaglevChange(maglev, !on)}/>}
       <SkinToggle controls={controls} />
     </div>
-    <div className="sim-spread-tools">
+    <div className="sim-spread-tools sim-tuning-tools">
       {(!!spread || uncap || part) && <button type="button" onClick={() => onMaglevChange(maglev, false, 0)}>
         {t('装回魔方', 'Reassemble')}
       </button>}
       <button type="button" onClick={() => change(defaults)}>{t('重置调校', 'Reset tuning')}</button>
+      {controls.stock && <TuningInfo stock={controls.stock} instructions={instructions}
+        clearance={t(`外层正容错约 ${Math.round(limits.forward)}°，逆容错约 ${Math.round(limits.reverse)}°`,
+          `Outer forward cut ≈ ${Math.round(limits.forward)}°, reverse cut ≈ ${Math.round(limits.reverse)}°`)} />}
+      {pointerTurns ? <PartialTurnToggle value={!!holdPartial} onChange={onHoldChange}
+        response={maglevResponse(maglev, hardware?.alignment, hardware?.edition)}
+        inner={hardware && factoryResponse(hardware, 90, 3, true)} /> :
+        <button type="button" onClick={onEnableTurns}>{t('开启手拧', 'Enable drag turns')}</button>}
     </div>
-    <small>{drive === 'moyu'
-      ? t('顺时针调轴距，逆时针调弹力。轻点外圈或内圈可进一档。', 'Drag clockwise for travel or counterclockwise for tension. Tap either ring for one click.')
-      : drive === 'mfg'
-        ? t('逆时针调轴距，顺时针调弹力。外侧指针读轴距，内侧指针读弹力。', 'Turn counterclockwise for travel and clockwise for tension. Read travel at the outer mark and tension at the inner mark.')
-        : drive === 'tornado'
-          ? t('逆时针调轴距，顺时针调弹力。圆孔读轴距，外侧标记读弹力。', 'Turn counterclockwise for travel and clockwise for tension. Read travel in the round window and tension at the outer mark.')
-          : t('内圈调轴距，外圈调弹力。轻点或顺时针拖动，六面同步。', 'The inner dial sets travel and the outer dial sets tension. Tap or drag clockwise to adjust all six faces.')}</small>
-    {controls.stock && <AlignmentNote stock={controls.stock} />}
-    <div className="sim-ges-row">
-      <small>{t('外层正容错约', 'Outer forward cut ≈')} {Math.round(limits.forward)}°&ensp;{t('逆容错约', 'Reverse cut ≈')} {Math.round(limits.reverse)}°</small>
-      {pointerTurns && <Toggle label={t('半转停', 'Hold partial turn')} value={!!holdPartial} onChange={onHoldChange}/>}
-    </div>
-    {!pointerTurns ? (
-      <div className="sim-spread-tools"><small>{t('手拧已关闭。', 'Drag turns are off.')}</small>
-        <button type="button" onClick={onEnableTurns}>{t('开启手拧', 'Enable drag turns')}</button>
-      </div>
-    ) : holdPartial ? <PartialTurnHint response={maglevResponse(maglev, hardware?.alignment, hardware?.edition)}
-      inner={hardware && factoryResponse(hardware, 90, 3, true)} /> :
-      <small>{t('靠近原位或下一格松手都会归位。打开半转停，可以停在中途再试拧相邻层。', 'Release near the start or the next position to snap into place. Enable hold to try turning an adjacent layer mid-stroke.')}</small>}
   </>;
 }

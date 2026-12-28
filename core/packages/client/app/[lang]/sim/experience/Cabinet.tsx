@@ -117,7 +117,7 @@ export default function Cabinet({ current, discipline, onApply, onUnbox }: {
         <strong>{t('当前调校', 'Current setup')}</strong>
         <Tuning choice={current}/>
       </div>
-      <button data-hardware-control type="button" className={styles.save} disabled={saved} onClick={() => save(current)}>
+      <button data-hardware-control type="button" className="btn-primary" disabled={saved} onClick={() => save(current)}>
         {saved ? <Check size={16}/> : <Bookmark size={16}/>}
         {saved ? t('已收藏', 'Saved') : t('收藏当前调校', 'Save setup')}
       </button>
