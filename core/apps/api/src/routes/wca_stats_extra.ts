@@ -1227,13 +1227,14 @@ wcaStatsExtraRoutes.get('/wca/success-rate', async (c) => {
   params.push(size, offset);
 
   const rows = await query<{
-    wca_id: string; country_id: string;
+    rank: string; wca_id: string; country_id: string;
     iso2: string | null;
     solved: number; attempted: number; pct_x10000: number;
     person_name: string;
   }>(
     `
-    SELECT sr.wca_id, sr.country_id,
+    SELECT RANK() OVER (ORDER BY sr.pct_x10000 DESC) AS rank,
+           sr.wca_id, sr.country_id,
            co.iso2 AS iso2,
            sr.solved, sr.attempted, sr.pct_x10000,
            p.name AS person_name
@@ -1258,7 +1259,7 @@ wcaStatsExtraRoutes.get('/wca/success-rate', async (c) => {
   return c.json({
     event, country: cn.continentId ?? cn.id, scope, minAttempted, page, size, total,
     rows: rows.map(r => ({
-      wcaId: r.wca_id, name: r.person_name,
+      rank: Number(r.rank), wcaId: r.wca_id, name: r.person_name,
       countryId: r.country_id, iso2: r.iso2,
       solved: r.solved, attempted: r.attempted,
       percentage: r.pct_x10000 / 100, // → "99.99"
@@ -1290,7 +1291,7 @@ wcaStatsExtraRoutes.get('/wca/all-events-done', async (c) => {
   }
   const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
   // Sort the entire filtered set before pagination; unfinished rows stay last.
-  const daysOrder = `aed.days_to_complete ${order === 'desc' ? 'DESC' : 'ASC'} NULLS LAST, aed.wca_id ASC`;
+  const daysOrder = `aed.days_to_complete ${order === 'desc' ? 'DESC' : 'ASC'} NULLS LAST`;
   const orderBy = onlyDone
     ? daysOrder
     : `aed.done_count DESC, ${daysOrder}`;
@@ -1298,7 +1299,7 @@ wcaStatsExtraRoutes.get('/wca/all-events-done', async (c) => {
   params.push(size, offset);
 
   const rows = await query<{
-    wca_id: string; country_id: string;
+    rank: string; wca_id: string; country_id: string;
     iso2: string | null;
     done_count: number; is_done: boolean;
     first_comp_id: string | null; first_comp_date: string | null;
@@ -1308,7 +1309,8 @@ wcaStatsExtraRoutes.get('/wca/all-events-done', async (c) => {
     person_name: string;
   }>(
     `
-    SELECT aed.wca_id, aed.country_id,
+    SELECT RANK() OVER (ORDER BY ${orderBy}) AS rank,
+           aed.wca_id, aed.country_id,
            co.iso2 AS iso2,
            aed.done_count, aed.is_done,
            aed.first_comp_id, aed.first_comp_date,
@@ -1321,7 +1323,7 @@ wcaStatsExtraRoutes.get('/wca/all-events-done', async (c) => {
     LEFT JOIN wca_countries co ON co.id = aed.country_id
     LEFT JOIN wca_competitions ac ON ac.id = aed.achievement_comp_id
     ${whereSql}
-    ORDER BY ${orderBy}
+    ORDER BY ${orderBy}, aed.wca_id ASC
     LIMIT ? OFFSET ?
     `,
     params,
@@ -1337,7 +1339,7 @@ wcaStatsExtraRoutes.get('/wca/all-events-done', async (c) => {
   return c.json({
     country: cn.continentId ?? cn.id, onlyDone, order, page, size, total,
     rows: rows.map(r => ({
-      wcaId: r.wca_id, name: r.person_name,
+      rank: Number(r.rank), wcaId: r.wca_id, name: r.person_name,
       countryId: r.country_id, iso2: r.iso2,
       doneCount: r.done_count, isDone: r.is_done,
       firstCompId: r.first_comp_id, firstCompDate: r.first_comp_date,

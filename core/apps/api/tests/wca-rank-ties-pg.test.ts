@@ -25,6 +25,13 @@ describe.skipIf(!path)('WCA rankings across page boundaries', () => {
       CREATE TEMP TABLE wca_countries(id text, iso2 text, continent_id text);
       INSERT INTO wca_countries VALUES ('China','CN','_Asia'),('Italy','IT','_Europe');
       CREATE TEMP TABLE wca_competitions(id text, name text, city text, country_iso2 text);
+      CREATE TEMP TABLE wca_success_rate(wca_id text, country_id text, solved int, attempted int, pct_x10000 int, event_id text default '333bf');
+      INSERT INTO wca_success_rate(wca_id,country_id,solved,attempted,pct_x10000)
+        VALUES ('a','Italy',9,9,10000),('b','China',4,5,8000),('c','China',8,10,8000),('d','China',3,5,6000);
+      CREATE TEMP TABLE wca_all_events_done(wca_id text, country_id text, done_count int, is_done boolean, first_comp_id text,
+        first_comp_date date, achievement_comp_id text, achievement_comp_date date, days_to_complete int, total_comp_count int);
+      INSERT INTO wca_all_events_done(wca_id,country_id,done_count,is_done,days_to_complete)
+        VALUES ('a','Italy',17,true,200),('b','China',17,true,300),('c','China',17,true,300),('d','China',16,false,null);
       CREATE TEMP TABLE historical_ranks_year_storage(wca_id text, country_id text, single int, single_world_rank int,
         event_id text default '333', year int default 2025, pb_detail_year int,
         best_single_comp_id text, best_single_date date, best_single_attempts int[]);
@@ -56,6 +63,9 @@ describe.skipIf(!path)('WCA rankings across page boundaries', () => {
   });
 
   it.each([
+    '/wca/success-rate?country=CN',
+    '/wca/all-events-done?order=desc',
+    '/wca/all-events-done?country=CN&onlyDone=0',
     '/wca/historical-ranks?year=2025&country=_Asia',
     '/wca/all-results?event=333',
     '/wca/sum-of-ranks?type=single',

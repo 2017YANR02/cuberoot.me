@@ -26,7 +26,7 @@ import { ContentSkeleton } from '@/components/ContentSkeleton';
 const PAGE_SIZE_OPTIONS = [50, 100, 200];
 
 interface Row {
-  wcaId: string; name: string;
+  rank: number; wcaId: string; name: string;
   countryId: string; iso2: string | null;
   doneCount: number; isDone: boolean;
   firstCompId: string | null; firstCompDate: string | null;
@@ -70,7 +70,7 @@ function AllEventsDonePageInner() {
     let active = true;
     setLoading(true); setError(null);
     const qs = new URLSearchParams();
-    qs.set('v', '2');
+    qs.set('v', '3');
     qs.set('onlyDone', onlyDone ? '1' : '0');
     qs.set('order', order);
     qs.set('page', String(page));
@@ -143,9 +143,9 @@ function AllEventsDonePageInner() {
                 </tr>
               </thead>
               <tbody>
-                {data.rows.map((r, i) => (
+                {data.rows.map(r => (
                   <tr key={r.wcaId}>
-                    <td className="wse-rank-col">{(page - 1) * size + i + 1}</td>
+                    <td className="wse-rank-col">{r.rank}</td>
                     <td>
                       <PersonLink wcaId={r.wcaId} name={r.name} isZh={isZh} />
                     </td>
