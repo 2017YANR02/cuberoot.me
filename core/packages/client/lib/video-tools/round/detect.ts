@@ -1,32 +1,18 @@
-import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
+import { ALL_FORMATS, BlobSource, Input } from 'mediabunny';
+import { scanFrames } from './scan-frames';
 import { sceneCutTime } from './timing';
 import { hz, locate } from './locate';
 import { bounds, parseScore, type Clip, type Source } from './project';
-
-function* times({ timeline, duration }: Source) {
-  for (let i = 0; i / hz < duration; i++) {
-    yield timeline ? timeline.decoderTime(i / hz) + .000001 : i / hz;
-  }
-}
 
 async function scan(source: Source, signal: AbortSignal, progress: (time: number) => void) {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(source.file) });
   const motion: number[] = [], cuts: number[] = [];
   try {
-    const track = await input.getPrimaryVideoTrack();
-    if (!track) throw new Error('Missing video');
     const width = 64, height = 36;
-    const sink = new CanvasSink(track, { width, height, fit: 'fill', poolSize: 2 });
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     const last = new Uint8Array(width * height);
-    for await (const frame of sink.canvasesAtTimestamps(times(source))) {
-      signal.throwIfAborted();
+    for await (const frame of scanFrames(input, source, { width, height, fps: hz, start: 0, stop: source.duration }, signal)) {
       if (!frame) { motion.push(0); continue; }
-      ctx.drawImage(frame.canvas, 0, 0);
-      const pixels = ctx.getImageData(0, 0, width, height).data;
+      const { pixels } = frame;
       let energy = 0, changed = 0;
       for (let k = 0; k < last.length; k++) {
         const gray = (pixels[k * 4] + 2 * pixels[k * 4 + 1] + pixels[k * 4 + 2]) >> 2;
