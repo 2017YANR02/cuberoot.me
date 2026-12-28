@@ -39,6 +39,15 @@ test('matching preserves a pause and shares the fitted movie times with captions
   expect(filmCues({ ...clip, score: '3' })).toEqual(manualCues(plan, 8, 11));
 });
 
+test('line breaks without stage times leave fitted turns unchanged and retain separate captions', () => {
+  const split = { ...plan, stages: [{ moves: ['3Rw'], comment: ' // A' }, { moves: ['U', '2R', 'F'], comment: ' // B' }] };
+  const signals = recording();
+  const alignment = alignTurns(split, 0, 2, signals)!;
+  expect(alignment.ends).toEqual(alignTurns(plan, 0, 2, signals)?.ends);
+  const cues = manualCues({ ...split, sync: { start: 0, stop: 2, alignment } }, 0, 2);
+  expect(cues.map(c => c.marks?.length)).toEqual([1, 3]);
+});
+
 test('silent and covered recordings can use one stream, flat or missing evidence keeps the stage estimate', () => {
   const { video, audio } = recording();
   expect(alignTurns(plan, 0, 2, { video, audio: undefined })?.method).toBe('video');

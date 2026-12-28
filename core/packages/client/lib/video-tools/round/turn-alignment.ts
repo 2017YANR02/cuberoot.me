@@ -53,22 +53,36 @@ function evidence({ audio, video }: Signals, length: number) {
 // share of active time, so long 7x7 solves do not need a moves × frames grid.
 export function alignTurns(plan: ManualPlan, start: number, stop: number, signals: Signals): TurnAlignment | undefined {
   const length = Math.floor((stop - start) * ticks);
-  // Leave room for the initial grab and exclude the loud mat impact.
-  // Explicit pickup/putdown observations always take precedence.
-  const cues = manualCues({ ...plan, sync: undefined, pickup: plan.pickup ?? .25, putdown: plan.putdown ?? .08 }, start, stop);
   const n = plan.stages.reduce((sum, s) => sum + s.moves.length, 0);
-  if (!cues.length || !n || length < n * 3) return;
+  if (!n || length < n * 3) return;
   const data = evidence(signals, length);
   if (!data) return;
   const { activity, visual, sound, method } = data;
   const rows: { lo: number; prev: Int32Array }[] = [];
+  // Use the first sustained sticker motion to refine pickup when the
+  // author hasn't timed it. Exclude the loud mat impact at the other end.
+  let pickup = .25;
+  if (method !== 'audio') {
+    const onset = visual.findIndex((v, i) => v > .35 && visual[i + 2] > .35);
+    // Ignore later pauses and keep the first visible twist in the window.
+    if (onset >= 0 && onset < .35 * ticks) pickup = Math.max(pickup, onset / ticks + .04);
+  }
+  // A line break with no duration is a caption boundary, not a timing
+  // constraint. Fit adjacent untimed stages together, then split for display.
+  const stages: ManualPlan['stages'] = [];
+  for (const stage of plan.stages) {
+    const previous = stages.at(-1);
+    if (previous && !previous.seconds && !stage.seconds) previous.moves.push(...stage.moves);
+    else stages.push({ ...stage, moves: [...stage.moves] });
+  }
+  const cues = manualCues({ ...plan, stages, sync: undefined, pickup: plan.pickup ?? pickup, putdown: plan.putdown ?? .08 }, start, stop);
   const tick = (time: number) => Math.min(length, Math.round((time - start) * ticks));
   const first = tick(cues[0].start), last = tick(cues.at(-1)!.end);
   const gap = Math.min(3, Math.floor((last - first) / n));
   if (gap < 1) return;
   let costs = new Float64Array([0]), base = first;
   for (const [stage, cue] of cues.entries()) {
-    const moves = plan.stages[stage].moves;
+    const moves = stages[stage].moves;
     const weights = moves.map(move => /2'?$/.test(move) ? 1.4 : 1);
     const total = weights.reduce((a, b) => a + b, 0);
     const from = tick(cue.start), to = tick(cue.end);
@@ -86,7 +100,7 @@ export function alignTurns(plan: ManualPlan, start: number, stop: number, signal
       let anchor = center;
       while (anchor < to && activity[anchor] < target) anchor++;
       const radius = Math.max(12, Math.min(60, Math.ceil((to - from) * 1.7 / total)));
-      const lo = Math.max(first + gap * (rows.length + 1), Math.max(center - radius, anchor - 2 * radius));
+      const lo = Math.max(first + gap * (rows.length + 1), center - radius, anchor - 2 * radius);
       const hi = Math.min(last - gap * (n - rows.length - 1), anchor + radius);
       if (hi < lo) return;
       const prev = new Int32Array(hi - lo + 1);
