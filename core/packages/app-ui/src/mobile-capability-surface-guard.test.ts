@@ -73,7 +73,8 @@ describe('Mobile capability surface guard', () => {
     expect(controller).toBeDefined();
     expect(onMove).toContain('if (timerModeRef.current !== 1)');
     expect(onMove).toContain('const futureHistory = metadata?.futureHistory === true');
-    expect(onMove).toContain('if (!futureHistory) battleSmartCubeHandlersRef.current?.onMove');
+    // Battle hosts need recovered turns for active solves. Mark them so only live input can start one.
+    expect(onMove).toMatch(/if \(timerModeRef\.current !== 1\) \{\s*battleSmartCubeHandlersRef\.current\?\.onMove\(move, timestamp, facelets, clock, futureHistory \|\| !!metadata\?\.delayed\);\s*return;/);
     expect(onMove).toContain('smartCubeSoloController.move({ facelets, metadata, move, timestamp, clock })');
     expect(onMove).toContain('smartCubeAnchorController.move(move, timestamp)');
     expect(onMove!.indexOf('smartCubeAnchorController.move(move, timestamp)'))
@@ -102,9 +103,9 @@ describe('Mobile capability surface guard', () => {
     expect(app).not.toContain('verifySmartCubeScramble');
     expect(app).not.toContain('createSmartCubeFixupRequester');
     expect(app).not.toContain('smartCubeGuidanceCompleteRef');
-    expect(app).toMatch(/smartCubeAttemptProducerRef\.current\.finishSolveFields\(solve\)[\s\S]*?repository\.addSolve\(solve, sessionId\)/);
-    expect(app).toMatch(/repository\.addSolve\(solve, sessionId\)[\s\S]*?setPendingSolves/);
-    expect(app).toContain('repository.addSolve(pending.solve, pending.sessionId)');
+    expect(app).toMatch(/smartCubeAttemptProducerRef\.current\.finishSolveFields\(solve\)[\s\S]*?repository\.savePreparedSolve\(solve, sessionId\)/);
+    expect(app).toMatch(/repository\.savePreparedSolve\(solve, sessionId\)[\s\S]*?setPendingSolves/);
+    expect(app).toContain('repository.savePreparedSolve(pending.solve, pending.sessionId)');
     expect(app).toContain('onUndo={retryPendingSolve}');
     expect(app).toContain('durationMs={null}');
     expect(app).toContain('actionBusy={retryingPendingSolve}');
