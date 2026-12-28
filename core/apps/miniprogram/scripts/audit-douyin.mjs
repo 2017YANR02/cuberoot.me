@@ -49,7 +49,7 @@ await check('页面完整性与核心原生模板', async () => {
   }
   const core = (await json(join(root, 'src/douyin/app.json'))).pages;
   const tabs = app.tabBar?.list.map(tab => tab.pagePath);
-  if ([app.pages, tabs].some(list => JSON.stringify(list) !== JSON.stringify(core))) throw new Error('查询页面配置不匹配');
+  if (JSON.stringify(app.pages) !== JSON.stringify(core) || JSON.stringify(tabs) !== JSON.stringify(core.filter(page => page !== 'pages/privacy/index'))) throw new Error('查询页面配置不匹配');
   if (app.workers || app.permission || (await walkFiles(output)).some(path => /\/(workers|pages\/timer)\//.test(path))) {
     throw new Error('查询版不应包含计时器、Worker 或额外权限');
   }

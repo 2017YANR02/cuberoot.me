@@ -114,7 +114,9 @@ async function buildProject() {
   const isQueryPage = path => douyinPages.some(page => path.startsWith(dirname(page) + '/'));
   const sourceFiles = (await walkFiles(sourceRoot)).filter(file => {
     const path = normalizedRelativePath(sourceRoot, file);
-    const querySource = path.startsWith('douyin/') || isQueryPage(path);
+    // Native assistant and legal documents are shared by both targets.
+    const sharedPage = /^pages\/(assistant|privacy)\//.test(path);
+    const querySource = path.startsWith('douyin/') || (isQueryPage(path) && (douyin || !sharedPage));
     const wallpaperAsset = ['templates/native-appearance.wxml', 'templates/wallpaper-editor.wxml', 'templates/wallpaper.wxss'].includes(path);
     return douyin ? querySource || wallpaperAsset : !querySource && !path.startsWith('custom-tab-bar/');
   });
@@ -138,7 +140,7 @@ async function buildProject() {
     absWorkingDir: packageRoot,
     bundle: true,
     conditions: ['module', 'cuberoot-miniprogram'],
-    inject: douyin ? [] : [join(sourceRoot, 'lib/native-timer-runtime.ts')],
+    inject: [join(sourceRoot, 'lib/native-timer-runtime.ts')],
     entryPoints: douyin
       ? [{ in: join(sourceRoot, 'douyin/app.ts'), out: 'app' }, ...douyinPages.map(page => join(sourceRoot, page + '.ts'))]
       : entryPoints(sourceFiles),
@@ -166,6 +168,10 @@ async function buildProject() {
   });
   const graphInputFiles = buildGraphInputFiles(packageRoot, buildResult.metafile);
   if (douyin) {
+    // Preserve WeChat page styling without passing unsupported page-meta to wx2tt.
+    const assistantTemplate = join(compileRoot, 'pages/assistant/index.wxml');
+    const template = await readFile(assistantTemplate, 'utf8');
+    await writeFile(assistantTemplate, template.replace(/^<page-meta[^>]*>\s*/, ''), 'utf8');
     await convertToDouyin();
     await normalizeDouyinAppConfig();
     await writeFile(join(stagingRoot, 'project.config.json'), `${JSON.stringify(config, null, 2)}\n`, 'utf8');
@@ -255,7 +261,7 @@ async function validateDouyinOutput(douyinPages) {
   }
   const appConfig = JSON.parse(await readFile(join(stagingRoot, 'app.json'), 'utf8'));
   if (appConfig.workers || appConfig.permission || JSON.stringify(appConfig.pages) !== JSON.stringify(douyinPages)
-    || JSON.stringify(appConfig.tabBar.list.map(tab => tab.pagePath)) !== JSON.stringify(douyinPages)) {
+    || JSON.stringify(appConfig.tabBar.list.map(tab => tab.pagePath)) !== JSON.stringify(douyinPages.filter(page => page !== 'pages/privacy/index'))) {
     throw new Error('抖音查询版路由、权限或标签栏配置异常');
   }
   await validateNativePages(stagingRoot, appConfig.pages);

@@ -22,6 +22,7 @@ const iconsByPage = new Map([
   ['pages/players/index', 'user-round-search'],
   ['pages/records/index', 'trophy'],
   ['pages/glossary/index', 'book-open'],
+  ['pages/assistant/index', 'message-circle'],
   ['pages/timer/index', 'clock-3'],
   ['pages/tools/index', 'tools-navigation'],
   ['pages/training/index', 'graduation-cap'],

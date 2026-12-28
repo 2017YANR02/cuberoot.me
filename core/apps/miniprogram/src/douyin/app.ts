@@ -14,6 +14,7 @@ App({
       tr({ zh: '选手', en: 'Players' }),
       tr({ zh: '纪录', en: 'Records' }),
       tr({ zh: '词典', en: 'Glossary' }),
+      tr({ zh: '助手', en: 'Assistant' }),
     ];
     tabs.forEach((text, index) => api.setTabBarItem?.({ index, text }));
   },

@@ -3,7 +3,9 @@
     "pages/alg-library/index",
     "pages/players/index",
     "pages/records/index",
-    "pages/glossary/index"
+    "pages/glossary/index",
+    "pages/assistant/index",
+    "pages/privacy/index"
   ],
   "window": {
     "backgroundColor": "#ffffff",
@@ -20,7 +22,8 @@
       { "pagePath": "pages/alg-library/index", "text": "公式库" },
       { "pagePath": "pages/players/index", "text": "选手" },
       { "pagePath": "pages/records/index", "text": "纪录" },
-      { "pagePath": "pages/glossary/index", "text": "词典" }
+      { "pagePath": "pages/glossary/index", "text": "词典" },
+      { "pagePath": "pages/assistant/index", "text": "助手" }
     ]
   }
 }
