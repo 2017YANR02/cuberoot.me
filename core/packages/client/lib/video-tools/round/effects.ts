@@ -31,7 +31,9 @@ export function scheduleEffects(ctx: BaseAudioContext, track: PerformanceTrack, 
   const voice = createLiveTurnVoice(ctx, { now: () => clock, destination: mechanical });
   for (const { start, end, text } of track.turns) {
     if (end < from - .18 || start >= to || /^[xyz]/i.test(text)) continue;
-    const target = (text.includes('2') ? 2 : 1) * (text.includes("'") ? -1 : 1);
+    // In 2R the leading digit selects a layer. Only a suffix like R2
+    // or 3Rw2' calls for the second quarter-turn click.
+    const target = (/2'?$/.test(text) ? 2 : 1) * (text.includes("'") ? -1 : 1);
     const steps = Math.max(4, Math.min(48, Math.ceil((end - start) * 180)));
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
