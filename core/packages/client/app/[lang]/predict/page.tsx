@@ -76,7 +76,7 @@ import { useStageDimming, setStageDimming } from '@/lib/sim-stage-dimming';
 import F2lSlotSelector from '@/components/F2lSlotSelector';
 import { F2L_SLOTS, PSF2L_SLOT_PAIRS, type F2LSlot, type Psf2lSlotPair } from '@/lib/f2l-slots';
 import PairOptions from './_components/PairOptions';
-import { ADJACENT, DIAGONAL, freeSlots, generatePairQuiz, PAIR_COUNTS, type PairCount, type Prediction } from './_lib/pair-quiz';
+import { ADJACENT, DIAGONAL, canAdvancePair, freeSlots, generatePairQuiz, PAIR_COUNTS, type PairCount, type Prediction } from './_lib/pair-quiz';
 import './predict.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
@@ -614,10 +614,10 @@ function PredictPageInner({ scope }: { scope: string }) {
 
   // Let the replay finish before auto-advancing. Manual review stays on this question.
   useEffect(() => {
-    if (!quiz || !solved || reviewingHistory || playing || step !== totalSteps) return;
+    if (!canAdvancePair(quiz, selected, reviewingHistory) || playing || step !== totalSteps) return;
     autoAdvance.schedule(nextQuestion);
     return autoAdvance.cancel;
-  }, [quiz, solved, reviewingHistory, playing, step, totalSteps, autoAdvance, nextQuestion]);
+  }, [quiz, selected, reviewingHistory, playing, step, totalSteps, autoAdvance, nextQuestion]);
 
   const choosePair = (index: number) => {
     if (!quiz || selected !== null) return;

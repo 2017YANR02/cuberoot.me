@@ -55,6 +55,11 @@ export interface PairQuiz {
   mask: StickeringMaskFn;
 }
 
+/** Every choice triggers the replay, but only a correct first answer advances. */
+export function canAdvancePair(quiz: PairQuiz | undefined, selected: number | null, reviewingHistory: boolean) {
+  return !reviewingHistory && quiz !== undefined && selected === quiz.correct;
+}
+
 export type Prediction = PredictBoardChallenge & { quiz?: PairQuiz };
 
 function questionMask(start: Cube333, slots: number[]) {
