@@ -137,3 +137,28 @@ describe('PersonPRTable historical ranks error guard', () => {
     }
   });
 });
+
+it('shows unofficial Mo3 only for the event with three completed attempts', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const profile = { ...PROFILE, personal_records: { '333mbf': {}, '333mbo': {} } };
+  const round = (event_id: string, best: number, attempts = [best, best, best]) => ({
+    event_id, best, attempts, average: 0, competition_id: 'Test', round_type_id: 'f', pos: 1, format_id: '3',
+  });
+  const average = (id: string) => host.querySelector(`[data-event="${id}"]`)?.closest('tr')?.querySelectorAll('.wp-cell-result')[1].textContent;
+  const render = async (legacy: number[]) => act(async () => {
+    root.render(createElement(PersonPRTable, { profile, mode: 'current', inclCancelled: true, isZh: false,
+      results: [round('333mbf', 890300000), round('333mbo', 970100000, legacy)] }));
+  });
+  try {
+    await render([970100000]);
+    expect(average('333mbf')).toContain('10/10');
+    expect(average('333mbo')).toBe('—');
+    await render([970100000, 970100000, 970100000]);
+    expect(average('333mbo')).toContain('2/2');
+    expect(average('333mbf')).toContain('10/10');
+  } finally {
+    await act(async () => root.unmount());
+  }
+});

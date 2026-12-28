@@ -112,14 +112,13 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
   const podium = useMemo(() => results ? countPodiumByEvent(results) : new Map(), [results]);
   const showPodium = mode === 'current'; // 历史最佳排名 模式不显示领奖台
 
-  // MBLD 无官方平均:从全部 333mbf 成绩现算历史最佳非官方 Mo3(无 3 次有效轮 → null)。
+  // MBLD 无官方平均:按新旧项目分别计算历史最佳非官方 Mo3(无 3 次有效轮 → null)。
   const bestMbfMo3 = useMemo(() => {
-    if (!results) return null;
-    let best: number | null = null;
-    for (const r of results) {
-      if (!isMbldEvent(r.event_id)) continue;
+    const best = new Map<string, number>();
+    for (const r of results ?? []) {
+      if (r.live || !isMbldEvent(r.event_id)) continue;
       const mo3 = computeMbfMo3(r.attempts);
-      if (mo3 > 0 && (best === null || mo3 < best)) best = mo3;
+      if (mo3 > 0 && mo3 < (best.get(r.event_id) ?? Infinity)) best.set(r.event_id, mo3);
     }
     return best;
   }, [results]);
@@ -201,8 +200,9 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
                 ? (histEv?.average?.world?.value ?? histEv?.average?.country?.value ?? null)
                 : (cur?.average?.best ?? null);
               // MBLD 无官方平均,两种模式都用非官方 Mo3 兜底(历史最佳排名口径也无 Mo3 排名)
-              const aIsUnofficial = isMbldEvent(eid) && aValue === null && bestMbfMo3 !== null;
-              if (aIsUnofficial) aValue = bestMbfMo3;
+              const fallback = bestMbfMo3.get(eid);
+              const aIsUnofficial = aValue === null && fallback !== undefined;
+              if (aIsUnofficial) aValue = fallback;
 
               const pod = podium.get(eid);
 
