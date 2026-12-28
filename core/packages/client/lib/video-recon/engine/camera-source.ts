@@ -69,8 +69,10 @@ export async function startCameraCapture(
   analysisMaxEdge?: number,
 ) {
   const worker = createVideoWorker("capture");
-  const track = original.clone();
-  const orientation = createCameraOrientation(original);
+  let track: MediaStreamTrack | undefined;
+  let transferred = false;
+  let orientation: ReturnType<typeof createCameraOrientation>;
+  let killTimer: ReturnType<typeof setTimeout> | undefined;
   let monitor: ReturnType<typeof setInterval> | undefined;
   let ended = false;
   let browserSkippedFrames=0;
@@ -79,18 +81,32 @@ export async function startCameraCapture(
     metrics={...metrics,...value,browserSkippedFrames:Math.max(value.browserSkippedFrames??0,browserSkippedFrames)};
     onMetrics?.(metrics);return metrics;
   };
-  const stop = () => {
+  const terminate = () => {
+    clearTimeout(killTimer);
+    worker.terminate();
+  };
+  const stop = (released = false) => {
+    if (ended) return;
     ended = true;
     clearInterval(monitor);
-    worker.terminate();
-    track.stop();
     orientation?.close();
+    if (!transferred || released) {
+      if (!transferred) track?.stop();
+      terminate();
+      return;
+    }
+    // WebKit transfers ownership of the clone to the processor worker.
+    // Let it stop its local track before termination, even during a pending read.
+    killTimer = setTimeout(terminate, 1000);
+    try { worker.postMessage({ type: 'stop' }); }
+    catch { terminate(); }
   };
   const ready = new Promise<void>((resolve, reject) => {
     let started = false;
     let notified=false;
     worker.onmessage = ({ data }) => {
       if (ended) {
+        if (data.type === "ended") terminate();
         data.bitmap?.close();
         return;
       }
@@ -108,11 +124,13 @@ export async function startCameraCapture(
         else onStopped(data.message,data.reason??'error');
       }
       if (data.type === "ended") {
-        clearInterval(monitor);
+        stop(true);
         if(!notified)onStopped('Camera stream ended.','ended');
       }
     };
     worker.onerror = () => {
+      if (ended) return;
+      stop();
       if (!started) reject(new Error("Camera frame capture could not start."));
       else
         onStopped(
@@ -122,6 +140,8 @@ export async function startCameraCapture(
     };
   });
   try {
+    track = original.clone();
+    orientation = createCameraOrientation(original);
     // Browsers expose TrackProcessor in different realms. Support both without
     // falling back to presentation callbacks, which may skip frames under load.
     const Constructor = (
@@ -138,10 +158,12 @@ export async function startCameraCapture(
           updateMetrics({});
         }
       }, 50);
-    } else
+    } else {
       worker.postMessage({ type: "start", track, sourceFps, analysisMaxEdge }, [
         track as unknown as Transferable,
       ]);
+      transferred = true;
+    }
     await ready;
     return {
       idle() {
@@ -156,7 +178,7 @@ export async function startCameraCapture(
       acknowledge() {
         if (!ended) worker.postMessage({ type: "ack" });
       },
-      stop,
+      stop: () => stop(),
     };
   } catch (error) {
     stop();

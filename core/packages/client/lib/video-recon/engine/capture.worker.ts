@@ -33,6 +33,16 @@ function deliver(frame: CapturedFrame) {
 }
 
 scope.onmessage = async ({ data }) => {
+  if (stopped) return;
+  if (data.type === 'stop') {
+    stopped = true;
+    preRoll.clear();
+    track?.stop();
+    track = undefined;
+    // A stopped track need not settle reader.read() on every browser.
+    void reader?.cancel().catch(() => {});
+    return;
+  }
   if (data.type === "ack") {
     buffer.acknowledge();
     return;
@@ -77,6 +87,7 @@ scope.onmessage = async ({ data }) => {
     while (!stopped) {
       const { value: frame, done } = await reader.read();
       if (done) break;
+      if (stopped) { frame.close(); break; }
       try {
         if (paused || !selector.accept(frame.timestamp / 1e6)) continue;
         firstTimestamp ??= frame.timestamp;
