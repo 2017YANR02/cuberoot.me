@@ -283,26 +283,20 @@ describe('native timer source sheet lifecycle', () => {
     timer.dispose();
   });
 
-  it('keeps smart-cube training and ordinary scramble grips independent', () => {
+  it('does not open or change the training grip in ordinary projects', () => {
     const { page, timer } = fixture();
+    timer.updateSettings({ preScrT: 'z2' });
     page.openSheet(event({ sheet: 'settings' }));
-    const select = (category: string, value: string) => {
-      selectSettingsCategory(page, category);
-      page.openScrambleOrientation();
-      const menu = page.data.orientationMenu as { options: { value: string }[] };
-      const index = menu.options.findIndex(option => option.value === value);
-      expect(index).toBeGreaterThanOrEqual(0);
-      page.selectScrambleOrientation(event({ index: String(index) }));
-      expect(page.data.orientationMenu).toBeNull();
-    };
-    select('scramble', 'x');
-    select('smart-cube', 'z2');
-    expect(timer.settings).toMatchObject({ preScr: 'x', preScrT: 'z2' });
-    page.openScrambleOrientation();
-    expect(page.data.orientationMenu).toMatchObject({
-      options: expect.arrayContaining([expect.objectContaining({ selected: true, value: 'z2' })]),
-    });
     selectSettingsCategory(page, 'scramble');
+    page.openScrambleOrientation();
+    const menu = page.data.orientationMenu as { options: { value: string }[] };
+    const index = menu.options.findIndex(option => option.value === 'x');
+    expect(index).toBeGreaterThanOrEqual(0);
+    page.selectScrambleOrientation(event({ index: String(index) }));
+    expect(page.data.orientationMenu).toBeNull();
+    selectSettingsCategory(page, 'smart-cube');
+    page.openScrambleOrientation();
+    expect(page.data.orientationMenu).toBeNull();
     page.selectScrambleOrientation(event({ index: '0' }));
     expect(timer.settings).toMatchObject({ preScr: 'x', preScrT: 'z2' });
   });

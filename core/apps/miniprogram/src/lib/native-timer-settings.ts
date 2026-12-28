@@ -30,7 +30,8 @@ import {
   visibleTimerMoreActions,
   type TimerMoreActionId,
 } from '@cuberoot/shared/timer/more-actions';
-import { timerWcaScrambleEventId } from '@cuberoot/shared/timer/event-catalog';
+import { isTrainingEvent } from '@cuberoot/shared/timer/pre-scramble';
+import { timerSupportsSmartCubeAutoTiming, timerWcaScrambleEventId } from '@cuberoot/shared/timer/event-catalog';
 import { CUBE_ORIENTATIONS, orientedFaceColors, type CubeOrientationOption } from '@cuberoot/shared/timer/cube-orientation';
 import { CUBE_COLOR_NAMES, CUBE_FILL } from '@cuberoot/puzzle-render-core/support/cube-colors';
 import { timerWcaSupportsOptimal } from '@cuberoot/shared/timer/wca-difficulty';
@@ -87,6 +88,7 @@ const controlKeys = new Set<string>([
 
 const controlAvailability: Partial<Record<string, keyof NativeTimerSettingsContext>> = {
   autoBackupEvery: 'backupAvailable',
+  preScrT: 'smartCubeReadyAvailable',
   bluetoothAutoReady: 'smartCubeReadyAvailable',
   gyroEnabled: 'smartCubeReadyAvailable',
   autoCalibrateGyro: 'smartCubeReadyAvailable',
@@ -105,7 +107,8 @@ const controlAvailability: Partial<Record<string, keyof NativeTimerSettingsConte
   cnMode: 'colorNeutralAvailable',
 };
 
-function hasSettingsControl(key: string, context: NativeTimerSettingsContext) {
+function hasSettingsControl(key: string, context: NativeTimerSettingsContext, event: SettingsTimer['event']) {
+  if (key === 'preScrT' && !(isTrainingEvent(event) && timerSupportsSmartCubeAutoTiming(event))) return false;
   if (!controlKeys.has(key)) return false;
   const capability = controlAvailability[key];
   return capability === undefined || context[capability] === true;
@@ -370,7 +373,7 @@ export function nativeTimerSettingsModel(
     || (category.id === 'advanced' && (context.resetDefaultsAvailable || context.syncSeedAvailable))
     || (category.id === 'sound' && (context.soundAvailable || context.metronomeAvailable)) || category.id === 'training');
   const rows = fields.flatMap(field =>
-    hasSettingsControl(settingStorageKey(field), context) ? [settingsControl(field, timer, context, language)] : []);
+    hasSettingsControl(settingStorageKey(field), context, timer.event) ? [settingsControl(field, timer, context, language)] : []);
   const sections = categories.flatMap(category => {
     const categoryRows = rows.filter(row => row.category === category.id);
     const groups = category.id === 'timer' || category.id === 'appearance' || category.id === 'sound'
@@ -574,7 +577,7 @@ export function nativeTimerSettingPatch(
   selection: unknown,
   context: NativeTimerSettingsContext = {},
 ): Partial<TimerStoreSettings> | undefined {
-  if (timer.busy || typeof key !== 'string' || !hasSettingsControl(key, context)) return;
+  if (timer.busy || typeof key !== 'string' || !hasSettingsControl(key, context, timer.event)) return;
   const field = settingFieldStates(timer, context)
     .find(candidate => settingStorageKey(candidate) === key && candidate.category === category && candidate.visible && !candidate.disabled);
   if (!field) return;

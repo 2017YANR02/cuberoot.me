@@ -129,6 +129,16 @@ describe('native timer settings adapters', () => {
     expect(nativeTimerSettingPatch(timer, 'smart-cube', 'smartCubeCorrectionLimit', '0')).toBeUndefined();
   });
 
+  it.each([
+    ['333', true, false], ['oll', false, false], ['oll', true, true],
+  ] as const)('gates training grips for %s and Bluetooth availability %s', (event, available, enabled) => {
+    const timer = { ...fixture(), event };
+    const capability = { smartCubeReadyAvailable: available };
+    const rows = nativeTimerSettingsModel(timer, capability, 'zh').sections.flatMap(section => section.rows);
+    expect(rows.some(row => row.key === 'preScrT')).toBe(enabled);
+    expect(nativeTimerSettingPatch(timer, 'smart-cube', 'preScrT', 'x', capability)).toEqual(enabled ? { preScrT: 'x' } : undefined);
+  });
+
   it('connects gyroscope preferences and supported live views to the shared smart-cube section', () => {
     const timer = fixture();
     const capability = { smartCubeReadyAvailable: true, correctionAvailable: true, recapAvailable: true };
@@ -141,7 +151,6 @@ describe('native timer settings adapters', () => {
       { key: 'liveCubeView', kind: 'picker', index: 0, labels: ['cuberoot.js', 'q2Look', '展开图', '立体图'] },
       { key: 'liveCubeFinish', kind: 'picker', index: 0, labels: ['原版', '亮面 UV', '磨砂（雾面）'] },
       { key: 'liveCubeTurnSound', kind: 'switch', checked: true },
-      { key: 'preScrT', kind: 'orientation', label: '训练朝向' },
     ]);
     expect(nativeTimerSettingPatch(timer, 'smart-cube', 'liveCubeTurnSound', false, capability)).toEqual({ liveCubeTurnSound: false });
     expect(nativeTimerSettingPatch(timer, 'smart-cube', 'gyroEnabled', false, capability)).toEqual({ gyroEnabled: false });

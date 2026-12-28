@@ -3200,6 +3200,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const generation = p.sheetGeneration;
       const show = (anchor?: { left: number; top: number; bottom: number }) => {
         if (p.sheetGeneration !== generation || this.data.settingsCategory !== field.category || timer.busy) return;
+        if (!nativeTimerSettingPatch(timer, field.category, field.key, timer.settings[field.key], nativeSettingsContext(p))) return;
         const width = Math.min(124, viewport.width - 16), gap = 6;
         const belowTop = (anchor?.bottom ?? viewport.height / 2) + gap;
         const below = viewport.height - belowTop - 8;
@@ -3222,7 +3223,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const menu = this.data.orientationMenu;
       if (p.sheet !== 'settings' || !field || !timer || !menu || typeof menu !== 'object' || !('key' in menu) || menu.key !== field.key) return;
       const option = nativeTimerOrientationOptions(timer.settings[field.key])[Number(e.currentTarget.dataset.index)];
-      const patch = nativeTimerSettingPatch(timer, field.category, field.key, option?.value);
+      const patch = nativeTimerSettingPatch(timer, field.category, field.key, option?.value, nativeSettingsContext(p));
       if (patch) timer.updateSettings(patch);
       this.closeScrambleOrientation();
       refresh(p, true);
