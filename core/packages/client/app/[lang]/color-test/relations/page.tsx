@@ -70,7 +70,9 @@ function Result({ score, onRestart }: { score: number; onRestart: () => void }) 
 }
 
 export default function ColorRelationsPage() {
-  const [round, setRound] = useState<ColorPair[]>(() => buildColorRound(() => 0.42));
+  // Shuffle after hydration so no fixed or mismatched question is shown during SSR.
+  const [round, setRound] = useState<ColorPair[]>([]);
+  useEffect(() => { setRound(buildColorRound()); }, []);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<ColorRelation | null>(null);
   const [score, setScore] = useState(0);
@@ -119,7 +121,7 @@ export default function ColorRelationsPage() {
         })}</p>
       </header>
 
-      {!finished && pair ? (
+      {round.length === 0 ? null : !finished && pair ? (
         <section className="color-quiz-body" aria-labelledby="relation-question">
           <div className="color-quiz-progress-row">
             <span>{tr({ zh: `第 ${index + 1} / ${round.length} 题`, en: `Question ${index + 1} / ${round.length}` })}</span>
