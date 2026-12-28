@@ -2,7 +2,10 @@
 
 import { toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import {
+  effectiveMs,
   formatMs,
+  timerEventUsesStopwatch,
+  timerSolvePenalty,
   formatSolveResult,
   isMbldDnf,
   mbldPoints,
@@ -322,6 +325,7 @@ export function TimerSolveDetailModal({
     }
   };
 
+  const currentPenalty = timerSolvePenalty(solve);
   const penalty = (
     <span className="timer-solve-detail-penalty">
       <CompactSelect<Penalty>
@@ -330,18 +334,18 @@ export function TimerSolveDetailModal({
         disabled={action('solve.detail.penalty').disabled}
         items={[
           { value: 'ok', label: localize(COPY.noPenalty), ariaLabel: localize(COPY.noPenalty) },
-          { value: '+2', label: '+2' },
+          ...(timerEventUsesStopwatch(solve.event) ? [{ value: '+2' as const, label: '+2' }] : []),
           { value: 'DNF', label: 'DNF' },
           { value: 'DNS', label: 'DNS' },
         ]}
-        label={solve.penalty === 'ok' ? '✓' : solve.penalty}
+        label={currentPenalty === 'ok' ? '✓' : currentPenalty}
         mobileSheet
         onChange={(next) => onChangePenalty?.(next)}
         showArrow
         title={localize(COPY.penaltyHelp)}
         triggerData={{ 'data-history-action-id': 'solve.detail.penalty' }}
-        value={solve.penalty}
-        valueText={solve.penalty === 'ok' ? localize(COPY.noPenalty) : solve.penalty}
+        value={currentPenalty}
+        valueText={currentPenalty === 'ok' ? localize(COPY.noPenalty) : currentPenalty}
       />
     </span>
   );
@@ -418,7 +422,7 @@ export function TimerSolveDetailModal({
               <div className="timer-solve-detail-split-row timer-solve-detail-split-total">
                 <span className="timer-solve-detail-split-name">{localize(COPY.time)}</span>
                 <span />
-                <span className="timer-solve-detail-split-cumulative">{formatMs(solve.timeMs, 0)}</span>
+                <span className="timer-solve-detail-split-cumulative">{formatMs(currentPenalty === '+2' ? effectiveMs(solve) : solve.timeMs, 0)}</span>
               </div>
             </div>
             {isMbldDnf(solve) && <p className="timer-solve-detail-warning">{localize(COPY.rule9f12c)}</p>}
@@ -537,7 +541,7 @@ export function TimerSolveDetailModal({
             <div className="timer-solve-detail-result">
               <h2 id={titleId}>
                 {title ?? `#${index + 1}`} {formatSolveResult(solve)}
-                {solve.penalty === '+2' && ' (+2)'}
+                {currentPenalty === '+2' && ' (+2)'}
               </h2>
               {penalty}
             </div>

@@ -36,6 +36,25 @@ describe('shared timer solve detail UI', () => {
     vi.restoreAllMocks();
   });
 
+  it('offers only valid FMC penalties and ignores legacy time penalties', async () => {
+    await act(async () => root.render(createElement(TimerSolveDetailModal, {
+      index: 0, localize, onChangePenalty: vi.fn(), onClose: vi.fn(),
+      solve: { ...baseSolve, event: '333fm', penalty: '+2', timeMs: 28000 },
+    })));
+    expect(document.querySelector('h2')?.textContent).toBe('#1 28');
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-history-action-id="solve.detail.penalty"]')!.click());
+    expect([...document.querySelectorAll('[role="option"]')].map(el => el.textContent)).toEqual(['No penalty', 'DNF', 'DNS']);
+  });
+
+  it('includes a multi-blind penalty in both result and duration', async () => {
+    await act(async () => root.render(createElement(TimerSolveDetailModal, {
+      index: 0, localize, onClose: vi.fn(),
+      solve: { ...baseSolve, bld: undefined, stages: undefined, event: '333mbld', penalty: '+2', timeMs: 127000, mbld: { solved: 5, attempted: 6 } },
+    })));
+    expect(document.querySelector('h2')?.textContent).toContain('5/6 2:09');
+    expect(document.querySelector('.timer-solve-detail-split-total:last-child .timer-solve-detail-split-cumulative')?.textContent).toBe('2:09');
+  });
+
   it('renders the complete compact detail and binds every real mutation', async () => {
     const onChangeComment = vi.fn();
     const onChangePenalty = vi.fn();
