@@ -28,6 +28,10 @@ async function apiGet<T>(
   const response = viewer === undefined
     ? await fetch(url.toString(), { credentials: 'omit', cache })
     : await (viewer === 'optional' ? optionalSessionGet : sessionFetch)(url.toString(), { headers: authHeaders(false), cache });
+  return handleReconResponse<T>(response);
+}
+
+async function handleReconResponse<T>(response: Response): Promise<T> {
   try {
     return await handleApi<T>(response);
   } catch (error) {
@@ -36,19 +40,19 @@ async function apiGet<T>(
 }
 
 async function apiPost<T>(path: string, body: unknown): Promise<T> {
-  return handleApi<T>(await sessionFetch(`${API_BASE}${path}`, {
+  return handleReconResponse<T>(await sessionFetch(`${API_BASE}${path}`, {
     method: 'POST', headers: authHeaders(), body: JSON.stringify(body),
   }));
 }
 
 async function apiPut<T>(path: string, body: unknown): Promise<T> {
-  return handleApi<T>(await sessionFetch(`${API_BASE}${path}`, {
+  return handleReconResponse<T>(await sessionFetch(`${API_BASE}${path}`, {
     method: 'PUT', headers: authHeaders(), body: JSON.stringify(body),
   }));
 }
 
 async function apiDelete<T>(path: string, body?: unknown): Promise<T> {
-  return handleApi<T>(await sessionFetch(`${API_BASE}${path}`, {
+  return handleReconResponse<T>(await sessionFetch(`${API_BASE}${path}`, {
     method: 'DELETE', headers: authHeaders(body !== undefined),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }));

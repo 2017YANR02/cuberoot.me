@@ -37,7 +37,8 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
   const isMobile = useIsMobile();
   const isEditing = editIdx != null;
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const detailHref = `${i18n.language === 'zh' ? '/zh' : ''}/recon/${parentId}`;
   const title = isEditing ? t('recon.editAlternative') : t('recon.addAlternative');
   const user = useAuthUser();
   const login = authActions.login;
@@ -45,6 +46,7 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
   const [parent, setParent] = useState<ReconSolve | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [solution, setSolution] = useState('');
   const [solutionHtml, setSolutionHtml] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -53,7 +55,13 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
   const playerRef = useRef<any>(null);
 
   useEffect(() => {
-    if (!parentId) return;
+    if (!parentId) { setLoading(false); return; }
+    setLoading(true);
+    setError(null);
+    setSaveError(null);
+    setParent(null);
+    setSolution('');
+    setSolutionHtml('');
     let cancelled = false;
     getRecon(Number(parentId))
       .then(p => {
@@ -62,13 +70,13 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
         if (isEditing && editIdx != null) {
           const alt = p.alternatives?.[editIdx];
           if (alt) { setSolution(alt.solution); setSolutionHtml(alt.solutionHtml ?? ''); }
-          else setError(t('recon.notFound'));
+          else setError(tr({ zh: '未找到另解。', en: 'Alternative not found.' }));
         }
         setLoading(false);
       })
       .catch((e: unknown) => { if (!cancelled) { setError(userErrorMessage(e, { zh: '复盘加载失败，请重试。', en: 'Could not load reconstruction.' })); setLoading(false); } });
     return () => { cancelled = true; };
-  }, [parentId, isEditing, editIdx, t]);
+  }, [parentId, isEditing, editIdx, user?.uid]);
 
   const scramble = parent ? getReconScramble(parent) : '';
   const displayScramble = parent?.event === 'sq1' ? formatScrambleForEvent('sq1', scramble) : scramble;
@@ -80,8 +88,8 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
 
   const handleSubmit = async () => {
     const trimmed = normalizeReconSolution(solution).trim();
-    if (!trimmed || !parentId) return;
-    if (trimmed !== solution) setSolution(trimmed);
+    if (!trimmed || !parentId || submitting) return;
+    setSaveError(null);
     setSubmitting(true);
     try {
       if (isEditing && editIdx != null) {
@@ -91,14 +99,17 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
       } else {
         await addAlternative(Number(parentId), trimmed, solutionHtml);
       }
-      // Bust the parent recon's ISR cache so its alternatives section isn't stale.
-      await revalidateRecon(parentId);
-      router.push(`/recon/${parentId}`);
-      router.refresh();
     } catch (e) {
-      setError((e as Error).message);
+      setSaveError((e as { status?: number } | null)?.status === 409
+        ? tr({ zh: '另解已变更。请先复制你的内容，再刷新页面核对。', en: 'This alternative has changed. Copy your draft before refreshing to review it.' })
+        : userErrorMessage(e, { zh: '另解保存失败，请重试。', en: 'Could not save the alternative. Please try again.' }));
       setSubmitting(false);
+      return;
     }
+    // The write already succeeded. A cache refresh failure must not invite a duplicate submission.
+    await revalidateRecon(parentId).catch(() => {});
+    router.push(detailHref);
+    router.refresh();
   };
 
   if (loading) {
@@ -114,7 +125,7 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
   if (!user) {
     return (
       <div className="recon-page">
-        <div className="recon-page-header"><PageHeading backHref={`/recon/${parentId}`}>{title}</PageHeading></div>
+        <div className="recon-page-header"><PageHeading backHref={detailHref}>{title}</PageHeading></div>
         <div style={{ padding: 24, textAlign: 'center' }}>
           <p style={{ marginBottom: 16 }}>{isEditing
             ? tr({ zh: '请先登录再编辑另解。', en: 'Sign in to edit this alternative.' })
@@ -133,7 +144,7 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
       <div className="submit-header">
         <div className="detail-header">
 
-          <PageHeading backHref={`/recon/${parentId}`}>{title}</PageHeading>
+          <PageHeading backHref={detailHref}>{title}</PageHeading>
         </div>
       </div>
 
@@ -200,11 +211,12 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
               />
             </div>
 
+            {saveError && <div className="recon-error" role="alert">{saveError}</div>}
             <div className="submit-actions">
               <button
                 type="button"
                 className="recon-btn"
-                onClick={() => router.push(`/recon/${parentId}`)}
+                onClick={() => router.push(detailHref)}
               >
                 {t('recon.cancel')}
               </button>
