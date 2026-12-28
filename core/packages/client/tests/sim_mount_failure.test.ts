@@ -61,7 +61,7 @@ it('releases each outgoing model, its animation and the last model on unmount', 
 });
 
 it('allocates labels on demand and releases their textures on fade-out and unmount', () => {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+  vi.spyOn(HTMLCanvasElement.prototype as { getContext(type: '2d'): CanvasRenderingContext2D | null }, 'getContext').mockReturnValue({
     measureText: () => ({ width: 120 }), strokeText() {}, fillText() {},
   } as unknown as CanvasRenderingContext2D);
   const labels = new FaceHints();
