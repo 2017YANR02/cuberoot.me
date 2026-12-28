@@ -2796,7 +2796,7 @@ const ResultsTableRow = memo(function ResultsTableRow({
           : undefined;
         // 复盘目标:有复盘→详情(所有人可看);没复盘→/recon/submit 预填身份字段。
         const reconHref = reconId
-          ? `/recon/${reconId}${isZh ? '?lang=zh' : ''}`
+          ? `/recon/${reconId}`
           : buildReconSubmitHref({
               wcaEventId: r.e, roundTypeId: r.r, solveNum: i + 1,
               personId: wcaid ?? '', personName: u.name ?? '', personCountry: regionToIso2(u.region),
