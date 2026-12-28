@@ -696,6 +696,15 @@ Section Install
     {{/each}}
   {{/each}}
 
+  ; Offer Open With without taking over the user's default editor.
+  WriteRegStr SHCTX "Software\Classes\CubeRoot.Timer" "" "CubeRoot Timer Backup"
+  WriteRegStr SHCTX "Software\Classes\CubeRoot.Timer\shell\open\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
+  WriteRegStr SHCTX "Software\Classes\.json\OpenWithProgids" "CubeRoot.Timer" ""
+  WriteRegStr SHCTX "Software\Classes\.txt\OpenWithProgids" "CubeRoot.Timer" ""
+  WriteRegStr SHCTX "Software\Classes\.db\OpenWithProgids" "CubeRoot.Timer" ""
+  WriteRegStr SHCTX "Software\Classes\.sqlite\OpenWithProgids" "CubeRoot.Timer" ""
+  WriteRegStr SHCTX "Software\Classes\.sqlite3\OpenWithProgids" "CubeRoot.Timer" ""
+
   ; Register deep links
   {{#each deep_link_protocols as |protocol| ~}}
     WriteRegStr SHCTX "Software\Classes\\{{protocol}}" "URL Protocol" ""
@@ -830,6 +839,16 @@ Section Uninstall
       !insertmacro APP_UNASSOCIATE "{{ext}}" "{{or association.name ext}}"
     {{/each}}
   {{/each}}
+
+  ReadRegStr $R7 SHCTX "Software\Classes\CubeRoot.Timer\shell\open\command" ""
+  ${If} $R7 == "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
+    DeleteRegKey SHCTX "Software\Classes\CubeRoot.Timer"
+    DeleteRegValue SHCTX "Software\Classes\.json\OpenWithProgids" "CubeRoot.Timer"
+    DeleteRegValue SHCTX "Software\Classes\.txt\OpenWithProgids" "CubeRoot.Timer"
+    DeleteRegValue SHCTX "Software\Classes\.db\OpenWithProgids" "CubeRoot.Timer"
+    DeleteRegValue SHCTX "Software\Classes\.sqlite\OpenWithProgids" "CubeRoot.Timer"
+    DeleteRegValue SHCTX "Software\Classes\.sqlite3\OpenWithProgids" "CubeRoot.Timer"
+  ${EndIf}
 
   ; Delete deep links
   {{#each deep_link_protocols as |protocol| ~}}

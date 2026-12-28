@@ -18,6 +18,7 @@ mod ble_transport;
 mod ble_address;
 mod browser_ble_bridge;
 mod file_export;
+mod file_import;
 mod native_print;
 mod primary_navigation;
 mod apple_membership;
@@ -148,6 +149,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri::plugin::Builder::<_>::new("embedded-layout").js_init_script_on_all_frames(layout_script).build())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            #[cfg(target_os = "windows")]
+            file_import::open_argument(app, _args.get(1).map(std::ffi::OsString::from));
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
                 let _ = window.set_focus();
@@ -157,6 +160,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|_app| {
+            #[cfg(target_os = "windows")]
+            file_import::open_argument(_app.handle(), std::env::args_os().nth(1));
             browser_ble_bridge::start();
             #[cfg(all(target_os = "macos", not(feature = "mac-app-store")))]
             unsafe { cuberoot_trackpad_action(0) }
@@ -216,7 +221,15 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![timer_storage::timer_storage, inbox_push::desktop_push, inbox_push::pending_push_open, copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, window_appearance::apply_window_appearance, desktop_distribution, apple_sign_in::sign_in_with_apple, open_auth_session, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, file_export::export_blob, secure_storage::secure_get, secure_storage::secure_set, secure_storage::secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, browser_ble_bridge::ble_bridge_status, browser_ble_bridge::ble_bridge_trust_safari_cert, browser_ble_bridge::ble_bridge_revoke_safari_cert, apple_membership::apple_store, apple_membership::apple_membership, apple_membership::apple_membership_mode])
-        .run(context)
-        .expect("error while running CubeRoot");
+        .invoke_handler(tauri::generate_handler![file_import::pending_timer_file, timer_storage::timer_storage, inbox_push::desktop_push, inbox_push::pending_push_open, copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, window_appearance::apply_window_appearance, desktop_distribution, apple_sign_in::sign_in_with_apple, open_auth_session, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, file_export::export_blob, secure_storage::secure_get, secure_storage::secure_set, secure_storage::secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, browser_ble_bridge::ble_bridge_status, browser_ble_bridge::ble_bridge_trust_safari_cert, browser_ble_bridge::ble_bridge_revoke_safari_cert, apple_membership::apple_store, apple_membership::apple_membership, apple_membership::apple_membership_mode])
+        .build(context)
+        .expect("error while building CubeRoot")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                if let Some(path) = urls.iter().filter_map(|url| url.to_file_path().ok()).next() {
+                    file_import::enqueue(_app, path);
+                }
+            }
+        });
 }
