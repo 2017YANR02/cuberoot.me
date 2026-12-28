@@ -1,4 +1,6 @@
 import { ALL_FORMATS, AudioBufferSink, BlobSource, Input } from 'mediabunny';
+import { alignTurns } from './turn-alignment';
+import type { ManualPlan } from './manual-timing';
 import { scanFrames } from './scan-frames';
 import { audioBlockWindows } from './timing';
 import { sampleHeight as height, sampleWidth as width, ticks, turnAudio, turnMotion } from './turn-signals';
@@ -34,6 +36,8 @@ async function sound(input: Input, { timeline }: Source, start: number, stop: nu
 
 export async function scanTurns(source: Source, start: number, stop: number, signal: AbortSignal) {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(source.file) });
+  const dispose = () => input.dispose();
+  signal.addEventListener('abort', dispose, { once: true });
   try {
     // Unsupported codecs and missing tracks degrade independently.
     const video = await picture(input, source, start, stop, signal).catch(() => undefined);
@@ -41,5 +45,14 @@ export async function scanTurns(source: Source, start: number, stop: number, sig
     const audio = await sound(input, source, start, stop, signal).catch(() => undefined);
     signal.throwIfAborted();
     return { video, audio };
-  } finally { input.dispose(); }
+  } finally {
+    signal.removeEventListener('abort', dispose);
+    input.dispose();
+  }
+}
+
+export async function syncTurns(plan: ManualPlan, source: Source, start: number, stop: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const signals = await scanTurns(source, start, stop, signal);
+  return alignTurns(plan, start, stop, signals);
 }

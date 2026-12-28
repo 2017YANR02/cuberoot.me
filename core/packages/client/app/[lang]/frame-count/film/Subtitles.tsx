@@ -43,7 +43,7 @@ export function Subtitles({ project, index, apply, analyze, simulate }: {
     setOffset(manual?.pickup ?? (clip.captions?.length ? clip.captions[0].start - start : undefined));
     setPutdown(manual?.putdown);
     setStatus('');
-  }, [clip.captions, captionText, clip.replay?.solution, clip.replay?.scramble, manual, start]);
+  }, [clip.captions, captionText, clip.replay?.solution, clip.replay?.scramble, manual?.pickup, manual?.putdown, start]);
   const solver = project.solver, row = project.result;
   const [request, setRequest] = useState(0);
   useEffect(() => {
@@ -84,7 +84,7 @@ export function Subtitles({ project, index, apply, analyze, simulate }: {
     <input className="rf-field" placeholder={t('打乱（可留空）', 'Scramble (optional)')} aria-label={t('打乱', 'Scramble')} value={scramble} disabled={loading} onChange={e => { setStatus(''); setScramble(e.target.value); }} />
     <textarea className="rf-text" rows={4} aria-label={t('解法', 'Solution')} value={text} placeholder={t('也可粘贴解法，每行一个阶段', 'Or paste your solution, one stage per line')}
       disabled={loading} onChange={e => { setStatus(''); setText(e.target.value); }} />
-    {text && <small>{t('行末可写阶段用时，如 // F2L (0.62)。仿真时按步数分配剩余时间。', 'End lines with stage times, e.g. // F2L (0.62). Replay distributes remaining time by move count.')}</small>}
+    {text && <small>{t('行末可写阶段用时，如 // F2L (0.62)。仿真时会自动对齐实拍。', 'End lines with stage times, e.g. // F2L (0.62). Replay aligns turns to the recording automatically.')}</small>}
     {status && <small role="status">{status}</small>}
     <div className="rf-row">
       {(clip.captions || manual) && <button className="rf-button rf-delete" onClick={() => apply()}>{manual ? t('移除复盘', 'Remove replay') : t('移除字幕', 'Remove captions')}</button>}

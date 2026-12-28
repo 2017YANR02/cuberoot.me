@@ -1,8 +1,10 @@
 import { ticks } from './turn-signals';
 import { manualCues, type ManualPlan, type TurnAlignment } from './manual-timing';
-import type { scanTurns } from './turn-scan';
 
-type Signals = Awaited<ReturnType<typeof scanTurns>>;
+interface Signals {
+  video?: { values: number[]; fps: number };
+  audio?: Float64Array;
+}
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 const square = (x: number) => x * x;
 
