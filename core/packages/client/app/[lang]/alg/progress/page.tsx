@@ -159,18 +159,21 @@ function DueForecast({ recs }: { recs: Record<string, SrsRecs> }) {
     return `${d.getMonth() + 1}/${d.getDate()}`;
   };
   return (
-    <div className="alg-prog-forecast">
-      {buckets.map((n, i) => (
-        <div key={i} className="alg-prog-fc-col" title={`${dayLabel(i)} ${n}`}>
-          <span className="alg-prog-fc-num">{n > 0 ? n : ''}</span>
-          <span
-            className={`alg-prog-fc-bar${i === 0 ? ' is-today' : ''}`}
-            style={{ height: `${Math.max(n > 0 ? 3 : 0, (n / max) * 62)}px` }}
-          />
-          <span className="alg-prog-fc-day">{i === 0 || i % 2 === 1 ? dayLabel(i) : ''}</span>
-        </div>
-      ))}
-    </div>
+    <section className="alg-prog-section">
+      <h2 className="alg-prog-h2">{tr({ zh: '未来两周', en: 'Next two weeks' })}</h2>
+      <div className="alg-prog-forecast">
+        {buckets.map((n, i) => (
+          <div key={i} className="alg-prog-fc-col" title={`${dayLabel(i)} ${n}`}>
+            <span className="alg-prog-fc-num">{n > 0 ? n : ''}</span>
+            <span
+              className={`alg-prog-fc-bar${i === 0 ? ' is-today' : ''}`}
+              style={{ height: `${Math.max(n > 0 ? 3 : 0, (n / max) * 62)}px` }}
+            />
+            <span className="alg-prog-fc-day">{i === 0 || i % 2 === 1 ? dayLabel(i) : ''}</span>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -587,27 +590,29 @@ function Progress() {
               </p>
             )}
 
-            <section className="alg-prog-section">
-              <h2 className="alg-prog-h2">{tr({ zh: '公式集进度', en: 'Progress by set' })}</h2>
-              {ALG_PUZZLES.filter(p => byPuzzle.has(p)).map(p => (
-                <div key={p} className="alg-prog-group">
-                  <h3 className="alg-prog-group-title">
-                    <EventIcon event={p} className="alg-prog-group-icon" />
-                    <span>{eventDisplayName(p, isZh)}</span>
-                  </h3>
-                  <div className="alg-prog-sets">
-                    {byPuzzle.get(p)!.map(row => (
-                      <SetProgressRow
-                        key={row.slug}
-                        row={row}
-                        onReset={resetProgress}
-                        busy={resetting === row.key || resetting === 'all'}
-                      />
-                    ))}
+            {byPuzzle.size > 0 && (
+              <section className="alg-prog-section">
+                <h2 className="alg-prog-h2">{tr({ zh: '公式集进度', en: 'Progress by set' })}</h2>
+                {ALG_PUZZLES.filter(p => byPuzzle.has(p)).map(p => (
+                  <div key={p} className="alg-prog-group">
+                    <h3 className="alg-prog-group-title">
+                      <EventIcon event={p} className="alg-prog-group-icon" />
+                      <span>{eventDisplayName(p, isZh)}</span>
+                    </h3>
+                    <div className="alg-prog-sets">
+                      {byPuzzle.get(p)!.map(row => (
+                        <SetProgressRow
+                          key={row.slug}
+                          row={row}
+                          onReset={resetProgress}
+                          busy={resetting === row.key || resetting === 'all'}
+                        />
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </section>
+                ))}
+              </section>
+            )}
 
             {totals.tracked > 0 && (
               <section className="alg-prog-section">
@@ -645,13 +650,7 @@ function Progress() {
               <Heatmap daily={daily} />
             </section>
 
-            {Object.keys(recs).length > 0 && (
-              <section className="alg-prog-section">
-                <h2 className="alg-prog-h2">{tr({ zh: '未来两周', en: 'Next two weeks' })}</h2>
-                <DueForecast recs={recs} />
-              </section>
-            )}
-
+            <DueForecast recs={recs} />
             <WeakCards recs={recs} />
 
             {/* 重置全部:放在最底下,离日常操作最远的地方 */}
