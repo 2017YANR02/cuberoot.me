@@ -213,6 +213,29 @@ it('keeps the Back depth through query-only replaceState and follows popstate wi
     expect(state.post).toHaveBeenLastCalledWith(mobileEmbedNavigationMessage('tools', at('/zh/recon?tab=2'), 1), origin);
   } finally { window.history.replaceState(null, '', previousUrl); }
 });
+it.each(['capacitor://localhost', 'https://localhost', 'http://localhost', 'tauri://localhost', 'https://tauri.localhost'])(
+  'returns the tools frame to depth zero on a single Back from %s', async hostOrigin => {
+    window.name = 'cuberoot-mobile-tools';
+    const previousUrl = location.href;
+    const home = hostOrigin.startsWith('https:') ? '/en' : '/zh';
+    try {
+      window.history.replaceState(null, '', home);
+      await act(async () => root.render(createElement(MobileEmbedBridge)));
+      send(mobileEmbedInitMessage('tools'), parent, hostOrigin);
+      vi.runAllTimers();
+      window.history.pushState(null, '', home + '/recon');
+      expect(state.post).toHaveBeenLastCalledWith(expect.objectContaining({ depth: 1 }), hostOrigin);
+      state.replace.mockImplementationOnce((path: string) => window.history.replaceState(null, '', path));
+      send(mobileEmbedBackMessage('tools'), parent, hostOrigin);
+      expect(state.post).toHaveBeenLastCalledWith(mobileEmbedNavigationMessage('tools', new URL(home, previousUrl).href, 0), hostOrigin);
+      const back = vi.spyOn(window.history, 'back');
+      send(mobileEmbedBackMessage('tools'), parent, hostOrigin);
+      expect(back).not.toHaveBeenCalled();
+      expect(state.replace).toHaveBeenCalledExactlyOnceWith(home);
+      window.history.pushState(null, '', home + '/wiki');
+      expect(state.post).toHaveBeenLastCalledWith(expect.objectContaining({ depth: 1 }), hostOrigin);
+    } finally { window.history.replaceState(null, '', previousUrl); }
+  });
 it('restores the original history methods when the bridge unmounts', async () => {
   const push = window.history.pushState; const replace = window.history.replaceState;
   await act(async () => root.render(createElement(MobileEmbedBridge)));

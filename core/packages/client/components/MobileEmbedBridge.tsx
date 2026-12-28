@@ -246,6 +246,13 @@ export default function MobileEmbedBridge() {
       postToParent(navigation);
     };
 
+    const returnToToolsHome = (home: string) => {
+      // Both WebKit restoration and the router fallback replace the current
+      // entry. Mark the root before either can synchronously write history.
+      replacingEntry = new URL(home, location.origin).href;
+      if (!restoreInstalledToolsHome(home)) routerRef.current.replace(home);
+    };
+
     const recordRoute = (href: string) => {
       if (replacingEntry === href) {
         stack.splice(0, stack.length, href);
@@ -519,9 +526,7 @@ export default function MobileEmbedBridge() {
       const back = decodeMobileEmbedBack(event.data);
       if (back?.surface === surface) {
         if (surface === 'tools' && back.homeLanguage) {
-          const home = '/' + back.homeLanguage;
-          replacingEntry = new URL(home, location.origin).href;
-          if (!restoreInstalledToolsHome(home)) routerRef.current.replace(home);
+          returnToToolsHome('/' + back.homeLanguage);
           return;
         }
         if (index === 0) { postNavigation(); return; }
@@ -529,7 +534,7 @@ export default function MobileEmbedBridge() {
         if (surface === 'tools' && previous) {
           const target = new URL(previous);
           if (target.origin === location.origin && isToolsHomePath(target.pathname + target.search + target.hash)) {
-            if (!restoreInstalledToolsHome(previous)) routerRef.current.replace(target.pathname);
+            returnToToolsHome(target.pathname);
             return;
           }
         }
