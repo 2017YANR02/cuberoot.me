@@ -544,10 +544,6 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
       frame={Infinity} fps={liveTake?.config?.fps ?? view.clockFps} start={liveTake?.config?.requested_start_seconds ?? 0} />;
   }
   const handFile = originalFile ?? (view?.sourceKind === 'video' ? view.sourceFile : undefined);
-  useEffect(() => {
-    // Start once per video. Progress updates and retries must respect a manual toggle.
-    if (handFile) workspace?.setShowHands(handFile, true);
-  }, [workspace, handFile]);
   const handToggle = workspace && view && handFile && !view.cropPreview &&
     <HandSkeletonToggle status={view.handStatus} onChange={enabled => workspace.setShowHands(handFile, enabled)} />;
   const movieTransform = originalFile && originalFile === view?.sourceFile ? view?.sourceTransform : undefined;
