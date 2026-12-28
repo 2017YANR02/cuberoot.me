@@ -6,10 +6,12 @@
  * 刷新点:桌宠定时/可见性轮询、通知页标记已读后(数字回落)。
  */
 import { useSyncExternalStore } from 'react';
-import { useAuthStore } from './auth-store';
+import { getAuthUser, subscribeAuthUser } from './auth-store';
 import { fetchUnreadNotifications } from './notifications-api';
 
 let count = 0;
+let request = 0;
+let watchingAccount = false;
 const listeners = new Set<() => void>();
 
 function set(n: number) {
@@ -20,11 +22,21 @@ function set(n: number) {
 
 /** 拉一次最新未读数(未登录归零)。best-effort,失败保留旧值。 */
 export async function refreshNotificationsUnread(): Promise<number> {
-  if (!useAuthStore.getState().user) { set(0); return 0; }
+  if (!watchingAccount && typeof window !== 'undefined') {
+    watchingAccount = true;
+    subscribeAuthUser((user, previous) => {
+      if ((user?.uid ?? user?.wcaId) === (previous?.uid ?? previous?.wcaId)) return;
+      // Invalidate even if the same account signs back in before the request completes.
+      request++;
+      set(0);
+    });
+  }
+  const current = ++request;
+  if (!getAuthUser()) { set(0); return 0; }
   try {
     const n = await fetchUnreadNotifications();
-    set(n);
-    return n;
+    if (current === request) set(n);
+    return count;
   } catch {
     return count;
   }

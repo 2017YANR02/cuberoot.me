@@ -363,6 +363,9 @@ export default function FriendsPage() {
       else if (action === 'remove') await removeFriend(target.userId);
       else if (action === 'block') await blockUser(target.userId);
       else await unblockUser(target.userId);
+      if (action === 'accept' || action === 'reject' || action === 'block' || action === 'cancel') {
+        void refreshNotificationsUnread();
+      }
       await load();
       if (q.trim()) setResults(await searchFriendUsers(q.trim()));
       if (wcaCandidate?.registered) {
