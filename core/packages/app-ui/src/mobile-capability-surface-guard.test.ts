@@ -115,6 +115,10 @@ describe('Mobile capability surface guard', () => {
     // two explicit ready sources; neither may bypass the shared controller.
     expect(controller).toContain('timerRef.current.armFromCube(timestamp, clock)');
     expect(app).toContain('useAutoReady({');
-    expect(battleModes.match(/timer\.armFromCube\(\)/g)).toHaveLength(1);
+    expect(battleModes.match(/timer\.armFromCube\b/g)).toHaveLength(1);
+    expect(battleModes).toMatch(/const netGuidance = useBattleCube\(\{[\s\S]*?onReady: timer\.armFromCube,/);
+    const battleCube = readFileSync(new URL('./use-battle-cube.ts', import.meta.url), 'utf8');
+    expect(battleCube).toContain('createSmartCubeGuidanceController({');
+    expect(battleCube).toContain('createTimerAutoReadyController(');
   });
 });

@@ -1502,7 +1502,6 @@ export function NetBattleMode({
     onSmartCubeHandlersChange,
     liveAnchor, publishLiveMove,
     timer.startFromCube,
-    timer.armFromCube,
     timer.stopFromCube,
   ]);
 
