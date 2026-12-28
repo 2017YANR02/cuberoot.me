@@ -135,6 +135,35 @@ describe('online battle smart cube inputs', () => {
     return { ...context, controller, solve, armFromCube, move, record };
   }
 
+  it('syncs a partially scrambled cube on entry without arming from a state frame', () => {
+    const h = harness();
+    const bluetoothCube = { facelets: smartCubeTargetFacelets('R') };
+    const sync = callback(net, node => ts.isCallExpression(node) && node.expression.getText() === 'useLayoutEffect'
+      && node.arguments[0].getText().includes('syncFacelets') ? node.arguments[0] : undefined,
+    { ...h, bluetoothCube, overlayOpen: false });
+    sync();
+    expect(h.controller.snapshot().hint?.current).toBe('U');
+    bluetoothCube.facelets = smartCubeTargetFacelets('R U');
+    sync();
+    expect(h.controller.snapshot().match).toBe(true);
+    expect(h.timer.armFromCube).not.toHaveBeenCalled();
+  });
+
+  it('records running gyro samples independently of the live 3D setting', () => {
+    const recordGyro = vi.fn(), publish = vi.fn(), phaseRef = ref('idle');
+    const onGyro = callback(net, node => ts.isPropertyAssignment(node)
+      && node.name.getText() === 'onGyro' ? node.initializer : undefined, {
+      phaseRef, settings: { gyroEnabled: false, recordGyro: true },
+      netAttemptRef: ref({ recordGyro }), publishGyroRef: ref(publish), performance: { now: () => 502 },
+    });
+    const q = { w: 1, x: 0, y: 0, z: 0 };
+    onGyro(q);
+    phaseRef.current = 'running';
+    onGyro(q);
+    expect(recordGyro).toHaveBeenCalledExactlyOnceWith(q, 502);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
   it('arms only through the cube action, never over inspection or synchronized start', () => {
     const h = harness();
     h.move('U', 10, smartCubeTargetFacelets('R U'));

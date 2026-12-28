@@ -729,7 +729,9 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
   };
   const bluetoothCube = useBluetoothCube({
     shareConnection: true,
-    onGyro: settings.gyroEnabled ? (q) => {
+    onGyro: settings.gyroEnabled || settings.recordGyro ? (q) => {
+      if (settings.recordGyro && phaseRef.current === 'running') netAttemptRef.current.recordGyro(q, performance.now());
+      if (!settings.gyroEnabled) return;
       gyroQuatRef.current = q;
       if (gyroCalibrationPendingRef.current) {
         gyroCalibrationRef.current = { ...q };
@@ -741,7 +743,6 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
         mirror: mirrorForBrand(bluetoothCube.status.brand),
         reference: gyroCalibrationRef.current,
       });
-      if (settings.recordGyro && phaseRef.current === 'running') netAttemptRef.current.recordGyro(q, performance.now());
     } : undefined,
     onMove: (move, ts, facelets, metadata, clock) => {
       if (!timerSupportsNetBattleSmartCube(myEvent)) return;
@@ -973,6 +974,15 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     return () => { controller.dispose(); guidanceRef.current = null; };
   }, [cubeConnected, bluetoothCube.status.deviceId, myScr, canSolve, room?.code, room?.round, pid, myEvent, settings.smartCubeCorrectionLimit]);
   useLayoutEffect(() => { guidanceRef.current?.setRunning(timer.phase === 'running'); }, [timer.phase]);
+  // A shared connection may already be partway through the scramble when
+  // entering a room. A state snapshot must not manufacture a ready edge.
+  useLayoutEffect(() => {
+    if (!overlayOpen && bluetoothCube.facelets && !bluetoothCube.lastMoveMetadata?.futureHistory) {
+      guidanceRef.current?.syncFacelets(bluetoothCube.facelets);
+    }
+  }, [bluetoothCube.facelets, bluetoothCube.lastMoveMetadata?.futureHistory, overlayOpen,
+    cubeConnected, bluetoothCube.status.deviceId, myScr, canSolve, room?.code, room?.round,
+    pid, myEvent, settings.smartCubeCorrectionLimit]);
 
   // ── 按压接线(pointer 在计时面板 + 空格全局)────────────────────
   const pressDown = useCallback(() => {
