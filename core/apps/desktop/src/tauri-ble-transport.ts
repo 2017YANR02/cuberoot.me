@@ -33,7 +33,7 @@ function namePrefixes(options: BleRequestOptions): readonly string[] {
 function toDeviceRef(device: BleDevice): BleDeviceRef {
   return {
     id: device.address,
-    name: device.name,
+    name: device.name || device.address,
     rssi: device.rssi ?? undefined,
     manufacturerData: new Map(Object.entries(device.manufacturerData)
       .map(([companyId, value]) => [Number(companyId), Uint8Array.from(value)])),

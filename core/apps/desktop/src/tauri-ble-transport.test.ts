@@ -172,6 +172,9 @@ it('discovers unnamed peripherals by advertised service independently from optio
     { ...ad('second', 'Unknown', -39), serviceMatch: true },
     ad('noise', '', -10),
   ]);
-  expect(results.mock.lastCall?.[0].map(({id}: {id: string}) => id)).toEqual(['second', 'cube']);
+  expect(results.mock.lastCall?.[0]).toMatchObject([
+    { id: 'second', name: 'Unknown' },
+    { id: 'cube', name: 'cube' },
+  ]);
   await stop();
 });
