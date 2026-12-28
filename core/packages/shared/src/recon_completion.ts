@@ -127,7 +127,7 @@ export function normalizeReconMoveSuffixOrder(text: string): string {
 }
 
 /** Strip reconstruction-only text without rewriting the puzzle's move grammar. */
-export function cleanReconAlgText(text: string): string {
+function stripReconMarkup(text: string): string {
   if (!text) return '';
   const cleaned: string[] = [];
   for (const line of normalizeReconMoveSuffixOrder(text).split(/\r?\n/)) {
@@ -139,7 +139,11 @@ export function cleanReconAlgText(text: string): string {
     const tokens = stripReconAnnotations(effective).trim().split(/\s+/).filter((token) => !STRIP_TOKENS.has(token));
     if (tokens.length > 0) cleaned.push(tokens.join(' '));
   }
-  return expandReconGroupRepeats(cleaned.join('\n'));
+  return cleaned.join('\n');
+}
+
+export function cleanReconAlgText(text: string): string {
+  return expandReconGroupRepeats(stripReconMarkup(text));
 }
 
 export function cleanReconAlgForPlayer(text: string): string {
@@ -257,12 +261,27 @@ export function getReconScramble(fields: ReconScrambleFields): string {
 }
 
 export function cleanReconCubeStateMoves(text: string): string {
+  // Keep the operators for KPuzzle.applyAlg, including the amount/sign of a
+  // whole group. Expanding or stripping parentheses first loses inverse groups.
   const out: string[] = [];
-  for (const chunk of cleanReconAlgForPlayer(text).split(/\s+/).filter(Boolean)) {
+  let depth = 0;
+  for (const chunk of stripReconMarkup(text).match(/[[(:,]|[\])]\d*'?|[^\s[\](),:]+/g) ?? []) {
+    const head = chunk[0];
+    if ('[](),:'.includes(head)) {
+      if (head === '[' || head === '(') depth++;
+      if (head === ']' || head === ')') depth--;
+      out.push(chunk);
+      continue;
+    }
     const moves = splitCubeMoveChunk(chunk);
-    if (moves) out.push(...moves.map((move) => move.replace(/^([XYZ])/, (rotation) => rotation.toLowerCase())));
+    if (moves) {
+      for (const move of moves) out.push(move.replace(/^([XYZ])/, rotation => rotation.toLowerCase()).replace(/2'$/, '2'));
+    } else if (depth > 0) {
+      // Let the parser reject a broken operand rather than evaluate half a commutator.
+      out.push(chunk);
+    }
   }
-  return out.join(' ').replace(/2'/g, '2');
+  return out.join(' ');
 }
 
 export type ReconCompletionResult =
