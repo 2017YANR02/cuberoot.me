@@ -76,6 +76,12 @@ const CUBE_MATH_CARDS: Card[] = [
 
 const EXTENDED_MATH_CARDS: Card[] = [
   {
+    to: '/math/exponential-relations',
+    Icon: InfinityIcon,
+    zh: { title: '幂塔的底数有多难求？', desc: '从三层幂塔等于 2 出发，探索精确求解所需的指数参数。附英文研究稿与 Lean 证明。' },
+    en: { title: 'How hard is it to invert a power tower?', desc: 'Explore the exponential arguments needed to recover the base exactly. Read the research draft and download the Lean proofs.' },
+  },
+  {
     to: '/math/navier-stokes',
     Icon: Sigma,
     zh: { title: '关于纳维–斯托克斯千禧年大奖难题', desc: 'OpenAI 文章全文中文翻译，含研究过程、同期研究、原图与图注' },
