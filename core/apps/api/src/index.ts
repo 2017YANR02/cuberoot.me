@@ -77,6 +77,7 @@ import { wcaTrainingInstitutionRoutes } from './routes/wca_training_institutions
 import { wcaTeacherRoutes } from './routes/wca_teachers.js';
 import { timerBackupsRoutes } from './routes/timer_backups.js';
 import { timerBootTelemetryRoutes } from './routes/timer_boot_telemetry.js';
+import { startMiniReports } from './observability/mini_reports.js';
 import { downloadRoutes } from './routes/downloads.js';
 import { appReleaseRoutes } from './routes/app_releases.js';
 import { searchDiagnosticRoutes } from './routes/search_diagnostics.js';
@@ -477,6 +478,7 @@ startPrewarmCron();
 startMonitors();
 startIdentityChoiceCleanup();
 startProductAnalyticsCleanup(platformDb());
+startMiniReports();
 const stopProductAnalyticsReports = startProductAnalyticsReports();
 startAssistantMonitorCleanup();
 startTranslationSync();

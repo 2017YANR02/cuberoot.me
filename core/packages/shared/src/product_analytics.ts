@@ -1,3 +1,4 @@
+import type { Provider, SyncStatus } from './store-sync';
 import { SITE_DIRECTORY_GROUPS } from './site_directory';
 import { PAGE_META } from './page_catalog';
 import { ALG_CATALOG, ALG_PUZZLES } from './alg_catalog';
@@ -156,3 +157,37 @@ export function validAnalyticsEvent(value: unknown, now = Date.now()): value is 
   if (e.name === 'web.feature_use') return !!e.action && ANALYTICS_ACTIONS.includes(e.action) && ANALYTICS_ACTION_FEATURES[e.action] === e.feature;
   return e.action === undefined;
 }
+
+/** Official download page destinations. Store totals and HTTP responses have different units. */
+export const DOWNLOAD_PLATFORMS = {
+  ios: 'ios', macos: 'macos', dmg: 'macos', apk: 'android', play: 'android',
+  'windows-installer': 'windows', 'windows-portable': 'windows',
+} as const;
+export type DownloadChannel = keyof typeof DOWNLOAD_PLATFORMS;
+export const STORE_CHANNELS = ['ios', 'macos', 'play', 'microsoft', 'harmony', 'huawei', 'xiaomi', 'oppo', 'vivo', 'honor', 'tencent'] as const;
+export type StoreChannel = typeof STORE_CHANNELS[number];
+export type StoreSnapshot = { channel: StoreChannel; date: string; firstDownloads: number; automatic?: boolean };
+export type DownloadDay = {
+  date: string;
+  clicks: Partial<Record<DownloadChannel, number>>;
+  full: Partial<Record<DownloadChannel, number>>;
+  ranges: Partial<Record<DownloadChannel, number>>;
+};
+export type MiniReport = {
+  id: 'wechat' | 'douyin' | 'douyinLegacy';
+  date: string;
+  total: number;
+  added: number;
+  active: number;
+  opens: number;
+};
+export type DownloadReport = {
+  mini: MiniReport[];
+  generatedAt: string;
+  days: DownloadDay[];
+  coverage: Record<'clicks' | 'files', { from: string; to: string; partial: boolean } | null>;
+  stores: StoreSnapshot[];
+  sync: Record<Provider, SyncStatus>;
+};
+
+export * from './store-sync';

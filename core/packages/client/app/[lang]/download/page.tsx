@@ -114,14 +114,14 @@ export default function DownloadPage() {
           </div>
         </header>
         <div className="download-primary-action">
-          <a className="download-apple-badge" href={href}>
+          <a className="download-apple-badge" href={href} onClick={() => trackDownload(id, language)}>
             <img src={`/badges/${badge}-${language === 'zh' ? 'zh-cn' : 'en-us'}.svg`}
               alt={tr({ zh: `在 ${store} 下载`, en: `Download on the ${store}` })} />
           </a>
         </div>
         <div className="download-alternative">
           {id === 'macos' && mac && <>
-            <a className="download-text-link" href={mac.url}>
+            <a className="download-text-link" href={mac.url} onClick={() => trackDownload('dmg', language)}>
               <Download size={16} aria-hidden="true" />{tr({ zh: '下载 DMG', en: 'Download DMG' })}
             </a>
             <MoreToggle className="download-mac-help" expanded={showMacHelp}
@@ -129,7 +129,7 @@ export default function DownloadPage() {
               {tr({ zh: '安装说明', en: 'How to install' })}
             </MoreToggle>
           </>}
-          {id === 'macos' && !mac && deviceOS === 'macos' && <a className="download-text-link" href={MAC_APP_STORE_WEB_URL}>
+          {id === 'macos' && !mac && deviceOS === 'macos' && <a className="download-text-link" href={MAC_APP_STORE_WEB_URL} onClick={() => trackDownload('macos', language)}>
             {tr({ zh: 'App Store（Web）', en: 'App Store (Web)' })}
           </a>}
           {version && <span className="download-version">{tr({ zh: '商店版本', en: 'Store version' })} {version}</span>}
@@ -142,7 +142,7 @@ export default function DownloadPage() {
                 zh: '适用于 macOS 12 及以上的 Apple 芯片和 Intel Mac。打开 DMG，将 CubeRoot Direct 拖入「应用程序」。',
                 en: 'For Apple silicon and Intel Macs running macOS 12 or later. Open the DMG and drag CubeRoot Direct into Applications.',
               })}</p>
-              {deviceOS === 'macos' && <a className="download-text-link" href={MAC_APP_STORE_WEB_URL}>
+              {deviceOS === 'macos' && <a className="download-text-link" href={MAC_APP_STORE_WEB_URL} onClick={() => trackDownload('macos', language)}>
                 {tr({ zh: 'App Store（Web）', en: 'App Store (Web)' })}
               </a>}
             </div>

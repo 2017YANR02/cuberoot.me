@@ -6,6 +6,7 @@ const sections = {
     title: ['产品使用分析', 'Product usage analytics'],
     tabs: [
       { id: 'usage', href: '/admin/product-analytics', label: ['网站使用', 'Site usage'] },
+      { id: 'downloads', href: '/admin/product-analytics?tab=downloads', label: ['App 下载', 'App downloads'] },
       { id: 'ai', href: '/admin/product-analytics?tab=ai', label: ['AI 聊天', 'AI chat'] },
     ],
     link: { href: '/account/mcp', label: ['ChatGPT 只读连接', 'ChatGPT read-only connection'] },
@@ -34,7 +35,7 @@ const sections = {
   },
 } as const;
 type Props =
-  | { group: 'analytics'; active: 'usage' | 'ai' }
+  | { group: 'analytics'; active: 'usage' | 'ai' | 'downloads' }
   | { group: 'operations'; active: 'disk' | 'releases' | 'boot' }
   | { group: 'work'; active: 'careers' | 'interview' | 'tax' };
 export default function AdminSectionNavigation({ group, active }: Props) {

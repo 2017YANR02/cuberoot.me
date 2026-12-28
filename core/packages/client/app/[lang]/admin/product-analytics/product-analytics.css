@@ -19,3 +19,16 @@
   .product-analytics .admin-dashboard__metrics strong { font-size: 1.6rem; }
   .product-analytics .admin-dashboard__panel { padding: 16px; }
 }
+.product-analytics .admin-section-switch { flex-wrap: wrap; }
+.download-report-scroll { overflow-x: auto; }
+.download-report .product-analytics__details { margin-bottom: 28px; }
+.download-report .admin-dashboard-select { width: 9em; }
+.download-report tfoot { font-weight: 600; }
+.download-report-status { display: flex; gap: 8px 28px; flex-wrap: wrap; font-size: .875rem; color: var(--muted-foreground); }
+.download-report h2 { font-size: 1.2rem; margin: 0; }
+.download-report > p { font-size: .875rem; color: var(--muted-foreground); margin: 8px 0; }
+.download-report .admin-dashboard__table + .admin-dashboard__toolbar { margin: 28px 0 8px; }
+.download-report .admin-dashboard__table td { font-variant-numeric: tabular-nums; color: var(--foreground); }
+.download-report .admin-dashboard__metrics > div:first-child strong { color: var(--primary); }
+.download-report .admin-dashboard__metrics a { color: inherit; }
+.download-report .admin-dashboard__metrics a:is(:hover, :focus-visible) { color: var(--primary); }
