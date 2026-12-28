@@ -24,7 +24,7 @@ import {
   WcaRecordRowsTable,
   type WcaRecordRowsTableRow,
 } from '@/components/wca-records/WcaRecordRowsTable';
-import { useModalDismiss } from '@/hooks/useModalDismiss';
+import { useDialogMotion, useModalDismiss } from '@/hooks/useModalDismiss';
 import { tr } from '@/i18n/tr';
 import { countryName } from '@/lib/country-name';
 import { loadFlagData } from '@/lib/country-flags';
@@ -66,7 +66,8 @@ function RecordDetailModal({ iso2, city, metric, eventIds, isZh, placeName, onCl
   const titleId = useId();
   const modalRef = useRef<HTMLDivElement | null>(null);
 
-  useModalDismiss(onClose);
+  const { motionRef, close } = useDialogMotion(onClose, { sheet: true });
+  const backdrop = useModalDismiss(close);
 
   useEffect(() => {
     let current = true;
@@ -80,9 +81,6 @@ function RecordDetailModal({ iso2, city, metric, eventIds, isZh, placeName, onCl
     });
     return () => { current = false; };
   }, [iso2]);
-
-  useEffect(() => {
-  }, [city, metric, eventIds]);
 
   useEffect(() => {
     modalRef.current?.querySelector<HTMLButtonElement>('.cs-record-modal-close')?.focus();
@@ -121,7 +119,8 @@ function RecordDetailModal({ iso2, city, metric, eventIds, isZh, placeName, onCl
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      ref={motionRef}
+      {...backdrop}
     >
       <div ref={modalRef} className="cs-record-modal">
         <header className="cs-record-modal-header">
@@ -135,7 +134,7 @@ function RecordDetailModal({ iso2, city, metric, eventIds, isZh, placeName, onCl
             variant="standalone"
             className="cs-record-modal-close"
             ariaLabel={tr({ zh: '关闭', en: 'Close' })}
-            onClick={onClose}
+            onClick={close}
           />
         </header>
 
@@ -205,7 +204,7 @@ function RankingTable<T extends CountryRecordCounts>({
   }, []);
 
   return (
-    <div className="cs-record-table-wrap">
+    <div className="cs-record-table-wrap" data-table-scroll>
       <table className="cs-record-table">
         <caption className="sr-only">{label}</caption>
         <thead>
@@ -274,15 +273,12 @@ function RankingTable<T extends CountryRecordCounts>({
                         disabled={row[recordMetric] === 0}
                         aria-haspopup="dialog"
                         aria-label={tr({ zh: `查看${placeName}的 ${code} 明细`, en: `Show ${code} details for ${placeName}` })}
-                        onClick={(event) => {
-                          onMetricChange(recordMetric);
-                          openDetails(event.currentTarget, {
-                            iso2: row.iso2,
-                            city: cityRow?.city ?? null,
-                            metric: recordMetric,
-                            placeName,
-                          });
-                        }}
+                        onClick={(event) => openDetails(event.currentTarget, {
+                          iso2: row.iso2,
+                          city: cityRow?.city ?? null,
+                          metric: recordMetric,
+                          placeName,
+                        })}
                       >
                         {row[recordMetric].toLocaleString()}
                       </button>
