@@ -1,4 +1,5 @@
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
+import { sceneCutTime } from './timing';
 import { hz, locate } from './locate';
 import { bounds, parseScore, type Clip, type Source } from './project';
 
@@ -35,7 +36,9 @@ async function scan(source: Source, signal: AbortSignal, progress: (time: number
         // Favour the table over the background and spectators.
         if (k >= width * 21 && k < width * 34 && k % width >= 8 && k % width < 56) energy += diff;
       }
-      if (motion.length && changed > last.length * .32) cuts.push(frame.timestamp);
+      if (motion.length && changed > last.length * .32) {
+        cuts.push(sceneCutTime(source.timeline, frame.timestamp, motion.length / hz));
+      }
       motion.push(!motion.length || changed > last.length * .32 ? 0 : energy / (48 * 13));
       if (motion.length % hz === 0) progress(motion.length / hz);
     }

@@ -1,5 +1,6 @@
 import { ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, CanvasSink,
   CanvasSource, getFirstEncodableAudioCodec, Input, Mp4OutputFormat, Output } from 'mediabunny';
+import { audioBlockWindows } from './timing';
 import { bestAttempt, bounds, formats, roundFrames, type Project } from './project';
 import { filmCube } from './cube';
 import { makePainter, type Artwork } from './paint';
@@ -18,16 +19,18 @@ async function sound(input: Input, audio: AudioBufferSource, span: Span, fps: nu
     const ctx = new OfflineAudioContext(2, Math.min(length - offset, rate * 8), rate);
     const start = span.from + offset / rate;
     const end = Math.min(span.to, start + ctx.length / rate);
-    if (sink && start < end) {
-      for await (const { buffer, timestamp } of sink.buffers(start, end)) {
-        signal.throwIfAborted();
-        const a = Math.max(timestamp, start);
-        const b = Math.min(timestamp + buffer.duration, end);
-        if (a >= b) continue;
-        const node = ctx.createBufferSource();
-        node.buffer = buffer;
-        node.connect(ctx.destination);
-        node.start(a - start, a - timestamp, b - a);
+    if (track && sink && start < end) {
+      for (const window of audioBlockWindows(span.clip.source.timeline, track.number, start, end)) {
+        for await (const { buffer, timestamp } of sink.buffers(window.start, window.end)) {
+          signal.throwIfAborted();
+          const a = Math.max(timestamp, window.start);
+          const b = Math.min(timestamp + buffer.duration, window.end);
+          if (a >= b) continue;
+          const node = ctx.createBufferSource();
+          node.buffer = buffer;
+          node.connect(ctx.destination);
+          node.start(window.blockOffset + (a - window.start), a - timestamp, b - a);
+        }
       }
     }
     await audio.add(await ctx.startRendering());
