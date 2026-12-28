@@ -1,4 +1,5 @@
 import type { NativeReviewProcessing, ReviewResult } from '@cuberoot/timer-ui/video/review';
+import { reviewForStorage } from './review-for-storage';
 import { LocalVideoReview } from './LocalVideoReview';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppearancePreferences } from '@cuberoot/shared/appearance';
@@ -54,8 +55,26 @@ function isTrustedShareUrl(text: string, expectedOrigin: string) {
 }
 
 export function InstalledTimerVideoReview({processing, ...props}: ReviewProps & { processing?: NativeReviewProcessing }) {
-  if (processing) return <LocalVideoReview {...props} processing={processing} />;
-  return <EmbeddedReview {...props} />;
+  // An edit intentionally reuses the recording ID. Only suppress a retransmission
+  // of the latest revision, allowing A -> B -> A to restore the original grip.
+  const latest = useRef(new Map<string, { revision: string }>());
+  const save = props.onSave;
+  const onSave = save && (async (review: ReviewResult, id: string, start: number) => {
+    const analysis = review.notation?.analysis;
+    const revision = JSON.stringify([review.text, review.scramble, review.timeline, analysis?.cameraOpeningRotation,
+      analysis?.result?.openingRotation, analysis?.method]);
+    if (latest.current.get(id)?.revision === revision) return;
+    const write = { revision };
+    latest.current.set(id, write);
+    try {
+      await save(reviewForStorage(review), id, start);
+    } catch (error) {
+      if (latest.current.get(id) === write) latest.current.delete(id);
+      throw error;
+    }
+  });
+  if (processing) return <LocalVideoReview {...props} onSave={onSave} processing={processing} />;
+  return <EmbeddedReview {...props} onSave={onSave} />;
 }
 function EmbeddedReview({cubeComparison, language, origin, scramble, appearance, shareTransport, onSave, onClose, onDismissChange}: ReviewProps) {
   const title = { zh: '视频复盘', en: 'Video review' }[language];
@@ -75,7 +94,6 @@ function EmbeddedReview({cubeComparison, language, origin, scramble, appearance,
   onSaveRef.current = onSave;
   const shareTransportRef = useRef(shareTransport);
   shareTransportRef.current = shareTransport;
-  const savedIds = useRef(new Set<string>());
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [captureWindow, setCaptureWindow] = useState<RecordingWindow>();
@@ -145,9 +163,7 @@ function EmbeddedReview({cubeComparison, language, origin, scramble, appearance,
         if (typeof id !== 'string' || !id || id.length > 256) return;
         if (typeof start !== 'number' || !Number.isFinite(start) || start < 0) return;
         if (!isValidReviewResult(review)) return;
-        if (savedIds.current.has(id)) return;
-        savedIds.current.add(id);
-        void onSaveRef.current?.(review, id, start)?.catch(() => { savedIds.current.delete(id); });
+        void onSaveRef.current?.(review, id, start)?.catch(() => undefined);
         return;
       }
       if (data.type === 'cuberoot:video-review:share-reserve') {

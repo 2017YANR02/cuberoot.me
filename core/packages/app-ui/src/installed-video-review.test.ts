@@ -8,6 +8,31 @@ import { ReviewCubeCapture } from '@cuberoot/timer-ui/video/review-cube';
 import { smartCubeTargetFacelets, SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/shared/smart-cube/cubie';
 import type { NativeReviewProcessing, ReviewResult } from '@cuberoot/timer-ui/video/review';
 
+// jsdom has no WebGL. The editor, seek timeline and notation renderer remain real.
+vi.mock('@cuberoot/timer-ui/CuberReconPlayer', () => ({ default: () => null }));
+
+function solvedReview(): ReviewResult {
+  const text = 'R U // cross';
+  const scramble = "U' R'";
+  const moves = [{ m: 'R', ts: 1000 }, { m: 'U', ts: 2000 }];
+  return {
+    text, scramble, rawScramble: scramble, rawMoves: moves, openingMs: 0,
+    timeline: [{ offset: 1, timestampMs: 1000 }, { offset: 3, timestampMs: 2000 }],
+    notation: {
+      observation: { scramble, moves, timeMs: 2000, frameMs: 33, core: { frame: 'scramble', events: [] }, uncertain: [] },
+      options: [], inferred: false,
+      analysis: {
+        solved: true, method: 'cfop', fallback: false, crossNotation: undefined, cameraOpeningRotation: '',
+        result: { text, scramble, openingRotation: '', inspection: '', turns: 2, stm: 2, seconds: 2, tps: 1, rotations: [], blindPairs: 0,
+          lines: [{ kind: 'cross', key: 'cross', moves: ['R', 'U'], label: 'cross', fromIdx: 0, toIdx: 1,
+            recognitionMs: null, executionMs: null, stepMs: null,
+            moveRanges: moves.map(({m, ts}, i) => ({ token: m, ts, endTs: ts, startIdx: i, endIdx: i })) }],
+        },
+      },
+    },
+  };
+}
+
 it.each(['Choose video', 'Record'])('smooths native progress from %s and renders its timed notation locally', async source => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -98,7 +123,7 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     expect(percent()).toBe(90);
     // The simulated clock advances analysis but does not settle the viewer import.
     await act(async () => { await vi.dynamicImportSettled(); });
-    await act(async () => finish({ text: 'R U // cross', scramble: "U' R'", timeline: [{ offset: 1, timestampMs: 1000 }], openingMs: 0 }));
+    await act(async () => finish(solvedReview()));
     expect(document.querySelector('.video-recon-result-notation pre')?.textContent).toContain('R U');
     expect(save).toHaveBeenCalledOnce();
     if (source === 'Record') {
@@ -134,6 +159,23 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     const video = document.querySelector('video')!;
     await act(async () => { video.currentTime = 1.6; video.dispatchEvent(new Event('timeupdate')); });
     expect(document.querySelector('.recon-move-current')?.textContent).toBe('R');
+    await act(async () => button('Edit reconstruction').click());
+    const editor = document.querySelector('textarea[aria-label="Edit reconstruction"]')!;
+    const text = "R U F F' // edited";
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(editor, text);
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(save).toHaveBeenCalledOnce();
+    await act(async () => { button('Save').click(); await vi.dynamicImportSettled(); });
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ text, notation: expect.objectContaining({
+      analysis: expect.objectContaining({ result: expect.objectContaining({
+        text, stm: 4, lines: [expect.objectContaining({ moves: ['R', 'U', 'F', "F'"], moveRanges: expect.arrayContaining([
+          expect.objectContaining({ token: "F'", endTs: 2000, endIdx: 1 }),
+        ]) })],
+      }) }),
+    }) }), 'video-clip-33-4700', 1 / 30);
     expect(document.querySelector('iframe')).toBeNull();
   } finally {
     vi.doUnmock('@cuberoot/timer-ui/video/result');
@@ -308,6 +350,18 @@ it('bridges EmbeddedReview clipboard allow, onSave, shareTransport, timeout retr
     await sendFrom({ type: 'cuberoot:video-review:save', id: 'solve-1', start: 0.5, review: validReview });
     await sendFrom({ type: 'cuberoot:video-review:save', id: 'solve-1', start: 0.5, review: validReview });
     expect(onSave).toHaveBeenCalledExactlyOnceWith(validReview, 'solve-1', 0.5);
+
+    const corrected = solvedReview();
+    const resend = () => sendFrom({ type: 'cuberoot:video-review:save', id: 'solve-1', start: 0.5, review: corrected });
+    await resend();
+    corrected.notation!.analysis.cameraOpeningRotation = 'y';
+    corrected.notation!.analysis.result.openingRotation = 'y';
+    await resend();
+    await resend();
+    expect(onSave).toHaveBeenCalledTimes(3);
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ notation: expect.objectContaining({
+      analysis: expect.objectContaining({ cameraOpeningRotation: 'y' }),
+    }) }), 'solve-1', 0.5);
 
     // share-reserve from foreign origin is ignored
     vi.mocked(fakeWindow.postMessage).mockClear();

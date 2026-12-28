@@ -208,7 +208,7 @@ function ReconstructReportBody({
   const displayedMethod = live ? analysis?.method ?? method : method;
   const captured = solve.videoNotation;
   const reconText = useMemo(() => captured ? {
-    ...(method === 'cfop' ? presentVideoCrossDown(captured.result) : captured.result),
+    ...(method === 'cfop' && !captured.result.cameraNotation ? presentVideoCrossDown(captured.result) : captured.result),
     cameraNotation: true,
   } : analysis?.text
     ? displayedMethod === 'cfop' ? applyReconTextOverride(analysis.text, solve.reconstruction) : analysis.text
