@@ -710,9 +710,7 @@
     align-items: center;
     justify-content: center;
     padding: 1rem;
-    animation: modal-fade 0.18s ease-out;
 }
-@keyframes modal-fade { from { opacity: 0; } to { opacity: 1; } }
 
 .calendar-page .modal-panel {
     background: var(--surface);
@@ -723,24 +721,19 @@
     max-width: 560px;
     padding: 1.5rem;
     position: relative;
-    animation: modal-slide 0.2s ease-out;
-}
-@keyframes modal-slide {
-    from { transform: translateY(-12px); opacity: 0; }
-    to { transform: translateY(0); opacity: 1; }
 }
 
-.calendar-page .modal-close {
+.calendar-page .modal-panel > .modal-close {
     position: absolute;
     top: 12px;
     right: 14px;
     background: none;
     border: none;
     color: var(--text-sub);
-    font-size: 1.5rem;
-    line-height: 1;
+    width: 32px;
+    height: 32px;
     cursor: pointer;
-    padding: 4px 8px;
+    padding: 0;
     border-radius: 6px;
     transition: all 0.15s;
 }

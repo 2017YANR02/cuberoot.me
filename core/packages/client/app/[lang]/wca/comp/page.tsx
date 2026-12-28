@@ -20,6 +20,7 @@ import { Suspense, useState, useEffect, useMemo, useCallback, useRef } from 'rea
 import type { CSSProperties } from 'react';
 import { useQueryState, useQueryStates, parseAsStringEnum, parseAsInteger, parseAsString, parseAsArrayOf, parseAsBoolean } from 'nuqs';
 import Link from '@/components/AppLink';
+import { CompetitionDialog } from './_components/CompetitionDialog';
 import { COMPETITION_VIEWS, loadCalendarManifest, loadCalendarMonth, type CompetitionView } from '@/lib/competition-calendar';
 import { calendarWindow, type CalendarManifest } from '@cuberoot/shared/competition-calendar';
 import PageHeading from '@/components/PageHeading';
@@ -383,12 +384,6 @@ function CompModal({ comp, isZh, onClose, t, cancelled, loggedIn, followed, onTo
   onToggleFollow: (id: string) => void;
   onRequireLogin: () => void;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   const [recordEntries, setRecordEntries] = useState<RecordEntry[]>([]);
   useEffect(() => {
     loadCompRecordsDetail().then(() => {
@@ -405,43 +400,40 @@ function CompModal({ comp, isZh, onClose, t, cancelled, loggedIn, followed, onTo
 
   // 单场弹窗 = 一张卡片(CompCard 同款),底部嵌纪录区(过去比赛才有);轮次缺省时单场可懒拉 WCIF。
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-panel comp-card-modal" onClick={(ev) => ev.stopPropagation()}>
-        <button className="modal-close" onClick={onClose} aria-label="Close">×</button>
-        <CompCardWithRounds
-          comp={comp}
-          isZh={isZh}
-          lang={lang}
-          pill={reg}
-          dimmed={cancelled}
-          competitorLimit={comp.competitor_limit || null}
-          follow={{ followed, onToggle: onToggleFollow, loggedIn, onRequireLogin }}
-          roundsSeed={wcaRoundsSeed(comp.rounds)}
-          fetchIfMissing
-          topCubers={comp.top_cubers}
-        >
-          {recordEntries.length > 0 && (
-            <div className="rc-records">
-              <div className="rc-cubers-title">{t('upcoming.records', { count: recordEntries.length })}</div>
-              <ul className="modal-record-list">
-                {recordEntries.map((r, idx) => (
-                  <li key={idx} className="modal-record-item">
-                    <RecordBadge record={r.t} />
-                    <CubingIcon icon={`event-${r.e}`} />
-                    <span className="record-kind">{r.k === 's' ? t('upcoming.single') : t('upcoming.average')}</span>
-                    <span className="record-value mono">{formatWcaResult(r.v, r.e, r.k === 's' ? 'single' : 'average')}</span>
-                    <span className="record-person">
-                      <PersonLink wcaId={r.p} name={r.n} isZh={isZh}
-                        flag={<><SharedFlag iso2={personFlagIso2(r.p)} />{' '}</>} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </CompCardWithRounds>
-      </div>
-    </div>
+    <CompetitionDialog className="comp-card-modal" label={tr({ zh: '比赛详情', en: 'Competition details' })} onClose={onClose}>
+      <CompCardWithRounds
+        comp={comp}
+        isZh={isZh}
+        lang={lang}
+        pill={reg}
+        dimmed={cancelled}
+        competitorLimit={comp.competitor_limit || null}
+        follow={{ followed, onToggle: onToggleFollow, loggedIn, onRequireLogin }}
+        roundsSeed={wcaRoundsSeed(comp.rounds)}
+        fetchIfMissing
+        topCubers={comp.top_cubers}
+      >
+        {recordEntries.length > 0 && (
+          <div className="rc-records">
+            <div className="rc-cubers-title">{t('upcoming.records', { count: recordEntries.length })}</div>
+            <ul className="modal-record-list">
+              {recordEntries.map((r, idx) => (
+                <li key={idx} className="modal-record-item">
+                  <RecordBadge record={r.t} />
+                  <CubingIcon icon={`event-${r.e}`} />
+                  <span className="record-kind">{r.k === 's' ? t('upcoming.single') : t('upcoming.average')}</span>
+                  <span className="record-value mono">{formatWcaResult(r.v, r.e, r.k === 's' ? 'single' : 'average')}</span>
+                  <span className="record-person">
+                    <PersonLink wcaId={r.p} name={r.n} isZh={isZh}
+                      flag={<><SharedFlag iso2={personFlagIso2(r.p)} />{' '}</>} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </CompCardWithRounds>
+    </CompetitionDialog>
   );
 }
 
@@ -1423,11 +1415,11 @@ function CalendarPageInner() {
         )}
         {(viewMode === 'calendar' || viewMode === 'card') && (
           <div className="month-nav">
-            <button className="nav-btn" onClick={() => gotoMonth(-1)} aria-label="Previous month">
+            <button className="nav-btn" onClick={() => gotoMonth(-1)} aria-label={tr({ zh: '上个月', en: 'Previous month' })}>
               <ChevronLeft size={16} strokeWidth={1.75} />
             </button>
             <button className="nav-today" onClick={gotoToday}>{tr({ zh: '今天', en: 'Today' })}</button>
-            <button className="nav-btn" onClick={() => gotoMonth(1)} aria-label="Next month">
+            <button className="nav-btn" onClick={() => gotoMonth(1)} aria-label={tr({ zh: '下个月', en: 'Next month' })}>
               <ChevronRight size={16} strokeWidth={1.75} />
             </button>
             <button
@@ -1918,57 +1910,58 @@ function CalendarPageInner() {
       })()}
 
       {dayListDate && (
-        <div className="modal-overlay" onClick={() => { setDayListDate(null); setDayListCountry(null); }}>
-          <div className="modal-panel day-list-panel" onClick={(ev) => ev.stopPropagation()}>
-            <button className="modal-close" onClick={() => { setDayListDate(null); setDayListCountry(null); }} aria-label="Close">×</button>
-            <h2 className="modal-title day-list-title">
-              {dayListCountry && (
-                <Flag iso2={dayListCountry} />
-              )}
-              <span>{toIsoDate(dayListDate)}</span>
-              {dayListCountry && (
-                <span className="day-list-country-name">{countryName(dayListCountry, isZh)}</span>
-              )}
-              <BoolToggle
-                className="day-list-cubers-toggle"
-                value={dayListShowCubers}
-                onChange={setDayListShowCubers}
-                label={tr({ zh: '顶尖选手', en: 'Top cubers' })}
-              />
-            </h2>
-            <div className="reg-cards day-list-cards">
-              {displayedComps
-                .filter((c) => {
-                  if (dayListCountry) {
-                    // 紧凑模式国旗点击:仅当日 start_date 命中且国家匹配
-                    return c.country.toLowerCase() === dayListCountry
-                      && c.start_date === toIsoDate(dayListDate);
-                  }
-                  const s = parseLocalDate(c.start_date);
-                  const e = parseLocalDate(c.end_date || c.start_date);
-                  return s <= dayListDate && dayListDate <= e;
-                })
-                .map((c) => {
-                  // 与卡片视图同口径:已结束→「比赛已结束」;已开赛无字段补「报名已截止」灰胶囊
-                  const suspected = isCancelledComp(c, cancelledCutoffIso);
-                  const reg = regCardPill(c, cardTodayStart, zone, suspected);
-                  return (
-                    <CompCardWithRounds
-                      key={c.id}
-                      comp={c}
-                      isZh={isZh}
-                      lang={isZh ? 'zh' : 'en'}
-                      pill={reg ? { when: reg.when, word: reg.word, tone: reg.tone } : null}
-                      dimmed={suspected}
-                      follow={{ followed: follows.has(c.id), onToggle: toggleFollow, loggedIn: followLoggedIn, onRequireLogin: login }}
-                      roundsSeed={wcaRoundsSeed(c.rounds)}
-                      topCubers={dayListShowCubers ? c.top_cubers : null}
-                    />
-                  );
-                })}
-            </div>
+        <CompetitionDialog
+          className="day-list-panel"
+          label={toIsoDate(dayListDate)}
+          onClose={() => { setDayListDate(null); setDayListCountry(null); }}
+        >
+          <h2 className="modal-title day-list-title">
+            {dayListCountry && (
+              <Flag iso2={dayListCountry} />
+            )}
+            <span>{toIsoDate(dayListDate)}</span>
+            {dayListCountry && (
+              <span className="day-list-country-name">{countryName(dayListCountry, isZh)}</span>
+            )}
+            <BoolToggle
+              className="day-list-cubers-toggle"
+              value={dayListShowCubers}
+              onChange={setDayListShowCubers}
+              label={tr({ zh: '顶尖选手', en: 'Top cubers' })}
+            />
+          </h2>
+          <div className="reg-cards day-list-cards">
+            {displayedComps
+              .filter((c) => {
+                if (dayListCountry) {
+                  // 紧凑模式国旗点击:仅当日 start_date 命中且国家匹配
+                  return c.country.toLowerCase() === dayListCountry
+                    && c.start_date === toIsoDate(dayListDate);
+                }
+                const s = parseLocalDate(c.start_date);
+                const e = parseLocalDate(c.end_date || c.start_date);
+                return s <= dayListDate && dayListDate <= e;
+              })
+              .map((c) => {
+                // 与卡片视图同口径:已结束→「比赛已结束」;已开赛无字段补「报名已截止」灰胶囊
+                const suspected = isCancelledComp(c, cancelledCutoffIso);
+                const reg = regCardPill(c, cardTodayStart, zone, suspected);
+                return (
+                  <CompCardWithRounds
+                    key={c.id}
+                    comp={c}
+                    isZh={isZh}
+                    lang={isZh ? 'zh' : 'en'}
+                    pill={reg ? { when: reg.when, word: reg.word, tone: reg.tone } : null}
+                    dimmed={suspected}
+                    follow={{ followed: follows.has(c.id), onToggle: toggleFollow, loggedIn: followLoggedIn, onRequireLogin: login }}
+                    roundsSeed={wcaRoundsSeed(c.rounds)}
+                    topCubers={dayListShowCubers ? c.top_cubers : null}
+                  />
+                );
+              })}
           </div>
-        </div>
+        </CompetitionDialog>
       )}
 
       {onThisDayDate && (
