@@ -572,7 +572,11 @@ describe('installed App GAN lifecycle integration', () => {
     expect(container.querySelectorAll('iframe')).toHaveLength(1);
     // Both public pages use the Tools protocol. Back must follow the active
     // document's history without disturbing the other tab or remounting it.
-    await select('Competitions');
+    await select('Tools');
+    await act(async () => window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://cuberoot.me', source: frame.contentWindow, data: { ...message, tab: 'competition' },
+    })));
+    expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Competitions');
     const competition = container.querySelector<HTMLIFrameElement>('.web-surface[aria-label="Competitions"] iframe')!;
     expect(competition.src).toBe('https://cuberoot.me/en/wca/comp');
     expect(container.querySelectorAll('iframe')).toHaveLength(2);

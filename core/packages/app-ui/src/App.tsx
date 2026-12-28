@@ -2269,6 +2269,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         // Older websites use this flag to hide the Account Settings tab.
         shellNavigation: surface !== 'account',
         practiceNavigation: surface === 'tools',
+        competitionNavigation: surface !== 'competition',
         inlineAccountSettings: surface === 'account' ? true : undefined,
         accountDetailNavigation: surface === 'account' ? true : undefined,
         appearance: surface !== 'account' || host.accountPreviewOrigin || accountInlineSettingsRef.current
@@ -2976,6 +2977,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const normalizedPath = destination.pathname.replace(/^\/(en|zh)(?=\/|$)/, '').replace(/\/$/, '');
     if (normalizedPath === '/timer' && !destination.search && !destination.hash) {
       selectPrimaryView('timer');
+      return;
+    }
+    if (normalizedPath === COMPETITION_CENTER && !destination.search && !destination.hash) {
+      selectPrimaryView('competition');
       return;
     }
     if (normalizedPath === '/chat' && !destination.search && !destination.hash) {

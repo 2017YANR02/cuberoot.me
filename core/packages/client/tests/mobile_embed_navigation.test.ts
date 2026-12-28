@@ -313,7 +313,24 @@ it('keeps standalone and SSR BackHome, hides the installed Account root, and ret
   expect(host.querySelector('a')?.getAttribute('href')).toBe('/zh');
   expect(host.querySelector('a img')?.getAttribute('src')).toBe('/icons/CubeRoot.png?v=r21');
 });
-it('validates only the three shell tabs and explicit appearance settings capability', () => {
+it('delegates only the competition center to a capable host outside its own competition frame', async () => {
+  window.name = 'cuberoot-mobile-tools';
+  await act(async () => root.render(createElement(MobileEmbedBridge)));
+  for (const competitionNavigation of [undefined, false, true]) {
+    send(mobileEmbedInitMessage('tools', { shellNavigation: true, competitionNavigation }));
+    state.post.mockClear();
+    for (const href of ['/wca/comp', '/zh/wca/comp/', '/en/wca/comp']) {
+      const handler = click(`<a href="${href}">Competitions</a>`);
+      expect(handler).toHaveBeenCalledTimes(competitionNavigation ? 0 : 1);
+      if (competitionNavigation) expect(state.post).toHaveBeenLastCalledWith(mobileEmbedSelectTabMessage('tools', 'competition'), origin);
+    }
+    for (const href of ['/wca/comp/Example2026', '/wca/comp?view=list', '/wca/comp#today']) {
+      expect(click(`<a href="${href}">Competitions</a>`)).toHaveBeenCalledOnce();
+    }
+  }
+});
+
+it('validates only the supported shell tabs and explicit appearance settings capability', () => {
   expect(decodeMobileEmbedSelectTab(mobileEmbedSelectTabMessage('tools', 'timer'))?.tab).toBe('timer');
   expect(decodeMobileEmbedSelectTab({ surface: 'tools', type: 'cuberoot:mobile:select-tab', tab: '/timer' })).toBeNull();
   expect(decodeMobileEmbedSelectTab({ surface: 'other', type: 'cuberoot:mobile:select-tab', tab: 'timer' })).toBeNull();

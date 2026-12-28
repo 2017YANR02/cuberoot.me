@@ -380,7 +380,7 @@ export default function MobileEmbedBridge() {
       const anchor = target instanceof Element ? target.closest<HTMLAnchorElement>('a[href]') : null;
       if (parentOrigin && (capabilities?.shellNavigation || inlineAccount()) && event.button === 0
         && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-        let destination: 'timer' | 'chat' | 'account' | 'appearance' | 'timer-external' | null = target instanceof Element
+        let destination: 'timer' | 'chat' | 'competition' | 'account' | 'appearance' | 'timer-external' | null = target instanceof Element
           && target.closest('[data-mobile-open-settings="appearance"]') ? 'appearance' : null;
         if (!destination && anchor && !anchor.hasAttribute('download') && (!anchor.target || anchor.target === '_self')) {
           const next = new URL(anchor.href, window.location.href);
@@ -400,6 +400,9 @@ export default function MobileEmbedBridge() {
               else if (surface !== 'tools' || (!isTimerTraining(next.searchParams)
                 && !['stage', 'practice'].includes(next.searchParams.get('assess') ?? '') && !next.searchParams.get('lessonTask')
                 && !next.searchParams.has('smartCubeTask'))) destination = 'timer-external';
+            }
+            else if (capabilities?.competitionNavigation && path === '/wca/comp' && !next.search && !next.hash) {
+              destination = 'competition';
             }
             else if (surface === 'tools' && path === '/chat' && currentPath !== '/chat' && !next.search && !next.hash) {
               destination = 'chat';
