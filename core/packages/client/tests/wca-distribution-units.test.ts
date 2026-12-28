@@ -39,6 +39,23 @@ describe('WCA distribution data and export', () => {
     expect(csv[3][header.indexOf('mo3')]).toBe('18.67');
   });
 
+  it('exports historic multi-blind results as solved counts and time', async () => {
+    vi.spyOn(wcaApi, 'get').mockImplementation(async path => ({ data: path.endsWith('/competitions')
+      ? [{ id: 'Old', name: 'Old', start_date: '2007-01-01' }]
+      : [{ competition_id: 'Old', event_id: '333mbo', round_type_id: 'f', attempts: [1_891_299_999], name: 'Test' }],
+    }));
+    const player = (await fetchPlayerData('old-distribution', '333mbo'))!;
+    let csvBlob: Blob | undefined;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(blob => { csvBlob = blob as Blob; return 'blob:test'; });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.stubGlobal('document', {
+      createElement: () => ({ click() {} }),
+      body: { appendChild() {}, removeChild() {} },
+    });
+    download({ ...player, stats: player.statsData });
+    expect(await csvBlob!.text()).toContain(',10/12 ?:??:??,');
+  });
+
   it('orders combined rounds chronologically before rolling calculations', async () => {
     vi.spyOn(wcaApi, 'get').mockImplementation(async path => ({ data: path.endsWith('/competitions')
       ? [{ id: 'Timed', name: 'Timed', start_date: '2026-01-01' }]
