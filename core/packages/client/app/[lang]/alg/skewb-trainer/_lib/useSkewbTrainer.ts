@@ -180,11 +180,6 @@ export function useSkewbTrainer(): UseSkewbTrainer {
     fltQueueRef.current = [];
   }, [flt.length, flt.shuffle]);
 
-  // ── mode setter (mirrors switching the visible panel) ──
-  const setMode = useCallback((m: SkewbMode) => {
-    setModeState(m);
-  }, []);
-
   // ── FLT setters ──
   const setFltLength = useCallback((n: number) => {
     setFlt((s) => ({ ...s, length: clamp17(n) }));
@@ -346,6 +341,13 @@ export function useSkewbTrainer(): UseSkewbTrainer {
     setIsPB(false);
     setPbText(null);
   }, []);
+
+  // A mode change abandons the current attempt, without recording a solve.
+  const setMode = useCallback((next: SkewbMode) => {
+    if (next === mode) return;
+    resetTimer();
+    setModeState(next);
+  }, [mode, resetTimer]);
 
   // Reset PB banner + timer display when the displayed case changes (new scramble).
   useEffect(() => {

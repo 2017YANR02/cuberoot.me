@@ -22,6 +22,7 @@ import OneLookPanel from './_components/OneLookPanel';
 import '@/app/[lang]/alg/_trainer/trainer.css';
 import './skewb.css';
 import { tr } from '@/i18n/tr';
+import { allowsTrainingShortcut } from '@/lib/training-shortcut';
 import { useTrainingHost } from '@/lib/training-host';
 
 export default function SkewbTrainerPage() {
@@ -37,19 +38,7 @@ export default function SkewbTrainerPage() {
   // Mode-aware global keyboard shortcuts. Ignore repeats, modifier chords, and interactive controls.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-      const el = e.target;
-      if (el instanceof HTMLElement && (
-        el.tagName === 'INPUT'
-        || el.tagName === 'TEXTAREA'
-        || el.tagName === 'SELECT'
-        || el.tagName === 'BUTTON'
-        || el.tagName === 'A'
-        || el.isContentEditable
-        || Boolean(el.closest('button, select, input, textarea, a, [contenteditable="true"], [role="button"], [role="switch"]'))
-      )) {
-        return;
-      }
+      if (e.repeat || !allowsTrainingShortcut(e)) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         trainerRef.current.generate();
