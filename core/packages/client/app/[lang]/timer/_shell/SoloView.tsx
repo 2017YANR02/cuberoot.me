@@ -40,7 +40,7 @@ import { apiUrl as replayApiUrl } from '@/lib/api-base';
 
 import { timerStatsPanelLabels } from '@cuberoot/timer-ui';
 import { loadAllSessionData, deleteSessionSolves, updateInactiveTimerSolve } from '../_lib/storage/db';
-import { useCameraTimerCapture } from '../_shared/useCameraTimerCapture';
+import { cameraTimerSolvePatch, useCameraTimerCapture } from '../_shared/useCameraTimerCapture';
 import { VideoReconAnalysisProgress, videoFileFrameProgress } from '../../video-recon/VideoReconProgress';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
 import { WebTimerDevices, WebTimerDeviceCenter, useTimerDeviceInput, useWebCubePicker, type ExternalTimerInput } from '../_shared/WebTimerDevices';
@@ -1588,11 +1588,9 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const syncedCameraAttempt = useRef(false);
   const [simulationResult, setSimulationResult] = useState<{ solve: Solve; fileRecovery?: boolean; liveMessage?: string }>();
   const { attach: attachCamera, connect: connectCamera, simulate: simulateCamera, cancelConnect: cancelCameraConnect, start: startCameraCapture, stop: stopCameraCapture, cancel: cancelCameraCapture, waiting: cameraWaiting, workspace: cameraWorkspace, recovery: cameraRecovery, latestMovie, capturing: cameraCapturing, isPending: isCameraPending } =
-    useCameraTimerCapture(({ id, event, moves, inferredScramble, simulated, fileRecovery, liveMessage }) => {
-      const patch: Partial<Solve> = moves
-        ? { moves, videoReconstruction: 'solved', gyro: undefined, device: undefined, stageSegments: undefined,
-          ...(inferredScramble && { scramble: inferredScramble }) }
-        : { videoReconstruction: 'failed' };
+    useCameraTimerCapture(result => {
+      const { id, event, simulated, fileRecovery, liveMessage } = result;
+      const patch = cameraTimerSolvePatch(result);
       if (simulated) {
         setSimulationResult(current => current?.solve.id === id
           ? { solve: { ...current.solve, ...patch }, fileRecovery, liveMessage } : current);
@@ -1605,7 +1603,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           ? { ...current, [event]: solves.map(item => item.id === id ? { ...item, ...patch } : item) }
           : current;
       });
-    });
+    }, timerLanguage);
   const closeCamera = useCallback(() => {
     cancelCameraCapture();
     cancelCameraConnect();

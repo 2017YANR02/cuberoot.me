@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { EventId, SolveMove } from '@cuberoot/shared/timer';
+import type { EventId, Solve, SolveMove } from '@cuberoot/shared/timer';
 import { closeVideoCamera, requestVideoCamera, type VideoCameraInput } from '@/lib/video-recon/engine/camera-source';
 import { startCameraRecording } from '@/lib/video-recon/engine/camera-recording';
 import { TIMER_CAMERA_END_VIEW_SECONDS, TIMER_TAIL_SECONDS, type TimerReconstructionResult } from '@/lib/video-recon/engine/cube-timer';
@@ -11,11 +11,24 @@ type Attempt = {
   id: string; startClockMs: number; workspace: VideoWorkspace; scramble: string;
   live: boolean; poses?: readonly TimerReplayFrame[]; simulatedFile?: File; recorder?: ReturnType<typeof startCameraRecording>;
 };
-export type CameraTimerResult = { id: string; event: EventId; elapsedMs: number; moves: SolveMove[] | null;
+type CameraTracks = Pick<Solve, 'gyro' | 'videoNotation'>;
+export type CameraTimerResult = CameraTracks & { id: string; event: EventId; elapsedMs: number; moves: SolveMove[] | null;
   inferredScramble?: string; fileRecovery?: boolean; liveMessage?: string; simulated?: boolean };
+export function cameraTimerSolvePatch({ moves, gyro, videoNotation, inferredScramble }: CameraTimerResult): Partial<Solve> {
+  return moves
+    ? { moves, gyro, videoNotation, videoReconstruction: 'solved', device: undefined, stageSegments: undefined,
+      ...(inferredScramble && { scramble: inferredScramble }) }
+    : { videoReconstruction: 'failed' };
+}
+
 type Pending = Pick<CameraTimerResult, 'id' | 'event' | 'elapsedMs'> & Pick<Attempt, 'live' | 'simulatedFile' | 'scramble' | 'poses'> & { movie?: Promise<File> };
 
 export async function cameraTimerMoves(result: TimerReconstructionResult, elapsedMs: number, poses: readonly TimerReplayFrame[] = []): Promise<SolveMove[] | null> {
+  return (await cameraTimerReview(result, elapsedMs, poses, 'en'))?.moves ?? null;
+}
+
+async function cameraTimerReview(result: TimerReconstructionResult, elapsedMs: number,
+  poses: readonly TimerReplayFrame[] = [], language: 'zh' | 'en'): Promise<(CameraTracks & { moves: SolveMove[] }) | null> {
   const { config, result: search } = result;
   if (result.status !== 'solved' || !config || !search) return null;
   const stop = config.requested_start_seconds + elapsedMs / 1000;
@@ -23,7 +36,7 @@ export async function cameraTimerMoves(result: TimerReconstructionResult, elapse
   // solve (allowing for a frame arriving late) do not belong to the score.
   const lastMoveFrame = Math.round((stop + TIMER_TAIL_SECONDS) * config.fps);
   const timedSteps = search.steps.filter(step => step.frame_index <= lastMoveFrame);
-  const { observeVideoSolve } = await import('@/lib/video-recon/solve-analysis');
+  const { observeVideoSolve, analyzeVideoSolve } = await import('@/lib/video-recon/solve-analysis');
   const { buildColorTimeline } = await import('@/lib/video-recon/engine/cube-colors');
   const { measuredCubeFrame } = await import('@/lib/video-recon/engine/projected-cube');
   const colors = buildColorTimeline(config.scramble, timedSteps.filter(step => step.state_moves.length));
@@ -40,13 +53,37 @@ export async function cameraTimerMoves(result: TimerReconstructionResult, elapse
   const observation = observeVideoSolve(config.scramble, timedSteps, measured,
     config.source_fps ?? config.fps, config.requested_start_seconds, stop, config.fps);
   if (!observation.moves.length) return null;
-  const { checkReconCompletion } = await import('@cuberoot/shared/recon-completion');
-  const completion = await checkReconCompletion({ event: '3x3', scramble: config.scramble, solution: observation.moves.map(move => move.m).join(' ') });
-  return completion.status === 'solved' ? observation.moves.map(move => ({ ...move, ts: Math.min(elapsedMs, move.ts) })) : null;
+  // The same verified formatter as file review consumes the measured layer
+  // motion. The raw face turns alone cannot reconstruct wide or slice turns.
+  const analysis = await analyzeVideoSolve(observation, undefined, language, !!search.inferred_scramble, undefined, () => {});
+  if (!analysis?.solved || !analysis.result.text) return null;
+
+  const { GyroRecorder, encodeGyroTrack } = await import('@cuberoot/shared/smart-cube/gyro-track');
+  const { openingGripView } = await import('@/lib/video-recon/engine/cube-orientation');
+  const { identity, multiply, videoRenderRotation } = await import('@cuberoot/timer-ui/video/cube-replay-motion');
+  const view = observation.opening ? openingGripView(observation.opening.pose.rotation, analysis.cameraOpeningRotation) : identity;
+  const track = new GyroRecorder();
+  // A timed solve keeps the timer's origin. Only the final pre-roll sample
+  // may set its initial grip. Post-stop footage is evidence, not clock time.
+  const initial = measured.findLastIndex(row => row.timestamp <= config.requested_start_seconds);
+  for (let i = Math.max(initial, 0); i < measured.length; i++) {
+    const { timestamp, pose } = measured[i];
+    if (timestamp > stop) break;
+    const [x, y, z, w] = videoRenderRotation(multiply(view, pose.rotation));
+    track.push({ w, x, y, z }, Math.max(0, Math.round((timestamp - config.requested_start_seconds) * 1000)));
+  }
+  const gyro = encodeGyroTrack(track.take(), 'scramble');
+  return {
+    moves: observation.moves.map(move => ({ ...move, ts: Math.min(elapsedMs, move.ts) })),
+    videoNotation: { method: analysis.method, grip: analysis.result.openingRotation, result: analysis.result },
+    ...(gyro && { gyro }),
+  };
 }
 
 /** The ordinary timer owns the clock and solve record; the camera owns the timed capture. */
-export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => void) {
+export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => void, language: 'zh' | 'en' = 'en') {
+  const languageRef = useRef(language);
+  languageRef.current = language;
   const [workspace, setWorkspace] = useState<VideoWorkspace>();
   const workspaceRef = useRef<VideoWorkspace>(undefined);
   const cameraRequest = useRef<Promise<VideoCameraInput>>(undefined);
@@ -118,8 +155,8 @@ export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => v
     async function analyze(attempt: Pending, live?: TimerReconstructionResult): Promise<CameraTimerResult> {
       const { id, event, elapsedMs, scramble, simulatedFile } = attempt;
       const outcome = { id, event, elapsedMs, ...(simulatedFile && { simulated: true }) };
-      const moves = live && await cameraTimerMoves(live, elapsedMs, attempt.poses).catch(() => null);
-      if (moves) return { ...outcome, moves, ...(live?.result?.inferred_scramble && { inferredScramble: live.result.inferred_scramble }) };
+      const tracks = live && await cameraTimerReview(live, elapsedMs, attempt.poses, languageRef.current).catch(() => null);
+      if (tracks) return { ...outcome, ...tracks, ...(live?.result?.inferred_scramble && { inferredScramble: live.result.inferred_scramble }) };
       const file = simulatedFile ?? await attempt.movie;
       if (!file || !active) return { ...outcome, moves: null };
       const review = fileReviews.then(async () => {
@@ -136,8 +173,8 @@ export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => v
           const checked = await alignKnownOpening(scramble, result.result);
           result = checked ? { ...result, config: { ...result.config, scramble }, result: checked } : undefined;
         }
-        const recovered = result && await cameraTimerMoves(result, elapsedMs, result.poses);
-        return { ...outcome, moves: recovered ?? null, inferredScramble: result?.result?.inferred_scramble,
+        const recovered = result && await cameraTimerReview(result, elapsedMs, result.poses, languageRef.current);
+        return { ...outcome, ...(recovered ?? { moves: null }), inferredScramble: result?.result?.inferred_scramble,
           fileRecovery: !!recovered, liveMessage: live?.message };
       });
       fileReviews = review.then(() => {}, () => {});
