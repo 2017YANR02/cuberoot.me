@@ -58,3 +58,18 @@ it('explains why a small non-3x3 session has no case breakdown', async () => {
   await click('Cases');
   expect(document.querySelector('.stats-tab-cases .case-stats-empty')?.textContent).toContain('5 valid solves');
 });
+
+it('shows and copies the highest-scoring multi-blind solve, even if the other attempt was faster', async () => {
+  const copy = await open([
+    { ...solve(19, 300000), event: '333mbld', mbld: { solved: 4, attempted: 4 } },
+    { ...solve(20, 360000), event: '333mbld', mbld: { solved: 8, attempted: 10 } },
+  ]);
+  await click('More metrics');
+  expect(document.querySelector('.stats-modal-grid')?.textContent).toContain('8/10 6:00 (6 pts)');
+  await click('Copy text');
+  expect(copy.mock.calls[0][0]).toContain('Best single: 8/10 6:00 (6 pts)');
+  expect(copy.mock.calls[0][0]).toContain('Month: n=2  best=8/10 6:00 (6 pts)');
+  await click('By day');
+  expect(document.querySelector('.stats-period-table')?.textContent).toContain('▲ 2 pts');
+  expect(document.querySelector('.dsp-table')?.textContent).toContain('8/10 6:00 (6 pts)▲ 2 pts');
+});

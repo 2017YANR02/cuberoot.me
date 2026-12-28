@@ -1,3 +1,4 @@
+import { formatSolveResult, mbldPoints, type Solve } from '@cuberoot/shared/timer';
 import { TIMER_ROLLING_STAT_SETTINGS_COPY, timerRollingStatChangeColumnCopy } from '@cuberoot/shared/timer/rolling-stats';
 import type { TimerStatsPanelLabels } from '../TimerStatsPanel';
 export function timerStatsPanelLabels(language: 'en' | 'zh'): TimerStatsPanelLabels { const tr = (text: {en:string;zh:string}) => text[language]; return {
@@ -20,3 +21,15 @@ export function timerStatsPanelLabels(language: 'en' | 'zh'): TimerStatsPanelLab
         subX: tr({ zh: '阈值占比', en: 'Sub-X' }),
         worst: tr({ zh: '最差', en: 'worst' }),
       }; }
+
+export function multiBlindPointsLabel(points: number) {
+  return { en: `${points} pts`, zh: `${points} 分` };
+}
+
+export function rankedMultiBlindLabel(solve: Solve) {
+  const result = formatSolveResult(solve);
+  const points = mbldPoints(solve);
+  if (points === null) return { en: result, zh: result };
+  const label = multiBlindPointsLabel(points);
+  return { en: `${result} (${label.en})`, zh: `${result}（${label.zh}）` };
+}

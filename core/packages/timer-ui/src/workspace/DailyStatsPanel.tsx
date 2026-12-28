@@ -31,9 +31,8 @@ import LiquidGlassChips from '../LiquidGlassChips';
 
 import { useWorkspaceText } from './localization';
 
-import { averageSolveMetrics } from '@cuberoot/shared/timer';
-import { bestSingle, formatEventMs, meanOfAll } from '@cuberoot/shared/timer';
-import { dayKeyOf, solveDayKeys } from '@cuberoot/shared/timer';
+import { formatEventMs, mbldPoints, timerStatsDaily } from '@cuberoot/shared/timer';
+import { multiBlindPointsLabel, rankedMultiBlindLabel } from './stats-labels';
 import type { EventId, Solve } from '@cuberoot/shared/timer';
 
 interface Props {
@@ -64,78 +63,54 @@ export default function DailyStatsPanel({ solves, event }: Props) {
    *  存日期会把用户钉在昨天。 */
   const [back, setBack] = useState(0);
 
-  const days = useMemo(() => solveDayKeys(solves), [solves]);
-  const dayIdx = days.length === 0 ? -1 : Math.max(0, days.length - 1 - back);
-  const dayKey = dayIdx >= 0 ? days[dayIdx] : null;
+  const daily = useMemo(() => timerStatsDaily(solves, event, !wholeDay, back), [solves, event, wholeDay, back]);
+  const { current: c, previous: p } = daily;
+  const multi = c.bestMbld;
+  const ms = (v: number) => formatEventMs(event, v);
+  const msDelta = (v: number) => formatEventMs(event, Math.abs(v));
 
-  const byDay = useMemo(() => {
-    const map = new Map<string, Solve[]>();
-    for (const s of solves) {
-      const k = dayKeyOf(s.ts);
-      const list = map.get(k);
-      if (list) list.push(s);
-      else map.set(k, [s]);
-    }
-    return map;
-  }, [solves]);
+  const smartNote = c.metrics.n > 0 && c.metrics.n !== c.count
+    ? tr({ zh: `${c.metrics.n} 把有动作流`, en: `${c.metrics.n} with a move log` })
+    : undefined;
 
-  const rows = useMemo<Row[]>(() => {
-    // 「总」那一档要横扫全部历史算步数/TPS/流畅,所以只在真的切过去时才算。
-    const cur = wholeDay ? (dayKey ? byDay.get(dayKey) ?? [] : []) : solves;
-    const prev = wholeDay && dayIdx > 0 ? byDay.get(days[dayIdx - 1]) ?? [] : null;
+  const rows: Row[] = [
+    {
+      key: 'mean', label: tr({ zh: '平均成绩', en: 'Mean' }),
+      value: c.mean, prev: p?.mean ?? null,
+      format: ms, formatDelta: msDelta, lowerIsBetter: true,
+    },
+    {
+      key: 'best', label: tr({ zh: '最佳成绩', en: 'Best' }),
+      value: multi ? mbldPoints(multi) : c.best,
+      prev: multi ? (p?.bestMbld ? mbldPoints(p.bestMbld) : null) : p?.best ?? null,
+      format: multi ? () => tr(rankedMultiBlindLabel(multi)) : ms,
+      formatDelta: multi ? v => tr(multiBlindPointsLabel(Math.abs(v))) : msDelta,
+      lowerIsBetter: !multi,
+    },
+    {
+      key: 'count', label: tr({ zh: '练习次数', en: 'Solves' }),
+      value: c.count, prev: p?.count ?? null,
+      format: v => String(v), formatDelta: absFixed(0), lowerIsBetter: false,
+    },
+    {
+      key: 'stm', label: tr({ zh: '平均步数', en: 'Mean STM' }),
+      value: c.metrics.stm, prev: p?.metrics.stm ?? null,
+      format: v => v.toFixed(1), formatDelta: absFixed(1), lowerIsBetter: true,
+      note: smartNote,
+    },
+    {
+      key: 'tps', label: tr({ zh: '平均 TPS', en: 'Mean TPS' }),
+      value: c.metrics.tps, prev: p?.metrics.tps ?? null,
+      format: v => v.toFixed(2), formatDelta: absFixed(2), lowerIsBetter: false,
+    },
+    {
+      key: 'fluency', label: tr({ zh: '平均流畅', en: 'Mean fluency' }),
+      value: c.metrics.fluency, prev: p?.metrics.fluency ?? null,
+      format: v => `${v.toFixed(0)}%`, formatDelta: v => `${Math.abs(v).toFixed(0)}%`, lowerIsBetter: false,
+    },
+  ];
 
-    const stat = (list: Solve[]) => ({
-      mean: meanOfAll(list),
-      best: bestSingle(list, event),
-      count: list.length,
-      metrics: averageSolveMetrics(list),
-    });
-    const c = stat(cur);
-    const p = prev ? stat(prev) : null;
-
-    const ms = (v: number) => formatEventMs(event, v);
-    const msDelta = (v: number) => formatEventMs(event, Math.abs(v));
-
-    const smartNote = c.metrics.n > 0 && c.metrics.n !== c.count
-      ? tr({ zh: `${c.metrics.n} 把有动作流`, en: `${c.metrics.n} with a move log` })
-      : undefined;
-
-    return [
-      {
-        key: 'mean', label: tr({ zh: '平均成绩', en: 'Mean' }),
-        value: c.mean, prev: p?.mean ?? null,
-        format: ms, formatDelta: msDelta, lowerIsBetter: true,
-      },
-      {
-        key: 'best', label: tr({ zh: '最佳成绩', en: 'Best' }),
-        value: c.best, prev: p?.best ?? null,
-        format: ms, formatDelta: msDelta, lowerIsBetter: true,
-      },
-      {
-        key: 'count', label: tr({ zh: '练习次数', en: 'Solves' }),
-        value: c.count, prev: p?.count ?? null,
-        format: v => String(v), formatDelta: absFixed(0), lowerIsBetter: false,
-      },
-      {
-        key: 'stm', label: tr({ zh: '平均步数', en: 'Mean STM' }),
-        value: c.metrics.stm, prev: p?.metrics.stm ?? null,
-        format: v => v.toFixed(1), formatDelta: absFixed(1), lowerIsBetter: true,
-        note: smartNote,
-      },
-      {
-        key: 'tps', label: tr({ zh: '平均 TPS', en: 'Mean TPS' }),
-        value: c.metrics.tps, prev: p?.metrics.tps ?? null,
-        format: v => v.toFixed(2), formatDelta: absFixed(2), lowerIsBetter: false,
-      },
-      {
-        key: 'fluency', label: tr({ zh: '平均流畅', en: 'Mean fluency' }),
-        value: c.metrics.fluency, prev: p?.metrics.fluency ?? null,
-        format: v => `${v.toFixed(0)}%`, formatDelta: v => `${Math.abs(v).toFixed(0)}%`, lowerIsBetter: false,
-      },
-    ];
-  }, [wholeDay, dayKey, dayIdx, days, byDay, solves, event]);
-
-  if (days.length === 0) return null;
+  if (daily.days === 0) return null;
 
   return (
     <div className="dsp">
@@ -146,18 +121,18 @@ export default function DailyStatsPanel({ solves, event }: Props) {
               type="button"
               className="dsp-nav"
               onClick={() => setBack(b => b + 1)}
-              disabled={dayIdx <= 0}
+              disabled={!daily.canPrevious}
               aria-label={tr({ zh: '上一次练的那天', en: 'Previous day with solves' })}
               title={tr({ zh: '上一次练的那天', en: 'Previous day with solves' })}
             >
               <ChevronLeft size={15} />
             </button>
-            <span className="dsp-day">{dayKey}</span>
+            <span className="dsp-day">{daily.day}</span>
             <button
               type="button"
               className="dsp-nav"
               onClick={() => setBack(b => Math.max(0, b - 1))}
-              disabled={back <= 0}
+              disabled={!daily.canNext}
               aria-label={tr({ zh: '下一次练的那天', en: 'Next day with solves' })}
               title={tr({ zh: '下一次练的那天', en: 'Next day with solves' })}
             >
@@ -167,7 +142,7 @@ export default function DailyStatsPanel({ solves, event }: Props) {
         )}
         {!wholeDay && (
           <span className="dsp-day">
-            {tr({ zh: `全部 ${days.length} 天`, en: `All ${days.length} days` })}
+            {tr({ zh: `全部 ${daily.days} 天`, en: `All ${daily.days} days` })}
           </span>
         )}
         <LiquidGlassChips<'day' | 'all'>

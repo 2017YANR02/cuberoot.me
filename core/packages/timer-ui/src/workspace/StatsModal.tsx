@@ -13,7 +13,7 @@ import {
   summarize,
   pbSingleIndex,
   subXBreakdown,
-  bestSingle,
+  mbldPoints,
   eventDefaultFormat,
   sdOfLastN,
   sdOfBestAoN,
@@ -35,7 +35,7 @@ import CfopCaseStatsPanel from './CfopCaseStatsPanel';
 import DailyStatsPanel from './DailyStatsPanel';
 import { useWorkspaceText } from './localization';
 import { TimerStatsPanel } from '../TimerStatsPanel';
-import { timerStatsPanelLabels } from './stats-labels';
+import { multiBlindPointsLabel, rankedMultiBlindLabel, timerStatsPanelLabels } from './stats-labels';
 
 interface Props {
   event: EventId;
@@ -76,10 +76,10 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
   const pbStr = pbIdx >= 0 ? formatSolveResult(solves[pbIdx]) : '—';
   const subX = useMemo(() => subXBreakdown(solves), [solves]);
   const streak = useMemo(() => longestSolveDayStreak(solves), [solves]);
-  const best = bestSingle(solves, event);
+  const best = event === '333mbld' && pbIdx >= 0 ? tr(rankedMultiBlindLabel(solves[pbIdx])) : summary.best;
 
   // Time-period buckets — current and previous period, computed once per render.
-  const periods = useMemo(() => timerStatsPeriodPairs(rawSolves), [rawSolves]);
+  const periods = useMemo(() => timerStatsPeriodPairs(rawSolves, new Date(), event), [rawSolves, event]);
 
   // Build the lines for both display and copy. Order mimics cstimer's BUTTON_OPTIONS.
   const lines: Array<[string, string]> = [];
@@ -87,8 +87,8 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
 }), evName]);
   lines.push([tr({ zh: '次数', en: 'Count'
 }), String(summary.count)]);
-  if (best !== null) lines.push([tr({ zh: '最佳单次', en: 'Best single'
-}), f(best)]);
+  if (summary.count) lines.push([tr({ zh: '最佳单次', en: 'Best single'
+}), best]);
   if (pbDate) lines.push([tr({ zh: 'PB 日期', en: 'PB date' }), pbDate.toLocaleDateString()]);
   lines.push([tr({ zh: '平均', en: 'Mean' }), summary.mean]);
   lines.push(['σ', summary.sd]);
@@ -119,8 +119,9 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
 }), `${streak} ${tr({ zh: '天', en: 'days' })}`]);
 
   // Format helper for a single row of period stats (used by JSX + copy text).
+  const fmtBest = (b: BucketStats) => b.bestMbld ? tr(rankedMultiBlindLabel(b.bestMbld)) : f(b.best);
   const fmtBucketRow = (b: BucketStats): string =>
-    `n=${b.count}  best=${f(b.best)}  ao5=${f(b.ao5)}  ao12=${f(b.ao12)}  mean=${f(b.mean)}`;
+    `n=${b.count}  best=${fmtBest(b)}  ao5=${f(b.ao5)}  ao12=${f(b.ao12)}  mean=${f(b.mean)}`;
 
   // Period rows in the order shown in the UI.
   const periodLabels = {
@@ -161,19 +162,19 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
   const copied = feedback?.copied;
   const onCopy = () => copy(textVersion);
 
-  // Delta on time stats: lower is better (so cur < prev → improvement).
+  // Arrows show direction. Color accounts for opposite time and score scales.
   // Returns null when either side lacks the metric (no comparison possible).
-  const renderDelta = (cur: number | null, prev: number | null) => {
+  const renderDelta = (cur: number | null, prev: number | null, points = false) => {
     if (cur === null || prev === null) return null;
     if (!Number.isFinite(cur) || !Number.isFinite(prev)) return null;
     if (cur === prev) {
       return <span style={{ color: 'var(--muted-foreground)', marginLeft: 4 }}>=</span>;
     }
-    const better = cur < prev;
+    const better = points ? cur > prev : cur < prev;
     const diff = Math.abs(cur - prev);
     return (
       <span style={{ color: better ? 'var(--signal-success)' : 'var(--destructive)', marginLeft: 4 }}>
-        {better ? '▼' : '▲'} {f(diff)}
+        {cur < prev ? '▼' : '▲'} {points ? tr(multiBlindPointsLabel(diff)) : f(diff)}
       </span>
     );
   };
@@ -267,7 +268,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
                 <tr key={r.key}>
                   <td style={cellStyle}>{r.label}</td>
                   <td style={numCellStyle}>{r.cur.count}</td>
-                  <td style={numCellStyle}>{f(r.cur.best)}</td>
+                  <td style={numCellStyle}>{fmtBest(r.cur)}</td>
                   <td style={numCellStyle}>{f(r.cur.ao5)}</td>
                   <td style={numCellStyle}>{f(r.cur.ao12)}</td>
                   <td style={numCellStyle}>{f(r.cur.mean)}</td>
@@ -275,7 +276,9 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
                     <span style={{ opacity: 0.6, marginRight: 4 }}>vs {r.vsLabel}:</span>
                     <span style={{ marginRight: 8 }}>
                       <span style={{ opacity: 0.7 }}>best</span>
-                      {renderDelta(r.cur.best, r.prev.best)}
+                      {r.cur.bestMbld && r.prev.bestMbld
+                        ? renderDelta(mbldPoints(r.cur.bestMbld), mbldPoints(r.prev.bestMbld), true)
+                        : renderDelta(r.cur.best, r.prev.best)}
                     </span>
                     <span>
                       <span style={{ opacity: 0.7 }}>ao5</span>
