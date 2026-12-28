@@ -16,6 +16,8 @@
 
 ## 常用工作流
 
+[AI 办公室](../../core/scripts/dev-workbench/office/README.md) 可查看本机 Codex 工位、分配任务和复用多步流程。在已安装的 Mac 上用 Spotlight 搜索「AI 办公室」，或从已登记的终端运行 `ai-office --reuse`。
+
 打乱统计的日常一键入口在 `core/` 运行 `pnpm stats:scramble`：默认增量运行全部作业，成功后自动灌线上 PG、通过同一个 `wca-data-latest` Release 发布最新统计，并增量上传独立在线分片；统计产物不再提交 Git。明确只想本地计算时用 `pnpm stats:scramble:local`；仅跑指定作业用 `--jobs stages|333opt|puzzles`，只读查看路径与计划用 `pnpm stats:scramble:local --plan`。新 checkout 先运行 `pnpm stats:hydrate` 恢复校验后的数据及发布基线。运行日常一键命令即明确授权本轮统计发布；其他代码 push 仍遵守部署章节。
 
 创建或修改 Mac 快捷指令用 [mac-shortcuts skill](../../.agents/skills/mac-shortcuts/SKILL.md)；本机「跑打乱统计」实例见 [docs/operations/mac-stats-shortcut.md](../operations/mac-stats-shortcut.md)。
