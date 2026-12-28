@@ -656,6 +656,14 @@ export async function adjudicateExternalRecord(
   return judgeExternalRecord(value, eventId, isAvg, personIso2, day);
 }
 
+// Use one tie-break for archived results and live psych sheets.
+const RECORD_PRIORITY_SQL = `CASE
+  WHEN record_tag = 'WR' THEN 1
+  WHEN record_tag IN ('CR', 'AfR', 'AsR', 'ER', 'NAR', 'OcR', 'SAR') THEN 2
+  WHEN record_tag = 'NR' THEN 3
+  ELSE 4
+END`;
+
 /** 给 cubing / wca / wca_live 源的 data 补 Psych Sheet 用的 personalRecords + per-result pS/pA dense rank:
  *  从 wca_results_flat 取每位 wcaid 在该 comp.start_date 之前的全部 distinct single / average 值,
  *    - MIN 用来填 personalRecords[wcaid][eventId].single/average (Psych Sheet)
@@ -713,13 +721,7 @@ async function enrichPersonalRecords(data: CompData): Promise<void> {
          AND value > 0
          ${dateClause}
        ORDER BY wca_id, event_id, is_avg, value ASC,
-         CASE record_tag
-           WHEN 'WR' THEN 1
-           WHEN 'AsR' THEN 2 WHEN 'OcR' THEN 2 WHEN 'AfR' THEN 2
-           WHEN 'NAR' THEN 2 WHEN 'SAR' THEN 2 WHEN 'CR' THEN 2
-           WHEN 'NR' THEN 3
-           ELSE 4
-         END ASC`,
+         ${RECORD_PRIORITY_SQL} ASC`,
       params,
     );
   } catch { /* tag 查不到不影响排序,继续 */ }
@@ -1134,13 +1136,7 @@ export async function tryLoadFromWcaDb(wcaId: string, onProgress?: ProgressFn): 
          AND comp_date < ?
          AND value > 0
        ORDER BY wca_id, event_id, is_avg, value ASC,
-         CASE record_tag
-           WHEN 'WR' THEN 1
-           WHEN 'AsR' THEN 2 WHEN 'OcR' THEN 2 WHEN 'AfR' THEN 2
-           WHEN 'NAR' THEN 2 WHEN 'SAR' THEN 2 WHEN 'CR' THEN 2
-           WHEN 'NR' THEN 3
-           ELSE 4
-         END ASC`,
+         ${RECORD_PRIORITY_SQL} ASC`,
       [...wcaIdsInComp, ...eventIdsInComp, compDate],
     );
     for (const tr of tagRows) {
