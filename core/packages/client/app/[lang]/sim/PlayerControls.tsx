@@ -2872,13 +2872,12 @@ export default function PlayerControls({
 
   // QWERTY: keymap → twist + append (hard keys + the on-screen keymap keypad).
   const applyMove = useCallback((k: KeyMove) => {
-    if (isSquarePuzzle || isIvy || isTwistyMode) return;
+    if (!world || !engineReady || isSquarePuzzle || isIvy || isTwistyMode) return;
     clearFrozen();
     if (corner) {
       // corner-registry engines (gear/dino/…): route the keys the puzzle's own
       // grammar parses (gear: U R F D L B + x/y/z rotations); everything else is
       // a silent no-op.
-      if (!world) return;
       const text = new TwistAction(k.sign, !!k.reverse, 1).value;
       let moves: unknown[] = [];
       try { moves = corner.parse(text); } catch { return; }
@@ -2889,33 +2888,13 @@ export default function PlayerControls({
       }
       return;
     }
-    let action: TwistAction | null = new TwistAction(k.sign, !!k.reverse, 1);
-    let moveText = action.value;
-    if (world && world.cube.order === 1) {
-      action = normalizeTo1x1(action);
-      if (!action) return;
-      moveText = action.value;
-    }
-    if (world) {
-      const cube = world.cube as import('./engine/nxn/cube').default;
-      // 「动画」关 → fast=true 瞬切(键盘 / 屏幕键转动也无动画),与拖层一致。
-      const instant = settings.animatePlayback === false;
-      if (cube.twister.twist(action, instant, true)) {
-        if (instant) soundInstant(action);
-        if (checkLights(action)) return;
-      }
-    }
-    const algEl = algElRef.current;
-    if (!algEl) return;
-    if (document.activeElement !== algEl) algEl.focus();
-    const current = algEl.value;
-    const next = current.trimEnd() + (current.trim() ? ' ' : '') + moveText + ' ';
-    algEl.value = next;
-    algEl.selectionStart = algEl.selectionEnd = next.length;
-    appliedDraftRef.current = { text: next };
-    setAlgDraft(next);
-    onAlgChange(next);
-  }, [checkLights, soundInstant, world, clearFrozen, isSquarePuzzle, isIvy, corner, isTwistyMode, onAlgChange, settings.animatePlayback, appendUserMove]);
+    const keyAction = new TwistAction(k.sign, !!k.reverse, 1);
+    const cube = world.cube as import('./engine/nxn/cube').default;
+    const action = cube.order === 1 ? normalizeTo1x1(keyAction) : keyAction;
+    if (!action || !cube.twister.twist(action, settings.animatePlayback === false, true)) return;
+    // Use the same reduction, annotation and delayed URL update as a gesture.
+    if (appendUserMove(action) !== undefined) algElRef.current?.focus();
+  }, [world, engineReady, clearFrozen, isSquarePuzzle, isIvy, corner, isTwistyMode, settings.animatePlayback, appendUserMove]);
 
   // QWERTY 键盘展开时,实体按键按 keymap 走(捕获阶段,连解法框聚焦时也接管);
   // 打乱框聚焦时放行(让字符正常落进打乱框)。capture + stopPropagation 同时挡掉

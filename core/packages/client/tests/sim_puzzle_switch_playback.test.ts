@@ -113,7 +113,7 @@ describe('sim playback across active cube changes', () => {
         order: typeof kind === 'number' ? kind : 3,
         puzzleKind: kind, renderer: kind === 'fto' ? 'group' : undefined,
         settings, onSettingsChange: setSettings, canUseCustomLogo: false,
-        keymap: {}, onKeymapChange: () => {}, onResetKeymap: () => {},
+        keymap: { KeyI: { sign: 'R' }, KeyK: { sign: 'R', reverse: true } }, onKeymapChange: () => {}, onResetKeymap: () => {},
       });
     }
     await act(async () => root.render(createElement(Harness)));
@@ -273,6 +273,23 @@ describe('sim playback across active cube changes', () => {
       sessionStorage.removeItem('sim.ftoPlayback');
       cube.dispose();
     }
+  });
+
+  it('reduces physical and virtual key turns together and ignores a rejected twist', async () => {
+    await mount();
+    await act(async () => publishAlg(''));
+    await act(async () => button('Keymap keyboard').click());
+    const alg = host.querySelector<HTMLTextAreaElement>('#sim-alg')!;
+    const press = () => alg.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI', bubbles: true }));
+    await act(async () => { press(); });
+    expect(alg.value.trim()).toBe('R');
+    const inverse = Array.from(host.querySelectorAll('.sim-qwerty-keypad button'))
+      .find(el => el.querySelector('.sim-key-move')?.textContent === "R'")!;
+    await act(async () => { inverse.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
+    expect(alg.value).toBe('');
+    vi.spyOn((world.cube as Cube).twister, 'twist').mockReturnValueOnce(false);
+    await act(async () => { press(); });
+    expect(alg.value).toBe('');
   });
 
   it.each([
