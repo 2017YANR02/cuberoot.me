@@ -2,13 +2,13 @@
 /* /alg/commutator — port of nbwzx/commutator with site styling */
 
 .cmt-page {
-    --cmt-bg: #fafafa;
-    --cmt-surface: #FFFFFF;
-    --cmt-text: #171717;
-    --cmt-text-sub: #737373;
-    --cmt-text-mute: #95938E;
-    --cmt-border: #e5e5e5;
-    --cmt-border-strong: #d4d4d4;
+    --cmt-bg: var(--background);
+    --cmt-surface: var(--card);
+    --cmt-text: var(--foreground);
+    --cmt-text-sub: var(--muted-foreground);
+    --cmt-text-mute: var(--muted-foreground);
+    --cmt-border: var(--border-default);
+    --cmt-border-strong: var(--border-strong);
     --cmt-accent: var(--accent);
     --cmt-accent-soft: color-mix(in srgb, var(--accent) 8%, transparent);
     --cmt-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -26,7 +26,7 @@
     gap: 12px;
     padding: 1.25rem 2rem 1rem;
     border-bottom: 1px solid var(--cmt-border);
-    background: rgba(255, 255, 255, 0.85);
+    background: color-mix(in srgb, var(--card) 85%, transparent);
     position: sticky;
     top: 0;
     z-index: 10;
@@ -131,7 +131,7 @@
     padding: 4px 6px;
     border: 1px solid var(--cmt-border);
     border-radius: 6px;
-    background: #FCFBF7;
+    background: var(--background);
     text-align: center;
     font-family: var(--cmt-mono);
     font-size: 0.92rem;
@@ -169,7 +169,7 @@
     font-size: 1.15rem;
     line-height: 1.4;
     color: var(--cmt-text);
-    background: #FCFBF7;
+    background: var(--background);
     outline: none;
     transition: border-color 0.15s;
     box-sizing: border-box;
@@ -187,7 +187,7 @@
     border: 1px solid var(--cmt-accent);
     border-radius: 8px;
     background: var(--cmt-accent);
-    color: white;
+    color: var(--accent-foreground);
     font-family: inherit;
     font-size: 0.92rem;
     font-weight: 500;
@@ -222,7 +222,7 @@
     font-size: 1.05rem;
     line-height: 1.45;
     color: var(--cmt-text);
-    background: #F4F2EC;
+    background: var(--muted);
     resize: vertical;
     box-sizing: border-box;
     min-height: 2.4em;
@@ -290,7 +290,7 @@
     font-family: var(--cmt-mono);
 }
 
-.cmt-excel-status.is-error { color: #C53030; }
+.cmt-excel-status.is-error { color: var(--destructive); }
 
 .cmt-excel-table-wrap {
     margin-top: 12px;
@@ -343,7 +343,7 @@
 }
 
 .cmt-intro-pane pre {
-    background: #F4F2EC;
+    background: var(--muted);
     border: 1px solid var(--cmt-border);
     border-radius: 8px;
     padding: 10px 14px;
@@ -426,14 +426,6 @@
 /* Site scenery: preserve the original surface when scenery is disabled. */
 @media screen {
   body[data-site-scenery] .cmt-page {
-    --cmt-bg: var(--background);
-    --cmt-surface: var(--card);
-    --cmt-text: var(--foreground);
-    --cmt-text-sub: var(--muted-foreground);
-    --cmt-text-mute: var(--faint-foreground);
-    --cmt-border: var(--border-default);
-    --cmt-border-strong: var(--border-strong);
-    color-scheme: inherit;
     background: transparent;
   }
 
