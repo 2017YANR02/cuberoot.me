@@ -19,8 +19,13 @@ it('uses the explicit Nuxt WCA id for the announcement snapshot and inbox, even 
     await announcedCompsRoutes.request('/comp/announced');
     await vi.waitFor(() => expect(observeCompetitionAnnouncements).toHaveBeenCalledTimes(1));
     const result = await announcedCompsRoutes.request('/comp/announced');
-    const expected = [expect.objectContaining({ name_zh: '广州公开赛' }), expect.objectContaining({ name_zh: null })];
-    expect((await result.json()).comps).toEqual(expected);
+    const expected = expect.arrayContaining([
+      expect.objectContaining({ id: 'GuangzhouOpen2026', name_zh: '广州公开赛' }),
+      expect.objectContaining({ id: 'OtherOpen2026', name_zh: null }),
+    ]);
+    const { comps: snapshot } = await result.json();
+    expect(snapshot).toHaveLength(2);
+    expect(snapshot).toEqual(expected);
     expect(observeCompetitionAnnouncements).toHaveBeenCalledWith(expected);
   } finally {
     vi.unstubAllGlobals();
