@@ -261,3 +261,20 @@ it('retains native reasoning for the teaching judgment without restating verifie
   expect(answer?.answer).toContain(note);
   expect(answer?.answer).toContain('白朝下，绿仍朝前');
 });
+
+it.each(['auto','deep'] as const)('uses the verified curriculum with Bailian in %s mode',async mode=>{
+  const {answerSiteQuestion}=await import('../src/utils/site_assistant.js');
+  const calls:Record<string,unknown>[]=[];
+  const fetcher=vi.fn<typeof fetch>(async(_url,init)=>{
+    calls.push(JSON.parse(String(init?.body)));
+    return Response.json({id:'test',object:'chat.completion',created:1,model:'qwen3.8-flash',
+      choices:[{index:0,message:{role:'assistant',content:'识别，易混对照'},finish_reason:'stop'}],
+      usage:{prompt_tokens:30,completion_tokens:6,total_tokens:36}});
+  });
+  const config={key:'fixture',baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'qwen3.8-flash'};
+  const result=await answerSiteQuestion(question,'zh',config,signal,fetcher,[],undefined,undefined,'UTC',[],mode);
+  expect(result.answer).toContain('493');
+  expect(result.answer.split('\n').filter(s=>s.startsWith('| 第'))).toHaveLength(12);
+  expect(calls).toHaveLength(1);
+  expect(calls[0].enable_thinking).toBe(mode==='deep');
+},20000);

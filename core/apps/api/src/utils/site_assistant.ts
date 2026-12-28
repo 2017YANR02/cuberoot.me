@@ -967,10 +967,11 @@ export async function answerSiteQuestion(
       });
       if(comparison)return withContext(comparison);
     }
+    const curriculumOnly=config && /^qwen/i.test(config.model) && !hasImages;
     if(config && !config.provider && !skipDirectAnswers && lang==='zh' && !presentationInstruction &&
        !routing.news && !routing.research && !resumed && !priorContext?.scenario && !priorContext?.interrupted &&
-       !priorContext?.queryScope && !priorContext?.observations.length && config.model==='deepseek-flash' &&
-       config.baseUrl==='https://api.deepseek.com'){
+       !priorContext?.queryScope && !priorContext?.observations.length &&
+       ((config.model==='deepseek-flash' && config.baseUrl==='https://api.deepseek.com') || curriculumOnly)){
       const deep=thinkingMode==='deep';
       const long=await longFormAnswer(originalTurn.question,originalTurn.history,signal,budget.remaining,async(system,context,child,task,partTokens)=>{
         const reason=deep && task!=='prose';
@@ -983,7 +984,7 @@ export async function answerSiteQuestion(
           flashWork:reason?(decision?'match':'inference'):undefined,acceptsDecisionText:decisionText
         }),0);
         return result.answer;
-      },deep).catch(error=>{
+      },deep,curriculumOnly?'curriculum':'all').catch(error=>{
         signal.throwIfAborted();
         if(!(error instanceof AssistantOutputError) && !transientModelError(error))throw error;
         recordAssistantStage('longFormFallback',0,true);

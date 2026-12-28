@@ -115,11 +115,14 @@ let running=0;
 let activeParts=0;
 const maxParts=32;
 export async function longFormAnswer(question:string,history:AssistantMessage[],signal:AbortSignal,
-  remaining:()=>number,write:Write,deep=false):Promise<AssistantAnswer|undefined>{
+  remaining:()=>number,write:Write,deep=false,scope:'curriculum'|'all'='all'):Promise<AssistantAnswer|undefined>{
   signal.throwIfAborted();
   if(!history.length&&!/ZBLL|COLL|PLL|OLL|讲义|教案|教程|教学|指南|演讲稿|分享|长文|动员稿/i.test(question))return;
   const plan=curriculumRequest(question,history);
   if(plan)return curriculumAnswer(plan,(system,input)=>write(system,input,signal,'selection'),signal);
+  // A curriculum requires just one coaching decision. Other prose may fan out
+  // to multiple authors and needs separate provider validation.
+  if(scope==='curriculum')return;
   if(history.length || remaining()<2600 || running>=2 || question.length>160)return;
   const text=question.normalize('NFKC').replace(/\s/g,'');
   const draft=articleRequest(text);
