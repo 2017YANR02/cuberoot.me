@@ -13,8 +13,7 @@
  *    来的设备都是废的(读不了 GATT service,也拿不到厂商数据里的 MAC)。
  * 2. **`acceptAllDevices` 那版不许带 `filters`**。规范里两者互斥,同时给会被抛
  *    TypeError —— 那样逃生通道自己就先坏了,而且坏在最需要它的浏览器上。
- * 3. **过滤那版两条路都在**:service UUID 一条,名字前缀一条。有的固件的广播包里
- *    压根没有数据 service,只能靠名字认。
+ * 3. 只按驱动声明的名称前缀筛选，避免共享服务的其他设备混入。
  */
 
 import { describe, it, expect } from 'vitest';
@@ -25,7 +24,7 @@ type Filtered = { filters: BluetoothLEScanFilter[] } & Record<string, unknown>;
 type AcceptAll = { acceptAllDevices: boolean } & Record<string, unknown>;
 
 const filtered = (): Filtered => pickerOptions(false) as Filtered;
-/** The Bluefy shape: same call, minus the service filters. */
+/** Bluefy uses the same name filters. */
 const nameOnly = (): Filtered => pickerOptions(false, true) as Filtered;
 const acceptAll = (): AcceptAll => pickerOptions(true) as AcceptAll;
 
@@ -80,36 +79,13 @@ describe('pickerOptions — 过滤版', () => {
     expect('acceptAllDevices' in filtered()).toBe(false);
   });
 
-  it('service 和 namePrefix 两条路都在', () => {
-    const fs = filtered().filters;
-    expect(fs.some(f => Array.isArray(f.services) && f.services.length > 0)).toBe(true);
-    expect(fs.some(f => typeof f.namePrefix === 'string')).toBe(true);
-  });
-
-  it('每条过滤条件都至少有一个判据 —— 空条件规范里是非法的', () => {
-    for (const f of filtered().filters) {
-      const keys = Object.keys(f).filter(k => (f as Record<string, unknown>)[k] !== undefined);
-      expect(keys.length).toBeGreaterThan(0);
+  it('只按非空名称前缀筛选，连接后仍能访问各驱动的服务', () => {
+    const options = filtered();
+    for (const filter of options.filters) {
+      expect(filter.namePrefix).toBeTruthy();
+      expect(filter.services).toBeUndefined();
     }
-  });
-
-  it('过滤里出现的 service 全都在 optionalServices 里', () => {
-    // 过滤只管「谁能进选择器」,optionalServices 才管「选完能不能读」。一个
-    // service 只在前者出现,那个牌子就是选得中、连上之后读不了。
-    const o = filtered();
-    const servs = new Set(o.filters.flatMap(f => (f.services ?? []) as string[]));
-    expect(servs.size).toBeGreaterThan(0);
-    for (const s of servs) expect(o.optionalServices as string[]).toContain(s);
-  });
-
-  it('名字前缀排在 service 前面', () => {
-    // 只认前几条过滤的浏览器,该被留下的是认得出魔方的那半边。iOS Bluefy 就是
-    // 一条 service 过滤下去整个列表就空了(见 pickerOptions 的注释)。
-    const fs = filtered().filters;
-    const lastName = fs.findLastIndex(f => typeof f.namePrefix === 'string');
-    const firstServ = fs.findIndex(f => Array.isArray(f.services));
-    expect(lastName).toBeGreaterThanOrEqual(0);
-    expect(firstServ).toBeGreaterThan(lastName);
+    for (const driver of CUBE_DRIVERS) expect(options.optionalServices).toContain(driver.service);
   });
 
   it('每个驱动声明的名字前缀都进了选择器', () => {

@@ -59,8 +59,8 @@ it.each([
     });
     expect(transport.requestDevice).toHaveBeenCalledWith(expect.objectContaining({
       optionalServices: expect.arrayContaining([GAN_V1_SERVICE_UUID, GAN_V1_META_SERVICE_UUID]),
-      services: expected ? expect.arrayContaining([service]) : expect.not.arrayContaining([service]),
     }));
+    expect(vi.mocked(transport.requestDevice).mock.calls[0][0].services).toBeUndefined();
     expect(transport.connect).toHaveBeenCalledOnce();
     expect(transport.getServices).toHaveBeenCalledOnce();
     if (expected) expect(firstIO.mock.calls[0][2]).toBe(expected);

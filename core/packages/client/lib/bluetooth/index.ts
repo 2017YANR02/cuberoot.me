@@ -193,12 +193,10 @@ const ALL_CICS: number[] = Array.from(
  * What we hand `requestDevice`. Two shapes, differing *only* in how the chooser
  * is populated:
  *
- *   - filtered (default) — only devices carrying a known name prefix, or (off
- *     iOS) advertising a driver's service UUID, reach the chooser.
+ *   - filtered (default) — only devices carrying a known name prefix reach the chooser.
  *   - `acceptAllDevices` — every BLE device nearby, user picks by name.
  *
- * The second exists because a cube whose firmware advertises neither a known
- * service nor a known name prefix is invisible to the filtered chooser, and
+ * The second exists because a cube without a known name prefix is invisible to the filtered chooser, and
  * this is the only way to reach it.
  *
  * `optionalServices` / `optionalManufacturerData` stay in both: they don't
@@ -368,29 +366,9 @@ const ALL_NAME_PREFIXES: string[] = Array.from(
   new Set(DRIVERS.flatMap((d) => [...d.namePrefixes])),
 );
 
-/**
- * @param nameOnly Leave out the service-UUID filters, so the chooser is
- *   populated by name prefix alone.
- *
- *   For iOS Bluefy, where a `{ services: [...] }` filter empties the chooser
- *   outright: the picker opens, scans, and lists nothing — not the GAN cube two
- *   inches away that `{ namePrefix: 'GAN' }` in the same array matches by name.
- *   Drop to `acceptAllDevices` on the same phone and that cube is right there in
- *   the list, so it is being advertised and Bluefy can see it.
- *
- *   cstimer works on that phone, and its cube picker passes name prefixes and
- *   nothing else — `servFilters` is declared by exactly one model, the GAN
- *   *timer*, which lives in a separate picker (`src/js/hardware/bluetooth.js:79`
- *   builds the filters; only `gantimer.js:119` sets `servFilters`). So the one
- *   structural difference between the call that works there and the call that
- *   doesn't is the presence of service filters, and this is us not sending them.
- *
- *   Bluefy is closed-source and we can't see what it does with them — but we
- *   don't need to: matching the known-good call is the fix. Everywhere else the
- *   service filters cost nothing and stay, as a net for a cube whose name we
- *   don't recognise but whose service we do.
- */
-export function pickerOptions(acceptAllDevices: boolean, nameOnly = false): RequestDeviceOptions {
+// UUIDs also occur on unrelated peripherals. Keep them in optionalServices
+// for GATT access, and use the same name-only chooser on Bluefy and other browsers.
+export function pickerOptions(acceptAllDevices: boolean, _nameOnly = false): RequestDeviceOptions {
   const optional = new Set<string>();
   for (const d of DRIVERS) {
     optional.add(d.service);
@@ -404,13 +382,7 @@ export function pickerOptions(acceptAllDevices: boolean, nameOnly = false): Requ
   if (acceptAllDevices) return { ...shared, acceptAllDevices: true };
   return {
     ...shared,
-    filters: [
-      // Names first. A browser that honours only some of the filters it is
-      // handed should be left holding the half that identifies actual cubes.
-      ...ALL_NAME_PREFIXES.map((namePrefix) => ({ namePrefix })),
-      ...(nameOnly ? [] : Array.from(new Set(DRIVERS.map((d) => d.service)))
-        .map((service) => ({ services: [service] }))),
-    ],
+    filters: ALL_NAME_PREFIXES.map((namePrefix) => ({ namePrefix })),
   };
 }
 

@@ -165,7 +165,6 @@ describe('useInstalledSmartCube', () => {
     expect(transport.requestDevice).toHaveBeenLastCalledWith(expect.objectContaining({
       namePrefix: 'GAN',
       namePrefixes: ['GAN', 'MG', 'AiCube', 'Gi', 'WCU_MY3', 'QY-QYSC', 'XMD-TornadoV4-i', 'Mi Smart Magic Cube', 'Hi-', 'GoCube', 'Rubik', 'MHC', 'MoYu', 'MY-'],
-      services: expect.arrayContaining([GAN_V4_SERVICE_UUID, MOYU32_SERVICE_UUID, QIYI_SERVICE_UUID]),
       optionalServices: expect.arrayContaining([GAN_V4_SERVICE_UUID, MOYU32_SERVICE_UUID, QIYI_SERVICE_UUID]),
     }));
   });
@@ -196,7 +195,6 @@ describe('useInstalledSmartCube', () => {
     expect(cube.model).toBe('qiyi');
     expect(transport.requestDevice).toHaveBeenLastCalledWith(expect.objectContaining({
       namePrefixes: ['GAN', 'MG', 'AiCube', 'Gi', 'WCU_MY3', 'QY-QYSC', 'XMD-TornadoV4-i', 'Mi Smart Magic Cube', 'Hi-', 'GoCube', 'Rubik', 'MHC', 'MoYu', 'MY-'],
-      services: expect.arrayContaining([QIYI_SERVICE_UUID]),
       optionalServices: expect.arrayContaining([QIYI_SERVICE_UUID]),
     }));
   });
@@ -205,6 +203,7 @@ describe('useInstalledSmartCube', () => {
     transport.getServices = vi.fn(async () => []);
     const stopScan = vi.fn(async () => undefined);
     transport.scanDevices = vi.fn(async (options, onDevices) => {
+      expect(options.services).toBeUndefined();
       expect(options.namePrefixes).toEqual([
         'GAN', 'MG', 'AiCube', 'Gi', 'WCU_MY3', 'QY-QYSC', 'XMD-TornadoV4-i', 'Mi Smart Magic Cube', 'Hi-', 'GoCube', 'Rubik', 'MHC', 'MoYu', 'MY-',
       ]);

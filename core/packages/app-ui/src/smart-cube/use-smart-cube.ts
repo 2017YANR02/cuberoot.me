@@ -1,4 +1,4 @@
-import { CUBE_GATT_SERVICES, DISCOVERABLE_CUBE_SERVICES, discoverCube } from './discovery';
+import { CUBE_GATT_SERVICES, discoverCube } from './discovery';
 import { LegacyCubeConnection, type LegacyCubeStatus } from './legacy-cube';
 import { GAN_V4_SERVICE_UUID } from '@cuberoot/shared/smart-cube/gan-v4';
 import { normalizeMac } from '@cuberoot/shared/timer/external/mac';
@@ -37,10 +37,8 @@ function requestOptions(
     captureManufacturerData: true,
     excludedDeviceIds: [...occupiedCubeIds],
     namePrefix: 'GAN',
-    ...(supportsServiceDiscovery ? {
-      namePrefixes: [...SMART_CUBE_NAME_PREFIXES],
-      services: [...DISCOVERABLE_CUBE_SERVICES],
-    } : {}),
+    // Other BLE products advertise the same services. Use UUIDs only after selection.
+    ...(supportsServiceDiscovery ? { namePrefixes: [...SMART_CUBE_NAME_PREFIXES] } : {}),
     optionalServices: supportsServiceDiscovery
       ? [...CUBE_GATT_SERVICES]
       : [GAN_V4_SERVICE_UUID],
