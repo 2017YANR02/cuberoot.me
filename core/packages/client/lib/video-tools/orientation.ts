@@ -1,3 +1,16 @@
+import type { PixelCrop } from '../video-recon/engine/source-crop';
+
+// WebKit can ignore the source rect of decoded frames. Clip with the output
+// canvas itself and position the full frame relative to its centered origin.
+export function centeredFrameDestination(width: number, height: number, area: PixelCrop, w: number, h: number) {
+  return [
+    -w / 2 - area.x * w / area.width,
+    -h / 2 - area.y * h / area.height,
+    width * w / area.width,
+    height * h / area.height,
+  ] as const;
+}
+
 export type VideoRotation = 0 | 90 | 180 | 270;
 
 /**

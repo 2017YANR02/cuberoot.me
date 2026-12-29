@@ -1,3 +1,4 @@
+import { centeredFrameDestination } from './orientation';
 import type { VideoSample } from 'mediabunny';
 import type { MovieLabels } from './movie-labels';
 import type { PreparedCaptions, CaptionStyle } from './recon-captions';
@@ -48,7 +49,7 @@ export function drawExportFrame(ctx: CanvasRenderingContext2D, source: HTMLCanva
     ctx.translate(outputWidth / 2, outputHeight / 2);
     ctx.rotate(rotation * Math.PI / 180);
     ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
-    const args = [rect.x, rect.y, rect.width, rect.height, -w / 2, -h / 2, w, h] as const;
+    const args = centeredFrameDestination(width, height, rect, w, h);
     if ('draw' in source) source.draw(ctx, ...args);
     else ctx.drawImage(source, ...args);
   } finally {

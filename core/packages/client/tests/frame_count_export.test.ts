@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeCrop } from '@/app/[lang]/frame-count/encode-crop';
 import { exportVideoFrame } from '@/lib/video-tools/export';
+import { renderTransformedReconVideo } from '@/lib/video-recon/export-transformed';
+import { initialCaptionStyle, prepareCaptions } from '@/lib/video-tools/recon-captions';
 import { renderCuts } from '@/lib/video-tools/export-cuts';
 
 vi.mock('@/lib/video-tools/export-cuts', () => ({ renderCuts: vi.fn() }));
@@ -12,7 +14,7 @@ const file = new File([], 'test.mp4');
 const transform = { rotation: 90 as const, flipH: true, flipV: false };
 function surface() {
   const canvas = document.createElement('canvas');
-  const ctx = { canvas, save() {}, restore() {}, translate: vi.fn(), scale: vi.fn(), rotate: vi.fn(), drawImage: vi.fn() };
+  const ctx = { canvas, clearRect() {}, save() {}, restore() {}, translate: vi.fn(), scale: vi.fn(), rotate: vi.fn(), drawImage: vi.fn() };
   vi.spyOn(HTMLCanvasElement.prototype as { getContext(type: '2d'): CanvasRenderingContext2D | null }, 'getContext')
     .mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
   return ctx;
@@ -28,7 +30,7 @@ describe('frame count export', () => {
     Object.defineProperties(video, { videoWidth: { value: 180 }, videoHeight: { value: 320 } });
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(cb => cb(new Blob()));
     expect(await exportVideoFrame(file.name, 0, null, video, crop, edits)).toBe(true);
-    expect(ctx.drawImage).toHaveBeenCalledWith(video, 18, 80, 90, 160, -45, -80, 90, 160);
+    expect(ctx.drawImage).toHaveBeenCalledWith(video, -63, -160, 180, 320);
     const draw = vi.fn();
     vi.mocked(renderCuts).mockImplementation(async (_, ranges, progress, _signal, paint) => {
       expect(ranges).toEqual([{ start: 1, end: 2 }]);
@@ -37,7 +39,7 @@ describe('frame count export', () => {
       return file;
     });
     await encodeCrop(file, { start: 1, end: 2 }, crop, edits, vi.fn(), new AbortController().signal);
-    expect(draw).toHaveBeenCalledWith(ctx, 18, 80, 90, 160, -45, -80, 90, 160);
+    expect(draw).toHaveBeenCalledWith(ctx, -63, -160, 180, 320);
     expect(ctx.canvas).toMatchObject({ width: 160, height: 90 });
     expect(ctx.rotate.mock.calls).toEqual([[rotation * Math.PI / 180], [rotation * Math.PI / 180]]);
     const scale = [edits.flipH ? -1 : 1, edits.flipV ? -1 : 1];
@@ -52,8 +54,23 @@ describe('frame count export', () => {
       return file;
     });
     await encodeCrop(file, undefined, { x: .99, y: .95, width: .01, height: .05 }, transform, vi.fn(), new AbortController().signal);
-    expect(draw).toHaveBeenCalledWith(ctx, 99, 95, 1, 5, -1, -2, 2, 4);
+    expect(draw).toHaveBeenCalledWith(ctx, -199, -78, 200, 80);
     expect(ctx.canvas).toMatchObject({ width: 4, height: 2 });
+  });
+
+  it('positions the full decoded frame beneath a cropped and rotated recon overlay', async () => {
+    const ctx = surface();
+    const draw = vi.fn();
+    vi.mocked(renderCuts).mockImplementation(async (_, _ranges, _progress, _signal, paint) => {
+      paint!({ displayWidth: 180, displayHeight: 320, draw } as never, 0);
+      return file;
+    });
+    const area = { x: 80, y: 72, width: 160, height: 90 };
+    const overlay = vi.fn();
+    await renderTransformedReconVideo(file, transform, prepareCaptions([]), initialCaptionStyle,
+      vi.fn(), new AbortController().signal, undefined, area, undefined, overlay);
+    expect(draw).toHaveBeenCalledWith(ctx, -63, -160, 180, 320);
+    expect(overlay).toHaveBeenCalledWith(ctx, 0, area);
   });
 
   it('cancels a stalled renderer', async () => {

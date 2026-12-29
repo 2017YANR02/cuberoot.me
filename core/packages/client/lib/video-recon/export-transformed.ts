@@ -1,3 +1,4 @@
+import { centeredFrameDestination } from '../video-tools/orientation';
 import {
   mapTransformedCropToSource,
   transformVideoDimensions,
@@ -69,7 +70,7 @@ export async function renderTransformedReconVideo(
       ctx.translate(targetW / 2, targetH / 2);
       if (transform.rotation) ctx.rotate(transform.rotation * Math.PI / 180);
       if (transform.flipH || transform.flipV) ctx.scale(transform.flipH ? -1 : 1, transform.flipV ? -1 : 1);
-      sample.draw(ctx, sx, sy, sw, sh, -drawW / 2, -drawH / 2, drawW, drawH);
+      sample.draw(ctx, ...centeredFrameDestination(rawW, rawH, { x: sx, y: sy, width: sw, height: sh }, drawW, drawH));
       ctx.restore();
       paintWireframe?.(ctx, sourceTime, crop);
       cube?.draw(ctx, sourceTime, canvas.width, canvas.height, style.cubePosition, style.cubeScale);
