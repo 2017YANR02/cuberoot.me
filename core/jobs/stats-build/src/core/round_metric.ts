@@ -9,7 +9,7 @@ import { GroupedStatistic } from './grouped_statistic.js';
 import { EVENTS_WITH_AVERAGE, eventsEntries, headerZh, eventZh } from './events.js';
 import { SolveTime } from './solve_time.js';
 import { ATTEMPTS_SUBQUERY, query as dbQuery } from './database.js';
-import { formatDate, calcDays, filterWrHistory } from './format_date.js';
+import { formatDate, calcDays, filterWrHistory, formatRecordGain } from './format_date.js';
 import type { StatJson, StatPanel, Alignment, TableHeader } from './statistic.js';
 import type { RowDataPacket } from 'mysql2';
 
@@ -306,7 +306,7 @@ export abstract class RoundMetric extends GroupedStatistic {
     if (i > 0) {
       const prevVal = getMetric(records[i - 1]);
       const currVal = getMetric(r);
-      gainStr = `${((prevVal - currVal) / prevVal * 100).toFixed(1)}%`;
+      gainStr = formatRecordGain(prevVal, currVal);
     }
 
     // NOTE: 天数——用共享 calcDays 工具

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addAnnualParticipation, countSolveAttempts, type AnnualParticipation } from '../src/core/annual_participation.js';
+import { addSuccessRound, addAnnualParticipation, countSolveAttempts, type AnnualParticipation } from '../src/core/annual_participation.js';
 
 describe('annual participation', () => {
   it('counts partial rounds and all-DNF rounds, excluding DNS and unattempted slots', () => {
@@ -21,4 +21,11 @@ describe('annual participation', () => {
       ['China', 2025, 1], ['China', 2026, 1], ['USA', 2026, 1],
     ]);
   });
+});
+
+it('excludes empty and all-DNS rounds from the success rate, counting DNF as a failure', () => {
+  const totals = new Map<string, [number, number]>();
+  for (const best of [-2, 0]) addSuccessRound(totals, 'absent', best);
+  for (const best of [-2, 0, 930, -1, 940]) addSuccessRound(totals, 'competitor', best);
+  expect([...totals]).toEqual([['competitor', [2, 3]]]);
 });

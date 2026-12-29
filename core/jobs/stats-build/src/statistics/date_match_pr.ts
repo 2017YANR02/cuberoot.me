@@ -14,7 +14,7 @@
 import { Statistic, type StatJson, type StatPanel } from '../core/statistic.js';
 import { EVENTS_ENTRIES, eventZh } from '../core/events.js';
 import { query as dbQuery } from '../core/database.js';
-import { filterWrHistory, calcDays } from '../core/format_date.js';
+import { filterWrHistory, calcDays, formatRecordGain } from '../core/format_date.js';
 import type { RowDataPacket } from 'mysql2';
 
 // NOTE: 时间类项目 — events.format='time' (排除 333fm 步数 / 333mbf 多盲编码)
@@ -148,7 +148,7 @@ export class DateMatchPr extends Statistic {
         let imp = '';
         if (i > 0) {
           const prevVal = Number(wr[i - 1]['val']);
-          imp = `${((prevVal - val) / prevVal * 100).toFixed(1)}%`;
+          imp = formatRecordGain(prevVal, val);
         }
         const nextDate = i < wr.length - 1 ? wr[i + 1]['start_date'] : null;
         const days = calcDays(r['start_date'], nextDate);

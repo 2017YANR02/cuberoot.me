@@ -1,7 +1,7 @@
 // NOTE: Non-PR WR——不是个人纪录的成绩中历史最佳
 // 算法：逐行扫描维护每人 PB，value > PB → Non-PR 结果
 // 双维度（Single + Average）× 双视图（Ranking + History）→ 4 个 MetricPanel 内嵌 panels
-import { formatDate } from '../core/format_date.js';
+import { formatDate, formatRecordGain } from '../core/format_date.js';
 import { Statistic } from '../core/statistic.js';
 import { EVENTS, EVENTS_ENTRIES, headerZh, eventZh } from '../core/events.js';
 import { SolveTime } from '../core/solve_time.js';
@@ -189,7 +189,7 @@ export class WrNonPr extends Statistic {
       let gainStr = '';
       if (i > 0) {
         const prevVal = wrRecords[i - 1].value;
-        gainStr = `${((prevVal - r.value) / prevVal * 100).toFixed(2)}%`;
+        gainStr = formatRecordGain(prevVal, r.value, 2);
       }
 
       let daysStr: string;

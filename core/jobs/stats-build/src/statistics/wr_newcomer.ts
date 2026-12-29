@@ -4,7 +4,7 @@
 //   2) 数据源 (source): 首次还原 (1st-solve) / 首场比赛 (1st-comp)
 // 每种组合有 Current Ranking + History 双视图
 // 三层嵌套：MetricPanel → SourcePanel → StatPanel
-import { formatDate } from '../core/format_date.js';
+import { formatDate, formatRecordGain } from '../core/format_date.js';
 import { Statistic } from '../core/statistic.js';
 import { EVENTS, OFFICIAL_EVENTS_RECORD, headerZh, eventZh } from '../core/events.js';
 import { SolveTime } from '../core/solve_time.js';
@@ -264,7 +264,7 @@ export class WrNewcomer extends Statistic {
         if (i > 0) {
           const prevVal = Number(nwr[i - 1]['first_result']);
           const currVal = Number(r['first_result']);
-          gainStr = `${((prevVal - currVal) / prevVal * 100).toFixed(1)}%`;
+          gainStr = formatRecordGain(prevVal, currVal);
         }
 
         let daysStr: string;
