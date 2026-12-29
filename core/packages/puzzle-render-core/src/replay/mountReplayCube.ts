@@ -44,54 +44,15 @@ export function mountReplayCube(host: HTMLElement, {
   const cube = new Cube(order, shape, { useStackKernel: order >= 16 });
   try {
     const scene = mountReplayScene(host, cube, { interactive, framingSize: SIZE * order });
+    const driver = createReplayDriver(cube, () => scene.invalidate());
     let disposed = false;
-    let active: { move: string; slices: RotateAction[] } | undefined;
-    function slicesFor(move: string): RotateAction[] {
-      if (!supportsReplayMove(move, order)) throw new Error(`Unsupported ${order}×${order} move: ${move}`);
-      const action = new TwistAction(move);
-      action.times %= 4;
-      if (action.times === 3) { action.times = 1; action.reverse = !action.reverse; }
-      return action.times === 0 ? [] : cube.table.convert(action);
-    }
-
-    function releaseTurn(): void {
-      if (!active) return;
-      for (const { group } of active.slices) group.twist(0, true);
-      active = undefined;
-    }
-
     return {
-      setup(steps) {
-        if (disposed) return;
-        releaseTurn();
-        cube.twister.setupFromRest(steps.join(' '));
-        scene.invalidate();
-      },
-      animate(move, fraction) {
-        if (disposed || !Number.isFinite(fraction)) return;
-        if (active?.move !== move) {
-          const slices = slicesFor(move);
-          releaseTurn();
-          active = { move, slices };
-          for (const { group } of slices) group.drag();
-        }
-        const progress = Math.max(0, Math.min(1, fraction));
-        for (const { group, twist } of active.slices) group.angle = twist * QUARTER_TURN * progress;
-        scene.invalidate();
-      },
-      commit(move) {
-        if (disposed) return;
-        const slices = active?.move === move ? active.slices : slicesFor(move);
-        if (active?.move !== move) releaseTurn();
-        for (const { group, twist } of slices) group.twist(twist * QUARTER_TURN, true);
-        active = undefined;
-        scene.invalidate();
-      },
+      ...driver,
       capture: scene.capture,
-      getFacelets: () => cube.serialize(),
       dispose() {
         if (disposed) return;
         disposed = true;
+        driver.dispose();
         try { cube.dispose(); } finally { scene.dispose(); }
       },
     };
@@ -99,4 +60,59 @@ export function mountReplayCube(host: HTMLElement, {
     cube.dispose();
     throw error;
   }
+}
+
+/** Use the same slice rules in a caller-owned scene. The owner disposes the cube. */
+export function createReplayDriver(cube: Cube, invalidate = () => {}): ReplayCube {
+  const order = cube.order;
+  let disposed = false;
+  let active: { move: string; slices: RotateAction[] } | undefined;
+  function slicesFor(move: string): RotateAction[] {
+    if (!supportsReplayMove(move, order)) throw new Error(`Unsupported ${order}×${order} move: ${move}`);
+    const action = new TwistAction(move);
+    action.times %= 4;
+    if (action.times === 3) { action.times = 1; action.reverse = !action.reverse; }
+    return action.times === 0 ? [] : cube.table.convert(action);
+  }
+
+  function releaseTurn(): void {
+    if (!active) return;
+    for (const { group } of active.slices) group.twist(0, true);
+    active = undefined;
+  }
+
+  return {
+    setup(steps) {
+      if (disposed) return;
+      releaseTurn();
+      cube.twister.setupFromRest(steps.join(' '));
+      invalidate();
+    },
+    animate(move, fraction) {
+      if (disposed || !Number.isFinite(fraction)) return;
+      if (active?.move !== move) {
+        const slices = slicesFor(move);
+        releaseTurn();
+        active = { move, slices };
+        for (const { group } of slices) group.drag();
+      }
+      const progress = Math.max(0, Math.min(1, fraction));
+      for (const { group, twist } of active.slices) group.angle = twist * QUARTER_TURN * progress;
+      invalidate();
+    },
+    commit(move) {
+      if (disposed) return;
+      const slices = active?.move === move ? active.slices : slicesFor(move);
+      if (active?.move !== move) releaseTurn();
+      for (const { group, twist } of slices) group.twist(twist * QUARTER_TURN, true);
+      active = undefined;
+      invalidate();
+    },
+    getFacelets: () => cube.serialize(),
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      releaseTurn();
+    },
+  };
 }

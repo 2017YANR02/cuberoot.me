@@ -55,11 +55,9 @@ export function faceOutline(order: SpeedOrder, hw?: FactoryHardware): FaceOutlin
   if (!hw || order >= 8) return base;
   if (order === 3 && hw.design) {
     const r = hw.design.rounding / 100;
-    const simple = hw.design.edition === 'original';
-    const outside = .32 + r * (simple ? 1 : 2.6);
-    const junction = simple ? outside + .25 : 1.8 + 4.6 * r;
-    return { ...base, ...face(outside, junction, junction + (simple ? .1 : .5),
-      simple ? .48 : .18, simple ? .24 : .26 + .27 * r), shoulder: .4 + r * 1.25 };
+    const junction = 1.8 + 4.6 * r;
+    return { ...base, ...face(.32 + 2.6 * r, junction, junction + .5, .18, .26 + .27 * r),
+      shoulder: .4 + r * 1.25 };
   }
   if (order === 3 && hw.id === '333-alpha-cc') {
     // Rectified top faces from the two boxed black kits. CC2 is only

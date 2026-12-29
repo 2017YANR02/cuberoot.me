@@ -56,6 +56,15 @@ export default abstract class TweenTwister<TMove> {
   get length(): number { return this.queue.length; }
   get busy(): boolean { return this.activeTween !== null || this.queue.length > 0; }
 
+  /** Stop this puzzle without committing moves or firing callbacks in a new scene. */
+  dispose(): void {
+    this.queue.length = 0;
+    if (this.activeTween) tweener.cancel(this.activeTween);
+    this.activeTween = null;
+    this.seating = false;
+    this.onMotion = undefined;
+  }
+
   /** Flush all pending tweens to their end states. */
   finish(): void {
     // splice the queue FIRST: tweener.finish synchronously fires the active

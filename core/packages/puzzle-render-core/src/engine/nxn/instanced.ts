@@ -187,7 +187,6 @@ export default class InstancedRenderer extends THREE.Group {
   private pictureBaseColors = false;
   private pictureFallbackColor = new THREE.Color(COLORS.Core);
   private pictureKey = '';
-  private pictureAtlas: THREE.Texture | null = null;
   private pictureLoadToken = 0;
   /** 贴纸几何的自用克隆:`aOutline` 是 per-instance 属性,而 Cubelet._STICKER / _ARROW
    *  是全站共享的静态几何,直接挂上去会串到同页别的 renderer(/sim 与嵌入板同时活着)。 */
@@ -1449,8 +1448,7 @@ export default class InstancedRenderer extends THREE.Group {
     this.pictureAttrs.enabled.needsUpdate = true;
     this.cube.dirty = true;
     if (countPictureFaces(next) === 0) {
-      this.pictureAtlas?.dispose();
-      this.pictureAtlas = null;
+      this.pictureUniforms.setAtlas();
       onReady?.();
       return;
     }
@@ -1459,9 +1457,7 @@ export default class InstancedRenderer extends THREE.Group {
         atlas.dispose();
         return;
       }
-      this.pictureAtlas?.dispose();
-      this.pictureAtlas = atlas;
-      this.pictureUniforms.atlas.value = atlas;
+      this.pictureUniforms.setAtlas(atlas);
       this.refreshPictureFlags();
       onReady?.();
     }).catch((error) => {
@@ -1636,7 +1632,7 @@ export default class InstancedRenderer extends THREE.Group {
     this._rawFrameGeo?.dispose();
     this._rawInnerGeo?.dispose();
     this.pictureLoadToken++;
-    this.pictureUniforms.atlas.value.dispose();
+    this.pictureUniforms.dispose();
     // 贴纸几何是自用克隆(挂 aOutline),共享的那份不能碰,这份必须自己收。
     // hint 克隆只在改过黑边时才有,同理。
     for (const geo of this.stickerGeos.values()) geo.dispose();

@@ -366,6 +366,9 @@ export class TwistNode {
 }
 
 export default class Twister {
+  /** A paused rehearsal can replay the exact signed arc and easing after
+   * the hand solver has already moved on to another stroke. */
+  onTimedTurn?: (action: TwistAction, duration: number, easing: TweenEasing, direction?: 1 | -1) => void;
   /** Both arcs have the same half-turn permutation. An attached hand rig may
    * choose the animated direction while history retains the input notation. */
   halfTurnDirection?: (axis: string, layer: number, writtenDirection?: number, move?: string) => 1 | -1 | undefined;
@@ -957,6 +960,7 @@ export default class Twister {
     formulaDurationTicks = timing.frames,
     easing: TweenEasing = 'ease-out',
     sharedStartMs?: number,
+    resolved?: { direction?: 1 | -1 },
   ): boolean {
     let success = false;
     if (action.sign == "#") {
@@ -985,6 +989,7 @@ export default class Twister {
           return false;
         }, undefined, sharedStartMs);
         this.pauseTween.setPaused(this.animationPaused);
+        this.onTimedTurn?.(action, formulaDurationTicks, easing);
       }
       return success;
     }
@@ -1006,12 +1011,12 @@ export default class Twister {
     }
     // Slices of one wide turn must start and drop on the same display frame.
     const startedAtMs = sharedStartMs ?? (!fast && list.length > 1 ? tweenClock() : undefined);
-    if (!fast && easing === 'ease-out' && this.strokeEasing) {
+    if (!resolved && !fast && easing === 'ease-out' && this.strokeEasing) {
       easing = this.strokeEasing(list[0].group.axis, list.map(r => r.group.layer), list[0].twist) ?? easing;
     }
     // All central slices of a four-layer M half-turn share the hand's chosen arc.
     const first = list[0];
-    const direction = !fast && (list.length === 1 || action.sign === 'M') && Math.abs(first.twist) === 2
+    const direction = resolved ? resolved.direction : !fast && (list.length === 1 || action.sign === 'M') && Math.abs(first.twist) === 2
       ? this.halfTurnDirection?.(first.group.axis, first.group.layer, Math.sign(first.twist), action.sign) : undefined;
     for (const rotate of list) {
       const angle = (Math.PI / 2) * (direction === undefined ? rotate.twist : 2 * direction);
@@ -1045,6 +1050,7 @@ export default class Twister {
     }
     if (success) {
       this.cube.record(action);
+      if (!fast) this.onTimedTurn?.(action, formulaDurationTicks, easing, direction);
       // 用户主动 twist (非 undo/redo 内部) 清空 redo 栈
       if (!this.suppressRedoClear) {
         this.cube.history.redoStack = [];

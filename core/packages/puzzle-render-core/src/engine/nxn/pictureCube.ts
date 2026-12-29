@@ -586,10 +586,24 @@ export function injectPictureCube(mats: readonly StickerMaterial[], order: numbe
     };
     mat.customProgramCacheKey = () => `${previousKey()}|picture-cube`;
   }
-  return Object.assign({ atlas, scale }, { updateScale });
+  // A shader can still sample its bound texture after pictures are hidden.
+  // Rebind the neutral pixel before disposing of an old image.
+  const setAtlas = (next: THREE.Texture = fallback) => {
+    const previous = atlas.value;
+    atlas.value = next;
+    if (previous !== fallback && previous !== next) previous.dispose();
+  };
+  return {
+    atlas, scale, updateScale, setAtlas,
+    dispose() { setAtlas(); fallback.dispose(); },
+  };
 }
 
-export type PictureUniformController = PictureUniforms & { updateScale: (stickerScale: number) => void };
+export type PictureUniformController = PictureUniforms & {
+  updateScale(stickerScale: number): void;
+  setAtlas(next?: THREE.Texture): void;
+  dispose(): void;
+};
 
 export interface PictureFacelet {
   face: PictureFace;

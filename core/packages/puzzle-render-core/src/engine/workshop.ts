@@ -1,7 +1,7 @@
 import type { FactoryHardware, TurnForces } from './turnFeel';
 
 /** CubeRoot 3x3. This is a design, never a product or a set of measured specifications. */
-export const designEditions = ['original', 'uv', 'matte'] as const;
+export const designEditions = ['matte', 'uv'] as const;
 export const magnetMeshName = 'CubeRoot/Magnets';
 export const circuits = ['side', 'corner', 'edge'] as const;
 export type Circuit = typeof circuits[number];
@@ -48,7 +48,7 @@ export const designLimits = {
   forward: [0, 60], reverse: [0, 45],
 } as const;
 const stops = Object.keys(designLimits) as (keyof typeof designLimits)[];
-export function createDesign(edition: Design['edition'] = 'original'): Design {
+export function createDesign(edition: Design['edition'] = 'matte'): Design {
   return {
     edition, hub: 'magnetic', suspension: 'maglev', foot: 'double', skin: 'tile',
     core: 0x16898c, frame: 0xf3f1e9, diameter: 16, size: 56, rounding: 55, transparency: 35,
@@ -81,6 +81,8 @@ export function encodeDesign(d: Design) {
 }
 
 export function decodeDesign(code?: string | null, edition?: string | null): Design | undefined {
+  // Older saves and shared designs used "original" for a modeled matte shell.
+  if (edition === 'original') edition = 'matte';
   if (!code || code.length !== 13 + 2 * (4 + stops.length + 4 * circuits.length)
     || !/^1[0-9a-z]+[0-9a-f]{12}$/.test(code)
     || !designEditions.some(v => v === edition)) return;

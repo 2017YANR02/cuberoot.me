@@ -41,6 +41,16 @@ export interface SmplxBodyAsset { geometry: THREE.BufferGeometry; heightM: numbe
  *  ClockBoard shares the same 18 animated dials between the flat SVG board
  *  and the physical clock. Pointer handling belongs to the active view. */
 export type PuzzleKind = number | 'sq1' | 'sq2' | 'sq4' | 'ivy' | 'dino' | 'redi' | 'rex' | 'heli' | 'gear' | 'skewb' | 'pyraminx' | 'pyraminx_duo' | 'megaminx' | 'fto' | 'ghost' | 'mirror' | 'mirror2' | 'sphere' | 'clock' | 'magic' | 'mmagic';
+// These meshes belong to the active puzzle only. Keeping a separate cache per
+// family retained every shape visited during the editor session.
+const activeModels = {
+  sq1: Sq1Cube, ivy: IvyCube, dino: DinoCube, redi: RediCube, rex: RexCube,
+  heli: HeliCube, gear: GearCube, skewb: SkewbCube, pyraminx: PyraCube,
+  megaminx: MegaminxCube, fto: FtoCube, clock: ClockBoard,
+} satisfies Partial<Record<PuzzleKind, new () => THREE.Group>>;
+function isActiveModel(kind: PuzzleKind): kind is keyof typeof activeModels {
+  return Object.hasOwn(activeModels, kind);
+}
 type HandsFraming = 'hands' | 'cube';
 
 export default class World<HandsRig extends WorldHands = WorldHands> {
@@ -62,23 +72,11 @@ export default class World<HandsRig extends WorldHands = WorldHands> {
   private sq1RimLights: THREE.DirectionalLight[] = [];
 
   private cubes: Cube[] = [];
-  private sq1Cube: Sq1Cube | null = null;
+  private activeModel: InstanceType<(typeof activeModels)[keyof typeof activeModels]> | null = null;
   private squareFamilyCubes: Partial<Record<'sq2' | 'sq4', SquareFamilyCube>> = {};
-  private ivyCube: IvyCube | null = null;
-  private dinoCube: DinoCube | null = null;
-  private rediCube: RediCube | null = null;
-  private rexCube: RexCube | null = null;
-  private heliCube: HeliCube | null = null;
-  private gearCube: GearCube | null = null;
-  private skewbCube: SkewbCube | null = null;
-  private pyraCube: PyraCube | null = null;
   private duoCube: DuoCube | null = null;
   private magicCubes: Partial<Record<'magic' | 'mmagic', MagicCube>> = {};
-  private megaCube: MegaminxCube | null = null;
-  private ftoCube: FtoCube | null = null;
   private ghostCube: GhostCube | null = null;
-  /** 魔表:mesh-less「引擎」,只为撑住 world.cube / twister 契约(画面在 DOM 层)。 */
-  private clockBoard: ClockBoard | null = null;
   /** Mirror Cube (Bump Cube) — a Cube with non-uniform geometry, keyed by order
    *  (3 = 'mirror', 2 = 'mirror2'); separate cache so it never collides with the
    *  plain cube of the same order in cubes[order]. */
@@ -216,18 +214,18 @@ export default class World<HandsRig extends WorldHands = WorldHands> {
       if (this.cube instanceof SquareFamilyCube) this.cube.finishAnimations();
       if (this.cube instanceof GhostCube || this.cube instanceof DuoCube || this.cube instanceof MagicCube) this.cube.twister.finish();
       this.scene.remove(this.cube);
+      if (this.puzzleKind !== kind) this.releaseActiveModel();
     }
-    if (kind === 'sq1') {
-      if (this.sq1Cube == null) {
-        this.sq1Cube = new Sq1Cube();
-        this.sq1Cube.callbacks.push(this.callback);
+    if (isActiveModel(kind)) {
+      if (!this.activeModel) {
+        this.activeModel = new activeModels[kind]();
+        this.activeModel.callbacks.push(this.callback);
       }
-      this.cube = this.sq1Cube;
-      // SQ1: Controller reaches into cube.table.groups (NxN layer state) on
-      // empty-space drag, which Sq1Cube doesn't have. Disable it; SimPage
-      // installs a separate sq1 drag-rotate handler that updates this.cube.rotation.
+      this.cube = this.activeModel;
+      // These shapes have their own drag handlers and no NxN layer table.
       if (this.controller) this.controller.disable = true;
-      this._ensureSq1Lights();
+      if (kind === 'clock') this._removeSq1Lights();
+      else this._ensureSq1Lights();
     } else if (kind === 'sq2' || kind === 'sq4') {
       if (this.squareFamilyCubes[kind] == null) {
         const cube = new SquareFamilyCube(kind);
@@ -235,93 +233,6 @@ export default class World<HandsRig extends WorldHands = WorldHands> {
         this.squareFamilyCubes[kind] = cube;
       }
       this.cube = this.squareFamilyCubes[kind];
-      if (this.controller) this.controller.disable = true;
-      this._ensureSq1Lights();
-    } else if (kind === 'ivy') {
-      if (this.ivyCube == null) {
-        this.ivyCube = new IvyCube();
-        this.ivyCube.callbacks.push(this.callback);
-      }
-      this.cube = this.ivyCube;
-      // Like SQ1, Ivy has no NxN layer table; disable the NxN controller. SimPage
-      // installs a whole-cube drag-rotate handler for it.
-      if (this.controller) this.controller.disable = true;
-      this._ensureSq1Lights(); // small oblique solid — reuse the wrap-around rig
-    } else if (kind === 'dino') {
-      if (this.dinoCube == null) {
-        this.dinoCube = new DinoCube();
-        this.dinoCube.callbacks.push(this.callback);
-      }
-      this.cube = this.dinoCube;
-      // Dino: same as SQ1 — the NxN Controller doesn't apply. SimPage installs a
-      // dedicated dino drag-to-turn + view-rotate handler. Reuse the SQ1 rim-light
-      // rig (Dino is a small object with many oblique tetra facets too).
-      if (this.controller) this.controller.disable = true;
-      this._ensureSq1Lights();
-    } else if (kind === 'redi') {
-      if (this.rediCube == null) {
-        this.rediCube = new RediCube();
-        this.rediCube.callbacks.push(this.callback);
-      }
-      this.cube = this.rediCube;
-      // Redi: corner-turning like Dino — the NxN Controller doesn't apply. SimPage
-      // installs a dedicated redi drag-to-turn + view-rotate handler. Reuse the SQ1
-      // rim-light rig (many oblique facets on the corner + edge pieces).
-      if (this.controller) this.controller.disable = true;
-      this._ensureSq1Lights();
-    } else if (kind === 'rex') {
-      if (this.rexCube == null) {
-        this.rexCube = new RexCube();
-        this.rexCube.callbacks.push(this.callback);
-      }
-      this.cube = this.rexCube;
-      // Rex: corner-turning (deep-cut FTO) — NxN Controller doesn't apply. SimPage
-      // installs a dedicated rex drag-to-turn + view-rotate handler. Reuse the SQ1
-      // rim-light rig (42 CSG pieces with many oblique curved facets).
-      if (this.controller) this.controller.disable = true;
-      this._ensureSq1Lights();
-    } else if (kind === 'heli') {
-      if (this.heliCube == null) {
-        this.heliCube = new HeliCube();
-        this.heliCube.callbacks.push(this.callback);
-      }
-      this.cube = this.heliCube;
-      // Heli: edge-turning (Helicopter Cube) — NxN Controller doesn't apply. SimPage
-      // installs a dedicated heli drag-to-turn + view-rotate handler. Reuse the SQ1
-      // rim-light rig (32 solid wedge pieces with many oblique facets).
-      if (this.controller) this.controller.disable = true;
-      this._ensureSq1Lights();
-    } else if (kind === 'gear') {
-      if (this.gearCube == null) {
-        this.gearCube = new GearCube();
-        this.gearCube.callbacks.push(this.callback);
-      }
-      this.cube = this.gearCube;
-      // Gear: geared 180° face flips — NxN Controller doesn't apply. SimPage installs
-      // a dedicated gear drag-to-turn + view-rotate handler (corner-gesture registry).
-      // Reuse the SQ1 rim-light rig (toothed wheels with many oblique flanks).
-      if (this.controller) this.controller.disable = true;
-      this._ensureSq1Lights();
-    } else if (kind === 'skewb') {
-      if (this.skewbCube == null) {
-        this.skewbCube = new SkewbCube();
-        this.skewbCube.callbacks.push(this.callback);
-      }
-      this.cube = this.skewbCube;
-      // Skewb: deep-cut corner-turning — NxN Controller doesn't apply. SimPage installs
-      // a dedicated skewb drag-to-turn + view-rotate handler (corner-gesture registry).
-      // Reuse the SQ1 rim-light rig (14 solid wedge pieces with many oblique facets).
-      if (this.controller) this.controller.disable = true;
-      this._ensureSq1Lights();
-    } else if (kind === 'pyraminx') {
-      if (this.pyraCube == null) {
-        this.pyraCube = new PyraCube();
-        this.pyraCube.callbacks.push(this.callback);
-      }
-      this.cube = this.pyraCube;
-      // Pyraminx: vertex-turning tetrahedron — NxN Controller doesn't apply. SimPage
-      // installs a dedicated pyra drag-to-turn + view-rotate handler (corner-gesture
-      // registry). Reuse the SQ1 rim-light rig (14 wedge pieces, many oblique facets).
       if (this.controller) this.controller.disable = true;
       this._ensureSq1Lights();
     } else if (kind === 'pyraminx_duo') {
@@ -341,28 +252,6 @@ export default class World<HandsRig extends WorldHands = WorldHands> {
       this.cube = this.magicCubes[kind];
       if (this.controller) this.controller.disable = true;
       this._ensureSq1Lights();
-    } else if (kind === 'megaminx') {
-      if (this.megaCube == null) {
-        this.megaCube = new MegaminxCube();
-        this.megaCube.callbacks.push(this.callback);
-      }
-      this.cube = this.megaCube;
-      // Megaminx: face-turning dodecahedron — NxN Controller doesn't apply. SimPage
-      // installs a dedicated mega drag-to-turn + view-rotate handler (corner-gesture
-      // registry). Reuse the SQ1 rim-light rig (62 solid wedge pieces, many oblique facets).
-      if (this.controller) this.controller.disable = true;
-      this._ensureSq1Lights();
-    } else if (kind === 'fto') {
-      if (this.ftoCube == null) {
-        this.ftoCube = new FtoCube();
-        this.ftoCube.callbacks.push(this.callback);
-      }
-      this.cube = this.ftoCube;
-      // FTO: face-turning octahedron — NxN Controller doesn't apply. SimPage installs a
-      // dedicated fto drag-to-turn + view-rotate handler (corner-gesture registry). Reuse
-      // the SQ1 rim-light rig (51 solid wedge cells, many oblique facets).
-      if (this.controller) this.controller.disable = true;
-      this._ensureSq1Lights();
     } else if (kind === 'ghost') {
       if (this.ghostCube == null) {
         this.ghostCube = new GhostCube();
@@ -371,15 +260,6 @@ export default class World<HandsRig extends WorldHands = WorldHands> {
       this.cube = this.ghostCube;
       if (this.controller) this.controller.disable = true;
       this._ensureSq1Lights();
-    } else if (kind === 'clock') {
-      if (this.clockBoard == null) {
-        this.clockBoard = new ClockBoard();
-        this.clockBoard.callbacks.push(this.callback);
-      }
-      this.cube = this.clockBoard;
-      // Both clock views handle their own wheels, pins and orientation.
-      if (this.controller) this.controller.disable = true;
-      this._removeSq1Lights();
     } else if (kind === 'sphere') {
       if (this.sphereCube == null) {
         this.sphereCube = new Cube(3, 'sphere');
@@ -424,6 +304,32 @@ export default class World<HandsRig extends WorldHands = WorldHands> {
     // width/height default to 1, so this is safe before SimPage sets the real size.
     this.resize();
     this.dirty = true;
+  }
+
+  private releaseActiveModel(): void {
+    const model = this.activeModel;
+    if (!model) return;
+    this.activeModel = null;
+    model.twister.dispose();
+    model.callbacks.length = 0;
+    model.dispose();
+    model.clear();
+  }
+
+  /** Shared teardown for the editor, embedded players and lesson previews. */
+  disposePuzzles(): void {
+    this.callbacks.length = 0;
+    this.scene.remove(this.cube);
+    this.releaseActiveModel();
+    this.disposeNxnCubes();
+    this.disposeSquareFamilyCubes();
+    this.disposeGhostCube();
+    this.disposeDuoCube();
+    this.disposeMagicCubes();
+    this.disposeSphereCube();
+    for (const child of this.scene.children) {
+      if (child instanceof FaceHints) child.dispose();
+    }
   }
 
   /** A full editor can visit several orders and mirror variants in one mount. */
