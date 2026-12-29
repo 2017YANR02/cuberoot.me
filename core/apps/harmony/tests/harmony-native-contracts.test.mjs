@@ -198,3 +198,10 @@ test('Harmony routes railway and map searches to verified apps, preserving brows
   assert.equal(await open.call({ context }, 'file:///private'), false);
   assert.deepEqual(calls, []);
 });
+
+test('direct lookup uses the same service allowlist and name-independent matching as the picker', () => {
+  assert.match(bridgeSource, /async bleRequestDevice\(names: string, serviceFilter: string\)[\s\S]*?decodeScanServices\(serviceFilter, prefixes\);\s*return successValue\(await this\.bluetooth\.requestDevice\(prefixes, services\)/);
+  assert.match(bleSource, /requestDevice\(prefixes: string\[\], services: string\[\]\)[\s\S]*?this\.startScan\(id, prefixes, services,/);
+  assert.match(bleSource, /!SUPPORTED_SERVICES\.includes\(uuid\)/);
+  assert.match(bleSource, /if \(!matchesName && !matchesService\) continue;/);
+});

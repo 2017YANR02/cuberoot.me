@@ -604,13 +604,19 @@ export class HarmonyBridge {
     return prefixes;
   }
 
+  private decodeScanServices(json: string, prefixes: string[]): string[] {
+    const decoded = JSON.parse(json) as Object;
+    if (!Array.isArray(decoded)) throw new Error('Invalid service filter');
+    const services = decoded as string[];
+    if (!prefixes.length && !services.length) throw new Error('Missing scan filter');
+    return services;
+  }
+
   async bleStartScan(id: string, names: string, serviceFilter: string): Promise<string> {
     try {
       const prefixes = this.decodePrefixes(names);
-      const decoded = JSON.parse(serviceFilter) as Object;
-      if (!Array.isArray(decoded)) return failure();
-      const services = decoded as string[];
-      if (!id || (!prefixes.length && !services.length)) return failure();
+      const services = this.decodeScanServices(serviceFilter, prefixes);
+      if (!id) return failure();
       this.bluetooth.startScan(id, prefixes, services, (devices: SelectedBleDevice[]): void => {
         const event: ScanEvent = { id, devices };
         this.eventSink?.('cuberoot:ble-scan', event);
@@ -623,11 +629,11 @@ export class HarmonyBridge {
     try { this.bluetooth.stopScan(id); return success(); } catch (_) { return failure(); }
   }
 
-  async bleRequestDevice(namePrefix: string): Promise<string> {
+  async bleRequestDevice(names: string, serviceFilter: string): Promise<string> {
     try {
-      const prefixes = this.decodePrefixes(namePrefix);
-      if (!prefixes.length) return failure();
-      return successValue(await this.bluetooth.requestDevice(prefixes));
+      const prefixes = this.decodePrefixes(names);
+      const services = this.decodeScanServices(serviceFilter, prefixes);
+      return successValue(await this.bluetooth.requestDevice(prefixes, services));
     } catch (_) {
       return failure();
     }

@@ -162,11 +162,11 @@ export class HarmonyBle {
     cleanup?.();
   }
 
-  requestDevice(prefixes: string[]): Promise<SelectedBleDevice> {
+  requestDevice(prefixes: string[], services: string[]): Promise<SelectedBleDevice> {
     return new Promise((resolve, reject) => {
       let selected: SelectedBleDevice | undefined = undefined;
       const id = 'single-device';
-      this.startScan(id, prefixes, [], (devices: SelectedBleDevice[]): void => {
+      this.startScan(id, prefixes, services, (devices: SelectedBleDevice[]): void => {
         for (const device of devices) {
           if (!selected || device.rssi > selected.rssi) selected = device;
         }

@@ -253,3 +253,18 @@ test('timer import drains one file at a time across startup, page readiness, sha
   signal();
   assert.equal(calls.length, 6);
 });
+
+test('direct cube requests carry advertised services, never optional GATT access', async () => {
+  const advertised = '0000fff0-0000-1000-8000-00805f9b34fb';
+  fakeWindow.cubeRootHarmony = {
+    bleRequestDevice: async (names, services) => {
+      assert.deepEqual(JSON.parse(names), ['GAN', 'MG']);
+      assert.deepEqual(JSON.parse(services), [advertised]);
+      return ok({ id: 'unnamed', name: '', manufacturerData: [], rssi: -23 });
+    },
+  };
+  const device = await new HarmonyBleTransport().requestDevice({
+    namePrefixes: ['GAN', 'MG'], services: [advertised], optionalServices: ['read-only-service'],
+  });
+  assert.equal(device.id, 'unnamed');
+});

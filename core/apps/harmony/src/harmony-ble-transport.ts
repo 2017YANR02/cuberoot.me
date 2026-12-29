@@ -97,7 +97,10 @@ export class HarmonyBleTransport implements BleTransport {
 
   async requestDevice(options: BleRequestOptions): Promise<BleDeviceRef> {
     const selected = await bridgeCall<NativeBleDevice>(
-      nativeBridge().bleRequestDevice(JSON.stringify(options.namePrefixes ?? [options.namePrefix])),
+      nativeBridge().bleRequestDevice(
+        JSON.stringify(options.namePrefixes ?? [options.namePrefix]),
+        JSON.stringify(options.services ?? []),
+      ),
     );
     return deviceRef(selected);
   }
