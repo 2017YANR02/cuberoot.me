@@ -28,6 +28,24 @@ interface Achievement {
 
 const EMPTY: never[] = [];
 
+// One public leaderboard for all profiles. A consumer leaving must not
+// abort another profile's request, and a failed fetch must remain retryable.
+let grandSlamCache: { expires: number; rows: Achievement[] } | undefined;
+let grandSlamPending: Promise<Achievement[]> | undefined;
+
+function fetchGrandSlam() {
+  if (grandSlamCache && grandSlamCache.expires > Date.now()) return Promise.resolve(grandSlamCache.rows);
+  return grandSlamPending ??= fetch(apiUrl('/v1/wca/grand-slam'), { signal: AbortSignal.timeout(15000) })
+    .then(async response => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { rows } = await response.json() as { rows: Achievement[] };
+      if (!Array.isArray(rows)) return [];
+      if (rows.length) grandSlamCache = { rows, expires: Date.now() + 300_000 };
+      return rows;
+    })
+    .finally(() => { grandSlamPending = undefined; });
+}
+
 export const GrandSlamBadges = memo(function GrandSlamBadges({ credits, rows, wcaId, isZh, records = {}, podiums = EMPTY, results = EMPTY, comps = EMPTY, countryIso2 = '', extraAchievements = EMPTY, memberKind = null, memberLifetime = false, femaleRecords = EMPTY, femaleNationalComplete = false }: {
   credits?: Credits;
   rows: Achievement[]; wcaId: string; isZh: boolean;
@@ -175,22 +193,14 @@ export const GrandSlamBadges = memo(function GrandSlamBadges({ credits, rows, wc
 const PersonAchievements = memo(function PersonAchievements({ credits, wcaId, isZh, records, results, comps, countryIso2, femaleRecords, femaleNationalComplete }: { credits?: Credits; wcaId: string; isZh: boolean; records: WcaPersonProfile['personal_records']; results: WcaResultRow[] | null; comps: WcaCompetition[] | null; countryIso2?: string; femaleRecords?: FemalePersonRecord[]; femaleNationalComplete?: boolean }) {
   const [member, setMember] = useState<{ wcaId: string; kind: ReturnType<typeof publicMemberBadgeKind>; lifetime: boolean } | null>(null);
   useEffect(() => {
-    let controller: AbortController | undefined;
-    const refresh = () => {
-      if (document.visibilityState === 'hidden') return;
-      controller?.abort();
-      const request = new AbortController();
-      controller = request;
-      listPublicMembers(request.signal).then(members => {
-        const matched = members.find(m => m.wcaId === wcaId);
-        if (!request.signal.aborted) setMember({ wcaId, kind: publicMemberBadgeKind(matched), lifetime: matched?.planSlug === 'lifetime' });
-      }).catch(() => {
-        if (!request.signal.aborted) setMember({ wcaId, kind: null, lifetime: false });
-      });
-    };
-    refresh();
-    document.addEventListener('visibilitychange', refresh);
-    return () => { controller?.abort(); document.removeEventListener('visibilitychange', refresh); };
+    const request = new AbortController();
+    listPublicMembers(request.signal).then(members => {
+      const matched = members.find(m => m.wcaId === wcaId);
+      if (!request.signal.aborted) setMember({ wcaId, kind: publicMemberBadgeKind(matched), lifetime: matched?.planSlug === 'lifetime' });
+    }).catch(() => {
+      if (!request.signal.aborted) setMember({ wcaId, kind: null, lifetime: false });
+    });
+    return () => request.abort();
   }, [wcaId]);
   const [extra, setExtra] = useState<{ wcaId: string; rows: ExplorerAchievement[] } | null>(null);
   const [podiums, setPodiums] = useState<{ wcaId: string; rows: ChampionshipPodiumRow[] } | null>(null);
@@ -209,16 +219,18 @@ const PersonAchievements = memo(function PersonAchievements({ credits, wcaId, is
       .catch(() => { /* Missing championship data must not block other achievements. */ });
     return () => { cancelled = true; };
   }, [wcaId]);
+  // The statistics pipeline requires a historical WR. The leaderboard
+  // remains authoritative for the three championship podiums.
+  const hasWr = markers?.split(',').includes('WR') ?? false;
   useEffect(() => {
-    const controller = new AbortController();
-    // Use the same small leaderboard as /wca/grand-slam; never infer this from all-events milestones.
-    fetch(apiUrl('/v1/wca/grand-slam'), { signal: controller.signal })
-      .then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); })
-      .then((data: { rows: Achievement[] }) => setRows(data.rows))
-      .catch(() => { /* An unavailable achievement feed must not block the person profile. */ });
-    return () => controller.abort();
-  }, []);
-  return <GrandSlamBadges credits={credits} rows={rows} wcaId={wcaId} isZh={isZh} records={records} results={results ?? EMPTY} comps={comps ?? EMPTY} countryIso2={countryIso2} femaleRecords={femaleRecords} femaleNationalComplete={femaleNationalComplete} memberKind={member?.wcaId === wcaId ? member.kind : null} memberLifetime={member?.wcaId === wcaId ? member.lifetime : false} extraAchievements={extra?.wcaId === wcaId ? extra.rows : EMPTY} podiums={podiums?.wcaId === wcaId ? podiums.rows : EMPTY} />;
+    if (!hasWr) return;
+    let cancelled = false;
+    fetchGrandSlam()
+      .then(rows => { if (!cancelled) setRows(rows); })
+      .catch(() => { /* Missing optional honours must not block the profile. */ });
+    return () => { cancelled = true; };
+  }, [hasWr, wcaId]);
+  return <GrandSlamBadges credits={credits} rows={hasWr ? rows : EMPTY} wcaId={wcaId} isZh={isZh} records={records} results={results ?? EMPTY} comps={comps ?? EMPTY} countryIso2={countryIso2} femaleRecords={femaleRecords} femaleNationalComplete={femaleNationalComplete} memberKind={member?.wcaId === wcaId ? member.kind : null} memberLifetime={member?.wcaId === wcaId ? member.lifetime : false} extraAchievements={extra?.wcaId === wcaId ? extra.rows : EMPTY} podiums={podiums?.wcaId === wcaId ? podiums.rows : EMPTY} />;
 });
 
 export default PersonAchievements;
