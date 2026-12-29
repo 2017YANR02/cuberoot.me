@@ -5,6 +5,7 @@
 // Detection rules adapted from cubing.pro player_milestone.ts (GPL-3.0).
 // Reimplemented from scratch in TypeScript for this project's data shape.
 
+import { useT } from '@/hooks/useT';
 import { useMemo, useState } from 'react';
 import { ArrowUp, ArrowDown } from '@app-foundation/icons/lucide';
 import { buildMilestones, type MilestoneType } from '../logic/milestones';
@@ -43,7 +44,7 @@ const TYPE_META: Record<MilestoneType, { zh: string; en: string; cls: string
 };
 
 export default function MilestonesTab({ profile, results, comps, isZh }: Props) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   const [excluded, setExcluded] = useState<Set<MilestoneType>>(new Set());
   const [threshold, setThreshold] = useState(33);
   const [asc, setAsc] = useState(false);

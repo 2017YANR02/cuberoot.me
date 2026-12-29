@@ -93,7 +93,8 @@
   margin-top: 18px;
   font-size: 0.88rem;
 }
-.rw-error { color: var(--destructive); }
+.rw-error { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: var(--destructive); }
+.rw-error .btn-secondary { min-height: 44px; }
 .rw-loading { color: var(--muted-foreground); }
 .rw-note {
   display: inline-flex;
@@ -171,13 +172,11 @@
 }
 .rw-proposer { font-size: 0.78rem; color: var(--muted-foreground); }
 .rw-mod-buttons { display: inline-flex; gap: 7px; margin-left: auto; }
-.rw-approve, .rw-reject {
+.rw-mod-buttons .rw-mod-action {
   display: inline-flex; align-items: center; gap: 4px;
-  padding: 4px 11px; border-radius: 7px; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+  padding: 4px 14px; min-height: 44px; font-size: 0.85rem;
 }
-.rw-approve { border: none; background: var(--accent); color: var(--accent-foreground, #fff); }
-.rw-reject { background: transparent; color: var(--muted-foreground); border: 1px solid var(--border-strong); }
-.rw-approve:disabled, .rw-reject:disabled { opacity: 0.5; cursor: default; }
+.rw-mod-buttons .rw-mod-action:disabled { opacity: 0.5; cursor: default; }
 .rw-card-time {
   margin-left: auto;
   font-size: 0.78rem;

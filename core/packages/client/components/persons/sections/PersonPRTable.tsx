@@ -3,6 +3,7 @@
 // 切换 当前 / 历史最佳排名 (历史从 server 拉 historical_ranks_snapshot 衍生数据).
 // 复选框:显示排名 / 显示领奖台.
 
+import { useT } from '@/hooks/useT';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RankCell } from '../RankCell';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
@@ -40,7 +41,7 @@ interface Props {
 }
 
 export default function PersonPRTable({ profile, results, isZh, inclCancelled, mode }: Props) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   const [hist, setHist] = useState<PersonBestRanksResponse | null>(null);
   const [histLoading, setHistLoading] = useState(false);
   const [histError, setHistError] = useState<string | null>(null);
@@ -112,14 +113,13 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
   const podium = useMemo(() => results ? countPodiumByEvent(results) : new Map(), [results]);
   const showPodium = mode === 'current'; // 历史最佳排名 模式不显示领奖台
 
-  // MBLD 无官方平均:从全部 333mbf 成绩现算历史最佳非官方 Mo3(无 3 次有效轮 → null)。
+  // MBLD 无官方平均:按新旧项目分别计算历史最佳非官方 Mo3(无 3 次有效轮 → null)。
   const bestMbfMo3 = useMemo(() => {
-    if (!results) return null;
-    let best: number | null = null;
-    for (const r of results) {
-      if (!isMbldEvent(r.event_id)) continue;
+    const best = new Map<string, number>();
+    for (const r of results ?? []) {
+      if (r.live || !isMbldEvent(r.event_id)) continue;
       const mo3 = computeMbfMo3(r.attempts);
-      if (mo3 > 0 && (best === null || mo3 < best)) best = mo3;
+      if (mo3 > 0 && mo3 < (best.get(r.event_id) ?? Infinity)) best.set(r.event_id, mo3);
     }
     return best;
   }, [results]);
@@ -201,8 +201,9 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
                 ? (histEv?.average?.world?.value ?? histEv?.average?.country?.value ?? null)
                 : (cur?.average?.best ?? null);
               // MBLD 无官方平均,两种模式都用非官方 Mo3 兜底(历史最佳排名口径也无 Mo3 排名)
-              const aIsUnofficial = isMbldEvent(eid) && aValue === null && bestMbfMo3 !== null;
-              if (aIsUnofficial) aValue = bestMbfMo3;
+              const fallback = bestMbfMo3.get(eid);
+              const aIsUnofficial = aValue === null && fallback !== undefined;
+              if (aIsUnofficial) aValue = fallback;
 
               const pod = podium.get(eid);
 
@@ -259,7 +260,7 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
 //   跟随页头「当前 / 历史最佳排名」toggle:historical=true 时整块显示历史最佳(名次 + 年份),否则显示当前.
 //   SoCR 数据未填充(socr=null)时该行显示占位 —,不误显.数据 lazy fetch;整块无数据时不渲染.
 function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, inclCancelled, selEvents, onClearSel }: { wcaId: string; isZh: boolean; showPodium: boolean; countryIso2: string; historical: boolean; inclCancelled: boolean; selEvents: ReadonlySet<string>; onClearSel: () => void }) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   const [sor, setSor] = useState<PersonSorResponse | null>(null);
   // 历史最佳只有 17 口径(sor_historical_best 无废止维度)→ historical 模式忽略开关,免得三行全空
   const effCancelled = inclCancelled && !historical;
@@ -277,13 +278,21 @@ function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, in
   type SubsetTriple = { sowr: SorMetricCell | null; socr: SorMetricCell | null; sonr: SorMetricCell | null };
   const [subset, setSubset] = useState<{ single: SubsetTriple | null; average: SubsetTriple | null } | null>(null);
   const [subsetLoading, setSubsetLoading] = useState(false);
+  const [subsetTimedOut, setSubsetTimedOut] = useState(false);
   useEffect(() => {
-    if (selEvents.size === 0) { setSubset(null); setSubsetLoading(false); return; }
+    setSubset(null);
+    setSubsetTimedOut(false);
+    if (historical || selEvents.size < 2) { setSubsetLoading(false); return; }
     setSubsetLoading(true);
     const ctrl = new AbortController();
     const events = ALL_EVENT_IDS.filter(e => selEvents.has(e)); // RANK_EVENTS 顺序 → URL 唯一保缓存命中
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const debounce = setTimeout(() => {
-      const timer = setTimeout(() => ctrl.abort(), 20000);
+      timer = setTimeout(() => {
+        ctrl.abort();
+        setSubsetLoading(false);
+        setSubsetTimedOut(true);
+      }, 20000);
       Promise.all([false, true].map(avg =>
         fetchPersonSubset(wcaId, events, avg, ctrl.signal).catch(() => null),
       )).then(([s, a]) => {
@@ -295,8 +304,8 @@ function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, in
         setSubsetLoading(false);
       }).finally(() => clearTimeout(timer));
     }, 450);
-    return () => { clearTimeout(debounce); ctrl.abort(); };
-  }, [selEvents, wcaId]);
+    return () => { clearTimeout(debounce); clearTimeout(timer); ctrl.abort(); };
+  }, [selEvents, wcaId, historical]);
 
   // 现算进度(无真实 sub-progress,按经过时间渐近到 95%,结果到了 pending 转 false 自然补满消失)
   const [calc, setCalc] = useState<{ pct: number; secs: number } | null>(null);
@@ -310,7 +319,7 @@ function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, in
     tick();
     const id = setInterval(tick, 120);
     return () => clearInterval(id);
-  }, [subsetLoading]);
+  }, [subsetLoading, selEvents, wcaId]);
 
   if (!sor) return null;
   // 17 口径全空 = 选手无 SOR → 整块隐藏;21 口径空(_21 列未填充)时保留行显示占位,不让开关把块切没
@@ -382,6 +391,14 @@ function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, in
       {!historical && selEvents.size > 1 && (() => {
         // 自选组合三行:与上方主行同构(SoWR/SoCR/SoNR 各一行,列对齐),person-subset 现算;
         // socr 在 ranks_continent 灌数据前为 null(该行留 —,stats 管道跑完自动点亮)
+        if (subsetTimedOut) return (
+          <tr className="wp-sor-row wp-sor-custom">
+            <td colSpan={showPodium ? 13 : 10}>
+              <span role="status">{t('自选排名计算超时，请重新选择项目。', 'Custom ranking timed out. Reselect events to retry.')}</span>
+              <ClearButton variant="standalone" onClick={onClearSel} title={t('清除所选项目', 'Clear selection')} />
+            </td>
+          </tr>
+        );
         const pending = subsetLoading || !subset;
         // 重算期间(增删项目)不留旧值原地误导 — 整组回到 … 占位,新结果到了一起换
         const toDisp = (cell: SorMetricCell | null | undefined): Disp | null =>

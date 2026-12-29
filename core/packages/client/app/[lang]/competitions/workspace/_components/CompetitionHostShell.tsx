@@ -1,5 +1,6 @@
 'use client';
 
+import { competitionLoginHref, useCompetitionPath } from '@/components/competitions/useCompetitionPath';
 import type { ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { CalendarDays, LayoutDashboard, ListChecks, Plus, ShieldCheck, Video } from '@app-foundation/icons/lucide';
@@ -12,12 +13,13 @@ import { PlatformState } from '@/components/platform/PlatformState';
 import { CompetitionHostAccessContext, useCompetitionRole } from '@/hooks/useCompetitionRole';
 import { useT } from '@/hooks/useT';
 import { useLiveUrlSuffix } from '@/hooks/useLiveUrlSuffix';
-import { hasAdminAccess, nextQuery, useAuthUser, useOwnerKey } from '@/lib/auth-store';
+import { hasAdminAccess, useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { WEEKLY_TEST_SECTION, COMPETITIONS_PATH, COMPETITION_ACTIVITIES_PATH, COMPETITION_ACTIVITIES_TITLE, COMPETITION_HOST_PATH, COMPETITION_HOST_TITLE, COMPETITION_WORKSPACES, competitionWorkspaceHref, matchCompetitionHostRoute } from '@/lib/competition-links';
 
 export function CompetitionHostShell({ children }: { children: ReactNode }) {
   const t = useT();
   const pathname = usePathname();
+  const prefix = useCompetitionPath(pathname.startsWith('/zh/'));
   const urlSuffix = useLiveUrlSuffix();
   const user = useAuthUser();
   const owner = useOwnerKey();
@@ -62,7 +64,7 @@ export function CompetitionHostShell({ children }: { children: ReactNode }) {
   const returnTo = pathname + (urlSuffix.match(/[?#].*$/)?.[0] ?? '');
   let body: ReactNode;
   if (!user) {
-    body = <PlatformState kind="permission" permissionHref={'/account' + nextQuery(returnTo)} />;
+    body = <PlatformState kind="permission" permissionHref={competitionLoginHref(prefix, returnTo)} />;
   } else if (!ready) {
     body = <PlatformState kind="loading" />;
   } else if (!adminOnly && (judging ? supervisor.failed : organizer.failed)) {

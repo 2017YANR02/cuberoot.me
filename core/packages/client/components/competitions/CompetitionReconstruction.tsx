@@ -1,5 +1,6 @@
 'use client';
 
+import { useCompetitionPath } from './useCompetitionPath';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { Play } from 'lucide-react';
@@ -61,7 +62,7 @@ export function CompetitionReplayDialog({ own, opponent, number, duel, onClose, 
 }) {
   const t = useT();
   const lang = useLang();
-  const timerPath = lang === 'zh' ? '/zh/timer' : '/timer';
+  const timerPath = useCompetitionPath(lang === 'zh') + '/timer';
   const host = useWebReconstructHost(settlement ? timerPath : undefined);
   const [perspective, setPerspective] = useState(own ? 'own' : 'opponent');
   const solve = perspective === 'own' ? own : opponent;

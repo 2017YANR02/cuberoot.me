@@ -37,27 +37,6 @@
   box-sizing: border-box;
 }
 
-.comp-go-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 18px;
-  border: 1px solid var(--primary);
-  border-radius: 8px;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-size: 0.95rem;
-  cursor: pointer;
-  transition: background 0.1s;
-}
-.comp-go-btn:hover {
-  background: color-mix(in srgb, var(--primary) 88%, black);
-}
-.comp-go-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .comp-err {
   color: var(--destructive, #c0392b);
   font-size: 0.9rem;
@@ -1660,7 +1639,6 @@ td.is-pr {
   .comp-title-main { min-height: 28px; }
   .comp-detail-title-name { font-size: clamp(1rem, 4.4vw, 1.25rem); }
   .comp-input-row { flex-direction: column; }
-  .comp-go-btn { justify-content: center; }
   .comp-table-wrap { font-size: 0.82rem; }
   .comp-table { --comp-result-row-height: 36px; }
   .comp-table thead th,

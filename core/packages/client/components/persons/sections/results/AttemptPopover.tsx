@@ -6,12 +6,13 @@ import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib
 //   ① 复盘 + 动画演示:有复盘→直接内嵌 3D 播放器(ReconPlayerCanvas,画面内播放/暂停浮层)+ 解法文本(SolutionView,点字 scrub),
 //      顶部「查看完整复盘」跳详情页;没复盘→/recon/submit 预填「去复盘」(带上已填视频)。
 //   ② 判罚原因:有罚时只读展示(没填原因显示「未记录」)。
+//   数帧记录与入口按当前账号权限展示。
 //   ③ 比赛视频:复盘自带 videoUrl(随复盘一并取)+ 已批准 + 待审核,以封面展示;登录用户可粘贴链接(非管理员→待审核)。
-//   ④ 编辑(登录用户):直接展开 操作下拉(原始/改判/罚时)+ 原因 + 保存(不再藏在折叠后)。
+//   ④ 编辑(登录用户):按需展开成绩更正、罚时和原因。
 //      管理员/本人罚时即时;其余进待审核(沿用 result-watch 提议/审核流)。
 //   ⑤ 编辑变更记录(管理员):打开整条变更记录编辑模态(onEditRecord)。
 // 触发件用真 <button>(iOS Safari tap 可靠),浮层 portal 到 body + position:fixed,逃出表格 overflow 裁切;
-// 结构/定位内联(dev CSS HMR 滞后也不塌),配色走主题 token。
+// 两页共享 result-change.css 的弹窗样式。
 //
 // 性能:选手页一张表可有数千把成绩,若每把都常驻整套弹窗 state(~12 useState + 3 useEffect + 视频/复盘等重逻辑),
 // 整表 re-render(reconLookup / changeMap / livePrRanks 陆续到达)
@@ -20,13 +21,14 @@ import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib
 //   · <AttemptPopoverBody>(懒挂载)= 点开那一把才挂,承载复盘/编辑/视频/定位全部重逻辑。
 // 公开 API 不变(选手页 AttemptsList / comp 页 CompDetailPage 均无需改动)。
 
-import { lazy, Suspense, useContext, useState, useRef, useEffect, useCallback, type CSSProperties } from 'react';
+import { createContext, type ReactNode, useMemo, lazy, Suspense, useContext, useState, useRef, useEffect, useCallback, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronRight, X } from '@app-foundation/icons/lucide';
+import { Box, Check, ChevronRight, Clapperboard, History, SquarePen, Video, X } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
 import { tr } from '@/i18n/tr';
 import { parseHumanResult } from '@/lib/result-watch-api';
 import { maxPenaltySteps, canPenalizeAttempt, PENALTY_STEP_CS } from '@cuberoot/shared/result-penalty';
+import { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { getRecon } from '@/lib/recon-api';
 import type { ReconSolve } from '@cuberoot/shared';
 import { getReconScramble } from '@cuberoot/shared/recon-completion';
@@ -34,16 +36,17 @@ import { VideoCoverThumb } from '@/components/VideoCoverThumb';
 import { SolveValue } from './SolveValue';
 import { AttemptBelow } from './AttemptBelow';
 import { ReviewContext, type ReviewMarker } from '../timing-review/context';
-import type { ReviewAttempt } from '@cuberoot/shared/timing-review';
+import type { WcaCompetition } from '@/lib/wca-person-api';
+import { reviewKey, type ReviewAttempt } from '@cuberoot/shared/timing-review';
+import MoreToggle from '@/components/MoreToggle';
+import { useDialogMotion, useModalDismiss } from '@/hooks/useModalDismiss';
+import './result-change.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 // 懒挂载弹窗不会阻止静态依赖下载；3D 与解法代码只在展示复盘时加载。
 const ReconPlayerCanvas = lazy(() => import('@/components/recon/ReconPlayerCanvas'));
 const SolutionView = lazy(() => import('@/components/SolutionView'));
 
-// 弹窗基准宽:窄屏自动夹到 100vw - 16(见 boxStyle width 的 min())。
-const BASE_W = 480;
-const MARGIN = 8;
 const PLAYER_H = 252;
 
 const uniq = (a: string[]): string[] => Array.from(new Set(a));
@@ -76,32 +79,6 @@ const triggerReset: CSSProperties = {
   position: 'relative',
 };
 
-const backdropStyle: CSSProperties = { position: 'fixed', inset: 0, zIndex: 199, background: 'transparent' };
-const boxStyle: CSSProperties = {
-  position: 'fixed', top: '50dvh', left: '50vw', transform: 'translate(-50%, -50%)',
-  boxSizing: 'border-box', zIndex: 200,
-  width: `min(${BASE_W}px, calc(100vw - ${2 * MARGIN}px))`,
-  padding: 6, display: 'flex', flexDirection: 'column', gap: 2,
-  border: '1px solid var(--border-default)', borderRadius: 12,
-  boxShadow: '0 12px 32px rgba(0, 0, 0, 0.34)', textAlign: 'left', whiteSpace: 'normal', cursor: 'default',
-  maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto', overscrollBehavior: 'contain',
-};
-// 关闭条:sticky 顶到弹窗内滚动容器顶,负边距铺满内边距、popover 背景遮住下滚内容;× 靠右。
-const closeBarStyle: CSSProperties = {
-  position: 'sticky', top: 0, zIndex: 3,
-  display: 'flex', justifyContent: 'flex-end',
-  margin: '-6px -6px 0', padding: '2px 2px 0',
-};
-const closeBtnStyle: CSSProperties = {
-  display: 'flex', alignItems: 'center', justifyContent: 'center',
-  width: 26, height: 26, padding: 0, flexShrink: 0, cursor: 'pointer',
-  background: 'none', border: 'none', color: 'var(--muted-foreground)', borderRadius: 6,
-};
-const actionStyle: CSSProperties = {
-  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-  padding: '7px 9px', borderRadius: 7, textDecoration: 'none',
-  color: 'var(--foreground)', fontSize: '0.85rem', fontWeight: 600,
-};
 const reasonStyle: CSSProperties = {
   display: 'flex', flexDirection: 'column', gap: 2,
   padding: '7px 9px 5px', marginTop: 1, borderTop: '1px solid var(--border-default)',
@@ -111,8 +88,7 @@ const reasonTextStyle: CSSProperties = { fontSize: '0.82rem', color: 'var(--fore
 const reasonEmptyStyle: CSSProperties = { fontSize: '0.82rem', color: 'var(--muted-foreground)', fontStyle: 'italic', lineHeight: 1.35 };
 
 // ── 复盘(播放器 + 解法)区 ──
-const reconSectionStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, padding: '4px 3px 2px' };
-const reconHeaderStyle: CSSProperties = { ...actionStyle, padding: '4px 6px' };
+const reconSectionStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, paddingBottom: 10 };
 const playerWrapStyle: CSSProperties = {
   position: 'relative', width: '100%', height: PLAYER_H,
   borderRadius: 9, overflow: 'hidden', background: 'var(--background)', border: '1px solid var(--border-default)',
@@ -130,46 +106,13 @@ const scrambleLineStyle: CSSProperties = {
 // 解法不再内部纵向截断(用户要求内容完整不遮挡):只在超长单行时横向滚动,整体高度交给弹窗外层。
 const solutionWrapStyle: CSSProperties = { overflowX: 'auto' };
 
-// ── 编辑区样式 ──
-const editLabelStyle: CSSProperties = {
-  display: 'block', padding: '7px 9px 2px', marginTop: 1, borderTop: '1px solid var(--border-default)',
-  color: 'var(--muted-foreground)', fontSize: '0.74rem',
-};
-const formStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 7, padding: '2px 3px 2px' };
-const rowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6 };
-const rowLabelStyle: CSSProperties = { fontSize: '0.7rem', color: 'var(--muted-foreground)', whiteSpace: 'nowrap' };
-const inputStyle: CSSProperties = {
-  width: '100%', minWidth: 0, padding: '5px 7px', fontSize: '0.86rem', fontVariantNumeric: 'tabular-nums',
-  background: 'var(--background)', color: 'var(--foreground)',
-  border: '1px solid var(--border-strong)', borderRadius: 6,
-};
-const actionsStyle: CSSProperties = { display: 'flex', gap: 6, marginTop: 1 };
-const saveStyle: CSSProperties = {
-  flex: 1, padding: '5px 10px', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer',
-  background: 'var(--accent)', color: 'var(--accent-foreground, #fff)', border: 'none', borderRadius: 6,
-};
-const recordBtnStyle: CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 6, width: '100%',
-  padding: '7px 9px', marginTop: 1, borderTop: '1px solid var(--border-default)',
-  background: 'none', border: 'none', color: 'var(--muted-foreground)', fontSize: '0.78rem', cursor: 'pointer', textAlign: 'left',
-};
-
-// ── 比赛视频区 ──
-const videoSectionStyle: CSSProperties = {
-  display: 'flex', flexDirection: 'column', gap: 5,
-  padding: '7px 9px 6px', marginTop: 1, borderTop: '1px solid var(--border-default)',
-};
-const videoThumbsStyle: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 6 };
-const videoAddRowStyle: CSSProperties = { display: 'flex', gap: 6, alignItems: 'stretch' };
-const videoAddBtnStyle: CSSProperties = {
-  flexShrink: 0, padding: '5px 10px', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer',
-  background: 'var(--accent)', color: 'var(--accent-foreground, #fff)', border: 'none', borderRadius: 6,
-};
-
 const PublicReports = lazy(() => import('../timing-review/PublicReports'));
 const InlineAttemptReview = lazy(() => import('../timing-review/InlineReview'));
 
+type CompetitionAttempt = Pick<ReviewAttempt, 'round' | 'attempt'> & { personId: string };
+
 interface AttemptPopoverProps {
+  competitionAttempt?: CompetitionAttempt;
   reviewTarget?: Omit<ReviewAttempt, 'eventId' | 'value'> & { personId: string; marker?: ReviewMarker };
   value: number;
   eventId: string;
@@ -203,14 +146,45 @@ interface AttemptPopoverProps {
   showOldBelow?: boolean;
 }
 
+type BodyProps = Omit<AttemptPopoverProps, 'competitionAttempt' | 'cls' | 'oldValues' | 'rankBadge' | 'reconClassName' | 'plainClassName' | 'showOldBelow'>;
+type SelectedAttempt = BodyProps & { competitionAttempt: CompetitionAttempt };
+const OpenCompetitionAttempt = createContext<((selection: SelectedAttempt) => void) | null>(null);
+const PersonReviews = lazy(() => import('../timing-review/PrivateReviews'));
+
+// 数帧会话放在虚拟表格外，滚动或直播排名更新移除原行时仍可继续。
+export function CompetitionAttempts({ competition, children }: {
+  competition: Pick<WcaCompetition, 'id' | 'name' | 'country_iso2' | 'start_date'>;
+  children: ReactNode;
+}) {
+  const [selected, select] = useState<SelectedAttempt | null>(null);
+  const close = useCallback(() => select(null), []);
+  const { id, name, country_iso2, start_date } = competition;
+  const comps = useMemo(() => [{ id, name, country_iso2, start_date }], [id, name, country_iso2, start_date]);
+  const competitionAttempt = selected?.competitionAttempt;
+  return (
+    <OpenCompetitionAttempt.Provider value={select}>
+      {children}
+      {selected && competitionAttempt && (
+        <Suspense fallback={<LoadingIndicator />}>
+          <PersonReviews person={competitionAttempt.personId} comps={comps} onSessionClose={close}>
+            <AttemptPopoverBody {...selected} onClose={close}
+              reviewTarget={{ ...competitionAttempt, compId: id, date: start_date }} />
+          </PersonReviews>
+        </Suspense>
+      )}
+    </OpenCompetitionAttempt.Provider>
+  );
+}
+
 // ── 常驻层:极轻触发 <button> ──────────────────────────────────────────
 // 只持 open,不碰复盘/编辑 state、不读 localStorage。关闭时 DOM/开销与一段
 // 静态成绩几乎无异;数千把成绩同表也不再拖垮 reconcile。点开才挂 <AttemptPopoverBody>。
 export function AttemptPopover({
   value, penalty, format, cls, oldValues, rankBadge, hasRecon,
   reconClassName = 'wp-att-recon', plainClassName = 'wp-att-tonew', showOldBelow = true,
-  ...bodyProps
+  competitionAttempt, ...bodyProps
 }: AttemptPopoverProps) {
+  const openCompetitionAttempt = useContext(OpenCompetitionAttempt);
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const marker = bodyProps.reviewTarget?.marker;
@@ -226,7 +200,12 @@ export function AttemptPopover({
         style={triggerReset}
         aria-description={description}
         title={description ?? tr({ zh: '点击查看 / 复盘 / 编辑', en: 'Click to view / reconstruct / edit' })}
-        onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (competitionAttempt && openCompetitionAttempt) {
+            openCompetitionAttempt({ ...bodyProps, competitionAttempt, value, penalty, format, hasRecon });
+          } else setOpen(o => !o);
+        }}
       >{marker?.clear && <Check className="trv-check" size={12} strokeWidth={2.5} aria-hidden />}
         {marker?.unknown && <span className="trv-check trv-unknown" aria-hidden>?</span>}
         <SolveValue value={value} penalty={penalty} format={format} note={(penalty ?? 0) > 0 ? bodyProps.penaltyNote : undefined} />{rankBadge}{showOldBelow && <AttemptBelow oldValues={oldValues} format={format} />}</button>
@@ -248,23 +227,25 @@ export function AttemptPopover({
 // 仅在对应那把成绩被点开时挂载;卸载即清空全部编辑/复盘 state(无需手动 reset)。
 function AttemptPopoverBody({
   onClose, reviewTarget,
-  value, eventId, penalty, penaltyNote, reconHref, hasRecon, reconId,
+  value, format, eventId, penalty, penaltyNote, reconHref, hasRecon, reconId,
   canEdit, isAdmin, isOwner, onEdit, onSetOriginal, onSetPenalty, onEditRecord, video,
-}: Omit<AttemptPopoverProps, 'cls' | 'oldValues' | 'rankBadge' | 'reconClassName' | 'plainClassName' | 'showOldBelow'> & {
-  onClose: () => void;
-}) {
+}: BodyProps & { onClose: () => void }) {
   const review = useContext(ReviewContext);
+  const marker = reviewTarget && review?.person === reviewTarget.personId
+    ? review.markers.get(reviewKey({ ...reviewTarget, eventId })) : undefined;
   const reportPath = reviewTarget && [reviewTarget.personId, reviewTarget.compId, eventId, reviewTarget.round, reviewTarget.attempt]
     .map(encodeURIComponent).join('/');
   const reviewDirtyRef = useRef(false);
   const reviewZoomRef = useRef(false);
   const setReviewDirty = useCallback((d: boolean) => { reviewDirtyRef.current = d; }, []);
   const setReviewZoom = useCallback((z: boolean) => { reviewZoomRef.current = z; }, []);
+  const { motionRef, close } = useDialogMotion(onClose);
   const requestClose = useCallback(() => {
     if (reviewZoomRef.current) return;
     if (reviewDirtyRef.current && !window.confirm(tr({ zh: '放弃未保存的更改？', en: 'Discard unsaved changes?' }))) return;
-    onClose();
-  }, [onClose]);
+    close();
+  }, [close]);
+  const backdrop = useModalDismiss(requestClose);
   const communityDisabled = useInstalledCommunityDisabled();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const playerRef = useRef<any>(null);
@@ -313,14 +294,14 @@ function AttemptPopoverBody({
   }, [reconId]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') requestClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [requestClose]);
+    const previous = document.activeElement;
+    motionRef.current?.querySelector<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
+    return () => { if (previous instanceof HTMLElement) previous.focus({ preventScroll: true }); };
+  }, [motionRef]);
 
   const addVideo = async () => {
     const u = vidInput.trim();
-    if (!u || !video?.onAdd || installedCommunityDisabled()) return;
+    if (vidBusy || !u || !video?.onAdd || installedCommunityDisabled()) return;
     setVidBusy(true);
     try {
       await video.onAdd(u);
@@ -334,7 +315,7 @@ function AttemptPopoverBody({
   };
 
   const save = async () => {
-    if (installedCommunityDisabled()) return;
+    if (busy || installedCommunityDisabled()) return;
     const n = note.trim() || undefined;
     let action: (() => Promise<void> | void) | null = null;
     if (mode === 'orig') {
@@ -361,197 +342,199 @@ function AttemptPopoverBody({
   };
 
   return createPortal(
-    <>
-      <div style={backdropStyle} onClick={requestClose} />
-      <div data-site-surface="popover" data-af-glass-optics="frosted" style={boxStyle} role="dialog" onClick={(e) => e.stopPropagation()}>
-        <div data-site-surface="heading" style={closeBarStyle}>
-          <button type="button" style={closeBtnStyle} onClick={requestClose} aria-label={tr({ zh: '关闭', en: 'Close' })}>
-            <X size={16} />
+    <div className="att-backdrop" ref={motionRef} {...backdrop}>
+      <div className="att-dialog" data-site-surface="popover" data-af-glass-optics="frosted"
+        role="dialog" aria-modal="true" aria-label={tr({ zh: '单次成绩', en: 'Attempt result' })}
+        tabIndex={-1} onClick={e => e.stopPropagation()}>
+        <header className="att-heading">
+          <strong><SolveValue value={value} format={format} penalty={pn} note={reason} /></strong>
+          {reviewTarget && <span>{tr({ zh: `第 ${reviewTarget.attempt} 把`, en: `Attempt ${reviewTarget.attempt}` })}</span>}
+          <button type="button" className="att-close touch-target" onClick={requestClose} aria-label={tr({ zh: '关闭', en: 'Close' })}>
+            <X size={16} strokeWidth={2.4} />
           </button>
-        </div>
-        {reportPath && !reviewTarget?.marker?.counted && <Suspense fallback={null}><PublicReports path={reportPath} /></Suspense>}
-        {/* ① 复盘 + 动画演示(内嵌播放器 + 解法);没复盘 → 去复盘 */}
-        {showReconSection ? (
-          <div style={reconSectionStyle}>
+        </header>
+        <div className="att-content">
+          {/* ① 复盘 + 动画演示(内嵌播放器 + 解法);没复盘 → 去复盘 */}
+          {showReconSection ? (
+            <div className="att-recon" style={reconSectionStyle}>
+              <Link
+                href={reconHref}
+                prefetch={false}
+                className="att-action"
+                onClick={onClose}
+              >
+                <Box size={19} aria-hidden />
+                <span>{reconSolve?.recordType === 'timing' ? tr({ zh: '查看起拍表', en: 'View pickup and putdown' }) : tr({ zh: '查看复盘详情', en: 'View reconstruction details' })}</span>
+                <ChevronRight size={16} aria-hidden />
+              </Link>
+              {reconSolve?.recordType === 'timing' ? (
+                <div>{tr({ zh: '起表 / 拍表', en: 'Pickup / putdown' })}: {reconSolve.pickupTime?.toFixed(3)}s / {reconSolve.putdownTime?.toFixed(3)}s</div>
+              ) : reconScramble ? (
+                <Suspense fallback={<div style={playerLoadingStyle}><LoadingIndicator>{tr({ zh: '载入复盘…', en: 'Loading…' })}</LoadingIndicator></div>}>
+                  <div style={playerWrapStyle}>
+                    <ReconPlayerCanvas
+                      event={reconEvent}
+                      scramble={reconScramble}
+                      displayText={reconSolution}
+                      playerRef={playerRef}
+                      fillPane
+                      hideControls
+                    />
+                  </div>
+                  {/* 解法前先放打乱(用户要求);点解法文字可 scrub 播放器 */}
+                  <div style={scrambleLineStyle}>{reconScramble}</div>
+                  {reconSolution && (
+                    <div style={solutionWrapStyle}>
+                      <SolutionView text={reconSolution} html={reconSolve?.solutionHtml} event={reconEvent} scramble={reconScramble} playerRef={playerRef} />
+                    </div>
+                  )}
+                </Suspense>
+              ) : (
+                <div style={playerLoadingStyle}><LoadingIndicator>{tr({ zh: '载入复盘…', en: 'Loading…' })}</LoadingIndicator></div>
+              )}
+            </div>
+          ) : (
             <Link
-              href={reconHref}
+              href={reconLinkHref}
               prefetch={false}
-              className="wp-att-menu-action"
-              style={reconHeaderStyle}
+              className="att-action"
               onClick={onClose}
             >
-              <span>{reconSolve?.recordType === 'timing' ? tr({ zh: '查看起拍表', en: 'View pickup and putdown' }) : tr({ zh: '查看复盘详情', en: 'View reconstruction details' })}</span>
-              <ChevronRight size={15} style={{ flexShrink: 0, opacity: 0.55 }} />
+              <Box size={19} aria-hidden />
+              <span>{tr({ zh: '复盘', en: 'Reconstruct' })}</span>
+              <ChevronRight size={16} aria-hidden />
             </Link>
-            {reconSolve?.recordType === 'timing' ? (
-              <div>{tr({ zh: '起表 / 拍表', en: 'Pickup / putdown' })}: {reconSolve.pickupTime?.toFixed(3)}s / {reconSolve.putdownTime?.toFixed(3)}s</div>
-            ) : reconScramble ? (
-              <Suspense fallback={<div style={playerLoadingStyle}><LoadingIndicator>{tr({ zh: '载入复盘…', en: 'Loading…' })}</LoadingIndicator></div>}>
-                <div style={playerWrapStyle}>
-                  <ReconPlayerCanvas
-                    event={reconEvent}
-                    scramble={reconScramble}
-                    displayText={reconSolution}
-                    playerRef={playerRef}
-                    fillPane
-                    hideControls
-                  />
+          )}
+
+          {/* ② 判罚原因(只读) */}
+          {pn > 0 && (
+            <div style={reasonStyle}>
+              <span style={reasonLabelStyle}>{tr({ zh: '判罚原因', en: 'Penalty reason' })}</span>
+              {reason
+                ? <span style={reasonTextStyle}>{reason}</span>
+                : <span style={reasonEmptyStyle}>{tr({ zh: '未记录', en: 'not recorded' })}</span>}
+            </div>
+          )}
+
+          {reportPath && !marker?.counted && <Suspense fallback={null}><PublicReports path={reportPath} /></Suspense>}
+          {reviewTarget && review && (review.canEdit || marker?.counted) && review.person === reviewTarget.personId && (
+            <Suspense fallback={
+              <section className="trv trv-inline" aria-label={tr({ zh: '数帧', en: 'Frame count' })}>
+                <small role="status">{tr({ zh: '正在读取数帧记录…', en: 'Loading frame count…' })}</small>
+              </section>
+            }>
+              <InlineAttemptReview
+                attempt={{ compId: reviewTarget.compId, eventId, round: reviewTarget.round, attempt: reviewTarget.attempt, date: reviewTarget.date, value }}
+                marker={marker}
+                reportPath={reportPath ?? ''}
+                close={onClose}
+                onDirtyChange={setReviewDirty}
+                onZoomChange={setReviewZoom}
+              />
+            </Suspense>
+          )}
+
+          {reportPath && WCA_TIMED_EVENT_ORDER.some(id => id === eventId) && (
+            <Link href={`/frame-count?mode=film&attempt=${encodeURIComponent(reportPath)}`} prefetch={false}
+              className="att-action" onClick={onClose}>
+              <Clapperboard size={19} aria-hidden />
+              <span>{tr({ zh: '制作比赛视频', en: 'Make a competition film' })}</span>
+              <ChevronRight size={16} aria-hidden />
+            </Link>
+          )}
+          {showVideoSection && (
+            <div className="att-video">
+              {!canAddVideo && <span style={reasonLabelStyle}>{tr({ zh: '视频', en: 'Video' })}</span>}
+              {(confirmedVideos.length > 0 || pendingOnlyVideos.length > 0) && (
+                <div className="att-thumbs">
+                  {confirmedVideos.map(u => <VideoCoverThumb key={u} url={u} />)}
+                  {pendingOnlyVideos.map(u => (
+                    <VideoCoverThumb key={u} url={u} pending pendingLabel={tr({ zh: '待审核', en: 'pending' })} />
+                  ))}
                 </div>
-                {/* 解法前先放打乱(用户要求);点解法文字可 scrub 播放器 */}
-                <div style={scrambleLineStyle}>{reconScramble}</div>
-                {reconSolution && (
-                  <div style={solutionWrapStyle}>
-                    <SolutionView text={reconSolution} html={reconSolve?.solutionHtml} event={reconEvent} scramble={reconScramble} playerRef={playerRef} />
-                  </div>
-                )}
-              </Suspense>
-            ) : (
-              <div style={playerLoadingStyle}><LoadingIndicator>{tr({ zh: '载入复盘…', en: 'Loading…' })}</LoadingIndicator></div>
-            )}
-          </div>
-        ) : (
-          <Link
-            href={reconLinkHref}
-            prefetch={false}
-            className="wp-att-menu-action"
-            style={actionStyle}
-            onClick={onClose}
-          >
-            <span>{tr({ zh: '复盘', en: 'Reconstruct' })}</span>
-            <ChevronRight size={15} style={{ flexShrink: 0, opacity: 0.55 }} />
-          </Link>
-        )}
-
-        {/* ② 判罚原因(只读) */}
-        {pn > 0 && (
-          <div style={reasonStyle}>
-            <span style={reasonLabelStyle}>{tr({ zh: '判罚原因', en: 'Penalty reason' })}</span>
-            {reason
-              ? <span style={reasonTextStyle}>{reason}</span>
-              : <span style={reasonEmptyStyle}>{tr({ zh: '未记录', en: 'not recorded' })}</span>}
-          </div>
-        )}
-
-        {/* ③ 比赛视频(复盘自带 + 已批准 + 提议;登录用户可粘链接,非管理员待审核) */}
-        {showVideoSection && (
-          <div style={videoSectionStyle}>
-            {!canAddVideo && <span style={reasonLabelStyle}>{tr({ zh: '视频', en: 'Video' })}</span>}
-            {(confirmedVideos.length > 0 || pendingOnlyVideos.length > 0) && (
-              <div style={videoThumbsStyle}>
-                {confirmedVideos.map((u, k) => <VideoCoverThumb key={`c${k}`} url={u} />)}
-                {pendingOnlyVideos.map((u, k) => (
-                  <VideoCoverThumb key={`p${k}`} url={u} pending pendingLabel={tr({ zh: '待审核', en: 'pending' })} />
-                ))}
-              </div>
-            )}
-            {canAddVideo && (
-              <>
-                <div style={videoAddRowStyle}>
-                  <span style={{ ...reasonLabelStyle, whiteSpace: 'nowrap', alignSelf: 'center' }}>{tr({ zh: '视频', en: 'Video' })}</span>
-                  <input
-                    autoComplete="off"
-                    style={{ ...inputStyle, minWidth: 0 }}
-                    placeholder={tr({ zh: '粘贴视频链接(B 站 / 抖音 / YouTube)', en: 'Paste video link' })}
-                    value={vidInput}
-                    onChange={(e) => setVidInput(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') addVideo(); else if (e.key === 'Escape') onClose(); }}
-                  />
-                  <button type="button" style={videoAddBtnStyle} onClick={addVideo} disabled={vidBusy || !vidInput.trim()}>
-                    {vidBusy ? '…' : tr({ zh: '添加', en: 'Add' })}
-                  </button>
-                </div>
-                {!isAdmin && (
-                  <span style={{ fontSize: '0.66rem', color: 'var(--muted-foreground)', lineHeight: 1.4 }}>
-                    {tr({ zh: '提交后需管理员审核才公开', en: 'Submitted for admin review before going public' })}
-                  </span>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
-        {/* ④ 编辑(登录用户)— 直接展开,不藏在折叠后 */}
-        {canEdit && !communityDisabled && (
-          <>
-            {!isAdmin && <span style={editLabelStyle}>{tr({ zh: '提议修改(需审核;自己的 +2 即时)', en: 'Propose an edit' })}</span>}
-            <div style={formStyle}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-              <label style={{ ...rowStyle, flexShrink: 0 }}>
-                <span style={{ ...rowLabelStyle, whiteSpace: 'nowrap' }}>{tr({ zh: '操作', en: 'Action' })}</span>
-                <select style={{ ...inputStyle, width: 'auto', minWidth: 0, maxWidth: '100%' }} value={mode} onChange={(e) => setMode(e.target.value as 'orig' | 'next' | 'penalty')}>
-                  {allowPenalty && <option value="penalty">{tr({ zh: '罚时(每档 +2)', en: 'Penalty (+2 each)' })}</option>}
-                  <option value="orig">{tr({ zh: '更正前(原始)', en: 'Original (before)' })}</option>
-                  <option value="next">{tr({ zh: '更正后(改判)', en: 'Corrected (after)' })}</option>
-                </select>
-              </label>
-              {mode === 'orig' && (
-                <label style={{ ...rowStyle, flex: 1, minWidth: 0 }}>
-                  <span style={rowLabelStyle}>{tr({ zh: '原始值', en: 'Original value' })}</span>
-                  <input autoComplete="off" style={inputStyle} value={orig} onChange={(e) => setOrig(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') save(); else if (e.key === 'Escape') onClose(); }} />
-                </label>
               )}
-              {mode === 'next' && (
-                <label style={{ ...rowStyle, flex: 1, minWidth: 0 }}>
-                  <span style={rowLabelStyle}>{tr({ zh: '改判为(更正后)', en: 'Corrected to' })}</span>
-                  <input autoComplete="off" style={inputStyle} value={next} onChange={(e) => setNext(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') save(); else if (e.key === 'Escape') onClose(); }} />
-                </label>
+              {canAddVideo && (
+                <details name="attempt-actions">
+                  <MoreToggle as="summary" className="att-action">
+                    <Video size={19} aria-hidden />
+                    <span>{tr({ zh: '添加视频', en: 'Add video' })}</span>
+                  </MoreToggle>
+                  <form className="att-form" onSubmit={e => { e.preventDefault(); void addVideo(); }}>
+                    <div className="att-link">
+                      <input autoComplete="off" inputMode="url" aria-label={tr({ zh: '视频链接', en: 'Video link' })}
+                        placeholder={tr({ zh: '粘贴视频链接', en: 'Paste video link' })}
+                        value={vidInput} onChange={e => setVidInput(e.target.value)} />
+                      <button type="submit" className="btn-primary" disabled={vidBusy || !vidInput.trim()}>
+                        {vidBusy ? '…' : tr({ zh: '添加', en: 'Add' })}
+                      </button>
+                    </div>
+                    {!isAdmin && <small>{tr({ zh: '管理员审核后公开', en: 'Public after admin approval' })}</small>}
+                  </form>
+                </details>
               )}
-              {mode === 'penalty' && allowPenalty && (
-                <label style={{ ...rowStyle, flex: 1, minWidth: 0 }}>
-                  <span style={rowLabelStyle}>{tr({ zh: '罚时(每档 +2)', en: 'Penalty (+2 each)' })}</span>
-                  <select style={inputStyle} value={pen} onChange={(e) => setPen(e.target.value)}>
-                    {Array.from({ length: maxPenaltyCount }, (_, i) => i + 1).map((n) => (
-                      <option key={n} value={n}>+{n * 2}</option>
-                    ))}
+            </div>
+          )}
+
+          {canEdit && !communityDisabled && (
+            <details name="attempt-actions" className="att-edit">
+              <MoreToggle as="summary" className="att-action">
+                <SquarePen size={19} aria-hidden />
+                <span>{isAdmin ? tr({ zh: '编辑成绩', en: 'Edit result' }) : tr({ zh: '提议修改', en: 'Propose an edit' })}</span>
+              </MoreToggle>
+              <form className="att-form" onSubmit={e => { e.preventDefault(); void save(); }}>
+                <label>
+                  {tr({ zh: '操作', en: 'Action' })}
+                  <select value={mode} onChange={e => setMode(e.target.value as typeof mode)}>
+                    {allowPenalty && <option value="penalty">{tr({ zh: '罚时(每档 +2)', en: 'Penalty (+2 each)' })}</option>}
+                    <option value="orig">{tr({ zh: '更正前(原始)', en: 'Original (before)' })}</option>
+                    <option value="next">{tr({ zh: '更正后(改判)', en: 'Corrected (after)' })}</option>
                   </select>
                 </label>
-              )}
-              </div>
-              <label style={rowStyle}>
-                <span style={rowLabelStyle}>{tr({ zh: '原因', en: 'Reason' })}</span>
-                <input autoComplete="off" style={inputStyle} value={note} onChange={(e) => setNote(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') save(); else if (e.key === 'Escape') onClose(); }} />
-              </label>
-              {pendingForMode && (
-                <span style={{ fontSize: '0.68rem', color: 'var(--muted-foreground)', lineHeight: 1.4 }}>
-                  {tr({ zh: '提交后需管理员审核才上线', en: 'Submitted for admin review before going live' })}
-                </span>
-              )}
-              <span style={actionsStyle}>
-                <button type="button" style={saveStyle} onClick={save} disabled={busy}>
-                  {busy ? '…' : (pendingForMode ? tr({ zh: '提交', en: 'Submit' }) : tr({ zh: '保存', en: 'Save' }))}
-                </button>
-              </span>
-            </div>
-          </>
-        )}
-
-        {/* ⑤ 编辑变更记录(管理员) */}
-        {isAdmin && onEditRecord && !communityDisabled && (
-          <button type="button" style={recordBtnStyle} onClick={() => { onEditRecord(); onClose(); }}>
-            {tr({ zh: '编辑变更记录…', en: 'Edit change record…' })}
-          </button>
-        )}
-        {reviewTarget && review && (review.canEdit || reviewTarget.marker?.counted) && review.person === reviewTarget.personId && (
-          <Suspense fallback={
-            <section className="trv trv-inline" aria-label={tr({ zh: '数帧', en: 'Frame count' })}>
-              <small role="status">{tr({ zh: '正在读取数帧记录…', en: 'Loading frame count…' })}</small>
-            </section>
-          }>
-            <InlineAttemptReview
-              attempt={{ compId: reviewTarget.compId, eventId, round: reviewTarget.round, attempt: reviewTarget.attempt, date: reviewTarget.date, value }}
-              marker={reviewTarget.marker}
-              reportPath={reportPath ?? ''}
-              close={onClose}
-              onDirtyChange={setReviewDirty}
-              onZoomChange={setReviewZoom}
-            />
-          </Suspense>
-        )}
+                {mode === 'orig' && (
+                  <label>
+                    {tr({ zh: '原始值', en: 'Original value' })}
+                    <input autoComplete="off" value={orig} onChange={e => setOrig(e.target.value)} />
+                  </label>
+                )}
+                {mode === 'next' && (
+                  <label>
+                    {tr({ zh: '改判为', en: 'Corrected to' })}
+                    <input autoComplete="off" value={next} onChange={e => setNext(e.target.value)} />
+                  </label>
+                )}
+                {mode === 'penalty' && allowPenalty && (
+                  <label>
+                    {tr({ zh: '罚时', en: 'Penalty' })}
+                    <select value={pen} onChange={e => setPen(e.target.value)}>
+                      {Array.from({ length: maxPenaltyCount }, (_, i) => i + 1).map(n => (
+                        <option key={n} value={n}>+{n * 2}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label>
+                  {tr({ zh: '原因', en: 'Reason' })}
+                  <input autoComplete="off" value={note} onChange={e => setNote(e.target.value)} />
+                </label>
+                <div className="att-save">
+                  {pendingForMode && <small>{tr({ zh: '管理员审核后生效', en: 'Requires admin approval' })}</small>}
+                  <button type="submit" className="btn-primary" disabled={busy}>
+                    {busy ? '…' : (pendingForMode ? tr({ zh: '提交', en: 'Submit' }) : tr({ zh: '保存', en: 'Save' }))}
+                  </button>
+                </div>
+              </form>
+            </details>
+          )}
+          {isAdmin && onEditRecord && !communityDisabled && (
+            <button type="button" className="att-action" onClick={() => { onEditRecord(); onClose(); }}>
+              <History size={19} aria-hidden />
+              <span>{tr({ zh: '编辑变更记录', en: 'Edit change record' })}</span>
+              <ChevronRight size={16} aria-hidden />
+            </button>
+          )}
+        </div>
       </div>
-    </>,
+    </div>,
     document.body,
   );
 }

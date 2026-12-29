@@ -1,6 +1,7 @@
 'use client';
 
 // Ported from packages/client-vite/src/pages/wca_stats/CohortRanksPage.tsx.
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import PersonLink from '@/components/PersonLink';
 import { useQueryStates, parseAsString } from 'nuqs';
@@ -12,6 +13,7 @@ import { Flag } from '@/components/Flag';
 import { countryName } from '@/lib/country-name';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { userErrorMessage } from '@/lib/user-error';
+import { NO_AVERAGE } from '@cuberoot/shared/site-assistant';
 import { apiUrl } from '@/lib/api-base';
 import RegionCountrySelect from '@/components/wca-stats/RegionCountrySelect';
 import { useCountries } from '@/components/wca-stats/useCountries';
@@ -54,7 +56,7 @@ function CohortRanksPageInner() {
   const parsedCohort = parseInt(q.cohort ?? String(currentYear), 10);
   const cohort = Number.isFinite(parsedCohort) && parsedCohort >= 1982 && parsedCohort <= currentYear + 1 ? parsedCohort : currentYear;
   const event = EVENTS_SET.has(q.event ?? '') ? (q.event as string) : '333';
-  const allowAvg = event !== '333mbf';
+  const allowAvg = !NO_AVERAGE.has(event);
   const type: 'single' | 'average' = allowAvg && q.type === 'average' ? 'average' : 'single';
   const country = q.country ?? '';
   const parsedPage = parseInt(q.page ?? '1', 10);
@@ -74,6 +76,7 @@ function CohortRanksPageInner() {
 
   const [data, setData] = useState<{ rows: Row[]; total: number } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [retryRevision, retry] = useWcaRetry();
   const [error, setError] = useState<string | null>(null);
   const countries = useCountries();
 
@@ -94,7 +97,7 @@ function CohortRanksPageInner() {
       .catch(e => { if (active) setError(userErrorMessage(e, { zh: '排名加载失败，请重试。', en: 'Could not load rankings.' })); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [cohort, event, type, country, page, size]);
+  }, [cohort, event, type, country, page, size, retryRevision]);
 
   const years = useMemo(() => {
     const ys: number[] = [];
@@ -115,7 +118,7 @@ function CohortRanksPageInner() {
         <WcaEventSelector
           availableEvents={EVENTS_SET}
           selectedEvent={event}
-          onSelect={v => setQ({ event: v || null, page: null, ...(v === '333mbf' ? { type: 'single' } : {}) })}
+          onSelect={v => setQ({ event: v || null, page: null, ...(NO_AVERAGE.has(v) ? { type: 'single' } : {}) })}
           isZh={isZh}
         />
         <div className="wse-filter">
@@ -142,7 +145,7 @@ function CohortRanksPageInner() {
 
       <WcaStatsTableSection>
         {loading && <ContentSkeleton variant="table" />}
-        {error && <div className="wse-state wse-state-error">Error: {error}</div>}
+        {error && <WcaLoadError message={error} onRetry={retry} />}
         {data && !loading && (
           <>
             <WcaStatsTable>

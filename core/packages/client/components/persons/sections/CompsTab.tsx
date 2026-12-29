@@ -3,6 +3,7 @@
 //   每行 (序号 / 时间 / 比赛名 / 项目图标条).
 // 项目图标:选手在该比赛参加过 → 实色;比赛设了但选手没参 → 灰色.
 
+import { useT } from '@/hooks/useT';
 import { useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
 import { formatDateRangeIso } from '@/lib/wca-date';
@@ -28,7 +29,7 @@ type SortBy = 'date' | 'name';
 type SortDir = 'asc' | 'desc';
 
 export default function CompsTab({ profile, results, comps, isZh }: Props) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   const [sortBy, setSortBy] = useState<SortBy>('date');
   const [dir, setDir] = useState<SortDir>('desc');
 

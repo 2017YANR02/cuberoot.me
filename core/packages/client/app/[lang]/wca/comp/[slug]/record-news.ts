@@ -1,7 +1,20 @@
+import { roundKey, type EventMeta, type LiveResult, type PodiumSnapshot } from '@/lib/competition-podium';
+import { effectiveAvg, resolveEffectiveRoundValues } from '@/lib/competition-ranking';
+import { personRoundChangeKey, type ResultChange } from '@/lib/result-watch-api';
+import { localizeCompName } from '@/lib/comp-localize';
 import { eventDisplayName } from '@/lib/wca-events';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { countryToIso2 } from '@/lib/country-flags';
 import { CR_ABBR_CN, enrich, formatCombinedRecords, type RecordEvent } from '@cuberoot/shared/record-news';
+
+// Keep both languages available for copy and share, even before the weekly directory refresh.
+export function recordCompetition(id: string, name: string, nameZh: string | null | undefined, iso2: string) {
+  return {
+    zh: localizeCompName(id, name, true, { explicitNameZh: nameZh }),
+    en: localizeCompName(id, name, false),
+    iso2: iso2.toLowerCase(),
+  };
+}
 
 /** Bark's template without the competition suffix, which the copy button adds once. */
 function recordMessage(event: RecordEvent): { zh: string; en: string } {
@@ -194,4 +207,104 @@ export function competitionRecordNews(slug: string, records: NewcomerRecord[],
     });
   }
   return news;
+}
+
+
+// Apply the same approved snapshot to every view, including individual attempts,
+// retaining the values that the competition's precomputed PR ranks referred to.
+export function correctedCompetitionResults(
+  data: PodiumSnapshot & { newcomerRecords?: NewcomerRecord[] },
+  changes: Map<string, ResultChange[]>,
+) {
+  const rows: Record<string, LiveResult[]> = !changes.size ? data.resultsByRound : Object.fromEntries(
+    Object.entries(data.resultsByRound).map(([key, results]) => [key, results.map(row => {
+      const id = data.users[String(row.n)]?.wcaid;
+      if (!id || !changes.has(personRoundChangeKey(id, row.e, row.r))) return row;
+      const { best, average, attempts, chain } = resolveEffectiveRoundValues(row, id, changes);
+      if (!chain.length) return row;
+      const record = (kind: 'single' | 'average', value: number, original: number, tag: string) => {
+        if (value <= 0) return '';
+        for (let i = chain.length - 1; i >= 0; i--) {
+          const fields = chain[i].fields ?? [];
+          const edit = fields.find(field => field.field === `regional_${kind}_record`);
+          if (edit) return typeof edit.new === 'string' ? edit.new : '';
+          if (fields.some(field => field.field === (kind === 'single' ? 'best' : 'average'))) break;
+        }
+        return original === value ? tag : '';
+      };
+      const sr = record('single', best, row.b, row.sr);
+      const ar = record('average', average, effectiveAvg(row), String(row.ar || ''));
+      return {
+        ...row, b: best, a: average, v: attempts, sr, ar, rankSource: { b: row.b, a: row.a },
+        sk: best === row.b && sr === row.sr ? row.sk : null,
+        ak: average === row.a && ar === String(row.ar || '') ? row.ak : null,
+      };
+    })]),
+  );
+  const newcomerRecords = data.newcomerRecords?.filter(record => {
+    const result = rows[roundKey(record.eventId, record.roundId)]?.find(r => r.n === record.personNumber);
+    if (!result?.rankSource) return true;
+    if (record.source === '1st-solve') return result.v[0] === record.value;
+    return (record.type === 'single' ? result.b : result.a) === record.value;
+  });
+  return { resultsByRound: withNewcomerRecords(rows, newcomerRecords), newcomerRecords };
+}
+
+// ── 比赛纪录 (WR / 大洲 / NR) ──────────────────────────────────────────────
+// 记录标志已由上游 (sr / ar) 给定且为最终码 (WR、AsR/NAR/ER/…、NR),无需再推断。
+export interface CompRecordEntry {
+  ev: EventMeta;
+  res: LiveResult;
+  roundId: string; // 纪录所在轮次 (点击行打开该轮成绩详情)
+  type: 'single' | 'average';
+  tag: string;   // WR / AsR / NR / ...
+  value: number; // single→best, average→effectiveAvg
+}
+export interface CompRecordGroup { ev: EventMeta; rows: CompRecordEntry[]; }
+
+// 纪录等级排序:世界 → 大洲 → 国家。
+function recordTagRank(tag: string): number {
+  if (tag === 'WR') return 0;
+  if (tag === 'FWR' || tag === 'NWR') return 0.5;
+  if (tag === 'NR') return 2;
+  return 1; // 大洲纪录 (AsR / NAR / ER / OcR / SAR / AfR)
+}
+
+// 扫所有轮次,收集本场产生的所有官方纪录 (单次 sr / 平均 ar)。同一 (项目, 选手, 单次|平均)
+// 只留最好一条 (跨轮多次破纪录时);项目按本场最高纪录等级 WR→大洲→NR 分组,
+// 同等级保持 comp.events 顺序;组内同样 WR→大洲→NR、单次先于平均。
+export function computeCompRecords(data: Pick<PodiumSnapshot, 'events' | 'resultsByRound'>): CompRecordGroup[] {
+  const best = new Map<string, CompRecordEntry>();
+  for (const ev of data.events) {
+    for (const rd of ev.rs) {
+      for (const res of data.resultsByRound[roundKey(ev.i, rd.i)] || []) {
+        const push = (type: 'single' | 'average', tag: string, value: number) => {
+          if (!tag || tag === 'PR' || value <= 0) return;
+          const key = `${ev.i}|${res.n}|${type}`;
+          const prev = best.get(key);
+          if (!prev || value < prev.value) best.set(key, { ev, res, roundId: rd.i, type, tag, value });
+        };
+        push('single', res.sr, res.b);
+        push('average', String(res.ar || ''), effectiveAvg(res));
+      }
+    }
+  }
+  const byEvent = new Map<string, CompRecordEntry[]>();
+  for (const e of best.values()) {
+    const arr = byEvent.get(e.ev.i) || [];
+    arr.push(e);
+    byEvent.set(e.ev.i, arr);
+  }
+  const out: CompRecordGroup[] = [];
+  for (const ev of data.events) {
+    const rows = byEvent.get(ev.i);
+    if (!rows || rows.length === 0) continue;
+    rows.sort((a, b) =>
+      (recordTagRank(a.tag) - recordTagRank(b.tag))
+      || (a.type === b.type ? 0 : a.type === 'single' ? -1 : 1)
+      || (a.value - b.value),
+    );
+    out.push({ ev, rows });
+  }
+  return out.sort((a, b) => recordTagRank(a.rows[0].tag) - recordTagRank(b.rows[0].tag));
 }

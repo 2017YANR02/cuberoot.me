@@ -1,5 +1,6 @@
 'use client';
 
+import { competitionLoginHref, useCompetitionPath } from '@/components/competitions/useCompetitionPath';
 import type { ReactNode } from 'react';
 import { parseAsString, useQueryStates } from 'nuqs';
 import { ArrowRight, CircleUserRound } from '@app-foundation/icons/lucide';
@@ -10,7 +11,7 @@ import HeaderToggles from '@/components/HeaderToggles';
 import MoreToggle from '@/components/MoreToggle';
 import PageBackLink from '@/components/PageBackLink';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
-import { nextQuery, useAuthUser } from '@/lib/auth-store';
+import { useAuthUser } from '@/lib/auth-store';
 import { isPastCompetition, statusLabel } from '@/lib/competition-status';
 import { COMPETITIONS_PATH } from '@/lib/competition-links';
 import { competitionFeeText } from '@/lib/competition-fees';
@@ -28,6 +29,7 @@ export function CompetitionPublicHeader() {
   const t = useT();
   const user = useAuthUser();
   const pathname = usePathname() ?? COMPETITIONS_PATH;
+  const prefix = useCompetitionPath(pathname.startsWith('/zh/'));
   const [{ project, session }] = useQueryStates({
     project: parseAsString, session: parseAsString,
   });
@@ -38,7 +40,7 @@ export function CompetitionPublicHeader() {
   return <header className="competition-public-site-header">
     <BackHome homeOnly className="competition-public-site-back" />
     <nav className="competition-public-site-actions" aria-label={t('个人与设置', 'Account and settings')}>
-      <AppLink href={user ? `${COMPETITIONS_PATH}?mine=true` : '/account' + nextQuery(returnTo)} prefetch={false} className="competition-public-quiet">
+      <AppLink href={user ? `${COMPETITIONS_PATH}?mine=true` : competitionLoginHref(prefix, returnTo)} prefetch={false} className="competition-public-quiet">
         {user && <CircleUserRound size={16} aria-hidden="true" />}{user ? t('我的比赛', 'My competitions') : t('登录', 'Sign in')}
       </AppLink>
       <HeaderToggles />

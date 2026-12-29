@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { historyImprovement, parseHistoryResult, parseTimeValue } from '@/lib/wca-stat-values';
 import WrHistoryChart from '@/components/wca-stats/WrHistoryChart';
 
 const require = createRequire(import.meta.url);
@@ -69,6 +70,32 @@ describe('WR canvas appearance updates', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     frame = undefined;
+  });
+
+  it('plots complete hours, multi-blind points and legitimate zero variance', async () => {
+    expect(parseTimeValue('2:03:04.56')).toBeCloseTo(7384.56);
+    expect(parseTimeValue('55:21')).toBe(3321);
+    expect(parseTimeValue('2:70:04.56')).toBeNaN();
+    expect(parseHistoryResult('63/65 58:23')).toBe(61);
+    expect(parseHistoryResult('63/66 59:50')).toBe(60);
+    expect(parseHistoryResult('2/3 ?:??:??')).toBe(1);
+    expect(parseHistoryResult('DNF')).toBeNaN();
+    expect(historyImprovement('NaN%')).toBe('');
+    expect(historyImprovement('0.0%')).toBe('0.0%');
+
+    for (const [first, last] of [['2:03:04.56', '55:21.00'], ['0.003', '0.000']]) {
+      ctx.arc.mockClear();
+      ctx.fillText.mockClear();
+      await act(async () => root.render(React.createElement(WrHistoryChart, {
+        header: [{ key: 'result', label: 'Result' }, { key: 'date', label: 'Date' }],
+        rows: [[last, '2021-01-01'], [first, '2020-01-01']],
+      })));
+      await flush();
+      const points = ctx.arc.mock.calls;
+      expect(points.length).toBeGreaterThanOrEqual(2);
+      expect(points[0][1]).toBeLessThan(points[1][1]);
+      expect(ctx.fillText.mock.calls.length).toBeLessThan(30);
+    }
   });
 
   it('repaints for system changes and explicit theme/palette changes', async () => {

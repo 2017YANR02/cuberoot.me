@@ -4,11 +4,12 @@
 // 从 legacy wr_history_chart.js 移植为 React 组件
 // 改进：直接从 JSON rows 数据读取（不解析 DOM）
 import React, { useRef, useEffect, useCallback, useMemo } from 'react';
+import { historyImprovement, parseHistoryResult } from '@/lib/wca-stat-values';
 
 interface DataPoint {
   series?: number;
   x: number;     // NOTE: 年份小数（如 2024.5）
-  y: number;     // NOTE: 秒数
+  y: number;     // 秒数、步数、多盲得分或统计指标
   person: string;
   detail?: string;
   imp: string;    // NOTE: Improvement 百分比
@@ -25,18 +26,6 @@ interface Props {
 }
 
 const PAD = { top: 20, right: 16, bottom: 32, left: 50 };
-
-/**
- * NOTE: 成绩解析 — 支持 "3.84", "1:23.45", DNF 返回 NaN
- */
-function parseResult(s: string): number {
-  s = s.trim();
-  if (!s || s === 'DNF' || s === 'DNS') return NaN;
-  const m = s.match(/^(\d+):(\d+\.\d+)$/);
-  if (m) return parseInt(m[1], 10) * 60 + parseFloat(m[2]);
-  const v = parseFloat(s);
-  return isNaN(v) ? NaN : v;
-}
 
 /**
  * NOTE: 日期解析 → 年份小数
@@ -88,12 +77,12 @@ function extractPoints(rows: unknown[][], header: { key: string; label: string }
   const points: DataPoint[] = [];
   for (const row of rows) {
     const resultRaw = String(row[rIdx] ?? '');
-    const result = isCount ? parseInt(stripMdLink(resultRaw), 10) : parseResult(stripMdLink(resultRaw));
+    const result = isCount ? parseInt(stripMdLink(resultRaw), 10) : parseHistoryResult(stripMdLink(resultRaw));
     const dateStr = String(row[dIdx] ?? '');
     const date = parseDate(dateStr);
-    if (isNaN(result) || result <= 0 || isNaN(date)) continue;
+    if (!Number.isFinite(result) || result < 0 || isNaN(date)) continue;
     const person = pIdx >= 0 ? stripMdLink(String(row[pIdx] ?? '')) : '';
-    const imp = impIdx >= 0 ? String(row[impIdx] ?? '') : '';
+    const imp = impIdx >= 0 ? historyImprovement(String(row[impIdx] ?? '')) : '';
     points.push({ x: date, y: result, person, imp, label: stripMdLink(resultRaw) });
   }
   // NOTE: rows 可能是降序（最新在上）→ 反转为时间正序
@@ -198,14 +187,18 @@ export default function WrHistoryChart({ rows, header, rawPoints, onPointSelect,
     // Grid
     ctx.strokeStyle = gridColor;
     ctx.lineWidth = 1;
-    const yStep = rawPoints && yRange<1 ? (yRange<=.05 ? .01 : yRange<=.12 ? .02 : yRange<=.25 ? .05 : yRange<=.6 ? .1 : .2) : yRange > 60 ? 20 : yRange > 20 ? 10 : yRange > 8 ? 2 : yRange > 3 ? 1 : 0.5;
+    // Match grid density to the canvas, including multi-hour and near-zero histories.
+    const target = (yMax - yMin) / Math.max(2, Math.floor(plotH / 20));
+    const unit = 10 ** Math.floor(Math.log10(target));
+    const yStep = ([1, 2, 5].find(n => n * unit >= target) ?? 10) * unit;
+    const digits = Math.min(6, Math.max(0, -Math.floor(Math.log10(yStep))));
     ctx.fillStyle = accentText;
     ctx.font = '10px system-ui, sans-serif';
     ctx.textAlign = 'right';
     for (let v = Math.ceil(yMin / yStep) * yStep; v <= yMax; v += yStep) {
       const py = yPx(v);
       ctx.beginPath(); ctx.moveTo(PAD.left, py); ctx.lineTo(PAD.left + plotW, py); ctx.stroke();
-      ctx.fillText(yStep < 1 ? v.toFixed(yStep<.1 ? 2 : 1) : Math.round(v).toString(), PAD.left - 5, py + 3);
+      ctx.fillText(v.toFixed(digits), PAD.left - 5, py + 3);
     }
     if (rawPoints && xMax-xMin<1) {
       const dates=rawPoints.map(p=>p.date).sort();

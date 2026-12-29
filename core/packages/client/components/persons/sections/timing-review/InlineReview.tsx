@@ -2,8 +2,11 @@
 
 import { useContext, useEffect, useState } from 'react';
 import type { ReviewAttempt } from '@cuberoot/shared/timing-review';
+import { ChevronRight, Film } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
-import { ReviewContext, type ResolvedAttempt, type ReviewMarker } from './context';
+import MoreToggle from '@/components/MoreToggle';
+import { tr } from '@/i18n/tr';
+import { ReviewContext, states, type ResolvedAttempt, type ReviewMarker } from './context';
 import { newEntry } from './review';
 import Editor from './Editor';
 import { SharedReports } from './PublicReports';
@@ -27,6 +30,7 @@ export default function InlineAttemptReview({
 }) {
   const t = useT();
   const review = useContext(ReviewContext);
+  const [visited, setVisited] = useState(false);
   const [retry, setRetry] = useState(0);
   const [resolved, setResolved] = useState<ResolvedAttempt | null>(() =>
     review && !review.canEdit && marker?.counted
@@ -76,46 +80,49 @@ export default function InlineAttemptReview({
     );
   }
 
-  if (resolved.kind === 'editor') {
-    return (
-      <Editor
-        inline
-        imageCache={review.images}
-        person={review.person}
-        competition={review.competitionFor(attempt.compId)}
-        initial={resolved.row}
-        close={close}
-        update={(r, deleted) => { review.update(r, deleted); close(); }}
-        count={() => { review.startFrameCount(resolved.row); close(); }}
-        onDirtyChange={onDirtyChange}
-        onZoomChange={onZoomChange}
-      />
-    );
-  }
+  if (resolved.kind === 'new') return (
+    <button type="button" className="att-action" onClick={() => review.startFrameCount(newEntry(attempt), close)}>
+      <Film size={19} aria-hidden />
+      <span>{t('开始数帧', 'Count frames')}</span>
+      <ChevronRight size={16} aria-hidden />
+    </button>
+  );
 
-  if (resolved.kind === 'details') {
-    return (
-      <section className="trv trv-inline" aria-label={t('数帧', 'Frame count')}>
-        <strong>{t('数帧', 'Frame count')}</strong>
-        <SharedReports initial={resolved.row} path={reportPath} />
-        <AttemptMedia person={review.person} row={resolved.row} />
-        {review.canEdit && (
-          <div className="trv-bar">
-            <button type="button" className="btn-secondary" onClick={() => { review.startFrameCount(newEntry(attempt)); close(); }}>
-              {t('新增我的数帧记录', 'Add my own frame count')}
-            </button>
-          </div>
-        )}
-      </section>
-    );
-  }
-
+  const { state } = resolved.row;
+  const status = state === 'published' ? t('用户举报', 'User report') : tr(states[state]);
   return (
-    <section className="trv trv-inline trv-inline-empty" aria-label={t('数帧', 'Frame count')}>
-      <strong>{t('数帧', 'Frame count')}</strong>
-      <button type="button" className="btn-secondary" onClick={() => { review.startFrameCount(newEntry(attempt)); close(); }}>
-        {t('开始数帧', 'Count frames')}
-      </button>
-    </section>
+    <details name="attempt-actions" onToggle={e => { if (e.currentTarget.open) setVisited(true); }}>
+      <MoreToggle as="summary" className="att-action">
+        <Film size={19} aria-hidden />
+        <span>{t('数帧', 'Frame count')}</span>
+        <small>{status}</small>
+      </MoreToggle>
+      {visited && (resolved.kind === 'editor' ? (
+        <Editor
+          inline
+          imageCache={review.images}
+          person={review.person}
+          competition={review.competitionFor(attempt.compId)}
+          initial={resolved.row}
+          close={close}
+          update={(r, deleted) => { review.update(r, deleted); close(); }}
+          count={() => review.startFrameCount(resolved.row, close)}
+          onDirtyChange={onDirtyChange}
+          onZoomChange={onZoomChange}
+        />
+      ) : (
+        <section className="trv trv-inline" aria-label={t('数帧', 'Frame count')}>
+          <SharedReports initial={resolved.row} path={reportPath} />
+          <AttemptMedia person={review.person} row={resolved.row} />
+          {review.canEdit && (
+            <div className="trv-bar">
+              <button type="button" className="btn-secondary" onClick={() => review.startFrameCount(newEntry(attempt), close)}>
+                {t('新增我的数帧记录', 'Add my own frame count')}
+              </button>
+            </div>
+          )}
+        </section>
+      ))}
+    </details>
   );
 }

@@ -17,7 +17,7 @@ import { loadComps, type Comp } from '@/lib/comp-search';
 import { countryName } from '@/lib/country-name';
 import { localizeCompName } from '@/lib/comp-localize';
 import { localizeCity } from '@/lib/city-localize';
-import { compHref } from '@/lib/comp-link';
+import { compHref, localizedCompetitionHref } from '@/lib/comp-link';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import { eventDisplayName, toWcaEventId } from '@/lib/wca-events';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
@@ -62,7 +62,7 @@ function CompetitionDistributions() {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
   const router = useRouter();
-  const navigate = (to: string) => router.push(to);
+  const navigate = (to: string) => router.push(localizedCompetitionHref(to));
   const [comps, setComps] = useState<Comp[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -336,7 +336,6 @@ function CompetitionDistributions() {
           <LineChart
             series={series}
             granularity={granularity}
-            isZh={isZh}
             view={view}
             onViewChange={setView}
             onPointClick={(year, month) => {
@@ -352,7 +351,7 @@ function CompetitionDistributions() {
           <h2 className="cs-section-title">
             {tr({ zh: '比赛数 国家排名', en: 'Top countries'
             })}
-            <SectionPlayControls anim={countryAnim} isZh={isZh} />
+            <SectionPlayControls anim={countryAnim} />
             <span className="cs-scope-tag">{scopeLabelOf(countryScope)}&ensp;{countryTotal.toLocaleString()}</span>
           </h2>
           <SectionScrubber anim={countryAnim} viewIdx={barRange} series={series} granularity={granularity} />
@@ -386,7 +385,7 @@ function CompetitionDistributions() {
           <h2 className="cs-section-title">
             {tr({ zh: '项目场次', en: 'Events offered'
             })}
-            <SectionPlayControls anim={eventAnim} isZh={isZh} />
+            <SectionPlayControls anim={eventAnim} />
             <span className="cs-scope-tag">{scopeLabelOf(eventScope)}</span>
           </h2>
           <SectionScrubber anim={eventAnim} viewIdx={barRange} series={series} granularity={granularity} />
@@ -568,16 +567,16 @@ function useAnimator(viewIdx: { i0: number; i1: number }, granularity: 'month' |
   };
 }
 
-function SectionPlayControls({ anim }: { anim: Animator; isZh: boolean }) {
+function SectionPlayControls({ anim }: { anim: Animator }) {
+  const label = anim.playing ? tr({ zh: '暂停', en: 'Pause' }) : tr({ zh: '播放', en: 'Play' });
   return (
     <span className="cs-sec-controls">
       <button
         type="button"
         className="cs-sec-play"
         onClick={anim.toggle}
-        title={anim.playing ? tr({ zh: '暂停', en: 'Pause'
-                }) : tr({ zh: '播放', en: 'Play' })}
-        aria-label={anim.playing ? 'pause' : 'play'}
+        title={label}
+        aria-label={label}
       >{anim.playing ? '⏸' : '▶'}</button>
       {anim.idx !== null && (
         <button
@@ -585,7 +584,7 @@ function SectionPlayControls({ anim }: { anim: Animator; isZh: boolean }) {
           className="cs-sec-stop"
           onClick={anim.stop}
           title={tr({ zh: '停止', en: 'Stop' })}
-          aria-label="stop"
+          aria-label={tr({ zh: '停止', en: 'Stop' })}
         >■</button>
       )}
     </span>
@@ -618,7 +617,8 @@ function SectionScrubber({ anim, viewIdx, series, granularity }: ScrubberProps) 
         value={cur}
         onChange={e => anim.seek(viewIdx.i0 + Number(e.target.value))}
         style={{ ['--cs-scrubber-pct' as string]: `${pct}%` } as React.CSSProperties}
-        aria-label="seek"
+        aria-label={tr({ zh: '播放进度', en: 'Playback position' })}
+        aria-valuetext={headLabel}
       />
       <span className="cs-scrubber-label">{headLabel}</span>
     </div>
@@ -628,13 +628,12 @@ function SectionScrubber({ anim, viewIdx, series, granularity }: ScrubberProps) 
 interface LineChartProps {
   series: { year: number; month: number; count: number }[];
   granularity: 'month' | 'year';
-  isZh: boolean;
   view: { start: number; end: number };
   onViewChange: (v: { start: number; end: number }) => void;
   onPointClick: (year: number, month: number) => void;
 }
 
-function LineChart({ series, granularity, isZh, view, onViewChange, onPointClick }: LineChartProps) {
+function LineChart({ series, granularity, view, onViewChange, onPointClick }: LineChartProps) {
   const W = 880;
   const H = 280;
   const PAD_L = 40;
@@ -753,11 +752,8 @@ function LineChart({ series, granularity, isZh, view, onViewChange, onPointClick
   };
 
   const pointLabel = (s: { year: number; month: number; count: number }): string => {
-    if (granularity === 'month') {
-      const mm = String(s.month).padStart(2, '0');
-      return (isZh ? `${s.year}-${mm} ${s.count} 场` : `${s.year}-${mm} ${s.count}`);
-    }
-    return (isZh ? `${s.year} ${s.count} 场` : `${s.year} ${s.count}`);
+    const period = granularity === 'month' ? `${s.year}-${String(s.month).padStart(2, '0')}` : String(s.year);
+    return tr({ zh: `${period} ${s.count} 场`, en: `${period} ${s.count}` });
   };
 
   const zoomed = view.start > 0 || view.end < 1;

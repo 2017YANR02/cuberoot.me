@@ -2,6 +2,9 @@
 // 从 viz/viz.js fetchPlayerData() + buildChannelDataForPlayer() 1:1 翻译为 TypeScript
 // 复用 @cuberoot/shared 的 fetchResults / fetchCompetitions API
 
+import { displayCuberName } from '@/lib/cuber-name-display';
+import { decodeMbldFields, isMbldEvent } from '@/lib/mbf-average';
+import { tr } from '@/i18n/tr';
 import { fetchResults, fetchCompetitions } from '@cuberoot/shared/wca-search';
 import { roundChronologicalOrder } from '@cuberoot/shared/wca-round';
 import { compute as computeRollingStats, type RollingResult } from '@/lib/wca-result-metrics/rolling';
@@ -105,10 +108,7 @@ export async function fetchPlayerData(wcaId: string, eventId: string): Promise<P
     fetchResults(wcaId),
     fetchCompetitions(wcaId),
   ]);
-  if (!results || !comps) {
-    alert('Failed to load data for ' + wcaId);
-    return null;
-  }
+  if (!results || !comps) return null;
 
   const compMap: Record<string, { name: string; date: string }> = {};
   for (const c of comps) {
@@ -181,14 +181,13 @@ export async function fetchPlayerData(wcaId: string, eventId: string): Promise<P
   roundMetricsData.pbFlags.avg = avgPb;
 
   const firstResult = eventResults[0] as Record<string, unknown> | undefined;
-  const personName = firstResult ? (firstResult.name as string) : wcaId;
-  const zhMatch = personName.match(/\((.+?)\)/);
+  const personName = typeof firstResult?.name === 'string' ? firstResult.name : wcaId;
 
   return {
     wcaId,
     eventId,
-    name: personName.replace(/\s*\(.+?\)/, ''),
-    nameZh: zhMatch ? zhMatch[1] : personName.replace(/\s*\(.+?\)/, ''),
+    name: displayCuberName(personName, false),
+    nameZh: displayCuberName(personName, true),
     solveData,
     channelData: [],
     competitions,
@@ -237,15 +236,7 @@ export function buildChannelDataForPlayer(player: PlayerData, dataMode: DataMode
  */
 export function rawToVal(v: number, eventId: string): number {
   if (eventId === '333fm') return v;
-  if (eventId === '333mbf') {
-    // 编码: 0DDTTTTTMM → score = 99 - DD
-    const s = String(v).padStart(10, '0');
-    const dd = parseInt(s.slice(1, 3), 10);
-    const mm = parseInt(s.slice(8, 10), 10);
-    const diff = 99 - dd;
-    const solved = diff + mm;
-    return solved - mm;  // = diff = 99 - DD
-  }
+  if (isMbldEvent(eventId)) return v > 0 ? 99 - decodeMbldFields(v).dd : v;
   return v / 100;
 }
 
@@ -254,12 +245,15 @@ export function rawToVal(v: number, eventId: string): number {
  */
 export function fmtVal(v: number, eventId: string): string {
   if (eventId === '333fm') return Number(v.toFixed(2)) + ' moves';
-  if (eventId === '333mbf') return Math.round(v) + ' pts';
+  if (isMbldEvent(eventId)) return Math.round(v) + ' pts';
   return v.toFixed(2) + 's';
 }
 
 export function isFMC(eventId: string): boolean { return eventId === '333fm'; }
-export function isMBLD(eventId: string): boolean { return eventId === '333mbf'; }
+export const isMBLD = isMbldEvent;
+export function playerLabel(player: PlayerData): string {
+  return tr({ zh: player.nameZh, en: player.name }) || player.wcaId;
+}
 export function isHigherBetter(eventId: string): boolean { return isMBLD(eventId); }
 
 // ─── 颜色工具 ───

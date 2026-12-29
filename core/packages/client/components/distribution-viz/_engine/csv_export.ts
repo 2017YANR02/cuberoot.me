@@ -4,7 +4,7 @@
 
 import { getConfigs as getRollingConfigs, type RollingResult } from '@/lib/wca-result-metrics/rolling';
 import { getConfigs as getRoundConfigs, type RoundMetricsResult, type SolveEntry } from '@/lib/wca-result-metrics/round';
-import { ROUND_NAMES } from './data_fetch';
+import { ROUND_NAMES, isMBLD } from './data_fetch';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { WCA_AVERAGE_METRIC_KEYS, type WcaResultMetricMode } from '@/lib/wca-result-metrics';
 
@@ -38,7 +38,7 @@ export function download(params: CsvDownloadParams): void {
   const groups = getAllGroups();
 
   // NOTE: 表头——固定列 + 注册列
-  const headers: string[] = ['index', 'date', 'competition', 'round', 'attempt', params.eventId === '333fm' ? 'single_moves' : 'single_s', 'single_pb', 'avg', 'avg_pb'];
+  const headers: string[] = ['index', 'date', 'competition', 'round', 'attempt', params.eventId === '333fm' ? 'single_moves' : isMBLD(params.eventId) ? 'single_mbld' : 'single_s', 'single_pb', 'avg', 'avg_pb'];
   for (const g of groups) {
     for (const cfg of g.configs) {
       // NOTE: label 转蛇形（如 BAo5 → bao5, WorstC → worstc）
@@ -112,7 +112,7 @@ export function download(params: CsvDownloadParams): void {
 // ─── 工具 ───
 
 function formatCs(cs: number, eventId: string, kind: 'single' | 'average'): string {
-  if (eventId === '333fm') return formatWcaResult(cs, eventId, kind);
+  if (eventId === '333fm' || isMBLD(eventId)) return formatWcaResult(cs, eventId, kind);
   if (cs <= 0) return formatWcaResult(cs, eventId, kind);
   return (cs / 100).toFixed(2);
 }

@@ -33,6 +33,7 @@ export default function WcaSelfLookupButton({
 }: WcaSelfLookupButtonProps) {
   const user = useAuthUser();
   const [promptOpen, setPromptOpen] = useState(false);
+  const [linkFailed, setLinkFailed] = useState(false);
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onSelectRef = useRef(onSelectSelf);
@@ -77,12 +78,15 @@ export default function WcaSelfLookupButton({
     setPromptOpen(true);
   };
 
-  const startWcaOAuth = () => {
-    setPromptOpen(false);
-    if (needsWcaLink) {
-      try { sessionStorage.setItem('wca_oauth_intent', 'link'); } catch { /* ignore */ }
+  const startWcaOAuth = async () => {
+    setLinkFailed(false);
+    try {
+      if (needsWcaLink) sessionStorage.setItem('wca_oauth_intent', 'link');
+      await authActions.loginWithWca(returnPath);
+      setPromptOpen(false);
+    } catch {
+      setLinkFailed(true);
     }
-    authActions.loginWithWca(returnPath);
   };
 
   return (
@@ -124,6 +128,7 @@ export default function WcaSelfLookupButton({
             <h2 id={titleId} className="wca-self-dialog-title">
               {tr({ zh: '看我自己', en: 'View myself' })}
             </h2>
+            {linkFailed && <p role="alert">{tr({ zh: '无法打开 WCA 授权，请重试。', en: 'Could not open WCA authorization. Try again.' })}</p>}
             <p className="wca-self-dialog-body">
               {tr(needsWcaLink
                 ? {

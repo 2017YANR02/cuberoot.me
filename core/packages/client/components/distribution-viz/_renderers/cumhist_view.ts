@@ -6,7 +6,7 @@ import type { VizState } from '../_stores/viz_store';
 import { MARGIN } from '../_stores/viz_store';
 import { computeKDE, mean, computeHistogram } from '../_engine/kde';
 import {
-  rawToVal, getShiftedHSL, KDE_POINTS,
+  playerLabel, rawToVal, getShiftedHSL, KDE_POINTS,
 } from '../_engine/data_fetch';
 
 import { drawGrid, drawCurve, drawMeanLabelsOnCanvas, ink } from './draw_utils';
@@ -61,12 +61,13 @@ export function drawCumHistView(
   for (let pi = 0; pi < players.length; pi++) {
     const p = players[pi];
     const totalSolves = p.channelData.length;
+    if (!totalSolves) { allCumData.push(null); continue; }
     const endIdx = Math.max(Math.min(Math.round(progress * totalSolves), totalSolves), 1);
 
     const cumTimes: number[] = [];
     for (let i = 0; i < endIdx; i++) {
       const v = rawToVal(p.channelData[i][0], currentEventId);
-      if (v > 0) cumTimes.push(v);
+      if (p.channelData[i][0] > 0) cumTimes.push(v);
     }
     if (cumTimes.length < 2) { allCumData.push(null); continue; }
 
@@ -92,7 +93,7 @@ export function drawCumHistView(
     if (!d) continue;
     const { cumTimes, bins } = d;
     const cumMean = mean(cumTimes);
-    meanPositions.push({ pi, mean: cumMean, currentVal: null, name: players[pi].nameZh || players[pi].name });
+    meanPositions.push({ pi, mean: cumMean, currentVal: null, name: playerLabel(players[pi]) });
 
     // 直方图柱子（受"直方柱"开关控制）
     if (showLayers.histBars) {

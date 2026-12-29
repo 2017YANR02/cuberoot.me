@@ -52,6 +52,7 @@ import CalendarSettings, { SETTINGS_SECTIONS } from './_components/CalendarSetti
 import GoogleBackupPanel from './_components/GoogleBackupPanel';
 import { readGoogleBackup, reviewGoogleBackup, type GoogleImportReview } from '@/lib/google-calendar-backup';
 import { localizeCompName } from '@/lib/comp-localize';
+import { calendarCompetitionLabels } from './_lib/competitions';
 import { useWcaCalendar } from './_lib/useWcaCalendar';
 import {
   dayKeyIn, dayStart, defaultEventEnd, formatClock, formatLongDate, rangeTitle, toFcEvents,
@@ -169,7 +170,7 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
   const [dialog, setDialog] = useState<DialogDraft | null>(null);
   const todayKey = now ? dayKeyIn(displayTz, now) : '';
   const owner = user?.wcaId || (user?.uid ? `u${user.uid}` : '');
-  const wca = useWcaCalendar(mounted && store.ready && store.loadedTo > 0 && me?.key === owner ? owner : '', todayKey, store.reload);
+  const wca = useWcaCalendar(mounted && store.ready && store.loadedTo > 0 && me?.key === owner ? owner : '', todayKey, isZh, store.reload);
   const [shareOpen, setShareOpen] = useState(false);
   const communityDisabled = useInstalledCommunityDisabled();
   const currentShare = useRef(share);
@@ -227,15 +228,18 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
   }, [calendars, eventColor]);
 
   const fcEvents = useMemo(() => {
-    const names = new Map(wca.competitions.map((c) => [
-      c.id,
-      { raw: c.name, display: localizeCompName(c.id, c.name, isZh, { date: c.start_date }) },
-    ]));
+    const names = new Map(wca.competitions.map((c) => {
+      const localized = calendarCompetitionLabels(c, isZh).title;
+      return [c.id, {
+        defaults: [c.name, localized, calendarCompetitionLabels(c, !isZh).title],
+        display: localizeCompName(c.id, localized, isZh, { date: c.start_date, explicitNameZh: isZh ? localized : undefined }),
+      }] as const;
+    }));
     return toFcEvents({
       occurrences, calendarColor: calColor, colorHex: eventColor, readableInk, meKey: me?.key ?? '',
       eventTitle: (e) => {
         const match = names.get(calendarCompetitionId(e.description) ?? '');
-        return match?.raw === e.title ? match.display : e.title;
+        return match?.defaults.includes(e.title) ? match.display : e.title;
       },
     });
   }, [occurrences, calColor, eventColor, me?.key, wca.competitions, isZh]);

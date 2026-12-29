@@ -9,7 +9,7 @@ import { EventIcon } from '@/components/EventIcon';
 import { Flag } from '@/components/Flag';
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
 import { countryName } from '@/lib/country-name';
-import { localizeCompName } from '@/lib/comp-localize';
+import { CompCell } from '@/components/CompCell/CompCell';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { useT } from "@/hooks/useT";
 export interface ApiResp { total?: number; rows?: Record<string, unknown>[]; year?: number; updatedAt?: string; years?: number[]; events?: string[]; penalties?: number[]; self?: Record<string, unknown> | null }
@@ -26,12 +26,18 @@ export function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
         flag={<><Flag iso2={r.iso2 ?? ''} spanClassName="country-flag" imgClassName="country-flag-ct" />{' '}</>} />
     </span>
   );
-  const compCell = (r: any) => (
-    <span className="fun-cell-comp">
-      <Flag iso2={r.iso2 ?? r.compIso2 ?? ''} spanClassName="country-flag" imgClassName="country-flag-ct" />
-      {r.compId ? <AppLink href={'/wca/comp/'+encodeURIComponent(r.compId)}>{localizeCompName(r.compId, r.compName ?? '', isZh)}</AppLink> : <span>{r.compName}</span>}
-    </span>
-  );
+  const compCell = (r: any) => {
+    if (!r.compId) return r.compName || '—';
+    const date = stat.shape === 'recordsComp' ? r.startDate : stat.shape === 'bestPodiums' ? r.compDate : null;
+    return (
+      <span className="fun-cell-comp">
+        <AppLink href={'/wca/comp/' + encodeURIComponent(r.compId)}>
+          <CompCell compId={r.compId} compName={r.compName} isZh={isZh} date={date ?? null}
+            country={r.compIso2 ?? (r.wcaId ? null : r.iso2)} />
+        </AppLink>
+      </span>
+    );
+  };
   const regionCell = (r: any) => (
     <span className="fun-cell-region">
       <Flag iso2={r.iso2 ?? ''} spanClassName="country-flag" imgClassName="country-flag-ct" />
@@ -134,13 +140,14 @@ export function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
       break;
     case 'oldestRecords':
       cols = [
+        { h: t('名次', 'Rank'), cell: r => r.rank },
         { h: t('选手', 'Cuber'), cell: personCell },
         { h: t('天数', 'Days'), cell: r => r.standingDays, cls: 'fun-cell-strong' },
         { h: t('项目', 'Event'), cell: r => <span className="fun-cell-evt"><EventIcon event={r.eventId} className="fun-evt-icon" /></span> },
         { h: t('类型', 'Type'), cell: r => r.type === 'average' ? t('平均', 'Average') : t('单次', 'Single') },
         { h: t('成绩', 'Result'), cell: r => formatWcaResult(r.value, r.eventId, r.type) },
-        { h: t('纪录', 'Record'), cell: r => <RecordBadge record={r.record} variant="inline" /> },
-        { h: t('比赛', 'Competition'), cell: r => r.compName ? localizeCompName(r.compId, r.compName, isZh) : '—' },
+        { h: t('纪录', 'Record'), cell: r => <RecordBadge record={r.record} iso2={r.iso2} variant="inline" /> },
+        { h: t('比赛', 'Competition'), cell: compCell },
       ];
       break;
     case 'solvesPerson':
@@ -234,14 +241,14 @@ export function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
     );
   }
 
-  const rowKey = (r: any) => r.wcaId ?? r.compId ?? r.countryId ?? String(r.rank);
+  const rowKey = (r: any) => [stat.id, r.wcaId, r.compId, r.eventId, r.type, r.countryId].join(':');
   return (
     <div className="fun-stats-table-scroll sticky-scroll">
       <table className="fun-stats-table sticky-thead">
-        <thead><tr>{cols.map((c, i) => <th key={i}>{c.h}</th>)}</tr></thead>
+        <thead><tr>{cols.map((c, i) => <th key={i} className={c.cell === personCell ? 'wca-person-column' : undefined}>{c.h}</th>)}</tr></thead>
         <tbody>
-          {rows.map((r: any, ri: number) => (
-            <tr key={`${rowKey(r)}-${ri}`}>{cols.map((c, i) => <td key={i} className={c.cls}>{c.cell(r)}</td>)}</tr>
+          {rows.map((r: any) => (
+            <tr key={rowKey(r)}>{cols.map((c, i) => <td key={i} className={c.cls}>{c.cell(r)}</td>)}</tr>
           ))}
         </tbody>
       </table>

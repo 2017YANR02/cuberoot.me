@@ -1,4 +1,5 @@
 'use client';
+import { useNativeDialogBackdrop } from '@/hooks/useModalDismiss';
 import { CUBING_TERMS } from '@cuberoot/shared/site-directory';
 import { useEffect, useRef, useState } from 'react';
 import { useLang } from '@/i18n/tr';
@@ -25,6 +26,7 @@ export default function FrameSession({ imageCache, person, competition, row, clo
   const frame = useRef<HTMLIFrameElement>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const backdrop = useNativeDialogBackdrop(close, busy);
   const callbacks = useRef({ saved, close });
   useEffect(() => { callbacks.current = { saved, close }; });
   useEffect(() => {
@@ -185,7 +187,7 @@ export default function FrameSession({ imageCache, person, competition, row, clo
       el.close();
     };
   }, [imageCache, person, row, t]);
-  return <dialog className="trv-session" ref={dialog} onCancel={e => { e.preventDefault(); if (!busy) close(); }}
+  return <dialog className="trv-session" {...backdrop} ref={dialog} onCancel={e => { e.preventDefault(); if (!busy) close(); }}
     aria-label={t('数帧', 'Frame count')}>
     <iframe title={t(CUBING_TERMS.frameCount.zh, CUBING_TERMS.frameCount.en)} ref={frame} src={'/' + lang + '/frame-count'} referrerPolicy="no-referrer"
       data-web-session="site" data-review-label={[person, label(row, competitionName), row.date].filter(Boolean).join('  ')}

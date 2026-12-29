@@ -8,11 +8,11 @@
  * showPreview / sq1Compact 与 /scramble/gen 共用同一组 localStorage 键,偏好跨页一致。
  * GEN_CX_VARS:十字分析的色块 / 步数徽标依赖 --gen-cx-* 变量(gen/page.tsx 同款,内联注入)。
  */
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useT } from '@/hooks/useT';
 import { CUBE_FILL } from '@/lib/cube-colors';
-import { persistItem } from '@/lib/safe-storage';
+import { persistItem, readPersistedItem } from '@/lib/safe-storage';
 import TNoodleMode from '@/app/[lang]/scramble/gen/TNoodleMode';
 // gen.css 平时由 /scramble/gen 的 page.tsx 引入;内嵌进比赛页时必须自带,否则 .gen-* 样式全丢。
 import '@/app/[lang]/scramble/gen/gen.css';
@@ -28,27 +28,23 @@ const GEN_CX_VARS = {
 
 const SHOW_PREVIEW_KEY = 'gen:showPreview';
 const SQ1_COMPACT_KEY = 'gen:sq1Compact';
-function readShowPreview(): boolean {
-  if (typeof localStorage === 'undefined') return true;
-  return localStorage.getItem(SHOW_PREVIEW_KEY) !== '0';
-}
-function readSq1Compact(): boolean {
-  if (typeof localStorage === 'undefined') return true;
-  return localStorage.getItem(SQ1_COMPACT_KEY) !== '0';
-}
 
 export default function CompScramblesTab({ slug }: { slug: string }) {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
   const t = useT();
 
-  const [showPreview, setShowPreviewState] = useState<boolean>(readShowPreview);
+  const [showPreview, setShowPreviewState] = useState(true);
   const setShowPreview = (v: boolean) => {
     setShowPreviewState(v);
     persistItem(SHOW_PREVIEW_KEY, v ? '1' : '0');
   };
 
-  const [sq1Compact, setSq1CompactState] = useState<boolean>(readSq1Compact);
+  const [sq1Compact, setSq1CompactState] = useState(true);
+  useEffect(() => {
+    setShowPreviewState(readPersistedItem(SHOW_PREVIEW_KEY) !== '0');
+    setSq1CompactState(readPersistedItem(SQ1_COMPACT_KEY) !== '0');
+  }, []);
   const setSq1Compact = (v: boolean) => {
     setSq1CompactState(v);
     persistItem(SQ1_COMPACT_KEY, v ? '1' : '0');

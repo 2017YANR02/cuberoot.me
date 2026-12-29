@@ -26,7 +26,7 @@ import { ContentSkeleton } from '@/components/ContentSkeleton';
 const PAGE_SIZE_OPTIONS = [50, 100, 200];
 
 interface Row {
-  wcaId: string; name: string;
+  rank: number; wcaId: string; name: string;
   countryId: string; iso2: string | null;
   doneCount: number; isDone: boolean;
   firstCompId: string | null; firstCompDate: string | null;
@@ -60,29 +60,29 @@ function AllEventsDonePageInner() {
     setQ({ [k]: v || null, ...(resetPage ? { page: null } : {}) } as Parameters<typeof setQ>[0]);
   };
 
-  const [data, setData] = useState<{ rows: Row[]; total: number } | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   useFlagData('competitions');
   const countries = useCountries();
+  const qs = new URLSearchParams({ v: '3', onlyDone: onlyDone ? '1' : '0', order, page: String(page), size: String(size) });
+  if (country) qs.set('country', country);
+  const request = qs.toString();
+  const [result, setResult] = useState<{ request: string; data?: { rows: Row[]; total: number }; error?: string } | null>(null);
+  const current = result?.request === request ? result : null;
+  const loading = current === null;
+  const data = current?.data;
+  const error = current?.error;
 
   useEffect(() => {
-    let active = true;
-    setLoading(true); setError(null);
-    const qs = new URLSearchParams();
-    qs.set('v', '2');
-    qs.set('onlyDone', onlyDone ? '1' : '0');
-    qs.set('order', order);
-    qs.set('page', String(page));
-    qs.set('size', String(size));
-    if (country) qs.set('country', country);
-    fetch(apiUrl(`/v1/wca/all-events-done?${qs.toString()}`))
+    const controller = new AbortController();
+    setResult(null);
+    fetch(apiUrl(`/v1/wca/all-events-done?${request}`), { signal: controller.signal })
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then(result => { if (active) setData(result); })
-      .catch(e => { if (active) setError(userErrorMessage(e, { zh: '数据加载失败，请重试。', en: 'Could not load data.' })); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [country, onlyDone, order, page, size]);
+      .then(data => { if (!controller.signal.aborted) setResult({ request, data }); })
+      .catch(e => {
+        if (controller.signal.aborted) return;
+        setResult({ request, error: userErrorMessage(e, { zh: '数据加载失败，请重试。', en: 'Could not load data.' }) });
+      });
+    return () => controller.abort();
+  }, [request]);
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / size)) : 1;
 
@@ -109,7 +109,7 @@ function AllEventsDonePageInner() {
 
       <WcaStatsTableSection>
         {loading && <ContentSkeleton variant="table" />}
-        {error && <div className="wse-state wse-state-error">Error: {error}</div>}
+        {error && <div className="wse-state wse-state-error">{error}</div>}
         {data && !loading && (
           <>
             <div className="wse-result-meta">{tr({ zh: `共 ${data.total.toLocaleString()} 人`, en: `${data.total.toLocaleString()} cubers` })}</div>
@@ -143,9 +143,9 @@ function AllEventsDonePageInner() {
                 </tr>
               </thead>
               <tbody>
-                {data.rows.map((r, i) => (
+                {data.rows.map(r => (
                   <tr key={r.wcaId}>
-                    <td className="wse-rank-col">{(page - 1) * size + i + 1}</td>
+                    <td className="wse-rank-col">{r.rank}</td>
                     <td>
                       <PersonLink wcaId={r.wcaId} name={r.name} isZh={isZh} />
                     </td>

@@ -35,6 +35,8 @@ export type WcaSourceSettings = TimerWcaSourceSettings;
 
 interface Props {
   disabled?: boolean;
+  showDifficulty?: boolean;
+  onDifficultyOpenChange?(open: boolean): void;
   event: EventId;
   isZh: boolean;
   settings: WcaSourceSettings;
@@ -47,6 +49,8 @@ interface Props {
 
 export default function WcaSourceConfig({
   disabled,
+  showDifficulty = true,
+  onDifficultyOpenChange,
   event,
   isZh,
   settings,
@@ -159,7 +163,8 @@ export default function WcaSourceConfig({
   const controls = (
     <>
       {sourceSlot === undefined ? sourceControls : sourceSlot && createPortal(sourceControls, sourceSlot)}
-      <TimerWcaDifficultyConfig
+      {showDifficulty && <TimerWcaDifficultyConfig
+        onOpenChange={onDifficultyOpenChange}
         adapter={webTimerWcaDifficultyAdapter}
         disabled={disabled}
         language={isZh ? 'zh' : 'en'}
@@ -190,7 +195,7 @@ export default function WcaSourceConfig({
         toggleSlot={toggleSlot}
         mergeSlot={mergeSlot}
         wcaEventId={wcaEventId}
-      />
+      />}
     </>
   );
   // A source menu owns portaled controls. Leaving an empty inline wrapper

@@ -68,9 +68,9 @@ interface Row {
 }
 
 /** 概率友好格式化 — 多区间不同精度 */
-function formatProb(p: number, isZh: boolean): string {
+function formatProb(p: number): string {
   if (!isFinite(p) || p < 0) return '–';
-  if (p >= 0.999) return isZh ? '~100%' : '~100%';
+  if (p >= 0.999) return '~100%';
   if (p >= 0.01) return (p * 100).toFixed(p >= 0.1 ? 1 : 2) + '%';
   if (p === 0) return '0';
   if (p < 1e-15) {
@@ -100,7 +100,7 @@ function nToApproxYear(N: number): number {
 }
 
 function LuckyLimitPageInner() {
-  const isZh = useLang() === 'zh';
+  const lang = useLang();
 
   // ?year= 走 nuqs(replace,不堆历史)。原 raw history.replaceState 已替换。
   const [yearParam, setYearParam] = useQueryState(
@@ -211,12 +211,12 @@ function LuckyLimitPageInner() {
         return { x: yearToLogX(y), y: time };
       });
       return {
-        name: (isZh ? ev.name_zh : ev.name_en),
+        name: tr({ zh: ev.name_zh, en: ev.name_en }, lang),
         color: colors[id] ?? '#888',
         data,
       };
     });
-  }, [isZh]);
+  }, [lang]);
 
   return (
     <div className="pred-page">
@@ -299,7 +299,7 @@ function LuckyLimitPageInner() {
                   <th>{tr({ zh: '深度 K (步)', en: 'Depth K (moves)' })}</th>
                   <th>{tr({ zh: '≤K 步可解状态数 (个)', en: 'States with d\u00a0≤\u00a0K' })}</th>
                   <th>{tr({ zh: '单次 p (无单位)', en: 'p per scramble' })}</th>
-                  <th>{isZh ? `P(撞上 d≤K) @ N=${formatBigN(N333)}` : `P(d≤K hit) @ N=${formatBigN(N333)}`}</th>
+                  <th>{tr({ zh: `P(撞上 d≤K) @ N=${formatBigN(N333)}`, en: `P(d≤K hit) @ N=${formatBigN(N333)}` })}</th>
                   <th>{tr({ zh: 'N₅₀ (个打乱)', en: 'N₅₀ (scrambles)'
                 })}</th>
                   <th>{tr({ zh: 'N₅₀ 对应年份', en: 'Year reached'
@@ -315,9 +315,9 @@ function LuckyLimitPageInner() {
                     <tr key={r.k}>
                       <td><strong>d ≤ {r.k}</strong></td>
                       <td>{formatBigN(numStates)}</td>
-                      <td>{formatProb(r.pSingle, isZh)}</td>
+                      <td>{formatProb(r.pSingle)}</td>
                       <td className={r.pCumulative >= 0.5 ? 'lucky-prob-high' : r.pCumulative >= 0.01 ? 'lucky-prob-mid' : 'lucky-prob-low'}>
-                        {formatProb(r.pCumulative, isZh)}
+                        {formatProb(r.pCumulative)}
                       </td>
                       <td>{formatBigN(r.nFor50)}</td>
                       <td>{r.yearFor50 === Infinity ? '–' : formatYear(r.yearFor50)}</td>
@@ -349,15 +349,13 @@ function LuckyLimitPageInner() {
           <section className="lucky-headline">
             <div className="lucky-headline-left">
               <div className="lucky-headline-eyebrow">
-                {(isZh ? `三阶 ${formatYear(year)} 运气预测` : `3x3 ${formatYear(year)} luck forecast`)}
+                {tr({ zh: `三阶 ${formatYear(year)} 运气预测`, en: `3x3 ${formatYear(year)} luck forecast` })}
               </div>
               <div className="lucky-headline-time">
                 {formatVal(row333.timeCeil, row333.ev.scale)}
               </div>
               <div className="lucky-headline-sub">
-                {isZh
-                  ? `E[min] = ${row333.depthClamped.toFixed(2)} 步 / 17 TPS + 0.15 s`
-                  : `E[min] = ${row333.depthClamped.toFixed(2)} moves / 17 TPS + 0.15 s`}
+                {tr({ zh: `E[min] = ${row333.depthClamped.toFixed(2)} 步 / 17 TPS + 0.15 s`, en: `E[min] = ${row333.depthClamped.toFixed(2)} moves / 17 TPS + 0.15 s` })}
               </div>
             </div>
             <div className="lucky-headline-right">
@@ -365,13 +363,13 @@ function LuckyLimitPageInner() {
                 label={tr({ zh: '累积打乱数 (个)', en: 'Cumulative scrambles'
                 })}
                 value={formatBigN(row333.N)}
-                hint={(isZh ? `2003-${Math.round(year)}, 含备用` : `2003–${Math.round(year)} incl. backups`)}
+                hint={tr({ zh: `2003-${Math.round(year)}, 含备用`, en: `2003–${Math.round(year)} incl. backups` })}
               />
               <Stat
                 label={tr({ zh: '期望最幸运 d', en: 'Expected min depth'
                 })}
                 value={row333.depthClamped.toFixed(2) + tr({ zh: ' 步', en: ' moves' })}
-                hint={isZh ? `WCA 接受 ≥ ${row333.k_min_wca} 步` : `WCA accepts ≥${row333.k_min_wca} moves`}
+                hint={tr({ zh: `WCA 接受 ≥ ${row333.k_min_wca} 步`, en: `WCA accepts ≥${row333.k_min_wca} moves` })}
               />
               <Stat
                 label={tr({ zh: 'TPS 14.6 (现实选手)', en: 'TPS 14.6 (real cuber)'
@@ -436,7 +434,7 @@ function LuckyLimitPageInner() {
           </p>
           <div className="lucky-grid">
             {rows.map((r) => (
-              <EventCard key={r.ev.id} row={r} isZh={isZh} />
+              <EventCard key={r.ev.id} row={r} />
             ))}
           </div>
         </section>
@@ -543,12 +541,12 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   );
 }
 
-function EventCard({ row, isZh }: { row: Row; isZh: boolean }) {
+function EventCard({ row }: { row: Row }) {
   const ev = row.ev;
   return (
     <div className="lucky-card">
       <div className="lucky-card-header">
-        <span className="lucky-card-name">{(isZh ? ev.name_zh : ev.name_en)}</span>
+        <span className="lucky-card-name">{tr({ zh: ev.name_zh, en: ev.name_en })}</span>
         <span className="lucky-card-id">{ev.id}</span>
         {row.source === 'exact' && <span className="lucky-card-badge" title={tr({ zh: '精确分布', en: 'Exact'
         })}>★</span>}
@@ -574,14 +572,13 @@ function EventCard({ row, isZh }: { row: Row; isZh: boolean }) {
             {formatVal(row.timeCeil, ev.scale)}
           </div>
           <div className="lucky-card-stat-hint">
-            {isZh ? `${row.depthClamped.toFixed(1)} 步 / ${row.tps_ceil} TPS + ${row.setup_s} 秒` :
-              `${row.depthClamped.toFixed(1)}m / ${row.tps_ceil} TPS + ${row.setup_s}s`}
+            {tr({ zh: `${row.depthClamped.toFixed(1)} 步 / ${row.tps_ceil} TPS + ${row.setup_s} 秒`, en: `${row.depthClamped.toFixed(1)}m / ${row.tps_ceil} TPS + ${row.setup_s}s` })}
           </div>
         </div>
       </div>
       {(row.notes_zh || row.notes_en) && (
         <div className="lucky-card-note">
-          {(isZh ? (row.notes_zh ?? row.notes_en) : (row.notes_en ?? row.notes_zh))}
+          {tr({ zh: row.notes_zh ?? row.notes_en, en: row.notes_en ?? row.notes_zh })}
         </div>
       )}
     </div>

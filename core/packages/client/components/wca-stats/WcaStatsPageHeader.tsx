@@ -8,7 +8,6 @@
 import PageHeading from '@/components/PageHeading';
 import Link from '@/components/AppLink';
 import { HelpCircle } from '@app-foundation/icons/lucide';
-import { useTranslation } from 'react-i18next';
 import { badgesForRoute } from '@/lib/achievement-rankings';
 import { StatAchievementBadges } from './StatAchievementBadges';
 import { tr } from '@/i18n/tr';
@@ -21,11 +20,10 @@ interface Props {
 }
 
 export function WcaStatsPageHeader({ slug, title, subtitle }: Props) {
-  const { i18n } = useTranslation();
   return (
     <header className="wse-header">
 
-      <PageHeading backHref={`/wca?lang=${i18n.language}`} titleClassName="wse-title-row">
+      <PageHeading backHref="/wca" titleClassName="wse-title-row">
         {tr(title)}
         <Link
           href={`/wca/about/${slug}`}

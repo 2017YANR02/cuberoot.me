@@ -74,7 +74,10 @@ describe('fun-stats event coercion and 333mbf podium formatting', () => {
     const avgStat = { eventMode: 'select' as const, fixed: { type: 'average' } };
     const avail = availableEventsForFunStat(avgStat);
     expect(avail.has('333mbf')).toBe(false);
-    expect(avail.has('444bf')).toBe(false);
+    for (const event of ['444bf', '555bf']) {
+      expect(avail.has(event)).toBe(true);
+      expect(coerceFunStatEvent(avgStat, event, avail)).toBe(event);
+    }
     expect(avail.has('333')).toBe(true);
 
     expect(coerceFunStatEvent(avgStat, '333mbf', avail)).toBe('333');
@@ -107,8 +110,9 @@ describe('fun-stats event coercion and 333mbf podium formatting', () => {
   });
 });
 
-describe('cohort-ranks 333mbf average coercion', () => {
-  it('coerces URL event=333mbf&type=average to single before fetching and updates query state', async () => {
+describe.each(['333mbf', '333mbo'])('cohort-ranks %s average coercion', event => {
+  it('coerces an unsupported average to single before fetching and updates query state', async () => {
+    queryState.current.event = event;
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ rows: [], total: 0 }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
@@ -122,7 +126,7 @@ describe('cohort-ranks 333mbf average coercion', () => {
       });
       expect(fetchMock).toHaveBeenCalled();
       const firstUrl = String(fetchMock.mock.calls[0][0]);
-      expect(firstUrl).toContain('event=333mbf');
+      expect(firstUrl).toContain('event=' + event);
       expect(firstUrl).toContain('type=single');
       expect(firstUrl).not.toContain('type=average');
 
@@ -130,12 +134,12 @@ describe('cohort-ranks 333mbf average coercion', () => {
       expect(typeSelect?.value).toBe('single');
       expect(queryState.setQ).toHaveBeenCalledWith({ type: 'single' });
 
-      // Selecting 333mbf from event selector also forces type to single.
+      expect(typeSelect?.querySelector('option[value=average]')).toBeNull();
       queryState.setQ.mockClear();
       await act(async () => {
-        queryState.onEventSelect?.('333mbf');
+        queryState.onEventSelect?.(event);
       });
-      expect(queryState.setQ).toHaveBeenCalledWith({ event: '333mbf', page: null, type: 'single' });
+      expect(queryState.setQ).toHaveBeenCalledWith({ event, page: null, type: 'single' });
     } finally {
       await act(async () => root.unmount());
       host.remove();

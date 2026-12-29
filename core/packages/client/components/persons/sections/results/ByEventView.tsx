@@ -4,6 +4,7 @@
 //   2. 趋势 (成绩趋势折线 + 排名历史曲线,两图叠放)
 //   3. 分布 动态分布可视化 (DistributionViz)
 
+import { useT } from '@/hooks/useT';
 import { memo, useState, useEffect, useMemo, useCallback } from 'react';
 import { useResultMetricTransition } from './useResultMetricTransition';
 import Link from '@/components/AppLink';
@@ -22,7 +23,7 @@ import { CompCell, CompetitionFlag } from '@/components/CompCell/CompCell';
 import { compLinkProps } from '@/lib/comp-link';
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
 import { personResultRecord } from '@/lib/person-achievements';
-import { computePrRank, countPersonalRecords } from '../../logic/progress';
+import { countPersonalRecords } from '../../logic/progress';
 import { computeAoxr, aoxrKey } from '../../logic/aoxr';
 import { AoxrValue, aoxrHint } from './AoxrValue';
 import { useAoxrWorldRecords } from '../../logic/use-aoxr-records';
@@ -39,16 +40,16 @@ import { resolveResultRow, resultRowHash, resultRowIndex } from '@/lib/wca-resul
 import { isMbldEvent, effectiveMbldAverage as effectiveAverage } from '@/lib/mbf-average';
 import { useMbldAvgRecords, mbldAvgRecordKey } from '@/lib/mbld-avg-records';
 import { UnofficialMark } from '@/components/UnofficialMark';
-import { rowChangeKey, changeChainOldValues, effectiveFieldValue, effectiveAttempts, attemptOldValues, effectiveAttemptPenalties, effectiveAttemptPenaltyNote, effectiveAttemptVideos, pendingAttemptVideos, recordAttemptEdit, recordAttemptOriginal, recordAttemptPenalty, recordAttemptVideos, splitChainByStatus } from '@/lib/result-watch-api';
+import { rowChangeKey, changeChainOldValues, attemptOldValues, effectiveAttemptPenalties, effectiveAttemptPenaltyNote, effectiveAttemptVideos, pendingAttemptVideos, recordAttemptEdit, recordAttemptOriginal, recordAttemptPenalty, recordAttemptVideos, splitChainByStatus } from '@/lib/result-watch-api';
 import { useRowChangeMap } from '../../logic/use-row-change-map';
+import { usePersonRankings } from '../../logic/use-person-rankings';
 import { useLivePrRanks } from '../../logic/use-live-pr-ranks';
 import { useProgressiveCount } from '../../logic/use-progressive-count';
 import { ResultChangeChain } from './ChangedResultValue';
 import { PendingProposals } from './PendingProposals';
 import { ResultChangeEditor, type ResultChangeTarget } from './ResultChangeEditor';
-import { isAdminWcaId } from '@cuberoot/shared/admin';
 import { roundChronologicalOrder } from '@cuberoot/shared/wca-round';
-import { useAuthUser } from '@/lib/auth-store';
+import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { SortArrow } from '@/components/SortArrow';
 import { CompactSelect } from '@/components/CompactSelect';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
@@ -82,7 +83,7 @@ type ReconFilter = 'all' | 'recon' | 'timing';
 const RESULT_BATCH_SIZE = 10;
 
 export default function ByEventView({ profile, results, comps, reconLookup, eventId, isZh, showAttemptRanks, onToggleAttemptRanks, femaleRecordLookup }: Props) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   // 3 选一:成绩(轮次表)/ 趋势(成绩+排名两图)/ 分布。
   // 默认落「成绩」—— 打开项目即见结果表,且 #r- 深链锚点所在的表默认已挂载。
   const [view, setView] = useState<SubSub>('all');
@@ -165,7 +166,7 @@ export default function ByEventView({ profile, results, comps, reconLookup, even
             <div className="wp-trend-h">{t('排名趋势', 'Rank Trend')}</div>
             {histLoading && <ContentSkeleton variant="table" />}
             {!histLoading && hist && hist.rows.length > 0 && (
-              <RankChart hist={hist} isZh={isZh} />
+              <RankChart hist={hist} />
             )}
             {!histLoading && hist && hist.rows.length === 0 && (
               <div className="wp-empty">{t('暂无年度排名数据', 'No yearly rank data')}</div>
@@ -221,12 +222,13 @@ const EventRoundsList = memo(function EventRoundsList({
   isZh: boolean;
   showAttemptRanks: boolean;
 }) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   const { map: changeMap, refresh: refreshChanges } = useRowChangeMap(wcaId);
-  const myWcaId = useAuthUser()?.wcaId;
-  const admin = isAdminWcaId(myWcaId);
+  const viewer = useAuthUser();
+  const myWcaId = viewer?.wcaId;
+  const admin = hasAdminAccess(viewer);
   const isOwner = !!myWcaId && myWcaId === wcaId;
-  const loggedIn = !!myWcaId;
+  const loggedIn = viewer !== null;
   // 多盲非官方平均的区域纪录(WR/大洲/NR)查表;仅本项目是多盲时拉取。
   const mbldAvgRecords = useMbldAvgRecords(isMbldEvent(eventId));
   const [editTarget, setEditTarget] = useState<ResultChangeTarget | null>(null);
@@ -251,24 +253,7 @@ const EventRoundsList = memo(function EventRoundsList({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const search = searchParams ? `?${searchParams.toString()}` : '';
-  // PR / 名次时间序口径必须用「订正后」的有效值:某把被加 +2(4.43→6.43)后,它本身的名次要按
-  // 6.43 算(≈300 名),且后续成绩也不该被那个其实没发生的 4.43 压名次 → 先把变更链叠加到每条结果
-  // 的 attempts/best/average 上,再喂 computePrRank。无变更链的结果原样返回(绝大多数)。
-  const effResultsForRank = useMemo(() => results.map((r) => {
-    const chain = splitChainByStatus(changeMap.get(rowChangeKey(r.competition_id, r.event_id, r.round_type_id))).approved;
-    // MBLD 无官方平均 → 用非官方 Mo3 当 average 喂 computePrRank,否则平均列拿不到 PR 名次。
-    // 非 MBLD 时 effectiveAverage===r.average,无变更链则原样返回(零拷贝)。
-    const baseAvg = effectiveAverage(r, r.event_id);
-    if (chain.length === 0) return baseAvg === r.average ? r : { ...r, average: baseAvg };
-    return {
-      ...r,
-      attempts: effectiveAttempts(chain, r.attempts),
-      best: effectiveFieldValue(chain, 'best', r.best),
-      average: effectiveFieldValue(chain, 'average', baseAvg),
-    };
-  }), [results, changeMap]);
-  // PR / 名次染色只算官方成绩:直播(非官方)行不参与
-  const prRank = useMemo(() => computePrRank(effResultsForRank.filter((r) => !r.live), comps), [effResultsForRank, comps]);
+  const { effResultsForRank, effectiveRows, prRank, prRankLive } = usePersonRankings(results, comps, changeMap);
   const resultStats = useMemo(() => {
     if (isMbldEvent(eventId)) return null;
     const eventResults = effResultsForRank.filter((result) => result.event_id === eventId);
@@ -327,14 +312,7 @@ const EventRoundsList = memo(function EventRoundsList({
     };
   }, [mbld, metricRounds, singleMetricMode, averageMetricMode, eventId]);
   const metricValues = metricData.values;
-  // 直播行另算一份「官方 + 直播」的时间序名次,使直播行的单次/平均/逐把 PR 与官方行同一口径
-  // 口径且彼此自洽(最好那把 == 单次列)。只取直播行用,不读官方行 → 不污染官方 PR 标记。
-  const prRankLive = useMemo(() =>
-    results.some((r) => r.live) ? computePrRank(results, comps) : null,
-    [results, comps],
-  );
-  // 直播行的区域纪录标志(WR/CR/NR)单独从 cubing-live 源取(与 /wca/comp 领奖台同口径);
-  // 名次数字优先用本地 prRankLive,cubing pS/pA 仅作兜底(本地无效时)。
+  // 直播区域纪录从 cubing-live 获取，改错后的成绩只用本地重算的名次。
   const livePrRanks = useLivePrRanks(rows, wcaId);
 
   // 按比赛日期倒序,组内按 round_type 顺序(决赛在上).
@@ -370,7 +348,8 @@ const EventRoundsList = memo(function EventRoundsList({
     );
     if (!sort.key) return filtered;
     const key = sort.key, dir = sort.dir;
-    const valOf = (r: WcaResultRow): number => {
+    const valOf = (row: WcaResultRow): number => {
+      const r = effectiveRows.get(wcaResultRowKey(row)) ?? row;
       if (key === 'pos') return r.pos;            // 名次:数字越小越好,与单次/平均同向(≤0 垫底)
       if (key === 'single') return mbld ? r.best : (metricValues.single.get(wcaResultRowKey(r)) ?? 0);
       if (key === 'average') return mbld ? effectiveAverage(r, eventId) : (metricValues.average.get(wcaResultRowKey(r)) ?? 0);
@@ -385,7 +364,7 @@ const EventRoundsList = memo(function EventRoundsList({
       if (ib) return -1;
       return dir === 'asc' ? va - vb : vb - va;
     });
-  }, [baseSorted, sort, eventId, mbld, metricValues, aoxrMap, reconFilter, reconLookup]);
+  }, [baseSorted, effectiveRows, sort, eventId, mbld, metricValues, aoxrMap, reconFilter, reconLookup]);
 
   // 默认按整场比赛分批，保留同场轮次和 AoXR 合并格。排序后按连续行分批。
   const grouped = !sort.key;
@@ -457,37 +436,33 @@ const EventRoundsList = memo(function EventRoundsList({
   const renderRow = useCallback((r: WcaResultRow, showComp: boolean, aoxrSpan: number, reveal: boolean) => {
     const cmp = compById.get(r.competition_id);
     const rowKey = wcaResultRowKey(r);
+    const { best: effBest, average: effAvg, attempts: effAttempts, pos: effPos } = effectiveRows.get(rowKey) ?? r;
     const rank = r.live ? prRankLive?.get(rowKey) : prRank.get(rowKey);
     const liveRank = r.live ? livePrRanks.get(rowKey) : null;
     // 直播区域纪录异步返回前不先画 PR,否则 ER/AsR 等会短暂显示成错误的 PR。
     // useLivePrRanks 即使查无区域纪录也会写入空结果,届时才恢复正常 PR 兜底。
     const liveInfoReady = !r.live || livePrRanks.has(rowKey);
-    const singleRank = liveInfoReady ? (rank?.singleRank ?? liveRank?.pS ?? null) : null;
-    const averageRank = liveInfoReady ? (rank?.averageRank ?? liveRank?.pA ?? null) : null;
+    const singleRank = liveInfoReady ? rank?.singleRank ?? null : null;
+    const averageRank = liveInfoReady ? rank?.averageRank ?? null : null;
     const metricRank = (r.live ? metricData.singleLiveRanks : metricData.singleOfficialRanks).get(rowKey) ?? null;
     // 直播行的区域纪录(NR/WR/CR)与 /wca/comp 结果表同口径,优先于 PR 标志。
-    const baseSingleRecord = r.regional_single_record || (liveRank?.singleTag || null);
+    const baseSingleRecord = r.live && effBest !== r.best ? null : r.regional_single_record || liveRank?.singleTag || null;
     // 多盲非官方平均:WCA 无 regional_average_record,改查站内自算的 WR/大洲/NR 标签。
     const mbldAvgRec = isMbldEvent(eventId)
       ? mbldAvgRecords?.get(mbldAvgRecordKey(wcaId, r.competition_id, eventId, r.round_type_id)) ?? null
       : null;
-    const baseAverageRecord = r.regional_average_record || mbldAvgRec || (liveRank?.averageTag || null);
+    const baseAverageRecord = r.live && effAvg !== effectiveAverage(r, r.event_id) ? null : r.regional_average_record || mbldAvgRec || liveRank?.averageTag || null;
     // 拆 status:approved 进有效值显示;pending 仅作「待审核」标记(不改官方值)。
     const { approved: chain, pending } = splitChainByStatus(changeMap.get(rowChangeKey(r.competition_id, eventId, r.round_type_id)));
     const oldBest = changeChainOldValues(chain, 'best');
     const oldAvg = changeChainOldValues(chain, 'average');
     const oldPos = changeChainOldValues(chain, 'pos');
-    const effPos = effectiveFieldValue(chain, 'pos', r.pos);
     const hasChange = chain.length > 0;
-    // 当前有效值 = WCA 值叠加变更链最新(行内改某次后即时反映)
-    const effBest = effectiveFieldValue(chain, 'best', r.best);
-    const effAvg = effectiveFieldValue(chain, 'average', effectiveAverage(r, eventId));
     const singleRecord = personResultRecord(femaleRecordLookup, r, 's', effBest, baseSingleRecord);
     const averageRecord = personResultRecord(femaleRecordLookup, r, 'a', effAvg, baseAverageRecord);
     // Official or matched historical records supersede provisional live suppression.
-    const singleKeatoned = r.regional_single_record || singleRecord !== baseSingleRecord ? null : (liveRank?.singleKeatoned ?? null);
-    const averageKeatoned = r.regional_average_record || averageRecord !== baseAverageRecord ? null : (liveRank?.averageKeatoned ?? null);
-    const effAttempts = effectiveAttempts(chain, r.attempts);
+    const singleKeatoned = effBest !== r.best || r.regional_single_record || singleRecord !== baseSingleRecord ? null : (liveRank?.singleKeatoned ?? null);
+    const averageKeatoned = effAvg !== r.average || r.regional_average_record || averageRecord !== baseAverageRecord ? null : (liveRank?.averageKeatoned ?? null);
     // 超过表格列数的轮次逐把展示统计，避免把后续成绩的统计挤进首行或底部空行。
     const hasWrappedAttempts = trimEmptyAttempts(effAttempts).length > maxAttempts;
     // 「#」开 + 该轮有复盘(带 stm/tps)→ 详细成绩下补 STM/TPS 两行,轮次列同步出两行标签。
@@ -693,7 +668,7 @@ const EventRoundsList = memo(function EventRoundsList({
         )}
       </tr>
     );
-  }, [compById, prRankLive, prRank, livePrRanks, metricData, eventId, mbldAvgRecords,
+  }, [compById, effectiveRows, prRankLive, prRank, livePrRanks, metricData, eventId, mbldAvgRecords,
     wcaId, changeMap, femaleRecordLookup, showAttemptRanks, reconLookup, handleRowClick,
     isZh, buildAnchorHref, setHash, admin, refreshChanges, mbld, singleMetricMode,
     personCountry, metricValues, averageMetricMode, isOwner, loggedIn, personName, aoxrMap, maxAttempts]);
@@ -914,7 +889,7 @@ function BestChart({
   compById: Map<string, WcaCompetition>;
   isZh: boolean;
 }) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
   const isMbld = eventId === '333mbf';
   const isFmc  = eventId === '333fm';
 
@@ -1063,8 +1038,8 @@ function formatTime(sec: number): string {
 // ─── 历史成绩排名 折线图 ──────────────────────────────────────────────
 // echarts 版,直接 fork 自 cubing.pro `ResultWIthEventRankingTimers.tsx` (GPL-3.0)
 // 6 条 series (NR/CR/WR × single/avg) + dataZoom slider + 触摸 + tooltip
-function RankChart({ hist, isZh }: { hist: PersonRankHistoryResponse; isZh: boolean }) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+function RankChart({ hist }: { hist: PersonRankHistoryResponse }) {
+  const t = useT();
 
   const rows = hist.rows.slice().sort(
     (a, b) => (a.year * 12 + (a.month ?? 0)) - (b.year * 12 + (b.month ?? 0))

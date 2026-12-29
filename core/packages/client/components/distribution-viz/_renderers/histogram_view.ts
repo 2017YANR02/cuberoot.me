@@ -8,7 +8,7 @@ import {
   computeKDE, mean, computeHistogram, detectPeaks,
 } from '../_engine/kde';
 import {
-  rawToVal, playerHSL, getShiftedHSL,
+  playerLabel, rawToVal, playerHSL, getShiftedHSL,
   KDE_POINTS,
 } from '../_engine/data_fetch';
 import { computePlayerFrame, getWindowTimes } from '../_engine/sync';
@@ -129,7 +129,7 @@ export function drawHistogramView(
       const v = rawToVal(p.channelData[endIdx][0], currentEventId);
       if (v > 0) currentVal = v;
     }
-    meanPositions.push({ pi, mean: currentMean, currentVal, name: p.nameZh || p.name });
+    meanPositions.push({ pi, mean: currentMean, currentVal, name: playerLabel(p) });
 
     // NOTE: 轨迹拖尾 — 记录 + 绘制
     if (showLayers.trail) {

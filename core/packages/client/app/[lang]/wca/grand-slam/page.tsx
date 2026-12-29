@@ -1,4 +1,5 @@
 'use client';
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import '@cuberoot/timer-ui/compact-select.css';
 
 /**
@@ -67,6 +68,7 @@ function GrandSlamPageInner() {
 
   const [rows, setRows] = useState<GsRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [retryRevision, retry] = useWcaRetry();
   const [error, setError] = useState<string | null>(null);
   useFlagData('competitions');
 
@@ -89,7 +91,7 @@ function GrandSlamPageInner() {
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [event, onlyFirst, hasWr]);
+  }, [event, onlyFirst, hasWr, retryRevision]);
 
   return (
     <div className="wse-page">
@@ -139,7 +141,7 @@ function GrandSlamPageInner() {
 
       <div className="wse-table-wrapper sticky-scroll">
         {loading && <ContentSkeleton variant="table" />}
-        {error && <div className="wse-state wse-state-error">Error: {error}</div>}
+        {error && <WcaLoadError message={error} onRetry={retry} />}
         {!loading && !error && (
           <>
             <div className="wse-result-meta">

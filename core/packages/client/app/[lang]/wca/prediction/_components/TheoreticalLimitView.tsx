@@ -35,16 +35,15 @@ interface Props {
   event: EventMeta;
   limit: TheoreticalLimit;
   fittedL: number | null;        // 曲线拟合的 L (转成显示单位)
-  isZh: boolean;
 }
 
-export default function TheoreticalLimitView({ event, limit, fittedL, isZh }: Props) {
+export default function TheoreticalLimitView({ event, limit, fittedL }: Props) {
   return (
     <div className="pred-tlimit">
       <h3>{tr({ zh: '方法 + 硬件演进 + 物理极限', en: 'Method, Hardware Evolution & Physical Floor'
     })}</h3>
 
-      <p>{isZh ? limit.current_method_zh : limit.current_method_en}</p>
+      <p>{tr({ zh: limit.current_method_zh, en: limit.current_method_en })}</p>
 
       {/* 方法演进 */}
       <h4>{tr({ zh: '方法演进时间线', en: 'Method Evolution Timeline'
@@ -66,10 +65,10 @@ export default function TheoreticalLimitView({ event, limit, fittedL, isZh }: Pr
           {limit.method_eras.map((m) => (
             <tr key={`${m.start_year}-${m.method}`}>
               <td>{m.start_year}</td>
-              <td><strong>{isZh ? m.method_zh : m.method}</strong></td>
+              <td><strong>{tr({ zh: m.method_zh, en: m.method })}</strong></td>
               <td>{m.alg_count ?? '–'}</td>
               <td>{m.avg_stm ?? '–'}</td>
-              <td>{isZh ? (m.notes_zh ?? '') : (m.notes_en ?? '')}</td>
+              <td>{tr({ zh: m.notes_zh ?? '', en: m.notes_en ?? '' })}</td>
             </tr>
           ))}
         </tbody>
@@ -91,7 +90,7 @@ export default function TheoreticalLimitView({ event, limit, fittedL, isZh }: Pr
               {limit.hardware_eras.map((h) => (
                 <tr key={`${h.year}-${h.milestone_en}`}>
                   <td>{h.year}</td>
-                  <td>{isZh ? h.milestone_zh : h.milestone_en}</td>
+                  <td>{tr({ zh: h.milestone_zh, en: h.milestone_en })}</td>
                 </tr>
               ))}
             </tbody>
@@ -118,7 +117,7 @@ export default function TheoreticalLimitView({ event, limit, fittedL, isZh }: Pr
             const T = d.T ?? d.M / d.TPS + d.R;
             return (
               <tr key={d.scenario_en}>
-                <td>{isZh ? d.scenario_zh : d.scenario_en}</td>
+                <td>{tr({ zh: d.scenario_zh, en: d.scenario_en })}</td>
                 <td>{d.M}</td>
                 <td>{d.TPS.toFixed(1)}</td>
                 <td>{d.R.toFixed(2)}</td>
@@ -170,7 +169,7 @@ export default function TheoreticalLimitView({ event, limit, fittedL, isZh }: Pr
       {/* 论证段 */}
       <h4>{tr({ zh: '物理下界论证', en: 'Physical Floor Reasoning'
     })}</h4>
-      {(isZh ? limit.reasoning_zh : limit.reasoning_en).split(/\n\n+/).map((para, i) => (
+      {tr({ zh: limit.reasoning_zh, en: limit.reasoning_en }).split(/\n\n+/).map((para, i) => (
         <p key={i}>{para}</p>
       ))}
 
@@ -179,8 +178,8 @@ export default function TheoreticalLimitView({ event, limit, fittedL, isZh }: Pr
         <div className="pred-tlimit-extended">
           {limit.extended_sections.map((s, i) => (
             <div key={i} className="pred-tlimit-extended-section">
-              <h4>{isZh ? s.title_zh : s.title_en}</h4>
-              {renderBlocks(isZh ? s.body_zh : s.body_en)}
+              <h4>{tr({ zh: s.title_zh, en: s.title_en })}</h4>
+              {renderBlocks(tr({ zh: s.body_zh, en: s.body_en }))}
             </div>
           ))}
         </div>
@@ -192,8 +191,8 @@ export default function TheoreticalLimitView({ event, limit, fittedL, isZh }: Pr
           <strong>{tr({ zh: '曲线拟合 L vs 物理下界 T_phys', en: 'Curve-fit L vs Physical Floor T_phys'
         })}</strong>
           <p className="pred-note">
-            {(isZh ? `曲线拟合给出 L = ${formatVal(fittedL, event.scale)},但这只是历史轨迹的渐近值,不是物理极限。` : `Curve fit yields L = ${formatVal(fittedL, event.scale)}, but this is the asymptote of the observed trajectory, not the physical floor. `)}
-            {isZh ? limit.why_fit_differs_zh : limit.why_fit_differs_en}
+            {tr({ zh: `曲线拟合给出 L = ${formatVal(fittedL, event.scale)},但这只是历史轨迹的渐近值,不是物理极限。`, en: `Curve fit yields L = ${formatVal(fittedL, event.scale)}, but this is the asymptote of the observed trajectory, not the physical floor. ` })}
+            {tr({ zh: limit.why_fit_differs_zh, en: limit.why_fit_differs_en })}
           </p>
         </div>
       )}

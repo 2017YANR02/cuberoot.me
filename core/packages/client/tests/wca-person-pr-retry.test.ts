@@ -41,6 +41,7 @@ vi.mock('@/components/LoadingIndicator', () => ({
   LoadingIndicator: ({ children }: { children?: unknown }) => createElement('span', {}, String(children ?? '')),
 }));
 vi.mock('@/i18n/tr', () => ({
+  useLang: () => 'en',
   tr: (text: { en: string }) => text.en,
 }));
 
@@ -136,4 +137,54 @@ describe('PersonPRTable historical ranks error guard', () => {
       host.remove();
     }
   });
+});
+
+it('shows unofficial Mo3 only for the event with three completed attempts', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const profile = { ...PROFILE, personal_records: { '333mbf': {}, '333mbo': {} } };
+  const round = (event_id: string, best: number, attempts = [best, best, best]) => ({
+    event_id, best, attempts, average: 0, competition_id: 'Test', round_type_id: 'f', pos: 1, format_id: '3',
+  });
+  const average = (id: string) => host.querySelector(`[data-event="${id}"]`)?.closest('tr')?.querySelectorAll('.wp-cell-result')[1].textContent;
+  const render = async (legacy: number[]) => act(async () => {
+    root.render(createElement(PersonPRTable, { profile, mode: 'current', inclCancelled: true, isZh: false,
+      results: [round('333mbf', 890300000), round('333mbo', 970100000, legacy)] }));
+  });
+  try {
+    await render([970100000]);
+    expect(average('333mbf')).toContain('10/10');
+    expect(average('333mbo')).toBe('—');
+    await render([970100000, 970100000, 970100000]);
+    expect(average('333mbo')).toContain('2/2');
+    expect(average('333mbf')).toContain('10/10');
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it('stops both subset requests and the progress clock on timeout, then recovers on selection change', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  mocks.fetchPersonSor.mockResolvedValue({ single: {} });
+  mocks.fetchPlayerBest.mockResolvedValue({ best: { single: { combos: [['333', '222']] } } });
+  mocks.fetchPersonSubset.mockImplementation(() => new Promise(() => {}));
+  try {
+    await act(async () => root.render(createElement(PersonPRTable, { profile: PROFILE, mode: 'current', inclCancelled: false, isZh: false, results: [] })));
+    await act(async () => vi.advanceTimersByTimeAsync(20449).then(() => {}));
+    expect(host.querySelector('.wp-sor-custom-progress')).toBeTruthy();
+    await act(async () => vi.advanceTimersByTimeAsync(1).then(() => {}));
+    expect(mocks.fetchPersonSubset).toHaveBeenCalledTimes(2);
+    for (const call of mocks.fetchPersonSubset.mock.calls) expect(call[3].aborted).toBe(true);
+    expect(host.querySelector('.wp-sor-custom-progress')).toBeNull();
+    expect(host.textContent).toContain('timed out');
+    await act(async () => host.querySelector<HTMLTableRowElement>('.wp-row-selectable')!.click());
+    expect(host.textContent).not.toContain('timed out');
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  }
 });

@@ -32,8 +32,8 @@ export default function MyStudentsPrompt({ loggedIn, needsWcaId, loading, onClos
       <p>{tr(needsWcaId
         ? { zh: '绑定 WCA ID，即可查看我的学生。', en: 'Link your WCA ID to view your students.' }
         : loggedIn
-          ? { zh: '开通 Pro，即可查看我的学生成绩。', en: 'Subscribe to Pro to view your students’ results.' }
-          : { zh: '登录 Pro 账号，即可查看我的学生成绩。', en: 'Sign in to your Pro account to view your students’ results.' })}</p>
+          ? { zh: '开通 Pro，即可查看我的学生成绩。', en: 'Subscribe to Pro to view your students\' results.' }
+          : { zh: '登录 Pro 账号，即可查看我的学生成绩。', en: 'Sign in to your Pro account to view your students\' results.' })}</p>
       <div className="wca-teacher-dialog-actions">
         <button type="button" onClick={onClose}>{tr({ zh: '取消', en: 'Cancel' })}</button>
         {needsWcaId ? <AppLink href={`/account?next=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`} prefetch={false} className="wca-teacher-dialog-primary">{tr({ zh: '绑定 WCA ID', en: 'Link WCA ID' })}</AppLink>

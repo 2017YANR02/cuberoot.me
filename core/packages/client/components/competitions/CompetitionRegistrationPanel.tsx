@@ -1,5 +1,6 @@
 'use client';
 
+import { competitionLoginHref, useCompetitionPath } from './useCompetitionPath';
 import { useEffect, useId, useRef, useState } from 'react';
 import { COMPETITION_CHECK_IN_LEAD_MS, competitionProjectSupported } from '@cuberoot/shared/timer';
 import { CompetitionPreflight } from './CompetitionPreflight';
@@ -14,7 +15,7 @@ import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import PersonLink from '@/components/PersonLink';
 import { Flag } from '@/components/Flag';
-import { nextQuery, type WcaUser } from '@/lib/auth-store';
+import type { WcaUser } from '@/lib/auth-store';
 import { isPastCompetition } from '@/lib/competition-status';
 import { competitionDateTime } from '@/lib/competition-date';
 import { competitionHref } from '@/lib/competition-links';
@@ -190,6 +191,7 @@ export function CompetitionRegistrationPanel({
 }) {
   const t = useT();
   const lang = useLang();
+  const prefix = useCompetitionPath(lang === 'zh');
   const reasonId = useId();
   const rulesId = useId();
   const registrationTitleId = useId();
@@ -328,7 +330,7 @@ export function CompetitionRegistrationPanel({
   const loginParams = new URLSearchParams();
   if (selected.length) loginParams.set('project', selectedIds.join(','));
   if (multiSession && session) loginParams.set('session', session.id);
-  const returnPath = `${lang === 'zh' ? '/zh' : ''}${competitionHref(routeId)}${loginParams.size ? '?' + loginParams : ''}`;
+  const loginHref = competitionLoginHref(prefix, competitionHref(routeId) + (loginParams.size ? '?' + loginParams : ''));
   const submitLabel = !reviewing ? t('核对报名信息', 'Review registration')
     : paidOrder ? t('确认并去付款', 'Confirm and pay') : t('确认报名', 'Confirm registration');
   const busyLabel = paidOrder ? t('正在创建订单…', 'Creating order…') : t('正在报名…', 'Registering…');
@@ -351,7 +353,7 @@ export function CompetitionRegistrationPanel({
         <span>{t('参赛账号', 'Competitor')}</span>
         {user ? <PersonLink wcaId={user.wcaId || ''} name={user.name || user.wcaId || t('当前账号', 'Signed-in account')} isZh={lang === 'zh'}
           flag={user.country ? <Flag iso2={user.country} /> : undefined} />
-          : <AppLink href={`/account${nextQuery(returnPath)}`}>{t('登录后可提交报名', 'Sign in to submit your registration')}</AppLink>}
+          : <AppLink href={loginHref}>{t('登录后可提交报名', 'Sign in to submit your registration')}</AppLink>}
       </div>}
       <section className="competition-registration-group" aria-labelledby={projectTitleId}>
         <div className="competition-event-heading">
@@ -477,7 +479,7 @@ export function CompetitionRegistrationPanel({
             }}>
             {busy ? <LoadingIndicator>{busyLabel}</LoadingIndicator> : submitLabel}
           </button>
-          : <AppLink className="competition-primary" href={`/account${nextQuery(returnPath)}`}>{t('登录报名', 'Sign in to register')}</AppLink>}
+          : <AppLink className="competition-primary" href={loginHref}>{t('登录报名', 'Sign in to register')}</AppLink>}
         {error && <p className="competition-error" role="alert">{error}</p>}
       </footer>
     </aside>

@@ -1,6 +1,7 @@
 'use client';
 // 项目统计 tab:每行一个项目,列 = 首次参赛 / 最后参赛 / 比赛次数 / 轮次次数 / 尝试 / 成功 / 失败.
 
+import { useT } from '@/hooks/useT';
 import { useMemo, useState } from 'react';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
@@ -11,7 +12,6 @@ import { ContentSkeleton } from '@/components/ContentSkeleton';
 interface Props {
   results: WcaResultRow[] | null;
   comps: WcaCompetition[] | null;
-  isZh: boolean;
 }
 
 type Col = 'event' | 'first' | 'last' | 'comps' | 'rounds' | 'attempts' | 'solves' | 'fails';
@@ -27,8 +27,8 @@ interface Row {
   fails: number;
 }
 
-export default function EventStatsTab({ results, comps, isZh }: Props) {
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+export default function EventStatsTab({ results, comps }: Props) {
+  const t = useT();
   const [sort, setSort] = useState<{ col: Col; dir: 'asc' | 'desc' }>({ col: 'event', dir: 'asc' });
 
   const rows = useMemo<Row[] | null>(() => {

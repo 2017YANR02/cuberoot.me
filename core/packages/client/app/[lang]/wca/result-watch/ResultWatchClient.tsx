@@ -4,6 +4,8 @@
 // 监控一批选手的全生涯 WCA 成绩,一旦某条往期成绩被取消 / 修正 / 纪录标记变动 / 整条移除,
 // 后台 diff 检出并记录,这里按检出时间倒序展示。可按选手筛选。
 
+import { isValidIsoDate, toLocalIsoDate, toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
+import { Tooltip } from '@/components/Tooltip';
 import PageHeading from '@/components/PageHeading';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,8 +20,7 @@ import { useFlagData } from '@/hooks/useFlagData';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { eventDisplayName } from '@/lib/wca-events';
 import { useT } from '@/hooks/useT';
-import { useAuthUser } from '@/lib/auth-store';
-import { isAdminWcaId } from '@cuberoot/shared/admin';
+import { useIsAdmin } from '@/lib/auth-store';
 import {
   fetchResultWatchStatus, fetchResultChanges, fetchPendingChanges, canonicalRound, formatChangeFieldValue,
   approveResultChange, rejectResultChange,
@@ -32,53 +33,56 @@ import './result-watch.css';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
 import { ResultPlacementReason } from '@/components/persons/ResultPlacementReason';
 
-const FIELD_ORDER = ['best', 'average', 'attempts', 'pos', 'regional_single_record', 'regional_average_record'];
+import { orderedFields, fieldLabel } from './result-fields';
 
 export default function ResultWatchClient() {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
   const t = useT();
 
-  const [wcaId, setWcaId] = useQueryState(
+  const [selectedId, setWcaId] = useQueryState(
     'wcaId',
     parseAsString.withOptions({ history: 'replace', scroll: false }),
   );
+  const wcaId = selectedId?.trim().toUpperCase() || null;
   const [view, setView] = useQueryState(
     'view',
     parseAsStringEnum(['all', 'pending']).withDefault('all').withOptions({ history: 'replace', scroll: false }),
   );
-  const myWcaId = useAuthUser()?.wcaId;
-  const admin = isAdminWcaId(myWcaId);
+  const admin = useIsAdmin();
+  const pendingOnly = view === 'pending';
 
   const [status, setStatus] = useState<ResultWatchStatus | null>(null);
   const [changes, setChanges] = useState<ResultChange[] | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [statusFailed, setStatusFailed] = useState(false);
+  const [changesFailed, setChangesFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   useFlagData('competitions');
 
   useEffect(() => {
     const ac = new AbortController();
-    fetchResultWatchStatus(ac.signal)
-      .then((s) => setStatus(s))
-      .catch((e) => { if (e.name !== 'AbortError') setErr(String(e.message ?? e)); });
+    setStatusFailed(false);
+    fetchResultWatchStatus(ac.signal, reloadKey > 0)
+      .then((s) => { if (!ac.signal.aborted) setStatus(s); })
+      .catch(() => { if (!ac.signal.aborted) setStatusFailed(true); });
     return () => ac.abort();
   }, [reloadKey]);
 
   useEffect(() => {
     const ac = new AbortController();
     setChanges(null);
-    setErr(null);
-    const p = view === 'pending'
+    setChangesFailed(false);
+    const p = pendingOnly
       ? fetchPendingChanges(300, ac.signal)
-      : fetchResultChanges(wcaId || null, 300, ac.signal);
-    p.then((c) => setChanges(c))
-      .catch((e) => {
-        if (e.name === 'AbortError') return;
-        setErr(String(e.message ?? e));
+      : fetchResultChanges(wcaId, 300, ac.signal, reloadKey > 0);
+    p.then((c) => { if (!ac.signal.aborted) setChanges(c); })
+      .catch(() => {
+        if (ac.signal.aborted) return;
+        setChangesFailed(true);
         setChanges([]); // 停 loading;错误信息单独展示(避免「加载中…」与错误并存)
       });
     return () => ac.abort();
-  }, [wcaId, view, reloadKey]);
+  }, [wcaId, pendingOnly, reloadKey]);
 
   // 选手筛选下拉:有变更的排前,其余按名字。无计数(站规)。
   const personOptions = useMemo(() => {
@@ -92,9 +96,9 @@ export default function ResultWatchClient() {
 
   const visibleChanges = useMemo(() => {
     if (!changes) return null;
-    if (view === 'pending' && wcaId) return changes.filter((c) => c.wcaId === wcaId);
+    if (pendingOnly && wcaId) return changes.filter((c) => c.wcaId === wcaId);
     return changes;
-  }, [changes, view, wcaId]);
+  }, [changes, pendingOnly, wcaId]);
 
   const lastChecked = status?.lastCheckedAt ? relTime(status.lastCheckedAt, t) : null;
   const watchedCount = status?.persons.length ?? 0;
@@ -107,9 +111,8 @@ export default function ResultWatchClient() {
           <PageHeading backHref="/wca" titleClassName="rw-title"><BellRing size={22} strokeWidth={1.75} className="rw-title-icon" />{t('往期成绩变更监控', 'Result Change Monitor')}</PageHeading>
           <button
             type="button"
-            className="rw-refresh"
+            className="rw-refresh touch-target"
             onClick={() => setReloadKey((k) => k + 1)}
-            title={t('刷新', 'Refresh')}
             aria-label={t('刷新', 'Refresh')}
           >
             <RefreshCw size={16} strokeWidth={1.75} />
@@ -117,8 +120,8 @@ export default function ResultWatchClient() {
         </div>
         <p className="rw-intro">
           {t(
-            '持续监控一批选手的全部历史成绩。一旦某条往期成绩被取消、修正或纪录标记变动,就会出现在下方。',
-            'Continuously watches a roster of cubers’ full result history. Whenever a past result is cancelled, corrected, or its record marker changes, it shows up below.',
+            '持续监控一批选手的全部历史成绩。一旦某条往期成绩被取消、修正或纪录标记变动，就会出现在下方。',
+            'Continuously watches a roster of cubers\' full result history. Whenever a past result is cancelled, corrected, or its record marker changes, it shows up below.',
           )}
         </p>
       </header>
@@ -133,17 +136,17 @@ export default function ResultWatchClient() {
           <strong>{status?.totalChanges ?? 0}</strong>
           {t(' 条变更', ' changes')}
         </span>
-        {(status?.pendingChanges ?? 0) > 0 && (
+        {(pendingOnly || (status?.pendingChanges ?? 0) > 0) && (
           <>
             <span className="rw-stat-sep" />
             <button
               type="button"
-              className={`rw-stat rw-stat-pending ${view === 'pending' ? 'is-active' : ''}`}
-              onClick={() => setView(view === 'pending' ? 'all' : 'pending')}
-              title={t('待管理员审核的提议', 'Proposals awaiting admin review')}
+              className={`rw-stat rw-stat-pending ${pendingOnly ? 'is-active' : ''}`}
+              onClick={() => setView(pendingOnly ? 'all' : 'pending')}
+              aria-label={pendingOnly ? t('全部变更', 'All changes') : t('待管理员审核的提议', 'Proposals awaiting admin review')}
             >
               <Hourglass size={13} strokeWidth={1.75} />
-              <strong>{status?.pendingChanges}</strong>{t(' 待审核', ' pending')}
+              {pendingOnly ? t('全部变更', 'All changes') : <><strong>{status?.pendingChanges}</strong>{t(' 待审核', ' pending')}</>}
             </button>
           </>
         )}
@@ -162,6 +165,7 @@ export default function ResultWatchClient() {
         <div className="rw-select-wrap">
           <select
             className="rw-select"
+            aria-label={t('按选手筛选', 'Filter by competitor')}
             value={wcaId ?? ''}
             onChange={(e) => setWcaId(e.target.value || null)}
           >
@@ -176,24 +180,33 @@ export default function ResultWatchClient() {
         </div>
       </div>
 
-      {err && <div className="rw-error">{t('加载失败:', 'Failed to load: ')}{err}</div>}
+      {(changesFailed || statusFailed) && (
+        <div className="rw-error" role="alert">
+          {changesFailed
+            ? t('无法加载成绩变更。', 'Could not load result changes.')
+            : t('无法加载监控状态。', 'Could not load monitor status.')}
+          <button type="button" className="btn-secondary" onClick={() => setReloadKey((k) => k + 1)}>
+            {t('重试', 'Retry')}
+          </button>
+        </div>
+      )}
 
       {status && !status.enabled && (changes?.length ?? 0) === 0 && (
         <div className="rw-note">
           <ShieldAlert size={15} strokeWidth={1.75} />
-          {t('监控当前未启用,暂不会产生新记录。', 'Monitoring is currently off; no new changes will be recorded.')}
+          {t('监控当前未启用，暂不会产生新记录。', 'Monitoring is currently off; no new changes will be recorded.')}
         </div>
       )}
 
       {visibleChanges === null && <ContentSkeleton variant="list" />}
 
-      {visibleChanges !== null && visibleChanges.length === 0 && !err && (
+      {visibleChanges !== null && visibleChanges.length === 0 && !changesFailed && !statusFailed && (
         <div className="rw-empty">
           <BellRing size={26} strokeWidth={1.25} />
           <p className="rw-empty-title">{t('暂无成绩变更', 'No result changes yet')}</p>
           <p className="rw-empty-sub">
             {watchedCount > 0 && <><strong>{watchedCount}</strong> </>}
-            {t('位选手的历史成绩,一切正常。', 'cubers’ result history watched — all clear.')}
+            {t('位选手的历史成绩，一切正常。', 'cubers\' result history watched — all clear.')}
           </p>
         </div>
       )}
@@ -225,8 +238,8 @@ function ChangeCard({ change: c, isZh, t, admin, onModerated }: {
     try {
       await (action === 'approve' ? approveResultChange : rejectResultChange)(c.id);
       onModerated();
-    } catch (e) {
-      setModError(e instanceof Error ? e.message : String(e));
+    } catch {
+      setModError(t('审核失败，请刷新后重试。', 'Review failed. Refresh and try again.'));
       setBusy(false);
     }
   };
@@ -255,7 +268,9 @@ function ChangeCard({ change: c, isZh, t, admin, onModerated }: {
             {t('待审核', 'Pending')}
           </span>
         )}
-        <time className="rw-card-time" title={c.detectedAt}>{relTime(c.detectedAt, t)}</time>
+        <Tooltip content={absoluteTime(c.detectedAt)}>
+          {(tip) => <time {...tip} className="rw-card-time" dateTime={c.detectedAt}>{relTime(c.detectedAt, t)}</time>}
+        </Tooltip>
       </div>
 
       <div className="rw-card-person">
@@ -342,10 +357,10 @@ function ChangeCard({ change: c, isZh, t, admin, onModerated }: {
           </span>
           {admin && (
             <span className="rw-mod-buttons">
-              <button type="button" className="rw-approve" disabled={busy} onClick={() => moderate('approve')}>
+              <button type="button" className="rw-mod-action btn-primary" disabled={busy} onClick={() => moderate('approve')}>
                 <Check size={13} strokeWidth={2.2} />{t('批准', 'Approve')}
               </button>
-              <button type="button" className="rw-reject" disabled={busy} onClick={() => moderate('reject')}>
+              <button type="button" className="rw-mod-action btn-secondary" disabled={busy} onClick={() => moderate('reject')}>
                 <X size={13} strokeWidth={2.2} />{t('驳回', 'Reject')}
               </button>
             </span>
@@ -358,27 +373,16 @@ function ChangeCard({ change: c, isZh, t, admin, onModerated }: {
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
-function orderedFields(fields: ResultChange['fields']): NonNullable<ResultChange['fields']> {
-  if (!fields) return [];
-  return [...fields].sort((a, b) => FIELD_ORDER.indexOf(a.field) - FIELD_ORDER.indexOf(b.field));
+function absoluteTime(iso: string): string {
+  if (isValidIsoDate(iso)) return iso;
+  const ts = Date.parse(iso);
+  return Number.isFinite(ts) ? toLocalIsoDateTime(ts) : '—';
 }
 
-function fieldLabel(field: string, t: (zh: string, en: string) => string): string {
-  switch (field) {
-    case 'best': return t('单次', 'Single');
-    case 'average': return t('平均', 'Average');
-    case 'attempts': return t('各次', 'Solves');
-    case 'pos': return t('名次', 'Place');
-    case 'regional_single_record': return t('单次纪录', 'Single record');
-    case 'regional_average_record': return t('平均纪录', 'Average record');
-    default: return field;
-  }
-}
-
-/** 相对时间。翻译部分只放不含数字的单位词(可被 zh:gen-localt 生成繁体)。 */
 function relTime(iso: string, t: (zh: string, en: string) => string): string {
-  const ts = new Date(iso).getTime();
-  if (!Number.isFinite(ts)) return iso;
+  if (isValidIsoDate(iso)) return iso;
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '—';
   const s = Math.max(0, (Date.now() - ts) / 1000);
   if (s < 60) return t('刚刚', 'just now');
   const m = Math.floor(s / 60);
@@ -388,5 +392,5 @@ function relTime(iso: string, t: (zh: string, en: string) => string): string {
   const d = Math.floor(h / 24);
   if (d < 30) return `${d} ${t('天前', 'd ago')}`;
   // 超过 30 天直接显示日期
-  return iso.slice(0, 10);
+  return toLocalIsoDate(new Date(ts));
 }

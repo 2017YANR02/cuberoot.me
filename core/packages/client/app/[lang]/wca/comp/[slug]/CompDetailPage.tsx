@@ -2,6 +2,7 @@
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useWcaTeams } from '@/hooks/useWcaTeams';
+import { fetchTeamMemberIds } from '@/lib/wca-teams-api';
 import { ListSelect } from '@/components/ListSelect';
 import { wcaTeamSelectItems } from '@/components/wca-team-select-items';
 import { currentEntryHref } from '@/lib/entry-navigation';
@@ -44,12 +45,15 @@ import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { countryToIso2, loadCompCountries, loadFlagData, compFlagIso2 } from '@/lib/country-flags';
 import { countryName } from '@/lib/country-name';
-import { compMapAddress, localizeCompName, resolveCompName, resolveCompLocation, stripCompYear } from '@/lib/comp-localize';
+import { compMapAddress, competitionPresentation, decodeEntities, localizeCompName, resolveCompLocation, stripCompYear } from '@/lib/comp-localize';
 import { nameToCubingSlug, wcaIdToCubingSlug } from '@cuberoot/shared/cubing-slug';
 import { fetchRankForWca, getCachedRankForWca, prefetchRanksForWca, type RankResult } from '@/lib/rank-client';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { apiUrl } from '@/lib/api-base';
-import { statsUrl } from '@/lib/stats-base';
+import {
+  compYearFromSlug, computePodiumGroups, dualPairFor, loadCompDual, roundKey,
+  type User, type EventMeta, type RoundMeta, type LiveResult, type PodiumGroup,
+} from '@/lib/competition-podium';
 import { isAo5Bracketed, trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { hasAdminAccess, useAuthUser, authActions } from '@/lib/auth-store';
@@ -63,11 +67,11 @@ import { cachedCompInfo, cachedCubingZh, watchCompInfo, fetchCubingZh, type Comp
 import { eventOfActivity, fetchCompSchedule, prefetchCompSchedule } from '@/lib/comp-schedule';
 import { loadNoScrambleIds } from '@/lib/comp-no-scrambles';
 import { fetchWcaScrambles } from '@/lib/wca-results-api';
-import { formatDateRangeIso, formatCompDateTime, formatCubingDeadline, toIsoDate, weekdayRangeLabel } from '@/lib/wca-date';
+import { formatDateRangeIso, formatCompDateTime, formatCubingDeadline, weekdayRangeLabel } from '@/lib/wca-date';
 import { localizeCity } from '@/lib/city-localize';
 import { getSimilarComps, type SeriesComp } from '@/lib/comp-series';
 import { getSameCityComps } from '@/lib/comp-city';
-import { compLinkProps, compHref, compResultHref, parseCompResultPath, resolveCompResultPath, resolveCompRecord } from '@/lib/comp-link';
+import { localizedCompetitionHref, compLinkProps, compHref, compResultHref, parseCompResultPath, resolveCompResultPath, resolveCompRecord } from '@/lib/comp-link';
 import { calcCompetitionHref } from '@/lib/calc-link';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import BoolToggle from '@/components/BoolToggle';
@@ -83,6 +87,8 @@ import {
   shouldShowRoundAverage,
   effectiveAvg,
   resolveEffectiveRoundValues,
+  resolveResultsTableRow,
+  classifyPr,
   makeEffRank,
   rankComparator,
   computePlaces,
@@ -94,6 +100,7 @@ import {
   type EffRank,
   type DualRow,
 } from './comp-ranking';
+import { buildPsychRoster, sumPsychRanks } from './psych-roster';
 import { UnofficialMark } from '@/components/UnofficialMark';
 import { useLiveStream, applyResultPatch, mergeLiveRoundRows, type LivePatch, type WsStatus } from '@/hooks/useLiveStream';
 import { useWcaLiveStream, normalizeLiveRound, type WcaLiveRoundUpdate } from '@/hooks/useWcaLiveStream';
@@ -105,8 +112,9 @@ import { useCompetitionRecheck, useCompetitionWindow } from './useCompetitionRec
 import { useDisplayTimeZone } from '@/lib/display-time-zone';
 import { DisplayTimeZoneSelect } from '@/components/DisplayTimeZoneSelect';
 import { CompetitionCalendarButton } from '@/components/CompetitionCalendarButton';
-import { personRoundChangeKey, changeChainOldValues, effectiveFieldValue, effectiveAttempts, attemptOldValues, effectiveAttemptPenalties, effectiveAttemptPenaltyNote, effectiveAttemptVideos, pendingAttemptVideos, recordAttemptEdit, recordAttemptOriginal, recordAttemptPenalty, recordAttemptVideos, splitChainByStatus } from '@/lib/result-watch-api';
-import { AttemptPopover } from '@/components/persons/sections/results/AttemptPopover';
+import { personRoundChangeKey, changeChainOldValues, attemptOldValues, effectiveAttemptPenalties, effectiveAttemptPenaltyNote, effectiveAttemptVideos, recordAttemptEdit, recordAttemptOriginal, recordAttemptPenalty, recordAttemptVideos } from '@/lib/result-watch-api';
+import { isWcaIdFormat } from '@cuberoot/shared/account';
+import { AttemptPopover, CompetitionAttempts } from '@/components/persons/sections/results/AttemptPopover';
 import { SolveValue } from '@/components/persons/sections/results/SolveValue';
 import { listReconsByComp } from '@/lib/recon-api';
 import { buildReconPersonAttemptMap, findReconForPersonAttempt, buildReconSubmitHref } from '@/lib/recon-attempt-lookup';
@@ -120,8 +128,7 @@ import { judgeRecordTag, refutesTag, type KeatonedInfo, type RecordsSnapshot } f
 import { expandContinentRecord } from '@/lib/recon-utils';
 import '../comp.css';
 import { tr } from '@/i18n/tr';
-import i18n from '@/i18n/i18n-client';
-import { competitionRecordNews, withNewcomerRecords, type NewcomerRecord } from './record-news';
+import { recordCompetition, competitionRecordNews, correctedCompetitionResults, computeCompRecords, type CompRecordGroup, type CompRecordEntry, type NewcomerRecord } from './record-news';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 // 「打乱」tab:把 /scramble/gen 的比赛模式整套内嵌进来。重(WASM 求解器 + 打乱引擎),
@@ -147,48 +154,7 @@ async function exportNodeToPng(node: HTMLElement): Promise<string> {
   return toPng(node, { pixelRatio: 2 });
 }
 
-interface User {
-  livePersonId?: string;
-  gender?: string;
-  number: number;
-  name: string;
-  wcaid: string;
-  region: string;
-  countryId?: string;
-  continentId?: string;
-  eventIds?: string[];
-}
-
 type CompRecordsSnapshot = RecordsSnapshot;
-
-interface RoundMeta {
-  i: string;
-  e: string;
-  f: string;
-  co: number;
-  tl: number;
-  n: number;
-  s: number;
-  rn: number;
-  tt: number;
-  name: string;
-  liveId?: string;
-}
-
-interface EventMeta {
-  i: string;
-  name: string;
-  rs: RoundMeta[];
-  dual?: boolean; // 双轮赛制 (WCA Reg 9v):前两轮合并排名。cubing.com 源直接给;其它源客户端兜底推断
-}
-
-interface LiveResult {
-  i: number; c: number; n: number; e: string; r: string; f: string;
-  b: number; a: number; v: number[]; sr: string; ar: string | number;
-  pS?: number; pA?: number;
-  // 「日掩」:够到了该级地区纪录,但同一日历日已有更快的(Reg 9i2).服务端 enrich 时填.
-  sk?: KeatonedInfo | null; ak?: KeatonedInfo | null;
-}
 
 interface MembersByFilter {
   females: number[];
@@ -251,29 +217,6 @@ function applyLiveRecordTags(r: LiveResult, u: User | undefined, snapshot: CompR
   }
 }
 
-function classifyPr(result: LiveResult, pb: PbByEvent | null): { singleRank: number | null; averageRank: number | null } {
-  if (result.pS !== undefined || result.pA !== undefined) {
-    return {
-      singleRank: result.pS ?? null,
-      averageRank: result.pA ?? null,
-    };
-  }
-  if (!pb) return { singleRank: null, averageRank: null };
-  const entry = pb[result.e];
-  if (!entry) {
-    return {
-      singleRank: result.b > 0 ? 1 : null,
-      averageRank: result.a > 0 ? 1 : null,
-    };
-  }
-  const sBest = entry.single?.best ?? Infinity;
-  const aBest = entry.average?.best ?? Infinity;
-  return {
-    singleRank: (result.b > 0 && result.b <= sBest) ? 1 : null,
-    averageRank: (result.a > 0 && result.a <= aBest) ? 1 : null,
-  };
-}
-
 function prBadgeFor(rank: number | null | undefined): string | null {
   if (!rank) return null;
   return rank === 1 ? 'PR' : `PR${rank}`;
@@ -308,118 +251,6 @@ function ResultRecordBadge({ tag, keatoned, iso2, fallback, eventId, isAvg }: {
   if (tag) return <RecordBadge record={tag} variant="inline" iso2={iso2} />;
   if (fallback) return <RecordBadge record={fallback} variant="inline" />;
   return null;
-}
-
-function roundKey(e: string, r: string): string { return `${e}:${r}`; }
-
-interface PodiumGroup { ev: EventMeta; rd: RoundMeta; rows: LiveResult[]; }
-
-// 各项目决赛前三名 — 仅当该项目「决赛已结束」时才出领奖台。
-// 决赛 = 结构上的最后一轮 (ev.rs 末项);只有它 s===1(已结束)才算数,避免:
-//   ① 比赛进行中只有初赛有成绩时拿初赛当"决赛"误出领奖台;
-//   ② 决赛只跑了一半(s===2 进行中)就拿部分成绩当最终领奖台。
-// s 口径 0=未开始/1=已结束/2=进行中:wca_live 由 round.finished 灌(见 server cubing_live.ts),
-//   cubing.com(data-events 原生)/wca_db/wca(有成绩轮恒 1)各源已正确。按项目独立判,
-//   所以一场比赛里已结束的项目可先出领奖台,未结束的项目不出。
-// 排名口径镜像 live 视图的 filteredResults;并列第三名一并带上 (Reg 9f15,并列铜牌)。
-// 双轮末轮 (dual pair 的第二轮即末轮,如 FMC 初赛+决赛):领奖台按「合并双轮」排名 (取两轮
-// 更好的成绩,Reg 9v4),而非仅决赛。否则顶尖选手决赛 DNF (其初赛才是最终成绩) 会被漏掉,
-// 只剩决赛没崩的人爬上台 —— 与主视图「合并双轮」及 cubing.com 前三不一致。
-function computePodiumGroups(
-  data: CompData,
-  compYear: number,
-  authoritativeDual: Set<string> | undefined,
-  changeMap?: Map<string, ResultChange[]>,
-): PodiumGroup[] {
-  const out: PodiumGroup[] = [];
-  const eff = makeEffRank(data.users, changeMap);
-  for (const ev of data.events) {
-    const finalRd = ev.rs[ev.rs.length - 1];
-    if (!finalRd || finalRd.s !== 1) continue;
-    const dp = dualPairFor(ev, data.resultsByRound, compYear, authoritativeDual);
-    if (dp && finalRd.i === dp.r2.i) {
-      // 双轮即末轮 → 合并两轮取更好排名,前三 (含并列铜牌);每位取其更好那轮的成绩行展示
-      // (与 cubing.com「前三」一致:该轮的单次/平均/详情)。
-      const byAvg = isAvgRankedFormat(dp.r1.f);
-      const r1res = data.resultsByRound[roundKey(ev.i, dp.r1.i)] || [];
-      const r2res = data.resultsByRound[roundKey(ev.i, dp.r2.i)] || [];
-      const dualRows = buildDualRows(r1res, r2res, byAvg, eff).filter(r => r.hasResult);
-      if (dualRows.length === 0) continue;
-      let cut = Math.min(3, dualRows.length);
-      while (cut < dualRows.length && dualRows[cut].place === dualRows[cut - 1].place) cut++;
-      out.push({ ev, rd: finalRd, rows: dualRows.slice(0, cut).map(r => r.better) });
-      continue;
-    }
-    const cmpRank = rankComparator(isAvgRankedFormat(finalRd.f), eff);
-    const ranked = (data.resultsByRound[roundKey(ev.i, finalRd.i)] || []).slice()
-      .filter(r => r.b !== 0)
-      .sort(cmpRank);
-    let cut = Math.min(3, ranked.length);
-    while (cut < ranked.length && cmpRank(ranked[cut], ranked[cut - 1]) === 0) cut++;
-    const top = ranked.slice(0, cut);
-    if (top.length === 0) continue;
-    out.push({ ev, rd: finalRd, rows: top });
-  }
-  return out;
-}
-
-// ── 比赛纪录 (WR / 大洲 / NR) ──────────────────────────────────────────────
-// 记录标志已由上游 (sr / ar) 给定且为最终码 (WR、AsR/NAR/ER/…、NR),无需再推断。
-interface CompRecordEntry {
-  ev: EventMeta;
-  res: LiveResult;
-  roundId: string; // 纪录所在轮次 (点击行打开该轮成绩详情)
-  type: 'single' | 'average';
-  tag: string;   // WR / AsR / NR / ...
-  value: number; // single→best, average→effectiveAvg
-}
-interface CompRecordGroup { ev: EventMeta; rows: CompRecordEntry[]; }
-
-// 纪录等级排序:世界 → 大洲 → 国家。
-function recordTagRank(tag: string): number {
-  if (tag === 'WR') return 0;
-  if (tag === 'FWR') return 0.5;
-  if (tag === 'NR') return 2;
-  return 1; // 大洲纪录 (AsR / NAR / ER / OcR / SAR / AfR)
-}
-
-// 扫所有轮次,收集本场产生的所有官方纪录 (单次 sr / 平均 ar)。同一 (项目, 选手, 单次|平均)
-// 只留最好一条 (跨轮多次破纪录时);项目按本场最高纪录等级 WR→大洲→NR 分组,
-// 同等级保持 comp.events 顺序;组内同样 WR→大洲→NR、单次先于平均。
-function computeCompRecords(data: CompData): CompRecordGroup[] {
-  const best = new Map<string, CompRecordEntry>();
-  for (const ev of data.events) {
-    for (const rd of ev.rs) {
-      for (const res of data.resultsByRound[roundKey(ev.i, rd.i)] || []) {
-        const push = (type: 'single' | 'average', tag: string, value: number) => {
-          if (!tag || value <= 0) return;
-          const key = `${ev.i}|${res.n}|${type}`;
-          const prev = best.get(key);
-          if (!prev || value < prev.value) best.set(key, { ev, res, roundId: rd.i, type, tag, value });
-        };
-        push('single', res.sr, res.b);
-        push('average', String(res.ar || ''), effectiveAvg(res));
-      }
-    }
-  }
-  const byEvent = new Map<string, CompRecordEntry[]>();
-  for (const e of best.values()) {
-    const arr = byEvent.get(e.ev.i) || [];
-    arr.push(e);
-    byEvent.set(e.ev.i, arr);
-  }
-  const out: CompRecordGroup[] = [];
-  for (const ev of data.events) {
-    const rows = byEvent.get(ev.i);
-    if (!rows || rows.length === 0) continue;
-    rows.sort((a, b) =>
-      (recordTagRank(a.tag) - recordTagRank(b.tag))
-      || (a.type === b.type ? 0 : a.type === 'single' ? -1 : 1)
-      || (a.value - b.value),
-    );
-    out.push({ ev, rows });
-  }
-  return out.sort((a, b) => recordTagRank(a.rows[0].tag) - recordTagRank(b.rows[0].tag));
 }
 
 // URL 的轮次统一用数字 1,2,3,4(第几轮),不再用 WCA round_type_id 字母('d'/'f'/...)。
@@ -460,54 +291,6 @@ function roundDisplayName(rdName: string, isZh: boolean): string {
   return ROUND_NAME_ZH[rdName.trim().toLowerCase()] || rdName;
 }
 
-// ── 双轮赛制 (WCA Reg 9v, 2026) ──────────────────────────────────────────────
-// 一个项目的前两轮作为「双轮」:选手两轮都打,取两轮更好的成绩排名 (9v4);两轮成绩
-// 都计入世界排名/纪录 (9v4a);轮间不淘汰 (9v5)。avg 赛制比更好的平均 (并列看单次),
-// best 赛制比更好的单次 (9f6/9f8)。
-// 双轮赛制 (WCA Reg 9v) 是 2026 年新规,此前的比赛绝无双轮。WCA ID 末尾恒为 4 位年份。
-const DUAL_ROUND_FIRST_YEAR = 2026;
-function compYearFromSlug(slug: string): number {
-  const m = slug.match(/(\d{4})$/);
-  return m ? parseInt(m[1], 10) : 0;
-}
-
-// 权威双轮标记:WCA 开发者 dump 的 rounds.linked_round_id 经 gen_all_comps 落到 stats/comp_dual.json
-// ({compId: [完整 WCA event id]})。cubing.com 源(ev.dual)只覆盖部分比赛,且计数兜底对进行中/即将
-// 开始的双轮赛失效(第二轮还没成绩,n2=0)。这里按 compId 查权威标记补上。文件极小(几十场),整取 + memoize。
-let compDualPromise: Promise<Record<string, string[]>> | null = null;
-function loadCompDual(): Promise<Record<string, string[]>> {
-  if (!compDualPromise) {
-    compDualPromise = fetch(statsUrl('/stats/comp_dual.json'))
-      .then((r) => (r.ok ? r.json() : {}))
-      .catch(() => ({}));
-  }
-  return compDualPromise;
-}
-
-function dualPairFor(
-  ev: EventMeta | undefined,
-  resultsByRound: Record<string, LiveResult[]>,
-  compYear: number,
-  authoritativeDual?: Set<string>,
-): { r1: RoundMeta; r2: RoundMeta } | null {
-  if (!ev || ev.rs.length < 2) return null;
-  const r1 = ev.rs[0];
-  const r2 = ev.rs[1];
-  // 权威:cubing.com data-events 显式标记,或 dump linked_round_id (comp_dual.json)。两者都直接信任,
-  // 不再走同赛制/计数兜底(对刚开赛、第二轮无成绩的双轮赛尤其关键)。
-  if (ev.dual === true || authoritativeDual?.has(ev.i)) return { r1, r2 };
-  // 兜底推断仅对 2026 起的比赛生效:双轮是 2026 新规,老比赛即便高晋级率也绝非双轮
-  // (如某 2023 多盲第二轮 10/12=83% 只是宽松晋级,不是合并双轮)。
-  if (compYear < DUAL_ROUND_FIRST_YEAR) return null;
-  if (r1.f !== r2.f) return null; // 兜底推断要求两轮同赛制 (9v3)
-  // 兜底 (WCA / WCA Live / WCA DB 源无标记):常规轮按 9p1 最多晋级 75%,
-  // 第二轮人数 ≥ 第一轮 80% ⇒ 实为 100% 晋级 ⇒ 双轮 (排除并列略超 75% 的常规轮)。
-  const n1 = (resultsByRound[roundKey(ev.i, r1.i)] || []).length;
-  const n2 = (resultsByRound[roundKey(ev.i, r2.i)] || []).length;
-  if (n1 >= 4 && n2 >= n1 * 0.8) return { r1, r2 };
-  return null;
-}
-
 // 双轮后晋级集合:下一轮 (rs[2]) 已出成绩 → 用其选手;否则取合并榜 top-N
 // (并列带入);无下一轮 (双轮即末轮) → 颁奖前 3。
 function dualAdvancers(
@@ -544,17 +327,6 @@ function regionDisplay(region: string, isZh: boolean): string {
   const iso2 = regionToIso2(region);
   if (iso2) return countryName(iso2.toUpperCase(), isZh);
   return region;
-}
-
-function decodeEntities(s: string): string {
-  if (!s) return s;
-  return s
-    .replace(/&#0?39;/g, "'")
-    .replace(/&apos;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
 }
 
 // 「相似比赛」列表 —— 每行一场比赛(旗 + 全名带年份 + 日期 + 地点),点进对应比赛页。
@@ -722,21 +494,18 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   useEffect(() => {
     if (rawSlug && rawSlug !== slug) {
       const qs = typeof window !== 'undefined' ? window.location.search : '';
-      router.replace(`/wca/comp/${slug}${qs}`);
+      router.replace(localizedCompetitionHref(`/wca/comp/${slug}${qs}`));
     }
   }, [rawSlug, slug, router]);
 
   const [rawData, setData] = useState<CompData | null>(null);
-  const data = useMemo(() => rawData ? { ...rawData,
-    resultsByRound: withNewcomerRecords(rawData.resultsByRound, rawData.newcomerRecords),
-  } : null, [rawData]);
   // 首屏分片:URL 已经指明「看成绩」时,先只拉当前项目(?only=<event>,几 KB)把表格渲出来,
   // 完整数据(领奖台 / 预排名 / 纪录 / 选手弹窗要用)随后台请求补齐 —— 大比赛全量 gzip 后
   // 仍有 380KB,跨洋要好几秒。没有 ?view= 的裸链默认视图还取决于全量(结束的比赛默认领奖台),
   // 拿不准就照旧一次拉全;?source= / 手动刷新走 SSE,也只有全量。
   // 只在 URL 已经带上 event 时分片(?only=<event>):老后端不认这个参数会直接回全量,
   // 客户端认响应里的 partial 标记,所以前后端谁先上线都不会错。
-  const fullLoaded = !!data && !data.partial;
+  const fullLoaded = !!rawData && !rawData.partial;
   const [partialFailed, setPartialFailed] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const acceptSnapshot = useCallback((next: CompData) => {
@@ -749,18 +518,45 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   }
   // The keyed competition mounts after hydration. Reuse public header data on its first paint.
   const [cubingZh, setCubingZh] = useState<CubingZhMeta | null>(() => isZh ? cachedCubingZh(slug) : null);
-  const compNameTitle = data ? localizeCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh }) : slug;
+  const [infoResult, setInfoResult] = useState<CompInfo | null | undefined>(() => cachedCompInfo(slug) ?? undefined);
+  const compInfoSettled = infoResult !== undefined && !infoResult?.provisional;
+  const compInfo = infoResult ?? null;
+  const [countryHint, setCountryHint] = useState(() => compFlagIso2(slug));
+  const presentation = competitionPresentation(slug, rawData?.name, compInfo, cubingZh, isZh);
+  const newsComp = recordCompetition(slug, presentation.name, presentation.explicitNameZh,
+    compInfo?.country_iso2 || countryHint || compFlagIso2(slug));
+  const compIso2 = newsComp.iso2;
+  // 未来/未开始比赛无任何成绩 → 默认显示预排名;报名开始前(连预排名都还没人报名)默认显示赛程;
+  // 有成绩或用户显式选择则按选择.
+  const hasResults = useMemo(
+    () => !!rawData && Object.values(rawData.resultsByRound).some(arr => arr.length > 0),
+    [rawData],
+  );
+  const [venue, setVenue] = useState<{ slug: string; zone?: string }>();
+  const venueZone = venue?.slug === slug ? venue.zone : undefined;
+  const timing = useCompetitionWindow(rawData, compInfo, venueZone || (compIso2 === 'cn' ? 'Asia/Shanghai' : undefined));
+  // Skip result-only requests until the first round. The window wakes at the scheduled
+  // start and an early score always wins over the scheduled time.
+  const awaitingStart = timing.upcoming && !hasResults;
+  // 成绩变更(取消 / 修正,可多次):整场比赛一次拉取,按 (wcaId|event|轮) 索引;
+  // 行内在当前值前划掉历次旧值,编辑/提议全在点成绩弹窗内做。compId 即 WCA 比赛 id(规整后 slug)。
+  const { map: changeMap, refresh: refreshChanges } = useCompRowChangeMap(awaitingStart ? null : slug);
+  const data = useMemo(() => rawData ? {
+    ...rawData, ...correctedCompetitionResults(rawData, changeMap),
+  } : null, [rawData, changeMap]);
+  const compNameTitle = tr({ zh: newsComp.zh, en: newsComp.en });
+  const heading = stripCompYear(compNameTitle, compInfo?.start_date);
   useDocumentTitle(compNameTitle, compNameTitle);
   const { copied: nameCopied, copy: copyName } = useCopy({ scope: slug });
   const copyCompName = useCallback(() => {
     if (!data) return;
     // 复制原始全名(中文不剥 WCA 前缀):2026WCA黄冈魔方公开赛
-    const full = resolveCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh });
-    void copyName(full).then(ok => { if (!ok) console.error('[comp copy name] failed'); });
-  }, [copyName, data, slug, isZh, cubingZh]);
+    void copyName(presentation.calendar.title).then(ok => { if (!ok) console.error('[comp copy name] failed'); });
+  }, [copyName, data, presentation.calendar.title]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryTime, setRetryTime] = useState('');
   const [progress, setProgress] = useState<{ step: string; filter?: string; done: number; total: number } | null>(null);
   const [, setFlagDataVer] = useState(0);
   // persons: false —— 本页国旗全部走 countryToIso2(user.region)(payload 自带 region)
@@ -779,13 +575,12 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   // System Back/forward can close the pushed result entry without going through setModal.
   // Never let a stale flag make a later direct result entry close with history.back().
   useEffect(() => { if (!resultPath) openedResult.current = false; }, [resultPath]);
-  const localHref = (href: string) => `${isZh ? '/zh' : ''}${href}`;
   const setModal = (next: ModalState | null) => {
     if (next?.kind === 'round') {
       setLocalModal(null);
       const person = data?.users[String(next.number)];
       if (!person) return;
-      const href = localHref(compResultHref(slug, next, person));
+      const href = localizedCompetitionHref(compResultHref(slug, next, person));
       // Shallow history updates keep the sentinel route mounted without triggering
       // a Next.js RSC transition / loading.tsx flash.
       if (resultPath) {
@@ -808,7 +603,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
           window.history.back();
         } else {
           const roundNum = String(roundTypeIdToNum(data, resultPath.eventId, resultPath.roundId));
-          const href = localHref(compHref(slug, { view: 'result', event: resultPath.eventId, round: roundNum }));
+          const href = localizedCompetitionHref(compHref(slug, { view: 'result', event: resultPath.eventId, round: roundNum }));
           // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Exit result modal path without RSC navigation flash.
           window.history.replaceState(window.history.state, '', href);
           void setExplicitView('result', { history: 'replace' });
@@ -823,17 +618,12 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     if (!recordParam || !data || data.slug !== slug || !fullLoaded) return;
     const target = resolveCompRecord(data, eventParam, recordParam);
     if (target) {
-      const href = `${isZh ? '/zh' : ''}${compResultHref(slug, target, data.users[String(target.number)])}`;
+      const href = localizedCompetitionHref(compResultHref(slug, target, data.users[String(target.number)]));
       // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Canonicalize record deep link without RSC navigation flash.
       window.history.replaceState(window.history.state, '', href);
       onResultPathChange(parseCompResultPath(href));
     }
   }, [recordParam, data, slug, fullLoaded, eventParam, isZh, onResultPathChange]);
-  const [infoResult, setInfoResult] = useState<CompInfo | null | undefined>(() => cachedCompInfo(slug) ?? undefined);
-  const compInfoSettled = infoResult !== undefined && !infoResult?.provisional;
-  const compInfo = infoResult ?? null;
-  const [countryHint, setCountryHint] = useState(() => compFlagIso2(slug));
-  const compIso2 = compInfo?.country_iso2 || countryHint || compFlagIso2(slug);
   useEffect(() => {
     if (!slug) return;
     let cancel = false;
@@ -842,7 +632,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     return () => { cancel = true; stop(); };
   }, [slug]);
   useEffect(() => {
-    if (!isZh || !slug || compIso2.toLowerCase() !== 'cn') {
+    if (!isZh || !slug || compIso2 !== 'cn') {
       if (!isZh || compIso2) setCubingZh(null);
       return;
     }
@@ -865,19 +655,6 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     if (ev?.rs.some(r => r.i === roundUrlParam)) return roundUrlParam;
     return '';
   }, [roundUrlParam, data, eventParam]);
-  // 未来/未开始比赛无任何成绩 → 默认显示预排名;报名开始前(连预排名都还没人报名)默认显示赛程;
-  // 有成绩或用户显式选择则按选择.
-  const hasResults = useMemo(
-    () => !!data && Object.values(data.resultsByRound).some(arr => arr.length > 0),
-    [data],
-  );
-  const timing = useCompetitionWindow(data, compInfo);
-  // Skip result-only requests until the first round. The window wakes at the scheduled
-  // start and an early score always wins over the scheduled time.
-  const awaitingStart = timing.upcoming && !hasResults;
-  // 成绩变更(取消 / 修正,可多次):整场比赛一次拉取,按 (wcaId|event|轮) 索引;
-  // 行内在当前值前划掉历次旧值,编辑/提议全在点成绩弹窗内做。compId 即 WCA 比赛 id(规整后 slug)。
-  const { map: changeMap, refresh: refreshChanges } = useCompRowChangeMap(awaitingStart ? null : slug);
   useEffect(() => {
     let alive = true;
     setReconMap(null);
@@ -982,26 +759,30 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   }, [explicitView, data, hasResults, compInfoSettled, inProgress, timing.upcoming, viewParam, setExplicitView]);
   const schedView: 'calendar' | 'table' | 'poster' = layoutParam === 'table' || layoutParam === 'poster' ? layoutParam : 'calendar';
   const [zoneMenuSlug, setZoneMenuSlug] = useState('');
-  const [venue, setVenue] = useState<{ slug: string; zone?: string }>();
   useEffect(() => {
-    if (!slug || zoneMenuSlug !== slug) return;
+    if (!slug || zoneMenuSlug !== slug || venueZone) return;
     const request = new AbortController();
     void fetchCompSchedule(slug, request.signal).then(schedule => {
       if (!request.signal.aborted) setVenue({ slug, zone: schedule?.venues[0]?.timezone });
     });
     return () => request.abort();
-  }, [slug, zoneMenuSlug]);
+  }, [slug, zoneMenuSlug, venueZone]);
   const [loadedSchedule, setLoadedSchedule] = useState<{ slug: string; eventIds: string[] }>();
   useEffect(() => {
     if (!slug) return;
     if (!isSchedule) {
       // Warm only the small schedule proxy. The full WCIF fallback is for explicit views.
-      if (!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) void prefetchCompSchedule(slug);
-      return;
+      if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+      let active = true;
+      void prefetchCompSchedule(slug).then(schedule => {
+        if (active && schedule?.venues[0]?.timezone) setVenue({ slug, zone: schedule.venues[0].timezone });
+      });
+      return () => { active = false; };
     }
     const request = new AbortController();
     void fetchCompSchedule(slug, request.signal).then(schedule => {
       if (request.signal.aborted) return;
+      if (schedule?.venues[0]?.timezone) setVenue({ slug, zone: schedule.venues[0].timezone });
       setLoadedSchedule({ slug, eventIds: [...new Set(schedule?.activities.map(eventOfActivity).filter(Boolean))] });
     });
     void import('./ScheduleView').catch(() => {});
@@ -1033,6 +814,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     const fresh = opts?.fresh ?? false;
     const only = opts?.only;
     setError(null);
+    setRetryTime('');
     setProgress(null);
     let done = false;
     let es: EventSource | null = null;
@@ -1062,21 +844,35 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
       setProgress(null);
       cancel();
     };
-    const deadline = setTimeout(() => failWith(tr({
+    const timeOut = () => failWith(tr({
       zh: '比赛数据加载超时，请重试。',
       en: 'Loading competition data timed out. Please try again.',
-    })), 75_000);
+    }));
+    let deadline = setTimeout(timeOut, 75_000);
 
     let retried = !!opts?.resume;
-    const retryBusy = (retryAfter: number, retry: () => void) => {
+    const retryBusy = (retryAfter: number, retry: () => void, rateLimited = false) => {
       if (done) return;
-      if (retried || retryAfter > 30) {
-        failWith(tr({ zh: '成绩服务繁忙，请稍后重试。', en: 'Competition results are busy. Please try again shortly.' }));
+      if (retried || retryAfter > (rateLimited ? 300 : 30)) {
+        failWith(rateLimited
+          ? tr({ zh: '访问暂时受限，请稍后重试。', en: 'Requests are temporarily limited. Please try again later.' })
+          : tr({ zh: '成绩服务繁忙，请稍后重试。', en: 'Competition results are busy. Please try again shortly.' }));
         return;
       }
       retried = true;
-      const timer = setTimeout(retry, Math.max(1, retryAfter || 5) * 1000);
-      apiAbort.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+      const delay = Math.max(1, retryAfter || 5) * 1000;
+      if (rateLimited) {
+        setRetryTime(new Date(Date.now() + delay).toLocaleTimeString([], { hour12: false }));
+      }
+      // A gateway cooldown can outlast the request timeout. Keep one cancellable
+      // timer and give the single retry its own network deadline.
+      clearTimeout(deadline);
+      deadline = setTimeout(() => {
+        if (done) return;
+        setRetryTime('');
+        deadline = setTimeout(timeOut, 75_000);
+        retry();
+      }, delay);
     };
 
     const handleLimit = async (response: Response, retry: () => void) => {
@@ -1099,12 +895,15 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         failWith(tr({ zh: '验证暂时不可用，请稍后重试。', en: 'Verification is temporarily unavailable. Please try again later.' }));
         return;
       }
-      retryBusy(seconds, retry);
+      // The gateway returns an empty or HTML 429, unlike the API's JSON
+      // session, rebuild and upstream limits. Never switch transports here.
+      retryBusy(seconds, retry, response.status === 429 && !reason?.code);
     };
 
+    const failUpdate = () => failWith(tr({ zh: '暂时无法更新，请稍后重试。', en: 'Unable to update right now. Please try again later.' }));
     const startSse = async (resume = false) => {
       try { await ensureCompetitionAccess(); } catch (error) {
-        if (!(error instanceof CompetitionVerificationRequired)) failWith((error as Error).message);
+        if (!(error instanceof CompetitionVerificationRequired)) failWith(tr({ zh: '验证暂时不可用，请稍后重试。', en: 'Verification is temporarily unavailable. Please try again later.' }));
         return;
       }
       if (done || apiAbort.signal.aborted) return;
@@ -1127,13 +926,13 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                 await handleLimit(r, fallback);
                 return;
               }
-              const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
-              throw new Error(j.error || `HTTP ${r.status}`);
+              failUpdate();
+              return;
             }
             return r.json();
           })
           .then(j => { if (j) finishWith(j); })
-          .catch(e => { if ((e as Error).name !== 'AbortError') failWith((e as Error).message); });
+          .catch(e => { if ((e as Error).name !== 'AbortError') failUpdate(); });
       };
       es.addEventListener('progress', (ev) => {
         if (done) return;
@@ -1143,8 +942,8 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         try {
           const j = JSON.parse((ev as MessageEvent).data) as CompData;
           finishWith(j);
-        } catch (e) {
-          failWith((e as Error).message);
+        } catch {
+          failUpdate();
         }
       });
       es.addEventListener('error', (ev) => {
@@ -1158,11 +957,11 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
               retryBusy(j.retryAfter, startSse);
               return;
             }
-            if (j.error) { failWith(j.error); return; }
+            if (j.error) { failUpdate(); return; }
           }
         } catch { /* ignore */ }
         if (resume) {
-          failWith(tr({ zh: '暂时无法更新，请稍后重试。', en: 'Unable to update right now. Please try again later.' }));
+          failUpdate();
           return;
         }
         fallback();
@@ -1203,7 +1002,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
           finishWith(await response.json());
         } catch (e) {
           if (e instanceof CompetitionVerificationRequired || (e as Error).name === 'AbortError' || done) return;
-          failWith(tr({ zh: '暂时无法更新，请稍后重试。', en: 'Unable to update right now. Please try again later.' }));
+          failUpdate();
         }
       };
       // Strict Mode may discard this mount before any browser request is needed.
@@ -1649,12 +1448,12 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
       <img src="/icons/upstream/wca.svg" alt="" /> WCA
     </a>
   );
-  const scheduleContent = (name: string) => schedView === 'poster' ? (
+  const scheduleContent = () => schedView === 'poster' ? (
     <CompPoster
       tz={zone}
       slug={slug}
-      compName={name}
-      compIso2={compInfo?.country_iso2?.toLowerCase() || compFlagIso2(slug)}
+      compName={heading}
+      compIso2={compIso2}
       info={compInfo}
       isZh={isZh}
     />
@@ -1663,7 +1462,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
       tz={zone}
       slug={slug}
       isZh={isZh}
-      compName={name}
+      compName={compNameTitle}
       view={schedView}
       detailsExpanded={schedDetailsExpanded}
       eventFilter={schedSelectedSet}
@@ -1684,7 +1483,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         </span>
       </span>
       <CompetitionCalendarButton key={slug} cancelled competition={{
-        id: slug, title: compInfo.name, location: compInfo.city,
+        id: slug, ...presentation.calendar,
         startDate: compInfo.start_date, endDate: compInfo.end_date,
       }} />
     </div>
@@ -1696,7 +1495,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         <PageHeading backHref="/wca/comp" titleClassName="comp-detail-title">
           <span className="comp-title-main">
             <Flag iso2={compInfo.country_iso2} className="comp-flag comp-title-flag" />
-            {localizeCompName(slug, decodeEntities(compInfo.name), isZh, { date: compInfo.start_date, explicitNameZh: cubingZh?.nameZh })}
+            {heading}
           </span>
           {wcaLink && <CompetitionActions key={slug}>{wcaLink}</CompetitionActions>}
         </PageHeading>
@@ -1704,12 +1503,17 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     );
     const pct = progress && progress.total > 0 ? Math.round(100 * progress.done / progress.total) : 0;
     const stepLabel = (() => {
+      if (retryTime) return tr({
+        zh: `访问暂时受限，将于本地时间 ${retryTime} 自动重试。`,
+        en: `Requests are temporarily limited. Retrying at ${retryTime} local time.`,
+      });
       if (!progress) return tr({ zh: '加载中…', en: 'Loading…'
     });
       const f = progress.filter ? ` ${progress.filter}` : '';
-      const map: Record<string, string> = (isZh
-              ? { 'meta': '读取比赛元数据', 'cubing.results': '加载成绩', 'cubing.filter': '加载分组成员', 'wca.fetch': '从 WCA 拉取', 'wca.transform': '解析 WCA 数据', 'wca_live.results': '从 WCA Live 拉取', 'wca_db.query': '从 WCA 数据库读取', 'wca_db.transform': '解析 WCA 数据' }
-              : { 'meta': 'Reading metadata', 'cubing.results': 'Loading results', 'cubing.filter': 'Loading filters', 'wca.fetch': 'Fetching WCA data', 'wca.transform': 'Parsing WCA data', 'wca_live.results': 'Loading from WCA Live', 'wca_db.query': 'Querying WCA database', 'wca_db.transform': 'Parsing WCA data' });
+      const map = tr<Record<string, string>>({
+        zh: { 'meta': '读取比赛元数据', 'cubing.results': '加载成绩', 'cubing.filter': '加载分组成员', 'wca.fetch': '从 WCA 拉取', 'wca.transform': '解析 WCA 数据', 'wca_live.results': '从 WCA Live 拉取', 'wca_db.query': '从 WCA 数据库读取', 'wca_db.transform': '解析 WCA 数据' },
+        en: { 'meta': 'Reading metadata', 'cubing.results': 'Loading results', 'cubing.filter': 'Loading filters', 'wca.fetch': 'Fetching WCA data', 'wca.transform': 'Parsing WCA data', 'wca_live.results': 'Loading from WCA Live', 'wca_db.query': 'Querying WCA database', 'wca_db.transform': 'Parsing WCA data' },
+      });
       return (map[progress.step] || progress.step) + f;
     })();
     return (
@@ -1736,7 +1540,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
           )}
           {isSimilar ? (
             <SimilarCompsView series={similarComps} sameCity={sameCityComps} isZh={isZh} lang={isZh ? 'zh' : 'en'} />
-          ) : showPublicSchedule ? scheduleContent(compInfo?.name ?? compNameTitle) : loading || refreshing ? (
+          ) : showPublicSchedule ? scheduleContent() : loading || refreshing ? (
             <div className="comp-loading" role="status">
               <div className="comp-loading-label">{stepLabel} {progress ? `(${progress.done}/${progress.total})` : ''}</div>
               <div className="comp-loading-bar"><div className="comp-loading-bar-fill" style={{ width: `${pct}%` }} /></div>
@@ -1745,7 +1549,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
             <div className="comp-err comp-err-block">
               <div className="comp-err-title">{tr({ zh: '加载失败', en: 'Failed to load' })}</div>
               <div className="comp-err-detail">{error || tr({ zh: '暂无比赛数据', en: 'Competition data is unavailable' })}</div>
-              <button type="button" className="comp-go-btn" onClick={refresh}>{tr({ zh: '重试', en: 'Retry' })}</button>
+              <button type="button" className="btn-primary" onClick={refresh}>{tr({ zh: '重试', en: 'Retry' })}</button>
             </div>
           )}
         </div>
@@ -1842,6 +1646,10 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   ) : null;
 
   return (
+    <CompetitionAttempts key={slug} competition={{
+      id: slug, name: decodeEntities(data.name), country_iso2: compIso2?.toUpperCase() ?? '',
+      start_date: compInfo?.start_date?.slice(0, 10) ?? '',
+    }}>
     <div className="comp-detail-page">
       <div className="comp-table-section">
         <header className="comp-detail-header">
@@ -1850,7 +1658,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
             {(() => {
               // 国家旗:compInfo(权威,来自比赛详情)优先,回退 slug 推断 —— 当天刚公示的比赛
               // compFlagIso2 还没数据,会丢旗 + 丢 cubing.com 图标,故用 compInfo 兜底。
-              const iso2 = compInfo?.country_iso2?.toLowerCase() || compFlagIso2(slug);
+              const iso2 = compIso2;
               const cubingSlug = data.cubingSlug || nameToCubingSlug(data.name) || wcaIdToCubingSlug(data.slug);
               // WCA Live 链接用内部数字 id(不含比赛名):有比赛 id 时深链到当前选中的轮次
               // (/competitions/<compLiveId>/rounds/<roundLiveId>),否则回退首页。
@@ -1858,7 +1666,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                 ? `https://live.worldcubeassociation.org/competitions/${data.wcaLiveId}${currentRound?.rd.liveId ? `/rounds/${currentRound.rd.liveId}` : ''}`
                 : 'https://live.worldcubeassociation.org/';
               // 未开始的比赛 WCA Live 上没有页面(404),已知 start_date 且晚于今天才隐藏。
-              const notStartedYet = !!compInfo?.start_date && compInfo.start_date.slice(0, 10) > toIsoDate(new Date());
+              const notStartedYet = timing.beforeVenueDay && !hasResults;
               const cubingUrl = `https://cubing.com/competition/${cubingSlug}${notStartedYet ? '' : '/live'}`;
               return (
                 <>
@@ -1873,7 +1681,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                     >
                       {/* 标题下面紧跟着「日期」字段 —— 名字里的年号是重复信息,剥掉(issue #65)。
                           复制走 resolveCompName 的原始全名、tab 标题走 compNameTitle,两处都仍带年号。 */}
-                      {localizeCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh, date: compInfo?.start_date })}
+                      {heading}
                     </button>
                     {nameCopied && <CopySuccessIcon size={18} className="comp-title-name-check" />}
                   </span>
@@ -1903,12 +1711,11 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                     />
                     {!compInfo?.cancelled_at && <CompetitionCalendarButton showLabel competition={{
                       id: slug,
-                      title: resolveCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh }),
+                      ...presentation.calendar,
                       startDate: compInfo?.provisional ? '' : compInfo?.start_date ?? '',
                       endDate: compInfo?.end_date ?? '',
-                      location: resolveCompLocation(compInfo, cubingZh, isZh).text,
                     }} />}
-                    <DisplayTimeZoneSelect compact venueZone={venue?.slug === slug ? venue?.zone : undefined}
+                    <DisplayTimeZoneSelect compact venueZone={venueZone}
                       onOpen={() => setZoneMenuSlug(slug)} />
                     {myRegistrationNumber !== null && (
                       <RegistrationNumber key={`registration-${slug}`} number={myRegistrationNumber} cubingSlug={cubingSlug} />
@@ -1969,7 +1776,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
             items={[
               ...(hasPodiumTab ? [{ value: 'podium' as const, label: compRecords.length || recordNews.length
                 ? tr({ zh: '纪录和领奖台', en: 'Records & Podiums' }) : tr({ zh: '领奖台', en: 'Podiums' }) }] : []),
-              { value: 'result', label: isZh ? '成绩' : isWca ? 'Results' : 'Live' },
+              { value: 'result', label: tr({ zh: '成绩', en: isWca ? 'Results' : 'Live' }) },
               { value: 'psych', label: tr({ zh: '预排名', en: 'Psych Sheet' }) },
               { value: 'schedule', label: tr({ zh: '赛程', en: 'Schedule' }) },
               ...(showScramblesTab ? [{ value: 'scramble' as const, label: tr({ zh: '打乱', en: 'Scrambles' }) }] : []),
@@ -2022,7 +1829,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         ) : isSimilar ? (
           <SimilarCompsView series={similarComps} sameCity={sameCityComps} isZh={isZh} lang={isZh ? 'zh' : 'en'} />
         ) : isSchedule ? (
-          scheduleContent(compNameTitle)
+          scheduleContent()
         ) : isPodium ? (
           <>
             {recordCounts && Object.values(recordCounts).some(count => count > 0) && <div className="comp-record-counts" title={tr({ zh: '全场所有轮次，单次与平均分别按最高纪录级别计数；新人世界纪录按首次还原与首场比赛另计', en: 'All rounds; each single and average counts at its highest record level. Newcomer WRs count separately for first solve and first competition.' })}>
@@ -2037,7 +1844,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                     className="comp-modal-copy-btn"
                     onClick={() => newsCopy.copy(recordNews.map((news, index) => {
                       const message = tr(news.message);
-                      return index === 0 ? `${message} | ${compNameTitle}${countryFlag(compFlagIso2(slug))}` : stripRecordNewsPrefix(message);
+                      return index === 0 ? `${message} | ${compNameTitle}${countryFlag(compIso2)}` : stripRecordNewsPrefix(message);
                     }).join('\n'), slug)}
                     title={tr({ zh: '复制全部纪录快讯', en: 'Copy all record news' })}
                     aria-label={tr({ zh: '复制全部纪录快讯', en: 'Copy all record news' })}
@@ -2052,8 +1859,8 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                     id: `${slug}-${index}`,
                     eventId: news.event,
                     competitionId: slug,
-                    formattedCn: `${news.message.zh} | ${compNameTitle}${countryFlag(compFlagIso2(slug))}`,
-                    formattedEn: `${news.message.en} | ${compNameTitle}${countryFlag(compFlagIso2(slug))}`,
+                    formattedCn: `${news.message.zh} | ${newsComp.zh}${countryFlag(compIso2)}`,
+                    formattedEn: `${news.message.en} | ${newsComp.en}${countryFlag(compIso2)}`,
                     href: `/wca/comp/${slug}?view=result&event=${news.event}${news.round ? `&round=${news.round}` : ''}`,
                   }))}
                 />
@@ -2079,7 +1886,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
               users={data.users}
               isZh={isZh}
               pbMap={pbMap}
-              compIso2={compFlagIso2(slug)}
+              compIso2={compIso2}
               changeMap={changeMap}
               compId={slug}
               compName={compNameTitle}
@@ -2114,13 +1921,13 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                     sr: matching ? original.sr : '', ar: matching ? original.ar : '' };
                 });
                 return <ResultsTable results={results} users={users} round={round} awardedPlaces={awardedPlaces}
-                  isZh={isZh} pbMap={pbMap} compIso2={compFlagIso2(slug)} compId={slug} compName={compNameTitle}
+                  isZh={isZh} pbMap={pbMap} compIso2={compIso2} compId={slug} compName={compNameTitle}
                   loggedIn={loggedIn} meWcaId={meWcaId} reconMap={reconMap}
                   onClickCuber={number => {
                     if (number > 0) setModal({ kind: 'round', number, eventId: first.eventId, roundId });
                     else {
                       const award = awardByNumber.get(number);
-                      if (award?.wcaId) window.location.assign(currentEntryHref((isZh ? '/zh' : '') + '/wca/persons/' + award.wcaId + '?tab=group-awards'));
+                      if (award?.wcaId) window.location.assign(currentEntryHref(localizedCompetitionHref('/wca/persons/' + award.wcaId + '?tab=group-awards')));
                     }
                   }} />;
               }} />
@@ -2146,7 +1953,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                 onChange={e => onChangeFilter(e.target.value)}
               >
                 {filterOptions.map(f => (
-                  <option key={f.value} value={f.value}>{(isZh ? f.labelZh : f.labelEn)}</option>
+                  <option key={f.value} value={f.value}>{tr({ zh: f.labelZh, en: f.labelEn })}</option>
                 ))}
               </select>}
               {hasMyResults && (
@@ -2171,7 +1978,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                 search={resultSearch}
                 isZh={isZh}
                 pbMap={pbMap}
-                compIso2={compFlagIso2(slug)}
+                compIso2={compIso2}
                 changeMap={changeMap}
                 memberSet={filterMemberSet}
                 onClickCuber={n => setModal({ kind: 'all', number: n })}
@@ -2186,7 +1993,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                 pbMap={pbMap}
                 advancers={advancers}
                 sortable
-                compIso2={compFlagIso2(slug)}
+                compIso2={compIso2}
                 changeMap={changeMap}
                 compId={slug}
                 compName={compNameTitle}
@@ -2228,9 +2035,8 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
           eventId={modal.eventId}
           roundId={modal.roundId}
           data={data}
-          compName={compNameTitle}
+          newsComp={newsComp}
           compStartDate={compInfo?.start_date ? compInfo.start_date.slice(0, 10) : ''}
-          compIso2={compInfo?.country_iso2?.toLowerCase() || compFlagIso2(slug)}
           isZh={isZh}
           pbMap={pbMap}
           changeMap={changeMap}
@@ -2275,6 +2081,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         />
       )}
     </div>
+    </CompetitionAttempts>
   );
 }
 
@@ -2604,7 +2411,7 @@ function CompInfoRows({
           <dd className="comp-info-value">
             {r.value}
             {i === 0 && pastRows.length > 0 && (
-              <PastRowsPopover rows={pastRows} isZh={isZh} />
+              <PastRowsPopover rows={pastRows} />
             )}
           </dd>
         </div>
@@ -2613,9 +2420,7 @@ function CompInfoRows({
   );
 }
 
-function PastRowsPopover({
-  rows, isZh,
-}: { rows: { label: string; value: React.ReactNode }[]; isZh: boolean }) {
+function PastRowsPopover({ rows }: { rows: { label: string; value: React.ReactNode }[] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -2641,7 +2446,7 @@ function PastRowsPopover({
         type="button"
         className="comp-info-past-trigger"
         onClick={() => setOpen(o => !o)}
-        aria-label={(isZh ? `已过期 ${rows.length} 项` : `${rows.length} past`)}
+        aria-label={tr({ zh: `已过期 ${rows.length} 项`, en: `${rows.length} past` })}
       >
         <Info size={14} />
       </button>
@@ -2752,7 +2557,7 @@ function ResultsTable({ results, search = '', users, round, isZh, pbMap, advance
   const handleEdit = useCallback((target: ResultChangeTarget) => handlers.current.onEdit?.(target), []);
   const handleRefresh = useCallback(() => handlers.current.onRefresh?.(), []);
 
-  if (!round) return null;
+  if (!round) return <div className="comp-empty" role="status">{tr({ zh: '暂无成绩', en: 'No results yet' })}</div>;
   const isAverageFormat = isAvgRankedFormat(round.f);
   // 多盲 Bo3 显示非官方 Mo3 平均(WCA 不追踪);Bo1/Bo2 无平均不显示
   const isMbldMo3 = isMbldEvent(round.e) && round.f === '3';
@@ -2928,20 +2733,15 @@ const ResultsTableRow = memo(function ResultsTableRow({
   if (!u) return null;
   const fullCuberName = displayCuberName(u.name, isZh);
   const cuberName = displayCuberName(u.name, isZh, { compactForeign: compIso2 === 'cn' && isZh });
-  const { singleRank, averageRank } = classifyPr(r, pb ?? null);
+  const wcaid = u.wcaid;
+  const { chain, best: effBest, average: effAvg, attempts, singleRank, averageRank, pendingVideos } =
+    resolveResultsTableRow(r, pb ?? null, wcaid ? changes : undefined);
   const singleBadge = prBadgeFor(singleRank);
   const averageBadge = prBadgeFor(averageRank);
-  const wcaid = u.wcaid;
-  // 只取 approved:pending 提议绝不进官方值,也不让其 note 漏到官方单元(见 splitChainByStatus)。
-  const { approved: chain } = splitChainByStatus(wcaid ? changes : undefined);
-  // 当前有效值 = live 值叠加变更链最新(行内改某次后即时反映)。
-  const effBest = effectiveFieldValue(chain, 'best', r.b);
-  const effAvg = effectiveFieldValue(chain, 'average', effectiveAvg(r));
-  const effAttempts = trimEmptyAttempts(effectiveAttempts(chain, r.v));
+  const effAttempts = trimEmptyAttempts(attempts);
   const penalties = effectiveAttemptPenalties(chain);
   const penaltyNote = effectiveAttemptPenaltyNote(chain);
   const approvedVideos = effectiveAttemptVideos(chain);
-  const pendingVideos = pendingAttemptVideos(chain);
   const calcHref = compId ? calcCompetitionHref({
     eventId: r.e,
     attempts: effAttempts,
@@ -2963,7 +2763,7 @@ const ResultsTableRow = memo(function ResultsTableRow({
       className={`${cls} comp-row-clickable`}
       onClick={() => onClickCuber(r.n)}
     >
-      <td className={`td-place${place === 1 ? ' is-gold' : place === 2 ? ' is-silver' : place === 3 ? ' is-bronze' : ''}`}>
+      <td className={`td-place${effBest <= 0 ? '' : place === 1 ? ' is-gold' : place === 2 ? ' is-silver' : place === 3 ? ' is-bronze' : ''}`}>
         {place ?? '-'}
         {calcHref && (
           <Link
@@ -3025,7 +2825,7 @@ const ResultsTableRow = memo(function ResultsTableRow({
           : undefined;
         // 复盘目标:有复盘→详情(所有人可看);没复盘→/recon/submit 预填身份字段。
         const reconHref = reconId
-          ? `/recon/${reconId}${isZh ? '?lang=zh' : ''}`
+          ? `/recon/${reconId}`
           : buildReconSubmitHref({
               wcaEventId: r.e, roundTypeId: r.r, solveNum: i + 1,
               personId: wcaid ?? '', personName: u.name ?? '', personCountry: regionToIso2(u.region),
@@ -3038,6 +2838,9 @@ const ResultsTableRow = memo(function ResultsTableRow({
           {hasSlot && (
             // 选手页同款统一弹窗:复盘 / 判罚原因 / 编辑提议 / 管理员变更记录(全站一致)。
             <AttemptPopover
+              competitionAttempt={av !== 0 && wcaid && isWcaIdFormat(wcaid) ? {
+                personId: wcaid, round: r.r, attempt: i + 1,
+              } : undefined}
               value={av}
               eventId={r.e}
               penalty={pen}
@@ -3155,7 +2958,7 @@ function PodiumView({ groups, users, isZh, pbMap, compIso2, onClickCuber, change
             reconMap={reconMap}
             onEdit={onEdit}
             onRefresh={onRefresh}
-            onClickCuber={n => onClickCuber(n, g.ev.i, g.rd.i)}
+            onClickCuber={n => onClickCuber(n, g.ev.i, g.rows.find(row => row.n === n)?.r ?? g.rd.i)}
           />
         </section>
       ))}
@@ -3319,7 +3122,7 @@ function CombinedDualRoundsTable({ data, ev, r1, r2, search = '', isZh, pbMap, c
             <th className="th-dual-round">
               <span className="wp-th-info">
                 {tr({ zh: '轮次', en: 'Round' })}
-                <InfoTooltip content={(isZh ? ROUND_HINT_ZH : ROUND_HINT_EN)} />
+                <InfoTooltip content={tr({ zh: ROUND_HINT_ZH, en: ROUND_HINT_EN })} />
               </span>
             </th>
             {(() => {
@@ -3347,7 +3150,7 @@ function CombinedDualRoundsTable({ data, ev, r1, r2, search = '', isZh, pbMap, c
               const isBetter = sr.roundNo === row.betterRound;
               const { chain, best: effBest, average: effAvg, attempts: effAttemptsFull } =
                 resolveEffectiveRoundValues(sr.res, u.wcaid, changeMap);
-              const { singleRank, averageRank } = classifyPr({ ...sr.res, b: effBest, a: effAvg }, pb);
+              const { singleRank, averageRank } = classifyPr(sr.res, pb, effBest, effAvg);
               const singleBadge = prBadgeFor(singleRank);
               const averageBadge = prBadgeFor(averageRank);
               const atts = trimEmptyAttempts(effAttemptsFull);
@@ -3433,26 +3236,17 @@ function rankEventPsych(
   data: CompData,
   eventId: string,
   pbMap: Record<string, PbByEvent | null>,
-): { rankOf: Map<number, number>; participants: number } {
-  const numbers = new Set<number>();
-  for (const rd of data.events.find(e => e.i === eventId)?.rs ?? []) {
-    for (const r of data.resultsByRound[`${eventId}:${rd.i}`] ?? []) numbers.add(r.n);
-  }
-  if (numbers.size === 0) {
-    for (const u of Object.values(data.users)) {
-      if (u.eventIds?.includes(eventId)) numbers.add(u.number);
-    }
-  }
+  numbers: ReadonlySet<number> | undefined,
+): Map<number, number> {
   const ev = data.events.find(e => e.i === eventId);
   const fmt = ev?.rs[ev.rs.length - 1]?.f ?? '';
   const singleRanked = isBlindAvgEvent(eventId) || !isAvgRankedFormat(fmt);
-  const arr = [...numbers].map(n => {
+  const arr = [...(numbers ?? [])].map(n => {
     const u = data.users[String(n)];
     const pb = u?.wcaid ? pbMap[u.wcaid] : null;
     return { n, single: pb?.[eventId]?.single?.best, average: pb?.[eventId]?.average?.best };
   });
-  const rankOf = computePsychTieRanks(arr, singleRanked);
-  return { rankOf, participants: arr.length };
+  return computePsychTieRanks(arr, singleRanked);
 }
 
 interface PsychSheetProps {
@@ -3466,44 +3260,43 @@ interface PsychSheetProps {
 function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetProps) {
   const user = useAuthUser();
   const [teamFilter, setTeamFilter] = useState('');
-  const directory = useWcaTeams(Object.values(data.users).flatMap(u => u.wcaid ? [u.wcaid] : []));
-  const filteredTeamMembers = new Set(directory.assignments.filter(a => String(a.teamId) === teamFilter).map(a => a.wcaId));
-  const matchesTeam = (u: User) => !teamFilter || filteredTeamMembers.has(u.wcaid ?? '');
-  const teamSelector = <ListSelect
-    value={teamFilter} onChange={setTeamFilter}
-    items={wcaTeamSelectItems(directory.teams)}
-    allLabel={tr({ zh: '全部战队', en: 'All teams' })}
-    ariaLabel={tr({ zh: '战队', en: 'Team' })}
-    disabled={!directory.ready} searchable
-  />;
+  const directory = useWcaTeams([]);
+  const [membership, setMembership] = useState<{ team: string; ids: Set<string> | null } | null>(null);
+  const [teamRetry, setTeamRetry] = useState(0);
+  useEffect(() => {
+    setMembership(null);
+    if (!teamFilter) return;
+    const controller = new AbortController();
+    fetchTeamMemberIds(teamFilter, controller.signal).then(ids => {
+      if (!controller.signal.aborted) setMembership({ team: teamFilter, ids });
+    }).catch(() => {
+      if (!controller.signal.aborted) setMembership({ team: teamFilter, ids: null });
+    });
+    return () => controller.abort();
+  }, [teamFilter, teamRetry]);
+  const filteredTeamMembers = membership?.team === teamFilter ? membership.ids : undefined;
+  const matchesTeam = (u: User) => !teamFilter || filteredTeamMembers?.has(u.wcaid ?? '');
+  const teamSelector = directory.failed
+    ? <button type="button" className="btn-secondary" onClick={directory.retry}>
+        {tr({ zh: '战队加载失败，重试', en: 'Team lookup failed. Retry' })}
+      </button>
+    : <ListSelect
+        value={teamFilter} onChange={setTeamFilter}
+        items={wcaTeamSelectItems(directory.teams)}
+        allLabel={tr({ zh: '全部战队', en: 'All teams' })}
+        ariaLabel={tr({ zh: '战队', en: 'Team' })}
+        disabled={!directory.ready} searchable
+      />;
 
   // 0 项 = 报名名单; 1 项 = 单项预排名; 2+ 项 = 名次和 (下方 sorRows 分支).
   const eventId = eventIds.length === 1 ? eventIds[0]! : '';
   const router = useRouter();
   // 预排名整行点击:有 WCA ID 直接去选手主页;无 ID 的新人退回弹窗.
   const onRowClick = (u: User) => {
-    if (u.wcaid) router.push(`/${(i18n.language.startsWith('zh') ? 'zh' : 'en')}/wca/persons/${u.wcaid}`);
+    if (u.wcaid) router.push(localizedCompetitionHref(`/wca/persons/${u.wcaid}`));
     else onClickCuber(u.number);
   };
-  const userEvents = useMemo(() => {
-    const map = new Map<number, string[]>();
-    for (const ev of data.events) {
-      const inEvent = new Set<number>();
-      for (const rd of ev.rs) {
-        for (const r of data.resultsByRound[`${ev.i}:${rd.i}`] ?? []) inEvent.add(r.n);
-      }
-      for (const n of inEvent) {
-        if (!map.has(n)) map.set(n, []);
-        map.get(n)!.push(ev.i);
-      }
-    }
-    if (map.size === 0) {
-      for (const u of Object.values(data.users)) {
-        if (u.eventIds?.length) map.set(u.number, [...u.eventIds]);
-      }
-    }
-    return map;
-  }, [data]);
+  const { userEvents, entrants } = useMemo(() => buildPsychRoster(data), [data]);
 
   // 按单次排名的项目 (盲拧 + bo1/bo2/bo3 等非平均赛制):预排名也按单次排序、单次列在前.
   const singleRanked = useMemo(() => {
@@ -3516,17 +3309,8 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
 
   const psychRows = useMemo(() => {
     if (!eventId) return [];
-    const numbers = new Set<number>();
-    for (const rd of data.events.find(e => e.i === eventId)?.rs ?? []) {
-      for (const r of data.resultsByRound[`${eventId}:${rd.i}`] ?? []) {
-        numbers.add(r.n);
-      }
-    }
-    if (numbers.size === 0) {
-      for (const u of Object.values(data.users)) {
-        if (u.eventIds?.includes(eventId)) numbers.add(u.number);
-      }
-    }
+    const numbers = entrants.get(eventId);
+    if (!numbers) return [];
     const rankKey = (v: number | undefined) => (v && v > 0 ? v : Infinity);
     const cmp = (a: number, b: number) => a < b ? -1 : a > b ? 1 : 0;
     const arr = [...numbers]
@@ -3552,7 +3336,7 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
       return cmp(rankKey(x.single), rankKey(y.single));
     });
     return arr;
-  }, [data, eventId, pbMap, singleRanked]);
+  }, [data, entrants, eventId, pbMap, singleRanked]);
 
   const rosterRows = useMemo(() => {
     if (eventId) return [];
@@ -3565,26 +3349,17 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
   // (比该项倒数第一再差一名), 与 /wca/sum-of-ranks 口径一致. 全程用已加载的 pbMap, 不发请求.
   const sorRows = useMemo(() => {
     if (eventIds.length < 2) return [];
-    const perEvent = eventIds.map(e => ({ e, ...rankEventPsych(data, e, pbMap) }));
+    const perEvent = eventIds.map(e => rankEventPsych(data, e, pbMap, entrants.get(e)));
     const numbers = new Set<number>();
-    for (const pe of perEvent) for (const n of pe.rankOf.keys()) numbers.add(n);
+    for (const pe of perEvent) for (const n of pe.keys()) numbers.add(n);
     const rows = [...numbers].map(n => {
       const u = data.users[String(n)];
       if (!u) return null;
-      let total = 0;
-      let done = 0;
-      const ranks = perEvent.map(pe => {
-        const rk = pe.rankOf.get(n);
-        if (rk != null) { total += rk; done += 1; return { rank: rk, missing: false }; }
-        const penalty = pe.participants + 1;
-        total += penalty;
-        return { rank: penalty, missing: true };
-      });
-      return { n, u, ranks, total, done };
+      return { n, u, ...sumPsychRanks(n, perEvent) };
     }).filter((x): x is NonNullable<typeof x> => x !== null);
     rows.sort((a, b) => a.total - b.total || b.done - a.done || a.n - b.n);
     return rows;
-  }, [data, eventIds, pbMap]);
+  }, [data, entrants, eventIds, pbMap]);
 
   // 单项预排名:点「平均 / 单次」列头排序(升→降→取消);无成绩(无 PB)恒垫底,默认 null=按预排名序。
   const [sort, setSort] = useState<{ key: 'average' | 'single' | null; dir: 'asc' | 'desc' }>({ key: null, dir: 'asc' });
@@ -3605,6 +3380,18 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
       return dir === 'asc' ? va - vb : vb - va;
     });
   }, [psychRows, sort]);
+
+  if (teamFilter && !filteredTeamMembers) {
+    return <div className="comp-selectors">
+      {teamSelector}
+      {filteredTeamMembers === null
+        ? <button type="button" className="btn-secondary"
+            onClick={() => setTeamRetry(value => value + 1)}>
+            {tr({ zh: '战队加载失败，重试', en: 'Team lookup failed. Retry' })}
+          </button>
+        : <LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator>}
+    </div>;
+  }
 
   if (eventIds.length >= 2) {
     let prevSorPos = 0;
@@ -3859,7 +3646,7 @@ interface CuberModalProps {
   onClose: () => void;
 }
 
-function CuberModal({ number, data, isZh, pbMap, changeMap, personal = false, loading = false, onSelectRound, onClose }: CuberModalProps) {
+export function CuberModal({ number, data, isZh, pbMap, changeMap, personal = false, loading = false, onSelectRound, onClose }: CuberModalProps) {
   const [search, setSearch] = useState('');
   const backdropProps = useModalBackdrop(onClose);
   const [downloadState, setDownloadState] = useState<'idle' | 'busy' | 'error'>('idle');
@@ -3891,22 +3678,13 @@ function CuberModal({ number, data, isZh, pbMap, changeMap, personal = false, lo
       for (const rd of ev.rs) {
         const arr = data.resultsByRound[roundKey(ev.i, rd.i)] || [];
         const hit = arr.find(r => r.n === number);
-        if (hit) {
-          const { approved: chain } = splitChainByStatus(u.wcaid
-            ? changeMap?.get(personRoundChangeKey(u.wcaid, ev.i, rd.i)) : undefined);
-          evRows.push({ ev, rd, result: {
-            ...hit,
-            b: effectiveFieldValue(chain, 'best', hit.b),
-            a: effectiveFieldValue(chain, 'average', hit.a),
-            v: effectiveAttempts(chain, hit.v),
-          } });
-        }
+        if (hit) evRows.push({ ev, rd, result: hit });
       }
       evRows.reverse();
       out.push(...evRows);
     }
     return out;
-  }, [u, data, number, changeMap]);
+  }, [u, data, number]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -3999,11 +3777,11 @@ function CuberModal({ number, data, isZh, pbMap, changeMap, personal = false, lo
               <Download size={14} />
             </button>
           </div>
-          <button type="button" className="comp-modal-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="comp-modal-close" onClick={onClose} aria-label={tr({ zh: '关闭', en: 'Close' })}>
             <XIcon size={18} />
           </button>
         </header>
-        <div className="comp-modal-body">
+        <div className="comp-modal-body" data-table-scroll>
           {loading ? (
             <div className="comp-empty" role="status"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>
           ) : groups.length === 0 ? (
@@ -4096,11 +3874,9 @@ interface RoundResultModalProps {
   eventId: string;
   roundId: string;
   data: CompData;
-  compName: string;
+  newsComp: ReturnType<typeof recordCompetition>;
   /** 比赛首日 ISO 日期(yyyy-mm-dd),副标题第一行用 */
   compStartDate?: string;
-  /** 比赛所在国家 iso2(小写),副标题第一行国旗用 */
-  compIso2?: string;
   isZh: boolean;
   pbMap: Record<string, PbByEvent | null>;
   changeMap?: Map<string, ResultChange[]>;
@@ -4108,7 +3884,9 @@ interface RoundResultModalProps {
   onClose: () => void;
 }
 
-function RoundResultModal({ number, eventId, roundId, data, compName, compStartDate, compIso2, isZh, pbMap, changeMap, onShowAll, onClose }: RoundResultModalProps) {
+function RoundResultModal({ number, eventId, roundId, data, newsComp, compStartDate, isZh, pbMap, changeMap, onShowAll, onClose }: RoundResultModalProps) {
+  const { zh: compNameZh, en: compNameEn, iso2: compIso2 } = newsComp;
+  const compName = tr({ zh: compNameZh, en: compNameEn });
   const backdropProps = useModalBackdrop(onClose);
   const { copied, copy } = useCopy();
   const [copying, setCopying] = useState(false);
@@ -4138,14 +3916,11 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
 
     const { best: effBest, average: effAvg } = resolveEffectiveRoundValues(result, u.wcaid, changeMap);
     const pb = pbMap[u.wcaid];
-    const { singleRank, averageRank } = classifyPr({ ...result, b: effBest, a: effAvg }, pb);
+    const { singleRank, averageRank } = classifyPr(result, pb, effBest, effAvg);
     const singleTagForCopy = result.sr ? String(result.sr) : (singleRank ? 'PR' : '');
     const avgTagForCopy = result.ar ? String(result.ar) : (averageRank ? 'PR' : '');
 
     const personIso2 = regionToIso2(u.region).toUpperCase();
-    const compNameZh = localizeCompName(data.slug, decodeEntities(data.name), true);
-    const compNameEn = localizeCompName(data.slug, decodeEntities(data.name), false);
-    const compIso2 = compFlagIso2(data.slug);
     const url = typeof window !== 'undefined' ? window.location.href : '';
     const events: Array<Record<string, unknown>> = [];
     const newcomerSource = (type: 'single' | 'average') => data.newcomerRecords?.find(record =>
@@ -4187,7 +3962,7 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
         return json.error ? null : json;
       })
       .catch(() => null);
-  }, [data, number, eventId, roundId, pbMap, changeMap]);
+  }, [data, number, eventId, roundId, pbMap, changeMap, compNameZh, compNameEn, compIso2]);
 
   useEffect(() => {
     const u = data.users[String(number)];
@@ -4198,7 +3973,7 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
     if (!u || !ev || !rd || !result) return;
     const { best: effBest, average: effAvg } = resolveEffectiveRoundValues(result, u.wcaid, changeMap);
     const pb = pbMap[u.wcaid];
-    const { singleRank, averageRank } = classifyPr({ ...result, b: effBest, a: effAvg }, pb);
+    const { singleRank, averageRank } = classifyPr(result, pb, effBest, effAvg);
     const country = regionToIso2(u.region).toUpperCase();
     const hasOfficialAvgRank = isAvgRankedFormat(rd.f) || isBlindAvgEvent(eventId);
     // PR(rank 1)或带地区纪录标签(sr/ar)都要世界名次:前者显示 PR/WRn,后者显示 记录/WRn。
@@ -4229,7 +4004,7 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
   const { chain, best: effBest, average: effAvg, attempts: effAttemptsFull } =
     resolveEffectiveRoundValues(result, u.wcaid, changeMap);
   const pb = pbMap[u.wcaid];
-  const { singleRank, averageRank } = classifyPr({ ...result, b: effBest, a: effAvg }, pb);
+  const { singleRank, averageRank } = classifyPr(result, pb, effBest, effAvg);
   const singleBadge = prBadgeFor(singleRank);
   const averageBadge = prBadgeFor(averageRank);
   const showAvgSection = shouldShowRoundAverage(eventId, rd.f);
@@ -4318,7 +4093,7 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
     try {
       const json = await prefetchRef.current;
       if (!json) throw new Error('prefetch failed');
-      const text = `${isZh ? json.cn : json.en}\n${json.url}`;
+      const text = `${tr({ zh: json.cn, en: json.en })}\n${json.url}`;
       if (!await copy(text)) console.error('[comp copy] clipboard write failed');
     } catch (error) {
       console.error('[comp copy] failed:', error);
@@ -4376,7 +4151,7 @@ function RoundResultModal({ number, eventId, roundId, data, compName, compStartD
               flag={<><Flag iso2={iso2} className="comp-flag" />{' '}</>} />
             {place !== null && <span className="comp-round-modal-place">#{place}</span>}
           </div>
-          <button type="button" className="comp-modal-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="comp-modal-close" onClick={onClose} aria-label={tr({ zh: '关闭', en: 'Close' })}>
             <XIcon size={18} />
           </button>
         </header>

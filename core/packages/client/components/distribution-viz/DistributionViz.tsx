@@ -13,8 +13,8 @@ import { Download } from '@app-foundation/icons/lucide';
 import { Spinner } from '@/components/Spinner/Spinner';
 import { useVizStore } from './_stores/viz_store';
 import { download as downloadCsv } from './_engine/csv_export';
-import { playerHSL } from './_engine/data_fetch';
-import VizCanvas from './_components/VizCanvas';
+import { MAX_PLAYERS, playerHSL, playerLabel } from './_engine/data_fetch';
+import VizCanvas, { EMPTY_STATS } from './_components/VizCanvas';
 import type { StatsCallback, RidgeHighlightCallback } from './_components/VizCanvas';
 import StatsBar from './_components/StatsBar';
 import PlayControls from './_components/PlayControls';
@@ -49,7 +49,9 @@ export default function DistributionViz({ wcaId, eventId }: Props) {
   const loadSingle = useVizStore(s => s.loadSingle);
   const reloadAllPlayers = useVizStore(s => s.reloadAllPlayers);
 
-  const [loading, setLoading] = useState(false);
+  const loading = useVizStore(s => s.loading);
+  const error = useVizStore(s => s.error);
+  const retryAddId = useVizStore(s => s.retryAddId);
   const [ridgeHighlight, setRidgeHighlight] = useState(-1);
 
   // country_flags.json 异步加载;ready 后触发重渲染让 chip 拿到 iso2
@@ -61,10 +63,7 @@ export default function DistributionViz({ wcaId, eventId }: Props) {
   void flagVer;
 
   // 统计面板数据(VizCanvas 每帧回调)
-  const [stats, setStats] = useState({
-    mean: '--', std: '--', syncLabel: '把数', syncValue: '--',
-    compName: '--', delta: 0, improved: false, regressed: false,
-  });
+  const [stats, setStats] = useState(EMPTY_STATS);
   const onStats: StatsCallback = useCallback((s) => setStats(s), []);
   const onRidgeHighlight: RidgeHighlightCallback = useCallback((idx) => setRidgeHighlight(idx), []);
 
@@ -73,26 +72,18 @@ export default function DistributionViz({ wcaId, eventId }: Props) {
   //   · 主选手是本人但项目变了(上方图标条切项目) → reloadAllPlayers 按新项目重载(保留对比集)
   useEffect(() => {
     const st = useVizStore.getState();
-    const primaryIsPerson = st.players[0]?.wcaId === wcaId;
+    const primaryIsPerson = st.selectedIds[0] === wcaId;
     if (!primaryIsPerson) {
-      setLoading(true);
-      loadSingle(wcaId, eventId).finally(() => setLoading(false));
-    } else if (st.currentEventId !== eventId) {
-      setLoading(true);
-      reloadAllPlayers(eventId).finally(() => setLoading(false));
+      void loadSingle(wcaId, eventId);
+    } else if (st.currentEventId !== eventId || (!st.loading && !st.players.length)) {
+      void reloadAllPlayers(eventId);
     }
   }, [wcaId, eventId, loadSingle, reloadAllPlayers]);
 
   // 搜索叠加对比选手(在当前项目加载)
-  const handlePersonSelect = useCallback(async (person: { wcaId?: string } | null) => {
-    if (!person?.wcaId) return;
-    setLoading(true);
-    try {
-      await addPlayer(person.wcaId, useVizStore.getState().currentEventId);
-    } finally {
-      setLoading(false);
-    }
-  }, [addPlayer]);
+  const handlePersonSelect = useCallback((person: { wcaId?: string } | null) => {
+    if (person?.wcaId) void addPlayer(person.wcaId, eventId);
+  }, [addPlayer, eventId]);
 
   // CSV 下载(多选手时弹选择菜单)
   const [csvMenuOpen, setCsvMenuOpen] = useState(false);
@@ -140,7 +131,7 @@ export default function DistributionViz({ wcaId, eventId }: Props) {
               {players.map((p, i) => (
                 <button key={p.wcaId} type="button" className="csv-menu-item" onClick={() => downloadForPlayer(i)}>
                   <span data-corner-shape="round" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: playerHSL(i), marginRight: 6 }} />
-                  {p.nameZh || p.name} ({p.wcaId})
+                  {playerLabel(p)} ({p.wcaId})
                 </button>
               ))}
             </div>
@@ -148,6 +139,17 @@ export default function DistributionViz({ wcaId, eventId }: Props) {
         </div>
       </div>
 
+      {error && <p role="alert">
+        {error === 'limit'
+          ? tr({ zh: `最多对比 ${MAX_PLAYERS} 位选手`, en: `Compare up to ${MAX_PLAYERS} cubers.` })
+          : tr({ zh: '选手成绩加载失败，请重试。', en: 'Could not load results. Please try again.' })}
+      </p>}
+      {error === 'load' && <button type="button" className="toolbar-btn" onClick={() => {
+        if (retryAddId) void addPlayer(retryAddId, eventId);
+        else void reloadAllPlayers(eventId);
+      }}>
+        {tr({ zh: '重新加载', en: 'Reload' })}
+      </button>}
       <ModeSelector />
 
       {/* 主可视化区域 */}

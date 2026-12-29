@@ -16,6 +16,10 @@ import { vizSurfaceBg } from '../_renderers/draw_utils';
 import { applyVizPalette, watchVizTheme } from '../theme-sync';
 
 // NOTE: 对外暴露统计回调类型
+export const EMPTY_STATS = {
+  mean: '--', std: '--', syncLabel: 'solve', syncValue: '--',
+  compName: '--', delta: 0, improved: false, regressed: false,
+};
 export type StatsCallback = (stats: {
   mean: string;
   std: string;
@@ -101,6 +105,7 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     if (s.players.length === 0) {
+      onStatsRef.current?.(EMPTY_STATS);
       ctx.fillStyle = vizSurfaceBg();
       ctx.fillRect(0, 0, s.cw, s.ch);
       return;
@@ -142,12 +147,12 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
       const ap = s.players[s.activePlayerIdx];
       const apFrame = result.apFrame ?? 0;
       const apEndIdx = result.apEndIdx ?? 0;
-      let syncLabel = '把数';
+      let syncLabel = 'solve';
       let syncValue = `#${apFrame + 1}–#${apEndIdx + 1}`;
       if (s.viewMode === 'cumHist') {
         syncValue = `#1-#${apEndIdx}`;
       } else if (s.syncMode === 'date') {
-        syncLabel = '日期';
+        syncLabel = 'date';
         syncValue = result.apDate || '--';
       }
 
@@ -157,7 +162,7 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
 
       cbStats({
         mean: fmtVal(currentMean, eventId),
-        std: isFMC(eventId) || isMBLD(eventId) ? 'σ ' + sd.toFixed(1) : 'σ ' + sd.toFixed(2) + 's',
+        std: result.apTimes.length === 1 ? '--' : isFMC(eventId) || isMBLD(eventId) ? 'σ ' + sd.toFixed(1) : 'σ ' + sd.toFixed(2) + 's',
         syncLabel,
         syncValue,
         compName: formatCompName(compName),
@@ -171,6 +176,8 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
       if (cbRidge && ap && s.viewMode === 'histogram') {
         cbRidge(apEndIdx);
       }
+    } else {
+      cbStats?.(EMPTY_STATS);
     }
   }, []);
 
@@ -193,7 +200,9 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
     // FIXME: 之前每次 subscribe 都直接调 drawFrame，而 drawFrame 内部
     // pushDeltaHistory 又写 store，导致 subscribe 再次触发 → 无限循环
     // 修复：用 rAF 合并同一帧内的多次 subscribe 通知
-    const unsub = useVizStore.subscribe(() => {
+    const unsub = useVizStore.subscribe((state, previous) => {
+      if (state.players !== previous.players || state.activePlayerIdx !== previous.activePlayerIdx ||
+          state.dataMode !== previous.dataMode) deltaHistRef.current = [];
       if (!rafPendingRef.current) {
         rafPendingRef.current = true;
         requestAnimationFrame(() => {

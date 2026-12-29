@@ -25,7 +25,7 @@
   font-size: 10.5px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   font-weight: 600;
 }
 .lucky-year-value {
@@ -69,7 +69,7 @@
 }
 .lucky-slider-note {
   font-size: 12px;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   margin: 8px 0 0;
   line-height: 1.5;
 }
@@ -129,7 +129,7 @@
   font-size: 10.5px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   font-weight: 600;
 }
 .lucky-stat-value {
@@ -173,7 +173,7 @@
 .lucky-card-id {
   font-family: Menlo, monospace;
   font-size: 11px;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
 }
 .lucky-card-badge {
   margin-left: auto;
@@ -182,7 +182,7 @@
   font-weight: 700;
 }
 .lucky-card-badge-approx {
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
 }
 .lucky-card-stats {
   display: grid;
@@ -198,7 +198,7 @@
   font-size: 10.5px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   font-weight: 600;
 }
 .lucky-card-stat-value {
@@ -238,7 +238,7 @@
   font-weight: 600;
   font-size: 12px;
   text-wrap: balance;
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   padding: 8px 10px;
   border-bottom: 1px solid var(--border-default);
 }
@@ -248,9 +248,9 @@
   font-family: Menlo, monospace;
 }
 .lucky-prob-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
-.lucky-prob-low { color: var(--faint-foreground); }
-.lucky-prob-mid { color: #ca8a04; font-weight: 600; }
-.lucky-prob-high { color: #16a34a; font-weight: 700; }
+.lucky-prob-low { color: var(--muted-foreground); }
+.lucky-prob-mid { color: color-mix(in srgb, var(--signal-warning) 56%, var(--foreground)); font-weight: 600; }
+.lucky-prob-high { color: color-mix(in srgb, var(--signal-success) 56%, var(--foreground)); font-weight: 700; }
 .lucky-prob-caption {
   font-size: 13px;
   color: var(--muted-foreground);

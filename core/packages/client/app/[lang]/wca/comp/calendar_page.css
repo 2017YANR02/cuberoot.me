@@ -232,9 +232,10 @@
     font-size: 0.8rem;
     text-align: center;
 }
-.calendar-page .mode-status.is-error {
-    background: #FCE9E3;
-    color: #A04A2E;
+.calendar-page .mode-status.is-error,
+.calendar-page .modal-cancelled-tag {
+    background: color-mix(in srgb, var(--destructive) 12%, var(--background));
+    color: color-mix(in srgb, var(--destructive) 45%, var(--foreground));
 }
 
 .calendar-page .event-chips {
@@ -710,9 +711,7 @@
     align-items: center;
     justify-content: center;
     padding: 1rem;
-    animation: modal-fade 0.18s ease-out;
 }
-@keyframes modal-fade { from { opacity: 0; } to { opacity: 1; } }
 
 .calendar-page .modal-panel {
     background: var(--surface);
@@ -723,24 +722,19 @@
     max-width: 560px;
     padding: 1.5rem;
     position: relative;
-    animation: modal-slide 0.2s ease-out;
-}
-@keyframes modal-slide {
-    from { transform: translateY(-12px); opacity: 0; }
-    to { transform: translateY(0); opacity: 1; }
 }
 
-.calendar-page .modal-close {
+.calendar-page .modal-panel > .modal-close {
     position: absolute;
     top: 12px;
     right: 14px;
     background: none;
     border: none;
     color: var(--text-sub);
-    font-size: 1.5rem;
-    line-height: 1;
+    width: 32px;
+    height: 32px;
     cursor: pointer;
-    padding: 4px 8px;
+    padding: 0;
     border-radius: 6px;
     transition: all 0.15s;
 }
@@ -1009,8 +1003,6 @@
     padding: 2px 8px;
     font-size: 0.7rem;
     font-weight: 600;
-    color: #A04A2E;
-    background: #FCE9E3;
     border-radius: 6px;
     vertical-align: middle;
     letter-spacing: 0.02em;

@@ -8,7 +8,7 @@ import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import Link from '@/components/AppLink';
 import { Tooltip } from '@/components/Tooltip';
 import { Flag as SharedFlag } from '@/components/Flag';
-import { tr } from '@/i18n/tr';
+import { tr, trFor } from '@/i18n/tr';
 import { localizeCity } from '@/lib/city-localize';
 import { compLinkProps } from '@/lib/comp-link';
 import { localizeCompName } from '@/lib/comp-localize';
@@ -162,13 +162,14 @@ function eventCellContent(
   meta: RoundMeta | undefined,
   isZh: boolean,
 ): { text: string; title?: string } {
+  const translate = trFor(isZh ? 'zh' : 'en');
   if (metric === 'rounds' || metric === 'regs') {
     const isRounds = metric === 'rounds';
     const value = (isRounds ? c.rounds : c.event_regs)?.[shortEid];
     const fallback = (isRounds ? c.planned_rounds : c.registered_by_event)?.[shortEid];
     if (value != null && (!isRounds || value > 0)) return { text: String(value) };
     if (fallback == null || (isRounds && fallback <= 0)) return { text: '' };
-    const label = isRounds ? tr({ zh: '计划轮次', en: 'Planned rounds' }) : tr({ zh: '报名人数', en: 'Registrations' });
+    const label = isRounds ? translate({ zh: '计划轮次', en: 'Planned rounds' }) : translate({ zh: '报名人数', en: 'Registrations' });
     return { text: String(fallback), title: label + ' ' + fallback };
   }
   if (!meta) return { text: '' };
@@ -178,25 +179,25 @@ function eventCellContent(
     return {
       text: meta.cum ? `∑${d}` : d,
       title: meta.cum
-        ? (isZh ? `累计时间上限 ${d}` : `Cumulative time limit ${d}`)
-        : (isZh ? `时间上限 ${d}` : `Time limit ${d}`),
+        ? translate({ zh: `累计时间上限 ${d}`, en: `Cumulative time limit ${d}` })
+        : translate({ zh: `时间上限 ${d}`, en: `Time limit ${d}` }),
     };
   }
   if (metric === 'cutoff') {
     if (!meta.co) return { text: '' };
     const [n, res] = meta.co;
     const r = compactResult(formatWcaResult(res, wcaEid, 'single'));
-    const bo = n ? (isZh ? `（取${n}把）` : ` (best of ${n})`) : '';
-    return { text: r, title: (isZh ? `及格线 ${r}` : `Cutoff ${r}`) + bo };
+    const bo = n ? translate({ zh: `（取${n}把）`, en: ` (best of ${n})` }) : '';
+    return { text: r, title: translate({ zh: `及格线 ${r}`, en: `Cutoff ${r}` }) + bo };
   }
   if (metric === 'advancement') {
     if (!meta.adv) return { text: '' };
     const kind = meta.adv[0];
     const level = Number(meta.adv.slice(1));
-    if (kind === 'r') return { text: `T${level}`, title: isZh ? `前 ${level} 名晋级` : `Top ${level} advance` };
-    if (kind === 'p') return { text: `${level}%`, title: isZh ? `前 ${level}% 晋级` : `Top ${level}% advance` };
+    if (kind === 'r') return { text: `T${level}`, title: translate({ zh: `前 ${level} 名晋级`, en: `Top ${level} advance` }) };
+    if (kind === 'p') return { text: `${level}%`, title: translate({ zh: `前 ${level}% 晋级`, en: `Top ${level}% advance` }) };
     const r = compactResult(formatWcaResult(level, wcaEid, 'single'));
-    return { text: `≤${r}`, title: isZh ? `成绩 ≤ ${r} 晋级` : `Advance if ≤ ${r}` };
+    return { text: `≤${r}`, title: translate({ zh: `成绩 ≤ ${r} 晋级`, en: `Advance if ≤ ${r}` }) };
   }
   // qualification: q = "type:resultType:level"
   //   ranking       → level 是排名位次(前 N 名),不是成绩值;禁过 formatWcaResult(会把"前 14 名"读成 0.14s)
@@ -209,14 +210,14 @@ function eventCellContent(
   let detail: string;
   if (qType === 'ranking') {
     const n = Number(qLevel);
-    detail = isZh ? `${isAvg ? '平均' : '单次'}排名前 ${n}` : `top ${n} by ${rk}`;
+    detail = translate({ zh: `${isAvg ? '平均' : '单次'}排名前 ${n}`, en: `top ${n} by ${rk}` });
   } else if (qType === 'attemptResult' && qLevel) {
     const r = compactResult(formatWcaResult(Number(qLevel), wcaEid, rk));
-    detail = isZh ? `${isAvg ? '平均' : '单次'} ≤ ${r}` : `${rk} ≤ ${r}`;
+    detail = translate({ zh: `${isAvg ? '平均' : '单次'} ≤ ${r}`, en: `${rk} ≤ ${r}` });
   } else {
-    detail = isZh ? `需有${isAvg ? '平均' : '单次'}成绩` : `any ${rk} result`;
+    detail = translate({ zh: `需有${isAvg ? '平均' : '单次'}成绩`, en: `any ${rk} result` });
   }
-  return { text: 'Q', title: tr({ zh: '参赛资格：', en: 'Qualification: ' }) + detail };
+  return { text: 'Q', title: translate({ zh: '参赛资格：', en: 'Qualification: ' }) + detail };
 }
 
 // 列表视图整场列 metric：实际人数 / 上限(competitorLimit) / 满员率(实际÷上限) / 不显示。

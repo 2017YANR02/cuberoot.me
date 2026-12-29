@@ -94,7 +94,7 @@ export function CompetitionHostOverview() {
         {overview.competitionCount > overview.competitions.length && <p className="competition-host-overview-note">
           {t(`显示最近更新的 ${overview.competitions.length} 场，共 ${overview.competitionCount} 场比赛。`, `Showing the ${overview.competitions.length} most recently updated of ${overview.competitionCount} competitions.`)}
         </p>}
-        <div className="competition-host-table-scroll" role="region" aria-labelledby="competition-host-breakdown-heading" tabIndex={0}>
+        <div className="competition-host-table-scroll" data-table-scroll role="region" aria-labelledby="competition-host-breakdown-heading" tabIndex={0}>
           <table className="competition-host-table" role="table" aria-labelledby="competition-host-breakdown-heading">
             <thead role="rowgroup"><tr role="row">
               <th scope="col" role="columnheader">{t('比赛', 'Competition')}</th>

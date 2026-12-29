@@ -174,7 +174,7 @@ describe('calculator UI integrations', () => {
 
   it('sends every Name Ranks mode through the existing results page and API', () => {
     expect(resultsPage).toContain('qmode: parseAsString');
-    expect(resultsPage).toContain("qs.set('nameMode', qMode)");
+    expect(resultsPage).toMatch(/([\w$]+)\.set\('q', qFromUrl\);\s*\1\.set\('nameMode', qMode\)/);
     expect(resultsPage).toContain('<option value="first">');
     expect(resultsPage).toContain('<option value="last">');
     expect(resultsPage).toContain('<option value="exact">');

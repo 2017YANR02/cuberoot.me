@@ -95,7 +95,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
   ];
   if (event.avgFormat !== 'none') {
     series.push({
-      name: isZh ? `WR ${event.avgFormat}` : `WR ${event.avgFormat}`,
+      name: `WR ${event.avgFormat}`,
       color: COLORS.avg,
       data: wrYears.map((d) => ({ x: d.year, y: d.wr_avg })),
     });
@@ -112,7 +112,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
   }
   if (fitAvg) {
     series.push({
-      name: (isZh ? `${event.avgFormat} 拟合` : `${event.avgFormat} fit`),
+      name: tr({ zh: `${event.avgFormat} 拟合`, en: `${event.avgFormat} fit` }),
       color: COLORS.avg,
       dashed: true,
       width: 1.5,
@@ -171,7 +171,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
               </span>
             )}
             <EventIcon event={event.id} />
-            <span className="pred-event-title-zh">{isZh ? event.name_zh : event.name_en}</span>
+            <span className="pred-event-title-zh">{tr({ zh: event.name_zh, en: event.name_en })}</span>
             <span className="pred-event-title-id">{event.id}</span>
           </h2>
           <div className="pred-event-summary-meta">
@@ -232,7 +232,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
           <div className="pred-card-label">{tr({ zh: '累计选手', en: 'Cumulative cubers'
         })}</div>
           <div className="pred-card-value">{totalCubers}</div>
-          <div className="pred-card-sub">{isZh ? `${peakYear} 年峰值 ${peakCubers.toLocaleString()}` : `peak ${peakCubers.toLocaleString()} (${peakYear})`}</div>
+          <div className="pred-card-sub">{tr({ zh: `${peakYear} 年峰值 ${peakCubers.toLocaleString()}`, en: `peak ${peakCubers.toLocaleString()} (${peakYear})` })}</div>
         </div>
         {fitSingle && (
           <div className="pred-card">
@@ -271,7 +271,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
           const curAvg = lim?.current_wr_avg_value ?? (wrYears.length > 0 ? wrYears[wrYears.length - 1].wr_avg : null);
           return (
             <div className="pred-card">
-              <div className="pred-card-label">{(isZh ? `当前 WR ${event.avgFormat}` : `Current WR ${event.avgFormat}`)}</div>
+              <div className="pred-card-label">{tr({ zh: `当前 WR ${event.avgFormat}`, en: `Current WR ${event.avgFormat}` })}</div>
               <div className="pred-card-value">{curAvg !== null ? formatVal(curAvg, event, 'average') : '–'}</div>
               <div className="pred-card-sub">{lim?.current_wr_avg_holder ?? ''}</div>
             </div>
@@ -286,7 +286,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
             <div className="pred-card">
               <div className="pred-card-label" title={tr({ zh: '步数法 + 执行噪声残差', en: 'Step-count + execution noise residual'
             })}>
-                {isZh ? `物理下界 T_phys (${event.avgFormat})` : `T_phys (${event.avgFormat})`}
+                {tr({ zh: `物理下界 T_phys (${event.avgFormat})`, en: `T_phys (${event.avgFormat})` })}
               </div>
               <div className="pred-card-value pred-card-accent">{formatVal(lim.t_phys_avg, event, 'average')}</div>
               <div className="pred-card-sub">{ratio !== null ? `T_phys/WR = ${Math.round(ratio * 100)}%` : ''}</div>
@@ -296,17 +296,16 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
       </div>
 
       <p>
-        {(isZh ? (
-                            <>
-                              从 {data.wr_by_year[0]?.year} 到 {data.wr_by_year.at(-1)?.year},{event.name_zh} 的 WR 单次从 <strong>{dispVal(wrMin ?? null)}</strong> 演化到 <strong>{dispVal(wrLast ?? null)}</strong>{ratio ? `,共缩了 ${ratio.toFixed(1)} 倍` : ''}。
-                              数据覆盖 {yearsCovered} 年,累计 {totalCubers} 选手-年。
-                            </>
-                          ) : (
-                            <>
-                              From {data.wr_by_year[0]?.year} to {data.wr_by_year.at(-1)?.year}, the {event.name_en} WR single has evolved from <strong>{dispVal(wrMin ?? null)}</strong> to <strong>{dispVal(wrLast ?? null)}</strong>{ratio ? ` — a ${ratio.toFixed(1)}× compression` : ''}.
-                              Coverage: {yearsCovered} years, {totalCubers} cumulative cuber-years.
-                            </>
-                          ))}
+        <T
+          zh={<>
+            从 {data.wr_by_year[0]?.year} 到 {data.wr_by_year.at(-1)?.year},{event.name_zh} 的 WR 单次从 <strong>{dispVal(wrMin ?? null)}</strong> 演化到 <strong>{dispVal(wrLast ?? null)}</strong>{ratio ? `,共缩了 ${ratio.toFixed(1)} 倍` : ''}。
+            数据覆盖 {yearsCovered} 年,累计 {totalCubers} 选手-年。
+          </>}
+          en={<>
+            From {data.wr_by_year[0]?.year} to {data.wr_by_year.at(-1)?.year}, the {event.name_en} WR single has evolved from <strong>{dispVal(wrMin ?? null)}</strong> to <strong>{dispVal(wrLast ?? null)}</strong>{ratio ? ` — a ${ratio.toFixed(1)}× compression` : ''}.
+            Coverage: {yearsCovered} years, {totalCubers} cumulative cuber-years.
+          </>}
+        />
       </p>
 
       {/* 主图: WR */}
@@ -322,7 +321,6 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
           event={event}
           limit={THEORETICAL_LIMITS[event.id]}
           fittedL={fitSingle?.L ?? null}
-          isZh={isZh}
         />
       )}
 

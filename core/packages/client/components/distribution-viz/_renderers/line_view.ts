@@ -2,11 +2,12 @@
 // 从 viz/viz.js drawFrameLine() L1108-1411 1:1 翻译为 TypeScript
 // 接收 ctx + 全部所需参数，不读取全局变量
 
+import { tr } from '@/i18n/tr';
 import type { VizState } from '../_stores/viz_store';
 import { MARGIN } from '../_stores/viz_store';
 import { mean } from '../_engine/kde';
 import {
-  rawToVal, playerHSL, getShiftedHSL, fmtVal, isMBLD,
+  playerLabel, rawToVal, playerHSL, getShiftedHSL, fmtVal, isMBLD,
 } from '../_engine/data_fetch';
 import { ROUND_NAMES, ROUND_ZH } from '../_engine/data_fetch';
 import { computePlayerFrame, getWindowTimes } from '../_engine/sync';
@@ -69,7 +70,7 @@ export function drawLineView(
         const solveNo = i + 1;
         if (solveNo < visStart - 1 || solveNo > visEnd + 1) continue;
         const v = rawToVal(data[i][0], currentEventId);
-        if (v > 0) { dataMin = Math.min(dataMin, v); dataMax = Math.max(dataMax, v); }
+        if (data[i][0] > 0) { dataMin = Math.min(dataMin, v); dataMax = Math.max(dataMax, v); }
       }
     }
     if (dataMin < dataMax) {
@@ -102,7 +103,7 @@ export function drawLineView(
     const origIndices: number[] = [];
     for (let i = 0; i < p.channelData.length; i++) {
       const v = rawToVal(p.channelData[i][0], currentEventId);
-      if (v > 0) fullTimes.push(v);
+      if (p.channelData[i][0] > 0) fullTimes.push(v);
       else fullTimes.push(null);
       origIndices.push(p.channelData[i][2] || (i + 1));
     }
@@ -124,7 +125,7 @@ export function drawLineView(
     const validTimes = fullTimes.filter(t => t !== null) as number[];
     if (validTimes.length > 0) {
       const currentMean = mean(validTimes);
-      meanPositions.push({ pi, mean: currentMean, name: p.nameZh || p.name });
+      meanPositions.push({ pi, mean: currentMean, name: playerLabel(p) });
 
       if (showLayers.meanLine) {
         const meanPy = lsy(currentMean);
@@ -230,34 +231,29 @@ export function drawLineView(
         const origSolveI = dispIdx - 1;
         const entry = entries ? entries[origSolveI] : null;
         if (entry) {
-          const roundLabel = ROUND_ZH[entry.roundType] || ROUND_NAMES[entry.roundType] || entry.roundType;
-          const prefix = players.length > 1 ? (players[pi].nameZh || players[pi].name) + ' — ' : '';
+          const roundLabel = tr({ zh: ROUND_ZH, en: ROUND_NAMES })[entry.roundType] || entry.roundType;
+          const prefix = players.length > 1 ? playerLabel(players[pi]) + ' — ' : '';
           cardLines.push({ text: prefix + entry.compName + ' | ' + roundLabel, color: ink(0.7), bold: false });
         }
 
         let progressStr = '';
         for (let prev = solveIdx - 1; prev >= 0; prev--) {
-          if (ft[prev] !== null) {
-            const delta = (ft[prev]! - val) / ft[prev]! * 100;
-            if (isMBLD(currentEventId)) {
-              const d2 = (val - ft[prev]!) / ft[prev]! * 100;
-              progressStr = d2 > 0
-                ? `（进步 ${d2.toFixed(1)}%）`
-                : d2 < 0 ? `（退步 ${(-d2).toFixed(1)}%）` : '';
-            } else {
-              progressStr = delta > 0
-                ? `（进步 ${delta.toFixed(1)}%）`
-                : delta < 0 ? `（退步 ${(-delta).toFixed(1)}%）` : '';
-            }
+          const previous = ft[prev];
+          if (previous !== null) {
+            if (!previous) break;
+            const delta = (previous - val) / Math.abs(previous) * (isMBLD(currentEventId) ? -100 : 100);
+            const percent = Math.abs(delta).toFixed(1) + '%';
+            if (delta > 0) progressStr = tr({ zh: `（进步 ${percent}）`, en: `(improved ${percent})` });
+            if (delta < 0) progressStr = tr({ zh: `（退步 ${percent}）`, en: `(regressed ${percent})` });
             break;
           }
         }
         const pbOrigI = dispIdx - 1;
         const isPB = allPlayerTimes[pi].pbFlags && allPlayerTimes[pi].pbFlags![pbOrigI];
         const pbTag = isPB ? ' 🏆' : '';
-        const modeLabel = dataMode === 'singles' ? '单次' : dataMode.toUpperCase();
+        const modeLabel = dataMode === 'singles' ? tr({ zh: '单次', en: 'Single' }) : dataMode.toUpperCase();
         cardLines.push({
-          text: `● ${modeLabel}: ${fmtVal(val, currentEventId)}${pbTag}  ${progressStr}`,
+          text: `${modeLabel}: ${fmtVal(val, currentEventId)}${pbTag}  ${progressStr}`,
           color: playerHSL(pi, 0.95),
           bold: true,
         });

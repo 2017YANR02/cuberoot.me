@@ -9,17 +9,31 @@ import { useT } from '@/hooks/useT';
 import { ReviewContext, type ResolvedAttempt, type ReviewMarker } from './context';
 import { summarizeIssues } from './judging';
 import { newEntry, load, loadReport, ReviewImages, type CompetitionName } from './review';
-import ReviewAccess from './ReviewAccess';
+import ReviewAccess, { useReviewAccount } from './ReviewAccess';
 import Editor from './Editor';
 import FrameSession from './FrameSession';
 import { AttemptDetails, useCountedAttempts } from './CountedAttempts';
 import AutoReport from './AutoReport';
 import './review.css';
 
-export default function PersonReviews({ canEdit, person, personName, overview, children, comps, liveComps }: {
-  canEdit: boolean; personName: string; comps: WcaCompetition[] | null; liveComps?: WcaCompetition[] | null;
-  person: string; overview: boolean; children: ReactNode; onResults?: () => void;
-}) {
+type ReviewProps = {
+  person: string;
+  children: ReactNode;
+  comps: Pick<WcaCompetition, 'id' | 'name' | 'country_iso2' | 'start_date'>[] | null;
+  liveComps?: WcaCompetition[] | null;
+  onSessionClose?: () => void;
+  personName?: string;
+  overview?: boolean;
+  onResults?: () => void;
+};
+
+export default function PersonReviews(props: ReviewProps) {
+  const user = useReviewAccount();
+  const key = user ? [user.uid, user.wcaId, props.person].join('/') : props.person;
+  return <ReviewSession key={key} {...props} canEdit={!!user} />;
+}
+
+function ReviewSession({ canEdit, person, personName = '', overview, children, comps, liveComps, onSessionClose }: ReviewProps & { canEdit: boolean }) {
   const t = useT();
   const [revision, setRevision] = useState(0);
   const counted = useCountedAttempts(person, revision);
@@ -97,7 +111,10 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
     images,
     competitionFor,
     update,
-    startFrameCount: (row: TimingReview) => count(row),
+    startFrameCount: (row: TimingReview, closePopover: () => void) => {
+      count(row);
+      if (!onSessionClose) closePopover();
+    },
     resolveAttempt: async (attempt: Parameters<typeof newEntry>[0], signal: AbortSignal): Promise<ResolvedAttempt> => {
       const key = reviewKey(attempt);
       const summary = markers.get(key)?.counted;
@@ -120,7 +137,7 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
       if (summary) return { kind: 'details', row: summary };
       return { kind: 'new' };
     },
-  }), [person, records, markers, canEdit, images, competitionFor, update]);
+  }), [person, records, markers, canEdit, images, competitionFor, update, onSessionClose]);
   const feedback = failed ? <>
     <span role="alert">{t('无法读取数帧记录，请检查登录状态和服务连接', 'Frame counts unavailable. Check your session and connection.')}</span>
     <button type="button" className="btn-secondary" onClick={() => setRetry(n => n + 1)}>{t('重试', 'Retry')}</button>
@@ -130,15 +147,15 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
       {canEdit && feedback && <div className="trv trv-bar">{feedback}</div>}
       {(!canEdit || records || failed) && <AutoReport person={person} name={personName} competitionName={competitionName} records={records ?? undefined} />}
       {!canEdit && <ReviewAccess />}
-    </> : <ReviewContext.Provider value={context}>{children}</ReviewContext.Provider>}
+    </> : <ReviewContext.Provider value={context}>{!(onSessionClose && (frame || editor)) && children}</ReviewContext.Provider>}
     {details && <AttemptDetails person={person} row={details} competition={compsById.get(details.compId)} close={() => view(null)}
       start={canEdit && records && !records.some(r => reviewKey(r) === reviewKey(details)) ? () => {
         view(null);
         count(newEntry(details));
       } : undefined} />}
-    {editor && <Editor imageCache={images} person={person} competition={compsById.get(editor.compId)} initial={editor} close={() => edit(null)} update={update}
+    {editor && <Editor imageCache={images} person={person} competition={compsById.get(editor.compId)} initial={editor} close={() => { edit(null); onSessionClose?.(); }} update={(row, deleted) => { update(row, deleted); onSessionClose?.(); }}
       count={() => { count(editor); edit(null); }} />}
-    {frame && <FrameSession imageCache={images} person={person} competition={compsById.get(frame.compId)} competitionName={competitionName} row={frame} close={() => count(null)}
-      saved={row => { update(row); if (row.state !== 'clear' && row.state !== 'inconclusive') edit(row); }} />}
+    {frame && <FrameSession imageCache={images} person={person} competition={compsById.get(frame.compId)} competitionName={competitionName} row={frame} close={() => { count(null); onSessionClose?.(); }}
+      saved={row => { update(row); if (row.state !== 'clear' && row.state !== 'inconclusive') edit(row); else onSessionClose?.(); }} />}
   </>;
 }
