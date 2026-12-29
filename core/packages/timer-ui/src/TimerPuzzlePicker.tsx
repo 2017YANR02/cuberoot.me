@@ -26,7 +26,7 @@ import { usePopoverPosition } from './usePopoverPosition';
 // artwork when a non-WCA trigger or menu item is actually displayed.
 const PuzzleIcon = lazy(() => import('@cuberoot/event-icon').then(m => ({ default: m.CubingIcon })));
 // Closing a sibling menu on pointerdown must not replace the pressed SVG before click.
-const PickerIcon = memo(function PickerIcon({ icon, className }: Pick<CubingIconProps, 'icon' | 'className'>) {
+export const PickerIcon = memo(function PickerIcon({ icon, className = '' }: Pick<CubingIconProps, 'icon' | 'className'>) {
   if (icon.startsWith('event-')) return <EventIcon event={icon} ariaLabel={icon} className={className} />;
   return <Suspense fallback={<span className={`cubing-icon ${icon} ${className}`} aria-label={icon} />}>
     <PuzzleIcon icon={icon} className={className} />

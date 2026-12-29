@@ -284,7 +284,9 @@ describe('shared timer puzzle picker', () => {
     const render = (selectedEvent: string, showItemIcons = true) => act(() => root.render(createElement(TimerPuzzlePicker, {
       groups, selectedEvent, onSelect, showItemIcons, puzzleLabel: 'Puzzle',
     })));
-    await act(async () => { render('kilominx'); await vi.dynamicImportSettled(); });
+    // Commit the trigger first so React starts loading the non-WCA artwork.
+    render('kilominx');
+    await act(async () => { await vi.dynamicImportSettled(); });
     const trigger = host.querySelector<HTMLButtonElement>('.pp-trigger')!;
     expect(trigger.getAttribute('aria-label')).toBe('Kilominx');
     expect(trigger.querySelector('.unofficial-kilominx svg')).not.toBeNull();

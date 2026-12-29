@@ -1,11 +1,10 @@
-import { CubingIcon } from '@cuberoot/event-icon';
 import { TIMER_NET_SCRAMBLE_COPY, TIMER_ROOM_TOOLBAR_COPY } from '@cuberoot/shared/timer/net-battle';
 import type { ComponentProps, ReactNode } from 'react';
 import { useClipboardFeedback } from './browser-clipboard';
 import { RoomQrModal } from './RoomQrModal';
 import { TimerNetBattleSettings } from './TimerNetBattleSettings';
 import { TimerTopbar, type TimerTopbarProps } from './TimerChrome';
-import { TimerPuzzlePicker } from './TimerPuzzlePicker';
+import { PickerIcon, TimerPuzzlePicker } from './TimerPuzzlePicker';
 import { TimerRoomAdmin } from './TimerRoomAdmin';
 import { TimerRoomDialog } from './TimerRoomDialog';
 import { TimerRoomHistory } from './TimerRoomHistory';
@@ -118,7 +117,7 @@ export function TimerNetBattleEvent({ picker, locked }: { picker: ComponentProps
   if (!locked) return <TimerPuzzlePicker {...picker} />;
   const item = picker.groups.flatMap(group => group.items).find(item => item.id === picker.selectedEvent);
   return <span className="timer-room-event" title={item?.label}>
-    {item?.iconClass && <CubingIcon icon={item.iconClass} />}
+    {item?.iconClass && <PickerIcon icon={item.iconClass} />}
     <span>{item?.label ?? picker.selectedEvent}</span>
   </span>;
 }

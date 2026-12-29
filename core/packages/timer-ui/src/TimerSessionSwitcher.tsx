@@ -1,6 +1,6 @@
 'use client';
 
-import { CubingIcon } from '@cuberoot/event-icon';
+import { PickerIcon } from './TimerPuzzlePicker';
 import { TimerRoomDialog } from './TimerRoomDialog';
 import { getUsableViewport } from './host-viewport';
 import {
@@ -441,7 +441,7 @@ export function TimerSessionSwitcher({
       {managing && project && <div className="tsession-management">
         <div className="tsession-event">
           <span>{columns.currentEvent[language]}</span>
-          {project.iconClass && <CubingIcon icon={project.iconClass} />}
+          {project.iconClass && <PickerIcon icon={project.iconClass} />}
           <strong>{timerEventPickerName(event, language)}</strong>
         </div>
         <label className="tsession-order">
