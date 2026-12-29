@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeCalendarLayout, localParts, simpleTimeLabel, type ScheduleData } from '@/lib/comp-schedule';
-import { formatCompDateTime, formatCubingDeadline } from '@/lib/wca-date';
+import { compDeadlinePassed, formatCompDateTime, formatCubingDeadline } from '@/lib/wca-date';
 
 const losAngeles = 'America/Los_Angeles';
 
@@ -33,6 +33,19 @@ describe('competition display time zone', () => {
     expect(formatCubingDeadline('2026-01-01 08:00:00', losAngeles)).toBe('2025-12-31 16:00');
     expect(formatCubingDeadline('2026-07-01 08:00:00', losAngeles)).toBe('2026-06-30 17:00');
     expect(formatCompDateTime('2026-01-01', losAngeles)).toBe('2026-01-01');
+  });
+
+  it('uses the displayed day for cancellations but the exact closing instant for registration', () => {
+    const instant = '2026-07-01T05:45:30Z';
+    const close = Date.parse(instant);
+    expect(formatCompDateTime(instant, losAngeles).slice(0, 10)).toBe('2026-06-30');
+    expect(formatCompDateTime('2026-07-01T18:00:00Z', 'Asia/Shanghai').slice(0, 10)).toBe('2026-07-02');
+    expect(compDeadlinePassed(instant, losAngeles, close - 1)).toBe(false);
+    expect(compDeadlinePassed(instant, losAngeles, close)).toBe(true);
+    expect(compDeadlinePassed(instant, 'Asia/Shanghai', close + 1)).toBe(true);
+    expect(compDeadlinePassed('2026-06-30', losAngeles, close)).toBe(false);
+    expect(compDeadlinePassed('2026-06-30', 'Asia/Shanghai', close)).toBe(true);
+    expect(compDeadlinePassed('', losAngeles, close)).toBe(false);
   });
 
   it('shows the entire round when the selected clock crosses midnight', () => {

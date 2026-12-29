@@ -26,9 +26,19 @@ export function formatCompDateTime(value: string | number, zone: string): string
   return `${dateKey(wall)} ${timeKey(wall)}`;
 }
 
+/** Date-only cutoffs include the whole display day. Timed cutoffs are absolute instants. */
+export function compDeadlinePassed(value: string, zone: string, now = Date.now()): boolean {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value < formatCompDateTime(now, zone).slice(0, 10);
+  return Date.parse(value) <= now;
+}
+
 /** cubing.com publishes these deadlines as Beijing wall time without a UTC offset. */
+export function cubingDeadlineIso(raw: string): string {
+  return raw.replace(' ', 'T') + '+08:00';
+}
+
 export function formatCubingDeadline(raw: string, zone: string): string {
-  return formatCompDateTime(raw.replace(' ', 'T') + '+08:00', zone);
+  return formatCompDateTime(cubingDeadlineIso(raw), zone);
 }
 
 const WEEKDAY_ZH = ['日', '一', '二', '三', '四', '五', '六'];

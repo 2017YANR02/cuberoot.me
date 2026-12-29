@@ -67,7 +67,7 @@ import { cachedCompInfo, cachedCubingZh, watchCompInfo, fetchCubingZh, type Comp
 import { eventOfActivity, fetchCompSchedule, prefetchCompSchedule } from '@/lib/comp-schedule';
 import { loadNoScrambleIds } from '@/lib/comp-no-scrambles';
 import { fetchWcaScrambles } from '@/lib/wca-results-api';
-import { formatDateRangeIso, formatCompDateTime, formatCubingDeadline, weekdayRangeLabel } from '@/lib/wca-date';
+import { compDeadlinePassed, formatDateRangeIso, formatCompDateTime, formatCubingDeadline, cubingDeadlineIso, weekdayRangeLabel } from '@/lib/wca-date';
 import { localizeCity } from '@/lib/city-localize';
 import { getSimilarComps, type SeriesComp } from '@/lib/comp-series';
 import { getSameCityComps } from '@/lib/comp-city';
@@ -1469,6 +1469,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
       eventFilter={schedSelectedSet}
     />
   );
+  const cancelledDate = compInfo?.cancelled_at && formatCompDateTime(compInfo.cancelled_at, zone).slice(0, 10);
   const cancellation = compInfo?.cancelled_at && (
     <div className="comp-cancelled-banner" role="alert">
       <Ban size={18} strokeWidth={2} className="comp-cancelled-icon" />
@@ -1478,8 +1479,8 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         </span>
         <span className="comp-cancelled-date">
           {tr({
-            zh: `取消于 ${compInfo.cancelled_at.slice(0, 10)}`,
-            en: `Cancelled on ${compInfo.cancelled_at.slice(0, 10)}`,
+            zh: `取消于 ${cancelledDate}`,
+            en: `Cancelled on ${cancelledDate}`,
           })}
         </span>
       </span>
@@ -2337,8 +2338,8 @@ function CompInfoPanel({
     startDate: info.start_date, endDate: info.end_date,
   } : undefined;
   const cityStr = [info.city ? localizeCity(info.city, isZh, info.country_iso2) : '', country].filter(Boolean).join(tr({ zh: '，', en: ', ' }));
-  const todayIso = formatCompDateTime(new Date().toISOString(), zone).slice(0, 10);
-  const isPast = (iso: string) => !!iso && iso.slice(0, 10) < todayIso;
+  const now = Date.now();
+  const isPast = (raw: string) => compDeadlinePassed(raw, zone, now);
   const rows: { label: string; value: React.ReactNode; past?: boolean; hideLabel?: boolean; compact?: boolean }[] = [];
   if (dateStr) {
     const wd = weekdayRangeLabel(info.start_date, info.end_date, isZh);
@@ -2359,25 +2360,25 @@ function CompInfoPanel({
       label: tr({ zh: '报名时间', en: 'Registration'
     }),
       value: `${openDt}~${closeLabel}`,
-      past: isPast(regCloseIso),
+      past: isPast(info.registration_close),
     });
   }
   if (cubingZh?.withdrawDeadline) {
     const value = formatCubingDeadline(cubingZh.withdrawDeadline, zone);
-    if (value) rows.push({ label: tr({ zh: '退赛截止', en: 'Cancellation deadline' }), value, past: isPast(value) });
+    if (value) rows.push({ label: tr({ zh: '退赛截止', en: 'Cancellation deadline' }), value, past: isPast(cubingDeadlineIso(cubingZh.withdrawDeadline)) });
   }
   if (cubingZh?.reopenAt) {
     const value = formatCubingDeadline(cubingZh.reopenAt, zone);
-    if (value) rows.push({ label: tr({ zh: '重开报名', en: 'Registration reopens' }), value, past: isPast(value) });
+    if (value) rows.push({ label: tr({ zh: '重开报名', en: 'Registration reopens' }), value, past: isPast(cubingDeadlineIso(cubingZh.reopenAt)) });
   }
   if (info.event_change_deadline_date) {
     const d = formatCompDateTime(info.event_change_deadline_date, zone);
-    rows.push({ label: tr({ zh: '修改截止', en: 'Event change deadline' }), value: d, past: isPast(d) });
+    rows.push({ label: tr({ zh: '修改截止', en: 'Event change deadline' }), value: d, past: isPast(info.event_change_deadline_date) });
   }
   if (info.waiting_list_deadline_date) {
     const d = formatCompDateTime(info.waiting_list_deadline_date, zone);
     rows.push({ label: tr({ zh: '候补截止', en: 'Waiting list deadline'
-    }), value: d, past: isPast(d) });
+    }), value: d, past: isPast(info.waiting_list_deadline_date) });
   }
   if (cityStr && !location.hasLocalizedAddress) {
     rows.push({ label: tr({ zh: '城市', en: 'City' }), value: cityStr });

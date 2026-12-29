@@ -13,7 +13,7 @@ import { Flag } from '@/components/Flag';
 import { calendarZoneLabel } from '@/lib/tz-zones';
 import { tr } from '@/i18n/tr';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
-import { formatDateRangeIso, formatCompDateTime, weekdayRangeLabel } from '@/lib/wca-date';
+import { compDeadlinePassed, formatDateRangeIso, formatCompDateTime, weekdayRangeLabel } from '@/lib/wca-date';
 import {
   fetchCompSchedule, computeDayColumns, localizeActivityName, eventOfActivity,
   dayHeaderLabel, localParts, roundIdOf, getRoundTypeId, roundTypeShort,
@@ -219,7 +219,7 @@ export default function CompPoster({ tz, slug, compName, compIso2, info, isZh }:
   // 报名窗口已过(比赛已结束/临近)就不占版面,与信息面板同口径
   const regOpenIso = info?.registration_open ? formatCompDateTime(info.registration_open, tz).slice(0, 10) : '';
   const regCloseIso = info?.registration_close ? formatCompDateTime(info.registration_close, tz).slice(0, 10) : '';
-  const regPast = !!regCloseIso && regCloseIso < formatCompDateTime(new Date().toISOString(), tz).slice(0, 10);
+  const regPast = !!info?.registration_close && compDeadlinePassed(info.registration_close, tz);
   const regStr = regOpenIso && regCloseIso && !regPast ? formatDateRangeIso(regOpenIso, regCloseIso) : '';
   const url = `cuberoot.me${isZh ? '/zh' : ''}/wca/comp/${slug}`;
 
