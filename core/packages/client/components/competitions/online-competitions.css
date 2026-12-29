@@ -29,6 +29,9 @@
 .competition-rules { margin-top: 36px; font-size: .83rem; color: var(--muted-foreground); }
 .competition-rules summary { cursor: pointer; color: var(--foreground); width: fit-content; }
 .competition-rules p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.competition-management .competition-rules .bool-toggle { display: flex; margin-block: 12px; }
+.competition-management .competition-rules .bool-toggle-label { white-space: normal; text-align: start; }
+.competition-management .competition-rules .pill-toggle { flex-shrink: 0; }
 .competition-editor, .competition-registrations { margin-top: 42px; }
 .competition-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 26px; max-width: 760px; margin-bottom: 24px; }
 .competition-form-grid > label, .competition-field, .competition-policy-fields > label { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; font-size: .83rem; }
