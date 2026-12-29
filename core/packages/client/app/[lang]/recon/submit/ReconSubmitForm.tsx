@@ -518,7 +518,8 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   const needsUnsolvedReason = !timingOnly && unsolvedSubmissionKey !== null
     && unsolvedSubmissionKey === JSON.stringify([draftIdentity, completionScramble, form.solution]);
   const videoScramble = normalizeReconScrambleSpacing('3x3', completionScramble);
-  const canReviewVideo = !readOnly && form.event === '3x3';
+  const videoEvent = toWcaEventId(form.event);
+  const canReviewVideo = !readOnly && (videoEvent === '333' || videoEvent === '333oh');
   const canSelectVideo = canReviewVideo || (!readOnly && !!authUser && isMember);
   const selectedVideo = submitVideo?.owner === draftOwner && (submitVideo.source === 'link' ? canReviewVideo : canSelectVideo)
     ? submitVideo : undefined;
@@ -2077,7 +2078,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     panelClassName="submit-video-review" onCloseStart={() => { closingVideoReview.current = activeVideoReview; }}
     onClose={() => setVideoReview(prev => prev === activeVideoReview ? undefined : prev)}>
     <SubmitVideoReview file={activeVideoReview.video.file} event={form.event} solution={captionText}
-      scramble={activeVideoReview.scramble} captionScramble={videoScramble} canAnalyze={canReviewVideo}
+      scramble={activeVideoReview.scramble} captionScramble={videoScramble} reviewEvent={canReviewVideo ? videoEvent : undefined}
       recognition={timedVideo?.review.video === activeVideoReview.video && timedVideo.review.draft === draftIdentity &&
         (timedVideo.review.scramble === videoScramble || timedVideo.result.inferredScramble === videoScramble)
         ? timedVideo.result : undefined}

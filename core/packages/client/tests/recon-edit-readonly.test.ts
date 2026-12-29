@@ -55,9 +55,9 @@ vi.mock('@/app/[lang]/video-recon/ReconCaptionDialog', () => ({
   }, 'Use for this submission'),
 }));
 vi.mock('@/app/[lang]/video-recon/VideoReconClient', () => ({
-  VideoReconWorkspace: ({ submission }: { submission: { file: File; captions: (review?: VideoReviewSurface) => import('react').ReactNode; onApply?: (draft: VerifiedVideoDraft) => void } }) =>
+  VideoReconWorkspace: ({ submission, reviewEvent }: { reviewEvent?: string; submission: { file: File; captions: (review?: VideoReviewSurface) => import('react').ReactNode; onApply?: (draft: VerifiedVideoDraft) => void } }) =>
     createElement('div', null, submission.captions({ verifiedDraft: { solution: "R' // verified" } } as VideoReviewSurface),
-      createElement('output', { 'data-video-review': true, 'data-can-apply': !!submission.onApply }, submission.file.name),
+      createElement('output', { 'data-video-review': true, 'data-event': reviewEvent, 'data-can-apply': !!submission.onApply }, submission.file.name),
       submission.onApply && createElement('button', {
         type: 'button', 'data-use-video-solution': true, onClick: () => submission.onApply!({ solution: "R' // verified" }),
       }, 'Use this solution')),
@@ -195,7 +195,13 @@ function attachmentAction(label: string) {
   return [...host.querySelectorAll<HTMLButtonElement>('.submit-video-upload button')].find(button => button.textContent === label);
 }
 
-it.each([null, 8])('opens local video reconstruction without membership for visitor %s', async uid => {
+it.each([
+  { uid: null, event: '3x3', detector: '333' },
+  { uid: 8, event: '3x3', detector: '333' },
+  { uid: null, event: 'oh', detector: '333oh' },
+  { uid: 8, event: 'oh', detector: '333oh' },
+])('opens local $event reconstruction without membership for visitor $uid', async ({ uid, event, detector }) => {
+  fixture.searchParams.set('event', event);
   fixture.member = false;
   fixture.user = uid === null ? null : { uid, wcaId: '', name: 'Editor' };
   await render(null);
@@ -206,6 +212,7 @@ it.each([null, 8])('opens local video reconstruction without membership for visi
   Object.defineProperty(input, 'files', { value: [file] });
   await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
   await act(async () => vi.waitFor(() => expect(document.querySelector('[data-video-review="true"]')?.textContent).toBe(file.name)));
+  expect(document.querySelector('[data-video-review]')?.getAttribute('data-event')).toBe(detector);
   expect(document.querySelector('[data-video-review]')?.getAttribute('data-can-apply')).toBe(String(uid !== null));
   expect(attachmentAction('Use for this submission')).toBeUndefined();
   expect(document.querySelector('[data-attach-caption]')).toBeNull();

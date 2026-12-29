@@ -14,19 +14,19 @@ interface Props {
   solution: string;
   scramble: string;
   captionScramble: string;
-  canAnalyze: boolean;
+  reviewEvent?: '333' | '333oh';
   recognition?: VerifiedVideoDraft;
   onReady: (result?: VerifiedVideoDraft) => void;
   onApply?: (result: VerifiedVideoDraft) => void;
   onUse?: (file: File, draft?: VerifiedVideoDraft) => void;
 }
 
-export default function SubmitVideoReview({ file, event, solution, scramble, captionScramble, canAnalyze,
+export default function SubmitVideoReview({ file, event, solution, scramble, captionScramble, reviewEvent,
   recognition, onReady, onApply, onUse }: Props) {
   function captions(review?: VideoReviewSurface) {
     return <VideoReviewCaptions file={file} review={review} event={event} solution={solution}
       recognition={recognition} scramble={captionScramble} onApply={onApply} onUse={onUse} />;
   }
-  if (!canAnalyze) return captions();
-  return <VideoReconWorkspace mode="detector" submission={{ file, scramble, captions, onReady, onApply }} />;
+  if (!reviewEvent) return captions();
+  return <VideoReconWorkspace mode="detector" reviewEvent={reviewEvent} submission={{ file, scramble, captions, onReady, onApply }} />;
 }

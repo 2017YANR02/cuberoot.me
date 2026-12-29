@@ -164,10 +164,10 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const view = useSyncExternalStore(workspace?.subscribe ?? noSubscription, workspace?.getSnapshot ?? noWorkspace, noWorkspace);
   // Timer and submission hosts supply their own 3x3 scramble and result contract.
   const standalone = !!(reviewEvent && onEventChange && onModeChange && !timerSource && !submitReview);
-  const selectedEvent = standalone ? reviewEvent : undefined;
+  const selectedEvent = standalone || submitReview ? reviewEvent : undefined;
   const videoEvent = view?.videoEvent ?? selectedEvent ?? '333';
   const multi = !usesThreeDetector(videoEvent);
-  const threeEvent = standalone && !multi ? videoEvent : undefined;
+  const threeEvent = selectedEvent && !multi ? videoEvent : undefined;
   const speedsolve = videoEvent === '333' || videoEvent === '333oh';
   const multiBlind = useMultiBlindReview(workspace, view);
   const activeMode = view?.activeTab ?? mode;
