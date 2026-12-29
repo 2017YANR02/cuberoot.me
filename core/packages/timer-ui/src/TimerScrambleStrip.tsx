@@ -76,6 +76,8 @@ export interface TimerScrambleStripProps {
   activationLabel?: string;
   /** Plain scramble presses use the surrounding timer's existing input path. */
   timingEnabled?: boolean;
+  /** Installed timers can opt into mouse presses on the moves. The copy button remains independent. */
+  mouseTiming?: boolean;
   scramble: string;
   status?: TimerScrambleStatusProps;
   title?: string;
@@ -168,6 +170,7 @@ export function TimerScrambleStrip({
   onActivate,
   activationLabel,
   timingEnabled = true,
+  mouseTiming = false,
   scramble,
   status,
   title,
@@ -242,7 +245,7 @@ export function TimerScrambleStrip({
         <button type="button" className={textClass} aria-label={activationLabel ?? (scramble ? undefined : title)}
           onClick={stripActivate} onKeyDown={stopTimingKey} onKeyUp={stopTimingKey}>{scrambleContent}</button>
       ) : (
-        <span className={textClass} data-no-mouse-timer={copyEnabled || undefined}
+        <span className={textClass} data-no-mouse-timer={(copyEnabled && !mouseTiming) || undefined}
           title={copyEnabled && timingEnabled && !stripActivate ? '' : undefined}>
           {stripActivate && <button type="button" className="scramble-activate"
             aria-label={activationLabel ?? title ?? scramble} onClick={stripActivate}

@@ -2218,6 +2218,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [applyStoreSnapshot, recoverLatestStoreSnapshot]);
 
   const profileSessionId = store?.database.activeSessionId;
+  const offlineWcaFallback = offlineSourceSession !== null && offlineSourceSession === profileSessionId && scrambleSource === 'random';
   // Source selection is optimistic. Keep the open manager current while its
   // queued write completes without recomputing every row on timer ticks.
   const sessionChoices = useMemo(() => store
@@ -4233,7 +4234,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (!entry
         || entry.availability !== 'ready'
         || entry.event !== activeEventRef.current
-        || entry.source !== scrambleSourceRef.current
+        || (entry.source !== scrambleSourceRef.current
+          && !(trainingRef.current && offlineWcaFallback && entry.source === 'wca'))
         || entry.sourceIdentity !== scrambleIdentityFor(entry.source, entry.event)) return;
       attemptRef.current = mobileScrambleAttemptSnapshot(entry);
       if (connectedSmartCubeRef.current) {
@@ -4617,7 +4619,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     smartCubeReferenceRef.current = null;
     calibrationReferenceRef.current = null;
   }
-  const trainingKey = JSON.stringify([activeEvent, activeScrambleIdentity, trainingOrientation,
+  // Running out of cached WCA rows changes only the next draw. Keep the
+  // session's existing cube assignments until the user changes the source.
+  const trainingSource = offlineWcaFallback
+    ? scrambleIdentityFor('wca', activeEvent) : activeScrambleIdentity;
+  const trainingKey = JSON.stringify([activeEvent, trainingSource, trainingOrientation,
     store?.settings.cnMode, store?.settings.trainingStartMode, store?.database.activeSessionId]);
   const lastTrainingKey = useRef(trainingKey);
   const ticket = useMemo(() => currentScrambleEntry && slotMatchesActiveSource && attemptCanStart ? {
@@ -7289,6 +7295,7 @@ scrambleSlot: (training || scrambleSource !== 'manual' || fullscreen || smartCub
                     } : undefined}
                     title={TIMER_SCRAMBLE_CLICK_TITLE_COPY[scrambleClickEffect][language]}
                     timingEnabled={scrambleClickEffect === 'start'}
+                    mouseTiming={scrambleClickEffect === 'start'}
                     onActivate={scrambleClickEffect === 'next' ? nextDisplayedScramble
                       : scrambleClickEffect === 'copy' ? () => {
                         if (!canSwitchScramble()) return;

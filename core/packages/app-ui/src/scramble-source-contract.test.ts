@@ -79,8 +79,9 @@ describe('mobile scramble-source parity contract', () => {
     expect(app).toContain('parseManualScrambleQueue(manualScramblesRef.current)');
     expect(app).toContain('takeManualScramble(');
     expect(app).toContain('repository.updateSettings({ manualScrambles: value })');
-    expect(app).toContain("previousScrambleEventRef.current !== activeEvent");
-    expect(app).toContain('previousScrambleEventRef.current = activeEvent');
+    expect(app).toContain('JSON.stringify([store?.database.activeSessionId, activeEvent, manualScrambles])');
+    expect(app).toContain('if (key !== manualQueueKey.current) manualCursorRef.current = 0');
+    expect(app).toContain('manualQueueKey.current = key');
     expect(app).not.toContain('manualUnavailable');
   });
 
