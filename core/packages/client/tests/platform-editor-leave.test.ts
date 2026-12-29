@@ -451,6 +451,20 @@ it.each([404, 503])('keeps HTTP status %i alongside custom course and quiz error
 const submit = (index: number) => act(async () => {
   host.querySelectorAll('form')[index].dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 });
+it('explains a lesson slug or order conflict without discarding edits', async () => {
+  await openLesson();
+  await type('课时临时修改');
+  const gateway = await vi.importActual<typeof import('@/lib/platform-gateway')>('@/lib/platform-gateway');
+  mocks.execute.mockImplementationOnce(gateway.executePlatformAction);
+  mocks.session.mockResolvedValueOnce(Response.json({
+    error: { code: 'CONFLICT', message: 'Lesson slug or order conflicts with an existing lesson' },
+  }, { status: 409 }));
+  await submit(0);
+  expect(host.textContent).toContain('课时别名或排序已被占用');
+  expect(host.querySelector<HTMLInputElement>('form input')?.value).toBe('课时临时修改');
+  expect(warn()).toBe(true);
+});
+
 it('preserves sibling edits during a failed course refresh and retry, but drops them on a missing resource', async () => {
   await openLesson();
   await type('课时临时修改');

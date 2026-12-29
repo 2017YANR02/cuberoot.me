@@ -10,7 +10,7 @@ import { renderArticleMarkdown } from '@/lib/article-markdown';
 import { platformDisplayText, type PlatformEntity, type PlatformRouteDefinition } from '@/lib/platform-types';
 import './platform-commerce.css';
 
-import { commerceRecord, commerceMoney, commerceText } from '@/lib/platform-commerce-format';
+import { platformDate, commerceRecord, commerceMoney, commerceText } from '@/lib/platform-commerce-format';
 export { commerceRecord, commerceMoney, commerceText } from '@/lib/platform-commerce-format';
 
 function bodyText(value: unknown): string {
@@ -56,7 +56,7 @@ export function PlatformCommerceContent({ definition, entity }: { definition: Pl
     return <article className="platform-news-story">
       <div className="platform-news-meta">
         {Boolean(data.category) && <strong>{String(data.category)}</strong>}
-        {Boolean(data.publishedAt) && <time dateTime={String(data.publishedAt)}>{String(data.publishedAt).slice(0, 10)}</time>}
+        {Boolean(data.publishedAt) && <time dateTime={String(data.publishedAt)}>{platformDate(data.publishedAt)}</time>}
       </div>
       {excerpt && excerpt !== entity.summary && <p>{excerpt}</p>}
       <div className="platform-prose">{renderArticleMarkdown(t(zh || en, en || zh))}</div>

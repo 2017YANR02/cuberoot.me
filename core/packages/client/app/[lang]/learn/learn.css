@@ -68,7 +68,7 @@
 .school-profile-open { display: inline-flex; align-items: center; gap: 6px; }
 .school-profile-open svg { flex: none; }
 .school-learning .school-profile:is(:hover, :focus-visible) :is(strong, .school-profile-open),
-.school-learning .teaching-tool-link:is(:hover, :focus-visible) strong { color: var(--foreground); text-decoration: underline; text-underline-offset: 4px; }
+.school-learning .teaching-tool-link:is(:hover, :focus-visible) strong { color: var(--accent); }
 .school-learning :is(.btn-primary, .btn-secondary) {
   display: inline-flex;
   align-items: center;
@@ -99,9 +99,10 @@
   background: var(--primary);
   color: var(--primary-foreground);
 }
-.school-learning .teaching-nav > a:focus-visible {
-  outline: 2px solid var(--foreground);
-  outline-offset: 2px;
+.school-learning :is(.teaching-nav > a, .btn-secondary):focus-visible { outline: none; color: var(--accent); }
+.school-learning :is(.teaching-nav > a[aria-current], .btn-primary):focus-visible {
+  outline: none;
+  color: color-mix(in srgb, var(--primary-foreground) 74%, var(--accent));
 }
 .school-learning .teaching-tool-link {
   grid-template-columns: auto minmax(0, 1fr) auto;

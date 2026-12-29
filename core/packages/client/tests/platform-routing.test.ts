@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { platformDate, commerceDateTime } from '@/lib/platform-commerce-format';
 import { loadLegacyCourseLessonAccess } from '@/lib/platform-course-catalog';
 import {
   executePlatformAction,
@@ -80,7 +81,7 @@ const actionContracts: ActionContract[] = [
   { action: 'update-progress', input: { resourceId: 'lesson id', payload: { progressPercent: 50 } }, method: 'PUT', path: '/v1/platform/me/progress/lesson%20id' },
   { action: 'submit-quiz', input: { resourceId: 'lesson id', payload: { quizId: 'quiz-1', answers: { question1: ['choice1'] } } }, method: 'POST', path: '/v1/platform/learning/lessons/lesson%20id/quiz' },
   { action: 'enroll', input: { resourceId: 'course id' }, method: 'POST', path: '/v1/platform/courses/course%20id/enrollment' },
-  { action: 'create-order', input: { payload: { sellableType: 'course', sellableId: 'course-1', quantity: 1 } }, method: 'POST', path: '/v1/platform/orders' },
+  { action: 'create-order', input: { payload: { sellableType: 'course', sellableId: 'course-1', quantity: 1, expectedCurrency: 'CNY', expectedTotalAmountMinor: 1200 } }, method: 'POST', path: '/v1/platform/orders' },
   { action: 'start-payment', input: { resourceId: 'order id', payload: { provider: 'wechat' } }, method: 'POST', path: '/v1/platform/orders/order%20id/payment-attempts' },
   { action: 'cancel-order', input: { resourceId: 'order id' }, method: 'POST', path: '/v1/platform/orders/order%20id/cancel' },
   { action: 'apply-instructor', input: { payload: { experience: 'Teaching', specialties: ['3x3'], contact: 'mail@example.com', pledgeAccepted: true, pledgeVersion: PLATFORM_INSTRUCTOR_PLEDGE_VERSION } }, method: 'POST', path: '/v1/platform/instructor/applications' },
@@ -516,8 +517,18 @@ describe('Platform gateway contracts', () => {
     expect(routeViewSource).toContain("definition.id === 'membership' || definition.id === 'me-membership' || definition.id === 'qr' ? null");
     expect(membershipSource).toContain('routeEntities.map(membershipPlanFromEntity)');
     expect(membershipSource).toContain('routeEntities.map(membershipFromEntity)');
-    expect(membershipSource).toContain('membership.validFrom.slice(0, 10)');
-    expect(membershipSource).toContain('membership.validUntil?.slice(0, 10)');
+    expect(membershipSource).toContain('platformDate(membership.validFrom)');
+    expect(membershipSource).toContain('platformDate(membership.validUntil)');
+  });
+
+  it('shows platform timestamps in the local calendar and leaves date-only values unchanged', () => {
+    const localMidnight = new Date(2026, 0, 1, 0, 10).toISOString();
+    expect(platformDate(localMidnight)).toBe('2026-01-01');
+    expect(commerceDateTime(localMidnight)).toBe('2026-01-01 00:10');
+    expect(platformDate(new Date(2026, 11, 31, 23, 59).toISOString())).toBe('2026-12-31');
+    expect(platformDate('2026-02-01')).toBe('2026-02-01');
+    expect(platformDate(null)).toBe('');
+    expect(platformDate('invalid')).toBe('');
   });
 
   it('loads owner memberships and uses the server isActive decision for renewals', async () => {

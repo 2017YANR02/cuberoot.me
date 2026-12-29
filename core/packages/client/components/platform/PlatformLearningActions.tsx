@@ -8,7 +8,7 @@ import { useHashHighlight } from '@/hooks/useHashHighlight';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { nextQuery, useAuthUser } from '@/lib/auth-store';
-import { commerceRecord } from '@/lib/platform-commerce-format';
+import { platformDate, commerceRecord } from '@/lib/platform-commerce-format';
 import { loadPlatformResource } from '@/lib/platform-gateway';
 import type { PlatformEntity } from '@/lib/platform-types';
 import { type DomainFormSpec, type CommonProps } from './PlatformActionTypes';
@@ -141,7 +141,7 @@ function CourseReviewList({ courseId, initial, initialHasMore }: { courseId: str
           <strong>{typeof review.authorName === 'string' && review.authorName.trim() ? review.authorName : t('学员', 'Learner')}</strong>
           <ReviewStars rating={Number(review.rating)} />
           {typeof review.createdAt === 'string' && /^\d{4}-\d{2}-\d{2}/.test(review.createdAt)
-            && <time dateTime={review.createdAt}>{review.createdAt.slice(0, 10)}</time>}
+            && <time dateTime={review.createdAt}>{platformDate(review.createdAt)}</time>}
         </div>
         {typeof review.title === 'string' && review.title && <h4>{review.title}</h4>}
         {typeof review.body === 'string' && review.body && <p>{review.body}</p>}

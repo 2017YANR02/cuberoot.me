@@ -9,7 +9,7 @@ import { platformLessonTasks } from '@cuberoot/shared/platform';
 import { PlatformTaskGoal } from './PlatformLessonTask';
 import { learningTime, platformLessonHasVideo } from '@/lib/platform-learning';
 import { platformPathname } from '@/lib/platform-navigation';
-import MoreToggle from '@/components/MoreToggle';
+import { CourseManagementDialog } from './PlatformInstructorCourseCreate';
 import AppLink from '@/components/AppLink';
 import { instructorLessonEditHref } from '@/lib/platform-routes';
 import { parseAsString, useQueryState } from 'nuqs';
@@ -153,22 +153,26 @@ function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAct
           ))}
         </div>
       )}
-      {visible && (creatingQuiz ? <DomainForm
-        definition={definition}
-        resourceId={courseId}
-        busy={busy}
-        runAction={refreshingAction}
-        onResult={() => setCreatingQuiz(false)}
-        secondaryAction={<button type="button" className="platform-button" disabled={Boolean(busy)}
-          onClick={() => setCreatingQuiz(false)}>{t('取消新建', 'Cancel creation')}</button>}
-        spec={{
-          title: text('新建测验', 'Create quiz'),
-          action: 'save-course-quiz',
-          payloadBase: { lessonId },
-          fields,
-        }}
-      /> : <button type="button" className="platform-button" disabled={Boolean(busy)}
-        onClick={() => setCreatingQuiz(true)}>{t('新建测验', 'Create quiz')}</button>)}
+      {visible && <button type="button" className="platform-button" disabled={Boolean(busy)}
+        aria-haspopup="dialog" onClick={() => setCreatingQuiz(true)}>{t('新建测验', 'Create quiz')}</button>}
+      {visible && creatingQuiz && <CourseManagementDialog title={t('新建测验', 'Create quiz')}
+        busy={!!busy} onClose={() => setCreatingQuiz(false)}>
+        <DomainForm
+          definition={definition}
+          resourceId={courseId}
+          busy={busy}
+          runAction={refreshingAction}
+          onResult={() => setCreatingQuiz(false)}
+          secondaryAction={<button type="button" className="platform-button" disabled={Boolean(busy)}
+            onClick={() => setCreatingQuiz(false)}>{t('取消新建', 'Cancel creation')}</button>}
+          spec={{
+            title: text('新建测验', 'Create quiz'), titleHidden: true,
+            action: 'save-course-quiz',
+            payloadBase: { lessonId },
+            fields,
+          }}
+        />
+      </CourseManagementDialog>}
     </section>
   );
 }
@@ -190,7 +194,8 @@ function PlatformManagedLessonEditor({ definition, course, lesson, busy, runActi
   const [upload, setUpload] = useState<ComponentProps<typeof PlatformLessonVideoUpload>['video']>();
   const [duration, setDuration] = useState<number | null>(null);
   const courseId = course.id;
-  useEditorChanges({ dirty: !!upload && !upload.nodeId });
+  const videoAction = platformLessonHasVideo(lesson.data) === false ? t('添加课时视频', 'Add lesson video') : t('替换课时视频', 'Replace lesson video');
+  const clearVideo = () => { setReplaceVideo(false); setUpload(undefined); setDuration(null); };
   if (lesson.status === 'archived' && platformLessonHasVideo(lesson.data)) {
     return <p>{t('视频课时已删除。如需重新发布，请新建课时。', 'This video lesson was deleted. Create a new lesson to publish again.')}</p>;
   }
@@ -203,21 +208,28 @@ function PlatformManagedLessonEditor({ definition, course, lesson, busy, runActi
     {course.status === 'draft' ? <p className="platform-authoring-hint">
       {t('发布本节课时将同时发布课程。', 'Publishing this lesson will also publish the course.')}
     </p> : <InstructorPublicationState entity={lesson} />}
-    <MoreToggle className="platform-button" type="button" disabled={!!busy} expanded={replaceVideo} onClick={() => { setReplaceVideo(value => !value); setUpload(undefined); setDuration(null); }}>
-      {replaceVideo ? t('取消视频更改', 'Cancel video change') : platformLessonHasVideo(lesson.data) === false ? t('添加课时视频', 'Add lesson video') : t('替换课时视频', 'Replace lesson video')}
-    </MoreToggle>
-    {replaceVideo && <>
+    {upload?.nodeId && !replaceVideo ? <div className="platform-write-actions">
+      <span>{upload.name}</span>
+      <button type="button" className="platform-button" disabled={!!busy} onClick={clearVideo}>
+        {t('取消视频更改', 'Cancel video change')}
+      </button>
+    </div> : <button className="platform-button" type="button" disabled={!!busy} aria-haspopup="dialog"
+      onClick={() => setReplaceVideo(true)}>{videoAction}</button>}
+    {replaceVideo && <CourseManagementDialog title={videoAction} busy={!!busy} onClose={clearVideo}>
       <PlatformLessonVideoUpload courseId={courseId} video={upload} disabled={!!busy}
         onVideoChange={(next, same) => { setUpload(next); if (!same) setDuration(null); }} onDuration={setDuration} />
-      {Array.isArray(lesson.data?.videoChapters) && lesson.data.videoChapters.length > 0 && <p className="platform-form-action-note">
+      <button type="button" className="platform-button platform-button-primary" disabled={!!busy || !upload?.nodeId}
+        onClick={() => setReplaceVideo(false)}>{t('使用此视频', 'Use this video')}</button>
+    </CourseManagementDialog>}
+    {upload?.nodeId && !replaceVideo && Array.isArray(lesson.data?.videoChapters) && lesson.data.videoChapters.length > 0 &&
+      <p className="platform-form-action-note">
         {t('替换视频后，请核对下方章节的起始时间。', 'Check the chapter start times below against the replacement video.')}
       </p>}
-    </>}
     <DomainForm definition={definition} entity={lesson} resourceId={courseId}
-      busy={busy} waitingForVideo={replaceVideo && !upload?.nodeId} runAction={runAction}
-      onResult={() => { setReplaceVideo(false); setUpload(undefined); }}
+      busy={busy} waitingForVideo={replaceVideo} runAction={runAction}
+      onResult={clearVideo}
       spec={{ title: text(`编辑课时：${platformDisplayText(lesson.title)}`, `Edit lesson: ${platformDisplayText(lesson.title)}`), titleHidden: true, action: 'save-course-lesson',
-        payloadBase: { lessonId: lesson.id, ...(replaceVideo && upload?.nodeId ? { driveVideo: upload.nodeId, durationSeconds: duration } : {}) },
+        payloadBase: { lessonId: lesson.id, ...(!replaceVideo && upload?.nodeId ? { driveVideo: upload.nodeId, durationSeconds: duration } : {}) },
         fields: INSTRUCTOR_LESSON_EDIT_FIELDS }} />
     <PlatformLessonCoverEditor scope="instructor" courseId={courseId} lessonId={lesson.id} onCoverUpdated={() => onSaved?.()} />
     <ActionButton action="delete-course-lesson" resourceId={courseId} disabled={!!busy} payload={{ lessonId: lesson.id }}
@@ -366,6 +378,9 @@ function LearnerReview({ review, courseId, runAction, busy }: {
 }) {
   const t = useT();
   const [note, setNote] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const hide = t('隐藏评价', 'Hide review');
   const hidden = review.status === 'hidden';
   const title = typeof review.title === 'string' && review.title;
   const body = typeof review.body === 'string' && review.body;
@@ -380,33 +395,43 @@ function LearnerReview({ review, courseId, runAction, busy }: {
       <span>{t('已隐藏', 'Hidden')}</span>
       {Boolean(review.moderationNote) && <span>{String(review.moderationNote)}</span>}
     </p> :
-      <details>
-        <MoreToggle as="summary">{t('隐藏评价', 'Hide review')}</MoreToggle>
-        <form className="platform-write-actions" onSubmit={event => {
-          event.preventDefault();
-          if (busy || !note.trim()) return;
-          void runAction('hide-course-review', courseId, { reviewId: review.id, note: note.trim() });
-        }}>
-          <label className="platform-review-note">
-            <span>{t('隐藏原因', 'Reason for hiding')}</span>
-            <textarea className="platform-field-control" value={note} required maxLength={4000}
-              disabled={busy} onChange={event => setNote(event.target.value)} />
-          </label>
-          <button className="platform-button" disabled={busy || !note.trim()} type="submit">
-            {t('确认隐藏', 'Confirm hiding')}
-          </button>
-        </form>
-      </details>}
+      <>
+        <button type="button" className="platform-button" aria-haspopup="dialog" disabled={busy}
+          onClick={() => { setFailed(false); setEditing(true); }}>{hide}</button>
+        {editing && <CourseManagementDialog title={hide} busy={busy} onClose={() => setEditing(false)}>
+          <form className="platform-write-actions" onSubmit={event => {
+            event.preventDefault();
+            if (busy || !note.trim()) return;
+            setFailed(false);
+            void runAction('hide-course-review', courseId, { reviewId: review.id, note: note.trim() }).then(result => {
+              if (result) { setEditing(false); setNote(''); } else setFailed(true);
+            }).catch(() => setFailed(true));
+          }}>
+            <label className="platform-review-note">
+              <span>{t('隐藏原因', 'Reason for hiding')}</span>
+              <textarea className="platform-field-control" value={note} required maxLength={4000}
+                disabled={busy} onChange={event => setNote(event.target.value)} />
+            </label>
+            <button className="platform-button" disabled={busy || !note.trim()} type="submit">
+              {t('确认隐藏', 'Confirm hiding')}
+            </button>
+          </form>
+          {failed && <p role="alert">{t('未能隐藏评价，请重试。', 'Could not hide the review. Try again.')}</p>}
+        </CourseManagementDialog>}
+      </>}
   </li>;
 }
 
 function AdminLesson({ courseId, lesson }: { courseId: string; lesson: PlatformEntity }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  return <details onToggle={event => setOpen(event.currentTarget.open)}>
-    <MoreToggle as="summary">{platformDisplayText(commerceText(lesson.data ?? {}, 'title', t) || lesson.title)}</MoreToggle>
-    {open && <PlatformLessonPreview courseId={courseId} lesson={lesson} admin />}
-  </details>;
+  const title = platformDisplayText(commerceText(lesson.data ?? {}, 'title', t) || lesson.title);
+  return <>
+    <button type="button" className="platform-button" aria-haspopup="dialog" onClick={() => setOpen(true)}>{title}</button>
+    {open && <CourseManagementDialog title={title} onClose={() => setOpen(false)}>
+      <PlatformLessonPreview courseId={courseId} lesson={lesson} admin />
+    </CourseManagementDialog>}
+  </>;
 }
 
 export function PlatformAdminCourseManager({ entity, busy, runAction }: CommonProps) {

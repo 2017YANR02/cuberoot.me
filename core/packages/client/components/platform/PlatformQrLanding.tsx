@@ -33,7 +33,7 @@ export function PlatformQrLanding({ entity, previewRedirect = false }: {
   const data = entity.data ?? {};
   const defaultLinks = [
     { label: t('立即体验', 'Start exploring'), href: '/' },
-    { label: t('进入社群', 'Join the community'), href: '/community' },
+    { label: t('进入社群', 'Join the community'), href: '/platform/community' },
   ];
   const landing = resolvePlatformQrLanding(data, {
     english: t('zh', 'en') === 'en',

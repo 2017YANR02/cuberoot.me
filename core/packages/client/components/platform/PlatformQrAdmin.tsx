@@ -1,5 +1,6 @@
 'use client';
 
+import { platformDate } from '@/lib/platform-commerce-format';
 import MoreToggle from '@/components/MoreToggle';
 import { useEffect, useState, type FormEvent } from 'react';
 import { parseAsInteger, parseAsString, useQueryState } from 'nuqs';
@@ -77,7 +78,7 @@ function QrManager() {
         {[t('编码 / 标题', 'Code / title'), t('批次', 'Batch'), t('目标', 'Destination'), t('扫码', 'Scans'), t('创建时间', 'Created'), t('操作', 'Actions')].map(label => <th key={label}>{label}</th>)}
       </tr></thead><tbody>{result.items.map(row => <tr key={row.id}>
         <td><AppLink href={`/platform/admin/qr/${row.code}`} prefetch={false}>{row.title}<br /><code>{row.code}</code></AppLink><small>{row.status === 'active' ? t('启用', 'Active') : row.status === 'disabled' ? t('停用', 'Disabled') : t('归档', 'Archived')}</small></td>
-        <td>{row.label}</td><td>{row.type === 'landing' ? t('多链接落地页', 'Landing page') : row.targetValue}</td><td>{row.scanCount}</td><td>{row.createdAt?.slice(0, 10)}</td>
+        <td>{row.label}</td><td>{row.type === 'landing' ? t('多链接落地页', 'Landing page') : row.targetValue}</td><td>{row.scanCount}</td><td>{platformDate(row.createdAt)}</td>
         <td><div className={styles.actions}>
           <AppLink href={`/platform/admin/qr/cards?codes=${row.code}&edit=${row.code}`} prefetch={false}><Pencil size={16} />{t('设计', 'Design')}</AppLink>
           <details>

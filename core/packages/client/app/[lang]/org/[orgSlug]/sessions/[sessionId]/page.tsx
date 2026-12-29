@@ -172,8 +172,11 @@ function SessionDetailContent({
   }, [message, mutationError, loading]);
   const busy = saving || completing || savingLeave || savingMakeup || cancellingSession || savingFeedback;
   const dirty = !!session?.attendance.some(row => (statuses[row.id] ?? row.status) !== row.status);
-  const hasInput = dirty || !!leaveReason || !!makeupReason || !!sessionCancelReason || Object.values(decisionReasons).some(Boolean)
-    || Object.values(drafts).some(value => value !== emptyFeedback);
+  const hasFeedbackDraft = Object.values(drafts).some(value => value.visibility !== emptyFeedback.visibility
+    || value.summary || value.strengths || value.challenges || value.nextGoals || value.internalNotes);
+  const hasMakeupDraft = !!makeupReason || makeupTargetSessionId !== (makeupCandidates[0]?.sessionId ?? '');
+  const hasInput = dirty || !!leaveReason || hasMakeupDraft || !!sessionCancelReason || Object.values(decisionReasons).some(Boolean)
+    || hasFeedbackDraft;
   const refresh = useScheduleRefresh(orgSlug, !busy && !loading && !hasInput);
 
   const load = useCallback(async () => {
@@ -688,7 +691,7 @@ function SessionDetailContent({
     {canWrite && eligibleLeaveAttendance.length > 0 && (
       <details className="lesson-options lesson-request-create">
         <MoreToggle as="summary">{t('代学生请假', 'Request leave for a student')}</MoreToggle>
-        <form className="org-form org-subsection" onSubmit={submitStaffLeave}>
+        <form className="org-form org-subsection" data-org-dirty={!!leaveReason} onSubmit={submitStaffLeave}>
           <fieldset className="org-plain-fieldset" disabled={busy || dirty}>
             <StudentSelect label={t('代谁录入', 'Record for')} value={leaveAttendanceId}
               onChange={id => { setLeaveAttendanceId(id); leaveOperation.reset(); setMessage(''); setMutationError(''); }}
@@ -710,7 +713,7 @@ function SessionDetailContent({
       {session.status !== 'completed' ? (
         <p className="org-help">{t('完课后才能填写课后反馈。', 'Lesson feedback can be added after the lesson is completed.')}</p>
       ) : canManageFeedback && session.attendance.length > 0 ? (
-        <form className="org-form" onSubmit={saveFeedback}>
+        <form className="org-form" data-org-dirty={hasFeedbackDraft} onSubmit={saveFeedback}>
           <fieldset className="org-plain-fieldset" disabled={busy}>
             <StudentSelect label={t('学员', 'Student')} value={feedbackStudentId}
               onChange={id => { setFeedbackStudentId(id); resetFeedbackIntent(); }}
@@ -867,7 +870,7 @@ function SessionDetailContent({
         {!session.attendance.length ? (
           <p className="org-empty">{t('该课次没有学员，不能完课。', 'This lesson has no attendees and cannot be completed.')}</p>
         ) : (
-          <form onSubmit={saveAttendance}>
+          <form data-org-dirty={dirty} onSubmit={saveAttendance}>
             <fieldset className="org-plain-fieldset" disabled={!canWrite || busy}>
               <div className="org-table-wrap">
                 <table className="org-table">
@@ -935,7 +938,7 @@ function SessionDetailContent({
         <section className="org-section">
           <h2>{t('补课安排', 'Makeup arrangements')}</h2>
           {!alreadyArranged && <p className="org-help">{t('选择另一节课为学员补课。安排时不扣课，补课结束后按实际出勤扣课。', 'Choose another lesson for this student. Credits are deducted only after the makeup, based on attendance.')}</p>}
-          {canManage && session.status !== 'cancelled' ? <form className="org-form org-subsection" onSubmit={arrangeMakeup}>
+          {canManage && session.status !== 'cancelled' ? <form className="org-form org-subsection" data-org-dirty={hasMakeupDraft} onSubmit={arrangeMakeup}>
             <fieldset className="org-plain-fieldset" disabled={busy || dirty || loadingMakeups}>
               {makeupStudentSelector}
               {!alreadyArranged && <label>
@@ -986,7 +989,7 @@ function SessionDetailContent({
         <details className="org-section lesson-options lesson-cancel">
           <MoreToggle as="summary">{t('取消课次', 'Cancel lesson')}</MoreToggle>
           <p className="org-help">{t('取消课次会同步取消与本课次相关的待执行补课安排。', 'Cancelling a lesson also cancels pending makeup arrangements connected to it.')}</p>
-          <form className="org-form" onSubmit={cancelSessionNow}>
+          <form className="org-form" data-org-dirty={!!sessionCancelReason} onSubmit={cancelSessionNow}>
             <fieldset className="org-plain-fieldset" disabled={busy || dirty}>
               <label className="org-field-wide">
                 <span>{t('取消原因', 'Cancellation reason')}</span>

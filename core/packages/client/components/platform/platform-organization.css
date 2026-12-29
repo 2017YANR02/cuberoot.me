@@ -29,7 +29,7 @@
   text-overflow: ellipsis;
 }
 .platform-organization-studio .org-switch-sidebar .af-nav-badge { font-size: .75rem; }
-.platform-organization-studio :is(.af-nav-link,.af-nav-toggle,.org-switch):focus-visible { outline-offset: -2px; }
+.platform-organization-studio :is(.af-nav-link,.af-nav-toggle,.org-switch):focus-visible { color: var(--accent); }
 .platform-organization-studio .org-nav-label {
   display: block;
   margin: 11px 10px 3px;

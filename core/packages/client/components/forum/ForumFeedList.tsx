@@ -112,7 +112,10 @@ export function ForumFeedList<T extends ForumFeedThread>({ threads, compact = fa
             </div>
             <div className="community-feed-main">
               <div className="community-feed-byline">
-                {thread.author.userId ? <UserContactLink userId={thread.author.userId} className="community-feed-author">{displayName}</UserContactLink> : <PersonLink wcaId={thread.author.wcaId ?? thread.authorId} className="community-feed-author">{displayName}</PersonLink>}
+                {thread.author.userId ? <UserContactLink userId={thread.author.userId} className="community-feed-author">{displayName}</UserContactLink>
+                  : thread.author.wcaId
+                    ? <PersonLink wcaId={thread.author.wcaId} className="community-feed-author">{displayName}</PersonLink>
+                    : <span className="community-feed-author">{displayName}</span>}
                 <time dateTime={timestamp}>{showReplyTime
                   ? tr({ zh: `最近回复 ${displayTime}`, en: `Last reply ${displayTime}` })
                   : displayTime}</time>
@@ -136,7 +139,7 @@ export function ForumFeedList<T extends ForumFeedThread>({ threads, compact = fa
                   ))}
                 </div>
               )}
-              {!compact && videos.map((video) => <ForumVideoPlayer key={video.id} video={video} />)}
+              {!compact && videos.map((video) => <ForumVideoPlayer key={video.id} video={video} pending={thread.status === 'pending'} />)}
               <div className="community-feed-meta">
                 <button
                   type="button"

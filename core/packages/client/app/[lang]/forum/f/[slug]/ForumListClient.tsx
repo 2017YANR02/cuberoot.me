@@ -70,7 +70,7 @@ export default function ForumListClient() {
     return () => { cancelled = true; };
   }, [slug, page, size, sort]);
 
-  const forumName = data ? (zh ? data.forum.nameZh : data.forum.nameEn) : '';
+  const forumName = data ? tr({ zh: data.forum.nameZh, en: data.forum.nameEn }, lang) : '';
   useDocumentTitle(
     data ? `${data.forum.nameZh}(论坛)` : '论坛',
     data ? `${data.forum.nameEn} (Forum)` : 'Forum',
@@ -84,7 +84,7 @@ export default function ForumListClient() {
   return (
     <div className="forum-page">
       <ForumBreadcrumbs items={data ? [
-        { label: zh ? data.category.nameZh : data.category.nameEn },
+        { label: tr({ zh: data.category.nameZh, en: data.category.nameEn }, lang) },
         { label: forumName },
       ] : []} />
 
@@ -97,7 +97,7 @@ export default function ForumListClient() {
               {Icon && <Icon size={28} strokeWidth={1.5} className="forum-forum-icon" aria-hidden="true" />}
               <div>
                 <h1>{forumName}</h1>
-                <p className="forum-subtitle">{zh ? data.forum.descZh : data.forum.descEn}</p>
+                <p className="forum-subtitle">{tr({ zh: data.forum.descZh, en: data.forum.descEn }, lang)}</p>
               </div>
             </div>
             <div className="forum-header-actions">

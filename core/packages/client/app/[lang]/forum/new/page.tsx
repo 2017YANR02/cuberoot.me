@@ -41,11 +41,14 @@ interface NewThreadDraft {
 }
 
 export default function ForumNewThreadPage() {
+  const ownerKey = useOwnerKey();
+  return <NewThreadEditor key={ownerKey} ownerKey={ownerKey} />;
+}
+
+function NewThreadEditor({ ownerKey }: { ownerKey: string }) {
   const router = useRouter();
   const lang = useLang();
-  const zh = lang === 'zh';
   const user = useAuthUser();
-  const ownerKey = useOwnerKey();
   const isAdmin = useIsAdmin();
   const profileStatus = useForumProfileStatus();
 
@@ -58,22 +61,25 @@ export default function ForumNewThreadPage() {
   const [error, setError] = useState<FormattedForumError | null>(null);
   const [aiGenerated, setAiGenerated] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [draftReady, setDraftReady] = useState(false);
+  const [loadedDraft, setLoadedDraft] = useState('');
   const [draftRestored, setDraftRestored] = useState(false);
   const videoRef = useRef<ForumVideoDraft | null>(null);
   const draftKey = ownerKey ? `cuberoot:forum-draft:new:${ownerKey}` : '';
 
   useEffect(() => { videoRef.current = video; }, [video]);
-  useEffect(() => () => {
-    const pending = videoRef.current;
-    if (!pending) return;
-    URL.revokeObjectURL(pending.previewUrl);
-    void deleteForumVideo(pending.id).catch(() => {});
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      const pending = videoRef.current;
+      if (!pending) return;
+      URL.revokeObjectURL(pending.previewUrl);
+      void deleteForumVideo(pending.id).catch(() => {});
+    };
   }, []);
 
   useEffect(() => {
-    setDraftReady(false);
-    setDraftRestored(false);
     if (!draftKey) return;
     const saved = readForumDraft<NewThreadDraft>(draftKey);
     if (saved) {
@@ -86,17 +92,17 @@ export default function ForumNewThreadPage() {
       }
       if (hasContent) setDraftRestored(true);
     }
-    setDraftReady(true);
+    setLoadedDraft(draftKey);
   }, [draftKey]);
 
   useEffect(() => {
-    if (!draftKey || !draftReady) return;
+    if (!draftKey || loadedDraft !== draftKey) return;
     if (!title.trim() && !content.trim() && !aiGenerated) {
       clearForumDraft(draftKey);
       return;
     }
     writeForumDraft(draftKey, { forumSlug, title, content, aiGenerated });
-  }, [draftKey, draftReady, forumSlug, title, content, aiGenerated]);
+  }, [draftKey, loadedDraft, forumSlug, title, content, aiGenerated]);
 
   useEffect(() => {
     if ((!title.trim() && !content.trim() && !video) || submitting) return;
@@ -155,6 +161,7 @@ export default function ForumNewThreadPage() {
     setError(null);
     try {
       const res = await createThread(selected, t, body, video?.id, aiGenerated);
+      if (!mounted.current) return;
       if (draftKey) clearForumDraft(draftKey);
       if (video) URL.revokeObjectURL(video.previewUrl);
       videoRef.current = null;
@@ -227,9 +234,9 @@ export default function ForumNewThreadPage() {
               >
                 <option value="" disabled>{tr({ zh: '选择版块…', en: 'Choose a board…' })}</option>
                 {categories.map(cat => (
-                  <optgroup key={cat.id} label={zh ? cat.nameZh : cat.nameEn}>
+                  <optgroup key={cat.id} label={tr({ zh: cat.nameZh, en: cat.nameEn }, lang)}>
                     {cat.forums.map(f => (
-                      <option key={f.id} value={f.slug}>{zh ? f.nameZh : f.nameEn}</option>
+                      <option key={f.id} value={f.slug}>{tr({ zh: f.nameZh, en: f.nameEn }, lang)}</option>
                     ))}
                   </optgroup>
                 ))}

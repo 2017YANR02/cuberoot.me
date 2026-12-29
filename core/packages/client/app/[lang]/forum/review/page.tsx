@@ -1,4 +1,6 @@
 'use client';
+import { forumPostAnchor } from '@cuberoot/shared/forum';
+import { ForumVideoPlayer } from '@/components/forum/ForumVideoPlayer';
 import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import '@cuberoot/timer-ui/compact-select.css';
 
@@ -12,7 +14,7 @@ import BoolToggle from '@/components/BoolToggle';
 import { UserIdLabel } from '@/components/UserIdLabel';
 import { tr, T, useLang } from '@/i18n/tr';
 import { useIsAdmin } from '@/lib/auth-store';
-import { renderArticleMarkdown } from '@/lib/article-markdown';
+import { renderForumMarkdown } from '@/components/forum/ForumPostBody';
 import { ownerDisplayName } from '@/lib/cuber-name-display';
 import {
   fetchReviewQueue, moderateReview, fetchReports, resolveReport,
@@ -140,7 +142,7 @@ export default function ForumReviewPage() {
                   </span>
                   <span className="forum-review-item-time">{formatRelativeTime(item.createdAt, lang)}</span>
                   {item.type === 'thread' && (item.forumNameZh || item.forumNameEn) && (
-                    <span className="forum-review-item-forum">{zh ? item.forumNameZh : item.forumNameEn}</span>
+                    <span className="forum-review-item-forum">{tr({ zh: item.forumNameZh, en: item.forumNameEn }, lang)}</span>
                   )}
                 </div>
                 <Link href={`/forum/t/${item.threadId}`} prefetch={false} className="forum-review-item-title">
@@ -149,7 +151,8 @@ export default function ForumReviewPage() {
                 </Link>
                 <div className="forum-review-item-body forum-post-body">
                   <ForumAiNotice declared={item.aiGenerated} detected={item.aiDetected} />
-                  {renderArticleMarkdown(item.content)}
+                  {renderForumMarkdown(item.content)}
+                  {item.videos?.map(video => <ForumVideoPlayer key={video.id} video={video} pending />)}
                 </div>
                 <div className="forum-review-item-actions">
                   <button
@@ -206,7 +209,7 @@ export default function ForumReviewPage() {
                         </span>
                       )}
                     </div>
-                    <Link href={`/forum/t/${r.threadId}#post-${r.postId}`} prefetch={false} className="forum-review-item-title">
+                    <Link href={`/forum/t/${r.threadId}${forumPostAnchor(r.postId, r.postNo)}`} prefetch={false} className="forum-review-item-title">
                       {r.threadTitle}
                       <ExternalLink size={12} aria-hidden="true" />
                     </Link>

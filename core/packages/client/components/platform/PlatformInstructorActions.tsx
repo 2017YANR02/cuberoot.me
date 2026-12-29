@@ -18,10 +18,9 @@ import { text, INSTRUCTOR_COURSE_FIELDS } from './PlatformFormDefinitions';
 import { ActionButton, DomainForm } from './PlatformForm';
 import { InstructorPublicationState, PlatformCourseContentManager, PlatformInstructorLessonEditPage } from './PlatformCourseManager';
 import { type CommonProps } from './PlatformActionTypes';
-import { InstructorCourseCreateDialog } from './PlatformInstructorCourseCreate';
+import { CourseManagementDialog, InstructorCourseCreateDialog } from './PlatformInstructorCourseCreate';
 import { useEditorLeave } from './PlatformEditorLeave';
 import { PlatformCourseDetail } from './PlatformCourseDetail';
-import MoreToggle from '@/components/MoreToggle';
 import { ArchivedCourseNotice, PlatformInstructorLessonCreate } from './PlatformInstructorLessonCreate';
 import './platform-authoring.css';
 
@@ -165,10 +164,12 @@ function InstructorCourseManagement(props: CommonProps) {
       </section>}
       {query.tab === 'lessons' && <PlatformCourseContentManager {...props} />}
       {query.tab === 'details' && <section className="platform-instructor-course-info platform-domain-stack">
-        <details onToggle={event => setShowPreview(event.currentTarget.open)}>
-          <MoreToggle as="summary">{t('预览课程页', 'Preview course page')}</MoreToggle>
-          {showPreview && <PlatformCourseDetail preview course={entity} lessons={lessons} />}
-        </details>
+        <button type="button" className="platform-button" aria-haspopup="dialog" onClick={() => setShowPreview(true)}>
+          {t('预览课程页', 'Preview course page')}
+        </button>
+        {showPreview && <CourseManagementDialog title={t('预览课程页', 'Preview course page')} onClose={() => setShowPreview(false)}>
+          <PlatformCourseDetail preview course={entity} lessons={lessons} />
+        </CourseManagementDialog>}
         {!draft && <InstructorPublicationState entity={entity} />}
         <DomainForm definition={definition} entity={entity} resourceId={params.id} busy={busy} runAction={runAction}
           spec={{ title: text('课程资料', 'Course details'), action: 'save-instructor-course', fields: INSTRUCTOR_COURSE_FIELDS }} />

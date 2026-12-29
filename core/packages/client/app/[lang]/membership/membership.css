@@ -253,7 +253,7 @@
   border-radius: 16px;
   cursor: pointer;
 }
-.mem-store-period:has(:focus-visible) { outline: 2px solid var(--signal-info); outline-offset: 3px; }
+.mem-store-period:has(:focus-visible) :is(.mem-plan-amount, .mem-short-period) { color: var(--signal-info); }
 .mem-store-period[data-selected="true"] { border-color: var(--signal-info); }
 @media (width < 900px) {
   .mem-plan-section:not(.mem-free-tier) + .mem-plan-section { border-top: 1px solid var(--border-default); padding-top: 28px; }
@@ -543,6 +543,13 @@
 .mem-service-document p { margin: 10px 0; }
 .mem-subscription { margin: 28px 0; }
 .mem-subscription-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+.mem-cancel-dialog .mem-subscription-actions { justify-content: flex-end; }
+.mem-cancel-dialog button { min-height: 44px; }
+.mem-cancel-dialog .mem-cancel-confirm { background: transparent; color: var(--destructive); }
+.mem-cancel-dialog button:active { opacity: .7; }
+.mem-cancel-dialog button:focus-visible { outline: none; }
+.mem-cancel-dialog .btn-primary:focus-visible { color: color-mix(in srgb, var(--primary-foreground) 74%, var(--accent)); }
+.mem-cancel-dialog .mem-cancel-confirm:focus-visible { color: color-mix(in srgb, var(--destructive) 65%, var(--foreground)); }
 .mem-cancel-dialog { max-width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; overflow: auto; margin: auto; padding: 0; border: none; border-radius: 12px; background: var(--popover); color: var(--foreground); line-height: 1.8; }
 .mem-cancel-body { padding: 24px; }
 .mem-cancel-dialog::backdrop { background: color-mix(in srgb, var(--foreground) 45%, transparent); }

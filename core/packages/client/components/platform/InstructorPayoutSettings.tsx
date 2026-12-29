@@ -6,7 +6,7 @@ import { authHeaders, handleApi } from '@/lib/admin-api';
 import { sessionFetch } from '@/lib/session-fetch';
 import { CompactSelect } from '@/components/CompactSelect';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
-import { commerceMoney } from '@/lib/platform-commerce-format';
+import { platformDate, commerceMoney } from '@/lib/platform-commerce-format';
 
 type Payout = { id: string; amountMinor: string; status: string; currency: string; transferState?: string | null; payoutNumber?: string; paidAt?: string; providerReference?: string };
 export function InstructorPayoutSettings({ history = [], active = true, onBalanceChange }: { history?: readonly Record<string, unknown>[]; active?: boolean; onBalanceChange?: (snapshot: { availableMinor: number; payouts: Payout[] }) => void } = {}) {
@@ -105,7 +105,7 @@ export function InstructorPayoutSettings({ history = [], active = true, onBalanc
     {notice && <p role="status">{notice}</p>}
     {refreshError&&<p role="alert">{t('收款信息暂时无法更新，请刷新提现进度。','Payout details could not be refreshed. Retry below.')}</p>}
     <div className="platform-instructor-activity-heading"><h2>{t('结算记录','Payouts')}</h2><button type="button" className="platform-button" disabled={busy} onClick={() => { setBusy(true); void refresh().catch(() => setRefreshError(true)).finally(() => setBusy(false)); }}>{t('刷新提现进度','Refresh payouts')}</button></div>
-    {mergedPayouts.map(p => <article key={p.id} className="platform-instructor-payout-row"><div><strong>{commerceMoney(p.amountMinor,p.currency)}</strong><small>{p.payoutNumber}</small></div><span>{p.transferState === 'WAIT_USER_CONFIRM' ? t('待微信确认收款','Confirm in WeChat') : p.status === 'paid' ? t('已到账','Paid') : p.status === 'draft' ? t('待审核','Awaiting approval') : p.status === 'cancelled' ? t('已取消','Cancelled') : p.status === 'failed' ? t('转账失败或待核对','Failed or needs reconciliation') : t('处理中','Processing')}</span><small>{p.paidAt?.slice(0,10)} {p.providerReference}</small></article>)}
+    {mergedPayouts.map(p => <article key={p.id} className="platform-instructor-payout-row"><div><strong>{commerceMoney(p.amountMinor,p.currency)}</strong><small>{p.payoutNumber}</small></div><span>{p.transferState === 'WAIT_USER_CONFIRM' ? t('待微信确认收款','Confirm in WeChat') : p.status === 'paid' ? t('已到账','Paid') : p.status === 'draft' ? t('待审核','Awaiting approval') : p.status === 'cancelled' ? t('已取消','Cancelled') : p.status === 'failed' ? t('转账失败或待核对','Failed or needs reconciliation') : t('处理中','Processing')}</span><small>{platformDate(p.paidAt)} {p.providerReference}</small></article>)}
     {!mergedPayouts.length && loaded && <p>{t('暂无结算记录','No payouts yet')}</p>}
   </section>;
 }

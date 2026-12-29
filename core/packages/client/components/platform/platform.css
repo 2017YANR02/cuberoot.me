@@ -2585,7 +2585,7 @@ a.platform-course-lesson-row:is(:hover, :focus-visible) .platform-course-lesson-
 .platform-answer-option .platform-answer-control { flex: none; margin: 0; accent-color: var(--accent); }
 .platform-answer-option:has(input:disabled) { cursor: default; }
 .platform-answer-option:has(input:checked) { background: var(--accent-soft); color: var(--foreground); }
-.platform-answer-option:has(input:focus-visible) { outline: 2px solid var(--foreground); outline-offset: 2px; }
+.platform-answer-option:has(input:focus-visible) { color: var(--accent); }
 .platform-answer-options .platform-text-button {
   min-height: 44px;
   font-size: .875rem;
@@ -3306,7 +3306,6 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
   border-radius: var(--platform-home-radius);
 }
 .platform-course-catalog-grid .platform-course-card-link:focus-visible { outline: none; }
-.platform-course-card-link:focus-visible::after { outline: 2px solid var(--ring); outline-offset: 3px; }
 .platform-course-card-link:is(:hover, :focus-visible) { color: var(--accent); }
 .platform-catalog-verified {
   display: inline-flex;
@@ -3433,8 +3432,8 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
   height: var(--platform-home-touch-size);
   transform: translateY(-50%);
 }
-.platform-catalog-card-actions:is(:hover, :focus-visible) { text-decoration: underline; }
-.platform-catalog-card-actions:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.platform-catalog-card-actions:hover { text-decoration: underline; }
+.platform-catalog-card-actions:focus-visible { color: var(--foreground); }
 @container (width < 17rem) {
   .platform-catalog-progress { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .platform-catalog-card-actions:lang(en) span { display: none; }
@@ -3945,11 +3944,19 @@ body:has(.platform-shell) :is(.clawd-deskpet, .deskpet-compact) { display: none;
 .platform-application-confirm-body li + li { margin-top: 5px; }
 .platform-application-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .platform-application-confirm-actions .platform-button { min-height: 44px; border-radius: 999px; border: 0; background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+.platform-free-course-reversal .platform-domain-form .platform-button-primary {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  border: 0;
+}
+.platform-free-course-reversal .platform-domain-form .platform-button-primary,
 .platform-application-confirm-actions .platform-application-destructive {
   color: var(--destructive);
   background: transparent;
   font-weight: 400;
 }
+.platform-free-course-reversal .platform-domain-form .platform-button-primary:is(:hover, :focus-visible),
 .platform-application-confirm-actions .platform-application-destructive:is(:hover, :focus-visible) {
   color: var(--destructive);
   background: color-mix(in srgb, var(--destructive) 10%, transparent);
@@ -4287,21 +4294,15 @@ body:has(.platform-shell) :is(.clawd-deskpet, .deskpet-compact) { display: none;
   .platform-shell[data-admin-workspace]:has(> .platform-workspace-return) > .platform-main { grid-row: 4; }
 }
 
-/* Keyboard focus must remain visible over glass, filled buttons and menu portals.
-   Inset the ring on scrollable navigation rows so their overflow cannot clip it. */
-@layer site-action-focus {
-  .platform-shell :is(a[href], button, summary, [role="button"], [role="tab"], [tabindex="0"]):not(.platform-course-card-link):focus-visible,
-  :is(.platform-course-action-menu, .platform-account-menu, .platform-home-lesson-menu, .platform-filter-panel) :is(a[href], button, [role="option"]):focus-visible {
-    outline: 2px solid var(--foreground) !important;
-    outline-offset: 2px;
-    text-decoration: none;
-  }
-  .platform-shell :is(.platform-home-header, .platform-workspace-nav, .platform-context-nav) :is(a[href], button):focus-visible,
-  .platform-course-action-menu a:focus-visible {
-    outline-offset: -2px;
-    border-radius: 10px;
-  }
-  .platform-shell .platform-workspace-nav a[aria-current]:focus-visible { outline-color: var(--primary-foreground) !important; }
-  .platform-shell .platform-course-card-link:focus-visible::after { outline-color: var(--foreground); }
+/* A low-specificity fallback lets filled actions and selected options keep their own contrast. */
+:where(.platform-shell, .platform-course-action-menu, .platform-account-menu, .platform-home-lesson-menu, .platform-filter-panel)
+  :where(a[href], button, summary, [role="button"], [role="tab"], [role="option"], [tabindex="0"]):focus-visible {
+  color: var(--accent);
 }
+.platform-shell :is(.btn-primary, .btn-secondary):focus-visible { outline: none; }
+.platform-shell :is(.platform-button-primary, .btn-primary):focus-visible {
+  color: color-mix(in srgb, var(--platform-home-emphasis-foreground, var(--primary-foreground)) 76%, var(--platform-home-emphasis, var(--primary)));
+}
+.platform-shell .platform-home-header .af-nav-link[aria-current]:focus-visible,
+.platform-shell .platform-workspace-nav a[aria-current]:focus-visible { color: var(--accent); }
 .platform-filter-footer .platform-button { border-radius: 999px; }

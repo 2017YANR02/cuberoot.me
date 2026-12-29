@@ -51,8 +51,8 @@ function CancellationConfirmation({ subscription, onClose, onConfirm }: {
         ? t('微信确认关单后可重新购买。新订单可能需等几分钟。', 'You can buy again after WeChat closes the order. New orders may take a few minutes.')
         : t('微信确认后停止续费。权益保留至到期，退款需另行申请。', 'Renewal stops once WeChat confirms. Access lasts through the paid period. Refunds are handled separately.')}</p>
       <div className="mem-subscription-actions">
-        <button type="button" className="mem-contact-save" onClick={onConfirm}>{checkout ? t('确认关闭订单', 'Confirm order closure') : t('确认取消自动续费', 'Confirm cancellation')}</button>
-        <button type="button" className="mem-contact-save" onClick={onClose}>{checkout ? t('保留订单', 'Keep order') : t('暂不取消', 'Keep auto-renewal')}</button>
+        <button type="button" className="btn-primary" onClick={onClose}>{checkout ? t('保留订单', 'Keep order') : t('暂不取消', 'Keep auto-renewal')}</button>
+        <button type="button" className="btn-secondary mem-cancel-confirm" onClick={onConfirm}>{checkout ? t('确认关闭订单', 'Confirm order closure') : t('确认取消自动续费', 'Confirm cancellation')}</button>
       </div>
       </div>
     </dialog>

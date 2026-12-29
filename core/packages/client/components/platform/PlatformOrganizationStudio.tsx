@@ -35,7 +35,8 @@ export default function PlatformOrganizationStudio({ owner, orgSlug, pathname, p
   const [access, setAccess] = useState<{ path: string; organization?: TeachingOrganizationAccess; error?: unknown }>();
   const [attempt, setAttempt] = useState(0);
   const [choosing, setChoosing] = useState(false);
-  const dirty = useRef(new Set<HTMLElement>());
+  const workspace = useRef<HTMLDivElement>(null);
+  const dirty = useRef(new Set<HTMLFormElement | HTMLInputElement | HTMLTextAreaElement>());
   const router = useEntryRouter();
   const base = organizationHomeHref(orgSlug);
   const active = access?.organization;
@@ -116,7 +117,10 @@ export default function PlatformOrganizationStudio({ owner, orgSlug, pathname, p
 
   const retry = () => { setAccess(undefined); setAttempt(n => n + 1); };
   const choose = () => setChoosing(true);
-  const canLeave = () => ![...dirty.current].some(field => field.isConnected)
+  // Controlled forms may save or discard without a native reset event. Ask their
+  // current state at navigation time, and keep tracking ordinary forms by reset.
+  const canLeave = () => (!workspace.current?.querySelector('[data-org-dirty="true"]')
+    && ![...dirty.current].some(field => field.isConnected && (field instanceof HTMLFormElement || field.value)))
     || window.confirm(t('当前页面有尚未保存的填写内容。放弃修改并切换机构？',
       'This page has unsaved changes. Discard them and switch schools?'));
   const detail = pathname !== base && current?.href !== pathname;
@@ -162,11 +166,11 @@ export default function PlatformOrganizationStudio({ owner, orgSlug, pathname, p
       : active ? <PlatformOrganizationContext value={active}>
         {detail && <PageBackLink className="org-detail-back" fallback={fallback}
           acceptEntry={href => !!destination(platformSharedPathname(href))} />}
-        <div className="org-workspace-content" key={[owner, active.id, active.role, active.status].join(':')}
+        <div ref={workspace} className="org-workspace-content" key={[owner, active.id, active.role, active.status].join(':')}
           onChangeCapture={event => {
             const target = event.target;
             if (target instanceof HTMLInputElement && target.type === 'search') return;
-            if (!(target instanceof HTMLElement) || target.closest('[role="search"],[role="dialog"]')) return;
+            if (!(target instanceof HTMLElement) || target.closest('[role="search"],[role="dialog"],[data-org-dirty]')) return;
             const form = target.closest('form');
             if (form) dirty.current.add(form);
             else if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement && target.type === 'text') {

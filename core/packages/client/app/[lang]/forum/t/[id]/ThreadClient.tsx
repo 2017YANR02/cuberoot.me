@@ -9,7 +9,7 @@ import { usePathname } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsInteger } from 'nuqs';
 import { Pin, PinOff, Lock, LockOpen, Trash2, Pencil, Hourglass, CircleX, Check } from '@app-foundation/icons/lucide';
-import { formatForumMention } from '@cuberoot/shared/forum';
+import { formatForumMention, forumPostAnchor, FORUM_POSTS_PER_PAGE as SIZE_DEFAULT } from '@cuberoot/shared/forum';
 import Paginator from '@/components/wca-stats/Paginator';
 import { tr, T, useLang } from '@/i18n/tr';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -35,22 +35,25 @@ import { ForumIconButton } from '@/components/forum/ForumIconButton';
 import PageBackLink from '@/components/PageBackLink';
 import { platformSharedPathname } from '@/lib/platform-navigation';
 
-const SIZE_DEFAULT = 20;
-
 export default function ThreadClient() {
   const pathname = usePathname();
-  const router = useRouter();
-  const lang = useLang();
-  const zh = lang === 'zh';
-  const user = useAuthUser();
-  const isAdmin = useIsAdmin();
-  const myKey = useOwnerKey();
-
   const [threadId, setThreadId] = useState(0);
   useEffect(() => {
     const m = platformSharedPathname(window.location.pathname).match(/\/forum\/t\/(\d+)/);
     setThreadId(m ? Number(m[1]) : 0);
   }, [pathname]);
+
+  const myKey = useOwnerKey();
+  return <ThreadSession key={JSON.stringify([threadId, myKey])} threadId={threadId} myKey={myKey} />;
+}
+
+// Changing either identity discards every editor, pending request and media state together.
+function ThreadSession({ threadId, myKey }: { threadId: number; myKey: string }) {
+  const router = useRouter();
+  const lang = useLang();
+  const zh = lang === 'zh';
+  const user = useAuthUser();
+  const isAdmin = useIsAdmin();
 
   const [page, setPage] = useQueryState(
     'page', parseAsInteger.withDefault(1).withOptions({ history: 'replace' }));
@@ -61,28 +64,27 @@ export default function ThreadClient() {
   const [error, setError] = useState('');
   const [reply, setReply] = useState('');
   const [replyAi, setReplyAi] = useState(false);
-  const [replyDraftReady, setReplyDraftReady] = useState(false);
+  const [loadedDraft, setLoadedDraft] = useState('');
   const replyDraftKey = myKey && threadId ? `cuberoot:forum-draft:reply:${myKey}:${threadId}` : '';
 
   useEffect(() => {
-    setReplyDraftReady(false);
     if (!replyDraftKey) return;
     const saved = readForumDraft<{ content?: string; aiGenerated?: boolean }>(replyDraftKey);
     if (saved) {
       if (typeof saved.content === 'string' && saved.content) setReply(saved.content);
       if (typeof saved.aiGenerated === 'boolean') setReplyAi(saved.aiGenerated);
     }
-    setReplyDraftReady(true);
+    setLoadedDraft(replyDraftKey);
   }, [replyDraftKey]);
 
   useEffect(() => {
-    if (!replyDraftKey || !replyDraftReady) return;
+    if (!replyDraftKey || loadedDraft !== replyDraftKey) return;
     if (!reply.trim() && !replyAi) {
       clearForumDraft(replyDraftKey);
       return;
     }
     writeForumDraft(replyDraftKey, { content: reply, aiGenerated: replyAi });
-  }, [replyDraftKey, replyDraftReady, reply, replyAi]);
+  }, [replyDraftKey, loadedDraft, reply, replyAi]);
 
   const mentionCandidates = useMemo<ForumMentionCandidate[]>(() => {
     if (!data) return [];
@@ -108,6 +110,11 @@ export default function ThreadClient() {
   const [editMediaBusy, setEditMediaBusy] = useState(false);
   const [editAi, setEditAi] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const composerRef = useRef<ForumComposerHandle>(null);
   const viewedRef = useRef(0);
   // Post id to scroll to after the NEXT successful load (reply lands on a new page).
@@ -188,10 +195,7 @@ export default function ThreadClient() {
 
   // Canonical page under the DEFAULT size — a shared link must not embed the
   // viewer's personal ?size, or it points at the wrong page for everyone else.
-  const canonicalQsFor = (post: ForumPost) => {
-    const p = Math.max(1, Math.ceil(post.postNo / SIZE_DEFAULT));
-    return `${p > 1 ? `?page=${p}` : ''}#post-${post.id}`;
-  };
+  const canonicalQsFor = (post: ForumPost) => forumPostAnchor(post.id, post.postNo);
   const permalinkFor = (post: ForumPost) =>
     `${window.location.origin}${window.location.pathname}${canonicalQsFor(post)}`;
 
@@ -214,6 +218,7 @@ export default function ThreadClient() {
   const handleReplySubmit = async () => {
     if (!data) return;
     const res = await createPost(data.thread.id, reply.trim(), replyAi);
+    if (!mounted.current) return;
     if (replyDraftKey) clearForumDraft(replyDraftKey);
     setReplyAi(false);
     setReply('');
@@ -377,8 +382,8 @@ export default function ThreadClient() {
       <div className="page-back-heading forum-thread-navigation">
         <PageBackLink fallback="/forum/feed" />
         <ForumBreadcrumbs items={data ? [
-          { label: zh ? data.category.nameZh : data.category.nameEn },
-          { label: zh ? data.forum.nameZh : data.forum.nameEn, href: `/forum/f/${data.forum.slug}` },
+          { label: tr({ zh: data.category.nameZh, en: data.category.nameEn }, lang) },
+          { label: tr({ zh: data.forum.nameZh, en: data.forum.nameEn }, lang), href: `/forum/f/${data.forum.slug}` },
         ] : []} />
       </div>
 

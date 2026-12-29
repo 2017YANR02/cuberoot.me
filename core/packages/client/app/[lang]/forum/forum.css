@@ -533,6 +533,7 @@ a.forum-post-author-name:hover { color: var(--accent); }
   font: inherit;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 3px;
   font-size: 0.74rem;
   color: var(--faint-foreground);
@@ -540,7 +541,7 @@ a.forum-post-author-name:hover { color: var(--accent); }
   padding: 2px 4px;
   border-radius: 4px;
 }
-.forum-post-permalink:hover { color: var(--accent); }
+.forum-post-permalink:is(:hover, :focus-visible) { color: var(--accent); }
 
 /* target highlight when arriving via #post-N permalink */
 .forum-post:target {
@@ -1001,4 +1002,12 @@ a.forum-post-author-name:hover { color: var(--accent); }
   padding: 1px 7px;
   white-space: nowrap;
   width: fit-content;
+}
+
+@media (pointer: coarse) {
+  .forum-post-permalink {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .forum-post-meta { flex-wrap: wrap; }
 }

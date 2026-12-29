@@ -5,7 +5,7 @@
  *
  * Ported from the retired /article ArticleEditor when the article system was folded into
  * the forum. Split pane = CodeMirror markdown source (left) + LIVE PREVIEW (right). The preview
- * reuses renderArticleMarkdown — the ONE sanitizer of record — inside .forum-post-body, so the
+ * reuses renderForumMarkdown — the ONE sanitizer of record — inside .forum-post-body, so the
  * author sees exactly what a posted thread renders (same remark-directive → sanitize → leaf pipeline).
  *
  * CodeMirror loads via next/dynamic({ ssr:false }) so its chunk never enters the SSG / server
@@ -28,7 +28,7 @@ import { forumImageUrls } from '@cuberoot/shared/forum-attachments';
 import { FORUM_VIDEO_MAX_DURATION_SECONDS, formatForumMention } from '@cuberoot/shared/forum';
 import { ForumVideoPlayer } from '@/components/forum/ForumVideoPlayer';
 import { Spinner } from '@/components/Spinner/Spinner';
-import { renderArticleMarkdown } from '@/lib/article-markdown';
+import { renderForumMarkdown } from '@/components/forum/ForumPostBody';
 import { checkForumMedia, type MediaCheck } from '@/lib/forum-media-check';
 import { searchFriendUsers } from '@/lib/friends-api';
 import { uploadImageBlob } from '@/lib/image-upload';
@@ -230,7 +230,7 @@ export const ForumMarkdownEditor = forwardRef<ForumEditorHandle, ForumMarkdownEd
     onUploadStateChange?.(uploading || videoUploading);
   }, [onUploadStateChange, uploading, videoUploading]);
 
-  const preview = useMemo(() => renderArticleMarkdown(value), [value]);
+  const preview = useMemo(() => renderForumMarkdown(value), [value]);
 
   const mentionQuery = mentionTrigger?.query.trim() ?? '';
   useEffect(() => {

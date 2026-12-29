@@ -33,6 +33,7 @@ import { PlatformNavigationContext, PlatformInstructorAccessRefreshContext, useP
 import { isPlatformPaymentAttemptResult, type PlatformActionId, type PlatformActionResult, type PlatformEntity, type PlatformResourceResult, type PlatformRouteDefinition } from '@/lib/platform-types';
 import { PlatformEmptyView, PlatformState } from './PlatformState';
 import dynamic from 'next/dynamic';
+import { OrderQuoteConflict } from '@/lib/platform-checkout';
 import type { OrderAttempt } from './PlatformPurchaseForm';
 import { instructorApplicationStatus, titleFor } from './PlatformRouteHelpers';
 import { PlatformAboutView, PlatformOrganizationAdmission, PlatformOfflineView, PlatformAccountView, PlatformCanonicalView } from './PlatformInfoViews';
@@ -169,7 +170,8 @@ export function PlatformResourceRouteView({
   const [pendingAction, setActionBusy] = useState<string | null>(null);
   const editorWriting = useRef(false);
   const [openingOrder, startOrderNavigation] = useTransition();
-  const actionBusy = openingOrder ? 'create-order' : pendingAction;
+  const [openingMembership, startMembershipNavigation] = useTransition();
+  const actionBusy = openingOrder ? 'create-order' : openingMembership ? 'redeem-invite' : pendingAction;
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const instructorApplicationFlow = instructorApplication || definition.id === 'admin-application';
   const [reviewMessage, setReviewMessage] = useState<{ text: string; error?: boolean } | null>(null);
@@ -283,7 +285,8 @@ export function PlatformResourceRouteView({
       ...(requestTrial && { trialOnly: true }),
       moderationPage: adminCourse ? Math.min(10000, nextPage) : undefined,
       days: resource === 'admin-analytics' ? days : undefined,
-      activitiesOnly: Boolean(activityManagementHref),
+      // Both admin entry points edit standalone activities. Competition events belong to their own workflow.
+      activitiesOnly: resource === 'admin-events',
       includeCourseAccess: withAccess,
       signal: controller.signal,
     });
@@ -320,7 +323,7 @@ export function PlatformResourceRouteView({
       if (!controller.signal.aborted && definition.id === 'teacher-apply') setApplicationRefreshing(false);
     });
     return () => controller.abort();
-  }, [allowed, adminCourse, instructorCourseEditor, definition.id, definition.resource, loadsResource, mounted, owned, params, retry, managedCollection, courseCatalog, eventCatalog, resourceQuery, resourceSort, resourcePage, resourcePageSize, category, requestPuzzle, requestPrice, requestLevel, requestTrial, requestPending, days, courseAccessOwner, activityManagementHref, courseClassroom]);
+  }, [allowed, adminCourse, instructorCourseEditor, definition.id, definition.resource, loadsResource, mounted, owned, params, retry, managedCollection, courseCatalog, eventCatalog, resourceQuery, resourceSort, resourcePage, resourcePageSize, category, requestPuzzle, requestPrice, requestLevel, requestTrial, requestPending, days, courseAccessOwner, courseClassroom]);
 
   const catalogCourseIds = courseCatalog ? result?.items.map(item => item.id).join(',') : undefined;
   useEffect(() => {
@@ -520,6 +523,11 @@ export function PlatformResourceRouteView({
         return response;
       }
       if (action === 'redeem-invite') {
+        if (response.membershipId) {
+          setActionMessage(t('课程会员已生效。', 'Your course membership is active.'));
+          startMembershipNavigation(() => router.replace(`${lang === 'zh' ? '/zh' : ''}/platform/account/membership`));
+          return response;
+        }
         let courseId = response.courseId;
         if (!courseId && response.entitlementId) {
           const { items } = await loadPlatformResource('entitlements', { params: {} });
@@ -576,6 +584,9 @@ export function PlatformResourceRouteView({
               ? t('申请状态已变化，请刷新页面查看最新结果。', 'The application status changed. Refresh to see the latest result.')
               : applicationStart ? t('提交未完成，已填内容已保留，请稍后重试。', 'Submission failed. Your entries are preserved — please try again.')
               : t('操作未完成，已保留输入内容，请稍后重试。', 'The action did not complete. Your input is preserved; try again shortly.'));
+        } else if (action === 'create-order' && !courseCheckout && payload.expectedTotalAmountMinor != null && reason instanceof OrderQuoteConflict) {
+          setActionMessage(t(reason.copy.zh, reason.copy.en));
+          return { status: 'requote' };
         } else if (action === 'create-order' && courseCheckout) {
           const reasonText = reason instanceof Error ? reason.message : '';
           setActionMessage(reasonText === 'Order total changed'
@@ -592,6 +603,8 @@ export function PlatformResourceRouteView({
         } else if (reason instanceof PlatformCourseEditConflict) {
           setActionMessage(t('课程已有更新。请保留本页输入，在新标签页重新打开课程，核对最新内容后再保存。',
             'This course has changed. Keep this tab open, reopen the course in a new tab, and review the latest version before saving.'));
+        } else if (reason instanceof Error && reason.message === 'Lesson slug or order conflicts with an existing lesson') {
+          setActionMessage(t('课时别名或排序已被占用，请修改后再保存。', 'This lesson slug or order is already taken. Choose another and save again.'));
         } else if (reason instanceof Error && reason.message === 'Course URL identifier is already in use') {
           setActionMessage(t('课程未能保存，请重新打开页面后重试。', 'Could not save the course. Reopen the page and try again.'));
         } else if (reason instanceof Error && reason.message === 'Publish at least one lesson before publishing a paid course') {

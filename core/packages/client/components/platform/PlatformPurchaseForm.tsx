@@ -7,7 +7,7 @@ import { useT } from '@/hooks/useT';
 import { PlatformPaymentHelp, PlatformPaymentMethods, usePlatformPaymentMethods } from './PlatformPaymentMethods';
 import { platformCourseCheckoutHref } from '@/lib/platform-routes';
 import { useAuthUser } from '@/lib/auth-store';
-import { quotePlatformOrder, type PlatformQuote } from '@/lib/platform-checkout';
+import { OrderQuoteConflict, orderPriceLock, quotePlatformOrder, type PlatformQuote } from '@/lib/platform-checkout';
 import { platformDisplayText, type PlatformActionId, type PlatformActionResult, type PlatformEntity } from '@/lib/platform-types';
 import { commerceMoney, commerceRecord, commerceText, ticketAvailability } from './PlatformCommerceContent';
 
@@ -58,9 +58,6 @@ export function PlatformPurchaseForm({entity,kind,addresses=NO_ADDRESSES,busy,ru
     const key=kind==='product_variant'?'productVariantId':kind==='event_ticket'?'eventTicketTypeId':'courseId';
     try {
       const next=await quotePlatformOrder([{[key]:selected,quantity:Number(quantity)}],coupon,controller.signal);
-      if (coursePurchase && (!Number.isSafeInteger(next.totalAmountMinor) || next.totalAmountMinor < 0 || !/^[A-Z]{3}$/.test(next.currency))) {
-        throw new Error('Invalid course price');
-      }
       if (!controller.signal.aborted) setQuote({ key: quoteKey, value: next });
     } catch (reason) {
       if (controller.signal.aborted) return;
@@ -78,7 +75,7 @@ export function PlatformPurchaseForm({entity,kind,addresses=NO_ADDRESSES,busy,ru
               : /invalid|inactive/i.test(message) ? t('优惠码无效或已失效，请核对后重试。', 'This code is invalid or inactive. Check the code and try again.')
                 : t('此优惠码不适用于这门课程。', 'This code does not apply to this course.'));
       } else {
-        setError(!coursePurchase && message || t('报价未完成，请重试。', 'Could not calculate the price. Try again.'));
+        setError(reason instanceof OrderQuoteConflict ? t(reason.copy.zh, reason.copy.en) : t('报价未完成，请重试。', 'Could not calculate the price. Try again.'));
       }
     }
     finally{if(!controller.signal.aborted)setQuoting(false);}
@@ -100,21 +97,22 @@ export function PlatformPurchaseForm({entity,kind,addresses=NO_ADDRESSES,busy,ru
   async function purchase(event: FormEvent) {
     event.preventDefault();
     if (!quote || !canQuote || !canPay || pending || courseState || busy || orderRequest.current?.active) return;
-    const orderKey = coursePurchase ? JSON.stringify([quoteKey, quote.currency, quote.totalAmountMinor]) : quoteKey;
+    const orderKey = JSON.stringify([quoteKey, quote.currency, quote.totalAmountMinor]);
     if (orderRequest.current?.quoteKey !== orderKey || orderRequest.current.confirmed) {
       orderRequest.current = { quoteKey: orderKey, key: crypto.randomUUID(), active: false };
     }
     const attempt = orderRequest.current;
+    const reviewed = request.current;
     attempt.active = true;
     try {
       const response = await runAction('create-order', undefined, {
         sellableType: kind, sellableId: selected, quantity: Number(quantity), requestKey: attempt.key,
-        ...(coursePurchase ? { expectedTotalAmountMinor: quote.totalAmountMinor, expectedCurrency: quote.currency } : {}),
+        ...orderPriceLock(quote.totalAmountMinor, quote.currency),
         ...(needsPayment ? { provider: methods.provider, clientType: methods.environment?.mobile ? 'wap' : 'pc' } : {}),
         ...(coupon.trim() ? { couponCode: coupon.trim() } : {}),
         ...(physical ? { shippingAddressId: address } : {}),
       });
-      if (coursePurchase && response?.status === 'requote') await preview();
+      if (response?.status === 'requote' && !reviewed?.signal.aborted) await preview();
     } finally {
       attempt.active = false;
       if (attempt.confirmed && orderRequest.current === attempt) orderRequest.current = null;

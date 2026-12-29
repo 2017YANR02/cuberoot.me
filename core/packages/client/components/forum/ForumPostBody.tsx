@@ -19,6 +19,21 @@ export function forumPostPlaceholder(post: ForumPost): string | null {
   return null;
 }
 
+export function renderForumMarkdown(content: string, declaredPostId?: number) {
+  return renderArticleMarkdown(content, {
+    linkComponent: ({ node: _node, href, children, ...props }) => {
+      if (typeof href === 'string' && href.startsWith('/') && !href.startsWith('//')) {
+        return <AppLink href={href} className={props.className} prefetch={false}>{children}</AppLink>;
+      }
+      return <a {...props} href={href}>{children}</a>;
+    },
+    imageComponent: ({ node: _node, src, alt, ...props }) => (
+      <img {...props} alt={alt ?? ''} src={typeof src === 'string'
+        ? forumDistributionUrl(src, declaredPostId) : src} />
+    ),
+  });
+}
+
 export function ForumPostBody({ post }: { post: ForumPost }) {
   const placeholder = forumPostPlaceholder(post);
   return (
@@ -30,19 +45,8 @@ export function ForumPostBody({ post }: { post: ForumPost }) {
             {tr({ zh: '驳回原因:', en: 'Reason: ' })}{post.reviewNote}
           </div>
         )}
-        {post.content && renderArticleMarkdown(post.content, {
-          linkComponent: ({ node: _node, href, children, ...props }) => {
-            if (typeof href === 'string' && href.startsWith('/') && !href.startsWith('//')) {
-              return <AppLink href={href} className={props.className} prefetch={false}>{children}</AppLink>;
-            }
-            return <a {...props} href={href}>{children}</a>;
-          },
-          imageComponent: ({ node: _node, src, alt, ...props }) => (
-            <img {...props} alt={alt ?? ''} src={typeof src === 'string'
-              ? forumDistributionUrl(src, post.aiGenerated ? post.id : undefined) : src} />
-          ),
-        })}
-        {(post.videos ?? []).map(video => <ForumVideoPlayer key={video.id} video={video} />)}
+        {post.content && renderForumMarkdown(post.content, post.aiGenerated ? post.id : undefined)}
+        {(post.videos ?? []).map(video => <ForumVideoPlayer key={video.id} video={video} pending={post.status === 'pending'} />)}
       </>}
     </div>
   );

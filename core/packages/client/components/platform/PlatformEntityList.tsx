@@ -2,7 +2,6 @@
 
 import { ArrowRight, BookOpen, CalendarDays, MapPin, Newspaper, Plus, ShoppingBag, Trophy } from '@app-foundation/icons/lucide';
 import { useEffect, useState } from 'react';
-import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { isValidZone, wallPartsIn } from '@cuberoot/shared/tz';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { useLang } from '@/i18n/tr';
@@ -18,7 +17,7 @@ import { courseCatalogDetails } from '@/lib/platform-course-catalog';
 import type { PlatformActionId, PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
 import { instructorApplicationStatus, instructorRevocation, localDetailHref } from './PlatformRouteHelpers';
 import { PlatformCourseCover, PlatformCourseLabels } from './PlatformCourseCatalog';
-import { orderDisplayLabels, orderDisplayState, commerceDateTime, commerceMoney, commerceRecord, commerceText } from '@/lib/platform-commerce-format';
+import { platformDate, orderDisplayLabels, orderDisplayState, commerceDateTime, commerceMoney, commerceRecord, commerceText } from '@/lib/platform-commerce-format';
 
 function EventCard({ event }: { event: CatalogEvent }) {
   const t = useT();
@@ -43,7 +42,7 @@ function EventCard({ event }: { event: CatalogEvent }) {
   const href = competition ? (showResults ? competitionResultsHref(competitionHref(item.id), competition.format) : competitionHref(item.id)) : `/platform/events/${encodeURIComponent(item.id)}`;
   const content = <>
     {parts && <div className="platform-event-date" aria-hidden>
-      <span>{isZh ? `${parts.mo}月` : new Intl.DateTimeFormat('en', { month: 'short', timeZone: zone }).format(new Date(starts))}</span>
+      <span>{t(`${parts.mo}月`, new Intl.DateTimeFormat('en', { month: 'short', timeZone: zone }).format(new Date(starts)))}</span>
       <strong>{pad(parts.d)}</strong>
     </div>}
     <div className="platform-event-card-content">
@@ -135,7 +134,7 @@ function entityDisplayFields(item: PlatformEntity, t: ReturnType<typeof useT>): 
   }
   for (const [key, label] of [['startsAt', t('开始时间', 'Starts')], ['endsAt', t('结束时间', 'Ends')], ['publishedAt', t('发布日期', 'Published')], ['occurredAt', t('时间', 'Time')]] as const) {
     const raw = data[key];
-    if (typeof raw === 'string' && Number.isFinite(Date.parse(raw))) fields.push({ label, value: new Date(raw).toLocaleString(t('zh-CN', 'en-US')) });
+    if (typeof raw === 'string' && Number.isFinite(Date.parse(raw))) fields.push({ label, value: commerceDateTime(raw) });
   }
   return fields;
 }
@@ -188,7 +187,7 @@ export function PlatformEntityList({
       const href = localDetailHref(definition, item);
       const application = item.data?.application as Record<string, unknown> | undefined;
       const specialties = Array.isArray(application?.specialties) ? application.specialties.filter((value): value is string => typeof value === 'string').join(t('、', ', ')) : '';
-      const submitted = typeof item.data?.createdAt === 'string' && Number.isFinite(Date.parse(item.data.createdAt)) ? new Date(item.data.createdAt).toLocaleString(t('zh-CN', 'en-US'), { dateStyle: 'medium', timeStyle: 'short' }) : '';
+      const submitted = typeof item.data?.createdAt === 'string' && Number.isFinite(Date.parse(item.data.createdAt)) ? commerceDateTime(item.data.createdAt) : '';
       const pending = item.status === 'pending';
       return <article className="platform-entity platform-application-list-row" key={item.id}>
         <div className="platform-application-list-name"><h2>{item.title}</h2>{typeof item.data?.wcaId === 'string' && item.data.wcaId && <span>WCA ID: {item.data.wcaId}</span>}</div>
@@ -240,11 +239,11 @@ export function PlatformEntityList({
         const type = favoriteType(definition, item);
         const [Icon, label] = types[type];
         const href = localDetailHref(definition, item);
-        const date = Date.parse(String(item.data?.createdAt ?? ''));
+        const date = platformDate(item.data?.createdAt);
         const content = <>
           <Icon size={23} aria-hidden />
           <span><small>{label}
-            {Number.isFinite(date) && <time dateTime={toLocalIsoDate(new Date(date))}>{toLocalIsoDate(new Date(date))}</time>}
+            {date && <time dateTime={date}>{date}</time>}
           </small><strong>{item.title}</strong></span>
         </>;
         return <li key={type + ':' + item.id}>
@@ -271,10 +270,10 @@ export function PlatformEntityList({
         ] : entityDisplayFields(item, t);
         if (href && (definition.id === 'news' || definition.id === 'paths')) {
           const rawDate = String(item.data?.publishedAt ?? item.updatedAt ?? '');
-          const date = Date.parse(rawDate);
+          const date = platformDate(rawDate);
           return <article key={item.id} className="platform-reading-entry">
             <AppLink href={href} prefetch={false}>
-              {definition.id === 'news' && Number.isFinite(date) && <time dateTime={rawDate}>{toLocalIsoDate(new Date(date))}</time>}
+              {definition.id === 'news' && date && <time dateTime={rawDate}>{date}</time>}
               {definition.id === 'paths' && <span className="platform-reading-icon"><BookOpen size={22} aria-hidden /></span>}
               <div><h2>{title}</h2>{item.summary && item.summary !== title && <p>{item.summary}</p>}</div>
               <ArrowRight size={18} aria-hidden />
