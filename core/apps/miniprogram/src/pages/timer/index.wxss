@@ -1223,8 +1223,8 @@
 
 .nt-scramble-line { display: flex; justify-content: center; padding-inline: 44px; }
 .nt-scramble-wrap { position: relative; min-width: 0; max-width: 100%; }
-.nt-detail-scramble { display: flex; align-items: center; }
-.nt-detail-scramble .nt-result-scramble { min-width: 0; }
+.nt-detail-scramble { width: 100%; min-height: 44px; }
+.nt-detail-scramble .nt-icon { width: 16px; height: 16px; vertical-align: middle; margin-left: 8px; }
 .nt-copy-scramble { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
 .nt-copy-scramble .nt-icon { width: 16px; height: 16px; opacity: .75; }
 .nt-scramble-wrap .nt-copy-scramble { position: absolute; left: 100%; bottom: calc(.75em - 22px); }

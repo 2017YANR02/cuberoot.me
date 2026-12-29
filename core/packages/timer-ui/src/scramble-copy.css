@@ -45,5 +45,51 @@
   .scramble-strip .scramble-text.has-copy { padding-inline: 44px; }
   .scramble-text .scramble-activate { inset-inline: 44px; }
   .scramble-copied-tail .timer-scramble-copy { left: calc(100% + 8px); }
-  .timer-solve-detail-header-actions .timer-scramble-copy { width: 44px; }
+}
+
+/* Stretch the copy target across the label and row. Retry and diagram zoom
+   are separate controls above it, never descendants of the copy button. */
+.timer-scramble-copy-area,
+.timer-solve-detail-modal :is(.sml-scramble, .rc-scramble) {
+  position: relative;
+  isolation: isolate;
+}
+.timer-scramble-copy-area .timer-solve-detail-action,
+.timer-solve-detail-modal .sml-scramble .sml-diagram {
+  position: relative;
+  z-index: 1;
+}
+.timer-scramble-copy--line {
+  display: inline;
+  position: static;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  white-space: inherit;
+  word-spacing: inherit;
+  overflow-wrap: anywhere;
+}
+.timer-scramble-copy--line::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.timer-scramble-copy-tail { display: inline-block; max-width: 100%; }
+.timer-scramble-copy-tail svg {
+  display: inline-block;
+  margin-inline-start: 8px;
+  vertical-align: middle;
+}
+.timer-scramble-copy--line:not(:hover, :focus-visible, [data-feedback]) svg {
+  color: var(--muted-foreground);
+}
+@media (pointer: coarse) {
+  .timer-solve-detail-modal :is(.sml-scramble, .rc-scramble):has(.timer-scramble-copy--line) {
+    min-height: 44px;
+    align-content: center;
+  }
+  .timer-scramble-copy-area .timer-solve-detail-header-actions .timer-solve-detail-action { min-height: 44px; }
 }

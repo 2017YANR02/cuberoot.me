@@ -1,4 +1,5 @@
 'use client';
+import { DetailScrambleSource, ScrambleCopyButton } from '../ScrambleCopyButton';
 import { TimerRoomDialog } from '../TimerRoomDialog';
 import { createElement, type ReactNode } from 'react';
 import { Copy, Forward, ThumbsUp, ThumbsDown, ChevronRight, SkipBack, SkipForward, ChevronLeft, Play, Pause, ArrowRightLeft } from 'lucide-react';
@@ -25,11 +26,16 @@ export default function ReportContent({node,dispatch,slots={}}:{node:ReportNode|
     const data=node.notation;
     const body=node.children?.find(child=>child.id==='body');
     const moves=body?.children?.find(child=>child.id==='moves');
+    const moveContent = moves && <ReportContent node={moves} dispatch={dispatch} slots={slots}/>;
     return <NotationLine line={data.line} crossColor={data.crossColor} links={data.links}
       colorHref={colors=>data.colorHrefs[colors]} inspectionColors={data.inspectionColors}
       diagram={data.diagramId?slots[data.diagramId]:undefined}
       trailing={slots['annotation:'+node.id]}
-      moves={moves?<ReportContent node={moves} dispatch={dispatch} slots={slots}/>:undefined}
+      moves={data.diagramId === 'diagram:scramble' ? (
+        <DetailScrambleSource.Consumer>{source => source
+          ? <span className="sml-moves"><ScrambleCopyButton {...source} displayText={data.line} /></span>
+          : moveContent}</DetailScrambleSource.Consumer>
+      ) : moveContent}
       className={node.className} state={node.state} bodyClassName="sml-body" diagramClassName="sml-diagram"
       chipClassName="sml-label-chip" commentClassName="sml-label" localize={host.localize}
       renderLink={(href,label)=>host.renderCaseLink?host.renderCaseLink(href,label,'sml-case-link'):<a className="sml-case-link" href={host.localize({en:href,zh:'/zh'+href})}>{label}</a>}/>;
@@ -55,7 +61,14 @@ export default function ReportContent({node,dispatch,slots={}}:{node:ReportNode|
     }
     case 'bar':return <div className="sa-bar" role="img" aria-label={node.text}>{node.segments?.map(s=><span key={s.id} className="sa-bar-seg" data-tone={s.tone} style={{width:s.fraction*100+'%'}} title={s.label}/>)}</div>;
     case 'slot':return slots[node.id]??null;
-    case 'text':return node.tag==='fragment'?<>{node.text}</>:createElement(node.tag??'span',{className:node.className,title:node.title},node.text);
+    case 'text': {
+      const content = node.className === 'rc-scramble-text'
+        ? <DetailScrambleSource.Consumer>{source => source
+          ? <ScrambleCopyButton {...source} displayText={node.text} />
+          : node.text}</DetailScrambleSource.Consumer>
+        : node.text;
+      return node.tag === 'fragment' ? <>{content}</> : createElement(node.tag ?? 'span', {className: node.className, title: node.title}, content);
+    }
     case 'button':{
       const Icon=node.icon?icons[node.icon as keyof typeof icons]:undefined;
       return <button type="button" className={node.className} disabled={node.disabled} aria-pressed={node.selected} title={node.title??node.text} aria-label={node.text} onClick={()=>node.action&&dispatch(node.action)}>{Icon?<Icon size={15}/>:node.text}{children}</button>;

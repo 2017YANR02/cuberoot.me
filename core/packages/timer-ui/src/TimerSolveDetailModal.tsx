@@ -20,7 +20,7 @@ import {
   type TimerSolveDetailActionId,
   type TimerSolveDetailStageId,
 } from '@cuberoot/shared/timer';
-import { ScrambleCopyButton } from './ScrambleCopyButton';
+import { DetailScrambleSource, ScrambleCopyButton } from './ScrambleCopyButton';
 import { browserClipboardTransport } from './browser-clipboard';
 import { X } from 'lucide-react';
 import { pllCommentName } from '@cuberoot/shared/recon/alg-case-display';
@@ -190,8 +190,8 @@ export function TimerSolveDetailModal({
   const hasEnteredCallback = onEntered !== undefined;
   const [closing, setClosing] = useState(false);
   const [editing, setEditing] = useState(false);
-  const copyScramble = solve.scramble.trim() && <ScrambleCopyButton text={solve.scramble}
-    localize={localize} writeText={writeClipboardText} />;
+  const scrambleSource = solve.scramble.trim() && !replayWindow
+    ? { text: solve.scramble, localize, writeText: writeClipboardText } : null;
   const heading = title ?? <span className="timer-solve-number">#{index + 1}</span>;
   const titleId = useId();
   const closeCompletedRef = useRef(false);
@@ -487,6 +487,22 @@ export function TimerSolveDetailModal({
     >{localize(COPY.delete)}</button>
   );
 
+  const scrambleSection = scrambleSource && <section className="timer-solve-detail-section timer-scramble-copy-area">
+    <div className="timer-solve-detail-header-actions">
+      <span>{localize(COPY.scramble)}</span>
+      {onUseScramble && (
+        <button
+          className="timer-solve-detail-action"
+          onClick={() => onUseScramble(solve.scramble)}
+          type="button"
+        >{localize(TIMER_USE_SCRAMBLE_COPY)}</button>
+      )}
+    </div>
+    <div className="timer-solve-detail-scramble">
+      <ScrambleCopyButton {...scrambleSource} displayText={solve.scramble} />
+    </div>
+  </section>;
+
   if (typeof document === 'undefined') return null;
   return createPortal(
     <div
@@ -517,7 +533,6 @@ export function TimerSolveDetailModal({
                   )}
                 </div>
                 {!replayWindow && penalty}
-                {!replayWindow && copyScramble}
                 {fullHeaderActions && (
                   <div className="timer-solve-detail-header-actions">{fullHeaderActions}</div>
                 )}
@@ -532,7 +547,8 @@ export function TimerSolveDetailModal({
             </header>
             <div className="timer-solve-detail-full-body">
               <div className="timer-solve-detail-inner">
-                {report}
+                {!solve.moves?.length && scrambleSection}
+                <DetailScrambleSource.Provider value={scrambleSource}>{report}</DetailScrambleSource.Provider>
                 {lsll}
                 {splitSections}
                 {!replayWindow && <>
@@ -557,20 +573,7 @@ export function TimerSolveDetailModal({
             <time className="timer-solve-detail-section timer-solve-detail-date" dateTime={new Date(solve.ts).toISOString()}>
               {formatDate(solve.ts)}
             </time>
-            {solve.scramble && <section className="timer-solve-detail-section">
-              <div className="timer-solve-detail-header-actions">
-                <span>{localize(COPY.scramble)}</span>
-                {copyScramble}
-                {onUseScramble && solve.scramble.trim() && (
-                  <button
-                    className="timer-solve-detail-action"
-                    onClick={() => onUseScramble(solve.scramble)}
-                    type="button"
-                  >{localize(TIMER_USE_SCRAMBLE_COPY)}</button>
-                )}
-              </div>
-              <div className="timer-solve-detail-scramble">{solve.scramble}</div>
-            </section>}
+            {scrambleSection}
             {lsll}
             {/* Multi-blind uses several scrambles, so a single cube has no preview. */}
             {preview && solve.event !== '333mbld' && <section className="timer-solve-detail-preview">{preview}</section>}

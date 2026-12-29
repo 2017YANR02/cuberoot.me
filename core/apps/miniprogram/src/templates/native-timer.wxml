@@ -1227,10 +1227,9 @@
         <view wx:if="{{detail.inspection}}" class="nt-setting"><text>{{copy.inspectionTime}}</text><text>{{detail.inspection}}</text></view>
         <view wx:if="{{detail.deviceName}}" class="nt-setting"><text>{{copy.device}}</text><text>{{detail.deviceName}}</text></view>
         <view wx:if="{{detail.source}}" class="nt-setting"><text>{{copy.source}}</text><text>{{detail.source}}</text></view>
-        <view wx:if="{{detail.scramble}}" class="nt-detail-scramble">
-          <text class="nt-result-scramble" selectable="{{true}}">{{detail.scramble}}</text>
-          <button class="nt-copy-scramble" catchtap="copyDisplayedScramble" aria-label="{{copy.copyScramble}}" hover-class="press-feedback"><template is="nt-solver-icon" data="{{icon: copiedScramble === detail.id ? 'check' : 'copy'}}" /></button>
-        </view>
+        <button wx:if="{{detail.scramble}}" class="nt-detail-scramble nt-result-scramble" catchtap="copyDisplayedScramble" aria-label="{{copy.copyScramble}}" hover-class="press-feedback">
+          <text>{{detail.scramble}}</text><template is="nt-solver-icon" data="{{icon: copiedScramble === detail.id ? 'check' : 'copy'}}" />
+        </button>
         <text wx:if="{{detail.comment}}" class="nt-comment" selectable="{{true}}">{{detail.comment}}</text>
         <view wx:if="{{detailPreview}}" class="nt-previews"><view class="nt-preview"><image mode="aspectFit" src="{{detailPreview}}" binderror="detailImageError" aria-label="{{copy.preview}}" /></view></view>
         <text wx:if="{{detailPreviewError}}" class="nt-error">{{detailPreviewError}}</text>

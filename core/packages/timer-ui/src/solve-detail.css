@@ -115,7 +115,8 @@
   overflow-wrap: anywhere;
   font-family: var(--font-mono, ui-monospace, monospace);
   white-space: pre-wrap;
-  word-spacing: 0.25em;
+  word-spacing: 0.2em;
+  text-wrap: pretty;
 }
 
 .timer-solve-detail-preview {
