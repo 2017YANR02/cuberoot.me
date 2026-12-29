@@ -148,6 +148,54 @@ describe('SmartCubeSession', () => {
     await startPromise;
   }
 
+  it.each([true, false])('aborts discovery and releases its transport on pairing exit (native: %s)', async native => {
+    const session = new SmartCubeSession();
+    const receive = vi.fn();
+    if (native) await session.startLocal(receive);
+    else await startSession(session);
+    const close = vi.spyOn(socket, 'close');
+    const cancelled = vi.fn();
+    driverMocks.discoverSmartCubeDriver.mockImplementation(({ signal }) => new Promise((_resolve, reject) => {
+      signal.onAbort(() => {
+        cancelled();
+        reject(new Error('cancelled'));
+      });
+    }));
+    const scan = session.scan();
+    await vi.waitFor(() => expect(driverMocks.discoverSmartCubeDriver).toHaveBeenCalledOnce());
+    await session.cancelPairing(session.pairingGeneration);
+    await scan;
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(session.relayOpen).toBe(false);
+    if (native) expect(receive).toHaveBeenCalledWith({ type: 'status', phase: 'disconnected' });
+    else expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('closes an unfinished handshake and ignores a late ready message on exit', async () => {
+    const session = new SmartCubeSession();
+    const close = vi.spyOn(socket, 'close');
+    const start = expect(session.start('a'.repeat(32))).rejects.toThrow();
+    await vi.waitFor(() => expect(wx.connectSocket).toHaveBeenCalledOnce());
+    socket.open();
+    await session.cancelPairing(session.pairingGeneration);
+    socket.ready();
+    await start;
+    expect(close).toHaveBeenCalledOnce();
+    expect(session.relayOpen).toBe(false);
+  });
+
+  it('keeps newer pairing and confirmed connections alive on stale page exit', async () => {
+    const session = new SmartCubeSession();
+    await session.startLocal(vi.fn());
+    const previous = session.pairingGeneration;
+    await session.startLocal(vi.fn());
+    await session.cancelPairing(previous);
+    await session.connect('simulator');
+    await session.cancelPairing(session.pairingGeneration);
+    expect(session.relayOpen).toBe(true);
+    await session.stopLocal();
+  });
+
   it('delivers native connection and moves without opening a WebSocket', async () => {
     const session = new SmartCubeSession();
     const receive = vi.fn();
@@ -485,10 +533,10 @@ describe('SmartCubeSession', () => {
   });
 
   it.each([
-    { driver: 'gocube', name: 'GoCube Edge', reuseAdapter: false, connectDriver: driverMocks.connectGoCube },
-    { driver: 'gan-v4', name: 'GAN16ui', reuseAdapter: true, connectDriver: driverMocks.connectGanV4 },
-    { driver: 'qiyi', name: 'QY-QYSC-S-0BE5', reuseAdapter: true, connectDriver: driverMocks.connectQiyi },
-  ] as const)('waits for incremental scan cleanup before connecting $driver', async ({ driver, name, reuseAdapter, connectDriver }) => {
+    { driver: 'gocube', name: 'GoCube Edge', connectDriver: driverMocks.connectGoCube },
+    { driver: 'gan-v4', name: 'GAN16ui', connectDriver: driverMocks.connectGanV4 },
+    { driver: 'qiyi', name: 'QY-QYSC-S-0BE5', connectDriver: driverMocks.connectQiyi },
+  ] as const)('waits for incremental scan cleanup before connecting $driver', async ({ driver, name, connectDriver }) => {
     const session = new SmartCubeSession();
     await startSession(session, 'v'.repeat(32));
     const found = {
@@ -541,12 +589,8 @@ describe('SmartCubeSession', () => {
     expect(connectDriver).toHaveBeenCalledWith(expect.objectContaining({
       device: found.device,
     }));
-    if (reuseAdapter) {
-      expect(connectDriver).toHaveBeenCalledWith(expect.objectContaining({ adapter }));
-      expect(closeAdapter).not.toHaveBeenCalled();
-    } else {
-      expect(closeAdapter).toHaveBeenCalledOnce();
-    }
+    expect(connectDriver).toHaveBeenCalledWith(expect.objectContaining({ adapter }));
+    expect(closeAdapter).not.toHaveBeenCalled();
   });
 
   it.each(['relay', 'local'])('hands a retained scan adapter to GAN and releases it if selection is cancelled (%s)', async (transport) => {

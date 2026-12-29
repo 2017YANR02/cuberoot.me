@@ -230,6 +230,7 @@ function createBleRig(options: {
       if (!complete) throw new Error('No pending GAN write to release.');
       complete();
     },
+    deliver(event: CharacteristicValueChange) { valueListener?.(event); },
     emit(plain: Uint8Array) {
       const encrypted = cipher.encrypt(plain);
       const event: CharacteristicValueChange = {
@@ -250,6 +251,51 @@ describe('WeChat GAN BLE transport', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('reads the shared Gen1 fixture over GATT without a MAC and releases the polling loop', async () => {
+    vi.useFakeTimers();
+    const rig = createBleRig({
+      deviceId: 'ios-opaque-id', deviceName: 'GAN356i', advertisement: new ArrayBuffer(0),
+    });
+    const services = { '180A': ['2A28', '2A23'], FFF0: ['FFF2', 'FFF5', 'FFF6', 'FFF7'] };
+    // Same Gen1 firmware, state, battery and counter wrap as the installed-app fixture.
+    const replies: Record<string, string> = {
+      '2A28': '010008', '2A23': '000000000000',
+      FFF2: '7dd2ca9cf45bcd997fd0989f73fe7adefa329263',
+      FFF5: '9db7ed0ef55539e36cd89cdac7856270f03bdbe2',
+      FFF6: 'b3c269c53c8087e9a7988c148fc31cbddc1f0bce',
+      FFF7: '4932f1ab4d7e21fb3baf9b778d19b7fd118098b5',
+    };
+    rig.api.getBLEDeviceServices = cb => cb.success?.({ services: Object.keys(services).map(uuid => ({ uuid })) });
+    rig.api.getBLEDeviceCharacteristics = cb => cb.success?.({
+      characteristics: services[cb.serviceId as keyof typeof services].map(uuid => ({ uuid, properties: { read: true } })),
+    });
+    const reads: string[] = [];
+    rig.api.readBLECharacteristicValue = ({ deviceId, serviceId, characteristicId, success }) => {
+      reads.push(characteristicId);
+      const value = Uint8Array.from(Buffer.from(replies[characteristicId], 'hex')).buffer;
+      rig.deliver({ deviceId: 'unrelated', serviceId, characteristicId, value: new ArrayBuffer(0) });
+      if (reads.length % 2) success?.({});
+      rig.deliver({ deviceId, serviceId, characteristicId, value });
+      if (!(reads.length % 2)) success?.({});
+    };
+    const onMove = vi.fn(), onState = vi.fn();
+    const connection = await connectGanV4({ api: rig.api, onState, onMove });
+    expect(connection.hasGyro).toBe(false);
+    expect(connection.resetDeviceState).toBeUndefined();
+    expect(rig.events).not.toContain('notify:on');
+    expect(onState).toHaveBeenCalledWith(SOLVED_FACELETS);
+    expect(await connection.requestBattery()).toBe(80);
+    replies.FFF5 = 'e5d70bd9ffe9c4b189bc684f5fc8e24f6dec4913';
+    await vi.advanceTimersByTimeAsync(30);
+    expect(onMove.mock.calls).toEqual([['R', 100], ["R'", 350]]);
+    const before = reads.length;
+    await connection.disconnect();
+    await vi.advanceTimersByTimeAsync(120);
+    expect(reads).toHaveLength(before);
+    expect(rig.events).toContain('connection:close');
   });
 
   it('recognizes GAN 16 ui and extracts its reversed advertisement MAC', () => {
@@ -515,6 +561,7 @@ describe('WeChat GAN BLE transport', () => {
   it.each(['v2', 'v3', 'v4'] as const)('%s waits for a fresh solved snapshot after reset and rejects on disconnect', async (protocol) => {
     const rig = createBleRig({ protocol }); const onState = vi.fn();
     const connection = await connectGanV4({ api: rig.api, onState });
+    if (!connection.resetDeviceState) throw new Error('Missing calibration support');
     let complete = false;
     const reset = connection.resetDeviceState().then(() => { complete = true; });
     await vi.waitFor(() => expect(rig.commandHeaders.length).toBe(5));
@@ -591,7 +638,27 @@ describe('WeChat GAN BLE transport', () => {
     expect(rig.events).toContain('adapter:close');
   });
 
-  it('never treats a MAC-shaped Mini Program deviceId as the GAN encryption MAC', async () => {
+  it.each(['v2', 'v3'] as const)('uses the Android device address for GAN %s when advertisements omit it', async (protocol) => {
+    const android = () => ({ platform: 'android' });
+    vi.stubGlobal('wx', protocol === 'v2' ? { getSystemInfoSync: android } : { getDeviceInfo: android });
+    const rig = createBleRig({ protocol, advertisement: new ArrayBuffer(0), deviceId: '01:02:03:04:05:06' });
+    const connection = await connectGanV4({ api: rig.api });
+    expect(rig.commandHeaders).toEqual(protocol === 'v2'
+      ? [[9, 0], [4, 0], [5, 0]]
+      : [[0x68, 7], [0x68, 1], [0x68, 4]]);
+    await connection.disconnect();
+  });
+
+  it('keeps the advertised hardware MAC ahead of a different Android device address', async () => {
+    vi.stubGlobal('wx', { getDeviceInfo: () => ({ platform: 'android' }) });
+    const rig = createBleRig({ protocol: 'v2', deviceId: 'AA:BB:CC:DD:EE:FF' });
+    const connection = await connectGanV4({ api: rig.api });
+    expect(rig.commandHeaders).toEqual([[9, 0], [4, 0], [5, 0]]);
+    await connection.disconnect();
+  });
+
+  it('never treats a MAC-shaped iOS Mini Program deviceId as the GAN encryption MAC', async () => {
+    vi.stubGlobal('wx', { getDeviceInfo: () => ({ platform: 'ios' }) });
     vi.useFakeTimers();
     const rig = createBleRig({
       advertisement: new Uint8Array(6).buffer,

@@ -152,6 +152,31 @@ describe('native timer adapter', () => {
     timer.dispose();
   });
 
+  it.each(['gan-timer', 'stackmat-mic'] as const)('ignores whole blocked %s attempts and accepts a new zero-time solve', brand => {
+    const { timer } = fixture();
+    timer.receiveExternal({ type: 'status', phase: 'connected', brand });
+    const run = () => timer.receiveExternal({ type: 'timer', event: { state: 'RUNNING' } });
+    const stop = () => timer.receiveExternal({ type: 'timer', event: { state: 'STOPPED', solveTime: 0 } });
+    for (const blocked of ['sheet', 'disabled', 'manual']) {
+      timer.setAutoReadyBlocked(blocked === 'sheet');
+      timer.settings.timingEnabled = blocked !== 'disabled';
+      timer.settings.manualInput = blocked === 'manual';
+      run();
+      timer.setAutoReadyBlocked(false);
+      timer.settings.timingEnabled = true;
+      timer.settings.manualInput = false;
+      run();
+      expect(timer.state.phase).toBe('idle');
+      stop();
+      expect(timer.records).toEqual([]);
+    }
+    run();
+    expect(timer.state.phase).toBe('running');
+    stop();
+    expect(timer.records).toMatchObject([{ timeMs: 0 }]);
+    timer.dispose();
+  });
+
   it('ignores stale external results and saves exactly once for each observed run', () => {
     const { timer, at } = fixture();
     const stopped = { type: 'timer', event: { state: 'STOPPED', solveTime: 12345 } } as const;
@@ -225,6 +250,29 @@ describe('native timer adapter', () => {
 
   it('retains the canonical NxN image bytes', () => {
     expect(decodeURIComponent(nativeTimerPreview('333', "R U R'").split(',')[1])).toBe(renderUnfoldedSvgForEvent('333', "R U R'"));
+  });
+
+  it('limits bulk deletion to the captured event and session and restores failed writes', () => {
+    const { timer, storage } = fixture();
+    timer.setManualScrambles('R U');
+    const first = timer.activeSessionId;
+    timer.manualEntry('10.00');
+    timer.manualEntry('11.00');
+    const ids = new Set([timer.solves[0].id]);
+    timer.createSession('Second');
+    timer.manualEntry('12.00');
+    expect(timer.deleteSelectedSolves(first, '333', ids)).toBe(false);
+    expect(timer.renameSession('Practice', first)).toBe(true);
+    expect(timer.solves).toHaveLength(1);
+    timer.selectSession(first);
+    expect(timer.deleteSelectedSolves(first, '222', ids)).toBe(false);
+    const write = storage.setStorageSync;
+    storage.setStorageSync = () => { throw new Error('full'); };
+    expect(timer.deleteSelectedSolves(first, '333', ids)).toBe(false);
+    expect(timer.solves).toHaveLength(2);
+    storage.setStorageSync = write;
+    expect(timer.deleteSelectedSolves(first, '333', ids)).toBe(true);
+    expect(new NativeTimer(storage).solves.map(solve => solve.timeMs)).toEqual([11000]);
   });
 
   it('keeps manual queue identities, session contents and precision across native edits', () => {
@@ -341,6 +389,20 @@ describe('native timer adapter', () => {
     expect(timer.records[0]).toMatchObject({ timeMs: 1500, penalty: 'DNF' });
     timer.receiveCube({ type: 'state', facelets: smartCubeTargetFacelets(timer.scramble)! });
     expect(timer.state.phase).toBe('stopped');
+  });
+
+  it.each(['333bld', '333ni', 'sphere', '333mr'] as const)('matches smart-cube targets for %s', event => {
+    const { timer } = fixture();
+    timer.selectEvent(event);
+    expect(timer.event).toBe(event);
+    timer.setManualScrambles('F R U');
+    timer.receiveCube({ type: 'status', phase: 'connecting', brand: 'gan-v4' });
+    timer.receiveCube({ type: 'state', facelets: smartCubeTargetFacelets(timer.scramble + " R'")! });
+    timer.receiveCube({ type: 'status', phase: 'connected', brand: 'gan-v4' });
+    expect(timer.guidance.match).not.toBe(true);
+    timer.receiveCube({ type: 'move', move: 'R', deviceTs: 1000 });
+    expect(timer.guidance.match).toBe(true);
+    timer.dispose();
   });
 
   it('arms only on matching cube state, starts on first move and stops on solved state', () => {

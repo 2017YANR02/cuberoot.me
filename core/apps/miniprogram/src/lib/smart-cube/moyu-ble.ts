@@ -1,3 +1,4 @@
+import type { DiscoveredCubeAdapter } from './discover-driver';
 import { miniProgramApi } from '../platform';
 import { tr } from '../i18n';
 import {
@@ -44,6 +45,7 @@ export interface MoyuBleConnection {
 }
 
 export interface ConnectMoyuOptions {
+  adapter?: DiscoveredCubeAdapter;
   api?: MoyuBleApi;
   device?: DiscoveredDevice;
   signal?: BleAbortSignal;
@@ -134,14 +136,14 @@ async function findMoyu(
 export async function connectMoyu(
   options: ConnectMoyuOptions = {},
 ): Promise<MoyuBleConnection> {
-  const api = options.api ?? (miniProgramApi() as unknown as MoyuBleApi);
+  const api = options.adapter?.api ?? options.api ?? (miniProgramApi() as unknown as MoyuBleApi);
   const scanTimeoutMs = options.scanTimeoutMs ?? 10_000;
   if (!Number.isFinite(scanTimeoutMs) || scanTimeoutMs < 1_000 || scanTimeoutMs > 30_000) {
     throw new RangeError('scanTimeoutMs must be between 1000 and 30000.');
   }
-  const lease = claimBleResourceLease(api);
+  const lease = options.adapter?.lease ?? claimBleResourceLease(api);
   const faceStatus = createMoyuDecodeState();
-  let adapterOpen = false;
+  let adapterOpen = Boolean(options.adapter);
   let connectedDeviceId: string | null = null;
   let serviceId: string | null = null;
   let turnCharacteristicId: string | null = null;
@@ -230,7 +232,7 @@ export async function connectMoyu(
         lease,
         (callbacks) => api.closeBluetoothAdapter(callbacks),
       );
-      await raceBleAbortWithLateCleanup(
+      if (!adapterOpen) await raceBleAbortWithLateCleanup(
         invokeBleWithLateCleanupForLease(
           lease,
           (callbacks) => api.openBluetoothAdapter(callbacks),

@@ -76,7 +76,7 @@ export async function buildDouyinTimerIcons(outputRoot, selectedColor) {
   }));
   const toolbarColors = { bluetooth: '#0082fc', 'chevron-left': selectedColor, 'chevron-right': selectedColor };
   for (const icon of ['lightbulb', 'layout-template', 'grip-horizontal', 'move-diagonal-2', 'rotate-ccw',
-    'layout-dashboard', 'calendar-days', 'bar-chart-3', 'layers', 'x', 'chevron-down', 'bluetooth', 'timer', 'mic', 'arrow-right', 'pencil', 'sliders-horizontal', 'skip-back', 'skip-forward', 'play', 'pause',
+    'layout-dashboard', 'calendar-days', 'bar-chart-3', 'layers', 'x', 'chevron-down', 'bluetooth', 'timer', 'mic', 'arrow-right', 'pencil', 'eraser', 'trash-2', 'sliders-horizontal', 'skip-back', 'skip-forward', 'play', 'pause',
     'dices', 'trophy', 'palette', 'volume-2', 'database', 'keyboard', 'download', 'info', 'circle-help', 'copy', 'target', 'circle-check', 'flame', 'arrow-right-left',
     'search', 'ellipsis', 'refresh-cw', 'loader-circle']) {
     toolbarColors[`${icon}-light`] = '#171717';

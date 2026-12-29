@@ -722,6 +722,28 @@ describe('shared web-view page state', () => {
     );
   });
 
+  it.each(['current', 'old-account', 'old-document'] as const)('accepts only the final Tools document logout after relaunch: %s', async scenario => {
+    let token = 't'.repeat(20);
+    const removeStorageSync = vi.fn(() => { token = ''; });
+    Object.assign(wx, {
+      removeStorageSync,
+      getStorageSync: (key: string) => key === 'cuberoot:session' && token ? { token, user: { name: 'Member', wcaId: null } } : null,
+      request: vi.fn(({ success }) => success({ statusCode: 200, data: { ticket: 'A'.repeat(43), expiresIn: 90 } })),
+    });
+    const page = { ...createWebViewPageOptions('home'), ...createContext() } as any;
+    page.onLoad({});
+    const attempt = page.data.viewAttempt;
+    if (scenario === 'old-document') await openWebRoute(page, 'home');
+    if (scenario === 'old-account') token = 'n'.repeat(20);
+    page.onHide();
+    page.onUnload();
+    page.handleWebViewMessage({
+      currentTarget: { dataset: { attempt } },
+      detail: { data: [{ type: 'cuberoot:session', action: 'logout' }] },
+    });
+    expect(removeStorageSync).toHaveBeenCalledTimes(scenario === 'current' ? 1 : 0);
+  });
+
   it.each(['current', 'old-account', 'old-document'] as const)('checks the source of a queued website logout: %s', async scenario => {
     const removeStorageSync = vi.fn();
     let token = 't'.repeat(20);

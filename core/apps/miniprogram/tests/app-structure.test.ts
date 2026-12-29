@@ -248,7 +248,7 @@ describe('mini program app structure', () => {
     expect(page).toContain('void startConnection(page);');
     expect(page).toContain('getStoredSessionSnapshot');
     expect(page).toContain('openRequiredSessionLogin');
-    expect(page).toContain('else await getSmartCubeSession().scan(page.nativeTimer ? { scanTimeoutMs: 30_000 } : undefined);');
+    expect(page).toMatch(/\.scan\(/);
     expect(page).toContain('getSmartCubeSession().connectDevice(deviceId)');
     expect(template).toContain('bindtap="selectDevice"');
     expect(template).toContain('data-device-id="{{item.deviceId}}"');

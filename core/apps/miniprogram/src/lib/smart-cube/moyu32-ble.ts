@@ -1,3 +1,4 @@
+import type { DiscoveredCubeAdapter } from './discover-driver';
 import { tr } from '../i18n';
 import { resolveMoyu32Address, moyu32AdvertisementMac } from '@cuberoot/shared/smart-cube/moyu32';
 import { createDeviceStateReset } from '@cuberoot/shared/smart-cube/device-reset';
@@ -27,6 +28,7 @@ import {
 
 export type Moyu32BleConnection = EncryptedBleConnection & { resetDeviceState(): Promise<void> };
 export interface ConnectMoyu32Options {
+  adapter?: DiscoveredCubeAdapter;
   api?: MiniProgramBleApi;
   requestMac?(): Promise<string | null>;
   device?: DiscoveredDevice;
@@ -39,7 +41,7 @@ export interface ConnectMoyu32Options {
 }
 
 export async function connectMoyu32(options: ConnectMoyu32Options = {}): Promise<Moyu32BleConnection> {
-  const api = options.api ?? (miniProgramApi() as unknown as MiniProgramBleApi);
+  const api = options.adapter?.api ?? options.api ?? (miniProgramApi() as unknown as MiniProgramBleApi);
   const state = createMoyu32DecodeState();
   let initialStateReceived = false;
   const wantsGyro = Boolean(options.onGyro);
@@ -57,6 +59,7 @@ export async function connectMoyu32(options: ConnectMoyu32Options = {}): Promise
   let calibration: ReturnType<typeof createDeviceStateReset> | undefined;
   const connection = await connectEncryptedBle({
     api,
+    adapter: options.adapter,
     diagnosticLabel: 'moyu32',
     device: options.device,
     signal: options.signal,

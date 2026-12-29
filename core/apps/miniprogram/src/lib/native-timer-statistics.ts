@@ -1,6 +1,6 @@
 import { rollingStatBest, rollingStatCurrent, type RollingStatKey } from '@cuberoot/shared/timer/rolling-stats';
 import {
-  averageOfN, bestAverageOfN, bestBestOfN, bestMbldSolve, bestMeanOfN, bestOfN, bestSingle, bpa,
+  averageOfN, bestAverageOfN, bestBestOfN, formatBestPrimary, bestMeanOfN, bestOfN, bestSingle, bpa,
   buildTimerHistogramBuckets, coefficientOfVariation, eventDefaultFormat, formatEventMs, formatMs,
   formatMbldResult, formatPct, formatSolveResult, meanOfAll, meanOfN, pbSingleIndex, sdOfBestAoN, sdOfLastN,
   stdDev, subXBreakdown, timerStatsCfopCases, timerStatsScatterSeries, worstSingle, wpa, type StatsSummary,
@@ -40,15 +40,15 @@ const summaryColumns: readonly RollingStatKey[] = ['mo3', 'ao5', 'ao12', 'ao25',
 const averageSizes = [5, 12, 50, 100, 1000] as const;
 const plotHeight = 38;
 
-function periodRows(solves: Solve[], format: (ms: number | null) => string, now: Date, language: MiniProgramLocale) {
-  const display = (stats: TimerBucketStats) => ({ count: stats.count, best: format(stats.best), ao5: format(stats.ao5),
+function periodRows(solves: readonly Solve[], event: EventId, format: (ms: number | null) => string, now: Date, language: MiniProgramLocale) {
+  const display = (stats: TimerBucketStats) => ({ count: stats.count, best: stats.bestMbld ? formatMbldResult(stats.bestMbld) : format(stats.best), ao5: format(stats.ao5),
     ao12: format(stats.ao12), mean: format(stats.mean) });
   const delta = (a: number | null, b: number | null) => a === null || b === null || !Number.isFinite(a) || !Number.isFinite(b)
-    ? null : { better: a === b ? null : a < b, label: a === b ? '=' : `${a < b ? '▲' : '▼'} ${format(Math.abs(a - b))}` };
-  return timerStatsPeriodPairs(solves, now).map(({ key, current, previous }) => ({
+    ? null : { better: a === b ? null : a < b, label: a === b ? '=' : `${a < b ? '▼' : '▲'} ${format(Math.abs(a - b))}` };
+  return timerStatsPeriodPairs(solves, now, event).map(({ key, current, previous }) => ({
     key, label: tr(periodLabels[key][0], language), previousLabel: tr(periodLabels[key][1], language),
     current: display(current), previous: display(previous),
-    bestDelta: delta(current.best, previous.best), ao5Delta: delta(current.ao5, previous.ao5),
+    bestDelta: event === '333mbld' ? null : delta(current.best, previous.best), ao5Delta: delta(current.ao5, previous.ao5),
   }));
 }
 
@@ -56,13 +56,12 @@ type Precision = 0 | 1 | 2 | 3;
 
 function summarizeWithPrecision(solves: Solve[], event: EventId, precision: Precision): StatsSummary {
   const f = (value: number | null) => formatEventMs(event, value, precision);
-  const bestMbld = event === '333mbld' ? bestMbldSolve(solves) : null;
   const sd = stdDev(solves);
   return {
     count: solves.length,
     solved: solves.reduce((n, s) => n + (s.penalty === 'DNF' || s.penalty === 'DNS' ? 0 : 1), 0),
     best: event === '333mbld'
-      ? (bestMbld === null ? 'DNF' : formatMbldResult(bestMbld))
+      ? formatBestPrimary(solves, eventDefaultFormat(event), event)
       : f(bestSingle(solves, event)),
     worst: f(worstSingle(solves)),
     mean: f(meanOfAll(solves)),
@@ -89,18 +88,16 @@ function summarizeWithPrecision(solves: Solve[], event: EventId, precision: Prec
   };
 }
 
-function overview(solves: Solve[], event: EventId, name: string, now: Date, language: MiniProgramLocale, precision: Precision) {
+function overview(solves: Solve[], history: readonly Solve[], event: EventId, name: string, now: Date, language: MiniProgramLocale, precision: Precision) {
   const t = (copy: { en: string; zh: string }) => tr(copy, language);
   const f = (value: number | null) => formatEventMs(event, value, precision);
   const summary = summarizeWithPrecision(solves, event, precision);
-  const best = bestSingle(solves, event);
   const pbIndex = pbSingleIndex(solves, event);
   const pbSolve = solves[pbIndex];
   const pb = pbSolve ? { result: formatSolveResult(pbSolve, precision), date: toLocalIsoDate(new Date(pbSolve.ts)), scramble: pbSolve.scramble } : null;
   const last = solves.at(-1);
-  const bestMbld = event === '333mbld' ? bestMbldSolve(solves) : null;
   const rows = [{ key: 'time', label: t({ en: 'time', zh: '单次' }), current: last ? formatSolveResult(last, precision) : '-',
-    best: event === '333mbld' ? bestMbld ? formatMbldResult(bestMbld) : '—' : f(best) }];
+    best: summary.best }];
   if (event !== '333mbld') for (const key of summaryColumns) rows.push({
     key, label: key, current: f(rollingStatCurrent(solves, key)), best: f(rollingStatBest(solves, key)),
   });
@@ -108,7 +105,7 @@ function overview(solves: Solve[], event: EventId, name: string, now: Date, lang
     { label: t({ en: 'Event', zh: '项目' }), value: name },
     { label: t({ en: 'Count', zh: '次数' }), value: String(summary.count) },
   ];
-  if (best !== null) metrics.push({ label: t({ en: 'Best single', zh: '最佳单次' }), value: f(best) });
+  if (solves.length) metrics.push({ label: t({ en: 'Best single', zh: '最佳单次' }), value: summary.best });
   if (pb) metrics.push({ label: t({ en: 'PB date', zh: 'PB 日期' }), value: pb.date });
   metrics.push({ label: t({ en: 'Mean', zh: '平均' }), value: summary.mean }, { label: 'σ', value: summary.sd });
   const suffix = (value: number | null) => value === null || !Number.isFinite(value) ? '' : ` (σ ${f(Math.round(value))})`;
@@ -130,12 +127,12 @@ function overview(solves: Solve[], event: EventId, name: string, now: Date, lang
     `${name} — ${t({ en: 'Stats', zh: '统计' })} (n=${summary.count})\n${metrics.map(item => `${item.label}: ${item.value}`).join('\n')}`,
   ];
   if (subX.length) parts.push(`${t({ zh: 'sub-X 分布：', en: 'Sub-X breakdown:' })}\n${subX.map(item => `  ${item.label}: ${item.pct.toFixed(1)}%`).join('\n')}`);
-  parts.push(`${t({ zh: '时间段：', en: 'Time periods:' })}\n${periodRows(solves, f, now, language).map(({ label, current }) =>
+  parts.push(`${t({ zh: '时间段：', en: 'Time periods:' })}\n${periodRows(history, event, f, now, language).map(({ label, current }) =>
     `  ${label}: n=${current.count}  best=${current.best}  ao5=${current.ao5}  ao12=${current.ao12}  mean=${current.mean}`).join('\n')}`);
   return { rows, metrics, summary, pb, reportText: parts.join('\n\n') };
 }
 
-function daily(solves: Solve[], event: EventId, now: Date, total: boolean, offset: number, language: MiniProgramLocale, precision: Precision) {
+function daily(solves: readonly Solve[], event: EventId, now: Date, total: boolean, offset: number, language: MiniProgramLocale, precision: Precision) {
   const f = (value: number | null) => formatEventMs(event, value, precision);
   const view = timerStatsDaily(solves, event, total, offset);
   const { current: c, previous: p } = view;
@@ -147,13 +144,14 @@ function daily(solves: Solve[], event: EventId, now: Date, total: boolean, offse
       delta: delta === 0 ? '' : `${delta > 0 ? '▲' : '▼'} ${format(Math.abs(delta))}`, better: delta === 0 ? null : (delta < 0) === lowerIsBetter };
   };
   return {
-    periods: periodRows(solves, f, now, language),
+    periods: periodRows(solves, event, f, now, language),
     practice: {
       days: view.days, day: view.day, offset: view.offset, canPrevious: view.canPrevious, canNext: view.canNext, total,
       title: total ? tr({ en: `All ${view.days} days`, zh: `全部 ${view.days} 天` }, language) : view.day ?? '',
       rows: [
         row('mean', { en: 'Mean', zh: '平均成绩' }, c.mean, p?.mean ?? null, f),
-        row('best', { en: 'Best', zh: '最佳成绩' }, c.best, p?.best ?? null, f),
+        row('best', { en: 'Best', zh: '最佳成绩' }, c.best, event === '333mbld' ? null : p?.best ?? null,
+          value => c.bestMbld ? formatMbldResult(c.bestMbld) : f(value)),
         row('count', { en: 'Solves', zh: '练习次数' }, c.count, p?.count ?? null, String, false),
         { ...row('stm', { en: 'Mean STM', zh: '平均步数' }, c.metrics.stm, p?.metrics.stm ?? null, n => n.toFixed(1)),
           note: c.metrics.n > 0 && c.metrics.n !== c.count ? tr({ en: `${c.metrics.n} with a move log`, zh: `${c.metrics.n} 把有动作流` }, language) : '' },
@@ -262,17 +260,18 @@ export interface NativeTimerStatisticsOptions {
   precision?: Precision;
 }
 
-/** Filter once and prepare only the visible sections. */
+/** The range belongs to Overview. Calendar periods use all days even in the wide layout. */
 export function nativeTimerStatistics(rawSolves: readonly Solve[], event: EventId, options: NativeTimerStatisticsOptions = {}) {
   const { tab = 'overview', wide = false, range = 'all', total = false, dayOffset = 0, showAllCases,
     language = getMiniProgramLocale(), now = Date.now(), precision = 2 } = options;
-  const solves = filterSolvesByStatsDateRange(rawSolves, range, now);
+  const solves = [...rawSolves];
+  const selected = (wide || tab === 'overview') && range !== 'all' ? filterSolvesByStatsDateRange(rawSolves, range, now) : solves;
   const info = eventInfo(event);
   const name = language === 'zh' ? info.nameZh : info.nameEn;
   const t = (copy: { en: string; zh: string }) => tr(copy, language);
   return {
     title: `${t({ en: 'Full stats', zh: '完整统计' })} — ${name}`,
-    tab, wide, range, count: solves.length,
+    tab, wide, range, count: selected.length,
     tabs: Object.entries(tabs).map(([id, copy]) => ({ id, label: t(copy), icon: copy.icon, selected: id === tab })),
     ranges: TIMER_STATS_DATE_RANGES.map(id => ({ id, label: t(rangeLabels[id]), selected: id === range })),
     copy: {
@@ -292,8 +291,8 @@ export function nativeTimerStatistics(rawSolves: readonly Solve[], event: EventI
       slowest: t({ en: 'Top 3 slowest (drill candidates):', zh: '最慢 Top 3（建议刷）：' }),
       hideCases: t({ en: 'Collapse', zh: '收起' }), noThresholds: t({ en: 'No threshold breakdown yet', zh: '暂无阈值分布' }),
     },
-    overview: wide || tab === 'overview' ? overview(solves, event, name, new Date(now), language, precision) : null,
-    daily: wide || tab === 'daily' ? daily(solves, event, new Date(now), total, dayOffset, language, precision) : null,
+    overview: wide || tab === 'overview' ? overview(selected, rawSolves, event, name, new Date(now), language, precision) : null,
+    daily: wide || tab === 'daily' ? daily(rawSolves, event, new Date(now), total, dayOffset, language, precision) : null,
     charts: wide || tab === 'charts' ? charts(solves, event, language, precision) : null,
     cases: wide || tab === 'cases' ? cases(solves, event, showAllCases, language, precision) : null,
   };

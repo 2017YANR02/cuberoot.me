@@ -49,6 +49,8 @@ async function loadPage(
   });
   const session = {
     relayOpen: true,
+    pairingGeneration: native ? 7 : 6,
+    cancelPairing: vi.fn(async () => undefined),
     connect: vi.fn(async () => undefined),
     scan: scanMock,
     connectDevice: vi.fn(async () => {
@@ -56,7 +58,7 @@ async function loadPage(
     }),
     disconnect: vi.fn(async () => undefined),
     simulateMove: vi.fn(),
-    start: vi.fn(async () => undefined),
+    start: vi.fn(async () => { session.pairingGeneration++; }),
     subscribe: vi.fn((nextListener: (snapshot: Snapshot) => void) => {
       listener = nextListener;
       nextListener(initialSnapshot);
@@ -110,6 +112,25 @@ function connectedSnapshot(battery: number | null = null): Snapshot {
 }
 
 describe('native smart-cube page', () => {
+  it.each([true, false])('cancels unfinished pairing on unload (native: %s)', async native => {
+    const scan = vi.fn(async () => undefined);
+    const { page, session } = await loadPage(vi.fn(), idleSnapshot, scan, undefined, native);
+    page.onLoad(native ? { native: '1' } : { token: 'relay-token' });
+    await vi.waitFor(() => expect(scan).toHaveBeenCalledOnce());
+    expect(scan).toHaveBeenCalledWith(native ? { scanTimeoutMs: 30_000 } : undefined);
+    page.onUnload();
+    expect(session.cancelPairing).toHaveBeenCalledWith(7);
+  });
+
+  it('does not restart scanning when a handshake settles after unload', async () => {
+    const { page, session } = await loadPage(vi.fn());
+    page.onLoad({ token: 'relay-token' });
+    page.onUnload();
+    await Promise.resolve();
+    expect(session.scan).not.toHaveBeenCalled();
+    expect(session.cancelPairing).toHaveBeenCalledOnce();
+  });
+
   it('retries a native scan in place with a wake-up window while preserving its receiver', async () => {
     const navigateBack = vi.fn();
     const scan = vi.fn(async () => undefined);
@@ -153,7 +174,7 @@ describe('native smart-cube page', () => {
   it('returns to the website timer immediately after a relayed connection succeeds', async () => {
     vi.useFakeTimers();
     const navigateBack = vi.fn();
-    const { emit, page } = await loadPage(navigateBack);
+    const { emit, page, session } = await loadPage(navigateBack);
 
     page.onLoad({ token: 'relay-token' });
     await vi.waitFor(() => expect(navigateBack).toHaveBeenCalledTimes(1));
@@ -162,6 +183,7 @@ describe('native smart-cube page', () => {
     expect(navigateBack).toHaveBeenCalledTimes(1);
     expect(navigateBack).toHaveBeenCalledWith({ fail: expect.any(Function) });
     page.onUnload();
+    expect(session.cancelPairing).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });
 

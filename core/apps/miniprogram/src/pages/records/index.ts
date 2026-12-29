@@ -1,5 +1,5 @@
 import { openPlayer } from '../players/selection';
-import { localizeCompName } from '@cuberoot/shared/comp-localize';
+import { loadLookupNames, lookupCompetitionName } from '../../lib/lookup-competition-name';
 import { WCA_ID_REGEX } from '@cuberoot/shared/wca-person';
 import { countryName } from '@cuberoot/shared/country-name';
 import { displayCuberName } from '@cuberoot/shared/cuber-name-display';
@@ -16,6 +16,7 @@ type Scope = typeof scopes[number];
 interface Recent {
   id: string; tag: string; type: 'single' | 'average'; attemptResult: number;
   eventId: string; personName: string; countryIso2: string; competitionId: string;
+  competitionName?: string; competitionNameZh?: string | null;
 }
 const locale = getMiniProgramLocale();
 const zh = locale === 'zh';
@@ -43,15 +44,19 @@ function result(event: string, type: 'single' | 'average', value: number, name: 
 }
 async function loadRecords(scope: Scope) {
   if (scope === 'recent') {
-    const { records } = await publicQuery<{ records: Recent[] }>('/wca/recent-records');
+    const [{ records }] = await Promise.all([
+      publicQuery<{ records: Recent[] }>('/wca/recent-records?v=2'), loadLookupNames(zh),
+    ]);
     const rows = records.map(row => ({
       ...result(row.eventId, row.type, row.attemptResult, row.personName, row.countryIso2),
-      id: row.id, wcaId: '', tag: row.tag, competition: localizeCompName(row.competitionId, row.competitionId, zh),
+      id: row.id, wcaId: '', tag: row.tag,
+      competition: lookupCompetitionName(row.competitionId, row.competitionName, zh, undefined, row.competitionNameZh),
     }));
     return { rows, note: copy.provisional };
   }
   const path = scope === 'world' ? WCA_WORLD_RECORDS_PATH : '/stats/records/history/country/CN.json';
-  const bundle = parseWcaRecordsBundle(await publicQuery(path));
+  const [data] = await Promise.all([publicQuery(path), loadLookupNames(zh)]);
+  const bundle = parseWcaRecordsBundle(data);
   if (!bundle) throw new Error('Invalid record history');
   const active = new Set<string>(RECORD_NOTIFICATION_EVENTS);
   // Include WR and continental marks held by Chinese competitors in the national list.
@@ -60,7 +65,7 @@ async function loadRecords(scope: Scope) {
   const rows = records.map((row, index) => ({
     ...result(row.e, row.t === 's' ? 'single' : 'average', row.v, row.pn, row.pc || ''),
     id: String(index), wcaId: WCA_ID_REGEX.test(row.p) ? row.p : '', tag: '',
-    competition: [row.d, localizeCompName(row.c, row.cn, zh, { date: row.d })].filter(Boolean).join(' '),
+    competition: [row.d, lookupCompetitionName(row.c, row.cn, zh, row.d)].filter(Boolean).join(' '),
   }));
   return { rows, note: copy.updated + ' ' + bundle.updated };
 }

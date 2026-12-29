@@ -26,7 +26,8 @@ import { cancelWebsiteNavigation, openWebsitePageOnce } from '../../lib/navigati
 import { showPublicShareMenu, toTimelineShare } from '../../lib/share';
 import { resolveAccountPageShare } from '../../lib/web-routes';
 import { tr } from '../../lib/i18n';
-import { isDouyinMiniProgram, isExternalHttpsUrl, miniProgramApi, openExternalUrl } from '../../lib/platform';
+import { SITE_ORIGIN } from '../../lib/runtime-config';
+import { isDouyinMiniProgram, miniProgramApi, openExternalUrl } from '../../lib/platform';
 import { miniProgramAvatar } from '../../lib/navigation-avatar';
 import { resumeRequiredSessionDestination } from '../../lib/required-session';
 
@@ -365,6 +366,31 @@ async function revalidateAccount(page: AccountPageInstance): Promise<void> {
   }
 }
 
+async function openWcaAuthorization(page: AccountPageInstance, ticket: string, url: string) {
+  const current = () => !disposedPages.has(page) && page.wcaLinkTicket === ticket
+    && getStoredSessionSnapshot().session?.token === page.wcaLinkSessionToken;
+  if (await openExternalUrl(url).catch(() => false) || !current()) return;
+  const api = miniProgramApi();
+  const fail = () => {
+    if (!current()) return;
+    page.wcaLinkTicket = undefined;
+    page.setData({ wcaLinkPending: false, accountError: tr({
+      en: 'Could not open or copy the WCA link. Try linking again.',
+      zh: '无法打开或复制 WCA 授权链接，请重新绑定。',
+    }) });
+  };
+  try {
+    api.setClipboardData({ data: url, fail, success() {
+      if (!current()) return;
+      api.showModal({
+        title: tr({ en: 'Open in browser', zh: '请在浏览器打开' }),
+        content: tr({ en: 'Link copied. Paste it in your system browser to link WCA.', zh: '链接已复制，请粘贴到系统浏览器中完成 WCA 绑定。' }),
+        showCancel: false,
+      });
+    } });
+  } catch { fail(); }
+}
+
 const BROWSER_LOGIN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 async function approvePendingBrowserLogin(
@@ -621,17 +647,19 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
     showPublicShareMenu();
     const wcaLink = typeof options.wcaLink === 'string' && BROWSER_LOGIN_PATTERN.test(options.wcaLink)
       ? options.wcaLink : '';
-    const wcaUrl = typeof options.wcaUrl === 'string' && isExternalHttpsUrl(options.wcaUrl)
-      ? options.wcaUrl : '';
-    if (!isDouyinMiniProgram() && wcaLink && wcaUrl) {
+    if (!isDouyinMiniProgram() && options.wcaLink !== undefined) {
+      let url = typeof options.wcaUrl === 'string' ? options.wcaUrl : '';
+      try { url = decodeURIComponent(url); } catch { url = ''; }
       const snapshot = getStoredSessionSnapshot();
-      this.wcaLinkTicket = wcaLink;
-      this.wcaLinkSessionToken = snapshot.session?.token;
-      this.wcaLinkBaseline = snapshot.status === 'available' ? snapshot.session?.user.wcaId ?? '' : '';
-      this.setData({ wcaLinkPending: true, accountError: '' });
-      let externalUrl = wcaUrl;
-      try { externalUrl = decodeURIComponent(wcaUrl); } catch { /* use the platform value */ }
-      void openExternalUrl(externalUrl);
+      if (snapshot.session && wcaLink && url === SITE_ORIGIN + '/auth/miniprogram/wca-link?ticket=' + wcaLink) {
+        this.wcaLinkTicket = wcaLink;
+        this.wcaLinkSessionToken = snapshot.session.token;
+        this.wcaLinkBaseline = snapshot.session.user.wcaId ?? '';
+        this.setData({ wcaLinkPending: true, accountError: '' });
+        void openWcaAuthorization(this as unknown as AccountPageInstance, wcaLink, url);
+      } else {
+        this.setData({ accountError: tr({ en: 'Invalid WCA link. Try linking again.', zh: 'WCA 授权链接无效，请重新绑定。' }) });
+      }
     }
     const browserLogin = typeof options.browserLogin === 'string'
       && BROWSER_LOGIN_PATTERN.test(options.browserLogin)

@@ -1,3 +1,4 @@
+import type { DiscoveredCubeAdapter } from './discover-driver';
 import { miniProgramApi } from '../platform';
 import { tr } from '../i18n';
 import {
@@ -46,6 +47,7 @@ export interface GoCubeBleConnection {
 }
 
 export interface ConnectGoCubeOptions {
+  adapter?: DiscoveredCubeAdapter;
   api?: GoCubeBleApi;
   device?: DiscoveredDevice;
   signal?: BleAbortSignal;
@@ -148,14 +150,14 @@ async function findGoCube(
 export async function connectGoCube(
   options: ConnectGoCubeOptions = {},
 ): Promise<GoCubeBleConnection> {
-  const api = options.api ?? (miniProgramApi() as unknown as GoCubeBleApi);
+  const api = options.adapter?.api ?? options.api ?? (miniProgramApi() as unknown as GoCubeBleApi);
   const scanTimeoutMs = options.scanTimeoutMs ?? 10_000;
   if (!Number.isFinite(scanTimeoutMs) || scanTimeoutMs < 1_000 || scanTimeoutMs > 30_000) {
     throw new RangeError('scanTimeoutMs must be between 1000 and 30000.');
   }
-  const lease = claimBleResourceLease(api);
+  const lease = options.adapter?.lease ?? claimBleResourceLease(api);
 
-  let adapterOpen = false;
+  let adapterOpen = Boolean(options.adapter);
   let connectedDeviceId: string | null = null;
   let serviceId: string | null = null;
   let writeCharacteristicId: string | null = null;
@@ -261,7 +263,7 @@ export async function connectGoCube(
         lease,
         (callbacks) => api.closeBluetoothAdapter(callbacks),
       );
-      await raceBleAbortWithLateCleanup(
+      if (!adapterOpen) await raceBleAbortWithLateCleanup(
         invokeBleWithLateCleanupForLease(
           lease,
           (callbacks) => api.openBluetoothAdapter(callbacks),

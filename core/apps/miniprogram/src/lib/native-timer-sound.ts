@@ -1,3 +1,4 @@
+import { speedCubeTurnSamples, turnSampleRate } from '@cuberoot/puzzle-render-core/engine/nxn/turn-grain';
 import type { TimerMachineTransition } from '@cuberoot/shared/timer/machine';
 import type { TimerStoreSettings } from '@cuberoot/shared/timer/persistence';
 import {
@@ -71,7 +72,7 @@ type NativeAudioFilesApi = NativeFileEnvironment & {
   getFileSystemManager?(): Pick<WechatMiniprogram.FileSystemManager, 'mkdirSync' | 'writeFileSync'>
     & Partial<Pick<WechatMiniprogram.FileSystemManager, 'readFileSync'>>;
 };
-type NativeAudioApi = NativeAudioFilesApi & { createInnerAudioContext(): NativeAudio };
+type NativeAudioApi = NativeAudioFilesApi & Partial<Pick<typeof wx, 'createWebAudioContext'>> & { createInnerAudioContext(): NativeAudio };
 
 export function nativeTimerAudioFiles(api: NativeAudioFilesApi) {
   const path = nativeUserDataPath(api);
@@ -146,6 +147,46 @@ export function createNativeTimerSound(
   let queued: Playback[] = [];
   let active: Playback | undefined;
   let disposed = false;
+  let cubeContext: WechatMiniprogram.WebAudioContext | null | undefined;
+  function turnAudio() {
+    if (disposed || !options.isVisible()) return;
+    if (cubeContext === undefined) {
+      try {
+        cubeContext = api.createWebAudioContext?.() ?? null;
+        if (cubeContext?.state === 'suspended') void cubeContext.resume().catch(() => {});
+      } catch { cubeContext = null; }
+    }
+    return cubeContext;
+  }
+  // Keep the short overlapping turns independent of the voice/cue queue.
+  const turns = new Map<number, NativeAudio>();
+  let lastTurn = -Infinity;
+  let voice = 0;
+  function playCubeTurn() {
+    const now = options.now();
+    if (disposed || !options.isVisible() || now - lastTurn < 25) return;
+    const fast = now - lastTurn < 270;
+    lastTurn = now;
+    const key = fast ? 1 + voice++ % 3 : 0;
+    try {
+      let player = turns.get(key);
+      if (!player) {
+        const files = nativeTimerAudioFiles(api);
+        if (!files) return;
+        const pcm = speedCubeTurnSamples(fast);
+        const wav = createNativeTimerPcmWave(pcm.length, turnSampleRate);
+        pcm.forEach((value, i) => wav.setInt16(NATIVE_WAV_HEADER_BYTES + i * 2,
+          Math.round(Math.max(-1, Math.min(1, value)) * 32767), true));
+        const file = `${files.path}/turn-${key}.wav`;
+        try { files.fs.mkdirSync(files.path); } catch { /* Already present. */ }
+        files.fs.writeFileSync(file, wav.buffer);
+        player = api.createInnerAudioContext();
+        turns.set(key, player);
+        player.src = file;
+      }
+      player.play();
+    } catch { /* Audio output is optional. */ }
+  }
 
   function releaseContext() {
     const audio = context;
@@ -218,10 +259,16 @@ export function createNativeTimerSound(
   function hide() {
     queued.length = 0;
     releaseContext();
+    void cubeContext?.close().catch(() => {});
+    cubeContext = undefined;
+    for (const player of turns.values()) player.destroy();
+    turns.clear();
+    lastTurn = -Infinity;
     feedback.dispose();
   }
 
   return {
+    playCubeTurn, turnAudio,
     onTransition(result: TimerMachineTransition) {
       if (!disposed && options.isVisible()) feedback.onTransition(result);
     },

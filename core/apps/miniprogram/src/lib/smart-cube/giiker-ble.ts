@@ -1,3 +1,4 @@
+import type { DiscoveredCubeAdapter } from './discover-driver';
 import { miniProgramApi } from '../platform';
 import { tr } from '../i18n';
 import {
@@ -47,6 +48,7 @@ export interface GiikerBleConnection {
 }
 
 export interface ConnectGiikerOptions {
+  adapter?: DiscoveredCubeAdapter;
   api?: GiikerBleApi;
   device?: DiscoveredDevice;
   signal?: BleAbortSignal;
@@ -139,15 +141,15 @@ async function findGiiker(
 export async function connectGiiker(
   options: ConnectGiikerOptions = {},
 ): Promise<GiikerBleConnection> {
-  const api = options.api ?? (miniProgramApi() as unknown as GiikerBleApi);
+  const api = options.adapter?.api ?? options.api ?? (miniProgramApi() as unknown as GiikerBleApi);
   const scanTimeoutMs = options.scanTimeoutMs ?? 10_000;
   if (!Number.isFinite(scanTimeoutMs) || scanTimeoutMs < 1_000 || scanTimeoutMs > 30_000) {
     throw new RangeError('scanTimeoutMs must be between 1000 and 30000.');
   }
-  const lease = claimBleResourceLease(api);
+  const lease = options.adapter?.lease ?? claimBleResourceLease(api);
   const writeQueue = createBleNativeOperationQueue(lease);
   const batteryWaiters = new Set<(level: number | null) => void>();
-  let adapterOpen = false;
+  let adapterOpen = Boolean(options.adapter);
   let connectedDeviceId: string | null = null;
   let dataServiceId: string | null = null;
   let dataCharacteristicId: string | null = null;
@@ -253,7 +255,7 @@ export async function connectGiiker(
         lease,
         (callbacks) => api.closeBluetoothAdapter(callbacks),
       );
-      await raceBleAbortWithLateCleanup(
+      if (!adapterOpen) await raceBleAbortWithLateCleanup(
         invokeBleWithLateCleanupForLease(
           lease,
           (callbacks) => api.openBluetoothAdapter(callbacks),

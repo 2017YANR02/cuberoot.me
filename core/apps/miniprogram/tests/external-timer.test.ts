@@ -432,6 +432,7 @@ describe('Stackmat pending native start cleanup', () => {
       setStorageSync: vi.fn(),
       showToast: vi.fn(),
       switchTab,
+      navigateBack: vi.fn(),
     };
     vi.stubGlobal('Page', (opts: Record<string, any>) => { pageOptions = opts; });
     vi.stubGlobal('wx', wxApi);
@@ -483,6 +484,20 @@ describe('Stackmat pending native start cleanup', () => {
         expect.objectContaining({ mac: 'CA:FE:12:AB:CD:EF' }),
       ));
       expect(page.data.showMacInput).toBe(false);
+
+      expect(wxApi.navigateBack).toHaveBeenCalledOnce();
+      expect(switchTab).toHaveBeenCalledTimes(1); // Only the login redirect.
+      page.onUnload();
+      expect(disconnectMock).not.toHaveBeenCalled();
+
+      page.onLoad({ mode: 'stackmat', token: 'relay-token-123' });
+      wxApi.navigateBack.mockImplementationOnce(({ fail }) => fail());
+      await page.connectKind('stackmat-mic');
+      expect(page.data.error).toMatch(/手动返回|previous page/);
+      expect(page.data.connected).toBe(true);
+      page.onUnload();
+      expect(disconnectMock).not.toHaveBeenCalled();
+      page.onLoad({ mode: 'stackmat', token: 'relay-token-123' });
 
       // Stackmat errors are formatted with nativeStackmatError rather than raw error code.
       startMock.mockRejectedValueOnce(new Error('RECORDER_STILL_STOPPING'));

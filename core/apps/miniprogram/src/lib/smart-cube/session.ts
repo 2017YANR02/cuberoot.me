@@ -64,6 +64,7 @@ interface SocketTaskLike {
 }
 
 interface CubeConnectionLike {
+  readonly hasGyro?: boolean;
   readonly deviceName?: string;
   disconnect(): Promise<void>;
   requestBattery(): Promise<number | null>;
@@ -208,6 +209,33 @@ export class SmartCubeSession {
     if (this.localReceiver === receiver) this.localReceiver = null;
   }
 
+  get pairingGeneration(): number {
+    return this.socketGeneration;
+  }
+
+  /** The timer takes over a confirmed connection. Abandoned pairing owns nothing after unload. */
+  async cancelPairing(generation: number): Promise<void> {
+    if (generation !== this.socketGeneration || this.snapshot.phase === 'connected') return;
+    ++this.socketGeneration;
+    ++this.connectionGeneration;
+    const cleanup = this.disconnectHardware();
+    const cancelStart = this.cancelPendingStart;
+    const socket = this.socket;
+    this.cancelPendingStart = null;
+    this.socket = null;
+    this.socketOpen = false;
+    this.token = '';
+    this.discoveredDevices.clear();
+    const receiver = this.localReceiver;
+    this.localReceiver = null;
+    this.setSnapshot({ ...INITIAL_SNAPSHOT });
+    receiver?.({ type: 'status', phase: 'disconnected' });
+    // Closing the source also delivers disconnected to the WebView sink.
+    if (cancelStart) cancelStart();
+    else socket?.close({ code: 1000, reason: 'pairing cancelled' });
+    await cleanup;
+  }
+
   get relayOpen(): boolean {
     return this.localReceiver !== null || this.socketOpen;
   }
@@ -237,13 +265,13 @@ export class SmartCubeSession {
     this.socket = null;
     this.socketOpen = false;
     previousSocket?.close({ code: 1000, reason: 'new relay session' });
+    this.setSnapshot({ ...INITIAL_SNAPSHOT });
     await this.disconnectHardware();
     if (socketGeneration !== this.socketGeneration) {
       throw new Error(tr({ en: 'The timer connection was replaced by a new session', zh: '计时器连接已被新的会话替代' }));
     }
     this.token = token;
     this.discoveredDevices.clear();
-    this.setSnapshot({ ...INITIAL_SNAPSHOT });
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;
@@ -350,12 +378,7 @@ export class SmartCubeSession {
 
   async scan(options: { scanTimeoutMs?: number } = {}): Promise<void> {
     if (!this.relayOpen) throw new Error(tr({ en: 'Open the connection page from the timer first', zh: '请先从计时器打开连接页' }));
-    if (this.snapshot.phase === 'connected') {
-      await this.disconnectHardware();
-      this.discoveredDevices.clear();
-      this.setSnapshot({ ...INITIAL_SNAPSHOT, phase: 'scanning' });
-      this.send({ type: 'status', phase: 'scanning' });
-    } else if (this.snapshot.phase === 'scanning' || this.snapshot.phase === 'connecting') {
+    if (this.snapshot.phase === 'scanning' || this.snapshot.phase === 'connecting') {
       return;
     }
 
@@ -422,7 +445,7 @@ export class SmartCubeSession {
 
   private async connectSelected(kind: SmartCubeDriverKind, selectedDevice?: DiscoveredDevice): Promise<void> {
     const deviceName = kind === 'gan-v4'
-      ? tr({ en: 'GAN v2, v3 or v4 device', zh: 'GAN v2、v3、v4 协议设备' })
+      ? tr({ en: 'GAN v1 to v4 device', zh: 'GAN v1 至 v4 协议设备' })
       : kind === 'gocube'
         ? tr({ en: "GoCube or Rubik's Connected", zh: "GoCube、Rubik's Connected" })
         : kind === 'giiker'
@@ -449,7 +472,8 @@ export class SmartCubeSession {
     });
 
     const generation = ++this.connectionGeneration;
-    const reuseScanAdapter = Boolean(selectedDevice) && (kind === 'gan-v4' || kind === 'qiyi');
+    // iOS invalidates discovered device IDs if the adapter closes before connection.
+    const reuseScanAdapter = Boolean(selectedDevice) && kind !== 'simulator';
     await this.disconnectHardware(reuseScanAdapter);
     if (generation !== this.connectionGeneration) return;
     const adapter = reuseScanAdapter ? this.discoveryAdapter ?? undefined : undefined;
@@ -457,6 +481,7 @@ export class SmartCubeSession {
     const cancellation = createBleCancellation();
     this.pendingConnection = cancellation;
 
+    const transport = { adapter, device: selectedDevice, signal: cancellation.signal };
     let connection: CubeConnectionLike | null = null;
     try {
       if (kind === 'simulator') {
@@ -467,9 +492,7 @@ export class SmartCubeSession {
         };
       } else if (kind === 'gan-v4') {
         const operation = connectGanV4({
-          adapter,
-          device: selectedDevice,
-          signal: cancellation.signal,
+          ...transport,
           onDisconnect: (message) => this.handleHardwareDisconnect(generation, kind, message),
           onMove: (move, deviceTs) => this.publishMove(generation, move, deviceTs),
           onState: (facelets) => this.publishFor(generation, { type: 'state', facelets }),
@@ -482,8 +505,7 @@ export class SmartCubeSession {
         connection = await operation;
       } else if (kind === 'gocube') {
         const operation = connectGoCube({
-          device: selectedDevice,
-          signal: cancellation.signal,
+          ...transport,
           onDisconnect: (message) => this.handleHardwareDisconnect(generation, kind, message),
           onMove: (move) => this.publishMove(generation, move),
           onState: (facelets) => this.publishFor(generation, { type: 'state', facelets }),
@@ -494,8 +516,7 @@ export class SmartCubeSession {
         connection = await operation;
       } else if (kind === 'giiker') {
         const operation = connectGiiker({
-          device: selectedDevice,
-          signal: cancellation.signal,
+          ...transport,
           onDisconnect: (message) => this.handleHardwareDisconnect(generation, kind, message),
           onMove: (move) => this.publishMove(generation, move),
           onState: (facelets) => this.publishFor(generation, { type: 'state', facelets }),
@@ -505,8 +526,7 @@ export class SmartCubeSession {
         connection = await operation;
       } else if (kind === 'moyu') {
         const operation = connectMoyu({
-          device: selectedDevice,
-          signal: cancellation.signal,
+          ...transport,
           onDisconnect: (message) => this.handleHardwareDisconnect(generation, kind, message),
           onMove: (move) => this.publishMove(generation, move),
         });
@@ -514,8 +534,7 @@ export class SmartCubeSession {
         connection = await operation;
       } else if (kind === 'moyu32') {
         const operation = connectMoyu32({
-          device: selectedDevice,
-          signal: cancellation.signal,
+          ...transport,
           onDisconnect: (message) => this.handleHardwareDisconnect(generation, kind, message),
           onMove: (move, deviceTs) => this.publishMove(generation, move, deviceTs),
           onState: (facelets) => this.publishFor(generation, { type: 'state', facelets }),
@@ -526,9 +545,7 @@ export class SmartCubeSession {
         connection = await operation;
       } else {
         const operation = connectQiyi({
-          adapter,
-          device: selectedDevice,
-          signal: cancellation.signal,
+          ...transport,
           onDisconnect: (message) => this.handleHardwareDisconnect(generation, kind, message),
           onMove: (move, deviceTs, metadata) => {
             this.publishMove(generation, move, deviceTs, metadata);
@@ -557,7 +574,7 @@ export class SmartCubeSession {
         brand: kind,
         deviceName: connectedName,
         canResetDevice: !!connection.resetDeviceState,
-        hasGyro: supportsGyro(kind),
+        hasGyro: connection.hasGyro ?? supportsGyro(kind),
       });
       void connection.requestBattery()
         .then((level) => {
@@ -694,7 +711,7 @@ export class SmartCubeSession {
     const connection = this.connection;
     const status = (calibrating: boolean): SmartCubeRelayEvent => ({
       type: 'status', phase: 'connected', brand: this.snapshot.brand,
-      deviceName: this.snapshot.deviceName, hasGyro: supportsGyro(this.snapshot.brand as SmartCubeDriverKind),
+      deviceName: this.snapshot.deviceName, hasGyro: connection?.hasGyro ?? supportsGyro(this.snapshot.brand as SmartCubeDriverKind),
       canResetDevice: !!connection?.resetDeviceState, calibrating,
     });
     try {

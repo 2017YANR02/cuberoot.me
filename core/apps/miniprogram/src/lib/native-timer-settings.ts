@@ -30,7 +30,8 @@ import {
   visibleTimerMoreActions,
   type TimerMoreActionId,
 } from '@cuberoot/shared/timer/more-actions';
-import { timerWcaScrambleEventId } from '@cuberoot/shared/timer/event-catalog';
+import { isTrainingEvent } from '@cuberoot/shared/timer/pre-scramble';
+import { timerSupportsSmartCubeAutoTiming, timerWcaScrambleEventId } from '@cuberoot/shared/timer/event-catalog';
 import { CUBE_ORIENTATIONS, orientedFaceColors, type CubeOrientationOption } from '@cuberoot/shared/timer/cube-orientation';
 import { CUBE_COLOR_NAMES, CUBE_FILL } from '@cuberoot/puzzle-render-core/support/cube-colors';
 import { timerWcaSupportsOptimal } from '@cuberoot/shared/timer/wca-difficulty';
@@ -81,17 +82,19 @@ const controlKeys = new Set<string>([
   'autoSessionForEvent', 'autoEventForSession', 'wcaUseOptimal',
   'timerFont', 'timerFontScale', 'scrambleFont', 'scrambleFontScale', 'compactScramble', 'showCubePreview',
   'scrambleClickAction', 'hideAllUiWhileRunning', 'autoBackupEvery', 'bluetoothAutoReady', 'autoRecap', 'smartCubeCorrectionLimit',
-  'gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveSolutionAnalysis', 'preScr',
+  'gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveCubeTurnSound', 'liveSolutionAnalysis', 'preScr', 'preScrT',
   'soundsEnabled', 'volume', 'voiceInspection', 'inspectionBeepAt', 'metronomeOn', 'metronomeBpm', 'cnMode',
 ] satisfies readonly (keyof TimerStoreSettings)[]);
 
 const controlAvailability: Partial<Record<string, keyof NativeTimerSettingsContext>> = {
   autoBackupEvery: 'backupAvailable',
+  preScrT: 'smartCubeReadyAvailable',
   bluetoothAutoReady: 'smartCubeReadyAvailable',
   gyroEnabled: 'smartCubeReadyAvailable',
   autoCalibrateGyro: 'smartCubeReadyAvailable',
   liveCubeView: 'smartCubeReadyAvailable',
   liveCubeFinish: 'smartCubeReadyAvailable',
+  liveCubeTurnSound: 'smartCubeReadyAvailable',
   liveSolutionAnalysis: 'liveAnalysisAvailable',
   smartCubeCorrectionLimit: 'correctionAvailable',
   autoRecap: 'recapAvailable',
@@ -104,7 +107,8 @@ const controlAvailability: Partial<Record<string, keyof NativeTimerSettingsConte
   cnMode: 'colorNeutralAvailable',
 };
 
-function hasSettingsControl(key: string, context: NativeTimerSettingsContext) {
+function hasSettingsControl(key: string, context: NativeTimerSettingsContext, event: SettingsTimer['event']) {
+  if (key === 'preScrT' && !(isTrainingEvent(event) && timerSupportsSmartCubeAutoTiming(event))) return false;
   if (!controlKeys.has(key)) return false;
   const capability = controlAvailability[key];
   return capability === undefined || context[capability] === true;
@@ -213,8 +217,8 @@ function settingsControl(
     const index = NATIVE_TIMER_LIVE_VIEWS.indexOf(nativeTimerLiveView(timer.settings.liveCubeView));
     return { ...base, kind: 'picker' as const, ariaLabel: tr(TIMER_SMART_CUBE_LIVE_VIEW_LABEL, language), labels, index, value: labels[index] };
   }
-  if (key === 'preScr') {
-    const value = timer.settings.preScr;
+  if (key === 'preScr' || key === 'preScrT') {
+    const value = timer.settings[key];
     const option = CUBE_ORIENTATIONS.find(option => option.value === value) ?? { value, label: value };
     return { ...base, kind: 'orientation' as const, orientation: nativeTimerOrientationOption(option, language) };
   }
@@ -326,7 +330,7 @@ const soloSettingsSections = {
   ],
   'smart-cube': [
     { id: 'smart-cube-ready', title: TIMER_SMART_CUBE_SECTION_COPY.ready, keys: ['bluetoothAutoReady', 'smartCubeCorrectionLimit'] },
-    { id: 'smart-cube-live', title: TIMER_SMART_CUBE_SECTION_COPY.live, keys: ['gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveSolutionAnalysis'] },
+    { id: 'smart-cube-live', title: TIMER_SMART_CUBE_SECTION_COPY.live, keys: ['gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveCubeTurnSound', 'preScrT', 'liveSolutionAnalysis'] },
     { id: 'smart-cube-after-solve', title: TIMER_SMART_CUBE_SECTION_COPY.solved, keys: ['autoRecap'] },
   ],
   appearance: [
@@ -369,7 +373,7 @@ export function nativeTimerSettingsModel(
     || (category.id === 'advanced' && (context.resetDefaultsAvailable || context.syncSeedAvailable))
     || (category.id === 'sound' && (context.soundAvailable || context.metronomeAvailable)) || category.id === 'training');
   const rows = fields.flatMap(field =>
-    hasSettingsControl(settingStorageKey(field), context) ? [settingsControl(field, timer, context, language)] : []);
+    hasSettingsControl(settingStorageKey(field), context, timer.event) ? [settingsControl(field, timer, context, language)] : []);
   const sections = categories.flatMap(category => {
     const categoryRows = rows.filter(row => row.category === category.id);
     const groups = category.id === 'timer' || category.id === 'appearance' || category.id === 'sound'
@@ -573,13 +577,13 @@ export function nativeTimerSettingPatch(
   selection: unknown,
   context: NativeTimerSettingsContext = {},
 ): Partial<TimerStoreSettings> | undefined {
-  if (timer.busy || typeof key !== 'string' || !hasSettingsControl(key, context)) return;
+  if (timer.busy || typeof key !== 'string' || !hasSettingsControl(key, context, timer.event)) return;
   const field = settingFieldStates(timer, context)
     .find(candidate => settingStorageKey(candidate) === key && candidate.category === category && candidate.visible && !candidate.disabled);
   if (!field) return;
-  if (key === 'preScr') {
+  if (key === 'preScr' || key === 'preScrT') {
     return typeof selection === 'string' && CUBE_ORIENTATIONS.some(option => option.value === selection)
-      ? { preScr: selection } : undefined;
+      ? { [key]: selection } : undefined;
   }
   if (key === 'inspectionBeepAt') return typeof selection === 'string' ? { inspectionBeepAt: parseInspectionBeepInput(selection) } : undefined;
   if (key === 'smartCubeCorrectionLimit') {

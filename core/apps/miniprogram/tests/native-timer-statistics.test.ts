@@ -10,7 +10,7 @@ const solve = (index: number, patch: Partial<Solve> = {}): Solve => ({
   penalty: 'ok', scramble: "R U' F2", ...patch,
 });
 
-it('filters the entire workspace and shows the real PB separately from the latest DNS', () => {
+it('filters the overview and shows the real PB separately from the latest DNS', () => {
   const solves = [
     solve(0, { ts: now - 20 * 86_400_000, timeMs: 2000 }),
     solve(1, { timeMs: 6000, penalty: '+2', scramble: 'F2' }),
@@ -38,6 +38,39 @@ it('keeps FMC scores and points-ranked multi-blind singles meaningful', () => {
   expect(mbld.overview?.rows).toHaveLength(1);
   expect(mbld.overview?.rows[0].best).toContain('5/6');
   expect(mbld.overview?.rows[0].current).toContain('3/3');
+});
+
+it('distinguishes empty multi-blind groups and carries the best score into metrics, reports and calendar rows', () => {
+  const attempt = solve(0, { event: '333mbld', timeMs: 1_800_000, mbld: { solved: 6, attempted: 6 } });
+  const shorter = solve(1, { ...attempt, id: 'shorter', timeMs: 1_100_000, mbld: { solved: 4, attempted: 6 } });
+  const options = { now, wide: true, language: 'en' } as const;
+  expect(nativeTimerStatistics([], '333mbld', options).overview?.summary.best).toBe('-');
+  expect(nativeTimerStatistics([{ ...attempt, penalty: 'DNF' }], '333mbld', options).overview?.summary.best).toBe('DNF');
+  const result = nativeTimerStatistics([attempt, shorter], '333mbld', options);
+  expect(result.overview?.metrics).toContainEqual({ label: 'Best single', value: '6/6 30:00' });
+  expect(result.overview?.reportText).toContain('Best single: 6/6 30:00');
+  expect(result.overview?.reportText).toContain('best=6/6 30:00');
+  expect(result.daily?.practice.rows.find(row => row.key === 'best')?.value).toBe('6/6 30:00');
+  expect(result.daily?.periods[0].current.best).toBe('6/6 30:00');
+});
+
+it('keeps calendar history outside the overview range and points both faster deltas down', () => {
+  const records = [
+    solve(0, { ts: new Date(2025, 11, 30).getTime() }),
+    solve(1, { ts: new Date(2026, 10, 1).getTime() }),
+    solve(2, { ts: now - 86400000, timeMs: 14000 }),
+    solve(3, { ts: now, timeMs: 13000 }),
+  ];
+  const options = { now, range: '7d', language: 'en' } as const;
+  const wide = nativeTimerStatistics(records, '333', { ...options, wide: true });
+  expect(wide.overview?.summary.count).toBe(2);
+  const daily = nativeTimerStatistics(records, '333', { ...options, tab: 'daily' }).daily!;
+  expect(wide.daily).toEqual(daily);
+  expect(daily.practice.days).toBe(4);
+  expect(daily.periods[2].current.count).toBe(3);
+  expect(daily.periods[3].previous.count).toBe(1);
+  expect(daily.periods[0].bestDelta?.label).toBe('▼ 1.00');
+  expect(daily.practice.rows.find(row => row.key === 'best')?.delta).toBe('▼ 1.00');
 });
 
 it('uses preceding practice days for daily deltas and keeps calendar periods separate', () => {

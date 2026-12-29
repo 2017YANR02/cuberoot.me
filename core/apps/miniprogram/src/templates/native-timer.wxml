@@ -210,7 +210,12 @@
     <view wx:if="{{manualEditing && !layoutEditing}}">
       <textarea class="nt-draft" focus="{{manualInputFocused}}" selection-start="{{manualInputFocused ? 0 : -1}}" selection-end="{{manualSelectionEnd}}" value="{{manualText}}" bindinput="inputManualScrambles" bindblur="finishManualScrambles" maxlength="-1" placeholder="{{copy.queuePlaceholder}}" aria-label="{{copy.manualScrambles}}" />
     </view>
-    <button wx:else hover-class="press-feedback" class="nt-scramble nt-scramble-font--{{soloScrambleFont}} {{compactScramble ? 'nt-scramble--compact' : ''}}" style="--nt-scramble-scale: {{soloScrambleScale}}; --nt-scramble-length: {{soloScrambleLengthScale}}" bindtap="scrambleTap" data-timer-surface="scramble" disabled="{{manualInput || generating || (phase === 'running' && settings.scrambleClickAction !== 'start')}}" aria-label="{{scramble}}">{{generating ? copy.loading : event === 'custom' && !scramble ? '—' : scramble}}</button>
+    <view wx:else class="nt-scramble-line" data-timer-surface="stage">
+      <view class="nt-scramble-wrap" data-timer-surface="stage">
+        <button hover-class="press-feedback" class="nt-scramble nt-scramble-font--{{soloScrambleFont}} {{compactScramble ? 'nt-scramble--compact' : ''}}" style="--nt-scramble-scale: {{soloScrambleScale}}; --nt-scramble-length: {{soloScrambleLengthScale}}" bindtap="scrambleTap" data-timer-surface="scramble" disabled="{{manualInput || generating || (phase === 'running' && settings.scrambleClickAction !== 'start')}}" aria-label="{{scramble}}">{{generating ? copy.loading : event === 'custom' && !scramble ? '—' : scramble}}</button>
+        <button wx:if="{{scramble && !generating && !busy && !layoutEditing}}" class="nt-copy-scramble" catchtap="copyDisplayedScramble" aria-label="{{copy.copyScramble}}" hover-class="press-feedback"><template is="nt-solver-icon" data="{{icon: copiedScramble === scramble ? 'check' : 'copy'}}" /></button>
+      </view>
+    </view>
     <button wx:if="{{source === 'manual' && !manualEditing && !layoutEditing}}" class="nt-control {{busy ? 'nt-solo-chrome-hidden' : ''}}" aria-hidden="{{busy}}" bindtap="editManualScrambles" hover-class="press-feedback">{{copy.manualScrambles}}</button>
     <template wx:if="{{layoutEditing}}" is="nt-layout-handles" data="{{region: 'scrambleGap', copy: copy}}" />
   </view>
@@ -978,7 +983,7 @@
           <button hover-class="press-feedback" class="nt-bulk-button {{bulkGenerating ? 'is-disabled' : ''}}" bindtap="generateBulkScrambles" disabled="{{bulkGenerating}}">{{bulkGenerating ? copy.bulkGenerating : copy.bulkGenerate}}</button>
         </view>
         <text wx:if="{{formError}}" class="nt-error" aria-role="alert">{{formError}}</text>
-        <view wx:for="{{bulkBatch.rows}}" wx:key="number" class="nt-bulk-row"><text>{{item.number}}</text><text>{{item.scramble}}</text></view>
+        <view wx:for="{{bulkBatch.rows}}" wx:key="number" class="nt-bulk-row"><view class="nt-results-number"><view wx:if="{{selecting}}" class="nt-selection-mark"><template wx:if="{{item.selected}}" is="nt-settings-icon" data="{{icon: 'check'}}" /></view><text class="nt-solve-number">{{item.number}}</text></view><text>{{item.scramble}}</text></view>
         <text wx:if="{{bulkExportError}}" class="nt-error" aria-role="alert">{{bulkExportError}}</text>
       </block>
       <block wx:elif="{{sheet === 'project'}}">
@@ -1077,20 +1082,25 @@
       </block>
       <block wx:elif="{{sheet === 'history'}}">
         <view class="timer-results-panel-body">
-          <view class="nt-results-toolbar">
+          <view wx:if="{{selecting}}" class="nt-results-selection">
+            <button bindtap="selectHistorySolves" data-action="cancel" hover-class="press-feedback">{{copy.cancelSelection}}</button>
+            <button bindtap="selectHistorySolves" data-action="all" hover-class="press-feedback">{{copy.selectAll}} ({{summary.filteredCount}})</button>
+            <button class="nt-danger" bindtap="deleteSelectedSolves" disabled="{{!selectedCount}}" hover-class="press-feedback">{{copy.deleteSelected}} ({{selectedCount}})</button>
+          </view>
+          <view wx:else class="nt-results-toolbar">
             <picker class="nt-results-groups" range="{{sessions}}" range-key="name" value="{{sessionIndex}}" bindchange="selectSession" aria-label="{{copy.session}}">
               <view class="nt-results-group"><text>{{sessions[sessionIndex].name}}</text><template is="nt-settings-icon" data="{{icon: 'chevron-down'}}" /></view>
             </picker>
-            <button wx:if="{{!historySearchOpen}}" class="nt-results-action" bindtap="sessionAction" data-action="create" aria-label="{{copy.newSession}}" hover-class="press-feedback">{{copy.resultsPanel.newGroup}}</button>
+            <button class="nt-results-icon nt-manage-sessions" bindtap="toggleSessionManager" aria-label="{{copy.manageSessions}}" aria-expanded="{{sessionManager}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: 'settings'}}" /></button>
             <input wx:if="{{historySearchOpen}}" class="nt-results-search" value="{{historyQuery}}" placeholder="{{copy.resultsPanel.query}}" aria-label="{{copy.resultsPanel.search}}" focus="{{historySearchOpen}}" bindinput="searchHistory" />
             <button class="nt-results-icon" bindtap="toggleHistorySearch" aria-label="{{historySearchOpen ? copy.close : copy.resultsPanel.search}}" aria-expanded="{{historySearchOpen}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: historySearchOpen ? 'x' : 'search'}}" /></button>
             <button wx:if="{{!historySearchOpen}}" class="nt-results-icon" bindtap="openHistoryActions" aria-label="{{copy.resultsPanel.actions}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: 'ellipsis'}}" /></button>
           </view>
           <text wx:if="{{!summary.count}}" class="nt-hint">{{copy.empty}}</text>
           <text wx:elif="{{!summary.filteredCount}}" class="nt-hint">{{copy.noMatches}}</text>
-          <view wx:else class="nt-results-table" style="--results-rolling-columns: {{summary.rolling.length + 1}}">
+          <view wx:else class="nt-results-table {{selecting ? 'is-selecting' : ''}}" style="--results-rolling-columns: {{summary.rolling.length + 1}}">
             <view class="nt-results-row nt-results-columns"><text>#</text><text>{{event === '333mbld' ? copy.resultsPanel.result : copy.resultsPanel.time}}</text><text wx:for="{{summary.rolling}}" wx:key="key">{{item.key}}</text></view>
-            <button class="nt-results-record" wx:for="{{summary.rows}}" wx:key="id" data-id="{{item.id}}" bindtap="editResult" hover-class="press-feedback">
+            <button class="nt-results-record {{item.selected ? 'is-selected' : ''}}" aria-pressed="{{item.selected}}" wx:for="{{summary.rows}}" wx:key="id" data-id="{{item.id}}" bindtap="editResult" hover-class="press-feedback">
               <view class="nt-results-row">
                 <text>{{item.number}}</text>
                 <view class="nt-results-time"><text>{{item.result}}</text><text wx:if="{{item.penalty === '+2'}}" class="nt-results-mark"> (+2)</text><text wx:if="{{item.hasComment}}" class="nt-results-mark"> ·</text></view><!-- /* allow-middot: 成绩已添加备注的状态标记 */ -->
@@ -1208,6 +1218,7 @@
       </block>
       <block wx:elif="{{sheet === 'detail'}}">
         <view class="nt-detail-result">
+          <text wx:if="{{detail.number}}" class="nt-solve-number">#{{detail.number}}</text>
           <text class="nt-detail-time" selectable="{{true}}">{{detail.result}}</text>
           <picker aria-label="{{copy.penalty}}" range="{{penaltyLabels}}" value="{{penaltyIndex}}" bindchange="changeDetailPenalty"><view class="nt-control">{{penaltyLabels[penaltyIndex]}}</view></picker>
         </view>
@@ -1216,7 +1227,11 @@
         <view wx:if="{{detail.inspection}}" class="nt-setting"><text>{{copy.inspectionTime}}</text><text>{{detail.inspection}}</text></view>
         <view wx:if="{{detail.deviceName}}" class="nt-setting"><text>{{copy.device}}</text><text>{{detail.deviceName}}</text></view>
         <view wx:if="{{detail.source}}" class="nt-setting"><text>{{copy.source}}</text><text>{{detail.source}}</text></view>
-        <text class="nt-result-scramble" selectable="{{true}}">{{detail.scramble}}</text><text wx:if="{{detail.comment}}" class="nt-comment" selectable="{{true}}">{{detail.comment}}</text>
+        <view wx:if="{{detail.scramble}}" class="nt-detail-scramble">
+          <text class="nt-result-scramble" selectable="{{true}}">{{detail.scramble}}</text>
+          <button class="nt-copy-scramble" catchtap="copyDisplayedScramble" aria-label="{{copy.copyScramble}}" hover-class="press-feedback"><template is="nt-solver-icon" data="{{icon: copiedScramble === detail.id ? 'check' : 'copy'}}" /></button>
+        </view>
+        <text wx:if="{{detail.comment}}" class="nt-comment" selectable="{{true}}">{{detail.comment}}</text>
         <view wx:if="{{detailPreview}}" class="nt-previews"><view class="nt-preview"><image mode="aspectFit" src="{{detailPreview}}" binderror="detailImageError" aria-label="{{copy.preview}}" /></view></view>
         <text wx:if="{{detailPreviewError}}" class="nt-error">{{detailPreviewError}}</text>
         <block wx:if="{{detail.stages.length}}">
@@ -1254,26 +1269,23 @@
             <view><text>{{copy.recapFluency}}</text><text>{{recapSummary.fluency != null ? recapSummary.fluency + '%' : '–'}}</text></view>
           </view>
           <view class="nt-solver-playback">
-            <view class="nt-live-cube nt-recap-cube">
-              <image wx:if="{{!recapCanvasReady}}" src="{{recapFrame.image}}" mode="aspectFit" aria-label="{{copy.preview}}" />
-              <canvas wx:if="{{recapCanvas}}" type="webgl" id="nt-recap-canvas" class="nt-live-canvas {{recapCanvasReady ? 'nt-live-canvas--ready' : ''}}" aria-label="{{copy.preview}}" />
+            <view id="nt-recap-ring" class="nt-recap-ring" bindtouchstart="recapRingDown" catchtouchmove="seekRecapRing" bindtouchend="recapRingUp" bindtouchcancel="recapRingUp">
+              <image class="nt-recap-band" src="{{recapRing.preview}}" />
+              <block wx:if="{{recapPlaying}}">
+                <view wx:for="{{recapRing.bars}}" wx:key="angle" class="nt-recap-band" style="transform:rotate({{item.angle}}deg)">
+                  <view class="nt-recap-bar" style="height:{{item.height}}%;width:{{item.width}}%;background:{{item.fill}};animation-delay:{{item.at - recapInitialMs}}ms"></view>
+                </view>
+              </block>
+              <image wx:else class="nt-recap-band" src="{{recapRing.played}}" style="-webkit-mask-image:conic-gradient(black {{recapFrame.angle}}deg, transparent 0)" />
+              <view class="nt-recap-needle" style="transform:rotate({{recapPlaying ? recapInitialAngle : recapFrame.angle}}deg);{{recapPlaying ? 'animation:nt-recap-sweep ' + recapAnimationMs + 'ms linear forwards' : ''}}"></view>
+              <view class="nt-live-cube nt-recap-cube">
+                <image wx:if="{{!recapCanvasReady}}" src="{{recapFrame.image}}" mode="aspectFit" aria-label="{{copy.preview}}" />
+                <canvas wx:if="{{recapCanvas}}" type="webgl" id="nt-recap-canvas" class="nt-live-canvas {{recapCanvasReady ? 'nt-live-canvas--ready' : ''}}" aria-label="{{copy.preview}}" />
+              </view>
             </view>
             <view wx:if="{{recapHasGyro && recapCanvasReady}}" class="nt-setting"><text>{{copy.recapGyro}}</text><switch checked="{{recapGyro}}" bindchange="toggleRecapGyro" aria-label="{{copy.recapGyro}}" /></view>
             <view class="nt-setting"><text>{{recapFrame.index}} / {{recapFrame.total}} {{recapFrame.move}}</text>
               <button class="nt-control" bindtap="toggleRecapPlayback" hover-class="press-feedback">{{recapPlaying ? copy.solverPause : copy.solverPlay}}</button>
-            </view>
-            <view wx:if="{{recapSegmented}}" class="nt-recap-position">
-              <view class="nt-recap-track" aria-hidden="true">
-                <view wx:for="{{recapStages}}" wx:key="key" class="nt-recap-tone-{{index}}" style="width:{{item.width}}%"></view>
-              </view>
-              <slider min="0" max="{{recapFrame.total}}" value="{{recapFrame.index}}" block-size="14" active-color="transparent" background-color="transparent" bindchange="seekRecap" aria-label="{{copy.solverPlay}}" />
-            </view>
-            <slider wx:else min="0" max="{{recapFrame.total}}" value="{{recapFrame.index}}" bindchange="seekRecap" aria-label="{{copy.solverPlay}}" />
-          </view>
-          <view wx:if="{{recapStages.length}}" class="nt-recap-labels">
-            <view wx:for="{{recapStages}}" wx:key="key">
-              <view class="nt-recap-tone-{{index}}"></view>
-              <text>{{item.label}}</text><text>{{item.result}}</text>
             </view>
           </view>
           <view class="nt-actions">
@@ -1346,6 +1358,36 @@
         <button wx:if="{{bulkBatch}}" class="nt-bulk-button" bindtap="exportBulkScrambles" data-action="download" hover-class="press-feedback">{{copy.bulkDownload}}</button>
         <button class="nt-bulk-button" bindtap="closeSheet" hover-class="press-feedback">{{copy.close}}</button>
       </view>
+    </view>
+  </view>
+  <view wx:if="{{sheet === 'history' && sessionManager}}" class="nt-settings-popover-layer nt-session-layer">
+    <view class="nt-settings-popover-dismiss" bindtap="toggleSessionManager" />
+    <view class="nt-session-manager">
+      <view class="nt-session-head">
+        <text>{{copy.manageSessions}}</text>
+        <button wx:if="{{summary.count}}" class="nt-danger" bindtap="selectHistorySolves" data-action="start" hover-class="press-feedback">{{copy.bulkDelete}}</button>
+      </view>
+      <view class="nt-session-head">
+        <text>{{copy.sessionEvent}} {{eventName}}</text>
+        <picker range="{{copy.sessionOrder}}" value="{{sessionOrder}}" bindchange="sortSessions">
+          <view class="nt-session-order">{{copy.sessionOrder[sessionOrder]}}<template is="nt-settings-icon" data="{{icon: 'chevron-down'}}" /></view>
+        </picker>
+      </view>
+      <scroll-view scroll-y="{{true}}" class="nt-session-list">
+        <view wx:for="{{sessionRows}}" wx:key="id" class="nt-session-row">
+          <button class="nt-session-name {{item.id === sessions[sessionIndex].id ? 'is-current' : ''}}" aria-pressed="{{item.id === sessions[sessionIndex].id}}" bindtap="sessionAction" data-id="{{item.id}}" data-action="activate" hover-class="press-feedback">{{item.name}}</button>
+          <button class="nt-results-icon" bindtap="sessionAction" data-id="{{item.id}}" data-action="rename" aria-label="{{copy.rename}} {{item.name}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: 'pencil'}}" /></button>
+          <button class="nt-results-icon" bindtap="sessionAction" data-id="{{item.id}}" data-action="clear" aria-label="{{copy.clearSession}} {{item.name}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: 'eraser'}}" /></button>
+          <button class="nt-results-icon" bindtap="sessionAction" data-id="{{item.id}}" data-action="delete" disabled="{{sessions.length < 2}}" aria-label="{{copy.deleteSession}} {{item.name}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: 'trash-2'}}" /></button>
+          <view class="nt-session-metrics">
+            <view><text>{{copy.sessionAttempts}}</text>{{item.solved}}/{{item.count}}</view>
+            <view><text>{{copy.sessionMean}}</text>{{item.mean}}</view>
+            <view><text>{{copy.sessionTotal}}</text>{{item.total}}</view>
+            <view><text>{{copy.sessionLatest}}</text>{{item.date}}</view>
+          </view>
+        </view>
+      </scroll-view>
+      <button class="nt-session-create" bindtap="sessionAction" data-action="create" hover-class="press-feedback">{{copy.newSession}}</button>
     </view>
   </view>
   <view wx:if="{{sheet === 'settings' && orientationMenu}}" class="nt-settings-popover-layer">
