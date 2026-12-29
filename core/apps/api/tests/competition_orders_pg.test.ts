@@ -2025,6 +2025,38 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
       competition_attempts: [dnf, good, dnf, dns, dns], penalties: ['DNF', 'none', 'DNF'] });
   });
 
+  it('lets the chief judge clear held and suspected seats by DNF without video before finalization', async () => {
+    const { platformTransaction } = await import('../src/platform/db.js');
+    const { sweepCompetitionCompletion } = await import('../src/platform/competition_completion.js');
+    const pending = await createBracket('unrecorded-seats', [2, 3]);
+    const table = (await pending.read()).matches.find((row: { status: string }) => row.status === 'ready');
+    const held = randomUUID(), suspected = randomUUID();
+    await db.unsafe('DELETE FROM legacy_bracket_fixture WHERE event_id=$1', [pending.eventId]);
+    await db.unsafe("UPDATE platform_competition_matches SET status='in_progress' WHERE id=$1", [table.id]);
+    await db.unsafe(`INSERT INTO platform_competition_match_games
+      (match_id,game_number,ready_a_at,ready_b_at,start_at,scramble,judge_verification,claim_a,claim_b)
+      VALUES($1,1,NOW()-INTERVAL '35 seconds',NOW()-INTERVAL '35 seconds',NOW()-INTERVAL '30 seconds','R U',TRUE,
+        jsonb_build_object('state','held','revision',$2::text),jsonb_build_object('state','suspected','revision',$3::text))`, [table.id, held, suspected]);
+    await db.unsafe(`UPDATE platform_events SET ends_at=NOW()-INTERVAL '20 seconds' WHERE id=$1`, [pending.eventId]);
+    const finished = async (id: string) => (await db.unsafe('SELECT finished_at FROM platform_competitions WHERE event_id=$1', [id]))[0].finished_at;
+    await platformTransaction(sweepCompetitionCompletion);
+    expect(await finished(pending.eventId)).toBeNull();
+    const ruling = pending.base + '/matches/' + table.id + '/ruling';
+    const decision = { gameNumber: 1, side: 'a', revision: held, action: 'DNF', note: 'No recording available' };
+    expect((await pending.post(ruling, decision, 2)).status).toBe(403);
+    expect((await pending.post(ruling, decision, 1, true)).status).toBe(200);
+    const flagged = { ...decision, side: 'b', revision: suspected };
+    expect((await pending.post(ruling, { ...flagged, action: 'disqualify' }, 1, true)).status).toBe(400);
+    expect((await pending.post(ruling, flagged, 1, true)).status).toBe(200);
+    expect((await db.unsafe('SELECT result_a,result_b FROM platform_competition_match_games WHERE match_id=$1 AND game_number=1', [table.id]))[0])
+      .toMatchObject({ result_a: { penalty: 'DNF' }, result_b: { penalty: 'DNF' } });
+    await platformTransaction(sweepCompetitionCompletion);
+    const ended = await finished(pending.eventId);
+    expect(ended).toBeInstanceOf(Date);
+    const finalized = await pending.post(pending.path + '/finalize', {}, 1, true);
+    expect(finalized.status, await finalized.clone().text()).toBe(200);
+  });
+
   it('skips pending decisions and later closes them once, without ranking an empty final', async () => {
     const { platformTransaction } = await import('../src/platform/db.js');
     const { sweepCompetitionCompletion } = await import('../src/platform/competition_completion.js');

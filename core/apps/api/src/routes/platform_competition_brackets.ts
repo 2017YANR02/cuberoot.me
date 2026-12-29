@@ -786,7 +786,9 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/ruling
     const claim = game[`claim_${side}`];
     const assigned = match[`${side}_supervisor`] === String(actor.userId);
     const escalated = claim?.state === 'suspected' || claim?.state === 'held';
-    if (!assigned || action === 'disqualify' || claim?.state === 'suspected') {
+    // Only a chief judge may end an escalated game without a recording.
+    const unrecordedDnf = escalated && action === 'DNF' && !evidence;
+    if (!assigned || action === 'disqualify' || claim?.state === 'suspected' || unrecordedDnf) {
       if (!escalated) forbidden('Only the assigned judge or chief judge may rule on this seat');
       await requireCompetitionChief(db, match.event_id, actor);
       await requireCompetitionManager(db, actor, match.event_id, false);
@@ -801,13 +803,13 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/ruling
       const next: ScoreClaim = { ...claim, revision: randomUUID(), state: action === 'hold' ? 'held' : 'suspected', result: prior, reason: note };
       await platformQuery(db, `UPDATE platform_competition_match_games SET claim_${side}=$3::jsonb WHERE match_id=$1::uuid AND game_number=$2`, [id, number, next]);
     } else {
-      if (escalated) {
+      if (escalated && !unrecordedDnf) {
         if (!evidence) badRequest('Select the evidence for this seat and game');
         const [file] = await platformQuery(db, `SELECT id FROM platform_competition_evidence
           WHERE id=$1::uuid AND registration_id=$2::uuid AND match_id=$3::uuid AND game_number=$4`,
         [competitionId(evidence), registrationId, id, number]);
         if (!file) badRequest('The evidence does not belong to this seat and game');
-      } else if (!await competitionMatchVideoReady(id, match.video_generation, [{ entrant: match[`${side}_user`]!, supervisor: actor.userId! }])) {
+      } else if (!escalated && !await competitionMatchVideoReady(id, match.video_generation, [{ entrant: match[`${side}_user`]!, supervisor: actor.userId! }])) {
         conflict('The judge and this entrant must be connected by video. If the recording needs review, place the result on hold');
       }
       if (action === 'disqualify') {
