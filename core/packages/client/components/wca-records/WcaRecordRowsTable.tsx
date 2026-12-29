@@ -22,13 +22,12 @@ import { formatDateRangeIso } from '@/lib/wca-date';
 import { formatWcaResult } from '@/lib/wca-format-result';
 
 import type { WcaRecordRow } from '@cuberoot/shared/wca-records';
-export type WcaRecordRowsTableRow = WcaRecordRow;
+export type WcaRecordRowsTableRow = WcaRecordRow & { historyRank?: number };
 
 interface WcaRecordRowsTableProps {
   rows: WcaRecordRowsTableRow[];
   isZh: boolean;
   showEvent: boolean;
-  showRank?: boolean;
   compactDate?: boolean;
   initialLimit?: number;
   onLookupLimitChange?: (count: number) => void;
@@ -39,7 +38,6 @@ export function WcaRecordRowsTable({
   rows,
   isZh,
   showEvent,
-  showRank = true,
   compactDate = false,
   initialLimit,
   onLookupLimitChange,
@@ -52,20 +50,6 @@ export function WcaRecordRowsTable({
   const extra = expanded?.rows === rows ? expanded.extra : 0;
   const filteredRows = rows.map((row, index) => ({ row, index })).filter(({ row }) => teacherFilter.matches(row.p, [row.e]));
   const limit = initialLimit ? initialLimit + extra : filteredRows.length;
-  const ranks = useMemo(() => {
-    const totals = new Map<string, number>();
-    for (const row of rows) {
-      const key = `${row.e}-${row.t}`;
-      totals.set(key, (totals.get(key) ?? 0) + 1);
-    }
-    const seen = new Map<string, number>();
-    return rows.map((row) => {
-      const key = `${row.e}-${row.t}`;
-      const previous = seen.get(key) ?? 0;
-      seen.set(key, previous + 1);
-      return (totals.get(key) ?? 0) - previous;
-    });
-  }, [rows]);
   const attemptCols = useMemo(
     () => Math.min(5, rows.reduce((max, row) => Math.max(max, trimEmptyAttempts(row.a ?? []).length), 0)),
     [rows],
@@ -99,7 +83,7 @@ export function WcaRecordRowsTable({
             <tr key={`${row.p}-${row.c}-${row.e}-${row.t}-${index}`}>
               <td>
                 <RecordBadge record={row.l} iso2={country} />
-                {showRank && <>{' '}<span className="wca-record-rank">#{ranks[index]}</span></>}
+                {row.historyRank !== undefined && <>{' '}<span className="wca-record-rank">#{row.historyRank}</span></>}
               </td>
               {showEvent && (
                 <td>

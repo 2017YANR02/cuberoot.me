@@ -159,7 +159,6 @@ function RecordDetailModal({ iso2, city, metric, eventIds, isZh, placeName, onCl
                   onLookupLimitChange={count => setLookupLimit(current => Math.max(count, current))}
                   isZh={isZh}
                   showEvent
-                  showRank={false}
                   teacherDirectory={teacherDirectory}
                 />
               </div>

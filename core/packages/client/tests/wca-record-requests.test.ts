@@ -1,21 +1,28 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import RecordsView from '@/components/wca-records/RecordsView';
 
 const state = vi.hoisted(() => ({
-  query: { show: 'history', metric: 'single', region: 'world' },
+  query: { show: 'history', metric: 'single', region: 'world', team: '' },
+  teams: { ready: true, teams: [], assignments: [{ wcaId: '2009ZEMD01', teamId: 12 }] },
   teachers: vi.fn(async () => []),
   institutions: vi.fn(async () => ({ assignments: [], institutions: [] })),
 }));
 vi.mock('nuqs', () => ({ useQueryStates: () => [state.query, vi.fn()], parseAsString: {} }));
 vi.mock('@/lib/wca-teachers-api', () => ({ listWcaTeachers: state.teachers }));
 vi.mock('@/lib/wca-institutions-api', () => ({ listWcaInstitutions: state.institutions }));
-vi.mock('@/hooks/useWcaTeams', () => ({ useWcaTeams: () => ({ teams: [] }) }));
+vi.mock('@/hooks/useWcaTeams', () => ({ useWcaTeams: () => state.teams }));
 vi.mock('@/hooks/useFlagData', () => ({ useFlagData: () => {} }));
 vi.mock('@/components/wca-stats/WcaStatView', () => ({ WcaStatView: () => 'aggregate' }));
-vi.mock('@/components/wca-records/WcaRecordRowsTable', () => ({ WcaRecordRowsTable: () => 'details' }));
+vi.mock('@/components/AppLink', () => ({ default: 'a' }));
+vi.mock('@/components/CompCell/CompCell', () => ({ CompCell: () => 'Competition' }));
+vi.mock('@/components/PersonLink', () => ({ default: () => 'Example' }));
+vi.mock('@/components/WcaTeacherCell', async importOriginal => ({
+  ...await importOriginal<typeof import('@/components/WcaTeacherCell')>(),
+  WcaTeacherCell: () => null,
+}));
 vi.mock('@/components/WcaEventSelector', () => ({ default: () => null }));
 vi.mock('@/components/wca-stats/WcaGenderSelect', () => ({ WcaGenderSelect: () => null }));
 vi.mock('@/components/wca-stats/WcaTeamFilterSelect', () => ({ WcaTeamFilterSelect: () => null }));
@@ -24,10 +31,20 @@ vi.mock('@/components/LiquidGlassChips', () => ({ default: () => null }));
 vi.mock('@/components/PageHeading', () => ({ default: () => null }));
 vi.mock('@/components/BoolToggle', () => ({ default: () => null }));
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.query = { show: 'history', metric: 'single', region: 'world', team: '' };
+});
+
+const record = {
+  p: '2009ZEMD01', pn: 'Example', e: '333', t: 's', pc: 'AU', v: 400, l: 'WR',
+  c: 'Example2026', cn: 'Competition', d: '2026-01-02', a: null,
+};
+
 it('does not load raw history or teacher/institution data under the world aggregate panel', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const fetch = vi.fn(async (url: string) => ({ ok: true, json: async () => url.includes('manifest')
-    ? { countries: [] } : { rows: [{ p: '2009ZEMD01', e: '333', t: 's', pc: 'AU' }] } }));
+    ? { countries: [] } : { rows: [record] } }));
   vi.stubGlobal('fetch', fetch);
   const container = document.createElement('div');
   const root = createRoot(container);
@@ -39,7 +56,7 @@ it('does not load raw history or teacher/institution data under the world aggreg
     expect(state.institutions).not.toHaveBeenCalled();
     state.query.region = 'au';
     await render();
-    expect(container.textContent).toContain('details');
+    expect(container.querySelector('tbody tr')).not.toBeNull();
     expect(state.teachers).toHaveBeenCalledTimes(1);
     expect(state.institutions).toHaveBeenCalledTimes(1);
     state.query.region = 'world';
@@ -48,6 +65,23 @@ it('does not load raw history or teacher/institution data under the world aggreg
     expect(fetch.mock.calls.some(([url]) => url.includes('/history/world.json'))).toBe(false);
     expect(state.teachers).toHaveBeenCalledTimes(1);
     expect(state.institutions).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(['history', 'mixed'])('keeps the original serial per event and metric for a team in %s', async show => {
+  state.query = { show, region: 'world', metric: 'both', team: '12' };
+  const other = { ...record, p: '2010TEST01' };
+  const rows = [record, { ...record, t: 'a' }, other, { ...other, e: '222' }, { ...other, t: 'a' }, other];
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ rows, countries: [] }) }));
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(RecordsView)));
+    expect(Array.from(host.querySelectorAll('.wca-record-rank'), node => node.textContent)).toEqual(['#3', '#2']);
   } finally {
     await act(() => root.unmount());
     vi.unstubAllGlobals();

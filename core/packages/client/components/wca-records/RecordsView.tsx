@@ -183,12 +183,21 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
   // 「当前」视图:每个 (项目, 类型) 在该区域的现行纪录 = 历史进程里成绩最好(v 最小)的那行;
   // 并列(同值多人)全列,按日期升序 —— 与 wr_current 当前世界纪录页的并列处理一致。
   // 区域选择器决定口径:world → 当前世界纪录,某洲 → 当前大洲纪录,某国 → 当前国家纪录。
-  const currentRows = useMemo(() => {
-    if (show !== 'current') return [];
-    return selectCurrentRecords(visibleRows);
+  const recordRows = useMemo(() => {
+    if (show === 'current') return selectCurrentRecords(visibleRows);
+    // Bundles are newest first. Number each event/type before team or teacher filtering.
+    const counts = new Map<string, number>();
+    const rows = visibleRows.slice();
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const row = rows[i];
+      const key = `${row.e}-${row.t}`;
+      const historyRank = (counts.get(key) ?? 0) + 1;
+      counts.set(key, historyRank);
+      rows[i] = { ...row, historyRank };
+    }
+    return rows;
   }, [visibleRows, show]);
 
-  const recordRows = show === 'current' ? currentRows : visibleRows;
   const teamDirectory = useWcaTeams(teamFilter ? recordRows.map(row => row.p) : []);
   const filteredRows = useMemo(() => {
     if (!teamFilter) return recordRows;
@@ -327,7 +336,7 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
             )}
 
             {show === 'current' && filteredRows.length > 0 && (
-              <WcaRecordRowsTable compactDate rows={filteredRows} isZh={isZh} showEvent={!event} showRank={false} teacherDirectory={teacherDirectory} />
+              <WcaRecordRowsTable compactDate rows={filteredRows} isZh={isZh} showEvent={!event} teacherDirectory={teacherDirectory} />
             )}
 
             {show === 'history' && grouped && grouped.map(g => (
