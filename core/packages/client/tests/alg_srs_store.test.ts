@@ -446,6 +446,26 @@ describe('MemoryTrainer undo mark restoration & async cloud hydration', () => {
     expect(mocks.scramble).toHaveBeenCalledTimes(2);
   });
 
+  it.each(['keyboard', 'button'])('consumes a revealed card only once for same-frame %s grades', async mode => {
+    mocks.token = null;
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    mocks.scramble.mockClear().mockReturnValueOnce('R U').mockReturnValueOnce('F R');
+    await act(async () => root.render(createElement(MemoryTrainer, {
+      puzzle: '3x3', set: 'pll', cases: CASES, pool: CASES.map(caseKey), scrambleKind: 'inv', onExit: vi.fn(),
+    })));
+    await act(async () => host.querySelector<HTMLButtonElement>('.srs-reveal-btn')!.click());
+    const grade = host.querySelector<HTMLButtonElement>('.srs-grade.is-good')!;
+    await act(async () => {
+      for (let i = 0; i < 2; i++) {
+        if (mode === 'keyboard') window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit3' }));
+        else grade.click();
+      }
+    });
+    expect(useAlgSrs.getState().daily[dayKey(Date.now())]?.[0]).toBe(1);
+    expect(host.querySelector('.srs-scramble')?.textContent).toBe('F R');
+    expect(host.querySelector('.srs-reveal-btn')).not.toBeNull();
+  });
+
   it.each(['button', 'keyboard'])('restores the revealed answer and exact scramble via %s undo', async mode => {
     mocks.scramble.mockClear().mockReturnValueOnce('R U').mockReturnValueOnce('F R');
     mocks.token = null;

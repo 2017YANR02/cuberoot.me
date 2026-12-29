@@ -146,7 +146,8 @@ export default function MemoryTrainer({
   queueRef.current = queue;
   const posRef = useRef(pos);
   posRef.current = pos;
-  const revealedRef = useRef(revealed);
+  // null means this answer was consumed but React has not rendered the next prompt yet.
+  const revealedRef = useRef<boolean | null>(revealed);
   revealedRef.current = revealed;
   const lastCloudRevRef = useRef(cloudRev);
   useEffect(() => {
@@ -299,7 +300,8 @@ export default function MemoryTrainer({
     return () => { active = false; };
   }, [set, c, pos, scramble, reload, restoredPrompt]);
   const answer = useCallback((g: SrsGrade) => {
-    if (!card) return;
+    if (!card || !revealedRef.current) return;
+    revealedRef.current = null;
     if (set === 'lsll') {
       if (!chain) return;
       if (firstGrade === null && chain.last) {
@@ -402,7 +404,7 @@ export default function MemoryTrainer({
       if (shouldIgnoreTimerTarget(e.target) && !onCardButton) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.code === 'KeyU' && !e.repeat) { e.preventDefault(); doUndo(); return; }
-      if (!readyRef.current) return;
+      if (!readyRef.current || revealedRef.current === null) return;
       if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
         if (onCardButton) return;
         e.preventDefault();
