@@ -330,7 +330,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     const results=await (await app.request(`/v1/platform/competitions/${event}/results`)).json();
     expect(results.results).toHaveLength(1);expect(results.results[0]).toMatchObject({averageCentiseconds:1200,bestCentiseconds:1000,rank:1});
   },30_000);
-  it('auto-binds self-service and offline orders, accepts five self attempts and validates offline results', async () => {
+  it.each(['complete', 'abandon'])('auto-binds self-service and offline orders, accepts five self attempts and validates offline results (%s)', async action => {
     const base = '/v1/platform/competitions';
     const now = Date.now();
     const time = (hours: number) => new Date(now + hours * 3600000).toISOString();
@@ -338,10 +338,10 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID(), 'Test-User': String(user),
         ...(admin ? { 'Test-Admin': '1' } : {}) }, body: JSON.stringify(body),
     });
-    const scores = Array.from({ length: 5 }, (_, index) => ({ centiseconds: 1200 + index * 100, penalty: 'none' }));
+    const scores = Array.from({ length: 5 }, (_, index) => ({ centiseconds: index === 0 ? 200 : 1200 + index * 100, penalty: 'none' }));
     for (const mode of ['self_service', 'offline'] as const) {
       const fields = {
-        titleZh: mode, organizationId: org, slug: mode, format: 'average', supervisionMode: mode,
+        titleZh: mode, organizationId: org, slug: action === 'abandon' ? 'ao5-abandon' : mode, format: 'average', supervisionMode: mode,
         registrationOpensAt: time(-2), registrationClosesAt: time(1), startsAt: time(2), endsAt: time(4),
         refundPolicy: 'Refund policy', recordingPolicy: 'Recording policy',
         offlineVenue: { city: 'Shanghai', address: 'Venue' },
@@ -425,6 +425,20 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
           if (index === 0) {
             expect((await watchSeat()).status).toBe(404);
             expect(await (await app.request(watchPath, guest)).json()).toMatchObject({ seats: [] });
+            const phase = (phase: string) => post(registration + '/arena/phase', { attemptNumber: 1, phase });
+            // The start signal arrives just before the two-second result.
+            await db.unsafe("UPDATE platform_competition_attempts SET issued_at=clock_timestamp()-INTERVAL '2 seconds' WHERE registration_id=$1 AND attempt_number=1", [entry.id]);
+            expect((await phase('abandoned')).status).toBe(409);
+            expect((await phase('solving')).status).toBe(200);
+            if (action === 'abandon') {
+              expect(await (await phase('abandoned')).json()).toEqual({ dnfReason: 'abandoned' });
+              expect(await db.unsafe('SELECT penalty,dnf_reason FROM platform_competition_attempts WHERE registration_id=$1 AND attempt_number=1', [entry.id]))
+                .toEqual([{ penalty: 'DNF', dnf_reason: 'abandoned' }]);
+              return;
+            }
+            const tooLong = await post(complete, { centiseconds: 6000, penalty: 'none' });
+            expect(tooLong.status).toBe(400);
+            expect(await tooLong.text()).toContain('The result exceeds the time since the attempt was issued');
             const clipId = randomUUID();
             await db.unsafe(`INSERT INTO platform_competition_evidence(id,registration_id,uploaded_by,mime,size_bytes,attempt_number)
               VALUES($1,$2,3,'video/mp4',100,1)`, [clipId, entry.id]);

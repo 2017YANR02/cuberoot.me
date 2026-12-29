@@ -374,8 +374,8 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
     const row = await selfServiceRegistration(db, id, actor.userId);
     if (!['confirmed', 'attended'].includes(row.status) || row.device !== 'ordinary') conflict('Only ordinary self-service results can be entered manually');
     const attemptNumber = Number(number);
-    const [attempt] = await platformQuery<{ recorded_at: string | null; centiseconds: number | null; penalty: string | null; elapsed_ms: string; issued_at: Date; arena_round_id: string | null; inspect_at: Date | null; solve_at: Date | null; now: Date }>(
-      db, `SELECT recorded_at,centiseconds,penalty,issued_at,arena_round_id,inspect_at,solve_at,clock_timestamp() AS now,EXTRACT(EPOCH FROM clock_timestamp()-COALESCE(solve_at,issued_at))*1000 AS elapsed_ms
+    const [attempt] = await platformQuery<{ recorded_at: string | null; centiseconds: number | null; penalty: string | null; issued_at: Date; arena_round_id: string | null; inspect_at: Date | null; solve_at: Date | null; now: Date }>(
+      db, `SELECT recorded_at,centiseconds,penalty,issued_at,arena_round_id,inspect_at,solve_at,clock_timestamp() AS now
       FROM platform_competition_attempts WHERE registration_id=$1::uuid AND attempt_number=$2`, [id, attemptNumber]);
     if (!attempt) notFound('Issued attempt');
     if (attempt.recorded_at) {
@@ -397,7 +397,9 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
       [registrationId(evidenceId), id, attemptNumber, actor.userId]);
       if (!evidence) badRequest('The recording evidence must belong to this attempt');
     }
-    if ((result.centiseconds ?? 0) * 10 > Number(attempt.elapsed_ms) + 1000) badRequest('The result exceeds the time since the attempt was issued');
+    // A delayed start acknowledgement is not the actual beginning of a local solve.
+    // The issue time bounds the duration; arenaDnfReason still enforces stage deadlines.
+    if ((result.centiseconds ?? 0) * 10 > +attempt.now - +attempt.issued_at + 1000) badRequest('The result exceeds the time since the attempt was issued');
     const finished = await finishCompetitionSelfAttempt(db, id, attemptNumber, actor.userId, result, true);
     return { status: 200, body: { finished } };
   }));

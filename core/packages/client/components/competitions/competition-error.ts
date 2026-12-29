@@ -3,6 +3,9 @@ import { tr, type Msg } from '@/i18n/tr';
 
 const leadMinutes = COMPETITION_PAID_BRACKET_LEAD_MS / 60_000;
 const messages: Record<string, Msg> = {
+  'The result exceeds the time since the attempt was issued': {
+    zh: '成绩超过了本把打乱发出后的实际时长，请核对用时。', en: 'The time entered exceeds the time since this scramble was issued. Check your result.',
+  },
   'Official competition authorization is required': { zh: '请从正式比赛官网发起操作。', en: 'Open the competition on the official website to continue.' },
   'Official competition session required. Refresh this page or sign in again.': {
     zh: '请刷新官网页面或重新登录，再继续比赛。', en: 'Refresh the official competition page or sign in again to continue.',
