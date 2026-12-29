@@ -48,11 +48,18 @@ export function filmTableKey(project: Project) {
   return project.competition.trim() || project.clips[0]?.source.file.name || '';
 }
 
+export const originalFraming = { zoom: 1, x: .5, y: .5, rotation: 0, flipH: false, flipV: false } as const;
+
+// Keep the source framing, never the previous attempt's score, timing or replay.
+export function reuseClip({ source, zoom, x, y, rotation, flipH, flipV }: Clip): Clip {
+  return { source, score: '', zoom, x, y, rotation, flipH, flipV };
+}
+
 export function newClip(source: Source): Clip {
   // Only infer explicit numbered times. A date, a camera sequence or a lone
   // decimal in a name isn't evidence of a competition result.
   const hint = source.file.name.match(/^\d+[ _-]+(\d+(?:\.\d{2,3}))\.[^.]+$/);
-  return { source, score: hint?.[1] ?? '', zoom: 1, x: .5, y: .5, rotation: 0 };
+  return { source, score: hint?.[1] ?? '', ...originalFraming };
 }
 
 // A review interval measures turns, not a competition time. Keep the result

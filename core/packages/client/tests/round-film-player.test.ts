@@ -45,6 +45,13 @@ test('a new attempt waits for metadata, seeks before playing and cancels pending
     await show(0, false);
     await act(async () => { ready(); });
     expect(starts).toEqual([2, 5]);
+    const click = async (text: string) => act(async () => {
+      Array.from(host.querySelectorAll('button')).find(button => button.textContent === text)!.click();
+    });
+    await click('Edit');
+    await click('Reset');
+    expect(props.edit).toHaveBeenCalledWith({ from: undefined, to: undefined, zoom: 1, rotation: 0,
+      flipH: false, flipV: false, x: .5, y: .5 });
   } finally {
     await act(async () => root.unmount());
     vi.restoreAllMocks();

@@ -5,7 +5,7 @@ import { timecode } from '@/lib/video-recon/engine/solve-range';
 import { simulated } from '@/lib/video-tools/round/simulation';
 import { filmCube, type FilmCube } from '@/lib/video-tools/round/cube';
 import { makePainter, type Artwork } from '@/lib/video-tools/round/paint';
-import { bounds, filmTableKey, playbackRange, type Clip, type Project } from '@/lib/video-tools/round/project';
+import { bounds, filmTableKey, originalFraming, playbackRange, type Clip, type Project } from '@/lib/video-tools/round/project';
 import type { VideoRotation } from '@/lib/video-tools/orientation';
 
 interface Props {
@@ -210,7 +210,7 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
         </div>
         <div className="rf-row">
           <label>{t('缩放后拖动画面', 'Zoom and drag')}<input className="rf-range" type="range" min=".5" max="3" step=".01" value={clip.zoom} onChange={e => edit({ zoom: e.target.valueAsNumber })} /></label>
-          <button className="rf-button" onClick={() => edit({ from: undefined, to: undefined, zoom: 1, rotation: 0, x: .5, y: .5 })}>{t('重置', 'Reset')}</button>
+          <button className="rf-button" onClick={() => edit({ from: undefined, to: undefined, ...originalFraming })}>{t('重置', 'Reset')}</button>
         </div>
       </>}
     </fieldset>}

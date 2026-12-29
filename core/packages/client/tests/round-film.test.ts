@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { hz, locate } from '../lib/video-tools/round/locate';
-import { bounds, newClip, playbackRange, scoreboard, type Project } from '../lib/video-tools/round/project';
+import { bounds, newClip, playbackRange, reuseClip, scoreboard, type Project } from '../lib/video-tools/round/project';
 
 function round(scores: string[]): Project {
   return { format: 'Ao5', competition: '', event: '333', person: '', iso2: '', round: '', rank: '2', note: '', mute: false,
@@ -53,4 +53,12 @@ test('highlights keep the fastest published result in full without retiming the 
   expect(playbackRange(p, 4).length).toBeCloseTo(3.35);
   expect(playbackRange(p, 4).start).toBeCloseTo(3.95);
   expect(p.clips[4].from).toBeUndefined();
+});
+
+test('reusing a recording keeps both mirrors and framing but starts a fresh attempt', () => {
+  const source = round(['3.11']).clips[0].source;
+  const framing = { rotation: 90 as const, flipH: true, flipV: true, zoom: 1.25, x: .3, y: .7 };
+  const reused = reuseClip({ source, score: '3.11', ...framing, from: 1, to: 6, stop: 5,
+    replay: { scramble: 'U', solution: "U'" }, captions: [] });
+  expect(reused).toStrictEqual({ source, score: '', ...framing });
 });

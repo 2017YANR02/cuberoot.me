@@ -20,7 +20,7 @@ import BoolToggle from '@/components/BoolToggle';
 import { Signature, filmDefaults } from './Signature';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { readVideoTimeline } from '@/lib/video-tools/video-timeline';
-import { bounds, formats, fromCs, newClip, parseScore, reviewedClip, withScore, type Clip, type Project, type Source } from '@/lib/video-tools/round/project';
+import { bounds, formats, fromCs, newClip, parseScore, reuseClip, reviewedClip, withScore, type Clip, type Project, type Source } from '@/lib/video-tools/round/project';
 import { deleteFilm, openFilm, savedFilms, saveFilm } from './drafts';
 import { useQueryState } from 'nuqs';
 import { Details, linkedRound } from './Details';
@@ -366,10 +366,10 @@ export default function FilmEditor({ active, incoming, consume }: {
             <button className="rf-button" disabled={index === clips.length - 1} aria-label={t('下移', 'Move down')} onClick={() => move(index + 1)}><ArrowDown size={17} /></button>
             <button className="rf-button" onClick={() => choose(index)}>{t('替换', 'Replace')}</button>
             {clips.length === 1 && formats[p.format] > 1 && <button className="rf-button" onClick={() => change({
-              clips: Array.from({ length: formats[p.format] }, (_, i) => i ? { ...newClip(clip.source), score: '' } : clip),
+              clips: Array.from({ length: formats[p.format] }, (_, i) => i ? reuseClip(clip) : clip),
             })}>{t('整轮用这段视频', 'Use this video for the round')}</button>}
             {clips.length < 5 && <button className="rf-button" onClick={() => {
-              const copy = [...clips, { ...newClip(clip.source), score: '', zoom: clip.zoom, rotation: clip.rotation, x: clip.x, y: clip.y }];
+              const copy = [...clips, reuseClip(clip)];
               change({ clips: copy, format: formats[p.format] < copy.length ? 'Ao5' : p.format, result: undefined, rank: '' });
               select(clips.length);
             }}>{t('同一视频再选一把', 'Reuse video')}</button>}
