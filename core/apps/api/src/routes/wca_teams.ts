@@ -19,8 +19,9 @@ wcaTeamRoutes.get('/wca/teams', async (c) => {
     const size = Math.min(100, Math.max(1, parseInt(c.req.query('size') ?? '50', 10) || 50));
     const search = (c.req.query('q') ?? '').trim().slice(0, 100);
     const relation = wcaTeamFilter(c.req.query('team') ?? '', 'a.team_id');
-    const where = `WHERE TRUE${relation.sql}${search ? ' AND (COALESCE(s.name, a.name) ILIKE ? OR a.wca_id ILIKE ?)' : ''}`;
-    const params = [...relation.params, ...(search ? [`%${search}%`, `%${search}%`] : [])];
+    const pattern = `%${search.replace(/[!%_]/g, '!$&')}%`;
+    const where = `WHERE TRUE${relation.sql}${search ? " AND (COALESCE(s.name, a.name) ILIKE ? ESCAPE '!' OR a.wca_id ILIKE ? ESCAPE '!')" : ''}`;
+    const params = [...relation.params, ...(search ? [pattern, pattern] : [])];
     const [teams, members, total] = await Promise.all([
       query<{ id: number; name: string; count: number }>(`SELECT t.id, t.name, COUNT(a.member_id)::int AS count FROM wca_teams t LEFT JOIN wca_person_teams a ON a.team_id = t.id GROUP BY t.id ORDER BY t.id`),
       query(`WITH members AS (

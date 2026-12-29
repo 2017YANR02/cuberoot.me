@@ -57,6 +57,22 @@ describe.skipIf(!databaseUrl)('multiple WCA teams against PostgreSQL', () => {
     }
   });
 
+  it('searches literal percent, underscore and backslash in names and IDs', async () => {
+    const names = ['Test!Member', 'Test%Member', 'Test_Member', 'Test\\Member'];
+    try {
+      for (const name of names) {
+        await mocks.db`INSERT INTO wca_person_teams(name, team_id) VALUES (${name}, 1)`;
+      }
+      for (const name of names) {
+        const result = await (await call('?directory=1&q=' + encodeURIComponent(name[4]))).json();
+        expect(result.total).toBe(1);
+        expect(result.members.map((member: { name: string }) => member.name)).toEqual([name]);
+      }
+    } finally {
+      await mocks.db`DELETE FROM wca_person_teams WHERE name IN ${mocks.db(names)}`;
+    }
+  });
+
   it('adds a retailer while retaining the old member ID and makes repeated saves idempotent', async () => {
     const [before] = await mocks.db`SELECT * FROM wca_person_teams WHERE wca_id = '2019WANY36'`;
     const response = await call('/2019WANY36', ['魔域', 'Cubicle']);
