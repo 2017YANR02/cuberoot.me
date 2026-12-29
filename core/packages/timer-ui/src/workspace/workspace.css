@@ -126,7 +126,12 @@
 .timer-statistics-workspace--compact .stats-row .st-label { font-size: 14px; }
 .timer-statistics-workspace--compact .tc-chart {
   --tc-series: var(--signal-info);
-  --tc-series-hover: color-mix(in srgb, var(--signal-info) 80%, var(--foreground));
+  --tc-series-hover: var(--signal-info);
+}
+@supports (color: color-mix(in srgb, black 50%, white)) {
+  .timer-statistics-workspace--compact .tc-chart {
+    --tc-series-hover: color-mix(in srgb, var(--signal-info) 80%, var(--foreground));
+  }
 }
 @container (min-width: 260px) and (max-width: 288px) {
   .timer-stats-report-icon { display: none; }

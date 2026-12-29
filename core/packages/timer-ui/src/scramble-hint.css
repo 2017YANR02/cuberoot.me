@@ -1,8 +1,13 @@
 /* Shared by the timer strip and algorithm trainer via TimerScrambleHintText. */
 .scramble-move {
   display: inline-block;
-  --scramble-done-fg: color-mix(in srgb, var(--faint-foreground) 72%, transparent);
+  --scramble-done-fg: var(--faint-foreground);
   transition: color 180ms ease-out, transform 180ms ease-out;
+}
+@supports (color: color-mix(in srgb, black 50%, white)) {
+  .scramble-move {
+    --scramble-done-fg: color-mix(in srgb, var(--faint-foreground) 72%, transparent);
+  }
 }
 .scramble-move[data-hint='done'] { color: var(--scramble-done-fg); }
 .scramble-move[data-hint='pending'] { color: var(--scramble-fg, var(--foreground)); }

@@ -10,11 +10,17 @@
   --rs-thumb: 18px;
   --rs-rail: 6px;
   --rs-fill: var(--accent);
-  --rs-rail-bg: color-mix(in srgb, var(--foreground) 15%, transparent);
+  --rs-rail-bg: var(--border-default);
   --rs-thumb-bg: var(--accent);
   --rs-thumb-ring: var(--card);
-  --rs-thumb-shadow: color-mix(in srgb, var(--foreground) 30%, transparent);
+  --rs-thumb-shadow: var(--faint-foreground);
   --rs-mark-fg: var(--muted-foreground);
+}
+@supports (color: color-mix(in srgb, black 50%, white)) {
+  .range-slider {
+    --rs-rail-bg: color-mix(in srgb, var(--foreground) 15%, transparent);
+    --rs-thumb-shadow: color-mix(in srgb, var(--foreground) 30%, transparent);
+  }
 }
 
 .range-slider.is-disabled { opacity: 0.5; pointer-events: none; }
@@ -113,11 +119,16 @@
   right: 0;
   bottom: 0;
   border-radius: 0 999px 999px 0;
-  background: repeating-linear-gradient(
-    -45deg,
-    color-mix(in srgb, var(--foreground) 12%, transparent) 0 3px,
-    transparent 3px 6px
-  );
+  background: repeating-linear-gradient(-45deg, var(--border-default) 0 3px, transparent 3px 6px);
+}
+@supports (color: color-mix(in srgb, black 50%, white)) {
+  .range-slider-cap {
+    background: repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--foreground) 12%, transparent) 0 3px,
+      transparent 3px 6px
+    );
+  }
 }
 
 @media (pointer: coarse) {

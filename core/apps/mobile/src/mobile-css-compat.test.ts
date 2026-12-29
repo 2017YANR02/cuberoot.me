@@ -11,7 +11,7 @@ const scrambleCss = readFileSync(
 const appCssPath = fileURLToPath(new URL(import.meta.resolve('@cuberoot/app-ui/app.css')));
 const appUiSrcDir = dirname(appCssPath);
 const timerUiDir = dirname(fileURLToPath(new URL(import.meta.resolve('@cuberoot/timer-ui/scramble-strip.css'))));
-const appUiDir = dirname(appCssPath);
+
 const appCss = readFileSync(appCssPath, 'utf8');
 const appearanceCss = readFileSync(new URL(import.meta.resolve('@cuberoot/app-ui/appearance.css')), 'utf8');
 const countryFlagCss = readFileSync(new URL(import.meta.resolve('@cuberoot/timer-ui/country-flag.css')), 'utf8');
@@ -83,20 +83,6 @@ function stripComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
-function listCssFiles(dir: string): string[] {
-  const results: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) results.push(...listCssFiles(full));
-    else if (entry.isFile() && entry.name.endsWith('.css')) results.push(full);
-  }
-  return results.sort();
-}
-
-function stripCssComments(css: string): string {
-  return css.replace(/\/\*[\s\S]*?\*\//g, '');
-}
-
 function splitTopLevelCommas(selectorList: string): string[] {
   const parts: string[] = [];
   let depth = 0;
@@ -119,14 +105,14 @@ function splitTopLevelCommas(selectorList: string): string[] {
  * guards (`color-mix(`, `:has(`, `dvh`) can be verified reliably without external deps.
  */
 function inspectChrome103Rules(css: string) {
-  const clean = stripCssComments(css);
+  const clean = stripComments(css);
   const stack: Array<{ prelude: string; kind: 'at' | 'rule' }> = [];
   const findings = {
     unguardedCustomPropColorMix: [] as string[],
     unguardedColorMixWithoutFallback: [] as string[],
     unguardedDvhWithoutFallback: [] as string[],
     unguardedHasSelector: [] as string[],
-    mixedHasSelectorList: [] as string[],
+    unsafePopoverSelector: [] as string[],
   };
 
   const hasSupports = (needle: string) => stack.some(
@@ -143,10 +129,11 @@ function inspectChrome103Rules(css: string) {
       const prelude = clean.slice(tokenStart, cursor).trim();
       const kind = prelude.startsWith('@') ? 'at' : 'rule';
       if (kind === 'rule' && prelude.includes(':has(')) {
-        const selectors = splitTopLevelCommas(prelude);
-        const hasAnyPlainSelector = selectors.some(sel => !sel.includes(':has('));
-        if (hasAnyPlainSelector) findings.mixedHasSelectorList.push(prelude);
         if (!hasSupports(':has(')) findings.unguardedHasSelector.push(prelude);
+      }
+      if (kind === 'rule' && prelude.includes(':popover-open')
+          && (!hasSupports('selector(:popover-open)') || splitTopLevelCommas(prelude).some(sel => !sel.includes(':popover-open')))) {
+        findings.unsafePopoverSelector.push(prelude);
       }
       stack.push({ prelude, kind });
       blockBodyStart = cursor + 1;
@@ -204,8 +191,16 @@ describe('installed mobile WebView build targets', () => {
     expect(appearanceCss).toMatch(/--border-default:\s*#[0-9a-f]{6};/);
   });
 
-  it('prevents Chrome 103 regressions across all app-ui stylesheets', () => {
-    const cssFiles = listCssFiles(appUiSrcDir);
+  it('rejects unguarded popover rules and mixed selector lists', () => {
+    const bare = '.preview:popover-open { display: block }';
+    const mixed = '@supports selector(:popover-open) { .tile, .preview:popover-open { display: grid } }';
+    expect(inspectChrome103Rules(bare).unsafePopoverSelector).toHaveLength(1);
+    expect(inspectChrome103Rules(mixed).unsafePopoverSelector).toHaveLength(1);
+    expect(inspectChrome103Rules(`@supports selector(:popover-open) { ${bare} }`).unsafePopoverSelector).toEqual([]);
+  });
+
+  it.each([appUiSrcDir, timerUiDir])('checks WebView compatibility across %s', dir => {
+    const cssFiles = walkCssFiles(dir);
     expect(cssFiles.length).toBeGreaterThan(5);
 
     const strictFiles = new Set([
@@ -216,24 +211,20 @@ describe('installed mobile WebView build targets', () => {
       'auth/credential-forms.css',
     ]);
 
-    // Pre-existing non-shell baseline tracked separately; no new unguarded custom-property color-mix() may be added.
-    const knownCustomPropBaseline = new Set([
-      'appearance-material.css::root, body, [data-af-glass-theme] { --navigation-curtain-bg: color-mix(in srgb, var(--background) 40%, transparent) }',
+    const strictTimerFiles = new Set([
+      'scramble-hint.css',
+      'range-slider.css',
+      'practice/RecognizeTrainer.module.css',
+      'video/video-call.css',
     ]);
 
     for (const file of cssFiles) {
-      const rel = relative(appUiSrcDir, file).replace(/\\/g, '/');
+      const rel = relative(dir, file).replace(/\\/g, '/');
       const findings = inspectChrome103Rules(readFileSync(file, 'utf8'));
+      expect(findings.unguardedCustomPropColorMix, `${rel}: custom-property color-mix() must be inside @supports`).toEqual([]);
+      expect(findings.unsafePopoverSelector, `${rel}: isolate and guard :popover-open selectors`).toEqual([]);
 
-      // Never allow new custom-property color-mix() outside @supports (breaks variables in Chrome 103)
-      // or mixed :has() + non-:has() comma selector lists (causes Chrome 103 to drop the whole rule).
-      const unexpectedCustomPropColorMix = findings.unguardedCustomPropColorMix.filter(
-        entry => !knownCustomPropBaseline.has(`${rel}:${entry}`),
-      );
-      expect(unexpectedCustomPropColorMix, `${rel}: custom-property color-mix() must be inside @supports`).toEqual([]);
-      expect(findings.mixedHasSelectorList, `${rel}: do not mix :has() with plain selectors in one list`).toEqual([]);
-
-      if (strictFiles.has(rel)) {
+      if ((dir === timerUiDir ? strictTimerFiles : strictFiles).has(rel)) {
         expect(findings.unguardedColorMixWithoutFallback, `${rel}: color-mix() needs a preceding solid fallback or @supports`).toEqual([]);
         expect(findings.unguardedDvhWithoutFallback, `${rel}: dvh needs a preceding vh fallback`).toEqual([]);
         expect(findings.unguardedHasSelector, `${rel}: :has() must be wrapped in @supports selector(:has(*))`).toEqual([]);
@@ -248,26 +239,13 @@ describe('installed mobile WebView build targets', () => {
 
   it('does not mix :has() with plain selectors in comma lists across installed CSS', () => {
     const offenders: string[] = [];
-    for (const file of [...walkCssFiles(timerUiDir), ...walkCssFiles(appUiDir)]) {
+    for (const file of [...walkCssFiles(timerUiDir), ...walkCssFiles(appUiSrcDir)]) {
       const css = stripComments(readFileSync(file, 'utf8'));
       // Inspect top-level and block selector headers before '{'.
       for (const match of css.matchAll(/(?:^|[{}])\s*([^@{}][^{}]*?)\s*\{/g)) {
         const selector = match[1].trim();
         if (!selector.includes(':has(') || !selector.includes(',')) continue;
-        // Split top-level commas (outside parentheses).
-        const parts: string[] = [];
-        let depth = 0;
-        let start = 0;
-        for (let i = 0; i < selector.length; i++) {
-          const ch = selector[i];
-          if (ch === '(') depth++;
-          else if (ch === ')') depth = Math.max(0, depth - 1);
-          else if (ch === ',' && depth === 0) {
-            parts.push(selector.slice(start, i).trim());
-            start = i + 1;
-          }
-        }
-        parts.push(selector.slice(start).trim());
+        const parts = splitTopLevelCommas(selector);
         const hasCount = parts.filter(hasBareHasSelector).length;
         if (hasCount > 0 && hasCount < parts.length) {
           offenders.push(`${file.split('/packages/')[1]}: ${selector.replace(/\s+/g, ' ').slice(0, 120)}`);
@@ -279,7 +257,7 @@ describe('installed mobile WebView build targets', () => {
 
   it('pairs every dvh declaration in installed CSS with a vh fallback', () => {
     const offenders: string[] = [];
-    for (const file of [...walkCssFiles(timerUiDir), ...walkCssFiles(appUiDir)]) {
+    for (const file of [...walkCssFiles(timerUiDir), ...walkCssFiles(appUiSrcDir)]) {
       const css = stripSupportsDvhBlocks(stripComments(readFileSync(file, 'utf8')));
       if (!/\d+(?:\.\d+)?dvh\b/.test(css)) continue;
       for (const match of css.matchAll(/\{([^{}]+)\}/g)) {

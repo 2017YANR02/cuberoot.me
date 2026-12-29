@@ -17,7 +17,12 @@
   --glass-capsule-filter: var(--glass-filter);
   --glass-nav-lens-filter: var(--glass-filter);
   --glass-shadow: none;
-  --navigation-curtain-bg: color-mix(in srgb, var(--background) 40%, transparent);
+  --navigation-curtain-bg: var(--background);
+}
+@supports (color: color-mix(in srgb, black 50%, white)) {
+  :root, body, [data-af-glass-theme] {
+    --navigation-curtain-bg: color-mix(in srgb, var(--background) 40%, transparent);
+  }
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

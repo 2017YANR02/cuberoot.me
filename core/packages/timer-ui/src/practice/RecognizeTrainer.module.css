@@ -199,7 +199,7 @@
 .caseReview[data-paired] figure { display: flex; flex-direction: column; justify-content: flex-end; }
 .caseReview[data-paired] .image { flex: none; }
 .sq1Pair { width: 100%; height: 100%; min-height: 0; }
-.image:has(.sq1Pair) { grid-template-rows: minmax(0, 1fr); }
+.trainer[data-set="pbl"] .image { grid-template-rows: minmax(0, 1fr); }
 .trainer[data-set="pbl"] .answer code { font-size: .8125rem; max-width: 35rem; }
 .caseReview > span { grid-column: 1 / -1; font-size: .8125rem; }
 .caseReview .image {
@@ -265,9 +265,11 @@
   .trainer { gap: 4px; }
 }
 /* Leave the interactive puzzle, set and mode triggers together in recognition. */
-:global(.timer-training-workspace__toolbar):has(+ :global(.timer-training-workspace__content) .host)
-  :global(.timer-training-workspace__navigation) {
-  column-gap: 14px;
+@supports selector(:has(*)) {
+  :global(.timer-training-workspace__toolbar):has(+ :global(.timer-training-workspace__content) .host)
+    :global(.timer-training-workspace__navigation) {
+    column-gap: 14px;
+  }
 }
 
 .scope {
@@ -354,7 +356,7 @@
   font-size: .75rem;
 }
 .scopeDirection[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  background: var(--muted);
 }
 .scopeThumb {
   display: grid;
@@ -383,7 +385,7 @@
   gap: 0;
   scroll-margin-bottom: min(190px, 45vh);
   border-radius: 16px;
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  background: var(--muted);
 }
 .scopeBanks .scopeCase {
   flex: 1;
@@ -399,13 +401,25 @@
 .scopeBanks .scopeCase[aria-pressed='false'] { opacity: .7; }
 .scopeBanks .scopeCase[aria-pressed='mixed'] > span:last-child { color: var(--accent); }
 .scopeBanks :global(.more-toggle) { min-width: 44px; min-height: 44px; justify-content: center; }
-.scopeGroup:has([aria-expanded='true']) { background: var(--muted); }
+@supports (color: color-mix(in srgb, black 50%, white)) {
+  .scopeDirection[aria-pressed='true'], .scopeBanks .scopeGroup {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  }
+}
+@supports selector(:has(*)) {
+  .scopeGroup:has([aria-expanded='true']) { background: var(--muted); }
+}
 .scopeGroup [aria-expanded='true'] { color: var(--accent); }
 .scopeGroup [aria-expanded='true']:focus-visible { color: var(--foreground); }
 .scopeBanks .scopeItems { grid-column: 1 / -1; padding-block: 6px 14px; }
 @media (hover: hover) {
   .scopeCase:hover, .scopeDirection:hover {
-    background: color-mix(in srgb, var(--foreground) 11%, transparent);
+    background: var(--border-default);
+  }
+  @supports (color: color-mix(in srgb, black 50%, white)) {
+    .scopeCase:hover, .scopeDirection:hover {
+      background: color-mix(in srgb, var(--foreground) 11%, transparent);
+    }
   }
   .scopeDirection:hover > .scopeThumb { opacity: 1; }
 }
