@@ -209,12 +209,14 @@ export function TimerScrambleStrip({
 
   const plainContent = scramble || status || typeof fallback === 'string';
   const stripActivate = !plainContent || editor || status?.onRetry || status?.delayedAction ? undefined : onActivate;
+  // Keep activation separate from the copy button even when a press hides it.
+  const activateMoves = copyLayout && scramble && !status ? stripActivate : undefined;
   const stopTimingKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
   };
   const scrambleContent = editor ?? (scramble
     ? <>
-        <span className="scramble-moves" onClick={showCopy ? stripActivate : undefined}>
+        <span className="scramble-moves" onClick={activateMoves}>
           {liveHint
             ? <ScrambleHintMoves moves={moves} tailExtra={tailAction} />
             : <TimerScramblePlainText scramble={scramble} tailExtra={tailAction} />}
@@ -237,7 +239,7 @@ export function TimerScrambleStrip({
       style={style}
       title={title}
     >
-      {stripActivate && !showCopy ? (
+      {stripActivate && !activateMoves ? (
         <button type="button" className="scramble-text" aria-label={activationLabel ?? (scramble ? undefined : title)}
           onClick={stripActivate} onKeyDown={stopTimingKey} onKeyUp={stopTimingKey}>{scrambleContent}</button>
       ) : (
