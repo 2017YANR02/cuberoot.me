@@ -692,6 +692,62 @@ describe('installed app multiplayer modes', () => {
     return { props, current, nextNetRound };
   }
 
+  function space(type: 'keydown' | 'keyup', modifiers: KeyboardEventInit = {}) {
+    window.dispatchEvent(new KeyboardEvent(type, { key: ' ', code: 'Space', ...modifiers }));
+  }
+
+  it.each(['local', 'net'])('leaves shortcuts alone and cancels lost key releases in %s', async variant => {
+    vi.useFakeTimers();
+    const { props } = connectedRoom();
+    await act(async () => root.render(variant === 'local'
+      ? <LocalBattleMode {...baseProps} playerCount={4} />
+      : <NetBattleMode {...baseProps} capability={props.capability} />));
+    const pending = () => host.querySelector('.timer-display.holding, .timer-display.ready, .timer-display.running');
+    await act(async () => {
+      space('keydown', { metaKey: true });
+      space('keydown', { key: 'q', code: 'KeyQ', metaKey: true });
+      space('keydown', { key: 'p', code: 'KeyP', ctrlKey: true });
+    });
+    expect(pending()).toBeNull();
+    for (const action of ['modifier', 'blur', 'hidden']) {
+      await act(async () => { space('keydown'); });
+      expect(pending()).not.toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600);
+        if (action === 'modifier') space('keyup', { altKey: true, key: '\u00a0' });
+        if (action === 'blur') window.dispatchEvent(new Event('blur'));
+        if (action === 'hidden') {
+          const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+          document.dispatchEvent(new Event('visibilitychange'));
+          hidden.mockRestore();
+        }
+      });
+      expect(pending()).toBeNull();
+    }
+    await act(async () => { space('keydown'); await vi.advanceTimersByTimeAsync(600); space('keyup'); });
+    expect(host.querySelector('.timer-display.running')).not.toBeNull();
+    await act(async () => { window.dispatchEvent(new Event('blur')); space('keydown', { ctrlKey: true }); });
+    expect(host.querySelector('.timer-display.running')).not.toBeNull();
+  });
+
+  it('cancels inspection on Escape and records a running online attempt as DNF', async () => {
+    vi.useFakeTimers();
+    const { props } = connectedRoom();
+    const submit = vi.fn(async () => roomState());
+    props.capability.client.postNetResult = submit;
+    await act(async () => root.render(<NetBattleMode {...baseProps} inspectionSec={15} capability={props.capability} />));
+    const escape = () => space('keydown', { key: 'Escape', code: 'Escape' });
+    await act(async () => { space('keydown'); space('keyup'); });
+    await act(async () => { escape(); });
+    expect(host.querySelector('.timer-display.idle')).not.toBeNull();
+    expect(submit).not.toHaveBeenCalled();
+    await act(async () => { space('keydown'); space('keyup'); });
+    await act(async () => { space('keydown'); await vi.advanceTimersByTimeAsync(600); space('keyup'); });
+    expect(host.querySelector('.timer-display.running')).not.toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); escape(); });
+    expect(submit).toHaveBeenCalledWith('1234', expect.anything(), 1, 1000, 'dnf');
+  });
+
   it.each(['local', 'net'])('ignores recovered scramble completion while idle in %s battles', async variant => {
     const { props, current } = connectedRoom();
     await act(async () => root.render(variant === 'net'
@@ -856,6 +912,16 @@ describe('installed app multiplayer modes', () => {
       clock = startedAt + 10;
       handlers!.onMove('R', clock, 'U'.repeat(54));
     });
+    const surface = host.querySelector<HTMLElement>('.timer-room-stage .timing-surface')!;
+    await act(async () => {
+      clock = startedAt + 300;
+      space('keydown');
+      space('keyup');
+      dispatchPointer(surface, 'pointerdown', 42);
+      dispatchPointer(surface, 'pointerup', 42);
+    });
+    expect(onRecordSolve).not.toHaveBeenCalled();
+    expect(host.querySelector('.timer-display.running')).not.toBeNull();
     // A newer room countdown must not replace the active attempt's round or clock.
     state = { ...state, revision: 2, round: 2, syncStart: true,
       roundRoster: ['abcdef'], startAt: Date.now() - 10, now: Date.now(),

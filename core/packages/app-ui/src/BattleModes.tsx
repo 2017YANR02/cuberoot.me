@@ -181,6 +181,10 @@ function battleGroups(
   })).filter((group) => group.items.length > 0);
 }
 
+function systemChord(event: KeyboardEvent) {
+  return event.metaKey || event.ctrlKey || event.altKey;
+}
+
 function useBattleMenus() {
   const [menu, setMenu] = useState<string | null>(null);
   return {
@@ -682,10 +686,8 @@ export function LocalBattleMode({
         dispatch({ type: 'player-timer', playerId, action: { type: 'cancel-press' } });
       }
     };
-    window.addEventListener('blur', cancelPointerPresses);
     window.addEventListener('lostpointercapture', onLostCapture, true);
     return () => {
-      window.removeEventListener('blur', cancelPointerPresses);
       window.removeEventListener('lostpointercapture', onLostCapture, true);
     };
   }, [cancelPointerPresses, dispatch]);
@@ -759,9 +761,19 @@ export function LocalBattleMode({
 
   useEffect(() => {
     if (padMode) return;
-    const down = new Set<string>();
+    // Bind a physical key to its player until release. Option/Shift can
+    // change event.key between keydown and keyup.
+    const down = new Map<string, number>();
+    const cancel = () => {
+      for (const playerId of down.values()) {
+        dispatch({ type: 'player-timer', playerId, action: { type: 'cancel-press' } });
+      }
+      down.clear();
+      cancelPointerPresses();
+    };
+    const hidden = () => { if (document.hidden) cancel(); };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (inputBlockedRef.current || event.repeat || down.has(event.key)) return;
+      if (inputBlockedRef.current || event.repeat || systemChord(event) || down.has(event.code || event.key)) return;
       const playerId = localBattlePlayerForKey(playerKeysRef.current, event.key);
       if (playerId === undefined || playerId >= stateRef.current.playerCount) return;
       const playerCube = cubeModeRef.current === 'own'
@@ -773,7 +785,7 @@ export function LocalBattleMode({
         event.target.matches('input,textarea,select,button') || event.target.isContentEditable || Boolean(event.target.closest('[data-no-timer]'))
       )) return;
       event.preventDefault();
-      down.add(event.key);
+      down.set(event.code || event.key, playerId);
       dispatch({
         type: 'player-timer',
         playerId,
@@ -781,10 +793,14 @@ export function LocalBattleMode({
       });
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (!down.delete(event.key)) return;
-      if (inputBlockedRef.current) return;
-      const playerId = localBattlePlayerForKey(playerKeysRef.current, event.key);
-      if (playerId === undefined || playerId >= stateRef.current.playerCount) return;
+      const key = event.code || event.key;
+      const playerId = down.get(key);
+      if (playerId === undefined) return;
+      down.delete(key);
+      if (inputBlockedRef.current || systemChord(event) || shouldIgnoreTimerTarget(event.target)) {
+        dispatch({ type: 'player-timer', playerId, action: { type: 'cancel-press' } });
+        return;
+      }
       event.preventDefault();
       dispatch({
         type: 'player-timer',
@@ -794,11 +810,15 @@ export function LocalBattleMode({
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', cancel);
+    document.addEventListener('visibilitychange', hidden);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', cancel);
+      document.removeEventListener('visibilitychange', hidden);
     };
-  }, [dispatch, padMode]);
+  }, [dispatch, padMode, cancelPointerPresses]);
 
   useEffect(() => () => {
     for (const timer of holdTimersRef.current.values()) window.clearTimeout(timer);
@@ -1502,37 +1522,56 @@ export function NetBattleMode({
   pressNetUpRef.current = pressNetUp;
   const inRoom = Boolean(room && credentials);
   useEffect(() => {
-    if (!inRoom || padMode) return;
-    const isIgnoredRunningKey = (event: KeyboardEvent) =>
-      event.metaKey || event.ctrlKey || event.altKey
-      || event.key === 'Shift' || event.key === 'Control' || event.key === 'Alt' || event.key === 'Meta';
+    if (!inRoom) return;
+    let held = false;
+    const cancel = () => {
+      held = false;
+      timer.cancelPress();
+    };
+    const hidden = () => { if (document.hidden) cancel(); };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (overlayOpen || shouldIgnoreTimerTarget(event.target)) return;
-      if (netTimerPhaseRef.current === 'running') {
-        if (isIgnoredRunningKey(event)) return;
+      if (overlayOpen || event.repeat || systemChord(event) || shouldIgnoreTimerTarget(event.target)) return;
+      const phase = netTimerPhaseRef.current;
+      if (event.code === 'Escape' || event.key === 'Escape') {
+        if (phase === 'idle' || phase === 'stopped') return;
+        held = false;
+        event.preventDefault();
+        if (phase === 'running') timer.abortRun();
+        else timer.cancelArm();
+        return;
+      }
+      if (padMode) return;
+      if (phase === 'running') {
+        if (cubeConnected || cubeAttemptRef.current || ['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
         event.preventDefault();
         pressNetDownRef.current();
         return;
       }
-      if (event.code === 'Space' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (event.code === 'Space' && !held) {
         event.preventDefault();
-        if (!event.repeat) pressNetDownRef.current();
+        held = true;
+        pressNetDownRef.current();
       }
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (overlayOpen || shouldIgnoreTimerTarget(event.target)) return;
-      if (event.code === 'Space' && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        event.preventDefault();
-        pressNetUpRef.current();
-      }
+      if (event.code !== 'Space' || !held) return;
+      held = false;
+      if (overlayOpen || systemChord(event) || shouldIgnoreTimerTarget(event.target)) return cancel();
+      event.preventDefault();
+      pressNetUpRef.current();
     };
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', cancel);
+    document.addEventListener('visibilitychange', hidden);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
+      if (held) cancel();
+      window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', cancel);
+      document.removeEventListener('visibilitychange', hidden);
     };
-  }, [inRoom, overlayOpen, padMode]);
+  }, [inRoom, overlayOpen, padMode, cubeConnected, timer.cancelPress, timer.cancelArm, timer.abortRun]);
 
   useEffect(() => {
     if (!onSmartCubeHandlersChange) return undefined;
@@ -2040,7 +2079,7 @@ export function NetBattleMode({
               void roomController.execute(() => capability.client.postNetStatus(room.code, credentials, phase));
               return;
             }
-            if (!canManuallyStart && timerPhase !== 'running') return;
+            if (timerPhase === 'running' ? cubeConnected || cubeAttemptRef.current : !canManuallyStart) return;
             pointer.currentTarget.setPointerCapture(pointer.pointerId);
             timer.pressDown();
           },
