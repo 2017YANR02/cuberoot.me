@@ -12,6 +12,16 @@
 
 ## Partner Center 配置
 
+### 英文持有证明申请与微软回电请求（2026-12-28，北京时间）
+
+北京时间 16:30，阿里云工程师确认暂不支持英文版。16:36 已在[原工单 0007KTX5EF](https://smartservice.console.aliyun.com/service/chat?id=0007KTX5EF) 改申请注册商盖章的中文版 PDF，要求列明上海魔方根科技有限公司自 2026-12-26 过户生效至出具日持有 `cuberoot.me`，如模板允许另列到期日。留言和工作台排期已回读。待确认出具时间及费用，尚未收到证明。
+
+北京时间 15:32:45，已按阿里云工程师要求向工单 0007KTX5EF 保密补交营业执照和经办人身份证正反面水印件。提交前核对了含三份材料的 ZIP 附件，重新打开工单显示消息已加密，附件明细不可见。待工程师确认可读并出具英文证明。工作台补件记录已刷新核实。
+
+上海魔方根科技有限公司已向[阿里云域名工单 0007KTX5EF](https://smartservice.console.aliyun.com/service/chat?id=0007KTX5EF) 申请英文或双语持有证明，要求按可核实记录列出公司名称、地址、域名归属和日期。已分派工程师，待确认能否出具及是否收费，未授权付款或修改登记。
+
+已在[微软原工单 2612210010001285](https://engagecenter.microsoft.com/#view/Microsoft_AzureCXP_EngageHub_Support/CaseDetailsMenu.MenuView/~/communications/case/2612210010001285) 申请人工回电及升级审核，要求先邮件确认时间并说明缺件及预计审核日期。通信页显示 12 月 27 日 22:40（太平洋时间），已回读正文。工单仍为 Open，尚未确认回电、升级或通过。跟进两张工单及原邮箱。工作台排期已刷新核实。
+
 ### 域名持有者与备案核对（2026-12-26，北京时间）
 
 17:47:15，阿里云操作记录显示 `cuberoot.me` 的「域名过户注册联系人」和「域名信息修改」均成功。[域名控制台](https://dc.console.aliyun.com/next/index#/domain-list/all)显示中文持有者为上海魔方根科技有限公司，英文持有者为 `shang hai mo fang gen ke ji you xian gong si`，持有者实名认证成功，域名状态正常。[阿里云网站备案](https://beian.aliyun.com/pcContainer/myorder)仍为沪ICP备2025130431号-1，主办单位与新持有者一致。DNS 服务器仍为 `dns3.hichina.com` 和 `dns4.hichina.com`。Chrome 实测[主站](https://cuberoot.me/zh)可访问。工作台过户节点已保存并刷新核实。

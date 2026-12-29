@@ -80,7 +80,7 @@ git var GIT_AUTHOR_IDENT
 
 ## 新增文件与包导出的自动恢复
 
-`dev:serve` 使用 `core/scripts/next-dev.mts` 启动 Next。启动器按 workspace 依赖关系监听 Web 及共享包的源码结构和 `package.json`：新增、删除或移动源码文件、修改包导出时，等待 700ms 安静期后合并重启自己的 Next 子进程；退出完成后只清理对应 `NEXT_DEV_DIST_DIR`（默认 `.next`）下的 `dev/`，保留生产输出。普通内容修改和编辑器原子保存仍走 Fast Refresh；`node_modules`、`dist`、隐藏缓存目录不触发重启。
+`dev:serve` 使用 `core/scripts/next-dev.mts` 启动 Next。启动器按 workspace 依赖关系监听 Web 及共享包的源码结构和 `package.json`：源码目录内新增、删除或移动 JS/TS 模块和路由时由 Next 热更新，嵌套目录本身不触发重启。样式及其他资源路径、源码根目录、工作区顶层配置文件路径或包导出变化时，等待 700ms 安静期后合并重启自己的 Next 子进程；退出完成后只清理对应 `NEXT_DEV_DIST_DIR`（默认 `.next`）下的 `dev/`，保留生产输出。普通内容修改和编辑器原子保存仍走 Fast Refresh；`node_modules`、`dist`、隐藏缓存目录不触发重启。
 
 这是对 Tailwind/PostCSS 缺失文件与导出解析缓存、失败编译依赖追踪不完整的开发侧恢复措施，不掩盖真正缺失的模块。文件尚未补齐时仍显示编译错误，补齐后自动重试；批量编辑可能短暂断开并重新连接开发服务。`cuberoot`、普通 `dev`、`dev:clean`、`dev:safe` 及预览入口均复用该包装器，Ctrl+C 同时关闭监听与本会话的 Next 子进程。直接运行裸 `next dev` 不包含此保护。
 
