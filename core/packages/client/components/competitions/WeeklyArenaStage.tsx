@@ -4,7 +4,7 @@ import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { Bluetooth, Check, Play } from 'lucide-react';
 import type { Solve } from '@cuberoot/shared/timer';
 import { WEEKLY_ARENA_SLOTS, type WeeklyArenaActiveAttempt, type WeeklyArenaAttempt, type WeeklyArenaMe, type WeeklyArenaResult } from '@cuberoot/shared/weekly-arena';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { ArenaCountdown, ArenaLocalCube, ArenaReadout, SmartScramble, type ArenaCube, type Readout } from './CompetitionArenaParts';
@@ -15,8 +15,9 @@ import { weeklyAttemptTime, weeklySeconds, weeklyTime } from './WeeklyArenaBoard
 
 export type WeeklyFeedback = { result: WeeklyArenaResult; replay: Solve | null };
 
-export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, project, me, loggedIn, accountHref, showProgress, historical, inGrace, busy, error, feedback, advance, advancing, onEndInterrupted, onReplay, onShowReplay, confirmRestore, testMode = false }: {
+export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, project, me, loggedIn, accountHref, showProgress, progressError, historical, inGrace, busy, error, feedback, advance, advancing, onEndInterrupted, onReplay, onShowReplay, confirmRestore, testMode = false }: {
   testMode?: boolean;
+  progressError?: ReactNode;
   cube: ArenaCube; active: WeeklyArenaActiveAttempt | null; nextAt: number | null; nextNumber?: number; readout: Readout; project: string; me: WeeklyArenaMe | null;
   loggedIn: boolean; accountHref: string; showProgress: boolean; historical: boolean; inGrace: boolean; busy: boolean; error: string; feedback: WeeklyFeedback | null;
   advance?: CompetitionIntermissionAdvance; advancing: boolean;
@@ -118,13 +119,14 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
             <Play size={13} aria-hidden />{t('查看上一把复盘', 'Replay last solve')}
           </button>}
         </div>}
-        {loggedIn && connected && !historical && !active && nextAt === null && !error && <p className="weekly-stage-notice" role="status">{t('正在加载打乱…', 'Loading scramble…')}</p>}
+        {loggedIn && me && connected && !historical && !active && nextAt === null && !error && <p className="weekly-stage-notice" role="status">{t('正在加载打乱…', 'Loading scramble…')}</p>}
         {connected && confirmRestore && <p className="weekly-stage-notice">
           {t('本把的动作记录已中断。', 'The move recording for this attempt was interrupted.')}
           <button type="button" className="weekly-inline-link" disabled={busy} onClick={onEndInterrupted}>
             {t('结束本把', 'End this attempt')}
           </button>
         </p>}
+        {showProgress && progressError}
         {error && <p className="weekly-error" role="alert">{error}</p>}
         {cube.syncError && canPlay && active && <p className="weekly-error" role="status">{t('等待同步成绩…', 'Waiting to sync the solve…')}</p>}
       </div>
@@ -148,7 +150,7 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
           {entry?.bestSingleCs != null && <span>{t('最快', 'Best')} <strong>{weeklyTime(entry.bestSingleCs, project)}</strong></span>}
           {cutoff != null && <span>{t('门槛', 'Cutoff')} <strong>≤ {weeklySeconds(cutoff, project)}</strong></span>}
           {entry?.qualified && <span>{t(`共 ${entry.totalAttempts} 把`, `${entry.totalAttempts} solves`)}</span>}
-          {loggedIn && showProgress && !entry?.qualified &&
+          {loggedIn && me && showProgress && !entry?.qualified &&
             <span>{t(`已完 ${entry?.validAttempts ?? 0} / ${WEEKLY_ARENA_SLOTS} 把`, `${entry?.validAttempts ?? 0} / ${WEEKLY_ARENA_SLOTS} valid solves`)}</span>}
         </div>
       </div>

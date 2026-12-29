@@ -72,3 +72,52 @@ it.runIf(preview)('retries archived brackets, static weekly standings and the se
     await browser.close();
   }
 }, 240000);
+
+it.runIf(preview)('recovers weekly personal progress in place and removes the error in both layouts', async () => {
+  const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome' });
+  const user = { uid: 7, name: 'Test', wcaId: '', avatar: '', country: 'CN' };
+  try {
+    for (const lang of ['en', 'zh']) for (const width of [1280, 390]) {
+      const page = await browser.newPage({ viewport: { width, height: 860 }, locale: lang,
+        colorScheme: width === 390 ? 'dark' : 'light', serviceWorkers: 'block' });
+      page.setDefaultTimeout(10000);
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.addInitScript(value => {
+        localStorage.setItem('wca_user', JSON.stringify(value));
+        localStorage.setItem('cuberoot_web_session_marker', 'web-session:fixture');
+      }, user);
+      let recovered = false;
+      let retries = 0;
+      await page.route('**/*', route => {
+        const { origin, pathname } = new URL(route.request().url());
+        if (origin === preview && !/\/(api|v1)\//.test(pathname)) return route.continue();
+        const personal = pathname.endsWith('/weekly/' + current.weekKey + '/me');
+        const serverNow = '2026-12-28T12:00:00Z';
+        if (personal && !recovered) return route.fulfill({ status: 503, json: { error: 'offline' } });
+        if (personal) retries++;
+        const json = /web-session|workspace\/session/.test(pathname) ? { token: 'fixture'.repeat(15), user, generation: 'fixture' }
+          : pathname.endsWith('/meta') ? { current, serverNow, history: [], projects: [{ project: '333', enabled: true, driver: 'smart-333' }] }
+          : pathname.endsWith('/leaderboard') ? { season: current, rows: [], totalQualified: 0 }
+          : personal ? { serverNow, entry: { validAttempts: 7 }, recentAttempts: [], top20Attempts: [], locationStatus: { locked: true } }
+          : { notifications: [], count: 0 };
+        return route.fulfill({ json });
+      });
+      await page.goto(preview + (lang === 'zh' ? '/zh' : '') + '/competitions/weekly', { waitUntil: 'domcontentloaded' });
+      const alert = page.locator('.weekly-arena [role="alert"]:visible').first();
+      await alert.waitFor();
+      expect(await alert.innerText()).toMatch(/个人进度|your progress/);
+      expect(await page.locator('.weekly-arena').innerText()).not.toMatch(/同步个人进度|Loading your progress/);
+      recovered = true;
+      await alert.getByRole('button', { name: lang === 'zh' ? '重试' : 'Retry' }).click();
+      await page.locator(width < 960 ? '.weekly-dock-summary' : '.weekly-self').getByText(/7 \/ 20/).first().waitFor();
+      expect(retries).toBe(1);
+      expect(await page.locator('.weekly-arena [role="alert"]').count()).toBe(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      expect(errors).toEqual([]);
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}, 180000);

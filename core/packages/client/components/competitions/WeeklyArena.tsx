@@ -95,6 +95,7 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
   const offset = page.scope === scopeKey ? page.offset : 0;
   const [board, setBoard] = useState<{ key: string; data: WeeklyArenaLeaderboard | null; failed: boolean }>();
   const [personal, setPersonal] = useState<{ player: string; scope: string; data: WeeklyArenaMe; clockOffset: number }>();
+  const [failedProgress, setFailedProgress] = useState('');
   const [reload, setReload] = useState(0);
   const [boardReload, setBoardReload] = useState(0);
   const [deferredAttempt, setDeferredAttempt] = useState<{ id: string; after: string; at: number; countdown: boolean } | null>(null);
@@ -132,6 +133,7 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
 
   const saveMe = useCallback((data: WeeklyArenaMe, authoritative = false) => {
     if (activePlayer.current !== playerKey || activeScope.current !== scopeKey) return;
+    setFailedProgress('');
     const serverTime = Date.parse(data.serverNow);
     const clockOffset = serverTime - performance.now();
     setPersonal(previous => {
@@ -182,13 +184,14 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
     if (!week || !loggedIn) return;
     const request = new AbortController();
     personalRequest.current = request;
+    setFailedProgress('');
     void getWeeklyArenaMe(week, scope, request.signal).then(data => {
       if (!request.signal.aborted) saveMe(data);
     }).catch(() => {
-      if (!request.signal.aborted) setNotice(t('个人进度暂时无法加载。', 'Could not load your progress.'));
+      if (!request.signal.aborted) setFailedProgress(scopeKey);
     });
     return () => request.abort();
-  }, [week, loggedIn, scope, saveMe, reload, t]);
+  }, [week, loggedIn, scope, scopeKey, saveMe, reload]);
   useEffect(() => {
     if (!checkingGrace || !previousGraceWeek) return;
     const request = new AbortController();
@@ -380,7 +383,10 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
     ...[...new Set([...(meta?.history ?? []).map(item => item.weekKey), ...(historical ? [week] : [])])].map(value => ({ value, label: value.replace('-', ' ') })),
   ];
   const selectedWeek = historical ? week : '';
-  const boardView = <WeeklyArenaBoard data={standings} me={personalForScope ?? (me ? { ...me, rank: null, prevCompetitor: null } : null)}
+  const progressError = loggedIn && failedProgress === scopeKey
+    ? <CompetitionLoadError message={t('个人进度暂时无法加载。', 'Could not load your progress.')} retry={refresh} />
+    : null;
+  const boardView = <WeeklyArenaBoard progressError={progressError} data={standings} me={personalForScope ?? (me ? { ...me, rank: null, prevCompetitor: null } : null)}
     loggedIn={loggedIn} accountHref={accountHref} zones={zones} scope={scope} selection={selection}
     offset={offset} current={!historical} failed={board?.key === boardKey && board.failed} locked={locked}
     retry={() => { setBoard(value => value && { ...value, failed: false }); setBoardReload(value => value + 1); }}
@@ -448,7 +454,7 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
       </div>}
       <WeeklyArenaStage cube={cube} active={armed} nextAt={waiting?.at ?? null}
         nextNumber={waiting?.countdown ? active?.attemptNumber : undefined} readout={readout} project={project} me={me} loggedIn={loggedIn}
-        accountHref={accountHref} showProgress={narrow || focus}
+        accountHref={accountHref} showProgress={narrow || focus} progressError={progressError}
         historical={historical} inGrace={withinGrace && !!active} busy={pending} error={notice || (needsScramble && scrambleError?.player === playerKey ? scrambleError.message : '')}
         feedback={feedback} advance={advance} advancing={advancing} onEndInterrupted={() => void endInterrupted()} confirmRestore={interrupted}
         onReplay={(id, number) => void openReplay(week, id, number, true)}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Play } from 'lucide-react';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
@@ -123,12 +123,13 @@ export function useWeeklyScopeLabel(regions: RegionMap) {
 }
 
 type BoardProps = {
+  progressError?: ReactNode;
   data: WeeklyArenaLeaderboard | null; me: WeeklyArenaMe | null; loggedIn: boolean; accountHref: string; zones: RegionMap; scope: WeeklyArenaScope;
   selection: string; offset: number; current: boolean; failed: boolean; retry(): void; locked: boolean; filter(country: string, region: string): void;
   page(offset: number): void; detail(row: WeeklyArenaRow): void; syncLocation(): void;
 };
 
-export function WeeklyArenaBoard({ data, me, loggedIn, accountHref, zones, scope, selection, offset, current, failed, retry, locked, filter, page, detail, syncLocation }: BoardProps) {
+export function WeeklyArenaBoard({ data, progressError, me, loggedIn, accountHref, zones, scope, selection, offset, current, failed, retry, locked, filter, page, detail, syncLocation }: BoardProps) {
   const t = useT();
   const isZh = useLang() === 'zh';
   const label = useWeeklyScopeLabel(zones);
@@ -221,6 +222,7 @@ export function WeeklyArenaBoard({ data, me, loggedIn, accountHref, zones, scope
 
   const personal = <div className="weekly-self">
     {!loggedIn ? <AppLink href={accountHref}>{t('登录查看我的位置', 'Sign in to see your rank')}</AppLink>
+      : progressError ? progressError
       : !me ? <span>{t('正在同步个人进度…', 'Loading your progress…')}</span>
       : me.rank != null ? <>
         <button className="weekly-self-rank" type="button" onClick={jump} disabled={locked}>
