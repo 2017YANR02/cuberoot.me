@@ -20,5 +20,6 @@
 
 ## 文档与登记
 
+- [巡检第三部分决策台账](audit-decisions.md)
 - [cuberoot.me Feature Roadmap](cuberoot-feature-roadmap.md)
 - [CubeRoot 商业计划书](project-overview.md)
