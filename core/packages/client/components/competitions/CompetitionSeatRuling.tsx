@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { COMPETITION_STAGE_LIMIT_MS } from '@cuberoot/shared/timer';
 import { useT } from '@/hooks/useT';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { ruleCompetitionDuelSeat, type CompetitionAttemptResult, type CompetitionRulingAction, type CompetitionSeatRuling as Seat } from '@/lib/online-competition-api';
@@ -49,11 +50,13 @@ export function CompetitionSeatRuling({ target, matchId, gameNumber, side, regis
   };
   const display = (value: CompetitionAttemptResult) => formatWcaResult(attemptValue(value), project, 'single');
   const rawSeconds = /^(?:[0-9]+)(?:\.[0-9]{1,2})?$/.test(corrected.trim()) ? Number(corrected) : 0;
-  const requiresEvidence = escalated && action !== 'suspected' && action !== 'hold';
+  const limit = COMPETITION_STAGE_LIMIT_MS / 1000;
+  const overLimit = rawSeconds > limit;
+  const requiresEvidence = escalated && action !== 'suspected' && action !== 'hold' && !(chief && action === 'DNF');
   const valid = !!action && (action === 'confirm' || !!note.trim()) && (!requiresEvidence || !!evidenceId)
-    && (action !== 'correct' || rawSeconds >= 0.01);
+    && (action !== 'correct' || (rawSeconds >= 0.01 && !overLimit));
   const preview = action === '+2' && prior ? display({ ...prior, penalty: '+2' }) : action === 'DNF' ? 'DNF'
-    : action === 'correct' && prior && rawSeconds ? display({ ...prior, centiseconds: Math.round(rawSeconds * 100) }) : undefined;
+    : action === 'correct' && prior && rawSeconds && !overLimit ? display({ ...prior, centiseconds: Math.round(rawSeconds * 100) }) : undefined;
 
   async function apply() {
     if (!valid || !action || busy) return;
@@ -94,8 +97,11 @@ export function CompetitionSeatRuling({ target, matchId, gameNumber, side, regis
     {action && <form className="competition-ruling-form" onSubmit={event => { event.preventDefault(); void apply(); }}>
       <strong>{labels[action]}&ensp;{target}</strong>
       {action === 'correct' && <label className="competition-field">{t('核实后的原始用时（秒）', 'Verified raw time (seconds)')}
-        <input className="platform-field-control" inputMode="decimal" required value={corrected} onChange={event => setCorrected(event.target.value)} />
+        <input className="platform-field-control" inputMode="decimal" aria-invalid={overLimit} required value={corrected} onChange={event => setCorrected(event.target.value)} />
       </label>}
+      {action === 'correct' && overLimit && <p role="alert" className="competition-error">
+        {t(`用时不能超过 ${limit} 秒。`, `Time must not exceed ${limit} seconds.`)}
+      </p>}
       {preview && <p>{prior ? `${display(prior)} → ` : ''}<strong>{preview}</strong></p>}
       {action === 'disqualify' && <p className="competition-error">{t('对手获胜，此选手不进入后续签表或榜单。', 'The opponent wins. This entrant is removed from the remaining bracket and standings.')}</p>}
       {action === 'suspected' && <p className="competition-muted">{t('暂挂本局成绩，交主裁复核。', 'Hold this result for the chief judge.')}</p>}
