@@ -768,27 +768,29 @@
 
 /* ── 顶栏工具按钮（draw / measure） ── */
 .globe-page .topbar-tool-btn {
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     border: 1px solid var(--border);
     background: transparent;
-    color: var(--text-sub);
+    color: var(--text);
     border-radius: 6px;
     cursor: pointer;
     transition: all 0.15s;
     flex-shrink: 0;
 }
-.globe-page .topbar-tool-btn:hover {
-    color: var(--accent);
-    border-color: var(--accent);
+.globe-page .topbar-tool-btn:hover,
+.globe-page .topbar-tool-btn:focus-visible {
+    background: var(--accent-soft);
+    color: var(--text);
+    border-color: currentColor;
 }
 .globe-page .topbar-tool-btn.is-active {
-    color: var(--accent);
+    color: var(--text);
     background: var(--accent-soft);
-    border-color: var(--accent);
+    border-color: currentColor;
 }
 .globe-page .range-btn {
     padding: 0.3rem 0.65rem;

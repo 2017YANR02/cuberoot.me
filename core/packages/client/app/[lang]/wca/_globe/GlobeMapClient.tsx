@@ -14,6 +14,8 @@
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import Link from '@/components/AppLink';
+import { Tooltip } from '@/components/Tooltip';
+import type { ComponentPropsWithoutRef } from 'react';
 import BoolToggle from '@/components/BoolToggle';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useTranslation } from 'react-i18next';
@@ -624,6 +626,12 @@ function patchMapStyle(map: maplibregl.Map, isZh: boolean) {
   patchMapTilerLang(map, isZh);
 }
 
+
+function GlobeButton({ label, ...props }: ComponentPropsWithoutRef<'button'> & { label: string }) {
+  return <Tooltip content={label}>{tip => (
+    <button type="button" {...tip} {...props} aria-label={label} />
+  )}</Tooltip>;
+}
 
 type GlobeRange = [string, string] | null;
 export default function GlobeMapClient({ embedded = false, countries, regionLabel, clearRegion, range, onRangeChange }: {
@@ -2831,7 +2839,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
         ? tr({ zh: '选手轨迹加载失败', en: 'Could not load competition trail' })
         : tr({ zh: '往期比赛加载失败', en: 'Could not load past competitions' })}</span>
       <button type="button" onClick={mode === 'cuber' ? retryPath ?? undefined : retryPast}>
-        {tr({ zh: '重试', en: 'Retry' });
+        {tr({ zh: '重试', en: 'Retry' })}
       </button>
     </div>
   );
@@ -2843,10 +2851,9 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
       <div className={`globe-topbar af-glass-surface ${mode === 'cuber' ? 'is-cuber' : ''}`}>
         {mode === 'cuber' ? (
           <>
-            <button className="cuber-back-btn" onClick={() => { clearCuber(); setMode('upcoming'); }} title={tr({ zh: '返回工具栏', en: 'Back to toolbar'
-            })} aria-label="Back">
+            <GlobeButton className="cuber-back-btn" onClick={() => { clearCuber(); setMode('upcoming'); }} label={tr({ zh: '返回工具栏', en: 'Back to toolbar' })}>
               <ArrowLeft size={16} strokeWidth={1.75} />
-            </button>
+            </GlobeButton>
             {cuber && (
               <div className="cuber-chip">
                 <WcaPersonTeamBadge wcaId={cuber.wcaId} />
@@ -2874,17 +2881,14 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
             )}
             {!loadProgress && cuberComps.length > 0 && currentComp && (
               <div className="cuber-timeline">
-                <button
+                <GlobeButton
                   className="cuber-step-btn"
                   onClick={() => { setPlaying(false); setCurrentIndex((i) => Math.max(0, i - 1)); }}
                   disabled={currentIndex <= 0}
-                  aria-label={tr({ zh: '上一场', en: 'Previous'
-                })}
-                  title={tr({ zh: '上一场', en: 'Previous'
-                })}
+                  label={tr({ zh: '上一场', en: 'Previous' })}
                 >
                   <ChevronLeft size={14} strokeWidth={1.75} />
-                </button>
+                </GlobeButton>
                 <button
                   className="cuber-play"
                   onClick={() => {
@@ -2897,20 +2901,18 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
                 >
                   {playing ? <Pause size={14} strokeWidth={1.75} /> : <Play size={14} strokeWidth={1.75} />}
                 </button>
-                <button
+                <GlobeButton
                   className="cuber-step-btn"
                   onClick={() => { setPlaying(false); setCurrentIndex((i) => Math.min(cuberComps.length - 1, i + 1)); }}
                   disabled={currentIndex >= cuberComps.length - 1}
-                  aria-label={tr({ zh: '下一场', en: 'Next'
-                })}
-                  title={tr({ zh: '下一场', en: 'Next'
-                })}
+                  label={tr({ zh: '下一场', en: 'Next' })}
                 >
                   <ChevronRight size={14} strokeWidth={1.75} />
-                </button>
+                </GlobeButton>
                 <input
                   type="range"
                   className="cuber-scrub"
+                  aria-label={tr({ zh: '参赛轨迹进度', en: 'Competition trail progress' })}
                   min={0}
                   max={cuberComps.length - 1}
                   value={currentIndex}
@@ -2942,17 +2944,14 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
                     </button>
                   ))}
                 </div>
-                <button
+                <GlobeButton
                   className="cuber-export-btn"
                   onClick={runTrailExport}
                   disabled={recording || cuberComps.length < 2}
-                  title={tr({ zh: '导出为视频', en: 'Export as video'
-                })}
-                  aria-label={tr({ zh: '导出为视频', en: 'Export as video'
-                })}
+                  label={tr({ zh: '导出为视频', en: 'Export as video' })}
                 >
                   <Download size={15} strokeWidth={1.75} />
-                </button>
+                </GlobeButton>
               </div>
             )}
             {!retryPath && !loadProgress && cuber && cuberComps.length === 0 && (
@@ -2960,12 +2959,11 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
             )}
           </>
         ) : (<>
-        <Link
+        <Tooltip content={t('globe.backToCalendar') as string}>{tip => <Link {...tip}
           href="/wca/comp"
           className="globe-logo-link"
           onClick={embedded ? (e) => { e.preventDefault(); if (window.history.length > 1) window.history.back(); else window.location.href = window.location.pathname; } : undefined}
-          title={t('globe.backToCalendar') as string}
-          aria-label="Home"
+          aria-label={t('globe.backToCalendar') as string}
         >
           <svg className="globe-logo" width={26} height={26} viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <defs>
@@ -2999,19 +2997,17 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
               <rect x="-6" y="-6" width="12" height="12" rx="1.4" fill="none" stroke="#FFFFFF" strokeWidth="0.9" />
             </g>
           </svg>
-        </Link>
+        </Link>}</Tooltip>
         <h1 className="globe-title-compact">
           {t('globe.title')}
-          <Link
+          <Tooltip content={tr({ zh: '这页是干啥的?', en: 'What is this page?' })}>{tip => <Link {...tip}
             href="/wca/globe-about"
             className="globe-title-help touch-target"
-            title={tr({ zh: '这页是干啥的?', en: 'What is this page?'
-            })}
             aria-label={tr({ zh: '查看说明', en: 'About this page'
             })}
           >
             <HelpCircle size={16} strokeWidth={1.75} />
-          </Link>
+          </Link>}</Tooltip>
         </h1>
 
         <div className="globe-search" ref={searchWrapRef}>
@@ -3020,6 +3016,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
           <input
             autoComplete="off"
             className="globe-search-input"
+            aria-label={tr({ zh: '搜索比赛、选手或地点', en: 'Search competitions, cubers or places' })}
             type="text"
             placeholder={tr({ zh: '搜索比赛 / 选手 / 城市 / 地点', en: 'Search comp / cuber / city / place'
             })}
@@ -3092,12 +3089,10 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
           })()}
         </div>
 
-        <button
+        <GlobeButton
           className={`topbar-tool-btn ${drawMode === 'path' || drawMode === 'polygon' ? 'is-active' : ''}`}
           onClick={() => (drawMode === 'path' || drawMode === 'polygon') ? cancelDrawing() : startDrawing('path')}
-          title={tr({ zh: '添加路径或多边形', en: 'Add path or polygon'
-        })}
-          aria-label="Add path or polygon"
+          label={tr({ zh: '添加路径或多边形', en: 'Add path or polygon' })}
         >
           <svg width={16} height={16} viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <line x1="6.2" y1="17" x2="12" y2="9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
@@ -3106,15 +3101,13 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
             <circle cx="12" cy="9" r="2.2" fill="currentColor" />
             <circle cx="17.8" cy="14" r="2.2" fill="currentColor" />
           </svg>
-        </button>
-        <button
+        </GlobeButton>
+        <GlobeButton
           className={`topbar-tool-btn ${drawMode === 'measure' ? 'is-active' : ''}`}
           onClick={() => drawMode === 'measure' ? cancelDrawing() : startDrawing('measure')}
-          title={tr({ zh: '测距', en: 'Measure distance'
-        })}
-          aria-label="Measure"
-        ><Ruler size={14} strokeWidth={1.75} /></button>
-        <button
+          label={tr({ zh: '测距', en: 'Measure distance' })}
+        ><Ruler size={14} strokeWidth={1.75} /></GlobeButton>
+        <GlobeButton
           className={`topbar-tool-btn ${nearbyOpen ? 'is-active' : ''}`}
           onClick={() => {
             setNearbyOpen((o) => {
@@ -3123,10 +3116,9 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
               return next;
             });
           }}
-          title={tr({ zh: '我的位置与附近比赛', en: 'My location and nearby competitions' })}
-          aria-label="Nearby competitions"
+          label={tr({ zh: '我的位置与附近比赛', en: 'My location and nearby competitions' })}
           aria-expanded={nearbyOpen}
-        ><LocateFixed size={14} strokeWidth={1.75} /></button>
+        ><LocateFixed size={14} strokeWidth={1.75} /></GlobeButton>
 
         <div className="globe-topbar-spacer" />
 
@@ -3151,16 +3143,15 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
           />
         )}
         {mode === 'upcoming' && (
-          <span className="include-past-toggle" title={tr({ zh: '在地图上叠加显示往期比赛（蓝色）', en: 'Overlay past competitions (blue)' })}>
+          <Tooltip content={tr({ zh: '在地图上叠加显示往期比赛（蓝色）', en: 'Overlay past competitions (blue)' })}>{tip => <span {...tip} className="include-past-toggle">
             <BoolToggle value={includePast} onChange={setIncludePast} label={t('globe.includePast')} />
-          </span>
+          </span>}</Tooltip>
         )}
         {mode === 'upcoming' && regionLabel && <div className="month-range">
           <span>{regionLabel}</span><ClearButton onClick={()=>clearRegion?.()} isZh={isZh} variant="standalone" />
         </div>}
         {mode === 'upcoming' && includePast && (
-          <div className="month-range" title={tr({ zh: '按年月过滤比赛', en: 'Filter competitions by month'
-        })}>
+          <Tooltip content={tr({ zh: '按年月过滤比赛', en: 'Filter competitions by month' })}>{tip => <div {...tip} className="month-range">
             <button
               ref={monthFromBtnRef}
               type="button"
@@ -3187,11 +3178,11 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
             {monthRange && (
               <ClearButton onClick={() => setMonthRange(null)} isZh={isZh} variant="standalone" />
             )}
-          </div>
+          </div>}</Tooltip>
         )}
         {mode === 'wr' && wrData && (
           <div className="wr-year-bar">
-            <button
+            <GlobeButton
               type="button"
               className="wr-year-play"
               onClick={() => {
@@ -3199,11 +3190,10 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
                 if (effectiveWrYear >= wrMaxYear) setWrYear(wrMinYear);
                 setWrPlaying(true);
               }}
-              title={t('globe.wrPlay') as string}
-              aria-label={t('globe.wrPlay') as string}
+              label={wrPlaying ? t('globe.pause') : t('globe.wrPlay')}
             >
               {wrPlaying ? <Pause size={14} strokeWidth={1.75} /> : <Play size={14} strokeWidth={1.75} />}
-            </button>
+            </GlobeButton>
             <input
               type="range"
               className="wr-year-slider"
@@ -3212,7 +3202,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
               step={1}
               value={effectiveWrYear}
               onChange={(e) => { setWrPlaying(false); setWrYear(Number(e.target.value)); }}
-              aria-label="WR year"
+              aria-label={tr({ zh: '世界纪录年份', en: 'World record year' })}
             />
             <span className="wr-year-label">{t('globe.wrYearLabel', { year: effectiveWrYear })}</span>
           </div>
@@ -3287,21 +3277,18 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
               <span className="draw-card-header-spacer" />
               {drawing && (
                 <>
-                  <button
+                  <GlobeButton
                     className="draw-card-icon-btn"
                     onClick={() => setDrawPoints([])}
                     disabled={drawPoints.length === 0}
-                    title={clearAllPointsLabel}
-                    aria-label={clearAllPointsLabel}
-                  ><RotateCw size={14} strokeWidth={1.75} /></button>
-                  <button
+                    label={clearAllPointsLabel}
+                  ><RotateCw size={14} strokeWidth={1.75} /></GlobeButton>
+                  <GlobeButton
                     className="draw-card-icon-btn"
                     onClick={() => setDrawPoints((arr) => arr.slice(0, -1))}
                     disabled={drawPoints.length === 0}
-                    title={tr({ zh: '撤销', en: 'Undo'
-                    })}
-                    aria-label="Undo"
-                  ><Undo2 size={14} strokeWidth={1.75} /></button>
+                    label={tr({ zh: '撤销', en: 'Undo' })}
+                  ><Undo2 size={14} strokeWidth={1.75} /></GlobeButton>
                 </>
               )}
               <ClearButton variant="standalone" className="draw-card-icon-btn" onClick={closeAction} ariaLabel={tr({ zh: '关闭', en: 'Close' })} />
@@ -3359,13 +3346,12 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
             <span className="nearby-card-icon" aria-hidden="true"><LocateFixed size={16} strokeWidth={1.75} /></span>
             <span className="nearby-card-title">{tr({ zh: '附近比赛', en: 'Nearby competitions' })}</span>
             <span className="draw-card-header-spacer" />
-            <button
+            <GlobeButton
               className="draw-card-icon-btn"
               onClick={locate}
               disabled={locState === 'locating'}
-              title={tr({ zh: '重新定位', en: 'Re-locate' })}
-              aria-label="Re-locate"
-            ><RotateCw size={14} strokeWidth={1.75} /></button>
+              label={tr({ zh: '重新定位', en: 'Re-locate' })}
+            ><RotateCw size={14} strokeWidth={1.75} /></GlobeButton>
             <ClearButton variant="standalone" className="draw-card-icon-btn" onClick={() => setNearbyOpen(false)} ariaLabel={tr({ zh: '关闭', en: 'Close' })} />
           </div>
           {userPos && (
@@ -3425,15 +3411,14 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
           )}
           {skippedComps.length > 0 && cuber && (
             <div className="cuber-skipped">
-              <span title={skippedComps.map(s => s.name || s.id).join('\n')}>
+              <Tooltip content={skippedComps.map(s => s.name || s.id).join('\n')}>{tip => <span {...tip}>
                 {tr({ zh: `${skippedComps.length} 场未加载`, en: `${skippedComps.length} not loaded` })}
-              </span>
-              <button
+              </span>}</Tooltip>
+              <GlobeButton
                 className="cuber-skipped-retry"
                 onClick={() => loadCuberPath(cuber)}
-                title={tr({ zh: '重试', en: 'Retry'
-                })}
-              >↻</button>
+                label={tr({ zh: '重试', en: 'Retry' })}
+              >↻</GlobeButton>
             </div>
           )}
         </div>
@@ -3445,35 +3430,31 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
           <span className="cuber-record-text">
             {tr({ zh: `录制中 ${Math.round(recordProgress * 100)}%`, en: `Recording ${Math.round(recordProgress * 100)}%` })}
           </span>
-          <button
+          <GlobeButton
             className="cuber-record-cancel"
             onClick={cancelTrailExport}
-            aria-label={tr({ zh: '取消', en: 'Cancel' })}
-            title={tr({ zh: '取消', en: 'Cancel' })}
+            label={tr({ zh: '取消', en: 'Cancel' })}
           >
             <X size={14} strokeWidth={2} />
-          </button>
+          </GlobeButton>
         </div>
       )}
 
-      <button
+      <GlobeButton
         className="theme-toggle-floating"
         onClick={() => setTheme(theme === 'dark' ? 'light' : theme === 'light' ? 'satellite' : 'dark')}
-        title={
-          theme === 'dark' ? tr({ zh: '切到浅色', en: 'Switch to light'
-                    })
-          : theme === 'light' ? tr({ zh: '切到卫星', en: 'Switch to satellite'
-                        })
+        label={
+          theme === 'dark' ? tr({ zh: '切到浅色', en: 'Switch to light' })
+          : theme === 'light' ? tr({ zh: '切到卫星', en: 'Switch to satellite' })
           : tr({ zh: '切到深色', en: 'Switch to dark' })
         }
-        aria-label="Toggle theme"
       >
         {theme === 'dark'
           ? <Sun size={16} strokeWidth={1.75} />
           : theme === 'light'
             ? <Satellite size={16} strokeWidth={1.75} />
             : <Moon size={16} strokeWidth={1.75} />}
-      </button>
+      </GlobeButton>
 
       <div className="map-controls" ref={navPopoverRef}>
         {navPopoverOpen && (
@@ -3505,46 +3486,37 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
           </div>
         )}
         <div className="map-controls-bar">
-          <button
+          <GlobeButton
             className={`map-ctrl-btn ${navPopoverOpen ? 'is-active' : ''}`}
             onClick={() => setNavPopoverOpen((v) => !v)}
-            title={tr({ zh: '朝向与俯仰', en: 'Heading and tilt controls'
-            })}
-            aria-label="Heading and tilt"
+            label={tr({ zh: '朝向与俯仰', en: 'Heading and tilt controls' })}
             aria-expanded={navPopoverOpen}
-          ><Compass size={14} strokeWidth={1.75} /></button>
-          <button
+          ><Compass size={14} strokeWidth={1.75} /></GlobeButton>
+          <GlobeButton
             className="map-ctrl-btn"
             disabled={!hasWebGL2 && projection === 'mercator'}
             onClick={() => setProjection(p => p === 'globe' ? 'mercator' : 'globe')}
-            title={
+            label={
               !hasWebGL2 && projection === 'mercator'
-                ? tr({ zh: '当前浏览器不支持 3D 地球（需要 WebGL2）', en: '3D globe requires WebGL2 (unsupported)'
-                                    })
+                ? tr({ zh: '当前浏览器不支持 3D 地球（需要 WebGL2）', en: '3D globe requires WebGL2 (unsupported)' })
                 : projection === 'globe'
-                  ? tr({ zh: '切换到 2D', en: 'Switch to 2D'
-                                        })
-                  : tr({ zh: '切换到 3D', en: 'Switch to 3D'
-                                        })
+                  ? tr({ zh: '切换到 2D', en: 'Switch to 2D' })
+                  : tr({ zh: '切换到 3D', en: 'Switch to 3D' })
             }
-            aria-label={projection === 'globe' ? 'Switch to 2D' : 'Switch to 3D'}
           >{projection === 'globe'
             ? <MapIcon size={14} strokeWidth={1.75} />
             : <Globe2 size={14} strokeWidth={1.75} />
-          }</button>
-          <button
+          }</GlobeButton>
+          <GlobeButton
             className="map-ctrl-btn"
             onClick={() => mapRef.current?.zoomOut()}
-            title={tr({ zh: '缩小', en: 'Zoom out'
-            })}
-            aria-label="Zoom out"
-          ><Minus size={14} strokeWidth={2} /></button>
-          <button
+            label={tr({ zh: '缩小', en: 'Zoom out' })}
+          ><Minus size={14} strokeWidth={2} /></GlobeButton>
+          <GlobeButton
             className="map-ctrl-btn"
             onClick={() => mapRef.current?.zoomIn()}
-            title={tr({ zh: '放大', en: 'Zoom in' })}
-            aria-label="Zoom in"
-          ><Plus size={14} strokeWidth={2} /></button>
+            label={tr({ zh: '放大', en: 'Zoom in' })}
+          ><Plus size={14} strokeWidth={2} /></GlobeButton>
         </div>
       </div>
 
@@ -3561,11 +3533,9 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
             </span>
           </span>
         </div>
-        <div
+        <Tooltip content={tr({ zh: '点击切换显示', en: 'tap to switch' })}>{tip => <div {...tip}
           className={`globe-statusbar-right is-${mobileSlot}`}
           onClick={() => setMobileSlot((s) => (s === 'stats' ? 'coords' : 'stats'))}
-          title={tr({ zh: '点击切换显示', en: 'tap to switch'
-        })}
         >
           {mode === 'upcoming' && (
             <span className="globe-statusbar-stats">
@@ -3585,7 +3555,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
           <span className="globe-statusbar-coords">
             {cursorPos ? formatDMS(cursorPos.lat, cursorPos.lng) : ''}
           </span>
-        </div>
+        </div>}</Tooltip>
       </div>
 
 
@@ -3598,7 +3568,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
       {selectedComps && selectedComps.length > 0 && (
         <div className="bin-panel-overlay" onClick={() => setSelectedComps(null)}>
           <div className="bin-panel" onClick={(ev) => ev.stopPropagation()}>
-            <button className="bin-panel-close" onClick={() => setSelectedComps(null)} aria-label="Close">×</button>
+            <button className="bin-panel-close" onClick={() => setSelectedComps(null)} aria-label={tr({ zh: '关闭', en: 'Close' })}>×</button>
             <h2 className="bin-panel-title">
               {selectedComps.length === 1
                 ? <Link href={compHref(selectedComps[0].id)} prefetch={false} className="bin-panel-title-link"><Flag iso2={selectedComps[0].country} className="bin-panel-flag" />{localizeCompName(selectedComps[0].id, selectedComps[0].name, isZh, selectedComps[0].start_date)}</Link>
