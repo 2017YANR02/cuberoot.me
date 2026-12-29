@@ -28,6 +28,9 @@ import {
   summarizeTimerDatabase,
   timerDefaultSessionName,
   timerSessionSelectedEvent,
+  saveTimerSessionScramble,
+  timerSessionScramble,
+  type TimerScrambleSourceKind,
   type EventId,
   type Solve,
   type TimerSessionMutationFailure,
@@ -195,13 +198,15 @@ export class TimerRepository {
       data.settings.event,
       followGroupEvent,
     );
-    const settingsChanged = effectiveEvent !== data.settings.event;
+    const profile = selectedSessionId && selectedSessionId !== data.database.activeSessionId
+      ? mutation.database.sessions.find(item => item.id === selectedSessionId)?.scrambleSettings : undefined;
+    const settingsChanged = effectiveEvent !== data.settings.event || !!profile;
     if (!mutation.changed && !settingsChanged) return data;
     return this.writeSessionData({
       ...data,
       database: mutation.database,
       settings: settingsChanged
-        ? { ...data.settings, event: effectiveEvent }
+        ? { ...data.settings, ...profile, event: effectiveEvent }
         : data.settings,
     }, { previous: data });
   }
@@ -408,9 +413,26 @@ export class TimerRepository {
       if (!canCommit()) throw new Error('Seed request cancelled');
       const patch = consumeTimerSeed(data.settings, ticket);
       if (!patch) throw new Error('Seed position changed');
-      const next = { ...data, settings: { ...data.settings, ...patch } };
+      const next = this.withSessionSettings(data, { ...data.settings, ...patch });
       await this.driver.write(next, canCommit);
       return next;
+    });
+  }
+
+  private withSessionSettings(data: TimerStoreData, settings: TimerStoreSettings): TimerStoreData {
+    const id = data.database.activeSessionId;
+    const profile = data.database.sessions.find(item => item.id === id)?.scrambleSettings;
+    const database = profile ? saveTimerSessionScramble(data.database, id, settings.event,
+      timerSessionScramble(settings, profile.scrambleSource)) : data.database;
+    return { ...data, database, settings };
+  }
+
+  updateSessionSource(sessionId: string, source: TimerScrambleSourceKind): Promise<void> {
+    return this.run(async () => {
+      const data = await this.currentSnapshot();
+      const database = saveTimerSessionScramble(data.database, sessionId, data.settings.event,
+        timerSessionScramble(data.settings, source));
+      if (database !== data.database) await this.writeSessionData({ ...data, database }, { previous: data });
     });
   }
 
@@ -418,7 +440,7 @@ export class TimerRepository {
     return this.run(async () => {
       const data = await this.currentSnapshot();
       const patch = typeof changes === 'function' ? changes(structuredClone(data.settings)) : changes;
-      const candidate = { ...data, settings: { ...data.settings, ...patch } };
+      const candidate = this.withSessionSettings(data, { ...data.settings, ...patch });
       const decoded = decodeTimerStoreUpdate(data, candidate);
       if (!decoded) throw new CorruptTimerStoreError();
       await this.driver.write(decoded);
@@ -540,10 +562,12 @@ export class TimerRepository {
       );
       if (selected.failure) throw new TimerSessionRepositoryError(selected.failure);
       if (data.settings.event === event && !selected.changed) return data;
+      const profile = selected.activeSessionId !== data.database.activeSessionId
+        ? selected.database.sessions.find(item => item.id === selected.activeSessionId)?.scrambleSettings : undefined;
       return this.writeSessionData({
         ...data,
         database: selected.database,
-        settings: { ...data.settings, event },
+        settings: { ...data.settings, ...profile, event },
       }, { previous: data });
     });
   }

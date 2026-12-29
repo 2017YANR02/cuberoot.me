@@ -43,7 +43,7 @@ export default function SessionSwitcher({
   open,
 }: Props) {
   const [state, setState] = useState(getSessionSnapshot);
-  const sessionData = useMemo(() => open ? currentTimerDatabase().dataBySession : undefined, [open, state]);
+  const database = useMemo(() => open ? currentTimerDatabase() : undefined, [open, state]);
   const labels = useMemo(
     () => ({ ...timerSessionSwitcherLabels((['en', 'zh'] as const)[Number(isZh)]),
       newSession: tr({ zh: '新建', en: 'New' }) }),
@@ -86,12 +86,12 @@ export default function SessionSwitcher({
       onSelectSolves={onSelectSolves}
       activeSessionId={state.activeSessionId}
       event={event} precision={precision}
-      sessionData={sessionData}
+      sessionData={database?.dataBySession}
       host={host}
       labels={labels}
       onOpenChange={(nextOpen) => onOpenChange(nextOpen)}
       open={open}
-      sessions={state.sessions}
+      sessions={database?.sessions ?? state.sessions}
     />
   );
 }

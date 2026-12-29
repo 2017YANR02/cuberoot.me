@@ -9,7 +9,7 @@ import { isDouyinToolSurface } from './douyin-content';
  * 两项独立持久化:切到专项类型再切回完整状态时,原口径不丢；同 tab 多消费者通过自定义事件同步。
  * 口径切换会清掉 222 pool(见 lib/cubing-scramble)。
  */
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { persistItem } from './safe-storage';
 import {
   DEFAULT_SCRAMBLE_222_MODE,
@@ -70,13 +70,9 @@ export function on222ModeChange(handler: () => void): () => void {
 }
 
 export function use222Mode(): [Scramble222Mode, (m: Scramble222Mode) => void] {
-  const [mode, setLocal] = useState<Scramble222Mode>(() => get222Mode());
-  useEffect(() => on222ModeChange(() => setLocal(get222Mode())), []);
-  return [mode, set222Mode];
+  return [useSyncExternalStore(on222ModeChange, get222Mode, () => DEFAULT_SCRAMBLE_222_MODE), set222Mode];
 }
 
 export function use222Type(): [Scramble222Type, (t: Scramble222Type) => void] {
-  const [type, setLocal] = useState<Scramble222Type>(() => get222Type());
-  useEffect(() => on222ModeChange(() => setLocal(get222Type())), []);
-  return [type, set222Type];
+  return [useSyncExternalStore(on222ModeChange, get222Type, () => DEFAULT_SCRAMBLE_222_TYPE), set222Type];
 }

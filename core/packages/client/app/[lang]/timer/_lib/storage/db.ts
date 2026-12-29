@@ -44,6 +44,8 @@ import {
   timerDefaultSessionName,
   timerSessionEvent,
   timerSessionSelectedEvent,
+  saveTimerSessionScramble,
+  type TimerSessionScramble,
   timerSessionSnapshot,
   type TimerSessionMutationFailure,
   type TimerSessionMutationResult,
@@ -421,6 +423,12 @@ export function selectSessionForEvent(
   autoSessionForEvent: boolean,
 ): TimerSessionSelectionResult {
   return persistSessionMutation(selectTimerEventSession(loadRaw(), event, autoSessionForEvent));
+}
+
+export function saveSessionScramble(sessionId: string, event: EventId, settings: TimerSessionScramble) {
+  const db = loadRaw();
+  const next = saveTimerSessionScramble(db, sessionId, event, settings);
+  if (next !== db) saveRaw(next);
 }
 
 export function getSelectedSessionEvent(

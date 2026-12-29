@@ -1,4 +1,4 @@
-import type { TimerDatabase, TimerSessionMeta, TimerSolvesByEvent } from './persistence';
+import type { TimerDatabase, TimerSessionMeta, TimerSessionScramble, TimerSolvesByEvent } from './persistence';
 import { effectiveMs, type EventId, type Solve } from './types';
 import { formatEventMs, meanOfAll, timerSessionSummary } from './stats';
 import { toLocalIsoDate } from '../iso-date';
@@ -100,7 +100,7 @@ export const TIMER_SESSION_COLUMNS = {
  * session, including other events and unsuccessful attempts. */
 export function timerSessionOverview(
   sessions: readonly TimerSessionMeta[], data: TimerDatabase['dataBySession'],
-  event: EventId, precision: 0 | 1 | 2 | 3 = 2,
+  currentEvent: EventId, precision: 0 | 1 | 2 | 3 = 2,
 ) {
   return sessions.map(session => {
     const events = data[session.id] ?? {};
@@ -110,11 +110,12 @@ export function timerSessionOverview(
       total += records.length;
       for (const solve of records) if (solve.ts > latest) latest = solve.ts;
     }
+    const event = session.event ?? currentEvent;
     const attempts = events[event] ?? [];
     const valid = event === '333mbld' ? null : attempts.filter(solve => Number.isFinite(effectiveMs(solve)));
     const solved = valid?.length ?? timerSessionSummary(attempts, event).solved;
     return {
-      ...session, total, latest, date: latest ? toLocalIsoDate(new Date(latest)) : '—',
+      ...session, event, total, latest, date: latest ? toLocalIsoDate(new Date(latest)) : '—',
       solved, count: attempts.length,
       mean: valid?.length ? formatEventMs(event, meanOfAll(valid), precision) : '—',
     };
@@ -305,6 +306,20 @@ export function deleteTimerSession(
   }, database.activeSessionId === sessionId ? activeSessionId : null);
 }
 
+/** A late settings update must never write through to the newly selected session. */
+export function saveTimerSessionScramble(
+  database: TimerDatabase, sessionId: string, event: EventId, scrambleSettings: TimerSessionScramble,
+): TimerDatabase {
+  if (database.activeSessionId !== sessionId) return database;
+  const session = database.sessions.find(item => item.id === sessionId);
+  if (!session) return database;
+  // Other hosts may not expose the web-only Ivy notation picker.
+  const next = session.scrambleSettings?.ivyMode && !scrambleSettings.ivyMode
+    ? { ...scrambleSettings, ivyMode: session.scrambleSettings.ivyMode } : scrambleSettings;
+  if (session.event === event && JSON.stringify(session.scrambleSettings) === JSON.stringify(next)) return database;
+  return replaceSession(database, sessionId, current => ({ ...current, event, scrambleSettings: next }));
+}
+
 export function associateTimerSessionEvent(
   database: TimerDatabase,
   sessionId: string,
@@ -384,7 +399,10 @@ export function timerSessionSelectedEvent(
   currentEvent: EventId,
   autoEventForSession: boolean,
 ): EventId {
-  if (!autoEventForSession || !selectedSessionId) return currentEvent;
+  if (!selectedSessionId) return currentEvent;
+  const session = database.sessions.find(item => item.id === selectedSessionId);
+  if (session?.event) return session.event;
+  if (!autoEventForSession) return currentEvent;
   return timerSessionEvent(database, selectedSessionId) ?? currentEvent;
 }
 

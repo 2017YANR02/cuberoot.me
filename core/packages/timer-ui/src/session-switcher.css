@@ -282,13 +282,19 @@
   gap: 0 8px;
 }
 .tsession-management {
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 0 8px;
   font-size: 13px;
 }
-.tsession-event { min-height: 36px; }
-.tsession-event > span:first-child { color: var(--muted-foreground); }
-.tsession-event svg { width: 18px; height: 18px; }
+.tsession-event {
+  margin-top: 3px;
+  gap: 2px 6px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--muted-foreground);
+}
+.tsession-event svg { width: 15px; height: 15px; }
 .tsession-order {
   position: relative;
   display: inline-flex;

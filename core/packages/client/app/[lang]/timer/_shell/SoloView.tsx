@@ -8,6 +8,7 @@ import { applyOrientation } from '@cuberoot/shared/smart-cube/orientation';
 import { apiUrl as liveApiUrl, websocketApiUrl } from '@/lib/api-base';
 import { browserClipboardTransport, createTimerSound } from '@cuberoot/timer-ui';
 import { useWcaMarkOnCommit, markTimeCs, visibleMarkTime } from './useWcaMarkOnCommit';
+import { timerSessionScramble } from '@cuberoot/shared/timer/persistence';
 import { useAutomaticTimerSession } from './useAutomaticTimerSession';
 import type { SoloSession } from './SoloSession';
 import { assessmentInspectionSec } from './assessmentInspection';
@@ -70,6 +71,7 @@ import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useR
 import dynamic from 'next/dynamic';
 import { isMiniProgramWebView } from '@/lib/miniprogram-bridge';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'next/navigation';
 import { useQueryState, parseAsBoolean, parseAsString, createParser } from 'nuqs';
 import { AlertTriangle, ListOrdered, Video } from '@app-foundation/icons/lucide';
 import { petReact } from '@/lib/deskpet';
@@ -247,7 +249,7 @@ import {
 import {
   loadAll, saveAll, makeSolve, subscribeNetSolveSaved,
   getSessionSnapshot, getActiveSessionId, moveSolveToSession,
-  getSelectedSessionEvent, selectSessionForEvent,
+  getSelectedSessionEvent, selectSessionForEvent, saveSessionScramble,
 } from '../_lib/storage/db';
 import { useSettings, getSettings, updateSettings } from '../_lib/settings';
 import { warmupSound } from '../_lib/sound';
@@ -604,13 +606,23 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
 
   // 项目进 URL(?event=,nuqs,clearOnDefault:false 强制写默认值也显式展示,不再只落
   // localStorage)。history:'replace' 不污染后退(换项目很频繁,不该像换人数那样入栈)。
+  const entryParams = useSearchParams();
+  const [entrySessionEvent, clearEntrySessionEvent] = useState(() => {
+    // The practice URL adapter synthesizes 333 for an omitted event. Only
+    // restore on an unassigned entry, never over an explicit practice link.
+    if (guided || douyin || ['event', 'content', 'scramble', 'coachSession'].some(key => entryParams.has(key))) return null;
+    const { sessions, activeSessionId } = getSessionSnapshot();
+    const active = sessions.find(item => item.id === activeSessionId);
+    return active?.event ?? null;
+  });
+  const appliedSession = useRef<string | null>(null);
   const [queryEvent, setEvent] = useQueryState(
     'event',
     createParser<EventId>({ parse: id => isTimerEventId(id) ? id : null, serialize: id => id })
       .withDefault('333')
       .withOptions({ history: 'replace', clearOnDefault: false }),
   );
-  const event: EventId = competition?.event ?? lesson?.event ?? assessment?.assessmentRound?.event ?? queryEvent;
+  const event: EventId = competition?.event ?? lesson?.event ?? assessment?.assessmentRound?.event ?? entrySessionEvent ?? queryEvent;
   const manualEntryOnly = !timerEventUsesStopwatch(event);
   const manualEntryEnabled = settings.manualInput || manualEntryOnly;
   const isPllChain = event === 'pll-chain';
@@ -622,14 +634,6 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const smartEvent = lesson?.sensor && event === '222' ? '333' : event;
   const supportsSmartCube = lesson ? !!lesson.sensor : timerSupportsSmartCubeAutoTiming(event);
   const [sourceParam, setSourceParam] = useQueryState('source');
-  // A plain timer URL starts with WCA scrambles. Other sources retain their existing
-  // detailed settings; no stored preference may override a shared cases/random link.
-  useEffect(() => {
-    if (guided) return;
-    const source = sourceParam === null && navigator.onLine === false ? 'random'
-      : sourceParam === 'manual' ? 'manual' : sourceParam === null || sourceParam === 'wca' ? 'wca' : 'random';
-    if (getSettings().scrambleSource !== source) updateSettings({ scrambleSource: source });
-  }, [sourceParam, guided]);
   useEffect(() => { if (!guided) persistItem('cuberoot-timer.event', event); }, [event, guided]);
 
   // Session actions reload byEvent. Ordinary toolbar renders can reuse the same metadata.
@@ -642,15 +646,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     void setEvent(nextEvent);
   }, [event, guided, setEvent, settings.autoSessionForEvent]);
 
-  const handleSessionsChanged = useCallback((activeSessionId?: string) => {
-    reloadActiveSession();
-    const selectedEvent = getSelectedSessionEvent(
-      activeSessionId ?? null,
-      event,
-      settings.autoEventForSession,
-    );
-    if (selectedEvent !== event) void setEvent(selectedEvent);
-  }, [event, reloadActiveSession, setEvent, settings.autoEventForSession]);
+  const handleSessionsChanged = reloadActiveSession;
 
   const practiceSolves = useMemo(() => byEvent[event] ?? [], [byEvent, event]);
   const solves = assessment?.solves ?? practiceSolves;
@@ -706,14 +702,71 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // 返回 null,会静默变成本地生成打乱(见 wca_pool.specKey / fillDate)。
   // 2x2 口径(WCA 11 步 ↔ 最优/Q|H):与 /scramble/gen 同一个全站设置(Scramble222ModePicker)。
   // 真题:optimal → 服务端 God's-number 最优等态(复用 optimal_scramble);随机状态 → 见 scramble222。
-  const [mode222] = use222Mode();
-  const [ivyMode] = useIvyMode();
+  const [mode222, setMode222] = use222Mode();
+  const [ivyMode, setIvyMode] = useIvyMode();
   const [savedType222, setType222] = use222Type();
-  const [type222Param] = useQueryState('scramble222');
+  const [type222Param, setType222Param] = useQueryState('scramble222');
   const type222 = isScramble222Type(type222Param) ? type222Param : savedType222;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!guided && event === '222' && isScramble222Type(type222Param)) setType222(type222Param);
   }, [guided, event, type222Param, setType222]);
+  const appliedSourceParam = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (guided || douyin || settings !== getSettings() || getActiveSessionId() !== activeSessionId) return;
+    const first = appliedSession.current === null;
+    const switching = appliedSession.current !== activeSessionId;
+    const routeChanged = appliedSourceParam.current !== sourceParam;
+    appliedSession.current = activeSessionId;
+    appliedSourceParam.current = sourceParam;
+    const saved = sessionSnapshot.sessions.find(item => item.id === activeSessionId)?.scrambleSettings;
+    if (first && entrySessionEvent) {
+      if (event !== queryEvent) void setEvent(event);
+      clearEntrySessionEvent(null);
+    }
+    if (switching && saved) {
+      const { scramble222Mode, scramble222Type, ivyMode: savedIvyMode, ...patch } = saved;
+      // Explicit entry links take precedence over the last session. Subsequent
+      // switches replace the route and all source fields together.
+      const next = first ? event : getSelectedSessionEvent(activeSessionId, event, settings.autoEventForSession);
+      if (!first && next !== queryEvent) void setEvent(next);
+      if (first && sourceParam !== null) {
+        patch.scrambleSource = sourceParam === 'manual' ? 'manual' : sourceParam === 'wca' ? 'wca' : 'random';
+      }
+      const param = patch.scrambleSource === 'wca' ? null : patch.scrambleSource;
+      if (param !== sourceParam) void setSourceParam(param);
+      if (!first || !isScramble222Type(type222Param)) {
+        setType222(scramble222Type);
+        const subtype = next === '222' ? scramble222Type : null;
+        if (type222Param !== subtype) void setType222Param(subtype);
+      }
+      if (savedIvyMode) setIvyMode(savedIvyMode);
+      setMode222(scramble222Mode);
+      updateSettings(patch);
+      return;
+    }
+    if (switching && !first) {
+      const next = getSelectedSessionEvent(activeSessionId, event, settings.autoEventForSession);
+      if (next !== event) {
+        void setEvent(next);
+        return;
+      }
+    }
+    if (first || routeChanged) {
+      const source = sourceParam === null && navigator.onLine === false ? 'random'
+        : sourceParam === 'manual' ? 'manual' : sourceParam === null || sourceParam === 'wca' ? 'wca' : 'random';
+      if (settings.scrambleSource !== source) {
+        updateSettings({ scrambleSource: source });
+        return;
+      }
+    }
+    const profile = timerSessionScramble({
+      ...settings, scramble222Mode: mode222,
+      scramble222Type: event === '222' ? type222 : saved?.scramble222Type ?? savedType222,
+    }, settings.scrambleSource);
+    if (event === 'ivy') profile.ivyMode = ivyMode;
+    saveSessionScramble(activeSessionId, event, profile);
+  }, [activeSessionId, guided, douyin, event, entrySessionEvent, queryEvent, settings, mode222, type222, savedType222, type222Param, sourceParam,
+    ivyMode, setIvyMode, setEvent, setMode222, setType222, setSourceParam, setType222Param, sessionSnapshot]);
   const wca222Type = event === '222' && settings.scrambleSource === 'wca'
     && isCube222StateType(type222) ? type222 : undefined;
   const wca222TypeSig = wca222Type ?? '';
@@ -859,7 +912,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const manualCursorRef = useRef(0);
   // 队列内容变化 → 游标归零(下次生成从队首开始)。声明在打乱历史重置 effect 之前,
   // 同一次提交里先跑,保证重置历史时 genScramble() 取到的是 queue[0]。
-  useEffect(() => { manualCursorRef.current = 0; }, [manualSig]);
+  useEffect(() => { manualCursorRef.current = 0; }, [manualSig, activeSessionId]);
 
   const phaseRef = useRef<TimerPhase>('idle');
   const multiTrainingRef = useRef<MultiCubeTrainingController<TrainingCubeContext, CubeMoveMetadata> | null>(null);
@@ -961,7 +1014,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       trainerCaseIds: event === 'oll' ? s.ollSubset : event === 'pll' ? s.pllSubset : undefined,
     } };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assignedScramble, assignedRound, guided, seedOptionsSignature, drillTarget, drillAllowed, event, settings.scrambleSource, wcaSourceSig, special222Sig, genStepsSig, trainerSigVal, manualSig, mode222, randomOptimalRequested, randomOptimalKey, non222ByStepsEvent]);
+  }, [activeSessionId, assignedScramble, assignedRound, guided, seedOptionsSignature, drillTarget, drillAllowed, event, settings.scrambleSource, wcaSourceSig, special222Sig, genStepsSig, trainerSigVal, manualSig, mode222, randomOptimalRequested, randomOptimalKey, non222ByStepsEvent]);
 
   const [practiceScrambleParam, setPracticeScrambleParam] = useQueryState(
     TIMER_PRACTICE_SCRAMBLE_PARAM, parseAsString.withOptions({ history: 'replace' }),
@@ -3493,6 +3546,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           onScrambleChange={!testing && timerCanSwitchScramble(timer.phase) ? manualScrambles => {
             if (!canSwitchScramble()) return;
             updateSettings({ scrambleSource: 'manual', manualScrambles });
+            void setSourceParam('manual');
             setManualEditing(false);
           } : undefined}
           isZh={isZh}

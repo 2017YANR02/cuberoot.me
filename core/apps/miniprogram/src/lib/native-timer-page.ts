@@ -1450,6 +1450,16 @@ function nativeLivePreviewData(page: NativePage, facelets: string | null, mode: 
   }
 }
 
+function sessionRows(timer: NativeTimer, order = 0, language = getMiniProgramLocale()) {
+  const events = nativeTimerEvents(language);
+  return orderTimerSessions(timer.sessionOverview, order, language).map(row => {
+    const project = nativeTimerProject(row.event, events, language);
+    return { id: row.id, name: row.name, solved: row.solved, count: row.count, mean: row.mean,
+      total: row.total, date: row.date, eventName: project?.name ?? row.event, icon: project?.icon,
+      source: row.scrambleSettings ? TIMER_SCRAMBLE_SOURCE_COPY[row.scrambleSettings.scrambleSource][language] : '' };
+  });
+}
+
 function refresh(page: NativePage, history = false) {
   const t = page.nativeTimer;
   if (!t || !page.active) return;
@@ -1544,9 +1554,9 @@ function refresh(page: NativePage, history = false) {
       trainingGoal: t.settings.dailySolveGoal === null ? null : localizeTimerGoalProgress(timerGoalProgress(t.records, t.settings.dailySolveGoal), tr),
       trainingRound: timerRoundProgress(t.trainingRoundSolves, t.settings.round, targetMs, t.event, t.settings.precision, tr),
       ...(page.data.sessionManager && page.sheet === 'history' ? {
-        sessionRows: orderTimerSessions(t.sessionOverview, page.data.sessionOrder ?? 0, language),
+        sessionRows: sessionRows(t, page.data.sessionOrder ?? 0, language),
       } : {}),
-      sessions: t.sessions.sessions, sessionIndex: t.sessions.sessions.findIndex(s => s.id === t.sessions.activeSessionId),
+      sessions: t.sessions.sessions.map(({ id, name }) => ({ id, name })), sessionIndex: t.sessions.sessions.findIndex(s => s.id === t.sessions.activeSessionId),
       activeSessionName: timerSoloStatRailSessionLabel(t.sessions.sessions.find(s => s.id === t.sessions.activeSessionId)?.name),
       ...(page.sheet === 'settings' ? nativeSettingsData(page, t, language) : {}) } : {}),
   });
@@ -3145,13 +3155,13 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const t = (this as unknown as NativePage).nativeTimer;
       if (!t) return;
       if (this.data.sessionManager) this.setData({ sessionManager: false });
-      else this.setData({ sessionManager: true, sessionOrder: 0, sessionRows: t.sessionOverview });
+      else this.setData({ sessionManager: true, sessionOrder: 0, sessionRows: sessionRows(t) });
     },
     sortSessions(e: WechatMiniprogram.PickerChange) {
       const t = (this as unknown as NativePage).nativeTimer;
       if (!t || !this.data.sessionManager) return;
       const sessionOrder = Number(e.detail.value);
-      this.setData({ sessionOrder, sessionRows: orderTimerSessions(t.sessionOverview, sessionOrder, getMiniProgramLocale()) });
+      this.setData({ sessionOrder, sessionRows: sessionRows(t, sessionOrder) });
     },
     selectHistorySolves(e: WechatMiniprogram.TouchEvent) {
       const p = this as unknown as NativePage, t = p.nativeTimer;

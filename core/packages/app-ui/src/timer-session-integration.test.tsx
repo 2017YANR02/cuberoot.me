@@ -57,7 +57,7 @@ describe('Mobile shared session UI + repository integration', () => {
     vi.restoreAllMocks();
   });
 
-  it('switches persisted active data without changing event, then selects event atomically', async () => {
+  it('switches the selected event and persisted active data atomically', async () => {
     const driver = new MemoryDriver();
     let now = 100;
     let id = 0;
@@ -68,10 +68,14 @@ describe('Mobile shared session UI + repository integration', () => {
     });
     await repository.addSolve({ timeMs: 3_000, penalty: 'ok', scramble: 'R', event: '333' });
     const defaultSessionId = (await repository.load()).database.activeSessionId;
+    await repository.updateSessionSource(defaultSessionId, 'random');
     let seeded = await repository.createSession('Pocket', '222');
     const pocketSessionId = seeded.database.activeSessionId;
+    await repository.updateSessionSource(pocketSessionId, 'manual');
+    await repository.updateSettings({ manualScrambles: 'R U F', scramble222Type: 'tcllp' });
     await repository.addSolve({ timeMs: 2_000, penalty: 'ok', scramble: 'U', event: '222' });
     seeded = await repository.activateSession(defaultSessionId);
+    expect(seeded.settings).toMatchObject({ event: '333', manualScrambles: '' });
 
     function Harness() {
       const [store, setStore] = useState(seeded);
@@ -117,7 +121,10 @@ describe('Mobile shared session UI + repository integration', () => {
       .find((button) => button.dataset.sessionId === pocketSessionId)!;
     await act(async () => pocket.click());
 
-    expect(container.querySelector('output')?.textContent).toBe(`${pocketSessionId}|333|0`);
+    expect(container.querySelector('output')?.textContent).toBe(`${pocketSessionId}|222|1`);
+    expect((await repository.load()).settings).toMatchObject({
+      event: '222', manualScrambles: 'R U F', scramble222Type: 'tcllp',
+    });
     expect(container.querySelector('.tsession-trigger-name')?.textContent).toBe('Pocket');
     expect((await new TimerRepository(driver, {
       now: () => 999,

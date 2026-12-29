@@ -12,6 +12,7 @@ import { forwardWaterGesture, waterGesture, waterGestureEvent } from './scenes/w
 import { resolveAppearanceScheme, type AppearancePreferences } from '@cuberoot/shared/appearance';
 import { competitionPushLink, cubingAnnouncementLink } from '@cuberoot/shared/notification-push';
 import { NotificationOpenQueue, resolveInboxHomework } from './notification-navigation';
+import { saveTimerSessionScramble, timerSessionScramble } from '@cuberoot/shared/timer';
 import { TimerResultsSessionBar } from '@cuberoot/timer-ui';
 import { AutoRecapDismissGesture } from '@cuberoot/shared/timer/reconstruct/recap';
 import { buildSmartCubeReconSubmitPath } from '@cuberoot/timer-ui/reconstruct/review-snapshot';
@@ -1441,6 +1442,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, []);
 
   const applyStoreSnapshot = useCallback((data: TimerStoreData) => {
+    if (storeRef.current?.database.activeSessionId !== data.database.activeSessionId) {
+      const saved = data.database.sessions.find(item => item.id === data.database.activeSessionId)?.scrambleSettings;
+      if (saved) {
+        scrambleSourceRef.current = saved.scrambleSource;
+        setScrambleSource(saved.scrambleSource);
+      }
+      manualCursorRef.current = 0;
+    }
     keymapRef.current = resolveKeymap(data.settings.keymap);
     activeEventRef.current = data.settings.event;
     scramble222ModeRef.current = data.settings.scramble222Mode;
@@ -2071,6 +2080,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [
     activeEvent,
     activeScrambleIdentity,
+    store?.database.activeSessionId,
     ordinaryRandom,
     byStepsSourceSignature,
     manualScrambles,
@@ -2163,6 +2173,18 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       throw error;
     }
   }, [applyStoreSnapshot, recoverLatestStoreSnapshot]);
+
+  const profileSessionId = store?.database.activeSessionId;
+  // Source selection is optimistic. Keep the open manager current while its
+  // queued write completes without recomputing every row on timer ticks.
+  const sessionChoices = useMemo(() => store
+    ? saveTimerSessionScramble(store.database, store.database.activeSessionId, activeEvent,
+      timerSessionScramble(store.settings, scrambleSource)).sessions
+    : [], [store, activeEvent, scrambleSource]);
+  useEffect(() => {
+    if (!profileSessionId) return;
+    void repository.updateSessionSource(profileSessionId, scrambleSource).catch(() => announce(copy.actionFailed));
+  }, [profileSessionId, scrambleSource, announce, copy.actionFailed]);
 
   const sessionHost = useMemo<TimerSessionSwitcherHost>(() => ({
     activate: (sessionId) => commitSessionMutation(() => repository.activateSession(sessionId)),
@@ -7576,7 +7598,7 @@ children: <>
                   onOpenChange={handleTimerOverlayOpenChange}
                   onOperationError={() => announce(copy.actionFailed)}
                   open={openOverlay === TIMER_OVERLAY_IDS.sessionSwitcher}
-                  sessions={store!.database.sessions}
+                  sessions={sessionChoices}
                   viewportBottomInset={primaryNavBottomInset}
                 />
               )}>

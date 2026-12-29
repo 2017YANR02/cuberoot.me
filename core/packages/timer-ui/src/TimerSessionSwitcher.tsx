@@ -7,6 +7,9 @@ import {
   TIMER_SESSION_UI_COPY,
   TIMER_SESSION_COLUMNS,
   TIMER_SESSION_ORDER,
+  TIMER_SCRAMBLE_SOURCE_COPY,
+  selectedTimerPracticeContent,
+  timerPracticeContents,
   orderTimerSessions,
   timerEventPickerItem,
   timerEventPickerName,
@@ -187,7 +190,6 @@ export function TimerSessionSwitcher({
   const rows = useMemo(() => overview ? orderTimerSessions(overview, order, language) : null,
     [overview, order, language]);
   const columns = TIMER_SESSION_COLUMNS;
-  const project = managing && open ? timerEventPickerItem(event) : null;
   const pickerRef = useRef<HTMLButtonElement>(null);
   const settingsRef = useRef<HTMLButtonElement>(null);
   const triggerRef = managing ? settingsRef : pickerRef;
@@ -438,12 +440,7 @@ export function TimerSessionSwitcher({
 
   const content = open && (
     <>
-      {managing && project && <div className="tsession-management">
-        <div className="tsession-event">
-          <span>{columns.currentEvent[language]}</span>
-          {project.iconClass && <PickerIcon icon={project.iconClass} />}
-          <strong>{timerEventPickerName(event, language)}</strong>
-        </div>
+      {managing && <div className="tsession-management">
         <label className="tsession-order">
           <span aria-hidden>{TIMER_SESSION_ORDER[order][language]}</span>
           <select aria-label={columns.order[language]} value={order} disabled={busy !== null}
@@ -463,6 +460,11 @@ export function TimerSessionSwitcher({
       <div className="tsession-list">
         {(rows ?? sessions).map((session, index) => {
           const stats = rows?.[index];
+          const project = stats && timerEventPickerItem(stats.event);
+          const profile = session.scrambleSettings;
+          const content = stats?.event === '222' && profile
+            ? selectedTimerPracticeContent(timerPracticeContents(stats.event), stats.event, profile.scramble222Type, null)
+            : undefined;
           const isActive = session.id === activeSessionId;
           const isRenaming = renamingId === session.id;
           return (
@@ -510,7 +512,15 @@ export function TimerSessionSwitcher({
                     title={session.name}
                     type="button"
                   >
-                    <span className="tsession-name-text">{session.name}</span>
+                    <span className="tsession-name-text">
+                      {session.name}
+                      {stats && <span className="tsession-event">
+                        {project?.iconClass && <PickerIcon icon={project.iconClass} />}
+                        <span>{timerEventPickerName(stats.event, language)}</span>
+                        {content && content.id !== 'solve' && <span>{content.title[language]}</span>}
+                        {profile && <span>{TIMER_SCRAMBLE_SOURCE_COPY[profile.scrambleSource][language]}</span>}
+                      </span>}
+                    </span>
                   </button>
                   {stats && <div className="tsession-metrics">
                     <span><small>{columns.attempts[language]}</small><span>{stats.solved}/{stats.count}</span></span>

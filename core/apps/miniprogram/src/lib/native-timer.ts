@@ -5,7 +5,7 @@ import { normalizeTimerAttemptSplitSettings, TimerAttemptSplitRecorder, type Tim
 import { normalizeTimerTrainingSettings } from '@cuberoot/shared/timer/training-settings';
 import { normalizeTimerPreScrambleSettings } from '@cuberoot/shared/timer/pre-scramble';
 import { startTimerRound, timerRoundSolves, type TimerRoundBoundary } from '@cuberoot/shared/timer/training-view';
-import { activeTimerSolves, decodeTimerStoreData, serializeTimerStoreData, parseTimerStoreJson,
+import { timerSessionScramble, activeTimerSolves, decodeTimerStoreData, serializeTimerStoreData, parseTimerStoreJson,
   type TimerStoreData, type TimerStoreSettings } from '@cuberoot/shared/timer/persistence';
 import { parseCstimerExport } from '@cuberoot/shared/timer/import-cstimer';
 import { planTimerImport, appendTimerImportSessions, type TimerImportPlan } from '@cuberoot/shared/timer/import-timer';
@@ -26,7 +26,7 @@ import { normalizeTimerTimingSettings, normalizeTimerScrambleClickAction, normal
 import { normalizeTimerDisplaySettings } from '@cuberoot/shared/timer/display-settings';
 import { normalizeTimerTypography } from '@cuberoot/shared/timer/typography';
 import { timerCanSwitchScramble, timerCanHandleAttemptPress } from '@cuberoot/shared/timer/input-contract';
-import { activateTimerSession, createAndActivateTimerSession, renameTimerSession, deleteTimerSessionSolves, deleteTimerSession, clearTimerSession, clearTimerSessionEvent, timerSessionSnapshot, timerSessionOverview, timerSessionSelectedEvent, TIMER_SESSION_UI_COPY, type TimerSessionMutationResult, selectTimerEventSession, moveTimerSolveToSession } from '@cuberoot/shared/timer/session';
+import { saveTimerSessionScramble, activateTimerSession, createAndActivateTimerSession, renameTimerSession, deleteTimerSessionSolves, deleteTimerSession, clearTimerSession, clearTimerSessionEvent, timerSessionSnapshot, timerSessionOverview, timerSessionSelectedEvent, TIMER_SESSION_UI_COPY, type TimerSessionMutationResult, selectTimerEventSession, moveTimerSolveToSession } from '@cuberoot/shared/timer/session';
 import { parseTimerEntry, timerManualEntryKind, type TimerManualEntryValue } from '@cuberoot/shared/timer/manual-entry';
 import { parseManualScrambleQueue, takeManualScramble } from '@cuberoot/shared/timer/manual-scramble-queue';
 import { averageOfN, bestMbldSolve, bestSingle, meanOfAll, meanOfN, worstSingle, stdDev, formatMs, formatEventMs, formatMbldResult, formatSolveResult, buildTimerHistogramBuckets } from '@cuberoot/shared/timer/stats';
@@ -227,19 +227,34 @@ export class NativeTimer {
   private reconcileScrambleSource() {
     if (this.source === 'wca' && !this.officialAvailable) this.source = 'random';
   }
+  private restoreSessionSource() {
+    const profile = this.store.database.sessions.find(item => item.id === this.activeSessionId)?.scrambleSettings;
+    if (profile) {
+      const { scrambleSource, ...settings } = profile;
+      this.store.settings = { ...this.settings, ...settings };
+      this.source = scrambleSource === 'wca' && !this.wca ? 'random' : scrambleSource;
+    }
+    this.manualCursor = 0;
+    this.historyIdentity = '';
+    this.manualSource = advanceTimerSourceRevision(this.manualSource, this.settings.manualScrambles);
+    this.reconcileScrambleSource();
+  }
   private applySession(result: TimerSessionMutationResult, select = false) {
     if (this.busy || result.failure) return false;
     const roundContext = this.trainingRoundContext;
     const before = this.store.database;
-    const previousEvent = this.settings.event;
+    const previousSettings = { ...this.settings }, previousSource = this.source, previousCursor = this.manualCursor;
     this.store.database = result.database;
     if (select) {
       const event = timerSessionSelectedEvent(result.database, result.activeSessionId, this.event, this.settings.autoEventForSession);
       if (isNativeTimerEvent(event)) this.settings.event = event;
+      if (before.activeSessionId !== result.activeSessionId) this.restoreSessionSource();
     }
     if (!this.persist()) {
       this.store.database = before;
-      this.settings.event = previousEvent;
+      this.store.settings = previousSettings;
+      this.source = previousSource;
+      this.manualCursor = previousCursor;
       return false;
     }
     if (select) {
@@ -358,7 +373,7 @@ export class NativeTimer {
     catch { return false; }
     const previous = this.store;
     const previousSource = this.source;
-    this.store = next; this.reconcileScrambleSource();
+    this.store = next; this.restoreSessionSource();
     if (!this.persist()) { this.store = previous; this.source = previousSource; return false; }
     this.trainingRoundBoundary = null;
     if (next.settings.manualScrambles !== previous.settings.manualScrambles) {
@@ -479,7 +494,7 @@ export class NativeTimer {
         storage.setStorageSync(KEY, this.nativeStoredTimer());
         storage.removeStorageSync(LEGACY_SETTINGS_KEY);
       }
-      this.reconcileScrambleSource();
+      this.restoreSessionSource();
     } catch { this.storageReadable = false; this.error = tr({ en: 'Unable to read local results. Existing data will not be overwritten.', zh: '读取本机成绩失败，原有数据不会被覆盖。' }); }
   }
   get event(): NativeTimerEvent { return isNativeTimerEvent(this.settings.event) ? this.settings.event : '333'; }
@@ -680,6 +695,8 @@ export class NativeTimer {
   persist() {
     if (!this.storageReadable) return false;
     try {
+      this.store.database = saveTimerSessionScramble(this.store.database, this.activeSessionId, this.event,
+        timerSessionScramble(this.settings, this.source));
       this.storage.setStorageSync(KEY, this.nativeStoredTimer());
     } catch { this.error = tr({ en: 'Results are in memory only. Storage is full or unavailable; export them before closing.', zh: '成绩暂存于内存，本机存储已满或不可用；请在关闭前导出。' }); return false; }
     this.error = '';
@@ -800,8 +817,11 @@ export class NativeTimer {
   selectEvent(event: string) {
     if (this.busy || !isNativeTimerEvent(event)) return;
     const roundContext = this.trainingRoundContext;
+    const previousSession = this.activeSessionId;
     this.store.database = selectTimerEventSession(this.store.database, event, this.settings.autoSessionForEvent).database;
-    this.settings.event = event; this.reconcileScrambleSource();
+    this.settings.event = event;
+    if (previousSession !== this.activeSessionId) this.restoreSessionSource();
+    else this.reconcileScrambleSource();
     if (roundContext !== this.trainingRoundContext) this.trainingRoundBoundary = null;
     this.state = initialTimerMachineState(); this.lastPenalty = null;
     this.nextScramble(); this.persist();

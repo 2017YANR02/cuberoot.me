@@ -11,7 +11,7 @@ import { normalizeStackmatDisplaySettings, type StackmatDisplaySettings } from '
 import { normalizeTimerKeymap, type TimerKeymapOverrides } from './input-contract';
 import { normalizeTimerTrainingSettings, TRAINING_START_MODES, type TrainingStartMode, type TimerTrainingSettings } from './training-settings';
 import { DEFAULT_TIMER_TYPOGRAPHY, normalizeTimerTypography, type TimerTypographySettings } from './typography';
-import { isTimerEventId as isEventId, type EventId, type Penalty, type Solve } from './types';
+import { isTimerEventId as isEventId, type EventId, type Penalty, type Solve, type TimerScrambleSourceKind } from './types';
 import {
   DEFAULT_SCRAMBLE_222_MODE,
   DEFAULT_SCRAMBLE_222_TYPE,
@@ -79,6 +79,8 @@ export interface TimerSessionMeta {
   createdTs: number;
   /** Event selected for this session. Optional for pre-association backups. */
   event?: EventId;
+  /** Missing on sessions created before source settings were scoped to a session. */
+  scrambleSettings?: TimerSessionScramble;
 }
 
 export interface TimerStoreSettings extends TimerSyncSeedSettings,
@@ -109,11 +111,7 @@ export interface TimerStoreSettings extends TimerSyncSeedSettings,
   scramble222Mode: Scramble222Mode;
   /** Shared 2x2 specialist state family. A real-WCA source treats 3-gen as full state. */
   scramble222Type: Scramble222Type;
-  /**
-   * Raw persisted text for the manual scramble source. Each non-empty line is
-   * one scramble; the source selector itself is intentionally visit-local and
-   * resets to real WCA scrambles on a fresh website/App launch.
-   */
+  /** Each non-empty line is one scramble. */
   manualScrambles: string;
   /** The two compact current/best statistic columns shared with the website. */
   statsRollingColumns: RollingStatKey[];
@@ -124,6 +122,37 @@ export interface TimerStoreSettings extends TimerSyncSeedSettings,
   scrambleClickStartMigrated?: boolean;
   language: 'en' | 'zh';
   theme: 'system' | 'light' | 'dark';
+}
+
+// Keep device preferences and runtime state (e.g. cube connections) out of sessions.
+const SESSION_SCRAMBLE_KEYS = [
+  'manualScrambles', 'scramble222Mode', 'scramble222Type', 'ollSubset', 'pllSubset',
+  'cnMode', 'preScr', 'preScrT', 'syncSeed', 'syncSeedCounter', 'syncSeedRevision',
+  'wcaScrambleMode', 'wcaComp', 'wcaCompName', 'wcaCompCountry', 'wcaRound', 'wcaGroup',
+  'wcaDateFrom', 'wcaDateTo', 'wcaUseOptimal', 'wcaDifficultyOn', 'wcaDiffVariant',
+  'wcaDiffStage', 'wcaDiffColors', 'wcaDiffSteps', 'wcaDiffMerged',
+  'genByStepsOn', 'genStepsMetric', 'genSteps', 'genDiffOn', 'genDiffVariant', 'genDiffStage',
+  'genDiffColors', 'genDiffSlot', 'genDiffEoAxis', 'genDiffSteps',
+] as const satisfies readonly (keyof TimerStoreSettings)[];
+
+type ScrambleFields = Pick<TimerStoreSettings, typeof SESSION_SCRAMBLE_KEYS[number]>;
+export type TimerSessionScramble = ScrambleFields & { scrambleSource: TimerScrambleSourceKind; ivyMode?: 'rldb' | 'rlub' };
+
+export function timerSessionScramble(settings: ScrambleFields, scrambleSource: TimerSessionScramble['scrambleSource']): TimerSessionScramble {
+  // Include absent optional subsets to clear the previous session's selection.
+  const fields = Object.fromEntries(SESSION_SCRAMBLE_KEYS.map(key => [key, settings[key]])) as ScrambleFields;
+  return { ...fields, scrambleSource };
+}
+
+function decodeSessionScramble(value: unknown): TimerSessionScramble | undefined {
+  if (!isRecord(value)) return;
+  const source = value.scrambleSource;
+  if (source !== 'wca' && source !== 'manual' && source !== 'random') return;
+  const settings = decodeSettings({ ...createTimerStoreSettings(), ...value });
+  if (!settings) return;
+  const profile = timerSessionScramble(settings, source);
+  if (value.ivyMode === 'rldb' || value.ivyMode === 'rlub') profile.ivyMode = value.ivyMode;
+  return profile;
 }
 
 export type TimerSolvesByEvent = Partial<Record<EventId, Solve[]>>;
@@ -384,10 +413,12 @@ function decodeSession(value: unknown): TimerSessionMeta | null {
   if (!isRecord(value) || !isSafeKey(value.id)) return null;
   if (typeof value.name !== 'string' || value.name.length === 0 || !isValidDateMs(value.createdTs)) return null;
   if (value.event !== undefined && !isEventId(value.event)) return null;
+  const scrambleSettings = decodeSessionScramble(value.scrambleSettings);
   return {
     id: value.id,
     name: value.name,
     createdTs: value.createdTs,
+    ...(scrambleSettings && { scrambleSettings }),
     ...(value.event === undefined ? {} : { event: value.event }),
   };
 }
@@ -643,7 +674,9 @@ function decodeCurrentDatabase(value: unknown, previous?: TimerDatabase): TimerD
   if (!Array.isArray(value.sessions) || value.sessions.length === 0) return null;
   const sessions: TimerSessionMeta[] = [];
   for (const rawSession of value.sessions) {
-    const session = decodeSession(rawSession);
+    // Immutable history edits can reuse validated session metadata and its source settings.
+    const prior = previous?.sessions[sessions.length];
+    const session = prior && prior === rawSession ? prior : decodeSession(rawSession);
     if (!session) return null;
     sessions.push(session);
   }
@@ -853,10 +886,12 @@ export function parseTimerStoreJson(
     const database = decodeTimerDatabase(parsed, environment);
     const settings = fallbackSettings ? decodeSettings(fallbackSettings) : null;
     if (!database || !settings) return null;
+    const active = database.sessions.find(item => item.id === database.activeSessionId);
     return {
       schemaVersion: TIMER_STORE_SCHEMA_VERSION,
       database,
-      settings,
+      settings: active?.scrambleSettings
+        ? { ...settings, ...active.scrambleSettings, event: active.event ?? settings.event } : settings,
     };
   } catch {
     return null;

@@ -397,12 +397,7 @@ function load(): TimerSettings {
       && parsed.scrambleClickAction !== normalizedScrambleClickAction) dirty = true;
     merged.scrambleClickAction = normalizedScrambleClickAction;
 
-    // These two controls are entry defaults, not preferences to restore. A
-    // fresh /timer visit (including a reload) always starts from real WCA
-    // scrambles with difficulty filtering off. The user can still change both
-    // for the rest of the current visit; the next page load resets them again.
-    // Keep the detailed difficulty selection so turning the filter on during
-    // the visit restores its method / stage / step range.
+    // Baseline for legacy sessions. SoloView restores the active session after hydration.
     merged.scrambleSource = 'wca';
     merged.wcaDifficultyOn = false;
 
