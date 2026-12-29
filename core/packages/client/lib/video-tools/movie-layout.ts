@@ -1,3 +1,4 @@
+import { mapSourceCropToTransformed, type VideoImageTransform } from '@cuberoot/timer-ui/video/image-tools';
 import type { SharedWireframe } from '@cuberoot/shared/timer/video-share';
 import type { PixelCrop } from '../video-recon/engine/source-crop';
 import { labelBounds, watermarkBounds, type MovieLabels } from './movie-labels';
@@ -30,13 +31,17 @@ function overlap(a: Box, b: Box, gap: number) {
 // Plan once for the selected interval. Playback never changes the placement.
 export function movieLayout(track: MovieTrack, source: { width: number; height: number }, crop: PixelCrop | undefined,
   start: number, end: number, style: CaptionStyle, labels: MovieLabels, cues: PreparedCaptions,
-  showCube: boolean, captionMoved: boolean) {
+  showCube: boolean, captionMoved: boolean, transform?: VideoImageTransform) {
   const { width, height, x, y } = crop ?? { ...source, x: 0, y: 0 };
   const frames: Box[] = [];
   for (const row of track) {
     if (row.timestamp < start || row.timestamp > end) continue;
-    const left = Math.max(0, row.left * source.width - x), right = Math.min(width, row.right * source.width - x);
-    const top = Math.max(0, row.top * source.height - y), bottom = Math.min(height, row.bottom * source.height - y);
+    // Track coordinates are in the uncropped original. The editor crops in display pixels.
+    const box = mapSourceCropToTransformed({
+      x: row.left, y: row.top, width: row.right - row.left, height: row.bottom - row.top,
+    }, transform);
+    const left = Math.max(0, box.x * source.width - x), right = Math.min(width, (box.x + box.width) * source.width - x);
+    const top = Math.max(0, box.y * source.height - y), bottom = Math.min(height, (box.y + box.height) * source.height - y);
     if (right > left && bottom > top) frames.push({ left, right, top, bottom });
   }
   const ctx = document.createElement('canvas').getContext('2d');

@@ -203,8 +203,8 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const { style, labels } = useMemo(() => {
     if (!track || !source.width || !source.height || fontReady !== baseStyle.font) return { style: baseStyle, labels: baseLabels };
     return movieLayout(track, { width: source.width, height: source.height }, crop, solveRange.start, solveRange.end,
-      baseStyle, baseLabels, subtitles ? prepared : [], enableCube, captionMoved);
-  }, [track, source.width, source.height, crop, solveRange.start, solveRange.end, baseStyle, baseLabels, subtitles, prepared, enableCube, captionMoved, fontReady]);
+      baseStyle, baseLabels, subtitles ? prepared : [], enableCube, captionMoved, activeTransform);
+  }, [track, source.width, source.height, crop, solveRange.start, solveRange.end, baseStyle, baseLabels, subtitles, prepared, enableCube, captionMoved, fontReady, activeTransform]);
   const cubeRect = captionCubeRect(media.width, media.height, style.cubePosition, style.cubeScale);
   const bindCaptionHandle = useCallback((handle: HTMLButtonElement | null) => {
     captionHandle.current = handle;
