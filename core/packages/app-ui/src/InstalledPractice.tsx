@@ -24,7 +24,12 @@ import { StandardTrainer, type CaseDetailsProps, type UseTrainerCubeOpts, type P
 import TrainerSetClient from '@cuberoot/timer-ui/practice/TrainerSetClient';
 import RecognizeTrainer from '@cuberoot/timer-ui/practice/RecognizeTrainer';
 import { TrainerToolbar } from '@cuberoot/timer-ui/practice/TrainerStage';
-import { TimerState, useTrainerStore, trainerPool } from '@cuberoot/timer-ui/practice/trainer-store';
+import { findCaseByKey } from '@cuberoot/shared/practice/trainer-case-key';
+import { primaryCaseName } from '@cuberoot/shared/recon/alg-case-display';
+import { virtualTrainingSessionId } from '@cuberoot/shared/timer/training-set-metadata';
+import { useTrainerSplitScreen } from '@cuberoot/timer-ui/practice/useTrainerSplitScreen';
+import { parseMixSets } from '@cuberoot/timer-ui/practice/alg-mix';
+import { TimerState, useTrainerStore, trainerPool, mixSessionId } from '@cuberoot/timer-ui/practice/trainer-store';
 import { configurePracticeText, tr } from '@cuberoot/timer-ui/practice/messages';
 import LsllSelection from '@cuberoot/timer-ui/practice/LsllSelection';
 import { assetUrl, bindPractice, installPracticeLoader } from './practice-data';
@@ -376,8 +381,33 @@ function ScreenContent(props: Props) {
   const [contextPortal, context] = useState<HTMLDivElement | null>(null);
   const [solutionPortal, setSolutionPortal] = useState<HTMLSpanElement | null>(null);
   const portals = useMemo(() => ({ settingsPortal, contextPortal, solutionPortal, inputBlocked: blocked }), [settingsPortal, contextPortal, solutionPortal, blocked]);
-  const locked = useTrainerStore(s => s.timerState === TimerState.RUNNING);
-  const count = useTrainerStore(s => s.randomPairKeys?.length ?? trainerPool(s.selected, s.scope).length);
+  // A previous trainer can still own the store while the new set is loading.
+  const sessionId = entry?.puzzle && entry.set ? (entry.set === 'mix'
+    ? mixSessionId(parseMixSets(entry.puzzle, query.get('sets')))
+    : virtualTrainingSessionId(entry.puzzle, entry.set, query.get('scope')?.trim().toLowerCase() || null, query.get('drill') === '1')) : null;
+  const ownsSession = useTrainerStore(s => !!sessionId && s.puzzle === entry?.puzzle && s.set === sessionId);
+  const runningSet = target.kind === 'alg-run' && ownsSession;
+  const locked = useTrainerStore(s => runningSet && (s.timerState !== TimerState.NOT_RUNNING || s.roomBusy));
+  const count = useTrainerStore(s => ownsSession ? s.randomPairKeys?.length ?? trainerPool(s.selected, s.scope).length : 0);
+  const roomLocked = useTrainerStore(s => target.kind === 'alg-run' &&
+    (!!(ownsSession && s.room) || (!!query.get('room') && !(ownsSession && s.roomError))));
+  const doubleZbll = useTrainerStore(s => ownsSession && s.doubleZbll);
+  const { eligible: split } = useTrainerSplitScreen({
+    requested: query.get('split') === '1' && entry?.set !== 'lsll', sessionReady: runningSet,
+    doubleZbll, room: roomLocked, caseCount: count,
+  });
+  const fixedMethod = roomLocked || doubleZbll || split;
+  const linkedCase = useTrainerStore(s => {
+    const id = query.get('cases');
+    if (!runningSet || !id || s.scope?.length !== 1 || !s.selected.includes(s.scope[0])) return;
+    const item = findCaseByKey(s.cases, s.scope[0]);
+    if (!item || String(item.id) !== id) return;
+    return s.set === 'zbll' ? primaryCaseName('3x3', 'zbll', item) : item.name;
+  });
+  const selectedLabel = linkedCase ? tr({ zh: `仅 ${linkedCase}`, en: `Only ${linkedCase}` }) : tr({ zh: '选定', en: 'Selected' });
+  useEffect(() => {
+    if ((menu === 'method' && fixedMethod) || (menu === 'source' && roomLocked)) setMenu(null);
+  }, [menu, fixedMethod, roomLocked]);
   const route = (path: string, method: string) => {
     const url = new URL(path, 'https://cuberoot.me');
     for (const key of ['scope', 'sets', 'cases', 'draw']) if (query.has(key)) url.searchParams.set(key, query.get(key)!);
@@ -428,9 +458,15 @@ function ScreenContent(props: Props) {
               const next = props.entries.find(e => e.id === id);
               if (next && next !== entry) props.choose(next, mode);
             }} />
-          {entry?.runPath && <TimerPracticeMethodPicker {...menuProps('method')} language={language} nativeMenu={nativeMenu} disabled={locked}
-            value={mode} recall recognize={!!entry.recognizePath} onChange={next => {
+          {!fixedMethod && (entry?.runPath || recognize) && <TimerPracticeMethodPicker {...menuProps('method')} language={language} nativeMenu={nativeMenu} disabled={locked}
+            value={mode} recall={!!entry?.runPath} recognize={recognize || !!entry?.recognizePath} onChange={next => {
               if (next === mode) return;
+              // Standalone recognition (e.g. Square-1 shapes) has no formula run.
+              if (!entry?.runPath) {
+                const timer = entry?.timer ?? props.entries.find(item => item.id === 'solve')?.timer;
+                if (timer) props.startTimer(timer, 'random');
+                return;
+              }
               if (randomLsll && next === 'memo') return tools('/timer?content=lsll&source=cases&view=select&method=recall');
               if (lsll) {
                 const q = new URLSearchParams(query);
@@ -438,10 +474,10 @@ function ScreenContent(props: Props) {
                 q.set('mode', next === 'memo' ? 'memo' : q.get('draw') || 'recap');
                 setQuery(q);
               } else if (next === 'recognize' && entry.recognizePath) tools(entry.recognizePath);
-              else if (entry.runPath) route(picking && select ? select : entry.runPath, next);
+              else route((picking || (recognize && !count)) && select ? select : entry.runPath, next);
             }} />}
           <TimerPracticeControl>
-            {entry?.set === 'lsll' ? <CompactSelect {...menuProps('source')} align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked}
+            {entry?.set === 'lsll' ? <CompactSelect {...menuProps('source')} align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked || roomLocked}
               ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)} label={randomLsll ? tr({zh:'随机',en:'Random'}) : rounds ? tr({zh:'分轮',en:'Rounds'}) : tr({zh:'选定',en:'Selected'})}
               value={randomLsll ? 'random' : rounds ? 'rounds' : 'cases'}
               items={[{value:'random',label:tr({zh:'随机训练',en:'Random practice'})},
@@ -453,9 +489,9 @@ function ScreenContent(props: Props) {
                 else if (!rounds && !randomLsll && query.has('scope')) q.set('train.scope',query.get('scope')!);
                 tools('/timer?' + encodeTimerPracticeSearch(q));
               }} /> : mode === 'train' && (entry?.timer || randomPath) && select ? <CompactSelect {...menuProps('source')}
-              align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked}
+              align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked || roomLocked}
               ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)}
-              label={randomPair ? tr({ zh: '随机', en: 'Random' }) : tr({ zh: '选定', en: 'Selected' })}
+              label={randomPair ? tr({ zh: '随机', en: 'Random' }) : selectedLabel}
               value={randomPair ? 'random' : 'cases'}
               items={[{ value: 'random', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.randomOption) },
                 { value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) },
@@ -465,8 +501,8 @@ function ScreenContent(props: Props) {
                 if (entry?.timer) return props.startTimer(entry.timer, source === 'manual' ? 'manual' : 'random');
                 if (randomPath) tools(randomPath);
               }} />
-            : !recognize && !picking && select && <button className="practice-select timer-practice-settings__action" disabled={locked} onClick={() => route(select, mode)}
-              aria-label={tr({ zh: '选定情况', en: 'Selected cases' }) + ' (' + count + ')'}>{tr({ zh: '选定', en: 'Cases' })}</button>}
+            : !recognize && !picking && select && <button className="practice-select timer-practice-settings__action" disabled={locked || roomLocked} onClick={() => route(select, mode)}
+              aria-label={(linkedCase ? selectedLabel : tr({ zh: '选定情况', en: 'Selected cases' })) + ' (' + count + ')'}>{linkedCase ? selectedLabel : tr({ zh: '选定', en: 'Cases' })}</button>}
           </TimerPracticeControl>
         </TrainerToolbar>
         <div className="timer-training-workspace__content" inert={menu !== null}>
