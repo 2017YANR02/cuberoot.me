@@ -89,11 +89,15 @@ export function observeVideoSolve(scramble: string, steps: readonly MoveStep[], 
   let candidate: { grip: ReturnType<typeof relativeCubeGrip>; first: MeasuredCubeFrame } | undefined;
 
   const slices = displaySliceCommits(rows, commits, clockFps);
-  const gesturesByEnd = new Map<number, RotationEvent>();
+  const gesturesByEnd = new Map<number, RotationEvent[]>();
   const gestureFrames = new Set<number>();
   const rowIndex = new Map(rows.map((row, i) => [row.frame, i]));
   function registerGesture(first: number, last: number, event: RotationEvent) {
-    gesturesByEnd.set(last, event);
+    // Consecutive gestures may share a settling pose, but each carries
+    // its own commit index and rotation into the notation timeline.
+    const landing = gesturesByEnd.get(last);
+    if (landing) landing.push(event);
+    else gesturesByEnd.set(last, [event]);
     // These measured poses already describe the layer gesture. Do not also
     // interpret its approach to the new orientation as a separate regrip.
     for (let i = rowIndex.get(first)! + 1; i <= rowIndex.get(last)!; i++) gestureFrames.add(rows[i].frame);
@@ -127,12 +131,12 @@ export function observeVideoSolve(scramble: string, steps: readonly MoveStep[], 
       movement = [];
     }
     previous = row;
-    const gesture = gesturesByEnd.get(row.frame);
-    if (gesture) {
-      events.push(gesture);
+    const landing = gesturesByEnd.get(row.frame);
+    if (landing) {
+      events.push(...landing);
       anchor = row.pose.rotation;
     }
-    if (gesture || gestureFrames.has(row.frame)) {
+    if (landing || gestureFrames.has(row.frame)) {
       candidate = undefined;
       movement = [];
       continue;

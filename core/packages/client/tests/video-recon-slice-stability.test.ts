@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import * as wideTurns from '@/lib/video-recon/measured-wide-turns';
 import { invertMoveString } from '@cuberoot/shared/alg-notation';
 import { axisAngle, type V3 } from '@/lib/video-recon/engine/cube-motion';
 import { displaySliceCommits } from '@/lib/video-recon/engine/cube-display-slices';
@@ -45,4 +46,28 @@ it.each([
   expect(atEnd(true)).toMatchObject([
     { coreRotation: rotation, sourceFrames: [1540], afterFrame: 1540 },
   ]);
+});
+
+it('preserves both gesture assignments when the wide turn and slice settle on one frame', () => {
+  const steps = [step(40, "L'"), step(80, "U'", 'D')];
+  const rows: MeasuredCubeFrame[] = [0, 40, 80, 140].map(frame => ({
+    frame, timestamp: frame / 1000, pose: {
+      rotation: axisAngle([0, 0, frame < 80 ? 0 : -Math.PI / 2]),
+      axis: 2, angles: [0, 0, 0], state: { colors: [], stickers: [], moves: [] },
+    },
+  }));
+  // Feed the observation combiner a delayed wide-turn confirmation. The
+  // real slice detector uses that same measured pose to confirm the slice.
+  const wide = vi.spyOn(wideTurns, 'measuredWideTurns').mockReturnValueOnce([
+    { token: "x'", first: rows[0], last: rows[2], commit: 40 },
+  ]);
+  try {
+    const result = observeVideoSolve("D' U L", steps, rows, 25, 0, 0.14, 1000);
+    expect(result.core.events).toMatchObject([
+      { token: "x'", tMs: 80, notationMs: 40, wide: true, wideEndIdx: 0 },
+      { token: 'y', tMs: 80, notationMs: 80, exactSliceCommits: true },
+    ]);
+  } finally {
+    wide.mockRestore();
+  }
 });
