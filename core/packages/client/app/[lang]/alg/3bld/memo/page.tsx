@@ -44,6 +44,7 @@ import {
 import CubingPreview from '@/components/CubingPreview';
 import BoolToggle from '@/components/BoolToggle';
 import { Spinner } from '@/components/Spinner/Spinner';
+import RunningPracticeTime from '../../_trainer/RunningPracticeTime';
 import { BldConfigBar } from '../_components/BldConfigBar';
 import {
   useBldConfigStore,
@@ -126,7 +127,8 @@ export default function MemoRecallPage(): JSX.Element {
   const recallStartRef = useRef(0);
   const [memoMs, setMemoMs] = useState(0);
   const [recallMs, setRecallMs] = useState(0);
-  const [liveMs, setLiveMs] = useState(0);
+  const readMemo = useCallback(() => formatSeconds(Date.now() - memoStartRef.current), []);
+  const readRecall = useCallback(() => formatSeconds(Date.now() - recallStartRef.current), []);
 
   // ── lazy-load the 联想词 dictionary on first toggle-on (code-split) ──
   const loadAssoc = useCallback(() => {
@@ -147,19 +149,6 @@ export default function MemoRecallPage(): JSX.Element {
   useEffect(() => {
     if (showAssoc) loadAssoc();
   }, [showAssoc, loadAssoc]);
-
-  // ── live timer (rAF) during memorize / recall ──
-  useEffect(() => {
-    if (phase !== 'memorize' && phase !== 'recall') return;
-    let raf = 0;
-    const tick = () => {
-      const base = phase === 'memorize' ? memoStartRef.current : recallStartRef.current;
-      setLiveMs(Date.now() - base);
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [phase]);
 
   // ── GENERATE ──
   const startRound = useCallback(() => {
@@ -195,7 +184,6 @@ export default function MemoRecallPage(): JSX.Element {
     setMathInputs(['', '', '']);
     setMemoMs(0);
     setRecallMs(0);
-    setLiveMs(0);
     memoStartRef.current = Date.now();
     setPhase('memorize');
   }, [config, pieceSet]);
@@ -419,7 +407,7 @@ export default function MemoRecallPage(): JSX.Element {
             </h2>
             <span className="bld-memo-timerpill">
               <Clock size={14} />
-              {formatSeconds(liveMs)}
+              <RunningPracticeTime read={readMemo} />
             </span>
             <span className="bld-spacer" />
             {assocLoading && (
@@ -545,7 +533,7 @@ export default function MemoRecallPage(): JSX.Element {
             </h2>
             <span className="bld-memo-timerpill">
               <Clock size={14} />
-              {formatSeconds(liveMs)}
+              <RunningPracticeTime read={readRecall} />
             </span>
           </div>
 
