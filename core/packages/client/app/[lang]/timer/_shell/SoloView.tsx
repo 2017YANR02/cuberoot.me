@@ -3736,7 +3736,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       {trainingCubes.connections}
       {pllChain.orderOpen && <PllChainOrderDialog order={pllChain.order} cases={pllChain.cases} defaults={pllChain.defaults}
         onSave={pllChain.saveOrder} onClose={() => pllChain.setOrderOpen(false)} />}
-      {videoReview && <TimerVideoReviewDialog scramble={cameraSupportedEvent ? reviewScramble ?? scramble : ''} cubeComparison={reviewCube && { capture: reviewCube, solveOpening: solve333, render: solve =>
+      {videoReview && <TimerVideoReviewDialog reviewEvent={event === '333oh' ? '333oh' : '333'} scramble={cameraSupportedEvent ? reviewScramble ?? scramble : ''} cubeComparison={reviewCube && { capture: reviewCube, solveOpening: solve333, render: solve =>
           <LiveReconstructReport key={solve.id} solve={solve} isZh={isZh} hideDate hideActions /> }}
         onClose={() => void setVideoReview(null)}
         onTimedCapture={timedCameraAllowed && !cameraToggleDisabled ? openTimedCamera : undefined}
