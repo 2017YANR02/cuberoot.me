@@ -50,6 +50,50 @@ beforeEach(() => {
   });
 });
 
+describe('local battle startup with damaged preferences', () => {
+  async function reopen(averages: string, sessions: string, active = '9') {
+    localStorage.setItem('battle_enabledAverages', averages);
+    localStorage.setItem('battle_sessions', sessions);
+    localStorage.setItem('battle_sessionId', active);
+    localStorage.setItem('battle_syncStart', 'true');
+    vi.resetModules();
+    const { useBattleStore } = await import('@/app/[lang]/timer/_battle/engine/battle_store');
+    expect(localStorage.getItem('battle_sessions')).toBe(sessions);
+    expect(localStorage.getItem('battle_enabledAverages')).toBe(averages);
+    return useBattleStore.getState();
+  }
+
+  it('keeps valid groups when averages cannot be parsed', async () => {
+    const sessions = [{ id: '2', name: 'A' }, { id: '9', name: 'B' }];
+    expect(await reopen('[5,', JSON.stringify(sessions))).toMatchObject({
+      enabledAverages: [5, 12], sessions, sessionId: '9', syncStart: true,
+    });
+  });
+
+  it('keeps the active history accessible when the group list cannot be parsed', async () => {
+    const entry = { time: 1234, penalty: 'ok', scramble: 'U', date: '2026-08-31T00:00:00Z' };
+    localStorage.setItem('battle_1v1_history_9_333_0', JSON.stringify([entry]));
+    const state = await reopen('[]', '{bad');
+    expect(state).toMatchObject({ enabledAverages: [], sessionId: '9', sessions: [{ id: '9', name: 'Session 1' }] });
+    state.loadSolveHistory();
+    const { useBattleStore } = await import('@/app/[lang]/timer/_battle/engine/battle_store');
+    expect(useBattleStore.getState().players[0].solveHistory).toEqual([entry]);
+  });
+
+  it('retains usable entries and selects a valid group before loading its history', async () => {
+    const session = { id: '2', name: 'A' };
+    expect(await reopen('[0, 12, null, 3.5, 100, 12]', JSON.stringify([
+      null, { id: '9', name: 42 }, session, { id: '2', name: 'Duplicate' },
+    ]))).toMatchObject({ enabledAverages: [12, 100], sessions: [session], sessionId: '2' });
+  });
+
+  it('defaults wrong-shaped values without leaving a dangling session', async () => {
+    expect(await reopen('null', '{}', '')).toMatchObject({
+      enabledAverages: [5, 12], sessions: [{ id: '1', name: 'Session 1' }], sessionId: '1',
+    });
+  });
+});
+
 describe('atomic local-battle persistence', () => {
   it('does not change previous history when a finished player changes penalty before the others finish', () => {
     const previous = { time: 2000, penalty: 'ok' as const, scramble: 'R', date: '2026-10-05T00:00:00Z' };

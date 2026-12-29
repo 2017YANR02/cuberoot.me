@@ -591,7 +591,40 @@ export interface BattleState {
 
 // ===== Store 实现 =====
 
-const initialBattleSessionId = localStorage.getItem(LS_PREFIX + 'sessionId') || '1';
+// Read each preference independently, without overwriting damaged data on startup.
+function readBattleList(key: 'enabledAverages' | 'sessions'): unknown[] | null {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(LS_PREFIX + key) ?? 'null');
+    return Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function loadBattleAverages(): number[] {
+  const raw = readBattleList('enabledAverages');
+  if (raw?.length === 0) return []; // Explicitly disabled.
+  const valid = raw?.filter((n): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0);
+  return valid?.length ? [...new Set(valid)] : [5, 12];
+}
+
+function loadBattleSessions() {
+  const active = localStorage.getItem(LS_PREFIX + 'sessionId');
+  const sessions: Session[] = [];
+  const ids = new Set<string>();
+  for (const item of readBattleList('sessions') ?? []) {
+    if (!item || typeof item !== 'object' || !('id' in item) || !('name' in item)) continue;
+    const { id, name } = item;
+    if (typeof id !== 'string' || !id.trim() || typeof name !== 'string' || !name.trim() || ids.has(id)) continue;
+    sessions.push({ id, name });
+    ids.add(id);
+  }
+  // A damaged list must not detach a valid active ID from its stored rounds.
+  if (!sessions.length) sessions.push({ id: active?.trim() ? active : '1', name: 'Session 1' });
+  return { sessions, sessionId: active && ids.has(active) ? active : sessions[0].id };
+}
+
+const { sessions: initialBattleSessions, sessionId: initialBattleSessionId } = loadBattleSessions();
 const initialBattleHistory = loadStoredBattleRounds(initialBattleSessionId);
 
 /** Project legacy view/storage fields into the canonical multiplayer machine. */
@@ -696,7 +729,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
     return v === 'shared' ? 'shared' as const : 'own' as const;
   })(),
   cubeHolder: 0,
-  enabledAverages: JSON.parse(localStorage.getItem(LS_PREFIX + 'enabledAverages') || '[5, 12]'),
+  enabledAverages: loadBattleAverages(),
   goalTime: parseFloat(localStorage.getItem(LS_PREFIX + 'goalTime') || '0') || 0,
   scrambleRows: Array.from({ length: MAX_PLAYERS }, () => null),
   scrambleErrors: Array.from({ length: MAX_PLAYERS }, () => false),
@@ -712,7 +745,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
   players: freshPlayers(),
   undoStack: [],
   sessionId: initialBattleSessionId,
-  sessions: JSON.parse(localStorage.getItem(LS_PREFIX + 'sessions') || '[{"id":"1","name":"Session 1"}]'),
+  sessions: initialBattleSessions,
   locale: (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('lang') : null) || 'en',
   activeTab: 'timer',
 
