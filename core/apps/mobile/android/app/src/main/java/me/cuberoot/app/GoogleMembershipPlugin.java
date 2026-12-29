@@ -17,10 +17,43 @@ public class GoogleMembershipPlugin extends Plugin implements PurchasesUpdatedLi
     private static final List<String> IDS = Arrays.asList("me.cuberoot.app.membership.monthly", "me.cuberoot.app.membership.yearly");
     private final Handler main = new Handler(Looper.getMainLooper());
     private BillingClient billing;
-    private PluginCall purchaseCall;
-    private boolean billingFlowOpen;
-    private String purchasingProduct;
-    private String purchasingAccount;
+    private final PurchaseFlow flow = new PurchaseFlow();
+
+    // The pending call owns the launch state. Always release both before notifying JS.
+    static final class PurchaseFlow {
+        private PluginCall call;
+        private boolean launched;
+        private String product;
+        private String account;
+
+        boolean begin(PluginCall next, String id, String uid) {
+            if (call != null) return false;
+            call = next;
+            product = id;
+            account = uid;
+            return true;
+        }
+
+        PluginCall finish() {
+            PluginCall pending = call;
+            call = null;
+            launched = false;
+            product = null;
+            account = null;
+            return pending;
+        }
+
+        void fail(String message) {
+            if (call != null) finish().reject(message);
+        }
+
+        void timeout(PluginCall expected) {
+            if (call == expected) fail("Purchase confirmation timed out; restore purchases");
+        }
+
+        void launching() { launched = true; }
+        boolean awaitingResult() { return launched; }
+    }
 
     @Override public void load() {
         billing = BillingClient.newBuilder(getContext()).setListener(this)
@@ -56,19 +89,21 @@ public class GoogleMembershipPlugin extends Plugin implements PurchasesUpdatedLi
         return null;
     }
     private void products(PluginCall call, Consumer<List<ProductDetails>> next) {
+        boolean forPurchase = flow.call == call;
         AtomicBoolean waiting = new AtomicBoolean(true);
+        Consumer<String> reject = message -> {
+            if (!forPurchase) call.reject(message);
+            else if (flow.call == call) flow.fail(message);
+        };
         main.postDelayed(() -> {
-            if (!waiting.compareAndSet(true, false)) return;
-            if (purchaseCall == call) failPurchase("Google products timed out");
-            else call.reject("Google products timed out");
+            if (waiting.compareAndSet(true, false)) reject.accept("Google products timed out");
         }, 20_000);
         List<QueryProductDetailsParams.Product> products = new ArrayList<>();
         for (String id : IDS) products.add(QueryProductDetailsParams.Product.newBuilder().setProductId(id).setProductType(BillingClient.ProductType.SUBS).build());
         billing.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(products).build(), (result, details) -> {
             if (!waiting.compareAndSet(true, false)) return;
             if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
-                if (purchaseCall == call) failPurchase("Google products unavailable");
-                else call.reject("Google products unavailable");
+                reject.accept("Google products unavailable");
                 return;
             }
             next.accept(details.getProductDetailsList());
@@ -89,44 +124,46 @@ public class GoogleMembershipPlugin extends Plugin implements PurchasesUpdatedLi
         }));
     }
     @PluginMethod public void purchases(PluginCall call) {
-        AtomicBoolean waiting = new AtomicBoolean(true);
-        main.postDelayed(() -> { if (waiting.compareAndSet(true, false)) call.reject("Google purchase query timed out"); }, 45_000);
-        ready(call, () -> billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build(), (result, purchases) -> {
-            if (!waiting.compareAndSet(true, false)) return;
-            if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) { call.reject("Could not query Google purchases"); return; }
-            JSArray list = new JSArray();
-            for (Purchase purchase : purchases) if (purchase.getProducts().stream().anyMatch(IDS::contains)) list.put(serialize(purchase));
-            JSObject response = new JSObject(); response.put("purchases", list); call.resolve(response);
-        }));
+        ready(call, () -> {
+            // Initialization has its own deadline. Start the query timer only once connected.
+            AtomicBoolean waiting = new AtomicBoolean(true);
+            main.postDelayed(() -> { if (waiting.compareAndSet(true, false)) call.reject("Google purchase query timed out"); }, 45_000);
+            billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build(), (result, purchases) -> {
+                if (!waiting.compareAndSet(true, false)) return;
+                if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) { call.reject("Could not query Google purchases"); return; }
+                JSArray list = new JSArray();
+                for (Purchase purchase : purchases) if (purchase.getProducts().stream().anyMatch(IDS::contains)) list.put(serialize(purchase));
+                JSObject response = new JSObject(); response.put("purchases", list); call.resolve(response);
+            });
+        });
     }
     @PluginMethod public void purchase(PluginCall call) {
         String id = call.getString("productId"); String account = call.getString("obfuscatedAccountId");
         if (!IDS.contains(id) || account == null || !account.matches("[0-9a-f-]{36}")) { call.reject("Invalid purchase request"); return; }
         ready(call, () -> {
-            if (purchaseCall != null || billingFlowOpen) { call.reject("A purchase is already in progress"); return; }
-            purchaseCall = call; purchasingProduct = id; purchasingAccount = account;
+            if (!flow.begin(call, id, account)) { call.reject("A purchase is already in progress"); return; }
             // Recovery/renewal belongs in Play subscription management. Do not start a second concurrent plan.
             billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build(), (result, owned) -> {
-                if (purchaseCall != call) return;
-                if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) { failPurchase("Could not query existing subscriptions"); return; }
-                if (owned.stream().anyMatch(p -> p.getProducts().stream().anyMatch(IDS::contains))) { failPurchase("Restore or manage your existing Google subscription first"); return; }
+                if (flow.call != call) return;
+                if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) { flow.fail("Could not query existing subscriptions"); return; }
+                if (owned.stream().anyMatch(p -> p.getProducts().stream().anyMatch(IDS::contains))) { flow.fail("Restore or manage your existing Google subscription first"); return; }
                 products(call, details -> main.post(() -> {
-                    if (purchaseCall != call) return;
+                    if (flow.call != call) return;
                     for (ProductDetails product : details) if (id.equals(product.getProductId())) {
                         ProductDetails.SubscriptionOfferDetails offer = baseOffer(product);
                         if (offer == null) break;
                         BillingFlowParams params = BillingFlowParams.newBuilder().setObfuscatedAccountId(account)
                             .setProductDetailsParamsList(Collections.singletonList(BillingFlowParams.ProductDetailsParams.newBuilder()
                                 .setProductDetails(product).setOfferToken(offer.getOfferToken()).build())).build();
-                        billingFlowOpen = true;
+                        flow.launching();
                         BillingResult launch = billing.launchBillingFlow(getActivity(), params);
-                        if (launch.getResponseCode() != BillingClient.BillingResponseCode.OK) { billingFlowOpen = false; failPurchase("Could not launch Google purchase"); }
+                        if (launch.getResponseCode() != BillingClient.BillingResponseCode.OK) { flow.fail("Could not launch Google purchase"); }
                         return;
                     }
-                    failPurchase("Product unavailable");
+                    flow.fail("Product unavailable");
                 }));
             });
-            main.postDelayed(() -> { if (purchaseCall == call) failPurchase("Purchase confirmation timed out; restore purchases"); }, 150_000);
+            main.postDelayed(() -> flow.timeout(call), 150_000);
         });
     }
     private JSObject serialize(Purchase purchase) {
@@ -137,25 +174,20 @@ public class GoogleMembershipPlugin extends Plugin implements PurchasesUpdatedLi
         if (account != null) result.put("obfuscatedAccountId", account.getObfuscatedAccountId());
         return result;
     }
-    private void failPurchase(String message) {
-        if (purchaseCall != null) purchaseCall.reject(message);
-        purchaseCall = null;
-    }
     @Override public void onPurchasesUpdated(BillingResult result, List<Purchase> purchases) {
-        billingFlowOpen = false;
         notifyListeners("transactionAvailable", new JSObject());
-        if (purchaseCall == null) return;
+        if (!flow.awaitingResult()) return;
         if (result.getResponseCode() == BillingClient.BillingResponseCode.USER_CANCELED) {
-            JSObject response = new JSObject(); response.put("status", "cancelled"); purchaseCall.resolve(response); purchaseCall = null; return;
+            JSObject response = new JSObject(); response.put("status", "cancelled"); flow.finish().resolve(response); return;
         }
-        if (result.getResponseCode() != BillingClient.BillingResponseCode.OK || purchases == null) { failPurchase("Google purchase not confirmed; restore purchases"); return; }
+        if (result.getResponseCode() != BillingClient.BillingResponseCode.OK || purchases == null) { flow.fail("Google purchase not confirmed; restore purchases"); return; }
         for (Purchase purchase : purchases) {
             AccountIdentifiers account = purchase.getAccountIdentifiers();
-            if (purchase.getProducts().contains(purchasingProduct) && account != null && purchasingAccount.equals(account.getObfuscatedAccountId())) {
-                purchaseCall.resolve(serialize(purchase)); purchaseCall = null; return;
+            if (purchase.getProducts().contains(flow.product) && account != null && flow.account.equals(account.getObfuscatedAccountId())) {
+                flow.finish().resolve(serialize(purchase)); return;
             }
         }
-        failPurchase("Purchase account mismatch");
+        flow.fail("Purchase account mismatch");
     }
     @PluginMethod public void manage(PluginCall call) {
         main.post(() -> {
@@ -167,7 +199,7 @@ public class GoogleMembershipPlugin extends Plugin implements PurchasesUpdatedLi
     }
     @Override protected void handleOnDestroy() {
         main.removeCallbacksAndMessages(null);
-        failPurchase("App closed; restore purchases");
+        flow.fail("App closed; restore purchases");
         if (billing != null) billing.endConnection();
     }
 }
