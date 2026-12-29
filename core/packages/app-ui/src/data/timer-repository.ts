@@ -31,6 +31,7 @@ import {
   saveTimerSessionScramble,
   timerSessionScramble,
   type TimerScrambleSourceKind,
+  type TimerSessionScramble,
   type EventId,
   type Solve,
   type TimerSessionMutationFailure,
@@ -427,12 +428,15 @@ export class TimerRepository {
     return { ...data, database, settings };
   }
 
-  updateSessionSource(sessionId: string, source: TimerScrambleSourceKind): Promise<void> {
+  updateSessionSource(
+    sessionId: string, source: TimerScrambleSourceKind, ivyMode?: TimerSessionScramble['ivyMode'],
+  ): Promise<TimerStoreData> {
     return this.run(async () => {
       const data = await this.currentSnapshot();
-      const database = saveTimerSessionScramble(data.database, sessionId, data.settings.event,
-        timerSessionScramble(data.settings, source));
-      if (database !== data.database) await this.writeSessionData({ ...data, database }, { previous: data });
+      const profile = timerSessionScramble(data.settings, source);
+      if (ivyMode && data.settings.event === 'ivy') profile.ivyMode = ivyMode;
+      const database = saveTimerSessionScramble(data.database, sessionId, data.settings.event, profile);
+      return database === data.database ? data : this.writeSessionData({ ...data, database }, { previous: data });
     });
   }
 

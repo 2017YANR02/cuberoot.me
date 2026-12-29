@@ -19,6 +19,10 @@ import { writeRealScrambleCache } from './data/real-scramble-pool';
 import { useCompetitionEntry } from './data/competition-entry';
 import { readAppearancePreferences } from './appearance';
 import { COPY } from './copy';
+import { generateSeededTimerScramble } from '@cuberoot/shared/timer/seeded/generate';
+import { timerSessionScramble, serializeTimerStoreData, parseTimerStoreJson } from '@cuberoot/shared/timer';
+import { ivyScrambleToRlub } from '@cuberoot/puzzle-solvers/ivy';
+import * as seedWorker from './data/sync-seed';
 
 const memory = vi.hoisted(() => ({ data: undefined as unknown,
   fixup: vi.fn<(from: string, to: string) => Promise<string | null>>(),
@@ -196,6 +200,32 @@ afterEach(async () => {
 });
 
 describe('installed App GAN lifecycle integration', () => {
+  it('restores Ivy notation from a web backup and switches it without changing the seed sequence', async () => {
+    await act(async () => root.unmount());
+    const data = createTimerStoreData(Date.now(), 'ivy-session', 'en');
+    data.settings = { ...data.settings, event: 'ivy', language: 'en', syncSeed: 'ivy-test', syncSeedCounter: 0 };
+    data.database.sessions[0].event = 'ivy';
+    data.database.sessions[0].scrambleSettings = { ...timerSessionScramble(data.settings, 'random'), ivyMode: 'rlub' };
+    memory.data = parseTimerStoreJson(serializeTimerStoreData(data), data.settings);
+    vi.spyOn(seedWorker, 'nextSeededScramble').mockImplementation(async request => generateSeededTimerScramble(request));
+    const expected = (index: number) => generateSeededTimerScramble({
+      event: 'ivy', ticket: { seed: 'ivy-test', revision: data.settings.syncSeedRevision, index },
+    }).scramble;
+    root = createRoot(container);
+    await act(async () => root.render(<App host={host} />));
+    await settle();
+    const text = () => container.querySelector('.scramble-moves')?.textContent?.trim();
+    await vi.waitFor(() => expect(text()).toBe(ivyScrambleToRlub(expected(0))));
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Ivy scramble type"]')!.click());
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('button[role="option"]')]
+      .find(button => button.textContent?.includes('R L D B'))!.click());
+    await settle();
+    await vi.waitFor(() => expect(text()).toBe(expected(1)));
+    const persisted = memory.data as TimerStoreData;
+    expect(persisted.settings.syncSeedCounter).toBe(2);
+    expect(persisted.database.sessions[0].scrambleSettings?.ivyMode).toBe('rldb');
+  });
+
   it.each(['333bld', '333ni'] as const)('starts %s manually and records through cube completion', async event => {
     await act(async () => root.unmount());
     const data = createTimerStoreData(Date.now(), 'blind-session', 'en');

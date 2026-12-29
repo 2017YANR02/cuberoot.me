@@ -12,7 +12,8 @@ import { forwardWaterGesture, waterGesture, waterGestureEvent } from './scenes/w
 import { resolveAppearanceScheme, type AppearancePreferences } from '@cuberoot/shared/appearance';
 import { competitionPushLink, cubingAnnouncementLink } from '@cuberoot/shared/notification-push';
 import { NotificationOpenQueue, resolveInboxHomework } from './notification-navigation';
-import { saveTimerSessionScramble, timerSessionScramble } from '@cuberoot/shared/timer';
+import { ivyScrambleToRlub } from '@cuberoot/puzzle-solvers/ivy';
+import { saveTimerSessionScramble, timerSessionScramble, type TimerSessionScramble } from '@cuberoot/shared/timer';
 import { TimerResultsSessionBar } from '@cuberoot/timer-ui';
 import { AutoRecapDismissGesture } from '@cuberoot/shared/timer/reconstruct/recap';
 import { buildSmartCubeReconSubmitPath } from '@cuberoot/timer-ui/reconstruct/review-snapshot';
@@ -277,6 +278,7 @@ import {
   TimerPlayersSelect,
   TimerPuzzlePicker,
   TimerPrintController,
+  CompactSelect,
   TimerScramble222Config,
   TimerScrambleStrip,
   TimerWcaScrambleProgress,
@@ -1088,6 +1090,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const runningPrecision = store?.settings.runningPrecision ?? 3;
   const resultPrecision = store?.settings.precision ?? 3;
   const manualScrambles = store?.settings.manualScrambles ?? '';
+  const ivyMode = useMemo(() => store?.database.sessions.find(
+    session => session.id === store.database.activeSessionId,
+  )?.scrambleSettings?.ivyMode ?? 'rldb', [store?.database.sessions, store?.database.activeSessionId]);
   const scramble222Mode = store?.settings.scramble222Mode ?? 'optimal';
   const scramble222Type = store?.settings.scramble222Type ?? 'full';
   const [pendingMenuEvent, setPendingMenuEvent] = useState<EventId | null>(null);
@@ -1383,6 +1388,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     ),
   }), [language]);
   const activeEventRef = useRef(activeEvent);
+  const ivyModeRef = useRef(ivyMode);
+  ivyModeRef.current = ivyMode;
   const scramble222ModeRef = useRef<Scramble222Mode>(scramble222Mode);
   const scramble222TypeRef = useRef<Scramble222Type>(scramble222Type);
   const byStepsSettingsRef = useRef<TimerByStepsSettings>(byStepsSettings);
@@ -1495,11 +1502,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const scrambleIdentityFor = useCallback((source: ScrambleSource, event: EventId): string => {
     const seed = storeRef.current?.settings;
+    const notation = event === 'ivy' ? ivyModeRef.current : undefined;
     if (seed?.syncSeed && event !== 'custom' && source !== 'manual' && (source !== 'wca' || !timerSupportsRealWcaScrambles(event))) {
       return JSON.stringify(['seed', source, event, seed.syncSeed, seed.syncSeedRevision, seed.cnMode,
-        scramble222ModeRef.current, scramble222TypeRef.current, seed.ollSubset, seed.pllSubset, timerEventSupportsDrill(event) ? drillTargetRef.current : null]);
+        scramble222ModeRef.current, scramble222TypeRef.current, seed.ollSubset, seed.pllSubset, timerEventSupportsDrill(event) ? drillTargetRef.current : null, ...(notation ? [notation] : [])]);
     }
     const withGenerationOptions = (identity: string) => {
+      if (notation) identity += '|ivy:' + notation;
       if (event === 'oll' || event === 'pll') identity += JSON.stringify(storeRef.current?.settings[event === 'oll' ? 'ollSubset' : 'pllSubset']);
       const target = source !== 'manual' && timerEventSupportsDrill(event)
         ? drillTargetRef.current
@@ -1656,6 +1665,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   ) => {
     const controller = randomScrambleGateRef.current.begin();
     const { event, source: expectedSource } = entry;
+    // The shared generators always produce RLDB. Convert once, before history,
+    // so the seed sequence stays identical to the web implementation.
+    const formatGenerated = event === 'ivy' && ivyModeRef.current === 'rlub'
+      ? ivyScrambleToRlub : (text: string) => text;
     const ticket = timerSeedTicket(storeRef.current?.settings ?? {});
     if (ticket && event !== 'custom') {
       const request: TimerSeedRequest = entry.seedRequest ?? {
@@ -1671,6 +1684,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         && scrambleHistoryRef.current.list[scrambleHistoryRef.current.idx]?.id === entry.id;
       void nextSeededScramble(request, controller.signal).then(async result => {
         if (!current()) return;
+        const scramble = formatGenerated(result.scramble);
         if (!beginTimerContextMutation()) throw new Error('Timer busy');
         const revision = storeSnapshotGateRef.current.beginMutation();
         try {
@@ -1681,7 +1695,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           }
           if (current()) replaceScrambleHistoryEntry(entry.id, entry.sourceIdentity, {
             availability: 'ready', failure: null, currentReal: null,
-            scramble: result.scramble, caseId: result.caseId,
+            scramble, caseId: result.caseId,
           });
         } finally { endTimerContextMutation(); }
       }).catch(() => {
@@ -1787,7 +1801,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         caseId: timerTracksTrainerCase(event) ? result.metadata?.caseId ?? null : null,
         currentReal: null,
         failure: null,
-        scramble: result.scramble,
+        scramble: formatGenerated(result.scramble),
       });
     }).catch(() => {
       if (!controller.signal.aborted
@@ -5116,6 +5130,19 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     });
   }, [announce, applyStoreSnapshot, copy.actionFailed, copy.finishAttemptFirst, invalidateCurrentScramble, recoverLatestStoreSnapshot, sourceControlsEnabled]);
 
+  const updateIvyMode = async (mode: NonNullable<TimerSessionScramble['ivyMode']>) => {
+    if (!profileSessionId || !sourceControlsEnabled || activeEventRef.current !== 'ivy'
+      || mode === ivyMode || !beginTimerContextMutation()) return;
+    timer.cancelArm();
+    try {
+      await commitSessionMutation(() => repository.updateSessionSource(profileSessionId, scrambleSource, mode));
+    } catch {
+      announce(copy.actionFailed);
+    } finally {
+      endTimerContextMutation();
+    }
+  };
+
   const updateScramble222Mode = useCallback((mode: Scramble222Mode) => {
     if (!sourceControlsEnabled) {
       announce(copy.finishAttemptFirst);
@@ -6914,7 +6941,20 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                     <TimerByStepsConfig
                       disabled={!sourceControlsEnabled}
                       event={activeEvent}
-                      extraTopRow={activeEvent === '222' ? (
+                      extraTopRow={activeEvent === 'ivy' ? (
+                        <CompactSelect<NonNullable<TimerSessionScramble['ivyMode']>>
+                          ariaLabel={{ zh: '枫叶打乱类型', en: 'Ivy scramble type' }[language]}
+                          className="timer-222-mode-select"
+                          dataNoTimer
+                          disabled={!sourceControlsEnabled}
+                          items={[{ value: 'rldb', label: 'R L D B' }, { value: 'rlub', label: 'R L U B' }]}
+                          label={ivyMode === 'rlub' ? 'R L U B' : 'R L D B'}
+                          mobileSheet
+                          onChange={updateIvyMode}
+                          showArrow
+                          value={ivyMode}
+                        />
+                      ) : activeEvent === '222' ? (
                         <TimerScramble222Config
                           active222
                           disabled={!sourceControlsEnabled}
