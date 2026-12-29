@@ -56,6 +56,8 @@ describe('iOS native modal appearance override and manual entry sync', () => {
 describe('iOS 26 horizontal and sidebar navigation', () => {
   it('shares the appearance policy and preserves original images through sidebar rotation and selection', () => {
     const source = readSwift('PrimaryNavigationPlugin.swift');
+    expect(source).toContain('search.image = UIImage(systemName: "magnifyingglass")');
+    expect(source.slice(source.indexOf('private struct NavigationSearchButton: View'))).toContain('NavigationIcon(symbol: "magnifyingglass")');
     const regular = source.slice(source.indexOf('class StandardNavigationTabs'), source.indexOf('class SystemNavigationCapsule'));
     const sidebar = source.slice(source.indexOf('class SystemNavigationCapsule'), source.indexOf('private struct NavigationCapsule'));
     for (const host of [regular, sidebar]) {

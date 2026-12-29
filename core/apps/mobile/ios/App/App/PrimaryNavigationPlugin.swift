@@ -373,7 +373,7 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
         field.obscuresBackgroundDuringPresentation = false
         field.searchResultsUpdater = self
         field.delegate = self
-        search.image = UIImage(named: "RootbeastNavigation3D")
+        search.image = UIImage(systemName: "magnifyingglass")
         search.automaticallyActivatesSearch = true
     }
 
@@ -814,7 +814,7 @@ private struct NavigationSearchButton: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                Image("RootbeastNavigation3D")
+                NavigationIcon(symbol: "magnifyingglass")
                     .opacity(expanded ? 0 : 1)
                     .scaleEffect(expanded ? 0.8 : 1)
                 NavigationIcon(symbol: "xmark")
