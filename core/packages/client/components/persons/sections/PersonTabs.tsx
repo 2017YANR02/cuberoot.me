@@ -30,6 +30,8 @@ const TAB_KEYS: TabKey[] = ['results', 'records', 'podiums', 'group-awards', 'ev
 
 interface Props {
   profile: WcaPersonProfile;
+  retryResults?: () => void;
+  retryComps?: () => void;
   femaleRecordLookup: ReadonlyMap<string, string>;
   results: WcaResultRow[] | null;
   comps: WcaCompetition[] | null;
@@ -40,7 +42,7 @@ interface Props {
   isZh: boolean;
 }
 
-export default function PersonTabs({ profile, results, comps, liveResults, liveComps, reconLookup, isZh, femaleRecordLookup }: Props) {
+export default function PersonTabs({ retryResults, retryComps, profile, results, comps, liveResults, liveComps, reconLookup, isZh, femaleRecordLookup }: Props) {
   const t = useT();
   const awards = useGroupAwards('persons', profile.person.wca_id);
   const hasAwards = !!awards.data?.rows.length;
@@ -90,13 +92,24 @@ export default function PersonTabs({ profile, results, comps, liveResults, liveC
     misc: t('杂项', 'Misc'),
   };
 
+  const needsResults = ['results', 'records', 'events', 'milestones'].includes(effectiveActive);
+  const needsComps = needsResults || effectiveActive === 'cities' || effectiveActive === 'misc';
+  const failed = (needsResults && retryResults) || (needsComps && retryComps);
   const resultsPanel = <ResultsTab profile={profile} results={results} comps={comps} liveResults={liveResults} liveComps={liveComps} reconLookup={reconLookup} isZh={isZh} femaleRecordLookup={femaleRecordLookup} />;
   return (
     <section className="wp-card wp-tabs-card">
       <ProfileTabs<TabKey> active={effectiveActive} onChange={key => void setActive(key)}
         items={visibleTabs.map(value => ({ value, label: labels[value], disabled: tabEmpty(value) }))} />
       <div className="wp-tab-body">
-        <Suspense fallback={<ContentSkeleton variant="table" />}>
+        {failed ? (
+          <div className="wp-error" role="alert">
+            <p>{t('加载失败', 'Failed to load')}</p>
+            <button type="button" className="wp-error-retry" onClick={() => {
+              if (needsResults) retryResults?.();
+              if (needsComps) retryComps?.();
+            }}>{t('重试', 'Retry')}</button>
+          </div>
+        ) : <Suspense fallback={<ContentSkeleton variant="table" />}>
           {(reviewing || effectiveActive === 'results') &&
             <PersonReviews
               personName={profile.person.name} person={profile.person.wca_id} overview={reviewing} comps={comps} liveComps={liveComps}
@@ -113,7 +126,7 @@ export default function PersonTabs({ profile, results, comps, liveResults, liveC
           {effectiveActive === 'cities' && <LitCitiesTab profile={profile} comps={comps} isZh={isZh} />}
           {effectiveActive === 'misc' && <MiscTab profile={profile} comps={comps} isZh={isZh} />}
           </>}
-        </Suspense>
+        </Suspense>}
       </div>
     </section>
   );

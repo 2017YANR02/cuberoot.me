@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { fetchStudentMetadata, fetchWcaPersonChampionshipPodiums } from '@/lib/wca-person-api';
+import { fetchStudentMetadata, fetchWcaPersonResults, fetchWcaPersonChampionshipPodiums } from '@/lib/wca-person-api';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -73,4 +73,15 @@ it('stops dispatching and skips fallback reads after leaving the student manager
   controller.abort();
   expect((await pending).size).toBe(0);
   expect(fetcher).toHaveBeenCalledTimes(4);
+});
+
+it('retries the mirror immediately after both it and the official results service fail', async () => {
+  let recovered = false;
+  const fetcher = vi.fn(async (url: string) => recovered && url.includes('/v1/wca/person-page?')
+    ? Response.json({ profile: {}, results: [{ best: 455 }] })
+    : new Response('', { status: 503 }));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(fetchWcaPersonResults('2020TEST99')).rejects.toThrow('503');
+  recovered = true;
+  expect(await fetchWcaPersonResults('2020TEST99')).toEqual([{ best: 455 }]);
 });

@@ -119,8 +119,9 @@ function mirrorBundle(wcaId: string, retain = true): Promise<PersonPageBundle | 
   _mirrorInflight.set(wcaId, p);
   // 合流只覆盖「同一次开页的并发调用」:软导航到别人主页再回来要重新取,
   // 否则这个 Map 会把整个会话的数据钉死(直播成绩当天会变)。
-  void p.then(() => {
-    if (retain) setTimeout(() => _mirrorInflight.delete(wcaId), 30_000);
+  void p.then((bundle) => {
+    // 不缓存失败，否则手动重试会跳过刚恢复的镜像。
+    if (retain && bundle) setTimeout(() => _mirrorInflight.delete(wcaId), 30_000);
     else _mirrorInflight.delete(wcaId);
   });
   return p;

@@ -48,6 +48,25 @@ function safeDecodeURIComponent(value: string): string {
   try { return decodeURIComponent(value); } catch { return value; }
 }
 
+// 成绩和参赛历史分别重试，保留已经载入的选手资料和另一份数据。
+function usePersonHistory<T>(wcaId: string, reloadKey: number, load: (id: string, onFresh: (rows: T[]) => void) => Promise<T[]>) {
+  const [rows, setRows] = useState<T[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!wcaId) return;
+    let cancelled = false;
+    setRows(null);
+    setFailed(false);
+    const receive = (data: T[]) => { if (!cancelled) setRows(data); };
+    load(wcaId, receive).then(receive).catch(() => {
+      if (!cancelled) setFailed(true);
+    });
+    return () => { cancelled = true; };
+  }, [wcaId, reloadKey, attempt, load]);
+  return { rows, retry: failed ? () => setAttempt(n => n + 1) : undefined };
+}
+
 export default function PersonDetailClient() {
   const pathname = usePathname();
   const [wcaId, setWcaId] = useState('');
@@ -58,7 +77,7 @@ export default function PersonDetailClient() {
     // navigation between two person ids — the sentinel route never remounts, so
     // an empty dep array would keep showing the previous person.
     const m = window.location.pathname.match(/\/persons\/([^/?#]+)/);
-    setWcaId(m ? safeDecodeURIComponent(m[1]) : '');
+    setWcaId(m ? safeDecodeURIComponent(m[1]).trim().toUpperCase() : '');
   }, [pathname]);
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
@@ -79,8 +98,6 @@ export default function PersonDetailClient() {
   const femaleNationalComplete = femaleRecords === femaleData?.rows && femaleData.nationalComplete;
   const femaleRecordLookup = useMemo(() => femaleResultRecordLookup(femaleRecords, femaleNationalComplete, person?.country_iso2),
     [femaleRecords, femaleNationalComplete, person?.country_iso2]);
-  const [results, setResults] = useState<WcaResultRow[] | null>(null);
-  const [comps, setComps] = useState<WcaCompetition[] | null>(null);
   // 直播·非官方成绩(官方尚未收录的近期比赛)— 单独持有,只下发给成绩 tab
   const [liveResults, setLiveResults] = useState<WcaResultRow[] | null>(null);
   const [liveComps, setLiveComps] = useState<WcaCompetition[] | null>(null);
@@ -106,10 +123,12 @@ export default function PersonDetailClient() {
   );
   // 自家库 + 官网两条路都断了才会有 error;重试按钮 bump 它重跑整个加载 effect
   const [reloadKey, setReloadKey] = useState(0);
+  const { rows: results, retry: retryResults } = usePersonHistory(wcaId, reloadKey, fetchWcaPersonResults);
+  const { rows: comps, retry: retryComps } = usePersonHistory(wcaId, reloadKey, fetchWcaPersonCompetitions);
 
   useEffect(() => {
     if (!wcaId) return; // wait until the id is resolved from the URL
-    setProfile(null); setResults(null); setComps(null); setError(null);
+    setProfile(null); setError(null);
     setLiveResults(null); setLiveComps(null); setFormer([]);
     setReconLookup(null); setNonWcaTimings(null); setReconError(false);
     let cancelled = false;
@@ -124,12 +143,6 @@ export default function PersonDetailClient() {
     fetchWcaPerson(wcaId, (p) => { if (!cancelled) setProfile(p); })
       .then((p) => { if (!cancelled) setProfile(p); })
       .catch((e) => { if (!cancelled) setError(userErrorMessage(e, { zh: '选手信息加载失败，请重试。', en: 'Could not load person details.' })); });
-    fetchWcaPersonResults(wcaId, (r) => { if (!cancelled) setResults(r); })
-      .then((r) => { if (!cancelled) setResults(r); })
-      .catch(() => { /* keep degraded UI */ });
-    fetchWcaPersonCompetitions(wcaId, (c) => { if (!cancelled) setComps(c); })
-      .then((c) => { if (!cancelled) setComps(c); })
-      .catch(() => { /* keep degraded UI */ });
     fetchWcaPersonLiveResults(wcaId)
       .then((j) => { if (!cancelled) { setLiveResults(j.results); setLiveComps(j.comps); } })
       .catch(() => { /* 直播补充缺失不影响官方成绩 */ });
@@ -293,7 +306,7 @@ export default function PersonDetailClient() {
             </div>
             <PersonBestCombos wcaId={profile.person.wca_id} inclCancelled={inclCancelled} />
             <PersonResultChanges wcaId={profile.person.wca_id} isZh={isZh} results={results} comps={comps} />
-            <PersonTabs profile={profile} results={results} comps={comps} liveResults={liveResults} liveComps={liveComps} reconLookup={reconLookup} isZh={isZh} femaleRecordLookup={femaleRecordLookup} />
+            <PersonTabs retryResults={retryResults} retryComps={retryComps} profile={profile} results={results} comps={comps} liveResults={liveResults} liveComps={liveComps} reconLookup={reconLookup} isZh={isZh} femaleRecordLookup={femaleRecordLookup} />
           </>
         )}
       </main>
