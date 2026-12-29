@@ -34,6 +34,24 @@ def atomic_write(path, data):
         stream.write(data)
 
 
+def blend_receipt(path, expected=None):
+    """Hash a stable on-disk observation. Only a clean full export supplies a pre-load stamp."""
+    def stamp(s):
+        return f'{s.st_dev}:{s.st_ino}:{s.st_size}:{s.st_mtime_ns}:{s.st_ctime_ns}'
+
+    fields = {'blendBinding': 'observed'}
+    with path.open('rb') as stream:
+        start = stamp(os.fstat(stream.fileno()))
+        digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+        current = path.stat()
+        if start != stamp(os.fstat(stream.fileno())) or start != stamp(current):
+            return fields
+    fields['blendSha256'] = digest
+    if expected == start and current.st_nlink == 1 and path.resolve() == path:
+        fields['blendBinding'] = 'recorded'
+    return fields
+
+
 def _read_document(stream):
     size = os.fstat(stream.fileno()).st_size
     header = stream.read(20)

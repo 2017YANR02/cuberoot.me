@@ -2,9 +2,9 @@
 
 The module is intentionally independent from the canonical Shanghai .blend.
 It uses the existing Huangpu OSM coordinates for the Changyang Road / Dalian
-Road corner and three low-rise footprints.  The resulting GLB can be loaded as
-an additive review asset or used as a reviewed replacement for those fallback
-footprints.  No source scene, UI, atlas, or published asset is modified.
+Road corner. Only unclaimed fallback buildings are eligible for review.
+The existing city roads and any retained fallback shells must be reconciled
+before integration. No source scene, UI, atlas, or published asset is modified.
 """
 
 from __future__ import annotations
@@ -17,12 +17,18 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
 
 
 ROOT = Path(__file__).resolve().parents[3]
 MAP = ROOT / "core/packages/client/public/assets/space/shanghai-v1/huangpu.json"
-REVISION = "huangpu-road-module-20261227"
+MANIFEST = ROOT / "design/space/references/shanghai-resource-manifest-20261227.json"
+REVISION = "huangpu-road-module-20261227-r2"
+GRADE = -.65  # Same datum as refine_hongkou_river.py. Street top is -.64 m.
+FRONTAGES = (
+    ("way/1321651583", 9.4, "Corner row"),
+    ("way/1347965618", 8.8, "Riverside lane row"),
+    ("way/1332558458", 10.2, "Old block frontage"),
+)
 
 
 def material(name, color, *, roughness=0.8, metallic=0.0, emission=None, emission_strength=0.0):
@@ -46,35 +52,34 @@ def material(name, color, *, roughness=0.8, metallic=0.0, emission=None, emissio
     return mat
 
 
+def blender_point(point):
+    # Road builders use (east, height above grade, north). Blender is Z-up.
+    # export_yup then emits (east, absolute height, south) in Shanghai metres.
+    east, height, north = point
+    return east, north, GRADE + height
+
+
 def mesh_object(name, verts, faces, mat, *, parent, properties=None):
     mesh = bpy.data.meshes.new(name + " mesh")
-    mesh.from_pydata(verts, [], faces)
+    mesh.from_pydata([blender_point(point) for point in verts], [], faces)
     mesh.update()
     obj = bpy.data.objects.new(name, mesh)
-    if parent:
-        collection = parent.users_collection[0] if parent.users_collection else bpy.context.collection
-        collection.objects.link(obj)
-        obj.parent = parent
-    else:
-        bpy.context.collection.objects.link(obj)
+    parent.users_collection[0].objects.link(obj)
+    obj.parent = parent
     if mat:
         mesh.materials.append(mat)
     obj["space_export"] = True
     obj["spaceVisible"] = True
     obj["spaceModuleRevision"] = REVISION
+    obj["spaceId"] = parent["spaceId"] + "/" + name
     if properties:
         for key, value in properties.items():
             obj[key] = value
     return obj
 
 
-def world_point(x, map_y, y=0.0):
-    """Convert Huangpu map X/Y to Blender X/Y/Z with Y up."""
-    return (float(x), float(y), float(-map_y))
-
-
-def prism(name, points_map, bottom, top, mat, *, parent, properties=None):
-    points = [(float(x), float(-z)) for x, z in points_map]
+def prism(name, points, bottom, top, mat, *, parent, properties=None):
+    """Extrude an open, counterclockwise ring in Blender's horizontal plane."""
     n = len(points)
     verts = [(x, bottom, z) for x, z in points] + [(x, top, z) for x, z in points]
     faces = [tuple(range(n - 1, -1, -1)), tuple(range(n, 2 * n))]
@@ -100,7 +105,7 @@ def strip(name, path_map, width, bottom, top, mat, *, parent, properties=None):
         if length < 1e-5:
             continue
         nx, nz = -dz / length * half, dx / length * half
-        p = [(ax + nx, az + nz), (bx + nx, bz + nz), (bx - nx, bz - nz), (ax - nx, az - nz)]
+        p = [(ax - nx, az - nz), (bx - nx, bz - nz), (bx + nx, bz + nz), (ax + nx, az + nz)]
         base = len(verts)
         verts.extend([(x, bottom, z) for x, z in p] + [(x, top, z) for x, z in p])
         faces.extend([
@@ -170,10 +175,10 @@ def add_window(name, midpoint, tangent, outward, width, height, y, glass, frame,
         parent=parent, angle=angle, properties={"spaceFacadeSource": source})
     box(name + " bottom frame", (x + nx * 0.14, y - height / 2, z + nz * 0.14), (width + .14, bar, .08), frame,
         parent=parent, angle=angle, properties={"spaceFacadeSource": source})
-    box(name + " left frame", (x + nx * 0.14, y, z + nz * 0.14), (bar, height + .10, .08), frame,
-        parent=parent, angle=angle, properties={"spaceFacadeSource": source})
-    box(name + " right frame", (x + nx * 0.14, y, z + nz * 0.14), (bar, height + .10, .08), frame,
-        parent=parent, angle=angle, properties={"spaceFacadeSource": source})
+    for label, side in (("left", -1), ("right", 1)):
+        offset = side * (width + bar) / 2
+        box(name + " " + label + " frame", (x + nx * .14 + tx * offset, y, z + nz * .14 + tz * offset),
+            (bar, height, .08), frame, parent=parent, angle=angle, properties={"spaceFacadeSource": source})
 
 
 def old_frontage(name, points_map, height, source_id, *, parent, brick, trim, glass, frame):
@@ -181,10 +186,14 @@ def old_frontage(name, points_map, height, source_id, *, parent, brick, trim, gl
     pts = [(float(x), float(-y)) for x, y in points_map]
     if len(pts) > 1 and pts[0] == pts[-1]:
         pts = pts[:-1]
-    body = prism(name + " body", points_map, 0.08, height, brick, parent=parent,
-                 properties={"spaceFootprints": source_id, "spaceReplaceFallback": True})
-    # A shallow upper cornice follows each long edge.
-    centroid = (sum(x for x, _ in pts) / len(pts), sum(z for _, z in pts) / len(pts))
+    area2 = sum(x * v - u * y for (x, y), (u, v) in zip(pts, pts[1:] + pts[:1]))
+    if not area2:
+        raise ValueError("Degenerate footprint " + source_id)
+    if area2 < 0:
+        pts.reverse()
+    # Only the module root claims a footprint. Children identify their source.
+    body = prism(name + " body", pts, 0, height, brick, parent=parent,
+                 properties={"spaceFacadeSource": source_id, "spaceReplaceFallback": True})
     long_edges = []
     for i, (ax, az) in enumerate(pts):
         bx, bz = pts[(i + 1) % len(pts)]
@@ -193,10 +202,8 @@ def old_frontage(name, points_map, height, source_id, *, parent, brick, trim, gl
         if length < 4.5:
             continue
         tx, tz = dx / length, dz / length
-        # Pick the normal pointing away from the footprint centroid.
-        n1 = (-tz, tx)
-        mx, mz = (ax + bx) / 2, (az + bz) / 2
-        outward = n1 if (mx + n1[0] - centroid[0]) ** 2 + (mz + n1[1] - centroid[1]) ** 2 > (mx - n1[0] - centroid[0]) ** 2 + (mz - n1[1] - centroid[1]) ** 2 else (tz, -tx)
+        # Counterclockwise rings keep the exterior on the right, including recesses.
+        outward = (tz, -tx)
         long_edges.append((ax, az, bx, bz, length, tx, tz, outward))
         angle = math.atan2(-tz, tx)
         box(name + " cornice " + str(i), ((ax + bx) / 2 + outward[0] * .10, height + .18,
@@ -251,10 +258,37 @@ def road_lamp(name, x, map_y, *, parent, pole, fixture, source):
              properties={"spaceRoadSource": source})
 
 
-def build(destination: Path):
+def site_inputs():
     data = json.loads(MAP.read_text())
-    by_id = {item["id"]: item for item in data["polygons"]}
+    manifest = json.loads(MANIFEST.read_text())
+    if manifest["sceneId"] != "shanghai" or manifest["originWgs84"] != data["origin"]:
+        raise ValueError("Huangpu source and Shanghai manifest use different origins")
+    owners = {row["id"]: row["owner"] for row in manifest["footprints"]}
+    frontages = []
+    for key, height, label in FRONTAGES:
+        if key in owners:
+            continue
+        polygons = [p for p in data["polygons"] if p["id"] == key and p["kind"] == "building"]
+        if len(polygons) != 1 or polygons[0].get("holes") or polygons[0].get("heightSource") != "fallback":
+            raise ValueError("Review updated footprint " + key)
+        frontages.append((key, height, label, polygons[0]["points"]))
+
     by_road = {str(item["id"]): item for item in data["roads"]}
+    # Changyang continues as 950267223. The other outgoing way,
+    # 1074542776, turns onto Dalian at the shared junction.
+    start, end, turn = (by_road[key] for key in ("1074542778", "950267223", "1074542776"))
+    junction = start["points"][-1]
+    if (any(road["bridge"] for road in (start, end, turn))
+            or start["name"] != end["name"] or start["width"] != end["width"]
+            or junction != end["points"][0] or junction != turn["points"][0]):
+        raise ValueError("Review the Changyang Road / Dalian Road junction")
+    return data["origin"], frontages, start, end, turn
+
+
+def build(destination: Path):
+    origin, frontages, start, end, turn = site_inputs()
+    footprints = [key for key, *_ in frontages]
+    roads = [str(road["id"]) for road in (start, end, turn)]
 
     # Keep all module objects under one root so an editor can isolate or delete
     # the independent asset without touching the canonical city scene.
@@ -265,12 +299,15 @@ def build(destination: Path):
     bpy.context.collection.objects.link(root)
     root["spaceId"] = "authored/huangpu/road-module-20261227"
     root["spaceModuleRevision"] = REVISION
-    root["spaceSource"] = "core/packages/client/public/assets/space/shanghai-v1/huangpu.json"
-    root["spaceCoordinateSystem"] = "Huangpu OSM local X,-Y to Blender X,Y-up,Z"
-    root["spaceFootprints"] = "way/1321651583,way/1332558458,way/1347965618"
-    root["spaceRoadSources"] = "39675165,950267223,1074542776,1074542778"
-    root["spaceReviewCamera"] = "eye=(779.33,1.98,704.04), heading +X 8.5deg"
-    root["spaceEstimated"] = "facade floor heights, window rhythm, street furniture and lighting"
+    root["spaceSource"] = str(MAP.relative_to(ROOT))
+    root["spaceSourceReference"] = str(MANIFEST.relative_to(ROOT))
+    root["spaceCoordinateSystem"] = "Shanghai Y-up metres, X east and Z south"
+    root["spaceContract"] = "standalone-review-only"
+    root["spaceOriginWgs84"] = origin
+    root["spaceAnchorXZ"] = list(map(float, turn["points"][0]))
+    root["spaceFootprints"] = ",".join(footprints)
+    root["spaceRoadSources"] = ",".join(roads)
+    root["spaceEstimated"] = "sidewalk, curb, facade heights, window rhythm, street furniture and lighting"
 
     asphalt = material("Huangpu road asphalt", (.075, .083, .09), roughness=.92)
     asphalt_edge = material("Huangpu road edge", (.16, .17, .18), roughness=.82)
@@ -289,28 +326,24 @@ def build(destination: Path):
 
     # Existing road centerlines from the Huangpu map.  The small overlap at
     # the junction is intentional so the corner reads as a single paved plane.
-    changyang = by_road["1074542778"]["points"]
-    changyang2 = by_road["1074542776"]["points"]
-    dalian = by_road["950267223"]["points"]
-    strip("Changyang Road corner asphalt", changyang + changyang2[1:], 11.0, .015, .055, asphalt,
-          parent=root, properties={"spaceRoadSource": "1074542778,1074542776", "spaceRoadName": "长阳路"})
-    strip("Dalian Road corner asphalt", dalian, 14.0, .02, .06, asphalt,
-          parent=root, properties={"spaceRoadSource": "950267223", "spaceRoadName": "大连路"})
-    # A raised river-facing sidewalk and a narrow side lane.
-    strip("Corner river sidewalk", [(790, -603), (846, -660), (908, -726)], 3.1, .07, .14, paving,
-          parent=root, properties={"spaceRoadName": "沿江步道"})
+    strip("Changyang Road corner asphalt", start["points"] + end["points"][1:], start["width"], -.03, .01,
+          asphalt, parent=root, properties={"spaceRoadSource": ",".join(roads[:2]), "spaceRoadName": start["name"]})
+    strip("Dalian Road corner asphalt", turn["points"], turn["width"], -.03, .01, asphalt,
+          parent=root, properties={"spaceRoadSource": roads[2], "spaceRoadName": turn["name"]})
+    # Sidewalk and curb positions are estimates along the street.
+    strip("Corner sidewalk", [(790, -603), (846, -660), (908, -726)], 3.1, .07, .14, paving,
+          parent=root, properties={"spaceRoadSource": roads[0]})
     strip("Corner curb line", [(790, -600), (846, -657), (908, -723)], .30, .14, .26, asphalt_edge,
-          parent=root, properties={"spaceRoadName": "沿江步道路缘"})
+          parent=root, properties={"spaceRoadSource": roads[0]})
 
-    # Paving joints and two crossing strips make the foreground legible at the
-    # supplied two-to-one film camera without relying on a texture atlas.
+    # Paving and lane markings are local visual estimates.
     for i in range(7):
         x = 800 + i * 16
         line_box("Sidewalk cross joint %02d" % i, (x, -612 - i * 15), (x + 2.1, -612 - i * 15),
-                 .035, .018, .15, paving_joint, parent=root)
+                 .035, .018, .14, paving_joint, parent=root)
     for i in range(5):
         line_box("Corner lane marking %02d" % i, (846 + i * 17, -654 - i * 17),
-                 (851 + i * 17, -659 - i * 17), .12, .012, .067, paving_joint, parent=root)
+                 (851 + i * 17, -659 - i * 17), .12, .012, .01, paving_joint, parent=root)
 
     # Street furniture follows the outside edge of the walk, leaving the road
     # clear for the film's pedestrian and vehicle passes.
@@ -319,24 +352,17 @@ def build(destination: Path):
                  properties={"spaceRoadFurniture": "bollard"})
         box("Corner bollard cap %02d" % i, (x, .93, -y), (.26, .08, .26), trim, parent=root)
     for i, (x, y) in enumerate(((816, -628), (870, -683), (912, -725))):
-        road_lamp("Riverfront lamp %02d" % i, x, y, parent=root, pole=pole, fixture=lamp,
-                  source="Changyang Road / river walk")
+        road_lamp("Street lamp %02d" % i, x, y, parent=root, pole=pole, fixture=lamp, source=roads[0])
 
-    # Three fallback footprints are rebuilt as low-rise brick/stucco street
-    # elevations.  Their OSM IDs remain attached for a future exact replacement
-    # pass in the canonical scene.
-    for key, height, label in (("way/1321651583", 9.4, "Corner row"),
-                               ("way/1347965618", 8.8, "Riverside lane row"),
-                               ("way/1332558458", 10.2, "Old block frontage")):
-        item = by_id[key]
-        old_frontage(label, item["points"], height, key, parent=root, brick=brick,
+    for key, height, label, points in frontages:
+        old_frontage(label, points, height, key, parent=root, brick=brick,
                      trim=trim, glass=glass, frame=frame)
 
     # A modest corner sign and two plane trees give scale without making a new
     # skyline or duplicating the city's authored towers.
     box("Corner wayfinding sign", (936, 2.42, 727), (1.2, .9, .07), sign, parent=root,
-        properties={"spaceRoadFurniture": "wayfinding", "spaceText": "杨树浦路"})
-    box("Corner wayfinding post", (936, .15, 727), (.08, 2.25, .08), pole, parent=root)
+        properties={"spaceRoadFurniture": "wayfinding"})
+    box("Corner wayfinding post", (936, 1.125, 727), (.08, 2.25, .08), pole, parent=root)
     for i, (x, y, r) in enumerate(((883, -614, 1.8), (968, -693, 1.55))):
         cylinder("Plane tree trunk %02d" % i, (x, .1, -y), .18, 3.2, frame, parent=root,
                  properties={"spaceRoadFurniture": "tree"})
@@ -349,6 +375,8 @@ def build(destination: Path):
 
     # World setup is kept neutral.  The asset relies on the host /space scene
     # for water, sky, and time-of-day shading.
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new("Huangpu road review")
     scene.world.color = (.025, .03, .04)
     bpy.context.view_layer.update()
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -356,7 +384,10 @@ def build(destination: Path):
     if staging.exists():
         staging.unlink()
     bpy.ops.object.select_all(action="DESELECT")
-    for obj in [root, *root.children_recursive]:
+    export_objects = [root, *root.children_recursive]
+    if len({obj["spaceId"] for obj in export_objects}) != len(export_objects):
+        raise ValueError("Duplicate Huangpu module ID")
+    for obj in export_objects:
         obj.select_set(True)
     result = bpy.ops.export_scene.gltf(
         filepath=str(staging), export_format="GLB", use_selection=True,
@@ -371,8 +402,10 @@ def build(destination: Path):
         "bytes": destination.stat().st_size,
         "revision": REVISION,
         "source": str(MAP.relative_to(ROOT)),
-        "footprints": ["way/1321651583", "way/1332558458", "way/1347965618"],
-        "roadSources": ["1074542778", "1074542776", "950267223"],
+        "footprints": footprints,
+        "roadSources": roads,
+        "junctionXZ": turn["points"][0],
+        "originWgs84": origin,
         "objects": 1 + len(root.children_recursive),
     }, ensure_ascii=False, indent=2), flush=True)
 

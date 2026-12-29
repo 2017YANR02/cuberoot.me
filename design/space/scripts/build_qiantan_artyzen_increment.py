@@ -2,17 +2,16 @@
 
 This script deliberately creates a new Blender scene and never opens or writes the
 canonical Shanghai .blend.  The geometry follows the existing bankF04 procedural
-module and way/1332566567 footprint.  It uses only procedural PBR materials, so the
-result can be loaded as an optional GLB increment without third-party assets.
+module and way/1332566567 footprint. The reviewed city already owns this site.
+Use the procedural variant in isolation to avoid overlapping both hotels.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import math
-import os
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Sequence
 
 import bpy
 
@@ -20,17 +19,35 @@ ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / ".tmp/cache/qiantan-artyzen-exterior.glb"
 META = ROOT / ".tmp/cache/qiantan-artyzen-exterior.json"
 
-# bankF04's existing block anchor and facade frame.  Coordinates are Three.js
-# world coordinates.  Blender stores the same point as (x, -z, y) and the glTF
-# exporter converts it back to Y-up.
-ANCHOR_X, ANCHOR_Z = -2214.0, 11489.0
-FRAME_U0, FRAME_V0 = 24.0, 33.1
-HEADING = math.atan2(15.6, -90.8)
+MAP = ROOT / "core/packages/client/public/assets/space/shanghai-v1/huangpu.json"
+SITE = "core/packages/client/app/[lang]/space/space-shanghai-bank-f04.ts"
+WAY = "way/1332566567"
+ANCHOR = (-2214.0, -.65, 11489.0)
+
+
+def site_plan():
+    # Match block().outline() and bankF04's southeast to northeast edge.
+    # Removing the closing vertex before taking indices 4 and 5 matters.
+    parcel, = [p for p in json.loads(MAP.read_text())["polygons"] if p["id"] == WAY]
+    ring = parcel["points"][:]
+    if ring[-1] == ring[0]:
+        ring.pop()
+    if len(ring) != 6 or parcel.get("holes"):
+        raise ValueError("Review changed bankF04 outline")
+    se, ne = ring[4:]
+    if se[1] <= ne[1] or ne[0] <= ring[0][0]:
+        raise ValueError("Review bankF04 corner ordering")
+    heading = math.atan2(ne[0] - se[0], se[1] - ne[1])
+    end = math.dist(ne, se) - .56
+    return (ring, ne, heading, .5 - math.dist(ne, ring[0]), .5 - math.dist(ring[3], se),
+            end - math.dist(ring[2], ring[3]) + 1, end)
+
+
+RING, ORIGIN, HEADING, WEST, WING, ELBOW, END = site_plan()
 CU, SU = math.cos(HEADING), math.sin(HEADING)
 
 # Existing bankF04 dimensions in local metres.
-WEST, EAST = -93.8553390116, -0.5
-WING, ELBOW, END = -97.8181061656, 73.6970809409, 91.5703424502
+EAST = -.5
 DECK = 11.85
 NORTH_TOP, NORTH_CAP = 49.05, 52.33
 SOUTH_TOP, SOUTH_CAP = 64.55, 68.27
@@ -42,14 +59,14 @@ TARGET_COLLECTION = None
 
 def world_web(u: float, v: float) -> tuple[float, float]:
     """Convert bankF04 local u/v to the existing web x/z world coordinates."""
-    x = ANCHOR_X + FRAME_U0 + u * CU - v * SU
-    z = ANCHOR_Z + FRAME_V0 + u * SU + v * CU
+    x = ORIGIN[0] + u * CU - v * SU
+    z = ORIGIN[1] + u * SU + v * CU
     return x, z
 
 
 def blender_point(u: float, y: float, v: float) -> tuple[float, float, float]:
     x, z = world_web(u, v)
-    return x, -z, y
+    return x, -z, ANCHOR[1] + y
 
 
 def make_material(name: str, color: tuple[float, float, float], metallic: float,
@@ -72,8 +89,6 @@ def make_material(name: str, color: tuple[float, float, float], metallic: float,
             bsdf.inputs["Emission"].default_value = (*emission, 1.0)
         if "Emission Strength" in bsdf.inputs:
             bsdf.inputs["Emission Strength"].default_value = strength
-        elif "Emission Strength" in bsdf.inputs:
-            bsdf.inputs["Emission Strength"].default_value = strength
     return mat
 
 
@@ -93,14 +108,15 @@ def mesh_object(name: str, verts: Sequence[tuple[float, float, float]],
         obj.parent = parent
     obj["space_export"] = True
     obj["space_kind"] = kind
-    if space_id:
-        obj["spaceId"] = space_id
+    obj["spaceId"] = space_id or parent["spaceId"] + "/" + name
     return obj
 
 
 def add_box(name: str, u: float, y: float, v: float, du: float, dy: float, dv: float,
             material, *, parent=None, bevel: float = 0.0, kind: str = "mesh"):
     """Add a local-u/local-v box, then convert its vertices to Blender Z-up."""
+    if min(du, dy, dv) <= 0:
+        raise ValueError("Non-positive dimensions on " + name)
     hu, hy, hv = du / 2.0, dy / 2.0, dv / 2.0
     points = [
         blender_point(u - hu, y - hy, v - hv), blender_point(u + hu, y - hy, v - hv),
@@ -108,8 +124,8 @@ def add_box(name: str, u: float, y: float, v: float, du: float, dy: float, dv: f
         blender_point(u - hu, y - hy, v + hv), blender_point(u + hu, y - hy, v + hv),
         blender_point(u + hu, y + hy, v + hv), blender_point(u - hu, y + hy, v + hv),
     ]
-    faces = [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1),
-             (1, 5, 6, 2), (2, 6, 7, 3), (4, 0, 3, 7)]
+    faces = [(3, 2, 1, 0), (5, 6, 7, 4), (1, 5, 4, 0),
+             (2, 6, 5, 1), (3, 7, 6, 2), (7, 3, 0, 4)]
     obj = mesh_object(name, points, faces, material, parent=parent, kind=kind)
     if bevel > 0:
         modifier = obj.modifiers.new("small edge softening", "BEVEL")
@@ -126,18 +142,18 @@ def add_prism(name: str, plan: Sequence[tuple[float, float]], lo: float, hi: flo
     bottom = [blender_point(u, lo, v) for u, v in plan]
     top = [blender_point(u, hi, v) for u, v in plan]
     verts = bottom + top
-    faces: list[tuple[int, ...]] = [tuple(range(n - 1, -1, -1)), tuple(range(n, 2 * n))]
+    # The positive local V axis maps to negative Blender Y.
+    faces: list[tuple[int, ...]] = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))]
     for i in range(n):
         j = (i + 1) % n
-        faces.append((i, j, n + j, n + i))
+        faces.append((n + i, n + j, j, i))
     return mesh_object(name, verts, faces, material, parent=parent, kind=kind)
 
 
 def add_vertical_cylinder(name: str, u: float, y: float, v: float, radius: float,
                           height: float, material, *, parent=None, vertices: int = 16):
-    x, z = world_web(u, v)
     bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=height,
-                                        location=(x, -z, y + height / 2))
+                                        location=blender_point(u, y + height / 2, v))
     obj = bpy.context.object
     obj.name = name
     if TARGET_COLLECTION is not None:
@@ -149,13 +165,13 @@ def add_vertical_cylinder(name: str, u: float, y: float, v: float, radius: float
         obj.parent = parent
     obj["space_export"] = True
     obj["space_kind"] = "railing"
+    obj["spaceId"] = parent["spaceId"] + "/" + name
     return obj
 
 
 def add_facade_grid(prefix: str, u0: float, u1: float, v0: float, v1: float,
                     top: float, cap: float, materials: dict, *, parent=None,
-                    bays_u: int = 24, bays_v: int = 12, lit_seed: int = 0,
-                    accent_side: str = "east"):
+                    bays_u: int, bays_v: int, bays_west: int, lit_seed: int):
     """Create a deep curtain-wall shell with varied mullions and window lights."""
     glass, dark, rib, trim, warm, violet = (materials[k] for k in
                                              ("glass", "dark", "rib", "trim", "warm", "violet"))
@@ -164,23 +180,26 @@ def add_facade_grid(prefix: str, u0: float, u1: float, v0: float, v1: float,
             (v0 + v1) / 2, u1 - u0, cap - DECK, v1 - v0, dark,
             parent=parent, kind="hotel-interior-shadow")
 
-    # Four facade planes.  Each face has independently addressed panes,
+    # Each exposed face has independently addressed panes,
     # occasional warm windows, and offset vertical fins.
-    def face_u(v: float, side: int, label: str):
-        step = (u1 - u0) / bays_u
-        for i in range(bays_u):
+    def face_u(v: float, side: int, label: str, count: int):
+        step = (u1 - u0) / count
+        for i in range(count):
             a = u0 + i * step + .13
             b = u0 + (i + 1) * step - .13
-            pane = add_box(f"{prefix} {label} pane {i:02d}", (a + b) / 2,
-                           (DECK + top) / 2, v + side * .03, b - a,
-                           top - DECK - .12, .075, glass, parent=parent,
-                           kind="curtain-wall-pane")
+            add_box(f"{prefix} {label} pane {i:02d}", (a + b) / 2,
+                    (DECK + top) / 2, v + side * .03, b - a,
+                    top - DECK - .12, .075, glass, parent=parent,
+                    kind="curtain-wall-pane")
             if (i * 17 + lit_seed) % 9 in (0, 3, 7):
                 add_box(f"{prefix} {label} warm bay {i:02d}", (a + b) / 2,
                         DECK + 1.3 + ((i * 5 + lit_seed) % max(1, int((top-DECK-2)/3.1))) * 3.1,
                         v + side * .082, b - a - .12, 1.05, .035, warm,
                         parent=parent, kind="night-window")
-        for i in range(bays_u + 1):
+        for i in range(count + 1):
+            # bankF04 shares one south fin at the tower and wing junction.
+            if v == END and u1 == WEST and i == count:
+                continue
             u = u0 + i * step
             add_box(f"{prefix} {label} fin {i:02d}", u, (DECK + top) / 2,
                     v + side * .17, .13, top - DECK + .16, .33, rib,
@@ -191,9 +210,9 @@ def add_facade_grid(prefix: str, u0: float, u1: float, v0: float, v1: float,
                     y, v + side * .19, u1 - u0 + .16, .075, .27, trim,
                     parent=parent, kind="facade-transom")
 
-    def face_v(u: float, side: int, label: str):
-        step = (v1 - v0) / bays_v
-        for i in range(bays_v):
+    def face_v(u: float, side: int, label: str, stop: float, count: int):
+        step = (stop - v0) / count
+        for i in range(count):
             a = v0 + i * step + .13
             b = v0 + (i + 1) * step - .13
             add_box(f"{prefix} {label} pane {i:02d}", u + side * .03,
@@ -205,7 +224,7 @@ def add_facade_grid(prefix: str, u0: float, u1: float, v0: float, v1: float,
                         DECK + 2.0 + ((i * 3 + lit_seed) % max(1, int((top-DECK-2)/3.1))) * 3.1,
                         (a + b) / 2, .035, 1.02, b - a - .12, warm,
                         parent=parent, kind="night-window")
-        for i in range(bays_v + 1):
+        for i in range(count + 1):
             v = v0 + i * step
             add_box(f"{prefix} {label} fin {i:02d}", u + side * .17,
                     (DECK + top) / 2, v, .33, top - DECK + .16, .13, rib,
@@ -213,13 +232,14 @@ def add_facade_grid(prefix: str, u0: float, u1: float, v0: float, v1: float,
         for k in range(1, max(1, int((top - DECK) / 3.1)) + 1):
             y = DECK + k * 3.1
             add_box(f"{prefix} {label} transom {k:02d}", u + side * .19,
-                    y, (v0 + v1) / 2, .27, .075, v1 - v0 + .16, trim,
+                    y, (v0 + stop) / 2, .27, .075, stop - v0 + .16, trim,
                     parent=parent, kind="facade-transom")
 
-    face_u(v0, -1, "front")
-    face_u(v1, 1, "river")
-    face_v(u0, -1, "west")
-    face_v(u1, 1, "east")
+    face_u(v0, -1, "front", 1)
+    face_u(v1, 1, "river", bays_u)
+    face_v(u0, -1, "west", ELBOW if u0 == WEST and v1 == END else v1, bays_west)
+    if bays_v:
+        face_v(u1, 1, "east", v1, bays_v)
 
     # Non-periodic vertical accent channels prevent the regular grid from
     # reading as a tiled texture at night. They stop at different floors.
@@ -248,33 +268,32 @@ def add_facade_grid(prefix: str, u0: float, u1: float, v0: float, v1: float,
             bevel=.03, kind="roof-cap")
 
 
-def add_entry(prefix: str, u: float, v: float, width: float, depth: float,
-              materials: dict, parent=None):
-    """Add a recessed portal, canopy, mullions and a warm threshold."""
+def add_entry(prefix: str, station: float, west_side: bool, materials: dict, parent=None):
+    """Place each entrance on its own side of the block, as in bankF04.entry."""
     metal, glass, warm, stone, dark = (materials[k] for k in
                                        ("silver", "lobby", "warm", "stone", "dark"))
-    add_box(prefix + " portal wall", u, 3.05, v, width, 5.9, .15, glass,
-            parent=parent, kind="entry-glazing")
-    add_box(prefix + " portal recess", u, 2.96, v - .12, width - .8, 5.45,
-            .045, dark, parent=parent, kind="entry-recess")
+    width, depth, height = (13.14, 8.4, 7.22) if west_side else (10.8, 3.3, 4.19)
+
+    def panel(label, along, y, out, w, h, d, material, kind):
+        u, v = (WEST - .5 - out, station + along) if west_side else (out, station - along)
+        add_box(prefix + " " + label, u, y, v, d, h, w, material, parent=parent, kind=kind)
+
+    panel("portal wall", 0, 2.12, .16, width, 3.69, .15, glass, "entry-glazing")
+    panel("portal recess", 0, 2.12, .06, width - .8, 3.69, .045, dark, "entry-recess")
     for i in range(7):
-        x = u - (width - 1.4) / 2 + (width - 1.4) * i / 6
-        add_box(prefix + f" jamb {i}", x, 3.0, v - .23, .09, 5.8, .28, metal,
-                parent=parent, kind="entry-mullion")
-    add_box(prefix + " canopy", u, 6.15, v - depth / 2, width + 2.3, .28,
-            depth, metal, parent=parent, bevel=.08, kind="entry-canopy")
-    add_box(prefix + " canopy underside", u, 6.0, v - depth / 2 - .04, width + 1.9,
-            .07, depth - .5, warm, parent=parent, kind="entry-light")
+        along = (width - 1.4) * (i / 6 - .5)
+        panel(f"jamb {i}", along, 2.12, .23, .09, 3.71, .28, metal, "entry-mullion")
+    panel("canopy", 0, height, depth / 2, width, .32, depth, metal, "entry-canopy")
+    panel("canopy underside", 0, height - .18, depth / 2, width - .18, .06,
+          depth - .16, warm, "entry-light")
     for side in (-1, 1):
-        add_box(prefix + f" canopy support {side}", u + side * (width / 2 + .55),
-                3.0, v - depth + .24, .24, 5.9, .24, stone, parent=parent,
-                bevel=.03, kind="entry-support")
-    add_box(prefix + " threshold", u, .245, v - depth / 2, width + 2.5, .16,
-            depth + 1.2, stone, parent=parent, kind="entry-threshold")
+        panel(f"canopy support {side}", side * (width / 2 - .55), (height + GROUND) / 2,
+              depth - .24, .24, height - GROUND, .24, stone, "entry-support")
+    span = 25.6 if west_side else 10.8
+    panel("threshold", 0, GROUND - .09, depth / 2, span + 3, .28, depth + .71, stone, "entry-threshold")
     for i in range(5):
-        x = u - width / 2 + (i + .5) * width / 5
-        add_box(prefix + f" threshold light {i}", x, .34, v - depth / 2 - .06,
-                .18, .03, .18, warm, parent=parent, kind="entry-light")
+        panel(f"threshold light {i}", (i - 2) * width / 5, GROUND + .07, depth / 2,
+              .18, .03, .18, warm, "entry-light")
 
 
 def add_terrace(materials: dict, parent=None):
@@ -282,12 +301,12 @@ def add_terrace(materials: dict, parent=None):
     deck, rail, stone, shrub, warm = (materials[k] for k in
                                       ("terrace", "silver", "stone", "shrub", "warm"))
     u0, u1 = WEST + 1.0, EAST - 3.6
-    v0, v1 = END + .45, END + 7.1
+    v0, v1 = END, END + 7.1
     add_box("Riverside terrace lower deck", (u0 + u1) / 2, DECK + .12,
             (v0 + v1) / 2, u1 - u0, .24, v1 - v0, deck, parent=parent,
             kind="riverfront-terrace")
     add_box("Riverside terrace upper deck", (u0 + u1) / 2, DECK + 1.1,
-            v1 - .62, u1 - 2.4, .20, 1.05, stone, parent=parent,
+            v1 - .62, u1 - u0 - 2.4, .20, 1.05, stone, parent=parent,
             kind="riverfront-terrace")
     # Guardrail and intermittent lit posts.
     add_box("Riverside terrace rail", (u0 + u1) / 2, DECK + 1.35, v1,
@@ -304,8 +323,8 @@ def add_terrace(materials: dict, parent=None):
                     v1 - .92, .06, .08, .06, warm, parent=parent,
                     kind="terrace-light")
     # Low planting beds break up the broad deck from the river-facing camera.
-    for i in range(5):
-        u = u0 + 7.1 + i * 15.4
+    for i in range(int((u1 - u0) // 5.5)):
+        u = u0 + 2.75 + i * 5.5
         add_box(f"Riverside terrace bed {i}", u, DECK + .48, v0 + 1.05,
                 5.3, .34, 1.55, shrub, parent=parent, kind="terrace-planting")
         add_box(f"Riverside terrace bed edge {i}", u, DECK + .70, v0 + 1.05,
@@ -315,8 +334,11 @@ def add_terrace(materials: dict, parent=None):
 def add_podium(materials: dict, parent=None):
     dark, lobby, silver, stone, trim, warm = (materials[k] for k in
                                                ("dark", "lobby", "silver", "stone", "trim", "warm"))
-    plan = [(WEST - 1.0, 0.0), (EAST, 0.0), (EAST, END),
-            (WING, END), (WING, ELBOW), (WEST - 1.0, ELBOW)]
+    # Transform the original closed site's six corners into the hotel frame.
+    plan = [((x - ORIGIN[0]) * CU + (z - ORIGIN[1]) * SU,
+             (z - ORIGIN[1]) * CU - (x - ORIGIN[0]) * SU) for x, z in RING]
+    if sum(u * w - x * v for (u, v), (x, w) in zip(plan, plan[1:] + plan[:1])) < 0:
+        plan.reverse()
     add_prism("Shared L-shaped hotel podium", plan, GROUND, DECK, dark,
               parent=parent, kind="shared-podium")
     # Transparent lower curtain wall on the road and river edges.
@@ -335,7 +357,7 @@ def add_podium(materials: dict, parent=None):
                         abs(du) / bays - .16, 10.8, .075, lobby,
                         parent=parent, kind="podium-glazing")
                 add_box(f"Podium edge {edge} mullion {i:02d}", u0 + i * du / bays,
-                        6.0, v + (.17 if dv == 0 else 0), .12, 10.95,
+                        6.0, v - math.copysign(.17, du), .12, 10.95,
                         .28, silver, parent=parent, kind="podium-mullion")
         else:
             bays = max(4, int(length / 2.1))
@@ -344,7 +366,7 @@ def add_podium(materials: dict, parent=None):
                 add_box(f"Podium edge {edge} lobby pane {i:02d}", u, 6.0, cv,
                         .075, 10.8, abs(dv) / bays - .16, lobby,
                         parent=parent, kind="podium-glazing")
-                add_box(f"Podium edge {edge} mullion {i:02d}", u + .17, 6.0,
+                add_box(f"Podium edge {edge} mullion {i:02d}", u + math.copysign(.17, dv), 6.0,
                         v0 + i * dv / bays, .28, 10.95, .12,
                         silver, parent=parent, kind="podium-mullion")
         # continuous sill and roof fascia
@@ -362,11 +384,11 @@ def add_podium(materials: dict, parent=None):
     add_box("Podium central bronze lantern", (WEST+EAST)/2, DECK + .38,
             45.2, 19.0, .24, 8.8, trim, parent=parent, kind="podium-lantern")
     for i in range(7):
-        u = WEST + 16.2 + i * 11.2
+        u = WEST + (i + .5) * (EAST - WEST) / 7
         add_box(f"Podium lantern rib {i}", u, DECK + 1.12, 45.2, .17, 1.58,
                 8.98, silver, parent=parent, kind="podium-lantern")
         if i % 2 == 0:
-            add_box(f"Podium lantern light {i}", u, DECK + .42, 45.2, 5.2,
+            add_box(f"Podium lantern light {i}", u, DECK + .42, 45.2, (EAST - WEST) / 7,
                     .05, .08, warm, parent=parent, kind="podium-light")
 
 
@@ -382,9 +404,14 @@ def build():
     root["space_export"] = True
     root["spaceId"] = "increment/qiantan-artyzen-exterior"
     root["spacePudongSite"] = "bankF04"
-    root["spaceSource"] = "bankF04 procedural module, way/1332566567"
-    root["spaceContract"] = "standalone-additive"
-    root["spaceEstimated"] = True
+    root["spaceSource"] = SITE
+    root["spaceSourceReference"] = str(MAP.relative_to(ROOT))
+    root["spaceBaseAsset"] = "authored/pudong/bankF04"
+    root["spaceFootprints"] = WAY
+    root["spaceAnchorXZ"] = [ANCHOR[0], ANCHOR[2]]
+    root["spaceCoordinateSystem"] = "Shanghai Y-up metres, X east and Z south"
+    root["spaceContract"] = "standalone-review-only"
+    root["spaceEstimated"] = "facade detail, lighting, canopy fittings, terrace and planting"
 
     materials = {
         "glass": make_material("Artyzen curtain glass", (0.095, 0.16, 0.24), .30, .19,
@@ -416,17 +443,16 @@ def build():
     add_podium(materials, parent=root)
     add_facade_grid("The Shang north tower", WEST, EAST, .54, 40.7,
                     NORTH_TOP, NORTH_CAP, materials, parent=root,
-                    bays_u=26, bays_v=12, lit_seed=11)
+                    bays_u=1, bays_v=11, bays_west=10, lit_seed=11)
     add_facade_grid("Artyzen Habitat south tower", WEST, EAST, 55.72, END,
                     SOUTH_TOP, SOUTH_CAP, materials, parent=root,
-                    bays_u=26, bays_v=10, lit_seed=23)
+                    bays_u=4, bays_v=8, bays_west=3, lit_seed=23)
     # Lower south wing of Habitat, matching the L return on Chuntiao Road.
     add_facade_grid("Artyzen Habitat low wing", WING, WEST, ELBOW, END,
-                    SOUTH_TOP + 1.0, SOUTH_TOP + 1.0, materials, parent=root,
-                    bays_u=3, bays_v=5, lit_seed=31)
-    add_entry("Chuntiao Road hotel arrival", WEST - 1.6, 25.5, 14.6, 5.6,
-              materials, parent=root)
-    add_entry("South hotel arrival", -29.0, 55.2, 12.8, 4.8, materials, parent=root)
+                    SOUTH_TOP, SOUTH_TOP + 1.0, materials, parent=root,
+                    bays_u=3, bays_v=0, bays_west=4, lit_seed=31)
+    add_entry("Chuntiao Road hotel arrival", 47.94, True, materials, parent=root)
+    add_entry("South hotel arrival", 62.0, False, materials, parent=root)
     add_terrace(materials, parent=root)
 
     # Add a small riverside stair and edge lights so the lower terrace reads
@@ -437,7 +463,7 @@ def build():
                 1.32, .18, .92, materials["stone"], parent=root,
                 kind="riverfront-stair")
     for i in range(12):
-        add_box(f"Riverside edge light {i:02d}", WEST + 6 + i * 7.2,
+        add_box(f"Riverside edge light {i:02d}", WEST + (i + .5) * (EAST - WEST) / 12,
                 DECK + .46, END + 7.28, .08, .18, .08, materials["warm"],
                 parent=root, kind="riverfront-light")
 
@@ -449,10 +475,12 @@ def build():
     bpy.context.scene["space_asset"] = "qiantan-artyzen-exterior"
     bpy.context.scene["space_schema"] = "standalone-increment-v1"
     bpy.context.scene["space_source_way"] = 1332566567
-    bpy.context.scene["space_world_anchor"] = [ANCHOR_X, -0.65, ANCHOR_Z]
+    bpy.context.scene["space_world_anchor"] = list(ANCHOR)
     bpy.context.scene["space_y_up"] = True
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    if len({obj["spaceId"] for obj in collection.objects}) != len(collection.objects):
+        raise ValueError("Duplicate Qiantan hotel module ID")
     bpy.ops.object.select_all(action="DESELECT")
     for obj in collection.objects:
         obj.hide_set(False)
@@ -472,8 +500,11 @@ def build():
     summary = {
         "asset": "qiantan-artyzen-exterior",
         "site": "bankF04",
-        "sourceWay": "way/1332566567",
-        "sourceModule": "core/packages/client/app/[lang]/space/space-shanghai-bank-f04.ts",
+        "sourceWay": WAY,
+        "sourceModule": SITE,
+        "sourceMap": str(MAP.relative_to(ROOT)),
+        "contract": root["spaceContract"],
+        "baseAsset": root["spaceBaseAsset"],
         "output": str(OUTPUT.relative_to(ROOT)),
         "sha256": digest,
         "bytes": OUTPUT.stat().st_size,
@@ -482,9 +513,9 @@ def build():
         "features": ["shared podium", "two hotel towers", "road arrival portal", "south arrival portal",
                      "riverside terrace", "terrace stair and rail", "curtain wall fins",
                      "varied warm windows", "violet night channels"],
-        "estimated": ["bay spacing", "room-light states", "terrace planting", "entry canopy dimensions"],
+        "estimated": ["bay spacing", "room-light states", "terrace, stairs and planting", "entry canopy fittings"],
         "coordinates": {"frame": "bankF04 local u/v transformed to existing web x/z",
-                        "anchor": [ANCHOR_X, -0.65, ANCHOR_Z],
+                        "anchor": list(ANCHOR), "frameOriginXZ": ORIGIN,
                         "headingDegrees": math.degrees(HEADING)},
         "centralSceneModified": False,
         "thirdPartyAssets": False,

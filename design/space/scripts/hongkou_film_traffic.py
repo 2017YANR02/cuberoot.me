@@ -31,38 +31,24 @@ import bpy
 from mathutils import Vector
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
+MAP = ROOT / "core/packages/client/public/assets/space/shanghai-v1/huangpu.json"
 DEFAULT_OUTPUT = ROOT / ".tmp/cache/hongkou-film11-traffic.glb"
 FPS = 30
 END_FRAME = 360
+ROAD_Y = -.64  # space-shanghai-bridges.ts, non-bridge roadLevels().
 
 
-# Coordinates are in the web frame [X, Z] used by shanghai-v1/huangpu.json.
-# They follow the OSM ways nearest the film camera.  The paths are deliberately
-# sparse.  They are a visual placeholder, not a new road survey.
-ROUTES = {
-    "binjiang-457547879": {
-        "osm": 457547879,
-        "name": "滨江大道",
-        "width": 8.0,
-        "points": [(2447.8, 788.3), (2260.0, 801.0), (2040.0, 814.0),
-                   (1810.0, 823.0), (1570.0, 821.0), (1266.0, 818.4)],
-    },
-    "yincheng-40784659": {
-        "osm": 40784659,
-        "name": "银城路",
-        "width": 11.5,
-        "points": [(1298.7, 1082.4), (1110.0, 1082.0), (910.0, 1084.0),
-                   (700.0, 1088.0), (462.3, 1094.0)],
-    },
-    "jimo-43779757": {
-        "osm": 43779757,
-        "name": "即墨路",
-        "width": 6.0,
-        "points": [(987.1, 1606.0), (950.0, 1529.1), (875.0, 1390.0),
-                   (800.0, 1225.0), (739.6, 1035.5)],
-    },
-}
+def mapped_routes():
+    # Preserve bends, widths and direction. Simplified chords can leave the road.
+    roads = {r["id"]: r for r in json.loads(MAP.read_text())["roads"] if "id" in r}
+    routes = {}
+    for key, osm in (("binjiang", 457547879), ("yincheng", 40784659), ("jimo", 43779757)):
+        road = roads[osm]
+        if road["bridge"] or road["oneway"] not in (-1, 0, 1) or len(road["points"]) < 2:
+            raise ValueError(f"Review Shanghai traffic road {osm}")
+        routes[f"{key}-{osm}"] = road
+    return routes
 
 
 def web_to_blender(point: tuple[float, float], height: float = 0.0) -> Vector:
@@ -164,7 +150,7 @@ def make_vehicle(kind: str, parent: bpy.types.Object, paint, glass, tyre, trim,
     for x in (-length * .33, length * .33):
         for y in (-width * .53, width * .53):
             cube("wheel", (.64 if kind == "bus" else .54, .16, .64 if kind == "bus" else .54),
-                 (x, y, .42), tyre, parent, .06)
+                 (x, y, .32 if kind == "bus" else .27), tyre, parent, .06)
     for y in (-width * .32, width * .32):
         cube("headlamp", (.09, .22 if kind != "bus" else .27, .13), (length / 2 + .09, y, .78), white_light, parent, .02)
         cube("tail-lamp", (.09, .22 if kind != "bus" else .27, .13), (-length / 2 - .09, y, .78), red_light, parent, .02)
@@ -194,14 +180,20 @@ def animate_vehicle(obj: bpy.types.Object, points: list[tuple[float, float]], st
     """Animate one vehicle along a route and add a cyclic action modifier."""
 
     total = route_length(points)
-    # Keep a single route cycle. The object jumps only at the off-camera route
-    # ends and can be replaced by a runtime traffic actor if needed.
-    frames = [1, END_FRAME]
-    for frame, distance in zip(frames, (start_distance % total, (start_distance + speed_mps * (END_FRAME - 1) / FPS) % total)):
-        point, tangent = sample_polyline(points, distance)
-        pos = web_to_blender(point, 0.0)
-        obj.location = (pos.x, pos.y, .0)
-        obj.rotation_euler[2] = math.atan2(tangent[1], tangent[0])
+    if start_distance < 0 or start_distance + speed_mps * (END_FRAME - 1) / FPS > total:
+        raise ValueError(f"Route too short for {obj.name} without a jump")
+    # Sample the whole mapped curve. The local +X nose points along (dx,-dz)
+    # in Blender, and unwrapping the yaw avoids a full spin at +/-pi.
+    yaw = None
+    for frame in range(1, END_FRAME + 1):
+        distance = start_distance + speed_mps * (frame - 1) / FPS
+        point, _ = sample_polyline(points, distance)
+        a, _ = sample_polyline(points, distance - 1.5)
+        b, _ = sample_polyline(points, distance + 1.5)
+        heading = math.atan2(a[1] - b[1], b[0] - a[0])
+        yaw = heading if yaw is None else yaw + math.remainder(heading - yaw, math.tau)
+        obj.location = web_to_blender(point, ROAD_Y)
+        obj.rotation_euler[2] = yaw
         obj.keyframe_insert(data_path="location", frame=frame)
         obj.keyframe_insert(data_path="rotation_euler", index=2, frame=frame)
     action = obj.animation_data.action if obj.animation_data else None
@@ -247,12 +239,15 @@ def clear_standalone_scene():
 
 
 def create_asset():
+    routes = mapped_routes()
     collection = clear_standalone_scene()
     root = bpy.data.objects.new("Hongkou film traffic | low density", None)
     collection.objects.link(root)
     root["spaceRuntime"] = "hongkou-film-traffic-v1"
     root["spaceTrafficDensity"] = "low"
     root["spaceSource"] = "OSM shanghai-v1/huangpu.json, ways 457547879, 40784659, 43779757"
+    root["spaceSourceReference"] = str(MAP.relative_to(ROOT))
+    root["spaceEstimated"] = "vehicle models, traffic, speed and lane offsets"
     root["spaceFrame"] = "Three.js Y-up, converted to Blender Z-up"
 
     paints = {
@@ -273,7 +268,7 @@ def create_asset():
     roster = [
         ("binjiang-457547879", 0, "sedan", 12.0, .25),
         ("binjiang-457547879", 1, "taxi", 10.0, .68),
-        ("binjiang-457547879", 2, "bus", 6.0, .47),
+        ("binjiang-457547879", 1, "bus", 6.0, .47),
         ("yincheng-40784659", 0, "silver", 11.0, .18),
         ("yincheng-40784659", 1, "taxi", 10.0, .61),
         ("jimo-43779757", 0, "sedan", 8.0, .42),
@@ -281,9 +276,12 @@ def create_asset():
     ]
     manifest = []
     for index, (route_id, lane, kind, speed, phase) in enumerate(roster):
-        route = ROUTES[route_id]
-        reverse = bool(lane)
-        points = lane_points(route["points"], (lane * 2 - 1) * route["width"] * .2, reverse=reverse)
+        route = routes[route_id]
+        # A one-way carriageway has no opposing traffic. For two-way roads
+        # offset to the right of travel, matching space-shanghai-traffic.ts.
+        reverse = route["oneway"] == -1 if route["oneway"] else bool(lane)
+        offset = 0 if route["oneway"] else min(route["width"] / 4, 3.3)
+        points = lane_points(route["points"], -offset if reverse else offset, reverse=reverse)
         vehicle = bpy.data.objects.new(f"traffic-{index + 1:02d}-{kind}", None)
         collection.objects.link(vehicle)
         vehicle.parent = root
@@ -293,7 +291,7 @@ def create_asset():
         vehicle["trafficLane"] = "reverse" if reverse else "forward"
         vehicle["trafficSpeedMps"] = speed
         vehicle["trafficRoute"] = route_id
-        vehicle["trafficRoadOsm"] = route["osm"]
+        vehicle["trafficRoadOsm"] = route["id"]
         vehicle["trafficRoadName"] = route["name"]
         make_vehicle(kind if kind in {"bus", "taxi"} else "sedan", vehicle,
                      paints[kind], paints["glass"], paints["tyre"], paints["trim"],

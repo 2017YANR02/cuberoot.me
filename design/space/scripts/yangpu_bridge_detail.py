@@ -135,9 +135,10 @@ def add_pylon(root, z0, steel, red, cable, amber, white, index):
             b = (side * widths[i + 1], levels[i + 1] + 1.4, z0)
             beam(root, f"Yangpu pylon {index} leg {side} {i}", a, b, 1.08, red,
                  f"pylon-{index}-leg-{side}-{i}", square=True)
-        for i, y in enumerate(levels[1:-1], 1):
-            box(root, f"Yangpu pylon {index} collar {i}", (10.2 - i * .6, .72, 2.2),
-                (0, y + 1.4, z0), steel, f"pylon-{index}-collar-{i}")
+    # Each collar spans both legs.
+    for i, y in enumerate(levels[1:-1], 1):
+        box(root, f"Yangpu pylon {index} collar {i}", (10.2 - i * .6, .72, 2.2),
+            (0, y + 1.4, z0), steel, f"pylon-{index}-collar-{i}")
     # Crossbars and service deck are intentionally open, matching the real
     # portal rather than filling it with a solid tower slab.
     for i, y in enumerate((42.0, 84.0, 126.0, 168.0, 210.0)):
@@ -196,7 +197,7 @@ def build_scene():
     root["spaceVisualOnly"] = True
     root["spaceCollision"] = False
     root["spaceBridge"] = "yangpu"
-    root["spaceRevision"] = "yangpu-bridge-detail-20261227-r1"
+    root["spaceRevision"] = "yangpu-bridge-detail-20261227-r2"
     root["spaceSource"] = "core/packages/client/app/[lang]/space/space-shanghai-outer-bridges.ts"
     root["spaceEstimated"] = "tower joints, cable anchorage, underside members and night markers"
     root["spaceMainSpanMetres"] = SPAN
@@ -265,6 +266,12 @@ def build_scene():
 
 
 def export(root, destination: Path):
+    ids = set()
+    for obj in [root, *root.children]:
+        identifier = obj.get("spaceId")
+        if not identifier or identifier in ids:
+            raise RuntimeError(f"Missing or duplicate Yangpu spaceId {identifier!r} on {obj.name}")
+        ids.add(identifier)
     destination = destination.expanduser().resolve()
     cache = (ROOT / ".tmp/cache").resolve()
     if not destination.is_relative_to(cache) or destination.suffix.lower() != ".glb":

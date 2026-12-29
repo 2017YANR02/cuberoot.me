@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Export saved Space scenes without modifying their authored .blend files. */
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,7 +53,13 @@ for (const key of keys) {
   const stderr = openSync(join(logs, `${logKey}-error.log`), 'w');
   console.log(`START ${key}`);
   const code = await new Promise<number>((done, reject) => {
-    const child = spawn(blender, args, { cwd: repository, stdio: ['ignore', stdout, stderr], windowsHide: true });
+    // Capture identity before Blender opens the file. A late hash alone can describe a replacement.
+    const env = { ...process.env };
+    if (key === 'shanghai' && !previewCamera) {
+      const s = statSync(blendPath, { bigint: true });
+      env.CUBEROOT_SPACE_BLEND_STAMP = [s.dev, s.ino, s.size, s.mtimeNs, s.ctimeNs].join(':');
+    }
+    const child = spawn(blender, args, { cwd: repository, env, stdio: ['ignore', stdout, stderr], windowsHide: true });
     child.once('error', reject);
     child.once('close', (exitCode) => done(exitCode ?? 1));
   }).finally(() => { closeSync(stdout); closeSync(stderr); });
