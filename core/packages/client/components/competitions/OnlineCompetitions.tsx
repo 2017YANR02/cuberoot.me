@@ -46,6 +46,7 @@ import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { useT } from '@/hooks/useT';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
+import { CompetitionLoadError } from './CompetitionLoadError';
 import { competitionErrorMessage } from './competition-error';
 import { persistItem } from '@/lib/safe-storage';
 import { CompetitionHostAccessContext, useCompetitionRole } from '@/hooks/useCompetitionRole';
@@ -65,7 +66,7 @@ import {
   completeCompetitionSelfAttempt, nextCompetitionSelfAttempt, nextCompetitionAttempt, recordOfflineCompetitionResults,
   getOnlineCompetition, listCompetitionRegistrations, listOnlineCompetitions, listSupervisedCompetitions,
   getCompetitionAttempts, recordCompetitionAttempt, finalizeCompetitionRegistration, raiseCompetitionDispute, type CompetitionAttempt, type CompetitionSelfResult, type CompetitionResult, type CompetitionProject, type CompetitionRegistration, type OnlineCompetition,
-  listCompetitionDisputes, resolveCompetitionDispute, finalizeCompetition, closeCompetitionSessions, getCompetitionSettlement, configureCompetitionSettlement, recordCompetitionSettlement, type CompetitionDispute, type CompetitionSettlement,
+  listCompetitionDisputes, resolveCompetitionDispute, finalizeCompetition, closeCompetitionSessions, getCompetitionSettlement, configureCompetitionSettlement, recordCompetitionSettlement, type CompetitionDispute,
   listOrganizerApplications, listOrganizerReviewQueue, submitOrganizerApplication, reviewOrganizerApplication, type OrganizerAccess, type OrganizerApplication,
   type CompetitionDuelStatus, type CompetitionBracketMatch, type OnlineCompetitionSummary,
 } from '@/lib/online-competition-api';
@@ -1843,15 +1844,30 @@ function CompetitionResults({ competition, revision, ownEntries, offstage = fals
   </section>;
 }
 
-function CompetitionManagement({ competition, registrations, bracket, revision, onSaved, section }: {
+function useManagementRequest<T>(id: string, revision: number, decided: boolean, load: (competitionId: string) => Promise<T>) {
+  const [retry, setRetry] = useState(0);
+  const [state, setState] = useState<{ id: string; data?: T; failed?: boolean }>();
+  useEffect(() => {
+    let active = true;
+    // Keep forms mounted across periodic refreshes, but never show another event's data.
+    setState(current => current?.id === id && !current.failed ? current : undefined);
+    void load(id).then(data => {
+      if (active) setState({ id, data });
+    }).catch(() => {
+      if (active) setState({ id, failed: true });
+    });
+    return () => { active = false; };
+  }, [id, revision, decided, load, retry]);
+  return { ...(state?.id === id ? state : undefined), retry: () => setRetry(value => value + 1) };
+}
+
+export function CompetitionManagement({ competition, registrations, bracket, revision, onSaved, section }: {
   section: 'all' | 'scores' | 'settlement';
   competition: OnlineCompetition; registrations: CompetitionRegistration[];
   bracket: ReturnType<typeof useCompetitionBrackets>['brackets']; revision: number; onSaved: () => void;
 }) {
   const t = useT();
   const lang = useLang();
-  const [disputes, setDisputes] = useState<CompetitionDispute[] | null>(null);
-  const [settlement, setSettlement] = useState<CompetitionSettlement | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState('');
@@ -1860,6 +1876,12 @@ function CompetitionManagement({ competition, registrations, bracket, revision, 
   const transferMs = competitionDateMs(transferredAt);
   const [transferConfirmed, setTransferConfirmed] = useState(false);
   const [terms, setTerms] = useState({ rate: '', days: '', anchor: 'finalized' });
+  const duel = competition.format === 'advancement';
+  const allMatchesDecided = !!bracket?.generated && bracket.matches.every(match => ['completed', 'bye'].includes(match.status));
+  const appeals = useManagementRequest(competition.id, revision, allMatchesDecided, listCompetitionDisputes);
+  const statement = useManagementRequest(competition.id, revision, allMatchesDecided, getCompetitionSettlement);
+  const disputes = appeals.data?.disputes;
+  const settlement = statement.data?.settlement;
   const missingTerms = !!settlement && (settlement.commissionBps == null || settlement.settlementDays == null || !settlement.settlementAnchor);
   const settlementTerms = parseCompetitionSettlementTerms(terms);
   const outstanding = Number(settlement?.outstandingMinor ?? settlement?.organizerAmountMinor ?? 0);
@@ -1874,8 +1896,6 @@ function CompetitionManagement({ competition, registrations, bracket, revision, 
     const timer = setInterval(tick, futureTransfer ? 1000 : 15_000);
     return () => clearInterval(timer);
   }, [ended, futureTransfer]);
-  const duel = competition.format === 'advancement';
-  const allMatchesDecided = !!bracket?.generated && bracket.matches.every(match => ['completed', 'bye'].includes(match.status));
   const unfinishedCount = duel ? (bracket?.matches.filter(match => !['completed', 'bye'].includes(match.status)).length ?? 0)
     : registrations.filter(entry => entry.status === 'confirmed' && !entry.resultRecordedAt).length;
   const unfinished = duel ? !allMatchesDecided : unfinishedCount > 0;
@@ -1888,13 +1908,6 @@ function CompetitionManagement({ competition, registrations, bracket, revision, 
   const resultReady = competition.autoFinish ? !!competition.finishedAt && !unfinished : duel ? allMatchesDecided : ended && !unfinished;
   const pendingReviews = registrations.reduce((sum, item) => sum + (item.reviewAttempts?.length ?? 0), 0);
   const canFinalize = resultReady && pendingReviews === 0 && !!disputes && disputes.every(issue => !!issue.resolvedAt);
-  useEffect(() => {
-    let active = true;
-    void Promise.all([listCompetitionDisputes(competition.id), getCompetitionSettlement(competition.id)])
-      .then(([issues, statement]) => { if (active) { setDisputes(issues.disputes); setSettlement(statement.settlement); } })
-      .catch(error => { if (active) setError(competitionErrorMessage(error, t('管理信息加载失败。', 'Could not load management information.'))); });
-    return () => { active = false; };
-  }, [competition.id, revision, t, allMatchesDecided]);
   async function act(action: () => Promise<unknown>) {
     if (busy) return;
     setBusy(true); setError(''); setSaved('');
@@ -1915,15 +1928,18 @@ function CompetitionManagement({ competition, registrations, bracket, revision, 
         return match ? competitionMatchCode(match) : id.slice(0, 8);
       }} />}
     <h3>{t('成绩申诉', 'Result appeals')}</h3>
-    {!disputes?.length ? <p className="competition-muted">{t('暂无申诉。', 'No appeals.')}</p> : disputes.map(issue => {
+    {appeals.failed ? <CompetitionLoadError message={t('申诉列表加载失败。', 'Could not load appeals.')} retry={appeals.retry} />
+      : !disputes ? <p className="competition-muted" role="status">{t('正在核对成绩申诉。', 'Checking for result appeals.')}</p>
+      : !disputes.length ? <p className="competition-muted">{t('暂无申诉。', 'No appeals.')}</p> : disputes.map(issue => {
       const entry = registrations.find(item => item.id === issue.registrationId);
       return <div className="competition-dispute" key={issue.id}>
       <strong>{entry ? displayCuberName(entry.displayName, lang === 'zh') : t('参赛选手', 'Competitor')}</strong><p className="competition-muted">{dateText(issue.createdAt)}</p><p>{issue.reason}</p>
       {competition.canPublish ? <CompetitionEvidenceFiles registrationId={issue.registrationId} canUpload={false} /> : null}
-      {issue.resolvedAt ? <p>{t('处理结果：', 'Resolution: ')}{issue.resolution}</p> : competition.canPublish ? <DisputeResolutionForm initial={entry?.attempts} canCorrect={competition.format !== 'advancement' && entry?.device === 'ordinary'} busy={busy} onResolve={(resolution, attempts) => act(() => resolveCompetitionDispute(issue.id, resolution, attempts))} /> : <p className="competition-muted">{t('等待 CubeRoot 处理。', 'Awaiting CubeRoot review.')}</p>}
+      {issue.resolvedAt ? <p>{t('处理结果：', 'Resolution: ')}{issue.resolution}</p> : competition.canPublish ? <DisputeResolutionForm initial={entry?.attempts} correction={duel ? undefined : entry?.device} busy={busy} onResolve={(resolution, attempts) => act(() => resolveCompetitionDispute(issue.id, resolution, attempts))} /> : <p className="competition-muted">{t('等待 CubeRoot 处理。', 'Awaiting CubeRoot review.')}</p>}
     </div>; })}
     </>}
     {section !== 'scores' && <>
+    {section === 'settlement' && appeals.failed && <CompetitionLoadError message={t('申诉列表加载失败。', 'Could not load appeals.')} retry={appeals.retry} />}
     {finalizedAt ? <div className="competition-finalized">
       <strong><Check size={18} aria-hidden />{t('成绩已定稿', 'Results finalized')}</strong>
       <time dateTime={finalizedAt}>{dateText(finalizedAt)}</time>
@@ -1949,9 +1965,11 @@ function CompetitionManagement({ competition, registrations, bracket, revision, 
         {!canFinalize && <small className="competition-muted">{unfinished ? stillOpen : unsettledDisputes
           ? t(`还有 ${unsettledDisputes} 项申诉待处理。`, `${unsettledDisputes} appeals remain.`)
           : pendingReviews ? t(`还有 ${pendingReviews} 把成绩待复核。`, `${pendingReviews} attempts await review.`)
+          : appeals.failed ? t('请重试加载申诉列表。', 'Retry loading appeals.')
           : !disputes ? t('正在核对成绩申诉。', 'Checking for result appeals.') : t('比赛结束后可操作。', 'Available after the competition ends.')}</small>}</div>}
     </div>}
     {(!competition.isTest || settlement || free) && <h3>{t('结算账单', 'Settlement statement')}</h3>}
+    {statement.failed && <CompetitionLoadError message={t('结算账单加载失败。', 'Could not load the settlement statement.')} retry={statement.retry} />}
     {free ? <div className="competition-free-statement">
       <p>{t('免费比赛无需结算。', 'Free competitions do not require settlement.')}</p>
       <span>{t('净收款', 'Net collected')} <strong>{money(0, settlement?.currency)}</strong></span>
@@ -2009,16 +2027,27 @@ function AttemptInputs({ rows, onChange }: { rows: AttemptInput[]; onChange: (ro
       ariaLabel={t(`第 ${index + 1} 把罚时`, `Penalty for attempt ${index + 1}`)} onChange={value => update(index, { penalty: value as AttemptInput['penalty'] })} />
   </div>)}</div>;
 }
-function DisputeResolutionForm({ busy, initial, canCorrect, onResolve }: { initial?: CompetitionRegistration['attempts']; busy: boolean; canCorrect: boolean; onResolve: (resolution: string, attempts?: CompetitionResult['attempts']) => Promise<void> }) {
+function DisputeResolutionForm({ busy, initial, correction, onResolve }: { initial?: CompetitionRegistration['attempts']; busy: boolean; correction?: CompetitionRegistration['device']; onResolve: (resolution: string, attempts?: CompetitionResult['attempts']) => Promise<void> }) {
   const t = useT();
   const [resolution, setResolution] = useState('');
   const [correct, setCorrect] = useState(false);
   const [draft, setDraft] = useState<AttemptInput[]>();
   const attempts = draft ?? editableAttempts(initial);
-  const scores = correct && canCorrect ? parseAttemptInputs(attempts) : undefined;
+  const [dnfs, setDnfs] = useState<number[]>([]);
+  const smart = correction === 'smart' && initial?.length === 5;
+  const canCorrect = correction === 'ordinary' || smart;
+  const scores = !correct || !canCorrect ? undefined : !smart ? parseAttemptInputs(attempts)
+    : dnfs.length ? initial.map((item, index) => dnfs.includes(index) ? { penalty: 'DNF' as const, centiseconds: null } : item) : undefined;
   return <div><label className="competition-field">{t('处理说明', 'Resolution')}<textarea autoComplete="off" rows={3} className="platform-field-control" maxLength={4000} value={resolution} onChange={event => setResolution(event.target.value)} /></label>
     {canCorrect && <BoolToggle value={correct} onChange={setCorrect} label={t('根据复核结果更正成绩', 'Correct the result after review')} />}
-    {canCorrect && correct && <AttemptInputs rows={attempts} onChange={setDraft} />}
+    {correct && correction === 'ordinary' && <AttemptInputs rows={attempts} onChange={setDraft} />}
+    {correct && smart && <div className="competition-offline-attempts">
+      <p className="competition-muted">{t('智能魔方成绩只能改判 DNF。', 'Smart cube results can only be changed to DNF.')}</p>
+      {initial.map((item, index) => <BoolToggle key={index} disabled={item.penalty === 'DNF'}
+        label={t(`第 ${index + 1} 把判 DNF`, `Rule attempt ${index + 1} DNF`)}
+        value={item.penalty === 'DNF' || dnfs.includes(index)}
+        onChange={checked => setDnfs(previous => checked ? [...previous, index] : previous.filter(i => i !== index))} />)}
+    </div>}
     <button type="button" className="competition-secondary" disabled={busy || !resolution.trim() || (canCorrect && correct && !scores)} onClick={() => { void onResolve(resolution.trim(), scores); }}>{t('确认处理', 'Resolve dispute')}</button>
   </div>;
 }
