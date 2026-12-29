@@ -58,6 +58,17 @@ describe('video sticker classifier', () => {
     const cold = chart([.82,1,1.18].map(v => (v*2**-.65)**(1/2.4)));
     const original = cold.slice();
     const model = createColorModel(cubeGeometry(3).palette);
+    // Keep the six sticker labels separate from skin under low exposure
+    // and both directions of cast, without inventing white on a flat wall.
+    for (const gains of [[.34,.34,.34], [1.3,.9,.55], [.5,.8,1.1]]) {
+      const bitmap = chart(gains);
+      const adjusted = balanceColorModel(model, bitmap);
+      const labels = swatches.map((_, i) => adjusted(bitmap[4*i], bitmap[4*i+1], bitmap[4*i+2]) & 255);
+      expect(labels.slice(0, 8)).toEqual([0,0,0,1,2,3,4,5]);
+      expect(labels.slice(8, 13)).toEqual(Array(5).fill(OCCLUDED));
+    }
+    const wall = new Uint8ClampedArray(32*32*3).fill(63);
+    expect(balanceColorModel(model, wall, 3)).toBe(model);
     const video = createVideoColorModel(model);
     const snapshot = balanceColorModel(model,cold);
     const inspect = (fn: typeof model, i: number) => fn(cold[4*i],cold[4*i+1],cold[4*i+2]) & 255;

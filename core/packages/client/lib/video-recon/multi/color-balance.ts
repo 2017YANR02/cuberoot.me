@@ -26,7 +26,18 @@ function estimateFrame(classify: ColorClassifier, data: Pixels, channels: 3 | 4)
     return 0;
   }
   const R = high(red), G = high(green), B = high(blue);
-  if (G < 80 || Math.min(R,B) < G * .65) return neutral;
+  // Keep featureless darkness and missing channels out of the evidence test.
+  // Dim and tinted clips can still contain recoverable colour information.
+  if (G < 32 || Math.min(R,B) < 12) return neutral;
+  const tinted = Math.min(R,B) < G * .65;
+  const dim = 238/(G+14) > 1.32;
+  if (dim || tinted) {
+    // A flat dim wall has no colour reference. Large gains would turn
+    // uninformative pixels into high-confidence white stickers.
+    let shadow = 0;
+    for (let i = 0; i < .7 * G; i++) shadow += green[i];
+    if (shadow < samples * .02) return neutral;
+  }
   // The pigment model already covers ordinary exposure and mild casts.
   // Leave these alone even when a pale hand fills most of the frame.
   if (G >= 210 && G <= 239 && Math.abs(R-B) < 24) return neutral;
@@ -81,6 +92,11 @@ function estimateFrame(classify: ColorClassifier, data: Pixels, channels: 3 | 4)
       result = { gain, cast: temperature };
     }
   };
+  if (dim || tinted) {
+    const gain = dim ? Math.min(2.8, 238/(G+14)) : exposure;
+    const tint = R >= 253 ? (G-B)/(G+14) : B >= 253 ? (R-G)/(G+14) : estimate;
+    tryGain(gain, tinted ? Math.max(-.4, Math.min(.4, tint)) : cast);
+  }
   tryGain(exposure,cast);
   if (cast && exposure !== 1) tryGain(exposure,0);
   if (Math.abs(estimate-cast) > .025 && Math.abs(estimate) < .13) tryGain(exposure,estimate);
