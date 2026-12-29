@@ -413,8 +413,11 @@ void Engine::initialize(bool preview) {
                        AAsset_getLength64(script.get()));
     evaluate(source.c_str(), source.size(), "Review.js");
     api = JS_GetPropertyStr(ctx, global.value, "Review");
+    // A preview session can repair a sealed recording. Use its cached neighbors
+    // as fit boundaries when installed, just like the iOS review pipeline.
     JsValue config(ctx, invoke("configuration", {JS_NewString(ctx, scramble.c_str()), JS_NewFloat64(ctx, fps),
-                                                 JS_NewFloat64(ctx, start), JS_NewFloat64(ctx, end), JS_NewBool(ctx, preview)}));
+                                                 JS_NewFloat64(ctx, start), JS_NewFloat64(ctx, end), JS_NewBool(ctx, preview),
+                                                 JS_NewBool(ctx, preview)}));
     pipeline = review_begin(stringValue(ctx, config.value).c_str());
     if (!pipeline)
         throw std::runtime_error("Invalid reconstruction configuration");
@@ -522,6 +525,23 @@ extern "C" JNIEXPORT jlong JNICALL JNI_REVIEW(create)(JNIEnv *env, jclass, jobje
         return 0;
     }
 }
+extern "C" JNIEXPORT jboolean JNICALL JNI_REVIEW(hasFit)(JNIEnv *, jclass, jlong capture, jint tick) {
+    return review_capture_has_fit(reinterpret_cast<void *>(capture), tick);
+}
+
+// Replay cached detector context to the tracker only. The fitter already owns these poses.
+extern "C" JNIEXPORT void JNICALL JNI_REVIEW(restoreTracking)(JNIEnv *env, jclass, jlong handle, jint tick) {
+    try {
+        auto &e = *reinterpret_cast<Engine *>(handle);
+        if (e.cancelled) return;
+        if (const char *input = review_capture_observation(e.recorded, tick)) {
+            JsValue restored(e.context.get(), e.invoke("restoreTracking", {JS_NewString(e.context.get(), input)}));
+        }
+    } catch (const std::exception &ex) {
+        throwJava(env, ex);
+    }
+}
+
 extern "C" JNIEXPORT jboolean JNICALL JNI_REVIEW(frame)(JNIEnv *env, jclass, jlong handle, jobject y, int yr,
                                                         int yp, jobject u, int ur, int up, jobject v, int vr,
                                                         int vp, int width, int height, int left, int top,
@@ -532,12 +552,6 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_REVIEW(frame)(JNIEnv *env, jclass, jlo
         auto &e = *reinterpret_cast<Engine *>(handle);
         if (e.cancelled)
             return false;
-        if (e.recorded) {
-            if (const char *input = review_capture_observation(e.recorded, tick)) {
-                JsValue restored(e.context.get(), e.invoke("restoreTracking", {JS_NewString(e.context.get(), input)}));
-                return review_frame(e.pipeline, input);
-            }
-        }
         if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270)
             throw std::runtime_error("Invalid video rotation");
         if (userRotation != 0 && userRotation != 90 && userRotation != 180 && userRotation != 270)

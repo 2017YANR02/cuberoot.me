@@ -14,8 +14,7 @@ import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.function.DoubleConsumer;
 
@@ -36,6 +35,8 @@ final class ReviewEngine {
         ByteBuffer v, int vr, int vp, int width, int height, int left, int top, int rotation,
         int userRotation, boolean flipH, boolean flipV, int standard, int range,
         int x, int cropY, int w, int h, int tick);
+    private static native boolean hasFit(long captured, int tick);
+    private static native void restoreTracking(long handle, int tick);
     private static native void capturePreview(long handle, long captured, int[] ticks, int width, int height);
     private static native String takePreview(long handle);
     private static native byte[] finish(long handle, long captured, int[] ticks, int width, int height, boolean repaired);
@@ -184,12 +185,12 @@ final class ReviewEngine {
     }
 
     private int decode(MediaExtractor input, MediaCodec codec, int rotation, Transform transform, double fps, double start, double end,
-                       JSObject crop, DoubleConsumer progress, Set<Integer> selectedTicks) {
+                       JSObject crop, DoubleConsumer progress, ReviewRepair repair) {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         long startUs = Math.round(start * 1e6), endUs = Math.round(end * 1e6);
         long began = System.nanoTime(), feedNs = 0, outputWaitNs = 0, submitNs = 0;
         input.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
-        ReviewSampling.SampleClock clock = new ReviewSampling.SampleClock(selectedTicks == null ? fps : 30);
+        ReviewSampling.SampleClock clock = new ReviewSampling.SampleClock(repair == null ? fps : 30);
         int count = 0;
         boolean inputDone = false;
         while (true) {
@@ -215,7 +216,10 @@ final class ReviewEngine {
                 if (pts >= endUs) break;
                 if (info.size > 0 && pts >= startUs) {
                     int tick = clock.select(pts);
-                    if (tick >= 0 && (selectedTicks == null || selectedTicks.contains(tick))) {
+                    Integer matched = repair == null ? null : repair.matches.get(tick);
+                    if (matched != null) {
+                        restoreTracking(handle, matched);
+                    } else if (tick >= 0 && (repair == null || repair.missing.contains(tick))) {
                         try (Image image = codec.getOutputImage(index)) {
                             if (image == null) throw new IllegalStateException("Decoder has no video image");
                             count++;
@@ -250,7 +254,7 @@ final class ReviewEngine {
     }
 
     // Encoded samples handed to the live decoder use the exact timestamps written to the MP4.
-    private static int[] movieTicks(MediaExtractor input, double start, double end, double fps) {
+    private static List<Long> movieTimes(MediaExtractor input, double start, double end) {
         long from = Math.round(start * 1e6), until = Math.round(end * 1e6);
         input.seekTo(from, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
         ArrayList<Long> timestamps = new ArrayList<>();
@@ -260,9 +264,7 @@ final class ReviewEngine {
             if (pts >= from && pts < until) timestamps.add(pts);
             if (!input.advance()) break;
         }
-        timestamps.sort(null);
-        ReviewSampling.SampleClock clock = new ReviewSampling.SampleClock(fps);
-        return timestamps.stream().mapToInt(clock::select).filter(tick -> tick >= 0).toArray();
+        return timestamps;
     }
 
     JSObject run(AssetManager assets, Preparation preparation, ReviewCaptureFits capture, File file, double fps, double start, double end, JSObject crop,
@@ -298,42 +300,25 @@ final class ReviewEngine {
                 .put("crop", new org.json.JSONArray(new int[]{area.left, area.top, area.width(), area.height()}));
             beginReplay(handle, replay.getPath(), meta.toString());
             tracing = true;
-            int[] ticks = cached == 0 ? null : movieTicks(input, start, end, capture.frameRate());
-            Set<Integer> repairTicks = null;
-            double decodeStart = start, decodeEnd = end;
-            if (ticks != null) {
+            ReviewRepair repair = cached == 0 ? null : new ReviewRepair(movieTimes(input, start, end),
+                capture.frameRate(), start, end, tick -> capture.contains(tick) && hasFit(cached, tick));
+            int[] ticks = repair == null ? null : repair.replayTicks;
+            if (repair != null) {
                 if (ticks.length == 0) throw new IllegalStateException("Video contains no frames");
-                repairTicks = new HashSet<>();
-                java.util.NavigableSet<Integer> missing = new java.util.TreeSet<>();
-                int[] movieTicks = ticks.clone();
-                for (int i = 0; i < ticks.length; i++) {
-                    int tick = ticks[i];
-                    // The MP4 time base can round a camera presentation timestamp by one millisecond.
-                    if (capture.contains(tick)) continue;
-                    if (capture.contains(tick - 1)) ticks[i] = tick - 1;
-                    else if (capture.contains(tick + 1)) ticks[i] = tick + 1;
-                    else missing.add(tick);
-                }
                 capturePreview(handle, cached, ticks, area.width(), area.height());
-                Log.i("CubeReview", "Recorded fits reused " + (ticks.length - missing.size()) + "/" + ticks.length);
-                if (!missing.isEmpty()) {
-                    // The fitter uses neighboring poses across a 180 ms window. Recover only that context
-                    // around gaps. The native merge gives every original captured fit precedence.
-                    for (int tick : movieTicks) {
-                        Integer next = missing.ceiling(tick - 200);
-                        if (next != null && next <= tick + 200) repairTicks.add(tick);
-                    }
-                    decodeStart = Math.max(start, (java.util.Collections.min(repairTicks) - 1) / 1000.0);
-                    decodeEnd = Math.min(end, (java.util.Collections.max(repairTicks) + 1) / 1000.0);
-                }
+                Log.i("CubeReview", "Recorded fits reused " + repair.matches.size() + "/" + ticks.length);
             }
+            List<ReviewRepair.Window> windows = repair == null
+                ? java.util.Collections.singletonList(new ReviewRepair.Window(start, end)) : repair.windows;
             int frames = 0;
-            if (repairTicks == null || !repairTicks.isEmpty()) {
+            for (ReviewRepair.Window window : windows) {
+                checkActive();
                 MediaCodec decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));
                 try {
                     decoder.configure(format, null, null, 0);
                     decoder.start();
-                    frames = decode(input, decoder, rotation, userTransform, fps, decodeStart, decodeEnd, crop, progress, repairTicks);
+                    frames += decode(input, decoder, rotation, userTransform, fps, window.start, window.end, crop,
+                        value -> progress.accept((0.60 * (window.start - start) + value * (window.end - window.start)) / (end - start)), repair);
                 } finally { decoder.release(); }
             }
             long detected = SystemClock.elapsedRealtime();

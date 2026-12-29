@@ -24,6 +24,15 @@ import org.junit.runner.RunWith;
 
 @RunWith(AndroidJUnit4.class)
 public class RecordedFitTest {
+    @Test public void readsTrackFrameRateWithoutAssumingIntegerMetadata() {
+        MediaFormat track = new MediaFormat();
+        assertEquals(30, ReviewSampling.frameRate(track), 0);
+        track.setFloat(MediaFormat.KEY_FRAME_RATE, 59.94f);
+        assertEquals(59.94, ReviewSampling.frameRate(track), 0.0001);
+        track.setInteger(MediaFormat.KEY_FRAME_RATE, 60);
+        assertEquals(60, ReviewSampling.frameRate(track), 0);
+    }
+
     private Future<JSObject> checkPreview(ExecutorService worker, ReviewEngine engine, Callable<JSObject> review, double duration) throws Exception {
         Future<JSObject> result = worker.submit(review);
         long deadline = SystemClock.elapsedRealtime() + 60_000;
