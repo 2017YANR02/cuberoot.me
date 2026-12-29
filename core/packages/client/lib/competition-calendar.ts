@@ -35,6 +35,12 @@ export function loadCalendarManifest(): Promise<CalendarManifest> {
   }).finally(() => { manifestPromise = null; });
   return manifestPromise;
 }
+/** Reuse one validated index across month changes, but revalidate on a new visit. */
+export function createCalendarIndexReader() {
+  let index: CalendarManifest | undefined;
+  return async () => index ??= await loadCalendarManifest();
+}
+
 export function loadCalendarMonth(manifest: CalendarManifest, month: string): Promise<CalendarMonth> {
   const hash = manifest.months[month];
   if (!hash) return Promise.resolve({ past: [], upcoming: [], contentHash: '' });

@@ -13,6 +13,23 @@ describe('calendar cache recovery', () => {
     expect((await loadCalendarManifest()).months['2026-10']).toBe('next');
     expect(fetcher.mock.calls[0][1].cache).toBe('no-cache');
   });
+  it('reuses the index across months, evicts failed reads and revalidates on remount', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response('', { status: 503 }))
+      .mockResolvedValueOnce(Response.json(manifest))
+      .mockResolvedValueOnce(Response.json({ contentHash: 'new', past: [], upcoming: [] }))
+      .mockResolvedValueOnce(Response.json({ ...manifest, months: { '2026-10': 'next' } }));
+    vi.stubGlobal('fetch', fetcher);
+    const { createCalendarIndexReader, loadCalendarMonth } = await import('@/lib/competition-calendar');
+    const read = createCalendarIndexReader();
+    await expect(read()).rejects.toThrow('unavailable');
+    for (const month of ['2026-10', '2026-11', '2026-10']) await loadCalendarMonth(await read(), month);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      '/stats/comp_calendar/index.json?v=1', '/stats/comp_calendar/index.json?v=1',
+      '/stats/comp_calendar/2026-10.json?v=new',
+    ]);
+    expect((await createCalendarIndexReader()()).months['2026-10']).toBe('next');
+  });
   it('rejects mixed deployment and missing shards so the page can use the full catalog', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ contentHash: 'old', past: [], upcoming: [] })).mockResolvedValueOnce(new Response('', { status: 404 })).mockResolvedValueOnce(Response.json({ contentHash: 'new', past: [], upcoming: [] }));
     vi.stubGlobal('fetch', fetcher);

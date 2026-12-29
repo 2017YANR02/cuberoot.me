@@ -21,7 +21,7 @@ import type { CSSProperties } from 'react';
 import { useQueryState, useQueryStates, parseAsStringEnum, parseAsInteger, parseAsString, parseAsArrayOf, parseAsBoolean } from 'nuqs';
 import Link from '@/components/AppLink';
 import { CompetitionDialog } from './_components/CompetitionDialog';
-import { COMPETITION_VIEWS, loadCalendarManifest, loadCalendarMonth, type CompetitionView } from '@/lib/competition-calendar';
+import { COMPETITION_VIEWS, createCalendarIndexReader, loadCalendarMonth, type CompetitionView } from '@/lib/competition-calendar';
 import { calendarWindow, type CalendarManifest } from '@cuberoot/shared/competition-calendar';
 import PageHeading from '@/components/PageHeading';
 import { useTranslation } from 'react-i18next';
@@ -573,6 +573,7 @@ function CalendarPageInner() {
   const [mode, setMode] = useState<'top' | 'all'>('all');
   const [allComps, setAllComps] = useState<Competition[] | null>(null);
   const [allLoading, setAllLoading] = useState(false);
+  const [readCalendarIndex] = useState(createCalendarIndexReader);
   const [calendarManifest, setCalendarManifest] = useState<CalendarManifest | null>(null);
   const [monthComps, setMonthComps] = useState<{ month: string; rows: Competition[] } | null>(null);
   const calendarMonth = viewDate.getFullYear() + '-' + String(viewDate.getMonth() + 1).padStart(2, '0');
@@ -772,9 +773,10 @@ function CalendarPageInner() {
     const load = async () => {
       if (viewMode === 'list') return loadFull();
       try {
-        const manifest = await loadCalendarManifest();
+        const manifest = await readCalendarIndex();
+        if (cancelled) return;
         if (viewMode === 'globe') {
-          if (!cancelled) setCalendarManifest(manifest);
+          setCalendarManifest(manifest);
           return;
         }
         const rows = await loadCalendarMonth(manifest, calendarMonth);
@@ -787,7 +789,7 @@ function CalendarPageInner() {
     void load().catch(() => { if (!cancelled) setAllError(t('upcoming.allLoadFailed')); })
       .finally(() => { if (!cancelled) setAllLoading(false); });
     return () => { cancelled = true; };
-  }, [mode, allComps, data, viewMode, calendarMonth, t]);
+  }, [mode, allComps, data, viewMode, calendarMonth, readCalendarIndex, t]);
 
   // Once the archive is available, changing the view or month must not
   // invalidate its derived indexes or the text search cache.
