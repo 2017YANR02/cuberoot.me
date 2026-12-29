@@ -44,13 +44,8 @@ import { YearMonthPickerPopover } from '@/components/YearMonthPickerPopover';
 import { RecordBadge } from '@/components/RecordBadge';
 import { CompetitionSearchFilters } from '@/components/competitions/CompetitionSearchFilters';
 import { CompetitionViewToggle } from '@/components/competitions/CompetitionViewToggle';
-import {
-  loadCompRecordsSummary,
-  loadCompRecordsDetail,
-  getCompRecordTop,
-  getCompRecordEntries,
-  type RecordEntry,
-} from '@/lib/comp-records';
+import { fetchRecordsSummary, type RecordTop } from '@/lib/comp-records';
+import { useCompRecordEntries } from './_components/use_calendar_data';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { useFlagData } from '@/hooks/useFlagData';
 import { personFlagIso2, countryToIso2 } from '@/lib/country-flags';
@@ -386,13 +381,7 @@ function CompModal({ comp, isZh, onClose, t, cancelled, loggedIn, followed, onTo
   onToggleFollow: (id: string) => void;
   onRequireLogin: () => void;
 }) {
-  const [recordEntries, setRecordEntries] = useState<RecordEntry[]>([]);
-  useEffect(() => {
-    loadCompRecordsDetail().then(() => {
-      setRecordEntries(getCompRecordEntries(comp.id));
-    });
-  }, [comp.id]);
-
+  const recordEntries = useCompRecordEntries(comp.id);
   const lang = isZh ? 'zh' : 'en';
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -698,7 +687,7 @@ function CalendarPageInner() {
   // chip 表头 + 列表外层 — 用来同步横向 scrollLeft（移动端两者各自横向滚动，需要联动）
   const chipsHeaderRef = useRef<HTMLDivElement>(null);
   const listScrollRef = useRef<HTMLDivElement>(null);
-  const [, setRecordsVer] = useState(0);
+  const [recordTops, setRecordTops] = useState<Record<string, RecordTop>>({});
   // Calendar tiles carry their own countries. Only person rows need the full map.
   const needsPersonFlags = Boolean(selectedComp || (dayListDate && dayListShowCubers));
   const flagVersion = useFlagData(needsPersonFlags ? 'all' : 'names');
@@ -707,7 +696,14 @@ function CalendarPageInner() {
   const cancelledCutoffIso = useMemo(() => defaultCancelledCutoffIso(), []);
 
   useEffect(() => {
-    loadCompRecordsSummary().then((v) => setRecordsVer(v));
+    let active = true;
+    fetchRecordsSummary().then(index => {
+      if (active) setRecordTops(index);
+    }).catch(() => { /* Keep calendar usable; retry on navigation. */ });
+    return () => { active = false; };
+  }, [calendarMonth, viewMode, selectedComp?.id]);
+
+  useEffect(() => {
     // NOTE: cubing.com 中国比赛全员注册 (WCA API 不覆盖) — 失败/无文件时静默置空,前端走 API 兜底
     fetch(statsUrl('/stats/cn_upcoming_registrations.json'))
       .then((r) => (r.ok ? r.json() : {}))
@@ -1761,7 +1757,7 @@ function CalendarPageInner() {
                         : displayName}
                     >
                       {(() => {
-                        const top = getCompRecordTop(bar.comp.id);
+                        const top = recordTops[bar.comp.id];
                         return top ? <RecordBadge record={top} /> : null;
                       })()}
                       <Flag iso2={bar.comp.country} />

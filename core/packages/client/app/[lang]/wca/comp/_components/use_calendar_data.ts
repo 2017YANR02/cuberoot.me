@@ -2,7 +2,8 @@
 import { useWcaRetry } from '@/components/wca-stats/WcaLoadError';
 import { useEffect, useState } from 'react';
 import { fetchAllPastCompsJson, type PastCompRecord } from '@cuberoot/shared/wca-competition-data';
-import { statsUrl } from '@/lib/stats-base';
+import { fetchRecordsSummary, loadCompRecordsDetail, resetCompRecordsCache, type RecordEntry } from '@/lib/comp-records';
+export { fetchRecordsSummary };
 import { userErrorMessage } from '@/lib/user-error';
 import { toIsoDate } from '@/lib/wca-date';
 
@@ -24,14 +25,10 @@ export interface CompRecordsSummary {
 
 let pastCache: PastComp[] | null = null;
 let pastPromise: Promise<PastComp[]> | null = null;
-let recordsCache: CompRecordsSummary | null = null;
-let recordsPromise: Promise<CompRecordsSummary> | null = null;
-
 export function resetCalendarDataCache(): void {
   pastCache = null;
   pastPromise = null;
-  recordsCache = null;
-  recordsPromise = null;
+  resetCompRecordsCache();
 }
 
 export function fetchPastComps(): Promise<PastComp[]> {
@@ -50,24 +47,17 @@ export function fetchPastComps(): Promise<PastComp[]> {
   return promise;
 }
 
-export function fetchRecordsSummary(): Promise<CompRecordsSummary> {
-  if (recordsCache) return Promise.resolve(recordsCache);
-  if (recordsPromise) return recordsPromise;
-  const promise: Promise<CompRecordsSummary> = fetch(statsUrl('/stats/comp_records_summary.json'))
-    .then((r) => {
-      if (!r.ok) throw new Error(`comp_records_summary HTTP ${r.status}`);
-      return r.json() as Promise<CompRecordsSummary>;
-    })
-    .then((data: CompRecordsSummary) => {
-      recordsCache = data;
-      return data;
-    })
-    .catch((err) => {
-      recordsPromise = null;
-      throw err;
-    });
-  recordsPromise = promise;
-  return promise;
+export function useCompRecordEntries(id: string) {
+  const [index, setIndex] = useState<Record<string, RecordEntry[]>>();
+  useEffect(() => {
+    let active = true;
+    loadCompRecordsDetail().then(data => {
+      if (active) setIndex(data);
+    }).catch(() => { /* Optional data. Retry when another modal opens. */ });
+    return () => { active = false; };
+  }, [id]);
+  // Resolve the current key at render time, never paint the previous modal's rows.
+  return index?.[id] ?? [];
 }
 
 export interface DayMatch {

@@ -34,48 +34,37 @@ export interface RecordEntry {
   a: number[] | null; // 该轮按 attempt_number 排序的成绩
 }
 
-let _summary: Record<string, RecordTop> | null = null;
-let _detail: Record<string, RecordEntry[]> | null = null;
-let _summaryPromise: Promise<void> | null = null;
-let _detailPromise: Promise<void> | null = null;
-let _version = 0;
-
-export function loadCompRecordsSummary(): Promise<number> {
-  if (_summary) return Promise.resolve(_version);
-  if (!_summaryPromise) {
-    _summaryPromise = fetch(statsUrl('/stats/comp_records_summary.json'))
-      .then((r) => (r.ok ? r.json() : {}))
-      .catch(() => ({}))
-      .then((d: Record<string, RecordTop>) => {
-        _summary = d;
-        _version++;
+// The files are competition indexes. Share in-flight requests and successful
+// snapshots only. A failed read must allow the next calendar action to retry.
+function recordIndex<T>(file: string, valid: (value: unknown) => boolean) {
+  let request: Promise<Record<string, T>> | undefined;
+  function load() {
+    if (request) return request;
+    const current: Promise<Record<string, T>> = fetch(statsUrl('/stats/' + file + '.json'))
+      .then(async response => {
+        if (!response.ok) throw new Error(file + ' HTTP ' + response.status);
+        const data = await response.json();
+        if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.values(data).every(valid)) {
+          throw new Error('Invalid ' + file);
+        }
+        return data;
+      })
+      .catch(error => {
+        if (request === current) request = undefined;
+        throw error;
       });
+    request = current;
+    return current;
   }
-  return _summaryPromise.then(() => _version);
+  return { load, reset: () => { request = undefined; } };
 }
 
-export function getCompRecordTop(compId: string): RecordTop | null {
-  return _summary?.[compId] ?? null;
-}
+const summary = recordIndex<RecordTop>('comp_records_summary', v => v === 'WR' || v === 'CR' || v === 'NR');
+const detail = recordIndex<RecordEntry[]>('comp_records_detail', Array.isArray);
 
-export function loadCompRecordsDetail(): Promise<number> {
-  if (_detail) return Promise.resolve(_version);
-  if (!_detailPromise) {
-    _detailPromise = fetch(statsUrl('/stats/comp_records_detail.json'))
-      .then((r) => (r.ok ? r.json() : {}))
-      .catch(() => ({}))
-      .then((d: Record<string, RecordEntry[]>) => {
-        _detail = d;
-        _version++;
-      });
-  }
-  return _detailPromise.then(() => _version);
-}
-
-export function getCompRecordEntries(compId: string): RecordEntry[] {
-  return _detail?.[compId] ?? [];
-}
-
-export function compRecordsVersion(): number {
-  return _version;
+export const fetchRecordsSummary = summary.load;
+export const loadCompRecordsDetail = detail.load;
+export function resetCompRecordsCache() {
+  summary.reset();
+  detail.reset();
 }
