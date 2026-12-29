@@ -158,7 +158,7 @@ describe('installed website surfaces', () => {
     expect(app).toContain('tabIndex={parked || showState ? -1 : undefined}');
     expect(app).toContain("if (previous === 'online' || connection !== 'online') return");
     const frameLoad = app.match(/onLoad=\{\(\) => \{([\s\S]*?)\n\s*onError=/)?.[1];
-    expect(frameLoad).toMatch(/if \(surface === 'account'\) \{[\s\S]*?return;\s*\}\s*if \(surface === 'tools'\) \{\s*void revokeToolsBle\(\);/);
+    expect(frameLoad).toMatch(/if \(surface === 'account'\) \{[\s\S]*?return;\s*\}\s*if \(viewRef\.current === surface\) void revokeToolsBle\(\);/);
     expect(frameLoad).toMatch(/webBridgeReadyRef\.current\[surface\] = false;[\s\S]*?if \(connection === 'offline'\) \{\s*webSurfaceLoadedRef\.current\[surface\] = false;[\s\S]*?setWebSurfaceStatus[\s\S]*?return;/);
     expect(app).toMatch(/} else if \(connection !== 'online'\) \{\s*clearWebSurfaceHandshake\(surface\);\s*webBridgeReadyRef\.current\[surface\] = false;/);
     expect(app).toContain('webBridgeReadyRef.current[current] ? webDepthRef.current[current] : 0');

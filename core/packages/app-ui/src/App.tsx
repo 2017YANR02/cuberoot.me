@@ -2275,7 +2275,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         hostBackdrop: true,
         // Older websites use this flag to hide the Account Settings tab.
         shellNavigation: surface !== 'account',
-        practiceNavigation: surface === 'tools',
+        practiceNavigation: surface !== 'account',
         competitionNavigation: surface !== 'competition',
         inlineAccountSettings: surface === 'account' ? true : undefined,
         accountDetailNavigation: surface === 'account' ? true : undefined,
@@ -2284,8 +2284,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         appleMembership: Boolean(host.appleMembership),
         googleMembership: Boolean(host.googleMembership),
         webMembership: Boolean(host.webMembership),
-        bluetooth: surface === 'tools' && Boolean(host.createBleTransport),
-        timerInspectionSec: surface === 'tools' ? toolsTimerInspectionSec : undefined,
+        bluetooth: surface !== 'account' && Boolean(host.createBleTransport),
+        timerInspectionSec: surface !== 'account' ? toolsTimerInspectionSec : undefined,
         chrome: embeddedChromeRef.current,
       }), waterGesture: bridgeSurface(surface) === 'tools' ? { ...waterGesture, enabled: backdropWater } : undefined }, webSurfaceOrigin(surface),
     );
@@ -3245,7 +3245,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         return;
       }
       if (event.data?.type === 'cuberoot:mobile:practice') {
-        if (!toolsSource || publicTab !== 'tools' || viewRef.current !== 'tools' || typeof event.data.href !== 'string') return;
+        if (!toolsSource || viewRef.current !== publicTab || typeof event.data.href !== 'string') return;
         let url: URL;
         try { url = new URL(event.data.href); } catch { return; }
         if (url.origin === SITE_ORIGIN && practiceDestination(url)) openToolsRoute(url.href);
@@ -3445,21 +3445,23 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         }
       }
       const previousHref = webLastHrefRef.current[navigation.surface];
-      if (navigation.surface === 'tools' && previousHref !== navigation.href) {
+      if (navigation.surface !== 'account' && viewRef.current === navigation.surface && previousHref !== navigation.href) {
         const next = practiceDestination(destination);
-        if (viewRef.current === 'tools') {
+        if (navigation.surface === 'tools') {
           setOnlineExercise(next?.mode === 'online');
           if (next?.mode === 'online') setView('timer');
           else if (onlineExerciseRef.current) setView('tools');
-        }
+        } else if (next?.mode === 'online') openToolsRoute(destination.href);
         // Router pushes and older sites can bypass the link click bridge.
         const currentRoute = destination.pathname.replace(/^\/(zh|en)(?=\/|$)/, '') + destination.search + destination.hash;
-        if (next && next.mode !== 'online' && viewRef.current === 'tools'
+        if (next && next.mode !== 'online'
           && (next.mode !== 'reference' || next.route !== currentRoute)) {
           openToolsRoute(destination.href);
           if (next.mode === 'local' || next.mode === 'solo' || next.mode === 'net') {
             if (navigation.depth > 0) frame.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
-            else returnToolsToHomeRef.current();
+            else if (navigation.surface === 'tools') returnToolsToHomeRef.current();
+            else if (navigation.surface === 'competition') returnCompetitionToHomeRef.current();
+            else retryWebSurface('chat');
           }
         }
       }
@@ -4644,7 +4646,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [announce, copy, panelCube, pool, revokeToolsBle]);
 
   useEffect(() => {
-    if (view !== 'tools') void revokeToolsBle();
+    // A public frame may remain mounted in the background. Its native lease must not.
+    return () => { void revokeToolsBle(); };
   }, [view, revokeToolsBle]);
 
   const prepareToolsBleRef = useRef(async () => {});
@@ -4657,10 +4660,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   };
   useEffect(() => {
     const onOpen = (event: MessageEvent) => {
-      const port = installedBleRequestPort(event, webFrameRefs.current.tools?.contentWindow, SITE_ORIGIN);
+      const surface = PUBLIC_WEB_SURFACES.find(tab => webFrameRefs.current[tab]?.contentWindow === event.source);
+      if (!surface) return;
+      const port = installedBleRequestPort(event, webFrameRefs.current[surface]?.contentWindow, SITE_ORIGIN);
+      const active = () => viewRef.current === surface && webFrameRefs.current[surface]?.contentWindow === event.source;
       if (!port) return;
       const reject = () => { port.postMessage({ event: 'closed' }); port.close(); };
-      if (viewRef.current !== 'tools' || !host.createBleTransport) { reject(); return; }
+      if (!active() || !host.createBleTransport) { reject(); return; }
       const drain = revokeToolsBle();
       const epoch = toolsBleEpochRef.current;
       let abandoned = false;
@@ -4670,19 +4676,19 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         else if (queue.length < 32) queue.push(event.data);
       };
       const preparation = drain.then(async () => {
-        if (!abandoned && epoch === toolsBleEpochRef.current && viewRef.current === 'tools') await prepareToolsBleRef.current();
+        if (!abandoned && epoch === toolsBleEpochRef.current && active()) await prepareToolsBleRef.current();
       });
       toolsBleDrainRef.current = preparation.catch(() => {});
       void (async () => {
         await preparation;
-        if (abandoned || epoch !== toolsBleEpochRef.current || viewRef.current !== 'tools') { reject(); return; }
+        if (abandoned || epoch !== toolsBleEpochRef.current || !active()) { reject(); return; }
         const owner = new InstalledBleHost(host.createBleTransport!(), message => port.postMessage(message),
           (transport, options, signal) => pickInstalledBleDevice(transport, options, signal, setToolsBlePicker));
         toolsBleRef.current = { owner, port };
         port.onmessage = event => {
           if (toolsBleRef.current?.owner !== owner) return;
           if (event.data?.dispose) { void revokeToolsBle(); return; }
-          if (viewRef.current !== 'tools') { void revokeToolsBle(); return; }
+          if (!active()) { void revokeToolsBle(); return; }
           owner.receive(event.data);
         };
         queue.forEach(value => owner.receive(value));
@@ -4714,7 +4720,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const token = ++externalOperationRef.current;
     try {
       await revokeToolsBle();
-      if (token !== externalOperationRef.current || viewRef.current === 'tools' || viewRef.current === 'competition' || viewRef.current === 'account') return;
+      if (token !== externalOperationRef.current || MOBILE_EMBED_SURFACES.some(surface => viewRef.current === surface)) return;
       await panelCube.scanDevices?.();
     } catch (error) {
       if (!isBluetoothSelectionCancelled(error)) announce(copy.smartCubeError);
@@ -7503,8 +7509,8 @@ children: <>
                     }
                     return;
                   }
+                  if (viewRef.current === surface) void revokeToolsBle();
                   if (surface === 'tools') {
-                    void revokeToolsBle();
                     setToolsSearchReady(false);
                     setToolsSearchOpen(false);
                   }

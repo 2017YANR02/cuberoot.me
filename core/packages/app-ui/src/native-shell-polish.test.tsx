@@ -459,6 +459,38 @@ describe('installed app native feel polish', () => {
     expect(shell.hasAttribute('data-navigation-covered')).toBe(false);
   });
 
+  it.each(['chat', 'competition'])('hands practice and Bluetooth from the visible %s page to the installed shell', async tab => {
+    const createBleTransport = vi.fn(() => ({ disconnect: vi.fn() })) as unknown as NonNullable<InstalledAppHost['createBleTransport']>;
+    const host = createHost({ getNetworkStatus: async () => true, createBleTransport });
+    await act(async () => root.render(<App host={host} />));
+    const tabButton = (id: string) => container.querySelector<HTMLButtonElement>(`.primary-nav button[data-destination="${id}"]`);
+    await vi.waitFor(() => expect(tabButton(tab)?.disabled).toBe(false));
+    await act(async () => tabButton(tab)!.click());
+    const frame = await vi.waitFor(() => {
+      const iframe = container.querySelector<HTMLIFrameElement>('.web-surface:not([hidden]) iframe');
+      expect(iframe?.contentWindow).toBeTruthy();
+      return iframe!;
+    });
+    const source = frame.contentWindow!;
+    const posted = vi.spyOn(source, 'postMessage');
+    await act(async () => frame.dispatchEvent(new Event('load')));
+    expect(posted).toHaveBeenCalledWith(expect.objectContaining({ practiceNavigation: true, bluetooth: true }), 'https://cuberoot.me');
+    const message = async (data: object, ports: MessagePort[] = []) => act(async () => {
+      window.dispatchEvent(new MessageEvent('message', { origin: 'https://cuberoot.me', source, data, ports }));
+    });
+    vi.mocked(createBleTransport).mockClear();
+    const port = { close: vi.fn(), postMessage: vi.fn() } as unknown as MessagePort;
+    await message({ type: 'cuberoot:mobile:ble-open' }, [port]);
+    expect(createBleTransport).toHaveBeenCalledTimes(1);
+    await message({ type: 'cuberoot:mobile:practice', href: 'https://cuberoot.me/en/timer?content=pll&source=cases' });
+    await act(async () => vi.dynamicImportSettled());
+    expect(tabButton('timer')?.getAttribute('aria-current')).toBe('page');
+    expect(container.querySelector('.installed-practice:not([hidden])')).toBeTruthy();
+    expect(port.close).toHaveBeenCalledTimes(1);
+    await message({ type: 'cuberoot:mobile:ble-open' }, [port]);
+    expect(createBleTransport).toHaveBeenCalledTimes(1);
+  });
+
   it('preserves already-loaded online surfaces offline with a non-blocking banner, handles pull-refresh/haptics, and supports active-tab re-tap', async () => {
     let networkListener: ((connected: boolean) => void) | null = null;
     await act(async () => root.render(
