@@ -17,11 +17,13 @@
  * 读端点属可变数据:浏览器短缓存;写端点 no-store。
  */
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type { Context } from 'hono';
 import { getIp } from '../utils/analytics_helpers.js';
 import { query } from '../db/connection.js';
 import { requireAdminOrApiKey, requireAuth, checkRateLimit } from '../utils/recon_helpers.js';
-import { isPenaltyOnlyFields } from '@cuberoot/shared/result-penalty';
+import { validateReconVideoUrls } from '@cuberoot/shared/recon-completion';
+import { isPenaltyOnlyFields, isValidPenaltyArray } from '@cuberoot/shared/result-penalty';
 import { visibleResultChangeSql } from '../utils/wca_result_change_visibility.js';
 import { inferPlacementChangeReason, isPlacementOnlyChange, RESULT_CHANGE_CORRELATION_MS, type ReasonChange, type RoundPlacementReason } from '../utils/wca_result_change_reason.js';
 
@@ -32,11 +34,25 @@ const DEFAULT_LIMIT = 200;
 const WCA_ID_RE = /^[0-9]{4}[A-Z]{4}[0-9]{2}$/;
 const COMP_ID_RE = /^[A-Za-z0-9]{2,40}$/;
 const NOTE_MAX = 1000;
-const ALLOWED_FIELDS = new Set([
-  'best', 'average', 'pos', 'attempts', 'attempt_penalties',
-  'regional_single_record', 'regional_average_record',
-  // 比赛视频(逐把链接,纯展示、不重算成绩):任何登录用户可提议(→ pending),管理员即时。
-  'attempt_videos',
+const changeBodyLimit = bodyLimit({
+  maxSize: 64 * 1024,
+  onError: c => c.json({ error: 'Result change too large' }, 413),
+});
+
+const validResult = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= -2 && v <= 2_147_483_647;
+const validRecord = (v: unknown) => typeof v === 'string' && /^[a-zA-Z]{0,8}$/.test(v);
+const validAttempts = (v: unknown): v is unknown[] => Array.isArray(v) && v.length > 0 && v.length <= 5;
+const fieldValidators = new Map<string, (value: unknown) => boolean>([
+  ['best', validResult],
+  ['average', validResult],
+  ['pos', v => typeof v === 'number' && validResult(v) && v > 0],
+  ['regional_single_record', validRecord],
+  ['regional_average_record', validRecord],
+  ['attempts', v => validAttempts(v) && v.every(validResult)],
+  ['attempt_penalties', isValidPenaltyArray],
+  // A slot may be cleared or contain multiple links, one per line.
+  ['attempt_videos', v => validAttempts(v) && v.every((slot: unknown) =>
+    typeof slot === 'string' && slot.length <= 4096 && !slot.includes('\0') && !validateReconVideoUrls(slot))],
 ]);
 
 interface ChangeField { field: string; old: unknown; new: unknown }
@@ -209,7 +225,7 @@ wcaResultWatchRoutes.get('/wca/result-watch/changes', async (c) => {
 
 interface ChangeInput {
   wcaId?: string;
-  resultId?: number | null;
+  resultId?: number | string | null;
   competitionId?: string;
   eventId?: string;
   roundTypeId?: string;
@@ -232,17 +248,22 @@ interface NormalizedChange {
 }
 
 function validateChange(b: ChangeInput): { error: string } | { value: NormalizedChange } {
-  const wca_id = String(b.wcaId ?? '').trim().toUpperCase();
+  if (!b || typeof b !== 'object' || typeof b.wcaId !== 'string' || typeof b.competitionId !== 'string'
+    || typeof b.eventId !== 'string' || typeof b.roundTypeId !== 'string') return { error: 'invalid change' };
+  if (b.changeType !== undefined && b.changeType !== 'modified' && b.changeType !== 'removed') {
+    return { error: 'invalid changeType' };
+  }
+  const wca_id = b.wcaId.trim().toUpperCase();
   if (!WCA_ID_RE.test(wca_id)) return { error: 'invalid wcaId' };
 
-  const competition_id = String(b.competitionId ?? '').trim();
+  const competition_id = b.competitionId.trim();
   if (!COMP_ID_RE.test(competition_id)) return { error: 'invalid competitionId' };
 
-  const event_id = String(b.eventId ?? '').trim();
-  if (!event_id || event_id.length > 8) return { error: 'invalid eventId' };
+  const event_id = b.eventId.trim();
+  if (!/^[a-zA-Z0-9]{1,8}$/.test(event_id)) return { error: 'invalid eventId' };
 
-  const round_type_id = String(b.roundTypeId ?? '').trim();
-  if (!round_type_id || round_type_id.length > 4) return { error: 'invalid roundTypeId' };
+  const round_type_id = b.roundTypeId.trim();
+  if (!/^[a-zA-Z0-9]{1,4}$/.test(round_type_id)) return { error: 'invalid roundTypeId' };
 
   const change_type = b.changeType === 'removed' ? 'removed' : 'modified';
 
@@ -251,36 +272,44 @@ function validateChange(b: ChangeInput): { error: string } | { value: Normalized
     if (!Array.isArray(b.fields) || b.fields.length === 0) {
       return { error: 'fields must be a non-empty array for modified' };
     }
+    if (b.fields.length > fieldValidators.size) return { error: 'too many fields' };
     const out: ChangeField[] = [];
     for (const it of b.fields as unknown[]) {
       if (!it || typeof it !== 'object') return { error: 'invalid field entry' };
       const f = it as { field?: unknown; old?: unknown; new?: unknown };
-      const name = String(f.field ?? '');
-      if (!ALLOWED_FIELDS.has(name)) return { error: `unsupported field: ${name}` };
+      const name = f.field;
+      if (typeof name !== 'string' || out.some(entry => entry.field === name)) return { error: 'invalid field' };
+      const valid = fieldValidators.get(name);
+      if (!valid || (f.old == null && f.new == null)
+        || (f.old != null && !valid(f.old)) || (f.new != null && !valid(f.new))) {
+        return { error: 'invalid field value' };
+      }
       out.push({ field: name, old: f.old ?? null, new: f.new ?? null });
     }
     fields = out;
   }
 
   let result_id: number | null = null;
-  if (b.resultId != null && b.resultId !== ('' as unknown)) {
-    const n = Number(b.resultId);
-    if (!Number.isFinite(n)) return { error: 'invalid resultId' };
-    result_id = n;
+  if (b.resultId != null) {
+    // PostgreSQL bigint identifiers may reach the editor as decimal strings.
+    const id = typeof b.resultId === 'string' && /^\d+$/.test(b.resultId) ? Number(b.resultId) : b.resultId;
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) return { error: 'invalid resultId' };
+    result_id = id;
   }
 
   let note: string | null = null;
   if (b.note != null && b.note !== '') {
     if (typeof b.note !== 'string') return { error: 'note must be a string' };
-    note = b.note.trim().slice(0, NOTE_MAX);
+    if (b.note.length > NOTE_MAX || b.note.includes('\0')) return { error: 'invalid note' };
+    note = b.note.trim();
   }
 
   let effective_at: string | null = null;
   if (b.effectiveAt != null && b.effectiveAt !== '') {
-    if (typeof b.effectiveAt !== 'string') return { error: 'effectiveAt must be a string' };
+    if (typeof b.effectiveAt !== 'string' || b.effectiveAt.length > 64) return { error: 'effectiveAt must be a string' };
     const t = Date.parse(b.effectiveAt);
     if (Number.isNaN(t)) return { error: 'invalid effectiveAt' };
-    effective_at = b.effectiveAt;
+    effective_at = new Date(t).toISOString();
   }
 
   return {
@@ -305,12 +334,12 @@ function isInstantSelfPenalty(actorWcaId: string, change: NormalizedChange): boo
 }
 
 // POST /wca/result-watch/changes — 新增(管理员=即时;本人+2=即时;其余登录用户=待审核提议)
-wcaResultWatchRoutes.post('/wca/result-watch/changes', async (c) => {
+wcaResultWatchRoutes.post('/wca/result-watch/changes', changeBodyLimit, async (c) => {
   c.header('Cache-Control', 'no-cache, no-store, must-revalidate');
   checkRateLimit(getIp(c));
   const actor = await authenticateActor(c);
 
-  const res = validateChange(await c.req.json<ChangeInput>());
+  const res = validateChange(await c.req.json<ChangeInput>().catch(() => ({})));
   if ('error' in res) return c.json({ error: res.error }, 400);
   const f = res.value;
 
@@ -337,7 +366,7 @@ wcaResultWatchRoutes.post('/wca/result-watch/changes', async (c) => {
 });
 
 // PUT /wca/result-watch/changes/:id — 编辑
-wcaResultWatchRoutes.put('/wca/result-watch/changes/:id', async (c) => {
+wcaResultWatchRoutes.put('/wca/result-watch/changes/:id', changeBodyLimit, async (c) => {
   c.header('Cache-Control', 'no-cache, no-store, must-revalidate');
   checkRateLimit(getIp(c));
   const actor = await authenticateActor(c);
@@ -345,7 +374,7 @@ wcaResultWatchRoutes.put('/wca/result-watch/changes/:id', async (c) => {
   const id = Number(c.req.param('id'));
   if (!Number.isFinite(id)) return c.json({ error: 'invalid id' }, 400);
 
-  const res = validateChange(await c.req.json<ChangeInput>());
+  const res = validateChange(await c.req.json<ChangeInput>().catch(() => ({})));
   if ('error' in res) return c.json({ error: res.error }, 400);
   const f = res.value;
 
