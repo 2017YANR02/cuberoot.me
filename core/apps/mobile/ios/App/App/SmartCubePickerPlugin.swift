@@ -139,7 +139,7 @@ private final class SmartCubePickerController: UITableViewController {
 
     func upsert(id: String, name: String) {
         if let index = devices.firstIndex(where: { $0.id == id }) {
-            guard devices[index].name != name else { return }
+            guard !name.isEmpty, name.caseInsensitiveCompare(id) != .orderedSame, devices[index].name != name else { return }
             devices[index] = Device(id: id, name: name)
         } else {
             devices.append(Device(id: id, name: name))

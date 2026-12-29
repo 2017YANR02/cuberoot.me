@@ -132,6 +132,11 @@ describe('NativeBleTransport', () => {
     expect(java).toMatch(/readNormalizedStrings\(call, "excludedDeviceIds"\)[\s\S]*if \(excludedDeviceIds.contains\(addressKey\).*return;[\s\S]*deviceRows\.add/);
   });
 
+  it('keeps known iOS picker names when later packets carry no name or just the peripheral ID', () => {
+    const swift = readFileSync(new URL('../../ios/App/App/SmartCubePickerPlugin.swift', import.meta.url), 'utf8');
+    expect(swift).toMatch(/func upsert[\s\S]*guard !name\.isEmpty, name\.caseInsensitiveCompare\(id\) != \.orderedSame,[^\n]*else \{ return \}\s+devices\[index\] = Device/);
+  });
+
   it.each(['GAN16ui', ''])('captures iOS manufacturer data without inventing an advertised name (%s)', async (name) => {
     const client = fakeClient();
     const picker = { requestDevice: vi.fn(async () => ({
