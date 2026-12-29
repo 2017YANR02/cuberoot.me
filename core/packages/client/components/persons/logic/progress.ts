@@ -3,6 +3,7 @@
 // 注意 best/average 分别判断,DNF/DNS/0 一律不是 PB(且不参与最佳值更新).
 
 import { wcaResultRowKey, type WcaResultRow, type WcaCompetition } from '@/lib/wca-person-api';
+import { roundChronologicalOrder } from '@cuberoot/shared/wca-round';
 import { personalRecordFlags } from '@cuberoot/shared/wca-records';
 import { CompetitionRankTracker } from '@/lib/competition-rank';
 
@@ -23,16 +24,7 @@ export function computeProgress(
   results: WcaResultRow[],
   comps: WcaCompetition[],
 ): Map<string, ProgressFlag> {
-  const compDate = new Map<string, string>();
-  for (const c of comps) compDate.set(c.id, c.start_date);
-
-  const sorted = results.slice().sort((a, b) => {
-    const da = compDate.get(a.competition_id) ?? '';
-    const db = compDate.get(b.competition_id) ?? '';
-    if (da !== db) return da.localeCompare(db);
-    return wcaResultRowKey(a).localeCompare(wcaResultRowKey(b));
-  });
-
+  const sorted = chronologicalResults(results, comps);
   const out = new Map<string, ProgressFlag>();
   for (const [row, flags] of personalRecordFlags(sorted)) out.set(wcaResultRowKey(row), flags);
   return out;
@@ -68,11 +60,14 @@ export function countPersonalRecords(ranks: Iterable<RankFlag | undefined>): num
   return count;
 }
 
-// 时间序轮次顺序: 用于同一比赛内 round 排序 (老轮次在前). 与展示用的 ROUND_ORDER 相反.
-// h=0 round (extras / heat-like), 1/d=first round, 2/g=quarter, 3=semi, b/c/f=finals.
-const CHRONO_ROUND_ORDER: Record<string, number> = {
-  'h': 0, '1': 1, 'd': 1, '2': 2, 'g': 2, '3': 3, 'sf': 3, 'b': 4, 'c': 4, 'f': 5,
-};
+export function chronologicalResults(results: readonly WcaResultRow[], comps: readonly WcaCompetition[]) {
+  const dates = new Map(comps.map(c => [c.id, c.start_date]));
+  return results.slice().sort((a, b) =>
+    (dates.get(a.competition_id) ?? '').localeCompare(dates.get(b.competition_id) ?? '')
+    || a.competition_id.localeCompare(b.competition_id)
+    || roundChronologicalOrder(a.round_type_id) - roundChronologicalOrder(b.round_type_id)
+    || wcaResultRowKey(a).localeCompare(wcaResultRowKey(b)));
+}
 
 function rankTrackers(results: WcaResultRow[]): {
   single: Map<string, CompetitionRankTracker>;
@@ -106,19 +101,7 @@ export function computePrRank(
   results: WcaResultRow[],
   comps: WcaCompetition[],
 ): Map<string, RankFlag> {
-  const compDate = new Map(comps.map(c => [c.id, c.start_date]));
-
-  const sorted = results.slice().sort((a, b) => {
-    const da = compDate.get(a.competition_id) ?? '';
-    const db = compDate.get(b.competition_id) ?? '';
-    if (da !== db) return da.localeCompare(db);
-    if (a.competition_id !== b.competition_id) return a.competition_id.localeCompare(b.competition_id);
-    const ra = CHRONO_ROUND_ORDER[a.round_type_id] ?? 99;
-    const rb = CHRONO_ROUND_ORDER[b.round_type_id] ?? 99;
-    if (ra !== rb) return ra - rb;
-    return wcaResultRowKey(a).localeCompare(wcaResultRowKey(b));
-  });
-
+  const sorted = chronologicalResults(results, comps);
   const out = new Map<string, RankFlag>();
   const { single: singleRankers, average: averageRankers } = rankTrackers(results);
 

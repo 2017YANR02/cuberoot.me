@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computePrRank, countPersonalRecords } from '@/components/persons/logic/progress';
+import { computeProgress, computePrRank, countPersonalRecords } from '@/components/persons/logic/progress';
 import { wcaResultRowKey, type WcaResultRow, type WcaCompetition } from '@/lib/wca-person-api';
 
 // 单次 PR 名次必须把「平均里非最佳的把」也算进历史 solve 池:一把更早更快的非最佳把,
@@ -106,5 +106,21 @@ describe('computePrRank — 单次名次计入此前所有 solve(含非最佳把
     expect(noIdRanks.size).toBe(2);
     expect(noIdRanks.get(wcaResultRowKey(noIdRows[0]))?.singleRank).toBe(1);
     expect(noIdRanks.get(wcaResultRowKey(noIdRows[1]))?.singleRank).toBe(1);
+  });
+});
+
+it('freezes progress, PR totals and attempt ranks in chronological qualification and combined round order', () => {
+  const comps = [comp('Example', '2026-03-01')];
+  const rows = ['0', 'h', '1', 'd', '2', 'e', '3', 'g', 'b', 'c', 'f'].map((round_type_id, i) => {
+    const best = 2000 - 10 * i;
+    return row({ id: 100 - i, competition_id: 'Example', round_type_id, best, average: best + 30, attempts: [best, 3000] });
+  });
+  const results = rows.slice().reverse();
+  const flags = computeProgress(results, comps);
+  const ranks = computePrRank(results, comps);
+  expect(countPersonalRecords(ranks.values())).toBe(rows.length * 2);
+  rows.forEach((r, i) => {
+    expect(flags.get(wcaResultRowKey(r))).toEqual({ bestIsPb: true, averageIsPb: true });
+    expect(ranks.get(wcaResultRowKey(r))?.attemptRanks).toEqual([1, i + 2]);
   });
 });
