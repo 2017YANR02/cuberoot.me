@@ -43,8 +43,12 @@ async function mount(node: ReactNode, verify: (host: HTMLDivElement, retry: () =
 it('allows independent retries of the calendar and archive while keeping list view', async () => {
   let upcoming = 0, archive = 0;
   vi.stubGlobal('fetch', async (url: string) => {
-    if (url.includes('/upcoming_comps.json')) return ++upcoming === 1
-      ? new Response('', { status: 503 }) : Response.json({ competitions: [] });
+    if (url.includes('/upcoming_comps.json')) {
+      upcoming += 1;
+      if (upcoming === 1) return new Response('', { status: 503 });
+      if (upcoming === 2) return Response.json([]);
+      return Response.json({ competitions: [] });
+    }
     if (url.includes('/all_past_comps.json')) return ++archive === 1
       ? new Response('', { status: 503 }) : Response.json([history]);
     if (url.includes('/all_upcoming_comps.json')) return Response.json([]);
@@ -53,11 +57,15 @@ it('allows independent retries of the calendar and archive while keeping list vi
   await mount(createElement(CalendarPage), async (host, retry) => {
     expect(host.querySelector('.state-error')).not.toBeNull();
     await retry();
+    // An HTTP 200 containing a bare array must not crash the calendar or start archive loads.
+    expect(host.querySelector('.state-error')).not.toBeNull();
+    expect(archive).toBe(0);
+    await retry();
     expect(host.querySelector('.mode-status.is-error')).not.toBeNull();
     await retry();
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.textContent).toContain(history.id);
-    expect([upcoming, archive]).toEqual([2, 2]);
+    expect([upcoming, archive]).toEqual([3, 2]);
   });
 });
 

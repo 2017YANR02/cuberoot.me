@@ -735,6 +735,10 @@ function CalendarPageInner() {
       })
       .then((d: UpcomingData) => {
         if (controller.signal.aborted) return;
+        if (!Array.isArray(d?.competitions)) {
+          setError(true);
+          return;
+        }
         setData(d);
         // NOTE: URL 初始已指定年月时不自动跳——尊重深链（如 /calendar/stats 热力图来的）
         if (initialUrlMonthRef.current) return;
