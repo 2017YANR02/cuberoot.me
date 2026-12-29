@@ -9,6 +9,7 @@
  */
 'use client';
 
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import LangToggle from '@/components/LangToggle';
 import PageHeading from '@/components/PageHeading';
@@ -93,16 +94,25 @@ export default function PredictionPage() {
   const isZh = lang === 'zh';
 
   const [data, setData] = useState<AllEvents | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [retryRevision, retry] = useWcaRetry();
   const [tocOpen, setTocOpen] = useState(false);
   const [activeId, setActiveId] = useState<string>('tldr');
 
   useEffect(() => {
-    fetch(statsUrl('/stats/prediction/all_events.json'))
-      .then((r) => (r.ok ? r.json() : Promise.reject(`HTTP ${r.status}`)))
-      .then(setData)
-      .catch((e) => setErr(String(e)));
-  }, []);
+    const controller = new AbortController();
+    const { signal } = controller;
+    setFailed(false);
+    fetch(statsUrl('/stats/prediction/all_events.json'), { signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((result: AllEvents) => {
+        if (signal.aborted) return;
+        if (result?.events) setData(result);
+        else setFailed(true);
+      })
+      .catch(() => { if (!signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [retryRevision]);
 
   useEffect(() => {
     if (!data) return;
@@ -138,7 +148,8 @@ export default function PredictionPage() {
     },
   });
 
-  if (err) return <div role="alert" className="pred-loading">{tr({ zh: '无法加载成绩预测', en: 'Could not load forecasts' })} ({err})</div>;
+  if (failed) return <WcaLoadError className="pred-loading" onRetry={retry}
+    message={tr({ zh: '无法加载成绩预测', en: 'Could not load forecasts' })} />;
   if (!data) return <ClientLoadStatus />;
 
   const currentYear = new Date().getFullYear();
