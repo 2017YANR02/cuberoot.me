@@ -3,6 +3,7 @@
 // NOTE: Top 10 History — bar chart race(对齐参考视频的视觉:黑底 + X 轴刻度 + 横条)
 // 数据源:stats/top10_history.json(主索引) + stats/top10_history/{eventId}.json(per-event lazy)
 // 当前仅作 wr_metric ranking 面板的嵌入(embedded)使用。
+import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { userErrorMessage } from '@/lib/user-error';
 import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
@@ -311,8 +312,8 @@ export default function Top10HistoryPage({
 
   const [todayIso, setTodayIso] = useState<string | null>(null);
   useEffect(() => {
-    setTodayIso(msToIso(Date.now()));
-    const t = setInterval(() => setTodayIso(msToIso(Date.now())), 60000);
+    setTodayIso(toLocalIsoDate());
+    const t = setInterval(() => setTodayIso(toLocalIsoDate()), 60000);
     return () => clearInterval(t);
   }, []);
 

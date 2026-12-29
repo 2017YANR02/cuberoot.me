@@ -38,7 +38,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  vi.setSystemTime(new Date('2026-10-10T23:59:30Z'));
+  vi.setSystemTime(new Date(2026, 9, 10, 23, 59, 30));
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   // Chart animation is unrelated to the clock; leave the actual minute interval running.
   vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
@@ -61,7 +61,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it.each(['', 'CN'])('updates current holder days across UTC midnight (%s)', async country => {
+it.each(['', 'CN'])('updates current holder days across local midnight (%s)', async country => {
   await act(async () => root.render(createElement(History, {
     controlledEventId: '333', controlledCountry: country,
   })));
