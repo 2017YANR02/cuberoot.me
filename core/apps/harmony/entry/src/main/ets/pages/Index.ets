@@ -81,6 +81,8 @@ struct Index {
   private netConnection: connection.NetConnection | undefined = undefined;
   private rawfiles: RawfileResponder | undefined = undefined;
   private webReady: boolean = false;
+  private fullscreenHandler: FullScreenExitHandler | undefined = undefined;
+  @State fullscreen: boolean = false;
   private renderExits: number[] = [];
   @State shellColor: ResourceColor = $r('app.color.start_window_background');
   @State documentStartScripts: Array<ScriptItem> = [];
@@ -190,7 +192,19 @@ struct Index {
     } catch (_) {}
   }
 
+  private setFullscreen(handler?: FullScreenExitHandler): void {
+    this.fullscreenHandler = handler;
+    const active = handler !== undefined;
+    if (this.fullscreen === active) return;
+    this.fullscreen = active;
+    const main = this.mainWindow;
+    if (!main) return;
+    try { main.setWindowLayoutFullScreen(active).catch(() => undefined); } catch (_) {}
+    try { main.setWindowSystemBarEnable(active ? [] : ['status', 'navigation']).catch(() => undefined); } catch (_) {}
+  }
+
   private restartRenderer(): void {
+    this.setFullscreen();
     const now = Date.now();
     this.renderExits = this.renderExits.filter((time: number): boolean => now - time < RENDER_RESTART_WINDOW_MS);
     if (this.renderExits.length >= MAX_RENDER_RESTARTS) return;
@@ -233,6 +247,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.setFullscreen();
     this.webReady = false;
     try { this.mainWindow?.off('windowSizeChange', this.updateFold); } catch (_) {}
     this.mainWindow = undefined;
@@ -250,6 +265,11 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    const handler = this.fullscreenHandler;
+    if (handler) {
+      try { handler.exitFullScreen(); } catch (_) { this.setFullscreen(); }
+      return true;
+    }
     if (!this.bridge.backHandlerReady) return false;
     this.dispatch('cuberoot:back', true);
     return true;
@@ -338,6 +358,8 @@ struct Index {
             }
             event.handler.setWebController(null);
           })
+          .onFullScreenEnter((event: FullScreenEnterEvent) => this.setFullscreen(event.handler))
+          .onFullScreenExit(() => this.setFullscreen())
           .onRenderExited(() => this.restartRenderer())
           .onPermissionRequest((event) => { if (event) void this.requestMedia(event.request); })
           .domStorageAccess(true)
@@ -426,6 +448,6 @@ struct Index {
     .height('100%')
     .backgroundColor(this.shellColor)
     // Leave a small gap above scrolling images and fixed toolbars.
-    .padding({ top: 6 })
+    .padding({ top: this.fullscreen ? 0 : 6 })
   }
 }

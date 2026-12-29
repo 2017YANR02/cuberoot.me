@@ -205,3 +205,26 @@ test('direct lookup uses the same service allowlist and name-independent matchin
   assert.match(bleSource, /!SUPPORTED_SERVICES\.includes\(uuid\)/);
   assert.match(bleSource, /if \(!matchesName && !matchesService\) continue;/);
 });
+
+test('ArkWeb fullscreen handles Back before web navigation and restores the normal window on exit', () => {
+  const fullscreen = indexSource.match(/private setFullscreen\([\s\S]*?\n  \}/)[0];
+  const back = indexSource.match(/onBackPress\(\): boolean \{[\s\S]*?\n  \}/)[0];
+  const page = runInNewContext(stripTypeScriptTypes(`class Page { ${fullscreen} ${back} } new Page()`));
+  const calls = [];
+  page.mainWindow = {
+    async setWindowLayoutFullScreen(enabled) { calls.push(enabled); },
+    async setWindowSystemBarEnable(bars) { calls.push(Array.from(bars)); },
+  };
+  page.bridge = { backHandlerReady: false };
+  page.dispatch = name => calls.push(name);
+  page.setFullscreen({ exitFullScreen() { calls.push('exit'); page.setFullscreen(); } });
+  assert.equal(page.onBackPress(), true);
+  assert.equal(page.onBackPress(), false);
+  page.bridge.backHandlerReady = true;
+  assert.equal(page.onBackPress(), true);
+  assert.deepEqual(calls, [true, [], 'exit', false, ['status', 'navigation'], 'cuberoot:back']);
+  assert.match(indexSource, /\.onFullScreenEnter\(.*this\.setFullscreen\(event\.handler\)/);
+  assert.match(indexSource, /\.onFullScreenExit\(.*this\.setFullscreen\(\)/);
+  assert.match(indexSource, /restartRenderer\(\): void \{\s*this\.setFullscreen\(\)/);
+  assert.match(indexSource, /aboutToDisappear\(\): void \{\s*this\.setFullscreen\(\)/);
+});
