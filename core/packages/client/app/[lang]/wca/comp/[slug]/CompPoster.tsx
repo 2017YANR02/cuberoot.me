@@ -6,6 +6,7 @@
 // 窄屏按容器宽等比缩放预览,导出节点本身不带 transform;右上角悬浮下载按钮。
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Download } from '@app-foundation/icons/lucide';
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { Spinner } from '@/components/Spinner/Spinner';
 import { toBlob } from 'html-to-image';
 import { EventIcon } from '@/components/EventIcon';
@@ -15,7 +16,7 @@ import { tr } from '@/i18n/tr';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { compDeadlinePassed, formatDateRangeIso, formatCompDateTime, weekdayRangeLabel } from '@/lib/wca-date';
 import {
-  fetchCompSchedule, computeDayColumns, localizeActivityName, eventOfActivity,
+  fetchCompScheduleForView, computeDayColumns, localizeActivityName, eventOfActivity,
   dayHeaderLabel, localParts, roundIdOf, getRoundTypeId, roundTypeShort,
   type ScheduleData,
 } from '@/lib/comp-schedule';
@@ -70,21 +71,27 @@ interface CompPosterProps {
   isZh: boolean;
 }
 
-export default function CompPoster({ tz, slug, compName, compIso2, info, isZh }: CompPosterProps) {
+export default function CompPoster(props: CompPosterProps) {
+  const [revision, retry] = useWcaRetry();
+  return <Poster key={props.slug + ':' + revision} {...props} retry={retry} />;
+}
+
+function Poster({ tz, slug, compName, compIso2, info, isZh, retry }: CompPosterProps & { retry: () => void }) {
   const posterRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const [data, setData] = useState<ScheduleData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [result, setResult] = useState<ScheduleData | null | 'error'>();
+  const loading = result === undefined;
+  const data = result === 'error' ? null : result;
   const [downloadState, setDownloadState] = useState<'idle' | 'busy' | 'error'>('idle');
   const [scale, setScale] = useState(1);
 
   useEffect(() => {
-    let cancel = false;
-    fetchCompSchedule(slug)
-      .then(d => { if (!cancel) setData(d); })
-      .catch(() => {})
-      .finally(() => { if (!cancel) setLoading(false); });
-    return () => { cancel = true; };
+    const controller = new AbortController();
+    void fetchCompScheduleForView(slug, controller.signal).then(schedule => {
+      // null means no schedule. Only undefined indicates a failed request.
+      if (!controller.signal.aborted) setResult(schedule === undefined ? 'error' : schedule);
+    });
+    return () => controller.abort();
   }, [slug]);
 
   // 页内缩放:容器宽 ≥540 时 1:1,窄屏等比缩小(导出用未缩放节点,不受影响)
@@ -214,6 +221,8 @@ export default function CompPoster({ tz, slug, compName, compIso2, info, isZh }:
 
   const t24 = (iso: string) => localParts(iso, tz).hhmm;
 
+  const startDate = data?.startDate || info?.start_date;
+  const zoneDate = new Date(data?.activities[0]?.startTime || (startDate ? startDate + 'T12:00:00Z' : Date.now()));
   const dateStr = info?.start_date ? formatDateRangeIso(info.start_date, info.end_date) : '';
   const dateWd = info?.start_date ? weekdayRangeLabel(info.start_date, info.end_date, isZh) : '';
   // 报名窗口已过(比赛已结束/临近)就不占版面,与信息面板同口径
@@ -264,6 +273,8 @@ export default function CompPoster({ tz, slug, compName, compIso2, info, isZh }:
     }
   }
 
+  if (result === 'error') return <WcaLoadError onRetry={retry} />;
+
   return (
     <div className="comp-poster-inline" ref={wrapRef}>
       <div className="comp-poster-frame" style={{ width: POSTER_W * scale, height: POSTER_H * scale }}>
@@ -284,7 +295,7 @@ export default function CompPoster({ tz, slug, compName, compIso2, info, isZh }:
                   )}
                   <div className="comp-poster-fact">
                     <dt>{tr({ zh: '时区', en: 'Time zone' })}</dt>
-                    <dd>{calendarZoneLabel(tz, isZh, new Date(data?.activities[0]?.startTime ?? Date.now()))}</dd>
+                    <dd>{calendarZoneLabel(tz, isZh, zoneDate)}</dd>
                   </div>
                   {regStr && (
                     <div className="comp-poster-fact">

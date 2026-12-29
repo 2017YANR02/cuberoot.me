@@ -77,6 +77,8 @@ describe('competition schedule preloading', () => {
       await act(async () => {
         render('TableSchedule2026');
         expect(host.textContent).toContain('Main Hall');
+        expect(host.querySelector('th.sched-col-cutoff')?.textContent).toBeTruthy();
+        expect(host.querySelector('a[href="#sched-cutoff"]')).toBeNull();
         expect(host.textContent).toContain('12:00');
         expect(request).toHaveBeenCalledOnce();
         render('OtherTable2026');
@@ -254,6 +256,45 @@ it('refits the poster when a time-zone change joins two days into one column', a
   } finally {
     width.mockRestore();
     scroll.mockRestore();
+    await act(async () => root.unmount());
+  }
+});
+
+it('clears the previous poster on navigation, retries a failure and uses the competition date for the offset', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2027-01-01T12:00:00Z'));
+  const initial = { venues: [], rounds: {}, activities: [{
+    id: 1, name: 'Round', activityCode: '333-r1', roomName: 'Main',
+    startTime: '2027-01-01T01:00:00Z', endTime: '2027-01-01T01:15:00Z',
+  }] };
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json({ schedule: initial }))
+    .mockResolvedValueOnce(Response.json({}, { status: 403 }))
+    .mockResolvedValueOnce(Response.json({ schedule: { ...initial, startDate: '2027-07-01', activities: [] } }));
+  vi.stubGlobal('fetch', request);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const render = (slug: string) => flushSync(() => root.render(createElement(CompPoster, {
+    slug, compName: slug, compIso2: '', info: null, isZh: false, tz: 'Antarctica/McMurdo',
+  })));
+  try {
+    await act(async () => render('JanuaryPoster2027'));
+    expect(host.querySelector('.comp-poster-day')).not.toBeNull();
+    expect(host.textContent).toContain('UTC+13');
+    await act(async () => {
+      render('JulyPoster2027');
+      expect(host.querySelector('.comp-poster-day')).toBeNull();
+      expect(host.querySelector<HTMLButtonElement>('.comp-poster-action-btn')?.disabled).toBe(true);
+    });
+    const retry = host.querySelector<HTMLButtonElement>('[role="alert"] button');
+    expect(retry).not.toBeNull();
+    await act(async () => retry!.click());
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('UTC+12');
+    expect(host.querySelector<HTMLButtonElement>('.comp-poster-action-btn')?.disabled).toBe(false);
+    expect(request.mock.calls[2][0]).toContain('JulyPoster2027');
+  } finally {
     await act(async () => root.unmount());
   }
 });

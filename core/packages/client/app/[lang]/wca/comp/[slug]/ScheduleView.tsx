@@ -196,6 +196,7 @@ function TableView({ data, tz, isZh, compName, detailsExpanded }: {
   const days = useMemo(() => computeDayColumns(data, tz).days, [data, tz]);
   // The "Cutoff" legend section only appears when at least one round has a cutoff,
   // matching the WCA page (which links the column header to it conditionally).
+  const cutoffLabel = tr({ zh: '及格线', en: 'Cutoff' });
   const hasCutoff = Object.values(data.rounds).some(r => r.cutoff);
 
   return (
@@ -247,8 +248,7 @@ function TableView({ data, tz, isZh, compName, detailsExpanded }: {
                     })}</a>
                     </th>
                     <th className="sched-col-cutoff">
-                      <a href="#sched-cutoff">{tr({ zh: '及格线', en: 'Cutoff'
-                    })}</a>
+                      {hasCutoff ? <a href="#sched-cutoff">{cutoffLabel}</a> : cutoffLabel}
                     </th>
                     <th className="sched-col-proceed">{tr({ zh: '晋级', en: 'Proceed'
                     })}</th>
