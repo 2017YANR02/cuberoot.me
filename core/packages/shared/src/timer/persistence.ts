@@ -409,7 +409,7 @@ export function decodeTimerSolve(value: unknown, event: EventId): Solve | null {
   return decoded;
 }
 
-function decodeSession(value: unknown): TimerSessionMeta | null {
+export function decodeTimerSession(value: unknown): TimerSessionMeta | null {
   if (!isRecord(value) || !isSafeKey(value.id)) return null;
   if (typeof value.name !== 'string' || value.name.length === 0 || !isValidDateMs(value.createdTs)) return null;
   if (value.event !== undefined && !isEventId(value.event)) return null;
@@ -676,7 +676,7 @@ function decodeCurrentDatabase(value: unknown, previous?: TimerDatabase): TimerD
   for (const rawSession of value.sessions) {
     // Immutable history edits can reuse validated session metadata and its source settings.
     const prior = previous?.sessions[sessions.length];
-    const session = prior && prior === rawSession ? prior : decodeSession(rawSession);
+    const session = prior && prior === rawSession ? prior : decodeTimerSession(rawSession);
     if (!session) return null;
     sessions.push(session);
   }

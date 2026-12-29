@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useTimerConfirm } from './TimerConfirmDialog';
-import { parseTimerDatabaseJson, type TimerDatabase } from '@cuberoot/shared/timer/persistence';
+import { decodeTimerSession, decodeTimerSolve, type TimerDatabase } from '@cuberoot/shared/timer/persistence';
+import { isTimerEventId, type Solve } from '@cuberoot/shared/timer/types';
 import type { TimerSyncEntry, createTimerBackupClient } from '@cuberoot/shared/timer/backup-client';
 import { indexedTimerRows } from './timer-storage';
 
@@ -28,29 +29,48 @@ function enabled(uid?: number) {
 // Only append unknown IDs. The host re-reads its current database at commit time,
 // so an offline solve recorded during a network request cannot be overwritten.
 export function mergeTimerEntries(db: TimerDatabase, entries: TimerSyncEntry[]) {
-  const ids = new Set<string>();
+  // Bound the ID index by the remote page size, not the local history size.
+  const additions = new Map<string, TimerSyncEntry>();
+  for (const entry of entries) {
+    if (!additions.has(entry.solve.id)) additions.set(entry.solve.id, entry);
+  }
+  if (!additions.size) return db;
   for (const events of Object.values(db.dataBySession)) {
-    for (const list of Object.values(events)) for (const solve of list ?? []) ids.add(solve.id);
-  }
-  const groups = new Map(db.sessions.map(s => [s.id,s]));
-  const data = Object.assign(Object.create(null), db.dataBySession) as TimerDatabase['dataBySession'];
-  const touched = new Set<string>();
-  for (const { session, solve } of entries) {
-    if (ids.has(solve.id)) continue;
-    ids.add(solve.id);
-    if (!groups.has(session.id)) groups.set(session.id,session);
-    if (!touched.has(session.id)) {
-      const copy = { ...data[session.id] };
-      for (const key of Object.keys(copy) as Array<keyof typeof copy>) copy[key] = [...(copy[key] ?? [])];
-      data[session.id] = copy;
-      touched.add(session.id);
+    for (const list of Object.values(events)) {
+      for (const solve of list ?? []) {
+        if (additions.delete(solve.id) && !additions.size) return db;
+      }
     }
-    (data[session.id][solve.event] ??= []).push(solve);
   }
-  if (!touched.size) return db;
-  const next = parseTimerDatabaseJson(JSON.stringify({ ...db, sessions:[...groups.values()], dataBySession:data }), {nowMs:0, sessionId:'default'});
-  if (!next) throw new Error('Invalid timer sync page');
-  return next;
+
+  const data = Object.assign(Object.create(null), db.dataBySession) as TimerDatabase['dataBySession'];
+  let sessions = db.sessions;
+  const touched = new Set<Solve[]>();
+  for (const { session, solve: raw } of additions.values()) {
+    const solve = isTimerEventId(raw.event) && decodeTimerSolve(raw, raw.event);
+    if (!solve) throw new Error('Invalid timer sync solve');
+    if (typeof session.id !== 'string') throw new Error('Invalid timer sync session');
+    if (!data[session.id]) {
+      const decoded = decodeTimerSession(session);
+      if (!decoded) throw new Error('Invalid timer sync session');
+      if (sessions === db.sessions) sessions = db.sessions.slice();
+      sessions.push(decoded);
+      data[decoded.id] = {};
+    }
+    // Copy only buckets receiving new entries. Existing replay payloads are
+    // already validated and can be shared, even for a backdated insertion.
+    const previous = db.dataBySession[session.id];
+    if (data[session.id] === previous) data[session.id] = { ...previous };
+    const events = data[session.id];
+    let list = events[solve.event];
+    if (!list || !touched.has(list)) {
+      list = events[solve.event] = [...(list ?? [])];
+      touched.add(list);
+    }
+    list.push(solve);
+  }
+  for (const list of touched) list.sort((a, b) => a.ts - b.ts);
+  return { ...db, sessions, dataBySession: data };
 }
 
 export function useTimerSync(host: SyncHost) {
@@ -76,7 +96,9 @@ export function useTimerSync(host: SyncHost) {
       publish('saving');
       try {
         known ??= new Map(await ledger.read());
+        if (!valid()) return;
         const db = await current.current.read();
+        if (!valid()) return;
         const additions: TimerSyncEntry[] = [];
         for (const session of db.sessions) {
           for (const list of Object.values(db.dataBySession[session.id])) {
@@ -111,7 +133,7 @@ export function useTimerSync(host: SyncHost) {
           const put: [string,string][] = [['cursor',page.cursor]];
           for (const {solve} of [...page.entries,...out]) put.push(['id:' + solve.id,'1']);
           const revision = crypto.randomUUID();
-          await ledger.commit({ expected:known.get('revision') ?? '',revision,put,remove:[] });
+          await ledger.commit({ expected:known.get('revision') ?? '',revision,put,remove:[] }, valid);
           known.set('revision', revision);
           for (const [key,value] of put) known.set(key,value);
         }
@@ -121,7 +143,7 @@ export function useTimerSync(host: SyncHost) {
         if (valid()) publish('pending');
       } finally {
         pending = undefined;
-        if (requested) { requested = false; schedule(); }
+        if (active && requested) { requested = false; schedule(); }
       }
     };
     function schedule() {
