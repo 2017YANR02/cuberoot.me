@@ -17,6 +17,7 @@ import { tr } from '@/i18n/tr';
 import { compLinkProps } from '@/lib/comp-link';
 import { eventDisplayName } from '@/lib/wca-events';
 import { trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
+import { personFlagIso2 } from '@/lib/country-flags';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import { formatWcaResult } from '@/lib/wca-format-result';
 
@@ -28,6 +29,7 @@ interface WcaRecordRowsTableProps {
   isZh: boolean;
   showEvent: boolean;
   showRank?: boolean;
+  compactDate?: boolean;
   initialLimit?: number;
   onLookupLimitChange?: (count: number) => void;
   teacherDirectory: WcaTeacherDirectory;
@@ -38,12 +40,16 @@ export function WcaRecordRowsTable({
   isZh,
   showEvent,
   showRank = true,
+  compactDate = false,
   initialLimit,
   onLookupLimitChange,
   teacherDirectory,
 }: WcaRecordRowsTableProps) {
   const teacherFilter = useTeacherTableFilter(teacherDirectory, isZh);
-  const [extra, setExtra] = useState(0);
+  const [expanded, setExpanded] = useState<{ rows: WcaRecordRowsTableRow[]; extra: number } | null>(null);
+  // Parent filters supply a different row set. Keep expansion local to the visible results.
+  if (expanded && expanded.rows !== rows) setExpanded(null);
+  const extra = expanded?.rows === rows ? expanded.extra : 0;
   const filteredRows = rows.map((row, index) => ({ row, index })).filter(({ row }) => teacherFilter.matches(row.p, [row.e]));
   const limit = initialLimit ? initialLimit + extra : filteredRows.length;
   const ranks = useMemo(() => {
@@ -79,7 +85,7 @@ export function WcaRecordRowsTable({
             ...teacherFilter.filter,
             // Search must see teachers beyond the currently expanded rows.
             onOpen: () => onLookupLimitChange?.(rows.length),
-            onChange: value => { teacherFilter.filter.onChange(value); setExtra(0); },
+            onChange: value => { teacherFilter.filter.onChange(value); setExpanded(null); },
           }} />
           <th className="wse-name-col">{tr({ zh: '比赛', en: 'Competition' })}</th>
           <th className="records-extra-column">{tr({ zh: '日期', en: 'Date' })}</th>
@@ -88,10 +94,11 @@ export function WcaRecordRowsTable({
       </thead>
       <tbody>
         {filteredRows.slice(0, limit).map(({ row, index }) => {
+          const country = row.pc || personFlagIso2(row.p);
           return (
             <tr key={`${row.p}-${row.c}-${row.e}-${row.t}-${index}`}>
               <td>
-                <RecordBadge record={row.l} />
+                <RecordBadge record={row.l} iso2={country} />
                 {showRank && <>{' '}<span className="wca-record-rank">#{ranks[index]}</span></>}
               </td>
               {showEvent && (
@@ -107,7 +114,7 @@ export function WcaRecordRowsTable({
                 {row.t === 'a' ? formatWcaResult(row.v, row.e, 'average') : ''}
               </td>
               <td className="wse-name-col">
-                <ResultPerson id={row.p} name={row.pn} isZh={isZh} country={row.pc}/>
+                <ResultPerson id={row.p} name={row.pn} isZh={isZh} country={country}/>
               </td>
               <td className="records-extra-column">
                 <WcaTeacherCell
@@ -121,7 +128,7 @@ export function WcaRecordRowsTable({
                 <AppLink {...compLinkProps(row.c)}>
                   <CompCell compId={row.c} compName={row.cn} isZh={isZh} date={row.d} />
                 </AppLink>
-                <small className="records-compact-date">{formatDateRangeIso(row.d, row.de ?? row.d)}</small>
+                {compactDate && <small className="records-compact-date">{formatDateRangeIso(row.d, row.de ?? row.d)}</small>}
               </td>
               <td className="wse-detail-cell records-extra-column">{formatDateRangeIso(row.d, row.de ?? row.d)}</td>
               <AttemptCells attempts={row.a} eventId={row.e} count={attemptCols} />
@@ -132,7 +139,7 @@ export function WcaRecordRowsTable({
     </ResultsTable>
     {limit < filteredRows.length && <button type="button" className="cs-record-detail-more" onClick={() => {
       const step = initialLimit ?? 100;
-      setExtra(extra + step);
+      setExpanded({ rows, extra: extra + step });
       onLookupLimitChange?.(limit + step);
     }}>{tr({ zh: '显示更多', en: 'Show more' })}</button>}
     </>

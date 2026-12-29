@@ -327,7 +327,7 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
             )}
 
             {show === 'current' && filteredRows.length > 0 && (
-              <WcaRecordRowsTable rows={filteredRows} isZh={isZh} showEvent={!event} showRank={false} teacherDirectory={teacherDirectory} />
+              <WcaRecordRowsTable compactDate rows={filteredRows} isZh={isZh} showEvent={!event} showRank={false} teacherDirectory={teacherDirectory} />
             )}
 
             {show === 'history' && grouped && grouped.map(g => (
@@ -338,12 +338,12 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
                     <span>{eventDisplayName(g.event, isZh)}</span>
                   </h2>
                 )}
-                <WcaRecordRowsTable rows={g.rows} initialLimit={100} isZh={isZh} showEvent={false} teacherDirectory={teacherDirectory} />
+                <WcaRecordRowsTable compactDate rows={g.rows} initialLimit={100} isZh={isZh} showEvent={false} teacherDirectory={teacherDirectory} />
               </section>
             ))}
 
             {show === 'mixed' && filteredRows.length > 0 && (
-              <WcaRecordRowsTable rows={filteredRows} initialLimit={100} isZh={isZh} showEvent={!event} teacherDirectory={teacherDirectory} />
+              <WcaRecordRowsTable compactDate rows={filteredRows} initialLimit={100} isZh={isZh} showEvent={!event} teacherDirectory={teacherDirectory} />
             )}
           </>
         )}
