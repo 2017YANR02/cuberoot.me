@@ -23,6 +23,7 @@ import { CompCell, CompetitionFlag } from '@/components/CompCell/CompCell';
 import { compLinkProps } from '@/lib/comp-link';
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
 import { personResultRecord } from '@/lib/person-achievements';
+import { useTrendTheme } from './trendTheme';
 import { resultTrend } from '../../logic/result-trend';
 import { chronologicalResults, countPersonalRecords } from '../../logic/progress';
 import { computeAoxr, aoxrKey } from '../../logic/aoxr';
@@ -88,6 +89,7 @@ export default function ByEventView({ profile, results, comps, reconLookup, even
   // 3 选一:成绩(轮次表)/ 趋势(成绩+排名两图)/ 分布。
   // 默认落「成绩」—— 打开项目即见结果表,且 #r- 深链锚点所在的表默认已挂载。
   const [view, setView] = useState<SubSub>('all');
+  const theme = useTrendTheme(view === 'trend');
   const [reconFilter, setReconFilter] = useState<ReconFilter>('all');
   const reconFilterItems = [
     { value: 'all' as const, label: tr({ zh: '全部', en: 'All' }) },
@@ -153,6 +155,7 @@ export default function ByEventView({ profile, results, comps, reconLookup, even
           <div className="wp-trend-block">
             <div className="wp-trend-h">{t('成绩趋势', 'Times Trend')}</div>
             <BestChart
+              theme={theme}
               eventId={eventId}
               rows={eventResults}
               changeMap={changeMap}
@@ -164,7 +167,7 @@ export default function ByEventView({ profile, results, comps, reconLookup, even
             <div className="wp-trend-h">{t('排名趋势', 'Rank Trend')}</div>
             {histLoading && <ContentSkeleton variant="table" />}
             {!histLoading && hist && hist.rows.length > 0 && (
-              <RankChart hist={hist} />
+              <RankChart hist={hist} theme={theme} />
             )}
             {!histLoading && hist && hist.rows.length === 0 && (
               <div className="wp-empty">{t('暂无年度排名数据', 'No yearly rank data')}</div>
@@ -883,8 +886,9 @@ function formatResultStdDev(sd: number, eventId: string, kind: 'single' | 'avera
 
 // ─── 最佳成绩 折线图 ─────────────────────────────────────────────────
 function BestChart({
-  eventId, rows, changeMap, compById, isZh,
+  eventId, rows, changeMap, compById, isZh, theme,
 }: {
+  theme: ReturnType<typeof useTrendTheme>;
   eventId: string;
   rows: WcaResultRow[];
   changeMap: ReturnType<typeof useRowChangeMap>['map'];
@@ -904,9 +908,7 @@ function BestChart({
   // MBLD 平均为非官方 Mo3,图例直接标明,省去图内额外标记
   const avgLabel    = isMbld ? t('平均(非官方 Mo3)', 'Avg (unofficial Mo3)') : t('平均', 'Avg');
 
-  const PR_RED = '#ef4444';
-  const SINGLE_COLOR = '#3b82f6';
-  const AVG_COLOR    = '#22c55e';
+  const { red: PR_RED, blue: SINGLE_COLOR, green: AVG_COLOR } = theme;
   // 用 markPoint 单独叠加 PR 红 dot — echarts 在 data 多时自动隐藏 line symbol
   const mkPRMarks = (key: 'sAxis' | 'aAxis', prKey: 'prS' | 'prA') =>
     points.flatMap((p, i) => {
@@ -916,13 +918,14 @@ function BestChart({
 
   const option = {
     tooltip: {
+      ...theme.tooltip,
       trigger: 'axis',
       formatter: (params: Array<{ dataIndex: number }>) => {
         if (!params || params.length === 0) return '';
         const p = points[params[0]!.dataIndex];
         if (!p) return '';
         const cmp = compById.get(p.r.competition_id);
-        let tip = cmp ? `<strong>${localizeCompName(cmp.id, cmp.name, isZh)}</strong><br/>` : '';
+        let tip = cmp ? `<strong>${localizeCompName(cmp.id, cmp.name, isZh).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</strong><br/>` : '';
         if (p.sAxis !== null) {
           const pr = p.prS ? ` <span style="color:${PR_RED}">PR</span>` : '';
           tip += `<span style="display:inline-block;width:10px;height:10px;background:${SINGLE_COLOR};border-radius:50%;margin-right:6px;vertical-align:middle"></span>${singleLabel}: ${formatWcaResult(p.r.best, eventId, 'single')}${pr}<br/>`;
@@ -934,28 +937,28 @@ function BestChart({
         return tip;
       },
     },
-    legend: { data: [singleLabel, avgLabel], top: 0 },
+    legend: { ...theme.legend, data: [singleLabel, avgLabel], top: 0 },
     grid: { left: '3%', right: '4%', bottom: 70, top: 40, containLabel: true },
     xAxis: {
+      ...theme.axis,
       type: 'category',
       data: xData,
-      axisLabel: { interval, show: false }, // 比赛序号意义不大
+      axisLabel: { ...theme.label, interval, show: false }, // 比赛序号意义不大
     },
     yAxis: {
+      ...theme.axis,
       type: 'value',
       minInterval: isFmc || isMbld ? 1 : 0.01,
       splitLine: { show: false }, // 去掉横向网格白线
       axisLabel: {
+        ...theme.label,
         formatter: (val: number) => {
           if (isFmc || isMbld || val === 0) return String(val);
           return formatWcaResult(Math.round(val * 100), eventId, 'single', { zero: 'empty' });
         },
       },
     },
-    dataZoom: [
-      { type: 'inside', xAxisIndex: 0, start: 0, end: 100 },
-      { type: 'slider', xAxisIndex: 0, height: 20, bottom: 20, start: 0, end: 100 },
-    ],
+    dataZoom: theme.zoom,
     series: [
       {
         name: singleLabel,
@@ -968,7 +971,7 @@ function BestChart({
         // single PR: 实心红圆
         markPoint: {
           symbol: 'circle', symbolSize: 9,
-          itemStyle: { color: PR_RED, borderColor: '#fff', borderWidth: 1.5 },
+          itemStyle: { color: PR_RED, borderColor: theme.panel, borderWidth: 1.5 },
           label: { show: false },
           data: mkPRMarks('sAxis', 'prS'),
         },
@@ -984,7 +987,7 @@ function BestChart({
         // avg PR: 红色钻石,跟 single 圆形区分,即使位置重叠也认得出
         markPoint: {
           symbol: 'diamond', symbolSize: 11,
-          itemStyle: { color: PR_RED, borderColor: '#fff', borderWidth: 1.5 },
+          itemStyle: { color: PR_RED, borderColor: theme.panel, borderWidth: 1.5 },
           label: { show: false },
           data: mkPRMarks('aAxis', 'prA'),
         },
@@ -1002,7 +1005,7 @@ function BestChart({
 // ─── 历史成绩排名 折线图 ──────────────────────────────────────────────
 // echarts 版,直接 fork 自 cubing.pro `ResultWIthEventRankingTimers.tsx` (GPL-3.0)
 // 6 条 series (NR/CR/WR × single/avg) + dataZoom slider + 触摸 + tooltip
-function RankChart({ hist }: { hist: PersonRankHistoryResponse }) {
+function RankChart({ hist, theme }: { hist: PersonRankHistoryResponse; theme: ReturnType<typeof useTrendTheme> }) {
   const t = useT();
 
   const rows = hist.rows.slice().sort(
@@ -1015,12 +1018,12 @@ function RankChart({ hist }: { hist: PersonRankHistoryResponse }) {
   );
 
   const series = [
-    { key: 'singleCountryRank',   label: t('单次-NR', 'Single-NR'), color: '#1f3f78' },
-    { key: 'singleContinentRank', label: t('单次-CR', 'Single-CR'), color: '#6ab15a' },
-    { key: 'singleWorldRank',     label: t('单次-WR', 'Single-WR'), color: '#c39316' },
-    { key: 'avgCountryRank',      label: t('平均-NR', 'Avg-NR'),    color: '#b71234' },
-    { key: 'avgContinentRank',    label: t('平均-CR', 'Avg-CR'),    color: '#5fa3c7' },
-    { key: 'avgWorldRank',        label: t('平均-WR', 'Avg-WR'),    color: '#2c7a4b' },
+    { key: 'singleCountryRank',   label: t('单次-NR', 'Single-NR'), color: theme.ranks[0] },
+    { key: 'singleContinentRank', label: t('单次-CR', 'Single-CR'), color: theme.ranks[1] },
+    { key: 'singleWorldRank',     label: t('单次-WR', 'Single-WR'), color: theme.ranks[2] },
+    { key: 'avgCountryRank',      label: t('平均-NR', 'Avg-NR'),    color: theme.ranks[3] },
+    { key: 'avgContinentRank',    label: t('平均-CR', 'Avg-CR'),    color: theme.ranks[4] },
+    { key: 'avgWorldRank',        label: t('平均-WR', 'Avg-WR'),    color: theme.ranks[5] },
   ] as const;
   type RankKey = typeof series[number]['key'];
 
@@ -1034,6 +1037,7 @@ function RankChart({ hist }: { hist: PersonRankHistoryResponse }) {
 
   const option = {
     tooltip: {
+      ...theme.tooltip,
       trigger: 'axis',
       formatter: (params: Array<{ dataIndex: number; name: string }>) => {
         if (!params || params.length === 0) return '';
@@ -1053,8 +1057,8 @@ function RankChart({ hist }: { hist: PersonRankHistoryResponse }) {
           let change = '';
           if (prev !== null) {
             const diff = prev - v;
-            if (diff > 0)      change = ` <span style="color:#22c55e">↑${diff}</span>`;
-            else if (diff < 0) change = ` <span style="color:#ef4444">↓${-diff}</span>`;
+            if (diff > 0)      change = ` <span style="color:${theme.green}">↑${diff}</span>`;
+            else if (diff < 0) change = ` <span style="color:${theme.red}">↓${-diff}</span>`;
           }
           tip += `<span style="display:inline-block;width:10px;height:10px;background:${s.color};border-radius:50%;margin-right:6px;vertical-align:middle"></span>${s.label}: ${v}${change}<br/>`;
         }
@@ -1062,28 +1066,29 @@ function RankChart({ hist }: { hist: PersonRankHistoryResponse }) {
       },
     },
     legend: {
+      ...theme.legend,
       data: series.map((s) => s.label),
       top: 0,
       type: 'scroll',
     },
     grid: { left: '3%', right: '4%', bottom: 70, top: 40, containLabel: true },
     xAxis: {
+      ...theme.axis,
       type: 'category',
       data: xData,
-      axisLabel: { rotate: -45, interval },
+      axisLabel: { ...theme.label, rotate: -45, interval },
     },
     yAxis: {
+      ...theme.axis,
       type: 'value',
       name: t('排名', 'Rank'),
+      axisLabel: theme.label,
       inverse: false, // 0 在底,大数在顶 — 同 cubing.pro
       min: 0,
       max: (val: { max: number }) => Math.ceil(val.max * 1.1),
       splitLine: { show: false }, // 去掉横向网格白线
     },
-    dataZoom: [
-      { type: 'inside', xAxisIndex: 0, start: 0, end: 100 },
-      { type: 'slider', xAxisIndex: 0, height: 20, bottom: 20, start: 0, end: 100 },
-    ],
+    dataZoom: theme.zoom,
     series: series.map((s) => ({
       name: s.label,
       type: 'line',
