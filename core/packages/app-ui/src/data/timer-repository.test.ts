@@ -71,6 +71,13 @@ function repository(driver = new MemoryDriver()) {
 }
 
 describe('mobile timer repository contract', () => {
+  it('retains a disabled smart cube turn sound across restarts', async () => {
+    const { repo, driver } = repository();
+    expect((await repo.load()).settings.liveCubeTurnSound).toBe(true);
+    await repo.updateSettings({ liveCubeTurnSound: false });
+    expect((await repository(driver).repo.load()).settings.liveCubeTurnSound).toBe(false);
+  });
+
   it('seed retries preserve position across failed, ambiguous and cancelled writes', async () => {
     const { repo, driver } = repository();
     await repo.updateSettings(current => resetTimerSyncSeed(current, 'seed'));

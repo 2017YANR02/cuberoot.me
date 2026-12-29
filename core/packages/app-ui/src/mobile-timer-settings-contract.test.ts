@@ -72,10 +72,11 @@ describe('Mobile timer settings parity ledger', () => {
 
   it('locks the canonical category gap counts so a new Web field fails here', () => {
     expect(TIMER_SETTING_FIELD_IDS).toContain('settings.smart-cube.live-finish');
-    expect(TIMER_SETTING_FIELD_IDS).toHaveLength(71);
+    expect(TIMER_SETTING_FIELD_IDS).toHaveLength(72);
+    expect(TIMER_SMART_CUBE_SETTING_FIELD_IDS).toContain('settings.smart-cube.turn-sound');
     expect(TIMER_SETTING_CATEGORY_IDS.map((category) => (
       TIMER_SETTING_FIELD_CONTRACTS.filter((field) => field.category === category).length
-    ))).toEqual([9, 11, 4, 10, 11, 6, 15, 5]);
+    ))).toEqual([9, 12, 4, 10, 11, 6, 15, 5]);
 
     const parity = new Set<string>(MOBILE_TIMER_SETTING_PARITY_FIELD_IDS);
     expect(TIMER_SETTING_CATEGORY_IDS.map((category) => (
@@ -84,13 +85,16 @@ describe('Mobile timer settings parity ledger', () => {
         && field.visibility !== 'admin-only'
         && !parity.has(field.id)
       )).length
-    ))).toEqual([9, 10, 4, 10, 11, 6, 15, 5]);
+    ))).toEqual([9, 11, 4, 10, 11, 6, 15, 5]);
   });
 
   it('renders the shared settings UI and keeps its runtime effects wired', () => {
     const app = readFileSync('src/App.tsx', 'utf8');
     expect(app).toContain('<TimerTimingSettingsSections');
     expect(app).toContain('<TimerSmartCubeSettingsFields');
+    expect(app).toContain('turnSound={store!.settings.liveCubeTurnSound}');
+    expect(app).toMatch(/<button[^>]*disabled=\{!sourceControlsEnabled\}[^>]*onClick=\{undoImport\}/);
+    expect(app).toMatch(/<details className="settings-disclosure">\s*<MoreToggle as="summary">[^<]*<\/MoreToggle>\s*<TimerSyncSeedSettings/);
     expect(app).toContain('<TimerAttemptSplitSettings');
     expect(app).toContain('<TimerAttemptSplitStatus');
     expect(app).not.toContain('<TimerScrambleClickActionSetting');
