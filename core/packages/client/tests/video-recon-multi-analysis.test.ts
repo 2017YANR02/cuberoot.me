@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { measureFrame, observationEdge, PIXEL_BUDGET } from '@/lib/video-recon/multi/pixels';
 import { createAnalyzer } from '@/lib/video-recon/multi/analysis';
 import { camera, viewpoint } from '@/lib/video-recon/multi/camera-fit';
 import { cubeGeometry, rigidOrientations } from '@/lib/video-recon/multi/cube-geometry';
@@ -95,4 +96,14 @@ it('normalizes inverted Square-1 setups without losing the middle slabs or chang
   const input = puzzle.parse('y2 / (2,-3) z2');
   expect(normalizeSq1Setup(input)).toBe('/ (-3,2)');
   expect(playTurns(puzzle, puzzle.parse(normalizeSq1Setup(input)))).toEqual(playTurns(puzzle, input));
+});
+
+it('preserves more detail in long portrait and widescreen clips within the same pixel budget', () => {
+  for (const [width, height] of [[320, 180], [180, 320], [320, 320]]) {
+    const duration = 300;
+    const edge = observationEdge(width, height, duration);
+    const observation = measureFrame({ time: 0, data: new Uint8ClampedArray(width * height * 4), width, height }, edge, () => 0);
+    expect(observation.ink.length * (duration * 30 + 3)).toBeLessThanOrEqual(PIXEL_BUDGET);
+    expect(Math.max(observation.width, observation.height)).toBeGreaterThanOrEqual(width === height ? 80 : 106);
+  }
 });

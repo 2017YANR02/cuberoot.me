@@ -12,7 +12,7 @@ import { estimateCubePose, type CubePoseEstimate } from './locator-pose';
 import { backIntervals, restrictHidden, separatedFlicks } from './minx-hidden';
 import { createMinxTracker } from './minx-tracker';
 import { percentile, proposeIntervals, settledIntervals, steadyCamera, traceVideo, type TrackingMode } from './motion';
-import { measureFrame, PIXEL_BUDGET, SEAM, type Observation } from './pixels';
+import { measureFrame, observationEdge, PIXEL_BUDGET, SEAM, type Observation } from './pixels';
 import { puzzleGeometry } from './puzzles';
 import { createPyramTracker } from './pyram-tracker';
 import { supportsExtraFrames } from './review-sampling';
@@ -116,7 +116,7 @@ export function createAnalyzer(
   const balance = createVideoColorModel(colors);
   const specialist = trackerFor(event, puzzle, duration, scramble, opening);
   const frames: Observation[] = [];
-  const edge = Math.min(256, Math.floor(Math.sqrt(PIXEL_BUDGET / (duration * 30 + 3))));
+  let edge: number | undefined;
   let pixels = 0;
   let finished = false;
   let lastPass: ReturnType<typeof traceVideo> | undefined;
@@ -147,6 +147,7 @@ export function createAnalyzer(
     // The black Square-1 face overlaps the seam distribution. Preserve its
     // original luminance when the bright side vanishes between cuts.
     const fixed = puzzle.id === 'sq1' && lowLight(frame);
+    edge ??= observationEdge(width, frame.height, duration);
     const observation = measureFrame(frame, edge, fixed ? colors : balance(frame.data, time), hint);
     let pose: CubePoseEstimate | undefined;
     if (hint && (/^\d/.test(puzzle.id) || puzzle.id === 'skewb' || puzzle.id === 'fto')) {

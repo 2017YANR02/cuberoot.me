@@ -24,6 +24,16 @@ export const SEAM = 14;
 export const HIDDEN = 15;
 export const PIXEL_BUDGET = 56 * 1024 * 1024;
 
+/** Budget actual image area, including the short-edge rounding in measureFrame.
+ * Wide and portrait footage otherwise pay for an unused square of pixels. */
+export function observationEdge(width: number, height: number, duration: number) {
+  const area = PIXEL_BUDGET / (Math.ceil(duration * 30) + 3);
+  const ratio = Math.min(width, height) / Math.max(width, height);
+  let edge = Math.min(256, Math.floor(Math.sqrt(area / ratio)));
+  while (edge * Math.max(1, Math.round(edge * ratio)) > area) edge--;
+  return edge;
+}
+
 export function measureFrame(
   frame: PixelFrame, edge: number, classify: (r: number, g: number, b: number) => number, hint?: Region,
 ): Observation {
