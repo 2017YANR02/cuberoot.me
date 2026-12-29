@@ -2,9 +2,11 @@ import {
   checkTimerFmcSolvedness,
   createTimerManualEntryDraft,
   timerManualEntryKind,
+  timerManualEntryPenalties,
   validateTimerManualEntry,
   type TimerManualEntryDraft,
   type TimerManualEntryValue,
+  type TimerFmcSolvedness,
 } from '@cuberoot/shared/timer';
 import { TimerManualEntryModal, type TimerManualEntryLabels } from '@cuberoot/timer-ui';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
@@ -30,6 +32,7 @@ interface SheetConfig {
   resultFields: Field[];
   notesFields: Field[];
   penalty?: string;
+  penalties: readonly DraftInput['penalty'][];
 }
 
 interface SheetFeedback {
@@ -111,7 +114,8 @@ function sheetConfig(
     dark: options.dark ?? isDocumentDark(),
     resultFields,
     notesFields,
-    penalty: kind === 'time' ? labels.penalty : undefined,
+    penalty: kind === 'mbld' ? undefined : labels.penalty,
+    penalties: timerManualEntryPenalties(kind),
   };
 }
 
@@ -155,6 +159,8 @@ export function NativeTimerManualEntry({ host, saveError, ...props }: Props) {
     const { currentScramble, dark, event, labels, fixedScramble, commentMaxLength } = latest.current;
     const initial = createTimerManualEntryDraft(event, currentScramble);
     let saving = false;
+    let checkTimer: ReturnType<typeof setTimeout> | undefined;
+    let verified: { scramble: string; solution: string; status: TimerFmcSolvedness } | undefined;
     const state = {
       active: true,
       id,
@@ -173,6 +179,7 @@ export function NativeTimerManualEntry({ host, saveError, ...props }: Props) {
     ) => {
       const currentProps = latest.current;
       const currentLabels = currentProps.labels;
+      clearTimeout(checkTimer);
       const generation = ++state.feedbackGeneration;
       const draft = buildDraft(state.initial, input, currentProps);
       const validation = validateTimerManualEntry(draft);
@@ -191,6 +198,32 @@ export function NativeTimerManualEntry({ host, saveError, ...props }: Props) {
         }
       };
 
+      const retry = mode === 'save' ? { saveFailed: true as const } : {};
+      if (parsed?.kind === 'parsed' && validation.value?.penalty === 'ok') {
+        const scramble = draft.scramble.trim() || currentProps.currentScramble;
+        const solution = parsed.normalized;
+        const report = (status: TimerFmcSolvedness) => {
+          const label = status === 'solved' ? currentLabels.fmcSolved
+            : status === 'unsolved' ? currentLabels.fmcUnsolved : currentLabels.fmcUnchecked;
+          update({ canSave: status === 'solved', message: label(parsed.count), ...retry });
+        };
+        // An old enabled button must never authorize a different draft or a new scramble.
+        if (verified?.scramble !== scramble || verified.solution !== solution) {
+          update({ canSave: false, message: currentLabels.fmcChecking(parsed.count), ...retry });
+          checkTimer = setTimeout(async () => {
+            const status = await checkTimerFmcSolvedness(scramble, parsed).catch(() => 'unchecked' as const);
+            if (!state.active || generation !== state.feedbackGeneration) return;
+            if (status !== 'unchecked') verified = { scramble, solution, status };
+            report(status);
+          }, 200);
+          return;
+        }
+        if (mode !== 'save' || verified.status !== 'solved') {
+          report(verified.status);
+          return;
+        }
+      }
+
       if (mode === 'save' && validation.value) {
         if (saving) return;
         saving = true;
@@ -204,7 +237,6 @@ export function NativeTimerManualEntry({ host, saveError, ...props }: Props) {
         return;
       }
 
-      const retry = mode === 'save' ? { saveFailed: true as const } : {};
       if (parsed?.kind === 'invalid') {
         update({ canSave, message: currentLabels.fmcInvalidToken(parsed.token), ...retry });
       } else if (validation.error) {
@@ -217,14 +249,6 @@ export function NativeTimerManualEntry({ host, saveError, ...props }: Props) {
         update({ canSave, message: [
           result.result, currentLabels.mbldPoints(result.points), ...(result.dnf ? [currentLabels.mbldDnf] : []),
         ].join(' ') });
-      } else if (parsed?.kind === 'parsed') {
-        update({ canSave, message: currentLabels.fmcChecking(parsed.count) });
-        const fmcScramble = draft.scramble.trim() || currentProps.currentScramble;
-        void checkTimerFmcSolvedness(fmcScramble, parsed).then(status => {
-          const statusLabel = status === 'solved' ? currentLabels.fmcSolved
-            : status === 'unsolved' ? currentLabels.fmcUnsolved : currentLabels.fmcUnchecked;
-          update({ canSave, message: statusLabel(parsed.count) });
-        }).catch(() => update({ canSave, message: currentLabels.fmcUnchecked(parsed.count) }));
       } else {
         update({ canSave });
       }
@@ -256,6 +280,7 @@ export function NativeTimerManualEntry({ host, saveError, ...props }: Props) {
     }).catch(() => { if (state.active) setFallback(true); });
 
     return () => {
+      clearTimeout(checkTimer);
       state.active = false;
       if (sheetStateRef.current === state) sheetStateRef.current = null;
       void subscription.then(handle => handle.remove()).catch(() => {});

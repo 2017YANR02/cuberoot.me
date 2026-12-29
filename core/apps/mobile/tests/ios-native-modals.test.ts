@@ -22,6 +22,14 @@ describe('iOS native modal appearance override and manual entry sync', () => {
     expect(plugin).toContain('field.id == "scramble" ? (model.scramblePlaceholder ?? field.placeholder) : field.placeholder');
   });
 
+  it('renders shared event-specific penalties and revokes save while validating changed input', () => {
+    const plugin = readSwift('TimerManualEntryPlugin.swift');
+    expect(plugin).toContain('call.getArray("penalties", String.self)');
+    expect(plugin).toContain('ForEach(config.penalties, id: \\.self)');
+    expect(plugin).toMatch(/self\.canSave = false\s+self\.input\[key\] = value/);
+    expect(plugin).not.toContain('Text("+2")');
+  });
+
   it('returns the timer menu choice only once the dismissal animation finishes', () => {
     const menu = readSwift('TimerMenuPlugin.swift');
     expect(menu).toContain('button.afterDismissal.append { call.resolve(["id": id]) }');

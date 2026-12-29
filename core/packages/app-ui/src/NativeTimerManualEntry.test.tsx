@@ -40,6 +40,51 @@ describe('NativeTimerManualEntry', () => {
     };
   }
 
+  async function openFmc() {
+    const bridge = createHost();
+    const onSubmit = vi.fn().mockResolvedValue(true);
+    const labels = timerManualEntryCopy('en');
+    const render = async (scramble: string) => {
+      await act(async () => root.render(<NativeTimerManualEntry host={bridge.host} event="333fm"
+        currentScramble={scramble} labels={labels} saveError="Save failed"
+        onClose={() => undefined} onSubmit={onSubmit} />));
+    };
+    await render('R');
+    const config = bridge.present.mock.calls[0][0];
+    const send = (type: 'save' | 'change', revision: number, solution: string, penalty: 'ok' | 'DNF' | 'DNS' = 'ok') =>
+      bridge.emit({ type, id: config.id, revision, input: { penalty, time: '', scramble: '', comment: '',
+        fmcSolution: solution, fmcMoveCount: '', mbldSolved: '', mbldAttempted: '' } });
+    return { config, send, update: bridge.update, labels, render, onSubmit };
+  }
+
+  it.each(['DNF', 'DNS'] as const)('accepts a blank FMC %s with no +2 action', async penalty => {
+    const { config, labels, send, onSubmit } = await openFmc();
+    expect(config.penalty).toBe(labels.penalty);
+    expect(config.penalties).toEqual(['ok', 'DNF', 'DNS']);
+    send('save', 1, '', penalty);
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ penalty, timeMs: 0 }));
+  });
+
+  it('requires a verified solution for the current scramble even if a stale save arrives', async () => {
+    const { labels, send, update, onSubmit, render } = await openFmc();
+    send('change', 1, "R'");
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ canSave: false, message: labels.fmcChecking(1) }));
+    await vi.waitFor(() => expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ canSave: true, message: labels.fmcSolved(1) })));
+    await render('U');
+    send('save', 1, "R'");
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ canSave: false, saveFailed: true }));
+    await vi.waitFor(() => expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ canSave: false, message: labels.fmcUnsolved(1) })));
+    send('save', 1, "R'");
+    expect(onSubmit).not.toHaveBeenCalled();
+    send('change', 2, "U'");
+    await vi.waitFor(() => expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ canSave: true, message: labels.fmcSolved(1) })));
+    send('save', 2, "U'");
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ penalty: 'ok', scramble: 'U', timeMs: 1000 }));
+  });
+
   it('syncs updated currentScramble placeholder and submits with the live scramble', async () => {
     const { host, present, update, emit } = createHost();
     const onSubmit = vi.fn().mockResolvedValue(true);

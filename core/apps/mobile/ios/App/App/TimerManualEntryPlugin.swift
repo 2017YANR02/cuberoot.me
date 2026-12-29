@@ -135,6 +135,7 @@ private struct ManualEntrySheetConfig {
     let save: String
     let dark: Bool?
     let penalty: String?
+    let penalties: [String]
     let resultFields: [ManualEntryField]
     let notesFields: [ManualEntryField]
 
@@ -149,6 +150,7 @@ private struct ManualEntrySheetConfig {
         self.save = save
         dark = call.getBool("dark")
         penalty = call.getString("penalty")
+        penalties = call.getArray("penalties", String.self) ?? []
         resultFields = result.compactMap(ManualEntryField.init)
         notesFields = notes.compactMap(ManualEntryField.init)
         guard !resultFields.isEmpty else { return nil }
@@ -178,6 +180,7 @@ private final class ManualEntrySheetModel: ObservableObject {
                 if rawValue != value { self.objectWillChange.send() }
                 return
             }
+            self.canSave = false
             self.input[key] = value
             self.revision += 1
             self.send("change", self.revision, self.input)
@@ -209,13 +212,12 @@ private struct ManualEntrySheetView: View {
                         Text(feedback).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                if let penalty = config.penalty {
+                if let penalty = config.penalty, !config.penalties.isEmpty {
                     Section(header: Text(penalty)) {
                         Picker(penalty, selection: model.binding("penalty")) {
-                            Text("OK").tag("ok")
-                            Text("+2").tag("+2")
-                            Text("DNF").tag("DNF")
-                            Text("DNS").tag("DNS")
+                            ForEach(config.penalties, id: \.self) { option in
+                                Text(option == "ok" ? "OK" : option).tag(option)
+                            }
                         }
                         .pickerStyle(.segmented)
                     }
