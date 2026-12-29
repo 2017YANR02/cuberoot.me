@@ -450,8 +450,8 @@ export function TimerArea({ playerId, rotated, hideScramble, cellClass, layoutEd
   const renderTimeContent = () => {
     if (player.isTiming) return ''; // RAF 会接管
     if (player.isInspecting) return ''; // 由 subscription 接管
-    if (player.time === 0) return '0.000';
     if (player.penalty === PENALTY.DNF) return 'DNF';
+    if (player.time === 0) return '0.000';
 
     const displayTime = player.penalty === PENALTY.PLUS2
       ? player.time + 2000
@@ -774,7 +774,12 @@ export default function BattleView({ playerCount, playersControl, presenceContro
   // NOTE: 初始化 store — 加载历史 + 生成第一个打乱。等打乱引擎就位再 init,
   // 否则首个打乱会撞上还没注入的 scrMgr。
   useEffect(() => {
-    void loadScrambleEngine().then(() => useBattleStore.getState().init());
+    let active = true;
+    void loadScrambleEngine().then(() => { if (active) useBattleStore.getState().init(); });
+    return () => {
+      active = false;
+      useBattleStore.getState().leaveBattle();
+    };
   }, []);
 
   // NOTE: 应用 solo class 到 body（1:1 翻译自 applyMode）

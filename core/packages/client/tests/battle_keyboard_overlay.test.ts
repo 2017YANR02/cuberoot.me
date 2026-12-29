@@ -394,3 +394,41 @@ describe('battle overlay keyboard suppression', () => {
     }
   });
 });
+
+it('unmounting a battle abandons active clocks, inspection and pending holds without scoring', async () => {
+  const root = createRoot(document.createElement('div'));
+  await act(async () => root.render(createElement(NuqsTestingAdapter, {
+    children: createElement(BattleView, { playerCount: 4 }),
+  })));
+  vi.useFakeTimers();
+  try {
+    act(() => {
+      useBattleStore.setState({ inspectionTime: 15, syncStart: false, startDelay: 300, scrambles: Array(4).fill('R U') });
+      const battle = useBattleStore.getState();
+      battle.playerDown(0);
+      battle.playerDown(1);
+      vi.advanceTimersByTime(301);
+      battle.playerUp(0);
+      battle.playerUp(1);
+      battle.playerDown(0);
+      vi.advanceTimersByTime(301);
+      battle.playerUp(0);
+      battle.playerDown(2);
+      battle.playerUp(2);
+      battle.playerDown(2);
+    });
+    const active = useBattleStore.getState();
+    act(() => root.unmount());
+    expect(active.players[0].isTiming).toBe(true);
+    expect(active.players[1].inspectionTimer).not.toBeNull();
+    expect(active.readyTimers[2]).not.toBeNull();
+    vi.advanceTimersByTime(20000);
+    const after = useBattleStore.getState();
+    expect(after.players.every(p => !p.isInspecting && !p.isReady && !p.isTiming && p.inspectionTimer === null)).toBe(true);
+    expect(after.readyTimers.every(t => t === null)).toBe(true);
+    expect(after.battleRounds).toHaveLength(0);
+  } finally {
+    vi.useRealTimers();
+    useBattleStore.setState({ inspectionTime: 0 });
+  }
+});

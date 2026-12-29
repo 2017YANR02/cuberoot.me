@@ -419,3 +419,45 @@ it.each([false, true])('starts on immediate release with no delay (sync %s)', sy
     useBattleStore.setState({ startDelay });
   }
 });
+
+describe('多人 WCA 观察', () => {
+  it('观察中播报两次，超时自动结轮并清理仍在等待的按压', () => {
+    resetTwoPlayer(false);
+    const speak = vi.fn();
+    vi.stubGlobal('window', { speechSynthesis: { speak } });
+    vi.stubGlobal('document', { documentElement: { dataset: {} } });
+    vi.stubGlobal('speechSynthesis', { speak });
+    vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} });
+    try {
+      useBattleStore.setState({ voice: true, locale: 'en', inspectionTime: 15 });
+      const battle = useBattleStore.getState();
+      battle.playerDown(0);
+      battle.playerDown(1);
+      battle.playerUp(0);
+      battle.playerUp(1);
+      vi.advanceTimersByTime(8000);
+      expect(speak.mock.calls.map(([u]) => u.text)).toEqual(['8 seconds']);
+      vi.advanceTimersByTime(4000);
+      expect(speak.mock.calls.slice(1).map(([u]) => u.text)).toEqual(['12 seconds']);
+      vi.advanceTimersByTime(4900);
+      battle.playerDown(0);
+      expect(useBattleStore.getState().battleRounds).toHaveLength(0);
+      vi.advanceTimersByTime(100);
+      const state = useBattleStore.getState();
+      expect(state.battleRounds).toHaveLength(1);
+      expect(state.battleRounds[0].attempts.map(a => a.solve)).toEqual([
+        expect.objectContaining({ penalty: 'DNF', inspectionMs: 17000 }),
+        expect.objectContaining({ penalty: 'DNF', inspectionMs: 17000 }),
+      ]);
+      expect(state.readyTimers.every(t => t === null)).toBe(true);
+      expect(state.players.every(p => !p.isInspecting && !p.isTiming && p.inspectionTimer === null)).toBe(true);
+      vi.advanceTimersByTime(18000);
+      expect(speak).toHaveBeenCalledTimes(2);
+      expect(useBattleStore.getState().battleRounds).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+      useBattleStore.getState().leaveBattle();
+      useBattleStore.setState({ inspectionTime: 0 });
+    }
+  });
+});

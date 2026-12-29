@@ -24,6 +24,7 @@ import { persistItem } from '@/lib/safe-storage';
 import {
   BATTLE_EVENT_IDS,
   initialTimerMachineState,
+  inspectionPenalty,
   transitionLocalBattle,
   createLocalBattleRound,
   type LocalBattleState,
@@ -571,6 +572,7 @@ export interface BattleState {
   // NOTE: 检查疲劳
   checkFatigue: () => void;
   // NOTE: inspection
+  leaveBattle: () => void;
   startInspection: (playerId: number) => void;
   clearInspection: (playerId: number) => void;
   // NOTE: 内部辅助方法（状态机内部调用）
@@ -616,10 +618,12 @@ function applyLocalAction(get: () => BattleState, set: (patch: Partial<BattleSta
     scrambleRevisions: transition.state.players.map(p => p.scrambleRevision),
     players: s.players.map((p, id) => {
     const next = transition.state.players[id], timer = next.timer;
+    const isInspecting = timer.inspectionStartedAtMs !== null && timer.phase !== 'running';
+    if (!isInspecting && p.inspectionTimer !== null) clearInterval(p.inspectionTimer);
     return { ...p, timerState: timer, timerResult: next.result, resultScramble: next.resultScramble, resultScrambleSource: next.resultScrambleSource, isTiming: timer.phase === 'running', hasFinished: next.result !== null,
       recording: next.result ? recording?.playerId === id ? recording.finish(next.result.timeMs) : p.recording : undefined,
       isReady: timer.phase === 'holding' || timer.phase === 'ready' && (p.isReady || s.syncStart), canStart: timer.phase === 'ready',
-      isInspecting: timer.inspectionStartedAtMs !== null && timer.phase !== 'running',
+      isInspecting, inspectionTimer: isInspecting ? p.inspectionTimer : null,
       inspectionStart: timer.inspectionStartedAtMs ?? 0,
       startTime: timer.startedAtMs ?? p.startTime, time: next.result?.timeMs ?? (timer.phase === 'running' ? 0 : p.time),
       penalty: next.penalty,
@@ -627,7 +631,8 @@ function applyLocalAction(get: () => BattleState, set: (patch: Partial<BattleSta
   }) });
   for (const effect of transition.effects) {
     if (effect.type !== 'player-timer') continue;
-    if (effect.effect === 'hold-cancelled' || effect.effect === 'run-started') get().cancelReadyTimer(effect.playerId);
+    if (effect.effect === 'inspection-started') get().startInspection(effect.playerId);
+    if (effect.effect === 'hold-cancelled' || effect.effect === 'run-started' || effect.effect === 'run-stopped') get().cancelReadyTimer(effect.playerId);
     if (effect.effect === 'hold-started') {
       get().cancelReadyTimer(effect.playerId);
       const delay = usesStackmatPads(getSettings()) ? STACKMAT_PAD_HOLD_MS : s.startDelay;
@@ -1975,11 +1980,27 @@ export const useBattleStore = create<BattleState>((set, get) => ({
   },
 
   // ===== WCA Inspection =====
-  // 1:1 翻译自 battle.js startInspection()（行 1912~1968）
+  leaveBattle: () => {
+    const s = get();
+    for (const handle of s.readyTimers) if (handle !== null) clearTimeout(handle);
+    for (const p of s.players) {
+      if (p.inspectionTimer !== null) clearInterval(p.inspectionTimer);
+      if (p.rafId !== null) cancelAnimationFrame(p.rafId);
+    }
+    set({
+      readyTimers: s.readyTimers.map(() => null),
+      eventPickerOpen: s.eventPickerOpen.map(() => false),
+      players: s.players.map(p => ({ ...createPlayer(p.id), points: p.points, solveHistory: p.solveHistory })),
+      winners: [],
+      cubeHolder: 0,
+    });
+  },
+
   startInspection: (playerId: number) => {
     const s = get();
     const p = s.players[playerId];
-    const limit = s.inspectionTime;
+    if (p.inspectionTimer !== null) clearInterval(p.inspectionTimer);
+    const limit = p.timerState?.inspectionSec ?? s.inspectionTime;
 
     let voiced8 = false;
     let voiced12 = false;
@@ -1987,23 +2008,34 @@ export const useBattleStore = create<BattleState>((set, get) => ({
     const timer = setInterval(() => {
       const curr = get();
       const cp = curr.players[playerId];
-      if (!cp.isInspecting) {
+      if (!cp.isInspecting || cp.inspectionTimer !== timer) {
         clearInterval(timer);
         return;
       }
-      const elapsed = (performance.now() - cp.inspectionStart) / 1000;
+      const inspectionMs = performance.now() - cp.inspectionStart;
+      // 多人模式通过同一状态机停表，以便保留打乱、观察时长并统一结算。
+      if (curr.mode !== 'solo' && limit < 9999 && inspectionPenalty(inspectionMs, limit) === 'DNF') {
+        applyLocalAction(get, set, { type: 'player-timer', playerId, action: { type: 'stop-external', timeMs: 0, inspectionMs } });
+        return;
+      }
+      const elapsed = inspectionMs / 1000;
 
-      // NOTE: 语音提示（8s 和 12s 时）
+      // 同时观察的选手共用同一条语音，避免合成队列重复播报。
+      const speak = (text: string) => {
+        if (!curr.players.slice(0, playerId).some(other => other.isInspecting && other.inspectionStart === cp.inspectionStart)) {
+          speakAlert(text, curr.locale);
+        }
+      };
       if (curr.voice && elapsed >= 8 && !voiced8) {
         voiced8 = true;
-        speakAlert('8 seconds', curr.locale);
+        speak('8 seconds');
       }
       if (curr.voice && elapsed >= 12 && !voiced12) {
         voiced12 = true;
-        speakAlert('12 seconds', curr.locale);
+        speak('12 seconds');
       }
 
-      if (limit < 9999) {
+      if (curr.mode === 'solo' && limit < 9999) {
         if (elapsed >= limit + 2) {
           // >limit+2s → 自动 DNF
           clearInterval(timer);
@@ -2036,7 +2068,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
     newPlayers[playerId] = {
       ...p,
       isInspecting: true,
-      inspectionStart: performance.now(),
+      inspectionStart: p.isInspecting ? p.inspectionStart : performance.now(),
       inspectionPenalty: null,
       inspectionTimer: timer,
     };
