@@ -539,7 +539,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     if (liveClip && liveTimelines && liveTake?.result && liveTake.config) {
       const config = liveTake.config;
       recordingNotation = <TimerSolution solutionOnly onAnalysisResolved={resolveLiveOpening} onReviewComplete={timerSource?.onReviewComplete} shareHost={timerSource?.shareHost} scramble={config.scramble} steps={liveTake.result.steps}
-        inferredScramble={!!liveTake.result.inferred_scramble} measured={liveTimelines.measured} shareMovie={{ file: finishedTake, wireframes: () => workspace?.shareWireframes(finishedTake), origin: liveClip.start, frames: liveTimelines.projected }} fps={config.source_fps ?? 30} clockFps={liveClip.clockFps}
+        inferredScramble={!!liveTake.result.inferred_scramble} measured={liveTimelines.measured} shareMovie={{ file: finishedTake, transform: finishedTake === view?.sourceFile ? view?.sourceTransform : undefined, wireframes: () => workspace?.shareWireframes(finishedTake), origin: liveClip.start, frames: liveTimelines.projected }} fps={config.source_fps ?? 30} clockFps={liveClip.clockFps}
         start={liveClip.start} end={liveClip.end} position={liveClip.start + playbackTime}
         onSeek={time => { if (originalPlayer.current) originalPlayer.current.currentTime = time - liveClip.start; }} />;
     } else if (analysis) {
@@ -628,7 +628,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
         reviewPlayback={{ playing: moviePlaying, readTime: readMovieTime }}
         solved={view.cubeSolved} steps={searchSteps} timeline={movieTimeline} sourceFrame={movieFrame}
         sourceFps={view.sourceFps} clockFps={view.clockFps} playbackSpeed={originalPlayer.current?.playbackRate ?? 1}
-        analysis={{ ...analysis, onReviewComplete: timerSource?.onReviewComplete, shareHost: timerSource?.shareHost, shareMovie: { file: finishedTake, wireframes: () => workspace?.shareWireframes(finishedTake), origin: 0, frames: movieTimeline }, position: playbackTime, onSeek: timestamp => {
+        analysis={{ ...analysis, onReviewComplete: timerSource?.onReviewComplete, shareHost: timerSource?.shareHost, shareMovie: { file: finishedTake, transform: movieTransform, wireframes: () => workspace?.shareWireframes(finishedTake), origin: 0, frames: movieTimeline }, position: playbackTime, onSeek: timestamp => {
           if (originalPlayer.current) originalPlayer.current.currentTime = timestamp;
         } }} /> : <aside className="video-recon-result-notation" aria-label={t('复盘结果', 'Reconstruction')}>{recordingNotation}</aside>}
     </ReviewResultPanels>}
@@ -836,7 +836,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
         timeline={view.projectedTimeline}
         sourceFrame={liveResult?.cube?.frame ?? Math.round(resultTime * view.clockFps)}
         sourceFps={view.sourceFps} clockFps={view.clockFps} playbackSpeed={view.running ? view.playbackSpeed : 1}
-        analysis={analysis && { ...analysis, onReviewComplete: multiBlind.onReviewComplete, shareMovie: view.sourceFile ? { file: view.sourceFile, wireframes: () => workspace?.shareWireframes(view.sourceFile!), origin: 0, frames: view.projectedTimeline } : undefined }}>
+        analysis={analysis && { ...analysis, onReviewComplete: multiBlind.onReviewComplete, shareMovie: view.sourceFile ? { file: view.sourceFile, transform: view.sourceTransform, wireframes: () => workspace?.shareWireframes(view.sourceFile!), origin: 0, frames: view.projectedTimeline } : undefined }}>
         {reviewing && workspace && (!view.cubeSolved || submissionFile && !hasMoves) &&
           <ReviewFailure key={fileReviewId} view={view} lastMoveTime={lastMoveTime} playback={{ workspace }}
             position={view.presentedTimestamp} playing={view.running} />}

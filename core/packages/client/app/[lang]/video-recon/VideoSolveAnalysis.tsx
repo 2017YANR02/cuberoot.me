@@ -3,7 +3,7 @@ import MoreToggle from '@/components/MoreToggle';
 import { movieTrack } from '@/lib/video-tools/movie-layout';
 import SettingsDialog from '@/components/SettingsDialog';
 import type { SourceCrop } from '@/lib/video-recon/engine/source-crop';
-import type { VideoImageTransform } from '@cuberoot/timer-ui/video/image-tools';
+import { isIdentityVideoTransform, type VideoImageTransform } from '@cuberoot/timer-ui/video/image-tools';
 import type { ReviewResult } from '@cuberoot/timer-ui/video/review';
 import { VideoShareButton, type VideoShareTransport } from '@cuberoot/timer-ui/video/share';
 import { packCubeReplay } from '@/lib/video-recon/pack-replay';
@@ -67,7 +67,7 @@ export interface VideoSolveAnalysisProps {
   onSeek: (timestamp: number) => void;
   onOpeningView?: (view: Quaternion) => void;
   creation?: { file: File; thumbnails?: string[]; crop?: SourceCrop; transform?: VideoImageTransform; pause(): void };
-  shareMovie?: { wireframes?(): import('@cuberoot/shared/timer/video-share').SharedWireframe[] | undefined; file: File; origin: number; frames: readonly import('@/lib/video-recon/engine/projected-cube').ProjectedCubeFrame[] };
+  shareMovie?: { transform?: VideoImageTransform; wireframes?(): import('@cuberoot/shared/timer/video-share').SharedWireframe[] | undefined; file: File; origin: number; frames: readonly import('@/lib/video-recon/engine/projected-cube').ProjectedCubeFrame[] };
   shareHost?: { transport: VideoShareTransport; upload(url: string, token: string, file: File): Promise<number> };
   onReviewComplete?: (review: ReviewResult, id: string, start: number) => void;
   onAnalysisResolved?: (verified: boolean, inferredScramble?: string, notation?: VerifiedNotation) => void;
@@ -356,11 +356,12 @@ export function VideoSolveAnalysis({ reviewEvent = '333', scramble, steps, measu
     setCreating({ draft: verifiedDraft, track: movieTrack(shareMovie?.wireframes?.()) });
   } : undefined;
   const shareButton = !executionOnly && shareMovie && result && !editing && <VideoShareButton
-    key={JSON.stringify([shareMovie.file.name, shareMovie.file.lastModified, start, end, displayScramble, solution, openingRotation])}
+    key={JSON.stringify([shareMovie.file.name, shareMovie.file.lastModified, shareMovie.transform, start, end, displayScramble, solution, openingRotation])}
     onCreateVideo={creation && !solutionOnly ? createVideo ?? null : undefined}
     language={language} transport={shareHost?.transport ?? { apiUrl: directApiUrl, fetcher: sessionFetch, token: getSessionToken, origin: window.location.origin }}
     snapshot={() => ({
       text: solution, scramble: displayScramble, captionHeader, timeline, openingMs, rawScramble: scramble, rawMoves: observation.moves,
+      transform: isIdentityVideoTransform(shareMovie.transform) ? undefined : shareMovie.transform,
       start: start - shareMovie.origin, end: end - shareMovie.origin, wireframes: shareMovie.wireframes?.(),
       cubeReplay: packCubeReplay(shareMovie.frames, clockFps ?? fps, shareMovie.origin,
         openingPose && openingRotation !== undefined ? { '': openingGripView(openingPose, openingRotation) } : {}),

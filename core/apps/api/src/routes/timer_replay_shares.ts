@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { decodeTimerSolve } from '@cuberoot/shared/timer/persistence';
 import { isTimerEventId } from '@cuberoot/shared/timer/types';
-import { isVideoReviewSnapshot, videoShareId, VIDEO_SHARE_MAX_BYTES } from '@cuberoot/shared/timer/video-share';
+import { isVideoReviewSnapshot, videoReviewForVersion, videoShareId, VIDEO_SHARE_MAX_BYTES } from '@cuberoot/shared/timer/video-share';
 import { receiveVideoUpload, sniffVideo, storedVideoResponse, VideoUploadError } from '../utils/video_upload.js';
 import { timerVideoDirectory } from '../utils/timer_video_files.js';
 import { Hono } from 'hono';
@@ -135,7 +135,7 @@ timerReplaySharesRoutes.get('/timer/video-shares/:id', async c => {
   const id = c.req.param('id');
   if (!videoShareId(id)) return c.notFound();
   const [share] = await query<{solve: string}>('SELECT solve FROM timer_replay_shares WHERE id = ? AND byte_size > 0', [id]);
-  return share ? c.json(JSON.parse(share.solve)) : c.notFound();
+  return share ? c.json(videoReviewForVersion(JSON.parse(share.solve), c.req.query('v'))) : c.notFound();
 });
 
 timerReplaySharesRoutes.on(['GET', 'HEAD'], '/timer/video-shares/:id/movie', async c => {

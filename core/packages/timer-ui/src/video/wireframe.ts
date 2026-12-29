@@ -1,3 +1,5 @@
+import { isIdentityVideoTransform, transformVideoPoint, type VideoImageTransform } from './VideoImageTools';
+
 export function strokeWireframe(ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
   polygons: [number, number][][], sx: number, sy: number, width: number) {
   ctx.save();
@@ -29,7 +31,7 @@ export function packWireframe(row: Outline, width: number, height: number,
   ])) };
 }
 
-export function drawSharedWireframe(ctx: CanvasRenderingContext2D, rows: Outline[], time: number) {
+export function drawSharedWireframe(ctx: CanvasRenderingContext2D, rows: Outline[], time: number, transform?: VideoImageTransform) {
   let lo = 0, hi = rows.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
@@ -38,6 +40,10 @@ export function drawSharedWireframe(ctx: CanvasRenderingContext2D, rows: Outline
   const before = rows[Math.max(0, lo - 1)], after = rows[Math.min(rows.length - 1, lo)];
   if (!before || !after) return;
   const row = Math.abs(before.timestamp - time) <= Math.abs(after.timestamp - time) ? before : after;
-  if (Math.abs(row.timestamp - time) <= 1 / 30 + .001)
-    strokeWireframe(ctx, row.polygons, ctx.canvas.width / 10000, ctx.canvas.height / 10000, ctx.canvas.width);
+  if (Math.abs(row.timestamp - time) > 1 / 30 + .001) return;
+  const polygons = isIdentityVideoTransform(transform) ? row.polygons : row.polygons.map(face => face.map(([x, y]) => {
+    const [u, v] = transformVideoPoint(x / 10000, y / 10000, transform);
+    return [u * 10000, v * 10000] as [number, number];
+  }));
+  strokeWireframe(ctx, polygons, ctx.canvas.width / 10000, ctx.canvas.height / 10000, ctx.canvas.width);
 }

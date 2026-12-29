@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { isVideoReviewSnapshot, videoReviewForVersion } from "@cuberoot/shared/timer/video-share";
+import { drawSharedWireframe } from "@cuberoot/timer-ui/video/wireframe";
 import { act, createElement, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -184,5 +186,30 @@ it('falls back to execCommand copy in ReconNotationToolbar when custom and Clipb
     await act(async () => root.unmount());
     container.remove();
     vi.unstubAllGlobals();
+  }
+});
+
+it('shares original wireframes in corrected display coordinates and keeps strict legacy readers compatible', () => {
+  const original = { start: 0, end: 1, openingMs: 0, scramble: 'R', text: "R'", captionHeader: '',
+    timeline: [{ offset: 2, timestampMs: 500 }], rawScramble: 'R', rawMoves: [{ m: "R'", ts: 500 }],
+    wireframes: [{ timestamp: .5, polygons: [[[2000, 3000] as [number, number]]] }] };
+  expect(isVideoReviewSnapshot(JSON.parse(JSON.stringify(original)))).toBe(true);
+  for (const transform of ALL_TRANSFORMS) {
+    const snapshot = { ...original, transform };
+    const decoded = JSON.parse(JSON.stringify(videoReviewForVersion(snapshot, '2')));
+    expect(isVideoReviewSnapshot(decoded)).toBe(true);
+    expect(decoded).toEqual(snapshot);
+    expect(videoReviewForVersion(decoded)).toEqual(original);
+    const moveTo = vi.fn();
+    const ctx = { canvas: { width: 300, height: 500 }, moveTo, save() {}, restore() {}, beginPath() {}, closePath() {}, stroke() {} };
+    drawSharedWireframe(ctx as unknown as CanvasRenderingContext2D, decoded.wireframes, .5, decoded.transform);
+    const [x, y] = transformVideoPoint(.2, .3, transform);
+    expect(moveTo).toHaveBeenCalledWith(expect.closeTo(x * 300), expect.closeTo(y * 500));
+    expect(decoded.wireframes).toEqual(original.wireframes);
+  }
+  const identity = ALL_TRANSFORMS[0];
+  for (const transform of [null, [], { rotation: 90 }, { ...identity, rotation: 45 }, { ...identity, flipV: 'false' },
+    { ...identity, flipH: 1 }, { ...identity, unknown: true }]) {
+    expect(isVideoReviewSnapshot({ ...original, transform })).toBe(false);
   }
 });

@@ -30,7 +30,7 @@ export default function SharedVideoReview({ id }: { id: string }) {
   useEffect(() => {
     const controller = new AbortController();
     window.dispatchEvent(new Event('app-boot-stop'));
-    void fetch(url, { signal: controller.signal }).then(async response => {
+    void fetch(url + '?v=2', { signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (!isVideoReviewSnapshot(data)) throw new Error();
@@ -47,8 +47,8 @@ export default function SharedVideoReview({ id }: { id: string }) {
     {result && presentation ? <ReviewResultPanels actions={movieError && <span role="alert">
       {t('无法播放这段录像，请尝试其他浏览器。', 'Could not play this recording. Try another browser.')}
     </span>} movie={<TimerMoviePlayer playerRef={player} label={t('复盘视频', 'Review video')}
-      url={url + '/movie'} start={result.start} end={result.end} onPosition={setTime} onPlayingChange={setPlaying} onError={() => setMovieError(true)}
-      drawWireframe={result.wireframes?.length ? (ctx, timestamp) => drawSharedWireframe(ctx, result.wireframes!, timestamp) : undefined}
+      url={url + '/movie'} transform={result.transform} start={result.start} end={result.end} onPosition={setTime} onPlayingChange={setPlaying} onError={() => setMovieError(true)}
+      drawWireframe={result.wireframes?.length ? (ctx, timestamp) => drawSharedWireframe(ctx, result.wireframes!, timestamp, result.transform) : undefined}
       completed controlsOnDemand={false} autoPlay={false} />}>
       <ReviewResultView result={presentation} origin={window.location.origin} language={language} engine={engine} onEngineChange={setEngine}
         movieTime={time} timeMs={(time - result.start) * 1000} playing={playing} readTime={() => player.current?.currentTime ?? time}
