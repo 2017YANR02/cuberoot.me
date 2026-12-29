@@ -42,10 +42,14 @@ vi.mock('@/app/[lang]/timer/_lib/bluetooth', () => ({
   },
 }));
 vi.mock('@/app/[lang]/timer/_components/LiveCubeState', () => ({ default: () => null }));
+const joinRoom = vi.fn(async (code: string) => ({ state: { ...state, code }, credentials: { playerId: 'me', playerToken: 'test' } }));
+const getRoom = vi.fn(async (code: string) => ({ ...state, code }));
+const leaveRoom = vi.fn(async () => {});
 vi.mock('@/lib/battle-room-api', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/battle-room-api')>(),
-  joinNetRoom: async () => ({ state, credentials: { playerId: 'me', playerToken: 'test' } }),
-  getNetRoom: async () => state,
+  joinNetRoom: joinRoom,
+  getNetRoom: getRoom,
+  leaveNetRoom: leaveRoom,
   postNetStatus: async () => state,
 }));
 
@@ -157,3 +161,56 @@ it('updates the running digits without rendering the online room again', async (
     timer.phase = 'idle';
   }
 });
+
+it.each(['removed from room', 'room not found', 'cancel', 'failed join', 'late join'])(
+  'auto-joins a new invitation after %s in the same lobby', async reason => {
+    vi.clearAllMocks();
+    sessionStorage.clear();
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    const navigate = (code: string) => act(async () => {
+      root.render(createElement(NuqsTestingAdapter, {
+        hasMemory: true,
+        searchParams: code ? '?players=net&room=' + code : '?players=net',
+        children: createElement(NetBattleView, { onPracticeSelect: selectPractice }),
+      }));
+    });
+    let complete = () => {};
+    try {
+      if (reason === 'late join') {
+        joinRoom.mockImplementationOnce(code => new Promise(resolve => {
+          complete = () => resolve({ state: { ...state, code }, credentials: { playerId: 'me', playerToken: 'test' } });
+        }));
+      } else if (reason === 'failed join' || reason === 'cancel') {
+        joinRoom.mockRejectedValueOnce(new Error('offline'));
+      }
+      await navigate('0427');
+      expect(joinRoom).toHaveBeenCalledOnce();
+      if (reason === 'removed from room' || reason === 'room not found') {
+        expect(host.querySelector('.timing-surface')).toBeTruthy();
+        getRoom.mockRejectedValueOnce(new Error(reason));
+        await act(async () => { window.dispatchEvent(new Event('online')); });
+        expect(host.querySelector('.timing-surface')).toBeNull();
+      } else if (reason === 'cancel') {
+        const cancel = host.querySelectorAll<HTMLButtonElement>('.timer-room-lobby-actions button')[1];
+        await act(async () => cancel.click());
+        expect(host.querySelector('.timer-room-lobby-create')).toBeTruthy();
+        // Reflect the cleared URL in the adapter before navigating back to the same code.
+        await navigate('');
+      }
+      const next = reason === 'cancel' ? '0427' : '1357';
+      await navigate(next);
+      await act(async () => complete());
+      expect(joinRoom.mock.calls.map(([code]) => code)).toEqual(['0427', next]);
+      expect(host.querySelector('.timing-surface')).toBeTruthy();
+      expect(JSON.parse(sessionStorage.getItem('net_battle_session')!).code).toBe(next);
+      if (reason === 'late join') expect(leaveRoom).toHaveBeenCalledOnce();
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+      sessionStorage.clear();
+      vi.unstubAllGlobals();
+    }
+  },
+);

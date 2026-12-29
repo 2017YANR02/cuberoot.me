@@ -552,6 +552,8 @@ export default function NetBattleView({ playersControl, onPracticeSelect, presen
       .finally(() => { if (admissionGate.finish(intent)) setBusy(false); });
   }, [admissionGate, lobbyEvent, adopt, setRoomParam]);
 
+  const inviteCode = roomParam ? normalizeNetBattleRoomCode(roomParam) : null;
+  const attemptedInvite = useRef<{ code: string; intent: number } | null>(null);
   const doJoin = useCallback((rawCode: string) => {
     const codeUp = normalizeNetBattleRoomCode(rawCode);
     const id = identityRef.current;
@@ -563,6 +565,7 @@ export default function NetBattleView({ playersControl, onPracticeSelect, presen
     }
     const intent = admissionGate.beginExclusive();
     if (intent === null) return;
+    if (codeUp === inviteCode) attemptedInvite.current = { code: codeUp, intent };
     setBusy(true); setErr(null);
     void joinOrRestoreNetRoom({
       code: codeUp, identity: id, load: async () => readSession(),
@@ -583,19 +586,27 @@ export default function NetBattleView({ playersControl, onPracticeSelect, presen
       forgetRoom(codeUp, netRoomGoneReason(error));
       setErr(tr(netErrorMessage(error)));
     }).finally(() => { if (admissionGate.finish(intent)) setBusy(false); });
-  }, [admissionGate, adopt, forgetRoom, setRoomParam]);
+  }, [admissionGate, adopt, forgetRoom, inviteCode, setRoomParam]);
 
   // 邀请链接 / 扫码 ?room=CODE:直接进房,不停确认页 —— 扫码的人要的就是「进这个房」,
   // 中间再插一屏点「加入」纯属挡路。身份取现成的(登录用户 = WCA 姓名,访客 =
   // localStorage 记的昵称,都没有就回落 Cuber,重名由服务端加 (2)(3))。
   // 先试 sessionStorage 同码恢复:刷新页面原地回到同一个 pid,不在玩家条里多一个自己。
-  const autoJoinRef = useRef(false);
   useEffect(() => {
-    if (!roomParam || room || busy || autoJoinRef.current) return;
+    // A failed automatic join waits for an explicit retry only on that URL.
+    // Supersede its request on navigation so a late response cannot reclaim the lobby.
+    const previous = attemptedInvite.current;
+    if (previous && previous.code !== inviteCode) {
+      attemptedInvite.current = null;
+      if (busy && admissionGate.isCurrent(previous.intent)) {
+        admissionGate.cancel();
+        setBusy(false);
+      }
+    }
+    if (inviteCode === null || room || busy || attemptedInvite.current) return;
     const intent = admissionGate.beginBackground();
     if (intent === null) return;
-    autoJoinRef.current = true;
-    const codeUp = normalizeNetBattleRoomCode(roomParam);
+    const codeUp = inviteCode;
     const stop = startNetRoomRestore({
       current: () => admissionGate.isCurrent(intent),
       load: async () => { const session = readSession(); return session?.code === codeUp ? session : null; },
@@ -611,7 +622,7 @@ export default function NetBattleView({ playersControl, onPracticeSelect, presen
       if (admissionGate.isCurrent(intent)) admissionGate.cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomParam, room, busy, admissionGate, adopt, doJoin, forgetRoom]);
+  }, [inviteCode, room, busy, admissionGate, adopt, doJoin, forgetRoom]);
 
   // ── 房主操作(授权在服务端;这里只管发请求 + 同步状态)────────────
   const setSyncStart = useCallback((v: boolean) => {
@@ -669,7 +680,6 @@ export default function NetBattleView({ playersControl, onPracticeSelect, presen
     roomRef.current = null; credentialsRef.current = null;
     setShowAdmin(false); setShowStats(false); setInspectRound(null); setShowTimerSettings(false); setRenameOpen(false); setQrOpen(false);
     offsetRef.current = null;
-    autoJoinRef.current = false;
     prevRoundRef.current = null;
     try { sessionStorage.removeItem(SS_KEY); } catch { /* ignore */ }
     void setRoomParam(null);
