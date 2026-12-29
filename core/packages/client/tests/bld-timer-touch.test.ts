@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { TrainingHostProvider } from '@/lib/training-host';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -86,6 +87,49 @@ it.each(['keyboard', 'touch'])('cancels interrupted %s holds without stopping a 
     press();
     interrupt();
     expect(display.classList.contains('is-idle')).toBe(true);
+    expect(host.querySelector('.bld-timer-scramble')?.textContent).toBe('U');
+  } finally {
+    act(() => root.unmount());
+    localStorage.removeItem('bld-timer-scrambles');
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('disarms a held press when a host menu opens and protects an active solve', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  localStorage.setItem('bld-timer-scrambles', JSON.stringify(['R', 'U']));
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const render = (inputBlocked: boolean) => act(() => root.render(React.createElement(TrainingHostProvider, {
+    value: { path: '/alg/3bld/timer', params: {}, mapHref: href => href, inputBlocked },
+    children: React.createElement(BldTimerPage),
+  })));
+  const space = (type: string) => act(() => {
+    window.dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ' }));
+  });
+  const hold = () => { space('keydown'); act(() => { vi.advanceTimersByTime(450); }); };
+  try {
+    render(false);
+    hold();
+    expect(host.querySelector('.bld-timer-display.is-ready')).toBeTruthy();
+    render(true);
+    space('keyup');
+    hold();
+    expect(host.querySelector('.bld-timer-display.is-idle')).toBeTruthy();
+    render(false);
+    space('keyup');
+    expect(host.querySelector('.bld-timer-display.is-idle')).toBeTruthy();
+    hold();
+    space('keyup');
+    render(true);
+    space('keydown');
+    space('keyup');
+    expect(host.querySelector('.bld-timer-display.is-running')).toBeTruthy();
+    render(false);
+    space('keydown');
+    space('keyup');
     expect(host.querySelector('.bld-timer-scramble')?.textContent).toBe('U');
   } finally {
     act(() => root.unmount());

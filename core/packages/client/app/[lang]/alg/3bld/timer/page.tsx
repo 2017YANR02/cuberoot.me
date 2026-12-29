@@ -25,6 +25,7 @@ import {
 } from 'react';
 import Link from '@/components/AppLink';
 import { RotateCcw, Trash2, ChevronLeft, ChevronRight } from '@app-foundation/icons/lucide';
+import { useTrainingHost } from '@/lib/training-host';
 import { useSpaceHoldTimer } from '@/hooks/useSpaceHoldTimer';
 import RunningPracticeTime from '../../_trainer/RunningPracticeTime';
 import { formatMs } from '@/app/[lang]/alg/_trainer/trainer-components';
@@ -123,10 +124,16 @@ export default function BldTimerPage(): JSX.Element {
     setTimerState(NOT_RUNNING);
   }, [clearHold]);
 
+  const inputBlocked = useTrainingHost()?.inputBlocked || confirmation.open;
+  useEffect(() => {
+    // A menu can take the keyup from an already armed hold. Keep live solves running.
+    if (inputBlocked && timerState !== RUNNING && timerState !== NOT_RUNNING) setNotRunning();
+  }, [inputBlocked, timerState, setNotRunning]);
+
   const { onTouchStart, onTouchEnd, onTouchCancel } = useSpaceHoldTimer({
     state: timerState,
     delayMs: HOLD_MS,
-    enabled: scrambles.length > 0 && !confirmation.open,
+    enabled: scrambles.length > 0 && !inputBlocked,
     getTimerReady,
     startTimer,
     stopTimer,
