@@ -7,6 +7,10 @@ import ByEventView from '@/components/persons/sections/results/ByEventView';
 import { computePrRank, computeProgress } from '@/components/persons/logic/progress';
 import { wcaResultRowKey, type WcaPersonProfile, type WcaResultRow } from '@/lib/wca-person-api';
 
+const history = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/wca-person-api', async original => ({
+  ...await original<typeof import('@/lib/wca-person-api')>(), fetchPersonRankHistory: history,
+}));
 vi.mock('@/components/persons/logic/use-row-change-map', () => ({
   useRowChangeMap: () => ({ map: new Map(), refresh: vi.fn() }),
 }));
@@ -97,4 +101,14 @@ it('uses WCA event order within each competition', async () => {
   const results = ['minx', '222', 'clock', '333'].map(e => row('A', 1000, e));
   await act(async () => root.render(createElement(ByCompList, { ...common, results, wcaId: profile.person.wca_id })));
   expect(ids()).toEqual(['r-A-333-f', 'r-A-222-f', 'r-A-clock-f', 'r-A-minx-f']);
+});
+
+it('retries rank trends for the current person and event after a request failure', async () => {
+  history.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ rows: [] });
+  await renderEvent([row('A', 500, '333')]);
+  await click('.wp-subsubtab-btn:nth-of-type(2)');
+  await click('[role=alert] button');
+  expect(history.mock.calls).toEqual([['2020TEST01', '333'], ['2020TEST01', '333']]);
+  expect(host.textContent).toContain('No yearly rank data');
+  expect(host.querySelector('[role=alert]')).toBeNull();
 });

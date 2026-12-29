@@ -65,6 +65,7 @@ import {
   WCA_SINGLE_METRIC_KEYS,
   type WcaResultMetricMode,
 } from '@/lib/wca-result-metrics';
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
@@ -96,21 +97,6 @@ export default function ByEventView({ profile, results, comps, reconLookup, even
     { value: 'recon' as const, label: tr({ zh: '有复盘', en: 'With reconstruction' }) },
     { value: 'timing' as const, label: tr({ zh: '有起拍表', en: 'With pickup/putdown' }) },
   ];
-  const [hist, setHist] = useState<PersonRankHistoryResponse | null>(null);
-  const [histLoading, setHistLoading] = useState(false);
-
-  useEffect(() => {
-    if (view !== 'trend') return;
-    let cancelled = false;
-    setHist(null);
-    setHistLoading(true);
-    fetchPersonRankHistory(profile.person.wca_id, eventId)
-      .then((j) => { if (!cancelled) setHist(j); })
-      .catch(() => { /* server endpoint may not exist yet — chart will simply hide */ })
-      .finally(() => { if (!cancelled) setHistLoading(false); });
-    return () => { cancelled = true; };
-  }, [profile.person.wca_id, eventId, view]);
-
   // 保持表格输入稳定：头像、排名历史等无关补充数据不能让数百轮成绩重新计算和渲染。
   const compById = useMemo(() => new Map((comps ?? []).map((c) => [c.id, c])), [comps]);
   const eventResults = useMemo(() => chronologicalResults(
@@ -165,16 +151,12 @@ export default function ByEventView({ profile, results, comps, reconLookup, even
           </div>
           <div className="wp-trend-block">
             <div className="wp-trend-h">{t('排名趋势', 'Rank Trend')}</div>
-            {histLoading && <ContentSkeleton variant="table" />}
-            {!histLoading && hist && hist.rows.length > 0 && (
-              <RankChart hist={hist} theme={theme} />
-            )}
-            {!histLoading && hist && hist.rows.length === 0 && (
-              <div className="wp-empty">{t('暂无年度排名数据', 'No yearly rank data')}</div>
-            )}
-            {!histLoading && !hist && (
-              <div className="wp-empty wp-text-mute">{t('排名数据暂未生成(服务端 stats-build 数据未就绪)', 'Rank history not yet built on server')}</div>
-            )}
+            <RankHistory
+              key={profile.person.wca_id + ':' + eventId}
+              wcaId={profile.person.wca_id}
+              eventId={eventId}
+              theme={theme}
+            />
           </div>
         </>
       )}
@@ -1005,6 +987,29 @@ function BestChart({
 // ─── 历史成绩排名 折线图 ──────────────────────────────────────────────
 // echarts 版,直接 fork 自 cubing.pro `ResultWIthEventRankingTimers.tsx` (GPL-3.0)
 // 6 条 series (NR/CR/WR × single/avg) + dataZoom slider + 触摸 + tooltip
+function RankHistory({ wcaId, eventId, theme }: {
+  wcaId: string;
+  eventId: string;
+  theme: ReturnType<typeof useTrendTheme>;
+}) {
+  const t = useT();
+  const [hist, setHist] = useState<PersonRankHistoryResponse | null>();
+  const [revision, retry] = useWcaRetry();
+  useEffect(() => {
+    let cancelled = false;
+    setHist(undefined);
+    fetchPersonRankHistory(wcaId, eventId)
+      .then(data => { if (!cancelled) setHist(data); })
+      .catch(() => { if (!cancelled) setHist(null); });
+    return () => { cancelled = true; };
+  }, [wcaId, eventId, revision]);
+
+  if (hist === undefined) return <ContentSkeleton variant="table" />;
+  if (!hist) return <WcaLoadError className="wp-error" onRetry={retry} />;
+  if (!hist.rows.length) return <div className="wp-empty">{t('暂无年度排名数据', 'No yearly rank data')}</div>;
+  return <RankChart hist={hist} theme={theme} />;
+}
+
 function RankChart({ hist, theme }: { hist: PersonRankHistoryResponse; theme: ReturnType<typeof useTrendTheme> }) {
   const t = useT();
 
