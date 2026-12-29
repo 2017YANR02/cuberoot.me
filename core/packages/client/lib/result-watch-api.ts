@@ -5,7 +5,7 @@ import { sessionFetch } from '@/lib/session-fetch';
 
 import { apiUrl } from './api-base';
 import { authHeaders } from './admin-api';
-import { formatWcaResult } from './wca-format-result';
+import { formatWcaResult, type ResultKind } from './wca-format-result';
 import { computeWcaBestAverage, canRecompute } from './wca-compute';
 import type { WcaResultRow } from './wca-person-api';
 
@@ -236,30 +236,26 @@ async function moderateChange(id: number, action: 'approve' | 'reject'): Promise
 export const approveResultChange = (id: number) => moderateChange(id, 'approve');
 export const rejectResultChange = (id: number) => moderateChange(id, 'reject');
 
-/**
- * 人类输入 → 厘秒(WCA 内部编码)。支持 DNF/DNS、[mm:]ss[.cc]、333fm 步数。
- * MBLD 等特殊编码不在此精确处理(回退按数值*100,录入时罕见)。
- */
-export function parseHumanResult(input: string, eventId: string): number | null {
-  const s = input.trim();
-  if (!s) return null;
-  const up = s.toUpperCase();
-  if (up === 'DNF') return -1;
-  if (up === 'DNS') return -2;
-  if (eventId === '333fm') {
-    if (/^\d+$/.test(s)) return parseInt(s, 10);             // single = 步数
-    const fm = Number(s);
-    return Number.isFinite(fm) ? Math.round(fm * 100) : null; // average = 步数*100
-  }
+/** 输入框按字段类型解释最少步，不能从有无小数点推断单次或平均。 */
+export function parseHumanResult(input: string, eventId: string, kind: ResultKind = 'single'): number | null {
+  const s = input.trim().toUpperCase();
+  if (s === 'DNF') return -1;
+  if (s === 'DNS') return -2;
+  const fmc = eventId === '333fm';
   const m = s.match(/^(?:(\d+):)?(\d+)(?:\.(\d{1,2}))?$/);
-  if (!m) {
-    const n = Number(s);
-    return Number.isFinite(n) ? Math.round(n * 100) : null;
+  if (!m || (fmc && m[1])) return null;
+  if (fmc && kind === 'single') {
+    const moves = Number(m[2]);
+    return !m[3] && moves > 0 && Number.isSafeInteger(moves) ? moves : null;
   }
-  const min = m[1] ? parseInt(m[1], 10) : 0;
-  const sec = parseInt(m[2], 10);
-  const cs = m[3] ? parseInt(m[3].padEnd(2, '0'), 10) : 0;
-  return (min * 60 + sec) * 100 + cs;
+  const value = (Number(m[1] ?? 0) * 60 + Number(m[2])) * 100 + Number((m[3] ?? '').padEnd(2, '0'));
+  return value > 0 && Number.isSafeInteger(value) ? value : null;
+}
+
+export function resultInputHint(eventId: string) {
+  return eventId === '333fm'
+    ? { zh: '单次请输入正整数步数，平均请输入正数，最多两位小数。也可填 DNF 或 DNS。', en: 'Enter positive whole moves for singles or positive averages with up to two decimals. DNF and DNS are also accepted.' }
+    : { zh: '请输入大于零的时间（如 1:23.45）、DNF 或 DNS。', en: 'Enter a positive time (e.g. 1:23.45), DNF or DNS.' };
 }
 
 /** 单行成绩 → 变更记录的匹配键(comp | event | 归一轮次)。选手页按人拉取,故无需带人。 */
@@ -453,11 +449,22 @@ export function buildOriginalBackfillFields(p: {
   const { currentAttempts, currentBest, currentAverage, eventId, index, originalValue } = p;
   const oldArr = (p.baseOld ?? currentAttempts).slice();
   oldArr[index] = originalValue;
+  return buildRoundBackfillFields(oldArr, { currentAttempts, currentBest, currentAverage, eventId });
+}
+
+/** 整轮和逐次回填共用。当前官方平均为 0 表示未出成绩，DNF 则要保留变更。 */
+export function buildRoundBackfillFields(oldArr: number[], target: {
+  currentAttempts: number[];
+  currentBest?: number | null;
+  currentAverage?: number | null;
+  eventId: string;
+}): ResultChangeField[] {
+  const { currentAttempts, currentBest, currentAverage, eventId } = target;
   const fields: ResultChangeField[] = [{ field: 'attempts', old: oldArr, new: currentAttempts.slice() }];
   if (canRecompute(eventId)) {
     const o = computeWcaBestAverage(oldArr, eventId);
-    if (o.best !== currentBest) fields.push({ field: 'best', old: o.best, new: currentBest });
-    if (o.average != null && o.average !== currentAverage) {
+    if (currentBest != null && o.best !== currentBest) fields.push({ field: 'best', old: o.best, new: currentBest });
+    if (currentAverage != null && currentAverage !== 0 && o.average != null && o.average !== currentAverage) {
       fields.push({ field: 'average', old: o.average, new: currentAverage });
     }
   }

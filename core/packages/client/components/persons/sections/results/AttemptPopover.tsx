@@ -26,7 +26,7 @@ import { createPortal } from 'react-dom';
 import { Box, Check, ChevronRight, Clapperboard, History, SquarePen, Video, X } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
 import { tr } from '@/i18n/tr';
-import { parseHumanResult } from '@/lib/result-watch-api';
+import { parseHumanResult, resultInputHint } from '@/lib/result-watch-api';
 import { maxPenaltySteps, canPenalizeAttempt, PENALTY_STEP_CS } from '@cuberoot/shared/result-penalty';
 import { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { getRecon } from '@/lib/recon-api';
@@ -255,6 +255,9 @@ function AttemptPopoverBody({
   const [mode, setMode] = useState<'orig' | 'next' | 'penalty'>('orig');
   const [orig, setOrig] = useState('');
   const [next, setNext] = useState('');
+  const attemptText = mode === 'orig' ? orig : mode === 'next' ? next : '';
+  const attemptValue = parseHumanResult(attemptText, eventId, 'single');
+  const invalidAttempt = !!attemptText.trim() && attemptValue == null;
   const [pen, setPen] = useState(() => (pn > 0 ? String(Math.round(pn / PENALTY_STEP_CS)) : '1'));
   const [note, setNote] = useState(penaltyNote ?? '');
   const [busy, setBusy] = useState(false);
@@ -318,12 +321,10 @@ function AttemptPopoverBody({
     if (busy || installedCommunityDisabled()) return;
     const n = note.trim() || undefined;
     let action: (() => Promise<void> | void) | null = null;
-    if (mode === 'orig') {
-      const po = parseHumanResult(orig, eventId);
-      if (po != null && po !== value) action = () => onSetOriginal?.(po, n);
-    } else if (mode === 'next') {
-      const px = parseHumanResult(next, eventId);
-      if (px != null && px !== value) action = () => onEdit?.(px, n);
+    if (invalidAttempt) return;
+    if (mode !== 'penalty') {
+      const apply = mode === 'orig' ? onSetOriginal : onEdit;
+      if (attemptValue != null && attemptValue !== value) action = () => apply?.(attemptValue, n);
     } else {
       const penCs = pen === '' ? 0 : Number(pen) * PENALTY_STEP_CS;
       const noteChanged = n !== (penaltyNote ?? undefined);
@@ -516,9 +517,10 @@ function AttemptPopoverBody({
                   {tr({ zh: '原因', en: 'Reason' })}
                   <input autoComplete="off" value={note} onChange={e => setNote(e.target.value)} />
                 </label>
+                {invalidAttempt && <small role="alert">{tr(resultInputHint(eventId))}</small>}
                 <div className="att-save">
                   {pendingForMode && <small>{tr({ zh: '管理员审核后生效', en: 'Requires admin approval' })}</small>}
-                  <button type="submit" className="btn-primary" disabled={busy}>
+                  <button type="submit" className="btn-primary" disabled={busy || invalidAttempt}>
                     {busy ? '…' : (pendingForMode ? tr({ zh: '提交', en: 'Submit' }) : tr({ zh: '保存', en: 'Save' }))}
                   </button>
                 </div>

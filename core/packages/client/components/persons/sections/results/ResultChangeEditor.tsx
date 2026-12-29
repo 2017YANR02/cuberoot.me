@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 import { useIsAdmin } from '@/lib/auth-store';
 import { DateInput } from '@/components/DateInput';
 import { formatWcaResult } from '@/lib/wca-format-result';
-import { computeWcaBestAverage, canRecompute } from '@/lib/wca-compute';
+import { canRecompute } from '@/lib/wca-compute';
 import { tr, useLang } from '@/i18n/tr';
 import { roundTypeName } from '@/lib/comp-schedule';
 import { eventDisplayName } from '@/lib/wca-events';
@@ -17,6 +17,8 @@ import {
   updateResultChange,
   deleteResultChange,
   parseHumanResult,
+  resultInputHint,
+  buildRoundBackfillFields,
   formatChangeFieldValue,
   type ResultChange,
   type ResultChangeField,
@@ -105,8 +107,11 @@ function formFromChange(c: ResultChange, t: ResultChangeTarget): FormState {
 }
 
 /** 解析原始各次成绩输入(空格/逗号分隔)→ 厘秒数组。 */
-function parseAttemptsInput(s: string, eventId: string): number[] {
-  return s.trim().split(/[\s,]+/).filter(Boolean).map((x) => parseHumanResult(x, eventId) ?? 0);
+function parseField(input: string, eventId: string, kind: 'single' | 'average'): number | null {
+  if (!input.trim()) return null;
+  const value = parseHumanResult(input, eventId, kind);
+  if (value == null) throw new Error(tr(resultInputHint(eventId)));
+  return value;
 }
 
 /** 原始各次成绩是否驱动自动重算(填了 + 该项目可算 + 当前有 live 各次)。 */
@@ -122,23 +127,15 @@ function buildFields(f: FormState, t: ResultChangeTarget): ResultChangeField[] {
   // 填了「原始各次成绩」→ 旧=原始数组、新=当前 live 数组,并自动算出原始单次/平均一并划线。
   // 新值单次/平均取权威 live(target.currentBest/Average),只有旧值靠原始数组重算。
   if (origStr && currentAttempts && currentAttempts.length > 0) {
-    const orig = parseAttemptsInput(origStr, eventId);
-    out.push({ field: 'attempts', old: orig, new: currentAttempts });
-    if (canRecompute(eventId)) {
-      const o = computeWcaBestAverage(orig, eventId);
-      const newBest = t.currentBest ?? null;
-      const newAvg = t.currentAverage ?? null;
-      if (newBest != null && o.best !== newBest) out.push({ field: 'best', old: o.best, new: newBest });
-      if (o.average != null && newAvg != null && newAvg > 0 && o.average !== newAvg) {
-        out.push({ field: 'average', old: o.average, new: newAvg });
-      }
-    }
+    const orig = origStr.split(/[\s,，]+/).filter(Boolean).map((token) => parseField(token, eventId, 'single')!);
+    if (!orig.length) throw new Error(tr(resultInputHint(eventId)));
+    out.push(...buildRoundBackfillFields(orig, { ...t, currentAttempts }));
   } else {
     if (f.oldBest || f.newBest) {
-      out.push({ field: 'best', old: parseHumanResult(f.oldBest, eventId), new: parseHumanResult(f.newBest, eventId) });
+      out.push({ field: 'best', old: parseField(f.oldBest, eventId, 'single'), new: parseField(f.newBest, eventId, 'single') });
     }
     if (f.oldAverage || f.newAverage) {
-      out.push({ field: 'average', old: parseHumanResult(f.oldAverage, eventId), new: parseHumanResult(f.newAverage, eventId) });
+      out.push({ field: 'average', old: parseField(f.oldAverage, eventId, 'average'), new: parseField(f.newAverage, eventId, 'average') });
     }
   }
   if (f.oldSingleRec || f.newSingleRec) {
@@ -193,7 +190,13 @@ export function ResultChangeEditor({ target, existingChanges, onClose, onSaved }
   const drivenByAttempts = attemptsDriven(form, target.eventId, target.currentAttempts);
 
   const submit = async () => {
-    const fields = buildFields(form, target);
+    let fields: ResultChangeField[];
+    try {
+      fields = buildFields(form, target);
+    } catch (e) {
+      setErr((e as Error).message);
+      return;
+    }
     if (fields.length === 0) { setErr(tr({ zh: '至少填一个变更字段', en: 'Fill at least one changed field' })); return; }
     const input: ResultChangeInput = {
       wcaId: target.wcaId,
@@ -328,7 +331,7 @@ export function ResultChangeEditor({ target, existingChanges, onClose, onSaved }
                 <input autoComplete="off" className="wp-rce-field-input" value={form.note} onChange={(e) => set({ note: e.target.value })} />
               </label>
             </div>
-            <div className="wp-rce-hint">{tr({ zh: '时间输入支持 2.83 / 1:23.45 / DNF / DNS;留空表示该字段未变。原始各次成绩按空格分隔填 5 次(或 3 次),如「0.74 0.70 0.97 0.78 0.81」,自动算出原始单次/平均并在详细成绩里逐次划线。', en: 'Times accept 2.83 / 1:23.45 / DNF / DNS; blank means unchanged. Original attempts: space-separated 5 (or 3) solves, e.g. "0.74 0.70 0.97 0.78 0.81" — single/average auto-derived and each solve struck through.' })}</div>
+            <div className="wp-rce-hint">{target.eventId === '333fm' ? tr(resultInputHint(target.eventId)) : tr({ zh: '时间输入支持 2.83 / 1:23.45 / DNF / DNS;留空表示该字段未变。原始各次成绩按空格分隔填 5 次(或 3 次),如「0.74 0.70 0.97 0.78 0.81」,自动算出原始单次/平均并在详细成绩里逐次划线。', en: 'Times accept 2.83 / 1:23.45 / DNF / DNS; blank means unchanged. Original attempts: space-separated 5 (or 3) solves, e.g. "0.74 0.70 0.97 0.78 0.81" — single/average auto-derived and each solve struck through.' })}</div>
             {err && <div className="wp-rce-err">{err}</div>}
             <div className="wp-rce-form-actions">
               <button className="wp-rce-btn" onClick={submit} disabled={busy}>{busy ? '…' : tr({ zh: '保存', en: 'Save' })}</button>

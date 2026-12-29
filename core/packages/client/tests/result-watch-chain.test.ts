@@ -12,6 +12,7 @@ import {
   attemptOldValues,
   effectiveAttemptPenalties,
   buildOriginalBackfillFields,
+  buildRoundBackfillFields,
   splitChainByStatus,
   isApprovedChange,
   effectiveAttemptVideos,
@@ -106,7 +107,16 @@ describe('parseHumanResult', () => {
   });
   it('FMC single = moves, average = moves*100', () => {
     expect(parseHumanResult('25', '333fm')).toBe(25);
-    expect(parseHumanResult('24.67', '333fm')).toBe(2467);
+    expect(parseHumanResult('25', '333fm', 'average')).toBe(2500);
+    expect(parseHumanResult('24.67', '333fm', 'average')).toBe(2467);
+    expect(parseHumanResult('25.00', '333fm', 'single')).toBeNull();
+    expect(parseHumanResult('25.01', '333fm', 'single')).toBeNull();
+    expect(parseHumanResult('DNF', '333fm', 'average')).toBe(-1);
+  });
+  it.each(['-1', '-2', '-25.00', '0', '1e3'])('rejects numeric input %s without encoding a failure', (input) => {
+    expect(parseHumanResult(input, '333fm', 'single')).toBeNull();
+    expect(parseHumanResult(input, '333fm', 'average')).toBeNull();
+    expect(parseHumanResult(input, '333')).toBeNull();
   });
   it('blank → null', () => {
     expect(parseHumanResult('', '222')).toBeNull();
@@ -259,6 +269,19 @@ describe('backfill original attempts (Johor 0.78 WR → corrected 2.83)', () => 
   it('single/average chains expose the original as struck-through', () => {
     expect(changeChainOldValues(chain, 'best')).toEqual([70]);
     expect(changeChainOldValues(chain, 'average')).toEqual([78]);
+  });
+});
+
+describe('round backfill', () => {
+  const round = { eventId: '333fm', currentAttempts: [24, 25, -1], currentBest: 24, currentAverage: -1 };
+  it('retains the original average before an official DNF in both editors', () => {
+    const fields = buildRoundBackfillFields([24, 25, 26], round);
+    expect(fields).toContainEqual({ field: 'average', old: 2500, new: -1 });
+    expect(buildOriginalBackfillFields({ ...round, index: 2, originalValue: 26 })).toEqual(fields);
+  });
+  it('skips an absent official average', () => {
+    const fields = buildRoundBackfillFields([24, 25, 26], { ...round, currentAverage: 0 });
+    expect(fields.map(f => f.field)).toEqual(['attempts']);
   });
 });
 
