@@ -18,6 +18,7 @@ import { resolveAccountAvatar } from '@/lib/account-avatar';
 import { copyClipboardText } from '@/lib/clipboard';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
 import { CommunicationImages, usePastedImages } from './CommunicationImages';
+import { ReportProgressContent } from './ReportProgressContent';
 import { devCommunicationCanRefresh } from './DevCommunicationSession';
 import { startsChatTimeGroup } from '@cuberoot/app-ui/chat-time';
 import '@cuberoot/app-ui/chat-surfaces.css';
@@ -438,7 +439,9 @@ function PostCard({ post, children, pinnedJump, ...actions }: PostActionsProps &
         {post.kind === 'help' && <RequestStatus resolved={post.resolved} />}
       </header>
       <CommunicationImages key={post.revision} count={post.imageCount ?? 0} id={post.id} />
-      {post.body && <p className="chat-message-text communication-body">{post.body}</p>}
+      {post.body && (post.kind === 'update'
+        ? <ReportProgressContent value={post.body} compact className="chat-message-text communication-body" />
+        : <p className="chat-message-text communication-body">{post.body}</p>)}
       {post.link && <a className="communication-link" href={post.link} target="_blank" rel="noopener noreferrer">{post.link}</a>}
       {post.workDate && <div className="communication-meta">{post.workDate}
         {post.startHour != null && post.endHour != null && ` ${String(post.startHour).padStart(2, '0')}:00–${String(post.endHour).padStart(2, '0')}:00`}

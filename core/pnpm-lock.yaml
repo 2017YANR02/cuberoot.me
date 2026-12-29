@@ -23,7 +23,7 @@ patchedDependencies:
   '@app-foundation/navigation-ui@0.2.9': 460614bb91f5e34679bced38d8640d84817bae86d56c2a8d01d775a4e411abfe
   '@app-foundation/ui-controls@0.2.13': 3ce5be10541552982c32d0a6df021a8db611d0847e0f59e15cfeabee8e63aa9d
   '@app-foundation/workspace-policy@0.1.0': 5ce2edfb78beaeed3d5ceea263ec0e8bd2c08e563bcb0932efe34011f394b583
-  '@app-foundation/workspace-ui@0.1.0': 6d55af8fe957e65627da32c60e5db9b0b6f36095f37aaf4bf31d99d846736266
+  '@app-foundation/workspace-ui@0.1.0': a02c9328fe1891d5fbb7aa3b4fff664e1f82428429a83d582de93ef8a5e90f0a
   '@ffmpeg/ffmpeg@0.12.15': d090b58375aee305ddf5682a64c6ff2ea4397b71a6469fc4f7156fa2863b8d1d
   cubing@0.63.3: 23d8039bb078f9cd4689249dc5bbe1465f67b3568137596a92f02aa91ca29d01
   glisse@1.0.2: eb7ced6ed6ef5fd6cdca51fc71d3ca83423288cbecc20bc28843cc5d70c6397b
@@ -697,7 +697,7 @@ importers:
         version: https://github.com/2017YANR02/app-foundation/releases/download/v0.6.0/app-foundation-workspace-policy-0.1.0.tgz(patch_hash=5ce2edfb78beaeed3d5ceea263ec0e8bd2c08e563bcb0932efe34011f394b583)
       '@app-foundation/workspace-ui':
         specifier: https://github.com/2017YANR02/app-foundation/releases/download/v0.7.0/app-foundation-workspace-ui-0.1.0.tgz
-        version: https://github.com/2017YANR02/app-foundation/releases/download/v0.7.0/app-foundation-workspace-ui-0.1.0.tgz(patch_hash=6d55af8fe957e65627da32c60e5db9b0b6f36095f37aaf4bf31d99d846736266)(@app-foundation/workspace-policy@https://github.com/2017YANR02/app-foundation/releases/download/v0.6.0/app-foundation-workspace-policy-0.1.0.tgz(patch_hash=5ce2edfb78beaeed3d5ceea263ec0e8bd2c08e563bcb0932efe34011f394b583))(react@19.2.4)
+        version: https://github.com/2017YANR02/app-foundation/releases/download/v0.7.0/app-foundation-workspace-ui-0.1.0.tgz(patch_hash=a02c9328fe1891d5fbb7aa3b4fff664e1f82428429a83d582de93ef8a5e90f0a)(@app-foundation/workspace-policy@https://github.com/2017YANR02/app-foundation/releases/download/v0.6.0/app-foundation-workspace-policy-0.1.0.tgz(patch_hash=5ce2edfb78beaeed3d5ceea263ec0e8bd2c08e563bcb0932efe34011f394b583))(react@19.2.4)
       '@codemirror/lang-markdown':
         specifier: ^6.5.0
         version: 6.5.0
@@ -7191,7 +7191,7 @@ snapshots:
 
   '@app-foundation/workspace-policy@https://github.com/2017YANR02/app-foundation/releases/download/v0.6.0/app-foundation-workspace-policy-0.1.0.tgz(patch_hash=5ce2edfb78beaeed3d5ceea263ec0e8bd2c08e563bcb0932efe34011f394b583)': {}
 
-  '@app-foundation/workspace-ui@https://github.com/2017YANR02/app-foundation/releases/download/v0.7.0/app-foundation-workspace-ui-0.1.0.tgz(patch_hash=6d55af8fe957e65627da32c60e5db9b0b6f36095f37aaf4bf31d99d846736266)(@app-foundation/workspace-policy@https://github.com/2017YANR02/app-foundation/releases/download/v0.6.0/app-foundation-workspace-policy-0.1.0.tgz(patch_hash=5ce2edfb78beaeed3d5ceea263ec0e8bd2c08e563bcb0932efe34011f394b583))(react@19.2.4)':
+  '@app-foundation/workspace-ui@https://github.com/2017YANR02/app-foundation/releases/download/v0.7.0/app-foundation-workspace-ui-0.1.0.tgz(patch_hash=a02c9328fe1891d5fbb7aa3b4fff664e1f82428429a83d582de93ef8a5e90f0a)(@app-foundation/workspace-policy@https://github.com/2017YANR02/app-foundation/releases/download/v0.6.0/app-foundation-workspace-policy-0.1.0.tgz(patch_hash=5ce2edfb78beaeed3d5ceea263ec0e8bd2c08e563bcb0932efe34011f394b583))(react@19.2.4)':
     dependencies:
       '@app-foundation/workspace-policy': https://github.com/2017YANR02/app-foundation/releases/download/v0.6.0/app-foundation-workspace-policy-0.1.0.tgz(patch_hash=5ce2edfb78beaeed3d5ceea263ec0e8bd2c08e563bcb0932efe34011f394b583)
       react: 19.2.4

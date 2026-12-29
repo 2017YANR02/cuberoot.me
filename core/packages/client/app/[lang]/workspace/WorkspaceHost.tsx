@@ -12,6 +12,8 @@ import { apiUrl } from '@/lib/api-base';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { sessionFetch } from '@/lib/session-fetch';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
+import { ReportProgressContent } from './ReportProgressContent';
+import { ReportProgressEditor } from './ReportProgressEditor';
 
 // Product adapter: only CubeRoot auth headers and CubeRoot API are used here.
 export async function workspaceApi<T>(action: string, body?: unknown, signal?: AbortSignal): Promise<T> {
@@ -39,6 +41,8 @@ export default function WorkspaceHost({ children }: { children: ReactNode }) {
     Button,
     Dialog: WorkspaceDialog,
     DateInput,
+    ProgressInput: ReportProgressEditor,
+    ProgressContent: ReportProgressContent,
     fixedNewReportVisibility: 'company',
     formatName: (name: string) => displayCuberName(name, lang === 'zh'),
     t: (text: string) => {

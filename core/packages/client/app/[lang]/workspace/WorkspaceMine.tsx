@@ -40,6 +40,7 @@ import { CONTRACT_LIST_HREF } from '@/lib/contract-reader-route';
 import { useT } from '@/hooks/useT';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
 import { WorkspaceRoleBadge, type WorkspaceRole } from './WorkspaceIdentity';
+import { progressFirstLinePlainText, progressToPlainText } from './report-progress-markdown';
 import './workspace-mine.css';
 
 type MineProps = {
@@ -281,7 +282,7 @@ export default function WorkspaceMine({ actor, employee, workspaceRole, userId, 
                   ? t(`已记录 ${data.reports.todayReport.hours}h`, `Logged ${data.reports.todayReport.hours}h`)
                   : t('已记录', 'Logged')}
             </span>
-            <span>{data.reports.todayReport.progress.split(/\r?\n/).find(s => s.trim()) ?? ''}</span>
+            <span>{progressFirstLinePlainText(data.reports.todayReport.progress)}</span>
           </p> : <p className="mine-today-summary is-muted">
             {data.collaboration.todayGoal
               ? <>{t('今日目标：', 'Today’s goal: ')}{data.collaboration.todayGoal.body}</>
@@ -400,8 +401,9 @@ export default function WorkspaceMine({ actor, employee, workspaceRole, userId, 
                     : cell.report.status === 'draft' ? t('进展草稿', 'Draft progress') : t('已记进展', 'Progress logged'));
                 }
                 if (cell.commits > 0) parts.push(t(`${cell.commits} 次提交`, `${cell.commits} commits`));
-                const tip = cell.report?.snippet
-                  ? `${parts.join(' ')}\n${cell.report.snippet}`
+                const snippet = cell.report?.snippet ? progressToPlainText(cell.report.snippet) : '';
+                const tip = snippet
+                  ? `${parts.join(' ')}\n${snippet}`
                   : parts.length > 1 ? parts.join(' ') : `${cell.date} ${t('无记录', 'No activity')}`;
                 const cellClass = `mine-heat-cell level-${cell.level}`;
                 return <Tooltip key={cell.date} content={tip}>
@@ -488,7 +490,7 @@ export default function WorkspaceMine({ actor, employee, workspaceRole, userId, 
                       {item.status === 'draft' && <span className="mine-report-draft">{t('草稿', 'Draft')}</span>}
                       {item.resultUrl && <Link2 size={13} className="mine-report-link-icon" aria-hidden="true" />}
                     </div>
-                    <p className="mine-report-excerpt">{item.progress || t('（未填写内容）', '(No notes)')}</p>
+                    <p className="mine-report-excerpt">{progressToPlainText(item.progress) || t('（未填写内容）', '(No notes)')}</p>
                   </AppLink>
                 </li>
               ))}

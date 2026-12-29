@@ -63,6 +63,7 @@ import {
 import { WorkspaceButton, WorkspaceDialog } from './WorkspaceControls';
 import { workspaceApi } from './WorkspaceHost';
 import { isWorkspaceSuperAdmin, WorkspaceSidebarHrefs } from './WorkspaceIdentity';
+import { progressToPlainText } from './report-progress-markdown';
 import { usePendingReviews } from './usePendingReviews';
 
 type IconComponent = ComponentType<{
@@ -258,7 +259,7 @@ export default function EmployeeHub({ actor, onReady }: { actor: StaffActor & De
         .map(item => ({
           id: item.id,
           title: item.title,
-          excerpt: item.excerpt,
+          excerpt: item.kind === 'report' && item.excerpt ? progressToPlainText(item.excerpt) : item.excerpt,
           href: normalizePath(item.href),
           category: t(REMOTE_CATEGORIES[item.kind].zh, REMOTE_CATEGORIES[item.kind].en),
         })),

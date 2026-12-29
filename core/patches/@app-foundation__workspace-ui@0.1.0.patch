@@ -147,10 +147,10 @@ index b4d4c035327e800b7348f73ed14e4ab225eeb80e..4d7d60a4d0a48ef00ad8534334027f48
 -    projects: StaffProject[];
 -};
 diff --git a/dist/host.d.ts b/dist/host.d.ts
-index ec499c713c06d24646870d6e16c81252a593323d..26d85b4e9b28f8958b7e440690ea9f74eac23ea9 100644
+index ec499c713c06d24646870d6e16c81252a593323d..7efa16e0c11e3d81c1dd6fce04acbec1a9238689 100644
 --- a/dist/host.d.ts
 +++ b/dist/host.d.ts
-@@ -1,16 +1,42 @@
+@@ -1,16 +1,56 @@
  import { type ComponentType, type ReactNode, type AnchorHTMLAttributes, type ButtonHTMLAttributes } from "react";
 +import type { WorkReport } from "./contract";
  export type WorkspaceApi = <T>(action: string, body?: unknown) => Promise<T>;
@@ -178,6 +178,18 @@ index ec499c713c06d24646870d6e16c81252a593323d..26d85b4e9b28f8958b7e440690ea9f74
 +    min?: string;
 +    disabled?: boolean;
 +};
++export type WorkspaceProgressInputProps = {
++    name: string;
++    defaultValue?: string;
++    maxLength?: number;
++    placeholder?: string;
++    labelledBy?: string;
++};
++export type WorkspaceProgressContentProps = {
++    value: string;
++    compact?: boolean;
++    emptyText?: string;
++};
  export type WorkspaceHost = {
      api: WorkspaceApi;
      navigate: (path: string) => void;
@@ -192,6 +204,8 @@ index ec499c713c06d24646870d6e16c81252a593323d..26d85b4e9b28f8958b7e440690ea9f74
 +    Button: ComponentType<WorkspaceButtonProps>;
 +    Dialog?: ComponentType<WorkspaceDialogProps>;
 +    DateInput?: ComponentType<WorkspaceDateProps>;
++    ProgressInput?: ComponentType<WorkspaceProgressInputProps>;
++    ProgressContent?: ComponentType<WorkspaceProgressContentProps>;
 +    fixedNewReportVisibility?: WorkReport["visibility"];
 +    /** Presentation only: persisted names and editor values remain unchanged. */
 +    formatName?: (name: string) => string;
@@ -199,10 +213,10 @@ index ec499c713c06d24646870d6e16c81252a593323d..26d85b4e9b28f8958b7e440690ea9f74
  };
  export declare function WorkspaceProvider({ host, children }: {
 diff --git a/dist/messages.js b/dist/messages.js
-index ed6eeac01109c3cd6277682b96dbc7420e7a29f0..ab59bcf00fb492f7d63adf30bb718d6d2ed69fa4 100644
+index ed6eeac01109c3cd6277682b96dbc7420e7a29f0..e7a9445f2cb6c1634703fbec6b7e7ca954216fa8 100644
 --- a/dist/messages.js
 +++ b/dist/messages.js
-@@ -2,18 +2,23 @@
+@@ -2,20 +2,26 @@
  Object.defineProperty(exports, "__esModule", { value: true });
  exports.workspaceText = workspaceText;
  const en = {
@@ -230,8 +244,11 @@ index ed6eeac01109c3cd6277682b96dbc7420e7a29f0..ab59bcf00fb492f7d63adf30bb718d6d
 -    "本人、项目内负责人及管理员": "Author, project managers and administrators",
      "本人、负责人及管理员": "Author, managers and administrators",
      "今日进展": "Progress",
++    "今日进展不能超过 5000 字": "Progress must be 5000 characters or fewer",
      "完成了什么，取得了什么结果？": "What did you complete and achieve?",
-@@ -27,7 +32,6 @@ const en = {
+     "成果链接（选填）": "Result link (optional)",
+     "请确认链接中的资料也已设置合适的访问权限。": "Check that the linked material has appropriate access permissions.",
+@@ -27,7 +33,6 @@ const en = {
      "保存修改": "Save changes",
      "提交工作": "Submit report",
      "已提交记录保留原可见范围，修改会留下历史版本。": "Submitted visibility stays fixed. Changes are recorded in history.",
@@ -239,7 +256,7 @@ index ed6eeac01109c3cd6277682b96dbc7420e7a29f0..ab59bcf00fb492f7d63adf30bb718d6d
      "成员": "Member",
      "所有成员": "All members",
      "（已停用）": " (disabled)",
-@@ -38,7 +42,6 @@ const en = {
+@@ -38,7 +43,6 @@ const en = {
      "正在加载工作记录…": "Loading reports…",
      "当前条件下还没有工作记录。": "No reports match these filters.",
      "个人草稿": "Private draft",
@@ -247,7 +264,7 @@ index ed6eeac01109c3cd6277682b96dbc7420e7a29f0..ab59bcf00fb492f7d63adf30bb718d6d
      "公司共享": "Company shared",
      "仅负责人": "Managers only",
      "尚未填写进展": "No progress yet",
-@@ -62,27 +65,16 @@ const en = {
+@@ -62,27 +66,16 @@ const en = {
      "编辑记录": "Edit report",
      "讨论": "Discussion",
      "还没有评论，可以在这里补充信息或回应问题。": "No comments yet.",
@@ -309,10 +326,10 @@ index 26a3c352bb56da7799ab3a17921352aa8e81a618..52c99da593cc87373cf21c2cabb88700
 -    directory: MemberDirectory;
 -}): import("react/jsx-runtime").JSX.Element;
 diff --git a/dist/panels.js b/dist/panels.js
-index 2a118e5869ae24647192c6c3c63f065c1147c7f8..58598200263128c35bd916151893ccf967a17ec2 100644
+index 2a118e5869ae24647192c6c3c63f065c1147c7f8..5bf0bdf5144c60843e18b458cf699724a5fd0df0 100644
 --- a/dist/panels.js
 +++ b/dist/panels.js
-@@ -4,63 +4,79 @@ Object.defineProperty(exports, "__esModule", { value: true });
+@@ -4,63 +4,87 @@ Object.defineProperty(exports, "__esModule", { value: true });
  exports.ReportEditor = ReportEditor;
  exports.Reports = Reports;
  exports.ReportDetailPanel = ReportDetailPanel;
@@ -327,7 +344,8 @@ index 2a118e5869ae24647192c6c3c63f065c1147c7f8..58598200263128c35bd916151893ccf9
 -    const projects = (0, client_1.useResource)("projects");
 -    const [projectId, setProjectId] = (0, react_1.useState)(report?.projectId ?? "");
 +function ReportEditor({ report, actor, directory = [], loadHours, onSaved }) {
-+    const { api, Button, t, navigate, formatName = name => name, fixedNewReportVisibility } = (0, host_1.useWorkspace)();
++    const { api, Button, t, navigate, formatName = name => name, fixedNewReportVisibility, ProgressInput } = (0, host_1.useWorkspace)();
++    const progressLabelId = (0, react_1.useId)();
 +    const fixedVisibility = report?.status === "submitted" ? undefined : fixedNewReportVisibility;
 +    const manage = actor?.canManageReports === true;
      const newId = (0, react_1.useRef)(undefined);
@@ -375,17 +393,22 @@ index 2a118e5869ae24647192c6c3c63f065c1147c7f8..58598200263128c35bd916151893ccf9
 +                    throw new Error(t("结束时间须晚于开始时间"));
 +                if ((button === "submitted" || report?.status === "submitted") && startHour === "")
 +                    throw new Error(t("请选择工作时段"));
++                const progress = (0, client_1.value)(data, "progress");
++                if (progress.trim().length > 5000)
++                    throw new Error(t("今日进展不能超过 5000 字"));
 +                newId.current ??= crypto.randomUUID();
 +                const saved = await api("report", { id: report?.id ?? newId.current, version: report?.version ?? 0,
 +                    ...(chooseMember ? { memberId } : {}),
-+                    workDate, startHour: startHour === "" ? null : Number(startHour), endHour: endHour === "" ? null : Number(endHour), progress: (0, client_1.value)(data, "progress"), resultUrl: report?.resultUrl ?? "", help: report?.help ?? "", next: report?.next ?? "",
++                    workDate, startHour: startHour === "" ? null : Number(startHour), endHour: endHour === "" ? null : Number(endHour), progress, resultUrl: report?.resultUrl ?? "", help: report?.help ?? "", next: report?.next ?? "",
 +                    visibility: report?.status === "submitted" && !manage ? report.visibility : fixedVisibility ?? (0, client_1.value)(data, "visibility"), status: report?.status === "submitted" && !manage ? "submitted" : button });
 +                if (onSaved)
 +                    onSaved();
 +                else
 +                    navigate(`/workspace/updates/${saved.id}`);
 +            }, children: [chooseMember && (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("成员"), children: (0, jsx_runtime_1.jsx)("select", { name: "memberId", required: true, value: memberId, onChange: e => { resetHours(); setMemberId(Number(e.target.value)); }, children: directory.map(member => (0, jsx_runtime_1.jsx)("option", { value: member.id, children: formatName(member.name) }, member.id)) }) }), !fixedVisibility && (0, jsx_runtime_1.jsx)("div", { className: "staff-form-row", children: (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("提交后谁可以看"), children: (0, jsx_runtime_1.jsxs)("select", { name: "visibility", defaultValue: report?.visibility ?? "company", disabled: report?.status === "submitted" && !manage, children: [(0, jsx_runtime_1.jsx)("option", { value: "company", children: t("公司全员") }), (0, jsx_runtime_1.jsx)("option", { value: "managers", children: t("本人、负责人及管理员") })] }) }) }), (0, jsx_runtime_1.jsxs)("div", { className: "staff-form-row staff-work-hours", children: [(0, jsx_runtime_1.jsx)(client_1.Field, { width: "date", label: t("工作日期"), children: (0, jsx_runtime_1.jsx)(client_1.DateControl, { name: "workDate", value: workDate, onChange: date => { if (date !== workDate)
-+                                    resetHours(); setWorkDate(date); }, readOnly: Boolean(report) && !manage, required: true }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { width: "short", label: t("开始时间"), children: (0, jsx_runtime_1.jsxs)("select", { name: "startHour", value: startHour, onChange: e => { manualHours.current = true; setStartHour(e.target.value); }, children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: t("选择小时") }), Array.from({ length: 24 }, (_, hour) => (0, jsx_runtime_1.jsxs)("option", { value: hour, children: [hour, ":00"] }, hour))] }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { width: "short", label: t("结束时间"), children: (0, jsx_runtime_1.jsxs)("select", { name: "endHour", value: endHour, onChange: e => { manualHours.current = true; setEndHour(e.target.value); }, children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: t("选择小时") }), Array.from({ length: 24 }, (_, i) => i + 1).map(hour => (0, jsx_runtime_1.jsxs)("option", { value: hour, children: [hour, ":00"] }, hour))] }) })] }), (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("今日进展"), children: (0, jsx_runtime_1.jsx)("textarea", { name: "progress", rows: 5, maxLength: 5000, defaultValue: report?.progress, placeholder: t("完成了什么，取得了什么结果？") }) }), (0, jsx_runtime_1.jsxs)("div", { className: "staff-actions staff-form-actions", children: [(report?.status !== "submitted" || manage) && (0, jsx_runtime_1.jsx)(Button, { action: "save", iconOnly: false, variant: "secondary", type: "submit", value: "draft", children: t("保存草稿") }), (0, jsx_runtime_1.jsx)(Button, { action: report?.status === "submitted" ? "save" : "send", iconOnly: false, type: "submit", value: "submitted", children: report?.status === "submitted" ? t("保存修改") : t("提交工作") })] }), report?.status === "submitted" && !manage && (0, jsx_runtime_1.jsx)("p", { className: "staff-muted", children: t("已提交记录保留原可见范围，修改会留下历史版本。") })] }) });
++                                    resetHours(); setWorkDate(date); }, readOnly: Boolean(report) && !manage, required: true }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { width: "short", label: t("开始时间"), children: (0, jsx_runtime_1.jsxs)("select", { name: "startHour", value: startHour, onChange: e => { manualHours.current = true; setStartHour(e.target.value); }, children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: t("选择小时") }), Array.from({ length: 24 }, (_, hour) => (0, jsx_runtime_1.jsxs)("option", { value: hour, children: [hour, ":00"] }, hour))] }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { width: "short", label: t("结束时间"), children: (0, jsx_runtime_1.jsxs)("select", { name: "endHour", value: endHour, onChange: e => { manualHours.current = true; setEndHour(e.target.value); }, children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: t("选择小时") }), Array.from({ length: 24 }, (_, i) => i + 1).map(hour => (0, jsx_runtime_1.jsxs)("option", { value: hour, children: [hour, ":00"] }, hour))] }) })] }), ProgressInput
++                    ? (0, jsx_runtime_1.jsxs)("div", { className: "staff-field", "data-control": "rich-text", children: [(0, jsx_runtime_1.jsx)("span", { id: progressLabelId, children: t("今日进展") }), (0, jsx_runtime_1.jsx)(ProgressInput, { name: "progress", defaultValue: report?.progress ?? "", maxLength: 5000, placeholder: t("完成了什么，取得了什么结果？"), labelledBy: progressLabelId })] })
++                    : (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("今日进展"), children: (0, jsx_runtime_1.jsx)("textarea", { name: "progress", rows: 5, maxLength: 5000, defaultValue: report?.progress, placeholder: t("完成了什么，取得了什么结果？") }) }), (0, jsx_runtime_1.jsxs)("div", { className: "staff-actions staff-form-actions", children: [(report?.status !== "submitted" || manage) && (0, jsx_runtime_1.jsx)(Button, { action: "save", iconOnly: false, variant: "secondary", type: "submit", value: "draft", children: t("保存草稿") }), (0, jsx_runtime_1.jsx)(Button, { action: report?.status === "submitted" ? "save" : "send", iconOnly: false, type: "submit", value: "submitted", children: report?.status === "submitted" ? t("保存修改") : t("提交工作") })] }), report?.status === "submitted" && !manage && (0, jsx_runtime_1.jsx)("p", { className: "staff-muted", children: t("已提交记录保留原可见范围，修改会留下历史版本。") })] }) });
  }
 -function Reports({ directory, mine = false }) {
 -    const { api, Link, Button, t } = (0, host_1.useWorkspace)();
@@ -399,17 +422,19 @@ index 2a118e5869ae24647192c6c3c63f065c1147c7f8..58598200263128c35bd916151893ccf9
 +    return (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [canEdit && (0, jsx_runtime_1.jsx)(Button, { action: "edit", variant: "secondary", onClick: () => setEditing(report), children: t("编辑记录") }), report.canDelete && (0, jsx_runtime_1.jsx)(Button, { action: "delete", variant: "secondary", onClick: () => setDeleting(report), children: t("删除记录") }), editing && canEdit && (0, jsx_runtime_1.jsx)(client_1.EditorDialog, { wide: true, title: t("编辑工作记录"), onClose: () => setEditing(null), children: (0, jsx_runtime_1.jsx)(ReportEditor, { report: editing, actor: actor, onSaved: () => { setEditing(null); onSaved(); } }) }), deleting && report.canDelete && (0, jsx_runtime_1.jsx)(client_1.EditorDialog, { title: t("删除记录"), onClose: () => setDeleting(null), children: (0, jsx_runtime_1.jsxs)(client_1.Form, { submit: async () => { await api("report-delete", { id: deleting.id, version: deleting.version }); setDeleting(null); onDeleted(); }, children: [(0, jsx_runtime_1.jsxs)("p", { children: [(0, jsx_runtime_1.jsx)("strong", { children: formatName(deleting.name) }), " \u00B7 ", deleting.workDate] }), (0, jsx_runtime_1.jsx)("p", { role: "alert", children: t("删除后，记录、评论和历史版本均无法恢复。") }), (0, jsx_runtime_1.jsx)(Button, { action: "delete", type: "submit", children: t("确认删除") })] }) })] });
 +}
 +function Reports({ actor, directory, mine = false, actions }) {
-+    const { api, Link, Button, t, formatName = name => name } = (0, host_1.useWorkspace)();
++    const { api, Link, Button, t, formatName = name => name, ProgressContent } = (0, host_1.useWorkspace)();
 +    const [deletedIds, setDeletedIds] = (0, react_1.useState)([]);
 +    const [filters, setFilters] = (0, react_1.useState)({ memberId: "", date: "", search: "", page: 1 });
      const params = new URLSearchParams({ mine: String(mine), ...Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, String(value)])) });
      const resource = (0, client_1.useResource)(`reports?${params}`);
 -    return (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsxs)("form", { className: "staff-filters", onSubmit: e => { e.preventDefault(); const data = new FormData(e.currentTarget); setFilters({ projectId: (0, client_1.value)(data, "projectId"), memberId: (0, client_1.value)(data, "memberId"), date: (0, client_1.value)(data, "date"), search: (0, client_1.value)(data, "search"), page: 1 }); }, children: [(0, jsx_runtime_1.jsx)(client_1.Field, { label: t("项目"), children: (0, jsx_runtime_1.jsxs)("select", { name: "projectId", children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: t("全部项目") }), (0, jsx_runtime_1.jsx)("option", { value: "unassigned", children: t("公司公共") }), projects.data?.projects.map(project => (0, jsx_runtime_1.jsxs)("option", { value: project.id, children: [project.name, project.active ? "" : t("（已归档）")] }, project.id))] }) }), !mine && (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("成员"), children: (0, jsx_runtime_1.jsxs)("select", { name: "memberId", children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: t("所有成员") }), directory.map(member => (0, jsx_runtime_1.jsxs)("option", { value: member.id, children: [member.name, member.active ? "" : t("（已停用）")] }, member.id))] }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("日期"), children: (0, jsx_runtime_1.jsx)("input", { type: "date", name: "date" }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("关键词"), children: (0, jsx_runtime_1.jsx)("input", { name: "search", maxLength: 100, placeholder: t("搜索进展、协助、下一步") }) }), (0, jsx_runtime_1.jsx)(Button, { type: "submit", variant: "secondary", children: t("筛选") })] }), (0, jsx_runtime_1.jsx)(client_1.ErrorNotice, { error: projects.error, retry: projects.reload }), resource.loading && (0, jsx_runtime_1.jsx)("p", { role: "status", children: t("正在加载工作记录…") }), (0, jsx_runtime_1.jsx)(client_1.ErrorNotice, { error: resource.error, retry: resource.reload }), resource.data?.reports.length === 0 && (0, jsx_runtime_1.jsx)("div", { className: "staff-empty", children: t("当前条件下还没有工作记录。") }), (0, jsx_runtime_1.jsx)("div", { className: "staff-feed", children: resource.data?.reports.map(report => (0, jsx_runtime_1.jsxs)("article", { className: "staff-panel", children: [(0, jsx_runtime_1.jsxs)("div", { className: "staff-report-meta", children: [(0, jsx_runtime_1.jsx)("strong", { children: report.name }), (0, jsx_runtime_1.jsx)("time", { children: report.workDate }), (0, jsx_runtime_1.jsx)("span", { children: report.projectName ?? t("公司公共") }), (0, jsx_runtime_1.jsx)("span", { className: "staff-badge", children: report.status === "draft" ? t("个人草稿") : report.visibility === "company" ? (report.projectId ? t("项目共享") : t("公司共享")) : t("仅负责人") })] }), (0, jsx_runtime_1.jsx)("p", { className: "staff-preserve", children: report.progress.length > 300 ? `${report.progress.slice(0, 300)}…` : report.progress || t("尚未填写进展") }), report.help && (0, jsx_runtime_1.jsxs)("p", { className: "staff-muted", children: [t("需要协助："), report.help.slice(0, 120), report.help.length > 120 ? "…" : ""] }), (0, jsx_runtime_1.jsx)(Link, { href: `/workspace/updates/${report.id}`, children: t("查看记录与讨论 →") })] }, report.id)) }), resource.data && (0, jsx_runtime_1.jsxs)("div", { className: "staff-pagination", children: [(0, jsx_runtime_1.jsx)(Button, { variant: "secondary", disabled: filters.page <= 1, onClick: () => setFilters({ ...filters, page: filters.page - 1 }), children: t("上一页") }), (0, jsx_runtime_1.jsxs)("span", { children: [t("第"), filters.page, " ", t("页")] }), (0, jsx_runtime_1.jsx)(Button, { variant: "secondary", disabled: !resource.data.hasMore, onClick: () => setFilters({ ...filters, page: filters.page + 1 }), children: t("下一页") })] })] });
-+    return (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsxs)("form", { className: "staff-filters", onSubmit: e => { e.preventDefault(); const data = new FormData(e.currentTarget); setFilters({ memberId: (0, client_1.value)(data, "memberId"), date: (0, client_1.value)(data, "date"), search: (0, client_1.value)(data, "search"), page: 1 }); }, children: [!mine && (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("成员"), children: (0, jsx_runtime_1.jsxs)("select", { name: "memberId", children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: t("所有成员") }), directory.map(member => (0, jsx_runtime_1.jsxs)("option", { value: member.id, children: [formatName(member.name), member.active ? "" : t("（已停用）")] }, member.id))] }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { width: "date", label: t("日期"), children: (0, jsx_runtime_1.jsx)(client_1.DateControl, { name: "date" }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { width: "medium", label: t("关键词"), children: (0, jsx_runtime_1.jsx)("input", { name: "search", maxLength: 100, placeholder: t("搜索进展、协助、下一步") }) }), (0, jsx_runtime_1.jsx)(Button, { action: "filter", type: "submit", variant: "secondary", children: t("筛选") }), actions && (0, jsx_runtime_1.jsx)("div", { className: "staff-toolbar-actions", children: actions })] }), resource.loading && (0, jsx_runtime_1.jsx)("p", { role: "status", children: t("正在加载工作记录…") }), (0, jsx_runtime_1.jsx)(client_1.ErrorNotice, { error: resource.error, retry: resource.reload }), resource.data?.reports.filter(report => !deletedIds.includes(report.id)).length === 0 && (0, jsx_runtime_1.jsx)("p", { className: "staff-empty", children: t("暂无工作记录") }), (0, jsx_runtime_1.jsx)("div", { className: "staff-feed", children: resource.data?.reports.filter(report => !deletedIds.includes(report.id)).map(report => (0, jsx_runtime_1.jsxs)("article", { className: "staff-panel", children: [(0, jsx_runtime_1.jsxs)("div", { className: "staff-report-meta", children: [(0, jsx_runtime_1.jsx)("strong", { children: formatName(report.name) }), (0, jsx_runtime_1.jsxs)("time", { children: [report.workDate, report.startHour != null && report.endHour != null && ` · ${report.startHour}:00–${report.endHour}:00`] }), (report.status === "draft" || report.visibility !== "company") && (0, jsx_runtime_1.jsx)("span", { className: "staff-badge", children: report.status === "draft" ? t("个人草稿") : t("仅负责人") })] }), (0, jsx_runtime_1.jsx)("p", { className: "staff-preserve", children: report.progress.length > 300 ? `${report.progress.slice(0, 300)}…` : report.progress || t("尚未填写进展") }), report.help && (0, jsx_runtime_1.jsxs)("p", { className: "staff-muted", children: [t("需要协助："), report.help.slice(0, 120), report.help.length > 120 ? "…" : ""] }), (0, jsx_runtime_1.jsxs)("div", { className: "staff-actions", children: [(0, jsx_runtime_1.jsx)(Link, { href: `/workspace/updates/${report.id}`, children: t("查看记录与讨论 →") }), (0, jsx_runtime_1.jsx)(ReportActions, { report: report, actor: actor, onSaved: resource.reload, onDeleted: () => { setDeletedIds(ids => [...ids, report.id]); resource.reload(); } })] })] }, report.id)) }), resource.data && (0, jsx_runtime_1.jsxs)("div", { className: "staff-pagination", children: [(0, jsx_runtime_1.jsx)(Button, { action: "previous", variant: "secondary", disabled: filters.page <= 1, onClick: () => setFilters({ ...filters, page: filters.page - 1 }), children: t("上一页") }), (0, jsx_runtime_1.jsxs)("span", { children: [t("第"), filters.page, " ", t("页")] }), (0, jsx_runtime_1.jsx)(Button, { action: "next", variant: "secondary", disabled: !resource.data.hasMore, onClick: () => setFilters({ ...filters, page: filters.page + 1 }), children: t("下一页") })] })] });
++    return (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsxs)("form", { className: "staff-filters", onSubmit: e => { e.preventDefault(); const data = new FormData(e.currentTarget); setFilters({ memberId: (0, client_1.value)(data, "memberId"), date: (0, client_1.value)(data, "date"), search: (0, client_1.value)(data, "search"), page: 1 }); }, children: [!mine && (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("成员"), children: (0, jsx_runtime_1.jsxs)("select", { name: "memberId", children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: t("所有成员") }), directory.map(member => (0, jsx_runtime_1.jsxs)("option", { value: member.id, children: [formatName(member.name), member.active ? "" : t("（已停用）")] }, member.id))] }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { width: "date", label: t("日期"), children: (0, jsx_runtime_1.jsx)(client_1.DateControl, { name: "date" }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { width: "medium", label: t("关键词"), children: (0, jsx_runtime_1.jsx)("input", { name: "search", maxLength: 100, placeholder: t("搜索进展、协助、下一步") }) }), (0, jsx_runtime_1.jsx)(Button, { action: "filter", type: "submit", variant: "secondary", children: t("筛选") }), actions && (0, jsx_runtime_1.jsx)("div", { className: "staff-toolbar-actions", children: actions })] }), resource.loading && (0, jsx_runtime_1.jsx)("p", { role: "status", children: t("正在加载工作记录…") }), (0, jsx_runtime_1.jsx)(client_1.ErrorNotice, { error: resource.error, retry: resource.reload }), resource.data?.reports.filter(report => !deletedIds.includes(report.id)).length === 0 && (0, jsx_runtime_1.jsx)("p", { className: "staff-empty", children: t("暂无工作记录") }), (0, jsx_runtime_1.jsx)("div", { className: "staff-feed", children: resource.data?.reports.filter(report => !deletedIds.includes(report.id)).map(report => (0, jsx_runtime_1.jsxs)("article", { className: "staff-panel", children: [(0, jsx_runtime_1.jsxs)("div", { className: "staff-report-meta", children: [(0, jsx_runtime_1.jsx)("strong", { children: formatName(report.name) }), (0, jsx_runtime_1.jsxs)("time", { children: [report.workDate, report.startHour != null && report.endHour != null && ` · ${report.startHour}:00–${report.endHour}:00`] }), (report.status === "draft" || report.visibility !== "company") && (0, jsx_runtime_1.jsx)("span", { className: "staff-badge", children: report.status === "draft" ? t("个人草稿") : t("仅负责人") })] }), ProgressContent
++                            ? (0, jsx_runtime_1.jsx)(ProgressContent, { value: report.progress, compact: true, emptyText: t("尚未填写进展") })
++                            : (0, jsx_runtime_1.jsx)("p", { className: "staff-preserve", children: report.progress.length > 300 ? `${report.progress.slice(0, 300)}…` : report.progress || t("尚未填写进展") }), report.help && (0, jsx_runtime_1.jsxs)("p", { className: "staff-muted", children: [t("需要协助："), report.help.slice(0, 120), report.help.length > 120 ? "…" : ""] }), (0, jsx_runtime_1.jsxs)("div", { className: "staff-actions", children: [(0, jsx_runtime_1.jsx)(Link, { href: `/workspace/updates/${report.id}`, children: t("查看记录与讨论 →") }), (0, jsx_runtime_1.jsx)(ReportActions, { report: report, actor: actor, onSaved: resource.reload, onDeleted: () => { setDeletedIds(ids => [...ids, report.id]); resource.reload(); } })] })] }, report.id)) }), resource.data && (0, jsx_runtime_1.jsxs)("div", { className: "staff-pagination", children: [(0, jsx_runtime_1.jsx)(Button, { action: "previous", variant: "secondary", disabled: filters.page <= 1, onClick: () => setFilters({ ...filters, page: filters.page - 1 }), children: t("上一页") }), (0, jsx_runtime_1.jsxs)("span", { children: [t("第"), filters.page, " ", t("页")] }), (0, jsx_runtime_1.jsx)(Button, { action: "next", variant: "secondary", disabled: !resource.data.hasMore, onClick: () => setFilters({ ...filters, page: filters.page + 1 }), children: t("下一页") })] })] });
  }
  function ReportDetailPanel({ actor, id }) {
 -    const { api, Link, Button, t } = (0, host_1.useWorkspace)();
-+    const { api, Link, Button, t, navigate, formatName = name => name } = (0, host_1.useWorkspace)();
++    const { api, Link, Button, t, navigate, formatName = name => name, ProgressContent } = (0, host_1.useWorkspace)();
      const detail = (0, client_1.useResource)(`detail?id=${encodeURIComponent(id)}`);
 -    const [editing, setEditing] = (0, react_1.useState)(false);
      const commentId = (0, react_1.useRef)(undefined);
@@ -432,7 +457,7 @@ index 2a118e5869ae24647192c6c3c63f065c1147c7f8..58598200263128c35bd916151893ccf9
 -                            setEditing(null);
 -                            resource.reload();
 -                        }, children: [(0, jsx_runtime_1.jsx)(client_1.Field, { label: t("项目名称"), children: (0, jsx_runtime_1.jsx)("input", { name: "name", required: true, maxLength: 80, defaultValue: project?.name }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("项目网址（选填）"), children: (0, jsx_runtime_1.jsx)("input", { name: "url", type: "url", maxLength: 2000, defaultValue: project?.url }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("状态"), children: (0, jsx_runtime_1.jsxs)("select", { name: "active", defaultValue: String(project?.active ?? true), children: [(0, jsx_runtime_1.jsx)("option", { value: "true", children: t("进行中") }), (0, jsx_runtime_1.jsx)("option", { value: "false", children: t("已归档") })] }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("项目成员（可多选）"), children: (0, jsx_runtime_1.jsx)("select", { name: "memberIds", multiple: true, size: Math.min(8, Math.max(3, directory.length)), defaultValue: project?.memberIds.map(String) ?? [], children: directory.map(member => (0, jsx_runtime_1.jsxs)("option", { value: member.id, children: [member.name, member.active ? "" : t("（已停用）")] }, member.id)) }) }), (0, jsx_runtime_1.jsx)("p", { className: "staff-muted", children: t("成员可查看项目共享记录；项目内的负责人还可查看受限记录。归档后保留历史，停止新增与修改。") }), (0, jsx_runtime_1.jsxs)("div", { className: "staff-actions", children: [(0, jsx_runtime_1.jsx)(Button, { type: "submit", children: t("保存项目") }), (0, jsx_runtime_1.jsx)(Button, { type: "button", variant: "secondary", onClick: () => setEditing(null), children: t("取消") })] })] }, project?.id ?? "new")] }), resource.data?.projects.length === 0 && (0, jsx_runtime_1.jsx)("p", { className: "staff-empty", children: t("暂无可访问的项目。") }), (0, jsx_runtime_1.jsx)("div", { className: "staff-feed", children: resource.data?.projects.map(item => (0, jsx_runtime_1.jsxs)("article", { className: "staff-panel", children: [(0, jsx_runtime_1.jsxs)("div", { className: "staff-report-meta", children: [(0, jsx_runtime_1.jsx)("h2", { children: item.name }), (0, jsx_runtime_1.jsx)("span", { children: item.active ? t("进行中") : t("已归档") })] }), (0, jsx_runtime_1.jsxs)("div", { className: "staff-actions", children: [item.url && (0, jsx_runtime_1.jsx)("a", { href: item.url, target: "_blank", rel: "noopener noreferrer", children: t("打开项目 ↗") }), actor.kind === "admin" && (0, jsx_runtime_1.jsx)(Button, { variant: "secondary", onClick: () => setEditing(item), children: t("成员与设置") })] })] }, item.id)) })] });
-+    return (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsx)(Link, { href: "/workspace/updates", children: t("← 团队动态") }), (0, jsx_runtime_1.jsx)(client_1.ErrorNotice, { error: detail.error, retry: detail.reload }), detail.loading && (0, jsx_runtime_1.jsx)("p", { role: "status", children: t("正在加载记录…") }), report && (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsxs)("article", { className: "staff-panel", children: [(0, jsx_runtime_1.jsxs)("div", { className: "staff-report-meta", children: [(0, jsx_runtime_1.jsx)("strong", { children: formatName(report.name) }), (0, jsx_runtime_1.jsxs)("time", { children: [report.workDate, report.startHour != null && report.endHour != null && ` · ${report.startHour}:00–${report.endHour}:00`] }), (0, jsx_runtime_1.jsx)("span", { className: "staff-badge", children: report.status === "draft" ? t("个人草稿") : report.visibility === "company" ? t("公司共享") : t("仅本人、负责人及管理员") })] }), (0, jsx_runtime_1.jsx)("h2", { children: t("今日进展") }), (0, jsx_runtime_1.jsx)("p", { className: "staff-preserve", children: report.progress || t("尚未填写") }), report.resultUrl && (0, jsx_runtime_1.jsx)("p", { children: (0, jsx_runtime_1.jsx)("a", { href: report.resultUrl, target: "_blank", rel: "noopener noreferrer", children: t("打开成果链接 ↗") }) }), report.help && (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsx)("h3", { children: t("需要协助") }), (0, jsx_runtime_1.jsx)("p", { className: "staff-preserve", children: report.help })] }), report.next && (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsx)("h3", { children: t("下一步") }), (0, jsx_runtime_1.jsx)("p", { className: "staff-preserve", children: report.next })] }), (0, jsx_runtime_1.jsxs)("div", { className: "staff-report-meta", children: [(0, jsx_runtime_1.jsxs)("span", { children: [t("更新于"), (0, client_1.dateTime)(report.updatedAt), " ", t("· 第"), report.version, " ", t("版")] }), (0, jsx_runtime_1.jsx)(ReportActions, { report: report, actor: actor, onSaved: detail.reload, onDeleted: () => navigate("/workspace/updates") })] })] }), report.status === "submitted" && (0, jsx_runtime_1.jsxs)("section", { className: "staff-panel", children: [(0, jsx_runtime_1.jsx)("h2", { children: t("讨论") }), detail.data?.comments.length === 0 && (0, jsx_runtime_1.jsx)("p", { className: "staff-muted", children: t("还没有评论，可以在这里补充信息或回应问题。") }), detail.data?.comments.map(item => (0, jsx_runtime_1.jsxs)("article", { className: "staff-comment", children: [(0, jsx_runtime_1.jsxs)("div", { className: "staff-report-meta", children: [(0, jsx_runtime_1.jsx)("strong", { children: formatName(item.name) }), (0, jsx_runtime_1.jsx)("time", { children: (0, client_1.dateTime)(item.createdAt) })] }), (0, jsx_runtime_1.jsx)("p", { className: "staff-preserve", children: item.body })] }, item.id)), (0, jsx_runtime_1.jsxs)(client_1.Form, { submit: async () => { commentId.current ??= crypto.randomUUID(); await api("comment", { id: commentId.current, reportId: id, body: comment }); commentId.current = undefined; setComment(""); detail.reload(); }, children: [(0, jsx_runtime_1.jsx)(client_1.Field, { label: t("添加评论"), children: (0, jsx_runtime_1.jsx)("textarea", { rows: 3, required: true, maxLength: 2000, value: comment, onChange: e => { setComment(e.target.value); commentId.current = undefined; } }) }), (0, jsx_runtime_1.jsx)(Button, { action: "send", iconOnly: false, type: "submit", children: t("发布评论") })] })] }), (detail.data?.revisions.length ?? 0) > 1 && (0, jsx_runtime_1.jsxs)("details", { className: "staff-panel", children: [(0, jsx_runtime_1.jsx)("summary", { children: t("历史版本") }), detail.data?.revisions.slice(1).map(revision => (0, jsx_runtime_1.jsxs)("details", { className: "staff-revision", children: [(0, jsx_runtime_1.jsxs)("summary", { children: [t("第"), revision.version, " ", t("版 ·"), (0, client_1.dateTime)(revision.createdAt)] }), (0, jsx_runtime_1.jsxs)("p", { className: "staff-muted", children: [revision.snapshot.workDate, revision.snapshot.startHour != null && revision.snapshot.endHour != null && ` · ${revision.snapshot.startHour}:00–${revision.snapshot.endHour}:00`] }), (0, jsx_runtime_1.jsx)("p", { className: "staff-preserve", children: revision.snapshot.progress }), revision.snapshot.help && (0, jsx_runtime_1.jsxs)("p", { className: "staff-preserve", children: [t("需要协助："), revision.snapshot.help] }), revision.snapshot.next && (0, jsx_runtime_1.jsxs)("p", { className: "staff-preserve", children: [t("下一步："), revision.snapshot.next] }), revision.snapshot.resultUrl && (0, jsx_runtime_1.jsx)("a", { href: revision.snapshot.resultUrl, target: "_blank", rel: "noopener noreferrer", children: t("当时的成果链接 ↗") })] }, revision.version))] })] })] });
++    return (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsx)(Link, { href: "/workspace/updates", children: t("← 团队动态") }), (0, jsx_runtime_1.jsx)(client_1.ErrorNotice, { error: detail.error, retry: detail.reload }), detail.loading && (0, jsx_runtime_1.jsx)("p", { role: "status", children: t("正在加载记录…") }), report && (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsxs)("article", { className: "staff-panel", children: [(0, jsx_runtime_1.jsxs)("div", { className: "staff-report-meta", children: [(0, jsx_runtime_1.jsx)("strong", { children: formatName(report.name) }), (0, jsx_runtime_1.jsxs)("time", { children: [report.workDate, report.startHour != null && report.endHour != null && ` · ${report.startHour}:00–${report.endHour}:00`] }), (0, jsx_runtime_1.jsx)("span", { className: "staff-badge", children: report.status === "draft" ? t("个人草稿") : report.visibility === "company" ? t("公司共享") : t("仅本人、负责人及管理员") })] }), (0, jsx_runtime_1.jsx)("h2", { children: t("今日进展") }), ProgressContent ? (0, jsx_runtime_1.jsx)(ProgressContent, { value: report.progress, emptyText: t("尚未填写") }) : (0, jsx_runtime_1.jsx)("p", { className: "staff-preserve", children: report.progress || t("尚未填写") }), report.resultUrl && (0, jsx_runtime_1.jsx)("p", { children: (0, jsx_runtime_1.jsx)("a", { href: report.resultUrl, target: "_blank", rel: "noopener noreferrer", children: t("打开成果链接 ↗") }) }), report.help && (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsx)("h3", { children: t("需要协助") }), (0, jsx_runtime_1.jsx)("p", { className: "staff-preserve", children: report.help })] }), report.next && (0, jsx_runtime_1.jsxs)(jsx_runtime_1.Fragment, { children: [(0, jsx_runtime_1.jsx)("h3", { children: t("下一步") }), (0, jsx_runtime_1.jsx)("p", { className: "staff-preserve", children: report.next })] }), (0, jsx_runtime_1.jsxs)("div", { className: "staff-report-meta", children: [(0, jsx_runtime_1.jsxs)("span", { children: [t("更新于"), (0, client_1.dateTime)(report.updatedAt), " ", t("· 第"), report.version, " ", t("版")] }), (0, jsx_runtime_1.jsx)(ReportActions, { report: report, actor: actor, onSaved: detail.reload, onDeleted: () => navigate("/workspace/updates") })] })] }), report.status === "submitted" && (0, jsx_runtime_1.jsxs)("section", { className: "staff-panel", children: [(0, jsx_runtime_1.jsx)("h2", { children: t("讨论") }), detail.data?.comments.length === 0 && (0, jsx_runtime_1.jsx)("p", { className: "staff-muted", children: t("还没有评论，可以在这里补充信息或回应问题。") }), detail.data?.comments.map(item => (0, jsx_runtime_1.jsxs)("article", { className: "staff-comment", children: [(0, jsx_runtime_1.jsxs)("div", { className: "staff-report-meta", children: [(0, jsx_runtime_1.jsx)("strong", { children: formatName(item.name) }), (0, jsx_runtime_1.jsx)("time", { children: (0, client_1.dateTime)(item.createdAt) })] }), (0, jsx_runtime_1.jsx)("p", { className: "staff-preserve", children: item.body })] }, item.id)), (0, jsx_runtime_1.jsxs)(client_1.Form, { submit: async () => { commentId.current ??= crypto.randomUUID(); await api("comment", { id: commentId.current, reportId: id, body: comment }); commentId.current = undefined; setComment(""); detail.reload(); }, children: [(0, jsx_runtime_1.jsx)(client_1.Field, { label: t("添加评论"), children: (0, jsx_runtime_1.jsx)("textarea", { rows: 3, required: true, maxLength: 2000, value: comment, onChange: e => { setComment(e.target.value); commentId.current = undefined; } }) }), (0, jsx_runtime_1.jsx)(Button, { action: "send", iconOnly: false, type: "submit", children: t("发布评论") })] })] }), (detail.data?.revisions.length ?? 0) > 1 && (0, jsx_runtime_1.jsxs)("details", { className: "staff-panel", children: [(0, jsx_runtime_1.jsx)("summary", { children: t("历史版本") }), detail.data?.revisions.slice(1).map(revision => (0, jsx_runtime_1.jsxs)("details", { className: "staff-revision", children: [(0, jsx_runtime_1.jsxs)("summary", { children: [t("第"), revision.version, " ", t("版 ·"), (0, client_1.dateTime)(revision.createdAt)] }), (0, jsx_runtime_1.jsxs)("p", { className: "staff-muted", children: [revision.snapshot.workDate, revision.snapshot.startHour != null && revision.snapshot.endHour != null && ` · ${revision.snapshot.startHour}:00–${revision.snapshot.endHour}:00`] }), ProgressContent ? (0, jsx_runtime_1.jsx)(ProgressContent, { value: revision.snapshot.progress, compact: true }) : (0, jsx_runtime_1.jsx)("p", { className: "staff-preserve", children: revision.snapshot.progress }), revision.snapshot.help && (0, jsx_runtime_1.jsxs)("p", { className: "staff-preserve", children: [t("需要协助："), revision.snapshot.help] }), revision.snapshot.next && (0, jsx_runtime_1.jsxs)("p", { className: "staff-preserve", children: [t("下一步："), revision.snapshot.next] }), revision.snapshot.resultUrl && (0, jsx_runtime_1.jsx)("a", { href: revision.snapshot.resultUrl, target: "_blank", rel: "noopener noreferrer", children: t("当时的成果链接 ↗") })] }, revision.version))] })] })] });
  }
 diff --git a/src/client.tsx b/src/client.tsx
 index 6ed636e011b9052afbc4d7bce30642b353ab6d83..2bebb0112930d140a086b75e6f0b4b538eda9fec 100644
@@ -530,10 +555,10 @@ index 17582ae10f2315e79ac75465eaaebf713e1da10a..14bcdcb9dcb75530cf6ef8efa2c0dfb3
 -export type StaffProject = { id: string; name: string; url: string; active: boolean; version: number; createdAt: number; memberIds: number[] };
 -export type ProjectList = { projects: StaffProject[] };
 diff --git a/src/host.tsx b/src/host.tsx
-index 72de41233ebddb139f9b27849b4eba2225b51b87..1e451c2ef1cfd842435385531938e575714d8f20 100644
+index 72de41233ebddb139f9b27849b4eba2225b51b87..964d4afed26ccc4fc3c650791258f7f2ad934005 100644
 --- a/src/host.tsx
 +++ b/src/host.tsx
-@@ -1,11 +1,21 @@
+@@ -1,11 +1,25 @@
  "use client";
  import { createContext, useContext, type ComponentType, type ReactNode, type AnchorHTMLAttributes, type ButtonHTMLAttributes } from "react";
 +import type { WorkReport } from "./contract";
@@ -542,6 +567,8 @@ index 72de41233ebddb139f9b27849b4eba2225b51b87..1e451c2ef1cfd842435385531938e575
 +export type WorkspaceButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { children: ReactNode; variant?: "secondary"; size?: "sm"; action?: WorkspaceAction; iconOnly?: boolean };
 +export type WorkspaceDialogProps = { title: string; children: ReactNode; onClose: () => void; wide?: boolean };
 +export type WorkspaceDateProps = { name?: string; value?: string; defaultValue?: string; onChange?: (value: string) => void; readOnly?: boolean; required?: boolean; min?: string; disabled?: boolean };
++export type WorkspaceProgressInputProps = { name: string; defaultValue?: string; maxLength?: number; placeholder?: string; labelledBy?: string };
++export type WorkspaceProgressContentProps = { value: string; compact?: boolean; emptyText?: string };
  export type WorkspaceHost = {
    api: WorkspaceApi;
    navigate: (path: string) => void;
@@ -550,6 +577,8 @@ index 72de41233ebddb139f9b27849b4eba2225b51b87..1e451c2ef1cfd842435385531938e575
 +  Button: ComponentType<WorkspaceButtonProps>;
 +  Dialog?: ComponentType<WorkspaceDialogProps>;
 +  DateInput?: ComponentType<WorkspaceDateProps>;
++  ProgressInput?: ComponentType<WorkspaceProgressInputProps>;
++  ProgressContent?: ComponentType<WorkspaceProgressContentProps>;
 +  fixedNewReportVisibility?: WorkReport["visibility"];
 +  /** Presentation only: persisted names and editor values remain unchanged. */
 +  formatName?: (name: string) => string;
@@ -557,10 +586,10 @@ index 72de41233ebddb139f9b27849b4eba2225b51b87..1e451c2ef1cfd842435385531938e575
  };
  const Context = createContext<WorkspaceHost | null>(null);
 diff --git a/src/messages.ts b/src/messages.ts
-index 5fc4e9791e41cca4db0fcbd3f4c9dc41135d229a..0d281ac83bca0f5896ada8ea4485a93a5d240417 100644
+index 5fc4e9791e41cca4db0fcbd3f4c9dc41135d229a..32a023cbd5fa10f0878f7f5b065109d5a388f0b4 100644
 --- a/src/messages.ts
 +++ b/src/messages.ts
-@@ -1,16 +1,21 @@
+@@ -1,18 +1,24 @@
  const en: Record<string, string> = {
 +  "删除记录": "Delete report",
 +  "确认删除": "Confirm deletion",
@@ -586,8 +615,11 @@ index 5fc4e9791e41cca4db0fcbd3f4c9dc41135d229a..0d281ac83bca0f5896ada8ea4485a93a
 -  "本人、项目内负责人及管理员": "Author, project managers and administrators",
    "本人、负责人及管理员": "Author, managers and administrators",
    "今日进展": "Progress",
++  "今日进展不能超过 5000 字": "Progress must be 5000 characters or fewer",
    "完成了什么，取得了什么结果？": "What did you complete and achieve?",
-@@ -24,7 +29,6 @@ const en: Record<string, string> = {
+   "成果链接（选填）": "Result link (optional)",
+   "请确认链接中的资料也已设置合适的访问权限。": "Check that the linked material has appropriate access permissions.",
+@@ -24,7 +30,6 @@ const en: Record<string, string> = {
    "保存修改": "Save changes",
    "提交工作": "Submit report",
    "已提交记录保留原可见范围，修改会留下历史版本。": "Submitted visibility stays fixed. Changes are recorded in history.",
@@ -595,7 +627,7 @@ index 5fc4e9791e41cca4db0fcbd3f4c9dc41135d229a..0d281ac83bca0f5896ada8ea4485a93a
    "成员": "Member",
    "所有成员": "All members",
    "（已停用）": " (disabled)",
-@@ -35,7 +39,6 @@ const en: Record<string, string> = {
+@@ -35,7 +40,6 @@ const en: Record<string, string> = {
    "正在加载工作记录…": "Loading reports…",
    "当前条件下还没有工作记录。": "No reports match these filters.",
    "个人草稿": "Private draft",
@@ -603,7 +635,7 @@ index 5fc4e9791e41cca4db0fcbd3f4c9dc41135d229a..0d281ac83bca0f5896ada8ea4485a93a
    "公司共享": "Company shared",
    "仅负责人": "Managers only",
    "尚未填写进展": "No progress yet",
-@@ -59,27 +62,16 @@ const en: Record<string, string> = {
+@@ -59,27 +63,16 @@ const en: Record<string, string> = {
    "编辑记录": "Edit report",
    "讨论": "Discussion",
    "还没有评论，可以在这里补充信息或回应问题。": "No comments yet.",
@@ -632,13 +664,13 @@ index 5fc4e9791e41cca4db0fcbd3f4c9dc41135d229a..0d281ac83bca0f5896ada8ea4485a93a
    "重新加载": "Reload",
    "操作失败": "Operation failed",
 diff --git a/src/panels.tsx b/src/panels.tsx
-index 377c241ead98ceccf1d09a8b5a5979887a7060dc..32e89c6198d04f60dd84911e152ab42e3e73b757 100644
+index 377c241ead98ceccf1d09a8b5a5979887a7060dc..f7a115e408703a8c6c7b0fc0101ffcc5d5431e2f 100644
 --- a/src/panels.tsx
 +++ b/src/panels.tsx
-@@ -1,121 +1,119 @@
+@@ -1,121 +1,126 @@
  "use client";
 -import { useEffect, useRef, useState } from "react";
-+import { useEffect, useRef, useState, type ReactNode } from "react";
++import { useEffect, useId, useRef, useState, type ReactNode } from "react";
  import { useWorkspace } from "./host";
 -import { useResource, Form, Field, ErrorNotice, value, dateTime, today } from "./client";
 -import type { ReportDetail, StaffActor, WorkReport, MemberDirectory, ProjectList, StaffProject } from "./contract";
@@ -650,7 +682,8 @@ index 377c241ead98ceccf1d09a8b5a5979887a7060dc..32e89c6198d04f60dd84911e152ab42e
 +import { useResource, Form, Field, ErrorNotice, EditorDialog, DateControl, value, dateTime, today } from "./client";
 +import type { ReportDetail, StaffActor, WorkReport, MemberDirectory } from "./contract";
 +export function ReportEditor({ report, actor, directory = [], loadHours, onSaved }: { report?: WorkReport; actor?: StaffActor; directory?: MemberDirectory; loadHours?: (date: string, memberId: number | undefined, signal: AbortSignal) => Promise<{ startHour: number; endHour: number } | undefined>; onSaved?: () => void }) {
-+  const { api, Button, t, navigate, formatName = name => name, fixedNewReportVisibility } = useWorkspace();
++  const { api, Button, t, navigate, formatName = name => name, fixedNewReportVisibility, ProgressInput } = useWorkspace();
++  const progressLabelId = useId();
 +  const fixedVisibility = report?.status === "submitted" ? undefined : fixedNewReportVisibility;
 +  const manage = actor?.canManageReports === true;
    const newId = useRef<string | undefined>(undefined);
@@ -683,12 +716,14 @@ index 377c241ead98ceccf1d09a8b5a5979887a7060dc..32e89c6198d04f60dd84911e152ab42e
 -      if (!projects.data) throw new Error(t("请先加载项目列表"));
 +      if ((startHour === "") !== (endHour === "") || (startHour !== "" && Number(startHour) >= Number(endHour))) throw new Error(t("结束时间须晚于开始时间"));
 +      if ((button === "submitted" || report?.status === "submitted") && startHour === "") throw new Error(t("请选择工作时段"));
++      const progress = value(data, "progress");
++      if (progress.trim().length > 5000) throw new Error(t("今日进展不能超过 5000 字"));
        newId.current ??= crypto.randomUUID();
        const saved = await api<{ id: string }>("report", { id: report?.id ?? newId.current, version: report?.version ?? 0,
 -        projectId: projectId || null, workDate, progress: value(data, "progress"), resultUrl: value(data, "resultUrl"), help: value(data, "help"), next: value(data, "next"),
 -        visibility: report?.status === "submitted" ? report.visibility : value(data, "visibility"), status: report?.status === "submitted" ? "submitted" : button });
 +        ...(chooseMember ? { memberId } : {}),
-+        workDate, startHour: startHour === "" ? null : Number(startHour), endHour: endHour === "" ? null : Number(endHour), progress: value(data, "progress"), resultUrl: report?.resultUrl ?? "", help: report?.help ?? "", next: report?.next ?? "",
++        workDate, startHour: startHour === "" ? null : Number(startHour), endHour: endHour === "" ? null : Number(endHour), progress, resultUrl: report?.resultUrl ?? "", help: report?.help ?? "", next: report?.next ?? "",
 +        visibility: report?.status === "submitted" && !manage ? report.visibility : fixedVisibility ?? value(data, "visibility"), status: report?.status === "submitted" && !manage ? "submitted" : button });
        if (onSaved) onSaved(); else navigate(`/workspace/updates/${saved.id}`);
      }}>
@@ -696,6 +731,12 @@ index 377c241ead98ceccf1d09a8b5a5979887a7060dc..32e89c6198d04f60dd84911e152ab42e
 -      <Field label={t("项目")}><select name="projectId" value={projectId} disabled={Boolean(report) || !projects.data} onChange={e => setProjectId(e.target.value)}><option value="">{t("公司公共")}</option>{projects.data?.projects.filter(project => project.active || project.id === report?.projectId).map(project => <option key={project.id} value={project.id}>{project.name}{project.active ? "" : t("（已归档）")}</option>)}</select></Field>
 -      <div className="staff-form-row"><Field label={t("工作日期")}><input type="date" name="workDate" value={workDate} onChange={e => setWorkDate(e.target.value)} readOnly={Boolean(report)} required /></Field>
 -        <Field label={t("提交后谁可以看")}><select name="visibility" defaultValue={report?.visibility ?? "company"} disabled={report?.status === "submitted"}><option value="company">{projectId ? t("项目成员") : t("公司全员")}</option><option value="managers">{projectId ? t("本人、项目内负责人及管理员") : t("本人、负责人及管理员")}</option></select></Field></div>
+-      <Field label={t("今日进展")}><textarea name="progress" rows={5} maxLength={5000} defaultValue={report?.progress} placeholder={t("完成了什么，取得了什么结果？")} /></Field>
+-      <Field label={t("成果链接（选填）")}><input name="resultUrl" type="url" maxLength={2000} defaultValue={report?.resultUrl} placeholder="https://…" /></Field>
+-      <p className="staff-muted">{t("请确认链接中的资料也已设置合适的访问权限。")}</p>
+-      <div className="staff-form-row"><Field label={t("需要协助（选填）")}><textarea name="help" rows={3} maxLength={2000} defaultValue={report?.help} placeholder={t("卡在哪里，需要什么帮助？")} /></Field><Field label={t("下一步（选填）")}><textarea name="next" rows={3} maxLength={2000} defaultValue={report?.next} placeholder={t("准备推进什么？")} /></Field></div>
+-      <div className="staff-actions">{report?.status !== "submitted" && <Button variant="secondary" type="submit" value="draft">{t("保存草稿")}</Button>}<Button type="submit" value="submitted">{report?.status === "submitted" ? t("保存修改") : t("提交工作")}</Button></div>
+-      {report?.status === "submitted" && <p className="staff-muted">{t("已提交记录保留原可见范围，修改会留下历史版本。")}</p>}
 +      {chooseMember && <Field label={t("成员")}><select name="memberId" required value={memberId} onChange={e => { resetHours(); setMemberId(Number(e.target.value)); }}>{directory.map(member => <option key={member.id} value={member.id}>{formatName(member.name)}</option>)}</select></Field>}
 +      {!fixedVisibility && <div className="staff-form-row">
 +        <Field label={t("提交后谁可以看")}><select name="visibility" defaultValue={report?.visibility ?? "company"} disabled={report?.status === "submitted" && !manage}><option value="company">{t("公司全员")}</option><option value="managers">{t("本人、负责人及管理员")}</option></select></Field></div>}
@@ -704,12 +745,9 @@ index 377c241ead98ceccf1d09a8b5a5979887a7060dc..32e89c6198d04f60dd84911e152ab42e
 +        <Field width="short" label={t("开始时间")}><select name="startHour" value={startHour} onChange={e => { manualHours.current = true; setStartHour(e.target.value); }}><option value="">{t("选择小时")}</option>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{hour}:00</option>)}</select></Field>
 +        <Field width="short" label={t("结束时间")}><select name="endHour" value={endHour} onChange={e => { manualHours.current = true; setEndHour(e.target.value); }}><option value="">{t("选择小时")}</option>{Array.from({ length: 24 }, (_, i) => i + 1).map(hour => <option key={hour} value={hour}>{hour}:00</option>)}</select></Field>
 +      </div>
-       <Field label={t("今日进展")}><textarea name="progress" rows={5} maxLength={5000} defaultValue={report?.progress} placeholder={t("完成了什么，取得了什么结果？")} /></Field>
--      <Field label={t("成果链接（选填）")}><input name="resultUrl" type="url" maxLength={2000} defaultValue={report?.resultUrl} placeholder="https://…" /></Field>
--      <p className="staff-muted">{t("请确认链接中的资料也已设置合适的访问权限。")}</p>
--      <div className="staff-form-row"><Field label={t("需要协助（选填）")}><textarea name="help" rows={3} maxLength={2000} defaultValue={report?.help} placeholder={t("卡在哪里，需要什么帮助？")} /></Field><Field label={t("下一步（选填）")}><textarea name="next" rows={3} maxLength={2000} defaultValue={report?.next} placeholder={t("准备推进什么？")} /></Field></div>
--      <div className="staff-actions">{report?.status !== "submitted" && <Button variant="secondary" type="submit" value="draft">{t("保存草稿")}</Button>}<Button type="submit" value="submitted">{report?.status === "submitted" ? t("保存修改") : t("提交工作")}</Button></div>
--      {report?.status === "submitted" && <p className="staff-muted">{t("已提交记录保留原可见范围，修改会留下历史版本。")}</p>}
++      {ProgressInput
++        ? <div className="staff-field" data-control="rich-text"><span id={progressLabelId}>{t("今日进展")}</span><ProgressInput name="progress" defaultValue={report?.progress ?? ""} maxLength={5000} placeholder={t("完成了什么，取得了什么结果？")} labelledBy={progressLabelId} /></div>
++        : <Field label={t("今日进展")}><textarea name="progress" rows={5} maxLength={5000} defaultValue={report?.progress} placeholder={t("完成了什么，取得了什么结果？")} /></Field>}
 +      <div className="staff-actions staff-form-actions">{(report?.status !== "submitted" || manage) && <Button action="save" iconOnly={false} variant="secondary" type="submit" value="draft">{t("保存草稿")}</Button>}<Button action={report?.status === "submitted" ? "save" : "send"} iconOnly={false} type="submit" value="submitted">{report?.status === "submitted" ? t("保存修改") : t("提交工作")}</Button></div>
 +      {report?.status === "submitted" && !manage && <p className="staff-muted">{t("已提交记录保留原可见范围，修改会留下历史版本。")}</p>}
      </Form></section>;
@@ -737,7 +775,7 @@ index 377c241ead98ceccf1d09a8b5a5979887a7060dc..32e89c6198d04f60dd84911e152ab42e
 +  </>;
 +}
 +export function Reports({ actor, directory, mine = false, actions }: { actor: StaffActor; directory: MemberDirectory; mine?: boolean; actions?: ReactNode }) {
-+  const { api, Link, Button, t, formatName = name => name } = useWorkspace();
++  const { api, Link, Button, t, formatName = name => name, ProgressContent } = useWorkspace();
 +  const [deletedIds, setDeletedIds] = useState<string[]>([]);
 +  const [filters, setFilters] = useState({ memberId: "", date: "", search: "", page: 1 });
    const params = new URLSearchParams({ mine: String(mine), ...Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, String(value)])) });
@@ -755,10 +793,13 @@ index 377c241ead98ceccf1d09a8b5a5979887a7060dc..32e89c6198d04f60dd84911e152ab42e
 -    {resource.data?.reports.length === 0 && <div className="staff-empty">{t("当前条件下还没有工作记录。")}</div>}
 -    <div className="staff-feed">{resource.data?.reports.map(report => <article className="staff-panel" key={report.id}>
 -      <div className="staff-report-meta"><strong>{report.name}</strong><time>{report.workDate}</time><span>{report.projectName ?? t("公司公共")}</span><span className="staff-badge">{report.status === "draft" ? t("个人草稿") : report.visibility === "company" ? (report.projectId ? t("项目共享") : t("公司共享")) : t("仅负责人")}</span></div>
+-      <p className="staff-preserve">{report.progress.length > 300 ? `${report.progress.slice(0, 300)}…` : report.progress || t("尚未填写进展")}</p>
 +    {resource.data?.reports.filter(report => !deletedIds.includes(report.id)).length === 0 && <p className="staff-empty">{t("暂无工作记录")}</p>}
 +    <div className="staff-feed">{resource.data?.reports.filter(report => !deletedIds.includes(report.id)).map(report => <article className="staff-panel" key={report.id}>
 +      <div className="staff-report-meta"><strong>{formatName(report.name)}</strong><time>{report.workDate}{report.startHour != null && report.endHour != null && ` · ${report.startHour}:00–${report.endHour}:00`}</time>{(report.status === "draft" || report.visibility !== "company") && <span className="staff-badge">{report.status === "draft" ? t("个人草稿") : t("仅负责人")}</span>}</div>
-       <p className="staff-preserve">{report.progress.length > 300 ? `${report.progress.slice(0, 300)}…` : report.progress || t("尚未填写进展")}</p>
++      {ProgressContent
++        ? <ProgressContent value={report.progress} compact emptyText={t("尚未填写进展")} />
++        : <p className="staff-preserve">{report.progress.length > 300 ? `${report.progress.slice(0, 300)}…` : report.progress || t("尚未填写进展")}</p>}
        {report.help && <p className="staff-muted">{t("需要协助：")}{report.help.slice(0, 120)}{report.help.length > 120 ? "…" : ""}</p>}
 -      <Link href={`/workspace/updates/${report.id}`}>{t("查看记录与讨论 →")}</Link>
 +      <div className="staff-actions"><Link href={`/workspace/updates/${report.id}`}>{t("查看记录与讨论 →")}</Link><ReportActions report={report} actor={actor} onSaved={resource.reload} onDeleted={() => { setDeletedIds(ids => [...ids, report.id]); resource.reload(); }} /></div>
@@ -769,7 +810,7 @@ index 377c241ead98ceccf1d09a8b5a5979887a7060dc..32e89c6198d04f60dd84911e152ab42e
  }
  export function ReportDetailPanel({ actor, id }: { actor: StaffActor; id: string }) {
 -  const { api, Link, Button, t } = useWorkspace();
-+  const { api, Link, Button, t, navigate, formatName = name => name } = useWorkspace();
++  const { api, Link, Button, t, navigate, formatName = name => name, ProgressContent } = useWorkspace();
    const detail = useResource<ReportDetail>(`detail?id=${encodeURIComponent(id)}`);
 -  const [editing, setEditing] = useState(false);
    const commentId = useRef<string | undefined>(undefined);
@@ -780,9 +821,10 @@ index 377c241ead98ceccf1d09a8b5a5979887a7060dc..32e89c6198d04f60dd84911e152ab42e
    return <><Link href="/workspace/updates">{t("← 团队动态")}</Link><ErrorNotice error={detail.error} retry={detail.reload} />{detail.loading && <p role="status">{t("正在加载记录…")}</p>}
 -    {report && (editing && owner && !archived ? <><button className="staff-text-button" onClick={() => setEditing(false)}>{t("取消编辑")}</button><ReportEditor report={report} onSaved={() => { setEditing(false); detail.reload(); }} /></> : <>
 -      <article className="staff-panel"><div className="staff-report-meta"><strong>{report.name}</strong><time>{report.workDate}</time><span>{report.projectName ?? t("公司公共")}</span><span className="staff-badge">{report.status === "draft" ? t("个人草稿") : report.visibility === "company" ? (report.projectId ? t("项目共享") : t("公司共享")) : t("仅本人、负责人及管理员")}</span></div>
+-        <h2>{t("今日进展")}</h2><p className="staff-preserve">{report.progress || t("尚未填写")}</p>
 +    {report && <>
 +      <article className="staff-panel"><div className="staff-report-meta"><strong>{formatName(report.name)}</strong><time>{report.workDate}{report.startHour != null && report.endHour != null && ` · ${report.startHour}:00–${report.endHour}:00`}</time><span className="staff-badge">{report.status === "draft" ? t("个人草稿") : report.visibility === "company" ? t("公司共享") : t("仅本人、负责人及管理员")}</span></div>
-         <h2>{t("今日进展")}</h2><p className="staff-preserve">{report.progress || t("尚未填写")}</p>
++        <h2>{t("今日进展")}</h2>{ProgressContent ? <ProgressContent value={report.progress} emptyText={t("尚未填写")} /> : <p className="staff-preserve">{report.progress || t("尚未填写")}</p>}
          {report.resultUrl && <p><a href={report.resultUrl} target="_blank" rel="noopener noreferrer">{t("打开成果链接 ↗")}</a></p>}
          {report.help && <><h3>{t("需要协助")}</h3><p className="staff-preserve">{report.help}</p></>}{report.next && <><h3>{t("下一步")}</h3><p className="staff-preserve">{report.next}</p></>}
 -        <div className="staff-report-meta"><span>{t("更新于")}{dateTime(report.updatedAt)} {t("· 第")}{report.version} {t("版")}</span>{owner && !archived && <Button variant="secondary" onClick={() => setEditing(true)}>{t("编辑记录")}</Button>}</div>
@@ -836,7 +878,7 @@ index 377c241ead98ceccf1d09a8b5a5979887a7060dc..32e89c6198d04f60dd84911e152ab42e
 -        {actor.kind === "admin" && <Button variant="secondary" onClick={() => setEditing(item)}>{t("成员与设置")}</Button>}
 -      </div>
 -    </article>)}</div>
-+      {(detail.data?.revisions.length ?? 0) > 1 && <details className="staff-panel"><summary>{t("历史版本")}</summary>{detail.data?.revisions.slice(1).map(revision => <details className="staff-revision" key={revision.version}><summary>{t("第")}{revision.version} {t("版 ·")}{dateTime(revision.createdAt)}</summary><p className="staff-muted">{revision.snapshot.workDate}{revision.snapshot.startHour != null && revision.snapshot.endHour != null && ` · ${revision.snapshot.startHour}:00–${revision.snapshot.endHour}:00`}</p><p className="staff-preserve">{revision.snapshot.progress}</p>{revision.snapshot.help && <p className="staff-preserve">{t("需要协助：")}{revision.snapshot.help}</p>}{revision.snapshot.next && <p className="staff-preserve">{t("下一步：")}{revision.snapshot.next}</p>}{revision.snapshot.resultUrl && <a href={revision.snapshot.resultUrl} target="_blank" rel="noopener noreferrer">{t("当时的成果链接 ↗")}</a>}</details>)}</details>}
++      {(detail.data?.revisions.length ?? 0) > 1 && <details className="staff-panel"><summary>{t("历史版本")}</summary>{detail.data?.revisions.slice(1).map(revision => <details className="staff-revision" key={revision.version}><summary>{t("第")}{revision.version} {t("版 ·")}{dateTime(revision.createdAt)}</summary><p className="staff-muted">{revision.snapshot.workDate}{revision.snapshot.startHour != null && revision.snapshot.endHour != null && ` · ${revision.snapshot.startHour}:00–${revision.snapshot.endHour}:00`}</p>{ProgressContent ? <ProgressContent value={revision.snapshot.progress} compact /> : <p className="staff-preserve">{revision.snapshot.progress}</p>}{revision.snapshot.help && <p className="staff-preserve">{t("需要协助：")}{revision.snapshot.help}</p>}{revision.snapshot.next && <p className="staff-preserve">{t("下一步：")}{revision.snapshot.next}</p>}{revision.snapshot.resultUrl && <a href={revision.snapshot.resultUrl} target="_blank" rel="noopener noreferrer">{t("当时的成果链接 ↗")}</a>}</details>)}</details>}
 +    </>}
    </>;
  }
