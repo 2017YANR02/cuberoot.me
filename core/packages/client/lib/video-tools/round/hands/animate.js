@@ -8,12 +8,14 @@ import { createReplayDriver } from '@cuberoot/puzzle-render-core/replay/mountRep
 export function animate({
   track,
   readyAt,
+  checkContact,
   model,
   scene,
   rig,
   models,
   frames,
   surface,
+  shadow: layerShadow,
   at,
   camera,
   cube,
@@ -21,7 +23,12 @@ export function animate({
   events,
   angles,
 }) {
-  const player = createReplayDriver(cube);
+  // A tracked solve owns the cube layers. Only manual films drive them from the rig.
+  const player = clip.replay.captured ? null : createReplayDriver(cube);
+  if (player) {
+    player.setup([...clip.replay.manual.setup, ...events.map(e => e.text)]);
+    if (!cube.complete) throw Error('Hand playback did not finish solved');
+  }
   const occluders = Array.from({ length: 20 }, () => new T.Vector4());
   const materials = new Set();
   cube.traverse((o) => {
@@ -66,7 +73,6 @@ export function animate({
       for (let j = i; j < i + 3; j++) mix.pose[j] = a.pose[j] * (1 - f) + b.pose[j] * f;
       T.Quaternion.slerpFlat(mix.pose, i + 3, a.pose, i + 3, b.pose, i + 3, f);
     }
-    for (let j = 0; j < a.skin.length; j++) mix.skin[j] = a.skin[j] * (1 - f) + b.skin[j] * f;
     surface.display(mix);
   }
   function turn(time) {
@@ -78,11 +84,9 @@ export function animate({
       last = 0;
     }
     while (last < n) player.commit(events[last++].text);
-    if (n === events.length && !cube.complete) throw Error('Hand playback did not finish solved');
     const e = events[n];
     if (!e || t <= e.start) {
-      rig.shadowSlabs.cos = 1;
-      rig.shadowSlabs.sin = 0;
+      layerShadow();
       if (e) player.animate(e.text, 0);
       return false;
     }
@@ -92,10 +96,7 @@ export function animate({
     const progress = fraction(k) * (1 - f) + fraction(k + 1) * f;
     player.animate(e.text, progress);
     const slices = cube.table.convert(new TwistAction(e.text));
-    rig.shadowSlabs.set(
-      { axis: slices[0].group.axis, layers: slices.map((p) => p.group.layer), angle: e.range * progress },
-      cube.order,
-    );
+    layerShadow({ axis: slices[0].group.axis, layers: slices.map((p) => p.group.layer), angle: e.range * progress });
     return true;
   }
   // Some clips include the approach to the timer before the ready light.
@@ -253,7 +254,7 @@ export function animate({
     scene.updateMatrixWorld(true);
     // Check both wings in the same 1080 x 988 projection used by the plate.
     // Only test planted poses, never the staggered touch or the return arc.
-    if ((time < start - 0.06 && !approach(time)) || (time > stop + 0.13 && time < stop + 0.25)) {
+    if (checkContact && ((time < start - 0.06 && !approach(time)) || (time > stop + 0.13 && time < stop + 0.25))) {
       for (const m of models) {
         const { thumb, middle, ring } = m.fingers;
         function onSensor(point, x, y, w, h) {
@@ -315,5 +316,5 @@ export function animate({
     ctx.restore();
     ctx.drawImage(img, 0, 0);
   }
-  return Object.assign(hand, { turn, compose });
+  return { hand, turn: player ? turn : undefined, compose, dispose: () => player?.dispose() };
 }

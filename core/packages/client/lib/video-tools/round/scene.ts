@@ -9,7 +9,7 @@ import { products } from '@/lib/wca-hardware/wca-three';
 import { contentZoom } from './content-zoom';
 import type { Clip } from './project';
 import { scheduleEffects } from './effects';
-import { filmSeed, performanceTrack, tableVariation } from './simulation';
+import { FilmHandsError, filmSeed, performanceTrack, showHands, tableVariation } from './simulation';
 import { drawShadow, drawTimer } from './table';
 
 const up = new Vector3(0, 0, 1);
@@ -25,10 +25,34 @@ function level(q: Quaternion) {
   return new Quaternion().setFromUnitVectors(normal.z < 0 ? normal.negate() : normal, up).multiply(q);
 }
 
-export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey: string) {
+// Optional timing overrides are for the local shot renderer. The web editor
+// estimates contact times from the shared turn and timer clocks.
+export interface FilmTake {
+  zoom?: number;
+  pickup?: number;
+  release?: number;
+  impact?: number;
+  readyAt?: number;
+  grips?: number[];
+  accents?: [number, number, number][];
+  checkContact?: boolean;
+}
+
+export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey: string, take: FilmTake = {}) {
   const replay = clip.replay!;
   const puzzle = replay.manual?.puzzle ?? '333';
   const track = performanceTrack(clip);
+  const enabled = showHands(clip);
+  if (enabled) {
+    const { start, stop, turns } = track;
+    if (!turns.length) throw new FilmHandsError('Missing timed moves');
+    const travel = Math.min(.14, (stop - start) * .22);
+    track.pickup = take.pickup ?? Math.min(start + travel, Math.max(start + travel * .5, turns[0].start - .04));
+    track.release = take.release ?? Math.min(stop - travel * .72, Math.max(stop - travel, turns.at(-1)!.end + .01));
+    track.impact = take.impact ?? stop - travel * .38;
+    if (!(start < track.pickup && track.pickup < track.release && track.release < track.impact && track.impact <= stop))
+      throw Error('Invalid pickup or landing markers');
+  }
   const { cloth, landing } = tableVariation(tableKey);
   const plate = new Image();
   plate.src = '/images/round-film/' + cloth + '.webp';
@@ -40,7 +64,7 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
   const { hardware, legacy } = selection;
   const mark = capMark(legacy, hardware);
   const texture = mark && loadLogoTexture(mark.src, () => {});
-  const [zoom] = await Promise.all([contentZoom(clip.source, track.pickup), plate.decode()]);
+  const [zoom] = await Promise.all([take.zoom ?? contentZoom(clip.source, track.pickup), plate.decode()]);
   signal.throwIfAborted();
 
   const camera = new PerspectiveCamera(2 * Math.atan(494 / 1260) / radians, 1080 / 988, .1, 250);
@@ -49,19 +73,24 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
   camera.lookAt(0, .75, 0);
   camera.updateMatrixWorld();
   const gate = camera.clone();
-  camera.setViewOffset(1080, 988, 180, 0, 720, 810);
+  if (!enabled) camera.setViewOffset(1080, 988, 180, 0, 720, 810);
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setSize(720, 810, false);
+  renderer.setSize(enabled ? 1080 : 720, enabled ? 988 : 810, false);
   const shutter = document.createElement('canvas');
-  shutter.width = renderer.domElement.width;
-  shutter.height = renderer.domElement.height;
+  if (!enabled) {
+    shutter.width = renderer.domElement.width;
+    shutter.height = renderer.domElement.height;
+  }
   const composite = shutter.getContext('2d')!;
   const scene = new Scene();
   const model = new Group();
   const cube = new Cube(Number(puzzle[0]));
   let wrist: ReturnType<typeof manualWrist> | undefined;
   let driver: ReturnType<typeof filmMotion>;
+  let hands: Awaited<ReturnType<typeof import('./hands/motion').setup>> | undefined;
+  let grip: ReturnType<typeof import('./hands/grip').trackedGrip> | undefined;
   const dispose = () => {
+    hands?.dispose();
     driver?.dispose();
     setSpeedCube(cube, null);
     cube.dispose();
@@ -86,6 +115,22 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
   const edge = axes.map(v => v.clone().applyQuaternion(rest)).reduce((a, b) => Math.abs(a.y) > Math.abs(b.y) ? a : b);
   if (edge.y < 0) edge.negate();
 
+  if (enabled) {
+    try {
+      const { setup } = await import('./hands/motion');
+      if (replay.captured && driver.sample) {
+        const { trackedGrip } = await import('./hands/grip');
+        grip = trackedGrip(replay.captured, seat, driver.sample);
+      }
+      hands = await setup({ clip, track, cube, scene, model, camera, take, signal });
+      signal.throwIfAborted();
+    } catch (error) {
+      dispose();
+      signal.throwIfAborted();
+      throw new FilmHandsError('Hand animation unavailable', { cause: error });
+    }
+  }
+
   function drawTable(ctx: CanvasRenderingContext2D, time: number) {
     if (renderer.getContext().isContextLost()) throw Error('Film renderer lost');
     const { pickup, release, impact } = track;
@@ -93,21 +138,33 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
     const lift = smooth((time - pickup) / .16) * (1 - drop ** 2);
     const age = time - impact;
     const lean = .18 * Math.cos(Math.max(0, age) * 65) * Math.exp(-Math.max(0, age) * 21);
-    const turning = driver.draw(time);
+    const turning = hands?.turn ? hands.turn(time) : driver.draw(time);
     const q = seat.clone();
-    if (wrist && lift > 0) q.slerp(wrist(time), lift);
+    if (wrist && lift > 0) q.slerp(wrist(time), hands ? lift * .76 : lift);
+    if (lift > .98) for (const [start, span, dir] of take.accents ?? []) {
+      const pulse = dir * Math.sin(Math.PI * clamp((time - start) / span)) ** 2;
+      q.multiply(new Quaternion().setFromAxisAngle(axes[1], .105 * pulse));
+      q.premultiply(new Quaternion().setFromAxisAngle(axes[0], .064 * pulse));
+    }
     q.multiply(cube.quaternion);
     q.slerp(level(q), 1 - smooth((time - pickup + .02) / .16));
     q.slerp(new Quaternion().setFromAxisAngle(edge, lean).multiply(rest), smooth((age + .1) / .09));
     model.quaternion.copy(q).multiply(cube.quaternion.clone().invert());
-    const mag = 1.21 - .07 * lift;
+    if (grip) {
+      // Rebase the parent for the hands and cancel that transform on the cube.
+      // The next tracked frame restores the absolute camera quaternion.
+      grip(model.quaternion.copy(q), time);
+      cube.quaternion.copy(model.quaternion).invert().multiply(q);
+      cube.updateMatrix();
+    }
+    const mag = 1.21 - (hands ? .16 : .07) * lift;
     model.scale.setScalar(6.016 * mag / 193.68);
     const support = axes.reduce((n, v) => n + Math.abs(v.clone().applyQuaternion(q).z), 0) * 3.008 * mag;
     // Translation is confined to pickup and landing, including for tracked solves.
     const x = (-.65 + (landing + .65) * smooth(drop)) * (1 - lift);
     const y = (4.1 + .95 * smooth(drop)) * (1 - lift) - 7.1 * lift;
     const bounce = age > 0 && age < .065 ? .24 * Math.sin(age / .065 * Math.PI) : 0;
-    model.position.set(x, y, Math.max(support, 3.64 + lift * 8.64) + bounce);
+    model.position.set(x, y, Math.max(support, 3.64 + lift * (hands ? 8.04 : 8.64)) + bounce);
     const shadow = new Vector3(x, y, 0).project(gate);
     ctx.drawImage(plate, 0, 0);
     drawShadow(ctx, (1 + shadow.x) * 540, (1 - shadow.y) * 494, lift);
@@ -134,6 +191,12 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
       ctx.restore();
     }
     drawTimer(ctx, track, time);
+    if (hands) {
+      hands.hand(time);
+      renderer.render(scene, camera);
+      hands.compose(ctx, renderer.domElement, time);
+      return;
+    }
     // Integrate a short exposure only during a moving layer. Keep the wrist,
     // static blocks, table and LCD sharp. Preview uses a single real-time sample.
     if (ctx.canvas.width >= 1080 && turning) {

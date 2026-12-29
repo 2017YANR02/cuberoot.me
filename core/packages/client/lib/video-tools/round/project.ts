@@ -24,7 +24,7 @@ export interface Clip {
   flipH?: boolean;
   flipV?: boolean;
   captions?: CaptionCue[];
-  replay?: { solution: string; scramble: string; captured?: CapturedCubeReplay; manual?: ManualPlan; simulation?: boolean };
+  replay?: { solution: string; scramble: string; captured?: CapturedCubeReplay; manual?: ManualPlan; simulation?: boolean; hands?: boolean };
 }
 export interface Project {
   solver?: import('@cuberoot/shared/wca-person').WcaPersonLite;

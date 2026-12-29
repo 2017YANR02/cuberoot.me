@@ -11,6 +11,7 @@ export function filmMotion(cube: Cube, replay: NonNullable<Clip['replay']>, trac
     const driver = createVideoPoseDriver(cube);
     driver.draw(sample(replay.captured.rows.at(-1)!.frame));
     return {
+      sample,
       draw(time: number) {
         const pose = sample(time * 1000);
         driver.draw(pose);

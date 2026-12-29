@@ -12,8 +12,8 @@ window.prepare = async (take) => {
   if (!ready || start !== sync?.start || stop !== sync.stop) throw Error('Stale or incomplete solve timing');
   if (take.readyAt != null && (!Number.isFinite(take.readyAt) || take.readyAt > start - 0.06))
     throw Error('Hands must settle before lift');
-  window.take = take;
-  const film = await createFilmScene(clip, new AbortController().signal, tableKey);
+  clip.replay.hands = true;
+  const film = await createFilmScene(clip, new AbortController().signal, tableKey, { ...take, zoom: 1, checkContact: true });
   const out = document.createElement('canvas');
   out.width = 1080;
   out.height = 988;

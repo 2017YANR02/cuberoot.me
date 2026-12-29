@@ -22,6 +22,18 @@ export function simulated(clip: Clip) {
   return !!clip.replay?.simulation && canSimulate(clip);
 }
 
+export function canShowHands(clip: Clip) {
+  if (!simulated(clip) || !['222', '333', '444'].includes(clip.replay?.manual?.puzzle ?? '333')) return false;
+  const { ready, score } = bounds(clip, false);
+  return ready && !!score?.raw;
+}
+
+export class FilmHandsError extends Error {}
+
+export function showHands(clip: Clip) {
+  return clip.replay?.hands === true && canShowHands(clip);
+}
+
 // The same recording always gets the same table and landing, including after a draft reload.
 export function filmSeed(key: string) {
   let seed = 2166136261;

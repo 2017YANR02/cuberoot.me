@@ -13,7 +13,6 @@ import { join, resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { build } from 'esbuild';
-import { instrument } from './scene.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)),
   client = resolve(here, '../..');
@@ -56,17 +55,6 @@ const bundle = await build({
   outfile: 'offline.js',
   write: false,
   loader: { '.svg': 'dataurl', '.wasm': 'file' },
-  plugins: [
-    {
-      name: 'offline-film',
-      setup(build) {
-        build.onLoad({ filter: /video-tools\/round\/scene\.ts$/ }, ({ path }) => ({
-          contents: instrument(readFileSync(path, 'utf8')),
-          loader: 'ts',
-        }));
-      },
-    },
-  ],
 });
 const browser = await chromium.launch({
   headless: true,

@@ -1,4 +1,3 @@
-import { handFrames } from '@/app/[lang]/sim/engine/hands/handFrames';
 import { withFormulaLessons } from '@/app/[lang]/sim/grips/techniqueLessons';
 import * as T from 'three';
 import HandsRig from '@/app/[lang]/sim/engine/hands/handsRig';
@@ -10,11 +9,37 @@ import Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
 import { animate } from './animate.js';
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const Q = () => new T.Quaternion();
-export async function setup({ clip, track, cube, scene, model, camera, take }) {
+
+/**
+ * @param {{clip: import('../project').Clip, track: import('../simulation').PerformanceTrack,
+ *   cube: Cube, scene: T.Scene, model: T.Group, camera: T.PerspectiveCamera,
+ *   take: import('../scene').FilmTake, signal: AbortSignal}} options
+ */
+export async function setup(options) {
+  const { cube, signal } = options;
+  signal.throwIfAborted();
+  const sim = new Cube(cube.order, false, { useStackKernel: false });
   const rig = new HandsRig();
+  try {
+    const animation = await bake(options, rig, sim);
+    return {
+      ...animation,
+      dispose() {
+        animation.dispose();
+        rig.dispose();
+      },
+    };
+  } catch (error) {
+    rig.dispose();
+    throw error;
+  } finally {
+    sim.dispose();
+  }
+}
+
+async function bake({ clip, track, cube, scene, model, camera, take, signal }, rig, sim) {
   rig.setEnabled(true);
   const { order } = cube;
-  const sim = new Cube(order, false, { useStackKernel: false });
   rig.attachCube({
     order,
     instancedRenderer: cube.instancedRenderer,
@@ -22,7 +47,10 @@ export async function setup({ clip, track, cube, scene, model, camera, take }) {
     twister: sim.twister,
   });
   await rig.readyForPlayback();
-  const models = [rig.hands?.R.model, rig.hands?.L.model];
+  signal.throwIfAborted();
+  const film = rig.filmSurface();
+  if (!film) throw Error('Simulator hand assets are required');
+  const { models, surface, shadow } = film;
   const world = { hands: rig };
   const written = track.turns.map((t, index) => ({ kind: 'move', action: new TwistAction(t.text), index }));
   for (const i of [...(take.grips ?? [])].sort((a, b) => b - a))
@@ -31,10 +59,6 @@ export async function setup({ clip, track, cube, scene, model, camera, take }) {
   const items = withFormulaLessons(order, written);
   const strokes = planCoaxialPlayback(order === 3 ? items : [], written);
   restoreHandGrips(world, sim, items, 0, strokes);
-  if (models.some((m) => !m?.forearm)) throw Error('Local simulator hand assets are required');
-  // The website's playbackSurface is restricted to its 3x3 streaming worker.
-  // Offline we can snapshot the same corrected joints and skin for both even orders.
-  const surface = handFrames(models);
   const motion = handMotion(world, items, strokes, order === 3, false);
   let angles = [0];
   let step = 0,
@@ -66,7 +90,13 @@ export async function setup({ clip, track, cube, scene, model, camera, take }) {
   );
   for (let i = 0; i < 15; i++) rig.tick(20, false, false);
   frames.push(surface.read());
+  let deadline = performance.now() + 32;
   while (!done && frame < 100 * items.length + 300) {
+    if (performance.now() >= deadline) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      signal.throwIfAborted();
+      deadline = performance.now() + 32;
+    }
     advance(handFrameMs);
     frame++;
     const e = events.at(-1);
@@ -83,7 +113,7 @@ export async function setup({ clip, track, cube, scene, model, camera, take }) {
   if (order !== 3 && (events.length !== track.turns.length || events.some((e, i) => e.step !== i)))
     throw Error('Hand sequence lost a timed turn');
   // A single simulator stroke can span several notation tokens. Fit its last token.
-  const samples = [{ time: track.pickup + 0.053, frame: 0 }];
+  const samples = [{ time: Math.min(track.pickup + 0.053, track.turns[0].end - 0.035), frame: 0 }];
   const markers = track.turns.map((t) => t.end);
   const lead = Math.max(0, markers.at(-1) - track.release + 0.003);
   for (const [i, e] of events.entries()) {
@@ -195,12 +225,14 @@ export async function setup({ clip, track, cube, scene, model, camera, take }) {
   return animate({
     track,
     readyAt: take.readyAt,
+    checkContact: take.checkContact,
     model,
     scene,
     rig,
     models,
     frames,
     surface,
+    shadow,
     at,
     camera,
     cube,
