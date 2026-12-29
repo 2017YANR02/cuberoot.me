@@ -36,7 +36,7 @@ describe('camera reconstruction search', () => {
       if (retry) {
         await vi.waitFor(() => expect(createSearch).toHaveBeenCalledTimes(2));
         expect(update.mock.calls.some(([, value]) => value.status === 'solved')).toBe(false);
-        expect(createSearch.mock.calls[1][0]).toMatchObject({ scramble, bidirectional: true });
+        expect(createSearch.mock.calls[1][0]).toMatchObject({ scramble, bidirectional: true, turning_start_frame: 1000 });
         expect(createSearch.mock.results[1].value.submit).toHaveBeenCalledWith(0.8, captured, expect.any(Promise));
         expect(createSearch.mock.results[1].value.end).toHaveBeenCalledOnce();
       } else {
@@ -302,4 +302,25 @@ describe('camera solve capture windows', () => {
     expect(publish.mock.lastCall?.[0].frames.map((frame: { timestamp: number }) => frame.timestamp)).toEqual([1.6, 2.1]);
     reconstruction.cancel();
   });
+});
+
+it('continues a live attempt after a single missing pose without opening another search', async () => {
+  const update = vi.fn();
+  const search = { submit: vi.fn(), end: vi.fn(async () => {}), dispose: vi.fn() };
+  const createSearch = vi.fn(() => search);
+  const reconstruction = new TimerReconstruction(createSearch, update);
+  reconstruction.start('solve', 'R', 1, 30);
+  const fit = { fittedPose: {} as FittedPose } as FrameResult;
+  reconstruction.accept(1, fit);
+  reconstruction.accept(1.0002, fit);
+  reconstruction.accept(1.03, { fittingError: 'blurred' } as FrameResult);
+  reconstruction.accept(1.07, fit);
+  reconstruction.stop('solve', 1.1, 0);
+  reconstruction.finishThrough(1.1);
+  expect(createSearch).toHaveBeenCalledOnce();
+  expect(search.submit.mock.calls.map(call => call[0])).toEqual([1, 1.07]);
+  expect(search.dispose).not.toHaveBeenCalled();
+  expect(search.end).toHaveBeenCalledOnce();
+  expect(update.mock.calls.some(([, value]) => value.status === 'failed')).toBe(false);
+  reconstruction.cancel();
 });

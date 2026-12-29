@@ -274,6 +274,8 @@ def clip():
                  "startSeconds": start / fps, "endSeconds": (start + length) / fps}
                 for start, step in zip(starts, steps, strict=True)]
     manifest = {k: spec[k] for k in ("puzzle", "seed", "commit", "size", "fps", "samples", "hands", "handSource", "solved")}
+    if "faceConvention" in spec:
+        manifest["faceConvention"] = spec["faceConvention"]
     manifest.update({"schema": "cuberoot.synthetic.v1", "classes": classes, "targets": objects,
                      "worldToClip": matrix_rows(projection), "grip": grip, "lighting": lighting,
                      "handIds": {name: 65535-i for i, name in enumerate(skin)}, "frameCount": count,

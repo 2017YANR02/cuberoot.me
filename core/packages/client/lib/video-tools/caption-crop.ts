@@ -1,4 +1,5 @@
 import { cropPixels, detectVideoBars, type PixelCrop } from '../video-recon/engine/source-crop';
+import { videoSampleClock } from './video-timeline';
 
 /** Compare separated frames so a dark opening, transition or stage background
  * does not decide the framing for the entire solve. */
@@ -11,12 +12,14 @@ export async function detectCaptionCrop(file: File, width: number, height: numbe
   try {
     const track = await input.getPrimaryVideoTrack();
     if (!track || !(await track.canDecode())) return;
+    const sampleTime = await videoSampleClock(file, track);
+    signal.throwIfAborted();
     const scale = Math.min(1, 640 / Math.max(width, height));
     const sink = new CanvasSink(track, { width: Math.max(1, Math.round(width * scale)), poolSize: 1 });
     const frames: PixelCrop[] = [];
     for (const fraction of [.15, .5, .85]) {
       signal.throwIfAborted();
-      const sample = await sink.getCanvas(duration * fraction);
+      const sample = await sink.getCanvas(sampleTime(duration * fraction));
       if (!sample) return;
       const bitmap = await createImageBitmap(sample.canvas);
       try {

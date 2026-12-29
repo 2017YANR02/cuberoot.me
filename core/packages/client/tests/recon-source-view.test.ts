@@ -5,17 +5,20 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ReconDetailClient from '@/app/[lang]/recon/[id]/ReconDetailClient';
 import { exportReconImages } from '@/lib/export-recon-image';
 import { toBlob } from 'html-to-image';
+import { listRecons, listRelatedRecons } from '@/lib/recon-api';
+import type { ReconSolve } from '@cuberoot/shared';
 
 const fixture = vi.hoisted(() => ({
   source: "\nx' z' // insp\n  U' r' R2 U' R2' D' R2 // W psxcross (OB) cancel into\n\nU R' U'D' // xxcross (RG)\n",
   scramble: "R U R'",
   user: null as null | { uid: number; wcaId: string },
   isAdmin: false,
+  related: {} as Partial<ReconSolve>,
   error: null as string | null,
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/zh/recon/2795', useParams: () => ({ id: '2795', lang: 'zh' }), useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/app/[lang]/recon/[id]/useReconDetailData', () => ({ useReconDetailData: () => ({
-  solve: { id: 2795, event: '3x3', solution: fixture.source, scramble: fixture.scramble, rawTime: 2.51, addedById: 'u7' },
+  solve: { id: 2795, event: '3x3', solution: fixture.source, scramble: fixture.scramble, rawTime: 2.51, addedById: 'u7', ...fixture.related },
   loading: false, error: fixture.error,
 }) }));
 vi.mock('@/lib/auth-store', async original => ({
@@ -25,7 +28,7 @@ vi.mock('@/lib/auth-store', async original => ({
 }));
 vi.mock('@/lib/recon-api', async original => ({
   ...await original<typeof import('@/lib/recon-api')>(),
-  listComments: vi.fn(async () => []), listRecons: vi.fn(async () => []), getSameScramble: vi.fn(async () => []),
+  listComments: vi.fn(async () => []), listRecons: vi.fn(async () => []), listRelatedRecons: vi.fn(async () => []), getSameScramble: vi.fn(async () => []),
 }));
 vi.mock('@/components/recon/ReconPlayerCanvas', () => ({ default: ({ displayText }: { displayText: string }) => createElement('div', { 'data-player-solution': displayText }) }));
 vi.mock('@/components/ScrambleStatistics', () => ({ default: ({ emptyContent }: { emptyContent?: ReactNode }) => emptyContent }));
@@ -39,6 +42,8 @@ let root: Root;
 const writeText = vi.fn(async () => {});
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  fixture.related = {};
+  vi.mocked(listRelatedRecons).mockClear();
   fixture.user = null; fixture.isAdmin = false; fixture.error = null; fixture.scramble = "R U R'";
   writeText.mockClear();
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -122,4 +127,22 @@ it('does not add an empty scramble block when no scramble is saved', async () =>
   await act(async () => host.querySelector<HTMLButtonElement>('.recon-more-trigger')!.click());
   await act(async () => host.querySelector<HTMLButtonElement>('.recon-more-copy button')!.click());
   expect(writeText).toHaveBeenCalledWith(fixture.source);
+});
+
+
+it('shares one scoped query across round and practice tables and ignores a late result from the previous viewer', async () => {
+  fixture.related = { person: 'Example', official: 'practice', comp: 'Home', round: '1', solveNum: 1 };
+  const sibling: ReconSolve = { ...fixture.related, id: 2797, event: '3x3', official: 'practice', solveNum: 2, rawTime: 3 };
+  let finish!: (rows: ReconSolve[]) => void;
+  vi.mocked(listRelatedRecons).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce([{ ...sibling, id: 2798, visibility: 'private' }]);
+  await render();
+  expect(listRelatedRecons).toHaveBeenCalledTimes(1);
+  expect(listRelatedRecons).toHaveBeenCalledWith(expect.objectContaining({ person: 'Example', event: '3x3' }));
+  fixture.user = { uid: 7, wcaId: '' };
+  await render();
+  await act(async () => finish([sibling]));
+  expect(host.querySelector('a[href*="/recon/2798"]')).not.toBeNull();
+  expect(host.querySelector('a[href*="/recon/2797"]')).toBeNull();
+  expect(listRecons).not.toHaveBeenCalled();
 });

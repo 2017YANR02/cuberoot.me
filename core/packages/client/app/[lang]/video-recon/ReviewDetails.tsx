@@ -1,14 +1,54 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import SettingsDialog from '@/components/SettingsDialog';
 import { useT } from '@/hooks/useT';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { reviewDiagnostic, type FrameIssue, type ReviewTiming } from '@/lib/video-recon/engine/review-diagnostic';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
-import { ReviewFailure } from './ReviewFailure';
+import { videoSampleClock } from '@/lib/video-tools/video-timeline';
+import { saveReviewLog } from './PuzzleReview';
+import type { VerifiedNotation } from './VideoSolveAnalysis';
 
 type View = ReturnType<VideoWorkspace['getSnapshot']>;
 const seconds = (ms: number) => (Math.round(ms / 10) / 100).toFixed(2);
+
+function reviewContent(inputScramble: string, notation: VerifiedNotation | undefined, search: View['searchResult'],
+  clockFps: number, start: number, origin = 0) {
+  // The measured sequence stays separate from the displayed or edited
+  // notation. Move times refer to the file, timeline offsets to the selection.
+  const moves = notation?.rawMoves?.map(move => ({ token: move.m, timestamp: start + move.ts / 1000 })) ??
+    search?.steps.flatMap(step => step.state_moves.map(token => ({
+      token: token.replaceAll('\u2019', "'"), timestamp: Math.max(0, step.frame_index / clockFps - origin),
+    }))) ?? [];
+  const status = notation ? inputScramble ? 'matched' : 'inferred' : moves.length ? 'partial' : 'failed';
+  return {
+    puzzle: '333', status, inputScramble, scramble: notation?.scramble ?? inputScramble,
+    scrambleKind: inputScramble ? 'supplied' : notation ? 'equivalent' : 'none',
+    solution: notation?.text, timeline: notation?.timeline, openingMs: notation?.openingMs, moves,
+  };
+}
+
+export function saveRecordingLog(view: View, notation?: VerifiedNotation) {
+  const live = view.cameraRecordingResult;
+  const clip = view.cameraRecordingReplay;
+  const config = live?.config;
+  const start = config?.requested_start_seconds ?? clip?.start ?? 0;
+  // Live camera timestamps start at connection. A saved movie, including
+  // one decoded again after incomplete live tracking, has its own time zero.
+  const origin = view.cameraRecordingRecovered || view.cameraRecordingHasMovieFrames ? 0 : start;
+  const stop = config?.requested_stop_seconds ?? config?.source_end_seconds ?? clip?.end;
+  const clockFps = clip?.clockFps ?? config?.fps ?? 1000;
+  saveReviewLog(view.videoEvent, {
+    ...reviewContent(view.cameraRecordingScramble ?? '', notation, live?.result, clockFps, start - origin, origin),
+    range: { start: start - origin, end: stop === undefined ? undefined : stop - origin },
+    sourceFps: config?.source_fps,
+    diagnostics: {
+      status: live?.status ?? 'failed', received: live?.frames ?? clip?.frames.length ?? 0,
+      source: view.cameraRecordingRecovered ? 'recovered' : view.cameraRecordingHasMovieFrames ? 'movie' : 'camera',
+      clockFps, inferenceFailure: live?.result?.inference_failure, stats: live?.result?.stats,
+    },
+  });
+}
 
 function IssueFrames({ file, issues, onPick }: {
   file: File; issues: FrameIssue[]; onPick: (time: number) => void;
@@ -41,8 +81,10 @@ function IssueFrames({ file, issues, onPick }: {
       dispose = () => input.dispose();
       const track = await input.getPrimaryVideoTrack();
       if (!track || cancelled) return;
+      const sampleTime = await videoSampleClock(file, track);
+      if (cancelled) return;
       const sink = new CanvasSink(track, { width: 240, height: 135, fit: 'contain', poolSize: 1 });
-      const times = issues.slice(page * size, (page + 1) * size).map(row => row.timestamp);
+      const times = issues.slice(page * size, (page + 1) * size).map(row => sampleTime(row.timestamp));
       let i = 0;
       for await (const frame of sink.canvasesAtTimestamps(times)) {
         if (cancelled) break;
@@ -62,34 +104,56 @@ function IssueFrames({ file, issues, onPick }: {
       <button data-review-button type="button" className="btn-secondary" disabled={(page + 1) * size >= issues.length} onClick={() => setPage(page + 1)}>{t('下一页', 'Next')}</button>
     </div>}
     {groups.map(group => <section key={group[0].index}>
-      <h3>{labels[group[0].reason]}　{group.length > 1
+      <h3>{labels[group[0].reason]} {group.length > 1
         ? t(`第 ${group[0].index + 1}–${group.at(-1)!.index + 1} 帧`, `Frames ${group[0].index + 1}–${group.at(-1)!.index + 1}`)
         : t(`第 ${group[0].index + 1} 帧`, `Frame ${group[0].index + 1}`) }</h3>
       <div className="review-issue-frames">
         {group.map(row => <button data-review-button key={row.index} type="button" onClick={() => onPick(row.timestamp)}>
           <canvas width={240} height={135} aria-hidden />
-          <span>#{row.index + 1}　{row.timestamp.toFixed(3)} s</span>
+          <span>#{row.index + 1} {row.timestamp.toFixed(3)} s</span>
         </button>)}
       </div>
     </section>)}
   </div>;
 }
 
-export function ReviewDetails({ view, elapsed, onSeek, lastMoveTime }: {
-  view: View; elapsed?: ReviewTiming; onSeek: (time: number) => void; lastMoveTime?: string;
+export function ReviewDetails({ view, elapsed, notation, onSeek }: {
+  view: View; elapsed?: ReviewTiming; notation?: VerifiedNotation; onSeek: (time: number) => void;
 }) {
   const t = useT();
   const { t: translate } = useTranslation();
   const [open, setOpen] = useState(false);
-  const issues = view.frameIssues ?? [];
+  const execution = view.searchResult?.blind_execution;
+  const { issues, earlier } = useMemo(() => {
+    const all = view.frameIssues ?? [];
+    if (!execution) return { issues: all, earlier: [] };
+    // The engine uses integer milliseconds. Keep frames before the detected
+    // opening available for inspection without counting them as execution gaps.
+    const beforeStart = (row: FrameIssue) => Math.round(row.timestamp * 1000) < execution.start_ms;
+    return { issues: all.filter(row => !beforeStart(row)), earlier: all.filter(beforeStart) };
+  }, [view.frameIssues, execution]);
   const count = issues.length;
-  const label = t('问题帧', 'Problem frames');
+  const label = execution ? t('执行阶段问题帧', 'Execution issues') : t('问题帧', 'Problem frames');
   const title = t('复盘详情', 'Reconstruction details');
   // Reserve the result button while the detector runs so wrapped controls stay put.
   const duration = (value: string) => !elapsed || elapsed.complete ? t(`复盘用时 ${value} 秒`, `Reconstruction time ${value} s`)
     : t(`分析用时 ${value} 秒`, `Analysis time ${value} s`);
   const elapsedLabel = elapsed && duration(seconds(elapsed.totalMs));
   const skipped = view.searchResult?.skipped_spans;
+  function diagnostics() {
+    return {
+      ...reviewDiagnostic(view, elapsed), eventId: view.videoEvent, blindExecution: execution, issues: view.frameIssues ?? [],
+      ...(execution && { executionIssueCount: count, preExecutionIssueCount: earlier.length }),
+    };
+  }
+  function saveLocalReview() {
+    const inputScramble = view.initialScramble.trim();
+    saveReviewLog(view.videoEvent, {
+      ...reviewContent(inputScramble, notation, view.searchResult, view.clockFps, view.solveStart),
+      range: { start: view.solveStart, end: view.solveEnd }, sourceFps: view.sourceFps, videoSize: view.videoSize,
+      crop: view.sourceCrop, transform: view.sourceTransform, diagnostics: diagnostics(),
+    });
+  }
   return <>
     <button data-review-button className="btn-secondary review-details-trigger" type="button" aria-haspopup="dialog"
       style={elapsed ? undefined : { visibility: 'hidden' }} onClick={() => setOpen(true)}>
@@ -101,18 +165,32 @@ export function ReviewDetails({ view, elapsed, onSeek, lastMoveTime }: {
         {elapsed && <div className="video-recon-actions"><strong>{elapsedLabel}</strong>
           <span className="video-recon-muted">{t(`点击开始后 ${seconds(elapsed.processingMs)} 秒`, `${seconds(elapsed.processingMs)} s after starting`)}</span>
         </div>}
-        {!view.cubeSolved && <ReviewFailure view={view} lastMoveTime={lastMoveTime} onSeek={time => { close(); onSeek(time); }} />}
         {!!skipped?.length && <p>{translate('frameCount.review.skipped', {
           count: skipped.reduce((n, s) => n + s.count, 0),
           segments: translate('frameCount.review.segments', { count: skipped.length }),
         })}</p>}
         <h2>{label} {count}</h2>
         {count && view.sourceFile ? <IssueFrames file={view.sourceFile} issues={issues} onPick={time => { close(); onSeek(time); }} />
-          : <p className="video-recon-muted">{t('本次分析没有标记出具体问题帧。', 'No individual problem frames were flagged.')}</p>}
-        <div><button data-review-button type="button" className="btn-secondary" onClick={() => downloadBlob('video-recon-diagnostic.json',
-          new Blob([JSON.stringify({ ...reviewDiagnostic(view, elapsed), issues }, null, 2)], { type: 'application/json' }))}>
-          {t('下载诊断日志', 'Download diagnostic log')}
-        </button></div>
+          : <p className="video-recon-muted">{execution
+            ? t('执行阶段未标记问题帧。', 'No problem frames were flagged during execution.')
+            : t('本次分析没有标记出具体问题帧。', 'No individual problem frames were flagged.')}</p>}
+        {earlier.length > 0 && view.sourceFile && <details>
+          <summary>{t(`执行前标记了 ${earlier.length} 帧，不计入执行阶段`, `${earlier.length} flagged frames before execution, excluded from the count`)}</summary>
+          <IssueFrames file={view.sourceFile} issues={earlier} onPick={time => { close(); onSeek(time); }} />
+        </details>}
+        <div className="video-recon-actions">
+          <button data-review-button type="button" className="btn-primary" onClick={saveLocalReview}>
+            {t('保存复盘日志', 'Save reconstruction log')}
+          </button>
+          <button data-review-button type="button" className="btn-secondary" onClick={() => downloadBlob('video-recon-diagnostic.json',
+            new Blob([JSON.stringify(diagnostics(), null, 2)], { type: 'application/json' }))}>
+            {t('下载诊断日志', 'Download diagnostic log')}
+          </button>
+        </div>
+        <p className="video-recon-muted">
+          {t('复盘日志可包含打乱、动作和时间。诊断日志不含打乱和解法。两者都不含原视频或文件名。',
+            'Reconstruction logs can include scrambles, moves and times. Diagnostic logs omit the scramble and solution. Neither includes the video or filename.')}
+        </p>
       </div>}
     </SettingsDialog>}
   </>;

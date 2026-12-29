@@ -229,6 +229,9 @@ impl Engine {
         })
     }
     pub fn push(&mut self, input: Frame) -> Result<(), String> {
+        self.push_sample(input, false)
+    }
+    fn push_sample(&mut self, input: Frame, gap_bridge: bool) -> Result<(), String> {
         if self.input_closed() {
             return Err("Move search input is closed".into());
         }
@@ -236,7 +239,8 @@ impl Engine {
         if sequence < self.frames.len() || self.pending.contains_key(&sequence) {
             return Err("Duplicate move-search frame sequence".into());
         }
-        let prepared = prepared::compile(&self.tables, &self.config, &input)?;
+        let mut prepared = prepared::compile(&self.tables, &self.config, &input)?;
+        prepared.gap_bridge = gap_bridge;
         if input.timestamp_ms.is_none() {
             self.temporal = None;
         } else if let Some(temporal) = &mut self.temporal {

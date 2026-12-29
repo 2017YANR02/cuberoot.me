@@ -11,6 +11,10 @@ export class FrameSelector {
     readonly sourceFps: number,
     readonly targetFps = 30,
     readonly minimumTimestamp = -Infinity,
+    /** Coarser containers such as WebM can round either side of a frame boundary. */
+    readonly clockTolerance = 0,
+    /** A failed high-rate opening may be sampled once more at a later phase. */
+    readonly phaseSeconds = 0,
   ) {}
 
   accept(timestamp: number): boolean {
@@ -23,9 +27,10 @@ export class FrameSelector {
     }
     this.origin ??= timestamp;
     // Tolerance covers timestamp quantization, e.g. WebCodecs' integer microseconds.
-    const bucket = Math.floor(
-      (timestamp - this.origin) * this.targetFps + 0.0001,
-    );
+    // Retain the original first observation at every phase.
+    const bucket = Math.max(0, Math.floor(
+      (timestamp - this.origin + this.clockTolerance - this.phaseSeconds) * this.targetFps + 0.0001,
+    ));
     if (bucket <= this.lastBucket) return false;
     this.lastBucket = bucket;
     this.lastTick = tick;
@@ -99,7 +104,7 @@ export class FramePrefetcher<T extends { close(): void }> {
 
 // The Android SDK virtual AVC decoder can return green or transparent frames
 // without reporting a decoding error. Prefer software only on that virtual device.
-async function fileDecoderOptions(track: InputVideoTrack): Promise<VideoSinkDecoderOptions | undefined> {
+export async function fileDecoderOptions(track: InputVideoTrack): Promise<VideoSinkDecoderOptions | undefined> {
   if (!/Android/i.test(navigator.userAgent) || typeof VideoDecoder === 'undefined' || await track.getCodec() !== 'avc') return;
   const virtualDevice = /sdk_gphone|Android SDK built for/i;
   try {
@@ -278,12 +283,12 @@ export async function openVideoFile(file: File) {
         }
         return null;
       },
-      seek(timestamp: number, { fullRate = false } = {}) {
+      seek(timestamp: number, { fullRate = false, phaseSeconds = 0 } = {}) {
         prefetch.reset();
         void iterator.return().catch(() => {});
         iterator = sink.canvases(decoderTime(timestamp));
         minimumTimestamp = timestamp;
-        selector = fullRate ? undefined : new FrameSelector(samplingFps, 30, timestamp);
+        selector = fullRate ? undefined : new FrameSelector(samplingFps, 30, timestamp, 0, phaseSeconds);
       },
       close() {
         closed = true;

@@ -14,7 +14,7 @@ export function replayWithoutImages(clip:TimerReplay):TimerReplay {
   return {...clip,frames:clip.frames.map(({image:_image,...frame})=>frame),missingImages:clip.frames.length};
 }
 interface Clip {id:string;start:number;captureStart:number;end?:number;clockFps:number;retainImages:boolean;closed:boolean;frames:Promise<TimerReplayFrame>[];
-  ready:TimerReplayFrame[];published:number;timer?:ReturnType<typeof setTimeout>}
+  poses:TimerReplayFrame[];ready:TimerReplayFrame[];published:number;timer?:ReturnType<typeof setTimeout>}
 
 /** Encode the admitted opening, solve and tail. Encoding never blocks fitting. */
 export class TimerReplayStore {
@@ -27,7 +27,11 @@ export class TimerReplayStore {
       previous.ready=previous.ready.map(({image:_image,...frame})=>frame);
       previous.frames=previous.frames.map(promise=>promise.then(({image:_image,...frame})=>frame));
     }
-    this.clips.set(id,{id,start,captureStart,clockFps,retainImages,closed:false,frames:[],ready:[],published:0});
+    // Analysis can finish before JPEG encoding. Share the reduced geometry
+    // without retaining images or the detector's full fit in the timer hook.
+    const poses: TimerReplayFrame[] = [];
+    this.clips.set(id,{id,start,captureStart,clockFps,retainImages,closed:false,frames:[],ready:[],published:0,poses});
+    return poses as readonly TimerReplayFrame[];
   }
   stop(id:string,stop:number,tailSeconds=TIMER_TAIL_SECONDS){const clip=this.clips.get(id);if(clip&&!clip.closed){clip.end=stop+tailSeconds;this.emit(clip);}}
   capture(timestamp:number,result:FrameResult,encode?:()=>Promise<Blob>){
@@ -40,6 +44,7 @@ export class TimerReplayStore {
       if(clip.retainImages&&encode&&clip.id===this.latestId&&!image){try{image=encode().catch(()=>undefined);}catch{image=Promise.resolve(undefined);}}
       const index=clip.frames.length;
       const rendered=replayResult(result);
+      if (rendered.fittedPose) clip.poses.push({timestamp, result: rendered});
       clip.frames.push((clip.id===this.latestId&&image?image:Promise.resolve(undefined)).then(image=>{
         const frame={timestamp,result:rendered,image:clip.id===this.latestId?image:undefined};clip.ready[index]=frame;
         if(clip.end!==undefined&&!clip.closed&&this.clips.get(clip.id)===clip&&clip.timer===undefined)

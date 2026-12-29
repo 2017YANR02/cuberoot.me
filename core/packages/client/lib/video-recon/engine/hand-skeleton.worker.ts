@@ -1,11 +1,17 @@
-import { readVideoTimeline } from '../../video-tools/video-timeline';
+import { decodeWindows, readVideoTimeline } from '../../video-tools/video-timeline';
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
-import type { HandFrame, HandPacket } from './hand-skeleton';
+import type { HandFrame, HandPacket, HandRequest } from './hand-skeleton';
 
 const send = (message: HandPacket) => self.postMessage(message);
 
-async function track(file: File) {
+const FPS = 24;
+
+function* timestamps(start: number, end: number) {
+  for (let i = 0; start + i / FPS < end; i++) yield start + i / FPS;
+}
+
+async function track({ file, start, end }: HandRequest) {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
   let detector: HandLandmarker | undefined;
   try {
@@ -13,6 +19,8 @@ async function track(file: File) {
     if (!track || !await track.canDecode()) throw Error('Unsupported video');
     const timeline = await readVideoTimeline(file, track.number);
     const duration = timeline?.duration ?? await track.computeDuration();
+    end = Math.min(duration, end);
+    if (!(Number.isFinite(end) && end > start)) throw Error('Empty video interval');
     const base = new URL('../', self.location.href);
     detector = await HandLandmarker.createFromOptions(
       await FilesetResolver.forVisionTasks(new URL('runtime/hands', base).href), {
@@ -23,19 +31,28 @@ async function track(file: File) {
     const scale = Math.min(1, 960 / Math.max(width, height));
     const sink = new CanvasSink(track, { poolSize: 1, width: Math.round(width * scale), height: Math.round(height * scale), fit: 'fill' });
     let frames: HandFrame[] = [];
-    let last = -Infinity;
-    // Decode the actual source samples, including empty detections and variable frame intervals.
-    for await (const sample of sink.canvases()) {
-      const time = timeline ? timeline.movieTime(sample.timestamp) : sample.timestamp;
-      if (time === null || time < 0 || time <= last) continue;
-      const { landmarks } = detector.detectForVideo(sample.canvas, time * 1000);
-      frames.push({ time, duration: sample.duration, hands: landmarks.map(hand =>
-        Float32Array.from(hand.flatMap(({ x, y }) => [x, y]))) });
-      if (last === -Infinity || frames.length >= 8) {
-        send({ frames, progress: Math.min(99, Math.floor(100 * time / duration)) });
-        frames = [];
+    let last = -Infinity, detectorMs = -1;
+    // Seek each visible edit in decoder time. Convert only sampled frames to canvases.
+    for (const window of decodeWindows(timeline?.videoWindows, start, end)) {
+      const requests = timestamps(window.start, window.end);
+      for await (const sample of sink.canvasesAtTimestamps(requests)) {
+        if (!sample) continue;
+        const pts = timeline ? timeline.movieTime(sample.timestamp) : sample.timestamp;
+        if (pts === null || !Number.isFinite(pts) || pts + sample.duration <= window.start - window.shift) continue;
+        const time = Math.max(window.start - window.shift, pts);
+        const stop = Math.min(window.end - window.shift, pts + sample.duration + 1 / FPS);
+        if (time <= last || stop <= time) continue;
+        detectorMs = Math.max(detectorMs + 1, Math.round(time * 1000));
+        const { landmarks } = detector.detectForVideo(sample.canvas, detectorMs);
+        // Hold each sampled detection until the next one, but never across edits or a long gap.
+        frames.push({ time, duration: stop - time, hands: landmarks.map(hand =>
+          Float32Array.from(hand.flatMap(({ x, y }) => [x, y]))) });
+        if (last === -Infinity || frames.length >= 8) {
+          send({ frames, progress: Math.min(99, Math.floor(100 * (time - start) / (end - start))) });
+          frames = [];
+        }
+        last = time;
       }
-      last = time;
     }
     if (last === -Infinity) throw Error('No video frames');
     send({ frames, progress: 100 });
@@ -45,7 +62,7 @@ async function track(file: File) {
   }
 }
 
-self.onmessage = ({ data }: MessageEvent<File>) => {
+self.onmessage = ({ data }: MessageEvent<HandRequest>) => {
   void track(data).catch(error => {
     console.error('Hand tracking failed', error);
     send({ error: true });

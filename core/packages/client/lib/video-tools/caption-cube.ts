@@ -3,7 +3,7 @@ import { mountReplayCube } from '@cuberoot/puzzle-render-core/replay/mountReplay
 import { normalizeAlgForTwisty } from '../alg_normalize';
 import { fractionForAngle, mountTimedCubingCube, type VideoCubeEngine } from '../video-recon/timed-cubing-cube';
 import { findTokenPositions } from '../recon-alg-utils';
-import { captionCubeRect, type CubePosition, type PreparedCaptions } from './recon-captions';
+import { animationWindows, captionCubeRect, type CubePosition, type PreparedCaptions } from './recon-captions';
 
 export interface CaptionCube {
   visibleAt(time: number): boolean;
@@ -11,29 +11,6 @@ export interface CaptionCube {
   draw(ctx: CanvasRenderingContext2D, time: number, width: number, height: number, position?: CubePosition, scale?: number): void;
   setSolidFoundation?(solid: boolean): void;
   dispose(): void;
-}
-
-// A single detected frame marks completion, not a zero-duration twist.
-// Borrow only idle time before that frame. Moves sharing a completion
-// (e.g. a rewritten gesture) need consecutive windows in notation order.
-function animationWindows(turns: PreparedCaptions[number]['turns']) {
-  const windows: { start: number; end: number }[] = [];
-  const finish = (i: number) => turns[i].commit ? turns[i].from : turns[i].to;
-  let previous = 0;
-  for (let i = 0; i < turns.length;) {
-    const end = finish(i);
-    let next = i + 1;
-    while (next < turns.length && finish(next) <= end) next++;
-    const count = next - i;
-    const start = Math.max(previous, Math.min(turns[i].from, end - .09 * count));
-    const step = (end - start) / count;
-    for (let j = 0; j < count; j++) {
-      windows.push({ start: start + j * step, end: j + 1 === count ? end : start + (j + 1) * step });
-    }
-    previous = end;
-    i = next;
-  }
-  return windows;
 }
 
 export async function createCaptionCube(scramble: string, solution: string, captions: PreparedCaptions,

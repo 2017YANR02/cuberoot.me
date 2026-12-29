@@ -14,16 +14,18 @@ import Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
 import { SIZE } from '@cuberoot/puzzle-render-core/engine/define';
 import PyraCube from '@cuberoot/puzzle-render-core/engine/pyra/PyraCube';
 import SkewbCube from '@cuberoot/puzzle-render-core/engine/skewb/SkewbCube';
+import FtoCube from '@cuberoot/puzzle-render-core/engine/fto/FtoCube';
+import { ftoEifTokenMoves } from '@cuberoot/puzzle-render-core/engine/fto/ftoEifMoves';
 import MegaminxCube from '@cuberoot/puzzle-render-core/engine/mega/MegaminxCube';
 import { parseMegaMoves } from '@cuberoot/puzzle-render-core/engine/mega/megaState';
 import Sq1Cube from '@cuberoot/puzzle-render-core/engine/sq1/Sq1Cube';
 import { isSlashValid, moveToString } from '@cuberoot/puzzle-render-core/engine/sq1/sq1State';
 import type { PieceAnim } from '@cuberoot/puzzle-render-core/engine/pieceAnim';
 
-export const puzzles = ['222', '333', '444', '555', '666', '777', 'pyram', 'skewb', 'minx', 'sq1', 'clock'];
+export const puzzles = ['222', '333', '444', '555', '666', '777', 'pyram', 'skewb', 'minx', 'sq1', 'fto', 'clock'];
 const examples: Record<string, string> = {
   pyram: "U L' R u b'", skewb: "R B' L U", minx: "R++ D-- R-- D++ U'",
-  sq1: '(1,0) / (0,3) / (3,0)', clock: 'UR3+ D2- y2 UL1+ ALL3-',
+  sq1: '(1,0) / (0,3) / (3,0)', fto: "U BR' R B' L", clock: 'UR3+ D2- y2 UL1+ ALL3-',
 };
 
 function example(puzzle: string, seed: number) {
@@ -168,7 +170,7 @@ function poly<M>(cube: Mechanism<M>, parse: (token: string) => M | undefined): B
   });
   const extent = new Box3().setFromObject(cube).getSize(new Vector3());
   return {
-    shapes, parts, scale: (cube instanceof PyraCube ? 3.9 : cube instanceof MegaminxCube ? 3.5 : 3)
+    shapes, parts, scale: (cube instanceof PyraCube || cube instanceof FtoCube ? 3.9 : cube instanceof MegaminxCube ? 3.5 : 3)
       / Math.max(extent.x, extent.y, extent.z), solved: () => cube.complete,
     move(token) {
       const move = parse(token);
@@ -180,10 +182,15 @@ function poly<M>(cube: Mechanism<M>, parse: (token: string) => M | undefined): B
         const worldAxis = pivot.parent ? axis.clone().transformDirection(pivot.parent.matrixWorld) : axis;
         return { axis: worldAxis.toArray(), radians: angle, objects };
       });
+      const orientation = cube.quaternion.clone();
       cube.finishMove(anims, move);
       cube.updateMatrixWorld(true);
-      verify(spins, id => meshes[id].matrixWorld);
-      return { token, spins };
+      // Skewb and Pyraminx animate the piece pivots, then bake a reorientation
+      // into their parent. Carry the hidden core in that same signed sweep.
+      const turns = !orientation.equals(cube.quaternion) && spins.length
+        ? [{ ...spins[0], objects: Array.from(meshes.keys()) }] : spins;
+      verify(turns, id => meshes[id].matrixWorld);
+      return { token, spins: turns };
     },
   };
 }
@@ -220,6 +227,11 @@ function mechanism(puzzle: string): Builder {
       });
     }
     case 'minx': return poly(new MegaminxCube(), token => parseMegaMoves(token)[0]);
+    case 'fto': return poly(new FtoCube(), token => {
+      // Use the physical face names from /sim. Compound EIF macros cannot share a turn interval.
+      const moves = ftoEifTokenMoves(token, 'simulator');
+      if (moves?.length === 1) return moves[0];
+    });
     case 'pyram': return poly(new PyraCube(), token => {
       const r = parsePyraAlgorithm(token);
       if (!r.invalid.length && r.moves.length === 1) return r.moves[0];
@@ -242,5 +254,6 @@ export function compile(puzzle: string, seed: number, scramble?: string, solutio
   const initial = setup.map(move);
   const steps = moves.map(move);
   if (!solved()) throw new Error('The supplied solution did not solve this scramble');
-  return { puzzle, shapes, parts, scale, initial, steps, solved: true };
+  return { puzzle, shapes, parts, scale, initial, steps, solved: true,
+    ...(puzzle === 'fto' && { faceConvention: 'simulator' }) };
 }

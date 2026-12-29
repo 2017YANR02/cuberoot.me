@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { configureAlgFileLoader, type AlgFile } from '@cuberoot/shared/alg';
 import { invertMoveString } from '@cuberoot/shared/alg-notation';
 import { conjugateSequence, facePermFor } from '@cuberoot/shared/timer/reconstruct/gyro-orient';
+import { axisAngle, multiply } from '@/lib/video-recon/engine/cube-motion';
+import { buildColorTimeline, stateAtFrame } from '@/lib/video-recon/engine/cube-colors';
+import type { MeasuredCubeFrame } from '@/lib/video-recon/engine/projected-cube';
 import { analyzeVideoSolve, grips, observeVideoSolve } from '@/lib/video-recon/solve-analysis';
 
 const libraries = JSON.parse(readFileSync(new URL('./fixtures/recon-workbook/libraries.json', import.meta.url), 'utf8')) as Record<string, AlgFile>;
@@ -61,6 +64,46 @@ function useFormulas(oll: string[], pll: string[]) {
       ({...c, algs: [entries.map(alg => ({alg}))]}))};
   });
 }
+
+function filmedSolve(yaw: number, tilt: number) {
+  // Last pair goes in from F. The opposite grip would require B turns.
+  const moves = `F2 D' R2 L F B2 D R U R' L' U' L L U L' F' U' F ${sune} ${tPerm}`;
+  const scramble = invertMoveString(moves);
+  const steps = moves.split(' ').map((m, i) => ({frame_index: 3 + i * 3, state_moves: [m], geometry_option_index: 0}));
+  const track = buildColorTimeline(scramble, steps);
+  const rotation = multiply(axisAngle([tilt * Math.PI / 180, 0, 0]), axisAngle([0, 0, yaw * Math.PI / 180]));
+  const rows = Array.from({length: steps.length * 3 + 1}, (_, frame): MeasuredCubeFrame => ({
+    frame, timestamp: frame / 30,
+    pose: {rotation, state: stateAtFrame(track, frame, true)!, axis: 0, angles: [0, 0, 0]},
+  }));
+  return observeVideoSolve(scramble, steps, rows, 30, 0, 5);
+}
+
+it('keeps the front face through small camera yaw from the measured pose to final notation', async () => {
+  useFormulas([], [tPerm]);
+  for (const yaw of [-30, -1, 0, 1, 10, 25, 30]) {
+    const record = filmedSolve(yaw, yaw % 2 ? 60 : 90);
+    expect(record.estimatedGrip?.rotation).toBe('');
+    const result = await analyzeVideoSolve(record, undefined, 'en');
+    expect(result?.result.inspection).toBe('');
+    expect(result?.result.lines.at(-1)?.moves.join(' ')).toBe(tPerm);
+  }
+});
+
+it.each([
+  {mode: 'multiple', yaw: 100},
+  {mode: 'multiple', yaw: 180},
+  {mode: 'conflict', yaw: 100},
+])('scores verified alternatives for $mode formula matches at yaw $yaw', async ({mode, yaw}) => {
+  const rotated = (moves: string) => conjugateSequence(moves, facePermFor('y2'))!;
+  if (mode === 'multiple') useFormulas([], [tPerm, rotated(tPerm)]);
+  else useFormulas([rotated(sune)], [tPerm]);
+  const record = filmedSolve(yaw, 75);
+  expect(record.estimatedGrip?.rotation).not.toBe('');
+  const result = await analyzeVideoSolve(record, undefined, 'en');
+  expect(result?.result.inspection).toBe('');
+  expect(result?.result.lines.at(-1)?.moves.join(' ')).toBe(tPerm);
+});
 
 it('uses OLL to resolve two equally valid PLL orientations', async () => {
   const record = observation();

@@ -2,6 +2,7 @@ import { transformVideoPoint, type VideoImageTransform } from '@cuberoot/timer-u
 import { VIDEO_RECON_ASSETS } from './worker-assets';
 import type { SourceCrop } from './source-crop';
 
+export type HandRequest = { file: File; start: number; end: number };
 export type HandFrame = { time: number; duration: number; hands: Float32Array[] };
 export type HandPacket = { frames: HandFrame[]; progress: number } | { error: true };
 export type HandStatus = 'off' | 'ready' | 'error' | number;
@@ -59,36 +60,47 @@ function draw(ctx: Context, points: Float32Array, crop: SourceCrop, transform?: 
 
 export class HandSkeleton {
   private frames: HandFrame[] = [];
-  private file?: File;
   private worker?: Worker;
-  private visible = false;
+  private range?: HandRequest;
+  private restart?: ReturnType<typeof setTimeout>;
   constructor(private readonly update: (status: HandStatus) => void) {}
 
   reset() {
     this.worker?.terminate();
     this.worker = undefined;
-    this.file = undefined;
     this.frames = [];
-    this.visible = false;
+    clearTimeout(this.restart);
+    this.range = undefined;
   }
 
-  toggle(file: File, enabled: boolean) {
+  toggle(file: File, enabled: boolean, start = 0, end = Infinity) {
     if (!enabled) {
-      if (this.worker) this.reset();
-      this.visible = false;
+      this.reset();
       this.update('off');
       return;
     }
-    if (this.file === file && !this.worker) {
-      this.visible = true;
-      this.update('ready');
-      return;
-    }
+    if (this.range?.file === file && this.range.start === start && this.range.end === end) return;
     this.reset();
-    this.file = file;
-    this.visible = true;
+    this.range = { file, start, end };
     this.update(0);
-    const fail = () => { this.reset(); this.update('error'); };
+    this.scan(this.range);
+  }
+
+  // Immediately drop the old scan, but let the trim handle settle before decoding again.
+  trim(start: number, end: number) {
+    const file = this.range?.file;
+    if (!file || this.range?.start === start && this.range.end === end) return;
+    this.reset();
+    const request = this.range = { file, start, end };
+    this.update(0);
+    this.restart = setTimeout(() => this.scan(request), 250);
+  }
+
+  private scan(request: HandRequest) {
+    const fail = () => {
+      this.reset();
+      this.update('error');
+    };
     try {
       const worker = this.worker = new Worker(VIDEO_RECON_ASSETS + 'workers/hand-skeleton.js');
       worker.onerror = () => { if (worker === this.worker) fail(); };
@@ -99,15 +111,15 @@ export class HandSkeleton {
         if (data.progress === 100) {
           worker.terminate();
           this.worker = undefined;
-          this.update('ready');
-        } else this.update(data.progress);
+        }
+        this.update(this.worker ? data.progress : 'ready');
       };
-      worker.postMessage(file);
+      worker.postMessage(request);
     } catch { fail(); }
   }
 
   paint(ctx: Context, file: File | undefined, time: number, crop = full, transform?: VideoImageTransform) {
-    if (!this.visible || this.file !== file) return;
+    if (!this.range || this.range.file !== file) return;
     // Select the frame covering this PTS. Never bridge a missing hand or a gap in decoded data.
     let low = 0, high = this.frames.length;
     const target = time + 0.000001;

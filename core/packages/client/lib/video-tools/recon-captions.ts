@@ -13,20 +13,23 @@ export function captionCubeRect(width: number, height: number, position?: CubePo
   const top = position ? Math.round(position.y * height) : pad;
   return { left: Math.max(0, Math.min(width - edge, left)), top: Math.max(0, Math.min(height - edge, top)), edge };
 }
-export interface CaptionStyle { cubePosition?: CubePosition; cubeScale?: number; font: string; size: number; stroke: number; x: number; y: number; comments: boolean }
+export interface CaptionStyle { foreground?: string; highlight?: string; cubePosition?: CubePosition; cubeScale?: number; font: string; size: number; stroke: number; x: number; y: number; comments: boolean }
 export const initialCaptionStyle: CaptionStyle = {
   font: 'CaptionPixter', size: 64, stroke: 6, x: .5, y: .30, comments: false,
 };
 
-export function solutionCues(solution: string, start: number): CaptionCue[] {
-  const rows = solution.split(/\r?\n/).map(row => row.trim()).filter(Boolean).map(text => {
+export function solutionLines(solution: string) {
+  return solution.split(/\r?\n/).map(row => row.trim()).filter(Boolean).map(text => {
     const comment = text.split('//').slice(1).join('//');
     const match = comment.match(/\((\d+(?:\.\d+)?)(?:\s*\+\s*(\d+(?:\.\d+)?))?\)\s*$/);
     return { text, inspection: /^\s*(?:insp(?:ection)?|观察)\s*$/i.test(comment),
       seconds: match ? Number(match[1]) + Number(match[2] ?? 0) : undefined };
   });
+}
+
+export function solutionCues(solution: string, start: number): CaptionCue[] {
   let cursor = start;
-  return rows.filter(row => !row.inspection).map(row => {
+  return solutionLines(solution).filter(row => !row.inspection).map(row => {
     const from = cursor;
     cursor = Math.round((cursor + (row.seconds ?? NaN)) * 1000) / 1000;
     return { text: row.text, start: from, end: cursor };
@@ -100,6 +103,29 @@ export function prepareCaptions(cues: CaptionCue[]) {
 }
 export type PreparedCaptions = ReturnType<typeof prepareCaptions>;
 
+// A single detected frame marks completion, not a zero-duration twist.
+// Borrow only idle time before that frame. Moves sharing a completion
+// (e.g. a rewritten gesture) need consecutive windows in notation order.
+export function animationWindows(turns: PreparedCaptions[number]['turns']) {
+  const windows: { start: number; end: number }[] = [];
+  const finish = (i: number) => turns[i].commit ? turns[i].from : turns[i].to;
+  let previous = 0;
+  for (let i = 0; i < turns.length;) {
+    const end = finish(i);
+    let next = i + 1;
+    while (next < turns.length && finish(next) <= end) next++;
+    const count = next - i;
+    const start = Math.max(previous, Math.min(turns[i].from, end - .09 * count));
+    const step = (end - start) / count;
+    for (let j = 0; j < count; j++) {
+      windows.push({ start: start + j * step, end: j + 1 === count ? end : start + (j + 1) * step });
+    }
+    previous = end;
+    i = next;
+  }
+  return windows;
+}
+
 export function paintCaption(ctx: CanvasRenderingContext2D, cues: PreparedCaptions, time: number, width: number, height: number, style: CaptionStyle) {
   const cue = cues.find(c => c.start <= time && time < c.end);
   if (!cue) return;
@@ -150,9 +176,9 @@ export function paintCaption(ctx: CanvasRenderingContext2D, cues: PreparedCaptio
       if (stroke > 0 && piece.text !== ' ') {
         ctx.strokeStyle = 'black'; ctx.lineWidth = stroke * (piece.active ? 2.7 : 2);
         ctx.strokeText(piece.text, x, y);
-        if (piece.active) { ctx.strokeStyle = 'white'; ctx.lineWidth = stroke * 1.55; ctx.strokeText(piece.text, x, y); }
+        if (piece.active && !style.highlight) { ctx.strokeStyle = 'white'; ctx.lineWidth = stroke * 1.55; ctx.strokeText(piece.text, x, y); }
       }
-      ctx.fillStyle = piece.active ? 'black' : 'white';
+      ctx.fillStyle = piece.active ? (style.highlight ?? 'black') : (style.foreground ?? 'white');
       ctx.fillText(piece.text, x, y);
       x += piece.width;
     }

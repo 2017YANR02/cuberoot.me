@@ -20,14 +20,13 @@ const orientationIndices=new Map(orientations.matrices.map((matrix,index)=>[matr
 const normals:V3[]=[[0,0,1],[0,0,-1],[0,-1,0],[0,1,0],[1,0,0],[-1,0,0]];
 const dot=(a:V3,b:V3)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
 const cross=(a:V3,b:V3):V3=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-// Orthographic isometric notation reference: equally visible U/F/R faces,
-// with U straight up, F down-left, R down-right. This does not set the camera.
-const notationFront:V3=[-1/Math.sqrt(2),1/Math.sqrt(6),-1/Math.sqrt(3)];
-const notationRight:V3=[1/Math.sqrt(2),1/Math.sqrt(6),-1/Math.sqrt(3)];
+// Camera axes point right, down and away. Center the yaw sector on a
+// straight-on grip so a small turn in either direction keeps the same F.
+const notationFront:V3=[0,0,-1];
+const notationRight:V3=[1,0,0];
 
-/** Name faces using the orthographic isometric notation reference. U is the
- * nearest face to screen-up; jointly align F down-left and R down-right rather
- * than naming whichever face is most viewer-facing as F. */
+/** Keep U nearest screen-up. Jointly align F and R so the right face
+ * still anchors yaw when the front is foreshortened by camera pitch. */
 export function displayCubeBasis(rotation:Quaternion):number {
  const best=(candidates:V3[],direction:V3)=>candidates.reduce((chosen,normal)=>
   dot(rotate(rotation,normal),direction)>dot(rotate(rotation,chosen),direction)+1e-10?normal:chosen);

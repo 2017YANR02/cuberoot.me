@@ -1,3 +1,5 @@
+@import '@cuberoot/timer-ui/video/review.css';
+
 .video-recon-page {
   display: grid;
   gap: 16px;
@@ -738,4 +740,186 @@
 
 .review-issue-frames [data-review-button]:hover canvas {
   outline: 2px solid var(--accent);
+}
+
+.video-recon-page .review-diagnostic-time {
+  background: none;
+  border: 0;
+  padding: 4px;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.video-recon-page .review-diagnostic-time:is(:focus-visible, :hover) {
+  color: var(--accent);
+}
+
+.video-puzzle-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-width: 0;
+}
+.video-puzzle-picker > p { flex: 1 1 14rem; }
+.video-fto-notation {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.video-recon-page .video-fto-notation select {
+  width: fit-content;
+  min-height: 38px;
+  padding: 6px 30px 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.video-recon-page .video-fto-notation select:is(:focus-visible, :hover) { color: var(--accent); }
+.video-puzzle-choice {
+  display: inline-flex;
+  position: relative;
+  min-width: 0;
+}
+.video-puzzle-choice .pp-trigger {
+  min-height: 38px;
+  padding: 6px 30px 6px 12px;
+  background: var(--muted);
+  border-radius: 999px;
+}
+.video-puzzle-choice .pp-trigger:is(:focus-visible, :hover, [aria-expanded="true"]) { color: var(--accent); }
+.video-puzzle-choice > svg {
+  position: absolute;
+  pointer-events: none;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  color: var(--muted-foreground);
+}
+.video-puzzle-choice:has([aria-expanded="true"]) > svg { transform: translateY(-50%) rotate(180deg); }
+.video-recon-empty .video-puzzle-picker {
+  display: grid;
+  justify-items: center;
+  max-width: 32rem;
+}
+.video-recon-empty .video-puzzle-picker .video-recon-actions { justify-content: center; }
+.video-recon-empty:has(> .video-puzzle-picker) {
+  max-height: 100%;
+  overflow-y: auto;
+  align-content: safe center;
+  padding: clamp(8px, 3vw, 20px);
+}
+
+.video-puzzle-review,
+.video-multiblind-review {
+  align-content: start;
+  line-height: 1.5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.video-puzzle-moves {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr));
+  gap: 6px;
+  max-height: clamp(140px, 39dvh, 28rem);
+  overflow-y: auto;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+.video-puzzle-moves button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  padding: 6px 4px;
+  width: 100%;
+  min-height: 48px;
+  height: 100%;
+  color: var(--foreground);
+  background: var(--muted);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.video-puzzle-moves button > span {
+  font-size: .75rem;
+  color: var(--muted-foreground);
+}
+.video-puzzle-moves button[aria-current="step"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--card));
+}
+.video-puzzle-moves button:is(:hover, :focus-visible) {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--card));
+}
+.video-puzzle-moves button strong { font-family: var(--font-mono); }
+.video-puzzle-moves button strong > span { margin-inline-start: .15em; color: var(--destructive); }
+.video-puzzle-scramble { display: grid; gap: 4px; }
+.video-puzzle-scramble code {
+  max-height: 8rem;
+  overflow-y: auto;
+  font-size: .9rem;
+}
+
+.video-blind-execution,
+.video-multiblind-review { display: grid; gap: 8px; }
+.video-multiblind-review ol {
+  display: grid;
+  gap: 10px;
+  max-height: 42dvh;
+  overflow-y: auto;
+  margin: 0;
+  padding-inline-start: 1.5rem;
+}
+.video-multiblind-review :is(pre, code) {
+  display: block;
+  margin: 4px 0;
+  font-size: .85rem;
+  white-space: pre-wrap;
+}
+.video-multiblind-review code { color: var(--muted-foreground); }
+.video-multiblind-delete {
+  color: var(--destructive);
+  margin-inline-start: auto;
+  min-height: 44px;
+  cursor: pointer;
+}
+.video-multiblind-delete:is(:hover, :focus-visible) { color: var(--foreground); }
+
+.video-puzzle-playback {
+  grid-area: cube;
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  justify-items: center;
+  gap: 4px;
+}
+.video-puzzle-playback canvas {
+  width: min(100%, clamp(180px, 31dvh, 360px));
+  height: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.video-puzzle-playback canvas:active { cursor: grabbing; }
+.video-puzzle-playback figcaption { justify-content: center; }
+@media (max-width: 720px) {
+  .video-puzzle-choice .pp-trigger, .video-recon-page .video-fto-notation select { min-height: 44px; }
+  .fc-review[data-mode="detector"] .video-recon-results:has(> .video-puzzle-review) {
+    --video-stage-height: clamp(168px, 36dvh, 320px);
+    grid-template-areas: "source" "notation" "cube";
+  }
+}
+@media (min-width: 769px) {
+  .fc-review[data-mode="detector"] .video-recon-source-panel:has(> .video-recon-setup):has(> .video-puzzle-picker) {
+    --video-stage-height: clamp(180px, 100dvh - 432px, 480px);
+  }
 }

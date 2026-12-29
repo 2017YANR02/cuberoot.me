@@ -1,0 +1,47 @@
+// Both streams use 10 ms bins relative to the same movie-time start.
+// No pixels or raw audio need to survive a decoder callback.
+export const ticks = 100;
+
+export function turnMotion(sampleWidth: number, sampleHeight: number) {
+  const prev = new Uint8ClampedArray(sampleWidth * sampleHeight * 4);
+  let fresh = true;
+  return (rgba: Uint8ClampedArray) => {
+    let changed = 0, motion = 0;
+    for (let i = 0; i < rgba.length; i += 4) {
+      const r = rgba[i] - prev[i], g = rgba[i + 1] - prev[i + 1], b = rgba[i + 2] - prev[i + 2];
+      if (Math.abs(r + 2 * g + b) > 112) changed++;
+      // Moving sticker boundaries have large chroma differences. Exposure
+      // shifts and much of the hand/background motion cancel in R-G, B-G.
+      const color = Math.max(0, Math.abs(r - g) + Math.abs(b - g) - 40);
+      motion += Math.min(color, 300);
+    }
+    prev.set(rgba);
+    const cut = fresh || changed > sampleWidth * sampleHeight * .32;
+    fresh = false;
+    return cut ? 0 : motion / (sampleWidth * sampleHeight);
+  };
+}
+
+// High-pass energy accentuates the short clicks of a layer settling. Retain
+// filter history across adjacent AAC packets, never across gaps or edits.
+export function turnAudio(length: number) {
+  const energy = new Float64Array(length);
+  const counts = new Uint32Array(length);
+  let previous = 0, delta = 0, next = -Infinity;
+  return {
+    add(samples: Float32Array, hz: number, offset: number) {
+      const continuous = Math.abs(offset - next) <= 1.5 / hz;
+      for (let i = 0; i < samples.length; i++) {
+        const d = samples[i] - previous, high = d - delta;
+        previous = samples[i];
+        delta = d;
+        const k = Math.floor((offset + i / hz) * ticks);
+        if ((!continuous && i < 2) || k < 0 || k >= length) continue;
+        energy[k] += high * high;
+        counts[k]++;
+      }
+      next = offset + samples.length / hz;
+    },
+    levels: () => energy.map((v, i) => 10 * Math.log10(1e-12 + v / Math.max(1, counts[i]))),
+  };
+}

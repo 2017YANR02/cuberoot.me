@@ -43,15 +43,19 @@ it('previews and exports the verified cues from one review surface, and drops st
   dialog.append(host, frame, settings, playerMenu);
   document.body.append(dialog);
   const readReviewPlaybackTime = vi.fn((now: number) => 1.2 + now * .25 / 1000);
-  const workspace = { setPreviewFraming: vi.fn(), readReviewPlaybackTime } as unknown as VideoReviewSurface['workspace'];
+  const drawExportWireframe = vi.fn(), drawExportHands = vi.fn();
+  const workspace = { setPreviewFraming: vi.fn(), readReviewPlaybackTime, drawExportWireframe, drawExportHands } as unknown as VideoReviewSurface['workspace'];
   const file = new File(['movie'], 'source.mp4');
   const output = new File(['encoded'], 'source-sub.mp4');
   const draft = { solution: 'R', cues: [{ text: 'R', start: .6, end: 1.5, marks: [{ start: .78, end: 1.24 }] }] };
   const onUse = vi.fn();
   const onApply = vi.fn();
   const setSolidFoundation = vi.fn();
+  let tracking = false;
+  let handStatus: number | 'ready' | undefined;
+  let solveStart = 0, solveEnd = 2;
   function show(presentedTimestamp: number, recognized = true, cubeEngine: VideoReviewSurface['cubeEngine'] = 'three', solidFoundation = false, running = false) {
-    const view = { presentedTimestamp, running, position: 1.9, duration: 2, videoSize: { width: 480, height: 640 } } as VideoReviewSurface['view'];
+    const view = { presentedTimestamp, running, solveStart, solveEnd, showWireframe: tracking, handStatus, position: 1.9, duration: 2, videoSize: { width: 480, height: 640 } } as VideoReviewSurface['view'];
     return act(async () => root.render(createElement(ReconCaptionEditor, {
       file, solution: '', scramble: "R'", event: '3x3', recognition: recognized ? draft : undefined, review: { view, workspace, overlay, settings, playerMenu, cubeEngine, solidFoundation, setSolidFoundation }, onUse, onApply: recognized ? onApply : undefined,
     })));
@@ -205,6 +209,69 @@ it('previews and exports the verified cues from one review surface, and drops st
     expect(renderReconVideo).toHaveBeenCalledTimes(2);
     expect(onUse).toHaveBeenCalledTimes(2);
     expect(downloadBlob).toHaveBeenCalledOnce();
+
+    // Attaching the solve after a full export must discard the old full-length MP4.
+    solveStart = .5;
+    solveEnd = 1.65;
+    await show(1.2, true, 'cubing', true);
+    const clip = new File(['clip'], 'solve.mp4');
+    vi.mocked(renderReconVideo).mockResolvedValueOnce(clip);
+    await selectUse('Reconstruction and video');
+    expect(vi.mocked(renderReconVideo).mock.lastCall?.[7]).toEqual({ start: .5, end: 1.65 });
+    expect(onUse).toHaveBeenLastCalledWith(clip);
+    await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Export"]')!.click());
+    const solveExport = [...dialog.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+      .find(item => item.textContent === 'Solve clip with captions');
+    await act(async () => solveExport!.click());
+    expect(downloadBlob).toHaveBeenLastCalledWith(clip.name, clip);
+    expect(renderReconVideo).toHaveBeenCalledTimes(3);
+
+    // Finishing the scan cannot cancel an export that started without the skeleton.
+    handStatus = 31;
+    solveStart = .6;
+    await show(1.2, true, 'cubing', true);
+    expect(settings.textContent).toContain('Tracking hands 31%');
+    vi.mocked(renderReconVideo).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await selectUse('Reconstruction and video');
+    const pending = vi.mocked(renderReconVideo).mock.lastCall!;
+    expect(pending[8]).toBeUndefined();
+    handStatus = 'ready';
+    await show(1.2, true, 'cubing', true);
+    expect(pending[4]?.aborted).toBe(false);
+    await act(async () => finish(output));
+    expect(onUse).toHaveBeenLastCalledWith(output);
+    vi.mocked(renderReconVideo).mockResolvedValueOnce(clip);
+    await selectUse('Reconstruction and video');
+    expect(vi.mocked(renderReconVideo).mock.lastCall![8]).toBeTypeOf('function');
+
+    // Custom exports must not reuse a preview containing tracking layers.
+    tracking = true;
+    await show(1.2, true, 'cubing', true);
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL() { return 'blob:preview'; }
+      static revokeObjectURL() {}
+    });
+    const customExport = async (includeOverlays: boolean) => {
+      vi.mocked(renderReconVideo).mockClear().mockResolvedValueOnce(output);
+      await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Export"]')!.click());
+      await act(async () => [...dialog.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        .find(item => item.textContent === 'Custom trim and crop')!.click());
+      const editor = document.querySelector('[aria-label="Custom export"] .recon-caption-editor')!;
+      if (!includeOverlays) await act(async () => editor.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+      await act(async () => { editor.querySelector<HTMLButtonElement>('button.btn-primary')!.click(); await vi.dynamicImportSettled(); });
+      expect(renderReconVideo).toHaveBeenCalledOnce();
+      return vi.mocked(renderReconVideo).mock.lastCall!;
+    };
+    const withTracking = await customExport(true);
+    const ctx = layer.getContext('2d')!;
+    withTracking[8]!(ctx, 1.2);
+    expect(drawExportWireframe).toHaveBeenCalledWith(ctx, 1.2, undefined);
+    expect(drawExportHands).toHaveBeenCalledWith(ctx, 1.2, undefined);
+    const clean = await customExport(false);
+    expect(clean[1]).toEqual([]);
+    expect(clean[5]).toBeUndefined();
+    expect(clean[8]).toBeUndefined();
+
     await show(0, false);
     await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Export"]')!.click());
     const exportOptions = [...dialog.querySelectorAll<HTMLButtonElement>('[role="option"]')];
@@ -252,4 +319,49 @@ it('scales the review frame by the same pinch ratio as the overlays, once per ge
     act(() => root.unmount());
     vi.unstubAllGlobals();
   }
+});
+
+it('retries a failed frame reader on the next step and reuses the successful reader', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL() { return 'blob:test'; }
+    static revokeObjectURL() {}
+  });
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { load: async () => [] } });
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(vi.fn().mockReturnValue({ clearRect: vi.fn() }));
+  const close = vi.fn();
+  const frame = (timestamp: number) => ({ timestamp, bitmap: { close: vi.fn() } });
+  const open = vi.fn().mockRejectedValueOnce(new Error('Temporary read failure')).mockResolvedValue({
+    preview: async (seconds: number) => frame(seconds),
+    previewAdjacent: async (seconds: number) => frame(seconds + 0.04),
+    close,
+  });
+  vi.doMock('@/lib/video-recon/engine/frame-stream', () => ({ openVideoFile: open }));
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(ReconCaptionEditor, {
+      file: new File(['movie'], 'source.mp4'), solution: '', scramble: '',
+    })));
+    const player = host.querySelector('video')!;
+    Object.defineProperty(player, 'duration', { value: 3 });
+    await act(async () => { player.dispatchEvent(new Event('loadedmetadata')); });
+    const next = Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Next frame')!;
+    await act(async () => { next.click(); await vi.dynamicImportSettled(); });
+    expect(host.textContent).toContain('Adjacent frames are unavailable');
+    await act(async () => { next.click(); await vi.dynamicImportSettled(); });
+    expect(host.textContent).not.toContain('Adjacent frames are unavailable');
+    expect(player.currentTime).toBeCloseTo(0.04);
+    await act(async () => { next.click(); await vi.dynamicImportSettled(); });
+    expect(player.currentTime).toBeCloseTo(0.08);
+    expect(open).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => root.unmount());
+    vi.doUnmock('@/lib/video-recon/engine/frame-stream');
+    Reflect.deleteProperty(document, 'fonts');
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+  expect(close).toHaveBeenCalledOnce();
 });

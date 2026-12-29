@@ -43,6 +43,11 @@ describe('recon alternative optimistic concurrency', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it('preserves the status for an inline edit conflict', async () => {
+    request.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Changed' }), { status: 409 }));
+    await expect(updateAlternative(12, 1, 'R', expected)).rejects.toMatchObject({ status: 409 });
+  });
+
   it('keeps ordinary recon deletion bodyless', async () => {
     await deleteRecon(12);
     expect(request.mock.calls[0][1]?.body).toBeUndefined();

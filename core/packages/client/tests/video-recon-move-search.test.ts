@@ -137,3 +137,87 @@ it('terminates an unresponsive file search at its original deadline', async () =
     expect(error).toHaveBeenCalledWith(RECONSTRUCTION_TIMEOUT_MESSAGE);
   } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
 });
+
+it.each(['exhausted', 'state_limit', 'solved'])('retains the forward %s status when the reverse search fails later', async status => {
+  const { ParallelSearch } = await import('@/lib/video-recon/pose-fitter/runtime/parallel-search.mjs');
+  const results: string[] = [];
+  const errors = vi.fn();
+  let rejectBackward!: (reason: Error) => void;
+  const reverse = new Promise<never>((_, reject) => { rejectBackward = reject; });
+  const driver = new ParallelSearch({
+    report: ({ result }) => results.push(result.status),
+    error: errors,
+    spawn: direction => ({
+      dispose() {},
+      async request(request) {
+        if (request.type !== 'advance_side') return { stats: { evaluated_states: 0 } };
+        if (direction === 1) return reverse;
+        return { status, stats: { evaluated_states: 3 }, steps: [] };
+      },
+    }),
+  });
+  driver.request({ type: 'init', config: { state_limit: 100 } });
+  driver.request({ type: 'end' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  rejectBackward(Error('Worker unavailable'));
+  await vi.waitFor(() => expect(results.at(-1)).toBe(status));
+  expect(errors).not.toHaveBeenCalled();
+});
+
+it.each(['solved', 'already_solved'])('publishes a complete forward %s path while the reverse batch is still running', async status => {
+  const { ParallelSearch } = await import('@/lib/video-recon/pose-fitter/runtime/parallel-search.mjs');
+  const reverse = Promise.withResolvers<never>();
+  const report = vi.fn(), error = vi.fn(), disposed = [vi.fn(), vi.fn()];
+  const driver = new ParallelSearch({
+    report, error,
+    spawn: direction => ({
+      dispose() {
+        disposed[direction]();
+        if (direction) reverse.reject(Error('Search disposed'));
+      },
+      async request(request) {
+        if (request.type !== 'advance_side') return { stats: { evaluated_states: 0 } };
+        if (direction) return reverse.promise;
+        return { status, stats: { evaluated_states: 7 }, steps: [] };
+      },
+    }),
+  });
+  driver.request({ type: 'init', config: { state_limit: 100 } });
+  driver.request({ type: 'end' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(report.mock.calls.at(-1)?.[0].result).toMatchObject({
+    status, join_frame_index: null, stats: { forward_expanded: 7, backward_expanded: 0 },
+  });
+  disposed.forEach(dispose => expect(dispose).toHaveBeenCalledOnce());
+  expect(error).not.toHaveBeenCalled();
+});
+
+it('keeps live recovery ticks ordered and dense across duplicate milliseconds and failed fits', async () => {
+  const postMessage = vi.fn();
+  vi.stubGlobal('Worker', class { postMessage = postMessage; terminate() {} });
+  const error = vi.fn();
+  const config = createSearchConfig({ camera: true, scramble: '', inferScramble: true, fps: 30 });
+  const search = new MoveSearch('http://localhost/', config, vi.fn(), error);
+  const fit = { bank: [] } as unknown as FittedPose;
+  const first = Promise.withResolvers<FittedPose>();
+  const frame = { detections: [] } as unknown as FrameResult;
+  try {
+    search.submit(4, frame, first.promise);
+    search.submit(4.0003, frame, Promise.resolve(fit));
+    search.submit(4.038, frame, Promise.reject(new Error('one bad frame')));
+    search.submit(4.076, frame, Promise.resolve(fit));
+    search.submit(4.101, frame, Promise.resolve(fit));
+    const ended = search.end();
+    first.resolve(fit);
+    await ended;
+    expect(error).not.toHaveBeenCalled();
+    const frames = postMessage.mock.calls.map(([m]) => m).filter(m => m.type === 'frame');
+    expect(frames.map(({frame}) => [frame.sequence, frame.frame, frame.timestamp_ms])).toEqual([
+      [0, 4000, 4000], [1, 4076, 4076], [2, 4101, 4101],
+    ]);
+    expect(postMessage).toHaveBeenLastCalledWith({ type: 'end' });
+  } finally {
+    search.dispose();
+    vi.unstubAllGlobals();
+  }
+});

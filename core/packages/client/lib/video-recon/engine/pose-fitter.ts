@@ -29,6 +29,7 @@ export class PoseFitter {
   private pool: Pick<PoseWorkerPool,'execute'|'dispose'>;
   private stream?: BufferedPosePipeline;
   private segments = new Set<BufferedPosePipeline>();
+  private lastCameraFit?: { tick: number; result: Promise<FittedPose> };
   private dimensions = "";
   private fps = 0;
   private segment = 0;
@@ -43,7 +44,12 @@ export class PoseFitter {
     const dimensions = frame.transform.sourceWidth + "x" + frame.transform.sourceHeight;
     const configKey=JSON.stringify(options);
     if (reset || !this.stream || this.stream.ended || dimensions !== this.dimensions || Math.abs(fps - this.fps) > 0.001 || configKey!==this.configKey) {
-      if (this.stream && !this.stream.ended) void this.stream.flush().catch(() => {});
+      if (this.stream && !this.stream.ended) {
+        const previous = this.stream;
+        const release = () => this.segments.delete(previous);
+        void previous.flush().then(release, release);
+      }
+      this.lastCameraFit = undefined;
       this.activeConfig={turningStartFrame:options.turningStartFrame,centers:centerColorsForScramble(options.scramble)};
       this.configKey=configKey;
       this.stream = new BufferedPosePipeline(job => this.pool.execute(job), { fps:clockFps, ...this.activeConfig });
@@ -52,16 +58,25 @@ export class PoseFitter {
     }
     const sourceFrame = videoFrameIdentity(timestamp,{fps:clockFps}).sourceFrame, segment = this.segment,
       fittingConfig: NonNullable<FittedPose['fittingConfig']>={segment,fps:clockFps,...(frameClock?{sourceFps:fps,frameClock}:{}),...this.activeConfig};
-    return this.stream.push(pipelineFrame(frame, sourceFrame)).then(value => ({ ...value, sourceFrame,
-      fittingConfig }));
+    if (options.camera && this.lastCameraFit?.tick === sourceFrame) return this.lastCameraFit.result;
+    const result = this.stream.push(pipelineFrame(frame, sourceFrame)).then(value => ({ ...value, sourceFrame, fittingConfig }));
+    if (options.camera) this.lastCameraFit = { tick: sourceFrame, result };
+    return result;
   }
   async flush() {
     const segments = [...this.segments];
     await Promise.all(segments.map(segment => segment.flush()));
     for (const segment of segments) this.segments.delete(segment);
-    if(this.stream&&segments.includes(this.stream)&&this.stream.ended)this.stream=undefined;
+    if (this.stream && segments.includes(this.stream) && this.stream.ended) {
+      this.stream = undefined;
+      this.lastCameraFit = undefined;
+    }
   }
   dispose(cause?: Error) {
-    for (const segment of this.segments) segment.cancel(cause); this.segments.clear(); this.pool.dispose();
+    for (const segment of this.segments) segment.cancel(cause);
+    this.segments.clear();
+    this.stream = undefined;
+    this.lastCameraFit = undefined;
+    this.pool.dispose();
   }
 }

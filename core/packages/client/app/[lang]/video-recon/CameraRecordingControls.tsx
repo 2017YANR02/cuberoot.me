@@ -169,6 +169,9 @@ interface CameraRecordingControlsProps {
   trackedFrames?: number;
   review?: 'opening' | 'ready' | 'range' | 'running';
   onReview: () => void;
+  onEditRecordedFile?: () => void;
+  onSaveReviewLog?: () => void;
+  preparingReviewLog?: boolean;
 }
 
 export function SaveRecordingButton({ file }: { file: File }) {
@@ -188,7 +191,7 @@ export function SaveRecordingButton({ file }: { file: File }) {
 
 export function CameraRecordingControls({
   phase, fileOnly, scramble, onScrambleChange, recordedFile, searchError, inferenceFailure,
-  recognizedMoves, trackedFrames, review, onReview,
+  recognizedMoves, trackedFrames, review, onReview, onEditRecordedFile, onSaveReviewLog, preparingReviewLog,
 }: CameraRecordingControlsProps) {
   const t = useT();
   const recording = phase === 'recording';
@@ -215,6 +218,12 @@ export function CameraRecordingControls({
         {t('从录像重新复盘', 'Retry from recording')}
       </button>}
       <SaveRecordingButton file={recordedFile} />
+      {!busy && onEditRecordedFile && <button type="button" className="btn-secondary" onClick={onEditRecordedFile}>
+        {t('调整区间和打乱', 'Edit range and scramble')}
+      </button>}
+      {!busy && onSaveReviewLog && <button type="button" className="btn-secondary" disabled={preparingReviewLog} onClick={onSaveReviewLog}>
+        <Download size={16} aria-hidden />{preparingReviewLog ? t('核对解法中…', 'Checking the solution…') : t('保存复盘日志', 'Save reconstruction log')}
+      </button>}
     </div>}
     {review && <p role="status" className="video-recon-muted">{review === 'range'
       ? t('请选择这次还原的区间，再逐帧复盘。', 'Select the solve range to reconstruct it frame by frame.')

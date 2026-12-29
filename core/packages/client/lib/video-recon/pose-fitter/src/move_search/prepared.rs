@@ -60,6 +60,7 @@ pub struct Prepared {
     pub frame: usize,
     pub timestamp_ms: Option<u64>,
     pub held: bool,
+    pub(super) gap_bridge: bool,
     pub geometries: Vec<Geometry>,
     pub geometry_lookup: Vec<usize>,
     pub shapes: BTreeMap<usize, Shape>,
@@ -86,7 +87,11 @@ impl Prepared {
     pub fn set_motion_budget(&mut self, config: &Config, elapsed: f64) {
         self.elapsed = elapsed;
         self.limit = 90. * config.max_tps * elapsed;
-        if config.infer_scramble {
+        if self.gap_bridge {
+            // Only a unanimous support gap earns one extra quarter turn. Keep
+            // the bound on full replay too: missing fits can span many seconds.
+            self.limit = self.limit.min(270.);
+        } else if config.infer_scramble {
             // Several turns may be mechanically possible across a dropout,
             // but the video supplies no intermediate evidence to choose them.
             self.limit = self.limit.min(180.);
@@ -289,6 +294,7 @@ pub fn compile(t: &Tables, c: &Config, input: &Frame) -> Result<Prepared, String
         frame: input.frame,
         timestamp_ms: input.timestamp_ms,
         held,
+        gap_bridge: false,
         geometries,
         geometry_lookup: vec![],
         shapes,

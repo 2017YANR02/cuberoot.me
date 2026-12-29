@@ -3,7 +3,9 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReconSubmitForm from '@/app/[lang]/recon/submit/ReconSubmitForm';
-import { addRecon, checkDuplicate, getRecon, listRecons } from '@/lib/recon-api';
+import AltSubmitForm from '@/app/[lang]/recon/[id]/alt/AltSubmitForm';
+import ReconReuseModal from '@/app/[lang]/recon/submit/ReconReuseModal';
+import { addRecon, updateRecon, checkDuplicate, getRecon, listRecons, updateAlternative, addAlternative, listPersonRecons } from '@/lib/recon-api';
 import { checkReconCompletion } from '@cuberoot/shared/recon-completion';
 
 const fixture = vi.hoisted(() => ({
@@ -34,6 +36,9 @@ vi.mock('@/lib/recon-api', async original => ({
   ...await original<typeof import('@/lib/recon-api')>(),
   addRecon: vi.fn(async () => ({ id: 42 })),
   getRecon: vi.fn(),
+  listPersonRecons: vi.fn(),
+  addAlternative: vi.fn(),
+  updateAlternative: vi.fn(),
   listRecons: vi.fn(async () => []),
   updateRecon: vi.fn(async () => ({ ok: true })),
   deleteRecon: vi.fn(),
@@ -84,6 +89,7 @@ beforeEach(() => {
   vi.mocked(checkDuplicate).mockReset().mockResolvedValue({ exists: false });
   vi.mocked(checkReconCompletion).mockReset().mockResolvedValue({ status: 'unchecked' });
   vi.mocked(getRecon).mockReset();
+  vi.mocked(updateRecon).mockClear();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -103,6 +109,115 @@ function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: strin
   Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }
+
+describe('ReconSubmitForm editing', () => {
+  const solve = {
+    id: 7, event: '3bld', official: 'non_wca', person: 'Default Solver', addedById: '2025TEST01',
+    solution: "R'", wcaScramble: 'R', rawTime: 10.02, average: 18.03, execTime: 7.01,
+    memoTime: 3.01, solveNum: 2, dupReason: 'repeat_scramble', tps: 4,
+  } as Awaited<ReturnType<typeof getRecon>>;
+
+  it('offers one removal action per video and keeps a blank field after the last clear', async () => {
+    const first = 'https://example.com/1', second = 'https://example.com/2';
+    vi.mocked(getRecon).mockResolvedValueOnce({ ...solve, videoUrl: first + '\n\n' + second });
+    await render('7');
+    const removals = () => host.querySelectorAll<HTMLButtonElement>('.submit-video-heading button:not(.submit-video-add)');
+    const values = () => [...host.querySelectorAll<HTMLTextAreaElement>('.submit-video-group textarea')].map(el => el.value);
+    expect(removals()).toHaveLength(2);
+    await act(async () => removals()[0].click());
+    expect(values()).toEqual([second]);
+    expect(removals()).toHaveLength(1);
+    await act(async () => removals()[0].click());
+    expect(values()).toEqual(['']);
+    expect(removals()).toHaveLength(0);
+  });
+
+  it('keeps the unregistered reconstructor on an auth refresh during edit', async () => {
+    vi.mocked(getRecon).mockResolvedValueOnce({ ...solve, reconer: 'Other author' });
+    await render('7');
+    fixture.user = { ...fixture.user!, name: 'Refreshed editor' };
+    await render('7');
+    await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+    expect(updateRecon).toHaveBeenCalledWith(7, expect.objectContaining({
+      reconer: 'Other author', reconerId: '',
+    }));
+  });
+
+  it('preflights the same normalized scramble as the final edit', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(getRecon).mockResolvedValueOnce(solve);
+      await render('7');
+      await act(async () => setNativeValue(host.querySelector<HTMLTextAreaElement>('.submit-scramble-textarea')!, ' RU  F\n   B '));
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      const params = vi.mocked(checkDuplicate).mock.calls.at(-1)![0];
+      expect(params.wcaScramble).toBe('R U F\nB');
+      await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+      expect(updateRecon).toHaveBeenCalledWith(7, expect.objectContaining({ wcaScramble: params.wcaScramble }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops the previous duplicate immediately, ignores late matches and permits a save during debounce', async () => {
+    vi.useFakeTimers();
+    try {
+      const late = Promise.withResolvers<{ exists: boolean; id: number }>();
+      vi.mocked(checkDuplicate)
+        .mockResolvedValueOnce({ exists: true, id: 11 })
+        .mockReturnValueOnce(late.promise)
+        .mockResolvedValueOnce({ exists: false });
+      vi.mocked(getRecon).mockResolvedValueOnce({ ...solve, dupReason: undefined });
+      await render('7');
+      const change = (value: string) => act(async () =>
+        setNativeValue(host.querySelector<HTMLTextAreaElement>('.submit-scramble-textarea')!, value));
+      const waitForCheck = () => act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      await waitForCheck();
+      expect(host.querySelector('.submit-dup-reason')?.textContent).toContain('#11');
+      await change('U');
+      expect(host.querySelector('.submit-dup-reason')).toBeNull();
+      await waitForCheck();
+      await change('F');
+      expect(vi.mocked(checkDuplicate).mock.calls[1][1]?.aborted).toBe(true);
+      await waitForCheck();
+      await act(async () => late.resolve({ exists: true, id: 12 }));
+      expect(host.querySelector('.submit-dup-reason')).toBeNull();
+      await change('D');
+      await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+      expect(updateRecon).toHaveBeenCalledWith(7, expect.objectContaining({ wcaScramble: 'D', dupReason: null }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears every derived statistic when removing a solution to keep only timing', async () => {
+    vi.mocked(getRecon).mockResolvedValueOnce({ ...solve, pickupTime: 0.1, putdownTime: 0.2, stm: 1, pll: 'A' });
+    await render('7');
+    await act(async () => fixture.changeSolution!(''));
+    await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+    expect(updateRecon).toHaveBeenCalledWith(7, expect.objectContaining({
+      recordType: 'timing', solution: '', pickupTime: 0.1, putdownTime: 0.2,
+      stm: null, tps: null, oll: null, pll: null, ollShort: null, pllShort: null, freePair: null,
+      yRot: null, regrip: null, lockup: null, crossType: null, crossStm: null, f2l: null,
+      ll: null, sMove: null, crossColor: null,
+    }));
+  });
+
+  it('submits explicit clears for the result, blind times, solve number, obsolete duplicate reason and TPS', async () => {
+    vi.mocked(getRecon).mockResolvedValueOnce(solve);
+    await render('7');
+    const inputs = [...host.querySelectorAll('input')];
+    for (const value of ['10.02', '18.03', '7.01', '2']) {
+      const input = inputs.find(el => el.value === value);
+      expect(input, value).toBeDefined();
+      await act(async () => setNativeValue(input!, value === '18.03' ? '12x' : ''));
+    }
+    await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+    expect(updateRecon).toHaveBeenCalledWith(7, expect.objectContaining({
+      rawTime: null, value: '', average: null, execTime: null, memoTime: null, solveNum: null, dupReason: null, tps: null,
+    }));
+  });
+});
 
 describe('ReconSubmitForm required indicators', () => {
   it('shows red asterisk indicators on solver, event, and solution without a top legend', async () => {
@@ -179,5 +294,54 @@ describe('ReconSubmitForm required indicators', () => {
     expect(reasonField?.querySelector('[data-required-badge="true"]')).not.toBeNull();
     expect(reasonField?.classList.contains('submit-field--invalid')).toBe(true);
     expect(addRecon).not.toHaveBeenCalled();
+  });
+});
+
+describe('reconstruction draft protection', () => {
+  const solve = {
+    id: 42, event: '3x3', scramble: 'U',
+    alternatives: [{ solution: 'R', addedById: '2025TEST01', addedBy: 'Solver', createdAt: 123 }],
+  } as Awaited<ReturnType<typeof getRecon>>;
+
+  it('waits for a signed-in viewer before reading the parent or seeding the editor', async () => {
+    const user = fixture.user;
+    fixture.user = null;
+    vi.mocked(getRecon).mockResolvedValueOnce(solve);
+    const renderEditor = () => act(async () => root.render(createElement(AltSubmitForm, { parentId: '42', editIdx: 0 })));
+    await renderEditor();
+    expect(getRecon).not.toHaveBeenCalled();
+    fixture.user = user;
+    await renderEditor();
+    expect(getRecon).toHaveBeenCalledOnce();
+    expect(host.querySelector<HTMLTextAreaElement>('[data-editor]')?.value).toBe('R');
+  });
+
+  it.each(['add', 'edit'])('keeps the %s form and input mounted on save failure', async mode => {
+    vi.mocked(getRecon).mockResolvedValueOnce(solve);
+    if (mode === 'add') vi.mocked(addAlternative).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    else vi.mocked(updateAlternative).mockRejectedValueOnce(Object.assign(new Error('Changed'), { status: 409 }));
+    await act(async () => root.render(createElement(AltSubmitForm, { parentId: '42', editIdx: mode === 'edit' ? 0 : undefined })));
+    const editor = host.querySelector<HTMLTextAreaElement>('[data-editor]')!;
+    await act(async () => fixture.changeSolution!("R U R'"));
+    const save = host.querySelector<HTMLButtonElement>('.submit-actions .recon-btn-edit')!;
+    await act(async () => save.click());
+    expect(host.querySelector('[data-editor]')).toBe(editor);
+    expect(editor.value).toBe("R U R'");
+    expect(host.querySelector('[role=alert]')?.textContent).toBeTruthy();
+    expect(save.disabled).toBe(false);
+  });
+
+  it('discards a late reuse response after closing the picker', async () => {
+    const onClose = vi.fn();
+    const onPick = vi.fn();
+    const pending = Promise.withResolvers<typeof solve>();
+    vi.mocked(listPersonRecons).mockResolvedValueOnce([solve]);
+    vi.mocked(getRecon).mockReturnValueOnce(pending.promise);
+    await act(async () => root.render(createElement(ReconReuseModal, { wcaId: '2025TEST01', isZh: true, onClose, onPick })));
+    await act(async () => host.querySelector<HTMLButtonElement>('.rr-card')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.rr-close')!.click());
+    expect(onClose).toHaveBeenCalledOnce();
+    await act(async () => pending.resolve(solve));
+    expect(onPick).not.toHaveBeenCalled();
   });
 });

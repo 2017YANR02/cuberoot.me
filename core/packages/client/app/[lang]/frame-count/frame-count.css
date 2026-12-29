@@ -8,9 +8,9 @@
   --classic-dark-background: #171717;
 }
 
-/* 数帧工作区本身占满一屏，禁用根容器滚动。 */
-html:has(.frame-count-page) {
-  overflow: hidden;
+/* Only the side-by-side workspace scrolls inside the panels. */
+@media (min-width: 769px), (min-width: 640px) and (max-height: 500px) {
+  html:has(.frame-count-page) { overflow: hidden; }
 }
 
 /* ── 页面基础 ── */
@@ -794,8 +794,7 @@ html:has(.frame-count-page) {
 
 .fc-seek-filmstrip { display: flex; flex-direction: column; height: 100%; position: relative; padding: 0 14px; }
 .fc-seek-filmstrip .video-timeline-trimmer { margin: 0; min-height: 0; flex: 1; }
-.fc-seek-filmstrip .video-timeline-time { bottom: 2px; transform: none; font-size: .65rem; }
-.fc-seek-filmstrip[data-trailing=true] .video-timeline-time { transform: translateX(-100%); }
+.fc-seek-filmstrip .video-timeline-time { bottom: 2px; font-size: .65rem; }
 .fc-seek-filmstrip .video-source-filmstrip { height: 100%; }
 .fc-controls-wrap {
   padding: 0.75rem 1rem;

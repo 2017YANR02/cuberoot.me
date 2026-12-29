@@ -62,7 +62,9 @@ impl TemporalSearch {
                         frame.timestamp_ms = Some(trial.times[ordinal]);
                     }
                 }
-                if engine.push(frame).is_err() {
+                let bridge = self.gap_trial.as_ref()
+                    .is_some_and(|trial| trial.bridge[self.replay[ordinal]]);
+                if engine.push_sample(frame, bridge).is_err() {
                     self.finish(None);
                     return;
                 }
@@ -71,7 +73,13 @@ impl TemporalSearch {
             if self.next == self.replay.len() {
                 if engine.end().is_err() {
                     self.finish(None);
-                } else if self.candidate.is_none() && self.replay.len() == self.frames.len() {
+                } else if self.candidate.is_some() {
+                    // A forward-only win on an ambiguous early view would truncate
+                    // the replay even though the reverse anchor is much later.
+                    if let Some(search) = &engine.bidirectional {
+                        engine.frontier.minimum_solution_depth = search.anchor_depth();
+                    }
+                } else if self.replay.len() == self.frames.len() {
                     // Full-density evidence retry only. It must pass the same
                     // independent, unmodified bidirectional replay as other retries.
                     if let Some(search) = engine.bidirectional.as_mut() {
@@ -165,7 +173,7 @@ impl TemporalSearch {
         let mut config = self.config.clone();
         config.state_limit = remaining;
 
-        if let Some(candidate) = self.candidate.take() {
+        if let Some(mut candidate) = self.candidate.take() {
             // Reaching the solved state is insufficient. Both searches must
             // independently describe the same moves, allowing adjacent turns
             // of the same axis to combine or cancel.
@@ -173,15 +181,13 @@ impl TemporalSearch {
                 && result["solved_anchor_frame"].is_number()
                 && same_turns(&engine.tables, &candidate, &result)
             {
+                // Both cadence retries and gap retries can omit source frames.
+                // Only the scramble comes from the candidate, never its timeline.
+                result["inferred_scramble"] = candidate["inferred_scramble"].take();
                 if let Some(trial) = self.gap_trial.take() {
-                    // Use the verified source timeline, including moves inside
-                    // skipped spans. Do not export the accelerated candidate.
-                    result["inferred_scramble"] = candidate["inferred_scramble"].clone();
                     result["skipped_spans"] = Value::Array(trial.spans);
-                    self.finish(Some(result));
-                } else {
-                    self.finish(Some(candidate));
                 }
+                self.finish(Some(result));
                 return;
             }
             self.gap_trial = None;
@@ -240,7 +246,7 @@ impl TemporalSearch {
         if self.gap_trial.is_none() {
             let Some(times) = self.frames.iter().map(|f| f.timestamp_ms).collect::<Option<Vec<_>>>() else { return false };
             if times.windows(2).any(|pair| pair[0] >= pair[1]) { return false; }
-            self.gap_trial = Some(GapTrial { times, spans: vec![] });
+            self.gap_trial = Some(GapTrial { times, spans: vec![], bridge: vec![false; self.frames.len()] });
             self.replay = (0..self.frames.len()).collect();
         }
         let trial = self.gap_trial.as_mut().unwrap();
@@ -253,7 +259,10 @@ impl TemporalSearch {
             "at_ms": self.frames[self.replay[b]].timestamp_ms,
             "count": b - a - 1,
         }));
-        let removed = trial.times[b - 1] - start;
+        // Retain up to the support window instead of just the last sample
+        // interval. The mechanical cap applies only inside the identified gap.
+        trial.bridge[self.replay[a] + 1..=self.replay[b]].fill(true);
+        let removed = (end - start).saturating_sub(500);
         for time in &mut trial.times[b..] { *time -= removed; }
         trial.times.drain(a + 1..b);
         self.replay.drain(a + 1..b);
@@ -313,6 +322,7 @@ impl TemporalSearch {
 struct GapTrial {
     times: Vec<u64>,
     spans: Vec<Value>,
+    bridge: Vec<bool>,
 }
 
 fn shared_gap(result: &Value) -> Option<(u64, u64)> {
@@ -424,10 +434,10 @@ mod tests {
         mixed["opening_diagnostic"]["rejections"][1]["at_ms"] = 730.into();
         assert!(!search.try_skip_gap(&mixed));
         assert!(search.try_skip_gap(&failure(100, 700)));
-        assert!(search.try_skip_gap(&failure(320, 930)));
+        assert!(search.try_skip_gap(&failure(630, 1240)));
         assert_eq!(search.replay, vec![0, 3, 4, 7]);
         let trial = search.gap_trial.unwrap();
-        assert_eq!(trial.times, vec![100, 290, 320, 520]);
+        assert_eq!(trial.times, vec![100, 600, 630, 1130]);
         assert_eq!(trial.spans[1], json!({"from_ms":730,"at_ms":1340,"count":2}));
         assert_eq!(search.frames[7].timestamp_ms, Some(1340));
     }

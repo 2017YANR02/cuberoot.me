@@ -3,7 +3,10 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { useTimer, type TimerHandle } from '@/app/[lang]/timer/_shared/useTimer';
-import { cameraTimerMoves, useCameraTimerCapture } from '@/app/[lang]/timer/_shared/useCameraTimerCapture';
+import { checkReconCompletion } from '@cuberoot/shared/recon-completion';
+import { decodeTimerSolve } from '@cuberoot/shared/timer/persistence';
+import { decodeGyroTrack } from '@cuberoot/shared/smart-cube/gyro-track';
+import { cameraTimerSolvePatch, cameraTimerMoves, useCameraTimerCapture } from '@/app/[lang]/timer/_shared/useCameraTimerCapture';
 import type { TimerReconstructionResult } from '@/lib/video-recon/engine/cube-timer';
 import type { MoveSearchResult } from '@/lib/video-recon/engine/move-search-types';
 import { TIMER_CAMERA_END_VIEW_SECONDS } from '@/lib/video-recon/engine/cube-timer';
@@ -95,10 +98,27 @@ it('requests camera access on click before the preview loads and releases an aba
   }
 });
 
-it('uses the ordinary timer clock and delivers verified camera moves to the same attempt once', async () => {
+it.each([
+  { scramble: "U' R' F2 B", raw: ["B'", 'F', 'F', 'R', 'U'], ticks: [367, 400, 433, 800, 933], motion: [0, 367], kind: "slice" },
+  { scramble: 'R L', raw: ["L'", "R'"], ticks: [367, 800], motion: [0, 333, 367, 400], kind: "wide" },
+])('persists $kind notation with camera orientation and ordinary timer timestamps once', async ({scramble, raw, ticks, motion, kind}) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
-  const startTimerSolve = vi.fn();
+  // Start U/F toward the camera, then rotate the core during the layer turn.
+  const a = 2 * Math.PI / (3 * Math.sqrt(3));
+  const startTimerSolve = vi.fn(() => Array.from({ length: 35 }, (_, frame) => {
+    const progress = Math.min(1, Math.max(0, (frame - 9) / 3));
+    const params = kind === "wide" ? [(1 + progress) * Math.PI / 2, 0, 0]
+      : frame < 11 ? [Math.PI / 2, 0, 0] : [a, -a, -a];
+    const angles = [kind === "wide" && progress < 1 ? -90 * progress : 0, 0, 0];
+    return {
+      timestamp: 4 + frame / 30,
+      result: { fittedPose: {
+        sourceFrame: 4000 + Math.round(frame * 1000 / 30), pose: { rvec: params, tvec: [0, 0, 10] },
+        bank: [{ axis: 0, params, angles }],
+      } },
+    };
+  }));
   const stopTimerSolve = vi.fn();
   const recorded = vi.fn();
   const completed = vi.fn();
@@ -113,7 +133,7 @@ it('uses the ordinary timer clock and delivers verified camera moves to the same
   function Harness() {
     const camera = useCameraTimerCapture(completed);
     timer = useTimer(({ timeMs }) => recorded(camera.stop('333', timeMs), timeMs),
-      startedAt => camera.start('R', startedAt));
+      startedAt => camera.start(scramble, startedAt));
     return createElement('button', { onClick: () => camera.attach(workspace) }, 'Attach camera');
   }
 
@@ -127,8 +147,8 @@ it('uses the ordinary timer clock and delivers verified camera moves to the same
     act(() => timer.onPressDown());
     act(() => vi.advanceTimersByTime(1500));
     act(() => timer.onPressUp());
-    expect(startTimerSolve).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'R', performance.timeOrigin + performance.now());
-    const [id, , start] = startTimerSolve.mock.calls[0];
+    expect(startTimerSolve).toHaveBeenCalledExactlyOnceWith(expect.any(String), scramble, performance.timeOrigin + performance.now());
+    const [id, , start] = vi.mocked(workspace.startTimerSolve).mock.calls[0];
     act(() => vi.advanceTimersByTime(2750));
     act(() => timer.onPressDown());
     expect(recorded).toHaveBeenCalledExactlyOnceWith(id, 2750);
@@ -137,15 +157,30 @@ it('uses the ordinary timer clock and delivers verified camera moves to the same
 
     results[id] = {
       status: 'solved',
-      config: { scramble: 'R', fps: 1000, source_fps: 30, requested_start_seconds: 4, source_origin_seconds: 3.7, source_end_seconds: 7 },
-      result: { status: 'solved', steps: [{ frame_index: 4500, state_moves: ["R'"], geometry_option_index: null }] } as MoveSearchResult,
+      config: { scramble, fps: 1000, source_fps: 30, requested_start_seconds: 4, source_origin_seconds: 3.7, source_end_seconds: 7 },
+      result: { status: 'solved', steps: raw.map((m, index) => ({
+        frame_index: 4000 + ticks[index], state_moves: [m], geometry_option_index: 0,
+      })) } as MoveSearchResult,
     };
     await act(async () => {
       listeners.forEach(listener => listener());
       listeners.forEach(listener => listener());
-      await vi.waitFor(() => expect(completed).toHaveBeenCalledExactlyOnceWith({
-        id, event: '333', elapsedMs: 2750, moves: [{ m: "R'", ts: 500 }],
-      }));
+      await vi.waitFor(() => expect(completed).toHaveBeenCalledOnce());
+      const [capture] = completed.mock.calls[0];
+      expect(capture).toMatchObject({ id, event: '333', elapsedMs: 2750 });
+      const persisted = decodeTimerSolve(JSON.parse(JSON.stringify({
+        id, event: '333', timeMs: 2750, ts: Date.now(), scramble, penalty: 'ok',
+        ...cameraTimerSolvePatch(capture),
+      })), '333');
+      expect(persisted?.moves).toEqual(raw.map((m, i) => ({ m, ts: ticks[i] })));
+      expect(decodeGyroTrack(persisted?.gyro)).toMatchObject(motion.map(tMs => ({ frame: 'scramble', tMs })));
+      const result = persisted!.videoNotation!.result;
+      expect(result).toMatchObject({ seconds: 2.75, solveStartMs: 0, cameraNotation: true });
+      // Automatic grip selection can rename axes. Verify the physical turn
+      // type and replay the saved notation from its actual opening.
+      expect(result.lines.flatMap(line => line.moves).join(' ')).toMatch(kind === 'wide' ? /\b[urfdlb]'/ : /[MES]'/);
+      await expect(checkReconCompletion({ event: '3x3', scramble: result.scramble, solution: result.text }))
+        .resolves.toMatchObject({ status: 'solved' });
     });
   } finally {
     act(() => root.unmount());
@@ -201,6 +236,80 @@ it('ends each original movie after the tail, cuts overlapping tails, and discard
   } finally {
     act(() => root.unmount());
     vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([false, true])('recovers measured poses after a terminal source error (disconnected before stop: %s)', async disconnected => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const file = new File(['movie'], 'take.mp4');
+  const completed = vi.fn();
+  const order: string[] = [];
+  let notify!: () => void;
+  const stream = { active: true };
+  const recorder = { result: Promise.resolve(file), stop: vi.fn(() => Promise.resolve(file)), cancel: vi.fn(), frames: undefined };
+  if (disconnected) vi.mocked(startCameraRecording).mockReturnValueOnce(recorder);
+  let failure = '';
+  const workspace = {
+    getSnapshot: () => ({ timerReady: true, stream: disconnected ? stream : undefined, timerReconstructions: {}, poseError: 'one bad fit', mediaError: failure }),
+    startTimerSolve: vi.fn(), stopTimerSolve: vi.fn(), cancelTimerSearch: () => order.push('cancel'),
+    subscribe(listener: () => void) { notify = listener; return () => {}; },
+  } as unknown as VideoWorkspace;
+  const fit = {
+    sourceFrame: 501, pose: { rvec: [0, 0, 0], tvec: [0, 0, 10] },
+    bank: [{ axis: 0, params: [0, 0, 0], angles: [0, 0, 0] }],
+  };
+  const review = {
+    subscribe: (listener: () => void) => { notify = listener; return () => {}; },
+    getSnapshot: () => ({
+      cameraRecordingPhase: 'complete',
+      cameraRecordingReplay: { frames: [{ timestamp: 0.5006, result: { fittedPose: fit } }] },
+      cameraRecordingResult: { status: 'solved',
+        config: { scramble: 'R', fps: 1000, source_fps: 30, requested_start_seconds: 0 },
+        result: { status: 'solved', steps: [{ frame_index: 501, geometry_option_index: 0, state_moves: ["R'"] }] } },
+    }),
+    setScramble: (s: string) => order.push(s),
+    reviewRecordedFile: (_: string, movie: File) => { expect(movie).toBe(file); order.push('review'); },
+    loadModel: () => notify(),
+    cleanup: vi.fn(),
+  };
+  const create = vi.mocked(createVideoWorkspace).mockClear();
+  create.mockReturnValueOnce(review as unknown as VideoWorkspace);
+  const observe = vi.spyOn(await import('@/lib/video-recon/solve-analysis'), 'observeVideoSolve');
+  let camera!: ReturnType<typeof useCameraTimerCapture>;
+  function Harness() {
+    camera = useCameraTimerCapture(completed);
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  try {
+    act(() => root.render(createElement(Harness)));
+    act(() => camera.attach(workspace));
+    act(() => camera.start('R', 10, disconnected ? undefined : file));
+    stream.active = false;
+    await act(async () => {
+      camera.stop('333', 1000);
+      await Promise.resolve();
+      if (disconnected) {
+        expect(recorder.stop).toHaveBeenCalledOnce();
+        expect(recorder.cancel).not.toHaveBeenCalled();
+      } else {
+        expect(create).not.toHaveBeenCalled();
+        expect(completed).not.toHaveBeenCalled();
+        failure = 'camera ended';
+        notify();
+      }
+      await vi.waitFor(() => expect(completed).toHaveBeenCalledOnce());
+    });
+    expect(order).toEqual(['cancel', 'R', 'review']);
+    expect(observe.mock.calls[0][2]).toMatchObject([{ frame: 501, timestamp: 0.5006, pose: { axis: 0 } }]);
+    expect(completed.mock.calls[0][0]).toMatchObject({ fileRecovery: true, moves: [{m:"R'", ts:501}] });
+    expect(decodeGyroTrack(completed.mock.calls[0][0].gyro)).toMatchObject([{ frame: 'scramble', tMs: 501 }]);
+    expect(completed.mock.calls[0][0].videoNotation.result.text).toContain("R'");
+    expect(review.cleanup).toHaveBeenCalledOnce();
+  } finally {
+    observe.mockRestore();
+    act(() => root.unmount());
     vi.unstubAllGlobals();
   }
 });
