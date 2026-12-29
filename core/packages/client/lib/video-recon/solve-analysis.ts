@@ -50,7 +50,7 @@ export function observeVideoSolve(scramble: string, steps: readonly MoveStep[], 
   const movesAt = (frame: number) => timeMs(Math.max(0, (measuredTimes.get(frame) ?? frame / clockFps) - start));
   const commits = solveCommits(scramble, steps);
   const turns = commits.filter(step => step.state_moves.some(isLayerTurn));
-  const gestures = measuredGestureTimes(commits, rows, start, clockFps);
+  const gestures = measuredGestureTimes(commits, rows, start, fps);
   function boundary(step: MoveStep | undefined, edge: 'start' | 'end') {
     if (!step) return 0;
     const commitMs = movesAt(step.frame_index);

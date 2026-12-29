@@ -71,3 +71,17 @@ it('preserves both gesture assignments when the wide turn and slice settle on on
     wide.mockRestore();
   }
 });
+
+it.each([24, 25, 30])('measures the full moving layer across a missing frame at %i fps on a millisecond clock', fps => {
+  // Include larger gaps on both sides, which must not extend the solve.
+  const gap = Math.ceil(2000 / fps);
+  const rows: MeasuredCubeFrame[] = [700, 1000 - gap, 1000, 1000 + gap, 1300].map(frame => ({
+    frame, timestamp: frame / 1000, pose: {
+      rotation: axisAngle([0, 0, 0]), axis: 2, angles: [0, 0, -45], state: { colors: [], stickers: [], moves: [] },
+    },
+  }));
+  const result = observeVideoSolve("U'", [step(1000, 'U')], rows, fps, .5, 1.5, 1000);
+  expect(result.solveStartMs).toBe(500 - gap);
+  expect(result.timeMs).toBe(2 * gap);
+  expect(result.moves).toEqual([{ m: 'U', ts: 500 }]);
+});
