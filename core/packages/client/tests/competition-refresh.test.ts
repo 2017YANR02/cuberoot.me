@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react';
+import { act, createElement, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCompetitionRecheck, useCompetitionWindow } from '@/app/[lang]/wca/comp/[slug]/useCompetitionRecheck';
@@ -293,4 +293,18 @@ it('shows live links from the venue day before the first round, regardless of th
   expect(host.textContent).toBe('');
   await act(async () => vi.advanceTimersByTimeAsync(5 * 3600_000));
   expect(host.textContent).toBe('Live');
+});
+
+it.each([
+  ['2026-12-11', false],
+  ['2026-12-04', true],
+] as const)('uses cached dates on the first render without switching request modes (%s)', async (date, past) => {
+  const load = vi.fn();
+  function Initial() {
+    const { upcoming, beforeVenueDay, past } = useCompetitionWindow(null, { start_date: date, end_date: date }, 'Asia/Shanghai');
+    useEffect(() => { load({ upcoming, beforeVenueDay, past }); }, [upcoming, beforeVenueDay, past]);
+    return null;
+  }
+  await act(async () => root.render(createElement(Initial)));
+  expect(load.mock.calls).toEqual([[{ upcoming: false, beforeVenueDay: false, past }]]);
 });

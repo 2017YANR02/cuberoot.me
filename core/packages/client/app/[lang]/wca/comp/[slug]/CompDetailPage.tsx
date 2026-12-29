@@ -1760,7 +1760,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
               {showAdminLiveMeta && !showAlertMeta && (
                 <span className="comp-detail-fetched">
                   {tr({ zh: '更新于', en: 'Updated'
-                  })} {new Date(data.latestRoundAt ?? data.fetchedAt).toLocaleTimeString(isZh ? 'zh-CN' : 'en-US', { timeZone: zone })}
+                  })} {formatCompDateTime(data.latestRoundAt ?? data.fetchedAt, zone)}
                 </span>
               )}
               {showAdminLiveMeta && <LiveIndicator status={wsStatus} isZh={isZh} source={isWcaLive ? 'wca_live' : 'cubing'} />}

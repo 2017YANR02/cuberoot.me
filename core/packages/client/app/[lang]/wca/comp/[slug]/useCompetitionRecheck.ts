@@ -20,7 +20,9 @@ export function useCompetitionWindow(
     if (venueZone && isValidZone(venueZone)) return wallToUtc(venueZone, midnight).getTime();
     return competitionWindow({ startDate }, 0).wakeAt;
   }, [startDate, firstRoundAt, venueZone]);
-  const [now, setNow] = useState<number | null>(null);
+  // The keyed Competition mounts after hydration. Use the real clock immediately
+  // so cached dates do not flip links and request gates on the first effect.
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const sync = () => {
@@ -36,8 +38,8 @@ export function useCompetitionWindow(
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', sync); };
   }, [firstRoundAt, startDate, endDate, liveDay]);
   return {
-    ...competitionWindow({ firstRoundAt, startDate, endDate }, now ?? 0),
-    beforeVenueDay: liveDay !== undefined && (now ?? 0) < liveDay,
+    ...competitionWindow({ firstRoundAt, startDate, endDate }, now),
+    beforeVenueDay: liveDay !== undefined && now < liveDay,
   };
 }
 
