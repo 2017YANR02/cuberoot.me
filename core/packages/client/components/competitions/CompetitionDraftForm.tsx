@@ -19,7 +19,7 @@ import { competitionRefundText } from './competition-registration';
 import { CompetitionWorkspaceSplit } from './CompetitionWorkspaceSplit';
 import { useLang } from '@/i18n/tr';
 import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
-import { competitionDateInput, competitionDateIso, competitionDateTime } from '@/lib/competition-date';
+import { competitionDateInput, competitionDateIso, competitionDateMs, competitionDateTime } from '@/lib/competition-date';
 import { competitionWorkspaceHref } from '@/lib/competition-links';
 import {
   createOnlineCompetition, publishOnlineCompetition, updateCompetitionDraft,
@@ -232,8 +232,9 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
   };
   const refundPolicy = refundTemplate === 'custom' ? refund.trim() : templateLabels[refundTemplate];
   const requiredDates = [dates.registrationOpensAt, dates.registrationClosesAt, dates.startsAt, dates.endsAt];
-  const validTime = (value: string) => !!value && Number.isFinite(Date.parse(value + ':00+08:00'));
-  const validDates = requiredDates.every(validTime);
+  const validTime = (value: string) => Number.isFinite(competitionDateMs(value));
+  const [opens, closes, starts, ends] = requiredDates.map(competitionDateMs);
+  const validDates = [opens, closes, starts, ends].every(Number.isFinite);
   const detailIssue = !selectedOrganization ? t('请选择主办组织。', 'Choose an organizer.')
     : !titleZh.trim() && !titleEn.trim() ? t('请填写比赛名称。', 'Enter a competition name.') : '';
   const feeIssue = t('金额须为 0 至 100000 元，最多两位小数。', 'Enter 0 to 100,000 CNY with up to two decimal places.');
@@ -250,9 +251,9 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
     : mode !== 'supervised' && previewRows.reduce((sum, row) => sum + (row.capacity ?? 0), 0) > 1000000
       ? t('各项目名额合计不能超过 1000000。', 'Combined capacity cannot exceed 1,000,000.') : '';
   const scheduleIssue = !validDates ? t('请填写时间安排中的必填项。', 'Complete the required schedule fields.')
-    : dates.registrationOpensAt >= dates.registrationClosesAt || dates.startsAt >= dates.endsAt || dates.registrationClosesAt > dates.startsAt
+    : opens >= closes || starts >= ends || closes > starts
       ? t('请按顺序设置报名和比赛时间。', 'Set registration and competition times in chronological order.')
-      : paidBracket && Date.parse(competitionDateIso(dates.startsAt)) - Date.parse(competitionDateIso(dates.registrationClosesAt)) < COMPETITION_PAID_BRACKET_LEAD_MS
+      : paidBracket && starts - closes < COMPETITION_PAID_BRACKET_LEAD_MS
         ? bracketNotice
       : mode === 'offline' && (!venue.city.trim() || !venue.address.trim()) ? t('请填写城市和场馆地址。', 'Enter the city and venue address.') : '';
 
