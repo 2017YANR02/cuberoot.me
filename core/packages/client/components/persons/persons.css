@@ -1338,6 +1338,8 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
 .wp-cell-narrow { text-align: center; }
 .wp-cell-mono { font-family: var(--font-mono); font-size: var(--wp-type-body, 0.82rem); }
 .wp-cell-date { color: var(--wp-text-sub); }
+.wp-cell-date, .wp-cell-comp-date, .wp-bycomp-date, .wp-rc-comp-date,
+.wp-pb-cell-date, .wp-pb-history-date, .wp-ms-date { white-space: nowrap; }
 .wp-cell-comp { display: flex; align-items: center; gap: 8px; min-width: 200px; }
 .wp-link-comp { color: var(--wp-blue); text-decoration: none; font-weight: 500; }
 .wp-link-comp:hover { color: var(--wp-accent); text-decoration: underline; }
@@ -1436,7 +1438,7 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
 .wp-ms-chip.mt-pod   { border-color: var(--wp-gold); color: var(--wp-gold); }
 .wp-ms-chip.mt-bf    { border-color: var(--wp-orange); color: var(--wp-orange); }
 .wp-ms-chip.mt-rec   { border-color: var(--wp-pink); color: var(--wp-pink); }
-.wp-ms-chip.mt-gs    { border-color: #1f3f78; color: #1f3f78; }
+.wp-ms-chip.mt-gs    { border-color: currentColor; color: var(--wp-text); }
 .wp-ms-chip.mt-cb    { border-color: var(--wp-text-mute); color: var(--wp-text-mute); }
 
 /* ── Lit cities ─────────────────────────────────────────────────── */
@@ -1521,7 +1523,8 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
     .wp-pr-table thead th, .wp-pr-table tbody th, .wp-pr-table tbody td { padding: 6px 6px; }
     .wp-rank { font-size: var(--wp-type-label, 0.78rem); }
     .wp-bycomp-table thead th, .wp-bycomp-table tbody td { padding: 6px 6px; }
-    .wp-ms-date { flex-basis: 78px; }
+    .wp-combos-bodies { grid-template-columns: minmax(0, 1fr); }
+    .wp-ms-date { flex-basis: auto; }
 }
 
 /* ── 直播·非官方成绩(成绩 tab 内联;官方收录后自动消失)──────────────────── */
