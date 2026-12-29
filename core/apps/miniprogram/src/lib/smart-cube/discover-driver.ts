@@ -1,13 +1,14 @@
 import { miniProgramApi } from '../platform';
 import { tr } from '../i18n';
-import { matchesGanV2Name } from '@cuberoot/shared/smart-cube/gan-v2';
-import { matchesGanV3Name } from '@cuberoot/shared/smart-cube/gan-v3';
-import { matchesGanV4Name } from '@cuberoot/shared/smart-cube/gan-v4';
-import { matchesGiikerName } from '@cuberoot/shared/smart-cube/giiker';
-import { matchesGoCubeName } from '@cuberoot/shared/smart-cube/gocube';
-import { matchesMoyuName } from '@cuberoot/shared/smart-cube/moyu';
-import { matchesMoyu32Name } from '@cuberoot/shared/smart-cube/moyu32';
-import { matchesQiyiName } from '@cuberoot/shared/smart-cube/qiyi';
+import { GAN_V1_META_SERVICE_UUID, GAN_V1_SERVICE_UUID } from '@cuberoot/shared/smart-cube/gan-v1';
+import { GAN_V2_SERVICE_UUID, matchesGanV2Name } from '@cuberoot/shared/smart-cube/gan-v2';
+import { GAN_V3_SERVICE_UUID, matchesGanV3Name } from '@cuberoot/shared/smart-cube/gan-v3';
+import { GAN_V4_SERVICE_UUID, matchesGanV4Name } from '@cuberoot/shared/smart-cube/gan-v4';
+import { GIIKER_DATA_SERVICE_UUID, GIIKER_RW_SERVICE_UUID, matchesGiikerName } from '@cuberoot/shared/smart-cube/giiker';
+import { GOCUBE_SERVICE_UUID, matchesGoCubeName } from '@cuberoot/shared/smart-cube/gocube';
+import { MOYU_SERVICE_UUID, matchesMoyuName } from '@cuberoot/shared/smart-cube/moyu';
+import { MOYU32_SERVICE_UUID, matchesMoyu32Name } from '@cuberoot/shared/smart-cube/moyu32';
+import { QIYI_SERVICE_UUID, matchesQiyiName } from '@cuberoot/shared/smart-cube/qiyi';
 import {
   beginBleResourceCleanup,
   bleRuntimeInfo,
@@ -16,6 +17,7 @@ import {
   createBleDiagnostic,
   describeBleDevice,
   ignoreBleFailure,
+  normalizeBleUuid,
   invokeBleCleanupForLease,
   invokeBleWithLateCleanupForLease,
   raceBleAbortWithLateCleanup,
@@ -47,16 +49,24 @@ export interface DiscoveredCubeAdapter {
 const DEFAULT_SCAN_TIMEOUT_MS = 6_000;
 const SCAN_UPDATE_THROTTLE_MS = 150;
 
+// Keep protocol identifiers in the shared drivers. WeChat may expose the
+// advertisement as short iOS UUIDs or only as keys in serviceData.
+const advertisedDrivers = new Map<string, DetectableSmartCubeDriver>([
+  [GAN_V4_SERVICE_UUID, 'gan-v4'], [GAN_V3_SERVICE_UUID, 'gan-v4'], [GAN_V2_SERVICE_UUID, 'gan-v4'],
+  [GIIKER_DATA_SERVICE_UUID, 'giiker'], [GIIKER_RW_SERVICE_UUID, 'giiker'],
+  [GOCUBE_SERVICE_UUID, 'gocube'], [MOYU_SERVICE_UUID, 'moyu'], [MOYU32_SERVICE_UUID, 'moyu32'],
+]);
+
 export function classifySmartCubeDriver(
   device: DiscoveredDevice | string,
 ): DetectableSmartCubeDriver | null {
+  if (typeof device !== 'string' && device.connectable === false) return null;
   const names = (typeof device === 'string'
     ? [device]
     : [device.name, device.localName])
     .map((name) => name?.trim() ?? '')
     .filter(Boolean);
   const matches = (matcher: (name: string) => boolean): boolean => names.some(matcher);
-  if (names.length === 0) return null;
 
   if (matches(matchesGoCubeName)) return 'gocube';
   if (matches(matchesQiyiName)) return 'qiyi';
@@ -65,7 +75,18 @@ export function classifySmartCubeDriver(
   if (matches(matchesGanV4Name) || matches(matchesGanV3Name)) return 'gan-v4';
   if (matches(matchesGiikerName)) return 'giiker';
   if (matches(matchesGanV2Name)) return 'gan-v4';
-  return null;
+  if (typeof device === 'string') return null;
+  const services = new Set([...(device.advertisServiceUUIDs ?? []), ...Object.keys(device.serviceData ?? {})]
+    .map(normalizeBleUuid));
+  for (const uuid of services) {
+    const driver = advertisedDrivers.get(uuid);
+    if (driver) return driver;
+  }
+  // FFF0 is shared. GAN Gen1 also uses Device Information (180A).
+  // Never accept 180A on its own or assume a named generic FFF0 peripheral is a cube.
+  if (names.length) return null;
+  if (services.has(GAN_V1_SERVICE_UUID) && services.has(GAN_V1_META_SERVICE_UUID)) return 'gan-v4';
+  return services.has(QIYI_SERVICE_UUID) ? 'qiyi' : null;
 }
 
 interface DiscoveryOptions<Driver> {

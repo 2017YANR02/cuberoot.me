@@ -42,6 +42,28 @@ describe('classifySmartCubeDriver', () => {
     expect(classifySmartCubeDriver(name)).toBe(expected);
   });
 
+  it.each([
+    [['00000010-0000-FFF7-FFF6-FFF5FFF4FFF0'], 'gan-v4'],
+    [['8653000a-43e6-47b7-9cb0-5fc21d4ae340'], 'gan-v4'],
+    [['6e400001-b5a3-f393-e0a9-e50e24dc4179'], 'gan-v4'],
+    [['FFF0', '180A'], 'gan-v4'],
+    [['FFF0'], 'qiyi'],
+    [['AaDb'], 'giiker'],
+    [['0000AAAA'], 'giiker'],
+    [['6e400001-b5a3-f393-e0a9-e50e24dcca9e'], 'gocube'],
+    [['1000'], 'moyu'],
+    [['0783b03e-7735-b5a0-1760-a305d2795cb0'], 'moyu32'],
+    [['180a', '180f'], null],
+  ] as const)('uses advertised services %j when no name was broadcast', (services, expected) => {
+    expect(classifySmartCubeDriver({ deviceId: 'cube', name: ' ', localName: '', advertisServiceUUIDs: [...services] })).toBe(expected);
+  });
+
+  it('prefers recognized names over overlapping services and accepts service data alone', () => {
+    expect(classifySmartCubeDriver({ deviceId: 'cube', name: 'QY-QYSC-X-12AF', advertisServiceUUIDs: ['180A', 'FFF0'] })).toBe('qiyi');
+    expect(classifySmartCubeDriver({ deviceId: 'cube', serviceData: { AADB: new ArrayBuffer(1) } })).toBe('giiker');
+    expect(classifySmartCubeDriver({ deviceId: 'cube', connectable: false, advertisServiceUUIDs: ['1000'] })).toBeNull();
+  });
+
   it('falls back to the advertised local name when the display name is generic', () => {
     expect(classifySmartCubeDriver({
       deviceId: 'cube-1',
@@ -81,6 +103,9 @@ describe('discoverSmartCubeDriver', () => {
             deviceId: 'cube-1',
             localName: 'GAN16ui_C2AF',
             name: 'Bluetooth Device',
+          }, {
+            deviceId: 'cube-2',
+            advertisServiceUUIDs: ['AADB'],
           }],
         }));
       }),
@@ -95,6 +120,12 @@ describe('discoverSmartCubeDriver', () => {
           name: 'Bluetooth Device',
         },
         driver: 'gan-v4',
+      }, {
+        device: {
+          deviceId: 'cube-2',
+          advertisServiceUUIDs: ['AADB'],
+        },
+        driver: 'giiker',
       }]);
 
     expect(offBluetoothDeviceFound).toHaveBeenCalledOnce();

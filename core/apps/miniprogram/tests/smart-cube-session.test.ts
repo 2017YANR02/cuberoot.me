@@ -511,6 +511,18 @@ describe('SmartCubeSession', () => {
     expect(driverMocks.connectGanV4).toHaveBeenCalledOnce();
   });
 
+  it('keeps a visible driver label for devices without a broadcast name', async () => {
+    const session = new SmartCubeSession();
+    await startSession(session, 'j'.repeat(32));
+    driverMocks.discoverSmartCubeDriver.mockResolvedValue([
+      { device: { deviceId: 'cube-1', name: ' ', localName: '' }, driver: 'gan-v4' },
+    ]);
+    const labels: string[] = [];
+    session.subscribe(snapshot => labels.push(...snapshot.devices.map(device => device.deviceName)));
+    await session.scan();
+    expect(labels.at(-1)).toBe('GAN');
+  });
+
   it('scans and exposes all nearby devices without connecting one automatically', async () => {
     const session = new SmartCubeSession();
     await startSession(session, 'j'.repeat(32));

@@ -444,7 +444,7 @@ export class SmartCubeSession {
   }
 
   private async connectSelected(kind: SmartCubeDriverKind, selectedDevice?: DiscoveredDevice): Promise<void> {
-    const deviceName = kind === 'gan-v4'
+    const fallbackName = kind === 'gan-v4'
       ? tr({ en: 'GAN v1 to v4 device', zh: 'GAN v1 至 v4 协议设备' })
       : kind === 'gocube'
         ? tr({ en: "GoCube or Rubik's Connected", zh: "GoCube、Rubik's Connected" })
@@ -457,17 +457,18 @@ export class SmartCubeSession {
               : kind === 'qiyi'
                 ? tr({ en: 'QiYi / Tornado V4 smart cube', zh: 'QiYi / Tornado V4 智能魔方' })
             : tr({ en: 'DevTools simulated cube', zh: '开发者工具仿真魔方' });
+    const deviceName = selectedDevice?.name?.trim() || selectedDevice?.localName?.trim() || fallbackName;
     this.publishStatus({
       type: 'status',
       phase: 'connecting',
       brand: kind,
-      deviceName: selectedDevice?.name ?? selectedDevice?.localName ?? deviceName,
+      deviceName,
       hasGyro: supportsGyro(kind),
     });
     this.setSnapshot({
       phase: 'connecting',
       devices: [],
-      deviceName: selectedDevice?.name ?? selectedDevice?.localName ?? deviceName,
+      deviceName,
       error: '',
     });
 
@@ -567,7 +568,7 @@ export class SmartCubeSession {
       this.connection = connection;
       this.resetRequests.clear();
       this.calibrating = false;
-      const connectedName = connection.deviceName ?? deviceName;
+      const connectedName = connection.deviceName?.trim() || deviceName;
       await this.publishConnectedStatus({
         type: 'status',
         phase: 'connected',
@@ -622,7 +623,7 @@ export class SmartCubeSession {
               : tr({ en: 'MoYu AI', zh: '魔域 AI' });
     return {
       deviceId: device.deviceId,
-      deviceName: device.name ?? device.localName ?? driverLabel,
+      deviceName: device.name?.trim() || device.localName?.trim() || driverLabel,
       driver,
       driverLabel,
       rssi: typeof device.RSSI === 'number' ? device.RSSI : null,
