@@ -247,6 +247,8 @@ describe('shared timer manual-entry modal', () => {
   });
 
   it.each([
+    ['1234+2', '12.34+2'], ['12345 +2', '1:23.45+2'], ['+2 1234', '+2 12.34'],
+    ['12.34+2', '12.34+2'], ['1234+2+2', '1234+2+2'],
     ['1', '0.01'], ['12', '0.12'], ['1234', '12.34'], ['12345', '1:23.45'],
     ['123456', '12:34.56'], ['1020304', '1:02:03.04'], ['6000', '1:00.00'],
     ['12.345', '12.345'], ['1:23.45', '1:23.45'], ['DNF', 'DNF'],
@@ -270,7 +272,7 @@ describe('shared timer manual-entry modal', () => {
       input.dispatchEvent(Object.assign(new Event('pointerdown', { bubbles: true, cancelable: true }), { pointerType: 'touch' }));
     });
     const keys = [...host.querySelectorAll('button')];
-    expect(keys.map(k => k.textContent).join('')).toBe('123456789⌫0✓');
+    expect(keys.map(k => k.textContent).join('')).toBe('123456789⌫0✓+2DNFDNS');
     expect(keys[0].dispatchEvent(new Event('touchstart', { bubbles: true, cancelable: true }))).toBe(true);
     for (const key of '125⌫34') await act(async () => keys.find(k => k.textContent === key)!.click());
     expect(input.value).toBe('12.34');
@@ -288,6 +290,29 @@ describe('shared timer manual-entry modal', () => {
     expect(onSubmit).toHaveBeenCalledTimes(3);
     expect(onSubmit.mock.calls[1][0].scramble).toBe('F R');
     for (const [value] of onSubmit.mock.calls) expect(value.timeMs).toBe(12340);
+  });
+
+  it('accepts quick penalties from the touch keypad and keyboard', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(true);
+    await act(async () => root.render(createElement(TimerManualInput, {
+      currentScramble: 'R U', event: '333', labels, disabled: false, onOpen: vi.fn(), onSubmit,
+    })));
+    const input = host.querySelector('input')!;
+    await act(async () => {
+      input.dispatchEvent(Object.assign(new Event('pointerdown', { bubbles: true, cancelable: true }), { pointerType: 'touch' }));
+    });
+    const tap = (key: string) => act(async () => {
+      [...host.querySelectorAll('button')].find(button => button.textContent === key)!.click();
+    });
+    for (const key of ['1', '2', '3', '4', '+2', '⌫', '+2']) await tap(key);
+    expect(input.value).toBe('12.34+2');
+    for (const key of ['✓', 'DNF', '✓', 'DNS', '✓']) await tap(key);
+    await act(async () => input.blur());
+    await act(async () => setValue(input, '1234+2'));
+    await act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' })); });
+    expect(onSubmit.mock.calls.map(([solve]) => [solve.penalty, solve.timeMs])).toEqual([
+      ['+2', 12340], ['DNF', 0], ['DNS', 0], ['+2', 12340],
+    ]);
   });
 
   it('accepts a time directly without a dialog and clears only after a successful save', async () => {

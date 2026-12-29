@@ -84,6 +84,15 @@ export function TimerManualInput({ event, currentScramble, entryId, labels, disa
     setRaw(value);
   }
 
+  function keypadEdit(key: string) {
+    const time = /^(DNF|DNS)$/i.test(raw) ? '' : raw;
+    const penalized = time.endsWith('+2');
+    if (key === '⌫') change(time.slice(0, penalized ? -2 : -1));
+    else if (key === '+2') change(penalized ? time.slice(0, -2) : time + key);
+    else if (key === 'DNF' || key === 'DNS') change(key);
+    else change(penalized ? time.slice(0, -2) + key + '+2' : time + key);
+  }
+
   async function submit() {
     const input = inputRef.current;
     if (!input || disabled || saving || !raw.trim()) return;
@@ -136,19 +145,20 @@ export function TimerManualInput({ event, currentScramble, entryId, labels, disa
         } else if (e.key === 'Enter') {
           e.preventDefault();
           if (!e.repeat) void submit();
-        } else if (keypad && /^\d$/.test(e.key)) change(raw + e.key);
-        else if (keypad && e.key === 'Backspace') change(raw.slice(0, -1));
+        } else if (keypad && /^\d$/.test(e.key)) keypadEdit(e.key);
+        else if (keypad && e.key === 'Backspace') keypadEdit('⌫');
       }}
       onKeyUp={e => e.stopPropagation()}
     />
     {keypad && <div className="timer-quick-keys" data-no-timer
       onPointerDown={e => e.preventDefault()}>
-      {TIMER_QUICK_KEYS.map(key => <button type="button" key={key}
+      {[...TIMER_QUICK_KEYS, '+2', 'DNF', 'DNS'].map(key => <button type="button" key={key}
         aria-label={key === '✓' ? labels.save : key === '⌫' ? labels.backspace : key}
-        disabled={disabled || saving || (!raw && (key === '✓' || key === '⌫'))}
+        disabled={disabled || saving || (!raw && (key === '✓' || key === '⌫'))
+          || (key === '+2' && !/^\d+(?:\+2)?$/.test(raw))}
         onClick={() => {
           if (key === '✓') void submit();
-          else change(key === '⌫' ? raw.slice(0, -1) : raw + key);
+          else keypadEdit(key);
         }}>{key}</button>)}
     </div>}
   </>;

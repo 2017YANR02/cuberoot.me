@@ -77,14 +77,20 @@ function parseTimerEntryResult(input: string): ParsedTimerEntry | 'plus-two-unde
 // csTimer's default integer input groups digits from the right as HH MM SS cc.
 // Keep explicit times and the separate detailed-entry form in seconds.
 export function timerQuickTimeText(raw: string): string {
-  const digits = raw.trim();
-  if (!/^\d+$/.test(digits)) return raw;
+  // Compact the numeric part only. Keep prefix totals and suffix penalties
+  // distinct so parseTimerEntry still applies the penalty exactly once.
+  const match = /^(\+2\s+)?(\d+)(\s*\+2)?$/.exec(raw.trim());
+  if (!match) return raw;
+  const [, prefix, digits, suffix] = match;
+  if (prefix && suffix) return raw;
   const hours = Number(digits.slice(0, -6));
   const minutes = Number(digits.slice(-6, -4));
   const seconds = Number(digits.slice(-4, -2));
   const hundredths = Number(digits.slice(-2));
   const ms = hours * 3600000 + minutes * 60000 + seconds * 1000 + hundredths * 10;
-  return Number.isSafeInteger(ms) ? formatMs(ms, 2) : raw;
+  if (!Number.isSafeInteger(ms)) return raw;
+  const text = formatMs(ms, 2);
+  return prefix ? `+2 ${text}` : suffix ? `${text}+2` : text;
 }
 
 export const TIMER_QUICK_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✓'] as const;
