@@ -292,6 +292,29 @@ describe('shared timer manual-entry modal', () => {
     for (const [value] of onSubmit.mock.calls) expect(value.timeMs).toBe(12340);
   });
 
+  it.each(['', '0', '00'])('shows a visible error for keypad input "%s" and clears it on edit', async raw => {
+    const onSubmit = vi.fn();
+    await act(async () => root.render(createElement(TimerManualInput, {
+      currentScramble: 'R U', event: '333', labels, disabled: false, onOpen: vi.fn(), onSubmit,
+    })));
+    const input = host.querySelector('input')!;
+    await act(async () => {
+      input.dispatchEvent(Object.assign(new Event('pointerdown', { bubbles: true, cancelable: true }), { pointerType: 'touch' }));
+    });
+    expect(input.readOnly).toBe(true);
+    const tap = (key: string) => act(async () => {
+      [...host.querySelectorAll('button')].find(button => button.textContent === key)!.click();
+    });
+    for (const key of raw) await tap(key);
+    await tap('✓');
+    expect(onSubmit).not.toHaveBeenCalled();
+    const error = host.querySelector('[role="alert"]')!;
+    expect(error.textContent).toBe(labels.error('time-invalid'));
+    expect(input.getAttribute('aria-describedby')).toBe(error.id);
+    await tap('1');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('accepts quick penalties from the touch keypad and keyboard', async () => {
     const onSubmit = vi.fn().mockResolvedValue(true);
     await act(async () => root.render(createElement(TimerManualInput, {
@@ -330,6 +353,7 @@ describe('shared timer manual-entry modal', () => {
     };
     await enter('1:75');
     expect(input.validity.valid).toBe(false);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(labels.error('time-invalid'));
     expect(onSubmit).not.toHaveBeenCalled();
     await enter('12.34');
     expect(input.value).toBe('12.34');
