@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { tsImport } from 'tsx/esm/api';
 
 const read = (relativePath) => readFileSync(new URL(relativePath, import.meta.url), 'utf8');
 
@@ -27,6 +28,32 @@ test('page readiness wakes the notification inbox after an early tap', () => {
   assert.deepEqual(events, ['cuberoot:launch-url', 'cuberoot:notification-open', 'cuberoot:timer-file']);
   assert.match(bridgeSource, /DeepLinkInbox\.shared\(\)\.takeNotification\(\)/);
   assert.match(read('../src/harmony-host.ts'), /window\.addEventListener\('cuberoot:notification-open', receive\);\s*receive\(\)/);
+});
+
+test('Harmony BLE allowlists match shared cube and timer discovery exactly', async () => {
+  const cube = '../../../packages/app-ui/src/smart-cube/';
+  const { CUBE_GATT_SERVICES, DISCOVERABLE_CUBE_SERVICES } = await tsImport(cube + 'discovery.ts', import.meta.url);
+  const { createNativeTimerSource } = await tsImport(cube + 'timer-source.ts', import.meta.url);
+  // Capture the real picker request so new timer protocols join both comparisons.
+  let timer;
+  await createNativeTimerSource({
+    async initialize() {},
+    async requestDevice(request) { timer = request; return null; },
+  }, {}, {}).connect();
+  assert.ok(timer);
+
+  const entries = (source, pattern) => {
+    const literal = source.match(pattern)?.[1];
+    assert.ok(literal, String(pattern));
+    return runInNewContext(literal, {});
+  };
+  const cubePrefixes = entries(read(cube + 'use-smart-cube.ts'), /const SMART_CUBE_NAME_PREFIXES\s*=\s*(\[[^\]]+\])/);
+  const nativePrefixes = entries(bridgeSource, /private decodePrefixes\([\s\S]*?const allowed:\s*string\[\]\s*=\s*(\[[^\]]+\])/);
+  const nativeServices = entries(bleSource, /const SUPPORTED_SERVICES:\s*string\[\]\s*=\s*(\[[^\]]+\])/);
+  assert.deepEqual(new Set(nativePrefixes), new Set([...cubePrefixes, ...timer.namePrefixes]));
+  assert.deepEqual(new Set(nativeServices), new Set([
+    ...DISCOVERABLE_CUBE_SERVICES, ...CUBE_GATT_SERVICES, ...timer.optionalServices, ...(timer.services ?? []),
+  ]));
 });
 
 test('HarmonyBle supports GAN Gen1 Device Information service 0000180a', () => {
