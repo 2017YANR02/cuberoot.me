@@ -80,3 +80,8 @@
   .recon-movie-panel .video-recon-columns { grid-template-columns: minmax(0, 1fr); }
   .recon-movie-panel .video-recon-stage { --video-recon-preview-height: 40dvh; }
 }
+
+.caption-time-import { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.caption-time-import summary { cursor: pointer; line-height: 1.5; padding-block: 10px; color: var(--accent); }
+.caption-time-import button:is(.btn-primary, .btn-secondary) { min-height: 44px; max-width: 100%; white-space: normal; }
+.caption-time-import .recon-caption-actions { margin-top: .5rem; }

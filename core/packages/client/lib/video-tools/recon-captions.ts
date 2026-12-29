@@ -76,12 +76,19 @@ export async function readCaptionSegments(file: File, texts: string[], duration:
   }
   if (!Array.isArray(segments) || segments.length !== texts.length) throw Error('count');
   const seconds = (value: unknown, fallback: number) => {
+    if (typeof value === 'string') value = value.trim();
     if (value == null || value === '') return fallback;
-    if (!/^\d+(?::\d+){0,2}(?:\.\d+)?$/.test(String(value))) throw Error('time');
+    if (!/^\d+(?::[0-5]?\d){0,2}(?:\.\d+)?$/.test(String(value))) throw Error('time');
     return String(value).split(':').reduce((n, part) => n * 60 + Number(part), 0);
   };
   const starts = segments.map(s => seconds(s.start, 0));
   return segments.map((s, i) => ({ start: starts[i], end: seconds(s.end, starts[i + 1] ?? duration), text: texts[i] }));
+}
+
+export function validCaptionTiming(cues: CaptionCue[], duration: number) {
+  return duration > 0 && cues.length > 0 && cues.every((cue, i) => cue.start >= 0 && cue.end > cue.start
+    && cue.end <= duration + .001 && (!i || cue.start >= cues[i - 1].end - .000001)
+    && cue.marks?.some(mark => mark && (mark.start < cue.start || mark.start >= cue.end)) !== true);
 }
 
 export function pasteBoundaries(input: string, cues: CaptionCue[], duration: number) {
@@ -89,6 +96,11 @@ export function pasteBoundaries(input: string, cues: CaptionCue[], duration: num
     if (!/^\d+(?::[0-5]?\d){0,2}(?:\.\d+)?$/.test(value)) throw Error('time');
     return value.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
   });
+  if (times.length === cues.length * 2) {
+    const segments = cues.map((cue, i) => ({ ...cue, start: times[2 * i], end: times[2 * i + 1] }));
+    if (!validCaptionTiming(segments, duration)) throw Error('bounds');
+    return segments;
+  }
   if (times.length !== cues.length + 1 || times.some((n, i) => n > duration + .001 || (i > 0 && n <= times[i - 1]))) throw Error('bounds');
   return cues.map((cue, i) => ({ ...cue, start: times[i], end: times[i + 1] }));
 }

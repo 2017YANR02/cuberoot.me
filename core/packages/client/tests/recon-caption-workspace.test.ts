@@ -513,3 +513,60 @@ it.each(['oh', '3bld', 'fmc'])('animates %s hand-entered splits without changing
     vi.unstubAllGlobals();
   }
 });
+
+it('imports non-3x3 caption intervals from LLC, CSV and timecodes without filling pauses or losing a valid import on error', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL() { return 'blob:test'; }
+    static revokeObjectURL() {}
+  });
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { load: async () => [] } });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(vi.fn().mockReturnValue({ clearRect() {} }));
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(ReconCaptionEditor, {
+      file: new File([], 'non333.mp4'), event: '4x4', scramble: '', solution: "Rw U\nFw R'",
+    })));
+    const player = host.querySelector('video')!;
+    Object.defineProperties(player, { videoWidth: { value: 1000 }, videoHeight: { value: 800 }, duration: { value: 10 } });
+    await act(async () => { player.dispatchEvent(new Event('loadedmetadata')); });
+    const file = host.querySelector<HTMLInputElement>('.caption-time-import input')!;
+    const load = async (name: string, data: string) => {
+      Object.defineProperty(file, 'files', { configurable: true, value: [{ name, text: async () => data }] });
+      await act(async () => { file.dispatchEvent(new Event('change', { bubbles: true })); await vi.dynamicImportSettled(); });
+    };
+    const button = (name: string) => [...host.querySelectorAll('button')].find(b => b.textContent === name)!;
+    const exportCues = async () => {
+      vi.mocked(renderReconVideo).mockClear().mockResolvedValueOnce(new File([], 'movie.mp4'));
+      await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Export"]')!.click());
+      const full = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(b => b.textContent === 'Full frame and duration with captions')!;
+      await act(async () => { full.click(); await vi.dynamicImportSettled(); });
+      return vi.mocked(renderReconVideo).mock.lastCall![1].map(c => [c.start, c.end, c.text]);
+    };
+    await load('cuts.llc', '{cutSegments:[{start:1,end:2},{start:4,end:6}]}');
+    expect(await exportCues()).toEqual([[1, 2, 'Rw U'], [4, 6, "Fw R'"]]);
+    await load('cuts.csv', 'start,end\n0:01.5,3\n5,7');
+    await load('cuts.csv', '2,6\n5,7');
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('overlap');
+    expect(await exportCues()).toEqual([[1.5, 3, 'Rw U'], [5, 7, "Fw R'"]]);
+    const input = host.querySelector<HTMLTextAreaElement>('[aria-label="Paste timecodes"]')!;
+    for (const [value, end, start] of [['1 2 8', 2, 2], ['1 3\n5 8', 3, 5]] as const) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => button('Apply timecodes').click());
+      expect(await exportCues()).toEqual([[1, end, 'Rw U'], [start, 8, "Fw R'"]]);
+    }
+    await act(async () => button('Undo import').click());
+    expect(button('Download ASS subtitles').disabled).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    Reflect.deleteProperty(document, 'fonts');
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});

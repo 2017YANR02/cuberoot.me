@@ -34,8 +34,9 @@ import type { VerifiedVideoDraft } from './VideoSolveAnalysis';
 import { useT } from '@/hooks/useT';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { bindTrackpadZoom } from '@/lib/cube-trackpad';
-import { captionAss, captionCubeRect, initialCaptionStyle, paintCaption, prepareCaptions, solutionCues, supportsCaptionCube } from '@/lib/video-tools/recon-captions';
+import { captionAss, captionCubeRect, initialCaptionStyle, paintCaption, prepareCaptions, solutionCues, supportsCaptionCube, validCaptionTiming, type CaptionCue } from '@/lib/video-tools/recon-captions';
 
+import { CaptionTimingImport } from './CaptionTimingImport';
 import { ReconExportEditor, type ReconExportSelection } from './ReconExportEditor';
 
 const rounded = (n: number) => Math.round(n * 1000) / 1000;
@@ -189,14 +190,18 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     if (rows.some((row, i) => moves(row.text) !== moves(timed[i].text))) return;
     return timed.map((cue, i) => ({ ...cue, text: rows[i].text }));
   }, [recognition, text]);
-  const cues = useMemo(() => recognized ?? solutionCues(text, offset), [recognized, text, offset]);
+  const rows = useMemo(() => solutionCues(text, offset), [text, offset]);
+  const [imported, setImported] = useState<{ file: File; cues: CaptionCue[] }>();
+  const timing = useMemo(() => {
+    if (imported?.file !== file || imported.cues.length !== rows.length || recognized) return;
+    return imported.cues.map((cue, i) => ({ ...cue, text: rows[i].text }));
+  }, [file, imported, rows, recognized]);
+  const cues = recognized ?? timing ?? rows;
   const prepared = useMemo(() => prepareCaptions(cues), [cues]);
-  const valid = duration > 0 && cues.length > 0 && cues.every((cue, i) => cue.start >= 0 && cue.end > cue.start
-    && cue.end <= duration + .001 && (!i || cue.start >= cues[i - 1].end - .000001)
-    && cue.marks?.some(mark => mark && (mark.start < cue.start || mark.start >= cue.end)) !== true);
+  const valid = validCaptionTiming(cues, duration);
   // A hand-entered split has no measured moves. Interpolate only for the preview/export
   // renderer, leaving subtitle cues, partial detections and the submitted draft intact.
-  const estimateTurns = !movie && !review && !recognition && valid;
+  const estimateTurns = !movie && ((!review && !recognition) || !!timing) && valid;
   const animationCues = useMemo(() => !estimateTurns ? prepared : prepared.map(cue => ({
     ...cue, turns: cue.turns.map((turn, i, turns) => {
       const step = (cue.end - cue.start) / turns.length;
@@ -786,13 +791,15 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
         transform={activeTransform} fps={review?.view.sourceFps || 30} thumbnails={review?.view.thumbnails} onClose={() => setCustomExport(undefined)}
         onExport={selection => { setCustomExport(undefined); void render(false, selection); }} />}
     </div>
-    {!review && !recognized && duration > 0 && <button type="button" className="submit-reuse-btn" disabled={busy}
+    {!recognized && duration > 0 && rows.length > 0 && <CaptionTimingImport disabled={busy} file={file} rows={rows} duration={duration}
+      applied={!!timing} onChange={next => { setImported(next && { file, cues: next }); setError(''); }} />}
+    {!review && !recognized && !timing && duration > 0 && <button type="button" className="submit-reuse-btn" disabled={busy}
       onClick={() => setOffset(video.current?.currentTime ?? 0)}>{t('以当前画面作为还原起点', 'Use current frame as solve start')}</button>}
     {estimateTurns && enableCube && <p className="submit-hint">
       {t('动画按各阶段用时估算每步节奏。', 'Move timing in the animation is estimated from each stage duration.')}
     </p>}
     {!review && !valid && duration > 0 && <p className="submit-hint">
-      {t('请在复盘文本中注明各阶段用时，并定位到还原起点。', 'Include each stage duration in the reconstruction and select the frame where the solve starts.')}
+      {t('请导入字幕时间，或注明各阶段用时并定位到还原起点。', 'Import caption timing, or include each stage duration and select the solve start.')}
     </p>}
     {error && <p className="submit-hint submit-hint-warn" role="alert">{error}</p>}
   </>;
