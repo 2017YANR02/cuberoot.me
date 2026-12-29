@@ -7,6 +7,7 @@ import { captureTimerLiveAttempt, timerLiveCompletedAttempt, timerLiveSolveDetai
 import { applyOrientation } from '@cuberoot/shared/smart-cube/orientation';
 import { apiUrl as liveApiUrl, websocketApiUrl } from '@/lib/api-base';
 import { browserClipboardTransport, createTimerSound } from '@cuberoot/timer-ui';
+import { useWcaMarkOnCommit, markTimeCs, visibleMarkTime } from './useWcaMarkOnCommit';
 import { useAutomaticTimerSession } from './useAutomaticTimerSession';
 import type { SoloSession } from './SoloSession';
 import { assessmentInspectionSec } from './assessmentInspection';
@@ -1448,16 +1449,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // 做完一把真实打乱(非 DNF、已登录)后自动打卡 + 同步成绩。
   //   开关开(默认):无论标没标记都 upsert —— 省去每把手动点「标记已做」。
   //   开关关:只把成绩回填到「已经标记过」的打乱,不自动新建公开记录。
-  // 按 event 记最后一条 solve 的签名,首次加载/切 event 只登记不触发;DNF 跳过。
-  const lastSolveSigRef = useRef<Record<string, string>>({});
-  useEffect(() => {
-    if (testing) return;
-    const s = solves[solves.length - 1];
-    const sig = s ? `${s.id}|${s.timeMs}|${s.penalty}` : '';
-    const prev = lastSolveSigRef.current[event];
-    if (sig === prev) return;
-    lastSolveSigRef.current[event] = sig;
-    if (prev === undefined || !s || !authUser) return;
+  const publishMark = useCallback((s: Solve) => {
+    if (testing || !authUser) return;
     const meta = s.scrambleSource
       ? s.scrambleSource.kind === 'wca'
         ? wcaMetaForSlot(s.scrambleSource.identity)
@@ -1480,7 +1473,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       if (!currentUser || computeOwnerKey(currentUser.uid, currentUser.wcaId) !== ownerAtCompletion) {
         return;
       }
-      const timeCs = Math.round((s.timeMs + (s.penalty === '+2' ? 2000 : 0)) / 10);
+      const timeCs = markTimeCs(s);
       const updated = writeMode === 'upsert'
         ? (await addMark(meta, timeCs, authUser.country || ''), true)
         : await updateMarkIfExists(meta, timeCs, authUser.country || '');
@@ -1488,7 +1481,12 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       const refreshed = await fetchMarks(meta);
       setMarksCache((cur) => ({ ...cur, [key]: refreshed }));
     })().catch(() => { /* 网络失败静默,下次成绩变更再试 */ });
-  }, [solves, event, authUser, settings.autoMarkWcaScramble, testing]);
+  }, [authUser, myKey, settings.autoMarkWcaScramble, testing]);
+  const markOnCommit = useWcaMarkOnCommit(solves, myKey, publishMark);
+  const appendPracticeSolve = useCallback((solve: Solve) => {
+    markOnCommit(solve.id);
+    setByEvent(prev => ({ ...prev, [solve.event]: [...(prev[solve.event] ?? []), solve] }));
+  }, [markOnCommit]);
 
   const nextScramble = useCallback(() => {
     if (assessmentRef.current?.lesson || assessmentRef.current?.competition) return;
@@ -1697,7 +1695,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     }
 
     const solveIndex = (byEventRef.current[ev] ?? []).length;
-    setByEvent(prev => ({ ...prev, [ev]: [...(prev[ev] ?? []), solve] }));
+    appendPracticeSolve(solve);
     trackFeatureUse('timer_solve');
     submitTimerTrainingEvidence(trainingDestinationRef.current, solve);
     // 桌面在右栏展开复盘；窄屏直接进入整屏详情。两者共用 shouldAutoRecap，
@@ -1716,7 +1714,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     if (showSolution) setSolverOpenRequest((value) => value + 1);
     if (res.autoPenalty === 'DNF') petReact('error');
     if (!multiEnabledRef.current) nextScramble();
-  }, [attemptSplitRecorder, isDesktop, nextScramble, settings.autoOpenSolution, settings.precision, settings.autoRecap, stopCameraCapture]);
+  }, [appendPracticeSolve, attemptSplitRecorder, isDesktop, nextScramble, settings.autoOpenSolution, settings.precision, settings.autoRecap, stopCameraCapture]);
 
   const externalTimerActiveRef = useRef(false);
   const externalTimerOwnerRef = useRef<ExternalTimerInput | null>(null);
@@ -2737,13 +2735,15 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       return;
     }
     if (patch.penalty === 'DNF' || patch.penalty === 'DNS') petReact('error');
+    const last = solves.at(-1);
+    if (patch.penalty && last?.id === solveId && last.penalty !== patch.penalty) markOnCommit(solveId);
     setByEvent(prev => {
       const result = updateTimerHistorySolve(prev[event] ?? [], solveId, patch);
       return result.changed
         ? { ...prev, [event]: result.solves as Solve[] }
         : prev;
     });
-  }, [event]);
+  }, [event, solves, markOnCommit]);
 
   const deleteSolve = useCallback((solveId: string) => {
     setByEvent(prev => {
@@ -3901,7 +3901,7 @@ digits: manualEntryEnabled ? <TimerManualInput
               onOpen={() => setManualEntryOpen(true)}
               onSubmit={value => {
                 const solve = makeManualSolve(value, currentScrambleEntry, displayScramble);
-                setByEvent(prev => ({ ...prev, [event]: [...(prev[event] ?? []), solve] }));
+                appendPracticeSolve(solve);
                 nextScramble();
                 return true;
               }}
@@ -4029,7 +4029,7 @@ scrambleSlot: isPllChain ? <>
                     dateLabel: new Date(mark.createdAt * 1000).toISOString().slice(0, 10),
                     name: mark.name,
                     personHref: markPersonHref(languagePrefix, mark.wcaId),
-                    timeLabel: mark.timeCs == null ? undefined : formatMs(mark.timeCs * 10),
+                    timeLabel: visibleMarkTime(wcaSource.e, mark.timeCs),
                     wcaId: mark.wcaId,
                   }))}
                   progress={poolRun ?? undefined}
@@ -4319,7 +4319,7 @@ children: <>
               setManualEntryOpen(false);
               return;
             }
-            setByEvent(prev => ({ ...prev, [solve.event]: [...(prev[solve.event] ?? []), solve] }));
+            appendPracticeSolve(solve);
             setManualEntryOpen(false);
             if (manualEntryEnabled && solve.scramble === currentScrambleEntry.scramble) nextScramble();
           }}

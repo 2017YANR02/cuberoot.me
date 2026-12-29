@@ -28,7 +28,7 @@ import { compSourceLine } from '@/lib/comp-schedule';
 import { tr } from '@/i18n/tr';
 import { useTimerConfirmController } from '@cuberoot/timer-ui';
 import { fetchRecentMarks, deleteMarkById, type RecentMark } from '../_lib/marks';
-import { formatMs } from '../_lib/stats';
+import { visibleMarkTime } from '../_shell/useWcaMarkOnCommit';
 import './marks.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
@@ -196,6 +196,7 @@ function MarksFeed() {
         <ul className="scrmarks-list">
           {marks.map((m) => {
             const iso2 = compFlagIso2(m.ci);
+            const time = visibleMarkTime(m.e, m.timeCs);
             return (
               <li key={m.id} className="scrmarks-row">
                 <div className="scrmarks-row-top">
@@ -207,7 +208,7 @@ function MarksFeed() {
                     className="scrmarks-name"
                     flag={m.country && <Flag iso2={m.country} spanClassName="country-flag" imgClassName="country-flag-ct" />}
                   />
-                  {m.timeCs != null && <span className="scrmarks-time">{formatMs(m.timeCs * 10)}</span>}
+                  {time && <span className="scrmarks-time">{time}</span>}
                   <span className="scrmarks-date">{fmtDate(m.createdAt)}</span>
                   {canDelete(m) && (
                     <button
