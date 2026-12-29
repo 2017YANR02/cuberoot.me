@@ -3,7 +3,7 @@ import type { HandModel } from './handModel';
 
 // A frame contains the solved local transforms plus the actual corrected skin,
 // not a blend between key poses. Nails are children of the distal joints.
-export function handFrames(models: HandModel[]) {
+export function handFrames(models: HandModel[], mode: 'full' | 'joints' = 'full') {
   const joints = new Set<Object3D>();
   const surfaces = models.flatMap(model => {
     const skin = model.meshes[0] as SkinnedMesh;
@@ -13,6 +13,8 @@ export function handFrames(models: HandModel[]) {
       joints.add(finger.root).add(finger.mid).add(finger.tip);
     }
     for (const bone of skin.skeleton.bones) joints.add(bone);
+    // Long seekable films rebuild MANO skin after interpolation instead of storing every vertex.
+    if (mode === 'joints') return [];
     const { position, normal } = skin.geometry.attributes;
     return [position, normal];
   });
@@ -50,7 +52,10 @@ export function handFrames(models: HandModel[]) {
       attr.needsUpdate = true;
       offset = end;
     }
-    for (const model of models) model.refreshFingerBones?.();
+    for (const model of models) {
+      if (mode === 'joints') model.poseCorrective?.();
+      else model.refreshFingerBones?.();
+    }
   }
   return { bytes: jointSize * Float64Array.BYTES_PER_ELEMENT + surfaceSize * Float32Array.BYTES_PER_ELEMENT, read, display };
 }

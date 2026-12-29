@@ -3917,6 +3917,18 @@ export default class HandsRig extends THREE.Group {
 
   private samplingPlayback = false;
 
+  /** Seekable films interpolate joints first, then correct skin once per output frame. */
+  filmSurface() {
+    if (!this.hands || !this.enabled || this.loadedHands !== 'both'
+      || !this.hands.R.model.forearm || !this.hands.L.model.forearm) return;
+    const models = [this.hands.R.model, this.hands.L.model];
+    return { models, surface: handFrames(models, 'joints'),
+      shadow: (turn?: Parameters<TurningSlabs['set']>[0]) => {
+        if (turn && this.cube) this.shadowSlabs.set(turn, this.cube.order);
+        else { this.shadowSlabs.sin = 0; this.shadowSlabs.cos = 1; }
+      } };
+  }
+
   playbackSurface() {
     if (!this.hands || !this.enabled || this.bodyWanted || this.loadedHands !== 'both'
       || this.skelMatMap.L.line.visible || this.cube?.order !== 3
