@@ -422,6 +422,9 @@
   visibility: visible;
 }
 .compact-select-option.comp-address-option { display: flex; align-items: center; gap: 8px; text-decoration: none; white-space: nowrap; }
+@media (pointer: coarse) {
+  .compact-select-option.comp-address-option { min-height: 44px; }
+}
 .comp-address-option img { display: block; width: 20px; height: 20px; object-fit: contain; flex-shrink: 0; }
 @media (max-width: 640px) {
   .comp-info-row:has(.comp-address-row) { width: 100%; }

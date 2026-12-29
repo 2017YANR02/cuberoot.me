@@ -124,3 +124,52 @@ it('forwards the active app theme color to the in-app browser toolbar when avail
     });
   }
 });
+
+it.each(['ios', 'android'])('opens venue hotel searches on %s and preserves web fallback', async os => {
+  const { hotelLinks } = await import('@cuberoot/shared/mobile-embed');
+  const links = hotelLinks({ city: '广州', ids: [20, 32], qunarCity: 'guangzhou', venue: '广州 A&B + 会议中心',
+    checkIn: '2026-12-30', checkOut: '2027-01-01', point: { lat: 22.965189, lon: 113.34 } });
+  const platform = vi.spyOn(Capacitor, 'getPlatform').mockReturnValue(os);
+  try {
+    for (const href of Object.values(links)) {
+      ports.launcher.mockResolvedValueOnce({ completed: false });
+      await openNativeExternal(href);
+      expect(ports.browser).toHaveBeenLastCalledWith({ url: href });
+    }
+    const [mt, ct, qunar, amap, baidu] = ports.launcher.mock.calls.map(([arg]) => new URL(arg.url));
+    expect(mt.protocol).toBe('imeituan:');
+    expect(mt.searchParams.get('cityId')).toBe('20');
+    expect(mt.searchParams.get('q')).toBe('广州 A&B + 会议中心');
+    expect(mt.searchParams.get('checkInDate')).toBe('2026-12-30');
+    expect(mt.searchParams.get('checkOutDate')).toBe('2027-01-01');
+    expect(ct.pathname).toBe('/hotel_inland_list');
+    expect(Object.fromEntries(ct.searchParams)).toMatchObject({
+      c3: '32', c24: '广州 A&B + 会议中心', c1: '20261230', c2: '20270101',
+    });
+    expect(qunar.protocol).toBe(os === 'ios' ? 'qunariphone:' : 'qunaraphone:');
+    expect(qunar.host + qunar.pathname).toBe('hotel/list');
+    expect(Object.fromEntries(qunar.searchParams)).toEqual({
+      city: '广州', cityUrl: 'guangzhou', query: '广州 A&B + 会议中心', fromDate: '2026-12-30', toDate: '2027-01-01',
+    });
+    expect(amap.protocol).toBe(os === 'ios' ? 'iosamap:' : 'androidamap:');
+    expect(amap.searchParams.get('keywords')).toBe('酒店');
+    expect(amap.searchParams.get('dev')).toBe('1');
+    if (os === 'ios') {
+      expect(amap.hostname).toBe('arroundpoi');
+      expect(amap.searchParams.get('lat')).toBe('22.965189');
+      expect(amap.searchParams.get('lon')).toBe('113.34');
+    } else {
+      expect(Number(amap.searchParams.get('lat1'))).toBeGreaterThan(22.965189);
+      expect(Number(amap.searchParams.get('lon2'))).toBeGreaterThan(113.34);
+    }
+    expect(baidu.searchParams.get('location')).toBe('22.965189,113.34');
+    expect(baidu.searchParams.get('coord_type')).toBe('wgs84');
+    ports.launcher.mockClear();
+    await openNativeExternal(links.qunar.replace('guangzhou', 'guangzhou/other'));
+    await openNativeExternal(links.qunar.replace('2027-01-01', '2026-12-30'));
+    await openNativeExternal(links.ctrip.replace('hotels.ctrip.com', 'example.org'));
+    expect(ports.launcher).not.toHaveBeenCalled();
+  } finally {
+    platform.mockRestore();
+  }
+});

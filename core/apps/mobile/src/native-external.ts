@@ -3,7 +3,7 @@ import { GOOGLE_PLAY_APP_URL } from '@cuberoot/shared/android-release';
 import { Capacitor } from '@capacitor/core';
 import { AppLauncher } from '@capacitor/app-launcher';
 import { Browser } from '@capacitor/browser';
-import { isMobileEmbedExternalHref, RAILWAY_APP_FRAGMENT, RAILWAY_SEARCH_URL } from '@cuberoot/shared/mobile-embed';
+import { hotelAppUrl, isMobileEmbedExternalHref, RAILWAY_APP_FRAGMENT, RAILWAY_SEARCH_URL } from '@cuberoot/shared/mobile-embed';
 
 // The embedded page forwards HTTPS links before the address menu's click handler runs.
 // Only translate known search endpoints and rebuild the scheme from the address alone.
@@ -42,7 +42,11 @@ export async function openNativeExternal(href: string): Promise<void> {
       if (result?.completed) return;
     }
   }
-  if (Capacitor.getPlatform() === 'ios') {
+  const hotel = hotelAppUrl(url, Capacitor.getPlatform());
+  if (hotel) {
+    const result = await AppLauncher.openUrl({ url: hotel }).catch(() => null);
+    if (result?.completed) return;
+  } else if (Capacitor.getPlatform() === 'ios') {
     const target = isAppleStoreUrl(href, 'ios') ? href.replace('https:', 'itms-apps:') : iosMapUrl(url);
     if (target) {
       const result = await AppLauncher.openUrl({ url: target }).catch(() => null);

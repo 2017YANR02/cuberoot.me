@@ -27,7 +27,7 @@ import { usePathname } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsString, parseAsStringEnum } from 'nuqs';
 import { useTranslation } from 'react-i18next';
-import { X as XIcon, RefreshCw, Info, Copy, Languages, Quote, Radio, ArrowUp, ArrowDown, Ban, Download, Calculator, TrainFront, Ellipsis } from '@app-foundation/icons/lucide';
+import { X as XIcon, RefreshCw, Info, Copy, Languages, Quote, Radio, ArrowUp, ArrowDown, Ban, Download, Calculator, TrainFront, BedDouble, Ellipsis } from '@app-foundation/icons/lucide';
 import { Flag } from '@/components/Flag';
 import { RecordBadge } from '@/components/RecordBadge';
 import { RecentRecordsList } from '@/components/RecentRecords';
@@ -140,6 +140,7 @@ import { LoadingIndicator } from '@/components/LoadingIndicator';
 import CompetitionGroupAwards from '@/components/CompetitionGroupAwards';
 import { useGroupAwards } from '@/lib/competition-group-awards';
 
+const CompetitionHotels = dynamic(() => import('@/components/CompetitionHotels'), { ssr: false });
 const CompetitionTripDialog = dynamic(() => import('@/components/CompetitionTripDialog'), { ssr: false });
 const CompScramblesTab = dynamic(() => import('./CompScramblesTab'), { ssr: false });
 // 同理:赛程 tab (ScheduleView + 它的工具条)、海报布局、以及管理员改成绩的编辑器,
@@ -2210,13 +2211,20 @@ function RegistrationNumber({ number, cubingSlug }: { number: number; cubingSlug
   </span>;
 }
 
-function CompAddress({ address, isZh, countryIso2, tripId, preview }: {
+function CompAddress({ address, isZh, countryIso2, tripId, preview, hotelCity }: {
+  hotelCity?: string;
   address: string; isZh: boolean; countryIso2: string; tripId?: string; preview?: TripPreview;
 }) {
   const douyin = useDouyinToolSurface();
   const user = useAuthUser();
   const [account, setAccount] = useState<{ user: typeof user; location: AccountLocation | null } | null>(null);
   const canPlan = !!tripId && !douyin;
+  const [hotels, setHotels] = useState<{ id: string; dates?: string }>();
+  useEffect(() => {
+    if (!canPlan || !tripId || !hotelCity) return;
+    const match = /^#qunar=(\d{4}-\d{2}-\d{2},\d{4}-\d{2}-\d{2})$/.exec(window.location.hash);
+    if (match) setHotels({ id: tripId, dates: match[1] });
+  }, [canPlan, tripId, hotelCity]);
   const [itinerary, setItinerary] = useState<{ user: typeof user; id: string; origin: string } | null>(null);
   const [menu, setMenu] = useState<'closed' | 'open' | { user: typeof user; tripId: string }>('closed');
   const planning = canPlan && typeof menu === 'object' && menu.user === user && menu.tripId === tripId;
@@ -2345,6 +2353,11 @@ function CompAddress({ address, isZh, countryIso2, tripId, preview }: {
               <TrainFront size={20} aria-hidden="true" />
               {planning ? tr({ zh: '正在获取出发城市…', en: 'Finding departure city…' }) : routeLabel}
             </button>}
+          {canPlan && hotelCity && preview && <button type="button" className="compact-select-option comp-address-option"
+            aria-haspopup="dialog" onClick={() => { dismiss(); setHotels({ id: tripId }); }}>
+            <BedDouble size={20} aria-hidden="true" />
+            {tr({ zh: '附近酒店', en: 'Nearby hotels' })}
+          </button>}
           {providers.map(provider => <a key={provider}
             className="compact-select-option comp-address-option" href={maps[provider].url} target="_blank" rel="noopener noreferrer"
             onClick={event => {
@@ -2368,6 +2381,12 @@ function CompAddress({ address, isZh, countryIso2, tripId, preview }: {
             {maps[provider].label}
           </a>)}
       </div>}
+      {canPlan && hotels && hotels.id === tripId && hotelCity && preview &&
+        <CompetitionHotels key={hotels.id} id={hotels.id} dates={hotels.dates} start={preview.startDate} end={preview.endDate}
+          city={hotelCity} address={text} onClosed={() => {
+            setHotels(undefined);
+            triggerRef.current?.focus({ preventScroll: true });
+          }} />}
       {canPlan && itinerary && itinerary.id === tripId && itinerary.user === user &&
         <CompetitionTripDialog compId={itinerary.id} initialOrigin={itinerary.origin}
           preview={preview && tripSchedule?.id === tripId ? { ...preview, schedule: tripSchedule.schedule } : preview} onClosed={() => {
@@ -2391,6 +2410,7 @@ function CompInfoPanel({
     destination: localizeCity(info.city.split(',')[0].trim(), isZh, info.country_iso2),
     startDate: info.start_date, endDate: info.end_date,
   } : undefined;
+  const hotelCity = preview ? localizeCity(info.city.split(',')[0].trim(), true, 'CN').replace(/市$/, '') : undefined;
   const cityStr = [info.city ? localizeCity(info.city, isZh, info.country_iso2) : '', country].filter(Boolean).join(tr({ zh: '，', en: ', ' }));
   const now = Date.now();
   const isPast = (raw: string) => compDeadlinePassed(raw, zone, now);
@@ -2438,9 +2458,9 @@ function CompInfoPanel({
     rows.push({ label: tr({ zh: '城市', en: 'City' }), value: cityStr });
   }
   if (location.hasLocalizedAddress) {
-    rows.push({ label: tr({ zh: '地点', en: 'Location' }), hideLabel: true, value: <CompAddress tripId={tripId} preview={preview} address={location.address} isZh={isZh} countryIso2={info.country_iso2} /> });
+    rows.push({ label: tr({ zh: '地点', en: 'Location' }), hideLabel: true, value: <CompAddress tripId={tripId} preview={preview} hotelCity={hotelCity} address={location.address} isZh={isZh} countryIso2={info.country_iso2} /> });
   } else {
-    if (location.address) rows.push({ label: tr({ zh: '地址', en: 'Address' }), value: <CompAddress tripId={tripId} preview={preview} address={location.address} isZh={isZh} countryIso2={info.country_iso2} /> });
+    if (location.address) rows.push({ label: tr({ zh: '地址', en: 'Address' }), value: <CompAddress tripId={tripId} preview={preview} hotelCity={hotelCity} address={location.address} isZh={isZh} countryIso2={info.country_iso2} /> });
     if (info.venue_details) rows.push({ label: tr({ zh: '详情', en: 'Details'
     }), value: renderWcaText(info.venue_details) });
   }

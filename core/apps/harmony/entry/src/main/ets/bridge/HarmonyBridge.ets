@@ -97,6 +97,9 @@ async function openWebLink(context: common.UIAbilityContext, url: string): Promi
   const railway = endpoint === RAILWAY_SEARCH_URL && hash >= 0 && url.slice(hash) === RAILWAY_APP_FRAGMENT;
   const target = railway ? base : url;
   if (railway || endpoint === 'https://uri.amap.com/search' || endpoint === 'https://api.map.baidu.com/geocoder'
+    || endpoint === 'https://api.map.baidu.com/place/search' || endpoint === 'https://hotels.ctrip.com/hotels/list'
+    || endpoint === 'https://travelnews.qunar.com/hotel' || /^https:\/\/travelnews\.qunar\.com\/hotel\/city\/[a-z0-9_]+$/.test(endpoint)
+    || endpoint === 'https://i.meituan.com/awp/h5/hotel/search/search.html'
     || endpoint === 'https://www.google.com/maps/search/') {
     // Let the system verify the installed app. Never launch a scheme supplied by a page.
     try {
