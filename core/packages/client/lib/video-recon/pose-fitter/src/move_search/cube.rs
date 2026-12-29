@@ -26,6 +26,7 @@ pub struct Tables {
     pub groups: Vec<GroupSpec>,
     pub moves: HashMap<String, Vec<usize>>,
     pub confusion: HashMap<String, Vec<String>>,
+    pub inference_confusion: HashMap<String, Vec<String>>,
     pub keypoint_scale: f64,
     pub sticker_scale: f64,
     #[serde(skip)]

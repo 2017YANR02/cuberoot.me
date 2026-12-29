@@ -1410,6 +1410,41 @@ mod tests {
     }
 
     #[test]
+    fn tinted_stickers_cost_half_but_cannot_validate_a_swapped_face_pair() {
+        let (_, frames) = inputs("");
+        let config = Config { infer_scramble: true, ..Config::default() };
+        let t = Tables::load();
+        let colors: Vec<_> = t.colors(&config.scramble).unwrap().iter()
+            .map(|name| COLORS.iter().position(|color| color == name).unwrap()).collect();
+        let score = |view: &Frame, config: &Config| {
+            let frame = prepared::compile(&t, config, view).unwrap();
+            let geometry = &frame.geometries[0];
+            let (_, exact, confused, conflicts) = frontier::color(&t, geometry, &t.identity, &colors);
+            (exact, confused, conflicts, flat_agreement(&t, &frame, geometry, &t.identity, &colors))
+        };
+        for (expected, detected) in [("orange", "yellow"), ("yellow", "orange"),
+                                     ("green", "blue"), ("blue", "green")] {
+            let mut view = frames[0].clone();
+            *view.colors.iter_mut().find(|name| *name == expected).unwrap() = detected.into();
+            assert_eq!(score(&view, &config), (53, 1, 0, Some(true)));
+            if expected != "yellow" {
+                assert_eq!(score(&view, &Config::default()), (53, 0, 1, Some(true)));
+            }
+        }
+        let mut view = frames[0].clone();
+        for name in &mut view.colors {
+            match name.as_str() {
+                "green" => *name = "blue".into(),
+                "blue" => *name = "green".into(),
+                _ => {}
+            }
+        }
+        assert_eq!(score(&view, &config), (36, 18, 0, Some(false)));
+        view.colors.fill("red".into());
+        assert_eq!(score(&view, &config), (9, 9, 36, Some(false)));
+    }
+
+    #[test]
     fn intermediate_sticker_witness_rejects_wrong_colors_and_duplicate_evidence() {
         let (config, frames) = inputs("");
         let t = Tables::load();

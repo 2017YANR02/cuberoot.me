@@ -245,7 +245,12 @@ pub fn compile(t: &Tables, c: &Config, input: &Frame) -> Result<Prepared, String
                     for (i, truth) in COLORS.iter().enumerate() {
                         let cost = if *truth == predicted {
                             0.
-                        } else if t.confusion[*truth].contains(predicted) {
+                        } else if t.confusion[*truth].contains(predicted)
+                            // A tinted face can rescue an inferred candidate, but the independent
+                            // full replay and supplied-scramble searches keep their strict costs.
+                            || (c.infer_scramble && t.inference_confusion.get(*truth)
+                                .is_some_and(|colors| colors.contains(predicted)))
+                        {
                             0.5
                         } else {
                             1.
