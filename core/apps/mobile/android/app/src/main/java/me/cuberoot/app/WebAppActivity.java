@@ -200,7 +200,12 @@ public class WebAppActivity extends BridgeActivity {
     private void installEmbeddedLayout() {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
         WebView webView = findViewById(com.getcapacitor.android.R.id.webview);
-        try (InputStream asset = getAssets().open("public/embedded-layout.js");
+        injectFrameScript(webView, "public/embedded-layout.js");
+        injectFrameScript(webView, "public/embedded-downloads.js");
+    }
+
+    private void injectFrameScript(WebView webView, String path) {
+        try (InputStream asset = getAssets().open(path);
              ByteArrayOutputStream contents = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[4096];
             int size;
@@ -208,7 +213,7 @@ public class WebAppActivity extends BridgeActivity {
             String script = new String(contents.toByteArray(), StandardCharsets.UTF_8);
             WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton("https://cuberoot.me"));
         } catch (IOException | RuntimeException error) {
-            Log.w("CubeRoot", "Embedded layout unavailable", error);
+            Log.w("CubeRoot", "Embedded script unavailable: " + path, error);
         }
     }
 

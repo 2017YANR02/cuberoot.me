@@ -96,10 +96,11 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
             let button = touchButton ?? TimerMenuButton.makeAnchor()
             var delivered = false
             let choose: (String) -> Void = { [weak self, weak button] id in
-                guard !delivered else { return }
+                guard !delivered, let button else { return }
                 delivered = true
                 self?.closingButton = button
-                call.resolve(["id": id])
+                // Keep timer input blocked through UIKit's closing animation.
+                button.afterDismissal.append { call.resolve(["id": id]) }
             }
             let selection = call.getString("selected")
             var sections: [UIMenuElement] = groups.flatMap { group -> [UIMenuElement] in
@@ -205,8 +206,9 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
                 element($0, selection: selection, choose: choose)
             })
         }
+        let checked = item["checked"] as? Bool ?? (selection == id)
         let action = UIAction(title: title, image: image, attributes: disabled ? .disabled : [],
-                        state: selection == id ? .on : .off) { _ in choose(id) }
+                        state: checked ? .on : .off) { _ in choose(id) }
         if let name = item["accessibilityLabel"] as? String { action.accessibilityLabel = name }
         return action
     }

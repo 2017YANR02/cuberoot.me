@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { NativeBleTransport, type NativeBleClientPort } from './native-ble-transport';
@@ -91,6 +92,7 @@ describe('NativeBleTransport', () => {
       })),
     };
     const transport = new NativeBleTransport(client, picker, platform);
+    const excludedDeviceIds = [platform === 'ios' ? '93f18f53-a6e8-4a6a-91b4-836ab85bc247' : 'ab:cd:ef:01:23:45'];
     const pickerLabels = {
       availableDevices: 'Available',
       cancel: 'Cancel',
@@ -100,6 +102,7 @@ describe('NativeBleTransport', () => {
 
     await expect(transport.requestDevice({
       namePrefix: 'GAN',
+      excludedDeviceIds,
       namePrefixes: ['GAN', 'WCU_MY3', 'QY-QYSC', 'XMD-TornadoV4-i'],
       services: ['gan-service', 'moyu32-service', 'qiyi-service'],
       optionalServices: ['gan-service', 'moyu32-service', 'qiyi-service'],
@@ -107,7 +110,9 @@ describe('NativeBleTransport', () => {
     })).resolves.toEqual({ id: 'CF:30:16:00:A1:B2', name: 'WCU_MY32_A1B2' });
 
     expect(picker.requestDevice).toHaveBeenCalledWith({
+      excludedDeviceIds,
       namePrefixes: ['GAN', 'WCU_MY3', 'QY-QYSC', 'XMD-TornadoV4-i'],
+      services: ['gan-service', 'moyu32-service', 'qiyi-service'],
       ...pickerLabels,
     });
     expect(client.requestDevice).not.toHaveBeenCalled();
@@ -118,18 +123,27 @@ describe('NativeBleTransport', () => {
     }
   });
 
-  it('captures manufacturer data for an iOS UUID after the native picker returns', async () => {
+  it('both native pickers filter occupied IDs before presenting a row', () => {
+    const swift = readFileSync(new URL('../../ios/App/App/SmartCubePickerPlugin.swift', import.meta.url), 'utf8');
+    const java = readFileSync(new URL('../../android/app/src/main/java/me/cuberoot/app/SmartCubePickerPlugin.java', import.meta.url), 'utf8');
+    expect(swift).toMatch(/getArray\("services"[\s\S]*CBAdvertisementDataServiceUUIDsKey[\s\S]*\|\| !serviceIds.isDisjoint/);
+    expect(java).toMatch(/readNormalizedStrings\(call, "services"\)[\s\S]*!matchesKnownPrefix\(name\) && !matchesService\(record\)[\s\S]*record.getServiceUuids/);
+    expect(swift).toMatch(/getArray\("excludedDeviceIds"[\s\S]*guard !excludedDeviceIds\.contains\(peripheral.identifier\) else \{ return \}[\s\S]*picker\?\.upsert/);
+    expect(java).toMatch(/readNormalizedStrings\(call, "excludedDeviceIds"\)[\s\S]*if \(excludedDeviceIds.contains\(addressKey\).*return;[\s\S]*deviceRows\.add/);
+  });
+
+  it.each(['GAN16ui', ''])('captures iOS manufacturer data without inventing an advertised name (%s)', async (name) => {
     const client = fakeClient();
     const picker = { requestDevice: vi.fn(async () => ({
       deviceId: '93F18F53-A6E8-4A6A-91B4-836AB85BC247',
-      name: 'GAN16ui',
+      name,
     })) };
     vi.mocked(client.requestLEScan).mockImplementation(async (_options, callback) => {
       const payload = Uint8Array.of(0xa3, 0xb4, 0xc5, 6, 5, 4, 3, 2, 1);
       callback({
         device: {
           deviceId: '93F18F53-A6E8-4A6A-91B4-836AB85BC247',
-          name: 'GAN16ui',
+          name,
         },
         manufacturerData: { 42241: new DataView(payload.buffer) },
       });
@@ -148,6 +162,8 @@ describe('NativeBleTransport', () => {
       },
     });
 
+    expect(device.name).toBe(name || device.id);
+    if (!name) expect(vi.mocked(client.requestLEScan).mock.calls[0][0]).not.toHaveProperty('name');
     expect([...device.manufacturerData!.get(0xa501)!]).toEqual([
       0xa3, 0xb4, 0xc5, 6, 5, 4, 3, 2, 1,
     ]);

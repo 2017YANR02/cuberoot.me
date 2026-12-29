@@ -9,6 +9,7 @@
 @property(nonatomic, copy) CRSocialResult result;
 @property(nonatomic, copy) NSString *state;
 @property(nonatomic) BOOL wechat;
+@property(nonatomic) BOOL leftForSocial;
 @property(nonatomic, strong) DouyinOpenSDKAuthRequest *request;
 @end
 
@@ -17,10 +18,26 @@ static CRLogin *pending;
 @implementation CRLogin
 - (void)finish:(NSString *)code state:(NSString *)state cancelled:(BOOL)cancelled {
     if (self != pending) return;
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
     CRSocialResult callback = self.result;
     self.request = nil;
     pending = nil;
     callback(code, state, cancelled);
+}
+- (void)enteredBackground:(NSNotification *)notification {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
+    self.leftForSocial = YES;
+}
+- (void)cancelUnansweredLogin {
+    [self finish:nil state:nil cancelled:YES];
+}
+- (void)becameActive:(NSNotification *)notification {
+    if (!self.leftForSocial || self != pending) return;
+    self.leftForSocial = NO;
+    // The SDK URL can arrive after activation. Match Android and Harmony's grace period.
+    [self performSelector:@selector(cancelUnansweredLogin) withObject:nil afterDelay:1.2
+                  inModes:@[NSRunLoopCommonModes]];
 }
 - (void)onResp:(BaseResp *)resp {
     if (![resp isKindOfClass:SendAuthResp.class]) return;
@@ -41,6 +58,12 @@ void CRSocialLogin(NSString *provider, NSString *appId, NSString *state, UIViewC
     login.state = state;
     login.wechat = wechat;
     pending = login;
+    UIWindowScene *scene = controller.view.window.windowScene;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:login selector:@selector(enteredBackground:)
+                   name:scene ? UISceneDidEnterBackgroundNotification : UIApplicationDidEnterBackgroundNotification object:scene];
+    [center addObserver:login selector:@selector(becameActive:)
+                   name:scene ? UISceneDidActivateNotification : UIApplicationDidBecomeActiveNotification object:scene];
     __weak CRLogin *weakLogin = login;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         [weakLogin finish:nil state:nil cancelled:YES];

@@ -54,7 +54,9 @@ export interface NativeSmartCubePickerPort {
   requestDevice(options: {
     availableDevices: string;
     cancel: string;
+    excludedDeviceIds: string[];
     namePrefixes: string[];
+    services: string[];
     noDeviceFound: string;
     scanning: string;
   }): Promise<BleDevice>;
@@ -144,6 +146,8 @@ export class NativeBleTransport implements BleTransport {
     const device = (this.platform === 'ios' || this.platform === 'android') && requiresMultiplePrefixes
       ? await this.smartCubePicker.requestDevice({
           namePrefixes: [...namePrefixes],
+          services: [...(options.services ?? [])],
+          excludedDeviceIds: [...(options.excludedDeviceIds ?? [])],
           ...options.pickerLabels,
         })
       : await this.client.requestDevice({
@@ -165,7 +169,7 @@ export class NativeBleTransport implements BleTransport {
         throw new Error('Selected Bluetooth device is unavailable');
       }
     }
-    const selected = { id: device.deviceId, name: device.name || options.namePrefix };
+    const selected = { id: device.deviceId, name: device.name?.trim() || device.deviceId };
     if (!options.captureManufacturerData || isMacAddress(selected.id)) return selected;
 
     const manufacturerData = await new Promise<ReadonlyMap<number, Uint8Array> | undefined>((resolve) => {
@@ -179,7 +183,7 @@ export class NativeBleTransport implements BleTransport {
       };
 
       void this.client.requestLEScan({
-        name: selected.name,
+        ...(selected.name === device.deviceId ? {} : { name: selected.name }),
         optionalServices: options.optionalServices,
         allowDuplicates: true,
       }, (result) => {

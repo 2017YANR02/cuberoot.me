@@ -68,7 +68,14 @@ final class NativeFilesPlugin: CAPPlugin, CAPBridgedPlugin {
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let file = folder.appendingPathComponent(name)
-                try Data((call.getString("text") ?? "").utf8).write(to: file, options: .atomic)
+                let contents: Data
+                if let base64 = call.getString("fileBase64") {
+                    guard let decoded = Data(base64Encoded: base64) else { throw CocoaError(.fileReadCorruptFile) }
+                    contents = decoded
+                } else {
+                    contents = Data((call.getString("text") ?? "").utf8)
+                }
+                try contents.write(to: file, options: .atomic)
                 let controller = UIActivityViewController(activityItems: [file], applicationActivities: nil)
                 self.busy = true
                 controller.completionWithItemsHandler = { _, completed, _, error in
@@ -179,6 +186,11 @@ final class CubeRootBridgeViewController: CAPBridgeViewController {
         if let controller = bridge?.webView?.configuration.userContentController {
             controller.addScriptMessageHandler(ReviewCamera(self), contentWorld: .page, name: "cuberootReviewCamera")
             GuestTourPreference.install(in: controller)
+            // Detached links are created in the page world, outside the layout script's isolated world.
+            if let asset = Bundle.main.url(forResource: "embedded-downloads", withExtension: "js", subdirectory: "public"),
+               let script = try? String(contentsOf: asset, encoding: .utf8) {
+                controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+            }
         }
         if let controller = bridge?.webView?.configuration.userContentController,
            let asset = Bundle.main.url(forResource: "embedded-layout", withExtension: "js", subdirectory: "public"),

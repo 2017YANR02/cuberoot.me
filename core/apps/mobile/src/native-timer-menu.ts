@@ -12,6 +12,9 @@ const plugin = registerPlugin<{
 
 export const focusManualScrambleInput = () => plugin.focusManualScrambleInput();
 
+// A deferred UIKit action needs an answer even if the JS click handler rejects
+// the tap before calling presentTimerMenu (e.g. the timer started meanwhile).
+let requestedAnchor: number | undefined;
 const anchorKeys = new WeakMap<HTMLElement, number>();
 const isDark = (element: HTMLElement) => getComputedStyle(element).getPropertyValue('--site-color-scheme').trim() === 'dark';
 
@@ -35,7 +38,7 @@ export async function initializeTimerMenuAnchors() {
     const anchors = buttons.flatMap(button => {
       if (!observed.has(button)) { sizes.observe(button); observed.add(button); }
       const { x, y, width, height } = button.getBoundingClientRect();
-      if (button.disabled || !width || !height || !button.contains(document.elementFromPoint(x + width / 2, y + height / 2))) return [];
+      if (button.matches(':disabled') || button.closest('[inert]') || !width || !height || !button.contains(document.elementFromPoint(x + width / 2, y + height / 2))) return [];
       const key = anchorKeys.get(button) ?? ++nextKey;
       anchorKeys.set(button, key);
       visible.set(key, button);
@@ -53,13 +56,21 @@ export async function initializeTimerMenuAnchors() {
 
   await plugin.addListener('requestMenu', ({ key }) => {
     const button = visible.get(key);
-    if (button?.isConnected && !button.disabled) button.click();
-    else void plugin.present({ key, groups: [] });
+    requestedAnchor = key;
+    try {
+      if (button?.isConnected && !button.disabled) button.click();
+    } finally {
+      if (requestedAnchor === key) {
+        requestedAnchor = undefined;
+        void plugin.present({ key, groups: [] });
+      }
+    }
   });
   new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, attributes: true,
-    attributeFilter: ['class', 'disabled', 'hidden', 'style', 'open', 'data-theme', 'aria-label'] });
+    attributeFilter: ['class', 'disabled', 'hidden', 'inert', 'data-timer-hide-ui', 'data-use-top-bar', 'style', 'open', 'data-theme', 'aria-label'] });
   window.addEventListener('scroll', schedule, true);
   window.addEventListener('resize', schedule);
+  window.visualViewport?.addEventListener('resize', schedule);
   document.addEventListener('transitionend', schedule);
   schedule();
 }
@@ -67,7 +78,9 @@ export async function initializeTimerMenuAnchors() {
 export const presentTimerMenu: NativeTimerMenu = async (anchor, config) => {
   if (!anchor.isConnected) return;
   const rect = anchor.getBoundingClientRect();
-  const result = await plugin.present({ key: anchorKeys.get(anchor), groups: config.groups, selected: config.selected, orderInput: config.orderInput,
+  const key = anchorKeys.get(anchor);
+  if (requestedAnchor === key) requestedAnchor = undefined;
+  const result = await plugin.present({ key, groups: config.groups, selected: config.selected, orderInput: config.orderInput,
     dark: isDark(anchor),
     x: rect.x, y: rect.y, width: rect.width, height: rect.height });
   return result?.id;

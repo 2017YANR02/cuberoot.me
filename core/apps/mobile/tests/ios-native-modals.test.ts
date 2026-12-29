@@ -22,6 +22,18 @@ describe('iOS native modal appearance override and manual entry sync', () => {
     expect(plugin).toContain('field.id == "scramble" ? (model.scramblePlaceholder ?? field.placeholder) : field.placeholder');
   });
 
+  it('returns the timer menu choice only once the dismissal animation finishes', () => {
+    const menu = readSwift('TimerMenuPlugin.swift');
+    expect(menu).toContain('button.afterDismissal.append { call.resolve(["id": id]) }');
+    expect(menu).toContain('animator.addCompletion(complete)');
+  });
+
+  it('uses each device checkmark while keeping the single-choice fallback', () => {
+    const menu = readSwift('TimerMenuPlugin.swift');
+    expect(menu).toContain('let checked = item["checked"] as? Bool ?? (selection == id)');
+    expect(menu).toContain('state: checked ? .on : .off');
+  });
+
   it('applies explicit appearance override on SmartCubePickerPlugin and TimerMenuPlugin custom NxN alert', () => {
     const picker = readSwift('SmartCubePickerPlugin.swift');
     expect(picker).toContain('controller.overrideUserInterfaceStyle = style');
@@ -30,5 +42,24 @@ describe('iOS native modal appearance override and manual entry sync', () => {
     const menu = readSwift('TimerMenuPlugin.swift');
     expect(menu).toContain('let darkOverride = call.getBool("dark")');
     expect(menu).toMatch(/let alert = UIAlertController\([\s\S]*?alert\.overrideUserInterfaceStyle = darkOverride/);
+  });
+});
+
+describe('iOS 26 horizontal and sidebar navigation', () => {
+  it('shares the appearance policy and preserves original images through sidebar rotation and selection', () => {
+    const source = readSwift('PrimaryNavigationPlugin.swift');
+    const regular = source.slice(source.indexOf('class StandardNavigationTabs'), source.indexOf('class SystemNavigationCapsule'));
+    const sidebar = source.slice(source.indexOf('class SystemNavigationCapsule'), source.indexOf('private struct NavigationCapsule'));
+    for (const host of [regular, sidebar]) {
+      expect(host).toContain('item.tabImage(style: overrideUserInterfaceStyle');
+      expect(host).toContain('!= overrideUserInterfaceStyle');
+    }
+    expect(source).toMatch(/control\.overrideUserInterfaceStyle = style\s+control\.apply\(items:/);
+    expect(source).toContain('case "chat": return image?.withRenderingMode(.alwaysOriginal)');
+    expect(source).toMatch(/case "competition":\s+return image\?\.withTintColor\(style == \.dark \? \.white : \.black, renderingMode: \.alwaysOriginal\)/);
+    expect(source).toContain('guard usesAssetImage else { return UIImage(systemName: symbol, withConfiguration: configuration) }');
+    expect(sidebar).toContain('image.renderingMode == .alwaysOriginal ? .alwaysOriginal : .alwaysTemplate');
+    expect(sidebar).toContain('let preserveOriginal = displayIcon?.renderingMode == .alwaysOriginal');
+    expect(sidebar).toContain('selectedImage: preserveOriginal ? displayIcon : nil');
   });
 });

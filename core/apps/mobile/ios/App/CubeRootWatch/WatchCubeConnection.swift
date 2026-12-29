@@ -153,6 +153,10 @@ final class WatchCubeConnection: NSObject, ObservableObject, CBCentralManagerDel
         let training: Bool
         func name(_ language: String) -> String { language == "zh" ? zh : en }
     }
+    lazy var cubeTurnStartEvents: Set<String> = {
+        guard let json = try? evaluate("JSON.stringify(cubeTurnStartEvents)") else { return [] }
+        return (try? JSONDecoder().decode(Set<String>.self, from: Data(json.utf8))) ?? []
+    }()
     lazy var smartCubeEvents: Set<String> = {
         guard let json = try? evaluate("JSON.stringify(smartCubeEvents)") else { return [] }
         return (try? JSONDecoder().decode(Set<String>.self, from: Data(json.utf8))) ?? []

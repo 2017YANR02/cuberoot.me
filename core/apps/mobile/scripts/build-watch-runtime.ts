@@ -26,7 +26,7 @@ await buildWatchBundle({ entryPoints: [resolve(root, 'src/watch-replay-runtime.t
   platform: 'browser', target: 'es2022', minify: true, conditions: ['import'],
   mainFields: ['browser', 'module', 'main'], legalComments: 'inline' });
 
-const { version, algorithmFile } = await buildReviewAlgorithms(dirname(outfile));
+const { version, algorithmFile, algorithmKeys } = await buildReviewAlgorithms(dirname(outfile));
 
 // Persist analysis across presentation-only rebuilds. The fingerprint covers the
 // complete analysis dependency graph, cache schema, native budget and offline data.
@@ -38,6 +38,9 @@ export { detectSolveMethod } from '@cuberoot/shared/timer/reconstruct/method-wal
 export * from '@cuberoot/timer-ui/reconstruct/history-model';
 `,resolveDir:root,sourcefile:'watch-analysis-fingerprint.ts'},write:false,bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,conditions:['import'],mainFields:['browser','module','main']});
 const analysisVersion=createHash('sha256').update(analysisBundle.outputFiles[0].text)
-  .update(await readFile(resolve(root,'src/watch-replay-runtime.ts'))).update(version).digest('hex');
+  .update(await readFile(resolve(root,'src/watch-replay-runtime.ts'))).update(version)
+  .update(JSON.stringify(algorithmKeys)).digest('hex');
 const installedData=JSON.parse(await readFile(algorithmFile,'utf8'));
-if(installedData.analysisVersion!==analysisVersion)await writeFile(algorithmFile,JSON.stringify({...installedData,analysisVersion}));
+if (installedData.analysisVersion !== analysisVersion) {
+  await writeFile(algorithmFile, JSON.stringify({ ...installedData, analysisVersion, algorithmKeys }));
+}
