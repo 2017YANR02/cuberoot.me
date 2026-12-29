@@ -92,6 +92,18 @@ describe('video solve reconstruction', () => {
     expect(result.lines.map(line => line.label)).toEqual(['Y xcross (RG)', 'BO', 'OG',
       ...(enabled ? ['BR/ZBLS-Q L', 'ZBLL-UBB'] : ['BR/ZBLS', 'ZBLL-U30'])]);
     expect(result).toBe(alternate);
+    const slot = result.lines[3];
+    const measured = "U B U2' B' U y F' L' U' L F";
+    if (enabled) expect(slot.libraryCorrection?.originalMoves.join(' ')).toBe(measured);
+    expect(slot.moves.join(' ')).toBe("y U R U2' R' U F' L' U' L F");
+    const cube = (await getCube3()).defaultPattern();
+    expect(cube.applyAlg(slot.moves.join(' ')).isIdentical(cube.applyAlg(measured))).toBe(true);
+    expect(slot.moveRanges?.map(range => range.token)).toEqual(slot.moves);
+    if (enabled) {
+      const turnTimes = (ranges: NonNullable<typeof slot.moveRanges>) =>
+        ranges.filter(move => move.token !== 'y').map(move => [move.ts, move.endTs]);
+      expect(turnTimes(slot.moveRanges!)).toEqual(turnTimes(slot.libraryCorrection!.originalRanges));
+    }
     expect(original.lines[0].moves.join(' ')).toBe(cross);
     expect(result.text).toContain("R U' r' R' D R' F R U L' D // Y xcross (RG)");
     expect(result.lines.slice(1)).toEqual(original.lines.slice(1));

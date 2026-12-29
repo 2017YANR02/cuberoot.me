@@ -221,7 +221,9 @@ function rewriteVideoNotation(result: ReconTextResult) {
       moveRanges: line.moveRanges && entries.map(({ token, index }) => ({ ...line.moveRanges![index], token })),
       wasteGroups: line.wasteGroups && entries.map(({ index }) => line.wasteGroups![index]),
     };
-  }).map(line => line.libraryCorrection ? line : moveZblsYawToStart(mergeVideoXTurns(line)));
+  // A named last slot can retain its measured gestures. Keep the match proof
+  // and skip turn merging, but normalize its isolated yaw for display too.
+  }).map(line => moveZblsYawToStart(line.libraryCorrection ? line : mergeVideoXTurns(line)));
   const rotations = result.rotations.flatMap(rotation => {
     const token = rotationChanges.get(rotationKey(rotation.tMs, rotation.token));
     return token === null ? [] : [{ ...rotation, token: token ?? rotation.token }];
