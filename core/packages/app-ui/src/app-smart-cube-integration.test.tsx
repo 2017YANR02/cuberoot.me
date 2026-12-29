@@ -226,6 +226,20 @@ describe('installed App GAN lifecycle integration', () => {
     expect(persisted.database.sessions[0].scrambleSettings?.ivyMode).toBe('rldb');
   });
 
+  it('falls back to local random on an offline WCA restore without changing the stored profile', async () => {
+    await act(async () => root.unmount());
+    localStorage.clear();
+    const data = createTimerStoreData(Date.now(), 'offline-profile', 'en');
+    data.settings = { ...data.settings, event: '333', syncSeed: 'offline-profile', syncSeedCounter: 0 };
+    data.database.sessions[0].scrambleSettings = timerSessionScramble(data.settings, 'wca');
+    memory.data = data;
+    vi.spyOn(seedWorker, 'nextSeededScramble').mockResolvedValue({ scramble: 'B R2', caseId: null });
+    root = createRoot(container);
+    await act(async () => root.render(<App host={host} />));
+    await vi.waitFor(() => expect(container.querySelector('.scramble-moves')?.textContent).toContain('B R2'));
+    expect((memory.data as TimerStoreData).database.sessions[0].scrambleSettings?.scrambleSource).toBe('wca');
+  });
+
   it.each(['333bld', '333ni'] as const)('starts %s manually and records through cube completion', async event => {
     await act(async () => root.unmount());
     const data = createTimerStoreData(Date.now(), 'blind-session', 'en');

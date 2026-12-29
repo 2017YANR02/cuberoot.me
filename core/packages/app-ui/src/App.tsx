@@ -776,6 +776,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     : undefined;
   const embeddedChromeRef = useRef<MobileEmbedChrome | undefined>(undefined);
   const [connection, setConnection] = useState<ConnectionState>('checking');
+  const networkRef = useRef<ConnectionState>('checking');
+  const [offlineSourceSession, setOfflineSourceSession] = useState<string | null>(null);
   const [wcaDifficultyCoverage, setWcaDifficultyCoverage] = useState<TimerWcaDifficultyCoverage>('idle');
   const [wcaSourceSlot, setWcaSourceSlot] = useState<HTMLDivElement | null>(null);
   const [wcaTopControlsSlot, setWcaTopControlsSlot] = useState<HTMLSpanElement | null>(null);
@@ -788,7 +790,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const wcaMarksRequestsRef = useRef(new Map<string, Promise<TimerWcaScrambleMarksResponse>>());
   const [, refreshWcaMarks] = useState(0);
   const manualScrambleInput = useRef<HTMLTextAreaElement>(null);
-  const [scrambleSource, setScrambleSource] = useState<ScrambleSource>(DEFAULT_TIMER_SCRAMBLE_SOURCE);
+  const [scrambleSource, changeScrambleSource] = useState<ScrambleSource>(DEFAULT_TIMER_SCRAMBLE_SOURCE);
+  const setScrambleSource = useCallback((source: ScrambleSource) => {
+    setOfflineSourceSession(null);
+    changeScrambleSource(source);
+  }, []);
   const [scrambleHistory, setScrambleHistory] = useState<ScrambleHistory<MobileScrambleHistoryEntry>>({
     list: [],
     idx: -1,
@@ -1454,6 +1460,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const applyStoreSnapshot = useCallback((data: TimerStoreData) => {
     if (storeRef.current?.database.activeSessionId !== data.database.activeSessionId) {
+      setOfflineSourceSession(null);
       const saved = data.database.sessions.find(item => item.id === data.database.activeSessionId)?.scrambleSettings;
       if (saved) {
         scrambleSourceRef.current = saved.scrambleSource;
@@ -1855,6 +1862,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       generateRandomScramble(liveEntry, requestId);
       return;
     }
+    if (source === 'random' && offlineSourceSession === storeRef.current?.database.activeSessionId) {
+      generateRandomScramble(liveEntry, requestId);
+      return;
+    }
     if (source === 'random' && event === '333' && randomOptimalAuthPending) return;
     const optimalSource = source === 'random' && event === '333'
       ? randomOptimalSourceRef.current
@@ -2022,6 +2033,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     };
     const next = mobileWcaPool.peekWcaRow(poolSpec);
     if (next) { activate(wcaRowToReal(next)); return; }
+    // An offline session can use locally cached rows, but must not wait on the network.
+    if (navigator.onLine === false || networkRef.current === 'offline') {
+      setOfflineSourceSession(storeRef.current?.database.activeSessionId ?? null);
+      changeScrambleSource('random');
+      return;
+    }
     const retry = mobileWcaPool.startNext(poolSpec);
     activeRealWaiterRef.current?.cancel();
     activeRealWaiterRef.current = retry;
@@ -2058,6 +2075,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
     });
   }, [
+    offlineSourceSession,
     generateRandomScramble,
     realSpecFor,
     replaceScrambleHistoryEntry,
@@ -2207,9 +2225,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       timerSessionScramble(store.settings, scrambleSource)).sessions
     : [], [store, activeEvent, scrambleSource]);
   useEffect(() => {
-    if (!profileSessionId) return;
+    if (!profileSessionId || offlineSourceSession === profileSessionId) return;
     void repository.updateSessionSource(profileSessionId, scrambleSource).catch(() => announce(copy.actionFailed));
-  }, [profileSessionId, scrambleSource, announce, copy.actionFailed]);
+  }, [profileSessionId, scrambleSource, offlineSourceSession, announce, copy.actionFailed]);
 
   const sessionHost = useMemo<TimerSessionSwitcherHost>(() => ({
     activate: (sessionId) => commitSessionMutation(() => repository.activateSession(sessionId)),
@@ -3959,14 +3977,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   useEffect(() => {
     let active = true;
     let removeListener: (() => Promise<void>) | undefined;
-    void host.getNetworkStatus().then((connected) => {
-      if (active) setConnection(connected ? 'online' : 'offline');
-    }).catch(() => {
-      if (active) setConnection(navigator.onLine ? 'online' : 'offline');
-    });
-    void host.addNetworkListener((connected) => {
-      if (active) setConnection(connected ? 'online' : 'offline');
-    }).then((handle) => {
+    const updateNetwork = (connected: boolean) => {
+      if (!active) return;
+      networkRef.current = connected ? 'online' : 'offline';
+      setConnection(networkRef.current);
+    };
+    void host.getNetworkStatus().then(updateNetwork, () => updateNetwork(navigator.onLine));
+    void host.addNetworkListener(updateNetwork).then((handle) => {
       if (active) removeListener = handle.remove;
       else void handle.remove();
     });
