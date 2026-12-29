@@ -395,6 +395,12 @@
   cursor: pointer;
 }
 .alg-prog-set-reset:disabled { opacity: 0.55; cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .alg-prog-row:not(:hover) .alg-prog-set-reset:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
 .alg-prog-frac {
   display: inline-block;
   margin-top: 3px;
@@ -418,7 +424,7 @@
 .alg-progress-page .alg-prog-set-reset:is(:hover, :focus-visible) { color: var(--destructive); }
 .alg-prog-due-btn:is(:hover, :focus-visible) { background: var(--primary); color: var(--primary-foreground); }
 @media (hover: hover) {
-  .alg-prog-row:hover .alg-prog-set-reset:not(:hover) { color: var(--muted-foreground); }
+  .alg-prog-row:hover .alg-prog-set-reset:not(:hover, :focus-visible) { color: var(--muted-foreground); }
   .alg-progress-page a:is(.alg-prog-count, .alg-prog-stat, .alg-prog-frac, .alg-prog-set-name):hover,
   .alg-progress-page a.alg-prog-frac:hover b { color: var(--accent); }
 }
