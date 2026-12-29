@@ -1,4 +1,5 @@
 'use client';
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import MoreToggle from '@/components/MoreToggle';
 import { Tooltip } from '@/components/Tooltip';
@@ -530,7 +531,8 @@ function CalendarPageInner() {
   const login = authActions.login;
 
   const [data, setData] = useState<UpcomingData | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  const [revision, retry] = useWcaRetry();
   const [compQuery, setCompQuery] = useQueryState('q', parseAsString.withDefault('').withOptions({ history: 'replace', scroll: false }));
   const [cuberParam, setCuberParam] = useQueryState('cuber', parseAsString.withOptions({ history: 'replace', scroll: false }));
   const normalizedCuber = cuberParam?.trim().toUpperCase() ?? '';
@@ -578,7 +580,8 @@ function CalendarPageInner() {
   const [monthComps, setMonthComps] = useState<{ month: string; rows: Competition[] } | null>(null);
   const calendarMonth = viewDate.getFullYear() + '-' + String(viewDate.getMonth() + 1).padStart(2, '0');
   const globalSummary = mode === 'all' && !allComps ? calendarManifest : null;
-  const [allError, setAllError] = useState<string | null>(null);
+  const [allError, setAllError] = useState(false);
+  const [archiveRevision, retryArchive] = useWcaRetry();
   // 权威双轮标记（dump rounds.linked_round_id → stats/comp_dual.json，键=完整 WCA event id）。
   // 列表的 dual 筛选/标记本吃 all_past_comps.json 烘焙的 dual_events，但那份由每日 stats CI 重生成、
   // 可能滞后于 linked_round_id 逻辑上线（且不含未结束比赛）。这里整取权威源叠加到 activeComps，
@@ -723,12 +726,15 @@ function CalendarPageInner() {
   // 视图切换 / 后退由上面的 useQueryState(nuqs)自动管理,无需手写 changeView / popstate。
 
   useEffect(() => {
-    fetch(statsUrl('/stats/upcoming_comps.json'))
+    const controller = new AbortController();
+    setError(false);
+    fetch(statsUrl('/stats/upcoming_comps.json'), { signal: controller.signal })
       .then((res) => {
         if (!res.ok) throw new Error('Failed to load JSON');
         return res.json();
       })
       .then((d: UpcomingData) => {
+        if (controller.signal.aborted) return;
         setData(d);
         // NOTE: URL 初始已指定年月时不自动跳——尊重深链（如 /calendar/stats 热力图来的）
         if (initialUrlMonthRef.current) return;
@@ -743,8 +749,9 @@ function CalendarPageInner() {
           setViewDate(new Date(first.getFullYear(), first.getMonth(), 1));
         }
       })
-      .catch(() => setError(t('upcoming.loadError')));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+      .catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+  }, [revision]);
 
   // 权威双轮标记：一次性拉 comp_dual.json（{compId: [完整 event id]}）叠加到 activeComps
   useEffect(() => {
@@ -760,7 +767,7 @@ function CalendarPageInner() {
     if (mode !== 'all' || !data) return;
     let cancelled = false;
     setAllLoading(true);
-    setAllError(null);
+    setAllError(false);
     const topMap = new Map(data.competitions.map(c => [c.id, c.top_cubers]));
     const loadFull = async () => {
       const [upcoming, past] = await Promise.all([fetchAllUpcomingCompsJson(), fetchAllPastCompsJson()]);
@@ -786,10 +793,10 @@ function CalendarPageInner() {
         }
       } catch { if (!cancelled) await loadFull(); }
     };
-    void load().catch(() => { if (!cancelled) setAllError(t('upcoming.allLoadFailed')); })
+    void load().catch(() => { if (!cancelled) setAllError(true); })
       .finally(() => { if (!cancelled) setAllLoading(false); });
     return () => { cancelled = true; };
-  }, [mode, allComps, data, viewMode, calendarMonth, readCalendarIndex, t]);
+  }, [mode, allComps, data, viewMode, calendarMonth, readCalendarIndex, archiveRevision]);
 
   // Once the archive is available, changing the view or month must not
   // invalidate its derived indexes or the text search cache.
@@ -1147,7 +1154,7 @@ function CalendarPageInner() {
   if (error) {
     return (
       <div className="calendar-page">
-        <div className="state-message state-error">{error}</div>
+        <WcaLoadError className="state-message state-error" message={t('upcoming.loadError')} onRetry={retry} />
       </div>
     );
   }
@@ -1631,7 +1638,8 @@ function CalendarPageInner() {
 
       {allLoading && mode === 'all' && viewMode !== 'globe' && <div className="mode-status" role="status">{t('upcoming.loading')}</div>}
       {allError && mode === 'all' && (
-        <div className="mode-status is-error">{allError}</div>
+        <WcaLoadError className="mode-status is-error" onRetry={retryArchive}
+          message={tr({ zh: '比赛归档加载失败。', en: 'Could not load the competition archive.' })} />
       )}
 
       {viewMode === 'list' && competitionDataReady && (

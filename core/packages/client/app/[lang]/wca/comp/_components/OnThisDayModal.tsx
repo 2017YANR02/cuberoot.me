@@ -4,6 +4,7 @@
  * 历年此日 — 点 CalendarPage 日历格子的日期数字打开。
  * Ported from packages/client-vite/src/pages/calendar/OnThisDayModal.tsx.
  */
+import { WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { useEffect, useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
 import { CompetitionDialog } from './CompetitionDialog';
@@ -44,7 +45,7 @@ export default function OnThisDayModal({ date: initialDate, isZh, onClose }: Pro
   const [date, setDate] = useState<Date>(initialDate);
   useEffect(() => { setDate(initialDate); }, [initialDate]);
 
-  const { matches, error } = useDayMatches(date);
+  const { matches, error, retry } = useDayMatches(date);
 
   useFlagData('names');
 
@@ -132,9 +133,7 @@ export default function OnThisDayModal({ date: initialDate, isZh, onClose }: Pro
         )}
 
         {error && (
-          <div className="otd-error" role="alert">
-            {error}
-          </div>
+          <WcaLoadError className="otd-error" message={error} onRetry={retry} />
         )}
 
         {!matches && !error && (

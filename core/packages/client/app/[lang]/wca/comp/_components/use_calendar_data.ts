@@ -1,4 +1,5 @@
 // Ported from packages/client-vite/src/pages/calendar/use_calendar_data.ts.
+import { useWcaRetry } from '@/components/wca-stats/WcaLoadError';
 import { useEffect, useState } from 'react';
 import { fetchAllPastCompsJson, type PastCompRecord } from '@cuberoot/shared/wca-competition-data';
 import { statsUrl } from '@/lib/stats-base';
@@ -143,6 +144,7 @@ export function useDayMatches(date: Date) {
   const [matches, setMatches] = useState<DayMatch[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [revision, retry] = useWcaRetry();
   const selectedIso = toIsoDate(date);
 
   useEffect(() => {
@@ -161,7 +163,7 @@ export function useDayMatches(date: Date) {
       });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedIso]);
+  }, [selectedIso, revision]);
 
-  return { matches, error };
+  return { matches, error, retry };
 }
