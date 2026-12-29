@@ -1,3 +1,5 @@
+import type { EventId } from './types';
+
 /** Solo layout preferences. Gaps participate in flow so long scrambles
  * and enlarged previews never overlap the readout. */
 const defaultSoloGeometry = {
@@ -130,8 +132,9 @@ export function normalizeSoloLayout(value: unknown): SoloLayout {
 
 export const TIMER_SOLO_STAT_RAIL_KEYS = ['count', 'best', 'ao5', 'ao12'] as const;
 
-export function timerSoloStatRailRows(summary: { count: number; solved: number; best: string; ao5: string; ao12: string }) {
-  return TIMER_SOLO_STAT_RAIL_KEYS.map(key => key === 'count'
+export function timerSoloStatRailRows(summary: { event?: EventId; count: number; solved: number; best: string; ao5: string; ao12: string }) {
+  const keys = summary.event === '333mbld' ? ['count', 'best'] as const : TIMER_SOLO_STAT_RAIL_KEYS;
+  return keys.map(key => key === 'count'
     ? { label: '', value: `${summary.solved}/${summary.count}` }
     : { label: key, value: summary.count === 0 || summary[key] === '—' ? '-' : summary[key] });
 }

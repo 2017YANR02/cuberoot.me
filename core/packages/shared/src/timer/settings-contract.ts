@@ -246,6 +246,7 @@ export interface TimerSmartCubeSettings {
   liveCubeFinish: LiveCubeFinish;
   liveCubeView: (typeof TIMER_SMART_CUBE_LIVE_VIEWS)[number];
   /** Whether the live virtual cube consumes the device gyroscope pose. */
+  liveCubeTurnSound: boolean;
   gyroEnabled: boolean;
   autoCalibrateGyro: boolean;
   /** Compatibility field: pose recording is always enabled, independent of the live view. */
@@ -261,6 +262,7 @@ export const DEFAULT_TIMER_SMART_CUBE_SETTINGS: TimerSmartCubeSettings = {
   smartCubeCorrectionLimit: DEFAULT_SMART_CUBE_CORRECTION_LIMIT,
   liveCubeView: '3d',
   liveCubeFinish: 'original',
+  liveCubeTurnSound: true,
   gyroEnabled: true,
   autoCalibrateGyro: true,
   recordGyro: true,
@@ -277,6 +279,7 @@ export function normalizeTimerSmartCubeSettings(value: Partial<Record<keyof Time
     liveCubeFinish: value.liveCubeFinish === 'uv' || value.liveCubeFinish === 'matte' ? value.liveCubeFinish : 'original',
     liveCubeView: TIMER_SMART_CUBE_LIVE_VIEWS.includes(value.liveCubeView as TimerSmartCubeSettings['liveCubeView'])
       ? value.liveCubeView as TimerSmartCubeSettings['liveCubeView'] : DEFAULT_TIMER_SMART_CUBE_SETTINGS.liveCubeView,
+    liveCubeTurnSound: normalizedBoolean(value.liveCubeTurnSound, DEFAULT_TIMER_SMART_CUBE_SETTINGS.liveCubeTurnSound),
     gyroEnabled: normalizedBoolean(value.gyroEnabled, DEFAULT_TIMER_SMART_CUBE_SETTINGS.gyroEnabled),
     autoCalibrateGyro: normalizedBoolean(value.autoCalibrateGyro, DEFAULT_TIMER_SMART_CUBE_SETTINGS.autoCalibrateGyro),
     recordGyro: true,
@@ -356,6 +359,7 @@ export const TIMER_SETTING_FIELD_CONTRACTS = [
   { id: 'settings.smart-cube.auto-calibrate', category: 'smart-cube', copy: { en: 'Auto-reset orientation', zh: '朝向自动重置' }, storagePath: 'autoCalibrateGyro', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-auto-calibrate-gyro' },
   { id: 'settings.smart-cube.live-view', category: 'smart-cube', copy: { en: 'Live cube', zh: '实况魔方' }, storagePath: 'liveCubeView', value: { kind: 'enum', values: TIMER_SMART_CUBE_LIVE_VIEWS }, visibility: 'always', disabledWhen: 'never', effect: 'persist-live-cube-view' },
   { id: 'settings.smart-cube.live-finish', category: 'smart-cube', copy: { en: 'Finish', zh: '表面工艺' }, storagePath: 'liveCubeFinish', value: { kind: 'enum', values: LIVE_CUBE_FINISHES }, visibility: 'live-cube-3d', disabledWhen: 'never', effect: 'persist-live-cube-finish' },
+  { id: 'settings.smart-cube.turn-sound', category: 'smart-cube', copy: { en: 'Turn sounds', zh: '转动声' }, storagePath: 'liveCubeTurnSound', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-live-cube-turn-sound' },
   { id: 'settings.smart-cube.live-analysis', category: 'smart-cube', copy: { en: 'Live solution analysis', zh: '解法实时分析' }, storagePath: 'liveSolutionAnalysis', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-live-solution-analysis' },
   { id: 'settings.smart-cube.auto-recap', category: 'smart-cube', copy: { en: 'Open reconstruction', zh: '自动打开复盘' }, storagePath: 'autoRecap', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-auto-recap' },
   { id: 'settings.smart-cube.auto-solution', category: 'smart-cube', copy: { en: 'Open solution', zh: '自动打开解法' }, storagePath: 'autoOpenSolution', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-auto-solution' },

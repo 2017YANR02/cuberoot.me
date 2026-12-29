@@ -409,6 +409,7 @@ function decodeSettings(value: unknown): TimerStoreSettings | null {
     'bldMemo',
     'showCubePreview',
     'prefer3D',
+    'liveCubeTurnSound',
     'gyroEnabled',
     'autoCalibrateGyro',
     'recordGyro',

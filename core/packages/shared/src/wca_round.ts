@@ -9,6 +9,18 @@ export const ROUND_ORDER: Record<string, number> = {
   'h': 6, '0': 7,
 };
 
+// B finals share a display bucket with finals but never award official medals.
+// A DNF average can still place when at least one attempt succeeded.
+export const MEDAL_ROUND_TYPES: readonly string[] = ['f', 'c'];
+
+export function medalPlace(result: {
+  round_type_id?: string; best: number; pos?: number; dual_round_pos?: number | null; live?: boolean;
+}): 1 | 2 | 3 | null {
+  if (result.live || !(result.best > 0) || !MEDAL_ROUND_TYPES.includes(result.round_type_id ?? '')) return null;
+  const pos = result.dual_round_pos ?? result.pos;
+  return pos === 1 || pos === 2 || pos === 3 ? pos : null;
+}
+
 // Full competition order. Unlike roundBucket(), this deliberately keeps
 // qualification, B Final and Final positions distinct for one-to-one WCIF pairing.
 const ROUND_CHRONOLOGICAL_ORDER: Readonly<Record<string, number>> = {
@@ -38,4 +50,24 @@ export function roundBucket(rt: string): RoundBucket {
 
 export function roundLabel(rt: string): string {
   return { first: 'R1', second: 'R2', third: 'R3', final: 'Fi' }[roundBucket(rt)];
+}
+
+/** Rounds ranked by average: Ao5 ('a'), Mo3 ('m'), or legacy unknown (''). BLD bo3/bo5 rank by best single (Reg 9f6/9f8). */
+export function isAvgRankedFormat(formatId: string): boolean {
+  return formatId === 'a' || formatId === 'm' || formatId === '';
+}
+
+// DNS, DNF and pending results all lack a score. Never use the sentinel
+// itself (or a competitor number) to break a tie for places or advancement.
+function compareScore(x: number, y: number): number {
+  if (x > 0 && y > 0) return x - y;
+  return Number(y > 0) - Number(x > 0);
+}
+
+export function compareRoundScores(
+  x: { a: number; b: number },
+  y: { a: number; b: number },
+  byAverage: boolean,
+): number {
+  return (byAverage && compareScore(x.a, y.a)) || compareScore(x.b, y.b);
 }

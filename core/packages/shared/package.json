@@ -35,6 +35,7 @@
       "./timer/tools-navigation.svg": "asset",
       "./timer/segment-font.css": "asset",
       "./timer/solo-stage.css": "asset",
+      "./timer/external-timer.css": "asset",
       "./timer/results-tabs.css": "asset",
       "./timer/smart-cube-device-modal.css": "asset",
       "./timer/classic-appearance.css": "asset",
@@ -367,6 +368,7 @@
       "./draw": "runtime-neutral",
       "./draw/words": "runtime-neutral",
       "./draw/controller": "runtime-neutral",
+      "./feedback-url": "runtime-neutral",
       "./user-error": "runtime-neutral"
     }
   },
@@ -413,6 +415,7 @@
     "./timer/tools-navigation.svg": "./src/timer/tools-navigation.svg",
     "./timer/segment-font.css": "./src/timer/segment-font.css",
     "./timer/solo-stage.css": "./src/timer/solo-stage.css",
+    "./timer/external-timer.css": "./src/timer/external-timer.css",
     "./timer/results-tabs.css": "./src/timer/results-tabs.css",
     "./timer/smart-cube-device-modal.css": "./src/timer/smart-cube-device-modal.css",
     "./timer/classic-appearance.css": "./src/timer/classic-appearance.css",
@@ -1271,6 +1274,11 @@
       "types": "./src/draw/controller.ts",
       "node": "./dist/draw/controller.js",
       "default": "./src/draw/controller.ts"
+    },
+    "./feedback-url": {
+      "types": "./src/feedback-url.ts",
+      "node": "./dist/feedback-url.js",
+      "default": "./src/feedback-url.ts"
     },
     "./user-error": {
       "types": "./src/user-error.ts",

@@ -45,7 +45,15 @@ export interface LocalBattlePlayerState {
   resultScrambleSource?: TimerScrambleSourceSnapshot;
   scramble: string;
   scrambleRevision: number;
-  timer: TimerMachineState;
+  timer: TimerMachineState & { cubeInspection?: boolean };
+}
+
+// A cube has no second physical press during inspection. Count it as held
+// without hiding the inspection clock, but never count a manual observer.
+function synchronizedHold(players: LocalBattlePlayerState[]): boolean {
+  return players.some(item => item.timer.phase === 'holding')
+    && players.every(item => item.timer.phase === 'holding'
+      || (item.timer.phase === 'inspecting' && item.timer.cubeInspection));
 }
 
 export interface LocalBattleState {
@@ -474,7 +482,7 @@ export function transitionLocalBattle(
     // A synchronized hold starts its delay only once every player is holding.
     if (config.syncStart && (input.type === 'hold-ready' || input.type === 'press-up'
       || input.type === 'start-from-cube' || input.type === 'cancel-press' || input.type === 'cancel-arm')) {
-      const allHolding = players.every(item => item.timer.phase === 'holding');
+      const allHolding = synchronizedHold(players);
       const allReady = players.every(item => item.timer.phase === 'ready');
       const allInspecting = players.every(item => item.timer.phase === 'inspecting');
       if (input.type === 'hold-ready' && !allHolding) return { state, effects: [], accepted: false };
@@ -492,7 +500,9 @@ export function transitionLocalBattle(
           // host start, not that cube's device epoch or cold-start correction.
           const ownInput = input.type === 'start-from-cube' && item.id !== action.playerId
             ? { ...input, clock: undefined } : input;
-          const transition = transitionTimer(item.timer, ownInput, config);
+          const timer = input.type === 'hold-ready' && item.timer.phase === 'inspecting'
+            ? { ...item.timer, phase: 'holding' as const } : item.timer;
+          const transition = transitionTimer(timer, ownInput, config);
           effects.push(...transition.effects.map((effect): LocalBattleEffect => ({ type: 'player-timer', playerId: item.id, effect })));
           return { ...item, timer: transition.state };
         });
@@ -506,6 +516,8 @@ export function transitionLocalBattle(
       || (timerTransition.state === player.timer && timerTransition.effects.length === 0)) {
       return { state, effects: [], accepted: false };
     }
+    const cubeInspection = config.syncStart && input.type === 'arm-from-cube'
+      && timerTransition.state.phase === 'inspecting';
     const penalty: LocalBattlePenalty = timerTransition.solve?.autoPenalty === 'DNF'
       ? 'dnf'
       : timerTransition.solve?.autoPenalty === '+2'
@@ -519,14 +531,18 @@ export function transitionLocalBattle(
         result: timerTransition.solve ?? candidate.result,
         resultScramble: timerTransition.solve ? candidate.scramble : candidate.resultScramble,
         resultScrambleSource: timerTransition.solve ? candidate.scrambleSource : candidate.resultScrambleSource,
-        timer: timerTransition.state,
+        timer: timerTransition.effects.includes('inspection-started')
+          ? { ...timerTransition.state, cubeInspection } : timerTransition.state,
       } : candidate),
     };
+    const groupHolding = config.syncStart && synchronizedHold(visiblePlayers(nextState));
+    const timerEffects: TimerMachineEffect[] = cubeInspection && groupHolding
+      ? [...timerTransition.effects, 'hold-started'] : timerTransition.effects;
     return {
       state: nextState,
       effects: [
-        ...timerTransition.effects.filter(effect => effect !== 'hold-started' || !config.syncStart
-          || visiblePlayers(nextState).every(item => item.timer.phase === 'holding')).map((effect): LocalBattleEffect => ({
+        ...timerEffects.filter(effect => effect !== 'hold-started' || !config.syncStart
+          || groupHolding).map((effect): LocalBattleEffect => ({
           type: 'player-timer',
           playerId: action.playerId,
           effect,

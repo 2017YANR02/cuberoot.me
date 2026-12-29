@@ -15,6 +15,27 @@ import type { StickerDat } from 'cubing/puzzle-geometry';
 import { isFtoEifSolved, parseFtoEifAlgorithm } from './fto_notation';
 import { applySq1Move, applySq1Scramble, isSq1Solved, parseSq1Algorithm } from './sq1_notation';
 
+// Each nonempty line is a source. Empty lines separate groups of videos.
+export function isReconVideoUrl(value: string): boolean {
+  if (!/^https?:\/\//i.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch { return false; }
+}
+
+export function validateReconVideoUrls(value: unknown): { zh: string; en: string } | null {
+  if (value == null || (typeof value === 'string' && value.split(/[\r\n]/).every(line => !line.trim() || isReconVideoUrl(line.trim())))) return null;
+  return { zh: '请每行填写一个有效的 HTTP 或 HTTPS 视频链接。', en: 'Enter one valid HTTP or HTTPS video URL per line.' };
+}
+
+// A timing-only record has no solution. Explicit nulls remove any previously derived values.
+export const EMPTY_RECON_SOLUTION_STATS = {
+  stm: null, tps: null, oll: null, pll: null, ollShort: null, pllShort: null,
+  freePair: null, yRot: null, regrip: null, lockup: null, crossType: null, crossStm: null,
+  f2l: null, ll: null, sMove: null, crossColor: null,
+} as const;
+
 export function validateReconTiming(input: {
   recordType?: unknown; pickupTime?: unknown; putdownTime?: unknown; solution?: unknown;
 }): { zh: string; en: string } | null {
@@ -34,6 +55,12 @@ export function validateReconTiming(input: {
 export const RECON_COSMETIC_ANNOTATION_CHARS = '.·↑↓⅓⅔​‌‍﻿';
 
 const COSMETIC_ANNOTATION_STRIP_RE = new RegExp(`[${RECON_COSMETIC_ANNOTATION_CHARS}]`, 'g');
+// A full-width separator is valid only inside a paired hand marker.
+// Consume complete markers before stripping any single-character annotations.
+export function stripReconAnnotations(instruction: string): string {
+  return stripGripMarks(instruction).replace(COSMETIC_ANNOTATION_STRIP_RE, '');
+}
+
 const COMMENT_LINE_RE = /^\/\/.*/;
 const STRIP_TOKENS = new Set([
   '[regrip]', '[lockup]', '[freePair]', '[free_pair]',
@@ -107,7 +134,7 @@ export function normalizeReconMoveSuffixOrder(text: string): string {
 }
 
 /** Strip reconstruction-only text without rewriting the puzzle's move grammar. */
-export function cleanReconAlgText(text: string): string {
+function stripReconMarkup(text: string): string {
   if (!text) return '';
   const cleaned: string[] = [];
   for (const line of normalizeReconMoveSuffixOrder(text).split(/\r?\n/)) {
@@ -116,10 +143,14 @@ export function cleanReconAlgText(text: string): string {
     const commentIdx = trimmed.indexOf('//');
     const effective = commentIdx >= 0 ? trimmed.slice(0, commentIdx).trim() : trimmed;
     if (!effective) continue;
-    const tokens = stripGripMarks(effective).trim().split(/\s+/).filter((token) => !STRIP_TOKENS.has(token));
+    const tokens = stripReconAnnotations(effective).trim().split(/\s+/).filter((token) => !STRIP_TOKENS.has(token));
     if (tokens.length > 0) cleaned.push(tokens.join(' '));
   }
-  return expandReconGroupRepeats(cleaned.join('\n').replace(COSMETIC_ANNOTATION_STRIP_RE, ''));
+  return cleaned.join('\n');
+}
+
+export function cleanReconAlgText(text: string): string {
+  return expandReconGroupRepeats(stripReconMarkup(text));
 }
 
 export function cleanReconAlgForPlayer(text: string): string {
@@ -237,12 +268,27 @@ export function getReconScramble(fields: ReconScrambleFields): string {
 }
 
 export function cleanReconCubeStateMoves(text: string): string {
+  // Keep the operators for KPuzzle.applyAlg, including the amount/sign of a
+  // whole group. Expanding or stripping parentheses first loses inverse groups.
   const out: string[] = [];
-  for (const chunk of cleanReconAlgForPlayer(text).split(/\s+/).filter(Boolean)) {
+  let depth = 0;
+  for (const chunk of stripReconMarkup(text).match(/[[(:,]|[\])]\d*'?|[^\s[\](),:]+/g) ?? []) {
+    const head = chunk[0];
+    if ('[](),:'.includes(head)) {
+      if (head === '[' || head === '(') depth++;
+      if (head === ']' || head === ')') depth--;
+      out.push(chunk);
+      continue;
+    }
     const moves = splitCubeMoveChunk(chunk);
-    if (moves) out.push(...moves.map((move) => move.replace(/^([XYZ])/, (rotation) => rotation.toLowerCase())));
+    if (moves) {
+      for (const move of moves) out.push(move.replace(/^([XYZ])/, rotation => rotation.toLowerCase()).replace(/2'$/, '2'));
+    } else if (depth > 0) {
+      // Let the parser reject a broken operand rather than evaluate half a commutator.
+      out.push(chunk);
+    }
   }
-  return out.join(' ').replace(/2'/g, '2');
+  return out.join(' ');
 }
 
 export type ReconCompletionResult =

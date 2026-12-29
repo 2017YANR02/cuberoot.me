@@ -1,3 +1,4 @@
+import { isNetBattleRoomCode } from './net-battle';
 import { timerEventIdFromSelector } from './event-catalog';
 import { decodeTimerPracticeSearch } from '../practice/timer-practice-url';
 import { isRetiredAlgTrainer, resolveTrainingTarget, type TrainingTarget } from './training-catalog';
@@ -6,7 +7,7 @@ export interface PracticeDestination {
   target: TrainingTarget | null;
   params: URLSearchParams;
   route: string;
-  mode: 'local' | 'online' | 'reference' | 'solo';
+  mode: 'local' | 'online' | 'reference' | 'solo' | 'net';
 }
 
 /** Accept canonical timer URLs and direct links from the library. Never infer training from an /alg prefix. */
@@ -17,6 +18,12 @@ export function practiceDestination(url: URL): PracticeDestination | null {
   const target = resolveTrainingTarget(hosted ? params.get('training') ?? '' : path);
   const route = path + url.search + url.hash;
   if (!target) {
+    // Keep embedded links routable without interpreting trainer room IDs as battle invites.
+    if (hosted && url.searchParams.get('players') === 'net' && isNetBattleRoomCode(url.searchParams.get('room'))
+      && url.searchParams.getAll('players').length === 1 && url.searchParams.getAll('room').length === 1
+      && [...url.searchParams.keys()].every(k => ['players', 'room', 'lang', 'embed'].includes(k) || k.startsWith('utm_'))) {
+      return { target, params, route, mode: 'net' };
+    }
     if (hosted && (['stage', 'practice'].includes(params.get('assess') ?? '') || params.has('lessonTask')
       || params.has('smartCubeTask') || params.get('training') === 'home')) return { target, params, route, mode: 'online' };
     if (hosted && !url.hash && (url.searchParams.has('content') || url.searchParams.has('event'))

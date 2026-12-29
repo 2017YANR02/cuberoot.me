@@ -1,11 +1,11 @@
 import type { AlgPuzzle } from '../alg_catalog';
 import { pocketTrainingPreset, pocketTrainingSets, SCRAMBLE_222_TYPE_CATALOG, isScramble222Type, type Scramble222Type } from './scramble-222';
-import { TIMER_333_SCRAMBLE_TYPES, TIMER_333_TRAINING_GROUPS, timerEventIdFromSelector, timerFullPracticeContent } from './event-catalog';
+import { TIMER_333_SCRAMBLE_TYPES, TIMER_333_PRACTICE_GROUPS, timerEventIdFromSelector, timerFullPracticeContent } from './event-catalog';
 import { eventInfo, type EventId } from './types';
 import { resolveAlgPuzzle } from './training-events';
 import {
-  TRAINING_DIRECTORY, resolveTrainingTarget, trainingDirectoryForEvent, trainingPuzzleForEvent,
-  type TrainingTarget, type TrainingTitle,
+  TRAINING_DIRECTORY, resolveTrainingTarget, trainingDirectoryForEvent, trainingEventForTarget, trainingPuzzleForEvent,
+  type TrainingDirectoryGroup, type TrainingTarget, type TrainingTitle,
 } from './training-catalog';
 
 export interface TimerPracticeContent {
@@ -51,7 +51,7 @@ function formulaSetForTimer(event: EventId, type222?: Scramble222Type): string {
  * One content may offer random timing, selected cases, and recognition. The
  * catalog owns membership and labels; this projection only joins those routes.
  */
-export function timerPracticeContents(event: string, capabilities: { pllChain?: boolean } = {}): readonly TimerPracticeContent[] {
+function practiceCatalog(event: string, capabilities: { pllChain?: boolean }) {
   const timerEvent = timerEventIdFromSelector(event) ?? '333';
   const puzzle = trainingPuzzleForEvent(timerEvent);
   const directory = trainingDirectoryForEvent(timerEvent);
@@ -137,24 +137,104 @@ export function timerPracticeContents(event: string, capabilities: { pllChain?: 
     }
   }
 
-  // Reuse the app's training categories after joining timer and formula entries.
-  // Grouping must not replace their route, provider or session identity.
-  if (puzzle === '333') {
-    for (const entry of [...formulas, ...randomOnly]) {
-      const groupEvent = entry.puzzle === '3x3' && entry.set === 'f2l' ? 'f2l' : entry.timer?.event;
-      const group = TIMER_333_TRAINING_GROUPS.find(group =>
-        (group.events as readonly string[]).includes(groupEvent ?? ''));
-      entry.group = group
-        ? { id: group.id, title: group.label }
-        : { id: 'other-formulas', title: { zh: '其他公式', en: 'Other algorithms' } };
+  return { puzzle, full: timerFullPracticeContent(timerEvent), entries: [...formulas, ...randomOnly, ...tools] };
+}
+
+const POCKET_GROUPS = [
+  { id: 'ortega', label: { zh: 'Ortega', en: 'Ortega' }, items: ['ortega-oll', 'ortega-pbl'] },
+  { id: 'eg', label: { zh: 'EG', en: 'EG' }, items: ['eg', 'cll', 'eg1', 'eg2', 'leg1'] },
+  { id: 'tcll', label: { zh: 'TCLL', en: 'TCLL' }, items: ['tcll', 'tcllp', 'tclln', 'teg2-plus'] },
+  { id: 'ls', label: { zh: 'LS', en: 'LS' }, items: ['ls', ...pocketTrainingSets('ls')!.split(',')] },
+] as const;
+
+// Opt in by training identity. A new reference page or library set cannot add a menu item.
+const OTHER_SETS: Partial<Record<AlgPuzzle, readonly string[]>> = {
+  '4x4': ['oll-parity', 'pll-parity'],
+  '5x5': ['l2e', 'l2c'],
+  '6x6': ['l2e', 'l2c'],
+  sq1: ['cs', 'csp', 'co', 'eo', 'cp', 'ep', 'obl', 'pbl', 'parity'],
+  megaminx: ['full-pll', 'eo', 'co', 'ep', 'cp'],
+  pyraminx: ['l3e', 'l4e'],
+  skewb: ['sarahs-advanced'],
+  fto: ['l2c', 'lbt', '1lp', 'pf', 'tl', 'lt', 'tcp', '1l3t'],
+};
+
+const DRILL_GROUPS = [
+  { id: 'bld-codes', title: { zh: '编码与记忆', en: 'Lettering and memory' },
+    paths: ['edge', 'corner', 'edge-float', 'corner-float', 'memo'].map(tool => '/alg/3bld/' + tool) },
+  { id: 'bld-execution', title: { zh: '盲拧执行', en: 'Blindfold execution' },
+    paths: ['2e2e', '2c2c', 'parity', 'flip', 'twist', 'ltct'].map(tool => '/alg/3bld/' + tool) },
+  { id: 'sq1-drills', title: { zh: '专项训练', en: 'Drills' },
+    paths: ['/sq1/cs/name/train', '/alg/sq1/algorithm-trainer', '/alg/sq1/train', '/alg/sq1/parity-game'] },
+];
+
+const STAGE_LINKS = {
+  xcross: { path: '/alg/3x3/cross?stage=xcross', title: { zh: '拓展十字', en: 'Extended Cross' } },
+  fb: { path: '/alg/roux?m=fb', title: { zh: '左桥', en: 'First block' } },
+  ss: { path: '/alg/roux?m=ss', title: { zh: '右桥方块', en: 'Second block square' } },
+} as const;
+
+/** The picker is a curated view. Entries keep their original IDs, providers and history. */
+export function timerPracticeContents(event: string, capabilities: { pllChain?: boolean } = {}): readonly TimerPracticeContent[] {
+  const { puzzle, full, entries } = practiceCatalog(event, capabilities);
+  const result: TimerPracticeContent[] = [full];
+  const byKey = new Map<string, TimerPracticeContent>();
+  for (const entry of entries) {
+    const timerKey = entry.timer?.event === '222' ? entry.timer.type222 : entry.timer?.event;
+    const key = entry.path ?? timerKey ?? (entry.set === 'f2l' ? 'single-f2l' : entry.set);
+    if (key) byKey.set(key, entry);
+  }
+  const append = (key: string, group?: TimerPracticeContent['group']) => {
+    const entry = byKey.get(key);
+    if (entry) result.push({ ...entry, group });
+  };
+  if (puzzle === '333' || puzzle === '222') {
+    if (puzzle === '333') {
+      for (const [key, { path, title }] of Object.entries(STAGE_LINKS)) {
+        byKey.set(key, { id: path, path, title });
+      }
+    } else {
+      append('3gen');
+      append('nobar');
+    }
+    for (const { id, label, items } of puzzle === '333' ? TIMER_333_PRACTICE_GROUPS : POCKET_GROUPS) {
+      for (const key of items) append(key, { id, title: label });
+    }
+    append('mix');
+  } else {
+    const algPuzzle = entries.find(entry => entry.puzzle)?.puzzle;
+    const sets = algPuzzle && OTHER_SETS[algPuzzle];
+    if (sets) {
+      for (const set of sets) append(set);
+      if (sets.length > 1) append('mix');
+    }
+    append('/alg/3bld/timer');
+    append('/alg/skewb-trainer');
+    for (const { id, title, paths } of DRILL_GROUPS) {
+      for (const path of paths) append(path, { id, title });
     }
   }
+  return result;
+}
 
-  // Keep the canonical method groups ahead of the catch-all formula group.
-  const groupOrder: readonly string[] = [...TIMER_333_TRAINING_GROUPS.map(group => group.id), 'other-formulas'];
-  formulas.sort((a, b) => groupOrder.indexOf(a.group?.id ?? '') - groupOrder.indexOf(b.group?.id ?? ''));
-
-  return [timerFullPracticeContent(timerEvent), ...formulas, ...randomOnly, ...tools];
+/** Keep all off-menu tools, source sets and their saved sessions reachable from Settings. */
+export function timerTrainingResources(): TrainingDirectoryGroup[] {
+  const visible = new Set<string>();
+  const events = new Set<string>();
+  for (const group of TRAINING_DIRECTORY) for (const item of group.items) {
+    const target = resolveTrainingTarget(item.path);
+    const event = target && trainingEventForTarget(target);
+    if (event) events.add(event);
+  }
+  for (const event of events) for (const entry of timerPracticeContents(event)) {
+    for (const path of [entry.path, entry.selectPath, entry.runPath, entry.recognizePath]) {
+      if (path) visible.add(path);
+    }
+  }
+  return TRAINING_DIRECTORY.map(group => ({
+    ...group, items: group.items.filter(item => !visible.has(item.path)),
+  })).filter(group => group.items.length)
+    .sort((a, b) => Number(b.id === 'learning') - Number(a.id === 'learning'));
 }
 
 function matchesTarget(path: string | undefined, target: TrainingTarget): boolean {
@@ -169,16 +249,18 @@ function matchesTarget(path: string | undefined, target: TrainingTarget): boolea
 /** Select/run/case/guide deep links select their content, independent of the current activity. */
 export function selectedTimerPracticeContent(
   entries: readonly TimerPracticeContent[], event: string, type222: string | null | undefined,
-  target: TrainingTarget | null, sets?: string | null,
+  target: TrainingTarget | null, sets?: string | null, query?: URLSearchParams,
 ): TimerPracticeContent | undefined {
   if (target) {
     const puzzle = resolveAlgPuzzle(target.params.puzzle ?? '');
     if (puzzle === '2x2' && target.params.set === 'mix') {
       const preset = pocketTrainingPreset(sets);
-      if (preset) return entries.find(content => content.timer?.type222 === preset);
+      // The general mix and the named presets share a route, never infer one from menu order.
+      return entries.find(content => content.set === 'mix' && content.timer?.type222 === preset);
     }
     if (puzzle && target.params.set) {
-      return entries.find(content => content.puzzle === puzzle && content.set === target.params.set);
+      const sameSet = (content: TimerPracticeContent) => content.puzzle === puzzle && content.set === target.params.set;
+      return entries.find(sameSet) ?? practiceCatalog(event, {}).entries.find(sameSet);
     }
     if (target.kind === 'recognize' || target.kind === 'recognize-guide') {
       const formula = entries.find(content => content.recognizePath
@@ -191,8 +273,21 @@ export function selectedTimerPracticeContent(
     if (target.kind === 'sq1-shape-guide') {
       return entries.find(content => content.path && resolveTrainingTarget(content.path)?.params.algSetId === 'sq1-shape');
     }
-    return entries.find(content => [content.path, content.selectPath, content.runPath, content.recognizePath]
-      .some(path => matchesTarget(path, target)));
+    if (target.kind === 'roux' || target.kind === 'cross') {
+      const mode = query?.get('train.m');
+      if (target.kind === 'roux' && (mode === 'fb' || mode === 'ss')) {
+        return entries.find(entry => entry.path === STAGE_LINKS[mode].path);
+      }
+      if (target.kind === 'cross' && /^x{1,3}cross$/.test(query?.get('train.stage') ?? '')) {
+        return entries.find(entry => entry.path === STAGE_LINKS.xcross.path);
+      }
+    } else {
+      const active = entries.find(content => [content.path, content.selectPath, content.runPath, content.recognizePath]
+        .some(path => matchesTarget(path, target)));
+      if (active) return active;
+    }
+    // Older links and supplementary resources still own their original activity.
+    return practiceCatalog(event, {}).entries.find(content => matchesTarget(content.path, target));
   }
 
   const timerEvent = timerEventIdFromSelector(event);

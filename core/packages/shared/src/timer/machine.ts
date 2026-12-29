@@ -238,7 +238,10 @@ export function transitionTimer(
       }
       return { state: { ...armed, phase: 'ready', inspectionStartedAtMs: null, inspectionSec: null, autoPenalty: null }, effects: [], accepted: true };
     }
-    if (config.inspectionSec > 0) return startInspection(state, action.nowMs, config.inspectionSec);
+    // Hosts advance the synchronous phase ref before the next move in this packet.
+    if (config.inspectionSec > 0) {
+      return { ...startInspection(state, action.nowMs, config.inspectionSec), accepted: true };
+    }
     return {
       state: { ...state, phase: 'ready', inspectionStartedAtMs: null, inspectionSec: null, autoPenalty: null },
       effects: [],

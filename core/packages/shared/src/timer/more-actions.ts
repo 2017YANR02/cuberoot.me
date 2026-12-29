@@ -11,6 +11,7 @@ export const TIMER_MORE_ACTION_IDS = [
   'more.marks',
   'more.stats-mobile',
   'more.language-mobile',
+  'more.resources',
   'more.drill',
   'more.bld-helper',
   'more.fullscreen',
@@ -28,6 +29,7 @@ export const TIMER_SETTING_ACTION_CATEGORY = {
   'more.marks': 'scramble',
   'more.stats-mobile': 'data',
   'more.language-mobile': 'appearance',
+  'more.resources': 'training',
   'more.drill': 'training',
   'more.bld-helper': 'training',
   'more.fullscreen': 'appearance',
@@ -43,6 +45,7 @@ export type TimerMoreActionEffect =
   | 'navigate-scramble-marks'
   | 'open-full-stats'
   | 'toggle-language'
+  | 'open-training-resources'
   | 'open-drill-picker'
   | 'open-speffz-helper'
   | 'toggle-fullscreen'
@@ -93,6 +96,7 @@ export const TIMER_MORE_ACTION_COPY: Readonly<Record<TimerMoreActionId, TimerMor
   'more.marks': { en: 'Scramble marks', zh: '打乱足迹' },
   'more.stats-mobile': { en: 'Stats', zh: '统计' },
   'more.language-mobile': { en: 'Language: 中文', zh: '语言：EN' },
+  'more.resources': { en: 'Training resources', zh: '训练资料与工具' },
   'more.drill': { en: 'Drill mode', zh: '专项练习' },
   'more.bld-helper': { en: 'BLD helper', zh: '盲拧助手' },
   'more.fullscreen': { en: 'Fullscreen', zh: '全屏' },
@@ -118,6 +122,7 @@ export const TIMER_MORE_ACTION_CONTRACTS: readonly TimerMoreActionContract[] = [
   { id: 'more.marks', effect: 'navigate-scramble-marks', visibility: 'always', disabledWhen: 'never', danger: false },
   { id: 'more.stats-mobile', effect: 'open-full-stats', visibility: 'compact-viewport', disabledWhen: 'never', danger: false },
   { id: 'more.language-mobile', effect: 'toggle-language', visibility: 'compact-viewport', disabledWhen: 'never', danger: false },
+  { id: 'more.resources', effect: 'open-training-resources', visibility: 'always', disabledWhen: 'never', danger: false },
   { id: 'more.drill', effect: 'open-drill-picker', visibility: 'drill-event', disabledWhen: 'never', danger: false },
   { id: 'more.bld-helper', effect: 'open-speffz-helper', visibility: 'speffz-event', disabledWhen: 'never', danger: false },
   { id: 'more.fullscreen', effect: 'toggle-fullscreen', visibility: 'always', disabledWhen: 'never', danger: false },
@@ -167,7 +172,7 @@ function actionVisible(
   }
 }
 
-/** Resolve all twelve contracts without dropping hidden entries. */
+/** Resolve all contracts without dropping hidden entries. */
 export function timerMoreActionStates(
   context: TimerMoreActionContext,
 ): readonly TimerMoreActionState[] {

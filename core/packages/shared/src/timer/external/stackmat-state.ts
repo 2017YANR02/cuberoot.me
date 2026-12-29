@@ -67,7 +67,7 @@ export const STACKMAT_DIALOG_COPY = {
   title: { zh: 'Stackmat 计时器', en: 'Stackmat timer' },
   instructions: {
     zh: '用一根 3.5 mm 音频线把计时器的数据口接到设备的麦克风输入，本页直接解码它发出的信号，停表后自动记成绩。',
-    en: 'Run a 3.5 mm cable from the timer’s data jack into your device’s microphone input. This page decodes the signal directly and records the solve when the timer stops.',
+    en: 'Run a 3.5 mm cable from the timer\'s data jack into your device\'s microphone input. This page decodes the signal directly and records the solve when the timer stops.',
   },
   compatibility: {
     zh: '支持 Gen 3 / Gen 4，毫秒和百分秒两种固件都行，线的极性接反也能解。',

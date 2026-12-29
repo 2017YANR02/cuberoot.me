@@ -45,7 +45,7 @@ export function buildTimerHistogramBuckets(times: number[], bucketCount: number)
 }
 
 /** WCA trim count: ceil(n/20), but at least 1 for n in [3,20]. */
-function trimCount(n: number): number {
+export function trimCount(n: number): number {
   if (n < 3) return 0;
   return Math.max(1, Math.ceil(n / 20));
 }
@@ -757,16 +757,16 @@ export function formatPct(p: number | null): string {
  * solve distribution: mean, mean - σ, mean + σ, with rounding to a "nice"
  * value at the appropriate scale.
  *
- * Returns up to 4 entries. Each entry has the threshold (ms), label, and
- * percentage (0..100) of solves under that threshold.
+ * FMC thresholds use whole moves (stored as moves × 1000). MBLD uses a
+ * minimum points target instead of an upper bound on elapsed time.
  */
-export function subXBreakdown(solves: Solve[]): Array<{ threshold: number; label: string; pct: number }> {
-  const valid = solves.map(effectiveMs).filter(t => Number.isFinite(t));
+export function subXBreakdown(solves: Solve[], event: EventId | undefined = solves[0]?.event): Array<{ threshold: number; label: string; pct: number }> {
+  const points = event === '333mbld';
+  const valid = points
+    ? solves.filter(s => !mbldIsUnranked(s)).map(s => mbldPoints(s)!)
+    : solves.map(effectiveMs).filter(Number.isFinite);
   if (valid.length < 5) return [];
-  const m = valid.reduce((a, b) => a + b, 0) / valid.length;
-  let sq = 0;
-  for (const t of valid) sq += (t - m) * (t - m);
-  const sd = Math.sqrt(sq / valid.length);
+  const { mean: m, sd } = summarizeNumericValues(valid)!;
 
   const candidates = [m - sd, m - sd * 0.5, m, m + sd * 0.5, m + sd];
   const seen = new Set<number>();
@@ -774,16 +774,19 @@ export function subXBreakdown(solves: Solve[]): Array<{ threshold: number; label
   for (const c of candidates) {
     if (c <= 0) continue;
     let nice: number;
-    if (c >= 60000)      nice = Math.round(c / 10000) * 10000;
+    if (points) nice = Math.ceil(c);
+    else if (event === '333fm') nice = Math.floor(c / 1000 + 1) * 1000;
+    else if (c >= 60000) nice = Math.round(c / 10000) * 10000;
     else if (c >= 10000) nice = Math.round(c / 5000) * 5000;
     else if (c >= 5000)  nice = Math.round(c / 1000) * 1000;
     else                 nice = Math.round(c / 500) * 500;
     if (nice <= 0 || seen.has(nice)) continue;
     seen.add(nice);
-    const count = valid.filter(t => t < nice).length;
+    const count = valid.filter(t => points ? t >= nice : t < nice).length;
     const pct = (count / valid.length) * 100;
     if (pct <= 0 || pct >= 100) continue;
-    out.push({ threshold: nice, label: 'sub-' + formatMs(nice), pct });
+    const label = points ? `≥${nice}` : 'sub-' + formatEventMs(event ?? '333', nice);
+    out.push({ threshold: nice, label, pct });
   }
   return out.sort((a, b) => a.threshold - b.threshold).slice(0, 4);
 }
@@ -888,15 +891,19 @@ export function timerStatsCfopCases(solves: readonly Solve[], stage: 'oll' | 'pl
 export function timerSessionSummary(solves: Solve[], event?: EventId) {
   const f = (ms: number | null) => (event ? formatEventMs(event, ms) : formatMs(ms));
   // MBLD's best is ranked on points, not time, and prints as a result string.
-  // Every other row below is a time statistic and stays event-agnostic.
-  const bestMbld = event === '333mbld' ? bestMbldSolve(solves) : null;
-  const bestStr = event === '333mbld'
-    ? (bestMbld === null ? 'DNF' : formatMbldResult(bestMbld))
-    : f(bestSingle(solves, event));
+  // Elapsed time alone has no standing as a multi-blind average.
+  if (event === '333mbld') return {
+    event,
+    count: solves.length,
+    solved: solves.filter(s => !mbldIsUnranked(s)).length,
+    best: formatBestPrimary(solves, eventDefaultFormat(event), event),
+    mean: '-', ao5: '-', ao12: '-', mo3: '-',
+  };
   return {
+    event,
     count: solves.length,
     solved: solves.reduce((n, s) => n + (s.penalty === 'DNF' || s.penalty === 'DNS' ? 0 : 1), 0),
-    best: bestStr,
+    best: f(bestSingle(solves, event)),
     mean: f(meanOfAll(solves)),
     ao5: f(averageOfN(solves, 5)),
     ao12: f(averageOfN(solves, 12)),
@@ -907,6 +914,13 @@ export function timerSessionSummary(solves: Solve[], event?: EventId) {
 /** Historical best windows are needed only in the detailed report. */
 export function summarize(solves: Solve[], event?: EventId): StatsSummary {
   const f = (ms: number | null) => (event ? formatEventMs(event, ms) : formatMs(ms));
+  if (event === '333mbld') return {
+    ...timerSessionSummary(solves, event),
+    worst: '-', ao50: '-', ao100: '-', ao1000: '-', bo3: '-',
+    bestAo5: '-', bestAo12: '-', bestAo50: '-', bestAo100: '-', bestAo1000: '-',
+    bestMo3: '-', bestBo3: '-', sd: '-', cv: '-',
+    bpa5: '-', wpa5: '-', bpa12: '-', wpa12: '-',
+  };
   const sd = stdDev(solves);
   return {
     ...timerSessionSummary(solves, event),

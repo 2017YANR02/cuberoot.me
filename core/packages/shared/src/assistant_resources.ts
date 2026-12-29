@@ -412,8 +412,6 @@ export const assistantResources: readonly AssistantResource[] = [
   entry("/v1/site-assistant/conversations/:conversation", "login", "chat", "conversation", "", "读取本人持久消息及进度；不返回工具检查点", "Read owned durable messages and progress without tool checkpoints"),
   entry("/v1/site-assistant/runs/:id", "login", "chat", "conversation", "", "读取本人执行的服务端确认状态", "Read the server-confirmed state of an owned run"),
   entry("/v1/platform/competitions/registrations/:id/attempts/:number/telemetry", "public", "competitions", "evidence", "", "定稿后公开脱敏复盘，定稿前须赛事授权", "Read redacted finalized replays or authorized private telemetry before finalization"),
-  entry("/v1/auth/login", "public", "account", "authorize", "", "跳转 WCA OAuth 授权页", "Redirect to WCA OAuth"),
-  entry("/v1/auth/callback", "public", "account", "authorize", "", "OAuth 回调,建立登录态", "OAuth callback, establish session"),
   entry("/v1/auth/face", "login", "account", "authorize", "", "本人实名认证状态", "Own identity verification status"),
   entry("/v1/auth/providers", "public", "account", "config", "", "已配置的登录方式(前端隐藏未开放 tab)", "Configured login methods (client hides unavailable tabs)"),
   entry("/v1/auth/apple/authorize", "public", "account", "authorize", "", "生成绑定浏览器 PKCE challenge 的授权 URL、签名 state 与规范站点 origin；link 模式要求 Bearer 并绑定当前 uid", "Create a browser-PKCE-bound authorization URL, signed state and canonical origin; link intent requires Bearer and binds the current uid"),

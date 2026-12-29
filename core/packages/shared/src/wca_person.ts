@@ -121,22 +121,20 @@ async function loadStatsJson<T>(path: string, signal?: AbortSignal): Promise<T> 
     return await response.json() as T;
 }
 
-/** 保留可用来源，同时把来源失败与“确实没有报名”区分开。 */
-export async function loadPersonRegistrations(
+/** Static indexes can resolve the installed competition tab without a WCA round trip. */
+export async function loadIndexedPersonRegistrations(
   wcaId: string, statsUrl: (path: string) => string, signal?: AbortSignal,
 ): Promise<{ ids: string[]; incomplete: boolean }> {
   const id = wcaId.trim().toUpperCase();
   if (!WCA_ID_REGEX.test(id)) return { ids: [], incomplete: false };
 
-  const [top, cn, api] = await Promise.allSettled([
+  const [top, cn] = await Promise.allSettled([
     loadStatsJson<TopUpcomingData>(statsUrl('/stats/upcoming_comps.json'), signal),
     loadStatsJson<CnUpcomingRegistrations>(statsUrl('/stats/cn_upcoming_registrations.json'), signal),
-    fetchUserUpcoming(id, { strict: true, signal }),
   ]);
   const topData = top.status === 'fulfilled' ? top.value : {};
   const cnRegistrations = cn.status === 'fulfilled' ? cn.value : {};
-  const apiIds = api.status === 'fulfilled' ? api.value : [];
-  const competitionIds = new Set(apiIds);
+  const competitionIds = new Set<string>();
 
   for (const competition of topData.competitions ?? []) {
     if (competition.id && competition.top_cubers?.some((person) => person.id === id)) {
@@ -147,5 +145,16 @@ export async function loadPersonRegistrations(
     if (personIds.includes(id)) competitionIds.add(competitionId);
   }
 
-  return { ids: [...competitionIds], incomplete: [top, cn, api].some((r) => r.status === 'rejected') };
+  return { ids: [...competitionIds], incomplete: [top, cn].some((r) => r.status === 'rejected') };
+}
+
+/** 保留可用来源，同时把来源失败与“确实没有报名”区分开。 */
+export async function loadPersonRegistrations(
+  wcaId: string, statsUrl: (path: string) => string, signal?: AbortSignal,
+): Promise<{ ids: string[]; incomplete: boolean }> {
+  const [index, api] = await Promise.all([
+    loadIndexedPersonRegistrations(wcaId, statsUrl, signal),
+    fetchUserUpcoming(wcaId, { strict: true, signal }).catch(() => null),
+  ]);
+  return { ids: [...new Set([...(api ?? []), ...index.ids])], incomplete: index.incomplete || !api };
 }

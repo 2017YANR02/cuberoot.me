@@ -47,6 +47,7 @@ export interface MobileEmbedInitMessage {
   timerInspectionSec?: number;
   shellNavigation?: boolean;
   practiceNavigation?: boolean;
+  competitionNavigation?: boolean;
   inlineAccountSettings?: boolean;
   accountDetailNavigation?: true;
   hostBackdrop?: true;
@@ -76,7 +77,7 @@ export function decodeMobileEmbedAppearance(value: unknown): MobileEmbedAppearan
 export interface MobileEmbedSelectTabMessage {
   surface: MobileEmbedSurface;
   type: 'cuberoot:mobile:select-tab';
-  tab: 'timer' | 'tools' | 'chat' | 'account';
+  tab: 'timer' | 'tools' | 'chat' | 'competition' | 'account';
 }
 
 export interface MobileEmbedOpenSettingsMessage {
@@ -98,7 +99,7 @@ export function decodeMobileEmbedSelectTab(value: unknown): MobileEmbedSelectTab
   const candidate = value as Partial<MobileEmbedSelectTabMessage>;
   if (candidate.type !== 'cuberoot:mobile:select-tab'
     || (candidate.surface !== 'tools' && candidate.surface !== 'account')
-    || (candidate.tab !== 'timer' && candidate.tab !== 'tools' && candidate.tab !== 'chat' && candidate.tab !== 'account')) return null;
+    || (candidate.tab !== 'timer' && candidate.tab !== 'tools' && candidate.tab !== 'chat' && candidate.tab !== 'competition' && candidate.tab !== 'account')) return null;
   return mobileEmbedSelectTabMessage(candidate.surface, candidate.tab);
 }
 
@@ -241,7 +242,7 @@ export function mobileEmbedBackMessage(surface: MobileEmbedSurface, homeLanguage
 
 export function mobileEmbedInitMessage(
   surface: MobileEmbedSurface,
-  capabilities?: Pick<MobileEmbedInitMessage, 'toolsUid' | 'authProviders' | 'accountManagement' | 'providerLinking' | 'appleMembership' | 'googleMembership' | 'webMembership' | 'bluetooth' | 'timerInspectionSec' | 'practiceNavigation' | 'shellNavigation' | 'hostBackdrop' | 'appearance' | 'chrome' | 'inlineAccountSettings' | 'accountDetailNavigation'>,
+  capabilities?: Pick<MobileEmbedInitMessage, 'toolsUid' | 'authProviders' | 'accountManagement' | 'providerLinking' | 'appleMembership' | 'googleMembership' | 'webMembership' | 'bluetooth' | 'timerInspectionSec' | 'practiceNavigation' | 'competitionNavigation' | 'shellNavigation' | 'hostBackdrop' | 'appearance' | 'chrome' | 'inlineAccountSettings' | 'accountDetailNavigation'>,
 ): MobileEmbedInitMessage {
   return { surface, type: 'cuberoot:mobile:init', ...capabilities };
 }
@@ -384,6 +385,7 @@ export function decodeMobileEmbedInit(value: unknown): MobileEmbedInitMessage | 
     || (candidate.bluetooth !== undefined && typeof candidate.bluetooth !== 'boolean')
     || (candidate.timerInspectionSec !== undefined
       && (candidate.surface !== 'tools' || (candidate.timerInspectionSec !== 0 && candidate.timerInspectionSec !== 15)))
+    || (candidate.competitionNavigation !== undefined && typeof candidate.competitionNavigation !== 'boolean')
     || (candidate.practiceNavigation !== undefined && typeof candidate.practiceNavigation !== 'boolean')
     || (candidate.shellNavigation !== undefined && typeof candidate.shellNavigation !== 'boolean')
     || (candidate.inlineAccountSettings !== undefined && (candidate.surface !== 'account' || typeof candidate.inlineAccountSettings !== 'boolean'))
@@ -512,4 +514,5 @@ function isMobileEmbedRequestId(value: unknown): value is string {
 }
 
 // A private response port keeps the saved file and picker outcome scoped to the requesting frame.
+export const MOBILE_PRACTICE_SHEET = 'cuberoot:mobile:practice-sheet';
 export const MOBILE_PDF_EXPORT = 'cuberoot:mobile:pdf-export';

@@ -1,6 +1,6 @@
 import type { TimerSessionMeta } from './persistence';
 import type { TimerHistoryTagId } from './history-tags';
-import { effectiveMs, type Penalty, type Solve } from './types';
+import { effectiveMs, timerEventUsesStopwatch, type Penalty, type Solve } from './types';
 import { formatSolveResult } from './stats';
 
 /** The summary opens Times from the timer and dismisses either results tab. */
@@ -52,6 +52,7 @@ export interface TimerHistoryQuickActionContract {
 
 export interface TimerHistoryQuickActionContext {
   menuOpen: boolean;
+  event?: Solve['event'];
   currentPenalty: Penalty;
   canChangePenalty: boolean;
   canComment: boolean;
@@ -131,7 +132,7 @@ export function timerHistoryQuickActionStates(
     ...contract,
     active: contract.penalty !== undefined && contract.penalty === context.currentPenalty,
     disabled: quickActionDisabled(contract.disabledWhen, context),
-    visible: context.menuOpen,
+    visible: context.menuOpen && (contract.penalty !== '+2' || timerEventUsesStopwatch(context.event)),
   }));
 }
 
@@ -420,6 +421,9 @@ export function updateTimerHistorySolve(
   const index = solves.findIndex((solve) => solve.id === solveId);
   if (index < 0) return { solves, changed: false, solve: null };
   const current = solves[index]!;
+  if (patch.penalty === '+2' && !timerEventUsesStopwatch(current.event)) {
+    return { solves, changed: false, solve: current };
+  }
   const entries = Object.entries(patch) as Array<[keyof TimerHistorySolvePatch, unknown]>;
   if (entries.every(([key, value]) => Object.is(current[key], value))) {
     return { solves, changed: false, solve: current };
