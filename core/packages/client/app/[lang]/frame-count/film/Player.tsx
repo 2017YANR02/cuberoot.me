@@ -74,23 +74,6 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
     return () => { el.pause(); el.removeAttribute('src'); el.load(); URL.revokeObjectURL(url); };
   }, [file]);
 
-  useEffect(() => {
-    const el = video.current!;
-    if (!scene || project.mute || !active || !playing || disabled || typeof AudioContext === 'undefined') return;
-    const audio = new AudioContext();
-    el.volume = .42;
-    const begin = () => {
-      void audio.resume().catch(() => {});
-      scene.sound(audio, el.currentTime - audio.currentTime, from + length);
-    };
-    el.addEventListener('playing', begin, { once: true });
-    return () => {
-      el.volume = 1;
-      el.removeEventListener('playing', begin);
-      void audio.close();
-    };
-  }, [scene, playing, active, disabled, project.mute, from, length]);
-
   const waiting = simulated(clip) && !scene && !sceneError;
   useEffect(() => {
     const el = video.current!;
@@ -110,6 +93,33 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
       el.pause();
     };
   }, [file, active, playing, from, play, disabled, waiting]);
+
+  useEffect(() => {
+    const el = video.current!;
+    if (!scene || project.mute || !active || !playing || disabled || typeof AudioContext === 'undefined') return;
+    const audio = new AudioContext();
+    const volume = el.volume;
+    let cancelled = false;
+    const begin = async () => {
+      try {
+        await audio.resume();
+        if (cancelled) return;
+        scene.sound(audio, el.currentTime - audio.currentTime, from + length);
+        el.volume = volume * .42;
+      } catch {
+        // Leave the original audio intact if simulated sound is unavailable.
+      }
+    };
+    // Unmuting or changing the end of a clip need not fire another playing event.
+    if (!el.paused && !el.ended && !el.seeking && el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) void begin();
+    else el.addEventListener('playing', begin, { once: true });
+    return () => {
+      cancelled = true;
+      el.volume = volume;
+      el.removeEventListener('playing', begin);
+      void audio.close();
+    };
+  }, [scene, playing, active, disabled, project.mute, from, length]);
 
   useEffect(() => {
     const el = video.current!;
