@@ -8,6 +8,8 @@ export function isDouyinSource(path, pages) {
 }
 
 export function isWechatSource(path, douyinPages) {
+  // Unregistered page files would otherwise still be compiled and shipped.
+  if (path.startsWith('pages/payouts/')) return false;
   return !path.startsWith('custom-tab-bar/') && !isDouyinSource(path, douyinPages);
 }
 

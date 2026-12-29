@@ -491,8 +491,8 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
         "tag": "li",
         "children": [
           {
-            "zh": "只有在你点击“微信登录”后，小程序才会调用微信登录能力，并将一次性登录凭证发送到 CubeRoot 服务器。服务器与微信交换账号标识，用同一开放平台下的 UnionID 识别你在网站与小程序中的同一账号。",
-            "en": "Only after you tap WeChat sign-in does the Mini Program request a one-time login code and send it to the CubeRoot server. The server exchanges it with WeChat and uses the UnionID under the same WeChat Open Platform account to recognize the same CubeRoot account across the website and Mini Program."
+            "zh": "你在微信小程序中同意《用户协议》和《隐私政策》并选择登录后，小程序才会调用微信登录能力，并将一次性登录凭证发送到 CubeRoot 服务器。服务器与微信交换账号标识，用同一开放平台下的 UnionID 识别你在网站与小程序中的同一账号。",
+            "en": "Only after you accept the User Agreement and Privacy Policy and choose to sign in does the WeChat Mini Program request a one-time login code and send it to the CubeRoot server. The server exchanges it with WeChat and uses the UnionID under the same WeChat Open Platform account to recognize the same CubeRoot account across the website and Mini Program."
           }
         ]
       },

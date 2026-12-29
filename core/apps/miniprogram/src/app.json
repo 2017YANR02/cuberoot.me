@@ -17,8 +17,7 @@
     "pages/web/index",
     "pages/payment/index",
     "pages/membership/index",
-    "pages/preferences/index",
-    "pages/payouts/index"
+    "pages/preferences/index"
   ],
   "subPackages": [
     { "root": "pages/assistant", "pages": ["index"] }

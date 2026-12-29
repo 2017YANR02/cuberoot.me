@@ -8,8 +8,6 @@ import {
   getStoredSessionSnapshot,
   pendingWebLogout,
   finishWebLogout,
-  loginErrorMessage,
-  loginWithMiniProgram,
 } from './auth';
 import {
   createWebSessionHandoffUrl,
@@ -103,9 +101,6 @@ const disposedPages = new WeakSet<WebViewPageContext>();
 const visiblePages = new WeakSet<WebViewPageContext>();
 const pausedRouteResumes = new WeakSet<WebViewPageContext>();
 const sessionRequiredPages = new WeakSet<WebViewPageContext>();
-const sessionGateResumes = new WeakSet<WebViewPageContext>();
-const loginAttemptCounters = new WeakMap<WebViewPageContext, number>();
-const activeLoginAttempts = new WeakMap<WebViewPageContext, number>();
 type NetworkStatusCallback = (
   result: WechatMiniprogram.OnNetworkStatusChangeListenerResult
     | WechatMiniprogram.GeneralCallbackResult
@@ -126,23 +121,6 @@ function beginRouteAttempt(context: WebViewPageContext): number {
   logoutTransitions.delete(context);
   routeAttempts.set(context, attempt);
   return attempt;
-}
-
-function beginLoginAttempt(context: WebViewPageContext): number {
-  const attempt = (loginAttemptCounters.get(context) ?? 0) + 1;
-  loginAttemptCounters.set(context, attempt);
-  activeLoginAttempts.set(context, attempt);
-  return attempt;
-}
-
-function isCurrentLoginAttempt(context: WebViewPageContext, attempt: number): boolean {
-  return activeLoginAttempts.get(context) === attempt && !disposedPages.has(context);
-}
-
-function cancelLoginAttempt(context: WebViewPageContext): void {
-  loginAttemptCounters.set(context, (loginAttemptCounters.get(context) ?? 0) + 1);
-  activeLoginAttempts.delete(context);
-  sessionGateResumes.delete(context);
 }
 
 function isCurrentAttempt(context: WebViewPageContext, attempt: number): boolean {
@@ -295,9 +273,6 @@ function requireMiniProgramSession(
 }
 
 export function createWebViewPageData(): WebViewPageData {
-  const providerName = tr(isDouyinMiniProgram()
-    ? { en: 'Douyin', zh: '抖音' }
-    : { en: 'WeChat', zh: '微信' });
   return {
     appearanceStyle: '',
     canRetry: false,
@@ -305,9 +280,7 @@ export function createWebViewPageData(): WebViewPageData {
     errorTitle: '',
     loginBusy: false,
     loginButtonBusyLabel: tr({ en: 'Signing in', zh: '正在登录' }),
-    loginButtonLabel: isDouyinMiniProgram()
-      ? tr({ en: 'Go to Me to sign in', zh: '前往“我的”登录' })
-      : tr({ en: `Sign in with ${providerName}`, zh: `${providerName}登录` }),
+    loginButtonLabel: tr({ en: 'Go to Me to sign in', zh: '前往“我的”登录' }),
     loginError: '',
     loginRequired: false,
     loginRetryLabel: tr({ en: 'Read again', zh: '重新读取' }),
@@ -508,57 +481,9 @@ export function cancelWebRoute(context: WebViewPageContext): void {
   pausedRouteResumes.delete(context);
   cancelScheduledRetry(context);
   stopNetworkRecovery(context);
-  cancelLoginAttempt(context);
   sessionRequiredPages.delete(context);
   disposedPages.add(context);
   beginRouteAttempt(context);
-}
-
-async function loginToOpenWebRoute(
-  context: WebViewPageContext,
-  destination: RequiredSessionDestination,
-): Promise<void> {
-  if (
-    disposedPages.has(context)
-    || !context.data.loginRequired
-    || activeLoginAttempts.has(context)
-  ) return;
-
-  if (isDouyinMiniProgram()) {
-    openRequiredSessionLogin(destination);
-    return;
-  }
-
-  const attempt = beginLoginAttempt(context);
-  context.setData({ loginBusy: true, loginError: '' });
-  try {
-    const isCurrent = () => {
-      const snapshot = getStoredSessionSnapshot();
-      return isCurrentLoginAttempt(context, attempt) && snapshot.status === 'available' && !snapshot.session;
-    };
-    await loginWithMiniProgram({ isCurrent });
-    if (!isCurrentLoginAttempt(context, attempt)) return;
-    if (visiblePages.has(context)) {
-      await openWebRoute(context, context.data.routeKey);
-    } else {
-      sessionGateResumes.add(context);
-    }
-  } catch (error) {
-    if (!isCurrentLoginAttempt(context, attempt)) return;
-    if (getStoredSessionSnapshot().session) {
-      await openWebRoute(context, context.data.routeKey);
-    } else if (error instanceof ApiError && (error.pending || error.code === 'WECHAT_PHONE_REQUIRED'
-      || error.code === 'WECHAT_ACCOUNT_LINK_REQUIRED')) {
-      openRequiredSessionLogin(destination);
-    } else {
-      context.setData({ loginError: loginErrorMessage(error) });
-    }
-  } finally {
-    if (isCurrentLoginAttempt(context, attempt)) {
-      activeLoginAttempts.delete(context);
-      context.setData({ loginBusy: false });
-    }
-  }
 }
 
 function sessionResumeDestination(
@@ -655,7 +580,6 @@ export function createWebViewPageOptions(
       cancelScheduledRetry(this);
       pausedRouteResumes.delete(this);
       disposedPages.delete(this);
-      cancelLoginAttempt(this);
       sharedDestinations.delete(this);
       shareMetadata.delete(this);
       if (!fixedRouteKey && options.path !== undefined) {
@@ -705,10 +629,6 @@ export function createWebViewPageOptions(
         const path = metadata?.path ?? sharedDestinations.get(this);
         if (path) sharedDestinations.set(this, localizedWebsitePath(path));
         void openWebRoute(this, this.data.routeKey, !changedSession);
-        return;
-      }
-      if (sessionGateResumes.delete(this)) {
-        void openWebRoute(this, this.data.routeKey);
         return;
       }
       if (pausedRouteResumes.delete(this)) {
@@ -787,10 +707,8 @@ export function createWebViewPageOptions(
     },
 
     async loginWithMiniProgram() {
-      await loginToOpenWebRoute(
-        this,
-        sessionResumeDestination(fixedRouteKey, this.data.routeKey),
-      );
+      if (disposedPages.has(this) || !this.data.loginRequired || this.data.loginStorageUnavailable) return;
+      openRequiredSessionLogin(sessionResumeDestination(fixedRouteKey, this.data.routeKey));
     },
 
     retry() {

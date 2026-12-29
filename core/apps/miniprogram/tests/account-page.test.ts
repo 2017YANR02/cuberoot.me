@@ -36,7 +36,7 @@ interface AccountPageData {
   loginRequired: boolean;
   loginStorageUnavailable: boolean;
   browserLoginPending: boolean;
-  requiresAgreement: boolean;
+  canOpenLinkWebsite: boolean;
   uidText: string;
   wcaId: string;
 }
@@ -75,7 +75,7 @@ interface AccountPage {
   changeAppearanceContrast(event: { detail: { value: boolean } }): void;
   changeAppearanceBackground(event: { currentTarget: { dataset: { id: string } } }): void;
   changeAppearanceHex(event: { detail: { value: string } }): void;
-  openPolicy(): void;
+  openPolicy(event?: { currentTarget: { dataset: { policy?: string } } }): void;
   retryMiniProgramSession(): void;
   setData(data: Partial<AccountPageData>): void;
   toggleAgreement(): void;
@@ -481,11 +481,40 @@ describe('mini program account page', () => {
     const page = await loadPage({ getStorageSync, setStorageSync, removeStorageSync: vi.fn(), login, request, canIUse, navigateTo, showModal,
       exitMiniProgram: vi.fn((request: { fail(): void }) => request.fail()), showShareMenu: vi.fn() });
     page.onLoad(options.browser ? { browserLogin: 'b'.repeat(43), ...(options.existingOnly ? { existingOnly: '1' } : {}) } : {});
-    if (options.browser) await vi.waitFor(() => expect(page.data.wechatPhoneRequired).toBe(true));
-    else await page.loginWithMiniProgram();
+    expect(login).not.toHaveBeenCalled();
+    page.toggleAgreement();
+    await page.loginWithMiniProgram();
     const authorize = async () => { page.beginPhoneAuthorization(); await page.authorizePhone({ detail: { code: 'realtime-phone-proof', errMsg: 'getRealtimePhoneNumber:ok' } }); };
     return { page, authorize, request, login, canIUse, setStorageSync, getStorageSync, navigateTo, phoneResponse, sessionResponse, ticket };
   }
+
+  it('lets guests read both policies or decline without starting sign-in', async () => {
+    const login = vi.fn();
+    const navigateTo = vi.fn((options: { complete(): void }) => options.complete());
+    const page = await loadPage({ login, getStorageSync: () => null, navigateTo, showShareMenu: vi.fn() });
+    page.onLoad();
+    expect(page.data).toMatchObject({ agreementAccepted: false, canOpenLinkWebsite: true, loginButtonLabel: '登录 CubeRoot' });
+    page.openPolicy({ currentTarget: { dataset: { policy: 'terms' } } });
+    page.openPolicy();
+    expect(navigateTo).toHaveBeenCalledWith(expect.objectContaining({ url: '/pages/privacy/index?document=terms' }));
+    expect(navigateTo).toHaveBeenCalledWith(expect.objectContaining({ url: '/pages/privacy/index?document=privacy' }));
+    await page.loginWithMiniProgram();
+    expect(page.data).toMatchObject({ agreementAccepted: false, agreementDialogOpen: true });
+    page.cancelAgreementLogin();
+    await page.confirmAgreementLogin();
+    expect(login).not.toHaveBeenCalled();
+    expect(page.data.agreementAccepted).toBe(false);
+  });
+
+  it('invalidates a pending phone authorization when consent is withdrawn', async () => {
+    const { page, request, authorize } = await wechatPhoneFixture();
+    page.beginPhoneAuthorization();
+    page.toggleAgreement();
+    await authorize();
+    page.toggleAgreement();
+    await page.authorizePhone({ detail: { code: 'late-proof' } });
+    expect(request).toHaveBeenCalledOnce();
+  });
 
   it('uses only the realtime native phone capability and keeps provider proofs out of view and storage', async () => {
     const fixture = await wechatPhoneFixture();
@@ -863,6 +892,7 @@ describe('mini program account page', () => {
       request(options: { success(response: unknown): void }) { respond = options.success; },
     });
     page.onLoad();
+    page.toggleAgreement();
     const pending = page.loginWithMiniProgram();
     await vi.waitFor(() => expect(respond).toBeDefined());
     const newerSession = { token: 'b'.repeat(20), user: { uid: 99, name: 'Newer account', wcaId: null, avatar: '' } };
@@ -1062,7 +1092,7 @@ describe('mini program account page', () => {
       agreementAccepted: false,
       agreementDialogOpen: true,
       loginRequired: true,
-      requiresAgreement: true,
+      canOpenLinkWebsite: false,
     });
     expect(login).not.toHaveBeenCalled();
 
@@ -1117,6 +1147,7 @@ describe('mini program account page', () => {
     });
 
     page.onLoad();
+    page.toggleAgreement();
     await page.loginWithMiniProgram();
 
     expect(request).toHaveBeenCalledOnce();
@@ -1176,6 +1207,10 @@ describe('mini program account page', () => {
     });
 
     page.onLoad({ browserLogin: approval });
+    expect(request).not.toHaveBeenCalled();
+    await page.loginWithMiniProgram();
+    expect(request).not.toHaveBeenCalled();
+    await page.confirmAgreementLogin();
 
     await vi.waitFor(() => expect(exitMiniProgram).toHaveBeenCalledOnce());
     expect(request).toHaveBeenCalledTimes(2);
@@ -1194,13 +1229,15 @@ describe('mini program account page', () => {
       removeStorageSync: vi.fn(), request, setStorageSync: vi.fn(), showShareMenu: vi.fn(),
     });
     page.onLoad({ browserLogin: 'A'.repeat(43), ...(existingOnly ? { existingOnly: '1' } : {}) });
-    await vi.waitFor(() => expect(page.data.loginBusy).toBe(false));
+    expect(request).not.toHaveBeenCalled();
+    page.toggleAgreement();
+    await page.loginWithMiniProgram();
     expect(request).toHaveBeenCalledOnce();
     expect(page.data.accountLinkRequired).toBe(!existingOnly);
     if (existingOnly) {
       await page.createAccount();
       expect(request).toHaveBeenCalledOnce();
-      expect(page.data.loginError).toBe('此微信尚未绑定，请返回浏览器，使用原账号的登录方式。');
+      expect(page.data.loginError).toBe('此登录方式尚未绑定，请返回浏览器，使用原账号的登录方式。');
     }
   });
 
@@ -1250,6 +1287,7 @@ describe('mini program account page', () => {
     });
 
     page.onLoad();
+    page.toggleAgreement();
     await page.loginWithMiniProgram();
 
     expect(page.data).toMatchObject({
@@ -1288,6 +1326,7 @@ describe('mini program account page', () => {
     });
 
     page.onLoad();
+    page.toggleAgreement();
     await page.loginWithMiniProgram();
 
     expect(page.data).toMatchObject({

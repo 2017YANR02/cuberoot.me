@@ -18,7 +18,6 @@ import {
 } from './runtime-timers';
 import {
   MINI_PROGRAM_LOGIN_ENDPOINT,
-  MINI_PROGRAM_PROVIDER_NAME,
   isDouyinMiniProgram,
   miniProgramApi,
 } from './platform';
@@ -510,10 +509,7 @@ export async function approveWechatBrowserLogin(
 }
 
 export function loginErrorMessage(error: unknown): string {
-  const providerName = tr({
-    en: isDouyinMiniProgram() ? 'Douyin' : 'WeChat',
-    zh: MINI_PROGRAM_PROVIDER_NAME,
-  });
+  const providerName = isDouyinMiniProgram() ? tr({ en: 'Douyin', zh: '抖音' }) : 'CubeRoot';
   const genericFailure = tr({ en: 'Sign-in failed. Try again later.', zh: '登录失败，请稍后重试' });
   if (!(error instanceof ApiError)) return genericFailure;
   if (error.status === STORAGE_ERROR_STATUS) {
@@ -529,8 +525,8 @@ export function loginErrorMessage(error: unknown): string {
   if (error.code === 'ACCOUNT_HAS_PHONE') return tr({ en: 'Your account already has another phone number. Use account settings to change it; this sign-in will not replace it.', zh: '原账号已绑定其他手机号，请在账号设置中换绑；本次登录不会覆盖它。' });
   if (error.code === 'WECHAT_ACCOUNT_LINK_REQUIRED') {
     return tr({
-      en: 'Phone authorization is not available on this server yet. Sign in to your existing account to link WeChat, or try again later.',
-      zh: '服务端暂未开放手机号授权。可先登录原账号绑定微信，或稍后重试。',
+      en: 'Phone authorization is not available on this server yet. Sign in to your existing account to link this sign-in method, or try again later.',
+      zh: '服务端暂未开放手机号授权。可先登录原账号完成绑定，或稍后重试。',
     });
   }
   if (error.code === 'ACCOUNT_CHOICE_REQUIRED') return tr({ en: 'Choose an existing account or create a new one.', zh: '请选择登录已有账号或创建新账号。' });

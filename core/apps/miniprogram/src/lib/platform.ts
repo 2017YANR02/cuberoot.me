@@ -6,10 +6,6 @@ export type MiniProgramTarget = 'wechat' | 'douyin';
 export const MINI_PROGRAM_TARGET: MiniProgramTarget =
   typeof __MINI_PROGRAM_TARGET__ === 'string' ? __MINI_PROGRAM_TARGET__ : 'wechat';
 
-export const MINI_PROGRAM_PROVIDER_NAME =
-  typeof __MINI_PROGRAM_TARGET__ === 'string' && __MINI_PROGRAM_TARGET__ === 'douyin'
-    ? '抖音'
-    : '微信';
 export const MINI_PROGRAM_LOGIN_ENDPOINT =
   typeof __MINI_PROGRAM_TARGET__ === 'string' && __MINI_PROGRAM_TARGET__ === 'douyin'
   ? '/auth/douyin/miniprogram'

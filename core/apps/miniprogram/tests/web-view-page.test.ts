@@ -261,7 +261,7 @@ describe('shared web-view page state', () => {
       errorTitle: '',
       loginBusy: false,
       loginButtonBusyLabel: '正在登录',
-      loginButtonLabel: '微信登录',
+      loginButtonLabel: '前往“我的”登录',
       loginError: '',
       loginRequired: false,
       loginRetryLabel: '重新读取',
@@ -287,7 +287,7 @@ describe('shared web-view page state', () => {
     await Promise.resolve();
 
     expect(context.data).toMatchObject({
-      loginButtonLabel: '微信登录',
+      loginButtonLabel: '前往“我的”登录',
       loginRequired: true,
       loginStorageUnavailable: false,
       routeKey: 'timer',
@@ -805,17 +805,14 @@ describe('shared web-view page state', () => {
     expect(request).toHaveBeenCalledTimes(2);
   });
 
-  it('opens the full account flow if WeChat needs phone authorization from a protected feature', async () => {
+  it('routes protected features to consent before native sign-in and preserves the return page', async () => {
     const switchTab = vi.fn();
-    Object.assign(wx, {
-      switchTab,
-      login: ({ success }: WechatMiniprogram.LoginOption) => success?.({ code: 'login-code', errMsg: 'login:ok' }),
-      request: ({ success }: { success(value: unknown): void }) =>
-        success({ statusCode: 409, data: { code: 'WECHAT_PHONE_REQUIRED' } }),
-    });
+    const login = vi.fn();
+    Object.assign(wx, { switchTab, login });
     const page = { ...createWebViewPageOptions('training', { requireMiniProgramSession: true }), ...createContext() } as any;
     page.onLoad({});
     await page.loginWithMiniProgram();
+    expect(login).not.toHaveBeenCalled();
     expect(switchTab).toHaveBeenCalledWith({ url: '/pages/account/index', fail: expect.any(Function) });
     const navigateTo = vi.fn();
     Object.assign(wx, { navigateTo });
