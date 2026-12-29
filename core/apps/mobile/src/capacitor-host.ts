@@ -16,7 +16,7 @@ import { createStackmatMicSource } from '@cuberoot/timer-ui/external';
 import { NativeBleTransport } from './bluetooth/native-ble-transport';
 import { checkIosStoreUpdate, handleAppleMembership } from './apple-membership';
 import { handleGoogleMembership } from './google-membership';
-import { checkGooglePlayUpdate, usesAppGalleryUpdates, usesDirectPayments, usesGooglePayments } from './distribution';
+import { checkGooglePlayUpdate, getAppIcpFilingNumber, usesAppGalleryUpdates, usesDirectPayments, usesGooglePayments } from './distribution';
 import { handleWebMembership } from './web-membership';
 import { App as NativeApp } from '@capacitor/app';
 import { Clipboard } from '@capacitor/clipboard';
@@ -142,7 +142,7 @@ export const capacitorHost: InstalledAppHost = {
   useSmartCube,
   useTimerEffects: useNativeTimerEffects,
   version: packageInfo.version,
-  icpFilingNumber: isIos ? '沪ICP备2025130431号-2A' : undefined,
+  get icpFilingNumber() { return getAppIcpFilingNumber(); },
   communityRestricted: isIos,
   get checkStoreUpdate() {
     return isIos ? checkIosStoreUpdate : platform === 'android' && !usesAppGalleryUpdates() ? checkGooglePlayUpdate : undefined;

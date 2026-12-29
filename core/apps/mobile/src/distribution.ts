@@ -28,7 +28,10 @@ export async function checkGooglePlayUpdate() {
   return versionCode === undefined ? null : { versionCode, versionName: '', url: GOOGLE_PLAY_APP_URL };
 }
 
-export const usesDirectPayments = () => Capacitor.getPlatform() === 'android' && (distribution === 'direct' || distribution === 'huawei');
+const isMainlandAndroid = () => Capacitor.getPlatform() === 'android' && (distribution === 'direct' || distribution === 'huawei');
+export const usesDirectPayments = isMainlandAndroid;
+export const getAppIcpFilingNumber = () =>
+  Capacitor.getPlatform() === 'ios' || isMainlandAndroid() ? '沪ICP备2025130431号-2A' : undefined;
 export const usesGooglePayments = () => Capacitor.getPlatform() === 'android' && distribution === 'play';
 // AppGallery manages updates for its separate package. Never offer the direct APK.
 export const usesAppGalleryUpdates = () => Capacitor.getPlatform() === 'android' && distribution === 'huawei';

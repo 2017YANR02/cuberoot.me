@@ -165,6 +165,7 @@ export const harmonyHost: InstalledAppHost = {
   exitApp: () => bridgeCall<void>(nativeBridge().exitApp()),
   getNetworkStatus: () => bridgeCall<boolean>(nativeBridge().getNetworkStatus()),
   isInstalled: () => true,
+  icpFilingNumber: '沪ICP备2025130431号-2A',
   netBattle: {
     client: harmonyNetBattleClient,
     sessions: harmonyNetBattleSessionStore,
