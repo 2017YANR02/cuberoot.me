@@ -24,11 +24,12 @@ it('updates the solo digits and target locally while the host only handles phase
   const root = createRoot(host);
   const clock = createRunningClock();
   const onSolve = vi.fn();
+  const onCancel = vi.fn();
   let timer!: TimerHandle;
   let renders = 0;
   function Shell() {
     renders++;
-    timer = useTimer(onSolve, undefined, undefined, undefined, clock.update);
+    timer = useTimer(onSolve, undefined, undefined, undefined, clock.update, onCancel);
     return createElement(Fragment, {},
       createElement(SoloDigits, { clock, format: () => String(timer.phase === 'running' ? clock.read() : timer.displayMs) }),
       timer.phase === 'running' && createElement(SoloTarget, { clock, targetMs: 1000 }),
@@ -49,6 +50,16 @@ it('updates the solo digits and target locally while the host only handles phase
     expect(vi.getTimerCount()).toBe(0);
     act(() => timer.reset());
     expect(host.textContent).toBe('0');
+    expect(onCancel).toHaveBeenCalledOnce();
+    act(() => timer.startNow());
+    act(() => timer.reset());
+    expect(onCancel).toHaveBeenCalledTimes(2);
+    expect(onSolve).toHaveBeenCalledOnce();
+    act(() => timer.startNow());
+    act(() => { timer.abortRun(); });
+    expect(onSolve).toHaveBeenLastCalledWith(expect.objectContaining({ autoPenalty: 'DNF' }));
+    expect(onCancel).toHaveBeenCalledTimes(3);
+    expect(onSolve.mock.invocationCallOrder[1]).toBeLessThan(onCancel.mock.invocationCallOrder[2]);
   } finally {
     await act(async () => root.unmount());
     vi.useRealTimers();

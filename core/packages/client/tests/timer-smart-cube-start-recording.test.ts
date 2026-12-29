@@ -48,6 +48,22 @@ function hookOption(hook: string, property: string) {
 }
 
 describe('Web solo attempt recording lifecycle', () => {
+  it('drops recorded moves and the live preview on cancellation and rejects late moves', () => {
+    const producer = new SmartCubeAttemptProducer();
+    const clearLiveSolve = vi.fn();
+    const cancel = callback(node => ts.isCallExpression(node)
+      && node.expression.getText(source) === 'useTimer' ? node.arguments[5] : undefined,
+    { smartCubeAttemptProducerRef: { current: producer }, clearLiveSolve });
+    producer.begin(100);
+    expect(producer.recordMove('R', 150)).toBe(true);
+    expect(producer.snapshotMoves()).toHaveLength(1);
+    cancel();
+    expect(producer.snapshotMoves()).toEqual([]);
+    expect(producer.getLiveMetrics()).toBeNull();
+    expect(producer.recordMove('U', 200)).toBe(false);
+    expect(clearLiveSolve).toHaveBeenCalledOnce();
+  });
+
   it.each(['smart cube', 'external timer', 'multi cube'])('preserves recording and replay eligibility after %s starts', (mode) => {
     const producer = new SmartCubeAttemptProducer();
     const ref = <T>(current: T) => ({ current });

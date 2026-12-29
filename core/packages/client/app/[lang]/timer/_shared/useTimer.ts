@@ -86,6 +86,7 @@ export function useTimer(
   configOverride?: () => Partial<TimerMachineConfig> & { holdMs?: number },
   sound: Parameters<typeof useTimerSoundFeedback>[0] = timerSound,
   onRunningTick?: (elapsedMs: number) => void,
+  onAttemptCancelled?: () => void,
 ): TimerHandle {
   const onSoundTransition = useTimerSoundFeedback(sound);
   const initial = useRef<TimerMachineState>(initialTimerMachineState());
@@ -102,6 +103,8 @@ export function useTimer(
   const onStartRef = useRef(onStart);
   onSolveRef.current = onSolve;
   onStartRef.current = onStart;
+  const onAttemptCancelledRef = useRef(onAttemptCancelled);
+  onAttemptCancelledRef.current = onAttemptCancelled;
   const configOverrideRef = useRef(configOverride);
   configOverrideRef.current = configOverride;
   const currentConfig = useCallback(() => ({ ...machineConfig(), ...configOverrideRef.current?.() }), []);
@@ -213,6 +216,10 @@ export function useTimer(
     commitState(transition.state);
     onSoundTransition(transition);
     runEffects(transition.effects, transition.state, transition.solve);
+    // Aborting saves a DNF first, including any moves already recorded.
+    if (action.type === 'reset' || (action.type === 'abort-run' && transition.accepted)) {
+      onAttemptCancelledRef.current?.();
+    }
     return transition;
   }, [commitState, currentConfig, runEffects, onSoundTransition]);
 

@@ -1827,7 +1827,10 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   }, () => ({
     trainingStartMode: trainingTimingModeRef.current(),
     ...(guided && { inspectionSec: guidedInspection(), holdMs: settings.holdMs }),
-  }), roundSound, runningClock.update);
+  }), roundSound, runningClock.update, () => {
+    smartCubeAttemptProducerRef.current.reset();
+    clearLiveSolve();
+  });
   useEffect(() => {
     if (timer.phase === 'idle') cancelCameraCapture();
   }, [timer.phase, cancelCameraCapture]);
